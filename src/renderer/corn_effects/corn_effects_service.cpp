@@ -8,6 +8,7 @@
 #include "renderer/bls/bls_pso_builder.h"
 #include "renderer/bls/scoped_cb.h"
 #include "renderer/corn_effects/corn_effects_vertex.h"
+#include "renderer/profiles/diablo2r/d2r_light_rig.h"
 
 #include <cornflakes/interface/asset/effect_asset_model.hpp>
 #include <cornflakes/interface/binding/effect_binder.hpp>
@@ -48,7 +49,8 @@ CornEffectsService::~CornEffectsService() {
 void CornEffectsService::AddCornEmitter(ActorId model, i32 emitterId,
                                         std::unique_ptr<CornEffectsEmitter> emitter) {
     std::lock_guard<std::mutex> lock(mutex_);
-    emitter->gameToCornEffectsScale_ = gameToCornEffectsScale_;
+    if (!emitter->HasSimFrame())
+        emitter->gameToCornEffectsScale_ = gameToCornEffectsScale_;
     emitter->SetBackendInit(backendInit_);
     emitter->SetFrameArena(&frameArena_);
     emitter->SetResourceProviders(&meshProvider_, &textureProvider_, &meshProvider_);
@@ -122,6 +124,8 @@ void CornEffectsService::Clear() {
     for (const auto& [k, e] : emitters_)
         RetireMeshChildren(k);
     emitters_.clear();
+    // Before the device's asset managers go (RenderPipeline's teardown).
+    d2rDraw_.ReleaseSlots(backendInit_ ? backendInit_->assets : nullptr);
 }
 
 void CornEffectsService::SetChildHandleAllocator(particle::ChildOutputChannel::HandleAllocator alloc) {
@@ -261,10 +265,7 @@ bool CornEffectsService::ComputeWorldParticleBounds(ActorId model, i32 emitterId
     hi = {pivot.x + (hi.x - pivot.x) * w, pivot.y + (hi.y - pivot.y) * w,
           pivot.z + (hi.z - pivot.z) * w};
 
-    const f32 cornToGame =
-        gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
-    outMin = {lo.x * cornToGame, lo.y * cornToGame, lo.z * cornToGame};
-    outMax = {hi.x * cornToGame, hi.y * cornToGame, hi.z * cornToGame};
+    it->second->SimBoxToWorld(lo, hi, outMin, outMax);
     return true;
 }
 
@@ -282,7 +283,6 @@ bool CornEffectsService::CollectWorldPoints(ActorId model, i32 emitterId,
     // corn space to game units.
     const Vector4f pivot = it->second->LivePivot();
     const f32 w = std::max(pivot.w, 0.0f);
-    const f32 cornToGame = gameToCornEffectsScale_ > 0.0f ? (1.0f / gameToCornEffectsScale_) : 1.0f;
     for (const auto& pkt : rt->lastPackets()) {
         const auto posBytes = pkt.slots[static_cast<std::size_t>(cf::RenderSlot::Position)];
         const std::size_t n = std::min<std::size_t>(pkt.particleCount, posBytes.size() / sizeof(cf::Float3));
@@ -290,9 +290,99 @@ bool CornEffectsService::CollectWorldPoints(ActorId model, i32 emitterId,
         for (std::size_t p = 0; p < n; ++p) {
             const Vector3f at{pivot.x + (pos[p].x - pivot.x) * w, pivot.y + (pos[p].y - pivot.y) * w,
                               pivot.z + (pos[p].z - pivot.z) * w};
-            out.emplace_back(pkt.layer.value, at * cornToGame);
+            out.emplace_back(pkt.layer.value, it->second->SimToWorldPoint(at));
         }
     }
+    return true;
+}
+
+void CornEffectsService::CollectD2rLights(std::vector<D2rEffectLight>& out) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    CollectD2rLightsLocked(out);
+}
+
+void CornEffectsService::D2rLights(f32 rigKey, D2rFxLights& out) const {
+    std::vector<D2rEffectLight> lights;
+    CollectD2rLights(lights);
+    PackD2rLights(lights, rigKey, out);
+}
+
+void CornEffectsService::PackD2rLights(std::vector<D2rEffectLight>& lights, f32 rigKey, D2rFxLights& out) {
+    // Past the programs' 16, the strongest. The rig's key stands for the
+    // game's daylight key (power 35 in `env/vis/1_default_day.json`, whose
+    // unit lights are 500 to 2125, as effects' are), so their intensities scale
+    // by the same ratio.
+    if (lights.size() > D2rFxLights::kMax) {
+        const auto weight = [](const D2rEffectLight& l) {
+            return (l.radiance.x + l.radiance.y + l.radiance.z) * l.range;
+        };
+        std::partial_sort(lights.begin(), lights.begin() + D2rFxLights::kMax, lights.end(),
+                          [&](const auto& a, const auto& b) { return weight(a) > weight(b); });
+        lights.resize(D2rFxLights::kMax);
+    }
+    const f32 toRig = rigKey / 35.0f;
+    out = {};
+    out.info = {static_cast<f32>(lights.size()), 0.0f, 0.0f, 0.0f};
+    for (usize i = 0; i < lights.size(); ++i) {
+        const auto& l = lights[i];
+        out.pos[i] = {l.position.x, l.position.y, l.position.z, l.range};
+        out.color[i] = {l.radiance.x * toRig, l.radiance.y * toRig, l.radiance.z * toRig, l.exponent};
+        out.falloff[i] = {0.092903f * l.feetPerUnit * l.feetPerUnit, 0.0f, 0.0f, 0.0f};
+    }
+}
+
+void CornEffectsService::CollectD2rLightsLocked(std::vector<D2rEffectLight>& out) const {
+    for (const auto& [k, e] : emitters_) {
+        e->ForEachBackend([&](const CornEffectsGfxBackend& be) {
+            if (!be.IsD2r() || be.Pending().d2rLights.empty())
+                return;
+            // As vsD2rFxMesh places a particle: scaled about the pivot, then
+            // the sim's frame (row vectors).
+            const Vector4f pivot = be.InstancePivot();
+            const f32 w = std::max(pivot.w, 0.0f);
+            const Matrix44f& m = be.SimToWorld();
+            const f32 worldPerSim = be.WorldUnitsPerSimUnit() * w;
+            if (!(worldPerSim > 0.0f))
+                return;
+            for (const auto& l : be.Pending().d2rLights) {
+                const Vector3f at{pivot.x + (l.position.x - pivot.x) * w, pivot.y + (l.position.y - pivot.y) * w,
+                                  pivot.z + (l.position.z - pivot.z) * w};
+                D2rEffectLight o;
+                for (int j = 0; j < 3; ++j)
+                    (&o.position.x)[j] = at.x * m.data[0][j] + at.y * m.data[1][j] + at.z * m.data[2][j] + m.data[3][j];
+                o.radiance = l.radiance;
+                o.range = l.range * worldPerSim;
+                o.exponent = l.exponent;
+                o.feetPerUnit = 1.0f / worldPerSim;
+                out.push_back(o);
+            }
+        });
+    }
+}
+
+bool CornEffectsService::TrackedMesh(ActorId model, i32 emitterId, TrackedMeshDraw& out) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = emitters_.find({model, emitterId});
+    if (it == emitters_.end() || !it->second->live_.backend)
+        return false;
+    const CornEffectsGfxBackend& be = *it->second->live_.backend;
+    const auto& tracked = be.Pending().tracked;
+    if (tracked.empty())
+        return false;
+    const auto& t = tracked.front();
+    const CornEffectsGfxBackend::D2rFxState* st = be.D2rState(t.layerIdx, t.rendererIdx);
+    if (!st)
+        return false;
+    out.material = st->material;
+    out.inputs = t.inputs;
+    out.color = t.color;
+    out.worldPerSim = be.WorldUnitsPerSimUnit();
+    out.displaceST = t.displaceST;
+    out.displaceDistance = t.displaceDistance;
+    for (u32 m = 0; m < D2rFxMaterial::MapCount; ++m)
+        out.maps[m] = (st->slots[m] != 0 && backendInit_ && backendInit_->assets)
+                          ? backendInit_->assets->TextureOf(st->slots[m])
+                          : gfx::TextureHandle::Invalid;
     return true;
 }
 
@@ -339,7 +429,8 @@ void CornEffectsService::SimulateInternal(f32 dt) {
     // Phase 1: tick every emitter — each backend's submit() fills
     // pending_ (CPU-only).
     for (auto& [k, e] : emitters_) {
-        e->gameToCornEffectsScale_ = gameToCornEffectsScale_;
+        if (!e->HasSimFrame())
+            e->gameToCornEffectsScale_ = gameToCornEffectsScale_;
         e->Update(dt, false);
     }
 }
@@ -474,13 +565,30 @@ bool CornEffectsService::ConsolidatePending() {
             if (p.Empty()) return;
             totalVerts   += static_cast<u32>(p.verts.size());
             totalIndices += static_cast<u32>(p.indices.size());
-            totalDraws   += static_cast<u32>(p.draws.size());
+            totalDraws   += static_cast<u32>(p.draws.size() + p.d2rMeshes.size() + p.d2rDecals.size());
         });
     }
     if (totalDraws == 0) return false;
     if (!EnsureSharedBuffers(totalVerts, totalIndices)) return false;
 
     auto* device = backendInit_->device;
+
+    // The lights the lit and liquid D2R effects take, once a frame.
+    d2rLights_ = {};
+    bool d2rDraws = false;
+    for (auto& [k, e] : emitters_)
+        e->ForEachBackend([&](CornEffectsGfxBackend& be) { d2rDraws = d2rDraws || (be.IsD2r() && !be.Pending().Empty()); });
+    if (d2rDraws) {
+        std::vector<D2rEffectLight> lights;
+        CollectD2rLightsLocked(lights);
+        const Matrix44f& v = frameInputs_.view;
+        const Matrix44f inv = Matrix44f::inverse(v);
+        const Vector3f eye{inv.data[3][0], inv.data[3][1], inv.data[3][2]};
+        const Vector3f fwd{v.data[0][2], v.data[1][2], v.data[2][2]};
+        const auto rig = profiles::diablo2r::D2rViewerLightRig(eye, {eye.x + fwd.x, eye.y + fwd.y, eye.z + fwd.z});
+        PackD2rLights(lights, rig.keyColor.x, d2rLights_);
+        d2rDraw_.SetLights(device, frameInputs_, d2rLights_);
+    }
 
     // Pack every emitter's verts/indices contiguously into the shared buffers;
     // each emitter's slice records its (baseVertex, baseIndex) + key so its
@@ -497,6 +605,37 @@ bool CornEffectsService::ConsolidatePending() {
             });
         }
         device->UnmapBuffer(sharedVb_);
+    }
+    // D2R batches' material inputs, at the same offsets as their quads; other
+    // ranges are never read.
+    bool anyD2r = false;
+    for (auto& [k, e] : emitters_)
+        e->ForEachBackend([&](CornEffectsGfxBackend& be) { anyD2r = anyD2r || (be.IsD2r() && !be.Pending().Empty()); });
+    if (anyD2r) {
+        if (totalVerts > sharedD2rVbCap_ || sharedD2rVb_ == gfx::BufferHandle::Invalid) {
+            device->Destroy(sharedD2rVb_);
+            sharedD2rVbCap_ = std::max(totalVerts, sharedVbCap_);
+            gfx::BufferDesc bd;
+            bd.size = sizeof(D2rFxVertex) * sharedD2rVbCap_;
+            bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
+            bd.ringSlotsHint = 4;
+            sharedD2rVb_ = device->CreateBuffer(bd);
+        }
+        if (void* vp = sharedD2rVb_ != gfx::BufferHandle::Invalid ? device->MapBuffer(sharedD2rVb_) : nullptr) {
+            auto* dst = static_cast<D2rFxVertex*>(vp);
+            u32 voff = 0;
+            for (auto& [k, e] : emitters_) {
+                e->ForEachBackend([&](CornEffectsGfxBackend& be) {
+                    const auto& p = be.Pending();
+                    if (p.Empty())
+                        return;
+                    if (be.IsD2r() && p.d2r.size() == p.verts.size())
+                        std::memcpy(dst + voff, p.d2r.data(), sizeof(D2rFxVertex) * p.d2r.size());
+                    voff += static_cast<u32>(p.verts.size());
+                });
+            }
+            device->UnmapBuffer(sharedD2rVb_);
+        }
     }
     if (void* ip = device->MapBuffer(sharedIb_)) {
         auto* dst = static_cast<u32*>(ip);
@@ -556,6 +695,12 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
     auto* cmd = frameInputs_.cmd;
     if (!cmd)
         return;
+    if (s.backend->IsD2r()) {
+        if (sharedD2rVb_ != gfx::BufferHandle::Invalid && s.backend->Pending().d2r.size() == s.backend->Pending().verts.size())
+            d2rDraw_.Draw(*s.backend, {sharedVb_, sharedD2rVb_, sharedIb_, s.baseVertex, s.baseIndex}, frameInputs_,
+                          *backendInit_, meshProvider_);
+        return;
+    }
 
     // Re-bind the shared resources each call so this is safe interleaved with
     // other transparent producers; redundant-bind suppression de-dupes runs of
@@ -730,6 +875,12 @@ void CornEffectsService::ReleaseGpuResources() {
         device->Destroy(drawPsCb_);
         drawPsCb_ = gfx::BufferHandle::Invalid;
     }
+    if (sharedD2rVb_ != gfx::BufferHandle::Invalid) {
+        device->Destroy(sharedD2rVb_);
+        sharedD2rVb_ = gfx::BufferHandle::Invalid;
+        sharedD2rVbCap_ = 0;
+    }
+    d2rDraw_.Release(device);
 }
 
 EffectAssetPaths CornEffectsService::ExtractAssetPaths(
@@ -756,6 +907,11 @@ EffectAssetPaths CornEffectsService::ExtractAssetPaths(
             add(out.textures, rr.litNormalMapPath);
             add(out.textures, rr.litSpecularMapPath);
             add(out.models, rr.meshPath);
+            // A material cornflakes does not know names its maps as properties
+            // (Diablo II Resurrected's `Blend.TextureBase`, ...).
+            for (const auto& prop : rr.properties)
+                if (prop.text.ends_with(".texture"))
+                    add(out.textures, prop.text);
         }
     }
     for (const auto& lp : plan->layers) {

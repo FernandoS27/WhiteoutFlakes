@@ -55,6 +55,9 @@ enum class SampleDimensionality : u32 {
 
 struct SamplerShape {
     ShapeType type = ShapeType::Box;
+    // The runtime's frame is the editor's Y-up one (EffectBinder::setYUp): the
+    // shape's position stays as baked and its turned axes come out Y-up.
+    bool yUp = false;
     SampleDimensionality dimensionality = SampleDimensionality::Surface;
     std::array<f32, 3> boxDimensions{0.5F, 0.5F, 0.5F};
     f32 radius = 0.0F;
@@ -114,6 +117,8 @@ struct SamplerVectorField {
 
 struct SamplerTurbulence {
     TurbulenceDataSource dataSource = TurbulenceDataSource::Procedural;
+    // Sampled in the runtime's own axes when they are the editor's Y-up ones.
+    bool yUp = false;
     SamplerVectorField vectorField;
 
     f32 strength = 0.1F;
@@ -178,6 +183,10 @@ struct SamplerResource {
 f32 evalSamplerCurveScalar(const SamplerCurve& curve, f32 t, f32 defaultValue = 0.0F) noexcept;
 
 u8 evalSamplerCurveVec(const SamplerCurve& curve, f32 t, f32* out, u8 outLen) noexcept;
+
+// Local fix: the curve's slope at t, 0 outside its keys (PopcornFX's
+// TInterpolableVectorArrayView::DeriveArray).
+u8 evalSamplerCurveDeriveVec(const SamplerCurve& curve, f32 t, f32* out, u8 outLen) noexcept;
 
 f32 evalSamplerCurveCdf(const SamplerCurve& curve, f32 t, f32 defaultValue = 0.0F) noexcept;
 

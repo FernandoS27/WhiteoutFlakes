@@ -74,11 +74,12 @@ struct ParticleInspection {
 
 class EffectRuntime {
 public:
+    // @p yUp: bind for PopcornFX's coordinate frame 0 (EffectBinder::setYUp).
     EffectRuntime(const EffectAssetModel& model, EffectId effectId, IArena& bindArena,
                   IArena& frameArena, IssueBag& issues,
                   IMeshResourceProvider* meshProvider = nullptr,
                   ITextureResourceProvider* textureProvider = nullptr,
-                  IVectorFieldProvider* vectorFieldProvider = nullptr);
+                  IVectorFieldProvider* vectorFieldProvider = nullptr, bool yUp = false);
 
     [[deprecated("pass separate bind / frame arenas; per-tick scratch leaks otherwise")]]
     EffectRuntime(const EffectAssetModel& model, EffectId effectId, IArena& arena,
@@ -158,6 +159,12 @@ public:
         evolveOnDeath_ = on;
     }
 
+    // Packets carry every input a renderer's material names (`RenderPacket::named`),
+    // for a host that draws those materials itself. Off by default.
+    void setNamedStreams(bool on) noexcept {
+        namedStreams_ = on;
+    }
+
     void setSpawnerEnabled(bool enabled) noexcept {
         spawnerEnabled_ = enabled;
     }
@@ -216,8 +223,13 @@ private:
     IArena& bindArena_;
     IArena& frameArena_;
     const ISceneQuery* sceneQuery_ = nullptr;
+    // Local fix: the emitter's last frame, for `dxformdt_*` and `effect.velocity`.
+    EffectMotion motion_{};
+    Mat4x3 lastL2W_ = Mat4x3::identity();
+    bool hasLastL2W_ = false;
     bool newbornFrameShare_ = true;
     bool evolveOnDeath_ = true;
+    bool namedStreams_ = false;
 
     std::optional<EffectExecutionPlan> ownedPlan_;
     const EffectExecutionPlan* plan_ = nullptr;

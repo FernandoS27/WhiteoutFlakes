@@ -494,8 +494,9 @@ const MeshShapeData* prepareMeshShape(SamplerShape& shape, IArena& arena,
     return out;
 }
 
-void buildShapeSampler(SamplerResource& res, const AssetObject& data) {
+void buildShapeSampler(SamplerResource& res, const AssetObject& data, bool yUp) {
     res.kind = SamplerKind::Shape;
+    res.shape.yUp = yUp;
     res.shape.type = static_cast<ShapeType>(fieldInt(data, "ShapeType").value_or(0));
     res.shape.dimensionality =
         static_cast<SampleDimensionality>(fieldUint(data, "SampleDimensionality").value_or(2U));
@@ -509,6 +510,8 @@ void buildShapeSampler(SamplerResource& res, const AssetObject& data) {
     readField3F(data, "BoxDimensions", res.shape.boxDimensions);
     readField3F(data, "Position", res.shape.position);
     readField3F(data, "EulerOrientation", res.shape.eulerOrientation);
+    // Local fix: 2.9 (D2R) names it Orientation.
+    readField3F(data, "Orientation", res.shape.eulerOrientation);
     readField3F(data, "NonUniformScale", res.shape.nonUniformScale);
 
     res.shape.meshResource = fieldString(data, "MeshResource");
@@ -525,9 +528,13 @@ void buildShapeSampler(SamplerResource& res, const AssetObject& data) {
     res.shape.eulerOrientation[1] *= kDegToRad;
     res.shape.eulerOrientation[2] *= kDegToRad;
 
-    const f32 posY = res.shape.position[1];
-    res.shape.position[1] = -res.shape.position[2];
-    res.shape.position[2] = posY;
+    // The extents stay in the shape's Z-up local order either way; only a Z-up
+    // runtime turns the position.
+    if (!yUp) {
+        const f32 posY = res.shape.position[1];
+        res.shape.position[1] = -res.shape.position[2];
+        res.shape.position[2] = posY;
+    }
     std::swap(res.shape.nonUniformScale[1], res.shape.nonUniformScale[2]);
     std::swap(res.shape.meshScale[1], res.shape.meshScale[2]);
     std::swap(res.shape.boxDimensions[1], res.shape.boxDimensions[2]);
@@ -552,6 +559,15 @@ void buildTurbulenceSampler(SamplerResource& res, const AssetObject& data, IAren
     tb.gain = fieldFloat(data, "Gain").value_or(0.5F);
     tb.gainMultiplier = fieldFloat(data, "GainMultiplier").value_or(1.0F);
     tb.octaves = fieldUint(data, "Octaves").value_or(2U);
+    // A later bake (Diablo II Resurrected's) stores the count as a float: 1.0
+    // read as a uint is a billion octaves.
+    if (tb.octaves > 64U) {
+        f32 asFloat = 0.0F;
+        std::memcpy(&asFloat, &tb.octaves, sizeof(asFloat));
+        tb.octaves = (std::isfinite(asFloat) && asFloat >= 1.0F && asFloat <= 64.0F)
+                         ? static_cast<u32>(asFloat + 0.5F)
+                         : 2U;
+    }
     tb.interpolator = static_cast<u32>(fieldInt(data, "Interpolator").value_or(1));
     tb.seed = fieldUint(data, "InitialSeed").value_or(1114229502U);
     tb.timeScale = fieldFloat(data, "TimeScale").value_or(0.0F);
@@ -876,7 +892,7 @@ void loadSamplers(const EffectAssetModel& model, const AssetObject& layerCache, 
         if (data->type == "CParticleNodeSamplerData_Curve" || data->type == "CSamplerCurve") {
             buildCurveSampler(res, *data, arena);
         } else if (data->type == "CParticleNodeSamplerData_Shape") {
-            buildShapeSampler(res, *data);
+            buildShapeSampler(res, *data, bindRes.yUp);
             if (res.shape.type == ShapeType::Mesh) {
                 res.shape.meshResource = stableCopy(res.shape.meshResource, arena);
                 res.shape.mesh = prepareMeshShape(res.shape, arena, bindRes);
@@ -885,6 +901,7 @@ void loadSamplers(const EffectAssetModel& model, const AssetObject& layerCache, 
             buildEventStreamSampler(res, *data);
         } else if (data->type == "CParticleNodeSamplerData_Turbulence") {
             buildTurbulenceSampler(res, *data, arena);
+            res.turbulence.yUp = bindRes.yUp;
             if (res.turbulence.dataSource == TurbulenceDataSource::External) {
                 res.turbulence.vectorField.resource =
                     stableCopy(res.turbulence.vectorField.resource, arena);

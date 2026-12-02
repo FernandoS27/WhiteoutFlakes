@@ -178,6 +178,10 @@ public:
         sceneQuery_ = query;
     }
 
+    void setEffectMotion(const EffectMotion* motion) noexcept {
+        motion_ = motion;
+    }
+
     // Local fix (B2): the time a newborn lives in its spawn frame, from its
     // birth to the frame's end; negative once it has had its first frame.
     void setNewbornDt(f32 dt) noexcept {
@@ -361,6 +365,7 @@ private:
     Mat4x3 sceneL2W_ = Mat4x3::identity();
     std::span<const SceneCamera> cameras_;
     const ISceneQuery* sceneQuery_ = nullptr;
+    const EffectMotion* motion_ = nullptr;
     f32 newbornDt_ = -1.0F;
     bool evolveOnDeath_ = false;
     bool evolveOnceMore_ = false;

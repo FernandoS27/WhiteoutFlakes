@@ -49,23 +49,26 @@ bool applyMathOp(u8 op, const RegisterValue& a, const RegisterValue& b, u8 compo
             case MathOp::Neg:
                 r = -av;
                 break;
+            // A comparison is a mask, all ones when true, as PopcornFX's SIMD
+            // compares give it: D2R's bytecode ANDs a float's bits with one
+            // (D2R.exe writes its bools so, 0x14100A5A0).
             case MathOp::Lt:
-                setLaneI32(out, i, av < bv ? 1 : 0);
+                setLaneI32(out, i, av < bv ? -1 : 0);
                 continue;
             case MathOp::Le:
-                setLaneI32(out, i, av <= bv ? 1 : 0);
+                setLaneI32(out, i, av <= bv ? -1 : 0);
                 continue;
             case MathOp::Gt:
-                setLaneI32(out, i, av > bv ? 1 : 0);
+                setLaneI32(out, i, av > bv ? -1 : 0);
                 continue;
             case MathOp::Ge:
-                setLaneI32(out, i, av >= bv ? 1 : 0);
+                setLaneI32(out, i, av >= bv ? -1 : 0);
                 continue;
             case MathOp::Eq:
-                setLaneI32(out, i, av == bv ? 1 : 0);
+                setLaneI32(out, i, av == bv ? -1 : 0);
                 continue;
             case MathOp::Ne:
-                setLaneI32(out, i, av != bv ? 1 : 0);
+                setLaneI32(out, i, av != bv ? -1 : 0);
                 continue;
             default:
                 warnUnknownOnce();
@@ -115,22 +118,22 @@ bool applyMathOp(u8 op, const RegisterValue& a, const RegisterValue& b, u8 compo
                 r = ~av;
                 break;
             case MathOp::Lt:
-                r = av < bv ? 1 : 0;
+                r = av < bv ? -1 : 0;
                 break;
             case MathOp::Le:
-                r = av <= bv ? 1 : 0;
+                r = av <= bv ? -1 : 0;
                 break;
             case MathOp::Gt:
-                r = av > bv ? 1 : 0;
+                r = av > bv ? -1 : 0;
                 break;
             case MathOp::Ge:
-                r = av >= bv ? 1 : 0;
+                r = av >= bv ? -1 : 0;
                 break;
             case MathOp::Eq:
-                r = av == bv ? 1 : 0;
+                r = av == bv ? -1 : 0;
                 break;
             case MathOp::Ne:
-                r = av != bv ? 1 : 0;
+                r = av != bv ? -1 : 0;
                 break;
             default:
                 warnUnknownOnce();

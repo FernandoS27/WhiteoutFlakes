@@ -71,6 +71,7 @@ public:
     }
 
 private:
+    static constexpr u32 kMaxEffectLights = 16;
     // Mirrors of d2r_standard.slang's constant buffers, matrices transposed.
     struct alignas(16) D2rPassCb {
         Matrix44f view;
@@ -83,6 +84,10 @@ private:
         Vector4f fillColor;
         Vector4f skyColor;
         Vector4f groundColor;
+        Vector4f effectLightInfo;
+        Vector4f effectLightPos[kMaxEffectLights];
+        Vector4f effectLightColor[kMaxEffectLights];
+        Vector4f effectLightFalloff[kMaxEffectLights];
     };
     struct alignas(16) D2rDrawCb {
         Matrix44f world;
@@ -105,11 +110,30 @@ private:
         /// The G-buffer entry: an opaque draw while the pass binds the
         /// linear-depth and normal attachments.
         bool mrt = false;
+        /// An object effect's surface: its material's output mode (d2r_fx.slang's
+        /// numbering); 0xFF for the model's own.
+        u8 fxMode = 0xFF;
+        /// And its VertexDisplacement: the vertex programs that push the mesh.
+        bool fxDisplaced = false;
 
         auto operator<=>(const PsoKey&) const = default;
     };
 
+    // d2r_standard.slang's D2rFxMeshData.
+    struct alignas(16) D2rFxMeshCb {
+        Vector4f baseST, blendST, bmaskST, amaskST, contrib, distBST, distMST, cursors, dissolveST, color, misc;
+        i32 modes[4];
+        i32 maskFlags[4];
+        i32 features[4];
+        i32 features2[4];
+        i32 fresnel[4];
+        Vector4f displaceST;
+        Vector4f displace; // .x the push in the mesh's units, .y on
+    };
+
     gfx::PipelineHandle GetOrBuildPso(const PsoKey& key);
+    /// An object effect's surface, drawn with what its effect drew this frame.
+    void DrawFx(const render_detail::DrawItem& item, const model::GPUGeoset& geo, i32 fxEffect);
     bool ResolveSkinned(const render_detail::RenderableView& view, const model::GPUGeoset& geo,
                         gfx::BufferHandle& outPalette) const;
     static const D2rSurfaceTable* TableOf(const render_detail::RenderableView& view);
@@ -118,8 +142,12 @@ private:
     bool initTried_ = false;
     gfx::ShaderHandle vs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsSkinned_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle vsFx_ = gfx::ShaderHandle::Invalid;        ///< a displaced tracked mesh's
+    gfx::ShaderHandle vsFxSkinned_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle ps_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psMrt_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psFx_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle fxCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle passCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle drawCb_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;

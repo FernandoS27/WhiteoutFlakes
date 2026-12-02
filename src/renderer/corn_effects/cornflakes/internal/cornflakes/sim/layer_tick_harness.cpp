@@ -174,8 +174,10 @@ void LayerTickHarness::bindContext(const VMProgramDescriptor& scope, const Layer
     ctx.effectAge = effectAge_;
     ctx.effectIsRunning = effectIsRunning_;
     ctx.sceneL2W = sceneL2W_;
+    ctx.yUp = layer.yUp;
     ctx.cameras = cameras_;
     ctx.sceneQuery = sceneQuery_;
+    ctx.motion = motion_;
     ctx.simLod = simLod_;
     ctx.simLodDistanceMin = simLodDistanceMin_;
     ctx.simLodDistanceMax = simLodDistanceMax_;
@@ -217,6 +219,23 @@ bool LayerTickHarness::initParticle(const LayerProgram& layer, IArena& arena, Is
         std::fill(bank.begin(), bank.end(), RegisterValue{});
     }
     externals().clear();
+
+    for (const auto& c : layer.fieldConstants) {
+        const auto* hit = findBindingAcrossScopes(layer, c.name);
+        if (hit == nullptr) {
+            continue;
+        }
+        const u16 slot = resolveExternalSlot(*hit);
+        if (slot >= externalCount_) {
+            continue;
+        }
+        RegisterValue dst;
+        for (int k = 0; k < 4; ++k) {
+            dst.lanes[k] = c.defaultValue[static_cast<std::size_t>(k)];
+        }
+        dst.componentCount = 4;
+        externals().set(slot, dst);
+    }
 
     for (const auto& attr : layer.attributeDefaults) {
         const auto* hit = findBindingAcrossScopes(layer, attr.name);

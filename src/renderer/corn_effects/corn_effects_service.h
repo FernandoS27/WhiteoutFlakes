@@ -3,6 +3,7 @@
 #include "renderer/corn_effects/corn_effects_emitter.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/corn_effects/corn_effects_resource_providers.h"
+#include "renderer/corn_effects/d2r_fx_draw.h"
 #include "renderer/particle/output/particle_output.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/effect_view.h"
@@ -126,6 +127,21 @@ public:
     bool ComputeWorldParticleBounds(ActorId model, i32 emitterId, Vector3f& outMin,
                                     Vector3f& outMax) const;
 
+    /// A D2R effect's light this frame, in world units.
+    struct D2rEffectLight {
+        Vector3f position;
+        Vector3f radiance;
+        f32 range = 0.0f;
+        f32 exponent = 4.0f;
+        f32 feetPerUnit = 1.0f; ///< the game's falloff counts its distance in feet
+    };
+    /// Every light D2R effects' Light renderers hold this frame.
+    void CollectD2rLights(std::vector<D2rEffectLight>& out) const;
+    /// Those lights as the D2R programs read them (D2rFxLights), @p rigKey the
+    /// radiance of the viewer's key, which stands for the game's daylight key.
+    void D2rLights(f32 rigKey, D2rFxLights& out) const;
+    static void PackD2rLights(std::vector<D2rEffectLight>& lights, f32 rigKey, D2rFxLights& out);
+
     i32 EmitterCount() const;
     i32 TotalParticleCount() const;
     bool HasEmittersForModel(ActorId model) const;
@@ -176,6 +192,20 @@ public:
     /// maps, the AlphaRemap map) and Mesh renderer models, then its samplers'
     /// images, meshes and vector fields.
     static EffectAssetPaths ExtractAssetPaths(const ::whiteout::cornflakes::EffectAssetModel& model);
+
+    /// What a D2R object effect's tracked mesh draws with this frame: the
+    /// material its model is drawn with, the maps' textures (Invalid where
+    /// none) and the first live particle's inputs. False when it draws none.
+    struct TrackedMeshDraw {
+        D2rFxMaterial material;
+        std::array<gfx::TextureHandle, D2rFxMaterial::MapCount> maps{};
+        D2rFxVertex inputs;
+        Vector4f color = {1, 1, 1, 1};
+        f32 worldPerSim = 1.0f;
+        Vector4f displaceST = {1, 1, 0, 0}; ///< VertexDisplacement: the map's scale and offset
+        f32 displaceDistance = 0.0f;        ///< and how far it pushes, sim units
+    };
+    bool TrackedMesh(ActorId model, i32 emitterId, TrackedMeshDraw& out) const;
 
     /// @brief Run @p f on one emitter under the service lock, for a host that
     ///        reads or drives it (EffectView). False when there is none.
@@ -228,6 +258,7 @@ private:
     // pending batch into the shared buffers + CBs, filling preparedSlices_.
     // Returns false if there is nothing to draw. Caller holds mutex_.
     bool ConsolidatePending();
+    void CollectD2rLightsLocked(std::vector<D2rEffectLight>& out) const;
     // Draw one prepared slice (binds the shared resources first). Caller holds
     // mutex_.
     void DrawPreparedSlice(const PreparedSlice& s);
@@ -266,6 +297,12 @@ private:
     gfx::BufferHandle sharedPsCb_ = gfx::BufferHandle::Invalid;
     // A lit or soft draw's own PS bank: its lighting and its fade scale.
     gfx::BufferHandle drawPsCb_ = gfx::BufferHandle::Invalid;
+    // Diablo II Resurrected's batches: their material inputs, index-parallel
+    // with the shared quad stream, and what draws them.
+    gfx::BufferHandle sharedD2rVb_ = gfx::BufferHandle::Invalid;
+    u32 sharedD2rVbCap_ = 0;
+    D2rFxDraw d2rDraw_;
+    D2rFxLights d2rLights_; ///< This frame's, for the lit, liquid and decal effects.
 };
 
 } // namespace whiteout::flakes::renderer::corn_effects

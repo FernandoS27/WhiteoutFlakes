@@ -332,6 +332,14 @@ bool dispatchSimLod(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterVa
     return true;
 }
 
+// `sim.lodQueryPoint(position)`: D2R asks the host's LOD callback, else 0, then
+// adds the bias unclamped (D2R.exe 0x14102BB70); the viewer has no callback.
+bool dispatchSimLodQueryPoint(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
+                              IssueBag&) noexcept {
+    out = RegisterValue::scalar(ctx.simLodBias);
+    return true;
+}
+
 bool dispatchSimLodBias(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
                         IssueBag&) noexcept {
     out = RegisterValue::scalar(ctx.simLodBias);
@@ -373,6 +381,14 @@ bool dispatchSelfKill(const CBEMInstruction& ins, BytecodeExecContext& ctx, Regi
         ctx.selfKillRequested = true;
     }
     out = RegisterValue::scalarI(0);
+    return true;
+}
+
+// Local fix: `self.readKillBit`, whether this particle was killed (D2R.exe
+// 0x14100A5A0 reads the kill stream's flag back).
+bool dispatchSelfReadKillBit(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
+                             IssueBag&) noexcept {
+    out = RegisterValue::scalarI(ctx.selfKillRequested ? -1 : 0);
     return true;
 }
 
@@ -1283,6 +1299,32 @@ bool dispatchSample(const CBEMInstruction& ins, BytecodeExecContext& ctx, Regist
     return true;
 }
 
+// Local fix: a curve's `derive` (PopcornFX's CCurveDescriptor::Derive): its
+// slope at t, 0 outside its keys.
+bool dispatchCurveDerive(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                         IssueBag& issues) noexcept {
+    const SamplerResource* res = resolveTargetSampler(ins, ctx);
+    if (res == nullptr || res->kind != SamplerKind::Curve) {
+        return false;
+    }
+    if (ins.operands[3] < 1U) {
+        issues.push(vmFatal(issues::vm::kOperandCount, "IR: derive requires a t arg"));
+        return false;
+    }
+    RegisterValue arg;
+    if (!readFnArg(ins, 0, ctx, arg, issues)) {
+        return false;
+    }
+    const u8 comps = res->curve.components;
+    if (comps < 1U || comps > 4U) {
+        return false;
+    }
+    out = RegisterValue{};
+    out.componentCount = comps;
+    out.typeBank = floatBankForComponentCount(comps);
+    return evalSamplerCurveDeriveVec(res->curve, arg.lanes[0], out.lanes, 4) != 0U;
+}
+
 bool dispatchSampleCDF(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
                        IssueBag& issues) noexcept {
     const SamplerResource* res = resolveTargetSampler(ins, ctx);
@@ -1776,9 +1818,10 @@ bool dispatchSceneOrientation(const CBEMInstruction& ins, BytecodeExecContext& c
     if (!readFnArg(ins, 0, ctx, forward, issues)) {
         return false;
     }
+    // Frame 0 (Y up): the same turn, worked in frame 1's axes and turned back.
     const f32 fx = forward.lanes[0];
-    const f32 fy = forward.lanes[1];
-    const f32 fz = forward.lanes[2];
+    const f32 fy = ctx.yUp ? -forward.lanes[2] : forward.lanes[1];
+    const f32 fz = ctx.yUp ? forward.lanes[1] : forward.lanes[2];
 
     f32 qx = -fy;
     f32 qy = fx;
@@ -1802,8 +1845,8 @@ bool dispatchSceneOrientation(const CBEMInstruction& ins, BytecodeExecContext& c
     out.componentCount = 4;
     out.typeBank = bank::kFloat4;
     out.lanes[0] = qx;
-    out.lanes[1] = qy;
-    out.lanes[2] = qz;
+    out.lanes[1] = ctx.yUp ? qz : qy;
+    out.lanes[2] = ctx.yUp ? -qy : qz;
     out.lanes[3] = qw;
     return true;
 }
@@ -2082,6 +2125,82 @@ bool dispatchXformW2WDirection(const CBEMInstruction& ins, BytecodeExecContext& 
     return dispatchXformMaskedShared(ins, ctx, out, issues, false);
 }
 
+// Local fix: `dxformdt_*_masked` (D2R.exe 0x140FFC560), how fast the effect's
+// transform carries a point or direction: the transform this frame less the
+// last one's, over dt, under the mask's filter. Only local to world and world
+// to local move; the rest, and a first frame, are 0.
+static bool dispatchDxformdtShared(const CBEMInstruction& ins, BytecodeExecContext& ctx,
+                                   RegisterValue& out, IssueBag& issues, bool isPoint) noexcept {
+    if (ins.operands[3] < 1U) {
+        issues.push(vmFatal(issues::vm::kOperandCount, "IR: dxformdt_*_masked requires arg"));
+        return false;
+    }
+    RegisterValue p;
+    if (!readFnArg(ins, 0, ctx, p, issues)) {
+        return false;
+    }
+    u32 mask = xform_mask::kFilter | (xform_mask::kSpaceLocalBit << xform_mask::kSpaceEnterShift);
+    if (ins.operands[3] >= 2U) {
+        RegisterValue m;
+        if (!readFnArg(ins, 1, ctx, m, issues)) {
+            return false;
+        }
+        const i32 mv = laneAsI32(m, 0);
+        if (mv != 0) {
+            mask = static_cast<u32>(mv);
+        }
+    }
+    const u32 filter = mask & xform_mask::kFilter;
+    const u32 spaceEnter = (mask >> xform_mask::kSpaceEnterShift) & xform_mask::kSpaceMask;
+    const u32 spaceLeave = (mask >> xform_mask::kSpaceLeaveShift) & xform_mask::kSpaceMask;
+    const bool enterLocal = (spaceEnter & xform_mask::kSpaceLocalBit) != 0U;
+    const bool leaveLocal = (spaceLeave & xform_mask::kSpaceLocalBit) != 0U;
+
+    f32 outV[3]{0.0F, 0.0F, 0.0F};
+    const EffectMotion* motion = ctx.motion;    if (spaceEnter != spaceLeave && enterLocal != leaveLocal && motion != nullptr && motion->valid) {
+        const f32 inV[3]{p.lanes[0], p.lanes[1], p.lanes[2]};
+        f32 now[3];
+        f32 before[3];
+        applyXformFrame(decomposeXformFrame(ctx.sceneL2W), !enterLocal, filter, isPoint, inV, now);
+        applyXformFrame(decomposeXformFrame(motion->prevL2W), !enterLocal, filter, isPoint, inV, before);
+        const f32 invDt = 1.0F / motion->dt;
+        for (u32 i = 0U; i < 3U; ++i) {
+            outV[i] = (now[i] - before[i]) * invDt;
+        }
+    }
+    out = RegisterValue{};
+    out.componentCount = 3;
+    out.typeBank = bank::kFloat3;
+    out.lanes[0] = outV[0];
+    out.lanes[1] = outV[1];
+    out.lanes[2] = outV[2];
+    return true;
+}
+
+bool dispatchDxformdtPoint(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                           IssueBag& issues) noexcept {
+    return dispatchDxformdtShared(ins, ctx, out, issues, true);
+}
+
+bool dispatchDxformdtDirection(const CBEMInstruction& ins, BytecodeExecContext& ctx,
+                               RegisterValue& out, IssueBag& issues) noexcept {
+    return dispatchDxformdtShared(ins, ctx, out, issues, false);
+}
+
+// Local fix: `effect.velocity`, the emitter's translation over the last frame.
+bool dispatchEffectVelocity(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
+                            IssueBag&) noexcept {
+    out = RegisterValue{};
+    out.componentCount = 3;
+    out.typeBank = bank::kFloat3;
+    if (ctx.motion != nullptr) {
+        out.lanes[0] = ctx.motion->velocity[0];
+        out.lanes[1] = ctx.motion->velocity[1];
+        out.lanes[2] = ctx.motion->velocity[2];
+    }
+    return true;
+}
+
 bool dispatchRotateAxisAngle(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                              RegisterValue& out, IssueBag& issues) noexcept {
     if (ins.operands[3] < 3U) {
@@ -2221,6 +2340,85 @@ f32 simplexNoise1(f32 x) noexcept {
     const f32 n0 = t0sqr * t0sqr * x0 * noiseGrad1(perm(u0));
     const f32 n1 = t1sqr * t1sqr * x1 * noiseGrad1(perm(u0 + 1U));
     return 0.39500001F * (n0 + n1);
+}
+
+// `fast.noise(float)`, as D2R.exe 0x140FA9E10 runs it: value noise over Ken
+// Perlin's permutation, between two of 256 values in [-1, 1) on 6t^5-15t^4+10t^3.
+constexpr u8 kFastNoisePermutations[256] = {
+    151, 160, 137, 91, 90, 15, 131, 13, 201, 95, 96, 53, 194, 233, 7, 225,
+    140, 36, 103, 30, 69, 142, 8, 99, 37, 240, 21, 10, 23, 190, 6, 148,
+    247, 120, 234, 75, 0, 26, 197, 62, 94, 252, 219, 203, 117, 35, 11, 32,
+    57, 177, 33, 88, 237, 149, 56, 87, 174, 20, 125, 136, 171, 168, 68, 175,
+    74, 165, 71, 134, 139, 48, 27, 166, 77, 146, 158, 231, 83, 111, 229, 122,
+    60, 211, 133, 230, 220, 105, 92, 41, 55, 46, 245, 40, 244, 102, 143, 54,
+    65, 25, 63, 161, 1, 216, 80, 73, 209, 76, 132, 187, 208, 89, 18, 169,
+    200, 196, 135, 130, 116, 188, 159, 86, 164, 100, 109, 198, 173, 186, 3, 64,
+    52, 217, 226, 250, 124, 123, 5, 202, 38, 147, 118, 126, 255, 82, 85, 212,
+    207, 206, 59, 227, 47, 16, 58, 17, 182, 189, 28, 42, 223, 183, 170, 213,
+    119, 248, 152, 2, 44, 154, 163, 70, 221, 153, 101, 155, 167, 43, 172, 9,
+    129, 22, 39, 253, 19, 98, 108, 110, 79, 113, 224, 232, 178, 185, 112, 104,
+    218, 246, 97, 228, 251, 34, 242, 193, 238, 210, 144, 12, 191, 179, 162, 241,
+    81, 51, 145, 235, 249, 14, 239, 107, 49, 192, 214, 31, 181, 199, 106, 157,
+    184, 84, 204, 176, 115, 121, 50, 45, 127, 4, 150, 254, 138, 236, 205, 93,
+    222, 114, 67, 29, 24, 72, 243, 141, 128, 195, 78, 66, 215, 61, 156, 180,
+};
+
+// The 256 values (0x140FA9D40): SFMT-19937 seeded 0xCAFE4269, one generation,
+// each word's mantissa read as [1, 2) and mapped onto [-1, 1).
+const std::array<f32, 256>& fastNoiseValues() noexcept {
+    static const std::array<f32, 256> kValues = [] {
+        constexpr u32 kWords = 156U;
+        constexpr u32 kPos1 = 122U;
+        constexpr std::array<u32, 4> kMask{0xDFFFFFEFU, 0xDDFECB7FU, 0xBFFAFFFFU, 0xBFFFFFF6U};
+        std::array<u32, kWords * 4U> st{};
+        st[0] = 0xCAFE4269U;
+        for (u32 i = 1U; i < st.size(); ++i) {
+            st[i] = (1812433253U * (st[i - 1U] ^ (st[i - 1U] >> 30U))) + i;
+        }
+        auto word = [&](u32 i) {
+            return std::array<u32, 4>{st[i * 4U], st[(i * 4U) + 1U], st[(i * 4U) + 2U], st[(i * 4U) + 3U]};
+        };
+        std::array<u32, 4> r1 = word(kWords - 2U);
+        std::array<u32, 4> r2 = word(kWords - 1U);
+        for (u32 i = 0U; i < kWords; ++i) {
+            const std::array<u32, 4> a = word(i);
+            const std::array<u32, 4> b = word((i + kPos1) % kWords);
+            // a << 8 and r1 >> 8 across the whole 128 bits.
+            const std::array<u32, 4> x{a[0] << 8U, (a[1] << 8U) | (a[0] >> 24U), (a[2] << 8U) | (a[1] >> 24U),
+                                       (a[3] << 8U) | (a[2] >> 24U)};
+            const std::array<u32, 4> y{(r1[0] >> 8U) | (r1[1] << 24U), (r1[1] >> 8U) | (r1[2] << 24U),
+                                       (r1[2] >> 8U) | (r1[3] << 24U), r1[3] >> 8U};
+            std::array<u32, 4> r{};
+            for (u32 k = 0U; k < 4U; ++k) {
+                r[k] = a[k] ^ x[k] ^ ((b[k] >> 11U) & kMask[k]) ^ y[k] ^ (r2[k] << 18U);
+                st[(i * 4U) + k] = r[k];
+            }
+            r1 = r2;
+            r2 = r;
+        }
+        std::array<f32, 256> values{};
+        for (u32 k = 0U; k < 256U; ++k) {
+            const u32 bits = (st[k] & 0x007FFFFFU) | 0x3F800000U;
+            f32 f = 0.0F;
+            std::memcpy(&f, &bits, sizeof(f));
+            values[k] = (f * 2.0F) - 3.0F;
+        }
+        return values;
+    }();
+    return kValues;
+}
+
+f32 fastNoise1(f32 x) noexcept {
+    const i32 truncated = static_cast<i32>(x);
+    const f32 whole = static_cast<f32>(truncated);
+    const bool below = x < whole;
+    const f32 t = (x - whole) + (below ? 1.0F : 0.0F);
+    const u32 i = static_cast<u8>(truncated - (below ? 1 : 0));
+    const auto& values = fastNoiseValues();
+    const f32 a = values[kFastNoisePermutations[i]];
+    const f32 b = values[kFastNoisePermutations[(i + 1U) & 255U]];
+    const f32 s = ((t * t) * t) * ((t * ((t * 6.0F) - 15.0F)) + 10.0F);
+    return ((b - a) * s) + a;
 }
 
 f32 noiseGrad2(u8 hash, f32 x, f32 y) noexcept {
@@ -2422,6 +2620,17 @@ f32 simplexNoise4(f32 x, f32 y, f32 z, f32 w) noexcept {
     return 27.0F * sum;
 }
 
+// Only the float one: the vector forms run other code.
+bool dispatchFastNoise(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                       IssueBag& issues) noexcept {
+    RegisterValue arg;
+    if (valueArgCount(ins) < 1U || !readValueArg(ins, 0U, ctx, arg, issues) || arg.componentCount != 1U) {
+        return false;
+    }
+    out = RegisterValue::scalar(fastNoise1(arg.lanes[0]));
+    return true;
+}
+
 bool dispatchNoise(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
                    IssueBag& issues) noexcept {
     if (valueArgCount(ins) < 1U) {
@@ -2498,6 +2707,16 @@ bool dispatchOrientationAxis(const CBEMInstruction& ins, BytecodeExecContext& ct
         az = -2.0F * (qy * qz + qw * qx);
         break;
     }
+    // Frame 0 (Y up) is frame 1 turned back: its up is +Y and its forward +Z.
+    if (ctx.yUp && axis == QuatAxis::Up) {
+        ax = 2.0F * (qx * qy - qw * qz);
+        ay = 1.0F - 2.0F * (qx * qx + qz * qz);
+        az = 2.0F * (qy * qz + qw * qx);
+    } else if (ctx.yUp && axis == QuatAxis::Forward) {
+        ax = 2.0F * (qx * qz + qw * qy);
+        ay = 2.0F * (qy * qz - qw * qx);
+        az = 1.0F - 2.0F * (qx * qx + qy * qy);
+    }
     out = RegisterValue{};
     out.componentCount = 3;
     out.typeBank = bank::kFloat3;
@@ -2515,6 +2734,131 @@ bool dispatchEffectPosition(const CBEMInstruction&, BytecodeExecContext& ctx, Re
     out.lanes[0] = ctx.sceneL2W.m[0][3];
     out.lanes[1] = ctx.sceneL2W.m[1][3];
     out.lanes[2] = ctx.sceneL2W.m[2][3];
+    return true;
+}
+
+// A rotation's quaternion (x, y, z, w); its columns are the local axes.
+static void quatFromRotation(const f32 (&r)[3][3], f32 (&q)[4]) noexcept {
+    const f32 trace = r[0][0] + r[1][1] + r[2][2];
+    if (trace > 0.0F) {
+        const f32 s = std::sqrt(trace + 1.0F) * 2.0F;
+        q[3] = 0.25F * s;
+        q[0] = (r[2][1] - r[1][2]) / s;
+        q[1] = (r[0][2] - r[2][0]) / s;
+        q[2] = (r[1][0] - r[0][1]) / s;
+    } else if (r[0][0] > r[1][1] && r[0][0] > r[2][2]) {
+        const f32 s = std::sqrt(1.0F + r[0][0] - r[1][1] - r[2][2]) * 2.0F;
+        q[3] = (r[2][1] - r[1][2]) / s;
+        q[0] = 0.25F * s;
+        q[1] = (r[0][1] + r[1][0]) / s;
+        q[2] = (r[0][2] + r[2][0]) / s;
+    } else if (r[1][1] > r[2][2]) {
+        const f32 s = std::sqrt(1.0F + r[1][1] - r[0][0] - r[2][2]) * 2.0F;
+        q[3] = (r[0][2] - r[2][0]) / s;
+        q[0] = (r[0][1] + r[1][0]) / s;
+        q[1] = 0.25F * s;
+        q[2] = (r[1][2] + r[2][1]) / s;
+    } else {
+        const f32 s = std::sqrt(1.0F + r[2][2] - r[0][0] - r[1][1]) * 2.0F;
+        q[3] = (r[1][0] - r[0][1]) / s;
+        q[0] = (r[0][2] + r[2][0]) / s;
+        q[1] = (r[1][2] + r[2][1]) / s;
+        q[2] = 0.25F * s;
+    }
+}
+
+// The effect's rotation as a quaternion (x, y, z, w), its scale divided out.
+bool dispatchEffectOrientation(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
+                               IssueBag&) noexcept {
+    f32 r[3][3];
+    for (int c = 0; c < 3; ++c) {
+        const f32 x = ctx.sceneL2W.m[0][c];
+        const f32 y = ctx.sceneL2W.m[1][c];
+        const f32 z = ctx.sceneL2W.m[2][c];
+        const f32 len = std::sqrt((x * x) + (y * y) + (z * z));
+        const f32 inv = len > 0.0F ? 1.0F / len : 0.0F;
+        r[0][c] = x * inv;
+        r[1][c] = y * inv;
+        r[2][c] = z * inv;
+    }
+    f32 q[4];
+    quatFromRotation(r, q);
+    out = RegisterValue{};
+    out.componentCount = 4;
+    out.typeBank = bank::kFloat4;
+    for (int i = 0; i < 4; ++i) {
+        out.lanes[i] = q[i];
+    }
+    return true;
+}
+
+// Diablo II Resurrected's script functions (`_pksi_vv*`), which the game's own
+// code answers. The viewer draws none of what they create on their own: a
+// light, a decal, a model instance is a handle the script keeps and passes
+// back, so each hands out a live one (every lane 1) and the rest succeed.
+bool dispatchD2rHandle(const CBEMInstruction&, BytecodeExecContext&, RegisterValue& out,
+                       IssueBag&) noexcept {
+    out = RegisterValue{};
+    constexpr i32 kOne = 1;
+    for (auto& lane : out.lanes) {
+        std::memcpy(&lane, &kOne, sizeof(kOne));
+    }
+    out.componentCount = 0; // the return register's own width
+    return true;
+}
+
+// Local fix: `vvAllocateLight` / `vvAllocateDecal` (D2R.exe 0x140979D60,
+// 0x14097AD50): a slot in the game's list of 1024 and a serial, as
+// (serial, slot); -1 when the list is full. The particle's id stands in for
+// the serial, so a handle is valid and stable.
+bool dispatchD2rAllocate(const CBEMInstruction&, BytecodeExecContext& ctx, RegisterValue& out,
+                         IssueBag&) noexcept {
+    out = RegisterValue{};
+    const i32 serial = static_cast<i32>(ctx.currentSelfId & 0x7FFFFFFFU);
+    const i32 slot = serial & 1023;
+    std::memcpy(&out.lanes[0], &serial, sizeof(serial));
+    std::memcpy(&out.lanes[1], &slot, sizeof(slot));
+    out.componentCount = 2;
+    out.typeBank = bank::kInt2;
+    return true;
+}
+
+// Local fix: `vvKillLightImmediate` / `vvKillDecalImmediate` (0x14097A180,
+// 0x14097ACA0): whether the game has dropped the handle's entry, which the
+// script answers by killing its particle. The viewer drops none, so only an
+// invalid handle reads as killed.
+bool dispatchD2rKillImmediate(const CBEMInstruction& ins, BytecodeExecContext& ctx, RegisterValue& out,
+                              IssueBag& issues) noexcept {
+    RegisterValue handle;
+    if (!readFnArg(ins, 0, ctx, handle, issues)) {
+        return false;
+    }
+    const bool dropped = laneAsI32(handle, 0) < 0 || laneAsI32(handle, 1) < 0;
+    out = RegisterValue::scalarI(dropped ? -1 : 0);
+    out.typeBank = bank::kBool;
+    return true;
+}
+
+bool dispatchD2rFalse(const CBEMInstruction&, BytecodeExecContext&, RegisterValue& out,
+                      IssueBag&) noexcept {
+    out = RegisterValue::scalarI(0);
+    return true;
+}
+
+// `GetVfxAttenuation(position)`: how much the game dims an effect there (fog of
+// war, distance); the viewer shows it whole.
+bool dispatchD2rAttenuation(const CBEMInstruction&, BytecodeExecContext&, RegisterValue& out,
+                            IssueBag&) noexcept {
+    out = RegisterValue::scalar(1.0F);
+    return true;
+}
+
+// `WindDirection(position)`: the viewer has no wind.
+bool dispatchD2rWind(const CBEMInstruction&, BytecodeExecContext&, RegisterValue& out,
+                     IssueBag&) noexcept {
+    out = RegisterValue{};
+    out.componentCount = 3;
+    out.typeBank = bank::kFloat3;
     return true;
 }
 
@@ -2654,7 +2998,13 @@ bool dispatchSamplePosition(const CBEMInstruction& ins, BytecodeExecContext& ctx
         f32 sy = scaled ? ly * sh.nonUniformScale[1] : ly;
         f32 sz = scaled ? lz * sh.nonUniformScale[2] : lz;
 
-        if (sh.transformRotate &&
+        if (sh.yUp && !(sh.transformRotate && (sh.eulerOrientation[0] != 0.0F ||
+                                                 sh.eulerOrientation[1] != 0.0F ||
+                                                 sh.eulerOrientation[2] != 0.0F))) {
+            const f32 ly2 = sy;
+            sy = sz;
+            sz = -ly2;
+        } else if (sh.transformRotate &&
             (sh.eulerOrientation[0] != 0.0F || sh.eulerOrientation[1] != 0.0F ||
              sh.eulerOrientation[2] != 0.0F)) {
             const f32 cx = std::cos(sh.eulerOrientation[0]);
@@ -2677,8 +3027,8 @@ bool dispatchSamplePosition(const CBEMInstruction& ins, BytecodeExecContext& ctx
             const f32 y3 = szn * x2 + cz * y2;
             const f32 z3 = z2;
             sx = x3;
-            sy = -z3;
-            sz = y3;
+            sy = sh.yUp ? y3 : -z3;
+            sz = sh.yUp ? z3 : y3;
         }
         if (sh.transformTranslate) {
             sx += sh.position[0];
@@ -3014,7 +3364,8 @@ bool sampleMeshChannel(const CBEMInstruction& ins, BytecodeExecContext& ctx, Reg
 std::array<f32, 3> shapeRotateDirection(const SamplerShape& sh, f32 x, f32 y, f32 z) noexcept {
     if (sh.eulerOrientation[0] == 0.0F && sh.eulerOrientation[1] == 0.0F &&
         sh.eulerOrientation[2] == 0.0F) {
-        return {x, y, z};
+        // A Y-up runtime takes the shape's Z-up local into the editor's axes.
+        return sh.yUp ? std::array<f32, 3>{x, z, -y} : std::array<f32, 3>{x, y, z};
     }
     const f32 cx = std::cos(sh.eulerOrientation[0]);
     const f32 sx = std::sin(sh.eulerOrientation[0]);
@@ -3031,6 +3382,9 @@ std::array<f32, 3> shapeRotateDirection(const SamplerShape& sh, f32 x, f32 y, f3
     const f32 z2 = -sy * ix + cy * z1;
     const f32 x3 = cz * x2 - sz * y1;
     const f32 y3 = sz * x2 + cz * y1;
+    if (sh.yUp) {
+        return {x3, y3, z2};
+    }
     return {x3, -z2, y3};
 }
 
@@ -3148,6 +3502,21 @@ constexpr AbsoluteAxisMap kAbsoluteAxisMap[6] = {
     {1U, +1.0F},
 };
 
+// The same six for an effect's own axes in frame 0 (Y up): frame 1's +Y is its
+// -Z, frame 1's +Z its +Y. A camera's basis is (right, forward, up) in either.
+constexpr AbsoluteAxisMap kAbsoluteAxisMapYUp[6] = {
+    {0U, -1.0F},
+    {0U, +1.0F},
+    {1U, -1.0F},
+    {1U, +1.0F},
+    {2U, +1.0F},
+    {2U, -1.0F},
+};
+
+const AbsoluteAxisMap& absoluteAxis(bool yUp, u32 i) noexcept {
+    return yUp ? kAbsoluteAxisMapYUp[i] : kAbsoluteAxisMap[i];
+}
+
 bool dispatchShapeGetterSym(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                             RegisterValue& out, IssueBag&, std::string_view symbol) noexcept {
     const SamplerResource* res = resolveTargetSampler(ins, ctx);
@@ -3216,6 +3585,8 @@ bool dispatchShapeGetterSym(const CBEMInstruction& ins, BytecodeExecContext& ctx
         writeFloat3(out, shapeAxisColumn(sh, 1U));
         return true;
     }
+    // A shape's local axes are Z-up whatever the runtime's; shapeAxisColumn
+    // turns them into the runtime's frame.
     static constexpr std::string_view kAxisNames[6] = {"axisLeft",     "axisRight", "axisDown",
                                                        "axisUp",       "axisBackward",
                                                        "axisForward"};
@@ -3334,7 +3705,7 @@ bool dispatchSampleChannelSym(const CBEMInstruction& ins, BytecodeExecContext& c
 std::array<f32, 3> shapeUnrotateDirection(const SamplerShape& sh, f32 x, f32 y, f32 z) noexcept {
     if (sh.eulerOrientation[0] == 0.0F && sh.eulerOrientation[1] == 0.0F &&
         sh.eulerOrientation[2] == 0.0F) {
-        return {x, y, z};
+        return sh.yUp ? std::array<f32, 3>{x, -z, y} : std::array<f32, 3>{x, y, z};
     }
     const f32 cx = std::cos(sh.eulerOrientation[0]);
     const f32 sx = std::sin(sh.eulerOrientation[0]);
@@ -3342,9 +3713,10 @@ std::array<f32, 3> shapeUnrotateDirection(const SamplerShape& sh, f32 x, f32 y, 
     const f32 sy = std::sin(sh.eulerOrientation[1]);
     const f32 cz = std::cos(sh.eulerOrientation[2]);
     const f32 sz = std::sin(sh.eulerOrientation[2]);
+    // In the editor's axes already when the runtime is Y up.
     const f32 ix = x;
-    const f32 iy = z;
-    const f32 iz = -y;
+    const f32 iy = sh.yUp ? y : z;
+    const f32 iz = sh.yUp ? z : -y;
     const f32 x1 = cz * ix + sz * iy;
     const f32 y1 = -sz * ix + cz * iy;
     const f32 x2 = cy * x1 - sy * iz;
@@ -4076,6 +4448,39 @@ bool dispatchViewDirection(const CBEMInstruction& ins, BytecodeExecContext& ctx,
     return dispatchViewAxis(ins, ctx, out, issues, kAbsoluteAxisMap[5]);
 }
 
+// Local fix: `view.orientation`, the quaternion of the camera's inverse view
+// (PopcornFX::_ValidateViewData). The host's view keeps its axes per frame
+// (CCoordinateFrame::AxisRemapper): Y up, its x, y, z are the camera's right,
+// up and back; Z up, its right, forward and up.
+bool dispatchViewOrientation(const CBEMInstruction& ins, BytecodeExecContext& ctx,
+                             RegisterValue& out, IssueBag& issues) noexcept {
+    const u32 idx = readCameraIndex(ins, 0U, ctx, issues);
+    static constexpr SceneCamera kIdentityCamera{};
+    const SceneCamera& cam = (idx < ctx.cameras.size()) ? ctx.cameras[idx] : kIdentityCamera;
+    const auto& right = cam.basis[0];
+    const auto& forward = cam.basis[1];
+    const auto& up = cam.basis[2];
+    const std::array<f32, 3> back{-forward[0], -forward[1], -forward[2]};
+    const std::array<std::array<f32, 3>, 3> columns =
+        ctx.yUp ? std::array<std::array<f32, 3>, 3>{right, up, back}
+                : std::array<std::array<f32, 3>, 3>{right, forward, up};
+    f32 r[3][3];
+    for (std::size_t c = 0; c < 3U; ++c) {
+        for (std::size_t row = 0; row < 3U; ++row) {
+            r[row][c] = columns[c][row];
+        }
+    }
+    f32 q[4];
+    quatFromRotation(r, q);
+    out = RegisterValue{};
+    out.componentCount = 4;
+    out.typeBank = bank::kFloat4;
+    for (int i = 0; i < 4; ++i) {
+        out.lanes[i] = q[i];
+    }
+    return true;
+}
+
 bool dispatchEffectAxis(BytecodeExecContext& ctx, RegisterValue& out,
                         const AbsoluteAxisMap& map) noexcept {
     std::array<f32, 3> axis{ctx.sceneL2W.m[0][map.column], ctx.sceneL2W.m[1][map.column],
@@ -4124,12 +4529,28 @@ const std::unordered_map<std::string_view, ExactDispatch>& exactDispatchTable() 
         {"effect.isRenderingEnabled", {dispatchEffectIsRenderingEnabled}},
         {"effect.isTeleporting", {dispatchEffectIsTeleporting}},
         {"effect.position", {dispatchEffectPosition}},
+        {"effect.orientation", {dispatchEffectOrientation}},
+        {"effect.velocity", {dispatchEffectVelocity}},
+        {"_pksi_vvCreateAnimatedModelInstance", {dispatchD2rHandle}},
+        {"_pksi_vvDestroyAnimatedModelInstance", {dispatchD2rHandle}},
+        {"_pksi_vvAllocateLight", {dispatchD2rAllocate}},
+        {"_pksi_vvUpdateLight", {dispatchD2rHandle}},
+        {"_pksi_vvUpdateTeleportLight", {dispatchD2rHandle}},
+        {"_pksi_vvKillLightImmediate", {dispatchD2rKillImmediate}},
+        {"_pksi_vvAllocateDecal", {dispatchD2rAllocate}},
+        {"_pksi_vvUpdateDecal", {dispatchD2rHandle}},
+        {"_pksi_vvKillDecalImmediate", {dispatchD2rKillImmediate}},
+        {"_pksi_vvHasTeleported", {dispatchD2rFalse}},
+        {"_pksi_vvGetVfxAttenuation", {dispatchD2rAttenuation}},
+        {"_pksi_vvWindDirection", {dispatchD2rWind}},
         {"sim.lod", {dispatchSimLod}},
+        {"sim.lodQueryPoint", {dispatchSimLodQueryPoint}},
         {"sim.lodBias", {dispatchSimLodBias}},
         {"sim.lodDistanceMin", {dispatchSimLodDistanceMin}},
         {"sim.lodDistanceMax", {dispatchSimLodDistanceMax}},
         {"duration", {dispatchDuration}},
         {"self.kill", {dispatchSelfKill}},
+        {"self.readKillBit", {dispatchSelfReadKillBit}},
         {"generate", {dispatchGenerate}},
         {"trigger", {dispatchTrigger}},
         {"initPayload", {dispatchInitPayload}},
@@ -4137,6 +4558,7 @@ const std::unordered_map<std::string_view, ExactDispatch>& exactDispatchTable() 
         {"hasPayloadElement", {dispatchHasPayloadElement}},
         {"sample", {dispatchSample, FailMode::Stub}},
         {"sampleCDF", {dispatchSampleCDF, FailMode::Stub}},
+        {"derive", {dispatchCurveDerive, FailMode::Stub}},
         {"dimensions", {dispatchTextureDimensions, FailMode::Stub}},
         {"atlasRectCount", {dispatchTextureAtlasRectCount, FailMode::Stub}},
         {"samplePosition", {dispatchSamplePosition, FailMode::Stub}},
@@ -4150,6 +4572,14 @@ const std::unordered_map<std::string_view, ExactDispatch>& exactDispatchTable() 
         {"xform_w2l_d_masked", {dispatchXformW2LDirection}},
         {"xform_w2w_f_masked", {dispatchXformW2WPoint}},
         {"xform_w2w_d_masked", {dispatchXformW2WDirection}},
+        {"dxformdt_l2w_f_masked", {dispatchDxformdtPoint}},
+        {"dxformdt_w2l_f_masked", {dispatchDxformdtPoint}},
+        {"dxformdt_l2l_f_masked", {dispatchDxformdtPoint}},
+        {"dxformdt_w2w_f_masked", {dispatchDxformdtPoint}},
+        {"dxformdt_l2w_d_masked", {dispatchDxformdtDirection}},
+        {"dxformdt_w2l_d_masked", {dispatchDxformdtDirection}},
+        {"dxformdt_l2l_d_masked", {dispatchDxformdtDirection}},
+        {"dxformdt_w2w_d_masked", {dispatchDxformdtDirection}},
         {"allocatePayload", {dispatchAllocatePayload}},
         {"insert", {dispatchSpatialInsert}},
         {"neighborCount", {dispatchSpatialNeighborCount}},
@@ -4158,12 +4588,14 @@ const std::unordered_map<std::string_view, ExactDispatch>& exactDispatchTable() 
         {"rgb2hsv", {dispatchRgb2Hsv}},
         {"orientation_mult", {dispatchOrientationMult}},
         {"noise", {dispatchNoise, FailMode::Stub}},
+        {"fast.noise", {dispatchFastNoise, FailMode::Stub}},
         {"view.count", {dispatchViewCount}},
         {"view.resolution", {dispatchViewResolution}},
         {"view.aspect", {dispatchViewAspect}},
         {"view.position", {dispatchViewPosition}},
         {"view.distance", {dispatchViewDistance}},
         {"view.direction", {dispatchViewDirection}},
+        {"view.orientation", {dispatchViewOrientation}},
         {"contains", {dispatchShapeContains, FailMode::Stub}},
         {"sampleDistanceField", {dispatchShapeDistanceField, FailMode::Stub}},
         {"project", {dispatchShapeProject, FailMode::Stub}},
@@ -4279,23 +4711,27 @@ std::optional<bool> dispatchSpecial(std::string_view symbol, const CBEMInstructi
             return dispatchViewAxis(ins, ctx, out, issues, kAbsoluteAxisMap[i]);
         }
     }
+    // Unsigned, the frame's side column: the camera's right in every frame.
+    if (symbol == "view.axisSide") {
+        return dispatchViewAxis(ins, ctx, out, issues, kAbsoluteAxisMap[1]);
+    }
     static constexpr std::string_view kEffectAxisNames[6] = {
         "effect.axisLeft", "effect.axisRight",    "effect.axisDown",
         "effect.axisUp",   "effect.axisBackward", "effect.axisForward",
     };
     for (u32 i = 0U; i < 6U; ++i) {
         if (symbol == kEffectAxisNames[i]) {
-            return dispatchEffectAxis(ctx, out, kAbsoluteAxisMap[i]);
+            return dispatchEffectAxis(ctx, out, absoluteAxis(ctx.yUp, i));
         }
     }
     if (symbol == "effect.axisSide") {
         return dispatchEffectAxis(ctx, out, AbsoluteAxisMap{0U, +1.0F});
     }
     if (symbol == "effect.axisVertical") {
-        return dispatchEffectAxis(ctx, out, AbsoluteAxisMap{2U, +1.0F});
+        return dispatchEffectAxis(ctx, out, ctx.yUp ? AbsoluteAxisMap{1U, +1.0F} : AbsoluteAxisMap{2U, +1.0F});
     }
     if (symbol == "effect.axisDepth") {
-        return dispatchEffectAxis(ctx, out, AbsoluteAxisMap{1U, +1.0F});
+        return dispatchEffectAxis(ctx, out, ctx.yUp ? AbsoluteAxisMap{2U, +1.0F} : AbsoluteAxisMap{1U, +1.0F});
     }
     return std::nullopt;
 }
@@ -4464,6 +4900,12 @@ bool execFunctionCall(const CBEMInstruction& ins, BytecodeExecContext& ctx,
     }
     const auto d = decodeRegId(retReg);
     out.typeBank = d.bank;
+    if (d.bank == bank::kBool || d.bank == bank::kBool3) {
+        // A native's bool is a mask in the register, as every bool is.
+        for (u8 i = 0; i < 4; ++i) {
+            setLaneI32(out, i, laneAsI32(out, i) != 0 ? -1 : 0);
+        }
+    }
     if (out.componentCount == 0) {
         out.componentCount = componentCountForBank(d.bank);
     }

@@ -38,6 +38,9 @@ struct D2rSurface {
     f32 emissive = 0.0f;
     bool twoSided = false;
     std::string technique;
+    /// A copy of the model an object effect draws with its own material (D2R's
+    /// ModelInstanceTracking): the effect's emitter; -1 for the model's own.
+    i32 fxEffect = -1;
 };
 
 class D2rSurfaceTable final : public core::ISurfaceTable {

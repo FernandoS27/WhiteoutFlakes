@@ -24,6 +24,14 @@ std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter&
     for (usize g = 0; g < count; ++g) {
         D2rSurface s;
         const auto maps = adapter.MapsOf(g);
+        s.fxEffect = adapter.Geosets()[g].fxEffect;
+        if (s.fxEffect >= 0) {
+            // Drawn by its effect's material alone.
+            s.blend = core::BlendClass::Transparent;
+            s.twoSided = true;
+            table->Surfaces().push_back(std::move(s));
+            continue;
+        }
         s.albedo = maps.albedo;
         s.normal = maps.normal;
         s.orm = maps.orm;

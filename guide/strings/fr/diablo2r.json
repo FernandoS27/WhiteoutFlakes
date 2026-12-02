@@ -37,6 +37,6 @@
   "anim.groups": "Sous les états, la liste a deux groupes, et chaque nom commence par celui de son groupe. {{UI:toolbar.d2r_parts.other_clips}} sont les clips des fichiers de l'unité qu'aucun état ne joue. {{UI:toolbar.d2r_parts.layers}} sont les clips que certaines unités jouent par-dessus leurs états ; ici, l'un d'eux se joue par-dessus <code>Neutral</code> et prend la main sur les os qu'il bouge.",
 
   "h.limits": "Ce qu'il ne fait pas encore",
-  "limits.p1": "Les matériaux sont dessinés avec un modèle d'éclairage simple qui lit les textures propres au jeu : couleur, normales, rugosité, métallicité et lueur. Le shader propre au jeu, avec sa lumière et ses effets, vient ensuite. Les particules et les autres effets des modèles ne sont pas dessinés.",
+  "limits.p1": "Les matériaux sont dessinés avec un modèle d'éclairage simple qui lit les textures propres au jeu : couleur, normales, rugosité, métallicité et lueur. Le shader propre au jeu, avec sa lumière et ses effets, vient ensuite. Les effets de particules des modèles sont joués, dont les ailes de Tyraël, ainsi que les effets que déclenche une compétence ou une mort. Leurs lumières éclairent les modèles, et leurs marques se posent au sol.",
   "limits.p2": "{{UI:ribbon.edit}} est grisé pour un modèle Diablo II Resurrected, et son infobulle dit pourquoi."
 }

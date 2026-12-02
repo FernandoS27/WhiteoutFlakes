@@ -58,6 +58,39 @@ CornEffectsEmitter::~CornEffectsEmitter() {
         assets_.Release(assetSlot_);
 }
 
+void CornEffectsEmitter::SetSimFrame(const Matrix44f& simAxesToWorld, f32 worldUnitsPerSimUnit) {
+    simFrame_ = SimFrame{simAxesToWorld, simAxesToWorld.transpose(), worldUnitsPerSimUnit};
+    gameToCornEffectsScale_ = worldUnitsPerSimUnit > 0.0f ? 1.0f / worldUnitsPerSimUnit : 1.0f;
+}
+
+Vector3f CornEffectsEmitter::SimToWorldPoint(const Vector3f& sim) const {
+    if (!simFrame_) {
+        const f32 k = gameToCornEffectsScale_ > 0.0f ? 1.0f / gameToCornEffectsScale_ : 1.0f;
+        return {sim.x * k, sim.y * k, sim.z * k};
+    }
+    const Vector3f w = ::whiteout::transform_point(sim, simFrame_->axes);
+    const f32 k = simFrame_->worldPerSim;
+    return {w.x * k, w.y * k, w.z * k};
+}
+
+Vector4f CornEffectsEmitter::LivePivot() const {
+    const f32 s = gameToCornEffectsScale_;
+    const Vector3f p = simFrame_ ? ::whiteout::transform_point(position_, simFrame_->axesInv) : position_;
+    return {p.x * s, p.y * s, p.z * s, GetQuadScale()};
+}
+
+void CornEffectsEmitter::SimBoxToWorld(const Vector3f& lo, const Vector3f& hi, Vector3f& outMin,
+                                       Vector3f& outMax) const {
+    outMin = {1e30f, 1e30f, 1e30f};
+    outMax = {-1e30f, -1e30f, -1e30f};
+    for (i32 corner = 0; corner < 8; ++corner) {
+        const Vector3f at = SimToWorldPoint({(corner & 1) ? hi.x : lo.x, (corner & 2) ? hi.y : lo.y,
+                                             (corner & 4) ? hi.z : lo.z});
+        outMin = {std::min(outMin.x, at.x), std::min(outMin.y, at.y), std::min(outMin.z, at.z)};
+        outMax = {std::max(outMax.x, at.x), std::max(outMax.y, at.y), std::max(outMax.z, at.z)};
+    }
+}
+
 void CornEffectsEmitter::SetWeatherParams(const Vector3f& position, const Vector2f& size,
                                           f32 emissionRate) {
     weatherPosition_ = position;
@@ -198,9 +231,10 @@ bool CornEffectsEmitter::TrySpawn() {
     // lockstep) but reproducible across runs, unlike an address-derived seed.
     const u32 rngSeed =
         fixedSeed_ ? *fixedSeed_ : static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
+    // Another game's effect plays in its own frame (D2R's Y-up one).
     auto rt = std::make_unique<::whiteout::cornflakes::EffectRuntime>(
         *assetModel_, effectId, *bindArena, *frameArena_, issues, meshProvider_,
-        textureProvider_, vectorFieldProvider_);
+        textureProvider_, vectorFieldProvider_, simFrame_.has_value());
     if (!rt->isValid()) {
         std::fprintf(stderr, "[corn_fx] ERR: TrySpawn '%s' produced invalid runtime:\n",
                      pkbPath_.c_str());
@@ -241,9 +275,20 @@ bool CornEffectsEmitter::TrySpawn() {
                                  : ::whiteout::cornflakes::EffectRuntime::LayerModel::ModelB);
     }
 
+    // Another game's materials are drawn by name, which the packets then carry.
+    if (simFrame_)
+        rt->setNamedStreams(true);
+
     std::unique_ptr<CornEffectsGfxBackend> backend;
     if (backendInit_) {
         backend = std::make_unique<CornEffectsGfxBackend>(*backendInit_);
+        if (simFrame_) {
+            Matrix44f simToWorld = simFrame_->axes;
+            for (i32 r = 0; r < 3; ++r)
+                for (i32 col = 0; col < 3; ++col)
+                    simToWorld.data[r][col] *= simFrame_->worldPerSim;
+            backend->SetD2r(simToWorld, simFrame_->worldPerSim);
+        }
         const bool prep = rt->setBackend(backend.get(), issues);
         if (!prep) {
             std::fprintf(stderr, "[corn_fx] WARN: TrySpawn '%s' backend prepare failed:\n",
@@ -338,6 +383,14 @@ void CornEffectsEmitter::PushAttributes(::whiteout::cornflakes::EffectRuntime& r
 void CornEffectsEmitter::ResetRuntime() {
     dying_.clear();
     simFlags_ &= ~SimFlag_KilledByEffect;
+    if (triggered_) {
+        // Rewound, it waits for its events again.
+        live_ = RuntimeBundle{};
+        lastTrigger_ = 0;
+        pendingFire_ = false;
+        latched_ = false;
+        return;
+    }
     if (!live_.runtime)
         return;
     live_.runtime->reset();
@@ -345,11 +398,29 @@ void CornEffectsEmitter::ResetRuntime() {
     live_.emptyTicks = 0;
 }
 
+void CornEffectsEmitter::SetTrigger(u32 count) {
+    if (!triggered_ || count == lastTrigger_)
+        return;
+    lastTrigger_ = count;
+    if (count == 0)
+        return;
+    // A fresh instance; the last one lives out what it emitted.
+    if (live_.runtime)
+        RetireLive((simFlags_ & SimFlag_OwningAgentIsVisible) != 0);
+    simFlags_ &= ~SimFlag_KilledByEffect;
+    pendingFire_ = true;
+    latched_ = false;
+}
+
 void CornEffectsEmitter::Restart() {
     dying_.clear();
     live_ = RuntimeBundle{};
     simFlags_ &= ~(SimFlag_KilledByEffect | SimFlag_HostStopped);
     spawned_ = false;
+    // A triggered one waits for its events again.
+    lastTrigger_ = 0;
+    pendingFire_ = false;
+    latched_ = false;
 }
 
 void CornEffectsEmitter::RetireLive(bool drawn) {
@@ -371,18 +442,40 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
     inputs.effectAge = bundle.effectAge;
     // The node's rotation, unscaled, and its translation in sim units: the
     // node's scale never reaches the simulation (`pkInstance::Update`).
-    inputs.emitterL2W = ToCornflakesL2W(modelToWorld_);
-    inputs.emitterL2W.m[0][3] = position_.x * s;
-    inputs.emitterL2W.m[1][3] = position_.y * s;
-    inputs.emitterL2W.m[2][3] = position_.z * s;
+    Vector3f simPosition{position_.x * s, position_.y * s, position_.z * s};
+    Matrix44f simView = frameInputs_.view;
+    if (simFrame_) {
+        // Into the game's own axes: the node turned by the inverse of the frame,
+        // its place in sim units, and the camera seen from those axes.
+        Matrix44f l2s = modelToWorld_ * simFrame_->axesInv;
+        const Vector3f p = ::whiteout::transform_point(position_, simFrame_->axesInv);
+        simPosition = {p.x * s, p.y * s, p.z * s};
+        l2s.data[3][0] = simPosition.x;
+        l2s.data[3][1] = simPosition.y;
+        l2s.data[3][2] = simPosition.z;
+        inputs.emitterL2W = ToCornflakesL2W(l2s);
+        simView = simFrame_->axes * frameInputs_.view;
+    } else {
+        inputs.emitterL2W = ToCornflakesL2W(modelToWorld_);
+        inputs.emitterL2W.m[0][3] = simPosition.x;
+        inputs.emitterL2W.m[1][3] = simPosition.y;
+        inputs.emitterL2W.m[2][3] = simPosition.z;
+    }
     inputs.baseRngSeed = bundle.rngSeed;
     inputs.effectIsRunning = running;
 
     if (bundle.backend) {
         CornEffectsFrameInputs fi = frameInputs_;
         fi.world = modelToWorld_;
+        if (simFrame_) {
+            // The billboarder builds in sim space: the camera's axes there, its
+            // eye in sim units.
+            fi.view = simView;
+            for (i32 c = 0; c < 3; ++c)
+                fi.view.data[3][c] *= s;
+        }
         bundle.backend->SetFrameInputs(fi);
-        bundle.backend->SetInstancePivot({position_.x * s, position_.y * s, position_.z * s, quadScale});
+        bundle.backend->SetInstancePivot({simPosition.x, simPosition.y, simPosition.z, quadScale});
     }
 
     inputs.view.viewport = {frameInputs_.viewportRect.x, frameInputs_.viewportRect.y,
@@ -395,7 +488,7 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
     // writes NaN into its own Position field. That reads downstream as a quad
     // with NaN corners, which the rasteriser drops: the whole effect renders
     // nothing at all.
-    inputs.view.view = ToCornflakesViewMat4(frameInputs_.view);
+    inputs.view.view = ToCornflakesViewMat4(simView);
     inputs.view.proj = ToCornflakesProjMat4(frameInputs_.projection);
     // Renderer units per sim unit, which is what the eye position is divided by
     // to land in the same space the particles live in.
@@ -457,13 +550,23 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
 
     simFlags_ |= SimFlag_UpdatedByAnim;
 
+    // One opened on its own plays again once all of it has died out.
+    if (replayWhenDone_ && !live_.runtime && dying_.empty())
+        simFlags_ &= ~SimFlag_KilledByEffect;
     const bool visible = (simFlags_ & SimFlag_OwningAgentIsVisible) != 0;
     const bool finished = (simFlags_ & SimFlag_KilledByEffect) != 0;
     // Drop the `assetModel_ &&` gate so the web build's lazy retry inside
     // TrySpawn can run when the .pkb arrives after the emitter was constructed.
     // TrySpawn returns false cleanly when assetModel_ is still null.
-    if (!live_.runtime && visible && ShouldBeSpawning() && !finished)
+    if (triggered_) {
+        // Only an event spawns it; one that stays put keeps where it fired.
+        if (!live_.runtime && visible && ShouldBeSpawning() && pendingFire_ && TrySpawn()) {
+            pendingFire_ = false;
+            latched_ = true;
+        }
+    } else if (!live_.runtime && visible && ShouldBeSpawning() && !finished) {
         TrySpawn();
+    }
 
     // A dying instance is scaled by the node whatever popcornScaling says, as
     // `InternalUpdate` passes it.
@@ -485,6 +588,18 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
             live_ = RuntimeBundle{};
         } else if (!ShouldBeSpawning()) {
             RetireLive(visible);
+        } else if (replayWhenDone_ && stepped) {
+            // A one-shot keeps its spawner alive: it is done once what it
+            // drew has gone, and plays again a moment later.
+            constexpr u8 kQuietTicksToReplay = 15;
+            if (HasDrawnParticles(*live_.runtime)) {
+                replayDrew_ = true;
+                replayQuiet_ = 0;
+            } else if (replayDrew_ && ++replayQuiet_ >= kQuietTicksToReplay) {
+                live_ = RuntimeBundle{};
+                replayDrew_ = false;
+                replayQuiet_ = 0;
+            }
         }
     }
 
@@ -619,8 +734,8 @@ u32 CornEffectsEmitter::LivePoolSize(std::size_t layer) const {
 // scale about the emitter, then corn space to game units.
 bool CornEffectsEmitter::LayerBounds(std::size_t layer, Vector3f& outMin, Vector3f& outMax) const {
     namespace cf = ::whiteout::cornflakes;
-    const f32 s = gameToCornEffectsScale_;
-    const f32 pivot[3] = {position_.x * s, position_.y * s, position_.z * s};
+    const Vector4f livePivot = LivePivot();
+    const f32 pivot[3] = {livePivot.x, livePivot.y, livePivot.z};
     f32 lo[3] = {1e30f, 1e30f, 1e30f};
     f32 hi[3] = {-1e30f, -1e30f, -1e30f};
     bool have = false;
@@ -666,9 +781,7 @@ bool CornEffectsEmitter::LayerBounds(std::size_t layer, Vector3f& outMin, Vector
         add(b, hostScale_);
     if (!have)
         return false;
-    const f32 toGame = s > 0.0f ? (1.0f / s) : 1.0f;
-    outMin = {lo[0] * toGame, lo[1] * toGame, lo[2] * toGame};
-    outMax = {hi[0] * toGame, hi[1] * toGame, hi[2] * toGame};
+    SimBoxToWorld({lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}, outMin, outMax);
     return true;
 }
 
@@ -685,6 +798,16 @@ std::vector<std::string> CornEffectsEmitter::DeclaredAttributes() const {
                 out.emplace_back(name);
         }
     return out;
+}
+
+void CornEffectsEmitter::SetHostAttribute(std::string_view name, const std::array<f32, 4>& value) {
+    const std::string key = "__a_" + std::string(name);
+    for (auto& [held, v] : attributeOverrides_)
+        if (held == key) {
+            v = value;
+            return;
+        }
+    attributeOverrides_.emplace_back(key, value);
 }
 
 bool CornEffectsEmitter::SetAttributeOverride(std::string_view name, const std::array<f32, 4>& value) {

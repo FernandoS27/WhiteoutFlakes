@@ -229,6 +229,43 @@ TEST_CASE("Diablo II Resurrected units assemble as the unit file says", "[d2r][i
         const auto all = fallen->GetBounds();
         REQUIRE(all.valid);
         CHECK(all.max.z > 3.0f);
+
+        // Its skill clip spawns its burst 10 ms in (`combined.timelines`): an
+        // effect that waits for the event, fired once a play passes it.
+        i32 burst = -1;
+        for (usize e = 0; e < fallen->Effects().size(); ++e)
+            if (fallen->Effects()[e].path.ends_with("vfx_fallen_skill1.particles"))
+                burst = static_cast<i32>(e);
+        REQUIRE(burst >= 0);
+        const auto& fx = fallen->Effects()[static_cast<usize>(burst)];
+        CHECK(fx.eventMs == 10);
+        CHECK_FALSE(fx.follows);
+        i32 skill = -1;
+        const auto sequences = fallen->GetSequences();
+        for (usize s = 0; s < sequences.size(); ++s)
+            if (sequences[s].name == "Skill1")
+                skill = static_cast<i32>(s);
+        REQUIRE(skill >= 0);
+        const auto triggerAt = [&](i32 elapsedMs) {
+            flakes::PoseRequest req;
+            flakes::ClipRef clip;
+            clip.sequence = skill;
+            clip.timeMs = elapsedMs;
+            clip.elapsedMs = elapsedMs;
+            req.clips = std::span<const flakes::ClipRef>(&clip, 1);
+            const rm::FrameState state = fallen->Evaluate(req);
+            for (const auto& cs : state.cornStates)
+                if (cs.emitterId == burst)
+                    return cs.trigger;
+            return ~0u;
+        };
+        CHECK(triggerAt(5) == 0);
+        CHECK(triggerAt(20) == 1);
+        // A clip's length on: the loop came round.
+        const i32 period = sequences[static_cast<usize>(skill)].endMs - sequences[static_cast<usize>(skill)].startMs;
+        CHECK(triggerAt(period + 20) == 2);
+        const auto inits = fallen->GetCornEmitterInits();
+        CHECK(inits[static_cast<usize>(burst)].triggered);
     }
 
     SECTION("The Barbarian: a base head, six slots of three, and a head item's layer change") {

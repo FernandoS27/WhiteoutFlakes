@@ -1471,6 +1471,15 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
         em->SetLifeSpanMultiplier(cinit.defaultLifeSpan);
         em->SetSpeedMultiplier(cinit.defaultSpeed);
         em->SetColor(cinit.defaultColor);
+        // Another game's effect simulates in its own axes and in model units.
+        if (cinit.hasSimAxes)
+            em->SetSimFrame(cinit.simAxes, cinit.simWorldScale > 0.0f ? cinit.simWorldScale
+                                           : mi->worldScale > 0.0f    ? mi->worldScale
+                                                                      : 1.0f);
+        if (cinit.triggered)
+            em->SetTriggered(cinit.triggerFollows);
+        if (cinit.replayWhenDone)
+            em->SetReplayWhenDone(true);
         // Seed Game.TeamColor from the actor's own swatch so the first
         // frame's color matches even before ApplyCornFrameStates runs.
         em->SetReplaceableColor(teamRGBA);
@@ -3181,6 +3190,14 @@ Actor* ModelLoader::SpawnUnitFromData(const std::shared_ptr<IModelSource>& sourc
                     cinit.cornEffectsScaling);
                 if (respawn_.handle == actor->handle && respawn_.cornSeed)
                     em->SetFixedSeed(respawn_.cornSeed);
+                if (cinit.hasSimAxes)
+                    em->SetSimFrame(cinit.simAxes, cinit.simWorldScale > 0.0f ? cinit.simWorldScale
+                                                   : actor->worldScale > 0.0f ? actor->worldScale
+                                                                              : 1.0f);
+                if (cinit.triggered)
+                    em->SetTriggered(cinit.triggerFollows);
+                if (cinit.replayWhenDone)
+                    em->SetReplayWhenDone(true);
             }
             em->SetEmissionRateMultiplier(cinit.defaultEmissionRate);
             em->SetLifeSpanMultiplier(cinit.defaultLifeSpan);

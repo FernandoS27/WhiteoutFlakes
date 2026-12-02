@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -474,8 +475,10 @@ std::vector<MeshData> D2rModelAdapter::GetMeshes() {
     // and the view still needs somewhere to look.
     for (const bool shownOnly : {true, false}) {
         for (usize g = 0; g < geosetBounds_.size(); ++g) {
+            // An effect's copy frames nothing: Tyrael's wings are three times
+            // his width, and the view is of him.
             if ((shownOnly && g < geosetHidden_.size() && geosetHidden_[g]) ||
-                !geosetBounds_[g].valid)
+                !geosetBounds_[g].valid || geosets_[g].fxEffect >= 0)
                 continue;
             Grow(bounds, geosetBounds_[g].min);
             Grow(bounds, geosetBounds_[g].max);
@@ -499,7 +502,7 @@ std::vector<MeshData> D2rModelAdapter::GetMeshes() {
 
     ::whiteout::flakes::ModelBounds bounds;
     for (usize g = 0; g < geosets_.size(); ++g) {
-        if (g < geosetHidden_.size() && geosetHidden_[g])
+        if ((g < geosetHidden_.size() && geosetHidden_[g]) || geosets_[g].fxEffect >= 0)
             continue;
         const Geoset& geoset = geosets_[g];
         const d2r::Mesh& mesh = parts_[geoset.part].model->meshes[geoset.mesh];
@@ -637,6 +640,67 @@ std::vector<Matrix44f> D2rModelAdapter::PoseLocals(const PoseRequest& req) const
     return locals;
 }
 
+void D2rModelAdapter::SetEffects(std::vector<Effect> effects) {
+    effects_ = std::move(effects);
+    // An object effect draws its model again with its own material (the
+    // game's ModelInstanceTracking): a copy of every geoset of that part, which
+    // the shading draws only through the effect.
+    std::erase_if(geosets_, [](const Geoset& g) { return g.fxEffect >= 0; });
+    const usize own = geosets_.size();
+    maps_.resize(own);
+    geosetBounds_.resize(own);
+    for (usize e = 0; e < effects_.size(); ++e) {
+        if (effects_[e].part < 0)
+            continue;
+        for (usize g = 0; g < own; ++g) {
+            if (static_cast<i32>(geosets_[g].part) != effects_[e].part)
+                continue;
+            Geoset copy = geosets_[g];
+            copy.fxEffect = static_cast<i32>(e);
+            geosets_.push_back(copy);
+            maps_.push_back(maps_[g]);
+            geosetBounds_.push_back(geosetBounds_[g]);
+        }
+    }
+    for (Effect& e : effects_) {
+        e.node = 0;
+        if (!e.bone.empty()) {
+            // Exactly, as D2R finds bones, then ignoring case; one neither
+            // finds stays at its graft or the unit's origin.
+            if (const i32 n = NodeOf(e.bone, e.graft, true); n >= 0) {
+                e.node = n;
+                continue;
+            }
+        }
+        if (e.graft >= 0)
+            for (usize n = 1; n < nodes_.size(); ++n)
+                if (nodes_[n].graft == e.graft) {
+                    e.node = static_cast<i32>(n);
+                    break;
+                }
+    }
+}
+
+std::vector<renderer::model::CornEmitterInit> D2rModelAdapter::GetCornEmitterInits() {
+    std::vector<renderer::model::CornEmitterInit> out;
+    out.reserve(effects_.size());
+    for (usize i = 0; i < effects_.size(); ++i) {
+        renderer::model::CornEmitterInit c;
+        c.emitterId = static_cast<i32>(i);
+        c.pkbPath = D2rCascPath(effects_[i].path);
+        c.defaultEmissionRate = 1.0f;
+        c.defaultLifeSpan = 1.0f;
+        c.defaultSpeed = 1.0f;
+        // Authored in Maya's axes and the game's units, as the models are.
+        c.hasSimAxes = true;
+        c.simAxes = MayaToRenderer();
+        c.triggered = !effects_[i].timeline.empty();
+        c.triggerFollows = effects_[i].follows;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
 FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
     FrameState fs;
     const std::vector<Matrix44f> locals = PoseLocals(req);
@@ -652,6 +716,62 @@ FrameState D2rModelAdapter::Evaluate(const PoseRequest& req) const {
         fs.geosetHidden.assign(geosets_.size(), 0);
         for (usize g = 0; g < geosets_.size() && g < geosetHidden_.size(); ++g)
             fs.geosetHidden[g] = geosetHidden_[g] != 0 ? 1 : 0;
+    }
+
+    if (!effects_.empty()) {
+        // The game tells a unit's effects which mode the unit is in
+        // (`MonsterState`, an int): the state playing most.
+        i32 sequence = -1;
+        f32 weight = -1.0f;
+        for (const auto& clip : req.clips)
+            if (clip.weight > weight) {
+                weight = clip.weight;
+                sequence = clip.sequence;
+            }
+        const i32 mode = animation_ ? animation_->ModeOf(sequence) : 1;
+        Vector4f modeBits{0, 0, 0, 0};
+        std::memcpy(&modeBits.x, &mode, sizeof(mode));
+
+        // The timelines the playing clips read, for the effects they spawn.
+        std::vector<std::pair<std::string, const ClipRef*>> playing;
+        if (animation_)
+            for (const auto& clip : req.clips)
+                if (clip.weight > 0.0f)
+                    if (std::string key = animation_->TimelineKey(clip.sequence); !key.empty())
+                        playing.emplace_back(std::move(key), &clip);
+
+        fs.cornStates.resize(effects_.size());
+        for (usize i = 0; i < effects_.size(); ++i) {
+            const Effect& e = effects_[i];
+            const usize node = static_cast<usize>(e.node) < nodes_.size() ? static_cast<usize>(e.node) : 0;
+            Matrix44f m = e.local * fs.boneWorldMatrices[node] * req.world;
+            // The node's turn and place; its scale stays out of the simulation,
+            // as the game's effect instances take none.
+            for (i32 r = 0; r < 3; ++r) {
+                const f32 len = std::sqrt(m.data[r][0] * m.data[r][0] + m.data[r][1] * m.data[r][1] +
+                                          m.data[r][2] * m.data[r][2]);
+                if (len > 1e-6f)
+                    for (i32 c = 0; c < 3; ++c)
+                        m.data[r][c] /= len;
+            }
+            auto& cs = fs.cornStates[i];
+            cs.emitterId = static_cast<i32>(i);
+            cs.transform = m;
+            cs.scale = 1.0f;
+            cs.attributes = {{"MonsterState", modeBits}};
+            if (!e.timeline.empty()) {
+                // How many times the heaviest clip reading its timeline has
+                // passed the event: each new count spawns it again.
+                const ClipRef* by = nullptr;
+                for (const auto& [key, clip] : playing)
+                    if (key == e.timeline && (!by || clip->weight > by->weight))
+                        by = clip;
+                if (by && by->elapsedMs >= e.eventMs) {
+                    const i32 period = std::max(animation_->DurationMs(by->sequence), 1);
+                    cs.trigger = by->loop ? static_cast<u32>((by->elapsedMs - e.eventMs) / period) + 1u : 1u;
+                }
+            }
+        }
     }
     return fs;
 }

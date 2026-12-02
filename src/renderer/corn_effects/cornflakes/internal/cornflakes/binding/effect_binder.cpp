@@ -113,6 +113,51 @@ void loadAttributeDefaults(const EffectAssetModel& model, const AssetObject& lay
     }
 }
 
+// A constant field (flag 4) reads its slot of `ConstantData`. A slot is two
+// uint4 entries holding the same value (every layer read stores them in
+// pairs), so slot k is entry 2k; the slot is stored sparse, a missing one 0.
+void loadFieldConstants(const EffectAssetModel& model, const AssetObject& layerCache, LayerProgram& lp,
+                        IArena& arena) {
+    const auto fieldUids = fieldLinks(layerCache, "Fields");
+    const FieldRaw* data = findField(layerCache, "ConstantData");
+    if (fieldUids.empty() || data == nullptr || data->bytes.size() < 4U) {
+        return;
+    }
+    u32 count = 0;
+    std::memcpy(&count, data->bytes.data(), sizeof(count));
+    constexpr std::size_t kSlotBytes = 4U * sizeof(u32);
+    if (4U + static_cast<std::size_t>(count) * kSlotBytes > data->bytes.size()) {
+        return;
+    }
+    const auto out = arenaArray<AttributeDefault>(arena, fieldUids.size());
+    std::size_t written = 0;
+    for (const u32 fUid : fieldUids) {
+        const AssetObject* fObj = findObjectByUid(model, fUid);
+        if (fObj == nullptr || (fieldUint(*fObj, "FieldFlags").value_or(0U) & 4U) == 0U) {
+            continue;
+        }
+        const i32 slot = fieldInt(*fObj, "FieldConstantSlot").value_or(0);
+        std::string_view name = layerFieldName(*fObj, arena);
+        // Built-in field 1 is `self.invLife`, which no program writes when it is
+        // constant; D2R.exe 0x141042440 ages every particle by dt * it, a
+        // constant one included (inf: dead on its first update).
+        if (name.empty() && (fieldUint(*fObj, "FieldNameID").value_or(0U) & 0x7FFFFFFFU) == 1U) {
+            name = "self.invLife";
+        }
+        const u32 entry = static_cast<u32>(slot) * 2U;
+        if (slot < 0 || entry >= count || name.empty()) {
+            continue;
+        }
+        AttributeDefault& c = out[written++];
+        c.name = name;
+        std::memcpy(c.defaultValue.data(), data->bytes.data() + 4U + static_cast<std::size_t>(entry) * kSlotBytes,
+                    kSlotBytes);
+    }
+    if (written > 0) {
+        lp.fieldConstants = std::span<const AttributeDefault>{out.data(), written};
+    }
+}
+
 std::span<const EventPayloadElement> parseEventPayload(const EffectAssetModel& model,
                                                        const AssetObject& eventObj, IArena& arena) {
     const auto plUids = fieldLinks(eventObj, "EventPayload");
@@ -167,11 +212,13 @@ void loadEventPayloadDecls(const EffectAssetModel& model, const AssetObject& lay
 
 void populateLayerPrograms(const EffectAssetModel& model, const AssetObject& layerCache,
                            LayerProgram& lp, IArena& arena, const BindResources& res) {
+    lp.yUp = res.yUp;
     loadScopePrograms(model, layerCache, lp, arena);
     loadRenderers(model, layerCache, lp, arena);
     loadSamplers(model, layerCache, lp, arena, res);
     loadSpatialLayers(model, layerCache, lp, arena);
     loadAttributeDefaults(model, layerCache, lp, arena);
+    loadFieldConstants(model, layerCache, lp, arena);
     lp.needsEvolveOnDeath = fieldBool(layerCache, "NeedsEvolveOnDeath").value_or(false);
     loadEventPayloadDecls(model, layerCache, lp, arena);
 }
@@ -414,7 +461,7 @@ std::span<LayerProgram> bindNodeGraphLayers(const EffectAssetModel& model, IAren
 
 std::optional<EffectExecutionPlan> EffectBinder::bind(const EffectAssetModel& model, EffectId id,
                                                       IArena& planArena, IssueBag& issues) const {
-    const BindResources res{m_meshProvider, m_textureProvider, m_vectorFieldProvider, &issues};
+    const BindResources res{m_meshProvider, m_textureProvider, m_vectorFieldProvider, &issues, m_yUp};
     EffectExecutionPlan plan;
     plan.id = id;
     plan.version = model.version;

@@ -63,6 +63,9 @@ struct RenderableView {
     // gets which number is hash-order dependent. The top-level ancestor's
     // handle plus (role, depth, emitter/slot) is a function of the scene.
     u32 rootActor = 0;
+    // The actor itself, for a shading that asks a service about it this frame
+    // (a D2R surface an effect draws); never for anything the trace records.
+    u32 handle = 0;
     u8 actorRole = 0;
     u8 actorDepth = 0;
     i32 spawnEmitterId = -1;

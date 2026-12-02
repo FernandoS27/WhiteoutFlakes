@@ -758,7 +758,7 @@ bool ExtensionSuitsKind(std::string_view path, assets::AssetKind kind) {
     case assets::AssetKind::Texture:
         return ext == ".blp" || ext == ".dds" || ext == ".tga" || ext == ".png" || ext == ".tif";
     case assets::AssetKind::Effect:
-        return ext == ".pkb" || ext == ".pkfx";
+        return ext == ".pkb" || ext == ".pkfx" || ext == ".particles";
     case assets::AssetKind::Model:
         return ext == ".mdx" || ext == ".mdl";
     case assets::AssetKind::Data:

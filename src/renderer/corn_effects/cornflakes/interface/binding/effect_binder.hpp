@@ -29,6 +29,12 @@ public:
     void setVectorFieldProvider(IVectorFieldProvider* provider) noexcept {
         m_vectorFieldProvider = provider;
     }
+    // Local fix: the runtime plays in PopcornFX's coordinate frame 0 (right
+    // handed, Y up), as Diablo II Resurrected does, not Warcraft III's frame 1
+    // (Z up) the bake's shapes and the frame's axes are otherwise turned into.
+    void setYUp(bool yUp) noexcept {
+        m_yUp = yUp;
+    }
 
     std::optional<EffectExecutionPlan> bind(const EffectAssetModel& model, EffectId id,
                                             IArena& planArena, IssueBag& issues) const;
@@ -37,6 +43,7 @@ private:
     IMeshResourceProvider* m_meshProvider = nullptr;
     ITextureResourceProvider* m_textureProvider = nullptr;
     IVectorFieldProvider* m_vectorFieldProvider = nullptr;
+    bool m_yUp = false;
 };
 
 }

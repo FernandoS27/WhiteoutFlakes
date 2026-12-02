@@ -57,7 +57,25 @@ const ExternalBinding* lookupBinding(const LayerProgram& layer, std::string_view
 std::span<const std::byte> packSlot(const ParticlePool& pool, const LayerProgram& layer,
                                     std::string_view name, u8 components, IArena& arena) {
     const ExternalBinding* b = lookupBinding(layer, name);
-    if (b == nullptr || components == 0U || pool.size() == 0U) {
+    if (components == 0U || pool.size() == 0U) {
+        return {};
+    }
+    if (b == nullptr) {
+        // A field the baker folded to a constant that no program reads: every
+        // particle holds that value.
+        for (const auto& c : layer.fieldConstants) {
+            if (name.empty() || c.name != name) {
+                continue;
+            }
+            const std::size_t total = pool.size() * static_cast<std::size_t>(components);
+            auto buf = arenaArray<f32>(arena, total);
+            for (std::size_t i = 0; i < pool.size(); ++i) {
+                for (u8 k = 0; k < components; ++k) {
+                    buf[i * components + k] = pool.particle(i).isDead() ? 0.0F : c.defaultValue[k];
+                }
+            }
+            return std::span<const std::byte>{reinterpret_cast<const std::byte*>(buf.data()), total * sizeof(f32)};
+        }
         return {};
     }
     const std::size_t totalFloats = pool.size() * static_cast<std::size_t>(components);
@@ -130,6 +148,32 @@ RenderPacket extractFromPool(const ParticlePool& pool, const LayerProgram& layer
     return packet;
 }
 
+std::span<const NamedStream> extractNamedStreams(const ParticlePool& pool, const LayerProgram& layer,
+                                                 const LayerRenderer& renderer, IArena& arena) {
+    std::size_t n = 0;
+    for (const auto& in : renderer.particleInputs) {
+        n += in.additionalFieldName.empty() ? 0U : 1U;
+    }
+    if (n == 0U) {
+        return {};
+    }
+    const auto out = arenaArray<NamedStream>(arena, n);
+    std::size_t k = 0;
+    for (const auto& in : renderer.particleInputs) {
+        if (in.additionalFieldName.empty()) {
+            continue;
+        }
+        NamedStream s;
+        s.name = in.additionalFieldName;
+        if (in.indexInStorage < layer.renderFieldNames.size()) {
+            const auto bytes = packSlot(pool, layer, layer.renderFieldNames[in.indexInStorage], 4, arena);
+            s.values = {reinterpret_cast<const f32*>(bytes.data()), bytes.size() / sizeof(f32)};
+        }
+        out[k++] = s;
+    }
+    return {out.data(), k};
+}
+
 RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,
                                             const LayerProgram& layer) {
     RenderInputMap map;
@@ -143,13 +187,15 @@ RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,
     for (const auto& in : renderer.particleInputs) {
         if (!in.additionalFieldName.empty()) {
             const std::string_view n = in.additionalFieldName;
-            if (n == "Color") {
+            // The later materials name an input by its feature too: Diablo II
+            // Resurrected's `Color.Color`, `Atlas.TextureID`, `AlphaRemap.Cursor`.
+            if (n == "Color" || n == "Color.Color" || n == "Diffuse.Color") {
                 setSlot(RenderSlot::Color, in.indexInStorage);
-            } else if (n == "TextureID") {
+            } else if (n == "TextureID" || n == "Atlas.TextureID") {
                 setSlot(RenderSlot::TextureID, in.indexInStorage);
-            } else if (n == "TextureU") {
+            } else if (n == "TextureU" || n == "CustomTextureU.TextureU") {
                 setSlot(RenderSlot::TextureU, in.indexInStorage);
-            } else if (n == "Cursor") {
+            } else if (n == "Cursor" || n == "AlphaRemap.Cursor") {
                 setSlot(RenderSlot::Cursor, in.indexInStorage);
             } else if (n == "Orientation") {
                 setSlot(RenderSlot::Orientation, in.indexInStorage);

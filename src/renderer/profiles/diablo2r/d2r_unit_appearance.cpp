@@ -92,6 +92,12 @@ std::vector<u8> D2rUnitAppearance::Visibility(const io::D2rModelAdapter& adapter
     for (usize g = 0; g < geosets.size(); ++g) {
         const auto& geoset = geosets[g];
         const d2r::Mesh& mesh = parts[geoset.part].model->meshes[geoset.mesh];
+        // An object effect's copy follows its part's variant, not the layers:
+        // Tyrael's wings are on a layer nothing shows, and only the effect draws them.
+        if (geoset.fxEffect >= 0) {
+            hidden[g] = on[geoset.part] ? 0 : 1;
+            continue;
+        }
         hidden[g] =
             (!on[geoset.part] || !d2r::layerVisible(mesh.renderLayer, masks[geoset.part])) ? 1 : 0;
     }

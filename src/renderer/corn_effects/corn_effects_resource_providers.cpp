@@ -62,7 +62,16 @@ std::span<const std::byte> CornEffectsMeshProvider::readMesh(std::string_view pa
     // Insert first, unconditionally: an empty entry is the cached miss, so a
     // resource that does not resolve costs one read rather than one per spawn.
     auto& slot = cache_[key];
-    if (auto bytes = content_->ReadFile(key); bytes && !bytes->empty()) {
+    auto bytes = content_->ReadFile(key);
+    // Diablo II Resurrected's effects name their files from the storage's
+    // `data` root, which its storage spells `data:`.
+    if ((!bytes || bytes->empty()) && key.starts_with("data/"))
+        bytes = content_->ReadFile("data:" + key);
+    // And ships a `.model` as its LODs, the effect naming the first's stem
+    // (D2rModelCandidates).
+    if ((!bytes || bytes->empty()) && key.starts_with("data/") && key.ends_with(".model"))
+        bytes = content_->ReadFile("data:" + key.substr(0, key.size() - 6) + "_lod0.model");
+    if (bytes && !bytes->empty()) {
         slot.resize(bytes->size());
         std::memcpy(slot.data(), bytes->data(), bytes->size());
     }
@@ -130,6 +139,8 @@ void CornEffectsTextureProvider::SetContentProvider(io::IContentProvider* conten
 
     std::string foundExt;
     auto bytes = content_->ReadFile(key, &foundExt);
+    if ((!bytes || bytes->empty()) && key.starts_with("data/"))
+        bytes = content_->ReadFile("data:" + key, &foundExt);
     if (!bytes || bytes->empty())
         return emit(img);
     if (foundExt.empty())

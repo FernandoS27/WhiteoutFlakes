@@ -23,9 +23,10 @@ EffectRuntime::EffectRuntime(const EffectAssetModel& model, EffectId effectId, I
                              IArena& frameArena, IssueBag& issues,
                              IMeshResourceProvider* meshProvider,
                              ITextureResourceProvider* textureProvider,
-                             IVectorFieldProvider* vectorFieldProvider)
+                             IVectorFieldProvider* vectorFieldProvider, bool yUp)
     : bindArena_(bindArena), frameArena_(frameArena) {
     EffectBinder binder;
+    binder.setYUp(yUp);
     binder.setMeshProvider(meshProvider);
     binder.setTextureProvider(textureProvider);
     binder.setVectorFieldProvider(vectorFieldProvider);
@@ -278,6 +279,20 @@ u16 EffectRuntime::positionSlotFor(std::size_t layerIdx) const noexcept {
             break;
         }
     }
+    // A shipped effect whose names are hashed (Diablo II Resurrected's): the
+    // field its renderers draw at.
+    for (const auto& r : layer.renderers) {
+        if (pos != nullptr) {
+            break;
+        }
+        for (const auto& in : r.particleInputs) {
+            if (in.semantic == 0U && in.additionalFieldName.empty() &&
+                in.indexInStorage < layer.renderFieldNames.size()) {
+                pos = findBindingAcrossScopes(layer, layer.renderFieldNames[in.indexInStorage]);
+                break;
+            }
+        }
+    }
     if (pos == nullptr) {
         return kSlotUnbound;
     }
@@ -405,6 +420,8 @@ void EffectRuntime::reset() noexcept {
     nextSelfId_ = 1U;
     sceneTime_ = 0.0F;
     initialized_ = false;
+    hasLastL2W_ = false;
+    motion_ = EffectMotion{};
 }
 
 bool EffectRuntime::ensureBackendPrepared(IssueBag& issues) {
@@ -443,6 +460,9 @@ void EffectRuntime::buildPackets(IArena& arena, IssueBag& issues) {
             packet.rendererIndex = static_cast<u32>(r);
             packet.blendMode = renderer.blendMode;
             packet.billboardingMode = static_cast<u8>(renderer.billboardingMode);
+            if (namedStreams_) {
+                packet.named = extractNamedStreams(pool, layer, renderer, arena);
+            }
             lastPackets_.push_back(std::move(packet));
         }
     }
@@ -476,6 +496,7 @@ void EffectRuntime::initializeOnFirstTick(const EffectFrameInputs& inputs, Issue
             pools_[i].particle(p).setSceneL2W(inputs.emitterL2W);
             pools_[i].particle(p).setCameras(cameras());
             pools_[i].particle(p).setSceneQuery(sceneQuery_);
+            pools_[i].particle(p).setEffectMotion(&motion_);
             pools_[i].particle(p).setSimLod(layerLodFor(i));
             pools_[i].particle(p).setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
             pools_[i].particle(p).setEffectAge(inputs.effectAge);
@@ -561,6 +582,7 @@ void EffectRuntime::drainPendingSpawns(std::size_t i, const EffectFrameInputs& i
         particle.setSceneL2W(inputs.emitterL2W);
         particle.setCameras(cameras());
         particle.setSceneQuery(sceneQuery_);
+        particle.setEffectMotion(&motion_);
         particle.setSimLod(layerLodFor(i));
         particle.setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
         particle.setEffectAge(inputs.effectAge);
@@ -606,6 +628,7 @@ void EffectRuntime::prepareParticlesForTick(std::size_t i, const EffectFrameInpu
         particle.setSceneL2W(inputs.emitterL2W);
         particle.setCameras(cameras());
         particle.setSceneQuery(sceneQuery_);
+        particle.setEffectMotion(&motion_);
         particle.setSimLod(layerLodFor(i));
         particle.setSimLodDistances(lodConfig_.minDist, lodConfig_.maxDist);
         particle.setEffectAge(inputs.effectAge);
@@ -792,8 +815,12 @@ void EffectRuntime::injectSceneScalar(std::size_t i, const char* name, f32 value
     }
 }
 
+// A later bake (Diablo II Resurrected's) steps by `effect.dt`, the effect's own
+// clock; nothing here runs an effect at another rate than the scene, so both
+// read the same step.
 void EffectRuntime::injectSceneDt(std::size_t i, f32 dt) {
     injectSceneScalar(i, "scene.dt", dt);
+    injectSceneScalar(i, "effect.dt", dt);
 }
 
 // Local fix (B2): a newborn's `scene.dt` is what is left of its spawn frame, once.
@@ -803,6 +830,9 @@ void EffectRuntime::injectNewbornDt(std::size_t i) {
         findBindingByName(layer.physicsProgram.externals, "scene.dt"),
         findBindingByName(layer.timeFixedProgram.externals, "scene.dt"),
         findBindingByName(layer.timeVaryingProgram.externals, "scene.dt"),
+        findBindingByName(layer.physicsProgram.externals, "effect.dt"),
+        findBindingByName(layer.timeFixedProgram.externals, "effect.dt"),
+        findBindingByName(layer.timeVaryingProgram.externals, "effect.dt"),
     };
     for (std::size_t p = 0; p < pools_[i].size(); ++p) {
         auto& particle = pools_[i].particle(p);
@@ -834,6 +864,9 @@ void EffectRuntime::evolveKilled(std::size_t i, IssueBag& issues) {
         findBindingByName(layer.physicsProgram.externals, "scene.dt"),
         findBindingByName(layer.timeFixedProgram.externals, "scene.dt"),
         findBindingByName(layer.timeVaryingProgram.externals, "scene.dt"),
+        findBindingByName(layer.physicsProgram.externals, "effect.dt"),
+        findBindingByName(layer.timeFixedProgram.externals, "effect.dt"),
+        findBindingByName(layer.timeVaryingProgram.externals, "effect.dt"),
     };
     const u16 lifeRatioSlot = lifeRatioSlots_[i];
     bool owed = false;
@@ -946,6 +979,19 @@ bool EffectRuntime::tick(const EffectFrameInputs& inputs, IssueBag& issues) {
 
     sceneTime_ += inputs.dt;
 
+    // Local fix: the emitter's motion since the last frame (D2R.exe
+    // 0x140FFC560 and `effect.velocity`); none on the first.
+    motion_.valid = hasLastL2W_ && inputs.dt > 0.0F;
+    motion_.prevL2W = hasLastL2W_ ? lastL2W_ : inputs.emitterL2W;
+    motion_.dt = inputs.dt;
+    for (std::size_t c = 0; c < 3U; ++c) {
+        motion_.velocity[c] = motion_.valid
+                                  ? (inputs.emitterL2W.m[c][3] - motion_.prevL2W.m[c][3]) / inputs.dt
+                                  : 0.0F;
+    }
+    lastL2W_ = inputs.emitterL2W;
+    hasLastL2W_ = true;
+
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -1017,7 +1063,6 @@ bool EffectRuntime::tick(const EffectFrameInputs& inputs, IssueBag& issues) {
 
         routeEventsForLayer(i);
     }
-
     buildPackets(frameArena_, issues);
     if (backend_ != nullptr) {
         if (!ensureBackendPrepared(issues)) {

@@ -56,6 +56,7 @@ void FillRenderableView(RenderableView& view, model::Actor& mi, const ActorMap& 
     view.mirrored = mi.mirrored;
     view.hasLods = mi.render.hasLods;
     view.teamColor = mi.teamColor;
+    view.handle = mi.handle;
     view.actorRole = static_cast<u8>(mi.role);
     view.actorDepth = static_cast<u8>(mi.treeDepth);
     view.spawnEmitterId = mi.spawnEmitterId;

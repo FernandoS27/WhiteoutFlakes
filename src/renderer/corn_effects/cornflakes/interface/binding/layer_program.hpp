@@ -38,8 +38,19 @@ struct RendererParticleInput {
     std::string_view additionalFieldName;
 };
 
+// One renderer property as the bake stores it: a host that draws a material
+// cornflakes does not know (Diablo II Resurrected's) reads it by name.
+struct RendererProperty {
+    std::string_view name;
+    std::array<u32, 4> numeric{};
+    std::string_view text;
+};
+
 struct LayerRenderer {
     RendererClass cls = RendererClass::Billboard;
+
+    std::span<const RendererProperty> properties{};
+    std::string_view featureSetPath{};
 
     bool hasUV = false;
     bool isBillboard = false;
@@ -157,6 +168,13 @@ struct LayerProgram {
     std::span<const SpatialLayerResource> spatialLayers;
 
     std::span<const AttributeDefault> attributeDefaults;
+
+    // Bound for a runtime in the editor's Y-up frame (EffectBinder::setYUp).
+    bool yUp = false;
+
+    // Fields the baker folded to one value for every particle (a field's
+    // `FieldConstantSlot` into the layer's `ConstantData`), by bound name.
+    std::span<const AttributeDefault> fieldConstants;
 
     // Local fix (B1): a particle that dies evolves once more, so its death
     // events fire.

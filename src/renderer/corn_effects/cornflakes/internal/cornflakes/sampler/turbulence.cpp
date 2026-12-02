@@ -154,7 +154,7 @@ u32 buildOctaves(const SamplerTurbulence& t, std::array<Octave, kMaxOctaves>& ou
     if (!(wavelength > 0.0F) && !(wavelength < 0.0F)) {
         wavelength = 1.0e-7F;
     }
-    const u32 octaves = std::max(1U, t.octaves);
+    const u32 octaves = std::min(std::max(1U, t.octaves), static_cast<u32>(kMaxOctaves));
     const f32 lac =
         std::max(t.lacunarity, std::pow(1.0e-7F / wavelength, 1.0F / static_cast<f32>(octaves)));
     const f32 g = t.gain * t.gainMultiplier;
@@ -231,7 +231,8 @@ Float3 sampleTurbulenceVelocity(const SamplerTurbulence& t, Float3 posWorld, f32
         return Float3{0.0F, 0.0F, 0.0F};
     }
 
-    const Float3 pos{posWorld.x, posWorld.z, -posWorld.y};
+    // Frame 1 (Z up) samples in the editor's Y-up axes; frame 0 is them.
+    const Float3 pos = t.yUp ? posWorld : Float3{posWorld.x, posWorld.z, -posWorld.y};
 
     const Float3 p = pos;
     const f32 rotation = time * t.timeScale + t.timeBase;
@@ -265,7 +266,7 @@ Float3 sampleTurbulenceVelocity(const SamplerTurbulence& t, Float3 posWorld, f32
 
     const Float3 curl{dPsiZ.y - dPsiY.z, dPsiX.z - dPsiZ.x, dPsiY.x - dPsiX.y};
 
-    return Float3{curl.x, -curl.z, curl.y};
+    return t.yUp ? curl : Float3{curl.x, -curl.z, curl.y};
 }
 
 }

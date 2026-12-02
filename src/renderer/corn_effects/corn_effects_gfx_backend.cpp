@@ -88,22 +88,69 @@ CornEffectsGfxBackend::~CornEffectsGfxBackend() {
     // textures. Without this each emitter teardown leaks one slot ref
     // per layer, which would keep texture handles alive past the
     // model's lifetime.
-    if (assets_) {
-        for (auto& states : layerStates_) {
-            for (auto& ls : states) {
-                if (ls.diffuseSlot != 0)
-                    assets_->Release(ls.diffuseSlot);
-                if (ls.alphaLutSlot != 0)
-                    assets_->Release(ls.alphaLutSlot);
-                if (ls.extras.normalSlot != 0)
-                    assets_->Release(ls.extras.normalSlot);
-                if (ls.extras.ormSlot != 0)
-                    assets_->Release(ls.extras.ormSlot);
+    ReleaseSlots();
+    // GPU buffers used to live here; now the owning CornEffectsService
+    // shares one VB/IB/CB set across every emitter — nothing to free.
+}
+
+void CornEffectsGfxBackend::ReleaseSlots() {
+    if (!assets_)
+        return;
+    for (auto& states : layerStates_) {
+        for (auto& ls : states) {
+            for (const std::uint32_t slot : {ls.diffuseSlot, ls.alphaLutSlot, ls.extras.normalSlot, ls.extras.ormSlot})
+                if (slot != 0)
+                    assets_->Release(slot);
+        }
+    }
+    for (auto& states : d2rStates_)
+        for (auto& st : states)
+            for (const std::uint32_t slot : st.slots)
+                if (slot != 0)
+                    assets_->Release(slot);
+}
+
+const CornEffectsGfxBackend::D2rFxState* CornEffectsGfxBackend::D2rState(u32 layerIdx, u32 rendererIdx) const {
+    if (layerIdx >= d2rStates_.size() || rendererIdx >= d2rStates_[layerIdx].size())
+        return nullptr;
+    return &d2rStates_[layerIdx][rendererIdx];
+}
+
+void CornEffectsGfxBackend::PrepareD2r(std::span<const ::whiteout::cornflakes::LayerProgram> layers) {
+    d2rStates_.assign(layers.size(), {});
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        const auto& lp = layers[i];
+        auto& states = d2rStates_[i];
+        states.resize(lp.renderers.size());
+        for (std::size_t r = 0; r < lp.renderers.size(); ++r) {
+            D2rFxState& st = states[r];
+            st.material = ReadD2rFxMaterial(lp.renderers[r]);
+            RendererState& ls = layerStates_[i][r];
+            // The BLS program draws none of it: no diffuse, LUT or lit maps.
+            for (std::uint32_t* slot : {&ls.diffuseSlot, &ls.alphaLutSlot, &ls.extras.normalSlot, &ls.extras.ormSlot}) {
+                if (*slot != 0 && assets_)
+                    assets_->Release(*slot);
+                *slot = 0;
+            }
+            // A lit or liquid quad carries its normal and tangent, as the game's
+            // billboarder builds them for the lit programs.
+            ls.extras.lit = st.material.lit || st.material.liquid;
+            ls.renderable = st.material.drawn && (lp.renderers[r].cls == ::whiteout::cornflakes::RendererClass::Billboard ||
+                                                  lp.renderers[r].cls == ::whiteout::cornflakes::RendererClass::Ribbon);
+            if ((!ls.renderable && !st.material.trackedMesh && !st.material.decal &&
+                 st.material.meshKind == D2rFxMaterial::MeshKind::None) ||
+                !slotAcquire_)
+                continue;
+            for (u32 m = 0; m < D2rFxMaterial::MapCount; ++m) {
+                if (st.material.maps[m].empty())
+                    continue;
+                // The effect names its maps from the storage's `data` root.
+                const std::string& map = st.material.maps[m];
+                const std::string key = map.starts_with("data/") ? "data:" + map : map;
+                st.slots[m] = slotAcquire_(key, D2rFxMaterial::Linear(m));
             }
         }
     }
-    // GPU buffers used to live here; now the owning CornEffectsService
-    // shares one VB/IB/CB set across every emitter — nothing to free.
 }
 
 bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::LayerProgram> layers,
@@ -111,20 +158,8 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
     // Release any slots a previous prepare() owned — emitters get
     // re-prepared when their .pkb is re-acquired, and we don't want to
     // leak slot refs across re-prepares.
-    if (assets_) {
-        for (auto& states : layerStates_) {
-            for (auto& old : states) {
-                if (old.diffuseSlot != 0)
-                    assets_->Release(old.diffuseSlot);
-                if (old.alphaLutSlot != 0)
-                    assets_->Release(old.alphaLutSlot);
-                if (old.extras.normalSlot != 0)
-                    assets_->Release(old.extras.normalSlot);
-                if (old.extras.ormSlot != 0)
-                    assets_->Release(old.extras.ormSlot);
-            }
-        }
-    }
+    ReleaseSlots();
+    d2rStates_.clear();
     layerStates_.clear();
     layerStates_.resize(layers.size());
 
@@ -228,6 +263,8 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             st.psPerm = x.psPerm[x.lit ? 1 : 0][x.soft ? 1 : 0];
         }
     }
+    if (d2r_)
+        PrepareD2r(layers);
     return true;
 }
 
@@ -283,6 +320,12 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
     if (!device_ || !program_ || !psoBuilder_) {
         return;
     }
+    // The animated instances alive last submit; a clock run back starts them anew.
+    animBirth_.swap(animBirthNext_);
+    animBirthNext_.clear();
+    if (view.effectTime < effectTime_)
+        animBirth_.clear();
+    effectTime_ = view.effectTime;
 
     const Matrix44f& v = frame_.view;
     const Vector3f camRight = {v.data[0][0], v.data[1][0], v.data[2][0]};
@@ -329,6 +372,8 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         u32 rendererIndex = 0;
         u8 blendMode = 0;
         u8 billboardingMode = 0;
+        // D2R: index into d2rStreams.
+        i32 d2rStreams = -1;
 
         // Component 0 of whichever stream won -- "the" size for anything that
         // needs one number.
@@ -340,6 +385,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
     };
     std::vector<PacketCache> cache;
     cache.reserve(packets.size());
+    std::vector<D2rFxStreams> d2rStreams;
     std::vector<u32> packetOf;
     std::vector<u32> partOf;
     std::vector<f32> depthOf;
@@ -389,6 +435,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         pc.rendererIndex = pkt.rendererIndex;
         pc.blendMode = pkt.blendMode;
         pc.billboardingMode = pkt.billboardingMode;
+        if (d2r_) {
+            const D2rFxState* d2 = D2rState(pkt.layer.value, pkt.rendererIndex);
+            pc.d2rStreams = static_cast<i32>(d2rStreams.size());
+            d2rStreams.emplace_back(pkt.named, d2 && d2->material.physicalExposure, d2 && d2->material.liquid);
+        }
 
         const u32 packetIdx = static_cast<u32>(cache.size());
         cache.push_back(pc);
@@ -418,6 +469,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         }
     }
     SubmitMeshes(packets);
+    if (d2r_) {
+        SubmitTracked(packets);
+        SubmitD2rLights(packets);
+        SubmitD2rDecals(packets);
+    }
     if (packetOf.empty()) {
         SubmitRibbons(packets, view);
         return;
@@ -515,6 +571,16 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             };
         }
 
+        // D2R: the particle's material inputs; its colour arrives sRGB-encoded
+        // and its fade scales its alpha (the game's vertex program).
+        D2rFxVertex d2rInputs;
+        if (pc.d2rStreams >= 0) {
+            f32 fade = 1.0f;
+            d2rInputs = d2rStreams[static_cast<usize>(pc.d2rStreams)].Particle(p, fade);
+            const Vector3f lin = D2rFxLinearColor({color.x, color.y, color.z});
+            color = {lin.x, lin.y, lin.z, color.w * fade};
+        }
+
         const bool atlas = ls.atlasX > 0 && ls.atlasY > 0;
         const f32 cellU = atlas ? 1.0f / static_cast<f32>(ls.atlasX) : 1.0f;
         const f32 cellV = atlas ? 1.0f / static_cast<f32>(ls.atlasY) : 1.0f;
@@ -609,6 +675,10 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             }
             for (u32 t = 0; t < 12; ++t)
                 indices.push_back(cb + kCapsuleIdx[t]);
+            if (d2r_) {
+                d2rInputs.misc.y = atlasCursor - std::floor(atlasCursor);
+                pending_.d2r.insert(pending_.d2r.end(), 6, d2rInputs);
+            }
             continue;
         }
 
@@ -791,6 +861,24 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         Vector4f quadTangent{1.0f, 0.0f, 0.0f, 1.0f};
         if (ls.extras.lit)
             QuadFrame(r, u, quadNormal, quadTangent);
+        Vector3f cornerNormal[4] = {quadNormal, quadNormal, quadNormal, quadNormal};
+        if (ls.extras.lit && d2r_) {
+            // D2R lights its quads from the side they face the eye, each
+            // corner's normal leaning out from the centre by NormalBend, as the
+            // ribbon builder bends a strip's (buildShadingBasis).
+            const Vector3f toEye{eyePos.x - pos.x, eyePos.y - pos.y, eyePos.z - pos.z};
+            if (quadNormal.x * toEye.x + quadNormal.y * toEye.y + quadNormal.z * toEye.z < 0.0f)
+                quadNormal = {-quadNormal.x, -quadNormal.y, -quadNormal.z};
+            const f32 bend = ls.normalBend;
+            for (i32 corner = 0; corner < 4; ++corner) {
+                Vector3f out{cvp[corner].x - pos.x, cvp[corner].y - pos.y, cvp[corner].z - pos.z};
+                const f32 ol = std::sqrt(out.x * out.x + out.y * out.y + out.z * out.z);
+                out = ol > 1e-12f ? Vector3f{out.x / ol, out.y / ol, out.z / ol} : Vector3f{0.0f, 0.0f, 0.0f};
+                cornerNormal[corner] = {quadNormal.x * (1.0f - bend) + out.x * bend,
+                                        quadNormal.y * (1.0f - bend) + out.y * bend,
+                                        quadNormal.z * (1.0f - bend) + out.z * bend};
+            }
+        }
         for (i32 corner = 0; corner < 4; ++corner) {
             CornEffectsVertex vtx{};
             vtx.position = cvp[corner];
@@ -800,7 +888,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             vtx.pivot = pivot;
             vtx.modeSlot4 = {uvB[corner].x, uvB[corner].y, 0.0f, 0.0f};
             vtx.modeSlot5 = slot5;
-            vtx.normal = quadNormal;
+            vtx.normal = cornerNormal[corner];
             vtx.tangent = quadTangent;
             verts.push_back(vtx);
         }
@@ -810,6 +898,10 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         indices.push_back((b + 0));
         indices.push_back((b + 2));
         indices.push_back((b + 3));
+        if (d2r_) {
+            d2rInputs.misc.y = atlasCursor - std::floor(atlasCursor);
+            pending_.d2r.insert(pending_.d2r.end(), 4, d2rInputs);
+        }
     }
     flushRun(static_cast<u32>(indices.size()));
 
@@ -877,6 +969,21 @@ void CornEffectsGfxBackend::SubmitRibbons(
         const u32 baseVertex = static_cast<u32>(verts.size());
         const u32 firstIndex = static_cast<u32>(indices.size());
 
+        // D2R: a strip's vertices do not say which particle laid them, so the
+        // whole strip takes its first live particle's material inputs.
+        D2rFxVertex stripInputs;
+        f32 stripFade = 1.0f;
+        if (d2r_) {
+            const D2rFxState* d2 = D2rState(pkt.layer.value, pkt.rendererIndex);
+            const D2rFxStreams streams(pkt.named, d2 && d2->material.physicalExposure, d2 && d2->material.liquid);
+            const auto self = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::SelfID)];
+            const auto* ids = reinterpret_cast<const u64*>(self.data());
+            u32 first = 0;
+            while (first < pkt.particleCount && first < self.size() / sizeof(u64) && ids[first] == 0)
+                ++first;
+            stripInputs = streams.Particle(first, stripFade);
+        }
+
         verts.reserve(verts.size() + out.vertices.size());
         for (const auto& rv : out.vertices) {
             CornEffectsVertex cv{};
@@ -897,6 +1004,11 @@ void CornEffectsGfxBackend::SubmitRibbons(
             if (ls.extras.lit) {
                 cv.normal = {rv.normal.x, rv.normal.y, rv.normal.z};
                 cv.tangent = {rv.tangent.x, rv.tangent.y, rv.tangent.z, rv.tangent.w};
+            }
+            if (d2r_) {
+                const Vector3f lin = D2rFxLinearColor({cv.color.x, cv.color.y, cv.color.z});
+                cv.color = {lin.x, lin.y, lin.z, cv.color.w * stripFade};
+                pending_.d2r.push_back(stripInputs);
             }
             verts.push_back(cv);
         }
@@ -934,6 +1046,12 @@ void CornEffectsGfxBackend::SubmitMeshes(
             continue;
         if (MeshPath(pkt.layer.value, pkt.rendererIndex).empty())
             continue;
+        if (d2r_) {
+            // D2R's `.model`s draw with the effect's material, not as child
+            // models.
+            SubmitD2rMeshes(pkt);
+            continue;
+        }
         const auto slot = [&](::whiteout::cornflakes::RenderSlot s) {
             return pkt.slots[static_cast<size_t>(s)];
         };
@@ -969,6 +1087,265 @@ void CornEffectsGfxBackend::SubmitMeshes(
             m = m * Matrix44f::rotation(q).transpose();
             m = m * Matrix44f::translation({at.x * toWorld, at.y * toWorld, at.z * toWorld});
             pending_.meshes.push_back({pkt.layer.value, pkt.rendererIndex, selfIds[p], m});
+        }
+    }
+}
+
+void CornEffectsGfxBackend::SubmitD2rMeshes(const ::whiteout::cornflakes::RenderPacket& pkt) {
+    const D2rFxState* st = D2rState(pkt.layer.value, pkt.rendererIndex);
+    if (!st || st->material.meshKind == D2rFxMaterial::MeshKind::None)
+        return;
+    const auto slot = [&](::whiteout::cornflakes::RenderSlot s) {
+        return pkt.slots[static_cast<size_t>(s)];
+    };
+    const auto pos = slot(::whiteout::cornflakes::RenderSlot::Position);
+    const auto size = slot(::whiteout::cornflakes::RenderSlot::Size);
+    const auto orient = slot(::whiteout::cornflakes::RenderSlot::Orientation);
+    const auto enabled = slot(::whiteout::cornflakes::RenderSlot::Enabled);
+    const auto self = slot(::whiteout::cornflakes::RenderSlot::SelfID);
+    const auto colors = slot(::whiteout::cornflakes::RenderSlot::Color);
+    const auto* posF = reinterpret_cast<const f32*>(pos.data());
+    const auto* sizeF = reinterpret_cast<const f32*>(size.data());
+    const auto* orientF = reinterpret_cast<const f32*>(orient.data());
+    const auto* enabledF = reinterpret_cast<const f32*>(enabled.data());
+    const auto* selfIds = reinterpret_cast<const u64*>(self.data());
+    const auto* rgba = reinterpret_cast<const f32*>(colors.data());
+    const D2rFxStreams streams(pkt.named, st->material.physicalExposure, st->material.liquid);
+    // A particle that holds a model instance (`CreateAnimatedModelInstance`)
+    // draws that instead (SubmitTracked), as Tyrael's wings do.
+    std::span<const f32> instanceIds;
+    for (const auto& named : pkt.named)
+        if (named.name == "ModelInstanceTracking.AnimatedModelInstanceIds")
+            instanceIds = named.values;
+    for (u32 p = 0; p < pkt.particleCount; ++p) {
+        if (static_cast<size_t>(p) >= self.size() / sizeof(u64) || selfIds[p] == 0)
+            continue;
+        if (static_cast<size_t>(p) * 4 < instanceIds.size() && !st->material.animated) {
+            // A handle is a positive int; an effect that makes none leaves 0
+            // or a float's -0. An animated renderer's handle is an instance of
+            // its own mesh (vvCreateAnimatedModelInstance, D2R.exe 0x14098F7F0),
+            // which it draws here.
+            i32 id = 0;
+            std::memcpy(&id, &instanceIds[static_cast<size_t>(p) * 4], sizeof(id));
+            if (id > 0)
+                continue;
+        }
+        if (static_cast<size_t>(p) < enabled.size() / sizeof(f32) && enabledF[p] == 0.0f)
+            continue;
+        if (static_cast<size_t>(p) >= pos.size() / (3 * sizeof(f32)))
+            continue;
+        Vector3f scale{1.0f, 1.0f, 1.0f};
+        if (static_cast<size_t>(p) < size.size() / (3 * sizeof(f32)))
+            scale = {sizeF[p * 3 + 0], sizeF[p * 3 + 1], sizeF[p * 3 + 2]};
+        Quaternion q{0.0f, 0.0f, 0.0f, 1.0f};
+        if (static_cast<size_t>(p) < orient.size() / (4 * sizeof(f32)))
+            q = {orientF[p * 4 + 0], orientF[p * 4 + 1], orientF[p * 4 + 2], orientF[p * 4 + 3]};
+        PendingBatch::D2rMesh m;
+        m.layerIdx = pkt.layer.value;
+        m.rendererIdx = pkt.rendererIndex;
+        // As SubmitMeshes: scale, the orientation, the position (sim units).
+        m.modelToSim = Matrix44f::scaling(scale) * Matrix44f::rotation(q).transpose() *
+                       Matrix44f::translation({posF[p * 3 + 0], posF[p * 3 + 1], posF[p * 3 + 2]});
+        f32 fade = 1.0f;
+        m.inputs = streams.Particle(p, fade);
+        if (st->material.displacement)
+            streams.Displacement(p, m.displaceST, m.displaceDistance);
+        if (st->material.animated) {
+            const auto born = animBirth_.find(selfIds[p]);
+            const f32 birth = born != animBirth_.end() ? born->second : effectTime_;
+            animBirthNext_[selfIds[p]] = birth;
+            m.animTime = std::max(effectTime_ - birth, 0.0f);
+        }
+        if (static_cast<size_t>(p) < colors.size() / (4 * sizeof(f32))) {
+            const Vector3f lin = D2rFxLinearColor({rgba[p * 4 + 0], rgba[p * 4 + 1], rgba[p * 4 + 2]});
+            m.color = {lin.x, lin.y, lin.z, rgba[p * 4 + 3] * fade};
+        } else {
+            m.color.w = fade;
+        }
+        if (m.color.w <= 0.0f && st->material.Blends())
+            continue;
+        pending_.d2rMeshes.push_back(m);
+    }
+}
+
+void CornEffectsGfxBackend::SubmitD2rLights(std::span<const ::whiteout::cornflakes::RenderPacket> packets) {
+    for (const auto& pkt : packets) {
+        if (pkt.cls != ::whiteout::cornflakes::RendererClass::Light || pkt.particleCount == 0)
+            continue;
+        const D2rFxState* st = D2rState(pkt.layer.value, pkt.rendererIndex);
+        if (!st || !st->material.light)
+            continue;
+        std::span<const f32> color, power, range;
+        for (const auto& named : pkt.named) {
+            if (named.name == "Light.Color")
+                color = named.values;
+            else if (named.name == "Light.Power")
+                power = named.values;
+            else if (named.name == "LightAttenuation.Range")
+                range = named.values;
+        }
+        const auto pos = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Position)];
+        const auto self = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::SelfID)];
+        const auto enabled = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Enabled)];
+        const auto* posF = reinterpret_cast<const f32*>(pos.data());
+        const auto* selfIds = reinterpret_cast<const u64*>(self.data());
+        const auto* enabledF = reinterpret_cast<const f32*>(enabled.data());
+        for (u32 p = 0; p < pkt.particleCount; ++p) {
+            const usize i = static_cast<usize>(p) * 4;
+            if (static_cast<size_t>(p) >= self.size() / sizeof(u64) || selfIds[p] == 0)
+                continue;
+            if (static_cast<size_t>(p) < enabled.size() / sizeof(f32) && enabledF[p] == 0.0f)
+                continue;
+            if (static_cast<size_t>(p) >= pos.size() / (3 * sizeof(f32)) || i + 3 >= color.size() ||
+                i >= power.size() || i >= range.size())
+                continue;
+            // The light record: colour times power / 4 pi, its range and the
+            // renderer's steepness times 8.
+            const f32 intensity = power[i] * 0.079577468f;
+            PendingBatch::D2rLight l;
+            l.position = {posF[p * 3 + 0], posF[p * 3 + 1], posF[p * 3 + 2]};
+            l.radiance = {color[i] * intensity, color[i + 1] * intensity, color[i + 2] * intensity};
+            l.range = range[i];
+            l.exponent = st->material.lightExponent;
+            if (!(l.range > 0.0f) || !(intensity > 0.0f))
+                continue;
+            pending_.d2rLights.push_back(l);
+        }
+    }
+}
+
+void CornEffectsGfxBackend::SubmitD2rDecals(std::span<const ::whiteout::cornflakes::RenderPacket> packets) {
+    for (const auto& pkt : packets) {
+        if (pkt.cls != ::whiteout::cornflakes::RendererClass::Light || pkt.particleCount == 0)
+            continue;
+        const D2rFxState* st = D2rState(pkt.layer.value, pkt.rendererIndex);
+        if (!st || !st->material.decal)
+            continue;
+        std::span<const f32> size, direction, edge, thresholdValue, thresholdHardness, fadeIn, fadeOut;
+        std::span<const f32> emissiveIntensity, emissiveFocus;
+        for (const auto& named : pkt.named) {
+            if (named.name == "Decal.FadeInAngle")
+                fadeIn = named.values;
+            else if (named.name == "Decal.FadeOutAngle")
+                fadeOut = named.values;
+            else if (named.name == "Emissive.Emissive.Intensity")
+                emissiveIntensity = named.values;
+            else if (named.name == "Emissive.Emissive.Focus")
+                emissiveFocus = named.values;
+            else if (named.name == "Decal.DecalSize")
+                size = named.values;
+            else if (named.name == "Decal.Direction")
+                direction = named.values;
+            else if (named.name == "Decal.EdgeFade")
+                edge = named.values;
+            else if (named.name == "Decal.ThresholdValue")
+                thresholdValue = named.values;
+            else if (named.name == "Decal.ThresholdHardness")
+                thresholdHardness = named.values;
+        }
+        const auto lane = [](std::span<const f32> s, usize i, f32 fallback) {
+            return i < s.size() && std::isfinite(s[i]) ? s[i] : fallback;
+        };
+        const auto pos = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Position)];
+        const auto self = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::SelfID)];
+        const auto enabled = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Enabled)];
+        const auto* posF = reinterpret_cast<const f32*>(pos.data());
+        const auto* selfIds = reinterpret_cast<const u64*>(self.data());
+        const auto* enabledF = reinterpret_cast<const f32*>(enabled.data());
+        for (u32 p = 0; p < pkt.particleCount; ++p) {
+            const usize i = static_cast<usize>(p) * 4;
+            if (static_cast<size_t>(p) >= self.size() / sizeof(u64) || selfIds[p] == 0)
+                continue;
+            if (static_cast<size_t>(p) < enabled.size() / sizeof(f32) && enabledF[p] == 0.0f)
+                continue;
+            if (static_cast<size_t>(p) >= pos.size() / (3 * sizeof(f32)))
+                continue;
+            const Vector3f extent{lane(size, i, 1.0f), lane(size, i + 1, 1.0f), lane(size, i + 2, 1.0f)};
+            if (!(extent.x > 0.0f) || !(extent.y > 0.0f) || !(extent.z > 0.0f))
+                continue;
+            // The box's axes (0x1409AE520): Y against the direction, X level
+            // with it, Z = X x Y.
+            Vector3f y{-lane(direction, i, 0.0f), -lane(direction, i + 1, -1.0f), -lane(direction, i + 2, 0.0f)};
+            const f32 yl = std::sqrt(y.x * y.x + y.y * y.y + y.z * y.z);
+            if (!(yl > 1e-6f))
+                continue;
+            y = {y.x / yl, y.y / yl, y.z / yl};
+            Vector3f x{1.0f, 0.0f, 0.0f};
+            if (std::sqrt(y.x * y.x + y.z * y.z) >= 0.00001f) {
+                x = {y.z * y.y, 0.0f, -y.y * y.x};
+                const f32 xl = std::sqrt(x.x * x.x + x.z * x.z);
+                x = {x.x / xl, 0.0f, x.z / xl};
+            }
+            const Vector3f z{x.y * y.z - x.z * y.y, x.z * y.x - x.x * y.z, x.x * y.y - x.y * y.x};
+            Matrix44f r = Matrix44f::identity();
+            r.data[0][0] = x.x, r.data[0][1] = x.y, r.data[0][2] = x.z;
+            r.data[1][0] = y.x, r.data[1][1] = y.y, r.data[1][2] = y.z;
+            r.data[2][0] = z.x, r.data[2][1] = z.y, r.data[2][2] = z.z;
+            PendingBatch::D2rDecal d;
+            d.layerIdx = pkt.layer.value;
+            d.rendererIdx = pkt.rendererIndex;
+            d.boxToSim = Matrix44f::scaling(extent) * r *
+                         Matrix44f::translation({posF[p * 3 + 0], posF[p * 3 + 1], posF[p * 3 + 2]});
+            const f32 threshold = lane(thresholdValue, i, 0.0f);
+            d.fade = {std::clamp(lane(edge, i, 0.0f), 0.0f, 1.0f), threshold, lane(thresholdHardness, i, 0.0f),
+                      threshold > 0.0f ? 1.0f : 0.0f};
+            // The record's angle cut (0x1409AFF50): what lies there is kept
+            // where cos(FadeOutAngle) < Y . n < cos(FadeInAngle), the angles in
+            // degrees, both cosines in signed bytes; none when they match.
+            const f32 cosIn = std::cos(lane(fadeIn, i, 0.0f) * 0.017453293f);
+            const f32 cosOut = std::cos(lane(fadeOut, i, 0.0f) * 0.017453293f);
+            const auto quantise = [](f32 c) {
+                return static_cast<f32>(static_cast<i32>(std::clamp(c, -1.0f, 1.0f) * 127.0f)) * 0.007874f;
+            };
+            if (cosIn != cosOut)
+                d.angle = {std::max(quantise(cosOut), -1.0f), std::max(quantise(cosIn), -1.0f), 1.0f, 0.0f};
+            // Its emission: the intensity in tens of powers, 10^2 to 10^6, and
+            // the focus times eight, each a byte.
+            const f32 intensity = lane(emissiveIntensity, i, 0.0f);
+            if (st->material.decalEmissive && intensity > 0.0f) {
+                const f32 b = std::floor(std::clamp((std::log10(intensity) - 2.0f) * 0.25f, 0.0f, 1.0f) * 255.0f);
+                const f32 focus = std::floor(std::clamp(lane(emissiveFocus, i, 0.0f) * 0.125f, 0.0f, 1.0f) * 255.0f);
+                d.emissive = {std::pow(10.0f, b * 0.015686f + 2.0f), focus * 0.25098f, 0.0f, 0.0f};
+            }
+            pending_.d2rDecals.push_back(d);
+        }
+    }
+}
+
+void CornEffectsGfxBackend::SubmitTracked(std::span<const ::whiteout::cornflakes::RenderPacket> packets) {
+    for (const auto& pkt : packets) {
+        if (pkt.cls != ::whiteout::cornflakes::RendererClass::Mesh || pkt.particleCount == 0)
+            continue;
+        const D2rFxState* st = D2rState(pkt.layer.value, pkt.rendererIndex);
+        if (!st || !st->material.trackedMesh || st->material.animated)
+            continue;
+        const auto self = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::SelfID)];
+        const auto enabled = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Enabled)];
+        const auto colors = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Color)];
+        const auto* ids = reinterpret_cast<const u64*>(self.data());
+        const auto* on = reinterpret_cast<const f32*>(enabled.data());
+        const auto* rgba = reinterpret_cast<const f32*>(colors.data());
+        for (u32 p = 0; p < pkt.particleCount; ++p) {
+            if (p >= self.size() / sizeof(u64) || ids[p] == 0)
+                continue;
+            if (p < enabled.size() / sizeof(f32) && on[p] == 0.0f)
+                continue;
+            PendingBatch::Tracked t;
+            t.layerIdx = pkt.layer.value;
+            t.rendererIdx = pkt.rendererIndex;
+            f32 fade = 1.0f;
+            const D2rFxStreams streams(pkt.named, st->material.physicalExposure);
+            t.inputs = streams.Particle(p, fade);
+            if (st->material.displacement)
+                streams.Displacement(p, t.displaceST, t.displaceDistance);
+            if (p < colors.size() / (4 * sizeof(f32))) {
+                const Vector3f lin = D2rFxLinearColor({rgba[p * 4 + 0], rgba[p * 4 + 1], rgba[p * 4 + 2]});
+                t.color = {lin.x, lin.y, lin.z, rgba[p * 4 + 3] * fade};
+            } else {
+                t.color.w = fade;
+            }
+            pending_.tracked.push_back(t);
+            break;
         }
     }
 }

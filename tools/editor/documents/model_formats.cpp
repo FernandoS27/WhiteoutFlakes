@@ -59,6 +59,8 @@ constexpr std::array kFormats = {
     ModelFormat{".model", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r},
     // A unit file, the whole character; the spawn tells it from other JSON.
     ModelFormat{".json", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
+    // Its effects: PopcornFX bakes, as `.pkb` is, which the storage browser opens.
+    ModelFormat{".particles", ModelKind::Effect, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
 };
 
 } // namespace

@@ -311,12 +311,15 @@ void ApplyCornFrameStates(Actor& mi, const FrameState& state, const ActorEvalCon
         // re-arms only on a forced loop's wrap.
         em->SyncSequenceCycle(mi.animation.Playlist().SequenceCycle(), forcedLoopNonLooping);
         em->SetReplaceableColor(teamRGBA);
+        em->SetTrigger(cs.trigger);
         em->SetModelToWorld(cs.transform);
         em->SetScale(cs.scale);
         em->SetEmissionRateMultiplier(cs.emissionRateMul);
         em->SetLifeSpanMultiplier(cs.lifeSpanMul);
         em->SetSpeedMultiplier(cs.speedMul);
         em->SetColor(cs.color);
+        for (const auto& [name, value] : cs.attributes)
+            em->SetHostAttribute(name, {value.x, value.y, value.z, value.w});
         const bool nodeVisible = cs.visibility > 0.0f;
         em->SetOwningAgentVisibility(ancestorVisible && nodeVisible);
     }

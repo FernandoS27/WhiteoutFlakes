@@ -59,8 +59,6 @@ Effect::Effect() : impl_(std::make_unique<Impl>()) {}
 Effect::~Effect() = default;
 
 std::unique_ptr<Effect> Effect::Load(const fs::path& pkb, std::string& error) {
-    std::unique_ptr<Effect> effect(new Effect());
-    Impl& im = *effect->impl_;
     std::ifstream in(pkb, std::ios::binary);
     const std::vector<char> raw((std::istreambuf_iterator<char>(in)),
                                 std::istreambuf_iterator<char>());
@@ -68,12 +66,17 @@ std::unique_ptr<Effect> Effect::Load(const fs::path& pkb, std::string& error) {
         error = "cannot read " + pkb.string();
         return nullptr;
     }
-    im.bytes.resize(raw.size());
-    std::memcpy(im.bytes.data(), raw.data(), raw.size());
+    return LoadBytes(std::as_bytes(std::span<const char>(raw)), pkb.string(), error);
+}
+
+std::unique_ptr<Effect> Effect::LoadBytes(std::span<const std::byte> bytes, const std::string& path,
+                                          std::string& error, bool yUp) {
+    std::unique_ptr<Effect> effect(new Effect());
+    Impl& im = *effect->impl_;
+    im.bytes.assign(bytes.begin(), bytes.end());
 
     cf::PkbReader reader;
     cf::IssueBag issues;
-    const std::string path = pkb.string();
     cf::BakedSource src{path, std::span<const std::byte>(im.bytes.data(), im.bytes.size())};
     im.model = reader.read(src, im.assetArena, issues);
     if (!im.model || issues.hasFatal()) {
@@ -83,7 +86,7 @@ std::unique_ptr<Effect> Effect::Load(const fs::path& pkb, std::string& error) {
         return nullptr;
     }
     im.runtime = std::make_unique<cf::EffectRuntime>(*im.model, cf::EffectId{1}, im.bindArena,
-                                                     im.frameArena, issues);
+                                                     im.frameArena, issues, nullptr, nullptr, nullptr, yUp);
     if (!im.runtime->isValid()) {
         error = "the effect did not bind";
         for (const auto& issue : issues.view())
@@ -210,6 +213,29 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
         out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
                        r.isLit, std::string(r.diffuseTexturePath)});
+    return out;
+}
+
+bool Effect::Spread(std::size_t layer, std::array<f32, 3>& lo, std::array<f32, 3>& hi) const {
+    return impl_->runtime->positionSpread(layer, lo.data(), hi.data()) > 0;
+}
+
+std::vector<Effect::Input> Effect::Inputs(std::size_t layer) const {
+    std::vector<Input> out;
+    const cf::EffectExecutionPlan* plan = impl_->runtime->plan();
+    if (plan == nullptr || layer >= plan->layers.size())
+        return out;
+    const auto& lp = plan->layers[layer];
+    for (std::size_t r = 0; r < lp.renderers.size(); ++r)
+        for (const cf::RendererParticleInput& in : lp.renderers[r].particleInputs) {
+            Input i;
+            i.renderer = static_cast<u32>(r);
+            i.semantic = in.semantic;
+            i.additional = std::string(in.additionalFieldName);
+            if (in.indexInStorage < lp.renderFieldNames.size())
+                i.field = std::string(lp.renderFieldNames[in.indexInStorage]);
+            out.push_back(std::move(i));
+        }
     return out;
 }
 

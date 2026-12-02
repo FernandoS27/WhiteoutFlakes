@@ -26,6 +26,13 @@ namespace whiteout::cornflakes::cbem {
 
 enum class ScalarFamily : u8 { Float, Int, Bool, Other };
 
+// A bool register holds a mask: all ones when true.
+inline void boolsToMasks(RegisterValue& v) noexcept {
+    for (u8 i = 0; i < 4; ++i) {
+        setLaneI32(v, i, laneAsI32(v, i) != 0 ? -1 : 0);
+    }
+}
+
 constexpr ScalarFamily scalarFamilyForBank(u8 b) noexcept {
     if (b == bank::kBool || b == bank::kBool3) {
         return ScalarFamily::Bool;
@@ -77,6 +84,9 @@ CF_CBEM_OP inline bool execLoadExternal(const CBEMInstruction& ins, typename B::
         if (v.componentCount == 0) {
             v.componentCount = componentCountForBank(d.bank);
             v.typeBank = d.bank;
+        }
+        if (d.bank == bank::kBool || d.bank == bank::kBool3) {
+            boolsToMasks(v);
         }
         if (d.bank == bank::kHandle) {
             bool replaced = false;
@@ -182,6 +192,10 @@ CF_CBEM_OP inline bool execMove(const CBEMInstruction& ins, typename B::State& s
                 out.lanes[i] = (laneAsI32(v, i) != 0) ? 1.0F : 0.0F;
             } else if (srcFam == ScalarFamily::Bool && dstFam == ScalarFamily::Int) {
                 setLaneI32(out, i, (laneAsI32(v, i) != 0) ? 1 : 0);
+            } else if (dstFam == ScalarFamily::Bool && srcFam == ScalarFamily::Float) {
+                setLaneI32(out, i, v.lanes[i] != 0.0F ? -1 : 0);
+            } else if (dstFam == ScalarFamily::Bool && srcFam == ScalarFamily::Int) {
+                setLaneI32(out, i, laneAsI32(v, i) != 0 ? -1 : 0);
             } else {
                 std::memcpy(&out.lanes[i], &v.lanes[i], sizeof(f32));
             }
@@ -689,7 +703,7 @@ CF_CBEM_OP inline bool execMathFunc3(const CBEMInstruction& ins, typename B::Sta
                 r = (x < y) ? y : (x > z ? z : x);
                 break;
             case MathFunc3::Within:
-                setLaneI32(out, i, (x >= y && x <= z) ? 1 : 0);
+                setLaneI32(out, i, (x >= y && x <= z) ? -1 : 0);
                 continue;
             case MathFunc3::Count:
             default:

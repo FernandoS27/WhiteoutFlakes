@@ -221,6 +221,7 @@ void recordTrace(const CBEMInstruction& ins, BytecodeExecContext& ctx) noexcept 
 
     case Opcode::VecCtor:
     case Opcode::MathOp:
+    case Opcode::MathOpCMeta:
     case Opcode::MathFunc1:
     case Opcode::MathFunc2:
     case Opcode::MathFunc3:

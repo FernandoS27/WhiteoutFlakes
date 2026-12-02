@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <string_view>
 
 namespace whiteout::cornflakes {
 
@@ -57,6 +58,14 @@ enum class RenderSlot : u32 {
 
 inline constexpr std::size_t kRenderSlotCount = static_cast<std::size_t>(RenderSlot::Count);
 
+// A per-particle input a renderer's material names (`Blend.BaseUVScaleAndOffset`,
+// `Exposure.PhysicalIntensity`): four lanes a particle, in pool order, whatever
+// the field's width. Empty values: the effect binds no field to it.
+struct NamedStream {
+    std::string_view name;
+    std::span<const f32> values;
+};
+
 struct RenderPacket {
     EmitterId emitter;
     LayerId layer;
@@ -69,6 +78,9 @@ struct RenderPacket {
     u8 billboardingMode = static_cast<u8>(BillboardMode::ScreenAligned);
 
     std::array<std::span<const std::byte>, kRenderSlotCount> slots;
+
+    // Only when the runtime is asked for them (`EffectRuntime::setNamedStreams`).
+    std::span<const NamedStream> named;
 };
 
 }

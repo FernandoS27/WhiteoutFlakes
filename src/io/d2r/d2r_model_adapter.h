@@ -88,6 +88,27 @@ public:
         u32 group = 0;
         /// Into the part's ModelFile::materials, or ~0 when the mesh names none.
         u32 material = ~0u;
+        /// A copy an object effect draws with its own material (its tracked
+        /// mesh): the effect's index; -1 for the model's own geoset.
+        i32 fxEffect = -1;
+    };
+
+    /// @brief An effect (`.particles`) the unit plays: a `VfxDefinitionComponent`
+    ///        on a bone, or an `ObjectEffectDefinitionComponent`, which draws
+    ///        over its entity's model as well.
+    struct Effect {
+        std::string path;  ///< Storage path.
+        std::string bone;  ///< The node it rides; empty for its graft's node, or the basis.
+        i32 graft = -1;    ///< The graft it belongs to; -1 for the unit's own.
+        Matrix44f local = Matrix44f::identity(); ///< Its entity's transform, in the node's (Maya) space.
+        i32 part = -1;     ///< An object effect's model; -1 for a VFX.
+        i32 node = 0;      ///< Resolved by SetEffects.
+        /// A timeline event's (`SpawnVFX`): D2rAnimation::TimelineKey of the
+        /// clips that fire it, when into them (ms), and whether it rides the
+        /// bone after. Empty: always on, a component's.
+        std::string timeline;
+        i32 eventMs = 0;
+        bool follows = true;
     };
 
     /// @brief The maps the shading reads, as indices into GetTextures(); -1 for
@@ -146,6 +167,14 @@ public:
     }
     std::vector<renderer::model::CollisionShapeData> GetCollisionShapes() override {
         return {};
+    }
+    /// @brief One emitter per effect, simulated in D2R's own (Maya) axes.
+    std::vector<renderer::model::CornEmitterInit> GetCornEmitterInits() override;
+
+    /// @brief The unit's effects, each resolved to its node.
+    void SetEffects(std::vector<Effect> effects);
+    std::span<const Effect> Effects() const {
+        return effects_;
     }
 
     /// @brief The bind-pose box of the geosets not held back: what is shown
@@ -271,6 +300,7 @@ private:
 
     std::vector<Part> parts_;
     std::vector<Graft> grafts_;
+    std::vector<Effect> effects_;
     std::vector<Node> nodes_;
     std::vector<Geoset> geosets_;
     std::vector<GeosetMaps> maps_;

@@ -23,6 +23,7 @@
 #include <functional>
 #include <string>
 #include <span>
+#include <utility>
 #include <vector>
 
 // ----------------------------------------------------------------------------
@@ -572,6 +573,24 @@ struct CornEmitterInit {
     Vector4f defaultColor = {1, 1, 1, 1};
     i32 replaceableId = 0;
     bool cornEffectsScaling = false; ///< Node flag bit 0x40000.
+    /// Another game's effect, simulated in its own frame and drawn with that
+    /// game's materials (Diablo II Resurrected's `.particles`, Y-up): @ref
+    /// simAxes turns the effect's axes into the model's (row vectors), and one
+    /// model unit is one sim unit. Unset: Warcraft III's.
+    bool hasSimAxes = false;
+    Matrix44f simAxes = Matrix44f::identity();
+    /// World units per sim unit for such an effect; 0 takes the actor's world
+    /// scale (a unit's effects are in its own units).
+    f32 simWorldScale = 0.0f;
+    /// Fired by its host, not always on (Diablo II Resurrected's timeline
+    /// events): it plays from its first frame each time the frame's
+    /// `CornFrameState::trigger` moves to a new non-zero count, riding its node
+    /// after or, without @ref triggerFollows, staying where it fired.
+    bool triggered = false;
+    bool triggerFollows = true;
+    /// Plays again once all of it has died out: a Diablo II Resurrected effect
+    /// opened on its own, whose one-shots would otherwise show once.
+    bool replayWhenDone = false;
 };
 
 /// @brief One MDX event-object (the prefix-keyed nodes that fire SPN /
@@ -1593,6 +1612,13 @@ struct FrameState {
         f32 speedMul = 1.0f;           ///< KPPS track / static speed.
         Vector4f color = {1, 1, 1, 1}; ///< .xyz = KPPC, .w = KPPA.
         f32 visibility = 1.0f;         ///< `gateByBoneAncestors(node)`: 0/1 bone-chain gate.
+        /// Attributes the host's game sends the effect, by the effect's name
+        /// for them: Diablo II Resurrected's `MonsterState`, the unit's mode
+        /// (an int, its bits in .x).
+        std::vector<std::pair<std::string, Vector4f>> attributes;
+        /// A triggered emitter's count of the events that fired it; see
+        /// CornEmitterInit::triggered.
+        u32 trigger = 0;
     };
     std::vector<CornFrameState> cornStates;
 

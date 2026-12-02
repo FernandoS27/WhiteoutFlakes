@@ -2035,6 +2035,8 @@ constexpr std::array<FieldDef, 7> kFields_v29_CParticleNodePinOut{{
 }};
 
 // [v29] CParticleNodeSamplerData_Curve (21 fields)
+// Local fix: in D2R.exe's registration order, which the baked fields index
+// (the 2.9 schema JSON had it otherwise).
 constexpr std::array<FieldDef, 21> kFields_v29_CParticleNodeSamplerData_Curve{{
     FieldDef{"CustomName", "string_localized"},
     FieldDef{"Description", "string_localized"},
@@ -2045,14 +2047,14 @@ constexpr std::array<FieldDef, 21> kFields_v29_CParticleNodeSamplerData_Curve{{
     FieldDef{"OutputPins", "link[]"},
     FieldDef{"WorkspacePosition", "int2"},
     FieldDef{"WorkspaceRollupState", "int"},
-    FieldDef{"HasTimeBounds", "bool"},
+    FieldDef{"NeverOptimize", "bool"},
     FieldDef{"ValueType", "uint"},
     FieldDef{"Interpolator", "uint"},
     FieldDef{"MinLimits", "float4"},
     FieldDef{"MaxLimits", "float4"},
     FieldDef{"Quality", "uint"},
+    FieldDef{"HasTimeBounds", "bool"},
     FieldDef{"IsLoopedCurve", "bool"},
-    FieldDef{"NeverOptimize", "bool"},
     FieldDef{"Times", "float[]"},
     FieldDef{"FloatValues", "float[]"},
     FieldDef{"FloatTangents", "float[]"},
@@ -2078,6 +2080,8 @@ constexpr std::array<FieldDef, 14> kFields_v29_CParticleNodeSamplerData_EventStr
 }};
 
 // [v29] CParticleNodeSamplerData_Shape (31 fields)
+// Local fix: in D2R.exe's registration order, which the baked fields index
+// (the 2.9 schema JSON had it otherwise).
 constexpr std::array<FieldDef, 31> kFields_v29_CParticleNodeSamplerData_Shape{{
     FieldDef{"CustomName", "string_localized"},
     FieldDef{"Description", "string_localized"},
@@ -2088,28 +2092,28 @@ constexpr std::array<FieldDef, 31> kFields_v29_CParticleNodeSamplerData_Shape{{
     FieldDef{"OutputPins", "link[]"},
     FieldDef{"WorkspacePosition", "int2"},
     FieldDef{"WorkspaceRollupState", "int"},
-    FieldDef{"NormalizedInnerRadius", "float"},
-    FieldDef{"Height", "float"},
-    FieldDef{"Radius", "float"},
-    FieldDef{"BoxDimensions", "float3"},
+    FieldDef{"NeverOptimize", "bool"},
     FieldDef{"SampleDimensionality", "uint"},
     FieldDef{"ShapeType", "int"},
-    FieldDef{"MeshResource", "string"},
+    FieldDef{"BoxDimensions", "float3"},
+    FieldDef{"Radius", "float"},
     FieldDef{"InnerRadius", "float"},
+    FieldDef{"NormalizedInnerRadius", "float"},
+    FieldDef{"Height", "float"},
     FieldDef{"Hemisphere", "bool"},
     FieldDef{"NonUniformScale", "float3"},
+    FieldDef{"MeshResource", "string"},
+    FieldDef{"MeshScale", "float3"},
     FieldDef{"MeshSamplingMode", "uint"},
     FieldDef{"SubMeshIndex", "uint"},
     FieldDef{"DefaultUvStream", "uint"},
     FieldDef{"DefaultColorStream", "uint"},
     FieldDef{"DensityColorStream", "uint"},
     FieldDef{"DensityChannel", "uint"},
-    FieldDef{"TransformRotate", "bool"},
-    FieldDef{"Orientation", "float3"},
     FieldDef{"TransformTranslate", "bool"},
-    FieldDef{"NeverOptimize", "bool"},
-    FieldDef{"MeshScale", "float3"},
+    FieldDef{"TransformRotate", "bool"},
     FieldDef{"Position", "float3"},
+    FieldDef{"Orientation", "float3"},
 }};
 
 // [v29] CParticleNodeSamplerData_Text (15 fields)
@@ -2131,8 +2135,10 @@ constexpr std::array<FieldDef, 15> kFields_v29_CParticleNodeSamplerData_Text{{
     FieldDef{"UseKerning", "bool"},
 }};
 
-// [v29] CParticleNodeSamplerData_Turbulence (32 fields)
-constexpr std::array<FieldDef, 32> kFields_v29_CParticleNodeSamplerData_Turbulence{{
+// [v29] CParticleNodeSamplerData_Turbulence (31 fields)
+// Local fix: in D2R.exe's registration order, which the baked fields index
+// (the 2.9 schema JSON had it otherwise; no Interpolator).
+constexpr std::array<FieldDef, 31> kFields_v29_CParticleNodeSamplerData_Turbulence{{
     FieldDef{"CustomName", "string_localized"},
     FieldDef{"Description", "string_localized"},
     FieldDef{"Active", "bool"},
@@ -2145,24 +2151,23 @@ constexpr std::array<FieldDef, 32> kFields_v29_CParticleNodeSamplerData_Turbulen
     FieldDef{"NeverOptimize", "bool"},
     FieldDef{"GlobalScale", "float"},
     FieldDef{"Strength", "float"},
+    FieldDef{"DataSource", "uint"},
+    FieldDef{"VectorFieldResource", "string"},
     FieldDef{"WrapSide", "bool"},
     FieldDef{"WrapVertical", "bool"},
     FieldDef{"WrapDepth", "bool"},
     FieldDef{"WrapTime", "bool"},
-    FieldDef{"FlowFactor", "float"},
-    FieldDef{"DivergenceFactor", "float"},
-    FieldDef{"InitialSeed", "uint"},
-    FieldDef{"DataSource", "uint"},
-    FieldDef{"VectorFieldResource", "string"},
     FieldDef{"Filtering", "int"},
     FieldDef{"Wavelength", "float"},
-    FieldDef{"TimeRandomVariation", "float"},
     FieldDef{"Octaves", "uint"},
     FieldDef{"Lacunarity", "float"},
     FieldDef{"Gain", "float"},
-    FieldDef{"Interpolator", "int"},
     FieldDef{"TimeScale", "float"},
     FieldDef{"TimeBase", "float"},
+    FieldDef{"TimeRandomVariation", "float"},
+    FieldDef{"FlowFactor", "float"},
+    FieldDef{"DivergenceFactor", "float"},
+    FieldDef{"InitialSeed", "uint"},
     FieldDef{"FastFakeFlow", "bool"},
     FieldDef{"GainMultiplier", "float"},
 }};

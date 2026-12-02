@@ -61,6 +61,16 @@ struct SceneCamera {
     f32 lodBias = 0.0F;
 };
 
+// Local fix: the effect's last frame, which `dxformdt_*` and `effect.velocity`
+// read (D2R.exe 0x140FFC560: this frame's transform less the last one's, over
+// the frame's dt).
+struct EffectMotion {
+    Mat4x3 prevL2W = Mat4x3::identity();
+    std::array<f32, 3> velocity{0.0F, 0.0F, 0.0F};
+    f32 dt = 0.0F;
+    bool valid = false; ///< A last frame exists.
+};
+
 struct BytecodeExecContext {
     std::array<std::span<RegisterValue>, kScopeRegisterBuckets> scopeRegisters;
     ExternalView externals;
@@ -87,6 +97,8 @@ struct BytecodeExecContext {
     f32 effectAge = 0.0F;
 
     bool effectIsRunning = true;
+    // The layer was bound for PopcornFX's frame 0 (Y up); sits in the padding.
+    bool yUp = false;
 
     f32 timeWindowEnd = 0.0F;
 
@@ -94,6 +106,8 @@ struct BytecodeExecContext {
     Mat4x3 sceneL2W = Mat4x3::identity();
     // Local fix (B3): what `scene.intersect` asks; null misses.
     const ISceneQuery* sceneQuery = nullptr;
+    // Local fix: the effect's motion; null reads as standing still.
+    const EffectMotion* motion = nullptr;
 
     std::array<f32, 3> spawnTranslate{0.0F, 0.0F, 0.0F};
     std::array<f32, 4> spawnQuat{0.0F, 0.0F, 0.0F, 1.0F};
@@ -272,10 +286,10 @@ struct BytecodeExecContext {
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
     2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
 // Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream),
-// and + 8 for the B3 sceneQuery pointer. The census is of the 64-bit layout;
-// wasm32's 4-byte pointers make it 11536.
+// + 8 for the B3 sceneQuery pointer and + 8 for the motion pointer. The census
+// is of the 64-bit layout; wasm32's 4-byte pointers make it 11540.
 static_assert(sizeof(void*) != 8 ||
-                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11680,
+                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11688,
               "BytecodeExecContext size changed -- update the M-3 field census above, "
               "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
 

@@ -2,6 +2,7 @@
 
 #include <cornflakes/interface/binding/effect_binder.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
@@ -145,12 +146,21 @@ const std::unordered_map<std::string_view, SubPropHandler>& subPropHandlers() {
                  s.out.meshPath = stableCopy(path, a);
              }
          }},
+        // Local fix: Diablo II Resurrected's (2.9) mesh renderers name theirs here.
+        {"General.Mesh", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
+             if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
+                 s.out.meshPath = stableCopy(path, a);
+             }
+         }},
         {"SoftParticles.SoftnessDistance", [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.softParticlesDistance = readPropF32(p); }},
         {"NormalBend.NormalBendingFactor", [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.normalBendingFactor = readPropF32(p); }},
         {"TextureUVs.FlipU",               [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.textureFlipU = readPropToggle(p); }},
         {"TextureUVs.FlipV",               [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.textureFlipV = readPropToggle(p); }},
         {"TextureUVs.RotateTexture",       [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.textureRotateTexture = readPropToggle(p); }},
         {"BillboardingMode",               [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.billboardingMode = readPropU32(p); }},
+        // The later materials (Diablo II Resurrected's) file both under `General`.
+        {"General.BillboardingMode",       [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.billboardingMode = readPropU32(p); }},
+        {"General.EnableSize2D",           [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.hasEnableSize2D = readPropToggle(p); }},
         {"Transparent.SortMode",           [](RendererBuildState& s, const AssetObject& p, IArena&) { s.out.transparentSortMode = readPropU32(p); }},
         {"Transparent.Type",               [](RendererBuildState& s, const AssetObject& p, IArena&) { s.transparentType = readPropU32(p); }},
         {"Opaque",                         [](RendererBuildState& s, const AssetObject& p, IArena&) { s.opaqueEnabled = readPropToggle(p); }},
@@ -182,13 +192,17 @@ BlendMode resolveBlendMode(const RendererBuildState& s) noexcept {
 
 LayerRenderer buildRenderer(const EffectAssetModel& model, const AssetObject& rObj, IArena& arena) {
     LayerRenderer out;
-    out.cls = validateRendererClass(
-        fieldInt(rObj, "RendererClass").value_or(static_cast<i32>(RendererClass::Billboard)));
+    const i32 rawClass = fieldInt(rObj, "RendererClass").value_or(static_cast<i32>(RendererClass::Billboard));
+    out.cls = validateRendererClass(rawClass);
     out.isBillboard = (out.cls == RendererClass::Billboard);
 
     RendererBuildState s{out};
+    out.featureSetPath = stableCopy(fieldString(rObj, "FeatureSetPath"), arena);
 
-    for (const u32 pUid : fieldLinks(rObj, "Properties")) {
+    const auto propUids = fieldLinks(rObj, "Properties");
+    const auto props = arenaArray<RendererProperty>(arena, propUids.size());
+    std::size_t propCount = 0;
+    for (const u32 pUid : propUids) {
         const AssetObject* pObj = findObjectByUid(model, pUid);
         if (pObj == nullptr || pObj->type != "CLayerCompileCacheRendererProperty") {
             continue;
@@ -196,8 +210,28 @@ LayerRenderer buildRenderer(const EffectAssetModel& model, const AssetObject& rO
         const auto pname = fieldString(*pObj, "PropertyName");
         const bool toggleOn = readPropToggle(*pObj);
 
+        RendererProperty& kept = props[propCount++];
+        kept.name = stableCopy(pname, arena);
+        kept.text = stableCopy(fieldString(*pObj, "PropertyValueStr"), arena);
+        const auto numeric = fieldBytes(*pObj, "PropertyValueNumeric");
+        std::memcpy(kept.numeric.data(), numeric.data(), std::min(numeric.size(), sizeof(kept.numeric)));
+
         applyRendererToggle(s, pname, toggleOn);
         applyRendererSubProperty(s, *pObj, pname, arena);
+    }
+    if (propCount > 0) {
+        out.properties = std::span<const RendererProperty>{props.data(), propCount};
+    }
+    // Local fix: PopcornFX 2.9 (Diablo II Resurrected) numbers its light
+    // renderer 5, which its `GeometryLight` feature marks.
+    if (rawClass == 5) {
+        for (const RendererProperty& prop : out.properties) {
+            if (prop.name == "GeometryLight") {
+                out.cls = RendererClass::Light;
+                out.isBillboard = false;
+                break;
+            }
+        }
     }
 
     const auto streamUids = fieldLinks(rObj, "Streams");
@@ -235,9 +269,7 @@ LayerRenderer buildRenderer(const EffectAssetModel& model, const AssetObject& rO
 
 }
 
-namespace {
-
-std::string_view renderFieldName(const AssetObject& fObj, IArena& arena) {
+std::string_view layerFieldName(const AssetObject& fObj, IArena& arena) {
     if (const std::string_view nm = fieldString(fObj, "FieldName"); !nm.empty()) {
         return stableCopy(nm, arena);
     }
@@ -245,12 +277,19 @@ std::string_view renderFieldName(const AssetObject& fObj, IArena& arena) {
     if (!idOpt.has_value() || (*idOpt & 0x80000000U) == 0U) {
         return {};
     }
+    // A baked effect whose names are stripped (Diablo II Resurrected's) numbers
+    // a layer's own fields after the runtime's seven built-in ones, while its
+    // programs name the same fields from 0: field 7 is the programs' `0`. Every
+    // type lines up under that offset, in every layer read.
+    constexpr u32 kBuiltinFieldIds = 7U;
+    const u32 id = *idOpt & 0x7FFFFFFFU;
+    if (id < kBuiltinFieldIds) {
+        return {};
+    }
     char buf[16];
-    const int n = std::snprintf(buf, sizeof(buf), "%X", static_cast<unsigned>(*idOpt & 0x7FFFFFFFU));
+    const int n = std::snprintf(buf, sizeof(buf), "%X", static_cast<unsigned>(id - kBuiltinFieldIds));
     return (n > 0) ? stableCopy(std::string_view{buf, static_cast<std::size_t>(n)}, arena)
                    : std::string_view{};
-}
-
 }
 
 void loadRenderers(const EffectAssetModel& model, const AssetObject& layerCache, LayerProgram& lp,
@@ -260,7 +299,7 @@ void loadRenderers(const EffectAssetModel& model, const AssetObject& layerCache,
         const auto names = arenaArray<std::string_view>(arena, fieldUids.size());
         for (std::size_t i = 0; i < fieldUids.size(); ++i) {
             const AssetObject* fObj = findObjectByUid(model, fieldUids[i]);
-            names[i] = (fObj != nullptr) ? renderFieldName(*fObj, arena) : std::string_view{};
+            names[i] = (fObj != nullptr) ? layerFieldName(*fObj, arena) : std::string_view{};
         }
         lp.renderFieldNames = std::span<const std::string_view>{names.data(), fieldUids.size()};
     }

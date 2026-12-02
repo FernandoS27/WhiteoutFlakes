@@ -87,6 +87,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("x.mdl") == BrowseType::Models);
     CHECK(BrowseTypeOfFile("x.pkb") == BrowseType::Effects);
     CHECK(BrowseTypeOfFile("x.pkfx") == BrowseType::Effects);
+    CHECK(BrowseTypeOfFile("vfx_tyrael_wings.particles") == BrowseType::Effects);
     CHECK(BrowseTypeOfFile("creature/cow/cow.m2") == BrowseType::M2);
     CHECK(BrowseTypeOfFile("x.m3") == BrowseType::M3);
     // Both Diablo III entry points are one checkbox: an `.acr` is the actor a

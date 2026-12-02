@@ -42,7 +42,7 @@ bool EndsWithCi(const std::string& s, const std::string& suffix) {
 // The one place that decides model-vs-effect, shared by the filter and by
 // the public IsEffect so the two can never disagree.
 bool IsEffectName(const std::string& name) {
-    return EndsWithCi(name, ".pkb") || EndsWithCi(name, ".pkfx");
+    return EndsWithCi(name, ".pkb") || EndsWithCi(name, ".pkfx") || EndsWithCi(name, ".particles");
 }
 
 } // namespace

@@ -6,7 +6,8 @@
 
 <p align="center">
   A rendering library for Blizzard game assets — Warcraft III, World of
-  Warcraft, StarCraft II, Heroes of the Storm and Diablo III.
+  Warcraft, StarCraft II, Heroes of the Storm, Diablo III and Diablo II
+  Resurrected.
 </p>
 
 ---
@@ -58,6 +59,7 @@ preview plugin, and any host that links `WhiteoutFlakesLib`.
 | StarCraft II | `.m3` + `.m3a`, `.dds` | `sc2_heroes` | CASC |
 | Heroes of the Storm | `.m3` + `.m3a`, `.dds` | `sc2_heroes` | CASC |
 | Diablo III | `.acr` / `.app`, `.tex` | `diablo3` | CASC |
+| Diablo II Resurrected | unit `.json`, `.model`, `.texture`, `.particles` | `diablo2r` | CASC |
 
 Installs are located automatically per game; the viewer's settings panel can
 point each one somewhere else or ignore CASC entirely.
@@ -71,13 +73,18 @@ point each one somewhere else or ignore CASC entirely.
 | StarCraft II | Complete | Complete | Complete | Complete |
 | Heroes of the Storm | Complete | Complete | Complete | Complete |
 | Diablo III | Complete | Complete | Complete | Complete |
+| Diablo II Resurrected | Partial | Complete | Not yet | Partial |
+
+Diablo II Resurrected's materials draw through a plain PBR model that reads the
+game's own maps; the game's shader is the next step. Its PopcornFX effects run
+on units, alone and as its skills and deaths fire them: lit and liquid particles,
+animated and displaced mesh particles, lights and ground decals included.
 
 ### Planned Support
 
 | Game |
 | --- |
 | Diablo IV |
-| Diablo II Resurrected |
 | Overwatch |
 
 ## Graphics backends
@@ -139,7 +146,10 @@ a StarCraft II map (`.SC2Map`), mod (`.SC2Mod`) or `.mpq` (`--commit-mdx`,
 path is replaced, and a Warcraft III map or campaign lists each file in its
 `war3map.imp` / `war3campaign.imp`, so the World Editor's Import Manager keeps
 it. The archive is rewritten whole, keeping a map's HM3W header, files no
-`(listfile)` names, and a StarCraft II archive's HET/BET tables and MD5s.
+`(listfile)` names, and a StarCraft II archive's HET/BET tables and MD5s. A map
+the World Editor saved as a folder takes the same files loose, at the same
+paths (*Commit ▸ Warcraft III Map Folder*, or the folder given to
+`--commit-mdx`).
 
 ## Edit Mode
 
@@ -240,6 +250,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_M2`                | `ON`  | World of Warcraft `.m2` support. |
 | `WDX_ENABLE_M3`                | `ON`  | StarCraft II / Heroes `.m3` support. |
 | `WDX_ENABLE_D3`                | `ON`  | Diablo III actor support. |
+| `WDX_ENABLE_D2R`               | `ON`  | Diablo II Resurrected support. |
 | `WDX_ENABLE_PHYSICS`           | `ON`  | Snowball rigid-body and cloth simulation (needs M2 or M3). |
 | `WDX_BUILD_WC3_SHADERS`        | `OFF` | Run slangc and rebuild the BLS bundles from `externals/Wc3Shaders/`. |
 | `WDX_USE_PREBUILT_SHADERS`     | auto  | Use the committed `prebuilt/shaders/` pack. |
@@ -259,8 +270,8 @@ The five options that fetch a third-party library record their licences in
 [THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored.
 
 Warcraft III rendering is unaffected by the other games' toggles; configure with
-`-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF -DWDX_ENABLE_D3=OFF` for a WC3-only
-build.
+`-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF -DWDX_ENABLE_D3=OFF -DWDX_ENABLE_D2R=OFF` for a
+WC3-only build.
 
 ## Tests
 
@@ -283,8 +294,8 @@ AppVeyor Windows job runs the suite on every build.
 
 Prebuilt artifacts come from [GitHub Actions](.github/workflows/):
 `linux-appimage.yml` produces `WhiteoutFlakes-linux-x86_64.AppImage` (Ubuntu
-24.04, GCC 15, LunarG SDK), and `macos-dmg.yml` produces
-`WhiteoutFlakes-macos-universal.dmg` (built on macOS 14, universal arm64 + x86_64, native Metal with
+22.04, GCC 15, LunarG SDK), and `macos-dmg.yml` produces
+`WhiteoutFlakes-macos-universal.dmg` (built on macOS 15, universal arm64 + x86_64, native Metal with
 Vulkan-via-MoltenVK also linked for backend comparison, ad-hoc signed).
 
 ## Project layout
@@ -293,12 +304,13 @@ Vulkan-via-MoltenVK also linked for backend comparison, ad-hoc signed).
 src/
   gfx/          Backend-agnostic graphics interface; D3D11 / D3D12 /
                 Vulkan / Metal / WebGPU implementations.
-  io/           Format adapters — mdx, m2/, m3/, d3/ — plus image loaders,
+  io/           Format adapters — mdx, m2/, m3/, d3/, d2r/ — plus image loaders,
                 WoW client-DB tables (wow/) and CASC/MPQ storage (storage/).
   renderer/     Engine: pipeline, scene, BLS shader cache, particles,
                 ribbons, shadow / IBL / GTAO / DoF services, cornflakes
                 (Reforged effects), physics/snowball (Domino re-impl).
-    profiles/   One directory per game: wc3/, wow/, sc2_heroes/, diablo3/.
+    profiles/   One directory per game: wc3/, wow/, sc2_heroes/, diablo3/,
+                diablo2r/.
   public_api/   Stable C++ ABI used by external hosts (ActorView, etc.).
 
 tools/          Hosts — editor/, model_explorer/, max_plugin/,
@@ -316,7 +328,7 @@ packaging/      Linux .desktop + macOS Info.plist template.
 ## Status
 
 Active development. Warcraft III is feature-complete for classic and Reforged
-content; the other four games render textured, animated and simulated content
+content; the other games render textured, animated and simulated content
 and are still gaining coverage.
 
 ## License
@@ -326,7 +338,7 @@ See [`LICENSE`](LICENSE) for project terms and
 WhiteoutFlakes bundles third-party libraries under their own licenses; consult
 each submodule under [`externals/`](externals/).
 
-> *Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm and
-> Diablo III are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is
+> *Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
+> Diablo III and Diablo II Resurrected are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is
 > an independent project not affiliated with or endorsed by Blizzard. The
 > renderer reads only assets the user already owns.*

@@ -343,6 +343,39 @@ std::vector<std::string> D2rAnimation::ClipNames(i32 sequence) const {
     return out;
 }
 
+std::string D2rAnimation::TimelineKey(i32 sequence) const {
+    const Sequence* seq = SequenceAt(sequence);
+    if (!seq || seq->clips.empty() || !machine_)
+        return {};
+    const ClipId id = Chosen(sequence);
+    for (usize c = 0; c < machine_->clips.size() && c < clipSet_.size(); ++c) {
+        if (clipSet_[c] != static_cast<i32>(id.set) || clipIndex_[c] != static_cast<i32>(id.clip))
+            continue;
+        const models::d2r::StateMachineClip& clip = machine_->clips[c];
+        return D2rGamePathKey(clip.timelinesPath()) + "|" + D2rGamePathKey(clip.timelineName());
+    }
+    return {};
+}
+
+i32 D2rAnimation::DurationMs(i32 sequence) const {
+    const Sequence* seq = SequenceAt(sequence);
+    if (!seq || seq->clips.empty())
+        return 0;
+    return static_cast<i32>(std::lround(Duration(Chosen(sequence)) * 1000.0f));
+}
+
+std::vector<std::string> D2rAnimation::TimelinesPaths() const {
+    std::vector<std::string> out;
+    if (!machine_)
+        return out;
+    for (const models::d2r::StateMachineClip& clip : machine_->clips) {
+        const std::string path = D2rGamePathKey(clip.timelinesPath());
+        if (std::find(out.begin(), out.end(), path) == out.end())
+            out.push_back(path);
+    }
+    return out;
+}
+
 i32 D2rAnimation::ClipChoice(i32 sequence) const {
     const Sequence* seq = SequenceAt(sequence);
     if (!seq || seq->state < 0)
@@ -425,6 +458,15 @@ i32 D2rAnimation::Rest() const {
     // Three units ship no clip their Neutral names (the Shadow Warrior, the
     // Shadow Master, the Valkyrie): the host picks.
     return -1;
+}
+
+i32 D2rAnimation::ModeOf(i32 sequence) const {
+    constexpr i32 kNeutral = 1;
+    const Sequence* seq = SequenceAt(sequence);
+    if (!seq || seq->group != Group::State || seq->state < 0 ||
+        static_cast<usize>(seq->state) >= machine_->states.size())
+        return kNeutral;
+    return machine_->states[static_cast<usize>(seq->state)].modeId;
 }
 
 const std::vector<i32>& D2rAnimation::BindingOf(ClipId id) const {

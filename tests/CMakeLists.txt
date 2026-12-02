@@ -1221,6 +1221,12 @@ if(WDX_ENABLE_D2R)
     # A unit as a Generic WEM document: what is shown, its materials, a clip
     # per sequence, and the poses the adapter plays.
     wdx_add_test(d2r_wem_export_test d2r_wem_export_test.cpp)
+    # The game's `.particles` through cornflakes: read, bound and run headless.
+    wdx_add_test(d2r_effect_test d2r_effect_test.cpp corn_sim.cpp)
+    target_link_libraries(d2r_effect_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(d2r_effect_test PRIVATE
+                               "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                               "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))

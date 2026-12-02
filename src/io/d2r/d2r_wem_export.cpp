@@ -524,6 +524,10 @@ bool ExportD2rToWem(D2rModelAdapter& adapter, wem::Document& out, wem::Diagnosti
     std::vector<u8> shown(adapter.Geosets().size(), 1);
     for (usize g = 0; g < shown.size() && g < hidden.size(); ++g)
         shown[g] = hidden[g] ? 0 : 1;
+    // An effect's copy of a model draws only through the effect.
+    for (usize g = 0; g < shown.size(); ++g)
+        if (adapter.Geosets()[g].fxEffect >= 0)
+            shown[g] = 0;
     if (std::none_of(shown.begin(), shown.end(), [](u8 s) { return s != 0; })) {
         diagnostics.error(wem::DiagCode::Unspecified, "the model shows nothing to export");
         return false;

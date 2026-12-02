@@ -54,6 +54,6 @@ Under the states the list has two groups, each name starting with its group's. *
 <a id="limits"></a>
 ## What it does not do yet
 
-The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particles and other effects are not drawn.
+The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particle effects play, Tyrael's wings among them, and so do the effects a skill or a death sets off. Their lights light the models, and their marks lie on the ground.
 
 *Edit Model* is greyed for a Diablo II Resurrected model, and its tooltip says why.

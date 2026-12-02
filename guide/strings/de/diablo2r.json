@@ -37,6 +37,6 @@
   "anim.groups": "Unter den Zuständen hat die Liste zwei Gruppen, und jeder Name beginnt mit dem seiner Gruppe. {{UI:toolbar.d2r_parts.other_clips}} sind die Clips in den Dateien der Einheit, die kein Zustand abspielt. {{UI:toolbar.d2r_parts.layers}} sind die Clips, die manche Einheiten über ihren Zuständen abspielen; hier spielt einer über <code>Neutral</code> und übernimmt die Knochen, die er bewegt.",
 
   "h.limits": "Was es noch nicht kann",
-  "limits.p1": "Die Materialien werden mit einem einfachen Lichtmodell gezeichnet, das die eigenen Maps des Spiels liest: Farbe, Normalen, Rauheit, Metallizität und Leuchten. Der eigene Shader des Spiels, mit seinem Licht und seinen Effekten, kommt als Nächstes. Die Partikel und anderen Effekte der Modelle werden nicht gezeichnet.",
+  "limits.p1": "Die Materialien werden mit einem einfachen Lichtmodell gezeichnet, das die eigenen Maps des Spiels liest: Farbe, Normalen, Rauheit, Metallizität und Leuchten. Der eigene Shader des Spiels, mit seinem Licht und seinen Effekten, kommt als Nächstes. Die Partikeleffekte der Modelle laufen, darunter Tyraels Flügel, ebenso die Effekte, die eine Fertigkeit oder ein Tod auslöst. Ihre Lichter beleuchten die Modelle, und ihre Markierungen liegen auf dem Boden.",
   "limits.p2": "{{UI:ribbon.edit}} ist für ein Modell aus Diablo II Resurrected ausgegraut, und sein Tooltip sagt, warum."
 }

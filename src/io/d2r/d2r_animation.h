@@ -84,6 +84,10 @@ public:
     TransitionPolicy Transitions() const;
     /// @brief The `Neutral` state, or -1 where it plays nothing.
     i32 Rest() const;
+    /// @brief The classic mode a sequence's state is (`modeId`: 0 DT, 1 NU,
+    ///        2 WL, ... 12 DD), which the game sends a unit's effects as
+    ///        `MonsterState`; neutral for anything that is not a state.
+    i32 ModeOf(i32 sequence) const;
     /// @brief Changes whenever the list does, so a host knows to rebind.
     u32 Generation() const {
         return generation_;
@@ -105,6 +109,14 @@ public:
 
     /// @brief The names of the clips sequence @p sequence may play, and which plays.
     std::vector<std::string> ClipNames(i32 sequence) const;
+    /// @brief The timeline the clip @p sequence plays spawns its effects from:
+    ///        its `combined.timelines` (D2rGamePathKey) and its name there,
+    ///        lowered, as `path|name`; empty for none.
+    std::string TimelineKey(i32 sequence) const;
+    /// @brief The length of the clip @p sequence plays, in ms.
+    i32 DurationMs(i32 sequence) const;
+    /// @brief Every `combined.timelines` the state machine's clips read, once.
+    std::vector<std::string> TimelinesPaths() const;
     i32 ClipChoice(i32 sequence) const;
     void SetClipChoice(i32 sequence, i32 choice);
 

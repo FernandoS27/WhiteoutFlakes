@@ -5,11 +5,13 @@
 #include "renderer/bls/bls_frame.h"
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/corn_effects/corn_effects_vertex.h"
+#include "renderer/corn_effects/d2r_fx_material.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
 #include <cornflakes/interface/render/render_backend.hpp>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -106,6 +108,9 @@ public:
     void SetInstancePivot(const Vector4f& pivot) {
         instancePivot_ = pivot;
     }
+    const Vector4f& InstancePivot() const {
+        return instancePivot_;
+    }
 
     bool prepare(std::span<const ::whiteout::cornflakes::LayerProgram> layers,
                  ::whiteout::cornflakes::IssueBag& issues) override;
@@ -147,14 +152,68 @@ public:
         std::vector<u32> indices; // local 0..verts.size(); service offsets via baseVertex
         std::vector<Draw> draws;
         std::vector<MeshInstance> meshes;
+        // A D2R batch's material inputs, index-parallel with `verts`.
+        std::vector<D2rFxVertex> d2r;
+        // A D2R object effect's tracked mesh: what the model the effect rides
+        // draws with this frame, from the renderer's first live particle.
+        struct Tracked {
+            u32 layerIdx = 0;
+            u32 rendererIdx = 0;
+            D2rFxVertex inputs;
+            Vector4f color = {1, 1, 1, 1}; ///< linear, alpha times the fade
+            Vector4f displaceST = {1, 1, 0, 0}; ///< VertexDisplacement's, as D2rMesh
+            f32 displaceDistance = 0.0f;
+        };
+        std::vector<Tracked> tracked;
+        // A D2R Mesh renderer's particle: its `.model` at the particle, in sim
+        // space (D2rFxDraw adds the pivot and the world).
+        struct D2rMesh {
+            u32 layerIdx = 0;
+            u32 rendererIdx = 0;
+            Matrix44f modelToSim = Matrix44f::identity();
+            D2rFxVertex inputs;
+            Vector4f color = {1, 1, 1, 1}; ///< linear, alpha times the fade
+            // VertexDisplacement: the map's scale and offset, and the push.
+            Vector4f displaceST = {1, 1, 0, 0};
+            f32 displaceDistance = 0.0f;
+            // An animated mesh's: seconds since its instance was made.
+            f32 animTime = 0.0f;
+        };
+        std::vector<D2rMesh> d2rMeshes;
+        // A D2R Light renderer's particle, in sim space: what the game's light
+        // list holds for it (D2R.exe 0x1409AFF50).
+        struct D2rLight {
+            Vector3f position;
+            Vector3f radiance; ///< colour times power / 4 pi
+            f32 range = 0.0f;  ///< sim units
+            f32 exponent = 4.0f;
+        };
+        std::vector<D2rLight> d2rLights;
+        // A D2R Decal renderer's particle: its box (a unit cube, scaled by
+        // `Decal.DecalSize`, its Y against `Decal.Direction`, at the particle)
+        // in sim space, as D2R.exe 0x1409AFF50 builds it.
+        struct D2rDecal {
+            u32 layerIdx = 0;
+            u32 rendererIdx = 0;
+            Matrix44f boxToSim = Matrix44f::identity();
+            Vector4f fade = {0, 0, 0, 0}; ///< edge fade, threshold value, hardness, threshold on
+            Vector4f angle = {0, 0, 0, 0}; ///< the kept range of Y . n: low, high cosines, on
+            Vector4f emissive = {0, 0, 0, 0}; ///< intensity (the game's units), focus exponent
+        };
+        std::vector<D2rDecal> d2rDecals;
         bool Empty() const {
-            return draws.empty();
+            return draws.empty() && d2rMeshes.empty() && d2rDecals.empty();
         }
         void Clear() {
             verts.clear();
             indices.clear();
             draws.clear();
             meshes.clear();
+            d2r.clear();
+            tracked.clear();
+            d2rMeshes.clear();
+            d2rLights.clear();
+            d2rDecals.clear();
         }
     };
     PendingBatch& Pending() {
@@ -192,6 +251,30 @@ public:
     bool WantsSceneDepth() const;
     // A Mesh renderer's model, archive-relative; empty for any other.
     std::string_view MeshPath(u32 layerIdx, u32 rendererIdx) const;
+
+    // ---- Diablo II Resurrected: drawn by d2r_fx.slang, not the BLS popcorn program ----
+    struct D2rFxState {
+        D2rFxMaterial material;
+        std::array<std::uint32_t, D2rFxMaterial::MapCount> slots{};
+    };
+    /// Draw this batch as D2R's materials. The simulation runs in the game's
+    /// own axes and units; @p simToWorld (a rotation times @p worldUnitsPerSimUnit)
+    /// takes its points to the world. Before the runtime prepares the backend.
+    void SetD2r(const Matrix44f& simToWorld, f32 worldUnitsPerSimUnit) {
+        d2r_ = true;
+        simToWorld_ = simToWorld;
+        worldPerSim_ = worldUnitsPerSimUnit;
+    }
+    bool IsD2r() const {
+        return d2r_;
+    }
+    const Matrix44f& SimToWorld() const {
+        return simToWorld_;
+    }
+    f32 WorldUnitsPerSimUnit() const {
+        return worldPerSim_;
+    }
+    const D2rFxState* D2rState(u32 layerIdx, u32 rendererIdx) const;
 
     // Map a packet's blend-mode byte to the matching BLS alpha mode.
     // Called by the service when building MatParams for each draw.
@@ -251,6 +334,8 @@ private:
                        const ::whiteout::cornflakes::ViewParams& view);
     // A Mesh renderer's particles into `pending_.meshes`.
     void SubmitMeshes(std::span<const ::whiteout::cornflakes::RenderPacket> packets);
+    // D2R: each tracked mesh renderer's first live particle into `pending_.tracked`.
+    void SubmitTracked(std::span<const ::whiteout::cornflakes::RenderPacket> packets);
 
     gfx::IGFXDevice* device_ = nullptr;
     const bls::BlsProgram* program_ = nullptr;
@@ -262,6 +347,24 @@ private:
 
     // Indexed [layerIdx][rendererIdx].
     std::vector<std::vector<RendererState>> layerStates_;
+    std::vector<std::vector<D2rFxState>> d2rStates_;
+    // An animated mesh particle's instance: when it was made (the effect's
+    // time), by the particle's id; this submit's and the last one's.
+    std::unordered_map<u64, f32> animBirth_;
+    std::unordered_map<u64, f32> animBirthNext_;
+    f32 effectTime_ = 0.0f;
+    bool d2r_ = false;
+    Matrix44f simToWorld_ = Matrix44f::identity();
+    f32 worldPerSim_ = 1.0f;
+    void ReleaseSlots();
+    // A D2R Mesh renderer's particles into pending_.d2rMeshes.
+    void SubmitD2rMeshes(const ::whiteout::cornflakes::RenderPacket& pkt);
+    // D2R Light renderers' particles into pending_.d2rLights.
+    void SubmitD2rLights(std::span<const ::whiteout::cornflakes::RenderPacket> packets);
+    // D2R Decal renderers' particles into pending_.d2rDecals.
+    void SubmitD2rDecals(std::span<const ::whiteout::cornflakes::RenderPacket> packets);
+    // The D2R side of prepare(): each renderer's material and its maps' slots.
+    void PrepareD2r(std::span<const ::whiteout::cornflakes::LayerProgram> layers);
     PendingBatch pending_;
 
     CornEffectsFrameInputs frame_;

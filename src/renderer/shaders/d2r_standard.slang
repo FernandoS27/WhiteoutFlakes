@@ -39,6 +39,11 @@ struct D2rPassData
     float4 fillColor;
     float4 skyColor;    // ambient from +Z
     float4 groundColor; // ambient from -Z
+    // The lights D2R effects hold (their Light renderers): .x the count.
+    float4 effectLightInfo;
+    float4 effectLightPos[16];     // .xyz world, .w range
+    float4 effectLightColor[16];   // .rgb colour times power / 4 pi, .w falloff exponent
+    float4 effectLightFalloff[16]; // .x 0.092903 x feet per unit squared
 }
 
 struct D2rDrawData
@@ -127,13 +132,12 @@ PSInput vsD2rStandard(VSInputRigid input)
     return D2rVertex(input.position, input.normal, input.tangent.xyz, input.tangent.w, input.uv);
 }
 
-[shader("vertex")]
-PSInput vsD2rStandardSkinned(VSInput input)
+PSInput D2rSkinnedVertex(VSInput input, float3 position)
 {
     float3 pos = float3(0.0, 0.0, 0.0);
     float3 nrm = float3(0.0, 0.0, 0.0);
     float3 tan = float3(0.0, 0.0, 0.0);
-    let p = float4(input.position, 1.0);
+    let p = float4(position, 1.0);
     let n = float4(input.normal, 0.0);
     let t = float4(input.tangent.xyz, 0.0);
     [unroll]
@@ -149,6 +153,12 @@ PSInput vsD2rStandardSkinned(VSInput input)
         tan += w * float3(dot(t, r0), dot(t, r1), dot(t, r2));
     }
     return D2rVertex(pos, nrm, tan, input.tangent.w, input.uv);
+}
+
+[shader("vertex")]
+PSInput vsD2rStandardSkinned(VSInput input)
+{
+    return D2rSkinnedVertex(input, input.position);
 }
 
 // ---- Pixel side ------------------------------------------------------------
@@ -251,6 +261,32 @@ D2rShade ShadeD2r(PSInput input, bool isFront)
         color += (diffuse + spec) * radiance * ndotl;
     }
 
+    // The effects' lights, with ps_models_p's falloff: a window over the range,
+    // (1 - (d / range)^e)^2, over one plus the distance squared in metres (the
+    // game counts it in feet).
+    let effectLights = min(int(pass.effectLightInfo.x), 16);
+    for (int i = 0; i < effectLights; ++i)
+    {
+        let toLight = pass.effectLightPos[i].xyz - input.worldPos;
+        let d2 = dot(toLight, toLight);
+        let d = sqrt(d2);
+        let range = pass.effectLightPos[i].w;
+        if (d >= range || d <= 1e-5)
+            continue;
+        let l = toLight / d;
+        let ndotl = saturate(dot(n, l));
+        if (ndotl <= 0.0)
+            continue;
+        var window = max(1.0 - pow(d / range, pass.effectLightColor[i].w), 0.0);
+        window *= window;
+        let falloff = window / (1.0 + d2 * pass.effectLightFalloff[i].x);
+        let h = normalize(l + v);
+        let f = D2rFresnel(f0, saturate(dot(v, h)));
+        let spec = D2rGgx(saturate(dot(n, h)), alpha) * D2rVisibility(ndotl, ndotv, alpha) * f;
+        let diffuse = (1.0 - f) * diffuseColor * ao / kPi;
+        color += (diffuse + spec) * pass.effectLightColor[i].rgb * (ndotl * falloff);
+    }
+
     let env = D2rEnvBrdf(roughness, ndotv);
     let r = reflect(-v, n);
     color += diffuseColor * D2rHemisphere(n) * ao;
@@ -293,4 +329,213 @@ MrtOut psD2rStandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
         nVS = -nVS;
     o.normal = float4(nVS * 0.5 + 0.5, 0.0);
     return o;
+}
+
+// ---- An object effect's tracked mesh ----------------------------------------
+//
+// D2R's ModelInstanceTracking: an effect's Mesh renderer draws the model the
+// effect is the object effect of (Tyrael's wings) with the effect's material,
+// `Diablo_Uber_Mesh.pkma`, from its first particle's inputs. The same program
+// as d2r_fx.slang's billboards at the mesh's own UVs, plus the mesh's fresnel,
+// read from `ps_popcorn_uber_mesh_p.bin` (permutation 1167): the gradient at
+// (1 - n.v, cursor), its red decoded from sRGB, combined with the value and the
+// alpha by Fresnel.BlendOp where ApplyToColor / ApplyToAlpha say.
+
+struct D2rFxMeshData
+{
+    float4 baseST;
+    float4 blendST;
+    float4 bmaskST;
+    float4 amaskST;
+    float4 contrib;    // base, blend, blend distortion, mask distortion
+    float4 distBST;
+    float4 distMST;
+    float4 cursors;    // alpha remap .xy, gradient .zw
+    float4 dissolveST;
+    float4 color;      // linear rgb, alpha times the fade
+    float4 misc;       // .x exposure, .y fresnel cursor, .z mip bias, .w opaque cutoff
+    int4 modes;        // .x output mode, .y BlendOp, .z BlendMask.MaskOp, .w AlphaMask.MaskOp
+    int4 maskFlags;    // .x AlphaOnly, .z BlendMask.Invert, .w AlphaMask.Invert
+    int4 features;     // .x blend, .y blend mask, .z UV distortion, .w alpha remap
+    int4 features2;    // .x dissolve, .y gradient, .z fresnel, .w diffuse (rgba base)
+    int4 fresnel;      // .x Fresnel.BlendOp, .y to colour, .z to alpha, .w double-sided
+    float4 displaceST; // VertexDisplacement.DisplacementUVScaleAndOffset
+    float4 displace;   // .x the push in the mesh's units, .y on
+}
+
+[[vk::binding(3, 0)]] ConstantBuffer<D2rFxMeshData> fx : register(b3);
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D fxBase : register(t3);
+[[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] Texture2D fxBlend : register(t4);
+[[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] Texture2D fxBlendMask : register(t5);
+[[vk::binding(WF_PS_BIND_OFFSET + 6, 1)]] Texture2D fxAlphaMask : register(t6);
+[[vk::binding(WF_PS_BIND_OFFSET + 7, 1)]] Texture2D fxDistortBlend : register(t7);
+[[vk::binding(WF_PS_BIND_OFFSET + 8, 1)]] Texture2D fxDistortMask : register(t8);
+[[vk::binding(WF_PS_BIND_OFFSET + 9, 1)]] Texture2D fxAlphaRemap : register(t9);
+[[vk::binding(WF_PS_BIND_OFFSET + 10, 1)]] Texture2D fxGradient : register(t10);
+[[vk::binding(WF_PS_BIND_OFFSET + 12, 1)]] Texture2D fxFresnel : register(t12);
+// The vertex stage's displacement map, read texel by texel (no sampler there).
+[[vk::binding(11, 1)]] Texture2D fxDisplace : register(t11);
+[[vk::binding(WF_PS_BIND_OFFSET + 1, 2)]] SamplerState sampClamp : register(s1);
+
+float FxCombine(int op, float a, float b)
+{
+    if (op == 1)
+        return a + b;
+    if (op == 2)
+        return min(a, max(a - b, 0.0));
+    if (op == 3)
+        return a + a * b;
+    return a * b;
+}
+
+float3 FxSrgbToLinear(float3 c)
+{
+    return select(c < 0.04045, c * 0.0773993808, pow(abs(c + 0.055) * 0.947867299, 2.4));
+}
+
+[shader("fragment")]
+float4 psD2rFxMesh(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
+{
+    let uv = input.uv;
+    let bias = fx.misc.z;
+    float2 uvBase = uv;
+    float2 uvMask = uv;
+    if (fx.features.z != 0)
+    {
+        let d1 = fxDistortBlend.Sample(sampWrap, uv * fx.distBST.xy + fx.distBST.zw).xy * 2.0 - 1.0;
+        let d2 = fxDistortMask.Sample(sampWrap, uv * fx.distMST.xy + fx.distMST.zw).xy * 2.0 - 1.0;
+        uvBase = clamp(d1 * fx.contrib.z + uv, 0.0, 0.99);
+        uvMask = clamp(d2 * fx.contrib.w + uv, 0.0, 0.99);
+    }
+
+    float value;
+    float alpha;
+    float3 rgb;
+    if (fx.features2.w != 0)
+    {
+        let c = fxBase.SampleBias(sampWrap, uvBase * fx.baseST.xy + fx.baseST.zw, bias);
+        rgb = c.rgb;
+        value = 1.0;
+        alpha = c.a;
+    }
+    else
+    {
+        value = fxBase.SampleBias(sampWrap, uvBase * fx.baseST.xy + fx.baseST.zw, bias).x * fx.contrib.x;
+        if (fx.features.x != 0)
+        {
+            let b = fxBlend.SampleBias(sampWrap, uvBase * fx.blendST.xy + fx.blendST.zw, bias).x * fx.contrib.y;
+            value = FxCombine(fx.modes.y, value, b);
+        }
+        float am = fxAlphaMask.SampleBias(sampWrap, uvMask * fx.amaskST.xy + fx.amaskST.zw, bias).x;
+        if (fx.maskFlags.w != 0)
+            am = 1.0 - am;
+        if (fx.features.y != 0)
+        {
+            float bm = fxBlendMask.SampleBias(sampWrap, uvMask * fx.bmaskST.xy + fx.bmaskST.zw, bias).x;
+            if (fx.maskFlags.z != 0)
+                bm = 1.0 - bm;
+            value = FxCombine(fx.modes.z, value, bm);
+        }
+        alpha = fx.maskFlags.x != 0 ? am : FxCombine(fx.modes.w, value, am);
+
+        if (fx.features.w != 0)
+        {
+            if (fx.features2.x != 0)
+            {
+                let d = fxAlphaRemap.SampleBias(sampWrap, uvMask * fx.dissolveST.xy + fx.dissolveST.zw, bias).x;
+                let f = saturate(d - fx.cursors.x);
+                value = saturate(value * f);
+                alpha = saturate(alpha * f);
+            }
+            else
+            {
+                alpha = fxAlphaRemap.Sample(sampClamp, float2(alpha + fx.cursors.x, fx.cursors.y)).x;
+            }
+        }
+
+        if (fx.features2.z != 0)
+        {
+            let n = normalize(input.normalWS);
+            let v = normalize(pass.cameraPosWS.xyz - input.worldPos);
+            float ndv = dot(n, v);
+            if (fx.fresnel.w != 0 || !isFront)
+                ndv = abs(ndv);
+            let g = fxFresnel.Sample(sampClamp, float2(1.0 - saturate(ndv), fx.misc.y));
+            let f = float2(FxSrgbToLinear(g.xxx).x, g.w);
+            let va = float2(value, alpha);
+            float2 c = va * f;
+            if (fx.fresnel.x == 1)
+                c = va + f;
+            else if (fx.fresnel.x == 2)
+                c = va - f;
+            else if (fx.fresnel.x == 3)
+                c = va * f + va;
+            value = max(fx.fresnel.y != 0 ? c.x : value, 0.0);
+            alpha = max(fx.fresnel.z != 0 ? c.y : alpha, 0.0);
+        }
+
+        rgb = float3(value, value, value);
+        if (fx.features2.y != 0)
+            rgb = FxSrgbToLinear(fxGradient.Sample(sampClamp, float2(value + fx.cursors.z, fx.cursors.w)).rgb);
+    }
+
+    alpha *= fx.color.a;
+    rgb *= fx.color.rgb * fx.misc.x;
+    switch (fx.modes.x)
+    {
+    case 0:
+        return float4(rgb, 0.0);
+    case 1:
+        return float4(rgb * alpha, 0.0);
+    case 2:
+        return float4(rgb, alpha);
+    case 3:
+        return float4(rgb * alpha, alpha);
+    case 5:
+        return float4(lerp(float3(1.0, 1.0, 1.0), rgb, alpha), 1.0);
+    default:
+        if (alpha < fx.misc.w)
+            discard;
+        return float4(rgb, 1.0);
+    }
+}
+
+// A displaced tracked mesh (VertexDisplacement, `vs_popcorn_uber_mesh_v.bin`'s
+// VERTEX_DISPLACEMENT): each vertex pushed along its normal by the map's red as
+// 2r - 1, at the mesh's UV under the particle's scale and offset, times the
+// particle's distance; before the skin, as the game's program pushes it.
+
+int2 FxWrapTexel(int2 c, int2 size)
+{
+    return ((c % size) + size) % size;
+}
+
+float3 FxDisplaced(float3 position, float3 normal, float2 uv)
+{
+    uint w, h;
+    fxDisplace.GetDimensions(w, h);
+    let size = int2(int(max(w, 1u)), int(max(h, 1u)));
+    let t = (uv * fx.displaceST.xy + fx.displaceST.zw) * float2(size) - 0.5;
+    let base = floor(t);
+    let f = t - base;
+    let c = int2(base);
+    let s00 = fxDisplace.Load(int3(FxWrapTexel(c, size), 0)).x;
+    let s10 = fxDisplace.Load(int3(FxWrapTexel(c + int2(1, 0), size), 0)).x;
+    let s01 = fxDisplace.Load(int3(FxWrapTexel(c + int2(0, 1), size), 0)).x;
+    let s11 = fxDisplace.Load(int3(FxWrapTexel(c + int2(1, 1), size), 0)).x;
+    let d = lerp(lerp(s00, s10, f.x), lerp(s01, s11, f.x), f.y) * 2.0 - 1.0;
+    return position + d * normal * fx.displace.x;
+}
+
+[shader("vertex")]
+PSInput vsD2rFxTracked(VSInputRigid input)
+{
+    let pos = FxDisplaced(input.position, input.normal, input.uv);
+    return D2rVertex(pos, input.normal, input.tangent.xyz, input.tangent.w, input.uv);
+}
+
+[shader("vertex")]
+PSInput vsD2rFxTrackedSkinned(VSInput input)
+{
+    return D2rSkinnedVertex(input, FxDisplaced(input.position, input.normal, input.uv));
 }

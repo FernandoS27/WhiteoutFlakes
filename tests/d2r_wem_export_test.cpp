@@ -116,6 +116,12 @@ i32 SequenceNamed(const D2rModelAdapter& adapter, const std::string& name) {
     return -1;
 }
 
+/// Whether geoset @p g is exported: shown, and not an object effect's copy of
+/// its model, which draws only through the effect.
+bool Exported(const D2rModelAdapter& adapter, std::span<const u8> hidden, usize g) {
+    return !(g < hidden.size() && hidden[g]) && adapter.Geosets()[g].fxEffect < 0;
+}
+
 /// The adapter's nodes the document keeps, in order: the unit's, and each
 /// graft's that something shown rides.
 std::vector<usize> KeptNodes(const D2rModelAdapter& adapter) {
@@ -123,7 +129,7 @@ std::vector<usize> KeptNodes(const D2rModelAdapter& adapter) {
     std::vector<u8> graftShown(adapter.Grafts().size(), 0);
     for (usize g = 0; g < adapter.Geosets().size(); ++g) {
         const i32 graft = adapter.Parts()[adapter.Geosets()[g].part].graft;
-        if (graft >= 0 && !(g < hidden.size() && hidden[g]))
+        if (graft >= 0 && Exported(adapter, hidden, g))
             graftShown[static_cast<usize>(graft)] = 1;
     }
     std::vector<usize> kept;
@@ -220,7 +226,7 @@ PoseMiss ComparePose(D2rModelAdapter& adapter, const wem::Document& document, i3
     const std::span<const u8> hidden = adapter.GeosetHidden();
     usize m = 0;
     for (usize g = 0; g < meshes.size(); ++g) {
-        if (g < hidden.size() && hidden[g])
+        if (!Exported(adapter, hidden, g))
             continue;
         REQUIRE(m < model.meshes.size());
         const wem::Mesh& mesh = model.meshes[m++];
@@ -290,7 +296,7 @@ void CheckDocument(D2rModelAdapter& adapter, const wem::Document& document, cons
     usize shown = 0, triangles = 0, noArea = 0, ourTriangles = 0, vertices = 0, used = 0, renderVertices = 0,
           weldedVertices = 0;
     for (usize g = 0; g < meshes.size(); ++g) {
-        if (g < hidden.size() && hidden[g])
+        if (!Exported(adapter, hidden, g))
             continue;
         ++shown;
         const usize count = meshes[g].baked.data.size() / 48;
@@ -377,7 +383,7 @@ void CheckDocument(D2rModelAdapter& adapter, const wem::Document& document, cons
     usize m = 0, threeMaps = 0, mapsAsDrawn = 0;
     std::set<std::string> materials;
     for (usize g = 0; g < meshes.size(); ++g) {
-        if (g < hidden.size() && hidden[g])
+        if (!Exported(adapter, hidden, g))
             continue;
         const wem::Mesh& mesh = model.meshes[m++];
         REQUIRE(mesh.sections.size() == 1);

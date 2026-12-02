@@ -62,12 +62,12 @@ inline u32 fMul(u32 x, u32 y) noexcept { return f2u(u2f(x) * u2f(y)); }
 inline u32 fDiv(u32 x, u32 y) noexcept { return f2u(u2f(x) / u2f(y)); }
 inline u32 fNeg(u32 x) noexcept { return f2u(-u2f(x)); }
 
-inline u32 fLt(u32 x, u32 y) noexcept { return i2u(u2f(x) < u2f(y) ? 1 : 0); }
-inline u32 fLe(u32 x, u32 y) noexcept { return i2u(u2f(x) <= u2f(y) ? 1 : 0); }
-inline u32 fGt(u32 x, u32 y) noexcept { return i2u(u2f(x) > u2f(y) ? 1 : 0); }
-inline u32 fGe(u32 x, u32 y) noexcept { return i2u(u2f(x) >= u2f(y) ? 1 : 0); }
-inline u32 fEq(u32 x, u32 y) noexcept { return i2u(u2f(x) == u2f(y) ? 1 : 0); }
-inline u32 fNe(u32 x, u32 y) noexcept { return i2u(u2f(x) != u2f(y) ? 1 : 0); }
+inline u32 fLt(u32 x, u32 y) noexcept { return i2u(u2f(x) < u2f(y) ? -1 : 0); }
+inline u32 fLe(u32 x, u32 y) noexcept { return i2u(u2f(x) <= u2f(y) ? -1 : 0); }
+inline u32 fGt(u32 x, u32 y) noexcept { return i2u(u2f(x) > u2f(y) ? -1 : 0); }
+inline u32 fGe(u32 x, u32 y) noexcept { return i2u(u2f(x) >= u2f(y) ? -1 : 0); }
+inline u32 fEq(u32 x, u32 y) noexcept { return i2u(u2f(x) == u2f(y) ? -1 : 0); }
+inline u32 fNe(u32 x, u32 y) noexcept { return i2u(u2f(x) != u2f(y) ? -1 : 0); }
 
 inline u32 iAdd(u32 x, u32 y) noexcept { return i2u(u2i(x) + u2i(y)); }
 inline u32 iSub(u32 x, u32 y) noexcept { return i2u(u2i(x) - u2i(y)); }
@@ -82,12 +82,12 @@ inline u32 iAnd(u32 x, u32 y) noexcept { return i2u(u2i(x) & u2i(y)); }
 inline u32 iOr(u32 x, u32 y) noexcept { return i2u(u2i(x) | u2i(y)); }
 inline u32 iXor(u32 x, u32 y) noexcept { return i2u(u2i(x) ^ u2i(y)); }
 
-inline u32 iLt(u32 x, u32 y) noexcept { return i2u(u2i(x) < u2i(y) ? 1 : 0); }
-inline u32 iLe(u32 x, u32 y) noexcept { return i2u(u2i(x) <= u2i(y) ? 1 : 0); }
-inline u32 iGt(u32 x, u32 y) noexcept { return i2u(u2i(x) > u2i(y) ? 1 : 0); }
-inline u32 iGe(u32 x, u32 y) noexcept { return i2u(u2i(x) >= u2i(y) ? 1 : 0); }
-inline u32 iEq(u32 x, u32 y) noexcept { return i2u(u2i(x) == u2i(y) ? 1 : 0); }
-inline u32 iNe(u32 x, u32 y) noexcept { return i2u(u2i(x) != u2i(y) ? 1 : 0); }
+inline u32 iLt(u32 x, u32 y) noexcept { return i2u(u2i(x) < u2i(y) ? -1 : 0); }
+inline u32 iLe(u32 x, u32 y) noexcept { return i2u(u2i(x) <= u2i(y) ? -1 : 0); }
+inline u32 iGt(u32 x, u32 y) noexcept { return i2u(u2i(x) > u2i(y) ? -1 : 0); }
+inline u32 iGe(u32 x, u32 y) noexcept { return i2u(u2i(x) >= u2i(y) ? -1 : 0); }
+inline u32 iEq(u32 x, u32 y) noexcept { return i2u(u2i(x) == u2i(y) ? -1 : 0); }
+inline u32 iNe(u32 x, u32 y) noexcept { return i2u(u2i(x) != u2i(y) ? -1 : 0); }
 
 inline u32 fMadd(u32 a, u32 b, u32 c) noexcept {
     return f2u(u2f(a) * u2f(b) + u2f(c));

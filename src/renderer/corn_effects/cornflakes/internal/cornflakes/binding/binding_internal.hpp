@@ -20,6 +20,7 @@ struct BindResources {
     ITextureResourceProvider* textures = nullptr;
     IVectorFieldProvider* vectorFields = nullptr;
     IssueBag* issues = nullptr;
+    bool yUp = false;
 };
 
 std::string_view stableCopy(std::string_view src, IArena& arena);
@@ -32,5 +33,9 @@ void loadRenderers(const EffectAssetModel& model, const AssetObject& layerCache,
 
 void loadSamplers(const EffectAssetModel& model, const AssetObject& layerCache, LayerProgram& lp,
                   IArena& arena, const BindResources& res);
+
+// The name a layer field (`CLayerCompileCacheField`) is bound by in the layer's
+// programs; empty for a runtime built-in.
+std::string_view layerFieldName(const AssetObject& fieldObj, IArena& arena);
 
 }

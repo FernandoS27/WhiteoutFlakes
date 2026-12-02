@@ -146,6 +146,51 @@ u8 evalSamplerCurveVec(const SamplerCurve& curve, f32 t, f32* out, u8 outLen) no
     return 0;
 }
 
+u8 evalSamplerCurveDeriveVec(const SamplerCurve& curve, f32 t, f32* out, u8 outLen) noexcept {
+    if (out == nullptr || outLen == 0U) {
+        return 0;
+    }
+    const u8 comps = curve.components;
+    if (comps == 0U || comps > 4U || curve.times.empty() ||
+        curve.values.size() < curve.times.size() * static_cast<std::size_t>(comps)) {
+        return 0;
+    }
+    for (u8 lane = 0; lane < outLen; ++lane) {
+        out[lane] = 0.0F;
+    }
+    // The first key at or past t ends the segment; outside the keys, flat.
+    const auto& times = curve.times;
+    if (t < times.front() || t > times.back() || times.size() < 2U) {
+        return std::min(outLen, comps);
+    }
+    std::size_t i = 1;
+    while (i + 1U < times.size() && t > times[i]) {
+        ++i;
+    }
+    const f32 span = times[i] - times[i - 1U];
+    const f32 invSpan = span != 0.0F ? 1.0F / span : 0.0F;
+    const f32 u = (t - times[i - 1U]) * invSpan;
+    const bool hermite = curveHasHermiteTangents(curve);
+    const std::size_t base0 = (i - 1U) * comps;
+    const std::size_t base1 = i * comps;
+    const std::size_t mOutBase = (2U * (i - 1U) + 1U) * comps;
+    const std::size_t mInBase = (2U * i) * comps;
+    for (u8 lane = 0; lane < outLen && lane < comps; ++lane) {
+        const f32 v0 = curve.values[base0 + lane];
+        const f32 v1 = curve.values[base1 + lane];
+        if (hermite) {
+            // d/du of the Hermite segment, over the span.
+            const f32 m0 = curve.tangents[mOutBase + lane];
+            const f32 m1 = curve.tangents[mInBase + lane];
+            const f32 a = 6.0F * v0 - 6.0F * v1 + 3.0F * m0 + 2.0F * m1;
+            out[lane] = invSpan * (u * u * (m1 + a) - u * (m0 + a) + m0);
+        } else {
+            out[lane] = (v1 - v0) * invSpan;
+        }
+    }
+    return std::min(outLen, comps);
+}
+
 f32 evalSamplerCurveCdf(const SamplerCurve& curve, f32 t, f32 defaultValue) noexcept {
     if (curve.cdfTimes.empty() || curve.cdfValues.size() < curve.cdfTimes.size()) {
         return defaultValue;

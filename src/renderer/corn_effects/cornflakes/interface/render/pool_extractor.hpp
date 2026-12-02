@@ -21,6 +21,11 @@ RenderPacket extractFromPool(const ParticlePool& pool, const LayerProgram& layer
 
 RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer, const LayerProgram& layer);
 
+// Every input of @p renderer its material names, four lanes a particle; an input
+// the layer binds no field to has no values.
+std::span<const NamedStream> extractNamedStreams(const ParticlePool& pool, const LayerProgram& layer,
+                                                 const LayerRenderer& renderer, IArena& arena);
+
 inline bool hasAssetInputBindings(const LayerRenderer& renderer) noexcept {
     return !renderer.particleInputs.empty();
 }

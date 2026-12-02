@@ -37,6 +37,6 @@
   "anim.groups": "Under the states the list has two groups, each name starting with its group's. {{UI:toolbar.d2r_parts.other_clips}} are the clips in the unit's files that no state plays. {{UI:toolbar.d2r_parts.layers}} are the clips some units play over their states; here one plays over <code>Neutral</code> and takes over the bones it moves.",
 
   "h.limits": "What it does not do yet",
-  "limits.p1": "The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particles and other effects are not drawn.",
+  "limits.p1": "The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particle effects play, Tyrael's wings among them, and so do the effects a skill or a death sets off. Their lights light the models, and their marks lie on the ground.",
   "limits.p2": "{{UI:ribbon.edit}} is greyed for a Diablo II Resurrected model, and its tooltip says why."
 }

@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -44,6 +45,10 @@ class Effect {
 public:
     /// Nothing, with @p error set, when the `.pkb` does not load or bind.
     static std::unique_ptr<Effect> Load(const std::filesystem::path& pkb, std::string& error);
+    /// The same from bytes already read (a game storage's), @p path naming them;
+    /// @p yUp binds it for PopcornFX's Y-up frame, as D2R's effects are.
+    static std::unique_ptr<Effect> LoadBytes(std::span<const std::byte> bytes, const std::string& path,
+                                             std::string& error, bool yUp = false);
     ~Effect();
 
     /// Sim units; rows of rotation, the last column the translation.
@@ -85,6 +90,17 @@ public:
     /// The layer's `Fields[]` in their order, as the binder names them (a
     /// shipped effect's are hashed: `n28__Position`, `internal_411b4b74`).
     std::vector<std::string> StorageFieldNames(std::size_t layer) const;
+    /// The box around a layer's live particles; false when none lives.
+    bool Spread(std::size_t layer, std::array<f32, 3>& lo, std::array<f32, 3>& hi) const;
+    /// What a layer's renderers read: the semantic, the extra name a material
+    /// gives the input (`Blend.BaseUVScaleAndOffset`) and the field behind it.
+    struct Input {
+        u32 renderer = 0;
+        u32 semantic = 0;
+        std::string additional;
+        std::string field;
+    };
+    std::vector<Input> Inputs(std::size_t layer) const;
     /// Every live particle's life ratio, in pool order.
     std::vector<f32> LifeRatios(std::size_t layer) const;
     /// Every live particle's `SelfID` and its kicker's (`ParentID`), in pool

@@ -20,7 +20,11 @@
 
 #include "whiteout/flakes/model_source.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,7 +32,15 @@ namespace whiteout::flakes::renderer::model {
 
 class CornEffectSource : public IModelSource {
 public:
-    explicit CornEffectSource(std::string pkbPath) : pkbPath_(std::move(pkbPath)) {}
+    explicit CornEffectSource(std::string pkbPath) : pkbPath_(std::move(pkbPath)) {
+        // Diablo II Resurrected's bakes run Y-up in the game's units and hear
+        // the unit's mode; Warcraft III's are the default.
+        const std::string_view p = pkbPath_;
+        d2r_ = p.size() > 10 && p.substr(p.size() - 10) == ".particles";
+        // Its storage spells the `data` root `data:`.
+        if (d2r_ && p.starts_with("data/"))
+            pkbPath_ = "data:" + pkbPath_;
+    }
 
     // No geometry, skeleton, textures, materials, or non-CornFx emitters.
     std::vector<MeshData> GetMeshes() override {
@@ -71,6 +83,23 @@ public:
         c.defaultLifeSpan = 1.0f;
         c.defaultSpeed = 1.0f;
         c.defaultColor = {1, 1, 1, 1};
+        if (d2r_) {
+            // Maya's axes, (x, y, z) -> (z, x, y), as the D2R models' basis.
+            c.hasSimAxes = true;
+            c.simAxes = Matrix44f::identity();
+            c.simAxes.data[0][0] = 0.0f;
+            c.simAxes.data[0][1] = 1.0f;
+            c.simAxes.data[1][1] = 0.0f;
+            c.simAxes.data[1][2] = 1.0f;
+            c.simAxes.data[2][2] = 0.0f;
+            c.simAxes.data[2][0] = 1.0f;
+            // Diablo2rProfile::kD2rUnitsToRendererUnits: the game's units, as
+            // its models draw, whichever profile the effect opened under.
+            c.simWorldScale = 14.4f;
+            // A skill's or a death's burst plays once in the game; on its own
+            // it plays again, as a loop would.
+            c.replayWhenDone = true;
+        }
         return {c};
     }
 
@@ -97,13 +126,30 @@ public:
         // the emitter's local +Y as spawn-forward (see mdx_model_adapter.cpp's
         // kCornFxSpawnFrameRotation). Invisible for radially-symmetric glows,
         // but keeps directional effects (beams, cones) oriented as in-game.
-        cs.transform = Matrix44f::rotation_z(1.5707963267948966f) * worldTransform;
+        // A D2R effect sits in its frame as authored, its unit standing still
+        // (`MonsterState` 1, neutral, an int).
+        cs.transform = d2r_ ? worldTransform : Matrix44f::rotation_z(1.5707963267948966f) * worldTransform;
+        if (d2r_) {
+            constexpr i32 kNeutral = 1;
+            Vector4f mode{0, 0, 0, 0};
+            std::memcpy(&mode.x, &kNeutral, sizeof(kNeutral));
+            // A missile reads its flight from the game (`MissileFrames`, and
+            // `MissileCurrentFrame` at its 25 frames a second); on its own it
+            // flies 2 s, again and again. An effect without them ignores them.
+            constexpr f32 kMissileFrames = 50.0f;
+            const f32 elapsed = req.clips.empty() ? 0.0f : static_cast<f32>(req.clips.front().elapsedMs);
+            const f32 frame = std::fmod(std::max(elapsed, 0.0f) / 40.0f, kMissileFrames);
+            cs.attributes = {{"MonsterState", mode},
+                             {"MissileFrames", {kMissileFrames, 0, 0, 0}},
+                             {"MissileCurrentFrame", {frame, 0, 0, 0}}};
+        }
         fs.cornStates.push_back(cs);
         return fs;
     }
 
 private:
     std::string pkbPath_;
+    bool d2r_ = false;
 };
 
 } // namespace whiteout::flakes::renderer::model

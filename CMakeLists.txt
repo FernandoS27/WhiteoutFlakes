@@ -521,6 +521,23 @@ set(SHADER_ENTRIES
     "d2r_standard.slang|vsD2rStandardSkinned|vertex|kD2rStandardSkinnedVS"
     "d2r_standard.slang|psD2rStandard|fragment|kD2rStandardPS"
     "d2r_standard.slang|psD2rStandardMrt|fragment|kD2rStandardMrtPS"
+    # An object effect drawing its model with the effect's material (ModelInstanceTracking).
+    "d2r_standard.slang|psD2rFxMesh|fragment|kD2rFxMeshPS"
+    # And its vertices pushed by the material's VertexDisplacement.
+    "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS"
+    "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS"
+    # Diablo II Resurrected's effect material (Diablo_Uber), over cornflakes'
+    # quads and a side stream of each particle's material inputs.
+    "d2r_fx.slang|vsD2rFx|vertex|kD2rFxVS"
+    "d2r_fx.slang|psD2rFx|fragment|kD2rFxPS"
+    # And a Mesh renderer's `.model` at each particle, through the same PS.
+    "d2r_fx.slang|vsD2rFxMesh|vertex|kD2rFxMeshVS"
+    "d2r_fx.slang|vsD2rFxMeshSkinned|vertex|kD2rFxMeshSkinnedVS"
+    # And a Decal renderer's box, onto what is drawn or the ground it was laid on.
+    "d2r_fx.slang|vsD2rFxDecal|vertex|kD2rFxDecalVS"
+    "d2r_fx.slang|psD2rFxDecal|fragment|kD2rFxDecalPS"
+    # And a Liquid renderer (Diablo_Liquid): blood, lit, on quads or meshes.
+    "d2r_fx.slang|psD2rFxLiquid|fragment|kD2rFxLiquidPS"
     # D3 particles. `Billboard.fx` / `ps_legacy` is a four-stage fixed-function
     # chain with a UV transform per stage; the SD program has one texture and no
     # chain at all. See D3_PARTICLE_DESIGN.md §8.
@@ -1631,6 +1648,10 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/corn_effects/corn_effects_gfx_backend.cpp
     src/renderer/corn_effects/corn_effects_resource_providers.cpp
     src/renderer/corn_effects/corn_effects_service.cpp
+    src/renderer/corn_effects/d2r_fx_draw.cpp
+    src/renderer/corn_effects/d2r_fx_material.cpp
+    # The D2R effects light as the D2R models do, D2R loading or not.
+    src/renderer/profiles/diablo2r/d2r_light_rig.cpp
     ${CORNFLAKES_SOURCES}
     # The particle module, by folder: the shared base and its WC3/WoW dialect,
     # the SC2 dialect, the D3 emitter, the output side, and the service seam.
@@ -1846,7 +1867,6 @@ if(WDX_ENABLE_D2R)
         src/io/d2r/d2r_paths.cpp
         src/io/d2r/d2r_unit_assembly.cpp
         src/io/d2r/d2r_wem_export.cpp
-        src/renderer/profiles/diablo2r/d2r_light_rig.cpp
         src/renderer/profiles/diablo2r/d2r_standard_shading.cpp
         src/renderer/profiles/diablo2r/d2r_surface_table.cpp
         src/renderer/profiles/diablo2r/d2r_unit_appearance.cpp

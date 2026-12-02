@@ -6,6 +6,7 @@
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
 #include "renderer/camera.h"
+#include "renderer/corn_effects/corn_effects_service.h"
 #include "renderer/debug/draw_trace_hooks.h"
 #include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/model/render_model.h"
@@ -17,7 +18,10 @@
 
 #include "compiled_shaders.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstring>
 
 namespace whiteout::flakes::renderer::profiles::diablo2r {
 
@@ -36,6 +40,26 @@ constexpr gfx::BlendDesc kAlphaBlend = {.enable = true,
 
 Vector4f Xyz0(const Vector3f& v) {
     return {v.x, v.y, v.z, 0.0f};
+}
+
+// d2r_fx.slang's output modes: the program premultiplies where it should.
+gfx::BlendDesc FxBlend(u8 mode) {
+    switch (mode) {
+    case 0:
+    case 1:
+        return {.enable = true, .srcColor = BF::One, .dstColor = BF::One, .srcAlpha = BF::Zero, .dstAlpha = BF::One};
+    case 2:
+    case 3:
+        return {.enable = true,
+                .srcColor = BF::One,
+                .dstColor = BF::InvSrcAlpha,
+                .srcAlpha = BF::Zero,
+                .dstAlpha = BF::One};
+    case 5:
+        return {.enable = true, .srcColor = BF::DstColor, .dstColor = BF::Zero, .srcAlpha = BF::Zero, .dstAlpha = BF::One};
+    default:
+        return kOpaque;
+    }
 }
 
 } // namespace
@@ -73,8 +97,11 @@ void D2rStandardShading::Init() {
         sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
     vs_ = mk(gfx::ShaderStage::Vertex, WDX_D2R_BLOB(D2rStandardVS));
     vsSkinned_ = mk(gfx::ShaderStage::Vertex, WDX_D2R_BLOB(D2rStandardSkinnedVS));
+    vsFx_ = mk(gfx::ShaderStage::Vertex, WDX_D2R_BLOB(D2rFxTrackedVS));
+    vsFxSkinned_ = mk(gfx::ShaderStage::Vertex, WDX_D2R_BLOB(D2rFxTrackedSkinnedVS));
     ps_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rStandardPS));
     psMrt_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rStandardMrtPS));
+    psFx_ = mk(gfx::ShaderStage::Pixel, WDX_D2R_BLOB(D2rFxMeshPS));
 #undef WDX_D2R_BLOB
 
     // One map per draw, so the CB ring needs room for a busy frame.
@@ -83,6 +110,11 @@ void D2rStandardShading::Init() {
         .size = sizeof(D2rDrawCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
         .ringSlotsHint = kCbRingSlots,
+    });
+    fxCb_ = gfxDev->CreateBuffer({
+        .size = sizeof(D2rFxMeshCb),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = 256,
     });
     // Written once per pass; no ring.
     passCb_ = gfxDev->CreateBuffer({
@@ -99,12 +131,12 @@ void D2rStandardShading::ReleaseGpu() {
         if (pso != gfx::PipelineHandle::Invalid)
             gfxDev->Destroy(pso);
     psos_.clear();
-    for (gfx::BufferHandle* b : {&drawCb_, &passCb_}) {
+    for (gfx::BufferHandle* b : {&drawCb_, &passCb_, &fxCb_}) {
         if (*b != gfx::BufferHandle::Invalid)
             gfxDev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
-    vs_ = vsSkinned_ = ps_ = psMrt_ = gfx::ShaderHandle::Invalid;
+    vs_ = vsSkinned_ = vsFx_ = vsFxSkinned_ = ps_ = psMrt_ = psFx_ = gfx::ShaderHandle::Invalid;
     initTried_ = false;
 }
 
@@ -154,8 +186,8 @@ gfx::PipelineHandle D2rStandardShading::GetOrBuildPso(const PsoKey& key) {
     }
 
     gfx::GraphicsPipelineDesc desc{};
-    desc.vs = key.skinned ? vsSkinned_ : vs_;
-    desc.ps = key.mrt ? psMrt_ : ps_;
+    desc.vs = key.fxDisplaced ? (key.skinned ? vsFxSkinned_ : vsFx_) : (key.skinned ? vsSkinned_ : vs_);
+    desc.ps = key.fxMode != 0xFF ? psFx_ : key.mrt ? psMrt_ : ps_;
     if (desc.vs == gfx::ShaderHandle::Invalid || desc.ps == gfx::ShaderHandle::Invalid)
         return gfx::PipelineHandle::Invalid;
     desc.inputLayout = std::span<const gfx::InputElement>(elements);
@@ -163,8 +195,10 @@ gfx::PipelineHandle D2rStandardShading::GetOrBuildPso(const PsoKey& key) {
     desc.inputSlotStrides[1] = sizeof(BoneVertex);
     desc.topology = gfx::PrimitiveTopology::TriangleList;
     desc.blend = key.blended ? kAlphaBlend : kOpaque;
+    if (key.fxMode != 0xFF)
+        desc.blend = FxBlend(key.fxMode);
     desc.depthStencil.depthTest = true;
-    desc.depthStencil.depthWrite = !key.blended;
+    desc.depthStencil.depthWrite = !key.blended || key.fxMode == 4;
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
     // Counter-clockwise is the front: every shipped triangle's winding agrees
     // with its vertex normals (measured on the gate's three files).
@@ -219,6 +253,14 @@ bool D2rStandardShading::BeginPass(const core::PassContext& ctx,
         c->fillColor = Xyz0(rig.fillColor);
         c->skyColor = Xyz0(rig.skyColor);
         c->groundColor = Xyz0(rig.groundColor);
+        // The effects' lights, as the effects' own lit programs take them.
+        corn_effects::D2rFxLights lights;
+        rs_.CornEffects().D2rLights(rig.keyColor.x, lights);
+        static_assert(kMaxEffectLights == corn_effects::D2rFxLights::kMax);
+        c->effectLightInfo = lights.info;
+        std::memcpy(c->effectLightPos, lights.pos, sizeof(c->effectLightPos));
+        std::memcpy(c->effectLightColor, lights.color, sizeof(c->effectLightColor));
+        std::memcpy(c->effectLightFalloff, lights.falloff, sizeof(c->effectLightFalloff));
         gfxDev->UnmapBuffer(passCb_);
     }
     return true;
@@ -241,6 +283,11 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     const D2rSurface* surf = table ? table->Surface(item.key.surface) : nullptr;
     if (!surf)
         return;
+    if (surf->fxEffect >= 0) {
+        if (ctx.pass == core::PassSlot::TransparentScene || ctx.pass == core::PassSlot::OpaqueColor)
+            DrawFx(item, geo, surf->fxEffect);
+        return;
+    }
 
     auto* gfxDev = rs_.Pipeline().Gfx();
     auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
@@ -334,6 +381,106 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     cmd->DrawIndexed(geo.indexCount);
 }
 
+void D2rStandardShading::DrawFx(const render_detail::DrawItem& item, const GPUGeoset& geo, i32 fxEffect) {
+    corn_effects::CornEffectsService::TrackedMeshDraw fx;
+    if (!rs_.CornEffects().TrackedMesh(item.view->handle, fxEffect, fx) || psFx_ == gfx::ShaderHandle::Invalid)
+        return;
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    auto* cmd = gfxDev ? gfxDev->GetImmediateContext() : nullptr;
+    if (!cmd)
+        return;
+    const corn_effects::D2rFxMaterial& m = fx.material;
+
+    PsoKey key;
+    key.rtv = rs_.Pipeline().SceneTargetFormat();
+    key.dsv = rs_.Pipeline().DepthStencilFormat();
+    gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
+    key.extraRtvCount = rs_.Pipeline().SceneExtraRtvFormats(extra);
+    key.extra0 = extra[0];
+    key.extra1 = extra[1];
+    key.extra2 = extra[2];
+    key.layoutId = geo.layoutId;
+    key.stride = geo.baseStride;
+    key.blended = m.mode != 4;
+    key.twoSided = !m.backfaceCulling;
+    key.fxMode = static_cast<u8>(m.mode);
+    const gfx::TextureHandle displacement = fx.maps[corn_effects::D2rFxMaterial::Displacement];
+    key.fxDisplaced = m.displacement && displacement != gfx::TextureHandle::Invalid;
+    gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
+    key.skinned = ResolveSkinned(*item.view, geo, paletteCb);
+    const gfx::PipelineHandle pso = GetOrBuildPso(key);
+    if (pso == gfx::PipelineHandle::Invalid)
+        return;
+
+    if (auto* c = static_cast<D2rDrawCb*>(gfxDev->MapBuffer(drawCb_))) {
+        c->world = item.view->worldTransform.transpose();
+        c->params0 = {0.0f, 1.0f, 1.0f, 0.0f};
+        c->params1 = {0.0f, 0.0f, 0.0f, 1.0f};
+        gfxDev->UnmapBuffer(drawCb_);
+    }
+    if (auto* c = static_cast<D2rFxMeshCb*>(gfxDev->MapBuffer(fxCb_))) {
+        const corn_effects::D2rFxVertex& x = fx.inputs;
+        c->baseST = x.baseST;
+        c->blendST = x.blendST;
+        c->bmaskST = x.blendMaskST;
+        c->amaskST = x.alphaMaskST;
+        c->contrib = x.contrib;
+        c->distBST = x.distortBlendST;
+        c->distMST = x.distortMaskST;
+        c->cursors = x.cursors;
+        c->dissolveST = x.dissolveST;
+        c->color = {fx.color.x, fx.color.y, fx.color.z, fx.color.w * geo.geosetAlpha * item.view->parentVisibility};
+        c->misc = {x.misc.x, x.misc.z, m.mipBias, m.opaqueCutoff};
+        const i32 modes[4] = {static_cast<i32>(m.mode), static_cast<i32>(m.blendOp), static_cast<i32>(m.blendMaskOp),
+                              static_cast<i32>(m.alphaMaskOp)};
+        const i32 flags[4] = {m.alphaOnly, m.atlasAlphaOnly, m.blendMaskInvert, m.alphaMaskInvert};
+        const i32 features[4] = {m.blend, m.blendMask, m.uvDistortion, m.alphaRemap};
+        const i32 features2[4] = {m.dissolve, m.gradient, m.fresnel, m.diffuse};
+        const i32 fresnel[4] = {static_cast<i32>(m.fresnelOp), m.fresnelToColor, m.fresnelToAlpha, m.fresnelDoubleSided};
+        for (int i = 0; i < 4; ++i) {
+            c->modes[i] = modes[i];
+            c->maskFlags[i] = flags[i];
+            c->features[i] = features[i];
+            c->features2[i] = features2[i];
+            c->fresnel[i] = fresnel[i];
+        }
+        // The push in sim units, to the world, to the mesh (its transform's scale).
+        const Matrix44f& w = item.view->worldTransform;
+        const f32 scale = std::sqrt(w.data[0][0] * w.data[0][0] + w.data[0][1] * w.data[0][1] +
+                                    w.data[0][2] * w.data[0][2]);
+        c->displaceST = fx.displaceST;
+        c->displace = {scale > 0.0f ? fx.displaceDistance * fx.worldPerSim / scale : 0.0f,
+                       key.fxDisplaced ? 1.0f : 0.0f, 0.0f, 0.0f};
+        gfxDev->UnmapBuffer(fxCb_);
+    }
+
+    cmd->BindPipeline(pso);
+    cmd->BindVertexBuffer(0, geo.Stream(core::StreamId::Base), geo.baseStride);
+    if (key.skinned) {
+        cmd->BindVertexBuffer(1, geo.boneVb, sizeof(BoneVertex));
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, paletteCb);
+    }
+    cmd->BindIndexBuffer(geo.ib, gfx::Format::R32_UINT);
+    for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
+        cmd->BindConstantBuffer(stage, 0, passCb_);
+        cmd->BindConstantBuffer(stage, 1, drawCb_);
+        cmd->BindConstantBuffer(stage, 3, fxCb_);
+    }
+    const auto& defaults = rs_.Textures().GetDefaults();
+    for (u32 slot = 0; slot < 3; ++slot)
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, slot, defaults.White);
+    // The billboard's maps from t3, the fresnel gradient at t12 (t11 is the
+    // vertex stage's displacement map).
+    using M = corn_effects::D2rFxMaterial;
+    for (u32 map = 0; map <= M::Fresnel; ++map)
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, map == M::Fresnel ? 12 : 3 + map,
+                                fx.maps[map] != gfx::TextureHandle::Invalid ? fx.maps[map] : defaults.White);
+    cmd->BindShaderResource(gfx::ShaderStage::Vertex, 11, key.fxDisplaced ? displacement : defaults.Black);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, rs_.Samplers().WrapVariant(0x3u, rs_.Settings().TextureAnisotropy()));
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 1, rs_.Samplers().WrapVariant(assets::WrapMode::ClampClamp));
+    cmd->DrawIndexed(geo.indexCount);
+}
+
 core::SurfaceClass D2rStandardShading::Classify(const render_detail::RenderableView& view,
                                                 const GPUGeoset& geo) const {
     (void)view;
@@ -351,6 +498,14 @@ core::SurfaceClass D2rStandardShading::ClassifySurface(const render_detail::Rend
     const f32 alpha = geo.geosetAlpha * view.parentVisibility;
     if (alpha <= 0.0f)
         return {.visible = false};
+    if (s->fxEffect >= 0) {
+        // Only while its effect draws it, and as the effect's material blends.
+        corn_effects::CornEffectsService::TrackedMeshDraw fx;
+        if (!rs_.CornEffects().TrackedMesh(view.handle, s->fxEffect, fx) || fx.color.w <= 0.0f)
+            return {.visible = false};
+        return {.visible = true,
+                .blend = fx.material.mode == 4 ? core::BlendClass::Opaque : core::BlendClass::Transparent};
+    }
     // A fade blends whatever the material is; nothing in D2R animates one yet.
     return {.visible = true, .blend = alpha < 1.0f ? core::BlendClass::Transparent : s->blend};
 }

@@ -71,11 +71,35 @@ public:
     CornEffectsEmitter& operator=(CornEffectsEmitter&&) = delete;
 
     void SetModelToWorld(const Matrix44f& m) {
-        modelToWorld_ = m;
+        if (!triggered_ || triggerFollows_ || !latched_)
+            modelToWorld_ = m;
+    }
+    /// Fired by its host (CornEmitterInit::triggered): it spawns only on a
+    /// trigger, and with @p follows false keeps the place it fired at.
+    void SetTriggered(bool follows) {
+        triggered_ = true;
+        triggerFollows_ = follows;
+    }
+    /// A triggered emitter's event count: each new non-zero one plays the
+    /// effect again from its first frame, what it already emitted living out.
+    void SetTrigger(u32 count);
+    /// Spawn again once everything it emitted has died out.
+    void SetReplayWhenDone(bool replay) {
+        replayWhenDone_ = replay;
     }
     void SetScale(f32 s) {
         hostScale_ = s;
     }
+    /// The simulation's frame against the world, for an effect that is not
+    /// Warcraft III's: its axes (@p simAxesToWorld, a rotation) and its units
+    /// (@p worldUnitsPerSimUnit). Diablo II Resurrected's run Y-up in the game's
+    /// own units, and draw through d2r_fx.slang. Before the first spawn.
+    void SetSimFrame(const Matrix44f& simAxesToWorld, f32 worldUnitsPerSimUnit);
+    bool HasSimFrame() const {
+        return simFrame_.has_value();
+    }
+    /// A point the simulation holds, in world units.
+    Vector3f SimToWorldPoint(const Vector3f& sim) const;
     void SetEmissionRateMultiplier(f32 v) {
         emissionRateMultiplier_ = v;
     }
@@ -143,10 +167,9 @@ public:
     }
     // The live instance's vertex pivot: its position in sim units and its
     // draw-time scale (CornEffectsGfxBackend::SetInstancePivot).
-    Vector4f LivePivot() const {
-        const f32 s = gameToCornEffectsScale_;
-        return {position_.x * s, position_.y * s, position_.z * s, GetQuadScale()};
-    }
+    Vector4f LivePivot() const;
+    /// The box @p lo..@p hi a simulation holds, around its corners in the world.
+    void SimBoxToWorld(const Vector3f& lo, const Vector3f& hi, Vector3f& outMin, Vector3f& outMax) const;
     // The live instance's backend, then every dying one's: each carries its
     // own pending batch.
     template <class F>
@@ -216,6 +239,9 @@ public:
     // false when no layer declares it.
     bool SetAttributeOverride(std::string_view name, const std::array<f32, 4>& value);
     void ClearAttributeOverrides();
+    // What the host's game sends (Diablo II Resurrected's `MonsterState`):
+    // held from before the first spawn, so the effect's first tick reads it.
+    void SetHostAttribute(std::string_view name, const std::array<f32, 4>& value);
     // Every attribute the layers declare, without the `__a_` prefix, in order.
     std::vector<std::string> DeclaredAttributes() const;
 
@@ -307,6 +333,14 @@ private:
     std::string currentAnimName_;
 
     Matrix44f modelToWorld_ = Matrix44f::identity();
+    bool triggered_ = false;
+    bool triggerFollows_ = true;
+    bool latched_ = false;     // A fired one that stays put has its place.
+    bool pendingFire_ = false; // Spawn on the next update.
+    u32 lastTrigger_ = 0;
+    bool replayWhenDone_ = false;
+    bool replayDrew_ = false; // The live instance has drawn something.
+    u8 replayQuiet_ = 0;      // Ticks since it last did.
     f32 hostScale_ = 1.0f;
     Vector4f color_ = {1, 1, 1, 1};
     // The game's default until an owner's colour arrives, sent only for
@@ -322,6 +356,12 @@ private:
     f32 weatherEmissionRate_ = 0.0f;
 
     f32 gameToCornEffectsScale_ = 0.01f;
+    struct SimFrame {
+        Matrix44f axes;    ///< sim axes to world axes, row vectors
+        Matrix44f axesInv;
+        f32 worldPerSim = 1.0f;
+    };
+    std::optional<SimFrame> simFrame_;
 
     u32 simFlags_ = 0;
     Vector3f position_ = {0, 0, 0};

@@ -12,6 +12,7 @@
 #include <whiteout/models/d2r/unit.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <unordered_set>
 
@@ -44,6 +45,37 @@ Matrix44f AttachMatrix(const d2r::AttachTransform& t) {
 
 Matrix44f EntityMatrix(const d2r::EntityTransform& t) {
     return RowTrs(t.scale, t.orientation, t.position);
+}
+
+// The effects a unit's clips spawn (`SpawnVFX`): one emitter an event, which
+// the adapter fires as a playing clip passes it.
+void AddTimelineEffects(const D2rAnimation& animation, D2rAssetCache& cache,
+                        std::vector<D2rModelAdapter::Effect>& out) {
+    d2r::Parser parser;
+    for (const std::string& path : animation.TimelinesPaths()) {
+        const auto bytes = cache.ReadBytes(path);
+        if (!bytes)
+            continue;
+        const auto timelines = parser.parseTimelines(*bytes);
+        if (!timelines)
+            continue;
+        for (const d2r::AnimationTimeline& t : timelines->timelines)
+            for (const d2r::TimelineVfx& v : t.vfx) {
+                if (v.file.empty())
+                    continue;
+                D2rModelAdapter::Effect fx;
+                fx.path = v.file;
+                fx.bone = v.bone;
+                d2r::AttachTransform offset;
+                offset.translation = v.translation;
+                offset.rotation = v.rotation;
+                fx.local = AttachMatrix(offset);
+                fx.timeline = path + "|" + D2rGamePathKey(t.name);
+                fx.eventMs = static_cast<i32>(std::lround(v.time * 1000.0f));
+                fx.follows = v.attachToEntity;
+                out.push_back(std::move(fx));
+            }
+    }
 }
 
 std::string StemOf(std::string_view path) {
@@ -135,9 +167,38 @@ public:
             if (e.model)
                 if (const i32 p = AddModel(*e.model, g, info); p >= 0)
                     added.push_back(static_cast<u32>(p));
-        if (added.empty())
+        if (added.empty()) {
             grafts_.pop_back();
+            return added;
+        }
+        // A weapon's glow: an object effect over the item's model, on its graft.
+        for (const d2r::Entity& e : item.entities)
+            AddEffects(e, g);
         return added;
+    }
+
+    /// The effects entity @p e plays, on @p graft (-1 the unit's own).
+    void AddEffects(const d2r::Entity& e, i32 graft) {
+        for (const auto* ref : {e.vfx ? &*e.vfx : nullptr, e.objectEffect ? &*e.objectEffect : nullptr}) {
+            if (!ref)
+                continue;
+            D2rModelAdapter::Effect fx;
+            fx.path = ref->path;
+            fx.bone = e.targetBone;
+            fx.graft = graft;
+            if (e.transform)
+                fx.local = EntityMatrix(*e.transform);
+            if (ref == (e.objectEffect ? &*e.objectEffect : nullptr) && e.model)
+                for (usize p = 0; p < parts_.size(); ++p)
+                    if (parts_[p].graft == graft && parts_[p].path == e.model->path) {
+                        fx.part = static_cast<i32>(p);
+                        break;
+                    }
+            effects_.push_back(std::move(fx));
+        }
+    }
+    std::vector<D2rModelAdapter::Effect> TakeEffects() {
+        return std::move(effects_);
     }
 
     std::vector<D2rModelAdapter::Part> TakeParts() {
@@ -156,6 +217,7 @@ private:
     Layout& layout_;
     std::vector<D2rModelAdapter::Part> parts_;
     std::vector<D2rModelAdapter::Graft> grafts_;
+    std::vector<D2rModelAdapter::Effect> effects_;
 };
 
 } // namespace
@@ -346,6 +408,10 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         }
     }
 
+    // The unit's own effects, once its models are in (an object effect names one).
+    for (const d2r::Entity& e : unit.entities)
+        assembler.AddEffects(e, -1);
+
     if (!skeleton || assembler.Empty()) {
         std::fprintf(stderr, "[d2r] '%s': nothing to draw (%s)\n", layout->name.c_str(),
                      unit.skeletonPath.empty() ? "it names no skeleton"
@@ -367,8 +433,14 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         adapter->Grafts().size(), census.modelsMissing, census.itemsMissing,
         census.attachBonesByCase, census.attachBonesMissing, adapter->BonesBoundToRoot());
     adapter->SetUnitLayout(std::move(layout));
-    // What it plays: its state machine's states, on its own skeleton.
-    if (auto animation = D2rAnimation::Load(unit, *skeleton, cache))
+    // What it plays: its state machine's states, on its own skeleton, and the
+    // effects its clips spawn.
+    std::vector<D2rModelAdapter::Effect> effects = assembler.TakeEffects();
+    auto animation = D2rAnimation::Load(unit, *skeleton, cache);
+    if (animation)
+        AddTimelineEffects(*animation, cache, effects);
+    adapter->SetEffects(std::move(effects));
+    if (animation)
         adapter->SetAnimation(std::move(animation), *skeleton);
     return adapter;
 }

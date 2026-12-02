@@ -37,6 +37,6 @@
   "anim.groups": "Abaixo dos estados, a lista tem dois grupos, e cada nome começa pelo do seu grupo. {{UI:toolbar.d2r_parts.other_clips}} são os clipes dos arquivos da unidade que nenhum estado reproduz. {{UI:toolbar.d2r_parts.layers}} são os clipes que algumas unidades reproduzem por cima dos estados delas; aqui, um deles é reproduzido por cima de <code>Neutral</code> e assume os ossos que move.",
 
   "h.limits": "O que ainda não faz",
-  "limits.p1": "Os materiais são desenhados com um modelo de luz simples que lê os mapas do próprio jogo: cor, normais, rugosidade, metalicidade e brilho. O sombreador do próprio jogo, com a luz e os efeitos dele, vem a seguir. As partículas e os outros efeitos dos modelos não são desenhados.",
+  "limits.p1": "Os materiais são desenhados com um modelo de luz simples que lê os mapas do próprio jogo: cor, normais, rugosidade, metalicidade e brilho. O sombreador do próprio jogo, com a luz e os efeitos dele, vem a seguir. Os efeitos de partículas dos modelos são reproduzidos, entre eles as asas de Tyrael, e também os efeitos que uma habilidade ou uma morte disparam. As luzes deles iluminam os modelos, e as marcas ficam no chão.",
   "limits.p2": "{{UI:ribbon.edit}} fica em cinza para um modelo do Diablo II Resurrected, e a dica dele diz por quê."
 }

@@ -127,7 +127,8 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
     const std::string ext = ToLower(std::string(fileName.substr(dot + 1)));
     if (ext == "mdx" || ext == "mdl")
         return BrowseType::Models;
-    if (ext == "pkb" || ext == "pkfx")
+    // Diablo II Resurrected's `.particles` are PopcornFX bakes too.
+    if (ext == "pkb" || ext == "pkfx" || ext == "particles")
         return BrowseType::Effects;
     if (ext == "m2")
         return BrowseType::M2;

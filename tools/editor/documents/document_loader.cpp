@@ -94,6 +94,13 @@ bool DocumentLoader::OpenModelAsync(const fs::path& path) {
 
 bool DocumentLoader::LoadEffect(const fs::path& path) {
     if (!fs::exists(path)) {
+        // A game's storage path (a Diablo II Resurrected `.particles` the CLI
+        // names): its game's storage reads it, as a model's does.
+        const ModelFormat* format = FindModelFormat(path);
+        if (format && format->game != ProductId::Wc3 && format->game != ProductId::Neutral) {
+            session_.FollowModelGame(path, pendingWemProfile_);
+            return OpenStorageDocument(io::PathToUtf8(path), true, session_.SharedProvider());
+        }
         std::fprintf(stderr, "[viewer] file not found: %s\n", io::PathToUtf8(path).c_str());
         return false;
     }
@@ -273,6 +280,13 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
                     heroes = fp->IsHeroesRoot(root);
             if (heroes)
                 doc.state.sourceGame = *heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
+        }
+        // A Diablo II Resurrected effect plays in its game's profile: its scale
+        // (the simulation's units) and its lighting, as its units do.
+        if (effect && io::GetLowerExtension(archivePath) == ".particles" &&
+            service_.Scene().Product() != ProductId::D2r) {
+            service_.Scene().SetProduct(ProductId::D2r);
+            service_.Settings().MarkRenderModeDirty();
         }
         model::Actor* hero =
             effect ? service_.Loader().SpawnUnitFromSource(std::make_shared<model::CornEffectSource>(archivePath))
