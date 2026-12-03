@@ -57,8 +57,18 @@ std::vector<TrackRow> GeosetTracks(const wem::Document& document, u32 model, u32
 /// Dynamic and Blend, a rig's Ragdoll now and Blend, a cloth's Active.
 std::vector<TrackRow> PhysicsTracks(const wem::Document& document, u32 model, u32 record);
 
-/// Every row of @p model: its nodes', every material set's, its meshes' and its
-/// physics records'.
+/// The IK group (EDIT_MODE_LIMB_IK_DESIGN.md §3.2) listed under each joint an
+/// IK stage drives and under its goal and pole: the stage's weight, the goal's
+/// move and turn, the pole's move, but for @p node's own. A row's target is
+/// another node's: read the target, never the node it is listed under.
+std::vector<TrackRow> IkTracks(const wem::Document& document, u32 model, u32 node);
+
+/// The nodes `IkTracks` lists under @p node: the goal and pole of each IK
+/// stage @p node is a joint or a control of, @p node aside.
+std::vector<u32> IkGroupNodes(const wem::Document& document, u32 model, u32 node);
+
+/// Every row of @p model: its nodes', its IK stages' weights, every material
+/// set's, its meshes' and its physics records'.
 std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model);
 
 /// The channel an events row names, which no channel carries: an event node's

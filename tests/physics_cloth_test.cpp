@@ -4,6 +4,7 @@
 #include "edit/edit_session.h"
 #include "edit/physics_cloth.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_forces.h"
 #include "edit/physics_problems.h"
 #include "edit/physics_simulate.h"
 #include "export/cloth_host.h"
@@ -1309,6 +1310,81 @@ std::vector<wem::Transform> LocalsAt(const wem::Document& document, u32 clip, f3
 }
 
 } // namespace
+
+TEST_CASE("C5 Simulate draws the switch into a clip as the run felt it", "[cloth][c5]") {
+    // A once-played Attack, coming from a still Stand, turns the spine a
+    // quarter round from its first frame. Warcraft III's switch freezes Stand
+    // and ramps Attack in, and the pins rode that blend: drawn as Attack alone,
+    // the body would leap round while the cape still hung where Stand left it.
+    wem::Document document = CapeCloth();
+    wem::Clip stand;
+    stand.name = "Stand";
+    stand.model = 0;
+    stand.duration = 1.0f;
+    stand.looping = true;
+    document.clips.push_back(stand);
+    wem::Clip attack;
+    attack.name = "Attack";
+    attack.model = 0;
+    attack.duration = 1.0f;
+    attack.looping = false;
+    attack.containers.emplace_back();
+    wem::SubTrack turn;
+    turn.channel = NodeChannelOf(document.models[0], kSpine, wem::Channel::Rotation);
+    turn.interp = wem::Interpolation::Slerp;
+    turn.times = {0.0f, 1.0f};
+    const Quaternion q = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 1.5707963f);
+    for (int k = 0; k < 2; ++k) {
+        const u8* bytes = reinterpret_cast<const u8*>(&q);
+        turn.values.insert(turn.values.end(), bytes, bytes + sizeof q);
+    }
+    attack.containers.front().subTracks.push_back(turn);
+    document.clips.push_back(attack);
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+
+    StagePhysics physics;
+    const wem::BakeRun run = wem::SimulateClip(document, clip, physics.BakeHooks());
+    REQUIRE(run.complete);
+    REQUIRE(run.first > 0u);
+    REQUIRE(run.blendAt(run.first) != nullptr);
+    CHECK(run.blendAt(run.first)->weight < 0.01f);
+    CHECK(run.blendAt(run.first - 1) == nullptr);
+    CHECK(run.blends.size() < 20u);
+
+    // Each pin sits on its anchors as Simulate draws the step, through the blend.
+    ClothHost host;
+    REQUIRE(host.Build(document, 0));
+    const ClothState& state = host.States()[0];
+    const wem::Model& model = document.models[0];
+    const wem::Mesh& cage = model.meshes[model.physics.cloths[0].cage.mesh];
+    const auto positions = cage.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const auto movable = cage.attributes.get<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
+    const wem::Animator animator(document, 0);
+    f32 worst = 0.0f;
+    u32 pins = 0;
+    for (u32 step = run.first - 3; step < run.first + 15; ++step) {
+        wem::Pose pose;
+        edit::RecordedStepPose(document, 0, animator, run, step, pose);
+        const wem::ClothParticleFrame* frames = run.clothFramesAt(step);
+        REQUIRE(frames != nullptr);
+        for (usize k = 0; k < state.vertex.size(); ++k) {
+            const u32 v = state.vertex[k];
+            if (movable[v] != 0)
+                continue;
+            Vector3f at{0, 0, 0};
+            f32 weight = 0.0f;
+            for (const geom::Influence& influence : cage.skin.forVertex(v)) {
+                at = at + transform_point(positions[v], pose.skinning[influence.bone]) * influence.weight;
+                weight += influence.weight;
+            }
+            REQUIRE(weight > 0.0f);
+            worst = std::max(worst, (frames[k].position - at / weight).length());
+            ++pins;
+        }
+    }
+    CHECK(pins > 0u);
+    CHECK(worst < 1e-2f);
+}
 
 TEST_CASE("G-C4 into its bones keys the cloth bones alone and fits within its bound", "[cloth][c6][g-c4]") {
     u32 clip = 0;

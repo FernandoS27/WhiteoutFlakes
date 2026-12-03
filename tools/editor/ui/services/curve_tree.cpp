@@ -232,6 +232,12 @@ void CurveTree::Collect(const edit::EditSession& session) {
             AddTrack(static_cast<i32>(item), track);
         if (const std::optional<edit::TrackRow> events = edit::EventTrack(document, model, node))
             AddTrack(static_cast<i32>(item), *events);
+        // Its IK group: other nodes' tracks that move it (EDIT_MODE_LIMB_IK_DESIGN.md §3.2).
+        if (const std::vector<edit::TrackRow> ik = edit::IkTracks(document, model, node); !ik.empty()) {
+            const i32 group = static_cast<i32>(Add(static_cast<i32>(item), "i:" + std::to_string(node), T("ik.title")));
+            for (const edit::TrackRow& track : ik)
+                AddTrack(group, track);
+        }
         if (nested)
             for (const u32 child : source.nodes.children(node))
                 self(self, static_cast<i32>(item), child, true);
@@ -453,7 +459,9 @@ void CurveTree::FollowNodes(const edit::EditSession& session) {
     watchedValid_ = true;
     // The node rows follow the view; Materials and Geosets are left alone.
     std::erase_if(selected_,
-                  [](const std::string& key) { return key.rfind("n:", 0) == 0 || key.rfind("t:0:", 0) == 0; });
+                  [](const std::string& key) {
+                      return key.rfind("n:", 0) == 0 || key.rfind("i:", 0) == 0 || key.rfind("t:0:", 0) == 0;
+                  });
     for (const u32 node : picked)
         selected_.push_back("n:" + std::to_string(node));
 }
@@ -585,7 +593,9 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
         bool visible = true;
         for (i32 at = items_[i].parent; at >= 0; at = items_[static_cast<usize>(at)].parent)
             visible = visible && !items_[static_cast<usize>(at)].hidden;
-        if (visible)
+        // A track an IK group lists under several nodes is drawn once.
+        const auto same = [&](const edit::TrackRow& row) { return edit::SameTarget(row.target, items_[i].row.target); };
+        if (visible && std::none_of(shown_.begin(), shown_.end(), same))
             shown_.push_back(items_[i].row);
     }
 }

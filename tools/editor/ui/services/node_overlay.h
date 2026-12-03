@@ -382,6 +382,8 @@ private:
     std::optional<edit::AutoIkDrag> KeyableAutoIk(const edit::EditSession& session,
                                                   std::span<const u32> nodes, u32 primary,
                                                   const edit::PoseTime& when, std::string* why) const;
+    /// Why @p drag cannot write a key it would, or empty.
+    std::string AutoIkRefusal(const edit::EditSession& session, const edit::AutoIkDrag& drag) const;
     /// An Auto IK press, planned in full (plants, riders) and keyed at @p when —
     /// the playhead for a marker or the gizmo, the dot's own time for a trail
     /// key. A marker drag grabs the camera-facing plane through @p origin

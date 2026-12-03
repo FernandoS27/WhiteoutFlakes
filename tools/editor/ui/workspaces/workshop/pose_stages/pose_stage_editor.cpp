@@ -13,6 +13,7 @@
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
+#include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/nodes/presence.h>
 
 #include <imgui.h>
@@ -164,7 +165,7 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
         for (const wem::PoseStage& stage : document.models[model].poseStages)
             had.push_back(stage.id);
         session.BeginGroup(T("stages.ik_from_rig"));
-        if (session.Commit(edit::AddIkFromRig(document, model, T("stages.goal"))) && fitOnAdd_) {
+        if (session.Commit(edit::AddIkFromRig(document, model, T("stages.goal"), T("ik.pole_name"))) && fitOnAdd_) {
             std::vector<u32> made;
             const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
             for (u32 s = 0; s < stages.size(); ++s)
@@ -281,6 +282,8 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         return;
     }
     ImGui::PushID("stagefields");
+    // A chain change bakes and refits: run once the form is drawn.
+    u32 chainTo = wem::kInvalidNode;
 
     ImGui::InputText(T("stages.name"), &stage.name);
     editing |= ImGui::IsItemActive();
@@ -331,10 +334,62 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
             commit();
         Note("stages.host_physics");
         break;
-    case wem::StageKind::LimbIk: {
-        if (ImGui::Checkbox(T("stages.orient"), &stage.orient))
+    case wem::StageKind::LimbIk:
+    case wem::StageKind::ChainIk: {
+        const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
+        if (traits && traits->endTurn) {
+            if (ImGui::Checkbox(T("stages.orient"), &stage.orient))
+                commit();
+            Tip("stages.orient.tip");
+        }
+        // Where nothing keys the weight (EDIT_MODE_LIMB_IK_DESIGN.md §3.1).
+        bool off = stage.restWeight <= 0.0f;
+        if (ImGui::Checkbox(T("stages.rest_off"), &off)) {
+            stage.restWeight = off ? 0.0f : 1.0f;
             commit();
-        Tip("stages.orient.tip");
+        }
+        Tip("stages.rest_off.tip");
+        // The chain's run, nearest the End first, and past two bones each
+        // bending joint's stiffness (§6.1, §6.2).
+        const std::vector<u32> tops = edit::IkChainTops(document, model, index);
+        const u32 top = stage.driven.empty() ? wem::kInvalidNode : stage.driven.front();
+        ImGui::BeginDisabled(tops.size() < 2);
+        if (ImGui::BeginCombo(T("ik.chain_from"), top < tree.size() ? tree.nodes[top].name.c_str() : "")) {
+            for (const u32 each : tops) {
+                ImGui::PushID(static_cast<int>(each));
+                if (ImGui::Selectable(tree.nodes[each].name.c_str(), each == top) && each != top)
+                    chainTo = each;
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        Tip("ik.chain_from.tip");
+        if (stage.kind == wem::StageKind::LimbIk && stage.driven.size() > 3) {
+            ImGui::TextDisabled("%s", T("stages.joint_stiffness"));
+            for (usize j = 1; j + 1 < stage.driven.size(); ++j) {
+                const u32 joint = stage.driven[j];
+                if (joint >= tree.size())
+                    continue;
+                // None set: a Hock keeps its angle, every other joint bends.
+                if (stage.jointStiffness.size() != stage.driven.size()) {
+                    stage.jointStiffness.resize(stage.driven.size());
+                    for (usize k = 0; k < stage.driven.size(); ++k)
+                        stage.jointStiffness[k] =
+                            stage.driven[k] < tree.size() && tree.nodes[stage.driven[k]].rig.role == wem::RigRole::Hock
+                                ? 1.0f
+                                : 0.0f;
+                }
+                ImGui::PushID(static_cast<int>(j));
+                ImGui::SliderFloat(tree.nodes[joint].name.c_str(), &stage.jointStiffness[j], 0.0f, 1.0f, "%.2f",
+                                   ImGuiSliderFlags_AlwaysClamp);
+                editing |= ImGui::IsItemActive();
+                if (ImGui::IsItemDeactivatedAfterEdit())
+                    commit();
+                Tip("stages.joint_stiffness.tip");
+                ImGui::PopID();
+            }
+        }
         // Its goal fitted to every animation, or the stage baked into keys in
         // each of them (K3). The Animations panel's IK section picks clips.
         {
@@ -385,6 +440,10 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     }
     ImGui::PopID();
     draftEditing_ = editing;
+    if (chainTo != wem::kInvalidNode) {
+        edit::SetIkChain(session, index, chainTo, T("ik.chain_from"));
+        draftEditing_ = false;
+    }
 }
 
 void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {

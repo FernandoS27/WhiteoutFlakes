@@ -332,8 +332,10 @@ TEST_CASE("a limb stage's goal is in no exported file: the export is the bake wi
     const u32 hip = bone("hip", 0, Vector3f{0, 5, 20}, wem::RigRole::Upper);
     const u32 knee = bone("knee", hip, Vector3f{2, 5, 10}, wem::RigRole::Lower);
     bone("ankle", knee, Vector3f{0, 5, 0}, wem::RigRole::End);
-    REQUIRE_FALSE(edit::AddIkFromRig(document, 0, "goal").empty());
-    const u32 goal = tree.size() - 1;
+    REQUIRE_FALSE(edit::AddIkFromRig(document, 0, "goal", "pole").empty());
+    const u32 goal = document.models[0].poseStages[0].targets[0];
+    // IK on where nothing keys it, as a stage a file already holds.
+    document.models[0].poseStages[0].restWeight = 1.0f;
     CHECK(tree.nodes[goal].rig.role == wem::RigRole::Goal);
     CHECK(tree.nodes[goal].rig.source == wem::RigSource::You);
     CHECK(tree.nodes[goal].rig.side == wem::RigSide::Left);
@@ -356,7 +358,7 @@ TEST_CASE("a limb stage's goal is in no exported file: the export is the bake wi
     wem::BakeStages(baked, wem::ProfileId::Wc3Reforged, nullptr, report);
     REQUIRE(baked.models[0].poseStages.empty());
     wem::Document byHand = baked;
-    REQUIRE(wem::DropAuthoringNodes(byHand) == 1u);
+    REQUIRE(wem::DropAuthoringNodes(byHand) == 2u);
     const wem::Result<std::vector<u8>> withGoal = wem::MdxConverter{}.exportToBytes(baked, wem::ProfileId::Wc3Reforged);
     const wem::Result<std::vector<u8>> without = wem::MdxConverter{}.exportToBytes(byHand, wem::ProfileId::Wc3Reforged);
     REQUIRE(withGoal.ok());

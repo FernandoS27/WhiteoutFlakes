@@ -22,6 +22,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+struct NodeRestEdit; // node_edits.h
+
 /// What a stage edit writes, per model: the stages and the channel table, and
 /// every clip when it took a weight's keys away.
 struct StageState {
@@ -104,16 +106,59 @@ StageEdit AddSource(wem::Document& document, u32 model, u32 index, u32 node);
 StageEdit RemoveSource(wem::Document& document, u32 model, u32 index, u32 id);
 
 /// *Add IK from rig* (§5.1): a limb stage for every Upper-Lower-End chain the
-/// rig names that has no stage yet, each reading a new goal helper placed at
-/// its end, as Auto IK finds the limbs.
-StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName);
+/// rig names that has no stage yet, each reading a new goal and pole, as
+/// `AddIkForLimb` makes them.
+StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName, const char* poleName);
 
 /// The same for the one limb @p node is a joint of (EDIT_MODE_ANIMATION_NEXT_PLAN.md
-/// K3): a goal at its End, and with @p pole a pole beside its Lower, out the
-/// way it bends at rest by half the limb's length. Both are helpers the rig
-/// calls Goal and Pole. Empty when the record names no limb there, or a stage
-/// drives it already.
-StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, bool pole, const char* goalName,
-                       const char* poleName);
+/// K3): a goal at its End and a pole off its knee
+/// (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), helpers the rig calls Goal and Pole,
+/// under the figure's root when it has one (`IkControlParent`). IK starts off
+/// (`restWeight` 0, §3.1). Where the record names no limb, @p node is an End
+/// with the two joints above it as its chain (§5.3): a Limb stage when the
+/// joints `IkChainTops` would offer lie in one plane at rest, else a Chain
+/// stage, with no pole. Empty when neither, or a stage drives it already.
+StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, const char* goalName, const char* poleName);
+
+/// Whether `AddIkForLimb` makes a stage for @p node.
+bool CanAddIk(const wem::Document& document, u32 model, u32 node);
+
+/// The joints IK stage @p index's chain may run from (§6.1), nearest its End
+/// first: those `wem::ChainAbove` finds, as many as its kind takes. Empty for
+/// no IK stage.
+std::vector<u32> IkChainTops(const wem::Document& document, u32 model, u32 index);
+
+/// The chain IK stage @p index runs from @p top down to its End, top first. A
+/// Limb stage from the Upper of a limb the record names is that limb, its Hock
+/// riding (§6.2). Empty for a top `IkChainTops` does not list.
+std::vector<u32> IkChainFrom(const wem::Document& document, u32 model, u32 index, u32 top);
+
+/// *Add pole* (§5.1): a pole off the knee for IK stage @p index, whose kind
+/// takes one and which has none. Empty otherwise. The caller fits it.
+StageEdit AddIkPole(wem::Document& document, u32 model, u32 index, const char* poleName);
+
+// ---- Where the controls stand (EDIT_MODE_LIMB_IK_DESIGN.md §5.2) -------------
+
+/// What a new goal or pole hangs under: the figure's root above its Body (an
+/// HD `root_bind_jnt`), or none when the Body is the top.
+u32 IkControlParent(const wem::NodeTree& tree);
+
+/// Whether @p node is a goal or pole the editor made for an IK stage of
+/// @p owner: its rest follows the limb's, so Nodes moves it no other way.
+bool IsIkControl(const wem::Model& owner, u32 node);
+
+/// Every IK stage's goal and pole put back on its limb where @p edit moved a
+/// joint of the chain or a node above it: the goal's rest on the End's, the
+/// pole's off the knee. Their states join @p edit, so undo is one step. The
+/// session calls it on every rest edit it commits.
+void FollowIkControlRests(wem::Document& document, u32 model, NodeRestEdit& edit);
+
+/// IK stage @p index's goal and pole put where they rest with its chain as it
+/// is now, their states joining @p edit: after its chain changed.
+void PlaceIkControls(wem::Document& document, u32 model, u32 index, NodeRestEdit& edit);
+
+/// The same over a re-bind's @p rest (one model-space transform per node): each
+/// control's place there set to its limb's in @p rest, turning nothing.
+void IkControlRestsAt(const wem::Model& owner, std::vector<wem::Transform>& rest);
 
 } // namespace whiteout::flakes::edit

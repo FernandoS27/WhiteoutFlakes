@@ -218,12 +218,14 @@ CommandResult StageIkFromRig(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
     const std::string goal = args.String("goal_name", "IK Goal");
-    StageEdit edit = AddIkFromRig(session.Document(), session.ModelIndex(), goal.c_str());
+    const std::string pole = args.String("pole_name", "IK Pole");
+    StageEdit edit = AddIkFromRig(session.Document(), session.ModelIndex(), goal.c_str(), pole.c_str());
     if (edit.empty())
         return CommandResult::Fail("No limb without an IK stage: the rig names no Upper-Lower-End chain that "
                                    "lacks one. rig_detect or rig_set labels the limbs first.");
     return Committed(session, std::move(edit), wem::kInvalidIndex,
-                     "Added a Limb IK stage for each of the rig's limbs, each with a goal helper at its end.");
+                     "Added a Limb IK stage for each of the rig's limbs, each with a goal at its end and a pole off "
+                     "its knee; IK is off until an animation turns it on.");
 }
 
 // ---- The light control rig (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3) ---------------
@@ -275,7 +277,6 @@ CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
     const u32 node = args.Handle(HandleKind::Node, "end");
-    const bool pole = args.Bool("pole", false);
     const bool fit = args.Bool("fit", true);
     const FitOptions options = FitArgs(args);
     const std::string goalName = args.String("goal_name", "IK Goal");
@@ -285,12 +286,12 @@ CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     session.BeginGroup("Add IK goal");
-    StageEdit add = AddIkForLimb(document, model, node, pole, goalName.c_str(), poleName.c_str());
+    StageEdit add = AddIkForLimb(document, model, node, goalName.c_str(), poleName.c_str());
     if (add.empty()) {
         session.EndGroup();
         return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, node)) +
-                                   "' is no joint of a limb the rig names, or a limb stage drives it already. "
-                                   "rig_set labels the limb's upper, lower and end.");
+                                   "' is no joint of a limb the rig names nor a joint with two joints above it, "
+                                   "or an IK stage drives it already. rig_set labels a limb's upper, lower and end.");
     }
     session.Commit(std::move(add));
     // The new stage stands before the physics stages: found by its joint.
@@ -307,10 +308,12 @@ CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
     if (!stages.empty())
         result.data = StageSummary(session, stages.back());
     result.data.set("fits", Misses(session, reports));
-    result.text = "Added a Limb IK stage with a goal" + std::string(pole ? " and a pole" : "") +
-                  (fit ? "; fitted to " + std::to_string(reports.size()) + " animation(s), the worst miss " +
-                             std::to_string(WorstMiss(reports)) + "."
-                       : ".");
+    const bool limb = !stages.empty() && document.models[model].poseStages[stages.back()].kind == wem::StageKind::LimbIk;
+    result.text = std::string(limb ? "Added a Limb IK stage with a goal and a pole"
+                                   : "Added a Chain IK stage with a goal (its joints bend no one way, so no pole)") +
+                  (fit ? "; IK on and fitted in " + std::to_string(reports.size()) +
+                             " animation(s), the worst miss " + std::to_string(WorstMiss(reports)) + "."
+                       : "; IK is off until an animation turns it on.");
     return result;
 }
 
@@ -356,29 +359,21 @@ CommandResult IkBake(CommandContext& context, const json::Value& json) {
         return args.Failed();
     if (remove && !all)
         return CommandResult::Fail("remove takes the stage away, so it needs every animation baked: leave clips out.");
-    wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    const std::vector<u32> controls = document.models[model].poseStages[*stage].targets;
-    session.BeginGroup("Bake IK to keys");
     std::vector<IkReport> reports;
-    AnimEdit edit = BakeIkToBones(document, model, std::span<const u32>(&*stage, 1), clips, options, &reports);
-    if (!edit.empty())
-        session.Commit(std::move(edit));
     if (remove) {
-        session.Commit(RemoveStage(document, model, *stage));
-        std::vector<u32> nodes;
-        for (const u32 node : controls)
-            if (node < document.models[model].nodes.size() && wem::IsAuthoringRole(document.models[model].nodes.nodes[node].rig.role))
-                nodes.push_back(node);
-        if (!nodes.empty())
-            session.Commit(RemoveNodes(document, model, nodes));
+        if (!RemoveIk(session, *stage, "Remove IK", options, &reports))
+            return CommandResult::Fail("The stage is no IK stage.");
+    } else {
+        AnimEdit edit = BakeIkToBones(session.Document(), session.ModelIndex(), std::span<const u32>(&*stage, 1),
+                                      clips, options, &reports);
+        if (!edit.empty())
+            session.Commit(std::move(edit));
     }
-    session.EndGroup();
     CommandResult result;
     result.data.set("bakes", Misses(session, reports));
     result.text = "Baked the stage into rotation keys in " + std::to_string(reports.size()) +
-                  " animation(s), within " + std::to_string(WorstMiss(reports)) + " of what it played" +
-                  (remove ? "; the stage and its goal are gone." : "; its weight is keyed off there.");
+                  " animation(s) where IK is on, within " + std::to_string(WorstMiss(reports)) + " of what it played" +
+                  (remove ? "; the stage, its goal and its pole are gone." : "; its weight is keyed off there.");
     return result;
 }
 
@@ -427,6 +422,95 @@ CommandResult IkSwitch(CommandContext& context, const json::Value& json) {
     return result;
 }
 
+CommandResult IkWeight(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const u32 clip = args.Handle(HandleKind::Clip, "clip");
+    const u32 ms = static_cast<u32>(std::max(0.0f, args.Number("ms", 0.0f)));
+    const f32 value = std::clamp(args.Number("value", 1.0f), 0.0f, 1.0f);
+    const bool step = args.Bool("step", false);
+    const bool match = args.Bool("match", true);
+    if (!args.Ok())
+        return args.Failed();
+    IkReport report;
+    AnimEdit edit = SetIkWeight(session.Document(), session.ModelIndex(), *stage, clip, ms, value, step, match, &report);
+    if (edit.empty())
+        return CommandResult::Fail("Nothing to key: the stage is no IK stage with a goal, the clip is a global loop, "
+                                   "or the weight is that value there already.");
+    session.Commit(std::move(edit));
+    CommandResult result;
+    result.data.set("miss", Approx(std::max(report.endMiss, report.lowerMiss)));
+    result.text = "Keyed the weight to " + std::to_string(value) + " at " + std::to_string(ms) + " ms" +
+                  (step ? ", the old value held a millisecond before" : "") +
+                  (match ? "; both sides show the pose there." : "; nothing else keyed.");
+    return result;
+}
+
+CommandResult IkChain(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const u32 top = args.Handle(HandleKind::Node, "top");
+    if (!args.Ok())
+        return args.Failed();
+    std::vector<IkReport> reports;
+    if (!SetIkChain(session, *stage, top, "Chain from", &reports)) {
+        std::string tops;
+        for (const u32 node : IkChainTops(session.Document(), session.ModelIndex(), *stage))
+            tops += std::string(tops.empty() ? "" : ", ") + "'" +
+                    std::string(session.Handles().HandleOf(HandleKind::Node, node)) + "'";
+        return CommandResult::Fail("The chain cannot run from there, or already does. It may run from: " +
+                                   (tops.empty() ? std::string("nothing (no IK stage)") : tops) + ".");
+    }
+    CommandResult result;
+    result.data = StageSummary(session, *stage);
+    result.data.set("fits", Misses(session, reports));
+    result.text = "The chain runs from '" + std::string(session.Handles().HandleOf(HandleKind::Node, top)) +
+                  "' now; refitted in " + std::to_string(reports.size()) +
+                  " animation(s) where IK is on, the worst miss " + std::to_string(WorstMiss(reports)) + ".";
+    return result;
+}
+
+CommandResult IkPoleAdd(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    Args args(json, session);
+    const std::string poleName = args.String("pole_name", "IK Pole");
+    if (!args.Ok())
+        return args.Failed();
+    if (!AddIkPoleFitted(session, *stage, poleName.c_str(), "Add pole"))
+        return CommandResult::Fail("The stage is no IK stage whose kind reads a pole, or it has one.");
+    CommandResult result;
+    result.data = StageSummary(session, *stage);
+    result.text = "Added a pole off the knee, fitted wherever IK is on, so nothing moves.";
+    return result;
+}
+
+CommandResult IkConvert(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    std::string error;
+    const std::optional<u32> stage = StageArg(session, json, error);
+    if (!stage)
+        return CommandResult::Fail(error);
+    if (!UseIkSwitch(session, *stage, "Use the IK/FK switch"))
+        return CommandResult::Fail("The stage is no IK stage, or IK is already off where nothing keys its weight.");
+    CommandResult result;
+    result.data = StageSummary(session, *stage);
+    result.text = "IK is off where nothing keys its weight now; each animation that keys the goal or pole has the "
+                  "weight keyed on, and plays as it did.";
+    return result;
+}
+
 } // namespace
 
 void RegisterStageCommands(CommandRegistry& r) {
@@ -458,19 +542,23 @@ void RegisterStageCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{)" + stage + R"(},"required":["stage"],"additionalProperties":false})",
           {.idempotent = true}, StageCaptureOffset);
     r.Add("stage_ik_from_rig",
-          "Add a Limb IK stage for every Upper-Lower-End limb the rig names, each with a goal helper at its end.",
-          R"({"type":"object","properties":{"goal_name":{"type":"string","minLength":1,"default":"IK Goal"}},
+          "Add a Limb IK stage for every Upper-Lower-End limb the rig names, each with a goal helper at its end and "
+          "a pole off its knee. IK starts off in every animation.",
+          R"({"type":"object","properties":{"goal_name":{"type":"string","minLength":1,"default":"IK Goal"},
+            "pole_name":{"type":"string","minLength":1,"default":"IK Pole"}},
             "additionalProperties":false})",
           {}, StageIkFromRig);
     const std::string clips = R"("clips":{"description":"Clip handles; every animation when absent. Global loops are never fitted."})";
     const std::string keys =
         R"("keys":{"type":"string","enum":["fewest","as_animation"],"default":"fewest","description":"fewest: both ends, then a key wherever it still misses; as_animation: where the limb's joints and those above them are keyed."})";
     r.Add("ik_goal_add",
-          "Put IK on one limb: a Limb IK stage on the limb whose end (or other joint) is given, a goal helper at the "
-          "end and optionally a pole by the knee, both kept out of exported files, the goal fitted to the animations "
-          "so nothing moves.",
+          "Put IK on one limb: a stage on the limb whose end (or other joint) is given, a goal helper at the end, "
+          "both kept out of exported files. A limb the rig names, or three joints in one plane, gets a Limb IK stage "
+          "and a pole off the knee; any other end with two joints above it a Chain IK stage, goal only. IK starts "
+          "off; with fit it is turned on in the animations named, the controls fitted there so nothing moves. "
+          "ik_chain runs it from higher up.",
           R"({"type":"object","properties":{"end":{"type":"string","description":"A joint of the limb: its end, lower or upper."},
-            "pole":{"type":"boolean","default":false},"fit":{"type":"boolean","default":true},)" + clips + "," + keys +
+            "fit":{"type":"boolean","default":true},)" + clips + "," + keys +
               R"(,"goal_name":{"type":"string","minLength":1},"pole_name":{"type":"string","minLength":1}},
             "required":["end"],"additionalProperties":false})",
           {}, IkGoalAdd);
@@ -481,8 +569,8 @@ void RegisterStageCommands(CommandRegistry& r) {
               R"(},"required":["stage"],"additionalProperties":false})",
           {}, IkGoalFit);
     r.Add("ik_bake",
-          "Bake a limb stage into rotation keys on its joints in each animation, its weight keyed to 0 there; with "
-          "remove (every animation), the stage and its goal go too.",
+          "Bake a limb stage into rotation keys on its joints in each animation where IK is on, its weight keyed to "
+          "0 there; with remove (every animation), the stage, its goal and its pole go too.",
           R"({"type":"object","properties":{)" + stage + "," + clips + "," + keys +
               R"(,"remove":{"type":"boolean","default":false}},"required":["stage"],"additionalProperties":false})",
           {}, IkBake);
@@ -498,6 +586,35 @@ void RegisterStageCommands(CommandRegistry& r) {
               R"(,"clip":{"type":"string"},"ms":{"type":"number","minimum":0},"on":{"type":"boolean","default":true}},
             "required":["stage","clip"],"additionalProperties":false})",
           {}, IkSwitch);
+    r.Add("ik_weight",
+          "Key an IK stage's weight (0 its keys, 1 IK) at a time of a clip. With match (the default) the side that "
+          "does not show the pose there is keyed to it, so nothing moves; with step the old value is held a "
+          "millisecond before, an instant switch. Reports how far IK misses the pose where it cannot show it.",
+          R"({"type":"object","properties":{)" + stage +
+              R"(,"clip":{"type":"string"},"ms":{"type":"number","minimum":0},
+            "value":{"type":"number","minimum":0,"maximum":1,"default":1},
+            "step":{"type":"boolean","default":false},"match":{"type":"boolean","default":true}},
+            "required":["stage","clip"],"additionalProperties":false})",
+          {}, IkWeight);
+    r.Add("ik_chain",
+          "Run an IK stage's chain from another joint above its end (a clavicle above an upper arm, or back), up to "
+          "eight above it. Wherever IK is on the end plays as it did: the stage is baked, then refitted; reports how "
+          "far the rest of the limb moved.",
+          R"({"type":"object","properties":{)" + stage +
+              R"(,"top":{"type":"string","description":"The joint the chain runs from: a node handle."}},
+            "required":["stage","top"],"additionalProperties":false})",
+          {}, IkChain);
+    r.Add("ik_pole_add",
+          "Give an IK stage without a pole one, off its knee, fitted wherever IK is on so nothing moves.",
+          R"({"type":"object","properties":{)" + stage +
+              R"(,"pole_name":{"type":"string","minLength":1,"default":"IK Pole"}},
+            "required":["stage"],"additionalProperties":false})",
+          {}, IkPoleAdd);
+    r.Add("ik_convert",
+          "Give an IK stage from an older file the IK/FK switch: IK off where nothing keys its weight, and the "
+          "weight keyed on in each animation that keys its goal or pole, which play as before.",
+          R"({"type":"object","properties":{)" + stage + R"(},"required":["stage"],"additionalProperties":false})",
+          {}, IkConvert);
 }
 
 } // namespace whiteout::flakes::edit::commands

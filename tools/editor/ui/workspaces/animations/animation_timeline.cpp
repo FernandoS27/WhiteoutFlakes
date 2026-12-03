@@ -55,6 +55,18 @@ constexpr std::array<SnapChoice, 5> kSnapChoices = {{
 constexpr edit::TimeScale kScales[] = {edit::TimeScale::Milliseconds, edit::TimeScale::Fps30,
                                        edit::TimeScale::Fps50, edit::TimeScale::Fps60};
 
+/// The nodes the bar's keys are of: the selection and its IK groups' goal and
+/// pole (EDIT_MODE_LIMB_IK_DESIGN.md §3.2), so a hand under IK shows the keys
+/// that move it.
+std::vector<u32> BarNodes(const edit::EditSession& session) {
+    std::vector<u32> nodes = session.Selection().Nodes();
+    for (const u32 node : session.Selection().Nodes())
+        for (const u32 control : edit::IkGroupNodes(session.Document(), session.ModelIndex(), node))
+            if (std::find(nodes.begin(), nodes.end(), control) == nodes.end())
+                nodes.push_back(control);
+    return nodes;
+}
+
 /// As narrow as the animation's combo, the time field and the scale's combo get
 /// before the controls row folds.
 constexpr f32 kClipComboFloor = 120.0f;
@@ -495,7 +507,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         EndKeyMove(session, false);
     }
     const wem::NodeTree* tree = session.Nodes();
-    const std::vector<u32>& nodes = session.Selection().Nodes();
+    const std::vector<u32> nodes = BarNodes(session);
     // The bar's subject (TVANIM §6.3): the selected nodes, or the layer the
     // TVAnim Editor is on, whose three tracks are the bar's three lanes.
     const std::vector<edit::TrackLane> lanes = LanesOf(session);
@@ -1000,8 +1012,8 @@ std::vector<edit::TrackColumn> AnimationTimeline::ColumnsNow(
     if (const std::vector<edit::TrackLane> lanes = LanesOf(session); !lanes.empty())
         return edit::BuildLaneColumns(session.Document(), session.ModelIndex(), timeline.clip, lanes,
                                        timeline.filter);
-    return edit::BuildTrackColumns(session.Document(), session.ModelIndex(), timeline.clip,
-                                   session.Selection().Nodes(), timeline.filter);
+    return edit::BuildTrackColumns(session.Document(), session.ModelIndex(), timeline.clip, BarNodes(session),
+                                   timeline.filter);
 }
 
 void AnimationTimeline::SeekAdjacentKey(i32 direction) {
@@ -1057,8 +1069,8 @@ std::vector<edit::KeyRef> AnimationTimeline::KeysIn(const edit::EditSession& ses
     const edit::TimelineState& timeline = session.Timeline();
     if (const std::vector<edit::TrackLane> lanes = LanesOf(session); !lanes.empty())
         return edit::LaneKeysAt(session.Document(), session.ModelIndex(), timeline.clip, lanes, timeline.filter, ms);
-    return edit::KeysAt(session.Document(), session.ModelIndex(), timeline.clip, session.Selection().Nodes(),
-                        timeline.filter, ms);
+    return edit::KeysAt(session.Document(), session.ModelIndex(), timeline.clip, BarNodes(session), timeline.filter,
+                        ms);
 }
 
 void AnimationTimeline::FollowNodeSelection(edit::EditSession& session) {
@@ -1090,8 +1102,8 @@ void AnimationTimeline::FollowNodeSelection(edit::EditSession& session) {
     }
     if (watchedFilter_ != timeline.filter) {
         if (lanes.empty())
-            edit::PruneKeys(session.Document(), session.ModelIndex(), timeline.clip, nodes, timeline.filter,
-                            timeline.keys);
+            edit::PruneKeys(session.Document(), session.ModelIndex(), timeline.clip, BarNodes(session),
+                            timeline.filter, timeline.keys);
         else
             edit::PruneLaneKeys(session.Document(), session.ModelIndex(), timeline.clip, lanes, timeline.filter,
                             timeline.keys);
@@ -1555,6 +1567,11 @@ void AnimationTimeline::BuildDopeNames(edit::EditSession& session, ImVec2 at, Im
             label = tree && row.node < tree->size() ? tree->nodes[row.node].name : std::string();
         } else if (const wem::AnimChannel* channel = document.models[model].animChannels.find(row.channels.front())) {
             label = TrackName(edit::RowOfChannel(document, model, *channel));
+            // An IK group's row is another node's track: named as the group names it.
+            if (channel->target.node != row.node)
+                for (const edit::TrackRow& ik : edit::IkTracks(document, model, row.node))
+                    if (ik.channel == channel->id)
+                        label = TrackName(ik);
         }
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         const bool selected = row.kind == edit::DopeRow::Kind::Node && session.Selection().Contains(row.node);

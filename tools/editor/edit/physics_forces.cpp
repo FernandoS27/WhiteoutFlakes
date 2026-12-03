@@ -164,7 +164,13 @@ void RecordedStepPose(const wem::Document& document, u32 model, const wem::Anima
                       u32 step, wem::Pose& pose) {
     wem::Mix mix;
     const f32 local = step < run.localTimes.size() ? run.localTimes[step] : 0.0f;
-    mix.plays.push_back(wem::Play{run.clipAt(step), local, 1.0f, false});
+    // In a switch's blend, the clip switched from under it, as the run felt it:
+    // else the body leaps to the new clip while what hangs from it still swings
+    // where the old one left it.
+    const wem::BakeRun::Blend* blend = run.blendAt(step);
+    mix.plays.push_back(wem::Play{run.clipAt(step), local, blend != nullptr ? blend->weight : 1.0f, false});
+    if (blend != nullptr)
+        mix.plays.push_back(wem::Play{blend->clip, blend->time, 1.0f, false});
     mix.globals = false;
     animator.evaluate(mix, pose);
     wem::StageRunner(document, model).constrain(animator, mix, pose);

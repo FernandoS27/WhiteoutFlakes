@@ -576,7 +576,7 @@ IkRebuildReport RebuildIkLimbs(wem::Document& document, u32 model, std::span<con
     const std::vector<u32> clips = ModelClips(document, model);
     for (const std::size_t i : named) {
         IkRebuiltLimb& limb = report.limbs[work[i].limb];
-        StageEdit added = AddIkForLimb(document, model, limb.end, false, "IK Goal", "IK Pole");
+        StageEdit added = AddIkForLimb(document, model, limb.end, "IK Goal", "IK Pole");
         if (added.empty()) {
             limb.skipped = "a stage drives it already";
             continue;

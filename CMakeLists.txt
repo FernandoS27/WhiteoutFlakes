@@ -2752,6 +2752,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/anim_tween.cpp
     # IK goals fitted to animations, baked back, and held in place (K3, K4).
     tools/editor/edit/ik_goals.cpp
+    tools/editor/edit/ik_handles.cpp
     tools/editor/edit/ik_hold.cpp
     # StarCraft II's Max IK limbs reconnected and given goals (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md).
     tools/editor/edit/ik_rebuild.cpp

@@ -83,7 +83,6 @@ private:
     track_ui::NoneConfirm noneConfirm_;
 
     // ---- IK (K3, K4) ----
-    bool ikPole_ = false;
     /// The stage Fit or Bake runs over, and which of the two it is.
     u32 ikStage_ = ~0u;
     bool ikBake_ = false;
@@ -94,6 +93,13 @@ private:
     i32 ikKeys_ = 0; ///< 0 fewest, 1 as the animation.
     bool ikRemove_ = false;
     std::vector<edit::IkReport> ikReport_;
+    /// The weight slider's value while it is dragged; it keys on release.
+    f32 ikWeightDraft_ = 0.0f;
+    bool ikWeightHeld_ = false;
+    /// What the last IK change left (how far IK misses the pose), shown until
+    /// the document, the stage or the playhead moves on.
+    std::string ikNote_;
+    u32 ikNoteGeneration_ = ~0u, ikNoteStage_ = ~0u, ikNoteClip_ = ~0u, ikNoteMs_ = ~0u;
     i32 holdEaseMs_ = 0;
     std::optional<edit::HoldReport> holdReport_;
 

@@ -66,7 +66,7 @@ struct Held {
 u32 StageHolding(const wem::Document& document, u32 model, u32 clip, u32 end, u32 ms) {
     for (const u32 s : IkStagesOf(document, model, end)) {
         const wem::PoseStage& stage = document.models[model].poseStages[s];
-        if (stage.enabled && stage.driven.size() >= 3 && stage.driven[2] == end &&
+        if (stage.enabled && stage.driven.size() >= 3 && stage.driven.back() == end &&
             IkWeightAt(document, model, s, clip, ms) > 0.0f)
             return s;
     }
@@ -168,10 +168,9 @@ AnimEdit HoldEnds(wem::Document& document, u32 model, u32 clip, std::span<const 
         const PoseTime when = At(clip, t);
         for (const Held& one : held) {
             const auto [place, turn] = targetOf(one, t);
-            if (one.stage != wem::kInvalidIndex) {
-                KeyGoalAt(document, model, one.stage, clip, t, place, turn);
-                continue;
-            }
+            // Under IK the plan carries the stage's handle: the goal keyed
+            // where the weight is above 0, the limb where it is below 1
+            // (EDIT_MODE_LIMB_IK_DESIGN.md §4.2).
             const u32 single[] = {one.end};
             AutoIkDrag drag =
                 PlanAutoIk(document, model, single, one.end, TransformTool::Move, options.chainLength, when, true);

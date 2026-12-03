@@ -34,6 +34,7 @@ ConnectBodies: physics_joint chain runs JoinSelected, its successor.
 RetypeJoint: physics_joint retype runs RetypeJoints over one or more.
 SetRecords: record_set physics writes one record through SetBody, SetJoint, SetCollider, SetCloth and SetRig.
 ReplaceMaterialFrom: through SetSectionMaterialsIn, which material_assign runs with a profile.
+AddIkPole: ik_pole_add runs it through AddIkPoleFitted, which fits the pole so nothing moves.
 SetTvKeys: the TVAnim window's Set Key; track_key keys a layer's uvTranslate, uvRotate and uvScale.
 SetTvController: the TVAnim window's interpolation; track_animate converts a layer's texture-animation track in every clip.
 AddTvInBetweens: the TVAnim window's in-between button for a span that grew; tvanim_transform writes them with a turn.

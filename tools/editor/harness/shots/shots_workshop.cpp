@@ -182,7 +182,7 @@ bool shots::WorkshopShots::Open(const ShotHost& host, std::string_view panel) {
             return false;
         app.Edit().Workshop().tool = WorkshopState::Tool::PoseStages;
         const u32 model = session->ModelIndex();
-        session->Commit(edit::AddIkFromRig(session->Document(), model, i18n::tr("stages.goal")));
+        session->Commit(edit::AddIkFromRig(session->Document(), model, i18n::tr("stages.goal"), i18n::tr("ik.pole_name")));
         return !session->Document().models[model].poseStages.empty();
     }
     // Reduce Keys as it opens: the panel starts the reduction itself, and the

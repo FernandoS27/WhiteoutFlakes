@@ -711,13 +711,14 @@ CommandResult RigSet(CommandContext& context, const json::Value& json) {
 
 CommandResult IkAddFromRig(CommandContext& context, const json::Value&) {
     EditSession& session = context.session;
-    StageEdit edit = AddIkFromRig(session.Document(), session.ModelIndex(), "IK Goal");
+    StageEdit edit = AddIkFromRig(session.Document(), session.ModelIndex(), "IK Goal", "IK Pole");
     if (edit.empty())
         return CommandResult::Fail("No limb without an IK stage: the rig names no Upper-Lower-End chain that "
                                    "lacks one. rig_detect or rig_set labels the limbs first.");
     session.Commit(std::move(edit));
     CommandResult result;
-    result.text = "Added IK stages for the rig's limbs, each with a goal helper at its end.";
+    result.text = "Added IK stages for the rig's limbs, each with a goal and a pole; IK is off until an animation "
+                  "turns it on.";
     return result;
 }
 
@@ -1095,7 +1096,7 @@ void RegisterNodeCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},
             "additionalProperties":false})",
           {false, false, true, false}, BoneDisplayFit);
-    r.Add("ik_add_from_rig", "Add an IK stage for every Upper-Lower-End limb the rig names, each with a goal helper.",
+    r.Add("ik_add_from_rig", "Add an IK stage for every Upper-Lower-End limb the rig names, each with a goal and a pole.",
           R"({"type":"object","properties":{},"additionalProperties":false})", {}, IkAddFromRig);
     r.Add("node_copy", "Copy nodes where they stand, with their animation; only the named ones, not their children.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."}},

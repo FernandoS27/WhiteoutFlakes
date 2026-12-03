@@ -1,5 +1,6 @@
 #include "edit/repose_edits.h"
 
+#include "edit/pose_stage_edits.h"
 #include "edit/rig_repose.h"
 #include "edit/skin_edits.h"
 
@@ -309,7 +310,10 @@ RebindOutcome MakeRestPose(wem::Document& document, u32 model, std::span<const w
         if (document.clips[c].model == model)
             edit.clipsBefore.emplace_back(c, document.clips[c]);
 
-    out.result = wem::Rebind(document, model, rest, options);
+    // The IK controls come along to their limbs (EDIT_MODE_LIMB_IK_DESIGN.md §5.2).
+    std::vector<wem::Transform> moved(rest.begin(), rest.end());
+    IkControlRestsAt(document.models[model], moved);
+    out.result = wem::Rebind(document, model, moved, options);
     if (!out.result.ok || out.result.nodesMoved == 0) {
         // Nothing moved, or the re-bind refused: no entry, and the document is
         // as it was because `Rebind` checks before it writes.

@@ -25,6 +25,7 @@
 #include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
+#include "edit/ik_handles.h"
 #include "edit/transform_options.h"
 #include <whiteout/models/wem/rigging/ik.h>
 #include <whiteout/models/wem/rigging/limbs.h>
@@ -131,6 +132,10 @@ struct AutoIkDrag {
     /// moved (K7): one planted Always under the Body or a chain, or one
     /// selected with a Body.
     std::vector<u32> turnHolds;
+    /// A chain under an IK stage (EDIT_MODE_LIMB_IK_DESIGN.md §4.2): what its
+    /// weight says is keyed, the goal or the pole and the chain, each to the
+    /// pose the drag leaves.
+    std::optional<IkHandle> ik;
 };
 
 /**
@@ -149,6 +154,17 @@ struct AutoIkDrag {
 AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const u32> nodes,
                       u32 primary, TransformTool tool, u32 chainLength, const PoseTime& when,
                       bool atPress, bool mirrored = false);
+
+/// Whether a press on @p nodes takes an IK stage's handle, which it does with
+/// Auto IK on or off (EDIT_MODE_LIMB_IK_DESIGN.md §4.2): one node, a goal or a
+/// pole, or an End or a Lower where IK is on at @p when. `PlanAutoIk` then
+/// plans it.
+bool TakesIkHandle(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                   TransformTool tool, const PoseTime& when);
+
+/// Under an IK stage above weight 0 at @p drag's time, @p drag, a Reach on
+/// @p end (a foot roll), takes the stage's handle: its goal is keyed too.
+void AttachIkHandle(const wem::Document& document, u32 model, AutoIkDrag& drag, u32 end, TransformTool tool);
 
 /// Mirror Drag (K7): each Reach's or Swivel's limb's partner across the
 /// figure, which takes the drag seen across its plane at the press — the
@@ -184,6 +200,9 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag);
  * around the playhead is solved on its own, holds included, with the drag
  * scaled by `½(1 + cos(π·|t − playhead| / blendMs))`. At 0 the drag keys the
  * playhead alone, as it did before Blend.
+ *
+ * Under an IK stage (`ik`), the chain is solved with the stage off and only
+ * below weight 1; above 0 the goal or the pole is keyed at the playhead.
  */
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
                  const Matrix44f& delta, u32 blendMs = 0, bool* reached = nullptr);

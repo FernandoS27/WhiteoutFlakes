@@ -12,6 +12,7 @@
 #include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/ik_goals.h"
 #include "edit/material_edits.h"
 #include "edit/node_commands.h"
 #include "edit/node_filter.h"
@@ -118,7 +119,7 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
         panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
-        panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
+        panel == "edit-anim-ik-panel" || panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
         panel == "edit-anim-constraint" || panel == "edit-anim-event" || panel == "edit-curves-event" ||
         panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
@@ -176,6 +177,29 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
             // The same constraint as in Nodes, played: Stand, part way in.
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
             return ConstrainForShot(*session);
+        }
+        // The IK section (EDIT_MODE_LIMB_IK_DESIGN.md §3.2) on the first leg's
+        // End the rig names, IK put on there and fitted in Stand, 40 % in.
+        if (panel == "edit-anim-ik-panel") {
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            wem::Document& owner = session->Document();
+            const wem::NodeTree& tree = owner.models[model].nodes;
+            for (u32 n = 0; n < tree.size(); ++n) {
+                const wem::NodeRig& rig = tree.nodes[n].rig;
+                if (rig.limb != wem::RigLimb::Leg || rig.role != wem::RigRole::End || !edit::LimbOf(tree, n))
+                    continue;
+                if (!session->Commit(
+                        edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
+                    return false;
+                const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
+                if (made.empty())
+                    return false;
+                session->Commit(edit::FitIkGoals(owner, model, std::span<const u32>(&made.back(), 1),
+                                                 std::span<const u32>(&stand, 1), {}));
+                session->Selection().Set(n);
+                return true;
+            }
+            return false;
         }
         if (panel == "edit-preview-constraint") {
             // Played by the actor alone, the stages baked into its tracks.
@@ -824,6 +848,9 @@ constexpr ShotInstance kRows[] = {
      .args = "--ui-shot-pointer 679 518"},
     {.name = "edit-anim-auto-ik-swivel", .args = "--ui-shot-drag 674 478 714 478"},
     {.name = "edit-anim-auto-ik-body", .args = "--ui-shot-drag 652 557 652 517"},
+
+    // The IK section on Kael'thas's left foot, IK on and fitted in Stand.
+    {.name = "edit-anim-ik-panel"},
 
     // Kael'thas carries no event object: the knight sample's footstep sound.
     {.name = "edit-anim-event", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},

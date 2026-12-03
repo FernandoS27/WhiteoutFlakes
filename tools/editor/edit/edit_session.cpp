@@ -17,6 +17,7 @@
 #include "edit/mesh_view.h"
 #include "edit/node_edits.h"
 #include "edit/node_view.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/skin_pose.h"
 #include "edit/skin_state.h"
 #include "edit/texture_set_staging.h"
@@ -251,9 +252,12 @@ bool EditSession::Commit(EditStep edit) {
     }
     if (auto* physics = std::get_if<PhysicsEdit>(&edit.kind); physics != nullptr && physicsCommit_ != nullptr)
         physicsCommit_(document_, model_, impl_->physicsView, *physics);
-    // An explicit rig's keys move with the rest they are the whole local of.
-    if (auto* rest = std::get_if<NodeRestEdit>(&edit.kind))
+    // An IK goal and pole rest on their limb (EDIT_MODE_LIMB_IK_DESIGN.md §5.2),
+    // and an explicit rig's keys move with the rest they are the whole local of.
+    if (auto* rest = std::get_if<NodeRestEdit>(&edit.kind)) {
+        FollowIkControlRests(document_, model_, *rest);
         FollowRestChannels(document_, model_, *rest);
+    }
     if (auto* remove = std::get_if<MeshRemoveEdit>(&edit.kind)) {
         remove->hiddenBefore = impl_->hiddenGeosets;
         remove->frozenBefore = impl_->frozenGeosets;

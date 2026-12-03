@@ -3071,7 +3071,7 @@ TEST_CASE("HD Footman: goals fitted on four limbs play Walk, Attack and Death, a
     const u32 ends[] = {f.lFoot, f.rFoot, f.lHand, f.rHand};
     const u32 first = static_cast<u32>(document.models[0].poseStages.size());
     for (const u32 end : ends)
-        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, end, true, "goal", "pole")));
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, end, "goal", "pole")));
     std::vector<u32> stages;
     for (u32 s = first; s < document.models[0].poseStages.size(); ++s)
         stages.push_back(s);
@@ -3496,4 +3496,172 @@ TEST_CASE("HD Footman: the dope sheet's rows over Walk, timed", "[.hd-footman][d
     WARN(rowCount << " rows; built in " << build[15] << " ms (once a commit); 20 rows' " << marks
                   << " marks in " << frame[15] << " ms a frame (median), before ImGui draws them");
     CHECK(frame[15] < 1.0);
+}
+
+// ---- EDIT_MODE_LIMB_IK_DESIGN.md L4: one handle -------------------------------------
+
+namespace {
+
+/// The Biped with IK on its left arm and a pole beside the elbow. Fitted, its
+/// goal follows Stand and the weight is 1 there; not, the weight is 0.
+struct ArmIk {
+    edit::EditSession session = BipedSession();
+    BipedNodes b{session.Document()};
+    u32 stand = ClipNamed(session.Document(), "Stand");
+    edit::PoseTime when{stand, 300, 300};
+    u32 goal = wem::kInvalidNode;
+    u32 pole = wem::kInvalidNode;
+
+    explicit ArmIk(bool fitted) {
+        wem::Document& document = session.Document();
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, b.hand, "IK Goal", "IK Pole")));
+        REQUIRE(document.models[0].poseStages.size() == 1u);
+        wem::PoseStage& stage = document.models[0].poseStages[0];
+        REQUIRE(stage.targets.size() == 2u);
+        goal = stage.targets[0];
+        pole = stage.targets[1];
+        stage.restWeight = 0.0f;
+        if (fitted) {
+            const u32 stages[] = {0};
+            const u32 clips[] = {stand};
+            REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+        }
+    }
+
+    f32 Reach(const edit::NodePose& pose) const {
+        return (Origin(pose.frame[b.lower]) - Origin(pose.frame[b.upper])).length() +
+               (Origin(pose.frame[b.hand]) - Origin(pose.frame[b.lower])).length();
+    }
+};
+
+/// Where @p node stands at @p when with the stages that read it off: its own
+/// keys' place.
+Vector3f OwnPlace(wem::Document& document, u32 node, const edit::PoseTime& when) {
+    const u32 one[] = {0};
+    const edit::StagesOff off(document, 0, one);
+    return Origin(edit::PoseNodes(document, 0, when).frame[node]);
+}
+
+} // namespace
+
+TEST_CASE("a drag on a hand under IK keys its goal, and the hand follows", "[anim][auto-ik][ik-handle]") {
+    // F3: at weight 1 the arm's own keys do not show, so the goal is keyed.
+    ArmIk arm(true);
+    wem::Document& document = arm.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, arm.stand, 300) == 1.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, arm.when);
+    const edit::AutoIkDrag drag = Plan(arm.session, {arm.b.hand}, edit::TransformTool::Move, arm.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::End);
+    CHECK(drag.ik->keysControls);
+    CHECK_FALSE(drag.ik->keysBones);
+    const wem::Document before = document;
+    const Vector3f step{6, 0, 10};
+    Apply(arm.session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(document, 0, arm.when);
+    CHECK((Origin(after.frame[arm.b.hand]) - (Origin(press.frame[arm.b.hand]) + step)).length() < 1e-3f);
+    CHECK(DegreesApart(WorldTurn(after.frame[arm.b.hand]), WorldTurn(press.frame[arm.b.hand])) < 0.05f);
+    LengthsKept(document.models[0].nodes, press, after);
+    CHECK(Changed(before, document, arm.stand) == std::vector<std::pair<u32, u8>>{{arm.goal, edit::kTrsTranslation}});
+}
+
+TEST_CASE("a drag on a hand half under IK lands it on the pointer, both sides keyed", "[anim][auto-ik][ik-handle]") {
+    ArmIk arm(true);
+    wem::Document& document = arm.session.Document();
+    REQUIRE(arm.session.Commit(edit::SetIkWeight(document, 0, 0, arm.stand, 300, 0.5f, false)));
+    REQUIRE(std::abs(edit::IkWeightAt(document, 0, 0, arm.stand, 300) - 0.5f) < 1e-6f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, arm.when);
+    const edit::AutoIkDrag drag = Plan(arm.session, {arm.b.hand}, edit::TransformTool::Move, arm.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    const wem::Document before = document;
+    const Vector3f step{6, 0, 10};
+    Apply(arm.session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(document, 0, arm.when);
+    const f32 miss = (Origin(after.frame[arm.b.hand]) - (Origin(press.frame[arm.b.hand]) + step)).length();
+    INFO("hand off the pointer by " << miss);
+    CHECK(miss < 1e-3f * arm.Reach(press));
+    LengthsKept(document.models[0].nodes, press, after);
+    const auto changed = Changed(before, document, arm.stand);
+    const auto has = [&](u32 node, u8 kind) {
+        return std::find(changed.begin(), changed.end(), std::pair{node, kind}) != changed.end();
+    };
+    CHECK(has(arm.goal, edit::kTrsTranslation));
+    CHECK(has(arm.b.upper, edit::kTrsRotation));
+    CHECK(has(arm.b.lower, edit::kTrsRotation));
+}
+
+TEST_CASE("a goal dragged where IK is off keys the arm, and stays on the hand", "[anim][auto-ik][ik-handle]") {
+    ArmIk arm(false);
+    wem::Document& document = arm.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, arm.stand, 300) == 0.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, arm.when);
+    CHECK((Origin(press.frame[arm.goal]) - Origin(press.frame[arm.b.hand])).length() < 1e-4f);
+    const edit::AutoIkDrag drag = Plan(arm.session, {arm.goal}, edit::TransformTool::Move, arm.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Goal);
+    CHECK_FALSE(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    CHECK(drag.action == edit::AutoIkAction::Reach);
+    const wem::Document before = document;
+    const Vector3f step{6, 0, 10};
+    Apply(arm.session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(document, 0, arm.when);
+    CHECK((Origin(after.frame[arm.b.hand]) - (Origin(press.frame[arm.b.hand]) + step)).length() < 1e-3f);
+    CHECK((Origin(after.frame[arm.goal]) - Origin(after.frame[arm.b.hand])).length() < 1e-4f);
+    for (const auto& [node, kind] : Changed(before, document, arm.stand)) {
+        CAPTURE(document.models[0].nodes.nodes[node].name);
+        CHECK(node != arm.goal);
+        CHECK(node != arm.pole);
+    }
+}
+
+TEST_CASE("a hand dragged far past its reach keys the goal where the reach runs out", "[anim][auto-ik][ik-handle]") {
+    ArmIk arm(true);
+    wem::Document& document = arm.session.Document();
+    const edit::NodePose press = edit::PoseNodes(document, 0, arm.when);
+    const f32 length = arm.Reach(press);
+    const Vector3f upper = Origin(press.frame[arm.b.upper]);
+    const Vector3f hand = Origin(press.frame[arm.b.hand]);
+    const Vector3f out = upper + (hand - upper).normalized() * (3.0f * length);
+    const wem::Document before = document;
+    Apply(arm.session, Plan(arm.session, {arm.b.hand}, edit::TransformTool::Move, arm.when),
+          Matrix44f::translation(out - hand));
+    const f32 cap = wem::AskedReach(length, (hand - upper).length(), length);
+    const Vector3f keyed = OwnPlace(document, arm.goal, arm.when);
+    CHECK(std::abs((keyed - upper).length() - cap) < 1e-3f * length);
+    // The hand where a goal left at the pointer would have had it.
+    wem::Document far = before;
+    edit::KeyControlAt(far, 0, arm.stand, arm.goal, 300, out, std::nullopt);
+    const Vector3f reaching = Origin(edit::PoseNodes(far, 0, arm.when).frame[arm.b.hand]);
+    const Vector3f landed = Origin(edit::PoseNodes(document, 0, arm.when).frame[arm.b.hand]);
+    INFO("hand apart by " << (landed - reaching).length() << " on a limb of " << length);
+    CHECK((landed - reaching).length() < 1e-4f * length);
+}
+
+TEST_CASE("an elbow dragged under IK keys the pole, and the elbow swings to the pointer", "[anim][auto-ik][ik-handle]") {
+    ArmIk arm(true);
+    wem::Document& document = arm.session.Document();
+    const edit::NodePose press = edit::PoseNodes(document, 0, arm.when);
+    const edit::AutoIkDrag drag = Plan(arm.session, {arm.b.lower}, edit::TransformTool::Move, arm.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Lower);
+    CHECK(drag.ik->keysControls);
+    CHECK_FALSE(drag.ik->keysBones);
+    CHECK(drag.action == edit::AutoIkAction::Swivel);
+    const wem::Document before = document;
+    const Vector3f step{0, 6, 0};
+    Apply(arm.session, drag, Matrix44f::translation(step));
+    CHECK(Changed(before, document, arm.stand) == std::vector<std::pair<u32, u8>>{{arm.pole, edit::kTrsTranslation}});
+    const edit::NodePose after = edit::PoseNodes(document, 0, arm.when);
+    CHECK((Origin(after.frame[arm.b.hand]) - Origin(press.frame[arm.b.hand])).length() < 1e-3f);
+    // The elbow's side of the shoulder-to-hand line is the pointer's.
+    const Vector3f top = Origin(press.frame[arm.b.upper]);
+    const Vector3f axis = (Origin(press.frame[arm.b.hand]) - top).normalized();
+    const auto across = [&](const Vector3f& p) { return (p - top) - axis * (p - top).dot(axis); };
+    const Vector3f want = across(Origin(press.frame[arm.b.lower]) + step).normalized();
+    const Vector3f got = across(Origin(after.frame[arm.b.lower])).normalized();
+    INFO("elbow's side off the pointer's by " << std::acos(std::clamp(want.dot(got), -1.0f, 1.0f)) * 57.29578f << " deg");
+    CHECK(want.dot(got) > std::cos(1.0f * 3.14159265f / 180.0f));
 }

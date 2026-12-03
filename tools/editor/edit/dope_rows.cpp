@@ -35,10 +35,13 @@ u8 TransformBit(const wem::Model& model, u32 channel) {
 }
 
 /// @p node's tracks @p clip keys and @p filter shows, in the track table's
-/// order, once each.
+/// order, then its IK group's (EDIT_MODE_LIMB_IK_DESIGN.md §3.2), once each.
 std::vector<u32> KeyedTracks(const wem::Document& document, u32 model, u32 clip, u32 node, u8 filter) {
     std::vector<u32> channels;
-    for (const TrackRow& row : NodeTracks(document, model, node)) {
+    std::vector<TrackRow> rows = NodeTracks(document, model, node);
+    for (TrackRow& row : IkTracks(document, model, node))
+        rows.push_back(std::move(row));
+    for (const TrackRow& row : rows) {
         if (row.channel == kNoChannel || std::find(channels.begin(), channels.end(), row.channel) != channels.end())
             continue;
         const u8 bit = TransformBit(document.models[model], row.channel);

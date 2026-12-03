@@ -6,6 +6,7 @@
 #include "edit/anim_mix.h"
 #include "edit/anim_pose.h"
 #include "edit/anim_sample.h"
+#include "edit/auto_ik.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
@@ -24,6 +25,8 @@
 #include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 
+#include <whiteout/models/wem/anim/ik_kinds.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
@@ -33,7 +36,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
+#include <functional>
 #include <optional>
 #include <cstdlib>
 #include <span>
@@ -170,6 +175,25 @@ void TipOf(const char* key) {
         ui::Tooltip(T(key));
 }
 
+const char* IkKindKey(wem::StageKind kind) {
+    return kind == wem::StageKind::LimbIk ? "ik.kind.limb" : "ik.kind.chain";
+}
+
+/// ◆ where a key sits at the playhead, ◇ where none does.
+void KeyMark(bool here) {
+    const f32 h = ImGui::GetFrameHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const f32 r = ImGui::GetTextLineHeight() * 0.32f;
+    const ImVec2 c(at.x + h * 0.5f, at.y + h * 0.5f);
+    const ImVec2 p[] = {ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y)};
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    if (here)
+        draw->AddQuadFilled(p[0], p[1], p[2], p[3], ImGui::GetColorU32(ImGuiCol_Text));
+    else
+        draw->AddQuad(p[0], p[1], p[2], p[3], ImGui::GetColorU32(ImGuiCol_TextDisabled), 1.0f);
+    ImGui::Dummy(ImVec2(h, h));
+}
+
 } // namespace
 
 void AnimationPanel::BuildPoses(edit::EditSession& session) {
@@ -295,28 +319,26 @@ void AnimationPanel::BuildPoses(edit::EditSession& session) {
 void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    const wem::NodeTree& tree = document.models[model].nodes;
     const std::vector<u32> stages = edit::IkStagesOf(document, model, node);
-    if (stages.empty() && !wem::LimbOf(tree, node).has_value())
+    if (stages.empty() && !edit::CanAddIk(document, model, node))
         return;
     ImGui::SeparatorText(T("ik.title"));
     ImGui::PushID("ik");
     const edit::TimelineState& timeline = session.Timeline();
     const bool animation =
         edit::IsModelClip(document, model, timeline.clip) && !edit::IsGlobalLoop(document.clips[timeline.clip]);
+    const bool playing = ctx_.app.Edit().TimelinePlaying();
     if (stages.empty()) {
-        // A limb with no stage: a goal for it, fitted at once to every
-        // animation, so putting IK on moves nothing.
-        ImGui::Checkbox(T("ik.pole"), &ikPole_);
-        TipOf("ik.pole.tip");
-        ImGui::SameLine();
+        // A limb with no stage: a goal and pole for it, IK turned on in the
+        // animation being edited and fitted there, so nothing moves
+        // (EDIT_MODE_LIMB_IK_DESIGN.md §3.1). Every other animation stays FK.
         if (ImGui::Button(T("ik.add"))) {
             session.BeginGroup(T("ik.add"));
-            if (session.Commit(edit::AddIkForLimb(document, model, node, ikPole_, T("stages.goal"), T("ik.pole_name")))) {
+            if (session.Commit(edit::AddIkForLimb(document, model, node, T("stages.goal"), T("ik.pole_name")))) {
                 const std::vector<u32> made = edit::IkStagesOf(document, model, node);
-                const std::vector<u32> clips = AnimationsOf(document, model);
-                if (!made.empty() && !clips.empty())
-                    session.Commit(edit::FitIkGoals(document, model, std::span<const u32>(&made.back(), 1), clips, {}));
+                if (!made.empty() && animation)
+                    session.Commit(edit::FitIkGoals(document, model, std::span<const u32>(&made.back(), 1),
+                                                    std::span<const u32>(&timeline.clip, 1), {}));
             }
             session.EndGroup();
         }
@@ -324,23 +346,129 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
         ImGui::PopID();
         return;
     }
+    // The section of §3.2. Everything is read before anything is written: an
+    // action is run once the section is drawn, since it may renumber nodes.
     const u32 stage = stages.front();
-    const f32 weight = animation ? edit::IkWeightAt(document, model, stage, timeline.clip, timeline.ms) : 1.0f;
-    ImGui::TextDisabled("%s  %s %.2f", document.models[model].poseStages[stage].name.c_str(), T("ik.weight"),
-                        static_cast<double>(weight));
-    ImGui::BeginDisabled(!animation);
-    if (ImGui::Button(T("ik.snap_goal")))
-        session.Commit(edit::SnapIk(document, model, stage, timeline.clip, timeline.ms, true));
-    TipOf("ik.snap_goal.tip");
+    const wem::Model& owner = document.models[model];
+    const wem::NodeTree& tree = owner.nodes;
+    const wem::PoseStage record = owner.poseStages[stage];
+    const wem::IkTraits* traits = wem::IkTraitsOf(record.kind);
+    const u32 goal = wem::IkGoalOf(tree, record);
+    const u32 pole = wem::IkPoleOf(tree, record);
+    const f32 tolerance = edit::FitOptions{}.tolerance * edit::RigHeight(tree);
+    std::function<void()> act;
+    // A chain change's or kind change's refit: how far the limb's middle moved.
+    const auto refitted = [&](const std::vector<edit::IkReport>& reports) {
+        f32 worst = 0.0f;
+        for (const edit::IkReport& report : reports)
+            worst = std::max(worst, std::max(report.endMiss, report.lowerMiss));
+        char line[256];
+        std::snprintf(line, sizeof(line), T("ik.refit"), static_cast<int>(reports.size()), static_cast<double>(worst));
+        ikNote_ = line;
+        ikNoteGeneration_ = session.Generation();
+        ikNoteStage_ = stage;
+        ikNoteClip_ = ikNoteMs_ = ~0u;
+    };
+
+    // The End, and the kind with its length against the right edge.
+    const std::string end = record.driven.empty() ? std::string() : tree.nodes[record.driven.back()].name;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(end.c_str());
+    char kind[160];
+    std::snprintf(kind, sizeof(kind), T("ik.kind_bones"), T(IkKindKey(record.kind)),
+                  static_cast<int>(record.driven.size()) - 1);
+    const f32 comboWidth = ImGui::CalcTextSize(kind).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - comboWidth));
+    ImGui::SetNextItemWidth(comboWidth);
+    if (ImGui::BeginCombo("##kind", kind)) {
+        for (u32 k = 0; k < static_cast<u32>(wem::StageKind::Count); ++k) {
+            const wem::StageKind each = static_cast<wem::StageKind>(k);
+            const wem::IkTraits* row = wem::IkTraitsOf(each);
+            if (!row || !edit::StageKindOffered(session.Profile(), each))
+                continue;
+            const bool fits = record.driven.size() >= row->minJoints && record.driven.size() <= row->maxJoints;
+            ImGui::BeginDisabled(!fits);
+            if (ImGui::Selectable(T(IkKindKey(each)), each == record.kind) && each != record.kind)
+                act = [&, each] {
+                    std::vector<edit::IkReport> reports;
+                    if (edit::SetIkKind(session, stage, each, T("ik.pole_name"), T("ik.kind"), &reports))
+                        refitted(reports);
+                };
+            ImGui::EndDisabled();
+            TipOf(each == wem::StageKind::LimbIk ? "ik.kind.limb.tip" : "ik.kind.chain.tip");
+        }
+        ImGui::EndCombo();
+    }
+    TipOf("ik.kind.tip");
+
+    // FK ├──●┤ IK, ◆: the weight at the playhead, keyed there on release and
+    // matched, so the limb does not move (§3.3).
+    const f32 weight =
+        animation ? edit::IkWeightAt(document, model, stage, timeline.clip, timeline.ms) : record.restWeight;
+    if (!ikWeightHeld_)
+        ikWeightDraft_ = weight;
+    const wem::AnimChannel* channel = wem::StageWeightChannel(owner, record);
+    bool keyHere = false;
+    if (animation && channel) {
+        const std::vector<u32> times = edit::KeyTimes(document, timeline.clip, channel->id);
+        keyHere = std::find(times.begin(), times.end(), timeline.ms) != times.end();
+    }
+    const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+    const f32 mark = ImGui::GetFrameHeight();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", T("ik.fk"));
     ImGui::SameLine();
-    if (ImGui::Button(T("ik.snap_limb")))
-        session.Commit(edit::SnapIk(document, model, stage, timeline.clip, timeline.ms, false));
-    TipOf("ik.snap_limb.tip");
-    const bool on = weight > 0.5f;
-    if (ImGui::Button(T(on ? "ik.switch_fk" : "ik.switch_ik")))
-        session.Commit(edit::SwitchIk(document, model, stage, timeline.clip, timeline.ms, !on));
-    TipOf("ik.switch.tip");
+    ImGui::SetNextItemWidth(
+        std::max(ui::kSettingsFieldWidth * 0.5f,
+                 ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(T("ik.ik")).x - mark - spacing * 2.0f));
+    ImGui::BeginDisabled(!animation || playing);
+    f32 percent = ikWeightDraft_ * 100.0f;
+    if (ImGui::SliderFloat("##weight", &percent, 0.0f, 100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+        ikWeightDraft_ = percent / 100.0f;
+    ikWeightHeld_ = ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit() && std::fabs(ikWeightDraft_ - weight) > 1e-4f) {
+        const f32 value = ikWeightDraft_;
+        act = [&, value] {
+            edit::IkReport report;
+            if (!session.Commit(edit::SetIkWeight(document, model, stage, timeline.clip, timeline.ms, value, false,
+                                                  true, &report)))
+                return;
+            const f32 miss = std::max(report.endMiss, report.lowerMiss);
+            ikNote_.clear();
+            if (miss > tolerance) {
+                char line[256];
+                std::snprintf(line, sizeof(line), T("ik.missed"), static_cast<double>(miss));
+                ikNote_ = line;
+            }
+            ikNoteGeneration_ = session.Generation();
+            ikNoteStage_ = stage;
+            ikNoteClip_ = timeline.clip;
+            ikNoteMs_ = timeline.ms;
+        };
+    }
     ImGui::EndDisabled();
+    TipOf(animation ? "ik.weight.tip" : "ik.weight.no_animation");
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", T("ik.ik"));
+    ImGui::SameLine();
+    KeyMark(keyHere);
+    TipOf(keyHere ? "ik.key_here.tip" : "ik.no_key_here.tip");
+    const bool noteShown = !ikNote_.empty() && ikNoteGeneration_ == session.Generation() && ikNoteStage_ == stage &&
+                           (ikNoteClip_ == ~0u || (ikNoteClip_ == timeline.clip && ikNoteMs_ == timeline.ms));
+    if (noteShown) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", ikNote_.c_str());
+        ImGui::PopStyleColor();
+    }
+
+    // The instant switch, and Fit and Bake over the animations picked.
+    const bool on = weight > 0.5f;
+    ImGui::BeginDisabled(!animation || playing);
+    if (ImGui::Button(T(on ? "ik.switch_fk" : "ik.switch_ik")))
+        act = [&, on] { session.Commit(edit::SwitchIk(document, model, stage, timeline.clip, timeline.ms, !on)); };
+    ImGui::EndDisabled();
+    TipOf("ik.switch.tip");
+    ImGui::SameLine();
     if (ImGui::Button(T("ik.fit"))) {
         ikStage_ = stage;
         ikBake_ = false;
@@ -354,7 +482,88 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
         ikOpen_ = true;
     }
     TipOf("ik.bake.tip");
+
+    // The goal and the pole, each a link that selects it; a kind that reads a
+    // pole and has none offers one.
+    const auto link = [&](const char* key, u32 control) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", T(key));
+        ImGui::SameLine();
+        ImGui::PushID(key);
+        if (ImGui::TextLink(tree.nodes[control].name.c_str()))
+            act = [&, control] { session.Selection().Set(control); };
+        ImGui::PopID();
+        TipOf("ik.link.tip");
+    };
+    // Beside the goal when it fits; a long name takes a line of its own.
+    const auto beside = [&](f32 width) {
+        if (goal == wem::kInvalidNode)
+            return;
+        ImGui::SameLine(0.0f, spacing * 3.0f);
+        if (ImGui::GetContentRegionAvail().x < width)
+            ImGui::NewLine();
+    };
+    if (goal != wem::kInvalidNode)
+        link("ik.goal", goal);
+    if (pole != wem::kInvalidNode) {
+        beside(ImGui::CalcTextSize(T("ik.pole")).x + spacing + ImGui::CalcTextSize(tree.nodes[pole].name.c_str()).x);
+        link("ik.pole", pole);
+    } else if (traits && traits->pole) {
+        beside(ImGui::CalcTextSize(T("ik.add_pole")).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+        if (ImGui::Button(T("ik.add_pole")))
+            act = [&] { edit::AddIkPoleFitted(session, stage, T("ik.pole_name"), T("ik.add_pole")); };
+        TipOf("ik.add_pole.tip");
+    }
+    if (traits && traits->endTurn) {
+        bool orient = record.orient;
+        if (ImGui::Checkbox(T("stages.orient"), &orient))
+            act = [&, orient] {
+                wem::PoseStage changed = document.models[model].poseStages[stage];
+                changed.orient = orient;
+                session.Commit(edit::SetStage(document, model, stage, changed));
+            };
+        TipOf("stages.orient.tip");
+    }
+
+    // How far up the chain runs (§6.1), nearest the End first.
+    const std::vector<u32> tops = edit::IkChainTops(document, model, stage);
+    const u32 top = record.driven.empty() ? wem::kInvalidNode : record.driven.front();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(T("ik.chain_from"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::BeginDisabled(tops.size() < 2);
+    if (ImGui::BeginCombo("##chain", top < tree.size() ? tree.nodes[top].name.c_str() : "")) {
+        for (const u32 each : tops) {
+            ImGui::PushID(static_cast<int>(each));
+            if (ImGui::Selectable(tree.nodes[each].name.c_str(), each == top) && each != top)
+                act = [&, each] {
+                    std::vector<edit::IkReport> reports;
+                    if (edit::SetIkChain(session, stage, each, T("ik.chain_from"), &reports))
+                        refitted(reports);
+                };
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    TipOf("ik.chain_from.tip");
+
+    // A stage a file already holds is on wherever nothing keys its weight.
+    if (record.restWeight > 0.0f) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", T("ik.old_stage"));
+        ImGui::PopStyleColor();
+        if (ImGui::Button(T("ik.use_switch")))
+            act = [&] { edit::UseIkSwitch(session, stage, T("ik.use_switch")); };
+        TipOf("ik.use_switch.tip");
+    }
+    if (ImGui::Button(T("ik.remove")))
+        act = [&] { edit::RemoveIk(session, stage, T("ik.remove")); };
+    TipOf("ik.remove.tip");
     ImGui::PopID();
+    if (act)
+        act();
 }
 
 void AnimationPanel::BuildIkWindow(edit::EditSession& session) {
@@ -372,7 +581,7 @@ void AnimationPanel::BuildIkWindow(edit::EditSession& session) {
     if (!ImGui::BeginPopupModal("##ikfit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
     const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
-    if (ikStage_ >= stages.size() || stages[ikStage_].kind != wem::StageKind::LimbIk) {
+    if (ikStage_ >= stages.size() || !wem::IkTraitsOf(stages[ikStage_].kind)) {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;

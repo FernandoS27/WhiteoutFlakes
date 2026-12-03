@@ -44,6 +44,16 @@ How to build a skeleton with `rig_build` and `node_edit`, and check it.
 - `set {record: {stage}, fields}` writes `enabled`, `axis`, `up`, `keepOffset`, `stiffness` and the rest; `capture_offset` keeps a position or orientation stage's offset from rest.
 - A stage's weight over time is a track: `track_edit {op: "key", target: {node, channel: "stageWeight"}}`.
 
+## IK on one limb
+
+These run through `command_run`. An IK stage's weight blends its keys (0) with IK (1); where nothing keys it, IK is off.
+
+- `ik_goal_add {end, fit?}` puts IK on the limb of `end`. A limb the rig names, or three joints in one plane, gets Limb IK, a goal at the end and a pole off the knee. Any other end with two joints above it gets Chain IK, with a goal only. With `fit` (the default), IK is turned on and fitted in every animation, so nothing moves.
+- `ik_weight {stage, clip, ms, value, step?, match?}` keys the weight. With `match` (the default), the side that does not show the pose there is keyed to it, so nothing moves. `step` holds the old value a millisecond before: an instant switch. `ik_switch {stage, clip, ms, on}` is that step.
+- `ik_chain {stage, top}` runs the chain from a higher joint, such as a clavicle above an upper arm, up to eight joints above the end. The end plays as it did. On a failure, the result lists the joints the chain may run from.
+- `ik_pole_add {stage}` gives a stage without a pole one, fitted so nothing moves. `ik_convert {stage}` gives a stage from an older file the IK/FK switch.
+- `ik_goal_fit {stage}` keys the controls where the limb already is. `ik_bake {stage, remove?}` bakes IK into the joints' keys, and with `remove` deletes the stage and its controls.
+
 ## The T-pose
 
 `repose` keeps the pose a rig binds from:

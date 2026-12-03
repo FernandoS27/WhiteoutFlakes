@@ -3,11 +3,13 @@
 #include "edit/anim_clip_read.h"
 #include "edit/anim_keys.h"
 #include "edit/foot_pivots.h"
+#include "edit/ik_goals.h"
 #include "edit/node_limbs.h"
 #include "edit/skin_motion.h"
 #include "edit/repose_edits.h"
 #include "edit/repose_ik.h"
 
+#include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/rigging/followers.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/record.h>
@@ -617,9 +619,11 @@ bool Planted(const wem::NodeTree& tree, u32 end, const NodePose& pose) {
     return OriginOf(pose.frame[end]).z <= RestPoint(tree, end).z + 0.05f * std::max(hip, 0.0f);
 }
 
-AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const u32> nodes,
-                      u32 primary, TransformTool tool, u32 chainLength, const PoseTime& when,
-                      bool atPress, bool mirrored) {
+namespace {
+
+/// §4's table over the rig record, with no IK stage asked.
+AutoIkDrag PlanRig(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                   TransformTool tool, u32 chainLength, const PoseTime& when, bool atPress, bool mirrored) {
     AutoIkDrag drag;
     drag.when = when;
     if (model >= document.models.size() || (tool != TransformTool::Move && tool != TransformTool::Rotate))
@@ -698,6 +702,84 @@ AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const 
     if (mirrored)
         AddMirroredLimbs(document, model, drag, press);
     return drag;
+}
+
+/// The plan for a press @p handle takes (EDIT_MODE_LIMB_IK_DESIGN.md §4.2):
+/// the End's Reach or the Lower's swivel on the stage's own limb, a goal
+/// pressed as its End and a pole as its Lower; a chain stage's reach with its
+/// tip. The rig's plan where it names the same limb, plants and riders found.
+AutoIkDrag PlanIk(const wem::Document& document, u32 model, const IkHandle& handle, TransformTool tool,
+                  u32 chainLength, const PoseTime& when, bool atPress, bool mirrored) {
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const wem::PoseStage& stage = document.models[model].poseStages[handle.stage];
+    const bool knee = handle.part == IkPart::Lower || handle.part == IkPart::Pole;
+    AutoIkDrag drag;
+    if (stage.kind == wem::StageKind::LimbIk) {
+        Limb limb = wem::IkLimbOf(tree, stage);
+        if (const std::optional<Limb> named = LimbOf(tree, limb.end);
+            named && named->upper == limb.upper && named->lower == limb.lower)
+            limb = *named;
+        const u32 stand = knee ? limb.lower : limb.end;
+        if (tool == TransformTool::Move) {
+            const u32 one[] = {stand};
+            drag = PlanRig(document, model, one, stand, tool, chainLength, when, atPress, mirrored);
+        }
+        const AutoIkAction want = knee ? AutoIkAction::Swivel : AutoIkAction::Reach;
+        if (drag.action != want || drag.limbs.empty() || drag.limbs.front().end != limb.end) {
+            drag = AutoIkDrag{};
+            drag.when = when;
+            drag.action = want;
+            drag.limbs = {limb};
+            drag.tip = stand;
+        }
+        // Rotate turns the End's whole frame about where it stands.
+        if (tool == TransformTool::Rotate)
+            drag.pivot = OriginOf(PoseNodes(document, model, when).frame[limb.end]);
+    } else {
+        drag.when = when;
+        drag.action = AutoIkAction::ChainReach;
+        drag.chain.assign(stage.driven.begin(), stage.driven.end() - 1);
+        drag.tip = stage.driven.back();
+    }
+    drag.ik = handle;
+    return drag;
+}
+
+/// The handle one node pressed on a chain under IK takes. At weight 0 a press
+/// on the End or the Lower is the rig's plan, as it always was; one on the
+/// goal or the pole drags the bones as the End or the Lower would.
+std::optional<IkHandle> HandleFor(const wem::Document& document, u32 model, std::span<const u32> nodes,
+                                  u32 primary, TransformTool tool, const PoseTime& when) {
+    if (model >= document.models.size() || nodes.size() > 1)
+        return std::nullopt;
+    const u32 node = IkStandIn(document.models[model].nodes, nodes.empty() ? primary : nodes.front(), tool);
+    const IkHandle handle = IkHandleOf(document, model, node, tool, when);
+    const bool own = handle.part == IkPart::End || handle.part == IkPart::Lower;
+    if (handle.stage == wem::kInvalidIndex || (handle.weight <= 0.0f && own))
+        return std::nullopt;
+    return handle;
+}
+
+} // namespace
+
+bool TakesIkHandle(const wem::Document& document, u32 model, std::span<const u32> nodes, u32 primary,
+                   TransformTool tool, const PoseTime& when) {
+    return HandleFor(document, model, nodes, primary, tool, when).has_value();
+}
+
+AutoIkDrag PlanAutoIk(const wem::Document& document, u32 model, std::span<const u32> nodes,
+                      u32 primary, TransformTool tool, u32 chainLength, const PoseTime& when,
+                      bool atPress, bool mirrored) {
+    if (const std::optional<IkHandle> handle = HandleFor(document, model, nodes, primary, tool, when))
+        return PlanIk(document, model, *handle, tool, chainLength, when, atPress, mirrored);
+    return PlanRig(document, model, nodes, primary, tool, chainLength, when, atPress, mirrored);
+}
+
+void AttachIkHandle(const wem::Document& document, u32 model, AutoIkDrag& drag, u32 end, TransformTool tool) {
+    const IkHandle handle = IkHandleOf(document, model, end, tool, drag.when);
+    if (handle.stage != wem::kInvalidIndex && handle.part == IkPart::End && handle.weight > 0.0f &&
+        drag.action == AutoIkAction::Reach)
+        drag.ik = handle;
 }
 
 /// Each of @p drag's limbs' partner across the figure (`BuildBoneMirror` on
@@ -806,14 +888,123 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) 
     if (drag.pivot && drag.holdToes)
         for (const Limb& limb : drag.limbs)
             add(ToeOf(tree, limb.end));
+    if (drag.ik && drag.ik->keysControls) {
+        add(drag.ik->goal);
+        add(drag.ik->pole);
+    }
     return nodes;
 }
+
+namespace {
+
+/// @p place, a goal for @p stage's limb, pulled in to where soft reach runs
+/// out (EDIT_MODE_LIMB_IK_DESIGN.md §4.3): `AskedReach`'s cap from the Upper,
+/// measured on the chain's own keys at @p when. Past it the hand moves no
+/// further, and a goal left there would stand ahead of the hand.
+Vector3f CappedReach(wem::Document& document, u32 model, u32 index, const PoseTime& when, const Vector3f& place) {
+    const wem::PoseStage& stage = document.models[model].poseStages[index];
+    if (stage.kind != wem::StageKind::LimbIk || stage.driven.size() != 3)
+        return place;
+    const u32 one[] = {index};
+    const StagesOff off(document, model, one);
+    const NodePose own = PoseNodes(document, model, when);
+    const Vector3f upper = OriginOf(own.frame[stage.driven[0]]);
+    const Vector3f lower = OriginOf(own.frame[stage.driven[1]]);
+    const Vector3f end = OriginOf(own.frame[stage.driven[2]]);
+    const f32 length = (lower - upper).length() + (end - lower).length();
+    const f32 cap = wem::AskedReach(length, (end - upper).length(), length);
+    const Vector3f out = place - upper;
+    return out.length() > cap ? upper + out.normalized() * cap : place;
+}
+
+/// `ApplyAutoIk` under an IK stage: the chain solved below weight 1 with the
+/// stage off, the joint grabbed sent where the drawn one goes; then above 0
+/// the goal keyed where the End goes, or the pole where the knee swings.
+bool ApplyIkHandle(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
+                   const Matrix44f& delta, u32 blendMs, bool* reached) {
+    const IkHandle& ik = *drag.ik;
+    if (ik.stage >= document.models[model].poseStages.size())
+        return false;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const wem::PoseStage stage = document.models[model].poseStages[ik.stage];
+    const u32 end = stage.driven.back();
+    const bool swivel = drag.action == AutoIkAction::Swivel && !drag.limbs.empty();
+    const u32 grabbed = swivel ? drag.limbs.front().lower : drag.tip;
+    const Vector3f step = OriginOf(delta);
+    // Both sides as they stand at the press, read before anything is written.
+    const NodePose shown = PoseNodes(document, model, drag.when);
+    const NodePose solved = PoseAtIkWeight(document, model, ik.stage, drag.when, 1.0f);
+    if (ik.keysBones) {
+        AutoIkDrag bones = drag;
+        bones.ik.reset();
+        const u32 one[] = {ik.stage};
+        const StagesOff off(document, model, one);
+        Matrix44f moved = delta;
+        if (blendMs == 0 && !bones.pivot && bones.mirrored.empty() && grabbed < tree.size()) {
+            const NodePose own = PoseNodes(document, model, drag.when);
+            moved = Matrix44f::translation(step + OriginOf(shown.frame[grabbed]) - OriginOf(own.frame[grabbed]));
+        }
+        if (!ApplyAutoIk(document, model, keys, bones, moved, blendMs, reached))
+            return false;
+    }
+    if (!ik.keysControls)
+        return true;
+    const u32 clip = keys.clip;
+    const u32 ms = drag.when.ms;
+    if (ik.part == IkPart::End || ik.part == IkPart::Goal) {
+        const Matrix44f& was = shown.frame[end];
+        const Matrix44f to = drag.pivot ? was * delta : was * Matrix44f::translation(step);
+        // The goal keeps how far it stood past its End: a limb at full stretch
+        // has it ahead of the hand.
+        const Vector3f ahead = OriginOf(solved.frame[ik.goal]) - OriginOf(solved.frame[end]);
+        const Vector3f place = CappedReach(document, model, ik.stage, drag.when, OriginOf(to) + ahead);
+        std::optional<Quaternion> turn;
+        if ((drag.pivot || drag.endOrientation) && stage.orient && wem::IkTraitsOf(stage.kind)->endTurn)
+            turn = wem::GoalRotationFromEnd(tree, ik.goal, end,
+                                            drag.endOrientation ? *drag.endOrientation : WorldRotation(to));
+        KeyControlAt(document, model, clip, ik.goal, ms, place, turn);
+        if (drag.pole && ik.pole != kNone)
+            KeyControlAt(document, model, clip, ik.pole, ms, *drag.pole, std::nullopt);
+        // Reached as the chain's own solve says it: the End within 1e-4 of
+        // the chain's length of where it was sent.
+        if (reached && !ik.keysBones) {
+            f32 length = 0.0f;
+            for (usize i = 0; i + 1 < stage.driven.size(); ++i)
+                length += (OriginOf(solved.frame[stage.driven[i + 1]]) - OriginOf(solved.frame[stage.driven[i]])).length();
+            const Vector3f landed = OriginOf(PoseNodes(document, model, drag.when).frame[end]);
+            *reached = *reached && (landed - OriginOf(to)).length() <= length * 1e-4f;
+        }
+        return true;
+    }
+    if (ik.pole == kNone)
+        return true;
+    // The pole: dragged as itself, or swung about the top-to-End line by the
+    // angle the knee swings toward the pointer, as Auto IK swings the knee.
+    const Vector3f top = OriginOf(solved.frame[stage.driven.front()]);
+    const Vector3f was = OriginOf(solved.frame[ik.pole]);
+    Vector3f place = was + step;
+    if (ik.part == IkPart::Lower) {
+        const Limb limb = wem::IkLimbOf(tree, stage);
+        const std::optional<f32> angle =
+            wem::PoleSwivel(PressOf(solved, limb), OriginOf(shown.frame[limb.lower]) + step);
+        const Vector3f line = OriginOf(solved.frame[end]) - top;
+        if (!angle || line.length() < 1e-6f)
+            return true;
+        place = top + Rotate(Quaternion::from_axis_angle(line.normalized(), *angle), was - top);
+    }
+    KeyControlAt(document, model, clip, ik.pole, ms, place, std::nullopt);
+    return true;
+}
+
+} // namespace
 
 bool ApplyAutoIk(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
                  const Matrix44f& delta, u32 blendMs, bool* reached) {
     ResetKeyDrag(document, model, keys);
     if (model >= document.models.size() || drag.action == AutoIkAction::Fk)
         return false;
+    if (drag.ik)
+        return ApplyIkHandle(document, model, keys, drag, delta, blendMs, reached);
     bool ok = true;
     if (blendMs == 0 || drag.when.clip >= document.clips.size()) {
         ok = ApplyAt(IkTarget{document, model, keys.clip, drag.when, false}, drag, delta, reached);

@@ -2,6 +2,7 @@
 
 #include "edit/sc2_effect_fields.h"
 
+#include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/native/m3_native.h>
@@ -664,6 +665,67 @@ std::vector<TrackRow> PhysicsTracks(const wem::Document& document, u32 model, u3
     return Joined(document.models[model], std::move(rows));
 }
 
+namespace {
+
+/// The IK stages @p node is a joint or a control of.
+std::vector<const wem::PoseStage*> IkStagesAt(const wem::Model& source, u32 node) {
+    std::vector<const wem::PoseStage*> out;
+    for (const wem::PoseStage& stage : source.poseStages) {
+        if (!wem::IkReady(source.nodes, stage))
+            continue;
+        const bool joint = std::find(stage.driven.begin(), stage.driven.end(), node) != stage.driven.end();
+        if (joint || wem::IkGoalOf(source.nodes, stage) == node || wem::IkPoleOf(source.nodes, stage) == node)
+            out.push_back(&stage);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<TrackRow> IkTracks(const wem::Document& document, u32 model, u32 node) {
+    std::vector<TrackRow> rows;
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return rows;
+    const wem::Model& source = document.models[model];
+    constexpr const char* kIk = "ik.title";
+    for (const wem::PoseStage* stage : IkStagesAt(source, node)) {
+        // The weight's channel stands on the chain's top (`StageWeightChannel`).
+        TrackRow weight = Row(NodeTarget(stage->driven.front(), Channel::StageWeight, wem::StageSub(stage->id)),
+                              Type::F32, "edit.constraints.weight", kIk);
+        weight.label = stage->name;
+        rows.push_back(std::move(weight));
+        const u32 goal = wem::IkGoalOf(source.nodes, *stage);
+        const u32 pole = wem::IkPoleOf(source.nodes, *stage);
+        if (goal != node) {
+            TrackRow move = Row(NodeTarget(goal, Channel::Translation), Type::F32x3, "track.position", kIk);
+            move.label = source.nodes.nodes[goal].name;
+            TrackRow turn = Row(NodeTarget(goal, Channel::Rotation), Type::Quat, "track.rotation", kIk);
+            turn.label = move.label;
+            rows.push_back(std::move(move));
+            rows.push_back(std::move(turn));
+        }
+        if (pole != wem::kInvalidNode && pole != node) {
+            TrackRow move = Row(NodeTarget(pole, Channel::Translation), Type::F32x3, "track.position", kIk);
+            move.label = source.nodes.nodes[pole].name;
+            rows.push_back(std::move(move));
+        }
+    }
+    return Joined(source, std::move(rows));
+}
+
+std::vector<u32> IkGroupNodes(const wem::Document& document, u32 model, u32 node) {
+    std::vector<u32> nodes;
+    if (model >= document.models.size() || node >= document.models[model].nodes.size())
+        return nodes;
+    const wem::Model& source = document.models[model];
+    for (const wem::PoseStage* stage : IkStagesAt(source, node))
+        for (const u32 control : {wem::IkGoalOf(source.nodes, *stage), wem::IkPoleOf(source.nodes, *stage)})
+            if (control != wem::kInvalidNode && control != node &&
+                std::find(nodes.begin(), nodes.end(), control) == nodes.end())
+                nodes.push_back(control);
+    return nodes;
+}
+
 std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
     std::vector<TrackRow> rows;
     if (model >= document.models.size())
@@ -672,8 +734,13 @@ std::vector<TrackRow> AllTracks(const wem::Document& document, u32 model) {
     const auto append = [&](std::vector<TrackRow> more) {
         rows.insert(rows.end(), more.begin(), more.end());
     };
-    for (u32 node = 0; node < source.nodes.size(); ++node)
+    for (u32 node = 0; node < source.nodes.size(); ++node) {
         append(NodeTracks(document, model, node));
+        // Each IK weight once, under the top it stands on.
+        for (TrackRow& row : IkTracks(document, model, node))
+            if (row.target.node == node && row.target.channel == Channel::StageWeight)
+                rows.push_back(std::move(row));
+    }
     for (const wem::ProfileMaterialSet& set : source.profileSets)
         for (u32 slot = 0; slot < source.materialSlots.size(); ++slot)
             append(MaterialTracks(document, model, set.profile, slot));
@@ -736,9 +803,14 @@ std::optional<TrackRow> RowOf(const wem::Document& document, u32 model, const we
         return EventTrack(document, model, target.node);
     std::vector<TrackRow> rows;
     switch (target.kind) {
-    case Kind::Node:
+    case Kind::Node: {
         rows = NodeTracks(document, model, target.node);
+        // An IK weight is listed under its top's IK group, not its own rows.
+        if (target.channel == Channel::StageWeight)
+            for (TrackRow& row : IkTracks(document, model, target.node))
+                rows.push_back(std::move(row));
         break;
+    }
     case Kind::MaterialLayer:
     case Kind::MaterialFeature:
         rows = MaterialTracks(document, model, target.material.profile, target.material.slot);

@@ -140,6 +140,9 @@ The stages run inside the program, on every frame it draws. A file for a game ho
 | *Find* | StarCraft II's models were animated in 3ds Max with IK chains. A foot or hand may hang from the root or from its goal's dummy rather than from its shin or forearm. Find reads the animations for them. Reads as a limb: it hangs two or three joints below the body. Ticked, it is rebuilt. |
 | *Rebuild* | Each ticked node is put under the bone it meets, keyed so every frame stays the same, and its limb is named. With Fit to animations on, it gets a Limb IK stage whose goal plays the animations. One undo step. |
 | *Turn the end with the goal* | On, the hand or foot takes the goal's rotation, as it stood against the goal at rest. Off, it keeps the animation's own rotation and only its place follows the goal. |
+| *Off where not keyed* | On, IK plays only where an animation keys its weight on. Off, it plays wherever nothing keys its weight, as files made before the switch do. |
+| *Chain from* | The joint the chain runs from, up to eight above its end: a clavicle above an upper arm, or a tail's root. A change refits every animation IK is on in, so the hand or foot plays as it did; the joints between may stand elsewhere. |
+| *Stiffness of each joint* | 0 bends freely; 1 keeps the angle the animation gives it. Read on chains past two bones. |
 | *Fit to Animations* *Bake to Keys* | Keys the goal (and pole) in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb's joints with what the stage plays, in each animation, and keys its weight off there so the keys play. |
 | *Keep Out of Exported Files* | Sets the rig role of the goal to IK goal and of the pole to IK pole. Undo takes it back. |
 | *Enabled* | Off, the stage does nothing and keeps its settings. |

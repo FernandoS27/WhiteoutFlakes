@@ -21,6 +21,7 @@
 #include "edit/node_limbs.h"
 #include "edit/node_pick.h"
 #include "edit/node_shapes.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/rig_edits.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_motion.h"
@@ -1040,6 +1041,13 @@ bool NodeOverlay::RunGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     const bool pivotRig = tree.rig == wem::RigConvention::PivotRelative;
     const ImVec2 plate(anchor.screen.x + 14.0f, anchor.screen.y + 14.0f);
     const f32 line = ImGui::GetTextLineHeightWithSpacing();
+    // An IK goal or pole rests where its limb does (EDIT_MODE_LIMB_IK_DESIGN.md
+    // §5.2): a rest edit of the limb moves it, and nothing else does.
+    if ((opts.tool == edit::TransformTool::Move || rotating) && drag_ == Drag::None &&
+        edit::IsIkControl(session.Document().models[session.ModelIndex()], primary)) {
+        DrawPlate(dl, i18n::tr("edit.ik_control.rest"), plate, true);
+        return false;
+    }
     if (rotating && pivotRig && drag_ == Drag::None) {
         const edit::OrientVerdict verdict = TurnVerdict(tree, session);
         if (verdict.refused) {
@@ -1487,17 +1495,22 @@ bool NodeOverlay::RunKeyGizmo(ImDrawList* dl, wem::NodeTree& tree, edit::EditSes
     if (!keyDragging_ && roll) {
         edit::AutoIkDrag drag;
         if (edit::PlanFootRoll(tree, drag, primary, roll->pivot, roll->holdToes)) {
-            for (const u32 node : edit::AutoIkNodes(tree, drag))
-                if (refusal.empty())
-                    refusal = KeyRefusalFor(session, node, edit::kTrsRotation);
+            drag.when = ctx_.app.Edit().PlayheadTime();
+            edit::AttachIkHandle(session.Document(), session.ModelIndex(), drag, primary, opts.tool);
+            refusal = AutoIkRefusal(session, drag);
             if (refusal.empty())
                 ik = drag;
         } else {
             roll.reset();
         }
     }
+    // A chain under IK takes its handle with Auto IK off too
+    // (EDIT_MODE_LIMB_IK_DESIGN.md §4.2).
+    const bool ikHandle = animating_ && !aim &&
+                          edit::TakesIkHandle(session.Document(), session.ModelIndex(), selected, primary, opts.tool,
+                                              ctx_.app.Edit().PlayheadTime());
     if (!keyDragging_ && !roll) {
-        if (AutoIkLive(session) && !aim) {
+        if ((AutoIkLive(session) || ikHandle) && !aim) {
             ik = KeyableAutoIk(session, selected, primary, ctx_.app.Edit().PlayheadTime(), &refusal);
             if (ik && ik->action == edit::AutoIkAction::Fk) {
                 ik.reset();
@@ -2218,20 +2231,34 @@ std::optional<edit::AutoIkDrag> NodeOverlay::KeyableAutoIk(const edit::EditSessi
             *why = i18n::tr("edit.auto_ik.none");
         return std::nullopt;
     }
-    // Every node the drag keys has to take the key: rotations, and a Body's
-    // translation when it moves.
-    for (const u32 node : edit::AutoIkNodes(*tree, drag)) {
-        const bool steps = !drag.turn && std::find(drag.bodies.begin(), drag.bodies.end(), node) !=
-                                             drag.bodies.end();
-        std::string refusal =
-            KeyRefusalFor(session, node, steps ? edit::kTrsTranslation : edit::kTrsRotation);
-        if (!refusal.empty()) {
-            if (why)
-                *why = std::move(refusal);
-            return std::nullopt;
-        }
+    if (std::string refusal = AutoIkRefusal(session, drag); !refusal.empty()) {
+        if (why)
+            *why = std::move(refusal);
+        return std::nullopt;
     }
     return drag;
+}
+
+std::string NodeOverlay::AutoIkRefusal(const edit::EditSession& session, const edit::AutoIkDrag& drag) const {
+    const wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return {};
+    // Every node the drag keys has to take the key: rotations, a Body's
+    // translation when it moves, and an IK goal's or pole's place and turn. A
+    // chain IK holds at weight 1 takes none of its own.
+    for (const u32 node : edit::AutoIkNodes(*tree, drag)) {
+        const bool control = drag.ik && (node == drag.ik->goal || node == drag.ik->pole);
+        if (drag.ik && !control && !drag.ik->keysBones)
+            continue;
+        const bool steps = control || (!drag.turn && std::find(drag.bodies.begin(), drag.bodies.end(), node) !=
+                                                         drag.bodies.end());
+        std::string refusal = KeyRefusalFor(session, node, steps ? edit::kTrsTranslation : edit::kTrsRotation);
+        if (refusal.empty() && control)
+            refusal = KeyRefusalFor(session, node, edit::kTrsRotation);
+        if (!refusal.empty())
+            return refusal;
+    }
+    return {};
 }
 
 bool NodeOverlay::BeginAutoIkDrag(edit::EditSession& session, std::span<const u32> nodes, u32 primary,
@@ -2249,6 +2276,7 @@ bool NodeOverlay::BeginAutoIkDrag(edit::EditSession& session, std::span<const u3
         drag.when = when;
         if (!edit::PlanFootRoll(*tree, drag, primary, roll->pivot, roll->holdToes))
             return false;
+        edit::AttachIkHandle(document, model, drag, primary, opts.tool);
     } else {
         const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(session, nodes, primary, when, nullptr);
         if (!plan || plan->action == edit::AutoIkAction::Fk)
@@ -2635,8 +2663,14 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             }
             // Auto IK: a press on a marker drags what the plan says. A node it
             // refuses is only selected, and the hover plate has already said
-            // why; one it leaves to FK gets the plain marker drag below.
-            if (reaching && !pressRemove_ && selection.Contains(hovered_)) {
+            // why; one it leaves to FK gets the plain marker drag below. A
+            // chain under IK takes its handle with Auto IK off too.
+            const bool ikHandle = animating_ && session.Gizmo().tool == edit::TransformTool::Move &&
+                                  !ctx_.app.Edit().TimelinePlaying() && selection.Contains(hovered_) &&
+                                  edit::TakesIkHandle(session.Document(), session.ModelIndex(), selection.Nodes(),
+                                                      hovered_, edit::TransformTool::Move,
+                                                      ctx_.app.Edit().PlayheadTime());
+            if ((reaching || ikHandle) && !pressRemove_ && selection.Contains(hovered_)) {
                 const std::vector<u32> nodes = selection.Nodes();
                 std::string refusal;
                 const std::optional<edit::AutoIkDrag> plan = KeyableAutoIk(
