@@ -300,6 +300,9 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     else if (options.pointer)
         pointer = ImVec2(options.pointer->x, options.pointer->y);
     const auto placePointer = [&] { ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y); };
+    // A dialog's worker (the print's Check tab) is no load, but its answer is
+    // what the shot is for.
+    const auto busy = [&] { return app.Tasks().Busy() || app.Ui().DialogWorking(); };
 
     auto& service = app.Service();
     const auto deadline = std::chrono::steady_clock::now() + kSettleTimeout;
@@ -310,7 +313,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         placePointer();
         app.Tick(0.0f);
         const u64 activity = service.AssetActivityCounter();
-        quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+        quiet = (activity == lastActivity && !busy()) ? quiet + 1 : 0;
         lastActivity = activity;
         ++frames;
     }
@@ -331,7 +334,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             placePointer();
             app.Tick(0.0f);
             const u64 activity = service.AssetActivityCounter();
-            quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+            quiet = (activity == lastActivity && !busy()) ? quiet + 1 : 0;
             lastActivity = activity;
         }
     }
@@ -351,7 +354,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 placePointer();
                 app.Tick(0.0f);
                 const u64 activity = service.AssetActivityCounter();
-                still = (activity == last && !app.Tasks().Busy()) ? still + 1 : 0;
+                still = (activity == last && !busy()) ? still + 1 : 0;
                 last = activity;
             }
         };
@@ -530,7 +533,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 placePointer();
                 app.Tick(0.0f);
                 const u64 activity = service.AssetActivityCounter();
-                quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+                quiet = (activity == lastActivity && !busy()) ? quiet + 1 : 0;
                 lastActivity = activity;
             }
         }
@@ -570,7 +573,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             placePointer();
             app.Tick(0.0f);
             const u64 activity = service.AssetActivityCounter();
-            quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+            quiet = (activity == lastActivity && !busy()) ? quiet + 1 : 0;
             lastActivity = activity;
         }
     }

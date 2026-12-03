@@ -214,6 +214,30 @@ std::string WriteAsset(gltf::Asset& asset, const fs::path& outPath, bool binary)
 
 } // namespace
 
+std::string WriteMadeDocumentAsGlb(const wem::Document& document, wem::ProfileId profile,
+                                   const std::map<u32, const tx::Texture*>& pixels, const fs::path& outPath,
+                                   wem::Diagnostics& diagnostics) {
+    const wem::GltfConverter converter;
+    wem::Result<gltf::Asset> converted = converter.toGltf(document, profile);
+    diagnostics.append(converted.diagnostics);
+    if (!converted.ok())
+        return "the glTF conversion refused; see the diagnostics";
+    gltf::Asset asset = converted.take();
+    for (gltf::Image& image : asset.images) {
+        const std::optional<u32> index = TextureBehindImage(document, image);
+        const auto found = index ? pixels.find(*index) : pixels.end();
+        if (found == pixels.end() || found->second == nullptr)
+            continue;
+        const EncodedTexture png = EncodePng(*found->second, NormalPacking::None);
+        if (!png) {
+            diagnostics.warn(wem::DiagCode::TextureUnresolved, "a picture of the GLB keeps its URI: " + png.problem);
+            continue;
+        }
+        EmbedImage(asset, image, png.bytes);
+    }
+    return WriteAsset(asset, outPath, true);
+}
+
 GltfExportReport ExportModelAsGltf(const GltfExportRequest& request) {
     GltfExportReport report;
     const ExportSubject& subject = request.subject;

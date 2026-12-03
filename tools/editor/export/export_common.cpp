@@ -51,7 +51,8 @@ namespace {
 
 std::optional<::whiteout::models::wem::Document> ConvertHere(const ExportSubject& subject,
                                                              const io::WemExportOptions& options,
-                                                             ConversionReport& report) {
+                                                             ConversionReport& report,
+                                                             std::map<u32, ::whiteout::textures::Texture>* media) {
     // Copied: the export edits its document (bakes, derives) and the held one
     // is the edit buffer or the tab's.
     if (subject.document != nullptr) {
@@ -68,6 +69,8 @@ std::optional<::whiteout::models::wem::Document> ConvertHere(const ExportSubject
         return std::nullopt;
     }
     report.formatId = exported.formatId;
+    if (media != nullptr)
+        *media = std::move(exported.media);
     // Moved, not copied: the result is ours, and a document is every mesh and
     // track the model has.
     return std::move(exported.document);
@@ -77,10 +80,11 @@ std::optional<::whiteout::models::wem::Document> ConvertHere(const ExportSubject
 
 std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report,
-    std::span<const ClipPick> clips, std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs) {
+    std::span<const ClipPick> clips, std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs,
+    std::map<u32, ::whiteout::textures::Texture>* media) {
     io::ProgressOr(subject.progress).Begin(io::ExportStage::Converting);
     std::optional<::whiteout::models::wem::Document> document;
-    const auto convert = [&] { document = ConvertHere(subject, options, report); };
+    const auto convert = [&] { document = ConvertHere(subject, options, report, media); };
     if (!subject.onHost) {
         convert();
     } else if (!subject.onHost(convert)) {

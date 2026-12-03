@@ -19,6 +19,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,9 +31,12 @@ struct ExportOutcome;
 struct ExportHooks;
 using ExportRun = std::function<ExportOutcome(const ExportHooks& hooks)>;
 
+class PrintDialog;
+
 class ExportDialogs {
 public:
     explicit ExportDialogs(UiContext& ctx);
+    ~ExportDialogs();
 
     /// Edit Mode's Save: the buffer to its `.wem` (@ref edit::EditSession::
     /// SavePath), through Save As's picker when it has none yet. False when
@@ -51,6 +55,8 @@ public:
     void ExportGltf();
     void ExportObj();
     void ExportFbx();
+    /// File ▸ Export ▸ 3D Print (print_dialog.h).
+    void ExportPrint();
     /// File ▸ Commit: an existing archive picked in the native dialog, then
     /// the model's path inside it and the export's own options.
     void CommitMdx();
@@ -65,6 +71,8 @@ public:
     /// The `--ui-shot` harness: open @p dialog's modal on a fixed target
     /// without the native picker. False for a name this does not own.
     bool OpenForShot(std::string_view dialog);
+    /// The 3D print dialog's Parts or Check run is out.
+    bool PrintWorking() const;
 
 private:
     void SaveM3();
@@ -307,6 +315,7 @@ private:
     ui::OptionsModal<FbxChoices> fbx_;
     ui::OptionsModal<M3SaveChoices> m3Save_;
     ui::OptionsModal<CommitChoices> commit_;
+    std::unique_ptr<PrintDialog> print_;
     /// Why the last Save M3 wrote nothing, so the modal can stay open and say
     /// so: a Heroes material the standard form cannot represent blocks the
     /// conversion, and that is the cue to leave the box unticked.

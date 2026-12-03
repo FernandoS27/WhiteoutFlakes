@@ -265,6 +265,10 @@ public:
     /// Not called at all for a creature or a doodad, which is why the default
     /// is "everything draws" rather than an empty set.
     void SetVisibleGeosets(std::vector<u16> skinSectionIds);
+    /// The set above, sorted; null when it was never set and everything draws.
+    const std::vector<u16>* VisibleGeosets() const noexcept {
+        return hasVisibleSet_ ? &visibleSections_ : nullptr;
+    }
 
     /// @brief Fill blank texture slots with sheets built at load time.
     ///

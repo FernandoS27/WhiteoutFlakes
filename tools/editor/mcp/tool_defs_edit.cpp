@@ -822,11 +822,16 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.description =
             "Writes the active document. The format follows the extension: .wem (the editor's own, lossless; "
             "Save goes there afterwards), .mdx / .mdl (Warcraft III, as the profile being edited), .m3, .gltf/.glb, "
-            ".fbx, .obj. Writes only inside allowed folders: the document's own, and those the user allowed. "
+            ".fbx, .obj, and .3mf / .stl (for a 3D printer: the pose on screen as one closed solid in millimetres; "
+            "these two also outside Edit Mode). "
+            "Writes only inside allowed folders: the document's own, and those the user allowed. "
             "Returns the exporter's report; run validate {domains:[\"export:wc3\"]} first. options sets the "
             "format's export options as its dialog does: .mdx {profile, generateLods, reduceKeysPercent, "
             "bakePhysics, clothDetail (0 Low, 1 Medium, 2 High, 3 Ultra, 4 a bone per particle), reduceBones (0 Low "
-            "to 3 Ultra; absent: every bone), particles, ...}, .fbx {axes, units, splitClips, frameRate, ...}, .obj, .gltf, .m3.";
+            "to 3 Ultra; absent: every bone), particles, ...}, .fbx {axes, units, splitClips, frameRate, ...}, .obj, .gltf, .m3, "
+            ".3mf / .stl {preset (0 any printer, 1 filament, 2 resin, 3 powder, 4 full-colour service), heightMm, "
+            "wallMm, unite, base, colour, atlasSize, files {threeMf, stl, glb, obj}, pose {clip, seconds} (absent: "
+            "the pose on screen), parts [{model, mesh, section, prints}] ...}.";
         t.annotations = {false, true, false, false};
         t.mutates = true;
         t.requiresUserInteraction = true;

@@ -4,6 +4,7 @@
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
 #include "edit/anim_sample.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
@@ -13,6 +14,7 @@
 #include "export/gltf_export.h"
 #include "export/fbx_export.h"
 #include "export/obj_export.h"
+#include "export/print/print_export.h"
 #include "io/file_content_provider.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -30,6 +32,7 @@
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
 #include "io/wow/wmo_model_adapter.h"
+#include "renderer/profiles/wow/m2_surface_table.h"
 #endif
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
@@ -48,6 +51,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 
@@ -665,6 +669,7 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportGltf = caps.exportWem;
     caps.exportObj = caps.exportWem;
     caps.exportFbx = caps.exportWem;
+    caps.exportPrint = caps.exportWem;
     caps.saveWem = held;
     caps.saveM3 = !held && IsM3Source(actor);
 
@@ -955,14 +960,222 @@ ExportRun ModelExportService::PrepareFbx(const std::filesystem::path& outPath, c
     };
 }
 
+ExportOutcome ModelExportService::ExportPrint(const std::filesystem::path& outPath, const PrintExportOptions& options) {
+    return PreparePrint(outPath, options)({});
+}
+
+bool ModelExportService::PrintRequestFor(const std::filesystem::path& outPath, const PrintExportOptions& options,
+                                         PrintExportRequest& request) const {
+    model::Actor* actor = playback_.FocusActor();
+    auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
+    if (!source)
+        return false;
+    request.subject = SubjectFor(*source, outPath);
+    request.subject.document = HeldDocument();
+    request.options = options;
+    request.teamColor = actor->teamColor;
+    // What is drawn: Edit Mode's profile, else Warcraft III's mode and art
+    // tier, which a model of another game does not carry and so ignores.
+    const DocumentState& state = documents_.ActiveState();
+    if (state.edit) {
+        request.profile = state.edit->DrawnProfile();
+    } else {
+        const auto& scene = service_.SceneAt(documents_.ActiveScene());
+        request.profile = service_.EffectiveRenderMode(scene) == RenderMode::SD ? wem::ProfileId::Wc3Classic
+                          : service_.EffectiveArtTier(scene) == Wc3ArtTier::Definitive
+                              ? wem::ProfileId::Wc3Definitive
+                              : wem::ProfileId::Wc3Reforged;
+    }
+    // The geosets the viewport hides, as sections: through the drawn file's
+    // map in Edit Mode; an `.mdx` imports geoset g as mesh g.
+    for (const i32 geoset : state.hiddenGeosets) {
+        const usize before = request.viewHidden.size();
+        if (state.edit && state.drawn) {
+            const auto& parts = state.drawn->Parts();
+            const auto& sections = state.drawn->PartSections();
+            for (u32 m = 0; m < parts.size() && m < sections.size(); ++m)
+                for (usize k = 0; k < parts[m].size() && k < sections[m].size(); ++k)
+                    if (static_cast<i32>(parts[m][k]) == geoset && sections[m][k] != wem::kInvalidIndex)
+                        request.viewHidden.push_back({state.edit->ModelIndex(), m, sections[m][k]});
+        } else if (geoset >= 0 && dynamic_cast<const io::MdxModelAdapter*>(source)) {
+            request.viewHidden.push_back({0, static_cast<u32>(geoset), 0});
+        }
+#if WDX_ENABLE_M2
+        // A skin profile's submesh: the converter makes a mesh of each profile
+        // and a section of each submesh, in order.
+        else if (geoset >= 0 && dynamic_cast<const io::M2ModelAdapter*>(source)) {
+            constexpr i32 stride = renderer::profiles::wow::kM2LodGeosetStride;
+            request.viewHiddenNative.push_back(
+                {"m2SkinProfile", geoset / stride, static_cast<u32>(geoset % stride)});
+            continue;
+        }
+#endif
+        if (request.viewHidden.size() == before)
+            ++request.viewHiddenUnmapped;
+    }
+    GatherPrintChildren(*actor, options, request);
+    return true;
+}
+
+void ModelExportService::GatherPrintChildren(const model::Actor& actor, const PrintExportOptions& options,
+                                             PrintExportRequest& request) const {
+    // A hung model is where the screen draws it, so it prints with the
+    // screen's pose alone (§5).
+    const std::optional<ExportPose> onScreen = CurrentPose();
+    const bool screenPose = options.pose ? onScreen && options.pose->clip == onScreen->clip &&
+                                               std::abs(options.pose->seconds - onScreen->seconds) < 0.0005f
+                                         : !onScreen; // a model that plays nothing
+    std::vector<std::string> skinned;
+    std::vector<std::string> offPose;
+#if WDX_ENABLE_M2
+    // A map object's document carries its doodads already.
+    if (dynamic_cast<const io::WmoModelAdapter*>(actor.animation.Source().get()))
+        return;
+#endif
+    const Matrix44f toFocus = Matrix44f::inverse(actor.ScaledWorldTransform());
+    for (const u32 handle : actor.children) {
+        const model::Actor* child = service_.Scene().Actors().Find(handle);
+        // Particles and events spawn children too; a print keeps the hung ones.
+        if (!child || (child->role != model::ActorRole::Attachment && child->role != model::ActorRole::Skinned))
+            continue;
+        auto* source = dynamic_cast<renderer::model::IModelSource*>(child->animation.Source().get());
+        if (!source || !io::CanExportModelToWem(*source))
+            continue;
+        const bool slotted = child->spawnSlotIndex >= 0 &&
+                             child->spawnSlotIndex < static_cast<i32>(actor.attachmentSlots.size());
+        if (child->parentVisibility <= 0.0f ||
+            (slotted && !actor.attachmentSlots[static_cast<usize>(child->spawnSlotIndex)].wasVisible))
+            continue; // not drawn now
+        // The stem of the game path the slot names, whatever its separators.
+        std::string name;
+        if (slotted) {
+            const std::string& path = actor.attachmentSlots[static_cast<usize>(child->spawnSlotIndex)].config.modelPath;
+            const usize slash = path.find_last_of("/\\");
+            name = path.substr(slash == std::string::npos ? 0 : slash + 1);
+            name = name.substr(0, name.find_last_of('.'));
+        }
+        if (name.empty())
+            name = "attached model " + std::to_string(request.children.size() + 1);
+        if (child->role == model::ActorRole::Skinned) {
+            skinned.push_back(name);
+            continue;
+        }
+        PrintChild out;
+#if WDX_ENABLE_D3
+        // An actor the focus spawned: its converted document carries it too.
+        if (const auto* d3 = dynamic_cast<const io::D3ModelAdapter*>(source); d3 && d3->SourceActor())
+            out.asset = {static_cast<u32>(::whiteout::sno::d3::native::Group::Actor),
+                         static_cast<u32>(d3->SourceActor()->dwSnoId), {}};
+#endif
+        if (!screenPose && out.asset.empty()) {
+            offPose.push_back(name);
+            continue;
+        }
+        out.hung = screenPose;
+        out.subject = SubjectFor(*source, {});
+        out.subject.modelName = name;
+        out.subject.sourceOwner = child->animation.Source();
+        out.frame = child->ScaledWorldTransform() * toFocus;
+        out.teamColor = child->teamColor;
+        const i32 sequence = child->animation.ActiveSequenceIndex();
+        const std::vector<SequenceInfo> sequences = child->animation.Sequences();
+        if (out.hung && sequence >= 0 && sequence < static_cast<i32>(sequences.size())) {
+            const SequenceInfo& info = sequences[static_cast<usize>(sequence)];
+            const i32 ms = std::max(child->animation.TimeMs() - info.startMs, 0);
+            const i32 world = child->globalClockMs ? *child->globalClockMs
+                                                   : service_.Scene().GetAnimationTime() -
+                                                         child->animation.BirthTimeMs();
+            out.pose = ExportPose{info.name, static_cast<f32>(ms) / 1000.0f,
+                                  static_cast<f32>(std::max(world, 0)) / 1000.0f};
+        }
+        request.children.push_back(std::move(out));
+    }
+    // One line a reason, a few names in it.
+    const auto note = [&](const std::vector<std::string>& names, const char* why) {
+        if (names.empty())
+            return;
+        std::string line;
+        for (usize i = 0; i < names.size() && i < 3; ++i)
+            line += (i == 0 ? "'" : ", '") + names[i] + "'";
+        if (names.size() > 3)
+            line += " and " + std::to_string(names.size() - 3) + " more";
+        request.childrenLeftOut.push_back(line + (names.size() == 1 ? " is" : " are") + " left out: " + why);
+    };
+    note(skinned, "worn on the model's skeleton, which a print does not pose them on yet");
+    note(offPose, "a hung model prints with the pose on screen alone");
+}
+
+ExportRun ModelExportService::PreparePrintDry(const PrintExportOptions& options,
+                                              std::shared_ptr<PrintExportReport> out, bool partsOnly) {
+    PrintExportRequest request;
+    if (!PrintRequestFor({}, options, request))
+        return RefusedRun("no model on screen");
+    request.write = false;
+    request.partsOnly = partsOnly;
+    return [request, out = std::move(out)](const ExportHooks& hooks) mutable {
+        request.subject.progress = hooks.progress;
+        request.subject.onHost = hooks.onHost;
+        for (PrintChild& child : request.children)
+            child.subject.onHost = hooks.onHost;
+        *out = ExportModelForPrint(request);
+        ExportOutcome outcome;
+        outcome.ok = out->ok;
+        outcome.error = out->error;
+        return outcome;
+    };
+}
+
+ExportRun ModelExportService::PreparePrint(const std::filesystem::path& outPath, const PrintExportOptions& options) {
+    PrintExportRequest request;
+    if (!PrintRequestFor(outPath, options, request))
+        return RefusedRun("no model on screen");
+    return [request](const ExportHooks& hooks) mutable {
+        request.subject.progress = hooks.progress;
+        request.subject.onHost = hooks.onHost;
+        for (PrintChild& child : request.children)
+            child.subject.onHost = hooks.onHost;
+        const PrintExportReport report = ExportModelForPrint(request);
+        ExportOutcome outcome;
+        Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+        if (!report.ok) {
+            outcome.error = report.error;
+            return outcome;
+        }
+        outcome.ok = true;
+        outcome.summary.push_back(Format("Saved 3D print (%s, %s profile, %s, %.1f x %.1f x %.1f mm, %u triangles)",
+                                         report.formatId.c_str(), wem::Profile(report.profile).displayName,
+                                         report.pose.c_str(), report.sizeMm.x, report.sizeMm.y, report.sizeMm.z,
+                                         report.check.triangles));
+        for (const std::filesystem::path& written : report.written)
+            outcome.summary.push_back("  " + io::PathToUtf8(written));
+        for (std::string& line : DescribePrintLevel(report, request.options))
+            outcome.summary.push_back(std::move(line));
+        // The print's own findings, which a long conversion report would bury.
+        const auto all = report.diagnostics.all();
+        for (std::size_t i = report.conversionDiagnostics; i < all.size(); ++i) {
+            const wem::Severity severity = all[i].severity;
+            const char* label = severity == wem::Severity::Info      ? "Note    "
+                                : severity == wem::Severity::Warning ? "Warning "
+                                                                     : "Error   ";
+            outcome.summary.push_back(label + all[i].message);
+        }
+        return outcome;
+    };
+}
+
 std::optional<ExportPose> ModelExportService::CurrentPose() const {
     const DocumentState& state = documents_.ActiveState();
+    std::vector<std::string> silenced;
+    for (const i32 sequence : state.silencedGlobals)
+        if (sequence >= 0 && sequence < static_cast<i32>(state.sequenceNames.size()))
+            silenced.push_back(state.sequenceNames[static_cast<usize>(sequence)]);
     if (state.edit) {
         const edit::PoseTime when = edit_.PlayheadTime();
         const wem::Document& document = state.edit->Document();
         if (when.clip >= document.clips.size())
             return std::nullopt;
-        return ExportPose{document.clips[when.clip].name, static_cast<f32>(when.ms) / 1000.0f};
+        return ExportPose{document.clips[when.clip].name, static_cast<f32>(when.ms) / 1000.0f,
+                          static_cast<f32>(std::max(when.globalMs, 0)) / 1000.0f, std::move(silenced)};
     }
     const model::Actor* actor = playback_.FocusActor();
     if (!actor)
@@ -973,7 +1186,11 @@ std::optional<ExportPose> ModelExportService::CurrentPose() const {
         return std::nullopt;
     const SequenceInfo& info = sequences[static_cast<usize>(sequence)];
     const i32 ms = std::max(actor->animation.TimeMs() - info.startMs, 0);
-    return ExportPose{info.name, static_cast<f32>(ms) / 1000.0f};
+    // The clock the actor's global loops play on, as the edit playhead reads it.
+    const i32 world = actor->globalClockMs ? *actor->globalClockMs
+                                           : service_.Scene().GetAnimationTime() - actor->animation.BirthTimeMs();
+    return ExportPose{info.name, static_cast<f32>(ms) / 1000.0f, static_cast<f32>(std::max(world, 0)) / 1000.0f,
+                      std::move(silenced)};
 }
 
 bool ModelExportService::SaveAsMdx(const std::string& outPath, bool hiveDialect, bool exportTextures,

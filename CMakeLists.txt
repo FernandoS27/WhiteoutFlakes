@@ -2221,6 +2221,22 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/interchange_export.cpp
     tools/editor/export/fbx_export.cpp
     tools/editor/export/obj_export.cpp
+    # "Export ▸ 3D Print": the posed model as one closed solid, its stages over a draft
+    # (PRINT_EXPORT_DESIGN.md §4).
+    tools/editor/export/print/print_export.cpp
+    tools/editor/export/print/print_gather.cpp
+    tools/editor/export/print/print_pose.cpp
+    tools/editor/export/print/print_size.cpp
+    tools/editor/export/print/print_cut.cpp
+    tools/editor/export/print/print_shells.cpp
+    tools/editor/export/print/print_place.cpp
+    tools/editor/export/print/print_check.cpp
+    tools/editor/export/print/print_deliver.cpp
+    tools/editor/export/print/print_write.cpp
+    tools/editor/export/print/print_colour.cpp
+    tools/editor/export/print/print_paint.cpp
+    tools/editor/export/print/print_atlas.cpp
+    tools/editor/export/print/print_thumbnail.cpp
     # The Warcraft III -> StarCraft II game conventions that ride that export.
     tools/editor/export/wc3_to_sc2_export.cpp
     tools/editor/export/wc3_attachment_names.cpp
@@ -3023,6 +3039,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/settings_general_pages.cpp
     tools/editor/ui/settings_io_page.cpp
     tools/editor/ui/export_dialogs.cpp
+    tools/editor/ui/print_dialog.cpp
     tools/editor/ui/open_dialog.cpp
     tools/editor/ui/new_model_dialog.cpp
     tools/editor/ui/widgets.cpp

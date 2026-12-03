@@ -452,6 +452,155 @@ constexpr std::array kOptions = {
         "write no Pr / Pm PBR extension statements", ROW_CLEAR(convert.obj.pbrExtension)},
     Option{"--export-obj-no-textures", "", "", Group::Conversion, "",
         "write the material references only", ROW_CLEAR(convert.obj.textures)},
+    Option{"--export-3mf", "", "s", Group::Conversion, "<out.3mf>",
+        "write it posed as one closed solid for a 3D printer, in millimetres, and exit (--print-* rows)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.convert.printPath = Path(v[0]);
+            o.convert.print.files.threeMf = true;
+            o.convert.print.files.stl = false;
+            return Status{};
+        }},
+    Option{"--export-stl", "", "s", Group::Conversion, "<out.stl>",
+        "the same as binary STL, in millimetres, and exit",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.convert.printPath = Path(v[0]);
+            o.convert.print.files.threeMf = false;
+            o.convert.print.files.stl = true;
+            return Status{};
+        }},
+    Option{"--print-for", "", "s", Group::Conversion, "<any|filament|resin|powder|colour>",
+        "who the print is for: sets the minimum wall (any 1.0 mm, filament 1.2, resin 0.6, powder 1.0, colour 2.0)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            for (u8 i = 0; i < static_cast<u8>(PrintFor::Count); ++i) {
+                if (v[0] == ToString(static_cast<PrintFor>(i))) {
+                    const PrintFiles files = o.convert.print.files;
+                    ApplyPrintPreset(o.convert.print, static_cast<PrintFor>(i));
+                    o.convert.print.files = files; // the command line names its own files
+                    return Status{};
+                }
+            }
+            return Fail(1, "Unknown printer: " + v[0] + " (any | filament | resin | powder | colour)\n");
+        }},
+    Option{"--print-pose", "", "s", Group::Conversion, "<clip>@<seconds>",
+        "the pose to print, at a clip time instead of the bind pose; global loops at the same time",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::size_t at = v[0].rfind('@');
+            if (at == std::string::npos || at == 0)
+                return Fail(1, "Expected <clip>@<seconds>, got " + v[0] + "\n");
+            const f32 seconds = Float(v[0].substr(at + 1));
+            o.convert.print.pose = ExportPose{v[0].substr(0, at), seconds, seconds};
+            return Status{};
+        }},
+    Option{"--print-height", "", "s", Group::Conversion, "<mm>", "the printed height (100)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (!IsFloat(v[0]) || Float(v[0]) <= 0.0f)
+                return Fail(1, "Expected a height in millimetres, got " + v[0] + "\n");
+            o.convert.print.heightMm = Float(v[0]);
+            return Status{};
+        }},
+    Option{"--print-wall", "", "s", Group::Conversion, "<mm>", "the minimum wall a sheet is thickened to (1.0)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (!IsFloat(v[0]) || Float(v[0]) <= 0.0f)
+                return Fail(1, "Expected a wall in millimetres, got " + v[0] + "\n");
+            o.convert.print.wallMm = Float(v[0]);
+            return Status{};
+        }},
+    Option{"--print-solid", "", "s", Group::Conversion, "<shells|remesh>",
+        "keep the modelled surface (default) or rebuild it as one skin",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            for (u8 i = 0; i < static_cast<u8>(PrintSolid::Count); ++i) {
+                if (v[0] == ToString(static_cast<PrintSolid>(i))) {
+                    o.convert.print.solid = static_cast<PrintSolid>(i);
+                    return Status{};
+                }
+            }
+            return Fail(1, "Unknown solid: " + v[0] + " (shells | remesh)\n");
+        }},
+    Option{"--print-no-unite", "", "", Group::Conversion, "", "leave the shells overlapping as modelled",
+        ROW_CLEAR(convert.print.unite)},
+    Option{"--print-exact-outline", "", "", Group::Conversion, "",
+        "cut keyed and blended parts along their picture exactly, not smoothed to the wall",
+        ROW_FLAG(convert.print.exactOutline)},
+    Option{"--print-colour", "", "s", Group::Conversion, "<texture|vertex|filaments|bodies|none>",
+        "how colour reaches the 3MF (texture)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            for (u8 i = 0; i < static_cast<u8>(PrintDelivery::Count); ++i) {
+                if (v[0] == ToString(static_cast<PrintDelivery>(i))) {
+                    o.convert.print.colour = static_cast<PrintDelivery>(i);
+                    return Status{};
+                }
+            }
+            return Fail(1, "Unknown colour delivery: " + v[0] + " (texture | vertex | filaments | bodies | none)\n");
+        }},
+    Option{"--print-filaments", "", "s", Group::Conversion, "<n>", "filaments delivery: how many colours (4, up to 16)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const i32 n = std::atoi(v[0].c_str());
+            if (n < 1 || n > 16)
+                return Fail(1, "Expected 1 to 16 filaments, got " + v[0] + "\n");
+            o.convert.print.filaments = static_cast<u32>(n);
+            return Status{};
+        }},
+    Option{"--print-filament-colours", "", "s", Group::Conversion, "<#RRGGBB,...>",
+        "filaments delivery: your filaments' colours; each face takes the nearest",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.convert.print.filamentColours.clear();
+            std::size_t from = 0;
+            while (from <= v[0].size()) {
+                const std::size_t comma = std::min(v[0].find(',', from), v[0].size());
+                if (comma > from)
+                    o.convert.print.filamentColours.push_back(v[0].substr(from, comma - from));
+                from = comma + 1;
+            }
+            return Status{};
+        }},
+    Option{"--print-team-filament", "", "", Group::Conversion, "",
+        "filaments delivery: the team colour's faces take a filament of their own",
+        ROW_FLAG(convert.print.teamFilament)},
+    Option{"--print-slicer-paint", "", "", Group::Conversion, "",
+        "filaments delivery: also write PrusaSlicer's and Bambu Studio's face paint",
+        ROW_FLAG(convert.print.slicerPaint)},
+    Option{"--print-colour-detail", "", "s", Group::Conversion, "<mm>",
+        "vertex colours delivery: no edge longer than this where the colour varies (0.4)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (!IsFloat(v[0]) || Float(v[0]) <= 0.0f)
+                return Fail(1, "Expected a length in millimetres, got " + v[0] + "\n");
+            o.convert.print.colourDetailMm = Float(v[0]);
+            return Status{};
+        }},
+    Option{"--print-base", "", "s", Group::Conversion, "<none|round|square>", "a base under the feet (none)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            for (u8 i = 0; i < static_cast<u8>(PrintBase::Count); ++i) {
+                if (v[0] == ToString(static_cast<PrintBase>(i))) {
+                    o.convert.print.base = static_cast<PrintBase>(i);
+                    return Status{};
+                }
+            }
+            return Fail(1, "Unknown base: " + v[0] + " (none | round | square)\n");
+        }},
+    Option{"--print-also", "", "s", Group::Conversion, "<3mf,stl,glb,obj,ply>",
+        "the files written beside the one named, sharing its name",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            std::size_t from = 0;
+            while (from <= v[0].size()) {
+                const std::size_t comma = std::min(v[0].find(',', from), v[0].size());
+                const std::string name = v[0].substr(from, comma - from);
+                PrintFiles& files = o.convert.print.files;
+                if (name == "3mf")
+                    files.threeMf = true;
+                else if (name == "stl")
+                    files.stl = true;
+                else if (name == "glb")
+                    files.glb = true;
+                else if (name == "obj")
+                    files.obj = true;
+                else if (name == "ply")
+                    files.ply = true;
+                else if (!name.empty())
+                    return Fail(1, "Unknown file: " + name + " (3mf, stl, glb, obj, ply)\n");
+                from = comma + 1;
+            }
+            return Status{};
+        }},
     Option{"--export-fbx", "", "s", Group::Conversion, "<out.fbx>",
         "write it as Autodesk FBX, skeleton, skin and every clip a take, and exit "
         "(textures beside it as PNG)",
@@ -503,7 +652,7 @@ constexpr std::array kOptions = {
         "the soft bodies' clips",
         [](CliOptions& o, Values, std::vector<std::string>&) {
             o.convert.mdx.bakePhysics = o.convert.gltf.bakePhysics = o.convert.obj.bakePhysics =
-                o.convert.fbx.bakePhysics = o.convert.m3.bakePhysics = true;
+                o.convert.fbx.bakePhysics = o.convert.m3.bakePhysics = o.convert.print.bakePhysics = true;
             return Status{};
         }},
     Option{"--export-cloth-detail", "", "s", Group::Conversion, "<low|medium|high|ultra|full>",
@@ -1106,6 +1255,8 @@ RunMode SelectRunMode(const CliOptions& o) {
         return RunMode::ExportObj;
     if (!o.convert.fbxPath.empty())
         return RunMode::ExportFbx;
+    if (!o.convert.printPath.empty())
+        return RunMode::ExportPrint;
     if (!o.convert.saveM3Path.empty())
         return RunMode::SaveM3;
     if (!o.convert.saveMdxPath.empty())

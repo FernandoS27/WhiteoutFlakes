@@ -151,6 +151,10 @@ struct MaterialTable {
     u32 glowing = 0;
 };
 
+/// A section's glow strength in millionths: Diablo II Resurrected emits
+/// `albedo * (1 - orm.a) * strength` (d2r_standard.slang).
+constexpr const char* kGlowPpm = "glowPpm";
+
 u32 TextureFor(i32 index, wem::ColorSpace space, const std::vector<renderer::model::TextureData>& textures,
                MaterialTable& table, wem::Document& document) {
     if (index < 0 || static_cast<usize>(index) >= textures.size())
@@ -556,14 +560,20 @@ bool ExportD2rToWem(D2rModelAdapter& adapter, wem::Document& out, wem::Diagnosti
             continue;
         const u32 slot = SlotFor(adapter, g, *surface, textures, materials, model, document);
         if (!BuildMesh(adapter, g, meshes[g], skins[g], newIndex, slot, model.materialSlots[slot], model,
-                       diagnostics))
+                       diagnostics)) {
             diagnostics.warn(wem::DiagCode::Unspecified, "geoset " + std::to_string(g) + " has no triangles to export");
+        } else if (surface->emissive > 0.0f) {
+            // The glow's strength, which no PBR slot holds: the section keeps
+            // it, and an export that writes pictures bakes the glow from it.
+            for (wem::MeshSection& section : model.meshes.back().sections)
+                section.native.set(kGlowPpm, std::llround(static_cast<f64>(surface->emissive) * 1e6));
+        }
     }
     if (materials.glowing != 0)
         diagnostics.info(wem::DiagCode::FeatureDropped,
                          std::to_string(materials.glowing) +
                              " material(s) glow where the ORM's alpha is dark, which no PBR slot holds; "
-                             "their emission is left out");
+                             "each section keeps the strength, and the picture exports bake the glow");
     model.profileSets.push_back(std::move(materials.set));
 
     wem::ResetExtent(model.bounds);

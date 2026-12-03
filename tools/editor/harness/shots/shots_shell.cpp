@@ -324,7 +324,16 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return OpenLayoutForShot(panel);
     if (panel == "dialog-wem")
         return openDialog_.OpenForShot();
+    if (panel == "dialog-print-hidden") {
+        // Geoset 0 hidden in the view: its part is listed as such, unticked.
+        app.Documents().ActiveState().hiddenGeosets = {0};
+        return exportDialogs_.OpenForShot("dialog-print-parts");
+    }
     return exportDialogs_.OpenForShot(panel);
+}
+
+bool ViewerUI::DialogWorking() const {
+    return exportDialogs_.PrintWorking();
 }
 
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {
@@ -482,6 +491,12 @@ constexpr ShotInstance kRows[] = {
     {.name = "dialog-gltf"},
     {.name = "dialog-obj"},
     {.name = "dialog-fbx"},
+    // Export for 3D Printing, a tab each; Parts lists them on a worker first.
+    {.name = "dialog-print", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},
+    {.name = "dialog-print-colour", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},
+    {.name = "dialog-print-parts", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},
+    {.name = "dialog-print-hidden", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},
+    {.name = "dialog-print-check", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},
 
     // `-clips` opens a dialog on its Animations tab, which only clips that carry
     // WoW's animation ids fill: the human from the storage.

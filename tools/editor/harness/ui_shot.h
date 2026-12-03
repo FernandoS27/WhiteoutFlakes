@@ -34,7 +34,9 @@
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
-// dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-commit-mdx, dialog-commit-m3
+// dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-print[-colour|-parts|-check] (Export for
+// 3D Printing, on a tab; -hidden: Parts with geoset 0 hidden in the view),
+// dialog-commit-mdx, dialog-commit-m3
 // (File > Commit on a map / an SC2Map that is never read: the model path, the
 // import list line and the export's own rows), edit-view-camera (after Create
 // Camera From View), edit-<workspace>-view, -shading and -show (the bar's

@@ -16,11 +16,16 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+namespace whiteout::textures {
+struct Texture;
+}
 
 namespace whiteout::flakes {
 
@@ -115,7 +120,8 @@ std::string WriteModelFile(const std::filesystem::path& path,
 std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     const ExportSubject& subject, const io::WemExportOptions& options, ConversionReport& report,
     std::span<const ClipPick> clips = {},
-    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs = nullptr);
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>>* runs = nullptr,
+    std::map<u32, ::whiteout::textures::Texture>* media = nullptr);
 
 /// @p document's clips as the export dialog's Animations tab leaves them,
 /// before anything bakes them: each left out removed, with the rows and test

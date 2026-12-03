@@ -3,6 +3,7 @@
 #include "texture_bakes.h"
 
 #include "io/d3/d3_types.h"
+#include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/mesh.h>
@@ -67,6 +68,33 @@ tx::Texture BakeGlowProduct(const tx::Texture& albedo, const tx::Texture& glow, 
             for (int c = 0; c < 3; ++c)
                 dst[p + c] = static_cast<u8>(std::clamp(src[p + c] * g[c] + 0.5f, 0.0f, 255.0f));
             dst[p + 3] = 255;
+        }
+    }
+    return out;
+}
+
+/// `lerp(albedo, ramp(mask.x, row), mask.z)` at the albedo's size: the actor
+/// programs sample the mask at the diffuse's coordinate, and the ramp's rows
+/// are a palette, read at a row's centre and never between two.
+tx::Texture BakeDyed(const tx::Texture& albedo, const tx::Texture& mask, const tx::Texture& ramp, f32 row,
+                     bool wrapU, bool wrapV) {
+    const u32 w = albedo.width();
+    const u32 h = albedo.height();
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h);
+    const std::span<const u8> src = albedo.mipData(0);
+    const std::span<u8> dst = out.mipData(0);
+    for (u32 y = 0; y < h; ++y) {
+        const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(h);
+        for (u32 x = 0; x < w; ++x) {
+            const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(w);
+            const std::array<f32, 4> m = SampleBilinear(mask, Vector2f{u, v}, wrapU, wrapV);
+            const std::array<f32, 4> r = SampleBilinear(ramp, Vector2f{m[0], row}, false, false);
+            const std::size_t p = (static_cast<std::size_t>(y) * w + x) * 4;
+            for (int c = 0; c < 3; ++c) {
+                const f32 base = src[p + c];
+                dst[p + c] = static_cast<u8>(std::clamp(base + (r[c] * 255.0f - base) * m[2] + 0.5f, 0.0f, 255.0f));
+            }
+            dst[p + 3] = src[p + 3];
         }
     }
     return out;
@@ -264,6 +292,102 @@ void BakeD3Glow(wem::Document& document, io::IContentProvider* provider,
                 wem::TextureInput input = *glow;
                 input.texture = index;
                 body->set(wem::LegacySlot::Emissive, input);
+            }
+        }
+    }
+}
+
+void BakeD3Dyes(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
+                wem::Diagnostics& diagnostics) {
+    if (provider == nullptr)
+        return;
+    constexpr i32 kHeroTintType = 54;
+    // Dye 0 is undyed, 1 hidden; 2..22 are the ramp's 21 rows.
+    constexpr i64 kFirstDye = 2;
+    constexpr i64 kRows = 21;
+    std::optional<std::optional<tx::Texture>> ramp; // read at the first dyed piece
+    std::map<std::tuple<u32, i32, i64>, u32> made;   // (albedo, mask, dye) -> the bake
+    for (wem::Model& model : document.models) {
+        wem::ProfileMaterialSet* set = model.setFor(wem::ProfileId::Diablo3);
+        if (set == nullptr)
+            continue;
+        std::map<std::pair<u32, i64>, u32> dyedSlot; // (slot, dye) -> the slot its pieces take
+        for (wem::Mesh& mesh : model.meshes) {
+            for (wem::MeshSection& section : mesh.sections) {
+                const i64 dye = section.native.value("dye", 0);
+                if (dye < kFirstDye || dye >= kFirstDye + kRows)
+                    continue;
+                const u32 slot = section.materialSlot;
+                if (const auto hit = dyedSlot.find({slot, dye}); hit != dyedSlot.end()) {
+                    section.materialSlot = hit->second;
+                    continue;
+                }
+                if (slot >= set->slotBindings.size() || !set->slotBindings[slot].bound(set->defaultLook))
+                    continue;
+                const wem::Material& material = set->materials[set->slotBindings[slot].byLook[set->defaultLook]];
+                const wem::native::D3Material* d3 = D3NativeOf(material);
+                const wem::LegacyDeferredBody* body = material.Common().legacy();
+                const wem::TextureInput* albedo = body != nullptr ? body->find(wem::LegacySlot::Diffuse) : nullptr;
+                if (d3 == nullptr || albedo == nullptr || !albedo->hasTexture() ||
+                    albedo->texture >= document.textures.size())
+                    continue;
+                const auto mask = std::find_if(d3->uber.textures.begin(), d3->uber.textures.end(),
+                                               [](const wem::native::D3TextureEntry& entry) {
+                                                   return entry.type == kHeroTintType && entry.texture.id >= 0;
+                                               });
+                if (mask == d3->uber.textures.end())
+                    continue;
+                if (!ramp) {
+                    wem::TextureRef ref;
+                    if (const u32 id = provider->FileIdForPath("Base/Textures/dye_ramp.tex"))
+                        ref.key = wem::TextureFileDataId{id};
+                    else
+                        ref.path = "Textures/dye_ramp.tex";
+                    ramp = DecodeRgba8(*provider, ref);
+                    if (!*ramp)
+                        diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                         "the dye ramp did not read; dyed pieces cross undyed");
+                }
+                if (!*ramp)
+                    continue;
+                const std::tuple<u32, i32, i64> key{albedo->texture, mask->texture.id, dye};
+                u32 index = 0;
+                if (const auto hit = made.find(key); hit != made.end()) {
+                    index = hit->second;
+                } else {
+                    wem::TextureRef maskRef;
+                    maskRef.key = wem::TextureSnoId{static_cast<u32>(mask->texture.group),
+                                                    static_cast<u32>(mask->texture.id)};
+                    const std::optional<tx::Texture> a = DecodeRgba8(*provider, document.textures[albedo->texture]);
+                    const std::optional<tx::Texture> m = DecodeRgba8(*provider, maskRef);
+                    if (!a || !m) {
+                        diagnostics.info(wem::DiagCode::TextureUnresolved,
+                                         material.name + ": the dye mask or its albedo did not decode; the "
+                                                         "piece crosses undyed");
+                        continue;
+                    }
+                    const f32 row = (static_cast<f32>(dye - kFirstDye) + 0.5f) / static_cast<f32>(kRows);
+                    index = AddBakedTexture(document, baked,
+                                            BakeStem(document, albedo->texture) + "_dye" + std::to_string(dye),
+                                            BakeDyed(*a, *m, **ramp, row, albedo->wrapU == wem::WrapMode::Repeat,
+                                                     albedo->wrapV == wem::WrapMode::Repeat),
+                                            {tx::TextureKind::Diffuse, tx::TextureKind::AlphaMask, true});
+                    made.emplace(key, index);
+                }
+                wem::Material dyed = material;
+                wem::TextureInput input = *albedo;
+                input.texture = index;
+                // `InitCommon`, as the glow bake: the bake restates the block.
+                dyed.InitCommon().legacy()->set(wem::LegacySlot::Diffuse, input);
+                const u32 own = model.addSlot(model.materialSlots[slot] + " dye " + std::to_string(dye));
+                for (wem::ProfileMaterialSet& each : model.profileSets) {
+                    each.resizeBindings(model.materialSlots.size());
+                    each.slotBindings[own] = each.slotBindings[slot];
+                }
+                set->materials.push_back(std::move(dyed));
+                set->slotBindings[own].byLook[set->defaultLook] = static_cast<u32>(set->materials.size() - 1);
+                dyedSlot.emplace(std::pair<u32, i64>{slot, dye}, own);
+                section.materialSlot = own;
             }
         }
     }

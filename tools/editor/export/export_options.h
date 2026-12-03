@@ -248,11 +248,18 @@ struct GltfExportOptions {
 struct ExportPose {
     std::string clip;
     f32 seconds = 0.0f;
+    /// The world clock the model's global loops read; negative leaves them at
+    /// rest. Only the print export reads it so far.
+    f32 worldSeconds = -1.0f;
+    /// The global loops the viewer's user switched off, by clip name.
+    std::vector<std::string> silencedGlobals;
 
     template <class V>
     void reflect(V& v) {
         v.field("clip", clip);
         v.field("seconds", seconds);
+        v.field("worldSeconds", worldSeconds);
+        v.field("silencedGlobals", silencedGlobals);
     }
 };
 
@@ -285,6 +292,178 @@ struct ObjExportOptions {
         v.field("bakePhysics", bakePhysics);
     }
 };
+
+/// Who the print is for: fills the minimum wall and ticks the files
+/// (PRINT_EXPORT_DESIGN §10). Both stay the user's to change.
+enum class PrintFor : u8 { Any, Filament, Resin, Powder, Colour, Count };
+/// How the surface is made a solid (§9).
+enum class PrintSolid : u8 { Shells, Remesh, Count };
+/// How colour reaches the file (§11).
+enum class PrintDelivery : u8 { Texture, VertexColours, Filaments, Bodies, None, Count };
+enum class PrintBase : u8 { None, Round, Square, Count };
+/// An open part's rule (§9 step 6), as the Parts tab sets it.
+enum class PrintOpenRule : u8 { Auto, Fill, Thicken, Count };
+
+inline const char* ToString(PrintFor value) {
+    constexpr const char* kNames[] = {"any", "filament", "resin", "powder", "colour"};
+    return value < PrintFor::Count ? kNames[static_cast<u8>(value)] : "?";
+}
+inline const char* ToString(PrintSolid value) {
+    constexpr const char* kNames[] = {"shells", "remesh"};
+    return value < PrintSolid::Count ? kNames[static_cast<u8>(value)] : "?";
+}
+inline const char* ToString(PrintDelivery value) {
+    constexpr const char* kNames[] = {"texture", "vertex", "filaments", "bodies", "none"};
+    return value < PrintDelivery::Count ? kNames[static_cast<u8>(value)] : "?";
+}
+inline const char* ToString(PrintBase value) {
+    constexpr const char* kNames[] = {"none", "round", "square"};
+    return value < PrintBase::Count ? kNames[static_cast<u8>(value)] : "?";
+}
+inline const char* ToString(PrintOpenRule value) {
+    constexpr const char* kNames[] = {"auto", "fill", "thicken"};
+    return value < PrintOpenRule::Count ? kNames[static_cast<u8>(value)] : "?";
+}
+
+/// The files one print export writes, sharing the saved file's name (§13).
+struct PrintFiles {
+    bool threeMf = true;
+    bool stl = true;
+    bool glb = false;
+    bool obj = false; ///< `.obj`, `.mtl` and `.png` in one ZIP.
+    bool ply = false;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("threeMf", threeMf);
+        v.field("stl", stl);
+        v.field("glb", glb);
+        v.field("obj", obj);
+        v.field("ply", ply);
+    }
+};
+
+/// One section's pick in the Parts tab: whether it prints, and how an open
+/// part closes. Keyed by where it is, not by name.
+struct PrintPartPick {
+    u32 model = 0;
+    u32 mesh = 0;
+    u32 section = 0;
+    bool prints = true;
+    PrintOpenRule rule = PrintOpenRule::Auto;
+    /// 0 for the model on screen; from 1, the models hung on it, in the
+    /// report's order.
+    u32 actor = 0;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("model", model);
+        v.field("mesh", mesh);
+        v.field("section", section);
+        v.field("prints", prints);
+        v.field("rule", rule);
+        v.field("actor", actor);
+    }
+};
+
+/// Out to a 3D printer (`--export-3mf`, `--export-stl`, PRINT_EXPORT_DESIGN).
+struct PrintExportOptions {
+    PrintFor preset = PrintFor::Any;
+    /// The pose: a clip time, else the bind pose.
+    std::optional<ExportPose> pose;
+    /// The printed parts' height, in millimetres; the scale follows.
+    f32 heightMm = 100.0f;
+    PrintSolid solid = PrintSolid::Shells;
+    bool unite = true;
+    f32 wallMm = 1.0f;
+    PrintBase base = PrintBase::None;
+    PrintDelivery colour = PrintDelivery::Texture;
+    /// Texture delivery: the atlas's side, in texels.
+    u32 atlasSize = 2048;
+    /// The Emissive channel added, so eyes and runes print lit.
+    bool glowAsColour = true;
+    /// A map object printed as it is lit: its vertex colour, the interior's
+    /// baked light, multiplies like a tint.
+    bool printLitBuildings = false;
+    /// Roughness and metalness as 3MF display properties.
+    bool displayMaps = true;
+    /// Filaments delivery: how many, and the user's own colours when given (`#RRGGBB`).
+    u32 filaments = 4;
+    std::vector<std::string> filamentColours;
+    /// The team colour's faces take a filament of their own.
+    bool teamFilament = false;
+    /// PrusaSlicer's and Bambu Studio's `paint_color` beside the base materials.
+    bool slicerPaint = false;
+    /// Vertex-colour delivery: no edge longer than this where the colour varies.
+    f32 colourDetailMm = 0.4f;
+    /// Remesh: the cell, in millimetres; 0 is the longest side / 512.
+    f32 detailMm = 0.0f;
+    /// Remesh: the level moved outward by this much.
+    f32 thickenMm = 0.0f;
+    /// Cut-outs follow the coverage exactly instead of smoothed to the wall.
+    bool exactOutline = false;
+    PrintFiles files;
+    /// The sections the user ticked off or on against the default rule, and
+    /// their open-part rule.
+    std::vector<PrintPartPick> parts;
+    /// As `MdxExportOptions::bakePhysics` -- matters only for a posed export.
+    bool bakePhysics = false;
+    std::vector<std::shared_ptr<const ::whiteout::models::wem::BakeRun>> bakeRuns;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("preset", preset);
+        v.optional("pose", pose);
+        v.field("heightMm", heightMm);
+        v.field("solid", solid);
+        v.field("unite", unite);
+        v.field("wallMm", wallMm);
+        v.field("base", base);
+        v.field("colour", colour);
+        v.field("atlasSize", atlasSize);
+        v.field("glowAsColour", glowAsColour);
+        v.field("printLitBuildings", printLitBuildings);
+        v.field("displayMaps", displayMaps);
+        v.field("filaments", filaments);
+        v.field("filamentColours", filamentColours);
+        v.field("teamFilament", teamFilament);
+        v.field("slicerPaint", slicerPaint);
+        v.field("colourDetailMm", colourDetailMm);
+        v.field("detailMm", detailMm);
+        v.field("thickenMm", thickenMm);
+        v.field("exactOutline", exactOutline);
+        v.field("files", files);
+        v.field("parts", parts);
+        v.field("bakePhysics", bakePhysics);
+    }
+};
+
+/// What a *For* preset sets: the wall and the files (§10's table).
+inline void ApplyPrintPreset(PrintExportOptions& options, PrintFor preset) {
+    options.preset = preset;
+    options.files = PrintFiles{};
+    switch (preset) {
+    case PrintFor::Any:
+    case PrintFor::Count:
+        options.wallMm = 1.0f;
+        break;
+    case PrintFor::Filament:
+        options.wallMm = 1.2f;
+        options.files.glb = options.colour != PrintDelivery::None;
+        break;
+    case PrintFor::Resin:
+        options.wallMm = 0.6f;
+        break;
+    case PrintFor::Powder:
+        options.wallMm = 1.0f;
+        break;
+    case PrintFor::Colour:
+        options.wallMm = 2.0f;
+        options.files.stl = false;
+        options.files.obj = true;
+        break;
+    }
+}
 
 /// Out to Autodesk FBX (`--export-fbx`, FBX_OBJ_DESIGN). Every clip is a take
 /// of one file unless `splitClips` asks for a file each.

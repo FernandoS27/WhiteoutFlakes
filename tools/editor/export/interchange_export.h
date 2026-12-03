@@ -66,6 +66,11 @@ struct InterchangeStaging {
     /// scale it was authored at to `Generic`'s — one unit a centimetre — and on
     /// into this (FBX_OBJ_DESIGN §3, §16).
     ::whiteout::models::wem::LengthUnit units = ::whiteout::models::wem::LengthUnit::Centimetre;
+    /// Only what the actor draws crosses (`WemExportOptions::drawnSectionsOnly`).
+    bool drawnSectionsOnly = false;
+    /// The profile drawn on screen, taken where the document has materials for
+    /// it; unset, Reforged first (GLTF_DESIGN §2).
+    std::optional<::whiteout::models::wem::ProfileId> profile;
 };
 
 struct StagedInterchange {

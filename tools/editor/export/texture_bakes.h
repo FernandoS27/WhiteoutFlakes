@@ -74,4 +74,10 @@ void BakeEnvAdds(::whiteout::models::wem::Document& document, io::IContentProvid
                  std::map<u32, BakedTexture>& baked,
                  ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// Bake the glow a section's `glowPpm` records (Diablo II Resurrected's
+/// `albedo * (1 - orm.a) * strength`) into the emissive slot of the PBR
+/// material it draws with: the picture, and the strength as its factor.
+void BakeOrmGlow(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                 std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
+
 } // namespace whiteout::flakes

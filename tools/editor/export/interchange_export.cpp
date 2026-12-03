@@ -5,6 +5,8 @@
 #include "pose_stage_physics.h"
 
 #include "color_math.h"
+#include "d3_surface_bake.h"
+#include "texture_bakes.h"
 #include "texture_io.h"
 
 #include "io/wem/wem_export.h"
@@ -136,8 +138,11 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // The bake reads StarCraft II's standard material, which a Heroes-only
     // MADD has to be reversed into first, as Export to MDX does.
     wemOptions.retargetHeroesToStarCraft2 = bakeSurface;
+    wemOptions.composedMedia = true;
+    wemOptions.drawnSectionsOnly = options.drawnSectionsOnly;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
-    staged.document = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns);
+    std::map<u32, tx::Texture> media;
+    staged.document = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns, &media);
     if (!staged.document)
         return staged;
     wem::Document& document = *staged.document;
@@ -163,6 +168,16 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
                                                      color::SrgbToLinear(swatch.y),
                                                      color::SrgbToLinear(swatch.z)});
     }
+    // What the source composed at run time crosses as pixels, as a bake's do.
+    for (auto& [texture, pixels] : media)
+        staged.baked.baked.insert_or_assign(texture, BakedTexture::BoxFiltered(std::move(pixels), tx::PixelFormat::RGBA8));
+    // A dyed Diablo III piece wears its dye only through a mask and a ramp no
+    // interchange material has: it crosses as the recoloured map.
+    if (options.textures && subject.provider != nullptr && document.carries(wem::ProfileId::Diablo3))
+        BakeD3Dyes(document, subject.provider, staged.baked.baked, report.diagnostics);
+    // A glow only a section's strength records (Diablo II Resurrected's).
+    if (options.textures && subject.provider != nullptr)
+        BakeOrmGlow(document, subject.provider, staged.baked.baked, report.diagnostics);
     // A derive that failed leaves its profile declared with no materials behind
     // it, and the authored slots are better than none.
     const auto hasMaterials = [&](wem::ProfileId id) {
@@ -177,11 +192,12 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // material has a classic layer, so the default alone exported heroleonid as
     // its one alpha-hidden SD geoset — while the viewer draws any model with an
     // HD layer in HD, and PBR is Reforged's own vocabulary.
-    staged.profile = hasMaterials(wem::ProfileId::Wc3Reforged)   ? wem::ProfileId::Wc3Reforged
-                     : hasMaterials(wem::ProfileId::Wc3Definitive) ? wem::ProfileId::Wc3Definitive
-                     : document.carries(document.defaultProfile) ? document.defaultProfile
-                     : !document.profiles.empty()                ? document.profiles.front()
-                                                                 : wem::ProfileId::Generic;
+    staged.profile = options.profile && hasMaterials(*options.profile) ? *options.profile
+                     : hasMaterials(wem::ProfileId::Wc3Reforged)       ? wem::ProfileId::Wc3Reforged
+                     : hasMaterials(wem::ProfileId::Wc3Definitive)     ? wem::ProfileId::Wc3Definitive
+                     : document.carries(document.defaultProfile)       ? document.defaultProfile
+                     : !document.profiles.empty()                      ? document.profiles.front()
+                                                                       : wem::ProfileId::Generic;
 
     // One skin profile and one geoset array, as every other game gets: an
     // interchange reader draws every mesh it is given (`io::KeepOneSet`).

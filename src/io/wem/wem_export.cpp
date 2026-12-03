@@ -85,9 +85,10 @@ constexpr u32 kM2SourceVersion = 274;
 /// white — which is exactly what a `.wem` must not do, since its whole premise
 /// is that it names its own textures.
 ///
-/// `replaceableId`/`slotType` are left alone: the reference still records that
-/// this slot *is* replaceable, and a host that wants to restyle the model has
-/// everything it needs. Only the key becomes concrete.
+/// `slotType` keeps the texture type, so a host that wants to restyle the model
+/// still knows the slot. `replaceableId` is cleared once the key is concrete:
+/// every generic reader (`FlattenSurface`, the glTF exporter) takes a nonzero
+/// id for a slot that names no file, and would leave the skin out.
 // One track of @p source with @p parent's arrays for @p played appended after
 // its @p own. Levelled first by the client's rule that an index past the end
 // reads array 0, so the new clips land at their own indices.
@@ -145,7 +146,9 @@ void AppendParentClips(::whiteout::m2::AnimationTrack<T>& track,
 }
 
 void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
-                        wem::Diagnostics& diagnostics) {
+                        wem::Diagnostics& diagnostics,
+                        std::map<u32, ::whiteout::textures::Texture>* media = nullptr) {
+    namespace tx = ::whiteout::textures;
     const std::span<const std::string> resolved = adapter.ReplaceableTextures();
     for (usize i = 0; i < document.textures.size(); ++i) {
         wem::TextureRef& ref = document.textures[i];
@@ -153,6 +156,22 @@ void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
             continue;
         const std::string key =
             ref.slotType < resolved.size() ? resolved[ref.slotType] : std::string();
+        const auto composed =
+            std::find_if(adapter.ComposedTextures().begin(), adapter.ComposedTextures().end(),
+                         [&](const M2ComposedTexture& sheet) {
+                             return sheet.textureType == ref.slotType && sheet.width != 0 &&
+                                    sheet.rgba.size() == static_cast<usize>(sheet.width) * sheet.height * 4;
+                         });
+        if (key.empty() && media != nullptr && composed != adapter.ComposedTextures().end()) {
+            // The sheet the game composed: no file holds it, so it travels as
+            // pixels under a name of its own.
+            tx::Texture sheet = tx::Texture::create2D(tx::PixelFormat::RGBA8, composed->width, composed->height, 1);
+            std::copy(composed->rgba.begin(), composed->rgba.end(), sheet.mipData(0).begin());
+            media->insert_or_assign(static_cast<u32>(i), std::move(sheet));
+            ref.path = "composed_" + std::to_string(ref.slotType) + ".png";
+            ref.replaceableId = 0;
+            continue;
+        }
         if (key.empty()) {
             // A character body composite lands here: the game builds those
             // pixels at load and no file holds them, so there is no key to
@@ -173,6 +192,22 @@ void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
         } else {
             ref.key = wem::TexturePath{key};
             ref.path = key;
+        }
+        ref.replaceableId = 0;
+    }
+}
+
+/// Each section of the model whose `skinSectionId` the actor's visible set
+/// leaves out is flagged hidden. Nothing for a model with no set.
+void HideUndrawnM2Sections(wem::Document& document, const M2ModelAdapter& adapter) {
+    const std::vector<u16>* drawn = adapter.VisibleGeosets();
+    if (drawn == nullptr || document.models.empty())
+        return;
+    for (wem::Mesh& mesh : document.models.front().meshes) {
+        for (wem::MeshSection& section : mesh.sections) {
+            const i64 id = section.native.value("skinSectionId", -1);
+            if (id >= 0 && !std::binary_search(drawn->begin(), drawn->end(), static_cast<u16>(id)))
+                section.flags |= wem::SectionFlags::Hidden;
         }
     }
 }
@@ -481,8 +516,11 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
             return result;
         }
         result.document = converted.take();
-        BakeM2Replaceables(*result.document, *m2, result.diagnostics);
+        BakeM2Replaceables(*result.document, *m2, result.diagnostics,
+                           options.composedMedia ? &result.media : nullptr);
         BakeM2ParticleColors(*result.document, *m2);
+        if (options.drawnSectionsOnly)
+            HideUndrawnM2Sections(*result.document, *m2);
         finish(result);
         return result;
     }

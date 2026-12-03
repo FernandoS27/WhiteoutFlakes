@@ -262,6 +262,11 @@ struct ConvertOptions {
     std::filesystem::path fbxPath;
     FbxExportOptions fbx;
 
+    /// The `.3mf` or `.stl` of `--export-3mf` / `--export-stl`; `--print-also`
+    /// names the files written beside it (PRINT_EXPORT_DESIGN.md §17).
+    std::filesystem::path printPath;
+    PrintExportOptions print;
+
     /// Save As for a model that IS `.m3`.
     std::filesystem::path saveM3Path;
     M3SaveOptions saveM3;
@@ -436,6 +441,7 @@ enum class RunMode : u8 {
     ExportGltf,
     ExportObj,
     ExportFbx,
+    ExportPrint,
     SaveM3,
     SaveMdx,
     CommitMdx,

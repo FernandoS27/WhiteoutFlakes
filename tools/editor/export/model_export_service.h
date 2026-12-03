@@ -38,6 +38,9 @@
 
 namespace whiteout::flakes::renderer {
 class RenderService;
+namespace model {
+struct Actor;
+}
 }
 
 namespace whiteout::flakes {
@@ -45,6 +48,8 @@ namespace whiteout::flakes {
 class DocumentManager;
 class EditService;
 class PlaybackController;
+struct PrintExportRequest;
+struct PrintExportReport;
 
 struct ModelCapabilities {
     /// Save As MDX/MDL: a parsed Warcraft III model, or an effect copied
@@ -91,6 +96,8 @@ struct ModelCapabilities {
     /// The DCC formats, on the same terms (FBX_OBJ_DESIGN §2).
     bool exportObj = false;
     bool exportFbx = false;
+    /// File ▸ Export ▸ 3D Print: any model WEM reads (PRINT_EXPORT_DESIGN.md).
+    bool exportPrint = false;
     /// EDIT_MODE_DESIGN.md §1.1: the document can be opened as an editable
     /// `wem::Document`. Answered here rather than in the UI so the Edit button
     /// and the action cannot disagree, the same arrangement `exportWem` already
@@ -223,6 +230,9 @@ public:
     ExportOutcome ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportOutcome ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportOutcome ExportFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);
+    /// The model on screen as one closed solid for a 3D printer: the `.3mf`
+    /// or `.stl` @p outPath names, and the files `options.files` ticks beside it.
+    ExportOutcome ExportPrint(const std::filesystem::path& outPath, const PrintExportOptions& options);
 
     /// The exports above, made on the host thread for a write run on another
     /// (ExportDialogs' progress modal): `ExportMdx` is `PrepareMdx(...)({})`.
@@ -231,6 +241,12 @@ public:
     ExportRun PrepareGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportRun PrepareObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportRun PrepareFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);
+    ExportRun PreparePrint(const std::filesystem::path& outPath, const PrintExportOptions& options);
+    /// The 3D Print dialog's Parts and Check tabs: the print with nothing
+    /// written, Gather and Pose alone for @p partsOnly, its report into @p out
+    /// once the run returns.
+    ExportRun PreparePrintDry(const PrintExportOptions& options, std::shared_ptr<PrintExportReport> out,
+                              bool partsOnly);
     /// The commits that convert, made the same way.
     ExportRun PrepareCommitMdx(const std::filesystem::path& archive, const std::string& modelPath,
                                const MdxExportOptions& options);
@@ -272,6 +288,12 @@ private:
     /// named for the active document.
     ExportSubject SubjectFor(renderer::model::IModelSource& source,
                              const std::filesystem::path& outPath) const;
+    /// The print request for the model on screen, as drawn; false without one.
+    bool PrintRequestFor(const std::filesystem::path& outPath, const PrintExportOptions& options,
+                         PrintExportRequest& out) const;
+    /// The models hung on @p actor, each with its subject, pose and frame.
+    void GatherPrintChildren(const renderer::model::Actor& actor, const PrintExportOptions& options,
+                             PrintExportRequest& request) const;
 
     renderer::RenderService& service_;
     DocumentManager& documents_;

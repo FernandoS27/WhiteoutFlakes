@@ -114,6 +114,9 @@ public:
     /// is about the live skin makes its edit here instead. True when this panel
     /// did something, so the harness settles again before capturing.
     bool EditAfterSettleForShot(std::string_view panel);
+    /// A dialog's worker is out (the 3D print's Parts or Check run): the
+    /// harness settles until it is back.
+    bool DialogWorking() const;
 
     /// What the harness hands a scenario that is not a member of this class,
     /// and reads a walked use case's answers through (harness/shots/shot_host.h).

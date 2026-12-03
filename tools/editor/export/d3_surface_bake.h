@@ -35,6 +35,14 @@ void BakeD3Glow(::whiteout::models::wem::Document& document, io::IContentProvide
                 std::map<u32, BakedTexture>& baked,
                 ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// Bake each dyed piece's recolour into its diffuse, as the `herotint`
+/// programs run it: `lerp(albedo, ramp(mask.x, row), mask.z)`, the mask the
+/// material's type-54 map and the row the section's `dye` (2..22). The dyed
+/// pieces of a slot draw with a material of their own, so an undyed piece or
+/// one in another dye that shares it keeps what it had.
+void BakeD3Dyes(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
+
 /// For an actor only ever drawn with its X turned to the camera (a mode-0
 /// particle's): bake each one-colour additive glow's silhouette fade,
 /// `saturate(n.v)^2` (`TAG_VS_EDGEALPHA` 1 and 4), into a ramp its corners

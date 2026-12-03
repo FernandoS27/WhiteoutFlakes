@@ -184,7 +184,7 @@ ToolOutcome RunTextureImport(ToolContext& context) {
                                 "its own. Pass folder (one the agent may write into), and doc_save the model there."));
     const fs::path full = fs::weakly_canonical(folder / io::FsPathFromUtf8(name), ec);
     std::string error;
-    if (!InsideAllowedFolders(context, *session, full, error))
+    if (!InsideAllowedFolders(context, session, full, error))
         return Done(ErrorResult(error));
 
     const EncodedTexture encoded = EncodeImportedTexture(*picture.texture, ext);

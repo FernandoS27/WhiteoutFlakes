@@ -29,10 +29,12 @@
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/optimize.h>
+#include <whiteout/textures/texture.h>
 
 #include <array>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -46,6 +48,16 @@ struct WemExportOptions {
     /// `Document::name`. Empty keeps whatever the converter derived from the
     /// model itself, which for MDX is its `modelName`.
     std::string documentName;
+
+    /// Hand over what the source composed at run time as pixels
+    /// (`WemExportResult::media`), the slots named after them. Off, those
+    /// slots stay blank, as a `.wem` that names files must leave them.
+    bool composedMedia = false;
+
+    /// World of Warcraft only: flag hidden the submeshes the actor does not
+    /// draw (a character's other hairstyles and sleeves), so an export leaves
+    /// them out as the viewer does. Off, a `.wem` keeps every one editable.
+    bool drawnSectionsOnly = false;
 
     /// Diablo III only: which look's materials are written. Empty means the
     /// look the actor is currently wearing, which is what the user is looking
@@ -126,6 +138,10 @@ struct WemExportResult {
     std::string error;
     /// What @ref WemExportOptions::optimize did, when it was asked.
     std::optional<wem::OptimizeReport> optimized;
+    /// Pixels the source built at run time for a document texture no file
+    /// holds (a World of Warcraft character's composed body), RGBA8, by
+    /// document texture. A format that carries pictures writes them.
+    std::map<u32, ::whiteout::textures::Texture> media;
 
     bool ok() const {
         return document.has_value();

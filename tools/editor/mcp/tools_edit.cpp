@@ -523,14 +523,14 @@ fs::path DocumentFolder(ViewerApp& app, const edit::EditSession& session) {
     return {};
 }
 
-bool InsideAllowedFolders(ToolContext& context, const edit::EditSession& session, const fs::path& full,
+bool InsideAllowedFolders(ToolContext& context, const edit::EditSession* session, const fs::path& full,
                           std::string& error) {
     // Allowed folders: the document's own and the ones the user listed.
     std::vector<fs::path> roots;
     if (!context.app.Documents().ActiveState().modelPath.empty())
         roots.push_back(context.app.Documents().ActiveState().modelPath.parent_path());
-    if (!session.SavePath().empty())
-        roots.push_back(session.SavePath().parent_path());
+    if (session && !session->SavePath().empty())
+        roots.push_back(session->SavePath().parent_path());
     for (const std::string& root : context.host.Roots())
         roots.push_back(io::FsPathFromUtf8(root));
     std::error_code ec;
@@ -572,26 +572,29 @@ bool Patched(ViewerApp& app, const json::Value& args, T& options, std::string& e
 ToolOutcome RunDocSave(ToolContext& context) {
     ViewerApp& app = context.app;
     std::string error;
-    edit::EditSession* session = SessionOr(app, error);
-    if (!session)
-        return Done(ErrorResult(error));
     const fs::path target = io::FsPathFromUtf8(context.args.stringOf("path"));
     std::error_code ec;
     const fs::path full = fs::weakly_canonical(fs::absolute(target, ec), ec);
-    if (!InsideAllowedFolders(context, *session, full, error))
-        return Done(ErrorResult(error));
     std::string ext = io::PathToUtf8(full.extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+    // A print is of the model on screen, in Preview too.
+    const bool print = ext == ".3mf" || ext == ".stl";
+    edit::EditSession* session = print ? app.Edit().Session() : SessionOr(app, error);
+    if (!session && !print)
+        return Done(ErrorResult(error));
+    if (!InsideAllowedFolders(context, session, full, error))
+        return Done(ErrorResult(error));
     const bool textures = context.args.boolOf("textures", true);
     if (ext != ".wem" && ext != ".mdx" && ext != ".mdl" && ext != ".m3" && ext != ".gltf" && ext != ".glb" &&
-        ext != ".fbx" && ext != ".obj")
+        ext != ".fbx" && ext != ".obj" && !print)
         return Done(ErrorResult("'" + ext + "' is not a format doc_save writes: .wem, .mdx, .mdl, .m3, .gltf, .glb, "
-                                ".fbx or .obj."));
+                                ".fbx, .obj, .3mf or .stl."));
     // Each format's options as its dialog starts them, the call's over them;
     // a bad one refuses the save before anything is written.
     MdxExportOptions mdx;
     // The file the session is drawn as, which is always a Warcraft III one.
-    mdx.profile = session->DrawnProfile();
+    if (session)
+        mdx.profile = session->DrawnProfile();
     mdx.textures = textures;
     M3ExportOptions m3;
     m3.textures = textures;
@@ -602,6 +605,13 @@ ToolOutcome RunDocSave(ToolContext& context) {
     fbx.textures = textures;
     ObjExportOptions obj;
     obj.textures = textures;
+    // The pose on screen, the named file alone, as the dialog starts them.
+    PrintExportOptions printing;
+    printing.pose = app.Exports().CurrentPose();
+    printing.files.threeMf = ext == ".3mf";
+    printing.files.stl = ext == ".stl";
+    if (!textures)
+        printing.colour = PrintDelivery::None;
     bool patched = true;
     if (ext == ".mdx" || ext == ".mdl")
         patched = Patched(app, context.args, mdx, error);
@@ -613,7 +623,16 @@ ToolOutcome RunDocSave(ToolContext& context) {
         patched = Patched(app, context.args, fbx, error);
     else if (ext == ".obj")
         patched = Patched(app, context.args, obj, error);
-    else if (context.args.find("options"))
+    else if (print) {
+        // A preset fills the wall and the files, as the dialog's does; the
+        // call's own fields stay over it.
+        patched = Patched(app, context.args, printing, error);
+        const json::Value* given = context.args.find("options");
+        if (patched && given && given->find("preset")) {
+            ApplyPrintPreset(printing, printing.preset);
+            patched = Patched(app, context.args, printing, error);
+        }
+    } else if (context.args.find("options"))
         return Done(ErrorResult("A .wem has no export options: it holds the whole document."));
     if (!patched)
         return Done(ErrorResult(error));
@@ -631,6 +650,8 @@ ToolOutcome RunDocSave(ToolContext& context) {
         outcome = app.Exports().ExportGltf(full, gltf);
     } else if (ext == ".fbx") {
         outcome = app.Exports().ExportFbx(full, fbx);
+    } else if (print) {
+        outcome = app.Exports().ExportPrint(full, printing);
     } else {
         outcome = app.Exports().ExportObj(full, obj);
     }
@@ -952,7 +973,7 @@ ToolOutcome RunSceneMerge(ToolContext& context, const json::Value& args, const s
         return Done(ErrorResult(error));
     std::error_code ec;
     const fs::path full = fs::weakly_canonical(fs::absolute(io::FsPathFromUtf8(args.stringOf("path")), ec), ec);
-    if (!InsideAllowedFolders(context, *session, full, error))
+    if (!InsideAllowedFolders(context, session, full, error))
         return Done(ErrorResult(error));
     const Document* doc = context.app.Documents().Active();
     edit::DonorModel donor = edit::LoadDonorModel(full, doc ? doc->provider.get() : nullptr, /*needNodes=*/false,

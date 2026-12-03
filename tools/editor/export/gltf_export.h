@@ -26,6 +26,18 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <filesystem>
+#include <map>
+#include <string>
+
+namespace whiteout::models::wem {
+struct Document;
+class Diagnostics;
+} // namespace whiteout::models::wem
+namespace whiteout::textures {
+struct Texture;
+}
+
 namespace whiteout::flakes {
 
 /// @brief One export.
@@ -49,5 +61,15 @@ struct GltfExportReport : ConversionReport {
 
 /// @brief Convert @p request's model to glTF and write it.
 GltfExportReport ExportModelAsGltf(const GltfExportRequest& request);
+
+/// @brief @p document, one an export made (the 3D print's solid), as one
+///        `.glb`: the pixels of its textures handed in by document index, not
+///        read through a provider. Its numbers must already be metres.
+/// @return Empty on success, otherwise why not.
+std::string WriteMadeDocumentAsGlb(const ::whiteout::models::wem::Document& document,
+                                   ::whiteout::models::wem::ProfileId profile,
+                                   const std::map<u32, const ::whiteout::textures::Texture*>& pixels,
+                                   const std::filesystem::path& outPath,
+                                   ::whiteout::models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes

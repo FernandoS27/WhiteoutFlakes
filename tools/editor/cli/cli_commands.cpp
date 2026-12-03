@@ -72,6 +72,8 @@ const char* ModelFlagOf(RunMode mode) {
         return "--export-obj";
     case RunMode::ExportFbx:
         return "--export-fbx";
+    case RunMode::ExportPrint:
+        return "--export-3mf";
     case RunMode::SaveM3:
         return "--save-m3";
     case RunMode::SaveMdx:
@@ -213,6 +215,8 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         return logged("Export OBJ", exports.ExportObj(c.objPath, c.obj));
     case RunMode::ExportFbx:
         return logged("Export FBX", exports.ExportFbx(c.fbxPath, c.fbx));
+    case RunMode::ExportPrint:
+        return logged("Export 3D print", exports.ExportPrint(c.printPath, c.print));
     case RunMode::SaveM3:
         // After the attaches on purpose: --save-m3-merge-anims folds them in.
         return logged("Save M3", exports.SaveM3(c.saveM3Path, c.saveM3));
@@ -532,6 +536,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     case RunMode::ExportGltf:
     case RunMode::ExportObj:
     case RunMode::ExportFbx:
+    case RunMode::ExportPrint:
     case RunMode::SaveM3:
     case RunMode::SaveMdx:
     case RunMode::CommitMdx:

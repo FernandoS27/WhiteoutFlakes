@@ -57,7 +57,7 @@ ToolOutcome RunScriptTool(ToolContext& context);
 /// for a new one.
 std::filesystem::path DocumentFolder(ViewerApp& app, const edit::EditSession& session);
 /// Whether @p full is inside a folder the agent may write into, else why not.
-bool InsideAllowedFolders(ToolContext& context, const edit::EditSession& session, const std::filesystem::path& full,
+bool InsideAllowedFolders(ToolContext& context, const edit::EditSession* session, const std::filesystem::path& full,
                           std::string& error);
 
 // tools_assets.cpp (M5)

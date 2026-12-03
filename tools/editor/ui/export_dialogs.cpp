@@ -18,6 +18,7 @@
 #include "settings_ini.h"
 #include "string_util.h"
 #include "ui/length_units.h"
+#include "ui/print_dialog.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -228,7 +229,13 @@ void RememberRows(Each&& each) {
 
 } // namespace
 
-ExportDialogs::ExportDialogs(UiContext& ctx) : ctx_(ctx) {}
+ExportDialogs::ExportDialogs(UiContext& ctx)
+    : ctx_(ctx), print_(std::make_unique<PrintDialog>(
+                     ctx, [this](std::string operation, const std::filesystem::path& target, ExportRun run) {
+                         RunExport(std::move(operation), "dialog.export.progress", target, std::move(run));
+                     })) {}
+
+ExportDialogs::~ExportDialogs() = default;
 
 template <class Choices, class Row>
 void ExportDialogs::KeptRows(Choices& o, Row&& row) {
@@ -789,6 +796,14 @@ void ExportDialogs::ExportFbx() {
     fbx_.Open(std::move(target));
 }
 
+void ExportDialogs::ExportPrint() {
+    print_->Export();
+}
+
+bool ExportDialogs::PrintWorking() const {
+    return print_->Working();
+}
+
 bool ExportDialogs::OpenForShot(std::string_view dialog) {
     const std::filesystem::path target = io::FsPathFromUtf8(kShotTarget);
     const auto withExtension = [&](const char* ext) {
@@ -828,6 +843,14 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         fbx_.Values().animations.showTab = clips;
         fbx_.Open(withExtension(".fbx"));
     }
+    else if (dialog == "dialog-print")
+        print_->OpenForShot(withExtension(".3mf"), 0);
+    else if (dialog == "dialog-print-colour")
+        print_->OpenForShot(withExtension(".3mf"), 1);
+    else if (dialog == "dialog-print-parts")
+        print_->OpenForShot(withExtension(".3mf"), 2);
+    else if (dialog == "dialog-print-check")
+        print_->OpenForShot(withExtension(".3mf"), 3);
     else if (dialog == "dialog-saveas" || dialog == "dialog-saveas-mdl") {
         saveAs_.Values().mdl = dialog == "dialog-saveas-mdl";
         saveAs_.Open(withExtension(saveAs_.Values().mdl ? ".mdl" : ".mdx"));
@@ -1454,6 +1477,7 @@ void ExportDialogs::BuildCommit() {
 
 void ExportDialogs::Build() {
     ModelExportService& exports = ctx_.app.Exports();
+    print_->Build();
 
     saveAs_.Draw(
         "dialog.saveas.title", "app.save",

@@ -785,6 +785,18 @@ target_link_libraries(archive_commit_test PRIVATE WhiteoutFlakesConvert)
 # not. Hand-built cards, so a G0 test.
 wdx_add_test(card_atlas_test card_atlas_test.cpp)
 target_link_libraries(card_atlas_test PRIVATE WhiteoutFlakesConvert)
+# The 3D print's colour evaluator: a Warcraft III stack over its team plate,
+# combiner chains, Reforged's team blend, light left out. Hand-built, G0.
+wdx_add_test(print_colour_test print_colour_test.cpp)
+target_link_libraries(print_colour_test PRIVATE WhiteoutFlakesConvert)
+# The 3D print's cut-outs: a keyed card cut at its threshold, a two-sided pair
+# cut alike so its solid closes, an even blend solid, a bare picture left out. G0.
+wdx_add_test(print_cut_test print_cut_test.cpp)
+target_link_libraries(print_cut_test PRIVATE WhiteoutFlakesConvert)
+# The 3D print's vertex colours and filaments: the split keeps the solid
+# closed, two filaments found, the user's own as given, a no-area face mended. G0.
+wdx_add_test(print_paint_test print_paint_test.cpp)
+target_link_libraries(print_paint_test PRIVATE WhiteoutFlakesConvert)
 # WoW's three-texture particles baked into a sheet PRE2 plays: the cells as the
 # client interpolates them, the scroll across the frames, the gains on the
 # vertex colour and the crossing's runs on the frames. Hand-built maps, G0.

@@ -419,6 +419,8 @@ void Ribbon::BuildDocumentGroup() {
                 exportDialogs_.ExportObj();
             if (ImGui::MenuItem(i18n::tr("menu.file.export_fbx"), nullptr, false, caps.exportFbx))
                 exportDialogs_.ExportFbx();
+            if (ImGui::MenuItem(i18n::tr("menu.file.export_print"), nullptr, false, caps.exportPrint))
+                exportDialogs_.ExportPrint();
             ImGui::EndPopup();
         }
 

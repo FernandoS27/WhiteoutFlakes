@@ -180,6 +180,9 @@ void MenuBar::BuildFileItems() {
             exportDialogs_.ExportObj();
         if (ImGui::MenuItem(i18n::tr("menu.file.export_fbx"), nullptr, false, caps.exportFbx))
             exportDialogs_.ExportFbx();
+        // The pose on screen as one closed solid, for a 3D printer.
+        if (ImGui::MenuItem(i18n::tr("menu.file.export_print"), nullptr, false, caps.exportPrint))
+            exportDialogs_.ExportPrint();
         ImGui::EndMenu();
     }
     // An export aimed at a map, a mod or an MPQ the user already has: the

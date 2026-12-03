@@ -304,6 +304,78 @@ void BakeMaskedFolds(wem::Document& document, io::IContentProvider* provider,
 /// variant also scales the add by the base's alpha, which the chain no longer
 /// says (both rows import as `AddAlpha`); shipped bases are nearly opaque
 /// there, so the add goes on whole.
+void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
+                 wem::Diagnostics& diagnostics) {
+    if (provider == nullptr)
+        return;
+    const auto toLinear = [](f32 c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    const auto toSrgb = [](f32 c) {
+        c = std::clamp(c, 0.0f, 1.0f);
+        return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+    };
+    std::map<std::pair<u32, u32>, u32> made; // (albedo, orm) -> the bake
+    for (wem::Model& model : document.models) {
+        std::map<u32, i64> glowOf; // by material slot
+        for (const wem::Mesh& mesh : model.meshes)
+            for (const wem::MeshSection& section : mesh.sections)
+                if (const i64 ppm = section.native.value("glowPpm", 0); ppm > 0)
+                    glowOf[section.materialSlot] = std::max(glowOf[section.materialSlot], ppm);
+        for (const auto& [slot, ppm] : glowOf) {
+            for (wem::ProfileMaterialSet& set : model.profileSets) {
+                if (slot >= set.slotBindings.size() || !set.slotBindings[slot].bound(set.defaultLook))
+                    continue;
+                wem::Material& material = set.materials[set.slotBindings[slot].byLook[set.defaultLook]];
+                wem::PbrDeferredBody* body = material.MutableCommon().pbr();
+                const wem::TextureInput* base = body != nullptr ? body->find(wem::PbrSlot::BaseColor) : nullptr;
+                const wem::TextureInput* orm = body != nullptr ? body->find(wem::PbrSlot::Orm) : nullptr;
+                if (base == nullptr || orm == nullptr || !base->hasTexture() || !orm->hasTexture() ||
+                    base->texture >= document.textures.size() || orm->texture >= document.textures.size())
+                    continue;
+                const std::pair<u32, u32> key{base->texture, orm->texture};
+                u32 index = 0;
+                if (const auto hit = made.find(key); hit != made.end()) {
+                    index = hit->second;
+                } else {
+                    const std::optional<tx::Texture> a = DecodeRgba8(*provider, document.textures[key.first]);
+                    const std::optional<tx::Texture> m = DecodeRgba8(*provider, document.textures[key.second]);
+                    if (!a || !m) {
+                        diagnostics.info(wem::DiagCode::TextureUnresolved,
+                                         material.name + ": the albedo or the ORM did not decode; its glow is left out");
+                        continue;
+                    }
+                    const u32 w = a->width();
+                    const u32 h = a->height();
+                    tx::Texture glow = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h);
+                    const std::span<const u8> src = a->mipData(0);
+                    const std::span<u8> dst = glow.mipData(0);
+                    for (u32 y = 0; y < h; ++y) {
+                        for (u32 x = 0; x < w; ++x) {
+                            const Vector2f uv{(static_cast<f32>(x) + 0.5f) / static_cast<f32>(w),
+                                              (static_cast<f32>(y) + 0.5f) / static_cast<f32>(h)};
+                            const f32 open = 1.0f - SampleBilinear(*m, uv, true, true)[3];
+                            const std::size_t p = (static_cast<std::size_t>(y) * w + x) * 4;
+                            // In linear light, as the shader multiplies.
+                            for (std::size_t c = 0; c < 3; ++c)
+                                dst[p + c] = static_cast<u8>(
+                                    std::lround(toSrgb(toLinear(src[p + c] / 255.0f) * open) * 255.0f));
+                            dst[p + 3] = 255;
+                        }
+                    }
+                    index = AddBakedTexture(document, baked, BakeStem(document, key.first) + "_glow", std::move(glow),
+                                            {tx::TextureKind::Emissive, tx::TextureKind::Unused, true});
+                    made.emplace(key, index);
+                }
+                wem::TextureInput input = *base;
+                input.texture = index;
+                input.colorSpace = wem::ColorSpace::Srgb;
+                body->set(wem::PbrSlot::Emissive, input);
+                const f32 strength = static_cast<f32>(static_cast<f64>(ppm) * 1e-6);
+                body->emissiveFactor = {strength, strength, strength};
+            }
+        }
+    }
+}
+
 void BakeEnvAdds(wem::Document& document, io::IContentProvider* provider,
                  std::map<u32, BakedTexture>& baked, wem::Diagnostics& diagnostics) {
     if (provider == nullptr)
