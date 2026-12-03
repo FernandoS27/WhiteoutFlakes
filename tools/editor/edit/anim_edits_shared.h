@@ -110,6 +110,33 @@ std::vector<u8> Stored(const T& value) {
     return out;
 }
 
+/// Each rotation key at @p touched flipped into the hemisphere of the keys beside
+/// it, in time order, so a run of written keys follows the key before it. q and
+/// -q are one rotation, but StarCraft II lerps the stored components
+/// (`M3LerpQuatRaw`): a span between opposite signs passes near zero, and the
+/// bone shrinks and swings (WEM_ANIMATION_RUNTIME_DESIGN.md §3.1).
+template <class T>
+void KeepHemispheres(std::vector<CurveKey<T>>& keys, std::vector<u32> touched) {
+    if constexpr (std::is_same_v<T, Quaternion>) {
+        std::sort(touched.begin(), touched.end());
+        const auto written = [&](usize i) { return Holds(touched, Milliseconds(keys[i].time)); };
+        for (usize i = 0; i < keys.size(); ++i) {
+            if (!written(i))
+                continue;
+            f32 side = 0.0f;
+            if (i > 0)
+                side += keys[i].value.dot(keys[i - 1].value);
+            if (i + 1 < keys.size() && !written(i + 1))
+                side += keys[i].value.dot(keys[i + 1].value);
+            if (side < 0.0f) {
+                keys[i].value = -keys[i].value;
+                keys[i].in = -keys[i].in;
+                keys[i].out = -keys[i].out;
+            }
+        }
+    }
+}
+
 /// Squad points re-derived for the keys at @p touched and their neighbours: what
 /// a rotation owes a key that was written, moved, or left beside a gap (§3.4).
 /// Whatever else the sub-track shipped stays as it was.

@@ -2412,6 +2412,65 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
     }
 }
 
+TEST_CASE("a rotation key goes in its neighbours' hemisphere, which the raw lerp plays", "[anim][a4][sc2]") {
+    // A user's marine: Bone Stomach rests near a half turn, where a key's sign
+    // is the decomposition's choice. Rotated at 300 ms, its key came out in the
+    // other hemisphere from the keys either side; StarCraft II lerps the stored
+    // components, so the body squashed and spun through both spans.
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    wem::Node bone;
+    bone.name = "Bone Stomach";
+    bone.kind = wem::NodeKind::Bone;
+    bone.resetPayloadForKind();
+    const u32 stomach = model.nodes.add(std::move(bone));
+
+    wem::AnimChannel turn;
+    turn.id = model.animChannels.nextFreeId();
+    turn.target.kind = wem::TrackTarget::Kind::Node;
+    turn.target.node = stomach;
+    turn.target.channel = wem::Channel::Rotation;
+    turn.valueType = wem::geom::AttrType::Quat;
+    model.animChannels.add(turn);
+    const Quaternion rest = Quaternion{0.009f, 0.707f, -0.707f, 0.009f}.normalized();
+    wem::Clip attack;
+    attack.name = "Attack";
+    attack.model = 0;
+    attack.duration = 1.0f;
+    attack.readRule = wem::ReadRule::Sc2;
+    attack.looping = true;
+    wem::SubTrack track;
+    track.channel = turn.id;
+    track.interp = wem::Interpolation::Slerp;
+    track.times = {0.0f, 0.5f, 1.0f};
+    for (usize k = 0; k < track.times.size(); ++k) {
+        const std::vector<u8> bytes = Bytes(rest);
+        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+    }
+    attack.containers.emplace_back().subTracks.push_back(track);
+    document.clips.push_back(attack);
+
+    // 53 degrees from the rest, written with the sign the file got.
+    const Quaternion turned = Quaternion{0.3205f, 0.6022f, -0.6649f, -0.3043f}.normalized();
+    for (const u32 ms : {300u, 500u}) {
+        INFO((ms == 300u ? "inserted" : "replaced") << " at " << ms);
+        wem::Document keyed = document;
+        edit::WriteKey(keyed, 0, 0, stomach, edit::kTrsRotation, ms, Bytes(-turned), Bytes(rest));
+        const std::vector<edit::CurveKey<Quaternion>> keys =
+            edit::DecodeKeys<Quaternion>(*edit::FindSubTrack(keyed.clips[0], turn.id));
+        REQUIRE(keys.size() == 3u + (ms == 300u ? 1u : 0u));
+        for (usize k = 1; k < keys.size(); ++k)
+            CHECK(keys[k].value.dot(keys[k - 1].value) > 0.0f);
+        // Halfway into the span, as sampled: a 53 degree span costs the raw lerp
+        // cos(13°) of its length, where the flipped pair fell to 0.23.
+        const edit::NodePose pose = edit::PoseNodes(keyed, 0, edit::PoseTime{0, ms / 2, static_cast<i32>(ms / 2)});
+        CHECK(pose.r[stomach].length() > 0.95f);
+    }
+}
+
 // ---- Tween (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1) -------------------------------------
 
 namespace {

@@ -33,7 +33,7 @@ struct Weighted {
 struct Bindings {
     std::vector<Vector3f> at;
     std::vector<std::vector<geom::Influence>> influences;
-    /// Per vertex, the one bone that moves its whole island alone, or
+    /// Per vertex, the bone that carries it as part of a rigid island, or
     /// `wem::kInvalidNode` (see `Carriers`).
     std::vector<u32> carrier;
 };
@@ -41,11 +41,13 @@ struct Bindings {
 /// A vertex moved by one bone at this share or more is moved by it alone.
 constexpr f32 kAlone = 0.99f;
 
-/// Per vertex of @p mesh, the bone that moves its whole island alone: every
-/// vertex joined to it by faces, or standing where it stands, moved by that
-/// bone and no other. Such an island is a rigid thing the bone carries, a
-/// weapon or a hero's glow, and not the bone's body: sized by it, the bone is
-/// as big as the thing (RIGGING §4).
+/// Per vertex of @p mesh, the bone that carries it: the one that moves it alone,
+/// where every vertex joined to it by faces, or standing where it stands, is
+/// moved by one bone alone too, that one or another. Such an island is a rigid
+/// thing, a weapon, a hero's glow or a machine's plates cut into pieces, and
+/// what a bone carries of it is no body of the bone's: sized by it, the bone
+/// is as big as the thing, or runs from a pivot left anywhere out to its piece
+/// (RIGGING §4). One vertex two bones share makes the island a skin.
 std::vector<u32> Carriers(const wem::Mesh& mesh, const Bindings& bindings) {
     const u32 count = static_cast<u32>(bindings.at.size());
     std::vector<u32> root(count);
@@ -84,26 +86,22 @@ std::vector<u32> Carriers(const wem::Mesh& mesh, const Bindings& bindings) {
         if (key(order[i]) == key(order[i - 1]))
             join(order[i], order[i - 1]);
 
-    constexpr u32 kUnset = wem::kInvalidNode - 1;
-    std::vector<u32> alone(count, kUnset);
+    std::vector<u32> alone(count, wem::kInvalidNode);
+    std::vector<u8> shared(count, 0);
     for (u32 v = 0; v < count; ++v) {
         const std::vector<geom::Influence>& influences = bindings.influences[v];
         if (influences.empty())
             continue;
-        u32 bone = wem::kInvalidNode;
         for (const geom::Influence& one : influences)
             if (one.weight >= kAlone)
-                bone = one.bone;
-        u32& island = alone[find(v)];
-        if (island == kUnset)
-            island = bone;
-        else if (island != bone)
-            island = wem::kInvalidNode;
+                alone[v] = one.bone;
+        if (alone[v] == wem::kInvalidNode)
+            shared[find(v)] = 1;
     }
     std::vector<u32> out(count, wem::kInvalidNode);
     for (u32 v = 0; v < count; ++v)
-        if (const u32 bone = alone[find(v)]; bone != kUnset)
-            out[v] = bone;
+        if (!shared[find(v)])
+            out[v] = alone[v];
     return out;
 }
 
@@ -160,7 +158,7 @@ std::vector<Bindings> BindingsOf(const wem::Model& model) {
 }
 
 /// Every bone's weighted vertices, in one pass over the meshes, but for the
-/// islands each carries alone.
+/// rigid islands' pieces each carries.
 std::vector<std::vector<Weighted>> VerticesByBone(const std::vector<Bindings>& meshes, u32 bones) {
     std::vector<std::vector<Weighted>> out(bones);
     for (const Bindings& mesh : meshes)
@@ -173,6 +171,108 @@ std::vector<std::vector<Weighted>> VerticesByBone(const std::vector<Bindings>& m
 
 Vector3f JointOf(const wem::NodeTree& tree, u32 node) {
     return tree.worldBind(node).translation;
+}
+
+/// The box round what a node and every node under it move: the part of the
+/// model its limb is made of.
+struct Reach {
+    Vector3f lo{1e30f, 1e30f, 1e30f};
+    Vector3f hi{-1e30f, -1e30f, -1e30f};
+
+    bool empty() const {
+        return lo.x > hi.x;
+    }
+    void add(const Vector3f& p) {
+        lo = Vector3f{std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+        hi = Vector3f{std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+    }
+};
+
+std::vector<Reach> ReachOf(const wem::NodeTree& tree, const std::vector<Bindings>& meshes) {
+    const u32 n = tree.size();
+    std::vector<Reach> own(n);
+    for (const Bindings& mesh : meshes)
+        for (usize v = 0; v < mesh.influences.size(); ++v)
+            for (const geom::Influence& one : mesh.influences[v])
+                if (one.bone < n && one.weight >= kSizeWeight)
+                    own[one.bone].add(mesh.at[v]);
+    std::vector<Reach> out = own;
+    for (u32 node = 0; node < n; ++node) {
+        if (own[node].empty())
+            continue;
+        u32 steps = 0;
+        for (u32 up = tree.nodes[node].parent; up < n && steps < n; up = tree.nodes[up].parent, ++steps) {
+            out[up].add(own[node].lo);
+            out[up].add(own[node].hi);
+        }
+    }
+    return out;
+}
+
+/// Whether @p node's joint stands in what it and the nodes under it move, a
+/// quarter of that box's size outside it at most. A pivot left off its mesh (a
+/// part carried from the neck) is no joint of a limb; one that moves nothing
+/// is taken at its word.
+bool Stands(const wem::NodeTree& tree, std::span<const Reach> reach, u32 node) {
+    const Reach& box = reach[node];
+    if (box.empty())
+        return true;
+    const f32 margin = (box.hi - box.lo).length() * 0.25f;
+    const Vector3f j = JointOf(tree, node);
+    return j.x >= box.lo.x - margin && j.y >= box.lo.y - margin && j.z >= box.lo.z - margin &&
+           j.x <= box.hi.x + margin && j.y <= box.hi.y + margin && j.z <= box.hi.z + margin;
+}
+
+/// Of @p children, the one @p pick takes; `kInvalidNode` for none or several.
+template <class Pick>
+u32 OnlyOne(std::span<const u32> children, Pick&& pick) {
+    u32 one = wem::kInvalidNode;
+    for (const u32 child : children) {
+        if (!pick(child))
+            continue;
+        if (one != wem::kInvalidNode)
+            return wem::kInvalidNode;
+        one = child;
+    }
+    return one;
+}
+
+/// Where a bone its skin gives no size goes on to, as a 3ds Max bone runs to
+/// the next joint of its limb: its one limb child (node_limbs.h), linked or not.
+/// Of several, the only one the limb goes on through, or where every one ends,
+/// the only one that moves nothing: the nub Max ends a chain with, beside the
+/// parts hung on the joint. Between joints that stand in what they move.
+/// `kInvalidNode` where the limb ends or branches.
+u32 ContinuedBy(const wem::NodeTree& tree, std::span<const Reach> reach, u32 bone) {
+    if (!Stands(tree, reach, bone))
+        return wem::kInvalidNode;
+    std::vector<u32> limbs;
+    u32 twist = wem::kInvalidNode;
+    u32 twists = 0;
+    for (const u32 child : tree.children(bone)) {
+        const wem::Node& one = tree.nodes[child];
+        if (!IsLimbKind(one.kind) || IsPad(one) || !Stands(tree, reach, child))
+            continue;
+        if (IsTwist(one)) {
+            twist = child;
+            ++twists;
+            continue;
+        }
+        limbs.push_back(child);
+    }
+    if (limbs.empty())
+        return twists == 1 ? twist : wem::kInvalidNode;
+    if (limbs.size() == 1)
+        return limbs[0];
+    const auto goesOn = [&](u32 child) {
+        const auto below = tree.children(child);
+        return std::any_of(below.begin(), below.end(), [&](u32 c) {
+            return IsLimbKind(tree.nodes[c].kind) && !IsPad(tree.nodes[c]) && Stands(tree, reach, c);
+        });
+    };
+    if (std::any_of(limbs.begin(), limbs.end(), goesOn))
+        return OnlyOne(limbs, goesOn);
+    return OnlyOne(limbs, [&](u32 child) { return reach[child].empty(); });
 }
 
 /// The weighted RMS distance of @p vertices from the line through @p from along
@@ -248,7 +348,8 @@ f32 WidthOf(f32 rms, f32 length) {
     return std::clamp(rms * 0.5f, length * 0.02f, length * 0.5f);
 }
 
-wem::NodeDisplay Fit(const wem::NodeTree& tree, std::span<const Weighted> vertices, u32 bone) {
+wem::NodeDisplay Fit(const wem::NodeTree& tree, std::span<const Weighted> vertices, std::span<const Reach> reach,
+                     u32 bone) {
     wem::NodeDisplay display = tree.nodes[bone].display;
     display.source = wem::DisplaySource::Skin;
     display.width = 0.0f;
@@ -272,8 +373,14 @@ wem::NodeDisplay Fit(const wem::NodeTree& tree, std::span<const Weighted> vertic
         }
         return display;
     }
-    if (vertices.empty())
+    if (vertices.empty()) {
+        // Nothing of the skin to size it by: it runs to the next joint of its
+        // limb, as the 3ds Max bone it most likely was did.
+        if (const u32 on = ContinuedBy(tree, reach, bone);
+            on < tree.size() && (JointOf(tree, on) - joint).length() > 1e-6f)
+            display.tip = tipTo(JointOf(tree, on));
         return display;
+    }
 
     f32 weights = 0.0f;
     Vector3f centre{0, 0, 0};
@@ -376,7 +483,8 @@ DisplayEdit MakeDisplayEdit(const wem::NodeTree& tree, const DisplayRecords& bef
 wem::NodeDisplay FitBoneToSkin(const wem::Model& model, u32 bone) {
     if (bone >= model.nodes.size())
         return {};
-    return Fit(model.nodes, VerticesByBone(BindingsOf(model), model.nodes.size())[bone], bone);
+    const std::vector<Bindings> meshes = BindingsOf(model);
+    return Fit(model.nodes, VerticesByBone(meshes, model.nodes.size())[bone], ReachOf(model.nodes, meshes), bone);
 }
 
 DisplayEdit FitDisplayToSkin(wem::Model& model, std::span<const u32> nodes) {
@@ -394,10 +502,11 @@ DisplayEdit FitDisplayToSkin(wem::Model& model, std::span<const u32> nodes) {
     for (const u32 bone : bones)
         tree.nodes[bone].display.linked = !weighted || tree.nodes[bone].parent >= tree.size() || shares[bone] != 0;
     const std::vector<std::vector<Weighted>> vertices = VerticesByBone(meshes, tree.size());
+    const std::vector<Reach> reach = ReachOf(tree, meshes);
     std::vector<wem::NodeDisplay> fitted;
     fitted.reserve(bones.size());
     for (const u32 bone : bones)
-        fitted.push_back(Fit(tree, vertices[bone], bone));
+        fitted.push_back(Fit(tree, vertices[bone], reach, bone));
     for (usize i = 0; i < bones.size(); ++i)
         tree.nodes[bones[i]].display = fitted[i];
     return MakeDisplayEdit(tree, before);

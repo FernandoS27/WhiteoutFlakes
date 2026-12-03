@@ -164,6 +164,90 @@ wem::Document Face(bool weighted = true) {
     return document;
 }
 
+/// A machine's leg as 3ds Max builds one (Donald.m3, the Thor): a chain of
+/// joints that move nothing, hip, knee, ankle and a toe nub, carrying plates
+/// that are mesh objects with their pivots left at the neck. The plates are
+/// one surface cut into pieces, each moved by its own node alone. The foot's
+/// plate pivots at the ankle beside the nub, and an arm's one child is a
+/// gauntlet pivoted at the neck.
+wem::Document Leg() {
+    mdx::Model source;
+    source.version = 800;
+    source.modelName = "leg";
+    mdx::Sequence stand;
+    stand.name = "Stand";
+    stand.intervalStart = 0;
+    stand.intervalEnd = 1000;
+    source.sequences.push_back(stand);
+    const std::vector<std::tuple<const char*, u32, Vector3f>> bones = {
+        {"root", mdx::Node::NO_PARENT, Vector3f{0, 0, 0}}, // 0
+        {"hip", 0, Vector3f{0, 0, 100}},                   // 1
+        {"knee", 1, Vector3f{0, 0, 55}},                   // 2
+        {"ankle", 2, Vector3f{0, 0, 10}},                  // 3
+        {"toe", 3, Vector3f{10, 0, 0}},                    // 4
+        {"thighPlate", 1, Vector3f{0, 0, 160}},            // 5
+        {"shinPlate", 2, Vector3f{0, 0, 160}},             // 6
+        {"footPlate", 3, Vector3f{4, 0, 5}},               // 7
+        {"arm", 0, Vector3f{40, 0, 122}},                  // 8
+        {"gauntlet", 8, Vector3f{0, 0, 160}},              // 9
+    };
+    for (u32 b = 0; b < bones.size(); ++b) {
+        mdx::Bone bone;
+        bone.node.name = std::get<0>(bones[b]);
+        bone.node.objectId = b;
+        bone.node.parentId = std::get<1>(bones[b]);
+        source.bones.push_back(bone);
+        source.pivotPoints.push_back(std::get<2>(bones[b]));
+    }
+    mdx::Texture texture;
+    texture.fileName = "textures/leg.blp";
+    source.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    layer.textureId = 0;
+    layer.textureAnimationId = 0xFFFFFFFF;
+    material.layers.push_back(layer);
+    source.materials.push_back(material);
+
+    mdx::Geoset geoset;
+    // A plate of rings round @p axis through @p centres, moved by @p bone
+    // alone. Returns its first vertex.
+    const auto plate = [&](u32 bone, std::vector<Vector3f> centres, f32 radius) {
+        const u8 index = static_cast<u8>(geoset.matrixGroups.size());
+        geoset.matrixGroups.push_back(1);
+        geoset.matrixIndices.push_back(bone);
+        const u16 first = static_cast<u16>(geoset.vertexPositions.size());
+        for (const Vector3f& c : centres)
+            for (i32 k = 0; k < 6; ++k) {
+                const f32 a = static_cast<f32>(k) * 3.14159265f / 3.0f;
+                geoset.vertexPositions.push_back(c + Vector3f{std::cos(a) * radius, std::sin(a) * radius, 0});
+                geoset.vertexNormals.push_back(Vector3f{0, 0, 1});
+                geoset.vertexGroups.push_back(index);
+            }
+        const u16 count = static_cast<u16>(geoset.vertexPositions.size() - first);
+        for (u16 k = 1; k + 1 < count; ++k)
+            geoset.faces.insert(geoset.faces.end(),
+                                {first, static_cast<u16>(first + k), static_cast<u16>(first + k + 1)});
+        return first;
+    };
+    const u16 thigh = plate(5, {Vector3f{0, 0, 60}, Vector3f{0, 0, 75}, Vector3f{0, 0, 90}}, 8.0f);
+    const u16 shin = plate(6, {Vector3f{0, 0, 15}, Vector3f{0, 0, 30}, Vector3f{0, 0, 45}}, 6.0f);
+    const u16 foot = plate(7, {Vector3f{6, 0, 2}, Vector3f{6, 0, 8}}, 4.0f);
+    const u16 hand = plate(9, {Vector3f{40, 0, 105}, Vector3f{40, 0, 120}}, 4.0f);
+    // One surface: a face across each pair of plates.
+    for (const auto& [a, b] : {std::pair{thigh, shin}, std::pair{shin, foot}, std::pair{thigh, hand}})
+        geoset.faces.insert(geoset.faces.end(), {a, static_cast<u16>(a + 1), b});
+    geoset.textureCoordinateSets.push_back(std::vector<Vector2f>(geoset.vertexPositions.size(), Vector2f{0, 0}));
+    geoset.materialId = 0;
+    source.geosets.push_back(geoset);
+
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> imported = converter.fromMdx(source);
+    REQUIRE(imported.ok());
+    return std::move(*imported.value);
+}
+
 u32 Named(const wem::Model& model, const char* name) {
     for (u32 n = 0; n < model.nodes.size(); ++n)
         if (model.nodes.nodes[n].name == name)
@@ -273,11 +357,12 @@ TEST_CASE("a bone is the size of what it moves, and runs along it", "[rigging][d
     CHECK(spine.width > tongue.width * 10.0f);
     CHECK(spine.tip.z == Catch::Approx(50.0f).margin(1e-3f));
     // A bone carrying a whole island alone is not sized by it: the root's glow
-    // is two hundred units across and the eyelid's lid its own, and each is
-    // its joint alone, as a bone that moves nothing is.
+    // is two hundred units across and the eyelid's lid its own. The eyelid ends
+    // there, its joint alone; the root, which the skin says nothing more of,
+    // runs on to the next joint of its limb, the spine.
     const wem::NodeDisplay& root = model.nodes.nodes[Named(model, "root")].display;
     CHECK(root.width == 0.0f);
-    CHECK(root.tip.length() == 0.0f);
+    CHECK((root.tip - Vector3f{0, 0, 50}).length() < 1e-3f);
     const wem::NodeDisplay& eyelid = model.nodes.nodes[Named(model, "eyelid")].display;
     CHECK(eyelid.width == 0.0f);
     CHECK(eyelid.tip.length() == 0.0f);
@@ -317,6 +402,57 @@ TEST_CASE("an unlinked bone is no segment of its parent's, and draws a body of i
     const Vector3f end = OriginOf(frames[tongue].frame) + tree.nodes[tongue].display.tip;
     CHECK((picked->b - end).length() < 1e-3f);
     CHECK(picked->halfWidthPx == Catch::Approx(tree.nodes[tongue].display.width / 0.01f).epsilon(1e-3));
+}
+
+TEST_CASE("a rigid machine's bones run joint to joint, never from a far pivot to a plate", "[rigging][display]") {
+    wem::Document document = Leg();
+    wem::Model& model = document.models[0];
+    edit::EnsureDisplay(model);
+    const wem::NodeTree& tree = model.nodes;
+    const auto display = [&](const char* name) { return tree.nodes[Named(model, name)].display; };
+    const auto ends = [&](const char* name, Vector3f tip) {
+        CAPTURE(name);
+        CHECK((display(name).tip - tip).length() < 1e-3f);
+    };
+    // A plate one piece of a rigid surface does not size its node: no body
+    // runs from the neck down to it, nor to the gauntlet.
+    for (const char* plate : {"thighPlate", "shinPlate", "footPlate", "gauntlet"}) {
+        CAPTURE(plate);
+        CHECK(display(plate).width == 0.0f);
+        CHECK(display(plate).tip.length() == 0.0f);
+    }
+    // The joints run on to the next joint of the leg, past the plates pivoted
+    // off their meshes; the ankle, whose children both end, to the nub rather
+    // than to the plate hung beside it.
+    ends("hip", Vector3f{0, 0, -45});
+    ends("knee", Vector3f{0, 0, -45});
+    ends("ankle", Vector3f{10, 0, -10});
+    ends("toe", Vector3f{0, 0, 0});
+    // The arm's one child pivots off its mesh: the arm ends where it stands,
+    // and the root's limb goes on through the hip alone.
+    ends("arm", Vector3f{0, 0, 0});
+    ends("root", Vector3f{0, 0, 100});
+    // Independent all the same: nothing links them, so each body is its own.
+    CHECK_FALSE(display("knee").linked);
+    CHECK(edit::BodyChildOf(tree, Named(model, "hip")) == wem::kInvalidNode);
+
+    // Drawn: the hip's body ends at the knee, and is picked as the hip.
+    std::vector<edit::NodeShapeFrame> frames(tree.size());
+    for (u32 n = 0; n < tree.size(); ++n) {
+        frames[n].frame = wem::ToMatrix(tree.worldBind(n));
+        frames[n].unit = 1.0f;
+        frames[n].visible = true;
+        frames[n].pixel = 0.01f;
+    }
+    renderer::SceneOverlay overlay;
+    std::vector<edit::NodeBodyEdge> edges;
+    edit::BuildNodeShapes(tree, frames, {}, wem::kInvalidNode, {}, overlay, &edges);
+    const u32 hip = Named(model, "hip");
+    const auto picked = std::find_if(edges.begin(), edges.end(), [&](const edit::NodeBodyEdge& e) {
+        return e.node == hip;
+    });
+    REQUIRE(picked != edges.end());
+    CHECK((picked->b - OriginOf(frames[Named(model, "knee")].frame)).length() < 1e-3f);
 }
 
 TEST_CASE("an own colour stands where the kind's ink stood, and a state still repaints it", "[rigging][display]") {

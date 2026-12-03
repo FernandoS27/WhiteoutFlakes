@@ -36,6 +36,7 @@ using anim_detail::MutableTrack;
 using anim_detail::ChannelsOf;
 using anim_detail::TimesOn;
 using anim_detail::Holds;
+using anim_detail::KeepHemispheres;
 using anim_detail::RederiveAround;
 
 // ---- The curve windows' key selection and tools (CURVE §5) ------------------------------------
@@ -367,6 +368,7 @@ void ScaleKeyValues(wem::Document& document, u32 model, u32 clip, std::span<cons
                     HoldToUnit(entry->target, track->interp, key);
                 }
             }
+            KeepHemispheres(keys, touched);
             RederiveAround(*track, keys, std::move(touched));
             EncodeKeys(*track, keys);
         });
@@ -444,6 +446,7 @@ void OffsetKeyValues(wem::Document& document, u32 model, u32 clip, std::span<con
                     HoldToUnit(entry->target, track->interp, key);
                 }
             }
+            KeepHemispheres(keys, touched);
             RederiveAround(*track, keys, std::move(touched));
             EncodeKeys(*track, keys);
         });

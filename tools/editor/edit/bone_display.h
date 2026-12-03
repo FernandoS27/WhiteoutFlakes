@@ -46,8 +46,9 @@ DisplayRecords CaptureDisplays(const wem::NodeTree& tree, std::span<const u32> n
 DisplayEdit MakeDisplayEdit(const wem::NodeTree& tree, const DisplayRecords& before);
 
 /// What the skin says of @p bone (§4): its width, and the tip of its own body,
-/// toward its linked body child where it has one. The other fields as they
-/// stand. Exposed for the gates.
+/// toward its linked body child where it has one, and to the next joint of its
+/// limb where the skin gives it no size. The other fields as they stand.
+/// Exposed for the gates.
 wem::NodeDisplay FitBoneToSkin(const wem::Model& model, u32 bone);
 
 /**

@@ -44,6 +44,7 @@ using anim_detail::ControllerFor;
 using anim_detail::Loaded;
 using anim_detail::Stored;
 using anim_detail::KeyAny;
+using anim_detail::KeepHemispheres;
 
 // ---- Keys (§5) -----------------------------------------------------------------------------
 
@@ -166,6 +167,7 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
         keys.push_back({Seconds(ms), value, value, value});
         if (endMs > static_cast<i32>(ms))
             keys.push_back({Seconds(static_cast<u32>(endMs)), value, value, value});
+        KeepHemispheres(keys, {ms, endMs > static_cast<i32>(ms) ? static_cast<u32>(endMs) : ms});
         for (usize i = 0; i < keys.size(); ++i)
             SmoothTangents(interp, keys, i);
         EncodeKeys(track, keys);
@@ -186,6 +188,7 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
                 same->out = Plus(same->out, moved);
             }
         }
+        KeepHemispheres(keys, {ms});
         rederive(i);
         EncodeKeys(track, keys);
         return;
@@ -211,6 +214,7 @@ void KeyTyped(wem::SubTrack& track, u32 ms, const T& value, const T& before, boo
             keys.back().out = FlatTangent(interp, keys.back().value);
     }
     keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(at), key);
+    KeepHemispheres(keys, {ms});
     if (!onCurve)
         SmoothTangents(interp, keys, at);
     rederive(at);
