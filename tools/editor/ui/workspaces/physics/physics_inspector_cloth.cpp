@@ -64,6 +64,11 @@ struct ClothFields {
     void Commit() const {
         session.Commit(edit::SetCloth(session.Document(), session.ModelIndex(), cloth));
     }
+    /// The cloth made again with the draft's recipe: a change to its cage shows
+    /// at once, with no *Remake* to press.
+    void Remake() const {
+        session.Commit(edit::RemakeCloth(session.Document(), session.ModelIndex(), cloth.id, *cloth.recipe));
+    }
     bool Settled() const {
         editing |= ImGui::IsItemActive();
         return ImGui::IsItemDeactivatedAfterEdit();
@@ -95,16 +100,20 @@ struct ClothFields {
     void Cage() const {
         if (EnumCombo(Id("physics.cloth.cage").c_str(), cloth.recipe->cage, static_cast<u32>(wem::ClothCageKind::Count),
                       &CageKindKey))
-            Commit();
+            Remake();
         Tip("physics.cloth.cage");
     }
     void Particles() const {
+        // The faces as they are, or a cage of the user's own, take no count.
+        const wem::ClothCageKind cage = cloth.recipe->cage;
+        ImGui::BeginDisabled(cage == wem::ClothCageKind::AsModelled || cage == wem::ClothCageKind::FromFaces);
         int budget = static_cast<int>(cloth.recipe->particles);
         if (ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &budget, 12, 256))
             cloth.recipe->particles = static_cast<u32>(budget);
-        Tip("physics.cloth.particles");
         if (Settled())
-            Commit();
+            Remake();
+        ImGui::EndDisabled();
+        Tip("physics.cloth.particles");
     }
     void Reach() const {
         f32 reach = cloth.recipe->reach * 100.0f;
@@ -112,7 +121,7 @@ struct ClothFields {
             cloth.recipe->reach = reach / 100.0f;
         Tip("physics.cloth.reach");
         if (Settled())
-            Commit();
+            Remake();
     }
     void BakeInto() const {
         if (EnumCombo(Id("physics.cloth.bake_into").c_str(), cloth.recipe->bakeInto,

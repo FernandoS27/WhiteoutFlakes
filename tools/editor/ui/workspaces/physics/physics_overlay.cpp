@@ -1529,9 +1529,33 @@ void PhysicsOverlay::RunChooseFaces(edit::EditSession& session, bool blocked) {
     }
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const f32 dot = 3.0f * ImGuiDpiScale();
-    for (const Vector3f& pin : preview.pins) {
+    // The cage it would build, drawn as a made cloth's is, so its density
+    // shows before it is made; without one, the rule's pins.
+    const wem::ClothCage& cage = preview.cage;
+    if (cage.points.empty()) {
+        for (const Vector3f& pin : preview.pins) {
+            ImVec2 at;
+            if (tools::WorldToScreen(camera_, transform_point(pin, toRender_), &at))
+                dl->AddCircleFilled(at, dot * 1.3f, kPinned, 8);
+        }
+        return;
+    }
+    std::vector<std::pair<u32, u32>> edges;
+    for (const std::array<u32, 3>& t : cage.triangles)
+        for (u32 k = 0; k < 3; ++k)
+            edges.emplace_back(std::min(t[k], t[(k + 1) % 3]), std::max(t[k], t[(k + 1) % 3]));
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    for (const auto& [a, b] : edges)
+        if (a < cage.points.size() && b < cage.points.size())
+            Line(cage.points[a], cage.points[b], kCage);
+    for (u32 p = 0; p < cage.points.size(); ++p) {
         ImVec2 at;
-        if (tools::WorldToScreen(camera_, transform_point(pin, toRender_), &at))
+        if (!tools::WorldToScreen(camera_, transform_point(cage.points[p], toRender_), &at))
+            continue;
+        if (p < cage.movable.size() && cage.movable[p] != 0)
+            dl->AddCircle(at, dot, kFree, 8, 1.0f);
+        else
             dl->AddCircleFilled(at, dot * 1.3f, kPinned, 8);
     }
 }

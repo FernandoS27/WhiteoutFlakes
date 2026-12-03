@@ -189,8 +189,9 @@ wem::Document TailFigure() {
 }
 
 /// @p document's cape with a lining one unit behind it, facing the other way,
-/// skinned as it is, in the cape's own section.
-void AddLining(wem::Document& document) {
+/// skinned as it is, in the cape's own section. When @p closed, a rim joins
+/// the two along the sides and the hem: a cape modelled with thickness.
+void AddLining(wem::Document& document, bool closed = false) {
     wem::Mesh& mesh = document.models[0].meshes[0];
     geom::MeshBuilder builder;
     builder.addSection(mesh.sections[0]);
@@ -226,6 +227,26 @@ void AddLining(wem::Document& document) {
         builder.addTriangle(geom::VertexId(liningOf[set.cornerVertex[f * 3]]),
                             geom::VertexId(liningOf[set.cornerVertex[f * 3 + 2]]),
                             geom::VertexId(liningOf[set.cornerVertex[f * 3 + 1]]), 1);
+    if (closed) {
+        // The cape's points are its grid, row by row, from the first.
+        const auto at = [&](u32 row, u32 column) { return cape.front() + row * kCapeColumns + column; };
+        std::vector<std::pair<u32, u32>> rim;
+        for (u32 row = 0; row + 1 < kCapeRows; ++row) {
+            rim.emplace_back(at(row, 0), at(row + 1, 0));
+            rim.emplace_back(at(row, kCapeColumns - 1), at(row + 1, kCapeColumns - 1));
+        }
+        for (u32 column = 0; column + 1 < kCapeColumns; ++column)
+            rim.emplace_back(at(kCapeRows - 1, column), at(kCapeRows - 1, column + 1));
+        // Each quad wound to face out of the cape's middle.
+        const Vector3f middle{-7.5f, 0.0f, 25.0f};
+        for (auto [a, b] : rim) {
+            const Vector3f n = cross(positions[b] - positions[a], Vector3f{-1.0f, 0.0f, 0.0f});
+            if (n.dot((positions[a] + positions[b]) * 0.5f - middle) < 0.0f)
+                std::swap(a, b);
+            builder.addTriangle(geom::VertexId(a), geom::VertexId(b), geom::VertexId(liningOf[a]), 1);
+            builder.addTriangle(geom::VertexId(b), geom::VertexId(liningOf[b]), geom::VertexId(liningOf[a]), 1);
+        }
+    }
     mesh = builder.build().mesh;
 }
 
@@ -480,7 +501,7 @@ TEST_CASE("G-C1 delete cloth gives the mesh back to the byte", "[cloth][g-c1]") 
     CHECK(wem::SameReflected(document.models[0].meshes[0], before));
 }
 
-TEST_CASE("G-C1 reduced keeps the pins and meets the budget", "[cloth][g-c1]") {
+TEST_CASE("G-C1 an even cage has the particles asked for, pinned at the top", "[cloth][g-c1]") {
     wem::Document document = CapeFigure(false);
     const std::vector<u32> faces = CapeFaces(document);
     wem::ClothRecipe recipe = wem::DefaultClothRecipe(document.models[0], 0, faces);
@@ -488,20 +509,26 @@ TEST_CASE("G-C1 reduced keeps the pins and meets the budget", "[cloth][g-c1]") {
     recipe.cage = wem::ClothCageKind::Reduced;
     const wem::ClothPreview preview = wem::PreviewCloth(document.models[0], 0, faces, recipe);
     CHECK(preview.kind == wem::ClothCageKind::Reduced);
-    CHECK(preview.particles <= 24u + preview.pinned);
+    CHECK(preview.particles == 24u);
+    CHECK(preview.cage.points.size() == 24u);
     wem::Diagnostics diagnostics;
     const u32 id = wem::MakeClothFromFaces(document, 0, 0, faces, recipe, diagnostics);
     REQUIRE(id != 0u);
     const wem::Model& model = document.models[0];
     const wem::Mesh& mesh = model.meshes[0];
+    const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     const auto movable = mesh.attributes.get<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
     const std::vector<u8> particle = SectionVertices(mesh, model.physics.cloth(id)->cage.section);
     u32 pinned = 0, particles = 0;
     for (u32 v = 0; v < particle.size(); ++v) {
         particles += particle[v];
-        pinned += particle[v] != 0 && movable[v] == 0 ? 1 : 0;
+        if (particle[v] != 0 && movable[v] == 0) {
+            ++pinned;
+            // Where the rule pins: the top row, on the spine alone.
+            CHECK(positions[v].z >= 40.0f);
+        }
     }
-    CHECK(pinned == preview.pinned);
+    CHECK(pinned > 0u);
     CHECK(particles == preview.particles);
     CHECK(NoPhysicsErrors(model));
 }
@@ -605,6 +632,7 @@ TEST_CASE("G-C2 a grid flows down from the hang line", "[cloth][g-c2]") {
     const std::vector<u32> faces = wem::SectionFaces(document.models[0].meshes[0], 1);
     wem::ClothRecipe recipe = wem::DefaultClothRecipe(document.models[0], 0, faces);
     recipe.particles = 24;
+    recipe.cage = wem::ClothCageKind::Grid;
     const wem::ClothSource source = wem::GatherClothSource(document.models[0].meshes[0], 0, faces, recipe.bones);
     const std::vector<u8> pinned = wem::PinPoints(document.models[0].nodes, source, recipe.bones, recipe.threshold);
     const wem::ClothCage cage = wem::BuildCage(document.models[0].nodes, source, pinned, recipe);
@@ -662,6 +690,103 @@ TEST_CASE("G-C2 a grid flows down from the hang line", "[cloth][g-c2]") {
     // Every drawn point within reach of it.
     for (const Vector3f& p : source.points)
         CHECK(wem::BindToCage(cage, p, recipe.reach * source.size()).lanes[0] != wem::kInvalidIndex);
+}
+
+namespace {
+
+/// How evenly @p cage spreads: its shortest and longest edge, and its largest
+/// face, each over the median.
+struct CageSpread {
+    f32 shortest = 0.0f, longest = 0.0f, largest = 0.0f;
+};
+CageSpread SpreadOf(const wem::ClothCage& cage) {
+    std::set<std::pair<u32, u32>> edges;
+    std::vector<f32> lengths, areas;
+    for (const auto& tri : cage.triangles) {
+        for (u32 k = 0; k < 3; ++k)
+            edges.insert({std::min(tri[k], tri[(k + 1) % 3]), std::max(tri[k], tri[(k + 1) % 3])});
+        areas.push_back(
+            cross(cage.points[tri[1]] - cage.points[tri[0]], cage.points[tri[2]] - cage.points[tri[0]]).length() * 0.5f);
+    }
+    for (const auto& [a, b] : edges)
+        lengths.push_back((cage.points[b] - cage.points[a]).length());
+    if (lengths.empty() || areas.empty())
+        return {};
+    std::sort(lengths.begin(), lengths.end());
+    std::sort(areas.begin(), areas.end());
+    const f32 edge = lengths[lengths.size() / 2], area = areas[areas.size() / 2];
+    return {lengths.front() / edge, lengths.back() / edge, areas.back() / area};
+}
+
+} // namespace
+
+TEST_CASE("G-C2 Auto lays an even cage over more faces than particles", "[cloth][g-c2]") {
+    const wem::Document document = CapeFigure(true);
+    const std::vector<u32> faces = wem::SectionFaces(document.models[0].meshes[0], 1);
+    wem::ClothRecipe recipe = wem::DefaultClothRecipe(document.models[0], 0, faces);
+    recipe.particles = 40;
+    const wem::ClothSource source = wem::GatherClothSource(document.models[0].meshes[0], 0, faces, recipe.bones);
+    const std::vector<u8> pinned = wem::PinPoints(document.models[0].nodes, source, recipe.bones, recipe.threshold);
+    const wem::ClothCage cage = wem::BuildCage(document.models[0].nodes, source, pinned, recipe);
+    REQUIRE(cage.kind == wem::ClothCageKind::Reduced);
+    CHECK(cage.points.size() == 40u);
+    // Every edge near one length; no face much larger than the rest.
+    const CageSpread spread = SpreadOf(cage);
+    CHECK(spread.shortest >= 0.35f);
+    CHECK(spread.longest <= 1.8f);
+    CHECK(spread.largest <= 2.5f);
+    // Its outline on the cape's, the corners kept.
+    f32 left = 1e9f, right = -1e9f, low = 1e9f, high = -1e9f;
+    for (const Vector3f& p : cage.points) {
+        CHECK(p.x == Catch::Approx(-7.0f).margin(1e-3f));
+        left = std::min(left, p.y);
+        right = std::max(right, p.y);
+        low = std::min(low, p.z);
+        high = std::max(high, p.z);
+    }
+    CHECK(left == Catch::Approx(-15.0f).margin(0.05f));
+    CHECK(right == Catch::Approx(15.0f).margin(0.05f));
+    CHECK(low == Catch::Approx(5.0f).margin(0.05f));
+    CHECK(high == Catch::Approx(45.0f).margin(0.05f));
+    // Pinned where the rule pins, the top row.
+    u32 pins = 0;
+    for (u32 p = 0; p < cage.points.size(); ++p)
+        if (cage.movable[p] == 0) {
+            ++pins;
+            CHECK(cage.points[p].z >= 40.0f);
+        }
+    CHECK(pins > 0u);
+    for (const Vector3f& p : source.points)
+        CHECK(wem::BindToCage(cage, p, recipe.reach * source.size()).lanes[0] != wem::kInvalidIndex);
+}
+
+TEST_CASE("G-C2 a cape modelled with thickness is one even cage inside it", "[cloth][g-c2]") {
+    wem::Document document = CapeFigure(true);
+    AddLining(document, true);
+    const std::vector<u32> faces = wem::SectionFaces(document.models[0].meshes[0], 1);
+    wem::ClothRecipe recipe = wem::DefaultClothRecipe(document.models[0], 0, faces);
+    recipe.particles = 40;
+    const wem::ClothSource source = wem::GatherClothSource(document.models[0].meshes[0], 0, faces, recipe.bones);
+    const std::vector<u8> pinned = wem::PinPoints(document.models[0].nodes, source, recipe.bones, recipe.threshold);
+    const wem::ClothCage cage = wem::BuildCage(document.models[0].nodes, source, pinned, recipe);
+    REQUIRE(cage.kind == wem::ClothCageKind::Reduced);
+    CHECK(cage.layers == 2u);
+    CHECK(cage.points.size() == 40u);
+    // Halfway between the two sides, as even as on one.
+    for (const Vector3f& p : cage.points)
+        CHECK(p.x == Catch::Approx(-7.5f).margin(1e-3f));
+    const CageSpread spread = SpreadOf(cage);
+    CHECK(spread.shortest >= 0.35f);
+    CHECK(spread.longest <= 1.8f);
+    CHECK(spread.largest <= 2.5f);
+    // Both sides and the rim follow it.
+    const f32 reach = std::max(recipe.reach * source.size(), cage.layerGap * 1.5f);
+    for (const Vector3f& p : source.points)
+        CHECK(wem::BindToCage(cage, p, reach).lanes[0] != wem::kInvalidIndex);
+    wem::Diagnostics diagnostics;
+    REQUIRE(wem::MakeClothFromFaces(document, 0, 0, faces, recipe, diagnostics) != 0u);
+    CHECK(diagnostics.byCode(wem::DiagCode::ClothTopologyInvalid).empty());
+    CHECK(NoPhysicsErrors(document.models[0]));
 }
 
 TEST_CASE("G-C2 a strip runs one quad wide down the chain", "[cloth][g-c2]") {

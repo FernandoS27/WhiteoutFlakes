@@ -525,35 +525,44 @@ void PhysicsClothPanel::BuildFaces(edit::EditSession& session) {
         Note("physics.cloth.none_chosen");
     }
 
-    // A new cloth's recipe, folded: Auto is right for most (§6.3).
+    // The cage and how fine it is, open: the view draws the cage they make.
     wem::ClothRecipe& form = view.clothForm;
-    if (ImGui::CollapsingHeader(Id("physics.cloth.options").c_str())) {
-        ImGui::SetNextItemWidth(full * 0.6f);
-        EnumCombo(Id("physics.cloth.cage").c_str(), form.cage, static_cast<u32>(wem::ClothCageKind::Count),
-                  &CageKindKey);
-        Tip("physics.cloth.cage.tip");
-        if (form.cage == wem::ClothCageKind::FromFaces) {
-            // The cage modelled by hand: chosen first, kept, then the faces that draw.
-            char kept[96];
-            std::snprintf(kept, sizeof kept, T("physics.cloth.own_cage"), static_cast<int>(view.clothCageFaces.size()));
-            ImGui::TextUnformatted(kept);
-            ImGui::SameLine();
-            ImGui::BeginDisabled(chosen.empty() || chosen.split);
-            if (ImGui::SmallButton(Id("physics.cloth.own_cage.use").c_str())) {
-                view.clothCageFaces = chosen.faces;
-                view.clothCageMesh = chosen.mesh;
-                faces.Command(session, edit::ElementCommand::None);
-            }
-            ImGui::EndDisabled();
-            Tip("physics.cloth.own_cage.use.tip");
-            if (view.clothCageFaces.empty())
-                Note("physics.cloth.own_cage.none");
+    ImGui::SetNextItemWidth(full * 0.6f);
+    EnumCombo(Id("physics.cloth.cage").c_str(), form.cage, static_cast<u32>(wem::ClothCageKind::Count), &CageKindKey);
+    Tip("physics.cloth.cage.tip");
+    if (form.cage == wem::ClothCageKind::FromFaces) {
+        // The cage modelled by hand: chosen first, kept, then the faces that draw.
+        char kept[96];
+        std::snprintf(kept, sizeof kept, T("physics.cloth.own_cage"), static_cast<int>(view.clothCageFaces.size()));
+        ImGui::TextUnformatted(kept);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(chosen.empty() || chosen.split);
+        if (ImGui::SmallButton(Id("physics.cloth.own_cage.use").c_str())) {
+            view.clothCageFaces = chosen.faces;
+            view.clothCageMesh = chosen.mesh;
+            faces.Command(session, edit::ElementCommand::None);
         }
-        int particles = static_cast<int>(form.particles);
-        ImGui::SetNextItemWidth(full * 0.6f);
-        if (ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &particles, 12, 256))
-            form.particles = static_cast<u32>(particles);
-        Tip("physics.cloth.particles.tip");
+        ImGui::EndDisabled();
+        Tip("physics.cloth.own_cage.use.tip");
+        if (view.clothCageFaces.empty())
+            Note("physics.cloth.own_cage.none");
+    }
+    // The faces as they are, or a cage of the user's own, take no count.
+    ImGui::BeginDisabled(form.cage == wem::ClothCageKind::AsModelled || form.cage == wem::ClothCageKind::FromFaces);
+    int particles = particlesDraft_ >= 0 ? particlesDraft_ : static_cast<int>(form.particles);
+    ImGui::SetNextItemWidth(full * 0.6f);
+    ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &particles, 12, 256);
+    particlesDraft_ = ImGui::IsItemActive() ? particles : -1;
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        form.particles = static_cast<u32>(particles);
+    ImGui::EndDisabled();
+    Tip("physics.cloth.particles.tip");
+    if (form.cage == wem::ClothCageKind::Auto && !chosen.empty() && !chosen.split &&
+        faces.Preview(session).kind == wem::ClothCageKind::AsModelled)
+        Note("physics.cloth.particles.as_modelled");
+
+    // The rest of a new cloth's recipe, folded: Auto is right for most (§6.3).
+    if (ImGui::CollapsingHeader(Id("physics.cloth.options").c_str())) {
         ImGui::SetNextItemWidth(full * 0.6f);
         ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &form.threshold, 0.01f, 1.0f, "%.2f");
         Tip("physics.cloth.threshold.tip");

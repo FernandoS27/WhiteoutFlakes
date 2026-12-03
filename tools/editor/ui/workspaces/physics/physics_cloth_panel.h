@@ -75,6 +75,9 @@ private:
     u64 countsSession_ = 0;
     u32 countsGeneration_ = ~0u;
     std::vector<std::pair<u32, edit::ClothCounts>> counts_;
+    /// *Particles* as dragged, -1 when not held: the form takes it on release,
+    /// so the preview's cage is built once, not at every step.
+    int particlesDraft_ = -1;
 };
 
 } // namespace whiteout::flakes
