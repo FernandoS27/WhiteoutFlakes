@@ -46,6 +46,18 @@ namespace whiteout::flakes {
 
 class PlaybackController;
 
+/// How fast each gesture moves the view, as a factor on its own pace: View ▸
+/// Camera Sensitivity, one for every workspace. Orbit also turns the look
+/// while flying; at 1, pan keeps what is under the pointer under it.
+struct CameraSpeeds {
+    f32 orbit = 1.0f;
+    f32 pan = 1.0f;
+    f32 zoom = 1.0f;
+    f32 fly = 1.0f;
+
+    bool operator==(const CameraSpeeds&) const = default;
+};
+
 class OrbitCameraInput {
 public:
     OrbitCameraInput(renderer::RenderService& service, const PlaybackController& playback);
@@ -64,6 +76,12 @@ public:
     }
     bool TrackpadNavigation() const {
         return trackpadNavigation_;
+    }
+    void SetSpeeds(const CameraSpeeds& speeds) {
+        speeds_ = speeds;
+    }
+    const CameraSpeeds& Speeds() const {
+        return speeds_;
     }
     /// Once a frame, after the ImGui frame: the clip planes for the orbit's
     /// distance, and the fly keys held with the right button, at a speed in
@@ -111,10 +129,7 @@ private:
     bool editorCapture_ = false;
     bool editorScroll_ = false;
     bool trackpadNavigation_ = true;
-    /// What the two fingers have moved that Camera::Rotate's whole pixels have
-    /// not taken yet.
-    f64 trackpadX_ = 0.0;
-    f64 trackpadY_ = 0.0;
+    CameraSpeeds speeds_;
     bool lmbDown_ = false;
     bool rmbDown_ = false;
     bool mmbDown_ = false;

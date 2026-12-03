@@ -163,6 +163,7 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     events.magnify = [this](f64 amount) { impl_->cameraInput.OnMagnify(amount); };
     impl_->cameraInput.SetTrackpadNavigation(LoadTrackpadNavigation());
 #endif
+    impl_->cameraInput.SetSpeeds(LoadCameraSpeeds());
     if (!impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events)))
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and

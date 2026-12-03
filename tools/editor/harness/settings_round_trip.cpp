@@ -1,5 +1,6 @@
 #include "harness/settings_round_trip.h"
 
+#include "app/orbit_camera_input.h"
 #include "app/viewer_app.h"
 #include "capture/export_ini.h"
 #include "capture/export_recipe.h"
@@ -37,6 +38,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const i32 clothDetail = LoadExportClothDetail();
     const i32 reduceBones = LoadExportReduceBones();
     const bool trackpad = LoadTrackpadNavigation();
+    const CameraSpeeds speeds = LoadCameraSpeeds();
     const Vector3f noMaterial = LoadNoMaterialColor();
     const ConversionOptimize optimize = LoadConversionOptimize();
     const Sc2EntryChoices entry = LoadSc2EntryChoices();
@@ -67,6 +69,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     SaveExportClothDetail(clothDetail);
     SaveExportReduceBones(reduceBones);
     SaveTrackpadNavigation(trackpad);
+    SaveCameraSpeeds(speeds);
     SaveNoMaterialColor(noMaterial);
     SaveConversionOptimize(optimize);
     SaveSc2EntryChoices(entry);

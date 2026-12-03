@@ -62,6 +62,7 @@
   "m.cameras.name": "As câmeras do modelo",
   "m.camera": "Cada uma das câmeras do próprio modelo, pelo nome, abaixo de Perspectiva. Ausente quando ele não tem nenhuma. Veja <a href=\"#cameras\">Câmeras do modelo</a>.",
   "m.viewcube": "Se o Cubo de Visão é desenhado.",
+  "m.sensitivity": "Quanto um movimento do mouse gira e desloca a vista, quanto um clique da roda do mouse a aproxima e com que rapidez as teclas de voo a movem: um controle deslizante para cada um, de 10% a 1000%. {{UI:viewport.sensitivity.reset}} volta os quatro para 100%. É uma única configuração para todos os espaços de trabalho.",
   "h.menu.shading": "A segunda placa: como o modelo é desenhado",
   "shading.p1": "Uma superfície, e arestas sobre ela. A superfície é uma de quatro, e {{UI:viewport.shading.edges}} é um interruptor que fica por cima da que estiver ativa, então quatro superfícies e um interruptor desenham oito imagens.",
   "alt.bar.shading": "O menu da segunda placa: Sombreado, Sem sombreamento, Argila e Semitransparente, depois Arestas, depois Visão de Depuração e uma linha de botões de LOD.",

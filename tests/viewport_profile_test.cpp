@@ -95,6 +95,7 @@ TEST_CASE("every workspace has rows, each row once, and nothing it offers is als
         // Every workspace looks through something, draws somehow, and has a grid.
         CHECK(edit::Offers(workspace, edit::ViewRow::Perspective));
         CHECK(edit::Offers(workspace, edit::ViewRow::ViewCube));
+        CHECK(edit::Offers(workspace, edit::ViewRow::Sensitivity));
         CHECK(edit::Offers(workspace, edit::ViewRow::Grid));
         const u32 offered = edit::FlagsOffered(workspace);
         CHECK((offered & profile.held) == 0);
@@ -128,22 +129,23 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // and since its X9 the Forces lens; since the user's ask of 2026-11-04
     // Auto Animate Camera in Animations; since EDIT_MODE_ANIMATION_NEXT_PLAN.md
     // P5 its six posing aids (trail, ghosts 0 to 4, their spacing of four and
-    // style of three, pips, ring).
+    // style of three, pips, ring); since the user's ask of 2026-12-03 Camera
+    // Sensitivity's four sliders and Reset everywhere.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
-    CHECK(rows(Workspace::Preview) == 37);
-    CHECK(rows(Workspace::Nodes) == 25);
-    CHECK(rows(Workspace::Mesh) == 19);
-    CHECK(rows(Workspace::Uv) == 13);
-    CHECK(rows(Workspace::Normals) == 18);
-    CHECK(rows(Workspace::Skin) == 30);
-    CHECK(rows(Workspace::Physics) == 16);
-    CHECK(rows(Workspace::Materials) == 28);
-    CHECK(rows(Workspace::Effects) == 26);
-    CHECK(rows(Workspace::Animations) == 43);
-    CHECK(rows(Workspace::Profiles) == 28);
-    CHECK(rows(Workspace::Workshop) == 15);
+    CHECK(rows(Workspace::Preview) == 42);
+    CHECK(rows(Workspace::Nodes) == 30);
+    CHECK(rows(Workspace::Mesh) == 24);
+    CHECK(rows(Workspace::Uv) == 18);
+    CHECK(rows(Workspace::Normals) == 23);
+    CHECK(rows(Workspace::Skin) == 35);
+    CHECK(rows(Workspace::Physics) == 21);
+    CHECK(rows(Workspace::Materials) == 33);
+    CHECK(rows(Workspace::Effects) == 31);
+    CHECK(rows(Workspace::Animations) == 48);
+    CHECK(rows(Workspace::Profiles) == 33);
+    CHECK(rows(Workspace::Workshop) == 20);
     // A legacy model's Debug View is one row shorter (§5.4).
-    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 36);
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 41);
 }
 
 TEST_CASE("the free camera's lens is one for every workspace that draws the model, and is saved", "[viewport]") {

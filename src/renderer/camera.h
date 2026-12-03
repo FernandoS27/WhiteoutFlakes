@@ -75,6 +75,10 @@ public:
     }
 
     void Rotate(i32 dx, i32 dy) {
+        RotateBy(static_cast<f32>(dx), static_cast<f32>(dy));
+    }
+    /// Rotate by fractional pixels, for a host that scales the pointer's motion.
+    void RotateBy(f32 dx, f32 dy) {
         yaw_ -= dx * kFactorYaw;
         pitch_ += dy * kFactorPitch;
         pitch_ = std::clamp(pitch_, kMinPitch, kMaxPitch);
@@ -113,8 +117,11 @@ public:
     }
     /// Rotate's turn, about the eye instead of the target.
     void Look(i32 dx, i32 dy) {
+        LookBy(static_cast<f32>(dx), static_cast<f32>(dy));
+    }
+    void LookBy(f32 dx, f32 dy) {
         const Vector3f eye = GetOrbitSource();
-        Rotate(dx, dy);
+        RotateBy(dx, dy);
         const f32 cosP = cosf(pitch_);
         target_ = {eye.x - distance_ * cosP * cosf(yaw_), eye.y - distance_ * cosP * sinf(yaw_),
                    eye.z - distance_ * sinf(pitch_)};

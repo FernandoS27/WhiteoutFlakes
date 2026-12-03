@@ -236,7 +236,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         return true;
     }
     // The viewport bar over Preview (VIEWPORT_MENU_REDESIGN.md §4): each of
-    // its three plates' menus, and the two submenus.
+    // its three plates' menus, and their submenus.
     {
         using Plate = ViewportMenu::Plate;
         using Submenu = ViewportMenu::ShotSubmenu;
@@ -246,6 +246,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         if (panel == "viewport-debug") {
             viewportMenu_.HoldOpenForShot(Plate::Shading, Submenu::DebugViews);
+            return true;
+        }
+        if (panel == "viewport-sensitivity") {
+            viewportMenu_.HoldOpenForShot(Plate::View, Submenu::Sensitivity);
             return true;
         }
         if (panel == "viewport-geosets") {
@@ -396,13 +400,14 @@ constexpr ShotInstance kRows[] = {
     {.name = "tab-menu"},
 
     // The viewport bar (VIEWPORT_MENU_REDESIGN.md): its three plates over Preview
-    // and their two submenus; each edit workspace's Shading and Show, which are
+    // and their submenus; each edit workspace's Shading and Show, which are
     // that workspace's own rows; the eye off; and what left the bar -- a camera
     // made from the view (the Look group's Warcraft III rows are Preview's).
     {.name = "viewport-view"},
     {.name = "viewport-shading"},
     {.name = "viewport-show"},
     {.name = "viewport-debug"},
+    {.name = "viewport-sensitivity"},
     {.name = "viewport-geosets", .args = "--ui-shot-scene"},
     {.name = "edit-preview-shading"},
     {.name = "edit-preview-show"},

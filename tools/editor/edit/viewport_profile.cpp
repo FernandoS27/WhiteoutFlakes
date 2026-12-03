@@ -28,6 +28,8 @@ constexpr ViewRowInfo kInfo[] = {
     {M::View, "viewport.view.camera", 0, false, 0, false, 1},
     {M::View, "viewport.view.auto_camera", 1, false, 0, false, 3},
     {M::View, "menu.view.viewcube", 1, false, 0, false, 2},
+    // Its four sliders and Reset.
+    {M::View, "viewport.view.sensitivity", 5, false, 0, false, 2},
 
     // The surface, one of a few: the four, or the workspace's own.
     {M::Shading, "viewport.shading.shaded", 1, false, 0, false, 0},
@@ -96,7 +98,7 @@ static_assert(std::size(kInfo) == static_cast<usize>(ViewRow::Count), "a ViewRow
 
 // ---- Each workspace's rows (§8.1) --------------------------------------------
 
-#define WDX_VIEW_ROWS R::Perspective, R::Orthographic, R::Cameras, R::ViewCube
+#define WDX_VIEW_ROWS R::Perspective, R::Orthographic, R::Cameras, R::ViewCube, R::Sensitivity
 // The four surfaces are every workspace's that draws the model, whatever its
 // own surface is: which of them helps is the user's to say.
 #define WDX_FOUR_ROWS R::Shaded, R::Unshaded, R::Clay, R::SeeThrough
@@ -135,11 +137,12 @@ constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews
                                   R::Particles,  R::Ribbons,       R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
 // it is drawn on. Its camera is its own, and perspective.
-constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Backdrop, R::Grid,
-                                R::Lenses,      R::FlightLines, R::Sweep,    R::GizmoShapes};
+constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Sensitivity, R::Backdrop,  R::Grid,
+                                R::Lenses,      R::FlightLines, R::Sweep,       R::GizmoShapes};
 // A model camera keyed by moving the view through it, under the cameras. The
 // posing aids after the rig's own rows.
 constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,     R::AutoCamera, R::ViewCube,
+                                   R::Sensitivity,
                                    WDX_SURFACE_ROWS, R::Grid,         R::Particles,   R::Ribbons,    R::Events,
                                    R::Geosets,     R::NodeKinds,    R::Names,       R::Depth,      R::MotionTrail,
                                    R::Ghosts,      R::GhostEvery,   R::GhostStyle,  R::ChannelPips, R::KeyedRing,

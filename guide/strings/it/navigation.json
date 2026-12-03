@@ -62,6 +62,7 @@
   "m.cameras.name": "Le camere del modello",
   "m.camera": "Ognuna delle camere proprie del modello, per nome, sotto Prospettiva. Assenti quando non ne ha. Vedi <a href=\"#cameras\">Camere del modello</a>.",
   "m.viewcube": "Se il Cubo di vista viene disegnato.",
+  "m.sensitivity": "Quanto un movimento del mouse ruota e sposta la vista, quanto uno scatto della rotellina la avvicina e quanto velocemente la muovono i tasti di volo: un cursore per ciascuno, dal 10% al 1000%. {{UI:viewport.sensitivity.reset}} li riporta tutti e quattro al 100%. È un'unica impostazione per tutte le aree di lavoro.",
   "h.menu.shading": "La seconda targhetta: come viene disegnato il modello",
   "shading.p1": "Una superficie, e sopra di essa gli spigoli. La superficie è una di quattro, e {{UI:viewport.shading.edges}} è un interruttore che si sovrappone a quella attiva, qualunque sia, così quattro superfici e un interruttore disegnano otto immagini.",
   "alt.bar.shading": "Il menu della seconda targhetta: Ombreggiato, Senza ombreggiatura, Argilla e Semitrasparente, poi Spigoli, poi Vista debug e una fila di pulsanti LOD.",

@@ -41,7 +41,7 @@ public:
 
     enum class Plate : u8 { None, View, Shading, Show };
     /// A submenu the `--ui-shot` harness holds open under its plate's menu.
-    enum class ShotSubmenu : u8 { None, DebugViews, Geosets };
+    enum class ShotSubmenu : u8 { None, DebugViews, Geosets, Sensitivity };
 
     /// The `--ui-shot` harness: hold @p plate's menu open -- re-requested every
     /// frame, because a window appearing takes focus and closes popups -- and
@@ -79,6 +79,9 @@ private:
     /// One row, whichever menu it is in. The one place a row is drawn.
     void BuildRow(edit::ViewRow row, const Frame& frame);
     void BuildCameras();
+    /// Camera Sensitivity ▸: a slider for each gesture, applied as it moves and
+    /// saved when it is let go.
+    void BuildSensitivity();
     /// The surface radio's row for one of the four.
     void BuildSurface(edit::ViewRow row, DebugView view, const Frame& frame);
     void BuildDebugViews(const Frame& frame);

@@ -29,7 +29,8 @@
 // about (Help ▸ About), tab-menu (the active tab's right-click menu),
 // viewport-view, viewport-shading and viewport-show (the viewport bar's three
 // plates, each with its menu open), viewport-debug (Shading's Debug View
-// submenu), viewport-geosets (Show's Geosets submenu, geoset 0 hidden),
+// submenu), viewport-sensitivity (View's Camera Sensitivity submenu),
+// viewport-geosets (Show's Geosets submenu, geoset 0 hidden),
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:

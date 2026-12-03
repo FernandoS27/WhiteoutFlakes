@@ -10,6 +10,8 @@
 
 #include "settings_ini.h"
 
+#include "app/orbit_camera_input.h"
+#include "app/viewer_tuning.h"
 #include "ini_file.h"
 #include "io/file_content_provider.h"
 #include "session/game_profiles.h"
@@ -357,6 +359,40 @@ void SaveTrackpadNavigation(bool on) {
     IniMap ini;
     ini.Load(file);
     ini.Set("Input.TrackpadNavigation", on ? "1" : "0");
+    ini.Save(file);
+}
+
+namespace {
+struct CameraSpeedKey {
+    const char* key;
+    f32 CameraSpeeds::*speed;
+};
+constexpr CameraSpeedKey kCameraSpeedKeys[] = {
+    {"Input.CameraOrbit", &CameraSpeeds::orbit},
+    {"Input.CameraPan", &CameraSpeeds::pan},
+    {"Input.CameraZoom", &CameraSpeeds::zoom},
+    {"Input.CameraFly", &CameraSpeeds::fly},
+};
+} // namespace
+
+CameraSpeeds LoadCameraSpeeds() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    CameraSpeeds speeds;
+    for (const CameraSpeedKey& entry : kCameraSpeedKeys) {
+        f32 value = 1.0f;
+        if (const std::string* s = ini.Get(entry.key); s && ini::ParseFloat(*s, value))
+            speeds.*entry.speed = std::clamp(value, tuning::kCameraSpeedMin, tuning::kCameraSpeedMax);
+    }
+    return speeds;
+}
+
+void SaveCameraSpeeds(const CameraSpeeds& speeds) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    for (const CameraSpeedKey& entry : kCameraSpeedKeys)
+        ini.Set(entry.key, ini::FloatToString(speeds.*entry.speed));
     ini.Save(file);
 }
 

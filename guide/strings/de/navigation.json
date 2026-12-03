@@ -62,6 +62,7 @@
   "m.cameras.name": "Die Kameras des Modells",
   "m.camera": "Jede der eigenen Kameras des Modells, mit ihrem Namen, unter Perspektive. Fehlt, wenn es keine hat. Siehe <a href=\"#cameras\">Modellkameras</a>.",
   "m.viewcube": "Ob der Ansichtswürfel gezeichnet wird.",
+  "m.sensitivity": "Wie weit eine Mausbewegung die Ansicht dreht und verschiebt, wie weit eine Raste des Mausrads sie zoomt und wie schnell die Flugtasten sie bewegen: je ein Regler, von 10 % bis 1000 %. {{UI:viewport.sensitivity.reset}} stellt alle vier auf 100 % zurück. Die Einstellung gilt für jeden Arbeitsbereich.",
   "h.menu.shading": "Die zweite Plakette: wie das Modell gezeichnet wird",
   "shading.p1": "Eine Oberfläche, und Kanten darüber. Die Oberfläche ist eine von vieren, und {{UI:viewport.shading.edges}} ist ein Schalter, der über der jeweils gewählten liegt; vier Oberflächen und ein Schalter zeichnen also acht Bilder.",
   "alt.bar.shading": "Das Menü der zweiten Plakette: Schattiert, Unbeleuchtet, Clay und Halbtransparent, dann Kanten, dann Debug-Ansicht und eine Zeile mit LOD-Schaltflächen.",

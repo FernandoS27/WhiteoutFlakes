@@ -15,6 +15,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/orbit_camera_input.h"
+#include "app/viewer_tuning.h"
 #include "edit/edit_defaults.h"
 #include "settings_ini.h"
 #include "storage_explorer_ini.h"
@@ -399,6 +401,26 @@ TEST_CASE("The view cube's switch persists beside the editor's options", "[setti
     // Saving the editor options rewrites the file around it.
     whiteout::flakes::edit::SaveEditDefaults({});
     CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+}
+
+TEST_CASE("The camera's sensitivity persists, starts at 1 and stays in its range", "[settings]") {
+    using whiteout::flakes::CameraSpeeds;
+    namespace tuning = whiteout::flakes::tuning;
+    ScopedIni ini("test_camera_speeds.ini");
+    CHECK(whiteout::flakes::LoadCameraSpeeds() == CameraSpeeds{});
+    const CameraSpeeds set{.orbit = 0.5f, .pan = 2.0f, .zoom = 0.25f, .fly = 3.0f};
+    whiteout::flakes::SaveCameraSpeeds(set);
+    CHECK(whiteout::flakes::LoadCameraSpeeds() == set);
+    // A hand-edited file: out of range is clamped, garbage is the default.
+    {
+        std::ofstream out(ini.path, std::ios::trunc);
+        out << "[Input]\nCameraOrbit=1000\nCameraPan=0\nCameraZoom=fast\nCameraFly=nan\n";
+    }
+    const CameraSpeeds read = whiteout::flakes::LoadCameraSpeeds();
+    CHECK(read.orbit == tuning::kCameraSpeedMax);
+    CHECK(read.pan == tuning::kCameraSpeedMin);
+    CHECK(read.zoom == 1.0f);
+    CHECK(read.fly == 1.0f);
 }
 
 TEST_CASE("The interface's theme persists and starts dark", "[settings]") {

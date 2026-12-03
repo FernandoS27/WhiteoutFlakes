@@ -1,7 +1,9 @@
 #include "ui/viewport_menu.h"
 #include "ui/hotkeys.h"
 
+#include "app/orbit_camera_input.h"
 #include "app/viewer_app.h"
+#include "app/viewer_tuning.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
@@ -58,6 +60,7 @@ constexpr const char* kHiddenPopup = "##viewport.hidden";
 // language their labels are in.
 constexpr const char* kDebugMenu = "###viewport.debug";
 constexpr const char* kGeosetsMenu = "###viewport.geosets";
+constexpr const char* kSensitivityMenu = "###viewport.sensitivity";
 
 /// A model's cameras past this many scroll, and so does the view's menu.
 constexpr f32 kCameraMenuRows = 14.0f;
@@ -504,6 +507,9 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         if (ImGui::MenuItem(label, nullptr, &showViewCube_))
             SaveShowViewCube(showViewCube_);
         break;
+    case ViewRow::Sensitivity:
+        BuildSensitivity();
+        break;
 
     // ---- Shading --------------------------------------------------------------
     case ViewRow::Shaded:
@@ -843,6 +849,51 @@ void ViewportMenu::BuildCameras() {
             playback.ActivateCameraPreset(i);
         ImGui::PopID();
     }
+}
+
+void ViewportMenu::BuildSensitivity() {
+    const std::string label = std::string(T("viewport.view.sensitivity")) + kSensitivityMenu;
+    if (shotSubmenu_ == ShotSubmenu::Sensitivity)
+        ImGui::OpenPopup(kSensitivityMenu, ImGuiPopupFlags_NoReopen);
+    if (!ImGui::BeginMenu(label.c_str()))
+        return;
+    struct Slider {
+        const char* key;
+        const char* tip;
+        f32 CameraSpeeds::*speed;
+    };
+    constexpr Slider kSliders[] = {
+        {"viewport.sensitivity.orbit", "viewport.sensitivity.orbit.tip", &CameraSpeeds::orbit},
+        {"viewport.sensitivity.pan", "viewport.sensitivity.pan.tip", &CameraSpeeds::pan},
+        {"viewport.sensitivity.zoom", "viewport.sensitivity.zoom.tip", &CameraSpeeds::zoom},
+        {"viewport.sensitivity.fly", "viewport.sensitivity.fly.tip", &CameraSpeeds::fly},
+    };
+    OrbitCameraInput& input = ctx_.app.CameraInput();
+    CameraSpeeds speeds = input.Speeds();
+    // The ini is written once a slider is let go, not on every frame of a drag.
+    bool settled = false;
+    for (i32 i = 0; i < static_cast<i32>(std::size(kSliders)); ++i) {
+        const Slider& slider = kSliders[i];
+        f32 percent = speeds.*slider.speed * 100.0f;
+        ImGui::PushID(i);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+        if (ImGui::SliderFloat(T(slider.key), &percent, tuning::kCameraSpeedMin * 100.0f,
+                               tuning::kCameraSpeedMax * 100.0f, "%.0f%%",
+                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+            speeds.*slider.speed = percent / 100.0f;
+        settled |= ImGui::IsItemDeactivatedAfterEdit();
+        ItemTip(slider.tip);
+        ImGui::PopID();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("viewport.sensitivity.reset"), nullptr, false, speeds != CameraSpeeds{})) {
+        speeds = CameraSpeeds{};
+        settled = true;
+    }
+    input.SetSpeeds(speeds);
+    if (settled)
+        SaveCameraSpeeds(speeds);
+    ImGui::EndMenu();
 }
 
 void ViewportMenu::BuildWrittenAs(edit::EditSession& session) {

@@ -62,6 +62,7 @@
   "m.cameras.name": "The model's cameras",
   "m.camera": "Each of the model's own cameras, by name, under Perspective. Absent when it has none. See <a href=\"#cameras\">Model cameras</a>.",
   "m.viewcube": "Whether the View Cube is drawn.",
+  "m.sensitivity": "How far a move of the mouse turns and slides the view, how far a notch of the wheel zooms it, and how fast the fly keys carry it: a slider each, from 10% to 1000%. {{UI:viewport.sensitivity.reset}} puts all four back to 100%. It is one setting for every workspace.",
   "h.menu.shading": "The second plate: how the model is drawn",
   "shading.p1": "A surface, and edges over it. The surface is one of four, and {{UI:viewport.shading.edges}} is a switch that lies over whichever is up, so four surfaces and one switch draw eight pictures.",
   "alt.bar.shading": "The second plate's menu: Shaded, Unshaded, Clay and See-Through, then Edges, then Debug View and a line of LOD buttons.",

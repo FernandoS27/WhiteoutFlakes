@@ -152,6 +152,12 @@ void SaveExportReduceBones(i32 tier);
 bool LoadTrackpadNavigation();
 void SaveTrackpadNavigation(bool on);
 
+// `[Input] CameraOrbit= CameraPan= CameraZoom= CameraFly=`: View ▸ Camera
+// Sensitivity, each a factor clamped to tuning's range; 1 unless set.
+struct CameraSpeeds; // app/orbit_camera_input.h
+CameraSpeeds LoadCameraSpeeds();
+void SaveCameraSpeeds(const CameraSpeeds& speeds);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

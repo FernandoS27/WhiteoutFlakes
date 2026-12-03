@@ -34,6 +34,7 @@ enum class ViewRow : u8 {
     Cameras,      ///< The model's own, listed in place.
     AutoCamera,   ///< Animations': navigating the model camera keys it.
     ViewCube,
+    Sensitivity, ///< Camera Sensitivity ▸: one for every workspace, saved in `[Input]`.
     // ---- Shading: drawn how. The four surfaces, then a workspace's own.
     Shaded,
     Unshaded,

@@ -93,11 +93,13 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
         return;
 
     auto& cam = ViewCam();
+    const f64 pan = speeds_.pan;
+    const f32 orbit = speeds_.orbit;
     // Re-checked here as well as at the press: the editor can claim the button
     // mid-drag (the pointer crossing a marker), and a pan that kept running
     // under a gizmo would fight it.
     if (lmbDown_ && !editorCapture_)
-        PanWithPointer(cam, dx, dy);
+        PanWithPointer(cam, dx * pan, dy * pan);
     if (rmbDown_) {
         // A press that has not yet wandered further than a click is allowed to
         // is still a click, and a click is the node wheel's: the wheel opens
@@ -108,20 +110,21 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
         rmbDragX_ += dx;
         rmbDragY_ += dy;
         if (rmbFlying_) {
-            cam.Look(static_cast<i32>(dx), static_cast<i32>(dy));
+            cam.LookBy(static_cast<f32>(dx) * orbit, static_cast<f32>(dy) * orbit);
         } else if (!rmbOrbiting_) {
+            // The slop is the pointer's, whatever the orbit's speed.
             constexpr f64 kSlop = ui::kMarqueeThreshold;
             rmbOrbiting_ = rmbDragX_ * rmbDragX_ + rmbDragY_ * rmbDragY_ > kSlop * kSlop;
             if (rmbOrbiting_)
-                cam.Rotate(static_cast<i32>(rmbDragX_), static_cast<i32>(rmbDragY_));
+                cam.RotateBy(static_cast<f32>(rmbDragX_) * orbit, static_cast<f32>(rmbDragY_) * orbit);
         } else {
-            cam.Rotate(static_cast<i32>(dx), static_cast<i32>(dy));
+            cam.RotateBy(static_cast<f32>(dx) * orbit, static_cast<f32>(dy) * orbit);
         }
     }
     // The button the editor never takes, doing what the left one does when it
     // is free — so a pan is always reachable without letting go of anything.
     if (mmbDown_)
-        PanWithPointer(cam, dx, dy);
+        PanWithPointer(cam, dx * pan, dy * pan);
 }
 
 void OrbitCameraInput::Update(f32 dt) {
@@ -143,7 +146,8 @@ void OrbitCameraInput::Update(f32 dt) {
         return;
     rmbFlying_ = true;
     hotkeys::SetFlew(true);
-    const f32 speed = StepDistance(cam) * tuning::kFlySpeed * (ImGui::GetIO().KeyShift ? tuning::kFlyFast : 1.0f);
+    const f32 speed = StepDistance(cam) * tuning::kFlySpeed * speeds_.fly *
+                      (ImGui::GetIO().KeyShift ? tuning::kFlyFast : 1.0f);
     // Orthographic, nothing is nearer for going forward: there it is a zoom.
     if (cam.IsOrthographic()) {
         cam.ZoomSmooth(forward * speed * dt);
@@ -171,7 +175,7 @@ void OrbitCameraInput::Zoom(f64 notches) {
     Vector3f rayOrigin;
     Vector3f rayDir;
     tools::ScreenToRay(projection, pointer, &rayOrigin, &rayDir);
-    const f32 step = tuning::kScrollZoomShare * static_cast<f32>(notches) * StepDistance(cam);
+    const f32 step = tuning::kScrollZoomShare * speeds_.zoom * static_cast<f32>(notches) * StepDistance(cam);
     tools::ZoomAlongRay(cam, rayOrigin, rayDir, projection.forward, step);
 }
 
@@ -192,17 +196,11 @@ bool OrbitCameraInput::OnTrackpadScroll(f64 xoffset, f64 yoffset) {
     constexpr f64 kPoints = 10.0;
     auto& cam = ViewCam();
     if (io.KeyShift) {
-        PanWithPointer(cam, xoffset * kPoints, yoffset * kPoints);
+        PanWithPointer(cam, xoffset * kPoints * speeds_.pan, yoffset * kPoints * speeds_.pan);
         return true;
     }
-    trackpadX_ += xoffset * kPoints;
-    trackpadY_ += yoffset * kPoints;
-    const i32 dx = static_cast<i32>(trackpadX_);
-    const i32 dy = static_cast<i32>(trackpadY_);
-    trackpadX_ -= dx;
-    trackpadY_ -= dy;
-    if (dx != 0 || dy != 0)
-        cam.Rotate(dx, dy);
+    cam.RotateBy(static_cast<f32>(xoffset * kPoints) * speeds_.orbit,
+                 static_cast<f32>(yoffset * kPoints) * speeds_.orbit);
     return true;
 }
 
