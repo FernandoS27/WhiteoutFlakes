@@ -295,21 +295,6 @@ std::vector<u32> MovingTimes(const wem::Document& document, u32 model, u32 clip,
 
 } // namespace
 
-f32 RigHeight(const wem::NodeTree& tree) {
-    f32 low = 0.0f;
-    f32 high = 0.0f;
-    bool any = false;
-    for (u32 n = 0; n < tree.size(); ++n) {
-        if (!IsJoint(tree, n))
-            continue;
-        const f32 z = RestPoint(tree, n).z;
-        low = any ? std::min(low, z) : z;
-        high = any ? std::max(high, z) : z;
-        any = true;
-    }
-    return std::max(high - low, 1e-3f);
-}
-
 namespace {
 
 /// Whether @p rider really rides its host at @p now (§4): its offset to the
@@ -735,6 +720,14 @@ AutoIkDrag PlanIk(const wem::Document& document, u32 model, const IkHandle& hand
         // Rotate turns the End's whole frame about where it stands.
         if (tool == TransformTool::Rotate)
             drag.pivot = OriginOf(PoseNodes(document, model, when).frame[limb.end]);
+    } else if (wem::IkTraitsOf(stage.kind)->keepsPose) {
+        // Every joint the solve turns, the End too (`ApplyKeptHandle`).
+        drag.when = when;
+        drag.action = AutoIkAction::ChainReach;
+        drag.chain = stage.driven;
+        drag.tip = handle.held;
+        if (tool == TransformTool::Rotate)
+            drag.pivot = OriginOf(PoseNodes(document, model, when).frame[handle.end]);
     } else {
         drag.when = when;
         drag.action = AutoIkAction::ChainReach;
@@ -754,7 +747,7 @@ std::optional<IkHandle> HandleFor(const wem::Document& document, u32 model, std:
         return std::nullopt;
     const u32 node = IkStandIn(document.models[model].nodes, nodes.empty() ? primary : nodes.front(), tool);
     const IkHandle handle = IkHandleOf(document, model, node, tool, when);
-    const bool own = handle.part == IkPart::End || handle.part == IkPart::Lower;
+    const bool own = handle.part == IkPart::End || handle.part == IkPart::Lower || handle.part == IkPart::Between;
     if (handle.stage == wem::kInvalidIndex || (handle.weight <= 0.0f && own))
         return std::nullopt;
     return handle;
@@ -888,10 +881,9 @@ std::vector<u32> AutoIkNodes(const wem::NodeTree& tree, const AutoIkDrag& drag) 
     if (drag.pivot && drag.holdToes)
         for (const Limb& limb : drag.limbs)
             add(ToeOf(tree, limb.end));
-    if (drag.ik && drag.ik->keysControls) {
-        add(drag.ik->goal);
-        add(drag.ik->pole);
-    }
+    if (drag.ik && drag.ik->keysControls)
+        for (const u32 control : drag.ik->controls)
+            add(control);
     return nodes;
 }
 
@@ -917,6 +909,127 @@ Vector3f CappedReach(wem::Document& document, u32 model, u32 index, const PoseTi
     return out.length() > cap ? upper + out.normalized() * cap : place;
 }
 
+/// @p frame standing at @p place, and turned to @p turn where given.
+void Stand(Matrix44f& frame, const Vector3f& place, const std::optional<Quaternion>& turn = std::nullopt) {
+    if (turn) {
+        wem::Transform at;
+        at.rotation = turn->normalized();
+        frame = wem::ToMatrix(at);
+    }
+    frame.data[3][0] = place.x;
+    frame.data[3][1] = place.y;
+    frame.data[3][2] = place.z;
+}
+
+/// @p stage's line of sight as @p frame has its End: its `axis`, a unit world
+/// direction.
+Vector3f SightAt(const wem::PoseStage& stage, const Matrix44f& frame) {
+    Vector3f sight{0, 0, 0};
+    for (int r = 0; r < 3; ++r)
+        sight = sight + Vector3f{frame.data[r][0], frame.data[r][1], frame.data[r][2]} *
+                            (r == 0 ? stage.axis.x : r == 1 ? stage.axis.y : stage.axis.z);
+    return sight.length() > 1e-9f ? sight.normalized() : kForward;
+}
+
+/// `ApplyIkHandle` for a chain that plays under its solve
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5, §6.3). At weight 1 the one control is
+/// keyed, and a control past what its chain reaches where its joint stands
+/// (Q5). Below it the pose the drag leaves is the stage's own solve over what
+/// is shown, every control on its joint but the one dragged: the chain's keys
+/// take that pose, and above weight 0 every control is keyed on it, so both
+/// sides show it. Under Rotate the End's turn goes to the goal that gives it
+/// one, or to a looked-at target, put out on the new line of sight.
+bool ApplyKeptHandle(wem::Document& document, u32 model, const KeyDrag& keys, const AutoIkDrag& drag,
+                     const wem::PoseStage& stage, const Matrix44f& delta, bool* reached) {
+    const IkHandle& ik = *drag.ik;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const wem::IkTraits& traits = *wem::IkTraitsOf(stage.kind);
+    const u32 end = stage.driven.back();
+    const u32 clip = keys.clip;
+    const u32 ms = drag.when.ms;
+    const Vector3f step = OriginOf(delta);
+    const bool turning = drag.pivot.has_value();
+    const Quaternion turn = WorldRotation(delta);
+    const NodePose shown = PoseNodes(document, model, drag.when);
+    f32 length = 0.0f;
+    for (usize i = 0; i + 1 < stage.driven.size(); ++i)
+        length += (OriginOf(shown.frame[stage.driven[i + 1]]) - OriginOf(shown.frame[stage.driven[i]])).length();
+    const Vector3f head = OriginOf(shown.frame[end]);
+    // A looked-at target keeps how far out it stands.
+    const f32 away = (OriginOf(shown.frame[ik.goal]) - head).length();
+    const Vector3f grabbed = OriginOf(shown.frame[ik.part == IkPart::Goal ? ik.control : ik.held]);
+
+    if (ik.weight >= 1.0f) {
+        if (turning && !traits.reaches) {
+            KeyControlAt(document, model, clip, ik.goal, ms,
+                         head + Rotate(turn, SightAt(stage, shown.frame[end])) * away, std::nullopt);
+            return true;
+        }
+        if (turning) {
+            KeyControlAt(document, model, clip, ik.goal, ms, std::nullopt,
+                         wem::GoalRotationFromEnd(tree, ik.goal, end,
+                                                  (turn * WorldRotation(shown.frame[end])).normalized()));
+            return true;
+        }
+        const Vector3f place = OriginOf(shown.frame[ik.control]) + step;
+        KeyControlAt(document, model, clip, ik.control, ms, place, std::nullopt);
+        if (!traits.reaches)
+            return true;
+        const Vector3f landed = OriginOf(PoseNodes(document, model, drag.when).frame[ik.held]);
+        const bool fell = (landed - place).length() > 1e-4f * length;
+        if (fell)
+            KeyControlAt(document, model, clip, ik.control, ms, landed, std::nullopt);
+        if (reached)
+            *reached = *reached && !fell;
+        return true;
+    }
+
+    // The controls where they stand on what is shown, and the drag.
+    std::vector<Matrix44f> frames = shown.frame;
+    const wem::IkControls on = wem::IkControlsFor(tree, frames, stage);
+    if (on.goal)
+        Stand(frames[ik.goal], *on.goal, on.goalTurn);
+    const std::vector<u32> inner = wem::IkInnerOf(tree, stage);
+    for (usize k = 0; k < inner.size() && k < on.inner.size(); ++k)
+        Stand(frames[inner[k]], on.inner[k]);
+    Vector3f asked = grabbed + step;
+    if (turning && !traits.reaches)
+        asked = head + Rotate(turn, SightAt(stage, shown.frame[end])) * away;
+    if (turning && traits.reaches)
+        Stand(frames[ik.goal], OriginOf(frames[ik.goal]),
+              wem::GoalRotationFromEnd(tree, ik.goal, end, (turn * WorldRotation(shown.frame[end])).normalized()));
+    else
+        Stand(frames[ik.control], asked);
+    const wem::IkTurns turns = wem::SolveIk(tree, frames, stage, wem::IkAskAt(tree, frames, stage));
+    if (!turns.ok)
+        return false;
+    // The pose it leaves: each joint turned by its own turn and those above it.
+    NodePose left = shown;
+    Quaternion carried{0, 0, 0, 1};
+    for (usize j = 0; j < stage.driven.size() && j < turns.deltas.size(); ++j) {
+        carried = (turns.deltas[j] * carried).normalized();
+        const u32 joint = stage.driven[j];
+        Stand(left.frame[joint], OriginOf(shown.frame[joint]), carried * WorldRotation(shown.frame[joint]));
+    }
+    const u32 one[] = {ik.stage};
+    NodePose own;
+    {
+        const StagesOff off(document, model, one);
+        KeyIkChainAt(document, model, ik.stage, clip, ms, left);
+        own = PoseNodes(document, model, drag.when);
+    }
+    if (reached && traits.reaches && !turning)
+        *reached = *reached && (OriginOf(own.frame[ik.held]) - asked).length() <= 1e-4f * length;
+    if (!ik.keysControls)
+        return true;
+    if (traits.reaches)
+        KeyIkControlsAt(document, model, ik.stage, clip, ms, own);
+    else
+        KeyControlAt(document, model, clip, ik.goal, ms,
+                     OriginOf(own.frame[end]) + SightAt(stage, own.frame[end]) * away, std::nullopt);
+    return true;
+}
+
 /// `ApplyAutoIk` under an IK stage: the chain solved below weight 1 with the
 /// stage off, the joint grabbed sent where the drawn one goes; then above 0
 /// the goal keyed where the End goes, or the pole where the knee swings.
@@ -927,6 +1040,8 @@ bool ApplyIkHandle(wem::Document& document, u32 model, const KeyDrag& keys, cons
         return false;
     const wem::NodeTree& tree = document.models[model].nodes;
     const wem::PoseStage stage = document.models[model].poseStages[ik.stage];
+    if (wem::IkTraitsOf(stage.kind)->keepsPose)
+        return ApplyKeptHandle(document, model, keys, drag, stage, delta, reached);
     const u32 end = stage.driven.back();
     const bool swivel = drag.action == AutoIkAction::Swivel && !drag.limbs.empty();
     const u32 grabbed = swivel ? drag.limbs.front().lower : drag.tip;

@@ -49,6 +49,10 @@ const char* KindKey(wem::StageKind kind) {
         return "stages.kind.limb_ik";
     case wem::StageKind::ChainIk:
         return "stages.kind.chain_ik";
+    case wem::StageKind::SplineIk:
+        return "stages.kind.spline_ik";
+    case wem::StageKind::AimIk:
+        return "stages.kind.aim_ik";
     case wem::StageKind::Spring:
         return "stages.kind.spring";
     case wem::StageKind::Ragdoll:
@@ -335,7 +339,9 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         Note("stages.host_physics");
         break;
     case wem::StageKind::LimbIk:
-    case wem::StageKind::ChainIk: {
+    case wem::StageKind::ChainIk:
+    case wem::StageKind::SplineIk:
+    case wem::StageKind::AimIk: {
         const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
         if (traits && traits->endTurn) {
             if (ImGui::Checkbox(T("stages.orient"), &stage.orient))
@@ -365,20 +371,21 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         }
         ImGui::EndDisabled();
         Tip("ik.chain_from.tip");
-        if (stage.kind == wem::StageKind::LimbIk && stage.driven.size() > 3) {
+        const bool limb = stage.kind == wem::StageKind::LimbIk;
+        if ((limb && stage.driven.size() > 3) || (traits && traits->maxInner > 0)) {
             ImGui::TextDisabled("%s", T("stages.joint_stiffness"));
             for (usize j = 1; j + 1 < stage.driven.size(); ++j) {
                 const u32 joint = stage.driven[j];
                 if (joint >= tree.size())
                     continue;
-                // None set: a Hock keeps its angle, every other joint bends.
+                // None set: a limb's Hock keeps its angle, every other joint bends.
                 if (stage.jointStiffness.size() != stage.driven.size()) {
                     stage.jointStiffness.resize(stage.driven.size());
                     for (usize k = 0; k < stage.driven.size(); ++k)
-                        stage.jointStiffness[k] =
-                            stage.driven[k] < tree.size() && tree.nodes[stage.driven[k]].rig.role == wem::RigRole::Hock
-                                ? 1.0f
-                                : 0.0f;
+                        stage.jointStiffness[k] = limb && stage.driven[k] < tree.size() &&
+                                                          tree.nodes[stage.driven[k]].rig.role == wem::RigRole::Hock
+                                                      ? 1.0f
+                                                      : 0.0f;
                 }
                 ImGui::PushID(static_cast<int>(j));
                 ImGui::SliderFloat(tree.nodes[joint].name.c_str(), &stage.jointStiffness[j], 0.0f, 1.0f, "%.2f",
@@ -387,6 +394,33 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
                 if (ImGui::IsItemDeactivatedAfterEdit())
                     commit();
                 Tip("stages.joint_stiffness.tip");
+                ImGui::PopID();
+            }
+        }
+        // An Aim's limit, and each joint's share of the turn, top first.
+        if (traits && !traits->reaches) {
+            ImGui::SliderFloat(T("ik.aim.limit"), &stage.aimLimit, 0.0f, 180.0f, "%.0f\xC2\xB0",
+                               ImGuiSliderFlags_AlwaysClamp);
+            editing |= ImGui::IsItemActive();
+            if (ImGui::IsItemDeactivatedAfterEdit())
+                commit();
+            Tip("ik.aim.limit.tip");
+            if (stage.driven.size() > 1) {
+                ImGui::TextDisabled("%s", T("ik.aim.share"));
+                stage.jointStiffness.resize(stage.driven.size() - 1, 0.0f);
+            }
+            for (usize j = 0; j + 1 < stage.driven.size(); ++j) {
+                if (stage.driven[j] >= tree.size())
+                    continue;
+                ImGui::PushID(static_cast<int>(j));
+                f32 percent = (1.0f - stage.jointStiffness[j]) * 100.0f;
+                if (ImGui::SliderFloat(tree.nodes[stage.driven[j]].name.c_str(), &percent, 0.0f, 100.0f, "%.0f %%",
+                                       ImGuiSliderFlags_AlwaysClamp))
+                    stage.jointStiffness[j] = 1.0f - percent / 100.0f;
+                editing |= ImGui::IsItemActive();
+                if (ImGui::IsItemDeactivatedAfterEdit())
+                    commit();
+                Tip("ik.aim.share.tip");
                 ImGui::PopID();
             }
         }
@@ -414,16 +448,22 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
             return t < stage.targets.size() && stage.targets[t] < tree.size() &&
                    !wem::IsAuthoringNode(tree.nodes[stage.targets[t]]);
         };
-        if (plain(0) || plain(1)) {
+        bool anyPlain = false;
+        for (usize t = 0; t < stage.targets.size(); ++t)
+            anyPlain |= plain(t);
+        if (anyPlain) {
             Note("stages.goal_written");
             if (ImGui::Button(T("stages.goal_written.fix"))) {
                 wem::Model& owner = document.models[model];
                 session.BeginGroup(T("stages.goal_written.fix"));
-                for (usize t = 0; t < 2; ++t)
+                // A control that holds a joint is a goal, as the End's is.
+                for (usize t = 0; t < stage.targets.size(); ++t)
                     if (plain(t))
                         session.Commit(edit::SetRig(owner, std::span<const u32>(&stage.targets[t], 1),
                                                     edit::RigField::Role,
-                                                    static_cast<u32>(t == 0 ? wem::RigRole::Goal : wem::RigRole::Pole)));
+                                                    static_cast<u32>(t == 1 && traits && traits->pole
+                                                                         ? wem::RigRole::Pole
+                                                                         : wem::RigRole::Goal)));
                 session.EndGroup();
             }
             Tip("stages.goal_written.fix.tip");
@@ -441,7 +481,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     ImGui::PopID();
     draftEditing_ = editing;
     if (chainTo != wem::kInvalidNode) {
-        edit::SetIkChain(session, index, chainTo, T("ik.chain_from"));
+        edit::SetIkChain(session, index, chainTo, T("stages.goal"), T("ik.chain_from"));
         draftEditing_ = false;
     }
 }

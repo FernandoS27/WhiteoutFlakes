@@ -25,6 +25,7 @@
 #include "edit/anim_key_write.h"
 #include "edit/anim_sample.h"
 #include "edit/edit_session.h"
+#include "edit/edit_units.h"
 #include "edit/ik_handles.h"
 #include "edit/transform_options.h"
 #include <whiteout/models/wem/rigging/ik.h>
@@ -73,10 +74,6 @@ AutoIkAction ActionOf(const wem::NodeTree& tree, u32 node, TransformTool tool);
 /// Body, for the Body — where a press on a hand or a pelvis lands. Only when
 /// that joint has a gesture under @p tool; otherwise @p node.
 u32 IkStandIn(const wem::NodeTree& tree, u32 node, TransformTool tool);
-
-/// The rig's height at rest: its joints' extent up +Z. What a tolerance that
-/// should not depend on the model's scale is a share of.
-f32 RigHeight(const wem::NodeTree& tree);
 
 /// A chain's length: 1 to 8, PageUp and PageDown.
 inline constexpr u32 kChainLengthMin = 1;

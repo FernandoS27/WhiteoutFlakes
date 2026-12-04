@@ -96,6 +96,10 @@ private:
     /// The weight slider's value while it is dragged; it keys on release.
     f32 ikWeightDraft_ = 0.0f;
     bool ikWeightHeld_ = false;
+    /// An Aim's limit, then each joint's share, while a slider of them is
+    /// dragged; written on release.
+    std::vector<f32> aimDraft_;
+    bool aimHeld_ = false;
     /// What the last IK change left (how far IK misses the pose), shown until
     /// the document, the stage or the playhead moves on.
     std::string ikNote_;

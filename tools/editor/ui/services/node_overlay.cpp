@@ -2247,7 +2247,8 @@ std::string NodeOverlay::AutoIkRefusal(const edit::EditSession& session, const e
     // translation when it moves, and an IK goal's or pole's place and turn. A
     // chain IK holds at weight 1 takes none of its own.
     for (const u32 node : edit::AutoIkNodes(*tree, drag)) {
-        const bool control = drag.ik && (node == drag.ik->goal || node == drag.ik->pole);
+        const bool control = drag.ik && std::find(drag.ik->controls.begin(), drag.ik->controls.end(), node) !=
+                                            drag.ik->controls.end();
         if (drag.ik && !control && !drag.ik->keysBones)
             continue;
         const bool steps = control || (!drag.turn && std::find(drag.bodies.begin(), drag.bodies.end(), node) !=
@@ -2326,8 +2327,9 @@ void NodeOverlay::ApplyAutoIkDrag(edit::EditSession& session, const Matrix44f& d
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     // PageUp and PageDown change a chain's length mid-drag: the chain is
-    // planned again over the same press.
-    if (autoIk_.action == edit::AutoIkAction::ChainReach) {
+    // planned again over the same press. An IK stage's handle keeps its
+    // stage's chain.
+    if (autoIk_.action == edit::AutoIkAction::ChainReach && !autoIk_.ik) {
         if (const wem::NodeTree* tree = session.Nodes()) {
             std::vector<u32> chain = edit::ChainAbove(*tree, autoIk_.tip, session.Gizmo().chainLength);
             bool keyable = !chain.empty();

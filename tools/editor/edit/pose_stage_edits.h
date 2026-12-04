@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/document.h>
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -115,13 +116,37 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName,
 /// (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), helpers the rig calls Goal and Pole,
 /// under the figure's root when it has one (`IkControlParent`). IK starts off
 /// (`restWeight` 0, §3.1). Where the record names no limb, @p node is an End
-/// with the two joints above it as its chain (§5.3): a Limb stage when the
-/// joints `IkChainTops` would offer lie in one plane at rest, else a Chain
-/// stage, with no pole. Empty when neither, or a stage drives it already.
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): with a run of four joints or more
+/// ending at it, up to where the skeleton branches, a Spline stage over the
+/// run, a control named after the joint it holds for every two bones; else
+/// its chain is the two joints above it (§5.3), a Limb stage when the joints
+/// `IkChainTops` would offer lie in one plane at rest, else a Chain stage, with
+/// no pole. Empty when none of those, or a stage drives it already.
 StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, const char* goalName, const char* poleName);
 
 /// Whether `AddIkForLimb` makes a stage for @p node.
 bool CanAddIk(const wem::Document& document, u32 model, u32 node);
+
+/// *Add Aim* (EDIT_MODE_IK_SOLVERS_DESIGN.md §6.3): an Aim stage ending at
+/// @p node, its line of sight the figure's forward, its target a new helper
+/// the rig calls Goal a quarter of the rig's height out along it. A Head takes
+/// the Neck joints above it and the Spine joint they hang from; any other joint
+/// turns alone. Each joint above the End starts half stiff, and IK starts off.
+/// Empty where an IK stage drives @p node already.
+StageEdit AddAim(wem::Document& document, u32 model, u32 node, const char* targetName);
+
+/// Whether `AddAim` makes a stage for @p node.
+bool CanAddAim(const wem::Document& document, u32 model, u32 node);
+
+/// IK stage @p index's controls that hold a joint made one per entry of
+/// @p holds, each holding that joint of its chain (an index into `driven`,
+/// rising, never the top or the End; §4.2). The controls it has are kept, top
+/// first, one the editor made taking the name of a new joint; more are made as
+/// *Add IK* makes them; those over leave the stage, the editor's into
+/// @p dropped for the caller to remove. Empty for a kind that reads none, or
+/// holds it cannot take. The caller fits them.
+StageEdit SetIkHolds(wem::Document& document, u32 model, u32 index, std::span<const u32> holds, const char* goalName,
+                     std::vector<u32>* dropped = nullptr);
 
 /// The joints IK stage @p index's chain may run from (§6.1), nearest its End
 /// first: those `wem::ChainAbove` finds, as many as its kind takes. Empty for
@@ -143,18 +168,19 @@ StageEdit AddIkPole(wem::Document& document, u32 model, u32 index, const char* p
 /// HD `root_bind_jnt`), or none when the Body is the top.
 u32 IkControlParent(const wem::NodeTree& tree);
 
-/// Whether @p node is a goal or pole the editor made for an IK stage of
-/// @p owner: its rest follows the limb's, so Nodes moves it no other way.
+/// Whether @p node is a control the editor made for an IK stage of @p owner:
+/// its rest follows the chain's, so Nodes moves it no other way.
 bool IsIkControl(const wem::Model& owner, u32 node);
 
-/// Every IK stage's goal and pole put back on its limb where @p edit moved a
-/// joint of the chain or a node above it: the goal's rest on the End's, the
-/// pole's off the knee. Their states join @p edit, so undo is one step. The
-/// session calls it on every rest edit it commits.
+/// Every IK stage's controls put back on its chain where @p edit moved a joint
+/// of the chain or a node above it: the goal's rest on the End's, the pole's
+/// off the knee, a control that holds a joint on it. Their states join
+/// @p edit, so undo is one step. The session calls it on every rest edit it
+/// commits.
 void FollowIkControlRests(wem::Document& document, u32 model, NodeRestEdit& edit);
 
-/// IK stage @p index's goal and pole put where they rest with its chain as it
-/// is now, their states joining @p edit: after its chain changed.
+/// IK stage @p index's controls put where they rest with its chain as it is
+/// now, their states joining @p edit: after its chain changed.
 void PlaceIkControls(wem::Document& document, u32 model, u32 index, NodeRestEdit& edit);
 
 /// The same over a re-bind's @p rest (one model-space transform per node): each

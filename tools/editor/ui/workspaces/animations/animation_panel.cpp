@@ -176,7 +176,29 @@ void TipOf(const char* key) {
 }
 
 const char* IkKindKey(wem::StageKind kind) {
-    return kind == wem::StageKind::LimbIk ? "ik.kind.limb" : "ik.kind.chain";
+    switch (kind) {
+    case wem::StageKind::LimbIk:
+        return "ik.kind.limb";
+    case wem::StageKind::SplineIk:
+        return "ik.kind.spline";
+    case wem::StageKind::AimIk:
+        return "ik.kind.aim";
+    default:
+        return "ik.kind.chain";
+    }
+}
+
+const char* IkKindTipKey(wem::StageKind kind) {
+    switch (kind) {
+    case wem::StageKind::LimbIk:
+        return "ik.kind.limb.tip";
+    case wem::StageKind::SplineIk:
+        return "ik.kind.spline.tip";
+    case wem::StageKind::AimIk:
+        return "ik.kind.aim.tip";
+    default:
+        return "ik.kind.chain.tip";
+    }
 }
 
 /// ◆ where a key sits at the playhead, ◇ where none does.
@@ -320,7 +342,9 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const std::vector<u32> stages = edit::IkStagesOf(document, model, node);
-    if (stages.empty() && !edit::CanAddIk(document, model, node))
+    const bool canIk = stages.empty() && edit::CanAddIk(document, model, node);
+    const bool canAim = stages.empty() && edit::CanAddAim(document, model, node);
+    if (stages.empty() && !canIk && !canAim)
         return;
     ImGui::SeparatorText(T("ik.title"));
     ImGui::PushID("ik");
@@ -329,20 +353,35 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
         edit::IsModelClip(document, model, timeline.clip) && !edit::IsGlobalLoop(document.clips[timeline.clip]);
     const bool playing = ctx_.app.Edit().TimelinePlaying();
     if (stages.empty()) {
-        // A limb with no stage: a goal and pole for it, IK turned on in the
+        // A joint with no stage: its controls made, IK turned on in the
         // animation being edited and fitted there, so nothing moves
         // (EDIT_MODE_LIMB_IK_DESIGN.md §3.1). Every other animation stays FK.
-        if (ImGui::Button(T("ik.add"))) {
-            session.BeginGroup(T("ik.add"));
-            if (session.Commit(edit::AddIkForLimb(document, model, node, T("stages.goal"), T("ik.pole_name")))) {
-                const std::vector<u32> made = edit::IkStagesOf(document, model, node);
-                if (!made.empty() && animation)
-                    session.Commit(edit::FitIkGoals(document, model, std::span<const u32>(&made.back(), 1),
-                                                    std::span<const u32>(&timeline.clip, 1), {}));
+        const auto fit = [&] {
+            const std::vector<u32> made = edit::IkStagesOf(document, model, node);
+            if (!made.empty() && animation)
+                session.Commit(edit::FitIkGoals(document, model, std::span<const u32>(&made.back(), 1),
+                                                std::span<const u32>(&timeline.clip, 1), {}));
+        };
+        if (canIk) {
+            if (ImGui::Button(T("ik.add"))) {
+                session.BeginGroup(T("ik.add"));
+                if (session.Commit(edit::AddIkForLimb(document, model, node, T("stages.goal"), T("ik.pole_name"))))
+                    fit();
+                session.EndGroup();
             }
-            session.EndGroup();
+            TipOf("ik.add.tip");
         }
-        TipOf("ik.add.tip");
+        if (canAim) {
+            if (canIk)
+                ImGui::SameLine();
+            if (ImGui::Button(T("ik.aim.add"))) {
+                session.BeginGroup(T("ik.aim.add"));
+                if (session.Commit(edit::AddAim(document, model, node, T("ik.aim.target_name"))))
+                    fit();
+                session.EndGroup();
+            }
+            TipOf("ik.aim.add.tip");
+        }
         ImGui::PopID();
         return;
     }
@@ -355,6 +394,10 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
     const wem::IkTraits* traits = wem::IkTraitsOf(record.kind);
     const u32 goal = wem::IkGoalOf(tree, record);
     const u32 pole = wem::IkPoleOf(tree, record);
+    const std::vector<u32> inner = wem::IkInnerOf(tree, record);
+    const std::vector<u32> held = wem::IkHeldJoints(tree, record);
+    // An Aim looks at its goal: no other kind stands in for it.
+    const bool aims = traits && !traits->reaches;
     const f32 tolerance = edit::FitOptions{}.tolerance * edit::RigHeight(tree);
     std::function<void()> act;
     // A chain change's or kind change's refit: how far the limb's middle moved.
@@ -377,29 +420,39 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
     char kind[160];
     std::snprintf(kind, sizeof(kind), T("ik.kind_bones"), T(IkKindKey(record.kind)),
                   static_cast<int>(record.driven.size()) - 1);
-    const f32 comboWidth = ImGui::CalcTextSize(kind).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - comboWidth));
-    ImGui::SetNextItemWidth(comboWidth);
-    if (ImGui::BeginCombo("##kind", kind)) {
-        for (u32 k = 0; k < static_cast<u32>(wem::StageKind::Count); ++k) {
-            const wem::StageKind each = static_cast<wem::StageKind>(k);
-            const wem::IkTraits* row = wem::IkTraitsOf(each);
-            if (!row || !edit::StageKindOffered(session.Profile(), each))
-                continue;
-            const bool fits = record.driven.size() >= row->minJoints && record.driven.size() <= row->maxJoints;
-            ImGui::BeginDisabled(!fits);
-            if (ImGui::Selectable(T(IkKindKey(each)), each == record.kind) && each != record.kind)
-                act = [&, each] {
-                    std::vector<edit::IkReport> reports;
-                    if (edit::SetIkKind(session, stage, each, T("ik.pole_name"), T("ik.kind"), &reports))
-                        refitted(reports);
-                };
-            ImGui::EndDisabled();
-            TipOf(each == wem::StageKind::LimbIk ? "ik.kind.limb.tip" : "ik.kind.chain.tip");
+    if (aims) {
+        const char* name = T(IkKindKey(record.kind));
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX(),
+                                 ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(name).x));
+        ImGui::TextDisabled("%s", name);
+        TipOf(IkKindTipKey(record.kind));
+    } else {
+        const f32 comboWidth =
+            ImGui::CalcTextSize(kind).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - comboWidth));
+        ImGui::SetNextItemWidth(comboWidth);
+        if (ImGui::BeginCombo("##kind", kind)) {
+            for (u32 k = 0; k < static_cast<u32>(wem::StageKind::Count); ++k) {
+                const wem::StageKind each = static_cast<wem::StageKind>(k);
+                const wem::IkTraits* row = wem::IkTraitsOf(each);
+                if (!row || !row->reaches || !edit::StageKindOffered(session.Profile(), each))
+                    continue;
+                const bool fits = record.driven.size() >= row->minJoints && record.driven.size() <= row->maxJoints;
+                ImGui::BeginDisabled(!fits);
+                if (ImGui::Selectable(T(IkKindKey(each)), each == record.kind) && each != record.kind)
+                    act = [&, each] {
+                        std::vector<edit::IkReport> reports;
+                        if (edit::SetIkKind(session, stage, each, T("ik.pole_name"), T("stages.goal"), T("ik.kind"),
+                                            &reports))
+                            refitted(reports);
+                    };
+                ImGui::EndDisabled();
+                TipOf(IkKindTipKey(each));
+            }
+            ImGui::EndCombo();
         }
-        ImGui::EndCombo();
+        TipOf("ik.kind.tip");
     }
-    TipOf("ik.kind.tip");
 
     // FK ├──●┤ IK, ◆: the weight at the playhead, keyed there on release and
     // matched, so the limb does not move (§3.3).
@@ -504,7 +557,7 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
             ImGui::NewLine();
     };
     if (goal != wem::kInvalidNode)
-        link("ik.goal", goal);
+        link(aims ? "ik.aim.target" : "ik.goal", goal);
     if (pole != wem::kInvalidNode) {
         beside(ImGui::CalcTextSize(T("ik.pole")).x + spacing + ImGui::CalcTextSize(tree.nodes[pole].name.c_str()).x);
         link("ik.pole", pole);
@@ -524,6 +577,101 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
             };
         TipOf("stages.orient.tip");
     }
+    // A Spline's controls (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): how many, the
+    // goal counted, then each with the joint it holds, top of the chain first.
+    if (traits && traits->maxInner > 0 && record.driven.size() > 2) {
+        const u32 has = static_cast<u32>(held.size()) + 1;
+        const u32 most = std::min<u32>(traits->maxInner + 1u, static_cast<u32>(record.driven.size()) - 1u);
+        const auto hold = [&](std::vector<u32> holds) {
+            std::vector<edit::IkReport> reports;
+            if (edit::SetIkControls(session, stage, holds, T("stages.goal"), T("ik.controls"), &reports))
+                refitted(reports);
+        };
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("ik.controls"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 3.0f);
+        if (ImGui::BeginCombo("##controls", std::to_string(has).c_str())) {
+            for (u32 c = traits->minInner + 1u; c <= most; ++c)
+                if (ImGui::Selectable(std::to_string(c).c_str(), c == has) && c != has)
+                    act = [&, hold, c] { hold(wem::SpreadHolds(tree, record.driven, c - 1)); };
+            ImGui::EndCombo();
+        }
+        TipOf("ik.controls.tip");
+        for (u32 k = 0; k < inner.size() && k < held.size(); ++k) {
+            ImGui::PushID(static_cast<int>(k));
+            ImGui::AlignTextToFramePadding();
+            if (ImGui::TextLink(tree.nodes[inner[k]].name.c_str()))
+                act = [&, control = inner[k]] { session.Selection().Set(control); };
+            TipOf("ik.link.tip");
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < ui::kSettingsFieldWidth * 0.5f)
+                ImGui::NewLine();
+            // The joints between the controls on either side of it.
+            const u32 from = k > 0 ? held[k - 1] + 1 : 1;
+            const u32 to = k + 1 < held.size() ? held[k + 1] : static_cast<u32>(record.driven.size()) - 1;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::BeginDisabled(to < from + 2);
+            if (ImGui::BeginCombo("##joint", tree.nodes[record.driven[held[k]]].name.c_str())) {
+                for (u32 j = from; j < to; ++j) {
+                    ImGui::PushID(static_cast<int>(j));
+                    if (ImGui::Selectable(tree.nodes[record.driven[j]].name.c_str(), j == held[k]) && j != held[k])
+                        act = [&, hold, k, j] {
+                            std::vector<u32> holds = held;
+                            holds[k] = j;
+                            hold(std::move(holds));
+                        };
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            TipOf("ik.controls.joint.tip");
+            ImGui::PopID();
+        }
+    }
+    // An Aim's limit, and each joint's share of the turn, top first: the
+    // stage's own settings, written when a slider is let go.
+    if (aims) {
+        if (!aimHeld_) {
+            aimDraft_.assign(std::max<usize>(record.driven.size(), 1), 1.0f);
+            aimDraft_[0] = record.aimLimit;
+            for (usize j = 0; j + 1 < record.driven.size(); ++j)
+                aimDraft_[j + 1] = 1.0f - (j < record.jointStiffness.size() ? record.jointStiffness[j] : 0.0f);
+        }
+        aimDraft_.resize(std::max<usize>(record.driven.size(), 1), 1.0f);
+        bool heldNow = false;
+        const auto settle = [&] {
+            heldNow |= ImGui::IsItemActive();
+            if (ImGui::IsItemDeactivatedAfterEdit())
+                act = [&] {
+                    wem::PoseStage changed = document.models[model].poseStages[stage];
+                    changed.aimLimit = aimDraft_[0];
+                    changed.jointStiffness.assign(changed.driven.size() - 1, 0.0f);
+                    for (usize j = 0; j < changed.jointStiffness.size() && j + 1 < aimDraft_.size(); ++j)
+                        changed.jointStiffness[j] = 1.0f - aimDraft_[j + 1];
+                    session.Commit(edit::SetStage(document, model, stage, changed));
+                };
+        };
+        ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+        ImGui::SliderFloat(T("ik.aim.limit"), &aimDraft_[0], 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+        settle();
+        TipOf("ik.aim.limit.tip");
+        if (record.driven.size() > 1)
+            ImGui::TextDisabled("%s", T("ik.aim.share"));
+        for (usize j = 0; j + 1 < record.driven.size(); ++j) {
+            ImGui::PushID(static_cast<int>(j));
+            f32 percent = aimDraft_[j + 1] * 100.0f;
+            ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+            if (ImGui::SliderFloat(tree.nodes[record.driven[j]].name.c_str(), &percent, 0.0f, 100.0f, "%.0f %%",
+                                   ImGuiSliderFlags_AlwaysClamp))
+                aimDraft_[j + 1] = percent / 100.0f;
+            settle();
+            TipOf("ik.aim.share.tip");
+            ImGui::PopID();
+        }
+        aimHeld_ = heldNow;
+    }
 
     // How far up the chain runs (§6.1), nearest the End first.
     const std::vector<u32> tops = edit::IkChainTops(document, model, stage);
@@ -539,7 +687,7 @@ void AnimationPanel::BuildIk(edit::EditSession& session, u32 node) {
             if (ImGui::Selectable(tree.nodes[each].name.c_str(), each == top) && each != top)
                 act = [&, each] {
                     std::vector<edit::IkReport> reports;
-                    if (edit::SetIkChain(session, stage, each, T("ik.chain_from"), &reports))
+                    if (edit::SetIkChain(session, stage, each, T("stages.goal"), T("ik.chain_from"), &reports))
                         refitted(reports);
                 };
             ImGui::PopID();

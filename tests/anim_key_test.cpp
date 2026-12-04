@@ -3665,3 +3665,455 @@ TEST_CASE("an elbow dragged under IK keys the pole, and the elbow swings to the 
     INFO("elbow's side off the pointer's by " << std::acos(std::clamp(want.dot(got), -1.0f, 1.0f)) * 57.29578f << " deg");
     CHECK(want.dot(got) > std::cos(1.0f * 3.14159265f / 180.0f));
 }
+
+// ---- EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5, §6.3: a held chain's handles, an Aim's ----
+
+namespace {
+
+/// The Biped with a Spline stage on its tail, three controls. Fitted, the
+/// controls follow Stand and the weight is 1 there; not, the weight is 0.
+struct TailIk {
+    edit::EditSession session = BipedSession();
+    BipedNodes b{session.Document()};
+    u32 stand = ClipNamed(session.Document(), "Stand");
+    edit::PoseTime when{stand, 300, 300};
+    u32 goal = wem::kInvalidNode;
+    /// The controls along the tail, top first, and the joint each holds.
+    std::vector<u32> inner;
+    std::vector<u32> held;
+
+    explicit TailIk(bool fitted) {
+        wem::Document& document = session.Document();
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, b.tail[4], "IK Goal", "IK Pole")));
+        REQUIRE(document.models[0].poseStages.size() == 1u);
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        REQUIRE(stage.kind == wem::StageKind::SplineIk);
+        REQUIRE(stage.driven == std::vector<u32>(std::begin(b.tail), std::end(b.tail)));
+        REQUIRE(stage.targets.size() == 3u);
+        // One bone, two bones, one bone between them.
+        REQUIRE(stage.holds == std::vector<u32>{1, 3});
+        goal = stage.targets[0];
+        inner = {stage.targets[1], stage.targets[2]};
+        held = {stage.driven[1], stage.driven[3]};
+        if (fitted) {
+            const u32 stages[] = {0};
+            const u32 clips[] = {stand};
+            REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+        }
+    }
+
+    f32 Length(const edit::NodePose& pose) const {
+        f32 length = 0.0f;
+        for (u32 i = 0; i + 1 < 5; ++i)
+            length += (Origin(pose.frame[b.tail[i + 1]]) - Origin(pose.frame[b.tail[i]])).length();
+        return length;
+    }
+};
+
+/// A step that brings the tail's second control nearer the first, and aside:
+/// its span of two bones can stand there.
+const Vector3f kTailStep{3, 4, 0};
+
+} // namespace
+
+TEST_CASE("a control of a Spline dragged under IK keys that control, and its joint follows",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(true);
+    wem::Document& document = tail.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 1.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    // The control itself, the joint it holds, and the joint before it: one handle.
+    for (const u32 grabbed : {tail.inner[1], tail.held[1], tail.b.tail[2]}) {
+        CAPTURE(document.models[0].nodes.nodes[grabbed].name);
+        const edit::AutoIkDrag drag = Plan(tail.session, {grabbed}, edit::TransformTool::Move, tail.when);
+        REQUIRE(drag.ik);
+        CHECK(drag.ik->part == (grabbed == tail.inner[1]  ? edit::IkPart::Goal
+                                : grabbed == tail.held[1] ? edit::IkPart::End
+                                                          : edit::IkPart::Between));
+        CHECK(drag.ik->control == tail.inner[1]);
+        CHECK(drag.ik->held == tail.held[1]);
+        CHECK(drag.ik->keysControls);
+        CHECK_FALSE(drag.ik->keysBones);
+        const wem::Document before = document;
+        Apply(tail.session, drag, Matrix44f::translation(kTailStep));
+        const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+        const f32 miss = (Origin(after.frame[tail.held[1]]) - (Origin(press.frame[tail.held[1]]) + kTailStep)).length();
+        INFO("joint off the pointer by " << miss);
+        CHECK(miss < 1e-3f * tail.Length(press));
+        CHECK((Origin(after.frame[tail.b.tail[0]]) - Origin(press.frame[tail.b.tail[0]])).length() < 1e-4f);
+        CHECK((Origin(after.frame[tail.held[0]]) - Origin(press.frame[tail.held[0]])).length() < 1e-3f);
+        LengthsKept(document.models[0].nodes, press, after);
+        CHECK(Changed(before, document, tail.stand) ==
+              std::vector<std::pair<u32, u8>>{{tail.inner[1], edit::kTrsTranslation}});
+        REQUIRE(tail.session.Undo());
+    }
+    // The tip is the goal's handle.
+    const edit::AutoIkDrag tip = Plan(tail.session, {tail.b.tail[4]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(tip.ik);
+    CHECK(tip.ik->part == edit::IkPart::End);
+    CHECK(tip.ik->control == tail.goal);
+    // The top joint is none: it is the chain's own to turn.
+    CHECK_FALSE(Plan(tail.session, {tail.b.tail[0]}, edit::TransformTool::Move, tail.when).ik);
+}
+
+TEST_CASE("a control of a Spline dragged where IK is off keys the tail, and stays on its joint",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(false);
+    wem::Document& document = tail.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 0.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    CHECK((Origin(press.frame[tail.inner[1]]) - Origin(press.frame[tail.held[1]])).length() < 1e-4f);
+    const edit::AutoIkDrag drag = Plan(tail.session, {tail.inner[1]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Goal);
+    CHECK_FALSE(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    const wem::Document before = document;
+    Apply(tail.session, drag, Matrix44f::translation(kTailStep));
+    const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+    const f32 miss = (Origin(after.frame[tail.held[1]]) - (Origin(press.frame[tail.held[1]]) + kTailStep)).length();
+    INFO("joint off the pointer by " << miss);
+    CHECK(miss < 1e-3f * tail.Length(press));
+    CHECK((Origin(after.frame[tail.inner[1]]) - Origin(after.frame[tail.held[1]])).length() < 1e-4f);
+    LengthsKept(document.models[0].nodes, press, after);
+    const auto changed = Changed(before, document, tail.stand);
+    CHECK_FALSE(changed.empty());
+    for (const auto& [node, kind] : changed) {
+        CAPTURE(document.models[0].nodes.nodes[node].name);
+        CHECK(kind == edit::kTrsRotation);
+        CHECK(std::find(std::begin(tail.b.tail), std::end(tail.b.tail), node) != std::end(tail.b.tail));
+    }
+}
+
+TEST_CASE("a control of a Spline dragged half under IK lands its joint on the pointer, both sides keyed",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(true);
+    wem::Document& document = tail.session.Document();
+    REQUIRE(tail.session.Commit(edit::SetIkWeight(document, 0, 0, tail.stand, 300, 0.5f, false)));
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    const edit::AutoIkDrag drag = Plan(tail.session, {tail.inner[1]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    const wem::Document before = document;
+    Apply(tail.session, drag, Matrix44f::translation(kTailStep));
+    const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+    const f32 miss = (Origin(after.frame[tail.held[1]]) - (Origin(press.frame[tail.held[1]]) + kTailStep)).length();
+    INFO("joint off the pointer by " << miss);
+    CHECK(miss < 1e-3f * tail.Length(press));
+    LengthsKept(document.models[0].nodes, press, after);
+    const auto changed = Changed(before, document, tail.stand);
+    const auto has = [&](u32 node, u8 kind) {
+        return std::find(changed.begin(), changed.end(), std::pair{node, kind}) != changed.end();
+    };
+    CHECK(has(tail.inner[1], edit::kTrsTranslation));
+    CHECK(has(tail.b.tail[1], edit::kTrsRotation));
+    // Both sides show the pose: at either end of the weight it stands as now.
+    for (const f32 weight : {0.0f, 1.0f}) {
+        const edit::NodePose side = edit::PoseAtIkWeight(document, 0, 0, tail.when, weight);
+        CHECK((Origin(side.frame[tail.held[1]]) - Origin(after.frame[tail.held[1]])).length() <
+              1e-3f * tail.Length(press));
+    }
+}
+
+TEST_CASE("a control of a Spline dragged past what its span reaches is keyed where its joint stands",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(true);
+    wem::Document& document = tail.session.Document();
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    const edit::AutoIkDrag drag = Plan(tail.session, {tail.inner[1]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(drag.ik);
+    const Vector3f far{-30, 25, 10};
+    Apply(tail.session, drag, Matrix44f::translation(far));
+    const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+    const f32 length = tail.Length(press);
+    // Two bones cannot stand that far from the first control.
+    const f32 short_by = (Origin(after.frame[tail.held[1]]) - (Origin(press.frame[tail.held[1]]) + far)).length();
+    CHECK(short_by > 0.1f * length);
+    CHECK((OwnPlace(document, tail.inner[1], tail.when) - Origin(after.frame[tail.held[1]])).length() < 1e-3f * length);
+    LengthsKept(document.models[0].nodes, press, after);
+}
+
+namespace {
+
+/// The headed Biped with an Aim stage on its head. Fitted, the target follows
+/// Stand and the weight is 1 there; not, the weight is 0.
+struct HeadAim {
+    edit::EditSession session = SessionOf(HeadedBiped());
+    u32 head = NodeNamed(session.Document(), "bone_head");
+    u32 stand = ClipNamed(session.Document(), "Stand");
+    edit::PoseTime when{stand, 300, 300};
+    u32 target = wem::kInvalidNode;
+    std::vector<u32> chain;
+
+    explicit HeadAim(bool fitted) {
+        wem::Document& document = session.Document();
+        REQUIRE(document.models[0].nodes.nodes[head].rig.role == wem::RigRole::Head);
+        REQUIRE(session.Commit(edit::AddAim(document, 0, head, "Aim Target")));
+        REQUIRE(document.models[0].poseStages.size() == 1u);
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        REQUIRE(stage.kind == wem::StageKind::AimIk);
+        REQUIRE(stage.driven.size() >= 2u);
+        REQUIRE(stage.driven.back() == head);
+        REQUIRE(stage.targets.size() == 1u);
+        target = stage.targets[0];
+        chain = stage.driven;
+        if (fitted) {
+            const u32 stages[] = {0};
+            const u32 clips[] = {stand};
+            REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+        }
+    }
+
+    /// Where the head looks in @p pose.
+    Vector3f Sight(const edit::NodePose& pose) const {
+        const wem::PoseStage& stage = session.Document().models[0].poseStages[0];
+        return WorldTurn(pose.frame[head]).rotate_vector(stage.axis).normalized();
+    }
+};
+
+f32 DegreesBetween(const Vector3f& a, const Vector3f& b) {
+    return std::atan2(cross(a, b).length(), a.dot(b)) * 57.29578f;
+}
+
+} // namespace
+
+TEST_CASE("an Aim's target dragged under IK keys the target, and the head looks at it",
+          "[anim][auto-ik][ik-handle][ik-aim]") {
+    HeadAim aim(true);
+    wem::Document& document = aim.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, aim.stand, 300) == 1.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, aim.when);
+    CHECK(DegreesBetween(aim.Sight(press), Origin(press.frame[aim.target]) - Origin(press.frame[aim.head])) < 0.05f);
+    const edit::AutoIkDrag drag = Plan(aim.session, {aim.target}, edit::TransformTool::Move, aim.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Goal);
+    CHECK(drag.ik->keysControls);
+    CHECK_FALSE(drag.ik->keysBones);
+    const wem::Document before = document;
+    const Vector3f step{-5, 14, 8};
+    Apply(aim.session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(document, 0, aim.when);
+    const Vector3f to = Origin(press.frame[aim.target]) + step;
+    CHECK((Origin(after.frame[aim.target]) - to).length() < 1e-3f);
+    CHECK(DegreesBetween(aim.Sight(after), to - Origin(after.frame[aim.head])) < 0.05f);
+    // Every joint of it turned a part of the way.
+    for (const u32 joint : aim.chain) {
+        CAPTURE(document.models[0].nodes.nodes[joint].name);
+        CHECK(DegreesApart(WorldTurn(after.frame[joint]), WorldTurn(press.frame[joint])) > 1.0f);
+    }
+    LengthsKept(document.models[0].nodes, press, after);
+    CHECK(Changed(before, document, aim.stand) ==
+          std::vector<std::pair<u32, u8>>{{aim.target, edit::kTrsTranslation}});
+    // Under Move the head is no handle of it; under Rotate the target is none.
+    CHECK_FALSE(Plan(aim.session, {aim.head}, edit::TransformTool::Move, aim.when).ik);
+    CHECK_FALSE(Plan(aim.session, {aim.target}, edit::TransformTool::Rotate, aim.when).ik);
+}
+
+TEST_CASE("a head turned under an Aim keys the target out on the new line of sight",
+          "[anim][auto-ik][ik-handle][ik-aim]") {
+    HeadAim aim(true);
+    wem::Document& document = aim.session.Document();
+    const edit::NodePose press = edit::PoseNodes(document, 0, aim.when);
+    const edit::AutoIkDrag drag = Plan(aim.session, {aim.head}, edit::TransformTool::Rotate, aim.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::End);
+    CHECK(drag.ik->keysControls);
+    CHECK_FALSE(drag.ik->keysBones);
+    const wem::Document before = document;
+    const Quaternion turn = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.3490659f);
+    Apply(aim.session, drag, edit::TurnAboutPoint(turn, Origin(press.frame[aim.head])));
+    const edit::NodePose after = edit::PoseNodes(document, 0, aim.when);
+    const f32 away = (Origin(press.frame[aim.target]) - Origin(press.frame[aim.head])).length();
+    CHECK((OwnPlace(document, aim.target, aim.when) -
+           (Origin(press.frame[aim.head]) + turn.rotate_vector(aim.Sight(press)) * away))
+              .length() < 1e-3f * away);
+    // The head looks at where the target was put.
+    CHECK(DegreesBetween(aim.Sight(after), Origin(after.frame[aim.target]) - Origin(after.frame[aim.head])) < 0.05f);
+    CHECK(DegreesBetween(aim.Sight(after), aim.Sight(press)) > 10.0f);
+    CHECK(Changed(before, document, aim.stand) ==
+          std::vector<std::pair<u32, u8>>{{aim.target, edit::kTrsTranslation}});
+}
+
+TEST_CASE("an Aim's target dragged where IK is off keys the joints, and stays on the line of sight",
+          "[anim][auto-ik][ik-handle][ik-aim]") {
+    HeadAim aim(false);
+    wem::Document& document = aim.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, aim.stand, 300) == 0.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, aim.when);
+    CHECK(DegreesBetween(aim.Sight(press), Origin(press.frame[aim.target]) - Origin(press.frame[aim.head])) < 0.05f);
+    const edit::AutoIkDrag drag = Plan(aim.session, {aim.target}, edit::TransformTool::Move, aim.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Goal);
+    CHECK_FALSE(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    const wem::Document before = document;
+    const Vector3f step{-5, 14, 8};
+    Apply(aim.session, drag, Matrix44f::translation(step));
+    const edit::NodePose after = edit::PoseNodes(document, 0, aim.when);
+    const Vector3f to = Origin(press.frame[aim.target]) + step;
+    CHECK(DegreesBetween(aim.Sight(after), to - Origin(after.frame[aim.head])) < 0.05f);
+    CHECK(DegreesBetween(aim.Sight(after), Origin(after.frame[aim.target]) - Origin(after.frame[aim.head])) < 0.05f);
+    const auto changed = Changed(before, document, aim.stand);
+    CHECK_FALSE(changed.empty());
+    for (const auto& [node, kind] : changed) {
+        CAPTURE(document.models[0].nodes.nodes[node].name);
+        CHECK(kind == edit::kTrsRotation);
+        CHECK(std::find(aim.chain.begin(), aim.chain.end(), node) != aim.chain.end());
+    }
+}
+
+// ---- Spline and Aim on shipped rigs (EDIT_MODE_IK_SOLVERS_DESIGN.md S3, A2) ----
+//
+// Hidden, and skipped where no Warcraft III install is found. Every tip *Add
+// IK* makes a Spline stage for, and the head under an Aim, fitted in every
+// animation; prints how far each chain strays from the clips it was fitted to.
+
+TEST_CASE("Shipped rigs: a Spline on every long run and an Aim on the head, fitted in every animation",
+          "[.ik-shipped]") {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Wc3);
+    if (!provider.HasCasc())
+        SKIP("no Warcraft III storage");
+    struct Unit {
+        const char* path;
+        Wc3ArtTier tier;
+    };
+    const Unit units[] = {
+        {"units\\naga\\nagamyrmidon\\nagamyrmidon.mdx", Wc3ArtTier::Classic},
+        {"units\\naga\\nagamyrmidon\\nagamyrmidon.mdx", Wc3ArtTier::Reforged},
+        {"units\\naga\\nagasiren\\nagasiren.mdx", Wc3ArtTier::Classic},
+        {"units\\naga\\windserpent\\windserpent.mdx", Wc3ArtTier::Classic},
+        {"units\\undead\\frostwyrm\\frostwyrm.mdx", Wc3ArtTier::Classic},
+        {"units\\undead\\frostwyrm\\frostwyrm.mdx", Wc3ArtTier::Reforged},
+        {"units\\creeps\\hydra\\hydra.mdx", Wc3ArtTier::Classic},
+        {"units\\creeps\\forgottenone\\forgottenonetentacle.mdx", Wc3ArtTier::Classic},
+        {"units\\nightelf\\chimaera\\chimaera.mdx", Wc3ArtTier::Classic},
+        {"units\\human\\footman\\footman.mdx", Wc3ArtTier::Classic},
+        {"units\\human\\footman\\footman.mdx", Wc3ArtTier::Reforged},
+    };
+    // WDX_IK_SHIPPED: only the units whose label holds it.
+    const char* only = std::getenv("WDX_IK_SHIPPED");
+    u32 splines = 0, aims = 0;
+    for (const Unit& unit : units) {
+        const bool hd = unit.tier != Wc3ArtTier::Classic;
+        const std::string label = std::string(unit.path) + (hd ? " (HD)" : " (SD)");
+        if (only && label.find(only) == std::string::npos)
+            continue;
+        std::optional<wem::Document> loaded = StorageModel(provider, unit.path, unit.tier);
+        if (!loaded || loaded->models.empty()) {
+            WARN(label << ": not in the storage");
+            continue;
+        }
+        edit::EditSession session(std::move(*loaded),
+                                  hd ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Wc3Classic);
+        wem::Document& document = session.Document();
+        const auto tree = [&]() -> const wem::NodeTree& { return document.models[0].nodes; };
+        std::vector<u32> clips;
+        for (u32 c = 0; c < document.clips.size(); ++c)
+            if (document.clips[c].model == 0)
+                clips.push_back(c);
+        std::vector<std::vector<edit::NodePose>> want;
+        for (const u32 clip : clips)
+            want.push_back(Every33(document, clip));
+        const f32 tolerance = edit::FitOptions{}.tolerance * edit::RigHeight(tree());
+
+        // A tip: a joint no joint hangs from.
+        const u32 count = tree().size();
+        std::vector<bool> carries(count, false);
+        for (u32 n = 0; n < count; ++n)
+            if (wem::IsJoint(tree(), n) && tree().nodes[n].parent < count)
+                carries[tree().nodes[n].parent] = true;
+        u32 head = wem::kInvalidNode;
+        for (u32 n = 0; n < count && head == wem::kInvalidNode; ++n)
+            if (tree().nodes[n].rig.role == wem::RigRole::Head)
+                head = n;
+
+        std::vector<u32> stages;
+        for (u32 tip = 0; tip < count; ++tip) {
+            if (carries[tip] || !wem::IsJoint(tree(), tip) || !edit::CanAddIk(document, 0, tip))
+                continue;
+            if (!session.Commit(edit::AddIkForLimb(document, 0, tip, "goal", "pole")))
+                continue;
+            const std::vector<u32> made = edit::IkStagesOf(document, 0, tip);
+            if (made.empty() || document.models[0].poseStages[made.back()].kind != wem::StageKind::SplineIk) {
+                REQUIRE(session.Undo());
+                continue;
+            }
+            stages.push_back(made.back());
+            ++splines;
+        }
+        if (head != wem::kInvalidNode && edit::CanAddAim(document, 0, head) &&
+            session.Commit(edit::AddAim(document, 0, head, "target"))) {
+            const std::vector<u32> made = edit::IkStagesOf(document, 0, head);
+            REQUIRE_FALSE(made.empty());
+            stages.push_back(made.back());
+            ++aims;
+        }
+        if (stages.empty()) {
+            WARN(label << ": no run for a Spline and no head for an Aim");
+            continue;
+        }
+
+        const auto start = std::chrono::steady_clock::now();
+        REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+        const f64 fitMs = MsSince(start);
+        // The worst of each, with where and when, and the smallest scale
+        // the joint's frame has there: a turn read off a joint scaled to
+        // nothing means nothing.
+        struct Worst {
+            f32 move = 0.0f, turn = 0.0f, moveScale = 1.0f, turnScale = 1.0f;
+            u32 moveClip = 0, turnClip = 0, moveMs = 0, turnMs = 0, moveNode = 0, turnNode = 0, keys = 0;
+        };
+        const auto scaleOf = [](const Matrix44f& frame) {
+            f32 least = 1e30f;
+            for (int r = 0; r < 3; ++r)
+                least = std::min(least, Axis(frame, r).length());
+            return least;
+        };
+        std::vector<Worst> worst(stages.size());
+        for (usize c = 0; c < clips.size(); ++c) {
+            const std::vector<edit::NodePose> now = Every33(document, clips[c]);
+            REQUIRE(now.size() == want[c].size());
+            for (usize s = 0; s < stages.size(); ++s) {
+                const wem::PoseStage& stage = document.models[0].poseStages[stages[s]];
+                for (usize i = 0; i < now.size(); ++i)
+                    for (const u32 node : stage.driven) {
+                        const f32 move = (Origin(now[i].frame[node]) - Origin(want[c][i].frame[node])).length();
+                        const f32 turn =
+                            DegreesApart(WorldTurn(now[i].frame[node]), WorldTurn(want[c][i].frame[node]));
+                        const u32 ms = static_cast<u32>(i) * 33u;
+                        const f32 scale = scaleOf(want[c][i].frame[node]);
+                        if (move > worst[s].move)
+                            worst[s] = Worst{move, worst[s].turn, scale, worst[s].turnScale, clips[c],
+                                             worst[s].turnClip, ms, worst[s].turnMs, node, worst[s].turnNode,
+                                             worst[s].keys};
+                        if (turn > worst[s].turn)
+                            worst[s] = Worst{worst[s].move, turn, worst[s].moveScale, scale, worst[s].moveClip,
+                                             clips[c], worst[s].moveMs, ms, worst[s].moveNode, node,
+                                             worst[s].keys};
+                    }
+                for (const u32 control : stage.targets)
+                    worst[s].keys += TransformKeys(document, clips[c], control);
+            }
+        }
+        WARN(label << ": " << clips.size() << " animations, height " << edit::RigHeight(tree()) << ", tolerance "
+                   << tolerance << ", fitted in " << fitMs << " ms");
+        for (usize s = 0; s < stages.size(); ++s) {
+            const wem::PoseStage& stage = document.models[0].poseStages[stages[s]];
+            const bool aim = stage.kind == wem::StageKind::AimIk;
+            WARN("  " << (aim ? "Aim" : "Spline") << " to " << tree().nodes[stage.driven.back()].name << ", "
+                      << stage.driven.size() << " joints, " << stage.targets.size() << " control(s): within "
+                      << worst[s].move << " (" << tree().nodes[worst[s].moveNode].name << ", "
+                      << document.clips[worst[s].moveClip].name << " at " << worst[s].moveMs << " ms, scale "
+                      << worst[s].moveScale << ") and " << worst[s].turn << " deg ("
+                      << tree().nodes[worst[s].turnNode].name << ", " << document.clips[worst[s].turnClip].name
+                      << " at " << worst[s].turnMs << " ms, scale " << worst[s].turnScale << "), " << worst[s].keys
+                      << " keys");
+            CHECK(worst[s].move < tolerance * 1.5f);
+            CHECK(worst[s].turn < 1.0f);
+        }
+    }
+    WARN(splines << " Spline stages and " << aims << " Aim stages in all");
+    CHECK(splines + aims > 0u);
+}

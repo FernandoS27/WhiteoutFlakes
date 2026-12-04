@@ -119,7 +119,8 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
         panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
         panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
-        panel == "edit-anim-ik-panel" || panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
+        panel == "edit-anim-ik-panel" || panel == "edit-anim-ik-spline" || panel == "edit-anim-ik-aim" ||
+        panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
         panel == "edit-anim-constraint" || panel == "edit-anim-event" || panel == "edit-curves-event" ||
         panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
@@ -191,6 +192,44 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
                 if (!session->Commit(
                         edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
                     return false;
+                const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
+                if (made.empty())
+                    return false;
+                session->Commit(edit::FitIkGoals(owner, model, std::span<const u32>(&made.back(), 1),
+                                                 std::span<const u32>(&stand, 1), {}));
+                session->Selection().Set(n);
+                return true;
+            }
+            return false;
+        }
+        // The same section on a chain held along its length
+        // (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): the first tip *Add IK* makes
+        // a Spline stage for, a tail's or a cape's; and on the head, made to
+        // look at a target (§6.3). Each fitted in Stand, 40 % in.
+        if (panel == "edit-anim-ik-spline" || panel == "edit-anim-ik-aim") {
+            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
+            wem::Document& owner = session->Document();
+            const bool aim = panel == "edit-anim-ik-aim";
+            const u32 count = owner.models[model].nodes.size();
+            for (u32 n = 0; n < count; ++n) {
+                if (aim) {
+                    if (owner.models[model].nodes.nodes[n].rig.role != wem::RigRole::Head ||
+                        !session->Commit(edit::AddAim(owner, model, n, i18n::tr("ik.aim.target_name"))))
+                        continue;
+                } else {
+                    // On a copy first: only a run long enough gets a Spline.
+                    if (!edit::CanAddIk(owner, model, n))
+                        continue;
+                    wem::Document scratch = owner;
+                    if (edit::AddIkForLimb(scratch, model, n, "goal", "pole").empty())
+                        continue;
+                    const std::vector<u32> tried = edit::IkStagesOf(scratch, model, n);
+                    if (tried.empty() || scratch.models[model].poseStages[tried.back()].kind != wem::StageKind::SplineIk)
+                        continue;
+                    if (!session->Commit(
+                            edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
+                        return false;
+                }
                 const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
                 if (made.empty())
                     return false;
@@ -851,6 +890,10 @@ constexpr ShotInstance kRows[] = {
 
     // The IK section on Kael'thas's left foot, IK on and fitted in Stand.
     {.name = "edit-anim-ik-panel"},
+    // The same on a Spline stage over the first long run of joints, and on an
+    // Aim stage at the head.
+    {.name = "edit-anim-ik-spline"},
+    {.name = "edit-anim-ik-aim"},
 
     // Kael'thas carries no event object: the knight sample's footstep sound.
     {.name = "edit-anim-event", .model = "$SAMPLES/two_handed_obsidian_knight.wem"},

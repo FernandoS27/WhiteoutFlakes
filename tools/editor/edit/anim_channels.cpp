@@ -674,7 +674,8 @@ std::vector<const wem::PoseStage*> IkStagesAt(const wem::Model& source, u32 node
         if (!wem::IkReady(source.nodes, stage))
             continue;
         const bool joint = std::find(stage.driven.begin(), stage.driven.end(), node) != stage.driven.end();
-        if (joint || wem::IkGoalOf(source.nodes, stage) == node || wem::IkPoleOf(source.nodes, stage) == node)
+        const std::vector<u32> controls = wem::IkControlNodes(source.nodes, stage);
+        if (joint || std::find(controls.begin(), controls.end(), node) != controls.end())
             out.push_back(&stage);
     }
     return out;
@@ -704,9 +705,15 @@ std::vector<TrackRow> IkTracks(const wem::Document& document, u32 model, u32 nod
             rows.push_back(std::move(move));
             rows.push_back(std::move(turn));
         }
-        if (pole != wem::kInvalidNode && pole != node) {
-            TrackRow move = Row(NodeTarget(pole, Channel::Translation), Type::F32x3, "track.position", kIk);
-            move.label = source.nodes.nodes[pole].name;
+        // A pole and a control that holds a joint are places alone.
+        std::vector<u32> placed = wem::IkInnerOf(source.nodes, *stage);
+        if (pole != wem::kInvalidNode)
+            placed.insert(placed.begin(), pole);
+        for (const u32 control : placed) {
+            if (control == node)
+                continue;
+            TrackRow move = Row(NodeTarget(control, Channel::Translation), Type::F32x3, "track.position", kIk);
+            move.label = source.nodes.nodes[control].name;
             rows.push_back(std::move(move));
         }
     }
@@ -719,9 +726,8 @@ std::vector<u32> IkGroupNodes(const wem::Document& document, u32 model, u32 node
         return nodes;
     const wem::Model& source = document.models[model];
     for (const wem::PoseStage* stage : IkStagesAt(source, node))
-        for (const u32 control : {wem::IkGoalOf(source.nodes, *stage), wem::IkPoleOf(source.nodes, *stage)})
-            if (control != wem::kInvalidNode && control != node &&
-                std::find(nodes.begin(), nodes.end(), control) == nodes.end())
+        for (const u32 control : wem::IkControlNodes(source.nodes, *stage))
+            if (control != node && std::find(nodes.begin(), nodes.end(), control) == nodes.end())
                 nodes.push_back(control);
     return nodes;
 }

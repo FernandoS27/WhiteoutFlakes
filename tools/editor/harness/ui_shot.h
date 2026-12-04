@@ -126,7 +126,9 @@
 // its start), edit-anim-auto-ik-reach, -swivel and -body (Auto IK under Move
 // on the first leg's End, its knee, or the Body, for --ui-shot-drag from its
 // marker and --ui-shot-pointer over it), edit-anim-ik-panel (the IK section on
-// the first leg's End, IK put on and fitted in Stand), edit-anim-wheel-pose (the wheel's Pose submenu, in the
+// the first leg's End, IK put on and fitted in Stand), edit-anim-ik-spline and
+// edit-anim-ik-aim (the same on the first tip that gets a Spline stage, and on
+// the head under an Aim), edit-anim-wheel-pose (the wheel's Pose submenu, in the
 // slot Copy takes in Nodes), edit-anim-trail (Attack or Walk, its busiest node and
 // that node's parent selected: two motion trails), edit-anim-start, edit-anim-keys (columns selected, the
 // context menu open), edit-anim-frames (every node selected, at 30 fps),

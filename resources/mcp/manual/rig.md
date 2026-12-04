@@ -39,7 +39,7 @@ How to build a skeleton with `rig_build` and `node_edit`, and check it.
 
 `stage_edit` makes pose stages, which pose nodes over the animation, in order:
 
-- `add {kind, driven, sources?}`: `position`, `orientation`, `look_at` and `link` drive one node from their sources (a Link's source may be the world). `limb_ik` drives upper, lower and end toward a goal, then a pole.
+- `add {kind, driven, sources?}`: `position`, `orientation`, `look_at` and `link` drive one node from their sources (a Link's source may be the world). `limb_ik` drives upper, lower and end toward a goal, then a pole. `spline_ik` drives a chain, top first, through a goal and a control for each joint held. `aim_ik` turns its joints so the last looks at its source.
 - `ik_from_rig` adds Limb IK for every limb the rig names, each with a goal helper at its end.
 - `set {record: {stage}, fields}` writes `enabled`, `axis`, `up`, `keepOffset`, `stiffness` and the rest; `capture_offset` keeps a position or orientation stage's offset from rest.
 - A stage's weight over time is a track: `track_edit {op: "key", target: {node, channel: "stageWeight"}}`.
@@ -48,9 +48,11 @@ How to build a skeleton with `rig_build` and `node_edit`, and check it.
 
 These run through `command_run`. An IK stage's weight blends its keys (0) with IK (1); where nothing keys it, IK is off.
 
-- `ik_goal_add {end, fit?}` puts IK on the limb of `end`. A limb the rig names, or three joints in one plane, gets Limb IK, a goal at the end and a pole off the knee. Any other end with two joints above it gets Chain IK, with a goal only. With `fit` (the default), IK is turned on and fitted in every animation, so nothing moves.
+- `ik_goal_add {end, fit?}` puts IK on the limb of `end`. A limb the rig names gets Limb IK, a goal at the end and a pole off the knee. Any other end with a run of four joints or more above it, up to where the skeleton branches or a named limb begins (a tail, a tentacle), gets Spline IK over the run: a goal, and a control for every two bones, each holding a joint. Else three joints in one plane get Limb IK, and any other end with two joints above it Chain IK, with a goal only. With `fit` (the default), IK is turned on and fitted in every animation, so nothing moves.
 - `ik_weight {stage, clip, ms, value, step?, match?}` keys the weight. With `match` (the default), the side that does not show the pose there is keyed to it, so nothing moves. `step` holds the old value a millisecond before: an instant switch. `ik_switch {stage, clip, ms, on}` is that step.
-- `ik_chain {stage, top}` runs the chain from a higher joint, such as a clavicle above an upper arm, up to eight joints above the end. The end plays as it did. On a failure, the result lists the joints the chain may run from.
+- `ik_chain {stage, top}` runs the chain from a higher joint, such as a clavicle above an upper arm, as far up as its kind takes. The end plays as it did. On a failure, the result lists the joints the chain may run from.
+- `ik_controls {stage, count | joints}` sets how many controls a Spline IK stage has (two to eight, the goal counted), or the joint each one beside the goal holds. `ik_kind {stage, kind: limb | chain | spline}` solves a stage another way over the same chain. Both bake and refit wherever IK is on, so nothing moves.
+- `aim_add {end, fit?}` makes a joint look at a target helper ahead of it. A head takes its neck and the spine joint under it, each turning a share of the way; any other joint turns alone. The animation still plays under it. The limit (`aimLimit`, degrees) and each joint's share (`jointStiffness`, 1 less the share) are the stage's fields, set with `stage_edit set`.
 - `ik_pole_add {stage}` gives a stage without a pole one, fitted so nothing moves. `ik_convert {stage}` gives a stage from an older file the IK/FK switch.
 - `ik_goal_fit {stage}` keys the controls where the limb already is. `ik_bake {stage, remove?}` bakes IK into the joints' keys, and with `remove` deletes the stage and its controls.
 

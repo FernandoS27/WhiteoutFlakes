@@ -43,7 +43,8 @@ struct FitOptions {
 /// they stand once the result plays (the End's counting every node it carries,
 /// the Lower's the rest of the limb's; each one's turn counted as the distance
 /// a point a tenth of its bone's length off it moves, the End's where the goal
-/// turns it); and the keys it wrote.
+/// turns it, and an Aim's End's as a point a tenth of the rig's height off
+/// it); and the keys it wrote.
 struct IkReport {
     u32 clip = wem::kInvalidIndex;
     f32 endMiss = 0.0f;
@@ -107,11 +108,20 @@ f32 IkWeightAt(const wem::Document& document, u32 model, u32 stage, u32 clip, u3
 void KeyGoalAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const Vector3f& place,
                const Quaternion& endTurn);
 
-/// With no entry: @p node, a goal or a pole, keyed at @p ms of @p clip to stand
-/// at @p place and turned to @p turn, each where given; read from its own
-/// track, the stages that read it off.
+/// With no entry: @p node, a control of an IK stage, keyed at @p ms of @p clip
+/// to stand at @p place and turned to @p turn, each where given; read from its
+/// own track, the stages that read it off.
 void KeyControlAt(wem::Document& document, u32 model, u32 clip, u32 node, u32 ms,
                   const std::optional<Vector3f>& place, const std::optional<Quaternion>& turn);
+
+/// With no entry: every node @p stage writes keyed at @p ms of @p clip with the
+/// turn @p staged has it at, parents first; one turned so already keeps its
+/// keys. The caller holds the stage off meanwhile.
+void KeyIkChainAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const NodePose& staged);
+
+/// With no entry: every control of @p stage keyed at @p ms of @p clip where it
+/// stands with the chain as @p shown has it (`wem::IkControlsFor`).
+void KeyIkControlsAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const NodePose& shown);
 
 /// What plays at @p when with @p stage's weight held at @p weight through the
 /// clip: 0 shows its chain's own keys, 1 the IK alone.
@@ -122,14 +132,14 @@ std::vector<u32> IkOnClips(const wem::Document& document, u32 model, u32 stage);
 
 /// *Remove IK* (EDIT_MODE_LIMB_IK_DESIGN.md §5.4): @p stage baked into the keys
 /// of what it writes wherever IK is on (`BakeIkToBones`), then the stage, its
-/// weight keys and the goal and pole the editor made gone. Nothing moves. One
-/// undo step, named @p label. False for no IK stage.
+/// weight keys and the controls the editor made gone. Nothing moves. One undo
+/// step, named @p label. False for no IK stage.
 bool RemoveIk(EditSession& session, u32 stage, const char* label, const FitOptions& options = {},
               std::vector<IkReport>* report = nullptr);
 
 /// *Use the IK/FK switch* (§5.5), for a stage a file already holds: its
 /// `restWeight` to 0, and its weight keyed to 1 in each animation that keys
-/// its goal or pole and no weight, so those play as before; the rest play
+/// a control of its and no weight, so those play as before; the rest play
 /// their own keys. One undo step. False for a stage already resting off.
 bool UseIkSwitch(EditSession& session, u32 stage, const char* label);
 
@@ -145,17 +155,31 @@ bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, cons
  * that follows has the End play as it did; the knee may stand elsewhere, and
  * @p report says how far, per animation. The weight keys stay as they were,
  * the channel moving to the new top; each joint keeps its stiffness; the
- * controls' rests follow the new chain. One undo step. False for a top
- * `IkChainTops` does not list, or the chain the stage has.
+ * controls' rests follow the new chain. A control that holds a joint keeps
+ * it where the new chain has it between its ends; else they are spread along
+ * the new chain, one made named with @p goalName as *Add IK* names it. One
+ * undo step. False for a top `IkChainTops` does not list, or the chain the
+ * stage has.
  */
-bool SetIkChain(EditSession& session, u32 stage, u32 top, const char* label, std::vector<IkReport>* report = nullptr);
+bool SetIkChain(EditSession& session, u32 stage, u32 top, const char* goalName, const char* label,
+                std::vector<IkReport>* report = nullptr);
 
 /// @p stage solved as @p kind (§7), with nothing moving wherever IK is on, as
-/// `SetIkChain` does: a kind that reads a pole gets one named @p poleName, and
-/// a pole the editor made that the kind does not read goes. False for a kind
-/// that is no IK, takes another chain length, or is the stage's already.
-bool SetIkKind(EditSession& session, u32 stage, wem::StageKind kind, const char* poleName, const char* label,
-               std::vector<IkReport>* report = nullptr);
+/// `SetIkChain` does: a kind that reads a pole gets one named @p poleName, one
+/// held along its length a control for every two bones, named with
+/// @p goalName as *Add IK* names them, and a control the editor made that the
+/// kind does not read goes. False for a kind that is no IK, takes another
+/// chain length, is the stage's already, or looks at its goal where the other
+/// reaches it (an Aim is no other kind).
+bool SetIkKind(EditSession& session, u32 stage, wem::StageKind kind, const char* poleName, const char* goalName,
+               const char* label, std::vector<IkReport>* report = nullptr);
+
+/// *Controls* (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): @p stage's controls that
+/// hold a joint made one per entry of @p holds (`SetIkHolds`), with nothing
+/// moving wherever IK is on, as `SetIkChain` does. False for a kind that reads
+/// none, holds it cannot take, or the ones it has.
+bool SetIkControls(EditSession& session, u32 stage, std::span<const u32> holds, const char* goalName,
+                   const char* label, std::vector<IkReport>* report = nullptr);
 
 /// Switches @p stages of a model off for as long as it lives, then back as
 /// they were: what the keys play with no IK on.
