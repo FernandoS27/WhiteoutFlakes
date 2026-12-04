@@ -263,10 +263,10 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         }
         c.layerTint[i] = tint;
         c.layerColor[i] = color;
-        // The environment slot's .y is the blur's mip range: the bound cube's
-        // last level, which is what the engine-set p_vEnvioTextureSize.z has
-        // to be for the guide's "sharp at 0, very blurry at 4" to hold for its
-        // 1024 cubes.
+        // The environment slot's .y is the blur's mip range. Retail's is
+        // p_vEnvioTextureSize.z = floor(log2(max(width, height)))
+        // (CMaterial_BindStandardLayers, 0x1028ba180): the bound cube's last
+        // level when its chain is whole, which is what this takes.
         f32 addY = 0.0f;
         if (i == kM3LayerEnvironment && surf.envBlur && l.textureId >= 0 && textures)
             addY = static_cast<f32>(std::max(0, textures->MipLevels(l.textureId) - 1));

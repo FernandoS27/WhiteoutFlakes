@@ -37,6 +37,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <span>
 #include <string>
@@ -235,6 +236,125 @@ TEST_CASE("an authored chain is written as it was made", "[convert][mips]") {
     // level 0 would give.
     CHECK(AlphaValues(encoded.bytes, 1) == std::set<u8>{0});
     CHECK(AlphaValues(encoded.bytes, 0) == std::set<u8>{255});
+}
+
+TEST_CASE("a game's own .dds is written block for block", "[convert]") {
+    // A block decoded and fitted again is a little further from the picture,
+    // so a file that is already what the game reads keeps its bytes.
+    const EncodedTexture first = EncodeGameDds(KeyedChecker(64));
+    REQUIRE(static_cast<bool>(first));
+    TextureDecode read = DecodeTexture(first.bytes, ".dds");
+    REQUIRE(read.texture.has_value());
+    REQUIRE(read.texture->format() == tx::PixelFormat::BC3);
+    // A level only its artist could have made: a rebuilt chain would not hold it.
+    const std::span<u8> authored = read.texture->mipData(2);
+    std::fill(authored.begin(), authored.end(), u8{0});
+
+    const EncodedTexture again = EncodeGameDds(*read.texture);
+    REQUIRE(static_cast<bool>(again));
+    const TextureDecode back = DecodeTexture(again.bytes, ".dds");
+    REQUIRE(back.texture.has_value());
+    REQUIRE(back.texture->format() == tx::PixelFormat::BC3);
+    REQUIRE(back.texture->mipCount() == read.texture->mipCount());
+    for (u32 mip = 0; mip < back.texture->mipCount(); ++mip) {
+        INFO("mip " << mip);
+        const std::span<const u8> a = read.texture->mipData(mip);
+        const std::span<const u8> b = back.texture->mipData(mip);
+        CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end()));
+    }
+}
+
+namespace {
+
+/// A BC3 alpha block, or one channel of BC5: every texel at entry 1, which is
+/// @p value, under a first endpoint no encoder would pick for a flat block.
+void FlatChannelBlock(std::span<u8> out, u8 value) {
+    const u8 bytes[8] = {static_cast<u8>(value + 100), value, 0x49, 0x92, 0x24, 0x49, 0x92, 0x24};
+    std::copy(std::begin(bytes), std::end(bytes), out.begin());
+}
+
+} // namespace
+
+TEST_CASE("a bake keeps the source's blocks where it left the picture alone", "[convert]") {
+    // Four blocks of one colour each, spelled as an entry between a red and a
+    // blue endpoint: the encoder spells the same picture another way.
+    const auto source = std::make_shared<tx::Texture>(tx::Texture::create2D(tx::PixelFormat::BC3, 8, 8, 1));
+    const std::span<u8> blocks = source->mipData(0);
+    REQUIRE(blocks.size() == 64);
+    for (u32 block = 0; block < 4; ++block) {
+        FlatChannelBlock(blocks.subspan(block * 16, 8), static_cast<u8>(40 + block));
+        const u8 index = static_cast<u8>(0x55 * block);
+        const u8 colour[8] = {0x00, 0xF8, 0x1F, 0x00, index, index, index, index};
+        std::copy(std::begin(colour), std::end(colour), blocks.begin() + block * 16 + 8);
+    }
+
+    // The last block repainted, its alpha left as it was.
+    tx::Texture picture = source->copyAsFormat(tx::PixelFormat::RGBA8);
+    const std::span<u8> px = picture.mipData(0);
+    for (u32 y = 4; y < 8; ++y)
+        for (u32 x = 4; x < 8; ++x)
+            px[(y * 8 + x) * 4 + 1] = 255;
+
+    BakedTexture bake = BakedTexture::BoxFiltered(std::move(picture), tx::PixelFormat::BC3);
+    const EncodedTexture fitted = EncodeBaked(bake);
+    bake.blocksFrom = source;
+    const EncodedTexture kept = EncodeBaked(bake);
+    REQUIRE(static_cast<bool>(fitted));
+    REQUIRE(static_cast<bool>(kept));
+    CHECK(fitted.bytes != kept.bytes);
+
+    const TextureDecode out = DecodeTexture(kept.bytes, ".dds");
+    REQUIRE(out.texture.has_value());
+    REQUIRE(out.texture->format() == tx::PixelFormat::BC3);
+    const std::span<const u8> written = out.texture->mipData(0);
+    REQUIRE(written.size() == 64);
+    const auto same = [&](u32 block, u32 from, u32 count) {
+        const auto at = static_cast<std::ptrdiff_t>(block * 16 + from);
+        return std::equal(written.begin() + at, written.begin() + at + count, blocks.begin() + at);
+    };
+    for (u32 block = 0; block < 3; ++block) {
+        INFO("block " << block);
+        CHECK(same(block, 0, 16));
+    }
+    CHECK(same(3, 0, 8));
+    CHECK_FALSE(same(3, 8, 8));
+}
+
+TEST_CASE("an X-in-alpha normal keeps the source's X blocks", "[convert]") {
+    // Each of BC5's two channels is stored as BC3 stores its alpha, so the X a
+    // StarCraft II normal reads from alpha is the source's block, not a fit.
+    const auto source = std::make_shared<tx::Texture>(tx::Texture::create2D(tx::PixelFormat::BC5, 8, 8, 1));
+    const std::span<u8> blocks = source->mipData(0);
+    REQUIRE(blocks.size() == 64);
+    for (u32 block = 0; block < 4; ++block) {
+        FlatChannelBlock(blocks.subspan(block * 16, 8), static_cast<u8>(90 + block * 10));
+        FlatChannelBlock(blocks.subspan(block * 16 + 8, 8), static_cast<u8>(20 + block * 10));
+    }
+
+    const tx::Texture decoded = source->copyAsFormat(tx::PixelFormat::RGBA8);
+    tx::Texture picture = tx::Texture::create2D(tx::PixelFormat::RGBA8, 8, 8, 1);
+    const std::span<const u8> xy = decoded.mipData(0);
+    const std::span<u8> px = picture.mipData(0);
+    for (std::size_t i = 0; i < px.size(); i += 4) {
+        px[i] = 255;
+        px[i + 1] = xy[i + 1];
+        px[i + 2] = 0;
+        px[i + 3] = xy[i];
+    }
+
+    BakedTexture bake = BakedTexture::BoxFiltered(std::move(picture), tx::PixelFormat::BC3);
+    bake.blocksFrom = source;
+    const EncodedTexture kept = EncodeBaked(bake);
+    REQUIRE(static_cast<bool>(kept));
+    const TextureDecode out = DecodeTexture(kept.bytes, ".dds");
+    REQUIRE(out.texture.has_value());
+    const std::span<const u8> written = out.texture->mipData(0);
+    REQUIRE(written.size() == 64);
+    for (u32 block = 0; block < 4; ++block) {
+        INFO("block " << block);
+        const auto at = static_cast<std::ptrdiff_t>(block * 16);
+        CHECK(std::equal(written.begin() + at, written.begin() + at + 8, blocks.begin() + at));
+    }
 }
 
 TEST_CASE("a classic BLP keeps the colour a map stores", "[convert]") {

@@ -868,15 +868,22 @@ u64 BakeDigest(const BakedTexture& bake) {
         mix(v);
     for (u32 c = 0; c < 4; ++c)
         mix(static_cast<u64>(t.channelKind(static_cast<tx::Channel>(c))));
-    const std::span<const u8> bytes = t.data();
-    std::size_t i = 0;
-    for (; i + sizeof(u64) <= bytes.size(); i += sizeof(u64)) {
-        u64 word;
-        std::memcpy(&word, bytes.data() + i, sizeof(u64));
-        mix(word);
+    const auto mixBytes = [&mix](std::span<const u8> bytes) {
+        std::size_t i = 0;
+        for (; i + sizeof(u64) <= bytes.size(); i += sizeof(u64)) {
+            u64 word;
+            std::memcpy(&word, bytes.data() + i, sizeof(u64));
+            mix(word);
+        }
+        for (; i < bytes.size(); ++i)
+            mix(bytes[i]);
+    };
+    mixBytes(t.data());
+    // The blocks it may keep are part of what is written.
+    if (bake.blocksFrom != nullptr) {
+        mix(static_cast<u64>(bake.blocksFrom->format()));
+        mixBytes(bake.blocksFrom->data());
     }
-    for (; i < bytes.size(); ++i)
-        mix(bytes[i]);
     return h;
 }
 

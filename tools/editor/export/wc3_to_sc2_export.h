@@ -24,7 +24,8 @@
 //    crosses through `tx::pbr::TeamReplaceFromBlend`: Reforged BLENDS the
 //    team hue in and keeps the art's brightness, StarCraft II REPLACES the
 //    texel where the diffuse alpha is LOW (both measured), so the share
-//    becomes the texel's brightness and the shading painted under the mask
+//    becomes the texel's brightness as a part of the swatch's (StarCraft II's
+//    red, its first player's) and the shading painted under the mask
 //    comes through as shades of the team colour. That alpha carries nothing
 //    else: a keyed material's cutout stays in the source's own alpha, named
 //    by the mask layer. The reflection follows the
@@ -33,7 +34,8 @@
 //    mask, the gloss (`1 - roughness`) rides its alpha, the material sets
 //    `SimulateRoughness` so the engine blurs the cube by it, and the cube
 //    itself is the tileset probe Reforged really reflects, its pre-filtered
-//    chain kept (`tx::env::CubeFromCube`).
+//    chain kept (`tx::env::CubeFromCube`) and its lit side left toward
+//    Reforged's main light, which is fixed in the world.
 // ============================================================================
 
 #include "baked_texture.h"

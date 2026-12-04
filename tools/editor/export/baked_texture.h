@@ -16,6 +16,7 @@
 
 #include <whiteout/textures/texture.h>
 
+#include <memory>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -81,6 +82,12 @@ public:
     /// team-colour mask and so cannot be dropped.
     ::whiteout::textures::PixelFormat format;
     Mips mips;
+    /// The block-compressed map the bake was made from, when it is the bake's
+    /// own size. Its blocks are a first encode of the picture, and fitting them
+    /// again loses a little more of it: so wherever a block of it decodes to
+    /// exactly what the bake holds -- its colours, or one of its channels as the
+    /// bake's alpha -- `EncodeBaked` writes that block's bytes as they are.
+    std::shared_ptr<const ::whiteout::textures::Texture> blocksFrom;
 
 private:
     BakedTexture(::whiteout::textures::Texture texture, ::whiteout::textures::PixelFormat format,

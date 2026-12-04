@@ -14,6 +14,7 @@
 
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/ibl/env_probe.h"
+#include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/team_glow_data.h"
@@ -34,6 +35,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -68,6 +70,12 @@ constexpr u8 kAlphaKeyByte = static_cast<u8>(renderer::bls::kAlphaKeyRef * 255.0
 
 /// A texel counts as team where the team share passes this.
 constexpr f32 kTeamShareThreshold = 0.02f;
+/// The palette slot the team solve is for: Red, StarCraft II's first player
+/// and what a unit wears until a map names another. Reforged draws a team's
+/// hue at the art's brightness; StarCraft II draws the swatch itself, and its
+/// red peaks at 0.71 of Warcraft III's. Solved for a full-bright swatch, the
+/// Footman's plates sat at 0.71 of the red they could be.
+constexpr std::size_t kTeamSolveSwatch = 1;
 /// A texel counts as metal where the metalness passes this.
 constexpr f32 kMetalThreshold = 0.5f;
 /// The roughness median is taken over every 4th texel on both axes.
@@ -89,6 +97,22 @@ constexpr f32 kSimulatedRoughnessSpecularFactor = 2.0f;
 
 /// The panorama a Reforged environment slot names is projected at this face size.
 constexpr u32 kPanoramaCubeFaceSize = 256;
+
+/// Toward Reforged's main light, which stands still: the unit light of five of
+/// its six tilesets holds this one direction all day (Dungeon's is 8 degrees
+/// steeper).
+constexpr f32 kReforgedToLight[3] = {-0.508343f, -0.509010f, 0.694619f};
+
+/// Where Reforged's probe stores a world direction when its main light is
+/// @p toLight (`sampleHDIBL`): +Z is the light, +X `up x light` and +Y what is
+/// left, so the lit side of the probe follows the light around.
+std::array<f32, 9> ProbeFromWorld(const f32 toLight[3]) {
+    const f32* l = toLight;
+    const f32 flat = std::sqrt(l[0] * l[0] + l[1] * l[1]);
+    const f32 t[3] = {-l[1] / flat, l[0] / flat, 0.0f};
+    const f32 b[3] = {-l[2] * t[1], l[2] * t[0], l[0] * t[1] - l[1] * t[0]};
+    return {t[0], t[1], t[2], b[0], b[1], b[2], l[0], l[1], l[2]};
+}
 
 /// A texture sequence's flipbook (a normal map's, a see-through colour's or
 /// emissive's): at most this many frames, in one column at most this tall
@@ -252,13 +276,14 @@ public:
         if (const tx::Texture* probe = cache_.Decode(renderer::ibl::kDayIblPath);
             probe != nullptr && (probe->type() == tx::TextureType::TextureCubeArray ||
                                  probe->type() == tx::TextureType::TextureCube)) {
-            // Slice 1 is the specular chain (slice 0 the irradiance), read at the
-            // world direction's `.xzy * (1, 1, -1)`; StarCraft II looks a
-            // reflection up by the z-up direction itself.
-            constexpr std::array<f32, 9> kProbeFromWorld = {1, 0, 0, 0, 0, 1, 0, -1, 0};
-            std::optional<tx::Texture> cube =
-                tx::env::CubeFromCube(*probe, probe->arraySize() > 1 ? 1u : 0u, kProbeFromWorld,
-                                      renderer::ibl::kBlizzardProbeFaceOrder);
+            // Slice 1 is the specular chain (slice 0 the irradiance), its faces in
+            // file order. Reforged reads it in its main light's frame, and that
+            // light is fixed in the world; StarCraft II looks a reflection up by
+            // the world direction itself (`p_mEnvironmentMapTransform` is the
+            // layer's own, the identity here). So the cube is the probe as that
+            // light holds it, and a unit reflects what it does in Reforged.
+            std::optional<tx::Texture> cube = tx::env::CubeFromCube(
+                *probe, probe->arraySize() > 1 ? 1u : 0u, ProbeFromWorld(kReforgedToLight));
             if (cube.has_value()) {
                 result_.baked.insert_or_assign(
                     slot->texture,
@@ -352,6 +377,8 @@ SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Pla
     const std::span<u8> teamPx = split.diffuse.mipData(0);
     const std::span<u8> specPx = split.specular.mipData(0);
     const std::span<const u8> basePx = base.rgba.mipData(0);
+    const Vector3f& swatch = renderer::profiles::sc2_heroes::kSc2TeamColors[kTeamSolveSwatch].diffuse;
+    const f32 swatchPeak = std::max({swatch.x, swatch.y, swatch.z});
 
     // Joined in band order, the samples are the serial pass's.
     struct Gathered {
@@ -409,8 +436,14 @@ SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Pla
                 // dimmed out above, so it stays in the diffuse for the team
                 // select to colour. Split off too, the banshee's red armbands,
                 // belt and skirt panels (metal 0.5-0.9) kept 13% of the team.
-                f32 diffuse[3];
-                tx::pbr::DiffuseFromMetalness(albedo, o[2] * (1.0f - share), true, diffuse);
+                // A texel no metal takes from is left out of the round trip
+                // through linear light, which could move it a step: its bytes
+                // are the source's, and its block can be too (`blocksFrom`).
+                const f32 taken = o[2] * (1.0f - share);
+                f32 diffuse[3] = {albedo[0], albedo[1], albedo[2]};
+                if (taken > 0.0f) {
+                    tx::pbr::DiffuseFromMetalness(albedo, taken, true, diffuse);
+                }
                 g.anyMetal = g.anyMetal || o[2] >= 1.0f / 255.0f;
                 // Reforged BLENDS the team hue in and keeps the art's
                 // brightness; StarCraft II REPLACES the texel where the
@@ -418,8 +451,14 @@ SplitSurface SplitReforgedSurface(const Plane& base, const Plane& orm, const Pla
                 // the share the texel's brightness, so the shading painted
                 // under the mask comes through as shades of the team colour
                 // instead of one flat plate (`tx::pbr::TeamReplaceFromBlend`).
+                // On the encoded values: StarCraft II shades in gamma space,
+                // so its lerp weighs the bytes themselves, and a share solved
+                // in linear light put a mid-grey plate at 0.21 of the team
+                // colour where Reforged shows it at half -- every team plate
+                // a dark maroon. The palette's bytes are encoded too, so the
+                // swatch's peak is taken as it stands.
                 f32 replaced[3];
-                const f32 alpha = tx::pbr::TeamReplaceFromBlend(diffuse, share, true, replaced);
+                const f32 alpha = tx::pbr::TeamReplaceFromBlend(diffuse, share, false, replaced, swatchPeak);
                 for (int c = 0; c < 3; ++c) {
                     teamPx[at + static_cast<std::size_t>(c)] = color::UnitToByte(replaced[c]);
                 }
@@ -535,19 +574,36 @@ SplitEmissive SplitTeamEmissive(const Plane& emissive, const Plane& orm, const P
 /// as a washed-out rim (edge energy 16.3 against 18.6 for the move, native at
 /// 21.0), and the forward reaper sweep agrees (identity 5.92, rotation 6.07,
 /// flat 6.02).
+///
+/// A source that brings its whole chain keeps it, restated level by level: a
+/// level of the result then holds x exactly as the source's level does, and
+/// the encoder can write that block as it is (`BakedTexture::blocksFrom`).
 tx::Texture NormalAsXInAlpha(const Plane& normal) {
     const u32 nw = normal.rgba.width();
     const u32 nh = normal.rgba.height();
-    tx::Texture restated = tx::Texture::create2D(tx::PixelFormat::RGBA8, nw, nh, 1);
-    const std::span<const u8> in = normal.rgba.mipData(0);
-    const std::span<u8> outPx = restated.mipData(0);
-    for (std::size_t i = 0; i + 3 < in.size(); i += 4) {
-        outPx[i + 0] = 255;
-        outPx[i + 1] = in[i + 1]; // sc2.y = reforged.y (green stays)
-        outPx[i + 2] = 0;
-        outPx[i + 3] = in[i + 0]; // sc2.x = reforged.x (red into alpha)
+    const u32 levels = normal.rgba.mipCount() == tx::computeMaxMipCount(nw, nh) ? normal.rgba.mipCount() : 1;
+    tx::Texture restated = tx::Texture::create2D(tx::PixelFormat::RGBA8, nw, nh, levels);
+    for (u32 level = 0; level < levels; ++level) {
+        const std::span<const u8> in = normal.rgba.mipData(level);
+        const std::span<u8> outPx = restated.mipData(level);
+        for (std::size_t i = 0; i + 3 < in.size() && i + 3 < outPx.size(); i += 4) {
+            outPx[i + 0] = 255;
+            outPx[i + 1] = in[i + 1]; // sc2.y = reforged.y (green stays)
+            outPx[i + 2] = 0;
+            outPx[i + 3] = in[i + 0]; // sc2.x = reforged.x (red into alpha)
+        }
     }
     return restated;
+}
+
+/// @p texture as a bake's `blocksFrom`: a copy the bake keeps past the cache
+/// it was read through, when it has blocks to give.
+std::shared_ptr<const tx::Texture> BlocksOf(const tx::Texture* texture) {
+    if (texture == nullptr || (texture->format() != tx::PixelFormat::BC1 && texture->format() != tx::PixelFormat::BC3 &&
+                               texture->format() != tx::PixelFormat::BC5)) {
+        return nullptr;
+    }
+    return std::make_shared<const tx::Texture>(*texture);
 }
 
 /// Everything one Reforged material's restatement reads and writes.
@@ -779,7 +835,8 @@ std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMateria
         return {};
     }
     const std::string basePath = PathOfTexture(document, baseSlot->texture);
-    const Plane base = Plane::From(cache.Decode(basePath));
+    const tx::Texture* baseFile = cache.Decode(basePath);
+    const Plane base = Plane::From(baseFile);
     const Plane orm = Plane::From(
         ormSlot != nullptr ? cache.Decode(PathOfTexture(document, ormSlot->texture)) : nullptr);
     const Plane team = Plane::From(
@@ -829,10 +886,10 @@ std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMateria
         // weight by up to 42/255 five levels down (a redder unit the further
         // away it stood), and `Other` linearizes it with the colour. The
         // occlusion filter is a plain mean on data, which is what this is.
-        result.baked.insert_or_assign(
-            teamTexture,
-            BakedTexture(std::move(split.diffuse), tx::PixelFormat::BC3,
-                         {tx::TextureKind::Diffuse, tx::TextureKind::AmbientOcclusion, true}));
+        BakedTexture teamMap(std::move(split.diffuse), tx::PixelFormat::BC3,
+                             {tx::TextureKind::Diffuse, tx::TextureKind::AmbientOcclusion, true});
+        teamMap.blocksFrom = BlocksOf(baseFile);
+        result.baked.insert_or_assign(teamTexture, std::move(teamMap));
         body.layers.push_back(
             LayerOf(TeamUnderRef(), wem::SurfaceChannel::Color, wem::CompositeOp::Set));
         baseOrdinal = static_cast<u32>(body.layers.size());
@@ -849,10 +906,10 @@ std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMateria
         }
         const u32 diffuseTexture = cache.Intern(stem + "_diff.dds");
         coverageTexture = diffuseTexture;
-        result.baked.insert_or_assign(
-            diffuseTexture,
-            BakedTexture(std::move(split.diffuse), tx::PixelFormat::BC3,
-                         {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
+        BakedTexture diffuseMap(std::move(split.diffuse), tx::PixelFormat::BC3,
+                                {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true});
+        diffuseMap.blocksFrom = BlocksOf(baseFile);
+        result.baked.insert_or_assign(diffuseTexture, std::move(diffuseMap));
         baseOrdinal = static_cast<u32>(body.layers.size());
         body.layers.push_back(LayerOf(diffuseTexture, wem::SurfaceChannel::Color,
                                       wem::CompositeOp::Set, baseSlot));
@@ -942,15 +999,19 @@ std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMateria
         body.layers.push_back(
             LayerOf(columnTexture, wem::SurfaceChannel::Normal, wem::CompositeOp::Set, normalSlot));
     } else if (normalSlot != nullptr) {
-        const Plane normal =
-            Plane::From(cache.Decode(PathOfTexture(document, normalSlot->texture)));
+        const tx::Texture* normalFile = cache.Decode(PathOfTexture(document, normalSlot->texture));
+        const Plane normal = Plane::From(normalFile);
         if (normal.present) {
             tx::Texture restated = NormalAsXInAlpha(normal);
             const u32 normalTexture = cache.Intern(stem + "_norm.dds");
+            // The source's own chain where it brought one. Without one:
             // `Normal` unpacks x, y and z from RGB, and this one keeps x in
             // alpha: no kind fits, so it is box-filtered as it always was.
-            result.baked.insert_or_assign(
-                normalTexture, BakedTexture::BoxFiltered(std::move(restated), tx::PixelFormat::BC3));
+            BakedTexture normalMap = restated.mipCount() > 1
+                                         ? BakedTexture::WithAuthoredChain(std::move(restated), tx::PixelFormat::BC3)
+                                         : BakedTexture::BoxFiltered(std::move(restated), tx::PixelFormat::BC3);
+            normalMap.blocksFrom = BlocksOf(normalFile);
+            result.baked.insert_or_assign(normalTexture, std::move(normalMap));
             body.layers.push_back(LayerOf(normalTexture, wem::SurfaceChannel::Normal,
                                           wem::CompositeOp::Set, normalSlot));
         } else {

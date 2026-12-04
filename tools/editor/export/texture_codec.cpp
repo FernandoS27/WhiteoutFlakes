@@ -13,6 +13,7 @@
 #include <whiteout/utils/simple_thread_pool.h>
 
 #include <algorithm>
+#include <cstring>
 #include <exception>
 #include <optional>
 #include <stdexcept>
@@ -54,6 +55,81 @@ EncodedTexture Encode(WriteFn&& write) {
     return out;
 }
 
+/// Whether @p source is already the `.dds` `EncodeGameDds` makes: BC1 or BC3,
+/// with its whole chain.
+bool IsGameDds(const tx::Texture& source) {
+    return source.type() == tx::TextureType::Texture2D &&
+           (source.format() == tx::PixelFormat::BC1 || source.format() == tx::PixelFormat::BC3) &&
+           source.mipCount() == tx::computeMaxMipCount(source.width(), source.height(), source.depth());
+}
+
+/// A BC1 block, the colour half of a BC3 one, BC3's alpha half and each of
+/// BC5's two channels are all this long.
+constexpr std::size_t kHalfBlockBytes = 8;
+
+/// Into @p encoded, the BC3 made of @p picture, every block of @p source that
+/// decodes to exactly what @p picture holds there, level by level: its colour
+/// block for the colours, and for the alpha the channel that repeats it (BC3's
+/// alpha, either of BC5's two). Such a block has no error at all, which no fit
+/// of the same texels can beat.
+void KeepSourceBlocks(const tx::Texture& picture, const tx::Texture& source, tx::Texture& encoded) {
+    using tx::PixelFormat;
+    const PixelFormat from = source.format();
+    const bool hasColour = from == PixelFormat::BC1 || from == PixelFormat::BC3;
+    if (picture.format() != PixelFormat::RGBA8 || encoded.format() != PixelFormat::BC3 ||
+        (!hasColour && from != PixelFormat::BC5) || source.type() != tx::TextureType::Texture2D ||
+        source.width() != picture.width() || source.height() != picture.height())
+        return;
+    const tx::Texture decoded = source.copyAsFormat(PixelFormat::RGBA8, &TextureWorkers());
+    const std::size_t sourceBlock = from == PixelFormat::BC1 ? kHalfBlockBytes : 2 * kHalfBlockBytes;
+    // Where the decoded source holds the channel BC3's alpha block or BC5's
+    // first block is; BC5's second is green.
+    const std::size_t firstChannel = from == PixelFormat::BC5 ? 0 : 3;
+    const u32 levels = std::min({source.mipCount(), picture.mipCount(), encoded.mipCount()});
+    for (u32 level = 0; level < levels; ++level) {
+        const u32 width = picture.mipLevel(level).width;
+        const u32 height = picture.mipLevel(level).height;
+        const std::span<const u8> want = picture.mipData(level);
+        const std::span<const u8> have = decoded.mipData(level);
+        const std::span<const u8> blocks = source.mipData(level);
+        const std::span<u8> out = encoded.mipData(level);
+        const u32 blocksWide = (width + 3) / 4;
+        const u32 blocksTall = (height + 3) / 4;
+        if (have.size() != want.size() || blocks.size() < std::size_t{blocksWide} * blocksTall * sourceBlock)
+            return;
+        for (u32 by = 0; by < blocksTall; ++by) {
+            for (u32 bx = 0; bx < blocksWide; ++bx) {
+                bool colour = hasColour;
+                bool first = from != PixelFormat::BC1;
+                bool second = from == PixelFormat::BC5;
+                for (u32 y = by * 4; y < std::min(height, by * 4 + 4); ++y) {
+                    for (u32 x = bx * 4; x < std::min(width, bx * 4 + 4); ++x) {
+                        const std::size_t at = (std::size_t{y} * width + x) * 4;
+                        colour = colour && want[at] == have[at] && want[at + 1] == have[at + 1] &&
+                                 want[at + 2] == have[at + 2];
+                        first = first && want[at + 3] == have[at + firstChannel];
+                        second = second && want[at + 3] == have[at + 1];
+                    }
+                }
+                const std::size_t index = std::size_t{by} * blocksWide + bx;
+                const u8* in = blocks.data() + index * sourceBlock;
+                u8* to = out.data() + index * 2 * kHalfBlockBytes;
+                if (colour) {
+                    const u8* c = in + (from == PixelFormat::BC3 ? kHalfBlockBytes : 0);
+                    // A BC1 block whose first endpoint is not the greater is
+                    // its 3-colour mode, which a BC3 block has none of.
+                    if (from == PixelFormat::BC3 || (c[0] | c[1] << 8) > (c[2] | c[3] << 8))
+                        std::memcpy(to + kHalfBlockBytes, c, kHalfBlockBytes);
+                }
+                if (first)
+                    std::memcpy(to, in, kHalfBlockBytes);
+                else if (second)
+                    std::memcpy(to, in + kHalfBlockBytes, kHalfBlockBytes);
+            }
+        }
+    }
+}
+
 } // namespace
 
 ::whiteout::interfaces::WorkerPool& TextureWorkers() {
@@ -77,6 +153,14 @@ bool HasAlpha(const tx::Texture& texture) {
 EncodedTexture EncodeGameDds(const tx::Texture& source) {
     return Encode([&] {
         tx::Texture texture = source;
+        // A file that is this already keeps its blocks, and the chain its
+        // artist filtered: a block decoded and fitted again is a little
+        // further from the picture every time.
+        if (IsGameDds(texture)) {
+            texture.setSrgb(false);
+            tx::dds::Writer writer;
+            return writer.write(texture);
+        }
         texture.format(tx::PixelFormat::RGBA8);
         const bool alpha = HasAlpha(texture);
         ThrowIfFailed(GenerateFullChain(texture));
@@ -145,9 +229,11 @@ EncodedTexture EncodeBaked(const BakedTexture& baked) {
         // for the write because the DDS writer turns it into a DX10 header,
         // and the legacy FourCC is what both games' tools read.
         texture.setSrgb(false);
-        texture = texture.copyAsFormat(baked.format, &TextureWorkers());
+        tx::Texture encoded = texture.copyAsFormat(baked.format, &TextureWorkers());
+        if (baked.blocksFrom != nullptr)
+            KeepSourceBlocks(texture, *baked.blocksFrom, encoded);
         tx::dds::Writer writer;
-        return writer.write(texture);
+        return writer.write(encoded);
     });
     out.note = std::move(note);
     return out;
