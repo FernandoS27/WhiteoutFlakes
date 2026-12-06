@@ -64,6 +64,10 @@ struct PoseTime {
     /// end, and not the start the game wraps to (`wem::ClipWindow`). Taken as
     /// set when @ref clip is itself a global loop.
     bool holdLoopEnds = false;
+    /// The playhead stands still: a track @ref ms is at the wrap of reads its
+    /// last key, not the first the wrap reads. Only a StarCraft II track wraps
+    /// inside its clip, at its own last key (`wem::Mix::holdTrackEnds`).
+    bool holdTrackEnds = false;
     /// Blocking (EDIT_MODE_ANIMATION_NEXT_PLAN.md T2): every node transform
     /// holds its key before, so the timeline plays pose to pose.
     bool held = false;

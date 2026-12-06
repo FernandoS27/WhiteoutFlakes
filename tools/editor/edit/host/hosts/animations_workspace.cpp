@@ -85,7 +85,9 @@ public:
         const wem::Document& document = session.Document();
         const u32 model = session.ModelIndex();
         edit::PoseTime at = timeline_.Playhead();
-        const wem::Mix mix = edit::TimelineMix(document, model, session.Timeline(), at.ms, at.globalMs);
+        wem::Mix mix = edit::TimelineMix(document, model, session.Timeline(), at.ms, at.globalMs);
+        // The physics path poses this mix itself, not through `MixOf`.
+        mix.holdTrackEnds = at.holdTrackEnds;
         if (!session.Timeline().extra.empty())
             at.mix = &mix;
         const bool physics = std::any_of(document.models[model].poseStages.begin(),

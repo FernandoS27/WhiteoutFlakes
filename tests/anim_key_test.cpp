@@ -2412,6 +2412,99 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
     }
 }
 
+TEST_CASE("a still playhead on a StarCraft II track's last key shows it and a drag there", "[anim][a4][sc2]") {
+    // A user's looping Pose 01 (3 s) with its end keys deleted: the arm keyed
+    // at 0 and 1.7 s. A looping StarCraft II track wraps at its own last key,
+    // so the paused playhead on 1.7 s read the key at 0 and a rotate there
+    // changed a key the view never showed.
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    wem::Node bone;
+    bone.name = "Bone ARM R";
+    bone.kind = wem::NodeKind::Bone;
+    bone.resetPayloadForKind();
+    bone.local.translation = Vector3f{0, 0.15f, 0};
+    const u32 arm = model.nodes.add(std::move(bone));
+
+    wem::AnimChannel turn;
+    turn.id = model.animChannels.nextFreeId();
+    turn.target.kind = wem::TrackTarget::Kind::Node;
+    turn.target.node = arm;
+    turn.target.channel = wem::Channel::Rotation;
+    turn.valueType = wem::geom::AttrType::Quat;
+    model.animChannels.add(turn);
+    const Quaternion first = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, 0.2f);
+    const Quaternion last = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.9f);
+    wem::Clip clip;
+    clip.name = "Pose 01";
+    clip.model = 0;
+    clip.duration = 3.0f;
+    clip.readRule = wem::ReadRule::Sc2;
+    clip.looping = true;
+    wem::SubTrack track;
+    track.channel = turn.id;
+    track.interp = wem::Interpolation::Linear;
+    track.times = {0.0f, 1.7f};
+    for (const Quaternion& q : {first, last}) {
+        const std::vector<u8> bytes = Bytes(q);
+        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+    }
+    clip.containers.emplace_back().subTracks.push_back(track);
+    document.clips.push_back(clip);
+
+    const auto still = [](u32 ms) {
+        edit::PoseTime at{0, ms, static_cast<i32>(ms)};
+        at.holdTrackEnds = true;
+        return at;
+    };
+    // A play keeps the game's wrap; only a still playhead holds, and only on
+    // the wrap itself.
+    CHECK(Close(edit::PoseNodes(document, 0, edit::PoseTime{0, 1700, 1700}).r[arm], first, 1e-5f));
+    CHECK(Close(edit::PoseNodes(document, 0, still(1700)).r[arm], last, 1e-5f));
+    CHECK(Close(edit::PoseNodes(document, 0, still(2050)).r[arm],
+                edit::PoseNodes(document, 0, edit::PoseTime{0, 2050, 2050}).r[arm], 1e-5f));
+    // The timeline's mix carries it too.
+    wem::Mix mix;
+    mix.plays.push_back(wem::Play{0, 1.7f, 1.0f, true});
+    mix.worldSeconds = 1.7f;
+    edit::PoseTime mixed = still(1700);
+    mixed.mix = &mix;
+    CHECK(Close(edit::PoseNodes(document, 0, mixed).r[arm], last, 1e-5f));
+    // The panel's field reads the same key.
+    std::vector<u8> field = edit::SampleChannel(document, 0, turn, still(1700));
+    REQUIRE(field.size() == sizeof(Quaternion));
+    Quaternion read{};
+    std::memcpy(&read, field.data(), sizeof(Quaternion));
+    CHECK(Close(read, last, 1e-5f));
+
+    // On the last key, and past it, where the drag's key becomes the last.
+    for (const u32 ms : {1700u, 2050u}) {
+        INFO("ms " << ms);
+        wem::Document keyed = document;
+        const edit::NodePose pose = edit::PoseNodes(keyed, 0, still(ms));
+        const edit::NodeSolveFrame solve = edit::SolveFrameOf(keyed.models[0].nodes, pose, arm);
+        const Matrix44f frame = pose.frame[arm];
+        const Matrix44f delta = TurnAbout(Origin(frame), Vector3f{1, 0, 0}, -0.8f);
+        const std::vector<u8> value = edit::SolveKey(solve, edit::KeyTool::Rotate, delta, Vector3f{1, 1, 1});
+        edit::WriteKey(keyed, 0, 0, arm, edit::kTrsRotation, ms, value, Bytes(solve.r));
+        const edit::NodePose moved = edit::PoseNodes(keyed, 0, still(ms));
+        // The key the drag wrote is the track's last, and the picture.
+        const wem::SubTrack* written = edit::FindSubTrack(keyed.clips[0], turn.id);
+        REQUIRE(written != nullptr);
+        REQUIRE(written->times.back() == Approx(static_cast<f32>(ms) / 1000.0f));
+        Quaternion key{};
+        std::memcpy(&key, written->values.data() + written->values.size() - sizeof(Quaternion), sizeof(Quaternion));
+        CHECK(Close(moved.r[arm], key, 1e-5f));
+        // From a key it lands where the gizmo put it. Between keys it starts
+        // from the raw lerp, which is no rotation (as G-S3b's case above says).
+        if (ms == 1700)
+            CHECK(Close(moved.frame[arm], frame * delta, 1e-4f));
+    }
+}
+
 TEST_CASE("a rotation key goes in its neighbours' hemisphere, which the raw lerp plays", "[anim][a4][sc2]") {
     // A user's marine: Bone Stomach rests near a half turn, where a key's sign
     // is the decomposition's choice. Rotated at 300 ms, its key came out in the

@@ -59,9 +59,9 @@ std::optional<std::vector<u8>> SampleKeyed(const wem::Document& document, u32 mo
     const wem::SubTrack* track = source ? FindSubTrack(*source, channel.id) : nullptr;
     if (!track)
         return std::vector<u8>(outside.begin(), outside.end());
-    return SampleSubTrack(*source, *track, channel.valueType,
-                          ClipWindow(*source, when.ms, when.globalMs, HoldsLoopEnds(document, model, when)), outside,
-                          HeldByRenderer(document, model, channel));
+    const bool hold = IsGlobalLoop(*source) ? HoldsLoopEnds(document, model, when) : when.holdTrackEnds;
+    return SampleSubTrack(*source, *track, channel.valueType, ClipWindow(*source, when.ms, when.globalMs, hold),
+                          outside, HeldByRenderer(document, model, channel));
 }
 
 } // namespace
@@ -211,6 +211,7 @@ wem::Mix MixOf(const PoseTime& when) {
     if (when.mix) {
         wem::Mix mix = *when.mix;
         mix.holdLoopEnds = mix.holdLoopEnds || when.holdLoopEnds;
+        mix.holdTrackEnds = mix.holdTrackEnds || when.holdTrackEnds;
         mix.held = mix.held || when.held;
         return mix;
     }
@@ -221,6 +222,7 @@ wem::Mix MixOf(const PoseTime& when) {
     mix.worldSeconds = static_cast<f32>(when.globalMs >= 0 ? when.globalMs : static_cast<i32>(when.ms)) / 1000.0f;
     mix.globals = when.globals;
     mix.holdLoopEnds = when.holdLoopEnds;
+    mix.holdTrackEnds = when.holdTrackEnds;
     mix.held = when.held;
     return mix;
 }

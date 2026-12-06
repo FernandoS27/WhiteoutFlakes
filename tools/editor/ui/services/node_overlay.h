@@ -458,6 +458,7 @@ private:
         u32 ms = 0;
         i32 globalMs = 0;
         bool holdLoopEnds = false;
+        bool holdTrackEnds = false;
         bool valid = false;
         /// The blocking preview's (T2).
         bool held = false;

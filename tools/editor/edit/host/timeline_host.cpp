@@ -202,6 +202,9 @@ edit::PoseTime EditService::PlayheadTime() const {
                         : service_.Scene().GetAnimationTime() - actor->animation.BirthTimeMs();
     // As the actor shows it: a paused playhead at a global loop's end.
     when.holdLoopEnds = actor->globalClockMs && actor->globalClockHoldsEnd;
+    // A paused playhead on a track's last key shows that key, which a drag
+    // there moves; a play wraps as the game does.
+    when.holdTrackEnds = playback_.IsPaused();
     // The blocking preview (T2): pose to pose. Game preview plays the game's
     // own runtime, which has no such switch.
     when.held = timeline.stepped && !timeline.gamePreview;

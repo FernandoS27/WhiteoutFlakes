@@ -613,8 +613,8 @@ void NodeOverlay::DrawTrails(ImDrawList* dl, const wem::NodeTree& tree,
 const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
                                                    const model::Actor&) {
     const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
-    const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds, true,
-                      when.held};
+    const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds,
+                      when.holdTrackEnds, true, when.held};
     if (!(key == poseKey_)) {
         pose_ = edit::PoseNodes(session.Document(), session.ModelIndex(), when);
         camerasAt_.clear();
