@@ -9,6 +9,7 @@
 #include "edit/physics_tune.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/form_kit.h"
@@ -90,17 +91,15 @@ void PhysicsListWindow::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(view.listWidth > 0.0f ? view.listWidth : ui::kPhysicsListWidth,
-                                    view.listHeight > 0.0f ? view.listHeight : ui::kPhysicsListHeight),
-                             ImGuiCond_Appearing);
+    ui::SetNextWindowSavedSize("physicslist", ImVec2(ui::kPhysicsListWidth, ui::kPhysicsListHeight),
+                               ImGuiCond_Appearing);
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(T("edit.list.title")) + "###physicslist";
     if (!ui::BeginToolWindow(title.c_str(), &open_, ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }
-    view.listWidth = ImGui::GetWindowWidth();
-    view.listHeight = ImGui::GetWindowHeight();
+    ui::KeepWindowSize("physicslist");
 
     // The search takes the keyboard on opening, as the bone picker's does.
     if (focusSearch_) {

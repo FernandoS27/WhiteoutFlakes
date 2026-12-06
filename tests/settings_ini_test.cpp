@@ -18,12 +18,19 @@
 #include "app/orbit_camera_input.h"
 #include "app/viewer_tuning.h"
 #include "edit/edit_defaults.h"
+#include "imgui_saved_sizes.h"
+#include "imgui_window_chrome.h"
+#include "ini_file.h"
 #include "settings_ini.h"
 #include "storage_explorer_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <imgui.h>
+
 #include <cmath>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 using whiteout::flakes::IoPathOverrides;
@@ -317,7 +324,6 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.physics.listView = edit::PhysicsListView::Flat;
     saved.physics.listBones = true;
     saved.physics.listLive = true;
-    saved.physics.listWidth = 640.0f;
     saved.physics.bodyKind = whiteout::models::wem::PhysicsShapeKind::ConvexHull;
     saved.physics.jointKind = whiteout::models::wem::JointKind::Revolute;
     saved.physics.symmetric = true;
@@ -353,7 +359,6 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     CHECK(loaded.physics.listView == edit::PhysicsListView::Flat);
     CHECK(loaded.physics.listBones);
     CHECK(loaded.physics.listLive);
-    CHECK(loaded.physics.listWidth == 640.0f);
     CHECK(loaded.physics.bodyKind == whiteout::models::wem::PhysicsShapeKind::ConvexHull);
     CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Revolute);
     CHECK(loaded.physics.symmetric);
@@ -470,6 +475,79 @@ TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {
     whiteout::flakes::SaveUiLayout(layout);
     CHECK(whiteout::flakes::LoadUiLayout().panels.size() == 1);
     CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+}
+
+TEST_CASE("The window layout is kept in the settings file, through every other save", "[settings]") {
+    ScopedIni ini("test_imgui_layout.ini");
+    CHECK(whiteout::flakes::LoadImGuiLayout().empty());
+
+    const std::string layout = "[Window][Settings###settings]\nPos=60,60\nSize=500,400\nCollapsed=0\n\n"
+                               "[Table][0x1A2B3C4D,3]\nRefScale=13\nColumn 0  Width=120 Sort=0v\n\n";
+    whiteout::flakes::SaveImGuiLayout(layout);
+    // Settings saved after it load the file and write it back whole.
+    whiteout::flakes::SaveShowViewCube(false);
+    whiteout::flakes::UiLayoutSettings arranged;
+    arranged.rail = {"nodes", "mesh"};
+    whiteout::flakes::SaveUiLayout(arranged);
+
+    CHECK(whiteout::flakes::LoadImGuiLayout() == "[Window][Settings###settings]\nPos=60,60\nSize=500,400\nCollapsed=0\n\n"
+                                                 "[Table][0x1A2B3C4D,3]\nRefScale=13\nColumn 0  Width=120 Sort=0v\n");
+    CHECK(whiteout::flakes::LoadUiLayout().rail == arranged.rail);
+    CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+    // ImGui's sections are its own: none of their lines is read as a setting,
+    // and they follow ours.
+    whiteout::flakes::ini::IniMap map;
+    map.Load(ini.path);
+    for (const auto& [key, value] : map.values)
+        CHECK(key.find("][") == std::string::npos);
+    std::ifstream in(ini.path);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(text.find("[Layout]") < text.find("[Window]"));
+}
+
+TEST_CASE("An imgui.ini an older build left is taken in once", "[settings]") {
+    // A folder of its own: the old file sits beside the settings file.
+    const std::filesystem::path dir = whiteout::flakes::io::ExecutableDirectory() / "test_imgui_legacy";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::filesystem::path legacy = dir / "imgui.ini";
+    {
+        std::ofstream out(legacy, std::ios::binary);
+        out << "[Window][Debug##Default]\r\nPos=60,60\r\nSize=400,400\r\n\r\n";
+    }
+    {
+        ScopedIni ini("test_imgui_legacy/WhiteoutFlakes.ini");
+        whiteout::flakes::SaveShowViewCube(false);
+        CHECK(whiteout::flakes::LoadImGuiLayout() == "[Window][Debug##Default]\nPos=60,60\nSize=400,400\n");
+        CHECK_FALSE(std::filesystem::exists(legacy));
+        CHECK(whiteout::flakes::LoadImGuiLayout() == "[Window][Debug##Default]\nPos=60,60\nSize=400,400\n");
+        CHECK_FALSE(whiteout::flakes::LoadShowViewCube());
+    }
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST_CASE("A dragged pane's length comes back with the layout, within its bounds", "[settings]") {
+    namespace ui = whiteout::flakes::ui;
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ui::RegisterSavedSizes();
+    ImGui::LoadIniSettingsFromMemory("[Flakes][Sizes]\nskin.bones=240\nnodelist=500,600\nbroken=abc\n");
+
+    CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 300.0f) == 240.0f);
+    // Less room than it was left in: the bounds win, and what was saved stays.
+    CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 200.0f) == 200.0f);
+    CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 300.0f) == 240.0f);
+    CHECK(ui::SavedLength("broken", 100.0f, 50.0f, 300.0f) == 100.0f);
+    CHECK(ui::SavedLength("never", 100.0f, 50.0f, 300.0f) == 100.0f);
+
+    ui::SetSavedLength("curves.tree", 180.0f);
+    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find(
+              "[Flakes][Sizes]\ncurves.tree=180\nnodelist=500,600\nskin.bones=240\n") != std::string::npos);
+    // Preferences > Interface > Restore All clears the layout, and them with it.
+    ui::ResetWindowPlacements();
+    CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 300.0f) == 100.0f);
+    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes]") == std::string::npos);
+    ImGui::DestroyContext(context);
 }
 
 TEST_CASE("An export dialog's rows come back as they were run", "[settings]") {

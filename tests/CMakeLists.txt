@@ -152,7 +152,9 @@ wdx_add_test(wc3_art_tier_test wc3_art_tier_test.cpp)
 # which would drag a gfx backend into a device-free test.
 wdx_add_edit_test(settings_ini_test settings_ini_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/settings_io.cpp"
-                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/storage_explorer_ini.cpp")
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/storage_explorer_ini.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_saved_sizes.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_window_chrome.cpp")
 target_include_directories(settings_ini_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"

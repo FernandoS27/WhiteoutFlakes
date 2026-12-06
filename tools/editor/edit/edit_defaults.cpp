@@ -156,8 +156,6 @@ void Visit(A& a, B& b, F&& f) {
     f("PhysicsListJoints", a.physics.listJoints, b.physics.listJoints, 0u);
     f("PhysicsListBones", a.physics.listBones, b.physics.listBones, 0u);
     f("PhysicsListLive", a.physics.listLive, b.physics.listLive, 0u);
-    f("PhysicsListWidth", a.physics.listWidth, b.physics.listWidth, 0u);
-    f("PhysicsListHeight", a.physics.listHeight, b.physics.listHeight, 0u);
     f("PhysicsBodyKind", a.physics.bodyKind, b.physics.bodyKind, 6u);
     f("PhysicsJointKind", a.physics.jointKind, b.physics.jointKind, 7u);
     f("PhysicsSymmetric", a.physics.symmetric, b.physics.symmetric, 0u);
@@ -273,8 +271,6 @@ EditDefaults LoadEditDefaults() {
     // A filter that picks nothing is no filter: everything.
     if (defaults.physics.filter == 0)
         defaults.physics.filter = kPickEverything;
-    defaults.physics.listWidth = std::clamp(defaults.physics.listWidth, 0.0f, 4096.0f);
-    defaults.physics.listHeight = std::clamp(defaults.physics.listHeight, 0.0f, 4096.0f);
     defaults.physics.sim.speed = std::clamp(defaults.physics.sim.speed, 0.25f, 1.0f);
     defaults.physics.sim.rows = std::min<u32>(defaults.physics.sim.rows, 256);
     return defaults;

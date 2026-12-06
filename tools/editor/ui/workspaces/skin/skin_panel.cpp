@@ -9,6 +9,7 @@
 #include "edit/skin_pose.h"
 #include "edit/skin_view.h"
 #include "imgui_palette.h"
+#include "imgui_saved_sizes.h"
 #include "localization.h"
 #include "renderer/core/weight_colour.h"
 #include "ui/form_kit.h"
@@ -258,10 +259,12 @@ void SkinPanel::BuildBones() {
     }
     const std::vector<edit::BoneRow> rows = edit::BuildBoneRows(tree, overlay_.Frame().pointsPerBone, options);
 
+    // Fourteen rows until its lower edge is dragged.
     const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    if (listHeight_ <= 0.0f)
-        listHeight_ = rowHeight * 14.0f;
-    if (ImGui::BeginChild("##bones", ImVec2(0.0f, listHeight_), ImGuiChildFlags_Borders)) {
+    const f32 fewest = rowHeight * 4.0f;
+    const f32 most = rowHeight * 40.0f;
+    const f32 listHeight = ui::SavedLength("skin.bones", rowHeight * 14.0f, fewest, most);
+    if (ImGui::BeginChild("##bones", ImVec2(0.0f, listHeight), ImGuiChildFlags_Borders)) {
         if (rows.empty())
             ImGui::TextDisabled("%s", T("skin.panel.empty"));
         for (const edit::BoneRow& row : rows)
@@ -280,7 +283,7 @@ void SkinPanel::BuildBones() {
                                             ImGui::GetColorU32(ImGuiCol_SeparatorHovered), 2.0f);
     }
     if (dragging)
-        listHeight_ = std::clamp(listHeight_ + ImGui::GetIO().MouseDelta.y, rowHeight * 4.0f, rowHeight * 40.0f);
+        ui::SetSavedLength("skin.bones", std::clamp(listHeight + ImGui::GetIO().MouseDelta.y, fewest, most));
 }
 
 void SkinPanel::BuildBoneRow(edit::EditSession& session, const edit::BoneRow& row, bool reveal) {

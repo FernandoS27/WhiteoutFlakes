@@ -363,9 +363,10 @@ void ResetWindowPlacements() {
         state.maximized = false;
         state.restore = false;
     }
-    // What imgui.ini remembers goes, and every window takes the place it asks
-    // for on first use again. One not up now is left out of the next save, or
-    // the file would keep its old place for the next run.
+    // What the saved layout remembers goes (the sizes in imgui_saved_sizes.h
+    // too), and every window takes the place it asks for on first use again.
+    // One not up now is left out of the next save, or the file would keep its
+    // old place for the next run.
     ImGuiContext& g = *GImGui;
     ImGui::ClearIniSettings();
     constexpr ImGuiCond kFirstUse = ImGuiCond_Once | ImGuiCond_FirstUseEver;

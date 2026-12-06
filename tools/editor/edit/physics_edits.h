@@ -228,15 +228,14 @@ struct PhysicsViewOptions {
     /// every record it did not keep.
     std::vector<u32> hidden;
     bool isolated = false;
-    /// Select from List's view, its kind toggles, *Live* and its size (§6.7):
-    /// a way of working, so they are saved. A size of 0 is the default.
+    /// Select from List's view, its kind toggles and *Live* (§6.7): a way of
+    /// working, so they are saved. Its size is kept with the window layout
+    /// (imgui_saved_sizes.h).
     PhysicsListView listView = PhysicsListView::Ragdoll;
     bool listBodies = true;
     bool listJoints = true;
     bool listBones = false;
     bool listLive = false;
-    f32 listWidth = 0.0f;
-    f32 listHeight = 0.0f;
     /// The Create tab's last kinds (§7.2, §7.4): what B adds and J joins
     /// with, saved. A joint kind of `Count` is *By role*.
     wem::PhysicsShapeKind bodyKind = wem::PhysicsShapeKind::Capsule;

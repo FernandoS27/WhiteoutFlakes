@@ -25,10 +25,31 @@
 
 namespace whiteout::flakes::ini {
 
-// The viewer fully owns the file (no third-party keys to preserve) so we just
-// round-trip everything through this map.
+// The viewer fully owns the file, so everything round-trips through this map,
+// but for Dear ImGui's window layout, which ImGui alone reads and writes.
 struct IniMap {
     std::unordered_map<std::string, std::string> values;
+    /// ImGui's own sections, `[Window][Name]` and `[Table][0x...]`: two
+    /// bracketed parts, which none of ours has. Kept line for line at the end
+    /// of the file, so a save of any setting keeps the window layout.
+    std::string imgui;
+
+    /// @p text without carriage returns or blank lines around it, ending in
+    /// one newline: how `imgui` is held, so equal layouts compare equal.
+    static std::string NormalizeBlock(std::string_view text) {
+        std::string out;
+        out.reserve(text.size() + 1);
+        for (const char c : text)
+            if (c != '\r')
+                out += c;
+        const usize first = out.find_first_not_of(" \t\n");
+        if (first == std::string::npos)
+            return {};
+        out.erase(out.find_last_not_of(" \t\n") + 1);
+        out.erase(0, first);
+        out += '\n';
+        return out;
+    }
 
     static std::string Trim(std::string_view s) {
         const auto isWs = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
@@ -46,6 +67,7 @@ struct IniMap {
             return;
         std::string line;
         std::string section;
+        bool inImGui = false;
         bool firstLine = true;
         while (std::getline(f, line)) {
             // Strip a UTF-8 BOM off the first line. Every Windows editor and
@@ -60,12 +82,20 @@ struct IniMap {
                     line.erase(0, 3);
             }
             std::string t = Trim(line);
-            if (t.empty() || t[0] == ';' || t[0] == '#')
-                continue;
-            if (t.front() == '[' && t.back() == ']') {
-                section = t.substr(1, t.size() - 2);
+            if (!t.empty() && t.front() == '[' && t.back() == ']') {
+                inImGui = t.find("][") != std::string::npos;
+                if (!inImGui) {
+                    section = t.substr(1, t.size() - 2);
+                    continue;
+                }
+            }
+            if (inImGui) {
+                imgui += line;
+                imgui += '\n';
                 continue;
             }
+            if (t.empty() || t[0] == ';' || t[0] == '#')
+                continue;
             const auto eq = t.find('=');
             if (eq == std::string::npos)
                 continue;
@@ -76,6 +106,7 @@ struct IniMap {
             else
                 values[section + "." + key] = std::move(val);
         }
+        imgui = NormalizeBlock(imgui);
     }
 
     // Writes every key as `[section]\nkey=value\n`, grouping by the prefix
@@ -86,10 +117,13 @@ struct IniMap {
     // per-game IO overrides live in `[IO.Wow]` / `[IO.Sc2]`, which Load
     // already reads back as `IO.Wow.InstallPath`. No key part contains a dot,
     // so this is identical to the old split for everything else.
-    void Save(const std::filesystem::path& path) const {
+    //
+    // ImGui's sections follow ours, as they were read. False when the file
+    // could not be written.
+    bool Save(const std::filesystem::path& path) const {
         std::ofstream f(path, std::ios::trunc);
         if (!f)
-            return;
+            return false;
         // Ordered so the file diff stays stable across saves regardless of
         // unordered_map's iteration order.
         std::map<std::string, std::vector<std::pair<std::string, std::string>>> bySection;
@@ -109,6 +143,10 @@ struct IniMap {
             for (auto& [k, v] : entries)
                 f << k << "=" << v << "\n";
         }
+        if (const std::string block = NormalizeBlock(imgui); !block.empty())
+            f << (first ? "" : "\n") << block;
+        f.close();
+        return !f.fail();
     }
 
     const std::string* Get(const std::string& key) const {

@@ -1,3 +1,4 @@
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "ui/hotkeys.h"
 #include "ui/services/curve_window.h"
@@ -66,7 +67,7 @@ CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEdit
 CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& editor,
                          edit::EditSession& session)
     : ctx_(ctx), keyProperties_(keyProperties), editor_(editor), session_(&session), tool_(true),
-      tree_(std::make_unique<CurveTree>()), treeWidth_(ui::kCurveTreeWidth) {}
+      tree_(std::make_unique<CurveTree>()) {}
 
 CurveWindow::~CurveWindow() = default;
 
@@ -99,17 +100,20 @@ bool CurveWindow::Build(edit::EditSession& session) {
     const ui::Rect view = ui::ViewportRect(app);
     const ImVec2 viewSize(view.max.x - view.min.x, view.max.y - view.min.y);
     std::string title;
+    const char* sizeKey = tool_ ? "curvetool" : "curvetrack";
     if (tool_) {
-        // Above the timeline, as wide as the view and 40 % of its height (§3.3).
-        ImGui::SetNextWindowPos(ImVec2(view.min.x, view.max.y - viewSize.y * 0.4f), ImGuiCond_Once);
-        ImGui::SetNextWindowSize(ImVec2(viewSize.x, viewSize.y * 0.4f), ImGuiCond_Once);
+        // Above the timeline, as wide as the view and 40 % of its height
+        // (§3.3), or as the user last left it.
+        const ImVec2 size = ui::SetNextWindowSavedSize(sizeKey, ImVec2(viewSize.x, viewSize.y * 0.4f), ImGuiCond_Once);
+        ImGui::SetNextWindowPos(ImVec2(view.min.x, std::max(view.min.y, view.max.y - size.y)), ImGuiCond_Once);
         title = std::string(T("curves.title")) + "###curvetool";
     } else {
-        // 480 × 260, each down and to the right of the last.
+        // 480 × 260 until one is resized, each down and to the right of the last.
         const f32 step = ImGui::GetFrameHeight() * 1.25f;
         const f32 offset = step * static_cast<f32>(serial_ % 8);
         ImGui::SetNextWindowPos(ImVec2(view.min.x + step + offset, view.min.y + step + offset), ImGuiCond_Once);
-        ImGui::SetNextWindowSize(ImVec2(ui::kCurveTrackWindowWidth, ui::kCurveTrackWindowHeight), ImGuiCond_Once);
+        ui::SetNextWindowSavedSize(sizeKey, ImVec2(ui::kCurveTrackWindowWidth, ui::kCurveTrackWindowHeight),
+                                   ImGuiCond_Once);
         char line[256];
         std::snprintf(line, sizeof(line), T("curves.track_title"), track_ui::TrackName(row_).c_str(),
                       track_ui::OwnerName(session, row_.target).c_str());
@@ -130,18 +134,20 @@ bool CurveWindow::Build(edit::EditSession& session) {
                                                  ImGuiWindowFlags_NoScrollWithMouse);
     focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     if (visible) {
+        ui::KeepWindowSize(sizeKey);
         BuildToolbar(session);
         const f32 keyBar = std::max(keyBarHeight_, ImGui::GetFrameHeightWithSpacing()) + ImGui::GetStyle().ItemSpacing.y;
         ImVec2 avail = ImGui::GetContentRegionAvail();
         avail.y = std::max(avail.y - keyBar, ImGui::GetFrameHeight() * 4.0f);
         if (tool_) {
             // The tree, the divider and the graph (§3.2).
-            treeWidth_ = std::clamp(treeWidth_, 120.0f, std::max(120.0f, avail.x - 200.0f));
-            tree_->Build(session, editor_, *this, ImVec2(treeWidth_, avail.y));
+            const f32 widest = std::max(120.0f, avail.x - 200.0f);
+            const f32 treeWidth = ui::SavedLength("curves.tree", ui::kCurveTreeWidth, 120.0f, widest);
+            tree_->Build(session, editor_, *this, ImVec2(treeWidth, avail.y));
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::InvisibleButton("##curvesplit", ImVec2(6.0f, avail.y));
             if (ImGui::IsItemActive())
-                treeWidth_ += ImGui::GetIO().MouseDelta.x;
+                ui::SetSavedLength("curves.tree", std::clamp(treeWidth + ImGui::GetIO().MouseDelta.x, 120.0f, widest));
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
             ImGui::SameLine(0.0f, 0.0f);

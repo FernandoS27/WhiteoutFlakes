@@ -4,6 +4,7 @@
 #include "app/mac_app.h"
 #endif
 #include "imgui_app_icon.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_theme.h"
 #include "localization.h"
 #include "platform/viewer_instance.h"
@@ -233,13 +234,11 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     // The ImGui context before InitDevice: InitBlsShaders calls
     // RenderService::EnsureImGui, whose renderer reads io.Fonts on first Render.
     InitImGui(dpiScale);
-    // The layout beside the settings, not in the working directory, which for
-    // a model double-clicked in Explorer is that model's folder. A hidden run
-    // keeps ImGui's own.
-    if (visible) {
-        layoutFile_ = io::PathToUtf8(SettingsIniPath().parent_path() / "imgui.ini");
-        ImGui::GetIO().IniFilename = layoutFile_.c_str();
-    }
+    // The layout is the settings file's (BeginImGuiFrame), never an imgui.ini
+    // in the working directory, which for a model double-clicked in Explorer
+    // is that model's folder. A hidden run reads and writes none.
+    ImGui::GetIO().IniFilename = nullptr;
+    layout_ = visible ? Layout::Unread : Layout::NotKept;
     // After it: the tint is the style's menu bar.
     TintWindowChrome(window_);
 
@@ -277,6 +276,7 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
 void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ui::RegisterSavedSizes();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     ApplyImGuiTheme();
 
@@ -316,6 +316,10 @@ void PlatformWindow::SetInterfaceTheme(InterfaceTheme theme) {
 
 void PlatformWindow::Close() {
     if (imguiInitialised_) {
+        // As ImGui saves its imgui.ini on the way out; unchanged, nothing is written.
+        if (layout_ == Layout::Unfitted || layout_ == Layout::Kept)
+            SaveImGuiLayout(ImGui::SaveIniSettingsToMemory());
+        layout_ = Layout::NotKept;
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
         imguiInitialised_ = false;
@@ -375,7 +379,20 @@ bool PlatformWindow::SyncFramebufferSize() {
 
 void PlatformWindow::BeginImGuiFrame() {
     ImGui_ImplGlfw_NewFrame();
+    if (layout_ == Layout::Unread) {
+        const std::string text = LoadImGuiLayout();
+        ImGui::LoadIniSettingsFromMemory(text.c_str(), text.size());
+        layout_ = Layout::Unfitted;
+    }
     ImGui::NewFrame();
+    if (layout_ == Layout::Unfitted && ui::FitSavedWindows())
+        layout_ = Layout::Kept;
+    ImGuiIO& io = ImGui::GetIO();
+    if (io.WantSaveIniSettings) {
+        if (layout_ == Layout::Kept)
+            SaveImGuiLayout(ImGui::SaveIniSettingsToMemory());
+        io.WantSaveIniSettings = false;
+    }
 }
 
 bool PlatformWindow::PollEscape() {

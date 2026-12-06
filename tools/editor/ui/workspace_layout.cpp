@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "imgui_ribbon.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_theme.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
@@ -259,22 +260,14 @@ bool BeginDocked(PanelState& panel, const std::string& name, ImGuiID id, ImGuiWi
 /// its edge, @p dock is shown and taken on release.
 bool BeginFloating(PanelState& panel, const std::string& name, ImGuiWindowFlags flags, Edge edge, const ImRect& dock) {
     ImGuiContext& g = *GImGui;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    // All of it on the screen, whatever the screen did since it was saved.
+    const ImVec2 size = panel.size.x > 0.0f && panel.size.y > 0.0f ? FitWindowSize(panel.size) : panel.size;
     if (panel.placePos) {
-        // Back on the screen, whatever the screen did since it was saved.
-        const ImVec2 lo = vp->WorkPos;
-        const ImVec2 hi(vp->WorkPos.x + vp->WorkSize.x - 40.0f, vp->WorkPos.y + vp->WorkSize.y - 40.0f);
-        ImGui::SetNextWindowPos(ImVec2(std::clamp(panel.pos.x, lo.x, std::max(lo.x, hi.x)),
-                                       std::clamp(panel.pos.y, lo.y, std::max(lo.y, hi.y))),
-                                ImGuiCond_Always);
+        ImGui::SetNextWindowPos(FitWindowPos(panel.pos, size), ImGuiCond_Always);
         panel.placePos = false;
     }
-    if (panel.placeSize) {
-        ImGui::SetNextWindowSize(panel.size, ImGuiCond_Always);
-        panel.placeSize = false;
-    } else {
-        ImGui::SetNextWindowSize(panel.size, ImGuiCond_Appearing);
-    }
+    ImGui::SetNextWindowSize(size, panel.placeSize ? ImGuiCond_Always : ImGuiCond_Appearing);
+    panel.placeSize = false;
     if (!BeginToolWindow(name.c_str(), nullptr, flags | ImGuiWindowFlags_NoSavedSettings))
         return false;
     ImGuiWindow* window = ImGui::GetCurrentWindow();

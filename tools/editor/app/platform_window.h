@@ -137,8 +137,12 @@ private:
     i32 lastFbW_ = 0;
     i32 lastFbH_ = 0;
     bool inCallbackRedraw_ = false;
-    /// Where Dear ImGui keeps the window layout; it holds the pointer.
-    std::string layoutFile_;
+    /// Dear ImGui's window layout, kept in the settings file: none for a
+    /// hidden run; for a shown one read on the first frame, fitted to the
+    /// display once it has room, then saved whenever ImGui would have written
+    /// its imgui.ini.
+    enum class Layout : u8 { NotKept, Unread, Unfitted, Kept };
+    Layout layout_ = Layout::NotKept;
 };
 
 } // namespace whiteout::flakes

@@ -11,6 +11,7 @@
 #include "edit/profile_mask.h"
 #include "edit/sc2_events.h"
 #include "imgui_ribbon.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/node_filter_bar.h"
@@ -170,13 +171,14 @@ void NodeListWindow::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(ui::kNodeListWidth, ui::kNodeListHeight), ImGuiCond_Appearing);
+    ui::SetNextWindowSavedSize("nodelist", ImVec2(ui::kNodeListWidth, ui::kNodeListHeight), ImGuiCond_Appearing);
     // "###" keeps the window's identity when the language changes its title.
     const std::string title = std::string(i18n::tr("edit.list.title")) + "###nodelist";
     if (!ui::BeginToolWindow(title.c_str(), &open_, ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }
+    ui::KeepWindowSize("nodelist");
 
     if (ui::NodeFilterBar("##filter", filter_, edit::FamilyCounts(*tree, input), focusFilter_))
         openMatches_ = true;

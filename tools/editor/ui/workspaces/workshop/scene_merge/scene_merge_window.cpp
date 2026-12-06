@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"
 #include "localization.h"
@@ -221,7 +222,7 @@ void SceneMergeWindow::Build() {
     const f32 dpi = ImGuiDpiScale();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(1100.0f * dpi, 700.0f * dpi), ImGuiCond_Appearing);
+    ui::SetNextWindowSavedSize("mergeoptions", ImVec2(1100.0f * dpi, 700.0f * dpi), ImGuiCond_Appearing);
     char title[320];
     const wem::Model& ours = session->Document().models[session->ModelIndex()];
     (void)ours;
@@ -231,6 +232,7 @@ void SceneMergeWindow::Build() {
     label += "###mergeoptions";
     bool open = true;
     if (ui::BeginToolWindow(label.c_str(), &open, ImGuiWindowFlags_NoSavedSettings)) {
+        ui::KeepWindowSize("mergeoptions");
         BuildHeader(*session, ws);
         if (ImGui::BeginTabBar("##mergetabs")) {
             const auto tab = [&](Tab which, const char* key, u32 count) {

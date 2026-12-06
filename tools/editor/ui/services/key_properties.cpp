@@ -2,6 +2,7 @@
 
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "ui/track_controls.h"
 
@@ -122,18 +123,21 @@ void KeyProperties::Build() {
         return;
     }
 
-    // Above the timeline, against the view's right edge, the first time.
+    // Above the timeline, against the view's right edge, as wide as it was
+    // left and as tall as what it holds.
     const ui::Rect viewRect = ui::ViewportRect(app);
-    const f32 width = ImGui::GetFontSize() * 22.0f;
+    const f32 width =
+        ui::SetNextWindowSavedSize("keyproperties", ImVec2(ImGui::GetFontSize() * 22.0f, 0.0f), ImGuiCond_Appearing).x;
     ImGui::SetNextWindowPos(ImVec2(viewRect.max.x - width - ImGui::GetStyle().ItemSpacing.x * 2.0f,
                                    viewRect.min.y + ImGui::GetStyle().ItemSpacing.y * 2.0f),
                             ImGuiCond_Appearing);
-    ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Appearing);
     bool open = true;
     char title[128];
     std::snprintf(title, sizeof(title), "%s###keyproperties", T("key.title"));
-    if (ui::BeginToolWindow(title, &open, ImGuiWindowFlags_NoSavedSettings))
+    if (ui::BeginToolWindow(title, &open, ImGuiWindowFlags_NoSavedSettings)) {
+        ui::KeepWindowSize("keyproperties");
         BuildBody(*session, *view);
+    }
     ImGui::End();
     if (!open)
         Close();

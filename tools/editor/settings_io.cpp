@@ -23,6 +23,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -639,6 +641,39 @@ void SaveUiLayout(const UiLayoutSettings& layout) {
                                                                 "," + f(panel.x) + "," + f(panel.y) + "," + f(panel.w) +
                                                                 "," + f(panel.h));
     }
+    ini.Save(file);
+}
+
+std::string LoadImGuiLayout() {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    if (!ini.imgui.empty())
+        return ini.imgui;
+    // Where an older build kept it: taken in once, and the old file removed
+    // only when the settings file holds it.
+    const fs::path legacy = file.parent_path() / "imgui.ini";
+    std::ifstream in(legacy, std::ios::binary);
+    if (!in)
+        return {};
+    ini.imgui = IniMap::NormalizeBlock(std::string(std::istreambuf_iterator<char>(in), {}));
+    in.close();
+    if (!ini.imgui.empty() && ini.Save(file)) {
+        std::error_code ec;
+        fs::remove(legacy, ec);
+    }
+    return ini.imgui;
+}
+
+void SaveImGuiLayout(std::string_view text) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    std::string block = IniMap::NormalizeBlock(text);
+    // ImGui asks after a window merely moved and came back.
+    if (block == ini.imgui)
+        return;
+    ini.imgui = std::move(block);
     ini.Save(file);
 }
 

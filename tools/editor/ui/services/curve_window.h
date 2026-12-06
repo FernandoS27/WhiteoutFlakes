@@ -337,8 +337,6 @@ private:
     track_ui::DefaultValue defaultValue_;
     track_ui::ClearKeys clearKeys_;
 
-    /// The tool window's tree, beside the graph.
-    f32 treeWidth_ = 0.0f;
     /// A tree row's Select All Keys or Frame, waiting for its curves.
     enum class Pending : u8 { None, SelectKeys, Frame };
     Pending pending_ = Pending::None;

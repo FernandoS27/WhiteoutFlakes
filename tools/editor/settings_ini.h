@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::renderer {
@@ -256,6 +257,13 @@ struct UiLayoutSettings {
 };
 UiLayoutSettings LoadUiLayout();
 void SaveUiLayout(const UiLayoutSettings& layout);
+
+// Dear ImGui's own window layout (its `[Window][...]` and `[Table][...]`
+// sections, and the sizes in imgui_saved_sizes.h), kept at the end of this
+// file rather than in an imgui.ini beside it. Loading takes in the imgui.ini an
+// older build left, once; saving writes only a layout that changed.
+std::string LoadImGuiLayout();
+void SaveImGuiLayout(std::string_view text);
 
 // Point @p provider at @p game and apply that game's saved overrides. Startup
 // and the Settings profile panel both go through here so a provider is

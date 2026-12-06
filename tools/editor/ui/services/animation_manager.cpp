@@ -10,6 +10,7 @@
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/timeline_state.h"
+#include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/form_kit.h"
@@ -176,12 +177,13 @@ void AnimationManager::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(ui::kAnimationManagerWidth, ui::kAnimationManagerHeight),
-                             ImGuiCond_Appearing);
+    ui::SetNextWindowSavedSize("animationmanager", ImVec2(ui::kAnimationManagerWidth, ui::kAnimationManagerHeight),
+                               ImGuiCond_Appearing);
     char title[128];
     std::snprintf(title, sizeof(title), "%s###animationmanager", i18n::tr("animations.title"));
     focused_ = false;
     if (ui::BeginToolWindow(title, &open_)) {
+        ui::KeepWindowSize("animationmanager");
         BuildTable(*session);
         focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     }

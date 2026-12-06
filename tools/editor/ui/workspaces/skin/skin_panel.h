@@ -89,9 +89,6 @@ private:
     /// The primary bone the list last showed: a change from anywhere else —
     /// the wheel, I, the arrows, X — unfolds and scrolls to the new one.
     u32 revealed_ = ~0u;
-    /// The tree's height, which its lower edge drags (UX §6.1). Zero until the
-    /// first frame works out the default of fourteen rows.
-    f32 listHeight_ = 0.0f;
     u32 shotBone_ = ~0u;
     /// The Classic section's tolerance, in the model's units. Zero means "not
     /// worked out yet": the default is 0.5 % of the bounding diagonal, which

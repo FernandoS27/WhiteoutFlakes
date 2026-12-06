@@ -247,8 +247,6 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
         std::fprintf(stderr, "[uishot] no such shot: %s\n", options.panel.c_str());
         return 2;
     }
-    // A saved layout in the working directory would move every window.
-    ImGui::GetIO().IniFilename = nullptr;
     // A hover is shot as it settles, not partway through its fade; a text
     // field's caret steady, not on whichever half of its blink the clock says.
     ui::SetMotion(false);

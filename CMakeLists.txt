@@ -2132,6 +2132,9 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     # Minimize, Maximize and Close for the hosts' floating windows, and the
     # tray: here for the same reason, the panel being one of those windows.
     tools/common/imgui_window_chrome.cpp
+    # The sizes those windows and their panes are dragged to, kept with the
+    # window layout.
+    tools/common/imgui_saved_sizes.cpp
 )
 set_target_properties(WhiteoutFlakesExplorerLib PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
