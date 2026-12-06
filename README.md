@@ -5,226 +5,227 @@
 <h1 align="center">WhiteoutFlakes</h1>
 
 <p align="center">
-  A rendering library for Blizzard game assets — Warcraft III, World of
-  Warcraft, StarCraft II, Heroes of the Storm, Diablo III and Diablo II
-  Resurrected.
+  View, edit and convert the 3D models of Blizzard's games:<br>
+  Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
+  Diablo III and Diablo II: Resurrected.
 </p>
-
----
-
-WhiteoutFlakes is a modular real-time renderer that reads native model, texture
-and archive data and draws it through whichever graphics backend the platform
-supports. Each game gets a **render profile** (pass order, target set, colour
-space, world scale) and a **shading model**; each file format gets an
-**adapter**. A game is a new profile rather than a branch through an existing
-one. The same library powers a standalone viewer, a storage explorer, a 3ds Max
-preview plugin, and any host that links `WhiteoutFlakesLib`.
-
-## Screenshots
 
 <p align="center">
-  <img src="resources/screenshots/animated_01.webp" alt="WhiteoutFlakes preview" width="560">
+  <a href="guide/markdown/edit-mode.md">User guide</a> ·
+  <a href="guide/markdown/tutorials.md">Tutorials</a> ·
+  <a href="#building-from-source">Build</a> ·
+  <a href="https://discord.gg/4cvEDPMGn3">Discord</a>
 </p>
 
-<details>
-<summary><b>More screenshots</b></summary>
+<p align="center">
+  <img src="resources/screenshots/animated_01.webp" alt="A rock golem wreathed in green fire, animated in WhiteoutFlakes+" width="640">
+</p>
+
+**WhiteoutFlakes+** is a desktop app for Windows, macOS and Linux. It opens
+models straight from your game installs and draws them as their games do: the
+same materials, lighting, animations, particles and physics. Warcraft III,
+StarCraft II and Heroes of the Storm models can be edited and exported back to
+files the game reads. A model from any of the six games can be converted to
+another game's format, or to glTF, FBX or OBJ.
+
+The app is built on **WhiteoutFlakes**, a C++20 rendering library with
+Direct3D 12, Direct3D 11, Vulkan, Metal and WebGPU backends. The library also
+runs a 3ds Max plugin and a web viewer.
+
+## Features
+
+- **Faithful to each game.** Every game has its own render path: Reforged's
+  PBR and PopcornFX effects, World of Warcraft's 12.1 zone lighting and
+  buildings, StarCraft II's materials and lens flares, Diablo III's bloom.
+- **Reads your installs.** Games are found automatically and read from their
+  CASC or MPQ archives, which the Storage Explorer lets you browse. Loose files
+  open too.
+- **A full model editor.** Model, unwrap, rig, skin, animate with IK, and set
+  up materials, effects and physics. Every change can be undone.
+  See [Edit Mode](#edit-mode).
+- **Converts between games.** Export any model as a Warcraft III `.mdx` or a
+  StarCraft II / Heroes `.m3`. Its effects are rebuilt for the target, and its
+  physics is baked into keys for a game that has none.
+- **Publishes to maps.** *File ▸ Commit* puts a model and everything it uses
+  into a Warcraft III map or a StarCraft II map or mod.
+- **Exports for 3D printing.** The pose on screen becomes one closed solid, in
+  full colour or split into filaments.
+- **Works with AI agents.** A built-in MCP server lets Claude Code, Claude
+  Desktop, Cursor or VS Code edit the open model. Each call is one undo step.
+- **In 11 languages.** The interface and the guide are in English, Spanish,
+  German, French, Italian, Brazilian Portuguese, Russian, Simplified and
+  Traditional Chinese, Japanese and Korean.
+
+## Preview
 
 <table>
   <tr>
-    <td><img src="resources/screenshots/animated_02.webp" alt="Screenshot 2" width="380"></td>
-    <td><img src="resources/screenshots/animated_03.webp" alt="Screenshot 3" width="380"></td>
+    <td><img src="resources/screenshots/animated_10.webp" alt="Deckard Cain, animated" width="400"></td>
+    <td><img src="resources/screenshots/animated_11.webp" alt="Tyrael with animated wings of light" width="400"></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More</b></summary>
+
+<table>
+  <tr>
+    <td><img src="resources/screenshots/animated_02.webp" alt="Zeratul swinging a green warp blade" width="400"></td>
+    <td><img src="resources/screenshots/animated_06.webp" alt="A Mutalisk in flight" width="400"></td>
   </tr>
   <tr>
-    <td><img src="resources/screenshots/animated_04.webp" alt="Screenshot 4" width="380"></td>
-    <td><img src="resources/screenshots/animated_05.webp" alt="Screenshot 5" width="380"></td>
+    <td><img src="resources/screenshots/animated_05.webp" alt="Malthael with smoke-like wings" width="400"></td>
+    <td><img src="resources/screenshots/animated_08.webp" alt="A warrior in gold armour holding a glowing sword" width="400"></td>
   </tr>
   <tr>
-    <td><img src="resources/screenshots/animated_06.webp" alt="Screenshot 6" width="380"></td>
-    <td><img src="resources/screenshots/animated_07.webp" alt="Screenshot 7" width="380"></td>
+    <td><img src="resources/screenshots/animated_04.webp" alt="A void creature with particle effects" width="400"></td>
+    <td><img src="resources/screenshots/animated_03.webp" alt="A character with its physics bodies drawn over it" width="400"></td>
   </tr>
   <tr>
-    <td><img src="resources/screenshots/animated_08.webp" alt="Screenshot 8" width="380"></td>
-    <td><img src="resources/screenshots/animated_09.webp" alt="Screenshot 7" width="380"></td>
+    <td><img src="resources/screenshots/animated_07.webp" alt="A dwarf rifleman with a cloth cape" width="400"></td>
+    <td><img src="resources/screenshots/animated_09.webp" alt="A murloc on a transparent background" width="400"></td>
   </tr>
 </table>
 
 </details>
 
-## Games
+## Supported games
 
-| Game | Formats | Profile | Storage |
-| --- | --- | --- | --- |
-| Warcraft III — classic + Reforged | `.mdx` / `.mdl`, `.blp` | `wc3` | CASC + MPQ |
-| World of Warcraft | `.m2` + `.skin`, `.phys`, `.blp` | `wow` | CASC + MPQ |
-| StarCraft II | `.m3` + `.m3a`, `.dds` | `sc2_heroes` | CASC |
-| Heroes of the Storm | `.m3` + `.m3a`, `.dds` | `sc2_heroes` | CASC |
-| Diablo III | `.acr` / `.app`, `.tex` | `diablo3` | CASC |
-| Diablo II Resurrected | unit `.json`, `.model`, `.texture`, `.particles` | `diablo2r` | CASC |
+| Game | Files | Materials | Animations | Physics | Effects | Edit Mode |
+| --- | --- | :-: | :-: | :-: | :-: | :-: |
+| Warcraft III (classic and Reforged) | `.mdx` `.mdl` `.blp` | ✓ | ✓ | — | ✓ | ✓ |
+| World of Warcraft | `.m2` `.wmo` `.skin` `.phys` `.blp` | ✓ | ✓ | ✓ | ✓ | Export only |
+| StarCraft II | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Heroes of the Storm | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Diablo III | `.acr` `.app` `.tex` | ✓ | ✓ | ✓ | ✓ | Export only |
+| Diablo II: Resurrected | unit `.json` `.model` `.texture` `.particles` | Partial | ✓ | Not yet | Partial | Export only |
 
-Installs are located automatically per game; the viewer's settings panel can
-point each one somewhere else or ignore CASC entirely.
-
-### Current Support
-
-| Game | Materials | Animations | Physics | Effects |
-| --- | --- | --- | --- | --- |
-| Warcraft III — classic + Reforged | Complete | Complete | N/A | Complete |
-| World of Warcraft | Complete | Complete | Complete | Complete |
-| StarCraft II | Complete | Complete | Complete | Complete |
-| Heroes of the Storm | Complete | Complete | Complete | Complete |
-| Diablo III | Complete | Complete | Complete | Complete |
-| Diablo II Resurrected | Partial | Complete | Not yet | Partial |
-
-Diablo II Resurrected's materials draw through a plain PBR model that reads the
-game's own maps; the game's shader is the next step. Its PopcornFX effects run
-on units, alone and as its skills and deaths fire them: lit and liquid particles,
-animated and displaced mesh particles, lights and ground decals included.
-
-### Planned Support
-
-| Game |
-| --- |
-| Diablo IV |
-| Overwatch |
-
-## Graphics backends
-
-| Backend | Platform | Notes |
-| --- | --- | --- |
-| D3D12   | Windows | Default on Windows. |
-| D3D11   | Windows | Fallback for older drivers. |
-| Vulkan  | Windows / Linux / macOS | macOS via MoltenVK; primary backend on Linux. |
-| Metal   | macOS   | Native backend — default on macOS. |
-| WebGPU  | Browser | Emscripten + emdawnwebgpu; powers the web viewer. |
-
-Every backend sits behind a unified `gfx::IGFXDevice`; the engine never sees an
-`HWND` / `VkDevice` / `ID3D12*` / `MTLDevice` / `WGPUDevice`. Shaders compile
-once from Slang sources into BLS bundles targeting DXBC / DXIL / SPIR-V / MSL /
-WGSL in parallel; the prebuilt pack ships under
-[`prebuilt/shaders/`](prebuilt/shaders) so a fresh clone renders without the
-Slang toolchain.
-
-## Hosts
-
-- **[`tools/editor/`](tools/editor/) — WhiteoutFlakes+ (`WhiteoutFlakes`)** standalone
-  GLFW + Dear ImGui viewer with a per-game settings panel, file picker, and
-  cubeb-backed 3D audio. Cross-platform. Its [guide](GUIDE.md) explains the
-  interface a part at a time; in the viewer it is Help ▸ Guide (F1).
-- **[`tools/model_explorer/`](tools/model_explorer/) — `WhiteoutFlakesExplorer`**
-  CASC/MPQ storage browser with live per-cell model thumbnails.
-- **[`tools/max_plugin/`](tools/max_plugin/) — `WhiteoutFlakes.dlx`** 3ds Max
-  plugin: the same ImGui surface next to the modeler, hot-reloads materials.
-- **[`tools/web_viewer/`](tools/web_viewer/)** Emscripten / WebGPU build
-  (`wf-core.{js,wasm}`) driven by an ES module facade mirroring mdx-m3-viewer's
-  shape. Assets stream from a picked local directory and/or Hiveworkshop's CASC
-  mirror; [`casc_server/`](tools/web_viewer/casc_server/) is a Crow-based dev
-  server for offline iteration.
-
-## Interchange
-
-The viewer opens and writes the DCC formats through the same WEM documents it
-edits. **glTF** (`.glb`/`.gltf`), **FBX** (binary and ASCII 7.1–7.7; written as
-binary 7.4 or 7.5) and **OBJ** + MTL open as neutral documents that draw as
-Warcraft III Reforged. Any model the viewer reads exports to all three:
-*File ▸ Export to glTF / FBX / OBJ*, or `--export-gltf`, `--export-fbx` and
-`--export-obj`. FBX carries the skeleton, skin and every clip as a take (or one
-file per clip), with textures beside it or embedded. OBJ is a static mesh,
-at bind or posed at a clip time. Every file opens in centimetres: FBX by the
-unit it declares, glTF and OBJ as metres. *File ▸ Open* shows the size that
-makes and can read the file as another unit (`--import-units`). FBX is written
-in centimetres and OBJ in metres unless another unit is picked
-(`--export-fbx-units`, `--export-obj-units`); glTF is always metres. Both are checked against 3ds Max and Blender
-reading the same files ([`scripts/oracle/`](scripts/oracle/)). See
-[FBX_OBJ_DESIGN.md](FBX_OBJ_DESIGN.md) and [GLTF_DESIGN.md](GLTF_DESIGN.md).
-
-*File ▸ Commit* writes the model as *Export* (or *Save As*, for a model already
-in that format) would, then publishes it with every texture, PopcornFX effect
-and spawned model it names into an archive that already exists: an `.mdx` into
-a Warcraft III map (`.w3m`, `.w3x`), campaign (`.w3n`) or `.mpq`, an `.m3` into
-a StarCraft II map (`.SC2Map`), mod (`.SC2Mod`) or `.mpq` (`--commit-mdx`,
-`--commit-m3`, `--commit-path` for its place inside). A file at the same
-path is replaced, and a Warcraft III map or campaign lists each file in its
-`war3map.imp` / `war3campaign.imp`, so the World Editor's Import Manager keeps
-it. The archive is rewritten whole, keeping a map's HM3W header, files no
-`(listfile)` names, and a StarCraft II archive's HET/BET tables and MD5s. A map
-the World Editor saved as a folder takes the same files loose, at the same
-paths (*Commit ▸ Warcraft III Map Folder*, or the folder given to
-`--commit-mdx`).
+- *Export only* means the model can be viewed and exported, but not edited.
+  Its export can then be edited.
+- Warcraft III has no physics of its own. The editor bakes a simulation into
+  animation keys, which the game plays.
+- Diablo II: Resurrected is new in 3.2.0. Its materials are close to the game's
+  but do not use its own shader yet.
+- Diablo IV and Overwatch are planned.
 
 ## Edit Mode
 
-The standalone viewer also edits what it draws. A Warcraft III model (`.mdx`,
-`.mdl` or a `.wem` of one) opens into a buffer with its own journal, and every
-change is one undoable entry; the picture is rebuilt from the buffer, so what is
-on screen is what a save writes.
+*Edit Model* turns the open model into a document you can change. Every change
+is one step of *Undo*. The view is drawn from the document, so what you see is
+what gets saved.
 
-Workspaces, each with its own ribbon, panel and viewport tools:
+Edit Mode works on Warcraft III, StarCraft II and Heroes of the Storm models,
+on glTF, FBX and OBJ files, and on new models (*File ▸ New Model*). *Save*
+writes the editor's own `.wem` document. *Export* writes the file the game
+reads.
 
-- **Nodes** — the rig: bones, helpers, attachments, colliders, emitters and
-  cameras, with move and rotate gizmos, hierarchy edits and a radial wheel.
-- **Mesh** — whole meshes (name, material, flags, merge, levels of detail) and
-  the levels below one: **Vertex, Edge, Border and Polygon**. At those levels a
-  triangle soup goes back to quads and polygons, and Extrude, Inset, Chamfer,
-  Collapse, Cut, Slice, Bridge, Symmetrize and the rest work on the selection,
-  previewed live before they are applied. Boolean unions, intersects or
-  subtracts whole meshes, open ones (a cape, a banner) included, with the
-  operands movable while the result is worked out again.
-- **Skin** — weights: paint, envelopes, heat and geodesic generation, mirror,
-  transfer, the classic quantizer, and the problem views.
-- **Materials** — layers, textures and their previews.
-- **Animations** — sequences, keys and the curve editor.
-- **Profiles** — which games a document states, and what each one keeps.
-- **Workshop** — bring things over from other models. Anim Transfer plays the
-  animations of any model the viewer reads (`.wem`, `.mdx`, `.m3`, `.m2`, D3
-  `.acr`, glTF, FBX) on this skeleton, through an editable node equivalence matched
-  by name and bone role, previewed in the viewport before it is applied.
-  Fracture breaks one or more meshes into pieces: shards along random cells,
-  or floors, columns and bricks along planes. A blast throws them apart, a pull
-  draws them in, or with no push they are let go in order and collapse. A slice
-  plane is placed, turned and sized on its own, and cuts what it crosses all
-  the way through: one across an arm cuts the arm alone. It sets up the pieces'
-  bones, hulls and rig, and simulates them in the viewport. A skinned figure
-  stays whole until it breaks: the pieces take the mesh's place at the start.
-  Or the skeleton is cut with it: each piece keeps its skin on bones of its
-  own, so both sides of a slash move on with the animation; a ragdoll the
-  model has is cut along with it, and each side is a ragdoll of its own. The
-  broken faces can take a material of their own, with their UVs packed into one
-  square. For a game with no physics, it bakes the pieces into keys.
-  Soft Body makes a part of the model soft and gives it effects: Inflate, Bulge,
-  Jiggle, Wobble, Blobify, Drip, Squash & stretch, Melt and Ripple. The part is
-  moved by lumps (a bone itself, a copy of one, or a frame on the surface), so
-  every effect is a bone animation a game can play; a bake keys them, and an
-  export writes the lumps as bones. A Drip's strands are bones and a small mesh
-  the effect adds. A rigid part worn on the body (a bracelet, a saddle) can ride
-  it as one piece that never stretches. A Jiggle takes kicks marked on its
-  strip and is kept out of the model's colliders, and a Bulge can come from
-  where a collider presses, or travel down a line drawn over the surface, with
-  lumps of its own along it. A Drip's sites can be placed by hand in the view.
-  Physics ▸ Simulate plays the soft bodies with the rest, before a clip is
-  baked.
+<table>
+  <tr>
+    <td><img src="resources/screenshots/editor_05.png" alt="The Mesh workspace: a polygon loop selected on a high-detail head" width="420"><br><sub><b>Mesh</b>: polygon modelling on a Reforged model</sub></td>
+    <td><img src="resources/screenshots/editor_02.png" alt="The Mesh workspace: polygons selected on a StarCraft II vehicle" width="420"><br><sub><b>Mesh</b>: a StarCraft II model at polygon level</sub></td>
+  </tr>
+  <tr>
+    <td><img src="resources/screenshots/editor_03.png" alt="The Nodes workspace: a knight's skeleton and a collision sphere" width="420"><br><sub><b>Nodes</b>: bones, helpers and collision shapes</sub></td>
+    <td><img src="resources/screenshots/editor_08.png" alt="The UV workspace: the UV Editor beside the model" width="420"><br><sub><b>UV</b>: seams, unwrapping and packing</sub></td>
+  </tr>
+  <tr>
+    <td><img src="resources/screenshots/editor_07.png" alt="The Materials workspace: a StarCraft II material and its preview sphere" width="420"><br><sub><b>Materials</b>: a StarCraft II material on a live preview</sub></td>
+    <td><img src="resources/screenshots/editor_06.png" alt="The Physics workspace: a ragdoll's bodies and its bake timeline" width="420"><br><sub><b>Physics</b>: a ragdoll baked into a death animation</sub></td>
+  </tr>
+  <tr>
+    <td><img src="resources/screenshots/editor_04.png" alt="The Effects workspace: a green PopcornFX effect playing on a grid" width="420"><br><sub><b>Effects</b>: a Reforged PopcornFX effect on its own stage</sub></td>
+    <td><img src="resources/screenshots/editor_01.png" alt="The Animations workspace: curve editor, timeline and IK panel" width="420"><br><sub><b>Animations</b>: timeline, curve editor and limb IK</sub></td>
+  </tr>
+</table>
 
-An AI agent can do the same through the editor's **MCP server**: Claude Code,
-Claude Desktop, Cursor or VS Code model, unwrap, rig, skin, animate, texture and
-give physics to the open model (or one of their own), each call one undo step.
-Setup, the tools and the security model are in [MCP.md](MCP.md).
+| Workspace | What it does |
+| --- | --- |
+| **Mesh** | Models at vertex, edge, border and polygon level: extrude, inset, bridge, cut, symmetrize, boolean, retopologize. |
+| **Nodes** | Bones, helpers, attachments, lights, cameras, emitters and collision shapes. Repose a model or stand it in a T-pose. |
+| **UV** | Marks seams, unwraps, straightens and packs, by hand or with a one-press quick unwrap. |
+| **Normals** | Sets hard and soft edges and smoothing groups, and rebuilds tangents. |
+| **Skin** | Generates weights automatically, then paints, mirrors and transfers them. |
+| **Materials** | Edits layers, textures and blend modes on a live preview, and animates textures. |
+| **Physics** | Sets up ragdolls, cloth and force fields, and bakes them into keys. |
+| **Effects** | Edits particles, ribbons and effects, each playing alone on a stage. |
+| **Animations** | A timeline and curve editor, with limb, spline and aim IK, saved poses and sequences. |
+| **Profiles** | Gives one model a material set per target: Warcraft III Classic, Reforged and Definitive Edition, StarCraft II, Heroes of the Storm, or Generic. |
+| **Workshop** | Does a whole job in one press: Anim Transfer, Anim Layers, Track Sets, Fracture, Soft Body, Reduce Keys, Reduce Bones, Scene Merger, Scene Rescaler, Extents and Portrait Maker. |
 
-Levels of detail are not kept in a document: an `.mdx` import drops them, and an
-export generates the ladder from the base level when it is asked to. The design
-documents (`EDIT_MODE_*.md`, `WEM_DESIGN.md`) carry the contracts and the
-reverse-engineering each rule came from.
+*Help ▸ Guide* (<kbd>F1</kbd>) opens an illustrated guide with a chapter for
+each workspace and step-by-step tutorials. You can also
+[read it here](guide/markdown/edit-mode.md).
 
-## Building
+## Import and export
 
-### Quick start (Windows / MSVC)
+| Format | Open | Export |
+| --- | :-: | :-: |
+| Warcraft III `.mdx` / `.mdl` | ✓ | `.mdx` |
+| StarCraft II and Heroes `.m3` | ✓ | ✓ |
+| Editor document `.wem` | ✓ | ✓ |
+| glTF `.glb` / `.gltf` | ✓ | ✓ |
+| FBX, binary and ASCII 7.1–7.7 | ✓ | ✓ |
+| OBJ + MTL | ✓ | ✓ |
+| 3D printing: GLB, 3MF, OBJ | | ✓ |
+| Animation frames, sprite sheets, animated WebP | | ✓ |
+
+- **Between games.** Exporting to another game's format converts the model.
+  Materials are restated for the target. Reforged's PopcornFX effects become
+  StarCraft II particles, and StarCraft II and Diablo III particles become
+  PopcornFX effects for Reforged. A report lists what could not be converted.
+- **glTF, FBX and OBJ** carry the skeleton, skin and animations (OBJ is a
+  static mesh). They are checked against 3ds Max and Blender reading the same
+  files.
+- **Commit.** *File ▸ Commit* writes a model, with every texture, effect and
+  spawned model it uses, into a Warcraft III map, campaign or MPQ, or into a
+  StarCraft II map, mod or MPQ. A Warcraft III map lists each file in its
+  imports, so the World Editor's Import Manager keeps it.
+- **Command line.** Exports also run without the window: `--export-mdx`,
+  `--export-m3`, `--export-gltf`, `--export-fbx`, `--export-obj`,
+  `--commit-mdx`, `--commit-m3`, and more.
+
+## Other tools
+
+- **[3ds Max plugin](tools/max_plugin/)**: the renderer inside 3ds Max, next to
+  the modeller, with materials that reload as you change them.
+- **[Web viewer](tools/web_viewer/)**: a WebGPU build that runs in the browser,
+  with assets from a local folder or Hive Workshop's CASC mirror.
+- **[Model Explorer](tools/model_explorer/)**: a storage browser that shows a
+  live thumbnail of every model.
+- **[Bindings](bindings/)**: a C ABI and Rust crates for embedding the
+  renderer in other programs.
+
+## Building from source
+
+Clone with submodules:
+
+```
+git clone --recursive https://github.com/FernandoS27/WhiteoutFlakes.git
+```
+
+**Windows (MSVC):**
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --target WhiteoutFlakesStandalone
 ```
 
-The viewer lands at `build/standalone/Release/WhiteoutFlakes.exe`.
+The app is written to `build/standalone/WhiteoutFlakes.exe`, with its shaders,
+fonts, languages and guide beside it.
 
-### Web viewer (Emscripten / WebGPU)
+**Linux and macOS:**
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target WhiteoutFlakesStandalone
+```
+
+Linux needs the Vulkan SDK and the X11/Wayland, ALSA/PulseAudio and GTK 3
+development packages. [`linux-appimage.yml`](.github/workflows/linux-appimage.yml)
+and [`macos-dmg.yml`](.github/workflows/macos-dmg.yml) list everything they
+install.
+
+**Web (Emscripten):**
 
 ```
 emcmake cmake -S . -B build-web -G Ninja
@@ -232,53 +233,62 @@ cmake --build build-web --target wf_web
 python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:8080
 ```
 
-### Other toolchains
+### Platforms
 
-| Toolchain | Tested |
-| --- | --- |
-| MSVC 2022 | ✓ (primary) |
-| Clang 21 (LLVM) + Ninja | ✓ |
-| MinGW UCRT64 + Ninja | ✓ |
-| GCC 15 (Linux) + Ninja | ✓ via CI |
-| AppleClang 15 (macOS 13.3+) | ✓ first-class — Metal backend, universal (arm64 + x86_64), signed `.dmg` |
-| Emscripten 4.0.10+ + emdawnwebgpu | ✓ web viewer build (`-DEMSCRIPTEN=ON`) |
+| Platform | Graphics backends | Toolchains |
+| --- | --- | --- |
+| Windows | Direct3D 12 (default), Direct3D 11, Vulkan | MSVC 2022 (primary), Clang 21 + Ninja, MinGW UCRT64 + Ninja |
+| macOS 13.3+ | Metal (default), Vulkan through MoltenVK | AppleClang 15, universal arm64 + x86_64 |
+| Linux | Vulkan | GCC 15 + Ninja |
+| Browser | WebGPU | Emscripten 4.0.10+ with emdawnwebgpu |
 
-### Useful CMake options
+The shaders are written in Slang and compiled for every backend. A prebuilt
+pack in [`prebuilt/shaders/`](prebuilt/shaders) lets a fresh clone render
+without the Slang toolchain.
+
+<details>
+<summary><b>CMake options</b></summary>
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `WDX_ENABLE_M2`                | `ON`  | World of Warcraft `.m2` support. |
-| `WDX_ENABLE_M3`                | `ON`  | StarCraft II / Heroes `.m3` support. |
-| `WDX_ENABLE_D3`                | `ON`  | Diablo III actor support. |
-| `WDX_ENABLE_D2R`               | `ON`  | Diablo II Resurrected support. |
-| `WDX_ENABLE_PHYSICS`           | `ON`  | Snowball rigid-body and cloth simulation (needs M2 or M3). |
-| `WDX_BUILD_WC3_SHADERS`        | `OFF` | Run slangc and rebuild the BLS bundles from `externals/Wc3Shaders/`. |
-| `WDX_USE_PREBUILT_SHADERS`     | auto  | Use the committed `prebuilt/shaders/` pack. |
-| `WDX_ENABLE_TRACY`             | `ON`  | Link the Tracy profiler client. |
-| `WDX_ENABLE_IMGUI`             | `ON`  | Engine-side BLS-backed Dear ImGui adapter + GLFW/Win32 frontends. |
-| `WDX_ENABLE_MESHOPT`           | `ON`  | Generate levels of detail at `.mdx` export (fetches meshoptimizer). |
-| `WDX_ENABLE_XATLAS`            | `ON`  | Chart meshes for UV unwrapping (fetches xatlas). |
-| `WDX_ENABLE_SATSUMA`           | `ON`  | The exact quad-count solver for Retopologize (fetches libSatsuma, LEMON, libTimekeeper; built with exceptions). Off falls back to a coarser built-in solver. |
-| `WDX_ENABLE_MCP`               | `ON`  | The editor's MCP server for AI agents (viewer only; fetches cpp-httplib). See [MCP.md](MCP.md). |
-| `WDX_ENABLE_LUA`               | `ON`  | The MCP server's `script_run`: Lua 5.4 scripts over the editor's commands (viewer only; fetches Lua). |
-| `WDX_VIEWER_PCH`               | `ON` with MSVC, else `OFF` | Precompile the STL and Dear ImGui for the viewer and its edit layer. Build time only; see [COMPILE_TIME_PLAN.md](COMPILE_TIME_PLAN.md). |
-| `WDX_BUILD_MAX_PLUGIN`         | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
-| `WDX_BUILD_CASC_SERVER`        | `OFF` | Build `wf_casc_server` — local dev replacement for Hive's CASC delivery. |
-| `WDX_BUILD_TESTS`              | `OFF` | Build the Catch2 unit tests under `tests/`. |
+| `WDX_ENABLE_M2` | `ON` | World of Warcraft `.m2` / `.wmo` support. |
+| `WDX_ENABLE_M3` | `ON` | StarCraft II / Heroes `.m3` support. |
+| `WDX_ENABLE_D3` | `ON` | Diablo III actor support. |
+| `WDX_ENABLE_D2R` | `ON` | Diablo II: Resurrected support. |
+| `WDX_ENABLE_PHYSICS` | `ON` | Rigid-body and cloth simulation (needs M2 or M3). |
+| `WDX_ENABLE_METAL` | `ON` on macOS | Native Metal backend (macOS only). |
+| `WDX_ENABLE_WEBGPU` | `OFF` | WebGPU backend in native builds (fetches Dawn). |
+| `WDX_USE_PREBUILT_SHADERS` | auto | Use the committed `prebuilt/shaders/` pack. |
+| `WDX_BUILD_WC3_SHADERS` | `OFF` | Run `slangc` and rebuild the shader bundles from `externals/Wc3Shaders/`. |
+| `WDX_BUILD_WC3_DEBUG_SHADERS` | `OFF` | Also build shader bundles with debug symbols (large). |
+| `WDX_ENABLE_IMGUI` | `ON` | Dear ImGui integration for the hosts. |
+| `WDX_ENABLE_TRACY` | `ON` | Link the Tracy profiler client. |
+| `WDX_ENABLE_MESHOPT` | `ON` | Generate levels of detail at `.mdx` export (fetches meshoptimizer). |
+| `WDX_ENABLE_XATLAS` | `ON` | Chart meshes for UV unwrapping (fetches xatlas). |
+| `WDX_ENABLE_SATSUMA` | `ON` | Exact quad-count solver for Retopologize (fetches libSatsuma, LEMON, libTimekeeper). Off falls back to a coarser built-in solver. |
+| `WDX_ENABLE_THEORA` | `ON` | Write and play Theora video textures (fetches libogg, libtheora). |
+| `WDX_ENABLE_WEBP` | `ON` | Animated WebP export in the viewer (fetches libwebp). |
+| `WDX_ENABLE_MCP` | `ON` | The editor's MCP server for AI agents (viewer only; fetches cpp-httplib). |
+| `WDX_ENABLE_LUA` | `ON` | Lua 5.4 scripts for the MCP server's `script_run` (viewer only; fetches Lua). |
+| `WDX_VIEWER_PCH` | `ON` with MSVC | Precompile the STL and Dear ImGui for the viewer. Build time only. |
+| `WDX_BUILD_MAX_PLUGIN` | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
+| `WDX_BUILD_C_BINDINGS` | `OFF` | Build `whiteoutflakes_native`, the C ABI for language bindings. |
+| `WDX_BUILD_C_STATIC` | `OFF` | Also build its static library (needs `WDX_BUILD_C_BINDINGS`). |
+| `WDX_BUILD_CASC_SERVER` | `OFF` | Build `wf_casc_server`, a local stand-in for Hive's CASC mirror. |
+| `WDX_BUILD_TESTS` | `OFF` | Build the Catch2 unit tests under `tests/`. |
 
-The five options that fetch a third-party library record their licences in
-[THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored.
+Options that fetch a third-party library record its licence in
+[THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored. For a Warcraft III-only
+build, configure with `-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF
+-DWDX_ENABLE_D3=OFF -DWDX_ENABLE_D2R=OFF`.
 
-Warcraft III rendering is unaffected by the other games' toggles; configure with
-`-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF -DWDX_ENABLE_D3=OFF -DWDX_ENABLE_D2R=OFF` for a
-WC3-only build.
+</details>
 
-## Tests
+### Tests
 
-The `tests/` suite covers the headless engine — format adapters and skinning for
-every game, animation math and blending, the particle and ribbon simulations,
-surface classification, storage rules, path and texture-format policy. No GPU,
-window or game archive is needed:
+The tests cover the headless engine: every game's format adapters and
+skinning, animation, particles and ribbons, storage and the editor. They need
+no GPU, window or game install.
 
 ```
 cmake -S . -B build -DWDX_BUILD_TESTS=ON
@@ -286,59 +296,32 @@ cmake --build build --config Release --target wdx_tests --parallel
 ctest --test-dir build --build-config Release --output-on-failure
 ```
 
-`cmake --build build --target check` does the last two in one go. Each
-`TEST_CASE` registers as its own CTest test, so `ctest -R <name>` filters. The
-AppVeyor Windows job runs the suite on every build.
+`cmake --build build --target check` runs the last two in one step.
 
-## Packaging
-
-Prebuilt artifacts come from [GitHub Actions](.github/workflows/):
-`linux-appimage.yml` produces `WhiteoutFlakes-linux-x86_64.AppImage` (Ubuntu
-22.04, GCC 15, LunarG SDK), and `macos-dmg.yml` produces
-`WhiteoutFlakes-macos-universal.dmg` (built on macOS 15, universal arm64 + x86_64, native Metal with
-Vulkan-via-MoltenVK also linked for backend comparison, ad-hoc signed).
-
-## Project layout
+### Project layout
 
 ```
-src/
-  gfx/          Backend-agnostic graphics interface; D3D11 / D3D12 /
-                Vulkan / Metal / WebGPU implementations.
-  io/           Format adapters — mdx, m2/, m3/, d3/, d2r/ — plus image loaders,
-                WoW client-DB tables (wow/) and CASC/MPQ storage (storage/).
-  renderer/     Engine: pipeline, scene, BLS shader cache, particles,
-                ribbons, shadow / IBL / GTAO / DoF services, cornflakes
-                (Reforged effects), physics/snowball (Domino re-impl).
-    profiles/   One directory per game: wc3/, wow/, sc2_heroes/, diablo3/,
-                diablo2r/.
-  public_api/   Stable C++ ABI used by external hosts (ActorView, etc.).
-
-tools/          Hosts — editor/, model_explorer/, max_plugin/,
-                web_viewer/, and common/ host utilities.
-tests/          Catch2 unit tests for the headless engine.
-externals/      Submodules: WhiteoutLib (formats, CASC/MPQ, client DBs),
-                Wc3Shaders, CornsyrupLib (builds PopcornFX effects),
-                GLFW, Dear ImGui, cubeb, Tracy, nativefiledialog-extended.
-prebuilt/       Pre-compiled BLS shader pack + warmed-up PSO trace.
-guide/          The viewer's guide, as sources: scripts/guide.py builds
-                resources/guide/ (staged beside the exe) and GUIDE.md.
-packaging/      Linux .desktop + macOS Info.plist template.
+src/gfx/        Graphics interface and its D3D11, D3D12, Vulkan, Metal and WebGPU backends
+src/io/         Format adapters, image loaders, CASC/MPQ storage
+src/renderer/   The engine: pipeline, scene, particles, physics, one profile per game
+tools/          The app (editor/), Model Explorer, 3ds Max plugin, web viewer
+bindings/       C ABI and Rust crates
+tests/          Catch2 tests for the headless engine
+guide/          The user guide's sources (built by scripts/guide.py)
+prebuilt/       Prebuilt shader pack
+externals/      Submodules: WhiteoutLib, Wc3Shaders, GLFW, Dear ImGui, cubeb, Tracy, ...
 ```
 
-## Status
-
-Active development. Warcraft III is feature-complete for classic and Reforged
-content; the other games render textured, animated and simulated content
-and are still gaining coverage.
+To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-See [`LICENSE`](LICENSE) for project terms and
-[`LICENSE-AI.md`](LICENSE-AI.md) for the AI-tooling disclosure.
-WhiteoutFlakes bundles third-party libraries under their own licenses; consult
+See [`LICENSE`](LICENSE) for the project's terms and
+[`LICENSE-AI.md`](LICENSE-AI.md) for the AI-tooling disclosure. Third-party
+libraries keep their own licences: see [THIRD-PARTY.md](THIRD-PARTY.md) and
 each submodule under [`externals/`](externals/).
 
 > *Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
-> Diablo III and Diablo II Resurrected are trademarks of Blizzard Entertainment, Inc. WhiteoutFlakes is
-> an independent project not affiliated with or endorsed by Blizzard. The
-> renderer reads only assets the user already owns.*
+> Diablo III and Diablo II: Resurrected are trademarks of Blizzard
+> Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated
+> with or endorsed by Blizzard. It reads only assets you already own.*
