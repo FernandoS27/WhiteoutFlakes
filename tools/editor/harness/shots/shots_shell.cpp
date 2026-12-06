@@ -231,6 +231,11 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         aboutWindow_.Open();
         return true;
     }
+    // Help ▸ Check for Updates before it has asked GitHub anything.
+    if (panel == "updates") {
+        updateWindow_.Open();
+        return true;
+    }
     if (panel == "tab-menu") {
         tabMenuShot_ = true;
         return true;
@@ -393,10 +398,12 @@ constexpr ShotInstance kRows[] = {
     {.name = "mouse"},
     {.name = "mouse-custom"},
 
-    // Preferences ▸ Interface and its reset question; Help ▸ About; a tab's menu.
+    // Preferences ▸ Interface and its reset question; Help ▸ About and Check for
+    // Updates; a tab's menu.
     {.name = "interface"},
     {.name = "interface-reset"},
     {.name = "about"},
+    {.name = "updates"},
     {.name = "tab-menu"},
 
     // The viewport bar (VIEWPORT_MENU_REDESIGN.md): its three plates over Preview

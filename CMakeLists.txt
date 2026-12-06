@@ -2697,6 +2697,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The entry point: parse, settle the platform, dispatch on the run mode.
     tools/editor/main.cpp
     tools/editor/platform/platform_paths.cpp
+    # Help ▸ Check for Updates: GitHub's releases read, and on Windows the newest
+    # downloaded, unpacked beside the exe and installed as the viewer closes.
+    tools/editor/platform/update_release.cpp
+    tools/editor/platform/update_package.cpp
+    tools/editor/platform/app_update.cpp
     # A model the shell opens while this exe's viewer is up goes to that viewer.
     tools/editor/platform/viewer_instance.cpp
     # The command line as a table of options, and the work each mode runs on the app.
@@ -3027,6 +3032,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/themes_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/editor/ui/about_window.cpp
+    tools/editor/ui/update_window.cpp
     # Help ▸ Guide: the staged guide's page for what the window shows.
     tools/editor/ui/help_guide.cpp
     tools/editor/ui/viewport_menu.cpp
@@ -3436,6 +3442,11 @@ target_link_libraries(WhiteoutFlakesStandalone PRIVATE
     imgui
     cubeb
 )
+# The updater's download and its digest check (platform/app_update.cpp): the
+# system's own HTTPS and SHA-256.
+if(WIN32)
+    target_link_libraries(WhiteoutFlakesStandalone PRIVATE winhttp bcrypt)
+endif()
 
 # ---- Precompiled header (COMPILE_TIME_PLAN.md P2) ----
 # The standard headers most of these files include, and Dear ImGui for the

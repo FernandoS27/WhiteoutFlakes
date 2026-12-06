@@ -27,6 +27,7 @@
 #include "ui/settings_window.h"
 #include "ui/themes_window.h"
 #include "ui/ui_context.h"
+#include "ui/update_window.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 
 #include <imgui.h>
@@ -43,10 +44,10 @@ constexpr const char* kDiscordInvite = "https://discord.gg/4cvEDPMGn3";
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
                  HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-                 AboutWindow& about)
+                 AboutWindow& about, UpdateWindow& update)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
-      mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about) {}
+      mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about), update_(update) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -131,10 +132,14 @@ void MenuBar::BuildStrip() {
             if (platform.Platform_OpenInShellFn)
                 platform.Platform_OpenInShellFn(ImGui::GetCurrentContext(), kDiscordInvite);
         }
+        // The releases page, where the platform does not install updates.
+        if (ImGui::MenuItem(i18n::tr("menu.help.updates")))
+            update_.CheckFromHelp();
         if (ImGui::MenuItem(i18n::tr("menu.help.about")))
             about_.Open();
         ImGui::EndMenu();
     }
+    update_.BuildIndicator();
 }
 
 void MenuBar::BuildFileItems() {

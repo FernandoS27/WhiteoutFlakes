@@ -28,6 +28,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/setting_rows.h"
+#include "ui/update_window.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/sound_emitter.h"
 
@@ -706,6 +707,11 @@ void SettingsWindow::BuildGeneralPage() {
 #if WDX_HAVE_MCP
     ImGui::Separator();
     ui::BuildMcpSection(ctx_.app);
+#endif
+    // Where the viewer installs updates itself (platform/app_update.h).
+#if defined(_WIN32)
+    ImGui::Separator();
+    ui::BuildUpdateSettingRows();
 #endif
 }
 

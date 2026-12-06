@@ -27,11 +27,16 @@ jobs:
       VULKAN_SDK_VERSION: 1.4.341.0
 
     steps:
+      # Full history, as the macOS and Linux jobs take it: the version stamped
+      # into the exe is `git describe` over the `v*` tags, and the updater in
+      # every viewer out there compares against it. A shallow clone has no
+      # tags, so a nightly past v3.2.0 would read as one still on its way
+      # there and be offered v3.2.0 as an update.
       - name: Checkout (with submodules)
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 1
+          fetch-depth: 0
 
       # The installer download + silent install is the slowest part of this job,
       # so cache the SDK tree and skip the installer on a hit. The `-vma` key
@@ -147,6 +152,25 @@ jobs:
           # PopcornFX effects with; both staged beside the exe by POST_BUILD.
           Copy-Item "$rt/cornsyrup.dll" $stage/
           Copy-Item "$rt/cfxlib" "$stage/cfxlib" -Recurse
+
+          # The Visual C++ runtime the exe imports (msvcp140*.dll,
+          # vcruntime140*.dll), beside it: Windows ships none, so without them
+          # the viewer does not start where no redistributable is installed,
+          # and can crash at start where an older one is. From the newest
+          # toolset's redist folder, which is the toolset CMake built with.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory |
+            Where-Object { $_.Name -match '^\d+(\.\d+)+$' } |
+            Sort-Object { [version]$_.Name } |
+            ForEach-Object { Get-ChildItem "$($_.FullName)\x64" -Directory -Filter 'Microsoft.VC*.CRT' } |
+            Select-Object -Last 1
+          if (-not $crt) { throw "no VC++ runtime under $vs\VC\Redist\MSVC" }
+          Copy-Item "$($crt.FullName)\*.dll" $stage/
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            if (-not (Test-Path "$stage/$dll")) { throw "$dll missing from $($crt.FullName)" }
+          }
+          Write-Host "VC++ runtime from $($crt.FullName)"
 
           # Bundled docs: the licence, its AI notice and the third-party notices
           # go out with every package (CMakeLists' WDX_LICENSE_FILES for the

@@ -749,6 +749,21 @@ target_include_directories(viewer_cli_options_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 target_compile_definitions(viewer_cli_options_test PRIVATE
     WDX_VIEWER_CLI_CHARACTERISATION="${CMAKE_CURRENT_SOURCE_DIR}/data/viewer_cli_characterisation.txt")
+# The updater's reading of GitHub: the releases list, which release is newer
+# than a build, each channel's offer, and the zip names it writes; then a
+# package unpacked and moved over an install, and put back when a move fails.
+# No network. `[.package]` unpacks a real one, named by WDX_UPDATE_PACKAGE;
+# `[.network]` asks GitHub itself (update_live_test.cpp).
+wdx_add_test(update_release_test update_release_test.cpp update_package_test.cpp update_live_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/platform/update_release.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/platform/update_package.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/platform/app_update.cpp")
+target_include_directories(update_release_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+                           "${EMBED_OUT_DIR}")
+add_dependencies(update_release_test WhiteoutFlakesVersion)
+if(WIN32)
+    target_link_libraries(update_release_test PRIVATE winhttp bcrypt)
+endif()
 # The viewer's scalar setting descriptors against the [Display] keys and value
 # spellings the hand-written ini code wrote (tests/data/viewer_settings_display.ini).
 wdx_add_test(viewer_setting_descriptors_test viewer_setting_descriptors_test.cpp

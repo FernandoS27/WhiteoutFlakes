@@ -589,6 +589,26 @@ void SaveMcpSettings(const McpSettings& settings) {
     ini.Save(file);
 }
 
+UpdateSettings LoadUpdateSettings() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    UpdateSettings settings;
+    if (const std::string* s = ini.Get("Update.CheckAtStartup"))
+        ParseBool(*s, settings.checkAtStartup);
+    if (const std::string* s = ini.Get("Update.Nightly"))
+        ParseBool(*s, settings.nightly);
+    return settings;
+}
+
+void SaveUpdateSettings(const UpdateSettings& settings) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Update.CheckAtStartup", settings.checkAtStartup ? "1" : "0");
+    ini.Set("Update.Nightly", settings.nightly ? "1" : "0");
+    ini.Save(file);
+}
+
 namespace {
 
 constexpr std::string_view kPanelPrefix = "Layout.Panel.";

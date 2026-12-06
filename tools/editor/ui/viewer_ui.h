@@ -35,6 +35,7 @@
 #include "ui/themes_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
+#include "ui/update_window.h"
 #include "ui/viewport_menu.h"
 #include "ui/workspaces/workspace_ui.h"
 
@@ -217,6 +218,8 @@ private:
     ThemesWindow themesWindow_{ctx_};
     /// Help ▸ About.
     AboutWindow aboutWindow_{ctx_};
+    /// Help ▸ Check for Updates, and the strip's indicator.
+    UpdateWindow updateWindow_{ctx_};
     AnimationWindow animationWindow_;
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.

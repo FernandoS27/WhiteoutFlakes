@@ -18,6 +18,21 @@ CI-equivalent viewer build flags (used by the workflows):
   About and the macOS bundle read it. About adds the commit (`3.0.0-gabc1234`)
   until a tag at or past the number is in reach, so the commit tagged
   `v<number>` reads the bare number. Bump it with each release.
+- **Released viewers update from the releases** (Help ▸ Check for Updates,
+  `tools/editor/platform/app_update.h`). Windows downloads the asset whose name
+  ends `-windows-x64.zip`, checks it against GitHub's SHA-256 digest, and
+  needs `WhiteoutFlakes.exe` at the zip's root; a `v*` tag is compared by its
+  number, `nightly` by its commit (`--target`). Keep those, or the viewers out
+  there stop updating. An old viewer starts the new exe with
+  `--apply-update <pid> [--relaunch [files]]`, and leaves it the `.update/`
+  folder `platform/update_package.h` describes, so both stay as they are.
+- **Every job checks out the full history** (`fetch-depth: 0`): the version
+  in the exe is `git describe` over the `v*` tags, and the updater weighs a
+  release against it. A shallow clone reads as a build on its way to the
+  number, which a release of that number then counts as newer than.
+- **The Windows zip carries the Visual C++ runtime** beside the exe (the
+  Package step copies it from the toolset's redist folder): the exe imports
+  `msvcp140*.dll` and `vcruntime140*.dll`, and Windows ships neither.
 - The LunarG **Vulkan SDK is a build dependency on every OS**: it provides
   `slangc`, which compiles the small engine shaders (line/blit/gtao/…) to
   DXBC + SPIR-V at build time — this is *separate* from the prebuilt WC3 model

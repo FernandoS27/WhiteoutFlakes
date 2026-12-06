@@ -46,6 +46,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const std::string theme = LoadColorThemeKey();
     const bool light = LoadLightInterface();
     const McpSettings mcp = LoadMcpSettings();
+    const UpdateSettings update = LoadUpdateSettings();
     const UiLayoutSettings layout = LoadUiLayout();
     const edit::EditDefaults edits = edit::LoadEditDefaults();
     const tools::ExplorerState explorer = LoadStorageExplorerState();
@@ -77,6 +78,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     SaveColorThemeKey(theme);
     SaveLightInterface(light);
     SaveMcpSettings(mcp);
+    SaveUpdateSettings(update);
     SaveUiLayout(layout);
     edit::SaveEditDefaults(edits);
     SaveStorageExplorerState(explorer);

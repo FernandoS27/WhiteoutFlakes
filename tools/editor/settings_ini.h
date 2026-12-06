@@ -237,6 +237,17 @@ struct McpSettings {
 McpSettings LoadMcpSettings();
 void SaveMcpSettings(const McpSettings& settings);
 
+// `[Update] CheckAtStartup= Nightly=`: Preferences ▸ General ▸ Updates and the
+// Updates window (platform/app_update.h). Both off unless set; Windows reads
+// them alone.
+struct UpdateSettings {
+    bool checkAtStartup = false;
+    /// The nightly prerelease is offered as well as releases.
+    bool nightly = false;
+};
+UpdateSettings LoadUpdateSettings();
+void SaveUpdateSettings(const UpdateSettings& settings);
+
 // `[Layout] Rail= Panel.<workspace>=`: how the user arranged the editor -- the
 // mode rail's order and each workspace panel's width against the right edge,
 // or the rectangle it floats in. By workspace name, `|`-separated for the rail,

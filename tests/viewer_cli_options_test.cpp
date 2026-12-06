@@ -349,6 +349,9 @@ TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {
     CHECK(modeOf({"--ui-shot-list", "--ui-shot", "s.png"}) == RunMode::ListShots);
     CHECK(modeOf({"m.mdx", "--material-preview-check", "--export-wem", "o.wem"}) ==
           RunMode::MaterialPreviewCheck);
+    // The staged exe installs and nothing else, whatever pid it was given.
+    CHECK(modeOf({"--apply-update", "0"}) == RunMode::ApplyUpdate);
+    CHECK(modeOf({"--apply-update", "42", "--relaunch", "m.mdx", "--ui-shot", "s.png"}) == RunMode::ApplyUpdate);
     CHECK(NeedsWindow(RunMode::Interactive));
     CHECK_FALSE(NeedsWindow(RunMode::ExportWem));
     CHECK_FALSE(NeedsWindow(RunMode::UiShot));

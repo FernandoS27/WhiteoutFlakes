@@ -19,6 +19,7 @@ class MouseWindow;
 class ThemesWindow;
 class OpenDialog;
 class SettingsWindow;
+class UpdateWindow;
 struct UiContext;
 
 class MenuBar {
@@ -26,7 +27,7 @@ public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
             HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-            AboutWindow& about);
+            AboutWindow& about, UpdateWindow& update);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -61,6 +62,7 @@ private:
     InterfaceWindow& interfaceWindow_;
     ThemesWindow& themes_;
     AboutWindow& about_;
+    UpdateWindow& update_;
     bool showLogConsole_ = false;
     bool showMcpLog_ = false;
     const char* shotMenuKey_ = nullptr;

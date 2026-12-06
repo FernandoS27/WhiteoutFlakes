@@ -374,6 +374,10 @@ struct CliOptions {
     /// Where the settings round trip writes what it read
     /// (harness/settings_round_trip.h); empty runs none.
     std::filesystem::path settingsRoundTrip;
+    /// `--apply-update`: the viewer whose exit the install waits for, and
+    /// whether to start the viewer again after it.
+    std::optional<i32> applyUpdate;
+    bool relaunch = false;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 
@@ -450,6 +454,9 @@ enum class RunMode : u8 {
     /// `--mcp-stdio`: the hidden window serves the client on its pipes until
     /// the client closes them.
     McpStdio,
+    /// `--apply-update <pid>`: the staged exe installs its update
+    /// (platform/app_update.h), before anything else starts.
+    ApplyUpdate,
 };
 
 RunMode SelectRunMode(const CliOptions& options);

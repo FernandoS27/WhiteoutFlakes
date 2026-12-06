@@ -67,7 +67,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_),
+               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       viewportMenu_(ctx_),
@@ -591,6 +591,8 @@ void ViewerUI::BuildUnsavedModal() {
     // only in the buffer, and the tabs queued after it stay too.
     if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save())) {
         closeQueue_.clear();
+        if (kind == Closing::Viewer)
+            updateWindow_.QuitCancelled();
         return;
     }
     switch (kind) {

@@ -15,6 +15,7 @@
 #if WDX_HAVE_MCP
 #include "mcp/stdio_fds.h"
 #endif
+#include "platform/app_update.h"
 #include "platform/platform_paths.h"
 #include "platform/viewer_instance.h"
 #include "renderer/render_service.h"
@@ -22,7 +23,9 @@
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <filesystem>
 #include <iostream>
+#include <vector>
 
 namespace wf = whiteout::flakes;
 
@@ -48,6 +51,13 @@ int main(int argc, char* argv[]) {
     const wf::cli::RunMode mode = wf::cli::SelectRunMode(options);
     if (mode == wf::cli::RunMode::ListShots)
         return wf::shots::PrintShotList();
+    if (mode == wf::cli::RunMode::ApplyUpdate) {
+        // The files the viewer had open, which the restart opens again.
+        std::vector<std::filesystem::path> reopen = options.extraModels;
+        if (!options.model.empty())
+            reopen.insert(reopen.begin(), options.model);
+        return wf::update::ApplyStagedUpdate(*options.applyUpdate,options.relaunch, reopen);
+    }
 
     // Before anything slow: a model double-clicked while this exe's viewer is
     // up opens there, and this launch is done.

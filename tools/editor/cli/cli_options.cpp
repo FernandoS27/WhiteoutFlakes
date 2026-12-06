@@ -221,6 +221,11 @@ constexpr std::array kOptions = {
         ROW_PATH(uiShot.tour)},
     Option{"--settings-round-trip", "", "s", Group::Viewer, "<out.ini>",
         "read the settings file and write it again here, and exit", ROW_PATH(settingsRoundTrip)},
+    Option{"--apply-update", "", "i", Group::Viewer, "<pid>",
+        "the viewer's own: install the update this exe was staged with once process <pid> exits",
+        ROW_INT(applyUpdate)},
+    Option{"--relaunch", "", "", Group::Viewer, "", "--apply-update: start the viewer again after",
+        ROW_FLAG(relaunch)},
     Option{"--mcp-http", "", "", Group::Viewer, "",
         "serve AI agents over MCP on 127.0.0.1 for this run (Preferences sets the port)", ROW_FLAG(mcpHttp)},
     Option{"--mcp-port", "", "i", Group::Viewer, "<n>", "--mcp-http's port; 0 takes any free one (13390)",
@@ -1215,6 +1220,9 @@ std::optional<ProductId> TraceGameFromName(std::string_view name) {
 }
 
 RunMode SelectRunMode(const CliOptions& o) {
+    // Whatever its pid: the staged exe must never start a viewer of its own.
+    if (o.applyUpdate)
+        return RunMode::ApplyUpdate;
     if (o.headlessTest)
         return RunMode::HeadlessTest;
     if (o.multiSceneTest)

@@ -24,6 +24,7 @@
 #include "harness/settings_round_trip.h"
 #include "harness/ui_shot.h"
 #include "localization.h"
+#include "platform/app_update.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -44,6 +45,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <vector>
 
 namespace whiteout::flakes::cli {
 
@@ -434,9 +436,23 @@ bool StartMcp(ViewerApp& app, const CliOptions& options, RunMode mode) {
 [[noreturn]] void ServeMcpStdio(ViewerApp& app, renderer::SceneManager& scene);
 
 [[noreturn]] void CloseAndExit(ViewerApp& app, i32 code) {
+    // What a restart into a downloaded update opens again: the tabs' files
+    // that are on disk, read while the tabs are still there.
+    std::vector<std::filesystem::path> reopen;
+    for (i32 i = 0; i < app.Documents().Count(); ++i) {
+        std::error_code ec;
+        const std::filesystem::path& file = app.Documents().At(i)->state.modelPath;
+        if (file.empty() || !std::filesystem::is_regular_file(file, ec))
+            continue;
+        // In full: the restart runs from the install's folder, not this one.
+        const std::filesystem::path full = std::filesystem::absolute(file, ec);
+        reopen.push_back(ec ? file : full);
+    }
     // Close() does the orderly GPU shutdown; static teardown after it crashes
     // (~RenderService destructs gfx services after the device is gone).
     app.Close();
+    // A downloaded update goes in once this process lets go of the install.
+    update::Updater::Instance().InstallOnExit(reopen);
     std::fflush(stdout);
     std::fflush(stderr);
     std::_Exit(code);
@@ -497,6 +513,11 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     // volume, and the default NullSoundEmitter would swallow it.
     renderer.SwapSoundEmitter(std::make_unique<CubebSoundEmitter>(scene.ActiveContentProvider()));
     ApplySettings(app, renderer, options);
+    // The user's launch alone: a scripted run never reaches GitHub.
+    if (interactive) {
+        const UpdateSettings updates = LoadUpdateSettings();
+        update::Updater::Instance().Startup(updates.checkAtStartup, updates.nightly);
+    }
 
     // Also used by Settings > IO and File > Open, so initialised whatever the mode.
     NFD::Init();
