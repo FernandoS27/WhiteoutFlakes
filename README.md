@@ -5,56 +5,36 @@
 <h1 align="center">WhiteoutFlakes</h1>
 
 <p align="center">
-  View, edit and convert the 3D models of Blizzard's games:<br>
+  A real-time rendering library for the 3D models of Blizzard's games:<br>
   Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
   Diablo III and Diablo II: Resurrected.
 </p>
 
 <p align="center">
+  <a href="#the-library">Library</a> ·
+  <a href="#whiteoutflakes-viewer-and-editor">Editor</a> ·
+  <a href="#web-viewer">Web viewer</a> ·
   <a href="guide/markdown/edit-mode.md">User guide</a> ·
-  <a href="guide/markdown/tutorials.md">Tutorials</a> ·
-  <a href="#building-from-source">Build</a> ·
   <a href="https://discord.gg/4cvEDPMGn3">Discord</a>
 </p>
 
 <p align="center">
-  <img src="resources/screenshots/animated_01.webp" alt="A rock golem wreathed in green fire, animated in WhiteoutFlakes+" width="640">
+  <img src="resources/screenshots/animated_01.webp" alt="A rock golem wreathed in green fire, rendered by WhiteoutFlakes" width="640">
 </p>
 
-**WhiteoutFlakes+** is a desktop app for Windows, macOS and Linux. It opens
-models straight from your game installs and draws them as their games do: the
-same materials, lighting, animations, particles and physics. Warcraft III,
-StarCraft II and Heroes of the Storm models can be edited and exported back to
-files the game reads. A model from any of the six games can be converted to
-another game's format, or to glTF, FBX or OBJ.
+**WhiteoutFlakes** is a C++20 rendering library. It reads the native models,
+textures, effects and archives of six Blizzard games and draws them as each
+game does, with the same materials, lighting, animation, particles and physics.
+It renders through Direct3D 12, Direct3D 11, Vulkan, Metal or WebGPU. Other
+programs can embed it from C++, C, Rust or JavaScript.
 
-The app is built on **WhiteoutFlakes**, a C++20 rendering library with
-Direct3D 12, Direct3D 11, Vulkan, Metal and WebGPU backends. The library also
-runs a 3ds Max plugin and a web viewer.
+This repository also contains the programs built on the library:
 
-## Features
-
-- **Faithful to each game.** Every game has its own render path: Reforged's
-  PBR and PopcornFX effects, World of Warcraft's 12.1 zone lighting and
-  buildings, StarCraft II's materials and lens flares, Diablo III's bloom.
-- **Reads your installs.** Games are found automatically and read from their
-  CASC or MPQ archives, which the Storage Explorer lets you browse. Loose files
-  open too.
-- **A full model editor.** Model, unwrap, rig, skin, animate with IK, and set
-  up materials, effects and physics. Every change can be undone.
-  See [Edit Mode](#edit-mode).
-- **Converts between games.** Export any model as a Warcraft III `.mdx` or a
-  StarCraft II / Heroes `.m3`. Its effects are rebuilt for the target, and its
-  physics is baked into keys for a game that has none.
-- **Publishes to maps.** *File ▸ Commit* puts a model and everything it uses
-  into a Warcraft III map or a StarCraft II map or mod.
-- **Exports for 3D printing.** The pose on screen becomes one closed solid, in
-  full colour or split into filaments.
-- **Works with AI agents.** A built-in MCP server lets Claude Code, Claude
-  Desktop, Cursor or VS Code edit the open model. Each call is one undo step.
-- **In 11 languages.** The interface and the guide are in English, Spanish,
-  German, French, Italian, Brazilian Portuguese, Russian, Simplified and
-  Traditional Chinese, Japanese and Korean.
+- **[WhiteoutFlakes+](#whiteoutflakes-viewer-and-editor)**: a model viewer and
+  editor for Windows, macOS and Linux.
+- **[Web viewer](#web-viewer)**: the library compiled to WebAssembly, running
+  in the browser on WebGPU.
+- **[3ds Max plugin and Model Explorer](#other-tools)**.
 
 ## Preview
 
@@ -89,35 +69,99 @@ runs a 3ds Max plugin and a web viewer.
 
 </details>
 
-## Supported games
+## The library
 
-| Game | Files | Materials | Animations | Physics | Effects | Edit Mode |
-| --- | --- | :-: | :-: | :-: | :-: | :-: |
-| Warcraft III (classic and Reforged) | `.mdx` `.mdl` `.blp` | ✓ | ✓ | — | ✓ | ✓ |
-| World of Warcraft | `.m2` `.wmo` `.skin` `.phys` `.blp` | ✓ | ✓ | ✓ | ✓ | Export only |
-| StarCraft II | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Heroes of the Storm | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Diablo III | `.acr` `.app` `.tex` | ✓ | ✓ | ✓ | ✓ | Export only |
-| Diablo II: Resurrected | unit `.json` `.model` `.texture` `.particles` | Partial | ✓ | Not yet | Partial | Export only |
+- **Faithful to each game.** Each game has its own render profile (pass order,
+  render targets, colour space, world scale) and shading model: Reforged's PBR
+  and PopcornFX effects, World of Warcraft's 12.1 zone lighting and buildings,
+  StarCraft II's materials and lens flares, Diablo III's bloom.
+- **Reads the games' own data.** Each file format has an adapter. CASC and MPQ
+  storage reads the files straight from an install.
+- **Animation, effects and physics.** Skinning and animation blending,
+  particles and ribbons, a PopcornFX runtime, and rigid-body and cloth
+  simulation.
+- **Host-agnostic.** The engine never sees a window or a graphics API's
+  handles: every backend sits behind one device interface. The host program
+  drives the camera, input and UI.
 
-- *Export only* means the model can be viewed and exported, but not edited.
-  Its export can then be edited.
-- Warcraft III has no physics of its own. The editor bakes a simulation into
-  animation keys, which the game plays.
-- Diablo II: Resurrected is new in 3.2.0. Its materials are close to the game's
+### Supported games
+
+| Game | Files | Materials | Animations | Physics | Effects |
+| --- | --- | :-: | :-: | :-: | :-: |
+| Warcraft III (classic and Reforged) | `.mdx` `.mdl` `.blp` | ✓ | ✓ | — | ✓ |
+| World of Warcraft | `.m2` `.wmo` `.skin` `.phys` `.blp` | ✓ | ✓ | ✓ | ✓ |
+| StarCraft II | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ |
+| Heroes of the Storm | `.m3` `.m3a` `.dds` | ✓ | ✓ | ✓ | ✓ |
+| Diablo III | `.acr` `.app` `.tex` | ✓ | ✓ | ✓ | ✓ |
+| Diablo II: Resurrected | unit `.json` `.model` `.texture` `.particles` | Partial | ✓ | Not yet | Partial |
+
+- Warcraft III has no physics of its own. The editor can bake a simulation
+  into animation keys, which the game plays.
+- Diablo II: Resurrected support is new. Its materials are close to the game's
   but do not use its own shader yet.
 - Diablo IV and Overwatch are planned.
 
-## Edit Mode
+### Using the library
+
+| Language | Package | Notes |
+| --- | --- | --- |
+| C++ | The `WhiteoutFlakesLib` CMake target | The public API is in [`include/whiteout/flakes/`](include/whiteout/flakes/). `Renderer` owns the scene, and an `ActorView` drives each loaded model. |
+| C | `whiteoutflakes_native` (`-DWDX_BUILD_C_BINDINGS=ON`) | A C ABI generated from the C++ headers, in [`bindings/c/`](bindings/c/). |
+| Rust | [`whiteoutflakes`](https://crates.io/crates/whiteoutflakes) on crates.io | Builds the engine from source with CMake. Covers Warcraft III models. |
+| JavaScript | [`whiteout-js-viewer`](https://www.npmjs.com/package/whiteout-js-viewer) on npm | The WebAssembly build behind a viewer API. See [Web viewer](#web-viewer). |
+
+### Platforms
+
+| Platform | Graphics backends | Toolchains |
+| --- | --- | --- |
+| Windows | Direct3D 12 (default), Direct3D 11, Vulkan | MSVC 2022 (primary), Clang 21 + Ninja, MinGW UCRT64 + Ninja |
+| macOS 13.3+ | Metal (default), Vulkan through MoltenVK | AppleClang 15, universal arm64 + x86_64 |
+| Linux | Vulkan | GCC 15 + Ninja |
+| Browser | WebGPU | Emscripten 4.0.10+ with emdawnwebgpu |
+
+The shaders are written in Slang and compiled for every backend. A prebuilt
+pack in [`prebuilt/shaders/`](prebuilt/shaders) lets a fresh clone render
+without the Slang toolchain.
+
+## WhiteoutFlakes+: viewer and editor
+
+WhiteoutFlakes+ is the library's desktop app, for Windows, macOS and Linux. It
+opens models straight from your game installs, then edits, converts and
+exports them.
+
+- **Reads your installs.** Games are found automatically and read from their
+  CASC or MPQ archives, which the Storage Explorer lets you browse. Loose files
+  open too.
+- **A full model editor.** Model, unwrap, rig, skin, animate with IK, and set
+  up materials, effects and physics. Every change can be undone.
+  See [Edit Mode](#edit-mode).
+- **Converts between games.** Export any model as a Warcraft III `.mdx` or a
+  StarCraft II / Heroes `.m3`. Its effects are rebuilt for the target, and its
+  physics is baked into keys for a game that has none.
+- **Publishes to maps.** *File ▸ Commit* puts a model and everything it uses
+  into a Warcraft III map or a StarCraft II map or mod.
+- **Exports for 3D printing.** The pose on screen becomes one closed solid, in
+  full colour or split into filaments.
+- **Works with AI agents.** A built-in MCP server lets Claude Code, Claude
+  Desktop, Cursor or VS Code edit the open model. Each call is one undo step.
+- **In 11 languages.** The interface and the guide are in English, Spanish,
+  German, French, Italian, Brazilian Portuguese, Russian, Simplified and
+  Traditional Chinese, Japanese and Korean.
+- **Updates itself.** On Windows, *Help ▸ Check for Updates* downloads the
+  newest release and installs it as the viewer closes, and can check at every
+  start. On macOS and Linux it opens the releases page.
+
+### Edit Mode
 
 *Edit Model* turns the open model into a document you can change. Every change
 is one step of *Undo*. The view is drawn from the document, so what you see is
 what gets saved.
 
 Edit Mode works on Warcraft III, StarCraft II and Heroes of the Storm models,
-on glTF, FBX and OBJ files, and on new models (*File ▸ New Model*). *Save*
-writes the editor's own `.wem` document. *Export* writes the file the game
-reads.
+on glTF, FBX and OBJ files, and on new models (*File ▸ New Model*). World of
+Warcraft, Diablo III and Diablo II: Resurrected models can be viewed and
+exported but not edited; the exported file can be. *Save* writes the editor's
+own `.wem` document. *Export* writes the file the game reads.
 
 <table>
   <tr>
@@ -153,10 +197,10 @@ reads.
 | **Workshop** | Does a whole job in one press: Anim Transfer, Anim Layers, Track Sets, Fracture, Soft Body, Reduce Keys, Reduce Bones, Scene Merger, Scene Rescaler, Extents and Portrait Maker. |
 
 *Help ▸ Guide* (<kbd>F1</kbd>) opens an illustrated guide with a chapter for
-each workspace and step-by-step tutorials. You can also
-[read it here](guide/markdown/edit-mode.md).
+each workspace and [step-by-step tutorials](guide/markdown/tutorials.md). You
+can also [read it here](guide/markdown/edit-mode.md).
 
-## Import and export
+### Import and export
 
 | Format | Open | Export |
 | --- | :-: | :-: |
@@ -184,16 +228,26 @@ each workspace and step-by-step tutorials. You can also
   `--export-m3`, `--export-gltf`, `--export-fbx`, `--export-obj`,
   `--commit-mdx`, `--commit-m3`, and more.
 
+## Web viewer
+
+The web viewer is the library compiled to WebAssembly, drawing through WebGPU
+in Chromium 113+ or a recent Firefox or Safari. It opens Warcraft III,
+StarCraft II, Heroes of the Storm and World of Warcraft models, and Reforged
+PopcornFX effects on their own. Assets come from a local folder or from Hive
+Workshop's CASC mirror.
+
+- [`whiteout-js-viewer`](packages/whiteout-js-viewer/) is the npm package for
+  your own pages: a viewer API and an optional ready-made UI.
+- [`tools/web_viewer/`](tools/web_viewer/) is the demo page.
+
+The [build steps](#building-from-source) are below.
+
 ## Other tools
 
 - **[3ds Max plugin](tools/max_plugin/)**: the renderer inside 3ds Max, next to
   the modeller, with materials that reload as you change them.
-- **[Web viewer](tools/web_viewer/)**: a WebGPU build that runs in the browser,
-  with assets from a local folder or Hive Workshop's CASC mirror.
 - **[Model Explorer](tools/model_explorer/)**: a storage browser that shows a
   live thumbnail of every model.
-- **[Bindings](bindings/)**: a C ABI and Rust crates for embedding the
-  renderer in other programs.
 
 ## Building from source
 
@@ -232,19 +286,6 @@ emcmake cmake -S . -B build-web -G Ninja
 cmake --build build-web --target wf_web
 python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:8080
 ```
-
-### Platforms
-
-| Platform | Graphics backends | Toolchains |
-| --- | --- | --- |
-| Windows | Direct3D 12 (default), Direct3D 11, Vulkan | MSVC 2022 (primary), Clang 21 + Ninja, MinGW UCRT64 + Ninja |
-| macOS 13.3+ | Metal (default), Vulkan through MoltenVK | AppleClang 15, universal arm64 + x86_64 |
-| Linux | Vulkan | GCC 15 + Ninja |
-| Browser | WebGPU | Emscripten 4.0.10+ with emdawnwebgpu |
-
-The shaders are written in Slang and compiled for every backend. A prebuilt
-pack in [`prebuilt/shaders/`](prebuilt/shaders) lets a fresh clone render
-without the Slang toolchain.
 
 <details>
 <summary><b>CMake options</b></summary>
@@ -301,15 +342,17 @@ ctest --test-dir build --build-config Release --output-on-failure
 ### Project layout
 
 ```
-src/gfx/        Graphics interface and its D3D11, D3D12, Vulkan, Metal and WebGPU backends
-src/io/         Format adapters, image loaders, CASC/MPQ storage
-src/renderer/   The engine: pipeline, scene, particles, physics, one profile per game
-tools/          The app (editor/), Model Explorer, 3ds Max plugin, web viewer
-bindings/       C ABI and Rust crates
-tests/          Catch2 tests for the headless engine
-guide/          The user guide's sources (built by scripts/guide.py)
-prebuilt/       Prebuilt shader pack
-externals/      Submodules: WhiteoutLib, Wc3Shaders, GLFW, Dear ImGui, cubeb, Tracy, ...
+include/whiteout/flakes/   The library's public C++ API
+src/gfx/                   Graphics interface and its D3D11, D3D12, Vulkan, Metal and WebGPU backends
+src/io/                    Format adapters, image loaders, CASC/MPQ storage
+src/renderer/              The engine: pipeline, scene, particles, physics, one profile per game
+bindings/                  C ABI and Rust crates
+packages/                  The web viewer's npm package
+tools/                     The editor app (editor/), web viewer demo, 3ds Max plugin, Model Explorer
+tests/                     Catch2 tests for the headless engine
+guide/                     The user guide's sources (built by scripts/guide.py)
+prebuilt/                  Prebuilt shader pack
+externals/                 Submodules: WhiteoutLib, Wc3Shaders, GLFW, Dear ImGui, cubeb, Tracy, ...
 ```
 
 To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).
