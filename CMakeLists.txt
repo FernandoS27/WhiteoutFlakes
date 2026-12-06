@@ -3627,7 +3627,7 @@ add_dependencies(WhiteoutFlakesStandalone WhiteoutFlakesEmbedded)
 # `git describe` from then on (resources/version_header.cmake). Stamped on
 # every build rather than at configure, where it would be a commit behind
 # after the next commit.
-set(WDX_VIEWER_VERSION "3.0.0")
+set(WDX_VIEWER_VERSION "3.2.0")
 find_package(Git QUIET)
 set(WDX_VERSION_H "${EMBED_OUT_DIR}/wdx_version.h")
 add_custom_target(WhiteoutFlakesVersion

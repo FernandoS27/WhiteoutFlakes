@@ -36,7 +36,7 @@ namespace whiteout::flakes {
 namespace {
 
 // Help's invitation to the Whiteout Discord server.
-constexpr const char* kDiscordInvite = "https://discord.gg/yuKqvVVQh";
+constexpr const char* kDiscordInvite = "https://discord.gg/4cvEDPMGn3";
 
 } // namespace
 
