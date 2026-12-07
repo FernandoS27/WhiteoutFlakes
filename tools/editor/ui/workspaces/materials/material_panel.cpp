@@ -253,7 +253,7 @@ void MaterialPanel::CastHover(edit::EditSession& session, const renderer::model:
     // and a geoset its alpha hides at this time is neither hit nor lit.
     edit::PoseTime when = ctx_.app.Edit().ActorTime(state, actor);
     if (actor.restPose)
-        when = edit::PoseTime{.globals = false};
+        when = edit::PoseTime{.globals = false, .bind = true};
     std::vector<std::vector<const wem::AnimChannel*>> alphas(model.meshes.size());
     for (u32 m = 0; m < model.meshes.size(); ++m)
         alphas[m].assign(model.meshes[m].sections.size(), nullptr);

@@ -53,6 +53,7 @@ public:
             // At rest, as `PoseRepose` reads it: no global loop plays.
             edit::PoseTime rest;
             rest.globals = false;
+            rest.bind = true;
             feed.pose = edit::PoseNodes(document, model, rest, deltas);
         }
         return true;

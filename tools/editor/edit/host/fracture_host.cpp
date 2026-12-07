@@ -531,6 +531,7 @@ bool EditService::FeedFracture(DocumentState& state, renderer::model::Actor& act
     } else {
         edit::PoseTime rest;
         rest.globals = false;
+        rest.bind = true;
         pose = edit::PoseNodes(display, draft.model, rest, deltas);
     }
     // An `.m3` actor's rigid stage waits here, so the pieces' bones are fed too.

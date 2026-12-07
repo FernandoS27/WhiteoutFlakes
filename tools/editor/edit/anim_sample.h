@@ -71,6 +71,10 @@ struct PoseTime {
     /// Blocking (EDIT_MODE_ANIMATION_NEXT_PLAN.md T2): every node transform
     /// holds its key before, so the timeline plays pose to pose.
     bool held = false;
+    /// The nodes stand at their bind, as the actor's rest pose draws them, and
+    /// not where an unkeyed StarCraft II bone plays (`wem::Animator::standAtBind`).
+    /// For a rest the stages run on.
+    bool bind = false;
 };
 
 /// Whether @p when reads a global loop's end at its end (@ref PoseTime::holdLoopEnds).

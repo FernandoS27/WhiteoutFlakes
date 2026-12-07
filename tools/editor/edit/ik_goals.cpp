@@ -310,6 +310,23 @@ std::vector<u32> WrittenInOrder(const wem::NodeTree& tree, std::span<const wem::
     return out;
 }
 
+/// @p node keyed at @p when so its frame turns as @p staged's does; one
+/// turned so already keeps its keys unless @p pin keys it where it is. Under an
+/// unevenly scaled parent an explicit rig's key falls short of the turn (as the
+/// stages' turns do), so it is keyed again from where it landed until it reads
+/// the staged turn.
+void KeyTurnOnto(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
+                 const NodePose& staged, bool pin) {
+    const bool pivot = document.models[model].nodes.rig == wem::RigConvention::PivotRelative;
+    for (int pass = 0; pass < (pivot ? 1 : 6); ++pass) {
+        const NodePose now = PoseNodes(document, model, when);
+        const Quaternion turn = (TurnOf(staged.frame[node]) * TurnOf(now.frame[node]).inverse()).normalized();
+        if (!(pin && pass == 0) && std::sqrt(turn.x * turn.x + turn.y * turn.y + turn.z * turn.z) < 5e-6f)
+            return;
+        KeyTurn(document, model, clip, node, when, now, TurnAboutPoint(turn, OriginOf(now.frame[node])));
+    }
+}
+
 /// Every node @p stages write (`IkWrittenNodes`: the chain and the twist
 /// bones its solve turns) keyed at @p ms with the turn @p staged gives it,
 /// parents first, each measured from where the keys before it left it. The
@@ -317,11 +334,8 @@ std::vector<u32> WrittenInOrder(const wem::NodeTree& tree, std::span<const wem::
 void KeyChain(wem::Document& document, u32 model, u32 clip, std::span<const wem::PoseStage> stages, u32 ms,
               const NodePose& staged) {
     const PoseTime when = At(clip, ms);
-    for (const u32 node : WrittenInOrder(document.models[model].nodes, stages)) {
-        const NodePose now = PoseNodes(document, model, when);
-        const Quaternion turn = TurnOf(staged.frame[node]) * TurnOf(now.frame[node]).inverse();
-        KeyTurn(document, model, clip, node, when, now, TurnAboutPoint(turn.normalized(), OriginOf(now.frame[node])));
-    }
+    for (const u32 node : WrittenInOrder(document.models[model].nodes, stages))
+        KeyTurnOnto(document, model, clip, node, when, staged, true);
 }
 
 /// How far a point a tenth of the bone's length off it moves when its frame
@@ -632,14 +646,8 @@ void KeyIkChainAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 m
         return;
     const wem::PoseStage copy = *found;
     const PoseTime when = At(clip, ms);
-    for (const u32 node : WrittenInOrder(document.models[model].nodes, std::span<const wem::PoseStage>(&copy, 1))) {
-        const NodePose now = PoseNodes(document, model, when);
-        const Quaternion turn = (TurnOf(staged.frame[node]) * TurnOf(now.frame[node]).inverse()).normalized();
-        // Turned so already: its keys stay as they are.
-        if (std::sqrt(turn.x * turn.x + turn.y * turn.y + turn.z * turn.z) < 5e-6f)
-            continue;
-        KeyTurn(document, model, clip, node, when, now, TurnAboutPoint(turn, OriginOf(now.frame[node])));
-    }
+    for (const u32 node : WrittenInOrder(document.models[model].nodes, std::span<const wem::PoseStage>(&copy, 1)))
+        KeyTurnOnto(document, model, clip, node, when, staged, false);
 }
 
 void KeyIkControlsAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const NodePose& shown) {

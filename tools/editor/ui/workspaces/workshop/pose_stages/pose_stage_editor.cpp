@@ -14,6 +14,7 @@
 #include "ui/ui_context.h"
 
 #include <whiteout/models/wem/anim/ik_kinds.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/nodes/presence.h>
 
 #include <imgui.h>
@@ -132,7 +133,9 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     ImGui::SeparatorText(T("stages.list"));
     if (stages.empty())
         Note("stages.none");
-    for (u32 i = 0; i < stages.size(); ++i) {
+    // As they run, which puts a stage after the ones that move what it reads.
+    for (const std::size_t at : wem::StageRunOrder(document.models[model])) {
+        const u32 i = static_cast<u32>(at);
         char label[256];
         std::snprintf(label, sizeof(label), "%s  (%s)##stage%u", stages[i].name.c_str(), T(KindKey(stages[i].kind)),
                       stages[i].id);

@@ -3106,6 +3106,7 @@ void NodeOverlay::PoseReposePreview(edit::EditSession* session) {
         return;
     edit::PoseTime rest;
     rest.globals = false;
+    rest.bind = true;
     edit::NodePose posed = edit::PoseNodes(document, model, rest, deltas);
     if (!posed.skin.empty())
         reposePose_ = std::move(posed);

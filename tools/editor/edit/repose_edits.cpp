@@ -91,6 +91,7 @@ NodePose PoseRepose(const wem::Document& document, u32 model) {
     // of every node it keys, a press that no gesture asked for.
     PoseTime rest;
     rest.globals = false;
+    rest.bind = true;
     return PoseNodes(document, model, rest, TestPoseDeltas(owner, ReposeSlotOf(owner)));
 }
 

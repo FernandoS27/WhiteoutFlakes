@@ -248,6 +248,8 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     mix.holdLoopEnds = mix.holdLoopEnds || HoldsLoopEnds(document, model, when);
     wem::Pose sampled;
     animator.sample(mix, sampled, true);
+    if (when.bind)
+        animator.standAtBind(sampled);
     const u32 count = document.models[model].nodes.size();
 
     // The hand moves, on top of the animation and before anything composes: a

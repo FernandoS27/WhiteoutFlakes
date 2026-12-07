@@ -159,6 +159,7 @@ void EditService::TickPhysicsPreview(DocumentState& state, f32 dt) {
         if (impl_->physics->preview.rest.frame.empty() && edit::Constrained(document, model)) {
             edit::PoseTime rest;
             rest.globals = false;
+            rest.bind = true;
             impl_->physics->preview.rest = edit::PoseNodes(document, model, rest);
         }
         return;
