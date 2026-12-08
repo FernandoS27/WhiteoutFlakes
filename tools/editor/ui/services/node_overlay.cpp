@@ -3112,6 +3112,48 @@ void NodeOverlay::PoseReposePreview(edit::EditSession* session) {
         reposePose_ = std::move(posed);
 }
 
+bool NodeOverlay::RunShapeHandles(ImDrawList* dl, edit::EditSession& session, bool blocked, bool gizmoOwns) {
+    // At rest only: Animations keys a pose, and Reposing poses one.
+    if (animating_ || Reposing(session) || ReposeComparing()) {
+        shapes_.Cancel(&session);
+        return false;
+    }
+    const u32 primary = session.Selection().Primary();
+    bodyFrames_.resize(shapeFrames_.size());
+    for (usize i = 0; i < shapeFrames_.size(); ++i) {
+        const edit::NodeShapeFrame& from = shapeFrames_[i];
+        edit::BodyFrame& to = bodyFrames_[i];
+        to.frame = from.frame;
+        to.unit = from.unit;
+        to.pixel = from.pixel;
+        // A frozen node is out of the way: drawn, never sized.
+        to.drawn = from.visible && !(i == primary && from.frozen);
+        to.placement = from.placement;
+    }
+    const edit::TransformOptions& steps = session.Gizmo();
+    ShapeHandlesTool::Frame frame;
+    frame.session = &session;
+    frame.camera = &camera_;
+    frame.frames = bodyFrames_;
+    frame.gizmo = gizmoPrint_ ? &*gizmoPrint_ : nullptr;
+    frame.offered = !blocked && !gizmoOwns && drag_ == Drag::None;
+    frame.snap = steps.snapTranslate != ImGui::GetIO().KeyCtrl;
+    frame.step = steps.translateStep;
+    return shapes_.Run(dl, frame);
+}
+
+void NodeOverlay::SettleShapeDrag(const edit::EditSession* session, bool inNodes) {
+    if (!shapes_.Dragging() || (inNodes && session && session->Serial() == shapes_.Serial()))
+        return;
+    // Back to the press in the buffer it was made in, wherever the tabs are now.
+    edit::EditSession* pressedIn = nullptr;
+    DocumentManager& documents = ctx_.app.Documents();
+    for (i32 i = 0; i < documents.Count(); ++i)
+        if (Document* doc = documents.At(i); doc->state.edit && doc->state.edit->Serial() == shapes_.Serial())
+            pressedIn = doc->state.edit.get();
+    shapes_.Cancel(pressedIn);
+}
+
 void NodeOverlay::Build() {
     gizmoPrint_.reset();
     ViewerApp& app = ctx_.app;
@@ -3123,14 +3165,15 @@ void NodeOverlay::Build() {
     // A gesture outlives nothing it was pressed in: another tab come up under
     // the held button, the section disarmed, the workspace or the mode left.
     // Back to the press, in its own document, before anything else reads it.
-    if (reposeDragging_ && (!session || session->Serial() != reposeSerial_ || state.mode != ViewerMode::Edit ||
-                            state.workspace != Workspace::Nodes || !Reposing(*session))) {
+    const bool inNodes = state.mode == ViewerMode::Edit && state.workspace == Workspace::Nodes;
+    if (reposeDragging_ && (!session || session->Serial() != reposeSerial_ || !inNodes || !Reposing(*session))) {
         CancelReposeDrag();
         drag_ = Drag::None;
         tools::ResetGizmo(tools::GizmoOwner::Nodes);
     }
 
     PoseReposePreview(session);
+    SettleShapeDrag(session, inNodes);
 
     // A Tween likewise: back to its press in its own document.
     if (tween_.active && (!session || session->Serial() != tween_.serial || state.mode != ViewerMode::Edit ||
@@ -3351,8 +3394,8 @@ void NodeOverlay::Build() {
     const bool gizmoOwns = animating_                  ? RunKeyGizmo(dl, *tree, *session, blocked)
                            : Reposing(*session)         ? RunReposeGizmo(dl, *tree, *session, blocked)
                            : ReposeComparing()         ? false
-                                                       : RunGizmo(dl, *tree, *session, blocked);
-    const bool handleOwns = hotHandle_ >= 0 && drag_ == Drag::None;
+                                                       : RunGizmo(dl, *tree, *session, blocked || shapes_.Dragging());
+    const bool handleOwns = (hotHandle_ >= 0 || RunShapeHandles(dl, *session, blocked, gizmoOwns)) && drag_ == Drag::None;
     RunLimbHandles(dl, *session);
     if (handleOwns)
         hovered_ = kNoNode;

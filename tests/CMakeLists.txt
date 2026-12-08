@@ -267,6 +267,10 @@ wdx_add_edit_test(bone_display_test bone_display_test.cpp)
 # (export/pose_stage_physics); so is the profile masks' below.
 target_link_libraries(node_shapes_test PRIVATE WhiteoutFlakesConvert)
 target_link_libraries(bone_display_test PRIVATE WhiteoutFlakesConvert)
+# RIGGING §10: where each size handle stands on the drawn body, and what a
+# drag along it writes.
+wdx_add_edit_test(shape_handles_test shape_handles_test.cpp)
+target_link_libraries(shape_handles_test PRIVATE WhiteoutFlakesConvert)
 # G11 — the Materials workspace (EDIT_MODE_MATERIALS_DESIGN.md §14): make, copy,
 # name and delete materials and textures, each undone to byte-identical
 # reflection, and every value read back where the exporter writes it.
@@ -721,7 +725,7 @@ wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
                    node_commands_test node_copy_test node_clipboard_test facefx_archive_test
-                   node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test
+                   node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test shape_handles_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test
                    anim_sample_test anim_mdx_roundtrip_test anim_clip_test anim_key_test anim_transfer_test track_set_edits_test scene_tools_test merge_plan_test portrait_test camera_animate_test profile_mask_test effect_stage_test effect_gizmo_test sc2_effect_fields_test

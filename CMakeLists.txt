@@ -2779,6 +2779,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/node_emphasis.cpp
     tools/editor/edit/node_pick.cpp
     tools/editor/edit/node_shapes.cpp
+    # A body's own geometry, which its drawing and its size handles share.
+    tools/editor/edit/node_body.cpp
+    # The handles a node's body is sized by (EDIT_MODE_RIGGING_DESIGN.md §10).
+    tools/editor/edit/shape_handles.cpp
     tools/editor/edit/node_filter.cpp
     tools/editor/edit/event_objects.cpp
     tools/editor/edit/sc2_events.cpp
@@ -3070,6 +3074,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_event_form.cpp
     tools/editor/ui/services/node_visibility_guide.cpp
     tools/editor/ui/services/node_constraints.cpp
+    # The IK section, which the Animations panel and the Nodes Edit tab share.
+    tools/editor/ui/services/ik_section.cpp
+    # The Nodes view's size handles, beside the transform gizmo.
+    tools/editor/ui/services/shape_handles_tool.cpp
     tools/editor/ui/workspaces/materials/material_panel.cpp
     tools/editor/ui/workspaces/materials/material_forms.cpp
     tools/editor/ui/workspaces/materials/material_forms_layer.cpp

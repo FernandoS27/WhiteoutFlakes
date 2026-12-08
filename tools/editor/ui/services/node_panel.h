@@ -10,8 +10,9 @@
 //     in the view (ui/services/node_create_tool.h). No selection needed, so a model
 //     with nothing selected is not a dead panel.
 //   * **Edit** — the base values of the one selected node: its name, its rest
-//     transform, its flags, its per-kind payload and the constraints that
-//     drive it (ui/services/node_constraints.cpp). Exactly one node, because
+//     transform, its flags, its per-kind payload, the constraints that drive
+//     it (ui/services/node_constraints.cpp) and its IK set up
+//     (ui/services/ik_section.h). Exactly one node, because
 //     "set this field on eleven nodes of four different kinds" is a different
 //     feature with a different form, and pretending otherwise is how a panel
 //     ends up writing a Light's falloff onto a Bone.
@@ -60,6 +61,7 @@ namespace whiteout::flakes {
 
 class NodeOverlay;
 class CurveEditor;
+class IkSection;
 struct UiContext;
 
 /// The i18n key naming a node of @p kind, as the inspector's header shows it.
@@ -251,6 +253,9 @@ private:
     /// top of the hierarchy, green at its ends, until changed.
     u32 gradientFrom_ = 0xFFFF8040u;
     u32 gradientTo_ = 0xFF80E060u;
+
+    /// The Edit tab's IK section: the Animations panel's, set up only.
+    std::unique_ptr<IkSection> ik_;
 
     // ---- A file being browsed for (node_payload_forms.cpp) ----
     /// The Browse buttons: a file from disk, relative to the model's folder,

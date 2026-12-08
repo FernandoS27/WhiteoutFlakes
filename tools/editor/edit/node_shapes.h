@@ -19,6 +19,7 @@
 // ============================================================================
 
 #include "edit/edit_session.h"
+#include "edit/node_body.h"
 #include "edit/node_emphasis.h"
 #include "renderer/scene_overlay.h"
 #include "whiteout/flakes/types.h"
@@ -171,23 +172,6 @@ std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, cons
 /// rectangles) where @p frame stands the node; none for another kind. Framing
 /// takes them in: a projector is its volume, not a point inside it.
 std::vector<Vector3f> ProjectorCorners(const wem::Node& node, const Matrix44f& frame);
-
-/// Half the width of the fin drawn for a bone @p length long, at a node whose
-/// marker unit is @p unit. Exposed because the PICKER needs it too: a bone that
-/// is drawn twenty pixels wide and clickable within five is a bone that does
-/// not respond where it looks like it should.
-f32 BoneFinWidth(f32 length, f32 unit);
-
-/// How large one model unit is in @p frame's space: the mean length of its
-/// three axes, so a body sized in model units follows the view's scale and
-/// the node's own.
-f32 FrameScale(const Matrix44f& frame);
-
-/// Half the width @p node's bone body is drawn at, in the frames' space: its
-/// own width (EDIT_MODE_RIGGING_DESIGN.md §2) times @p scale, never under a
-/// pixel (@p pixel, the world size of one); from its @p length as
-/// `BoneFinWidth` has it where it has none. The picker reads it too.
-f32 BoneBodyWidth(const wem::Node& node, f32 length, f32 unit, f32 scale, f32 pixel);
 
 /// The kind's colour, packed the way `IM_COL32` packs one (0xAABBGGRR), so the
 /// 3D body and the label beside it cannot drift apart. A node given a colour

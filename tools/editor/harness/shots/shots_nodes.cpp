@@ -14,13 +14,17 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/edit_units.h"
 #include "edit/effect_edits.h"
+#include "edit/ik_goals.h"
 #include "edit/node_commands.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
 #include "edit/node_filter.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/profile_mask.h"
 #include "edit/repose_ik.h"
+#include "localization.h"
 #include "renderer/camera.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
@@ -30,6 +34,9 @@
 #include "ui/services/node_wheel.h"
 #include "ui/workspaces/nodes/nodes_workspace.h"
 #include "whiteout/flakes/util/path_utf8.h"
+
+#include <whiteout/models/wem/anim/ik_kinds.h>
+#include <whiteout/models/wem/rigging/limbs.h>
 
 #include <imgui.h>
 
@@ -54,6 +61,137 @@ NodesWorkspace& NodesOf(const shots::ShotHost& host) {
     return static_cast<NodesWorkspace&>(host.Module(Workspace::Nodes));
 }
 
+// EDIT_MODE_RIGGING_DESIGN.md: Rigging on and a bone selected, its
+// Bone display section up: the bone named by WDX_NODE, else the first
+// that stands on its own (§3), else the first bone.
+// `-many` with every bone selected, and `edit-nodes-solid` the same
+// bone with Solid Bones on (§9).
+bool OpenBoneDisplay(edit::EditSession& session, std::string_view panel) {
+    session.Gizmo().rigging = true;
+    session.View().solidBones = panel == "edit-nodes-solid";
+    const wem::NodeTree& tree = *session.Nodes();
+    if (panel == "edit-nodes-display-many") {
+        std::vector<u32> bones;
+        for (u32 i = 0; i < tree.size(); ++i)
+            if (tree.nodes[i].kind == wem::NodeKind::Bone)
+                bones.push_back(i);
+        if (bones.size() < 2)
+            return false;
+        session.Selection().SetAll(bones);
+        std::fprintf(stderr, "[uishot] edit-nodes-display-many: %zu bones\n", bones.size());
+        return true;
+    }
+    const char* named = std::getenv("WDX_NODE");
+    u32 pick = wem::kInvalidNode;
+    for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+        if (named && *named && tree.nodes[i].name == named)
+            pick = i;
+    for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+        if (tree.nodes[i].kind == wem::NodeKind::Bone && !tree.nodes[i].display.linked &&
+            tree.nodes[i].display.tip.length_squared() > 0.0f)
+            pick = i;
+    for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+        if (tree.nodes[i].kind == wem::NodeKind::Bone)
+            pick = i;
+    if (pick == wem::kInvalidNode)
+        return false;
+    session.Selection().Set(pick);
+    std::fprintf(stderr, "[uishot] edit-nodes-display: %s\n", tree.nodes[pick].name.c_str());
+    return true;
+}
+
+// The Edit tab's IK section (EDIT_MODE_LIMB_IK_DESIGN.md §5): IK added
+// on the first leg's End the rig names, as its Add IK button adds it,
+// the End selected; `-goal` its goal instead, drawn as a sphere a
+// twentieth of the rig tall in a colour of its own.
+bool OpenIk(edit::EditSession& session, std::string_view panel) {
+    wem::Document& owner = session.Document();
+    const u32 model = session.ModelIndex();
+    for (u32 n = 0; n < owner.models[model].nodes.size(); ++n) {
+        const wem::NodeTree& tree = owner.models[model].nodes;
+        const wem::NodeRig& rig = tree.nodes[n].rig;
+        if (rig.limb != wem::RigLimb::Leg || rig.role != wem::RigRole::End || !wem::LimbOf(tree, n))
+            continue;
+        if (!session.Commit(edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
+            return false;
+        const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
+        if (made.empty())
+            return false;
+        if (panel == "edit-nodes-ik") {
+            session.Selection().Set(n);
+            return true;
+        }
+        wem::NodeTree& now = owner.models[model].nodes;
+        const u32 goal = wem::IkGoalOf(now, owner.models[model].poseStages[made.front()]);
+        if (goal >= now.size())
+            return false;
+        wem::NodeDisplay& display = now.nodes[goal].display;
+        display.helper.shape = wem::HelperShape::Sphere;
+        display.helper.width = edit::RigHeight(now) * 0.05f;
+        display.color = 0xFF40B4FFu;
+        display.source = wem::DisplaySource::You;
+        session.Selection().Set(goal);
+        std::fprintf(stderr, "[uishot] edit-nodes-ik-goal: %s\n", now.nodes[goal].name.c_str());
+        return true;
+    }
+    return false;
+}
+
+// RIGGING §8: every helper in a gizmo of its own, in turn through the
+// shapes from WDX_HELPER_SHAPE's (0 Box to 6 Diamond), every other one
+// in an own colour and each WDX_HELPER_WIDTH model units wide when
+// given; the one WDX_NODE names, else the first, selected with its
+// Helper display section up.
+bool OpenHelpers(edit::EditSession& session) {
+    wem::NodeTree& tree = *session.Nodes();
+    const char* named = std::getenv("WDX_NODE");
+    const char* first = std::getenv("WDX_HELPER_SHAPE");
+    const char* width = std::getenv("WDX_HELPER_WIDTH");
+    u32 pick = wem::kInvalidNode;
+    u32 helpers = first && *first ? static_cast<u32>(std::atoi(first)) : 0u;
+    for (u32 i = 0; i < tree.size(); ++i) {
+        if (tree.nodes[i].kind != wem::NodeKind::Helper)
+            continue;
+        wem::NodeDisplay& display = tree.nodes[i].display;
+        display.helper.shape = static_cast<wem::HelperShape>(helpers % 7);
+        if (width && *width)
+            display.helper.width = static_cast<f32>(std::atof(width));
+        if (helpers % 2 == 1)
+            display.color = 0xFF40B4FFu;
+        ++helpers;
+        if (pick == wem::kInvalidNode || (named && *named && tree.nodes[i].name == named))
+            pick = i;
+    }
+    if (pick == wem::kInvalidNode)
+        return false;
+    session.Selection().Set(pick);
+    std::fprintf(stderr, "[uishot] edit-nodes-helpers: %s\n", tree.nodes[pick].name.c_str());
+    return true;
+}
+
+// RIGGING §10: the size handles of the node WDX_NODE names, else of the
+// first helper, drawn as a box a fifth of the rig tall.
+bool OpenHandles(edit::EditSession& session) {
+    wem::NodeTree& tree = *session.Nodes();
+    const char* named = std::getenv("WDX_NODE");
+    const bool byName = named && *named;
+    u32 pick = wem::kInvalidNode;
+    for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
+        if (byName ? tree.nodes[i].name == named : tree.nodes[i].kind == wem::NodeKind::Helper)
+            pick = i;
+    if (pick == wem::kInvalidNode)
+        return false;
+    if (!byName) {
+        wem::NodeDisplay& display = tree.nodes[pick].display;
+        display.helper.shape = wem::HelperShape::Box;
+        display.helper.width = edit::RigHeight(tree) * 0.2f;
+        display.source = wem::DisplaySource::You;
+    }
+    session.Selection().Set(pick);
+    std::fprintf(stderr, "[uishot] edit-nodes-handles: %s\n", tree.nodes[pick].name.c_str());
+    return true;
+}
+
 } // namespace
 
 // Edit Mode: enter it, then put the workspace in the state the shot wants.
@@ -63,8 +201,7 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
     ViewerApp& app = host.app;
     NodesWorkspace& ws = NodesOf(host);
     if (panel == "edit-nodes" || panel == "edit-nodes-selected" || panel == "edit-nodes-xray" ||
-        panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
-        panel.rfind("edit-nodes-shape", 0) == 0 ||
+        panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" || panel.rfind("edit-nodes-shape", 0) == 0 ||
         panel == "edit-nodes-collision" || panel == "edit-nodes-list" ||
         panel == "edit-nodes-create" || panel == "edit-nodes-camera" ||
         panel == "edit-nodes-wheel" || panel == "edit-nodes-wheel-empty" || panel == "edit-nodes-switch-space" ||
@@ -76,12 +213,12 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         panel == "edit-nodes-repose-fit" || panel == "edit-nodes-repose-free-move" ||
         panel == "edit-nodes-repose-apply" || panel == "edit-nodes-repose-clip" ||
         panel == "edit-nodes-constraint" || panel == "edit-nodes-gizmos" || panel == "edit-nodes-kinds" ||
-        panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" ||
+        panel == "edit-nodes-facefx" || panel == "edit-nodes-facefx-pick" || panel == "edit-nodes-handles" ||
         panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list" ||
         panel == "edit-nodes-display" || panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
         panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align" || panel == "edit-nodes-bind" ||
-        panel == "edit-nodes-display-many" || panel == "edit-nodes-solid") {
+        panel == "edit-nodes-display-many" || panel == "edit-nodes-solid" || panel.rfind("edit-nodes-ik", 0) == 0) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -107,14 +244,13 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         if (panel == "edit-nodes-bind")
             session->View().depth = edit::SkeletonDepth::Always;
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
-                             panel.rfind("edit-nodes-shape", 0) == 0 ||
-                             panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
-                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-display", 0) == 0 ||
-                             panel == "edit-nodes-solid" ||
+                             panel.rfind("edit-nodes-shape", 0) == 0 || panel == "edit-nodes-collision" ||
+                             panel == "edit-nodes-constraint" || panel == "edit-nodes-mask" ||
+                             panel.rfind("edit-nodes-display", 0) == 0 || panel == "edit-nodes-solid" ||
                              panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
-                             panel == "edit-nodes-lookat" ||
-                             panel.rfind("edit-nodes-facefx", 0) == 0 ||
-                             panel.rfind("edit-nodes-event", 0) == 0;
+                             panel == "edit-nodes-lookat" || panel.rfind("edit-nodes-facefx", 0) == 0 ||
+                             panel.rfind("edit-nodes-event", 0) == 0 || panel.rfind("edit-nodes-ik", 0) == 0 ||
+                             panel == "edit-nodes-handles";
         const bool posing = panel.rfind("edit-nodes-repose", 0) == 0;
         ws.nodeInspector_.SelectTabForShot(posing ? 2 : editTab ? 1 : 0);
         if (posing) {
@@ -142,44 +278,8 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         }
         if (panel == "edit-nodes-constraint")
             return ConstrainForShot(*session);
-        // EDIT_MODE_RIGGING_DESIGN.md: Rigging on and a bone selected, its
-        // Bone display section up: the bone named by WDX_NODE, else the first
-        // that stands on its own (§3), else the first bone.
-        // `-many` with every bone selected, and `edit-nodes-solid` the same
-        // bone with Solid Bones on (§9).
-        if (panel == "edit-nodes-display" || panel == "edit-nodes-solid" || panel == "edit-nodes-display-many") {
-            session->Gizmo().rigging = true;
-            session->View().solidBones = panel == "edit-nodes-solid";
-            const wem::NodeTree& tree = *session->Nodes();
-            if (panel == "edit-nodes-display-many") {
-                std::vector<u32> bones;
-                for (u32 i = 0; i < tree.size(); ++i)
-                    if (tree.nodes[i].kind == wem::NodeKind::Bone)
-                        bones.push_back(i);
-                if (bones.size() < 2)
-                    return false;
-                session->Selection().SetAll(bones);
-                std::fprintf(stderr, "[uishot] edit-nodes-display-many: %zu bones\n", bones.size());
-                return true;
-            }
-            const char* named = std::getenv("WDX_NODE");
-            u32 pick = wem::kInvalidNode;
-            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
-                if (named && *named && tree.nodes[i].name == named)
-                    pick = i;
-            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
-                if (tree.nodes[i].kind == wem::NodeKind::Bone && !tree.nodes[i].display.linked &&
-                    tree.nodes[i].display.tip.length_squared() > 0.0f)
-                    pick = i;
-            for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
-                if (tree.nodes[i].kind == wem::NodeKind::Bone)
-                    pick = i;
-            if (pick == wem::kInvalidNode)
-                return false;
-            session->Selection().Set(pick);
-            std::fprintf(stderr, "[uishot] edit-nodes-display: %s\n", tree.nodes[pick].name.c_str());
-            return true;
-        }
+        if (panel == "edit-nodes-display" || panel == "edit-nodes-solid" || panel == "edit-nodes-display-many")
+            return OpenBoneDisplay(*session, panel);
         // EDIT_MODE_BIND_ORIENTATION_PLAN.md BO5/BO6: Rigging on and Rotate, so
         // the gizmo is Orient's, in Local space so its rings are the frame's,
         // the hand around it framed. `-orient` a finger bone (WDX_NODE, else
@@ -238,37 +338,12 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
                          tree.nodes[pick].name.c_str());
             return true;
         }
-        // RIGGING §8: every helper in a gizmo of its own, in turn through the
-        // shapes from WDX_HELPER_SHAPE's (0 Box to 6 Diamond), every other one
-        // in an own colour and each WDX_HELPER_WIDTH model units wide when
-        // given; the one WDX_NODE names, else the first, selected with its
-        // Helper display section up.
-        if (panel == "edit-nodes-helpers") {
-            wem::NodeTree& tree = *session->Nodes();
-            const char* named = std::getenv("WDX_NODE");
-            const char* first = std::getenv("WDX_HELPER_SHAPE");
-            const char* width = std::getenv("WDX_HELPER_WIDTH");
-            u32 pick = wem::kInvalidNode;
-            u32 helpers = first && *first ? static_cast<u32>(std::atoi(first)) : 0u;
-            for (u32 i = 0; i < tree.size(); ++i) {
-                if (tree.nodes[i].kind != wem::NodeKind::Helper)
-                    continue;
-                wem::NodeDisplay& display = tree.nodes[i].display;
-                display.helper.shape = static_cast<wem::HelperShape>(helpers % 7);
-                if (width && *width)
-                    display.helper.width = static_cast<f32>(std::atof(width));
-                if (helpers % 2 == 1)
-                    display.color = 0xFF40B4FFu;
-                ++helpers;
-                if (pick == wem::kInvalidNode || (named && *named && tree.nodes[i].name == named))
-                    pick = i;
-            }
-            if (pick == wem::kInvalidNode)
-                return false;
-            session->Selection().Set(pick);
-            std::fprintf(stderr, "[uishot] edit-nodes-helpers: %s\n", tree.nodes[pick].name.c_str());
-            return true;
-        }
+        if (panel == "edit-nodes-ik" || panel == "edit-nodes-ik-goal")
+            return OpenIk(*session, panel);
+        if (panel == "edit-nodes-helpers")
+            return OpenHelpers(*session);
+        if (panel == "edit-nodes-handles")
+            return OpenHandles(*session);
         // -shape[-<kind>[-shell]] (X2, D§16.1-§16.2): the first StarCraft II
         // system with an unkeyed radius, its body and its Shape handles.
         if (panel.rfind("edit-nodes-shape", 0) == 0) {
@@ -740,6 +815,11 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-nodes-display-many"},
     {.name = "edit-nodes-solid"},
     {.name = "edit-nodes-helpers"},
+    // The Edit tab's IK section on Kael'thas's left foot, IK added there; its goal,
+    // shaped and coloured, its display first; a helper boxed, its size handles up.
+    {.name = "edit-nodes-ik"},
+    {.name = "edit-nodes-ik-goal"},
+    {.name = "edit-nodes-handles"},
 
     // Kael'thas's four helpers from the fourth shape on, 40 units wide, the last one picked.
     {.id = "edit-nodes-helpers-shaped",

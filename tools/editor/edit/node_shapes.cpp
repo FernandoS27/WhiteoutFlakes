@@ -85,14 +85,6 @@ Vector3f AxisOf(const Matrix44f& m, i32 row) {
     return (a.length_squared() > 1e-10f) ? a.normalized() : Vector3f{0, 0, 1};
 }
 
-/// Any two unit vectors perpendicular to @p axis and to each other.
-void PerpendicularBasis(const Vector3f& axis, Vector3f* u, Vector3f* v) {
-    const Vector3f seed = (std::abs(axis.z) < 0.9f) ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0};
-    *u = ::whiteout::cross(axis, seed);
-    *u = (u->length_squared() > 1e-10f) ? u->normalized() : Vector3f{1, 0, 0};
-    *v = ::whiteout::cross(axis, *u).normalized();
-}
-
 /// One body drawn solid (RIGGING §9): its shaded faces and, under X-Ray, the
 /// edges over them, kept whole so that where nothing writes depth the bodies
 /// can be laid down far to near.
@@ -266,37 +258,6 @@ private:
     SolidBatch batch_;
     /// Each edge of a face drawn, once.
     std::vector<std::pair<u8, u8>> seen_;
-};
-
-/// The two directions a bone's body is squared against, across @p axis: its
-/// height along the node's own Z, or its Y where the bone runs within a
-/// dozen degrees of Z, so the body turns with the bone (RIGGING §5).
-void BodyBasis(const Matrix44f& frame, const Vector3f& axis, Vector3f* across, Vector3f* up) {
-    Vector3f height = AxisOf(frame, 2);
-    height = height - axis * height.dot(axis);
-    if (height.length_squared() < 0.04f) {
-        height = AxisOf(frame, 1);
-        height = height - axis * height.dot(axis);
-    }
-    if (height.length_squared() < 1e-8f) {
-        PerpendicularBasis(axis, across, up);
-        return;
-    }
-    *up = height.normalized();
-    *across = ::whiteout::cross(*up, axis).normalized();
-}
-
-/// One bone body's frame and size: from the joint along @p axis for @p length,
-/// @p width across, @p height up.
-struct BoneBody {
-    Vector3f from{0, 0, 0};
-    Vector3f to{0, 0, 0};
-    Vector3f axis{1, 0, 0};
-    Vector3f across{0, 1, 0};
-    Vector3f up{0, 0, 1};
-    f32 length = 0.0f;
-    f32 width = 0.0f;
-    f32 height = 0.0f;
 };
 
 /// A bone, as 3ds Max draws one: four faces from the joint out to a ring a fifth
@@ -872,11 +833,6 @@ void Sc2BodyLines(const Pen& pen, const Sc2Body& body, f32 dash) {
         }
 }
 
-/// Render units per the record's at a node: its frame's first row.
-f32 FrameUnit(const Matrix44f& m) {
-    return Vector3f{m.data[0][0], m.data[0][1], m.data[0][2]}.length();
-}
-
 Pen Weighted(const Pen& pen, const NodeShapeFrame& here, const CameraShapeContext& cameras) {
     Pen out = pen;
     if (out.halfWidth > 0.0f || !cameras.eye || here.pixel <= 0.0f)
@@ -886,11 +842,6 @@ Pen Weighted(const Pen& pen, const NodeShapeFrame& here, const CameraShapeContex
     out.eye = *cameras.eye;
     return out;
 }
-
-/// The node axis a Warcraft III ribbon's span is drawn along: `heightAbove`
-/// toward +Y, `heightBelow` toward -Y, the edge the renderer sweeps
-/// (`RibbonEmitter::SetState`).
-const Vector3f kRibbonSpanAxis{0.0f, 1.0f, 0.0f};
 
 /// A Warcraft III ribbon, as the edge it lays down: one line through the node,
 /// `heightAbove` to one side and `heightBelow` to the other, in model units,
@@ -1319,17 +1270,6 @@ void Face(const Pen& pen, const Matrix44f& frame, f32 unit, bool full) {
     pen.Line(o + side * (0.5f * s) + up * (0.56f * s), o + side * (0.14f * s) + up * (0.5f * s));
 }
 
-/// @p frame without @p node's bind turn (`NodeFrame`): the frame a bone's
-/// stored tip was measured in.
-Matrix44f Unturned(const wem::NodeTree& tree, u32 node, const Matrix44f& frame) {
-    if (tree.rig != wem::RigConvention::PivotRelative || node >= tree.size() ||
-        tree.nodes[node].kind == wem::NodeKind::Camera)
-        return frame;
-    wem::Transform back;
-    back.rotation = wem::FromMatrix(tree.bindFrame(node)).rotation.inverse();
-    return wem::ToMatrix(back) * frame;
-}
-
 } // namespace
 
 std::optional<Vector3f> CameraTargetOf(const wem::NodeTree& tree, u32 node, const Matrix44f& frame,
@@ -1356,30 +1296,6 @@ std::vector<Vector3f> ProjectorCorners(const wem::Node& node, const Matrix44f& f
                 corners.push_back(transform_point(Vector3f{cx + (x - cx) * share, cy + (y - cy) * share, z}, space));
             }
     return corners;
-}
-
-f32 BoneFinWidth(f32 length, f32 unit) {
-    // The width follows the length so a finger does not wear a thigh's fin, with
-    // a floor in marker units so a bone shorter than its own joint is still a
-    // shape rather than a dot — and a ceiling at 40% of the bone, so the floor
-    // cannot turn a short one into a blob.
-    return std::min(std::max(length * 0.12f, unit * 0.22f), length * 0.4f);
-}
-
-f32 FrameScale(const Matrix44f& frame) {
-    f32 sum = 0.0f;
-    for (i32 row = 0; row < 3; ++row)
-        sum += Vector3f{frame.data[row][0], frame.data[row][1], frame.data[row][2]}.length();
-    return sum / 3.0f;
-}
-
-f32 BoneBodyWidth(const wem::Node& node, f32 length, f32 unit, f32 scale, f32 pixel) {
-    // An own width is a size in the model, so a tongue's bone is the tongue's
-    // size at any zoom: no floor in marker units, only the one pixel that
-    // keeps it a shape.
-    if (node.display.width > 0.0f)
-        return std::max(node.display.width * scale, pixel);
-    return BoneFinWidth(length, unit);
 }
 
 const NodeInks& Inks() {
@@ -1642,16 +1558,10 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         const wem::NodeDisplay& display = node.display;
         const f32 scale = FrameScale(here.frame);
         const auto bone = [&](const Vector3f& from, const Vector3f& to) {
-            BoneBody body;
-            body.from = from;
-            body.to = to;
-            body.length = (to - from).length();
-            if (body.length < 1e-5f)
+            const std::optional<BoneBody> sized = BoneBodyOf(node, here.frame, from, to, unit, here.pixel);
+            if (!sized)
                 return 0.0f;
-            body.axis = (to - from) / body.length;
-            BodyBasis(here.frame, body.axis, &body.across, &body.up);
-            body.width = BoneBodyWidth(node, body.length, unit, scale, here.pixel);
-            body.height = display.height > 0.0f ? std::max(display.height * scale, here.pixel) : body.width;
+            const BoneBody& body = *sized;
             switch (display.shape) {
             case wem::BoneShape::Box:
                 BoneBox(pen, body, display.taper);
@@ -1695,7 +1605,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // The tip is kept in the node's frame without its bind turn
             // (bone_display.cpp), as every stored one was measured.
             const Vector3f from = OriginOf(here.frame);
-            const Vector3f to = whiteout::transform_point(display.tip, Unturned(tree, i, here.frame));
+            const Vector3f to = whiteout::transform_point(display.tip, TipFrame(tree, i, here.frame));
             const f32 width = bone(from, to);
             if (edges && !here.pickEmphasis && width > 0.0f)
                 edges->push_back({i, from, to, here.pixel > 0.0f ? std::max(width / here.pixel, 1.0f) : 0.0f});

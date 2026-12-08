@@ -16,6 +16,28 @@
 
 namespace whiteout::flakes::edit {
 
+void MirrorHitTest(wem::CollisionShapeDesc& shape) {
+    const wem::native::M3HitTest& r = *shape.sc2;
+    switch (r.shapeType) {
+    case wem::native::M3HitTestShapeType::Box:
+        shape.kind = wem::CollisionShapeKind::Box;
+        break;
+    case wem::native::M3HitTestShapeType::Capsule:
+        shape.kind = wem::CollisionShapeKind::Capsule;
+        break;
+    case wem::native::M3HitTestShapeType::Cylinder:
+        shape.kind = wem::CollisionShapeKind::Cylinder;
+        break;
+    default:
+        shape.kind = wem::CollisionShapeKind::Sphere;
+        break;
+    }
+    shape.sphere.radius = r.sizeX;
+    shape.height = r.sizeY;
+    shape.box.minimum = Vector3f{-r.sizeY, -r.sizeX, -r.sizeZ};
+    shape.box.maximum = Vector3f{r.sizeY, r.sizeX, r.sizeZ};
+}
+
 namespace {
 
 constexpr f32 kPi = 3.14159265358979323846f;
@@ -408,29 +430,6 @@ wem::native::M3HitTest* HitRecordOf(NodeDraft& draft) {
 
 bool Tube(wem::native::M3HitTestShapeType type) {
     return type == wem::native::M3HitTestShapeType::Capsule || type == wem::native::M3HitTestShapeType::Cylinder;
-}
-
-/// The shape around a hit test's record, filled as the import fills it.
-void MirrorHitTest(wem::CollisionShapeDesc& shape) {
-    const wem::native::M3HitTest& r = *shape.sc2;
-    switch (r.shapeType) {
-    case wem::native::M3HitTestShapeType::Box:
-        shape.kind = wem::CollisionShapeKind::Box;
-        break;
-    case wem::native::M3HitTestShapeType::Capsule:
-        shape.kind = wem::CollisionShapeKind::Capsule;
-        break;
-    case wem::native::M3HitTestShapeType::Cylinder:
-        shape.kind = wem::CollisionShapeKind::Cylinder;
-        break;
-    default:
-        shape.kind = wem::CollisionShapeKind::Sphere;
-        break;
-    }
-    shape.sphere.radius = r.sizeX;
-    shape.height = r.sizeY;
-    shape.box.minimum = Vector3f{-r.sizeY, -r.sizeX, -r.sizeZ};
-    shape.box.maximum = Vector3f{r.sizeY, r.sizeX, r.sizeZ};
 }
 
 /// Write a centred shape's whole @p size along model axis @p axis where its

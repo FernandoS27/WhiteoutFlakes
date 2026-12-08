@@ -37,6 +37,7 @@
 #include "edit/rig_repose.h"
 #include "ui/drag_select.h"
 #include "ui/services/node_create_tool.h"
+#include "ui/services/shape_handles_tool.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -97,16 +98,9 @@ public:
     u32 Hovered() const {
         return hovered_;
     }
-    /// Where the selection's transform gizmo stood on screen this frame: its
-    /// centre, its arms' tips, and its rings' radius when it rotates. Another
-    /// tool's handles give way to it there (EDIT_MODE_SC2_EFFECTS_DESIGN.md
-    /// §16.2), by where it is drawn, not by what the pointer is over.
-    struct GizmoPrint {
-        ImVec2 centre{0, 0};
-        ImVec2 tips[3];
-        bool rings = false;
-        f32 radius = 0.0f;
-    };
+    /// Where the selection's transform gizmo stood on screen this frame
+    /// (shape_handles_tool.h).
+    using GizmoPrint = ::whiteout::flakes::GizmoPrint;
     const std::optional<GizmoPrint>& Gizmo() const {
         return gizmoPrint_;
     }
@@ -228,6 +222,12 @@ private:
     /// what stops a marker underneath it from being picked instead.
     bool RunGizmo(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                   bool blocked);
+    /// The primary node's size handles (EDIT_MODE_RIGGING_DESIGN.md §10), in
+    /// Nodes at rest: after the gizmo, which wins where they meet. True while
+    /// one is under the pointer or in hand.
+    bool RunShapeHandles(ImDrawList* dl, edit::EditSession& session, bool blocked, bool gizmoOwns);
+    /// A size drag put back where its buffer, the workspace or the mode left it.
+    void SettleShapeDrag(const edit::EditSession* session, bool inNodes);
     /// Hover, click, ctrl/shift, marquee and the drag-move (§7).
     void Interact(ImDrawList* dl, edit::wem::NodeTree& tree, edit::EditSession& session,
                   bool blocked);
@@ -435,6 +435,9 @@ private:
     /// cannot land on the next one's tree.
     const edit::EditSession* linkSession_ = nullptr;
     NodeCreateTool create_;
+    /// The size handles, and the frames they are found on.
+    ShapeHandlesTool shapes_;
+    std::vector<edit::BodyFrame> bodyFrames_;
 
     /// Skin draws the rig and does not work it, so its Focus node is the heat
     /// bone rather than a node selection the user never made

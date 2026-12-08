@@ -34,6 +34,10 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+/// The shape around a hit test's record (`CollisionShapeDesc::sc2`), filled
+/// as the import fills it: what Create and a size handle write after the record.
+void MirrorHitTest(wem::CollisionShapeDesc& shape);
+
 /// The Create tab's groups, in the order it shows them.
 enum class CreateCategory : u8 { Skeleton, InGame, Scene, Collision, Effects, Count };
 

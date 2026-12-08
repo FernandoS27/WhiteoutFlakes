@@ -9,8 +9,8 @@
 // ============================================================================
 
 #include "edit/anim_entries.h"
-#include "edit/ik_goals.h"
 #include "edit/ik_hold.h"
+#include "ui/services/ik_section.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 
@@ -49,12 +49,6 @@ private:
     /// An event node's events (CURVE §4.11): where it fires, an event added or
     /// taken away at the playhead, and its times in the timeline's animation.
     void BuildEvents(edit::EditSession& session, const edit::TrackRow& row);
-    /// The IK section (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3), for a limb's
-    /// joint, a goal or a pole: a goal added, snapped, switched, fitted, baked.
-    void BuildIk(edit::EditSession& session, u32 node);
-    /// Fit and Bake's window: the animations to run over, the keys, a dry run's
-    /// miss per clip, then Apply.
-    void BuildIkWindow(edit::EditSession& session);
     /// Hold in Place (K4): the selected Ends over the timeline's range.
     void BuildHoldWindow(edit::EditSession& session);
     /// The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3): the model's
@@ -83,27 +77,9 @@ private:
     track_ui::NoneConfirm noneConfirm_;
 
     // ---- IK (K3, K4) ----
-    /// The stage Fit or Bake runs over, and which of the two it is.
-    u32 ikStage_ = ~0u;
-    bool ikBake_ = false;
-    bool ikOpen_ = false;
-    /// Per clip of the document, whether it is picked; the name filter.
-    std::vector<u8> ikPicked_;
-    std::string ikFilter_;
-    i32 ikKeys_ = 0; ///< 0 fewest, 1 as the animation.
-    bool ikRemove_ = false;
-    std::vector<edit::IkReport> ikReport_;
-    /// The weight slider's value while it is dragged; it keys on release.
-    f32 ikWeightDraft_ = 0.0f;
-    bool ikWeightHeld_ = false;
-    /// An Aim's limit, then each joint's share, while a slider of them is
-    /// dragged; written on release.
-    std::vector<f32> aimDraft_;
-    bool aimHeld_ = false;
-    /// What the last IK change left (how far IK misses the pose), shown until
-    /// the document, the stage or the playhead moves on.
-    std::string ikNote_;
-    u32 ikNoteGeneration_ = ~0u, ikNoteStage_ = ~0u, ikNoteClip_ = ~0u, ikNoteMs_ = ~0u;
+    /// The IK section (K3), for a limb's joint, a goal or a pole, and its Fit
+    /// and Bake window.
+    IkSection ik_;
     i32 holdEaseMs_ = 0;
     std::optional<edit::HoldReport> holdReport_;
 

@@ -11,6 +11,7 @@
 #include "edit/node_create.h"
 #include "edit/node_limbs.h"
 #include "edit/node_shapes.h"
+#include "edit/pose_stage_edits.h"
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
 #include "edit/rig_repose.h"
@@ -23,6 +24,7 @@
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
 #include "ui/node_glyphs.h"
+#include "ui/services/ik_section.h"
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -143,7 +145,7 @@ const char* NodeKindKey(wem::NodeKind kind) {
 }
 
 NodeInspector::NodeInspector(UiContext& ctx, NodeOverlay& overlay, CurveEditor& curves)
-    : ctx_(ctx), overlay_(overlay), curves_(curves) {}
+    : ctx_(ctx), overlay_(overlay), ik_(std::make_unique<IkSection>(ctx, IkSection::Host::Nodes)), curves_(curves) {}
 
 NodeInspector::~NodeInspector() = default;
 
@@ -1038,6 +1040,19 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
     ImGui::Spacing();
     ImGui::PushItemWidth(-kLabelWidth);
     BuildIdentity(session, tree, node);
+    // An IK goal or pole is the editor's and in no written file
+    // (EDIT_MODE_LIMB_IK_DESIGN.md §5.2): how it is drawn comes first, and a
+    // file's flags and kind form are not its. The IK section is last, since
+    // an action there may renumber nodes.
+    if (edit::IsIkControl(session.Document().models[session.ModelIndex()], node)) {
+        BuildDisplay(session, tree, tree.nodes[node].kind, node);
+        BuildProfiles(session, tree);
+        BuildTransform(session, tree, node);
+        BuildConstraints(session, tree, node);
+        ik_->Build(session, node);
+        ImGui::PopItemWidth();
+        return;
+    }
     // A FaceFX actor has no node chunk in its file: its own form is what it is
     // for, so it comes first, and there are no flags for anything to read.
     const bool placeless = tree.nodes[node].kind == wem::NodeKind::Wc3FaceFx;
@@ -1066,6 +1081,7 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
         kindForm();
     BuildDisplay(session, tree, tree.nodes[node].kind, node);
     BuildConstraints(session, tree, node);
+    ik_->Build(session, node);
     ImGui::PopItemWidth();
 }
 

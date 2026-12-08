@@ -62,8 +62,12 @@
 // section mixed where they differ, with the gradient), edit-nodes-solid (the
 // display shot's bone with Solid Bones on), edit-nodes-helpers (every helper in a different gizmo,
 // from WDX_HELPER_SHAPE's on and WDX_HELPER_WIDTH wide when given, and the one
-// WDX_NODE names, else the first, in its Helper display section),
-// edit-nodes-orient (Rigging on, Rotate in Local space, a finger bone oriented
+// WDX_NODE names, else the first, in its Helper display section), edit-nodes-ik
+// (IK added on the first leg's End, the End selected: its Edit tab's IK
+// section), edit-nodes-ik-goal (that limb's goal selected instead, a sphere in
+// a colour of its own, its display section first), edit-nodes-handles (the
+// size handles of the node WDX_NODE names, else of the first helper drawn as
+// a box a fifth of the rig tall; drag one with --ui-shot-steps), edit-nodes-orient (Rigging on, Rotate in Local space, a finger bone oriented
 // 35 degrees about its own X with its hand framed: WDX_NODE names it, else the
 // first leaf bone named for a finger), edit-nodes-lookat (the same over the first
 // bone the game aims, its +X arrow and note up), edit-nodes-facefx-align (the
