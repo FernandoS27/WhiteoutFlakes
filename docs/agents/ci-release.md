@@ -14,6 +14,11 @@ CI-equivalent viewer build flags (used by the workflows):
 - Per-OS reusable workflows in `.github/workflows/`: `windows.yml`,
   `macos-dmg.yml`, `linux-appimage.yml`. `release.yml` calls all three and
   publishes a GitHub Release (on a `v*` tag, or a manual `nightly` prerelease).
+- **AppVeyor builds Linux and wasm only**, on every push (`appveyor.yml`). A
+  job's 60 minutes no longer hold either build, so each is a run of parts that
+  `scripts/appveyor.sh` chains: a part builds to minute `WDX_CI_STOP_MIN`, and
+  the next carries on from its build folder. When the last part fails asking
+  for another, add a matrix row.
 - **The viewer's version is `WDX_VIEWER_VERSION`** in `CMakeLists.txt`: Help ▸
   About and the macOS bundle read it. About adds the commit (`3.0.0-gabc1234`)
   until a tag at or past the number is in reach, so the commit tagged

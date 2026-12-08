@@ -1,356 +1,67 @@
-# AppVeyor — four-platform build matrix for WhiteoutFlakes. Each row in
-# the matrix below picks one (image, JOB_TARGET) pair; the `for:` blocks
-# at the bottom plug in the platform-specific install + build steps.
+# AppVeyor — builds every push of WhiteoutFlakes for:
+#   linux : GCC 15 + Vulkan SDK  → the editor (WhiteoutFlakes)
+#   wasm  : Emscripten           → web_viewer (wf-core.{js,wasm} + JS)
 #
-# Targets:
-#   windows : MSVC + Vulkan SDK   → editor (WhiteoutFlakes.exe)
-#   linux   : GCC 15 + Vulkan SDK → editor
-#   macos   : AppleClang + Metal  → editor (universal .app bundle)
-#   wasm    : Emscripten 4.0.10+  → web_viewer  (wf-core.{js,wasm} + JS)
+# Windows and macOS are not built here: the full build is far past a job's 60
+# minutes there too, and .github/workflows/windows.yml and macos-dmg.yml build
+# them when run. AppVeyor uploads the raw binaries; packaging happens there.
 #
-# Mirrors what the .github/workflows/*.yml jobs do, minus the AppImage /
-# DMG packaging — AppVeyor uploads the raw binaries as artifacts and the
-# packaging happens elsewhere.
+# A job's build runs as parts (WDX_CI_PART=k/n), one after another: each part
+# builds until minute WDX_CI_STOP_MIN, then the next carries on from its build
+# folder. scripts/appveyor.sh is the whole job. A part after the one that
+# finished ends in a minute; when the last part runs out of time, the job fails
+# asking for another row below.
 
 version: 1.0.{build}
+# The glibc floor (2.35) of the Linux binary, as linux-appimage.yml's runner:
+# a newer image raises it.
+image: Ubuntu2204
 
-# Quiet noisy git defaults that interrupt clone scripts on detached HEADs.
 init:
+  - sh: date +%s > "$HOME/.wdx-ci-start"
   - git config --global advice.detachedHead false
 
-# Shallow-clone the main repo. The macOS runner intermittently hits
-# "Recv failure: Connection reset by peer" on the full clone (~10s of MB
-# of history) before our install scripts even run; a depth=1 clone is
-# small enough to ride out the flake. Safe because no build step needs
-# git history: the About window's version stamp (`git describe`) falls
-# back to the bare commit when no tag is in reach.
-#
-# NOTE: use `clone_depth: 1`, NOT `shallow_clone: true` — the latter
-# fetches a tarball with no .git directory, breaking `git submodule
-# update --init --recursive` in every install step.
+# NOTE: `clone_depth: 1`, NOT `shallow_clone: true`: the latter fetches a
+# tarball with no .git directory, which breaks `git submodule update`.
 clone_depth: 1
 
-# Branches we'd be wasting CI minutes on if we built them — adjust to taste.
 skip_branch_with_pr: true
-
-# AppVeyor's macos-pro cloud group runs out of capacity frequently
-# ("Cannot assign job to clouds/groups 'macos-pro'. All clouds within the
-# group are either failing, offline, busy or reached build minutes quota.").
-# .github/workflows/macos-dmg.yml is the canonical macOS pipeline; the
-# AppVeyor slot is a nice-to-have, so flag it as allowed-to-fail so a
-# scheduling hiccup doesn't take down the whole build matrix.
-matrix:
-  allow_failures:
-    - JOB_TARGET: macos
+# A tag (`nightly`, `v*`) names a commit its branch's push has built already.
+skip_tags: true
 
 # Toolchain version pins — kept in sync with .github/workflows/*.yml.
 environment:
   VULKAN_SDK_VERSION: 1.4.341.0
-  # Matches the local emsdk install — emdawnwebgpu's OnSubmittedWorkDone
-  # callback signature changed between the 4.0.10 (v20250531) port and
-  # the 5.0.7 (v20251002) port, breaking the source code on the older.
+  # emdawnwebgpu's OnSubmittedWorkDone callback signature changed between
+  # the 4.0.10 port and the 5.0.7 one; the code needs the newer.
   EMSCRIPTEN_VERSION: 5.0.7
-  # slangc is only needed standalone on the wasm job — windows/linux/macos
-  # get it bundled with the Vulkan SDK ($VULKAN_SDK/bin/slangc).
   SLANG_VERSION: 2026.10
+  # Leaves a part 8 minutes to pack and upload its build folder.
+  WDX_CI_STOP_MIN: 52
 
+  # The Linux build is ~105-125 minutes at -j2 (1973 steps); three parts hold
+  # ~135, and a fourth is there for growth. wasm is ~50 (1144 steps).
   matrix:
-    # macos-sonoma — newer image that still has Homebrew bottles. Ventura
-    # (macOS 13) is now Homebrew "Tier 3": no bottles, so `brew install`
-    # source-builds its deps (and migrates the worker's pre-installed
-    # powershell cask, dragging in cmake + dotnet) until the job times out.
-    # The canonical .github/workflows/macos-dmg.yml builds the .dmg on GitHub's
-    # macos-15 (Sequoia); Sonoma is the newest image AppVeyor documents.
-    # Listed first so it builds first.
-    - APPVEYOR_BUILD_WORKER_IMAGE: macos-sonoma
-      JOB_TARGET: macos
-    - APPVEYOR_BUILD_WORKER_IMAGE: Ubuntu2204
-      JOB_TARGET: wasm
-    - APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2022
-      JOB_TARGET: windows
-    # Same glibc floor (2.35) as linux-appimage.yml's ubuntu-22.04 runner:
-    # keep the two on the same release, since a newer image raises the floor
-    # of the binary this job uploads.
-    - APPVEYOR_BUILD_WORKER_IMAGE: Ubuntu2204
-      JOB_TARGET: linux
+    - JOB_TARGET: linux
+      WDX_CI_PART: "1/4"
+    - JOB_TARGET: linux
+      WDX_CI_PART: "2/4"
+    - JOB_TARGET: linux
+      WDX_CI_PART: "3/4"
+    - JOB_TARGET: linux
+      WDX_CI_PART: "4/4"
+    - JOB_TARGET: wasm
+      WDX_CI_PART: "1/2"
+    - JOB_TARGET: wasm
+      WDX_CI_PART: "2/2"
 
-# Per-target overrides. Each `for:` block matches one JOB_TARGET and
-# supplies install + build_script + artifacts. AppVeyor's per-job
-# `install:` REPLACES (not appends to) the top-level — so the submodule
-# init has to live inside each block, not above.
-#
-# Caching (off by default — AppVeyor free tier is 1 GB total and four
-# jobs × ~500 MB SDK each would blow past it). To enable, uncomment the
-# cache block below; each job gets its own cache keyed on appveyor.yml.
-#
-# cache:
-#   - C:\VulkanSDK         -> appveyor.yml   # windows
-#   - $HOME/vulkan-sdk     -> appveyor.yml   # linux
-#   - $HOME/VulkanSDK      -> appveyor.yml   # macos
-#   - $HOME/emsdk          -> appveyor.yml   # wasm
+build_script:
+  - sh: bash "$APPVEYOR_BUILD_FOLDER/scripts/appveyor.sh"
 
-for:
-
-  # ------------------------------------------------------------------- wasm
-  -
-    matrix:
-      only:
-        - JOB_TARGET: wasm
-    install:
-      - sh: git submodule update --init --recursive
-      - sh: |
-          set -e
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-              build-essential cmake ninja-build pkg-config python3
-      # emsdk install — pinned to the version we know works with
-      # `--use-port=emdawnwebgpu` (4.0.10+ per upstream).
-      - sh: |
-          set -e
-          cd $HOME
-          git clone --depth 1 https://github.com/emscripten-core/emsdk.git
-          cd emsdk
-          ./emsdk install "$EMSCRIPTEN_VERSION"
-          ./emsdk activate "$EMSCRIPTEN_VERSION"
-          # Persist the env so build_script picks it up.
-          echo "source $HOME/emsdk/emsdk_env.sh" >> $HOME/.envrc
-      # slangc — the renderer's blit/line/framebuffer_capture shaders are
-      # compiled to SPV + WGSL at configure time (CMakeLists.txt:173).
-      # Other jobs get slangc bundled with the Vulkan SDK; wasm doesn't
-      # install the SDK, so grab the standalone Slang release here.
-      - sh: |
-          set -e
-          mkdir -p $HOME/slang && cd $HOME/slang
-          # glibc-2.28 variant: Ubuntu 22.04 ships glibc 2.35 so it's
-          # forward-compatible; the unsuffixed tarball's glibc floor is
-          # not documented.
-          wget -q "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-linux-x86_64-glibc-2.28.tar.gz"
-          tar xzf "slang-${SLANG_VERSION}-linux-x86_64-glibc-2.28.tar.gz"
-          rm "slang-${SLANG_VERSION}-linux-x86_64-glibc-2.28.tar.gz"
-          test -x "$HOME/slang/bin/slangc"
-          echo "export PATH=$HOME/slang/bin:\$PATH" >> $HOME/.envrc
-    build_script:
-      - sh: |
-          set -e
-          # AppVeyor's Linux runner preserves cwd between script blocks, and
-          # the install step left us in $HOME/emsdk. Pin cwd explicitly.
-          source $HOME/.envrc
-          cd "$APPVEYOR_BUILD_FOLDER"
-          emcmake cmake -S . -B build-web -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DWDX_BUILD_WC3_SHADERS=OFF \
-              -DWDX_USE_PREBUILT_SHADERS=ON \
-              -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
-              -DWDX_ENABLE_TRACY=OFF \
-              -DWDX_BUILD_MAX_PLUGIN=OFF
-          cmake --build build-web --target wf_web --parallel
-          # build-web/web/ holds the served file set: wf-core.{js,wasm},
-          # wf-*.js modules, hive_app.js, sw.js, index.html, shaders/.
-          tar -C build-web -czf WhiteoutFlakes-wasm.tar.gz web
-    artifacts:
-      - path: WhiteoutFlakes-wasm.tar.gz
-        name: WhiteoutFlakes-wasm
-
-  # ---------------------------------------------------------------- windows
-  -
-    matrix:
-      only:
-        - JOB_TARGET: windows
-    install:
-      - cmd: git submodule update --init --recursive
-      - ps: choco install ninja -y --no-progress
-      # LunarG SDK silent install. The Qt-installer entry point lives at
-      # the SDK root after extracting the .exe; we drive it headless the
-      # same way the macOS workflow does, picking only vulkan.core + VMA.
-      - ps: |
-          $url = "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe"
-          Write-Host "Downloading $url"
-          Invoke-WebRequest -Uri $url -OutFile vksdk.exe -UseBasicParsing
-          Start-Process -FilePath .\vksdk.exe `
-            -ArgumentList '--root', "C:\VulkanSDK\$env:VULKAN_SDK_VERSION", `
-                          '--accept-licenses', '--default-answer', '--confirm-command', `
-                          'install', 'com.lunarg.vulkan.core', 'com.lunarg.vulkan.vma' `
-            -NoNewWindow -Wait
-          $sdk = "C:\VulkanSDK\$env:VULKAN_SDK_VERSION"
-          if (-not (Test-Path "$sdk\Include\vulkan\vulkan.hpp")) {
-              Write-Error "Vulkan SDK install did not produce vulkan.hpp at $sdk"
-          }
-          # Persist for subsequent script blocks via AppVeyor's variable bus.
-          appveyor SetVariable -Name VULKAN_SDK -Value $sdk
-          appveyor SetVariable -Name PATH      -Value "$sdk\Bin;$env:PATH"
-    build_script:
-      - ps: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DWDX_BUILD_WC3_SHADERS=OFF `
-            -DWDX_USE_PREBUILT_SHADERS=ON `
-            -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF `
-            -DWDX_ENABLE_TRACY=OFF `
-            -DWDX_BUILD_MAX_PLUGIN=OFF `
-            -DWDX_BUILD_TESTS=ON
-          if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
-          cmake --build build --config Release --target WhiteoutFlakesStandalone --parallel
-          if ($LASTEXITCODE -ne 0) { throw "cmake build failed" }
-      - ps: |
-          # CMakeLists pins RUNTIME_OUTPUT_DIRECTORY_RELEASE to build/standalone
-          # directly (no Release/ subdir) and _prebuilt_stage drops shaders at
-          # build/standalone/shaders/ — so exe + shaders/ already sit
-          # side-by-side. Zip the whole staging dir so extracting gives the
-          # exe-dir layout the runtime expects.
-          Compress-Archive `
-            -Path build\standalone\* `
-            -DestinationPath WhiteoutFlakes-windows-x64.zip -Force
-    # Catch2 suite (WDX_BUILD_TESTS=ON above). Headless — no GPU, no window,
-    # no game archives — so it runs on the stock AppVeyor image.
-    test_script:
-      - ps: |
-          cmake --build build --config Release --target wdx_tests --parallel
-          if ($LASTEXITCODE -ne 0) { throw "unit test build failed" }
-          ctest --test-dir build --build-config Release --output-on-failure
-          if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
-    artifacts:
-      - path: WhiteoutFlakes-windows-x64.zip
-        name: WhiteoutFlakes-windows-x64
-
-  # ------------------------------------------------------------------ linux
-  -
-    matrix:
-      only:
-        - JOB_TARGET: linux
-    install:
-      - sh: git submodule update --init --recursive
-      # System deps mirror linux-appimage.yml: GLFW needs X11+Wayland
-      # dev headers, cubeb needs ALSA+PulseAudio, nativefiledialog needs GTK3.
-      - sh: |
-          set -e
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-              build-essential cmake ninja-build pkg-config \
-              libxkbcommon-dev libwayland-dev wayland-protocols \
-              libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev \
-              libgl1-mesa-dev mesa-vulkan-drivers \
-              libasound2-dev libpulse-dev \
-              libgtk-3-dev \
-              software-properties-common wget file
-      # GCC 15 from the toolchain PPA (Ubuntu 22.04 ships 11). Pin via
-      # CC/CXX so we don't rely on update-alternatives.
-      - sh: |
-          set -e
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get update
-          sudo apt-get install -y gcc-15 g++-15
-          gcc-15 --version
-      # Vulkan SDK tarball install — same shape as linux-appimage.yml.
-      - sh: |
-          set -e
-          mkdir -p $HOME/vulkan-sdk && cd $HOME/vulkan-sdk
-          wget -q "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/linux/vulkansdk-linux-x86_64-${VULKAN_SDK_VERSION}.tar.xz"
-          tar xJf "vulkansdk-linux-x86_64-${VULKAN_SDK_VERSION}.tar.xz"
-          rm "vulkansdk-linux-x86_64-${VULKAN_SDK_VERSION}.tar.xz"
-          SDK_ROOT="$HOME/vulkan-sdk/${VULKAN_SDK_VERSION}/x86_64"
-          test -f "$SDK_ROOT/include/vulkan/vulkan.hpp"
-          test -f "$SDK_ROOT/include/vma/vk_mem_alloc.h"
-          echo "export VULKAN_SDK=$SDK_ROOT"                            >> $HOME/.envrc
-          echo "export PATH=$SDK_ROOT/bin:\$PATH"                       >> $HOME/.envrc
-          echo "export LD_LIBRARY_PATH=$SDK_ROOT/lib:\${LD_LIBRARY_PATH:-}" >> $HOME/.envrc
-    build_script:
-      - sh: |
-          set -e
-          # AppVeyor's Linux runner preserves cwd between script blocks, and
-          # the install step left us in $HOME/vulkan-sdk. Pin cwd explicitly.
-          source $HOME/.envrc
-          cd "$APPVEYOR_BUILD_FOLDER"
-          export CC=gcc-15 CXX=g++-15
-          cmake -S . -B build -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DWDX_BUILD_WC3_SHADERS=OFF \
-              -DWDX_USE_PREBUILT_SHADERS=ON \
-              -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
-              -DWDX_ENABLE_TRACY=OFF \
-              -DWDX_BUILD_MAX_PLUGIN=OFF
-          cmake --build build --target WhiteoutFlakesStandalone --parallel
-          # Pack the binary into a tarball so the artifact upload picks
-          # up a single file rather than a directory tree.
-          tar -C build/standalone -czf WhiteoutFlakes-linux-x86_64.tar.gz .
-    artifacts:
-      - path: WhiteoutFlakes-linux-x86_64.tar.gz
-        name: WhiteoutFlakes-linux-x86_64
-
-  # ------------------------------------------------------------------ macos
-  -
-    matrix:
-      only:
-        - JOB_TARGET: macos
-    install:
-      # Retry submodule clone — same flake that motivated `shallow_clone`
-      # at the top of this file can hit submodule fetches too.
-      - sh: |
-          set -e
-          for i in 1 2 3; do
-            git submodule update --init --recursive && break
-            echo "submodule update failed (attempt $i/3), retrying..." >&2
-            sleep 5
-          done
-      - sh: |
-          brew update
-          brew install ninja wget
-      # LunarG macOS SDK — same headless install flow as macos-dmg.yml.
-      - sh: |
-          set -e
-          mkdir -p $HOME/vulkan-sdk-dl && cd $HOME/vulkan-sdk-dl
-          wget -q "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/mac/vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
-          unzip -q "vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
-          INSTALLER="$(ls -d *.app 2>/dev/null | head -1)"
-          test -n "$INSTALLER"
-          INSTALLER_BIN="$INSTALLER/Contents/MacOS/$(ls "$INSTALLER/Contents/MacOS/" | head -1)"
-          INSTALL_DIR="$HOME/VulkanSDK/${VULKAN_SDK_VERSION}"
-          mkdir -p "$INSTALL_DIR"
-          "$INSTALLER_BIN" \
-              --root "$INSTALL_DIR" \
-              --accept-licenses --default-answer --confirm-command \
-              install com.lunarg.vulkan.core com.lunarg.vulkan.vma copy_only=1
-          SDK_ROOT="$INSTALL_DIR/macOS"
-          test -f "$SDK_ROOT/include/vulkan/vulkan.hpp"
-          test -f "$SDK_ROOT/lib/libMoltenVK.dylib"
-          echo "export VULKAN_SDK=$SDK_ROOT"                                  >> $HOME/.envrc
-          echo "export PATH=$SDK_ROOT/bin:\$PATH"                             >> $HOME/.envrc
-          echo "export DYLD_LIBRARY_PATH=$SDK_ROOT/lib:\${DYLD_LIBRARY_PATH:-}" >> $HOME/.envrc
-          echo "export VK_ICD_FILENAMES=$SDK_ROOT/share/vulkan/icd.d/MoltenVK_icd.json" >> $HOME/.envrc
-    build_script:
-      - sh: |
-          set -e
-          source $HOME/.envrc
-          # AppVeyor preserves cwd between script blocks — the SDK install
-          # step left us in $HOME/vulkan-sdk-dl, so `cmake -S .` would point
-          # at the wrong tree. Pin cwd to the repo (as the wasm/linux jobs do).
-          cd "$APPVEYOR_BUILD_FOLDER"
-          cmake -S . -B build -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
-              "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
-              -DWDX_BUILD_WC3_SHADERS=OFF \
-              -DWDX_USE_PREBUILT_SHADERS=ON \
-              -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF \
-              -DWDX_ENABLE_TRACY=OFF \
-              -DWDX_BUILD_MAX_PLUGIN=OFF \
-              -DWDX_ENABLE_METAL=ON \
-              -DWDX_ENABLE_WEBGPU=ON \
-              -DCMAKE_INSTALL_PREFIX=stage
-          cmake --build build --target WhiteoutFlakesStandalone --parallel
-          # cmake --install runs the install(CODE …) block that copies
-          # the Vulkan loader + MoltenVK dylibs into Contents/Frameworks,
-          # rewrites the ICD JSON to bundle-relative paths, ad-hoc signs
-          # every Mach-O, and stages shaders into Contents/Resources/.
-          # Skipping this leaves the .app a hollow shell with no shaders
-          # and unrelocated dylib paths — won't run on a clean machine.
-          cmake --install build
-          # Universal: every Mach-O in the bundle must carry both slices, or
-          # the app dies at launch on whichever Mac is missing one.
-          APP=stage/WhiteoutFlakes.app
-          for f in "$APP/Contents/MacOS/WhiteoutFlakes" "$APP"/Contents/MacOS/*.dylib "$APP"/Contents/Frameworks/*.dylib; do
-            { lipo "$f" -verify_arch arm64 && lipo "$f" -verify_arch x86_64; } || { echo "not universal: $f ($(lipo -archs "$f"))" >&2; exit 1; }
-          done
-          tar -C stage -czf WhiteoutFlakes-macos-universal.tar.gz WhiteoutFlakes.app
-    artifacts:
-      - path: WhiteoutFlakes-macos-universal.tar.gz
-        name: WhiteoutFlakes-macos-universal
+# A part uploads one of these: the hand-off, or the package when it finished.
+artifacts:
+  - path: build-handoff.tar.gz
+  - path: WhiteoutFlakes-linux-x86_64.tar.gz
+    name: WhiteoutFlakes-linux-x86_64
+  - path: WhiteoutFlakes-wasm.tar.gz
+    name: WhiteoutFlakes-wasm
