@@ -85,7 +85,7 @@ BakeReading ReadSlots(const corn_read::EffectModel& model, const corn_read::Laye
                   ran;
         }
         if (!(p.life > 0.0) || !std::isfinite(p.life)) {
-            out.why = "it never dies";
+            out.why = p.life > 0.0 ? "it never dies" : "its first step ends it";
             out.particles.clear();
             return out;
         }

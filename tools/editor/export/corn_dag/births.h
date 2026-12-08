@@ -8,7 +8,7 @@ namespace whiteout::flakes::corn_dag {
 
 struct Particle {
     Fields fields;
-    f64 life = 0.0; ///< seconds; infinity when immortal
+    f64 life = 0.0; ///< seconds; infinity when immortal, 0 when its first step ends it
 };
 
 /// One particle born: the init program run with seed @p seed; the @p index-th

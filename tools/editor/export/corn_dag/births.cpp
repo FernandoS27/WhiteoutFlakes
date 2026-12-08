@@ -38,8 +38,13 @@ bool Birth(const corn_read::EffectModel& model, const corn_read::Layer& layer, E
     }
     const auto it = particle.fields.find("self.invLife");
     const f64 inv = it != particle.fields.end() ? it->second.v[0] : 0.0;
-    particle.life =
-        inv > 0.0 && std::isfinite(inv) ? 1.0 / inv : std::numeric_limits<f64>::infinity();
+    // No ageing is no death. An infinite one is a life of no length, which its
+    // first step ends: a spawner's one burst, not a head that lives on. Read
+    // off a payload it is no lifetime at all: an element this reading was not
+    // handed is 0, and its `rcp` says nothing.
+    const bool unhanded = std::isinf(inv) && init != nullptr &&
+                          (init->StoreDepends("self.invLife") & kPayload) != 0;
+    particle.life = inv > 0.0 && !unhanded ? 1.0 / inv : std::numeric_limits<f64>::infinity();
     (void)model;
     (void)layer;
     return ok;

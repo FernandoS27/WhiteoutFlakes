@@ -20,6 +20,12 @@ bool PlanLife(LayerDraft& d) {
         ledger("lifetime: " + life.why + ": not carried");
         return false;
     }
+    // A life of no length (`self.invLife = inf`) shows the end of its curves
+    // for a frame at most.
+    if (!life.infinite && !(life.hi > 0.0)) {
+        ledger("lifetime: its first step ends it: not carried");
+        return false;
+    }
     // Two spawners may hand lives apart: a record draws its life and the
     // rest each on its own.
     if (life.handed)

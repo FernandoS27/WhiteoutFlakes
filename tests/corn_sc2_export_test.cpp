@@ -6457,6 +6457,75 @@ TEST_CASE("corn_sc2: a spawner's life ends its births", "[cornsc2]") {
     CHECK(values[3] == 0.0f);
 }
 
+// A spawner aged by `self.invLife = inf` has a life of no length: its first
+// step ends it, and what it kicks is its one burst. The small building death
+// kicks its wood and sparks so, as each of three flashes dies; read as heads
+// that never die, their riders were born 90 and 150 a second each for as long
+// as the Death ran.
+TEST_CASE("corn_sc2: a spawner its first step ends births its one burst", "[cornsc2][casc]") {
+    std::string skip;
+    const std::vector<u8> pkb =
+        FromStorage("sharedfx/hubuildingdeath_small/hubuildingdeath_small.pkb", skip);
+    if (!skip.empty())
+        SKIP(skip);
+    REQUIRE(!pkb.empty());
+    const corn_read::ReadResult read = corn_read::ReadEffect(pkb);
+    REQUIRE(read.model);
+    corn_fit::FitOptions options;
+    options.clips = {{30.0f}};
+    const corn_fit::EffectFit fit = corn_fit::FitEffect(*read.model, options);
+    const std::optional<er::Recording> played = RecordStill(pkb, 1);
+    REQUIRE(played);
+    for (const std::string name : {"WoodShrapnel2x2", "FlareSimpleBW6"}) {
+        std::string ledger;
+        for (const corn_fit::LedgerLine& l : fit.ledger)
+            if (l.layer == name)
+                ledger += "\n  " + l.what;
+        INFO(name << ":" << ledger);
+        const auto lf = std::find_if(fit.layers.begin(), fit.layers.end(),
+                                     [&](const corn_fit::LayerFit& f) { return f.layer == name; });
+        REQUIRE(lf != fit.layers.end());
+        std::size_t layer = 0;
+        while (layer < read.model->layers.size() && read.model->layers[layer].name != name)
+            ++layer;
+        REQUIRE(layer < played->layers.size());
+        const std::vector<u32> source = played->BirthsPerFrame(layer);
+        cross::Sc2CornCrossing crossing;
+        crossing.particles = lf->particles;
+        const std::vector<u8> m3bytes = ExportHost(SkeletonHost(), [&](const wem::Document& staged) {
+            std::vector<cross::Sc2CornCrossing> out;
+            for (u32 n = 0; n < staged.models[0].nodes.size(); ++n)
+                if (staged.models[0].nodes.nodes[n].kind == wem::NodeKind::Wc3CornEmitter) {
+                    crossing.node = n;
+                    out.push_back(crossing);
+                }
+            return out;
+        });
+        const std::optional<er::Recording> exported = RecordStillExport(m3bytes, 1);
+        REQUIRE(exported);
+        // As many as the runtime's, and none once its bursts are over.
+        u64 ran = 0;
+        f64 shown = 0.0;
+        std::size_t ranLast = 0, shownLast = 0;
+        for (std::size_t f = 0; f < source.size(); ++f) {
+            ran += source[f];
+            ranLast = source[f] > 0 ? f : ranLast;
+        }
+        for (std::size_t r = 0; r < exported->layers.size(); ++r) {
+            const std::vector<u32> per = exported->BirthsPerFrame(r);
+            for (std::size_t f = 0; f < per.size(); ++f) {
+                shown += per[f] * ShareOf(*lf, r);
+                shownLast = per[f] > 0 ? std::max(shownLast, f) : shownLast;
+            }
+        }
+        INFO("the runtime births " << ran << " to frame " << ranLast << ", the export " << shown
+                                   << " to frame " << shownLast);
+        REQUIRE(ran > 0u);
+        CHECK(std::llround(shown) == static_cast<long long>(ran));
+        CHECK(shownLast <= ranLast + 3);
+    }
+}
+
 TEST_CASE("corn_sc2: what many spawners birth for a while crosses as that window",
           "[cornsc2][casc]") {
     // P2.5: the cavern dust's smoke is spawned through six spawners, 205 of
