@@ -3129,6 +3129,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.
     tools/editor/ui/workspaces/animations/animation_timeline.cpp
+    tools/editor/ui/workspaces/animations/animation_dope_names.cpp
     tools/editor/ui/services/key_properties.cpp
     tools/editor/ui/track_controls.cpp
     tools/editor/ui/services/curve_editor.cpp

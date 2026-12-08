@@ -28,7 +28,6 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
-#include "ui/file_dialogs.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
 #include "app/viewer_app.h"
@@ -521,17 +520,10 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
 
     // Also used by Settings > IO and File > Open, so initialised whatever the mode.
     NFD::Init();
-    if (interactive && options.model.empty()) {
-        if (auto picked = PickModelToOpen()) {
-            CliOptions withPick = options;
-            withPick.model = std::move(*picked);
-            OpenDocuments(app, withPick, /*loadNow=*/!options.attachAnims.empty());
-        }
-    } else {
-        // `--attach-anim` without scripted work still loads now: the attach
-        // needs the model in hand.
-        OpenDocuments(app, options, /*loadNow=*/!interactive || !options.attachAnims.empty());
-    }
+    // With no file named the viewer opens empty: no picker at launch.
+    // `--attach-anim` without scripted work still loads now: the attach needs
+    // the model in hand.
+    OpenDocuments(app, options, /*loadNow=*/!interactive || !options.attachAnims.empty());
     if (!StartMcp(app, options, mode) && mode == RunMode::McpStdio)
         CloseAndExit(app, 1);
 

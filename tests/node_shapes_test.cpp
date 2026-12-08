@@ -252,6 +252,7 @@ TEST_CASE("a selected bone lights the body out to its child, not the one in") {
     frames[2].frame = Matrix44f::translation(Vector3f{0, 0, 20});
     edit::NodeViewOptions view;
     view.depth = edit::SkeletonDepth::Occlude; // no ghost: one ink per line
+    view.solidBones = false;
     const auto inkAt = [](const renderer::SceneOverlay& overlay, f32 z, u32 rgba) {
         const auto ch = [rgba](i32 shift) {
             return static_cast<f32>((rgba >> shift) & 0xFFu) / 255.0f;
@@ -1769,6 +1770,7 @@ TEST_CASE("solid bones fill their bodies and joints, lit from the eye, and keep 
     edit::CameraShapeContext cameras;
     cameras.eye = Vector3f{0, -40, 5};
 
+    view.solidBones = false;
     renderer::SceneOverlay wire;
     std::vector<edit::NodeBodyEdge> wireEdges;
     edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, wire, &wireEdges, cameras);

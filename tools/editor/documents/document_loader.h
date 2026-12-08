@@ -53,8 +53,8 @@ public:
     bool OpenModelAsync(const std::filesystem::path& path);
     bool LoadEffect(const std::filesystem::path& path);
 
-    /// The startup picker runs before any frame exists, so its paths wait for the
-    /// frame loop and open one per frame behind their own bar.
+    /// The command line is read before any frame exists, so its paths wait for
+    /// the frame loop and open one per frame behind their own bar.
     void QueueInitialOpen(const std::filesystem::path& path);
     /// The next queued path, when nothing else is loading.
     void OpenNextQueued(bool tasksBusy);

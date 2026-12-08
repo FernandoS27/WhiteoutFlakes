@@ -1318,18 +1318,6 @@ void AnimationTimeline::ApplyRuler(edit::EditSession& session, const tools::Trac
 
 namespace {
 
-/// A track's name as the right panel words it: its owner, then the track.
-std::string TrackName(const edit::TrackRow& row) {
-    std::string text = row.label;
-    for (const char* key : {row.ofKey, row.nameKey})
-        if (key && *key) {
-            if (!text.empty())
-                text += ' ';
-            text += i18n::tr(key);
-        }
-    return text;
-}
-
 /// The lane colour a track's keys take: its transform kind's, or none.
 u8 KindOfChannel(const wem::Model& model, u32 channel) {
     const wem::AnimChannel* found = model.animChannels.find(channel);
@@ -1517,101 +1505,6 @@ void AnimationTimeline::BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 
             ImGui::EndTooltip();
         }
     }
-}
-
-void AnimationTimeline::BuildDopeNames(edit::EditSession& session, ImVec2 at, ImVec2 size, f32 rulerHeight,
-                                       f32 rowHeight) {
-    const wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    const wem::NodeTree* tree = session.Nodes();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 end(at.x + size.x, at.y + size.y);
-    dl->AddRectFilled(at, ImVec2(end.x, at.y + rulerHeight),
-                      ui::Toward(ImGui::GetColorU32(ImGuiCol_WindowBg), ImGui::GetColorU32(ImGuiCol_Text), 0.08f));
-    const char* title = i18n::tr("dope.title");
-    dl->AddText(ImVec2(at.x + 6.0f, std::floor(at.y + (rulerHeight - ImGui::GetTextLineHeight()) * 0.5f)),
-                ImGui::GetColorU32(ImGuiCol_TextDisabled), title);
-    dl->PushClipRect(ImVec2(at.x, at.y + rulerHeight), end, true);
-    const i32 count = static_cast<i32>(dopeRows_.size());
-    const i32 shown = std::max(1, static_cast<i32>((size.y - rulerHeight) / std::max(rowHeight, 1.0f)));
-    const f32 indent = std::floor(rowHeight * 0.9f);
-    std::optional<u32> fold;
-    for (i32 r = dopeFirst_; r < count && r < dopeFirst_ + shown + 1; ++r) {
-        const edit::DopeRow& row = dopeRows_[static_cast<usize>(r)];
-        const f32 y = at.y + rulerHeight + static_cast<f32>(r - dopeFirst_) * rowHeight;
-        ImGui::PushID(r);
-        f32 x = at.x + 4.0f;
-        if (row.kind == edit::DopeRow::Kind::Node) {
-            // The fold arrow: a node's tracks, one row each.
-            ImGui::SetCursorScreenPos(ImVec2(x, y));
-            if (ImGui::InvisibleButton("##fold", ImVec2(indent, rowHeight)))
-                fold = row.node;
-            const f32 cx = x + indent * 0.5f, cy = y + rowHeight * 0.5f, h = rowHeight * 0.22f;
-            const ImU32 ink = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
-            if (row.open)
-                dl->AddTriangleFilled(ImVec2(cx - h, cy - h * 0.6f), ImVec2(cx + h, cy - h * 0.6f),
-                                      ImVec2(cx, cy + h * 0.8f), ink);
-            else
-                dl->AddTriangleFilled(ImVec2(cx - h * 0.6f, cy - h), ImVec2(cx + h * 0.8f, cy),
-                                      ImVec2(cx - h * 0.6f, cy + h), ink);
-            x += indent;
-        } else if (row.kind == edit::DopeRow::Kind::Track || row.kind == edit::DopeRow::Kind::Events) {
-            x += indent * 2.0f;
-        }
-        std::string label;
-        if (row.kind == edit::DopeRow::Kind::Summary) {
-            label = i18n::tr("dope.summary");
-        } else if (row.kind == edit::DopeRow::Kind::Events) {
-            label = i18n::tr("track.events");
-        } else if (row.kind == edit::DopeRow::Kind::Node) {
-            label = tree && row.node < tree->size() ? tree->nodes[row.node].name : std::string();
-        } else if (const wem::AnimChannel* channel = document.models[model].animChannels.find(row.channels.front())) {
-            label = TrackName(edit::RowOfChannel(document, model, *channel));
-            // An IK group's row is another node's track: named as the group names it.
-            if (channel->target.node != row.node)
-                for (const edit::TrackRow& ik : edit::IkTracks(document, model, row.node))
-                    if (ik.channel == channel->id)
-                        label = TrackName(ik);
-        }
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        const bool selected = row.kind == edit::DopeRow::Kind::Node && session.Selection().Contains(row.node);
-        if (ImGui::Selectable((label + "##name").c_str(), selected, ImGuiSelectableFlags_None,
-                              ImVec2(std::max(1.0f, end.x - x - 2.0f), rowHeight)) &&
-            row.kind != edit::DopeRow::Kind::Summary) {
-            // The rows stay as they stand: the click picks a node, it does not
-            // close the list up on it.
-            dopeHeld_ = dopeNodes_;
-            if (dopeHeld_.empty())
-                for (const edit::DopeRow& each : dopeRows_)
-                    if (each.kind == edit::DopeRow::Kind::Node)
-                        dopeHeld_.push_back(each.node);
-            if (ImGui::GetIO().KeyCtrl)
-                session.Selection().Toggle(row.node);
-            else
-                session.Selection().Set(row.node);
-            dopeHeldFor_ = session.Selection().Nodes();
-            if (dopeHeldFor_.empty())
-                dopeHeld_.clear();
-        }
-        if (row.kind == edit::DopeRow::Kind::Track && ImGui::BeginPopupContextItem("##track")) {
-            if (ImGui::MenuItem(i18n::tr("dope.open_curves")))
-                ctx_.curveChannelRequested = row.channels.front();
-            ImGui::EndPopup();
-        }
-        ImGui::PopID();
-    }
-    dl->PopClipRect();
-    if (fold) {
-        const auto it = std::find(dopeOpen_.begin(), dopeOpen_.end(), *fold);
-        if (it == dopeOpen_.end())
-            dopeOpen_.push_back(*fold);
-        else
-            dopeOpen_.erase(it);
-    }
-    // The wheel over the names scrolls the rows, as over the keys.
-    if (ImGui::IsMouseHoveringRect(at, end) && ImGui::GetIO().MouseWheel != 0.0f)
-        dopeFirst_ = std::clamp(dopeFirst_ - static_cast<i32>(std::lround(ImGui::GetIO().MouseWheel)), 0,
-                                std::max(0, count - shown));
 }
 
 void AnimationTimeline::HandleDope(edit::EditSession& session, const tools::KeyRowsResult& sheet, u32 durationMs) {

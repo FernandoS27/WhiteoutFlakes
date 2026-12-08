@@ -69,7 +69,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 283: W2d: the four modules hold their parts by value, so a source that includes a module's header reaches the parts' headers
 # 284: ui/services/ik_section.cpp: the IK section, out of the Animations panel, which the Nodes Edit tab draws too.
 # 285: ui/services/shape_handles_tool.cpp: the Nodes view's size handles, which drag in the session (EDIT_MODE_RIGGING_DESIGN.md section 10).
-reach tools/editor/edit/edit_session.h    285
+# 286: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, out of animation_timeline.cpp, which was over its line ceiling.
+reach tools/editor/edit/edit_session.h    286
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -366,7 +367,8 @@ reach tools/editor/edit/node_view.h           66
 # 39: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 41: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 42: ui/services/ik_section.cpp: the IK section, out of the Animations panel, which the Nodes Edit tab draws too.
-reach tools/editor/edit/timeline_state.h      42
+# 43: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, whose title gives the track bar back.
+reach tools/editor/edit/timeline_state.h      43
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
 # 54 (51): R, A.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).

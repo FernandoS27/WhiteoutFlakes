@@ -261,6 +261,8 @@ enum class Icon {
     Zoom,          ///< A magnifier.
     Perspective,   ///< A floor whose sides meet beyond it.
     Orthographic,  ///< The same floor, its sides parallel.
+    // The dope sheet's way back to the track bar, likewise.
+    Switch, ///< Two arrows, one over the other, pointing opposite ways.
 };
 
 } // namespace whiteout::flakes::ui

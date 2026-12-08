@@ -281,9 +281,10 @@ constexpr IconRow kIcons[] = {
     {Icon::Zoom, "Zoom", DrawNavigation},
     {Icon::Perspective, "Perspective", DrawNavigation},
     {Icon::Orthographic, "Orthographic", DrawNavigation},
+    {Icon::Switch, "Switch", DrawTimelineTransport},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::Orthographic) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::Switch) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

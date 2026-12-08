@@ -398,6 +398,20 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Count);
 }
 
+TEST_CASE("Solid bones start on, whatever the key they had before saved", "[settings]") {
+    namespace edit = whiteout::flakes::edit;
+    ScopedIni ini("test_edit_defaults_solid.ini");
+    {
+        std::ofstream f(ini.path);
+        f << "[Edit]\nSolidBones=0\n";
+    }
+    CHECK(edit::LoadEditDefaults().nodes.solidBones);
+    edit::EditDefaults off;
+    off.nodes.solidBones = false;
+    edit::SaveEditDefaults(off);
+    CHECK_FALSE(edit::LoadEditDefaults().nodes.solidBones);
+}
+
 TEST_CASE("The view cube's switch persists beside the editor's options", "[settings]") {
     ScopedIni ini("test_view_cube.ini");
     CHECK(whiteout::flakes::LoadShowViewCube());

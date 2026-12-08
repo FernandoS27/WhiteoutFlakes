@@ -349,6 +349,17 @@ void DrawTimelineTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col
             dl->AddCircleFilled(ImVec2(c.x + s * x, c.y), dot, col, 10);
         break;
     }
+    case Icon::Switch: {
+        // One arrow out along the top, the other back along the bottom.
+        const f32 w = s * kUnit;
+        const f32 th = Stroke(s);
+        for (const f32 dir : {1.0f, -1.0f}) {
+            const f32 y = c.y - dir * s * 0.12f;
+            dl->AddLine(ImVec2(c.x - dir * w, y), ImVec2(c.x + dir * w * 0.7f, y), col, th);
+            FillHead(dl, ImVec2(c.x + dir * w, y), ImVec2(dir, 0.0f), s, col);
+        }
+        break;
+    }
     default:
         break;
     }

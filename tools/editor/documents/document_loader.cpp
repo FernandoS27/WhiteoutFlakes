@@ -39,8 +39,8 @@ DocumentLoader::DocumentLoader(renderer::RenderService& service, DocumentManager
     : service_(service), documents_(documents), playback_(playback), session_(session) {}
 
 bool DocumentLoader::LoadModel(const fs::path& path) {
-    // A standalone effect has no animation list; File > Open, the CLI and the
-    // startup picker all accept one transparently.
+    // A standalone effect has no animation list; File > Open and the CLI both
+    // accept one transparently.
     if (IsModelKind(path, ModelKind::Effect))
         return LoadEffect(path);
 
@@ -50,9 +50,9 @@ bool DocumentLoader::LoadModel(const fs::path& path) {
     // when nothing resolves, and only then is "file not found" the truth.
     const bool onDisk = fs::exists(path);
 
-    // A `.wem` with nobody to ask: the CLI, the startup picker and a drop all
-    // reach here with no dialog in front of them, so the document's own default
-    // profile answers — settled before the document opens (see OpenWemAs).
+    // A `.wem` with nobody to ask: the CLI and a drop both reach here with no
+    // dialog in front of them, so the document's own default profile answers —
+    // settled before the document opens (see OpenWemAs).
     const ModelFormat* format = FindModelFormat(path);
     if (onDisk && format && IsInterchangeKind(format->kind) && !pendingWemDocument_)
         return OpenWemAs(path, nullptr, ProfileId::Count);

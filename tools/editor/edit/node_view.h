@@ -58,8 +58,8 @@ struct NodeViewOptions {
     bool showBind = false;
     /// Bones drawn as shaded solids rather than lines: each body's faces and
     /// its joint filled, with their edges over them (EDIT_MODE_RIGGING_DESIGN.md
-    /// §9). Every other kind keeps its gizmo.
-    bool solidBones = false;
+    /// §9). Every other kind keeps its gizmo. On unless the user turns it off.
+    bool solidBones = true;
     /// What the scene's depth buffer is allowed to do to the rig
     /// (EDIT_MODE_READABILITY_DESIGN.md §2).
     ///

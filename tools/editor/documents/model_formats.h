@@ -3,7 +3,7 @@
 // ============================================================================
 // Every file extension the viewer opens as a document, and what each one is.
 //
-// The one table File > Open, the startup picker, the loader and the game
+// The one table File > Open, the loader and the game
 // follow all read — adding a format is a row here (plus a loader branch when it
 // is a new ModelKind). Device-free, so model_formats_test covers it.
 // ============================================================================

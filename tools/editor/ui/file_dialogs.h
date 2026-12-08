@@ -2,7 +2,7 @@
 
 // ============================================================================
 // The native file dialogs the viewer pops. Filters come from the model-format
-// table, so File > Open and the startup picker offer the same list.
+// table, so every model picker offers the same list.
 // ============================================================================
 
 #include <filesystem>
@@ -11,7 +11,7 @@
 
 namespace whiteout::flakes {
 
-/// File > Open and the startup picker. Nullopt when the user cancels.
+/// File > Open. Nullopt when the user cancels.
 std::optional<std::filesystem::path> PickModelToOpen();
 
 /// An image for a texture entry, opening in @p folder (the model's own).
