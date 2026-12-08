@@ -220,6 +220,26 @@ struct M3ExportOptions {
     }
 };
 
+/// An animation file for an `.m3` that exists already (`--export-m3a`): the
+/// clips this model plays, re-solved for that model's skeleton and keyed under
+/// its animation ids. Which `.m3` is the request's, not an option.
+struct M3aExportOptions {
+    /// The clips that play on their own (`AlwaysGlobal`) go too: the target
+    /// plays its own already, so they are left out unless asked.
+    bool globalLoops = false;
+    /// As `M3ExportOptions::reduceKeysPercent`; the re-solved bones are thinned
+    /// within it too.
+    std::optional<f32> reduceKeysPercent;
+    /// As `MdxExportOptions::clips`.
+    std::vector<ClipPick> clips;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("globalLoops", globalLoops);
+        v.optional("reduceKeysPercent", reduceKeysPercent);
+    }
+};
+
 /// Out to glTF 2.0 (`--export-gltf`).
 struct GltfExportOptions {
     /// One `.glb`; otherwise `.gltf` + `.bin` + images. The path's extension decides.

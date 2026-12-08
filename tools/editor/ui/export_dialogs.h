@@ -24,6 +24,10 @@
 #include <string>
 #include <vector>
 
+namespace whiteout::m3 {
+struct Model;
+}
+
 namespace whiteout::flakes {
 
 struct UiContext;
@@ -52,6 +56,10 @@ public:
     void ExportWem();
     void ExportMdx();
     void ExportM3();
+    /// File ▸ Export ▸ M3A: the clips as an animation file for an `.m3` that
+    /// exists — the model on screen's own, or one picked from disk or a
+    /// StarCraft II or Heroes storage — solved for its skeleton.
+    void ExportM3a();
     void ExportGltf();
     void ExportObj();
     void ExportFbx();
@@ -196,6 +204,23 @@ private:
         i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)
         ClipChoices animations;
     };
+    // Export to M3A: which `.m3` the file animates and which clips go. Its
+    // game, ids and skeleton are the target's, so nothing else is asked.
+    struct M3aChoices {
+        std::shared_ptr<const ::whiteout::m3::Model> target;
+        std::string targetLabel;
+        /// Its game, when the storage it came out of says.
+        std::optional<::whiteout::models::wem::ProfileId> targetProfile;
+        /// Picked rather than the model on screen's own: kept across openings.
+        bool picked = false;
+        std::string targetError; // why the last pick is none, or the export will not run
+        u32 matched = 0;         // its bones a node of ours names
+        std::vector<std::string> unmatched;
+        bool globalLoops = false;
+        bool reduceKeys = false;
+        f32 reducePercent = 0.1f;
+        ClipChoices animations;
+    };
     struct GltfChoices {
         bool textures = true;
         u32 bakeable = 0;
@@ -246,7 +271,9 @@ private:
     static void KeptRows(Choices& o, Row&& row);
     /// The Animations tab's rows for the model on screen, named by @p naming;
     /// none for a model the tab is not for. The picks stay while the model does.
-    void PrepareClipChoices(ClipChoices& c, ClipNaming naming);
+    /// @p every: every clip of a held document, for the `.m3a` export, whose
+    /// point the list is.
+    void PrepareClipChoices(ClipChoices& c, ClipNaming naming, bool every = false);
     /// @p rows as the modal's Options tab beside an Animations tab, or alone
     /// when @p c lists nothing.
     void ClipTabs(ClipChoices& c, const std::function<void()>& rows);
@@ -297,6 +324,14 @@ private:
     /// `.m3` came out of.
     void PrepareM3Choices(M3Choices& o);
     void CheckRow(M3Choices& o);
+    void PrepareM3aChoices(M3aChoices& o);
+    /// @p target, its bones matched against the model on screen's nodes.
+    void SetM3aTarget(M3aChoices& o, std::shared_ptr<const ::whiteout::m3::Model> target, std::string label,
+                      std::optional<::whiteout::models::wem::ProfileId> profile, std::string error);
+    void PickM3aTargetFile(M3aChoices& o);
+    void PickM3aTargetFromStorage();
+    void M3aRows(M3aChoices& o);
+    M3aExportOptions M3aOptionsOf(const M3aChoices& o);
     static void CornLedgerRows(const std::vector<corn_fit::CornLoss>& losses);
     usize AttachedAnimationFiles() const;
     void M3SaveRows(M3SaveChoices& o, const std::string& error, bool folderHints = true);
@@ -310,6 +345,7 @@ private:
     ui::OptionsModal<SaveAsChoices> saveAs_;
     ui::OptionsModal<MdxChoices> mdx_;
     ui::OptionsModal<M3Choices> m3_;
+    ui::OptionsModal<M3aChoices> m3a_;
     ui::OptionsModal<GltfChoices> gltf_;
     ui::OptionsModal<ObjChoices> obj_;
     ui::OptionsModal<FbxChoices> fbx_;

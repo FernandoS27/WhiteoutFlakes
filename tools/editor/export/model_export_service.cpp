@@ -37,6 +37,7 @@
 #if WDX_ENABLE_M3
 #include "io/m3/m3_model_adapter.h"
 #include "export/m3_save.h"
+#include "export/m3a_export.h"
 #endif
 #if WDX_ENABLE_D3
 #include "io/d3/d3_model_adapter.h"
@@ -51,9 +52,13 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <unordered_set>
 
 namespace whiteout::flakes {
 
@@ -342,6 +347,46 @@ ExportOutcome FinishM3(M3ExportRequest request, const ExportHooks& hooks) {
     return outcome;
 }
 
+#if WDX_ENABLE_M3
+ExportOutcome FinishM3a(M3aExportRequest request, const ExportHooks& hooks) {
+    request.subject.progress = hooks.progress;
+    request.subject.onHost = hooks.onHost;
+    const std::filesystem::path outPath = request.subject.outPath;
+    const M3aExportReport report = ExportModelAsM3a(request);
+    ExportOutcome outcome;
+    Describe(outcome, report.diagnostics, kConversionDiagnosticLines);
+    if (!report.ok) {
+        outcome.error = report.error;
+        return outcome;
+    }
+    outcome.ok = true;
+    outcome.summary.push_back(Format("Saved %s animation file (%u sequence(s), %u bone key(s)): %s",
+                                     wem::Profile(report.profile).displayName, report.sequences, report.trackKeys,
+                                     io::PathToUtf8(outPath).c_str()));
+    const M3aBoneReport& bones = report.bones;
+    outcome.summary.push_back(Format("Bones: %u of the target's %u keyed as they are, %u solved for its "
+                                     "skeleton, %u at rest",
+                                     bones.copied, bones.targetBones, bones.rebuilt, bones.rest));
+    if (!bones.dropped.empty()) {
+        std::string names;
+        for (const std::string& name : bones.dropped)
+            names += (names.empty() ? "" : ", ") + name;
+        outcome.notes.push_back(Format("%zu animated bone(s) the target has none of: %s", bones.dropped.size(),
+                                       names.c_str()));
+    }
+    if (bones.unbound != 0)
+        outcome.notes.push_back(Format("%u channel(s) the target states no animation id for, which no animation "
+                                       "file can move",
+                                       bones.unbound));
+    if (bones.otherTracks != 0)
+        outcome.summary.push_back(Format("Other tracks: %u (materials, lights, emitters) under their own ids",
+                                         bones.otherTracks));
+    if (!report.keys.empty())
+        outcome.summary.push_back(Format("Keys: %s", report.keys.c_str()));
+    return outcome;
+}
+#endif
+
 // An `.m2` or a WMO: the World of Warcraft sources, which export alike.
 bool IsWowSource(const model::Actor* actor) {
 #if WDX_ENABLE_M2
@@ -545,6 +590,98 @@ std::optional<ExportClipList> ModelExportService::ExportClips() const {
 #endif
 }
 
+std::optional<ExportClipList> ModelExportService::AnimationClips() const {
+    const wem::Document* held = HeldDocument();
+    if (!held)
+        return ExportClips();
+    ExportClipList list;
+    list.clips = ClipsOf(*held);
+    list.physics.assign(held->clips.size(), false);
+    for (const u32 clip : wem::UnbakedPhysicsClips(*held))
+        list.physics[clip] = true;
+    return list;
+}
+
+std::shared_ptr<const ::whiteout::m3::Model> ModelExportService::SourceM3(
+    std::string& label, std::optional<wem::ProfileId>& profile) const {
+    const DocumentState& state = documents_.ActiveState();
+    label = io::PathToUtf8(state.modelPath.filename());
+    profile.reset();
+    if (state.sourceGame == wem::ProfileId::Sc2 || state.sourceGame == wem::ProfileId::Heroes)
+        profile = state.sourceGame;
+#if WDX_ENABLE_M3
+    if (!HeldDocument())
+        if (const io::M3ModelAdapter* m3 = M3SourceOf(playback_.FocusActor()))
+            return std::make_shared<const ::whiteout::m3::Model>(m3->SourceModel());
+    std::string extension = io::PathToUtf8(state.modelPath.extension());
+    for (char& c : extension)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (extension != ".m3")
+        return nullptr;
+    // Loose first, then the storage the model came out of.
+    std::vector<u8> bytes;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(state.modelPath, ec)) {
+        std::ifstream in(state.modelPath, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    } else if (io::IContentProvider* provider = service_.Scene().ActiveContentProvider()) {
+        if (std::optional<std::vector<u8>> read = provider->ReadFile(io::PathToUtf8(state.modelPath)))
+            bytes = std::move(*read);
+    }
+    std::string error;
+    return bytes.empty() ? nullptr : ReadM3aTarget(bytes, error);
+#else
+    return nullptr;
+#endif
+}
+
+std::shared_ptr<const ::whiteout::m3::Model> ModelExportService::ReadM3Target(std::span<const u8> bytes,
+                                                                            std::string& error) {
+#if WDX_ENABLE_M3
+    return ReadM3aTarget(bytes, error);
+#else
+    (void)bytes;
+    error = "StarCraft II is not built in";
+    return nullptr;
+#endif
+}
+
+std::vector<std::string> ModelExportService::NodeNames() const {
+    std::vector<std::string> names;
+    if (const wem::Document* held = HeldDocument()) {
+        for (const wem::Model& model : held->models)
+            for (const wem::Node& node : model.nodes.nodes)
+                names.push_back(node.name);
+        return names;
+    }
+#if WDX_ENABLE_M3
+    if (const io::M3ModelAdapter* m3 = M3SourceOf(playback_.FocusActor()))
+        for (const ::whiteout::m3::Bone& bone : m3->SourceModel().bones)
+            names.push_back(bone.name);
+#endif
+    return names;
+}
+
+std::vector<std::string> ModelExportService::UnmatchedBones(const ::whiteout::m3::Model& target,
+                                                            const std::vector<std::string>& names, u32& matched) {
+    matched = 0;
+    std::vector<std::string> unmatched;
+#if WDX_ENABLE_M3
+    std::unordered_set<std::string> keys;
+    for (const std::string& name : names)
+        keys.insert(M3aBoneKey(name));
+    for (const ::whiteout::m3::Bone& bone : target.bones) {
+        if (keys.count(M3aBoneKey(bone.name)) != 0)
+            ++matched;
+        else
+            unmatched.push_back(std::string(bone.name.c_str()));
+    }
+#else
+    (void)target, (void)names;
+#endif
+    return unmatched;
+}
+
 struct HostCalls::Pending {
     const std::function<void()>* work = nullptr;
     bool running = false;
@@ -663,6 +800,8 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportMdxCards = caps.exportMdxWow || caps.exportMdxD3;
 #if WDX_ENABLE_M3
     caps.exportM3 = caps.exportWem && actor && (held || !IsM3Source(actor));
+    // An `.m3` on screen too: the file animates another.
+    caps.exportM3a = caps.exportWem && actor;
 #else
     caps.exportM3 = caps.exportWem;
 #endif
@@ -850,6 +989,29 @@ ExportRun ModelExportService::PrepareM3(const std::filesystem::path& outPath, co
 
 ExportOutcome ModelExportService::ExportGltf(const std::filesystem::path& outPath, const GltfExportOptions& options) {
     return PrepareGltf(outPath, options)({});
+}
+
+ExportRun ModelExportService::PrepareM3a(const std::filesystem::path& outPath, const M3aExportOptions& options,
+                                         std::shared_ptr<const ::whiteout::m3::Model> target,
+                                         std::optional<wem::ProfileId> profile) {
+#if WDX_ENABLE_M3
+    model::Actor* actor = playback_.FocusActor();
+    auto* source = actor ? dynamic_cast<renderer::model::IModelSource*>(actor->animation.Source().get()) : nullptr;
+    if (!source)
+        return RefusedRun("no model on screen");
+    if (!target)
+        return RefusedRun("no StarCraft II model to animate");
+    M3aExportRequest request;
+    request.subject = SubjectFor(*source, outPath);
+    request.subject.document = HeldDocument();
+    request.options = options;
+    request.target = std::move(target);
+    request.profile = profile;
+    return [request](const ExportHooks& hooks) { return FinishM3a(request, hooks); };
+#else
+    (void)outPath, (void)options, (void)target, (void)profile;
+    return RefusedRun("StarCraft II is not built in");
+#endif
 }
 
 ExportRun ModelExportService::PrepareGltf(const std::filesystem::path& outPath, const GltfExportOptions& options) {

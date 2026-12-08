@@ -2361,6 +2361,9 @@ add_library(WhiteoutFlakesConvert STATIC
 # WEM hop. Needs the `.m3` adapter, so it ships only where that adapter does.
 if(WDX_ENABLE_M3)
     target_sources(WhiteoutFlakesConvert PRIVATE tools/editor/export/m3_save.cpp)
+    # "Export to M3A": plays the model's clips through that adapter to solve
+    # them for another skeleton.
+    target_sources(WhiteoutFlakesConvert PRIVATE tools/editor/export/m3a_export.cpp)
 endif()
 # The `wow` CFX library the WoW particle crossing's effects import
 # (M2_CORN_EMITTER_DESIGN.md §2): real files, so they open in Mill and build

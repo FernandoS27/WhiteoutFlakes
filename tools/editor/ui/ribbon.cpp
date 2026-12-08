@@ -412,6 +412,8 @@ void Ribbon::BuildDocumentGroup() {
                 exportDialogs_.ExportMdx();
             if (ImGui::MenuItem(i18n::tr("menu.file.export_m3"), nullptr, false, caps.exportM3))
                 exportDialogs_.ExportM3();
+            if (ImGui::MenuItem(i18n::tr("menu.file.export_m3a"), nullptr, false, caps.exportM3a))
+                exportDialogs_.ExportM3a();
             // And out of the family altogether, for Blender and everything else.
             if (ImGui::MenuItem(i18n::tr("menu.file.export_gltf"), nullptr, false, caps.exportGltf))
                 exportDialogs_.ExportGltf();

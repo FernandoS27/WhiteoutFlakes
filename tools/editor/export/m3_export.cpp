@@ -2310,6 +2310,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
                                                                           : ::whiteout::m3::Engine::StarCraft2))
         report.checks.push_back(failure.rule + ": " + failure.message);
     if (request.checkOnly) {
+        if (request.modelOut != nullptr)
+            *request.modelOut = std::move(*converted.model);
         report.ok = true;
         return report;
     }

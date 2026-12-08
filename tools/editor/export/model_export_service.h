@@ -32,9 +32,14 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace whiteout::m3 {
+struct Model;
+}
 
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -85,6 +90,9 @@ struct ModelCapabilities {
     /// its particle systems as PopcornFX (SC2_CORN_EXPORT_DESIGN.md §9).
     bool exportMdxSc2 = false;
     bool exportM3 = false;
+    /// Export ▸ M3A: the clips as an animation file for an `.m3` that exists,
+    /// solved for its skeleton (`m3a_export.h`).
+    bool exportM3a = false;
     /// Commit (archive_commit.h): the `.mdx` Export ▸ MDX or Save As would
     /// write, published into a Warcraft III map, campaign or MPQ instead.
     bool commitMdx = false;
@@ -209,6 +217,25 @@ public:
     /// them: the held document's, else a Preview's parsed `.m2` sequences in
     /// the order its import makes them clips. Nothing for any other model.
     std::optional<ExportClipList> ExportClips() const;
+    /// Every clip of a held document, for an export whose point is which clips
+    /// go (`.m3a`); else what `ExportClips` lists.
+    std::optional<ExportClipList> AnimationClips() const;
+    /// The `.m3` the model on screen is, which an `.m3a` export animates
+    /// unless told otherwise: a Preview's own, else the file the held document
+    /// came from, off disk or the scene's storage. Null for any other model;
+    /// @p label names it, @p profile its game when its storage says.
+    std::shared_ptr<const ::whiteout::m3::Model> SourceM3(
+        std::string& label, std::optional<::whiteout::models::wem::ProfileId>& profile) const;
+    /// @p bytes as an `.m3` an `.m3a` can animate; null, with @p error, if not.
+    static std::shared_ptr<const ::whiteout::m3::Model> ReadM3Target(std::span<const u8> bytes, std::string& error);
+    /// The names of the model on screen's nodes, which an `.m3a` export
+    /// matches the target's bones by: a held document's, a Preview `.m3`'s
+    /// bones; empty for any other.
+    std::vector<std::string> NodeNames() const;
+    /// @p target's bones, as the `.m3a` export names them, that none of
+    /// @p names matches; @p matched counts the rest.
+    static std::vector<std::string> UnmatchedBones(const ::whiteout::m3::Model& target,
+                                                   const std::vector<std::string>& names, u32& matched);
 
     /// The levels-of-detail setting an MDX export of the model on screen
     /// starts from: the held document's, else what the import will record from
@@ -238,6 +265,11 @@ public:
     /// (ExportDialogs' progress modal): `ExportMdx` is `PrepareMdx(...)({})`.
     ExportRun PrepareMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportRun PrepareM3(const std::filesystem::path& outPath, const M3ExportOptions& options);
+    /// @p target the `.m3` the file animates; @p profile its game, when the
+    /// storage it came from says.
+    ExportRun PrepareM3a(const std::filesystem::path& outPath, const M3aExportOptions& options,
+                         std::shared_ptr<const ::whiteout::m3::Model> target,
+                         std::optional<::whiteout::models::wem::ProfileId> profile);
     ExportRun PrepareGltf(const std::filesystem::path& outPath, const GltfExportOptions& options);
     ExportRun PrepareObj(const std::filesystem::path& outPath, const ObjExportOptions& options);
     ExportRun PrepareFbx(const std::filesystem::path& outPath, const FbxExportOptions& options);

@@ -31,6 +31,10 @@
 
 #include <string>
 
+namespace whiteout::m3 {
+struct Model;
+}
+
 namespace whiteout::flakes {
 
 /// @brief One export.
@@ -46,6 +50,9 @@ struct M3ExportRequest {
     /// The *Check* row's run (EDIT_MODE_SC2_PROFILE_PLAN.md S3.6): everything
     /// up to the write, and no file written.
     bool checkOnly = false;
+    /// With `checkOnly`: the model as it would have been written, for the
+    /// `.m3a` export to read the clips from.
+    ::whiteout::m3::Model* modelOut = nullptr;
 };
 
 /// @brief What one export did.

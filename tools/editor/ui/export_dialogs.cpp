@@ -1,5 +1,6 @@
 #include "ui/export_dialogs.h"
 
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
@@ -27,15 +28,19 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 #include <nfd.hpp>
+#include "storage_explorer.h"
 
 #include <algorithm>
 #include <array>
 #include <cfloat>
 #include <cstdio>
 #include <cmath>
+#include <fstream>
 #include <iterator>
 #include <type_traits>
 #include <vector>
+#include <whiteout/models/m3/structures.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/physics/bake.h>
 
 namespace whiteout::flakes {
@@ -268,6 +273,9 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("M3ChildModels", o.childModels, 0, 3);
         row("M3EventObjects", o.eventObjects, 0, 2);
         reduceKeys(o);
+    } else if constexpr (std::is_same_v<C, M3aChoices>) {
+        row("M3aGlobalLoops", o.globalLoops, 0, 1);
+        reduceKeys(o);
     } else if constexpr (std::is_same_v<C, GltfChoices>) {
         row("GltfTextures", o.textures, 0, 1);
     } else if constexpr (std::is_same_v<C, ObjChoices>) {
@@ -459,8 +467,9 @@ void ExportDialogs::PreparePhysicsChoices() {
 // replace; the names come from the passes the export runs, given the clips
 // still picked, since a variant's number depends on the others kept.
 
-void ExportDialogs::PrepareClipChoices(ClipChoices& c, ClipNaming naming) {
-    std::optional<ExportClipList> list = ctx_.app.Exports().ExportClips();
+void ExportDialogs::PrepareClipChoices(ClipChoices& c, ClipNaming naming, bool every) {
+    std::optional<ExportClipList> list =
+        every ? ctx_.app.Exports().AnimationClips() : ctx_.app.Exports().ExportClips();
     if (!list) {
         c = ClipChoices{};
         return;
@@ -753,6 +762,150 @@ void ExportDialogs::PrepareM3Choices(M3Choices& o) {
     o.checkError.clear();
 }
 
+// An animation file for an `.m3` that exists: the clips solved for its
+// skeleton and keyed under its ids. See m3a_export.h.
+void ExportDialogs::ExportM3a() {
+    const nfdu8filteritem_t filter[] = {{"StarCraft II animations", "m3a"}};
+    std::filesystem::path target = PickSaveTarget(filter);
+    if (target.empty())
+        return;
+    ctx_.app.Edit().PrepareExport();
+    PrepareM3aChoices(m3a_.Values());
+    m3a_.Open(std::move(target));
+}
+
+void ExportDialogs::PrepareM3aChoices(M3aChoices& o) {
+    RecallRows([&](auto&& row) { KeptRows(o, row); });
+    PrepareClipChoices(o.animations, ClipNaming::M3, true);
+    // A picked target stays, for the next clips made for it; otherwise the
+    // model on screen's own `.m3`, which an edit of a game's model animates.
+    if (o.picked && o.target) {
+        SetM3aTarget(o, o.target, o.targetLabel, o.targetProfile, {});
+        return;
+    }
+    std::string label;
+    std::optional<wem::ProfileId> profile;
+    std::shared_ptr<const ::whiteout::m3::Model> own = ctx_.app.Exports().SourceM3(label, profile);
+    SetM3aTarget(o, std::move(own), std::move(label), profile, {});
+    o.picked = false;
+}
+
+void ExportDialogs::SetM3aTarget(M3aChoices& o, std::shared_ptr<const ::whiteout::m3::Model> target,
+                                 std::string label, std::optional<wem::ProfileId> profile, std::string error) {
+    o.targetError = std::move(error);
+    o.unmatched.clear();
+    o.matched = 0;
+    if (!target) {
+        // A failed pick keeps the target there was.
+        if (o.targetError.empty()) {
+            o.target.reset();
+            o.targetLabel.clear();
+        }
+        return;
+    }
+    o.target = std::move(target);
+    o.targetLabel = std::move(label);
+    o.targetProfile = profile;
+    const std::vector<std::string> names = ctx_.app.Exports().NodeNames();
+    if (!names.empty())
+        o.unmatched = ModelExportService::UnmatchedBones(*o.target, names, o.matched);
+}
+
+void ExportDialogs::PickM3aTargetFile(M3aChoices& o) {
+    const nfdu8filteritem_t filter[] = {{"StarCraft II model", "m3"}};
+    NFD::UniquePathU8 picked;
+    if (NFD::OpenDialog(picked, filter, 1) != NFD_OKAY)
+        return;
+    const std::filesystem::path path = io::FsPathFromUtf8(picked.get());
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<u8> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string error;
+    std::shared_ptr<const ::whiteout::m3::Model> target = ModelExportService::ReadM3Target(bytes, error);
+    const bool read = target != nullptr;
+    SetM3aTarget(o, std::move(target), io::PathToUtf8(path.filename()), std::nullopt, std::move(error));
+    o.picked = o.picked || read;
+}
+
+void ExportDialogs::PickM3aTargetFromStorage() {
+    // The explorer is a window of its own: the modal steps aside for the pick
+    // and comes back with it.
+    ImGui::CloseCurrentPopup();
+    ctx_.app.Explorer().BeginModelPick([this](const tools::ActivatedFile& file) {
+        M3aChoices& o = m3a_.Values();
+        std::string error;
+        std::shared_ptr<const ::whiteout::m3::Model> target;
+        if (file.kind != tools::StorageFileKind::M3) {
+            error = i18n::tr("dialog.m3a.not_m3");
+        } else if (file.hasBytes) {
+            target = ModelExportService::ReadM3Target(file.bytes, error);
+        } else if (std::optional<std::vector<u8>> bytes =
+                       file.provider ? file.provider->ReadFile(file.path) : std::nullopt) {
+            target = ModelExportService::ReadM3Target(*bytes, error);
+        } else {
+            error = file.path;
+        }
+        const bool read = target != nullptr;
+        const std::size_t slash = file.path.find_last_of("\\/");
+        SetM3aTarget(o, std::move(target), slash == std::string::npos ? file.path : file.path.substr(slash + 1),
+                     file.heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2, std::move(error));
+        o.picked = o.picked || read;
+        if (m3a_.Pending())
+            m3a_.Open(m3a_.Target());
+    });
+}
+
+void ExportDialogs::M3aRows(M3aChoices& o) {
+    ImGui::TextUnformatted(i18n::tr("dialog.m3a.target"));
+    char line[512];
+    if (o.target) {
+        const wem::ProfileId game = o.targetProfile.value_or(
+            wem::M3Converter::ProfileForVersion(static_cast<u32>(std::max(o.target->getVersion(), 0))));
+        std::snprintf(line, sizeof(line), i18n::tr("dialog.m3a.target_line"), o.targetLabel.c_str(),
+                      wem::Profile(game).displayName, static_cast<unsigned>(o.target->bones.size()));
+        ImGui::BulletText("%s", line);
+    } else {
+        ImGui::Bullet();
+        ImGui::TextDisabled("%s", i18n::tr("dialog.m3a.no_target"));
+    }
+    if (ImGui::Button(i18n::tr("dialog.m3a.from_file")))
+        PickM3aTargetFile(o);
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("dialog.m3a.from_storage")))
+        PickM3aTargetFromStorage();
+
+    if (o.target && o.matched + o.unmatched.size() != 0) {
+        std::snprintf(line, sizeof(line), i18n::tr("dialog.m3a.matched"), static_cast<unsigned>(o.matched),
+                      static_cast<unsigned>(o.target->bones.size()));
+        ImGui::TextUnformatted(line);
+        if (!o.unmatched.empty() && ImGui::TreeNode("##unmatched", "%s", i18n::tr("dialog.m3a.unmatched"))) {
+            for (const std::string& name : o.unmatched)
+                ImGui::BulletText("%s", name.c_str());
+            ImGui::TreePop();
+        }
+    }
+    ImGui::TextDisabled("%s", i18n::tr("dialog.m3a.retarget_hint"));
+
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.m3a.global_loops"), &o.globalLoops);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("dialog.m3a.global_loops.tip"));
+    ReduceKeysRow(o.reduceKeys, o.reducePercent);
+
+    if (!o.targetError.empty()) {
+        ImGui::Separator();
+        ui::ErrorText(i18n::tr("dialog.m3a.target_failed"), o.targetError.c_str());
+    }
+}
+
+M3aExportOptions ExportDialogs::M3aOptionsOf(const M3aChoices& o) {
+    M3aExportOptions options;
+    options.globalLoops = o.globalLoops;
+    options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
+    options.clips = ClipPicksOf(o.animations);
+    RememberRows([&](auto&& row) { KeptRows(o, row); });
+    return options;
+}
+
 // Out of the Blizzard family: any model WEM reads, lowered to metallic-roughness
 // for Blender and everything else. See gltf_export.h and GLTF_DESIGN.md.
 void ExportDialogs::ExportGltf() {
@@ -828,6 +981,11 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         PrepareClipChoices(m3_.Values().animations, ClipNaming::M3);
         m3_.Values().animations.showTab = clips;
         m3_.Open(withExtension(".m3"));
+    }
+    else if (dialog == "dialog-m3a") {
+        PrepareM3aChoices(m3a_.Values());
+        m3a_.Values().animations.showTab = clips;
+        m3a_.Open(withExtension(".m3a"));
     }
     else if (dialog == "dialog-gltf") {
         PrepareClipChoices(gltf_.Values().animations, ClipNaming::Own);
@@ -1534,6 +1692,18 @@ void ExportDialogs::Build() {
                  RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, M3OptionsOf(o)));
                  return true;
              });
+
+    m3a_.Draw("dialog.m3a.title", "dialog.mdx.export",
+              [&](M3aChoices& o) { ClipTabs(o.animations, [&] { M3aRows(o); }); },
+              [&](const std::filesystem::path& target, const M3aChoices& o) {
+                  if (!o.target) {
+                      m3a_.Values().targetError = i18n::tr("dialog.m3a.no_target");
+                      return false;
+                  }
+                  RunExport("Export M3A", "dialog.export.progress", target,
+                            exports.PrepareM3a(target, M3aOptionsOf(o), o.target, o.targetProfile));
+                  return true;
+              });
 
     // The container is the filename's own choice — `.glb` embeds everything,
     // `.gltf` writes JSON + `.bin` + images — so the dialog states it.

@@ -1085,6 +1085,10 @@ if(WDX_ENABLE_M3)
     wdx_add_test(m3_animation_test m3_animation_test.cpp)
     # Layered blending, asserted as poses through the real Evaluate path.
     wdx_add_test(m3_blend_test m3_blend_test.cpp)
+    # Export to M3A: one skeleton's clips keyed for another's, played back
+    # attached to it through the same Evaluate.
+    wdx_add_test(m3a_export_test m3a_export_test.cpp)
+    target_link_libraries(m3a_export_test PRIVATE WhiteoutFlakesConvert)
     # G-A: WEM's Animator blends as that Evaluate does (WEM_ANIMATION_RUNTIME_PLAN §4).
     wdx_add_test(animator_blend_test animator_blend_test.cpp)
     # Skeleton + palettes. Mostly guards the *absence* of a per-vertex decode.
