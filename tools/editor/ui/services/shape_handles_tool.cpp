@@ -56,8 +56,11 @@ bool OnGizmo(const GizmoPrint& gizmo, const ImVec2& p) {
 
 /// The handle in hand among this frame's: the same value on the same side.
 bool SameHandle(const edit::ShapeHandle& a, const edit::ShapeHandle& b) {
+    // A bone has one tip, and the drag turns it.
+    if (a.value == edit::ShapeValue::BoneTip)
+        return b.value == a.value;
     return a.value == b.value && a.index == b.index && a.along.dot(b.along) > 0.9f &&
-           (!a.Corner() || a.across.dot(b.across) > 0.9f);
+           (!a.Planar() || a.across.dot(b.across) > 0.9f);
 }
 
 bool Snaps(edit::ShapeValue value) {
@@ -98,11 +101,16 @@ void ShapeHandlesTool::Readout(ImDrawList* dl, const edit::ShapeHandle& handle, 
     if (!names.first)
         return;
     char text[192];
-    if (handle.value == edit::ShapeValue::HelperInner)
+    const bool tip = handle.value == edit::ShapeValue::BoneTip;
+    if (tip && gesture_)
+        // How far it turned, once it is in hand.
+        std::snprintf(text, sizeof(text), "%s %.3f  \xC2\xB7  %s %.1f\xC2\xB0", i18n::tr(names.first), value,
+                      i18n::tr(names.second), second);
+    else if (handle.value == edit::ShapeValue::HelperInner)
         std::snprintf(text, sizeof(text), "%s %.0f %%", i18n::tr(names.first), value * 100.0f);
     else if (names.axis)
         std::snprintf(text, sizeof(text), "%s %s %.3f", i18n::tr(names.first), names.axis, value);
-    else if (names.second)
+    else if (names.second && !tip)
         std::snprintf(text, sizeof(text), "%s %.3f  \xC2\xB7  %s %.3f", i18n::tr(names.first), value,
                       i18n::tr(names.second), second);
     else
@@ -113,6 +121,8 @@ void ShapeHandlesTool::Readout(ImDrawList* dl, const edit::ShapeHandle& handle, 
         ui::DrawPointerHint(dl, i18n::tr("edit.handle.child"), ui::PointerWaiting());
     else if (!gesture_ && handle.Corner())
         ui::DrawPointerHint(dl, i18n::tr("edit.handle.corner"), ui::PointerWaiting());
+    else if (!gesture_ && tip)
+        ui::DrawPointerHint(dl, i18n::tr("edit.handle.tip"), ui::PointerWaiting());
 }
 
 void ShapeHandlesTool::Cancel(edit::EditSession* session) {
@@ -193,8 +203,11 @@ bool ShapeHandlesTool::Run(ImDrawList* dl, const Frame& frame) {
                     value = edit::Snapped(value, frame.step, frame.snap);
                     second = edit::Snapped(second, frame.step, frame.snap);
                 }
-                // Shift keeps a corner's ratio.
-                if (held.Corner() && io.KeyShift && held.current + held.second > 1e-6f) {
+                // Shift keeps a tip's direction, and a corner's ratio.
+                if (held.value == edit::ShapeValue::BoneTip && io.KeyShift) {
+                    value = std::max(value, 0.0f);
+                    second = held.second;
+                } else if (held.Corner() && io.KeyShift && held.current + held.second > 1e-6f) {
                     const f32 k = std::max(value + second, 0.0f) / (held.current + held.second);
                     value = held.current * k;
                     second = held.second * k;

@@ -29,7 +29,8 @@ namespace wem = ::whiteout::models::wem;
 enum class ShapeValue : u8 {
     BoneWidth,     ///< `display.width`, half across the body.
     BoneHeight,    ///< `display.height`.
-    BoneTip,       ///< The length of a body no linked child ends (`TipAtLength`).
+    BoneTip,       ///< The end of a body no single linked child ends (`display.tip`): its
+                   ///< length out along it, and aside, its turn about the joint.
     BoneChild,     ///< The linked child, moved alone along the bone (Rigging's move).
     HelperWidth,   ///< `display.helper.width`, end to end.
     HelperLength,  ///< `display.helper.length`.
@@ -71,14 +72,21 @@ struct ShapeHandle {
     /// A corner's second value: its way and rate. Zero rate for a handle of one.
     Vector3f across{0, 0, 0};
     f32 perUnitAcross = 0.0f;
+    /// A tip's way aside, unit, in the frame its `display.tip` is kept in.
+    Vector3f tipAside{0, 0, 0};
     /// The values the handle stands for now, as drawn: a drag starts from them.
     f32 current = 0.0f;
     f32 second = 0.0f;
     /// Draws its value on both sides of the node: the readout's half the story.
     bool centred = false;
 
-    bool Corner() const {
+    /// Travels in a plane: a corner, or a tip that turns.
+    bool Planar() const {
         return perUnitAcross != 0.0f;
+    }
+    /// Sizes two ways at once: drawn square, and Shift keeps its ratio.
+    bool Corner() const {
+        return Planar() && value != ShapeValue::BoneTip;
     }
 };
 
@@ -140,7 +148,7 @@ public:
     /// The values the drag has reached, clamped as the Edit tab clamps them,
     /// written to @p tree. A corner's second in @p second.
     void Set(wem::NodeTree& tree, f32 value, f32 second);
-    /// The values written last.
+    /// The values written last: a tip's length, and the degrees it turned.
     std::pair<f32, f32> Values() const {
         return {value_, second_};
     }

@@ -10,6 +10,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstring>
 #include <optional>
 #include <variant>
@@ -206,6 +207,56 @@ TEST_CASE("a bone's dots stand on its drawn edges, and its own tip is its length
     drag.Set(tree, 8.0f, 0.0f);
     CHECK(Near(tree.nodes[0].display.tip, Vector3f{0, 0, 8}));
     CHECK(drag.Finish(tree).display);
+}
+
+TEST_CASE("a tip no single linked child holds turns as it lengthens", "[shape-handles]") {
+    // RIGGING §10: a bone that branches into two linked children runs out
+    // along its own tip, which its end dot aims.
+    wem::NodeTree tree;
+    tree.nodes.push_back(MakeNode("spine", wem::kInvalidNode, wem::NodeKind::Bone));
+    tree.nodes.push_back(MakeNode("left", 0, wem::NodeKind::Bone, Vector3f{3, 0, 4}));
+    tree.nodes.push_back(MakeNode("right", 0, wem::NodeKind::Bone, Vector3f{-3, 0, 4}));
+    for (wem::Node& node : tree.nodes)
+        node.display.linked = true;
+    tree.nodes[0].display.tip = Vector3f{0, 0, 5};
+    ConformLocals(tree);
+
+    const std::optional<edit::ShapeHandle> tip = Find(HandlesOf(tree, 0), ShapeValue::BoneTip, Vector3f{0, 0, 1});
+    REQUIRE(tip);
+    CHECK(tip->Planar());
+    CHECK_FALSE(tip->Corner());
+    CHECK(Near(tip->at, Vector3f{0, 0, 5}));
+    CHECK(std::strcmp(edit::ShapeNamesOf(*tip).second, "edit.handle.angle") == 0);
+    // Aside is across both the bone and the view, so the plane holds the bone
+    // and faces the view as far as it can.
+    const Vector3f aside = Vector3f{2, -1, 0}.normalized();
+    CHECK(Near(tip->across, aside));
+
+    // A unit out along the bone and two aside, in that plane.
+    const Vector3f to = tip->at + Vector3f{0, 0, 1} + aside * 2.0f;
+    const std::optional<std::pair<f32, f32>> travel = edit::ShapeTravel(*tip, to - Forward() * 50.0f, Forward());
+    REQUIRE(travel);
+    CHECK(travel->first == Approx(1.0f).margin(kEps));
+    CHECK(travel->second == Approx(2.0f).margin(kEps));
+
+    edit::ShapeGesture drag(tree, 0, *tip);
+    drag.Set(tree, tip->current + travel->first * tip->perUnit, tip->second + travel->second * tip->perUnitAcross);
+    CHECK(Near(tree.nodes[0].display.tip, Vector3f{0, 0, 6} + aside * 2.0f));
+    CHECK(drag.Values().first == Approx(std::sqrt(40.0f)));
+    CHECK(drag.Values().second == Approx(18.4349f).margin(1e-2f));
+    // Through the joint it points back; onto it, it keeps the least length.
+    drag.Set(tree, -3.0f, 0.0f);
+    CHECK(Near(tree.nodes[0].display.tip, Vector3f{0, 0, -3}));
+    CHECK(drag.Values().second == Approx(180.0f));
+    drag.Set(tree, 0.0f, 0.0f);
+    CHECK(tree.nodes[0].display.tip.z > 0.0f);
+    drag.Cancel(tree);
+    CHECK(Near(tree.nodes[0].display.tip, Vector3f{0, 0, 5}));
+    CHECK_FALSE(drag.Finish(tree).display);
+
+    // Seen down the bone, the plane is edge on: no dot.
+    for (const edit::ShapeHandle& h : HandlesOf(tree, 0, Vector3f{0, 0, -1}))
+        CHECK(h.value != ShapeValue::BoneTip);
 }
 
 TEST_CASE("a linked bone's end moves its child alone", "[shape-handles]") {

@@ -80,6 +80,30 @@ struct Spots {
         h.centred = true;
         out.push_back(h);
     }
+    /// A tip that turns as it lengthens: @p perUnit of its length per unit
+    /// out along @p way, and aside, in the plane through the way that faces
+    /// the view most. @p back takes a way into the frame the tip is kept in.
+    void Aim(const Vector3f& at, const Vector3f& way, f32 perUnit, f32 current, const Matrix44f& back) const {
+        const Vector3f a = Unit(way);
+        if (!std::isfinite(perUnit) || AxisEndOn(a, forward))
+            return;
+        const Vector3f b = Unit(::whiteout::cross(forward, a));
+        const Vector3f local =
+            ::whiteout::transform_point(b, back) - ::whiteout::transform_point(Vector3f{0, 0, 0}, back);
+        const f32 rate = local.length();
+        if (!std::isfinite(rate) || rate < 1e-12f)
+            return;
+        ShapeHandle h;
+        h.value = ShapeValue::BoneTip;
+        h.at = at;
+        h.along = a;
+        h.perUnit = perUnit;
+        h.across = b;
+        h.perUnitAcross = rate;
+        h.tipAside = local / rate;
+        h.current = current;
+        out.push_back(h);
+    }
     /// A size centred on @p centre along the row @p axis of @p space: a dot
     /// each side, @p half out, @p perUnit of the value per unit of travel.
     void Both(ShapeValue value, u32 index, const Matrix44f& space, const Vector3f& centre, u32 axis, f32 half,
@@ -146,10 +170,12 @@ void BoneSpots(const wem::NodeTree& tree, u32 node, std::span<const BodyFrame> f
             }
         }
     }
-    // Its end: a tip's length, or the child's place along the bone.
+    // Its end: a tip, which no single linked child holds and so turns as
+    // freely as it lengthens, or the child's place along the bone.
     if (end == End::Tip) {
         const f32 tip = bone.display.tip.length();
-        spots.Line(ShapeValue::BoneTip, 0, body->to, body->axis, tip / body->length, tip, false);
+        spots.Aim(body->to, body->axis, tip / body->length, tip,
+                  Matrix44f::inverse(TipFrame(tree, node, here.frame)));
     } else if (end == End::Child) {
         const Vector3f a = Origin(wem::ToMatrix(tree.worldBind(node)));
         const Vector3f b = Origin(wem::ToMatrix(tree.worldBind(child)));
@@ -428,7 +454,7 @@ std::vector<ShapeHandle> ShapeHandlesOf(const wem::NodeTree& tree, u32 node, std
 
 std::optional<std::pair<f32, f32>> ShapeTravel(const ShapeHandle& handle, const Vector3f& rayOrigin,
                                                const Vector3f& rayDir) {
-    if (!handle.Corner()) {
+    if (!handle.Planar()) {
         const std::optional<f32> along = AlongAxis(handle.at, handle.along, rayOrigin, rayDir);
         if (!along)
             return std::nullopt;
@@ -454,6 +480,7 @@ ShapeNames ShapeNamesOf(const ShapeHandle& handle) {
     case ShapeValue::HelperHeight:
         return {"edit.display.height"};
     case ShapeValue::BoneTip:
+        return {"edit.display.length", "edit.handle.angle"};
     case ShapeValue::BoneChild:
     case ShapeValue::HelperLength:
         return {"edit.display.length"};
@@ -547,8 +574,10 @@ void ShapeGesture::Set(wem::NodeTree& tree, f32 value, f32 second) {
     wem::Node& node = tree.nodes[node_];
     const ShapeValue what = handle_.value;
     const u32 index = handle_.index;
-    // Every size here but a collider's corners is never below zero.
-    const bool signedValue = what == ShapeValue::ColliderMin || what == ShapeValue::ColliderMax;
+    // Every size here but a collider's corners and a tip's travel is never
+    // below zero.
+    const bool signedValue =
+        what == ShapeValue::ColliderMin || what == ShapeValue::ColliderMax || what == ShapeValue::BoneTip;
     if (!signedValue) {
         value = std::max(value, 0.0f);
         second = std::max(second, 0.0f);
@@ -570,10 +599,19 @@ void ShapeGesture::Set(wem::NodeTree& tree, f32 value, f32 second) {
         case ShapeValue::BoneHeight:
             d.height = value = std::max(value, kLeast);
             break;
-        case ShapeValue::BoneTip:
-            value = std::max(value, kLeast);
-            d.tip = TipAtLength(tree, node_, value);
+        case ShapeValue::BoneTip: {
+            // Out along the tip as it was pressed and aside in the plane it
+            // turns in, through the joint if the drag goes there, never onto
+            // it. What it reached: its length, and how far it turned.
+            const Vector3f was = Unit(display_.empty() ? d.tip : display_.front().second.tip);
+            Vector3f tip = was * value + handle_.tipAside * second;
+            if (tip.length() < kLeast)
+                tip = was * kLeast;
+            d.tip = tip;
+            value = tip.length();
+            second = std::acos(std::clamp(was.dot(tip / value), -1.0f, 1.0f)) * (180.0f / kPi);
             break;
+        }
         case ShapeValue::HelperWidth:
             d.helper.width = value = std::max(value, kLeast);
             break;
