@@ -1,6 +1,8 @@
 #include "edit/pose_stage_edits.h"
 
 #include "edit/edit_units.h"
+#include "edit/ik_control_rests.h"
+#include "edit/ik_curve.h"
 #include "edit/node_edits.h"
 
 #include <whiteout/models/wem/anim/animator.h>
@@ -115,6 +117,9 @@ StageEdit FinishStages(const wem::Document& document, u32 model, StageState befo
 }
 
 bool StageKindOffered(wem::ProfileId profile, wem::StageKind kind) {
+    // What an older file calls a chain held along its length is a Chain now.
+    if (kind == wem::StageKind::NChainIk)
+        return false;
     return !wem::IsGameStage(kind) ||
            (wem::Profile(profile).nativeStages & (1u << static_cast<u32>(kind))) != 0;
 }
@@ -301,26 +306,6 @@ bool FlatAtRest(const wem::NodeTree& tree, u32 end) {
     });
 }
 
-/// @p control resting at @p place, turned as @p turn, both in the model's
-/// space, against whatever parent it has.
-void PlaceControl(wem::NodeTree& tree, u32 control, const Vector3f& place, const Quaternion& turn) {
-    wem::Node& node = tree.nodes[control];
-    const wem::Transform parent = EffectiveParentBind(tree, control);
-    if (tree.rig == wem::RigConvention::PivotRelative) {
-        node.pivot = place;
-        node.local.rotation = Quaternion{0, 0, 0, 1};
-        node.local.translation = wem::TransformPoint(wem::Inverse(parent), place);
-        return;
-    }
-    // Turned as the End is at rest, so a goal's rotation reads as the End's,
-    // and not scaled as it is: a 3ds Max dummy's scale is no goal's.
-    wem::Transform world;
-    world.translation = place;
-    world.rotation = turn.normalized();
-    world.scale = Vector3f{1, 1, 1};
-    node.local = wem::Compose(wem::Inverse(parent), world);
-}
-
 /// A control helper for @p end's limb: a node the rig calls @p role, so no
 /// exported file holds it (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2), set by hand
 /// so Detect again leaves it, standing at @p place in the model's space.
@@ -338,20 +323,6 @@ u32 AddControl(wem::Model& owner, u32 end, wem::RigRole role, const std::string&
     const u32 made = owner.nodes.add(control);
     PlaceControl(owner.nodes, made, place, turn);
     return made;
-}
-
-/// Where @p stage's pole rests with its chain at @p frames: off the knee
-/// (`wem::IkControlsFor`), or, for a chain too straight to say, out the way
-/// its limb bends by half its length (a leg forward, an arm back).
-Vector3f PolePlace(const wem::NodeTree& tree, std::span<const Matrix44f> frames, const wem::PoseStage& stage) {
-    if (const std::optional<Vector3f> pole = wem::IkControlsFor(tree, frames, stage).pole)
-        return *pole;
-    const u32 end = stage.driven.back();
-    const Vector3f top = OriginOf(frames[stage.driven.front()]);
-    const Vector3f knee = OriginOf(frames[stage.driven[stage.driven.size() - 2]]);
-    const f32 reach = (knee - top).length() + (OriginOf(frames[end]) - knee).length();
-    const bool leg = tree.nodes[end].rig.limb == wem::RigLimb::Leg;
-    return knee + Vector3f{leg ? 1.0f : -1.0f, 0, 0} * (0.5f * reach);
 }
 
 /// Every node's frame where nothing keys it, on a StarCraft II rig, whose
@@ -404,6 +375,24 @@ u32 AddHeldControl(wem::Model& owner, u32 joint, const char* goalName, std::span
     return control;
 }
 
+/// The @p k th control of the curve @p end's chain lies along
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.4): the rig's Goal, standing at
+/// @p place, and declared at @p loose where nothing keys it.
+u32 AddCurveControl(wem::Model& owner, u32 end, usize k, const char* goalName, const Vector3f& place,
+                    const Vector3f* loose, std::span<const Matrix44f> unkeyed) {
+    // A copy: adding a control may move the nodes.
+    const std::string name = CurveControlName(owner.nodes.nodes[end].name, goalName, k);
+    const u32 control = AddControl(owner, end, wem::RigRole::Goal, name, place);
+    if (loose != nullptr && end < unkeyed.size()) {
+        Matrix44f off = unkeyed[end];
+        off.data[3][0] = loose->x;
+        off.data[3][1] = loose->y;
+        off.data[3][2] = loose->z;
+        DeclareControlRest(owner, control, off, unkeyed);
+    }
+    return control;
+}
+
 /// @p stage put ahead of the first physics stage, its weight declared.
 void InsertIkStage(wem::Model& owner, wem::PoseStage stage) {
     const auto at = std::find_if(owner.poseStages.begin(), owner.poseStages.end(),
@@ -413,9 +402,9 @@ void InsertIkStage(wem::Model& owner, wem::PoseStage stage) {
 }
 
 /// A @p kind stage over @p driven, reading a new goal at its End and, where the
-/// kind reads them, a pole off its knee (EDIT_MODE_LIMB_IK_DESIGN.md §5.1) or
-/// the controls that hold its joints (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.2). IK
-/// starts off (§3.1).
+/// kind reads them, a pole off its knee (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), the
+/// controls that hold its joints (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.2) or the
+/// points of the curve it lies along (§14.4). IK starts off (§3.1).
 void AddIkStage(wem::Model& owner, wem::StageKind kind, std::vector<u32> driven, const char* goalName,
                 const char* poleName, std::span<const Matrix44f> unkeyed) {
     const wem::IkTraits& traits = *wem::IkTraitsOf(kind);
@@ -428,9 +417,12 @@ void AddIkStage(wem::Model& owner, wem::StageKind kind, std::vector<u32> driven,
     stage.kind = kind;
     stage.driven = std::move(driven);
     stage.restWeight = 0.0f;
+    const u32 inner =
+        traits.maxInner > 0 ? wem::IkControlCountFor(kind, static_cast<u32>(stage.driven.size())) - 1u : 0u;
     // A goal made now turns the End too (EDIT_MODE_ANIMATION_NEXT_PLAN.md Q2),
-    // but a chain held along its length: its tip bends with it until asked.
-    stage.orient = traits.endTurn && traits.maxInner == 0;
+    // but a chain with controls along its length: its tip bends with it until
+    // asked.
+    stage.orient = traits.endTurn && inner == 0;
     const std::vector<Matrix44f> rest = wem::RestFrames(owner.nodes);
     const u32 goal = AddHeldControl(owner, end, goalName, rest, unkeyed);
     stage.targets = {goal};
@@ -447,80 +439,21 @@ void AddIkStage(wem::Model& owner, wem::StageKind kind, std::vector<u32> driven,
             DeclareControlRest(owner, pole, off, unkeyed);
         }
     }
-    if (traits.maxInner > 0) {
-        const u32 controls = std::clamp<u32>(wem::SplineControlsFor(static_cast<u32>(stage.driven.size())),
-                                             traits.minInner + 1u, traits.maxInner + 1u);
-        stage.holds = wem::SpreadHolds(owner.nodes, stage.driven, controls - 1);
-        for (const u32 held : stage.holds)
-            stage.targets.push_back(AddHeldControl(owner, stage.driven[held], goalName, rest, unkeyed));
+    if (inner > 0) {
+        if (traits.holdsJoints) {
+            stage.holds = wem::SpreadHolds(owner.nodes, stage.driven, inner);
+            for (const u32 held : stage.holds)
+                stage.targets.push_back(AddHeldControl(owner, stage.driven[held], goalName, rest, unkeyed));
+        } else {
+            const std::vector<Vector3f> places = CurvePlaces(rest, stage.driven, inner);
+            const std::vector<Vector3f> loose =
+                end < unkeyed.size() ? CurvePlaces(unkeyed, stage.driven, inner) : std::vector<Vector3f>{};
+            for (usize k = 0; k < places.size(); ++k)
+                stage.targets.push_back(AddCurveControl(owner, end, k, goalName, places[k],
+                                                        k < loose.size() ? &loose[k] : nullptr, unkeyed));
+        }
     }
     InsertIkStage(owner, std::move(stage));
-}
-
-/// A control of @p stage's that the editor made, with where it rests with the
-/// chain at @p frames (`wem::IkControlsFor`): the goal on the End, or out on
-/// its line of sight, turned as the End rests in the tree; the pole off the
-/// knee; a control that holds a joint on it.
-struct ControlRest {
-    u32 node = wem::kInvalidNode;
-    Vector3f place;
-    Quaternion turn;
-};
-
-std::vector<ControlRest> ControlRestsOf(const wem::NodeTree& tree, std::span<const Matrix44f> frames,
-                                        const wem::PoseStage& stage) {
-    std::vector<ControlRest> out;
-    if (!wem::IkReady(tree, stage) || frames.size() < tree.size())
-        return out;
-    const u32 end = stage.driven.back();
-    const u32 goal = wem::IkGoalOf(tree, stage);
-    const u32 pole = wem::IkPoleOf(tree, stage);
-    const wem::IkControls at = wem::IkControlsFor(tree, frames, stage);
-    const Quaternion turn = tree.worldBind(end).rotation.normalized();
-    if (tree.nodes[goal].rig.role == wem::RigRole::Goal && at.goal)
-        out.push_back(ControlRest{goal, *at.goal, turn});
-    if (pole != wem::kInvalidNode && tree.nodes[pole].rig.role == wem::RigRole::Pole)
-        out.push_back(ControlRest{pole, PolePlace(tree, frames, stage), turn});
-    const std::vector<u32> inner = wem::IkInnerOf(tree, stage);
-    const std::vector<u32> held = wem::IkHeldJoints(tree, stage);
-    for (usize k = 0; k < inner.size() && k < held.size() && k < at.inner.size(); ++k)
-        if (tree.nodes[inner[k]].rig.role == wem::RigRole::Goal)
-            out.push_back(
-                ControlRest{inner[k], at.inner[k], tree.worldBind(stage.driven[held[k]]).rotation.normalized()});
-    return out;
-}
-
-/// @p stage's controls put where they rest with its chain at @p frames, those
-/// not there already; their states join @p edit. Whether any moved.
-bool PlaceControls(wem::NodeTree& tree, std::span<const Matrix44f> frames, const wem::PoseStage& stage,
-                   NodeRestEdit& edit) {
-    f32 length = 0.0f;
-    for (usize j = 1; j < stage.driven.size(); ++j)
-        length += (OriginOf(frames[stage.driven[j]]) - OriginOf(frames[stage.driven[j - 1]])).length();
-    bool wrote = false;
-    for (const ControlRest& rest : ControlRestsOf(tree, frames, stage)) {
-        const wem::Transform was = tree.worldBind(rest.node);
-        const bool turned = tree.rig != wem::RigConvention::PivotRelative &&
-                            1.0f - std::abs(was.rotation.normalized().dot(rest.turn)) > 1e-7f;
-        if ((OriginOf(frames[rest.node]) - rest.place).length() <= 1e-5f * std::max(length, 1.0f) && !turned)
-            continue;
-        // A control the edit moved already (with the figure's root) keeps
-        // its state before and takes the one after.
-        const usize in = static_cast<usize>(
-            std::find_if(edit.before.begin(), edit.before.end(),
-                         [&](const NodeRestState& state) { return state.node == rest.node; }) -
-            edit.before.begin());
-        const bool fresh = in == edit.before.size();
-        if (fresh)
-            edit.before.push_back(CaptureNodeRest(tree, rest.node));
-        PlaceControl(tree, rest.node, rest.place, rest.turn);
-        if (fresh)
-            edit.after.push_back(CaptureNodeRest(tree, rest.node));
-        else
-            edit.after[in] = CaptureNodeRest(tree, rest.node);
-        wrote = true;
-    }
-    return wrote;
 }
 
 } // namespace
@@ -550,13 +483,27 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName,
 namespace {
 
 /// The run of joints above @p end, top first: as far up as `wem::ChainAbove`
-/// climbs while each joint carries the one below and no other (twist bones,
-/// pads and props aside), so a tail's run stops where it leaves the body
-/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5). And under a limb the record names:
-/// a toe's run leaves the leg to its own IK.
+/// climbs while each joint carries the one below and no other chain (twist
+/// bones, pads and props aside), so a tail's run stops where it leaves the body
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5). A classic rig hangs a mesh bone, a
+/// joint that carries none, off every joint of a tail (§14.4): where @p end
+/// carries one, those off the joints above it that the record gives no role
+/// are no chain. An HD rig's face hangs so from the joint under its head, and
+/// ends a helmet tail's run as before. And under a limb the record names: a
+/// toe's run leaves the leg to its own IK.
 std::vector<u32> RunAbove(const wem::NodeTree& tree, u32 end, u32 most) {
     const std::vector<u32> above = wem::ChainAbove(tree, end, most);
+    const auto carries = [&](u32 joint) {
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (!tree.nodes[n].removed && tree.nodes[n].parent == joint && wem::IsJoint(tree, n))
+                return true;
+        return false;
+    };
+    bool meshes = false;
+    for (u32 n = 0; n < tree.size() && !meshes; ++n)
+        meshes = !tree.nodes[n].removed && tree.nodes[n].parent == end && wem::IsJoint(tree, n) && !carries(n);
     const auto alone = [&](u32 joint, u32 below) {
+        const bool bare = meshes && tree.nodes[joint].rig.role == wem::RigRole::None;
         // The child of `joint` on the way down to `below`.
         u32 via = below;
         for (u32 steps = 0; via < tree.size() && tree.nodes[via].parent != joint && steps <= tree.size(); ++steps)
@@ -568,7 +515,7 @@ std::vector<u32> RunAbove(const wem::NodeTree& tree, u32 end, u32 most) {
                 continue;
             const wem::RigRole role = node.rig.role;
             if (role != wem::RigRole::Twist && role != wem::RigRole::Pad && role != wem::RigRole::Prop &&
-                !wem::IsAuthoringRole(role))
+                !wem::IsAuthoringRole(role) && (!bare || carries(n)))
                 return false;
         }
         return true;
@@ -596,12 +543,17 @@ std::vector<u32> NewIkChain(const wem::Model& owner, u32 node, wem::StageKind& k
     if (end.removed || (end.kind != wem::NodeKind::Bone && end.kind != wem::NodeKind::Helper) ||
         wem::IsAuthoringRole(end.rig.role) || IkDriven(owner, node))
         return {};
-    // A tail's tip, a tentacle's: the whole run above it, held along its
-    // length, when that is long enough to hold.
-    const wem::IkTraits& held = *wem::IkTraitsOf(wem::StageKind::SplineIk);
-    if (std::vector<u32> run = RunAbove(tree, node, held.maxJoints - 1u); run.size() + 1 >= held.minJoints) {
+    // A tail's tip, a tentacle's: the whole run above it, of four joints or
+    // more. Five lie along a curve (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.4). Four
+    // take two controls either way, and a curve through so few strays far from
+    // what a wing or a leg plays (§14.6): those keep it, under a Chain whose
+    // second control holds a joint.
+    constexpr usize kHeldRun = 4;
+    constexpr usize kCurveRun = 5;
+    const wem::IkTraits& curve = *wem::IkTraitsOf(wem::StageKind::SplineIk);
+    if (std::vector<u32> run = RunAbove(tree, node, curve.maxJoints - 1u); run.size() + 1 >= kHeldRun) {
         run.push_back(node);
-        kind = wem::StageKind::SplineIk;
+        kind = run.size() >= kCurveRun ? wem::StageKind::SplineIk : wem::StageKind::ChainIk;
         return run;
     }
     // Any End with two joints above it (§5.3).
@@ -707,17 +659,35 @@ StageEdit SetIkHolds(wem::Document& document, u32 model, u32 index, std::span<co
     StageState before = CaptureStages(document, model, false, true);
     const std::vector<Matrix44f> unkeyed = UnkeyedFrames(document, model);
     const std::vector<Matrix44f> rest = wem::RestFrames(owner.nodes);
+    const u32 end = was.driven.back();
+    // A curve's controls hold no joint: @p holds says how many there are.
+    const u32 count = static_cast<u32>(holds.size());
+    const std::vector<Vector3f> places = traits->holdsJoints ? std::vector<Vector3f>{} : CurvePlaces(rest, was.driven, count);
+    const std::vector<Vector3f> loose = traits->holdsJoints || end >= unkeyed.size()
+                                            ? std::vector<Vector3f>{}
+                                            : CurvePlaces(unkeyed, was.driven, count);
+    // A copy: adding a control may move the nodes.
+    const std::string endName = owner.nodes.nodes[end].name;
     std::vector<u32> targets{was.targets.front()};
     for (usize k = 0; k < holds.size(); ++k) {
         const u32 joint = was.driven[holds[k]];
         if (k + 1 >= was.targets.size() || was.targets[k + 1] >= owner.nodes.size()) {
-            targets.push_back(AddHeldControl(owner, joint, goalName, rest, unkeyed));
+            targets.push_back(traits->holdsJoints
+                                  ? AddHeldControl(owner, joint, goalName, rest, unkeyed)
+                                  : AddCurveControl(owner, end, k, goalName, k < places.size() ? places[k] : OriginOf(rest[end]),
+                                                    k < loose.size() ? &loose[k] : nullptr, unkeyed));
             continue;
         }
         const u32 kept = was.targets[k + 1];
-        // One the editor made is named after the joint it holds.
-        if (owner.nodes.nodes[kept].rig.role == wem::RigRole::Goal && (k >= held.size() || held[k] != holds[k]))
-            owner.nodes.nodes[kept].name = owner.nodes.nodes[joint].name + " " + goalName;
+        // One the editor made is named after the joint it holds, or numbered
+        // along its curve. The stage's own holds say what it held: one that
+        // was a curve's point held nothing.
+        if (owner.nodes.nodes[kept].rig.role == wem::RigRole::Goal) {
+            if (!traits->holdsJoints)
+                owner.nodes.nodes[kept].name = CurveControlName(endName, goalName, k);
+            else if (was.holds.size() != held.size() || held[k] != holds[k])
+                owner.nodes.nodes[kept].name = owner.nodes.nodes[joint].name + " " + goalName;
+        }
         targets.push_back(kept);
     }
     if (dropped)
@@ -726,7 +696,10 @@ StageEdit SetIkHolds(wem::Document& document, u32 model, u32 index, std::span<co
                 dropped->push_back(was.targets[k]);
     wem::PoseStage& stage = owner.poseStages[index];
     stage.targets = std::move(targets);
-    stage.holds.assign(holds.begin(), holds.end());
+    if (traits->holdsJoints)
+        stage.holds.assign(holds.begin(), holds.end());
+    else
+        stage.holds.clear();
     return FinishStages(document, model, std::move(before));
 }
 
@@ -803,89 +776,6 @@ StageEdit AddAim(wem::Document& document, u32 model, u32 node, const char* targe
         }
     InsertIkStage(owner, std::move(stage));
     return FinishStages(document, model, std::move(before));
-}
-
-u32 IkControlParent(const wem::NodeTree& tree) {
-    for (u32 n = 0; n < tree.size(); ++n) {
-        if (tree.nodes[n].removed || tree.nodes[n].rig.role != wem::RigRole::Body)
-            continue;
-        u32 top = n;
-        for (u32 up = tree.nodes[n].parent, steps = 0; up < tree.size() && up != top && steps < tree.size();
-             up = tree.nodes[up].parent, ++steps)
-            top = up;
-        return top != n ? top : wem::kInvalidNode;
-    }
-    return wem::kInvalidNode;
-}
-
-bool IsIkControl(const wem::Model& owner, u32 node) {
-    const wem::NodeTree& tree = owner.nodes;
-    if (node >= tree.size() || !wem::IsAuthoringRole(tree.nodes[node].rig.role))
-        return false;
-    return std::any_of(owner.poseStages.begin(), owner.poseStages.end(), [&](const wem::PoseStage& stage) {
-        const std::vector<u32> controls = wem::IkControlNodes(tree, stage);
-        return std::find(controls.begin(), controls.end(), node) != controls.end();
-    });
-}
-
-void FollowIkControlRests(wem::Document& document, u32 model, NodeRestEdit& edit) {
-    if (model >= document.models.size() || edit.empty())
-        return;
-    wem::Model& owner = document.models[model];
-    wem::NodeTree& tree = owner.nodes;
-    const auto same = [](const wem::Transform& a, const wem::Transform& b) {
-        return a.translation == b.translation && a.rotation == b.rotation && a.scale == b.scale;
-    };
-    std::vector<bool> moved(tree.size(), false);
-    bool any = false;
-    for (usize i = 0; i < edit.before.size() && i < edit.after.size(); ++i) {
-        const u32 node = edit.before[i].node;
-        if (node < tree.size() &&
-            (edit.before[i].pivot != edit.after[i].pivot || !same(edit.before[i].local, edit.after[i].local)))
-            moved[node] = any = true;
-    }
-    if (!any)
-        return;
-    const std::vector<Matrix44f> frames = wem::RestFrames(tree);
-    bool wrote = false;
-    for (const wem::PoseStage& stage : owner.poseStages) {
-        if (!wem::IkReady(tree, stage))
-            continue;
-        // A joint of the chain, or a node above it, moved.
-        bool follows = false;
-        for (u32 at = stage.driven.back(), steps = 0; at < tree.size() && steps <= tree.size() && !follows;
-             at = tree.nodes[at].parent, ++steps)
-            follows = moved[at];
-        if (follows)
-            wrote = PlaceControls(tree, frames, stage, edit) || wrote;
-    }
-    if (wrote)
-        edit.drawsNothing = false;
-}
-
-void PlaceIkControls(wem::Document& document, u32 model, u32 index, NodeRestEdit& edit) {
-    if (!ValidStage(document, model, index))
-        return;
-    wem::Model& owner = document.models[model];
-    if (PlaceControls(owner.nodes, wem::RestFrames(owner.nodes), owner.poseStages[index], edit))
-        edit.drawsNothing = false;
-}
-
-void IkControlRestsAt(const wem::Model& owner, std::vector<wem::Transform>& rest) {
-    const wem::NodeTree& tree = owner.nodes;
-    if (rest.size() != tree.size())
-        return;
-    std::vector<Matrix44f> frames(rest.size());
-    for (usize n = 0; n < rest.size(); ++n) {
-        wem::Transform frame = rest[n];
-        frame.scale = Vector3f{1, 1, 1};
-        frames[n] = wem::ToMatrix(frame);
-    }
-    for (const wem::PoseStage& stage : owner.poseStages)
-        for (const ControlRest& control : ControlRestsOf(tree, frames, stage)) {
-            rest[control.node].translation = control.place;
-            rest[control.node].rotation = Quaternion{0, 0, 0, 1};
-        }
 }
 
 } // namespace whiteout::flakes::edit

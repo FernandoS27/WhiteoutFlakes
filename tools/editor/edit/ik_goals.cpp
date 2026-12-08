@@ -1,5 +1,7 @@
 #include "edit/ik_goals.h"
 
+#include "edit/ik_curve.h"
+
 #include "edit/anim_clip_read.h"
 #include "edit/anim_edits_shared.h"
 #include "edit/anim_key_ops.h"
@@ -531,6 +533,9 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
     // sample costs its own length each time, not the clip's.
     std::map<u32, NodePose> played;
     std::set<u32> stale(part.samples.begin(), part.samples.end());
+    // A curve is held to the nearest it comes to each sample (§14.3).
+    const wem::NodeTree& tree = document.models[model].nodes;
+    std::vector<std::map<u32, std::vector<Vector3f>>> nearest(fitted.stages.size());
     for (usize pass = 0; pass <= part.samples.size() && !stale.empty(); ++pass) {
         {
             const WeightHeld full(document, model, fitted.indices, clip, 1.0f);
@@ -544,7 +549,14 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
             Carried carried = fitted.carried[i];
             carried.riders.clear();
             const std::span<const Carried> its(&carried, 1);
+            const bool curve = LiesOnCurve(fitted.stages[i]);
             const std::vector<u32> worst = WorstPerSpan(part.keyed[i], part.samples, tolerance, [&](u32 t) {
+                if (curve) {
+                    auto near = nearest[i].find(t);
+                    if (near == nearest[i].end())
+                        near = nearest[i].emplace(t, NearestChain(tree, part.shown.at(t).frame, fitted.stages[i])).first;
+                    return CurveMiss(played.at(t).frame, part.shown.at(t).frame, fitted.stages[i], near->second);
+                }
                 const auto [end, lower] = Misses(played.at(t), part.shown.at(t), one, its);
                 return std::max(end, lower);
             });
@@ -665,7 +677,7 @@ void KeyGoalAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, 
         return;
     const wem::PoseStage copy = *found;
     std::optional<Quaternion> turn;
-    if (copy.orient && wem::IkTraitsOf(copy.kind)->endTurn)
+    if (wem::IkGoalTurnsEnd(copy))
         turn = wem::GoalRotationFromEnd(document.models[model].nodes, copy.targets[0], copy.driven.back(), endTurn);
     KeyControlAt(document, model, clip, copy.targets[0], ms, place, turn);
 }
@@ -1146,14 +1158,17 @@ void Restage(EditSession& session, u32 stage, wem::PoseStage value, const char* 
     if (traits && traits->maxInner == 0)
         value.holds.clear();
     // A control that will hold another joint: its keys say where the old one
-    // stood, in every animation.
+    // stood, in every animation. A curve's point holds none, so any change
+    // here moves where every one of them stands.
     std::vector<u32> stale;
     if (kept && traits->maxInner > 0) {
         const wem::NodeTree& tree = document.models[model].nodes;
         const std::vector<u32> inner = wem::IkInnerOf(tree, was);
         const std::vector<u32> held = wem::IkHeldJoints(tree, was);
-        for (usize k = 0; k < inner.size() && k < held.size() && k < holds.size(); ++k)
-            if (holds[k] >= value.driven.size() || value.driven[holds[k]] != was.driven[held[k]])
+        const bool curve = !traits->holdsJoints || !had->holdsJoints;
+        for (usize k = 0; k < inner.size() && k < holds.size(); ++k)
+            if (curve || k >= held.size() || holds[k] >= value.driven.size() ||
+                value.driven[holds[k]] != was.driven[held[k]])
                 stale.push_back(inner[k]);
     }
     // The bake turns the weight off where it keys the chain: its keys, kept
@@ -1252,8 +1267,11 @@ bool SetIkChain(EditSession& session, u32 stage, u32 top, const char* goalName, 
             if (in >= 1 && in + 1 < chain.size())
                 holds.push_back(static_cast<u32>(in));
         }
-        if (holds.size() != held.size())
-            holds = wem::SpreadHolds(tree, chain, static_cast<u32>(std::min<usize>(held.size(), chain.size() - 2)));
+        // A curve's controls hold no joint: as many as it has, or as the new
+        // chain takes.
+        const usize inner = traits->holdsJoints ? held.size() : wem::IkInnerOf(tree, *found).size();
+        if (holds.size() != inner || !traits->holdsJoints)
+            holds = wem::SpreadHolds(tree, chain, static_cast<u32>(std::min<usize>(inner, chain.size() - 2)));
     }
     Restage(session, stage, std::move(value), nullptr, goalName, holds, label, report);
     return true;
@@ -1264,6 +1282,9 @@ bool SetIkKind(EditSession& session, u32 stage, wem::StageKind kind, const char*
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const wem::PoseStage* found = IkStage(document, model, stage);
+    // What an older file calls a chain held along its length is a Chain.
+    if (kind == wem::StageKind::NChainIk)
+        kind = wem::StageKind::ChainIk;
     const wem::IkTraits* traits = wem::IkTraitsOf(kind);
     // A kind that looks at its goal is no other way to reach one.
     if (!found || !traits || found->kind == kind || found->driven.size() < traits->minJoints ||
@@ -1272,11 +1293,9 @@ bool SetIkKind(EditSession& session, u32 stage, wem::StageKind kind, const char*
     wem::PoseStage value = *found;
     value.kind = kind;
     std::vector<u32> holds;
-    if (traits->maxInner > 0) {
-        const u32 controls = std::clamp<u32>(wem::SplineControlsFor(static_cast<u32>(value.driven.size())),
-                                             traits->minInner + 1u, traits->maxInner + 1u);
-        holds = wem::SpreadHolds(document.models[model].nodes, value.driven, controls - 1);
-    }
+    if (traits->maxInner > 0)
+        holds = wem::SpreadHolds(document.models[model].nodes, value.driven,
+                                 wem::IkControlCountFor(kind, static_cast<u32>(value.driven.size())) - 1u);
     Restage(session, stage, std::move(value), poleName, goalName, holds, label, report);
     return true;
 }
@@ -1295,8 +1314,11 @@ bool SetIkControls(EditSession& session, u32 stage, std::span<const u32> holds, 
     for (usize k = 0; k < holds.size(); ++k)
         if (holds[k] < 1 || holds[k] + 1 >= found->driven.size() || (k > 0 && holds[k] <= holds[k - 1]))
             return false;
-    const std::vector<u32> held = wem::IkHeldJoints(document.models[model].nodes, *found);
-    if (std::equal(held.begin(), held.end(), holds.begin(), holds.end()) && found->holds == held)
+    const wem::NodeTree& tree = document.models[model].nodes;
+    const std::vector<u32> held = wem::IkHeldJoints(tree, *found);
+    // A curve's controls hold no joint: only their count can change.
+    if (traits.holdsJoints ? std::equal(held.begin(), held.end(), holds.begin(), holds.end()) && found->holds == held
+                           : wem::IkInnerOf(tree, *found).size() == holds.size())
         return false;
     Restage(session, stage, *found, nullptr, goalName, holds, label, report);
     return true;

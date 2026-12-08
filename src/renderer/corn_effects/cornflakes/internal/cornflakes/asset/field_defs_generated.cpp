@@ -2135,10 +2135,12 @@ constexpr std::array<FieldDef, 15> kFields_v29_CParticleNodeSamplerData_Text{{
     FieldDef{"UseKerning", "bool"},
 }};
 
-// [v29] CParticleNodeSamplerData_Turbulence (31 fields)
+// [v29] CParticleNodeSamplerData_Turbulence (32 fields)
 // Local fix: in D2R.exe's registration order, which the baked fields index
-// (the 2.9 schema JSON had it otherwise; no Interpolator).
-constexpr std::array<FieldDef, 31> kFields_v29_CParticleNodeSamplerData_Turbulence{{
+// (the 2.9 schema JSON had it otherwise). Interpolator follows Gain: an
+// outlined helper registers it (D2R.exe 0x140FA2B30, called at 0x140FA0939),
+// and D2R's turbulences store Quintic (2) at index 23 and TimeScale at 24.
+constexpr std::array<FieldDef, 32> kFields_v29_CParticleNodeSamplerData_Turbulence{{
     FieldDef{"CustomName", "string_localized"},
     FieldDef{"Description", "string_localized"},
     FieldDef{"Active", "bool"},
@@ -2162,6 +2164,7 @@ constexpr std::array<FieldDef, 31> kFields_v29_CParticleNodeSamplerData_Turbulen
     FieldDef{"Octaves", "uint"},
     FieldDef{"Lacunarity", "float"},
     FieldDef{"Gain", "float"},
+    FieldDef{"Interpolator", "int"},
     FieldDef{"TimeScale", "float"},
     FieldDef{"TimeBase", "float"},
     FieldDef{"TimeRandomVariation", "float"},

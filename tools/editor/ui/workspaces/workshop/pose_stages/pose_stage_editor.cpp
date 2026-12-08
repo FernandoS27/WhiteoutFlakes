@@ -49,6 +49,7 @@ const char* KindKey(wem::StageKind kind) {
     case wem::StageKind::LimbIk:
         return "stages.kind.limb_ik";
     case wem::StageKind::ChainIk:
+    case wem::StageKind::NChainIk:
         return "stages.kind.chain_ik";
     case wem::StageKind::SplineIk:
         return "stages.kind.spline_ik";
@@ -343,13 +344,32 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         break;
     case wem::StageKind::LimbIk:
     case wem::StageKind::ChainIk:
+    case wem::StageKind::NChainIk:
     case wem::StageKind::SplineIk:
     case wem::StageKind::AimIk: {
         const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
         if (traits && traits->endTurn) {
-            if (ImGui::Checkbox(T("stages.orient"), &stage.orient))
+            // Through the verb, which keys the goal as it comes to turn the
+            // End; a stage not ready to solve has nothing to key.
+            const auto turn = [&](bool withGoal, bool alongCurve, const char* key) {
+                if (edit::SetIkEndTurn(session, index, withGoal, alongCurve, T(key)))
+                    return;
+                stage.orient = withGoal;
+                stage.alongCurve = alongCurve;
                 commit();
+            };
+            bool orient = stage.orient;
+            if (ImGui::Checkbox(T("stages.orient"), &orient))
+                turn(orient, stage.alongCurve, "stages.orient");
             Tip("stages.orient.tip");
+            if (stage.kind == wem::StageKind::SplineIk) {
+                bool along = stage.alongCurve;
+                ImGui::BeginDisabled(!stage.orient);
+                if (ImGui::Checkbox(T("ik.along_curve"), &along))
+                    turn(stage.orient, along, "ik.along_curve");
+                ImGui::EndDisabled();
+                Tip("ik.along_curve.tip");
+            }
         }
         // Where nothing keys the weight (EDIT_MODE_LIMB_IK_DESIGN.md §3.1).
         bool off = stage.restWeight <= 0.0f;
@@ -375,7 +395,8 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         ImGui::EndDisabled();
         Tip("ik.chain_from.tip");
         const bool limb = stage.kind == wem::StageKind::LimbIk;
-        if ((limb && stage.driven.size() > 3) || (traits && traits->maxInner > 0)) {
+        // A chain laid along a curve bends as the curve does: no joint's to set.
+        if ((limb && stage.driven.size() > 3) || (traits && traits->holdsJoints)) {
             ImGui::TextDisabled("%s", T("stages.joint_stiffness"));
             for (usize j = 1; j + 1 < stage.driven.size(); ++j) {
                 const u32 joint = stage.driven[j];

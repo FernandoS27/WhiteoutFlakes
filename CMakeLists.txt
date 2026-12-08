@@ -2759,6 +2759,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/timeline_range.cpp
     tools/editor/edit/anim_tween.cpp
     # IK goals fitted to animations, baked back, and held in place (K3, K4).
+    tools/editor/edit/ik_control_rests.cpp
+    tools/editor/edit/ik_curve.cpp
+    tools/editor/edit/ik_end_turn.cpp
     tools/editor/edit/ik_goals.cpp
     tools/editor/edit/ik_handles.cpp
     tools/editor/edit/ik_hold.cpp
@@ -3076,6 +3079,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_constraints.cpp
     # The IK section, which the Animations panel and the Nodes Edit tab share.
     tools/editor/ui/services/ik_section.cpp
+    # A Spline IK stage's curve, drawn through its controls.
+    tools/editor/ui/services/ik_curve_overlay.cpp
     # The Nodes view's size handles, beside the transform gizmo.
     tools/editor/ui/services/shape_handles_tool.cpp
     tools/editor/ui/workspaces/materials/material_panel.cpp

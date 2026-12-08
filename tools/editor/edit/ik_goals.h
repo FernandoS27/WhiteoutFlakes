@@ -165,8 +165,8 @@ bool SetIkChain(EditSession& session, u32 stage, u32 top, const char* goalName, 
                 std::vector<IkReport>* report = nullptr);
 
 /// @p stage solved as @p kind (§7), with nothing moving wherever IK is on, as
-/// `SetIkChain` does: a kind that reads a pole gets one named @p poleName, one
-/// held along its length a control for every two bones, named with
+/// `SetIkChain` does: a kind that reads a pole gets one named @p poleName, a
+/// Chain of three bones or more a control for every two, named with
 /// @p goalName as *Add IK* names them, and a control the editor made that the
 /// kind does not read goes. False for a kind that is no IK, takes another
 /// chain length, is the stage's already, or looks at its goal where the other
@@ -180,6 +180,22 @@ bool SetIkKind(EditSession& session, u32 stage, wem::StageKind kind, const char*
 /// none, holds it cannot take, or the ones it has.
 bool SetIkControls(EditSession& session, u32 stage, std::span<const u32> holds, const char* goalName,
                    const char* label, std::vector<IkReport>* report = nullptr);
+
+/**
+ * @brief *Turn the end with the goal* and *Turn the goal along the curve*
+ *        (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.1, §15.2): @p stage's `orient`
+ *        and, on a Spline, its `alongCurve`.
+ *
+ * Where the goal's own turn comes to turn the End, the goal is keyed with the
+ * turn the End plays, in every animation IK is on in: at both ends, beside
+ * each key of its place, and wherever the End would still stray, so nothing
+ * moves. Its older turn keys there go. A goal that stops turning the End, or
+ * takes its turn from the curve, keys nothing: the End goes to what turns it
+ * now. @p report says what each fit left. One undo step. False for a kind
+ * whose End takes no turn, or what the stage has already.
+ */
+bool SetIkEndTurn(EditSession& session, u32 stage, bool withGoal, bool alongCurve, const char* label,
+                  std::vector<IkReport>* report = nullptr);
 
 /// Switches @p stages of a model off for as long as it lives, then back as
 /// they were: what the keys play with no IK on.

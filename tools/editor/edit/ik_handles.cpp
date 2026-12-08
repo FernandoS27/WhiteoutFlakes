@@ -9,6 +9,11 @@
 
 namespace whiteout::flakes::edit {
 
+bool SolvesOwnDrags(wem::StageKind kind) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(kind);
+    return traits != nullptr && (traits->keepsPose || traits->maxInner > 0);
+}
+
 IkHandle IkHandleOf(const wem::Document& document, u32 model, u32 node, TransformTool tool, const PoseTime& when) {
     IkHandle out;
     if (model >= document.models.size() || !IsModelClip(document, model, when.clip) ||
@@ -30,9 +35,9 @@ IkHandle IkHandleOf(const wem::Document& document, u32 model, u32 node, Transfor
         // (a prop the hand holds) is dragged as itself, and the hand with it.
         const bool ownGoal = tree.nodes[goal].rig.role == wem::RigRole::Goal;
         const bool ownPole = pole == wem::kInvalidNode || tree.nodes[pole].rig.role == wem::RigRole::Pole;
-        if (traits.keepsPose) {
-            // A chain that plays under its solve: the control grabbed and the
-            // joint it holds.
+        if (SolvesOwnDrags(stage.kind)) {
+            // A chain that plays under its solve, or lies along a curve: the
+            // control grabbed and the joint it holds, or stands nearest.
             if (!ownGoal)
                 continue;
             IkPart part = IkPart::None;
@@ -44,10 +49,31 @@ IkHandle IkHandleOf(const wem::Document& document, u32 model, u32 node, Transfor
                 else if (tool == TransformTool::Rotate && node == end)
                     part = IkPart::End;
             } else if (tool == TransformTool::Rotate) {
-                if (node == end && stage.orient && traits.endTurn)
+                if (node == end && wem::IkGoalTurnsEnd(stage))
                     part = IkPart::End;
             } else if (node == goal || node == end) {
                 part = node == goal ? IkPart::Goal : IkPart::End;
+            } else if (!traits.holdsJoints) {
+                // A curve's point is grabbed as itself; a joint takes the
+                // point nearest it along the chain, the goal for the tip's.
+                const std::vector<u32> inner = wem::IkInnerOf(tree, stage);
+                const usize points = inner.size() + 1;
+                const usize bones = stage.driven.size() - 1;
+                const usize at = static_cast<usize>(std::find(stage.driven.begin(), stage.driven.end(), node) -
+                                                    stage.driven.begin());
+                const usize own = static_cast<usize>(std::find(inner.begin(), inner.end(), node) - inner.begin());
+                if (own < inner.size()) {
+                    part = IkPart::Goal;
+                    control = node;
+                    held = stage.driven[std::clamp<usize>(((own + 1) * bones + points / 2) / points, 1, bones)];
+                } else if (at >= 1 && at <= bones) {
+                    const usize near = std::clamp<usize>((at * points + bones / 2) / bones, 1, points);
+                    part = IkPart::Between;
+                    control = near == points ? goal : inner[near - 1];
+                    held = node;
+                }
+                if (part != IkPart::None && tree.nodes[control].rig.role != wem::RigRole::Goal)
+                    part = IkPart::None;
             } else {
                 const std::vector<u32> inner = wem::IkInnerOf(tree, stage);
                 const std::vector<u32> holds = wem::IkHeldJoints(tree, stage);
@@ -104,7 +130,7 @@ IkHandle IkHandleOf(const wem::Document& document, u32 model, u32 node, Transfor
                 part = IkPart::Lower;
             else if (node == pole && ownPole)
                 part = IkPart::Pole;
-        } else if (node == end && ownGoal && stage.orient && traits.endTurn) {
+        } else if (node == end && ownGoal && wem::IkGoalTurnsEnd(stage)) {
             part = IkPart::End;
         }
         if (part == IkPart::None)

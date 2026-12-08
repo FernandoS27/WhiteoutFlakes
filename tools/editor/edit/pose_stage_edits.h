@@ -116,12 +116,15 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName,
 /// (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), helpers the rig calls Goal and Pole,
 /// under the figure's root when it has one (`IkControlParent`). IK starts off
 /// (`restWeight` 0, §3.1). Where the record names no limb, @p node is an End
-/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): with a run of four joints or more
-/// ending at it, up to where the skeleton branches, a Spline stage over the
-/// run, a control named after the joint it holds for every two bones; else
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5, §14.4): with a run of five joints or
+/// more ending at it, up to where the skeleton branches, a Spline stage over
+/// the run, laid along the curve through its controls, which are numbered from
+/// the top (`wem::SplineControlsFor` says how many); with a run of four, a
+/// Chain stage with a second control, named after the joint it holds; else
 /// its chain is the two joints above it (§5.3), a Limb stage when the joints
-/// `IkChainTops` would offer lie in one plane at rest, else a Chain stage, with
-/// no pole. Empty when none of those, or a stage drives it already.
+/// `IkChainTops` would offer lie in one plane at rest, else a Chain stage, its
+/// goal alone and no pole. Empty when none of those, or a stage drives it
+/// already.
 StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, const char* goalName, const char* poleName);
 
 /// Whether `AddIkForLimb` makes a stage for @p node.
@@ -143,8 +146,10 @@ bool CanAddAim(const wem::Document& document, u32 model, u32 node);
 /// rising, never the top or the End; §4.2). The controls it has are kept, top
 /// first, one the editor made taking the name of a new joint; more are made as
 /// *Add IK* makes them; those over leave the stage, the editor's into
-/// @p dropped for the caller to remove. Empty for a kind that reads none, or
-/// holds it cannot take. The caller fits them.
+/// @p dropped for the caller to remove. For a kind whose controls are a
+/// curve's points and hold no joint (a Spline), @p holds says only how many
+/// there are. Empty for a kind that reads none, or holds it cannot take. The
+/// caller fits them.
 StageEdit SetIkHolds(wem::Document& document, u32 model, u32 index, std::span<const u32> holds, const char* goalName,
                      std::vector<u32>* dropped = nullptr);
 

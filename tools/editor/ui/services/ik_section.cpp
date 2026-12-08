@@ -355,20 +355,34 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
             act = [&] { edit::AddIkPoleFitted(session, stage, T("ik.pole_name"), T("ik.add_pole")); };
         TipOf("ik.add_pole.tip");
     }
+    // What turns the End (EDIT_MODE_IK_SOLVERS_DESIGN.md §15): its goal, keyed
+    // as it comes to so the End plays as it did, or a Spline's curve.
     if (traits && traits->endTurn) {
+        const auto turn = [&](bool withGoal, bool alongCurve, const char* key) {
+            act = [&, withGoal, alongCurve, key] {
+                std::vector<edit::IkReport> reports;
+                if (edit::SetIkEndTurn(session, stage, withGoal, alongCurve, T(key), &reports) && !reports.empty())
+                    refitted(reports);
+            };
+        };
         bool orient = record.orient;
         if (ImGui::Checkbox(T("stages.orient"), &orient))
-            act = [&, orient] {
-                wem::PoseStage changed = document.models[model].poseStages[stage];
-                changed.orient = orient;
-                session.Commit(edit::SetStage(document, model, stage, changed));
-            };
+            turn(orient, record.alongCurve, "stages.orient");
         TipOf("stages.orient.tip");
+        if (record.kind == wem::StageKind::SplineIk) {
+            bool along = record.alongCurve;
+            ImGui::BeginDisabled(!record.orient);
+            if (ImGui::Checkbox(T("ik.along_curve"), &along))
+                turn(record.orient, along, "ik.along_curve");
+            ImGui::EndDisabled();
+            TipOf("ik.along_curve.tip");
+        }
     }
-    // A Spline's controls (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): how many, the
-    // goal counted, then each with the joint it holds, top of the chain first.
+    // The controls along a chain (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5, §14.5):
+    // how many, the goal counted, then each from the top of the chain down,
+    // a Chain's with the joint it holds.
     if (traits && traits->maxInner > 0 && record.driven.size() > 2) {
-        const u32 has = static_cast<u32>(held.size()) + 1;
+        const u32 has = static_cast<u32>(inner.size()) + 1;
         const u32 most = std::min<u32>(traits->maxInner + 1u, static_cast<u32>(record.driven.size()) - 1u);
         const auto hold = [&](std::vector<u32> holds) {
             std::vector<edit::IkReport> reports;
@@ -385,13 +399,18 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
                     act = [&, hold, c] { hold(wem::SpreadHolds(tree, record.driven, c - 1)); };
             ImGui::EndCombo();
         }
-        TipOf("ik.controls.tip");
-        for (u32 k = 0; k < inner.size() && k < held.size(); ++k) {
+        TipOf(traits->holdsJoints ? "ik.controls.tip" : "ik.controls.curve.tip");
+        for (u32 k = 0; k < inner.size() && (k < held.size() || !traits->holdsJoints); ++k) {
             ImGui::PushID(static_cast<int>(k));
             ImGui::AlignTextToFramePadding();
             if (ImGui::TextLink(tree.nodes[inner[k]].name.c_str()))
                 act = [&, control = inner[k]] { session.Selection().Set(control); };
             TipOf("ik.link.tip");
+            // A curve's point holds no joint to choose.
+            if (!traits->holdsJoints) {
+                ImGui::PopID();
+                continue;
+            }
             ImGui::SameLine();
             if (ImGui::GetContentRegionAvail().x < ui::kSettingsFieldWidth * 0.5f)
                 ImGui::NewLine();

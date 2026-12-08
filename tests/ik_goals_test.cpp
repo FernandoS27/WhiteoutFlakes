@@ -919,15 +919,16 @@ std::vector<u8> WeightKeys(const wem::Document& document, u32 stage, u32 clip) {
 }
 
 /// A tail of five joints behind a pelvis, swaying in one clip: @p flat, it
-/// curls up in one plane; else sideways too. With @p fin, a fin stands on its
-/// second joint, so the run of joints that carry one another alone is its
-/// last three.
+/// curls up in one plane; else sideways too. With @p fin, a fin of two joints
+/// stands on its second joint, so the run of joints that carry one another
+/// alone is its last three. With @p meshes, each joint carries a mesh bone, as
+/// a classic rig's do.
 struct Tail {
     wem::Document document;
     std::vector<u32> joints;
     u32 sway = 0;
 
-    explicit Tail(bool flat, bool fin = false) {
+    explicit Tail(bool flat, bool fin = false, bool meshes = false) {
         document.declare(wem::ProfileId::Wc3Reforged);
         document.defaultProfile = wem::ProfileId::Wc3Reforged;
         wem::Model& model = document.models.emplace_back();
@@ -955,7 +956,18 @@ struct Tail {
             up.parent = joints[1];
             up.kind = wem::NodeKind::Bone;
             up.pivot = Vector3f{-6, 0, 12};
+            up.parent = model.nodes.add(up);
+            up.name = "fin tip";
+            up.pivot = Vector3f{-6, 0, 13};
             model.nodes.add(up);
+        }
+        for (usize i = 0; meshes && i < joints.size(); ++i) {
+            wem::Node mesh;
+            mesh.name = "Object0" + std::to_string(i + 1);
+            mesh.parent = joints[i];
+            mesh.kind = wem::NodeKind::Bone;
+            mesh.pivot = model.nodes.nodes[joints[i]].pivot;
+            model.nodes.add(mesh);
         }
         wem::Clip clip;
         clip.name = "Sway";
@@ -1168,8 +1180,6 @@ TEST_CASE("a Limb stage made a Chain and back plays the tip as it did, its pole 
     CHECK(move < tolerance * 1.5f);
     CHECK_FALSE(edit::SetIkKind(session, 0, wem::StageKind::LimbIk, "pole", "goal", "the kind it has"));
     CHECK_FALSE(edit::SetIkKind(session, 0, wem::StageKind::Spring, "pole", "goal", "no IK"));
-    // Three joints are too few to hold along their length.
-    CHECK_FALSE(edit::SetIkKind(session, 0, wem::StageKind::SplineIk, "pole", "goal", "too short"));
     REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     CHECK(wem::SameReflected(session.Document(), before));
@@ -1249,6 +1259,24 @@ struct Looker {
     }
 };
 
+/// *Change IK Kind* to Chain on the one stage *Add IK* made on a tail: a
+/// control for every two bones, each holding a joint.
+void MakeHeldChain(edit::EditSession& session) {
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::ChainIk, "pole", "goal", "Chain"));
+    REQUIRE(session.Document().models[0].poseStages[0].kind == wem::StageKind::ChainIk);
+}
+
+/// How far @p point is from the polyline @p line.
+f32 OffLine(std::span<const Vector3f> line, const Vector3f& point) {
+    f32 least = 1e30f;
+    for (usize i = 0; i + 1 < line.size(); ++i) {
+        const Vector3f along = line[i + 1] - line[i];
+        const f32 share = std::clamp((point - line[i]).dot(along) / std::max(along.dot(along), 1e-12f), 0.0f, 1.0f);
+        least = std::min(least, (line[i] + along * share - point).length());
+    }
+    return least;
+}
+
 /// The angle between two directions, degrees.
 f32 DegreesBetween(const Vector3f& a, const Vector3f& b) {
     return std::atan2(cross(a, b).length(), a.dot(b)) * 180.0f / kPi;
@@ -1261,19 +1289,20 @@ Vector3f SightOf(const wem::PoseStage& stage, const Matrix44f& frame) {
 
 } // namespace
 
-TEST_CASE("Add IK on a tail's tip makes a Spline stage over the whole run, a control for every two bones",
-          "[ik-goals][ik-spline]") {
+TEST_CASE("a held Chain on a tail holds a joint with a control for every two bones", "[ik-goals][ik-held]") {
     for (const bool flat : {true, false}) {
         INFO((flat ? "flat" : "curled sideways"));
         Tail tail(flat);
-        wem::Document& document = tail.document;
-        const std::vector<u32>& t = tail.joints;
+        const std::vector<u32> t = tail.joints;
+        edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+        wem::Document& document = session.Document();
         const std::vector<edit::NodePose> swayed = PosesOf(document, tail.sway, 1000);
         REQUIRE(edit::CanAddIk(document, 0, t[4]));
-        REQUIRE_FALSE(edit::AddIkForLimb(document, 0, t[4], "goal", "pole").empty());
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+        MakeHeldChain(session);
         const wem::PoseStage& stage = document.models[0].poseStages[0];
         const wem::NodeTree& tree = document.models[0].nodes;
-        CHECK(stage.kind == wem::StageKind::SplineIk);
+        CHECK(stage.kind == wem::StageKind::ChainIk);
         CHECK(stage.driven == t);
         // Five joints, four bones: three controls, the goal counted.
         REQUIRE(stage.targets.size() == 3u);
@@ -1302,7 +1331,7 @@ TEST_CASE("Add IK on a tail's tip makes a Spline stage over the whole run, a con
         REQUIRE(edit::IkWeightAt(document, 0, 0, tail.sway, 500) == 1.0f);
         const auto [move, turn] = StrayOf(document, tail.sway, 1000, swayed, t);
         const f32 tolerance = 0.001f * edit::RigHeight(tree);
-        WARN((flat ? "Flat" : "Curled") << " tail, Spline on: within " << move << " and " << turn
+        WARN((flat ? "Flat" : "Curled") << " tail, held Chain on: within " << move << " and " << turn
                                         << " deg (tolerance " << tolerance << "), " << report[0].keys << " keys");
         CHECK(move < tolerance * 1.5f);
         CHECK(turn < 1.0f);
@@ -1334,14 +1363,15 @@ TEST_CASE("Add IK on a tail's tip makes a Spline stage over the whole run, a con
     }
 }
 
-TEST_CASE("a Spline's controls made four and three again, and one's joint changed, play the tail as it did",
-          "[ik-goals][ik-spline]") {
+TEST_CASE("a held Chain's controls made four and three again, and one's joint changed, play the tail as it did",
+          "[ik-goals][ik-held]") {
     Tail tail(false);
     const u32 sway = tail.sway;
     const std::vector<u32> t = tail.joints;
     edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
     wem::Document& document = session.Document();
     REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    MakeHeldChain(session);
     const u32 stages[] = {0};
     const u32 clips[] = {sway};
     REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
@@ -1391,21 +1421,29 @@ TEST_CASE("a Spline's controls made four and three again, and one's joint change
     CHECK_FALSE(edit::SetIkControls(session, 0, top, "goal", "the top"));
     const u32 end[] = {2, 4};
     CHECK_FALSE(edit::SetIkControls(session, 0, end, "goal", "the End"));
-    CHECK_FALSE(edit::SetIkControls(session, 0, {}, "goal", "none"));
+    // Its goal alone is a Chain still: the other controls go, and the tail's
+    // own animation plays under the one span.
+    REQUIRE(edit::SetIkControls(session, 0, {}, "goal", "Controls"));
+    CHECK(document.models[0].poseStages[0].targets.size() == 1u);
+    CHECK(document.models[0].poseStages[0].holds.empty());
+    CHECK(document.models[0].nodes.size() == nodes - 2);
+    played("Its goal alone");
+    REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     CHECK(wem::SameReflected(session.Document(), before));
 }
 
-TEST_CASE("a Spline stage made a Limb and back plays the tip as it did, its controls gone and back",
-          "[ik-goals][ik-spline]") {
+TEST_CASE("a held Chain stage made a Limb and back plays the tip as it did, its controls gone and back",
+          "[ik-goals][ik-held]") {
     Tail tail(true);
     const u32 sway = tail.sway;
     const std::vector<u32> t = tail.joints;
     edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
     wem::Document& document = session.Document();
     REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    MakeHeldChain(session);
     const u32 stages[] = {0};
     const u32 clips[] = {sway};
     REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
@@ -1424,16 +1462,16 @@ TEST_CASE("a Spline stage made a Limb and back plays the tip as it did, its cont
     CHECK(document.models[0].nodes.size() == nodes - 1);
     CHECK(report.size() == 1u);
     f32 move = StrayOf(document, sway, 1000, swayed, tip).first;
-    WARN("Spline to Limb: the tip within " << move << " (tolerance " << tolerance << ")");
+    WARN("held Chain to Limb: the tip within " << move << " (tolerance " << tolerance << ")");
     CHECK(move < tolerance * 1.5f);
 
-    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::SplineIk, "pole", "goal", "Spline", &report));
-    CHECK(document.models[0].poseStages[0].kind == wem::StageKind::SplineIk);
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::ChainIk, "pole", "goal", "Chain", &report));
+    CHECK(document.models[0].poseStages[0].kind == wem::StageKind::ChainIk);
     CHECK(document.models[0].poseStages[0].targets.size() == 3u);
     CHECK(document.models[0].poseStages[0].holds.size() == 2u);
     CHECK(document.models[0].nodes.size() == nodes);
     move = StrayOf(document, sway, 1000, swayed, tip).first;
-    WARN("and back to Spline: the tip within " << move);
+    WARN("and back to held Chain: the tip within " << move);
     CHECK(move < tolerance * 1.5f);
     // An Aim looks at its goal: no kind that reaches one becomes it.
     CHECK_FALSE(edit::SetIkKind(session, 0, wem::StageKind::AimIk, "pole", "goal", "an Aim"));
@@ -1442,11 +1480,13 @@ TEST_CASE("a Spline stage made a Limb and back plays the tip as it did, its cont
     CHECK(wem::SameReflected(session.Document(), before));
 }
 
-TEST_CASE("a Spline switched to its keys and back to IK at a time moves nothing there", "[ik-goals][ik-spline]") {
+TEST_CASE("a held Chain switched to its keys and back to IK at a time moves nothing there", "[ik-goals][ik-held]") {
     Tail tail(false);
-    wem::Document& document = tail.document;
-    const std::vector<u32>& t = tail.joints;
-    REQUIRE_FALSE(edit::AddIkForLimb(document, 0, t[4], "goal", "pole").empty());
+    const std::vector<u32> t = tail.joints;
+    edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    MakeHeldChain(session);
     const u32 stages[] = {0};
     const u32 sway[] = {tail.sway};
     REQUIRE_FALSE(edit::FitIkGoals(document, 0, stages, sway, {}).empty());
@@ -1557,6 +1597,395 @@ TEST_CASE("Add IK on a toe under a leg the record names leaves the leg its own I
     REQUIRE_FALSE(edit::AddIkForLimb(document, 0, tip, "goal", "pole").empty());
     REQUIRE(document.models[0].poseStages.size() == 1u);
     const wem::PoseStage& stage = document.models[0].poseStages[0];
-    CHECK(stage.kind != wem::StageKind::SplineIk);
+    CHECK(stage.kind == wem::StageKind::LimbIk);
     CHECK(stage.driven == std::vector<u32>{walker.knee, walker.ankle, tip});
+}
+
+// ---- A chain laid along a curve (EDIT_MODE_IK_SOLVERS_DESIGN.md §14) --------
+
+namespace {
+
+/// A chain's length as @p frames have its joints.
+f32 ChainLength(std::span<const Matrix44f> frames, std::span<const u32> chain) {
+    f32 length = 0.0f;
+    for (usize j = 1; j < chain.size(); ++j)
+        length += (Origin(frames[chain[j]]) - Origin(frames[chain[j - 1]])).length();
+    return length;
+}
+
+/// How far the joints of @p stage's chain stand off its curve in @p pose, the
+/// tip left out: it runs straight on past a curve shorter than the chain.
+f32 OffCurve(const wem::PoseStage& stage, const edit::NodePose& pose) {
+    std::vector<Vector3f> knots{Origin(pose.frame[stage.driven.front()])};
+    for (usize k = 1; k < stage.targets.size(); ++k)
+        knots.push_back(Origin(pose.frame[stage.targets[k]]));
+    knots.push_back(Origin(pose.frame[stage.targets.front()]));
+    const std::vector<Vector3f> line = wem::SplineCurve(knots);
+    f32 worst = 0.0f;
+    for (usize j = 0; j + 1 < stage.driven.size(); ++j)
+        worst = std::max(worst, OffLine(line, Origin(pose.frame[stage.driven[j]])));
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("Add IK on a tail's tip makes a Spline stage over the whole run, laid along the curve through its controls",
+          "[ik-goals][ik-spline]") {
+    for (const bool flat : {true, false}) {
+        INFO((flat ? "flat" : "curled sideways"));
+        Tail tail(flat);
+        wem::Document& document = tail.document;
+        const std::vector<u32>& t = tail.joints;
+        const std::vector<edit::NodePose> swayed = PosesOf(document, tail.sway, 1000);
+        REQUIRE(edit::CanAddIk(document, 0, t[4]));
+        REQUIRE_FALSE(edit::AddIkForLimb(document, 0, t[4], "goal", "pole").empty());
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        const wem::NodeTree& tree = document.models[0].nodes;
+        CHECK(stage.kind == wem::StageKind::SplineIk);
+        CHECK(stage.driven == t);
+        // Five joints, four bones: three controls, the goal counted, and none
+        // of them holds a joint.
+        REQUIRE(stage.targets.size() == 3u);
+        CHECK(stage.targets.size() == wem::SplineControlsFor(5));
+        CHECK(stage.holds.empty());
+        CHECK_FALSE(stage.orient);
+        CHECK(stage.restWeight == 0.0f);
+        const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+        const f32 length = ChainLength(rest, t);
+        std::vector<Vector3f> chain;
+        for (const u32 joint : t)
+            chain.push_back(Origin(rest[joint]));
+        CHECK((Origin(rest[stage.targets[0]]) - Origin(rest[t[4]])).length() < 1e-4f);
+        for (usize k = 0; k < 2; ++k) {
+            const u32 control = stage.targets[k + 1];
+            CHECK(tree.nodes[control].rig.role == wem::RigRole::Goal);
+            CHECK(tree.nodes[control].name == "tail5 goal " + std::to_string(k + 1));
+            // By the chain, where its curve lays the rest.
+            CHECK(OffLine(chain, Origin(rest[control])) < 0.15f * length);
+        }
+        CHECK_FALSE(edit::CanAddIk(document, 0, t[4]));
+        // Off, the sway plays its own keys.
+        CHECK(StrayOf(document, tail.sway, 1000, swayed, t).first < 1e-5f);
+        // Turned on, the tail lies on its curve: as near the sway as a curve
+        // through three points comes.
+        const u32 stages[] = {0};
+        const u32 sway[] = {tail.sway};
+        std::vector<edit::IkReport> report;
+        REQUIRE_FALSE(edit::FitIkGoals(document, 0, stages, sway, {}, &report).empty());
+        REQUIRE(report.size() == 1u);
+        REQUIRE(edit::IkWeightAt(document, 0, 0, tail.sway, 500) == 1.0f);
+        const auto [move, turn] = StrayOf(document, tail.sway, 1000, swayed, t);
+        WARN((flat ? "Flat" : "Curled") << " tail, Spline on: within " << move << " of a chain " << length << " long ("
+                                        << 100.0f * move / length << " %) and " << turn << " deg, " << report[0].keys
+                                        << " keys");
+        CHECK(move < 0.04f * length);
+        const edit::NodePose was = edit::PoseNodes(document, 0, At(tail.sway, 500));
+        CHECK(OffCurve(stage, was) < 1e-3f * length);
+        // A point of the curve pulled aside bends the tail toward it: the top
+        // stays, the joints stay on the curve, and each bone keeps its length.
+        const u32 control = stage.targets[2];
+        const Vector3f to = Origin(was.frame[control]) + Vector3f{0, 1.5f, 1.0f};
+        edit::KeyControlAt(document, 0, tail.sway, control, 500, to, std::nullopt);
+        const edit::NodePose now = edit::PoseNodes(document, 0, At(tail.sway, 500));
+        CHECK((Origin(now.frame[control]) - to).length() < 1e-4f);
+        CHECK((Origin(now.frame[t[0]]) - Origin(was.frame[t[0]])).length() < 1e-5f);
+        CHECK(OffCurve(stage, now) < 1e-3f * length);
+        CHECK((Origin(now.frame[t[3]]) - Origin(was.frame[t[3]])).length() > 0.3f);
+        for (usize j = 1; j < t.size(); ++j) {
+            const f32 bone = (Origin(rest[t[j]]) - Origin(rest[t[j - 1]])).length();
+            CHECK(std::abs((Origin(now.frame[t[j]]) - Origin(now.frame[t[j - 1]])).length() - bone) < 1e-3f);
+        }
+    }
+}
+
+TEST_CASE("Add IK on a tail whose joints each carry a mesh bone makes a Spline over the whole run",
+          "[ik-goals][ik-spline]") {
+    // The Naga Siren's: `Object04` under `Bone_Tail_04` is no branch of the tail.
+    Tail tail(false, false, true);
+    wem::Document& document = tail.document;
+    const std::vector<u32>& t = tail.joints;
+    REQUIRE(edit::CanAddIk(document, 0, t[4]));
+    REQUIRE_FALSE(edit::AddIkForLimb(document, 0, t[4], "goal", "pole").empty());
+    const wem::PoseStage& stage = document.models[0].poseStages[0];
+    CHECK(stage.kind == wem::StageKind::SplineIk);
+    CHECK(stage.driven == t);
+    CHECK(stage.targets.size() == 3u);
+
+    // Where the End carries none, a bare joint off the run is a branch as it
+    // was: an HD rig's face hangs so from the joint under its head, and a
+    // helmet tail's run stops there.
+    Tail plain(false);
+    wem::Node face;
+    face.name = "jaw";
+    face.parent = plain.joints[1];
+    face.kind = wem::NodeKind::Bone;
+    face.pivot = Vector3f{-6, 0, 12};
+    plain.document.models[0].nodes.add(face);
+    REQUIRE_FALSE(edit::AddIkForLimb(plain.document, 0, plain.joints[4], "goal", "pole").empty());
+    CHECK(plain.document.models[0].poseStages[0].driven ==
+          std::vector<u32>{plain.joints[2], plain.joints[3], plain.joints[4]});
+}
+
+TEST_CASE("Add IK on a run of four joints makes a held Chain stage, which keeps its animation",
+          "[ik-goals][ik-held]") {
+    // Two controls either way, and a curve through so few strays far from a
+    // wing's or a leg's animation (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.6).
+    Tail tail(false);
+    wem::Document& document = tail.document;
+    const std::vector<u32>& t = tail.joints;
+    const std::vector<u32> four(t.begin(), t.begin() + 4);
+    const std::vector<edit::NodePose> swayed = PosesOf(document, tail.sway, 1000);
+    REQUIRE_FALSE(edit::AddIkForLimb(document, 0, t[3], "goal", "pole").empty());
+    const wem::PoseStage& stage = document.models[0].poseStages[0];
+    CHECK(stage.kind == wem::StageKind::ChainIk);
+    CHECK(stage.driven == four);
+    CHECK(stage.targets.size() == 2u);
+    CHECK(stage.holds.size() == 1u);
+    const u32 stages[] = {0};
+    const u32 sway[] = {tail.sway};
+    REQUIRE_FALSE(edit::FitIkGoals(document, 0, stages, sway, {}).empty());
+    CHECK(StrayOf(document, tail.sway, 1000, swayed, four).first < 0.001f * edit::RigHeight(document.models[0].nodes) * 1.5f);
+}
+
+TEST_CASE("a Spline's controls made four and three again lay the tail as near as its curve comes",
+          "[ik-goals][ik-spline]") {
+    Tail tail(false);
+    const u32 sway = tail.sway;
+    const std::vector<u32> t = tail.joints;
+    const std::vector<edit::NodePose> swayed = PosesOf(tail.document, sway, 1000);
+    edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    const u32 stages[] = {0};
+    const u32 clips[] = {sway};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+    const wem::Document before = document;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const usize nodes = tree.size();
+    const f32 length = ChainLength(wem::RestFrames(tree), t);
+    const auto played = [&](const char* what) {
+        const f32 move = StrayOf(document, sway, 1000, swayed, t).first;
+        WARN(what << ": the tail within " << move << " of the sway (" << 100.0f * move / length
+                  << " % of its length)");
+        CHECK(move < 0.05f * length);
+    };
+    played("Three controls");
+
+    // A curve's controls hold no joint: the list says how many there are.
+    std::vector<edit::IkReport> report;
+    const u32 four[] = {1, 2, 3};
+    REQUIRE(edit::SetIkControls(session, 0, four, "goal", "Controls", &report));
+    CHECK(report.size() == 1u);
+    {
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        REQUIRE(stage.targets.size() == 4u);
+        CHECK(stage.holds.empty());
+        CHECK(tree.size() == nodes + 1);
+        for (usize k = 1; k < stage.targets.size(); ++k)
+            CHECK(tree.nodes[stage.targets[k]].name == "tail5 goal " + std::to_string(k));
+    }
+    played("Four controls");
+
+    const u32 three[] = {1, 3};
+    REQUIRE(edit::SetIkControls(session, 0, three, "goal", "Controls"));
+    CHECK(document.models[0].poseStages[0].targets.size() == 3u);
+    CHECK(tree.size() == nodes);
+    played("Three again");
+
+    // As many as it has, whichever joints the list names.
+    const u32 other[] = {2, 3};
+    CHECK_FALSE(edit::SetIkControls(session, 0, other, "goal", "the count it has"));
+    CHECK_FALSE(edit::SetIkControls(session, 0, {}, "goal", "none"));
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+}
+
+TEST_CASE("a Spline made a held Chain and a Spline again keeps its controls, named for what they are",
+          "[ik-goals][ik-spline][ik-held]") {
+    Tail tail(false);
+    const u32 sway = tail.sway;
+    const std::vector<u32> t = tail.joints;
+    edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    const u32 stages[] = {0};
+    const u32 clips[] = {sway};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+    // What the Spline plays: a held Chain takes that pose as it is.
+    const std::vector<edit::NodePose> laid = PosesOf(document, sway, 1000);
+    const wem::Document before = document;
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const usize nodes = tree.size();
+    const f32 tolerance = 0.001f * edit::RigHeight(tree);
+    const f32 length = ChainLength(wem::RestFrames(tree), t);
+
+    std::vector<edit::IkReport> report;
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::ChainIk, "pole", "goal", "Chain", &report));
+    {
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        CHECK(stage.kind == wem::StageKind::ChainIk);
+        REQUIRE(stage.targets.size() == 3u);
+        CHECK(stage.holds == wem::SpreadHolds(tree, stage.driven, 2));
+        CHECK(tree.size() == nodes);
+        const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+        for (usize k = 0; k < stage.holds.size(); ++k) {
+            const u32 joint = stage.driven[stage.holds[k]];
+            CHECK(tree.nodes[stage.targets[k + 1]].name == tree.nodes[joint].name + " goal");
+            CHECK((Origin(rest[stage.targets[k + 1]]) - Origin(rest[joint])).length() < 1e-4f);
+        }
+    }
+    f32 move = StrayOf(document, sway, 1000, laid, t).first;
+    WARN("Spline to held Chain: the tail within " << move << " (tolerance " << tolerance << ")");
+    CHECK(move < tolerance * 1.5f);
+
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::SplineIk, "pole", "goal", "Spline", &report));
+    {
+        const wem::PoseStage& stage = document.models[0].poseStages[0];
+        CHECK(stage.kind == wem::StageKind::SplineIk);
+        REQUIRE(stage.targets.size() == 3u);
+        CHECK(stage.holds.empty());
+        CHECK(tree.size() == nodes);
+        for (usize k = 1; k < stage.targets.size(); ++k)
+            CHECK(tree.nodes[stage.targets[k]].name == "tail5 goal " + std::to_string(k));
+    }
+    move = StrayOf(document, sway, 1000, laid, t).first;
+    WARN("and a Spline again: the tail within " << move << " (" << 100.0f * move / length << " % of its length)");
+    CHECK(move < 0.02f * length);
+    CHECK_FALSE(edit::SetIkKind(session, 0, wem::StageKind::SplineIk, "pole", "goal", "the kind it has"));
+    REQUIRE(session.Undo());
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+}
+
+// ---- What turns the End (EDIT_MODE_IK_SOLVERS_DESIGN.md §15) ------------------
+
+namespace {
+
+/// The degrees a fit lets a joint turn off what it plays: its tolerance, at the
+/// point a tenth of @p bone off the joint that a fit measures a turn by.
+f32 TurnAllowed(f32 tolerance, f32 bone) {
+    return 2.0f * std::asin(std::min(1.0f, tolerance / (0.2f * bone))) * 180.0f / kPi;
+}
+
+} // namespace
+
+TEST_CASE("turning the end with the goal keys the goal's turn where IK is on, and the end plays as it did",
+          "[ik-goals][ik-end-turn]") {
+    for (const bool curve : {true, false}) {
+        INFO((curve ? "Spline" : "held Chain"));
+        Tail tail(false);
+        const u32 sway = tail.sway;
+        const std::vector<u32> t = tail.joints;
+        edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+        wem::Document& document = session.Document();
+        REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+        if (!curve)
+            MakeHeldChain(session);
+        const u32 stages[] = {0};
+        const u32 clips[] = {sway};
+        REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+        const wem::NodeTree& tree = document.models[0].nodes;
+        const u32 goal = document.models[0].poseStages[0].targets[0];
+        REQUIRE_FALSE(document.models[0].poseStages[0].orient);
+        // A turn the goal was left with: what the End would jump to. Nothing
+        // reads it yet.
+        edit::KeyControlAt(document, 0, sway, goal, 500, std::nullopt, Quaternion{0.0f, 0.7071068f, 0.0f, 0.7071068f});
+        const std::vector<edit::NodePose> played = PosesOf(document, sway, 1000);
+        const wem::Document before = document;
+        const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+        const f32 tolerance = 0.001f * edit::RigHeight(tree);
+        const f32 allowed = TurnAllowed(tolerance, (Origin(rest[t[4]]) - Origin(rest[t[3]])).length());
+
+        std::vector<edit::IkReport> report;
+        REQUIRE(edit::SetIkEndTurn(session, 0, true, false, "turn", &report));
+        REQUIRE(report.size() == 1u);
+        CHECK(document.models[0].poseStages[0].orient);
+        const auto [move, turn] = StrayOf(document, sway, 1000, played, t);
+        WARN((curve ? "Spline" : "Held Chain") << ", the goal turning its end: within " << move << " and " << turn
+                                               << " deg (" << allowed << " allowed), " << report[0].keys << " keys");
+        CHECK(move < tolerance * 1.5f);
+        CHECK(turn < allowed * 1.5f);
+        // The goal turns it now: turned a quarter, the End turns a quarter.
+        const edit::NodePose was = edit::PoseNodes(document, 0, At(sway, 0));
+        const Quaternion quarter{0.0f, 0.0f, 0.7071068f, 0.7071068f};
+        const Quaternion had = wem::FromMatrix(was.frame[goal]).rotation.normalized();
+        CHECK_FALSE(edit::SetIkEndTurn(session, 0, true, false, "as it is"));
+        report.clear();
+        REQUIRE(edit::SetIkEndTurn(session, 0, false, false, "off", &report));
+        CHECK(report.empty());
+        REQUIRE(session.Undo());
+        REQUIRE(session.Undo());
+        CHECK(wem::SameReflected(session.Document(), before));
+        REQUIRE(edit::SetIkEndTurn(session, 0, true, false, "turn"));
+        edit::KeyControlAt(document, 0, sway, goal, 0, std::nullopt, (quarter * had).normalized());
+        CHECK(std::abs(DegreesApart(edit::PoseNodes(document, 0, At(sway, 0)).frame[t[4]], was.frame[t[4]]) - 90.0f) <
+              0.5f);
+    }
+}
+
+TEST_CASE("a Spline's goal turned along its curve turns with the end, and its own keys are not read",
+          "[ik-goals][ik-end-turn][ik-spline]") {
+    Tail tail(false);
+    const u32 sway = tail.sway;
+    const std::vector<u32> t = tail.joints;
+    edit::EditSession session{std::move(tail.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, t[4], "goal", "pole")));
+    const u32 stages[] = {0};
+    const u32 clips[] = {sway};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const u32 goal = document.models[0].poseStages[0].targets[0];
+    REQUIRE(document.models[0].poseStages[0].kind == wem::StageKind::SplineIk);
+    const std::vector<edit::NodePose> riding = PosesOf(document, sway, 1000);
+    const wem::Document before = document;
+    const auto apart = [](const Quaternion& a, const Quaternion& b) {
+        const Quaternion d = (a.conjugate() * b).normalized();
+        return 2.0f * std::atan2(std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), std::abs(d.w)) * 180.0f / kPi;
+    };
+    const auto turnOf = [](const Matrix44f& m) { return wem::FromMatrix(m).rotation.normalized(); };
+
+    // The curve turns the End: no key of the goal's is written.
+    std::vector<edit::IkReport> report;
+    REQUIRE(edit::SetIkEndTurn(session, 0, true, true, "along the curve", &report));
+    CHECK(report.empty());
+    CHECK(document.models[0].poseStages[0].orient);
+    CHECK(document.models[0].poseStages[0].alongCurve);
+    f32 off = 0.0f, bent = 0.0f;
+    for (u32 ms = 0; ms <= 1000; ms += 33) {
+        const edit::NodePose shown = edit::PoseNodes(document, 0, At(sway, ms));
+        // The goal shows the turn its End has, and the chain lies where it did.
+        off = std::max(off, apart(wem::EndRotationFromGoal(tree, goal, t[4], turnOf(shown.frame[goal])),
+                                  turnOf(shown.frame[t[4]])));
+        bent = std::max(bent, DegreesApart(shown.frame[t[4]], riding[ms / 33].frame[t[4]]));
+        for (const u32 joint : t)
+            CHECK((Origin(shown.frame[joint]) - Origin(riding[ms / 33].frame[joint])).length() < 1e-4f);
+    }
+    WARN("Along its curve: the goal within " << off << " deg of its End, the End turned up to " << bent
+                                             << " deg off the last bone's line");
+    CHECK(off < 0.05f);
+    // On from the last bone the way the curve bends, and no flip.
+    CHECK(bent > 0.01f);
+    CHECK(bent < 45.0f);
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+
+    REQUIRE(edit::SetIkEndTurn(session, 0, true, true, "along the curve"));
+    const std::vector<edit::NodePose> along = PosesOf(document, sway, 1000);
+    // The goal's own turn is not read.
+    const edit::NodePose unturned = edit::PoseNodes(document, 0, At(sway, 500));
+    edit::KeyControlAt(document, 0, sway, goal, 500, std::nullopt, Quaternion{0.0f, 0.7071068f, 0.0f, 0.7071068f});
+    CHECK(DegreesApart(edit::PoseNodes(document, 0, At(sway, 500)).frame[t[4]], unturned.frame[t[4]]) < 1e-3f);
+    // Its own turn again: keyed to what the curve gave the End.
+    REQUIRE(edit::SetIkEndTurn(session, 0, true, false, "the goal's own", &report));
+    REQUIRE(report.size() == 1u);
+    const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+    const f32 tolerance = 0.001f * edit::RigHeight(tree);
+    const f32 allowed = TurnAllowed(tolerance, (Origin(rest[t[4]]) - Origin(rest[t[3]])).length());
+    const auto [move, turn] = StrayOf(document, sway, 1000, along, t);
+    WARN("and its own turn again: within " << move << " and " << turn << " deg (" << allowed << " allowed), "
+                                           << report[0].keys << " keys");
+    CHECK(move < tolerance * 1.5f);
+    CHECK(turn < allowed * 1.5f);
 }

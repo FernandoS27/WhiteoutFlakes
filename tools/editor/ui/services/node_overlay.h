@@ -584,6 +584,12 @@ private:
     /// and goes out with the node bodies (`SubmitShapes`).
     void DrawTrails(ImDrawList* dl, const edit::wem::NodeTree& tree,
                     const edit::EditSession& session);
+    /// A Spline IK stage's curve through its controls, where IK is on at the
+    /// playhead (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.5; ik_curve_overlay.cpp).
+    void DrawIkCurves(ImDrawList* dl, const edit::wem::NodeTree& tree, const edit::EditSession& session);
+    /// Which stages are such a curve and on, as of `curveKey_`.
+    PoseKey curveKey_;
+    std::vector<bool> curveOn_;
 
     /// Refreshes the three above for this frame. Nodes only; in the Nodes
     /// workspace there is no playhead on screen, and a ring that meant "keyed

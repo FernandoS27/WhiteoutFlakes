@@ -3320,6 +3320,7 @@ void NodeOverlay::Build() {
     // The background draw list, so the markers sit under every panel and over
     // the scene without the renderer knowing about them.
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    DrawIkCurves(dl, *tree, *session);
     DrawMarkers(dl, *tree, *session);
     // The blocking preview says it is on (T2): a drag starts from the held
     // pose, so the picture is not the curve.

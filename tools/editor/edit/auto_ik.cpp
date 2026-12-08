@@ -720,7 +720,7 @@ AutoIkDrag PlanIk(const wem::Document& document, u32 model, const IkHandle& hand
         // Rotate turns the End's whole frame about where it stands.
         if (tool == TransformTool::Rotate)
             drag.pivot = OriginOf(PoseNodes(document, model, when).frame[limb.end]);
-    } else if (wem::IkTraitsOf(stage.kind)->keepsPose) {
+    } else if (SolvesOwnDrags(stage.kind)) {
         // Every joint the solve turns, the End too (`ApplyKeptHandle`).
         drag.when = when;
         drag.action = AutoIkAction::ChainReach;
@@ -957,7 +957,9 @@ bool ApplyKeptHandle(wem::Document& document, u32 model, const KeyDrag& keys, co
     const Vector3f head = OriginOf(shown.frame[end]);
     // A looked-at target keeps how far out it stands.
     const f32 away = (OriginOf(shown.frame[ik.goal]) - head).length();
-    const Vector3f grabbed = OriginOf(shown.frame[ik.part == IkPart::Goal ? ik.control : ik.held]);
+    // A curve's point holds no joint: it moves from where it stands itself.
+    const Vector3f grabbed =
+        OriginOf(shown.frame[ik.part == IkPart::Goal || (traits.reaches && !traits.holdsJoints) ? ik.control : ik.held]);
 
     if (ik.weight >= 1.0f) {
         if (turning && !traits.reaches) {
@@ -973,7 +975,8 @@ bool ApplyKeptHandle(wem::Document& document, u32 model, const KeyDrag& keys, co
         }
         const Vector3f place = OriginOf(shown.frame[ik.control]) + step;
         KeyControlAt(document, model, clip, ik.control, ms, place, std::nullopt);
-        if (!traits.reaches)
+        // A curve's point holds no joint, so none can fall short of it.
+        if (!traits.reaches || !traits.holdsJoints)
             return true;
         const Vector3f landed = OriginOf(PoseNodes(document, model, drag.when).frame[ik.held]);
         const bool fell = (landed - place).length() > 1e-4f * length;
@@ -1018,15 +1021,21 @@ bool ApplyKeptHandle(wem::Document& document, u32 model, const KeyDrag& keys, co
         KeyIkChainAt(document, model, ik.stage, clip, ms, left);
         own = PoseNodes(document, model, drag.when);
     }
-    if (reached && traits.reaches && !turning)
+    if (reached && traits.reaches && traits.holdsJoints && !turning)
         *reached = *reached && (OriginOf(own.frame[ik.held]) - asked).length() <= 1e-4f * length;
     if (!ik.keysControls)
         return true;
-    if (traits.reaches)
+    if (traits.reaches) {
         KeyIkControlsAt(document, model, ik.stage, clip, ms, own);
-    else
+        // A curve's points where the solve read them: a fit to the pose it
+        // left stands them elsewhere, on nearly the same curve.
+        if (!traits.holdsJoints)
+            for (const u32 control : ik.controls)
+                KeyControlAt(document, model, clip, control, ms, OriginOf(frames[control]), std::nullopt);
+    } else {
         KeyControlAt(document, model, clip, ik.goal, ms,
                      OriginOf(own.frame[end]) + SightAt(stage, own.frame[end]) * away, std::nullopt);
+    }
     return true;
 }
 
@@ -1040,7 +1049,7 @@ bool ApplyIkHandle(wem::Document& document, u32 model, const KeyDrag& keys, cons
         return false;
     const wem::NodeTree& tree = document.models[model].nodes;
     const wem::PoseStage stage = document.models[model].poseStages[ik.stage];
-    if (wem::IkTraitsOf(stage.kind)->keepsPose)
+    if (SolvesOwnDrags(stage.kind))
         return ApplyKeptHandle(document, model, keys, drag, stage, delta, reached);
     const u32 end = stage.driven.back();
     const bool swivel = drag.action == AutoIkAction::Swivel && !drag.limbs.empty();
@@ -1074,7 +1083,7 @@ bool ApplyIkHandle(wem::Document& document, u32 model, const KeyDrag& keys, cons
         const Vector3f ahead = OriginOf(solved.frame[ik.goal]) - OriginOf(solved.frame[end]);
         const Vector3f place = CappedReach(document, model, ik.stage, drag.when, OriginOf(to) + ahead);
         std::optional<Quaternion> turn;
-        if ((drag.pivot || drag.endOrientation) && stage.orient && wem::IkTraitsOf(stage.kind)->endTurn)
+        if ((drag.pivot || drag.endOrientation) && wem::IkGoalTurnsEnd(stage))
             turn = wem::GoalRotationFromEnd(tree, ik.goal, end,
                                             drag.endOrientation ? *drag.endOrientation : WorldRotation(to));
         KeyControlAt(document, model, clip, ik.goal, ms, place, turn);

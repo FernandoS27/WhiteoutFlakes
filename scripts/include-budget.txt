@@ -70,7 +70,9 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 284: ui/services/ik_section.cpp: the IK section, out of the Animations panel, which the Nodes Edit tab draws too.
 # 285: ui/services/shape_handles_tool.cpp: the Nodes view's size handles, which drag in the session (EDIT_MODE_RIGGING_DESIGN.md section 10).
 # 286: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, out of animation_timeline.cpp, which was over its line ceiling.
-reach tools/editor/edit/edit_session.h    286
+# 287: ui/services/ik_curve_overlay.cpp: a Spline's curve in the view, a NodeOverlay member out of node_overlay.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14.5).
+# 288: edit/ik_end_turn.cpp: what turns an IK stage's End, a verb on the session, out of edit/ik_goals.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15).
+reach tools/editor/edit/edit_session.h    288
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -240,7 +242,8 @@ reach tools/editor/edit/mesh_edits.h          64
 # 147: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 148: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 149: edit/shape_handles.cpp and ui/services/shape_handles_tool.cpp: a size handle's drag leaves a display, props or rest entry (EDIT_MODE_RIGGING_DESIGN.md section 10).
-reach tools/editor/edit/node_edits.h          149
+# 151: edit/ik_control_rests.cpp, where IK controls rest, out of pose_stage_edits.cpp at its line ceiling; and ui/services/ik_curve_overlay.cpp, which includes ui/services/node_overlay.h (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14).
+reach tools/editor/edit/node_edits.h          151
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
@@ -377,7 +380,8 @@ reach tools/editor/edit/timeline_state.h      43
 # 82: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
 # 86: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 87: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/transform_options.h   87
+# 88: ui/services/ik_curve_overlay.cpp, which includes ui/services/node_overlay.h (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14.5).
+reach tools/editor/edit/transform_options.h   88
 reach tools/editor/documents/repose_state.h    12
 # 34 (34): grown before then, unrecorded.
 # 36: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -580,4 +584,5 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               14
 # 25: documents/document_manager.h, which five of M1's shot scenarios read through app.Documents() (harness/shots/, MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 32: headers under ui/viewer_ui.h, which M3's ten key files include (ui/*_keys.cpp, MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 34: M5's headers that the panels' new files include (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
-wide 100 34
+# 35: edit/anim_keys.h reaches 100 with edit/ik_end_turn.cpp, which keys the goal's turn (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15.1).
+wide 100 35

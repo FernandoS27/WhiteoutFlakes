@@ -3763,31 +3763,37 @@ TEST_CASE("an elbow dragged under IK keys the pole, and the elbow swings to the 
 
 namespace {
 
-/// The Biped with a Spline stage on its tail, three controls. Fitted, the
-/// controls follow Stand and the weight is 1 there; not, the weight is 0.
+/// The Biped with a held Chain stage on its tail, three controls, or with the
+/// Spline *Add IK* makes there. Fitted, the controls follow Stand and the
+/// weight is 1 there; not, the weight is 0.
 struct TailIk {
     edit::EditSession session = BipedSession();
     BipedNodes b{session.Document()};
     u32 stand = ClipNamed(session.Document(), "Stand");
     edit::PoseTime when{stand, 300, 300};
     u32 goal = wem::kInvalidNode;
-    /// The controls along the tail, top first, and the joint each holds.
+    /// The controls along the tail, top first, and the joint each holds (an
+    /// held Chain's alone).
     std::vector<u32> inner;
     std::vector<u32> held;
 
-    explicit TailIk(bool fitted) {
+    explicit TailIk(bool fitted, bool curve = false) {
         wem::Document& document = session.Document();
         REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, b.tail[4], "IK Goal", "IK Pole")));
         REQUIRE(document.models[0].poseStages.size() == 1u);
+        REQUIRE(document.models[0].poseStages[0].kind == wem::StageKind::SplineIk);
+        if (!curve)
+            REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::ChainIk, "IK Pole", "IK Goal", "Chain"));
         const wem::PoseStage& stage = document.models[0].poseStages[0];
-        REQUIRE(stage.kind == wem::StageKind::SplineIk);
         REQUIRE(stage.driven == std::vector<u32>(std::begin(b.tail), std::end(b.tail)));
         REQUIRE(stage.targets.size() == 3u);
-        // One bone, two bones, one bone between them.
-        REQUIRE(stage.holds == std::vector<u32>{1, 3});
         goal = stage.targets[0];
         inner = {stage.targets[1], stage.targets[2]};
-        held = {stage.driven[1], stage.driven[3]};
+        if (!curve) {
+            // One bone, two bones, one bone between them.
+            REQUIRE(stage.holds == std::vector<u32>{1, 3});
+            held = {stage.driven[1], stage.driven[3]};
+        }
         if (fitted) {
             const u32 stages[] = {0};
             const u32 clips[] = {stand};
@@ -3809,8 +3815,8 @@ const Vector3f kTailStep{3, 4, 0};
 
 } // namespace
 
-TEST_CASE("a control of a Spline dragged under IK keys that control, and its joint follows",
-          "[anim][auto-ik][ik-handle][ik-spline]") {
+TEST_CASE("a control of a held Chain dragged under IK keys that control, and its joint follows",
+          "[anim][auto-ik][ik-handle][ik-held]") {
     TailIk tail(true);
     wem::Document& document = tail.session.Document();
     REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 1.0f);
@@ -3849,8 +3855,8 @@ TEST_CASE("a control of a Spline dragged under IK keys that control, and its joi
     CHECK_FALSE(Plan(tail.session, {tail.b.tail[0]}, edit::TransformTool::Move, tail.when).ik);
 }
 
-TEST_CASE("a control of a Spline dragged where IK is off keys the tail, and stays on its joint",
-          "[anim][auto-ik][ik-handle][ik-spline]") {
+TEST_CASE("a control of a held Chain dragged where IK is off keys the tail, and stays on its joint",
+          "[anim][auto-ik][ik-handle][ik-held]") {
     TailIk tail(false);
     wem::Document& document = tail.session.Document();
     REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 0.0f);
@@ -3878,8 +3884,8 @@ TEST_CASE("a control of a Spline dragged where IK is off keys the tail, and stay
     }
 }
 
-TEST_CASE("a control of a Spline dragged half under IK lands its joint on the pointer, both sides keyed",
-          "[anim][auto-ik][ik-handle][ik-spline]") {
+TEST_CASE("a control of a held Chain dragged half under IK lands its joint on the pointer, both sides keyed",
+          "[anim][auto-ik][ik-handle][ik-held]") {
     TailIk tail(true);
     wem::Document& document = tail.session.Document();
     REQUIRE(tail.session.Commit(edit::SetIkWeight(document, 0, 0, tail.stand, 300, 0.5f, false)));
@@ -3909,8 +3915,8 @@ TEST_CASE("a control of a Spline dragged half under IK lands its joint on the po
     }
 }
 
-TEST_CASE("a control of a Spline dragged past what its span reaches is keyed where its joint stands",
-          "[anim][auto-ik][ik-handle][ik-spline]") {
+TEST_CASE("a control of a held Chain dragged past what its span reaches is keyed where its joint stands",
+          "[anim][auto-ik][ik-handle][ik-held]") {
     TailIk tail(true);
     wem::Document& document = tail.session.Document();
     const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
@@ -3925,6 +3931,76 @@ TEST_CASE("a control of a Spline dragged past what its span reaches is keyed whe
     CHECK(short_by > 0.1f * length);
     CHECK((OwnPlace(document, tail.inner[1], tail.when) - Origin(after.frame[tail.held[1]])).length() < 1e-3f * length);
     LengthsKept(document.models[0].nodes, press, after);
+}
+
+TEST_CASE("a point of a Spline's curve dragged under IK keys that point, and the tail bends along its curve",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(true, true);
+    wem::Document& document = tail.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 1.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    const f32 length = tail.Length(press);
+    // The point itself, then the joints of the chain nearest it: one handle.
+    for (const u32 grabbed : {tail.inner[1], tail.b.tail[2], tail.b.tail[3]}) {
+        CAPTURE(document.models[0].nodes.nodes[grabbed].name);
+        const edit::AutoIkDrag drag = Plan(tail.session, {grabbed}, edit::TransformTool::Move, tail.when);
+        REQUIRE(drag.ik);
+        CHECK(drag.ik->part == (grabbed == tail.inner[1] ? edit::IkPart::Goal : edit::IkPart::Between));
+        CHECK(drag.ik->control == tail.inner[1]);
+        CHECK(drag.ik->keysControls);
+        CHECK_FALSE(drag.ik->keysBones);
+        const wem::Document before = document;
+        Apply(tail.session, drag, Matrix44f::translation(kTailStep));
+        const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+        // The point goes with the pointer, and the tail to the curve through it.
+        CHECK((Origin(after.frame[tail.inner[1]]) - (Origin(press.frame[tail.inner[1]]) + kTailStep)).length() <
+              1e-3f * length);
+        CHECK((Origin(after.frame[tail.b.tail[0]]) - Origin(press.frame[tail.b.tail[0]])).length() < 1e-4f);
+        CHECK((Origin(after.frame[tail.b.tail[3]]) - Origin(press.frame[tail.b.tail[3]])).length() > 0.05f * length);
+        LengthsKept(document.models[0].nodes, press, after);
+        CHECK(Changed(before, document, tail.stand) ==
+              std::vector<std::pair<u32, u8>>{{tail.inner[1], edit::kTrsTranslation}});
+        REQUIRE(tail.session.Undo());
+    }
+    // The joint under the top takes the first point; the tip is the goal's.
+    const edit::AutoIkDrag first = Plan(tail.session, {tail.b.tail[1]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(first.ik);
+    CHECK(first.ik->part == edit::IkPart::Between);
+    CHECK(first.ik->control == tail.inner[0]);
+    const edit::AutoIkDrag tip = Plan(tail.session, {tail.b.tail[4]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(tip.ik);
+    CHECK(tip.ik->part == edit::IkPart::End);
+    CHECK(tip.ik->control == tail.goal);
+    // The top joint is none: it is the chain's own to turn.
+    CHECK_FALSE(Plan(tail.session, {tail.b.tail[0]}, edit::TransformTool::Move, tail.when).ik);
+}
+
+TEST_CASE("a point of a Spline's curve dragged where IK is off keys the tail along the curve it leaves",
+          "[anim][auto-ik][ik-handle][ik-spline]") {
+    TailIk tail(false, true);
+    wem::Document& document = tail.session.Document();
+    REQUIRE(edit::IkWeightAt(document, 0, 0, tail.stand, 300) == 0.0f);
+    const edit::NodePose press = edit::PoseNodes(document, 0, tail.when);
+    const edit::AutoIkDrag drag = Plan(tail.session, {tail.inner[1]}, edit::TransformTool::Move, tail.when);
+    REQUIRE(drag.ik);
+    CHECK(drag.ik->part == edit::IkPart::Goal);
+    CHECK_FALSE(drag.ik->keysControls);
+    CHECK(drag.ik->keysBones);
+    const wem::Document before = document;
+    Apply(tail.session, drag, Matrix44f::translation(kTailStep));
+    const edit::NodePose after = edit::PoseNodes(document, 0, tail.when);
+    CHECK((Origin(after.frame[tail.b.tail[0]]) - Origin(press.frame[tail.b.tail[0]])).length() < 1e-4f);
+    CHECK((Origin(after.frame[tail.b.tail[3]]) - Origin(press.frame[tail.b.tail[3]])).length() >
+          0.05f * tail.Length(press));
+    LengthsKept(document.models[0].nodes, press, after);
+    // Only the tail's own turns are keyed.
+    const auto changed = Changed(before, document, tail.stand);
+    CHECK_FALSE(changed.empty());
+    for (const auto& [node, kind] : changed) {
+        CAPTURE(document.models[0].nodes.nodes[node].name);
+        CHECK(kind == edit::kTrsRotation);
+        CHECK(std::find(std::begin(tail.b.tail), std::end(tail.b.tail), node) != std::end(tail.b.tail));
+    }
 }
 
 namespace {
@@ -4087,6 +4163,12 @@ TEST_CASE("Shipped rigs: a Spline on every long run and an Aim on the head, fitt
     };
     // WDX_IK_SHIPPED: only the units whose label holds it.
     const char* only = std::getenv("WDX_IK_SHIPPED");
+    // WDX_IK_SHIPPED_CHAIN: each run as a held Chain, which plays an animation exactly.
+    const bool held = std::getenv("WDX_IK_SHIPPED_CHAIN") != nullptr;
+    // WDX_IK_SHIPPED_CONTROLS: each Spline with this many controls, the goal counted.
+    const char* controls = std::getenv("WDX_IK_SHIPPED_CONTROLS");
+    // WDX_IK_SHIPPED_TIP: the joint of this name alone, whatever hangs from it.
+    const char* named = std::getenv("WDX_IK_SHIPPED_TIP");
     u32 splines = 0, aims = 0;
     for (const Unit& unit : units) {
         const bool hd = unit.tier != Wc3ArtTier::Classic;
@@ -4111,27 +4193,89 @@ TEST_CASE("Shipped rigs: a Spline on every long run and an Aim on the head, fitt
             want.push_back(Every33(document, clip));
         const f32 tolerance = edit::FitOptions{}.tolerance * edit::RigHeight(tree());
 
-        // A tip: a joint no joint hangs from.
+        // A tip: a joint no joint hangs from. A classic rig hangs a mesh bone
+        // off every joint of a tail (the Naga Siren's `Object04`): there the tip
+        // is the joint the last of them hangs from, and the others are none.
         const u32 count = tree().size();
         std::vector<bool> carries(count, false);
         for (u32 n = 0; n < count; ++n)
             if (wem::IsJoint(tree(), n) && tree().nodes[n].parent < count)
                 carries[tree().nodes[n].parent] = true;
+        // Whether a joint beside @p but hangs bare from @p parent, or, with
+        // @p bare false, one that carries its own.
+        const auto beside = [&](u32 parent, u32 but, bool bare) {
+            for (u32 s = 0; s < count; ++s)
+                if (s != but && tree().nodes[s].parent == parent && wem::IsJoint(tree(), s) && carries[s] != bare)
+                    return true;
+            return false;
+        };
+        std::vector<bool> isTip(count, false);
+        for (u32 n = 0; n < count; ++n) {
+            if (!wem::IsJoint(tree(), n) || carries[n])
+                continue;
+            const u32 parent = tree().nodes[n].parent;
+            const bool mesh = parent < count && tree().nodes[parent].parent < count &&
+                              beside(tree().nodes[parent].parent, parent, true);
+            if (!mesh)
+                isTip[n] = true;
+            else if (!beside(parent, n, false))
+                isTip[parent] = true;
+        }
         u32 head = wem::kInvalidNode;
         for (u32 n = 0; n < count && head == wem::kInvalidNode; ++n)
             if (tree().nodes[n].rig.role == wem::RigRole::Head)
                 head = n;
 
+        if (named) {
+            std::string joints;
+            bool found = false;
+            for (u32 n = 0; n < count; ++n) {
+                if (!wem::IsJoint(tree(), n))
+                    continue;
+                found |= tree().nodes[n].name == named;
+                joints += " " + tree().nodes[n].name;
+            }
+            if (!found)
+                WARN(label << ": no joint " << named << " among" << joints);
+        }
         std::vector<u32> stages;
         for (u32 tip = 0; tip < count; ++tip) {
-            if (carries[tip] || !wem::IsJoint(tree(), tip) || !edit::CanAddIk(document, 0, tip))
+            const bool asked = named && tree().nodes[tip].name == named;
+            if ((named ? !asked : !isTip[tip]) || !wem::IsJoint(tree(), tip))
                 continue;
-            if (!session.Commit(edit::AddIkForLimb(document, 0, tip, "goal", "pole")))
+            if (!edit::CanAddIk(document, 0, tip) ||
+                !session.Commit(edit::AddIkForLimb(document, 0, tip, "goal", "pole"))) {
+                if (asked)
+                    WARN(label << ": Add IK makes nothing on " << named);
                 continue;
+            }
             const std::vector<u32> made = edit::IkStagesOf(document, 0, tip);
             if (made.empty() || document.models[0].poseStages[made.back()].kind != wem::StageKind::SplineIk) {
+                if (asked) {
+                    // Why: each joint above it, and what else that carries.
+                    std::string above;
+                    for (u32 up = tree().nodes[tip].parent, below = tip, steps = 0; up < count && steps < 8;
+                         below = up, up = tree().nodes[up].parent, ++steps) {
+                        above += "\n    " + tree().nodes[up].name + " (" + wem::ToString(tree().nodes[up].rig.role) + "):";
+                        for (u32 n = 0; n < count; ++n)
+                            if (n != below && tree().nodes[n].parent == up && !tree().nodes[n].removed)
+                                above += " " + tree().nodes[n].name + " (" + wem::ToString(tree().nodes[n].rig.role) + ")";
+                    }
+                    WARN(label << ": Add IK on " << named << " makes no Spline, a "
+                               << wem::ToString(document.models[0].poseStages[made.back()].kind) << " over "
+                               << document.models[0].poseStages[made.back()].driven.size() << " joints; above it" << above);
+                }
                 REQUIRE(session.Undo());
                 continue;
+            }
+            if (held)
+                REQUIRE(edit::SetIkKind(session, made.back(), wem::StageKind::ChainIk, "pole", "goal", "Chain"));
+            else if (controls) {
+                // A curve's list says only how many; the count it has already changes nothing.
+                std::vector<u32> list;
+                for (int k = 1; k < std::atoi(controls); ++k)
+                    list.push_back(static_cast<u32>(k));
+                edit::SetIkControls(session, made.back(), list, "goal", "Controls");
             }
             stages.push_back(made.back());
             ++splines;
@@ -4195,7 +4339,13 @@ TEST_CASE("Shipped rigs: a Spline on every long run and an Aim on the head, fitt
         for (usize s = 0; s < stages.size(); ++s) {
             const wem::PoseStage& stage = document.models[0].poseStages[stages[s]];
             const bool aim = stage.kind == wem::StageKind::AimIk;
-            WARN("  " << (aim ? "Aim" : "Spline") << " to " << tree().nodes[stage.driven.back()].name << ", "
+            const bool curve = stage.kind == wem::StageKind::SplineIk;
+            f32 length = 0.0f;
+            const std::vector<Matrix44f> rest = wem::RestFrames(tree());
+            for (usize j = 1; j < stage.driven.size(); ++j)
+                length += (Origin(rest[stage.driven[j]]) - Origin(rest[stage.driven[j - 1]])).length();
+            WARN("  " << (aim ? "Aim" : curve ? "Spline" : "Chain") << " to " << tree().nodes[stage.driven.back()].name
+                      << " from " << tree().nodes[stage.driven.front()].name << ", chain " << length << " long, "
                       << stage.driven.size() << " joints, " << stage.targets.size() << " control(s): within "
                       << worst[s].move << " (" << tree().nodes[worst[s].moveNode].name << ", "
                       << document.clips[worst[s].moveClip].name << " at " << worst[s].moveMs << " ms, scale "
@@ -4203,6 +4353,13 @@ TEST_CASE("Shipped rigs: a Spline on every long run and an Aim on the head, fitt
                       << tree().nodes[worst[s].turnNode].name << ", " << document.clips[worst[s].turnClip].name
                       << " at " << worst[s].turnMs << " ms, scale " << worst[s].turnScale << "), " << worst[s].keys
                       << " keys");
+            // A curve through a few points comes near an animation and does
+            // not reproduce it (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.3): how near
+            // is the chain's to say (a tail 2 %, a neck that ends in a jaw 30 %),
+            // so it is printed and not held to a line. `ik_goals_test
+            // "[ik-spline]"` holds the fit to one, on a tail.
+            if (curve)
+                continue;
             CHECK(worst[s].move < tolerance * 1.5f);
             CHECK(worst[s].turn < 1.0f);
         }

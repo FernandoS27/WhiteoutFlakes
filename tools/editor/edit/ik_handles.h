@@ -12,13 +12,19 @@
 //   the pole       the pole                the bones, as if the Lower
 //
 // Between the two, both, each to the pose the drag leaves. Under Rotate only
-// the End is a handle, and only where the goal turns it (`orient`).
+// the End is a handle, and only where the goal turns it (`wem::IkGoalTurnsEnd`).
 //
 // A chain held along its length (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5):
 //
 //   a control, or the joint it holds   that control           the chain's joints
 //   a joint between two controls       the next control       the chain's joints
 //                                      toward the tip
+//
+// A chain laid along a curve (§14.5):
+//
+//   a point of the curve               that point             the chain's joints
+//   a joint of the chain               the point nearest it   the chain's joints
+//                                      along the chain
 //
 // A chain that looks at its target (§6.3): the target under Move; under Rotate
 // its End, which keys the target out on the new line of sight.
@@ -28,6 +34,10 @@
 #include "edit/transform_options.h"
 
 #include <vector>
+
+namespace whiteout::models::wem {
+enum class StageKind : u8;
+}
 
 namespace whiteout::flakes::edit {
 
@@ -57,6 +67,11 @@ struct IkHandle {
     bool keysControls = false;
     bool keysBones = false;
 };
+
+/// Whether a drag on a @p kind stage's chain is the stage's own solve over
+/// what is shown (`ApplyKeptHandle`): a chain that plays under its solve, or
+/// one with controls along it.
+bool SolvesOwnDrags(wem::StageKind kind);
 
 /// The handle a press on @p node under @p tool takes at @p when: the first
 /// enabled IK stage that @p node is the End, the Lower, the goal or the pole
