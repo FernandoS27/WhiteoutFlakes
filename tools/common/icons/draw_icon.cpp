@@ -273,9 +273,17 @@ constexpr IconRow kIcons[] = {
     {Icon::BooleanUnion, "BooleanUnion", DrawModellingGlyph},
     {Icon::BooleanIntersect, "BooleanIntersect", DrawModellingGlyph},
     {Icon::BooleanSubtract, "BooleanSubtract", DrawModellingGlyph},
+    {Icon::FrameSelected, "FrameSelected", DrawNavigation},
+    {Icon::Home, "Home", DrawNavigation},
+    {Icon::Orbit, "Orbit", DrawNavigation},
+    {Icon::OrbitSelected, "OrbitSelected", DrawNavigation},
+    {Icon::Pan, "Pan", DrawNavigation},
+    {Icon::Zoom, "Zoom", DrawNavigation},
+    {Icon::Perspective, "Perspective", DrawNavigation},
+    {Icon::Orthographic, "Orthographic", DrawNavigation},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::BooleanSubtract) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::Orthographic) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

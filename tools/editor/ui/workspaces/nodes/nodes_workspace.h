@@ -26,6 +26,7 @@ public:
     /// Reposing's hold-to-compare, asked every frame: released anywhere but here.
     bool HeldKeys(const DocumentState& state, const ImGuiIO& io) override;
     bool Keys(const ShortcutFrame& keys) override;
+    bool SelectionBounds(ui::WorldBox& box) override;
     /// Selection and Transform (services), Hierarchy between them.
     void Ribbon(UiFrame& frame) override;
     /// The selected nodes.

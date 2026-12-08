@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">飛行</a>
 <a class="sec" href="navigation.html#frame">框顯</a>
 <a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#strip">導覽按鈕</a>
 <a class="sec" href="navigation.html#menu">檢視列</a>
 <a class="sec" href="navigation.html#cameras">模型攝影機</a>
 <a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>目的</th><th>做法</th><th>備註</th></tr></thead>
     <tbody>
-      <tr><td>環繞</td><td>以右鍵拖曳。</td><td>檢視繞著目標轉動。按下後幾乎沒有移動就算是按一下，所以開啟輪盤選單絕不會讓檢視偏移。</td></tr>
+      <tr><td>環繞</td><td>以右鍵拖曳。</td><td>在編輯模式的工作區裡，檢視繞著選取內容的中心轉動，否則繞著模型轉動，所以絕不會甩到一邊；轉動時有一個點標出中心。按下後幾乎沒有移動就算是按一下，所以開啟輪盤選單絕不會讓檢視偏移。</td></tr>
       <tr><td>平移</td><td>以中鍵拖曳。在預覽模式下，左鍵也一樣。</td><td>原本在指標下的東西會一直留在指標下。在編輯模式下左鍵屬於工作區，按住 <kbd>Alt</kbd> 可讓左鍵拖曳恢復為平移。</td></tr>
       <tr><td>縮放</td><td>滾動滾輪。</td><td>朝指標下的東西縮放，而不是朝檢視的中央。到了最近處攝影機並不會停下：它會穿過目標繼續前進。</td></tr>
       <tr><td>飛行</td><td>按住右鍵，再按飛行鍵。</td><td>見下文。</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">框顯</h2>
 <p><kbd>Z</kbd> 讓攝影機對準模型，並往後拉，直到整個模型都在檢視裡。它保持檢視原本的朝向。在編輯工作區中，它框顯選取的東西；沒有選取任何東西時，則框顯該工作區所編輯的一切。不管檢視跑到哪裡、看不到模型了，都可以靠它回來。</p>
 <p>UV 編輯器和各個曲線視窗是獨立的檢視，<kbd>F</kbd> 框顯其中的內容。</p>
+<p><kbd>Shift</kbd>+<kbd>Z</kbd> 會框顯整個模型，不論選取了什麼。框顯和按一下方塊時，檢視會在四分之一秒內滑到新位置，而不是跳過去；滑鼠的任何移動都會讓滑動停在原處。</p>
 
 <h2 id="cube">視角方塊</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>檢視右上角的方塊隨著攝影機轉動，所以露出來的那幾面，就是檢視正在看的模型的那幾側。在預設的配色主題中，每一面都帶著它所朝向的軸的顏色。在某一面上按一下，檢視就會轉成正對模型的那一側：Front（前）、Back（後）、Left（左）、Right（右）、Top（上）或 Bottom（下）。</p>
-    <p>Home 會把攝影機重設為從固定距離、以四分之三側的視角看著格線中央。這適合 Warcraft III 單位那種大小的模型；模型大得多或小得多時，用 <kbd>Z</kbd> 回來更好。檢視透過模型自己的攝影機觀看時，方塊會隱藏；檢視列第一個選單裡的<span class="ui">視角方塊</span>可以把它完全關掉。</p>
+    <p>Home 會把檢視恢復成模型開啟時的樣子：從四分之三側的視角框顯整個模型。檢視透過模型自己的攝影機觀看時，方塊會隱藏；檢視列第一個選單裡的<span class="ui">視角方塊</span>可以把它完全關掉。</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="檢視正對著模型的正面，角落的方塊露出它的 Front 面。">
   <figcaption>在方塊的 Front 面上按一下之後。</figcaption>
 </figure>
+
+<h2 id="strip">導覽按鈕</h2>
+<p>在編輯模式的工作區裡，檢視方塊下方掛著一列按鈕；指標停在按鈕上時，它會說明自己的作用。預覽模式沒有這些按鈕，好讓檢視保持清爽。</p>
+<p>前三個用來對準檢視：<span class="ui">框顯選取項目</span> 和 <span class="ui">框顯全部</span>，與它們的按鍵相同；以及重設檢視，與方塊的 Home 相同。接下來三個在按鈕本身上拖曳來移動檢視，適合沒有中鍵的滑鼠或手寫筆：環繞、平移和縮放，向上拖曳拉近。</p>
+<p>最後兩個是開關。繞選取項目環繞預設開啟，讓環繞繞著選取內容的中心轉動；關閉時，不論選取了什麼都繞著模型轉動。最後一個顯示檢視的投影，透視或正交，按一下即可切換，與檢視列第一個選單相同。</p>
 
 <h2 id="menu">檢視列</h2>
 <p>檢視的左上角有三塊標牌，各自對應問檢視的一個問題：它透過什麼觀看、如何繪製模型，以及還顯示什麼。前兩塊把答案寫在上面，模型剛開啟時是「透視」和「著色」，所以不必開啟任何東西就能看出檢視的狀態。在標牌上按一下會開啟它的選單。這三個選單裡的一切都只關乎畫面，沒有一樣會改變模型。</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">設定滑鼠</h2>
 <p><span class="ui">偏好設定</span> ▸ <span class="ui">滑鼠</span>裡有三種設定：<span class="ui">右手</span>、<span class="ui">左手</span>和<span class="ui">自訂</span>。選左手時，兩顆按鍵在面板和檢視中都互換：右鍵用來點按和選取，左鍵用來開啟選單和環繞。<span class="ui">自訂</span>把兩者分開：在<span class="ui">面板和選單</span>下為<span class="ui">點按</span>、<span class="ui">開啟選單</span>和<span class="ui">平移</span>各選一顆按鍵，在<span class="ui">檢視</span>下為<span class="ui">選取</span>、<span class="ui">環繞</span>和<span class="ui">平移</span>各選一顆按鍵。這樣可以只互換檢視的按鍵，面板保留自己的按鍵。兩邊各有自己的<span class="ui">縮放</span>方向；在<span class="ui">側鍵</span>下，返回鍵和前進鍵可以執行任何命令，就像按它的快速鍵一樣。本指南其餘部分都依右手握滑鼠的方式稱呼按鍵。</p>
+<p><span class="ui">檢視</span> 下的 <span class="ui">環繞鍵拖曳</span> 在每種設定裡都決定用環繞鍵拖曳時做什麼：<span class="ui">環繞</span>，或 <span class="ui">環視</span>，也就是檢視在原地轉動，像第一人稱攝影機那樣環視。拖曳時按住 <kbd>Alt</kbd> 則做另一種。</p>
 
 <h2 id="switch">切換工具與層級</h2>
 <p>滑鼠的前進鍵會在檢視的中間顯示一排方塊，裡面是工作區的工具：在<span class="ui">節點</span>、<span class="ui">動畫</span>、<span class="ui">網格</span>與<span class="ui">物理</span>中是<span class="ui">移動</span>、<span class="ui">旋轉</span>與<span class="ui">縮放</span>，在<span class="ui">蒙皮</span>、<span class="ui">UV</span>與<span class="ui">法線</span>中是各自的工具。返回鍵以同樣的方式顯示層級：在<span class="ui">網格</span>中從<span class="ui">網格</span>到<span class="ui">多邊形</span>，在其他工作區中是按一下所挑選的對象。<span class="ui">節點</span>與<span class="ui">動畫</span>沒有層級，這裡改為操控器的<span class="ui">座標系</span>：<span class="ui">區域</span>、<span class="ui">父階層</span>、<span class="ui">世界</span>或<span class="ui">視圖</span>。按住按鍵時，滾輪或指標會沿著這一排移動，放開時選用亮起的方塊。如果按下後立刻放開，這一排會留著等你按一下，再按一次則選用下一個方塊。這兩個是命令<span class="ui">切換工具</span>與<span class="ui">切換層級或座標系</span>：<span class="ui">側鍵</span>可以把別的命令放到這兩個鍵上，<span class="ui">快速鍵</span>可以為它們指定按鍵。</p>

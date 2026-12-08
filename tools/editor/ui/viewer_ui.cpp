@@ -105,6 +105,9 @@ ViewerUI::ViewerUI(ViewerApp& app)
     for (u32 i = 0; i < kWorkspaceCount; ++i)
         if (!workspaces_[i])
             workspaces_[i] = std::make_unique<WorkspaceUi>(static_cast<Workspace>(i));
+    // Asked as an orbit starts, between frames; navigation_ lets it go.
+    ctx_.app.CameraInput().SetPivotSource(
+        [this] { return navigation_.Pivot(Module(ctx_.app.Edit().ActiveWorkspace())); });
 }
 
 EffectStage& ViewerUI::Effects() {
@@ -199,6 +202,8 @@ void ViewerUI::KeepEditState() {
 // the frame's keys, and one that answers nothing lets those after it run too.
 void ViewerUI::HandleShortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
+    if (navigation_.TakeFrameRequest())
+        hotkeys::Trigger(Hotkey::Frame);
     const bool asking = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     // New, Open and Save As, before the guard below: they need no edit
     // session, and a viewer with nothing open is exactly where the first two
@@ -313,7 +318,11 @@ bool ViewerUI::ShellFileKeys(const ImGuiIO& io, bool asking) {
         const DocumentState& viewed = ctx_.app.Documents().ActiveState();
         const bool preview = viewed.mode != ViewerMode::Edit || viewed.workspace == Workspace::Preview;
         if (preview && !io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::Frame)) {
-            ctx_.app.Playback().FrameFocusActor();
+            navigation_.FrameAll(Effects());
+            return true;
+        }
+        if (!io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::FrameAll)) {
+            navigation_.FrameAll(Effects());
             return true;
         }
     }
@@ -457,8 +466,18 @@ void ViewerUI::BuildViewCube() {
         for (i32 f = 0; f < 6; ++f)
             faces[f] = face(colors.axis[axisOf[f]], positive[f] ? 0.62f : 0.42f);
     }
-    tools::DrawViewCube(stage ? *stage : ctx_.app.Service().Scene().Camera(), view.min, view.max,
-                        own ? nullptr : faces);
+    renderer::Camera& camera = stage ? *stage : ctx_.app.Service().Scene().Camera();
+    const renderer::Camera before = camera;
+    switch (tools::DrawViewCube(camera, view.min, view.max, own ? nullptr : faces)) {
+    case tools::ViewCubeClick::Face:
+        ctx_.app.CameraInput().GlideFrom(camera, before);
+        break;
+    case tools::ViewCubeClick::Home:
+        navigation_.ResetView(Effects());
+        break;
+    case tools::ViewCubeClick::None:
+        break;
+    }
 }
 
 bool ViewerUI::RequestQuit() {

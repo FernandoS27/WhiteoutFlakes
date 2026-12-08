@@ -85,6 +85,23 @@ bool ButtonCombo(mouse::Map& map, Area area, Part part, f32 width) {
     return changed;
 }
 
+bool DragCombo(f32 width) {
+    ImGui::SetNextItemWidth(width);
+    const mouse::Drag drag = mouse::ViewDrag();
+    if (!ImGui::BeginCombo("##drag", T(drag == mouse::Drag::Look ? "mouse.view.drag.look" : "mouse.view.drag.orbit")))
+        return false;
+    bool changed = false;
+    for (const mouse::Drag pick : {mouse::Drag::Orbit, mouse::Drag::Look})
+        if (ImGui::Selectable(T(pick == mouse::Drag::Look ? "mouse.view.drag.look" : "mouse.view.drag.orbit"),
+                              drag == pick) &&
+            drag != pick) {
+            mouse::SetViewDrag(pick);
+            changed = true;
+        }
+    ImGui::EndCombo();
+    return changed;
+}
+
 bool ZoomCombo(bool& reverse, f32 width) {
     ImGui::SetNextItemWidth(width);
     if (!ImGui::BeginCombo("##zoom", T(reverse ? "mouse.zoom.out" : "mouse.zoom.in")))
@@ -187,6 +204,7 @@ void MouseWindow::Build() {
         for (const Row& row : rows)
             widen(row.key);
     widen("mouse.zoom");
+    widen("mouse.view.drag");
     widen("mouse.button.back");
     widen("mouse.button.forward");
     const f32 comboWidth = ImGui::GetFontSize() * 14.0f;
@@ -206,6 +224,13 @@ void MouseWindow::Build() {
             }
             RowLabel(kZoomRows[a]);
             changed |= ZoomCombo(map.areas[a].reverseZoom, comboWidth);
+            // Not the hand's, so open whichever is picked.
+            if (Area(a) == Area::View) {
+                ImGui::EndDisabled();
+                RowLabel({"mouse.view.drag", "mouse.view.drag.tip"});
+                changed |= DragCombo(comboWidth);
+                ImGui::BeginDisabled(mouse::ActiveHand() != Hand::Custom);
+            }
             ImGui::EndTable();
         }
         ImGui::PopID();

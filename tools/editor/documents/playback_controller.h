@@ -120,8 +120,10 @@ public:
     };
     std::optional<CameraSample> SampleCamera(std::string_view name) const;
     /// Frame the free camera on the focus model, from where it looks now:
-    /// Preview's Frame, which has no selection to frame.
-    void FrameFocusActor();
+    /// Preview's Frame, which has no selection to frame, and Frame All. With
+    /// @p keepView false, from the three-quarter view a model opens with:
+    /// Reset View.
+    void FrameFocusActor(bool keepView = true);
 
     // ---- Host policy ----
     bool LoopNonLooping() const {

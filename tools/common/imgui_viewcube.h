@@ -5,8 +5,9 @@
 //
 // Host code (editor, max_plugin) calls DrawViewCube() once per frame
 // between ImGui::NewFrame() and ImGui::Render(). It reflects the camera's
-// yaw/pitch, snaps the camera to an axis view when a face is clicked, and
-// resets it via the Home button. The renderer knows nothing about it.
+// yaw/pitch and snaps the camera to an axis view when a face is clicked. Its
+// Home button is the host's, which knows what the view should go back to. The
+// renderer knows nothing about it.
 // ============================================================================
 
 #include "renderer/camera.h"
@@ -55,6 +56,10 @@ inline bool PointInQuad(const ImVec2& p, const ImVec2 q[4]) {
 
 } // namespace detail
 
+/// What a click on the cube did: snapped the camera to a face, or asked the
+/// host to put the view back.
+enum class ViewCubeClick { None, Face, Home };
+
 // Draws the view-cube as a small borderless overlay in the top-right corner of
 // `areaMin..areaMax` — the 3D view's screen rectangle, which is the host's to
 // know: it is the window less whatever chrome overlays it, and a cube that
@@ -63,8 +68,8 @@ inline bool PointInQuad(const ImVec2& p, const ImVec2 q[4]) {
 // `faceColors`, when given, is six colours for Front, Back, Left, Right, Top
 // and Bottom in place of the cube's own: a host that colours its axes can put
 // the same three on the faces that look along them.
-inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax,
-                         const ImU32* faceColors = nullptr) {
+inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax,
+                                  const ImU32* faceColors = nullptr) {
     using renderer::CoordinateSystem;
     using renderer::CoordSpace;
 
@@ -129,8 +134,9 @@ inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const 
     if (!ImGui::Begin("##viewcube", nullptr, kFlags)) {
         ImGui::End();
         ImGui::PopStyleVar(2);
-        return;
+        return ViewCubeClick::None;
     }
+    ViewCubeClick result = ViewCubeClick::None;
 
     // One invisible button makes the whole box an interactive item — that
     // gates camera input (WantCaptureMouse) and gives a clean click signal.
@@ -155,7 +161,7 @@ inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const 
             IM_COL32(235, 235, 235, 255), txt);
     }
     if (homeHover && clicked)
-        camera.Reset();
+        result = ViewCubeClick::Home;
 
     // ---- Cube ----
     const ImVec2 center(boxPos.x + kPad + kCube * 0.5f, boxPos.y + kPad + kHome + kCube * 0.5f);
@@ -286,17 +292,19 @@ inline void DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const 
     if (hoverFace >= 0 && clicked) {
         const Vector3f& n = kFaceN[hoverFace];
         camera.SnapToAxisView(Vector3f{-n.x, n.y, n.z});
+        result = ViewCubeClick::Face;
     }
 
     ImGui::End();
     ImGui::PopStyleVar(2);
+    return result;
 }
 
 /// For a host whose 3D view IS the window: the main viewport's work rect.
-inline void DrawViewCube(renderer::Camera& camera) {
+inline ViewCubeClick DrawViewCube(renderer::Camera& camera) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    DrawViewCube(camera, vp->WorkPos,
-                 ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y));
+    return DrawViewCube(camera, vp->WorkPos,
+                        ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y));
 }
 
 } // namespace whiteout::flakes::tools

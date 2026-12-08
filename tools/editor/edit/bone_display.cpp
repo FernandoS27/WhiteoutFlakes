@@ -535,6 +535,31 @@ Vector3f TipAtLength(const wem::NodeTree& tree, u32 node, f32 length) {
     return dir * length;
 }
 
+std::vector<u32> GradientColors(const wem::NodeTree& tree, std::span<const u32> nodes, u32 from, u32 to) {
+    std::vector<u32> depth(nodes.size(), 0);
+    for (usize i = 0; i < nodes.size(); ++i)
+        for (u32 at = nodes[i] < tree.size() ? tree.nodes[nodes[i]].parent : wem::kInvalidNode;
+             at < tree.size() && depth[i] <= tree.size(); at = tree.nodes[at].parent)
+            ++depth[i];
+    std::vector<u32> out(nodes.size(), from);
+    if (nodes.empty())
+        return out;
+    const auto [lo, hi] = std::minmax_element(depth.begin(), depth.end());
+    for (usize i = 0; i < nodes.size(); ++i) {
+        const f32 t = *hi > *lo            ? static_cast<f32>(depth[i] - *lo) / static_cast<f32>(*hi - *lo)
+                      : nodes.size() > 1 ? static_cast<f32>(i) / static_cast<f32>(nodes.size() - 1)
+                                         : 0.0f;
+        u32 color = 0;
+        for (const u32 shift : {0u, 8u, 16u, 24u}) {
+            const f32 a = static_cast<f32>((from >> shift) & 0xFFu);
+            const f32 b = static_cast<f32>((to >> shift) & 0xFFu);
+            color |= static_cast<u32>(std::clamp(a + (b - a) * t + 0.5f, 0.0f, 255.0f)) << shift;
+        }
+        out[i] = color;
+    }
+    return out;
+}
+
 void EnsureDisplay(wem::Model& model) {
     wem::NodeTree& tree = model.nodes;
     for (const wem::Node& node : tree.nodes)

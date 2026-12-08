@@ -159,6 +159,11 @@ struct CameraSpeeds; // app/orbit_camera_input.h
 CameraSpeeds LoadCameraSpeeds();
 void SaveCameraSpeeds(const CameraSpeeds& speeds);
 
+// `[Input] OrbitSelection=`: the navigation strip's Orbit Around Selection, one
+// for every workspace. On unless set to 0.
+bool LoadOrbitSelection();
+void SaveOrbitSelection(bool on);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

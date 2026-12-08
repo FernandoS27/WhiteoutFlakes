@@ -1,5 +1,6 @@
 #include "ui/ui_layout.h"
 
+#include "app/orbit_camera_input.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
@@ -190,6 +191,18 @@ Rect ViewportRectAboveTray(const ViewerApp& app) {
     return rect;
 }
 
+namespace {
+FrameMeasure* measuring = nullptr;
+} // namespace
+
+FrameMeasure::FrameMeasure() : outer_(measuring) {
+    measuring = this;
+}
+
+FrameMeasure::~FrameMeasure() {
+    measuring = outer_;
+}
+
 void FrameWorldBounds(ViewerApp& app, const Vector3f& lo, const Vector3f& hi) {
     FrameWorldBounds(app, app.Service().Scene().Camera(), lo, hi, /*clearPreset=*/true);
 }
@@ -198,10 +211,15 @@ void FrameWorldBounds(ViewerApp& app, renderer::Camera& camera, const Vector3f& 
                       bool clearPreset) {
     if (!(lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z))
         return;
+    if (measuring) {
+        measuring->box_ = WorldBox{lo, hi};
+        return;
+    }
     // The free camera is what moves: a model camera preset puts it in direct
     // mode, where a target does nothing (C31).
     if (clearPreset)
         app.Playback().ActivateCameraPreset(std::nullopt);
+    const renderer::Camera before = camera;
     const Vector3f centre{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
     const f32 radius = std::max(0.5f * (hi - lo).length(), 1.0f);
     // The camera keeps a diagonal field of view: the narrower of the view's
@@ -214,6 +232,7 @@ void FrameWorldBounds(ViewerApp& app, renderer::Camera& camera, const Vector3f& 
     const f32 sinHalf = halfNarrow / std::sqrt(1.0f + halfNarrow * halfNarrow);
     camera.SetTarget(centre);
     camera.SetDistance(radius / std::max(sinHalf, 0.05f));
+    app.CameraInput().GlideFrom(camera, before);
 }
 
 } // namespace whiteout::flakes::ui

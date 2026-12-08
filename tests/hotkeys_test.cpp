@@ -86,6 +86,7 @@ constexpr const char* kShippedDefaults =
     "isolate=Shift+H\n"
     "show_all=Ctrl+H\n"
     "frame=Z\n"
+    "frame_all=Shift+Z\n"
     "frame_window=F\n"
     "isolate_hold=Q\n"
     "cycle_depth=X\n"

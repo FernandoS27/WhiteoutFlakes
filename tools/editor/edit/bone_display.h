@@ -65,6 +65,12 @@ DisplayEdit FitDisplayToSkin(wem::Model& model, std::span<const u32> nodes);
 /// from its parent, or along its own Z. Zero takes the tip away.
 Vector3f TipAtLength(const wem::NodeTree& tree, u32 node, f32 length);
 
+/// 3ds Max's Bone Tools gradient over @p nodes: @p from at the top of their
+/// hierarchy, @p to at its deepest, each between by how far down the tree it
+/// stands; in their order where they all stand at one depth. Colours packed
+/// as `NodeDisplay::color` packs one, parallel to @p nodes.
+std::vector<u32> GradientColors(const wem::NodeTree& tree, std::span<const u32> nodes, u32 from, u32 to);
+
 /// On entry (§3): every bone of @p model fitted to its skin, and every node
 /// marked set, when no record was ever set. Nothing is journalled: it runs
 /// before the save point, as the rig's detection does.

@@ -25,6 +25,7 @@ public:
     UvWorkspace(UiContext& ctx, ElementOverlay& elements, MeshOverlay& meshes);
 
     bool Keys(const ShortcutFrame& keys) override;
+    bool SelectionBounds(ui::WorldBox& box) override;
     void Ribbon(UiFrame& frame) override;
     void Panels(UiFrame& frame) override;
     void Windows(UiFrame& frame) override;

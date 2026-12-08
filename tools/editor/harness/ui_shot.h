@@ -58,7 +58,9 @@
 // its Edit tab's Profiles boxes), edit-nodes-mask-list (that and a leaf left
 // out, listed greyed), edit-nodes-display (Rigging on and a bone selected in the
 // Edit tab, its Bone display section up: WDX_NODE names it, else the first bone
-// that stands on its own), edit-nodes-helpers (every helper in a different gizmo,
+// that stands on its own), edit-nodes-display-many (every bone selected, the
+// section mixed where they differ, with the gradient), edit-nodes-solid (the
+// display shot's bone with Solid Bones on), edit-nodes-helpers (every helper in a different gizmo,
 // from WDX_HELPER_SHAPE's on and WDX_HELPER_WIDTH wide when given, and the one
 // WDX_NODE names, else the first, in its Helper display section),
 // edit-nodes-orient (Rigging on, Rotate in Local space, a finger bone oriented

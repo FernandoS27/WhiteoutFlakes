@@ -15,7 +15,7 @@
   "th.note": "说明",
   "g.orbit": "环绕",
   "g.orbit.do": "用右键拖动。",
-  "g.orbit.note": "视图绕它的目标转动。按下后几乎没有移动的算作单击，所以打开轮盘菜单绝不会带动视图。",
+  "g.orbit.note": "在编辑模式的工作区里，视图绕所选内容的中心转动，否则绕模型转动，所以绝不会甩到一边；转动时有一个点标出中心。按下后几乎没有移动的算作单击，所以打开轮盘菜单绝不会带动视图。",
   "g.pan": "平移",
   "g.pan.do": "用中键拖动。在预览模式下，左键也一样。",
   "g.pan.note": "指针下的东西始终留在指针下。在编辑模式下左键归工作区使用，按住 <kbd>Alt</kbd> 可以让左键拖动重新变成平移。",
@@ -42,13 +42,18 @@
   "h.frame": "框显",
   "frame.p1": "{{KEY:frame}} 把摄像机对准模型，并向后拉，直到整个模型都在视图中。它保持视图原来的朝向。在编辑工作区里它框显选中的东西，什么都没选时则框显该工作区编辑的全部内容。无论视图怎样弄丢了模型，都可以靠它回来。",
   "frame.p2": "UV 编辑器和曲线窗口各是独立的视图，{{KEY:frame_window}} 框显其中的内容。",
+  "frame.p3": "{{KEY:frame_all}} 框显整个模型，不论选择了什么。框显和单击立方体时，视图在四分之一秒内滑到新位置，而不是跳过去；鼠标的任何移动都会让滑动停在原处。",
 
   "h.cube": "视图立方",
   "alt.cube": "视图立方：一个小立方体，各面上写着 Top、Left 和 Front，上方有一个 Home 按钮。",
   "cube.p1": "视图右上角的立方体随摄像机一起转动，所以露出来的那几个面，就是视图正在看的模型的那几侧。在默认的配色主题中，每个面的颜色就是它所朝向的那根轴的颜色。单击某一面，视图就转过去正对模型的那一侧：Front（前）、Back（后）、Left（左）、Right（右）、Top（顶）或 Bottom（底）。",
-  "cube.p2": "Home 把摄像机重置为从固定距离斜看地面网格中心的四分之三视角。这适合 Warcraft III 单位那么大的模型；对于大得多或小得多的模型，用 {{KEY:frame}} 回来更好。视图通过模型自己的某台摄像机观看时，立方体会隐藏；视图栏第一个菜单里的{{UI:menu.view.viewcube}}可以把它彻底关掉。",
+  "cube.p2": "Home 把视图恢复成模型打开时的样子：从四分之三视角框显整个模型。视图通过模型自己的某台摄像机观看时，立方体会隐藏；视图栏第一个菜单里的{{UI:menu.view.viewcube}}可以把它彻底关掉。",
   "alt.front": "视图正对着模型的正面，角落里的立方体露出它的 Front 面。",
   "fig.front": "单击立方体的 Front 面之后。",
+  "h.strip": "导航按钮",
+  "strip.p1": "在编辑模式的工作区里，视图立方下方挂着一列按钮；指针停在某个按钮上时，它会说明自己的作用。预览模式没有这些按钮，以保持视图清爽。",
+  "strip.p2": "前三个用来对准视图：{{UI:hotkey.frame}} 和 {{UI:hotkey.frame_all}}，与它们的按键相同；以及重置视图，与立方体的 Home 相同。接下来三个在按钮本身上拖动来移动视图，适合没有中键的鼠标或手写笔：环绕、平移和缩放，向上拖动拉近。",
+  "strip.p3": "最后两个是开关。绕所选环绕默认打开，让环绕绕所选内容的中心转动；关闭时，无论选择了什么都绕模型转动。最后一个显示视图的投影，透视或正交，单击即可切换，与视图栏第一个菜单相同。",
 
   "h.menu": "视图栏",
   "menu.p1": "视图的左上角有三块标牌，分别对应向视图提出的三个问题：它通过什么观看，模型如何绘制，还显示些什么。前两块直接写着答案，模型刚打开时是透视和着色，所以不必打开任何东西就能读出视图的状态。单击一块标牌就打开它的菜单。三个菜单里的一切都只关乎画面，没有任何一项会改动模型。",
@@ -117,6 +122,7 @@
 
   "h.hand": "设置鼠标",
   "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}}里有三种设置：{{UI:mouse.right}}、{{UI:mouse.left}}和{{UI:mouse.custom}}。选左手时，两个键在面板和视图中都互换：右键用来点击和选择，左键用来打开菜单和环绕。{{UI:mouse.custom}}把两者分开：在{{UI:mouse.panels}}下为{{UI:mouse.panels.click}}、{{UI:mouse.panels.menu}}和{{UI:mouse.panels.pan}}各选一个键，在{{UI:mouse.view}}下为{{UI:mouse.view.select}}、{{UI:mouse.view.orbit}}和{{UI:mouse.view.pan}}各选一个键。这样可以只互换视图的按键，面板保留自己的按键。两边各有自己的{{UI:mouse.zoom}}方向；在{{UI:mouse.side}}下，后退键和前进键可以运行任何命令，就像按它的快捷键一样。本指南的其余部分都按右手握鼠标的情形来称呼按键。",
+  "hand.p2": "{{UI:mouse.view}} 下的 {{UI:mouse.view.drag}} 在每种设置里都决定用环绕键拖动时做什么：{{UI:mouse.view.drag.orbit}}，或 {{UI:mouse.view.drag.look}}，即视图在原地转动，像第一人称相机那样环视。拖动时按住 <kbd>Alt</kbd> 则做另一种。",
 
   "h.switch": "切换工具与层级",
   "switch.p1": "鼠标的前进键会在视图中间显示一排方块，里面是工作区的工具：在{{UI:ribbon.mode.nodes}}、{{UI:ribbon.mode.animations}}、{{UI:ribbon.mode.mesh}}和{{UI:ribbon.mode.physics}}中是{{UI:edit.move}}、{{UI:edit.rotate}}和{{UI:edit.scale}}，在{{UI:ribbon.mode.skin}}、{{UI:ribbon.mode.uv}}和{{UI:ribbon.mode.normals}}中是各自的工具。后退键以同样的方式显示层级：在{{UI:ribbon.mode.mesh}}中从{{UI:edit.mesh.level.mesh}}到{{UI:edit.mesh.level.polygon}}，在其他工作区中是单击所选的对象。{{UI:ribbon.mode.nodes}}和{{UI:ribbon.mode.animations}}没有层级，这里改为操控器的{{UI:edit.space}}：{{UI:edit.space.local}}、{{UI:edit.space.parent}}、{{UI:edit.space.world}}或{{UI:edit.space.view}}。按住按键时，滚轮或指针会沿着这一排移动，松开时选用亮起的方块。如果按下后立刻松开，这一排会留着等你单击，再按一次则选用下一个方块。这两个是命令{{UI:hotkey.switch_tool}}和{{UI:hotkey.switch_level}}：{{UI:mouse.side}}可以把别的命令放到这两个键上，{{UI:menu.preferences.hotkeys}}可以给它们指定按键。",

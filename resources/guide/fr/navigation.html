@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">Voler</a>
 <a class="sec" href="navigation.html#frame">Cadrer</a>
 <a class="sec" href="navigation.html#cube">Le Cube de vue</a>
+<a class="sec" href="navigation.html#strip">Les boutons de navigation</a>
 <a class="sec" href="navigation.html#menu">La barre de vue</a>
 <a class="sec" href="navigation.html#cameras">Les caméras du modèle</a>
 <a class="sec" href="navigation.html#trackpad">Sur le trackpad d&#x27;un Mac</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>Pour</th><th>Faites ceci</th><th>Remarques</th></tr></thead>
     <tbody>
-      <tr><td>Orbiter</td><td>Faites glisser avec le bouton droit.</td><td>La vue tourne autour de sa cible. Un appui qui bouge à peine compte comme un clic : ouvrir le menu en roue ne décale donc jamais la vue.</td></tr>
+      <tr><td>Orbiter</td><td>Faites glisser avec le bouton droit.</td><td>Dans un espace de travail du mode Édition, la vue tourne autour du milieu de la sélection, et sinon autour du modèle, si bien qu'elle ne part jamais sur le côté ; un point marque le centre pendant qu'elle tourne. Un appui qui bouge à peine compte comme un clic : ouvrir le menu en roue ne décale donc jamais la vue.</td></tr>
       <tr><td>Faire un panoramique</td><td>Faites glisser avec le bouton du milieu. En mode Aperçu, le bouton gauche fait la même chose.</td><td>Ce qui était sous le pointeur reste sous le pointeur. En mode Édition le bouton gauche appartient à l'espace de travail, et maintenir <kbd>Alt</kbd> fait qu'un glissement du bouton gauche redevient un panoramique.</td></tr>
       <tr><td>Zoomer</td><td>Faites rouler la molette.</td><td>Vers ce qui se trouve sous le pointeur, pas vers le milieu de la vue. Au plus près, la caméra ne s'arrête pas : elle continue à travers la cible.</td></tr>
       <tr><td>Voler</td><td>Maintenez le bouton droit et appuyez sur les touches de vol.</td><td>Voir plus bas.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">Cadrer</h2>
 <p><kbd>Z</kbd> pointe la caméra sur le modèle et la recule jusqu'à ce qu'il soit tout entier dans la vue. La direction dans laquelle la vue regardait est conservée. Dans un espace de travail d'édition, la touche cadre ce qui est sélectionné et, si rien ne l'est, tout ce que l'espace de travail modifie. C'est le moyen de revenir de n'importe quelle vue qui a perdu le modèle.</p>
 <p>L'Éditeur UV et les fenêtres de courbes sont des vues à part entière, et <kbd>F</kbd> cadre ce qui s'y trouve.</p>
+<p><kbd>Maj</kbd>+<kbd>Z</kbd> cadre le modèle entier, quelle que soit la sélection. Le cadrage et un clic sur le cube font glisser la vue vers sa nouvelle place en un quart de seconde au lieu de la faire sauter, et tout mouvement de la souris arrête le glissement là où il en est.</p>
 
 <h2 id="cube">Le Cube de vue</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>Le cube dans le coin supérieur droit de la vue tourne avec la caméra : les faces qui se voient sont donc les côtés du modèle que la vue regarde. Dans le thème de couleurs par défaut, chaque face porte la couleur de l'axe le long duquel elle regarde. Un clic sur une face tourne la vue pour regarder bien en face ce côté du modèle : Front, Back, Left, Right, Top ou Bottom.</p>
-    <p>Home ramène la caméra à une vue de trois quarts sur le milieu de la grille, à une distance fixe. Cela convient à un modèle de la taille d'une unité de Warcraft III ; pour un modèle bien plus grand ou bien plus petit, <kbd>Z</kbd> est le meilleur moyen de revenir. Le cube est masqué tant que la vue regarde à travers l'une des caméras du modèle, et <span class="ui">Cube de vue</span>, dans le premier menu de la barre de vue, le désactive tout à fait.</p>
+    <p>Home remet la vue comme à l'ouverture du modèle : le modèle entier, cadré en vue de trois quarts. Le cube est masqué tant que la vue regarde à travers l'une des caméras du modèle, et <span class="ui">Cube de vue</span>, dans le premier menu de la barre de vue, le désactive tout à fait.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="La vue regardant bien en face l'avant du modèle, avec le cube dans le coin qui montre sa face Front.">
   <figcaption>Après un clic sur la face Front du cube.</figcaption>
 </figure>
+
+<h2 id="strip">Les boutons de navigation</h2>
+<p>Dans les espaces de travail du mode Édition, une colonne de boutons pend sous le cube de vue ; chacun dit ce qu'il fait quand le pointeur s'y pose. Le mode Aperçu n'en a aucun, pour garder sa vue dégagée.</p>
+<p>Les trois premiers orientent la vue : <span class="ui">Cadrer la sélection</span> et <span class="ui">Tout cadrer</span>, comme leurs touches, et Réinitialiser la vue, comme le Home du cube. Les trois suivants la déplacent par un glisser sur le bouton lui-même, pour une main sans bouton du milieu ou un stylet : orbiter, panoramique et zoom, vers le haut pour approcher.</p>
+<p>Les deux derniers sont des interrupteurs. Orbite autour de la sélection, activé au départ, fait tourner l'orbite autour du milieu de la sélection ; désactivé, elle tourne autour du modèle quelle que soit la sélection. Le dernier montre la projection de la vue, perspective ou orthographique, et un clic la change, comme le premier menu de la barre de vue.</p>
 
 <h2 id="menu">La barre de vue</h2>
 <p>Trois plaques se trouvent dans le coin supérieur gauche de la vue, une pour chaque question que l'on pose à une vue : à travers quoi elle regarde, comment elle dessine le modèle, et ce qu'elle montre d'autre. Les deux premières affichent leur réponse, Perspective et Ombré à l'ouverture d'un modèle : la vue se lit donc sans rien ouvrir. Un clic sur une plaque ouvre son menu. Tout ce que contiennent les trois concerne l'image, et rien n'y modifie le modèle.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">Régler la souris</h2>
 <p><span class="ui">Préférences</span> ▸ <span class="ui">Souris</span> propose trois réglages : <span class="ui">Main droite</span>, <span class="ui">Main gauche</span> et <span class="ui">Personnalisé</span>. Avec la main gauche, les deux boutons échangent leur place dans les panneaux comme dans la vue : le droit clique et sélectionne, et le gauche ouvre les menus et fait tourner la vue. <span class="ui">Personnalisé</span> sépare les deux. Sous <span class="ui">Panneaux et menus</span>, on choisit un bouton pour <span class="ui">Cliquer</span>, <span class="ui">Ouvrir un menu</span> et <span class="ui">Déplacer</span> ; sous <span class="ui">Vue</span>, un pour <span class="ui">Sélectionner</span>, <span class="ui">Orbite</span> et <span class="ui">Déplacer</span>. Les boutons de la vue peuvent ainsi s'échanger pendant que les panneaux gardent les leurs. Chacun a son propre <span class="ui">Zoom</span>, et sous <span class="ui">Boutons latéraux</span> les boutons Précédent et Suivant peuvent lancer n'importe quelle commande, comme sa touche la lancerait. Le reste de ce guide nomme les boutons tels qu'une main droite les tient.</p>
+<p><span class="ui">Glisser d&#x27;Orbite</span>, sous <span class="ui">Vue</span> dans chaque configuration, dit ce que fait un glisser du bouton d'orbite : <span class="ui">Tourne en orbite</span>, ou <span class="ui">Regarde autour</span>, où la vue tourne sur place, comme regarde autour une caméra à la première personne. Tenir <kbd>Alt</kbd> pendant le glisser fait l'autre.</p>
 
 <h2 id="switch">Changer d'outil et de niveau</h2>
 <p>Le bouton Suivant de la souris affiche une rangée de cases au milieu de la vue, avec les outils de l'espace de travail : <span class="ui">Déplacer</span>, <span class="ui">Pivoter</span> et <span class="ui">Échelle</span> dans <span class="ui">Nœuds</span>, <span class="ui">Animations</span>, <span class="ui">Maillage</span> et <span class="ui">Physique</span>, et ceux de chacun dans <span class="ui">Peau</span>, <span class="ui">UV</span> et <span class="ui">Normales</span>. Le bouton Précédent affiche de même les niveaux : dans <span class="ui">Maillage</span>, de <span class="ui">Maillage</span> à <span class="ui">Polygone</span>, et ailleurs ce qu'un clic choisit. <span class="ui">Nœuds</span> et <span class="ui">Animations</span>, qui n'ont pas de niveaux, affichent à la place le <span class="ui">Repère</span> du gizmo : <span class="ui">Local</span>, <span class="ui">Parent</span>, <span class="ui">Monde</span> ou <span class="ui">Vue</span>. Tant que vous maintenez le bouton, la molette ou le pointeur parcourt la rangée, et le relâcher prend la case allumée. Appuyez et relâchez aussitôt : la rangée reste ouverte pour un clic, et un second appui prend la case suivante. Ce sont les commandes <span class="ui">Changer d&#x27;outil</span> et <span class="ui">Changer de niveau ou de repère</span> : <span class="ui">Boutons latéraux</span> peut en mettre d'autres sur les deux boutons, et <span class="ui">Raccourcis clavier</span> peut leur donner des touches.</p>

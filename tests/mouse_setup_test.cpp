@@ -6,8 +6,9 @@
 // What it stands against: the viewport's buttons moving the panels' with them,
 // a button stuck down because its release went somewhere else than its press,
 // a part left with no button, a side button's command held past its release,
-// and a setup -- or a left hand saved before Custom existed -- lost across a
-// restart. An ImGui context only where a key is read.
+// and a setup -- or a left hand saved before Custom existed, or the orbit
+// button's drag -- lost across a restart. An ImGui context only where a key
+// is read.
 // ============================================================================
 
 #include "imgui_zoom_wheel.h"
@@ -309,6 +310,31 @@ TEST_CASE("the ini keeps the setup, and reads an old left hand", "[mouse]") {
     CHECK(read.side[1] == Hotkey::SwitchTool);
 
     mouse::SetCustom(mouse::Preset(Hand::Right));
+    mouse::SetHand(Hand::Right);
+    fs::remove(file, ec);
+}
+
+TEST_CASE("the orbit button's drag is kept apart from the hand", "[mouse]") {
+    std::error_code ec;
+    const fs::path file = fs::temp_directory_path(ec) / "wdx_mouse_drag_test.ini";
+    fs::remove(file, ec);
+    // Nothing saved orbits.
+    mouse::SetViewDrag(mouse::Drag::Look);
+    mouse::Load(file);
+    CHECK(mouse::ViewDrag() == mouse::Drag::Orbit);
+
+    // Either hand, even one that writes no lines of its own, keeps it.
+    mouse::SetHand(Hand::Left);
+    mouse::SetViewDrag(mouse::Drag::Look);
+    mouse::Save(file);
+    mouse::SetViewDrag(mouse::Drag::Orbit);
+    mouse::SetHand(Hand::Right);
+    mouse::Load(file);
+    CHECK(mouse::ActiveHand() == Hand::Left);
+    CHECK(mouse::ViewDrag() == mouse::Drag::Look);
+    CHECK(Read(file).find("ViewDrag=look") != std::string::npos);
+
+    mouse::SetViewDrag(mouse::Drag::Orbit);
     mouse::SetHand(Hand::Right);
     fs::remove(file, ec);
 }

@@ -103,10 +103,23 @@ public:
         out.push_back({b - side, color});
     }
 
+    /// One filled triangle in the strokes' list: a face of a solid body, which
+    /// the host shades itself (the line pipeline does not light). The front
+    /// list writes depth, so a body's faces hide one another there; under the
+    /// other two the host lays them far to near.
+    void AddTriangle(const Vector3f& a, const Vector3f& b, const Vector3f& c, const Vector4f& color,
+                     OverlayDepth depth = OverlayDepth::Front) {
+        std::vector<OverlayVertex>& out = strokes_[static_cast<usize>(depth)];
+        out.push_back({a, color});
+        out.push_back({b, color});
+        out.push_back({c, color});
+    }
+
     const std::vector<OverlayVertex>& Occluded() const {
         return occluded_;
     }
-    /// The triangles `AddStroke` made under @p depth, three vertices each.
+    /// The triangles `AddStroke` and `AddTriangle` made under @p depth, three
+    /// vertices each.
     const std::vector<OverlayVertex>& Strokes(OverlayDepth depth) const {
         return strokes_[static_cast<usize>(depth)];
     }

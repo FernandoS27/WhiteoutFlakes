@@ -15,7 +15,7 @@
   "th.note": "Note",
   "g.orbit": "Orbitare",
   "g.orbit.do": "Trascina con il tasto destro.",
-  "g.orbit.note": "La vista ruota attorno al suo bersaglio. Una pressione che si muove appena conta come un clic, quindi aprire il menu a ruota non sposta mai la vista.",
+  "g.orbit.note": "In un'area di lavoro della modalità Modifica la vista ruota attorno al centro di ciò che è selezionato, altrimenti attorno al modello, così non scivola mai di lato; un punto segna il centro mentre ruota. Una pressione che si muove appena conta come un clic, quindi aprire il menu a ruota non sposta mai la vista.",
   "g.pan": "Spostare la vista",
   "g.pan.do": "Trascina con il tasto centrale. In modalità Anteprima il tasto sinistro fa lo stesso.",
   "g.pan.note": "Ciò che era sotto il puntatore resta sotto di esso. In modalità Modifica il tasto sinistro appartiene all'area di lavoro, e tenendo premuto <kbd>Alt</kbd> un trascinamento con il sinistro torna a spostare la vista.",
@@ -42,13 +42,18 @@
   "h.frame": "Inquadrare",
   "frame.p1": "{{KEY:frame}} punta la camera sul modello e la arretra finché non è tutto nella vista. Mantiene la direzione verso cui era rivolta la vista. In un'area di lavoro di modifica inquadra ciò che è selezionato e, senza nulla di selezionato, tutto ciò che l'area di lavoro modifica. È il modo per tornare indietro da qualsiasi vista che abbia perso il modello.",
   "frame.p2": "L'Editor UV e le finestre delle curve sono viste a sé, e {{KEY:frame_window}} inquadra ciò che contengono.",
+  "frame.p3": "{{KEY:frame_all}} inquadra l'intero modello, qualunque cosa sia selezionata. L'inquadratura e un clic sul cubo fanno scivolare la vista al suo nuovo posto in un quarto di secondo invece di farla saltare, e qualsiasi movimento del mouse ferma lo scivolamento dov'è.",
 
   "h.cube": "Il Cubo di vista",
   "alt.cube": "Il Cubo di vista: un piccolo cubo con Top, Left e Front scritti sulle facce, sotto un pulsante Home.",
   "cube.p1": "Il cubo nell'angolo in alto a destra della vista ruota con la camera, quindi le facce che si vedono sono i lati del modello che la vista sta guardando. Nel tema di colori predefinito ogni faccia porta il colore dell'asse lungo cui guarda. Un clic su una faccia gira la vista a guardare dritto quel lato del modello: Front, Back, Left, Right, Top o Bottom.",
-  "cube.p2": "Home riporta la camera a una vista di tre quarti del centro della griglia, da una distanza fissa. Va bene per un modello grande come un'unità di Warcraft III; per uno molto più grande o più piccolo, {{KEY:frame}} è il modo migliore per tornare. Il cubo è nascosto mentre la vista guarda attraverso una delle camere proprie del modello, e {{UI:menu.view.viewcube}} nel primo menu della barra della vista lo disattiva del tutto.",
+  "cube.p2": "Home riporta la vista com'era all'apertura del modello: l'intero modello, inquadrato da una vista di tre quarti. Il cubo è nascosto mentre la vista guarda attraverso una delle camere proprie del modello, e {{UI:menu.view.viewcube}} nel primo menu della barra della vista lo disattiva del tutto.",
   "alt.front": "La vista che guarda dritto il davanti del modello, con il cubo nell'angolo che mostra la sua faccia Front.",
   "fig.front": "Dopo un clic sulla faccia Front del cubo.",
+  "h.strip": "I pulsanti di navigazione",
+  "strip.p1": "Nelle aree di lavoro della modalità Modifica, sotto il cubo della vista pende una colonna di pulsanti; ognuno dice cosa fa quando il puntatore vi si posa. La modalità Anteprima non ne ha, per lasciare libera la vista.",
+  "strip.p2": "I primi tre orientano la vista: {{UI:hotkey.frame}} e {{UI:hotkey.frame_all}}, come i loro tasti, e Reimposta vista, come il Home del cubo. I tre successivi la muovono trascinando sul pulsante stesso, per una mano senza pulsante centrale o con una penna: orbitare, spostare la vista e zoom, in su per avvicinarsi.",
+  "strip.p3": "Gli ultimi due sono interruttori. Orbita attorno alla selezione, attivo all'inizio, fa ruotare l'orbita attorno al centro di ciò che è selezionato; disattivo, ruota attorno al modello qualunque cosa sia selezionata. L'ultimo mostra la proiezione della vista, prospettica o ortogonale, e un clic la cambia, come il primo menu della barra della vista.",
 
   "h.menu": "La barra della vista",
   "menu.p1": "Nell'angolo in alto a sinistra della vista ci sono tre targhette, una per ogni cosa che si chiede a una vista: da dove guarda, come disegna il modello e che cos'altro mostra. Le prime due dicono la loro risposta, Prospettiva e Ombreggiato quando un modello si apre, così la vista si può leggere senza aprire nulla. Un clic su una targhetta ne apre il menu. Tutto ciò che c'è nei tre riguarda l'immagine, e niente in essi cambia il modello.",
@@ -117,6 +122,7 @@
 
   "h.hand": "Impostare il mouse",
   "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}} offre tre impostazioni: {{UI:mouse.right}}, {{UI:mouse.left}} e {{UI:mouse.custom}}. Con la mano sinistra i due tasti si scambiano di posto sia nei pannelli sia nella vista: il destro fa clic e seleziona, e il sinistro apre i menu e orbita. {{UI:mouse.custom}} separa le due cose. In {{UI:mouse.panels}} si sceglie un tasto per {{UI:mouse.panels.click}}, {{UI:mouse.panels.menu}} e {{UI:mouse.panels.pan}}; in {{UI:mouse.view}}, uno per {{UI:mouse.view.select}}, {{UI:mouse.view.orbit}} e {{UI:mouse.view.pan}}. Così i tasti della vista si possono scambiare mentre i pannelli tengono i loro. Ciascuno ha il proprio {{UI:mouse.zoom}}, e in {{UI:mouse.side}} i tasti Indietro e Avanti possono eseguire qualsiasi comando, come farebbe il suo tasto. Il resto di questa guida nomina i tasti come li tiene una mano destra.",
+  "hand.p2": "{{UI:mouse.view.drag}}, sotto {{UI:mouse.view}} in ogni configurazione, dice cosa fa un trascinamento del pulsante di orbita: {{UI:mouse.view.drag.orbit}}, oppure {{UI:mouse.view.drag.look}}, dove la vista ruota sul posto, come si guarda intorno una telecamera in prima persona. Tenere premuto <kbd>Alt</kbd> durante il trascinamento fa l'altra cosa.",
 
   "h.switch": "Cambiare strumento e livello",
   "switch.p1": "Il tasto Avanti del mouse mostra al centro della vista una fila di riquadri con gli strumenti dell'area di lavoro: {{UI:edit.move}}, {{UI:edit.rotate}} e {{UI:edit.scale}} in {{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.mesh}} e {{UI:ribbon.mode.physics}}, e quelli propri di ciascuna in {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.uv}} e {{UI:ribbon.mode.normals}}. Il tasto Indietro mostra allo stesso modo i livelli: in {{UI:ribbon.mode.mesh}}, da {{UI:edit.mesh.level.mesh}} a {{UI:edit.mesh.level.polygon}}, e altrove ciò che un clic sceglie. {{UI:ribbon.mode.nodes}} e {{UI:ribbon.mode.animations}}, che non hanno livelli, mostrano invece lo {{UI:edit.space}} del gizmo: {{UI:edit.space.local}}, {{UI:edit.space.parent}}, {{UI:edit.space.world}} o {{UI:edit.space.view}}. Finché tieni premuto il tasto, la rotellina o il puntatore scorrono la fila, e rilasciandolo prendi il riquadro acceso. Se lo premi e lo rilasci subito, la fila resta aperta per un clic, e una seconda pressione prende il riquadro successivo. I due sono i comandi {{UI:hotkey.switch_tool}} e {{UI:hotkey.switch_level}}: {{UI:mouse.side}} può mettere altri comandi sui due tasti, e {{UI:menu.preferences.hotkeys}} può assegnare loro dei tasti.",

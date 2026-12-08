@@ -93,6 +93,8 @@ public:
     /// their sphere; everything with nothing selected. A model camera preset
     /// is dropped first, since the free camera is what moves.
     void FrameSelection();
+    /// The picked meshes alone: false with none picked.
+    bool FramePicked();
     /// The same, for one mesh (a list row's double-click).
     void FrameMesh(u32 mesh);
 

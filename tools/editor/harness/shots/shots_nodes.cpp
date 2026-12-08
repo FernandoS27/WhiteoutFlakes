@@ -80,7 +80,8 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         panel == "edit-nodes-event" || panel == "edit-nodes-event-pick" ||
         panel == "edit-nodes-list-filter" || panel == "edit-nodes-mask" || panel == "edit-nodes-mask-list" ||
         panel == "edit-nodes-display" || panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
-        panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align" || panel == "edit-nodes-bind") {
+        panel == "edit-nodes-lookat" || panel == "edit-nodes-facefx-align" || panel == "edit-nodes-bind" ||
+        panel == "edit-nodes-display-many" || panel == "edit-nodes-solid") {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Nodes);
@@ -94,9 +95,11 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         // The frozen shot is in x-ray for the same reason `edit-nodes-xray` is:
         // a footman's rig is inside the mesh it drives, and "drawn grey" and
         // "behind the model" look the same through the depth buffer.
-        // The two that want the rig through the mesh ask for it outright; the
-        // rest take the default ghost, which is what a user actually sees.
-        session->View().depth = (panel == "edit-nodes-xray" || panel == "edit-nodes-frozen")
+        // Those that want the rig through the mesh ask for it outright (solid
+        // bones inside it would show only their ghost edges); the rest take the
+        // default ghost, which is what a user actually sees.
+        session->View().depth = (panel == "edit-nodes-xray" || panel == "edit-nodes-frozen" ||
+                                 panel == "edit-nodes-solid")
                                     ? edit::SkeletonDepth::Always
                                     : edit::SkeletonDepth::Ghost;
         // An explicit rig's shipped bind beside its rest, through the mesh.
@@ -106,7 +109,8 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         const bool editTab = panel == "edit-nodes-inspect" || panel == "edit-nodes-emitter" ||
                              panel.rfind("edit-nodes-shape", 0) == 0 ||
                              panel == "edit-nodes-collision" || panel == "edit-nodes-constraint" ||
-                             panel == "edit-nodes-mask" || panel == "edit-nodes-display" ||
+                             panel == "edit-nodes-mask" || panel.rfind("edit-nodes-display", 0) == 0 ||
+                             panel == "edit-nodes-solid" ||
                              panel == "edit-nodes-helpers" || panel == "edit-nodes-orient" ||
                              panel == "edit-nodes-lookat" ||
                              panel.rfind("edit-nodes-facefx", 0) == 0 ||
@@ -141,9 +145,23 @@ bool shots::NodesShots::Open(const ShotHost& host, std::string_view panel) {
         // EDIT_MODE_RIGGING_DESIGN.md: Rigging on and a bone selected, its
         // Bone display section up: the bone named by WDX_NODE, else the first
         // that stands on its own (§3), else the first bone.
-        if (panel == "edit-nodes-display") {
+        // `-many` with every bone selected, and `edit-nodes-solid` the same
+        // bone with Solid Bones on (§9).
+        if (panel == "edit-nodes-display" || panel == "edit-nodes-solid" || panel == "edit-nodes-display-many") {
             session->Gizmo().rigging = true;
+            session->View().solidBones = panel == "edit-nodes-solid";
             const wem::NodeTree& tree = *session->Nodes();
+            if (panel == "edit-nodes-display-many") {
+                std::vector<u32> bones;
+                for (u32 i = 0; i < tree.size(); ++i)
+                    if (tree.nodes[i].kind == wem::NodeKind::Bone)
+                        bones.push_back(i);
+                if (bones.size() < 2)
+                    return false;
+                session->Selection().SetAll(bones);
+                std::fprintf(stderr, "[uishot] edit-nodes-display-many: %zu bones\n", bones.size());
+                return true;
+            }
             const char* named = std::getenv("WDX_NODE");
             u32 pick = wem::kInvalidNode;
             for (u32 i = 0; i < tree.size() && pick == wem::kInvalidNode; ++i)
@@ -719,6 +737,8 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-nodes-frozen"},
     {.name = "edit-nodes-constraint"},
     {.name = "edit-nodes-display"},
+    {.name = "edit-nodes-display-many"},
+    {.name = "edit-nodes-solid"},
     {.name = "edit-nodes-helpers"},
 
     // Kael'thas's four helpers from the fourth shape on, 40 units wide, the last one picked.

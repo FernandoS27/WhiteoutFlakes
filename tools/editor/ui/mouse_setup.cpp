@@ -17,6 +17,7 @@ constexpr i8 kUnpressed = -1;
 struct State {
     Hand hand = Hand::Right;
     Map custom = Preset(Hand::Right);
+    Drag drag = Drag::Orbit;
     /// The part each press went to, until its release.
     std::array<i8, kParts> pressedAs{kUnpressed, kUnpressed, kUnpressed};
     std::array<u8, kParts> held{};
@@ -113,6 +114,14 @@ bool ViewZoomReversed() {
     return Active().areas[static_cast<usize>(Area::View)].reverseZoom;
 }
 
+Drag ViewDrag() {
+    return Live().drag;
+}
+
+void SetViewDrag(Drag drag) {
+    Live().drag = drag;
+}
+
 i32 Route(i32 button, bool press, Area area) {
     // GLFW's sixth button and on are no part of the setup, and go as they came.
     if (button < 0 || static_cast<usize>(button) >= kButtons)
@@ -184,6 +193,8 @@ void Load(const std::filesystem::path& file) {
         s.hand = Hand::Left;
     else
         s.hand = Hand::Right;
+    const std::string* drag = ini.Get("Input.ViewDrag");
+    s.drag = drag != nullptr && *drag == "look" ? Drag::Look : Drag::Orbit;
     Applied();
 }
 
@@ -212,6 +223,7 @@ void Save(const std::filesystem::path& file) {
         if (own)
             ini.Set(kSideKeys[i], s.custom.side[i] ? hotkeys::Info(*s.custom.side[i]).name : "nothing");
     }
+    ini.Set("Input.ViewDrag", s.drag == Drag::Look ? "look" : "orbit");
     ini.Save(file);
 }
 

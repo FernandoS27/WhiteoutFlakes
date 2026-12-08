@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">Fliegen</a>
 <a class="sec" href="navigation.html#frame">Einpassen</a>
 <a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#strip">Die Navigationsschaltflächen</a>
 <a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
 <a class="sec" href="navigation.html#cameras">Modellkameras</a>
 <a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>Aktion</th><th>So geht es</th><th>Hinweise</th></tr></thead>
     <tbody>
-      <tr><td>Kreisen</td><td>Mit der rechten Taste ziehen.</td><td>Die Ansicht dreht sich um ihr Ziel. Ein Tastendruck, bei dem sich die Maus kaum bewegt, zählt als Klick; das Öffnen des Radmenüs verrückt die Ansicht also nie.</td></tr>
+      <tr><td>Kreisen</td><td>Mit der rechten Taste ziehen.</td><td>In einem Arbeitsbereich des Bearbeitungsmodus kreist die Ansicht um die Mitte des Ausgewählten, sonst um das Modell, und schwenkt so nie zur Seite weg; ein Punkt markiert die Mitte, solange sie kreist. Ein Tastendruck, bei dem sich die Maus kaum bewegt, zählt als Klick; das Öffnen des Radmenüs verrückt die Ansicht also nie.</td></tr>
       <tr><td>Schwenken</td><td>Mit der mittleren Taste ziehen. Im Vorschaumodus tut die linke Taste dasselbe.</td><td>Was unter dem Zeiger war, bleibt unter ihm. Im Bearbeitungsmodus gehört die linke Taste dem Arbeitsbereich, und mit gehaltenem <kbd>Alt</kbd> schwenkt ein Ziehen mit links wieder.</td></tr>
       <tr><td>Zoomen</td><td>Das Rad drehen.</td><td>Auf das zu, was unter dem Zeiger liegt, nicht auf die Mitte der Ansicht. An ihrem nächsten Punkt hält die Kamera nicht an: Sie fährt durch das Ziel hindurch weiter.</td></tr>
       <tr><td>Fliegen</td><td>Die rechte Taste halten und die Flugtasten drücken.</td><td>Siehe unten.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">Einpassen</h2>
 <p><kbd>Z</kbd> richtet die Kamera auf das Modell und zieht sie zurück, bis es ganz im Bild ist. Die Richtung, in die die Ansicht blickte, bleibt erhalten. In einem bearbeitenden Arbeitsbereich passt die Taste die Auswahl ein und, wenn nichts ausgewählt ist, alles, was der Arbeitsbereich bearbeitet. Sie ist der Weg zurück aus jeder Ansicht, die das Modell verloren hat.</p>
 <p>Der UV-Editor und die Kurvenfenster sind eigene Ansichten, und <kbd>F</kbd> passt ein, was in ihnen ist.</p>
+<p><kbd>Umschalt</kbd>+<kbd>Z</kbd> passt das ganze Modell ein, egal was ausgewählt ist. Beim Einpassen und bei einem Klick auf den Würfel gleitet die Ansicht in einer Viertelsekunde an ihren neuen Platz, statt zu springen, und jede Bewegung der Maus hält das Gleiten dort an, wo es ist.</p>
 
 <h2 id="cube">Der Ansichtswürfel</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>Der Würfel in der oberen rechten Ecke der Ansicht dreht sich mit der Kamera; die Seiten, die zu sehen sind, sind also die Seiten des Modells, auf die die Ansicht blickt. Im Standard-Farbschema trägt jede Seite die Farbe der Achse, entlang der sie blickt. Ein Klick auf eine Seite dreht die Ansicht so, dass sie gerade auf diese Seite des Modells blickt: Front, Back, Left, Right, Top oder Bottom.</p>
-    <p>Home setzt die Kamera auf eine Dreiviertelansicht der Gittermitte zurück, aus einem festen Abstand. Das passt zu einem Modell von der Größe einer Warcraft-III-Einheit; bei einem viel größeren oder kleineren ist <kbd>Z</kbd> der bessere Weg zurück. Der Würfel ist ausgeblendet, solange die Ansicht durch eine der eigenen Kameras des Modells blickt, und <span class="ui">Ansichtswürfel</span> im ersten Menü der Ansichtsleiste schaltet ihn ganz ab.</p>
+    <p>Home stellt die Ansicht so wieder her, wie das Modell geöffnet wurde: das ganze Modell, eingepasst aus einer Dreiviertelansicht. Der Würfel ist ausgeblendet, solange die Ansicht durch eine der eigenen Kameras des Modells blickt, und <span class="ui">Ansichtswürfel</span> im ersten Menü der Ansichtsleiste schaltet ihn ganz ab.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="Die Ansicht blickt gerade auf die Vorderseite des Modells, und der Würfel in der Ecke zeigt seine Seite Front.">
   <figcaption>Nach einem Klick auf die Seite Front des Würfels.</figcaption>
 </figure>
+
+<h2 id="strip">Die Navigationsschaltflächen</h2>
+<p>In den Arbeitsbereichen des Bearbeitungsmodus hängt unter dem Ansichtswürfel eine Spalte von Schaltflächen; jede sagt, was sie tut, wenn der Zeiger auf ihr ruht. Der Vorschaumodus hat keine, damit seine Ansicht frei bleibt.</p>
+<p>Die ersten drei richten die Ansicht aus: <span class="ui">Auswahl einpassen</span> und <span class="ui">Alles einpassen</span>, wie ihre Tasten, und Ansicht zurücksetzen, wie Home am Würfel. Die nächsten drei bewegen sie durch Ziehen auf der Schaltfläche selbst, für eine Hand ohne mittlere Maustaste oder mit Stift: kreisen, schwenken und zoomen, nach oben näher heran.</p>
+<p>Die letzten beiden sind Schalter. Um Auswahl drehen, anfangs an, lässt die Ansicht um die Mitte des Ausgewählten kreisen; aus, kreist sie um das Modell, egal was ausgewählt ist. Der letzte zeigt die Projektion der Ansicht, perspektivisch oder orthogonal, und ein Klick wechselt sie, wie das erste Menü der Ansichtsleiste.</p>
 
 <h2 id="menu">Die Ansichtsleiste</h2>
 <p>Drei Plaketten sitzen in der oberen linken Ecke der Ansicht, eine für jede Frage, die an eine Ansicht gestellt wird: wodurch sie blickt, wie sie das Modell zeichnet und was sie sonst noch zeigt. Die ersten beiden nennen ihre Antwort, Perspektive und Schattiert, wenn sich ein Modell öffnet; die Ansicht lässt sich also lesen, ohne etwas zu öffnen. Ein Klick auf eine Plakette öffnet ihr Menü. Alles in den dreien betrifft das Bild, und nichts darin ändert das Modell.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">Die Maus einrichten</h2>
 <p><span class="ui">Voreinstellungen</span> ▸ <span class="ui">Maus</span> bietet drei Einstellungen: <span class="ui">Rechte Hand</span>, <span class="ui">Linke Hand</span> und <span class="ui">Eigene</span>. Mit der linken Hand tauschen die beiden Tasten in den Panels wie im Ansichtsfenster die Plätze: Die rechte klickt und wählt aus, und die linke öffnet Menüs und dreht die Ansicht. <span class="ui">Eigene</span> trennt beides. Unter <span class="ui">Panels und Menüs</span> wird eine Taste für <span class="ui">Klicken</span>, <span class="ui">Menü öffnen</span> und <span class="ui">Verschieben</span> gewählt, unter <span class="ui">Ansichtsfenster</span> eine für <span class="ui">Auswählen</span>, <span class="ui">Drehen</span> und <span class="ui">Verschieben</span>. So lassen sich die Tasten des Ansichtsfensters tauschen, während die Panels ihre behalten. Jeder Bereich hat sein eigenes <span class="ui">Zoomen</span>, und unter <span class="ui">Seitentasten</span> können die Zurück- und die Vorwärts-Taste jeden Befehl ausführen, wie seine Taste es täte. Der Rest dieses Handbuchs benennt die Tasten so, wie eine rechte Hand sie hält.</p>
+<p><span class="ui">Ziehen mit Drehen</span> unter <span class="ui">Ansichtsfenster</span> sagt in jeder Einrichtung, was Ziehen mit der Kreisen-Taste tut: <span class="ui">Umkreist</span> oder <span class="ui">Schaut sich um</span>, wobei sich die Ansicht an Ort und Stelle dreht, wie sich eine Ego-Kamera umschaut. Hältst du beim Ziehen <kbd>Alt</kbd>, tut es das andere.</p>
 
 <h2 id="switch">Werkzeug und Ebene wechseln</h2>
 <p>Die Vorwärts-Taste der Maus zeigt in der Mitte der Ansicht eine Reihe von Feldern mit den Werkzeugen des Arbeitsbereichs: <span class="ui">Verschieben</span>, <span class="ui">Drehen</span> und <span class="ui">Skalieren</span> in <span class="ui">Knoten</span>, <span class="ui">Animationen</span>, <span class="ui">Mesh</span> und <span class="ui">Physik</span>, und die eigenen in <span class="ui">Skin</span>, <span class="ui">UV</span> und <span class="ui">Normalen</span>. Die Zurück-Taste zeigt ebenso die Ebenen: in <span class="ui">Mesh</span> von <span class="ui">Mesh</span> bis <span class="ui">Polygon</span>, anderswo das, was ein Klick wählt. <span class="ui">Knoten</span> und <span class="ui">Animationen</span> haben keine Ebenen und zeigen stattdessen den <span class="ui">Raum</span> des Gizmos: <span class="ui">Lokal</span>, <span class="ui">Übergeordnet</span>, <span class="ui">Welt</span> oder <span class="ui">Ansicht</span>. Solange du die Taste hältst, wandern Mausrad oder Zeiger die Reihe entlang, und beim Loslassen wird das hervorgehobene Feld genommen. Drückst du sie nur kurz, bleibt die Reihe für einen Klick offen, und ein zweiter Druck nimmt das nächste Feld. Beide sind Befehle, <span class="ui">Werkzeug wechseln</span> und <span class="ui">Ebene oder Raum wechseln</span>: Unter <span class="ui">Seitentasten</span> kannst du andere auf die beiden Tasten legen, und unter <span class="ui">Tastenkürzel</span> kannst du ihnen Tastenkürzel geben.</p>

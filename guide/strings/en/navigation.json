@@ -15,7 +15,7 @@
   "th.note": "Notes",
   "g.orbit": "Orbit",
   "g.orbit.do": "Drag with the right button.",
-  "g.orbit.note": "The view turns about its target. A press that barely moves counts as a click, so opening the wheel menu never nudges the view.",
+  "g.orbit.note": "In an editing workspace the view turns about the middle of what is selected, and otherwise about the model, so it never swings off to one side; a dot marks the point while it turns. A press that barely moves counts as a click, so opening the wheel menu never nudges the view.",
   "g.pan": "Pan",
   "g.pan.do": "Drag with the middle button. In Preview mode, the left button does the same.",
   "g.pan.note": "What was under the pointer stays under it. In Edit Mode the left button belongs to the workspace, and holding <kbd>Alt</kbd> makes a left drag pan again.",
@@ -42,13 +42,18 @@
   "h.frame": "Framing",
   "frame.p1": "{{KEY:frame}} points the camera at the model and pulls it back until the whole of it is in view. It keeps the direction the view was facing. In an editing workspace it frames what is selected, and with nothing selected everything the workspace edits. It is the way back from any view that has lost the model.",
   "frame.p2": "The UV Editor and the curve windows are views of their own, and {{KEY:frame_window}} frames what is in them.",
+  "frame.p3": "{{KEY:frame_all}} frames the whole model whatever is selected. Framing and a click on the cube glide the view to its new place in a quarter of a second rather than jumping, and any move of the mouse stops the glide where it is.",
 
   "h.cube": "The View Cube",
   "alt.cube": "The View Cube: a small cube with Top, Left and Front written on its faces, under a Home button.",
   "cube.p1": "The cube in the view's top right corner turns with the camera, so the faces that show are the sides of the model the view is looking at. In the default colour theme each face wears the colour of the axis it looks along. A click on a face turns the view to look straight at that side of the model: Front, Back, Left, Right, Top or Bottom.",
-  "cube.p2": "Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, {{KEY:frame}} is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and {{UI:menu.view.viewcube}} in the view bar's first menu turns it off altogether.",
+  "cube.p2": "Home puts the view back as the model opened: the whole model, framed from a three-quarter view. The cube is hidden while the view looks through one of the model's own cameras, and {{UI:menu.view.viewcube}} in the view bar's first menu turns it off altogether.",
   "alt.front": "The view looking straight at the front of the model, with the cube in the corner showing its Front face.",
   "fig.front": "After a click on the cube's Front face.",
+  "h.strip": "The navigation buttons",
+  "strip.p1": "In the editing workspaces a column of buttons hangs under the View Cube, each naming what it does when the pointer rests on it. Preview mode has none, to keep its view clear.",
+  "strip.p2": "The first three point the view: {{UI:hotkey.frame}} and {{UI:hotkey.frame_all}}, as their keys do, and Reset View, as the cube's Home does. The next three move it by a drag on the button itself, for a hand with no middle button or a pen: orbit, pan, and zoom, up for nearer.",
+  "strip.p3": "The last two are switches. Orbit Around Selection, on at first, makes an orbit turn about the middle of what is selected; off, it turns about the model whatever is selected. The last shows the view's projection, perspective or orthographic, and a click changes it, as the view bar's first menu does.",
 
   "h.menu": "The view bar",
   "menu.p1": "Three plates sit in the view's top left corner, one for each thing a view is asked: what it looks through, how it draws the model, and what else it shows. The first two say their answer, Perspective and Shaded as a model opens, so the view can be read without opening anything. A click on a plate opens its menu. Everything in the three is about the picture, and nothing in them changes the model.",
@@ -117,6 +122,7 @@
 
   "h.hand": "Setting up the mouse",
   "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}} has three setups: {{UI:mouse.right}}, {{UI:mouse.left}} and {{UI:mouse.custom}}. With the left hand, the two buttons trade places on the panels and in the viewport alike: the right one clicks and selects, and the left one opens menus and orbits. {{UI:mouse.custom}} sets the two apart. Under {{UI:mouse.panels}}, a button is picked for {{UI:mouse.panels.click}}, {{UI:mouse.panels.menu}} and {{UI:mouse.panels.pan}}; under {{UI:mouse.view}}, one for {{UI:mouse.view.select}}, {{UI:mouse.view.orbit}} and {{UI:mouse.view.pan}}. So the viewport's buttons can be traded while the panels keep theirs. Each has its own {{UI:mouse.zoom}}, and under {{UI:mouse.side}} the back and forward buttons can run any command, as its key would. The rest of this guide names the buttons as a right hand holds them.",
+  "hand.p2": "{{UI:mouse.view.drag}}, under {{UI:mouse.view}} in every setup, says what a drag of the orbit button does: {{UI:mouse.view.drag.orbit}}, or {{UI:mouse.view.drag.look}}, where the view turns where it stands, as a first-person camera looks around. Holding <kbd>Alt</kbd> during the drag does the other.",
 
   "h.switch": "Switching tools and levels",
   "switch.p1": "The mouse's forward button brings up a row of squares in the middle of the view, with the workspace's tools: {{UI:edit.move}}, {{UI:edit.rotate}} and {{UI:edit.scale}} in {{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.mesh}} and {{UI:ribbon.mode.physics}}, and each one's own in {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.uv}} and {{UI:ribbon.mode.normals}}. The back button brings up the levels the same way: in {{UI:ribbon.mode.mesh}}, {{UI:edit.mesh.level.mesh}} to {{UI:edit.mesh.level.polygon}}, and elsewhere what a click picks. {{UI:ribbon.mode.nodes}} and {{UI:ribbon.mode.animations}}, which have no levels, put the gizmo's {{UI:edit.space}} there instead: {{UI:edit.space.local}}, {{UI:edit.space.parent}}, {{UI:edit.space.world}} or {{UI:edit.space.view}}. While the button is held, the wheel or the pointer moves along the row, and letting go takes the square that is lit. Pressed and let go at once, the row stays up for a click, and a second press takes the next square. The two are the commands {{UI:hotkey.switch_tool}} and {{UI:hotkey.switch_level}}: {{UI:mouse.side}} can put others on the two buttons, and {{UI:menu.preferences.hotkeys}} can give them keys.",

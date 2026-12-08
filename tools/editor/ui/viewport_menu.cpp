@@ -653,6 +653,12 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         if (session)
             ImGui::MenuItem(label, nullptr, &session->SkinView().bones);
         break;
+    case ViewRow::SolidBones:
+        if (session) {
+            ImGui::MenuItem(label, nullptr, &session->View().solidBones);
+            ItemTip("edit.show.solid_bones.tip");
+        }
+        break;
     case ViewRow::Depth: {
         if (!session)
             break;

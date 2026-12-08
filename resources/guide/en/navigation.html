@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">Flying</a>
 <a class="sec" href="navigation.html#frame">Framing</a>
 <a class="sec" href="navigation.html#cube">The View Cube</a>
+<a class="sec" href="navigation.html#strip">The navigation buttons</a>
 <a class="sec" href="navigation.html#menu">The view bar</a>
 <a class="sec" href="navigation.html#cameras">Model cameras</a>
 <a class="sec" href="navigation.html#trackpad">On a Mac&#x27;s trackpad</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>To</th><th>Do this</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td>Orbit</td><td>Drag with the right button.</td><td>The view turns about its target. A press that barely moves counts as a click, so opening the wheel menu never nudges the view.</td></tr>
+      <tr><td>Orbit</td><td>Drag with the right button.</td><td>In an editing workspace the view turns about the middle of what is selected, and otherwise about the model, so it never swings off to one side; a dot marks the point while it turns. A press that barely moves counts as a click, so opening the wheel menu never nudges the view.</td></tr>
       <tr><td>Pan</td><td>Drag with the middle button. In Preview mode, the left button does the same.</td><td>What was under the pointer stays under it. In Edit Mode the left button belongs to the workspace, and holding <kbd>Alt</kbd> makes a left drag pan again.</td></tr>
       <tr><td>Zoom</td><td>Roll the wheel.</td><td>Toward whatever is under the pointer, not toward the middle of the view. At its closest the camera does not stop: it carries on through the target.</td></tr>
       <tr><td>Fly</td><td>Hold the right button and press the fly keys.</td><td>See below.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">Framing</h2>
 <p><kbd>Z</kbd> points the camera at the model and pulls it back until the whole of it is in view. It keeps the direction the view was facing. In an editing workspace it frames what is selected, and with nothing selected everything the workspace edits. It is the way back from any view that has lost the model.</p>
 <p>The UV Editor and the curve windows are views of their own, and <kbd>F</kbd> frames what is in them.</p>
+<p><kbd>Shift</kbd>+<kbd>Z</kbd> frames the whole model whatever is selected. Framing and a click on the cube glide the view to its new place in a quarter of a second rather than jumping, and any move of the mouse stops the glide where it is.</p>
 
 <h2 id="cube">The View Cube</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>The cube in the view's top right corner turns with the camera, so the faces that show are the sides of the model the view is looking at. In the default colour theme each face wears the colour of the axis it looks along. A click on a face turns the view to look straight at that side of the model: Front, Back, Left, Right, Top or Bottom.</p>
-    <p>Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, <kbd>Z</kbd> is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and <span class="ui">View Cube</span> in the view bar's first menu turns it off altogether.</p>
+    <p>Home puts the view back as the model opened: the whole model, framed from a three-quarter view. The cube is hidden while the view looks through one of the model's own cameras, and <span class="ui">View Cube</span> in the view bar's first menu turns it off altogether.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="The view looking straight at the front of the model, with the cube in the corner showing its Front face.">
   <figcaption>After a click on the cube's Front face.</figcaption>
 </figure>
+
+<h2 id="strip">The navigation buttons</h2>
+<p>In the editing workspaces a column of buttons hangs under the View Cube, each naming what it does when the pointer rests on it. Preview mode has none, to keep its view clear.</p>
+<p>The first three point the view: <span class="ui">Frame Selection</span> and <span class="ui">Frame All</span>, as their keys do, and Reset View, as the cube's Home does. The next three move it by a drag on the button itself, for a hand with no middle button or a pen: orbit, pan, and zoom, up for nearer.</p>
+<p>The last two are switches. Orbit Around Selection, on at first, makes an orbit turn about the middle of what is selected; off, it turns about the model whatever is selected. The last shows the view's projection, perspective or orthographic, and a click changes it, as the view bar's first menu does.</p>
 
 <h2 id="menu">The view bar</h2>
 <p>Three plates sit in the view's top left corner, one for each thing a view is asked: what it looks through, how it draws the model, and what else it shows. The first two say their answer, Perspective and Shaded as a model opens, so the view can be read without opening anything. A click on a plate opens its menu. Everything in the three is about the picture, and nothing in them changes the model.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">Setting up the mouse</h2>
 <p><span class="ui">Preferences</span> ▸ <span class="ui">Mouse</span> has three setups: <span class="ui">Right hand</span>, <span class="ui">Left hand</span> and <span class="ui">Custom</span>. With the left hand, the two buttons trade places on the panels and in the viewport alike: the right one clicks and selects, and the left one opens menus and orbits. <span class="ui">Custom</span> sets the two apart. Under <span class="ui">Panels and menus</span>, a button is picked for <span class="ui">Click</span>, <span class="ui">Open a menu</span> and <span class="ui">Pan</span>; under <span class="ui">Viewport</span>, one for <span class="ui">Select</span>, <span class="ui">Orbit</span> and <span class="ui">Pan</span>. So the viewport's buttons can be traded while the panels keep theirs. Each has its own <span class="ui">Zoom</span>, and under <span class="ui">Side buttons</span> the back and forward buttons can run any command, as its key would. The rest of this guide names the buttons as a right hand holds them.</p>
+<p><span class="ui">Orbit drag</span>, under <span class="ui">Viewport</span> in every setup, says what a drag of the orbit button does: <span class="ui">Orbits</span>, or <span class="ui">Looks around</span>, where the view turns where it stands, as a first-person camera looks around. Holding <kbd>Alt</kbd> during the drag does the other.</p>
 
 <h2 id="switch">Switching tools and levels</h2>
 <p>The mouse's forward button brings up a row of squares in the middle of the view, with the workspace's tools: <span class="ui">Move</span>, <span class="ui">Rotate</span> and <span class="ui">Scale</span> in <span class="ui">Nodes</span>, <span class="ui">Animations</span>, <span class="ui">Mesh</span> and <span class="ui">Physics</span>, and each one's own in <span class="ui">Skin</span>, <span class="ui">UV</span> and <span class="ui">Normals</span>. The back button brings up the levels the same way: in <span class="ui">Mesh</span>, <span class="ui">Mesh</span> to <span class="ui">Polygon</span>, and elsewhere what a click picks. <span class="ui">Nodes</span> and <span class="ui">Animations</span>, which have no levels, put the gizmo's <span class="ui">Space</span> there instead: <span class="ui">Local</span>, <span class="ui">Parent</span>, <span class="ui">World</span> or <span class="ui">View</span>. While the button is held, the wheel or the pointer moves along the row, and letting go takes the square that is lit. Pressed and let go at once, the row stays up for a click, and a second press takes the next square. The two are the commands <span class="ui">Switch tool</span> and <span class="ui">Switch level or space</span>: <span class="ui">Side buttons</span> can put others on the two buttons, and <span class="ui">Hotkeys</span> can give them keys.</p>

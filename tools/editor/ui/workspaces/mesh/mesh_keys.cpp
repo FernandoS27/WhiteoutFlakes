@@ -5,6 +5,7 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "ui/ui_layout.h"
 #include "edit/element_selection.h"
 #include "edit/transform_options.h"
 #include "ui/hotkeys.h"
@@ -247,6 +248,14 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
         }
     }
     return false;
+}
+
+// As Frame: the selected elements at a level, else the picked meshes.
+bool MeshWorkspace::SelectionBounds(ui::WorldBox& box) {
+    return ui::MeasureFrame(box, [this] {
+        if (!elementOverlay_.FrameSelection())
+            meshOverlay_.FramePicked();
+    });
 }
 
 } // namespace whiteout::flakes

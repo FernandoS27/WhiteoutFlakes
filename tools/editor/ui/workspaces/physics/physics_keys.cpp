@@ -5,6 +5,7 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "ui/ui_layout.h"
 #include "edit/physics_click.h"
 #include "edit/physics_modes.h"
 #include "edit/physics_select.h"
@@ -263,6 +264,13 @@ bool PhysicsWorkspace::Keys(const ShortcutFrame& keys) {
             return true;
     }
     return false;
+}
+
+bool PhysicsWorkspace::SelectionBounds(ui::WorldBox& box) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->PhysicsPicks().Empty())
+        return false;
+    return ui::MeasureFrame(box, [this] { overlay_.FrameSelection(); });
 }
 
 } // namespace whiteout::flakes

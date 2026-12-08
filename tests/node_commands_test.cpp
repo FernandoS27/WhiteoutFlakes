@@ -382,7 +382,7 @@ namespace {
 /// to move is caught by name rather than by the one field a test happened to
 /// look at. The two index sets are compared by their items.
 struct ViewFields {
-    bool bones, helpers, attachments, lights, cameras, emitters, events, collision, labels;
+    bool bones, helpers, attachments, lights, cameras, emitters, events, collision, labels, solid;
     edit::SkeletonDepth depth;
     f32 markerScale;
     u8 hierarchyRadius;
@@ -401,7 +401,7 @@ ViewFields Fields(const edit::NodeViewOptions& v) {
     return ViewFields{v.showBones,   v.showHelpers,  v.showAttachments,
                       v.showLights,  v.showCameras,  v.showEmitters,
                       v.showEvents,  v.showCollision, v.showLabels,
-                      v.depth,       v.markerScale,  v.hierarchyRadius,
+                      v.solidBones,  v.depth,        v.markerScale,  v.hierarchyRadius,
                       v.detail,      v.dimUnrelated, v.isolateFocus,
                       v.motionTrail, v.ghostPoses,   v.ghostEvery,
                       v.ghostStyle,  v.channelPips,  v.keyedRing,
@@ -660,6 +660,9 @@ TEST_CASE("Show's list holds every row the viewport bar gives the node wheel", "
             }
             case edit::ViewRow::Names:
                 CHECK(listed(kShowNames));
+                break;
+            case edit::ViewRow::SolidBones:
+                CHECK(listed(kShowSolidBones));
                 break;
             case edit::ViewRow::Depth:
                 CHECK(listed(kShowDepthOcclude));

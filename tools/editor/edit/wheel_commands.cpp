@@ -41,6 +41,9 @@ bool ApplyShowRow(u32 id, NodeViewOptions& view) {
     case kShowNames:
         view.showLabels = !view.showLabels;
         return true;
+    case kShowSolidBones:
+        view.solidBones = !view.solidBones;
+        return true;
     default:
         return false;
     }
@@ -67,6 +70,7 @@ std::vector<ShowListRow> EmphasisRows(const NodeViewOptions& view, bool detail) 
 std::vector<ShowListRow> ShowRows(const NodeViewOptions& view) {
     std::vector<ShowListRow> rows;
     rows.push_back({kShowNames, nullptr, "edit.show.labels", -1, view.showLabels});
+    rows.push_back({kShowSolidBones, nullptr, "edit.show.solid_bones", -1, view.solidBones});
     // In the order of how much rig you see, which is the order `X` cycles.
     rows.push_back({kShowDepthOcclude, "edit.show.depth", "edit.show.depth.occlude", -1,
                     view.depth == SkeletonDepth::Occlude});

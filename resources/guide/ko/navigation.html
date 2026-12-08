@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">비행</a>
 <a class="sec" href="navigation.html#frame">화면에 맞추기</a>
 <a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#strip">탐색 버튼</a>
 <a class="sec" href="navigation.html#menu">뷰 바</a>
 <a class="sec" href="navigation.html#cameras">모델 카메라</a>
 <a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>하려는 일</th><th>방법</th><th>참고</th></tr></thead>
     <tbody>
-      <tr><td>궤도 회전</td><td>오른쪽 버튼으로 드래그합니다.</td><td>뷰가 대상을 중심으로 돕니다. 거의 움직이지 않은 누름은 클릭으로 치므로, 휠 메뉴를 열다가 뷰가 밀리는 일은 없습니다.</td></tr>
+      <tr><td>궤도 회전</td><td>오른쪽 버튼으로 드래그합니다.</td><td>편집 모드의 작업 공간에서는 뷰가 선택한 것의 가운데를, 그 밖에는 모델을 중심으로 궤도 회전하므로 한쪽으로 휩쓸려 가지 않습니다. 도는 동안에는 점 하나가 중심을 표시합니다. 거의 움직이지 않은 누름은 클릭으로 치므로, 휠 메뉴를 열다가 뷰가 밀리는 일은 없습니다.</td></tr>
       <tr><td>화면 이동</td><td>가운데 버튼으로 드래그합니다. 미리보기 모드에서는 왼쪽 버튼도 같은 일을 합니다.</td><td>포인터 아래에 있던 것이 계속 포인터 아래에 있습니다. 편집 모드에서 왼쪽 버튼은 작업 공간의 것이며, <kbd>Alt</kbd>를 누르고 있으면 왼쪽 드래그가 다시 화면 이동이 됩니다.</td></tr>
       <tr><td>확대/축소</td><td>휠을 굴립니다.</td><td>뷰의 한가운데가 아니라 포인터 아래에 있는 것을 향합니다. 가장 가까운 곳에서도 카메라는 멈추지 않고, 대상을 지나 계속 나아갑니다.</td></tr>
       <tr><td>비행</td><td>오른쪽 버튼을 누른 채 비행 키를 누릅니다.</td><td>아래를 보세요.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">화면에 맞추기</h2>
 <p><kbd>Z</kbd> 키는 카메라를 모델 쪽으로 돌리고, 모델 전체가 뷰에 들어올 때까지 뒤로 물립니다. 뷰가 향하던 방향은 그대로 둡니다. 편집 작업 공간에서는 선택한 것에 맞추고, 선택한 것이 없으면 그 작업 공간이 편집하는 모든 것에 맞춥니다. 모델을 놓쳐 버린 어떤 뷰에서든 이 키로 돌아옵니다.</p>
 <p>UV 편집기와 커브 창들은 그 자체가 하나의 뷰이며, <kbd>F</kbd> 키가 그 안에 있는 것에 맞춥니다.</p>
+<p><kbd>Shift</kbd>+<kbd>Z</kbd> 키는 무엇을 선택했든 모델 전체를 화면에 맞춥니다. 화면에 맞출 때와 큐브를 클릭할 때 뷰는 건너뛰지 않고 4분의 1초 동안 새 자리로 미끄러져 가며, 마우스를 움직이면 그 자리에서 멈춥니다.</p>
 
 <h2 id="cube">뷰 큐브</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>뷰의 오른쪽 위 구석에 있는 큐브는 카메라와 함께 돌기 때문에, 보이는 면이 곧 뷰가 바라보고 있는 모델의 면입니다. 기본 색 테마에서는 각 면이 자신이 바라보는 축의 색을 띱니다. 면을 클릭하면 뷰가 돌아 모델의 그쪽 면을 똑바로 바라봅니다: Front, Back, Left, Right, Top, Bottom.</p>
-    <p>Home은 카메라를 고정된 거리에서 격자 한가운데를 비스듬히 바라보는 3/4 뷰로 되돌립니다. Warcraft III 유닛 크기의 모델에는 이것이 알맞고, 훨씬 크거나 작은 모델에는 <kbd>Z</kbd> 키로 돌아오는 편이 낫습니다. 뷰가 모델 자체의 카메라를 통해 보는 동안에는 큐브가 숨겨지며, 뷰 바의 첫 번째 메뉴에 있는 <span class="ui">뷰 큐브</span>로 아예 끌 수 있습니다.</p>
+    <p>Home은 뷰를 모델을 처음 열었을 때로 되돌립니다. 3/4 뷰에서 모델 전체를 화면에 맞춥니다. 뷰가 모델 자체의 카메라를 통해 보는 동안에는 큐브가 숨겨지며, 뷰 바의 첫 번째 메뉴에 있는 <span class="ui">뷰 큐브</span>로 아예 끌 수 있습니다.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="모델의 정면을 똑바로 바라보는 뷰. 구석의 큐브가 Front 면을 보이고 있습니다.">
   <figcaption>큐브의 Front 면을 클릭한 뒤.</figcaption>
 </figure>
+
+<h2 id="strip">탐색 버튼</h2>
+<p>편집 모드의 작업 공간에서는 뷰 큐브 아래에 버튼 한 열이 달려 있으며, 포인터를 올리면 각 버튼이 하는 일을 알려 줍니다. 미리보기 모드에는 뷰를 깔끔하게 두기 위해 없습니다.</p>
+<p>처음 세 개는 뷰를 겨눕니다. <span class="ui">선택 항목 보기</span>과 <span class="ui">전체 보기</span>은 각각의 키와 같고, 뷰 초기화는 큐브의 Home과 같습니다. 다음 세 개는 버튼 자체를 드래그해서 뷰를 움직이며, 가운데 버튼이 없는 마우스나 펜에 알맞습니다. 궤도 회전, 화면 이동, 확대/축소(위로 드래그하면 다가감)입니다.</p>
+<p>마지막 두 개는 스위치입니다. 선택 항목 중심 궤도 회전은 처음에 켜져 있으며, 궤도 회전이 선택한 것의 가운데를 중심으로 돌게 합니다. 끄면 무엇을 선택했든 모델을 중심으로 돕니다. 마지막 버튼은 뷰의 투영, 원근 또는 직교를 보여 주며, 클릭하면 뷰 바의 첫 번째 메뉴처럼 바꿉니다.</p>
 
 <h2 id="menu">뷰 바</h2>
 <p>뷰의 왼쪽 위 구석에는 플레이트 세 개가 있습니다. 뷰에 묻는 세 가지, 곧 무엇을 통해 보는지, 모델을 어떻게 그리는지, 그 밖에 무엇을 보여 주는지에 하나씩 대응합니다. 앞의 두 플레이트는 자기 답을 적어 보여 주므로(모델이 열릴 때는 원근과 셰이딩), 아무것도 열지 않고도 뷰의 상태를 읽을 수 있습니다. 플레이트를 클릭하면 그 메뉴가 열립니다. 세 메뉴의 모든 것은 화면에 그려지는 그림에 관한 것이며, 그 안의 어느 것도 모델을 바꾸지 않습니다.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">마우스 설정</h2>
 <p><span class="ui">환경 설정</span> ▸ <span class="ui">마우스</span>에는 <span class="ui">오른손</span>, <span class="ui">왼손</span>, <span class="ui">사용자 지정</span> 세 가지 설정이 있습니다. 왼손을 고르면 패널과 뷰포트 모두에서 두 버튼이 자리를 바꿉니다. 오른쪽 버튼이 클릭하고 선택하며, 왼쪽 버튼이 메뉴를 열고 궤도 회전합니다. <span class="ui">사용자 지정</span>에서는 둘을 따로 정합니다. <span class="ui">패널과 메뉴</span>에서는 <span class="ui">클릭</span>, <span class="ui">메뉴 열기</span>, <span class="ui">이동</span>에 각각 버튼을 고르고, <span class="ui">뷰포트</span>에서는 <span class="ui">선택</span>, <span class="ui">궤도 회전</span>, <span class="ui">이동</span>에 각각 버튼을 고릅니다. 그래서 패널의 버튼은 그대로 두고 뷰포트의 버튼만 바꿀 수 있습니다. 양쪽 모두 자신만의 <span class="ui">확대/축소</span> 방향이 있으며, <span class="ui">측면 버튼</span>에서는 뒤로 버튼과 앞으로 버튼이 키처럼 어떤 명령이든 실행할 수 있습니다. 이 가이드의 나머지 부분은 오른손으로 잡았을 때를 기준으로 버튼을 부릅니다.</p>
+<p><span class="ui">뷰포트</span> 아래의 <span class="ui">궤도 회전 드래그</span>는 어느 설정에서나 궤도 회전 버튼으로 드래그할 때의 동작을 정합니다. <span class="ui">궤도 회전</span>, 또는 <span class="ui">둘러보기</span>이며, 후자에서는 1인칭 카메라가 둘러보듯 뷰가 제자리에서 돕니다. 드래그하는 동안 <kbd>Alt</kbd>를 누르고 있으면 다른 쪽이 됩니다.</p>
 
 <h2 id="switch">도구와 수준 전환</h2>
 <p>마우스의 앞으로 버튼을 누르면 뷰 가운데에 작업 공간의 도구가 사각형 한 줄로 나타납니다. <span class="ui">노드</span>, <span class="ui">애니메이션</span>, <span class="ui">메시</span>, <span class="ui">물리</span> 작업 공간에서는 <span class="ui">이동</span>, <span class="ui">회전</span>, <span class="ui">스케일</span> 도구가, <span class="ui">스킨</span>, <span class="ui">UV</span>, <span class="ui">노멀</span> 작업 공간에서는 각자의 도구가 나옵니다. 뒤로 버튼은 같은 방식으로 수준을 보여 줍니다. <span class="ui">메시</span> 작업 공간에서는 <span class="ui">메시</span>부터 <span class="ui">폴리곤</span>까지, 다른 곳에서는 클릭으로 고르는 대상입니다. <span class="ui">노드</span>, <span class="ui">애니메이션</span> 작업 공간에는 수준이 없어서 대신 기즈모의 <span class="ui">좌표계</span>(<span class="ui">로컬</span>, <span class="ui">부모</span>, <span class="ui">월드</span>, <span class="ui">뷰</span>)가 나옵니다. 버튼을 누르고 있는 동안 휠이나 포인터로 줄을 따라 움직이고, 놓으면 밝게 표시된 사각형을 고릅니다. 눌렀다가 바로 놓으면 줄이 열린 채로 클릭을 기다리고, 한 번 더 누르면 다음 사각형을 고릅니다. 둘은 <span class="ui">도구 전환</span> 명령과 <span class="ui">수준 또는 좌표계 전환</span> 명령이므로, <span class="ui">측면 버튼</span>에서 두 버튼에 다른 명령을 둘 수 있고 <span class="ui">단축키</span>에서 키를 줄 수 있습니다.</p>

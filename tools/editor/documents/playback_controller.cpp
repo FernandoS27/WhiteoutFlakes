@@ -605,7 +605,7 @@ void PlaybackController::OnEffectLoaded(DocumentState& state, model::Actor* hero
     state.walkDrift = {};
 }
 
-void PlaybackController::FrameFocusActor() {
+void PlaybackController::FrameFocusActor(bool keepView) {
     model::Actor* hero = FocusActor();
     if (!hero)
         return;
@@ -613,10 +613,14 @@ void PlaybackController::FrameFocusActor() {
     Camera& cam = service_.Scene().Camera();
     // An effect has no box until its cloud exists, and then it is the cloud's.
     if (dynamic_cast<const model::CornEffectSource*>(hero->animation.Source().get())) {
+        if (!keepView) {
+            cam.SetYaw(Camera::kDefaultYaw - tuning::kEffectPreviewYawOffset);
+            cam.SetPitch(tuning::kEffectPreviewPitch);
+        }
         tools::FrameCameraToEffect(service_, cam, hero->handle);
         return;
     }
-    tools::FrameCameraToModel(cam, hero, ViewAspect(service_), {.keepView = true});
+    tools::FrameCameraToModel(cam, hero, ViewAspect(service_), {.keepView = keepView});
 }
 
 // ---- Frame stages ---------------------------------------------------------------

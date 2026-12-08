@@ -30,6 +30,7 @@ public:
     /// Cancel, the one key a drag in flight answers: it puts the drag back.
     bool HeldKeys(const DocumentState& state, const ImGuiIO& io) override;
     bool Keys(const ShortcutFrame& keys) override;
+    bool SelectionBounds(ui::WorldBox& box) override;
     /// The Level group, then the level's own (mesh_ribbon.cpp,
     /// mesh_level_ribbon.cpp).
     void Ribbon(UiFrame& frame) override;

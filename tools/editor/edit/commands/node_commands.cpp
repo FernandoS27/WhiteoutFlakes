@@ -760,18 +760,24 @@ json::Value DisplaySummary(const EditSession& session, u32 node) {
 
 /// The `color` a display command takes: `[r, g, b]` (or with alpha) from 0 to 1,
 /// or "kind" for the kind's own, which is 0.
+/// `[r, g, b]` (or with alpha) from 0 to 1, packed; nothing for another value.
+std::optional<u32> PackedColor(const json::Value& given) {
+    if (!given.isArray() || (given.size() != 3 && given.size() != 4))
+        return std::nullopt;
+    const auto channel = [&](usize i) {
+        return static_cast<u32>(std::clamp(given.at(i).asF32(), 0.0f, 1.0f) * 255.0f + 0.5f);
+    };
+    return channel(0) | (channel(1) << 8) | (channel(2) << 16) | ((given.size() == 4 ? channel(3) : 235u) << 24);
+}
+
 std::optional<u32> ColorArg(Args& args) {
     const json::Value* given = args.Raw("color");
     if (!given || given->isNull())
         return std::nullopt;
     if (given->isString() && given->asString() == "kind")
         return 0u;
-    if (given->isArray() && (given->size() == 3 || given->size() == 4)) {
-        const auto channel = [&](usize i) {
-            return static_cast<u32>(std::clamp(given->at(i).asF32(), 0.0f, 1.0f) * 255.0f + 0.5f);
-        };
-        return channel(0) | (channel(1) << 8) | (channel(2) << 16) | ((given->size() == 4 ? channel(3) : 235u) << 24);
-    }
+    if (const std::optional<u32> packed = PackedColor(*given))
+        return packed;
     args.Fail("color must be [r, g, b] from 0 to 1, or \"kind\" for the kind's own");
     return std::nullopt;
 }
@@ -798,14 +804,34 @@ CommandResult BoneDisplaySet(CommandContext& context, const json::Value& json) {
         }
         fins = bits;
     }
+    // Two colours down the nodes' hierarchy, as 3ds Max's Bone Tools give one.
+    std::optional<std::pair<u32, u32>> gradient;
+    if (const json::Value* given = args.Raw("gradient"); given && !given->isNull()) {
+        std::optional<u32> from, to;
+        if (given->isArray() && given->size() == 2) {
+            from = PackedColor(given->at(0));
+            to = PackedColor(given->at(1));
+        }
+        if (from && to)
+            gradient = std::pair{*from, *to};
+        else
+            args.Fail("gradient takes two colours, each [r, g, b] from 0 to 1");
+        if (color)
+            args.Fail("give color or gradient, not both");
+    }
     if (!args.Ok())
         return args.Failed();
     wem::NodeTree& tree = *session.Nodes();
     const DisplayRecords before = CaptureDisplays(tree, nodes);
-    for (const u32 node : nodes) {
+    const std::vector<u32> graded =
+        gradient ? GradientColors(tree, nodes, gradient->first, gradient->second) : std::vector<u32>();
+    for (usize i = 0; i < nodes.size(); ++i) {
+        const u32 node = nodes[i];
         wem::NodeDisplay& d = tree.nodes[node].display;
         if (shape)
             d.shape = *shape;
+        if (gradient)
+            d.color = graded[i];
         if (color)
             d.color = *color;
         if (args.Has("width"))
@@ -1060,12 +1086,13 @@ void RegisterNodeCommands(CommandRegistry& r) {
             "required":["nodes"],"additionalProperties":false})",
           {false, false, true, false}, RigSet);
     r.Add("bone_display", "Set how bones are drawn in the editor, as 3ds Max's bone objects: shape (fin, box, "
-                          "stick), own colour, width and height across, a box's taper, fins, the length of a body "
-                          "no linked child ends, and whether a link joins each to its parent. Saved in the .wem; "
-                          "no export writes it.",
+                          "stick), own colour or a gradient down the hierarchy, width and height across, a box's "
+                          "taper, fins, the length of a body no linked child ends, and whether a link joins each to "
+                          "its parent. Saved in the .wem; no export writes it.",
           R"({"type":"object","properties":{"nodes":{"description":"A node handle or a list."},
             "shape":{"type":"string","enum":["fin","box","stick"]},
             "color":{"description":"[r,g,b] from 0 to 1, or \"kind\" for the kind's own colour."},
+            "gradient":{"type":"array","minItems":2,"maxItems":2,"description":"Two [r,g,b] colours from 0 to 1: the first at the top of the nodes' hierarchy, the second at its deepest, as 3ds Max's Bone Tools colour a chain. Not with color."},
             "width":{"type":"number","minimum":0,"description":"Model units across; 0 takes it from the length."},
             "height":{"type":"number","minimum":0,"description":"Model units the other way; 0 is the width."},
             "taper":{"type":"number","minimum":0,"maximum":1},

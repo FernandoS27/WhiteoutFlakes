@@ -73,6 +73,7 @@ constexpr Command kCommands[] = {
     {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},
     {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin | kPhysics, {K(kCtrl | ImGuiKey_H)}},
     {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop | kEffects | kNormals, {K(ImGuiKey_Z)}},
+    {H::FrameAll, "frame_all", G::View, kPreview | kEditing | kWorkshop | kEffects | kNormals, {K(kShift | ImGuiKey_Z)}},
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},

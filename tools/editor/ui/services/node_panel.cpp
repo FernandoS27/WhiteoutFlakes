@@ -42,6 +42,7 @@
 #include <filesystem>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -249,8 +250,14 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
             ImGui::TextWrapped("%s", selection.Empty() ? T("edit.panel.pick_one")
                                                        : T("edit.panel.pick_one_of_many"));
             formNode_ = wem::kInvalidNode;
-            // The one property a whole selection is set at once.
+            // What a whole selection is set at once: the profiles that hold
+            // it, and how its bones and helpers are drawn.
             BuildProfiles(session, *tree);
+            EndDisplayGesture(session, *tree);
+            ImGui::PushItemWidth(-kLabelWidth);
+            BuildDisplay(session, *tree, wem::NodeKind::Bone, selection.Primary());
+            BuildDisplay(session, *tree, wem::NodeKind::Helper, selection.Primary());
+            ImGui::PopItemWidth();
         }
         ImGui::EndTabItem();
     }
@@ -1057,7 +1064,7 @@ void NodeInspector::BuildEditTab(edit::EditSession& session, wem::NodeTree& tree
         BuildFlags(session, tree, node);
     if (!leads)
         kindForm();
-    BuildDisplay(session, tree, node);
+    BuildDisplay(session, tree, tree.nodes[node].kind, node);
     BuildConstraints(session, tree, node);
     ImGui::PopItemWidth();
 }
@@ -1315,24 +1322,90 @@ void NodeInspector::BuildFlags(edit::EditSession& session, wem::NodeTree& tree, 
 
 namespace {
 
+/// The selected records a display form edits (EDIT_MODE_RIGGING_DESIGN.md §6):
+/// whether they share a field, and whether any holds something.
+struct DisplayMix {
+    const wem::NodeTree& tree;
+    std::span<const u32> nodes;
+
+    /// Some selected node holds another value of @p field than the first.
+    template <class Field>
+    bool Mixed(Field&& field) const {
+        const auto first = field(tree.nodes[nodes.front()].display);
+        return std::any_of(nodes.begin(), nodes.end(),
+                           [&](u32 one) { return !(field(tree.nodes[one].display) == first); });
+    }
+    template <class Test>
+    bool Any(Test&& test) const {
+        return std::any_of(nodes.begin(), nodes.end(), [&](u32 one) { return test(tree.nodes[one].display); });
+    }
+};
+
+/// A field's format: Mixed where the selection holds more than one value. A
+/// drag from it writes the value it starts at to every node.
+const char* FormatOf(bool mixed, const char* own) {
+    return mixed ? T("edit.display.mixed") : own;
+}
+
+/// `ui::KeyCombo`, reading Mixed where the selection holds more than one.
+bool DisplayCombo(const char* label, i32& index, std::span<const char* const> keys, bool mixed) {
+    if (!mixed)
+        return ui::KeyCombo(label, index, keys);
+    bool picked = false;
+    if (ImGui::BeginCombo(label, T("edit.display.mixed"))) {
+        for (usize i = 0; i < keys.size(); ++i)
+            if (ImGui::Selectable(T(keys[i]), false)) {
+                index = static_cast<i32>(i);
+                picked = true;
+            }
+        ImGui::EndCombo();
+    }
+    return picked;
+}
+
+/// A checkbox drawn mixed where the selection holds both.
+bool DisplayCheckbox(const char* label, bool& on, bool mixed) {
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
+    const bool clicked = ImGui::Checkbox(label, &on);
+    ImGui::PopItemFlag();
+    return clicked;
+}
+
+/// A swatch over a colour packed as `NodeDisplay::color` packs one; what it
+/// writes is opaque.
+bool PackedSwatch(const char* id, u32& rgba) {
+    f32 rgb[3] = {static_cast<f32>(rgba & 0xFFu) / 255.0f, static_cast<f32>((rgba >> 8) & 0xFFu) / 255.0f,
+                  static_cast<f32>((rgba >> 16) & 0xFFu) / 255.0f};
+    if (!ImGui::ColorEdit3(id, rgb, ImGuiColorEditFlags_NoInputs))
+        return false;
+    const auto byte = [](f32 v) { return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    rgba = byte(rgb[0]) | (byte(rgb[1]) << 8) | (byte(rgb[2]) << 16) | 0xFF000000u;
+    return true;
+}
+
 /// A bone's own fields of the display section: its size, a box's taper, the
 /// fins and the length of a body no linked child ends. @p write sets one
 /// field over the selection.
 template <class Write>
-void BoneDisplayFields(const wem::NodeTree& tree, u32 node, const wem::NodeDisplay& shown, Write&& write) {
+void BoneDisplayFields(const DisplayMix& mix, const wem::NodeDisplay& shown, Write&& write) {
+    const wem::NodeTree& tree = mix.tree;
     // Model units; 0 is the length's own, as an untouched bone has it.
     f32 width = shown.width;
-    if (ImGui::DragFloat(T("edit.display.width"), &width, 0.01f, 0.0f, FLT_MAX, width > 0.0f ? "%.3f" : T("edit.display.auto")))
+    if (ImGui::DragFloat(T("edit.display.width"), &width, 0.01f, 0.0f, FLT_MAX,
+                         FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.width; }),
+                                  width > 0.0f ? "%.3f" : T("edit.display.auto"))))
         write([&](wem::NodeDisplay& d, u32) { d.width = std::max(width, 0.0f); });
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("edit.display.width.tip"));
     f32 height = shown.height;
     if (ImGui::DragFloat(T("edit.display.height"), &height, 0.01f, 0.0f, FLT_MAX,
-                         height > 0.0f ? "%.3f" : T("edit.display.as_width")))
+                         FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.height; }),
+                                  height > 0.0f ? "%.3f" : T("edit.display.as_width"))))
         write([&](wem::NodeDisplay& d, u32) { d.height = std::max(height, 0.0f); });
-    ImGui::BeginDisabled(shown.shape != wem::BoneShape::Box);
+    ImGui::BeginDisabled(!mix.Any([](const wem::NodeDisplay& d) { return d.shape == wem::BoneShape::Box; }));
     f32 taper = shown.taper * 100.0f;
-    if (ImGui::SliderFloat(T("edit.display.taper"), &taper, 0.0f, 100.0f, "%.0f %%"))
+    if (ImGui::SliderFloat(T("edit.display.taper"), &taper, 0.0f, 100.0f,
+                           FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.taper; }), "%.0f %%")))
         write([&](wem::NodeDisplay& d, u32) { d.taper = std::clamp(taper / 100.0f, 0.0f, 1.0f); });
     ImGui::EndDisabled();
 
@@ -1343,9 +1416,10 @@ void BoneDisplayFields(const wem::NodeTree& tree, u32 node, const wem::NodeDispl
     for (usize i = 0; i < std::size(kFins); ++i) {
         if (i > 0)
             ImGui::SameLine();
-        bool on = (shown.fins & kFins[i].second) != 0;
-        if (ImGui::Checkbox(T(kFins[i].first), &on)) {
-            const u8 bit = kFins[i].second;
+        const u8 bit = kFins[i].second;
+        const auto has = [bit](const wem::NodeDisplay& d) { return (d.fins & bit) != 0; };
+        bool on = !mix.Any([&](const wem::NodeDisplay& d) { return !has(d); });
+        if (DisplayCheckbox(T(kFins[i].first), on, mix.Mixed(has))) {
             write([&](wem::NodeDisplay& d, u32) {
                 d.fins = static_cast<u8>(on ? d.fins | bit : d.fins & ~bit);
                 // A fin switched on with no size stands out a quarter of the
@@ -1355,19 +1429,26 @@ void BoneDisplayFields(const wem::NodeTree& tree, u32 node, const wem::NodeDispl
             });
         }
     }
-    ImGui::BeginDisabled(shown.fins == 0);
+    ImGui::BeginDisabled(!mix.Any([](const wem::NodeDisplay& d) { return d.fins != 0; }));
     f32 finSize = shown.finSize;
-    if (ImGui::DragFloat(T("edit.display.fin_size"), &finSize, 0.01f, 0.0f, FLT_MAX, "%.3f"))
+    if (ImGui::DragFloat(T("edit.display.fin_size"), &finSize, 0.01f, 0.0f, FLT_MAX,
+                         FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.finSize; }), "%.3f")))
         write([&](wem::NodeDisplay& d, u32) { d.finSize = std::max(finSize, 0.0f); });
     ImGui::EndDisabled();
 
     // The length of a body no linked child ends; one that has a child runs
-    // to it.
-    const bool toChild = edit::BodyChildOf(tree, node) < tree.size();
+    // to it, and keeps the length it has.
+    const auto ended = [&](u32 bone) { return edit::BodyChildOf(tree, bone) < tree.size(); };
+    const bool toChild = std::all_of(mix.nodes.begin(), mix.nodes.end(), ended);
     ImGui::BeginDisabled(toChild);
     f32 length = shown.tip.length();
-    if (ImGui::DragFloat(T("edit.display.length"), &length, 0.05f, 0.0f, FLT_MAX, length > 0.0f ? "%.3f" : T("edit.display.none")))
-        write([&](wem::NodeDisplay& d, u32 bone) { d.tip = edit::TipAtLength(tree, bone, std::max(length, 0.0f)); });
+    if (ImGui::DragFloat(T("edit.display.length"), &length, 0.05f, 0.0f, FLT_MAX,
+                         FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.tip.length(); }),
+                                  length > 0.0f ? "%.3f" : T("edit.display.none"))))
+        write([&](wem::NodeDisplay& d, u32 bone) {
+            if (!ended(bone))
+                d.tip = edit::TipAtLength(tree, bone, std::max(length, 0.0f));
+        });
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T(toChild ? "edit.display.length.child" : "edit.display.length.tip"));
@@ -1376,35 +1457,48 @@ void BoneDisplayFields(const wem::NodeTree& tree, u32 node, const wem::NodeDispl
 /// A helper's own fields (EDIT_MODE_RIGGING_DESIGN.md §8): its size end to
 /// end, the axis a flat shape faces, and a star's points.
 template <class Write>
-void HelperDisplayFields(const wem::HelperDisplay& shown, Write&& write) {
-    const bool flat = shown.shape == wem::HelperShape::Square || shown.shape == wem::HelperShape::Circle ||
-                      shown.shape == wem::HelperShape::Star;
+void HelperDisplayFields(const DisplayMix& mix, const wem::HelperDisplay& shown, Write&& write) {
+    const auto flatShape = [](wem::HelperShape shape) {
+        return shape == wem::HelperShape::Square || shape == wem::HelperShape::Circle ||
+               shape == wem::HelperShape::Star;
+    };
+    const bool anyFlat = mix.Any([&](const wem::NodeDisplay& d) { return flatShape(d.helper.shape); });
+    const bool anySolid = mix.Any([&](const wem::NodeDisplay& d) { return !flatShape(d.helper.shape); });
     const auto size = [&](const char* key, f32 value, const char* zero, f32 wem::HelperDisplay::*field) {
-        if (ImGui::DragFloat(T(key), &value, 0.01f, 0.0f, FLT_MAX, value > 0.0f ? "%.3f" : T(zero)))
+        const bool mixed = mix.Mixed([field](const wem::NodeDisplay& d) { return d.helper.*field; });
+        if (ImGui::DragFloat(T(key), &value, 0.01f, 0.0f, FLT_MAX, FormatOf(mixed, value > 0.0f ? "%.3f" : T(zero))))
             write([&](wem::NodeDisplay& d, u32) { d.helper.*field = std::max(value, 0.0f); });
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", T("edit.display.size.tip"));
     };
     size("edit.display.width", shown.width, "edit.display.auto", &wem::HelperDisplay::width);
     size("edit.display.length", shown.length, "edit.display.as_width", &wem::HelperDisplay::length);
-    ImGui::BeginDisabled(flat);
+    ImGui::BeginDisabled(!anySolid);
     size("edit.display.height", shown.height, "edit.display.as_width", &wem::HelperDisplay::height);
     ImGui::EndDisabled();
 
-    ImGui::BeginDisabled(!flat);
+    ImGui::BeginDisabled(!anyFlat);
+    static constexpr const char* kAxes[] = {"X", "Y", "Z"};
+    const bool facingMixed = mix.Mixed([](const wem::NodeDisplay& d) { return d.helper.facing; });
     i32 facing = std::min<i32>(shown.facing, 2);
-    if (ImGui::Combo(T("edit.display.facing"), &facing, "X\0Y\0Z\0"))
-        write([&](wem::NodeDisplay& d, u32) { d.helper.facing = static_cast<u8>(facing); });
+    if (ImGui::BeginCombo(T("edit.display.facing"), facingMixed ? T("edit.display.mixed") : kAxes[facing])) {
+        for (i32 axis = 0; axis < 3; ++axis)
+            if (ImGui::Selectable(kAxes[axis], !facingMixed && axis == facing))
+                write([&](wem::NodeDisplay& d, u32) { d.helper.facing = static_cast<u8>(axis); });
+        ImGui::EndCombo();
+    }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T("edit.display.facing.tip"));
 
-    ImGui::BeginDisabled(shown.shape != wem::HelperShape::Star);
+    ImGui::BeginDisabled(!mix.Any([](const wem::NodeDisplay& d) { return d.helper.shape == wem::HelperShape::Star; }));
     i32 points = std::clamp<i32>(shown.points, 3, 32);
-    if (ImGui::SliderInt(T("edit.display.points"), &points, 3, 32))
+    if (ImGui::SliderInt(T("edit.display.points"), &points, 3, 32,
+                         FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.helper.points; }), "%d")))
         write([&](wem::NodeDisplay& d, u32) { d.helper.points = static_cast<u8>(std::clamp(points, 3, 32)); });
     f32 inner = shown.inner * 100.0f;
-    if (ImGui::SliderFloat(T("edit.display.inner"), &inner, 5.0f, 100.0f, "%.0f %%"))
+    if (ImGui::SliderFloat(T("edit.display.inner"), &inner, 5.0f, 100.0f,
+                           FormatOf(mix.Mixed([](const wem::NodeDisplay& d) { return d.helper.inner; }), "%.0f %%")))
         write([&](wem::NodeDisplay& d, u32) { d.helper.inner = std::clamp(inner / 100.0f, 0.05f, 1.0f); });
     ImGui::EndDisabled();
 }
@@ -1420,8 +1514,7 @@ void NodeInspector::EndDisplayGesture(edit::EditSession& session, const wem::Nod
     displayBefore_.clear();
 }
 
-void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree, u32 node) {
-    const wem::NodeKind kind = tree.nodes[node].kind;
+void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree, wem::NodeKind kind, u32 node) {
     if (kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper)
         return;
     const bool helper = kind == wem::NodeKind::Helper;
@@ -1431,8 +1524,20 @@ void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree
             nodes.push_back(picked);
     if (nodes.empty())
         return;
-    ImGui::SeparatorText(T(helper ? "edit.display.helper_section" : "edit.display.section"));
+    // The record shown: @p node's where it is one of them, else the first.
+    if (std::find(nodes.begin(), nodes.end(), node) == nodes.end())
+        node = nodes.front();
+    if (nodes.size() > 1) {
+        char title[128];
+        std::snprintf(title, sizeof(title), "%s (%d)", T(helper ? "edit.display.helper_section" : "edit.display.section"),
+                      static_cast<int>(nodes.size()));
+        ImGui::SeparatorText(title);
+    } else {
+        ImGui::SeparatorText(T(helper ? "edit.display.helper_section" : "edit.display.section"));
+    }
     const wem::NodeDisplay shown = tree.nodes[node].display;
+    const DisplayMix mix{tree, nodes};
+    ImGui::PushID(helper ? "helperdisplay" : "bonedisplay");
     // One field, written to every selected node of the kind, the rest of each
     // one's record left as it was. The first write of a gesture captures them all.
     const auto write = [&](auto&& set) {
@@ -1455,7 +1560,8 @@ void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree
             "edit.display.shape.sphere", "edit.display.shape.star", "edit.display.shape.cross",
             "edit.display.shape.diamond"};
         i32 shape = static_cast<i32>(shown.helper.shape);
-        if (ui::KeyCombo(T("edit.display.shape"), shape, kHelperKeys))
+        if (DisplayCombo(T("edit.display.shape"), shape, kHelperKeys,
+                         mix.Mixed([](const wem::NodeDisplay& d) { return d.helper.shape; })))
             write([&](wem::NodeDisplay& d, u32) { d.helper.shape = static_cast<wem::HelperShape>(shape); });
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T("edit.display.helper.tip"));
@@ -1463,50 +1569,79 @@ void NodeInspector::BuildDisplay(edit::EditSession& session, wem::NodeTree& tree
         static constexpr const char* kShapeKeys[] = {"edit.display.shape.fin", "edit.display.shape.box",
                                                      "edit.display.shape.stick"};
         i32 shape = static_cast<i32>(shown.shape);
-        if (ui::KeyCombo(T("edit.display.shape"), shape, kShapeKeys))
+        if (DisplayCombo(T("edit.display.shape"), shape, kShapeKeys,
+                         mix.Mixed([](const wem::NodeDisplay& d) { return d.shape; })))
             write([&](wem::NodeDisplay& d, u32) { d.shape = static_cast<wem::BoneShape>(shape); });
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", T("edit.display.shape.tip"));
     }
 
-    // The kind's ink, or one of the node's own.
-    bool own = shown.color != 0;
-    if (ImGui::Checkbox(T("edit.display.own_color"), &own))
-        write([&](wem::NodeDisplay& d, u32) { d.color = own ? edit::NodeKindColorRgba(tree.nodes[node]) | 0xFF000000u : 0u; });
-    if (own) {
+    // The kind's ink, or one of the node's own. Ticked from mixed, a node that
+    // has its own keeps it.
+    const bool someOwn = mix.Any([](const wem::NodeDisplay& d) { return d.color != 0; });
+    bool own = !mix.Any([](const wem::NodeDisplay& d) { return d.color == 0; });
+    if (DisplayCheckbox(T("edit.display.own_color"), own, someOwn && !own))
+        write([&](wem::NodeDisplay& d, u32 one) {
+            d.color = !own ? 0u : d.color != 0 ? d.color : edit::NodeKindColorRgba(tree.nodes[one]) | 0xFF000000u;
+        });
+    if (someOwn) {
         ImGui::SameLine();
-        f32 rgb[3] = {static_cast<f32>(shown.color & 0xFFu) / 255.0f,
-                      static_cast<f32>((shown.color >> 8) & 0xFFu) / 255.0f,
-                      static_cast<f32>((shown.color >> 16) & 0xFFu) / 255.0f};
-        if (ImGui::ColorEdit3("##displaycolor", rgb, ImGuiColorEditFlags_NoInputs))
-            write([&](wem::NodeDisplay& d, u32) {
-                const auto byte = [](f32 v) { return static_cast<u32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-                d.color = byte(rgb[0]) | (byte(rgb[1]) << 8) | (byte(rgb[2]) << 16) | 0xFF000000u;
-            });
+        u32 color = shown.color;
+        for (const u32 one : nodes)
+            if (color == 0)
+                color = tree.nodes[one].display.color;
+        if (PackedSwatch("##displaycolor", color))
+            write([&](wem::NodeDisplay& d, u32) { d.color = color; });
+        if (mix.Mixed([](const wem::NodeDisplay& d) { return d.color; })) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", T("edit.display.mixed"));
+        }
+    }
+    // 3ds Max's Bone Tools gradient: the first colour at the top of the
+    // selection's hierarchy, the second at its deepest. One undo step.
+    if (!helper && nodes.size() > 1) {
+        PackedSwatch("##gradientfrom", gradientFrom_);
+        ImGui::SameLine();
+        PackedSwatch("##gradientto", gradientTo_);
+        ImGui::SameLine();
+        if (ImGui::Button(T("edit.display.gradient"))) {
+            EndDisplayGesture(session, tree);
+            const edit::DisplayRecords before = edit::CaptureDisplays(tree, nodes);
+            const std::vector<u32> colors = edit::GradientColors(tree, nodes, gradientFrom_, gradientTo_);
+            for (usize i = 0; i < nodes.size(); ++i) {
+                wem::NodeDisplay& display = tree.nodes[nodes[i]].display;
+                display.color = colors[i];
+                display.source = wem::DisplaySource::You;
+            }
+            session.Commit(edit::MakeDisplayEdit(tree, before));
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.display.gradient.tip"));
     }
 
     if (helper)
-        HelperDisplayFields(shown.helper, write);
+        HelperDisplayFields(mix, shown.helper, write);
     else
-        BoneDisplayFields(tree, node, shown, write);
+        BoneDisplayFields(mix, shown, write);
 
-    const bool rooted = tree.nodes[node].parent < tree.size();
+    const bool rooted = std::any_of(nodes.begin(), nodes.end(), [&](u32 one) { return tree.nodes[one].parent < tree.size(); });
     ImGui::BeginDisabled(!rooted);
-    bool linked = shown.linked;
-    if (ImGui::Checkbox(T("edit.display.linked"), &linked))
+    bool linked = !mix.Any([](const wem::NodeDisplay& d) { return !d.linked; });
+    if (DisplayCheckbox(T("edit.display.linked"), linked, mix.Mixed([](const wem::NodeDisplay& d) { return d.linked; })))
         write([&](wem::NodeDisplay& d, u32) { d.linked = linked; });
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T("edit.display.linked.tip"));
 
-    if (helper)
-        return;
-    if (ImGui::Button(T("edit.display.fit"))) {
-        EndDisplayGesture(session, tree);
-        session.Commit(edit::FitDisplayToSkin(session.Document().models[session.ModelIndex()], nodes));
+    if (!helper) {
+        if (ImGui::Button(T("edit.display.fit"))) {
+            EndDisplayGesture(session, tree);
+            session.Commit(edit::FitDisplayToSkin(session.Document().models[session.ModelIndex()], nodes));
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("edit.display.fit.tip"));
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("edit.display.fit.tip"));
+    ImGui::PopID();
 }
 
 // ---- Gestures ---------------------------------------------------------------

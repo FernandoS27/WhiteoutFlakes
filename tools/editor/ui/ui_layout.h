@@ -15,6 +15,8 @@
 
 #include <imgui.h>
 
+#include <optional>
+
 namespace whiteout::flakes {
 class ViewerApp;
 }
@@ -124,7 +126,7 @@ Rect ViewportRectAboveTray(const ViewerApp& app);
 /// Extents Selected, which every workspace's Z key and the node wheel's two
 /// Frame sectors mean. A model camera preset is dropped first, since the free
 /// camera is what moves (C31), and an empty box (`lo > hi` on any axis) does
-/// nothing.
+/// nothing. The view glides there (OrbitCameraInput::GlideFrom).
 ///
 /// Here rather than in each overlay because three of them ask for it, and a
 /// fourth that solved the field of view its own way would frame differently
@@ -134,5 +136,48 @@ void FrameWorldBounds(ViewerApp& app, const Vector3f& lo, const Vector3f& hi);
 /// drop (@p clearPreset false).
 void FrameWorldBounds(ViewerApp& app, renderer::Camera& camera, const Vector3f& lo, const Vector3f& hi,
                       bool clearPreset);
+
+/// A RENDER-space box, `lo` to `hi`.
+struct WorldBox {
+    Vector3f lo{0.0f, 0.0f, 0.0f};
+    Vector3f hi{0.0f, 0.0f, 0.0f};
+
+    Vector3f Centre() const {
+        return {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
+    }
+};
+
+/// While one is alive, FrameWorldBounds moves no camera and keeps the box it
+/// was asked to frame instead: what a workspace's Frame would frame, measured
+/// for Orbit Around Selection without a second copy of each box's sums.
+class FrameMeasure {
+public:
+    FrameMeasure();
+    ~FrameMeasure();
+    FrameMeasure(const FrameMeasure&) = delete;
+    FrameMeasure& operator=(const FrameMeasure&) = delete;
+
+    /// The last box asked for, or none.
+    const std::optional<WorldBox>& Box() const {
+        return box_;
+    }
+
+private:
+    friend void FrameWorldBounds(ViewerApp&, renderer::Camera&, const Vector3f&, const Vector3f&, bool);
+    FrameMeasure* outer_ = nullptr;
+    std::optional<WorldBox> box_;
+};
+
+/// The box @p frame asks FrameWorldBounds for, into @p box, with no camera
+/// moved: true when it asked for one.
+template <class Frame>
+bool MeasureFrame(WorldBox& box, Frame&& frame) {
+    const FrameMeasure measure;
+    frame();
+    if (!measure.Box())
+        return false;
+    box = *measure.Box();
+    return true;
+}
 
 } // namespace whiteout::flakes::ui

@@ -85,6 +85,13 @@ void Assign(Map& map, Area area, Part part, Button button);
 /// views read `ui::ZoomWheelReversed()` (imgui_zoom_wheel.h).
 bool ViewZoomReversed();
 
+/// What a drag with the viewport's orbit button does: circle the view about
+/// what it looks at, or turn it where the camera stands. With Alt held, the
+/// other. Apart from the hand: either hand may want either.
+enum class Drag : u8 { Orbit, Look };
+Drag ViewDrag();
+void SetViewDrag(Drag drag);
+
 /// Where GLFW's @p button goes when pressed over @p area: Dear ImGui's number
 /// for its part, or -1 when the program reads none. A side button's press runs
 /// its command, and holds it down until its release. A release goes where its
@@ -92,8 +99,8 @@ bool ViewZoomReversed();
 /// one part press it once, until both are up.
 i32 Route(i32 button, bool press, Area area);
 
-/// `[Input]` in the settings ini at @p file. A `LeftHanded=1` written before
-/// Custom existed reads as the left hand.
+/// `[Input]` in the settings ini at @p file, `ViewDrag=orbit|look` with it. A
+/// `LeftHanded=1` written before Custom existed reads as the left hand.
 void Load(const std::filesystem::path& file);
 void Save(const std::filesystem::path& file);
 

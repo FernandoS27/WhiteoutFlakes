@@ -176,9 +176,16 @@ void ViewerUI::BuildViewBar(UiFrame& frame) {
     ViewerApp& app = frame.app;
     viewportMenu_.Build(frame);
     // The cube turns the free camera, so it goes while the view is a model
-    // camera's: a click would move a view nobody is looking through.
-    if (viewportMenu_.ShowViewCube() && !app.Playback().ActiveCameraPreset() && !PortraitOf(frame).Driving())
+    // camera's: a click would move a view nobody is looking through. So does
+    // the strip under it.
+    const bool freeCamera = !app.Playback().ActiveCameraPreset() && !PortraitOf(frame).Driving();
+    const bool cube = freeCamera && viewportMenu_.ShowViewCube();
+    if (cube)
         BuildViewCube();
+    if (freeCamera) {
+        const renderer::Camera* steered = SteeredCamera();
+        navigation_.Build(cube, Effects(), steered ? *steered : app.Service().Scene().Camera());
+    }
     // After the timeline and the bar, which move the playhead and pick the
     // camera, and before every overlay that reads the view it poses.
     // Asked whether or not Animations is up: Auto Camera settles a move and

@@ -26,6 +26,16 @@ inline constexpr f32 kFlyFast = 4.0f;
 /// View ▸ Camera Sensitivity's range, as a factor on each gesture's own pace.
 inline constexpr f32 kCameraSpeedMin = 0.1f;
 inline constexpr f32 kCameraSpeedMax = 10.0f;
+/// How long Frame, Reset View and the View Cube take to bring the view round.
+inline constexpr f32 kGlideSeconds = 0.25f;
+/// A wheel notch's zoom is eased in over about this long (a time constant).
+inline constexpr f32 kZoomEaseSeconds = 0.05f;
+/// The navigation strip's Zoom handle: the share of the distance a pixel of
+/// its drag zooms by, as kScrollZoomShare is a notch's.
+inline constexpr f32 kHandleZoomShare = 0.006f;
+/// Two fingers still this long on a trackpad end the orbit, and the next one
+/// finds its pivot again.
+inline constexpr f32 kTrackpadGestureGap = 0.25f;
 
 // ---- Frame loop ----
 /// The parent-clock delta handed to the ticker is clamped to this, so a stall

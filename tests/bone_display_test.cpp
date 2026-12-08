@@ -466,6 +466,34 @@ TEST_CASE("an own colour stands where the kind's ink stood, and a state still re
     CHECK(edit::NodeStateColorRgba(bone, edit::NodeEmphasis::Focus, true) == edit::SelectedRgba());
 }
 
+TEST_CASE("a gradient runs from the top of the selection's hierarchy to its deepest bones", "[rigging][display]") {
+    // root -> spine -> {head -> jaw, eyelid}: Max's Bone Tools colour a chain
+    // from its first bone to its last.
+    const wem::Document document = Face();
+    const wem::Model& model = document.models[0];
+    const wem::NodeTree& tree = model.nodes;
+    const u32 from = 0xFF0000FFu; // red
+    const u32 to = 0xFFFF0000u;   // blue
+    // Any order: the tongue, the spine, the head and the jaw.
+    const std::vector<u32> chain = {Named(model, "tongue"), Named(model, "spine"), Named(model, "head"),
+                                    Named(model, "jaw")};
+    const std::vector<u32> colors = edit::GradientColors(tree, chain, from, to);
+    REQUIRE(colors.size() == chain.size());
+    CHECK(colors[1] == from); // the spine, at the top
+    CHECK(colors[0] == to);   // the tongue, deepest
+    // The head and the jaw between, a third and two thirds of the way.
+    const auto red = [](u32 c) { return static_cast<i32>(c & 0xFFu); };
+    CHECK(std::abs(red(colors[2]) - 170) <= 1);
+    CHECK(std::abs(red(colors[3]) - 85) <= 1);
+    CHECK((colors[2] >> 24) == 0xFFu);
+    // Bones that all stand at one depth go in their order.
+    const std::vector<u32> siblings = {Named(model, "jaw"), Named(model, "eyelid")}; // both on the head
+    const std::vector<u32> even = edit::GradientColors(tree, siblings, from, to);
+    CHECK(even[0] == from);
+    CHECK(even[1] == to);
+    CHECK(edit::GradientColors(tree, std::vector<u32>{Named(model, "head")}, from, to).front() == from);
+}
+
 TEST_CASE("a helper is drawn as the gizmo its record names, at its own size", "[rigging][display][helper]") {
     wem::NodeTree tree;
     wem::Node node;

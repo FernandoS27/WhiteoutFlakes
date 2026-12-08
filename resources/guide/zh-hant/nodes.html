@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">飛行</a>
 <a class="sec" href="navigation.html#frame">框顯</a>
 <a class="sec" href="navigation.html#cube">視角方塊</a>
+<a class="sec" href="navigation.html#strip">導覽按鈕</a>
 <a class="sec" href="navigation.html#menu">檢視列</a>
 <a class="sec" href="navigation.html#cameras">模型攝影機</a>
 <a class="sec" href="navigation.html#trackpad">在 Mac 的觸控式軌跡板上</a>
@@ -370,6 +371,7 @@
       <tr><td><span class="ui">擺姿勢</span></td><td>擺姿勢：移動或轉動任意節點，網格隨之而動；姿勢合適後，將其設為靜止姿勢。T 姿勢工具在其中。</td><td></td></tr>
       <tr><td><span class="ui">綁定</span></td><td>綁定：移動只移動選取的節點，旋轉則轉動它們自身的軸，即它們的方向；它們的子節點留在原處，網格也不動。開啟擺姿勢時，它移動擺好姿勢的關節所在的位置，而擺好姿勢的網格和它的子節點保持不動。</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">深度</span></td><td>骨架如何透過模型顯現：<span class="ui">遮蔽</span>、<span class="ui">虛影</span>或<span class="ui">透視</span>。這個按鍵會在三者之間輪流切換。</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">實體骨骼</span></td><td>將每根骨骼畫成帶明暗的實體，而不是線條。連結線、輔助物和其他所有節點保持原有的控制項外觀。</td><td></td></tr>
       <tr><td><span class="ui">按住時隔離</span></td><td>按鍵按著的期間，只顯示選取的節點。</td><td class="keys"><kbd>Q</kbd></td></tr>
     </tbody>
   </table>
@@ -382,6 +384,7 @@
   <li><strong>方向。</strong>每個節點都畫在它自己的軸上，也就是<span class="ui">區域</span>沿著移動的那組軸。<span class="ui">旋轉</span>轉動葉節點的軸，開啟<span class="ui">綁定</span>時則可轉動任何節點的軸。遊戲讀取骨骼的方向，用於它的 FaceFX 臉部，以及單位看向哪裡：頭部、胸部和砲塔沿著它們的 +X 瞄準，上面畫著一個箭頭標示這個方向。掛點、燈光或發射器以動畫保存它的方向，匯出時會寫入。<span class="ui">Warcraft III (Classic)</span>為作用中時，只有當模型也帶有<span class="ui">Warcraft III (Reforged)</span>或<span class="ui">Warcraft III (Definitive Edition)</span>時，骨骼或輔助體才能定向，檢視中也會如此提示。</li>
   <li><strong><span class="ui">已隱藏</span>與<span class="ui">已凍結</span></strong>，是<span class="ui">識別</span>底下的兩個勾選項。隱藏的節點不會繪製。凍結的節點以灰色繪製，而且無法選取，這樣它就不會擋到原本要按在相鄰節點上的那一下。兩者都只關乎檢視，不會寫入模型。</li>
   <li><strong><span class="ui">骨骼顯示</span>。</strong>骨骼的<span class="ui">編輯</span>分頁有一節講它怎麼繪製，就像 3ds Max 的骨骼物件：它的<span class="ui">形狀</span>、自己的顏色、<span class="ui">寬度</span>、<span class="ui">高度</span>和<span class="ui">收窄</span>、鰭，以及是否<span class="ui">連到父級</span>。每個欄位都會改動所有選取的骨骼。開啟模型時，與父級沒有共用頂點的骨骼獨立存在，每根骨骼依它移動的頂點取大小，所以舌頭的骨骼和舌頭一樣大。<span class="ui">依蒙皮適配</span>會為選取的骨骼把這兩件事再做一遍。.wem 會保存這一切；匯出的檔案裡都沒有這些。</li>
+  <li><strong>一次多個。</strong>選取多個節點時，<span class="ui">編輯</span>分頁仍為它們全部保留<span class="ui">骨骼顯示</span>和<span class="ui">輔助體顯示</span>：它們不一致的欄位顯示為<span class="ui">混合</span>，設定的值會套用到每一個。<span class="ui">套用漸層</span>把選取的骨骼從階層頂端的第一種顏色漸變到最深處骨骼的第二種顏色，與 3ds Max 的 Bone Tools 相同。檢視列第三個標牌上的<span class="ui">實體骨骼</span>把每根骨骼畫成帶明暗的實體，而不是線條。</li>
   <li><strong><span class="ui">輔助體顯示</span>。</strong>輔助體的<span class="ui">編輯</span>分頁也有同樣的一節，決定它畫成什麼操控器：像 3ds Max 虛擬物件那樣的<span class="ui">盒</span>、<span class="ui">正方形</span>、<span class="ui">圓</span>、<span class="ui">球</span>、<span class="ui">星形</span>、<span class="ui">十字</span>或<span class="ui">菱形</span>，還可以用自己的顏色。設為<span class="ui">自動</span>時，它在螢幕上保持同樣大小；填入<span class="ui">寬度</span>、<span class="ui">長度</span>和<span class="ui">高度</span>，它就有了模型中的大小。正方形、圓或星形平放並垂直於<span class="ui">朝向</span>中選的軸。和骨骼一樣，.wem 會保存這一切；匯出的檔案裡都沒有這些。</li>
   <li><strong><span class="ui">設定檔</span>。</strong>在帶有不只一個設定檔的文件中，<span class="ui">編輯</span>分頁的這個區段說明節點是為其中哪些設定檔寫入的。參見<a href="profiles.html">設定檔</a>。</li>
 </ul>

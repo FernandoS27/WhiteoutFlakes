@@ -10,6 +10,7 @@
 #include "ui/hotkeys.h"
 #include "ui/services/mesh_overlay.h"
 #include "ui/shortcut_frame.h"
+#include "ui/ui_layout.h"
 #include "ui/workspaces/uv/uv_overlay.h"
 #include "ui/workspaces/uv/uv_window.h"
 
@@ -201,6 +202,14 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
         }
     }
     return false;
+}
+
+// The 3D view's, whatever the UV window frames.
+bool UvWorkspace::SelectionBounds(ui::WorldBox& box) {
+    return ui::MeasureFrame(box, [this] {
+        if (!overlay_.FrameSelection())
+            meshes_.FramePicked();
+    });
 }
 
 } // namespace whiteout::flakes

@@ -8,6 +8,7 @@
 #include "ui/hotkeys.h"
 #include "ui/services/mesh_overlay.h"
 #include "ui/shortcut_frame.h"
+#include "ui/ui_layout.h"
 #include "ui/workspaces/normals/normals_overlay.h"
 
 #include <utility>
@@ -100,6 +101,13 @@ bool NormalsWorkspace::Keys(const ShortcutFrame& keys) {
         }
     }
     return false;
+}
+
+bool NormalsWorkspace::SelectionBounds(ui::WorldBox& box) {
+    return ui::MeasureFrame(box, [this] {
+        if (!overlay_.FrameSelection())
+            meshes_.FramePicked();
+    });
 }
 
 } // namespace whiteout::flakes

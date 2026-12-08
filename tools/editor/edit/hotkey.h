@@ -31,6 +31,7 @@ enum class Hotkey : u16 {
     Isolate,
     ShowAll,
     Frame,
+    FrameAll,
     FrameWindow,
     IsolateHold,
     CycleDepth,

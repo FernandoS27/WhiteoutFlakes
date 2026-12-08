@@ -83,6 +83,7 @@ void Visit(A& a, B& b, F&& f) {
     f("ShowCollision", a.nodes.showCollision, b.nodes.showCollision, 0u);
     f("ShowLabels", a.nodes.showLabels, b.nodes.showLabels, 0u);
     f("ShowBindPose", a.nodes.showBind, b.nodes.showBind, 0u);
+    f("SolidBones", a.nodes.solidBones, b.nodes.solidBones, 0u);
     f("SkeletonDepth", a.nodes.depth, b.nodes.depth, 3u);
     f("HierarchyRadius", a.nodes.hierarchyRadius, b.nodes.hierarchyRadius, kMaxHierarchyRadius + 1u);
     f("NodeDetail", a.nodes.detail, b.nodes.detail, 2u);

@@ -411,6 +411,14 @@ void MeshOverlay::FrameSelection() {
     FrameMeshes(meshes);
 }
 
+bool MeshOverlay::FramePicked() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->MeshPicks().Empty())
+        return false;
+    FrameMeshes(session->MeshPicks().Items());
+    return true;
+}
+
 void MeshOverlay::FrameMesh(u32 mesh) {
     FrameMeshes({mesh});
 }

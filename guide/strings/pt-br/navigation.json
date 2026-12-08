@@ -15,7 +15,7 @@
   "th.note": "Observações",
   "g.orbit": "Orbitar",
   "g.orbit.do": "Arraste com o botão direito.",
-  "g.orbit.note": "A vista gira em torno do alvo. Pressionar o botão quase sem mover o mouse conta como um clique, então abrir o menu em roda nunca mexe na vista.",
+  "g.orbit.note": "Num espaço de trabalho do modo de edição a vista gira em torno do meio do que está selecionado, e fora isso em torno do modelo, então nunca escapa para o lado; um ponto marca o centro enquanto gira. Pressionar o botão quase sem mover o mouse conta como um clique, então abrir o menu em roda nunca mexe na vista.",
   "g.pan": "Deslocar",
   "g.pan.do": "Arraste com o botão do meio. No modo de visualização, o botão esquerdo faz o mesmo.",
   "g.pan.note": "O que estava sob o ponteiro continua sob ele. No modo de edição o botão esquerdo pertence ao espaço de trabalho, e segurar <kbd>Alt</kbd> faz um arrasto com o botão esquerdo deslocar de novo.",
@@ -42,13 +42,18 @@
   "h.frame": "Enquadrar",
   "frame.p1": "{{KEY:frame}} aponta a câmera para o modelo e a afasta até ele caber inteiro na vista. A direção para a qual a vista estava voltada é mantida. Em um espaço de trabalho de edição, enquadra o que está selecionado e, sem nada selecionado, tudo o que o espaço de trabalho edita. É o caminho de volta de qualquer vista que tenha perdido o modelo.",
   "frame.p2": "O Editor UV e as janelas de curvas são vistas à parte, e {{KEY:frame_window}} enquadra o que está nelas.",
+  "frame.p3": "{{KEY:frame_all}} enquadra o modelo inteiro, seja qual for a seleção. Ao enquadrar e ao clicar no cubo, a vista desliza para o novo lugar em um quarto de segundo em vez de pular, e qualquer movimento do mouse para o deslize onde ele estiver.",
 
   "h.cube": "O Cubo de Visão",
   "alt.cube": "O Cubo de Visão: um pequeno cubo com Top, Left e Front escritos nas faces, embaixo de um botão Home.",
   "cube.p1": "O cubo no canto superior direito da vista gira com a câmera, então as faces que aparecem são os lados do modelo para os quais a vista está olhando. No tema de cores padrão, cada face veste a cor do eixo ao longo do qual ela olha. Um clique em uma face gira a vista para olhar de frente para aquele lado do modelo: Front (frente), Back (trás), Left (esquerda), Right (direita), Top (topo) ou Bottom (base).",
-  "cube.p2": "Home redefine a câmera para uma vista de três quartos do meio da grade, a uma distância fixa. Isso serve para um modelo do tamanho de uma unidade do Warcraft III; para um muito maior ou muito menor, {{KEY:frame}} é o melhor caminho de volta. O cubo fica oculto enquanto a vista olha por uma das câmeras do próprio modelo, e {{UI:menu.view.viewcube}}, no primeiro menu da barra da vista, o desliga de vez.",
+  "cube.p2": "Home devolve a vista a como o modelo abriu: o modelo inteiro, enquadrado numa vista de três quartos. O cubo fica oculto enquanto a vista olha por uma das câmeras do próprio modelo, e {{UI:menu.view.viewcube}}, no primeiro menu da barra da vista, o desliga de vez.",
   "alt.front": "A vista olhando de frente para a parte da frente do modelo, com o cubo no canto mostrando a face Front.",
   "fig.front": "Depois de um clique na face Front do cubo.",
+  "h.strip": "Os botões de navegação",
+  "strip.p1": "Nos espaços de trabalho do modo de edição, uma coluna de botões fica pendurada sob o cubo de vista; cada um diz o que faz quando o ponteiro para sobre ele. O modo de visualização não tem nenhum, para deixar a vista livre.",
+  "strip.p2": "Os três primeiros apontam a vista: {{UI:hotkey.frame}} e {{UI:hotkey.frame_all}}, como suas teclas, e Redefinir vista, como o Home do cubo. Os três seguintes a movem arrastando sobre o próprio botão, para uma mão sem botão do meio ou com caneta: orbitar, deslocar e zoom, para cima para aproximar.",
+  "strip.p3": "Os dois últimos são interruptores. Orbitar em volta da seleção, ligado de início, faz a órbita girar em torno do meio do que está selecionado; desligado, ela gira em torno do modelo seja qual for a seleção. O último mostra a projeção da vista, perspectiva ou ortográfica, e um clique a troca, como o primeiro menu da barra da vista.",
 
   "h.menu": "A barra da vista",
   "menu.p1": "Três placas ficam no canto superior esquerdo da vista, uma para cada coisa que se pergunta a uma vista: através do que ela olha, como desenha o modelo e o que mais ela mostra. As duas primeiras dizem a sua resposta, Perspectiva e Sombreado quando um modelo abre, então a vista pode ser lida sem abrir nada. Um clique em uma placa abre o menu dela. Tudo nos três diz respeito à imagem, e nada neles muda o modelo.",
@@ -117,6 +122,7 @@
 
   "h.hand": "Configurar o mouse",
   "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}} tem três configurações: {{UI:mouse.right}}, {{UI:mouse.left}} e {{UI:mouse.custom}}. Com a mão esquerda, os dois botões trocam de lugar tanto nos painéis quanto na vista: o direito clica e seleciona, e o esquerdo abre menus e orbita. {{UI:mouse.custom}} separa os dois. Em {{UI:mouse.panels}}, escolhe-se um botão para {{UI:mouse.panels.click}}, {{UI:mouse.panels.menu}} e {{UI:mouse.panels.pan}}; em {{UI:mouse.view}}, um para {{UI:mouse.view.select}}, {{UI:mouse.view.orbit}} e {{UI:mouse.view.pan}}. Assim os botões da vista podem ser trocados enquanto os painéis mantêm os seus. Cada um tem seu próprio {{UI:mouse.zoom}}, e em {{UI:mouse.side}} os botões Voltar e Avançar podem executar qualquer comando, como sua tecla o executaria. O restante deste guia nomeia os botões como uma mão direita os segura.",
+  "hand.p2": "{{UI:mouse.view.drag}}, em {{UI:mouse.view}} em todas as configurações, diz o que um arrasto do botão de orbitar faz: {{UI:mouse.view.drag.orbit}}, ou {{UI:mouse.view.drag.look}}, em que a vista gira no lugar, como uma câmera em primeira pessoa olha ao redor. Segurar <kbd>Alt</kbd> durante o arrasto faz o outro.",
 
   "h.switch": "Trocar de ferramenta e de nível",
   "switch.p1": "O botão Avançar do mouse mostra uma fileira de quadrados no meio da vista, com as ferramentas do espaço de trabalho: {{UI:edit.move}}, {{UI:edit.rotate}} e {{UI:edit.scale}} em {{UI:ribbon.mode.nodes}}, {{UI:ribbon.mode.animations}}, {{UI:ribbon.mode.mesh}} e {{UI:ribbon.mode.physics}}, e as próprias de cada um em {{UI:ribbon.mode.skin}}, {{UI:ribbon.mode.uv}} e {{UI:ribbon.mode.normals}}. O botão Voltar mostra os níveis do mesmo jeito: em {{UI:ribbon.mode.mesh}}, de {{UI:edit.mesh.level.mesh}} a {{UI:edit.mesh.level.polygon}}, e nos outros o que um clique escolhe. {{UI:ribbon.mode.nodes}} e {{UI:ribbon.mode.animations}}, que não têm níveis, mostram no lugar o {{UI:edit.space}} do gizmo: {{UI:edit.space.local}}, {{UI:edit.space.parent}}, {{UI:edit.space.world}} ou {{UI:edit.space.view}}. Enquanto você segura o botão, a roda do mouse ou o ponteiro percorrem a fileira, e soltá-lo pega o quadrado aceso. Se você apertar e soltar logo, a fileira fica aberta para um clique, e um segundo aperto pega o quadrado seguinte. Os dois são os comandos {{UI:hotkey.switch_tool}} e {{UI:hotkey.switch_level}}: {{UI:mouse.side}} pode pôr outros nos dois botões, e {{UI:menu.preferences.hotkeys}} pode dar teclas a eles.",

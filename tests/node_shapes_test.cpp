@@ -1746,3 +1746,144 @@ TEST_CASE("a node hovered by its body stays hovered, frame after frame") {
     CHECK(hover(root, view, onGizmo) == std::vector<u32>(4, 2u));
     CHECK(hover(root, view, onTip) == std::vector<u32>(4, 5u));
 }
+
+// ---- Solid bones (EDIT_MODE_RIGGING_DESIGN.md §9) -----------------------------
+
+namespace {
+
+Vector3f Centroid(const std::vector<renderer::OverlayVertex>& faces, usize at) {
+    return (faces[at].position + faces[at + 1].position + faces[at + 2].position) / 3.0f;
+}
+
+} // namespace
+
+TEST_CASE("solid bones fill their bodies and joints, lit from the eye, and keep the rest in lines", "[solid]") {
+    // The root's body runs up to the bone, and each joint is a diamond.
+    const wem::NodeTree tree = BuildTree();
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {0, 1});
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.pixel = 0.01f;
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    view.depth = edit::SkeletonDepth::Occlude;
+    edit::CameraShapeContext cameras;
+    cameras.eye = Vector3f{0, -40, 5};
+
+    renderer::SceneOverlay wire;
+    std::vector<edit::NodeBodyEdge> wireEdges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, wire, &wireEdges, cameras);
+    CHECK(wire.Strokes(renderer::OverlayDepth::Front).empty());
+
+    view.solidBones = true;
+    renderer::SceneOverlay solid;
+    std::vector<edit::NodeBodyEdge> solidEdges;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, solid, &solidEdges, cameras);
+    const std::vector<renderer::OverlayVertex>& faces = solid.Strokes(renderer::OverlayDepth::Front);
+    REQUIRE_FALSE(faces.empty());
+    CHECK(faces.size() % 3 == 0);
+    CHECK(solid.Strokes(renderer::OverlayDepth::Always).empty());
+    // Clicked as it was: the hit area is the link test's, not the faces.
+    CHECK(solidEdges.size() == wireEdges.size());
+
+    // No face turned away from the eye: the body hides it. Every body here
+    // stands on the z axis, so a face's way out is from the axis to its middle.
+    for (usize i = 0; i + 2 < faces.size(); i += 3) {
+        const Vector3f middle = Centroid(faces, i);
+        const Vector3f out = middle - Vector3f{0, 0, middle.z};
+        if (out.length_squared() > 1e-6f)
+            CHECK(out.dot(*cameras.eye - middle) > 0.0f);
+    }
+    // Shaded, never brighter than its ink and never darker than its floor:
+    // faces that meet the eye differently are drawn differently.
+    const u32 ink = edit::NodeKindColorRgba(tree.nodes[0]);
+    const f32 red = static_cast<f32>(ink & 0xFFu) / 255.0f;
+    f32 darkest = 1.0f, brightest = 0.0f;
+    for (const renderer::OverlayVertex& v : faces) {
+        CHECK(v.color.x <= red + 1e-4f);
+        CHECK(v.color.x >= red * 0.42f - 1e-4f);
+        darkest = std::min(darkest, v.color.x);
+        brightest = std::max(brightest, v.color.x);
+    }
+    CHECK(brightest > darkest + 0.05f);
+
+    // The edges stand over the faces, lifted toward the eye, darker.
+    REQUIRE_FALSE(solid.Occluded().empty());
+    for (const renderer::OverlayVertex& v : solid.Occluded()) {
+        CHECK(v.color.x < red * 0.5f);
+        bool lifted = false;
+        for (const renderer::OverlayVertex& corner : faces) {
+            const Vector3f up = corner.position + (*cameras.eye - corner.position).normalized() * 0.015f;
+            lifted = lifted || (v.position - up).length() < 1e-4f;
+        }
+        CHECK(lifted);
+    }
+
+    // With no eye every face is drawn: the body's eight and each joint's eight.
+    renderer::SceneOverlay blind;
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.pixel = 0.0f;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, blind);
+    CHECK(blind.Strokes(renderer::OverlayDepth::Front).size() == 3u * 24u);
+    CHECK(faces.size() < 3u * 24u);
+
+    // A selection repaints the faces in its own hue.
+    edit::NodeSelection both;
+    both.SetAll({0, 1});
+    renderer::SceneOverlay picked;
+    edit::BuildNodeShapes(tree, frames, both, wem::kInvalidNode, view, picked);
+    const u32 sel = edit::SelectedRgba();
+    const Vector3f want{static_cast<f32>(sel & 0xFFu), static_cast<f32>((sel >> 8) & 0xFFu),
+                        static_cast<f32>((sel >> 16) & 0xFFu)};
+    for (const renderer::OverlayVertex& v : picked.Strokes(renderer::OverlayDepth::Front)) {
+        const f32 share = v.color.x * 255.0f / want.x;
+        CHECK(v.color.y * 255.0f == Catch::Approx(want.y * share).margin(0.5f));
+        CHECK(v.color.z * 255.0f == Catch::Approx(want.z * share).margin(0.5f));
+    }
+}
+
+TEST_CASE("under X-Ray the solid bodies go down far to near, their edges over them", "[solid]") {
+    const wem::NodeTree tree = BuildTree();
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {0, 1});
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.pixel = 0.01f;
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    view.solidBones = true;
+    view.depth = edit::SkeletonDepth::Always;
+    edit::CameraShapeContext cameras;
+    cameras.eye = Vector3f{0, 0, 40}; // above: the joint at 0 is the farthest
+
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr, cameras);
+    const std::vector<renderer::OverlayVertex>& list = overlay.Strokes(renderer::OverlayDepth::Always);
+    REQUIRE(list.size() >= 6);
+    CHECK(overlay.Strokes(renderer::OverlayDepth::Front).empty());
+    CHECK(Centroid(list, 0).z < 1.0f);
+    CHECK(Centroid(list, list.size() - 3).z > 9.0f);
+    // Nothing is hidden to ghost.
+    CHECK(overlay.Behind().empty());
+}
+
+TEST_CASE("under Ghost a solid bone's hidden half is its edges, faint", "[solid]") {
+    const wem::NodeTree tree = BuildTree();
+    std::vector<edit::NodeShapeFrame> frames = Only(tree, {0, 1});
+    for (edit::NodeShapeFrame& frame : frames)
+        frame.pixel = 0.01f;
+    edit::NodeSelection selection;
+    edit::NodeViewOptions view;
+    view.solidBones = true;
+    view.depth = edit::SkeletonDepth::Ghost;
+    edit::CameraShapeContext cameras;
+    cameras.eye = Vector3f{0, -40, 5};
+
+    renderer::SceneOverlay overlay;
+    edit::BuildNodeShapes(tree, frames, selection, wem::kInvalidNode, view, overlay, nullptr, cameras);
+    REQUIRE_FALSE(overlay.Occluded().empty());
+    // One faint twin per edge, at the very place the edge was drawn.
+    REQUIRE(overlay.Behind().size() == overlay.Occluded().size());
+    for (usize i = 0; i < overlay.Behind().size(); ++i) {
+        CHECK((overlay.Behind()[i].position - overlay.Occluded()[i].position).length() < 1e-6f);
+        CHECK(overlay.Behind()[i].color.x < overlay.Occluded()[i].color.x + 1e-6f);
+    }
+    CHECK(overlay.Strokes(renderer::OverlayDepth::Behind).empty());
+}

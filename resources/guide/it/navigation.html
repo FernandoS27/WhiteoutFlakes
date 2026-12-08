@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">Volare</a>
 <a class="sec" href="navigation.html#frame">Inquadrare</a>
 <a class="sec" href="navigation.html#cube">Il Cubo di vista</a>
+<a class="sec" href="navigation.html#strip">I pulsanti di navigazione</a>
 <a class="sec" href="navigation.html#menu">La barra della vista</a>
 <a class="sec" href="navigation.html#cameras">Camere del modello</a>
 <a class="sec" href="navigation.html#trackpad">Sul trackpad di un Mac</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>Per</th><th>Fai così</th><th>Note</th></tr></thead>
     <tbody>
-      <tr><td>Orbitare</td><td>Trascina con il tasto destro.</td><td>La vista ruota attorno al suo bersaglio. Una pressione che si muove appena conta come un clic, quindi aprire il menu a ruota non sposta mai la vista.</td></tr>
+      <tr><td>Orbitare</td><td>Trascina con il tasto destro.</td><td>In un'area di lavoro della modalità Modifica la vista ruota attorno al centro di ciò che è selezionato, altrimenti attorno al modello, così non scivola mai di lato; un punto segna il centro mentre ruota. Una pressione che si muove appena conta come un clic, quindi aprire il menu a ruota non sposta mai la vista.</td></tr>
       <tr><td>Spostare la vista</td><td>Trascina con il tasto centrale. In modalità Anteprima il tasto sinistro fa lo stesso.</td><td>Ciò che era sotto il puntatore resta sotto di esso. In modalità Modifica il tasto sinistro appartiene all'area di lavoro, e tenendo premuto <kbd>Alt</kbd> un trascinamento con il sinistro torna a spostare la vista.</td></tr>
       <tr><td>Zoom</td><td>Fai girare la rotellina.</td><td>Verso ciò che si trova sotto il puntatore, non verso il centro della vista. Alla distanza minima la camera non si ferma: prosegue attraverso il bersaglio.</td></tr>
       <tr><td>Volare</td><td>Tieni premuto il tasto destro e premi i tasti di volo.</td><td>Vedi sotto.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">Inquadrare</h2>
 <p><kbd>Z</kbd> punta la camera sul modello e la arretra finché non è tutto nella vista. Mantiene la direzione verso cui era rivolta la vista. In un'area di lavoro di modifica inquadra ciò che è selezionato e, senza nulla di selezionato, tutto ciò che l'area di lavoro modifica. È il modo per tornare indietro da qualsiasi vista che abbia perso il modello.</p>
 <p>L'Editor UV e le finestre delle curve sono viste a sé, e <kbd>F</kbd> inquadra ciò che contengono.</p>
+<p><kbd>Maiusc</kbd>+<kbd>Z</kbd> inquadra l'intero modello, qualunque cosa sia selezionata. L'inquadratura e un clic sul cubo fanno scivolare la vista al suo nuovo posto in un quarto di secondo invece di farla saltare, e qualsiasi movimento del mouse ferma lo scivolamento dov'è.</p>
 
 <h2 id="cube">Il Cubo di vista</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>Il cubo nell'angolo in alto a destra della vista ruota con la camera, quindi le facce che si vedono sono i lati del modello che la vista sta guardando. Nel tema di colori predefinito ogni faccia porta il colore dell'asse lungo cui guarda. Un clic su una faccia gira la vista a guardare dritto quel lato del modello: Front, Back, Left, Right, Top o Bottom.</p>
-    <p>Home riporta la camera a una vista di tre quarti del centro della griglia, da una distanza fissa. Va bene per un modello grande come un'unità di Warcraft III; per uno molto più grande o più piccolo, <kbd>Z</kbd> è il modo migliore per tornare. Il cubo è nascosto mentre la vista guarda attraverso una delle camere proprie del modello, e <span class="ui">Cubo di vista</span> nel primo menu della barra della vista lo disattiva del tutto.</p>
+    <p>Home riporta la vista com'era all'apertura del modello: l'intero modello, inquadrato da una vista di tre quarti. Il cubo è nascosto mentre la vista guarda attraverso una delle camere proprie del modello, e <span class="ui">Cubo di vista</span> nel primo menu della barra della vista lo disattiva del tutto.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="La vista che guarda dritto il davanti del modello, con il cubo nell'angolo che mostra la sua faccia Front.">
   <figcaption>Dopo un clic sulla faccia Front del cubo.</figcaption>
 </figure>
+
+<h2 id="strip">I pulsanti di navigazione</h2>
+<p>Nelle aree di lavoro della modalità Modifica, sotto il cubo della vista pende una colonna di pulsanti; ognuno dice cosa fa quando il puntatore vi si posa. La modalità Anteprima non ne ha, per lasciare libera la vista.</p>
+<p>I primi tre orientano la vista: <span class="ui">Inquadra selezione</span> e <span class="ui">Inquadra tutto</span>, come i loro tasti, e Reimposta vista, come il Home del cubo. I tre successivi la muovono trascinando sul pulsante stesso, per una mano senza pulsante centrale o con una penna: orbitare, spostare la vista e zoom, in su per avvicinarsi.</p>
+<p>Gli ultimi due sono interruttori. Orbita attorno alla selezione, attivo all'inizio, fa ruotare l'orbita attorno al centro di ciò che è selezionato; disattivo, ruota attorno al modello qualunque cosa sia selezionata. L'ultimo mostra la proiezione della vista, prospettica o ortogonale, e un clic la cambia, come il primo menu della barra della vista.</p>
 
 <h2 id="menu">La barra della vista</h2>
 <p>Nell'angolo in alto a sinistra della vista ci sono tre targhette, una per ogni cosa che si chiede a una vista: da dove guarda, come disegna il modello e che cos'altro mostra. Le prime due dicono la loro risposta, Prospettiva e Ombreggiato quando un modello si apre, così la vista si può leggere senza aprire nulla. Un clic su una targhetta ne apre il menu. Tutto ciò che c'è nei tre riguarda l'immagine, e niente in essi cambia il modello.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">Impostare il mouse</h2>
 <p><span class="ui">Preferenze</span> ▸ <span class="ui">Mouse</span> offre tre impostazioni: <span class="ui">Mano destra</span>, <span class="ui">Mano sinistra</span> e <span class="ui">Personalizzato</span>. Con la mano sinistra i due tasti si scambiano di posto sia nei pannelli sia nella vista: il destro fa clic e seleziona, e il sinistro apre i menu e orbita. <span class="ui">Personalizzato</span> separa le due cose. In <span class="ui">Pannelli e menu</span> si sceglie un tasto per <span class="ui">Clic</span>, <span class="ui">Apri un menu</span> e <span class="ui">Sposta</span>; in <span class="ui">Vista</span>, uno per <span class="ui">Seleziona</span>, <span class="ui">Orbita</span> e <span class="ui">Sposta</span>. Così i tasti della vista si possono scambiare mentre i pannelli tengono i loro. Ciascuno ha il proprio <span class="ui">Zoom</span>, e in <span class="ui">Tasti laterali</span> i tasti Indietro e Avanti possono eseguire qualsiasi comando, come farebbe il suo tasto. Il resto di questa guida nomina i tasti come li tiene una mano destra.</p>
+<p><span class="ui">Trascinamento di Orbita</span>, sotto <span class="ui">Vista</span> in ogni configurazione, dice cosa fa un trascinamento del pulsante di orbita: <span class="ui">Orbita</span>, oppure <span class="ui">Si guarda intorno</span>, dove la vista ruota sul posto, come si guarda intorno una telecamera in prima persona. Tenere premuto <kbd>Alt</kbd> durante il trascinamento fa l'altra cosa.</p>
 
 <h2 id="switch">Cambiare strumento e livello</h2>
 <p>Il tasto Avanti del mouse mostra al centro della vista una fila di riquadri con gli strumenti dell'area di lavoro: <span class="ui">Sposta</span>, <span class="ui">Ruota</span> e <span class="ui">Scala</span> in <span class="ui">Nodi</span>, <span class="ui">Animazioni</span>, <span class="ui">Mesh</span> e <span class="ui">Fisica</span>, e quelli propri di ciascuna in <span class="ui">Pelle</span>, <span class="ui">UV</span> e <span class="ui">Normali</span>. Il tasto Indietro mostra allo stesso modo i livelli: in <span class="ui">Mesh</span>, da <span class="ui">Mesh</span> a <span class="ui">Poligono</span>, e altrove ciò che un clic sceglie. <span class="ui">Nodi</span> e <span class="ui">Animazioni</span>, che non hanno livelli, mostrano invece lo <span class="ui">Spazio</span> del gizmo: <span class="ui">Locale</span>, <span class="ui">Genitore</span>, <span class="ui">Mondo</span> o <span class="ui">Vista</span>. Finché tieni premuto il tasto, la rotellina o il puntatore scorrono la fila, e rilasciandolo prendi il riquadro acceso. Se lo premi e lo rilasci subito, la fila resta aperta per un clic, e una seconda pressione prende il riquadro successivo. I due sono i comandi <span class="ui">Cambia strumento</span> e <span class="ui">Cambia livello o spazio</span>: <span class="ui">Tasti laterali</span> può mettere altri comandi sui due tasti, e <span class="ui">Scorciatoie da tastiera</span> può assegnare loro dei tasti.</p>

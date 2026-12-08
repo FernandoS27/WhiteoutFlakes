@@ -13,7 +13,7 @@ The camera looks at a target and circles it. When a model opens, the target is t
 
 | To | Do this | Notes |
 |---|---|---|
-| Orbit | Drag with the right button. | The view turns about its target. A press that barely moves counts as a click, so opening the wheel menu never nudges the view. |
+| Orbit | Drag with the right button. | In an editing workspace the view turns about the middle of what is selected, and otherwise about the model, so it never swings off to one side; a dot marks the point while it turns. A press that barely moves counts as a click, so opening the wheel menu never nudges the view. |
 | Pan | Drag with the middle button. In Preview mode, the left button does the same. | What was under the pointer stays under it. In Edit Mode the left button belongs to the workspace, and holding <kbd>Alt</kbd> makes a left drag pan again. |
 | Zoom | Roll the wheel. | Toward whatever is under the pointer, not toward the middle of the view. At its closest the camera does not stop: it carries on through the target. |
 | Fly | Hold the right button and press the fly keys. | See below. |
@@ -42,6 +42,8 @@ The speed follows the distance to the target, so a small model is not overshot a
 
 The UV Editor and the curve windows are views of their own, and <kbd>F</kbd> frames what is in them.
 
+<kbd>Shift</kbd>+<kbd>Z</kbd> frames the whole model whatever is selected. Framing and a click on the cube glide the view to its new place in a quarter of a second rather than jumping, and any move of the mouse stops the glide where it is.
+
 <a id="cube"></a>
 ## The View Cube
 
@@ -49,11 +51,20 @@ The UV Editor and the curve windows are views of their own, and <kbd>F</kbd> fra
 
 The cube in the view's top right corner turns with the camera, so the faces that show are the sides of the model the view is looking at. In the default colour theme each face wears the colour of the axis it looks along. A click on a face turns the view to look straight at that side of the model: Front, Back, Left, Right, Top or Bottom.
 
-Home resets the camera to a three-quarter view of the middle of the grid, from a fixed distance. That suits a model the size of a Warcraft III unit; for one much larger or smaller, <kbd>Z</kbd> is the better way back. The cube is hidden while the view looks through one of the model's own cameras, and *View Cube* in the view bar's first menu turns it off altogether.
+Home puts the view back as the model opened: the whole model, framed from a three-quarter view. The cube is hidden while the view looks through one of the model's own cameras, and *View Cube* in the view bar's first menu turns it off altogether.
 
 ![The view looking straight at the front of the model, with the cube in the corner showing its Front face.](../../resources/guide/img/view-front.webp)
 
 After a click on the cube's Front face.
+
+<a id="strip"></a>
+## The navigation buttons
+
+In the editing workspaces a column of buttons hangs under the View Cube, each naming what it does when the pointer rests on it. Preview mode has none, to keep its view clear.
+
+The first three point the view: *Frame Selection* and *Frame All*, as their keys do, and Reset View, as the cube's Home does. The next three move it by a drag on the button itself, for a hand with no middle button or a pen: orbit, pan, and zoom, up for nearer.
+
+The last two are switches. Orbit Around Selection, on at first, makes an orbit turn about the middle of what is selected; off, it turns about the model whatever is selected. The last shows the view's projection, perspective or orthographic, and a click changes it, as the view bar's first menu does.
 
 <a id="menu"></a>
 ## The view bar
@@ -155,6 +166,8 @@ A trackpad has no buttons to hold, so on a Mac two fingers orbit, two fingers wi
 ## Setting up the mouse
 
 *Preferences* ▸ *Mouse* has three setups: *Right hand*, *Left hand* and *Custom*. With the left hand, the two buttons trade places on the panels and in the viewport alike: the right one clicks and selects, and the left one opens menus and orbits. *Custom* sets the two apart. Under *Panels and menus*, a button is picked for *Click*, *Open a menu* and *Pan*; under *Viewport*, one for *Select*, *Orbit* and *Pan*. So the viewport's buttons can be traded while the panels keep theirs. Each has its own *Zoom*, and under *Side buttons* the back and forward buttons can run any command, as its key would. The rest of this guide names the buttons as a right hand holds them.
+
+*Orbit drag*, under *Viewport* in every setup, says what a drag of the orbit button does: *Orbits*, or *Looks around*, where the view turns where it stands, as a first-person camera looks around. Holding <kbd>Alt</kbd> during the drag does the other.
 
 <a id="switch"></a>
 ## Switching tools and levels

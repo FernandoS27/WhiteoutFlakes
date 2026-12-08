@@ -30,6 +30,7 @@ public:
     SkinWorkspace(UiContext& ctx, NodeOverlay& nodeOverlay);
 
     bool Keys(const ShortcutFrame& keys) override;
+    bool SelectionBounds(ui::WorldBox& box) override;
     /// Tool, Selection, Weights and Generate (skin_ribbon.cpp).
     void Ribbon(UiFrame& frame) override;
     /// The panel, then the pose strip.

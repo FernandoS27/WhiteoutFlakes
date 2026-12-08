@@ -66,6 +66,7 @@ enum class ViewRow : u8 {
     BindPose, ///< An explicit rig's shipped bind, beside its rest.
     Bones, ///< Skin's own: the one kind it draws.
     Depth,
+    SolidBones, ///< Bones as shaded solids instead of lines.
     HiddenMeshes,
     Points,
     Stretch,

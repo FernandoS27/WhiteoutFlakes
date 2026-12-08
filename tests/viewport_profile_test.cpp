@@ -130,10 +130,11 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // Auto Animate Camera in Animations; since EDIT_MODE_ANIMATION_NEXT_PLAN.md
     // P5 its six posing aids (trail, ghosts 0 to 4, their spacing of four and
     // style of three, pips, ring); since the user's ask of 2026-12-03 Camera
-    // Sensitivity's four sliders and Reset everywhere.
+    // Sensitivity's four sliders and Reset everywhere; since the user's ask of
+    // 2026-12-07 Solid Bones in Nodes and Animations.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 42);
-    CHECK(rows(Workspace::Nodes) == 30);
+    CHECK(rows(Workspace::Nodes) == 31);
     CHECK(rows(Workspace::Mesh) == 24);
     CHECK(rows(Workspace::Uv) == 18);
     CHECK(rows(Workspace::Normals) == 23);
@@ -141,7 +142,7 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     CHECK(rows(Workspace::Physics) == 21);
     CHECK(rows(Workspace::Materials) == 33);
     CHECK(rows(Workspace::Effects) == 31);
-    CHECK(rows(Workspace::Animations) == 48);
+    CHECK(rows(Workspace::Animations) == 49);
     CHECK(rows(Workspace::Profiles) == 33);
     CHECK(rows(Workspace::Workshop) == 20);
     // A legacy model's Debug View is one row shorter (§5.4).
@@ -526,8 +527,11 @@ TEST_CASE("Skin draws its own rig, and the node view Nodes and Animations share 
     CHECK(!rig.showHelpers);
     CHECK(!rig.showAttachments);
     CHECK(!rig.showCollision);
-    // Emphasis stays the shared view's.
+    // Emphasis stays the shared view's; its bones are lines, as it offers
+    // no Solid Bones row.
     CHECK(rig.hierarchyRadius == 2);
+    session.View().solidBones = true;
+    CHECK(!edit::SkinRigView(session).solidBones);
     // And Nodes still has what it had.
     CHECK(session.View().showHelpers);
     CHECK(!session.View().showBones);

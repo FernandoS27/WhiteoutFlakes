@@ -2,12 +2,15 @@
 
 #include "ui/workspaces/skin/skin_workspace.h"
 
+#include "app/viewer_app.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/skin_bone_tree.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_state.h"
 #include "ui/hotkeys.h"
 #include "ui/shortcut_frame.h"
+#include "ui/ui_layout.h"
 #include "ui/workspaces/skin/skin_overlay.h"
 
 #include <imgui.h>
@@ -209,6 +212,13 @@ bool SkinWorkspace::Keys(const ShortcutFrame& keys) {
         }
     }
     return false;
+}
+
+bool SkinWorkspace::SelectionBounds(ui::WorldBox& box) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->SkinPicks().Empty())
+        return false;
+    return ui::MeasureFrame(box, [this] { overlay_.FrameSelection(); });
 }
 
 } // namespace whiteout::flakes

@@ -252,6 +252,15 @@ enum class Icon {
     BooleanUnion,     ///< Both rings solid.
     BooleanIntersect, ///< The lens where they overlap.
     BooleanSubtract,  ///< The first ring with the second bitten out of it.
+    // The navigation strip under the view cube, likewise. Frame All is Extents.
+    FrameSelected, ///< Extents' brackets round a diamond: frame the selection.
+    Home,          ///< A house: the view put back.
+    Orbit,         ///< A path round a point, a head on it.
+    OrbitSelected, ///< The same path round a diamond: orbit the selection.
+    Pan,           ///< An open hand.
+    Zoom,          ///< A magnifier.
+    Perspective,   ///< A floor whose sides meet beyond it.
+    Orthographic,  ///< The same floor, its sides parallel.
 };
 
 } // namespace whiteout::flakes::ui

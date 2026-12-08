@@ -3036,6 +3036,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Help ▸ Guide: the staged guide's page for what the window shows.
     tools/editor/ui/help_guide.cpp
     tools/editor/ui/viewport_menu.cpp
+    # Frame All, Reset View, the orbit's pivot and the strip under the cube.
+    tools/editor/ui/view_navigation.cpp
     tools/editor/ui/workspaces/animations/auto_camera.cpp
     tools/editor/ui/ribbon.cpp
     tools/editor/ui/ribbon_kit.cpp
@@ -3283,6 +3285,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/common/icons/draw_icon.cpp
     tools/common/icons/general.cpp
     tools/common/icons/mesh.cpp
+    tools/common/icons/navigation.cpp
     tools/common/icons/physics.cpp
     tools/common/icons/profiles.cpp
     tools/common/icons/skin.cpp

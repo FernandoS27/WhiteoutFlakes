@@ -15,7 +15,7 @@
   "th.note": "備註",
   "g.orbit": "環繞",
   "g.orbit.do": "以右鍵拖曳。",
-  "g.orbit.note": "檢視繞著目標轉動。按下後幾乎沒有移動就算是按一下，所以開啟輪盤選單絕不會讓檢視偏移。",
+  "g.orbit.note": "在編輯模式的工作區裡，檢視繞著選取內容的中心轉動，否則繞著模型轉動，所以絕不會甩到一邊；轉動時有一個點標出中心。按下後幾乎沒有移動就算是按一下，所以開啟輪盤選單絕不會讓檢視偏移。",
   "g.pan": "平移",
   "g.pan.do": "以中鍵拖曳。在預覽模式下，左鍵也一樣。",
   "g.pan.note": "原本在指標下的東西會一直留在指標下。在編輯模式下左鍵屬於工作區，按住 <kbd>Alt</kbd> 可讓左鍵拖曳恢復為平移。",
@@ -42,13 +42,18 @@
   "h.frame": "框顯",
   "frame.p1": "{{KEY:frame}} 讓攝影機對準模型，並往後拉，直到整個模型都在檢視裡。它保持檢視原本的朝向。在編輯工作區中，它框顯選取的東西；沒有選取任何東西時，則框顯該工作區所編輯的一切。不管檢視跑到哪裡、看不到模型了，都可以靠它回來。",
   "frame.p2": "UV 編輯器和各個曲線視窗是獨立的檢視，{{KEY:frame_window}} 框顯其中的內容。",
+  "frame.p3": "{{KEY:frame_all}} 會框顯整個模型，不論選取了什麼。框顯和按一下方塊時，檢視會在四分之一秒內滑到新位置，而不是跳過去；滑鼠的任何移動都會讓滑動停在原處。",
 
   "h.cube": "視角方塊",
   "alt.cube": "視角方塊：一個小方塊，各面上寫著 Top、Left 和 Front，上方有一顆 Home 按鈕。",
   "cube.p1": "檢視右上角的方塊隨著攝影機轉動，所以露出來的那幾面，就是檢視正在看的模型的那幾側。在預設的配色主題中，每一面都帶著它所朝向的軸的顏色。在某一面上按一下，檢視就會轉成正對模型的那一側：Front（前）、Back（後）、Left（左）、Right（右）、Top（上）或 Bottom（下）。",
-  "cube.p2": "Home 會把攝影機重設為從固定距離、以四分之三側的視角看著格線中央。這適合 Warcraft III 單位那種大小的模型；模型大得多或小得多時，用 {{KEY:frame}} 回來更好。檢視透過模型自己的攝影機觀看時，方塊會隱藏；檢視列第一個選單裡的{{UI:menu.view.viewcube}}可以把它完全關掉。",
+  "cube.p2": "Home 會把檢視恢復成模型開啟時的樣子：從四分之三側的視角框顯整個模型。檢視透過模型自己的攝影機觀看時，方塊會隱藏；檢視列第一個選單裡的{{UI:menu.view.viewcube}}可以把它完全關掉。",
   "alt.front": "檢視正對著模型的正面，角落的方塊露出它的 Front 面。",
   "fig.front": "在方塊的 Front 面上按一下之後。",
+  "h.strip": "導覽按鈕",
+  "strip.p1": "在編輯模式的工作區裡，檢視方塊下方掛著一列按鈕；指標停在按鈕上時，它會說明自己的作用。預覽模式沒有這些按鈕，好讓檢視保持清爽。",
+  "strip.p2": "前三個用來對準檢視：{{UI:hotkey.frame}} 和 {{UI:hotkey.frame_all}}，與它們的按鍵相同；以及重設檢視，與方塊的 Home 相同。接下來三個在按鈕本身上拖曳來移動檢視，適合沒有中鍵的滑鼠或手寫筆：環繞、平移和縮放，向上拖曳拉近。",
+  "strip.p3": "最後兩個是開關。繞選取項目環繞預設開啟，讓環繞繞著選取內容的中心轉動；關閉時，不論選取了什麼都繞著模型轉動。最後一個顯示檢視的投影，透視或正交，按一下即可切換，與檢視列第一個選單相同。",
 
   "h.menu": "檢視列",
   "menu.p1": "檢視的左上角有三塊標牌，各自對應問檢視的一個問題：它透過什麼觀看、如何繪製模型，以及還顯示什麼。前兩塊把答案寫在上面，模型剛開啟時是「透視」和「著色」，所以不必開啟任何東西就能看出檢視的狀態。在標牌上按一下會開啟它的選單。這三個選單裡的一切都只關乎畫面，沒有一樣會改變模型。",
@@ -117,6 +122,7 @@
 
   "h.hand": "設定滑鼠",
   "hand.p1": "{{UI:menu.preferences}} ▸ {{UI:menu.preferences.mouse}}裡有三種設定：{{UI:mouse.right}}、{{UI:mouse.left}}和{{UI:mouse.custom}}。選左手時，兩顆按鍵在面板和檢視中都互換：右鍵用來點按和選取，左鍵用來開啟選單和環繞。{{UI:mouse.custom}}把兩者分開：在{{UI:mouse.panels}}下為{{UI:mouse.panels.click}}、{{UI:mouse.panels.menu}}和{{UI:mouse.panels.pan}}各選一顆按鍵，在{{UI:mouse.view}}下為{{UI:mouse.view.select}}、{{UI:mouse.view.orbit}}和{{UI:mouse.view.pan}}各選一顆按鍵。這樣可以只互換檢視的按鍵，面板保留自己的按鍵。兩邊各有自己的{{UI:mouse.zoom}}方向；在{{UI:mouse.side}}下，返回鍵和前進鍵可以執行任何命令，就像按它的快速鍵一樣。本指南其餘部分都依右手握滑鼠的方式稱呼按鍵。",
+  "hand.p2": "{{UI:mouse.view}} 下的 {{UI:mouse.view.drag}} 在每種設定裡都決定用環繞鍵拖曳時做什麼：{{UI:mouse.view.drag.orbit}}，或 {{UI:mouse.view.drag.look}}，也就是檢視在原地轉動，像第一人稱攝影機那樣環視。拖曳時按住 <kbd>Alt</kbd> 則做另一種。",
 
   "h.switch": "切換工具與層級",
   "switch.p1": "滑鼠的前進鍵會在檢視的中間顯示一排方塊，裡面是工作區的工具：在{{UI:ribbon.mode.nodes}}、{{UI:ribbon.mode.animations}}、{{UI:ribbon.mode.mesh}}與{{UI:ribbon.mode.physics}}中是{{UI:edit.move}}、{{UI:edit.rotate}}與{{UI:edit.scale}}，在{{UI:ribbon.mode.skin}}、{{UI:ribbon.mode.uv}}與{{UI:ribbon.mode.normals}}中是各自的工具。返回鍵以同樣的方式顯示層級：在{{UI:ribbon.mode.mesh}}中從{{UI:edit.mesh.level.mesh}}到{{UI:edit.mesh.level.polygon}}，在其他工作區中是按一下所挑選的對象。{{UI:ribbon.mode.nodes}}與{{UI:ribbon.mode.animations}}沒有層級，這裡改為操控器的{{UI:edit.space}}：{{UI:edit.space.local}}、{{UI:edit.space.parent}}、{{UI:edit.space.world}}或{{UI:edit.space.view}}。按住按鍵時，滾輪或指標會沿著這一排移動，放開時選用亮起的方塊。如果按下後立刻放開，這一排會留著等你按一下，再按一次則選用下一個方塊。這兩個是命令{{UI:hotkey.switch_tool}}與{{UI:hotkey.switch_level}}：{{UI:mouse.side}}可以把別的命令放到這兩個鍵上，{{UI:menu.preferences.hotkeys}}可以為它們指定按鍵。",

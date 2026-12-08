@@ -6,7 +6,9 @@
 #include "edit/edit_session.h"
 #include "ui/hotkeys.h"
 #include "ui/services/node_keys.h"
+#include "ui/services/node_overlay.h"
 #include "ui/shortcut_frame.h"
+#include "ui/ui_layout.h"
 
 #include <imgui.h>
 
@@ -39,6 +41,13 @@ bool NodesWorkspace::Keys(const ShortcutFrame& keys) {
         return false;
     node_keys::ToolKeys(keys, ctx_);
     return node_keys::ViewKeys(keys, ctx_, nodeOverlay_, nodeList_);
+}
+
+bool NodesWorkspace::SelectionBounds(ui::WorldBox& box) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !session->Nodes() || session->Selection().Empty())
+        return false;
+    return ui::MeasureFrame(box, [this] { nodeOverlay_.FrameSelection(); });
 }
 
 } // namespace whiteout::flakes

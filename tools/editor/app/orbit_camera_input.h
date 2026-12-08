@@ -3,24 +3,36 @@
 // ============================================================================
 // Mouse and scroll input steering the active scene's orbital camera:
 //
-//     right drag   orbit — a right CLICK is the node wheel's, so the first
-//                  few pixels of a press are held back (EDIT_MODE_WHEEL_PLAN.md
-//                  §1, C3) and applied at once when it turns out to be a drag
+//     right drag   orbit, or look about the eye where Preferences ▸ Mouse
+//                  says so (mouse::ViewDrag); with Alt, the other. A right
+//                  CLICK is the node wheel's, so the first few pixels of a
+//                  press are held back (EDIT_MODE_WHEEL_PLAN.md §1, C3) and
+//                  applied at once when it turns out to be a drag. An orbit
+//                  turns about the pivot the host finds as it starts: the
+//                  selection's middle, or the model's depth in the middle of
+//                  the view, so it never swings round a point the zoom left
+//                  behind
 //     right held   the fly keys (hotkeys::kFly, WASD QE, Shift faster) move
 //                  the eye and the target together; once they have, the drag
 //                  turns the view about the eye instead of orbiting
 //     left drag    pan — unless an editor has claimed the button, and then it
 //                  is that editor's (selection, marquee, gizmo)
 //     middle drag  pan
-//     wheel        zoom toward the pointer; at the orbit's closest it carries
-//                  on through the target instead of stopping
+//     wheel        zoom toward the pointer, eased in over a few frames; at the
+//                  orbit's closest it carries on through the target instead
+//                  of stopping
 //
 // And a Mac's trackpad, which has no buttons to hold (the host raises these
 // there alone):
 //
-//     two fingers  orbit; with Shift pan, with Cmd zoom toward the pointer --
-//                  unless trackpad navigation is off, and then it is the wheel
+//     two fingers  the right drag's turn; with Shift pan, with Cmd zoom toward
+//                  the pointer -- unless trackpad navigation is off, and then
+//                  it is the wheel
 //     pinch        zoom toward the pointer
+//
+// The navigation strip's handles drive the same three moves from a drag on a
+// button, and a host that jumps the view (Frame, the cube) hands the jump here
+// to be eased: GlideFrom.
 //
 // Orbit is on the RIGHT button because the left one is the only button a
 // selection can be made with, and an editor that has to fight the camera for it
@@ -37,6 +49,10 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <functional>
+#include <memory>
+#include <optional>
+
 namespace whiteout::flakes::renderer {
 class Camera;
 class RenderService;
@@ -45,6 +61,15 @@ class RenderService;
 namespace whiteout::flakes {
 
 class PlaybackController;
+
+/// What an orbit turns about, as the host finds it when one starts.
+struct OrbitPivot {
+    Vector3f point{0.0f, 0.0f, 0.0f};
+    /// The selection's middle: the view swings round it wherever it is on the
+    /// screen. Else the model's, of which only the depth is taken: the target
+    /// moves to it along the middle of the view, and the view does not move.
+    bool selection = false;
+};
 
 /// How fast each gesture moves the view, as a factor on its own pace: View ▸
 /// Camera Sensitivity, one for every workspace. Orbit also turns the look
@@ -61,6 +86,7 @@ struct CameraSpeeds {
 class OrbitCameraInput {
 public:
     OrbitCameraInput(renderer::RenderService& service, const PlaybackController& playback);
+    ~OrbitCameraInput();
 
     /// @p button and @p action are GLFW's.
     void OnMouseButton(i32 button, i32 action, f64 x, f64 y);
@@ -83,9 +109,43 @@ public:
     const CameraSpeeds& Speeds() const {
         return speeds_;
     }
-    /// Once a frame, after the ImGui frame: the clip planes for the orbit's
-    /// distance, and the fly keys held with the right button, at a speed in
-    /// step with that distance, like pan and zoom.
+    /// Orbit Around Selection (the navigation strip): an orbit turns about the
+    /// selection's middle. One setting for every workspace, saved in `[Input]`.
+    void SetOrbitSelection(bool on) {
+        orbitSelection_ = on;
+    }
+    bool OrbitSelection() const {
+        return orbitSelection_;
+    }
+    /// Asked as an orbit starts: what it turns about, or nothing to keep the
+    /// target. Set once by the host. A camera steered in place of the
+    /// document's (SetViewCamera) keeps the target it has: Auto Camera keys it.
+    void SetPivotSource(std::function<std::optional<OrbitPivot>()> source) {
+        pivotSource_ = std::move(source);
+    }
+    /// The point the orbit under way turns about, for the host to mark.
+    std::optional<Vector3f> ActivePivot() const;
+
+    /// The navigation strip's drag handles: @p dx and @p dy are the pointer's
+    /// pixels this frame. An orbit finds its pivot on the drag's first frame
+    /// (@p started), as the right button's does.
+    enum class Handle : u8 { Orbit, Pan, Zoom };
+    void DragHandle(Handle handle, f32 dx, f32 dy, bool started);
+    void ReleaseHandle();
+
+    /// @p cam, the camera steered, has just been put at a new pose; ease it
+    /// there from @p before instead (Frame, Reset View, the cube's faces).
+    /// Any move of the view's own stops it where it is. A frame with no time
+    /// in it, the harness's, ends it at once.
+    void GlideFrom(renderer::Camera& cam, const renderer::Camera& before);
+    /// A glide under way, put where it ends: before its scene is closed or
+    /// another tab's is shown.
+    void SettleGlide();
+
+    /// Once a frame, after the ImGui frame: a glide's and the wheel's easing,
+    /// the clip planes for the orbit's distance, and the fly keys held with
+    /// the right button, at a speed in step with that distance, like pan and
+    /// zoom.
     void Update(f32 dt);
 
     /// The node editor owns the LEFT button this frame (EDIT_MODE_DESIGN.md
@@ -118,10 +178,20 @@ public:
     }
 
 private:
+    struct Glide;
+
     renderer::Camera& ViewCam();
     bool Locked() const;
+    /// Whether the wheel may zoom the view now.
+    bool Zoomable() const;
     /// Toward the pointer by @p notches of the wheel's.
     void Zoom(f64 notches);
+    /// The right drag's turn, by @p dx and @p dy pixels at the orbit's speed.
+    void Turn(renderer::Camera& cam, f32 dx, f32 dy);
+    /// An orbit's step about the pivot, found on the orbit's first.
+    void OrbitBy(renderer::Camera& cam, f32 dx, f32 dy);
+    void TakePivot(renderer::Camera& cam);
+    void StopGlide();
 
     renderer::RenderService& service_;
     const PlaybackController& playback_;
@@ -129,20 +199,33 @@ private:
     bool editorCapture_ = false;
     bool editorScroll_ = false;
     bool trackpadNavigation_ = true;
+    bool orbitSelection_ = true;
     CameraSpeeds speeds_;
+    std::function<std::optional<OrbitPivot>()> pivotSource_;
+    /// The orbit's pivot once taken: set for a selection's, empty for the
+    /// target's.
+    std::optional<Vector3f> pivot_;
+    bool pivotTaken_ = false;
+    /// What is orbiting now: the right drag, a handle, two fingers.
+    bool orbiting_ = false;
+    bool handleOrbit_ = false;
+    f32 trackpadIdle_ = 0.0f;
+    /// Wheel notches not yet zoomed by.
+    f64 zoomPending_ = 0.0;
+    std::unique_ptr<Glide> glide_;
     bool lmbDown_ = false;
     bool rmbDown_ = false;
     bool mmbDown_ = false;
     f64 lastMouseX_ = 0.0;
     f64 lastMouseY_ = 0.0;
     /// The right button's dead zone (EDIT_MODE_WHEEL_PLAN.md C3): what the
-    /// press has moved so far, and the rotation it is holding back until that
+    /// press has moved so far, and the turn it is holding back until that
     /// passes the same few pixels a quick right click is allowed to wander.
-    /// `Camera::Rotate` is a bare accumulation of the deltas, so holding them
-    /// and applying the sum is exactly equivalent to applying each.
+    /// A turn is a bare accumulation of the deltas, so holding them and
+    /// applying the sum is exactly equivalent to applying each.
     f64 rmbDragX_ = 0.0;
     f64 rmbDragY_ = 0.0;
-    bool rmbOrbiting_ = false;
+    bool rmbTurning_ = false;
     /// This right press has flown: the drag looks about the eye.
     bool rmbFlying_ = false;
 };

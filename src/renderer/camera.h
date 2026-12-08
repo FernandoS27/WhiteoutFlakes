@@ -126,6 +126,56 @@ public:
         target_ = {eye.x - distance_ * cosP * cosf(yaw_), eye.y - distance_ * cosP * sinf(yaw_),
                    eye.z - distance_ * sinf(pitch_)};
     }
+    /// Rotate's turn about @p pivot instead of the target: the eye and the
+    /// target swing round it together, so it holds still on the screen. The
+    /// eye keeps its place along the view's own axes as seen from the pivot.
+    void OrbitAboutBy(const Vector3f& pivot, f32 dx, f32 dy) {
+        Vector3f right, up, back;
+        Axes(right, up, back);
+        const Vector3f from = OrbitEye(distance_) - pivot;
+        const f32 r = from.dot(right), u = from.dot(up), b = from.dot(back);
+        RotateBy(dx, dy);
+        Axes(right, up, back);
+        const Vector3f eye = pivot + right * r + up * u + back * b;
+        target_ = eye - back * distance_;
+    }
+
+    /// Where the free orbit stands, apart from its lens and its limits.
+    struct OrbitPose {
+        Vector3f target{0.0f, 0.0f, 0.0f};
+        f32 yaw = 0.0f;
+        f32 pitch = 0.0f;
+        f32 distance = 0.0f;
+
+        bool operator==(const OrbitPose&) const = default;
+    };
+    OrbitPose GetOrbitPose() const {
+        return {target_, yaw_, pitch_, distance_};
+    }
+    void SetOrbitPose(const OrbitPose& pose) {
+        target_ = pose.target;
+        yaw_ = pose.yaw;
+        // As far as a pose can stand: an orthographic plan's straight down too.
+        pitch_ = std::clamp(pose.pitch, -kHalfTurnPitch, kHalfTurnPitch);
+        distance_ = std::clamp(pose.distance, minDistance_, maxDistance_);
+    }
+    /// @p t of the way from @p a to @p b: the yaw the short way round, and the
+    /// distance by ratio, so a long pull-back is not over in its first frames.
+    static OrbitPose BlendOrbitPose(const OrbitPose& a, const OrbitPose& b, f32 t) {
+        constexpr f32 kTurn = 6.28318531f;
+        f32 turn = std::fmod(b.yaw - a.yaw, kTurn);
+        if (turn > 0.5f * kTurn)
+            turn -= kTurn;
+        else if (turn < -0.5f * kTurn)
+            turn += kTurn;
+        OrbitPose out;
+        out.target = a.target + (b.target - a.target) * t;
+        out.yaw = a.yaw + turn * t;
+        out.pitch = a.pitch + (b.pitch - a.pitch) * t;
+        out.distance = a.distance > 0.0f && b.distance > 0.0f ? a.distance * std::pow(b.distance / a.distance, t)
+                                                              : a.distance + (b.distance - a.distance) * t;
+        return out;
+    }
 
     f32 GetPitch() const {
         return pitch_;
@@ -414,6 +464,15 @@ private:
         const f32 cosP = cosf(pitch_);
         return Vector3f(target_.x + distance * cosP * cosf(yaw_), target_.y + distance * cosP * sinf(yaw_),
                         target_.z + distance * sinf(pitch_));
+    }
+    /// The orbit's screen right and up, and back from the target to the eye:
+    /// PanBy's two and OrbitEye's one.
+    void Axes(Vector3f& right, Vector3f& up, Vector3f& back) const {
+        const f32 cosP = cosf(pitch_), sinP = sinf(pitch_);
+        const f32 cosY = cosf(yaw_), sinY = sinf(yaw_);
+        right = {-sinY, cosY, 0.0f};
+        up = {-sinP * cosY, -sinP * sinY, cosP};
+        back = {cosP * cosY, cosP * sinY, sinP};
     }
 
     // Clip x and y gain the jitter times w (row vectors: P * T).

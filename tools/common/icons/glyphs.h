@@ -93,4 +93,7 @@ void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
 // spaces.cpp
 void DrawSpace(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
 
+// navigation.cpp
+void DrawNavigation(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
+
 } // namespace whiteout::flakes::ui::glyphs

@@ -160,10 +160,11 @@ private:
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
-    /// How the selected bones or helpers are drawn (EDIT_MODE_RIGGING_DESIGN.md
-    /// §6, §8): the primary's record shown, each field written to every
-    /// selected node of its kind.
-    void BuildDisplay(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// How the selected nodes of @p kind, bones or helpers, are drawn
+    /// (EDIT_MODE_RIGGING_DESIGN.md §6, §8): @p node's record shown, or the
+    /// first's, a field the others do not share read as mixed, and each field
+    /// written to every one of them.
+    void BuildDisplay(edit::EditSession& session, edit::wem::NodeTree& tree, edit::wem::NodeKind kind, u32 node);
     /// The display gesture's entry, once nothing is held any more.
     void EndDisplayGesture(edit::EditSession& session, const edit::wem::NodeTree& tree);
     /// Which of the document's profiles hold the selected nodes
@@ -246,6 +247,10 @@ private:
     edit::DisplayRecords displayBefore_;
     bool displayGesture_ = false;
     u64 displaySession_ = 0;
+    /// The gradient's two colours, packed as `NodeDisplay::color`: blue at the
+    /// top of the hierarchy, green at its ends, until changed.
+    u32 gradientFrom_ = 0xFFFF8040u;
+    u32 gradientTo_ = 0xFF80E060u;
 
     // ---- A file being browsed for (node_payload_forms.cpp) ----
     /// The Browse buttons: a file from disk, relative to the model's folder,

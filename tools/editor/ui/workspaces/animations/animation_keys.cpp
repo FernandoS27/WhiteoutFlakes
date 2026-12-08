@@ -3,13 +3,17 @@
 
 #include "ui/workspaces/animations/animations_workspace.h"
 
+#include "app/viewer_app.h"
+#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/timeline_state.h"
 #include "edit/transform_options.h"
 #include "ui/hotkeys.h"
 #include "ui/services/animation_manager.h"
 #include "ui/services/node_keys.h"
+#include "ui/services/node_overlay.h"
 #include "ui/shortcut_frame.h"
+#include "ui/ui_layout.h"
 #include "ui/workspaces/animations/animation_timeline.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 
@@ -83,6 +87,13 @@ bool AnimationsWorkspace::Keys(const ShortcutFrame& keys) {
     node_keys::ToolKeys(keys, ctx_);
     TimelineKeys(keys);
     return node_keys::ViewKeys(keys, ctx_, nodeOverlay_, nodeList_);
+}
+
+bool AnimationsWorkspace::SelectionBounds(ui::WorldBox& box) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !session->Nodes() || session->Selection().Empty())
+        return false;
+    return ui::MeasureFrame(box, [this] { nodeOverlay_.FrameSelection(); });
 }
 
 } // namespace whiteout::flakes

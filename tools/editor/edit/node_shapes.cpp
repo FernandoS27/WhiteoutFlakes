@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -92,6 +93,20 @@ void PerpendicularBasis(const Vector3f& axis, Vector3f* u, Vector3f* v) {
     *v = ::whiteout::cross(axis, *u).normalized();
 }
 
+/// One body drawn solid (RIGGING §9): its shaded faces and, under X-Ray, the
+/// edges over them, kept whole so that where nothing writes depth the bodies
+/// can be laid down far to near.
+struct SolidBatch {
+    f32 distance = 0.0f;
+    std::vector<renderer::OverlayVertex> faces;
+    /// X-Ray's edges, laid after the faces as strokes: every hardware line goes
+    /// down before every triangle (scene_overlay.h), and the faces would cover it.
+    std::vector<std::pair<Vector3f, Vector3f>> edges;
+    Vector4f edgeColor{0, 0, 0, 1};
+    f32 edgeHalfWidth = 0.0f;
+    Vector3f eye{0, 0, 0};
+};
+
 struct Pen {
     renderer::SceneOverlay* out;
     Vector4f color;
@@ -109,6 +124,12 @@ struct Pen {
     f32 halfWidth = 0.0f;
     f32 halfWidthPx = 0.0f;
     Vector3f eye{0, 0, 0};
+    /// Where a bone's body and joint go when they are drawn solid; null draws
+    /// them in lines. The eye the faces are lit from and turned to, and the
+    /// world size of a pixel at the node, which the edges are lifted by.
+    std::vector<SolidBatch>* solids = nullptr;
+    std::optional<Vector3f> viewer;
+    f32 pixel = 0.0f;
 
     void Line(const Vector3f& a, const Vector3f& b) const {
         // The hardware line under a stroke too: the stroke's width is the
@@ -125,6 +146,126 @@ struct Pen {
         if (edges)
             edges->push_back({node, a, b, halfWidthPx});
     }
+};
+
+/// How dark a solid face turned edge-on to the eye is, as a share of its ink,
+/// and how dark its edges are: enough apart that a body reads as a shape in
+/// any colour, a selection's included.
+constexpr f32 kSolidAmbient = 0.42f;
+constexpr f32 kSolidEdge = 0.45f;
+/// How far a solid body's edges stand toward the eye, in pixels at the node:
+/// the faces go down after every line and would cover an edge at their depth.
+constexpr f32 kSolidEdgeLift = 1.5f;
+
+Vector3f UnitOr(const Vector3f& v, const Vector3f& fallback) {
+    const f32 length = v.length();
+    return length > 1e-12f ? v / length : fallback;
+}
+
+/// A convex body drawn solid (RIGGING §9): the faces toward the eye shaded by
+/// how squarely they face it, lit from the eye, and their edges over them in
+/// a darker ink. A face turned away is left out: the body hides it, and X-Ray,
+/// which writes no depth, would paint it over the front. With no eye every
+/// face is drawn, lit from above.
+class SolidBody {
+public:
+    SolidBody(const Pen& pen, std::span<const Vector3f> corners) : pen_(pen), corners_(corners) {
+        for (const Vector3f& corner : corners)
+            centre_ = centre_ + corner;
+        centre_ = centre_ / static_cast<f32>(std::max<usize>(corners.size(), 1));
+        batch_.distance = pen.viewer ? (centre_ - *pen.viewer).length() : 0.0f;
+        batch_.edgeColor = Vector4f{pen.color.x * kSolidEdge, pen.color.y * kSolidEdge, pen.color.z * kSolidEdge,
+                                    pen.color.w};
+        batch_.edgeHalfWidth = pen.viewer ? pen.pixel * 0.6f : 0.0f;
+        batch_.eye = pen.viewer.value_or(Vector3f{0, 0, 0});
+    }
+
+    /// A face, its corners by index around it, three or four: its edges are
+    /// drawn where it is seen.
+    void Face(std::initializer_list<u8> at) {
+        Fill(at, false);
+    }
+    /// A flat plate seen from either side (a fin): its outline is the
+    /// caller's, by `Edge`.
+    void Plate(std::initializer_list<u8> at) {
+        Fill(at, true);
+    }
+    void Edge(const Vector3f& a, const Vector3f& b) {
+        if (pen_.depth == renderer::OverlayDepth::Always) {
+            batch_.edges.emplace_back(a, b);
+            return;
+        }
+        const auto lift = [&](const Vector3f& p) {
+            if (!pen_.viewer || pen_.pixel <= 0.0f)
+                return p;
+            return p + UnitOr(*pen_.viewer - p, Vector3f{0, 0, 0}) * (pen_.pixel * kSolidEdgeLift);
+        };
+        const Vector3f from = lift(a);
+        const Vector3f to = lift(b);
+        pen_.out->AddLine(from, to, batch_.edgeColor, pen_.depth);
+        // The faint half where the mesh hides it, lifted as the edge is: at
+        // the very pixels the edge drew, `Behind` then fails (scene_overlay.h).
+        if (pen_.ghost)
+            pen_.out->AddLine(from, to, *pen_.ghost, renderer::OverlayDepth::Behind);
+    }
+    void Done() {
+        for (const auto& [a, b] : seen_)
+            Edge(corners_[a], corners_[b]);
+        if (!batch_.faces.empty() || !batch_.edges.empty())
+            pen_.solids->push_back(std::move(batch_));
+    }
+
+private:
+    void Fill(std::initializer_list<u8> at, bool plate) {
+        const u8* index = at.begin();
+        const usize count = std::min<usize>(at.size(), 4);
+        if (count < 3)
+            return;
+        Vector3f p[4];
+        Vector3f middle{0, 0, 0};
+        for (usize i = 0; i < count; ++i) {
+            p[i] = corners_[index[i]];
+            middle = middle + p[i];
+        }
+        middle = middle / static_cast<f32>(count);
+        Vector3f normal = count == 4 ? ::whiteout::cross(p[2] - p[0], p[3] - p[1])
+                                     : ::whiteout::cross(p[1] - p[0], p[2] - p[0]);
+        if (normal.length_squared() < 1e-24f)
+            return;
+        normal = normal.normalized();
+        // Outward, whichever way the corners were named.
+        if (!plate && normal.dot(middle - centre_) < 0.0f)
+            normal = normal * -1.0f;
+        const Vector3f light = pen_.viewer ? UnitOr(*pen_.viewer - middle, normal)
+                                           : Vector3f{0.267f, 0.535f, 0.802f};
+        f32 facing = normal.dot(light);
+        if (plate)
+            facing = std::abs(facing);
+        else if (pen_.viewer && facing <= 0.0f)
+            return;
+        const f32 shade = kSolidAmbient + (1.0f - kSolidAmbient) * std::clamp(facing, 0.0f, 1.0f);
+        const Vector4f color{pen_.color.x * shade, pen_.color.y * shade, pen_.color.z * shade, pen_.color.w};
+        for (usize i = 1; i + 1 < count; ++i) {
+            batch_.faces.push_back({p[0], color});
+            batch_.faces.push_back({p[i], color});
+            batch_.faces.push_back({p[i + 1], color});
+        }
+        if (plate)
+            return;
+        for (usize i = 0; i < count; ++i) {
+            const u8 a = std::min(index[i], index[(i + 1) % count]);
+            const u8 b = std::max(index[i], index[(i + 1) % count]);
+            if (std::find(seen_.begin(), seen_.end(), std::pair<u8, u8>{a, b}) == seen_.end())
+                seen_.emplace_back(a, b);
+        }
+    }
+
+    const Pen& pen_;
+    std::span<const Vector3f> corners_;
+    Vector3f centre_{0, 0, 0};
+    SolidBatch batch_;
+    /// Each edge of a face drawn, once.
+    std::vector<std::pair<u8, u8>> seen_;
 };
 
 /// The two directions a bone's body is squared against, across @p axis: its
@@ -165,6 +306,18 @@ void Octahedron(const Pen& pen, const BoneBody& body) {
     const Vector3f u = body.across * body.width;
     const Vector3f v = body.up * body.height;
     const Vector3f ring[4] = {mid + u, mid + v, mid - u, mid - v};
+    if (pen.solids) {
+        const Vector3f corners[6] = {body.from, body.to, ring[0], ring[1], ring[2], ring[3]};
+        SolidBody solid(pen, corners);
+        for (u8 i = 0; i < 4; ++i) {
+            const u8 a = static_cast<u8>(2 + i);
+            const u8 b = static_cast<u8>(2 + (i + 1) % 4);
+            solid.Face({0, a, b});
+            solid.Face({1, b, a});
+        }
+        solid.Done();
+        return;
+    }
     for (i32 i = 0; i < 4; ++i) {
         pen.Line(body.from, ring[i]);
         pen.Line(ring[i], body.to);
@@ -179,6 +332,30 @@ void BoneBox(const Pen& pen, const BoneBody& body, f32 taper) {
     const Vector3f u = body.across * body.width;
     const Vector3f v = body.up * body.height;
     const Vector3f root[4] = {body.from + u + v, body.from - u + v, body.from - u - v, body.from + u - v};
+    if (pen.solids) {
+        // A pyramid at a taper of one: its four tip corners are the one point.
+        Vector3f corners[8];
+        for (i32 i = 0; i < 4; ++i) {
+            corners[i] = root[i];
+            corners[4 + i] = body.to + (root[i] - body.from) * end;
+        }
+        const bool point = end < 1e-3f;
+        if (point)
+            corners[4] = body.to;
+        SolidBody solid(pen, std::span<const Vector3f>(corners, point ? 5 : 8));
+        solid.Face({0, 1, 2, 3});
+        if (!point)
+            solid.Face({4, 5, 6, 7});
+        for (u8 i = 0; i < 4; ++i) {
+            const u8 next = static_cast<u8>((i + 1) % 4);
+            if (point)
+                solid.Face({i, next, 4});
+            else
+                solid.Face({i, next, static_cast<u8>(4 + next), static_cast<u8>(4 + i)});
+        }
+        solid.Done();
+        return;
+    }
     for (i32 i = 0; i < 4; ++i)
         pen.Line(root[i], root[(i + 1) % 4]);
     if (end < 1e-3f) {
@@ -208,6 +385,20 @@ void BoneFins(const Pen& pen, const BoneBody& body, u8 fins, f32 size, Profile p
         Vector3f points[4];
         for (i32 i = 0; i < 4; ++i)
             points[i] = body.from + body.axis * (body.length * kAt[i]) + out * (profile(kAt[i], side) + size * kOut[i]);
+        if (pen.solids) {
+            // A plate from the body's surface out to the fin's edge.
+            Vector3f corners[6] = {points[0], points[1], points[2], points[3]};
+            for (i32 i = 1; i < 3; ++i)
+                corners[3 + i] = body.from + body.axis * (body.length * kAt[i]) + out * profile(kAt[i], side);
+            SolidBody solid(pen, corners);
+            solid.Plate({0, 1, 4});
+            solid.Plate({4, 1, 2, 5});
+            solid.Plate({5, 2, 3});
+            for (i32 i = 0; i < 3; ++i)
+                solid.Edge(points[i], points[i + 1]);
+            solid.Done();
+            return;
+        }
         for (i32 i = 0; i < 3; ++i)
             pen.Line(points[i], points[i + 1]);
     };
@@ -407,6 +598,16 @@ void Diamond(const Pen& pen, const Matrix44f& frame, f32 size) {
     const Vector3f y = AxisOf(frame, 1) * size;
     const Vector3f z = AxisOf(frame, 2) * size;
     const Vector3f tips[6] = {o + x, o + y, o - x, o - y, o + z, o - z};
+    if (pen.solids) {
+        SolidBody solid(pen, tips);
+        for (u8 i = 0; i < 4; ++i) {
+            const u8 next = static_cast<u8>((i + 1) % 4);
+            solid.Face({i, next, 4});
+            solid.Face({next, i, 5});
+        }
+        solid.Done();
+        return;
+    }
     // The twelve edges named once each. Walking the eight faces instead would
     // draw every edge twice, which is half a rig's vertices spent on nothing.
     constexpr i32 kEdges[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {0, 4}, {1, 4},
@@ -1335,6 +1536,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
     const bool always = view.depth == SkeletonDepth::Always;
     const renderer::OverlayDepth solid =
         always ? renderer::OverlayDepth::Always : renderer::OverlayDepth::Front;
+    // The bodies drawn solid, laid into the overlay once every node is built.
+    std::vector<SolidBatch> solids;
 
     // §5: a node the pointer lifted is handed to the picker as it stands
     // without the pointer, built again at its own tier and drawn nowhere.
@@ -1393,6 +1596,13 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         // POINTER lifted has its hit area from the pass above (§5).
         Pen body = pen;
         body.edges = here.pickEmphasis ? nullptr : edges;
+        // A bone's body and joint drawn solid (RIGGING §9); a link and every
+        // other mark stay lines. Its hit area is the link test's, as ever.
+        if (view.solidBones && node.kind == wem::NodeKind::Bone && !here.placement) {
+            pen.solids = &solids;
+            pen.viewer = cameras.eye;
+            pen.pixel = here.pixel;
+        }
         const f32 unit = std::max(here.unit, 1e-4f);
         // @p base for one part of a node that is picked in parts (a camera and
         // its target): the state's ink at weight where that part is picked or
@@ -1467,8 +1677,9 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // Where the bone starts and where it ends, which the fin alone does
             // not say: four faces taper to a point at each end and the eye
             // reads the taper, not the vertex (§1). A cross at each end is the
-            // cheapest mark that says "here, exactly". A box's ends are its own.
-            if (display.shape != wem::BoneShape::Box)
+            // cheapest mark that says "here, exactly". A box's ends are its own,
+            // and so are a solid body's: its shading reads the taper.
+            if (display.shape == wem::BoneShape::Stick || (display.shape != wem::BoneShape::Box && !pen.solids))
                 EndCross(pen, body);
             return body.width;
         };
@@ -1715,6 +1926,23 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             // Anything added to WEM without a shape here is placed by its link
             // and its screen symbol, which is where every kind started.
             break;
+        }
+    }
+
+    // Under X-Ray nothing writes depth, so the solid bodies go down far to
+    // near, each with its edges over it; elsewhere the depth test lays them.
+    if (always)
+        std::stable_sort(solids.begin(), solids.end(),
+                         [](const SolidBatch& a, const SolidBatch& b) { return a.distance > b.distance; });
+    for (const SolidBatch& batch : solids) {
+        for (usize i = 0; i + 2 < batch.faces.size(); i += 3)
+            out.AddTriangle(batch.faces[i].position, batch.faces[i + 1].position, batch.faces[i + 2].position,
+                            batch.faces[i].color, solid);
+        for (const auto& [a, b] : batch.edges) {
+            if (batch.edgeHalfWidth > 0.0f)
+                out.AddStroke(a, b, batch.edgeHalfWidth, batch.eye - a, batch.edgeColor, solid);
+            else
+                out.AddLine(a, b, batch.edgeColor, solid);
         }
     }
 }

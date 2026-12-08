@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">비행</a>
 <a class="sec" href="navigation.html#frame">화면에 맞추기</a>
 <a class="sec" href="navigation.html#cube">뷰 큐브</a>
+<a class="sec" href="navigation.html#strip">탐색 버튼</a>
 <a class="sec" href="navigation.html#menu">뷰 바</a>
 <a class="sec" href="navigation.html#cameras">모델 카메라</a>
 <a class="sec" href="navigation.html#trackpad">Mac의 트랙패드에서</a>
@@ -370,6 +371,7 @@
       <tr><td><span class="ui">포즈 잡기</span></td><td>포즈 잡기: 아무 노드나 이동하거나 회전하면 메시가 따라옵니다. 포즈가 맞으면 기본 포즈로 만드세요. T 포즈 도구는 이 안에 있습니다.</td><td></td></tr>
       <tr><td><span class="ui">리깅</span></td><td>리깅: 이동은 선택한 노드만 움직이고, 회전은 그 노드 자체의 축, 곧 방향을 돌립니다. 자식은 제자리에 남고 메시도 움직이지 않습니다. 포즈 잡기가 켜져 있으면 포즈를 잡은 관절이 서 있는 위치를 옮기고, 포즈를 잡은 메시와 그 자식은 그대로 둡니다.</td><td class="keys"><kbd>B</kbd></td></tr>
       <tr><td><span class="ui">깊이</span></td><td>스켈레톤이 모델을 뚫고 어떻게 보일지 정합니다: <span class="ui">가림</span>, <span class="ui">고스트</span> 또는 <span class="ui">투시</span>. 키를 누를 때마다 이 셋을 차례로 넘어갑니다.</td><td class="keys"><kbd>X</kbd></td></tr>
+      <tr><td><span class="ui">솔리드 본</span></td><td>각 본을 선 대신 음영이 있는 입체로 그립니다. 연결선, 헬퍼와 다른 모든 노드는 기즈모를 유지합니다.</td><td></td></tr>
       <tr><td><span class="ui">누르는 동안 분리</span></td><td>키를 누르고 있는 동안 선택한 노드만 보여 줍니다.</td><td class="keys"><kbd>Q</kbd></td></tr>
     </tbody>
   </table>
@@ -382,6 +384,7 @@
   <li><strong>방향.</strong> 각 노드는 자기 축 위에 그려지며, <span class="ui">로컬</span>이 따라 움직이는 바로 그 축입니다. <span class="ui">회전</span>은 말단 노드의 축을 돌리고, <span class="ui">리깅</span>을 켜면 어느 노드의 축이든 돌립니다. 게임은 본의 방향을 읽어 FaceFX 얼굴을 움직이고 유닛이 바라보는 곳을 정합니다. 머리, 가슴, 포탑은 자기 +X 방향으로 조준하며, 그 위의 화살표가 그 방향을 그립니다. 부착점, 조명, 이미터는 방향을 애니메이션으로 유지하며, 내보내기가 그것을 기록합니다. <span class="ui">Warcraft III (Classic)</span> 프로필이 활성일 때는 모델에 <span class="ui">Warcraft III (Reforged)</span> 또는 <span class="ui">Warcraft III (Definitive Edition)</span> 프로필도 있어야만 본이나 헬퍼의 방향을 정할 수 있으며, 뷰가 그렇게 알려 줍니다.</li>
   <li><strong><span class="ui">숨김</span>과 <span class="ui">고정됨</span></strong>. <span class="ui">식별</span> 아래에 있는 체크 두 개입니다. 숨긴 노드는 그려지지 않습니다. 고정된 노드는 회색으로 그려지고 선택할 수 없어서, 옆 노드를 노린 클릭에 걸리지 않습니다. 둘 다 뷰에 관한 것이며 모델에는 기록되지 않습니다.</li>
   <li><strong><span class="ui">본 표시</span>.</strong> 본의 <span class="ui">편집</span> 탭에는 3ds Max의 본 오브젝트처럼 그리는 방식을 정하는 부분이 있습니다. <span class="ui">모양</span>, 자체 색, <span class="ui">너비</span>, <span class="ui">높이</span>, <span class="ui">테이퍼</span>, 핀, 그리고 <span class="ui">부모에 연결</span> 여부입니다. 각 필드는 선택한 모든 본을 바꿉니다. 모델을 열면 부모와 정점을 하나도 공유하지 않는 본은 따로 서고, 각 본은 움직이는 정점의 크기를 따르므로 혀의 본은 혀만큼 큽니다. <span class="ui">스킨에 맞추기</span>은 선택한 본에 이 둘을 다시 합니다. .wem에는 모두 저장되며, 내보낸 파일에는 하나도 들어가지 않습니다.</li>
+  <li><strong>여러 개를 한꺼번에.</strong> 노드를 둘 이상 선택해도 <span class="ui">편집</span> 탭에는 모두에 대한 <span class="ui">본 표시</span>와 <span class="ui">헬퍼 표시</span>가 남습니다. 값이 서로 다른 필드는 <span class="ui">혼합</span>으로 표시되고, 정한 값은 모두에 적용됩니다. <span class="ui">그라데이션 적용</span>은 선택한 본을 계층 맨 위의 첫 번째 색에서 가장 깊은 본의 두 번째 색으로 칠합니다. 3ds Max의 Bone Tools와 같습니다. 뷰 바의 세 번째 플레이트에 있는 <span class="ui">솔리드 본</span>은 각 본을 선 대신 음영이 있는 입체로 그립니다.</li>
   <li><strong><span class="ui">헬퍼 표시</span>.</strong> 헬퍼의 <span class="ui">편집</span> 탭에도 그려지는 기즈모를 정하는 같은 부분이 있습니다. 3ds Max의 더미 같은 <span class="ui">박스</span>, <span class="ui">정사각형</span>, <span class="ui">원</span>, <span class="ui">구</span>, <span class="ui">별</span>, <span class="ui">십자</span>, <span class="ui">다이아몬드</span> 중에서 고르고, 자체 색도 줄 수 있습니다. <span class="ui">자동</span>이면 화면에서 크기가 일정하고, <span class="ui">너비</span>, <span class="ui">길이</span>, <span class="ui">높이</span>를 넣으면 모델 안의 크기가 됩니다. 정사각형, 원, 별은 <span class="ui">방향</span>에서 고른 축에 수직으로 평평하게 놓입니다. 본과 마찬가지로 .wem에는 모두 저장되며, 내보낸 파일에는 하나도 들어가지 않습니다.</li>
   <li><strong><span class="ui">프로필</span>.</strong> 프로필을 둘 이상 가진 문서에서는 <span class="ui">편집</span> 탭의 이 섹션이 노드가 그중 어느 프로필용으로 기록되는지 알려 줍니다. <a href="profiles.html">프로필</a>을 보세요.</li>
 </ul>

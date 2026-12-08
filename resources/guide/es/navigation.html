@@ -48,6 +48,7 @@
 <a class="sec" href="navigation.html#fly">Volar</a>
 <a class="sec" href="navigation.html#frame">Encuadrar</a>
 <a class="sec" href="navigation.html#cube">El Cubo de vista</a>
+<a class="sec" href="navigation.html#strip">Los botones de navegación</a>
 <a class="sec" href="navigation.html#menu">La barra de la vista</a>
 <a class="sec" href="navigation.html#cameras">Cámaras del modelo</a>
 <a class="sec" href="navigation.html#trackpad">En el trackpad de un Mac</a>
@@ -358,7 +359,7 @@
   <table>
     <thead><tr><th>Para</th><th>Haz esto</th><th>Notas</th></tr></thead>
     <tbody>
-      <tr><td>Orbitar</td><td>Arrastra con el botón derecho.</td><td>La vista gira alrededor de su objetivo. Una pulsación que apenas se mueve cuenta como un clic, así que abrir el menú de rueda nunca mueve la vista.</td></tr>
+      <tr><td>Orbitar</td><td>Arrastra con el botón derecho.</td><td>En un espacio de trabajo de edición la vista gira alrededor del centro de lo seleccionado, y si no alrededor del modelo, así que nunca se va hacia un lado; un punto marca el centro mientras gira. Una pulsación que apenas se mueve cuenta como un clic, así que abrir el menú de rueda nunca mueve la vista.</td></tr>
       <tr><td>Desplazar</td><td>Arrastra con el botón central. En el modo de vista previa, el botón izquierdo hace lo mismo.</td><td>Lo que estaba bajo el puntero sigue bajo él. En el modo de edición el botón izquierdo pertenece al espacio de trabajo, y mantener pulsada <kbd>Alt</kbd> hace que un arrastre con el botón izquierdo vuelva a desplazar la vista.</td></tr>
       <tr><td>Zoom</td><td>Gira la rueda.</td><td>Hacia lo que haya bajo el puntero, no hacia el centro de la vista. En su punto más cercano la cámara no se detiene: sigue adelante y atraviesa el objetivo.</td></tr>
       <tr><td>Volar</td><td>Mantén pulsado el botón derecho y pulsa las teclas de vuelo.</td><td>Véase más abajo.</td></tr>
@@ -386,6 +387,7 @@
 <h2 id="frame">Encuadrar</h2>
 <p><kbd>Z</kbd> apunta la cámara al modelo y la aleja hasta que se ve entero. Conserva la dirección en la que miraba la vista. En un espacio de trabajo de edición encuadra lo que está seleccionado y, si no hay nada seleccionado, todo lo que edita el espacio de trabajo. Es la forma de volver desde cualquier vista que haya perdido el modelo.</p>
 <p>El Editor UV y las ventanas de curvas son vistas propias, y <kbd>F</kbd> encuadra lo que hay en ellas.</p>
+<p><kbd>Mayús</kbd>+<kbd>Z</kbd> encuadra el modelo entero, sea cual sea la selección. Al encuadrar y al hacer clic en el cubo, la vista se desliza a su nuevo sitio en un cuarto de segundo en lugar de saltar, y cualquier movimiento del ratón la detiene donde esté.</p>
 
 <h2 id="cube">El Cubo de vista</h2>
 <div class="cols">
@@ -394,13 +396,18 @@
   </figure>
   <div>
     <p>El cubo de la esquina superior derecha de la vista gira con la cámara, así que las caras que se ven son los lados del modelo a los que mira la vista. En el tema de color predeterminado cada cara lleva el color del eje a lo largo del cual mira. Un clic en una cara gira la vista para mirar de frente ese lado del modelo: Front, Back, Left, Right, Top o Bottom.</p>
-    <p>Home devuelve la cámara a una vista de tres cuartos del centro de la cuadrícula, desde una distancia fija. Eso le va bien a un modelo del tamaño de una unidad de Warcraft III; para uno mucho mayor o mucho menor, <kbd>Z</kbd> es la mejor forma de volver. El cubo se oculta mientras la vista mira a través de una de las cámaras del propio modelo, y <span class="ui">Cubo de vista</span>, en el primer menú de la barra de la vista, lo desactiva del todo.</p>
+    <p>Home devuelve la vista a como se abrió el modelo: el modelo entero, encuadrado desde una vista de tres cuartos. El cubo se oculta mientras la vista mira a través de una de las cámaras del propio modelo, y <span class="ui">Cubo de vista</span>, en el primer menú de la barra de la vista, lo desactiva del todo.</p>
   </div>
 </div>
 <figure class="cut">
   <img src="../img/view-front.webp" width="940" height="600" loading="lazy" alt="La vista mirando de frente la parte delantera del modelo, con el cubo de la esquina mostrando su cara Front.">
   <figcaption>Tras un clic en la cara Front del cubo.</figcaption>
 </figure>
+
+<h2 id="strip">Los botones de navegación</h2>
+<p>En los espacios de trabajo de edición cuelga bajo el cubo de vista una columna de botones; cada uno dice lo que hace cuando el puntero se posa en él. El modo de vista previa no tiene ninguno, para dejar la vista despejada.</p>
+<p>Los tres primeros orientan la vista: <span class="ui">Encuadrar selección</span> y <span class="ui">Encuadrar todo</span>, como sus teclas, y Restablecer vista, como el Home del cubo. Los tres siguientes la mueven arrastrando sobre el propio botón, para una mano sin botón central o con lápiz: orbitar, desplazar y zoom, hacia arriba para acercar.</p>
+<p>Los dos últimos son interruptores. Orbitar alrededor de la selección, activado al principio, hace que la órbita gire en torno al centro de lo seleccionado; desactivado, gira en torno al modelo sea cual sea la selección. El último muestra la proyección de la vista, perspectiva u ortográfica, y un clic la cambia, como el primer menú de la barra de la vista.</p>
 
 <h2 id="menu">La barra de la vista</h2>
 <p>En la esquina superior izquierda de la vista hay tres placas, una por cada cosa que se le pregunta a una vista: desde dónde mira, cómo dibuja el modelo y qué más muestra. Las dos primeras dicen su respuesta, Perspectiva y Sombreado cuando se abre un modelo, de modo que la vista se puede leer sin abrir nada. Un clic en una placa abre su menú. Todo lo que hay en las tres trata de la imagen, y nada de ello cambia el modelo.</p>
@@ -502,6 +509,7 @@
 
 <h2 id="hand">Configurar el ratón</h2>
 <p><span class="ui">Preferencias</span> ▸ <span class="ui">Ratón</span> tiene tres configuraciones: <span class="ui">Mano derecha</span>, <span class="ui">Mano izquierda</span> y <span class="ui">Personalizado</span>. Con la mano izquierda, los dos botones intercambian su lugar tanto en los paneles como en la vista: el derecho hace clic y selecciona, y el izquierdo abre menús y orbita. <span class="ui">Personalizado</span> separa ambos. En <span class="ui">Paneles y menús</span> se elige un botón para <span class="ui">Clic</span>, <span class="ui">Abrir un menú</span> y <span class="ui">Desplazar</span>; en <span class="ui">Vista</span>, uno para <span class="ui">Seleccionar</span>, <span class="ui">Orbitar</span> y <span class="ui">Desplazar</span>. Así los botones de la vista pueden intercambiarse mientras los paneles conservan los suyos. Cada uno tiene su propio <span class="ui">Zoom</span>, y en <span class="ui">Botones laterales</span> los botones Atrás y Adelante pueden ejecutar cualquier comando, como lo haría su tecla. El resto de esta guía nombra los botones como los sostiene una mano derecha.</p>
+<p><span class="ui">Arrastre de Orbitar</span>, bajo <span class="ui">Vista</span> en todas las configuraciones, dice qué hace un arrastre con el botón de orbitar: <span class="ui">Orbita</span>, o <span class="ui">Mira alrededor</span>, donde la vista gira desde donde está, como mira alrededor una cámara en primera persona. Mantener <kbd>Alt</kbd> durante el arrastre hace lo otro.</p>
 
 <h2 id="switch">Cambiar de herramienta y de nivel</h2>
 <p>El botón Adelante del ratón muestra una fila de recuadros en el centro de la vista con las herramientas del espacio de trabajo: <span class="ui">Mover</span>, <span class="ui">Rotar</span> y <span class="ui">Escalar</span> en <span class="ui">Nodos</span>, <span class="ui">Animaciones</span>, <span class="ui">Malla</span> y <span class="ui">Física</span>, y las de cada uno en <span class="ui">Piel</span>, <span class="ui">UV</span> y <span class="ui">Normales</span>. El botón Atrás muestra los niveles de la misma forma: en <span class="ui">Malla</span>, de <span class="ui">Malla</span> a <span class="ui">Polígono</span>, y en los demás lo que elige un clic. <span class="ui">Nodos</span> y <span class="ui">Animaciones</span>, que no tienen niveles, muestran en su lugar el <span class="ui">Espacio</span> del gizmo: <span class="ui">Local</span>, <span class="ui">Padre</span>, <span class="ui">Mundo</span> o <span class="ui">Vista</span>. Mientras mantienes pulsado el botón, la rueda o el puntero recorren la fila, y al soltarlo se toma el recuadro iluminado. Si lo pulsas y lo sueltas enseguida, la fila se queda abierta para un clic, y una segunda pulsación toma el recuadro siguiente. Los dos son los comandos <span class="ui">Cambiar de herramienta</span> y <span class="ui">Cambiar de nivel o espacio</span>: <span class="ui">Botones laterales</span> puede poner otros en los dos botones, y <span class="ui">Atajos de teclado</span> puede darles teclas.</p>

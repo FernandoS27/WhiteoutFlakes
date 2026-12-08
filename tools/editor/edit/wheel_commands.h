@@ -73,6 +73,8 @@ enum ShowRow : u32 {
     kShowFocus,
     /// The nodes' names: the viewport bar's row, here too.
     kShowNames,
+    /// Bones as solids: the bar's row too.
+    kShowSolidBones,
     kShowRowEnd,
 };
 

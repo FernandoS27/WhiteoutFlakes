@@ -164,6 +164,7 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
     impl_->cameraInput.SetTrackpadNavigation(LoadTrackpadNavigation());
 #endif
     impl_->cameraInput.SetSpeeds(LoadCameraSpeeds());
+    impl_->cameraInput.SetOrbitSelection(LoadOrbitSelection());
     if (!impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events)))
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and
@@ -318,6 +319,8 @@ mcp::McpHost* ViewerApp::Mcp() {
 // ---- Tabs ------------------------------------------------------------------------
 
 void ViewerApp::ActivateDocument(i32 index) {
+    // A glide is the tab's own view: it lands before another is shown.
+    impl_->cameraInput.SettleGlide();
     if (!impl_->documents.Activate(index))
         return;
     impl_->loader.ApplyRenderMode(service_.EffectiveRenderMode(service_.SceneAt(impl_->documents.ActiveScene())));
@@ -330,6 +333,8 @@ void ViewerApp::CloseDocument(i32 index) {
 }
 
 void ViewerApp::CloseQueuedDocuments() {
+    if (!impl_->closing.empty())
+        impl_->cameraInput.SettleGlide();
     for (const SceneId scene : std::exchange(impl_->closing, {})) {
         DocumentManager& documents = impl_->documents;
         for (i32 i = 0; i < documents.Count(); ++i) {

@@ -36,6 +36,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
 #include "ui/update_window.h"
+#include "ui/view_navigation.h"
 #include "ui/viewport_menu.h"
 #include "ui/workspaces/workspace_ui.h"
 
@@ -238,6 +239,8 @@ private:
     ElementOverlay elementOverlay_;
     /// The label in the 3D view's corner and every display option behind it.
     ViewportMenu viewportMenu_;
+    /// Frame All, Reset View, the orbit's pivot and the strip under the cube.
+    ViewNavigation navigation_{ctx_};
     /// The Nodes workspace: the viewport overlay, which the frame builds last
     /// of all — it hit-tests against what every panel has already claimed —
     /// and the right-edge inspector, whose Create tab arms the overlay's clicks.

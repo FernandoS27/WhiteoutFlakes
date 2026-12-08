@@ -17,6 +17,10 @@
 
 struct ImGuiIO;
 
+namespace whiteout::flakes::ui {
+struct WorldBox; // ui/ui_layout.h
+}
+
 namespace whiteout::flakes {
 
 namespace edit {
@@ -100,6 +104,12 @@ public:
     /// The view's bar's Show All, where the workspace keeps the hidden geosets
     /// itself: true when it showed them, false to let the bar clear the set.
     virtual bool ShowAll() {
+        return false;
+    }
+    /// What Orbit Around Selection turns about: the box the workspace's Frame
+    /// would frame for what is selected, measured through ui::MeasureFrame.
+    /// False with nothing selected, where Frame would take in everything.
+    virtual bool SelectionBounds(ui::WorldBox&) {
         return false;
     }
 

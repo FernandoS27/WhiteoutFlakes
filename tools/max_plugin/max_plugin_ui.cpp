@@ -167,7 +167,9 @@ void MaxPluginUI::BuildFrame() {
 void MaxPluginUI::BuildViewCubeWidget() {
     // Pure host-side ImGui widget — the renderer has no notion of it.
     // See tools/common/imgui_viewcube.h.
-    tools::DrawViewCube(win_.Service().Scene().Camera());
+    renderer::Camera& camera = win_.Service().Scene().Camera();
+    if (tools::DrawViewCube(camera) == tools::ViewCubeClick::Home)
+        camera.Reset();
 }
 
 void MaxPluginUI::BuildMenuBar() {
