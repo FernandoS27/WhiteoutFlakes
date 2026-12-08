@@ -12,7 +12,9 @@
 // on the files that were open. So `--apply-update <pid> [--relaunch [files]]`
 // is a contract between versions: an older viewer starts a newer exe with it.
 //
-// macOS and Linux are sent to the releases page instead.
+// macOS and Linux are sent to the releases page instead. There the startup
+// check only reads the list, with `curl`, and the menu strip says when a
+// release with this platform's package is newer.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -83,8 +85,14 @@ public:
     /// An interactive launch: shows why the last install failed if it did,
     /// clears the staging folder, and checks when @p check, downloading what
     /// it finds. Nothing while another process runs this install's exe: the
-    /// folder is that viewer's, or the install's that is under way.
+    /// folder is that viewer's, or the install's that is under way. On macOS
+    /// and Linux the check only finds a release (`Phase::Available`), which
+    /// the menu strip announces.
     void Startup(bool check, bool nightly);
+    /// The check `Startup` held while the welcome wizard asked about it,
+    /// run as it would have run then. Nothing while the last install's
+    /// failure is shown.
+    void CheckAfterWelcome(bool nightly);
     /// Asks GitHub for the channel's newest release, in the background.
     /// Nothing while a check or a download runs, or an update is ready.
     void Check(bool nightly);

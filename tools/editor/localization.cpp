@@ -82,6 +82,32 @@ Language languageFromCode(std::string_view code, Language fallback) {
     return fallback;
 }
 
+Language languageFromLocale(std::string_view locale, Language fallback) {
+    // Lower case, `_` read as `-`, the encoding and modifier dropped.
+    std::string tag;
+    for (const char c : locale) {
+        if (c == '.' || c == '@')
+            break;
+        tag += c == '_' ? '-' : (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    const std::string_view language = std::string_view(tag).substr(0, tag.find('-'));
+    if (language == "zh") {
+        const auto has = [&tag](std::string_view part) { return tag.find(part) != std::string::npos; };
+        // The script first: Hong Kong's Simplified is Simplified.
+        if (has("-hant"))
+            return Language::ChineseTraditional;
+        if (has("-hans"))
+            return Language::ChineseSimplified;
+        return has("-tw") || has("-hk") || has("-mo") ? Language::ChineseTraditional : Language::ChineseSimplified;
+    }
+    if (language == "pt")
+        return Language::PortugueseBrazilian;
+    for (const auto& e : kLanguages)
+        if (language == e.code)
+            return e.lang;
+    return fallback;
+}
+
 Localizer& Localizer::instance() {
     static Localizer inst;
     return inst;

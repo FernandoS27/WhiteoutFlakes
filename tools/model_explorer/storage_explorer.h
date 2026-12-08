@@ -550,7 +550,7 @@ private:
     std::string restoreSelected_;
 
     // ---- Tree view ----
-    ExplorerView view_ = ExplorerView::Grid;
+    ExplorerView view_ = ExplorerView::Tree;
 
     // One row of the outline, folder or file, already positioned by `depth`.
     struct TreeRow {

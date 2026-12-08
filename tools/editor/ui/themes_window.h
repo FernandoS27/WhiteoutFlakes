@@ -12,6 +12,9 @@
 // the ground's lines are the renderer's to draw, the gizmo is a shared widget
 // and the nodes' inks are the edit layer's, so the theme is handed to each
 // whenever it is another (`Wear`).
+//
+// The cards are ui/theme_cards.h's, which the welcome wizard shows too; a
+// click on either window's comes here (`Pick`).
 // ============================================================================
 
 #include "ui/color_theme.h"
@@ -34,9 +37,18 @@ public:
     /// Every frame, open or not: what `Wear` hands over comes first.
     void Build();
 
+    /// The interface's two cards and the colour themes', under their
+    /// headings, @p width wide; a click picks.
+    void BuildCards(f32 width);
+    /// A card's click: the theme worn and saved.
+    void Pick(ui::ColorTheme theme);
+    /// The interface worn at the top of the next frame, and saved then: a
+    /// style is not changed under a window that is being drawn with it.
+    void Pick(InterfaceTheme theme) {
+        wantInterface_ = theme;
+    }
+
 private:
-    void Card(ui::ColorTheme theme, f32 width);
-    void InterfaceCard(InterfaceTheme theme, f32 width);
     /// Hands @p theme to everything that holds colours of its own: the
     /// renderer's marks and ground lines, the gizmo and the nodes' inks.
     void Wear(ui::ColorTheme theme);
@@ -45,8 +57,7 @@ private:
     bool open_ = false;
     /// The theme last handed over; none before the first frame.
     std::optional<ui::ColorTheme> applied_;
-    /// The interface a click asked for, worn before the next frame is built:
-    /// a style is not changed under a window that is being drawn with it.
+    /// The interface a click asked for, worn before the next frame is built.
     std::optional<InterfaceTheme> wantInterface_;
 };
 

@@ -28,6 +28,7 @@
 #include "ui/themes_window.h"
 #include "ui/ui_context.h"
 #include "ui/update_window.h"
+#include "ui/welcome_window.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 
 #include <imgui.h>
@@ -44,10 +45,11 @@ constexpr const char* kDiscordInvite = "https://discord.gg/4cvEDPMGn3";
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
                  HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-                 AboutWindow& about, UpdateWindow& update)
+                 AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
-      mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about), update_(update) {}
+      mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about), update_(update),
+      welcome_(welcome) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -135,6 +137,9 @@ void MenuBar::BuildStrip() {
         // The releases page, where the platform does not install updates.
         if (ImGui::MenuItem(i18n::tr("menu.help.updates")))
             update_.CheckFromHelp();
+        // The first launch's wizard again, on its first page.
+        if (ImGui::MenuItem(i18n::tr("menu.help.welcome")))
+            welcome_.Open();
         if (ImGui::MenuItem(i18n::tr("menu.help.about")))
             about_.Open();
         ImGui::EndMenu();
@@ -200,9 +205,8 @@ void MenuBar::BuildFileItems() {
             exportDialogs_.CommitMdxFolder();
         // Heroes has no map or mod to commit to (EDIT_MODE_SC2_PROFILE_PLAN.md
         // Q12): the row says where its model goes instead.
-        const DocumentState& shown = app.Documents().ActiveState();
-        const bool heroes = (shown.edit ? shown.edit->Profile() : shown.interchangeProfile) ==
-                            ::whiteout::models::wem::ProfileId::Heroes;
+        const bool heroes =
+            app.Documents().ActiveState().ShownProfile() == ::whiteout::models::wem::ProfileId::Heroes;
         if (ImGui::MenuItem(i18n::tr("menu.file.commit_m3"), nullptr, false, caps.commitM3 && !heroes))
             exportDialogs_.CommitM3();
         if (heroes && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

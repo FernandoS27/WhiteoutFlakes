@@ -231,6 +231,19 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         aboutWindow_.Open();
         return true;
     }
+    // The welcome wizard on each page, `welcome` on its first; and the Mouse
+    // page over a Custom setup, which keeps a card of its own.
+    if (panel == "welcome" || panel.rfind("welcome-", 0) == 0) {
+        std::string_view page = panel == "welcome" ? std::string_view("language") : panel.substr(8);
+        if (page == "mouse-custom") {
+            mouse::Map custom = mouse::Preset(mouse::Hand::Right);
+            mouse::Assign(custom, mouse::Area::View, mouse::Part::Click, mouse::Button::Right);
+            mouse::SetCustom(custom);
+            mouse::SetHand(mouse::Hand::Custom);
+            page = "mouse";
+        }
+        return welcomeWindow_.OpenForShot(page);
+    }
     // Help ▸ Check for Updates before it has asked GitHub anything.
     if (panel == "updates") {
         updateWindow_.Open();
@@ -405,6 +418,15 @@ constexpr ShotInstance kRows[] = {
     {.name = "about"},
     {.name = "updates"},
     {.name = "tab-menu"},
+
+    // The welcome wizard's six pages, and Mouse's over a Custom setup.
+    {.name = "welcome"},
+    {.name = "welcome-look"},
+    {.name = "welcome-mouse"},
+    {.name = "welcome-mouse-custom"},
+    {.name = "welcome-guide"},
+    {.name = "welcome-updates"},
+    {.name = "welcome-start"},
 
     // The viewport bar (VIEWPORT_MENU_REDESIGN.md): its three plates over Preview
     // and their submenus; each edit workspace's Shading and Show, which are

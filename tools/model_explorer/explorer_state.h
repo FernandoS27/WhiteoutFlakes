@@ -36,7 +36,7 @@ enum class ExplorerView { Grid, Tree };
 // them and the open's completion applies them - and only if the storage that
 // opened is the one they were recorded from.
 struct ExplorerState {
-    ExplorerView view = ExplorerView::Grid;
+    ExplorerView view = ExplorerView::Tree;
     // Which game the panel's own combo was on - not the host's profile, which
     // the user is free to have moved away from since.
     ProductId game = ProductId::Neutral;

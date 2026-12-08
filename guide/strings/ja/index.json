@@ -54,7 +54,7 @@
   "menus.tools": "ゲームのアーカイブを閲覧してそこからモデルを開く{{UI:menu.tools.storage_explorer}}、{{UI:menu.settings}}、そしてプログラムが出力した内容を表示する{{UI:menu.debug.log_console}}。編集モードではさらに{{UI:menu.tools.sequences}}、{{UI:menu.tools.curve_editor}}、{{UI:menu.tools.tvanim}}があり、それらを使うワークスペースで有効になります。{{UI:menu.tools.mcp_log}}は、エディターに接続した AI エージェントの呼び出しを一覧表示します。",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}では、どのコマンドのキーも変更できます。{{UI:menu.preferences.mouse}}では、マウスをどちらの手で持つか、またはパネルとビューポートで各ボタンが何をするかを設定します。{{UI:menu.preferences.interface}}では、パネルとウィンドウを最初の位置に戻します。{{UI:menu.preferences.themes}}では、インターフェイスをダークにするかライトにするかと、モデルの上に描かれる色を選びます。",
   "menus.language": "11 の言語。1 つを選んだ瞬間に、インターフェイス全体が切り替わります。",
-  "menus.help": "{{UI:menu.help.guide}}または {{KEY:guide}} で、このガイドがブラウザーで開きます。編集モードでは、画面に出ているワークスペースの章がガイドにあれば、その章で開きます。{{UI:menu.help.discord}}は、Whiteout の Discord サーバーへの招待をブラウザーで開きます。{{UI:menu.help.about}}は、バージョンとビルド日時、ライセンス、プログラムが使用しているサードパーティのコンポーネントを表示します。",
+  "menus.help": "{{UI:menu.help.guide}}または {{KEY:guide}} で、このガイドがブラウザーで開きます。編集モードでは、画面に出ているワークスペースの章がガイドにあれば、その章で開きます。{{UI:menu.help.discord}}は、Whiteout の Discord サーバーへの招待をブラウザーで開きます。{{UI:menu.help.updates}}は、新しいバージョンが出ているかを GitHub に問い合わせます。{{UI:menu.settings}} でオフにしていなければ、起動時にも問い合わせます。{{UI:menu.help.welcome}}は、初回起動時に表示されるウィンドウをもう一度開きます。言語、外観、マウスを持つ手、ガイド、起動時の更新、最初に開くものです。{{UI:menu.help.about}}は、バージョンとビルド日時、ライセンス、プログラムが使用しているサードパーティのコンポーネントを表示します。",
   "menus.p2": "メニューの右側では、この行はステータス行になっています。バックグラウンドで実行中の処理はそこに進行状況を表示し、エディターに接続した AI エージェントもそこに表示されます。右端には、開いているファイルの名前か、編集モードではモデルがどのゲームのものとして編集されているかが表示されます。",
 
   "h.ribbon": "リボン",

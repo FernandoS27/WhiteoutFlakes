@@ -35,6 +35,20 @@ template <typename Busy> Status Await(i32 seconds, Busy busy) {
 
 } // namespace
 
+TEST_CASE("Off Windows, the launch's check says whether a release is out", "[.network]") {
+    if (kInstalls)
+        SKIP("this platform downloads what it finds");
+    const char* nightly = std::getenv("WDX_UPDATE_NIGHTLY");
+    Updater::Instance().Startup(/*check=*/true, nightly && *nightly);
+    const Status status = Await(60, [](Phase phase) { return phase == Phase::Checking; });
+    INFO("detail: " << status.detail);
+    REQUIRE((status.phase == Phase::UpToDate || status.phase == Phase::Available));
+    if (status.phase == Phase::Available)
+        WARN("checked: " << status.version << " is out, " << status.page);
+    else
+        WARN("checked: nothing newer with this platform's package");
+}
+
 TEST_CASE("GitHub answers the check, and a release it offers downloads", "[.network]") {
     if (!kInstalls)
         SKIP("this platform opens the releases page");

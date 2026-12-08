@@ -54,7 +54,7 @@
   "menus.tools": "게임의 아카이브를 탐색하고 그 안에서 모델을 여는 {{UI:menu.tools.storage_explorer}}, {{UI:menu.settings}}, 그리고 프로그램이 출력한 내용을 보여 주는 {{UI:menu.debug.log_console}}이 있습니다. 편집 모드에서는 {{UI:menu.tools.sequences}}, {{UI:menu.tools.curve_editor}}, {{UI:menu.tools.tvanim}}도 있으며, 이들을 쓰는 작업 공간에서 활성화됩니다. {{UI:menu.tools.mcp_log}}는 편집기에 연결된 AI 에이전트의 호출을 나열합니다.",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}에서는 어떤 명령의 키든 바꿀 수 있습니다. {{UI:menu.preferences.mouse}}는 어느 손으로 마우스를 잡는지, 또는 패널과 뷰포트에서 각 버튼이 무엇을 하는지 정합니다. {{UI:menu.preferences.interface}}는 패널과 창을 처음 자리로 되돌립니다. {{UI:menu.preferences.themes}}에서는 어두운 인터페이스나 밝은 인터페이스, 그리고 모델 위에 그려지는 색을 고릅니다.",
   "menus.language": "열한 개 언어. 하나를 고르는 순간 인터페이스 전체가 바뀝니다.",
-  "menus.help": "{{UI:menu.help.guide}} 또는 {{KEY:guide}} 키는 이 가이드를 브라우저에서 엽니다. 편집 모드에서는 화면에 있는 작업 공간의 장이 가이드에 있으면 그 장에서 엽니다. {{UI:menu.help.discord}}는 Whiteout Discord 서버 초대를 브라우저에서 엽니다. {{UI:menu.help.about}}는 버전과 빌드 시점, 라이선스, 그리고 프로그램이 사용하는 서드파티 구성 요소를 보여 줍니다.",
+  "menus.help": "{{UI:menu.help.guide}} 또는 {{KEY:guide}} 키는 이 가이드를 브라우저에서 엽니다. 편집 모드에서는 화면에 있는 작업 공간의 장이 가이드에 있으면 그 장에서 엽니다. {{UI:menu.help.discord}}는 Whiteout Discord 서버 초대를 브라우저에서 엽니다. {{UI:menu.help.updates}}은 더 새로운 버전이 나왔는지 GitHub에 묻습니다. {{UI:menu.settings}}에서 끄지 않았다면 시작할 때도 묻습니다. {{UI:menu.help.welcome}}는 처음 실행할 때 나오는 창을 다시 엽니다. 언어, 모양, 마우스를 쥐는 손, 가이드, 시작할 때의 업데이트, 처음 열 것입니다. {{UI:menu.help.about}}는 버전과 빌드 시점, 라이선스, 그리고 프로그램이 사용하는 서드파티 구성 요소를 보여 줍니다.",
   "menus.p2": "메뉴 오른쪽으로 이어지는 줄은 상태 표시줄입니다. 백그라운드에서 실행 중인 작업이 여기에 진행 상황을 알리고, 편집기에 연결된 AI 에이전트가 여기에 표시되며, 맨 오른쪽에는 열린 파일의 이름이, 편집 모드에서는 모델을 어느 게임용으로 편집하는지가 나옵니다.",
 
   "h.ribbon": "리본",

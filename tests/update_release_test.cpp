@@ -64,6 +64,25 @@ TEST_CASE("The releases list keeps the Windows package of each release", "[updat
     CHECK(stable.packageName.empty());
 }
 
+TEST_CASE("Each platform's list keeps its own package", "[update]") {
+    // macOS and Linux announce a release that carries their package, and
+    // nothing else: the name is what is read.
+    const auto dmg = ParseReleases(kReleases, nullptr, kMacPackage);
+    REQUIRE(dmg);
+    REQUIRE(dmg->size() == 2);
+    CHECK(dmg->at(0).packageName == "WhiteoutFlakes-abcdef01-macos-universal.dmg");
+    CHECK(dmg->at(0).packageUrl.empty()); // not GitHub's
+    CHECK(dmg->at(1).packageName.empty());
+    const auto appImage = ParseReleases(kReleases, nullptr, kLinuxPackage);
+    REQUIRE(appImage);
+    REQUIRE(appImage->size() == 2);
+    CHECK(appImage->at(0).packageName.empty());
+    CHECK(appImage->at(1).packageName == "WhiteoutFlakes-12345678-linux-x86_64.AppImage");
+    // The release workflows' names.
+    CHECK(std::string_view("WhiteoutFlakes-macos-universal.dmg").ends_with(kMacPackage));
+    CHECK(std::string_view("WhiteoutFlakes-linux-x86_64.AppImage").ends_with(kLinuxPackage));
+}
+
 TEST_CASE("A package is taken from GitHub, with a whole digest, or not at all", "[update]") {
     const auto one = [](const char* url, const char* digest, const char* size) {
         const std::string json = std::string(R"([{"tag_name": "v1.0.0", "assets": [{"name": "a-windows-x64.zip",)") +

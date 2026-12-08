@@ -67,7 +67,8 @@ bool TakeNumber(std::string_view& text, u32& value) {
 
 } // namespace
 
-std::optional<std::vector<Release>> ParseReleases(std::string_view text, std::string* error) {
+std::optional<std::vector<Release>> ParseReleases(std::string_view text, std::string* error,
+                                                  std::string_view package) {
     json::ParseResult parsed = json::Parse(text);
     if (!parsed.ok() || !parsed.value->isArray()) {
         if (error)
@@ -91,7 +92,7 @@ std::optional<std::vector<Release>> ParseReleases(std::string_view text, std::st
         const json::Value& assets = item.arrayOf("assets");
         for (usize a = 0; a < assets.size(); ++a) {
             const json::Value& asset = assets.at(a);
-            if (!std::string_view(asset.stringOf("name")).ends_with(kWindowsPackage))
+            if (!std::string_view(asset.stringOf("name")).ends_with(package))
                 continue;
             release.packageName = asset.stringOf("name");
             // GitHub's own address or none: the package is fetched from

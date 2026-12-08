@@ -112,16 +112,17 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
 
 // Warcraft III's own look: which pipeline draws it, which of the game's three
 // art overlays its files resolve through, and the tileset its replaceable
-// textures wear. For a Warcraft III model, as Skin is for a WoW one and Equip
-// for a Diablo III one; with nothing open they are what the next file opens as.
+// textures wear. For a model shown as Warcraft III, as Skin is for a WoW one
+// and Equip for a Diablo III one; absent for any other, and with nothing open.
 void PreviewWorkspace::BuildWc3Look() {
+    namespace wem = ::whiteout::models::wem;
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
-    const std::filesystem::path& path = state.modelPath;
-    // Another game's model is drawn by its own profile and reads none of this.
-    const bool foreign = !path.empty() && !state.edit &&
-                         (IsModelKind(path, ModelKind::ForeignModel) || IsModelKind(path, ModelKind::D3Actor));
-    if (foreign)
+    // By the profile it is shown as, or by its format for a native file.
+    const wem::ProfileId shown = state.ShownProfile();
+    const bool wc3 = shown != wem::ProfileId::Count ? wem::IsWc3(shown)
+                                                    : IsModelKind(state.modelPath, ModelKind::Wc3Model);
+    if (!wc3)
         return;
     const bool open = ui::RibbonButton("##wc3lookbtn", ui::Icon::Settings, i18n::tr("toolbar.wc3"));
     const ui::PopupAnchor anchor = ui::ItemPopupAnchor();

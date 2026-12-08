@@ -179,7 +179,7 @@ using whiteout::flakes::tools::ExplorerView;
 
 ExplorerState SampleState() {
     ExplorerState st;
-    st.view = ExplorerView::Tree;
+    st.view = ExplorerView::Grid;
     st.game = ProductId::Sc2;
     st.browseTypes = BrowseType::M3;
     // A real display path: backslashes and spaces, both of which an ini value
@@ -199,7 +199,7 @@ TEST_CASE("The Storage Explorer comes back where it was left", "[settings]") {
 
     // Nothing written yet: the defaults, not an empty panel.
     const ExplorerState fresh = whiteout::flakes::LoadStorageExplorerState();
-    CHECK(fresh.view == ExplorerView::Grid);
+    CHECK(fresh.view == ExplorerView::Tree);
     CHECK(fresh.game == ProductId::Neutral);
     CHECK(fresh.browseTypes == BrowseType::None);
     CHECK(fresh.folder.empty());

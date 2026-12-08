@@ -3036,7 +3036,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/interface_window.cpp
     # Preferences ▸ Themes: the colour themes, and the window they are picked in.
     tools/editor/ui/color_theme.cpp
+    tools/editor/ui/theme_cards.cpp
     tools/editor/ui/themes_window.cpp
+    # The first launch's wizard, and Help ▸ Welcome (WELCOME_WIZARD_DESIGN.md).
+    tools/editor/ui/welcome_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/editor/ui/about_window.cpp
     tools/editor/ui/update_window.cpp

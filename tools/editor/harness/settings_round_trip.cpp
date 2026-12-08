@@ -44,6 +44,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const ConversionOptimize optimize = LoadConversionOptimize();
     const Sc2EntryChoices entry = LoadSc2EntryChoices();
     const bool viewCube = LoadShowViewCube();
+    const bool welcomed = LoadWelcomed();
     const std::string theme = LoadColorThemeKey();
     const bool light = LoadLightInterface();
     const McpSettings mcp = LoadMcpSettings();
@@ -77,6 +78,9 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     SaveConversionOptimize(optimize);
     SaveSc2EntryChoices(entry);
     SaveShowViewCube(viewCube);
+    // Written once the wizard closes, never as "not yet".
+    if (welcomed)
+        SaveWelcomed();
     SaveColorThemeKey(theme);
     SaveLightInterface(light);
     SaveMcpSettings(mcp);

@@ -18,8 +18,18 @@
 
 namespace whiteout::flakes::update {
 
-/// The tail of the Windows package's name (windows.yml's Package step).
+/// The tail of each platform's package's name: windows.yml's Package step,
+/// macos-dmg.yml's and linux-appimage.yml's.
 inline constexpr std::string_view kWindowsPackage = "-windows-x64.zip";
+inline constexpr std::string_view kMacPackage = "-macos-universal.dmg";
+inline constexpr std::string_view kLinuxPackage = "-linux-x86_64.AppImage";
+#if defined(_WIN32)
+inline constexpr std::string_view kPlatformPackage = kWindowsPackage;
+#elif defined(__APPLE__)
+inline constexpr std::string_view kPlatformPackage = kMacPackage;
+#else
+inline constexpr std::string_view kPlatformPackage = kLinuxPackage;
+#endif
 /// Where a release's files are fetched from; an address elsewhere is no package.
 inline constexpr std::string_view kDownloadHost = "https://github.com/";
 
@@ -30,7 +40,8 @@ struct Release {
     std::string commit;    ///< What it was built from, lower-case hex; empty when unknown.
     std::string published; ///< ISO 8601 in UTC, as GitHub writes it.
     bool prerelease = false;
-    /// The Windows package; the name is empty when the release has none.
+    /// The package the list was read for (`ParseReleases`); the name is
+    /// empty when the release has none.
     std::string packageName;
     std::string packageUrl; ///< Empty unless it is under `kDownloadHost`.
     u64 packageSize = 0;
@@ -40,8 +51,10 @@ struct Release {
 };
 
 /// GitHub's `GET /repos/{owner}/{repo}/releases`, newest published first, its
-/// drafts left out. Nullopt, with @p error, when @p json is not that list.
-std::optional<std::vector<Release>> ParseReleases(std::string_view json, std::string* error = nullptr);
+/// drafts left out, each with its asset whose name ends in @p package.
+/// Nullopt, with @p error, when @p json is not that list.
+std::optional<std::vector<Release>> ParseReleases(std::string_view json, std::string* error = nullptr,
+                                                  std::string_view package = kWindowsPackage);
 
 /// A version as resources/version_header.cmake writes it: `3.2.0` at its tag,
 /// `3.2.0-gabc1234` on the way to it, `3.2.0-12-gabc1234` past it. A tag's

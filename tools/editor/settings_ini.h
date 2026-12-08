@@ -220,6 +220,12 @@ void SaveSc2EntryChoices(const Sc2EntryChoices& choices);
 bool LoadShowViewCube();
 void SaveShowViewCube(bool show);
 
+// `[Viewer] Welcomed=`: the welcome wizard has been closed once
+// (WELCOME_WIZARD_DESIGN.md §2). An interactive launch whose file lacks it
+// shows the wizard, so deleting the file brings it back.
+bool LoadWelcomed();
+void SaveWelcomed();
+
 // `[Viewer] ColorTheme=`: Preferences ▸ Themes, by the theme's key
 // (ui/color_theme.h). Empty when unset, which is the default theme.
 std::string LoadColorThemeKey();
@@ -242,11 +248,12 @@ struct McpSettings {
 McpSettings LoadMcpSettings();
 void SaveMcpSettings(const McpSettings& settings);
 
-// `[Update] CheckAtStartup= Nightly=`: Preferences ▸ General ▸ Updates and the
-// Updates window (platform/app_update.h). Both off unless set; Windows reads
-// them alone.
+// `[Update] CheckAtStartup= Nightly=`: Preferences ▸ General ▸ Updates, the
+// Updates window and the welcome wizard (platform/app_update.h). The check is
+// on unless set off: on Windows it downloads what it finds, on macOS and Linux
+// it says that a release is out. Nightly is off unless set.
 struct UpdateSettings {
-    bool checkAtStartup = false;
+    bool checkAtStartup = true;
     /// The nightly prerelease is offered as well as releases.
     bool nightly = false;
 };

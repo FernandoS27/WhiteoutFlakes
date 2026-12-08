@@ -708,11 +708,9 @@ void SettingsWindow::BuildGeneralPage() {
     ImGui::Separator();
     ui::BuildMcpSection(ctx_.app);
 #endif
-    // Where the viewer installs updates itself (platform/app_update.h).
-#if defined(_WIN32)
+    // A download on Windows, a notice elsewhere (platform/app_update.h).
     ImGui::Separator();
     ui::BuildUpdateSettingRows();
-#endif
 }
 
 // Written on change: the next conversion reads it, and nothing already

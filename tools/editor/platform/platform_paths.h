@@ -47,4 +47,12 @@ void RevealInFileBrowser(const std::filesystem::path& file);
 /// platform opens such a file with.
 void OpenInBrowser(const std::filesystem::path& page);
 
+/// The language the user's system is set to, as it names it (`de-DE`,
+/// `pt_BR.UTF-8`); empty when it says none. `i18n::languageFromLocale` reads it.
+std::string SystemLanguageCode();
+
+/// Whether the system already trades the mouse's two buttons before the
+/// program sees them. Windows says; elsewhere false, as nothing asks.
+bool SystemSwapsMouseButtons();
+
 } // namespace whiteout::flakes::platform

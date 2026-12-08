@@ -67,7 +67,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_),
+               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_, welcomeWindow_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       viewportMenu_(ctx_),
@@ -108,6 +108,17 @@ ViewerUI::ViewerUI(ViewerApp& app)
     // Asked as an orbit starts, between frames; navigation_ lets it go.
     ctx_.app.CameraInput().SetPivotSource(
         [this] { return navigation_.Pivot(Module(ctx_.app.Edit().ActiveWorkspace())); });
+}
+
+bool ViewerUI::WelcomeAtLaunch() {
+    if (LoadWelcomed())
+        return false;
+    welcomeWindow_.Open(/*launch=*/true);
+    return true;
+}
+
+bool OpenWelcomeAtLaunch(ViewerUI& ui) {
+    return ui.WelcomeAtLaunch();
 }
 
 EffectStage& ViewerUI::Effects() {

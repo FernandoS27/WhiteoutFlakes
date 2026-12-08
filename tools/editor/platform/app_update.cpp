@@ -32,6 +32,16 @@
 #include <versionhelpers.h>
 #include <winhttp.h>
 // clang-format on
+#else
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char** environ;
 #endif
 
 namespace whiteout::flakes::update {
@@ -49,15 +59,25 @@ struct UpdateState {
 
 namespace {
 
-#if defined(_WIN32)
-
 constexpr const char* kReleasesApi = "https://api.github.com/repos/FernandoS27/WhiteoutFlakes/releases?per_page=20";
-constexpr const wchar_t* kExeName = L"WhiteoutFlakes.exe";
 /// A releases list is a few kilobytes a release.
 constexpr usize kMaxAnswer = usize{8} << 20;
+constexpr i32 kConnectSeconds = 15;
+constexpr i32 kTransferSeconds = 30;
+
+void Set(UpdateState& state, Phase phase, Problem problem = Problem::None, std::string detail = {}) {
+    std::lock_guard lock(state.mutex);
+    state.status.phase = phase;
+    state.status.problem = problem;
+    state.status.detail = std::move(detail);
+}
+
+#if defined(_WIN32)
+
+constexpr const wchar_t* kExeName = L"WhiteoutFlakes.exe";
 constexpr usize kChunk = usize{256} << 10;
-constexpr DWORD kConnectMs = 15000;
-constexpr DWORD kTransferMs = 30000;
+constexpr DWORD kConnectMs = kConnectSeconds * 1000;
+constexpr DWORD kTransferMs = kTransferSeconds * 1000;
 constexpr DWORD kParentWaitMs = 30000;
 /// Room for the files a restart reopens: a command line holds 32767 characters.
 constexpr usize kMaxReopenChars = 30000;
@@ -68,13 +88,6 @@ fs::path InstallDir() {
 
 fs::path StagingDir() {
     return InstallDir() / kStagingName;
-}
-
-void Set(UpdateState& state, Phase phase, Problem problem = Problem::None, std::string detail = {}) {
-    std::lock_guard lock(state.mutex);
-    state.status.phase = phase;
-    state.status.problem = problem;
-    state.status.detail = std::move(detail);
 }
 
 std::wstring Widen(std::string_view text) {
@@ -425,7 +438,7 @@ void RunCheck(const std::shared_ptr<UpdateState>& state, bool nightly, bool down
     if (!fetched)
         return error.empty() ? Set(*state, Phase::Failed, Problem::Answer, "too long")
                              : Set(*state, Phase::Failed, Problem::Network, error);
-    const std::optional<std::vector<Release>> releases = ParseReleases(body, &error);
+    const std::optional<std::vector<Release>> releases = ParseReleases(body, &error, kPlatformPackage);
     if (!releases)
         return Set(*state, Phase::Failed, Problem::Answer, error);
     const Release* found = PickUpdate(*releases, nightly, WDX_VERSION, WDX_COMMIT);
@@ -499,7 +512,118 @@ bool StartProcess(const fs::path& exe, const std::wstring& arguments, const fs::
     return true;
 }
 
+#else
+
+/// GETs the releases list into @p body with `curl`, run as a child with a
+/// fixed argument list and no shell: no HTTP library is linked off Windows.
+/// macOS ships it where it always is; Linux has it on the path, or no notice.
+bool FetchReleases(std::string& body, std::string& error) {
+#if defined(__APPLE__)
+    const char* curl = "/usr/bin/curl";
+#else
+    const char* curl = "curl";
+#endif
+    const std::string agent = std::string("WhiteoutFlakes/") + WDX_VERSION;
+    const std::string connect = std::to_string(kConnectSeconds);
+    const std::string transfer = std::to_string(kTransferSeconds);
+    const std::string most = std::to_string(kMaxAnswer);
+    // https alone, a redirect too; an error status is a failure, not a body.
+    const char* argv[] = {curl, "--silent", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
+                          "--connect-timeout", connect.c_str(), "--max-time", transfer.c_str(), "--max-filesize",
+                          most.c_str(), "--user-agent", agent.c_str(), "--header",
+                          "Accept: application/vnd.github+json", "--header", "X-GitHub-Api-Version: 2022-11-28",
+                          kReleasesApi, nullptr};
+    int ends[2];
+    if (::pipe(ends) != 0) {
+        error = std::string("pipe: ") + std::strerror(errno);
+        return false;
+    }
+    // Neither end leaks into a process another thread starts meanwhile.
+    ::fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+    ::fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+    posix_spawn_file_actions_t actions;
+    ::posix_spawn_file_actions_init(&actions);
+    ::posix_spawn_file_actions_adddup2(&actions, ends[1], STDOUT_FILENO);
+    ::posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    ::posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    pid_t child = 0;
+    const int spawned = ::posix_spawnp(&child, curl, &actions, nullptr, const_cast<char* const*>(argv), environ);
+    ::posix_spawn_file_actions_destroy(&actions);
+    ::close(ends[1]);
+    if (spawned != 0) {
+        ::close(ends[0]);
+        error = std::string("curl: ") + std::strerror(spawned);
+        return false;
+    }
+    bool tooLong = false;
+    char chunk[16384];
+    for (;;) {
+        const ssize_t got = ::read(ends[0], chunk, sizeof(chunk));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            break;
+        body.append(chunk, static_cast<usize>(got));
+        if (body.size() > kMaxAnswer) {
+            tooLong = true;
+            ::kill(child, SIGTERM);
+            break;
+        }
+    }
+    ::close(ends[0]);
+    int status = 0;
+    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    if (tooLong)
+        return false;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = "curl " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+        return false;
+    }
+    return true;
+}
+
+/// Whether the channel has a release newer than this build that carries this
+/// platform's package: what the menu strip's notice says.
+void RunNotice(const std::shared_ptr<UpdateState>& state, bool nightly) {
+    std::string body;
+    std::string error;
+    if (!FetchReleases(body, error))
+        return error.empty() ? Set(*state, Phase::Failed, Problem::Answer, "too long")
+                             : Set(*state, Phase::Failed, Problem::Network, error);
+    const std::optional<std::vector<Release>> releases = ParseReleases(body, &error, kPlatformPackage);
+    if (!releases)
+        return Set(*state, Phase::Failed, Problem::Answer, error);
+    std::vector<Release> packaged;
+    for (const Release& release : *releases)
+        if (!release.packageName.empty())
+            packaged.push_back(release);
+    const Release* found = PickUpdate(packaged, nightly, WDX_VERSION, WDX_COMMIT);
+    if (!found)
+        return Set(*state, Phase::UpToDate);
+    std::lock_guard lock(state->mutex);
+    state->release = *found;
+    state->status = Status{Phase::Available, Problem::None, {}, found->tag, found->page, 0, found->packageSize};
+}
+
 #endif // _WIN32
+
+/// The check at launch, in the background: on Windows it goes on to download
+/// what it finds; elsewhere it only finds it. Nothing while one is under way.
+void BeginLaunchCheck(const std::shared_ptr<UpdateState>& state, bool nightly) {
+#if defined(_WIN32)
+    BeginCheck(state, nightly, /*download=*/true);
+#else
+    {
+        std::lock_guard lock(state->mutex);
+        if (state->status.phase == Phase::Checking)
+            return;
+        state->status = Status{};
+        state->status.phase = Phase::Checking;
+    }
+    std::thread([state, nightly] { RunNotice(state, nightly); }).detach();
+#endif
+}
 
 } // namespace
 
@@ -534,11 +658,25 @@ void Updater::Startup(bool check, bool nightly) {
     if (!failure.empty())
         Set(*state_, Phase::Failed, Problem::Install, failure);
     else if (check)
-        BeginCheck(state_, nightly, /*download=*/true);
+        BeginLaunchCheck(state_, nightly);
 #else
-    (void)check;
-    (void)nightly;
+    if (check)
+        BeginLaunchCheck(state_, nightly);
 #endif
+}
+
+void Updater::CheckAfterWelcome(bool nightly) {
+#if defined(_WIN32)
+    if (OtherViewerRunning(InstallDir()))
+        return;
+#endif
+    {
+        // The last install's failure, which Startup put up, stays the news.
+        std::lock_guard lock(state_->mutex);
+        if (state_->status.phase == Phase::Failed)
+            return;
+    }
+    BeginLaunchCheck(state_, nightly);
 }
 
 void Updater::Check(bool nightly) {

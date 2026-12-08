@@ -14,6 +14,8 @@
 #include <windows.h>      // must precede shellapi.h — it defines the types it uses
 #include <shellapi.h>     // CommandLineToArgvW, ShellExecuteW
 // clang-format on
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 namespace whiteout::flakes::platform {
@@ -157,6 +159,50 @@ void RevealInFileBrowser(const fs::path& file) {
     std::system(("open -R \"" + shown.string() + "\"").c_str());
 #else
     std::system(("xdg-open \"" + shown.parent_path().string() + "\"").c_str());
+#endif
+}
+
+std::string SystemLanguageCode() {
+#if defined(_WIN32)
+    // The display language the user picked, which is not the one their dates
+    // and numbers are written in; the locale's when Windows names none.
+    ULONG count = 0;
+    ULONG size = 0;
+    if (::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &size) && size > 0) {
+        std::wstring names(size, L'\0');
+        if (::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names.data(), &size) && count > 0)
+            return io::PathToUtf8(fs::path(names.c_str()));
+    }
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    if (::GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) > 0)
+        return io::PathToUtf8(fs::path(name));
+    return {};
+#elif defined(__APPLE__)
+    std::string code;
+    if (const CFArrayRef preferred = ::CFLocaleCopyPreferredLanguages()) {
+        if (::CFArrayGetCount(preferred) > 0) {
+            const auto first = static_cast<CFStringRef>(::CFArrayGetValueAtIndex(preferred, 0));
+            char text[64] = {};
+            if (first && ::CFStringGetCString(first, text, sizeof(text), kCFStringEncodingUTF8))
+                code = text;
+        }
+        ::CFRelease(preferred);
+    }
+    return code;
+#else
+    // As gettext reads them, the first set wins.
+    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"})
+        if (const char* value = std::getenv(name); value && *value)
+            return value;
+    return {};
+#endif
+}
+
+bool SystemSwapsMouseButtons() {
+#if defined(_WIN32)
+    return ::GetSystemMetrics(SM_SWAPBUTTON) != 0;
+#else
+    return false;
 #endif
 }
 

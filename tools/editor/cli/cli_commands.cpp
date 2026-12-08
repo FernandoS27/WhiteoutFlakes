@@ -25,11 +25,13 @@
 #include "harness/ui_shot.h"
 #include "localization.h"
 #include "platform/app_update.h"
+#include "platform/platform_paths.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
+#include "ui/welcome_window.h"
 #include "app/viewer_app.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #if WDX_HAVE_MCP
@@ -92,11 +94,18 @@ const char* ModelFlagOf(RunMode mode) {
 
 // Persistent settings, the UI language and the IO profile. After Open: they
 // validate against services the device brings up (ShadowService's cascades).
-void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliOptions& options) {
+void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliOptions& options, bool interactive) {
     bool loopPolicy = app.Playback().LoopNonLooping();
     bool forceHdPolicy = app.Loader().ForceHd();
-    std::string languageCode = "en";
+    std::string languageCode;
     LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode, ViewKeys::Callers);
+    // A file that names no language: the system's, where there is a catalog
+    // for it (WELCOME_WIZARD_DESIGN.md §4.1). A scripted run stays in English,
+    // so a shot does not depend on the machine's locale.
+    const i18n::Language language =
+        !languageCode.empty() ? i18n::languageFromCode(languageCode)
+        : interactive         ? i18n::languageFromLocale(platform::SystemLanguageCode())
+                              : i18n::Language::English;
     {
         // What each workspace's view shows, which the app tells the renderer
         // every frame (ViewerApp::ApplyViewport).
@@ -109,8 +118,7 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     hotkeys::Load(SettingsIniPath());
 
     // The `<code>.ini` catalogs in `lang/` next to the exe; English otherwise.
-    i18n::Localizer::instance().load(io::PathToUtf8(AssetDir() / "lang"),
-                                     i18n::languageFromCode(languageCode));
+    i18n::Localizer::instance().load(io::PathToUtf8(AssetDir() / "lang"), language);
 
     // Settings > IO, per game: the profile the panel was left on is loaded now.
     // Through the app so the product is recorded as configured — switching onto
@@ -511,11 +519,14 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     // The real sound emitter before LoadSettingsIni: that applies the persisted
     // volume, and the default NullSoundEmitter would swallow it.
     renderer.SwapSoundEmitter(std::make_unique<CubebSoundEmitter>(scene.ActiveContentProvider()));
-    ApplySettings(app, renderer, options);
-    // The user's launch alone: a scripted run never reaches GitHub.
+    ApplySettings(app, renderer, options, interactive);
+    // The user's launch alone: a scripted run never reaches GitHub, nor shows
+    // the welcome wizard. While the wizard is up GitHub is not asked: it asks
+    // about the check first, and runs it as it closes.
     if (interactive) {
+        const bool welcome = OpenWelcomeAtLaunch(app.Ui());
         const UpdateSettings updates = LoadUpdateSettings();
-        update::Updater::Instance().Startup(updates.checkAtStartup, updates.nightly);
+        update::Updater::Instance().Startup(updates.checkAtStartup && !welcome, updates.nightly);
     }
 
     // Also used by Settings > IO and File > Open, so initialised whatever the mode.

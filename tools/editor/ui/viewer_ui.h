@@ -38,6 +38,7 @@
 #include "ui/update_window.h"
 #include "ui/view_navigation.h"
 #include "ui/viewport_menu.h"
+#include "ui/welcome_window.h"
 #include "ui/workspaces/workspace_ui.h"
 
 #include <array>
@@ -79,6 +80,7 @@ public:
     }
     /// Free what the panels hold on the device, while it is alive.
     void Shutdown() {
+        welcomeWindow_.Shutdown();
         Module(Workspace::Materials).Shutdown();
         Module(Workspace::Workshop).Shutdown();
         nodeInspector_.Shutdown();
@@ -125,6 +127,10 @@ public:
     shots::ShotHost Shots() const {
         return {ctx_.app, workspaces_};
     }
+    /// An interactive launch's: the welcome wizard, when the settings file
+    /// has never had it closed. True when it opens (`OpenWelcomeAtLaunch`).
+    bool WelcomeAtLaunch();
+
     /// The settings saved at the end of the next frame, as a changed setting
     /// has them saved (`--settings-round-trip`).
     void MarkSettingsDirty() {
@@ -221,6 +227,8 @@ private:
     AboutWindow aboutWindow_{ctx_};
     /// Help ▸ Check for Updates, and the strip's indicator.
     UpdateWindow updateWindow_{ctx_};
+    /// The first launch's wizard, and Help ▸ Welcome.
+    WelcomeWindow welcomeWindow_{ctx_, themesWindow_, settings_, openDialog_};
     AnimationWindow animationWindow_;
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.

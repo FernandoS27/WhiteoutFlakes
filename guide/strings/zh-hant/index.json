@@ -54,7 +54,7 @@
   "menus.tools": "{{UI:menu.tools.storage_explorer}}，用來瀏覽遊戲的封存檔並從中開啟模型；{{UI:menu.settings}}；以及{{UI:menu.debug.log_console}}，顯示程式輸出過的訊息。在編輯模式下還有{{UI:menu.tools.sequences}}、{{UI:menu.tools.curve_editor}}與 {{UI:menu.tools.tvanim}}，在用得到它們的工作區中才可用。{{UI:menu.tools.mcp_log}}列出連線到編輯器的 AI 代理所發出的呼叫。",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}可變更任何命令的按鍵。{{UI:menu.preferences.mouse}}設定用哪隻手握滑鼠，或是在面板和檢視中各顆按鍵的作用。{{UI:menu.preferences.interface}}把面板和視窗放回最初的位置。{{UI:menu.preferences.themes}}選擇深色或淺色介面，以及繪製在模型之上的顏色。",
   "menus.language": "十一種語言。選定其中一種，整個介面立刻跟著改變。",
-  "menus.help": "{{UI:menu.help.guide}}或 {{KEY:guide}} 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。{{UI:menu.help.discord}} 會在你的瀏覽器中開啟 Whiteout Discord 伺服器的邀請連結。{{UI:menu.help.about}} 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。",
+  "menus.help": "{{UI:menu.help.guide}}或 {{KEY:guide}} 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。{{UI:menu.help.discord}} 會在你的瀏覽器中開啟 Whiteout Discord 伺服器的邀請連結。{{UI:menu.help.updates}} 向 GitHub 查詢是否有較新的版本；除非在 {{UI:menu.settings}} 中關閉，程式啟動時也會查詢。{{UI:menu.help.welcome}} 再次開啟首次啟動時顯示的視窗：語言、外觀、握滑鼠的手、指南、啟動時的更新，以及先開啟什麼。{{UI:menu.help.about}} 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。",
   "menus.p2": "選單右邊的這一列是狀態列。在背景執行的工作會在那裡回報進度，連線到編輯器的 AI 代理也顯示在那裡，最右端則寫著開啟的檔案，在編輯模式下則寫著模型是當成哪個遊戲的模型來編輯。",
 
   "h.ribbon": "功能區",

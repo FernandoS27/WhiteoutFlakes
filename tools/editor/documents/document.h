@@ -239,6 +239,11 @@ struct DocumentState {
     /// install it was read from (EDIT_MODE_SC2_PROFILE_PLAN.md P8). `Count` for
     /// a loose file, which goes by its version.
     ::whiteout::models::wem::ProfileId sourceGame = ::whiteout::models::wem::ProfileId::Count;
+
+    /// The profile the tab is shown as: its session's while it has one, else
+    /// the one an interchange file was opened at. `Count` for a native file
+    /// outside Edit Mode, which is shown as its own format.
+    ::whiteout::models::wem::ProfileId ShownProfile() const;
 };
 
 struct Document {

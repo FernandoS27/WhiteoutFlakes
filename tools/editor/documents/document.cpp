@@ -16,4 +16,8 @@ DocumentState::DocumentState(DocumentState&&) noexcept = default;
 DocumentState& DocumentState::operator=(DocumentState&&) noexcept = default;
 DocumentState::~DocumentState() = default;
 
+::whiteout::models::wem::ProfileId DocumentState::ShownProfile() const {
+    return edit ? edit->Profile() : interchangeProfile;
+}
+
 } // namespace whiteout::flakes

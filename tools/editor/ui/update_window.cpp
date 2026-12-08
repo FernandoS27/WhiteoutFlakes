@@ -222,8 +222,6 @@ void UpdateWindow::Build() {
 }
 
 void UpdateWindow::BuildIndicator() {
-    if constexpr (!update::kInstalls)
-        return;
     const update::Status status = update::Updater::Instance().Snapshot();
     const char* key = nullptr;
     switch (status.phase) {
@@ -247,15 +245,31 @@ void UpdateWindow::BuildIndicator() {
     const ImU32 colour = ui::ChromeInk(ready ? IM_COL32(89, 204, 115, 255) : IM_COL32(242, 191, 64, 255));
     const f32 line = ImGui::GetTextLineHeight();
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton("##update.indicator", ImVec2(line + ImGui::CalcTextSize(label).x, line)))
-        open_ = true;
-    ImGui::SetItemTooltip("%s", WithVersion("update.indicator.tip", status.version).c_str());
+    // Where nothing is installed here, the notice leads to the release's page.
+    const bool installs = update::kInstalls;
+    if (ImGui::InvisibleButton("##update.indicator", ImVec2(line + ImGui::CalcTextSize(label).x, line))) {
+        if (installs)
+            open_ = true;
+        else
+            OpenInShell(status.page.empty() ? update::kReleasesPage : status.page.c_str());
+    }
+    ImGui::SetItemTooltip("%s",
+                          WithVersion(installs ? "update.indicator.tip" : "update.indicator.tip.page", status.version)
+                              .c_str());
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddCircleFilled(ImVec2(at.x + line * 0.4f, at.y + line * 0.5f), line * 0.26f, colour);
     draw->AddText(ImVec2(at.x + line, at.y), ImGui::GetColorU32(ImGuiCol_Text), label);
 }
 
 namespace ui {
+
+const char* UpdateCheckKey() {
+    return update::kInstalls ? "settings.general.update_check" : "settings.general.update_notify";
+}
+
+const char* UpdateCheckTipKey() {
+    return update::kInstalls ? "settings.general.update_check.tip" : "settings.general.update_notify.tip";
+}
 
 void BuildUpdateSettingRows() {
     // Read again as a window showing them appears: the other one may have
@@ -265,9 +279,9 @@ void BuildUpdateSettingRows() {
         settings = LoadUpdateSettings();
     ImGui::TextUnformatted(T("settings.general.updates"));
     bool changed = false;
-    if (ImGui::Checkbox(T("settings.general.update_check"), &settings.checkAtStartup))
+    if (ImGui::Checkbox(T(ui::UpdateCheckKey()), &settings.checkAtStartup))
         changed = true;
-    ImGui::SetItemTooltip("%s", T("settings.general.update_check.tip"));
+    ImGui::SetItemTooltip("%s", T(ui::UpdateCheckTipKey()));
     if (ImGui::Checkbox(T("settings.general.update_nightly"), &settings.nightly))
         changed = true;
     ImGui::SetItemTooltip("%s", T("settings.general.update_nightly.tip"));

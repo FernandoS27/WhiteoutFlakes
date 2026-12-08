@@ -520,6 +520,23 @@ void SaveShowViewCube(bool show) {
     ini.Save(file);
 }
 
+bool LoadWelcomed() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    bool welcomed = false;
+    if (const std::string* s = ini.Get("Viewer.Welcomed"))
+        ini::ParseBool(*s, welcomed);
+    return welcomed;
+}
+
+void SaveWelcomed() {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.Welcomed", "1");
+    ini.Save(file);
+}
+
 std::string LoadColorThemeKey() {
     IniMap ini;
     ini.Load(SettingsIniPath());

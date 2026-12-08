@@ -640,6 +640,10 @@ wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
+# The language a first launch opens in: a system locale onto the catalogs.
+wdx_add_test(localization_test localization_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
+target_include_directories(localization_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # The mouse's setup: where each button's press and release go, and its ini.
 wdx_add_test(mouse_setup_test mouse_setup_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/mouse_setup.cpp"

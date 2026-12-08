@@ -26,7 +26,9 @@
 // only), edit-mesh-switch-tools and edit-mesh-switch-levels (the bars the side
 // buttons open, over the Polygon level), edit-nodes-switch-space (Back's bar in
 // Nodes: the gizmo's spaces), interface (Preferences ▸ Interface), interface-reset (its Reset Interface question), themes (Preferences ▸ Themes),
-// about (Help ▸ About), tab-menu (the active tab's right-click menu),
+// about (Help ▸ About), welcome, welcome-{look,mouse,guide,updates,start} (the
+// welcome wizard on each page), welcome-mouse-custom (its Mouse page over a
+// Custom table, in memory only), tab-menu (the active tab's right-click menu),
 // viewport-view, viewport-shading and viewport-show (the viewport bar's three
 // plates, each with its menu open), viewport-debug (Shading's Debug View
 // submenu), viewport-sensitivity (View's Camera Sensitivity submenu),

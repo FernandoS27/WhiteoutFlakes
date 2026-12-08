@@ -65,6 +65,12 @@ const char* languageCode(Language lang);
 /// Parse a language code back to the enum, or @p fallback if unrecognised.
 Language languageFromCode(std::string_view code, Language fallback = Language::English);
 
+/// The catalog a system locale reads in (`de-DE`, `pt_PT.UTF-8`, `zh-Hant-TW`),
+/// or @p fallback when it is none of them. Chinese is Traditional for Taiwan,
+/// Hong Kong, Macau and any `Hant`, Simplified otherwise; every Portuguese is
+/// Brazil's; the rest go by the language's two letters.
+Language languageFromLocale(std::string_view locale, Language fallback = Language::English);
+
 /// Holds the active and English-fallback string catalogs and resolves keys.
 /// Single instance accessed via instance(); lives for the program duration.
 class Localizer {
