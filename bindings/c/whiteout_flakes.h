@@ -548,11 +548,13 @@ void whiteout_flakes_FlakesLoaderView_delete(whiteout_FlakesLoaderView* self);
 
 /* Spawn an actor from a path resolvable by the content provider. @return New actor handle, or `0` on failure. */
 uint32_t whiteout_flakes_FlakesLoaderView_SpawnUnit(whiteout_FlakesLoaderView* self, const char* path);
-/* Spawn a standalone corn effect (`.pkb` / `.pkfx`) as its own actor, with no model around it. */
+/* Spawn a standalone corn effect (`.pkb` / `.pkfx`, or Diablo II Resurrected's `.particles`) as its own actor, with no model around it. */
 /*  */
 /* A corn effect is normally reached through a model: an MDX's `CORN` chunk names the `.pkb` and the loader stages an emitter for it. This plays one on its own — the same thing the viewer does when you open a `.pkb` directly. */
 /*  */
 /* Equivalent to `SpawnUnitFromSource` with the library's `CornEffectSource`, and exists because bindings cannot implement @ref IModelSource themselves. The actor carries a single always-on emitter and one looping placeholder sequence to keep it ticking; the effect's own runtime decides whether it loops or plays once. */
+/*  */
+/* A `.particles` switches the scene to @ref ProductId::D2r first, as @ref SpawnUnit does for one of that game's models. */
 /*  */
 /* @param path Resolvable by the content provider, exactly like @ref SpawnUnit. */
 uint32_t whiteout_flakes_FlakesLoaderView_SpawnEffect(whiteout_FlakesLoaderView* self, const char* path);

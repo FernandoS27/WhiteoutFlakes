@@ -436,8 +436,14 @@ ActorHandle LoaderView::SpawnUnitFromRef(const ContentRef& ref) {
 }
 
 ActorHandle LoaderView::SpawnEffect(const std::string& path) {
-    auto* a = Svc(impl_).Loader().SpawnUnitFromSource(
-        std::make_shared<renderer::model::CornEffectSource>(path));
+    auto source = std::make_shared<renderer::model::CornEffectSource>(path);
+#if WDX_ENABLE_D2R
+    // Drawn by its game's profile and read from its storage, as SpawnUnit
+    // settles a scene for one of that game's models.
+    if (source->IsD2r())
+        Svc(impl_).Loader().SettleForeignProduct(ProductId::D2r, path);
+#endif
+    auto* a = Svc(impl_).Loader().SpawnUnitFromSource(std::move(source));
     return a ? a->handle : 0;
 }
 

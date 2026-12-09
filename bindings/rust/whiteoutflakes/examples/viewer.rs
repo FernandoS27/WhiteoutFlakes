@@ -7,6 +7,11 @@
 // exists, so a Rust host gets the scene and nothing else.
 //
 //   cargo run --example viewer -- path/to/model.mdx
+//   cargo run --example viewer -- path/to/effect.particles
+//   cargo run --example viewer -- data/hd/character/enemy/fallen1.json
+//
+// A path that is not on disk is read from game storage: a Diablo II
+// Resurrected one resolves against the install the renderer finds itself.
 //
 // Windows and macOS. `create_swap_chain_target` wants an HWND on Windows
 // and an NSView (or NSWindow) for Metal on macOS — both straight out of
@@ -79,7 +84,10 @@ mod imp {
         let model = positional.into_iter().next().map(PathBuf::from);
         if let Some(p) = &model {
             if !p.is_file() {
-                return Err(format!("no such model: {}", p.display()).into());
+                println!(
+                    "{} is not on disk; reading it from game storage",
+                    p.display()
+                );
             }
         } else {
             eprintln!("no model given — rendering an empty scene.");
@@ -265,13 +273,14 @@ mod imp {
                     .frame_stats()
                     .expect("live");
                 println!(
-                    "last frame: {} geosets, {} textures, {} nodes, {} particles",
+                    "last frame: {} geosets, {} textures, {} nodes, {} particles, {} corn particles",
                     stats.geosets(),
                     stats.textures(),
                     stats.nodes(),
-                    stats.particles()
+                    stats.particles(),
+                    stats.corn_particles()
                 );
-                if self.model.is_some() && stats.geosets() == 0 {
+                if self.model.is_some() && stats.geosets() == 0 && stats.corn_particles() == 0 {
                     self.result = Err("model loaded but nothing was drawn".into());
                 }
             }
@@ -292,14 +301,38 @@ mod imp {
             .expect("live renderer")
             .set_pe1_base_path(&dir.to_string_lossy());
 
+        // A .pkb / .pkfx (or Diablo II Resurrected's .particles) is one corn
+        // effect with no model around it, and spawns through its own entry.
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let d2r_effect = ext == "particles";
+        let effect = d2r_effect || ext == "pkb" || ext == "pkfx";
+
         let utf8 = path.to_string_lossy().into_owned();
-        let handle = renderer.loader().expect("live renderer").spawn_unit(&utf8);
+        let mut loader = renderer.loader().expect("live renderer");
+        let handle = if effect {
+            loader.spawn_effect(&utf8)
+        } else {
+            loader.spawn_unit(&utf8)
+        };
+        drop(loader);
         if handle == 0 {
-            return Err(format!("SpawnUnit failed for {}", path.display()).into());
+            let what = if effect { "SpawnEffect" } else { "SpawnUnit" };
+            return Err(format!("{what} failed for {}", path.display()).into());
         }
 
         let actor = renderer.actor(handle).expect("live renderer");
-        let preferred = actor.preferred_render_mode();
+        // A bare effect has no materials to judge from: Warcraft III's are
+        // HD-path, and Diablo II Resurrected's draw as its models do, SD.
+        let preferred = if d2r_effect {
+            whiteoutflakes::RenderMode::SD
+        } else if effect {
+            whiteoutflakes::RenderMode::HD
+        } else {
+            actor.preferred_render_mode()
+        };
         // Borrowed views into the actor's template, so the list has to
         // outlive the reads below — hence the copy into owned strings
         // rather than holding `sequences` across the `drop(actor)`.

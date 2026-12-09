@@ -47,6 +47,11 @@ public:
             pkbPath_ = "data:" + pkbPath_;
     }
 
+    // A Diablo II Resurrected `.particles` rather than a Warcraft III bake.
+    bool IsD2r() const {
+        return d2r_;
+    }
+
     // No geometry, skeleton, textures, materials, or non-CornFx emitters.
     std::vector<MeshData> GetMeshes() override {
         return {};

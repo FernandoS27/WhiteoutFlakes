@@ -114,6 +114,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("InitDevice failed for {api:?}").into());
     }
 
+    // The game first: it picks the profile, and which of the provider's
+    // storages the install path below is for.
+    r.scene().expect("live").set_product(br.product());
     // Point the provider at whatever the browser opened, so `path` resolves.
     match br.kind() {
         whiteoutflakes::StorageKind::Casc => {

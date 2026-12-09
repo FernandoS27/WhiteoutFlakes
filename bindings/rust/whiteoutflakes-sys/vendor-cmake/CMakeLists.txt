@@ -255,6 +255,11 @@ endif()
 
 target_compile_definitions(whiteoutflakes_native PUBLIC
     WDX_ENABLE_IMGUI=0
+    # Diablo II Resurrected is the one foreign format kept: it needs neither
+    # physics nor a client database, only WhiteoutLib's d2r reader, which the
+    # glob already takes. Without the macro its sources compile and nothing
+    # routes a `.model`, a unit or a `.particles` to them.
+    WDX_ENABLE_D2R=1
     # cornflakes asserts this is defined in every TU that includes
     # core/determinism.hpp.
     CORNFLAKES_DETERMINISM_FLAGS_APPLIED=1

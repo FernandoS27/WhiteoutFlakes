@@ -2067,6 +2067,29 @@ Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm)
     return rs_.Scene().Actors().Find(h);
 }
 
+void ModelLoader::SettleForeignProduct(ProductId product, const std::string& what) {
+    if (rs_.Scene().Product() != product) {
+        const ProductId was = rs_.Scene().Product();
+        rs_.Scene().SetProduct(product);
+        // Detection changed the profile, so the host's re-stage trigger has to
+        // fire exactly as it would for an explicit SceneView::SetProduct.
+        rs_.Settings().MarkRenderModeDirty();
+        if (was != ProductId::Neutral) {
+            // Worth saying out loud: it also re-points the content provider at
+            // a different game's storage, which is the difference between the
+            // model's textures resolving and not.
+            std::fprintf(stderr, "[model] '%s' is %s content; switching the scene from %s\n", what.c_str(),
+                         ProductName(product), ProductName(was));
+        }
+    }
+    // Foreign products' profiles ignore the SD/HD axis (the product picks the
+    // profile), but the mode still feeds SceneTargetFormat's pre-latch
+    // fallback and the provider's HD overlay — settle it to what a non-WC3
+    // template always reports (see ModelTemplate::PreferredRenderMode).
+    if (rs_.Settings().FollowModelRenderMode())
+        rs_.Scene().SetRenderMode(RenderMode::SD);
+}
+
 // Reads the bytes once, sniffs the magic, and routes an `.m2` or `.m3` through
 // SpawnUnitFromSource. Returns null for anything else, including every MDX, so
 // the caller falls through to the path route unchanged.
@@ -2214,27 +2237,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
                                             : ProductId::Neutral;
     if (product == ProductId::Neutral)
         return nullptr;
-
-    if (rs_.Scene().Product() != product) {
-        const ProductId was = rs_.Scene().Product();
-        rs_.Scene().SetProduct(product);
-        // Detection changed the profile, so the host's re-stage trigger has to
-        // fire exactly as it would for an explicit SceneView::SetProduct.
-        rs_.Settings().MarkRenderModeDirty();
-        if (was != ProductId::Neutral) {
-            // Worth saying out loud: it also re-points the content provider at
-            // a different game's storage, which is the difference between the
-            // model's textures resolving and not.
-            std::fprintf(stderr, "[model] '%s' is %s content; switching the scene from %s\n",
-                         ref.Describe().c_str(), ProductName(product), ProductName(was));
-        }
-    }
-    // Foreign products' profiles ignore the SD/HD axis (the product picks the
-    // profile), but the mode still feeds SceneTargetFormat's pre-latch
-    // fallback and the provider's HD overlay — settle it to what a non-WC3
-    // template always reports (see ModelTemplate::PreferredRenderMode).
-    if (rs_.Settings().FollowModelRenderMode())
-        rs_.Scene().SetRenderMode(RenderMode::SD);
+    SettleForeignProduct(product, ref.Describe());
 
     // Parse only now — the provider is pointed at the right game's storage.
     std::shared_ptr<IModelSource> source;

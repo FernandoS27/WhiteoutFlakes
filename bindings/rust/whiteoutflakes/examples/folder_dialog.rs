@@ -337,13 +337,17 @@ mod imp {
             return;
         }
 
-        let mode = if is_effect {
-            whiteoutflakes::RenderMode::HD
-        } else {
+        // A bare effect has no materials to judge from: Warcraft III's are
+        // HD-path, and Diablo II Resurrected's draw as its models do, SD.
+        let mode = if !is_effect {
             app.renderer
                 .actor(handle)
                 .expect("live")
                 .preferred_render_mode()
+        } else if file.to_ascii_lowercase().ends_with(".particles") {
+            whiteoutflakes::RenderMode::SD
+        } else {
+            whiteoutflakes::RenderMode::HD
         };
         app.renderer.settings().expect("live").set_render_mode(mode);
 

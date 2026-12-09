@@ -390,8 +390,9 @@ public:
     /// @param initialTransform  World transform to start at.
     ActorHandle SpawnUnitFromSource(std::shared_ptr<IModelSource> source,
                                     const Matrix44f& initialTransform = Matrix44f::identity());
-    /// @brief Spawn a standalone corn effect (`.pkb` / `.pkfx`) as its own
-    ///        actor, with no model around it.
+    /// @brief Spawn a standalone corn effect (`.pkb` / `.pkfx`, or Diablo II
+    ///        Resurrected's `.particles`) as its own actor, with no model
+    ///        around it.
     ///
     /// A corn effect is normally reached through a model: an MDX's `CORN`
     /// chunk names the `.pkb` and the loader stages an emitter for it. This
@@ -403,6 +404,9 @@ public:
     /// @ref IModelSource themselves. The actor carries a single always-on
     /// emitter and one looping placeholder sequence to keep it ticking; the
     /// effect's own runtime decides whether it loops or plays once.
+    ///
+    /// A `.particles` switches the scene to @ref ProductId::D2r first, as
+    /// @ref SpawnUnit does for one of that game's models.
     ///
     /// @param path Resolvable by the content provider, exactly like
     ///        @ref SpawnUnit.

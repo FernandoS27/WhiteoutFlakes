@@ -7,6 +7,7 @@
 //
 //   cargo run --example playback_gui -- path/to/model.mdx
 //   cargo run --example playback_gui -- path/to/effect.pkb
+//   cargo run --example playback_gui -- path/to/effect.particles
 //
 // The viewport is a real child window with its own swap chain, rendered
 // directly and presented. No readback, no intermediate texture — the same
@@ -254,13 +255,15 @@ mod imp {
             .expect("live")
             .set_pe1_base_path(&dir.to_string_lossy());
 
-        // A .pkb / .pkfx is one corn effect with no model around it, so it
-        // spawns through its own entry point rather than the model loader.
+        // A .pkb / .pkfx (or Diablo II Resurrected's .particles) is one corn
+        // effect with no model around it, so it spawns through its own entry
+        // point rather than the model loader.
         let ext = path
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
-        let effect = ext == "pkb" || ext == "pkfx";
+        let d2r_effect = ext == "particles";
+        let effect = ext == "pkb" || ext == "pkfx" || d2r_effect;
 
         let mut loader = renderer.loader().expect("live");
         let handle = if effect {
@@ -276,8 +279,11 @@ mod imp {
 
         // SD and HD want different pipelines; the template knows which, and
         // getting it wrong mis-blends multi-layer materials. A bare effect has
-        // no materials to judge from and its emitters are HD-path.
-        let preferred = if effect {
+        // no materials to judge from: Warcraft III's emitters are HD-path,
+        // and Diablo II Resurrected's draw as its models do, SD.
+        let preferred = if d2r_effect {
+            whiteoutflakes::RenderMode::SD
+        } else if effect {
             whiteoutflakes::RenderMode::HD
         } else {
             renderer

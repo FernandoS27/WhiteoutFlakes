@@ -2,7 +2,8 @@
 
 Rust bindings for the [WhiteoutFlakes](https://github.com/FernandoS27/WhiteoutFlakes)
 renderer service library — a Warcraft III model renderer with SD and HD
-(Reforged PBR) material paths.
+(Reforged PBR) material paths, which also draws Diablo II Resurrected's
+models and particle effects.
 
 Load an `.mdx` model, drive its animation and camera, and render it into a
 window or an offscreen target — from Rust, without an ImGui host. The C++
@@ -14,7 +15,7 @@ compiler and CMake and nothing else.
 
 ```toml
 [dependencies]
-whiteoutflakes = "0.5"
+whiteoutflakes = "0.6"
 ```
 
 That builds the C++ renderer from source through CMake — a C++20
@@ -23,20 +24,20 @@ compiler and about three minutes, no submodules, no vcpkg, no SDKs.
 | Feature | Default | Effect |
 |---|---|---|
 | `d3d11` | yes | D3D11 backend + shader pack (1.1 MiB) |
-| `casc` | yes | Reads assets out of an installed Warcraft III |
+| `casc` | yes | Reads assets out of an installed Warcraft III or Diablo II Resurrected |
 | `d3d12` | | D3D12 backend + shader pack (10.7 MiB over two crates) |
 | `vulkan` | | Vulkan backend; needs a Vulkan SDK (with the VMA component) |
 | `metal` | | Metal backend + shader pack; macOS only |
 | `webgpu` | | WebGPU backend; Windows-only here, and needs `WHITEOUTFLAKES_DAWN_DIR` |
 
 ```toml
-whiteoutflakes = { version = "0.5", features = ["d3d12"] }
+whiteoutflakes = { version = "0.6", features = ["d3d12"] }
 ```
 
 On macOS the default `d3d11` is dead weight; swap it for `metal`:
 
 ```toml
-whiteoutflakes = { version = "0.5", default-features = false, features = ["metal", "casc", "bundled-whiteoutlib"] }
+whiteoutflakes = { version = "0.6", default-features = false, features = ["metal", "casc", "bundled-whiteoutlib"] }
 ```
 
 Each backend brings its own prebuilt shader pack as a separate crate — the
@@ -70,7 +71,7 @@ defined in both archives, with the linker silently picking one. Switch
 this crate to the copy `whiteoutlib` already built:
 
 ```toml
-whiteoutflakes = { version = "0.5", default-features = false,
+whiteoutflakes = { version = "0.6", default-features = false,
                    features = ["d3d11", "casc", "system-whiteoutlib"] }
 whiteoutlib    = { version = "0.3", features = ["casc"] }
 ```
@@ -125,6 +126,16 @@ A winit window with the model in it: left-drag orbits, right-drag pans,
 wheel zooms. `--frames N` renders N frames, prints what the last one
 drew, and exits — a self-checking mode that needs nobody to close the
 window.
+
+It opens effects too (`.pkb`, `.pkfx`), and Diablo II Resurrected
+content: a `.model`, a unit's `.json` or a `.particles`. A path that is
+not on disk is read from the installed game's storage, which the renderer
+finds by itself:
+
+```pwsh
+cargo run --example viewer -- data/hd/character/enemy/fallen1.json
+cargo run --example viewer -- data/hd/vfx/basic.particles
+```
 
 On macOS, build it with the Metal backend:
 
@@ -208,6 +219,15 @@ crate's runtime helpers are named `whiteout_flakes_Bytes_free` /
 function that allocated it.
 
 ## Breaking changes
+
+### 0.6.0 — `ProductId::D2r`
+
+Diablo II Resurrected is a product now, so `ProductId` has a sixth
+variant, `D2r = 5`. A `match` over `ProductId` without a wildcard arm needs
+one for it. `SceneView::product()` reports it once a Diablo II Resurrected
+model or `.particles` is loaded: `LoaderView::spawn_unit` and
+`spawn_effect` switch the scene to it themselves, so a host need not call
+`set_product` first.
 
 ### 0.5.0 — none
 

@@ -20,7 +20,7 @@ minutes.
 | `d3d12` | D3D12 backend + its shader pack (~11 MB, split over two crates) |
 | `vulkan` | Vulkan backend; needs a Vulkan SDK on the build machine |
 | `metal` | Metal backend + its shader pack (~47 MB raw); macOS only, needs nothing beyond Xcode's command-line tools. Elsewhere it stages the pack and builds no backend. |
-| `casc` | CASC storage, so assets resolve out of an installed Warcraft III; needs CascLib |
+| `casc` | CASC storage, so assets resolve out of an installed Warcraft III or Diablo II Resurrected; WhiteoutLib reads it itself, no external library |
 
 Without `casc` the renderer reads loose files only — models referencing
 game content will come up untextured.

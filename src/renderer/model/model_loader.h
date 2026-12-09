@@ -146,6 +146,11 @@ public:
     Actor* TrySpawnForeign(const ContentRef& ref,
                            const Matrix44f& initialTm = Matrix44f::identity());
 
+    // Points the scene at @p product's profile and storage, as recognising one
+    // of its files does, before anything of it is parsed. @p what names the
+    // file in the log line a switch away from another game prints.
+    void SettleForeignProduct(ProductId product, const std::string& what);
+
     // Spawn one top-level actor from a `.wem`, as @p profile.
     //
     // The profile is an INPUT because a document can carry a material set per
