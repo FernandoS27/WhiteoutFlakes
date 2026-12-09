@@ -4,7 +4,7 @@
 // The editor's side of a Spline IK stage (EDIT_MODE_IK_SOLVERS_DESIGN.md §14):
 // a chain laid along the curve through its controls, which hold no joint and
 // cannot show every pose. Where the controls go for a pose, what they are
-// called, and how near the curve comes to an animation.
+// called, and how near the curve (or a Rope, §16) comes to an animation.
 //
 // Device-free and UI-free.
 // ============================================================================
@@ -24,6 +24,11 @@ namespace wem = ::whiteout::models::wem;
 /// Whether @p stage's chain lies along a curve its controls shape (a Spline),
 /// and not through joints they hold (a Chain).
 bool LiesOnCurve(const wem::PoseStage& stage);
+
+/// Whether a fit holds @p stage's chain to the nearest its kind comes to each
+/// pose (`NearestChain`), not to the pose: a Spline's or a Rope's, which
+/// cannot show every pose of their chain.
+bool HeldToNearest(const wem::PoseStage& stage);
 
 /// Where @p inner controls of a curve rest for it to lay the chain @p driven
 /// as @p frames have it (`wem::FitSplineControls`), top of the chain first.

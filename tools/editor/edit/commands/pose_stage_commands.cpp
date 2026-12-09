@@ -80,6 +80,8 @@ const char* EnglishName(wem::StageKind kind) {
         return "Chain IK";
     case wem::StageKind::SplineIk:
         return "Spline IK";
+    case wem::StageKind::RopeIk:
+        return "Rope IK";
     case wem::StageKind::AimIk:
         return "Aim";
     case wem::StageKind::Spring:
@@ -117,6 +119,7 @@ CommandResult StageAdd(CommandContext& context, const json::Value& json) {
                                            // What scripts written before the two were one call it.
                                            {"n_chain_ik", wem::StageKind::ChainIk},
                                            {"spline_ik", wem::StageKind::SplineIk},
+                                           {"rope_ik", wem::StageKind::RopeIk},
                                            {"aim_ik", wem::StageKind::AimIk},
                                            {"spring", wem::StageKind::Spring},
                                            {"ragdoll", wem::StageKind::Ragdoll},
@@ -524,11 +527,11 @@ CommandResult IkControlsSet(CommandContext& context, const json::Value& json) {
         return args.Failed();
     std::vector<IkReport> reports;
     if (!SetIkControls(session, *stage, holds, goalName.c_str(), "Controls", &reports))
-        return CommandResult::Fail("The controls stay as they are: only a Spline or a Chain IK stage has "
+        return CommandResult::Fail("The controls stay as they are: only a Spline, a Chain or a Rope IK stage has "
                                    "controls along its chain, up to eight with the goal (a Spline two at least, a "
-                                   "Chain its goal alone) and never more than its chain has joints between its "
-                                   "ends; joints (a Chain's alone) names joints between the chain's top and its "
-                                   "end, each once; or the stage has those controls already.");
+                                   "Chain its goal alone, a Rope two) and never more than its chain has joints "
+                                   "between its ends; joints (a Chain's or a Rope's) names joints between the "
+                                   "chain's top and its end, each once; or the stage has those controls already.");
     CommandResult result;
     result.data = StageSummary(session, *stage);
     result.data.set("fits", Misses(session, reports));
@@ -549,7 +552,8 @@ CommandResult IkKindSet(CommandContext& context, const json::Value& json) {
                                           {{"limb", wem::StageKind::LimbIk},
                                            {"chain", wem::StageKind::ChainIk},
                                            {"n_chain", wem::StageKind::ChainIk},
-                                           {"spline", wem::StageKind::SplineIk}},
+                                           {"spline", wem::StageKind::SplineIk},
+                                           {"rope", wem::StageKind::RopeIk}},
                                           wem::StageKind::Count);
     const std::string goalName = args.String("goal_name", "IK Goal");
     const std::string poleName = args.String("pole_name", "IK Pole");
@@ -561,7 +565,7 @@ CommandResult IkKindSet(CommandContext& context, const json::Value& json) {
     if (!SetIkKind(session, *stage, kind, poleName.c_str(), goalName.c_str(), "IK kind", &reports))
         return CommandResult::Fail("The stage is no IK stage that reaches for its goal (an Aim stays an Aim), it is "
                                    "that kind already, or its chain is not one the kind takes: Limb IK three to nine "
-                                   "joints, Chain IK two or more, Spline IK three to thirty-two.");
+                                   "joints, Chain IK two or more, Spline and Rope IK three to thirty-two.");
     CommandResult result;
     result.data = StageSummary(session, *stage);
     result.data.set("fits", Misses(session, reports));
@@ -685,13 +689,14 @@ void RegisterStageCommands(CommandRegistry& r) {
           "Add a pose stage: a constraint (position, orientation, look_at, link) driving one node from sources, IK "
           "(limb_ik: driven upper, lower, end; sources goal then pole. spline_ik: driven the chain, top first; "
           "sources the goal, then the curve's other points from the top down. chain_ik: the same chain; sources "
-          "the goal, then a control per joint held, if any. aim_ik: driven the joints that turn, the end last; "
+          "the goal, then a control per joint held, if any. rope_ik: the same chain; sources the goal, then the "
+          "control its middle joint goes to. aim_ik: driven the joints that turn, the end last; "
           "sources the target. ik_goal_add and aim_add make these with their controls), physics (spring, ragdoll, "
           "cloth), or, under "
           "StarCraft II and Heroes, the game's own leg IK (sc2_leg_ik: driven root then end, or the end alone) and "
           "turret (sc2_turret: driven the turret bone).",
           R"({"type":"object","properties":{
-            "kind":{"type":"string","enum":["position","orientation","look_at","link","limb_ik","chain_ik","spline_ik","aim_ik","spring","ragdoll","cloth","sc2_leg_ik","sc2_turret"]},
+            "kind":{"type":"string","enum":["position","orientation","look_at","link","limb_ik","chain_ik","spline_ik","rope_ik","aim_ik","spring","ragdoll","cloth","sc2_leg_ik","sc2_turret"]},
             "driven":{"description":"The node(s) it moves: handles."},
             "sources":{"description":"Constraints: the nodes it follows. IK: the goal, then the pole."},
             "name":{"type":"string","minLength":1}},
@@ -782,25 +787,28 @@ void RegisterStageCommands(CommandRegistry& r) {
             "required":["stage","top"],"additionalProperties":false})",
           {}, IkChain);
     r.Add("ik_controls",
-          "Set how many controls a Spline or a Chain IK stage has along its chain, or which joints a Chain's "
-          "hold. A Spline's are the points of the curve its chain lies along, two at least; a Chain's each hold "
-          "one joint between the chain's top and its end, and one is its goal alone; the goal is the last. "
+          "Set how many controls a Spline or a Chain IK stage has along its chain, or which joints a Chain's or "
+          "a Rope's hold. A Spline's are the points of the curve its chain lies along, two at least; a Chain's "
+          "each hold one joint between the chain's top and its end, and one is its goal alone; a Rope has two, "
+          "its goal and the one its middle joint goes to; the goal is the last. "
           "Wherever IK is on, what it plays is baked, then the controls refitted: nothing moves under a Chain, and "
           "a Spline comes as near as its new curve allows.",
           R"({"type":"object","properties":{)" + stage +
               R"(,"count":{"type":"integer","minimum":1,"maximum":8,"description":"The controls, the goal counted, spread evenly along the chain."},
-            "joints":{"description":"Instead of count, on a Chain: the joint each control beside the goal holds, node handles."},
+            "joints":{"description":"Instead of count, on a Chain or a Rope: the joint each control beside the goal holds, node handles."},
             "goal_name":{"type":"string","minLength":1,"default":"IK Goal"}},
             "required":["stage"],"additionalProperties":false})",
           {}, IkControlsSet);
     r.Add("ik_kind",
           "Solve an IK stage another way over the same chain: limb (bends in one plane, toward a pole), chain (a "
           "goal and, past two bones, a control for every two, each holding a joint, the chain's own animation "
-          "showing under them; ik_controls sets how many) or spline (the chain laid along a curve through a few "
-          "control points, the goal the last). Wherever IK is on the stage is baked, then refitted, so nothing "
-          "moves, or under a spline as little as its curve allows; controls the new kind does not read go.",
+          "showing under them; ik_controls sets how many), spline (the chain laid along a curve through a few "
+          "control points, the goal the last) or rope (the chain hung as a rope or a string from its top to the "
+          "goal, a control pulling its middle joint; taut it runs straight, slack it sags; no bone stretches). "
+          "Wherever IK is on the stage is baked, then refitted, so nothing moves, or under a spline or a rope as "
+          "little as its shape allows; controls the new kind does not read go.",
           R"({"type":"object","properties":{)" + stage +
-              R"(,"kind":{"type":"string","enum":["limb","chain","spline"]},
+              R"(,"kind":{"type":"string","enum":["limb","chain","spline","rope"]},
             "goal_name":{"type":"string","minLength":1,"default":"IK Goal"},
             "pole_name":{"type":"string","minLength":1,"default":"IK Pole"}},
             "required":["stage","kind"],"additionalProperties":false})",

@@ -53,6 +53,8 @@ const char* KindKey(wem::StageKind kind) {
         return "stages.kind.chain_ik";
     case wem::StageKind::SplineIk:
         return "stages.kind.spline_ik";
+    case wem::StageKind::RopeIk:
+        return "stages.kind.rope_ik";
     case wem::StageKind::AimIk:
         return "stages.kind.aim_ik";
     case wem::StageKind::Spring:
@@ -346,6 +348,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     case wem::StageKind::ChainIk:
     case wem::StageKind::NChainIk:
     case wem::StageKind::SplineIk:
+    case wem::StageKind::RopeIk:
     case wem::StageKind::AimIk: {
         const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
         if (traits && traits->endTurn) {
@@ -395,8 +398,9 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         ImGui::EndDisabled();
         Tip("ik.chain_from.tip");
         const bool limb = stage.kind == wem::StageKind::LimbIk;
-        // A chain laid along a curve bends as the curve does: no joint's to set.
-        if ((limb && stage.driven.size() > 3) || (traits && traits->holdsJoints)) {
+        // A chain laid along a curve or hung as a rope bends as it does: no
+        // joint's to set.
+        if ((limb && stage.driven.size() > 3) || (traits && traits->holdsJoints && traits->keepsPose)) {
             ImGui::TextDisabled("%s", T("stages.joint_stiffness"));
             for (usize j = 1; j + 1 < stage.driven.size(); ++j) {
                 const u32 joint = stage.driven[j];

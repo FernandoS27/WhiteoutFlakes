@@ -533,7 +533,7 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
     // sample costs its own length each time, not the clip's.
     std::map<u32, NodePose> played;
     std::set<u32> stale(part.samples.begin(), part.samples.end());
-    // A curve is held to the nearest it comes to each sample (§14.3).
+    // A curve or a rope is held to the nearest it comes to each sample (§14.3).
     const wem::NodeTree& tree = document.models[model].nodes;
     std::vector<std::map<u32, std::vector<Vector3f>>> nearest(fitted.stages.size());
     for (usize pass = 0; pass <= part.samples.size() && !stale.empty(); ++pass) {
@@ -549,7 +549,7 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
             Carried carried = fitted.carried[i];
             carried.riders.clear();
             const std::span<const Carried> its(&carried, 1);
-            const bool curve = LiesOnCurve(fitted.stages[i]);
+            const bool curve = HeldToNearest(fitted.stages[i]);
             const std::vector<u32> worst = WorstPerSpan(part.keyed[i], part.samples, tolerance, [&](u32 t) {
                 if (curve) {
                     auto near = nearest[i].find(t);

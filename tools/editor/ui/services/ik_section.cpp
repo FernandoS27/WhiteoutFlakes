@@ -70,6 +70,8 @@ const char* IkKindKey(wem::StageKind kind) {
         return "ik.kind.limb";
     case wem::StageKind::SplineIk:
         return "ik.kind.spline";
+    case wem::StageKind::RopeIk:
+        return "ik.kind.rope";
     case wem::StageKind::AimIk:
         return "ik.kind.aim";
     default:
@@ -83,6 +85,8 @@ const char* IkKindTipKey(wem::StageKind kind) {
         return "ik.kind.limb.tip";
     case wem::StageKind::SplineIk:
         return "ik.kind.spline.tip";
+    case wem::StageKind::RopeIk:
+        return "ik.kind.rope.tip";
     case wem::StageKind::AimIk:
         return "ik.kind.aim.tip";
     default:
@@ -391,15 +395,18 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
         };
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(T("ik.controls"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 3.0f);
-        if (ImGui::BeginCombo("##controls", std::to_string(has).c_str())) {
-            for (u32 c = traits->minInner + 1u; c <= most; ++c)
-                if (ImGui::Selectable(std::to_string(c).c_str(), c == has) && c != has)
-                    act = [&, hold, c] { hold(wem::SpreadHolds(tree, record.driven, c - 1)); };
-            ImGui::EndCombo();
+        // No count to choose where the kind has one (a Rope).
+        if (traits->minInner < traits->maxInner) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 3.0f);
+            if (ImGui::BeginCombo("##controls", std::to_string(has).c_str())) {
+                for (u32 c = traits->minInner + 1u; c <= most; ++c)
+                    if (ImGui::Selectable(std::to_string(c).c_str(), c == has) && c != has)
+                        act = [&, hold, c] { hold(wem::SpreadHolds(tree, record.driven, c - 1)); };
+                ImGui::EndCombo();
+            }
+            TipOf(traits->holdsJoints ? "ik.controls.tip" : "ik.controls.curve.tip");
         }
-        TipOf(traits->holdsJoints ? "ik.controls.tip" : "ik.controls.curve.tip");
         for (u32 k = 0; k < inner.size() && (k < held.size() || !traits->holdsJoints); ++k) {
             ImGui::PushID(static_cast<int>(k));
             ImGui::AlignTextToFramePadding();

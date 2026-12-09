@@ -84,7 +84,10 @@ IkHandle IkHandleOf(const wem::Document& document, u32 model, u32 node, Transfor
                         continue;
                     const bool joint = at == holds[k];
                     // A joint between two: the next control toward the tip.
-                    const bool before = at >= 1 && at < holds[k];
+                    // A Rope shapes its whole chain, so any joint between
+                    // its ends pulls its middle.
+                    const bool before =
+                        at >= 1 && (traits.keepsPose ? at < holds[k] : at + 1 < stage.driven.size());
                     if (node != inner[k] && !joint && !before)
                         continue;
                     part = node == inner[k] ? IkPart::Goal : joint ? IkPart::End : IkPart::Between;

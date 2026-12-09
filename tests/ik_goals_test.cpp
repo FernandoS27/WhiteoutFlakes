@@ -1989,3 +1989,160 @@ TEST_CASE("a Spline's goal turned along its curve turns with the end, and its ow
     CHECK(move < tolerance * 1.5f);
     CHECK(turn < allowed * 1.5f);
 }
+
+// ---- Rope IK (EDIT_MODE_IK_SOLVERS_DESIGN.md §16) -----------------------------
+
+namespace {
+
+/// The shortest turn that carries @p from's heading onto @p to's.
+Quaternion TurnOnto(const Vector3f& from, const Vector3f& to) {
+    const Vector3f a = from.normalized();
+    const Vector3f b = to.normalized();
+    const Vector3f axis = cross(a, b);
+    if (axis.length() < 1e-9f)
+        return Quaternion{0, 0, 0, 1};
+    return Quaternion::from_axis_angle(axis.normalized(), std::atan2(axis.length(), a.dot(b)));
+}
+
+/// A cable of nine joints strung level from the top of a post, eight bones of
+/// three, straight at rest. In its one clip the far end swings in and out and
+/// the middle is drawn aside and down: every key, the cable hangs as a rope
+/// through the two, each joint keyed to its bone's heading.
+struct Cable {
+    wem::Document document;
+    std::vector<u32> joints;
+    u32 swing = 0;
+
+    static Vector3f EndAt(u32 ms) {
+        const f32 a = 2.0f * kPi * static_cast<f32>(ms) / 1000.0f;
+        return Vector3f{17.0f + 3.0f * std::cos(a), 1.5f * std::sin(a), 10.0f + std::sin(a)};
+    }
+    static Vector3f MiddleAt(u32 ms) {
+        const f32 a = 2.0f * kPi * static_cast<f32>(ms) / 1000.0f;
+        return Vector3f{0.5f * EndAt(ms).x + 0.5f * std::sin(a), -2.5f * std::sin(a + 1.0f), 7.0f - 1.5f * std::cos(a)};
+    }
+
+    Cable() {
+        document.declare(wem::ProfileId::Wc3Reforged);
+        document.defaultProfile = wem::ProfileId::Wc3Reforged;
+        wem::Model& model = document.models.emplace_back();
+        wem::Node post;
+        post.name = "post";
+        post.kind = wem::NodeKind::Bone;
+        post.pivot = Vector3f{0, 0, 0};
+        post.rig.role = wem::RigRole::Body;
+        u32 parent = model.nodes.add(post);
+        std::vector<Vector3f> press;
+        for (usize i = 0; i < 9; ++i) {
+            wem::Node joint;
+            joint.name = "rope" + std::to_string(i + 1);
+            joint.parent = parent;
+            joint.kind = wem::NodeKind::Bone;
+            joint.pivot = Vector3f{3.0f * static_cast<f32>(i), 0, 10};
+            parent = model.nodes.add(joint);
+            joints.push_back(parent);
+            press.push_back(joint.pivot);
+        }
+        wem::Clip clip;
+        clip.name = "Swing";
+        clip.model = 0;
+        clip.duration = 1.0f;
+        clip.looping = true;
+        clip.containers.emplace_back();
+        document.clips.push_back(clip);
+        std::vector<wem::SubTrack> tracks(joints.size() - 1);
+        for (u32 t = 0; t <= 1000; t += t == 990 ? 10 : 33) {
+            wem::RopeSetup setup;
+            setup.held = 4;
+            setup.control = MiddleAt(t);
+            wem::IkGoal goal;
+            goal.position = EndAt(t);
+            goal.holdOrientation = false;
+            const wem::ChainSolve hung = wem::SolveRope(press, setup, Quaternion{0, 0, 0, 1}, goal);
+            Quaternion above{0, 0, 0, 1};
+            for (usize j = 0; j < tracks.size(); ++j) {
+                const Quaternion world = TurnOnto(Vector3f{1, 0, 0}, hung.points[j + 1] - hung.points[j]);
+                tracks[j].times.push_back(static_cast<f32>(t) / 1000.0f);
+                Append(tracks[j].values, (above.conjugate() * world).normalized());
+                above = world;
+            }
+        }
+        for (usize j = 0; j < tracks.size(); ++j) {
+            wem::AnimChannel entry;
+            entry.id = model.animChannels.nextFreeId();
+            entry.target.kind = wem::TrackTarget::Kind::Node;
+            entry.target.node = joints[j];
+            entry.target.channel = wem::Channel::Rotation;
+            entry.valueType = wem::geom::AttrType::Quat;
+            model.animChannels.add(entry);
+            tracks[j].channel = entry.id;
+            tracks[j].interp = wem::Interpolation::Linear;
+            document.clips[0].containers[0].subTracks.push_back(std::move(tracks[j]));
+        }
+    }
+};
+
+} // namespace
+
+TEST_CASE("a cable made a Rope plays the swing it hung in, and its middle drawn aside pulls the cable after it",
+          "[ik-goals][ik-rope]") {
+    Cable cable;
+    const u32 swing = cable.swing;
+    const std::vector<u32> c = cable.joints;
+    edit::EditSession session{std::move(cable.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    const wem::NodeTree& tree = document.models[0].nodes;
+    const std::vector<edit::NodePose> hung = PosesOf(document, swing, 1000);
+    // The clip as keyed: the cable through the end and the middle.
+    for (u32 t = 0, i = 0; t <= 1000; t += 33, ++i) {
+        CHECK((Origin(hung[i].frame[c[8]]) - Cable::EndAt(t)).length() < 1e-3f);
+        CHECK((Origin(hung[i].frame[c[4]]) - Cable::MiddleAt(t)).length() < 1e-3f);
+    }
+
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, c[8], "goal", "pole")));
+    REQUIRE(document.models[0].poseStages.size() == 1u);
+    CHECK(document.models[0].poseStages[0].driven == c);
+    std::vector<edit::IkReport> report;
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::RopeIk, "pole", "goal", "Rope", &report));
+    const wem::PoseStage& stage = document.models[0].poseStages[0];
+    CHECK(stage.kind == wem::StageKind::RopeIk);
+    // Its goal and one control, on the joint nearest the middle.
+    REQUIRE(stage.targets.size() == 2u);
+    CHECK(stage.holds == std::vector<u32>{4});
+    const u32 middle = stage.targets[1];
+    CHECK(tree.nodes[middle].name == "rope5 goal");
+    CHECK(tree.nodes[middle].rig.role == wem::RigRole::Goal);
+    const std::vector<Matrix44f> rest = wem::RestFrames(tree);
+    CHECK((Origin(rest[middle]) - Origin(rest[c[4]])).length() < 1e-4f);
+    const u32 two[] = {3, 5};
+    CHECK_FALSE(edit::SetIkControls(session, 0, two, "goal", "Controls"));
+    // Still off: the clip plays its own keys.
+    CHECK(StrayOf(document, swing, 1000, hung, c).first < 1e-5f);
+
+    // Turned on, the rope hangs through its controls where the clip has them.
+    const u32 stages[] = {0};
+    const u32 clips[] = {swing};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {}, &report)));
+    REQUIRE(report.size() == 1u);
+    CHECK(edit::IkWeightAt(document, 0, 0, swing, 500) == 1.0f);
+    const f32 tolerance = 0.001f * edit::RigHeight(tree);
+    const auto [move, turn] = StrayOf(document, swing, 1000, hung, c);
+    WARN("Rope on a swinging cable: within " << move << " (tolerance " << tolerance << ") and " << turn << " deg, "
+                                             << report[0].keys << " keys");
+    CHECK(move < 1.5f * tolerance);
+    CHECK(turn < 1.0f);
+
+    // The middle drawn aside goes there; the top stays, the end stays on its
+    // goal, the cable between follows, and no bone stretches.
+    const edit::NodePose was = edit::PoseNodes(document, 0, At(swing, 500));
+    const Vector3f to = Origin(was.frame[middle]) + Vector3f{0, 1.5f, 1.0f};
+    edit::KeyControlAt(document, 0, swing, middle, 500, to, std::nullopt);
+    const edit::NodePose now = edit::PoseNodes(document, 0, At(swing, 500));
+    CHECK((Origin(now.frame[c[4]]) - to).length() < 1e-3f);
+    CHECK((Origin(now.frame[c[0]]) - Origin(was.frame[c[0]])).length() < 1e-5f);
+    CHECK((Origin(now.frame[c[8]]) - Origin(was.frame[c[8]])).length() < 1e-3f);
+    CHECK((Origin(now.frame[c[2]]) - Origin(was.frame[c[2]])).length() > 0.3f);
+    CHECK((Origin(now.frame[c[6]]) - Origin(was.frame[c[6]])).length() > 0.3f);
+    for (usize j = 1; j < c.size(); ++j)
+        CHECK(std::abs((Origin(now.frame[c[j]]) - Origin(now.frame[c[j - 1]])).length() - 3.0f) < 1e-3f);
+}

@@ -21,6 +21,11 @@ bool LiesOnCurve(const wem::PoseStage& stage) {
     return traits != nullptr && traits->maxInner > 0 && !traits->holdsJoints;
 }
 
+bool HeldToNearest(const wem::PoseStage& stage) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
+    return traits != nullptr && traits->maxInner > 0 && !traits->keepsPose;
+}
+
 std::vector<Vector3f> CurvePlaces(std::span<const Matrix44f> frames, std::span<const u32> driven, u32 inner) {
     std::vector<Vector3f> chain;
     for (const u32 joint : driven)

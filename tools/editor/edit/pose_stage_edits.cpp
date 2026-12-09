@@ -685,7 +685,9 @@ StageEdit SetIkHolds(wem::Document& document, u32 model, u32 index, std::span<co
         if (owner.nodes.nodes[kept].rig.role == wem::RigRole::Goal) {
             if (!traits->holdsJoints)
                 owner.nodes.nodes[kept].name = CurveControlName(endName, goalName, k);
-            else if (was.holds.size() != held.size() || held[k] != holds[k])
+            // None held where the stage has more controls than its kind reads
+            // (a Spline's made a Rope's).
+            else if (k >= held.size() || was.holds.size() != held.size() || held[k] != holds[k])
                 owner.nodes.nodes[kept].name = owner.nodes.nodes[joint].name + " " + goalName;
         }
         targets.push_back(kept);
