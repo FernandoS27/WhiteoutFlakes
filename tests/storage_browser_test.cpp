@@ -58,12 +58,12 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypesFor(ProductId::Sc2) == (BrowseType::M3 | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D3) == (BrowseType::Actor | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D2r) ==
-          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures));
+          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures));
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
            BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
-           BrowseType::D2rModel | BrowseType::D2rUnit));
+           BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
@@ -87,7 +87,10 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("x.mdl") == BrowseType::Models);
     CHECK(BrowseTypeOfFile("x.pkb") == BrowseType::Effects);
     CHECK(BrowseTypeOfFile("x.pkfx") == BrowseType::Effects);
-    CHECK(BrowseTypeOfFile("vfx_tyrael_wings.particles") == BrowseType::Effects);
+    // Diablo II Resurrected's bakes are a checkbox of their own, labelled with
+    // its extension, as its models are.
+    CHECK(BrowseTypeOfFile("vfx_tyrael_wings.particles") == BrowseType::D2rEffect);
+    CHECK(BrowseTypeOfFile("data:data/hd/vfx/particles/x.PARTICLES") == BrowseType::D2rEffect);
     CHECK(BrowseTypeOfFile("creature/cow/cow.m2") == BrowseType::M2);
     CHECK(BrowseTypeOfFile("x.m3") == BrowseType::M3);
     // Both Diablo III entry points are one checkbox: an `.acr` is the actor a
@@ -133,7 +136,8 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     // Every offerable bit has a label; the empty mask and combinations do not.
     for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
                          BrowseType::M3, BrowseType::Actor, BrowseType::Textures,
-                         BrowseType::FaceFx, BrowseType::D2rModel, BrowseType::D2rUnit})
+                         BrowseType::FaceFx, BrowseType::D2rModel, BrowseType::D2rUnit,
+                         BrowseType::D2rEffect})
         CHECK(std::string(BrowseTypeLabel(t)).size() > 0);
     CHECK(std::string(BrowseTypeLabel(BrowseType::None)).empty());
 }
@@ -445,7 +449,7 @@ TEST_CASE("A Diablo II Resurrected game path reads under the data: root", "[brow
 }
 #endif
 
-TEST_CASE("A Diablo II Resurrected browse is units, models and images", "[browser][casc]") {
+TEST_CASE("A Diablo II Resurrected browse is units, models, effects and images", "[browser][casc]") {
     FileContentProvider probe;
     const std::string root = probe.GamePath(ProductId::D2r);
     if (root.empty())
@@ -456,8 +460,14 @@ TEST_CASE("A Diablo II Resurrected browse is units, models and images", "[browse
     REQUIRE(br.Open(root, StorageKind::Casc, &error));
     CHECK(br.Product() == ProductId::D2r);
     CHECK(br.AvailableTypes() ==
-          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures));
-    CHECK(br.EnabledTypes() == (BrowseType::D2rModel | BrowseType::D2rUnit));
+          (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures));
+    CHECK(br.EnabledTypes() == (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect));
+
+    // Its effects, listed as a `.pkb` folder is in Warcraft III.
+    br.NavigateTo("data\\hd\\vfx\\particles\\character\\npc\\tyrael1");
+    const auto& effects = br.Current().modelFiles;
+    INFO(br.CurrentPath());
+    CHECK(std::find(effects.begin(), effects.end(), "vfx_tyrael_wings.particles") != effects.end());
 
     // The `data:` root every name carries is not a folder of its own.
     br.NavigateTo("data\\hd\\character\\enemy");

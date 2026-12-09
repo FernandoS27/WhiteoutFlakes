@@ -114,6 +114,7 @@
   "open.d3": "Attori e aspetti di Diablo III.",
   "open.d2r": "Unità di Diablo II Resurrected, che sono personaggi interi, e i singoli modelli di cui sono fatte. <a href=\"diablo2r.html\">Il capitolo dedicato</a> spiega come si aprono.",
   "open.pkb": "Effetti PopcornFX, come li usa Warcraft III Reforged. Uno si apre da solo, in riproduzione.",
+  "open.particles": "Effetti PopcornFX, come li usa Diablo II Resurrected. Uno si apre da solo, in riproduzione, e ricomincia quando è finito.",
   "open.wem": "Il documento proprio dell'editor. Aprirne uno chiede con quale dei profili che contiene mostrarlo.",
   "open.dcc": "glTF, FBX e OBJ. Aprirne uno mostra le dimensioni che avrà e permette di leggere i suoi numeri in un'altra unità.",
   "open.p2": "Le texture che il modello di un gioco nomina escono dagli archivi di quello stesso gioco, che il programma trova da solo per ogni gioco installato. {{UI:menu.settings}} può indirizzare un gioco altrove.",

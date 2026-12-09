@@ -5,11 +5,12 @@
   "standfirst": "Un personaggio di Diablo II Resurrected si apre intero, come lo assembla il gioco: le parti di cui è fatto, la variante di ciascuna che indossa, ciò che porta e le animazioni che i suoi stati riproducono. Il programma legge tutto dal gioco installato. Mostra questi modelli, ma non li modifica ancora.",
 
   "h.open": "Aprire un personaggio",
-  "open.p1": "{{UI:menu.tools.storage_explorer}} elenca gli archivi del gioco, e un doppio clic apre uno dei file che contengono. Il programma trova il gioco dove l'ha installato il suo launcher; {{UI:menu.settings}} può indirizzarlo altrove. Si aprono tre tipi di file:",
+  "open.p1": "{{UI:menu.tools.storage_explorer}} elenca gli archivi del gioco, e un doppio clic apre uno dei file che contengono. Il programma trova il gioco dove l'ha installato il suo launcher; {{UI:menu.settings}} può indirizzarlo altrove. Si aprono quattro tipi di file:",
   "th.files": "File",
   "th.what": "Cosa sono",
   "open.unit": "Un'unità: un personaggio intero. I file delle unità si trovano in <code>data/hd/character</code>, sotto <code>enemy</code>, <code>npc</code> e <code>player</code>, e ognuno prende il nome dalla sua unità: il Caduto è <code>enemy/fallen1.json</code>, il Barbaro <code>player/barbarian.json</code>.",
   "open.model": "Un modello da solo: una parte, un elemento di scena o un oggetto. Non ha animazioni proprie e resta com'è stato costruito.",
+  "open.effect": "Uno degli effetti del gioco, che si riproduce da solo. Uno che si riproduce una volta sola, come l'esplosione di un'abilità, ricomincia quando è finito.",
   "open.texture": "Una delle immagini del gioco.",
   "open.p2": "Un'unità si apre nella prima variante di ogni parte, quella che il gioco disegna quando non viene chiesto altro, e riproduce <code>Neutral</code>: il personaggio in piedi, rilassato.",
 

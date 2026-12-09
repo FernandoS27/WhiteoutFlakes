@@ -1,7 +1,7 @@
 #pragma once
 
 // CornEffectSource — a minimal IModelSource that plays a standalone corn
-// effect (.pkb / .pkfx) on its own, with no model/skeleton/animation around it.
+// effect (.pkb / .pkfx / .particles) on its own, with no model/skeleton/animation around it.
 //
 // MDX files carry geometry + a list of animation sequences the viewer lets you
 // switch between; a .pkb is just one particle effect, so this source exposes no
@@ -21,6 +21,7 @@
 #include "whiteout/flakes/model_source.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -36,7 +37,11 @@ public:
         // Diablo II Resurrected's bakes run Y-up in the game's units and hear
         // the unit's mode; Warcraft III's are the default.
         const std::string_view p = pkbPath_;
-        d2r_ = p.size() > 10 && p.substr(p.size() - 10) == ".particles";
+        constexpr std::string_view kD2rExt = ".particles";
+        d2r_ = p.size() > kD2rExt.size() &&
+               std::equal(kD2rExt.begin(), kD2rExt.end(), p.end() - kD2rExt.size(), [](char e, char c) {
+                   return e == std::tolower(static_cast<unsigned char>(c));
+               });
         // Its storage spells the `data` root `data:`.
         if (d2r_ && p.starts_with("data/"))
             pkbPath_ = "data:" + pkbPath_;

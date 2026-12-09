@@ -5,11 +5,12 @@
   "standfirst": "Diablo II Resurrected 캐릭터는 게임이 조립하는 그대로 통째로 열립니다. 캐릭터를 이루는 부위, 각 부위에 쓰인 변형, 들고 있는 것, 그리고 상태들이 재생하는 애니메이션까지입니다. 프로그램은 이 모두를 설치된 게임에서 읽습니다. 이 모델들은 보여 주기만 하며, 아직 편집하지는 않습니다.",
 
   "h.open": "캐릭터 열기",
-  "open.p1": "{{UI:menu.tools.storage_explorer}}는 게임의 아카이브를 나열하며, 더블 클릭하면 그 안의 파일이 열립니다. 프로그램은 런처가 게임을 설치한 곳에서 게임을 찾으며, {{UI:menu.settings}}에서 다른 위치를 지정할 수 있습니다. 열리는 파일은 세 종류입니다.",
+  "open.p1": "{{UI:menu.tools.storage_explorer}}는 게임의 아카이브를 나열하며, 더블 클릭하면 그 안의 파일이 열립니다. 프로그램은 런처가 게임을 설치한 곳에서 게임을 찾으며, {{UI:menu.settings}}에서 다른 위치를 지정할 수 있습니다. 열리는 파일은 네 종류입니다.",
   "th.files": "파일",
   "th.what": "설명",
   "open.unit": "유닛, 곧 캐릭터 전체입니다. 유닛 파일은 <code>data/hd/character</code> 아래의 <code>enemy</code>, <code>npc</code>, <code>player</code>에 있으며, 각 파일의 이름은 그 유닛을 따릅니다. Fallen은 <code>enemy/fallen1.json</code>, 바바리안은 <code>player/barbarian.json</code>입니다.",
   "open.model": "개별 모델 하나. 부위, 소품, 아이템 가운데 하나입니다. 자체 애니메이션이 없으며, 만들어진 모습 그대로 서 있습니다.",
+  "open.effect": "게임의 효과 하나. 단독으로 재생됩니다. 스킬의 폭발처럼 한 번만 재생되는 효과는 끝나면 처음부터 다시 재생됩니다.",
   "open.texture": "게임의 그림 하나.",
   "open.p2": "유닛은 각 부위의 첫 번째 변형, 곧 따로 요청이 없을 때 게임이 그리는 변형으로 열리며, {{UIT:toolbar.animation}} <code>Neutral</code>을 재생합니다. 캐릭터가 편하게 서 있는 모습입니다.",
 

@@ -9,12 +9,13 @@ A Diablo II Resurrected character opens whole, as the game puts it together: the
 <a id="open"></a>
 ## Opening a character
 
-*Storage Explorer* lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; *Settings* can point it somewhere else. Three kinds of file open:
+*Storage Explorer* lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; *Settings* can point it somewhere else. Four kinds of file open:
 
 | Files | What they are |
 |---|---|
 | `.json` | A unit: a whole character. The unit files sit in `data/hd/character`, under `enemy`, `npc` and `player`, and each is named after its unit: Fallen is `enemy/fallen1.json`, the Barbarian `player/barbarian.json`. |
 | `.model` | One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built. |
+| `.particles` | One of the game's effects, playing by itself. One that plays once, such as a skill's burst, starts again when it is over. |
 | `.texture` | One of the game's pictures. |
 
 A unit opens in the first variant of each part, the one the game draws when nothing else is asked for, and plays `Neutral`: the character standing at ease.

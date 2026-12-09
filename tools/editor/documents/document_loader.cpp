@@ -211,6 +211,23 @@ bool DocumentLoader::OpenNewWemDocument(std::shared_ptr<io::WemDocument> documen
 
 // ---- Documents ------------------------------------------------------------------------
 
+namespace {
+
+bool IsD2rEffect(std::string_view path) {
+    return io::GetLowerExtension(path) == ".particles";
+}
+
+// A Diablo II Resurrected effect plays in its game's profile: its scale (the
+// simulation's units) and its lighting, as its units do.
+void EnterD2rProduct(renderer::RenderService& service) {
+    if (service.Scene().Product() == ProductId::D2r)
+        return;
+    service.Scene().SetProduct(ProductId::D2r);
+    service.Settings().MarkRenderModeDirty();
+}
+
+} // namespace
+
 bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string title) {
     session_.FollowModelGame(path, pendingWemProfile_);
     if (title.empty())
@@ -281,13 +298,8 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
             if (heroes)
                 doc.state.sourceGame = *heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
         }
-        // A Diablo II Resurrected effect plays in its game's profile: its scale
-        // (the simulation's units) and its lighting, as its units do.
-        if (effect && io::GetLowerExtension(archivePath) == ".particles" &&
-            service_.Scene().Product() != ProductId::D2r) {
-            service_.Scene().SetProduct(ProductId::D2r);
-            service_.Settings().MarkRenderModeDirty();
-        }
+        if (effect && IsD2rEffect(archivePath))
+            EnterD2rProduct(service_);
         model::Actor* hero =
             effect ? service_.Loader().SpawnUnitFromSource(std::make_shared<model::CornEffectSource>(archivePath))
                    : service_.Loader().SpawnUnit(archivePath);
@@ -447,24 +459,28 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
 
 bool DocumentLoader::LoadEffectInto(Document& doc, const fs::path& path) {
     doc.state.modelPath = path;
-    // PopcornFX is Reforged-only content: always HD, whatever the previous
-    // document or the Reforged Graphics toggle.
-    ApplyRenderMode(RenderMode::HD);
+    const std::string effPath = io::PathToUtf8(path);
+    // PopcornFX is Reforged-only content in Warcraft III: always HD, whatever
+    // the previous document or the Reforged Graphics toggle. Diablo II
+    // Resurrected's is drawn as the Storage Explorer's open of it is.
+    const bool d2r = IsD2rEffect(effPath);
+    ApplyRenderMode(d2r ? RenderMode::SD : RenderMode::HD);
     // An effect has no material layers to probe, so its tier is where it lives
     // — and in 3.0.0 that is usually `_de`, which ships 1,232 of the install's
     // 2,165 `.pkb` files. It matters even for an effect opened on its own: the
     // diffuse paths inside one are spelled `_DE.w3mod/Textures/...`, the prefix
     // is stripped before the read, and the tier is all that is left to send the
     // retry back to the overlay it came from.
-    const std::string effPath = io::PathToUtf8(path);
     if (const auto effTier = io::Wc3TierOfPath(effPath);
         effTier && *effTier != Wc3ArtTier::Classic)
         service_.Scene().SetArtTier(*effTier);
+    if (d2r)
+        EnterD2rProduct(service_);
     // Textures the effect references resolve against its own directory.
     service_.Scene().SetPE1BasePath(path.parent_path());
 
     service_.Loader().RequestClearAll();
-    auto source = std::make_shared<model::CornEffectSource>(io::PathToUtf8(path));
+    auto source = std::make_shared<model::CornEffectSource>(effPath);
     model::Actor* hero = service_.Loader().SpawnUnitFromSource(source);
     if (!hero) {
         std::fprintf(stderr, "[viewer] effect spawn FAILED for %s\n", io::PathToUtf8(path).c_str());

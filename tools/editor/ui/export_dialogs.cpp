@@ -335,7 +335,8 @@ void ExportDialogs::SaveAs() {
     const std::filesystem::path& source = app.Documents().ActiveState().modelPath;
     if (IsModelKind(source, ModelKind::Effect)) {
         // Copied byte for byte, so the output keeps the source's extension.
-        const nfdu8filteritem_t filter[] = {{"PopcornFX effect", LowerExtension(source) == ".pkfx" ? "pkfx" : "pkb"}};
+        const std::string extension = LowerExtension(source).substr(1);
+        const nfdu8filteritem_t filter[] = {{"PopcornFX effect", extension.c_str()}};
         const std::filesystem::path target = PickSaveTarget(filter);
         if (!target.empty())
             app.Exports().SaveEffect(io::PathToUtf8(target));

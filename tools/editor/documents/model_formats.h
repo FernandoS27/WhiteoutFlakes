@@ -22,7 +22,7 @@ enum class ModelKind : u8 {
     /// `.mdx` / `.mdl`: probed for HD layers, written back by Save As, read
     /// through the Warcraft III art overlay.
     Wc3Model,
-    /// `.pkb` / `.pkfx`: a standalone PopcornFX effect, not a model.
+    /// `.pkb` / `.pkfx` / `.particles`: a standalone PopcornFX effect, not a model.
     Effect,
     /// `.m2` / `.m3`: another Blizzard game's model. Drawn in SD by its own
     /// profile; no MDX to write, no overlay to re-resolve.

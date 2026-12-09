@@ -341,13 +341,14 @@
 <p class="standfirst">A Diablo II Resurrected character opens whole, as the game puts it together: the parts it is built from, the variant of each that it wears, what it carries, and the animations its states play. The program reads all of it from the installed game. It shows these models, and does not edit them yet.</p>
 
 <h2 id="open">Opening a character</h2>
-<p><span class="ui">Storage Explorer</span> lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; <span class="ui">Settings</span> can point it somewhere else. Three kinds of file open:</p>
+<p><span class="ui">Storage Explorer</span> lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; <span class="ui">Settings</span> can point it somewhere else. Four kinds of file open:</p>
 <div class="tw">
   <table>
     <thead><tr><th>Files</th><th>What they are</th></tr></thead>
     <tbody>
       <tr><td><code>.json</code></td><td>A unit: a whole character. The unit files sit in <code>data/hd/character</code>, under <code>enemy</code>, <code>npc</code> and <code>player</code>, and each is named after its unit: Fallen is <code>enemy/fallen1.json</code>, the Barbarian <code>player/barbarian.json</code>.</td></tr>
       <tr><td><code>.model</code></td><td>One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built.</td></tr>
+      <tr><td><code>.particles</code></td><td>One of the game's effects, playing by itself. One that plays once, such as a skill's burst, starts again when it is over.</td></tr>
       <tr><td><code>.texture</code></td><td>One of the game's pictures.</td></tr>
     </tbody>
   </table>

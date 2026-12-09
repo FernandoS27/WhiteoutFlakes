@@ -127,9 +127,10 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
     const std::string ext = ToLower(std::string(fileName.substr(dot + 1)));
     if (ext == "mdx" || ext == "mdl")
         return BrowseType::Models;
-    // Diablo II Resurrected's `.particles` are PopcornFX bakes too.
-    if (ext == "pkb" || ext == "pkfx" || ext == "particles")
+    if (ext == "pkb" || ext == "pkfx")
         return BrowseType::Effects;
+    if (ext == "particles")
+        return BrowseType::D2rEffect;
     if (ext == "m2")
         return BrowseType::M2;
     // A root only: its groups, `<root>_NNN.wmo` and `<root>_NNN_lodN.wmo`, are
@@ -177,13 +178,13 @@ BrowseType BrowseTypesFor(ProductId game) {
     case ProductId::D3:
         return BrowseType::Actor | BrowseType::Textures;
     case ProductId::D2r:
-        return BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::Textures;
+        return BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures;
     default:
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
         return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
                BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
-               BrowseType::D2rModel | BrowseType::D2rUnit;
+               BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect;
     }
 }
 
@@ -280,6 +281,8 @@ const char* BrowseTypeLabel(BrowseType one) {
         return "Models (.model)";
     case BrowseType::D2rUnit:
         return "Units (.json)";
+    case BrowseType::D2rEffect:
+        return "Effects (.particles)";
     default:
         return "";
     }

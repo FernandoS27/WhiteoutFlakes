@@ -129,6 +129,8 @@ enum class BrowseType : u32 {
     // `data/hd/character/{enemy,npc,player}/`. The folder is what says so, as
     // every other `.json` in the install is something else.
     D2rUnit = 1u << 9,
+    // Diablo II Resurrected's `.particles`: PopcornFX bakes, as `.pkb` is.
+    D2rEffect = 1u << 10,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {

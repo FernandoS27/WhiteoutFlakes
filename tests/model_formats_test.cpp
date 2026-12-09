@@ -50,6 +50,7 @@ TEST_CASE("Extensions resolve case-insensitively to their kind and game", "[view
         // A unit file opens by path and from the explorer, never offered by
         // the dialog (the filters below have no `json`).
         {"data/hd/character/enemy/fallen1.json", ModelKind::ForeignModel, ProductId::D2r},
+        {"C:/x/vfx_tyrael_wings.PARTICLES", ModelKind::Effect, ProductId::D2r},
     };
     for (const Row& r : rows) {
         INFO(r.path);
@@ -105,11 +106,15 @@ TEST_CASE("Open dialog filters follow the compiled formats", "[viewer][formats]"
 #endif
 
     const FileFilter* d2r = FilterNamed(filters, "Diablo II Resurrected model");
+    const FileFilter* d2rEffect = FilterNamed(filters, "Diablo II Resurrected effect");
 #if WDX_ENABLE_D2R
     REQUIRE(d2r != nullptr);
     CHECK(d2r->extensions == "model");
+    REQUIRE(d2rEffect != nullptr);
+    CHECK(d2rEffect->extensions == "particles");
 #else
     CHECK(d2r == nullptr);
+    CHECK(d2rEffect == nullptr);
 #endif
 
     std::string all = "mdx,mdl,pkb,pkfx,wem,gltf,glb,obj,fbx";
@@ -119,7 +124,7 @@ TEST_CASE("Open dialog filters follow the compiled formats", "[viewer][formats]"
     all += ",acr,app";
 #endif
 #if WDX_ENABLE_D2R
-    all += ",model";
+    all += ",model,particles";
 #endif
     CHECK(filters.front().extensions == all);
 }

@@ -341,13 +341,14 @@
 <p class="standfirst">Diablo II Resurrected 的角色會完整地開啟，就像遊戲把它組合起來的樣子：構成它的部件、每個部件所用的變體、它攜帶的東西，以及它的各個狀態播放的動畫。這些全都由程式從已安裝的遊戲中讀取。程式會顯示這些模型，但目前還不能編輯。</p>
 
 <h2 id="open">開啟角色</h2>
-<p><span class="ui">儲存空間瀏覽器</span>會列出遊戲的封存檔，按兩下即可從中開啟檔案。程式會在遊戲啟動器安裝遊戲的位置找到它；<span class="ui">設定</span>可以把它指到別的位置。可以開啟三種檔案：</p>
+<p><span class="ui">儲存空間瀏覽器</span>會列出遊戲的封存檔，按兩下即可從中開啟檔案。程式會在遊戲啟動器安裝遊戲的位置找到它；<span class="ui">設定</span>可以把它指到別的位置。可以開啟四種檔案：</p>
 <div class="tw">
   <table>
     <thead><tr><th>檔案</th><th>是什麼</th></tr></thead>
     <tbody>
       <tr><td><code>.json</code></td><td>單位，也就是一個完整的角色。單位檔案位於 <code>data/hd/character</code> 底下的 <code>enemy</code>、<code>npc</code> 與 <code>player</code> 中，每個檔案都以它的單位命名：Fallen 是 <code>enemy/fallen1.json</code>，野蠻人是 <code>player/barbarian.json</code>。</td></tr>
       <tr><td><code>.model</code></td><td>單獨的一個模型：一個部件、一個道具或一件物品。它沒有自己的動畫，維持製作時的樣子。</td></tr>
+      <tr><td><code>.particles</code></td><td>遊戲裡的一個特效，單獨播放。只播放一次的特效（例如技能的爆發）播完後會重新開始。</td></tr>
       <tr><td><code>.texture</code></td><td>遊戲裡的一張圖片。</td></tr>
     </tbody>
   </table>

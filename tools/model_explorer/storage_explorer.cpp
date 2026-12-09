@@ -48,6 +48,8 @@ StorageFileKind KindOf(const std::string& name) {
         return StorageFileKind::Pkb;
     if (ext == "pkfx")
         return StorageFileKind::Pkfx;
+    if (ext == "particles")
+        return StorageFileKind::D2rEffect;
     if (ext == "mdl")
         return StorageFileKind::Mdl;
     if (ext == "m2")
@@ -69,7 +71,7 @@ StorageFileKind KindOf(const std::string& name) {
 }
 
 bool IsEffectKind(StorageFileKind k) {
-    return k == StorageFileKind::Pkb || k == StorageFileKind::Pkfx;
+    return k == StorageFileKind::Pkb || k == StorageFileKind::Pkfx || k == StorageFileKind::D2rEffect;
 }
 
 bool IsTextureKind(StorageFileKind k) {
@@ -638,7 +640,7 @@ void StorageExplorer::BuildFilterBar() {
     for (io::BrowseType type :
          {io::BrowseType::Models, io::BrowseType::Effects, io::BrowseType::M2, io::BrowseType::Wmo,
           io::BrowseType::M3, io::BrowseType::Actor, io::BrowseType::D2rUnit,
-          io::BrowseType::D2rModel, io::BrowseType::Textures}) {
+          io::BrowseType::D2rModel, io::BrowseType::D2rEffect, io::BrowseType::Textures}) {
         if (!Any(available & type))
             continue;
         const char* label = io::BrowseTypeLabel(type);

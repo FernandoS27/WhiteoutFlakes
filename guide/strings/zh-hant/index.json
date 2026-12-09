@@ -114,6 +114,7 @@
   "open.d3": "Diablo III 的角色與外觀。",
   "open.d2r": "Diablo II Resurrected 的單位（也就是完整的角色），以及構成它們的單一模型。<a href=\"diablo2r.html\">該遊戲的章節</a>說明它們如何開啟。",
   "open.pkb": "PopcornFX 特效，也就是 Warcraft III Reforged 所用的那種。這種檔案會單獨開啟並播放。",
+  "open.particles": "PopcornFX 特效，也就是 Diablo II Resurrected 所用的那種。這種檔案會單獨開啟並播放，播完後重新開始。",
   "open.wem": "編輯器自己的文件。開啟時會詢問要以它所帶的哪一個設定檔來顯示。",
   "open.dcc": "glTF、FBX 與 OBJ。開啟時會顯示它將有的大小，並可讓它的數值改以另一種單位解讀。",
   "open.p2": "遊戲模型所指名的紋理來自該遊戲自己的封存檔，程式會自行找出每個已安裝遊戲的封存檔。{{UI:menu.settings}}可以把某個遊戲指到別的位置。",

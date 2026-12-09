@@ -5,11 +5,12 @@
   "standfirst": "A Diablo II Resurrected character opens whole, as the game puts it together: the parts it is built from, the variant of each that it wears, what it carries, and the animations its states play. The program reads all of it from the installed game. It shows these models, and does not edit them yet.",
 
   "h.open": "Opening a character",
-  "open.p1": "{{UI:menu.tools.storage_explorer}} lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; {{UI:menu.settings}} can point it somewhere else. Three kinds of file open:",
+  "open.p1": "{{UI:menu.tools.storage_explorer}} lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; {{UI:menu.settings}} can point it somewhere else. Four kinds of file open:",
   "th.files": "Files",
   "th.what": "What they are",
   "open.unit": "A unit: a whole character. The unit files sit in <code>data/hd/character</code>, under <code>enemy</code>, <code>npc</code> and <code>player</code>, and each is named after its unit: Fallen is <code>enemy/fallen1.json</code>, the Barbarian <code>player/barbarian.json</code>.",
   "open.model": "One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built.",
+  "open.effect": "One of the game's effects, playing by itself. One that plays once, such as a skill's burst, starts again when it is over.",
   "open.texture": "One of the game's pictures.",
   "open.p2": "A unit opens in the first variant of each part, the one the game draws when nothing else is asked for, and plays <code>Neutral</code>: the character standing at ease.",
 

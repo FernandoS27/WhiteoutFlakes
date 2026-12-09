@@ -114,6 +114,7 @@
   "open.d3": "Diablo III 액터와 외형.",
   "open.d2r": "Diablo II Resurrected 유닛, 곧 캐릭터 전체와, 그 유닛을 이루는 개별 모델. 여는 방법은 <a href=\"diablo2r.html\">이 게임의 장</a>에서 설명합니다.",
   "open.pkb": "Warcraft III Reforged가 쓰는 PopcornFX 효과. 효과 하나가 단독으로 열려 재생됩니다.",
+  "open.particles": "Diablo II Resurrected가 쓰는 PopcornFX 효과. 효과 하나가 단독으로 열려 재생되며, 끝나면 처음부터 다시 재생됩니다.",
   "open.wem": "편집기 자체의 문서. 열 때 문서가 가진 프로필 가운데 어느 것으로 표시할지 묻습니다.",
   "open.dcc": "glTF, FBX, OBJ. 열 때 모델이 갖게 될 크기를 보여 주고, 수치를 다른 단위로 읽게 할 수 있습니다.",
   "open.p2": "게임의 모델이 참조하는 텍스처는 그 게임 자체의 아카이브에서 나오며, 프로그램은 설치된 게임마다 아카이브를 스스로 찾습니다. {{UI:menu.settings}}에서 게임의 위치를 다른 곳으로 지정할 수 있습니다.",

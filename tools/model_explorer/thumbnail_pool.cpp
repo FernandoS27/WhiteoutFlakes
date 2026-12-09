@@ -173,6 +173,10 @@ void ThumbnailPool::LoadCell(Cell& cell) {
         cell.isHd = effTier != Wc3ArtTier::Classic;
         sm.SetRenderMode(cell.isHd ? renderer::RenderMode::HD : renderer::RenderMode::SD);
         sm.SetArtTier(effTier);
+        // A Diablo II Resurrected effect is lit as its game is, as the viewer
+        // opens it; a model's spawn settles that, an effect's does not.
+        if (io::GetLowerExtension(cell.path) == ".particles")
+            sm.SetProduct(ProductId::D2r);
         auto src = std::make_shared<renderer::model::CornEffectSource>(cell.path);
         hero = svc_.Loader().SpawnUnitFromSource(src);
         cell.effectWarmup = 0; // frame once particles develop

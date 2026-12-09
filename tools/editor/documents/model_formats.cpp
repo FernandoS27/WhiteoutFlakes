@@ -36,6 +36,7 @@ constexpr std::string_view kWemGroup = "WEM model";
 constexpr std::string_view kForeignGroup = "Other Blizzard model";
 constexpr std::string_view kD3Group = "Diablo III model";
 constexpr std::string_view kD2rGroup = "Diablo II Resurrected model";
+constexpr std::string_view kD2rEffectGroup = "Diablo II Resurrected effect";
 
 // Order is the order the extensions appear in "All supported".
 constexpr std::array kFormats = {
@@ -59,8 +60,8 @@ constexpr std::array kFormats = {
     ModelFormat{".model", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r},
     // A unit file, the whole character; the spawn tells it from other JSON.
     ModelFormat{".json", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
-    // Its effects: PopcornFX bakes, as `.pkb` is, which the storage browser opens.
-    ModelFormat{".particles", ModelKind::Effect, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
+    // Its effects: PopcornFX bakes, as `.pkb` is, opened alone the same way.
+    ModelFormat{".particles", ModelKind::Effect, ProductId::D2r, kD2rEffectGroup, "WDX_ENABLE_D2R", kD2r},
 };
 
 } // namespace

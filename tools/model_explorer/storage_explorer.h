@@ -46,8 +46,9 @@ namespace whiteout::flakes::tools {
 // an image). Texture is the one kind that is not drawn as a scene: it has no
 // actor, no camera and no animation — the file is already the picture. A
 // FaceFX actor has no picture at all: its preview is the bones it binds.
-// A D2rUnit is drawn as the whole character, as the viewer opens it.
-enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, D2rModel, D2rUnit };
+// A D2rUnit is drawn as the whole character, as the viewer opens it. A
+// D2rEffect is a `.particles`, the PopcornFX bake a `.pkb` is.
+enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, D2rModel, D2rUnit, D2rEffect };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
 // CASC-native archive path) and `provider` (the storage it lives in, the
@@ -56,7 +57,7 @@ enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, 
 struct ActivatedFile {
     std::string path;
     StorageFileKind kind = StorageFileKind::Mdx;
-    bool isEffect = false;  // kind is Pkb/Pkfx
+    bool isEffect = false;  // kind is Pkb/Pkfx/D2rEffect
     bool isTexture = false; // kind is Texture
     bool heroes = false;    // browsed out of the Heroes install, not StarCraft II's
     std::shared_ptr<io::IContentProvider> provider;

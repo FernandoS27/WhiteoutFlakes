@@ -5,11 +5,12 @@
   "standfirst": "Un personnage de Diablo II Resurrected s'ouvre en entier, tel que le jeu l'assemble : les parties dont il est fait, la variante de chacune qu'il revêt, ce qu'il porte, et les animations que jouent ses états. Le programme lit tout cela dans le jeu installé. Il affiche ces modèles, mais ne les modifie pas encore.",
 
   "h.open": "Ouvrir un personnage",
-  "open.p1": "L'{{UI:menu.tools.storage_explorer}} liste les archives du jeu, et un double-clic ouvre un fichier qu'elles contiennent. Le programme trouve le jeu là où son lanceur l'a installé ; {{UI:menu.settings}} permet de le faire pointer ailleurs. Trois sortes de fichiers s'ouvrent :",
+  "open.p1": "L'{{UI:menu.tools.storage_explorer}} liste les archives du jeu, et un double-clic ouvre un fichier qu'elles contiennent. Le programme trouve le jeu là où son lanceur l'a installé ; {{UI:menu.settings}} permet de le faire pointer ailleurs. Quatre sortes de fichiers s'ouvrent :",
   "th.files": "Fichiers",
   "th.what": "Ce qu'ils sont",
   "open.unit": "Une unité : un personnage entier. Les fichiers d'unité se trouvent dans <code>data/hd/character</code>, sous <code>enemy</code>, <code>npc</code> et <code>player</code>, et chacun porte le nom de son unité : le Déchu est <code>enemy/fallen1.json</code>, le Barbare <code>player/barbarian.json</code>.",
   "open.model": "Un modèle seul : une partie, un élément de décor ou un objet. Il n'a pas d'animations à lui et reste tel qu'il a été construit.",
+  "open.effect": "L'un des effets du jeu, qui se joue seul. Un effet qui ne se joue qu'une fois, comme l'éclat d'une compétence, recommence une fois terminé.",
   "open.texture": "L'une des images du jeu.",
   "open.p2": "Une unité s'ouvre dans la première variante de chaque partie, celle que le jeu dessine quand rien d'autre n'est demandé, et joue <code>Neutral</code> : le personnage debout, détendu.",
 

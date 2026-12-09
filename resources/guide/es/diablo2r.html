@@ -341,13 +341,14 @@
 <p class="standfirst">Un personaje de Diablo II Resurrected se abre entero, tal como lo monta el juego: las partes de las que está hecho, la variante de cada una que viste, lo que lleva y las animaciones que reproducen sus estados. El programa lo lee todo del juego instalado. Muestra estos modelos, pero todavía no los edita.</p>
 
 <h2 id="open">Abrir un personaje</h2>
-<p>El <span class="ui">Explorador de almacenamiento</span> muestra los archivos de datos del juego, y un doble clic abre uno de los archivos que contienen. El programa encuentra el juego donde lo instaló su lanzador; <span class="ui">Ajustes</span> puede hacer que lo busque en otro sitio. Se abren tres clases de archivo:</p>
+<p>El <span class="ui">Explorador de almacenamiento</span> muestra los archivos de datos del juego, y un doble clic abre uno de los archivos que contienen. El programa encuentra el juego donde lo instaló su lanzador; <span class="ui">Ajustes</span> puede hacer que lo busque en otro sitio. Se abren cuatro clases de archivo:</p>
 <div class="tw">
   <table>
     <thead><tr><th>Archivos</th><th>Qué son</th></tr></thead>
     <tbody>
       <tr><td><code>.json</code></td><td>Una unidad: un personaje entero. Los archivos de unidad están en <code>data/hd/character</code>, en <code>enemy</code>, <code>npc</code> y <code>player</code>, y cada uno lleva el nombre de su unidad: el Caído es <code>enemy/fallen1.json</code>, y el Bárbaro, <code>player/barbarian.json</code>.</td></tr>
       <tr><td><code>.model</code></td><td>Un modelo suelto: una parte, un elemento de decorado o un objeto. No tiene animaciones propias y se queda tal como se construyó.</td></tr>
+      <tr><td><code>.particles</code></td><td>Uno de los efectos del juego, que se reproduce por sí solo. Uno que se reproduce una sola vez, como la ráfaga de una habilidad, vuelve a empezar cuando termina.</td></tr>
       <tr><td><code>.texture</code></td><td>Una de las imágenes del juego.</td></tr>
     </tbody>
   </table>

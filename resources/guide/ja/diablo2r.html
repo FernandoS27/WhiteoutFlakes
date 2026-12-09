@@ -341,13 +341,14 @@
 <p class="standfirst">Diablo II Resurrected のキャラクターは、ゲームが組み立てるとおりに丸ごと開きます。キャラクターを構成するパーツ、各パーツのどのバリエーションを身に着けているか、何を持っているか、そしてステートが再生するアニメーションです。プログラムは、これらすべてをインストールされているゲームから読み込みます。これらのモデルは表示するだけで、まだ編集はできません。</p>
 
 <h2 id="open">キャラクターを開く</h2>
-<p><span class="ui">ストレージエクスプローラー</span>はゲームのアーカイブを一覧表示し、ダブルクリックでそこからファイルを開きます。プログラムは、ランチャーがゲームをインストールした場所でゲームを見つけます。<span class="ui">設定</span>で別の場所を指定することもできます。開けるファイルは次の 3 種類です。</p>
+<p><span class="ui">ストレージエクスプローラー</span>はゲームのアーカイブを一覧表示し、ダブルクリックでそこからファイルを開きます。プログラムは、ランチャーがゲームをインストールした場所でゲームを見つけます。<span class="ui">設定</span>で別の場所を指定することもできます。開けるファイルは次の 4 種類です。</p>
 <div class="tw">
   <table>
     <thead><tr><th>ファイル</th><th>内容</th></tr></thead>
     <tbody>
       <tr><td><code>.json</code></td><td>ユニット、つまりキャラクター全体です。ユニットファイルは <code>data/hd/character</code> の <code>enemy</code>、<code>npc</code>、<code>player</code> の下にあり、それぞれユニットの名前が付いています。Fallen は <code>enemy/fallen1.json</code>、バーバリアンは <code>player/barbarian.json</code> です。</td></tr>
       <tr><td><code>.model</code></td><td>単独のモデル。パーツ、小道具、アイテムのいずれかです。それ自体のアニメーションはなく、作られたときの姿のまま立っています。</td></tr>
+      <tr><td><code>.particles</code></td><td>ゲームのエフェクトの 1 つ。単独で再生されます。スキルのバーストのように 1 回だけ再生されるものは、終わると最初から再生し直します。</td></tr>
       <tr><td><code>.texture</code></td><td>ゲームの画像の 1 つ。</td></tr>
     </tbody>
   </table>
