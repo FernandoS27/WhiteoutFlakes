@@ -661,6 +661,10 @@ private:
     void FollowGeometry(const EditStep& step, bool forward);
     /// After a step's revision moved: the actor it kept is built at it.
     void SettleKept();
+    /// What reads @p step outside the editor, the actor and its rigid stage, at
+    /// @p revision, the one it is about to take; one nothing there reads
+    /// (`ReadsNothing`) keeps a built actor built (`SettleKept`).
+    void StampRevisions(const EditStep& step, u32 revision);
     /// A rebuild for the meshes whose counters `MoveCounters` moved, which
     /// `ReshapedSinceBuild` names.
     void RequestReshape() {

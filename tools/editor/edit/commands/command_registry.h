@@ -148,6 +148,7 @@ void RegisterReposeCommands(CommandRegistry& registry);
 void RegisterSceneEditCommands(CommandRegistry& registry);
 void RegisterNormalsCommands(CommandRegistry& registry);
 void RegisterTvAnimCommands(CommandRegistry& registry);
+void RegisterGroupCommands(CommandRegistry& registry);
 void RegisterSoftCommands(CommandRegistry& registry);
 
 /// A teaching error for a handle, and a JSON value of a list of handles.

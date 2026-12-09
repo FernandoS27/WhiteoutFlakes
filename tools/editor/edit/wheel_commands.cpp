@@ -197,6 +197,12 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
     case kUnfreezeAll:
         UnfreezeAll(view);
         return true;
+    case kSeeThrough:
+        ToggleSeeThrough(view, selection);
+        return true;
+    case kClearSeeThrough:
+        ClearSeeThrough(view);
+        return true;
     // The document, a window or the camera: fired elsewhere, never previewed.
     case kCopyPlain:
     case kCopyMirrorX:
@@ -210,6 +216,7 @@ bool ApplyViewCommand(const wem::NodeTree& tree, Menu menu, u32 id, NodeViewOpti
     case kDelete:
     case kCopyToClipboard:
     case kPaste:
+    case kGroup:
     case kCommandCount:
         return false;
     }

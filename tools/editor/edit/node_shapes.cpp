@@ -1482,6 +1482,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
                                      here.placement);
         if (here.tint != 0 && !marked && !here.frozen)
             ink = here.emphasis == NodeEmphasis::Rest ? Dim(here.tint, 0.55f) : here.tint;
+        if (here.seeThrough && !marked)
+            ink = Dim(ink, 0.5f);
         // Which nodes earn a ghost (§2): under `Ghost` the ones the user is
         // working on and their neighbourhood, under `Occlude` only the Focus
         // ones — so a selected bone is never invisible — and under `Always`
@@ -1514,7 +1516,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         body.edges = here.pickEmphasis ? nullptr : edges;
         // A bone's body and joint drawn solid (RIGGING §9); a link and every
         // other mark stay lines. Its hit area is the link test's, as ever.
-        if (view.solidBones && node.kind == wem::NodeKind::Bone && !here.placement) {
+        if (view.solidBones && node.kind == wem::NodeKind::Bone && !here.placement && !here.seeThrough) {
             pen.solids = &solids;
             pen.viewer = cameras.eye;
             pen.pixel = here.pixel;

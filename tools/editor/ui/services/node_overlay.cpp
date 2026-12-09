@@ -697,8 +697,11 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const bool isFrozen = view.frozen.Contains(point.node);
         // The symbol takes its state's colour where it is in one, exactly as
         // the 3D bodies do, and its kind's where it is not.
-        const ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected,
-                                                   hovered_ == point.node, isFrozen, point.placement);
+        ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected, hovered_ == point.node,
+                                             isFrozen, point.placement);
+        // See-through: half its alpha unless it is in a state, as its body is fainter.
+        if (view.seeThrough.Contains(point.node) && !isSelected && hovered_ != point.node)
+            col = (col & ~IM_COL32_A_MASK) | (((col & IM_COL32_A_MASK) >> 1) & IM_COL32_A_MASK);
         const wem::NodeKind kind = edit::ShownKind(node, point.placement);
 
         const ImVec2 c = point.screen;
@@ -818,6 +821,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.unit = point.unit;
         frame.visible = point.visible;
         frame.frozen = view.frozen.Contains(point.node);
+        frame.seeThrough = view.seeThrough.Contains(point.node);
         frame.emphasis = point.emphasis;
         frame.placement = point.placement;
         // The two tiers disagree exactly where the POINTER is the only reason

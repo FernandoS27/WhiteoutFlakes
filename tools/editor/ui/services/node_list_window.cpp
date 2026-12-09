@@ -414,8 +414,8 @@ void NodeListWindow::BuildOutside(const wem::NodeTree& tree, u32 node) {
     session->Commit(edit::SetNodeProfiles(session->Document(), session->ModelIndex(), nodes, ViewBits(*session), true));
 }
 
-// The eye and the padlock, right-aligned on the row: a node the wheel hid or
-// froze says so where the user looks it up, and clicking the mark is the way
+// The eye, the padlock and the pane, right-aligned on the row: a node the wheel
+// hid, froze or sees through says so where the user looks it up, and clicking the mark is the way
 // back for that one node (EDIT_MODE_WHEEL_PLAN.md §3). Drawn only when the
 // state is set — a column of empty boxes down a fifteen-deep skeleton is noise.
 void NodeListWindow::BuildStateMarks(u32 node) {
@@ -425,12 +425,13 @@ void NodeListWindow::BuildStateMarks(u32 node) {
     edit::NodeViewOptions& view = session->View();
     const bool hidden = view.hidden.Contains(node);
     const bool frozen = view.frozen.Contains(node);
-    if (!hidden && !frozen)
+    const bool seeThrough = view.seeThrough.Contains(node);
+    if (!hidden && !frozen && !seeThrough)
         return;
     // On the row the name is on, not under it.
     ImGui::SameLine();
     const f32 side = ImGui::GetTextLineHeight();
-    const f32 marks = side * (static_cast<f32>(hidden) + static_cast<f32>(frozen));
+    const f32 marks = side * (static_cast<f32>(hidden) + static_cast<f32>(frozen) + static_cast<f32>(seeThrough));
     const f32 right = ImGui::GetWindowContentRegionMax().x - marks;
     if (right > ImGui::GetCursorPosX())
         ImGui::SetCursorPosX(right);
@@ -455,14 +456,19 @@ void NodeListWindow::BuildStateMarks(u32 node) {
     };
     bool unhide = false;
     bool unfreeze = false;
+    bool opaque = false;
     if (hidden)
         mark("##hidden", ui::Icon::Hidden, "edit.node.hidden", unhide);
     if (frozen)
         mark("##frozen", ui::Icon::Frozen, "edit.node.frozen", unfreeze);
+    if (seeThrough)
+        mark("##seethrough", ui::Icon::SeeThrough, "edit.node.see_through", opaque);
     if (unhide)
         view.hidden.Remove(node);
     if (unfreeze)
         view.frozen.Remove(node);
+    if (opaque)
+        view.seeThrough.Remove(node);
 }
 
 } // namespace whiteout::flakes

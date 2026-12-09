@@ -1,6 +1,7 @@
 #include "edit/node_commands.h"
 
 #include "edit/node_emphasis.h" // kMaxHierarchyRadius, which the setter clamps to
+#include "edit/node_group_edits.h"
 #include "edit/node_limbs.h"
 
 #include <algorithm>
@@ -295,6 +296,75 @@ void FreezeSelected(NodeViewOptions& view, NodeSelection& selection) {
 
 void UnfreezeAll(NodeViewOptions& view) {
     view.frozen.Clear();
+}
+
+void ToggleSeeThrough(NodeViewOptions& view, const NodeSelection& selection) {
+    if (selection.Empty())
+        return;
+    if (SelectionSeeThrough(view, selection))
+        for (const u32 node : selection.Nodes())
+            view.seeThrough.Remove(node);
+    else
+        view.seeThrough.AddAll(selection.Nodes());
+}
+
+bool SelectionSeeThrough(const NodeViewOptions& view, const NodeSelection& selection) {
+    return !selection.Empty() && ShareOf(view.seeThrough, selection.Nodes()) == GroupShare::All;
+}
+
+void ClearSeeThrough(NodeViewOptions& view) {
+    view.seeThrough.Clear();
+}
+
+GroupShare ShareOf(const IndexSelection& set, const std::vector<u32>& members) {
+    const usize held = static_cast<usize>(
+        std::count_if(members.begin(), members.end(), [&](u32 node) { return set.Contains(node); }));
+    return held == 0 ? GroupShare::None : held == members.size() ? GroupShare::All : GroupShare::Some;
+}
+
+namespace {
+
+/// @p group's members into @p set when @p on, out of it when not.
+void WriteMembers(const wem::NodeTree& tree, u32 group, bool on, IndexSelection& set) {
+    const std::vector<u32> members = GroupMembers(tree, group);
+    if (on)
+        set.AddAll(members);
+    else
+        for (const u32 node : members)
+            set.Remove(node);
+}
+
+/// What Hide and Freeze do to the selection, for the members only.
+void Deselect(const wem::NodeTree& tree, u32 group, NodeSelection& selection) {
+    for (const u32 node : GroupMembers(tree, group))
+        selection.Remove(node);
+}
+
+} // namespace
+
+void SetGroupHidden(const wem::NodeTree& tree, u32 group, bool hidden, NodeViewOptions& view,
+                    NodeSelection& selection) {
+    WriteMembers(tree, group, hidden, view.hidden);
+    if (hidden)
+        Deselect(tree, group, selection);
+}
+
+void SetGroupFrozen(const wem::NodeTree& tree, u32 group, bool frozen, NodeViewOptions& view,
+                    NodeSelection& selection) {
+    WriteMembers(tree, group, frozen, view.frozen);
+    if (frozen)
+        Deselect(tree, group, selection);
+}
+
+void SetGroupSeeThrough(const wem::NodeTree& tree, u32 group, bool on, NodeViewOptions& view) {
+    WriteMembers(tree, group, on, view.seeThrough);
+}
+
+void SelectGroup(const wem::NodeTree& tree, const NodeViewOptions& view, u32 group,
+                 NodeSelection& selection) {
+    std::vector<u32> members = GroupMembers(tree, group);
+    std::erase_if(members, [&](u32 node) { return !Selectable(tree, view, node); });
+    selection.SetAll(members);
 }
 
 void SetSkeletonDepth(NodeViewOptions& view, SkeletonDepth depth) {

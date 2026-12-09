@@ -50,9 +50,11 @@ void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
 bool DrawsNothing(const EditStep& edit) {
     if (const auto* rest = std::get_if<NodeRestEdit>(&edit.kind))
         return rest->drawsNothing;
-    // A saved pose is the editor's alone: nothing drawn reads it.
-    return std::holds_alternative<PortraitCameraEdit>(edit.kind) ||
-           std::holds_alternative<PoseLibraryEdit>(edit.kind);
+    return std::holds_alternative<PortraitCameraEdit>(edit.kind) || ReadsNothing(edit);
+}
+
+bool ReadsNothing(const EditStep& edit) {
+    return std::holds_alternative<PoseLibraryEdit>(edit.kind) || std::holds_alternative<NodeGroupEdit>(edit.kind);
 }
 
 bool PhysicsDrawsNothing(const EditStep& edit) {
@@ -111,6 +113,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return false; },
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
+                          [](const NodeGroupEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -167,6 +170,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return false; },
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
+                          [](const NodeGroupEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -219,6 +223,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return false; },
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
+                          [](const NodeGroupEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -270,6 +275,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return false; },
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
+                          [](const NodeGroupEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -343,6 +349,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
+                          [](const NodeGroupEdit&) { return std::vector<u32>{}; },
                       },
                       edit.kind);
 }
@@ -407,6 +414,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const PortraitCameraEdit&) { return std::vector<u32>{}; },
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
+                          [](const NodeGroupEdit&) { return std::vector<u32>{}; },
                       },
                       edit.kind);
 }
@@ -613,6 +621,12 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
                 for (const ChannelInit& init : e.inits)
                     AddUnique(touch.channels, init.channel);
                 AddChannelNodes(touch, document, model);
+            },
+            [&](const NodeGroupEdit& e) {
+                touch.kind = "node groups";
+                for (usize n = 0; n < e.before.members.size() && n < e.after.members.size(); ++n)
+                    if (e.before.members[n] != e.after.members[n])
+                        AddUnique(touch.nodes, static_cast<u32>(n));
             },
         },
         step.kind);

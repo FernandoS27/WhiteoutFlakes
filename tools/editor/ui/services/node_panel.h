@@ -180,6 +180,9 @@ private:
     /// The two safety nets every host of the form runs first: a gesture no
     /// widget holds any more ends, and one opened on another node is dropped.
     void GuardGesture(edit::EditSession& session, const edit::wem::NodeTree& tree, u32 node);
+    /// The model's node groups (EDIT_MODE_NODE_GROUPS_DESIGN.md): made from the
+    /// selection, each hidden, frozen and seen through as one. In node_group_tab.cpp.
+    void BuildGroupsTab(edit::EditSession& session, edit::wem::NodeTree& tree);
     /// The constraints driving @p node, and a new one. In node_constraints.cpp.
     void BuildConstraints(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     /// Constraint @p index's fields; true when an edit changed the list, which
@@ -337,6 +340,14 @@ private:
     f32 trackFactor_ = 1.0f;
     /// Where a keyed chip opens its track.
     CurveEditor& curves_;
+
+    // ---- The Groups tab (node_group_tab.cpp) ----
+    /// The name the next group is made with; empty makes the next "GroupNNN".
+    std::string groupName_;
+    /// The group whose name is being typed, and the text; focused once.
+    u32 renameGroup_ = edit::wem::kInvalidIndex;
+    std::string renameBuffer_;
+    bool renameFocus_ = false;
 
     // ---- The Constraints section (node_constraints.cpp) ----
     /// The constraint whose weight is being dragged, as it stands mid-drag.

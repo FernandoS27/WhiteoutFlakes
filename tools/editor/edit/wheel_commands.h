@@ -55,6 +55,12 @@ enum Command : u32 {
     /// Paste in the empty ring.
     kCopyToClipboard,
     kPaste,
+    /// See-Through on the selection, and off for every node
+    /// (EDIT_MODE_NODE_GROUPS_DESIGN.md).
+    kSeeThrough,
+    kClearSeeThrough,
+    /// Group the selection, as Group ▸ New Group does.
+    kGroup,
     /// One past the last: what a test walks to, so a command added later is
     /// asked the question too.
     kCommandCount,

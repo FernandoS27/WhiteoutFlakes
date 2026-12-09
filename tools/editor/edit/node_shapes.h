@@ -45,6 +45,9 @@ struct NodeShapeFrame {
     /// still drawn, in grey, and the caller has already taken it out of the
     /// picking. Here so the colour is decided in one place with the rest.
     bool frozen = false;
+    /// The view sees through this node (EDIT_MODE_NODE_GROUPS_DESIGN.md): lines
+    /// alone and fainter unless it is in a state, so what is behind it reads.
+    bool seeThrough = false;
     /// How loudly this node is drawn (`node_emphasis.h`). Computed once per
     /// frame by the caller, never worked out again here.
     NodeEmphasis emphasis = NodeEmphasis::Near;

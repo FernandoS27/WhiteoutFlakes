@@ -8,6 +8,7 @@
 
 #include "edit/commands/command_registry.h"
 #include "edit/model_create.h"
+#include "edit/node_view.h"
 #include "mcp/command_batch.h"
 #include "mcp/schema_check.h"
 
@@ -91,6 +92,28 @@ TEST_CASE("Every command's schema keeps to the checker's subset", "[mcp][command
     const auto found = registry.Find("add bone", 3);
     REQUIRE(!found.empty());
     CHECK(found.front()->name == "node_add");
+}
+
+TEST_CASE("Node groups by command, each call one Undo", "[mcp][commands]") {
+    edit::EditSession session = NewSession();
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B0","position":[0,0,0]})");
+    UndoesWhole(session, "node_add", R"({"kind":"bone","name":"B1","parent":"B0","position":[0,0,10]})");
+    UndoesWhole(session, "group_create", R"({"nodes":["B0","B1"],"name":"Legs"})");
+    UndoesWhole(session, "group_rename", R"({"group":"Legs","name":"Leg"})");
+    UndoesWhole(session, "group_detach", R"({"nodes":"B1"})");
+    UndoesWhole(session, "group_attach", R"({"group":"Leg","nodes":["B1"]})");
+    const commands::CommandResult list = Call(session, "group_list", "{}");
+    REQUIRE(list.ok);
+    CHECK(list.text == "1 group(s).");
+    // How it is shown is view state: one Undo, and the document untouched.
+    const std::vector<u8> before = Bytes(session);
+    REQUIRE(Call(session, "group_display", R"({"group":"Leg","hidden":true})").ok);
+    CHECK(session.View().hidden.Count() == 2);
+    CHECK(Bytes(session) == before);
+    REQUIRE(session.Undo());
+    CHECK(session.View().hidden.Empty());
+    UndoesWhole(session, "group_ungroup", R"({"group":"Leg"})");
+    CHECK_FALSE(Call(session, "group_rename", R"({"group":"Leg","name":"X"})").ok);
 }
 
 TEST_CASE("A five-bone chain built and posed by commands, each call one Undo", "[mcp][commands]") {

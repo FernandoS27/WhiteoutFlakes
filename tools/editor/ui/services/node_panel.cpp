@@ -263,6 +263,11 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
         }
         ImGui::EndTabItem();
     }
+    const ImGuiTabItemFlags groupFlags = shotTab_ == 3 ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    if (ImGui::BeginTabItem(T("edit.panel.tab.groups"), nullptr, groupFlags)) {
+        BuildGroupsTab(session, *tree);
+        ImGui::EndTabItem();
+    }
     ImGui::EndTabBar();
     // A click in the view places a node only while the form that says so is up.
     if (!creating)
@@ -1196,6 +1201,17 @@ void NodeInspector::BuildIdentity(edit::EditSession& session, wem::NodeTree& tre
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("edit.node.freeze.tip"));
+    // The third, which keeps the node selected: it is still picked and moved.
+    ImGui::SameLine();
+    bool seeThrough = view.seeThrough.Contains(node);
+    if (ImGui::Checkbox(Id("edit.node.see_through").c_str(), &seeThrough)) {
+        if (seeThrough)
+            view.seeThrough.Add(node);
+        else
+            view.seeThrough.Remove(node);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("edit.node.see_through.tip"));
 }
 
 void NodeInspector::BuildProfiles(edit::EditSession& session, const wem::NodeTree& tree) {

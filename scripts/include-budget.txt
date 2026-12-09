@@ -72,7 +72,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 286: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, out of animation_timeline.cpp, which was over its line ceiling.
 # 287: ui/services/ik_curve_overlay.cpp: a Spline's curve in the view, a NodeOverlay member out of node_overlay.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14.5).
 # 288: edit/ik_end_turn.cpp: what turns an IK stage's End, a verb on the session, out of edit/ik_goals.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15).
-reach tools/editor/edit/edit_session.h    288
+# 290: ui/services/node_group_tab.cpp, the Nodes panel's Groups tab, out of node_panel.cpp, which is over its line ceiling; and edit/commands/group_commands.cpp, the node groups' commands, out of commands/node_commands.cpp, over its own (EDIT_MODE_NODE_GROUPS_DESIGN.md).
+reach tools/editor/edit/edit_session.h    290
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -243,7 +244,8 @@ reach tools/editor/edit/mesh_edits.h          64
 # 148: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 149: edit/shape_handles.cpp and ui/services/shape_handles_tool.cpp: a size handle's drag leaves a display, props or rest entry (EDIT_MODE_RIGGING_DESIGN.md section 10).
 # 151: edit/ik_control_rests.cpp, where IK controls rest, out of pose_stage_edits.cpp at its line ceiling; and ui/services/ik_curve_overlay.cpp, which includes ui/services/node_overlay.h (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14).
-reach tools/editor/edit/node_edits.h          151
+# 152: ui/services/node_group_tab.cpp, a NodeInspector member, which includes ui/services/node_panel.h (EDIT_MODE_NODE_GROUPS_DESIGN.md).
+reach tools/editor/edit/node_edits.h          152
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).

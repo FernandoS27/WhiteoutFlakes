@@ -152,6 +152,8 @@ const CommandRegistry& Registry() {
         RegisterTvAnimCommands(r);
         r.SetArea("soft");
         RegisterSoftCommands(r);
+        r.SetArea("group");
+        RegisterGroupCommands(r);
         return r;
     }();
     return registry;

@@ -227,6 +227,11 @@ wdx_add_edit_test(node_emphasis_test node_emphasis_test.cpp)
 # or frozen, and Expand Chain's walk. Device-free, and the only thing it needs
 # beside the session is the tree.
 wdx_add_edit_test(node_commands_test node_commands_test.cpp)
+# Node groups (EDIT_MODE_NODE_GROUPS_DESIGN.md): made, renamed, joined, left and
+# ungrouped as one undo step each, their names numbered as 3ds Max numbers
+# them, a group's display written through its members' view sets, and a group
+# step, which nothing outside the editor reads, asking for no rebuild.
+wdx_add_edit_test(node_group_test node_group_test.cpp)
 # G-W5 — Copy and Mirror: the componentwise reflection against the matrix one
 # (C1), §4.2's model-space payload table, the 79-byte names (C2), and the undo
 # to byte-identical reflection. G-W6 — the copies' animation, held to the host
@@ -728,7 +733,7 @@ wdx_add_edit_test(ghost_outline_test ghost_outline_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_copy_test node_clipboard_test facefx_archive_test
+                   node_commands_test node_group_test node_copy_test node_clipboard_test facefx_archive_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test shape_handles_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

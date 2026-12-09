@@ -10,6 +10,7 @@
 #include "edit/node_clipboard.h"
 #include "edit/node_create.h"
 #include "edit/node_emphasis.h"
+#include "edit/node_group_edits.h"
 #include "edit/pose_library.h"
 #include "edit/rig_edits.h"
 #include "edit/timeline_state.h"
@@ -215,7 +216,14 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         // Repose ▸ beside it while the mode is armed, a row for the same reason.
         if (structural && ctx_.app.Edit().Repose().open)
             out.push_back({Opens(ui::Icon::TPose, "edit.wheel.repose", true), Submenu::Repose, 0});
+        // See-Through, a row: the eight directions are learnt, and it is a
+        // toggle the user aims at by name.
+        WheelItem seeThrough = Sector(ui::Icon::SeeThrough, "edit.wheel.see_through", true);
+        seeThrough.check = edit::SelectionSeeThrough(view, session->Selection()) ? tools::WheelCheck::On
+                                                                                   : tools::WheelCheck::Off;
+        out.push_back({seeThrough, Submenu::None, kSeeThrough});
         if (structural) {
+            out.push_back({Sector(ui::Icon::None, "edit.wheel.group", any), Submenu::None, kGroup});
             out.push_back({Sector(ui::Icon::Link, "edit.link", any), Submenu::None, kLink});
             out.push_back({Sector(ui::Icon::Unlink, "edit.unlink", any), Submenu::None, kUnlink});
             out.push_back({Sector(ui::Icon::Delete, "edit.delete", any), Submenu::None, kDelete});
@@ -242,6 +250,8 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                    kFrameAll});
     out.push_back({Opens(ui::Icon::Cube, "edit.wheel.show", true), Submenu::Show, 0});
     sectors = static_cast<i32>(out.size());
+    out.push_back({Sector(ui::Icon::SeeThrough, "edit.wheel.clear_see_through", !view.seeThrough.Empty()),
+                   Submenu::None, kClearSeeThrough});
     // A row: the eight directions are learnt, and a paste wants nothing selected.
     if (structural) {
         const bool copied = !edit::SharedNodeClipboard().empty();
@@ -664,6 +674,9 @@ void NodeWheel::Run(Submenu from, u32 id) {
         return;
     case kDelete:
         session->RemoveSelected();
+        return;
+    case kGroup:
+        session->Commit(edit::MakeGroup(*tree, session->Selection().Nodes()));
         return;
     default:
         return;

@@ -115,6 +115,32 @@ void IsolateSelected(const wem::NodeTree& tree, NodeViewOptions& view,
 void UnhideAll(NodeViewOptions& view);
 void FreezeSelected(NodeViewOptions& view, NodeSelection& selection);
 void UnfreezeAll(NodeViewOptions& view);
+/// See-through on for every selected node when any is not, else off for all.
+/// The selection stays: a see-through node is still picked and moved.
+void ToggleSeeThrough(NodeViewOptions& view, const NodeSelection& selection);
+/// Whether every selected node is see-through; false for none.
+bool SelectionSeeThrough(const NodeViewOptions& view, const NodeSelection& selection);
+void ClearSeeThrough(NodeViewOptions& view);
+
+// ---- A node group's display (EDIT_MODE_NODE_GROUPS_DESIGN.md) ----------------
+//
+// A group is shown, hidden, frozen and seen through as its members are: these
+// write the members into the view's own sets, so it is all one view state
+// with the rest, undone as the rest is and never saved.
+
+/// How many of a group's members a view set holds.
+enum class GroupShare : u8 { None, Some, All };
+GroupShare ShareOf(const IndexSelection& set, const std::vector<u32>& members);
+/// Hides or shows every member of @p group. Hiding them also takes them out of
+/// the selection, as Hide does.
+void SetGroupHidden(const wem::NodeTree& tree, u32 group, bool hidden, NodeViewOptions& view,
+                    NodeSelection& selection);
+void SetGroupFrozen(const wem::NodeTree& tree, u32 group, bool frozen, NodeViewOptions& view,
+                    NodeSelection& selection);
+void SetGroupSeeThrough(const wem::NodeTree& tree, u32 group, bool on, NodeViewOptions& view);
+/// Replace the selection with @p group's selectable members.
+void SelectGroup(const wem::NodeTree& tree, const NodeViewOptions& view, u32 group,
+                 NodeSelection& selection);
 
 // ---- How loudly the rig is drawn (EDIT_MODE_READABILITY_DESIGN.md §6) -------
 //

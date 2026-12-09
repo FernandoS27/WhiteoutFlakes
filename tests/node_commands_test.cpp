@@ -392,7 +392,7 @@ struct ViewFields {
     u8 ghostPoses, ghostEvery;
     edit::GhostStyle ghostStyle;
     bool channelPips, keyedRing;
-    std::vector<u32> hidden, frozen;
+    std::vector<u32> hidden, frozen, seeThrough;
 
     bool operator==(const ViewFields&) const = default;
 };
@@ -405,7 +405,7 @@ ViewFields Fields(const edit::NodeViewOptions& v) {
                       v.detail,      v.dimUnrelated, v.isolateFocus,
                       v.motionTrail, v.ghostPoses,   v.ghostEvery,
                       v.ghostStyle,  v.channelPips,  v.keyedRing,
-                      v.hidden.Items(), v.frozen.Items()};
+                      v.hidden.Items(), v.frozen.Items(), v.seeThrough.Items()};
 }
 
 } // namespace
@@ -521,6 +521,7 @@ TEST_CASE("a preview is the frame firing would make, and it writes nothing", "[c
         {Menu::Ring, edit::wheel::kHide, "Hide"},
         {Menu::Ring, edit::wheel::kIsolate, "Isolate"},
         {Menu::Ring, edit::wheel::kFreeze, "Freeze"},
+        {Menu::Ring, edit::wheel::kSeeThrough, "See-Through"},
         {Menu::SelectByKind, static_cast<u32>(edit::NodeKindGroup::Helpers), "by Kind"},
         {Menu::Show, static_cast<u32>(edit::NodeKindGroup::Bones), "Show Bones"},
         {Menu::Show, edit::wheel::kShowDepthXray, "Show X-Ray"},
@@ -568,12 +569,13 @@ TEST_CASE("only the view and the selection preview", "[commands]") {
             previews.push_back(id);
     CHECK(previews == std::vector<u32>{kExpandChain, kSelectSubtree, kSelectInverse, kSelectAll,
                                        kSelectNone, kSelectParent, kSelectChild, kHide, kIsolate,
-                                       kFreeze, kUnhideAll, kUnfreezeAll});
+                                       kFreeze, kUnhideAll, kUnfreezeAll, kSeeThrough,
+                                       kClearSeeThrough});
 
     // What writes the document, arms a tool, opens a window or moves the
     // camera, by name — the half a preview would be a lie about.
     for (const u32 never : {kCopyPlain, kCopyMirrorY, kDelete, kLink, kUnlink, kSelectList,
-                            kFrameSelection, kFrameAll})
+                            kFrameSelection, kFrameAll, kGroup})
         CHECK_FALSE(edit::PreviewCommand(tree, Menu::Ring, never, view, selection));
     // Copy's mirrors and Create's tools share ids with the ring; the menu is
     // what says they are not the ring's.

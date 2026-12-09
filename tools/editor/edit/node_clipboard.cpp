@@ -382,6 +382,8 @@ NodeClipboard Copy(const wem::Document& document, u32 model, const std::vector<u
             }
             clip.links[i].push_back(std::move(name));
         });
+        // The clipboard holds no groups: a pasted node joins none.
+        node.group = wem::kInvalidIndex;
         kept.nodes.add(std::move(node));
     }
     // The meshes, naming those nodes by their place here, without a section

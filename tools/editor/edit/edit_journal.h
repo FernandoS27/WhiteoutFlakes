@@ -29,12 +29,13 @@
 namespace whiteout::flakes::edit {
 
 /// What the view hides and freezes: Nodes' and Physics' own sets, and the
-/// geosets Mesh, Skin and the viewport's Geosets ▸ hide, freeze or show
-/// see-through. No more the document than a selection is, and undone as one,
-/// so Undo takes a Hide back.
+/// nodes and geosets Nodes, Mesh, Skin and the viewport's Geosets ▸ hide,
+/// freeze or show see-through. No more the document than a selection is, and
+/// undone as one, so Undo takes a Hide back.
 struct ViewHiding {
     IndexSelection nodes;
     IndexSelection frozenNodes;
+    IndexSelection seeThroughNodes;
     std::vector<u32> physics;
     /// By geoset id of the actor on screen: the session's copy of the tab's
     /// own sets (`EditSession::KeepGeosetView`).

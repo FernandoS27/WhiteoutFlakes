@@ -120,9 +120,27 @@ struct NodeViewOptions {
     /// (`EditSession::FollowNodeIndices`).
     IndexSelection hidden;
     IndexSelection frozen;
+    /// The nodes drawn see-through, as 3ds Max's See-Through: a bone's body as
+    /// its outline, unfilled, and every line fainter, so what stands behind
+    /// shows (EDIT_MODE_NODE_GROUPS_DESIGN.md). Still pickable. View state like
+    /// the two above.
+    IndexSelection seeThrough;
     /// The picked part of the selected cameras. View state like the two above,
     /// and one for the whole selection: a model has a camera or two.
     CameraPart cameraPart = CameraPart::Body;
 };
+
+/// The hidden, frozen and see-through sets through a renumbering, and cut to
+/// @p count nodes: what the session does to them where it does to a selection.
+inline void RemapNodeSets(NodeViewOptions& view, const std::vector<u32>& remap) {
+    view.hidden.Remap(remap);
+    view.frozen.Remap(remap);
+    view.seeThrough.Remap(remap);
+}
+inline void PruneNodeSets(NodeViewOptions& view, u32 count) {
+    view.hidden.Prune(count);
+    view.frozen.Prune(count);
+    view.seeThrough.Prune(count);
+}
 
 } // namespace whiteout::flakes::edit

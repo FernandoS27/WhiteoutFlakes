@@ -20,6 +20,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_edits.h"
+#include "edit/node_group_edits.h"
 #include "edit/physics_edits.h"
 #include "edit/portrait.h"
 #include "edit/profile_edits.h"
@@ -62,7 +63,8 @@ struct EditStep {
                      MeshPropsEdit, MeshMergeEdit, MeshRemoveEdit, SkinEdit, SkinSetupEdit, NewPartEdit, ProfileEdit,
                      RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
                      AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
-                     PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit, DisplayEdit, PoseLibraryEdit>;
+                     PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit, DisplayEdit, PoseLibraryEdit,
+                     NodeGroupEdit>;
 
     EditStep() = default;
     template <class Kind>
@@ -102,6 +104,11 @@ bool RenumbersClips(const EditStep& edit);
 /// rebuild for what draws nothing). The host hands the actor its cameras for
 /// such a step, where any other waits for a rebuild (`DrawnRevision`).
 bool DrawsNothing(const EditStep& edit);
+
+/// Whether nothing outside the editor reads what @p edit wrote: not the actor,
+/// its cameras or an export -- a saved pose, a node group. Such a step draws
+/// nothing either, and keeps an actor built before it built.
+bool ReadsNothing(const EditStep& edit);
 
 /// Whether @p edit is a physics step that changed bodies, joints, rigs and
 /// their switches alone: drawn by nothing but the actor's own rigid stage, so

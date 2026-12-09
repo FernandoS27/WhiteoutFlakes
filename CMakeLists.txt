@@ -2754,6 +2754,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/node_clipboard.cpp
     tools/editor/edit/corn_guide.cpp
     tools/editor/edit/node_commands.cpp
+    tools/editor/edit/node_group_edits.cpp
     tools/editor/edit/wheel_commands.cpp
     tools/editor/edit/anim_trail.cpp
     tools/editor/edit/auto_ik.cpp
@@ -2810,6 +2811,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/commands/rig_commands.cpp
     tools/editor/edit/commands/skin_commands.cpp
     tools/editor/edit/commands/node_commands.cpp
+    tools/editor/edit/commands/group_commands.cpp
     tools/editor/edit/commands/selection_commands.cpp
     tools/editor/edit/commands/selection_query.cpp
     tools/editor/edit/commands/uv_commands.cpp
@@ -3083,6 +3085,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_event_form.cpp
     tools/editor/ui/services/node_visibility_guide.cpp
     tools/editor/ui/services/node_constraints.cpp
+    tools/editor/ui/services/node_group_tab.cpp
     # The IK section, which the Animations panel and the Nodes Edit tab share.
     tools/editor/ui/services/ik_section.cpp
     # A Spline IK stage's curve, drawn through its controls.

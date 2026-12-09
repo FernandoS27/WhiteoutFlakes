@@ -280,15 +280,10 @@ bool EditSession::Commit(EditStep edit) {
         for (MeshGeometryEdit::Change& change : geometry->changes)
             change.prepared.reset();
     const bool presence = MovesPresence(edit);
-    const bool unseen = DrawsNothing(edit);
-    const bool bodies = PhysicsDrawsNothing(edit);
+    StampRevisions(edit, revision_ + 1);
     impl_->journal.Push(std::move(edit));
     ++revision_;
     SettleKept();
-    if (!unseen)
-        State<DrawnRevision>().at = revision_;
-    if (!unseen && !bodies)
-        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (presence)
         FollowPresence();
@@ -666,6 +661,18 @@ void EditSession::SettleKept() {
         builtRevision_ = revision_;
 }
 
+void EditSession::StampRevisions(const EditStep& step, u32 revision) {
+    if (ReadsNothing(step)) {
+        impl_->keptStep |= revision == builtRevision_ + 1;
+        return;
+    }
+    if (DrawsNothing(step))
+        return;
+    State<DrawnRevision>().at = revision;
+    if (!PhysicsDrawsNothing(step))
+        State<BodiesRevision>().at = revision;
+}
+
 void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     // The snapshots a step carries. A UV step's and a set step's follow the
     // geometry step's rule (EDIT_MODE_UV_PLAN.md P4): each writes whole meshes,
@@ -902,8 +909,7 @@ void EditSession::FollowNodeIndices(const std::vector<u32>& remap) {
     });
     selection_.Remap(remap);
     impl_->physicsPicks.Remap(remap);
-    impl_->view.hidden.Remap(remap);
-    impl_->view.frozen.Remap(remap);
+    RemapNodeSets(impl_->view, remap);
     if (primaryBone_ != wem::kInvalidNode)
         primaryBone_ = primaryBone_ < remap.size() ? remap[primaryBone_] : wem::kInvalidNode;
     // The recent bones: renumbered, and a bone that is gone is forgotten.
@@ -917,8 +923,7 @@ void EditSession::PruneNodeIndices(u32 count) {
                     [count](u32 node) { return node < count ? node : wem::kInvalidNode; });
     selection_.Prune(count);
     impl_->physicsPicks.Prune(count);
-    impl_->view.hidden.Prune(count);
-    impl_->view.frozen.Prune(count);
+    PruneNodeSets(impl_->view, count);
     if (primaryBone_ != wem::kInvalidNode && primaryBone_ >= count)
         primaryBone_ = wem::kInvalidNode;
     std::erase_if(recentBones_, [count](u32 bone) { return bone >= count; });
@@ -1426,12 +1431,9 @@ bool EditSession::UndoOne() {
     steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
     ++selectionSerial_;
+    StampRevisions(*entry, revision_ + 1);
     ++revision_;
     SettleKept();
-    if (!DrawsNothing(*entry))
-        State<DrawnRevision>().at = revision_;
-    if (!DrawsNothing(*entry) && !PhysicsDrawsNothing(*entry))
-        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))
         FollowPresence();
@@ -1469,12 +1471,9 @@ bool EditSession::RedoOne() {
     steppedReshapes_ = ReshapesMeshes(*entry);
     ++stepSerial_;
     ++selectionSerial_;
+    StampRevisions(*entry, revision_ + 1);
     ++revision_;
     SettleKept();
-    if (!DrawsNothing(*entry))
-        State<DrawnRevision>().at = revision_;
-    if (!DrawsNothing(*entry) && !PhysicsDrawsNothing(*entry))
-        State<BodiesRevision>().at = revision_;
     ++generation_;
     if (MovesPresence(*entry))
         FollowPresence();
@@ -1788,8 +1787,8 @@ SelectionState EditSession::CaptureSelection() const {
             impl_->timeline.keys,
             impl_->physicsPicks,
             TestPoseOf(impl_->poseStrip),
-            {impl_->view.hidden, impl_->view.frozen, impl_->physicsView.hidden, impl_->hiddenGeosets,
-             impl_->frozenGeosets, impl_->seeThroughGeosets}};
+            {impl_->view.hidden, impl_->view.frozen, impl_->view.seeThrough, impl_->physicsView.hidden,
+             impl_->hiddenGeosets, impl_->frozenGeosets, impl_->seeThroughGeosets}};
 }
 
 bool EditSession::SelectionIs(const SelectionState& state) const {
@@ -1798,6 +1797,7 @@ bool EditSession::SelectionIs(const SelectionState& state) const {
            impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics &&
            TestPoseOf(impl_->poseStrip) == state.pose && impl_->view.hidden.Items() == state.hiding.nodes.Items() &&
            impl_->view.frozen.Items() == state.hiding.frozenNodes.Items() &&
+           impl_->view.seeThrough.Items() == state.hiding.seeThroughNodes.Items() &&
            impl_->physicsView.hidden == state.hiding.physics && impl_->hiddenGeosets == state.hiding.geosets &&
            impl_->frozenGeosets == state.hiding.frozenGeosets &&
            impl_->seeThroughGeosets == state.hiding.seeThroughGeosets;
@@ -1832,6 +1832,8 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
         impl_->view.hidden = now.nodes;
     if (was.frozenNodes.Items() != now.frozenNodes.Items())
         impl_->view.frozen = now.frozenNodes;
+    if (was.seeThroughNodes.Items() != now.seeThroughNodes.Items())
+        impl_->view.seeThrough = now.seeThroughNodes;
     if (was.physics != now.physics)
         impl_->physicsView.hidden = now.physics;
     if (was.geosets != now.geosets || was.frozenGeosets != now.frozenGeosets ||
@@ -1916,7 +1918,7 @@ bool EditSession::Commit(Kind edit) {
     return Commit(EditStep(std::move(edit)));
 }
 
-static_assert(std::variant_size_v<EditStep::Kinds> == 44, "a kind added to EditStep needs its Commit line below");
+static_assert(std::variant_size_v<EditStep::Kinds> == 45, "a kind added to EditStep needs its Commit line below");
 template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
 template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
 template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
@@ -1961,6 +1963,7 @@ template bool EditSession::Commit<PortraitCameraEdit>(PortraitCameraEdit);
 template bool EditSession::Commit<ProfileMaskEdit>(ProfileMaskEdit);
 template bool EditSession::Commit<EffectValueEdit>(EffectValueEdit);
 template bool EditSession::Commit<PoseLibraryEdit>(PoseLibraryEdit);
+template bool EditSession::Commit<NodeGroupEdit>(NodeGroupEdit);
 
 
 } // namespace whiteout::flakes::edit

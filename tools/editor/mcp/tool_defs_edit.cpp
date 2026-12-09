@@ -22,6 +22,9 @@ constexpr RouterOp kNodeOps[] = {
     {"mirror", "node_mirror"},   {"rig_detect", "rig_detect"},  {"rig_set", "rig_set"},
     {"add_ik", "ik_add_from_rig"}, {"copy", "node_copy"},       {"set", "record_set", R"({"record":{"kind":"node"}})"},
     {"profiles", "profile_masks"},
+    {"groups", "group_list"},    {"group", "group_create"},     {"group_rename", "group_rename"},
+    {"group_attach", "group_attach"}, {"group_detach", "group_detach"}, {"ungroup", "group_ungroup"},
+    {"group_display", "group_display"},
 };
 constexpr RouterOp kMaterialOps[] = {
     {"texture_add", "texture_add"}, {"add", "material_add"},       {"assign", "material_assign"},
@@ -75,6 +78,9 @@ constexpr Router kRouters[] = {
      "- copy {nodes}: copies where they stand; profiles {profile, nodes, on}: in a profile or left out.\n"
      "- set {record: {node}, fields}: any field as record_get reads it: an emitter's payload, a light's colour, a "
      "collision shape's size.\n"
+     "- groups {}; group {nodes, name?}: named node groups, as 3ds Max's (Group001...); group_rename {group, name}; "
+     "group_attach {group, nodes}; group_detach {nodes}; ungroup {group}; group_display {group, hidden?, frozen?, "
+     "see_through?}: view state, as Hide is.\n"
      "Nodes are handles (scene_query lists them). Rotations are degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}. "
      "Warcraft III finds attachment points by name: use the game's (\"Hand Right Ref\", \"Origin Ref\", ...).",
      kNodeOps},
