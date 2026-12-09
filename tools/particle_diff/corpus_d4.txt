@@ -1,0 +1,88 @@
+# Diablo IV corpus for the D4 render gate (render-diff.ps1 -D4).
+#
+# Storage names, read from the install's CASC under the `base:` root. An actor
+# opens its appearance at the actor's default look and plays its anim sets'
+# clips (P4); without `seq=` it stands in `AnimKey_Neutral`, a prop or a
+# weapon with nothing to play at rest.
+#
+# Chosen for spread (D4_SUPPORT_PLAN.md P3's gate):
+#
+#   * a prop: one mesh, every tangent unmirrored
+#   * the Fallen Shaman: skinned, 96 bones, an alpha-tested skin material and
+#     eighteen meshes its look does not show; since P7 its staff too, an
+#     actor its creation adds on its right hand
+#   * a weapon: boneless, lying along +X, with a weapon shell the standard
+#     family does not draw
+#
+# Each line frames itself (`dist=`, the camera's distance, and `z=`, its target
+# height, in renderer units: 62.5 to the game's unit).
+#
+# Add to this list when a phase makes a claim these do not exercise.
+
+base:meta\Actor\Zakarum_Barrel_01.acr dist=160 z=27
+base:meta\Actor\fallen_shaman.acr dist=280 z=80
+base:meta\Actor\sword_base01.acr dist=150 z=0
+
+# Materials (P5): a Barbarian torso in the Purple dye (`dye=`, the install's
+# Dye by name), a wand whose blade glows (emissive scale 20), a door drawn by the
+# layered family's prop program, and a rock with a glow drawn by the VFX
+# family, blended over it.
+base:meta\Appearance\barM_stor166_TRS.app dye=Purple dist=110 z=88
+base:meta\Actor\wand_uniq03.acr dist=110 z=0
+base:meta\Actor\Hell_Fort_Door_A_01_Dyn.acr dist=700 z=180
+base:meta\Actor\sightlessEye_lilithProjectile_projectile_rock.acr dist=180 z=-12
+
+# Animation (P4.7): the Shaman's walk and its cast, each at two times. The
+# trace switches into `seq=` on its first frame and the golden is taken
+# `frames=` sixtieths later, past the 0.2 s blend: the two times of a clip,
+# and the two clips, must give different goldens.
+base:meta\Actor\fallen_shaman.acr seq=AnimKey_Walk frames=21 dist=280 z=80
+base:meta\Actor\fallen_shaman.acr seq=AnimKey_Walk frames=30 dist=280 z=80
+base:meta\Actor\fallen_shaman.acr seq=fallen_shaman_elementalbolt frames=15 dist=280 z=80
+base:meta\Actor\fallen_shaman.acr seq=fallen_shaman_elementalbolt frames=30 dist=280 z=80
+
+# Particles (P6): a `.prt` opened alone, at the origin, each at two times. The
+# torch (facing 13) loops; its shader is a DEPRECATED_* one, which draws its
+# first map alone until that family is ported. The Shaman's impact flames
+# (facing 2) are one burst that is gone by 0.3 s. The two-hander's rocks are
+# models (type 1, facing 1) thrown out over the first second.
+base:meta\Particle\fire_Torch_flames.prt frames=30 dist=80 z=12
+base:meta\Particle\fire_Torch_flames.prt frames=90 dist=80 z=12
+base:meta\Particle\fallen_shaman_fireball_impact_flames.prt frames=4 dist=150 z=8
+base:meta\Particle\fallen_shaman_fireball_impact_flames.prt frames=10 dist=150 z=8
+base:meta\Particle\vfx_monster_skeleton_twohander_aoeAttk_tinyRocks.prt frames=10 dist=220 z=0
+base:meta\Particle\vfx_monster_skeleton_twohander_aoeAttk_tinyRocks.prt frames=30 dist=220 z=0
+
+# Effects on actors (P7): the druid's torch plays, at its creation, six fire
+# systems on Inherit HP and a point light (instance flag 0x800, so it stays)
+# that lights the brazier's bowl and prongs.
+base:meta\Actor\ScosHU_druid_torch_02_Lit.acr frames=30 dist=300 z=100
+base:meta\Actor\ScosHU_druid_torch_02_Lit.acr frames=90 dist=300 z=100
+
+# Trails (P7.4): the resurrection soul's creation group lays two-link trails
+# behind its two orbiting souls, camera-facing sheets and ribbons across each
+# pair of hardpoints, at two points of the orbit.
+base:meta\Actor\resurrection_soulFxMesh.acr frames=30 dist=300 z=100
+base:meta\Actor\resurrection_soulFxMesh.acr frames=90 dist=300 z=100
+
+# Ropes (P7.4): the witch gizmo's two camera-facing ropes, whose far ends
+# name no hardpoint of a lone actor, so each lies its length along its
+# link's X; and the hand-over-hand rope, a 3 cm tube on a Verlet chain under
+# gravity, warmed up at the actor's creation. (The locked chests' chains
+# would be the rope between two hardpoints, but their mesh systems' child
+# models load mid-capture.)
+base:meta\Actor\QST_PoisonedHearts_WitchGizmoFXRope.acr frames=30 dist=1500 z=300
+base:meta\Actor\Traversal_HandOverHand_Rope_Visual_10m.acr frames=90 dist=700 z=0
+
+# Players (P8): the Barbarian in its first tier outfit (dye X1_Black) with a
+# sword and a mace drawn, at rest and mid-walk (164 is the dual-wield set's
+# AnimKey_Walk; the name alone finds the mounted walk first); a bare female
+# Sorcerer with hair; a bare Druid, whose human look shows its beasts and
+# death meshes, all of which its programs discard at rest; the NPC Oswen on
+# the one generated look the actor has; the white horse in barding style 3.
+base:meta\Actor\barbarianM.acr outfit=tier:0,1HSword_Rare_Generic_002,1HMace_Rare_Generic_002 dist=350 z=100
+base:meta\Actor\barbarianM.acr outfit=tier:0,1HSword_Rare_Generic_002,1HMace_Rare_Generic_002 seq=164 frames=20 dist=350 z=100
+base:meta\Actor\sorcererF.acr dist=350 z=100
+base:meta\Actor\druidM.acr dist=350 z=100
+base:meta\Actor\NPC_Frac_Prologue_Oswen.acr dist=350 z=100
+base:meta\Actor\Mount_White_Horse.acr outfit=mnt_amor03_horse dist=600 z=150

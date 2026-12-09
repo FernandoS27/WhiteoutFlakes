@@ -39,6 +39,9 @@
 #include "export/m3_save.h"
 #include "export/m3a_export.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_model_adapter.h"
+#endif
 #if WDX_ENABLE_D3
 #include "io/d3/d3_model_adapter.h"
 #endif
@@ -402,6 +405,16 @@ bool IsD3Source(const model::Actor* actor) {
 #if WDX_ENABLE_D3
     return actor && actor->animation.HasSource() &&
            dynamic_cast<const io::D3ModelAdapter*>(actor->animation.Source().get()) != nullptr;
+#else
+    (void)actor;
+    return false;
+#endif
+}
+
+bool IsD4Source(const model::Actor* actor) {
+#if WDX_ENABLE_D4
+    return actor && actor->animation.HasSource() &&
+           dynamic_cast<const io::D4ModelAdapter*>(actor->animation.Source().get()) != nullptr;
 #else
     (void)actor;
     return false;
@@ -809,6 +822,14 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportObj = caps.exportWem;
     caps.exportFbx = caps.exportWem;
     caps.exportPrint = caps.exportWem;
+    // Diablo IV goes to the interchange formats and WEM alone: its
+    // conversions to the other games' are after the milestone (design P9).
+    if (!held && IsD4Source(actor)) {
+        caps.exportMdx = caps.exportMdxClassic = caps.exportMdxWow = caps.exportMdxD3 = false;
+        caps.exportMdxSc2 = caps.exportMdxCards = false;
+        caps.exportM3 = caps.exportM3a = false;
+        caps.exportPrint = false;
+    }
     caps.saveWem = held;
     caps.saveM3 = !held && IsM3Source(actor);
 

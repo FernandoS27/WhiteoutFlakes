@@ -266,8 +266,8 @@ void SettingsWindow::BuildIoArchivePage(io::FileContentProvider& provider, Produ
         CommitIoProfile(provider, game);
 }
 
-// No archives: none of StarCraft II, Diablo III and Diablo II Resurrected ever
-// shipped an MPQ.
+// No archives: none of StarCraft II, Diablo III, Diablo II Resurrected and
+// Diablo IV ever shipped an MPQ.
 // StarCraft II has *two* roots — it and Heroes of the Storm are two installs
 // behind one product, because they share a render profile.
 void SettingsWindow::BuildIoCascPage(io::FileContentProvider& provider, ProductId game) {
@@ -286,6 +286,8 @@ void SettingsWindow::BuildIoCascPage(io::FileContentProvider& provider, ProductI
         rootRow("d3", installPath_, provider.GamePath(ProductId::D3), "Diablo III");
     } else if (game == ProductId::D2r) {
         rootRow("d2r", installPath_, provider.GamePath(ProductId::D2r), "Diablo II Resurrected");
+    } else if (game == ProductId::D4) {
+        rootRow("d4", installPath_, provider.GamePath(ProductId::D4), "Diablo IV");
     } else {
         rootRow("sc2", installPath_, provider.GamePath(ProductId::Sc2), "StarCraft II");
         ImGui::Spacing();

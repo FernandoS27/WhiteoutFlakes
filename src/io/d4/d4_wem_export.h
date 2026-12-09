@@ -1,0 +1,50 @@
+#pragma once
+
+// ============================================================================
+// Diablo IV to WEM: what the viewer draws of an actor, an appearance or an
+// assembled player, as one Generic document (D4_SUPPORT_PLAN.md P9.3), built
+// from the adapter as d2r_wem_export.h builds a unit.
+//
+// - Space: the game's, +X forward and +Z up, which is WEM's canonical one,
+//   restated from metres by the profile's factor.
+// - Nodes: the root and one a bone (an assembled player's merged list), named
+//   by hash, since no names ship. The bind is the rest the viewer draws: each
+//   bone's `transformSkinningInv`, inverted.
+// - Geometry: each drawn sub-object at bind, up to four normalised influences.
+//   Tangents go as stored: the game's bitangent is w * cross(N, T), as WEM's.
+// - Materials: Generic PBR, by the family's maps. A `.wem` names the game's
+//   maps (roughness, metal and AO each read in red). Given @p media, the
+//   export also composes what pass 0 computes from them (d4_standard.slang):
+//   one ORM a material, and the albedo a slot's dye or wetness changes.
+// - Animation: every listed sequence, its rest first, sampled from the
+//   adapter's own pose at kD4ExportFps.
+// ============================================================================
+
+#include "whiteout/flakes/types.h"
+
+#include <whiteout/models/wem/fwd.h>
+#include <whiteout/textures/texture.h>
+
+#include <map>
+
+namespace whiteout::models::wem {
+class Diagnostics;
+}
+
+namespace whiteout::flakes::io {
+
+class D4ModelAdapter;
+class IContentProvider;
+
+/// The rate each sequence is sampled at, as D2R's.
+inline constexpr u32 kD4ExportFps = 30;
+
+/// @brief @p adapter as it is drawn now, into @p out. @p provider reads the
+///        maps the composed textures are made from; @p media (null: none)
+///        receives them by document texture. False, with the reason in
+///        @p diagnostics, when it shows nothing.
+bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, ::whiteout::models::wem::Document& out,
+                   ::whiteout::models::wem::Diagnostics& diagnostics,
+                   std::map<u32, ::whiteout::textures::Texture>* media = nullptr);
+
+} // namespace whiteout::flakes::io

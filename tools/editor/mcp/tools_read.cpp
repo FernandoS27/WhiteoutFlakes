@@ -97,6 +97,10 @@ const char* RefusalText(edit::EditRefusal refusal) {
         return "it is shown through a skeleton retarget";
     case edit::EditRefusal::NoModel:
         return "there is nothing to edit (an effect, or an empty document)";
+    case edit::EditRefusal::ViewOnly:
+        return "its format is viewed and exported, not edited yet";
+    case edit::EditRefusal::ShowOnly:
+        return "its format is only viewed, not exported or edited yet";
     default:
         return "";
     }

@@ -49,6 +49,8 @@ struct PlayDesc {
     /// @brief Exempt from the covered-play cull.
     bool persistent = false;
     i32 blendInMs = 0;
+    /// @brief The shape of its ramp: the weight it shows is the curve's at its envelope.
+    BlendCurve blendCurve = BlendCurve::Linear;
     /// @brief `-1` ⇒ the transition policy's blend-out.
     i32 blendOutMs = -1;
     ClipMask mask = ClipMask::FillDefault;
@@ -88,6 +90,11 @@ SequenceWindow WindowSequence(i32 startMs, i32 endMs, bool nonLooping, i32 elaps
 inline SequenceWindow WindowSequence(const SequenceInfo& seq, i32 elapsed, bool forceLoop) {
     return WindowSequence(seq.startMs, seq.endMs, seq.nonLooping, elapsed, forceLoop);
 }
+
+/// @brief The weight @p curve gives at progress @p x: an in-out curve clamps
+///        @p x to [0, 1] and runs its halves over t = 2x, as Diablo IV.exe's
+///        `Anim_BlendCurveWeight` does; linear returns @p x untouched.
+f32 BlendCurveWeight(BlendCurve curve, f32 x);
 
 /// @brief The playback stack for one actor.
 class ClipPlaylist {
@@ -269,7 +276,7 @@ private:
     /// @brief The requested sequence replaces the primary play by the policy's
     ///        style. Only called with a primary play live.
     void BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seqs);
-    PlayHandle StartPrimary(i32 nowMs, i32 blendInMs);
+    PlayHandle StartPrimary(i32 nowMs, i32 blendInMs, BlendCurve curve);
     /// @brief Bring the live global plays in line with @ref globalSeqs_.
     void ReconcileGlobals(i32 nowMs, std::span<const SequenceInfo> seqs);
     /// @brief Leading overlay plays — where a host play has to be inserted so

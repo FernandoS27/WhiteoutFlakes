@@ -1,0 +1,148 @@
+// Diablo IV's shading pieces that need no device and no install: the display
+// transform (core/d4_display.h), the split-sum table, the actor's dye block,
+// the solid-texture read and the sun map's fit.
+
+#include "renderer/core/d4_display.h"
+#include "renderer/core/tonemap_math.h"
+#include "renderer/profiles/diablo4/d4_actor_appearance.h"
+#include "renderer/profiles/diablo4/d4_light_rig.h"
+#include "renderer/profiles/diablo4/d4_material_block.h"
+
+#include <whiteout/sno/d4/player.h>
+#include <whiteout/textures/texture.h>
+
+#include <cmath>
+#include <cstring>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+using namespace whiteout::flakes::renderer;
+using Catch::Matchers::WithinAbs;
+
+// The game reads its identity table at i / 63 to build the display table and
+// reads that at sat((log2(x + 2^-10) + 10) / 20): both between texel centres,
+// so a grey under the shoulder comes out darker than itself. On the shoulder
+// the read's neighbours are not grey, so the channels part. The values are
+// the two reads modelled outside the program; the curve alone gives the input.
+TEST_CASE("D4's display transform reads its table as the game does", "[d4-tonemap]") {
+    struct Grey {
+        f32 in, out[3];
+    };
+    for (const Grey& g : {Grey{0.05f, {0.045754f, 0.045759f, 0.045754f}},
+                          Grey{0.2f, {0.190851f, 0.190851f, 0.190851f}},
+                          Grey{1.0f, {0.813422f, 0.814090f, 0.816836f}}}) {
+        const f32 in[3] = {g.in, g.in, g.in};
+        f32 out[3];
+        core::D4Display(in, out);
+        for (int k = 0; k < 3; ++k)
+            CHECK_THAT(out[k], WithinAbs(g.out[k], 2e-5));
+    }
+    const f32 black[3] = {0.0f, 0.0f, 0.0f};
+    f32 out[3];
+    core::D4Display(black, out);
+    CHECK(out[0] == 0.0f);
+
+    // Past the white level the brightest channel is held there, hue kept.
+    const f32 hot[3] = {80.0f, 40.0f, 0.0f};
+    const f32 held[3] = {20.0f, 10.0f, 0.0f};
+    f32 a[3], b[3];
+    core::D4Display(hot, a);
+    core::D4Display(held, b);
+    for (int k = 0; k < 3; ++k)
+        CHECK_THAT(a[k], WithinAbs(b[k], 1e-4));
+}
+
+TEST_CASE("D4's clear resolves back to the background colour", "[d4-tonemap]") {
+    core::DisplayCurve curve = core::DisplayCurve::Aces(core::kD4WeatherExposure);
+    curve.kind = core::DisplayCurve::Kind::D4;
+    const f32 background[3] = {0.2f, 0.22f, 0.27f};
+    f32 scene[3] = {background[0], background[1], background[2]};
+    core::HdrClearColorFor(curve, scene);
+    const f32 exposed[3] = {scene[0] * curve.exposure, scene[1] * curve.exposure, scene[2] * curve.exposure};
+    f32 display[3];
+    core::D4Display(exposed, display);
+    for (int k = 0; k < 3; ++k)
+        CHECK_THAT(display[k], WithinAbs(core::SrgbToLinear(background[k]), 2e-4));
+}
+
+// The game's 256^2 split-sum table read with its linear clamp, modelled
+// outside the program; the 64^2 table in the pass's constants keeps within
+// 0.005 of it.
+TEST_CASE("D4's split-sum table reads as the game's does", "[d4-lighting]") {
+    using renderer::profiles::diablo4::D4SplitSumRead;
+    struct Point {
+        f32 roughness, nov, a, b;
+    };
+    for (const Point& p : {Point{0.251953f, 0.501953f, 0.900391f, 0.029816f},
+                           Point{0.5f, 0.25f, 0.613525f, 0.061012f}, Point{0.8f, 0.9f, 0.533691f, 0.000288f},
+                           Point{0.1f, 0.05f, 0.204159f, 0.623857f}, Point{0.05f, 0.01f, 0.045105f, 0.741916f}}) {
+        f32 ab[2];
+        D4SplitSumRead(p.roughness, p.nov, ab);
+        CHECK_THAT(ab[0], WithinAbs(p.a, 5e-3));
+        CHECK_THAT(ab[1], WithinAbs(p.b, 5e-3));
+    }
+}
+
+TEST_CASE("A Diablo IV actor's dye block is off until a dye fills it", "[d4-dye]") {
+    using renderer::profiles::diablo4::D4ActorAppearance;
+    CHECK_FALSE(D4ActorAppearance::Off().On());
+
+    sno::d4::Dye dye;
+    for (usize i = 0; i < dye.colors.size(); ++i)
+        dye.colors[i] = {0.1f * static_cast<f32>(i % 10), 0.5f, 0.25f, 1.0f};
+    for (usize i = 0; i < dye.roughness.size(); ++i)
+        dye.roughness[i] = 0.05f * static_cast<f32>(i);
+    const D4ActorAppearance a = D4ActorAppearance::FromDye(dye);
+    CHECK(a.On());
+    CHECK(a.dye[29].x == dye.colors[29].x);
+    CHECK(a.roughness[0].w == dye.roughness[3]);
+    CHECK(a.roughness[1].w == dye.roughness[7]);
+}
+
+// A texture of one colour in every mip reads as that colour, linear; one texel
+// off in any mip and it is a texture again.
+TEST_CASE("A Diablo IV texture of one colour reads as a constant", "[d4-solid]") {
+    using renderer::profiles::diablo4::D4SolidColor;
+    auto solid = [](bool srgb) {
+        textures::Texture t = textures::Texture::create2D(textures::PixelFormat::RGBA8, 4, 4);
+        t.setSrgb(srgb);
+        for (u32 mip = 0; mip < t.mipCount(); ++mip) {
+            const std::span<u8> px = t.mipData(mip);
+            for (usize i = 0; i < px.size(); i += 4) {
+                const u8 c[4] = {255, 128, 0, 255};
+                std::memcpy(px.data() + i, c, 4);
+            }
+        }
+        return t;
+    };
+    const auto lin = D4SolidColor(solid(false));
+    REQUIRE(lin.has_value());
+    CHECK_THAT(lin->y, WithinAbs(128.0f / 255.0f, 1e-6));
+    const auto srgb = D4SolidColor(solid(true));
+    REQUIRE(srgb.has_value());
+    CHECK_THAT(srgb->x, WithinAbs(1.0f, 1e-6));
+    CHECK_THAT(srgb->y, WithinAbs(0.215861f, 1e-5));
+    CHECK(srgb->z == 0.0f);
+    CHECK(srgb->w == 1.0f);
+
+    textures::Texture spotted = solid(false);
+    spotted.mipData(spotted.mipCount() - 1)[0] = 254;
+    CHECK_FALSE(D4SolidColor(spotted).has_value());
+}
+
+// The map covers the sphere and puts its centre mid-depth, snapped to texels.
+TEST_CASE("Diablo IV's sun map fits the actors", "[d4-shadow]") {
+    using renderer::profiles::diablo4::D4KeyShadowFrame;
+    const Vector3f center{10.0f, -4.0f, 50.0f};
+    const auto f = D4KeyShadowFrame(center, 60.0f, {0.3f, 0.2f, 0.8f}, 2048);
+    CHECK(f.halfExtent == 60.0f);
+    CHECK_THAT(f.texel, WithinAbs(120.0f / 2048.0f, 1e-7));
+    const Matrix44f m = f.view * f.proj;
+    const f32 z = center.x * m.data[0][2] + center.y * m.data[1][2] + center.z * m.data[2][2] + m.data[3][2];
+    CHECK_THAT(z, WithinAbs(0.5f, 1e-4));
+    const f32 x = center.x * m.data[0][0] + center.y * m.data[1][0] + center.z * m.data[2][0] + m.data[3][0];
+    CHECK(std::abs(x) <= 1.0f / 2048.0f + 1e-5f);
+}

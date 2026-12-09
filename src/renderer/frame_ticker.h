@@ -160,6 +160,10 @@ private:
     // and cannot spawn into it.
     void DriveD3Attachments();
 #endif
+#if WDX_ENABLE_D4
+    // The same for the actors Diablo IV effects add (D4ActorEffects).
+    void DriveD4EffectActors();
+#endif
     void UpdateRibbons(f32 dt);
 
     RenderService& rs_;

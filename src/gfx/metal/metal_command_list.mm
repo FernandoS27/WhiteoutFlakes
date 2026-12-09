@@ -89,6 +89,10 @@ inline u32 StageLocalIdx(u32 idx) {
 inline u32 EncodeIdx(ShaderStage stage, u32 slot) {
     return (stage == ShaderStage::Pixel ? kStageBindingShift : 0u) + slot;
 }
+// A PS texture may also take t16..t19, which encode past both halves.
+inline u32 TextureSlotCount(ShaderStage stage) {
+    return stage == ShaderStage::Pixel ? kSrvBindingCount + kPsHighSrvCount : kSrvBindingCount;
+}
 
 } // namespace
 
@@ -535,7 +539,7 @@ void MetalCommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHan
 }
 
 void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHandle h) {
-    if (slot >= kSrvBindingCount)
+    if (slot >= TextureSlotCount(stage))
         return;
     const u32 idx = EncodeIdx(stage, slot);
     pendingSRVs_[idx].texture = h;
@@ -546,7 +550,7 @@ void MetalCommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHa
 
 void MetalCommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
                                              u32 mip) {
-    if (slot >= kSrvBindingCount)
+    if (slot >= TextureSlotCount(stage))
         return;
     const u32 idx = EncodeIdx(stage, slot);
     pendingSRVs_[idx].texture = h;

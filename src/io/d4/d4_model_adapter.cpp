@@ -1,0 +1,911 @@
+#include "io/d4/d4_model_adapter.h"
+
+#include "io/d4/d4_animation.h"
+#include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_particle_adapter.h"
+#include "io/d4/d4_paths.h"
+#include "io/d4/d4_player.h"
+#include "io/d4/d4_texture.h"
+#include "renderer/effects/d4_effect_light.h"
+#include "renderer/particle/d4/d4_rope.h"
+#include "renderer/particle/d4/d4_trail.h"
+#include "whiteout/flakes/content_provider.h"
+
+#include <whiteout/sno/d4/actor.h>
+#include <whiteout/sno/d4/animation.h>
+#include <whiteout/sno/d4/appearance.h>
+#include <whiteout/sno/d4/effect.h>
+#include <whiteout/sno/d4/game.h>
+#include <whiteout/sno/d4/material.h>
+#include <whiteout/sno/d4/particle.h>
+#include <whiteout/sno/d4/player.h>
+#include <whiteout/sno/d4/shader.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <optional>
+#include <unordered_map>
+
+namespace whiteout::flakes::io {
+
+namespace d4 = ::whiteout::sno::d4;
+using renderer::model::FrameState;
+using renderer::model::MeshData;
+using renderer::model::SequenceInfo;
+using renderer::model::SkeletonData;
+using renderer::model::SkinWeightData;
+using renderer::model::TextureData;
+using renderer::model::VertexAttribute;
+using renderer::model::VertexSemantic;
+
+namespace {
+
+struct D4Vertex {
+    Vector3f position;
+    Vector3f normal;
+    Vector2f uv;
+    Vector4f tangent; // .w the bitangent sign
+    Vector2f uv1;
+    std::array<u8, 4> color; // COLOR0, which the VFX programs read
+};
+static_assert(sizeof(D4Vertex) == 60, "DescribeD4Vertex offsets assume a 60-byte record");
+
+void Grow(::whiteout::flakes::ModelBounds& b, const Vector3f& q) {
+    if (!b.valid) {
+        b.min = b.max = q;
+        b.valid = true;
+        return;
+    }
+    b.min = {std::min(b.min.x, q.x), std::min(b.min.y, q.y), std::min(b.min.z, q.z)};
+    b.max = {std::max(b.max.x, q.x), std::max(b.max.y, q.y), std::max(b.max.z, q.z)};
+}
+
+Vector3f Normalized(const Vector3f& v, const Vector3f& fallback) {
+    const f32 l2 = v.x * v.x + v.y * v.y + v.z * v.z;
+    if (l2 < 1e-12f)
+        return fallback;
+    const f32 inv = 1.0f / std::sqrt(l2);
+    return {v.x * inv, v.y * inv, v.z * inv};
+}
+
+std::string LowerExtension(std::string_view path) {
+    const std::size_t dot = path.rfind('.');
+    std::string ext(dot == std::string_view::npos ? std::string_view{} : path.substr(dot + 1));
+    for (char& c : ext)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return ext;
+}
+
+const d4::VertexBuffer* VertexBufferOf(const d4::Chunk& chunk, const d4::SubObject& so) {
+    return so.vertexBuffer >= 0 && static_cast<usize>(so.vertexBuffer) < chunk.vertexBuffers.size()
+               ? &chunk.vertexBuffers[static_cast<usize>(so.vertexBuffer)]
+               : nullptr;
+}
+
+const d4::IndexBuffer* IndexBufferOf(const d4::Chunk& chunk, const d4::SubObject& so) {
+    return so.indexBuffer >= 0 && static_cast<usize>(so.indexBuffer) < chunk.indexBuffers.size()
+               ? &chunk.indexBuffers[static_cast<usize>(so.indexBuffer)]
+               : nullptr;
+}
+
+} // namespace
+
+std::vector<VertexAttribute> DescribeD4Vertex() {
+    return {
+        {VertexSemantic::Position, 0, gfx::Format::R32G32B32_FLOAT, 0},
+        {VertexSemantic::Normal, 0, gfx::Format::R32G32B32_FLOAT, 12},
+        {VertexSemantic::TexCoord, 0, gfx::Format::R32G32_FLOAT, 24},
+        {VertexSemantic::Tangent, 0, gfx::Format::R32G32B32A32_FLOAT, 32},
+        {VertexSemantic::TexCoord, 1, gfx::Format::R32G32_FLOAT, 48},
+        {VertexSemantic::Color, 0, gfx::Format::R8G8B8A8_UNORM, 56},
+    };
+}
+
+bool LooksLikeD4(std::span<const u8> bytes) {
+    if (bytes.size() < 8)
+        return false;
+    u32 magic = 0, word = 0;
+    std::memcpy(&magic, bytes.data(), 4);
+    std::memcpy(&word, bytes.data() + 4, 4);
+    return magic == 0xDEADBEEFu && (word == 0 || word > 0xFFFFu);
+}
+
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4AssetCache& cache) {
+    return Load(ref, cache, nullptr);
+}
+
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4AssetCache& cache,
+                                                     const D4PlayerDesc* outfit) {
+    const d4::Game* game = cache.Game();
+    if (!game || !ref.IsPath())
+        return nullptr;
+    // A storage path names its group by folder; a loose file by its extension.
+    sno::SnoGroup group = D4GroupOfPath(ref.path);
+    if (group == sno::SnoGroup::None) {
+        const std::string ext = LowerExtension(ref.path);
+        group = ext == "acr"   ? sno::SnoGroup::Actor
+                : ext == "app" ? sno::SnoGroup::Appearance
+                : ext == "ani" ? sno::SnoGroup::Animation
+                : ext == "prt" ? sno::SnoGroup::Particle
+                               : sno::SnoGroup::None;
+    }
+    if (group != sno::SnoGroup::Actor && group != sno::SnoGroup::Appearance && group != sno::SnoGroup::Animation &&
+        group != sno::SnoGroup::Particle) {
+        std::fprintf(stderr, "[d4] '%s' is not an actor, an appearance, an animation or a particle system\n",
+                     ref.Describe().c_str());
+        return nullptr;
+    }
+    const std::string name = D4NameOfPath(ref.path);
+    const sno::TocEntry* entry = game->find(group, name);
+    if (!entry) {
+        std::fprintf(stderr, "[d4] '%s' is not in the CoreTOC\n", ref.Describe().c_str());
+        return nullptr;
+    }
+    return LoadEntry(*game, group, *entry, cache, ref.Describe(), 0, outfit);
+}
+
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash) {
+    const d4::Game* game = cache.Game();
+    const sno::TocEntry* entry = game && snoId >= 0 ? game->find(snoId) : nullptr;
+    if (!entry || (entry->group != sno::SnoGroup::Actor && entry->group != sno::SnoGroup::Appearance))
+        return nullptr;
+    return LoadEntry(*game, entry->group, *entry, cache, std::string(entry->name), lookHash);
+}
+
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, sno::SnoGroup group,
+                                                          const sno::TocEntry& entry, D4AssetCache& cache,
+                                                          const std::string& what, u32 lookOverride,
+                                                          const D4PlayerDesc* outfit) {
+    std::vector<std::string> issues;
+    if (group == sno::SnoGroup::Particle) {
+        // Opened alone: no geometry, the system at the origin (plan §2.7).
+        auto adapter = std::make_shared<D4ModelAdapter>(game, d4::Appearance{}, 0, 0, cache.Provider());
+        if (adapter->AddParticleSystem(game, entry.snoId, cache.Provider(), what) < 0)
+            return nullptr;
+        adapter->particlesAlone_ = true;
+        return adapter;
+    }
+    i32 appearanceId = entry.snoId;
+    u32 lookHash = 0;
+    i32 variant = 0;
+    std::optional<d4::Actor> actor;
+    if (group == sno::SnoGroup::Actor) {
+        actor = game.actor(entry.snoId, &issues);
+        if (!actor) {
+            for (const std::string& issue : issues)
+                std::fprintf(stderr, "[d4] %s\n", issue.c_str());
+            return nullptr;
+        }
+        appearanceId = actor->appearance;
+        lookHash = actor->defaultLook;
+        variant = actor->variantType;
+    } else if (group == sno::SnoGroup::Animation) {
+        // A bare clip plays on the appearance it was made for.
+        const auto anim = game.animation(entry.snoId, &issues);
+        if (!anim || anim->appearance < 0) {
+            for (const std::string& issue : issues)
+                std::fprintf(stderr, "[d4] %s\n", issue.c_str());
+            std::fprintf(stderr, "[d4] '%s' names no appearance\n", what.c_str());
+            return nullptr;
+        }
+        appearanceId = anim->appearance;
+    }
+    std::shared_ptr<D4ModelAdapter> adapter;
+    if (actor && (IsD4Dressed(*actor) || IsD4Npc(*actor))) {
+        // A player or a mount by the outfit's rules, an NPC by its look: its
+        // parts on one skeleton.
+        std::optional<D4Assembly> assembly;
+        if (IsD4Dressed(*actor)) {
+            if (!outfit)
+                outfit = cache.OutfitFor(entry.snoId);
+            assembly = AssembleD4Player(game, *actor, outfit ? *outfit : D4PlayerDesc::Bare(game, *actor), &issues);
+        } else {
+            if (!outfit)
+                outfit = cache.OutfitFor(entry.snoId);
+            assembly = AssembleD4Npc(game, *actor, outfit ? outfit->npcLook : 0, &issues);
+        }
+        for (const std::string& issue : issues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+        if (!assembly)
+            return nullptr;
+        for (const std::string& m : assembly->missing)
+            std::fprintf(stderr, "[d4] '%s' is missing component(s) for %s\n", what.c_str(), m.c_str());
+        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*assembly), variant, cache.Provider());
+    } else {
+        auto appearance = game.appearance(appearanceId, &issues);
+        for (const std::string& issue : issues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+        if (!appearance)
+            return nullptr;
+        if (lookOverride != 0)
+            lookHash = lookOverride;
+        const size_t look = lookHash ? appearance->findLook(lookHash) : 0;
+        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*appearance), look, variant, cache.Provider());
+    }
+    if (adapter->Geosets().empty()) {
+        std::fprintf(stderr, "[d4] '%s' has no sub-objects at LOD 0\n", what.c_str());
+        return nullptr;
+    }
+    const d4::Skeleton& skeleton = adapter->Appearance().skeleton;
+    if (actor) {
+        adapter->actorId_ = actor->snoId;
+        adapter->actorType_ = actor->type;
+        adapter->playerClass_ = actor->playerClass;
+        adapter->gender_ = actor->gender;
+        adapter->animation_ = D4Animation::ForActor(game, *actor, skeleton);
+        adapter->BuildEffects(game, *actor, cache.Provider(), what);
+    } else if (group == sno::SnoGroup::Animation)
+        adapter->animation_ = D4Animation::ForClip(game, entry.snoId, skeleton);
+    return adapter;
+}
+
+D4ModelAdapter::D4ModelAdapter(const d4::Game& game, d4::Appearance appearance, size_t look, i32 variant,
+                               IContentProvider* provider)
+    : appearance_(std::make_unique<const d4::Appearance>(std::move(appearance))), look_(look) {
+    partIds_.push_back(appearance_->snoId);
+    partBones_.resize(1);
+    BuildNodes();
+    BuildGeosets(game, variant, provider);
+}
+
+D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*variant*/, IContentProvider* provider)
+    : dressed_(true) {
+    MergeSkeletons(assembly);
+    look_ = assembly.parts[0].look;
+    for (usize p = 0; p < assembly.parts.size(); ++p) {
+        partIds_.push_back(assembly.parts[p].snoId);
+        auto a = std::make_unique<const d4::Appearance>(std::move(assembly.parts[p].appearance));
+        if (p == 0)
+            appearance_ = std::move(a);
+        else
+            parts_.push_back(std::move(a));
+    }
+    missing_ = std::move(assembly.missing);
+    emptySlots_ = std::move(assembly.empty);
+    BuildNodes();
+    for (const D4Assembly::Attachment& at : assembly.attachments) {
+        Attachment a{at.actor};
+        if (!Hardpoint(at.hardpoint, a.node, a.offset)) {
+            std::fprintf(stderr, "[d4] the body has no hardpoint %08x for weapon actor %d\n", at.hardpoint, at.actor);
+            continue;
+        }
+        // Each offset moves the hardpoint inside its own frame: HP·offset.
+        for (const d4::Prs& o : at.offsets)
+            a.offset = D4PrsMatrix(o) * a.offset;
+        attachments_.push_back(a);
+    }
+    // The assembly chose each piece's material (its variant's included).
+    for (const D4Assembly::Piece& piece : assembly.pieces) {
+        Geoset g{.part = piece.part, .chunk = piece.chunk, .subObject = piece.subObject};
+        g.material = MaterialIndex(game, piece.material, provider);
+        g.effectGroup = piece.effectGroup;
+        g.dye = DyeIndex(game, piece.dye);
+        g.slot = piece.slot;
+        geosets_.push_back(g);
+    }
+}
+
+D4ModelAdapter::~D4ModelAdapter() = default;
+
+void D4ModelAdapter::MergeSkeletons(D4Assembly& assembly) {
+    d4::Skeleton& merged = assembly.parts[0].appearance.skeleton;
+    std::unordered_map<u32, i32> byHash;
+    for (usize b = 0; b < merged.bones.size(); ++b)
+        byHash.emplace(merged.bones[b].hash, static_cast<i32>(b));
+    partBones_.assign(assembly.parts.size(), {});
+    for (usize p = 1; p < assembly.parts.size(); ++p) {
+        const d4::Skeleton& own = assembly.parts[p].appearance.skeleton;
+        std::vector<i32>& map = partBones_[p];
+        map.assign(own.bones.size(), -1);
+        const usize first = merged.bones.size();
+        for (usize b = 0; b < own.bones.size(); ++b) {
+            // Its base bones are the body's (design §3.6); the rest are its own.
+            if (static_cast<i32>(b) < own.baseBoneCount)
+                if (const auto it = byHash.find(own.bones[b].hash); it != byHash.end()) {
+                    map[b] = it->second;
+                    continue;
+                }
+            map[b] = static_cast<i32>(merged.bones.size());
+            merged.bones.push_back(own.bones[b]);
+        }
+        for (usize b = first; b < merged.bones.size(); ++b) {
+            d4::Bone& bone = merged.bones[b];
+            bone.parent = bone.parent >= 0 && static_cast<usize>(bone.parent) < map.size() ? map[bone.parent] : -1;
+        }
+    }
+}
+
+const d4::Appearance& D4ModelAdapter::PartAppearance(u32 part) const {
+    return part == 0 || part > parts_.size() ? *appearance_ : *parts_[part - 1];
+}
+
+i32 D4ModelAdapter::NodeOf(u32 part, i32 bone) const {
+    const d4::Appearance& a = PartAppearance(part);
+    if (bone < 0 || static_cast<usize>(bone) >= a.skeleton.bones.size())
+        return 0;
+    if (part == 0 || part >= partBones_.size())
+        return bone + 1;
+    const i32 merged = partBones_[part][static_cast<usize>(bone)];
+    return merged >= 0 ? merged + 1 : 0;
+}
+
+i32 D4ModelAdapter::DyeIndex(const d4::Game& game, i32 snoId) {
+    if (snoId < 0)
+        return -1;
+    for (usize i = 0; i < dyes_.size(); ++i)
+        if (dyes_[i].snoId == snoId)
+            return static_cast<i32>(i);
+    std::vector<std::string> issues;
+    auto dye = game.dye(snoId, &issues);
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] dye %d: %s\n", snoId, issue.c_str());
+    if (!dye)
+        return -1;
+    dyes_.push_back({snoId, std::make_shared<const d4::Dye>(std::move(*dye))});
+    return static_cast<i32>(dyes_.size() - 1);
+}
+
+const d4::Dye* D4ModelAdapter::DyeOf(usize g) const {
+    if (g >= geosets_.size() || geosets_[g].dye < 0)
+        return nullptr;
+    return dyes_[static_cast<usize>(geosets_[g].dye)].dye.get();
+}
+
+void D4ModelAdapter::BuildNodes() {
+    const auto& bones = appearance_->skeleton.bones;
+    inverseBind_.assign(1, Matrix44f::identity());
+    restWorld_.assign(1, Matrix44f::identity());
+    nodeParent_.assign(1, -1);
+    for (const d4::Bone& bone : bones) {
+        const Matrix44f inverse = D4PrsMatrix(bone.transformSkinningInv);
+        inverseBind_.push_back(inverse);
+        restWorld_.push_back(Matrix44f::inverse(inverse));
+        nodeParent_.push_back(bone.parent + 1);
+    }
+}
+
+i32 D4ModelAdapter::TextureFor(const d4::Game& game, i32 snoId) {
+    if (snoId < 0)
+        return -1;
+    const sno::TocEntry* entry = game.find(snoId);
+    if (!entry || entry->group != sno::SnoGroup::Texture)
+        return -1;
+    const auto path = d4::Game::path(sno::SnoGroup::Texture, entry->name);
+    if (!path)
+        return -1;
+    for (usize i = 0; i < textures_.size(); ++i)
+        if (textures_[i].path == *path)
+            return static_cast<i32>(i);
+    textures_.push_back({*path});
+    return static_cast<i32>(textures_.size() - 1);
+}
+
+void D4ModelAdapter::BuildGeosets(const d4::Game& game, i32 variant, IContentProvider* provider) {
+    for (usize c = 0; c < appearance_->chunks.size(); ++c) {
+        const d4::Chunk& chunk = appearance_->chunks[c];
+        if (chunk.lods.empty())
+            continue;
+        const auto& subObjects = chunk.lods[0].subObjects;
+        for (usize s = 0; s < subObjects.size(); ++s) {
+            const d4::SubObject& so = subObjects[s];
+            Geoset geoset{.chunk = static_cast<u32>(c), .subObject = static_cast<u32>(s)};
+            const d4::LookMaterial* lm = appearance_->lookMaterial(so, look_);
+            const i32 materialId = lm && lm->visible() ? lm->materialFor(variant) : -1;
+            if (materialId >= 0) {
+                geoset.material = MaterialIndex(game, materialId, provider);
+                geoset.effectGroup = lm->effectGroup;
+            }
+            geosets_.push_back(geoset);
+        }
+    }
+}
+
+i32 D4ModelAdapter::MaterialIndex(const d4::Game& game, i32 materialId, IContentProvider* provider) {
+    for (usize m = 0; m < materials_.size(); ++m)
+        if (materials_[m].snoId == materialId)
+            return static_cast<i32>(m);
+    std::vector<std::string> issues;
+    MaterialEntry entry;
+    entry.snoId = materialId;
+    if (const sno::TocEntry* toc = game.find(materialId))
+        entry.name = toc->name;
+    if (auto material = game.material(materialId, &issues)) {
+        if (const sno::TocEntry* shm = game.find(material->shaderMap))
+            entry.shaderMap = shm->name;
+        entry.material = std::make_shared<const d4::Material>(std::move(*material));
+    }
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] material '%s': %s\n", entry.name.c_str(), issue.c_str());
+    BuildBlock(game, entry, provider);
+    materials_.push_back(std::move(entry));
+    return static_cast<i32>(materials_.size() - 1);
+}
+
+const D4ModelAdapter::MaterialEntry* D4ModelAdapter::MaterialOf(usize g) const {
+    if (g >= geosets_.size() || geosets_[g].material < 0)
+        return nullptr;
+    return &materials_[static_cast<usize>(geosets_[g].material)];
+}
+
+i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentProvider* provider,
+                                      const std::string& what) {
+    if (const i32 have = ParticleIndex(snoId); have >= 0)
+        return have;
+    std::vector<std::string> issues;
+    auto system = game.particleSystem(snoId, &issues);
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    if (!system)
+        return -1;
+    ParticleEntry p;
+    p.snoId = snoId;
+    if (const sno::TocEntry* toc = game.find(snoId))
+        p.name = toc->name;
+    if (system->material >= 0)
+        p.material = MaterialIndex(game, system->material, provider);
+    auto desc = BuildD4EmitterDesc(*system);
+    if (system->vectorField >= 0) {
+        std::vector<std::string> fieldIssues;
+        if (auto field = game.vectorField(system->vectorField, &fieldIssues))
+            desc->vectorField = BuildD4VectorField(*field);
+        for (const std::string& issue : fieldIssues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    }
+    if (desc->Meshes() && system->actor >= 0) {
+        if (const auto actor = game.actor(system->actor))
+            AddD4MeshActor(*desc, *actor);
+    }
+    if (p.material >= 0) {
+        const MaterialEntry& m = materials_[static_cast<usize>(p.material)];
+        // A flipbook's frames are in its texture's meta, read here as the
+        // Game's own files are.
+        const auto frames = [&](i32 texture) -> std::optional<D4TextureFrames> {
+            const sno::TocEntry* toc = provider ? game.find(texture) : nullptr;
+            const auto meta = toc ? d4::Game::path(sno::SnoGroup::Texture, toc->name) : std::nullopt;
+            const auto bytes = meta ? provider->ReadFile(*meta) : std::nullopt;
+            return bytes ? ReadD4TextureFrames(game.reader(), *bytes) : std::nullopt;
+        };
+        if (m.material)
+            AddD4TexAnims(*desc, *m.material, frames);
+        desc->uvSlot = renderer::profiles::diablo4::D4MapSlot(m.block.family, 0);
+    }
+    p.desc = std::move(desc);
+    p.system = std::make_shared<const d4::ParticleSystem>(std::move(*system));
+    particles_.push_back(std::move(p));
+    return static_cast<i32>(particles_.size() - 1);
+}
+
+void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, IContentProvider* provider,
+                                  const std::string& what) {
+    auto plan = std::make_shared<D4EffectPlan>();
+    createEvents_ = ResolveD4Message(game, *plan, actor.events, kD4MsgCreate);
+    messageKeys_ = D4MessageKeys(actor);
+    for (const i32 key : messageKeys_)
+        if (key != kD4MsgCreate)
+            messageEvents_[key] = ResolveD4Message(game, *plan, actor.events, key);
+    if (animation_)
+        for (const d4::Permutation* p : animation_->AllPermutations())
+            if (p->effectGroup >= 0)
+                AddD4EffectGroup(game, *plan, p->effectGroup);
+    for (const Geoset& g : geosets_) {
+        if (g.material < 0 || g.effectGroup < 0)
+            continue;
+        const i32 index = AddD4EffectGroup(game, *plan, g.effectGroup);
+        if (index >= 0 && std::find(lookGroups_.begin(), lookGroups_.end(), index) == lookGroups_.end())
+            lookGroups_.push_back(index);
+    }
+    // Read now, with the model, so playing one never reads a file.
+    std::vector<D4EffectEvent> roots = createEvents_;
+    for (const auto& [key, events] : messageEvents_)
+        roots.insert(roots.end(), events.begin(), events.end());
+    for (i32 sno : D4PlanObjects(*plan, roots, D4EffectKind::Particle))
+        AddParticleSystem(game, sno, provider, what);
+    for (i32 sno : D4PlanObjects(*plan, roots, D4EffectKind::Light)) {
+        std::vector<std::string> issues;
+        if (const auto light = game.light(sno, &issues))
+            lights_.emplace_back(sno, BuildD4LightDesc(*light));
+        for (const std::string& issue : issues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    }
+    for (i32 id : D4PlanObjects(*plan, roots, D4EffectKind::Trail)) {
+        std::vector<std::string> issues;
+        if (const auto trail = game.trail(id, &issues)) {
+            TrailEntry t;
+            t.snoId = id;
+            if (const sno::TocEntry* toc = game.find(id))
+                t.name = toc->name;
+            if (trail->material >= 0)
+                t.material = MaterialIndex(game, trail->material, provider);
+            auto desc = BuildD4TrailDesc(*trail);
+            desc->name = t.name;
+            t.desc = std::move(desc);
+            trails_.push_back(std::move(t));
+        }
+        for (const std::string& issue : issues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    }
+    for (i32 id : D4PlanObjects(*plan, roots, D4EffectKind::Rope)) {
+        std::vector<std::string> issues;
+        if (const auto rope = game.rope(id, &issues)) {
+            RopeEntry r;
+            r.snoId = id;
+            if (const sno::TocEntry* toc = game.find(id))
+                r.name = toc->name;
+            if (rope->material >= 0)
+                r.material = MaterialIndex(game, rope->material, provider);
+            // A `.phy` hangs it on a Verlet chain; without one it is laid out.
+            std::optional<d4::Physics> physics;
+            if (rope->physics > 0)
+                physics = game.physics(rope->physics, &issues);
+            auto desc = BuildD4RopeDesc(*rope, physics ? &*physics : nullptr);
+            desc->name = r.name;
+            r.desc = std::move(desc);
+            ropes_.push_back(std::move(r));
+        }
+        for (const std::string& issue : issues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    }
+    // Actors are read when they are made, as children (the loader's cache).
+    const auto takeActors = [&](const std::vector<D4EffectEvent>& events) {
+        for (const D4EffectEvent& e : events)
+            if (e.kind == D4EffectKind::Actor && e.sno >= 0)
+                actorPayloads_.push_back({e.sno, e.lookHash});
+    };
+    takeActors(roots);
+    for (const D4EffectGroupPlan& g : plan->groups) {
+        for (const D4EffectItem& it : g.items)
+            takeActors(it.events);
+        takeActors(g.fallback.events);
+    }
+    std::sort(actorPayloads_.begin(), actorPayloads_.end());
+    actorPayloads_.erase(std::unique(actorPayloads_.begin(), actorPayloads_.end()), actorPayloads_.end());
+    effects_ = std::move(plan);
+}
+
+f32 D4ModelAdapter::OutroSeconds() const {
+    // The actor's first tick takes the longest outro of its draws' materials
+    // (`sub_140795040`, +548); its outro counts up to it, then deletes it.
+    f32 out = 0.0f;
+    for (usize g = 0; g < geosets_.size(); ++g)
+        if (const MaterialEntry* m = MaterialOf(g); m && m->material)
+            out = std::max(out, m->material->outroDuration);
+    return out;
+}
+
+D4ModelAdapter::ClipEffect D4ModelAdapter::ClipEffectOf(i32 sequence) const {
+    ClipEffect out;
+    const d4::Permutation* p = animation_ ? animation_->Played(sequence) : nullptr;
+    if (!p || !effects_ || p->effectGroup < 0)
+        return out;
+    out.group = effects_->GroupOf(p->effectGroup);
+    out.link = p->hardpointLink.hash;
+    out.duration = p->duration();
+    out.speed = animation_->PlaySpeed(sequence);
+    return out;
+}
+
+i32 D4ModelAdapter::ParticleIndex(i32 snoId) const {
+    for (usize i = 0; i < particles_.size(); ++i)
+        if (particles_[i].snoId == snoId)
+            return static_cast<i32>(i);
+    return -1;
+}
+
+const std::vector<D4EffectEvent>* D4ModelAdapter::MessageEvents(i32 key) const {
+    const auto it = messageEvents_.find(key);
+    return it == messageEvents_.end() ? nullptr : &it->second;
+}
+
+std::shared_ptr<const renderer::effects::D4LightDesc> D4ModelAdapter::LightDesc(i32 snoId) const {
+    for (const auto& [sno, desc] : lights_)
+        if (sno == snoId)
+            return desc;
+    return nullptr;
+}
+
+const D4ModelAdapter::TrailEntry* D4ModelAdapter::FindTrail(i32 snoId) const {
+    for (const TrailEntry& t : trails_)
+        if (t.snoId == snoId)
+            return &t;
+    return nullptr;
+}
+
+const D4ModelAdapter::RopeEntry* D4ModelAdapter::FindRope(i32 snoId) const {
+    for (const RopeEntry& r : ropes_)
+        if (r.snoId == snoId)
+            return &r;
+    return nullptr;
+}
+
+bool D4ModelAdapter::Hardpoint(u32 hash, i32& node, Matrix44f& offset) const {
+    // `Appearance_FindHardpoint`: by hash; the frame is the bind's, carried by
+    // its bone as BoneWorld·transformInv[bone]·hp.transform (bone -1 the root).
+    const d4::Skeleton& sk = appearance_->skeleton;
+    const d4::Hardpoint* hp = sk.findHardpoint(hash);
+    if (!hp)
+        return false;
+    offset = D4PrsMatrix(hp->transform);
+    node = 0;
+    if (hp->bone >= 0 && static_cast<usize>(hp->bone) < sk.bones.size()) {
+        offset = offset * D4PrsMatrix(sk.bones[static_cast<usize>(hp->bone)].transformInv);
+        node = hp->bone + 1;
+    }
+    return true;
+}
+
+void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, IContentProvider* provider) {
+    namespace d4p = renderer::profiles::diablo4;
+    entry.textures.fill(-1);
+    if (!entry.material)
+        return;
+    std::vector<std::string> issues;
+    const auto map = game.shaderMap(entry.material->shaderMap, &issues);
+    const auto shader = map ? game.shader(map->medium, &issues) : std::nullopt;
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] material '%s': %s\n", entry.name.c_str(), issue.c_str());
+    if (!shader || shader->passes.empty())
+        return;
+    if (const sno::TocEntry* toc = game.find(shader->snoId))
+        entry.shader = toc->name;
+    const d4::ShaderPass& pass = shader->passes[0];
+    const d4p::D4Family family = d4p::D4FamilyOf(entry.shader, pass, *entry.material);
+    if (family == d4p::D4Family::NotDrawn)
+        return;
+    const d4::Aabb& box = appearance_->bounds;
+    const Vector3f lo{box.center.x - box.extent.x, box.center.y - box.extent.y, box.center.z - box.extent.z};
+    const Vector3f hi{box.center.x + box.extent.x, box.center.y + box.extent.y, box.center.z + box.extent.z};
+    // Read here, on the loader's thread, as the Game's own files are: only for
+    // the few materials past the bindings, and only a texture its meta says
+    // is small.
+    const auto solid = [&](i32 texture) -> std::optional<Vector4f> {
+        const sno::TocEntry* toc = provider ? game.find(texture) : nullptr;
+        const auto meta = toc ? d4::Game::path(sno::SnoGroup::Texture, toc->name) : std::nullopt;
+        if (!meta)
+            return std::nullopt;
+        const auto bytes = provider->ReadFile(*meta);
+        if (!bytes || !d4p::D4SolidCandidate(game.reader(), *bytes))
+            return std::nullopt;
+        const auto bundle = D4ReadTexture(*provider, *meta, *bytes);
+        const auto decoded = bundle ? D4DecodeTexture(*bundle) : std::nullopt;
+        return decoded ? d4p::D4SolidColor(*decoded) : std::nullopt;
+    };
+    entry.block = d4p::BuildD4MaterialBlock(family, *entry.material, pass,
+                                            pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid);
+    for (u32 b = 0; b < d4p::kD4Bindings; ++b)
+        entry.textures[b] = TextureFor(game, entry.block.textures[b]);
+}
+
+const Matrix44f& D4ModelAdapter::RestWorld(usize n) const {
+    static const Matrix44f kIdentity = Matrix44f::identity();
+    return n < restWorld_.size() ? restWorld_[n] : kIdentity;
+}
+
+void D4ModelAdapter::InfluenceOf(u32 part, const d4::SubObject& so, const std::vector<i32>& palette,
+                                 const std::array<u8, 4>* indices, const std::array<u8, 4>* weights,
+                                 i32 (&nodes)[4], f32 (&w)[4]) const {
+    const i32 bones = static_cast<i32>(PartAppearance(part).skeleton.bones.size());
+    for (int lane = 0; lane < 4; ++lane) {
+        nodes[lane] = 0;
+        w[lane] = 0.0f;
+    }
+    if (indices && weights && !palette.empty()) {
+        f32 total = 0.0f;
+        for (int lane = 0; lane < 4; ++lane) {
+            const u8 idx = (*indices)[lane];
+            const u8 weight = (*weights)[lane];
+            if (weight == 0 || idx >= palette.size() || palette[idx] < 0 || palette[idx] >= bones)
+                continue;
+            nodes[lane] = NodeOf(part, palette[idx]);
+            w[lane] = weight / 255.0f;
+            total += w[lane];
+        }
+        if (total > 0.0f)
+            return;
+    }
+    // A static sub-object rides the root; a rigid one (an empty palette, or
+    // no blend data) its bone parent.
+    nodes[0] = so.boneParent >= 0 && so.boneParent < bones ? NodeOf(part, so.boneParent) : 0;
+    w[0] = 1.0f;
+}
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+std::vector<MeshData> D4ModelAdapter::GetMeshes() {
+    std::vector<MeshData> out;
+    out.reserve(geosets_.size());
+    const auto attrs = DescribeD4Vertex();
+    for (usize gi = 0; gi < geosets_.size(); ++gi) {
+        const Geoset& geoset = geosets_[gi];
+        const d4::Chunk& chunk = PartAppearance(geoset.part).chunks[geoset.chunk];
+        const d4::SubObject& so = chunk.lods[0].subObjects[geoset.subObject];
+
+        MeshData md;
+        md.geosetId = static_cast<i32>(gi);
+        md.materialId = static_cast<i32>(gi);
+        md.lod = 0;
+        md.baked.stride = sizeof(D4Vertex);
+        md.baked.attributes = attrs;
+        std::vector<D4Vertex> vertices;
+        const d4::VertexBuffer* vb = VertexBufferOf(chunk, so);
+        const d4::IndexBuffer* ib = IndexBufferOf(chunk, so);
+        for (const d4::Segment& seg : so.segments) {
+            if (!vb || !ib || seg.vertexCount == 0)
+                continue;
+            const auto v = d4::decodeVertices(*vb, seg.firstVertex, seg.vertexCount);
+            if (!v)
+                continue;
+            // The segment's indices count from its first vertex.
+            const u32 base = static_cast<u32>(vertices.size());
+            for (u32 k = 0; k + 2 < seg.indexCount; k += 3) {
+                const usize at = static_cast<usize>(seg.indexOffset) + k;
+                if (at + 2 >= ib->indices.size())
+                    break;
+                const u32 tri[3] = {ib->indices[at], ib->indices[at + 1], ib->indices[at + 2]};
+                if (tri[0] >= seg.vertexCount || tri[1] >= seg.vertexCount || tri[2] >= seg.vertexCount)
+                    continue;
+                for (const u32 i : tri)
+                    md.indices.push_back(base + i);
+            }
+            for (u32 i = 0; i < seg.vertexCount; ++i) {
+                D4Vertex d;
+                d.position = v->positions[i];
+                d.normal = i < v->normals.size() ? Normalized(v->normals[i], {0, 0, 1}) : Vector3f{0, 0, 1};
+                d.uv = i < v->uv0.size() ? v->uv0[i] : Vector2f{0, 0};
+                d.uv1 = i < v->uv1.size() ? v->uv1[i] : d.uv;
+                // White without a COLOR0 [inferred: what the game binds then is unread].
+                d.color = i < v->colors.size() ? v->colors[i] : std::array<u8, 4>{255, 255, 255, 255};
+                if (i < v->tangents.size()) {
+                    const Vector4f& t = v->tangents[i];
+                    const Vector3f r = Normalized({t.x, t.y, t.z}, {1, 0, 0});
+                    d.tangent = {r.x, r.y, r.z, t.w < 0.0f ? -1.0f : 1.0f};
+                } else {
+                    d.tangent = {1, 0, 0, 1};
+                }
+                vertices.push_back(d);
+                md.positions.push_back(d.position);
+            }
+        }
+        md.baked.data.resize(vertices.size() * sizeof(D4Vertex));
+        if (!vertices.empty())
+            std::memcpy(md.baked.data.data(), vertices.data(), md.baked.data.size());
+        out.push_back(std::move(md));
+    }
+    return out;
+}
+
+::whiteout::flakes::ModelBounds D4ModelAdapter::GetBounds() {
+    // At rest the raw buffer draws, so the decoded positions are the box.
+    ::whiteout::flakes::ModelBounds bounds;
+    for (const bool shownOnly : {true, false}) {
+        for (usize g = 0; g < geosets_.size(); ++g) {
+            if (shownOnly && geosets_[g].material < 0)
+                continue;
+            const d4::Chunk& chunk = PartAppearance(geosets_[g].part).chunks[geosets_[g].chunk];
+            const d4::SubObject& so = chunk.lods[0].subObjects[geosets_[g].subObject];
+            const d4::VertexBuffer* vb = VertexBufferOf(chunk, so);
+            if (!vb)
+                continue;
+            for (const d4::Segment& seg : so.segments)
+                for (const Vector4f& p : d4::decodeSemantic(*vb, d4::VertexSemantic::Position, seg.firstVertex,
+                                                            seg.vertexCount))
+                    Grow(bounds, {p.x, p.y, p.z});
+        }
+        // Nothing shown still gives the view somewhere to look.
+        if (bounds.valid)
+            break;
+    }
+    return bounds;
+}
+
+// ---------------------------------------------------------------------------
+// Textures
+// ---------------------------------------------------------------------------
+
+std::vector<TextureData> D4ModelAdapter::GetTextures() {
+    std::vector<TextureData> out;
+    out.reserve(textures_.size());
+    for (usize i = 0; i < textures_.size(); ++i) {
+        TextureData td;
+        td.textureId = static_cast<i32>(i);
+        td.replaceableId = 0;
+        td.width = 0;
+        td.height = 0;
+        td.linearData = false;
+        // A storage path: the texture pump reads the meta and its payload
+        // tiers beside it (D4DecodeTexture).
+        td.sharedKey = textures_[i].path;
+        out.push_back(std::move(td));
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton and skinning
+// ---------------------------------------------------------------------------
+
+SkeletonData D4ModelAdapter::GetSkeleton() {
+    SkeletonData sk;
+    sk.nodeCount = static_cast<i32>(inverseBind_.size());
+    sk.nodeParents = nodeParent_;
+    sk.inverseBindMatrices = inverseBind_;
+    sk.billboardFlags.assign(inverseBind_.size(), 0u);
+    return sk;
+}
+
+std::vector<SkinWeightData> D4ModelAdapter::GetSkinWeights() {
+    std::vector<SkinWeightData> out;
+    if (appearance_->skeleton.bones.empty())
+        return out;
+    out.reserve(geosets_.size());
+    for (usize gi = 0; gi < geosets_.size(); ++gi) {
+        const Geoset& geoset = geosets_[gi];
+        const d4::Chunk& chunk = PartAppearance(geoset.part).chunks[geoset.chunk];
+        const d4::SubObject& so = chunk.lods[0].subObjects[geoset.subObject];
+        const d4::VertexBuffer* vb = VertexBufferOf(chunk, so);
+        SkinWeightData sw;
+        sw.geosetId = static_cast<i32>(gi);
+        sw.globalVertexIndices = true;
+        for (const d4::Segment& seg : so.segments) {
+            if (!vb || !IndexBufferOf(chunk, so) || seg.vertexCount == 0)
+                continue;
+            const auto v = d4::decodeVertices(*vb, seg.firstVertex, seg.vertexCount);
+            if (!v)
+                continue;
+            const bool skinned = v->blendIndices.size() == seg.vertexCount && v->blendWeights.size() == seg.vertexCount;
+            for (u32 i = 0; i < seg.vertexCount; ++i) {
+                i32 nodes[4];
+                f32 weights[4];
+                InfluenceOf(geoset.part, so, seg.boneIds, skinned ? &v->blendIndices[i] : nullptr,
+                            skinned ? &v->blendWeights[i] : nullptr, nodes, weights);
+                auto& inf = sw.influences.emplace_back();
+                for (int lane = 0; lane < 4; ++lane) {
+                    inf.boneIdx[lane] = nodes[lane];
+                    inf.weight[lane] = weights[lane];
+                }
+            }
+        }
+        out.push_back(std::move(sw));
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Animation
+// ---------------------------------------------------------------------------
+
+std::vector<SequenceInfo> D4ModelAdapter::GetSequences() const {
+    if (animation_)
+        return animation_->SequenceTable();
+    // Nothing to play still gives the actor a clock.
+    SequenceInfo s;
+    s.name = "Bind";
+    s.startMs = 0;
+    s.endMs = 1000;
+    return {std::move(s)};
+}
+
+FrameState D4ModelAdapter::Evaluate(const PoseRequest& req) const {
+    FrameState fs;
+    if (!animation_ || !animation_->Pose(req, fs.boneWorldMatrices))
+        fs.boneWorldMatrices = restWorld_;
+    fs.geosetHidden.assign(geosets_.size(), 0);
+    for (usize g = 0; g < geosets_.size(); ++g)
+        fs.geosetHidden[g] = geosets_[g].material < 0 ? 1 : 0;
+    return fs;
+}
+
+TransitionPolicy D4ModelAdapter::DefaultTransition() const {
+    return animation_ ? animation_->Transitions() : TransitionPolicy{};
+}
+
+i32 D4ModelAdapter::RestSequence() const {
+    return animation_ ? animation_->Rest() : -1;
+}
+
+} // namespace whiteout::flakes::io

@@ -13,6 +13,7 @@
 #include "documents/playback_controller.h"
 #include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
+#include "features/d4_actor.h"
 #include "features/game_features.h"
 #include "features/wow_appearance.h"
 #include "imgui_ribbon.h"
@@ -27,6 +28,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <optional>
@@ -106,6 +108,9 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
             BuildWmoDoodadSets(*wow);
         BuildD3Equip();
         BuildD2rParts();
+        BuildD4Wardrobe();
+        BuildD4Clip();
+        BuildD4Effects();
         BuildWc3Look();
     });
 }
@@ -285,6 +290,102 @@ void PreviewWorkspace::BuildD2rParts() {
         d2rParts_.Build(*d2r, slots, animation);
         ImGui::EndPopup();
     }
+}
+
+// Diablo IV's wardrobe: a player is built of parts, an item's style picking
+// which; a mount wears barding; an NPC of components has generated looks.
+// Absent for anything else.
+void PreviewWorkspace::BuildD4Wardrobe() {
+    D4Wardrobe* d4 = ctx_.app.Features().D4Outfit();
+    const auto slots = d4 ? d4->Slots() : std::vector<D4Wardrobe::SlotRow>{};
+    if (slots.empty() && (!d4 || d4->NpcLookCount() < 2))
+        return;
+    const bool open = ui::RibbonButton("##d4equipbtn", ui::Icon::Person, i18n::tr("toolbar.equip"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##d4equip");
+    if (ShotHolds("##d4equip"))
+        ImGui::OpenPopup("##d4equip", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.d4_wardrobe.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##d4equip")) {
+        d4Wardrobe_.Build(*d4, slots);
+        ImGui::EndPopup();
+    }
+}
+
+// Diablo IV's: which permutation of the playing clip plays, and whether the
+// actor travels with its root motion. Absent for anything with nothing to play.
+void PreviewWorkspace::BuildD4Clip() {
+    D4Actor* d4 = ctx_.app.Features().D4();
+    const auto row = d4 ? d4->Animation() : std::nullopt;
+    if (!row)
+        return;
+    const bool open = ui::RibbonButton("##d4clipbtn", ui::Icon::Animation, i18n::tr("toolbar.d4_clip"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##d4clip");
+    if (ShotHolds("##d4clip"))
+        ImGui::OpenPopup("##d4clip", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.d4_clip.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##d4clip"))
+        return;
+    // Permutations have no names: numbered from 1.
+    if (row->variants > 1) {
+        char id[96];
+        std::snprintf(id, sizeof(id), "%s##d4variant", i18n::tr("toolbar.d4_clip.variant"));
+        const i32 sel = std::clamp(row->variant, 0, row->variants - 1);
+        ImGui::SetNextItemWidth(ui::kWardrobeItemComboWidth);
+        if (ImGui::BeginCombo(id, std::to_string(sel + 1).c_str())) {
+            for (i32 v = 0; v < row->variants; ++v) {
+                const bool isSel = v == sel;
+                if (ImGui::Selectable(std::to_string(v + 1).c_str(), isSel))
+                    d4->SetVariant(v);
+                if (isSel)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", i18n::tr("toolbar.d4_clip.variant.tip"));
+    }
+    bool travels = row->travels;
+    if (ImGui::Checkbox(i18n::tr("toolbar.d4_clip.travel"), &travels))
+        d4->SetTravels(travels);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("toolbar.d4_clip.travel.tip"));
+    ImGui::EndPopup();
+}
+
+// Diablo IV's messages: each key the actor answers with effects, played by
+// hand. The game names none of them, so each goes by its number.
+void PreviewWorkspace::BuildD4Effects() {
+    D4Actor* d4 = ctx_.app.Features().D4();
+    const std::vector<i32> keys = d4 ? d4->MessageKeys() : std::vector<i32>{};
+    if (keys.empty())
+        return;
+    const bool open = ui::RibbonButton("##d4effectsbtn", ui::Icon::Play, i18n::tr("toolbar.d4_effects"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (open)
+        ImGui::OpenPopup("##d4effects");
+    if (ShotHolds("##d4effects"))
+        ImGui::OpenPopup("##d4effects", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.d4_effects.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (!ImGui::BeginPopup("##d4effects"))
+        return;
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+    for (const i32 key : keys) {
+        char label[96];
+        std::snprintf(label, sizeof(label), i18n::tr("toolbar.d4_effects.message"), key);
+        char id[128];
+        std::snprintf(id, sizeof(id), "%s##d4msg%d", label, key);
+        if (ImGui::Button(id))
+            d4->PlayMessage(key);
+    }
+    ImGui::PopItemFlag();
+    ImGui::EndPopup();
 }
 
 } // namespace whiteout::flakes

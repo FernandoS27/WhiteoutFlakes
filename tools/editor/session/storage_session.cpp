@@ -19,6 +19,11 @@
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_asset_cache.h"
+
+#include <whiteout/sno/d4/game.h>
+#endif
 
 #include <cstdio>
 #include <string>
@@ -38,10 +43,11 @@ const char* GameDisplayName(ProductId game) {
 
 // Progress weights: what each part of a document preload actually costs. The
 // install open is the long pole; the fourteen character-customisation tables
-// and the skin tables' four follow it.
+// and the skin tables' four follow it, or Diablo IV's CoreTOC.
 constexpr u64 kPreloadStorageWeight = 70;
 constexpr u64 kPreloadCharacterTablesWeight = 22;
 constexpr u64 kPreloadSkinTablesWeight = 8;
+constexpr u64 kPreloadCoreTocWeight = 30;
 constexpr u64 kPrewarmCharacterTablesWeight = 3;
 constexpr u64 kPrewarmSkinTablesWeight = 1;
 
@@ -97,6 +103,12 @@ void StorageSession::ApplyProfile(ProductId game, bool force) {
         wowTablesPrewarmed_ = false;
     if (game == ProductId::Sc2)
         sc2CatalogPrewarmed_ = false;
+#if WDX_ENABLE_D4
+    if (game == ProductId::D4) {
+        d4GamePrewarmed_ = false;
+        service_.Loader().D4Cache().Clear();
+    }
+#endif
     if (onProfileApplying_)
         onProfileApplying_(game);
     ApplyIoPathOverrides(provider, game);
@@ -244,6 +256,7 @@ void StorageSession::OpenStoragesAsync(std::function<void(bool ok)> onDone) {
             // up. At most one of the two does anything.
             PrewarmWowTablesAsync();
             PrewarmSc2CatalogAsync();
+            PrewarmD4GameAsync();
         }
         if (onDone)
             onDone(ok);
@@ -258,7 +271,13 @@ bool StorageSession::DocumentOpenWouldWait() {
     // WowReplaceableTextures::Apply, so a document opened before they are in hand
     // freezes the host thread for fourteen CASC reads.
     const bool needTables = provider.Game() == ProductId::Wow && !wowTablesPrewarmed_;
-    return needStorage || needTables;
+#if WDX_ENABLE_D4
+    // And Diablo IV's CoreTOC, which every spawn reads first.
+    const bool needGame = provider.Game() == ProductId::D4 && !d4GamePrewarmed_;
+#else
+    constexpr bool needGame = false;
+#endif
+    return needStorage || needTables || needGame;
 }
 
 void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
@@ -270,6 +289,7 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
     // spawn may be reading the live ones meanwhile.
     std::function<void(io::ProgressMonitor&)> read;
     std::function<void()> adopt;
+    u64 readWeight = 0;
 #if WDX_ENABLE_M2
     if (provider.Game() == ProductId::Wow && !wowTablesPrewarmed_) {
         using Skins = renderer::profiles::wow::WowReplaceableTextures;
@@ -280,6 +300,7 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
         liveChars.SetContentProvider(&provider);
         auto skins = std::make_shared<Skins::Prepared>(liveSkins.Prepare());
         auto chars = std::make_shared<Chars::Prepared>(liveChars.Prepare());
+        readWeight = kPreloadCharacterTablesWeight + kPreloadSkinTablesWeight;
         read = [skins, chars](io::ProgressMonitor& m) {
             {
                 io::ProgressMonitor step = m.Split(kPreloadCharacterTablesWeight);
@@ -291,8 +312,31 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
             }
         };
         adopt = [this, skins, chars] {
+            wowTablesPrewarmed_ = true;
             service_.Loader().WowCharacters().Adopt(std::move(*chars));
             service_.Loader().WowReplaceables().Adopt(std::move(*skins));
+        };
+    }
+#endif
+#if WDX_ENABLE_D4
+    if (provider.Game() == ProductId::D4 && !d4GamePrewarmed_) {
+        // The CoreTOC every spawn reads first, 0.5-0.9 s: here, not on the
+        // host thread inside the first spawn.
+        auto& live = service_.Loader().D4Cache();
+        live.SetContentProvider(&provider);
+        auto game = std::make_shared<std::unique_ptr<sno::d4::Game>>();
+        io::IContentProvider* reader = &provider;
+        readWeight = kPreloadCoreTocWeight;
+        read = [reader, game](io::ProgressMonitor& m) {
+            io::ProgressMonitor step = m.Split(kPreloadCoreTocWeight);
+            step.Begin("Reading the CoreTOC");
+            *game = io::D4AssetCache::OpenGame(reader);
+        };
+        adopt = [this, game] {
+            d4GamePrewarmed_ = true;
+            // A spawn that came first opened its own.
+            if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
+                cache.Adopt(std::move(*game));
         };
     }
 #endif
@@ -301,10 +345,8 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
     const bool tables = read != nullptr;
     tasks_.Run(
         std::string("Opening ") + GameDisplayName(provider.Game()),
-        [p, read, tables](io::ProgressMonitor& m) {
-            m.Begin("Preparing", tables ? kPreloadStorageWeight + kPreloadCharacterTablesWeight +
-                                              kPreloadSkinTablesWeight
-                                        : kPreloadStorageWeight);
+        [p, read, readWeight](io::ProgressMonitor& m) {
+            m.Begin("Preparing", kPreloadStorageWeight + readWeight);
             {
                 io::ProgressMonitor step = m.Split(kPreloadStorageWeight);
                 step.Begin("Waiting for storage");
@@ -332,10 +374,8 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
         },
         [this, tables, adopt, then = std::move(then)](const io::TaskOutcome& out) {
             // Tried, whether or not it worked — see wowTablesPrewarmed_.
-            if (tables && !out.cancelled) {
-                wowTablesPrewarmed_ = true;
+            if (tables && !out.cancelled)
                 adopt();
-            }
             service_.RetryUnloadedAssets();
             if (then)
                 then();
@@ -433,6 +473,42 @@ void StorageSession::PrewarmSc2CatalogAsync() {
         /*cancellable=*/true,
         // NOT modal, and nothing to re-apply: a model that loaded first built the
         // index inside its own load; this only spares the ones after it.
+        /*modal=*/false);
+#endif
+}
+
+void StorageSession::PrewarmD4GameAsync() {
+#if WDX_ENABLE_D4
+    io::FileContentProvider& provider = Provider();
+    if (provider.Game() != ProductId::D4 || d4GamePrewarmed_)
+        return;
+    if (provider.StoragesState() != io::StorageState::Open)
+        return;
+    auto& live = service_.Loader().D4Cache();
+    live.SetContentProvider(&provider);
+    if (live.Loaded()) {
+        d4GamePrewarmed_ = true;
+        return;
+    }
+    // Opened apart from the cache and adopted on this thread, as the catalog is.
+    auto game = std::make_shared<std::unique_ptr<sno::d4::Game>>();
+    io::IContentProvider* reader = &provider;
+    tasks_.Run(
+        "Reading the CoreTOC",
+        [reader, game](io::ProgressMonitor& m) {
+            m.Begin("CoreTOC");
+            *game = io::D4AssetCache::OpenGame(reader);
+            // Always Ok: an install with no CoreTOC is logged and draws nothing.
+            return io::TaskResult::Ok();
+        },
+        [this, game](const io::TaskOutcome& out) {
+            if (out.cancelled)
+                return;
+            d4GamePrewarmed_ = true;
+            if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
+                cache.Adopt(std::move(*game));
+        },
+        /*cancellable=*/true,
         /*modal=*/false);
 #endif
 }

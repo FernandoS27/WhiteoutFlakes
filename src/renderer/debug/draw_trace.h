@@ -88,6 +88,10 @@ enum class TraceShadingModel : u8 {
     D3Retail = 12,
     // Diablo II Resurrected's plain PBR (D2rStandardShading).
     D2rStandard = 13,
+    // Diablo IV's route A standard family (D4StandardShading).
+    D4Standard = 14,
+    // Diablo IV's particle program (D4ParticleShading).
+    D4Particle = 15,
     None = 255,
 };
 

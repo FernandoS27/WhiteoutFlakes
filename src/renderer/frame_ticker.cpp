@@ -44,6 +44,10 @@
 #include "renderer/particle/base/particle2_emitter.h"
 #include "renderer/particle/base/rnd_seed.h"
 #include "renderer/particle/d3/d3_emitter.h"
+#if WDX_ENABLE_D4
+#include "../io/d4/d4_model_adapter.h"
+#include "effects/d4_actor_effects.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -335,6 +339,12 @@ void FrameTicker::Tick(SceneManager& scene, f32 dt, const TickOptions& options) 
         DriveD3Attachments();
     }
 #endif
+#if WDX_ENABLE_D4
+    {
+        WDX_CPU_ZONE("DriveD4EffectActors");
+        DriveD4EffectActors();
+    }
+#endif
     {
         WDX_CPU_ZONE("UpdateAnimation");
         UpdateAnimation();
@@ -481,6 +491,40 @@ void FrameTicker::DriveD3Attachments() {
             if (child && p.lifeSeconds > 0.0f)
                 mi->d3Attachments.NoteTimedChild(child->handle, clock, p.lifeSeconds,
                                                  rs_.Loader().D3ActorFadeSeconds(p.snoActor));
+        }
+    }
+}
+#endif
+
+#if WDX_ENABLE_D4
+void FrameTicker::DriveD4EffectActors() {
+    rs_.Loader().SpawnPendingD4Attachments();
+    // Sorted, as DriveD3Attachments is: a child's handle is AllocActorId's.
+    std::vector<u32> handles;
+    for (auto& [h, mi] : rs_.Scene().Actors().All())
+        if (mi->d4Effects)
+            handles.push_back(h);
+    std::sort(handles.begin(), handles.end());
+    using Kind = effects::D4ActorEffects::ActorRequest::Kind;
+    for (u32 h : handles) {
+        Actor* owner = rs_.Scene().Actors().Find(h);
+        if (!owner || !owner->d4Effects)
+            continue;
+        const std::shared_ptr<effects::D4ActorEffects> fx = owner->d4Effects;
+        for (const effects::D4ActorEffects::ActorRequest& r : fx->TakeActorRequests()) {
+            if (r.kind == Kind::Spawn) {
+                owner = rs_.Scene().Actors().Find(h);
+                Actor* child = owner ? rs_.Loader().SpawnD4EffectActor(*owner, r.snoId, r.lookHash, r.node, r.offset,
+                                                                       r.detached)
+                                     : nullptr;
+                const auto adapter = child ? rs_.Loader().D4AdapterOf(child->handle) : nullptr;
+                fx->NoteActorSpawned(r.object, child ? child->handle : 0, adapter ? adapter->OutroSeconds() : 0.0f);
+            } else if (r.kind == Kind::Detach) {
+                if (Actor* child = rs_.Scene().Actors().Find(r.handle))
+                    child->ridesParentBone = false;
+            } else if (rs_.Scene().Actors().Find(r.handle)) {
+                rs_.Loader().DestroyActor(r.handle);
+            }
         }
     }
 }
@@ -1217,6 +1261,16 @@ void FrameTicker::DriveChildModels() {
 #endif
                 break;
             }
+            if (ev.route == Route::D4Actor) {
+#if WDX_ENABLE_D4
+                if (ev.snoActor < 0)
+                    break;
+                if (auto* child = rs_.Loader().SpawnD4ParticleActor(*owner, ev.snoActor, ev.transform,
+                                                                    ev.childHandle))
+                    child->spawnEmitterId = ev.emitterId;
+#endif
+                break;
+            }
 
             const std::string& path = ev.path;
             if (path.empty())
@@ -1251,6 +1305,12 @@ void FrameTicker::DriveChildModels() {
             break;
         }
         case particle::ChildModelEvent::Kind::Transform:
+#if WDX_ENABLE_D4
+            if (ev.route == particle::ChildModelEvent::Route::D4Actor) {
+                rs_.Loader().PlaceD4ParticleActor(ev.childHandle, ev.transform);
+                break;
+            }
+#endif
             if (auto* c = rs_.Scene().Actors().Find(ev.childHandle)) {
                 c->worldTransform = ev.transform;
                 c->parentVisibility = ev.visibility;

@@ -224,6 +224,7 @@ enum class ProductId : u8 {
     Sc2 = 3, ///< StarCraft II.
     D3 = 4,  ///< Diablo III.
     D2r = 5, ///< Diablo II Resurrected.
+    D4 = 6,  ///< Diablo IV.
 };
 
 /// @brief Per-material flag bits driving render-state setup.

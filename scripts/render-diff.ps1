@@ -156,6 +156,13 @@ param(
     # animates, milestone 2 shades as the game does).
     [switch]$D2r,
 
+    # The Diablo IV arm (D4_SUPPORT_PLAN.md P3.7): its own corpus file and
+    # baselines (`d4`). Its lines are storage names (`base:meta\Actor\x.acr`),
+    # read from the install's CASC. PROGRESSIVE, for -D3's reason: every D4
+    # phase legitimately changes what D4 draws (P4 animates, P5 shades the
+    # other families, the dyes and the game's tone map).
+    [switch]$D4,
+
     # The glTF arm (GLTF_DESIGN §11 gate 6). Each WC3 corpus model is exported
     # to `.glb` by the viewer itself — the exporter is byte-stable, so the
     # export is part of what the baseline pins — and the trace then opens the
@@ -250,8 +257,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $D4, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -D4, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -352,6 +359,12 @@ if ($D2r) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d2r.txt"
     }
 }
+if ($D4) {
+    $mode = 'd4' + ($mode -replace '^(sd|hd)', '')
+    if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
+        $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d4.txt"
+    }
+}
 if ($Gltf) {
     # The WC3 corpus defaults stand: the arm's inputs are the same models the
     # plain arms draw, just round-tripped through glTF first.
@@ -392,7 +405,7 @@ $entries = Get-Content $CorpusFile |
     Where-Object { $_ -ne '' } |
     ForEach-Object {
         $line = $_
-        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; D2rParts = @(); D2rItems = @(); D2rClass = ''; Frames = ''; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
+        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; D2rParts = @(); D2rItems = @(); D2rClass = ''; D4Dye = ''; D4Outfit = ''; Frames = ''; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
         # Any corpus line may carry `|seq=<name>` after the path. `|` and not
         # whitespace, because the WC3/WoW corpora have paths with spaces in
         # them — this is what lets the bare arms pin a model in the one
@@ -453,11 +466,15 @@ $entries = Get-Content $CorpusFile |
         # `class=` (the weapon class its states play for) and `frames=` (how
         # far in the golden is taken, 1/60 s each): two offsets of one state
         # are two baselines, and a frozen pose shows as two equal goldens.
-        if ($D2r -and ($line -match '\s')) {
+        # -D4 reads the same grammar, of which it uses `dist=`, `z=`, `seq=`
+        # (a sequence by name: `AnimKey_Walk`) and `frames=`, and adds `dye=`
+        # (the install's Dye by name: `Purple`) and `outfit=` (a player's,
+        # mount's or NPC's, as `--d4-outfit` takes it: `tier:3,sheathed`).
+        if (($D2r -or $D4) -and ($line -match '\s')) {
             $tok = $line -split '\s+'
             $e.Path = $tok[0]
             for ($t = 1; $t -lt $tok.Count; $t++) {
-                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames)=(?<v>.+)$') {
+                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames|dye|outfit)=(?<v>.+)$') {
                     Write-Error "Unknown D2R scenario token '$($tok[$t])' in: $line"
                     exit 2
                 }
@@ -469,6 +486,14 @@ $entries = Get-Content $CorpusFile |
                     'seq'    { $e.Seq = $v }
                     'class'  { $e.D2rClass = $v }
                     'frames' { $e.Frames = $v }
+                    'dye'    {
+                        if (-not $D4) { Write-Error "dye= is -D4's, in: $line"; exit 2 }
+                        $e.D4Dye = $v
+                    }
+                    'outfit' {
+                        if (-not $D4) { Write-Error "outfit= is -D4's, in: $line"; exit 2 }
+                        $e.D4Outfit = $v
+                    }
                     default  { $e.Camera[$k] = $v }
                 }
             }
@@ -509,7 +534,7 @@ foreach ($entry in $entries) {
     $rel = $entry.Path
     $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
-    $stored = $wow -or $storage -or $D3 -or $D2r
+    $stored = $wow -or $storage -or $D3 -or $D2r -or $D4
     $model = if ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
     if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
@@ -530,11 +555,14 @@ foreach ($entry in $entries) {
     # A stored `.m3` keys as its loose copy did (`Sc2M3/<name>`, `HotSM3/<name>`),
     # so a baseline keeps its name across the move to CASC.
     $keyPath = if ($storage) { (@{ sc2 = 'Sc2M3'; heroes = 'HotSM3' })[$storage] + '/' + ($rel -split '/')[-1] }
+               elseif ($D4) { $rel -replace '^base:', '' }   # no colon in a file name
                else { $rel }
     $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo|model|json)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
     if ($entry.D2rClass) { $key += '_' + ($entry.D2rClass -replace '[^A-Za-z0-9]', '') }
     if ($entry.Frames) { $key += '_f' + ($entry.Frames -replace '[^0-9]', '') }
+    if ($entry.D4Dye) { $key += '_dye' + ($entry.D4Dye -replace '[^A-Za-z0-9]', '') }
+    if ($entry.D4Outfit) { $key += '_' + ($entry.D4Outfit -replace '[^A-Za-z0-9]', '') }
     if ($entry.Anim) { $key += '_' + ([IO.Path]::GetFileNameWithoutExtension($entry.Anim) -replace '[^A-Za-z0-9]', '') }
     # Sub-track and globals join the key so the shield-on and shield-off runs of
     # one model are two baselines. `layer=` deliberately does NOT — three
@@ -626,6 +654,12 @@ foreach ($entry in $entries) {
         foreach ($p in $entry.D2rParts) { $argv += @('--d2r-part', $p) }
         foreach ($i in $entry.D2rItems) { $argv += @('--d2r-item', $i) }
         if ($entry.D2rClass) { $argv += @('--d2r-weapon-class', $entry.D2rClass) }
+    }
+    if ($D4) {
+        $argv += @('--draw-trace-game', 'd4', '--draw-trace-instances', 1)
+        if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
+        if ($entry.D4Dye) { $argv += @('--d4-dye', $entry.D4Dye) }
+        if ($entry.D4Outfit) { $argv += @('--d4-outfit', $entry.D4Outfit) }
     }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }

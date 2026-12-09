@@ -1,6 +1,7 @@
 #include "clip_playlist.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace whiteout::flakes::renderer::animation {
 
@@ -51,6 +52,30 @@ f32 EnvelopeBlendOut(i32 nowMs, i32 phaseStartMs, i32 durationMs, f32 startWeigh
 }
 
 } // namespace
+
+f32 BlendCurveWeight(BlendCurve curve, f32 x) {
+    if (curve == BlendCurve::Linear)
+        return x;
+    // Op for op the library's d4::blendCurveWeight, which the oracle holds.
+    const f32 v = x >= 0.f ? (x < 1.f ? x : 1.f) : 0.f;
+    const f32 t = v + v;
+    switch (curve) {
+    case BlendCurve::QuadraticInOut:
+        return (t >= 1.f ? 1.f - (t - 1.f) * (t - 3.f) : t * t) * 0.5f;
+    case BlendCurve::CubicInOut:
+        if (t >= 1.f) {
+            const f32 u = t - 2.f;
+            return u * u * (u * 0.5f) + 1.f;
+        }
+        return t * v * t;
+    case BlendCurve::ExponentialInOut:
+        if (v == 0.f || v == 1.f)
+            return v;
+        return t >= 1.f ? (2.f - std::pow(2.f, (t - 1.f) * -10.f)) * 0.5f : std::pow(2.f, (t - 1.f) * 10.f) * 0.5f;
+    default:
+        return v;
+    }
+}
 
 std::size_t ClipPlaylist::OverlayCount() const {
     std::size_t n = 0;
@@ -275,10 +300,11 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
     }
 }
 
-PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs) {
+PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs, BlendCurve curve) {
     PlayDesc d;
     d.sequence = requestedSequence_;
     d.blendInMs = blendInMs;
+    d.blendCurve = curve;
     d.blendOutMs = policy_.BlendOutFor(requestedSequence_);
     const PlayHandle h = Play(d, nowMs);
     for (auto& p : plays_)
@@ -291,12 +317,14 @@ void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seq
     const i32 n = (i32)seqs.size();
     PlayState* old = Primary();
     const i32 from = ((old->desc.sequence % n) + n) % n;
-    const i32 blendIn = policy_.BlendInFor(from, ((requestedSequence_ % n) + n) % n);
+    const i32 to = ((requestedSequence_ % n) + n) % n;
+    const i32 blendIn = policy_.BlendInFor(from, to);
+    const BlendCurve curve = policy_.CurveFor(to);
 
     switch (policy_.style) {
     case TransitionStyle::Layered:
         Stop(old->handle, policy_.BlendOutFor(from), nowMs);
-        StartPrimary(nowMs, blendIn);
+        StartPrimary(nowMs, blendIn, curve);
         return;
 
     case TransitionStyle::Snapshot:
@@ -311,7 +339,7 @@ void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seq
             old->frozen = true;
             old->primary = false;
         }
-        StartPrimary(nowMs, blendIn);
+        StartPrimary(nowMs, blendIn, curve);
         return;
 
     case TransitionStyle::TwoSlot: {
@@ -330,14 +358,14 @@ void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seq
             old->phase = Phase::Hold;
             old->envelope = 1.0f;
             old->primary = false;
-            StartPrimary(nowMs, blendIn);
+            StartPrimary(nowMs, blendIn, curve);
             return;
         }
         // The old play still outweighs the current one, so the current one
         // gives up its slot and the incoming play inherits its ramp.
         const PlayState ramp = *old;
         std::erase_if(plays_, [](const PlayState& p) { return p.primary; });
-        const PlayHandle h = StartPrimary(nowMs, ramp.desc.blendInMs);
+        const PlayHandle h = StartPrimary(nowMs, ramp.desc.blendInMs, ramp.desc.blendCurve);
         for (auto& p : plays_) {
             if (p.handle != h)
                 continue;
@@ -428,7 +456,7 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
             c.sequence = idx;
             c.timeMs = p.frameMs;
             c.elapsedMs = p.elapsedMs;
-            c.weight = p.desc.weight * p.envelope;
+            c.weight = p.desc.weight * BlendCurveWeight(p.desc.blendCurve, p.envelope);
             c.speed = p.desc.speed;
             c.loop = !nonLooping;
             c.mask = p.desc.mask;

@@ -1,0 +1,462 @@
+#include "renderer/effects/d4_actor_effects.h"
+
+#include "io/d4/d4_animation.h"
+#include "io/d4/d4_model_adapter.h"
+#include "renderer/model/model_instance.h"
+#include "renderer/particle/base/rnd_seed.h"
+#include "renderer/particle/d4/d4_emitter.h"
+#include "renderer/particle/d4/d4_rope.h"
+#include "renderer/particle/d4/d4_trail.h"
+#include "renderer/particle/emitter_factory.h"
+#include "renderer/particle/particle_service.h"
+#include "renderer/profiles/diablo4/d4_particle_shading.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace whiteout::flakes::renderer::effects {
+
+namespace d4p = profiles::diablo4;
+
+std::unique_ptr<particle::d4::Emitter> MakeD4Emitter(const io::D4ModelAdapter& adapter, usize particle, u32 seed) {
+    const io::D4ModelAdapter::ParticleEntry& p = adapter.Particles()[particle];
+    auto desc = std::make_shared<particle::d4::EmitterDesc>(*p.desc);
+    desc->name = p.name;
+    // A material of the particle family draws through its own program;
+    // another through the colour map (binding 0) and the pass's blend.
+    if (p.material >= 0) {
+        const auto& m = adapter.Materials()[static_cast<usize>(p.material)];
+        desc->material.textureId = m.textures[0];
+        desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
+        if (m.block.family == d4p::D4Family::VfxParticle)
+            desc->material.d4 = std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
+    }
+    return particle::EmitterFactory::CreateD4(std::move(desc), seed);
+}
+
+class D4ActorEffects::Host final : public D4EffectHost {
+public:
+    Host(D4ActorEffects& owner, model::Actor& actor, particle::ParticleService& particles)
+        : o_(owner), actor_(actor), particles_(particles) {}
+
+    u32 Start(const D4EffectSpawn& s) override {
+        if (s.event->kind == io::D4EffectKind::Light)
+            return StartLight(s);
+        if (s.event->kind == io::D4EffectKind::Trail)
+            return StartTrail(s);
+        if (s.event->kind == io::D4EffectKind::Rope)
+            return StartRope(s);
+        if (s.event->kind == io::D4EffectKind::Actor)
+            return StartActor(s);
+        if (s.event->kind != io::D4EffectKind::Particle)
+            return 0;
+        const i32 index = o_.adapter_->ParticleIndex(s.event->sno);
+        if (index < 0)
+            return 0;
+        auto em = MakeD4Emitter(*o_.adapter_, static_cast<usize>(index), particle::MixSeed(actor_.handle, s.seed));
+        i32 node = -1;
+        Matrix44f hp = Matrix44f::identity();
+        HardpointOf(s, node, hp);
+        particle::d4::Emitter::Attach a;
+        a.node = node;
+        a.offset = s.offset * hp;
+        a.scale = s.scale;
+        a.detached = s.detached;
+        em->SetAttach(a);
+        const i32 id = o_.nextEmitterId_++;
+        if (o_.allocHandle_)
+            em->SetChildOwner(actor_.handle, id, o_.allocHandle_);
+        const particle::ParticleOutput output = em->DrawHeader().output;
+        particles_.AddEmitter(actor_.handle, id, std::move(em));
+        const u32 object = o_.nextObject_++;
+        o_.objects_[object] = {id, output};
+        return object;
+    }
+    void Outro(u32 object) override {
+        if (auto* a = FindActor(object)) {
+            // `Attach_Outro` on an actor: it winds down over its materials'
+            // outro, and one without is deleted.
+            if (a->outroLength > 0.0f && a->handle != 0)
+                a->outroAge = std::max(a->outroAge, 0.0f);
+            else
+                Remove(object);
+        } else if (auto* l = FindLight(object))
+            l->light.Outro();
+        else if (auto* t = FindTrail(object))
+            t->StartOutro();
+        else if (auto* r = FindRope(object))
+            r->StartOutro();
+        else if (auto* em = Find(object))
+            em->Stop();
+    }
+    void Remove(u32 object) override {
+        if (auto it = std::find_if(o_.lights_.begin(), o_.lights_.end(), [&](const auto& l) { return l.first == object; });
+            it != o_.lights_.end()) {
+            o_.lights_.erase(it);
+            return;
+        }
+        if (auto it = std::find_if(o_.actors_.begin(), o_.actors_.end(), [&](const auto& a) { return a.first == object; });
+            it != o_.actors_.end()) {
+            o_.RemoveActor(it);
+            return;
+        }
+        auto it = o_.objects_.find(object);
+        if (it == o_.objects_.end())
+            return;
+        particles_.RemoveEmitter(actor_.handle, it->second.output, it->second.emitterId);
+        o_.objects_.erase(it);
+    }
+    void Detach(u32 object) override {
+        if (auto* a = FindActor(object)) {
+            D4ActorEffects::ActorRequest r;
+            r.kind = D4ActorEffects::ActorRequest::Kind::Detach;
+            r.object = object;
+            r.handle = a->handle;
+            o_.actorRequests_.push_back(r);
+        } else if (auto* l = FindLight(object))
+            l->detached = true;
+        else if (auto* t = FindTrail(object))
+            t->Detach();
+        else if (auto* r = FindRope(object))
+            r->Detach();
+        else if (auto* em = Find(object))
+            em->Detach();
+    }
+    bool Alive(u32 object) override {
+        if (const auto* a = FindActor(object))
+            return !a->failed;
+        if (const auto* l = FindLight(object))
+            return !l->light.Finished();
+        if (const auto* t = FindTrail(object))
+            return !t->Finished();
+        if (const auto* r = FindRope(object))
+            return !r->Finished();
+        const auto* em = Find(object);
+        return em && !em->Finished();
+    }
+
+private:
+    /// `Appearance_FindHardpoint`; a link the model lacks falls back to
+    /// `default`, then to the root.
+    void HardpointOf(const D4EffectSpawn& s, i32& node, Matrix44f& hp) const {
+        const u32 link = s.link != 0 ? s.link : io::kD4HardpointDefault;
+        if (!o_.adapter_->Hardpoint(link, node, hp) && !o_.adapter_->Hardpoint(io::kD4HardpointDefault, node, hp)) {
+            node = -1;
+            hp = Matrix44f::identity();
+        }
+    }
+    u32 StartLight(const D4EffectSpawn& s) {
+        auto desc = o_.adapter_->LightDesc(s.event->sno);
+        // A directional light is the world's, not an actor's.
+        if (!desc || desc->type == 0)
+            return 0;
+        i32 node = -1;
+        Matrix44f hp = Matrix44f::identity();
+        HardpointOf(s, node, hp);
+        LightObject l{D4EffectLight(std::move(desc), particle::MixSeed(actor_.handle, s.seed))};
+        l.node = node;
+        l.offset = s.offset * hp;
+        l.scale = s.scale;
+        l.detached = s.detached;
+        const u32 object = o_.nextObject_++;
+        o_.lights_.emplace_back(object, std::move(l));
+        return object;
+    }
+    u32 StartTrail(const D4EffectSpawn& s) {
+        const io::D4ModelAdapter::TrailEntry* entry = o_.adapter_->FindTrail(s.event->sno);
+        if (!entry || !entry->desc)
+            return 0;
+        // `Trail_Create`'s cap on the actor: the oldest of its kind winds
+        // down, and is deleted unless it never expires [inferred: counted per
+        // definition]. Flag 0x20 refuses the new one instead.
+        const particle::d4::TrailDesc& def = *entry->desc;
+        if (def.maxSystems > 0) {
+            u32 live = 0, oldest = 0;
+            for (const auto& [id, obj] : o_.objects_)
+                if (obj.def == s.event->sno) {
+                    ++live;
+                    oldest = oldest == 0 ? id : std::min(oldest, id);
+                }
+            if (live >= def.maxSystems) {
+                if (def.flags & 0x20u)
+                    return 0;
+                if (auto* old = FindTrail(oldest)) {
+                    old->StartOutro();
+                    if (!(def.flags & 1u))
+                        Remove(oldest);
+                }
+            }
+        }
+        auto desc = std::make_shared<particle::d4::TrailDesc>(def);
+        if (entry->material >= 0) {
+            const auto& m = o_.adapter_->Materials()[static_cast<usize>(entry->material)];
+            desc->material.textureId = m.textures[0];
+            desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
+            if (m.block.family == d4p::D4Family::VfxTrail)
+                desc->material.d4 =
+                    std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
+        }
+        // Link 0 rides where the player put the event; the others on their
+        // own hardpoints.
+        std::vector<particle::d4::Trail::Link> links;
+        for (usize j = 0; j < s.event->trailLinks.size(); ++j) {
+            D4EffectSpawn at = s;
+            if (j > 0)
+                at.link = s.event->trailLinks[j].hash;
+            i32 node = -1;
+            Matrix44f hp = Matrix44f::identity();
+            HardpointOf(at, node, hp);
+            links.push_back({node, j == 0 ? s.offset * hp : hp});
+        }
+        if (links.empty()) {
+            i32 node = -1;
+            Matrix44f hp = Matrix44f::identity();
+            HardpointOf(s, node, hp);
+            links.push_back({node, s.offset * hp});
+        }
+        auto trail = std::make_unique<particle::d4::Trail>(std::move(desc), particle::MixSeed(actor_.handle, s.seed),
+                                                           std::move(links));
+        if (s.detached)
+            trail->Detach();
+        const i32 id = o_.nextEmitterId_++;
+        particles_.AddEmitter(actor_.handle, id, std::move(trail));
+        const u32 object = o_.nextObject_++;
+        o_.objects_[object] = {id, particle::ParticleOutput::Billboard, s.event->sno};
+        return object;
+    }
+    u32 StartRope(const D4EffectSpawn& s) {
+        const io::D4ModelAdapter::RopeEntry* entry = o_.adapter_->FindRope(s.event->sno);
+        if (!entry || !entry->desc)
+            return 0;
+        // `sub_140E05170`'s cap (the game's is world-wide, here the actor's):
+        // flag 0x1000, or an oldest under half a second, refuses the new one;
+        // else the oldest winds down, and is deleted without flag 8.
+        const particle::d4::RopeDesc& def = *entry->desc;
+        if (def.maxSystems > 0) {
+            u32 live = 0, oldest = 0;
+            for (const auto& [id, obj] : o_.objects_)
+                if (obj.def == s.event->sno) {
+                    ++live;
+                    oldest = oldest == 0 ? id : std::min(oldest, id);
+                }
+            if (live >= def.maxSystems) {
+                if (def.flags & 0x1000u)
+                    return 0;
+                if (auto* old = FindRope(oldest)) {
+                    if (old->Age() < 0.5f)
+                        return 0;
+                    old->StartOutro();
+                    if (!(def.flags & 8u))
+                        Remove(oldest);
+                }
+            }
+        }
+        auto desc = std::make_shared<particle::d4::RopeDesc>(def);
+        if (entry->material >= 0) {
+            const auto& m = o_.adapter_->Materials()[static_cast<usize>(entry->material)];
+            desc->material.textureId = m.textures[0];
+            desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
+            if (m.block.family == d4p::D4Family::VfxTrail)
+                desc->material.d4 =
+                    std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
+        }
+        // Link 0 rides where the player put the event; the others on their
+        // own hardpoints, and one the model lacks is laid out from the link
+        // before it (the game's type 0).
+        std::vector<particle::d4::Rope::Link> links;
+        for (usize j = 0; j < s.event->ropeLinks.size(); ++j) {
+            const sno::d4::RopeAttachPoint& end = s.event->ropeLinks[j];
+            particle::d4::Rope::Link l;
+            Matrix44f hp = Matrix44f::identity();
+            if (j == 0) {
+                HardpointOf(s, l.node, hp);
+                l.offset = io::D4PrsMatrix(end.offset) * s.offset * hp;
+            } else if (end.link.hash != 0 && o_.adapter_->Hardpoint(end.link.hash, l.node, hp)) {
+                l.offset = io::D4PrsMatrix(end.offset) * hp;
+            } else {
+                l.node = -1;
+                l.placed = false;
+            }
+            links.push_back(l);
+        }
+        auto rope = std::make_unique<particle::d4::Rope>(std::move(desc), particle::MixSeed(actor_.handle, s.seed),
+                                                         std::move(links));
+        if (rope->Finished())
+            return 0;
+        if (s.detached)
+            rope->Detach();
+        if (o_.creating_)
+            rope->WarmUp();
+        const i32 id = o_.nextEmitterId_++;
+        particles_.AddEmitter(actor_.handle, id, std::move(rope));
+        const u32 object = o_.nextObject_++;
+        o_.objects_[object] = {id, particle::ParticleOutput::Billboard, s.event->sno};
+        return object;
+    }
+    u32 StartActor(const D4EffectSpawn& s) {
+        // `Attach_CreateObject`'s actor: a whole actor in the event's look, on
+        // its hardpoint at the event's scale. The scene makes it after the frame's
+        // evaluation, from this request.
+        D4ActorEffects::ActorRequest r;
+        r.object = o_.nextObject_++;
+        r.snoId = s.event->sno;
+        r.lookHash = s.event->lookHash;
+        Matrix44f hp = Matrix44f::identity();
+        HardpointOf(s, r.node, hp);
+        r.offset = Matrix44f::scaling({s.scale, s.scale, s.scale}) * s.offset * hp;
+        r.detached = s.detached;
+        o_.actorRequests_.push_back(r);
+        ActorObject a;
+        a.life = s.event->life;
+        o_.actors_.emplace_back(r.object, a);
+        return r.object;
+    }
+    ActorObject* FindActor(u32 object) {
+        for (auto& [id, a] : o_.actors_)
+            if (id == object)
+                return &a;
+        return nullptr;
+    }
+    LightObject* FindLight(u32 object) {
+        for (auto& [id, l] : o_.lights_)
+            if (id == object)
+                return &l;
+        return nullptr;
+    }
+    particle::ParticleEmitter* FindAny(u32 object) {
+        auto it = o_.objects_.find(object);
+        if (it == o_.objects_.end())
+            return nullptr;
+        return particles_.GetEmitter(actor_.handle, it->second.output, it->second.emitterId);
+    }
+    particle::d4::Emitter* Find(u32 object) {
+        return dynamic_cast<particle::d4::Emitter*>(FindAny(object));
+    }
+    particle::d4::Trail* FindTrail(u32 object) {
+        return dynamic_cast<particle::d4::Trail*>(FindAny(object));
+    }
+    particle::d4::Rope* FindRope(u32 object) {
+        return dynamic_cast<particle::d4::Rope*>(FindAny(object));
+    }
+
+    D4ActorEffects& o_;
+    model::Actor& actor_;
+    particle::ParticleService& particles_;
+};
+
+void D4ActorEffects::Bind(std::shared_ptr<io::D4ModelAdapter> adapter, u32 seed, std::function<u32()> allocHandle) {
+    adapter_ = std::move(adapter);
+    allocHandle_ = std::move(allocHandle);
+    player_.Bind(adapter_ ? adapter_->Effects() : nullptr, seed);
+    if (player_.Empty())
+        adapter_ = nullptr;
+}
+
+void D4ActorEffects::Tick(model::Actor& actor, i32 activeSeq, i32 localTimeMs, i32 sceneMs, bool clips,
+                          particle::ParticleService& particles) {
+    if (!adapter_)
+        return;
+    Host host(*this, actor, particles);
+    f32 dt = 0.0f;
+    if (!started_) {
+        started_ = true;
+        creating_ = true;
+        player_.PlayEvents(adapter_->CreateEvents(), true, host);
+        for (i32 g : adapter_->LookGroups())
+            player_.PlayGroup(g, host);
+        creating_ = false;
+    } else {
+        dt = static_cast<f32>(std::max(0, sceneMs - prevSceneMs_)) / 1000.0f;
+    }
+    prevSceneMs_ = sceneMs;
+    for (const i32 key : messages_)
+        if (const auto* events = adapter_->MessageEvents(key))
+            player_.PlayEvents(*events, false, host);
+    messages_.clear();
+    if (clips) {
+        // A new clip, or a looping one's next lap, plays its group again.
+        const bool switched = activeSeq != prevSeq_;
+        if (switched && clipInstance_ != 0) {
+            player_.EndClipGroup(clipInstance_, host);
+            clipInstance_ = 0;
+        }
+        if (switched || localTimeMs < prevLocalMs_) {
+            const io::D4ModelAdapter::ClipEffect c = adapter_->ClipEffectOf(activeSeq);
+            if (c.group >= 0)
+                clipInstance_ = player_.PlayClipGroup(c.group, c.duration, c.link, c.speed, host);
+        }
+        prevSeq_ = activeSeq;
+        prevLocalMs_ = localTimeMs;
+    }
+    player_.Tick(dt, host);
+    for (auto& [id, l] : lights_)
+        l.light.Tick(dt, static_cast<f32>(sceneMs) / 1000.0f);
+    // The game destroys a light that has run its course.
+    std::erase_if(lights_, [](const auto& l) { return l.second.light.Finished(); });
+    // An actor is deleted at the end of its outro, and a spawned one at the
+    // end of its life [inferred: deleted, not wound down].
+    for (auto it = actors_.begin(); it != actors_.end();) {
+        ActorObject& a = it->second;
+        a.age += dt;
+        if (a.outroAge >= 0.0f)
+            a.outroAge += dt;
+        const bool done =
+            a.failed || (a.handle != 0 && ((a.life > 0.0f && a.age >= a.life) || a.outroAge > a.outroLength));
+        it = done ? RemoveActor(it) : it + 1;
+    }
+}
+
+void D4ActorEffects::NoteActorSpawned(u32 object, u32 handle, f32 outroSeconds) {
+    for (auto& [id, a] : actors_)
+        if (id == object) {
+            a.handle = handle;
+            a.failed = handle == 0;
+            a.outroLength = outroSeconds;
+        }
+}
+
+std::vector<std::pair<u32, D4ActorEffects::ActorObject>>::iterator D4ActorEffects::RemoveActor(
+    std::vector<std::pair<u32, ActorObject>>::iterator it) {
+    const u32 object = it->first;
+    if (it->second.handle != 0) {
+        ActorRequest r;
+        r.kind = ActorRequest::Kind::Destroy;
+        r.object = object;
+        r.handle = it->second.handle;
+        actorRequests_.push_back(r);
+    } else {
+        // Not made yet: it never will be.
+        std::erase_if(actorRequests_, [&](const ActorRequest& r) { return r.object == object; });
+    }
+    return actors_.erase(it);
+}
+
+void D4ActorEffects::Place(const std::vector<Matrix44f>& boneWorld, const Matrix44f& world) {
+    placed_.clear();
+    // Renderer units per game metre, the actor's scale in them, as its
+    // particle systems take it.
+    const f32 units = std::sqrt(world.data[0][0] * world.data[0][0] + world.data[0][1] * world.data[0][1] +
+                                world.data[0][2] * world.data[0][2]);
+    for (auto& [id, l] : lights_) {
+        // A detached light keeps where it was first put.
+        if (!l.detached || !l.placed) {
+            Matrix44f m = world;
+            if (l.node >= 0 && l.node < static_cast<i32>(boneWorld.size()))
+                m = boneWorld[static_cast<usize>(l.node)] * m;
+            l.frame = l.offset * m;
+            l.placed = true;
+        }
+        D4WorldLight w;
+        w.params = l.light.Eval(l.scale);
+        w.position = whiteout::transform_point({0.0f, 0.0f, 0.0f}, l.frame);
+        // A spot points, and a capsule lies, along its frame's +X [inferred].
+        const Vector3f x = whiteout::transform_normal({1.0f, 0.0f, 0.0f}, l.frame);
+        const f32 len = std::sqrt(x.x * x.x + x.y * x.y + x.z * x.z);
+        if (len > 0.0f)
+            w.axis = {x.x / len, x.y / len, x.z / len};
+        w.unitsPerMetre = units;
+        placed_.push_back(w);
+    }
+}
+
+} // namespace whiteout::flakes::renderer::effects

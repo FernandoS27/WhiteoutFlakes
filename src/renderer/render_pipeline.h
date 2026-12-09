@@ -52,6 +52,7 @@ namespace core {
 struct DisplayCurve;
 class IRenderProfile;
 class VertexLayoutCache;
+enum class ShadingModelId : u8;
 }
 
 namespace particle {
@@ -446,9 +447,12 @@ private:
     // whether the main map was (false when the backend cannot begin a pass).
     bool RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
                                 bool& drawn);
-    // Diablo II Resurrected's surfaces into the key light's @p map. False
-    // when nothing could be drawn.
-    bool RenderD2rShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map);
+    // @p model's surfaces into a key light's @p map, @p resolution texels a
+    // side (Diablo II Resurrected's and Diablo IV's), with @p shadowSlot, where
+    // the model's colour draws read the map, emptied first. False when nothing
+    // could be drawn.
+    bool RenderKeyShadowCasters(core::ShadingModelId model, u32 shadowSlot, i32 resolution,
+                                const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map);
     // StarCraft II's REF_ mirrors for @p vp, whose target is @p width x
     // @p height: each visible reflective actor's scene seen through its plane,
     // rendered as a viewport of its own ahead of @p vp's (sc2/sc2_mirror.h),

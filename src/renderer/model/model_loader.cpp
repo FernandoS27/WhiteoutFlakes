@@ -63,6 +63,18 @@
 #include "renderer/profiles/diablo2r/d2r_surface_table.h"
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_model_adapter.h"
+#include "io/d4/d4_particle_adapter.h"
+#include "io/d4/d4_paths.h"
+#include "renderer/effects/d4_actor_effects.h"
+#include "renderer/particle/d4/d4_emitter.h"
+#include "renderer/profiles/diablo4/d4_particle_shading.h"
+#include "renderer/profiles/diablo4/d4_surface_table.h"
+#include <whiteout/sno/d4/game.h>
+#include <whiteout/sno/d4/player.h>
+#endif
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
 #include "io/m2/m2_model_adapter.h"
@@ -134,6 +146,8 @@ const char* ProductName(::whiteout::flakes::ProductId p) {
         return "Diablo III";
     case ::whiteout::flakes::ProductId::D2r:
         return "Diablo II Resurrected";
+    case ::whiteout::flakes::ProductId::D4:
+        return "Diablo IV";
     default:
         return "no product";
     }
@@ -228,6 +242,160 @@ bool ModelLoader::RestyleD2rUnit(u32 actorHandle) {
     // the shadow fits follows what is shown.
     actor->bounds = unit->GetBounds();
     return true;
+}
+#endif
+
+#if WDX_ENABLE_D4
+io::D4AssetCache& ModelLoader::D4Cache() {
+    if (!d4Cache_)
+        d4Cache_ = std::make_unique<io::D4AssetCache>(rs_.Scene().ActiveContentProvider());
+    return *d4Cache_;
+}
+
+std::shared_ptr<io::D4ModelAdapter> ModelLoader::D4AdapterOf(u32 actorHandle) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor)
+        return nullptr;
+    return std::dynamic_pointer_cast<io::D4ModelAdapter>(actor->animation.Source());
+}
+
+bool ModelLoader::SetD4Dye(u32 actorHandle, const std::string& dyeName) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!actor || !D4AdapterOf(actorHandle))
+        return false;
+    auto* table = core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(actor->render.surfaceTable.get());
+    if (!table)
+        return false;
+    if (dyeName.empty()) {
+        table->SetAppearance(profiles::diablo4::D4ActorAppearance::Off());
+        return true;
+    }
+    const sno::d4::Game* game = D4Cache().Game();
+    const sno::TocEntry* entry = game ? game->find(sno::SnoGroup::Dye, dyeName) : nullptr;
+    const auto dye = entry ? game->dye(entry->snoId) : std::nullopt;
+    if (!dye)
+        return false;
+    table->SetAppearance(profiles::diablo4::D4ActorAppearance::FromDye(*dye));
+    return true;
+}
+
+const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoId, u32 lookHash) {
+    // The models are the open install's: none is read without one, and
+    // another install's are forgotten.
+    const sno::d4::Game* game = D4Cache().Game();
+    if (!game)
+        return nullptr;
+    if (game != d4ParticleGame_) {
+        d4ParticleModels_.clear();
+        d4ParticleGame_ = game;
+    }
+    const u64 key = (static_cast<u64>(static_cast<u32>(snoId)) << 32) | lookHash;
+    auto it = d4ParticleModels_.find(key);
+    if (it == d4ParticleModels_.end()) {
+        // A system births dozens of these a second: read and built once.
+        D4ParticleModel m;
+        m.adapter = io::D4ModelAdapter::LoadBySno(snoId, D4Cache(), lookHash);
+        if (m.adapter)
+            m.data = std::make_shared<const ModelData>(m.adapter->Build());
+        else
+            std::fprintf(stderr, "[d4] model %d not readable\n", snoId);
+        it = d4ParticleModels_.emplace(key, std::move(m)).first;
+    }
+    return &it->second;
+}
+
+void ModelLoader::PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash) {
+    // Under the keys UploadStagedTextures binds the child's with: a D4
+    // texture is a storage path, never cube or linear.
+    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash);
+    if (!m || !m->adapter)
+        return;
+    for (const auto& tex : m->adapter->GetTextures()) {
+        if (!tex.sharedKey.empty())
+            owner.assetSlots.push_back(
+                rs_.Assets().Acquire(AssetKind::Texture, assets::kSoleSubKind, ContentRef::FromPath(tex.sharedKey)));
+    }
+}
+
+void ModelLoader::PreloadD4EffectActors(Actor& owner, const io::D4ModelAdapter& adapter, i32 depth) {
+    if (depth <= 0)
+        return;
+    for (const io::D4ModelAdapter::ActorPayload& p : adapter.ActorPayloads()) {
+        PreloadD4ParticleModel(owner, p.snoId, p.lookHash);
+        const D4ParticleModel* m = ResolveD4ParticleModel(p.snoId, p.lookHash);
+        if (!m || !m->adapter)
+            continue;
+        for (const io::D4ModelAdapter::ParticleEntry& e : m->adapter->Particles())
+            if (e.desc->Meshes() && e.desc->meshSno >= 0)
+                PreloadD4ParticleModel(owner, e.desc->meshSno);
+        PreloadD4EffectActors(owner, *m->adapter, depth - 1);
+    }
+}
+
+Actor* ModelLoader::SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, i32 node, const Matrix44f& offset,
+                                       bool detached) {
+    if (parent.treeDepth >= kMaxD4AttachDepth)
+        return nullptr;
+    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash);
+    if (!m || !m->adapter)
+        return nullptr;
+    const std::shared_ptr<IModelSource> source = m->adapter;
+    Actor* child = SpawnUnitFromData(source, *m->data, parent.worldTransform, 0, nullptr);
+    if (!child)
+        return nullptr;
+    LinkSourceChild(parent, *child, ActorRole::Attachment);
+    FinishNativeActor(*child, source);
+    child->ridesParentBone = true;
+    child->attachParentBone = node;
+    child->attachParentOffset = offset;
+    // Placed now, off the parent's palette, as SpawnD3ChildActor's are.
+    child->worldTransform = BoneRidingTransform(parent, parent.render.skinning.NodeMatrices(), *child);
+    child->ridesParentBone = !detached;
+    // Lit as its owner: a monster's weapon is a monster's pixels [inferred].
+    auto* own = dynamic_cast<profiles::diablo4::D4SurfaceTable*>(child->render.surfaceTable.get());
+    if (const auto* from = dynamic_cast<const profiles::diablo4::D4SurfaceTable*>(parent.render.surfaceTable.get());
+        own && from)
+        own->SetHeroLights(from->HeroLights());
+    return child;
+}
+
+void ModelLoader::SpawnPendingD4Attachments() {
+    std::vector<u32> pending;
+    pending.swap(d4PendingAttachments_);
+    for (const u32 h : pending) {
+        const auto d4 = D4AdapterOf(h);
+        if (!d4)
+            continue;
+        for (const io::D4ModelAdapter::Attachment& at : d4->Attachments())
+            if (Actor* owner = rs_.Scene().Actors().Find(h))
+                SpawnD4EffectActor(*owner, at.actor, 0, at.node, at.offset, false);
+    }
+}
+
+Actor* ModelLoader::SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle) {
+    const D4ParticleModel* m = ResolveD4ParticleModel(snoId);
+    if (!m || !m->adapter)
+        return nullptr;
+    const std::shared_ptr<IModelSource> source = m->adapter;
+    Actor* child = SpawnUnitFromData(source, *m->data, initialTm, forceHandle, nullptr);
+    if (!child)
+        return nullptr;
+    LinkSourceChild(owner, *child, ActorRole::PE1);
+    FinishNativeActor(*child, source);
+    PlaceD4ParticleActor(child->handle, initialTm);
+    return child;
+}
+
+void ModelLoader::PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered) {
+    Actor* a = rs_.Scene().Actors().Find(handle);
+    if (!a)
+        return;
+    // The emitter places the model in the rendered world; its own world scale
+    // and basis, which ScaledWorldTransform applies on top, come off first.
+    Matrix44f own = Matrix44f::scaling({a->worldScale, a->worldScale, a->worldScale});
+    if (a->sourceSpace != kDefaultCoordSpace)
+        own = CoordinateSystem::BasisChange(a->sourceSpace, kDefaultCoordSpace) * own;
+    a->worldTransform = Matrix44f::inverse(own) * rendered;
 }
 #endif
 
@@ -2051,6 +2219,33 @@ void BuildD2rSurfaces(Actor& actor) {
 } // namespace
 #endif
 
+#if WDX_ENABLE_D4
+namespace {
+// One surface per geoset, in geoset order (BuildD4SurfaceTable).
+void BuildD4Surfaces(Actor& actor) {
+    const auto* table =
+        static_cast<const profiles::diablo4::D4SurfaceTable*>(actor.render.surfaceTable.get());
+    if (!table)
+        return;
+    auto& surfaces = actor.render.surfaces;
+    surfaces.clear();
+    surfaces.reserve(table->Count());
+    for (u32 g = 0; g < table->Count(); ++g) {
+        core::SurfaceKey key;
+        key.model = core::ShadingModelId::D4Standard;
+        key.surface = g;
+        key.blend = table->Surface(g)->blend;
+        auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
+        if (it != actor.render.stagedGeosets.end()) {
+            it->second.surfaceBegin = static_cast<u32>(surfaces.size());
+            it->second.surfaceCount = 1;
+        }
+        surfaces.push_back(key);
+    }
+}
+} // namespace
+#endif
+
 Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm) {
     // Format detection by content, not by name. A fileDataID has no extension
     // to branch on, and that is exactly the reference a chunked `.m2` names
@@ -2180,7 +2375,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         return nullptr;
     }
 
-#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3 || WDX_ENABLE_D2R
+#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3 || WDX_ENABLE_D2R || WDX_ENABLE_D4
 
     // Detection settles the scene's product. A model of a given format having
     // been recognised is direct evidence of one, and it outranks whatever the
@@ -2213,25 +2408,35 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
 #else
     constexpr bool isM3 = false;
 #endif
+#if WDX_ENABLE_D4
+    // Diablo IV's files open with D3's magic too, then 0 or a format hash
+    // where D3 keeps its version: so ahead of D3, whose test is the magic
+    // alone. A name under `base:` is D4's storage whatever the bytes say.
+    const bool isD4 = !isM2 && !isWmo && !isM3 &&
+                      (io::LooksLikeD4(data) || (ref.IsPath() && io::D4IsCascPath(ref.path)));
+#else
+    constexpr bool isD4 = false;
+#endif
 #if WDX_ENABLE_D3
     // Every D3 SNO asset opens 0xDEADBEEF, so the magic identifies the family
     // and not the format; which group it is comes out of the version word (or
     // the ref's extension) once the product is settled. Last of the three
     // because it is the broadest test.
-    const bool isD3 = !isM2 && !isWmo && !isM3 && io::LooksLikeD3(data);
+    const bool isD3 = !isM2 && !isWmo && !isM3 && !isD4 && io::LooksLikeD3(data);
 #else
     constexpr bool isD3 = false;
 #endif
 #if WDX_ENABLE_D2R
     // Granny's magic AND the game's own type tag: Granny alone is not a game.
     // A unit file is JSON that says what it is.
-    const bool isD2rUnit = !isM2 && !isWmo && !isM3 && !isD3 && io::LooksLikeD2rUnit(data);
-    const bool isD2r = isD2rUnit || (!isM2 && !isWmo && !isM3 && !isD3 && io::LooksLikeD2r(data));
+    const bool isD2rUnit = !isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2rUnit(data);
+    const bool isD2r = isD2rUnit || (!isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2r(data));
 #else
     constexpr bool isD2r = false;
 #endif
     const ProductId product = isM2 || isWmo ? ProductId::Wow
                               : isM3        ? ProductId::Sc2
+                              : isD4        ? ProductId::D4
                               : isD3        ? ProductId::D3
                               : isD2r       ? ProductId::D2r
                                             : ProductId::Neutral;
@@ -2372,6 +2577,15 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         }
     }
 #endif
+#if WDX_ENABLE_D4
+    if (isD4) {
+        // The Game the host opened with the storage; a spawn that comes
+        // first opens it here.
+        auto& cache = D4Cache();
+        cache.SetContentProvider(provider);
+        source = io::D4ModelAdapter::Load(ref, cache);
+    }
+#endif
     if (!source)
         return nullptr;
 
@@ -2453,6 +2667,44 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         actor.render.surfaceTable = profiles::diablo2r::BuildD2rSurfaceTable(*d2r);
         BuildD2rSurfaces(actor);
         actor.shadingModel = core::ShadingModelId::D2rStandard;
+        return;
+    }
+#endif
+#if WDX_ENABLE_D4
+    if (auto* d4 = dynamic_cast<io::D4ModelAdapter*>(source.get())) {
+        actor.render.surfaceTable = profiles::diablo4::BuildD4SurfaceTable(*d4);
+        BuildD4Surfaces(actor);
+        actor.shadingModel = core::ShadingModelId::D4Standard;
+        // A mesh system's model is read with the actor, an effect's too: one
+        // read mid-play would be an asset need the frame did not have.
+        for (const io::D4ModelAdapter::ParticleEntry& p : d4->Particles())
+            if (p.desc->Meshes() && p.desc->meshSno >= 0)
+                PreloadD4ParticleModel(actor, p.desc->meshSno);
+        PreloadD4EffectActors(actor, *d4, kMaxD4AttachDepth - actor.treeDepth);
+        if (!d4->Attachments().empty()) {
+            for (const io::D4ModelAdapter::Attachment& at : d4->Attachments())
+                PreloadD4ParticleModel(actor, at.actor);
+            d4PendingAttachments_.push_back(actor.handle);
+        }
+        if (d4->PlaysParticlesAlone()) {
+            // A `.prt` opened alone: its system at the origin, started over
+            // when it ends.
+            for (usize i = 0; i < d4->Particles().size(); ++i) {
+                auto em = effects::MakeD4Emitter(*d4, i, particle::MixSeed(actor.handle, 0xD4u));
+                em->SetRestartWhenDone(true);
+                const i32 emitterId = static_cast<i32>(i);
+                em->SetChildOwner(actor.handle, emitterId, [this] { return rs_.Scene().AllocActorId(); });
+                rs_.Particles().AddEmitter(actor.handle, emitterId, std::move(em));
+            }
+            return;
+        }
+        if (d4->Effects()) {
+            auto fx = std::make_shared<effects::D4ActorEffects>();
+            fx->Bind(std::dynamic_pointer_cast<io::D4ModelAdapter>(source), particle::MixSeed(actor.handle, 0xD4EFu),
+                     [this] { return rs_.Scene().AllocActorId(); });
+            if (!fx->Empty())
+                actor.d4Effects = std::move(fx);
+        }
         return;
     }
 #endif

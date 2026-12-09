@@ -292,6 +292,19 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             }
             return;
         }
+        // A Diablo IV emitter with its particle program writes that program's
+        // vertex into its own stream, as an SC2 surface does.
+        if (out.d4 && h.material->d4) {
+            BuildGeometryInput d4In = in;
+            d4In.d3 = nullptr;
+            d4In.d4 = out.d4;
+            std::vector<Vertex> unused;
+            const i32 offset = (i32)out.d4->size();
+            const i32 vcount = e.BuildGeometry(d4In, unused);
+            if (vcount > 0)
+                out.draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
+            return;
+        }
         // A World of Warcraft single-texture emitter takes the same stream and
         // program as 12.1's `particle_mod`, soft or not: the fade is a
         // permutation of it, not a route.
@@ -315,9 +328,10 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
         const i32 vcount = e.BuildGeometry(in, out.vertices);
         if (vcount > 0) {
             EmitterDrawList dl = MakeDraw(h, model, id, offset, vcount, origin);
-            // Nothing downstream can shade three layers off this stream, so the
-            // draw must not claim it carries them.
+            // Nothing downstream can shade three layers, or the D4 program's
+            // vertex, off this stream, so the draw must not claim it carries them.
             dl.material.multiTexture = false;
+            dl.material.d4.reset();
             out.draws.push_back(dl);
         }
     };

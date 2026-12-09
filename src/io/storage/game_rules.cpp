@@ -96,6 +96,14 @@ void ConfigureD2r(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
         b.Casc(c.installPath);
 }
 
+// The same for Diablo IV: CASC only, read by name under the `base:` root
+// (`base:meta\Actor\...`). CoreTOC names every file; d4/d4_paths.h says
+// which paths are the game's.
+void ConfigureD4(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+    if (!c.ignoreCasc)
+        b.Casc(c.installPath);
+}
+
 } // namespace
 
 std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
@@ -114,6 +122,9 @@ std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
         break;
     case ProductId::D2r:
         ConfigureD2r(b, config, artTier);
+        break;
+    case ProductId::D4:
+        ConfigureD4(b, config, artTier);
         break;
     default:
         // Neutral included: a scene with nothing loaded reads Warcraft III,
@@ -135,6 +146,7 @@ std::vector<std::string> DefaultArchives(ProductId game) {
         return {};
     case ProductId::D3:
     case ProductId::D2r:
+    case ProductId::D4:
         // Same, for the same reason.
         return {};
     default:

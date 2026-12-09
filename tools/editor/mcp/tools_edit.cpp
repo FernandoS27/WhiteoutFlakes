@@ -20,6 +20,8 @@
 #include "export/export_options.h"
 #include "export/model_export_service.h"
 #include "export/retopo_quantize.h"
+#include "features/d4_wardrobe.h"
+#include "features/game_features.h"
 #include "edit/physics_simulate.h"
 #include "io/load_task.h"
 #include "edit/model_create.h"
@@ -484,6 +486,17 @@ ToolOutcome RunDocNew(ToolContext& context) {
 ToolOutcome RunDocOpen(ToolContext& context) {
     ViewerApp& app = context.app;
     const std::string& path = context.args.stringOf("path");
+    // A Diablo IV player opens in the outfit its cache holds, so it goes there first.
+    std::vector<std::string> outfitIssues;
+    if (const std::string& outfit = context.args.stringOf("outfit"); !outfit.empty()) {
+        D4Wardrobe* wardrobe = app.Features().D4Outfit();
+        if (!wardrobe)
+            return Done(ErrorResult("outfit dresses a Diablo IV player, and this build has no Diablo IV support."));
+        if (!wardrobe->DressOnOpen(path, outfit, outfitIssues))
+            return Done(ErrorResult("Nothing was opened: " +
+                                    (outfitIssues.empty() ? std::string("no actor has that name") : outfitIssues.front()) +
+                                    ". outfit applies to a Diablo IV actor's path."));
+    }
     const i32 before = app.Documents().Count();
     if (!app.Loader().LoadModel(io::FsPathFromUtf8(path)))
         return Done(ErrorResult("Could not open '" + path + "': no such file, or no opened storage holds it."));
@@ -491,6 +504,16 @@ ToolOutcome RunDocOpen(ToolContext& context) {
         return Done(ErrorResult("'" + path + "' did not open a new tab."));
     json::Value out = json::Value::object();
     out.set("title", Str(app.Documents().Active()->title));
+    std::string issues;
+    if (!outfitIssues.empty()) {
+        json::Value list = json::Value::array();
+        for (const std::string& issue : outfitIssues) {
+            list.push(Str(issue));
+            issues += " " + issue + ".";
+        }
+        out.set("outfit_issues", std::move(list));
+        issues = " The outfit wore what it could:" + issues;
+    }
     if (!app.Edit().Session()) {
         ConversionOptimize optimize;
         optimize.meshes = optimize.blended = optimize.nodes = optimize.materials = optimize.keys = false;
@@ -503,7 +526,7 @@ ToolOutcome RunDocOpen(ToolContext& context) {
             out.set("edit_mode", json::Value::boolean(false));
             out.set("why", Str(i18n::Unshape(app.Edit().Status())));
             return Done(TextResult("Opened '" + path + "' for viewing; it cannot be edited: " + i18n::Unshape(app.Edit().Status()) +
-                                       " render still works.",
+                                       " render still works." + issues,
                                    std::move(out)));
         }
     }
@@ -511,7 +534,7 @@ ToolOutcome RunDocOpen(ToolContext& context) {
     const edit::EditSession* session = app.Edit().Session();
     out.set("profile", Str(wem::ToString(session->Profile())));
     return Done(TextResult("Opened '" + path + "' in Edit Mode as " + wem::ToString(session->Profile()) +
-                               ". scene_query lists what it holds.",
+                               ". scene_query lists what it holds." + issues,
                            std::move(out)));
 }
 

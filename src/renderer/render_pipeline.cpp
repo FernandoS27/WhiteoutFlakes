@@ -24,6 +24,7 @@
 #include "debug/draw_trace_hooks.h"
 #include "ibl/env_probe.h"
 #include "ibl/split_sum.h"
+#include "core/d4_display.h"
 #include "core/render_detail.h"
 #include "core/surface_pass_base.h"
 #include "core/tonemap_math.h"
@@ -44,6 +45,9 @@
 #endif
 #if WDX_ENABLE_D2R
 #include "renderer/profiles/diablo2r/diablo2r_profile.h"
+#endif
+#if WDX_ENABLE_D4
+#include "renderer/profiles/diablo4/diablo4_profile.h"
 #endif
 #include "renderer/profiles/wc3/wc3_shading.h"
 #include "renderer/profiles/wc3/wc3_sun.h"
@@ -201,6 +205,14 @@ RenderPipeline::KeyShadowCascade RenderPipeline::FrameKeyShadow() const {
         c.halfExtent = f.halfExtent;
     }
 #endif
+#if WDX_ENABLE_D4
+    if (impl_->frameD4ShadowOn_ && impl_->d4Shading_) {
+        const auto& f = impl_->frameD4Shadow_;
+        c.map = impl_->d4Shading_->ShadowMap();
+        c.worldToShadow = f.view * f.proj;
+        c.halfExtent = f.halfExtent;
+    }
+#endif
     return c;
 }
 
@@ -214,6 +226,11 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     core::IRenderProfile& profile = ActiveProfile();
     if (profile.Tonemap() == core::TonemapRule::D2r)
         c.kind = core::DisplayCurve::Kind::D2r;
+    if (profile.Tonemap() == core::TonemapRule::D4) {
+        // The host's exposure scales weather_default's, so its 1 is EV 1.
+        c.kind = core::DisplayCurve::Kind::D4;
+        c.exposure = core::kD4WeatherExposure * exposure;
+    }
 #if WDX_ENABLE_M3
     if (profile.Tonemap() == core::TonemapRule::Sc2) {
         // The host's exposure scales the rig's, so its 1 is the game's look.
@@ -458,6 +475,32 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
                     *owner, dl.material.m3Surface + k, impl_->particleSc2VB_, dl.vertexOffset,
                     dl.vertexCount, frame, profiles::sc2_heroes::M3WorldVertexKind::Particle,
                     dl.emitterId, dl.material.unshaded, distortionTarget);
+        }
+        return;
+    }
+#endif
+
+#if WDX_ENABLE_D4
+    // A Diablo IV particle program's draw indexes its own stream: it draws
+    // there or not at all, and never into the distortion buffer.
+    if (shading == particle::ParticleShading::D4) {
+        if (impl_->d4Particles_ && !distortionTarget) {
+            profiles::diablo4::D4ParticleTargets t;
+            t.rtv = SceneTargetFormat();
+            t.extraCount = SceneExtraRtvFormats(t.extra);
+            t.dsv = impl_->depthStencilFormat_;
+            if (impl_->d4Particles_->Draw(cmd, dl, t, rs_.Scene().Actors().Find(dl.model)) &&
+                debug::DrawTraceEnabled()) {
+                debug::TraceDraw d;
+                d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D4Particle);
+                d.actor.rootActor = debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model);
+                d.actor.emitterId = dl.emitterId;
+                d.vertexCount = dl.vertexCount;
+                for (i32 i = 0; i < debug::kTraceTexSlots; ++i)
+                    d.texIds[i] = dl.material.d4->textures[static_cast<usize>(i)];
+                d.streamMask = debug::kStreamBase;
+                debug::RecordProducerDraw(d);
+            }
         }
         return;
     }
@@ -2267,6 +2310,8 @@ void RenderPipeline::CleanupGFX() {
         ReleaseProfileTonemap();
         impl_->gfx_->Destroy(impl_->profileTonemapCb_);
         impl_->profileTonemapCb_ = gfx::BufferHandle::Invalid;
+        impl_->gfx_->Destroy(impl_->d4Clut_);
+        impl_->d4Clut_ = gfx::TextureHandle::Invalid;
         impl_->gfx_->Destroy(impl_->debugCopyVs_);
         impl_->gfx_->Destroy(impl_->debugCopyPs_);
         impl_->debugCopyVs_ = gfx::ShaderHandle::Invalid;
@@ -2376,6 +2421,12 @@ void RenderPipeline::CleanupGFX() {
             impl_->d2rShading_->ReleaseGpu();
         if (impl_->d2rAntialiasing_)
             impl_->d2rAntialiasing_->ReleaseGpu();
+#endif
+#if WDX_ENABLE_D4
+        if (impl_->d4Shading_)
+            impl_->d4Shading_->ReleaseGpu();
+        if (impl_->d4Particles_)
+            impl_->d4Particles_->ReleaseGpu();
 #endif
 
         // Tear down CornEffects FIRST — its emitters hold references
@@ -3195,10 +3246,35 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         const auto frame = profiles::diablo2r::D2rKeyShadowFrame(
             center, radius, rig.keyDir, profiles::diablo2r::D2rStandardShading::kShadowResolution,
             0.05f * profile.WorldScale());
-        if (!RenderD2rShadowCasters(frame.view, frame.proj, map))
+        if (!RenderKeyShadowCasters(core::ShadingModelId::D2rStandard, 11,
+                                    profiles::diablo2r::D2rStandardShading::kShadowResolution, frame.view, frame.proj,
+                                    map))
             return;
         impl_->frameD2rShadow_ = frame;
         impl_->frameD2rShadowOn_ = true;
+    };
+#endif
+#if WDX_ENABLE_D4
+    // Diablo IV's sun map, over the actors, along the viewer rig's sun.
+    auto runD4ShadowPass = [&] {
+        using profiles::diablo4::D4StandardShading;
+        auto* d4 = impl_->d4Shading_.get();
+        const gfx::TextureHandle map = d4 ? d4->ShadowMap() : gfx::TextureHandle::Invalid;
+        Vector3f center;
+        f32 radius = 0.0f;
+        if (map == gfx::TextureHandle::Invalid || !actorsSphere(center, radius))
+            return;
+        WDX_CPU_ZONE("D4ShadowPass");
+        WDX_GPU_ZONE(cmd, "D4ShadowPass");
+        const Camera& camera = FrameCamera();
+        const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+        const auto frame = profiles::diablo4::D4KeyShadowFrame(center, radius, rig.sunDir,
+                                                               D4StandardShading::kShadowResolution);
+        if (!RenderKeyShadowCasters(core::ShadingModelId::D4Standard, D4StandardShading::kShadowSlot,
+                                    D4StandardShading::kShadowResolution, frame.view, frame.proj, map))
+            return;
+        impl_->frameD4Shadow_ = frame;
+        impl_->frameD4ShadowOn_ = true;
     };
 #endif
 
@@ -4249,6 +4325,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #if WDX_ENABLE_D2R
     impl_->frameD2rShadowOn_ = false;
 #endif
+#if WDX_ENABLE_D4
+    impl_->frameD4ShadowOn_ = false;
+#endif
     // A mirror's view is the scene and what lays it: the game's Reflection pass
     // keeps no local lights, distortion or fog, and its view no post.
     const auto mirrorKeeps = [](core::PassSlot slot) {
@@ -4301,6 +4380,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #if WDX_ENABLE_D2R
             else if (profile.Shadows() == core::ShadowRule::D2r)
                 runD2rShadowPass();
+#endif
+#if WDX_ENABLE_D4
+            else if (profile.Shadows() == core::ShadowRule::D4)
+                runD4ShadowPass();
 #endif
             else
                 runShadowPass();
@@ -4421,7 +4504,7 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
 #else
     const bool sc2 = false;
 #endif
-    if (!sc2 && rule != core::TonemapRule::D2r)
+    if (!sc2 && rule != core::TonemapRule::D2r && rule != core::TonemapRule::D4)
         return gfx::PipelineHandle::Invalid;
     // One profile's programs at a time: a tab switch to the other game rebuilds.
     if (impl_->profileTonemapRule_ != rule)
@@ -4450,6 +4533,9 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
         if (sc2) {
             impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(Sc2TonemapVS));
             impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(Sc2TonemapPS));
+        } else if (rule == core::TonemapRule::D4) {
+            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D4TonemapVS));
+            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D4TonemapPS));
         } else {
             impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
             impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
@@ -4462,9 +4548,19 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
                 .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
             });
     }
+    if (rule == core::TonemapRule::D4 && impl_->d4Clut_ == gfx::TextureHandle::Invalid) {
+        gfx::TextureDesc desc;
+        desc.width = core::kD4ClutSize;
+        desc.height = core::kD4ClutSize;
+        desc.arraySize = core::kD4ClutSize;
+        desc.format = gfx::Format::R16G16B16A16_FLOAT;
+        desc.usage = gfx::TextureUsage::ShaderResource;
+        impl_->d4Clut_ = impl_->gfx_->CreateTexture(desc, core::D4Clut().data());
+    }
     if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid ||
         impl_->profileTonemapPs_ == gfx::ShaderHandle::Invalid ||
-        impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid)
+        impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid ||
+        (rule == core::TonemapRule::D4 && impl_->d4Clut_ == gfx::TextureHandle::Invalid))
         return gfx::PipelineHandle::Invalid;
     gfx::GraphicsPipelineDesc d;
     d.vs = impl_->profileTonemapVs_;
@@ -4599,12 +4695,14 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     cmd->BindPipeline(pso);
     if (profilePso != gfx::PipelineHandle::Invalid) {
         const core::DisplayCurve curve = FrameDisplayCurve();
+        const bool d4 = curve.kind == core::DisplayCurve::Kind::D4;
         if (void* mapped = impl_->gfx_->MapBuffer(impl_->profileTonemapCb_)) {
-            // sc2_tonemap.slang's and d2r_tonemap.slang's block: the D2R
-            // program reads the exposure and the sRGB flag alone.
+            // sc2_tonemap.slang's, d2r_tonemap.slang's and d4_tonemap.slang's
+            // block: the D2R program reads the exposure and the sRGB flag
+            // alone, the D4 one its white level and bloom-preserve colour too.
             const f32 cb[8] = {curve.exposure,
-                               curve.sc2WhitePoint,
-                               static_cast<f32>(curve.sc2Operator),
+                               d4 ? core::kD4WhiteLevel : curve.sc2WhitePoint,
+                               d4 ? core::kD4BloomPreserve : static_cast<f32>(curve.sc2Operator),
                                curve.sc2SceneLinear ? 1.0f : 0.0f,
                                StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f,
                                0.0f,
@@ -4614,6 +4712,8 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             impl_->gfx_->UnmapBuffer(impl_->profileTonemapCb_);
         }
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->profileTonemapCb_);
+        if (d4)
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, impl_->d4Clut_);
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.hdrColor);
         cmd->BindSampler(gfx::ShaderStage::Pixel, 0, impl_->tonemapSampler_);
         cmd->Draw(3, 0);
@@ -4747,6 +4847,11 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         impl_->d2rShading_ = std::make_unique<profiles::diablo2r::D2rStandardShading>(rs_);
         impl_->shadingModels_.Register(impl_->d2rShading_.get());
         impl_->d2rAntialiasing_ = std::make_unique<profiles::diablo2r::D2rAntialiasing>(rs_);
+#endif
+#if WDX_ENABLE_D4
+        impl_->d4Shading_ = std::make_unique<profiles::diablo4::D4StandardShading>(rs_);
+        impl_->shadingModels_.Register(impl_->d4Shading_.get());
+        impl_->d4Particles_ = std::make_unique<profiles::diablo4::D4ParticleShading>(rs_);
 #endif
     }
     // This is RenderMode's whole remaining job: choosing between the two WC3
@@ -4899,6 +5004,22 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
                          vd2r.error.c_str());
         impl_->d2rProfile_ = std::move(d2r);
 #endif
+#if WDX_ENABLE_D4
+        auto d4 = std::make_unique<profiles::diablo4::Diablo4Profile>(rs_.Settings());
+        d4->SetShadingModels({impl_->d4Shading_.get(), impl_->unlitShading_.get()});
+        // HD's gates: each pass runs when its service exists.
+        d4->SetPassPredicate(core::PassSlot::Gtao, [this] { return rs_.GetGtaoService() != nullptr; });
+        d4->SetPassPredicate(core::PassSlot::Bloom,
+                             [this] { return rs_.GetPostProcessService() != nullptr; });
+        d4->SetPassPredicate(core::PassSlot::ShadowMap, [this] {
+            auto* svc = rs_.GetShadowService();
+            return impl_->d4Shading_ != nullptr && svc && svc->IsEnabled();
+        });
+        const auto vd4 = core::ValidateProfile(*d4);
+        if (!vd4.ok)
+            std::fprintf(stderr, "[profile] invalid Diablo IV render profile: %s\n", vd4.error.c_str());
+        impl_->d4Profile_ = std::move(d4);
+#endif
     }
 #if WDX_ENABLE_M2
     // The scene's product selects the frame. This is what SceneView::SetProduct
@@ -4918,6 +5039,10 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_D2R
     if (impl_->d2rProfile_ && rs_.Scene().Product() == ProductId::D2r)
         return *impl_->d2rProfile_;
+#endif
+#if WDX_ENABLE_D4
+    if (impl_->d4Profile_ && rs_.Scene().Product() == ProductId::D4)
+        return *impl_->d4Profile_;
 #endif
     return (mode == RenderMode::HD) ? *impl_->wc3HdProfile_ : *impl_->wc3SdProfile_;
 }
@@ -5192,18 +5317,17 @@ void RenderPipeline::RenderSc2Prepass() {
 #endif
 }
 
-bool RenderPipeline::RenderD2rShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map) {
-#if WDX_ENABLE_D2R
+bool RenderPipeline::RenderKeyShadowCasters(core::ShadingModelId model, u32 shadowSlot, i32 resolution,
+                                            const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map) {
     auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
     shading::IShadingModel& active = ActiveShadingModel();
-    if (!cmd || !impl_->d2rShading_ || !active.IsAvailable() || rs_.Scene().Actors().All().empty())
+    if (!cmd || !active.IsAvailable() || rs_.Scene().Actors().All().empty())
         return false;
     // Out of the colour draws' slot before it is drawn into again.
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 11, gfx::TextureHandle::Invalid);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, shadowSlot, gfx::TextureHandle::Invalid);
     if (!cmd->BeginDepthSlicePass(map, 0, 1.0f, 0))
         return false;
-    constexpr i32 kRes = profiles::diablo2r::D2rStandardShading::kShadowResolution;
-    cmd->SetViewport({0.0f, 0.0f, static_cast<f32>(kRes), static_cast<f32>(kRes), 0.0f, 1.0f});
+    cmd->SetViewport({0.0f, 0.0f, static_cast<f32>(resolution), static_cast<f32>(resolution), 0.0f, 1.0f});
     const Matrix44f invView = Matrix44f::inverse(view);
     const Vector3f eye = {invView.data[3][0], invView.data[3][1], invView.data[3][2]};
     render_detail::M2SortCamera m2Camera;
@@ -5215,8 +5339,8 @@ bool RenderPipeline::RenderD2rShadowCasters(const Matrix44f& view, const Matrix4
 
     core::PassContext ctx;
     ctx.pass = core::PassSlot::ShadowMap;
-    ctx.viewportWidth = kRes;
-    ctx.viewportHeight = kRes;
+    ctx.viewportWidth = resolution;
+    ctx.viewportHeight = resolution;
     ctx.cameraPos = eye;
     ctx.view = view;
     ctx.projection = proj;
@@ -5229,7 +5353,7 @@ bool RenderPipeline::RenderD2rShadowCasters(const Matrix44f& view, const Matrix4
     // A fading surface sorts with the blended ones and still casts.
     for (const auto* items : {&collected.lists.opaque, &collected.lists.transparent})
         for (usize i = 0; i < items->size(); ++i) {
-            if ((*items)[i].key.model != core::ShadingModelId::D2rStandard)
+            if ((*items)[i].key.model != model)
                 continue;
             traceCtx.sortOrder = static_cast<i32>(i);
             pass.Submit((*items)[i], ctx, collected);
@@ -5238,12 +5362,6 @@ bool RenderPipeline::RenderD2rShadowCasters(const Matrix44f& view, const Matrix4
     traceCtx = {};
     cmd->EndRenderPass();
     return true;
-#else
-    (void)view;
-    (void)proj;
-    (void)map;
-    return false;
-#endif
 }
 
 bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
@@ -5569,7 +5687,24 @@ void RenderPipeline::RenderTransparentScene() {
         if (impl_->m3Shading_)
             streams.sc2 = &sc2Verts;
 #endif
+        std::vector<particle::D4ParticleVertex> d4Verts;
+#if WDX_ENABLE_D4
+        if (impl_->d4Particles_)
+            streams.d4 = &d4Verts;
+#endif
         rs_.Particles().BuildGeometry(viewMat, streams);
+#if WDX_ENABLE_D4
+        if (!d4Verts.empty()) {
+            profiles::diablo4::D4ParticleFrameInputs d4f;
+            d4f.view = viewMat;
+            const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
+            d4f.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
+            d4f.eye = camPos;
+            d4f.rig = profiles::diablo4::D4ViewerLightRig(FrameCamera().GetSource(), FrameCamera().GetTarget());
+            impl_->d4Particles_->Init();
+            impl_->d4Particles_->BeginFrame(d4Verts, d4f);
+        }
+#endif
         UploadGrowing(*impl_->gfx_, impl_->particleSc2VB_, impl_->particleSc2VBSize_, sc2Verts.data(),
                       static_cast<i32>(sc2Verts.size()), sizeof(renderer::sc2::M3WorldVertex), 4096, 512 * 1024);
 #if WDX_ENABLE_D3

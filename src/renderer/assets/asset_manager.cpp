@@ -7,6 +7,10 @@
 #include "renderer/model/model_template.h"
 #include "whiteout/flakes/util/texture_image_usage.h"
 
+#if WDX_ENABLE_D4
+#include "io/d4/d4_texture.h"
+#endif
+
 #include <cornflakes/interface/asset/effect_asset_model.hpp>
 #include <cornflakes/interface/asset/pkb_reader.hpp>
 #include <cornflakes/interface/diagnostics/issue.hpp>
@@ -503,15 +507,29 @@ bool DecodeTexture(std::span<const u8> bytes, const std::string& ext,
     // The binding said "linear data" (kTextureLinearSubKind), which outranks
     // anything the filename suggests. Otherwise fall back to the path guess,
     // which is all a format that does not declare its slots gives us.
+    // A format that declares its colour space per file samples as declared.
+    bool declared = false;
     const auto srgbPolicy = [&](gfx::Format raw) {
         using ::whiteout::flakes::ImageUsage;
+        if (declared)
+            return raw;
         if (forceLinear)
             return ::whiteout::flakes::ApplySrgbPolicy(raw, ImageUsage::NormalMap,
                                                        gammaColorPipeline);
         return ::whiteout::flakes::ApplyTextureSrgbPolicy(raw, pathForSrgb, gammaColorPipeline);
     };
-    auto result = model::DispatchTextureParser(
-        ext, [&](auto& parser) { return parser.parse(bytes); });
+    std::optional<whiteout::textures::Texture> result;
+#if WDX_ENABLE_D4
+    // A Diablo IV texture arrives as its three files in one buffer (the pump
+    // reads them; io/d4/d4_texture.h), whatever the path's extension says.
+    // Its eTexFormat says sRGB or not, and the game samples it so: albedo,
+    // emissive and mask slots each hold both kinds.
+    if (io::D4UnbundleTexture(bytes)) {
+        result = io::D4DecodeTexture(bytes);
+        declared = true;
+    } else
+#endif
+        result = model::DispatchTextureParser(ext, [&](auto& parser) { return parser.parse(bytes); });
     if (!result)
         return false;
     outArraySize = 1;

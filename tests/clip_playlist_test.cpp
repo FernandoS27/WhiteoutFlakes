@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -1191,6 +1192,48 @@ TEST_CASE("The outgoing sequence's own blend-out times its fade", "[clip_playlis
     REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
     pl.Advance(1581, seqs, false);
     REQUIRE(pl.Clips().empty());
+}
+
+TEST_CASE("The incoming sequence's blend curve shapes its ramp", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
+                                            Seq("Attack", 0, 1000)};
+    ClipPlaylist pl = StyledPlaylist(TransitionStyle::Snapshot, 200);
+    TransitionPolicy p = pl.Policy();
+    p.sequenceBlendCurve = {BlendCurve::Linear, BlendCurve::QuadraticInOut};
+    pl.SetTransitionPolicy(p);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+
+    // A quarter of the way in, quadratic in-out shows 2·(1/4)² = 1/8.
+    pl.SetActiveSequence(1);
+    pl.Advance(1000, seqs, false);
+    pl.Advance(1050, seqs, false);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.125f));
+    pl.Advance(1100, seqs, false);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+
+    // Past the table: linear.
+    pl.Advance(2000, seqs, false);
+    pl.SetActiveSequence(2);
+    pl.Advance(2000, seqs, false);
+    pl.Advance(2050, seqs, false);
+    REQUIRE(pl.Clips()[0].weight == Approx(0.25f));
+}
+
+TEST_CASE("BlendCurveWeight runs each in-out curve's halves", "[clip_playlist][transition]") {
+    // Linear passes the envelope through untouched, outside [0, 1] too.
+    REQUIRE(BlendCurveWeight(BlendCurve::Linear, 1.25f) == 1.25f);
+    for (const BlendCurve c : {BlendCurve::QuadraticInOut, BlendCurve::CubicInOut, BlendCurve::ExponentialInOut}) {
+        REQUIRE(BlendCurveWeight(c, -1.0f) == 0.0f);
+        REQUIRE(BlendCurveWeight(c, 0.0f) == 0.0f);
+        REQUIRE(BlendCurveWeight(c, 0.5f) == Approx(0.5f));
+        REQUIRE(BlendCurveWeight(c, 1.0f) == 1.0f);
+        REQUIRE(BlendCurveWeight(c, 2.0f) == 1.0f);
+        // Symmetric about the midpoint.
+        REQUIRE(BlendCurveWeight(c, 0.2f) + BlendCurveWeight(c, 0.8f) == Approx(1.0f));
+    }
+    REQUIRE(BlendCurveWeight(BlendCurve::CubicInOut, 0.25f) == Approx(0.0625f));
+    REQUIRE(BlendCurveWeight(BlendCurve::ExponentialInOut, 0.25f) == Approx(std::pow(2.0f, -5.0f) * 0.5f));
 }
 
 TEST_CASE("CutToSequence cuts under a blending policy, once", "[clip_playlist][transition]") {

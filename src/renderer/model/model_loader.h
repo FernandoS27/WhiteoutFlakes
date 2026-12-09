@@ -60,6 +60,9 @@ namespace whiteout::flakes::renderer::particle {
 struct EmitterDesc;
 class Emitter2;
 } // namespace whiteout::flakes::renderer::particle
+namespace whiteout::sno::d4 {
+class Game;
+} // namespace whiteout::sno::d4
 namespace whiteout::flakes::io {
 class IContentProvider;
 class M2ModelAdapter;
@@ -68,6 +71,8 @@ class WmoModelAdapter;
 class D3ModelAdapter;
 class D2rAssetCache;
 class D2rModelAdapter;
+class D4AssetCache;
+class D4ModelAdapter;
 struct WemDocument;
 struct WemSourceResult;
 } // namespace whiteout::flakes::io
@@ -473,6 +478,38 @@ public:
     ///        unit's choices name: the host's cue to reload.
     bool RestyleD2rUnit(u32 actorHandle);
 #endif
+#if WDX_ENABLE_D4
+    // Diablo IV's install: its CoreTOC, reader and parsed files, shared by
+    // every actor. A host opens it on a task once the storage is up
+    // (D4AssetCache::OpenGame) and hands it over here.
+    io::D4AssetCache& D4Cache();
+
+    /// @brief The Diablo IV adapter @p actorHandle draws through, or null.
+    std::shared_ptr<io::D4ModelAdapter> D4AdapterOf(u32 actorHandle);
+
+    /// @brief Dye @p actorHandle with the install's Dye named @p dyeName
+    ///        ("Purple"); empty takes the dye off. False when the actor is
+    ///        not a Diablo IV model or no dye has the name.
+    bool SetD4Dye(u32 actorHandle, const std::string& dyeName);
+
+    /// @brief One particle of a Diablo IV system whose particles are models:
+    ///        the actor or appearance @p snoId names, a child of @p owner at
+    ///        @p initialTm. Each SNO is read and built once and shared.
+    Actor* SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle);
+    /// @brief Place @p handle's model where its emitter put it: @p rendered
+    ///        is the rendered transform, before the actor's own scale.
+    void PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered);
+    /// @brief An effect's actor (an AddObject of an `.acr`) in look
+    ///        @p lookHash, a child of @p parent riding its node @p node at
+    ///        @p offset, or put there once when @p detached. Null past
+    ///        @ref kMaxD4AttachDepth or when it does not read.
+    Actor* SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, i32 node, const Matrix44f& offset,
+                              bool detached);
+    /// @brief The weapons of the dressed players loaded since the last call,
+    ///        each on its hardpoint. The ticker calls it once a frame, once
+    ///        the player stands in the scene.
+    void SpawnPendingD4Attachments();
+#endif
 
 private:
     // The per-format half of a spawn: the surface table, the surface list and
@@ -644,6 +681,26 @@ private:
     // names them. Lazy, as D3's cache is.
     std::unique_ptr<io::D2rAssetCache> d2rCache_;
     std::unique_ptr<profiles::diablo2r::D2rUnitAppearance> d2rUnits_;
+#endif
+#if WDX_ENABLE_D4
+    std::unique_ptr<io::D4AssetCache> d4Cache_;
+    // A mesh particle's or an effect actor's model and its build, by SNO and
+    // look; a null adapter is a remembered failure.
+    struct D4ParticleModel {
+        std::shared_ptr<io::D4ModelAdapter> adapter;
+        std::shared_ptr<const ModelData> data;
+    };
+    std::unordered_map<u64, D4ParticleModel> d4ParticleModels_;
+    const sno::d4::Game* d4ParticleGame_ = nullptr;
+    std::vector<u32> d4PendingAttachments_;
+    // The open install's entry for @p snoId in look @p lookHash (0 its
+    // default), read on first ask; null without an install.
+    const D4ParticleModel* ResolveD4ParticleModel(i32 snoId, u32 lookHash = 0);
+    // Holds @p snoId's textures on @p owner, so a first birth asks for none.
+    void PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash = 0);
+    // The same for every actor @p adapter's effects add, theirs below them,
+    // @p depth levels down.
+    void PreloadD4EffectActors(Actor& owner, const io::D4ModelAdapter& adapter, i32 depth);
 #endif
 #if WDX_ENABLE_M2
     std::unique_ptr<profiles::wow::WowReplaceableTextures> wowReplaceables_;

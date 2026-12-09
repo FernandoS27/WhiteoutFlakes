@@ -1375,6 +1375,35 @@ if(WDX_ENABLE_D2R)
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 endif()
+if(WDX_ENABLE_D4)
+    # A monster, a weapon and a prop through the adapter, on the installed
+    # game: counts, bounds, UVs, tangent signs, the basis and the bind.
+    wdx_add_test(d4_geometry_test d4_geometry_test.cpp)
+    # The display transform's table reads and the actor's dye block; no game.
+    wdx_add_test(d4_shading_test d4_shading_test.cpp)
+    # The particle path runtime's rules; the install's systems run and a
+    # `.prt` opened alone.
+    wdx_add_test(d4_particle_test d4_particle_test.cpp)
+    # The particle runtime against the game's own answers (tools/d4_oracle).
+    wdx_add_test(d4_particle_oracle_test d4_particle_oracle_test.cpp)
+    target_compile_definitions(d4_particle_oracle_test PRIVATE
+        WDX_D4_PARTICLE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/particle_golden.json")
+    # What actors play on themselves: the resolver over the install, and the
+    # effect player's timing.
+    wdx_add_test(d4_effect_test d4_effect_test.cpp)
+    # Trails and lights against the game's own answers (tools/d4_oracle).
+    wdx_add_test(d4_effect_oracle_test d4_effect_oracle_test.cpp)
+    target_compile_definitions(d4_effect_oracle_test PRIVATE
+        WDX_D4_EFFECT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/effect_golden.json")
+    # Players dressed from their parts, on the installed game.
+    wdx_add_test(d4_player_test d4_player_test.cpp)
+    # Actors to WEM and, through it, glTF (D4_SUPPORT_PLAN.md P9.3).
+    wdx_add_test(d4_wem_export_test d4_wem_export_test.cpp)
+    target_link_libraries(d4_wem_export_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(d4_wem_export_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
     wdx_add_test(rig_settle_test rig_settle_test.cpp)

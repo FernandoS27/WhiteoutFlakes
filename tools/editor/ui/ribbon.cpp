@@ -9,6 +9,7 @@
 #include "edit/node_edits.h"
 #include "export/model_export_service.h"
 #include "features/d3_wardrobe.h"
+#include "features/d4_actor.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #if WDX_HAVE_MCP
@@ -625,6 +626,10 @@ void Ribbon::BuildSceneRows() {
             ImGui::PushID(i);
             if (ImGui::Selectable(seqs[i].c_str(), isSel))
                 playback.SelectSequence(i);
+            // A Diablo IV clip is listed by its power; the animation it plays shows here.
+            if (const D4Actor* d4 = ctx_.app.Features().D4(); d4 && ImGui::IsItemHovered())
+                if (const std::string clip = d4->ClipName(i); !clip.empty() && clip != seqs[i])
+                    ImGui::SetTooltip("%s", clip.c_str());
             ImGui::PopID();
             if (isSel)
                 ImGui::SetItemDefaultFocus();

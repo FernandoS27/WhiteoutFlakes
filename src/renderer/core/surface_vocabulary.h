@@ -38,6 +38,7 @@ enum class ShadingModelId : u8 {
     D3Standard = 6,
     WmoUber = 7,
     D2rStandard = 8,
+    D4Standard = 9,
 
     Count,
     None = 0xFF,
@@ -330,14 +331,15 @@ enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1, D3 = 2 };
 
 // Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
 // (shadow::ShadowPass), WoW 12.1's (profiles/wow/wow_shadow), StarCraft II's
-// key cascade, or Diablo II Resurrected's key-light map.
-enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2, D2r = 3 };
+// key cascade, or Diablo II Resurrected's or Diablo IV's key-light map.
+enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2, D2r = 3, D4 = 4 };
 
 // Which tonemap the Tonemap slot runs: Reforged's (the BLS program),
 // StarCraft II's operators at the light rig's constants (sc2_tonemap.slang),
 // none at all — a gamma scene the slot only copies out (Diablo III) — or
-// Diablo II Resurrected's SDR display transform (d2r_tonemap.slang).
-enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2, D2r = 3 };
+// Diablo II Resurrected's or Diablo IV's SDR display transform
+// (d2r_tonemap.slang, d4_tonemap.slang).
+enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2, D2r = 3, D4 = 4 };
 
 // Which bloom the Bloom slot runs: Reforged's threshold bloom on the float
 // scene, or Diablo III's alpha-masked one (d3_postfx.slang).

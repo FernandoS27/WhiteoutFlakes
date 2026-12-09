@@ -21,6 +21,12 @@
 #if WDX_ENABLE_D3
 #include "renderer/particle/d3/d3_emitter.h"
 #endif
+#if WDX_ENABLE_D4
+#include "renderer/effects/d4_actor_effects.h"
+#include "renderer/particle/d4/d4_emitter.h"
+#include "renderer/particle/d4/d4_rope.h"
+#include "renderer/particle/d4/d4_trail.h"
+#endif
 #include "effects/splat_service.h"
 #include "renderer/particle/base/rnd_seed.h"
 #include "renderer/particle/particle_service.h"
@@ -388,6 +394,37 @@ void ApplyAttachmentStates(Actor& mi, const FrameState& state, const ActorEvalCo
     }
 }
 
+#if WDX_ENABLE_D3 || WDX_ENABLE_D4
+// The rotation part of a bone matrix, orthonormalised. A scaled bone would
+// otherwise hand the birth quaternion a scale, and a quaternion has nowhere
+// to put one.
+Quaternion RotationOf(const Matrix44f& m) {
+    Vector3f x{m.data[0][0], m.data[0][1], m.data[0][2]};
+    Vector3f y{m.data[1][0], m.data[1][1], m.data[1][2]};
+    Vector3f z{m.data[2][0], m.data[2][1], m.data[2][2]};
+    x.normalize();
+    y.normalize();
+    z.normalize();
+    const f32 tr = x.x + y.y + z.z;
+    Quaternion q = Quaternion::identity();
+    if (tr > 0.0f) {
+        const f32 s = std::sqrt(tr + 1.0f) * 2.0f;
+        q = {(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, 0.25f * s};
+    } else if (x.x > y.y && x.x > z.z) {
+        const f32 s = std::sqrt(1.0f + x.x - y.y - z.z) * 2.0f;
+        q = {0.25f * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s};
+    } else if (y.y > z.z) {
+        const f32 s = std::sqrt(1.0f + y.y - x.x - z.z) * 2.0f;
+        q = {(y.x + x.y) / s, 0.25f * s, (z.y + y.z) / s, (z.x - x.z) / s};
+    } else {
+        const f32 s = std::sqrt(1.0f + z.z - x.x - y.y) * 2.0f;
+        q = {(z.x + x.z) / s, (z.y + y.z) / s, 0.25f * s, (x.y - y.x) / s};
+    }
+    q.normalize();
+    return q;
+}
+#endif
+
 #if WDX_ENABLE_D3
 // Diablo III emitters take no FrameState at all. Everything animated about a
 // `.prt` lives inside the file, evaluated against the system's own clock, so
@@ -462,35 +499,89 @@ void ApplyD3ParticleFrames(Actor& mi, const FrameState& state,
                                      : std::span<const Matrix44f>{},
                                 mi.ScaledWorldTransform());
         }
-        // The rotation part of the bone matrix, orthonormalised. A scaled bone
-        // would otherwise hand the birth quaternion a scale, and a quaternion
-        // has nowhere to put one.
-        Vector3f x{m.data[0][0], m.data[0][1], m.data[0][2]};
-        Vector3f y{m.data[1][0], m.data[1][1], m.data[1][2]};
-        Vector3f z{m.data[2][0], m.data[2][1], m.data[2][2]};
-        x.normalize();
-        y.normalize();
-        z.normalize();
-        const f32 tr = x.x + y.y + z.z;
-        Quaternion q = Quaternion::identity();
-        if (tr > 0.0f) {
-            const f32 s = std::sqrt(tr + 1.0f) * 2.0f;
-            q = {(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, 0.25f * s};
-        } else if (x.x > y.y && x.x > z.z) {
-            const f32 s = std::sqrt(1.0f + x.x - y.y - z.z) * 2.0f;
-            q = {0.25f * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s};
-        } else if (y.y > z.z) {
-            const f32 s = std::sqrt(1.0f + y.y - x.x - z.z) * 2.0f;
-            q = {(y.x + x.y) / s, 0.25f * s, (z.y + y.z) / s, (z.x - x.z) / s};
-        } else {
-            const f32 s = std::sqrt(1.0f + z.z - x.x - y.y) * 2.0f;
-            q = {(z.x + x.z) / s, (z.y + y.z) / s, 0.25f * s, (x.y - y.x) / s};
-        }
-        q.normalize();
-        d3->SetEmitterOrientation(q);
+        d3->SetEmitterOrientation(RotationOf(m));
     });
 }
 
+#endif
+
+#if WDX_ENABLE_D4
+// A Diablo IV system rides the actor's origin: where it is and how it turns,
+// each frame. Everything else it evaluates against its own clock.
+void ApplyD4ParticleFrames(Actor& mi, const FrameState& state, particle::ParticleService& particles,
+                           const ActorEvalContext& ctx) {
+    const Matrix44f& view = ctx.view;
+    const Matrix44f world = mi.ScaledWorldTransform();
+    // Renderer units per game metre; the system runs in metres and its quads
+    // are scaled out as they are built.
+    const f32 units = std::sqrt(world.data[0][0] * world.data[0][0] + world.data[0][1] * world.data[0][1] +
+                                world.data[0][2] * world.data[0][2]);
+    // A node's world under the actor's, then a frame inside it.
+    const auto onNode = [&](i32 node, const Matrix44f& offset) {
+        Matrix44f m = world;
+        if (node >= 0 && node < static_cast<i32>(state.boneWorldMatrices.size()))
+            m = state.boneWorldMatrices[static_cast<usize>(node)] * m;
+        return offset * m;
+    };
+    particles.ForModelEmitters(mi.handle, [&](const particle::EmitterKey&, particle::ParticleEmitter& e) {
+        // A trail takes each link's transform in metres; it sorts on link 0.
+        if (auto* trail = dynamic_cast<particle::d4::Trail*>(&e)) {
+            std::vector<particle::d4::Trail::Pose> poses;
+            Matrix44f first = world;
+            for (const auto& link : trail->Links()) {
+                const Matrix44f m = onNode(link.node, link.offset);
+                if (poses.empty())
+                    first = m;
+                const Quaternion q = RotationOf(m);
+                const Vector3f o = whiteout::transform_point({0, 0, 0}, m);
+                poses.push_back({{q.x, q.y, q.z, q.w}, {o.x / units, o.y / units, o.z / units}});
+            }
+            trail->SetModelToWorld(first);
+            trail->SetUnitScale(units);
+            trail->SetPoses(poses);
+            trail->SetVisible(true);
+            return;
+        }
+        // A rope the same way; it ignores the pose of a link it lays out.
+        if (auto* rope = dynamic_cast<particle::d4::Rope*>(&e)) {
+            std::vector<particle::d4::Rope::Pose> poses;
+            Matrix44f first = world;
+            for (const auto& link : rope->Links()) {
+                const Matrix44f m = onNode(link.node, link.offset);
+                if (poses.empty())
+                    first = m;
+                const Quaternion q = RotationOf(m);
+                const Vector3f o = whiteout::transform_point({0, 0, 0}, m);
+                poses.push_back({{q.x, q.y, q.z, q.w}, {o.x / units, o.y / units, o.z / units}});
+            }
+            rope->SetModelToWorld(first);
+            rope->SetUnitScale(units);
+            rope->SetPoses(poses);
+            rope->SetVisible(true);
+            return;
+        }
+        auto* d4 = dynamic_cast<particle::d4::Emitter*>(&e);
+        if (!d4)
+            return;
+        // On its hardpoint: the frame inside its node's world, the node's
+        // world, the actor's. A detached one keeps where it was first put.
+        if (!d4->Holds()) {
+            const auto& a = d4->GetAttach();
+            const Matrix44f m = onNode(a.node, a.offset);
+            const Quaternion q = RotationOf(m);
+            const Vector3f origin = whiteout::transform_point({0, 0, 0}, m);
+            d4->SetModelToWorld(m);
+            d4->SetWorldPosition(origin);
+            d4->SetUnitScale(units * a.scale);
+            d4->SetPlacement({origin.x / d4->UnitScale(), origin.y / d4->UnitScale(), origin.z / d4->UnitScale()},
+                             {q.x, q.y, q.z, q.w});
+        }
+        d4->SetVisible(true);
+        d4->SetCamera({view.data[0][0], view.data[1][0], view.data[2][0]},
+                      {view.data[0][1], view.data[1][1], view.data[2][1]},
+                      {-view.data[0][2], -view.data[1][2], -view.data[2][2]});
+    });
+}
 #endif
 
 // A child that rides its parent at a placement stamped at spawn: a Diablo III
@@ -588,6 +679,16 @@ void Actor::ApplyFrameState(const FrameState& state, i32 localTimeMs, const Acto
     }
     if (ctx.particles)
         ApplyD3ParticleFrames(*this, state, *ctx.particles, ctx);
+#endif
+#if WDX_ENABLE_D4
+    // Before the emitters are placed: what starts this frame is placed with them.
+    if (ctx.particles && d4Effects)
+        d4Effects->Tick(*this, animation.ActiveSequenceIndex(), localTimeMs, ctx.sceneAnimationTimeMs,
+                        ctx.fireEvents, *ctx.particles);
+    if (ctx.particles)
+        ApplyD4ParticleFrames(*this, state, *ctx.particles, ctx);
+    if (d4Effects)
+        d4Effects->Place(state.boneWorldMatrices, ScaledWorldTransform());
 #endif
     ApplyRidingChildren(*this, state, ctx);
 

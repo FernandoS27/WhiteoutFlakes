@@ -17,6 +17,12 @@
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_paths.h"
 #endif
+#include "io/d4/d4_paths.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_texture.h"
+
+#include <whiteout/textures/tex/parser.h>
+#endif
 #include "whiteout/flakes/util/path_utf8.h"
 
 #if WHITEOUT_HAS_CASC
@@ -59,6 +65,8 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypesFor(ProductId::D3) == (BrowseType::Actor | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D2r) ==
           (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures));
+    // Diablo IV's actors and appearances are Diablo III's checkbox.
+    CHECK(BrowseTypesFor(ProductId::D4) == (BrowseType::Actor | BrowseType::Textures));
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
@@ -70,7 +78,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     // for rather than what you browse through. A FaceFX actor is not listed
     // either: there is nothing of one to open.
     for (ProductId game : {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3,
-                           ProductId::D2r, ProductId::Neutral}) {
+                           ProductId::D2r, ProductId::D4, ProductId::Neutral}) {
         const BrowseType all = BrowseTypesFor(game);
         INFO(static_cast<unsigned>(all));
         CHECK(Any(all & BrowseType::Textures));
@@ -132,6 +140,18 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("data/hd/character/enemy/fallen1/fallen1_state_machine.json") ==
           BrowseType::None);
     CHECK(BrowseTypeOfFile("data/hd/items/weapon/axe.json") == BrowseType::None);
+    // Diablo IV: the meta tier holds the files; the other tiers hold the same
+    // names again as their bulk data. With the `base:` root or without it, as
+    // the browser shows them.
+    CHECK(BrowseTypeOfFile("base:meta\\Actor\\fallen_shaman.acr") == BrowseType::Actor);
+    CHECK(BrowseTypeOfFile("meta\\Appearance\\fallen_shaman.app") == BrowseType::Actor);
+    CHECK(BrowseTypeOfFile("base:payload\\Appearance\\fallen_shaman.app") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("base:child\\Actor\\x-1.acr") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("base:meta\\Texture\\x.tex") == BrowseType::Textures);
+    CHECK(BrowseTypeOfFile("meta/texture/x.tex") == BrowseType::Textures);
+    CHECK(BrowseTypeOfFile("base:paylow\\Texture\\x.tex") == BrowseType::None);
+    // Diablo III's `.tex` is named by id, and is not browsed.
+    CHECK(BrowseTypeOfFile("x.tex") == BrowseType::None);
 
     // Every offerable bit has a label; the empty mask and combinations do not.
     for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
@@ -503,6 +523,79 @@ TEST_CASE("A Diablo II Resurrected browse is units, models, effects and images",
     REQUIRE(bytes);
     REQUIRE(bytes->size() > 4);
     CHECK(std::string(reinterpret_cast<const char*>(bytes->data()), 4) == "<DE(");
+}
+
+#if WDX_ENABLE_D4
+TEST_CASE("A Diablo IV storage path names its tier, group and name", "[browser]") {
+    using namespace whiteout::flakes::io;
+    CHECK(D4IsCascPath("BASE:meta\\Actor\\x.acr"));
+    CHECK_FALSE(D4IsCascPath("data:data/hd/x.texture"));
+    CHECK(D4GroupOfPath("base:meta\\Actor\\fallen_shaman.acr") == whiteout::sno::SnoGroup::Actor);
+    CHECK(D4GroupOfPath("base:payload/appearance/x.app") == whiteout::sno::SnoGroup::Appearance);
+    CHECK(D4GroupOfPath("base:meta\\Actor\\x.app") == whiteout::sno::SnoGroup::None);
+    CHECK(D4NameOfPath("base:meta\\Actor\\fallen_shaman.acr") == "fallen_shaman");
+    CHECK(D4TierPath("base:meta\\Texture\\x.tex", "paylow") == "base:paylow\\Texture\\x.tex");
+    CHECK(D4TierPath("x.tex", "paylow").empty());
+}
+#endif
+
+TEST_CASE("A Diablo IV browse is actors and images", "[browser][casc]") {
+    FileContentProvider probe;
+    const std::string root = probe.GamePath(ProductId::D4);
+    if (root.empty())
+        SKIP("no Diablo IV install found");
+
+    StorageBrowser br;
+    std::string error;
+    REQUIRE(br.Open(root, StorageKind::Casc, &error));
+    CHECK(br.Product() == ProductId::D4);
+    CHECK(br.AvailableTypes() == (BrowseType::Actor | BrowseType::Textures));
+    CHECK(br.EnabledTypes() == BrowseType::Actor);
+
+    // The `base:` root is not a folder of its own, and only the meta tier lists.
+    br.NavigateTo("meta\\Actor");
+    const auto& actors = br.Current().modelFiles;
+    INFO(br.CurrentPath());
+    CHECK(std::find(actors.begin(), actors.end(), "fallen_shaman.acr") != actors.end());
+    std::printf("[browser] d4 actors: %zu\n", actors.size());
+    const std::string actorPath = br.ChildPath("fallen_shaman.acr");
+    CHECK(actorPath.starts_with("base:"));
+    br.NavigateTo("meta\\Appearance");
+    const auto& looks = br.Current().modelFiles;
+    CHECK_FALSE(looks.empty());
+    CHECK(std::all_of(looks.begin(), looks.end(), [](const std::string& n) { return n.ends_with(".app"); }));
+    std::printf("[browser] d4 appearances: %zu\n", looks.size());
+
+#if WDX_ENABLE_D4
+    // A texture reads back by the name the browse hands out. The first
+    // two-tier one decodes its whole chain: the large mips from `payload`,
+    // the small ones from `paylow`.
+    br.SetEnabledTypes(BrowseType::Textures);
+    br.NavigateTo("meta\\Texture");
+    const auto& images = br.Current().modelFiles;
+    REQUIRE_FALSE(images.empty());
+    FileContentProvider reader;
+    reader.SetGame(ProductId::D4);
+    reader.SetInstallPath(br.Root());
+    whiteout::textures::tex::Parser parser;
+    bool twoTier = false;
+    for (size_t i = 0; i < images.size() && i < 64 && !twoTier; ++i) {
+        const std::string texPath = br.ChildPath(images[i]);
+        INFO(texPath);
+        auto bundle = whiteout::flakes::io::D4ReadTexture(reader, texPath);
+        REQUIRE(bundle);
+        auto parts = whiteout::flakes::io::D4UnbundleTexture(*bundle);
+        REQUIRE(parts);
+        whiteout::textures::tex::D4TexInfo info{};
+        auto tex = parser.parse(parts->meta, parts->payload, parts->paylow, &info);
+        if (!tex || !info.hasLowPayload)
+            continue;
+        twoTier = true;
+        CHECK(info.lowResMipCount > 0);
+        CHECK(tex->mipCount() == info.hiResMipCount + info.lowResMipCount);
+    }
+    CHECK(twoTier);
+#endif
 }
 
 // ============================================================================

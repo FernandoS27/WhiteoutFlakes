@@ -9,6 +9,10 @@
 #include "renderer/model/model_source_utils.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_paths.h"
+#include "io/d4/d4_texture.h"
+#endif
 
 #include <cstdlib>
 #include <exception>
@@ -72,6 +76,17 @@ std::optional<TextureFile> ReadTextureFile(io::IContentProvider& provider, const
         return std::nullopt;
     }
     file.bytes = std::move(*bytes);
+#if WDX_ENABLE_D4
+    // A Diablo IV `.tex` only describes the texture: its mips are in two more
+    // files, read as the viewer's texture pump reads them. DecodeTexture
+    // takes the bundle.
+    if (ref.IsPath() && io::D4IsCascPath(ref.path) && io::D4IsMetaTexture(file.bytes)) {
+        std::optional<std::vector<u8>> bundle = io::D4ReadTexture(provider, ref.path, file.bytes);
+        if (!bundle)
+            return std::nullopt;
+        file.bytes = std::move(*bundle);
+    }
+#endif
     if (file.extension.empty()) {
         file.extension = renderer::model::SniffTextureExtension(file.bytes);
     }
@@ -80,6 +95,14 @@ std::optional<TextureFile> ReadTextureFile(io::IContentProvider& provider, const
 
 TextureDecode DecodeTexture(std::span<const u8> bytes, std::string_view extension) {
     TextureDecode decode;
+#if WDX_ENABLE_D4
+    if (io::D4UnbundleTexture(bytes)) {
+        decode.texture = io::D4DecodeTexture(bytes);
+        if (!decode.texture)
+            decode.problem = "the Diablo IV texture did not decode";
+        return decode;
+    }
+#endif
     const std::string lowered = export_text::Lower(std::string(extension));
     try {
         decode.texture = renderer::model::DispatchTextureParser(

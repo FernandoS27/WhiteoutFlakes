@@ -93,6 +93,8 @@ public:
     /// StarCraft II / Heroes: which `.m3a` a model wants is in the GameData
     /// catalog, ~5,700 CASC reads.
     void PrewarmSc2CatalogAsync();
+    /// Diablo IV: the CoreTOC and reader every spawn reads first, 0.5-0.9 s.
+    void PrewarmD4GameAsync();
 
 private:
     void AdoptNearbyWowKeys(const std::filesystem::path& modelPath);
@@ -114,6 +116,7 @@ private:
     /// prewarm on every model opened.
     bool wowTablesPrewarmed_ = false;
     bool sc2CatalogPrewarmed_ = false;
+    bool d4GamePrewarmed_ = false;
 };
 
 } // namespace whiteout::flakes

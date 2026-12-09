@@ -5,6 +5,11 @@
 
 #include "whiteout/flakes/content_provider.h"
 
+#if WDX_ENABLE_D4
+#include "io/d4/d4_paths.h"
+#include "io/d4/d4_texture.h"
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -168,8 +173,16 @@ void TextureThumbnailCache::Decode(Entry& entry) {
     if (ext.empty())
         ext = renderer::model::SniffTextureExtension(*bytes);
 
-    auto decoded = renderer::model::DispatchTextureParser(
-        ext, [&](auto& parser) { return parser.parse(*bytes); });
+    std::optional<whiteout::textures::Texture> decoded;
+#if WDX_ENABLE_D4
+    // A Diablo IV `.tex` only describes the texture: its mips are in two more
+    // files, read as the viewer's texture pump reads them.
+    if (io::D4IsCascPath(archivePath) && io::D4IsMetaTexture(*bytes)) {
+        if (auto bundle = io::D4ReadTexture(*provider_, archivePath, *bytes))
+            decoded = io::D4DecodeTexture(*bundle);
+    } else
+#endif
+        decoded = renderer::model::DispatchTextureParser(ext, [&](auto& parser) { return parser.parse(*bytes); });
     if (!decoded) {
         info.error = ext.empty() ? "unrecognised image format"
                                  : ("no parser for '" + ext + "' files");

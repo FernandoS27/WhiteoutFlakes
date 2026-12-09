@@ -405,6 +405,19 @@ TEST_CASE("The draw trace takes a camera pitch and target height", "[viewer][cli
     CHECK(set.cameraTargetZ == 240.0f);
 }
 
+TEST_CASE("The draw trace dyes a Diablo IV actor", "[viewer][cli]") {
+    const ParseResult dyed = Parse(std::vector<std::string>{"barM_stor166_TRS.app", "--d4-dye", "Purple"});
+    REQUIRE_FALSE(dyed.exitCode.has_value());
+    CHECK(dyed.options.drawTraceOptions.anim.d4Dye == "Purple");
+}
+
+TEST_CASE("The draw trace dresses a Diablo IV player", "[viewer][cli]") {
+    const ParseResult dressed =
+        Parse(std::vector<std::string>{"barbarianM.acr", "--d4-outfit", "tier:0,dye:Purple,sheathed"});
+    REQUIRE_FALSE(dressed.exitCode.has_value());
+    CHECK(dressed.options.drawTraceOptions.anim.d4Outfit == "tier:0,dye:Purple,sheathed");
+}
+
 TEST_CASE("The draw trace dresses a Diablo II Resurrected unit", "[viewer][cli]") {
     const ParseResult dressed = Parse(std::vector<std::string>{
         "data/hd/character/player/barbarian.json", "--d2r-part", "*=hvy", "--d2r-part", "rhand=none",

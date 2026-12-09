@@ -147,6 +147,10 @@ option(WDX_ENABLE_D3 "Enable Diablo III actor loading" ON)
 # parser are WhiteoutLib's, so this gates our own sources alone.
 option(WDX_ENABLE_D2R "Enable Diablo II Resurrected loading" ON)
 
+# Diablo IV, on the same terms: the SNO reader and the `.tex` parser are
+# WhiteoutLib's (sno/d4, textures/tex), so this gates our own sources alone.
+option(WDX_ENABLE_D4 "Enable Diablo IV loading" ON)
+
 # Rigid-body physics, driven by Snowball — the re-implementation of Blizzard's
 # Domino engine, vendored under src/renderer/physics/snowball. Both games that
 # ship Domino data are covered: WoW's `.m2` cloth and tassels (`.phys`/PFDC) and
@@ -546,6 +550,26 @@ set(SHADER_ENTRIES
     "d2r_fx.slang|psD2rFxDecal|fragment|kD2rFxDecalPS"
     # And a Liquid renderer (Diablo_Liquid): blood, lit, on quads or meshes.
     "d2r_fx.slang|psD2rFxLiquid|fragment|kD2rFxLiquidPS"
+    # Diablo IV's opaque standard family over the game's maps (route A), with
+    # the G-buffer twin an opaque draw writes for GTAO.
+    "d4_standard.slang|vsD4Standard|vertex|kD4StandardVS"
+    "d4_standard.slang|vsD4StandardSkinned|vertex|kD4StandardSkinnedVS"
+    "d4_standard.slang|psD4Standard|fragment|kD4StandardPS"
+    "d4_standard.slang|psD4StandardMrt|fragment|kD4StandardMrtPS"
+    "d4_standard.slang|psD4ShadowCaster|fragment|kD4ShadowCasterPS"
+    # Its layered family, over d4_standard's vertex stage and lighting.
+    "d4_layered.slang|psD4Layered|fragment|kD4LayeredPS|d4"
+    "d4_layered.slang|psD4LayeredMrt|fragment|kD4LayeredMrtPS|d4"
+    # Its VFX family on meshes, unlit and blended by its pass.
+    "d4_vfx.slang|vsD4Vfx|vertex|kD4VfxVS|d4"
+    "d4_vfx.slang|vsD4VfxSkinned|vertex|kD4VfxSkinnedVS|d4"
+    "d4_vfx.slang|psD4Vfx|fragment|kD4VfxPS|d4"
+    # Its particles, through their own program over the VFX family's maps.
+    "d4_vfx_particle.slang|vsD4Particle|vertex|kD4ParticleVS|d4"
+    "d4_vfx_particle.slang|psD4Particle|fragment|kD4ParticlePS|d4"
+    # Its trails and ropes, off the particle stream.
+    "d4_vfx_particle.slang|vsD4Trail|vertex|kD4TrailVS|d4"
+    "d4_vfx_particle.slang|psD4Trail|fragment|kD4TrailPS|d4"
     # D3 particles. `Billboard.fx` / `ps_legacy` is a four-stage fixed-function
     # chain with a UV transform per stage; the SD program has one texture and no
     # chain at all. See D3_PARTICLE_DESIGN.md §8.
@@ -559,6 +583,9 @@ set(SHADER_ENTRIES
     # Diablo II Resurrected's display transform (its SDR table), the Diablo2r frame's.
     "d2r_tonemap.slang|vsD2rTonemap|vertex|kD2rTonemapVS"
     "d2r_tonemap.slang|psD2rTonemap|fragment|kD2rTonemapPS"
+    # Diablo IV's display transform (its SDR table), the Diablo4 frame's.
+    "d4_tonemap.slang|vsD4Tonemap|vertex|kD4TonemapVS"
+    "d4_tonemap.slang|psD4Tonemap|fragment|kD4TonemapPS"
     # Its SMAA (the Anti Aliasing setting), on the scene before bloom.
     "d2r_smaa.slang|vsD2rSmaa|vertex|kD2rSmaaVS"
     "d2r_smaa.slang|psD2rSmaaVelocity|fragment|kD2rSmaaVelocityPS"
@@ -650,6 +677,9 @@ foreach(entry IN LISTS SHADER_ENTRIES)
         elseif(flag_set STREQUAL "wmo")
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/wmo_uber.slang")
+        elseif(flag_set STREQUAL "d4")
+            # Diablo IV's families import d4_standard.slang; its particles d4_vfx.slang too.
+            list(APPEND entry_deps "${SHADER_SRC_DIR}/d4_standard.slang" "${SHADER_SRC_DIR}/d4_vfx.slang")
         elseif(flag_set STREQUAL "stages")
             # A register number each stage holds its own resource at
             # (d2r_standard's vertex and pixel t11).
@@ -1642,6 +1672,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/profiles/wc3/wc3_lighting_frame.cpp
     src/renderer/profiles/wc3/wc3_debug_programs.cpp
     src/renderer/core/mesh_overlay.cpp
+    src/renderer/core/d4_display.cpp
     src/renderer/core/weight_slots.cpp
     src/renderer/animation/live_skin.cpp
     src/renderer/mesh_overlay/mesh_overlay_renderer.cpp
@@ -1756,6 +1787,8 @@ add_library(WhiteoutFlakesLib STATIC
     # The CASC / MPQ sources compile to nothing when their backend is off.
     src/io/storage/storage_paths.cpp
     src/io/storage/install_locator.cpp
+    # Diablo IV's storage names; the browser classifies by them whatever is enabled.
+    src/io/d4/d4_paths.cpp
     src/io/storage/casc_registry.cpp
     src/io/storage/casc_source.cpp
     src/io/storage/mpq_source.cpp
@@ -1909,6 +1942,41 @@ if(WDX_ENABLE_D2R)
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_D2R=1)
     message(STATUS "WhiteoutFlakes: Diablo II Resurrected loading ENABLED")
+endif()
+
+# Diablo IV, opt-in on the same terms.
+if(WDX_ENABLE_D4)
+    target_sources(WhiteoutFlakesLib PRIVATE
+        src/io/d4/d4_animation.cpp
+        src/io/d4/d4_asset_cache.cpp
+        src/io/d4/d4_effect_resolver.cpp
+        src/io/d4/d4_model_adapter.cpp
+        src/io/d4/d4_particle_adapter.cpp
+        src/io/d4/d4_player.cpp
+        src/io/d4/d4_texture.cpp
+        src/io/d4/d4_wem_export.cpp
+        src/io/d4/d4_wem_maps.cpp
+        src/renderer/effects/d4_actor_effects.cpp
+        src/renderer/effects/d4_effect_light.cpp
+        src/renderer/effects/d4_effect_player.cpp
+        src/renderer/particle/d4/d4_emit_shape.cpp
+        src/renderer/particle/d4/d4_emitter.cpp
+        src/renderer/particle/d4/d4_facing.cpp
+        src/renderer/particle/d4/d4_motion.cpp
+        src/renderer/particle/d4/d4_path.cpp
+        src/renderer/particle/d4/d4_quad_build.cpp
+        src/renderer/particle/d4/d4_rope.cpp
+        src/renderer/particle/d4/d4_tex_anim.cpp
+        src/renderer/particle/d4/d4_trail.cpp
+        src/renderer/profiles/diablo4/d4_actor_appearance.cpp
+        src/renderer/profiles/diablo4/d4_light_rig.cpp
+        src/renderer/profiles/diablo4/d4_material_block.cpp
+        src/renderer/profiles/diablo4/d4_particle_shading.cpp
+        src/renderer/profiles/diablo4/d4_standard_shading.cpp
+        src/renderer/profiles/diablo4/d4_surface_table.cpp
+    )
+    target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_D4=1)
+    message(STATUS "WhiteoutFlakes: Diablo IV loading ENABLED")
 endif()
 
 # ---- Snowball rigid-body physics -----------------------------------------
@@ -3077,6 +3145,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/ribbon_kit.cpp
     tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
     tools/editor/ui/workspaces/preview/d2r_parts_popup.cpp
+    tools/editor/ui/workspaces/preview/d4_wardrobe_popup.cpp
     tools/editor/ui/workspaces/preview/preview_workspace.cpp
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
@@ -3372,6 +3441,12 @@ if(WDX_ENABLE_D3)
 endif()
 if(WDX_ENABLE_D2R)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/d2r_parts.cpp)
+endif()
+if(WDX_ENABLE_D4)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+        tools/editor/features/d4_actor.cpp
+        tools/editor/features/d4_wardrobe.cpp
+        tools/editor/features/d4_outfit_presets.cpp)
 endif()
 # The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
 # down and linked into the viewer alone.

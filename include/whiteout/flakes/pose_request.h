@@ -119,6 +119,15 @@ enum class TransitionStyle : u8 {
     Snapshot = 2,
 };
 
+/// @brief How an incoming play's weight follows a switch's progress. Diablo
+///        IV's `eBlendCurve`; every other format ramps linearly.
+enum class BlendCurve : u8 {
+    Linear = 0,
+    QuadraticInOut = 1,
+    CubicInOut = 2,
+    ExponentialInOut = 3,
+};
+
 /// @brief A switch the format times by both of its ends.
 struct SequencePairBlend {
     i32 from = 0;
@@ -175,6 +184,16 @@ struct TransitionPolicy {
             if (p.from == from && p.to == to)
                 return p.ms;
         return BlendInFor(to);
+    }
+
+    /// @brief The shape of an incoming play's ramp, indexed like the sequence
+    ///        table; a missing entry is linear.
+    std::vector<BlendCurve> sequenceBlendCurve;
+
+    BlendCurve CurveFor(i32 sequence) const {
+        return sequence >= 0 && static_cast<usize>(sequence) < sequenceBlendCurve.size()
+                   ? sequenceBlendCurve[static_cast<usize>(sequence)]
+                   : BlendCurve::Linear;
     }
 };
 

@@ -29,6 +29,11 @@ constexpr bool kD2r = true;
 #else
 constexpr bool kD2r = false;
 #endif
+#if WDX_ENABLE_D4
+constexpr bool kD4 = true;
+#else
+constexpr bool kD4 = false;
+#endif
 
 constexpr std::string_view kWc3Group = "Warcraft III Model";
 constexpr std::string_view kEffectGroup = "PKB Effect";
@@ -37,6 +42,7 @@ constexpr std::string_view kForeignGroup = "Other Blizzard model";
 constexpr std::string_view kD3Group = "Diablo III model";
 constexpr std::string_view kD2rGroup = "Diablo II Resurrected model";
 constexpr std::string_view kD2rEffectGroup = "Diablo II Resurrected effect";
+constexpr std::string_view kD4Group = "Diablo IV model";
 
 // Order is the order the extensions appear in "All supported".
 constexpr std::array kFormats = {
@@ -62,7 +68,19 @@ constexpr std::array kFormats = {
     ModelFormat{".json", ModelKind::ForeignModel, ProductId::D2r, kD2rGroup, "WDX_ENABLE_D2R", kD2r, false},
     // Its effects: PopcornFX bakes, as `.pkb` is, opened alone the same way.
     ModelFormat{".particles", ModelKind::Effect, ProductId::D2r, kD2rEffectGroup, "WDX_ENABLE_D2R", kD2r},
+    // Diablo IV's actors and appearances, under Diablo III's extensions, and
+    // its animations, each on its own appearance. Only its storage names them
+    // (`base:`), so the dialogs leave them out.
+    ModelFormat{".acr", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
+    ModelFormat{".app", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
+    ModelFormat{".ani", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
 };
+
+// Diablo IV's storage roots every name at `base:` and no other game's does.
+bool IsD4StoragePath(std::string_view path) {
+    constexpr std::string_view kRoot = "base:";
+    return path.size() >= kRoot.size() && tools::EqualsIgnoreCase(path.substr(0, kRoot.size()), kRoot);
+}
 
 } // namespace
 
@@ -72,10 +90,18 @@ std::span<const ModelFormat> ModelFormats() {
 
 const ModelFormat* FindModelFormat(const std::filesystem::path& path) {
     const std::string ext = io::PathToUtf8(path.extension());
-    for (const ModelFormat& f : kFormats)
-        if (tools::EqualsIgnoreCase(ext, f.extension))
+    // An extension two games share is the game whose storage names the path.
+    const bool d4 = IsD4StoragePath(io::PathToUtf8(path));
+    const ModelFormat* any = nullptr;
+    for (const ModelFormat& f : kFormats) {
+        if (!tools::EqualsIgnoreCase(ext, f.extension))
+            continue;
+        if ((f.game == ProductId::D4) == d4)
             return &f;
-    return nullptr;
+        if (!any)
+            any = &f;
+    }
+    return any;
 }
 
 std::vector<FileFilter> OpenDialogFilters() {

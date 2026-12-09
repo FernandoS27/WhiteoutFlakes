@@ -23,6 +23,10 @@
 #include "io/d2r/d2r_model_adapter.h"
 #include "io/d2r/d2r_wem_export.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_model_adapter.h"
+#include "io/d4/d4_wem_export.h"
+#endif
 #if WDX_ENABLE_D3
 #include <whiteout/models/wem/d3_converter.h>
 #include "io/d3/d3_asset_provider.h"
@@ -459,6 +463,11 @@ bool CanExportModelToWem(const renderer::model::IModelSource& source) {
     if (dynamic_cast<const D2rModelAdapter*>(&source))
         return true;
 #endif
+#if WDX_ENABLE_D4
+    // A `.prt` opened alone draws only its particles, which do not export.
+    if (const auto* d4 = dynamic_cast<const D4ModelAdapter*>(&source))
+        return !d4->PlaysParticlesAlone();
+#endif
     return false;
 }
 
@@ -669,6 +678,23 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         wem::Document document;
         if (!ExportD2rToWem(*d2r, document, result.diagnostics)) {
             result.error = "the Diablo II Resurrected model did not convert";
+            return result;
+        }
+        result.document = std::move(document);
+        finish(result);
+        return result;
+    }
+#endif
+
+#if WDX_ENABLE_D4
+    // From the adapter, as D2R's: the drawn pieces, the dyes and the poses
+    // (d4_wem_export.h). The ORMs and dyed albedos it composes are media.
+    if (auto* d4 = dynamic_cast<D4ModelAdapter*>(&source)) {
+        result.formatId = "d4";
+        wem::Document document;
+        if (!ExportD4ToWem(*d4, provider, document, result.diagnostics,
+                           options.composedMedia ? &result.media : nullptr)) {
+            result.error = "the Diablo IV model did not convert";
             return result;
         }
         result.document = std::move(document);

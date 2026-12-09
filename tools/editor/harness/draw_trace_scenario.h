@@ -55,6 +55,14 @@ void DressD2rUnit(renderer::RenderService& renderer, const cli::AnimScenario& an
 void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim,
                    const std::filesystem::path& model);
 
+/// Put a Diablo IV player, mount or NPC in its `--d4-outfit` (D4PlayerDesc::
+/// Parse's words) BEFORE the spawn: what it wears is what it is assembled from.
+void DressD4Player(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                   const std::filesystem::path& model);
+
+/// Dye every spawned Diablo IV actor with `--d4-dye`, before the settle.
+void ApplyD4Dye(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim);
+
 /// Turn a world map object's doodad sets on, before the settle. A no-op
 /// without `--wmo-doodad-sets` or `.m2` support compiled out.
 void ApplyWmoDoodadSets(renderer::RenderService& renderer, Actors spawned,

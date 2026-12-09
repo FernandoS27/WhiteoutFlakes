@@ -14,6 +14,7 @@ struct M3WorldVertex;
 namespace whiteout::flakes::renderer::particle {
 
 struct D3VertexStream;
+struct D4ParticleVertex;
 
 /// What a builder needs besides the emitter. Particles take their fog in the
 /// shader (`bls::DrawFogMode`), never here.
@@ -47,6 +48,11 @@ struct BuildGeometryInput {
     ///        (SC2_RENDER_PLAN.md D1). Null builds `renderer::Vertex` quads,
     ///        which is what the BLS fallback draws.
     std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>* sc2 = nullptr;
+
+    /// @brief Where a Diablo IV emitter with its particle program writes its
+    ///        quads INSTEAD of @p out (d4_vfx_particle.slang's vertex). Null
+    ///        builds `renderer::Vertex` quads for the shared program.
+    std::vector<D4ParticleVertex>* d4 = nullptr;
 };
 
 /// Where the Warcraft III build draws @p p: a model-space emitter's particle

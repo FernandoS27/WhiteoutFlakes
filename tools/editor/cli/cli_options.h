@@ -103,6 +103,11 @@ struct AnimScenario {
     std::vector<std::pair<i32, std::string>> d2rItems;
     /// The weapon class a unit's states play for (`1hs`); empty for its own.
     std::string d2rWeaponClass;
+    /// A Diablo IV actor's dye, by the install's Dye name (`Purple`).
+    std::string d4Dye;
+    /// A Diablo IV player's, mount's or NPC's outfit: D4PlayerDesc::Parse's
+    /// words (`tier:3,sheathed`).
+    std::string d4Outfit;
     /// A world map object's doodad sets to turn on besides set 0.
     std::vector<u16> wmoDoodadSets;
     /// Print the skinning plumbing and a per-frame pose hash. A frozen palette

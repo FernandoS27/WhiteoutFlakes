@@ -133,6 +133,22 @@ struct D3VertexStream {
     }
 };
 
+/// @brief A Diablo IV particle's vertex for its own program
+///        (d4_vfx_particle.slang): the game's 116-byte vertex
+///        (`sParticleBillboardGenerateVertexData`) with its quad expanded,
+///        which the game's vertex program does and the build does here.
+struct D4ParticleVertex {
+    Vector3f position; ///< world, in renderer units
+    Vector3f normal;   ///< the quad's
+    Vector4f color;    ///< COLOR0: the colour's bytes and the alpha's, over 255
+    /// One UV set a map, as the vertex's halves read: (distortion, noise 1),
+    /// (noise 2, colour), (shape, dissolve).
+    Vector4f uv[3];
+    /// TEXCOORD10: intensity, distortion, the gradient's V source, the birth random.
+    Vector4f extra;
+    f32 dissolve; ///< COLOR1.w: the auxiliary alpha's byte over 255
+};
+
 /// @brief Where one frame's particle build writes: the shared vertex stream and
 ///        its draws, and the side streams a dialect needs.
 ///
@@ -153,6 +169,9 @@ struct ParticleStreams {
     /// M3 material's own vertex, and its draw indexes this stream. Null keeps
     /// them in @ref vertices.
     std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>* sc2 = nullptr;
+    /// Diablo IV: an emitter with its particle program writes its quads here,
+    /// as an SC2 one with a surface does. Null keeps them in @ref vertices.
+    std::vector<D4ParticleVertex>* d4 = nullptr;
 };
 
 } // namespace whiteout::flakes::renderer::particle

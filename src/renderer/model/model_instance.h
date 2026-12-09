@@ -25,6 +25,11 @@
 namespace whiteout::flakes::renderer::animation {
 struct ActorEvalContext;
 }
+#if WDX_ENABLE_D4
+namespace whiteout::flakes::renderer::effects {
+class D4ActorEffects;
+}
+#endif
 
 namespace whiteout::flakes::renderer::model {
 
@@ -44,6 +49,9 @@ constexpr i32 kMaxChildModelInstances = 256;
 // those can name another `.acr`. Two deep covers every shipped chain measured
 // and stops a cycle in the data from turning into a load that never ends.
 constexpr i32 kMaxD3AttachDepth = 2;
+// Diablo IV's effect actors nest the same way (a monster's weapon has its own
+// creation effects); the same cap, for the same reason.
+constexpr i32 kMaxD4AttachDepth = 2;
 
 enum class ActorRole : u8 {
     Unit,       // top-level, app-spawned, normal scene-clock evaluation
@@ -471,6 +479,11 @@ struct Actor {
     /// id derived from that count would then alias one. Also the dedupe — two
     /// emitters naming the same `.tex` stage it once.
     std::unordered_map<i32, i32> d3ParticleTextures;
+#endif
+#if WDX_ENABLE_D4
+    /// What a Diablo IV actor's creation, clips and look play; null for any
+    /// other actor (ModelLoader binds it).
+    std::shared_ptr<effects::D4ActorEffects> d4Effects;
 #endif
 
     RenderModel& Render() {

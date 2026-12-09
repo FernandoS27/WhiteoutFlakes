@@ -70,6 +70,10 @@ inline ProductId ProductIdFromBuildProduct(std::string_view name) {
         // install's `.build.info` leaves its Product column empty); "osi" is
         // the CDN code and the build-uid.
         {"fenway", ProductId::D2r}, {"osi", ProductId::D2r},
+        // Diablo IV. "fenris" is measured (the CDN path is `tpr/fenris`, and
+        // `.build.info` leaves Product empty); the test-realm codes are assumed.
+        {"fenris", ProductId::D4},  {"fenrist", ProductId::D4},
+        {"fenrisb", ProductId::D4},
     };
     for (const Entry& e : kTable) {
         if (k == e.key)

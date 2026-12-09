@@ -60,6 +60,18 @@ TEST_CASE("Extensions resolve case-insensitively to their kind and game", "[view
         CHECK(f->game == r.game);
         CHECK(IsModelKind(r.path, r.kind));
     }
+#if WDX_ENABLE_D4
+    // Diablo IV names its actors with Diablo III's extensions, under its own
+    // root; an animation opens on its appearance.
+    for (const char* path : {"base:meta\\Actor\\fallen_shaman.acr", "BASE:meta/Appearance/sword_base01.app",
+                             "base:meta\\Animation\\fallen_shaman_walk.ani"}) {
+        INFO(path);
+        const ModelFormat* f = FindModelFormat(path);
+        REQUIRE(f != nullptr);
+        CHECK(f->kind == ModelKind::ForeignModel);
+        CHECK(f->game == ProductId::D4);
+    }
+#endif
     CHECK(FindModelFormat("readme.txt") == nullptr);
     CHECK(FindModelFormat("noextension") == nullptr);
     CHECK(FindModelFormat("anims.m3a") == nullptr);

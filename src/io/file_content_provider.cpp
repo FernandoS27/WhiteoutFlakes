@@ -24,6 +24,9 @@
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_paths.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_paths.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -132,7 +135,7 @@ struct FileContentProvider::Impl {
 
     FileResolver resolver;
 
-    std::array<GameSlot, static_cast<usize>(ProductId::D2r) + 1> games; // indexed by ProductId
+    std::array<GameSlot, static_cast<usize>(ProductId::D4) + 1> games; // indexed by ProductId
 
     // ---- Request queue (guarded by reqMu) ----
     // `pending` is the worker's input. `alive` tracks every id that has been
@@ -341,6 +344,19 @@ struct FileContentProvider::Impl {
                     EnsureStorage(false, nullptr, ProductId::D2r);
                     std::shared_lock sg(storageMu);
                     ReadStorage(req->ref.path, result, &games[static_cast<usize>(ProductId::D2r)]);
+                }
+#endif
+#if WDX_ENABLE_D4
+                // The same for Diablo IV, whose storage roots every name at `base:`.
+                if (!result.ok && other != ProductId::D4 &&
+                    active.load(std::memory_order_acquire) != ProductId::D4 && D4IsCascPath(req->ref.path)) {
+                    {
+                        std::unique_lock sg(storageMu);
+                        Configure(ProductId::D4);
+                    }
+                    EnsureStorage(false, nullptr, ProductId::D4);
+                    std::shared_lock sg(storageMu);
+                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(ProductId::D4)]);
                 }
 #endif
             }

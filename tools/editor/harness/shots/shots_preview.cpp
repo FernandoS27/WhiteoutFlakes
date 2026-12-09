@@ -7,6 +7,7 @@
 #include "app/viewer_app.h"
 #include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
+#include "features/d4_actor.h"
 #include "features/game_features.h"
 #include "features/wow_appearance.h"
 #include "ui/workspaces/preview/preview_workspace.h"
@@ -24,8 +25,8 @@ struct PreviewShots {
 
 // The Look group's Warcraft III rows, which the viewport menu held before
 // (VIEWPORT_MENU_REDESIGN.md §9.1); Diablo III's Equip, Diablo II Resurrected's
-// Parts, World of Warcraft's Customize and a world map object's doodad sets,
-// where the model has them.
+// Parts, Diablo IV's Clip, World of Warcraft's Customize and a world map
+// object's doodad sets, where the model has them.
 bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
     ViewerApp& app = host.app;
     PreviewWorkspace& workspace = static_cast<PreviewWorkspace&>(host.Module(Workspace::Preview));
@@ -42,6 +43,16 @@ bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
         workspace.shotPopup_ = "##d2rparts";
         const D2rParts* d2r = app.Features().D2r();
         return d2r && !d2r->Slots().empty();
+    }
+    if (panel == "d4-equip") {
+        workspace.shotPopup_ = "##d4equip";
+        D4Wardrobe* d4 = app.Features().D4Outfit();
+        return d4 && (!d4->Slots().empty() || d4->NpcLookCount() >= 2);
+    }
+    if (panel == "d4-clip") {
+        workspace.shotPopup_ = "##d4clip";
+        const D4Actor* d4 = app.Features().D4();
+        return d4 && d4->Animation();
     }
     if (panel == "wow-customize") {
         workspace.shotPopup_ = "##customize";
@@ -85,6 +96,21 @@ constexpr ShotInstance kRows[] = {
      .name = "d2r-parts",
      .args = "--ui-shot-width 1600 --ui-shot-scene",
      .model = "data/hd/character/enemy/fallen1.json"},
+
+    // A Diablo IV player's Equip: the Barbarian bare, from the install's storage.
+    {.name = "d4-equip",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "base:meta\\Actor\\barbarianM.acr"},
+
+    // A Diablo IV clip's Clip: the Fallen Shaman's knockback alone, opened as a
+    // bare `.ani`, whose permutations are its variants; in both interfaces.
+    {.name = "d4-clip",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "base:meta\\Animation\\fallen_shaman_knockback.ani"},
+    {.id = "d4-clip-light",
+     .name = "d4-clip",
+     .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-interface light",
+     .model = "base:meta\\Animation\\fallen_shaman_knockback.ani"},
 
     // World of Warcraft's, from the install's storage through the settings' listfile:
     // a character's Customize, and an inn with two doodad sets or more.

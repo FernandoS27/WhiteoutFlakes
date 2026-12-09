@@ -1,6 +1,7 @@
 #include "io/storage_browser.h"
 
 #include "io/d2r/d2r_paths.h"
+#include "io/d4/d4_paths.h"
 #include "io/product_detect.h"
 #include "io/progress.h"
 #include "io/storage/storage_paths.h"
@@ -118,6 +119,28 @@ bool IsD2rUnitPath(std::string_view path) {
            (cls == "enemy" || cls == "npc" || cls == "player");
 }
 
+// Diablo IV's tier folder (`meta`, `payload`, `paylow`, `paymed`, `child`) and
+// group folder, from `base:<tier>\<Group>\<name>` or the same with the root
+// dropped for display; empty when the path is not shaped so.
+struct D4Folders {
+    std::string tier, group;
+};
+D4Folders D4FoldersOf(std::string_view path) {
+    if (D4IsCascPath(path))
+        path.remove_prefix(kD4CascRoot.size());
+    const auto tierEnd = path.find_first_of("/\\");
+    if (tierEnd == std::string_view::npos)
+        return {};
+    const std::string tier = ToLower(std::string(path.substr(0, tierEnd)));
+    if (tier != "meta" && tier != "payload" && tier != "paylow" && tier != "paymed" && tier != "child")
+        return {};
+    const std::string_view rest = path.substr(tierEnd + 1);
+    const auto groupEnd = rest.find_first_of("/\\");
+    if (groupEnd == std::string_view::npos)
+        return {};
+    return {tier, ToLower(std::string(rest.substr(0, groupEnd)))};
+}
+
 } // namespace
 
 BrowseType BrowseTypeOfFile(std::string_view fileName) {
@@ -141,8 +164,22 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
         return BrowseType::M3;
     // Both halves of a Diablo III drawable: the `.acr` is what a host names,
     // the `.app` is what actually holds geometry and is worth opening alone.
-    if (ext == "acr" || ext == "app")
-        return BrowseType::Actor;
+    // Diablo IV's are the same, in the meta tier: the other tiers hold the same
+    // names again as bulk data.
+    if (ext == "acr" || ext == "app") {
+        const D4Folders d4 = D4FoldersOf(fileName);
+        return d4.tier.empty() || d4.tier == "meta" ? BrowseType::Actor : BrowseType::None;
+    }
+    // A Diablo IV particle system opens alone. Diablo III's `.prt` is named
+    // by id and has no tier, so it stays out.
+    if (ext == "prt")
+        return D4FoldersOf(fileName).tier == "meta" ? BrowseType::Actor : BrowseType::None;
+    // Diablo IV's textures, by their meta file. Diablo III's `.tex` is named by
+    // id, and is not browsed.
+    if (ext == "tex") {
+        const D4Folders d4 = D4FoldersOf(fileName);
+        return d4.tier == "meta" && d4.group == "texture" ? BrowseType::Textures : BrowseType::None;
+    }
     // The image containers Blizzard actually ships, and the ones the texture
     // parsers dispatch on. `.png` / `.tif` are deliberately absent: nothing in
     // a shipped archive is one, so listing them would only ever surface a
@@ -179,6 +216,8 @@ BrowseType BrowseTypesFor(ProductId game) {
         return BrowseType::Actor | BrowseType::Textures;
     case ProductId::D2r:
         return BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures;
+    case ProductId::D4:
+        return BrowseType::Actor | BrowseType::Textures;
     default:
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
@@ -304,10 +343,13 @@ namespace {
 // treat ':' as a folder separator like '\', so each overlay browses as a
 // top-level folder ("_de.w3mod\units\...") instead of being flattened away.
 // Flattening them would collapse three different files into one entry.
-// Diablo II Resurrected's `data:` root drops too: every name carries it.
+// Diablo II Resurrected's `data:` root drops too: every name carries it, and so
+// does Diablo IV's `base:`.
 std::string CascToDisplay(std::string_view archivePath, ProductId product) {
     if (product == ProductId::D2r && archivePath.starts_with(kD2rCascRoot))
         archivePath.remove_prefix(kD2rCascRoot.size());
+    if (product == ProductId::D4 && D4IsCascPath(archivePath))
+        archivePath.remove_prefix(kD4CascRoot.size());
     std::string p(StripWc3ModRoot(archivePath));
     for (char& c : p)
         if (c == ':' || c == '/')

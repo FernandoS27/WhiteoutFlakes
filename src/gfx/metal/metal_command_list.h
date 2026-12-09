@@ -96,7 +96,7 @@ private:
     };
 
     std::array<PendingCb, 2 * kStageBindingShift> pendingCBs_{};
-    std::array<PendingSrv, 2 * kStageBindingShift> pendingSRVs_{};
+    std::array<PendingSrv, 2 * kStageBindingShift + kPsHighSrvCount> pendingSRVs_{};
     std::array<PendingSmp, 2 * kStageBindingShift> pendingSamplers_{};
 
     // VS storage buffers at t16 and up (the HD bones, the mesh overlay's

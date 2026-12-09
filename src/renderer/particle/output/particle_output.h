@@ -75,12 +75,15 @@ struct ChildModelEvent {
         /// emitter, not an actor. Placed by its Transform events while it
         /// follows its owner, ended by a Death carrying @ref stopType.
         D3System,
+        /// A Diablo IV mesh particle (`eType` 1, 3 and 9): an actor or an
+        /// appearance, by SNO id in @ref snoActor.
+        D4Actor,
     };
     Route route = Route::Pe1Template;
     /// The two path routes: the model `pathIndex` picked. Empty when the
     /// emitter names none, which spawns nothing.
     std::string path;
-    /// `Route::D3Actor` only.
+    /// `Route::D3Actor` and `Route::D4Actor` only.
     i32 snoActor = -1;
     /// `Route::D3System` only: the `.prt`, whether it stays where it spawned
     /// (trigger type 25), and its mode-1 driver t.

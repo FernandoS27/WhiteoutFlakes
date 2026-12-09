@@ -188,7 +188,15 @@ std::string StripExtension(std::string_view path) {
 }
 
 std::string GetLowerExtension(std::string_view relPath) {
-    std::string ext = fs::path(relPath).extension().string();
+    // By hand, not fs::path: on Windows `base:coretoc.dat` is the file `base`
+    // with a data stream, which has no extension. A storage root's colon ends
+    // a name as a separator does.
+    const auto cut = relPath.find_last_of("/\\:");
+    const std::string_view name = cut == std::string_view::npos ? relPath : relPath.substr(cut + 1);
+    const auto dot = name.rfind('.');
+    if (dot == std::string_view::npos || dot == 0 || name == "..")
+        return {};
+    std::string ext(name.substr(dot));
     for (auto& c : ext)
         c = Lower(c);
     return ext;

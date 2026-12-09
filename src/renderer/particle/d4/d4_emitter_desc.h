@@ -1,0 +1,180 @@
+#pragma once
+
+// ============================================================================
+// A Diablo IV `ParticleDefinition`, as the runtime reads it: its paths by the
+// channel the game evaluates them as, and the capability mask
+// `ParticleSystem_Init` (0x1407D7150) derives from their ranges. Built by
+// io/d4/d4_particle_adapter. See D4_SUPPORT_PLAN.md §9 (P6).
+// ============================================================================
+
+#include "renderer/particle/d4/d4_path.h"
+#include "renderer/particle/output/particle_material.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace whiteout::flakes::renderer::particle::d4 {
+
+/// `EmitterParams` kinds, as `ParticleSystem_BuildEmitterParams` numbers them.
+enum class ShapeKind : u8 { Point = 0, SphericalCap = 1, Cylinder = 2, SubObject = 3, Box = 4 };
+
+struct EmitShape {
+    ShapeKind kind = ShapeKind::Point;
+    i32 facing = 0; ///< 0 +Z, 1 +X, 2 +Y, 3 -Z, 4 -X, 5 -Y
+    bool even = false;
+    bool edgeWidthEnabled = false;
+    bool outerEdge = false;
+    Path cone, radius, wedge, edgeWidth, height, extents;
+};
+
+/// The capability bits at sys+20.
+enum : u32 {
+    kCapCylinder = 0x1,
+    kCapSphere = 0x2,
+    kCapWorld = 0x4,
+    kCapRelative = 0x8,
+    kCapOrientation = 0x10,
+    kCapNoise = 0x20,
+    kCapAxis = 0x40,
+    kCapAxis2 = 0x80,
+    kCapRoll = 0x100,
+    kCapScaleClamp = 0x1000,
+    kCapCameraOffset = 0x200000,
+    kCapNormalVelocity = 0x400000,
+};
+
+/// One `ptFrame` entry: a frame's rectangle in its texture.
+struct TexFrame {
+    f32 u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+};
+
+enum class TexAnimKind : u8 { None, Scale, FrameByFrame, FrameByFrameCurve, Translation, TranslationCurve };
+
+/// The textures a particle animates: the game's UV sets stop at nine.
+constexpr usize kMaxTexAnims = 9;
+
+/// A material texture and its first `ptTexAnim` layer, the one the game runs.
+struct TexAnim {
+    i32 slot = -1; ///< `eShaderTex`
+    TexAnimKind kind = TexAnimKind::None;
+    /// The entry names a texture; without one its state is never made.
+    bool bound = true;
+    f32 uScale = 1.0f, vScale = 1.0f;
+    // `FrameAnim`, layer+24.
+    i32 playbackMode = 0; ///< 0 once, 2 loop
+    f32 rateLo = 0.0f, rateSpan = 0.0f;
+    u32 startMin = 0, startSpan = 0;
+    u32 randomSeed = 0;
+    f32 delayLo = 0.0f, delaySpan = 0.0f;
+    bool overLife = false;
+    bool scaleUVsToFrame = false;
+    Path framesOverTime; ///< FrameByFrameCurve
+    f32 durationLo = 0.0f, durationSpan = 0.0f;
+    // Translation and TranslationCurve: a scroll, and Translation's turn about
+    // `pivot`. Flags: 1, 2, 0x10 a random U, V, turn start, 0x20, 0x40, 0x80
+    // its seed mixed with the particle's; 4 the absolute clock; 0x100, 0x200
+    // the U, V scale rounded.
+    u32 animFlags = 0;
+    f32 uInitial = 0.0f, vInitial = 0.0f, turnInitial = 0.0f;
+    u32 uSeed = 0, vSeed = 0, turnSeed = 0;
+    f32 uSpeedLo = 0.0f, uSpeedSpan = 0.0f, vSpeedLo = 0.0f, vSpeedSpan = 0.0f;
+    f32 turnSpeedLo = 0.0f, turnSpeedSpan = 0.0f;
+    Scalar uSpeedScalar, vSpeedScalar, uScaleScalar, vScaleScalar;
+    i32 pin = 0;            ///< `ePinTranslation`: 0 clamp to [0, 1], 1 wrap there, 2 wrap in [-16, 16], 3 a tile
+    i32 order = 0; ///< `eOrderOperation`: 0 turns before the scroll, else after
+    Vector2f pivot{0.0f, 0.0f};
+    Path pathU, pathV; ///< TranslationCurve
+    // The texture: its size (u16 in the file) and frames.
+    u32 width = 0, height = 0;
+    std::vector<TexFrame> frames;
+};
+
+/// A `VectorFieldDefinition`'s grid: its samples, x fastest.
+struct VectorFieldGrid {
+    i32 dimX = 1, dimY = 1, dimZ = 1;
+    std::vector<Vector3f> samples;
+};
+
+struct EmitterDesc {
+    i32 snoId = -1;
+    std::string name;
+    i32 type = 0;
+    u32 flags = 0, flagsEx = 0, flagsEx2 = 0;
+    f32 duration = 0.0f, outroDuration = 0.0f, prepump = 0.0f;
+    i32 uvFlipping = 0;
+    i32 facing = 0;
+    i32 secondaryFacing = 20;
+    f32 blendPercentage = 1.0f;
+    i32 alignment = 0;
+    Vector3f alignmentOffset{0, 0, 0};
+    u32 minSize = 0, maxSize = 0;
+    f32 explosionFriction = 0.0f;
+    f32 boundingRadius = 0.0f;
+    EmitShape shape;
+
+    // System paths, against the system's clock.
+    Path systemScale, systemCount, systemBurst, systemAlpha, systemAlphaAux;
+    Path spawnRate, speedSpawnRate, speedDurationFactor, speedFraction;
+    Path noiseFrequency, noiseSmoothness, noiseAmplitude, noiseRange;
+    // Birth.
+    Path particleDuration, initialScale, spread, sourceVelocity, worldVelocity, normalVelocity;
+    // Per particle, against its life.
+    Path color, intensity, alpha, alphaAux, distortion, extra6, scale, axisScale;
+    Path angularPosition, angularVelocity;
+    Path orientVelocity, orientVelocity2, orientPosition, orientPosition2, orientAxis, orientAxis2;
+    Path cylRadialPos, cylRadialVel, cylAngleVel, cylAxis;
+    Path sphereRadialPos, sphereRadialVel;
+    Path worldPos, worldVel, worldAcc;
+    Path relPos, relVel, relAcc;
+    Path cameraOffset;
+
+    /// The vector field (`snoVectorField`) and its placement; null for none.
+    std::shared_ptr<const VectorFieldGrid> vectorField;
+    Vector3f vectorFieldDim{1, 1, 1};
+    i32 vectorFieldAddressMode = 0; ///< 0 clamp, 1 wrap, 2 border (zero outside)
+    f32 vectorFieldScrollSpeed = 0.0f;
+    Path vectorFieldMagScale, vectorFieldAxisScale, vectorFieldRotation;
+
+    /// A mesh system's model: `snoActor` (1, 3), else `snoAppearance` (9).
+    i32 meshSno = -1;
+    /// What the actor's definition gives each mesh particle: `tScaleRange`,
+    /// drawn at birth on the system stream, clamped to `tScaleLimit` (lo,
+    /// lo + span) under its dwFlagsEx 0x40; and `aabbBounds`' half extent,
+    /// which `alignmentOffset` counts in.
+    Vector2f actorScale{1.0f, 0.0f}, actorScaleLimit{0.0f, 0.0f};
+    bool actorScaleLimited = false;
+    Vector3f actorExtent{0.0f, 0.0f, 0.0f};
+
+    /// The material's textures, as `ParticleSystem_Init` lists them (sys+720).
+    std::vector<TexAnim> texAnims;
+    /// What a flipbook's life is (ctx+8): the particle's (-1), under material
+    /// flag 0x10, else the material's `flDuration`.
+    f32 texAnimLife = -1.0f;
+    /// That context's loop bit (ctx+0): material flag 0x800.
+    bool texAnimLooped = false;
+    /// The `eShaderTex` slot whose UVs the quad carries: the colour map's,
+    /// until the D4 VFX program samples each texture with its own.
+    i32 uvSlot = -1;
+    ParticleMaterialDesc material;
+
+    /// The capability mask; @ref ComputeCaps fills it once the paths are in.
+    u32 caps = 0;
+
+    bool Looped() const {
+        return (flags & 1u) != 0;
+    }
+    /// Billboards: `eType` 0, 2, 5, 6, 7. Houdini (8) is not drawn yet.
+    bool Billboards() const {
+        return type == 0 || type == 2 || type == 5 || type == 6 || type == 7;
+    }
+    /// Each particle a model: `eType` 1, 3 and 9.
+    bool Meshes() const {
+        return type == 1 || type == 3 || type == 9;
+    }
+};
+
+/// `ParticleSystem_Init`'s capability tests over @p d's paths.
+u32 ComputeCaps(const EmitterDesc& d);
+
+} // namespace whiteout::flakes::renderer::particle::d4

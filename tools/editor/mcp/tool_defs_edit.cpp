@@ -824,13 +824,17 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "Opens a model file (.mdx, .mdl, .wem, .m3, .m2, .gltf/.glb, .fbx, .obj, a Diablo II Resurrected .model) or a path inside an opened "
             "game storage in a new tab, makes it active, and enters Edit Mode. A Diablo II Resurrected unit file "
             "(data/hd/character/enemy/fallen1.json) opens the whole character, and so does a monster's name "
-            "(fallen2) while that game's storage is open. Converting to the editor's document "
-            "keeps every mesh and node as the file has them unless optimize is true. Only Warcraft III Classic, "
-            "Reforged and Generic documents are editable; others open for rendering.";
+            "(fallen2) while that game's storage is open. A Diablo IV actor, appearance or particle system opens "
+            "by its storage path (base:meta\\Actor\\barbarianM.acr, .app, .prt); outfit dresses a player as "
+            "it opens: comma-separated words, tier:<n> (one of the class's outfits, from 0), dye:<Dye> (every "
+            "worn armour piece), sheathed, look:<n> (an NPC's look), or an item's name. Converting to the "
+            "editor's document keeps every mesh and node as the file has them unless optimize is true. Only "
+            "Warcraft III Classic, Reforged and Generic documents are editable; others open for rendering.";
         t.annotations = {false, false, false, true};
         t.mutates = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "path":{"type":"string","minLength":1},
+            "outfit":{"type":"string","minLength":1},
             "optimize":{"type":"boolean","default":false}},
             "required":["path"],"additionalProperties":false})",
                       errors))
@@ -942,7 +946,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         if (SetSchema(t, R"({"type":"object","properties":{
             "query":{"type":"string","minLength":1},
             "kind":{"type":"string","enum":["texture","model","any"],"default":"any"},
-            "game":{"type":"string","enum":["wc3","wow","sc2","d3","d2r"]},
+            "game":{"type":"string","enum":["wc3","wow","sc2","d3","d2r","d4"]},
             "limit":{"type":"integer","minimum":1,"maximum":500,"default":50}},
             "required":["query"],"additionalProperties":false})",
                       errors))

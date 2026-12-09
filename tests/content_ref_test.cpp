@@ -152,6 +152,10 @@ TEST_CASE("build-product strings normalise to a ProductId") {
     // empty; its build config says `build-product = Fenway`, `build-uid = osi`.
     CHECK(io::ProductIdFromBuildProduct("Fenway") == ProductId::D2r);
     CHECK(io::ProductIdFromBuildProduct("osi") == ProductId::D2r);
+    // Diablo IV's CDN path is `tpr/fenris`; the test realms' codes are assumed.
+    CHECK(io::ProductIdFromBuildProduct("fenris") == ProductId::D4);
+    CHECK(io::ProductIdFromBuildProduct("Fenris") == ProductId::D4);
+    CHECK(io::ProductIdFromBuildProduct("fenrist") == ProductId::D4);
 }
 
 TEST_CASE("product detection is case-insensitive and fails closed") {
@@ -179,6 +183,7 @@ TEST_CASE("ProductId holds the values the C ABI emits") {
     CHECK(static_cast<int>(ProductId::Sc2) == 3);
     CHECK(static_cast<int>(ProductId::D3) == 4);
     CHECK(static_cast<int>(ProductId::D2r) == 5);
+    CHECK(static_cast<int>(ProductId::D4) == 6);
 }
 
 // ---------------------------------------------------------------------------

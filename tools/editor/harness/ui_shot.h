@@ -34,7 +34,7 @@
 // submenu), viewport-sensitivity (View's Camera Sensitivity submenu),
 // viewport-geosets (Show's Geosets submenu, geoset 0 hidden),
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
-// d3-equip, wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
+// d3-equip, d4-equip (a Diablo IV player's or NPC's), wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-print[-colour|-parts|-check] (Export for

@@ -22,6 +22,14 @@
 #if WDX_ENABLE_D2R
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_player.h"
+
+#include <whiteout/sno/core_toc.h>
+#include <whiteout/sno/d4/actor.h>
+#include <whiteout/sno/d4/game.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -93,6 +101,51 @@ void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli:
     (void)spawned;
     (void)anim;
     (void)model;
+#endif
+}
+
+void DressD4Player(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                   const std::filesystem::path& model) {
+#if WDX_ENABLE_D4
+    if (anim.d4Outfit.empty())
+        return;
+    // A storage path (`base:meta\Actor\barbarianM.acr`): the actor is its stem.
+    std::string name = io::PathToUtf8(model);
+    name = name.substr(name.find_last_of("\\/:") + 1);
+    name = name.substr(0, name.rfind('.'));
+    io::D4AssetCache& cache = renderer.Loader().D4Cache();
+    const sno::d4::Game* game = cache.Game();
+    const sno::TocEntry* e = game ? game->find(sno::SnoGroup::Actor, name) : nullptr;
+    const auto actor = e ? game->actor(e->snoId) : std::nullopt;
+    if (!actor) {
+        std::cerr << "[dtrace] --d4-outfit: no Diablo IV actor named '" << name << "'" << std::endl;
+        return;
+    }
+    std::vector<std::string> issues;
+    cache.SetOutfit(actor->snoId, io::D4PlayerDesc::Parse(*game, *actor, anim.d4Outfit, &issues));
+    for (const std::string& issue : issues)
+        std::cerr << "[dtrace] --d4-outfit: " << issue << std::endl;
+    std::cout << "[dtrace] scenario: outfit " << anim.d4Outfit << std::endl;
+#else
+    (void)renderer;
+    (void)anim;
+    (void)model;
+#endif
+}
+
+void ApplyD4Dye(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim) {
+#if WDX_ENABLE_D4
+    if (anim.d4Dye.empty())
+        return;
+    for (auto* a : spawned) {
+        const bool ok = renderer.Loader().SetD4Dye(a->handle, anim.d4Dye);
+        std::cout << "[dtrace] scenario: dye " << anim.d4Dye << (ok ? "" : " UNKNOWN (or not a D4 model)")
+                  << std::endl;
+    }
+#else
+    (void)renderer;
+    (void)spawned;
+    (void)anim;
 #endif
 }
 

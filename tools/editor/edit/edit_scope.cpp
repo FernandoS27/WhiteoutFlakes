@@ -11,6 +11,9 @@
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_model_adapter.h"
 #endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_model_adapter.h"
+#endif
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
@@ -33,6 +36,8 @@ const char* EditRefusalKey(EditRefusal refusal) {
         return "edit.refused.no_model";
     case EditRefusal::ViewOnly:
         return "edit.refused.view_only";
+    case EditRefusal::ShowOnly:
+        return "edit.refused.show_only";
     case EditRefusal::None:
         break;
     }
@@ -115,6 +120,13 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
     // rather than as "no model here", which would be the wrong reason.
     if (dynamic_cast<const io::D2rModelAdapter*>(source) != nullptr)
         return answer(EditRefusal::ViewOnly, wem::ProfileId::Count);
+#endif
+#if WDX_ENABLE_D4
+    // Diablo IV exports as D2R does (design P9); a `.prt` opened alone does
+    // not, so "view only"'s promise of an export would be false for it.
+    if (dynamic_cast<const io::D4ModelAdapter*>(source) != nullptr)
+        return answer(io::CanExportModelToWem(*source) ? EditRefusal::ViewOnly : EditRefusal::ShowOnly,
+                      wem::ProfileId::Count);
 #endif
     // An effect is not a model: `CanExportModelToWem` already says so, and
     // answering "the profile is out of scope" for a `.pkb` would be a lie about

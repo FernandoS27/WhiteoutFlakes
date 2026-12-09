@@ -268,14 +268,16 @@ public:
                     // leave the scrub, the hold and TimeMs() all pointing at
                     // the outgoing clip. The format keeps its own way of
                     // blending; only the time is the recipe's, which is why
-                    // WoW's per-sequence times are dropped. Restored
-                    // immediately, so nothing outside this frame sees it.
+                    // WoW's per-sequence times and D2R's and D4's pair times are
+                    // dropped. Restored immediately, so nothing outside this
+                    // frame sees it.
                     savedPolicy_ = hero_.animation.Playlist().Policy();
                     TransitionPolicy p = savedPolicy_;
                     p.crossFade = true;
                     p.blendInMs = step.blendMs;
                     p.blendOutMs = step.blendMs;
                     p.sequenceBlendInMs.clear();
+                    p.pairBlendInMs.clear();
                     hero_.animation.Playlist().SetTransitionPolicy(p);
                     blendThisFrame_ = true;
                     hero_.animation.SetActiveSequenceIndex(bounded);

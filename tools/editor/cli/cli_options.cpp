@@ -933,7 +933,7 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.wowWaterDetail)},
     Option{"--draw-trace-wow-area", "", "i", Group::Gates, "<row>", "AreaTable row: the units' ambient multiplier",
         ROW_INT(drawTraceOptions.wowArea)},
-    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3 | d2r: resolve SNO/ids through that install",
+    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3 | d2r | d4: resolve SNO/ids through that install",
         ROW_STRING(drawTraceOptions.game)},
     Option{"--draw-trace-distance-tol", "", "f", Group::Gates, "<units>", "compare distances with a tolerance",
         ROW_FLOAT(drawTraceOptions.distanceTol)},
@@ -1056,6 +1056,17 @@ constexpr std::array kOptions = {
         }},
     Option{"--d3-sheathed", "", "", Group::Gates, "", "sheathe the equipped weapons",
         ROW_FLAG(drawTraceOptions.anim.d3Sheathed)},
+    Option{"--d4-dye", "", "s", Group::Gates, "<name>", "dye a Diablo IV actor with the install's Dye of that name",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.drawTraceOptions.anim.d4Dye = v[0];
+            return Status{};
+        }},
+    Option{"--d4-outfit", "", "s", Group::Gates, "<words>",
+        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, dye:<Dye>, sheathed or item names, comma-separated",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            o.drawTraceOptions.anim.d4Outfit = v[0];
+            return Status{};
+        }},
     Option{"--d2r-part", "", "s", Group::Gates, "<slot>=<variant>",
         "dress a Diablo II Resurrected unit: `*` is every slot, `none` empties an attachment slot (repeatable)",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
@@ -1219,6 +1230,8 @@ std::optional<ProductId> TraceGameFromName(std::string_view name) {
         return ProductId::D3;
     if (name == "d2r")
         return ProductId::D2r;
+    if (name == "d4")
+        return ProductId::D4;
     return std::nullopt;
 }
 

@@ -37,6 +37,10 @@
 #include "renderer/profiles/diablo2r/d2r_light_rig.h"
 #include "renderer/profiles/diablo2r/d2r_standard_shading.h"
 #endif
+#if WDX_ENABLE_D4
+#include "renderer/profiles/diablo4/d4_particle_shading.h"
+#include "renderer/profiles/diablo4/d4_standard_shading.h"
+#endif
 
 #include <array>
 #include <memory>
@@ -181,6 +185,12 @@ struct RenderPipeline::Impl {
     // The frame's Antialias pass: the game's SMAA.
     std::unique_ptr<profiles::diablo2r::D2rAntialiasing> d2rAntialiasing_;
 #endif
+#if WDX_ENABLE_D4
+    // Concrete for m3Shading_'s reason: CleanupGFX calls its ReleaseGpu.
+    std::unique_ptr<profiles::diablo4::D4StandardShading> d4Shading_;
+    // A particle's own program, driven from DrawParticleEmitter as d3Particles_ is.
+    std::unique_ptr<profiles::diablo4::D4ParticleShading> d4Particles_;
+#endif
 
     // The two WC3 frames, declared. ValidateProfile runs once when they are
     // built, so a declaration that contradicts itself fails at init rather
@@ -200,6 +210,9 @@ struct RenderPipeline::Impl {
 #endif
 #if WDX_ENABLE_D2R
     std::unique_ptr<core::IRenderProfile> d2rProfile_;
+#endif
+#if WDX_ENABLE_D4
+    std::unique_ptr<core::IRenderProfile> d4Profile_;
 #endif
 
     // Interned MeshBuffer layouts. Holds no GPU objects, so it outlives
@@ -329,6 +342,10 @@ struct RenderPipeline::Impl {
     profiles::diablo2r::D2rKeyShadow frameD2rShadow_;
     bool frameD2rShadowOn_ = false;
 #endif
+#if WDX_ENABLE_D4
+    profiles::diablo4::D4KeyShadow frameD4Shadow_;
+    bool frameD4ShadowOn_ = false;
+#endif
     // A REF_ mirror's view is being rendered (RenderSc2Mirrors): its own frame,
     // which renders no mirrors, no post and nothing of the host's.
     bool mirrorPass_ = false;
@@ -441,13 +458,15 @@ struct RenderPipeline::Impl {
     bls::BlsShader* blsTonemapPs_ = nullptr;
     gfx::BufferHandle tonemapVB_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle tonemapPsCb_ = gfx::BufferHandle::Invalid;
-    // A profile's own tonemap program (sc2_tonemap.slang, d2r_tonemap.slang),
-    // built on first use for the rule it was built for.
+    // A profile's own tonemap program (sc2_tonemap.slang, d2r_tonemap.slang,
+    // d4_tonemap.slang), built on first use for the rule it was built for.
     core::TonemapRule profileTonemapRule_ = core::TonemapRule::Bls;
     gfx::ShaderHandle profileTonemapVs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle profileTonemapPs_ = gfx::ShaderHandle::Invalid;
     gfx::BufferHandle profileTonemapCb_ = gfx::BufferHandle::Invalid;
     std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> profileTonemapPSOs_;
+    // Diablo IV's display table (core/d4_display.h), one layer per blue step.
+    gfx::TextureHandle d4Clut_ = gfx::TextureHandle::Invalid;
     gfx::SamplerHandle tonemapSampler_ = gfx::SamplerHandle::Invalid;
 
     // ---- Optional frame capture (PNG / GIF export) ----

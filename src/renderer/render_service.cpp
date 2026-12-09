@@ -43,6 +43,11 @@
 
 #include <whiteout/models/m3/vertex_encoding.h>
 
+#if WDX_ENABLE_D4
+#include "io/d4/d4_paths.h"
+#include "io/d4/d4_texture.h"
+#endif
+
 #include <algorithm>
 #include <bit>
 #include <cstdio>
@@ -2240,6 +2245,14 @@ void RenderService::PumpAssetsViaProvider() {
                 bytes = std::move(*data);
         } else if (kind == assets::AssetKind::Texture) {
             read = readWithModPrefixFallback(ref.path, bytes, ext);
+#if WDX_ENABLE_D4
+            // A Diablo IV `.tex` only describes the texture: its mips are in
+            // two more files, read here, where the provider may be asked.
+            if (read && io::D4IsCascPath(ref.path) && io::D4IsMetaTexture(bytes)) {
+                if (auto bundle = io::D4ReadTexture(*provider, ref.path, bytes))
+                    bytes = std::move(*bundle);
+            }
+#endif
         } else if (kind == assets::AssetKind::Effect) {
             read = readParticleWithAltExt(ref.path, bytes, ext);
         } else if (kind == assets::AssetKind::Model) {

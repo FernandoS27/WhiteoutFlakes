@@ -277,6 +277,8 @@ const char* GameName(ProductId game) {
         return "d3";
     case ProductId::D2r:
         return "d2r";
+    case ProductId::D4:
+        return "d4";
     default:
         return "none";
     }
@@ -292,7 +294,7 @@ bool KindMatches(const std::string& name, const std::string& kind) {
                ext == ".texture";
     if (kind == "model")
         return ext == ".mdx" || ext == ".mdl" || ext == ".m3" || ext == ".m2" || ext == ".wmo" || ext == ".app" ||
-               ext == ".model";
+               ext == ".acr" || ext == ".model";
     return true;
 }
 
@@ -328,9 +330,12 @@ ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args
     json::Value list = json::Value::array();
     for (usize i = 0; i < found.size() && i < limit; ++i) {
         std::string path = *found[i];
-        // As Warcraft III names its files, which is what a model stores.
-        if (game == ProductId::Wc3)
+        // As Warcraft III names its files, which is what a model stores, and
+        // Diablo IV's under the root its listing leaves out, which doc_open needs.
+        if (game == ProductId::Wc3 || game == ProductId::D4)
             std::replace(path.begin(), path.end(), '/', '\\');
+        if (game == ProductId::D4 && !path.starts_with("base:"))
+            path.insert(0, "base:");
         list.push(Str(path));
     }
     json::Value out = json::Value::object();

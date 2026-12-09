@@ -129,7 +129,7 @@ std::string DescribeOptimizeReport(const wem::OptimizeReport& report);
 struct WemExportResult {
     /// Absent on failure; @ref error then says why.
     std::optional<wem::Document> document;
-    /// The converter that ran — "mdx", "m2", "m3", "d3", "d2r".
+    /// The converter that ran — "mdx", "m2", "m3", "d3", "d2r", "d4".
     std::string formatId;
     /// Conversion diagnostics. Non-empty is normal: a lossy conversion that
     /// succeeded and one that failed are different states and both have
@@ -152,7 +152,8 @@ struct WemExportResult {
 ///
 /// @param provider needed only for Diablo III, whose materials live on assets
 ///        the appearance merely names; without one the geometry, the nodes and
-///        the slot join are identical and the render state is missing.
+///        the slot join are identical and the render state is missing. Diablo
+///        IV reads its maps through it for `composedMedia`.
 WemExportResult ExportModelToWem(renderer::model::IModelSource& source,
                                  IContentProvider* provider = nullptr,
                                  const WemExportOptions& options = {});

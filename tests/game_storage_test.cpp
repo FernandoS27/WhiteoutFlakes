@@ -52,6 +52,10 @@ TEST_CASE("Extension alternatives are what a Reforged install needs", "[storage]
     // alternatives, and probing for some would be wasted archive lookups.
     CHECK(GetLowerExtension("Water07.BLP") == ".blp");
     CHECK(GetLowerExtension("noext").empty());
+    // A storage root's colon ends a name: Diablo IV's CoreTOC sits at its root.
+    CHECK(GetLowerExtension("base:CoreTOC.dat") == ".dat");
+    CHECK(GetLowerExtension("war3.w3mod:units\\x.MDX") == ".mdx");
+    CHECK(GetLowerExtension("units.d/noext").empty());
     CHECK(StripExtension("units/x.mdx") == "units/x");
     CHECK(StripExtension("noext") == "noext");
 
@@ -108,6 +112,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     // Diablo III likewise: CASC only, one root, and its own name table.
     CHECK(DefaultArchives(ProductId::D3).empty());
     CHECK(DefaultArchives(ProductId::D2r).empty());
+    CHECK(DefaultArchives(ProductId::D4).empty());
 
     const auto wow = DefaultArchives(ProductId::Wow);
     REQUIRE_FALSE(wow.empty());
@@ -120,6 +125,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     CHECK(ScanArchives(ProductId::Sc2, "D:/nowhere").empty());
     CHECK(ScanArchives(ProductId::D3, "D:/nowhere").empty());
     CHECK(ScanArchives(ProductId::D2r, "D:/nowhere").empty());
+    CHECK(ScanArchives(ProductId::D4, "D:/nowhere").empty());
     // A WoW install that is not there yields nothing rather than the static
     // list — reporting archives that cannot be opened would be a lie.
     CHECK(ScanArchives(ProductId::Wow, "D:/nowhere").empty());

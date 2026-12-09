@@ -26,6 +26,11 @@ class Emitter;
 struct EmitterDesc;
 } // namespace d3
 
+namespace d4 {
+class Emitter;
+struct EmitterDesc;
+} // namespace d4
+
 /// Who a child-model output's children belong to, and what mints their handles
 /// — routed through the scene's id allocator by the caller, so the renderer
 /// never exposes a mutable counter. Read only for an emitter whose output is
@@ -54,6 +59,11 @@ std::unique_ptr<Emitter2> Create(std::shared_ptr<const EmitterDesc> desc,
 std::unique_ptr<d3::Emitter> CreateD3(std::shared_ptr<const d3::EmitterDesc> desc, i32 bone,
                                       const Matrix44f& offset, u32 seed,
                                       ChildModelOwner child = {});
+
+#if WDX_ENABLE_D4
+/// A Diablo IV system for @p desc, its streams seeded from @p seed.
+std::unique_ptr<d4::Emitter> CreateD4(std::shared_ptr<const d4::EmitterDesc> desc, u32 seed);
+#endif
 
 } // namespace EmitterFactory
 

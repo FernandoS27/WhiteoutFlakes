@@ -85,6 +85,7 @@ constexpr SettingsShot kSettings[] = {
     {"settings-wow", ProductId::Wow, false}, {"settings-wow-io", ProductId::Wow, true},
     {"settings-d3", ProductId::D3, false},   {"settings-d3-io", ProductId::D3, true},
     {"settings-d2r", ProductId::D2r, false}, {"settings-d2r-io", ProductId::D2r, true},
+    {"settings-d4", ProductId::D4, false},   {"settings-d4-io", ProductId::D4, true},
 };
 
 } // namespace
@@ -493,6 +494,8 @@ constexpr ShotInstance kRows[] = {
     {.name = "settings-d3-io"},
     {.name = "settings-d2r"},
     {.name = "settings-d2r-io"},
+    {.name = "settings-d4"},
+    {.name = "settings-d4-io"},
     {.name = "hotkeys"},
     {.name = "hotkeys-conflict"},
     {.name = "themes"},
@@ -513,6 +516,12 @@ constexpr ShotInstance kRows[] = {
      .model = "data/hd/character/enemy/fallen1/torso.model"},
     // A unit's export, through WEM like every other game's.
     {.id = "d2r-export", .name = "dialog-gltf", .model = "data/hd/character/enemy/fallen1.json"},
+    // A Diablo IV actor is only drawn (D4 design P3): Save As, Export and
+    // Edit Model are greyed, and the pointer on Edit Model says why.
+    {.id = "d4-view-only",
+     .name = "main",
+     .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-pointer 376 62",
+     .model = "base:meta\\Actor\\fallen_shaman.acr"},
 
     // The export and save dialogs, each on the target it writes; a .wem offers
     // both Warcraft III generations, and its open asks which profile.

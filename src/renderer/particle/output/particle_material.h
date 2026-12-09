@@ -8,6 +8,9 @@
 namespace whiteout::flakes::renderer::particle::d3 {
 struct MaterialDesc;
 }
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+struct D4ParticleMaterial;
+}
 
 namespace whiteout::flakes::renderer::particle {
 
@@ -53,6 +56,7 @@ enum class ParticleShading : u8 {
     MultiTexture, ///< The three-texture combiner; its offsets index its own stream.
     M3Surface,    ///< A prebuilt SC2 surface, out of the shared particle VB.
     D3,           ///< The Diablo III stage chain.
+    D4,           ///< The Diablo IV particle program; its offsets index its own stream.
 };
 
 struct ParticleMaterialDesc {
@@ -95,6 +99,9 @@ struct ParticleMaterialDesc {
     ///        @ref filterMode alone. An ALIASING pointer into the emitter's own
     ///        `d3::EmitterDesc`: a refcount, never a copy. See d3_particle_material.h.
     std::shared_ptr<const d3::MaterialDesc> d3;
+    /// @brief The Diablo IV particle program's material, or null (the BLS
+    ///        fallback, off @ref textureId). Shared by every draw of the emitter.
+    std::shared_ptr<const profiles::diablo4::D4ParticleMaterial> d4;
 
     /// @brief The prebuilt SC2 surface this draw shades through, or −1 (the BLS
     ///        fallback). Stamped by the loader before the desc is frozen, as the
@@ -111,7 +118,8 @@ struct ParticleMaterialDesc {
     bool m3Distortion = false;
 
     /// @brief The program this draw asks for, derived and never stored, in the
-    ///        dispatcher's precedence: multi-texture, SC2 surface, D3 chain, BLS.
+    ///        dispatcher's precedence: multi-texture, SC2 surface, D3 chain, D4
+    ///        program, BLS.
     ///        A program the renderer cannot run still falls back to BLS at the
     ///        call site. M2_PARTICLE_DESIGN.md §11.14.
     ParticleShading Shading() const {
@@ -121,6 +129,8 @@ struct ParticleMaterialDesc {
             return ParticleShading::M3Surface;
         if (d3)
             return ParticleShading::D3;
+        if (d4)
+            return ParticleShading::D4;
         return ParticleShading::Bls;
     }
 };

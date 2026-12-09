@@ -4,6 +4,9 @@
 #include "renderer/particle/base/model_particle_emitter.h"
 #include "renderer/particle/base/particle2_emitter.h"
 #include "renderer/particle/d3/d3_emitter.h"
+#if WDX_ENABLE_D4
+#include "renderer/particle/d4/d4_emitter.h"
+#endif
 #include "renderer/particle/sc2/sc2_model_particle_emitter.h"
 
 namespace whiteout::flakes::renderer::particle {
@@ -46,6 +49,12 @@ std::unique_ptr<d3::Emitter> CreateD3(std::shared_ptr<const d3::EmitterDesc> des
         em->SetChildOwner(child.owner, child.emitterId, std::move(child.allocHandle));
     return em;
 }
+
+#if WDX_ENABLE_D4
+std::unique_ptr<d4::Emitter> CreateD4(std::shared_ptr<const d4::EmitterDesc> desc, u32 seed) {
+    return std::make_unique<d4::Emitter>(std::move(desc), seed);
+}
+#endif
 
 } // namespace EmitterFactory
 

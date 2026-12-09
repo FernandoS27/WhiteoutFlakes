@@ -10,6 +10,7 @@
 // luminance, in the game's gamma space, then colour × mapped / source. Being on
 // luminance, its inverse is exact for any colour: d · T⁻¹(L_d) / L_d.
 
+#include "core/d4_display.h"
 #include "whiteout/flakes/types.h"
 
 #include <algorithm>
@@ -229,9 +230,9 @@ inline void D2rDisplayInverse(const f32 d[3], f32 out[3]) {
 
 // The curve a frame's tonemap applies: the HD frame's ACES at an exposure,
 // StarCraft II's operator at its rig's constants, or Diablo II Resurrected's
-// display transform at an exposure.
+// or Diablo IV's display transform at an exposure (core/d4_display.h).
 struct DisplayCurve {
-    enum class Kind : u8 { Aces, Sc2, D2r };
+    enum class Kind : u8 { Aces, Sc2, D2r, D4 };
     Kind kind = Kind::Aces;
     f32 exposure = 1.0f;
     u8 sc2Operator = 1;
@@ -258,6 +259,28 @@ inline void Sc2SceneFor(const DisplayCurve& c, const f32 d[3], f32 out[3]) {
         out[i] = c.sc2SceneLinear ? std::pow(g, kSc2Gamma) : g;
     }
 }
+
+// Through a display transform on exposed colour and its inverse: the scene
+// colour for sRGB display colour @p rgb, dimmed first (same hue) under @p dim
+// until no channel needs an exposed value past 1.
+using DisplayFn = void (*)(const f32[3], f32[3]);
+inline void SceneThroughDisplay(DisplayFn display, DisplayFn inverse, f32 exposure, bool dim,
+                                f32 rgb[3]) {
+    f32 lin[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
+    if (dim) {
+        f32 peak[3];
+        const f32 one[3] = {1.0f, 1.0f, 1.0f};
+        display(one, peak);
+        const f32 brightest = std::max({lin[0], lin[1], lin[2]});
+        const f32 scale = brightest > peak[0] ? peak[0] / brightest : 1.0f;
+        for (i32 k = 0; k < 3; ++k)
+            lin[k] *= scale;
+    }
+    inverse(lin, rgb);
+    const f32 inv = exposure > 1e-6f ? 1.0f / exposure : 1.0f;
+    for (i32 k = 0; k < 3; ++k)
+        rgb[k] *= inv;
+}
 } // namespace detail
 
 // The scene colour that tonemaps exactly onto display colour @p rgb: the HDR
@@ -269,11 +292,11 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
         return;
     }
     if (c.kind == DisplayCurve::Kind::D2r) {
-        const f32 d[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
-        D2rDisplayInverse(d, rgb);
-        const f32 inv = c.exposure > 1e-6f ? 1.0f / c.exposure : 1.0f;
-        for (i32 k = 0; k < 3; ++k)
-            rgb[k] *= inv;
+        detail::SceneThroughDisplay(D2rDisplay, D2rDisplayInverse, c.exposure, false, rgb);
+        return;
+    }
+    if (c.kind == DisplayCurve::Kind::D4) {
+        detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, false, rgb);
         return;
     }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};
@@ -288,19 +311,11 @@ inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
         return;
     }
     if (c.kind == DisplayCurve::Kind::D2r) {
-        // The same hue, dimmed until no channel needs a scene value past 1.
-        f32 lin[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
-        f32 peak[3];
-        const f32 one[3] = {1.0f, 1.0f, 1.0f};
-        D2rDisplay(one, peak);
-        const f32 brightest = std::max({lin[0], lin[1], lin[2]});
-        const f32 scale = brightest > peak[0] ? peak[0] / brightest : 1.0f;
-        for (i32 k = 0; k < 3; ++k)
-            lin[k] *= scale;
-        D2rDisplayInverse(lin, rgb);
-        const f32 inv = c.exposure > 1e-6f ? 1.0f / c.exposure : 1.0f;
-        for (i32 k = 0; k < 3; ++k)
-            rgb[k] *= inv;
+        detail::SceneThroughDisplay(D2rDisplay, D2rDisplayInverse, c.exposure, true, rgb);
+        return;
+    }
+    if (c.kind == DisplayCurve::Kind::D4) {
+        detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, true, rgb);
         return;
     }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};

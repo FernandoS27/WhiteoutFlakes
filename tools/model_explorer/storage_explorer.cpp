@@ -58,7 +58,8 @@ StorageFileKind KindOf(const std::string& name) {
         return StorageFileKind::Wmo;
     if (ext == "m3")
         return StorageFileKind::M3;
-    if (ext == "blp" || ext == "dds" || ext == "tga" || ext == "texture")
+    // The browser lists a `.tex` only when it is a Diablo IV meta texture.
+    if (ext == "blp" || ext == "dds" || ext == "tga" || ext == "texture" || ext == "tex")
         return StorageFileKind::Texture;
     if (ext == "facefx" || ext == "facefx_ingame")
         return StorageFileKind::FaceFx;
@@ -142,6 +143,7 @@ struct BrowseTarget {
 constexpr BrowseTarget kGames[] = {
     {ProductId::Wc3, false}, {ProductId::Wow, false}, {ProductId::Sc2, false},
     {ProductId::Sc2, true},  {ProductId::D3, false},  {ProductId::D2r, false},
+    {ProductId::D4, false},
 };
 
 // Icon zoom range. The floor is the point where a thumbnail still reads as a
@@ -221,6 +223,8 @@ const char* GameLabel(ProductId game, bool heroes = false) {
         return "Diablo III";
     case ProductId::D2r:
         return "Diablo II Resurrected";
+    case ProductId::D4:
+        return "Diablo IV";
     default:
         return "(folder)";
     }
