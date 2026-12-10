@@ -73,7 +73,11 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 287: ui/services/ik_curve_overlay.cpp: a Spline's curve in the view, a NodeOverlay member out of node_overlay.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14.5).
 # 288: edit/ik_end_turn.cpp: what turns an IK stage's End, a verb on the session, out of edit/ik_goals.cpp, which is over its line ceiling (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15).
 # 290: ui/services/node_group_tab.cpp, the Nodes panel's Groups tab, out of node_panel.cpp, which is over its line ceiling; and edit/commands/group_commands.cpp, the node groups' commands, out of commands/node_commands.cpp, over its own (EDIT_MODE_NODE_GROUPS_DESIGN.md).
-reach tools/editor/edit/edit_session.h    290
+# 291: edit/commands/curve_commands.cpp, Fit Curves' two commands, out of commands/anim_commands.cpp, which is at its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 292: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 293: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 294: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+reach tools/editor/edit/edit_session.h    294
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -100,7 +104,11 @@ reach tools/editor/edit/edit_step.h        54
 # 193: W2d: the Workshop module, a source that includes what it builds
 # 194: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
 # 195: features/d2r_parts.cpp, Diablo II Resurrected's Parts, which reads the focus actor off the active tab as d3_wardrobe.cpp does (D2R_MODELS_PLAN.md P4).
-reach tools/editor/documents/document.h   195
+# 196: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 197: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 198: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 199: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach tools/editor/documents/document.h   199
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -120,7 +128,11 @@ reach tools/editor/documents/document.h   195
 # 152: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
 # 153: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
 # 154: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
-reach tools/editor/edit/edit_document.h     154
+# 155: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 156: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 157: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 158: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach tools/editor/edit/edit_document.h     158
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -142,7 +154,10 @@ reach tools/editor/edit/edit_document.h     154
 # 161: W2d: shots_common's SelectMeshesForShot, the Mesh panel's hook that Mesh's scenario and the shell's edit-new-mesh share, reads the session
 # 162: W2d (section 5.2, step 5): the Workshop module's Delete reads the active document's tool
 # 163: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
-reach tools/editor/app/viewer_app.h        163
+# 164: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 165: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 166: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach tools/editor/app/viewer_app.h        166
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -211,7 +226,9 @@ reach tools/editor/edit/extent_edits.h        71
 # 172: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 173: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 174: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach tools/editor/edit/geometry_edits.h     174
+# 175: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 176: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+reach tools/editor/edit/geometry_edits.h     176
 # 35: Create's StarCraft emitters, committed with their material and end point by create_commit.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
 # 36: the TVAnim tool's StarCraft arm, tvanim_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4.11).
 # 39: X6's flipbook: its status reads the layers (edit/effect_life.cpp), and the pane and effect_flipbook play it (ui/workspaces/effects/effect_life_panel.cpp, edit/commands/effect_commands.cpp) (EDIT_MODE_SC2_EFFECTS_PLAN.md X6).
@@ -383,7 +400,10 @@ reach tools/editor/edit/timeline_state.h      43
 # 86: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 87: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 88: ui/services/ik_curve_overlay.cpp, which includes ui/services/node_overlay.h (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14.5).
-reach tools/editor/edit/transform_options.h   88
+# 89: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 90: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 91: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach tools/editor/edit/transform_options.h   91
 reach tools/editor/documents/repose_state.h    12
 # 34 (34): grown before then, unrecorded.
 # 36: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -427,7 +447,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           1
 # 177: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 178: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 179: W2d's ui/workspaces/uv/uv_workspace.cpp: the UV module, which holds the overlay, window, panel, wheel and ribbon (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  179
+# 180: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 181: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/geometry/modelling.h  181
 # 57: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 67: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 69: M4's files cut from EditService, edit/mesh_pose.cpp and edit/host/*_host.cpp, which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.4).
@@ -495,7 +517,10 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/physics/bake.h         1
 # 246: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 248: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
 # 249: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
-reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       249
+# 250: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 251: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 252: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach externals/WhiteoutLib/include/whiteout/models/wem/anim/animator.h       252
 reach externals/WhiteoutLib/include/whiteout/models/wem/anim/stages.h          45
 reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             20
 # 189: the Soft Body's seven sources, by physics/bake.h.
@@ -527,7 +552,13 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 302: W2d: the groups that left ribbon.cpp, a source each (services/node_groups, Nodes' node_ribbon, Skin's skin_ribbon, Mesh's mesh_ribbon and mesh_level_ribbon)
 # 303: W2d: the Workshop module, a source that includes what it builds
 # 304: W2d (section 5.2, step 4): the Workshop group left ribbon.cpp for its module's workshop_ribbon.cpp, which reaches what the group reads
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         304
+# 305: edit/commands/curve_commands.cpp, Fit Curves' two commands, out of commands/anim_commands.cpp, which is at its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 306: edit/curve_fit_tool.cpp, Fit Curves' run, apply and bake in the edit core, key_reduce_tool.cpp's shape (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 307: edit/host/curve_fit_host.cpp, Fit Curves' apply, bake and staged preview, a host file of its own as the design places it (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 308: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
+# 309: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
+# 310: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         310
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).

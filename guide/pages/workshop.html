@@ -130,12 +130,7 @@
       <tr><td>{{UI:stages.ik_from_rig.fit}}</td><td>{{UIT:stages.ik_from_rig.fit.tip}}</td></tr>
       <tr><td>{{UI:stages.max_find}}</td><td>{{UIT:stages.max_limbs.note}} {{UIT:stages.max_row.limb}}</td></tr>
       <tr><td>{{UI:stages.max_rebuild}}</td><td>{{UIT:stages.max_rebuild.tip}}</td></tr>
-      <tr><td>{{UI:stages.orient}}</td><td>{{UIT:stages.orient.tip}}</td></tr>
-      <tr><td>{{UI:stages.rest_off}}</td><td>{{UIT:stages.rest_off.tip}}</td></tr>
-      <tr><td>{{UI:ik.chain_from}}</td><td>{{UIT:ik.chain_from.tip}}</td></tr>
-      <tr><td>{{UI:stages.joint_stiffness}}</td><td>{{UIT:stages.joint_stiffness.tip}}</td></tr>
-      <tr><td>{{UI:ik.fit}}<br>{{UI:ik.bake}}</td><td>{{UIT:ik.fit.tip}} {{UIT:ik.bake.tip}}</td></tr>
-      <tr><td>{{UI:stages.goal_written.fix}}</td><td>{{UIT:stages.goal_written.fix.tip}}</td></tr>
+      <tr><td>{{UI:ik.setup_in_nodes}}</td><td>{{UIT:stages.ik_on_node}} {{UIT:stages.ik_in_nodes.tip}}</td></tr>
       <tr><td>{{UI:stages.enabled}}</td><td>{{T:ps.c.enabled}}</td></tr>
       <tr><td>{{UI:stages.set_driven}}</td><td>{{UIT:stages.set_driven.tip}}</td></tr>
       <tr><td>{{UI:stages.set_targets}}</td><td>{{UIT:stages.set_targets.tip}}</td></tr>
@@ -225,6 +220,40 @@
   <li>{{T:rk.w.4}}</li>
 </ol>
 <div class="note"><p>{{T:rk.note}}</p></div>
+
+<h2 id="fit-curves">{{UIT:workshop.tool.fit_curves}}</h2>
+<p>{{T:fc.p1}}</p>
+<figure class="shot">
+  <img src="{{IMG:workshop-fit-curves}}" alt="{{T:fc.alt}}">
+  <figcaption>{{T:fc.fig}}</figcaption>
+</figure>
+<p>{{T:fc.p2}}</p>
+<h3>{{T:part.h.controls}}</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>{{T:part.th.control}}</th><th>{{T:part.th.does}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{UI:curvefit.tolerance}}</td><td>{{UIT:curvefit.tolerance.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.curves}}</td><td>{{UIT:curvefit.curves.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.pays}}</td><td>{{UIT:curvefit.pays.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.worth}}</td><td>{{UIT:curvefit.worth.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.refine}}</td><td>{{UIT:curvefit.refine.tip}}</td></tr>
+      <tr><td>{{UI:keyreduce.scope.all}}<br>{{UI:keyreduce.scope.picked}}</td><td>{{T:fc.c.scope}}</td></tr>
+      <tr><td>{{T:rk.c.nodes.name}}</td><td>{{UIT:curvefit.scope.nodes.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.show.fitted}}<br>{{UI:keyreduce.show.original}}</td><td>{{T:fc.c.show}}</td></tr>
+      <tr><td>{{UI:keyreduce.apply}}</td><td>{{UIT:curvefit.apply.tip}}</td></tr>
+      <tr><td>{{UI:curvefit.bake}}</td><td>{{UIT:curvefit.bake.tip}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>{{T:part.h.work}}</h3>
+<ol>
+  <li>{{T:fc.w.1}}</li>
+  <li>{{T:fc.w.2}}</li>
+  <li>{{T:fc.w.3}}</li>
+  <li>{{T:fc.w.4}}</li>
+</ol>
+<div class="note"><p>{{T:fc.note}}</p></div>
 
 <h2 id="soft-body">{{UIT:workshop.tool.soft_body}}</h2>
 <p>{{T:sb.p1}}</p>

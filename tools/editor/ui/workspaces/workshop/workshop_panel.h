@@ -6,7 +6,8 @@
 // and below them the equivalence tree — our node hierarchy with the donor node
 // that drives each one, which the user changes row by row; the viewport
 // previews the highlighted animation. Track Sets: `TrackSetEditor`. Anim
-// Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`. Scene Rescaler:
+// Layers: `AnimLayersEditor`. Reduce Keys: `KeyReduceEditor`. Fit Curves:
+// `CurveFitEditor`. Scene Rescaler:
 // `SceneRescaleEditor`. Scene Merger: `SceneMergeEditor`. Fracture:
 // `FractureEditor`. Extents: `ExtentsEditor`. Portrait Maker: `PortraitEditor`.
 // ============================================================================
@@ -17,6 +18,7 @@
 #include "imgui_ribbon.h"
 #include "ui/workspaces/workshop/anim_layers/anim_layers_editor.h"
 #include "ui/workspaces/workshop/extents/extents_editor.h"
+#include "ui/workspaces/workshop/fit_curves/curve_fit_editor.h"
 #include "ui/workspaces/workshop/fracture/fracture_editor.h"
 #include "ui/workspaces/workshop/portrait/portrait_editor.h"
 #include "ui/workspaces/workshop/pose_stages/pose_stage_editor.h"
@@ -100,6 +102,7 @@ private:
     PoseStageEditor stages_;
     AnimLayersEditor layers_;
     KeyReduceEditor reduce_;
+    CurveFitEditor fit_;
     BoneReduceEditor bones_;
     SceneRescaleEditor rescale_;
     SceneMergeEditor merge_;

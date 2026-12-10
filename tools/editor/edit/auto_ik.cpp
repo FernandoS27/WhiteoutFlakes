@@ -1006,13 +1006,16 @@ bool ApplyKeptHandle(wem::Document& document, u32 model, const KeyDrag& keys, co
     const wem::IkTurns turns = wem::SolveIk(tree, frames, stage, wem::IkAskAt(tree, frames, stage));
     if (!turns.ok)
         return false;
-    // The pose it leaves: each joint turned by its own turn and those above it.
+    // The pose it leaves: each joint turned by its own turn and those above it,
+    // where a Rope that stretched puts it.
     NodePose left = shown;
     Quaternion carried{0, 0, 0, 1};
+    const bool placed = turns.places.size() == stage.driven.size();
     for (usize j = 0; j < stage.driven.size() && j < turns.deltas.size(); ++j) {
         carried = (turns.deltas[j] * carried).normalized();
         const u32 joint = stage.driven[j];
-        Stand(left.frame[joint], OriginOf(shown.frame[joint]), carried * WorldRotation(shown.frame[joint]));
+        Stand(left.frame[joint], placed ? turns.places[j] : OriginOf(shown.frame[joint]),
+              carried * WorldRotation(shown.frame[joint]));
     }
     const u32 one[] = {ik.stage};
     NodePose own;

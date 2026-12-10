@@ -11,6 +11,7 @@
 // -- a selection, a clip, a UV set, hidden nodes -- stays with that document.
 // ============================================================================
 
+#include "edit/curve_fit_tool.h"
 #include "edit/edit_session.h"
 #include "edit/effect_view.h"
 #include "edit/key_reduce_tool.h"
@@ -37,6 +38,7 @@ struct EditDefaults {
     UvViewOptions uv;
     NormalsViewOptions normals;
     KeyReduceSettings keyReduce;
+    CurveFitSettings curveFit;
     PhysicsViewOptions physics;
     EffectViewOptions effects;
 };

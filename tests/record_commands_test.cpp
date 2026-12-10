@@ -20,7 +20,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -242,4 +244,61 @@ TEST_CASE("record_set: a pose stage; scene_query lists stages", "[mcp][record]")
 
     const commands::CommandResult status = Ok(session, "document_status", "{}");
     CHECK(status.data.find("document")->numberOf("stages") == 1.0);
+}
+
+TEST_CASE("record_set: a Rope's give, its mode by name", "[mcp][record]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "rig_build", R"({"template":"biped","attachments":false})");
+    const auto node = [&](const char* name) {
+        return session.Handles().Resolve(edit::HandleKind::Node, name).index;
+    };
+    REQUIRE(session.Commit(edit::AddStage(
+        session.Document(), session.ModelIndex(), wem::StageKind::RopeIk,
+        {node("L_upr_arm_bind_jnt"), node("L_lwr_arm_bind_jnt"), node("bone_hand_left")},
+        {node("head_bind_jnt"), node("chest_bind_jnt")}, "Rope")));
+    const std::string record = R"({"kind":"stage","stage":0})";
+    UndoesWhole(session, R"({"record":)" + record +
+                             R"(,"fields":{"give":{"mode":"spring","stiffness":0.3,"gravity":0.5}}})");
+    const wem::IkPhysics& give = session.Document().models[session.ModelIndex()].poseStages[0].give;
+    CHECK(give.mode == wem::IkGive::Spring);
+    CHECK(give.stiffness == 0.3f);
+    CHECK(give.gravity == 0.5f);
+    CHECK(give.stretchMost == wem::IkPhysics{}.stretchMost);
+    CHECK(At(Read(session, record, R"(["give.mode"])"), "give.mode").asString() == "spring");
+    CHECK_FALSE(Call(session, "record_set", R"({"record":)" + record + R"(,"fields":{"give":{"mode":"taut"}}})").ok);
+}
+
+TEST_CASE("ik_goal_add: set up as the Add IK window sets it, in one undo step", "[mcp][record]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "rig_build", R"({"template":"biped","attachments":false})");
+    const auto node = [&](const char* name) {
+        return session.Handles().Resolve(edit::HandleKind::Node, name).index;
+    };
+    const std::vector<u8> before = wem::ReflectBytes(session.Document());
+    Ok(session, "ik_goal_add", R"({"end":"bone_hand_left","kind":"rope","fit":false})");
+    const std::vector<u8> after = wem::ReflectBytes(session.Document());
+    {
+        const wem::PoseStage& rope = session.Document().models[session.ModelIndex()].poseStages.front();
+        CHECK(rope.kind == wem::StageKind::RopeIk);
+        CHECK(rope.driven.back() == node("bone_hand_left"));
+        CHECK(rope.driven.size() >= 3u);
+        CHECK(rope.holds.size() == 1u);
+        CHECK(rope.targets.size() == 2u);
+    }
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == before);
+    REQUIRE(session.Redo());
+    CHECK(wem::ReflectBytes(session.Document()) == after);
+    // A limb without its pole, its end turning as its chain does.
+    Ok(session, "ik_goal_add", R"({"end":"bone_hand_right","kind":"limb","pole":false,"with_goal":false,"fit":false})");
+    const std::vector<wem::PoseStage>& stages = session.Document().models[session.ModelIndex()].poseStages;
+    const auto limb = std::find_if(stages.begin(), stages.end(), [&](const wem::PoseStage& stage) {
+        return stage.kind == wem::StageKind::LimbIk && stage.driven.back() == node("bone_hand_right");
+    });
+    REQUIRE(limb != stages.end());
+    CHECK(limb->targets.size() == 1u);
+    CHECK_FALSE(limb->orient);
+    // An end IK drives already, and controls its kind does not take.
+    CHECK_FALSE(Call(session, "ik_goal_add", R"({"end":"bone_hand_left","kind":"chain","fit":false})").ok);
+    CHECK_FALSE(Call(session, "ik_goal_add", R"({"end":"head_bind_jnt","kind":"rope","count":5,"fit":false})").ok);
 }

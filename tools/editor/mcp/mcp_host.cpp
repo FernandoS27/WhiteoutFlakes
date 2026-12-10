@@ -159,7 +159,7 @@ McpHost::McpHost(ViewerApp& app) : app_(app) {
         {"transform", RunCommandTool},
         {"node_edit", RunCommandTool},
         {"material_set", RunCommandTool},
-        {"clip_edit", RunCommandTool},
+        {"clip_edit", RunClipEdit},
         {"mesh_op", RunCommandTool},
         {"mesh_create", RunCommandTool},
         {"mesh_info", RunCommandTool},

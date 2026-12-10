@@ -91,6 +91,7 @@ constexpr WorkshopToolInfo kTools[] = {
     {WorkshopState::Tool::PoseStages, "workshop.category.animation", "workshop.tool.pose_stages", ui::Icon::Pose},
     {WorkshopState::Tool::AnimLayers, "workshop.category.animation", "workshop.tool.anim_layers", ui::Icon::Profiles},
     {WorkshopState::Tool::ReduceKeys, "workshop.category.animation", "workshop.tool.reduce_keys", ui::Icon::Prune},
+    {WorkshopState::Tool::FitCurves, "workshop.category.animation", "workshop.tool.fit_curves", ui::Icon::TangentSmooth},
     {WorkshopState::Tool::SoftBody, "workshop.category.animation", "workshop.tool.soft_body", ui::Icon::SoftBody},
     {WorkshopState::Tool::SceneRescale, "workshop.category.scene", "workshop.tool.scene_rescale", ui::Icon::Scale},
     {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge},
@@ -145,7 +146,7 @@ void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
 }
 
 WorkshopPanel::WorkshopPanel(UiContext& ctx, SoftOverlay& soft)
-    : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), bones_(ctx), rescale_(ctx), merge_(ctx),
+    : ctx_(ctx), trackSets_(ctx), stages_(ctx), layers_(ctx), reduce_(ctx), fit_(ctx), bones_(ctx), rescale_(ctx), merge_(ctx),
       portrait_(ctx), fracture_(ctx), extents_(ctx), soft_(ctx, soft) {}
 
 bool WorkshopPanel::EraseSelected() {
@@ -190,6 +191,8 @@ void WorkshopPanel::Build() {
             layers_.Build(*session);
         } else if (ws.tool == WorkshopState::Tool::ReduceKeys) {
             reduce_.Build(*session);
+        } else if (ws.tool == WorkshopState::Tool::FitCurves) {
+            fit_.Build(*session);
         } else if (ws.tool == WorkshopState::Tool::SceneRescale) {
             rescale_.Build(*session);
         } else if (ws.tool == WorkshopState::Tool::SceneMerge) {

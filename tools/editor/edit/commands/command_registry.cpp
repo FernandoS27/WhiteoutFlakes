@@ -154,6 +154,8 @@ const CommandRegistry& Registry() {
         RegisterSoftCommands(r);
         r.SetArea("group");
         RegisterGroupCommands(r);
+        r.SetArea("anim");
+        RegisterCurveCommands(r);
         return r;
     }();
     return registry;

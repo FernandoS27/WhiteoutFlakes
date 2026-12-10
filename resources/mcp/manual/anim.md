@@ -41,6 +41,7 @@ A walk is quickest built from one leg's swing: key it, `mirror_pose` it onto the
 - `copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}` keys a pose from one time onto another; `mirror: true` lands it on the other side. `from_clip` may be a global loop: it gives the channels it runs, an animation the rest.
 - `mirror {clip}` plays a whole clip with the sides swapped: a left-handed Attack from a right-handed one.
 - `reduce {clips?, percent?}` drops every key the curves do not need, within `percent` of the model's height (0.1 by default).
+- `fit_curves {clips?, nodes?, percent?, curve?, worth_percent?, refine?, dry_run?}` lifts a StarCraft II or Warcraft III model's lines of keys to Hermite or Bezier curves that play the same within `percent` of its height (0.5 by default); a track is lifted only where its curve stores at most `worth_percent` (75) of its keys' numbers; `refine` trades time for some fewer keys. Under Warcraft III a track runs through every clip, so both work on all of them and `clips` is refused. `bake_curves {clips?, nodes?}` turns curves back into lines.
 - `set {record: {clip}, fields}` writes a clip's own fields as `record_get` reads them: `moveSpeed`, `rarity`, the extents.
 
 ## Any track
@@ -48,7 +49,7 @@ A walk is quickest built from one leg's swing: key it, `mirror_pose` it onto the
 `track_edit` keys every animated track, not only a bone's translate, rotate and scale:
 
 - `key {clip, ms, target, value}`: `target` is the track as `scene_query {kind: "tracks"}` lists it, such as `{node: "Bone_Head", channel: "visibility"}`, `{material, layer: 0, channel: "alpha"}`, `{mesh, section: 0, channel: "color"}` or a light's `intensity`. The value is the track's own: alpha 0 to 1, visibility 0 or 1, a colour `[r, g, b]` from 0 to 1, a rotation in degrees.
-- `animate {clip, target, controller}` sets the interpolation: step, linear, hermite, tcb or bezier (a Warcraft III rotation takes no Bezier).
+- `animate {clip, target, controller}` sets the interpolation: step, linear, hermite, tcb or bezier (a rotation takes no Bezier). A keyed track converts in every clip; under StarCraft II, in `clip` alone.
 - `tangents {in, out}` and `tcb {tension, continuity, bias}` shape one key; `flatten` and `linearize` shape many.
 - `move`, `copy {by_ms}` and `scale {what: time | value, factor}` work on a track's keys, or a node's (`node` and `channels` instead of `target`).
 - `default {target, value, name_contains?, replace?}` holds one value through every animation, or through those whose name contains a word: `value: 0` everywhere, then `value: 1, name_contains: "Alternate"`, sets up a part only the alternate form shows. An animation whose keys change the value keeps them unless `replace: true`.

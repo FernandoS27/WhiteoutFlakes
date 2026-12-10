@@ -47,6 +47,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <span>
@@ -61,6 +62,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace whiteout;
@@ -162,11 +164,23 @@ mdx::Model Rig() {
     return model;
 }
 
-edit::EditSession Session() {
+/// `Rig()` imported, under @p starcraft as a StarCraft II document: its
+/// profile, and clips read as the game reads them. They play once, so a key on
+/// a clip's end is read there and not as the wrap to its first.
+edit::EditSession Session(bool starcraft = false) {
     wem::MdxConverter converter;
     wem::Result<wem::Document> result = converter.fromMdx(Rig());
     REQUIRE(result.ok());
-    return edit::EditSession(std::move(*result.value), wem::ProfileId::Wc3Classic);
+    if (!starcraft)
+        return edit::EditSession(std::move(*result.value), wem::ProfileId::Wc3Classic);
+    wem::Document document = std::move(*result.value);
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    for (wem::Clip& clip : document.clips) {
+        clip.readRule = wem::ReadRule::Sc2;
+        clip.looping = false;
+    }
+    return edit::EditSession(std::move(document), wem::ProfileId::Sc2);
 }
 
 u32 ClipNamed(const wem::Document& document, const std::string& name) {
@@ -753,7 +767,9 @@ TEST_CASE("a move keeps its keys selected and undo and redo move the selection w
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Hermite and Bezier convert into each other with the curve unchanged", "[anim][a2]") {
-    edit::EditSession session = Session();
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    edit::EditSession session = Session(starcraft);
     wem::Document& document = session.Document();
     const u32 walk = ClipNamed(document, "Walk");
     const u32 plain = NodeNamed(document, "plain");
@@ -775,8 +791,10 @@ TEST_CASE("Hermite and Bezier convert into each other with the curve unchanged",
 }
 
 TEST_CASE("TCB at zero is Catmull-Rom", "[anim][a2]") {
-    edit::EditSession hermite = Session();
-    edit::EditSession tcb = Session();
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    edit::EditSession hermite = Session(starcraft);
+    edit::EditSession tcb = Session(starcraft);
     const u32 walk = ClipNamed(hermite.Document(), "Walk");
     const u32 root = NodeNamed(hermite.Document(), "root");
     const u32 channel = FourKeyRoot(hermite, walk);
@@ -796,9 +814,11 @@ TEST_CASE("TCB at zero is Catmull-Rom", "[anim][a2]") {
 }
 
 TEST_CASE("TCB with uneven spacing and no continuity term is smooth across a key", "[anim][a2]") {
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
     for (const f32 continuity : {0.0f, 0.5f}) {
         INFO("continuity " << continuity);
-        edit::EditSession session = Session();
+        edit::EditSession session = Session(starcraft);
         wem::Document& document = session.Document();
         const u32 walk = ClipNamed(document, "Walk");
         const u32 root = NodeNamed(document, "root");
@@ -836,7 +856,9 @@ TEST_CASE("TCB with uneven spacing and no continuity term is smooth across a key
 }
 
 TEST_CASE("TCB to Hermite leaves the curve as it was", "[anim][a2]") {
-    edit::EditSession session = Session();
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    edit::EditSession session = Session(starcraft);
     wem::Document& document = session.Document();
     const u32 walk = ClipNamed(document, "Walk");
     const u32 root = NodeNamed(document, "root");
@@ -853,9 +875,11 @@ TEST_CASE("TCB to Hermite leaves the curve as it was", "[anim][a2]") {
 }
 
 TEST_CASE("a rotation's smooth points are squad's inner points", "[anim][a2]") {
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
     for (const edit::Controller to : {edit::Controller::Hermite, edit::Controller::Tcb}) {
         INFO("controller " << static_cast<int>(to));
-        edit::EditSession session = Session();
+        edit::EditSession session = Session(starcraft);
         wem::Document& document = session.Document();
         const u32 walk = ClipNamed(document, "Walk");
         const u32 root = NodeNamed(document, "root");
@@ -910,7 +934,9 @@ TEST_CASE("a controller change reaches every animation as one entry", "[anim][a2
 }
 
 TEST_CASE("Bezier is refused for a rotation and None for a transform", "[anim][a2]") {
-    edit::EditSession session = Session();
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    edit::EditSession session = Session(starcraft);
     wem::Document& document = session.Document();
     const u32 root = NodeNamed(document, "root");
     const wem::AnimChannel rotation = *edit::TrsChannel(document.models[0], root, edit::kTrsRotation);
@@ -923,6 +949,63 @@ TEST_CASE("Bezier is refused for a rotation and None for a transform", "[anim][a
     CHECK(edit::SetController(document, 0, rotation.id, edit::Controller::Bezier).empty());
     CHECK(edit::SetController(document, 0, translation.id, edit::Controller::None).empty());
     CHECK(wem::SameReflected(document, before));
+}
+
+TEST_CASE("under StarCraft II a new animation keys a disputed channel as a new one", "[anim][a2][sc2]") {
+    // SC2_CURVE_LIFT_DESIGN.md §3.3: each animation picks its own controller,
+    // so the first one's says nothing once they differ. Where they agree, the
+    // new animation takes theirs.
+    using I = wem::Interpolation;
+    for (const auto& [first, second, want] :
+         {std::tuple{I::Hermite, I::Linear, I::Linear}, std::tuple{I::Linear, I::Hermite, I::Linear},
+          std::tuple{I::Hermite, I::Hermite, I::Hermite}}) {
+        INFO(static_cast<int>(first) << " then " << static_cast<int>(second));
+        wem::Document document;
+        document.declare(wem::ProfileId::Sc2);
+        document.defaultProfile = wem::ProfileId::Sc2;
+        wem::Model& model = document.models.emplace_back();
+        model.nodes.rig = wem::RigConvention::ExplicitBind;
+        wem::Node bone;
+        bone.name = "Bone";
+        bone.kind = wem::NodeKind::Bone;
+        bone.resetPayloadForKind();
+        const u32 node = model.nodes.add(std::move(bone));
+        wem::AnimChannel move;
+        move.id = model.animChannels.nextFreeId();
+        move.target.kind = wem::TrackTarget::Kind::Node;
+        move.target.node = node;
+        move.target.channel = wem::Channel::Translation;
+        move.valueType = wem::geom::AttrType::F32x3;
+        model.animChannels.add(move);
+        for (const I interp : {first, second, I::Linear}) {
+            wem::Clip clip;
+            clip.name = "Clip " + std::to_string(document.clips.size());
+            clip.model = 0;
+            clip.duration = 1.0f;
+            clip.readRule = wem::ReadRule::Sc2;
+            clip.looping = true;
+            wem::SubTrackContainer& container = clip.containers.emplace_back();
+            // The third clip keys nothing.
+            if (document.clips.size() < 2) {
+                wem::SubTrack track;
+                track.channel = move.id;
+                track.interp = interp;
+                track.times = {0.0f, 1.0f};
+                for (const Vector3f& v : {Vector3f{0, 0, 0}, Vector3f{1, 2, 3}})
+                    for (u32 slot = 0; slot < wem::ValuesPerKey(interp); ++slot) {
+                        const std::vector<u8> bytes = Bytes(v);
+                        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+                    }
+                container.subTracks.push_back(std::move(track));
+            }
+            document.clips.push_back(std::move(clip));
+        }
+        const Vector3f to{4, 0, 0};
+        edit::WriteKey(document, 0, 2, node, edit::kTrsTranslation, 300, Bytes(to), Bytes(Vector3f{}));
+        const wem::SubTrack* made = edit::FindSubTrack(document.clips[2], move.id);
+        REQUIRE(made != nullptr);
+        CHECK(made->interp == want);
+    }
 }
 
 // ---------------------------------------------------------------------------

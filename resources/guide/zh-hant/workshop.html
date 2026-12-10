@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">姿勢階段</a>
 <a class="sec" href="workshop.html#anim-layers">動畫圖層</a>
 <a class="sec" href="workshop.html#reduce-keys">精簡關鍵影格</a>
+<a class="sec" href="workshop.html#fit-curves">擬合曲線</a>
 <a class="sec" href="workshop.html#soft-body">軟體</a>
 <a class="sec" href="workshop.html#scene-rescale">場景縮放</a>
 <a class="sec" href="workshop.html#scene-merge">場景合併</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>控制項</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">新增階段</span></td><td>一個新階段，依選取順序驅動所選節點。 它提供的種類有<span class="ui">肢體 IK</span>、<span class="ui">鏈 IK</span>、<span class="ui">彈簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
+      <tr><td><span class="ui">新增階段</span></td><td>一個新階段，依選取順序驅動所選節點。 它提供的種類有<span class="ui">彈簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
       <tr><td><span class="ui">從骨架新增 IK</span></td><td>為骨架命名的每條手臂和腿各新增一個肢體 IK 階段，每個在手或腳處帶一個目標輔助體</td></tr>
       <tr><td><span class="ui">擬合到動畫</span></td><td>立即將每個新目標擬合到所有動畫，因此新增階段不會移動任何東西。</td></tr>
       <tr><td><span class="ui">尋找</span></td><td>StarCraft II 的模型是在 3ds Max 中用 IK 鏈製作動畫的。腳或手可能掛在根節點或其目標的虛擬體上，而不是掛在小腿或前臂上。「尋找」會從動畫中找出它們。 看起來是肢體：它掛在身體下方兩到三個關節處。勾選後會被重建。</td></tr>
       <tr><td><span class="ui">重建</span></td><td>每個勾選的節點被放到它接觸的骨骼之下，並設定關鍵影格讓每一影格保持不變，其肢體被命名。開啟「擬合到動畫」時，它會獲得一個肢體 IK 階段，其目標播放各個動畫。一個復原步驟。</td></tr>
-      <tr><td><span class="ui">末端隨目標旋轉</span></td><td>開啟時，手或腳採用目標的旋轉，保持靜止時相對目標的關係。開啟的那一刻，會在所有開啟 IK 的動畫中為目標的旋轉設定關鍵影格，使末端保持播放時的樣子。關閉時，保留動畫或其所在鏈給出的旋轉，只有位置跟隨目標。</td></tr>
-      <tr><td><span class="ui">無關鍵影格時關閉</span></td><td>開啟：IK 只在動畫用關鍵影格開啟其權重處生效。關閉：在沒有關鍵影格設定權重的地方都生效，與開關出現前的檔案相同。</td></tr>
-      <tr><td><span class="ui">鏈起點</span></td><td>鏈開始的關節，可在末端上方其類型允許的範圍內：上臂上方的鎖骨，或尾巴的根部。變更後會重新擬合所有開啟 IK 的動畫，使末端按原樣播放；中間的關節可能換位置。</td></tr>
-      <tr><td><span class="ui">各關節的硬度</span></td><td>0 自由彎曲；1 保持動畫給出的角度。用於超過兩根骨骼的鏈。</td></tr>
-      <tr><td><span class="ui">擬合到動畫</span><br><span class="ui">烘焙為關鍵影格</span></td><td>在每個動畫中把該階段的控制點鍵到肢體已在的位置，使該階段播放的就是動畫所示。 在每個動畫中把該階段播放的結果鍵到肢體關節上，並將其權重關閉，使關鍵影格生效。</td></tr>
-      <tr><td><span class="ui">不寫入匯出檔案</span></td><td>將目標的骨架角色設為 IK 目標，極向量設為 IK 極向量。復原可還原。</td></tr>
+      <tr><td><span class="ui">在節點中設定</span></td><td>IK 在其末端上設定，位於節點工作區的「編輯」分頁中。 在此階段結束的關節上開啟節點工作區。</td></tr>
       <tr><td><span class="ui">啟用</span></td><td>關閉時，階段什麼都不做，但保留它的設定。</td></tr>
       <tr><td><span class="ui">驅動所選</span></td><td>所選節點成為此階段寫入的節點，從根開始</td></tr>
       <tr><td><span class="ui">讀取所選</span></td><td>所選節點成為其目標：先是瞄準或目標，然後是向上或極點</td></tr>
@@ -563,6 +559,40 @@
   <li>按<span class="ui">套用</span>。</li>
 </ol>
 <div class="note"><p><strong>其中一個工具在需要它的地方也找得到。</strong><a href="animations.html">動畫</a>功能區裡的<span class="ui">精簡關鍵影格</span>會直接前往工坊，並選好<span class="ui">精簡關鍵影格</span>。</p></div>
+
+<h2 id="fit-curves">擬合曲線</h2>
+<p><span class="ui">擬合曲線</span>會把一串串以直線相連的關鍵影格轉為曲線。StarCraft II 模型的動畫，以及許多 Warcraft III 模型的動畫，是許多關鍵影格之間的線段；穿過其中少數幾個關鍵影格的一條曲線，能在容差內播放出同樣的運動，而且比較好編輯。只有在曲線儲存的數字比原本的關鍵影格少的地方，軌道才會轉為曲線；其餘軌道完全保持原樣。</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="「擬合曲線」在異化蟲上運作：模型上布滿圓點，面板上「容差」為 0.50 %，有「曲線」選擇框、範圍、列出擬合前後關鍵影格數與轉為曲線之軌道的結果、「擬合後」和「原始」兩個選項、「套用」和「烘焙為線性關鍵影格」按鈕，以及一張節點表格。">
+  <figcaption>預設的容差，用在異化蟲身上：大約十分之一的關鍵影格被去掉。圓點標出的是移動超過容差一半的點。</figcaption>
+</figure>
+<p>和<span class="ui">精簡關鍵影格</span>一樣，工具一開啟就開始運作，每當設定改變又會重來一次。它處理的是一份副本，檢視播放的也是那份副本。每根骨骼依它用掉的容差比例上色，移動超過容差一半的每個點都標上一個圓點，<span class="ui">節點</span>表格則列出每個節點擬合前後的關鍵影格數、它有幾條軌道轉為曲線，以及它移動得最遠的距離。結果下方有一行說明檔案匯出時精簡得有多細：在此容差或更低時，曲線節省不多。</p>
+<h3>最重要的控制項</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">容差</span></td><td>模型所畫的東西允許偏離線段播放結果的距離，以其高度的比例表示。預設百分之 0.5。</td></tr>
+      <tr><td><span class="ui">曲線</span></td><td>位置與縮放寫成什麼：Hermite 切線或貝茲控點，兩者是同一條曲線。旋轉一律寫為 Hermite。</td></tr>
+      <tr><td><span class="ui">僅在划算時</span></td><td>只有當曲線儲存的數字少於其關鍵影格數乘以下方比例時，軌道才會轉換；其餘軌道完全保持原樣。</td></tr>
+      <tr><td><span class="ui">比例</span></td><td>轉換後的軌道最多可儲存的數字，以其作為線段時關鍵影格數的比例表示。曲線關鍵影格儲存兩到三個數字，線段關鍵影格只儲存一個。</td></tr>
+      <tr><td><span class="ui">精修</span></td><td>在曲線略微超出容差的地方，再做三輪計算以壓低其最大誤差。關鍵影格會再少一些，但執行較慢。</td></tr>
+      <tr><td><span class="ui">全部動畫</span><br><span class="ui">選定的動畫</span></td><td>擬合哪些動畫：全部，或是在展開的清單裡勾選的那些。</td></tr>
+      <tr><td><span class="ui">僅選取的節點</span></td><td>只擬合選取節點的軌道；其餘軌道保持不變。</td></tr>
+      <tr><td><span class="ui">擬合後</span><br><span class="ui">原始</span></td><td>檢視播放什麼：擬合後的副本，或是模型原本的樣子，用來比較兩者。</td></tr>
+      <tr><td><span class="ui">套用</span></td><td>將曲線作為一步寫入模型，可用復原還原。</td></tr>
+      <tr><td><span class="ui">烘焙為線性關鍵影格</span></td><td>反向操作：範圍內的每條曲線依影格網格切成線段並精簡，作為一步完成。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>在一個 StarCraft II 或 Warcraft III 模型上開啟工具。它立刻在一份副本上進行擬合，<span class="ui">結果</span>區塊也跟著填上內容：擬合前後的關鍵影格數、轉為曲線的軌道和保留為線段的軌道，以及最大的位移。</li>
+  <li>播放一個動畫（<kbd>/</kbd>），並在<span class="ui">擬合後</span>和<span class="ui">原始</span>之間切換。只要你分辨不出兩者，容差就不算太寬。</li>
+  <li>調大<span class="ui">容差</span>，讓更多軌道轉為曲線；或是把範圍縮小到某些動畫，或縮小到選取的節點。每次改動都會重新擬合。在<span class="ui">節點</span>表格的某一列上按一下，就會選取那個節點。</li>
+  <li>按<span class="ui">套用</span>。需要線段時，<span class="ui">烘焙為線性關鍵影格</span>隨時可以把曲線變回線段。</li>
+</ol>
+<div class="note"><p><strong>StarCraft II 播放的是線段。</strong>.m3 檔案不儲存曲線，所以匯出時會依影格網格把曲線變回線段並加以精簡；曲線留在編輯器裡。Warcraft III 播放的是曲線：.mdx 檔案會儲存曲線，而且其中一條軌道貫穿模型的全部動畫，所以工具總是一次擬合所有動畫。<a href="animations.html">動畫</a>功能區裡的<span class="ui">擬合曲線</span>會直接前往工坊，並選好<span class="ui">擬合曲線</span>。</p></div>
 
 <h2 id="soft-body">軟體</h2>
 <p><span class="ui">軟體</span>工具讓模型的一部分變軟：晃動的肚子、起波紋的水、融化成水灘的身體。遊戲裡的模型只有骨骼，所以這個工具是用骨骼做出柔軟來的。你選的那個部分會得到一組<strong>團塊</strong>，讓表皮依附；你再加上<strong>效果</strong>，把它們放置到動畫裡；然後一次<strong>烘焙</strong>會把每個團塊所做的事寫成關鍵影格。</p>

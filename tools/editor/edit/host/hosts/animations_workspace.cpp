@@ -92,7 +92,7 @@ public:
             at.mix = &mix;
         const bool physics = std::any_of(document.models[model].poseStages.begin(),
                                          document.models[model].poseStages.end(), [](const wem::PoseStage& s) {
-                                             return s.enabled && wem::IsPhysicsStage(s.kind);
+                                             return s.enabled && wem::IsSteppedStage(s);
                                          });
         feed.pose = physics ? timeline_.PoseWithPhysics(session, mix, at) : edit::PoseNodes(document, model, at);
         // A clip that holds a lump's baked track moves the soft geosets (soft plan P7).

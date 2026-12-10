@@ -19,7 +19,7 @@ namespace {
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
 template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class Normals,
-          class KeyReduce, class Physics, class Effects>
+          class KeyReduce, class CurveFit, class Physics, class Effects>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -29,6 +29,7 @@ struct Refs {
     Uv& uv;
     Normals& normals;
     KeyReduce& keyReduce;
+    CurveFit& curveFit;
     Physics& physics;
     Effects& effects;
 };
@@ -42,6 +43,12 @@ auto& NormalsOf(S& session) {
 }
 
 template <class S>
+auto& CurveFitOf(S& session) {
+    CurveFitSettings& held = const_cast<EditSession&>(session).template State<CurveFitSettings>();
+    return static_cast<std::conditional_t<std::is_const_v<S>, const CurveFitSettings&, CurveFitSettings&>>(held);
+}
+
+template <class S>
 auto RefsOf(S& session) {
     auto& brush = session.SkinTools().brush;
     return Refs<std::remove_reference_t<decltype(session.Gizmo())>,
@@ -52,11 +59,12 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(session.UvView())>,
                 std::remove_reference_t<decltype(NormalsOf(session))>,
                 std::remove_reference_t<decltype(session.KeyReduce())>,
+                std::remove_reference_t<decltype(CurveFitOf(session))>,
                 std::remove_reference_t<decltype(session.PhysicsView())>,
                 std::remove_reference_t<decltype(session.EffectView())>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
         brush,           session.UvView(), NormalsOf(session),  session.KeyReduce(),
-        session.PhysicsView(), session.EffectView()};
+        CurveFitOf(session), session.PhysicsView(), session.EffectView()};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -151,6 +159,12 @@ void Visit(A& a, B& b, F&& f) {
     f("KeyReduceMeasure", a.keyReduce.measure, b.keyReduce.measure, 2u);
     f("KeyReduceAlign", a.keyReduce.align, b.keyReduce.align, 0u);
     f("KeyReduceRefit", a.keyReduce.refit, b.keyReduce.refit, 0u);
+
+    f("CurveFitPercent", a.curveFit.percent, b.curveFit.percent, 0u);
+    f("CurveFitBezier", a.curveFit.bezier, b.curveFit.bezier, 0u);
+    f("CurveFitOnlyWherePays", a.curveFit.onlyWherePays, b.curveFit.onlyWherePays, 0u);
+    f("CurveFitWorthPercent", a.curveFit.worthPercent, b.curveFit.worthPercent, 0u);
+    f("CurveFitRefine", a.curveFit.refine, b.curveFit.refine, 0u);
 
     f("PhysicsPickFilter", a.physics.filter, b.physics.filter, 8u);
     f("PhysicsListView", a.physics.listView, b.physics.listView, 3u);
@@ -267,6 +281,8 @@ EditDefaults LoadEditDefaults() {
     defaults.brush.target = std::clamp(defaults.brush.target, 0.0f, 1.0f);
     defaults.timeline.snapStep = std::max(defaults.timeline.snapStep, 0.001f);
     defaults.keyReduce.percent = std::clamp(defaults.keyReduce.percent, 0.001f, 10.0f);
+    defaults.curveFit.percent = std::clamp(defaults.curveFit.percent, 0.01f, 10.0f);
+    defaults.curveFit.worthPercent = std::clamp(defaults.curveFit.worthPercent, 10.0f, 150.0f);
     defaults.normals.angle = std::clamp(defaults.normals.angle, 0.0f, 180.0f);
     defaults.normals.lineLength = std::clamp(defaults.normals.lineLength, 0.002f, 0.5f);
     defaults.normals.faintAngle = std::clamp(defaults.normals.faintAngle, 0.0f, 90.0f);

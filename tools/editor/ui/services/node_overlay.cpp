@@ -8,6 +8,7 @@
 #include "documents/workshop_state.h"
 #include "edit/anim_tween.h"
 #include "edit/camera_animate.h"
+#include "edit/curve_fit_tool.h"
 #include "edit/ik_goals.h"
 #include "edit/twist_shares.h"
 #include "edit/edit_document.h"
@@ -792,11 +793,22 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     const bool reducing = docState.workspace == Workspace::Workshop &&
                           docState.workshop->tool == WorkshopState::Tool::ReduceKeys && reduce.showReduced &&
                           edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial);
+    // Fit Curves the same, from its own run (SC2_CURVE_LIFT_DESIGN.md §8.1).
+    const edit::CurveFitState& fit = docState.workshop->fit;
+    const bool fitting = docState.workspace == Workspace::Workshop &&
+                         docState.workshop->tool == WorkshopState::Tool::FitCurves && fit.showFitted &&
+                         edit::CurrentRun(fit.result, session.Serial(), session.Revision(), fit.serial);
     if (reducing && reduce.result.report.tolerance > 0.0f) {
         tints.assign(tree.size(), 0);
         for (const wem::KeyErrorRow& row : reduce.result.report.nodes) {
             if (row.index < tints.size())
                 tints[row.index] = edit::KeyErrorRgba(row.maxError / reduce.result.report.tolerance);
+        }
+    } else if (fitting && fit.result.report.tolerance > 0.0f) {
+        tints.assign(tree.size(), 0);
+        for (const wem::CurveFitRow& row : fit.result.report.nodes) {
+            if (row.index < tints.size())
+                tints[row.index] = edit::KeyErrorRgba(row.maxError / fit.result.report.tolerance);
         }
     } else if (Reposing(session)) {
         // From the sources, not from the turns: a node that was only moved is

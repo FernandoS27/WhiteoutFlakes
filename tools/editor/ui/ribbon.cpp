@@ -693,6 +693,16 @@ void Ribbon::BuildAnimationTools() {
         ctx_.app.Edit().TouchWorkshop();
     }
     Tip("ribbon.reduce_keys.tip");
+    // Fit Curves beside it, where a profile offers it (SC2_CURVE_LIFT_DESIGN.md §8.1).
+    if (const edit::EditSession* session = ctx_.app.Edit().Session();
+        session && WorkshopToolOffered(session->Profile(), WorkshopState::Tool::FitCurves)) {
+        if (ui::RibbonButton("##fitcurvesbtn", ui::Icon::TangentSmooth, i18n::tr("ribbon.fit_curves"))) {
+            ctx_.app.Edit().Workshop().tool = WorkshopState::Tool::FitCurves;
+            ctx_.app.Edit().SetWorkspace(Workspace::Workshop);
+            ctx_.app.Edit().TouchWorkshop();
+        }
+        Tip("ribbon.fit_curves.tip");
+    }
 }
 
 } // namespace whiteout::flakes

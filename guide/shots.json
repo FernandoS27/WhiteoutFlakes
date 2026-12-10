@@ -194,6 +194,7 @@
   "workshop-pose-stages": {"panel": "edit-workshop-stages", "model": "$CORPUS/Conversions/kaelthas.mdx"},
   "workshop-anim-layers": {"panel": "edit-workshop-layers", "model": "$CORPUS/Conversions/kaelthas.mdx", "height": 1000},
   "workshop-reduce-keys": {"panel": "edit-workshop-reduce", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+  "workshop-fit-curves": {"panel": "edit-workshop-fit-curves", "model": "$SAMPLES/zergling_rigged.wem"},
   "workshop-soft-body": {
     "panel": "edit-workshop-soft-fx", "model": "$SAMPLES/WaterElementalDE.wem", "height": 1000,
     "env": {"WDX_SOFT_RUN": "soft_quick_start {\"start\":\"water_elemental\"}", "WDX_SOFT_CLIP": "Stand 1", "WDX_SOFT_MS": "600"}

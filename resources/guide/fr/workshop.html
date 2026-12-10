@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Étapes de pose</a>
 <a class="sec" href="workshop.html#anim-layers">Calques d&amp;#x27;animation</a>
 <a class="sec" href="workshop.html#reduce-keys">Réduire les clés</a>
+<a class="sec" href="workshop.html#fit-curves">Ajuster les courbes</a>
 <a class="sec" href="workshop.html#soft-body">Corps mou</a>
 <a class="sec" href="workshop.html#scene-rescale">Remise à l&amp;#x27;échelle de la scène</a>
 <a class="sec" href="workshop.html#scene-merge">Fusion de scène</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Ajouter une étape</span></td><td>Une nouvelle étape pilotant les nœuds sélectionnés, dans l&#x27;ordre où ils ont été choisis. Les types qu'il propose sont <span class="ui">IK de membre</span>, <span class="ui">IK de chaîne</span>, <span class="ui">Ressort</span>, <span class="ui">Ragdoll</span> et <span class="ui">Tissu</span>.</td></tr>
+      <tr><td><span class="ui">Ajouter une étape</span></td><td>Une nouvelle étape pilotant les nœuds sélectionnés, dans l&#x27;ordre où ils ont été choisis. Les types qu'il propose sont <span class="ui">Ressort</span>, <span class="ui">Ragdoll</span> et <span class="ui">Tissu</span>.</td></tr>
       <tr><td><span class="ui">Ajouter l&#x27;IK depuis le rig</span></td><td>Une étape d&#x27;IK de membre pour chaque bras et jambe que le rig nomme, chacune avec un auxiliaire cible à sa main ou son pied</td></tr>
       <tr><td><span class="ui">Ajuster aux animations</span></td><td>Ajuste aussitôt chaque nouvelle cible à toutes les animations : ajouter les étapes ne bouge rien.</td></tr>
       <tr><td><span class="ui">Chercher</span></td><td>Les modèles de StarCraft II ont été animés dans 3ds Max avec des chaînes IK. Un pied ou une main peut pendre de la racine ou du dummy de sa cible plutôt que de son tibia ou de son avant-bras. Chercher les trouve dans les animations. Se lit comme un membre : il pend deux ou trois articulations sous le corps. Coché, il est reconstruit.</td></tr>
       <tr><td><span class="ui">Reconstruire</span></td><td>Chaque nœud coché passe sous l&#x27;os qu&#x27;il rejoint, avec des clés pour que chaque image reste la même, et son membre est nommé. Avec « Ajuster aux animations », il reçoit une étape d&#x27;IK de membre dont la cible joue les animations. Une seule étape d&#x27;annulation.</td></tr>
-      <tr><td><span class="ui">Tourner l&#x27;extrémité avec la cible</span></td><td>Activé, la main ou le pied prend la rotation de la cible, telle qu&#x27;elle était par rapport à la cible au repos. À l&#x27;activation, la rotation de la cible reçoit des clés dans chaque animation où l&#x27;IK est actif, pour que l&#x27;extrémité reste telle qu&#x27;elle joue. Désactivé, il garde la rotation que lui donne l&#x27;animation ou sa chaîne, et seule sa position suit la cible.</td></tr>
-      <tr><td><span class="ui">Inactif sans clé</span></td><td>Activé : l&#x27;IK n&#x27;agit que là où une animation active son poids par une clé. Désactivé : il agit partout où rien ne pose son poids, comme dans les fichiers antérieurs à l&#x27;interrupteur.</td></tr>
-      <tr><td><span class="ui">Chaîne depuis</span></td><td>L&#x27;articulation d&#x27;où part la chaîne, aussi haut au-dessus de son extrémité que son type le permet : une clavicule au-dessus du bras, ou la racine d&#x27;une queue. Un changement réajuste chaque animation où l&#x27;IK est actif, pour que l&#x27;extrémité joue comme avant ; les articulations intermédiaires peuvent se placer ailleurs.</td></tr>
-      <tr><td><span class="ui">Rigidité de chaque articulation</span></td><td>0 se plie librement ; 1 garde l&#x27;angle que lui donne l&#x27;animation. S&#x27;applique aux chaînes de plus de deux os.</td></tr>
-      <tr><td><span class="ui">Ajuster aux animations</span><br><span class="ui">Cuire en clés</span></td><td>Pose des clés sur les contrôles de l&#x27;étape dans chaque animation là où est déjà le membre, pour que l&#x27;étape joue ce que montre l&#x27;animation. Pose sur les articulations du membre ce que joue l&#x27;étape, dans chaque animation, et y éteint son poids pour que les clés jouent.</td></tr>
-      <tr><td><span class="ui">Exclure des fichiers exportés</span></td><td>Donne à la cible le rôle de cible IK et au pôle celui de pôle IK dans le rig. Annuler le défait.</td></tr>
+      <tr><td><span class="ui">Configurer dans Nœuds</span></td><td>L&#x27;IK se configure sur son extrémité, dans l&#x27;onglet Éditer de l&#x27;espace de travail Nœuds. Ouvre l&#x27;espace de travail Nœuds sur l&#x27;articulation où finit cette étape.</td></tr>
       <tr><td><span class="ui">Activée</span></td><td>Désactivée, l'étape ne fait rien et garde ses réglages.</td></tr>
       <tr><td><span class="ui">Piloter la sélection</span></td><td>Les nœuds sélectionnés deviennent ceux que cette étape écrit, racine d&#x27;abord</td></tr>
       <tr><td><span class="ui">Lire la sélection</span></td><td>Les nœuds sélectionnés deviennent ses cibles : la visée ou la cible d&#x27;abord, puis le haut ou le pôle</td></tr>
@@ -563,6 +559,40 @@
   <li>Appuyez sur <span class="ui">Appliquer</span>.</li>
 </ol>
 <div class="note"><p><strong>L'un de ces outils est aussi accessible de là où l'on en a besoin.</strong> <span class="ui">Réduire les clés</span>, dans le ruban d'<a href="animations.html">Animations</a>, mène tout droit à l'Atelier avec <span class="ui">Réduire les clés</span> choisi.</p></div>
+
+<h2 id="fit-curves">Ajuster les courbes</h2>
+<p><span class="ui">Ajuster les courbes</span> convertit en courbes les suites de clés en ligne droite. Les animations d'un modèle de StarCraft II, et de bien des modèles de Warcraft III, arrivent sous forme de lignes entre de nombreuses clés ; une courbe qui passe par quelques-unes d'entre elles joue le même mouvement à une tolérance près, et se modifie plus facilement. Une piste ne devient une courbe que là où la courbe stocke moins de nombres que n'en stockaient ses clés ; toutes les autres pistes restent exactement telles qu'elles étaient.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Ajuster les courbes au travail sur le zergling : le modèle couvert de pastilles, et le panneau avec la tolérance à 0.50 %, la liste déroulante Courbes, la portée, le résultat avec les clés avant et après et les pistes converties en courbes, les choix Ajusté et Original, les boutons Appliquer et Cuire en clés linéaires, et un tableau des nœuds.">
+  <figcaption>La tolérance de départ, sur le zergling : environ un dixième de ses clés disparaît. Les pastilles sont les points qui bougent de plus de la moitié de la tolérance.</figcaption>
+</figure>
+<p>Comme avec <span class="ui">Réduire les clés</span>, l'outil se met au travail dès qu'il s'ouvre, et de nouveau chaque fois qu'un réglage change. Il travaille sur une copie, et la vue joue cette copie. Chaque os est teinté selon la part de la tolérance qu'il a utilisée, une pastille marque chaque point qui bouge de plus de la moitié de celle-ci, et le tableau <span class="ui">Nœuds</span> liste chaque nœud avec ses clés avant et après, le nombre de ses pistes devenues des courbes et son plus grand déplacement. Une ligne sous le résultat indique avec quelle finesse le fichier a été allégé à l'export : à cette tolérance ou en dessous, les courbes font peu gagner.</p>
+<h3>Les contrôles qui comptent le plus</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolérance</span></td><td>Jusqu&#x27;où ce que dessine le modèle peut s&#x27;écarter de ce que jouent les lignes, en part de sa hauteur. 0.5 pour cent par défaut.</td></tr>
+      <tr><td><span class="ui">Courbes</span></td><td>Comment positions et échelles sont écrites : tangentes Hermite ou poignées Bézier, la même courbe dans les deux cas. Les rotations sont toujours écrites en Hermite.</td></tr>
+      <tr><td><span class="ui">Seulement là où c&#x27;est rentable</span></td><td>Une piste n&#x27;est convertie que si sa courbe stocke moins de nombres que la part ci-dessous de ses clés ; toutes les autres pistes restent exactement telles qu&#x27;elles étaient.</td></tr>
+      <tr><td><span class="ui">Part</span></td><td>Les nombres qu&#x27;une piste convertie peut stocker, en part des clés qu&#x27;elle a en lignes. Une clé de courbe stocke deux ou trois nombres là où une clé de ligne en stocke un.</td></tr>
+      <tr><td><span class="ui">Affiner</span></td><td>Là où une courbe dépasse un peu la tolérance, trois tours de plus abaissent sa pire erreur. Un peu moins de clés, pour un calcul plus lent.</td></tr>
+      <tr><td><span class="ui">Toutes les animations</span><br><span class="ui">Animations choisies</span></td><td>Quelles animations sont ajustées : toutes, ou celles cochées dans la liste qui s'ouvre.</td></tr>
+      <tr><td><span class="ui">Seulement les nœuds sélectionnés</span></td><td>Seules les pistes des nœuds sélectionnés sont ajustées ; toutes les autres restent telles quelles.</td></tr>
+      <tr><td><span class="ui">Ajusté</span><br><span class="ui">Original</span></td><td>Ce que joue la vue : la copie ajustée, ou le modèle tel qu'il est, pour comparer les deux.</td></tr>
+      <tr><td><span class="ui">Appliquer</span></td><td>Écrit les courbes dans le modèle en une seule étape, qu&#x27;Annuler reprend.</td></tr>
+      <tr><td><span class="ui">Cuire en clés linéaires</span></td><td>Le chemin inverse : chaque courbe de la portée est découpée en lignes sur la grille des images puis allégée, en une seule étape.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Comment se déroule le travail</h3>
+<ol>
+  <li>Ouvrez l'outil sur un modèle de StarCraft II ou de Warcraft III. Il ajuste aussitôt, sur une copie, et la section <span class="ui">Résultat</span> se remplit : les clés avant et après, les pistes devenues des courbes et celles laissées en lignes, et le plus grand déplacement.</li>
+  <li>Lisez une animation (<kbd>/</kbd>) et passez de <span class="ui">Ajusté</span> à <span class="ui">Original</span>. Tant que vous ne les distinguez pas, la tolérance n'est pas trop large.</li>
+  <li>Élargissez la <span class="ui">Tolérance</span> pour convertir plus de pistes en courbes, ou resserrez la portée à quelques animations ou aux nœuds sélectionnés. Chaque changement relance l'ajustement. Un clic sur une ligne du tableau <span class="ui">Nœuds</span> sélectionne ce nœud.</li>
+  <li>Appuyez sur <span class="ui">Appliquer</span>. <span class="ui">Cuire en clés linéaires</span> reconvertit les courbes en lignes dès que vous en avez besoin sous forme de lignes.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II joue des lignes.</strong> Un fichier .m3 ne contient pas de courbes, donc un export les reconvertit en lignes sur la grille des images et allège celles-ci ; les courbes restent dans l'éditeur. Warcraft III joue des courbes : un fichier .mdx les garde, et une piste y parcourt toutes les animations du modèle, donc l'outil les ajuste toutes à la fois. <span class="ui">Ajuster les courbes</span>, dans le ruban d'<a href="animations.html">Animations</a>, mène tout droit à l'Atelier avec <span class="ui">Ajuster les courbes</span> choisi.</p></div>
 
 <h2 id="soft-body">Corps mou</h2>
 <p><span class="ui">Corps mou</span> rend molle une partie d'un modèle : un ventre qui se balance, de l'eau qui ondule, un corps qui fond en flaque. Un modèle dans un jeu n'a que des os : l'outil fabrique donc la mollesse avec des os. La partie que vous choisissez reçoit des <strong>blocs</strong> que sa peau suivra, vous ajoutez des <strong>effets</strong> et les placez dans les animations, et une <strong>cuisson</strong> écrit ce que fait chaque bloc sous forme de clés.</p>

@@ -401,32 +401,78 @@ void InsertIkStage(wem::Model& owner, wem::PoseStage stage) {
     owner.poseStages.insert(at, std::move(stage));
 }
 
-/// A @p kind stage over @p driven, reading a new goal at its End and, where the
-/// kind reads them, a pole off its knee (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), the
-/// controls that hold its joints (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.2) or the
-/// points of the curve it lies along (§14.4). IK starts off (§3.1).
-void AddIkStage(wem::Model& owner, wem::StageKind kind, std::vector<u32> driven, const char* goalName,
-                const char* poleName, std::span<const Matrix44f> unkeyed) {
+/// A @p kind setup over @p chain as *Add IK* makes it: as many controls as
+/// `wem::IkControlCountFor` gives, spread along it; a pole where the kind
+/// reads one; an Aim's joints above its End each half stiff (§6.2).
+IkSetup DefaultSetup(const wem::NodeTree& tree, wem::StageKind kind, std::vector<u32> chain) {
     const wem::IkTraits& traits = *wem::IkTraitsOf(kind);
-    const u32 end = driven.back();
+    IkSetup setup;
+    setup.kind = kind;
+    setup.chain = std::move(chain);
+    const u32 joints = static_cast<u32>(setup.chain.size());
+    const u32 inner = traits.maxInner > 0 ? wem::IkControlCountFor(kind, joints) - 1u : 0u;
+    if (traits.holdsJoints)
+        setup.holds = wem::SpreadHolds(tree, setup.chain, inner);
+    else
+        setup.holds.assign(inner, 0u);
+    setup.pole = traits.pole;
+    // A goal made now turns the End too (EDIT_MODE_ANIMATION_NEXT_PLAN.md Q2),
+    // but a chain with controls along its length: its tip bends with it until
+    // asked.
+    setup.orient = traits.endTurn && inner == 0;
+    if (!traits.reaches && joints > 1)
+        setup.jointStiffness.assign(joints - 1, 0.5f);
+    const wem::PoseStage defaults;
+    setup.aimLimit = defaults.aimLimit;
+    setup.give = defaults.give;
+    return setup;
+}
+
+/// @p setup's stage over its chain, reading a new goal at its End and, as it
+/// asks, a pole off its knee (EDIT_MODE_LIMB_IK_DESIGN.md §5.1), the controls
+/// that hold its joints (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.2) or the points of
+/// the curve it lies along (§14.4); an Aim's target out along the figure's
+/// forward (§6.3). IK starts off (§3.1).
+void AddIkStage(wem::Model& owner, const IkSetup& setup, const char* goalName, const char* poleName,
+                std::span<const Matrix44f> unkeyed) {
+    const wem::IkTraits& traits = *wem::IkTraitsOf(setup.kind);
+    const u32 end = setup.chain.back();
     // A copy: adding a control may move the nodes.
     const std::string endName = owner.nodes.nodes[end].name;
     wem::PoseStage stage;
     stage.id = NextStageId(owner);
     stage.name = endName;
-    stage.kind = kind;
-    stage.driven = std::move(driven);
+    stage.kind = setup.kind;
+    stage.driven = setup.chain;
     stage.restWeight = 0.0f;
-    const u32 inner =
-        traits.maxInner > 0 ? wem::IkControlCountFor(kind, static_cast<u32>(stage.driven.size())) - 1u : 0u;
-    // A goal made now turns the End too (EDIT_MODE_ANIMATION_NEXT_PLAN.md Q2),
-    // but a chain with controls along its length: its tip bends with it until
-    // asked.
-    stage.orient = traits.endTurn && inner == 0;
+    stage.orient = traits.endTurn && setup.orient;
+    stage.alongCurve = stage.orient && setup.kind == wem::StageKind::SplineIk && setup.alongCurve;
+    stage.jointStiffness = setup.jointStiffness;
+    stage.aimLimit = setup.aimLimit;
+    stage.give = setup.give;
     const std::vector<Matrix44f> rest = wem::RestFrames(owner.nodes);
+    if (!traits.reaches) {
+        // The line of sight: the figure's forward, +X, as the End's rest frame
+        // has it.
+        const Vector3f forward{1, 0, 0};
+        stage.axis = wem::FromMatrix(rest[end]).rotation.normalized().inverse().rotate_vector(forward);
+        const Vector3f place = OriginOf(rest[end]) + forward * (0.25f * RigHeight(owner.nodes));
+        const u32 target = AddControl(owner, end, wem::RigRole::Goal, endName + " " + goalName, place);
+        stage.targets = {target};
+        if (end < unkeyed.size())
+            if (const std::optional<Vector3f> out = wem::IkControlsFor(owner.nodes, unkeyed, stage).goal) {
+                Matrix44f at = unkeyed[end];
+                at.data[3][0] = out->x;
+                at.data[3][1] = out->y;
+                at.data[3][2] = out->z;
+                DeclareControlRest(owner, target, at, unkeyed);
+            }
+        InsertIkStage(owner, std::move(stage));
+        return;
+    }
     const u32 goal = AddHeldControl(owner, end, goalName, rest, unkeyed);
     stage.targets = {goal};
-    if (traits.pole) {
+    if (traits.pole && setup.pole) {
         const u32 pole =
             AddControl(owner, end, wem::RigRole::Pole, endName + " " + poleName, PolePlace(owner.nodes, rest, stage));
         stage.targets.push_back(pole);
@@ -439,9 +485,10 @@ void AddIkStage(wem::Model& owner, wem::StageKind kind, std::vector<u32> driven,
             DeclareControlRest(owner, pole, off, unkeyed);
         }
     }
+    const u32 inner = static_cast<u32>(setup.holds.size());
     if (inner > 0) {
         if (traits.holdsJoints) {
-            stage.holds = wem::SpreadHolds(owner.nodes, stage.driven, inner);
+            stage.holds = setup.holds;
             for (const u32 held : stage.holds)
                 stage.targets.push_back(AddHeldControl(owner, stage.driven[held], goalName, rest, unkeyed));
         } else {
@@ -472,7 +519,8 @@ StageEdit AddIkFromRig(wem::Document& document, u32 model, const char* goalName,
         const std::optional<wem::Limb> limb = wem::LimbOf(owner.nodes, end);
         if (!limb || limb->upper == wem::kInvalidNode || limb->lower == wem::kInvalidNode || LimbStaged(owner, end))
             continue;
-        AddIkStage(owner, wem::StageKind::LimbIk, {limb->upper, limb->lower, limb->end}, goalName, poleName, unkeyed);
+        AddIkStage(owner, DefaultSetup(owner.nodes, wem::StageKind::LimbIk, {limb->upper, limb->lower, limb->end}),
+                   goalName, poleName, unkeyed);
         added = true;
     }
     if (!added)
@@ -582,9 +630,49 @@ StageEdit AddIkForLimb(wem::Document& document, u32 model, u32 node, const char*
     if (chain.empty())
         return {};
     StageState before = CaptureStages(document, model, false, true);
-    AddIkStage(owner, kind, std::move(chain), goalName, poleName, UnkeyedFrames(document, model));
+    AddIkStage(owner, DefaultSetup(owner.nodes, kind, std::move(chain)), goalName, poleName,
+               UnkeyedFrames(document, model));
     return FinishStages(document, model, std::move(before));
 }
+
+namespace {
+
+/// The joints a @p traits chain ending at @p end may run from, nearest the End
+/// first.
+std::vector<u32> TopsFor(const wem::NodeTree& tree, u32 end, const wem::IkTraits& traits) {
+    if (end >= tree.size())
+        return {};
+    const std::vector<u32> above = wem::ChainAbove(tree, end, traits.maxJoints - 1u);
+    std::vector<u32> out;
+    // A kind that turns one joint may run from its End alone.
+    if (traits.minJoints <= 1)
+        out.push_back(end);
+    for (usize joints = std::max<usize>(traits.minJoints, 2); joints - 1 <= above.size(); ++joints)
+        out.push_back(above[above.size() - (joints - 1)]);
+    return out;
+}
+
+/// The @p kind chain from @p top down to @p end, top first: from the Upper of
+/// a limb the record names, a Limb's is that limb, its Hock riding. Empty for a
+/// top `TopsFor` does not list.
+std::vector<u32> ChainFrom(const wem::NodeTree& tree, u32 end, wem::StageKind kind, u32 top) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(kind);
+    if (traits == nullptr)
+        return {};
+    const std::vector<u32> tops = TopsFor(tree, end, *traits);
+    if (std::find(tops.begin(), tops.end(), top) == tops.end())
+        return {};
+    if (kind == wem::StageKind::LimbIk)
+        if (const std::optional<wem::Limb> limb = wem::LimbOf(tree, end);
+            limb && limb->end == end && limb->upper == top && limb->lower != wem::kInvalidNode)
+            return {limb->upper, limb->lower, limb->end};
+    std::vector<u32> above = wem::ChainAbove(tree, end, traits->maxJoints - 1u);
+    std::vector<u32> out(std::find(above.begin(), above.end(), top), above.end());
+    out.push_back(end);
+    return out;
+}
+
+} // namespace
 
 std::vector<u32> IkChainTops(const wem::Document& document, u32 model, u32 index) {
     if (!ValidStage(document, model, index))
@@ -592,33 +680,18 @@ std::vector<u32> IkChainTops(const wem::Document& document, u32 model, u32 index
     const wem::Model& owner = document.models[model];
     const wem::PoseStage& stage = owner.poseStages[index];
     const wem::IkTraits* traits = wem::IkTraitsOf(stage.kind);
-    if (traits == nullptr || stage.driven.empty() || stage.driven.back() >= owner.nodes.size())
+    if (traits == nullptr || stage.driven.empty())
         return {};
-    const std::vector<u32> above = wem::ChainAbove(owner.nodes, stage.driven.back(), traits->maxJoints - 1u);
-    std::vector<u32> out;
-    // A kind that turns one joint may run from its End alone.
-    if (traits->minJoints <= 1)
-        out.push_back(stage.driven.back());
-    for (usize joints = std::max<usize>(traits->minJoints, 2); joints - 1 <= above.size(); ++joints)
-        out.push_back(above[above.size() - (joints - 1)]);
-    return out;
+    return TopsFor(owner.nodes, stage.driven.back(), *traits);
 }
 
 std::vector<u32> IkChainFrom(const wem::Document& document, u32 model, u32 index, u32 top) {
-    const std::vector<u32> tops = IkChainTops(document, model, index);
-    if (std::find(tops.begin(), tops.end(), top) == tops.end())
+    if (!ValidStage(document, model, index))
         return {};
-    const wem::Model& owner = document.models[model];
-    const wem::PoseStage& stage = owner.poseStages[index];
-    const u32 end = stage.driven.back();
-    if (stage.kind == wem::StageKind::LimbIk)
-        if (const std::optional<wem::Limb> limb = wem::LimbOf(owner.nodes, end);
-            limb && limb->end == end && limb->upper == top && limb->lower != wem::kInvalidNode)
-            return {limb->upper, limb->lower, limb->end};
-    std::vector<u32> above = wem::ChainAbove(owner.nodes, end, wem::IkTraitsOf(stage.kind)->maxJoints - 1u);
-    std::vector<u32> out(std::find(above.begin(), above.end(), top), above.end());
-    out.push_back(end);
-    return out;
+    const wem::PoseStage& stage = document.models[model].poseStages[index];
+    if (stage.driven.empty())
+        return {};
+    return ChainFrom(document.models[model].nodes, stage.driven.back(), stage.kind, top);
 }
 
 StageEdit AddIkPole(wem::Document& document, u32 model, u32 index, const char* poleName) {
@@ -749,34 +822,141 @@ StageEdit AddAim(wem::Document& document, u32 model, u32 node, const char* targe
     if (chain.empty())
         return {};
     StageState before = CaptureStages(document, model, false, true);
-    const std::vector<Matrix44f> unkeyed = UnkeyedFrames(document, model);
-    const std::vector<Matrix44f> rest = wem::RestFrames(owner.nodes);
-    // A copy: adding a control may move the nodes.
-    const std::string endName = owner.nodes.nodes[node].name;
-    wem::PoseStage stage;
-    stage.id = NextStageId(owner);
-    stage.name = endName;
-    stage.kind = wem::StageKind::AimIk;
-    stage.driven = std::move(chain);
-    stage.restWeight = 0.0f;
-    // The line of sight: the figure's forward, +X, as the End's rest frame
-    // has it.
-    const Vector3f forward{1, 0, 0};
-    stage.axis = wem::FromMatrix(rest[node]).rotation.normalized().inverse().rotate_vector(forward);
-    // Each joint above the End takes half an even share of the turn (§6.2).
-    stage.jointStiffness.assign(stage.driven.size() - 1, 0.5f);
-    const Vector3f place = OriginOf(rest[node]) + forward * (0.25f * RigHeight(owner.nodes));
-    const u32 target = AddControl(owner, node, wem::RigRole::Goal, endName + " " + targetName, place);
-    stage.targets = {target};
-    if (node < unkeyed.size())
-        if (const std::optional<Vector3f> out = wem::IkControlsFor(owner.nodes, unkeyed, stage).goal) {
-            Matrix44f at = unkeyed[node];
-            at.data[3][0] = out->x;
-            at.data[3][1] = out->y;
-            at.data[3][2] = out->z;
-            DeclareControlRest(owner, target, at, unkeyed);
+    AddIkStage(owner, DefaultSetup(owner.nodes, wem::StageKind::AimIk, std::move(chain)), targetName, "",
+               UnkeyedFrames(document, model));
+    return FinishStages(document, model, std::move(before));
+}
+
+namespace {
+
+/// The End *Add IK* sets a chain up to end at for @p node: the End of the limb
+/// the record names it a joint of, else @p node itself.
+u32 SetupEnd(const wem::NodeTree& tree, u32 node) {
+    if (node >= tree.size())
+        return wem::kInvalidNode;
+    if (const std::optional<wem::Limb> limb = wem::LimbOf(tree, node);
+        limb && limb->upper != wem::kInvalidNode && limb->lower != wem::kInvalidNode)
+        return limb->end;
+    return node;
+}
+
+/// Whether an IK stage may end at @p end: a bone or a helper no IK stage
+/// drives, and no control of one.
+bool EndFree(const wem::Model& owner, u32 end) {
+    if (end >= owner.nodes.size())
+        return false;
+    const wem::Node& node = owner.nodes.nodes[end];
+    return !node.removed && (node.kind == wem::NodeKind::Bone || node.kind == wem::NodeKind::Helper) &&
+           !wem::IsAuthoringRole(node.rig.role) && !IkDriven(owner, end);
+}
+
+/// Whether *Add IK* makes @p setup on @p owner as it stands.
+bool SetupFits(const wem::Model& owner, const IkSetup& setup) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(setup.kind);
+    if (traits == nullptr || setup.kind == wem::StageKind::NChainIk || setup.chain.empty() ||
+        !EndFree(owner, setup.chain.back()) ||
+        ChainFrom(owner.nodes, setup.chain.back(), setup.kind, setup.chain.front()) != setup.chain)
+        return false;
+    const usize joints = setup.chain.size();
+    const usize inner = setup.holds.size();
+    if (inner < traits->minInner || inner > traits->maxInner || (inner > 0 && inner + 2 > joints))
+        return false;
+    if (traits->holdsJoints)
+        for (usize k = 0; k < inner; ++k)
+            if (setup.holds[k] < 1 || setup.holds[k] + 1 >= joints || (k > 0 && setup.holds[k] <= setup.holds[k - 1]))
+                return false;
+    const usize stiff = setup.jointStiffness.size();
+    return stiff == 0 || stiff == (traits->reaches ? joints : joints - 1);
+}
+
+} // namespace
+
+std::optional<IkSetup> IkSetupFor(const wem::Document& document, u32 model, u32 node, wem::StageKind kind) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(kind);
+    if (model >= document.models.size() || traits == nullptr || kind == wem::StageKind::NChainIk)
+        return std::nullopt;
+    const wem::Model& owner = document.models[model];
+    const wem::NodeTree& tree = owner.nodes;
+    const u32 end = SetupEnd(tree, node);
+    if (!EndFree(owner, end))
+        return std::nullopt;
+    wem::StageKind made = wem::StageKind::LimbIk;
+    const std::vector<u32> madeChain = NewIkChain(owner, node, made);
+    std::vector<u32> chain;
+    if (!madeChain.empty() && made == kind) {
+        chain = madeChain;
+    } else if (kind == wem::StageKind::AimIk) {
+        chain = NewAimChain(owner, end);
+    } else if (kind == wem::StageKind::LimbIk) {
+        // The limb the record names, else the two joints above (§5.3).
+        const std::vector<u32> tops = TopsFor(tree, end, *traits);
+        if (!tops.empty())
+            chain = ChainFrom(tree, end, kind, tops.front());
+    } else {
+        // From where the chain *Add IK* makes runs, where the kind takes it;
+        // else as long as it, or the shortest the kind takes.
+        const std::vector<u32> tops = TopsFor(tree, end, *traits);
+        if (tops.empty())
+            return std::nullopt;
+        u32 top = tops.front();
+        if (!madeChain.empty()) {
+            for (const u32 each : tops)
+                if (ChainFrom(tree, end, kind, each).size() <= madeChain.size())
+                    top = each;
+            if (std::find(tops.begin(), tops.end(), madeChain.front()) != tops.end())
+                top = madeChain.front();
         }
-    InsertIkStage(owner, std::move(stage));
+        chain = ChainFrom(tree, end, kind, top);
+    }
+    if (chain.size() < traits->minJoints || chain.size() > traits->maxJoints)
+        return std::nullopt;
+    return DefaultSetup(tree, kind, std::move(chain));
+}
+
+std::optional<IkSetup> BestIkSetup(const wem::Document& document, u32 model, u32 node) {
+    if (model >= document.models.size())
+        return std::nullopt;
+    const wem::Model& owner = document.models[model];
+    const u32 end = SetupEnd(owner.nodes, node);
+    if (end < owner.nodes.size() && owner.nodes.nodes[end].rig.role == wem::RigRole::Head)
+        if (std::optional<IkSetup> aim = IkSetupFor(document, model, node, wem::StageKind::AimIk))
+            return aim;
+    wem::StageKind made = wem::StageKind::LimbIk;
+    if (!NewIkChain(owner, node, made).empty())
+        if (std::optional<IkSetup> setup = IkSetupFor(document, model, node, made))
+            return setup;
+    return IkSetupFor(document, model, node, wem::StageKind::AimIk);
+}
+
+std::vector<u32> IkTopsFor(const wem::Document& document, u32 model, u32 end, wem::StageKind kind) {
+    const wem::IkTraits* traits = wem::IkTraitsOf(kind);
+    if (model >= document.models.size() || traits == nullptr)
+        return {};
+    return TopsFor(document.models[model].nodes, end, *traits);
+}
+
+IkSetup IkSetupFrom(const wem::Document& document, u32 model, IkSetup setup, u32 top) {
+    if (model >= document.models.size() || setup.chain.empty())
+        return setup;
+    const wem::NodeTree& tree = document.models[model].nodes;
+    std::vector<u32> chain = ChainFrom(tree, setup.chain.back(), setup.kind, top);
+    if (chain.empty())
+        return setup;
+    IkSetup fresh = DefaultSetup(tree, setup.kind, std::move(chain));
+    fresh.pole = setup.pole;
+    fresh.orient = setup.orient;
+    fresh.alongCurve = setup.alongCurve;
+    fresh.aimLimit = setup.aimLimit;
+    fresh.give = setup.give;
+    return fresh;
+}
+
+StageEdit AddIk(wem::Document& document, u32 model, const IkSetup& setup, const char* goalName,
+                const char* poleName) {
+    if (model >= document.models.size() || !SetupFits(document.models[model], setup))
+        return {};
+    StageState before = CaptureStages(document, model, false, true);
+    AddIkStage(document.models[model], setup, goalName, poleName, UnkeyedFrames(document, model));
     return FinishStages(document, model, std::move(before));
 }
 

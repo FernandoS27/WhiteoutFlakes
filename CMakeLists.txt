@@ -2799,6 +2799,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/edit_step.cpp
     tools/editor/edit/handle_table.cpp
     tools/editor/edit/commands/anim_commands.cpp
+    tools/editor/edit/commands/curve_commands.cpp
     tools/editor/edit/commands/check_commands.cpp
     tools/editor/edit/commands/normals_commands.cpp
     tools/editor/edit/commands/tvanim_commands.cpp
@@ -2971,6 +2972,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/workshop_donor.cpp
     tools/editor/edit/bone_reduce_tool.cpp
     tools/editor/edit/key_reduce_tool.cpp
+    tools/editor/edit/curve_fit_tool.cpp
     tools/editor/edit/portrait.cpp
     tools/editor/edit/scene_edits.cpp
     tools/editor/edit/merge_plan.cpp
@@ -2997,6 +2999,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/host/workshop_host.cpp
     tools/editor/edit/host/soft_host.cpp
     tools/editor/edit/host/fracture_host.cpp
+    tools/editor/edit/host/curve_fit_host.cpp
     tools/editor/edit/host/profiles_host.cpp
     tools/editor/edit/host/reposing_host.cpp
     # What each workspace asks of EditService (edit/host/workspace_host.h).
@@ -3185,6 +3188,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/workshop/anim_layers/anim_layers_editor.cpp
     tools/editor/ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp
     tools/editor/ui/workspaces/workshop/reduce_keys/key_reduce_editor.cpp
+    tools/editor/ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp
     tools/editor/ui/workspaces/workshop/scene_rescale/scene_rescale_editor.cpp
     tools/editor/ui/workspaces/workshop/extents/extents_editor.cpp
     tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp
@@ -3281,6 +3285,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/harness/shots/shots_skin.cpp
     tools/editor/harness/shots/shots_uv.cpp
     tools/editor/harness/shots/shots_workshop.cpp
+    tools/editor/harness/shots/shots_fit_curves.cpp
     # `--key-map`, `--workspace-tour`, `--settings-round-trip`: the refactor's
     # gates (MAINTAINABILITY_REDESIGN_PLAN.md §3.3).
     tools/editor/harness/key_map_check.cpp
@@ -3370,6 +3375,7 @@ if(WDX_ENABLE_MCP)
         tools/editor/mcp/tool_defs.cpp
         tools/editor/mcp/tool_defs_edit.cpp
         tools/editor/mcp/tools_assets.cpp
+        tools/editor/mcp/tools_curves.cpp
         tools/editor/mcp/tools_edit.cpp
         tools/editor/mcp/tools_read.cpp
         tools/editor/mcp/uv_layout.cpp

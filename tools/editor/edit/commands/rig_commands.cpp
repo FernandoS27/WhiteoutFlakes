@@ -4,8 +4,10 @@
 // the checks a Warcraft III rig has to pass. `rig_rebuild_ik`: the limbs 3ds
 // Max held by IK on a StarCraft II model (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
 
+#include "edit/anim_entries.h"
 #include "edit/commands/command_args.h"
 #include "edit/commands/element_offer.h"
+#include "edit/curve_fit_tool.h"
 #include "edit/ik_rebuild.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
@@ -252,6 +254,7 @@ CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const bool list = args.Bool("list", false);
     const bool fit = args.Bool("fit", true);
+    const bool fitCurves = args.Bool("fit_curves", false);
     std::vector<u32> picked;
     if (args.Has("nodes"))
         picked = args.Handles(HandleKind::Node, "nodes");
@@ -288,6 +291,8 @@ CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
     options.fitGoals = fit;
     session.BeginGroup("Rebuild IK limbs");
     const IkRebuildReport report = RebuildIkLimbs(document, model, chosen, options, CommitTo(session));
+    const bool lifted =
+        fitCurves && session.Commit(FitRebuiltLimbs(document, model, report, session.State<CurveFitSettings>()));
     session.EndGroup();
     json::Value limbs = json::Value::array();
     for (const IkRebuiltLimb& limb : report.limbs) {
@@ -308,7 +313,8 @@ CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
     }
     result.data.set("limbs", std::move(limbs));
     result.text = "Rebuilt " + std::to_string(report.rebuilt) + " of " + std::to_string(chosen.size()) +
-                  " limb(s)" + (fit ? ", each with a fitted goal." : ".");
+                  " limb(s)" + (fit ? ", each with a fitted goal" : "") +
+                  (lifted ? ", their tracks lifted to curves." : ".");
     return result;
 }
 
@@ -340,7 +346,9 @@ void RegisterRigCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{
             "list":{"type":"boolean","default":false,"description":"Only list what is found."},
             "nodes":{"description":"The found nodes to rebuild; those that read as limbs when absent."},
-            "fit":{"type":"boolean","default":true}},"additionalProperties":false})",
+            "fit":{"type":"boolean","default":true},
+            "fit_curves":{"type":"boolean","default":false,"description":"Lift the rebuilt limbs' tracks and their controls' to curves at Fit Curves' settings."}},
+            "additionalProperties":false})",
           {}, RigRebuildIk);
 }
 

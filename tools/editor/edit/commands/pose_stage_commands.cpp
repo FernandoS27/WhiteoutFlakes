@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/rigging/record.h>
 
 #include <algorithm>
+#include <optional>
 #include <span>
 
 namespace whiteout::flakes::edit::commands {
@@ -286,6 +287,69 @@ f32 WorstMiss(const std::vector<IkReport>& reports) {
     return worst;
 }
 
+/// *Add IK*'s window's choices (EDIT_MODE_IK_SOLVERS_DESIGN.md §18) laid
+/// over the setup it starts on; empty, with @p error, where one does not fit.
+std::optional<IkSetup> SetupArgs(EditSession& session, Args& args, u32 node, std::string& error) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::StageKind kind = args.Enum("kind",
+                                          {{"limb", wem::StageKind::LimbIk},
+                                           {"chain", wem::StageKind::ChainIk},
+                                           {"spline", wem::StageKind::SplineIk},
+                                           {"rope", wem::StageKind::RopeIk},
+                                           {"aim", wem::StageKind::AimIk}},
+                                          wem::StageKind::Count);
+    const u32 top = args.Has("top") ? args.Handle(HandleKind::Node, "top") : wem::kInvalidNode;
+    const std::vector<u32> joints = args.Has("joints") ? args.Handles(HandleKind::Node, "joints") : std::vector<u32>{};
+    const u32 count = static_cast<u32>(std::max(0.0f, args.Number("count", 0.0f)));
+    const bool pole = args.Bool("pole", true);
+    const bool withGoal = args.Bool("with_goal", false);
+    const bool alongCurve = args.Bool("along_curve", false);
+    if (!args.Ok())
+        return std::nullopt;
+    std::optional<IkSetup> setup = kind == wem::StageKind::Count ? BestIkSetup(document, model, node)
+                                                                  : IkSetupFor(document, model, node, kind);
+    if (!setup) {
+        error = "No such IK can end here: the joint is no bone or helper, an IK stage drives it already, or the "
+                "kind takes no chain that ends at it.";
+        return std::nullopt;
+    }
+    const wem::IkTraits& traits = *wem::IkTraitsOf(setup->kind);
+    if (top != wem::kInvalidNode) {
+        const std::vector<u32> tops = IkTopsFor(document, model, setup->chain.back(), setup->kind);
+        if (std::find(tops.begin(), tops.end(), top) == tops.end()) {
+            error = "top is no joint this kind's chain may run from, up from its end.";
+            return std::nullopt;
+        }
+        setup = IkSetupFrom(document, model, std::move(*setup), top);
+    }
+    if (!joints.empty()) {
+        // A joint off the chain lands past its end, and AddIk refuses it.
+        setup->holds.clear();
+        for (const u32 joint : joints)
+            setup->holds.push_back(static_cast<u32>(std::find(setup->chain.begin(), setup->chain.end(), joint) -
+                                                    setup->chain.begin()));
+        std::sort(setup->holds.begin(), setup->holds.end());
+    } else if (count > 0) {
+        if (traits.holdsJoints)
+            setup->holds = wem::SpreadHolds(document.models[model].nodes, setup->chain, count - 1);
+        else
+            setup->holds.assign(count - 1, 0u);
+        // SpreadHolds stops at the joints the chain has.
+        if (setup->holds.size() + 1 != count) {
+            error = "count is more controls than the chain has joints between its ends, plus one.";
+            return std::nullopt;
+        }
+    }
+    if (args.Has("pole"))
+        setup->pole = pole;
+    if (args.Has("with_goal"))
+        setup->orient = withGoal;
+    if (args.Has("along_curve"))
+        setup->alongCurve = alongCurve;
+    return setup;
+}
+
 CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -298,44 +362,85 @@ CommandResult IkGoalAdd(CommandContext& context, const json::Value& json) {
         return args.Failed();
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    session.BeginGroup("Add IK goal");
-    StageEdit add = AddIkForLimb(document, model, node, goalName.c_str(), poleName.c_str());
-    if (add.empty()) {
+    // Shaped as *Add IK*'s window shapes it, or as *Add IK* made it alone.
+    const bool shaped = args.Has("kind") || args.Has("top") || args.Has("count") || args.Has("joints") ||
+                        args.Has("pole") || args.Has("with_goal") || args.Has("along_curve");
+    std::string error;
+    const std::optional<IkSetup> setup = shaped ? SetupArgs(session, args, node, error) : std::nullopt;
+    if (shaped && !setup)
+        return args.Ok() ? CommandResult::Fail(error) : args.Failed();
+    std::vector<u32> stages;
+    std::vector<IkReport> reports;
+    bool added = false;
+    if (setup && fit) {
+        // As the window's *Turn on in every animation* makes it.
+        if (const std::optional<u32> made = AddIkFitted(session, *setup, ClipsArg(args, session), goalName.c_str(),
+                                                        poleName.c_str(), "Add IK goal", options, &reports)) {
+            stages.push_back(*made);
+            added = true;
+        }
+    } else {
+        session.BeginGroup("Add IK goal");
+        StageEdit add = setup ? AddIk(document, model, *setup, goalName.c_str(), poleName.c_str())
+                              : AddIkForLimb(document, model, node, goalName.c_str(), poleName.c_str());
+        if (!add.empty()) {
+            added = true;
+            session.Commit(std::move(add));
+            // The new stage stands before the physics stages: found by its joint.
+            stages = IkStagesOf(document, model, node);
+            if (fit && !stages.empty()) {
+                const std::vector<u32> clips = ClipsArg(args, session);
+                AnimEdit fitted =
+                    FitIkGoals(document, model, std::span<const u32>(&stages.back(), 1), clips, options, &reports);
+                if (!fitted.empty())
+                    session.Commit(std::move(fitted));
+            }
+        }
         session.EndGroup();
+    }
+    if (!added) {
+        if (setup)
+            return CommandResult::Fail("The controls are none the kind takes: count, the goal counted, within what "
+                                       "the kind and the chain take (a Spline two at least, a Rope two, never more "
+                                       "than the chain has joints between its ends plus one); joints, a Chain's or a "
+                                       "Rope's, each between the chain's top and its end, once.");
         return CommandResult::Fail("'" + std::string(session.Handles().HandleOf(HandleKind::Node, node)) +
                                    "' is no joint of a limb the rig names nor a joint with two joints above it, "
                                    "or an IK stage drives it already. rig_set labels a limb's upper, lower and end.");
     }
-    session.Commit(std::move(add));
-    // The new stage stands before the physics stages: found by its joint.
-    const std::vector<u32> stages = IkStagesOf(document, model, node);
-    std::vector<IkReport> reports;
-    if (fit && !stages.empty()) {
-        const std::vector<u32> clips = ClipsArg(args, session);
-        AnimEdit fitted = FitIkGoals(document, model, std::span<const u32>(&stages.back(), 1), clips, options, &reports);
-        if (!fitted.empty())
-            session.Commit(std::move(fitted));
-    }
-    session.EndGroup();
     CommandResult result;
     if (!stages.empty())
         result.data = StageSummary(session, stages.back());
     result.data.set("fits", Misses(session, reports));
-    const wem::StageKind made =
-        stages.empty() ? wem::StageKind::ChainIk : document.models[model].poseStages[stages.back()].kind;
-    const bool held = !stages.empty() && document.models[model].poseStages[stages.back()].targets.size() > 1;
-    result.text = std::string(made == wem::StageKind::LimbIk
-                                  ? "Added a Limb IK stage with a goal and a pole"
-                                  : made == wem::StageKind::SplineIk
-                                        ? "Added a Spline IK stage over the whole run of joints: the chain lies "
-                                          "along the curve through its control points, the goal the last"
-                                        : held ? "Added a Chain IK stage over the whole run of joints, with a goal "
-                                                 "and a control that holds a joint between"
-                                               : "Added a Chain IK stage with a goal (its joints bend no one way, "
-                                                 "so no pole)") +
-                  (fit ? "; IK on and fitted in " + std::to_string(reports.size()) +
-                             " animation(s), the worst miss " + std::to_string(WorstMiss(reports)) + "."
-                       : "; IK is off until an animation turns it on.");
+    const wem::PoseStage* made = stages.empty() ? nullptr : &document.models[model].poseStages[stages.back()];
+    const wem::StageKind kind = made ? made->kind : wem::StageKind::ChainIk;
+    const bool held = made && made->targets.size() > 1;
+    const std::string joints = made ? std::to_string(made->driven.size()) : std::string("?");
+    std::string what;
+    switch (kind) {
+    case wem::StageKind::LimbIk:
+        what = held ? "Added a Limb IK stage with a goal and a pole" : "Added a Limb IK stage with a goal, no pole";
+        break;
+    case wem::StageKind::SplineIk:
+        what = "Added a Spline IK stage over " + joints +
+               " joints: the chain lies along the curve through its control points, the goal the last";
+        break;
+    case wem::StageKind::RopeIk:
+        what = "Added a Rope IK stage over " + joints +
+               " joints, with a goal and a control that holds a joint between";
+        break;
+    case wem::StageKind::AimIk:
+        what = "Added an Aim stage over " + joints + " joint(s), with a target ahead of it";
+        break;
+    default:
+        what = held ? "Added a Chain IK stage over " + joints +
+                          " joints, with a goal and controls that hold joints between"
+                    : "Added a Chain IK stage with a goal (its joints bend no one way, so no pole)";
+        break;
+    }
+    result.text = what + (fit ? "; IK on and fitted in " + std::to_string(reports.size()) +
+                                    " animation(s), the worst miss " + std::to_string(WorstMiss(reports)) + "."
+                              : "; IK is off until an animation turns it on.");
     return result;
 }
 
@@ -565,7 +670,7 @@ CommandResult IkKindSet(CommandContext& context, const json::Value& json) {
     if (!SetIkKind(session, *stage, kind, poleName.c_str(), goalName.c_str(), "IK kind", &reports))
         return CommandResult::Fail("The stage is no IK stage that reaches for its goal (an Aim stays an Aim), it is "
                                    "that kind already, or its chain is not one the kind takes: Limb IK three to nine "
-                                   "joints, Chain IK two or more, Spline and Rope IK three to thirty-two.");
+                                   "joints, Chain IK two or more, Spline IK three to thirty-two, Rope IK three or more.");
     CommandResult result;
     result.data = StageSummary(session, *stage);
     result.data.set("fits", Misses(session, reports));
@@ -735,8 +840,17 @@ void RegisterStageCommands(CommandRegistry& r) {
           "control that holds a joint, which keeps the chain's animation. Else three joints in one plane get Limb "
           "IK, and any other end with two joints above it a Chain IK stage, goal only. IK starts off; with fit it is "
           "turned on in the animations named, the controls fitted there so nothing moves, or, under a Spline, "
-          "as little as its curve allows. ik_chain runs it from higher up.",
+          "as little as its curve allows. kind, top, count or joints, pole, with_goal and along_curve set it up "
+          "otherwise, as the viewer's Add IK window does (kind aim makes the joint look at a target, as aim_add); "
+          "stage_edit sets the rest (how its bones give, an Aim's limit, each joint's stiffness).",
           R"({"type":"object","properties":{"end":{"type":"string","description":"A joint of the limb: its end, lower or upper."},
+            "kind":{"type":"string","enum":["limb","chain","spline","rope","aim"],"description":"Set it up as this kind, as the viewer's Add IK window does; left out with any of the fields below, the window's best match (an Aim for a head)."},
+            "top":{"type":"string","description":"The joint the chain runs from, up from its end, as far as its kind takes: a node handle."},
+            "count":{"type":"integer","minimum":1,"maximum":8,"description":"The controls, the goal counted, spread evenly along the chain."},
+            "joints":{"description":"Instead of count, on a Chain or a Rope: the joint each control beside the goal holds, node handles."},
+            "pole":{"type":"boolean","description":"A pole off the knee, on a Limb."},
+            "with_goal":{"type":"boolean","description":"The goal turns the end."},
+            "along_curve":{"type":"boolean","description":"A Spline's, with with_goal: the end and the goal turn with the curve."},
             "fit":{"type":"boolean","default":true},)" + clips + "," + keys +
               R"(,"goal_name":{"type":"string","minLength":1},"pole_name":{"type":"string","minLength":1}},
             "required":["end"],"additionalProperties":false})",
@@ -804,7 +918,8 @@ void RegisterStageCommands(CommandRegistry& r) {
           "goal and, past two bones, a control for every two, each holding a joint, the chain's own animation "
           "showing under them; ik_controls sets how many), spline (the chain laid along a curve through a few "
           "control points, the goal the last) or rope (the chain hung as a rope or a string from its top to the "
-          "goal, a control pulling its middle joint; taut it runs straight, slack it sags; no bone stretches). "
+          "goal, a control pulling its middle joint; taut it runs straight, slack it sags). Its bones keep their "
+          "length unless its give field is stretch or spring, set with stage_edit. "
           "Wherever IK is on the stage is baked, then refitted, so nothing moves, or under a spline or a rope as "
           "little as its shape allows; controls the new kind does not read go.",
           R"({"type":"object","properties":{)" + stage +

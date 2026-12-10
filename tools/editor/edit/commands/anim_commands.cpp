@@ -440,6 +440,7 @@ CommandResult KeysSmooth(CommandContext& context, const json::Value& json) {
 CommandResult KeyInterpolation(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
+    const u32 clip = args.Has("clip") ? ModelClip(args, session) : wem::kInvalidIndex;
     const u32 node = args.Handle(HandleKind::Node, "node");
     const std::string channelName = args.String("channel", "rotate");
     const Controller to = args.Enum("interpolation",
@@ -456,13 +457,16 @@ CommandResult KeyInterpolation(CommandContext& context, const json::Value& json)
     const wem::AnimChannel* channel = TrsChannel(model, node, kind);
     if (!channel)
         return CommandResult::Fail("That node's " + channelName + " is not animated; key_set it first.");
-    AnimEdit edit = SetController(session.Document(), session.ModelIndex(), channel->id, to);
+    AnimEdit edit = clip == wem::kInvalidIndex
+                        ? SetController(session.Document(), session.ModelIndex(), channel->id, to)
+                        : SetTrackController(session.Document(), session.ModelIndex(), channel->id, clip, to);
     if (edit.empty())
         return CommandResult::Fail("That interpolation is refused for this channel (Warcraft III rotations take "
-                                   "no Bezier), or it is already set.");
+                                   "no Bezier), or it is already set, or the clip does not key it.");
     session.Commit(std::move(edit));
     CommandResult result;
-    result.text = "Set the interpolation in every clip that keys it.";
+    result.text = clip == wem::kInvalidIndex ? "Set the interpolation in every clip that keys it."
+                                             : "Set the interpolation in that clip.";
     return result;
 }
 
@@ -727,13 +731,13 @@ CommandResult TrackAnimate(CommandContext& context, const json::Value& json) {
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const geom::AttrType type = TypeOf(session, *row);
-    if (!ControllerAllowed(to, row->target, type, wem::GameOf(document.defaultProfile)))
-        return CommandResult::Fail("That interpolation is refused for this track (a Warcraft III rotation takes no "
-                                   "Bezier; a flag or an index only steps).");
+    if (!ControllerAllowed(to, row->target, type))
+        return CommandResult::Fail("That interpolation is refused for this track (a rotation takes no Bezier; a flag "
+                                   "or an index only steps; a soft body's track takes no tangents).");
     AnimEdit edit = AnimateTrack(document, model, clip, row->target, type, to);
     if (edit.empty())
         if (const wem::AnimChannel* channel = FindChannel(document.models[model], row->target))
-            edit = SetController(document, model, channel->id, to);
+            edit = PickController(document, model, channel->id, clip, to);
     return Committed(session, std::move(edit), "The track is animated, its keys interpolated that way.",
                      "Nothing changed: the track is animated that way already, or its clock is another clip's.");
 }
@@ -1217,8 +1221,9 @@ void RegisterAnimCommands(CommandRegistry& r) {
             "channels":{"type":"array","items":{"type":"string","enum":["translate","rotate","scale"]}}},
             "required":["clip","node"],"additionalProperties":false})",
           {false, false, true, false}, KeysSmooth);
-    r.Add("key_interpolation", "Set a node channel's interpolation in every clip that keys it.",
+    r.Add("key_interpolation", "Set a node channel's interpolation in every clip that keys it, or in one clip.",
           R"({"type":"object","properties":{"node":{"type":"string"},
+            "clip":{"type":"string","description":"Only this clip's keys; every clip's when absent."},
             "channel":{"type":"string","enum":["translate","rotate","scale"],"default":"rotate"},
             "interpolation":{"type":"string","enum":["step","linear","hermite","tcb","bezier"]}},
             "required":["node","interpolation"],"additionalProperties":false})",
@@ -1244,7 +1249,7 @@ void RegisterAnimCommands(CommandRegistry& r) {
           {.destructive = true, .idempotent = true}, TrackErase);
     r.Add("track_animate",
           "Animate a track with an interpolation (step, linear, hermite, tcb, bezier): a new track is keyed at 0 with "
-          "its rest; a keyed one has its keys converted in every clip.",
+          "its rest; a keyed one has its keys converted in every clip (StarCraft II: in this clip).",
           R"({"type":"object","properties":{"clip":{"type":"string"},)" + target +
               R"(,"controller":{"type":"string","enum":["step","linear","hermite","tcb","bezier"]}},"required":["clip","target","controller"],"additionalProperties":false})",
           {.idempotent = true}, TrackAnimate);

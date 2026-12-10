@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">姿势阶段</a>
 <a class="sec" href="workshop.html#anim-layers">动画层</a>
 <a class="sec" href="workshop.html#reduce-keys">精简关键帧</a>
+<a class="sec" href="workshop.html#fit-curves">拟合曲线</a>
 <a class="sec" href="workshop.html#soft-body">软体</a>
 <a class="sec" href="workshop.html#scene-rescale">场景缩放</a>
 <a class="sec" href="workshop.html#scene-merge">场景合并</a>
@@ -387,10 +388,35 @@
   <li><strong><span class="ui">骨骼显示</span>。</strong>骨骼的<span class="ui">编辑</span>选项卡有一节讲它怎么绘制，就像 3ds Max 的骨骼对象：它的<span class="ui">形状</span>、自己的颜色、<span class="ui">宽度</span>、<span class="ui">高度</span>和<span class="ui">收窄</span>、鳍，以及是否<span class="ui">连到父级</span>。每个字段都会改动所有选中的骨骼。打开模型时，与父级没有共享顶点的骨骼独立存在，每根骨骼按它移动的顶点取大小，所以舌头的骨骼和舌头一样大。<span class="ui">按蒙皮适配</span>会为选中的骨骼把这两件事再做一遍。.wem 会保存这一切；导出的文件里都没有这些。</li>
   <li><strong>一次多个。</strong>选中多个节点时，<span class="ui">编辑</span>选项卡仍为它们全部保留<span class="ui">骨骼显示</span>和<span class="ui">辅助体显示</span>：它们不一致的字段显示为<span class="ui">混合</span>，设定的值会应用到每一个。<span class="ui">应用渐变</span>把选中的骨骼从层级顶端的第一种颜色渐变到最深处骨骼的第二种颜色，与 3ds Max 的 Bone Tools 相同。视图栏第三个标牌上的<span class="ui">实体骨骼</span>把每根骨骼画成带明暗的实体，而不是线条。它默认开启；关闭后骨骼画成线条。</li>
   <li><strong><span class="ui">辅助体显示</span>。</strong>辅助体的<span class="ui">编辑</span>选项卡也有同样的一节，决定它画成什么操控器：像 3ds Max 虚拟对象那样的<span class="ui">盒</span>、<span class="ui">正方形</span>、<span class="ui">圆</span>、<span class="ui">球</span>、<span class="ui">星形</span>、<span class="ui">十字</span>或<span class="ui">菱形</span>，还可以用自己的颜色。设为<span class="ui">自动</span>时，它在屏幕上保持同样大小；填入<span class="ui">宽度</span>、<span class="ui">长度</span>和<span class="ui">高度</span>，它就有了模型中的大小。正方形、圆或星形平放并垂直于<span class="ui">朝向</span>中选的轴。和骨骼一样，.wem 会保存这一切；导出的文件里都没有这些。</li>
-  <li><strong><span class="ui">IK</span>。</strong>手、脚或任何 IK 能驱动的关节，其<span class="ui">编辑</span>选项卡最后是<span class="ui">动画</span>工作区的 IK 一节，只是没有每个动画各自设置关键帧的部分：<span class="ui">添加 IK 目标</span>或<span class="ui">添加瞄准</span>、类型、<span class="ui">链起点</span>、<span class="ui">添加极向量</span>和<span class="ui">移除 IK</span>。在这里添加的 IK 在所有动画中都是关闭的，直到你在那里开启它。<span class="ui">目标</span>和<span class="ui">极向量</span>会选中它读取的辅助体，而它们自己的选项卡以<span class="ui">辅助体显示</span>开头：目标或极向量可以像任何辅助体一样设置形状、颜色和大小。它停在自己的肢体上并随之移动，从不单独移动。</li>
+  <li><strong><span class="ui">IK</span>。</strong>IK 只在这里设置。手、脚或任何 IK 能驱动的关节，其<span class="ui">编辑</span>选项卡最后是 IK 一节：<span class="ui">添加 IK</span>会打开一个窗口，在其中选择类型、链、控制点和设置；添加 IK 后，这一节可以更改它们或移除 IK，如下表所列。<span class="ui">动画</span>工作区为它设置关键帧：在这里添加的 IK 在所有动画中都是关闭的，直到你在那里开启它。<span class="ui">目标</span>和<span class="ui">极向量</span>会选中它读取的辅助体，而它们自己的选项卡以<span class="ui">辅助体显示</span>开头：目标或极向量可以像任何辅助体一样设置形状、颜色和大小。它停在自己的肢体上并随之移动，从不单独移动。</li>
   <li><strong>尺寸控制点。</strong>所选节点的形体上带有可以调整其尺寸的点，每个点都写入它所代表的<span class="ui">编辑</span>选项卡字段：骨骼的<span class="ui">宽度</span>和<span class="ui">高度</span>，以及决定其<span class="ui">长度</span>的末端；辅助体、目标或极向量的边和角；碰撞体的面和<span class="ui">半径</span>；命中测试和附着点体积的尺寸；粒子发射器的<span class="ui">宽度</span>和<span class="ui">长度</span>；条带的高度。链接骨骼的末端只移动它所连到的关节，就像<span class="ui">绑定</span>那样。没有链接子级或有多个子级、以自身末端结束的骨骼也可以调整朝向：把末端向旁边拖动即可绕关节转动它，按住 <kbd>Shift</kbd> 可保持方向。方形控制点同时调整两个方向，按住 <kbd>Shift</kbd> 可保持比例。两者重叠处以操控器为准，一次拖动是一个撤销步骤，<kbd>Esc</kbd> 可将其还原。</li>
   <li><strong><span class="ui">配置</span>。</strong>在带有不止一个配置的文档里，<span class="ui">编辑</span>选项卡的这一节写明节点是为其中哪些配置写出的。见<a href="profiles.html">配置</a>。</li>
 </ul>
+
+<h3 id="ik">IK</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">添加 IK</span></td><td>打开一个窗口，为此关节设置 IK：类型、链向上延伸到哪里、控制点和设置。开始时已选中最适合此关节的类型。 窗口一开始选中最适合该关节的类型，并标有<span class="ui">最适合</span>：绑定中命名的手臂或腿用<span class="ui">肢体</span>，头部用<span class="ui">瞄准</span>，五个关节以上的尾巴用<span class="ui">样条</span>。没有任何链能在该关节结束的类型会显示为灰色。选择其他类型时，它的链和控制点会重新开始。 IK 在所有动画中起初都是关闭的，因此不会有任何变化：请在动画工作区中开启。这些辅助节点都不会写入导出文件。</td></tr>
+      <tr><td><span class="ui">肢体</span><br><span class="ui">链</span><br><span class="ui">样条</span><br><span class="ui">绳索</span><br><span class="ui">瞄准</span></td><td>在一个平面内弯曲，如膝或肘，朝向其极向量。 弯曲以够到目标，没有极向量。沿链还可以有更多控制点，各将一个关节保持在原位；链自身的动画在其下照常播放。 让链沿着穿过各控制点的曲线排布，目标是最后一个控制点，如同尾巴、触手或脊柱的弯曲：移动其中一个，附近的骨骼随之而动。曲线取代链自身的动画，拟合时会让曲线尽可能贴近该动画。 把链从起点到目标像绳索一样悬挂，第二个控制点拉动它保持的关节，如同弓弦、线缆或吉他弦：拉紧时笔直，松弛时因自重下垂。除非绳索设为可拉伸或像弹力绳一样有弹性，骨骼都保持长度。绳索取代链自身的动画，拟合时会让绳索尽可能贴近该动画。 转动链，使其末端看向瞄准点，如头带着脖子。动画在其下照常播放。</td></tr>
+      <tr><td><span class="ui">链起点</span></td><td>链开始的关节，可在末端上方其类型允许的范围内：上臂上方的锁骨，或尾巴的根部。更改后会重新拟合所有开启 IK 的动画，使末端按原样播放；中间的关节可能换位置。</td></tr>
+      <tr><td><span class="ui">控制点</span></td><td>链上控制点的数量（含目标），沿链均匀分布。更改后会重新拟合所有开启 IK 的动画，因此不会有任何变化。 曲线穿过的控制点数量（含目标）。控制点越多，越贴近原动画；越少，越容易制作动画。更改后会重新拟合所有开启 IK 的动画，使新曲线尽可能贴近。 此控制点保持的关节。更改后会重新拟合所有开启 IK 的动画，因此不会有任何变化。</td></tr>
+      <tr><td><span class="ui">极向量</span><br><span class="ui">添加极向量</span></td><td>在膝或肘前方添加极向量，弯曲朝向它，并在 IK 开启处拟合，使一切不动。</td></tr>
+      <tr><td><span class="ui">末端随目标旋转</span><br><span class="ui">目标沿曲线旋转</span></td><td>开启时，手或脚采用目标的旋转，保持静止时相对目标的关系。开启的那一刻，会在所有开启 IK 的动画中为目标的旋转设置关键帧，使末端保持播放时的样子。关闭时，保留动画或其所在链给出的旋转，只有位置跟随目标。 开启时，末端始终指向曲线在该处的走向，目标也随之旋转：不读取目标自身的旋转。需要先让末端随目标旋转。</td></tr>
+      <tr><td><span class="ui">各关节的硬度</span></td><td>0 自由弯曲；1 保持动画给出的角度。用于超过两根骨骼的链。</td></tr>
+      <tr><td><span class="ui">骨骼</span><br><span class="ui">刚性</span><br><span class="ui">可拉伸</span><br><span class="ui">弹性</span></td><td>骨骼保持长度：链够到的距离不会超过它的长度。 当目标或某个控制点比链能够到的更远时，骨骼会伸长以够到它：肢体的骨骼都按相同比例伸长，链或绳索在其控制点所固定的关节之间逐段伸长，样条伸长到其末端到达曲线终点。瞄准的骨骼按瞄准点比静止时远出的比例伸长；只有一个关节的瞄准没有可伸长的骨骼。在够得到时，它像刚性链一样弯曲，但接近伸直的肢体已会略微伸长，使手或脚停在目标上，而刚性的肢体会差一点够不到。 链随动画播放而运动，仿佛有弹性：其关节跟随可拉伸链所采用的形状摆动，在自重下下垂并回弹；绳索则像弹性绳索一样拉伸。由刚度、阻尼和重量决定其表现。 弹性链随时间运动：“动画”工作区会播放它，导出时会将其烘焙为关键帧。在其他地方，以及“拟合到动画”或“烘焙为关键帧”中，它采用可拉伸链的形状。</td></tr>
+      <tr><td><span class="ui">最大拉伸</span><br><span class="ui">刚度</span><br><span class="ui">阻尼</span><br><span class="ui">重量</span></td><td>每根骨骼最多可以比自身长度长出多少，以其长度的比例表示。超过后链就够不到了。 链回弹的力度：0 富有弹性，大约每秒弹一次，1 几乎不变形。 摆动或回弹消失的快慢：0 永不消失，1 几乎立即消失。 重力向下拉链的强度：1 为游戏本身的重力，0 为无重力。</td></tr>
+      <tr><td><span class="ui">限制</span></td><td>末端可偏离动画中视线方向的最大角度（度）。超过后末端停住；瞄准点在正后方时会被放开，因此头不会翻转。</td></tr>
+      <tr><td><span class="ui">转动份额</span></td><td>此关节承担均等份额转动的多少。全部时，每个关节与末端转得一样多；为零时，它保持动画中的转动，其下方的关节转得更多。</td></tr>
+      <tr><td><span class="ui">在所有动画中开启 IK</span><br><span class="ui">最少关键帧</span><br><span class="ui">与动画一致</span></td><td>将新的 IK 拟合到每个动画并在其中开启：把它的控制点键到链已在的位置，因此每个动画都照原样播放，只是改由 IK 驱动该链。不勾选时，IK 起初在所有动画中都关闭，每个动画播放自己的关键帧。 先键两端，再在仍有偏差处加关键帧：烘焙动画的肢体只需少量关键帧。 在肢体关节或其上任一关节有关键帧的地方都放关键帧。</td></tr>
+      <tr><td><span class="ui">更改 IK 类型</span></td><td>链的弯曲方式。更改后会重新拟合所有开启 IK 的动画，使手或脚按原样播放。</td></tr>
+      <tr><td><span class="ui">不写入导出文件</span></td><td>将目标的骨架角色设为 IK 目标，极向量设为 IK 极向量。撤销可还原。</td></tr>
+      <tr><td><span class="ui">使用 IK/FK 开关</span></td><td>此阶段在没有关键帧设置其权重的地方都开启，与 IK/FK 开关出现前的文件播放方式相同。 在没有关键帧设置权重的地方关闭 IK，并在每个为其任一控制点设置了关键帧的动画中将其设为开启，这些动画按原样播放。</td></tr>
+      <tr><td><span class="ui">移除 IK</span></td><td>在 IK 开启处将其播放结果烘焙到关节关键帧，然后移除该阶段及其控制点。一切不动。</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="work">工作流程</h2>
 <ol>

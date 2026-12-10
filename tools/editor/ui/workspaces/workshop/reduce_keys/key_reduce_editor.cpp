@@ -324,34 +324,38 @@ void KeyReduceEditor::StartRun(edit::EditSession& session) {
 }
 
 void KeyReduceEditor::MarkVertices(edit::EditSession& session) {
-    namespace core = renderer::core;
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     const edit::KeyReduceState& state = ws.reduce;
-    model::Actor* actor = ctx_.app.Playback().FocusActor();
-    if (!actor || !state.showReduced ||
-        !edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial) ||
+    if (!state.showReduced || !edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial) ||
         ws.builtPreview == 0)
         return;
-    const u64 key = (static_cast<u64>(actor->handle) << 32) ^ (static_cast<u64>(state.result.revision) << 16) ^
-                    state.result.serial;
-    if (key == markedKey_)
+    MarkVertexErrors(ctx_, session, state.result.report.vertexError, 0.5f * state.result.report.tolerance,
+                     (static_cast<u64>(state.result.revision) << 16) ^ state.result.serial, markedKey_);
+}
+
+void MarkVertexErrors(UiContext& ctx, const edit::EditSession& session,
+                      const std::vector<std::vector<f32>>& errors, f32 half, u64 run, u64& marked) {
+    namespace core = renderer::core;
+    model::Actor* actor = ctx.app.Playback().FocusActor();
+    if (!actor)
+        return;
+    const u64 key = (static_cast<u64>(actor->handle) << 32) ^ run;
+    if (key == marked)
         return;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const wem::Model& mdl = document.models[model];
-    const DocumentState& docState = ctx_.app.Documents().ActiveState();
-    const f32 half = 0.5f * state.result.report.tolerance;
+    const DocumentState& docState = ctx.app.Documents().ActiveState();
 
     std::vector<u32> counts;
     for (const wem::Mesh& mesh : mdl.meshes)
         counts.push_back(mesh.vertexCount());
     const edit::SkinElementMap map = edit::BuildSkinElementMap(
         docState.drawn->Parts(), docState.drawn->VerticesOf(document, model, session.DrawnProfile()), counts);
-    renderer::RenderService& service = ctx_.app.Service();
+    renderer::RenderService& service = ctx.app.Service();
     service.ClearMeshElementFlags(actor->handle, core::kMeshElementFlagged);
     std::vector<core::GeosetElementDisplay> display;
     bool landed = true;
-    const std::vector<std::vector<f32>>& errors = state.result.report.vertexError;
     for (u32 m = 0; m < mdl.meshes.size() && m < errors.size(); ++m) {
         std::vector<u32> over;
         for (u32 v = 0; v < errors[m].size(); ++v) {
@@ -371,7 +375,7 @@ void KeyReduceEditor::MarkVertices(edit::EditSession& session) {
         }
     }
     service.SetGeosetElementDisplay(actor->handle, display);
-    markedKey_ = landed ? key : ~0ull;
+    marked = landed ? key : ~0ull;
 }
 
 } // namespace whiteout::flakes

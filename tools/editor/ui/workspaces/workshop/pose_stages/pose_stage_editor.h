@@ -52,6 +52,7 @@ private:
     /// *Add IK from rig* fits each new goal to every animation at once
     /// (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3).
     bool fitOnAdd_ = true;
+    bool fitCurvesOnRebuild_ = false;
     /// What *Find* found, each ticked or not, for the edit it was found at.
     std::vector<wem::IkJoint> maxLimbs_;
     std::vector<u8> maxTicked_;

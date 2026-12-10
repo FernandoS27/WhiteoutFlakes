@@ -433,13 +433,31 @@ AnimEdit ClearTracks(wem::Document& document, u32 model, std::span<const u32> cl
 
 // ---- Controllers and Key Properties (§3.6, §6.7) -----------------------------------------------
 
+namespace {
+
+/// @p channel's sub-track in @p clip converted to @p to, or removed for None.
+void ConvertIn(wem::Document& document, u32 model, u32 clip, u32 channel, wem::geom::AttrType type, Controller to) {
+    // A controller change is a key edit (§3.6); a global loop is never
+    // detached, and converts where it is.
+    Detach(document, model, clip);
+    wem::Clip& target = document.clips[clip];
+    if (to == Controller::None) {
+        for (wem::SubTrackContainer& container : target.containers)
+            std::erase_if(container.subTracks, [&](const wem::SubTrack& t) { return t.channel == channel; });
+    } else if (wem::SubTrack* track = MutableTrack(target, channel)) {
+        ConvertTrack(*track, type, to);
+    }
+}
+
+} // namespace
+
 AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controller to) {
     if (model >= document.models.size())
         return {};
     const wem::AnimChannel* found = document.models[model].animChannels.find(channel);
-    if (!found || !ControllerAllowed(to, *found, wem::GameOf(document.defaultProfile)))
+    if (!found || !ControllerAllowed(to, *found))
         return {};
-    const wem::AnimChannel entry = *found;
+    const wem::geom::AttrType type = found->valueType;
     std::vector<u32> clips;
     for (u32 c = 0; c < document.clips.size(); ++c)
         if (document.clips[c].model == model && FindSubTrack(document.clips[c], channel))
@@ -447,33 +465,46 @@ AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controll
     if (clips.empty())
         return {};
     const AnimCapture capture = CaptureClips(document, model, clips);
-    for (const u32 c : clips) {
-        // A controller change is a key edit (§3.6); a global loop is never
-        // detached, and converts where it is.
-        Detach(document, model, c);
-        wem::Clip& target = document.clips[c];
-        if (to == Controller::None) {
-            for (wem::SubTrackContainer& container : target.containers)
-                std::erase_if(container.subTracks, [&](const wem::SubTrack& t) { return t.channel == channel; });
-            continue;
-        }
-        if (wem::SubTrack* track = MutableTrack(target, channel))
-            ConvertTrack(*track, entry.valueType, to);
-    }
+    for (const u32 c : clips)
+        ConvertIn(document, model, c, channel, type, to);
     return DiffClips(document, model, capture);
 }
 
-NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel) {
+AnimEdit SetTrackController(wem::Document& document, u32 model, u32 channel, u32 clip, Controller to) {
+    if (model >= document.models.size() || !IsModelClip(document, model, clip) ||
+        !FindSubTrack(document.clips[clip], channel))
+        return {};
+    const wem::AnimChannel* found = document.models[model].animChannels.find(channel);
+    if (!found || !ControllerAllowed(to, *found))
+        return {};
+    if (to == Controller::None) {
+        // The other animations go on showing what they did (§7.2).
+        const wem::TrackTarget targets[] = {found->target};
+        return ClearTracks(document, model, std::span<const u32>(&clip, 1), targets);
+    }
+    const AnimCapture capture = CaptureClips(document, model, {clip});
+    ConvertIn(document, model, clip, channel, found->valueType, to);
+    return DiffClips(document, model, capture);
+}
+
+AnimEdit PickController(wem::Document& document, u32 model, u32 channel, u32 clip, Controller to) {
+    return ControllerPerAnimation(document) && IsModelClip(document, model, clip)
+               ? SetTrackController(document, model, channel, clip, to)
+               : SetController(document, model, channel, to);
+}
+
+NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel, u32 clip) {
     NoneEffect effect;
-    for (const wem::Clip& clip : document.clips) {
-        if (clip.model != model)
+    for (u32 c = 0; c < document.clips.size(); ++c) {
+        const wem::Clip& source = document.clips[c];
+        if (source.model != model || (clip != wem::kInvalidIndex && c != clip))
             continue;
-        const wem::SubTrack* track = FindSubTrack(clip, channel);
+        const wem::SubTrack* track = FindSubTrack(source, channel);
         if (!track || track->times.empty())
             continue;
         ++effect.clips;
         for (const f32 t : track->times)
-            effect.keys += IsGlobalLoop(clip) || Inside(t, clip) ? 1u : 0u;
+            effect.keys += IsGlobalLoop(source) || Inside(t, source) ? 1u : 0u;
     }
     return effect;
 }
@@ -481,18 +512,23 @@ NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel) {
 AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                       wem::geom::AttrType type, Controller to) {
     if (!IsModelClip(document, model, clip) || model >= document.models.size() || to == Controller::None ||
-        !ControllerAllowed(to, target, type, wem::GameOf(document.defaultProfile)) ||
-        !CanKeyTrack(document, model, clip, target).ok())
+        !ControllerAllowed(to, target, type) || !CanKeyTrack(document, model, clip, target).ok())
         return {};
     if (target.kind == wem::TrackTarget::Kind::Node && target.node >= document.models[model].nodes.size())
         return {};
-    if (const wem::AnimChannel* existing = FindChannel(document.models[model], target))
-        if (existing->valueType != type || KeyedAnywhere(document, model, existing->id))
-            return {};
+    // Under StarCraft II a row shows None in an animation that does not key a
+    // track keyed elsewhere, and leaving it keys that animation alone
+    // (SC2_CURVE_LIFT_DESIGN.md §3.3).
+    const wem::AnimChannel* existing = FindChannel(document.models[model], target);
+    const bool keyed = existing && KeyedAnywhere(document, model, existing->id);
+    if (existing && (existing->valueType != type || (keyed && !ControllerPerAnimation(document)) ||
+                     (keyed && FindSubTrack(document.clips[clip], existing->id))))
+        return {};
     const AnimCapture capture = CaptureClips(document, model, ClipsForTrack(document, model, clip, target, type));
-    // Nothing keys the track, so what it shows everywhere is its static rest:
-    // the one key holds exactly that.
-    const std::vector<u8> rest = RestsOf(document, model, target, type).unkeyed;
+    // The one key holds what the animation shows: the static rest while
+    // nothing keys the track, what plays there while something does.
+    const std::vector<u8> rest = keyed ? SampleChannel(document, model, *existing, PoseTime{clip, 0, 0})
+                                       : RestsOf(document, model, target, type).unkeyed;
     Detach(document, model, clip);
     wem::Model& owner = document.models[model];
     if (!FindChannel(owner, target)) {
@@ -509,7 +545,7 @@ AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::T
     KeyAny(track, type, 0, rest, rest, false);
     ConvertTrack(track, type, to);
     EditedContainer(document.clips[clip]).subTracks.push_back(std::move(track));
-    HoldOtherAnimations(document, model, clip, channel.id, false);
+    HoldOtherAnimations(document, model, clip, channel.id, keyed);
     return DiffClips(document, model, capture);
 }
 

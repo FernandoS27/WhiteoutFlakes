@@ -37,10 +37,20 @@ std::string TrackName(const edit::TrackRow& row);
 const char* ControllerNameKey(edit::Controller controller);
 
 /// Why a track of @p target and @p type cannot take @p controller (CURVE §6.1),
-/// or null when it can. @p game is the document's: a StarCraft II track is Step
-/// or Linear (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
+/// or null when it can.
 const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTarget& target,
-                                 wem::geom::AttrType type, wem::Game game = wem::Game::Warcraft);
+                                 wem::geom::AttrType type);
+
+/// How far a controller pick reaches in @p document, for its menu's or combo's
+/// tooltip: every animation, or under StarCraft II the one shown
+/// (`edit::ControllerPerAnimation`).
+const char* ControllerReachKey(const wem::Document& document);
+
+/// A controller item's tooltip while it is hovered: why it is refused, or else
+/// @p tip and, for a smooth controller under StarCraft II, that the `.m3`
+/// takes it as linear keys (SC2_CURVE_LIFT_DESIGN.md §3.4), a line each.
+void ControllerItemTip(edit::Controller controller, const char* refused, wem::Game game,
+                       const char* tip = nullptr);
 
 /// Why @p row cannot be keyed in the timeline's animation now (ANIM §5.7,
 /// CURVE §5.9), in words, or empty when it can: no animation, a camera's
@@ -66,13 +76,22 @@ f32 ToolGap();
 /// None's confirmation (CURVE §6.2), pending until it is answered.
 struct NoneConfirm {
     u32 channel = edit::kNoChannel;
+    /// The one animation it removes the keys from (`edit::PickController`);
+    /// every one when none.
+    u32 clip = wem::kInvalidIndex;
     edit::NoneEffect effect;
     std::string name;
 };
 
-/// @p row's controller as a combo (CURVE §6). A pick applies to the track in
-/// every animation: None on an animated track asks first (`BuildNoneConfirm`),
-/// a pick on a track at None animates it in the timeline's animation, and any
+/// None picked on a row of @p channel showing @p clip: asked of every
+/// animation, or under StarCraft II of @p clip alone.
+void AskNone(NoneConfirm& confirm, const wem::Document& document, u32 model, u32 channel, u32 clip,
+             std::string name);
+
+/// @p row's controller as a combo (CURVE §6), read and picked as
+/// `edit::ShownController` and `edit::PickController` say for the timeline's
+/// animation: None on an animated track asks first (`BuildNoneConfirm`), a
+/// pick on a track at None animates it in the timeline's animation, and any
 /// other converts it. True when the document changed.
 bool ControllerCombo(const char* label, edit::EditSession& session, const edit::TrackRow& row,
                      NoneConfirm& confirm);

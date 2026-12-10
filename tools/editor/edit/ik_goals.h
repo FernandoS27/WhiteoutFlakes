@@ -147,6 +147,15 @@ bool UseIkSwitch(EditSession& session, u32 stage, const char* label);
 /// animation IK is on in, so nothing moves. One undo step.
 bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, const char* label);
 
+/// *Add IK* with *Turn on in every animation* (EDIT_MODE_IK_SOLVERS_DESIGN.md
+/// §20): `AddIk`, then the new stage fitted in each of @p clips
+/// (`FitIkGoals`), its weight keyed on there, so each plays as it did with IK
+/// driving the chain. One undo step, named @p label. The new stage; none where
+/// `AddIk` makes none.
+std::optional<u32> AddIkFitted(EditSession& session, const IkSetup& setup, std::span<const u32> clips,
+                               const char* goalName, const char* poleName, const char* label,
+                               const FitOptions& options = {}, std::vector<IkReport>* report = nullptr);
+
 /**
  * @brief *Chain from* (EDIT_MODE_LIMB_IK_DESIGN.md §6.1): @p stage's chain run
  *        from @p top down to its End (`IkChainFrom`).

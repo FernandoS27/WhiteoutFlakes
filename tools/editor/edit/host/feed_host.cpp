@@ -116,7 +116,7 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
             // part from the rest by all the stage moves.
             const bool physics = std::any_of(document.models[model].poseStages.begin(),
                                              document.models[model].poseStages.end(), [](const wem::PoseStage& s) {
-                                                 return s.enabled && wem::IsPhysicsStage(s.kind);
+                                                 return s.enabled && wem::IsSteppedStage(s);
                                              });
             wem::Mix mix;
             mix.plays.push_back(wem::Play{at.clip, static_cast<f32>(at.ms) / 1000.0f, 1.0f, true});

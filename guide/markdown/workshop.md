@@ -134,17 +134,12 @@ The stages run inside the program, on every frame it draws. A file for a game ho
 
 | Control | What it does |
 |---|---|
-| *Add stage* | A new stage driving the selected nodes, in the order they were picked. The kinds it offers are *Limb IK*, *Chain IK*, *Spring*, *Ragdoll* and *Cloth*. |
+| *Add stage* | A new stage driving the selected nodes, in the order they were picked. The kinds it offers are *Spring*, *Ragdoll* and *Cloth*. |
 | *Add IK from rig* | A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot |
 | *Fit to animations* | Fits each new goal to every animation at once, so adding the stages moves nothing. |
 | *Find* | StarCraft II's models were animated in 3ds Max with IK chains. A foot or hand may hang from the root or from its goal's dummy rather than from its shin or forearm. Find reads the animations for them. Reads as a limb: it hangs two or three joints below the body. Ticked, it is rebuilt. |
 | *Rebuild* | Each ticked node is put under the bone it meets, keyed so every frame stays the same, and its limb is named. With Fit to animations on, it gets a Limb IK stage whose goal plays the animations. One undo step. |
-| *Turn the end with the goal* | On, the hand or foot takes the goal's rotation, as it stood against the goal at rest. Turning it on keys the goal's rotation wherever IK is on, so the end stays as it plays. Off, it keeps the rotation the animation or its chain gives it, and only its place follows the goal. |
-| *Off where not keyed* | On, IK plays only where an animation keys its weight on. Off, it plays wherever nothing keys its weight, as files made before the switch do. |
-| *Chain from* | The joint the chain runs from, as far above its end as its kind takes: a clavicle above an upper arm, or a tail's root. A change refits every animation IK is on in, so the end plays as it did; the joints between may stand elsewhere. |
-| *Stiffness of each joint* | 0 bends freely; 1 keeps the angle the animation gives it. Read on chains past two bones. |
-| *Fit to Animations* *Bake to Keys* | Keys the stage's controls in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb's joints with what the stage plays, in each animation, and keys its weight off there so the keys play. |
-| *Keep Out of Exported Files* | Sets the rig role of the goal to IK goal and of the pole to IK pole. Undo takes it back. |
+| *Set Up in Nodes* | IK is set up on its end, in the Nodes workspace's Edit tab. Opens the Nodes workspace on the joint this stage ends at. |
 | *Enabled* | Off, the stage does nothing and keeps its settings. |
 | *Drive the selection* | The selected nodes become the ones this stage writes, root first |
 | *Read the selection* | The selected nodes become its targets: the aim or goal first, then the up or pole |
@@ -234,6 +229,41 @@ The tool starts as soon as it opens, and again whenever a setting changes. It wo
 4. Press *Apply*.
 
 > **One of these tools is also reachable from where it is needed.** *Reduce Keys* in the [Animations](animations.md) ribbon goes straight to the Workshop with *Reduce Keys* picked.
+
+<a id="fit-curves"></a>
+## Fit Curves
+
+*Fit Curves* turns runs of straight keys into curves. The animations of a StarCraft II model, and of many Warcraft III models, come as lines between many keys; a curve through a few of them plays the same motion within a tolerance, and is easier to edit. A track becomes a curve only where the curve stores fewer numbers than its keys did; every other track stays exactly as it was.
+
+![Fit Curves at work on the zergling: the model covered in dots, and the panel with the tolerance at 0.50 %, the Curves box, the scope, the result with the keys before and after and the tracks turned into curves, the Fitted and Original choices, the Apply and Bake to linear keys buttons, and a table of nodes.](../../resources/guide/img/workshop-fit-curves.webp)
+
+The tolerance as it comes, on the zergling: about a tenth of its keys go. The dots are the points that move by more than half the tolerance.
+
+As with *Reduce Keys*, the tool starts as soon as it opens, and again whenever a setting changes. It works on a copy, and the view plays that copy. Each bone is tinted by the share of the tolerance it used, a dot marks each point that moves by more than half of it, and the *Nodes* table lists every node with its keys before and after, how many of its tracks became curves, and the furthest it moves. A line under the result says how finely the file was thinned when it was exported: at or under that tolerance, curves save little.
+
+### The controls that matter most
+
+| Control | What it does |
+|---|---|
+| *Tolerance* | How far anything the model draws may move from what the lines play, as a share of its height. 0.5 percent is the default. |
+| *Curves* | What positions and scales are written as: Hermite tangents or Bezier handles, the same curve either way. Turns are always written as Hermite. |
+| *Only where it pays* | A track is lifted only when its curve stores fewer numbers than the share below of its keys; every other track stays exactly as it was. |
+| *Share* | The numbers a lifted track may store, as a share of the keys it has as lines. A curve key stores two or three numbers where a line key stores one. |
+| *Refine* | Where a curve misses the tolerance by a little, three more rounds push its worst error down. Some fewer keys, for a slower run. |
+| *All animations* *Chosen animations* | Which animations are fitted: all of them, or the ones ticked in the list that opens. |
+| *Only the selected nodes* | Only the selected nodes' tracks are fitted; every other track stays as it is. |
+| *Fitted* *Original* | What the view plays: the fitted copy, or the model as it is, to compare the two. |
+| *Apply* | Writes the curves into the model as one step, which Undo takes back. |
+| *Bake to linear keys* | The way back: every curve in the scope is cut into lines on the frame grid and thinned, as one step. |
+
+### How the work goes
+
+1. Open the tool on a StarCraft II or Warcraft III model. It fits at once, on a copy, and the *Result* section fills in: the keys before and after, the tracks that became curves and those left as lines, and the largest move.
+2. Play an animation (<kbd>/</kbd>) and switch between *Fitted* and *Original*. While you cannot tell them apart, the tolerance is not too wide.
+3. Widen the *Tolerance* to turn more tracks into curves, or narrow the scope to some animations or to the selected nodes. Every change fits again. A click on a row of the *Nodes* table selects that node.
+4. Press *Apply*. *Bake to linear keys* turns the curves back into lines whenever you need them as lines.
+
+> **StarCraft II plays lines.** An .m3 file holds no curves, so an export turns them back into lines on the frame grid and thins those; the curves stay in the editor. Warcraft III plays curves: an .mdx file keeps them, and there one track runs through every animation of the model, so the tool fits them all at once. *Fit Curves* in the [Animations](animations.md) ribbon goes straight to the Workshop with *Fit Curves* picked.
 
 <a id="soft-body"></a>
 ## Soft Body

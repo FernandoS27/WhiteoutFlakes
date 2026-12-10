@@ -143,14 +143,43 @@ const char* ControllerNameKey(edit::Controller controller) {
 }
 
 const char* ControllerRefusalKey(edit::Controller controller, const wem::TrackTarget& target,
-                                 wem::geom::AttrType type, wem::Game game) {
-    if (edit::ControllerAllowed(controller, target, type, game))
+                                 wem::geom::AttrType type) {
+    if (edit::ControllerAllowed(controller, target, type))
         return nullptr;
-    if (game == wem::Game::StarCraft && edit::ControllerAllowed(controller, target, type))
-        return "ctrl.starcraft.refused";
     if (type == wem::geom::AttrType::U32)
         return "ctrl.integer.refused";
-    return controller == edit::Controller::Bezier ? "ctrl.bezier.refused" : "ctrl.none.refused";
+    if (controller == edit::Controller::None)
+        return "ctrl.none.refused";
+    if (controller == edit::Controller::Bezier && edit::ControllerAllowed(edit::Controller::Hermite, target, type))
+        return "ctrl.bezier.refused";
+    return "ctrl.smooth.refused";
+}
+
+const char* ControllerReachKey(const wem::Document& document) {
+    return edit::ControllerPerAnimation(document) ? "ctrl.applies_here" : "ctrl.applies_everywhere";
+}
+
+void ControllerItemTip(edit::Controller controller, const char* refused, wem::Game game, const char* tip) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    const bool smooth = controller == edit::Controller::Hermite || controller == edit::Controller::Tcb ||
+                        controller == edit::Controller::Bezier;
+    const char* baked = smooth && game == wem::Game::StarCraft ? "ctrl.starcraft.baked" : nullptr;
+    if (refused)
+        ImGui::SetTooltip("%s", T(refused));
+    else if (tip && baked)
+        ImGui::SetTooltip("%s\n%s", T(tip), T(baked));
+    else if (tip || baked)
+        ImGui::SetTooltip("%s", T(tip ? tip : baked));
+}
+
+void AskNone(NoneConfirm& confirm, const wem::Document& document, u32 model, u32 channel, u32 clip,
+             std::string name) {
+    const bool one = edit::ControllerPerAnimation(document) && edit::IsModelClip(document, model, clip);
+    confirm.channel = channel;
+    confirm.clip = one ? clip : wem::kInvalidIndex;
+    confirm.effect = edit::PreviewNone(document, model, channel, confirm.clip);
+    confirm.name = std::move(name);
 }
 
 std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& row) {
@@ -240,39 +269,35 @@ bool ControllerCombo(const char* label, edit::EditSession& session, const edit::
     if (model >= document.models.size())
         return false;
     const wem::AnimChannel* found = edit::FindChannel(document.models[model], row.target);
+    const u32 clip = session.Timeline().clip;
     // A track nothing keys is at None, channel or no channel (CURVE §1.1).
-    const edit::Controller current = found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
+    const edit::Controller current =
+        found ? edit::ShownController(document, model, *found, clip) : edit::Controller::None;
+    const wem::Game game = wem::GameOf(document.defaultProfile);
     bool changed = false;
     if (ImGui::BeginCombo(label, T(ControllerNameKey(current)))) {
         for (const edit::Controller controller : kControllers) {
-            const char* refused =
-                ControllerRefusalKey(controller, row.target, row.type, wem::GameOf(document.defaultProfile));
+            const char* refused = ControllerRefusalKey(controller, row.target, row.type);
             ImGui::BeginDisabled(refused != nullptr);
             if (ImGui::Selectable(T(ControllerNameKey(controller)), controller == current) && controller != current) {
                 if (controller == edit::Controller::None) {
-                    // None drops the keys everywhere: asked first (§6.2).
-                    confirm.channel = found->id;
-                    confirm.effect = edit::PreviewNone(document, model, found->id);
-                    confirm.name = TrackName(row);
+                    // None drops the keys: asked first (§6.2).
+                    AskNone(confirm, document, model, found->id, clip, TrackName(row));
                 } else if (current == edit::Controller::None) {
-                    changed = session.Commit(edit::AnimateTrack(document, model, session.Timeline().clip, row.target,
-                                                                row.type, controller));
+                    changed =
+                        session.Commit(edit::AnimateTrack(document, model, clip, row.target, row.type, controller));
                 } else if (found) {
-                    changed = session.Commit(edit::SetController(document, model, found->id, controller));
+                    changed = session.Commit(edit::PickController(document, model, found->id, clip, controller));
                 }
             }
             ImGui::EndDisabled();
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                if (refused)
-                    ImGui::SetTooltip("%s", T(refused));
-                else if (current == edit::Controller::None && controller != edit::Controller::None)
-                    ImGui::SetTooltip("%s", T("ctrl.animate.tip"));
-            }
+            const bool animates = current == edit::Controller::None && controller != edit::Controller::None;
+            ControllerItemTip(controller, refused, game, animates ? "ctrl.animate.tip" : nullptr);
         }
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("ctrl.applies_everywhere"));
+        ImGui::SetTooltip("%s", T(ControllerReachKey(document)));
     return changed;
 }
 
@@ -299,8 +324,8 @@ bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
                       confirm.name.c_str(), static_cast<int>(confirm.effect.clips));
         ImGui::TextUnformatted(text);
         if (ImGui::Button(T("ctrl.none.remove"))) {
-            changed = session.Commit(
-                edit::SetController(session.Document(), session.ModelIndex(), confirm.channel, edit::Controller::None));
+            changed = session.Commit(edit::PickController(session.Document(), session.ModelIndex(), confirm.channel,
+                                                          confirm.clip, edit::Controller::None));
             confirm = {};
             ImGui::CloseCurrentPopup();
         }

@@ -192,7 +192,8 @@ file tools/editor/capture/export_window.cpp 1203
 file tools/editor/cli/cli_options.cpp 1076
 file tools/editor/edit/anim_transfer.cpp 1226
 file tools/editor/edit/auto_ik.cpp 1173
-file tools/editor/edit/commands/anim_commands.cpp 1346
+# SC2_CURVE_LIFT_DESIGN.md A3: five lines for key_interpolation's clip, which reaches SetTrackController.
+file tools/editor/edit/commands/anim_commands.cpp 1351
 file tools/editor/edit/commands/effect_commands.cpp 1267
 file tools/editor/edit/commands/material_commands.cpp 1256
 file tools/editor/edit/commands/mesh_commands.cpp 1606
@@ -205,7 +206,8 @@ file tools/editor/edit/effect_gizmo_math.cpp 1547
 file tools/editor/edit/effect_stage_doc.cpp 988
 file tools/editor/edit/element_edits.cpp 2336
 file tools/editor/edit/fracture_edits.cpp 1825
-file tools/editor/edit/host/edit_document.cpp 1417
+# SC2_CURVE_LIFT_DESIGN.md B6: one line in Enter, the call that starts Fit Curves after an entry.
+file tools/editor/edit/host/edit_document.cpp 1418
 file tools/editor/edit/material_edits.cpp 1673
 file tools/editor/edit/merge_plan.cpp 1089
 file tools/editor/edit/node_clipboard.cpp 1375
@@ -463,7 +465,8 @@ census tools/editor/edit/host/soft_host.cpp WorkshopState::Tool:: 3
 census tools/editor/edit/host/soft_host.cpp ForShot 1
 census tools/editor/edit/host/timeline_host.cpp Workspace:: 2
 census tools/editor/edit/host/workshop_host.cpp Workspace:: 2
-census tools/editor/edit/host/workshop_host.cpp WorkshopState::Tool:: 8
+# SC2_CURVE_LIFT_DESIGN.md B3: one tool added, a case in each of the two preview switches.
+census tools/editor/edit/host/workshop_host.cpp WorkshopState::Tool:: 10
 census tools/editor/edit/mesh_steps.cpp ToolId:: 180
 census tools/editor/edit/mesh_steps.h ToolId:: 1
 census tools/editor/edit/model_create.cpp WDX_ENABLE_ 1
@@ -529,6 +532,8 @@ census tools/editor/harness/shots/shots_uv.cpp ForShot 1
 # W2d: the scenario finds the Workshop module
 census tools/editor/harness/shots/shots_workshop.cpp Workspace:: 6
 census tools/editor/harness/shots/shots_workshop.cpp WorkshopState::Tool:: 13
+census tools/editor/harness/shots/shots_fit_curves.cpp Workspace:: 1
+census tools/editor/harness/shots/shots_fit_curves.cpp WorkshopState::Tool:: 1
 # W2d: the Soft Body half after the settle came from the shell's chain with its three Wait*ForShot calls (OpenWorkshopForShot's name went)
 census tools/editor/harness/shots/shots_workshop.cpp ForShot 11
 census tools/editor/harness/shots/shots_preview.cpp Workspace:: 1
@@ -696,7 +701,8 @@ census tools/editor/ui/wheel_popup.cpp ForShot 1
 census tools/editor/ui/workspaces/workshop/workshop_keys.cpp Workspace:: 5
 census tools/editor/ui/workspaces/workshop/workshop_keys.cpp WorkshopState::Tool:: 5
 census tools/editor/ui/workspaces/workshop/workshop_panel.cpp Workspace:: 2
-census tools/editor/ui/workspaces/workshop/workshop_panel.cpp WorkshopState::Tool:: 24
+# SC2_CURVE_LIFT_DESIGN.md B3: one tool added, its row in the list and its panel.
+census tools/editor/ui/workspaces/workshop/workshop_panel.cpp WorkshopState::Tool:: 26
 census tools/editor/ui/workspaces/workshop/workshop_workspace.cpp Workspace:: 1
 census tools/editor/ui/workspaces/workshop/workshop_workspace.cpp WorkshopState::Tool:: 2
 census tools/editor/ui/workspaces/workshop/workshop_ribbon.cpp WorkshopState::Tool:: 5

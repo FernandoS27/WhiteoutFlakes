@@ -229,7 +229,7 @@ i32 RunWorkspaceTour(ViewerApp& app, const UiShotOptions& options, const std::fu
     tour.Enter(Workspace::Preview, "workshop: preview");
     tour.PutUp(WorkshopState::Tool::AnimTransfer);
     tour.Enter(Workspace::Workshop, "workshop: entered");
-    for (u32 t = 0; t <= static_cast<u32>(WorkshopState::Tool::ReduceBones); ++t) {
+    for (u32 t = 0; t <= static_cast<u32>(WorkshopState::Tool::FitCurves); ++t) {
         tour.PutUp(static_cast<WorkshopState::Tool>(t));
         tour.Tick();
         tour.Line(Fmt("workshop: tool %u up, first frame", t));

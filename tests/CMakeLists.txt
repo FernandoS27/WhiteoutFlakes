@@ -630,6 +630,11 @@ set(WDX_COMMAND_SOURCES
 target_sources(sc2_entry_test PRIVATE ${WDX_COMMAND_SOURCES})
 target_link_libraries(sc2_entry_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_entry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+# SC2_CURVE_LIFT_DESIGN.md B6 runs rig_rebuild_ik through the registry, and
+# reads the zergling sample.
+target_sources(sc2_rig_rebuild_test PRIVATE ${WDX_COMMAND_SOURCES})
+target_link_libraries(sc2_rig_rebuild_test PRIVATE WhiteoutFlakesConvert)
+target_compile_definitions(sc2_rig_rebuild_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
 # Each tool's controls as data, the caddy's and the panel's one description
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §11).
 wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)
@@ -899,6 +904,10 @@ target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# A StarCraft II curve written as thinned lines (SC2_CURVE_LIFT_DESIGN.md §3.5).
+wdx_add_test(sc2_curve_export_test sc2_curve_export_test.cpp)
+target_link_libraries(sc2_curve_export_test PRIVATE WhiteoutFlakesConvert)
+target_compile_definitions(sc2_curve_export_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
 # Warcraft III effects as StarCraft II particles (WC3_CORN_TO_SC2_PLAN.md):
 # the reader (G0, G1).
 wdx_add_test(corn_sc2_read_test corn_sc2_read_test.cpp corn_sim.cpp)

@@ -61,6 +61,7 @@ bool Sc2EntryRows(Sc2EntryChoices& choices) {
     row("settings.general.optimize_keys", "settings.general.optimize_keys_tip", choices.exactKeys);
     row("settings.general.sc2_reduce_keys", "settings.general.sc2_reduce_keys_tip", choices.reduceKeys);
     row("settings.general.sc2_rebuild_limbs", "settings.general.sc2_rebuild_limbs_tip", choices.rebuildLimbs);
+    row("settings.general.sc2_fit_curves", "settings.general.sc2_fit_curves_tip", choices.fitCurves);
     row("settings.general.optimize_ask", "settings.general.optimize_ask_tip", choices.ask);
     return changed;
 }

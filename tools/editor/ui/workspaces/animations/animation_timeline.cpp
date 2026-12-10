@@ -1783,9 +1783,10 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
             ImGui::EndMenu();
         }
         // One submenu per channel keyed in the column, listing the six; a pick
-        // applies to the channel in every animation (§3.6).
+        // applies to the channel in every animation (§3.6), or under StarCraft
+        // II in this one.
         if (ImGui::BeginMenu(i18n::tr("timeline.controller"), !keys.empty())) {
-            ImGui::TextDisabled("%s", i18n::tr("ctrl.applies_everywhere"));
+            ImGui::TextDisabled("%s", i18n::tr(track_ui::ControllerReachKey(document)));
             for (const edit::KeyRef& key : keys) {
                 const wem::AnimChannel* found = document.models[model].animChannels.find(key.channel);
                 if (!found)
@@ -1795,16 +1796,14 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
                     KeyLabel(document, model, tree, key, lanes, subjectName) + "##ctl" + std::to_string(key.channel);
                 if (!ImGui::BeginMenu(label.c_str()))
                     continue;
-                const edit::Controller current = edit::ControllerOf(document, model, channel);
+                const edit::Controller current = edit::ShownController(document, model, channel, timeline.clip);
                 for (const edit::Controller controller : kControllers) {
-                    const char* refused =
-                        ControllerRefusalKey(controller, channel, wem::GameOf(document.defaultProfile));
+                    const char* refused = ControllerRefusalKey(controller, channel);
                     if (ImGui::MenuItem(i18n::tr(ControllerNameKey(controller)), nullptr, controller == current,
                                         refused == nullptr) &&
                         controller != current)
-                        session.Commit(edit::SetController(document, model, channel.id, controller));
-                    if (refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        ImGui::SetTooltip("%s", i18n::tr(refused));
+                        session.Commit(edit::PickController(document, model, channel.id, timeline.clip, controller));
+                    track_ui::ControllerItemTip(controller, refused, wem::GameOf(document.defaultProfile));
                 }
                 ImGui::EndMenu();
             }

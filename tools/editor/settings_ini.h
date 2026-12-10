@@ -206,6 +206,9 @@ struct Sc2EntryChoices {
     /// Reconnect the limbs 3ds Max held by IK, and name them. No goal is
     /// added: Pose Stages' *3ds Max IK limbs* does that, a limb at a time.
     bool rebuildLimbs = true;
+    /// Fit Curves over every animation once entered, as a run of its own and
+    /// one undo step (SC2_CURVE_LIFT_DESIGN.md §8.3); not one of `any()`'s.
+    bool fitCurves = false;
     bool ask = true;
 
     bool any() const {

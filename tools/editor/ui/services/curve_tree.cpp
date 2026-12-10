@@ -161,9 +161,15 @@ void CurveTree::GatherFacts(const edit::EditSession& session) {
             }
         }
     }
-    if (edit::IsModelClip(document, model, timelineClip))
-        for (const auto& [channel, controller] : controllers_)
+    if (edit::IsModelClip(document, model, timelineClip)) {
+        // Under StarCraft II a row shows the timeline animation's own.
+        const bool own = edit::ControllerPerAnimation(document);
+        for (auto& [channel, controller] : controllers_) {
             keyCounts_[channel] = static_cast<u32>(edit::KeyTimes(document, timelineClip, channel).size());
+            if (const wem::AnimChannel* entry = own ? document.models[model].animChannels.find(channel) : nullptr)
+                controller = edit::ShownController(document, model, *entry, timelineClip);
+        }
+    }
     eventCounts_.clear();
     eventsAnywhere_.clear();
     for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -722,30 +728,27 @@ void CurveTree::RowMenu(edit::EditSession& session, CurveEditor& editor, CurveWi
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     const edit::TrackRow& row = item.row;
-    // Controller ▸ (§6), a pick applying in every animation.
+    // Controller ▸ (§6), a pick applying in every animation, or under
+    // StarCraft II in the timeline's.
     if (!edit::IsEventsTarget(row.target) && ImGui::BeginMenu(T("timeline.controller"))) {
-        ImGui::TextDisabled("%s", T("ctrl.applies_everywhere"));
+        ImGui::TextDisabled("%s", T(track_ui::ControllerReachKey(document)));
+        const u32 clip = session.Timeline().clip;
         const wem::AnimChannel* found = edit::FindChannel(document.models[model], row.target);
-        const edit::Controller current = found ? edit::ControllerOf(document, model, *found) : edit::Controller::None;
+        const edit::Controller current =
+            found ? edit::ShownController(document, model, *found, clip) : edit::Controller::None;
         for (const edit::Controller controller : kControllers) {
-            const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type,
-                                                                 wem::GameOf(document.defaultProfile));
+            const char* refused = track_ui::ControllerRefusalKey(controller, row.target, row.type);
             if (ImGui::MenuItem(T(track_ui::ControllerNameKey(controller)), nullptr, controller == current,
                                 refused == nullptr) &&
                 controller != current) {
-                if (controller == edit::Controller::None && found) {
-                    noneConfirm_.channel = found->id;
-                    noneConfirm_.effect = edit::PreviewNone(document, model, found->id);
-                    noneConfirm_.name = track_ui::TrackName(row);
-                } else if (current == edit::Controller::None) {
-                    session.Commit(
-                        edit::AnimateTrack(document, model, session.Timeline().clip, row.target, row.type, controller));
-                } else if (found) {
-                    session.Commit(edit::SetController(document, model, found->id, controller));
-                }
+                if (controller == edit::Controller::None && found)
+                    track_ui::AskNone(noneConfirm_, document, model, found->id, clip, track_ui::TrackName(row));
+                else if (current == edit::Controller::None)
+                    session.Commit(edit::AnimateTrack(document, model, clip, row.target, row.type, controller));
+                else if (found)
+                    session.Commit(edit::PickController(document, model, found->id, clip, controller));
             }
-            if (refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T(refused));
+            track_ui::ControllerItemTip(controller, refused, wem::GameOf(document.defaultProfile));
         }
         ImGui::EndMenu();
     }

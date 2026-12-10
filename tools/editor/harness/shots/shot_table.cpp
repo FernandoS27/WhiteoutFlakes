@@ -10,7 +10,7 @@ namespace {
 constexpr const ShotScenario* kScenarios[] = {
     &kShellShots, &kEffectsShots, &kNodesShots,   &kMaterialsShots,  &kMeshShots,    &kSkinShots,
     &kProfilesShots, &kPhysicsShots, &kUvShots, &kAnimationsShots, &kNormalsShots, &kWorkshopShots,
-    &kPreviewShots,
+    &kPreviewShots, &kFitCurvesShots,
 };
 
 void Quoted(std::string& out, std::string_view text) {

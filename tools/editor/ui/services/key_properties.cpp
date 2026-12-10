@@ -56,8 +56,8 @@ const char* ControllerNameKey(edit::Controller controller) {
     return track_ui::ControllerNameKey(controller);
 }
 
-const char* ControllerRefusalKey(edit::Controller controller, const wem::AnimChannel& channel, wem::Game game) {
-    return track_ui::ControllerRefusalKey(controller, channel.target, channel.valueType, game);
+const char* ControllerRefusalKey(edit::Controller controller, const wem::AnimChannel& channel) {
+    return track_ui::ControllerRefusalKey(controller, channel.target, channel.valueType);
 }
 
 KeyProperties::KeyProperties(UiContext& ctx) : ctx_(ctx) {}

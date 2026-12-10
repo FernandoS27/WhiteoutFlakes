@@ -150,6 +150,7 @@ void RegisterNormalsCommands(CommandRegistry& registry);
 void RegisterTvAnimCommands(CommandRegistry& registry);
 void RegisterGroupCommands(CommandRegistry& registry);
 void RegisterSoftCommands(CommandRegistry& registry);
+void RegisterCurveCommands(CommandRegistry& registry);
 
 /// A teaching error for a handle, and a JSON value of a list of handles.
 json::Value HandleList(const EditSession& session, HandleKind kind, const std::vector<u32>& indices);

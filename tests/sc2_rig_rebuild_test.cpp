@@ -6,6 +6,10 @@
 
 #include "edit/anim_sample.h"
 #include "edit/auto_ik.h"
+#include "edit/anim_entries.h"
+#include "edit/commands/command_registry.h"
+#include "edit/curve_fit_tool.h"
+#include "edit/edit_session.h"
 #include "edit/drawn_file.h"
 #include "edit/ik_goals.h"
 #include "edit/ik_rebuild.h"
@@ -21,11 +25,14 @@
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/curve_fit.h>
 #include <whiteout/models/wem/anim/key_exact.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/nodes/tree.h>
+#include <whiteout/models/wem/parser.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/rigging/ik_joints.h>
 #include <whiteout/models/wem/rigging/limbs.h>
@@ -541,5 +548,143 @@ TEST_CASE("StarCraft II units enter Edit Mode posed as Preview plays them", "[.s
             CHECK(worstOwn < 1e-3f * height);
             CHECK(worstFed < 1e-3f * height);
         }
+    }
+}
+
+namespace {
+
+usize CurveTracks(const wem::Document& document) {
+    usize n = 0;
+    for (const wem::Clip& clip : document.clips)
+        for (const wem::SubTrackContainer& container : clip.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                n += track.interp == wem::Interpolation::Hermite || track.interp == wem::Interpolation::Bezier ? 1 : 0;
+    return n;
+}
+
+/// The run the viewer starts once a model is entered (`FitCurvesAfterEntry`):
+/// on a copy, at the tool's saved settings, applied as one step.
+wem::CurveFitReport FitAfterEntry(edit::EditSession& session) {
+    edit::CurveFitRun run;
+    wem::Document copy = session.Document();
+    const wem::CurveFitOptions options =
+        edit::CurveFitOptionsOf(session.State<edit::CurveFitSettings>(), edit::CurveFitState{}, copy, 0, {});
+    run.clips = options.clips;
+    run.height = wem::ModelHeight(copy.models[0]);
+    run.report = wem::FitCurves(copy, 0, options);
+    if (run.report.tracksLifted > 0) {
+        run.fitted = std::make_shared<const wem::Document>(std::move(copy));
+        session.Commit(edit::ApplyCurveFit(session.Document(), 0, run));
+    }
+    return run.report;
+}
+
+/// SC2_CURVE_LIFT_DESIGN.md §8.3's two orders: the reduction at 0.1 % then the
+/// lift, as the entry runs them with both ticked, or the lift then the
+/// reduction of what stayed linear. The keys each leaves.
+std::pair<u64, u64> TwoOrders(const wem::Document& base) {
+    const wem::CurveFitOptions lift =
+        edit::CurveFitOptionsOf(edit::CurveFitSettings{}, edit::CurveFitState{}, base, 0, {});
+    wem::Document first = base;
+    wem::ReduceKeys(first, 0, wem::KeyReduceOptions{});
+    wem::FitCurves(first, 0, lift);
+    wem::Document second = base;
+    wem::FitCurves(second, 0, lift);
+    wem::KeyReduceOptions lines;
+    for (u32 c = 0; c < second.clips.size(); ++c) {
+        wem::ClipChannels scope{c, {}};
+        for (const wem::SubTrackContainer& container : second.clips[c].containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                if (track.interp == wem::Interpolation::Linear || track.interp == wem::Interpolation::Slerp)
+                    scope.channels.push_back(track.channel);
+        if (second.clips[c].model == 0 && !scope.channels.empty()) {
+            lines.clips.push_back(c);
+            lines.clipChannels.push_back(std::move(scope));
+        }
+    }
+    if (!lines.clips.empty())
+        wem::ReduceKeys(second, 0, lines);
+    return {wem::CountKeys(first, 0), wem::CountKeys(second, 0)};
+}
+
+} // namespace
+
+// SC2_CURVE_LIFT_DESIGN.md §12 B6, on the Ghost: Fit Curves after its entry
+// lifts it in one undo step, and the rebuild's Fit curves tick lifts its
+// rebuilt limbs inside the rebuild's step; both timed once. Then the two
+// orders of reduce and lift, on the Ghost and the zergling sample.
+TEST_CASE("StarCraft II: Fit Curves after an entry and after a rebuild", "[.sc2-fit-entry]") {
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    if (!provider.HasCasc())
+        SKIP("no StarCraft II install");
+    const std::map<std::string, std::string> paths = UnitPaths(provider, {"ghost"});
+    REQUIRE(paths.contains("ghost"));
+    std::optional<wem::Document> loaded = Load(provider, paths.at("ghost"));
+    REQUIRE(loaded);
+    Sc2EntryChoices choices;
+    choices.fitCurves = true;
+    edit::PrepareSc2Entry(*loaded, 0, choices);
+    const wem::Document entered = *loaded;
+    edit::EditSession session(std::move(*loaded), wem::ProfileId::Sc2);
+    const std::vector<u8> enteredBytes = wem::ReflectBytes(session.Document());
+    const u64 keys = wem::CountKeys(session.Document(), 0);
+
+    auto start = std::chrono::steady_clock::now();
+    const wem::CurveFitReport fit = FitAfterEntry(session);
+    WARN("ghost after its entry: " << fit.tracksLifted << " tracks lifted, keys " << keys << " -> "
+                                   << wem::CountKeys(session.Document(), 0) << ", in " << MsSince(start) << " ms");
+    CHECK(fit.tracksLifted > 0);
+    CHECK(wem::CountKeys(session.Document(), 0) < keys);
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(session.Document()) == enteredBytes);
+
+    // The rebuild's tick, on the Ghost entered without its own rebuild: an
+    // entry's leaves Pose Stages' button no limb to find.
+    std::optional<wem::Document> unrebuilt = Load(provider, paths.at("ghost"));
+    REQUIRE(unrebuilt);
+    Sc2EntryChoices plain;
+    plain.rebuildLimbs = false;
+    edit::PrepareSc2Entry(*unrebuilt, 0, plain);
+    edit::EditSession limbs(std::move(*unrebuilt), wem::ProfileId::Sc2);
+    const std::vector<u8> limbsBytes = wem::ReflectBytes(limbs.Document());
+    const edit::commands::CommandSpec* spec = edit::commands::Registry().Get("rig_rebuild_ik");
+    REQUIRE(spec != nullptr);
+    edit::commands::CommandContext context{limbs};
+    const edit::commands::json::ParseResult args = edit::commands::json::Parse(R"({"fit_curves":true})");
+    REQUIRE(args.ok());
+    const usize curves = CurveTracks(limbs.Document());
+    start = std::chrono::steady_clock::now();
+    const edit::commands::CommandResult rebuilt = spec->run(context, *args.value);
+    CAPTURE(rebuilt.error);
+    REQUIRE(rebuilt.ok);
+    WARN("ghost rebuilt with Fit curves: " << rebuilt.text << " (" << CurveTracks(limbs.Document()) - curves
+                                           << " tracks lifted) in " << MsSince(start) << " ms");
+    CHECK(CurveTracks(limbs.Document()) > curves);
+    REQUIRE(limbs.Undo());
+    CHECK(wem::ReflectBytes(limbs.Document()) == limbsBytes);
+    {
+        // The rebuild alone, for the fit's share of the time above.
+        std::optional<wem::Document> again = Load(provider, paths.at("ghost"));
+        REQUIRE(again);
+        edit::PrepareSc2Entry(*again, 0, plain);
+        edit::EditSession bare(std::move(*again), wem::ProfileId::Sc2);
+        edit::commands::CommandContext alone{bare};
+        const edit::commands::json::ParseResult none = edit::commands::json::Parse("{}");
+        REQUIRE(none.ok());
+        start = std::chrono::steady_clock::now();
+        REQUIRE(spec->run(alone, *none.value).ok);
+        WARN("ghost rebuilt without Fit curves in " << MsSince(start) << " ms");
+    }
+
+    // The order stands unless the other keeps a tenth fewer keys.
+    std::optional<wem::Document> zergling =
+        wem::Parser().parse(std::string(WDX_SOURCE_DIR) + "/resources/samples/zergling_rigged.wem");
+    REQUIRE(zergling);
+    for (const auto& [name, document] : {std::pair<const char*, const wem::Document*>{"ghost", &entered},
+                                         std::pair<const char*, const wem::Document*>{"zergling", &*zergling}}) {
+        const auto [reduceFirst, liftFirst] = TwoOrders(*document);
+        WARN(name << ": " << wem::CountKeys(*document, 0) << " keys; reduced then lifted " << reduceFirst
+                  << ", lifted then reduced " << liftFirst);
     }
 }

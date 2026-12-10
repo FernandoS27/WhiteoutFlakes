@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Fasi di posa</a>
 <a class="sec" href="workshop.html#anim-layers">Livelli di animazione</a>
 <a class="sec" href="workshop.html#reduce-keys">Riduci chiavi</a>
+<a class="sec" href="workshop.html#fit-curves">Adatta curve</a>
 <a class="sec" href="workshop.html#soft-body">Corpo morbido</a>
 <a class="sec" href="workshop.html#scene-rescale">Riscala scena</a>
 <a class="sec" href="workshop.html#scene-merge">Unisci scena</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Aggiungi fase</span></td><td>Una nuova fase che controlla i nodi selezionati, nell&#x27;ordine in cui sono stati scelti. I tipi che offre sono <span class="ui">IK di arto</span>, <span class="ui">IK di catena</span>, <span class="ui">Molla</span>, <span class="ui">Ragdoll</span> e <span class="ui">Stoffa</span>.</td></tr>
+      <tr><td><span class="ui">Aggiungi fase</span></td><td>Una nuova fase che controlla i nodi selezionati, nell&#x27;ordine in cui sono stati scelti. I tipi che offre sono <span class="ui">Molla</span>, <span class="ui">Ragdoll</span> e <span class="ui">Stoffa</span>.</td></tr>
       <tr><td><span class="ui">Aggiungi IK dal rig</span></td><td>Una fase di IK per ogni braccio e gamba che il rig nomina, ognuna con un ausiliario obiettivo alla mano o al piede</td></tr>
       <tr><td><span class="ui">Adatta alle animazioni</span></td><td>Adatta subito ogni nuovo obiettivo a tutte le animazioni, così aggiungere le fasi non muove nulla.</td></tr>
       <tr><td><span class="ui">Cerca</span></td><td>I modelli di StarCraft II sono stati animati in 3ds Max con catene IK. Un piede o una mano può pendere dalla radice o dal dummy del suo obiettivo invece che dalla tibia o dall&#x27;avambraccio. Cerca li trova nelle animazioni. Si legge come un arto: pende due o tre articolazioni sotto il corpo. Spuntato, viene ricostruito.</td></tr>
       <tr><td><span class="ui">Ricostruisci</span></td><td>Ogni nodo spuntato passa sotto l&#x27;osso che raggiunge, con chiavi perché ogni fotogramma resti uguale, e il suo arto viene nominato. Con Adatta alle animazioni attivo, riceve una fase di IK di arto il cui obiettivo riproduce le animazioni. Un solo passo di annullamento.</td></tr>
-      <tr><td><span class="ui">Ruota l&#x27;estremità con l&#x27;obiettivo</span></td><td>Attivo, la mano o il piede prende la rotazione dell&#x27;obiettivo, come stava rispetto all&#x27;obiettivo a riposo. All&#x27;attivazione, la rotazione dell&#x27;obiettivo riceve chiavi in ogni animazione con IK attivo, così l&#x27;estremità resta come si riproduce. Disattivo, mantiene la rotazione che le dà l&#x27;animazione o la sua catena, e solo la posizione segue l&#x27;obiettivo.</td></tr>
-      <tr><td><span class="ui">Disattivo senza chiavi</span></td><td>Attivo: l&#x27;IK agisce solo dove un&#x27;animazione accende il suo peso con una chiave. Disattivo: agisce ovunque nulla imposti il suo peso, come nei file precedenti all&#x27;interruttore.</td></tr>
-      <tr><td><span class="ui">Catena da</span></td><td>L&#x27;articolazione da cui parte la catena, tanto sopra la sua estremità quanto il suo tipo consente: una clavicola sopra il braccio, o la radice di una coda. Un cambio riadatta ogni animazione con IK attivo, così l&#x27;estremità si muove come prima; le articolazioni intermedie possono stare altrove.</td></tr>
-      <tr><td><span class="ui">Rigidità di ogni articolazione</span></td><td>0 si piega liberamente; 1 mantiene l&#x27;angolo che le dà l&#x27;animazione. Vale per catene di più di due ossa.</td></tr>
-      <tr><td><span class="ui">Adatta alle animazioni</span><br><span class="ui">Cuoci in chiavi</span></td><td>Mette chiavi ai controlli della fase in ogni animazione dove l&#x27;arto già si trova, così la fase riproduce ciò che mostra l&#x27;animazione. Mette sulle articolazioni dell&#x27;arto ciò che la fase riproduce, in ogni animazione, e vi spegne il suo peso perché suonino le chiavi.</td></tr>
-      <tr><td><span class="ui">Escludi dai file esportati</span></td><td>Imposta il ruolo nel rig dell&#x27;obiettivo su obiettivo IK e del polo su polo IK. Annulla lo ripristina.</td></tr>
+      <tr><td><span class="ui">Imposta in Nodi</span></td><td>L&#x27;IK si imposta sulla sua estremità, nella scheda Modifica dell&#x27;area di lavoro Nodi. Apre l&#x27;area di lavoro Nodi sull&#x27;articolazione in cui finisce questa fase.</td></tr>
       <tr><td><span class="ui">Attiva</span></td><td>Disattivata, la fase non fa nulla e conserva le sue impostazioni.</td></tr>
       <tr><td><span class="ui">Controlla la selezione</span></td><td>I nodi selezionati diventano quelli che questa fase scrive, dalla radice</td></tr>
       <tr><td><span class="ui">Leggi la selezione</span></td><td>I nodi selezionati diventano i suoi obiettivi: prima la mira o l&#x27;obiettivo, poi l&#x27;alto o il polo</td></tr>
@@ -563,6 +559,40 @@
   <li>Premi <span class="ui">Applica</span>.</li>
 </ol>
 <div class="note"><p><strong>Uno di questi strumenti è raggiungibile anche da dove serve.</strong> <span class="ui">Riduci chiavi</span> nella barra multifunzione di <a href="animations.html">Animazioni</a> va dritto all'Officina con <span class="ui">Riduci chiavi</span> scelto.</p></div>
+
+<h2 id="fit-curves">Adatta curve</h2>
+<p><span class="ui">Adatta curve</span> converte in curve le serie di chiavi in linea retta. Le animazioni di un modello di StarCraft II, e di molti modelli di Warcraft III, arrivano come linee tra molte chiavi; una curva che passa per poche di esse riproduce lo stesso movimento entro una tolleranza, ed è più facile da modificare. Una traccia diventa una curva solo dove la curva memorizza meno numeri di quanti ne memorizzavano le sue chiavi; tutte le altre tracce restano esattamente com'erano.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Adatta curve al lavoro sullo zergling: il modello coperto di puntini, e il pannello con la tolleranza a 0.50 %, la casella Curve, l'ambito, il risultato con le chiavi prima e dopo e le tracce convertite in curve, le scelte Adattato e Originale, i pulsanti Applica e Cuoci in chiavi lineari, e una tabella dei nodi.">
+  <figcaption>La tolleranza così come arriva, sullo zergling: se ne va circa un decimo delle sue chiavi. I puntini sono i punti che si spostano più di metà della tolleranza.</figcaption>
+</figure>
+<p>Come con <span class="ui">Riduci chiavi</span>, lo strumento parte appena si apre, e di nuovo ogni volta che cambia un'impostazione. Lavora su una copia, e la vista riproduce quella copia. Ogni osso è colorato secondo la quota della tolleranza che ha usato, un puntino segna ogni punto che si sposta più della sua metà, e la tabella <span class="ui">Nodi</span> elenca ogni nodo con le sue chiavi prima e dopo, quante delle sue tracce sono diventate curve e il suo spostamento massimo. Una riga sotto il risultato dice quanto finemente il file è stato sfoltito quando è stato esportato: a quella tolleranza o sotto, le curve risparmiano poco.</p>
+<h3>I controlli che contano di più</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolleranza</span></td><td>Quanto ciò che il modello disegna può scostarsi da ciò che riproducono le linee, come quota della sua altezza. 0.5 per cento è il valore predefinito.</td></tr>
+      <tr><td><span class="ui">Curve</span></td><td>Come vengono scritte posizioni e scale: tangenti Hermite o maniglie Bézier, la stessa curva in entrambi i casi. Le rotazioni sono sempre scritte come Hermite.</td></tr>
+      <tr><td><span class="ui">Solo dove conviene</span></td><td>Una traccia viene convertita solo se la sua curva memorizza meno numeri della quota qui sotto delle sue chiavi; tutte le altre tracce restano esattamente com&#x27;erano.</td></tr>
+      <tr><td><span class="ui">Quota</span></td><td>I numeri che una traccia convertita può memorizzare, come quota delle chiavi che ha come linee. Una chiave di curva memorizza due o tre numeri dove una chiave di linea ne memorizza uno.</td></tr>
+      <tr><td><span class="ui">Rifinisci</span></td><td>Dove una curva supera di poco la tolleranza, tre giri in più abbassano il suo errore peggiore. Qualche chiave in meno, per un calcolo più lento.</td></tr>
+      <tr><td><span class="ui">Tutte le animazioni</span><br><span class="ui">Animazioni scelte</span></td><td>Quali animazioni vengono adattate: tutte, o quelle spuntate nell'elenco che si apre.</td></tr>
+      <tr><td><span class="ui">Solo i nodi selezionati</span></td><td>Solo le tracce dei nodi selezionati vengono adattate; tutte le altre restano come sono.</td></tr>
+      <tr><td><span class="ui">Adattato</span><br><span class="ui">Originale</span></td><td>Che cosa riproduce la vista: la copia adattata, o il modello così com'è, per confrontare i due.</td></tr>
+      <tr><td><span class="ui">Applica</span></td><td>Scrive le curve nel modello in un solo passo, che Annulla riporta indietro.</td></tr>
+      <tr><td><span class="ui">Cuoci in chiavi lineari</span></td><td>La via del ritorno: ogni curva nell&#x27;ambito viene tagliata in linee sulla griglia dei fotogrammi e sfoltita, in un solo passo.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Come procede il lavoro</h3>
+<ol>
+  <li>Apri lo strumento su un modello di StarCraft II o di Warcraft III. Adatta subito, su una copia, e la sezione <span class="ui">Risultato</span> si riempie: le chiavi prima e dopo, le tracce diventate curve e quelle lasciate come linee, e lo spostamento massimo.</li>
+  <li>Riproduci un'animazione (<kbd>/</kbd>) e alterna tra <span class="ui">Adattato</span> e <span class="ui">Originale</span>. Finché non riesci a distinguerli, la tolleranza non è troppo ampia.</li>
+  <li>Allarga la <span class="ui">Tolleranza</span> per convertire più tracce in curve, oppure restringi l'ambito ad alcune animazioni o ai nodi selezionati. Ogni cambiamento adatta di nuovo. Un clic su una riga della tabella <span class="ui">Nodi</span> seleziona quel nodo.</li>
+  <li>Premi <span class="ui">Applica</span>. <span class="ui">Cuoci in chiavi lineari</span> riconverte le curve in linee ogni volta che ti servono come linee.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II riproduce linee.</strong> Un file .m3 non contiene curve, quindi un'esportazione le riconverte in linee sulla griglia dei fotogrammi e le sfoltisce; le curve restano nell'editor. Warcraft III riproduce curve: un file .mdx le conserva, e lì una traccia attraversa tutte le animazioni del modello, quindi lo strumento le adatta tutte insieme. <span class="ui">Adatta curve</span> nella barra multifunzione di <a href="animations.html">Animazioni</a> va dritto all'Officina con <span class="ui">Adatta curve</span> scelto.</p></div>
 
 <h2 id="soft-body">Corpo morbido</h2>
 <p><span class="ui">Corpo morbido</span> rende morbida una parte di un modello: una pancia che dondola, acqua che si increspa, un corpo che si scioglie in una pozza. In un gioco un modello ha solo ossa, quindi lo strumento ricava la morbidezza dalle ossa. La parte che scegli riceve dei <strong>blocchi</strong> che la sua pelle possa seguire, tu aggiungi degli <strong>effetti</strong> e li posizioni nelle animazioni, e una <strong>cottura</strong> scrive come chiavi ciò che fa ogni blocco.</p>

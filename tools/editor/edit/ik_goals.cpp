@@ -329,15 +329,41 @@ void KeyTurnOnto(wem::Document& document, u32 model, u32 clip, u32 node, const P
     }
 }
 
+/// Whether one of @p stages may move @p node off where its bone's length puts
+/// it: a node under the top of an IK chain that stretches, as `wem::WritesOf`
+/// has it (EDIT_MODE_IK_SOLVERS_DESIGN.md §17, §19).
+bool StretchedBy(const wem::NodeTree& tree, std::span<const wem::PoseStage> stages, u32 node) {
+    return std::any_of(stages.begin(), stages.end(), [&](const wem::PoseStage& stage) {
+        if (!wem::StretchesBones(stage) || stage.driven.empty() || node == stage.driven.front())
+            return false;
+        const std::vector<u32> written = wem::IkWrittenNodes(tree, stage);
+        return std::find(written.begin(), written.end(), node) != written.end();
+    });
+}
+
+/// @p node keyed at @p when so its origin stands where @p staged has it; one
+/// there already keeps its keys unless @p pin keys it where it is.
+void KeyPlaceOnto(wem::Document& document, u32 model, u32 clip, u32 node, const PoseTime& when,
+                  const NodePose& staged, bool pin) {
+    const NodePose now = PoseNodes(document, model, when);
+    const Vector3f step = OriginOf(staged.frame[node]) - OriginOf(now.frame[node]);
+    if (pin || step.length() > 1e-6f * std::max(1.0f, OriginOf(now.frame[node]).length()))
+        KeyStep(document, model, clip, node, when, now, step);
+}
+
 /// Every node @p stages write (`IkWrittenNodes`: the chain and the twist
 /// bones its solve turns) keyed at @p ms with the turn @p staged gives it,
-/// parents first, each measured from where the keys before it left it. The
-/// stages must play nothing meanwhile.
+/// parents first, each measured from where the keys before it left it; a
+/// joint a chain stretched its place too. The stages must play nothing
+/// meanwhile.
 void KeyChain(wem::Document& document, u32 model, u32 clip, std::span<const wem::PoseStage> stages, u32 ms,
               const NodePose& staged) {
     const PoseTime when = At(clip, ms);
-    for (const u32 node : WrittenInOrder(document.models[model].nodes, stages))
+    for (const u32 node : WrittenInOrder(document.models[model].nodes, stages)) {
+        if (StretchedBy(document.models[model].nodes, stages, node))
+            KeyPlaceOnto(document, model, clip, node, when, staged, true);
         KeyTurnOnto(document, model, clip, node, when, staged, true);
+    }
 }
 
 /// How far a point a tenth of the bone's length off it moves when its frame
@@ -658,8 +684,12 @@ void KeyIkChainAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 m
         return;
     const wem::PoseStage copy = *found;
     const PoseTime when = At(clip, ms);
-    for (const u32 node : WrittenInOrder(document.models[model].nodes, std::span<const wem::PoseStage>(&copy, 1)))
+    const std::span<const wem::PoseStage> one(&copy, 1);
+    for (const u32 node : WrittenInOrder(document.models[model].nodes, one)) {
+        if (StretchedBy(document.models[model].nodes, one, node))
+            KeyPlaceOnto(document, model, clip, node, when, staged, false);
         KeyTurnOnto(document, model, clip, node, when, staged, false);
+    }
 }
 
 void KeyIkControlsAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const NodePose& shown) {
@@ -1127,6 +1157,31 @@ bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, cons
         session.Commit(FitIkGoals(document, model, std::span<const u32>(&stage, 1), clips, FitOptions{}));
     session.EndGroup();
     return true;
+}
+
+std::optional<u32> AddIkFitted(EditSession& session, const IkSetup& setup, std::span<const u32> clips,
+                               const char* goalName, const char* poleName, const char* label,
+                               const FitOptions& options, std::vector<IkReport>* report) {
+    wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    StageEdit added = AddIk(document, model, setup, goalName, poleName);
+    if (added.empty())
+        return std::nullopt;
+    session.BeginGroup(label);
+    session.Commit(std::move(added));
+    // The new stage stands before the physics stages: found by its End.
+    const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
+    u32 stage = 0;
+    while (stage < stages.size() &&
+           !(wem::IkTraitsOf(stages[stage].kind) && !stages[stage].driven.empty() &&
+             stages[stage].driven.back() == setup.chain.back()))
+        ++stage;
+    if (stage < stages.size() && !clips.empty())
+        session.Commit(FitIkGoals(document, model, std::span<const u32>(&stage, 1), clips, options, report));
+    session.EndGroup();
+    if (stage >= stages.size())
+        return std::nullopt;
+    return stage;
 }
 
 namespace {

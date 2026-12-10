@@ -13,6 +13,7 @@
 #include "edit/drawn_file.h"
 #include "edit/edit_session.h"
 #include "edit/fracture_draft.h"
+#include "edit/host/curve_fit_host.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/profile_edits.h"
 #include "edit/scene_edits.h"
@@ -400,6 +401,8 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
                    ? ws.serial
                    : 0;
     }
+    if (ws.tool == WorkshopState::Tool::FitCurves)
+        return WantedCurveFitPreview(ws, *state.edit);
     if (!ws.preview || ws.tool != WorkshopState::Tool::AnimTransfer || !ws.donor ||
         ws.previewClip >= ws.donor->clips.size())
         return 0;
@@ -441,6 +444,10 @@ void EditService::StageWorkshopPreview(DocumentState& state, wem::Document& stag
             if (c < staged.clips.size() && c < run.reduced->clips.size())
                 staged.clips[c].containers = run.reduced->clips[c].containers;
         }
+        return;
+    }
+    if (ws.tool == WorkshopState::Tool::FitCurves) {
+        StageCurveFitPreview(ws, staged);
         return;
     }
     const edit::EditSession& session = *state.edit;

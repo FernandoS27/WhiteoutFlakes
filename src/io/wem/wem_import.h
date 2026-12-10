@@ -199,6 +199,12 @@ struct WemStagingOptions {
     /// added included, and the source untouched. Unset, every key is written.
     std::optional<wem::KeyReduceOptions> reduceKeys;
 
+    /// The keys a StarCraft II clip's curve bake adds, thinned at 0.1% of the
+    /// height when @ref reduceKeys is unset (SC2_CURVE_LIFT_DESIGN.md §3.5):
+    /// set on the two paths that write a file. Every other caller gets the
+    /// frame-grid cut alone.
+    bool thinBakedCurves = false;
+
     /// For a target with no physics: the clips the physics acts in and not
     /// baked (`UnbakedPhysicsClips`) are baked on the staged copy, first
     /// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), through @ref bakeHooks,

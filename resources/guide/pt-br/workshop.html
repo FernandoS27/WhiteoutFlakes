@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
 <a class="sec" href="workshop.html#anim-layers">Camadas de animação</a>
 <a class="sec" href="workshop.html#reduce-keys">Reduzir chaves</a>
+<a class="sec" href="workshop.html#fit-curves">Ajustar curvas</a>
 <a class="sec" href="workshop.html#soft-body">Corpo mole</a>
 <a class="sec" href="workshop.html#scene-rescale">Redimensionar cena</a>
 <a class="sec" href="workshop.html#scene-merge">Mesclar cena</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Adicionar etapa</span></td><td>Uma nova etapa controlando os nós selecionados, na ordem em que foram escolhidos. Os tipos oferecidos são <span class="ui">IK de membro</span>, <span class="ui">IK de cadeia</span>, <span class="ui">Mola</span>, <span class="ui">Ragdoll</span> e <span class="ui">Tecido</span>.</td></tr>
+      <tr><td><span class="ui">Adicionar etapa</span></td><td>Uma nova etapa controlando os nós selecionados, na ordem em que foram escolhidos. Os tipos oferecidos são <span class="ui">Mola</span>, <span class="ui">Ragdoll</span> e <span class="ui">Tecido</span>.</td></tr>
       <tr><td><span class="ui">Adicionar IK do rig</span></td><td>Uma etapa de IK de membro para cada braço e perna que o rig nomeia, cada uma com um auxiliar de objetivo na mão ou no pé</td></tr>
       <tr><td><span class="ui">Ajustar às animações</span></td><td>Ajusta cada novo alvo a todas as animações de uma vez, então adicionar as etapas não move nada.</td></tr>
       <tr><td><span class="ui">Procurar</span></td><td>Os modelos de StarCraft II foram animados no 3ds Max com cadeias IK. Um pé ou uma mão pode pender da raiz ou do dummy do seu alvo em vez da canela ou do antebraço. Procurar os encontra nas animações. Parece um membro: pende duas ou três articulações abaixo do corpo. Marcado, é reconstruído.</td></tr>
       <tr><td><span class="ui">Reconstruir</span></td><td>Cada nó marcado passa para baixo do osso que alcança, com chaves para que cada quadro continue igual, e seu membro é nomeado. Com Ajustar às animações ligado, recebe um estágio de IK de membro cujo alvo reproduz as animações. Um só passo de desfazer.</td></tr>
-      <tr><td><span class="ui">Girar a extremidade com o alvo</span></td><td>Ligado, a mão ou o pé assume a rotação do alvo, como estava em relação a ele em repouso. Ao ligar, a rotação do alvo recebe chaves em cada animação com IK ativo, para que a extremidade continue como toca. Desligado, mantém a rotação que a animação ou sua cadeia lhe dá, e só a posição segue o alvo.</td></tr>
-      <tr><td><span class="ui">Desligado sem chaves</span></td><td>Ligado: o IK só atua onde uma animação liga seu peso por chave. Desligado: atua onde nada define seu peso, como nos arquivos anteriores ao interruptor.</td></tr>
-      <tr><td><span class="ui">Cadeia a partir de</span></td><td>A articulação de onde a cadeia parte, tão acima da ponta quanto o tipo dela permite: uma clavícula acima do braço, ou a raiz de uma cauda. Uma mudança reajusta cada animação com IK ativo, para que a ponta toque como antes; as articulações intermediárias podem ficar em outro lugar.</td></tr>
-      <tr><td><span class="ui">Rigidez de cada articulação</span></td><td>0 dobra livremente; 1 mantém o ângulo que a animação lhe dá. Vale para cadeias de mais de dois ossos.</td></tr>
-      <tr><td><span class="ui">Ajustar às animações</span><br><span class="ui">Assar em chaves</span></td><td>Cria chaves nos controles da etapa em cada animação onde o membro já está, para que a etapa toque o que a animação mostra. Grava nas articulações do membro o que a etapa toca, em cada animação, e desliga ali o seu peso para que as chaves toquem.</td></tr>
-      <tr><td><span class="ui">Manter fora dos arquivos exportados</span></td><td>Define o papel do alvo no rig como alvo IK e o do polo como polo IK. Desfazer reverte.</td></tr>
+      <tr><td><span class="ui">Configurar em Nós</span></td><td>O IK é configurado na sua ponta, na aba Editar do espaço de trabalho Nós. Abre o espaço de trabalho Nós na articulação onde esta etapa termina.</td></tr>
       <tr><td><span class="ui">Ativa</span></td><td>Desligada, a etapa não faz nada e mantém os ajustes dela.</td></tr>
       <tr><td><span class="ui">Controlar a seleção</span></td><td>Os nós selecionados passam a ser os que esta etapa escreve, a partir da raiz</td></tr>
       <tr><td><span class="ui">Ler a seleção</span></td><td>Os nós selecionados passam a ser seus alvos: primeiro a mira ou objetivo, depois o de cima ou polo</td></tr>
@@ -563,6 +559,40 @@
   <li>Pressione <span class="ui">Aplicar</span>.</li>
 </ol>
 <div class="note"><p><strong>Uma dessas ferramentas também pode ser alcançada de onde ela é necessária.</strong> <span class="ui">Reduzir chaves</span>, na faixa de opções de <a href="animations.html">Animações</a>, vai direto para a Oficina com <span class="ui">Reduzir chaves</span> escolhida.</p></div>
+
+<h2 id="fit-curves">Ajustar curvas</h2>
+<p><span class="ui">Ajustar curvas</span> converte em curvas as sequências de chaves em linha reta. As animações de um modelo de StarCraft II, e de muitos modelos de Warcraft III, vêm como linhas entre muitas chaves; uma curva que passa por algumas delas reproduz o mesmo movimento dentro de uma tolerância, e é mais fácil de editar. Uma trilha só vira curva onde a curva guarda menos números do que as chaves dela guardavam; todas as outras trilhas ficam exatamente como estavam.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Ajustar curvas em ação no zergling: o modelo coberto de pontos, e o painel com a tolerância em 0.50 %, a caixa Curvas, o escopo, o resultado com as chaves antes e depois e as trilhas convertidas em curvas, as opções Ajustado e Original, os botões Aplicar e Assar em chaves lineares, e uma tabela de nós.">
+  <figcaption>A tolerância como vem, no zergling: cerca de um décimo das chaves vai embora. Os pontos marcados são os que se movem mais da metade da tolerância.</figcaption>
+</figure>
+<p>Como em <span class="ui">Reduzir chaves</span>, a ferramenta começa assim que abre, e de novo sempre que um ajuste muda. Ela trabalha em uma cópia, e a vista reproduz essa cópia. Cada osso é tingido pela fração da tolerância que usou, um pequeno ponto marca cada ponto que se move mais do que metade dela, e a tabela <span class="ui">Nós</span> lista cada nó com as chaves dele antes e depois, quantas trilhas dele viraram curvas e o máximo que ele se move. Uma linha abaixo do resultado diz quão finamente o arquivo foi reduzido quando foi exportado: nessa tolerância ou abaixo, as curvas economizam pouco.</p>
+<h3>Os controles mais importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolerância</span></td><td>Quanto o que o modelo desenha pode se afastar do que as linhas reproduzem, como fração da sua altura. 0.5 por cento é o padrão.</td></tr>
+      <tr><td><span class="ui">Curvas</span></td><td>Como posições e escalas são gravadas: tangentes Hermite ou alças Bézier, a mesma curva de qualquer forma. Rotações são sempre gravadas como Hermite.</td></tr>
+      <tr><td><span class="ui">Só onde compensa</span></td><td>Uma trilha só é convertida quando sua curva guarda menos números que a fração abaixo das suas chaves; todas as outras trilhas ficam exatamente como estavam.</td></tr>
+      <tr><td><span class="ui">Fração</span></td><td>Os números que uma trilha convertida pode guardar, como fração das chaves que ela tem como linhas. Uma chave de curva guarda dois ou três números onde uma chave de linha guarda um.</td></tr>
+      <tr><td><span class="ui">Refinar</span></td><td>Onde uma curva passa um pouco da tolerância, mais três rodadas baixam o seu pior erro. Algumas chaves a menos, em troca de uma execução mais lenta.</td></tr>
+      <tr><td><span class="ui">Todas as animações</span><br><span class="ui">Animações escolhidas</span></td><td>Quais animações são ajustadas: todas, ou as marcadas na lista que se abre.</td></tr>
+      <tr><td><span class="ui">Só os nós selecionados</span></td><td>Só as trilhas dos nós selecionados são ajustadas; todas as outras ficam como estão.</td></tr>
+      <tr><td><span class="ui">Ajustado</span><br><span class="ui">Original</span></td><td>O que a vista reproduz: a cópia ajustada, ou o modelo como está, para comparar os dois.</td></tr>
+      <tr><td><span class="ui">Aplicar</span></td><td>Grava as curvas no modelo como um único passo, que Desfazer reverte.</td></tr>
+      <tr><td><span class="ui">Assar em chaves lineares</span></td><td>O caminho de volta: cada curva no escopo é cortada em linhas na grade de quadros e reduzida, como um único passo.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Como se trabalha</h3>
+<ol>
+  <li>Abra a ferramenta em um modelo de StarCraft II ou de Warcraft III. Ela ajusta na hora, em uma cópia, e a seção <span class="ui">Resultado</span> é preenchida: as chaves antes e depois, as trilhas que viraram curvas e as que ficaram como linhas, e o maior movimento.</li>
+  <li>Reproduza uma animação (<kbd>/</kbd>) e alterne entre <span class="ui">Ajustado</span> e <span class="ui">Original</span>. Enquanto você não conseguir distinguir um do outro, a tolerância não está larga demais.</li>
+  <li>Aumente a <span class="ui">Tolerância</span> para converter mais trilhas em curvas, ou restrinja o escopo a algumas animações ou aos nós selecionados. Cada mudança ajusta de novo. Um clique em uma linha da tabela <span class="ui">Nós</span> seleciona aquele nó.</li>
+  <li>Pressione <span class="ui">Aplicar</span>. <span class="ui">Assar em chaves lineares</span> converte as curvas de volta em linhas sempre que você precisar delas como linhas.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II reproduz linhas.</strong> Um arquivo .m3 não guarda curvas, então uma exportação as converte de volta em linhas na grade de quadros e as reduz; as curvas ficam no editor. Warcraft III reproduz curvas: um arquivo .mdx as guarda, e nele uma trilha percorre todas as animações do modelo, então a ferramenta ajusta todas de uma vez. <span class="ui">Ajustar curvas</span>, na faixa de opções de <a href="animations.html">Animações</a>, vai direto para a Oficina com <span class="ui">Ajustar curvas</span> escolhida.</p></div>
 
 <h2 id="soft-body">Corpo mole</h2>
 <p><span class="ui">Corpo mole</span> torna mole uma parte de um modelo: uma barriga que balança, água que ondula, um corpo que derrete até virar uma poça. Um modelo em um jogo só tem ossos, então a ferramenta faz a maciez com ossos. A parte que você escolhe ganha <strong>blocos</strong> para a pele dela seguir, você adiciona <strong>efeitos</strong> e os coloca nas animações, e um <strong>assado</strong> grava como chaves o que cada bloco faz.</p>

@@ -397,6 +397,12 @@ public:
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1). Refused, the reason in the
     /// tool's status, when the run is not for the buffer as it stands.
     bool ApplyKeyReduce();
+    /// Fit Curves' last run written into the buffer, one journal entry
+    /// (SC2_CURVE_LIFT_DESIGN.md §8.1); refused as Reduce Keys' is.
+    bool ApplyCurveFit();
+    /// The smooth tracks in Fit Curves' scope restated as lines on the frame
+    /// grid and thinned, one journal entry: the lift's way back.
+    bool BakeCurvesToLinear();
     /// Anim Layers' playhead to @p ms, the actor pinned there again.
     void SeekWorkshopLayers(u32 ms);
 
@@ -630,6 +636,10 @@ private:
     /// copy's own map, pulled apart by the exploded view, and tinted. False
     /// when the draft is not what the view shows.
     bool FeedFracture(DocumentState& state, renderer::model::Actor& actor);
+    /// The entry's *Fit curves* row (SC2_CURVE_LIFT_DESIGN.md §8.3): with it
+    /// ticked, Fit Curves over every animation on a task, its result the
+    /// session's first undo step unless an edit came first.
+    void FitCurvesAfterEntry(Document& doc, ::whiteout::models::wem::ProfileId profile);
     /// A finished bake applied to the session it was for, whichever document
     /// is active; dropped once that session is gone.
     void PollBake();

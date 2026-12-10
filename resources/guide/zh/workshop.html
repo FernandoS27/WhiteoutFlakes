@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">姿势阶段</a>
 <a class="sec" href="workshop.html#anim-layers">动画层</a>
 <a class="sec" href="workshop.html#reduce-keys">精简关键帧</a>
+<a class="sec" href="workshop.html#fit-curves">拟合曲线</a>
 <a class="sec" href="workshop.html#soft-body">软体</a>
 <a class="sec" href="workshop.html#scene-rescale">场景缩放</a>
 <a class="sec" href="workshop.html#scene-merge">场景合并</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>控件</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">添加阶段</span></td><td>一个新阶段，按选择顺序驱动所选节点。 它提供的种类有<span class="ui">肢体 IK</span>、<span class="ui">链 IK</span>、<span class="ui">弹簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
+      <tr><td><span class="ui">添加阶段</span></td><td>一个新阶段，按选择顺序驱动所选节点。 它提供的种类有<span class="ui">弹簧</span>、<span class="ui">布娃娃</span>和<span class="ui">布料</span>。</td></tr>
       <tr><td><span class="ui">从骨架添加 IK</span></td><td>为骨架命名的每条手臂和腿各添加一个肢体 IK 阶段，每个在手或脚处带一个目标辅助体</td></tr>
       <tr><td><span class="ui">拟合到动画</span></td><td>立即将每个新目标拟合到所有动画，因此添加阶段不会移动任何东西。</td></tr>
       <tr><td><span class="ui">查找</span></td><td>StarCraft II 的模型是在 3ds Max 中用 IK 链制作动画的。脚或手可能挂在根节点或其目标的虚拟体上，而不是挂在小腿或前臂上。“查找”会从动画中找出它们。 看起来是肢体：它挂在身体下方两到三个关节处。勾选后会被重建。</td></tr>
       <tr><td><span class="ui">重建</span></td><td>每个勾选的节点被放到它接触的骨骼之下，并设定关键帧使每一帧保持不变，其肢体被命名。打开“拟合到动画”时，它会获得一个肢体 IK 阶段，其目标播放各个动画。一个撤销步骤。</td></tr>
-      <tr><td><span class="ui">末端随目标旋转</span></td><td>开启时，手或脚采用目标的旋转，保持静止时相对目标的关系。开启的那一刻，会在所有开启 IK 的动画中为目标的旋转设置关键帧，使末端保持播放时的样子。关闭时，保留动画或其所在链给出的旋转，只有位置跟随目标。</td></tr>
-      <tr><td><span class="ui">无关键帧时关闭</span></td><td>开启：IK 只在动画用关键帧开启其权重处生效。关闭：在没有关键帧设置权重的地方都生效，与开关出现前的文件相同。</td></tr>
-      <tr><td><span class="ui">链起点</span></td><td>链开始的关节，可在末端上方其类型允许的范围内：上臂上方的锁骨，或尾巴的根部。更改后会重新拟合所有开启 IK 的动画，使末端按原样播放；中间的关节可能换位置。</td></tr>
-      <tr><td><span class="ui">各关节的硬度</span></td><td>0 自由弯曲；1 保持动画给出的角度。用于超过两根骨骼的链。</td></tr>
-      <tr><td><span class="ui">拟合到动画</span><br><span class="ui">烘焙为关键帧</span></td><td>在每个动画中把该阶段的控制点键到肢体已在的位置，使该阶段播放的就是动画所示。 在每个动画中把该阶段播放的结果键到肢体关节上，并将其权重关闭，使关键帧生效。</td></tr>
-      <tr><td><span class="ui">不写入导出文件</span></td><td>将目标的骨架角色设为 IK 目标，极向量设为 IK 极向量。撤销可还原。</td></tr>
+      <tr><td><span class="ui">在节点中设置</span></td><td>IK 在其末端上设置，位于节点工作区的“编辑”选项卡中。 在此阶段结束的关节上打开节点工作区。</td></tr>
       <tr><td><span class="ui">启用</span></td><td>关闭时，这个阶段什么都不做，但保留它的设置。</td></tr>
       <tr><td><span class="ui">驱动所选</span></td><td>所选节点成为此阶段写入的节点，从根开始</td></tr>
       <tr><td><span class="ui">读取所选</span></td><td>所选节点成为其目标：先是瞄准或目标，然后是向上或极点</td></tr>
@@ -563,6 +559,40 @@
   <li>按<span class="ui">应用</span>。</li>
 </ol>
 <div class="note"><p><strong>其中有一个工具，在需要它的地方也能直接找到。</strong><a href="animations.html">动画</a>功能区里的<span class="ui">精简关键帧</span>会直接转到工坊，并选好<span class="ui">精简关键帧</span>。</p></div>
+
+<h2 id="fit-curves">拟合曲线</h2>
+<p><span class="ui">拟合曲线</span>把一串串以直线相连的关键帧转为曲线。StarCraft II 模型的动画，以及许多 Warcraft III 模型的动画，是许多关键帧之间的线段；穿过其中少数几个关键帧的一条曲线，能在容差内播放出同样的运动，而且更容易编辑。只有在曲线存储的数字比原来的关键帧少的地方，轨道才会转为曲线；其余轨道完全保持原样。</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="拟合曲线在跳虫上运行：模型上布满圆点，面板里“容差”为 0.50 %，有“曲线”下拉框、范围、列出拟合前后关键帧数和转为曲线的轨道的结果、“拟合后”和“原始”两个选项、“应用”和“烘焙为线性关键帧”按钮，以及一张节点表。">
+  <figcaption>容差保持自带的值，用在跳虫身上：大约十分之一的关键帧被去掉。圆点标出的是移动超过容差一半的那些点。</figcaption>
+</figure>
+<p>和<span class="ui">精简关键帧</span>一样，工具一打开就开始工作，每当某项设置改变，又会重来一遍。它处理的是一个副本，视图播放的也是这个副本。每根骨骼按它用掉的容差比例着色，移动超过容差一半的每个点都标有一个圆点，<span class="ui">节点</span>表列出每个节点拟合前后的关键帧数、它有多少条轨道转为曲线，以及它移动得最远的距离。结果下方有一行说明文件导出时精简得有多细：在此容差或更低时，曲线节省不多。</p>
+<h3>最重要的控件</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">容差</span></td><td>模型所画的东西允许偏离线段播放结果的距离，以其高度的比例表示。默认百分之 0.5。</td></tr>
+      <tr><td><span class="ui">曲线</span></td><td>位置和缩放写成什么：Hermite 切线或贝塞尔手柄，两者是同一条曲线。旋转始终写为 Hermite。</td></tr>
+      <tr><td><span class="ui">仅在划算时</span></td><td>只有当曲线存储的数字少于其关键帧数乘以下方比例时，轨道才会转换；其余轨道完全保持原样。</td></tr>
+      <tr><td><span class="ui">比例</span></td><td>转换后的轨道最多可存储的数字，以其作为线段时关键帧数的比例表示。曲线关键帧存储两到三个数字，线段关键帧只存储一个。</td></tr>
+      <tr><td><span class="ui">精修</span></td><td>在曲线略微超出容差的地方，再做三轮计算以压低其最大误差。关键帧会再少一些，但运行更慢。</td></tr>
+      <tr><td><span class="ui">全部动画</span><br><span class="ui">选定的动画</span></td><td>拟合哪些动画：全部，或者在随之打开的列表里勾选的那些。</td></tr>
+      <tr><td><span class="ui">仅选中的节点</span></td><td>只拟合选中节点的轨道；其余轨道保持不变。</td></tr>
+      <tr><td><span class="ui">拟合后</span><br><span class="ui">原始</span></td><td>视图播放什么：拟合后的副本，或者原样的模型，用来比较两者。</td></tr>
+      <tr><td><span class="ui">应用</span></td><td>将曲线作为一步写入模型，可用撤销恢复。</td></tr>
+      <tr><td><span class="ui">烘焙为线性关键帧</span></td><td>反向操作：范围内的每条曲线按帧网格切成线段并精简，作为一步完成。</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>工作流程</h3>
+<ol>
+  <li>在一个 StarCraft II 或 Warcraft III 模型上打开工具。它立刻在一个副本上进行拟合，<span class="ui">结果</span>一节随之填上内容：拟合前后的关键帧数、转为曲线的轨道和保留为线段的轨道，以及最大位移。</li>
+  <li>播放一个动画（<kbd>/</kbd>），在<span class="ui">拟合后</span>和<span class="ui">原始</span>之间来回切换。只要你分辨不出两者，容差就不算太宽。</li>
+  <li>调大<span class="ui">容差</span>，让更多轨道转为曲线，或者把范围缩小到某些动画或选中的节点。每次改动都会重新拟合。单击<span class="ui">节点</span>表里的一行，就选中那个节点。</li>
+  <li>按<span class="ui">应用</span>。需要线段时，<span class="ui">烘焙为线性关键帧</span>随时可以把曲线变回线段。</li>
+</ol>
+<div class="note"><p><strong>StarCraft II 播放的是线段。</strong>.m3 文件不保存曲线，所以导出时会按帧网格把曲线变回线段并加以精简；曲线留在编辑器里。Warcraft III 播放的是曲线：.mdx 文件会保存曲线，而且其中一条轨道贯穿模型的全部动画，所以工具总是一次拟合所有动画。<a href="animations.html">动画</a>功能区里的<span class="ui">拟合曲线</span>会直接转到工坊，并选好<span class="ui">拟合曲线</span>。</p></div>
 
 <h2 id="soft-body">软体</h2>
 <p><span class="ui">软体</span>让模型的一部分变软：晃动的肚子，泛起波纹的水，融化成一片水滩的身体。游戏里的模型只有骨骼，所以这个工具用骨骼来做出柔软。你选中的部分得到一组<strong>团块</strong>，让表皮依附；你添加<strong>效果</strong>，把它们放置到动画里；<strong>烘焙</strong>则把每个团块所做的事写成关键帧。</p>

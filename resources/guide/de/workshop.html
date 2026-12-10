@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
 <a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
 <a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#fit-curves">Kurven anpassen</a>
 <a class="sec" href="workshop.html#soft-body">Weichkörper</a>
 <a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
 <a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Stufe hinzufügen</span></td><td>Eine neue Stufe, die die ausgewählten Knoten in der gewählten Reihenfolge steuert. Zur Wahl stehen die Arten <span class="ui">Gliedmaßen-IK</span>, <span class="ui">Ketten-IK</span>, <span class="ui">Feder</span>, <span class="ui">Ragdoll</span> und <span class="ui">Stoff</span>.</td></tr>
+      <tr><td><span class="ui">Stufe hinzufügen</span></td><td>Eine neue Stufe, die die ausgewählten Knoten in der gewählten Reihenfolge steuert. Zur Wahl stehen die Arten <span class="ui">Feder</span>, <span class="ui">Ragdoll</span> und <span class="ui">Stoff</span>.</td></tr>
       <tr><td><span class="ui">IK aus dem Rig hinzufügen</span></td><td>Eine Gliedmaßen-IK-Stufe für jeden Arm und jedes Bein, das das Rig benennt, jede mit einem Ziel-Hilfsobjekt an Hand oder Fuß</td></tr>
       <tr><td><span class="ui">An Animationen anpassen</span></td><td>Passt jedes neue Ziel sofort an alle Animationen an, sodass das Hinzufügen der Stufen nichts bewegt.</td></tr>
       <tr><td><span class="ui">Suchen</span></td><td>Die Modelle von StarCraft II wurden in 3ds Max mit IK-Ketten animiert. Ein Fuß oder eine Hand kann an der Wurzel oder am Dummy ihres Ziels hängen statt an Schienbein oder Unterarm. Suchen findet sie in den Animationen. Liest sich als Gliedmaße: Sie hängt zwei oder drei Gelenke unter dem Körper. Angehakt wird sie neu aufgebaut.</td></tr>
       <tr><td><span class="ui">Neu aufbauen</span></td><td>Jeder angehakte Knoten kommt unter den Knochen, den er trifft, mit Keys, damit jeder Frame gleich bleibt, und seine Gliedmaße wird benannt. Mit „An Animationen anpassen“ erhält sie eine Gliedmaßen-IK-Stufe, deren Ziel die Animationen abspielt. Ein Rückgängig-Schritt.</td></tr>
-      <tr><td><span class="ui">Ende mit dem Ziel drehen</span></td><td>An: Hand oder Fuß übernimmt die Drehung des Ziels, so wie sie in Ruhe zum Ziel stand. Beim Einschalten wird die Drehung des Ziels in jeder Animation mit aktivem IK gekeyt, sodass das Ende bleibt, wie es spielt. Aus: Sie behält die Drehung, die ihr die Animation oder ihre Kette gibt, und nur ihre Position folgt dem Ziel.</td></tr>
-      <tr><td><span class="ui">Aus ohne Keys</span></td><td>An: IK wirkt nur, wo eine Animation sein Gewicht per Key einschaltet. Aus: es wirkt überall, wo nichts sein Gewicht setzt, wie in Dateien von vor dem Schalter.</td></tr>
-      <tr><td><span class="ui">Kette ab</span></td><td>Das Gelenk, ab dem die Kette läuft, so weit über ihrem Ende, wie ihre Art zulässt: ein Schlüsselbein über dem Oberarm oder die Wurzel eines Schwanzes. Eine Änderung passt jede Animation mit aktivem IK neu an, sodass das Ende wie zuvor spielt; die Gelenke dazwischen können anders stehen.</td></tr>
-      <tr><td><span class="ui">Steifheit jedes Gelenks</span></td><td>0 beugt sich frei; 1 behält den Winkel, den die Animation ihm gibt. Gilt für Ketten mit mehr als zwei Knochen.</td></tr>
-      <tr><td><span class="ui">An Animationen anpassen</span><br><span class="ui">In Keys backen</span></td><td>Keyt die Steuerpunkte der Stufe in jeder Animation dort, wo die Gliedmaße schon ist, sodass die Stufe zeigt, was die Animation zeigt. Keyt die Gelenke der Gliedmaße mit dem, was die Stufe spielt, in jeder Animation, und schaltet dort ihr Gewicht ab, damit die Keys spielen.</td></tr>
-      <tr><td><span class="ui">Aus exportierten Dateien heraushalten</span></td><td>Setzt die Rig-Rolle des Ziels auf IK-Ziel und die des Pols auf IK-Pol. Rückgängig nimmt es zurück.</td></tr>
+      <tr><td><span class="ui">In Knoten einrichten</span></td><td>IK wird an seinem Ende eingerichtet, im Tab Bearbeiten des Arbeitsbereichs Knoten. Öffnet den Arbeitsbereich Knoten an dem Gelenk, an dem diese Stufe endet.</td></tr>
       <tr><td><span class="ui">Aktiv</span></td><td>Aus: Die Stufe tut nichts und behält ihre Einstellungen.</td></tr>
       <tr><td><span class="ui">Auswahl steuern</span></td><td>Die ausgewählten Knoten werden die, die diese Stufe schreibt, von der Wurzel an</td></tr>
       <tr><td><span class="ui">Auswahl lesen</span></td><td>Die ausgewählten Knoten werden ihre Ziele: zuerst Richtung oder Ziel, dann Oben oder Pol</td></tr>
@@ -563,6 +559,40 @@
   <li>Drücke <span class="ui">Übernehmen</span>.</li>
 </ol>
 <div class="note"><p><strong>Eines dieser Werkzeuge ist auch von dort aus erreichbar, wo es gebraucht wird.</strong> <span class="ui">Keys reduzieren</span> im Menüband von <a href="animations.html">Animationen</a> führt direkt in die Werkstatt, mit dem gewählten Werkzeug <span class="ui">Keys reduzieren</span>.</p></div>
+
+<h2 id="fit-curves">Kurven anpassen</h2>
+<p>Das Werkzeug <span class="ui">Kurven anpassen</span> macht aus Folgen gerade verbundener Keys Kurven. Die Animationen eines Modells aus StarCraft II, und vieler Modelle aus Warcraft III, kommen als Linien zwischen vielen Keys; eine Kurve durch wenige davon spielt innerhalb einer Toleranz dieselbe Bewegung ab und lässt sich leichter bearbeiten. Eine Spur wird nur dort zur Kurve, wo die Kurve weniger Zahlen speichert als vorher ihre Keys; jede andere Spur bleibt genau, wie sie war.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Kurven anpassen bei der Arbeit am Zergling: das Modell voller Punkte und das Panel mit der Toleranz bei 0.50 %, dem Auswahlfeld Kurven, dem Umfang, dem Ergebnis mit den Keys vorher und nachher und den zu Kurven gewordenen Spuren, der Wahl zwischen Angepasst und Original, den Schaltflächen Übernehmen und Zu linearen Keys backen und einer Tabelle der Knoten.">
+  <figcaption>Die Toleranz, wie sie kommt, am Zergling: Etwa ein Zehntel seiner Keys fällt weg. Die Punkte sind die Stellen, die sich um mehr als die halbe Toleranz bewegen.</figcaption>
+</figure>
+<p>Wie bei <span class="ui">Keys reduzieren</span> beginnt das Werkzeug, sobald es sich öffnet, und erneut, wann immer sich eine Einstellung ändert. Es arbeitet an einer Kopie, und die Ansicht spielt diese Kopie ab. Jeder Knochen ist nach dem Anteil der Toleranz gefärbt, den er genutzt hat, ein Punkt markiert jede Stelle, die sich um mehr als die Hälfte davon bewegt, und die Tabelle <span class="ui">Knoten</span> listet jeden Knoten mit seinen Keys vorher und nachher auf, mit der Zahl seiner Spuren, die zu Kurven wurden, und mit seiner weitesten Bewegung. Eine Zeile unter dem Ergebnis sagt, wie fein die Datei beim Export ausgedünnt wurde: bei dieser Toleranz oder darunter sparen Kurven wenig.</p>
+<h3>Die wichtigsten Bedienelemente</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Toleranz</span></td><td>Wie weit sich etwas, das das Modell zeichnet, von dem entfernen darf, was die Linien abspielen, als Anteil seiner Höhe. 0.5 Prozent sind der Standard.</td></tr>
+      <tr><td><span class="ui">Kurven</span></td><td>Wie Positionen und Skalierungen geschrieben werden: Hermite-Tangenten oder Bézier-Griffe, so oder so dieselbe Kurve. Rotationen werden immer als Hermite geschrieben.</td></tr>
+      <tr><td><span class="ui">Nur wo es sich lohnt</span></td><td>Eine Spur wird nur umgewandelt, wenn ihre Kurve weniger Zahlen speichert als den unten eingestellten Anteil ihrer Keys; jede andere Spur bleibt genau, wie sie war.</td></tr>
+      <tr><td><span class="ui">Anteil</span></td><td>Die Zahlen, die eine umgewandelte Spur speichern darf, als Anteil der Keys, die sie als Linien hat. Ein Kurven-Key speichert zwei oder drei Zahlen, wo ein Linien-Key eine speichert.</td></tr>
+      <tr><td><span class="ui">Verfeinern</span></td><td>Wo eine Kurve die Toleranz knapp verfehlt, drücken drei weitere Runden ihren größten Fehler. Etwas weniger Keys, für einen langsameren Lauf.</td></tr>
+      <tr><td><span class="ui">Alle Animationen</span><br><span class="ui">Gewählte Animationen</span></td><td>Welche Animationen angepasst werden: alle, oder die, die in der sich öffnenden Liste angehakt sind.</td></tr>
+      <tr><td><span class="ui">Nur die ausgewählten Knoten</span></td><td>Nur die Spuren der ausgewählten Knoten werden angepasst; jede andere Spur bleibt, wie sie ist.</td></tr>
+      <tr><td><span class="ui">Angepasst</span><br><span class="ui">Original</span></td><td>Was die Ansicht abspielt: die angepasste Kopie oder das Modell, wie es ist, um beide zu vergleichen.</td></tr>
+      <tr><td><span class="ui">Übernehmen</span></td><td>Schreibt die Kurven als einen Schritt ins Modell, den Rückgängig zurücknimmt.</td></tr>
+      <tr><td><span class="ui">Zu linearen Keys backen</span></td><td>Der Weg zurück: Jede Kurve im Umfang wird am Frame-Raster in Linien zerlegt und ausgedünnt, als ein Schritt.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>So läuft die Arbeit</h3>
+<ol>
+  <li>Öffne das Werkzeug an einem Modell aus StarCraft II oder Warcraft III. Es passt sofort an, an einer Kopie, und die Rubrik <span class="ui">Ergebnis</span> füllt sich: die Keys vorher und nachher, die Spuren, die zu Kurven wurden, und die als Linien belassenen, und die größte Bewegung.</li>
+  <li>Spiele eine Animation ab (<kbd>/</kbd>) und wechsle zwischen <span class="ui">Angepasst</span> und <span class="ui">Original</span>. Solange du sie nicht unterscheiden kannst, ist die Toleranz nicht zu weit.</li>
+  <li>Erhöhe die <span class="ui">Toleranz</span>, um mehr Spuren zu Kurven zu machen, oder enge den Umfang auf einige Animationen oder auf die ausgewählten Knoten ein. Jede Änderung passt erneut an. Ein Klick auf eine Zeile der Tabelle <span class="ui">Knoten</span> wählt diesen Knoten aus.</li>
+  <li>Drücke <span class="ui">Übernehmen</span>. <span class="ui">Zu linearen Keys backen</span> macht die Kurven wieder zu Linien, wann immer du sie als Linien brauchst.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II spielt Linien ab.</strong> Eine .m3-Datei enthält keine Kurven, daher macht ein Export sie auf dem Frame-Raster wieder zu Linien und dünnt diese aus; die Kurven bleiben im Editor. Warcraft III spielt Kurven ab: eine .mdx-Datei behält sie, und dort läuft eine Spur durch alle Animationen des Modells, daher passt das Werkzeug sie alle zugleich an. <span class="ui">Kurven anpassen</span> im Menüband von <a href="animations.html">Animationen</a> führt direkt in die Werkstatt, mit dem gewählten Werkzeug <span class="ui">Kurven anpassen</span>.</p></div>
 
 <h2 id="soft-body">Weichkörper</h2>
 <p>Das Werkzeug <span class="ui">Weichkörper</span> macht einen Teil eines Modells weich: einen Bauch, der schwingt, Wasser, das Wellen schlägt, einen Körper, der zu einer Pfütze schmilzt. Ein Modell in einem Spiel hat nur Knochen, also macht das Werkzeug Weichheit aus Knochen. Der Teil, den du wählst, bekommt <strong>Klumpen</strong>, an denen seine Haut hängt, du fügst <strong>Effekte</strong> hinzu und platzierst sie in den Animationen, und ein <strong>Backen</strong> schreibt das, was jeder Klumpen tut, als Keys.</p>

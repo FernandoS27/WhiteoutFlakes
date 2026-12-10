@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -2145,4 +2146,332 @@ TEST_CASE("a cable made a Rope plays the swing it hung in, and its middle drawn 
     CHECK((Origin(now.frame[c[6]]) - Origin(was.frame[c[6]])).length() > 0.3f);
     for (usize j = 1; j < c.size(); ++j)
         CHECK(std::abs((Origin(now.frame[c[j]]) - Origin(now.frame[c[j - 1]])).length() - 3.0f) < 1e-3f);
+}
+
+TEST_CASE("a cable made a stretching Rope reaches a goal past its length, and its bake keeps the stretch",
+          "[ik-goals][ik-rope]") {
+    Cable cable;
+    const u32 swing = cable.swing;
+    const std::vector<u32> c = cable.joints;
+    edit::EditSession session{std::move(cable.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, c[8], "goal", "pole")));
+    std::vector<edit::IkReport> report;
+    REQUIRE(edit::SetIkKind(session, 0, wem::StageKind::RopeIk, "pole", "goal", "Rope", &report));
+    const u32 stages[] = {0};
+    const u32 clips[] = {swing};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {}, &report)));
+    const auto bones = [&](const edit::NodePose& pose) {
+        std::vector<f32> lengths;
+        for (usize j = 1; j < c.size(); ++j)
+            lengths.push_back((Origin(pose.frame[c[j]]) - Origin(pose.frame[c[j - 1]])).length());
+        return lengths;
+    };
+
+    // The goal drawn out to 30 from the top: past the cable's 24, so a rigid
+    // rope falls short with every bone at its length.
+    const Vector3f far{30.0f, 0.0f, 10.0f};
+    edit::KeyGoalAt(document, 0, 0, swing, 500, far, Quaternion{0, 0, 0, 1});
+    const edit::NodePose rigid = edit::PoseNodes(document, 0, At(swing, 500));
+    CHECK((Origin(rigid.frame[c[8]]) - far).length() > 5.0f);
+    for (const f32 length : bones(rigid))
+        CHECK(std::abs(length - 3.0f) < 1e-3f);
+
+    // Let stretch to half again: the end reaches, the top stays.
+    wem::PoseStage changed = document.models[0].poseStages[0];
+    changed.give.mode = wem::IkGive::Stretch;
+    changed.give.stretchMost = 1.5f;
+    REQUIRE(session.Commit(edit::SetStage(document, 0, 0, changed)));
+    const edit::NodePose stretched = edit::PoseNodes(document, 0, At(swing, 500));
+    CHECK((Origin(stretched.frame[c[8]]) - far).length() < 1e-3f);
+    CHECK((Origin(stretched.frame[c[0]]) - Origin(rigid.frame[c[0]])).length() < 1e-5f);
+    f32 longest = 0.0f;
+    for (const f32 length : bones(stretched)) {
+        CHECK(length > 3.0f - 1e-3f);
+        CHECK(length < 4.5f + 1e-3f);
+        longest = std::max(longest, length);
+    }
+    CHECK(longest > 3.2f);
+
+    // Baked, the keys play it with IK off: places keyed as well as turns.
+    REQUIRE(session.Commit(edit::BakeIkToBones(document, 0, stages, clips, {}, &report)));
+    CHECK(edit::IkWeightAt(document, 0, 0, swing, 500) == 0.0f);
+    const edit::NodePose baked = edit::PoseNodes(document, 0, At(swing, 500));
+    for (const u32 joint : c)
+        CHECK((Origin(baked.frame[joint]) - Origin(stretched.frame[joint])).length() < 1e-3f);
+}
+
+TEST_CASE("a stretching Limb reaches a goal past the arm, its twist bones spread along the forearm, and its bake "
+          "keeps it",
+          "[ik-goals][ik-give]") {
+    Reacher rig;
+    edit::EditSession session{std::move(rig.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    REQUIRE(session.Commit(edit::AddIkForLimb(document, 0, rig.hand, "goal", "pole")));
+    const u32 stages[] = {0};
+    const u32 clips[] = {rig.wave};
+    REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, clips, {})));
+    const auto along = [&](const edit::NodePose& pose, u32 twist) {
+        return (Origin(pose.frame[twist]) - Origin(pose.frame[rig.elbow])).length() /
+               (Origin(pose.frame[rig.hand]) - Origin(pose.frame[rig.elbow])).length();
+    };
+
+    // The goal 26 from the shoulder, past the arm's 20.1: a rigid limb falls
+    // short.
+    const Vector3f far{0.0f, 0.0f, -6.0f};
+    edit::KeyGoalAt(document, 0, 0, rig.wave, 500, far, Quaternion{0, 0, 0, 1});
+    const edit::NodePose rigid = edit::PoseNodes(document, 0, At(rig.wave, 500));
+    CHECK((Origin(rigid.frame[rig.hand]) - far).length() > 4.0f);
+
+    wem::PoseStage changed = document.models[0].poseStages[0];
+    changed.give.mode = wem::IkGive::Stretch;
+    changed.give.stretchMost = 1.5f;
+    REQUIRE(session.Commit(edit::SetStage(document, 0, 0, changed)));
+    const edit::NodePose stretched = edit::PoseNodes(document, 0, At(rig.wave, 500));
+    CHECK((Origin(stretched.frame[rig.hand]) - far).length() < 1e-3f);
+    CHECK((Origin(stretched.frame[rig.shoulder]) - Origin(rigid.frame[rig.shoulder])).length() < 1e-5f);
+    CHECK((Origin(stretched.frame[rig.hand]) - Origin(stretched.frame[rig.elbow])).length() > 11.0f);
+    for (const u32 twist : {rig.near, rig.far})
+        CHECK(std::abs(along(stretched, twist) - along(rigid, twist)) < 1e-3f);
+
+    REQUIRE(session.Commit(edit::BakeIkToBones(document, 0, stages, clips, {})));
+    CHECK(edit::IkWeightAt(document, 0, 0, rig.wave, 500) == 0.0f);
+    const edit::NodePose baked = edit::PoseNodes(document, 0, At(rig.wave, 500));
+    for (const u32 node : {rig.shoulder, rig.elbow, rig.near, rig.far, rig.hand})
+        CHECK((Origin(baked.frame[node]) - Origin(stretched.frame[node])).length() < 1e-3f);
+}
+
+TEST_CASE("Add IK's window starts on the best match, and makes what Add IK and Add Aim made alone",
+          "[ik-goals][ik-setup]") {
+    // An arm the record names: a Limb from its Upper with a pole, whichever of
+    // its joints the window opens on.
+    {
+        Reacher rig(false, true);
+        for (const u32 on : {rig.hand, rig.elbow, rig.shoulder}) {
+            const std::optional<edit::IkSetup> best = edit::BestIkSetup(rig.document, 0, on);
+            REQUIRE(best);
+            CHECK(best->kind == wem::StageKind::LimbIk);
+            CHECK(best->chain == std::vector<u32>{rig.shoulder, rig.elbow, rig.hand});
+            CHECK(best->pole);
+        }
+        wem::Document window = rig.document;
+        wem::Document alone = rig.document;
+        REQUIRE_FALSE(edit::AddIk(window, 0, *edit::BestIkSetup(window, 0, rig.hand), "goal", "pole").empty());
+        REQUIRE_FALSE(edit::AddIkForLimb(alone, 0, rig.hand, "goal", "pole").empty());
+        CHECK(wem::SameReflected(window, alone));
+    }
+    // A head: an Aim over its neck and the spine joint under it; every other
+    // kind there to pick, ending at the head too.
+    {
+        Looker rig;
+        const std::optional<edit::IkSetup> best = edit::BestIkSetup(rig.document, 0, rig.head);
+        REQUIRE(best);
+        CHECK(best->kind == wem::StageKind::AimIk);
+        CHECK(best->chain == std::vector<u32>{rig.chest, rig.neck, rig.head});
+        wem::Document window = rig.document;
+        wem::Document alone = rig.document;
+        REQUIRE_FALSE(edit::AddIk(window, 0, *best, "target", "pole").empty());
+        REQUIRE_FALSE(edit::AddAim(alone, 0, rig.head, "target").empty());
+        CHECK(wem::SameReflected(window, alone));
+        for (const wem::StageKind kind :
+             {wem::StageKind::LimbIk, wem::StageKind::ChainIk, wem::StageKind::SplineIk, wem::StageKind::RopeIk}) {
+            const std::optional<edit::IkSetup> other = edit::IkSetupFor(rig.document, 0, rig.head, kind);
+            REQUIRE(other);
+            CHECK(other->chain.back() == rig.head);
+        }
+        // The figure's Body: no chain reaches from it, and it may only look.
+        CHECK_FALSE(edit::IkSetupFor(rig.document, 0, rig.pelvis, wem::StageKind::LimbIk));
+        CHECK_FALSE(edit::IkSetupFor(rig.document, 0, rig.pelvis, wem::StageKind::ChainIk));
+        const std::optional<edit::IkSetup> body = edit::BestIkSetup(rig.document, 0, rig.pelvis);
+        REQUIRE(body);
+        CHECK(body->kind == wem::StageKind::AimIk);
+        CHECK(body->chain == std::vector<u32>{rig.pelvis});
+    }
+    // A tail's tip: a Spline over the whole run.
+    {
+        Tail tail(false);
+        const std::optional<edit::IkSetup> best = edit::BestIkSetup(tail.document, 0, tail.joints.back());
+        REQUIRE(best);
+        CHECK(best->kind == wem::StageKind::SplineIk);
+        CHECK(best->chain == tail.joints);
+        wem::Document window = tail.document;
+        wem::Document alone = tail.document;
+        REQUIRE_FALSE(edit::AddIk(window, 0, *best, "goal", "pole").empty());
+        REQUIRE_FALSE(edit::AddIkForLimb(alone, 0, tail.joints.back(), "goal", "pole").empty());
+        CHECK(wem::SameReflected(window, alone));
+    }
+}
+
+TEST_CASE("Add IK's window sets the kind, the chain, its controls and settings up before the stage is made",
+          "[ik-goals][ik-setup]") {
+    Tail tail(false);
+    edit::EditSession session{tail.document, wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    const std::vector<u32> t = tail.joints;
+    // A Chain over the whole run, then from one joint lower: four joints, a
+    // goal and one control between, moved to the joint under the End's.
+    std::optional<edit::IkSetup> chain = edit::IkSetupFor(document, 0, t[4], wem::StageKind::ChainIk);
+    REQUIRE(chain);
+    CHECK(chain->chain == t);
+    const std::vector<u32> tops = edit::IkTopsFor(document, 0, t[4], wem::StageKind::ChainIk);
+    REQUIRE(std::find(tops.begin(), tops.end(), t[1]) != tops.end());
+    *chain = edit::IkSetupFrom(document, 0, *chain, t[1]);
+    CHECK(chain->chain == std::vector<u32>{t[1], t[2], t[3], t[4]});
+    CHECK(chain->holds.size() == 1u);
+    chain->holds = {2};
+    chain->orient = true;
+    chain->jointStiffness = {0.0f, 0.3f, 0.6f, 0.0f};
+    const std::vector<u8> before = wem::ReflectBytes(document);
+    REQUIRE(session.Commit(edit::AddIk(document, 0, *chain, "goal", "pole")));
+    {
+        const wem::PoseStage& made = document.models[0].poseStages[0];
+        CHECK(made.kind == wem::StageKind::ChainIk);
+        CHECK(made.driven == chain->chain);
+        CHECK(made.holds == std::vector<u32>{2});
+        REQUIRE(made.targets.size() == 2u);
+        CHECK(made.orient);
+        CHECK(made.jointStiffness == chain->jointStiffness);
+        CHECK(made.restWeight == 0.0f);
+        // The control stands on the joint it holds.
+        const std::vector<Matrix44f> rest = wem::RestFrames(document.models[0].nodes);
+        CHECK((Origin(rest[made.targets[1]]) - Origin(rest[t[3]])).length() < 1e-4f);
+    }
+    const std::vector<u8> after = wem::ReflectBytes(document);
+    REQUIRE(session.Undo());
+    CHECK(wem::ReflectBytes(document) == before);
+    REQUIRE(session.Redo());
+    CHECK(wem::ReflectBytes(document) == after);
+    // Its End taken, the window has nothing more to make there.
+    CHECK(edit::AddIk(document, 0, *chain, "goal", "pole").empty());
+    CHECK_FALSE(edit::IkSetupFor(document, 0, t[4], wem::StageKind::ChainIk));
+    CHECK_FALSE(edit::BestIkSetup(document, 0, t[4]));
+
+    // A springy Rope over the tail.
+    {
+        Tail other(false);
+        std::optional<edit::IkSetup> rope = edit::IkSetupFor(other.document, 0, other.joints[4], wem::StageKind::RopeIk);
+        REQUIRE(rope);
+        CHECK(rope->chain == other.joints);
+        CHECK(rope->holds.size() == 1u);
+        rope->give.mode = wem::IkGive::Spring;
+        rope->give.stiffness = 0.3f;
+        REQUIRE_FALSE(edit::AddIk(other.document, 0, *rope, "goal", "pole").empty());
+        const wem::PoseStage& made = other.document.models[0].poseStages[0];
+        CHECK(made.kind == wem::StageKind::RopeIk);
+        CHECK(made.give.mode == wem::IkGive::Spring);
+        CHECK(made.give.stiffness == 0.3f);
+        CHECK(made.holds == rope->holds);
+        CHECK(made.targets.size() == 2u);
+    }
+    // A Limb without a pole.
+    {
+        Tail other(false);
+        std::optional<edit::IkSetup> limb = edit::IkSetupFor(other.document, 0, other.joints[4], wem::StageKind::LimbIk);
+        REQUIRE(limb);
+        CHECK(limb->chain.size() == 3u);
+        CHECK(limb->pole);
+        limb->pole = false;
+        REQUIRE_FALSE(edit::AddIk(other.document, 0, *limb, "goal", "pole").empty());
+        const wem::PoseStage& made = other.document.models[0].poseStages[0];
+        CHECK(made.kind == wem::StageKind::LimbIk);
+        CHECK(made.targets.size() == 1u);
+        CHECK(wem::IkPoleOf(other.document.models[0].nodes, made) == wem::kInvalidNode);
+    }
+    // A Spline through four controls, its goal turned along the curve.
+    {
+        Tail other(false);
+        std::optional<edit::IkSetup> spline =
+            edit::IkSetupFor(other.document, 0, other.joints[4], wem::StageKind::SplineIk);
+        REQUIRE(spline);
+        spline->holds.assign(3, 0u);
+        spline->orient = true;
+        spline->alongCurve = true;
+        REQUIRE_FALSE(edit::AddIk(other.document, 0, *spline, "goal", "pole").empty());
+        const wem::PoseStage& made = other.document.models[0].poseStages[0];
+        CHECK(made.kind == wem::StageKind::SplineIk);
+        CHECK(made.targets.size() == 4u);
+        CHECK(made.holds.empty());
+        CHECK(made.orient);
+        CHECK(made.alongCurve);
+    }
+    // What its kind does not take is refused, and nothing is written.
+    {
+        Tail other(false);
+        const edit::IkSetup fresh = *edit::IkSetupFor(other.document, 0, other.joints[4], wem::StageKind::ChainIk);
+        edit::IkSetup bad = fresh;
+        bad.holds = {0};
+        CHECK(edit::AddIk(other.document, 0, bad, "goal", "pole").empty());
+        bad.holds = {1, 1};
+        CHECK(edit::AddIk(other.document, 0, bad, "goal", "pole").empty());
+        bad = fresh;
+        bad.chain.erase(bad.chain.begin() + 2);
+        CHECK(edit::AddIk(other.document, 0, bad, "goal", "pole").empty());
+        bad = fresh;
+        bad.jointStiffness = {0.5f};
+        CHECK(edit::AddIk(other.document, 0, bad, "goal", "pole").empty());
+        bad = fresh;
+        bad.kind = wem::StageKind::NChainIk;
+        CHECK(edit::AddIk(other.document, 0, bad, "goal", "pole").empty());
+        CHECK(other.document.models[0].poseStages.empty());
+    }
+}
+
+TEST_CASE("Add IK's window turns IK on in every animation, fitted so each plays as it did, in one undo step",
+          "[ik-goals][ik-setup]") {
+    Reacher rig;
+    const u32 idle = AddIdle(rig.document);
+    const std::vector<edit::NodePose> waved = PosesOf(rig.document, rig.wave, 1000);
+    const std::vector<edit::NodePose> idled = PosesOf(rig.document, idle, 1000);
+    edit::EditSession session{std::move(rig.document), wem::ProfileId::Wc3Reforged};
+    wem::Document& document = session.Document();
+    const std::optional<edit::IkSetup> setup = edit::BestIkSetup(document, 0, rig.hand);
+    REQUIRE(setup);
+    const wem::Document before = document;
+    const u32 clips[] = {rig.wave, idle};
+
+    std::vector<edit::IkReport> reports;
+    const std::optional<u32> made = edit::AddIkFitted(session, *setup, clips, "goal", "pole", "Add IK", {}, &reports);
+    REQUIRE(made);
+    const wem::PoseStage& stage = document.models[0].poseStages[*made];
+    CHECK(stage.kind == wem::StageKind::LimbIk);
+    CHECK(stage.driven == setup->chain);
+    CHECK(stage.restWeight == 0.0f);
+    // What Add IK, then Fit to Animations over both, make.
+    {
+        wem::Document apart = before;
+        REQUIRE_FALSE(edit::AddIk(apart, 0, *setup, "goal", "pole").empty());
+        const u32 one[] = {*made};
+        REQUIRE_FALSE(edit::FitIkGoals(apart, 0, one, clips, {}).empty());
+        CHECK(wem::SameReflected(document, apart));
+    }
+    REQUIRE(reports.size() == 2u);
+    const f32 tolerance = 0.001f * 24.0f;
+    for (usize c = 0; c < 2; ++c) {
+        const u32 clip = clips[c];
+        INFO((clip == idle ? "Idle" : "Wave"));
+        CHECK(reports[c].clip == clip);
+        CHECK(edit::IkWeightAt(document, 0, *made, clip, 0) == 1.0f);
+        CHECK(edit::IkWeightAt(document, 0, *made, clip, 1000) == 1.0f);
+        const std::vector<edit::NodePose>& own = clip == idle ? idled : waved;
+        const auto [move, turn] = StrayAll(document, clip, 1000, own, {rig.hand});
+        CHECK(move < tolerance);
+        CHECK(turn < 1e-3f);
+        // The wave all but straightens the arm, where the pole's pull fades
+        // (§14.7): the elbow swings about the shoulder-to-hand line, as far as
+        // the report says.
+        const f32 elbow = StrayAll(document, clip, 1000, own, {rig.elbow}).first;
+        WARN("On in every animation: the hand within " << move << ", the elbow " << elbow << ", reported "
+                                                       << reports[c].lowerMiss);
+        CHECK(elbow <= reports[c].lowerMiss + 1e-4f);
+    }
+    const std::vector<u8> after = wem::ReflectBytes(document);
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
+    REQUIRE(session.Redo());
+    CHECK(wem::ReflectBytes(document) == after);
+    // Its End taken, nothing more is made and nothing is journalled.
+    CHECK_FALSE(edit::AddIkFitted(session, *setup, clips, "goal", "pole", "again"));
+    CHECK(wem::ReflectBytes(document) == after);
+    REQUIRE(session.Undo());
+    CHECK(wem::SameReflected(session.Document(), before));
 }

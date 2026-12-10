@@ -104,18 +104,30 @@ AnimEdit ClearTracks(wem::Document& document, u32 model, std::span<const u32> cl
 /// `AnimateTrack`'s case.
 AnimEdit SetController(wem::Document& document, u32 model, u32 channel, Controller to);
 
-/// What None would remove (CURVE §6.2), for its confirmation.
+/// `SetController` in @p clip alone: its sub-track converted, or for None
+/// removed as `ClearTracks` removes it. Empty where `ControllerAllowed` refuses
+/// and where @p clip does not key the channel.
+AnimEdit SetTrackController(wem::Document& document, u32 model, u32 channel, u32 clip, Controller to);
+
+/// The edit a controller pick on a row showing @p clip makes, as
+/// `ShownController` reads the row: `SetTrackController` in @p clip under
+/// `ControllerPerAnimation`, `SetController` otherwise.
+AnimEdit PickController(wem::Document& document, u32 model, u32 channel, u32 clip, Controller to);
+
+/// What None would remove (CURVE §6.2), for its confirmation: in every clip,
+/// or in @p clip alone when one is named.
 struct NoneEffect {
     u32 keys = 0;
     u32 clips = 0;
 };
-NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel);
+NoneEffect PreviewNone(const wem::Document& document, u32 model, u32 channel, u32 clip = wem::kInvalidIndex);
 
 /// Leaving None (CURVE §6.2): @p target, of value @p type, animated with
 /// controller @p to — its channel made if it has none, and @p clip keyed at 0
-/// with the track's rest — as one entry, the hold keys of §7.2 riding along.
+/// with what it shows — as one entry, the hold keys of §7.2 riding along.
 /// Empty where `ControllerAllowed` refuses @p to, for None, and where the track
-/// is keyed somewhere already (`SetController` is that case).
+/// is keyed somewhere already (`SetController` is that case); under
+/// `ControllerPerAnimation`, only where @p clip keys it.
 AnimEdit AnimateTrack(wem::Document& document, u32 model, u32 clip, const wem::TrackTarget& target,
                       wem::geom::AttrType type, Controller to);
 

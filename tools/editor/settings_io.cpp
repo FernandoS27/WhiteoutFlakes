@@ -485,6 +485,7 @@ Sc2EntryChoices LoadSc2EntryChoices() {
     read("Edit.Sc2ExactKeys", choices.exactKeys);
     read("Edit.Sc2ReduceKeys", choices.reduceKeys);
     read("Edit.Sc2RebuildLimbs", choices.rebuildLimbs);
+    read("Edit.Sc2FitCurves", choices.fitCurves);
     read("Edit.Sc2Ask", choices.ask);
     return choices;
 }
@@ -497,6 +498,7 @@ void SaveSc2EntryChoices(const Sc2EntryChoices& choices) {
     ini.Set("Edit.Sc2ExactKeys", choices.exactKeys ? "1" : "0");
     ini.Set("Edit.Sc2ReduceKeys", choices.reduceKeys ? "1" : "0");
     ini.Set("Edit.Sc2RebuildLimbs", choices.rebuildLimbs ? "1" : "0");
+    ini.Set("Edit.Sc2FitCurves", choices.fitCurves ? "1" : "0");
     // The entry's goals were taken out; their row goes with them.
     ini.Remove("Edit.Sc2FitGoals");
     ini.Set("Edit.Sc2Ask", choices.ask ? "1" : "0");

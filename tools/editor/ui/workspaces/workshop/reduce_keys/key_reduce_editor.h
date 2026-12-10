@@ -13,6 +13,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <memory>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -42,5 +43,11 @@ private:
     /// What the vertex marks were last written for: the actor and the run.
     u64 markedKey_ = ~0ull;
 };
+
+/// The focus actor's vertices that @p errors (per mesh, per vertex) put past
+/// @p half marked, once for each actor and @p run; @p marked holds what was
+/// last written, ~0 when a write did not land. Reduce Keys' and Fit Curves'.
+void MarkVertexErrors(UiContext& ctx, const edit::EditSession& session,
+                      const std::vector<std::vector<f32>>& errors, f32 half, u64 run, u64& marked);
 
 } // namespace whiteout::flakes

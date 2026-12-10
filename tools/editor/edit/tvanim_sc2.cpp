@@ -144,9 +144,11 @@ std::vector<u8> Encode(TvTrack track, wem::geom::AttrType type, const Vector2f& 
     return bytes;
 }
 
-/// StarCraft II plays Step and Linear only (S3b): no key holds tangents.
-bool Smooth(TvTrack, wem::geom::AttrType) {
-    return false;
+/// `uvAngle` takes tangents as any curve does, which the `.m3` export bakes to
+/// the lines the game plays (SC2_CURVE_LIFT_DESIGN.md §3.4); the two numbers
+/// of `uvOffset` and `uvTiling` take none.
+bool Smooth(TvTrack, wem::geom::AttrType type) {
+    return type != wem::geom::AttrType::F32x2;
 }
 
 // ---- The matrix and the solve (§1.2, §5.3) --------------------------------------------

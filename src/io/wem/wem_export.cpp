@@ -34,6 +34,7 @@
 #include <whiteout/models/cross/m2_wc3_lights.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/crossing.h>
+#include <whiteout/models/wem/anim/curve_bake.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
 #include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/converters.h>
@@ -903,6 +904,40 @@ MdxLodResult GenerateLodLadder(wem::Document& document, const wem::LodExport& se
     return result;
 }
 
+/// The curve bake of SC2_CURVE_LIFT_DESIGN.md §3.5 over every model of
+/// @p document: cut on the frame grid, then, on a path that writes a file and
+/// with no reduction of its own to come, thinned at the reducer's default.
+static void BakeSc2Curves(wem::Document& document, const WemStagingOptions& options,
+                          const ExportProgress& progress, wem::Diagnostics& report) {
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        const std::vector<wem::ClipChannels> made = wem::BakeCurves(document, m, {}, report);
+        if (made.empty() || !options.thinBakedCurves || options.reduceKeys)
+            continue;
+        const auto keysIn = [&] {
+            u64 count = 0;
+            for (const wem::ClipChannels& scope : made)
+                for (const wem::SubTrackContainer& container : document.clips[scope.clip].containers)
+                    for (const wem::SubTrack& track : container.subTracks)
+                        if (std::find(scope.channels.begin(), scope.channels.end(), track.channel) !=
+                            scope.channels.end())
+                            count += track.times.size();
+            return count;
+        };
+        const u64 before = keysIn();
+        // Both scopes: a clip `clipChannels` does not name falls back to
+        // every channel, and would be thinned whole.
+        wem::KeyReduceOptions thin;
+        thin.clipChannels = made;
+        for (const wem::ClipChannels& scope : made)
+            thin.clips.push_back(scope.clip);
+        thin.cancelled = [&progress] { return progress.Cancelled(); };
+        wem::ReduceKeys(document, m, thin);
+        report.info(wem::DiagCode::AnimTrackApproximated,
+                    "baked curves thinned from " + std::to_string(before) + " to " + std::to_string(keysIn()) +
+                        " keys, within 0.1% of the model's height");
+    }
+}
+
 WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId profile,
                                   wem::Document& scratch, const WemStagingOptions& options,
                                   const wem::StageHooks* hooks) {
@@ -934,9 +969,13 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
                         wem::NeedsPhysicsFit(document, profile) || bakesPhysics || restores;
     // A soft body's lumps go out as bones (soft design §12).
     const bool softens = options.expandSoft && wem::CarriesSoft(document);
+    // A StarCraft II clip's curves go out as the lines the game plays, ahead
+    // of everything that restates the document: a rig restated for another
+    // game draws lines between a track's keys (SC2_CURVE_LIFT_DESIGN.md §3.5).
+    const bool curves = wem::HoldsSc2Curves(document);
     wem::Document baked;
     wem::Diagnostics bakeReport;
-    if (layers || softens) {
+    if (layers || softens || curves) {
         baked = document;
         // First, so it sees what the Bake button sees; and before the sources
         // go back, so a soft body's lumps' keys are there to take.
@@ -994,6 +1033,8 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
             wem::ExpandSoftToBones(baked, profile, bakeReport);
             wem::DropSoftForProfile(baked, profile, bakeReport);
         }
+        if (curves)
+            BakeSc2Curves(baked, options, progress, bakeReport);
     }
     if (!unbaked.empty() && !bakesPhysics)
         bakeReport.info(wem::DiagCode::AnimStageNotBaked,
@@ -1005,7 +1046,8 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     else if (const std::vector<u32> stale = wem::OutOfDateBakes(document); !stale.empty())
         bakeReport.warn(wem::DiagCode::AnimStageBaked,
                         std::to_string(stale.size()) + " baked clip(s) are out of date; written as their keys stand");
-    WemStagingResult staged = StageWemDocument(layers || softens ? baked : document, profile, scratch, options);
+    WemStagingResult staged =
+        StageWemDocument(layers || softens || curves ? baked : document, profile, scratch, options);
     staged.diagnostics.append(bakeReport);
     if (!staged.ok())
         return staged;
@@ -1166,6 +1208,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
+    staging.thinBakedCurves = true;
     staging.bakePhysics = options.bakePhysics;
     staging.bakeHooks = options.bakeHooks;
     staging.bakeHooksFor = options.bakeHooksFor;
@@ -1410,6 +1453,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
     WemStagingOptions staging;
     staging.skinProfile = options.skinProfile;
     staging.reduceKeys = options.reduceKeys;
+    staging.thinBakedCurves = true;
     staging.bakedKeys = options.bakedKeys;
     staging.bakePhysics = options.bakePhysics;
     staging.bakeHooksFor = options.bakeHooksFor;

@@ -10,6 +10,7 @@
 #include "edit/anim_layers.h"
 #include "edit/anim_transfer.h"
 #include "edit/bone_reduce_tool.h"
+#include "edit/curve_fit_tool.h"
 #include "edit/drawn_file.h"
 #include "edit/extents_tool.h"
 #include "edit/fracture_settings.h"
@@ -52,7 +53,8 @@ struct WorkshopState {
         Fracture,
         Extents,
         SoftBody,
-        ReduceBones
+        ReduceBones,
+        FitCurves
     };
     Tool tool = Tool::AnimTransfer;
     /// The Track Sets tool's set being edited: an index into the model's.
@@ -108,6 +110,9 @@ struct WorkshopState {
 
     /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
     edit::KeyReduceState reduce;
+
+    /// Fit Curves (SC2_CURVE_LIFT_DESIGN.md §8.1).
+    edit::CurveFitState fit;
 
     /// Reduce Bones (BONE_REDUCTION_RESEARCH.md §7.3).
     edit::BoneReduceState bones;
@@ -337,10 +342,11 @@ struct WorkshopState {
 /// workspaces. Under StarCraft II and Heroes: the animation tools, Reduce
 /// Bones, the Scene Rescaler and Merger (EDIT_MODE_SC2_SCENE_TOOLS_DESIGN.md),
 /// Fracture and Soft Body (S8.5), and the Portrait Maker, which frames each
-/// game's own portrait.
+/// game's own portrait. Fit Curves lifts what a StarCraft II or Warcraft III
+/// clip plays (SC2_CURVE_LIFT_DESIGN.md §5.10), and is offered there alone.
 inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, WorkshopState::Tool tool) {
     if (!::whiteout::models::wem::IsStarCraft(profile))
-        return true;
+        return tool != WorkshopState::Tool::FitCurves || ::whiteout::models::wem::IsWc3(profile);
     switch (tool) {
     case WorkshopState::Tool::AnimTransfer:
     case WorkshopState::Tool::TrackSets:
@@ -353,6 +359,7 @@ inline bool WorkshopToolOffered(::whiteout::models::wem::ProfileId profile, Work
     case WorkshopState::Tool::Fracture:
     case WorkshopState::Tool::SoftBody:
     case WorkshopState::Tool::Portrait:
+    case WorkshopState::Tool::FitCurves:
         return true;
     default:
         return false;

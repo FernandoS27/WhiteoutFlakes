@@ -109,6 +109,14 @@ std::vector<u8> HeldValue(const wem::TrackTarget& target, wem::geom::AttrType ty
 /// already have elsewhere (a controller belongs to the channel, §1.4), or a new
 /// track's.
 wem::Interpolation ControllerFor(const wem::Document& document, u32 model, const wem::AnimChannel& channel) {
+    // Picked per animation, the first clip's says nothing once they differ
+    // (SC2_CURVE_LIFT_DESIGN.md §3.3).
+    if (ControllerPerAnimation(document)) {
+        const Controller common = ControllerOf(document, model, channel);
+        return common == Controller::None || common == Controller::Mixed
+                   ? NewController(channel.target, channel.valueType)
+                   : InterpOf(common, channel.valueType);
+    }
     for (const wem::Clip& clip : document.clips)
         if (clip.model == model)
             if (const wem::SubTrack* track = FindSubTrack(clip, channel.id))

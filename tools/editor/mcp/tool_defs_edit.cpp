@@ -48,7 +48,8 @@ constexpr RouterOp kClipOps[] = {
     {"from_pose", "clip_from_pose"}, {"copy_pose", "clip_copy_pose"}, {"mirror", "clip_mirror"},
     {"reduce", "clip_reduce"},      {"event_add", "event_add"},      {"event_move", "event_move"},
     {"event_remove", "event_remove"}, {"set", "record_set", R"({"record":{"kind":"clip"}})"},
-    {"swap", "clip_swap"},          {"move", "clip_move"},
+    {"swap", "clip_swap"},          {"move", "clip_move"},          {"fit_curves", "clip_fit_curves"},
+    {"bake_curves", "clip_bake_curves"},
 };
 
 constexpr RouterOp kMeshOps[] = {
@@ -115,12 +116,14 @@ constexpr Router kRouters[] = {
      "order every export writes them in.\n"
      "- key_set {clip, node, ms, translate?, rotate?, scale?}: the values are the node's animation channels, in "
      "its parent's frame about its pivot; translate is an offset from the rest pose.\n"
-     "- key_erase / keys_smooth {clip, node, ms?, channels?}; key_interpolation {node, channel, interpolation}.\n"
+     "- key_erase / keys_smooth {clip, node, ms?, channels?}; key_interpolation {node, channel, interpolation, clip?}.\n"
      "- seamless {clip, blend_ms?}: the last pose made the first; mirror_pose {clip, ms, nodes?}: the pose onto "
      "the other side; offset_half {clip, side}: one side half a cycle later (a walk from one leg's step).\n"
      "- from_pose {name, from_clip, ms}; copy_pose {from_clip, from_ms, clip, ms, nodes?, mirror?}, or to: [{clip, "
      "ms}] in place of clip and ms for several places at once; mirror {clip, axis?}: the whole clip played by the "
      "other side; reduce {clips?, percent?}: the fewest keys within percent of the height.\n"
+     "- fit_curves {clips?, nodes?, percent?, curve?, worth_percent?, refine?, dry_run?}: lines of keys lifted to curves "
+     "within percent of the height (StarCraft II; Warcraft III, every clip at once); bake_curves {clips?, nodes?}: back to lines.\n"
      "- event_add {clip, node, ms}; event_move {clip, node, ms?, by_ms}; event_remove {clip, node, ms?}.\n"
      "- set {record: {clip}, fields}: a clip's fields as record_get reads them (moveSpeed, rarity, ...).\n"
      "For whole poses use pose_key; to plant a hand or foot, ik_reach.",
@@ -380,7 +383,9 @@ constexpr Router kWorkspaceRouters[] = {
      "points (sources: goal, then the others, top first); chain_ik drives a chain to a goal, and through a control "
      "per joint held if it has any; rope_ik hangs a chain as a rope from its top to a goal, a control pulling its "
      "middle joint (sources: goal, then that control; `up` is the way it hangs away from); aim_ik turns its "
-     "joints so the last looks at its source. command_run's "
+     "joints so the last looks at its source. Every IK stage's `give` {mode: rigid|stretch|spring, stretchMost, "
+     "stiffness, damping, gravity} says whether its bones keep their length, lengthen to reach (an Aim's above "
+     "its end toward its target) or spring after that shape, stepped as physics. command_run's "
      "ik_goal_add and "
      "aim_add make IK with its controls.\n"
      "- set {record: {stage}, fields}: any field as record_get reads a stage (enabled, axis, up, keepOffset, "

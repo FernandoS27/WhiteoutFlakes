@@ -48,6 +48,9 @@ std::vector<Vector3f> NearestChain(const wem::NodeTree& tree, std::span<const Ma
     const wem::IkTurns turns = wem::SolveIk(tree, shown, stage, ask);
     if (!turns.ok)
         return {};
+    // A Rope that stretched says where its joints land.
+    if (turns.places.size() == stage.driven.size())
+        return turns.places;
     // The turns carry down the chain: each bone as the pose has it, turned by
     // every joint above its end.
     std::vector<Vector3f> out{OriginOf(shown[stage.driven.front()])};

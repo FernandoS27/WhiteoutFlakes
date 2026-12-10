@@ -50,6 +50,9 @@ ToolOutcome RunSceneEdit(ToolContext& context);
 /// The soft_body router: every op a command, but bake a job.
 ToolOutcome RunSoftBody(ToolContext& context);
 ToolOutcome RunJobStatus(ToolContext& context);
+// tools_curves.cpp
+/// clip_edit: fit_curves fits as a job; every other op is RunCommandTool's.
+ToolOutcome RunClipEdit(ToolContext& context);
 // tools_script.cpp (MCP_SERVER_PLAN.md N8)
 /// script_run: a Lua script against the registry, as one journal group.
 ToolOutcome RunScriptTool(ToolContext& context);

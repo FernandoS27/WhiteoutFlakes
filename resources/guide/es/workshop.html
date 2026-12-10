@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Etapas de pose</a>
 <a class="sec" href="workshop.html#anim-layers">Capas de animación</a>
 <a class="sec" href="workshop.html#reduce-keys">Reducir claves</a>
+<a class="sec" href="workshop.html#fit-curves">Ajustar curvas</a>
 <a class="sec" href="workshop.html#soft-body">Cuerpo blando</a>
 <a class="sec" href="workshop.html#scene-rescale">Reescalar escena</a>
 <a class="sec" href="workshop.html#scene-merge">Fusionar escena</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Añadir etapa</span></td><td>Una etapa nueva que controla los nodos seleccionados, en el orden en que se eligieron. Los tipos que ofrece son <span class="ui">IK de extremidad</span>, <span class="ui">IK de cadena</span>, <span class="ui">Resorte</span>, <span class="ui">Ragdoll</span> y <span class="ui">Tela</span>.</td></tr>
+      <tr><td><span class="ui">Añadir etapa</span></td><td>Una etapa nueva que controla los nodos seleccionados, en el orden en que se eligieron. Los tipos que ofrece son <span class="ui">Resorte</span>, <span class="ui">Ragdoll</span> y <span class="ui">Tela</span>.</td></tr>
       <tr><td><span class="ui">Añadir IK desde el rig</span></td><td>Una etapa de IK de extremidad por cada brazo y pierna que nombra el rig, cada una con un auxiliar objetivo en su mano o pie</td></tr>
       <tr><td><span class="ui">Ajustar a las animaciones</span></td><td>Ajusta cada objetivo nuevo a todas las animaciones a la vez, así añadir las etapas no mueve nada.</td></tr>
       <tr><td><span class="ui">Buscar</span></td><td>Los modelos de StarCraft II se animaron en 3ds Max con cadenas IK. Un pie o una mano puede colgar de la raíz o del dummy de su objetivo en lugar de su espinilla o su antebrazo. Buscar los encuentra en las animaciones. Se lee como una extremidad: cuelga dos o tres articulaciones por debajo del cuerpo. Marcada, se reconstruye.</td></tr>
       <tr><td><span class="ui">Reconstruir</span></td><td>Cada nodo marcado pasa bajo el hueso que toca, con claves para que cada fotograma quede igual, y su extremidad se nombra. Con Ajustar a las animaciones activado, recibe una etapa de IK de extremidad cuyo objetivo reproduce las animaciones. Un solo paso de deshacer.</td></tr>
-      <tr><td><span class="ui">Girar el extremo con el objetivo</span></td><td>Activado, la mano o el pie toman la rotación del objetivo, como estaban respecto a él en reposo. Al activarlo, la rotación del objetivo recibe claves en cada animación con IK activo, para que el extremo siga como se reproduce. Desactivado, conservan la rotación que les da la animación o su cadena, y solo su posición sigue al objetivo.</td></tr>
-      <tr><td><span class="ui">Desactivado sin claves</span></td><td>Activado: el IK solo actúa donde una animación activa su peso con una clave. Desactivado: actúa donde nada fija su peso, como en los archivos anteriores al interruptor.</td></tr>
-      <tr><td><span class="ui">Cadena desde</span></td><td>La articulación desde la que corre la cadena, tan arriba de su extremo como admite su tipo: una clavícula sobre el brazo, o la raíz de una cola. Un cambio reajusta cada animación con IK activo, para que el extremo se reproduzca como antes; las articulaciones intermedias pueden quedar en otro sitio.</td></tr>
-      <tr><td><span class="ui">Rigidez de cada articulación</span></td><td>0 se dobla libremente; 1 conserva el ángulo que le da la animación. Se aplica en cadenas de más de dos huesos.</td></tr>
-      <tr><td><span class="ui">Ajustar a las animaciones</span><br><span class="ui">Hornear a claves</span></td><td>Pone claves a los controles de la etapa en cada animación donde ya está el miembro, para que la etapa reproduzca lo que muestra la animación. Pone a las articulaciones del miembro lo que reproduce la etapa, en cada animación, y apaga allí su peso para que suenen las claves.</td></tr>
-      <tr><td><span class="ui">Dejar fuera de los archivos exportados</span></td><td>Fija el papel del objetivo en el rig como objetivo IK y el del polo como polo IK. Deshacer lo revierte.</td></tr>
+      <tr><td><span class="ui">Configurar en Nodos</span></td><td>El IK se configura en su extremo, en la pestaña Editar del espacio de trabajo Nodos. Abre el espacio de trabajo Nodos en la articulación donde termina esta etapa.</td></tr>
       <tr><td><span class="ui">Activada</span></td><td>Desactivada, la etapa no hace nada y conserva sus ajustes.</td></tr>
       <tr><td><span class="ui">Controlar la selección</span></td><td>Los nodos seleccionados pasan a ser los que escribe esta etapa, desde la raíz</td></tr>
       <tr><td><span class="ui">Leer la selección</span></td><td>Los nodos seleccionados pasan a ser sus objetivos: primero el de apuntar u objetivo, luego el de arriba o polo</td></tr>
@@ -563,6 +559,40 @@
   <li>Pulsa <span class="ui">Aplicar</span>.</li>
 </ol>
 <div class="note"><p><strong>A una de estas herramientas también se llega desde donde hace falta.</strong> <span class="ui">Reducir claves</span>, en la cinta de opciones de <a href="animations.html">Animaciones</a>, va directamente al Taller con <span class="ui">Reducir claves</span> elegida.</p></div>
+
+<h2 id="fit-curves">Ajustar curvas</h2>
+<p><span class="ui">Ajustar curvas</span> convierte en curvas los tramos de claves en línea recta. Las animaciones de un modelo de StarCraft II, y de muchos modelos de Warcraft III, llegan como líneas entre muchas claves; una curva que pasa por unas pocas de ellas reproduce el mismo movimiento dentro de una tolerancia, y es más fácil de editar. Una pista solo se convierte en curva donde la curva guarda menos números que los que guardaban sus claves; las demás pistas quedan exactamente como estaban.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Ajustar curvas en acción sobre el zergling: el modelo cubierto de puntos, y el panel con la tolerancia en 0.50 %, el cuadro Curvas, el alcance, el resultado con las claves antes y después y las pistas convertidas en curvas, las opciones Ajustado y Original, los botones Aplicar y Hornear a claves lineales, y una tabla de nodos.">
+  <figcaption>La tolerancia tal como viene, en el zergling: se va cerca de una décima parte de sus claves. Los puntos marcados son los que se mueven más de la mitad de la tolerancia.</figcaption>
+</figure>
+<p>Igual que con <span class="ui">Reducir claves</span>, la herramienta empieza en cuanto se abre, y de nuevo cada vez que cambia un ajuste. Trabaja sobre una copia, y la vista reproduce esa copia. Cada hueso se tiñe según la fracción de la tolerancia que usó, una marca señala cada punto que se mueve más de la mitad de ella, y la tabla <span class="ui">Nodos</span> lista cada nodo con sus claves antes y después, cuántas de sus pistas se convirtieron en curvas y lo máximo que se mueve. Una línea bajo el resultado dice con qué finura se redujo el archivo al exportarlo: con esa tolerancia o menos, las curvas ahorran poco.</p>
+<h3>Los controles más importantes</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolerancia</span></td><td>Cuánto puede alejarse lo que dibuja el modelo de lo que reproducen las líneas, como fracción de su altura. 0.5 por ciento es el valor por defecto.</td></tr>
+      <tr><td><span class="ui">Curvas</span></td><td>Cómo se escriben las posiciones y escalas: tangentes Hermite o tiradores Bézier, la misma curva en ambos casos. Las rotaciones siempre se escriben como Hermite.</td></tr>
+      <tr><td><span class="ui">Solo donde compense</span></td><td>Una pista solo se convierte cuando su curva guarda menos números que la fracción de abajo de sus claves; las demás pistas quedan exactamente como estaban.</td></tr>
+      <tr><td><span class="ui">Fracción</span></td><td>Los números que puede guardar una pista convertida, como fracción de las claves que tiene como líneas. Una clave de curva guarda dos o tres números donde una clave de línea guarda uno.</td></tr>
+      <tr><td><span class="ui">Refinar</span></td><td>Donde una curva se pasa de la tolerancia por poco, tres rondas más bajan su peor error. Algunas claves menos, a cambio de una ejecución más lenta.</td></tr>
+      <tr><td><span class="ui">Todas las animaciones</span><br><span class="ui">Animaciones elegidas</span></td><td>Qué animaciones se ajustan: todas, o las marcadas en la lista que se abre.</td></tr>
+      <tr><td><span class="ui">Solo los nodos seleccionados</span></td><td>Solo se ajustan las pistas de los nodos seleccionados; las demás quedan como están.</td></tr>
+      <tr><td><span class="ui">Ajustado</span><br><span class="ui">Original</span></td><td>Qué reproduce la vista: la copia ajustada, o el modelo tal como es, para comparar los dos.</td></tr>
+      <tr><td><span class="ui">Aplicar</span></td><td>Escribe las curvas en el modelo como un solo paso, que Deshacer revierte.</td></tr>
+      <tr><td><span class="ui">Hornear a claves lineales</span></td><td>El camino de vuelta: cada curva del alcance se corta en líneas sobre la rejilla de fotogramas y se reduce, como un solo paso.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>Cómo se trabaja</h3>
+<ol>
+  <li>Abre la herramienta sobre un modelo de StarCraft II o de Warcraft III. Ajusta al instante, sobre una copia, y la sección <span class="ui">Resultado</span> se rellena: las claves antes y después, las pistas que pasaron a curvas y las que quedaron como líneas, y el mayor movimiento.</li>
+  <li>Reproduce una animación (<kbd>/</kbd>) y alterna entre <span class="ui">Ajustado</span> y <span class="ui">Original</span>. Mientras no puedas distinguirlos, la tolerancia no es demasiado amplia.</li>
+  <li>Amplía la <span class="ui">Tolerancia</span> para convertir más pistas en curvas, o estrecha el alcance a algunas animaciones o a los nodos seleccionados. Cada cambio vuelve a ajustar. Un clic en una fila de la tabla <span class="ui">Nodos</span> selecciona ese nodo.</li>
+  <li>Pulsa <span class="ui">Aplicar</span>. <span class="ui">Hornear a claves lineales</span> vuelve a convertir las curvas en líneas siempre que las necesites como líneas.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II reproduce líneas.</strong> Un archivo .m3 no guarda curvas, así que una exportación las vuelve a convertir en líneas sobre la rejilla de fotogramas y las reduce; las curvas se quedan en el editor. Warcraft III reproduce curvas: un archivo .mdx las guarda, y allí una pista recorre todas las animaciones del modelo, así que la herramienta las ajusta todas a la vez. <span class="ui">Ajustar curvas</span>, en la cinta de opciones de <a href="animations.html">Animaciones</a>, va directamente al Taller con <span class="ui">Ajustar curvas</span> elegida.</p></div>
 
 <h2 id="soft-body">Cuerpo blando</h2>
 <p><span class="ui">Cuerpo blando</span> vuelve blanda una parte de un modelo: una barriga que se balancea, agua que ondula, un cuerpo que se derrite en un charco. Un modelo en un juego solo tiene huesos, así que la herramienta hace blandura a partir de huesos. La parte que elijas recibe <strong>bultos</strong> para que su piel los siga, tú añades <strong>efectos</strong> y los colocas en las animaciones, y un <strong>horneado</strong> escribe como claves lo que hace cada bulto.</p>

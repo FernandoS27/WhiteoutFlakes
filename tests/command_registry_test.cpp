@@ -12,6 +12,8 @@
 #include "mcp/command_batch.h"
 #include "mcp/schema_check.h"
 
+#include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -394,4 +396,47 @@ TEST_CASE("node_camera makes a camera by its eye and its target, as one undo ste
     CHECK_FALSE(Call(session, "node_camera", R"({"eye":[1,2,3],"target":[1,2,3]})").ok);
     CHECK_FALSE(Call(session, "node_camera", R"({"eye":[1,2,3]})").ok);
     CHECK_FALSE(Call(session, "node_camera", R"({"eye":[0,0,0],"target":[1,0,0],"near":10,"far":5})").ok);
+}
+
+TEST_CASE("clip_fit_curves and clip_bake_curves, each one undo step, and the way back", "[commands][curves]") {
+    // SC2_CURVE_LIFT_DESIGN.md §11, the commands and the way back, under a
+    // Warcraft III profile (§5.10): a swing keyed as lines every 40 ms.
+    edit::EditSession session = NewSession();
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"B0","position":[0,0,0]})").ok);
+    REQUIRE(Call(session, "node_add", R"({"kind":"bone","name":"B1","parent":"B0","position":[0,0,50]})").ok);
+    REQUIRE(Call(session, "clip_add", R"({"name":"Walk","duration_ms":2000})").ok);
+    for (int ms = 0; ms <= 2000; ms += 40) {
+        const double degrees = 40.0 * std::sin(6.2831853 * ms / 2000.0);
+        const std::string args = R"({"clip":"Walk","node":"B0","ms":)" + std::to_string(ms) +
+                                 R"(,"rotate":[0,)" + std::to_string(degrees) + R"(,0]})";
+        REQUIRE(Call(session, "key_set", args.c_str()).ok);
+    }
+    const auto count = [&](bool curves) {
+        usize n = 0;
+        for (const wem::Clip& clip : session.Document().clips) {
+            for (const wem::SubTrackContainer& container : clip.containers) {
+                for (const wem::SubTrack& track : container.subTracks) {
+                    const bool curve = track.interp == wem::Interpolation::Hermite ||
+                                       track.interp == wem::Interpolation::Bezier;
+                    n += curves ? (curve ? 1 : 0) : track.times.size();
+                }
+            }
+        }
+        return n;
+    };
+    REQUIRE(count(true) == 0);
+    const usize linear = count(false);
+
+    const std::vector<u8> lines = Bytes(session);
+    const commands::CommandResult dry = Call(session, "clip_fit_curves", R"({"dry_run":true})");
+    INFO(dry.error << dry.text);
+    REQUIRE(dry.ok);
+    CHECK(Bytes(session) == lines);
+
+    UndoesWhole(session, "clip_fit_curves", "{}");
+    CHECK(count(true) > 0);
+    CHECK(count(false) < linear);
+    UndoesWhole(session, "clip_bake_curves", "{}");
+    CHECK(count(true) == 0);
+    CHECK(count(false) <= linear + linear / 10 + 1);
 }

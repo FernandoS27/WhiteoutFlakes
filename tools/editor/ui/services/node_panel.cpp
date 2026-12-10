@@ -197,8 +197,11 @@ void NodeInspector::Build() {
     if (!session)
         return;
 
-    if (ui::BeginSidePanel(app, Workspace::Nodes, T("edit.panel.title")))
+    if (ui::BeginSidePanel(app, Workspace::Nodes, T("edit.panel.title"))) {
         BuildBody(*session);
+        // *Add IK*'s window, opened from the Edit tab's IK section.
+        ik_->BuildWindow(*session);
+    }
     ImGui::End();
 }
 

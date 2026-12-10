@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/document.h>
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -140,6 +141,59 @@ StageEdit AddAim(wem::Document& document, u32 model, u32 node, const char* targe
 
 /// Whether `AddAim` makes a stage for @p node.
 bool CanAddAim(const wem::Document& document, u32 model, u32 node);
+
+// ---- *Add IK*'s window (EDIT_MODE_IK_SOLVERS_DESIGN.md §18) ------------------
+
+/// An IK stage as it is set up before it is made: its kind, its chain and its
+/// controls, and what the kind reads of the rest.
+struct IkSetup {
+    wem::StageKind kind = wem::StageKind::LimbIk;
+    /// Top first, the End last.
+    std::vector<u32> chain;
+    /// The controls between the top and the goal, top first: where the kind's
+    /// hold joints, each one's joint as an index into `chain`, rising, never
+    /// the top or the End; where they are a curve's points, only how many.
+    std::vector<u32> holds;
+    /// A pole off the knee, where the kind reads one.
+    bool pole = false;
+    bool orient = false;
+    bool alongCurve = false;
+    /// As `wem::PoseStage::jointStiffness`; empty for the kind's own.
+    std::vector<f32> jointStiffness;
+    f32 aimLimit = 80.0f;
+    wem::IkPhysics give;
+};
+
+/// @p kind set up for @p node as it starts in the window: ending at the End of
+/// the limb the record names @p node a joint of, else at @p node; over the
+/// chain `AddIkForLimb` makes where that is the kind's, an Aim over the one
+/// `AddAim` makes, else over the chain of the nearest length the kind takes;
+/// its controls and settings as `AddIkForLimb` gives them. None where the kind
+/// takes no chain there, or the End is no bone or helper or an IK stage drives
+/// it already.
+std::optional<IkSetup> IkSetupFor(const wem::Document& document, u32 model, u32 node, wem::StageKind kind);
+
+/// The one the window starts on, the best match: an Aim for a Head, else what
+/// `AddIkForLimb` makes, else an Aim. None where no kind can be made.
+std::optional<IkSetup> BestIkSetup(const wem::Document& document, u32 model, u32 node);
+
+/// The joints a @p kind chain ending at @p end may run from, nearest the End
+/// first, as `IkChainTops` lists them for a stage.
+std::vector<u32> IkTopsFor(const wem::Document& document, u32 model, u32 end, wem::StageKind kind);
+
+/// @p setup run from @p top instead: its chain, controls and each joint's
+/// stiffness made again for the new chain, the rest kept. As it was for a top
+/// `IkTopsFor` does not list.
+IkSetup IkSetupFrom(const wem::Document& document, u32 model, IkSetup setup, u32 top);
+
+/// *Add IK* (§18): the stage @p setup describes, with a goal at its End and,
+/// as it asks, a pole and the controls between, named as `AddIkForLimb` names
+/// them (an Aim's target as `AddAim` places it, named with @p goalName). IK
+/// starts off. Empty where the End is no bone or helper or an IK stage drives
+/// it, or the chain, the controls or the stiffnesses are none its kind takes
+/// there.
+StageEdit AddIk(wem::Document& document, u32 model, const IkSetup& setup, const char* goalName,
+                const char* poleName);
 
 /// IK stage @p index's controls that hold a joint made one per entry of
 /// @p holds, each holding that joint of its chain (an index into `driven`,

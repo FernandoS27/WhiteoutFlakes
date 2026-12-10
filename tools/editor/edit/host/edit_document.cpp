@@ -645,6 +645,7 @@ bool EditService::Enter() {
     std::printf("[viewer] %s\n", status_.c_str());
     if (!optimized.empty())
         SetStatus(status_ + "  " + optimized);
+    FitCurvesAfterEntry(*doc, profile);
     return true;
 }
 

@@ -37,18 +37,28 @@ Controller ControllerOfTrack(const wem::SubTrack& track);
 /// `None` when no clip keys it, and `Mixed` when they disagree.
 Controller ControllerOf(const wem::Document& document, u32 model, const wem::AnimChannel& channel);
 
+/// Whether a controller is picked per animation (SC2_CURVE_LIFT_DESIGN.md
+/// §3.3): under a StarCraft II main profile, whose writer tells only held from
+/// interpolated per channel and bakes a smooth track to lines. Warcraft III
+/// writes one controller a channel.
+bool ControllerPerAnimation(const wem::Document& document);
+
+/// The controller a track row shows for @p channel while @p clip is shown:
+/// @p clip's own track's under `ControllerPerAnimation`, None where @p clip
+/// does not key the channel; the channel's (`ControllerOf`) otherwise, and
+/// where @p clip is none of @p model's.
+Controller ShownController(const wem::Document& document, u32 model, const wem::AnimChannel& channel, u32 clip);
+
 /// Where §3.1's table has a dash: None for a transform, which has no static
 /// value to fall back to (§3.2), and Bezier for a rotation, which Warcraft III
 /// plays exactly as Hermite (§3.4). An integer takes None and Don't Interpolate
-/// alone (CURVE §6.1). `Mixed` is never a choice. Under a StarCraft II main
-/// profile a track is Step or Linear, since an M3 stream has no tangents
-/// (WEM_ANIMATION_RUNTIME_DESIGN.md §7.1).
-bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel,
-                       wem::Game game = wem::Game::Warcraft);
+/// alone (CURVE §6.1). `Mixed` is never a choice. A track the curve code has no
+/// keys for (an `.m3` layer's two-number offset) and a soft body's own track,
+/// whose readers draw lines between its values, take no tangents.
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel);
 /// The same for a track by its target and value type, which a track at None
 /// has before it has a channel.
-bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type,
-                       wem::Game game = wem::Game::Warcraft);
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type);
 
 /// The interpolation @p controller stores on a channel of @p valueType: Linear
 /// is Slerp on a quaternion, and TCB is Hermite.

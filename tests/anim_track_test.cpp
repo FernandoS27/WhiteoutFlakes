@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -651,6 +652,22 @@ mdx::Model Keyable() {
     return model;
 }
 
+/// `Keyable()` imported, under @p starcraft as a StarCraft II document: its
+/// profile, and clips read as the game reads them. They play once, so a key on
+/// a clip's end is read there and not as the wrap to its first.
+wem::Document KeyableAs(bool starcraft) {
+    wem::Document document = Import(Keyable());
+    if (starcraft) {
+        document.declare(wem::ProfileId::Sc2);
+        document.defaultProfile = wem::ProfileId::Sc2;
+        for (wem::Clip& clip : document.clips) {
+            clip.readRule = wem::ReadRule::Sc2;
+            clip.looping = false;
+        }
+    }
+    return document;
+}
+
 u32 NodeNamed(const wem::Document& document, const std::string& name) {
     const wem::NodeTree& tree = document.models[0].nodes;
     for (u32 n = 0; n < tree.size(); ++n)
@@ -972,6 +989,107 @@ TEST_CASE("the controller refusals of every track", "[anim][curves][c3]") {
     CHECK(linear.values.size() == 8u);
 }
 
+TEST_CASE("a soft body's tracks take no tangents in any game", "[anim][curves][sc2]") {
+    using edit::Controller;
+    using wem::geom::AttrType;
+    for (const auto& [channel, type] :
+         {std::pair{wem::Channel::SoftAmount, AttrType::F32}, std::pair{wem::Channel::SoftLumpTranslation, AttrType::F32x3},
+          std::pair{wem::Channel::SoftLumpRotation, AttrType::Quat},
+          std::pair{wem::Channel::SoftLumpScale, AttrType::F32x3}}) {
+        INFO(static_cast<int>(channel));
+        wem::TrackTarget target;
+        target.kind = wem::TrackTarget::Kind::Physics;
+        target.channel = channel;
+        target.sub = wem::SoftSub(0, channel == wem::Channel::SoftAmount ? 0u : 1u);
+        for (const Controller c : {Controller::Hermite, Controller::Tcb, Controller::Bezier})
+            CHECK_FALSE(edit::ControllerAllowed(c, target, type));
+        CHECK(edit::ControllerAllowed(Controller::Linear, target, type));
+        CHECK(edit::ControllerAllowed(Controller::Step, target, type));
+    }
+}
+
+TEST_CASE("under StarCraft II a controller is picked in the shown animation alone", "[anim][curves][sc2]") {
+    // SC2_CURVE_LIFT_DESIGN.md §3.3, §3.4.
+    wem::Document document = KeyableAs(true);
+    REQUIRE(edit::ControllerPerAnimation(document));
+    const u32 a = ClipNamed(document, "A");
+    const u32 b = ClipNamed(document, "B");
+    const edit::TrackRow row =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "light")), wem::Channel::Intensity);
+    KeyEntry(document, a, row, 0, BytesOf(1.0f));
+    KeyEntry(document, a, row, 400, BytesOf(3.0f));
+    KeyEntry(document, b, row, 300, BytesOf(5.0f));
+    const wem::AnimChannel channel = *edit::FindChannel(document.models[0], row.target);
+    const u32 id = channel.id;
+    const std::vector<u32> times = edit::KeyTimes(document, a, id);
+    const auto valuesOf = [&](const wem::Document& from) {
+        std::vector<std::vector<u8>> out;
+        for (const u32 ms : edit::KeyTimes(from, a, id))
+            out.push_back(edit::ReadKey(from, 0, a, {id, ms})->value);
+        return out;
+    };
+    const std::vector<std::vector<u8>> values = valuesOf(document);
+
+    for (const edit::Controller to : {edit::Controller::Hermite, edit::Controller::Tcb, edit::Controller::Bezier}) {
+        INFO(static_cast<int>(to));
+        CHECK(edit::ControllerAllowed(to, channel));
+        wem::Document picked = document;
+        const wem::Document before = picked;
+        const edit::AnimEdit entry = edit::PickController(picked, 0, id, a, to);
+        REQUIRE_FALSE(entry.empty());
+        CHECK(edit::ShownController(picked, 0, channel, a) == to);
+        CHECK(edit::ShownController(picked, 0, channel, b) == edit::Controller::Linear);
+        CHECK(edit::ControllerOf(picked, 0, channel) == edit::Controller::Mixed);
+        CHECK(wem::SameReflected(picked.clips[b], before.clips[b]));
+        CheckUndoRedo(picked, entry, before);
+        // Back to Linear: the keys it had, where it had them; the curve's motion
+        // is not asked to come back (§3.4).
+        REQUIRE_FALSE(edit::PickController(picked, 0, id, a, edit::Controller::Linear).empty());
+        CHECK(edit::ShownController(picked, 0, channel, a) == edit::Controller::Linear);
+        CHECK(edit::KeyTimes(picked, a, id) == times);
+        CHECK(valuesOf(picked) == values);
+    }
+    // A rotation still takes no Bezier.
+    const edit::TrackRow rotation =
+        RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "bone")), wem::Channel::Rotation);
+    KeyEntry(document, a, rotation, 300, BytesOf(Quaternion{0, 0, 0.3826834f, 0.9238795f}));
+    const u32 turn = edit::FindChannel(document.models[0], rotation.target)->id;
+    CHECK(edit::PickController(document, 0, turn, a, edit::Controller::Bezier).empty());
+    CHECK_FALSE(edit::PickController(document, 0, turn, a, edit::Controller::Hermite).empty());
+
+    // None in A alone: its sub-track goes, B keeps its own.
+    wem::Document before = document;
+    const wem::Clip keptB = document.clips[b];
+    edit::AnimEdit entry = edit::PickController(document, 0, id, a, edit::Controller::None);
+    REQUIRE_FALSE(entry.empty());
+    CHECK(edit::FindSubTrack(document.clips[a], id) == nullptr);
+    CHECK(wem::SameReflected(document.clips[b], keptB));
+    CHECK(edit::ShownController(document, 0, channel, a) == edit::Controller::None);
+    CheckUndoRedo(document, entry, before);
+    // And leaving None in A keys it there with what it shows, B untouched.
+    const f32 shown = SampleF32(document, id, a, 500);
+    before = document;
+    entry = edit::AnimateTrack(document, 0, a, row.target, row.type, edit::Controller::Hermite);
+    REQUIRE_FALSE(entry.empty());
+    CHECK(edit::KeyTimes(document, a, id) == std::vector<u32>{0u});
+    CHECK(edit::ShownController(document, 0, channel, a) == edit::Controller::Hermite);
+    CHECK(std::abs(SampleF32(document, id, a, 500) - shown) < 1e-6f);
+    CHECK(wem::SameReflected(document.clips[b], keptB));
+    CheckUndoRedo(document, entry, before);
+    // Asked of B, which keys it, it refuses.
+    CHECK(edit::AnimateTrack(document, 0, b, row.target, row.type, edit::Controller::Hermite).empty());
+
+    // Under Warcraft III the same pick reaches every animation.
+    wem::Document classic = KeyableAs(false);
+    REQUIRE_FALSE(edit::ControllerPerAnimation(classic));
+    KeyEntry(classic, a, row, 400, BytesOf(3.0f));
+    KeyEntry(classic, b, row, 300, BytesOf(5.0f));
+    const wem::AnimChannel lit = *edit::FindChannel(classic.models[0], row.target);
+    REQUIRE_FALSE(edit::PickController(classic, 0, lit.id, a, edit::Controller::Hermite).empty());
+    CHECK(edit::FindSubTrack(classic.clips[b], lit.id)->interp == wem::Interpolation::Hermite);
+    CHECK(edit::ShownController(classic, 0, lit, b) == edit::Controller::Hermite);
+}
+
 TEST_CASE("an edit in one animation leaves every other one as it played", "[anim][curves][c3]") {
     // CURVE §7.2 on the renderer's evaluation of the export, at every
     // millisecond of the other animation.
@@ -1205,9 +1323,11 @@ TEST_CASE("a track's keys are erased everywhere or only where named", "[anim][cu
 }
 
 TEST_CASE("a handle sets the slope and the tangent commands do what they say", "[anim][curves][c4]") {
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
     for (const edit::Controller controller : {edit::Controller::Hermite, edit::Controller::Bezier}) {
         INFO((controller == edit::Controller::Hermite ? "hermite" : "bezier"));
-        wem::Document document = Import(Keyable());
+        wem::Document document = KeyableAs(starcraft);
         const u32 a = ClipNamed(document, "A");
         const u32 light = NodeNamed(document, "light");
         const edit::TrackRow row = RowOf(document, edit::NodeTracks(document, 0, light), wem::Channel::Intensity);
@@ -1267,7 +1387,7 @@ TEST_CASE("a handle sets the slope and the tangent commands do what they say", "
         CHECK(off == 0u);
     }
     // A rotation has no handles, and TCB derives its own.
-    wem::Document document = Import(Keyable());
+    wem::Document document = KeyableAs(starcraft);
     const u32 a = ClipNamed(document, "A");
     const edit::TrackRow rotation =
         RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "bone")), wem::Channel::Rotation);
@@ -1365,7 +1485,9 @@ TEST_CASE("a turn of 720 degrees climbs without a saw tooth", "[anim][curves][c6
 }
 
 TEST_CASE("a drag on one Euler angle of a key moves that angle alone", "[anim][curves][c6]") {
-    wem::Document document = Import(Keyable());
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    wem::Document document = KeyableAs(starcraft);
     const u32 a = ClipNamed(document, "A");
     const edit::TrackRow row =
         RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "bone")), wem::Channel::Rotation);
@@ -1414,7 +1536,9 @@ TEST_CASE("a drag on one Euler angle of a key moves that angle alone", "[anim][c
 }
 
 TEST_CASE("a value drag carries the curve with the key", "[anim][curves][c6]") {
-    wem::Document document = Import(Keyable());
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    wem::Document document = KeyableAs(starcraft);
     const u32 a = ClipNamed(document, "A");
     const u32 light = NodeNamed(document, "light");
     const edit::TrackRow row = RowOf(document, edit::NodeTracks(document, 0, light), wem::Channel::Intensity);
@@ -1459,7 +1583,9 @@ TEST_CASE("a value drag carries the curve with the key", "[anim][curves][c6]") {
 }
 
 TEST_CASE("a visibility key is held between 0 and 1 by every write", "[anim][curves][c6]") {
-    wem::Document document = Import(Keyable());
+    const bool starcraft = GENERATE(false, true);
+    INFO((starcraft ? "starcraft" : "warcraft"));
+    wem::Document document = KeyableAs(starcraft);
     const u32 a = ClipNamed(document, "A");
     const edit::TrackRow row =
         RowOf(document, edit::NodeTracks(document, 0, NodeNamed(document, "ribbon")), wem::Channel::Visibility);

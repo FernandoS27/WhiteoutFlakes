@@ -150,6 +150,7 @@
 <a class="sec" href="workshop.html#pose-stages">Pose Stages</a>
 <a class="sec" href="workshop.html#anim-layers">Anim Layers</a>
 <a class="sec" href="workshop.html#reduce-keys">Reduce Keys</a>
+<a class="sec" href="workshop.html#fit-curves">Fit Curves</a>
 <a class="sec" href="workshop.html#soft-body">Soft Body</a>
 <a class="sec" href="workshop.html#scene-rescale">Scene Rescaler</a>
 <a class="sec" href="workshop.html#scene-merge">Scene Merger</a>
@@ -463,17 +464,12 @@
   <table>
     <thead><tr><th>Control</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Add stage</span></td><td>A new stage driving the selected nodes, in the order they were picked. The kinds it offers are <span class="ui">Limb IK</span>, <span class="ui">Chain IK</span>, <span class="ui">Spring</span>, <span class="ui">Ragdoll</span> and <span class="ui">Cloth</span>.</td></tr>
+      <tr><td><span class="ui">Add stage</span></td><td>A new stage driving the selected nodes, in the order they were picked. The kinds it offers are <span class="ui">Spring</span>, <span class="ui">Ragdoll</span> and <span class="ui">Cloth</span>.</td></tr>
       <tr><td><span class="ui">Add IK from rig</span></td><td>A limb IK stage for every arm and leg the rig names, each with a goal helper at its hand or foot</td></tr>
       <tr><td><span class="ui">Fit to animations</span></td><td>Fits each new goal to every animation at once, so adding the stages moves nothing.</td></tr>
       <tr><td><span class="ui">Find</span></td><td>StarCraft II&#x27;s models were animated in 3ds Max with IK chains. A foot or hand may hang from the root or from its goal&#x27;s dummy rather than from its shin or forearm. Find reads the animations for them. Reads as a limb: it hangs two or three joints below the body. Ticked, it is rebuilt.</td></tr>
       <tr><td><span class="ui">Rebuild</span></td><td>Each ticked node is put under the bone it meets, keyed so every frame stays the same, and its limb is named. With Fit to animations on, it gets a Limb IK stage whose goal plays the animations. One undo step.</td></tr>
-      <tr><td><span class="ui">Turn the end with the goal</span></td><td>On, the hand or foot takes the goal&#x27;s rotation, as it stood against the goal at rest. Turning it on keys the goal&#x27;s rotation wherever IK is on, so the end stays as it plays. Off, it keeps the rotation the animation or its chain gives it, and only its place follows the goal.</td></tr>
-      <tr><td><span class="ui">Off where not keyed</span></td><td>On, IK plays only where an animation keys its weight on. Off, it plays wherever nothing keys its weight, as files made before the switch do.</td></tr>
-      <tr><td><span class="ui">Chain from</span></td><td>The joint the chain runs from, as far above its end as its kind takes: a clavicle above an upper arm, or a tail&#x27;s root. A change refits every animation IK is on in, so the end plays as it did; the joints between may stand elsewhere.</td></tr>
-      <tr><td><span class="ui">Stiffness of each joint</span></td><td>0 bends freely; 1 keeps the angle the animation gives it. Read on chains past two bones.</td></tr>
-      <tr><td><span class="ui">Fit to Animations</span><br><span class="ui">Bake to Keys</span></td><td>Keys the stage&#x27;s controls in each animation where the limb already is, so the stage plays what the animation shows. Keys the limb&#x27;s joints with what the stage plays, in each animation, and keys its weight off there so the keys play.</td></tr>
-      <tr><td><span class="ui">Keep Out of Exported Files</span></td><td>Sets the rig role of the goal to IK goal and of the pole to IK pole. Undo takes it back.</td></tr>
+      <tr><td><span class="ui">Set Up in Nodes</span></td><td>IK is set up on its end, in the Nodes workspace&#x27;s Edit tab. Opens the Nodes workspace on the joint this stage ends at.</td></tr>
       <tr><td><span class="ui">Enabled</span></td><td>Off, the stage does nothing and keeps its settings.</td></tr>
       <tr><td><span class="ui">Drive the selection</span></td><td>The selected nodes become the ones this stage writes, root first</td></tr>
       <tr><td><span class="ui">Read the selection</span></td><td>The selected nodes become its targets: the aim or goal first, then the up or pole</td></tr>
@@ -563,6 +559,40 @@
   <li>Press <span class="ui">Apply</span>.</li>
 </ol>
 <div class="note"><p><strong>One of these tools is also reachable from where it is needed.</strong> <span class="ui">Reduce Keys</span> in the <a href="animations.html">Animations</a> ribbon goes straight to the Workshop with <span class="ui">Reduce Keys</span> picked.</p></div>
+
+<h2 id="fit-curves">Fit Curves</h2>
+<p><span class="ui">Fit Curves</span> turns runs of straight keys into curves. The animations of a StarCraft II model, and of many Warcraft III models, come as lines between many keys; a curve through a few of them plays the same motion within a tolerance, and is easier to edit. A track becomes a curve only where the curve stores fewer numbers than its keys did; every other track stays exactly as it was.</p>
+<figure class="shot">
+  <img src="../img/workshop-fit-curves.webp" width="1600" height="900" loading="lazy" alt="Fit Curves at work on the zergling: the model covered in dots, and the panel with the tolerance at 0.50 %, the Curves box, the scope, the result with the keys before and after and the tracks turned into curves, the Fitted and Original choices, the Apply and Bake to linear keys buttons, and a table of nodes.">
+  <figcaption>The tolerance as it comes, on the zergling: about a tenth of its keys go. The dots are the points that move by more than half the tolerance.</figcaption>
+</figure>
+<p>As with <span class="ui">Reduce Keys</span>, the tool starts as soon as it opens, and again whenever a setting changes. It works on a copy, and the view plays that copy. Each bone is tinted by the share of the tolerance it used, a dot marks each point that moves by more than half of it, and the <span class="ui">Nodes</span> table lists every node with its keys before and after, how many of its tracks became curves, and the furthest it moves. A line under the result says how finely the file was thinned when it was exported: at or under that tolerance, curves save little.</p>
+<h3>The controls that matter most</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tolerance</span></td><td>How far anything the model draws may move from what the lines play, as a share of its height. 0.5 percent is the default.</td></tr>
+      <tr><td><span class="ui">Curves</span></td><td>What positions and scales are written as: Hermite tangents or Bezier handles, the same curve either way. Turns are always written as Hermite.</td></tr>
+      <tr><td><span class="ui">Only where it pays</span></td><td>A track is lifted only when its curve stores fewer numbers than the share below of its keys; every other track stays exactly as it was.</td></tr>
+      <tr><td><span class="ui">Share</span></td><td>The numbers a lifted track may store, as a share of the keys it has as lines. A curve key stores two or three numbers where a line key stores one.</td></tr>
+      <tr><td><span class="ui">Refine</span></td><td>Where a curve misses the tolerance by a little, three more rounds push its worst error down. Some fewer keys, for a slower run.</td></tr>
+      <tr><td><span class="ui">All animations</span><br><span class="ui">Chosen animations</span></td><td>Which animations are fitted: all of them, or the ones ticked in the list that opens.</td></tr>
+      <tr><td><span class="ui">Only the selected nodes</span></td><td>Only the selected nodes&#x27; tracks are fitted; every other track stays as it is.</td></tr>
+      <tr><td><span class="ui">Fitted</span><br><span class="ui">Original</span></td><td>What the view plays: the fitted copy, or the model as it is, to compare the two.</td></tr>
+      <tr><td><span class="ui">Apply</span></td><td>Writes the curves into the model as one step, which Undo takes back.</td></tr>
+      <tr><td><span class="ui">Bake to linear keys</span></td><td>The way back: every curve in the scope is cut into lines on the frame grid and thinned, as one step.</td></tr>
+    </tbody>
+  </table>
+</div>
+<h3>How the work goes</h3>
+<ol>
+  <li>Open the tool on a StarCraft II or Warcraft III model. It fits at once, on a copy, and the <span class="ui">Result</span> section fills in: the keys before and after, the tracks that became curves and those left as lines, and the largest move.</li>
+  <li>Play an animation (<kbd>/</kbd>) and switch between <span class="ui">Fitted</span> and <span class="ui">Original</span>. While you cannot tell them apart, the tolerance is not too wide.</li>
+  <li>Widen the <span class="ui">Tolerance</span> to turn more tracks into curves, or narrow the scope to some animations or to the selected nodes. Every change fits again. A click on a row of the <span class="ui">Nodes</span> table selects that node.</li>
+  <li>Press <span class="ui">Apply</span>. <span class="ui">Bake to linear keys</span> turns the curves back into lines whenever you need them as lines.</li>
+</ol>
+<div class="note"><p><strong>StarCraft II plays lines.</strong> An .m3 file holds no curves, so an export turns them back into lines on the frame grid and thins those; the curves stay in the editor. Warcraft III plays curves: an .mdx file keeps them, and there one track runs through every animation of the model, so the tool fits them all at once. <span class="ui">Fit Curves</span> in the <a href="animations.html">Animations</a> ribbon goes straight to the Workshop with <span class="ui">Fit Curves</span> picked.</p></div>
 
 <h2 id="soft-body">Soft Body</h2>
 <p><span class="ui">Soft Body</span> makes a part of a model soft: a belly that swings, water that ripples, a body that melts into a puddle. A model in a game has only bones, so the tool makes softness out of bones. The part you choose gets <strong>lumps</strong> for its skin to ride, you add <strong>effects</strong> and place them in the animations, and a <strong>bake</strong> writes what each lump does as keys.</p>

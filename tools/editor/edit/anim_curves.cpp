@@ -1,5 +1,9 @@
 #include "edit/anim_curves.h"
 
+#include <whiteout/models/wem/anim/channel.h>
+#include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/profile.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -79,10 +83,22 @@ Controller ControllerOf(const wem::Document& document, u32 model, const wem::Ani
     return common;
 }
 
-bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type,
-                       wem::Game game) {
-    if (game == wem::Game::StarCraft && (controller == Controller::Hermite || controller == Controller::Tcb ||
-                                         controller == Controller::Bezier))
+bool ControllerPerAnimation(const wem::Document& document) {
+    return wem::GameOf(document.defaultProfile) == wem::Game::StarCraft;
+}
+
+Controller ShownController(const wem::Document& document, u32 model, const wem::AnimChannel& channel, u32 clip) {
+    if (!ControllerPerAnimation(document) || clip >= document.clips.size() || document.clips[clip].model != model)
+        return ControllerOf(document, model, channel);
+    const wem::SubTrack* track = wem::FindSubTrack(document.clips[clip], channel.id);
+    return track ? ControllerOfTrack(*track) : Controller::None;
+}
+
+bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, wem::geom::AttrType type) {
+    const bool curved = type == wem::geom::AttrType::F32 || type == wem::geom::AttrType::F32x3 ||
+                        type == wem::geom::AttrType::F32x4 || type == wem::geom::AttrType::Quat;
+    if ((controller == Controller::Hermite || controller == Controller::Tcb || controller == Controller::Bezier) &&
+        (!curved || wem::IsSoftChannel(target.channel)))
         return false;
     const bool transform = target.kind == wem::TrackTarget::Kind::Node &&
                            (target.channel == wem::Channel::Translation || target.channel == wem::Channel::Rotation ||
@@ -103,8 +119,8 @@ bool ControllerAllowed(Controller controller, const wem::TrackTarget& target, we
     }
 }
 
-bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel, wem::Game game) {
-    return ControllerAllowed(controller, channel.target, channel.valueType, game);
+bool ControllerAllowed(Controller controller, const wem::AnimChannel& channel) {
+    return ControllerAllowed(controller, channel.target, channel.valueType);
 }
 
 wem::Interpolation InterpOf(Controller controller, wem::geom::AttrType valueType) {
