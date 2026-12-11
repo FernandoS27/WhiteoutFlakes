@@ -1,7 +1,10 @@
 // The Materials workspace's texture sets: a loop, numbered frames or keyed
-// textures, and the change from one kind to another (material_panel.h).
+// textures, and the change from one kind to another; and the button beside
+// each animatable field that shows its track in the Curve Editor
+// (material_panel.h).
 
 #include "ui/hotkeys.h"
+#include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
 
@@ -28,6 +31,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -78,6 +82,18 @@ usize SharedStem(const wem::Document& document, std::span<const u32> textures) {
     while (shared > 0 && shared < first.size() && (static_cast<u8>(first[shared]) & 0xC0) == 0x80)
         --shared;
     return shared;
+}
+
+/// The id of @p ordinal's feature of @p kind on the material at @p slot, or
+/// `kInvalidIndex`.
+u32 FeatureOf(const edit::EditSession& session, u32 slot, u32 ordinal, wem::FeatureKind kind) {
+    const wem::Material* material =
+        wem::Resolve(session.Document().models[session.ModelIndex()], slot, session.Profile());
+    if (material)
+        for (const wem::MaterialFeature& feature : material->Common().features)
+            if (feature.kind() == kind && feature.layer == ordinal)
+                return feature.id;
+    return wem::kInvalidIndex;
 }
 
 } // namespace
@@ -658,6 +674,112 @@ void MaterialPanel::BuildAnimation(edit::EditSession& session, u32 slot) {
     }
     if (!any)
         ImGui::TextDisabled("%s", T("mat.anim.none"));
+}
+
+const MaterialPanel::FormTracks& MaterialPanel::FormTracksOf(edit::EditSession& session, u32 slot) {
+    FormTracks& tracks = formTracks_;
+    if (tracks.session == &session && tracks.slot == slot && tracks.revision == session.Revision() &&
+        tracks.profile == session.Profile())
+        return tracks;
+    tracks.session = &session;
+    tracks.slot = slot;
+    tracks.revision = session.Revision();
+    tracks.profile = session.Profile();
+    const wem::Document& document = session.Document();
+    tracks.rows = edit::MaterialTracks(document, session.ModelIndex(), session.Profile(), slot);
+    tracks.keyed.assign(tracks.rows.size(), false);
+    for (usize i = 0; i < tracks.rows.size(); ++i)
+        if (tracks.rows[i].channel != edit::kNoChannel)
+            tracks.keyed[i] = edit::ClipsKeying(document, session.ModelIndex(), tracks.rows[i].channel).Keyed();
+    return tracks;
+}
+
+void MaterialPanel::ShowTracks(std::span<const edit::TrackRow> rows) {
+    ctx_.app.Edit().SetWorkspace(Workspace::Animations);
+    curveEditor_.OpenTool(rows);
+}
+
+void MaterialPanel::TrackButton(edit::EditSession& session, u32 slot, wem::TrackTarget::Kind kind, u32 sub,
+                                wem::Channel channel, bool fileKeyed, u32 subs) {
+    const FormTracks& tracks = FormTracksOf(session, slot);
+    const auto shown = [&](const wem::TrackTarget& target) {
+        return target.kind == kind && target.channel == channel && target.sub >= sub && target.sub - sub < subs;
+    };
+    usize first = tracks.rows.size();
+    bool keyed = false;
+    for (usize i = 0; i < tracks.rows.size(); ++i)
+        if (shown(tracks.rows[i].target)) {
+            first = std::min(first, i);
+            keyed = keyed || tracks.keyed[i];
+        }
+    if (first == tracks.rows.size()) {
+        material_ui::KeyedBadge(fileKeyed);
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::PushID(static_cast<int>(first));
+    const bool clicked = track_ui::IconButton("##curves", ui::Icon::Curve);
+    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    ImGui::PopID();
+    material_ui::KeyedBadge(keyed);
+    if (!clicked)
+        return;
+    // Copied: the click changes the workspace, and the rows with it.
+    std::vector<edit::TrackRow> rows;
+    for (const edit::TrackRow& row : tracks.rows)
+        if (shown(row.target))
+            rows.push_back(row);
+    ShowTracks(rows);
+}
+
+void MaterialPanel::FeatureTrackButton(edit::EditSession& session, u32 slot, u32 ordinal, wem::FeatureKind kind,
+                                       wem::Channel channel, bool fileKeyed) {
+    if (ordinal == wem::kInvalidIndex) {
+        material_ui::KeyedBadge(fileKeyed);
+        return;
+    }
+    if (const u32 feature = FeatureOf(session, slot, ordinal, kind); feature != wem::kInvalidIndex) {
+        TrackButton(session, slot, wem::TrackTarget::Kind::MaterialFeature, feature, channel, fileKeyed);
+        return;
+    }
+    // A texture animation is made on the spot, as the layer heading's menu
+    // makes one, and so is a fresnel: the form shows its fields only on a
+    // layer whose shader reads one.
+    if (kind != wem::FeatureKind::UvAnimation && kind != wem::FeatureKind::Fresnel) {
+        material_ui::KeyedBadge(fileKeyed);
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::PushID(static_cast<int>(channel));
+    const bool clicked = track_ui::IconButton("##addcurves", ui::Icon::Curve);
+    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    ImGui::PopID();
+    material_ui::KeyedBadge(fileKeyed);
+    if (!clicked)
+        return;
+    if (kind == wem::FeatureKind::Fresnel)
+        session.Commit(edit::AddFresnel(session.Document(), session.ModelIndex(), session.Profile(), slot, ordinal));
+    else
+        session.Commit(
+            edit::AddTextureAnimation(session.Document(), session.ModelIndex(), session.Profile(), slot, ordinal));
+    const u32 added = FeatureOf(session, slot, ordinal, kind);
+    for (const edit::TrackRow& row : FormTracksOf(session, slot).rows)
+        if (row.target.kind == wem::TrackTarget::Kind::MaterialFeature && row.target.sub == added &&
+            row.target.channel == channel) {
+            const edit::TrackRow shown = row;
+            ShowTracks(std::span<const edit::TrackRow>(&shown, 1));
+            return;
+        }
+}
+
+void MaterialPanel::MaterialCurves(edit::EditSession& session, u32 slot, u32 sub, wem::Channel channel,
+                                   bool fileKeyed, u32 subs) {
+    TrackButton(session, slot, wem::TrackTarget::Kind::MaterialLayer, sub, channel, fileKeyed, subs);
+}
+
+void MaterialPanel::FresnelCurves(edit::EditSession& session, u32 slot, u32 ordinal, wem::Channel channel,
+                                  bool fileKeyed) {
+    FeatureTrackButton(session, slot, ordinal, wem::FeatureKind::Fresnel, channel, fileKeyed);
 }
 
 } // namespace whiteout::flakes

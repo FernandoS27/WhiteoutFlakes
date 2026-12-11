@@ -323,6 +323,86 @@ const std::optional<wem::native::M3TextureLayer>* M3LayerAt(const wem::native::M
     return M3LayerAt(const_cast<native::M3Material&>(block), slot);
 }
 
+const char* M3LayerKey(const wem::Material& material, u32 ordinal) {
+    const auto* block = std::get_if<native::M3Material>(&material.Native());
+    if (!block)
+        return nullptr;
+    // A slot's place is its number in both.
+    const std::vector<u32> ordinals = wem::M3Converter::layerOrdinals(*block);
+    const std::span<const M3SlotInfo> slots = M3SlotsOf(*block);
+    for (usize slot = 0; slot < ordinals.size() && slot < slots.size(); ++slot)
+        if (ordinals[slot] == ordinal)
+            return slots[slot].key;
+    return nullptr;
+}
+
+u32 M3LayerOrdinal(const wem::native::M3Material& block, u32 slot) {
+    const std::vector<u32> ordinals = wem::M3Converter::layerOrdinals(block);
+    return slot < ordinals.size() ? ordinals[slot] : kInvalidIndex;
+}
+
+bool IsM3ColourLayer(const wem::native::M3TextureLayer& layer) {
+    return (static_cast<u32>(layer.flags) & static_cast<u32>(native::M3TextureLayerFlag::Color)) != 0;
+}
+
+bool IsM3NoiseLayer(const wem::native::M3TextureLayer& layer) {
+    return layer.pocTexture != 0 && !IsM3ColourLayer(layer);
+}
+
+void SetM3LayerColour(wem::native::M3TextureLayer& layer) {
+    // The video bit is the path's (SetM3LayerTexture), and goes with it.
+    const u32 flags = static_cast<u32>(layer.flags) & ~static_cast<u32>(native::M3TextureLayerFlag::Video);
+    layer.flags = static_cast<native::M3TextureLayerFlag>(flags | static_cast<u32>(native::M3TextureLayerFlag::Color));
+    layer.texturePath.clear();
+    layer.pocTexture = 0;
+    native::M3ColorBGRA& colour = layer.color.initValue;
+    if (colour.r == 0 && colour.g == 0 && colour.b == 0 && colour.a == 0)
+        colour.r = colour.g = colour.b = colour.a = 255;
+}
+
+void SetM3LayerTexture(wem::native::M3TextureLayer& layer, const std::string& path) {
+    layer.texturePath = path;
+    layer.pocTexture = 0;
+    std::string lower = path.substr(0, path.find('\0'));
+    for (char& c : lower)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const bool video = lower.ends_with(".ogv") || lower.ends_with(".ogg");
+    u32 flags = static_cast<u32>(layer.flags) & ~static_cast<u32>(native::M3TextureLayerFlag::Color);
+    flags = video ? flags | static_cast<u32>(native::M3TextureLayerFlag::Video)
+                  : flags & ~static_cast<u32>(native::M3TextureLayerFlag::Video);
+    layer.flags = static_cast<native::M3TextureLayerFlag>(flags);
+}
+
+void SetM3LayerNoise(wem::native::M3TextureLayer& layer) {
+    constexpr u32 kDropped =
+        static_cast<u32>(native::M3TextureLayerFlag::Color) | static_cast<u32>(native::M3TextureLayerFlag::Video);
+    layer.flags = static_cast<native::M3TextureLayerFlag>(static_cast<u32>(layer.flags) & ~kDropped);
+    layer.texturePath.clear();
+    // 1 is the Art Tools' Noise; a volume's maps keep their 2.
+    if (layer.pocTexture == 0)
+        layer.pocTexture = 1;
+    if (layer.noiseAmplitude == 0.0f && layer.noiseFrequency == 0.0f) {
+        layer.noiseAmplitude = 0.8f;
+        layer.noiseFrequency = 0.5f;
+    }
+}
+
+wem::native::M3TextureLayer NewM3SlotLayer(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                           const M3SlotInfo& info, u32 texture) {
+    const bool colour = texture >= document.textures.size();
+    native::M3TextureLayer layer = FreshM3Layer(document, model, profile, colour ? kInvalidIndex : texture);
+    layer.colorType = info.channels;
+    layer.uvMapping = info.mapping;
+    if (colour) {
+        SetM3LayerColour(layer);
+        native::M3ColorBGRA& white = layer.color.initValue;
+        white.r = white.g = white.b = white.a = 255;
+    } else {
+        SetM3LayerTexture(layer, document.textures[texture].path);
+    }
+    return layer;
+}
+
 std::span<const M3NewKind> M3NewKinds() {
     return kNewKinds;
 }

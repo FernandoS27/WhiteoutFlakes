@@ -85,7 +85,7 @@ wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer, u32 m
 
 /// Whether @p target is a layer's flipbook track, of any of its maps: a key of
 /// it names a document texture. A node's `TextureIndex` is a ribbon's cell,
-/// which is no texture.
+/// and a StarCraft II layer's the cell of its flipbook it draws: no texture.
 bool IsTextureTrack(const wem::TrackTarget& target, wem::geom::AttrType type);
 
 TextureSetView TextureSetOf(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 layer,

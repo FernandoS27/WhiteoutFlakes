@@ -583,7 +583,8 @@ TEST_CASE("files picked together are added as a numbered run reads", "[texture_s
     CHECK(edit::NumberedPathLess("Water9-0.blp", "Water10-0.blp"));
 }
 
-TEST_CASE("a layer's flipbook is a texture track, a ribbon's cell is not", "[texture_sets]") {
+TEST_CASE("a layer's flipbook is a texture track, a ribbon's cell and a StarCraft II frame are not",
+          "[texture_sets]") {
     const wem::TrackTarget layer = edit::TextureTrack(kClassic, 2, 1, 0);
     CHECK(layer.material.slot == 2u);
     CHECK(layer.sub == 1u);
@@ -595,4 +596,6 @@ TEST_CASE("a layer's flipbook is a texture track, a ribbon's cell is not", "[tex
     ribbon.node = 0;
     ribbon.channel = wem::Channel::TextureIndex;
     CHECK_FALSE(edit::IsTextureTrack(ribbon, wem::geom::AttrType::U32));
+    // `LAYR` currentFrame: a cell of the layer's one texture.
+    CHECK_FALSE(edit::IsTextureTrack(edit::TextureTrack(wem::ProfileId::Sc2, 2, 1, 0), wem::geom::AttrType::U32));
 }

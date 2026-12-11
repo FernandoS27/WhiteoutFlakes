@@ -281,6 +281,8 @@ void ResolveReflectionMaterial(const Model& model, u32 matmIndex,
 /// is the map's, so this is a pick: Agria's pebbles at about their size on a
 /// map.
 constexpr f32 kTerrainStandInTile = 4.0f;
+/// p_vTerrainTiling, which the shader's planar-world source already applies.
+constexpr f32 kTerrainTiling = 0.09375f;
 /// Agria_Dirt.dds's mean colour, what the stand-in draws until it lands.
 constexpr Vector4f kTerrainStandInColor = {108.0f / 255.0f, 80.0f / 255.0f, 58.0f / 255.0f, 1.0f};
 
@@ -309,7 +311,7 @@ void ResolveTerrainMaterial(const Model& model, u32 matmIndex,
         if (const auto it = textureIndex.find(key); it != textureIndex.end())
             out.textureId = it->second;
         out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::PlanarWorldZ, false, M3Producer::Geoset));
-        out.uvScale = 1.0f / kTerrainStandInTile;
+        out.uvScale = 1.0f / (kTerrainStandInTile * kTerrainTiling);
         // The terrain texture's alpha is its specular, not coverage.
         out.channels = static_cast<u8>(ColorChannelSelect::RGB);
     };
@@ -788,9 +790,9 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
     case U::PlanarWorldX:
     case U::PlanarWorldY:
     case U::PlanarWorldZ:
-        // The world position in game units for every producer: p_vTerrainTiling
-        // keeps its registered (1, 1, 0, 0), which nothing in the game writes
-        // (Material_BuildFamily_Fog, 0x102b5d9a0).
+        // The world position in game units for every producer, which the shader
+        // tiles at p_vTerrainTiling: 0.09375 with no map (0x1029726ca reads its
+        // handle in one load with the three fog handles, so no displacement names it).
         return planar(mapping, S::PlanarWorldX);
     default:
         break;

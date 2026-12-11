@@ -20,6 +20,7 @@
 #include "imgui_curves.h"
 #include "io/wem/wem_profiles.h"
 
+#include <whiteout/models/m3/structures.h>
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
@@ -1992,4 +1993,265 @@ TEST_CASE("a texture animation added to a layer has rows, and crosses once keyed
                           std::abs(v.y - 0.25f) < 1e-6f);
     }
     CHECK(found);
+}
+
+namespace {
+
+/// A StarCraft II model of one Displacement material over a normal map, as
+/// Edit Mode lays it out, its strength keyed under @p strengthId (none for 0).
+wem::Document Sc2Displacement(u32 strengthId) {
+    namespace sc2 = ::whiteout::m3;
+    sc2::Model model;
+    model.name = "heat.m3";
+    sc2::Sequence sequence;
+    sequence.name = "Stand";
+    sequence.endFrame = 1000;
+    model.sequences.push_back(sequence);
+    sc2::AnimationGroup group;
+    group.name = "Stand";
+    group.subtrackIndices = {0};
+    model.animationGroups.push_back(group);
+    sc2::Bone bone;
+    bone.name = "Bone_Root";
+    bone.parentIndex = 0xFFFF;
+    bone.rotation.initValue = Quaternion{0, 0, 0, 1};
+    bone.scale.initValue = Vector3f{1, 1, 1};
+    bone.visibility.initValue = 1u;
+    model.bones.push_back(bone);
+
+    sc2::DisplacementMaterial material;
+    material.name = "Heat";
+    material.strength.animId = strengthId;
+    material.strength.initValue = 0.5f;
+    sc2::TextureLayer normal;
+    normal.texturePath = "heat_normal.dds";
+    material.normalMap = normal;
+    material.strengthMap = sc2::TextureLayer{}; // no texture: the stack does not read it
+    model.displacementMaterials.push_back(material);
+    sc2::MaterialMap map;
+    map.materialType = sc2::MaterialType::Displacement;
+    model.materialMaps.push_back(map);
+
+    sc2::SubTrackContainer stc;
+    stc.name = "Stand";
+    if (strengthId != 0) {
+        sc2::AnimBlock<f32> keys;
+        keys.timestamps = {0, 500};
+        keys.keys = {0.5f, 1.0f};
+        stc.sdr3.push_back(keys);
+        stc.animIds.push_back(strengthId);
+        stc.animRefs.push_back(5u << 16); // SDR3, block 0
+    }
+    model.subTrackCollections.push_back(stc);
+    wem::M3ImportOptions layout;
+    layout.foldRecordBones = layout.splitByMaterial = true;
+    wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2, layout);
+    REQUIRE(imported.ok());
+    return std::move(*imported.value);
+}
+
+/// A standard material blending one normal mask, its diffuse a video: Play
+/// keyed under 0x61 (SDU3), the mask's second factor under 0x63 (SDR3).
+wem::Document Sc2Screen() {
+    namespace sc2 = ::whiteout::m3;
+    sc2::Model model;
+    model.name = "screen.m3";
+    sc2::Sequence sequence;
+    sequence.name = "Stand";
+    sequence.endFrame = 1000;
+    model.sequences.push_back(sequence);
+    sc2::AnimationGroup group;
+    group.name = "Stand";
+    group.subtrackIndices = {0};
+    model.animationGroups.push_back(group);
+    sc2::Bone bone;
+    bone.name = "Bone_Root";
+    bone.parentIndex = 0xFFFF;
+    bone.rotation.initValue = Quaternion{0, 0, 0, 1};
+    bone.scale.initValue = Vector3f{1, 1, 1};
+    bone.visibility.initValue = 1u;
+    model.bones.push_back(bone);
+
+    sc2::StandardMaterial material;
+    material.name = "Screen";
+    material.forceVersion(20); // normal blending is v19's on
+    material.flags = sc2::MaterialFlag::GeometryVisible | sc2::MaterialFlag::NormalBlend;
+    sc2::TextureLayer video;
+    video.texturePath = "intro.ogv";
+    video.flags = sc2::TextureLayerFlag::Video;
+    video.aviPlay.animId = 0x61;
+    video.aviPlay.initValue = 1u;
+    material.diffuseLayer = video;
+    for (u32 k = 0; k < 4; ++k) {
+        material.normalBlendFactors.emplace_back();
+        material.normalBlendFactors.back().animId = k == 1 ? 0x63u : 0u;
+        material.normalBlendFactors.back().initValue = 0.5f;
+    }
+    model.standardMaterials.push_back(material);
+    sc2::MaterialMap map;
+    map.materialType = sc2::MaterialType::Standard;
+    model.materialMaps.push_back(map);
+
+    sc2::SubTrackContainer stc;
+    stc.name = "Stand";
+    sc2::AnimBlock<u32> play;
+    play.timestamps = {0, 500};
+    play.keys = {1u, 0u};
+    stc.sdu3.push_back(play);
+    stc.animIds.push_back(0x61);
+    stc.animRefs.push_back(10u << 16); // SDU3, block 0
+    sc2::AnimBlock<f32> factor;
+    factor.timestamps = {0, 1000};
+    factor.keys = {0.25f, 0.75f};
+    stc.sdr3.push_back(factor);
+    stc.animIds.push_back(0x63);
+    stc.animRefs.push_back(5u << 16); // SDR3, block 0
+    model.subTrackCollections.push_back(stc);
+    wem::M3ImportOptions layout;
+    layout.foldRecordBones = layout.splitByMaterial = true;
+    wem::Result<wem::Document> imported = wem::M3Converter{}.fromM3(model, wem::ProfileId::Sc2, layout);
+    REQUIRE(imported.ok());
+    return std::move(*imported.value);
+}
+
+usize VisibilityRows(const std::vector<edit::TrackRow>& rows) {
+    return static_cast<usize>(std::count_if(rows.begin(), rows.end(), [](const edit::TrackRow& row) {
+        return row.target.channel == wem::Channel::Visibility;
+    }));
+}
+
+} // namespace
+
+TEST_CASE("under StarCraft II every visibility, material and layer track has a row", "[anim][curves][sc2]") {
+    SECTION("every node kind keys a visibility, listed after its transform") {
+        // A record keeps its bone's when it absorbs it (`foldRecordBones`).
+        wem::Document document = KeyableAs(true);
+        wem::NodeTree& tree = document.models[0].nodes;
+        for (const wem::NodeKind kind :
+             {wem::NodeKind::Sc2ParticleEmitter, wem::NodeKind::Sc2RibbonEmitter, wem::NodeKind::ForceField,
+              wem::NodeKind::CollisionShape, wem::NodeKind::Projector, wem::NodeKind::VertexWarp,
+              wem::NodeKind::Bone}) {
+            CAPTURE(wem::ToString(kind));
+            wem::Node node;
+            node.name = std::string("record ") + wem::ToString(kind);
+            node.parent = wem::kInvalidNode;
+            node.kind = kind;
+            node.resetPayloadForKind();
+            const std::vector<edit::TrackRow> rows = edit::NodeTracks(document, 0, tree.add(std::move(node)));
+            CHECK(VisibilityRows(rows) == 1u);
+            REQUIRE(rows.size() > 3u);
+            CHECK(rows[3].target.channel == wem::Channel::Visibility);
+        }
+        // An attachment keeps the one it always had.
+        CHECK(VisibilityRows(edit::NodeTracks(document, 0, NodeNamed(document, "attachment"))) == 1u);
+    }
+    SECTION("a displacement material's strength and its layer, named as its form names them") {
+        const wem::Document document = Sc2Displacement(0x51);
+        const std::vector<edit::TrackRow> rows = edit::MaterialTracks(document, 0, wem::ProfileId::Sc2, 0);
+        const edit::TrackRow strength =
+            RowOf(document, rows, wem::Channel::DisplacementStrength, wem::kWholeMaterial);
+        CHECK(std::string(strength.nameKey) == "mat.m3.dis.strength");
+        CHECK(strength.channel == 0x51u);
+        CHECK(std::none_of(rows.begin(), rows.end(), [](const edit::TrackRow& row) {
+            return row.target.channel == wem::Channel::ParallaxHeight;
+        }));
+        CHECK(edit::UnlistedChannels(document, 0).empty());
+        const wem::Material* material = wem::Resolve(document.models[0], 0, wem::ProfileId::Sc2);
+        REQUIRE(material != nullptr);
+        const char* normal = edit::M3LayerKey(*material, 0);
+        REQUIRE(normal != nullptr);
+        CHECK(std::string(normal) == "mat.m3.slot.dis_normal");
+        CHECK(edit::M3LayerKey(*material, 1) == nullptr);
+    }
+    SECTION("its strength keyed through the row is the record's") {
+        wem::Document document = Sc2Displacement(0);
+        const edit::TrackRow row = RowOf(document, edit::MaterialTracks(document, 0, wem::ProfileId::Sc2, 0),
+                                         wem::Channel::DisplacementStrength, wem::kWholeMaterial);
+        CHECK(row.channel == edit::kNoChannel);
+        REQUIRE(edit::CanKeyTrack(document, 0, 0, row.target).ok());
+        edit::WriteTrackKey(document, 0, 0, row.target, row.type, 500, BytesOf(2.0f), edit::RestValue(document, 0, row));
+        const wem::AnimChannel* channel = edit::FindChannel(document.models[0], row.target);
+        REQUIRE(channel != nullptr);
+        const auto written = wem::M3Converter{}.toM3(document, wem::ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        REQUIRE(written->displacementMaterials.size() == 1u);
+        // Bound, under the id its stream is written as (the export remaps an id 0).
+        const auto& ref = written->displacementMaterials[0].strength;
+        CHECK(ref.animId != 0u);
+        CHECK(ref.flags != 0u);
+        bool streamed = false;
+        for (const auto& stc : written->subTrackCollections)
+            for (usize i = 0; i < stc.animIds.size(); ++i)
+                streamed |= stc.animIds[i] == ref.animId && (stc.animRefs[i] >> 16) == 5u;
+        CHECK(streamed);
+    }
+    SECTION("a layer lists the tracks its source has: a texture's frame and W, a colour's colour") {
+        wem::Document document = Sc2Displacement(0);
+        const auto rowsOf = [&](wem::Channel channel) {
+            const std::vector<edit::TrackRow> rows = edit::MaterialTracks(document, 0, wem::ProfileId::Sc2, 0);
+            return std::count_if(rows.begin(), rows.end(), [&](const edit::TrackRow& row) {
+                return row.target.kind == wem::TrackTarget::Kind::MaterialLayer && row.target.sub == 0u &&
+                       row.target.channel == channel;
+            });
+        };
+        CHECK(rowsOf(wem::Channel::Alpha) == 1);
+        CHECK(rowsOf(wem::Channel::TextureIndex) == 1);
+        CHECK(rowsOf(wem::Channel::UvWTranslate) == 1);
+        CHECK(rowsOf(wem::Channel::Color) == 0);
+        wem::native::M3Material block =
+            std::get<wem::native::M3Material>(wem::Resolve(document.models[0], 0, wem::ProfileId::Sc2)->Native());
+        REQUIRE(edit::M3LayerOrdinal(block, 0) == 0u);
+        edit::SetM3LayerColour(**edit::M3LayerAt(block, 0));
+        REQUIRE_FALSE(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+        CHECK(rowsOf(wem::Channel::Alpha) == 1);
+        CHECK(rowsOf(wem::Channel::Color) == 1);
+        CHECK(rowsOf(wem::Channel::TextureIndex) == 0);
+        CHECK(rowsOf(wem::Channel::UvWTranslate) == 0);
+    }
+    SECTION("a video's switches, a blended mask's factors, and W but under a tri-planar mapping") {
+        wem::Document document = Sc2Screen();
+        wem::native::M3Material block =
+            std::get<wem::native::M3Material>(wem::Resolve(document.models[0], 0, wem::ProfileId::Sc2)->Native());
+        const u32 diffuse = edit::M3LayerOrdinal(block, 0);
+        REQUIRE(diffuse != wem::kInvalidIndex);
+        const auto rowsOf = [&](wem::Channel channel, u32 sub) {
+            const std::vector<edit::TrackRow> rows = edit::MaterialTracks(document, 0, wem::ProfileId::Sc2, 0);
+            return std::count_if(rows.begin(), rows.end(), [&](const edit::TrackRow& row) {
+                return row.target.kind == wem::TrackTarget::Kind::MaterialLayer && row.target.sub == sub &&
+                       row.target.channel == channel;
+            });
+        };
+        CHECK(rowsOf(wem::Channel::VideoPlay, diffuse) == 1);
+        CHECK(rowsOf(wem::Channel::VideoRestart, diffuse) == 1);
+        for (u32 k = 0; k < 4; ++k)
+            CHECK(rowsOf(wem::Channel::NormalBlendFactor, k) == 1);
+        CHECK(rowsOf(wem::Channel::NormalBlendFactor, 4) == 0);
+        const std::vector<edit::TrackRow> rows = edit::MaterialTracks(document, 0, wem::ProfileId::Sc2, 0);
+        const edit::TrackRow factor = RowOf(document, rows, wem::Channel::NormalBlendFactor, 1);
+        CHECK(factor.channel == 0x63u);
+        CHECK(std::string(factor.nameKey) == "mat.m3.channels.green");
+        CHECK(std::string(factor.ofKey) == "mat.m3.normal_blend.mask1");
+        CHECK(RowOf(document, rows, wem::Channel::VideoPlay, diffuse).channel == 0x61u);
+        CHECK(edit::UnlistedChannels(document, 0).empty());
+
+        // Neither blended nor a video: the keyed rows stay.
+        auto& standard = std::get<wem::native::M3Standard>(block.body);
+        standard.flags = static_cast<wem::native::M3MaterialFlag>(static_cast<u32>(standard.flags) & ~0x4u);
+        wem::native::M3TextureLayer& layer = **edit::M3LayerAt(block, 0);
+        layer.flags = static_cast<wem::native::M3TextureLayerFlag>(static_cast<u32>(layer.flags) & ~0x200u);
+        REQUIRE_FALSE(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+        CHECK(rowsOf(wem::Channel::NormalBlendFactor, 0) == 0);
+        CHECK(rowsOf(wem::Channel::NormalBlendFactor, 1) == 1);
+        CHECK(rowsOf(wem::Channel::VideoPlay, diffuse) == 1);
+        CHECK(rowsOf(wem::Channel::VideoRestart, diffuse) == 0);
+
+        // A tri-planar mapping reads its own pair, not W.
+        CHECK(rowsOf(wem::Channel::UvWTranslate, diffuse) == 1);
+        CHECK(rowsOf(wem::Channel::TriplanarTranslate, diffuse) == 0);
+        layer.uvMapping = wem::native::M3UVMappingMode::TriPlanarLocal;
+        REQUIRE_FALSE(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+        CHECK(rowsOf(wem::Channel::UvWTranslate, diffuse) == 0);
+        CHECK(rowsOf(wem::Channel::UvWScale, diffuse) == 0);
+        CHECK(rowsOf(wem::Channel::TriplanarTranslate, diffuse) == 1);
+    }
 }

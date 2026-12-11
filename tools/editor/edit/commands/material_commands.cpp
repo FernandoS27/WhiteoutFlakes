@@ -694,20 +694,64 @@ CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) 
     }
     const wem::Document& document = session.Document();
     std::optional<native::M3TextureLayer>& layer = *M3LayerAt(block, layerSlot);
+    // The source changes only where asked: by name, by a texture, or by a
+    // colour given alone.
+    const std::string source = args.String("source", "");
+    if (!source.empty() && source != "texture" && source != "colour" && source != "noise")
+        return CommandResult::Fail("source must be 'texture', 'colour' or 'noise'.");
+    const bool colour = source == "colour" || (source.empty() && !texture && args.Has("colour"));
+    const bool noise = source == "noise";
+    if ((colour || noise) && texture)
+        return CommandResult::Fail("A colour or noise layer samples no texture: give source 'texture' with a texture.");
     if (args.Bool("clear", false)) {
         layer.reset();
     } else {
         if (!layer) {
             // Filled as the form fills a slot: a layer as the export makes
             // one, reading what the slot reads.
-            const u32 over = texture.value_or(0u);
-            if (over >= document.textures.size())
+            const u32 over = colour || noise ? wem::kInvalidIndex : texture.value_or(0u);
+            if (!colour && !noise && over >= document.textures.size())
                 return CommandResult::Fail("The slot is empty and the document has no texture to fill it over.");
-            layer = FreshM3Layer(document, session.ModelIndex(), session.Profile(), over);
-            layer->colorType = slots[layerSlot].channels;
-            layer->uvMapping = slots[layerSlot].mapping;
+            layer = NewM3SlotLayer(document, session.ModelIndex(), session.Profile(), slots[layerSlot], over);
+            if (noise)
+                SetM3LayerNoise(*layer);
+        } else if (colour) {
+            SetM3LayerColour(*layer);
+        } else if (noise) {
+            SetM3LayerNoise(*layer);
         } else if (texture) {
-            layer->texturePath = document.textures[*texture].path;
+            SetM3LayerTexture(*layer, document.textures[*texture].path);
+        } else if (source == "texture" && (IsM3ColourLayer(*layer) || IsM3NoiseLayer(*layer))) {
+            if (document.textures.empty())
+                return CommandResult::Fail("The document has no texture for the layer to sample.");
+            SetM3LayerTexture(*layer, document.textures.front().path);
+        }
+        if (args.Has("colour")) {
+            if (!IsM3ColourLayer(*layer))
+                return CommandResult::Fail("colour is a colour layer's: give source 'colour' too.");
+            const json::Value* rgba = args.Raw("colour");
+            bool numbers = rgba && rgba->isArray() && rgba->size() == 4;
+            for (usize i = 0; numbers && i < 4; ++i)
+                numbers = rgba->at(i).isNumber();
+            if (!numbers)
+                return CommandResult::Fail("colour takes four numbers, red, green, blue and alpha, from 0 to 1.");
+            const auto byte = [&](usize i) {
+                return static_cast<u8>(std::clamp(rgba->at(i).asF32(), 0.0f, 1.0f) * 255.0f + 0.5f);
+            };
+            native::M3ColorBGRA& value = layer->color.initValue;
+            value.r = byte(0);
+            value.g = byte(1);
+            value.b = byte(2);
+            value.a = byte(3);
+        }
+        if (args.Has("noise_amplitude") || args.Has("noise_frequency")) {
+            if (!IsM3NoiseLayer(*layer))
+                return CommandResult::Fail("The noise's amplitude and frequency are a noise layer's: give source "
+                                           "'noise' too.");
+            if (args.Has("noise_amplitude"))
+                layer->noiseAmplitude = std::clamp(args.Number("noise_amplitude", 0.8f), 0.0f, 1.0f);
+            if (args.Has("noise_frequency"))
+                layer->noiseFrequency = std::clamp(args.Number("noise_frequency", 0.5f), 0.0f, 1.0f);
         }
         if (args.Has("alpha"))
             layer->mapAlpha.initValue = std::clamp(args.Number("alpha", 1.0f), 0.0f, 1.0f);
@@ -853,6 +897,20 @@ CommandResult MaterialTextureAnimation(CommandContext& context, const json::Valu
                         "the layer is past the material's, or it has a texture animation already",
                         "Added a texture animation to the layer: key its uvTranslate, uvRotate and uvScale with "
                         "track_edit key.");
+}
+
+CommandResult MaterialFresnel(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    const u32 layer = static_cast<u32>(args.Number("layer", 0.0f));
+    if (!args.Ok())
+        return args.Failed();
+    return MaterialDone(session, slot,
+                        AddFresnel(session.Document(), session.ModelIndex(), session.Profile(), slot, layer),
+                        "the layer is past the material's, is not a Reforged layer, or has a fresnel already",
+                        "Added a fresnel to the layer, unkeyed: scene_query {kind: tracks} lists its colour, "
+                        "opacity and team colour tracks for track_edit key.");
 }
 
 // ---- A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6) -------------------------
@@ -1117,6 +1175,12 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{)" + material + "," + layer +
               R"(},"required":["material"],"additionalProperties":false})",
           {}, MaterialTextureAnimation);
+    r.Add("material_fresnel",
+          "Give a Reforged layer a fresnel to key where its static strength is zero: track_edit keys its colour, "
+          "opacity and team colour.",
+          R"({"type":"object","properties":{)" + material + "," + layer +
+              R"(},"required":["material"],"additionalProperties":false})",
+          {}, MaterialFresnel);
     // A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md §7.6), one per slot of an HD layer.
     const std::string map =
         R"("slot":{"type":"string","enum":["diffuse","normal","orm","emissive","team"],"default":"diffuse",
@@ -1227,6 +1291,8 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                                "Standard's eighteen; a Displacement's normal and strength; a Terrain's or Creep's "
                                "mask; a Volume's colour; a Splat terrain bake's diffuse, normal and specular; a "
                                "Reflection's normal, strength and blur_mask; a Lens flare's atlas and dirty_lens): its "
+                               "source (a texture, the game's noise as the Art Tools' Procedural texture, or one "
+                               "constant colour as the Art Tools' SC2 Color), colour, noise amplitude and frequency, "
                                "texture, alpha, RGB multiply and add, and UV offset, tiling and angle (degrees).",
           R"({"type":"object","properties":{)" + material +
               R"(,"slot":{"type":"string","enum":["diffuse","decal","specular","gloss","emissive","emissive2",
@@ -1235,6 +1301,10 @@ void RegisterMaterialCommands(CommandRegistry& r) {
                 "blur_mask","atlas","dirty_lens"],
                 "default":"diffuse"},
               "texture":{"type":"string"},"clear":{"type":"boolean","default":false},
+              "source":{"type":"string","enum":["texture","colour","noise"]},
+              "colour":{"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":4,"maxItems":4},
+              "noise_amplitude":{"type":"number","minimum":0,"maximum":1},
+              "noise_frequency":{"type":"number","minimum":0,"maximum":1},
               "alpha":{"type":"number","minimum":0,"maximum":1},"rgb_multiply":{"type":"number"},
               "rgb_add":{"type":"number"},"offset_u":{"type":"number"},"offset_v":{"type":"number"},
               "tiling_u":{"type":"number"},"tiling_v":{"type":"number"},"angle":{"type":"number"}},

@@ -556,10 +556,14 @@ float4 M3LayerValue(uint slot, float4 texel, float3 n, float3 toEye)
     return v;
 }
 
+// p_vTerrainTiling as the game sets it with no map loaded (4.8 0x1029726ca
+// writes qword_103C2C0B0); on a map it is the terrain's own, about the same.
+static const float kM3TerrainTiling = 0.09375;
+
 // The layer's UV before its transform, by its source code (M3UvSource):
 // vsuvmapping.fx GenUV's arms, each read from what this producer's vertex
 // carries. Planar local tiles the bind-pose position at 0.09375 per game
-// unit; planar world the world position at the default terrain tiling (1, 0).
+// unit; planar world the world position at the terrain tiling.
 float2 M3LayerSourceUV(uint slot, PSInput input)
 {
     if ((uint(draw.params0.w) & 131072u) != 0u)
@@ -574,9 +578,9 @@ float2 M3LayerSourceUV(uint slot, PSInput input)
     case 6u: { let p = input.localPos.yz * 0.09375; return float2(p.x, 1.0 - p.y); }
     case 7u: { let p = input.localPos.xz * 0.09375; return float2(p.x, 1.0 - p.y); }
     case 8u: { let p = input.localPos.xy * 0.09375; return float2(p.x, 1.0 - p.y); }
-    case 9u: { let p = input.worldPos.yz * draw.worldParams.x; return float2(p.x, 1.0 - p.y); }
-    case 10u: { let p = input.worldPos.xz * draw.worldParams.x; return float2(p.x, 1.0 - p.y); }
-    case 11u: { let p = input.worldPos.xy * draw.worldParams.x; return float2(p.x, 1.0 - p.y); }
+    case 9u: { let p = input.worldPos.yz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
+    case 10u: { let p = input.worldPos.xz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
+    case 11u: { let p = input.worldPos.xy * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
     case 12u: return float2(0.0, 0.0);
     default: return input.uv01.xy;
     }

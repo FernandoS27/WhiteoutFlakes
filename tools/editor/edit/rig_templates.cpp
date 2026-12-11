@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace whiteout::flakes::edit {
 
@@ -72,6 +73,7 @@ private:
 struct Builder {
     RigPlan& plan;
     const std::string& prefix;
+    bool starcraft = false;
 
     u32 Add(std::string name, u32 parent, const Vector3f& at, Role role, Side side = Side::Centre,
             Limb limb = Limb::Other, wem::NodeKind kind = wem::NodeKind::Bone) {
@@ -86,8 +88,14 @@ struct Builder {
         plan.joints.push_back(std::move(joint));
         return static_cast<u32>(plan.joints.size() - 1);
     }
-    u32 Attach(const char* name, u32 parent, const Vector3f& at) {
-        return Add(name, parent, at, Role::None, Side::Centre, Limb::Other, wem::NodeKind::Attachment);
+    /// @p name as Warcraft III spells it; StarCraft II's puts the same
+    /// keywords after `Ref_`, so `Hand Left Ref` is `Ref_Hand Left`.
+    u32 Attach(std::string_view name, u32 parent, const Vector3f& at) {
+        constexpr std::string_view kSuffix = " Ref";
+        std::string spelled(name);
+        if (starcraft && name.ends_with(kSuffix))
+            spelled = "Ref_" + std::string(name.substr(0, name.size() - kSuffix.size()));
+        return Add(std::move(spelled), parent, at, Role::None, Side::Centre, Limb::Other, wem::NodeKind::Attachment);
     }
     /// A left-side chain added again on the right: `L_` to `R_`, `left` to
     /// `right`, y mirrored, and each parent the right-side copy of its own
@@ -116,7 +124,7 @@ struct Builder {
 };
 
 void Biped(Builder& b, Landmarks& land, const RigPlanOptions& o) {
-    const f32 h = (std::max)(o.hi.z - o.lo.z, 1.0f);
+    const f32 h = (std::max)(o.hi.z - o.lo.z, o.unit);
     const f32 halfWidth = (std::max)(std::abs(o.lo.y), std::abs(o.hi.y));
     const f32 cx = 0.5f * (o.lo.x + o.hi.x);
     const f32 z0 = o.lo.z;
@@ -167,8 +175,8 @@ void Biped(Builder& b, Landmarks& land, const RigPlanOptions& o) {
 }
 
 void Quadruped(Builder& b, Landmarks& land, const RigPlanOptions& o) {
-    const f32 h = (std::max)(o.hi.z - o.lo.z, 1.0f);
-    const f32 d = (std::max)(o.hi.x - o.lo.x, 1.0f);
+    const f32 h = (std::max)(o.hi.z - o.lo.z, o.unit);
+    const f32 d = (std::max)(o.hi.x - o.lo.x, o.unit);
     const f32 w = (std::max)((std::max)(std::abs(o.lo.y), std::abs(o.hi.y)), 0.05f * d);
     const f32 x0 = o.lo.x;
     const f32 z0 = o.lo.z;
@@ -217,8 +225,8 @@ void Quadruped(Builder& b, Landmarks& land, const RigPlanOptions& o) {
 }
 
 void Bird(Builder& b, Landmarks& land, const RigPlanOptions& o) {
-    const f32 h = (std::max)(o.hi.z - o.lo.z, 1.0f);
-    const f32 d = (std::max)(o.hi.x - o.lo.x, 1.0f);
+    const f32 h = (std::max)(o.hi.z - o.lo.z, o.unit);
+    const f32 d = (std::max)(o.hi.x - o.lo.x, o.unit);
     const f32 span = (std::max)((std::max)(std::abs(o.lo.y), std::abs(o.hi.y)), 0.2f * h);
     const f32 cx = 0.5f * (o.lo.x + o.hi.x);
     const f32 z0 = o.lo.z;
@@ -295,7 +303,7 @@ RigPlan PlanRig(RigTemplate kind, const std::unordered_map<std::string, Vector3f
                 const RigPlanOptions& options) {
     RigPlan plan;
     Landmarks land(landmarks, TemplateLandmarks(kind), plan);
-    Builder builder{plan, options.prefix};
+    Builder builder{plan, options.prefix, options.starcraftNames};
     switch (kind) {
     case RigTemplate::Biped:
         Biped(builder, land, options);

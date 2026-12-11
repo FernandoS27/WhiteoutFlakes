@@ -762,6 +762,32 @@ TEST_CASE("A keyed fresnel typed to zero keeps its feature and its track", "[mat
     CHECK(f.Export(wem::ProfileId::Wc3Reforged).materials[1].layers[0].fresnelAlphaTracks.isUsed);
 }
 
+TEST_CASE("A fresnel is added on a Reforged layer alone, one a layer, and undoes", "[material_edits][values]") {
+    mdx::Material material;
+    material.layers.push_back(HdLayer());
+    material.layers.push_back(SdLayer(0));
+    Small s(OneMaterial(1200, material), wem::ProfileId::Wc3Reforged);
+    const auto fresnels = [&] {
+        std::vector<u32> layers;
+        for (const wem::MaterialFeature& feature : s.Material().Common().features)
+            if (feature.kind() == wem::FeatureKind::Fresnel)
+                layers.push_back(feature.layer);
+        return layers;
+    };
+    REQUIRE(fresnels().empty());
+    const wem::Document before = s.Doc();
+    // A classic SD layer's shader reads none, and there is no third layer.
+    CHECK(edit::AddFresnel(s.Doc(), 0, s.profile, 0, 1).empty());
+    CHECK(edit::AddFresnel(s.Doc(), 0, s.profile, 0, 2).empty());
+    REQUIRE(s.session.Commit(edit::AddFresnel(s.Doc(), 0, s.profile, 0, 0)));
+    CHECK(fresnels() == std::vector<u32>{0u});
+    CHECK(edit::AddFresnel(s.Doc(), 0, s.profile, 0, 0).empty());
+    // At zero strength it draws nothing: the export keeps the layer's statics.
+    CHECK(s.Export(1200).materials[0].layers[0].fresnelOpacity == 0.0f);
+    REQUIRE(s.session.Undo());
+    CHECK(wem::SameReflected(s.Doc(), before));
+}
+
 TEST_CASE("Stock puts back a slot's neutral in one entry, interning it when new",
           "[material_edits][values]") {
     Fixture f;
@@ -1152,6 +1178,71 @@ TEST_CASE("an SC2 block edit is one entry, its new path with it", "[material_edi
     CHECK(StandardOf(document, 0).decalLayer.has_value());
     // The same block again changes nothing.
     CHECK(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+}
+
+TEST_CASE("an SC2 layer is a texture or a colour, as the Art Tools' two maps are", "[material_edits][sc2]") {
+    using Flag = wem::native::M3TextureLayerFlag;
+    const auto has = [](const wem::native::M3TextureLayer& layer, Flag flag) {
+        return (static_cast<u32>(layer.flags) & static_cast<u32>(flag)) != 0;
+    };
+    wem::Document document = ConvertM3();
+    const usize textures = document.textures.size();
+    wem::native::M3Material block =
+        std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[0].Native());
+    wem::native::M3TextureLayer& diffuse = *std::get<wem::native::M3Standard>(block.body).diffuseLayer;
+    REQUIRE_FALSE(edit::IsM3ColourLayer(diffuse));
+    const u32 ordinal = edit::M3LayerOrdinal(block, 0);
+    REQUIRE(ordinal != wem::kInvalidIndex);
+
+    // A colour drops the path, and keeps the layer's place: its tracks with it.
+    edit::SetM3LayerColour(diffuse);
+    CHECK(edit::IsM3ColourLayer(diffuse));
+    CHECK(diffuse.texturePath.empty());
+    REQUIRE_FALSE(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+    CHECK(document.textures.size() == textures);
+    const auto& written =
+        std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[0].Native());
+    CHECK(edit::IsM3ColourLayer(*std::get<wem::native::M3Standard>(written.body).diffuseLayer));
+    CHECK(edit::M3LayerOrdinal(written, 0) == ordinal);
+
+    // A texture clears the flag; a video is told by its name, and goes with it.
+    edit::SetM3LayerTexture(diffuse, "Assets/Textures/Clip.OGV");
+    CHECK_FALSE(edit::IsM3ColourLayer(diffuse));
+    CHECK(has(diffuse, Flag::Video));
+    edit::SetM3LayerColour(diffuse);
+    CHECK_FALSE(has(diffuse, Flag::Video));
+
+    // The game's noise (the Art Tools' procedural texture): a Bitmap with no
+    // path, on their spinners' defaults where it had none. A volume's 2 stays.
+    edit::SetM3LayerTexture(diffuse, "Assets/Textures/Clip.OGV");
+    diffuse.noiseAmplitude = diffuse.noiseFrequency = 0.0f;
+    edit::SetM3LayerNoise(diffuse);
+    CHECK(edit::IsM3NoiseLayer(diffuse));
+    CHECK_FALSE(edit::IsM3ColourLayer(diffuse));
+    CHECK_FALSE(has(diffuse, Flag::Video));
+    CHECK(diffuse.texturePath.empty());
+    CHECK(diffuse.pocTexture == 1u);
+    CHECK(diffuse.noiseAmplitude == Catch::Approx(0.8f));
+    CHECK(diffuse.noiseFrequency == Catch::Approx(0.5f));
+    diffuse.pocTexture = 2u;
+    edit::SetM3LayerNoise(diffuse);
+    CHECK(diffuse.pocTexture == 2u);
+    edit::SetM3LayerColour(diffuse);
+    CHECK_FALSE(edit::IsM3NoiseLayer(diffuse));
+    CHECK(diffuse.pocTexture == 0u);
+
+    // A new slot layer: an opaque white colour, or over the texture named.
+    const edit::M3SlotInfo& slot = edit::M3SlotsOf(block)[1];
+    const wem::native::M3TextureLayer colour =
+        edit::NewM3SlotLayer(document, 0, wem::ProfileId::Sc2, slot, wem::kInvalidIndex);
+    CHECK(edit::IsM3ColourLayer(colour));
+    CHECK(colour.texturePath.empty());
+    CHECK((colour.color.initValue.r == 255 && colour.color.initValue.a == 255));
+    CHECK(colour.colorType == slot.channels);
+    const wem::native::M3TextureLayer bitmap = edit::NewM3SlotLayer(document, 0, wem::ProfileId::Sc2, slot, 0);
+    CHECK_FALSE(edit::IsM3ColourLayer(bitmap));
+    CHECK(bitmap.texturePath == document.textures[0].path);
+    CHECK(bitmap.uvMapping == slot.mapping);
 }
 
 TEST_CASE("New on an SC2 model wears the model's style over its colour map", "[material_edits][sc2]") {

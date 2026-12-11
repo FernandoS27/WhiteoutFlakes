@@ -94,6 +94,27 @@ TEST_CASE("The biped: four IK stages, four limbs to the T-pose, mirrored sides",
     CHECK(checked.data.boolOf("ok"));
 }
 
+TEST_CASE("Under StarCraft II the attachment points are the game's, the figure in its unit", "[mcp][rig][sc2]") {
+    edit::NewModelSpec spec;
+    spec.profile = wem::ProfileId::Sc2;
+    spec.name = "rig";
+    edit::EditSession session(edit::NewModelDocument(spec), spec.profile);
+    REQUIRE(Call(session, "rig_build", R"({"template":"biped"})").ok);
+    for (const char* point : {"Ref_Origin", "Ref_Head", "Ref_Hand Left", "Ref_Hand Right", "Ref_Foot Right"}) {
+        INFO(point);
+        CHECK(session.Nodes()->nodes[NodeNamed(session, point)].kind == wem::NodeKind::Attachment);
+    }
+    // No mesh: a figure about a unit tall, as an .m3 measures one, not a hundred.
+    const f32 head = session.Nodes()->worldBind(NodeNamed(session, "head_bind_jnt")).translation.z;
+    CHECK(head > 0.5f);
+    CHECK(head < 1.0f);
+    const commands::CommandResult checked = Call(session, "validate_rig", "{}");
+    INFO(checked.text);
+    const json::Value& issues = checked.data.arrayOf("issues");
+    for (usize i = 0; i < issues.size(); ++i)
+        CHECK(issues.at(i).stringOf("code") != "AttachmentName");
+}
+
 TEST_CASE("Landmarks place the joints they name; the rest come from the bounds", "[mcp][rig]") {
     edit::EditSession session = NewSession();
     REQUIRE(Call(session, "mesh_create", R"({"primitive":"box","size":[20,30,50],"at":[0,0,50],"name":"Body"})").ok);

@@ -4,6 +4,7 @@
 #include "edit/anim_events.h"
 #include "edit/edit_session.h"
 #include "edit/edit_scope.h"
+#include "edit/material_edits.h"
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
@@ -44,7 +45,10 @@ bool SameRotation(const Quaternion& a, const Quaternion& b) {
     return std::abs(std::abs(d) - 1.0f) < 1e-5f;
 }
 
-std::string LayerLabel(u32 ordinal) {
+/// A layer by its slot where its form names one, else by its place.
+std::string LayerLabel(const wem::Material* material, u32 ordinal) {
+    if (const char* key = material ? edit::M3LayerKey(*material, ordinal) : nullptr)
+        return T(key);
     char text[64];
     std::snprintf(text, sizeof(text), T(ordinal == 0 ? "track.layer_base" : "track.layer"), static_cast<int>(ordinal));
     return text;
@@ -70,15 +74,16 @@ std::string OwnerName(const edit::EditSession& session, const wem::TrackTarget& 
         const u32 slot = target.material.slot;
         std::string name = slot < source.materialSlots.size() ? source.materialSlots[slot] : std::to_string(slot);
         u32 ordinal = wem::NamesOrdinal(target) ? target.sub : ~0u;
+        const wem::Material* material = wem::Resolve(source, slot, target.material.profile, target.material.look);
         if (target.kind == wem::TrackTarget::Kind::MaterialFeature) {
             ordinal = ~0u;
-            if (const wem::Material* material = wem::Resolve(source, slot, target.material.profile, target.material.look))
+            if (material)
                 for (const wem::MaterialFeature& feature : material->Common().features)
                     if (feature.id == target.sub)
                         ordinal = feature.layer;
         }
         if (ordinal != ~0u && ordinal != wem::kWholeMaterial)
-            name += " · " + LayerLabel(ordinal);
+            name += " · " + LayerLabel(material, ordinal);
         return name;
     }
     case wem::TrackTarget::Kind::Section: {

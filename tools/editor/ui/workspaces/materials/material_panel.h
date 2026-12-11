@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "edit/uv_transfer.h"
+#include "edit/anim_channels.h"
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
 #include "ui/track_controls.h"
@@ -167,9 +168,14 @@ private:
     void BuildM3KindForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// A Lens flare's eight sprite rollups, as the Art Tools show them.
     void BuildM3FlareSprites(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
-    /// A material's layer slots as rows, and the picked one's Fill or Clear and form.
+    /// A material's layer slots as rows, and the picked one's source (texture,
+    /// noise or colour), Clear and form (material_forms_sc2_layer.cpp).
     void BuildM3LayerList(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildM3LayerForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// An SC2 Bitmap's own fields: its mapping's transform, flipbook, tri-planar pair and video.
+    void BuildM3LayerMapForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// The map form's UV transform, which a tri-planar mapping does not read.
+    void BuildM3LayerUvForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// The layer form's Fresnel rollup, as the Art Tools' SC2 Bitmap shows it.
     void BuildM3FresnelForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     void BuildM3CompositeForm(edit::EditSession& session, u32 slot, u32 material,
@@ -205,6 +211,39 @@ private:
     /// The texture track of the form's layer and map in the Curve Editor's tool
     /// window.
     void OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
+
+    // ---- Animatable fields (material_forms_sets.cpp) ----
+    /// The button beside an animatable field: its track selected in the Curve
+    /// Editor's tool window, in Animations. Then "keyed" where an animation
+    /// keys it -- or, for a track the material lists no row for (a `.m3`
+    /// ref no channel carries), where @p fileKeyed says the file keys it,
+    /// with no button. @p subs widens it to the rows of `sub` up to `sub + subs`,
+    /// which the click selects together.
+    void TrackButton(edit::EditSession& session, u32 slot, edit::wem::TrackTarget::Kind kind, u32 sub,
+                     edit::wem::Channel channel, bool fileKeyed = false, u32 subs = 1);
+    /// The same for a track of @p ordinal's feature of @p kind. A texture
+    /// animation or fresnel the layer has not got yet is added by the click.
+    void FeatureTrackButton(edit::EditSession& session, u32 slot, u32 ordinal, edit::wem::FeatureKind kind,
+                            edit::wem::Channel channel, bool fileKeyed = false);
+    /// The two above for a material track: @p sub is a layer's ordinal, a
+    /// composite's section, or `kWholeMaterial` for the material's own; and for
+    /// layer @p ordinal's fresnel.
+    void MaterialCurves(edit::EditSession& session, u32 slot, u32 sub, edit::wem::Channel channel,
+                        bool fileKeyed = false, u32 subs = 1);
+    void FresnelCurves(edit::EditSession& session, u32 slot, u32 ordinal, edit::wem::Channel channel, bool fileKeyed);
+    /// @p rows selected in the Curve Editor's tool window, in Animations.
+    void ShowTracks(std::span<const edit::TrackRow> rows);
+    /// The material at @p slot's rows and whether each is keyed, read again
+    /// when the document or the slot moves rather than once a field.
+    struct FormTracks {
+        const edit::EditSession* session = nullptr;
+        u32 slot = edit::wem::kInvalidIndex;
+        u32 revision = ~0u;
+        edit::wem::ProfileId profile{};
+        std::vector<edit::TrackRow> rows;
+        std::vector<bool> keyed;
+    };
+    const FormTracks& FormTracksOf(edit::EditSession& session, u32 slot);
     /// A texture combo for one row of a set, @p width wide: the document's
     /// textures by label. True when another was picked.
     /// One of @p taken, which the set holds already, is listed and not offered.
@@ -336,6 +375,7 @@ private:
     edit::MaddRestore maddRestore_;
     u32 maddMaterial_ = edit::wem::kInvalidIndex;
     u32 maddRevision_ = ~0u;
+    FormTracks formTracks_;
 
     // ---- The texture form's scratch ----
     u32 formTexture_ = edit::wem::kInvalidIndex;

@@ -488,6 +488,12 @@ MaterialValueEdit SetLayerShader(wem::Document& document, u32 model, wem::Profil
 /// has one already.
 MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot,
                                       u32 ordinal);
+/// A Fresnel feature on layer @p ordinal of a Warcraft III material, at the
+/// layer's own fresnel fields, for the Curve Editor to key: the material
+/// import makes one only where the static strength is not zero, and a block
+/// edit keeps it once a channel joins it. Empty where the layer has one, or
+/// is not a Reforged layer (HD, Crystal or SD on HD).
+MaterialValueEdit AddFresnel(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 ordinal);
 
 /// What a gesture on a material captures before its first write (§6.2): the
 /// material whole, and the channel targets a stack operation could move.
@@ -557,6 +563,38 @@ std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block);
 /// Layer slot @p slot of @p block, of whatever kind; null past its last.
 std::optional<wem::native::M3TextureLayer>* M3LayerAt(wem::native::M3Material& block, u32 slot);
 const std::optional<wem::native::M3TextureLayer>* M3LayerAt(const wem::native::M3Material& block, u32 slot);
+/// The key of the slot whose layer a `MaterialLayer` channel on @p material
+/// names by @p ordinal, as its form lists it; null where none does.
+const char* M3LayerKey(const wem::Material& material, u32 ordinal);
+/// The ordinal a `MaterialLayer` channel names layer slot @p slot of @p block
+/// by, or `kInvalidIndex` where the slot is empty or takes none.
+u32 M3LayerOrdinal(const wem::native::M3Material& block, u32 slot);
+
+/// What an Art Tools map slot holds: an SC2 Bitmap samples a texture, an SC2
+/// Color is one constant colour and alpha (layer flag 0x400, no path).
+bool IsM3ColourLayer(const wem::native::M3TextureLayer& layer);
+/// An SC2 Bitmap whose Procedural texture is the game's noise (LAYR +88, no
+/// path) rather than a file.
+bool IsM3NoiseLayer(const wem::native::M3TextureLayer& layer);
+/// @p layer made an SC2 Color, as `ExportTextureLayer` writes one: the flag
+/// set, the path, its video bit and the procedural texture dropped. A colour
+/// of nothing (all zero, which a bitmap layer may carry unread) becomes opaque
+/// white.
+void SetM3LayerColour(wem::native::M3TextureLayer& layer);
+/// @p layer made an SC2 Bitmap over @p path: the colour flag and the
+/// procedural texture cleared, and the video bit as the exporter sets it, by a
+/// `.ogv` or `.ogg` name.
+void SetM3LayerTexture(wem::native::M3TextureLayer& layer, const std::string& path);
+/// @p layer made an SC2 Bitmap over the game's noise, as the Art Tools'
+/// Procedural texture set to Noise writes one: no path, so no video bit, and
+/// the noise's amplitude and frequency at the spinners' 0.8 and 0.5 where the
+/// layer states neither.
+void SetM3LayerNoise(wem::native::M3TextureLayer& layer);
+/// A new layer for a slot @p info describes, as picking its source makes one: over document
+/// texture @p texture, or an opaque white SC2 Color where @p texture is
+/// `kInvalidIndex`.
+wem::native::M3TextureLayer NewM3SlotLayer(const wem::Document& document, u32 model, wem::ProfileId profile,
+                                           const M3SlotInfo& info, u32 texture);
 
 /// The kinds New makes on a StarCraft II or Heroes model (the Art Tools'
 /// material types), in the order its menu lists them.

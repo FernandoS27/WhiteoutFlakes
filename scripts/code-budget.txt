@@ -258,7 +258,6 @@ file tools/editor/ui/services/element_overlay.cpp 5670
 file tools/editor/ui/services/element_overlay.h 998
 file tools/editor/ui/export_dialogs.cpp 1663
 file tools/editor/ui/workspaces/workshop/fracture/fracture_editor.cpp 1166
-file tools/editor/ui/workspaces/materials/material_forms_sc2.cpp 1363
 # W2d (section 5.2): UV's link to Re-bake asks for the Textures tab through the context, taken where the go-to's tab is.
 file tools/editor/ui/workspaces/materials/material_panel.cpp 1150
 file tools/editor/ui/workspaces/mesh/mesh_panel.cpp 1476
@@ -582,8 +581,8 @@ census tools/editor/ui/services/key_properties.cpp Workspace:: 1
 census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.cpp Workspace:: 1
 census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/workspaces/workshop/anim_layers/layer_strip.h ForShot 1
-census tools/editor/ui/workspaces/materials/material_forms_layer.cpp Workspace:: 2
-census tools/editor/ui/workspaces/materials/material_forms_sets.cpp Workspace:: 1
+census tools/editor/ui/workspaces/materials/material_forms_layer.cpp Workspace:: 1
+census tools/editor/ui/workspaces/materials/material_forms_sets.cpp Workspace:: 2
 census tools/editor/ui/workspaces/materials/material_keys.cpp Workspace:: 1
 census tools/editor/ui/workspaces/materials/material_panel.cpp Workspace:: 2
 census tools/editor/ui/workspaces/materials/materials_workspace.cpp Workspace:: 1

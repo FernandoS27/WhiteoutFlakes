@@ -138,6 +138,29 @@ bool samplesNormal(const wem::Material& material, u32 layer) {
         }
         return false;
     }
+    if (const auto* m3 = std::get_if<wem::native::M3Material>(&material.Native())) {
+        // The slots the game shades as a tangent-space normal, as
+        // `m3_surface_table.cpp` takes them; an empty one draws nothing.
+        const auto layers = m3LayersOf(*m3);
+        if (layer >= layers.size() || layers[layer]->texturePath.empty()) {
+            return false;
+        }
+        const wem::native::M3TextureLayer* at = layers[layer];
+        const auto is = [at](const auto& slot) { return slot.has_value() && &*slot == at; };
+        if (const auto* b = std::get_if<wem::native::M3Standard>(&m3->body)) {
+            return is(b->normalLayer) || is(b->normalBlend1Layer) || is(b->normalBlend2Layer);
+        }
+        if (const auto* b = std::get_if<wem::native::M3Displacement>(&m3->body)) {
+            return is(b->normalMap);
+        }
+        if (const auto* b = std::get_if<wem::native::M3Stb>(&m3->body)) {
+            return is(b->normalMap);
+        }
+        if (const auto* b = std::get_if<wem::native::M3Reflection>(&m3->body)) {
+            return is(b->normalMap);
+        }
+        return false;
+    }
     if (material.hasNative()) {
         return false;
     }

@@ -1,10 +1,12 @@
 #include "edit/anim_channels.h"
 
+#include "edit/material_edits.h"
 #include "edit/sc2_effect_fields.h"
 
 #include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/native/m3_native.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/nodes/fields.h>
@@ -321,6 +323,7 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         rows.push_back(Row(NodeTarget(node, Channel::Rotation), Type::Quat, "track.rotation", kTransform));
         rows.push_back(Row(NodeTarget(node, Channel::Scale), Type::F32x3, "track.scale", kTransform));
     }
+    const usize afterTransform = rows.size();
 
     switch (kind) {
     case wem::NodeKind::Attachment:
@@ -469,18 +472,19 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
         AddEmitterProperty(rows, node, static_cast<u32>(P::Length), "physics.force.length", kForces);
         break;
     }
-    case wem::NodeKind::Bone:
-    case wem::NodeKind::Helper:
-        // StarCraft II's bone hides what hangs from it (BONE's visibility).
-        if (starcraft)
-            rows.push_back(Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
-        break;
     default:
         // A Warcraft III bone, a helper, an event and a collision shape have
         // their transform alone: a bone hides what it carries through its
         // geosets, and an event's firing times are no channel (`EventTrack`).
         break;
     }
+    // StarCraft II's bone hides what hangs from it (BONE's visibility), and a
+    // record keeps its bone's (`foldRecordBones`): every kind keys one.
+    const auto visibility = [](const TrackRow& row) { return row.target.channel == Channel::Visibility; };
+    if (starcraft && kind != wem::NodeKind::Wc3CornEmitter &&
+        std::none_of(rows.begin() + static_cast<std::ptrdiff_t>(afterTransform), rows.end(), visibility))
+        rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(afterTransform),
+                    Row(NodeTarget(node, Channel::Visibility), Type::F32, "track.visibility", kVisibility));
 
     // The constraints driving it, which every animation keys on its own.
     constexpr const char* kConstraints = "edit.constraints.section";
@@ -511,47 +515,122 @@ std::vector<TrackRow> NodeTracks(const wem::Document& document, u32 model, u32 n
 
 namespace {
 
-/// A `MAT_`'s tracks, as the `.m3` import declares them, each in the type it
-/// keys (EDIT_MODE_SC2_PROFILE_PLAN.md S4.3): the material's own, then each
-/// layer's; a composite's are its sections' weights. A layer's rare refs (a
-/// volume texture's W, the tri-planar projection) are listed where keyed.
+/// A material's tracks, as the `.m3` import declares them, each in the type it
+/// keys (EDIT_MODE_SC2_PROFILE_PLAN.md S4.3): the material's own, named as its
+/// kind's form names them, then each layer's; a composite's are its sections'
+/// weights. A layer lists what its form shows, and whatever else is keyed.
 std::vector<TrackRow> Sc2MaterialTracks(const wem::Model& source, const wem::Material& material,
                                         wem::ProfileId profile, u32 slot) {
+    namespace native = wem::native;
     std::vector<TrackRow> rows;
     const auto at = [&](u32 sub, Channel channel) {
         return MaterialTarget(Kind::MaterialLayer, profile, slot, sub, channel);
     };
-    if (const auto* block = std::get_if<wem::native::M3Material>(&material.Native()))
-        if (const auto* composite = std::get_if<wem::native::M3Composite>(&block->body)) {
-            for (u32 k = 0; k < composite->sections.size(); ++k) {
-                TrackRow row = Row(at(k, Channel::SectionWeight), Type::F32, "track.section_weight", "track.material");
-                const u32 map = composite->sections[k].materialIndex;
-                row.label = map < source.materialSlots.size() ? source.materialSlots[map] : std::to_string(k);
-                rows.push_back(std::move(row));
-            }
-            return rows;
+    const auto* block = std::get_if<native::M3Material>(&material.Native());
+    if (const auto* composite = block ? std::get_if<native::M3Composite>(&block->body) : nullptr) {
+        for (u32 k = 0; k < composite->sections.size(); ++k) {
+            TrackRow row = Row(at(k, Channel::SectionWeight), Type::F32, "track.section_weight", "track.material");
+            const u32 map = composite->sections[k].materialIndex;
+            row.label = map < source.materialSlots.size() ? source.materialSlots[map] : std::to_string(k);
+            rows.push_back(std::move(row));
         }
-    rows.push_back(Row(at(wem::kWholeMaterial, Channel::ParallaxHeight), Type::F32, "track.parallax", "track.material"));
-    rows.push_back(Row(at(wem::kWholeMaterial, Channel::MotionBlur), Type::F32, "track.motion_blur", "track.material"));
+        return rows;
+    }
+    const auto own = [&](Channel channel, Type type, const char* name) {
+        rows.push_back(Row(at(wem::kWholeMaterial, channel), type, name, "track.material"));
+    };
+    // With no block the export writes a standard material.
+    if (!block || std::holds_alternative<native::M3Standard>(block->body)) {
+        own(Channel::ParallaxHeight, Type::F32, "track.parallax");
+        own(Channel::MotionBlur, Type::F32, "track.motion_blur");
+        // The normal blend's factors: a mask's four where the form shows them
+        // (its bits, on `MAT_` v19 and up), and any keyed.
+        const auto* standard = block ? std::get_if<native::M3Standard>(&block->body) : nullptr;
+        const u32 flags = standard ? static_cast<u32>(standard->flags) : 0u;
+        const bool blendable = block && (block->recordVersions.empty() || block->recordVersions.front() >= 19);
+        const u32 masks = !blendable || (flags & 0x4u) == 0 ? 0u : (flags & 0x08000000u) == 0 ? 1u : 2u;
+        constexpr const char* kFactors[] = {"mat.m3.channels.red", "mat.m3.channels.green", "mat.m3.channels.blue",
+                                            "mat.m3.channels.alpha"};
+        for (u32 k = 0; k < 8u; ++k) {
+            const wem::TrackTarget factor = at(k, Channel::NormalBlendFactor);
+            if ((k / 4u >= masks || k >= standard->normalBlendFactors.size()) && !FindChannel(source, factor))
+                continue;
+            TrackRow row = Row(factor, Type::F32, kFactors[k % 4u], "track.material");
+            row.ofKey = k < 4u ? "mat.m3.normal_blend.mask1" : "mat.m3.normal_blend.mask2";
+            rows.push_back(std::move(row));
+        }
+    } else if (std::holds_alternative<native::M3Displacement>(block->body)) {
+        own(Channel::DisplacementStrength, Type::F32, "mat.m3.dis.strength");
+    } else if (std::holds_alternative<native::M3Reflection>(block->body)) {
+        own(Channel::ReflectionStrength, Type::F32, "mat.m3.ref.strength");
+        own(Channel::ReflectionOffset, Type::F32, "mat.m3.ref.offset");
+        own(Channel::DisplacementStrength, Type::F32, "mat.m3.ref.displacement_strength");
+        own(Channel::BlurAngle, Type::F32, "mat.m3.ref.blur_angle");
+        own(Channel::BlurDistance, Type::F32, "mat.m3.ref.blur_distance");
+    } else if (std::holds_alternative<native::M3Volume>(block->body)) {
+        own(Channel::VolumeDensity, Type::F32, "mat.m3.volume.density");
+    } else if (std::holds_alternative<native::M3VolumeNoise>(block->body)) {
+        own(Channel::VolumeDensity, Type::F32, "mat.m3.volume.density");
+        own(Channel::VolumeFalloff, Type::F32, "mat.m3.noise.falloff");
+        own(Channel::VolumeNearPlane, Type::F32, "mat.m3.noise.near_plane");
+        own(Channel::NoiseTranslate, Type::F32x3, "mat.m3.noise.translation");
+        own(Channel::NoiseRotate, Type::F32x3, "mat.m3.noise.rotation");
+        own(Channel::NoiseScale, Type::F32x3, "mat.m3.noise.scale");
+        own(Channel::NoiseScroll, Type::F32x3, "mat.m3.noise.scroll");
+    } else if (std::holds_alternative<native::M3LensFlare>(block->body)) {
+        own(Channel::FlareHdrScale, Type::F32, "mat.m3.flare.hdr_scale");
+        own(Channel::FlareIntensity, Type::F32, "mat.m3.flare.intensity");
+        own(Channel::FlareColor, Type::F32x4, "mat.m3.flare.colour_tint");
+        own(Channel::FlareSize, Type::F32, "mat.m3.flare.size_scale");
+    }
     const wem::CommonMaterial& common = material.Common();
+    // Each ordinal's layer, to list what its form shows: an SC2 Color's colour,
+    // an SC2 Bitmap's frame, its W but under a tri-planar mapping, which reads
+    // its own pair instead, and a video's switches. With no block every row
+    // but the video's is offered.
+    std::vector<const native::M3TextureLayer*> layers(common.ordinalCount(), nullptr);
+    if (block) {
+        const std::vector<u32> ordinals = wem::M3Converter::layerOrdinals(*block);
+        for (u32 place = 0; place < ordinals.size(); ++place)
+            if (ordinals[place] < layers.size())
+                if (const std::optional<native::M3TextureLayer>* held = M3LayerAt(*block, place); held && *held)
+                    layers[ordinals[place]] = &**held;
+    }
     for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
         const auto layer = [&](Channel channel) { return at(ordinal, channel); };
-        rows.push_back(Row(layer(Channel::Alpha), Type::F32, "track.alpha", "track.layer"));
-        rows.push_back(Row(layer(Channel::Color), Type::F32x4, "track.color", "track.layer"));
-        rows.push_back(Row(layer(Channel::Weight), Type::F32, "mat.m3.layer.rgb_multiply", "track.layer"));
-        rows.push_back(Row(layer(Channel::ColorAdd), Type::F32, "mat.m3.layer.rgb_add", "track.layer"));
-        rows.push_back(Row(layer(Channel::TextureIndex), Type::U32, "track.texture", "track.layer"));
-        constexpr struct {
-            Channel channel;
-            Type type;
-            const char* name;
-        } kRare[] = {{Channel::UvWTranslate, Type::F32, "track.uv_w_offset"},
-                     {Channel::UvWScale, Type::F32, "track.uv_w_tiling"},
-                     {Channel::TriplanarTranslate, Type::F32x3, "track.triplanar_offset"},
-                     {Channel::TriplanarScale, Type::F32x3, "track.triplanar_scale"}};
-        for (const auto& rare : kRare)
-            if (FindChannel(source, layer(rare.channel)))
-                rows.push_back(Row(layer(rare.channel), rare.type, rare.name, "track.layer"));
+        const native::M3TextureLayer* held = layers[ordinal];
+        const bool colour = !held || IsM3ColourLayer(*held);
+        const bool bitmap = !held || !IsM3ColourLayer(*held);
+        const u32 mapping = held ? static_cast<u32>(held->uvMapping) : 0u;
+        const bool mapped = held && mapping >= static_cast<u32>(native::M3UVMappingMode::TriPlanarLocal) &&
+                            mapping <= static_cast<u32>(native::M3UVMappingMode::TriPlanarWorldLocalZ);
+        const bool triplanar = !held || mapped;
+        const bool video = held && (static_cast<u32>(held->flags) & 0x200u) != 0;
+        // Shown, or keyed whatever the layer is now.
+        const auto offer = [&](bool shown, Channel channel, Type type, const char* name) {
+            if (shown || FindChannel(source, layer(channel)))
+                rows.push_back(Row(layer(channel), type, name, "track.layer"));
+        };
+        offer(true, Channel::Alpha, Type::F32, "track.alpha");
+        offer(colour, Channel::Color, Type::F32x4, "track.color");
+        offer(true, Channel::Weight, Type::F32, "mat.m3.layer.rgb_multiply");
+        offer(true, Channel::ColorAdd, Type::F32, "mat.m3.layer.rgb_add");
+        // The flipbook cell drawn, a number: the layer's texture is one.
+        offer(bitmap, Channel::TextureIndex, Type::U32, "mat.m3.layer.current_frame");
+        offer(bitmap && !mapped, Channel::UvWTranslate, Type::F32, "track.uv_w_offset");
+        offer(bitmap && !mapped, Channel::UvWScale, Type::F32, "track.uv_w_tiling");
+        offer(bitmap && triplanar, Channel::TriplanarTranslate, Type::F32x3, "track.triplanar_offset");
+        offer(bitmap && triplanar, Channel::TriplanarScale, Type::F32x3, "track.triplanar_scale");
+        // Play keys a number as the Art Tools do; Restart is a flag.
+        const auto videoRow = [&](Channel channel, Type type, const char* name) {
+            if (!video && !FindChannel(source, layer(channel)))
+                return;
+            TrackRow row = Row(layer(channel), type, name, "track.layer");
+            row.ofKey = "mat.m3.section.video";
+            rows.push_back(std::move(row));
+        };
+        videoRow(Channel::VideoPlay, Type::U32, "mat.m3.video.play");
+        videoRow(Channel::VideoRestart, Type::F32, "mat.m3.video.restart");
         for (const wem::MaterialFeature& feature : common.features) {
             if (feature.layer != ordinal || feature.kind() != wem::FeatureKind::UvAnimation)
                 continue;

@@ -35,6 +35,8 @@
 #include "ui/workspaces/workspace_ui.h"
 #include "whiteout/flakes/display.h"
 
+#include <whiteout/models/wem/nodes/node.h>
+
 #include <imgui.h>
 
 #include <algorithm>
@@ -100,7 +102,12 @@ struct Lens {
     u32 bit;
     const char* key;
     const char* tip;
+    /// The one kind it draws for, so listed only where the profile carries
+    /// it; `Count` for a lens every game's effects take.
+    edit::wem::NodeKind only = edit::wem::NodeKind::Count;
 };
+constexpr edit::wem::NodeKind kCorn = edit::wem::NodeKind::Wc3CornEmitter;
+constexpr edit::wem::NodeKind kSc2System = edit::wem::NodeKind::Sc2ParticleEmitter;
 constexpr Lens kLenses[] = {
     {edit::kLensRoute, "effects.lens.route", "effects.lens.route.tip"},
     {edit::kLensPaths, "effects.lens.paths", "effects.lens.paths.tip"},
@@ -109,13 +116,13 @@ constexpr Lens kLenses[] = {
     {edit::kLensCells, "effects.lens.cells", "effects.lens.cells.tip"},
     {edit::kLensBounds, "effects.lens.bounds", "effects.lens.bounds.tip"},
     {edit::kLensEdges, "effects.lens.edges", "effects.lens.edges.tip"},
-    {edit::kLensPoints, "effects.lens.points", "effects.lens.points.tip"},
-    {edit::kLensBirths, "effects.lens.births", "effects.lens.births.tip"},
-    {edit::kLensVelocity, "effects.lens.velocity", "effects.lens.velocity.tip"},
-    {edit::kLensCollisions, "effects.lens.collisions", "effects.lens.collisions.tip"},
-    {edit::kLensDrawOrder, "effects.lens.draw_order", "effects.lens.draw_order.tip"},
-    {edit::kLensChildren, "effects.lens.children", "effects.lens.children.tip"},
-    {edit::kLensForces, "effects.lens.forces", "effects.lens.forces.tip"},
+    {edit::kLensPoints, "effects.lens.points", "effects.lens.points.tip", kCorn},
+    {edit::kLensBirths, "effects.lens.births", "effects.lens.births.tip", kSc2System},
+    {edit::kLensVelocity, "effects.lens.velocity", "effects.lens.velocity.tip", kSc2System},
+    {edit::kLensCollisions, "effects.lens.collisions", "effects.lens.collisions.tip", kSc2System},
+    {edit::kLensDrawOrder, "effects.lens.draw_order", "effects.lens.draw_order.tip", kSc2System},
+    {edit::kLensChildren, "effects.lens.children", "effects.lens.children.tip", kSc2System},
+    {edit::kLensForces, "effects.lens.forces", "effects.lens.forces.tip", kSc2System},
 };
 
 constexpr i32 kHighestLod = 3;
@@ -744,11 +751,14 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         if (!session)
             break;
         // Any combination; Edges for a ribbon, Points for PopcornFX and the
-        // last six for a StarCraft II system.
+        // last six for a StarCraft II system, each only where the game has it.
         edit::EffectViewOptions& view = session->EffectView();
         ImGui::TextDisabled("%s", label);
         if (ImGui::BeginTable("##lenses", 2, ImGuiTableFlags_SizingFixedFit)) {
             for (const Lens& lens : kLenses) {
+                if (lens.only != edit::wem::NodeKind::Count &&
+                    !edit::wem::CarriesNodeKind(session->DrawnProfile(), lens.only))
+                    continue;
                 ImGui::TableNextColumn();
                 bool on = (view.lenses & lens.bit) != 0;
                 if (ImGui::Checkbox(T(lens.key), &on))

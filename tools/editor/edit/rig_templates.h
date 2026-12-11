@@ -5,8 +5,9 @@
 // chain, fitted to the landmarks an agent gives and to the meshes' bounds for
 // the ones it leaves out. Named as Warcraft III's HD rigs are
 // (`pelvis_bind_jnt`, `L_upr_arm_bind_jnt`, `bone_hand_left`), so the rig
-// detection reads every bone as the template means it, and given the game's
-// attachment points. The left side is +Y; the right is its mirror.
+// detection reads every bone as the template means it, and given the
+// attachment points of the game being edited. The left side is +Y; the right
+// is its mirror.
 //
 // Device-free: a plan of joints, which a command adds to the tree.
 // ============================================================================
@@ -56,9 +57,16 @@ struct RigPlanOptions {
     /// from. A box 100 tall at the origin when there are no meshes.
     Vector3f lo{-25, -25, 0};
     Vector3f hi{25, 25, 100};
+    /// A Warcraft III unit in the document's: the least size a figure is
+    /// taken to have, so a flat or empty box still makes one.
+    f32 unit = 1.0f;
     bool attachments = true;
     /// Put in front of every joint name: a second figure's rig.
     std::string prefix;
+    /// The attachment points as StarCraft II spells them (`Ref_Origin`,
+    /// `Ref_Hand Left`) rather than Warcraft III (`Origin Ref`): each game
+    /// finds a point by its own name.
+    bool starcraftNames = false;
     /// A chain's joints (2 to 64), from `start` to `end`.
     u32 count = 4;
     /// The meshes' vertices, document space, when there are any: what tells

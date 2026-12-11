@@ -6,6 +6,7 @@
 #include "edit/commands/command_args.h"
 #include "edit/commands/reflect_json.h"
 
+#include "edit/drawn_file.h"
 #include "edit/mesh_edits.h"
 #include "edit/profile_edits.h"
 #include "edit/profile_mask.h"
@@ -16,6 +17,7 @@
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
 
+#include <whiteout/models/wem/profile.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
 namespace whiteout::flakes::edit::commands {
@@ -188,6 +190,9 @@ CommandResult ProfileLodExport(CommandContext& context, const json::Value& json)
     const json::Value* fields = json.find("fields");
     if (!fields || !fields->isObject())
         return CommandResult::Fail("fields is required: generate, ratio1, ratio2, ratio3, lockBorders.");
+    if (!WritesLevelLadder(session.DrawnProfile()))
+        return CommandResult::Fail(std::string(wem::Profile(session.DrawnProfile()).displayName) +
+                                   " writes no levels of detail; this is for a Reforged profile.");
     if (io::MdxVersionForWemProfile(session.DrawnProfile()) <= 800)
         return CommandResult::Fail("A classic file carries no levels of detail; this is for a Reforged profile.");
     wem::Document& document = session.Document();

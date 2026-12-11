@@ -1351,6 +1351,46 @@ MaterialValueEdit AddTextureAnimation(wem::Document& document, u32 model, wem::P
     return MakeMaterialValueEdit(document, model, std::move(before));
 }
 
+MaterialValueEdit AddFresnel(wem::Document& document, u32 model, wem::ProfileId profile, u32 slot, u32 ordinal) {
+    if (model >= document.models.size())
+        return {};
+    const wem::ProfileMaterialSet* set = document.models[model].setFor(profile);
+    const wem::Material* resolved = wem::Resolve(document.models[model], slot, profile);
+    if (!set || !resolved)
+        return {};
+    const u32 material = static_cast<u32>(resolved - set->materials.data());
+    const auto* block = std::get_if<wem::native::MdxMaterial>(&resolved->Native());
+    if (!block || ordinal >= block->layers.size())
+        return {};
+    for (const wem::MaterialFeature& feature : resolved->Common().features)
+        if (feature.kind() == wem::FeatureKind::Fresnel && feature.layer == ordinal)
+            return {};
+    const wem::native::MdxLayer& layer = block->layers[ordinal];
+    // Only a Reforged layer's shader has a fresnel.
+    if (!layer.isHd && layer.shaderType != wem::native::MdxShaderType::SDOnHD)
+        return {};
+    MaterialCapture before = CaptureMaterial(document, model, profile, material);
+    // As the material import states one (`addFresnel`): the block keeps the
+    // fields, so it does not go stale.
+    wem::FresnelFeature fresnel;
+    fresnel.color = layer.fresnelColor;
+    fresnel.exponent = 2.0f;
+    fresnel.outMin = 0.0f;
+    fresnel.outMax = layer.fresnelOpacity;
+    fresnel.teamColor = layer.fresnelTeamColor;
+    wem::CommonMaterial& common = MaterialAt(document, model, profile, material)->InitCommon();
+    wem::MaterialFeature feature;
+    feature.id = wem::NextFeatureId(common.features);
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels)
+        if (channel.target.kind == wem::TrackTarget::Kind::MaterialFeature &&
+            channel.target.material.profile == profile && channel.target.material.slot == slot)
+            feature.id = std::max(feature.id, channel.target.sub + 1);
+    feature.layer = ordinal;
+    feature.payload = fresnel;
+    common.features.push_back(feature);
+    return MakeMaterialValueEdit(document, model, std::move(before));
+}
+
 MaterialValueEdit SetLayerShader(wem::Document& document, u32 model, wem::ProfileId profile,
                                  u32 material, u32 layer, wem::native::MdxShaderType shader) {
     const wem::Material* target = MaterialAt(document, model, profile, material);

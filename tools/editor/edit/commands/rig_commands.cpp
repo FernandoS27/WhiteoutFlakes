@@ -13,6 +13,7 @@
 #include "edit/node_edits.h"
 #include "edit/rig_edits.h"
 #include "edit/rig_templates.h"
+#include "edit/sc2_units.h"
 
 #include <whiteout/models/wem/rigging/ik_joints.h>
 #include <whiteout/models/wem/rigging/record.h>
@@ -49,6 +50,10 @@ CommandResult RigBuild(CommandContext& context, const json::Value& json) {
     options.attachments = args.Bool("attachments", true);
     options.prefix = args.String("prefix");
     options.count = static_cast<u32>(std::clamp(args.Number("count", 4.0f), 2.0f, 64.0f));
+    // The points `validate_rig` holds the rig to, and the unit: the drawn game's.
+    const bool starcraft = wem::IsStarCraft(session.DrawnProfile());
+    options.starcraftNames = starcraft;
+    options.unit = starcraft ? kArtToolsUnit : 1.0f;
     std::unordered_map<std::string, Vector3f> landmarks;
     if (const json::Value* given = args.Raw("landmarks"); given && given->isObject())
         for (usize i = 0; i < given->size(); ++i) {
@@ -81,6 +86,11 @@ CommandResult RigBuild(CommandContext& context, const json::Value& json) {
         const usize stride = (std::max<usize>)(1, at.size() / 20000);
         for (usize v = 0; v < at.size(); v += stride)
             options.points.push_back(at[v]);
+    }
+    // With no mesh, the template's figure in the file's unit.
+    if (!bounded) {
+        options.lo = options.lo * options.unit;
+        options.hi = options.hi * options.unit;
     }
     const RigPlan plan = PlanRig(kind, landmarks, options);
     if (!plan.unknown.empty()) {
@@ -322,8 +332,9 @@ CommandResult RigRebuildIk(CommandContext& context, const json::Value& json) {
 
 void RegisterRigCommands(CommandRegistry& r) {
     r.Add("rig_build", "Build a skeleton from a template (biped, quadruped, bird, chain), fitted to landmarks and the "
-                       "meshes' bounds, with Warcraft III's attachment points; reports any bone the rig detection "
-                       "reads otherwise.",
+                       "meshes' bounds, with the attachment points of the game being edited (Origin Ref, ...; "
+                       "Ref_Origin, ... under StarCraft II and Heroes); reports any bone the rig detection reads "
+                       "otherwise.",
           R"({"type":"object","properties":{
             "template":{"type":"string","enum":["biped","quadruped","bird","chain"],"default":"biped"},
             "landmarks":{"type":"object","description":"Points by name, document space, on the LEFT side (+Y) or the centre line: biped pelvis, chest, neck, head, head_top, shoulder, elbow, wrist, hip, knee, ankle, toe; quadruped adds tail_base, tail_tip, front_hip, front_knee, front_hock, front_foot, hock, foot; bird wing_root, wing_mid, wing_tip, tail; chain start, end. The rest are measured from the bounds."},

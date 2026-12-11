@@ -11,7 +11,6 @@
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
 #include "ui/form_kit.h"
-#include "ui/services/curve_editor.h"
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -39,7 +38,6 @@ using material_ui::kSetKinds;
 using material_ui::TextureStem;
 using material_ui::BitCheckbox;
 using material_ui::HexWord;
-using material_ui::KeyedBadge;
 using ui::TextureLabel;
 
 /// A layer's shading bits a checkbox can say the effect of (§7.3, §7.4). Wrap
@@ -175,7 +173,7 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             mapPicked(0, texture);
             return;
         }
-        KeyedBadge(keyed.flipbook != 0);
+        MaterialCurves(session, slot, index, wem::Channel::TextureIndex, keyed.flipbook != 0);
     } else {
         const f32 side = ImGui::GetFrameHeight();
         const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
@@ -234,7 +232,7 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     {
         const bool changed = ImGui::SliderFloat(T("mat.field.alpha"), &layer.alpha, 0.0f, 1.0f, "%.3f");
         ContinuousWrite(session, material, changed, block);
-        KeyedBadge(keyed.alpha != 0);
+        MaterialCurves(session, slot, index, wem::Channel::Alpha, keyed.alpha != 0);
     }
 
     // ---- Shading ----
@@ -323,24 +321,24 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
                                                   0.01f, 0.0f, FLT_MAX, "%.3f");
             layer.emissiveGain = std::max(0.0f, layer.emissiveGain);
             ContinuousWrite(session, material, changed, block);
-            KeyedBadge(keyed.emissive != 0);
+            MaterialCurves(session, slot, index, wem::Channel::Emissive, keyed.emissive != 0);
         }
         {
             const bool changed = ImGui::ColorEdit3(T("mat.field.fresnel_colour"), layer.fresnelColor.data.data());
             ContinuousWrite(session, material, changed, block);
-            KeyedBadge(keyed.fresnelColour != 0);
+            FresnelCurves(session, slot, index, wem::Channel::Color, keyed.fresnelColour != 0);
         }
         {
             const bool changed =
                 ImGui::SliderFloat(T("mat.field.fresnel_opacity"), &layer.fresnelOpacity, 0.0f, 1.0f, "%.3f");
             ContinuousWrite(session, material, changed, block);
-            KeyedBadge(keyed.fresnelOpacity != 0);
+            FresnelCurves(session, slot, index, wem::Channel::Alpha, keyed.fresnelOpacity != 0);
         }
         {
             const bool changed =
                 ImGui::SliderFloat(T("mat.field.fresnel_team"), &layer.fresnelTeamColor, 0.0f, 1.0f, "%.3f");
             ContinuousWrite(session, material, changed, block);
-            KeyedBadge(keyed.fresnelTeam != 0);
+            FresnelCurves(session, slot, index, wem::Channel::Weight, keyed.fresnelTeam != 0);
         }
     }
 
@@ -362,14 +360,13 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             ImGui::SetTooltip("%s", T("mat.field.texture_animation.add.tip"));
         return;
     }
-    if (ImGui::ArrowButton("##uvcurves", ImGuiDir_Right)) {
+    if (track_ui::IconButton("##uvcurves", ui::Icon::Curve)) {
         std::vector<edit::TrackRow> rows;
         for (const edit::TrackRow& row :
              edit::MaterialTracks(session.Document(), session.ModelIndex(), session.Profile(), slot))
             if (row.target.kind == wem::TrackTarget::Kind::MaterialFeature && row.target.sub == uvFeature)
                 rows.push_back(row);
-        ctx_.app.Edit().SetWorkspace(Workspace::Animations);
-        curveEditor_.OpenTool(rows);
+        ShowTracks(rows);
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("mat.field.texture_animation.curves"));

@@ -6,6 +6,7 @@
 
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/native/mdx_native.h>
+#include <whiteout/models/wem/profile.h>
 
 #include <algorithm>
 #include <cctype>
@@ -141,7 +142,8 @@ wem::TrackTarget TextureTrack(wem::ProfileId profile, u32 slot, u32 layer, u32 m
 }
 
 bool IsTextureTrack(const wem::TrackTarget& target, wem::geom::AttrType type) {
-    return target.kind == wem::TrackTarget::Kind::MaterialLayer &&
+    // A StarCraft II layer keys a cell of its one texture (`LAYR` currentFrame).
+    return target.kind == wem::TrackTarget::Kind::MaterialLayer && !wem::IsStarCraft(target.material.profile) &&
            wem::LayerTextureSlot(target.channel) != kInvalidIndex && target.sub != wem::kWholeMaterial &&
            type == wem::geom::AttrType::U32;
 }

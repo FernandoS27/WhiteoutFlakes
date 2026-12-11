@@ -80,7 +80,11 @@ bool IsOwner(const std::string& key) {
     return key.rfind("n:", 0) == 0 || key.rfind("m:", 0) == 0 || key.rfind("s:", 0) == 0;
 }
 
-std::string LayerLabel(u32 ordinal) {
+/// A layer heading: its slot where the material's form names one (a
+/// StarCraft II layer's Diffuse, Normal map), else its place in the stack.
+std::string LayerLabel(const wem::Material* material, u32 ordinal) {
+    if (const char* key = material ? edit::M3LayerKey(*material, ordinal) : nullptr)
+        return T(key);
     char text[64];
     std::snprintf(text, sizeof(text), T(ordinal == 0 ? "track.layer_base" : "track.layer"), static_cast<int>(ordinal));
     return text;
@@ -270,6 +274,7 @@ void CurveTree::Collect(const edit::EditSession& session) {
             continue;
         const i32 slotItem = static_cast<i32>(
             Add(materials, "m:" + std::to_string(slot), std::to_string(slot) + "  " + source.materialSlots[slot]));
+        const wem::Material* material = wem::Resolve(source, slot, session.Profile());
         i32 layerItem = -1;
         u32 layer = ~0u;
         std::string section;
@@ -284,7 +289,7 @@ void CurveTree::Collect(const edit::EditSession& session) {
             if (row.target.kind == wem::TrackTarget::Kind::MaterialLayer && row.target.sub != layer) {
                 layer = row.target.sub;
                 layerItem = static_cast<i32>(Add(slotItem, "l:" + std::to_string(slot) + ":" + std::to_string(layer),
-                                                 LayerLabel(layer)));
+                                                 LayerLabel(material, layer)));
                 items_[static_cast<usize>(layerItem)].slot = slot;
                 items_[static_cast<usize>(layerItem)].layer = layer;
                 section.clear();

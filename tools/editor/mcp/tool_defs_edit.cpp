@@ -32,7 +32,8 @@ constexpr RouterOp kMaterialOps[] = {
     {"layer_add", "material_layer_add"}, {"layer_duplicate", "material_layer_duplicate"},
     {"layer_remove", "material_layer_remove"}, {"layer_move", "material_layer_move"},
     {"shader", "material_shader"},  {"stock_slot", "material_stock_slot"},
-    {"texture_animation", "material_texture_animation"}, {"copy", "material_copy"},
+    {"texture_animation", "material_texture_animation"}, {"fresnel", "material_fresnel"},
+    {"copy", "material_copy"},
     {"texture_loop", "material_texture_loop"}, {"texture_loop_numbered", "material_texture_loop_numbered"},
     {"texture_set_clear", "material_texture_set_clear"}, {"texture_set_replace", "material_texture_set_replace"},
     {"add_to_profile", "material_add_to_profile"}, {"set", "record_set", R"({"record":{"kind":"material"}})"},
@@ -83,7 +84,8 @@ constexpr Router kRouters[] = {
      "group_attach {group, nodes}; group_detach {nodes}; ungroup {group}; group_display {group, hidden?, frozen?, "
      "see_through?}: view state, as Hide is.\n"
      "Nodes are handles (scene_query lists them). Rotations are degrees, Euler XYZ, or {\"quat\":[x,y,z,w]}. "
-     "Warcraft III finds attachment points by name: use the game's (\"Hand Right Ref\", \"Origin Ref\", ...).",
+     "Each game finds attachment points by name: use its own (\"Hand Right Ref\", \"Origin Ref\", ...; "
+     "\"Ref_Hand Right\", \"Ref_Origin\", ... under StarCraft II and Heroes).",
      kNodeOps},
     {"material_set", "Edit materials and textures",
      "Materials and textures. Pick an `op`:\n"
@@ -515,7 +517,8 @@ constexpr DirectTool kDirect[] = {
      "\"wrist\":[0,40,95]}; the right side is mirrored. Every landmark left out is measured from the meshes' "
      "bounds, so give the ones the bounds cannot know: shoulder, elbow, wrist, hip, knee, ankle.\n"
      "Names follow Warcraft III's HD rigs (pelvis_bind_jnt, L_upr_arm_bind_jnt, bone_hand_left), and attachments "
-     "are the game's (Origin Ref, Head Ref, Hand Left Ref, ...). Then skin with skin_auto and check with validate "
+     "are the edited game's (Origin Ref, Head Ref, Hand Left Ref, ...; Ref_Origin, Ref_Head, Ref_Hand Left, ... "
+     "under StarCraft II and Heroes). Then skin with skin_auto and check with validate "
      "{domains:[\"rig\"]}."},
     {"skin_auto", "skin_auto", "Skin meshes to the bones",
      "Binds the meshes' vertices to the bones, as one undo step (the whole binding before and after).\n"

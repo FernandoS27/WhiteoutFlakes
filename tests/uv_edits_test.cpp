@@ -19,6 +19,9 @@
 #include <whiteout/models/wem/geometry/select.h>
 #include <whiteout/models/wem/geometry/uv/islands.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
+#include <whiteout/models/wem/materials/material.h>
+#include <whiteout/models/wem/native/m3_material.h>
+#include <whiteout/models/wem/native/m3_native.h>
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
@@ -443,6 +446,28 @@ TEST_CASE("uv edits: the tangents follow the normal map's set alone", "[edit][uv
     for (usize i = 0; i < third.size(); ++i)
         moved = moved || third[i].x != second[i].x || third[i].y != second[i].y;
     CHECK(moved);
+}
+
+TEST_CASE("uv edits: a StarCraft II normal map names the set it reads, an empty slot none", "[edit][uv][sc2]") {
+    wem::native::M3Standard standard;
+    standard.diffuseLayer.emplace().texturePath = "diffuse.dds";
+    standard.normalLayer.emplace().uvMapping = wem::native::M3UVMappingMode::ExplicitUV1;
+    wem::Document document;
+    document.models.emplace_back();
+    wem::ProfileMaterialSet& set = document.models[0].profileSets.emplace_back();
+    set.profile = wem::ProfileId::Sc2;
+    const auto wear = [&](const wem::native::M3Standard& body) {
+        wem::native::M3Material block;
+        block.body = body;
+        set.materials.assign(1, wem::Material{});
+        set.materials[0].SetNativeAuthoritative(block);
+    };
+    // Shipped materials carry every slot; one with no texture draws nothing.
+    wear(standard);
+    CHECK(edit::NormalMapSets(document, 0).empty());
+    standard.normalLayer->texturePath = "normal.dds";
+    wear(standard);
+    CHECK(edit::NormalMapSets(document, 0) == std::vector<u32>{1});
 }
 
 namespace {

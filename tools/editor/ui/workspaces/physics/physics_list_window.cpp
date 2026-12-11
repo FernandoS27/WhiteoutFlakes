@@ -331,9 +331,13 @@ void PhysicsListWindow::BuildMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(Id("physics.menu.frame").c_str()))
         overlay_.FramePicks(targets);
     if (!joints.empty() && ImGui::BeginMenu(Id("physics.menu.kind").c_str())) {
-        for (u32 k = 0; k < static_cast<u32>(wem::JointKind::Count); ++k)
-            if (ImGui::MenuItem(Id(edit::JointKindKey(static_cast<wem::JointKind>(k))).c_str()))
-                session.Commit(edit::RetypeJoints(document, m, joints, static_cast<wem::JointKind>(k)));
+        // The kinds the profile carries, as the inspector's Kind row lists them.
+        const edit::PhysicsOffers offers = edit::OffersFor(session.Profile());
+        for (u32 k = 0; k < static_cast<u32>(wem::JointKind::Count); ++k) {
+            const auto kind = static_cast<wem::JointKind>(k);
+            if (offers.Joint(kind) && ImGui::MenuItem(Id(edit::JointKindKey(kind)).c_str()))
+                session.Commit(edit::RetypeJoints(document, m, joints, kind));
+        }
         ImGui::EndMenu();
     }
     if (!bodies.empty() && ImGui::BeginMenu(Id("physics.menu.state").c_str())) {

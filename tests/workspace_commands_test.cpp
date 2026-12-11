@@ -233,6 +233,8 @@ TEST_CASE("The layer stack, shaders, copies and textures, each one step", "[mcp]
     CHECK_FALSE(Call(session, "material_shader", m + R"(,"shader":"hd"})").ok);
     UndoesWhole(session, "material_texture_animation", m + R"(,"layer":0})");
     CHECK_FALSE(Call(session, "material_texture_animation", m + R"(,"layer":0})").ok);
+    // A classic SD layer's shader reads no fresnel.
+    CHECK_FALSE(Call(session, "material_fresnel", m + R"(,"layer":0})").ok);
     const commands::CommandResult copied = UndoesWhole(session, "material_copy", m + "}");
     CHECK(copied.data.stringOf("handle") != material);
     CHECK_FALSE(Call(session, "material_add_to_profile", m + R"(,"profile":"wc3_classic"})").ok);
@@ -254,6 +256,10 @@ TEST_CASE("The layer stack, shaders, copies and textures, each one step", "[mcp]
     const commands::CommandResult set =
         Ok(session, "material_layer", m + R"(,"texture":")" + texture + R"("})");
     CHECK(set.data.arrayOf("layers").at(0).stringOf("texture") == texture);
+    // An HD one reads a fresnel, made before its first key; one a layer. Last:
+    // unkeyed at zero strength, the next block edit drops it as the import would.
+    UndoesWhole(session, "material_fresnel", m + R"(,"layer":0})");
+    CHECK_FALSE(Call(session, "material_fresnel", m + R"(,"layer":0})").ok);
 }
 
 TEST_CASE("A StarCraft Reflection and Lens flare made and set, sprites and all, each one step", "[mcp][workspaces]") {
@@ -286,6 +292,27 @@ TEST_CASE("A StarCraft Reflection and Lens flare made and set, sprites and all, 
     ref = block(wem::native::M3Reflection{});
     REQUIRE(ref->blurMask.has_value());
     CHECK(ref->blurMask->colorType == wem::native::M3ColorChannelSelect::Alpha);
+    // A slot holds a colour as well, the Art Tools' SC2 Color (layer bit 0x400), and goes back.
+    const std::string blurMask = R"({"material":")" + reflection + R"(","slot":"blur_mask",)";
+    UndoesWhole(session, "material_m3_layer", blurMask + R"("source":"colour","colour":[1,0.5,0,1]})");
+    ref = block(wem::native::M3Reflection{});
+    CHECK((static_cast<u32>(ref->blurMask->flags) & 0x400u) != 0);
+    CHECK(ref->blurMask->texturePath.empty());
+    CHECK(ref->blurMask->color.initValue.g == 128);
+    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("source":"colour","texture":")" + mask + R"("})").ok);
+    UndoesWhole(session, "material_m3_layer", blurMask + R"("texture":")" + mask + R"("})");
+    ref = block(wem::native::M3Reflection{});
+    CHECK((static_cast<u32>(ref->blurMask->flags) & 0x400u) == 0);
+    // Or the game's noise, the Art Tools' procedural texture 1, with its spinners.
+    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("noise_amplitude":0.5})").ok);
+    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("source":"noise","texture":")" + mask + R"("})").ok);
+    UndoesWhole(session, "material_m3_layer", blurMask + R"("source":"noise","noise_amplitude":0.25})");
+    ref = block(wem::native::M3Reflection{});
+    CHECK(ref->blurMask->pocTexture == 1u);
+    CHECK(ref->blurMask->texturePath.empty());
+    CHECK(ref->blurMask->noiseAmplitude == Catch::Approx(0.25f));
+    UndoesWhole(session, "material_m3_layer", blurMask + R"("source":"texture"})");
+    CHECK(block(wem::native::M3Reflection{})->blurMask->pocTexture == 0u);
     // A lens flare's field is not a reflection's.
     CHECK_FALSE(Call(session, "material_m3", R"({"material":")" + reflection + R"(","frames_x":2})").ok);
 

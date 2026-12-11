@@ -3101,6 +3101,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/materials/material_forms_sets.cpp
     tools/editor/ui/workspaces/materials/material_forms_texture.cpp
     tools/editor/ui/workspaces/materials/material_forms_sc2.cpp
+    tools/editor/ui/workspaces/materials/material_forms_sc2_layer.cpp
     tools/editor/ui/workspaces/materials/materials_workspace.cpp
     tools/editor/ui/workspaces/materials/material_ribbon.cpp
     tools/editor/ui/texture_view.cpp

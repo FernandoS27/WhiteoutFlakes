@@ -177,7 +177,8 @@ void EffectRibbon::BuildEffect() {
     ui::RibbonGroup(T("effects.group.effect"), ui::Icon::Effects, [&] {
         if (ui::RibbonButton("##effects.new", ui::Icon::Effects, T("effects.new"), tree != nullptr))
             ImGui::OpenPopup("##effects.newmenu");
-        Tip("effects.new.tip");
+        // The kinds the menu holds, which are the game's own.
+        Tip(session && wem::IsStarCraft(session->DrawnProfile()) ? "effects.new.tip.sc2" : "effects.new.tip");
         if (ImGui::BeginPopup("##effects.newmenu")) {
             for (const edit::CreateTool tool : kNewTools) {
                 if (!tree || !edit::ToolOffered(session->DrawnProfile(), tool))

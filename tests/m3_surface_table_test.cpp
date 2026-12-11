@@ -1825,7 +1825,7 @@ TEST_CASE("m3_surface_table: each layer's UV source follows its mapping and its 
     CHECK(geo(U::PlanarLocalX) == S::PlanarLocalX);
     CHECK(static_cast<u8>(geo(U::PlanarLocalY)) == 7);
     CHECK(static_cast<u8>(geo(U::PlanarLocalZ)) == 8);
-    // p_vTerrainTiling is never written: the world position, as a particle's.
+    // The world position, as a particle's; the shader applies p_vTerrainTiling.
     CHECK(geo(U::PlanarWorldX) == S::PlanarWorldX);
     CHECK(static_cast<u8>(geo(U::PlanarWorldZ)) == 11);
     CHECK(geo(U::ScreenSpace) == S::Screen);
@@ -2248,7 +2248,8 @@ TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under 
     const auto& diffuse = s->layers[static_cast<u32>(wio::M3LayerSlot::Diffuse)];
     CHECK(diffuse.textureId == 1);
     CHECK(diffuse.uvSource == static_cast<u8>(M3UvSource::PlanarWorldX) + 2);
-    CHECK(diffuse.uvScale < 1.0f);
+    // Four game units a tile, past the shader's terrain tiling of 0.09375.
+    CHECK_THAT(diffuse.uvScale * 0.09375f, Catch::Matchers::WithinAbs(0.25f, 1e-6f));
     CHECK(diffuse.channels == static_cast<u8>(m3::ColorChannelSelect::RGB));
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::Normal)].textureId == 2);
     const auto& mask = s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)];
