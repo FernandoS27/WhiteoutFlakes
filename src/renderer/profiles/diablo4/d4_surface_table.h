@@ -24,6 +24,10 @@ class D4ModelAdapter;
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+struct D4GameLightPrograms;
+struct D4GameMaterial;
+struct D4GameSkin;
+
 struct D4Surface {
     D4Family family = D4Family::NotDrawn;
     D4MaterialData data{};
@@ -37,6 +41,16 @@ struct D4Surface {
     std::string shader;
     /// A player piece's slot dye (P8.5); none draws with the actor's.
     std::optional<D4ActorAppearance> dye;
+    /// Route B's programs, and its pixel then vertex program's textures as
+    /// indices into GetTextures(); null when route A draws the surface.
+    std::shared_ptr<const D4GameMaterial> game;
+    std::vector<i32> gameTextures;
+    std::vector<i32> gameVsTextures;
+    /// The same for its depth pre-pass.
+    std::vector<i32> gameDepthTextures;
+    std::vector<i32> gameDepthVsTextures;
+    /// The geoset by the game's segments; null when a palette passes 128 bones.
+    std::shared_ptr<const D4GameSkin> gameSkin;
 };
 
 class D4SurfaceTable final : public core::ISurfaceTable {
@@ -73,11 +87,28 @@ public:
     void SetHeroLights(bool on) {
         heroLights_ = on;
     }
+    /// The bits route B's draws add to their stencil reference: 0x20 a hero,
+    /// 0x80 a monster, 0 anything else (D4_ROUTE_B_PLAN.md §10.1).
+    u8 ActorStencil() const {
+        return actorStencil_;
+    }
+    void SetActorStencil(u8 bits) {
+        actorStencil_ = bits;
+    }
+    /// Route B's light programs, the install's (P13); null when route B is off.
+    const std::shared_ptr<const D4GameLightPrograms>& GameLights() const {
+        return gameLights_;
+    }
+    void SetGameLights(std::shared_ptr<const D4GameLightPrograms> lights) {
+        gameLights_ = std::move(lights);
+    }
 
 private:
     std::vector<D4Surface> surfaces_;
     D4ActorAppearance appearance_ = D4ActorAppearance::Off();
     bool heroLights_ = false;
+    u8 actorStencil_ = 0;
+    std::shared_ptr<const D4GameLightPrograms> gameLights_;
 };
 
 /// @brief One surface per geoset of @p adapter, in geoset order.

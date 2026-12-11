@@ -111,6 +111,11 @@ inline constexpr BoolSetting kD3LazyAnimations = {{}, "settings.general.d3_lazy_
 inline constexpr BoolSetting kD3Bloom = {"D3Bloom", "settings.general.d3_bloom", "settings.general.d3_bloom.tip",
                                          &RenderSettings::D3BloomEnabled, &RenderSettings::SetD3BloomEnabled};
 
+// ---- Diablo IV page ----
+/// Its row is a two-choice combo of its own, not a checkbox.
+inline constexpr BoolSetting kD4RouteB = {"D4RouteB", "settings.general.d4_shading", "settings.general.d4_shading.tip",
+                                          &RenderSettings::D4RouteB, &RenderSettings::SetD4RouteB};
+
 // ---- Ambient occlusion ----
 inline constexpr BoolSetting kAoEnabled = {"AoEnabled", "settings.general.ao", nullptr, &RenderSettings::AoEnabled,
                                            &RenderSettings::SetAoEnabled};

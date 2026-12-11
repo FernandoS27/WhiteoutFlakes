@@ -21,13 +21,21 @@
 #include "whiteout/flakes/types.h"
 
 #include <map>
+#include <memory>
+#include <vector>
 
 namespace whiteout::flakes::renderer {
 class RenderService;
 }
+namespace whiteout::flakes::renderer::effects {
+struct D4WorldLight;
+}
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+class D4GameDisplay;
+class D4GameGBuffer;
+class D4GameLights;
 class D4SurfaceTable;
 
 /// @brief Pass 0's first blend target as the device takes it.
@@ -44,7 +52,7 @@ public:
     static constexpr u32 kLocalLights = 16;
     static constexpr u32 kLocalLightRows = 5;
 
-    explicit D4StandardShading(RenderService& rs) : rs_(rs) {}
+    explicit D4StandardShading(RenderService& rs);
     ~D4StandardShading() override;
 
     D4StandardShading(const D4StandardShading&) = delete;
@@ -61,6 +69,23 @@ public:
     /// @brief The key light's depth map, made on first ask; the pipeline's
     ///        D4 shadow pass draws the casters into it.
     gfx::TextureHandle ShadowMap();
+
+    /// @brief Route B's G-buffer, whose surfaces this model's colour passes
+    ///        leave alone.
+    D4GameGBuffer& Game() {
+        return *game_;
+    }
+    /// @brief Route B's lights over that G-buffer.
+    D4GameLights& GameLights() {
+        return *gameLights_;
+    }
+    /// @brief Route B's tone map.
+    D4GameDisplay& GameDisplay() {
+        return *gameDisplay_;
+    }
+    /// @brief The effects' lights a pass shades with: the first kLocalLights
+    ///        by actor and start order, each with a radius and a colour.
+    std::vector<effects::D4WorldLight> LocalLights() const;
 
     core::ShadingModelId Id() const override {
         return core::ShadingModelId::D4Standard;
@@ -176,6 +201,9 @@ private:
     gfx::BufferHandle materialCb_ = gfx::BufferHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
     bool passDrawsSurfaces_ = true;
+    std::unique_ptr<D4GameGBuffer> game_;
+    std::unique_ptr<D4GameLights> gameLights_;
+    std::unique_ptr<D4GameDisplay> gameDisplay_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

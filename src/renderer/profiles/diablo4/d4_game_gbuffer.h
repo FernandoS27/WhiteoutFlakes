@@ -1,0 +1,287 @@
+#pragma once
+
+// D4GameGBuffer — route B's G-buffer (D4_ROUTE_B_PLAN.md P12).
+//
+// The game's own programs (d4_game_programs.h) on D3D12's native registers,
+// into four targets and a depth-stencil at the game's formats and clears.
+// Fed as the game feeds them: the rows d4_game_constants.h fills, in the
+// camera's true view; a skinned geoset segment by segment on its palette
+// (D4GameSkin), anything else through a constant bone stream; each draw's
+// stencil reference its pass's plus the actor's bits. What it draws is
+// recorded, and route A leaves those surfaces. A surface one of whose
+// textures has not landed is route A's that frame.
+//
+// Elsewhere, and on every backend under "Flakes" shading (P22), our own exact
+// programs draw it (d4_retail_programs.h, D4_EXACT_SHADERS_PLAN.md P18), the
+// same rows packed in their three buffers; WDX_D4_MODULE=1 takes them first
+// under route B too, the check against the game's. It records what it drew
+// only where the game's lights or the module's frame (P21) can light it; else
+// the G-buffer shows in the channel views alone.
+
+#include "gfx/gfx.h"
+#include "whiteout/flakes/enums.h"
+#include "whiteout/flakes/types.h"
+
+#include <array>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <span>
+#include <tuple>
+#include <utility>
+
+namespace whiteout::flakes::renderer::render_detail {
+struct DrawItem;
+}
+namespace whiteout::flakes::renderer::bls {
+class BlsShaderCache;
+}
+
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+
+struct D4ActorAppearance;
+struct D4GameLightPrograms;
+struct D4GameMaterial;
+struct D4GameSkin;
+class D4RetailPrograms;
+
+class D4GameGBuffer {
+public:
+    static constexpr u32 kTargets = 4;
+    /// The targets' formats, RT0..RT3: velocity, view normal, roughness /
+    /// metal / AO, albedo (§10.1).
+    static constexpr std::array<gfx::Format, kTargets> kFormats = {
+        gfx::Format::B8G8R8A8_UNORM, gfx::Format::R10G10B10A2_UNORM, gfx::Format::B8G8R8A8_UNORM,
+        gfx::Format::B8G8R8A8_UNORM_SRGB};
+    static constexpr gfx::Format kDepthFormat = gfx::Format::D24_UNORM_S8_UINT;
+
+    /// What a frame gives the pass besides the device.
+    struct Frame {
+        i32 width = 0;
+        i32 height = 0;
+        /// Row vectors; the view right-handed, the projection's depth 0 to 1.
+        Matrix44f view = Matrix44f::identity();
+        Matrix44f projection = Matrix44f::identity();
+        /// Slot 151's value: what the tone map multiplies by.
+        f32 exposure = 1.0f;
+        u32 anisotropy = 1;
+        /// The scene's clock in seconds, which the game's animations run on.
+        f32 time = 0.0f;
+    };
+    /// One surface's draw, its textures resolved.
+    struct Surface {
+        const D4GameMaterial* game = nullptr;
+        /// By t-register, a texture SNO's handle; Invalid reads zero. The
+        /// pixel program's, then the vertex program's (the module's alone).
+        std::span<const gfx::TextureHandle> textures;
+        std::span<const gfx::TextureHandle> vsTextures;
+        /// The same for its depth pre-pass (D4GameMaterial::depthPass).
+        std::span<const gfx::TextureHandle> depthTextures;
+        std::span<const gfx::TextureHandle> depthVsTextures;
+        const D4ActorAppearance* look = nullptr;
+        u8 actorStencil = 0;
+        bool mirrored = false;
+        Matrix44f world = Matrix44f::identity();
+        /// The adapter's baked record (60 bytes) and its R32 indices.
+        gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
+        gfx::BufferHandle ib = gfx::BufferHandle::Invalid;
+        u32 indexCount = 0;
+        /// The record's length: the module's rigid bone stream runs as long.
+        u32 vertexCount = 0;
+        /// Skinned: the geoset's segments and each node's skinning matrix.
+        /// Null draws it whole through the constant bone stream.
+        std::shared_ptr<const D4GameSkin> skin;
+        const Matrix44f* offsets = nullptr;
+        i32 nodeCount = 0;
+        /// The geoset whose D4GameSkin::meshUvs its vertex program reads.
+        std::shared_ptr<const D4GameSkin> meshUvs;
+        /// The geoset whose D4GameSkin::tree and wind a SpeedTree program reads.
+        std::shared_ptr<const D4GameSkin> tree;
+    };
+
+    /// @param device the device, asked at each use: it can come and go.
+    /// @param cache the shader cache the module's bundles come from.
+    D4GameGBuffer(std::function<gfx::IGFXDevice*()> device, std::function<bls::BlsShaderCache*()> cache);
+    ~D4GameGBuffer();
+    D4GameGBuffer(const D4GameGBuffer&) = delete;
+    D4GameGBuffer& operator=(const D4GameGBuffer&) = delete;
+
+    /// @brief Whether the pass can draw: the device runs native programs
+    ///        (D3D12), or the module's bundles are staged for it.
+    bool Available();
+    /// @brief Whether the device runs the game's own programs, and so its lights.
+    bool Native() const;
+    /// @brief Whether the frame (D4GameLights, D4GameDisplay) runs through the
+    ///        module's slots: where the module draws first and every frame slot
+    ///        is built for the backend.
+    bool ModuleFrame();
+    /// @brief Whether the pass's lights can run: the game's or the module's.
+    bool CanLight() {
+        return GamePrograms() || ModuleFrame();
+    }
+    D4RetailPrograms& Module() {
+        return *module_;
+    }
+    /// @brief Who may draw, from the settings, before a frame's pass: the
+    ///        game's programs where the device runs them (route B), the module
+    ///        (on by default), both, or neither.
+    void SetSources(bool gamePrograms, bool module) {
+        gamePrograms_ = gamePrograms;
+        moduleOn_ = module;
+    }
+    /// @brief Draw through the module first under route B too, the game's
+    ///        programs taking what it lacks: WDX_D4_MODULE's switch.
+    void SetPreferModule(bool prefer) {
+        preferModule_ = prefer;
+    }
+    /// @brief Destroy every GPU object while the device is alive.
+    void ReleaseGpu();
+
+    /// @brief Open the pass: the targets (re)made at the frame's size and
+    ///        cleared, its rows written.
+    bool Begin(const Frame& frame);
+    /// @brief Draw a viewer surface when route B can, recording it; false
+    ///        leaves it to route A.
+    bool Draw(const render_detail::DrawItem& item);
+    /// @brief Draw @p s; false when its program cannot run, and why in @p why
+    ///        when that lasts.
+    bool DrawSurface(const Surface& s, const char** why = nullptr);
+    void End();
+
+    /// @brief Forget what the last frame drew, at each frame's start.
+    void ForgetFrame() {
+        drawn_.clear();
+    }
+    /// @brief Whether this frame's pass drew geoset @p geoIdx of actor @p handle.
+    bool Drew(u32 handle, i32 geoIdx) const {
+        return drawn_.count({handle, geoIdx}) > 0;
+    }
+
+    gfx::TextureHandle Target(u32 i) const {
+        return i < kTargets ? targets_[i] : gfx::TextureHandle::Invalid;
+    }
+    gfx::TextureHandle DepthStencil() const {
+        return depth_;
+    }
+    /// The last Begin's frame.
+    const Frame& CurrentFrame() const {
+        return frame_;
+    }
+    /// The light programs of a model the pass drew, the install's; null
+    /// before one.
+    const std::shared_ptr<const D4GameLightPrograms>& LightPrograms() const {
+        return lights_;
+    }
+
+    /// @brief Paint the pixels route B drew with @p view's channel over
+    ///        @p color, in a pass of its own that keeps its contents; a pixel
+    ///        route A drew nearer in @p sceneDepth keeps route A's. @p cameraView
+    ///        turns the stored view normal back into the world's. False for a
+    ///        view without a G-buffer channel.
+    bool DrawView(DebugView view, gfx::TextureHandle color, gfx::Format colorFormat,
+                  gfx::TextureHandle sceneDepth, const Matrix44f& cameraView);
+
+private:
+    struct Pipeline {
+        gfx::ShaderHandle vs = gfx::ShaderHandle::Invalid;
+        gfx::ShaderHandle ps = gfx::ShaderHandle::Invalid;
+        gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
+    };
+    struct BoneStream {
+        std::weak_ptr<const D4GameSkin> skin;
+        gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
+    };
+    /// Each tree's wind as it steps, and the random stream they share.
+    struct TreeWinds;
+
+    bool Init();
+    /// The game's programs draw: route B on a device that runs them.
+    bool GamePrograms() const {
+        return gamePrograms_ && Native();
+    }
+    /// The module draws before the game's programs, or alone.
+    bool ModuleFirst() const {
+        return moduleOn_ && (!GamePrograms() || preferModule_);
+    }
+    /// (shader SNO, permutation, mirrored winding) -> its pipeline, made on
+    /// first use.
+    gfx::PipelineHandle PipelineFor(const D4GameMaterial& m, bool mirrored);
+    /// The same for the module's slots, whose shaders the bundles own; the
+    /// vertex slot's kD4Retail* flags say which streams it reads.
+    gfx::PipelineHandle ModulePipelineFor(const D4GameMaterial& m, gfx::ShaderHandle vs, gfx::ShaderHandle ps,
+                                          u8 vsFlags, bool mirrored);
+    void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored) const;
+    bool DrawNative(const Surface& s, const char** why);
+    /// False with @p why for a slot the module lacks, and @p miss set.
+    bool DrawModule(const Surface& s, const char** why, bool* miss);
+    /// A surface whose pass 0 draws only where a depth pre-pass did: that pass,
+    /// then the surface, both through the module.
+    bool DrawAfterDepthPass(const Surface& s, const char** why);
+    gfx::SamplerHandle SamplerFor(i32 engineId);
+    gfx::BufferHandle BonesFor(const std::shared_ptr<const D4GameSkin>& skin);
+    gfx::BufferHandle MeshUvsFor(const std::shared_ptr<const D4GameSkin>& geoset);
+    gfx::BufferHandle TreeFor(const std::shared_ptr<const D4GameSkin>& geoset);
+    /// One vertex's rigid bones per vertex, for a backend whose stride is the pipeline's.
+    gfx::BufferHandle RigidStream(u32 vertices);
+    void MakeTargets(i32 width, i32 height);
+    void DestroyTargets();
+
+    std::function<gfx::IGFXDevice*()> device_;
+    std::unique_ptr<D4RetailPrograms> module_;
+    bool gamePrograms_ = true;
+    bool moduleOn_ = true;
+    bool preferModule_ = false;
+    bool initTried_ = false;
+    std::array<gfx::TextureHandle, kTargets> targets_{};
+    gfx::TextureHandle depth_ = gfx::TextureHandle::Invalid;
+    i32 width_ = 0;
+    i32 height_ = 0;
+    Frame frame_;
+    /// The last pass's clock, for the step; negative before the first.
+    f32 lastTime_ = -1.0f;
+    /// b0 once a pass; b1, b2, b3, b5 and b8 once a draw.
+    gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbCommon_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbAppearance_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbActor_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbBones_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbMatTex_ = gfx::BufferHandle::Invalid;
+    /// Every palette entry the identity, for what draws unskinned.
+    gfx::BufferHandle identityBones_ = gfx::BufferHandle::Invalid;
+    /// One vertex's bones, read at stride 0: index 0 at full weight.
+    gfx::BufferHandle rigidBones_ = gfx::BufferHandle::Invalid;
+    /// The module's b1 and b2 (D4ModuleDrawCb, D4ModulePoseCb); its b0 is cbStatic_.
+    gfx::BufferHandle cbDraw_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbPose_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle identityPose_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle rigidStream_ = gfx::BufferHandle::Invalid;
+    u32 rigidVertices_ = 0;
+    gfx::TextureHandle exposure_ = gfx::TextureHandle::Invalid;
+    f32 exposureValue_ = -1.0f;
+    gfx::TextureHandle blueNoise_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle pigment_ = gfx::TextureHandle::Invalid;
+    /// What a texture register with nothing shipped reads: zero.
+    gfx::TextureHandle zero_ = gfx::TextureHandle::Invalid;
+    std::map<std::tuple<i32, u32, bool>, Pipeline> pipelines_;
+    /// (shader SNO, pass, permutation, mirrored winding).
+    std::map<std::tuple<i32, u32, u32, bool>, gfx::PipelineHandle> modulePipelines_;
+    std::map<i32, gfx::SamplerHandle> samplers_;
+    u32 samplerAnisotropy_ = 0;
+    std::map<const D4GameSkin*, BoneStream> bones_;
+    std::map<const D4GameSkin*, BoneStream> meshUvs_;
+    std::map<const D4GameSkin*, BoneStream> trees_;
+    std::unique_ptr<TreeWinds> winds_;
+    std::set<std::pair<u32, i32>> drawn_;
+    /// The surfaces whose lasting refusal was logged.
+    std::set<const void*> refused_;
+    std::shared_ptr<const D4GameLightPrograms> lights_;
+    bool open_ = false;
+    // The debug view's full-screen pass.
+    gfx::ShaderHandle viewVs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle viewPs_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle viewCb_ = gfx::BufferHandle::Invalid;
+    std::map<gfx::Format, gfx::PipelineHandle> viewPsos_;
+};
+
+} // namespace whiteout::flakes::renderer::profiles::diablo4

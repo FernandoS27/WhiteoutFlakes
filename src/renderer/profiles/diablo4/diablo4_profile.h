@@ -47,6 +47,9 @@ public:
                            0,
                            0,
                            TargetBit(TargetSlot::ShadowMap)});
+        // Its own targets, which no other pass reads yet (P13 lights them).
+        passes_.push_back(
+            {PassSlot::D4GameGBuffer, [this] { return settings_.D4RouteB() || settings_.D4Module(); }, 0, 0, 0});
         passes_.push_back({PassSlot::GBuffer,
                            nullptr,
                            0,

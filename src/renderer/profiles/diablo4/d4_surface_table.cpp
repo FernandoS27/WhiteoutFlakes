@@ -27,6 +27,12 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
                 s.blend = core::BlendClass::Transparent;
             else if (s.data.family.y >= 0.0f)
                 s.blend = core::BlendClass::AlphaKey;
+            s.game = m->game;
+            s.gameTextures = m->gameTextures;
+            s.gameVsTextures = m->gameVsTextures;
+            s.gameDepthTextures = m->gameDepthTextures;
+            s.gameDepthVsTextures = m->gameDepthVsTextures;
+            s.gameSkin = adapter.GameSkin(g);
         }
         if (const sno::d4::Dye* dye = adapter.DyeOf(g))
             s.dye = D4ActorAppearance::FromDye(*dye);
@@ -36,8 +42,12 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
     // hero lights, and monsters (0x80) with weather's monster lights, which
     // weather_default leaves at zero. A player, an item as worn and a part
     // opened alone (a player's) take the hero's [inferred: who is marked].
-    constexpr i32 kItem = 8;
-    table->SetHeroLights(adapter.PlayerClass() >= 0 || adapter.ActorType() == kItem || adapter.ActorType() < 0);
+    constexpr i32 kMonster = 1, kItem = 8;
+    const bool hero = adapter.PlayerClass() >= 0 || adapter.ActorType() == kItem || adapter.ActorType() < 0;
+    table->SetHeroLights(hero);
+    // Route B marks the same pixels [inferred: eType 1 is what stencil_actor calls a monster].
+    table->SetActorStencil(hero ? 0x20 : adapter.ActorType() == kMonster ? 0x80 : 0);
+    table->SetGameLights(adapter.GameLights());
     return table;
 }
 

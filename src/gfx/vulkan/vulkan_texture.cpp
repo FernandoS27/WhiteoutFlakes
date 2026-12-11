@@ -45,9 +45,10 @@ SubresLayout ComputeSubresLayout(Format fmt, u32 width, u32 height) {
 
 // Stage initialPixels through the transfer queue: Undefined →
 // TransferDst → copy → ShaderReadOnly. Graphics waits on the
-// transfer timeline at submit time.
+// transfer timeline at submit time. A volume's (@p depth > 1) mips hold
+// their depth slices, slice after slice.
 bool UploadTexturePixels(VulkanDeviceState& state, VkImage image, const TextureDesc& desc,
-                         vk::ImageAspectFlags aspect, const void* initialPixels) {
+                         vk::ImageAspectFlags aspect, const void* initialPixels, u32 depth = 1) {
     const u32 mipLevels = std::max(1u, static_cast<u32>(desc.mipLevels));
     const u32 layers = std::max(1u, static_cast<u32>(desc.arraySize));
 
@@ -55,6 +56,7 @@ bool UploadTexturePixels(VulkanDeviceState& state, VkImage image, const TextureD
         u64 stagingOffset;
         u32 width;
         u32 height;
+        u32 depth;
         u64 sizeBytes;
     };
     std::vector<Subres> subs;
@@ -63,12 +65,14 @@ bool UploadTexturePixels(VulkanDeviceState& state, VkImage image, const TextureD
     for (u32 layer = 0; layer < layers; ++layer) {
         u32 w = desc.width;
         u32 h = desc.height;
+        u32 d = depth;
         for (u32 mip = 0; mip < mipLevels; ++mip) {
             const auto L = ComputeSubresLayout(desc.format, w, h);
-            subs.push_back({totalBytes, w, h, L.sliceSizeBytes});
-            totalBytes += L.sliceSizeBytes;
+            subs.push_back({totalBytes, w, h, d, L.sliceSizeBytes * d});
+            totalBytes += L.sliceSizeBytes * d;
             w = std::max(1u, w / 2);
             h = std::max(1u, h / 2);
+            d = std::max(1u, d / 2);
         }
     }
     if (totalBytes == 0)
@@ -117,7 +121,7 @@ bool UploadTexturePixels(VulkanDeviceState& state, VkImage image, const TextureD
                         .bufferOffset = sub.stagingOffset,
                         .imageSubresource = {aspect, mip, layer, 1},
                         .imageOffset = {0, 0, 0},
-                        .imageExtent = {sub.width, sub.height, 1},
+                        .imageExtent = {sub.width, sub.height, sub.depth},
                     });
                 }
             }
@@ -258,6 +262,84 @@ TextureHandle VulkanDevice::CreateTexture(const TextureDesc& desc, const void* i
     return static_cast<TextureHandle>(slot);
 }
 
+TextureHandle VulkanDevice::CreateVolumeTexture(const VolumeTextureDesc& desc, const void* initial) {
+    auto& state = *state_;
+    const vk::Format fmt = ToVkFormat(desc.format);
+    // A storage volume is the native D3D12 programs' alone.
+    if (fmt == vk::Format::eUndefined || desc.width <= 0 || desc.height <= 0 || desc.depth <= 0 ||
+        desc.storage)
+        return TextureHandle::Invalid;
+    const u32 mips = static_cast<u32>(std::max(1, desc.mipLevels));
+
+    VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ici.imageType = VK_IMAGE_TYPE_3D;
+    ici.format = static_cast<VkFormat>(fmt);
+    ici.extent = {static_cast<u32>(desc.width), static_cast<u32>(desc.height),
+                  static_cast<u32>(desc.depth)};
+    ici.mipLevels = mips;
+    ici.arrayLayers = 1;
+    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (desc.renderTarget) {
+        // A pass draws one depth slice through a 2D view of it.
+        ici.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        ici.flags = VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
+    }
+    // Sampled, so CONCURRENT where uploads take the transfer queue, as CreateTexture's.
+    const u32 sharedFamilies[2] = {state.queueFamily, state.transferQueueFamily};
+    if (state.hasAsyncTransfer) {
+        ici.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        ici.queueFamilyIndexCount = 2;
+        ici.pQueueFamilyIndices = sharedFamilies;
+    } else {
+        ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    }
+
+    VmaAllocationCreateInfo aci{};
+    aci.usage = VMA_MEMORY_USAGE_AUTO;
+    TextureEntry texture{};
+    if (vmaCreateImage(state.allocator, &ici, &aci, &texture.image, &texture.allocation, nullptr) !=
+        VK_SUCCESS)
+        return TextureHandle::Invalid;
+
+    auto viewR = state.device.createImageView({
+        .image = vk::Image(texture.image),
+        .viewType = vk::ImageViewType::e3D,
+        .format = fmt,
+        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, mips, 0, 1},
+    });
+    if (viewR.result != vk::Result::eSuccess) {
+        vmaDestroyImage(state.allocator, texture.image, texture.allocation);
+        return TextureHandle::Invalid;
+    }
+    texture.ownedView = std::move(viewR.value);
+    texture.view = *texture.ownedView;
+    texture.format = fmt;
+    texture.currentLayout = vk::ImageLayout::eUndefined;
+    texture.width = desc.width;
+    texture.height = desc.height;
+    texture.depth = static_cast<u32>(desc.depth);
+    texture.mipLevels = mips;
+    texture.colorAttachment = desc.renderTarget;
+    texture.viewType = vk::ImageViewType::e3D;
+
+    if (initial) {
+        const TextureDesc upload{.width = desc.width, .height = desc.height,
+                                 .mipLevels = static_cast<i32>(mips), .format = desc.format};
+        if (!UploadTexturePixels(state, texture.image, upload, texture.aspect, initial,
+                                 texture.depth)) {
+            vmaDestroyImage(state.allocator, texture.image, texture.allocation);
+            return TextureHandle::Invalid;
+        }
+        texture.currentLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    }
+    const u64 slot = state.textures.Insert(std::move(texture));
+    if (!initial)
+        state.pendingSrvTransitions.push_back(slot);
+    return static_cast<TextureHandle>(slot);
+}
+
 namespace {
 
 TextureHandle CreateRenderTargetImage(VulkanDeviceState& state, i32 w, i32 h, vk::Format fmt,
@@ -369,7 +451,7 @@ VkImageView DepthSliceView(VulkanDeviceState& state, TextureEntry& texture, u32 
 
 VkImageView SubresourceView(VulkanDeviceState& state, TextureEntry& texture, u32 mip, u32 layer) {
     if (!texture.image || !texture.ownsImage || !texture.colorAttachment ||
-        mip >= texture.mipLevels || layer >= texture.arrayLayers)
+        mip >= texture.mipLevels || layer >= std::max(texture.arrayLayers, texture.depth))
         return VK_NULL_HANDLE;
     const u32 index = layer * texture.mipLevels + mip;
     while (texture.subresourceViews.size() <= index)

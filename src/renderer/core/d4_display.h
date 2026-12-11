@@ -14,6 +14,7 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::renderer::core {
@@ -34,6 +35,14 @@ const std::vector<u16>& D4Clut();
 /// The display colour (linear) for exposed scene colour @p x (scene times
 /// exposure), as the display map writes it before the sRGB encode.
 void D4Display(const f32 x[3], f32 out[3]);
+
+/// The table as the game builds it from @p identity, `postfx_identity_lut`'s
+/// texels (64³ RGBA half floats, x fastest), which D4Clut's curve approximates
+/// within 0.5%; empty when @p identity is short.
+std::vector<u16> D4BuildClut(std::span<const u16> identity);
+
+/// D4Display through @p table.
+void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3]);
 
 /// The exposed scene colour D4Display maps onto display colour @p d. Past
 /// the shoulder's ceiling nothing maps, and the colour is held under it.

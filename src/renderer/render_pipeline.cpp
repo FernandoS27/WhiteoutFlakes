@@ -47,6 +47,11 @@
 #include "renderer/profiles/diablo2r/diablo2r_profile.h"
 #endif
 #if WDX_ENABLE_D4
+#include "renderer/effects/d4_effect_light.h"
+#include "renderer/profiles/diablo4/d4_game_display.h"
+#include "renderer/profiles/diablo4/d4_game_gbuffer.h"
+#include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_standard_shading.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
 #endif
 #include "renderer/profiles/wc3/wc3_shading.h"
@@ -3276,6 +3281,43 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->frameD4Shadow_ = frame;
         impl_->frameD4ShadowOn_ = true;
     };
+    // Route B's G-buffer, before route A's pass, which then leaves its surfaces;
+    // then its lights (P13), with route A's rig, sun map and effect lights: the
+    // game's programs on D3D12, else our own (P21).
+    bool d4GameDrawn = false;
+    bool d4GameLit = false;
+    auto runD4GameGBuffer = [&] {
+        auto* d4 = impl_->d4Shading_.get();
+        if (d4)
+            d4->Game().SetSources(rs_.Settings().D4RouteB(), rs_.Settings().D4Module());
+        // Where nothing can light the targets, only a channel view shows them.
+        if (d4 && !d4->Game().CanLight() && core::KindOf(dbg.view) != core::DebugViewKind::Channel)
+            return;
+        WDX_CPU_ZONE("D4GameGBuffer");
+        WDX_GPU_ZONE(cmd, "D4GameGBuffer");
+        d4GameDrawn = RenderD4GameGBuffer(target.width, target.height);
+        if (!d4GameDrawn || !d4->Game().CanLight() || !d4->Game().LightPrograms())
+            return;
+        WDX_GPU_ZONE(cmd, "D4GameLights");
+        const Camera& camera = FrameCamera();
+        const KeyShadowCascade shadow = FrameKeyShadow();
+        const std::vector<effects::D4WorldLight> locals = d4->LocalLights();
+        profiles::diablo4::D4GameLights::Frame frame;
+        frame.rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+        frame.shadowMap = shadow.map;
+        frame.worldToShadow = shadow.worldToShadow;
+        frame.shadowHalfExtent = shadow.halfExtent;
+        frame.shadowResolution = profiles::diablo4::D4StandardShading::kShadowResolution;
+        frame.locals = locals;
+        d4GameLit = d4->GameLights().Draw(d4->Game(), *d4->Game().LightPrograms(), frame,
+                                          d4->Game().ModuleFrame() ? &d4->Game().Module() : nullptr);
+    };
+    // A channel view paints route B's pixels from its targets.
+    auto runD4GameView = [&] {
+        if (d4GameDrawn && core::KindOf(dbg.view) == core::DebugViewKind::Channel)
+            impl_->d4Shading_->Game().DrawView(dbg.view, sceneTarget, SceneTargetFormat(), target.depth,
+                                               FrameCamera().GetViewMatrix());
+    };
 #endif
 
     auto passOn = [&](core::PassSlot slot) {
@@ -3711,6 +3753,19 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         MeshOverlay().CompositeFaces(cmd, target.faceColor, sceneLayout);
     }
 
+#if WDX_ENABLE_D4
+    if (d4GameLit) {
+        WDX_GPU_ZONE(cmd, "D4GameComposite");
+        profiles::diablo4::D4GameLights::SceneTarget layout;
+        gfx::Format extra[3] = {};
+        layout.color = SceneTargetFormat();
+        layout.extraCount = SceneExtraRtvFormats(extra);
+        layout.extra[0] = extra[0];
+        layout.extra[1] = extra[1];
+        layout.depth = impl_->depthStencilFormat_;
+        impl_->d4Shading_->GameLights().Composite(impl_->d4Shading_->Game(), layout, proj);
+    }
+#endif
     {
         WDX_CPU_ZONE("GeosetsOpaque");
         WDX_GPU_ZONE(cmd, "GeosetsOpaque");
@@ -4327,6 +4382,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
 #if WDX_ENABLE_D4
     impl_->frameD4ShadowOn_ = false;
+    if (impl_->d4Shading_)
+        impl_->d4Shading_->Game().ForgetFrame();
 #endif
     // A mirror's view is the scene and what lays it: the game's Reflection pass
     // keeps no local lights, distortion or fog, and its view no post.
@@ -4391,7 +4448,15 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         case core::PassSlot::OpaqueColor:
         case core::PassSlot::GBuffer:
             runScenePass();
+#if WDX_ENABLE_D4
+            runD4GameView();
+#endif
             break;
+#if WDX_ENABLE_D4
+        case core::PassSlot::D4GameGBuffer:
+            runD4GameGBuffer();
+            break;
+#endif
         case core::PassSlot::TransparentScene:
             // Submitted inside the scene block. Listed in the profile because
             // it is a real pass a surface opts into; not dispatched here
@@ -4595,9 +4660,23 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                                          : kSdSceneFormat);
     if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
         dstFormat = StripSrgb(dstFormat);
+#if WDX_ENABLE_D4
+    // Route B's tone map (P14): the game's display map, or ours, in place of
+    // d4_tonemap.slang.
+    auto* d4 = impl_->d4Shading_.get();
+    const auto* d4Programs = d4 ? d4->Game().LightPrograms().get() : nullptr;
+    const bool d4RouteB = !copyOnly && d4Programs &&
+                          (rs_.Settings().D4RouteB() || rs_.Settings().D4Module()) && d4->Game().CanLight() &&
+                          ActiveProfile().Tonemap() == core::TonemapRule::D4 &&
+                          d4->GameDisplay().Map(*d4Programs, target.hdrColor, target.width, target.height,
+                                                FrameDisplayCurve().exposure,
+                                                d4->Game().ModuleFrame() ? &d4->Game().Module() : nullptr);
+#else
+    constexpr bool d4RouteB = false;
+#endif
     const gfx::PipelineHandle profilePso =
-        copyOnly ? gfx::PipelineHandle::Invalid : ProfileTonemapPso(dstFormat);
-    if (profilePso == gfx::PipelineHandle::Invalid &&
+        copyOnly || d4RouteB ? gfx::PipelineHandle::Invalid : ProfileTonemapPso(dstFormat);
+    if (!d4RouteB && profilePso == gfx::PipelineHandle::Invalid &&
         (!impl_->blsSpriteVs_ || !impl_->blsTonemapPs_ ||
          impl_->blsSpriteVs_->permuteHandles.empty() ||
          impl_->blsTonemapPs_->permuteHandles.empty()))
@@ -4656,7 +4735,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             return;
         psoCache.emplace_back(dstFormat, pso);
     }
-    if (pso == gfx::PipelineHandle::Invalid) {
+    if (pso == gfx::PipelineHandle::Invalid && !d4RouteB) {
         const gfx::InputElement spriteInput[] = {
             {"ATTR", 0, gfx::Format::R32G32B32_FLOAT, 0},
             {"ATTR", 3, gfx::Format::R32G32_FLOAT, 12},
@@ -4692,8 +4771,13 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
         }
     }
 
-    cmd->BindPipeline(pso);
-    if (profilePso != gfx::PipelineHandle::Invalid) {
+    if (!d4RouteB)
+        cmd->BindPipeline(pso);
+    if (d4RouteB) {
+#if WDX_ENABLE_D4
+        d4->GameDisplay().Present(dstFormat, StripSrgb(dstFormat) != dstFormat);
+#endif
+    } else if (profilePso != gfx::PipelineHandle::Invalid) {
         const core::DisplayCurve curve = FrameDisplayCurve();
         const bool d4 = curve.kind == core::DisplayCurve::Kind::D4;
         if (void* mapped = impl_->gfx_->MapBuffer(impl_->profileTonemapCb_)) {
@@ -5362,6 +5446,44 @@ bool RenderPipeline::RenderKeyShadowCasters(core::ShadingModelId model, u32 shad
     traceCtx = {};
     cmd->EndRenderPass();
     return true;
+}
+
+bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
+#if WDX_ENABLE_D4
+    auto* d4 = impl_->d4Shading_.get();
+    shading::IShadingModel& active = ActiveShadingModel();
+    if (!d4 || !d4->Game().Available() || !active.IsAvailable() || rs_.Scene().Actors().All().empty())
+        return false;
+    // The camera's true view, right-handed, which RT1's normal encode needs
+    // (D4_ROUTE_B_PLAN.md §10.1).
+    const Camera& camera = FrameCamera();
+    const f32 aspect = height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f;
+    // Slot 151 holds what the tone map multiplies by, which route A divides
+    // its emission by too [inferred: P14 fixes it as 2^EV / 8].
+    profiles::diablo4::D4GameGBuffer::Frame frame{.width = width,
+                                                  .height = height,
+                                                  .view = camera.GetViewMatrix(),
+                                                  .projection = camera.ProjectionRH(aspect),
+                                                  .exposure = FrameDisplayCurve().exposure,
+                                                  .anisotropy = rs_.Settings().TextureAnisotropy(),
+                                                  .time = rs_.Scene().GetAnimationTime() * 0.001f};
+    if (!d4->Game().Begin(frame))
+        return false;
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camera.GetSource(), active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), camera, m2Camera), render_detail::DrawCull::View);
+    for (const render_detail::DrawItem& item : collected.lists.opaque)
+        if (item.key.model == core::ShadingModelId::D4Standard)
+            d4->Game().Draw(item);
+    d4->Game().End();
+    return true;
+#else
+    (void)width;
+    (void)height;
+    return false;
+#endif
 }
 
 bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,

@@ -162,10 +162,17 @@ using D4SolidFn = std::function<std::optional<Vector4f>(i32 texture)>;
 ///        there are bindings: a texture of one colour then reads as that
 ///        constant. In 3.3.0, 32 actor materials need 17 textures, and every
 ///        one fits once its solid ones are (most bind `solid_black`).
+///        @p depthPass: pass 1, when @p pass draws at its depth
+///        (D4DrawsAtPrePassDepth); the cut is then pass 1's.
 D4MaterialBlock BuildD4MaterialBlock(D4Family family, const sno::d4::Material& material,
                                      const sno::d4::ShaderPass& pass, const sno::d4::ShaderPerm* perm,
                                      const Vector3f& boundsMin, const Vector3f& boundsMax,
-                                     const D4SolidFn& solid = {});
+                                     const D4SolidFn& solid = {},
+                                     const sno::d4::ShaderPass* depthPass = nullptr);
+
+/// @brief Whether @p pass draws at the depth a pre-pass wrote: it tests EQUAL
+///        and writes none (SpeedTree 8's leaves, whose pass 1 is the pre-pass).
+bool D4DrawsAtPrePassDepth(const sno::d4::ShaderPass& pass);
 
 /// @brief The particle filter closest to @p blend, for a particle drawn
 ///        through the shared billboard program.

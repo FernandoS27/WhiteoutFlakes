@@ -10,6 +10,8 @@
 
 namespace whiteout::flakes::gfx {
 
+class INativeDxilDevice;
+class INativeDxilCommands;
 enum class BufferHandle : u64 { Invalid = 0 };
 enum class TextureHandle : u64 { Invalid = 0 };
 enum class ShaderHandle : u64 { Invalid = 0 };
@@ -161,6 +163,11 @@ public:
     virtual void DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex = 0,
                                       i32 baseVertex = 0, u32 firstInstance = 0) = 0;
     virtual void Dispatch(u32 gx, u32 gy, u32 gz) = 0;
+
+    /// @brief The native programs' registers (gfx/gfx_native.h); null but on D3D12.
+    virtual INativeDxilCommands* NativeDxil() {
+        return nullptr;
+    }
 };
 
 class IGFXDevice {
@@ -170,6 +177,12 @@ public:
     virtual BufferHandle CreateBuffer(const BufferDesc&, const void* initial = nullptr) = 0;
     virtual TextureHandle CreateTexture(const TextureDesc&,
                                         const void* initialPixels = nullptr) = 0;
+    // A 3D texture; `initial` holds every mip, each slice after slice, rows
+    // packed. Invalid where the backend has none.
+    virtual TextureHandle CreateVolumeTexture(const VolumeTextureDesc&, const void* initial) {
+        (void)initial;
+        return TextureHandle::Invalid;
+    }
     virtual ShaderHandle CreateShader(ShaderStage, const void* bytecode, usize size) = 0;
     virtual PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc&) = 0;
     virtual PipelineHandle CreateComputePipeline(const ComputePipelineDesc&) = 0;
@@ -278,6 +291,12 @@ public:
     virtual const char* GetDeviceName() const = 0;
 
     virtual Format PreferredDepthStencilFormat() const = 0;
+
+    /// @brief Programs run on their own registers (gfx/gfx_native.h); null but
+    ///        on D3D12.
+    virtual INativeDxilDevice* NativeDxil() {
+        return nullptr;
+    }
 
     /// @brief Live GPU bytes currently allocated by this device, summed over
     ///        every CreateTexture / CreateBuffer that hasn't yet been

@@ -145,6 +145,22 @@ constexpr std::array kOptions = {
         ROW_FLAG(listClips)},
     Option{"--show-collisions", "", "", Group::Viewer, "", "force the collision-shape overlay on",
         ROW_FLAG(showCollisions)},
+    Option{"--d4-route", "", "s", Group::Viewer, "a|b",
+        "Diablo IV shading: Flakes' shaders (a) or the game's programs on D3D12 (b)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "a" && v[0] != "b")
+                return Usage("--d4-route", "expected a or b, got '" + v[0] + "'");
+            o.d4RouteB = v[0] == "b";
+            return Status{};
+        }},
+    Option{"--d4-module", "", "s", Group::Viewer, "on|off",
+        "Diablo IV's exact shaders under Flakes shading; off draws route A alone, for an A/B run",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "on" && v[0] != "off")
+                return Usage("--d4-module", "expected on or off, got '" + v[0] + "'");
+            o.d4Module = v[0] == "on";
+            return Status{};
+        }},
     Option{"--ui-shot", "", "s", Group::Viewer, "<out.png>",
         "render the UI to a PNG in a hidden window and exit", ROW_PATH(uiShot.out)},
     Option{"--ui-shot-panel", "", "s", Group::Viewer, "<panel>",

@@ -9,6 +9,8 @@
 #include "renderer/effects/d4_effect_light.h"
 #include "renderer/particle/d4/d4_rope.h"
 #include "renderer/particle/d4/d4_trail.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/profiles/diablo4/d4_tree_wind.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/sno/d4/actor.h>
@@ -240,6 +242,10 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         adapter->BuildEffects(game, *actor, cache.Provider(), what);
     } else if (group == sno::SnoGroup::Animation)
         adapter->animation_ = D4Animation::ForClip(game, entry.snoId, skeleton);
+    if (cache.GamePrograms()) {
+        adapter->BuildGamePrograms(game, what);
+        adapter->gameLights_ = cache.GameLights();
+    }
     return adapter;
 }
 
@@ -673,10 +679,145 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
         const auto decoded = bundle ? D4DecodeTexture(*bundle) : std::nullopt;
         return decoded ? d4p::D4SolidColor(*decoded) : std::nullopt;
     };
+    const d4::ShaderPass* depth =
+        d4p::D4DrawsAtPrePassDepth(pass) && shader->passes.size() > 1 ? &shader->passes[1] : nullptr;
     entry.block = d4p::BuildD4MaterialBlock(family, *entry.material, pass,
-                                            pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid);
+                                            pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid,
+                                            depth);
     for (u32 b = 0; b < d4p::kD4Bindings; ++b)
         entry.textures[b] = TextureFor(game, entry.block.textures[b]);
+}
+
+void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, const std::string& what) {
+    namespace d4p = renderer::profiles::diablo4;
+    const d4::Aabb& box = appearance_->bounds;
+    const Vector3f lo{box.center.x - box.extent.x, box.center.y - box.extent.y, box.center.z - box.extent.z};
+    const Vector3f hi{box.center.x + box.extent.x, box.center.y + box.extent.y, box.center.z + box.extent.z};
+    // Only what a geoset draws: particles, trails and ropes keep their own paths.
+    std::vector<bool> drawn(materials_.size());
+    for (const Geoset& g : geosets_)
+        if (g.material >= 0 && static_cast<usize>(g.material) < drawn.size())
+            drawn[static_cast<usize>(g.material)] = true;
+    for (usize m = 0; m < materials_.size(); ++m) {
+        MaterialEntry& entry = materials_[m];
+        if (!entry.material || !drawn[m])
+            continue;
+        std::string why;
+        entry.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.block.family, lo, hi, &why);
+        if (!why.empty())
+            std::fprintf(stderr, "[d4] '%s': route B leaves material '%s' to route A: %s\n", what.c_str(),
+                         entry.name.c_str(), why.c_str());
+        entry.gameTextures.clear();
+        entry.gameVsTextures.clear();
+        entry.gameDepthTextures.clear();
+        entry.gameDepthVsTextures.clear();
+        const auto indexOf = [&](const d4p::D4GameTexture& t) {
+            return t.kind == d4p::D4GameTexture::Kind::Sno ? TextureFor(game, t.sno) : -1;
+        };
+        if (entry.game) {
+            for (const d4p::D4GameTexture& t : entry.game->textures)
+                entry.gameTextures.push_back(indexOf(t));
+            for (const d4p::D4GameTexture& t : entry.game->vsTextures)
+                entry.gameVsTextures.push_back(indexOf(t));
+            if (const auto& depth = entry.game->depthPass) {
+                for (const d4p::D4GameTexture& t : depth->textures)
+                    entry.gameDepthTextures.push_back(indexOf(t));
+                for (const d4p::D4GameTexture& t : depth->vsTextures)
+                    entry.gameDepthVsTextures.push_back(indexOf(t));
+            }
+        }
+    }
+
+    // Each geoset's segments, counted as GetMeshes emits them, so their index
+    // ranges and the bone stream line up with the uploaded geoset.
+    // A model with no bones still has the viewer's root node, which skins it:
+    // its geosets go rigid on node 0.
+    gameSkins_.assign(geosets_.size(), nullptr);
+    std::map<u32, std::shared_ptr<const d4p::D4TreeWind>> partWinds;
+    constexpr std::array<u8, 8> kRigid{0, 0, 0, 0, 255, 0, 0, 0};
+    for (usize gi = 0; gi < geosets_.size(); ++gi) {
+        const Geoset& geoset = geosets_[gi];
+        const d4::Chunk& chunk = PartAppearance(geoset.part).chunks[geoset.chunk];
+        const d4::SubObject& so = chunk.lods[0].subObjects[geoset.subObject];
+        const d4::VertexBuffer* vb = VertexBufferOf(chunk, so);
+        const d4::IndexBuffer* ib = IndexBufferOf(chunk, so);
+        const i32 bones = static_cast<i32>(PartAppearance(geoset.part).skeleton.bones.size());
+        const auto nodeOf = [&](i32 bone) { return bone >= 0 && bone < bones ? NodeOf(geoset.part, bone) : 0; };
+        const d4p::D4GameMaterial* gameMaterial =
+            geoset.material >= 0 && static_cast<usize>(geoset.material) < materials_.size()
+                ? materials_[static_cast<usize>(geoset.material)].game.get()
+                : nullptr;
+        const bool meshUvs = gameMaterial && gameMaterial->meshUvs;
+        const bool tree = gameMaterial && gameMaterial->tree;
+        auto skin = std::make_shared<d4p::D4GameSkin>();
+        if (tree) {
+            // One wind per part, as the game keeps one per appearance.
+            std::shared_ptr<const d4p::D4TreeWind>& wind = partWinds[geoset.part];
+            if (!wind)
+                wind = std::make_shared<d4p::D4TreeWind>(PartAppearance(geoset.part).speedTreeWind);
+            skin->wind = wind;
+        }
+        bool fits = true;
+        u32 first = 0;
+        for (const d4::Segment& seg : so.segments) {
+            if (!vb || !ib || seg.vertexCount == 0)
+                continue;
+            const auto v = d4::decodeVertices(*vb, seg.firstVertex, seg.vertexCount);
+            if (!v)
+                continue;
+            u32 count = 0;
+            for (u32 k = 0; k + 2 < seg.indexCount; k += 3) {
+                const usize at = static_cast<usize>(seg.indexOffset) + k;
+                if (at + 2 >= ib->indices.size())
+                    break;
+                count += ib->indices[at] < seg.vertexCount && ib->indices[at + 1] < seg.vertexCount &&
+                                 ib->indices[at + 2] < seg.vertexCount
+                             ? 3
+                             : 0;
+            }
+            d4p::D4GameSkin::Segment s{first, count, {}};
+            first += count;
+            const bool skinned = !seg.boneIds.empty() && v->blendIndices.size() == seg.vertexCount &&
+                                 v->blendWeights.size() == seg.vertexCount;
+            if (skinned) {
+                // The game's lanes as they are: they index this palette.
+                for (const i32 b : seg.boneIds)
+                    s.nodes.push_back(nodeOf(b));
+                for (u32 i = 0; i < seg.vertexCount; ++i) {
+                    std::array<u8, 8>& lanes = skin->bones.emplace_back();
+                    std::memcpy(&lanes[0], v->blendIndices[i].data(), 4);
+                    std::memcpy(&lanes[4], v->blendWeights[i].data(), 4);
+                }
+            } else {
+                // Rigid, as InfluenceOf reads it: entry 0, the bone parent.
+                s.nodes.push_back(nodeOf(so.boneParent));
+                skin->bones.insert(skin->bones.end(), seg.vertexCount, kRigid);
+            }
+            fits = fits && s.nodes.size() <= d4p::kD4PaletteBones;
+            skin->segments.push_back(std::move(s));
+            if (meshUvs) {
+                // Absent or unreadable, they read zero, as the input assembler gives.
+                const auto uv2 = d4::decodeSemantic(*vb, d4::VertexSemantic::Uv2, seg.firstVertex, seg.vertexCount);
+                const auto uv3 = d4::decodeSemantic(*vb, d4::VertexSemantic::Uv3, seg.firstVertex, seg.vertexCount);
+                for (u32 i = 0; i < seg.vertexCount; ++i)
+                    skin->meshUvs.push_back({i < uv2.size() ? uv2[i].x : 0.0f, i < uv2.size() ? uv2[i].y : 0.0f,
+                                             i < uv3.size() ? uv3[i].x : 0.0f, i < uv3.size() ? uv3[i].y : 0.0f});
+            }
+            if (tree) {
+                const auto streams = d4p::D4DecodeTreeVertices(*vb, seg.firstVertex, seg.vertexCount);
+                skin->tree.insert(skin->tree.end(), streams.begin(), streams.end());
+            }
+        }
+        if (fits)
+            gameSkins_[gi] = std::move(skin);
+        else
+            std::fprintf(stderr, "[d4] '%s': geoset %zu has a palette past %u bones; route B leaves it\n",
+                         what.c_str(), gi, d4p::kD4PaletteBones);
+    }
+}
+
+std::shared_ptr<const renderer::profiles::diablo4::D4GameSkin> D4ModelAdapter::GameSkin(usize g) const {
+    return g < gameSkins_.size() ? gameSkins_[g] : nullptr;
 }
 
 const Matrix44f& D4ModelAdapter::RestWorld(usize n) const {

@@ -33,10 +33,14 @@ void D3D12CommandList::OnFrameBegin() {
         s.ptr = 0;
     for (auto& s : uavCs_)
         s.ptr = 0;
+    for (auto& s : samplerVs_)
+        s.ptr = 0;
     for (auto& s : samplerPs_)
         s.ptr = 0;
     for (auto& s : samplerCs_)
         s.ptr = 0;
+    native_ = false;
+    Reset();
 }
 
 void D3D12CommandList::EnsureDescriptorHeapsBound() {
@@ -224,7 +228,8 @@ bool D3D12CommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
         TransitionTexture(*entries[i], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         const D3D12_RESOURCE_DESC rd = entries[i]->resource->GetDesc();
         subresourceColors_[i] = colors[i];
-        subresourceIndices_[i] = mip + slice * rd.MipLevels;
+        // A volume's depth slices are one subresource: its mip's.
+        subresourceIndices_[i] = entries[i]->volumeDepth ? mip : mip + slice * rd.MipLevels;
         barriers[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         barriers[i].Transition.pResource = entries[i]->resource;
         barriers[i].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
@@ -387,12 +392,14 @@ void D3D12CommandList::BindPipeline(PipelineHandle h) {
 
     cmd->SetPipelineState(pso->pso);
     if (pso->isCompute) {
-        cmd->SetComputeRootSignature(device_.GetComputeRS());
+        cmd->SetComputeRootSignature(pso->native ? device_.GetNativeRS() : device_.GetComputeRS());
     } else {
-        cmd->SetGraphicsRootSignature(device_.GetGraphicsRS());
+        cmd->SetGraphicsRootSignature(pso->native ? device_.GetNativeRS()
+                                                  : device_.GetGraphicsRS());
         cmd->IASetPrimitiveTopology(pso->topology);
     }
     lastWasCompute_ = pso->isCompute;
+    native_ = pso->native;
     haveAnyPipeline_ = true;
 }
 
@@ -551,6 +558,10 @@ void D3D12CommandList::BindSampler(ShaderStage stage, u32 slot, SamplerHandle h)
     if (e && e->valid)
         cpu = e->samplerCpu;
     switch (stage) {
+    case ShaderStage::Vertex:
+        if (slot < kSamplersPerStage)
+            samplerVs_[slot] = cpu;
+        break;
     case ShaderStage::Pixel:
         if (slot < kSamplersPerStage)
             samplerPs_[slot] = cpu;
@@ -589,6 +600,10 @@ static D3D12_GPU_VIRTUAL_ADDRESS ResolveCbvVA(D3D12Device& device, BufferHandle 
 }
 
 void D3D12CommandList::ApplyGraphicsBindings() {
+    if (native_) {
+        ApplyNativeBindings(false);
+        return;
+    }
     auto* cmd = device_.GetCmdList();
     auto* dev = device_.GetDevice();
 
@@ -612,19 +627,32 @@ void D3D12CommandList::ApplyGraphicsBindings() {
     CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                           D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> table;
-    for (u32 i = 0; i < kSamplersPerStage; ++i)
-        table[i] = samplerPs_[i].ptr ? samplerPs_[i] : device_.GetDefaultSamplerPs(i);
-    const D3D12_GPU_DESCRIPTOR_HANDLE samplers =
-        device_.SamplerTable(table.data(), kSamplersPerStage);
+    const auto samplerTable = [&](const auto& bound) {
+        std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> table;
+        for (u32 i = 0; i < kSamplersPerStage; ++i)
+            table[i] = bound[i].ptr ? bound[i] : device_.GetDefaultSamplerPs(i);
+        return device_.SamplerTable(table.data(), kSamplersPerStage);
+    };
+    // A full cache moves the tables to a new heap: the vertex table, made
+    // first, is made again in the heap the pixel one landed in.
+    D3D12_GPU_DESCRIPTOR_HANDLE samplersVs = samplerTable(samplerVs_);
+    ID3D12DescriptorHeap* const vsHeap = device_.SamplerRing().Heap();
+    const D3D12_GPU_DESCRIPTOR_HANDLE samplersPs = samplerTable(samplerPs_);
+    if (device_.SamplerRing().Heap() != vsHeap)
+        samplersVs = samplerTable(samplerVs_);
 
     EnsureDescriptorHeapsBound();
     cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_VS), vs.gpu);
     cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), ps.gpu);
-    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_PS), samplers);
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_PS), samplersPs);
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_VS), samplersVs);
 }
 
 void D3D12CommandList::ApplyComputeBindings() {
+    if (native_) {
+        ApplyNativeBindings(true);
+        return;
+    }
     auto* cmd = device_.GetCmdList();
     auto* dev = device_.GetDevice();
 
@@ -654,6 +682,97 @@ void D3D12CommandList::ApplyComputeBindings() {
     cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SRV_TABLE), srv.gpu);
     cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::UAV_TABLE), uav.gpu);
     cmd->SetComputeRootDescriptorTable(static_cast<UINT>(ComputeRP::SAMPLER_TABLE), samplers);
+}
+
+void D3D12CommandList::SetConstants(u32 reg, BufferHandle h, u32 offset) {
+    if (reg < nativeCbv_.size())
+        nativeCbv_[reg] = {h, offset};
+}
+
+void D3D12CommandList::SetTexture(u32 reg, TextureHandle h) {
+    if (reg < nativeSrv_.size())
+        nativeSrv_[reg] = h;
+}
+
+void D3D12CommandList::SetSampler(u32 reg, SamplerHandle h) {
+    if (reg >= nativeSampler_.size())
+        return;
+    auto* e = device_.GetSampler(h);
+    nativeSampler_[reg] = e && e->valid ? e->samplerCpu : D3D12_CPU_DESCRIPTOR_HANDLE{0};
+}
+
+void D3D12CommandList::SetStorage(u32 reg, TextureHandle h) {
+    if (reg < nativeUav_.size())
+        nativeUav_[reg] = h;
+}
+
+void D3D12CommandList::Reset() {
+    nativeCbv_.fill({});
+    nativeSrv_.fill(TextureHandle::Invalid);
+    nativeUav_.fill(TextureHandle::Invalid);
+    for (auto& s : nativeSampler_)
+        s.ptr = 0;
+}
+
+void D3D12CommandList::ApplyNativeBindings(bool compute) {
+    auto* cmd = device_.GetCmdList();
+    auto* dev = device_.GetDevice();
+
+    for (u32 i = 0; i < NativeDxilLimits::kConstants; ++i) {
+        D3D12_GPU_VIRTUAL_ADDRESS va = ResolveCbvVA(device_, nativeCbv_[i].buffer);
+        if (!va)
+            continue;
+        va += nativeCbv_[i].offset;
+        const UINT param = static_cast<UINT>(NativeRP::CBV_0) + i;
+        if (compute)
+            cmd->SetComputeRootConstantBufferView(param, va);
+        else
+            cmd->SetGraphicsRootConstantBufferView(param, va);
+    }
+
+    // Graphics reads its textures in the pixel stage only: the light and
+    // post programs' vertex stages bind nothing.
+    const D3D12_RESOURCE_STATES read = compute ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+                                               : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, NativeDxilLimits::kTextures> srvs{};
+    for (u32 i = 0; i < NativeDxilLimits::kTextures; ++i)
+        if (auto* e = device_.GetTexture(nativeSrv_[i]); e && e->hasSrv) {
+            TransitionTexture(*e, read);
+            srvs[i] = e->cubeSrvCpu.ptr ? e->cubeSrvCpu : e->srvCpu;
+        }
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, NativeDxilLimits::kStorage> uavs{};
+    for (u32 i = 0; i < NativeDxilLimits::kStorage; ++i)
+        if (auto* e = device_.GetTexture(nativeUav_[i]); e && e->hasUav) {
+            TransitionTexture(*e, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            uavs[i] = e->uavCpu;
+        }
+
+    // As ApplyGraphicsBindings: allocations, then heaps, then tables.
+    const u32 stride = device_.CbvSrvUavRing().Stride();
+    auto srv = AllocateDescriptors(NativeDxilLimits::kTextures + NativeDxilLimits::kStorage);
+    DescriptorHeapRing::Slice uav{
+        {srv.cpu.ptr + static_cast<SIZE_T>(NativeDxilLimits::kTextures) * stride},
+        {srv.gpu.ptr + static_cast<UINT64>(NativeDxilLimits::kTextures) * stride}};
+    CopyDescriptorsOrNull(dev, srv.cpu, stride, srvs.data(), NativeDxilLimits::kTextures,
+                          device_.GetNullSrv(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    CopyDescriptorsOrNull(dev, uav.cpu, stride, uavs.data(), NativeDxilLimits::kStorage,
+                          device_.GetNullUav(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, NativeDxilLimits::kSamplers> table;
+    for (u32 i = 0; i < NativeDxilLimits::kSamplers; ++i)
+        table[i] = nativeSampler_[i].ptr ? nativeSampler_[i] : device_.GetNullSampler();
+    const D3D12_GPU_DESCRIPTOR_HANDLE samplers = device_.SamplerTable(table.data(), static_cast<u32>(table.size()));
+
+    EnsureDescriptorHeapsBound();
+    const auto setTable = [&](NativeRP slot, D3D12_GPU_DESCRIPTOR_HANDLE h) {
+        if (compute)
+            cmd->SetComputeRootDescriptorTable(static_cast<UINT>(slot), h);
+        else
+            cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(slot), h);
+    };
+    setTable(NativeRP::SRV_TABLE, srv.gpu);
+    setTable(NativeRP::UAV_TABLE, uav.gpu);
+    setTable(NativeRP::SAMPLER_TABLE, samplers);
 }
 
 void D3D12CommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearStencil) {

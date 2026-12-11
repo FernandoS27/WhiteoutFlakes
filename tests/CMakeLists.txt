@@ -1395,6 +1395,10 @@ if(WDX_ENABLE_D4)
     wdx_add_test(d4_effect_oracle_test d4_effect_oracle_test.cpp)
     target_compile_definitions(d4_effect_oracle_test PRIVATE
         WDX_D4_EFFECT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/effect_golden.json")
+    # SpeedTree's wind against the game's own rows (tools/d4_oracle).
+    wdx_add_test(d4_tree_wind_test d4_tree_wind_test.cpp)
+    target_compile_definitions(d4_tree_wind_test PRIVATE
+        WDX_D4_WIND_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/wind_golden.json")
     # Players dressed from their parts, on the installed game.
     wdx_add_test(d4_player_test d4_player_test.cpp)
     # Actors to WEM and, through it, glTF (D4_SUPPORT_PLAN.md P9.3).
@@ -1403,6 +1407,34 @@ if(WDX_ENABLE_D4)
     target_include_directories(d4_wem_export_test PRIVATE
         "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
         "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+    if(WIN32)
+        # Programs on their own registers, and the game's frame programs on
+        # them (D4_ROUTE_B_PLAN.md P11).
+        wdx_add_test(d3d12_native_test d3d12_native_test.cpp)
+        target_link_libraries(d3d12_native_test PRIVATE d3dcompiler.lib)
+        # Route B's G-buffer on the installed game's actors (P12), and our own
+        # programs from prebuilt/'s bundles against it (P18).
+        wdx_add_test(d4_game_gbuffer_test d4_game_gbuffer_test.cpp)
+        target_compile_definitions(d4_game_gbuffer_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+        # Its lights over that G-buffer (P13), and our own frame programs
+        # against the game's (P21).
+        wdx_add_test(d4_game_lights_test d4_game_lights_test.cpp)
+        target_link_libraries(d4_game_lights_test PRIVATE d3dcompiler.lib)
+        target_compile_definitions(d4_game_lights_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+        # The game's programs against our own on WARP, per output channel
+        # (D4_EXACT_SHADERS_PLAN.md P17). DXC compiles its pass-through vertex
+        # programs; the slots are Wc3Shaders' d4_perms/.
+        get_filename_component(_wdx_d4_sdk_bin "${CMAKE_RC_COMPILER}" DIRECTORY)
+        find_file(WDX_DXCOMPILER_DLL dxcompiler.dll HINTS "${_wdx_d4_sdk_bin}" NO_DEFAULT_PATH)
+        if(NOT WDX_DXCOMPILER_DLL)
+            set(WDX_DXCOMPILER_DLL "")
+        endif()
+        wdx_add_test(d4_retail_shaders_test d4_retail_shaders_test.cpp)
+        target_link_libraries(d4_retail_shaders_test PRIVATE d3d12.lib dxgi.lib)
+        target_compile_definitions(d4_retail_shaders_test PRIVATE
+            WDX_DXCOMPILER="${WDX_DXCOMPILER_DLL}"
+            WDX_D4_PERMS_DIR="${CMAKE_SOURCE_DIR}/externals/Wc3Shaders/d4_perms")
+    endif()
 endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
 if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))

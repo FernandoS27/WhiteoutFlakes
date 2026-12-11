@@ -162,6 +162,15 @@ param(
     # phase legitimately changes what D4 draws (P4 animates, P5 shades the
     # other families, the dyes and the game's tone map).
     [switch]$D4,
+    # -D4's route B (D4_ROUTE_B_PLAN.md P15): the game's own programs, on
+    # D3D12 (`--d4-route b`), into baselines of their own (`d4b`).
+    [switch]$RouteB,
+    # -D4's route A alone (D4_EXACT_SHADERS_PLAN.md P22): `--d4-module off`,
+    # the A/B against the module the plain arm draws; baselines `d4a`.
+    [switch]$RouteA,
+    # -D4's backend (P22): `--backend <api>`, baselines `d4_<api>`; the module's
+    # picture there against its own on D3D12.
+    [string]$D4Backend = '',
 
     # The glTF arm (GLTF_DESIGN §11 gate 6). Each WC3 corpus model is exported
     # to `.glb` by the viewer itself — the exporter is byte-stable, so the
@@ -265,6 +274,14 @@ if ($Solvers -and -not $M3Anim) {
     Write-Error '-Solvers is a -M3Anim arm: the pose stages only exist for `.m3`.'
     exit 2
 }
+if (($RouteB -or $RouteA -or $D4Backend) -and -not $D4) {
+    Write-Error '-RouteB, -RouteA and -D4Backend are -D4 arms.'
+    exit 2
+}
+if ($RouteB -and ($RouteA -or $D4Backend)) {
+    Write-Error '-RouteB runs the game''s programs on D3D12 alone.'
+    exit 2
+}
 if ($DebugLight -and -not $Sc2Mat) {
     Write-Error '-DebugLight is a -Sc2Mat arm: only the M3 material frame consumes it.'
     exit 2
@@ -360,7 +377,8 @@ if ($D2r) {
     }
 }
 if ($D4) {
-    $mode = 'd4' + ($mode -replace '^(sd|hd)', '')
+    $mode = $(if ($RouteB) { 'd4b' } elseif ($RouteA) { 'd4a' } else { 'd4' }) +
+            $(if ($D4Backend) { "_$D4Backend" } else { '' }) + ($mode -replace '^(sd|hd)', '')
     if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d4.txt"
     }
@@ -660,6 +678,9 @@ foreach ($entry in $entries) {
         if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
         if ($entry.D4Dye) { $argv += @('--d4-dye', $entry.D4Dye) }
         if ($entry.D4Outfit) { $argv += @('--d4-outfit', $entry.D4Outfit) }
+        if ($RouteB) { $argv += @('--backend', 'd3d12', '--d4-route', 'b') }
+        if ($RouteA) { $argv += @('--d4-module', 'off') }
+        if ($D4Backend) { $argv += @('--backend', $D4Backend) }
     }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }

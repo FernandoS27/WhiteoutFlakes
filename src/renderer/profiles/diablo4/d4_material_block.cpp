@@ -562,9 +562,14 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
     return D4Family::Actor;
 }
 
+bool D4DrawsAtPrePassDepth(const d4::ShaderPass& pass) {
+    return !pass.state.depthWrite && pass.state.depthFunc == 3; // D3D12_COMPARISON_FUNC_EQUAL
+}
+
 D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& material, const d4::ShaderPass& pass,
                                      const d4::ShaderPerm* perm, const Vector3f& boundsMin,
-                                     const Vector3f& boundsMax, const D4SolidFn& solid) {
+                                     const Vector3f& boundsMax, const D4SolidFn& solid,
+                                     const d4::ShaderPass* depthPass) {
     D4MaterialBlock out;
     out.family = family;
     out.layer = pass.layer;
@@ -608,8 +613,16 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
     d.boundsMax = {boundsMax.x, boundsMax.y, boundsMax.z, 0.0f};
 
     const Values value(material, pass);
-    const bool alphaCut = pass.state.alphaTest && pass.state.alphaFunc == kCompareGreater;
-    const f32 alphaRef = alphaCut ? static_cast<f32>(pass.state.alphaRef) / 255.0f : -1.0f;
+    // Drawn in one pass, a pre-pass's leaves take its cut: the albedo's alpha
+    // times its `alpha scalar` against its reference. Its clutter dither keeps
+    // every pixel of a tree at full fade, which the viewer's all are.
+    const d4::ShaderPass& cut = depthPass ? *depthPass : pass;
+    const bool alphaCut = cut.state.alphaTest && cut.state.alphaFunc == kCompareGreater;
+    f32 alphaRef = alphaCut ? static_cast<f32>(cut.state.alphaRef) / 255.0f : -1.0f;
+    if (depthPass && alphaCut) {
+        const f32 scale = Values(material, *depthPass)("alpha scalar", 1.0f);
+        alphaRef = scale > 0.0f ? alphaRef / scale : 2.0f; // 0 keeps no pixel
+    }
     // Back faces flip their normal on a two-sided pass [inferred: the programs
     // flip by an appearance bit, CBAppearance [10].y & 2].
     f32 flip = pass.state.cull == 1 ? 1.0f : 0.0f;

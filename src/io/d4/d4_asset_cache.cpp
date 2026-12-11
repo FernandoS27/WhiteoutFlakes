@@ -1,6 +1,7 @@
 #include "io/d4/d4_asset_cache.h"
 
 #include "io/d4/d4_player.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/sno/d4/game.h>
@@ -23,7 +24,23 @@ void D4AssetCache::SetContentProvider(IContentProvider* provider) {
 void D4AssetCache::Clear() {
     game_.reset();
     tried_ = false;
+    gameLights_.reset();
+    gameLightsTried_ = false;
     outfits_.clear();
+}
+
+std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> D4AssetCache::GameLights() {
+    if (!gamePrograms_ || gameLightsTried_)
+        return gameLights_;
+    const sno::d4::Game* game = Game();
+    if (!game)
+        return nullptr;
+    gameLightsTried_ = true;
+    std::string why;
+    gameLights_ = renderer::profiles::diablo4::BuildD4GameLightPrograms(*game, &why);
+    if (!gameLights_)
+        std::fprintf(stderr, "[d4] route B: no lights: %s\n", why.c_str());
+    return gameLights_;
 }
 
 const D4PlayerDesc* D4AssetCache::OutfitFor(i32 actorId) const {

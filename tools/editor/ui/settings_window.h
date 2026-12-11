@@ -56,6 +56,7 @@ private:
     void BuildSc2LightRow();
     void BuildD3Page();
     void BuildD2rPage();
+    void BuildD4Page();
     void BuildBackendChoice();
     void BuildDeviceChoice();
     /// What a conversion to WEM does to the document it makes

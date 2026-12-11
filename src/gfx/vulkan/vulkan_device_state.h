@@ -127,13 +127,14 @@ inline constexpr u32 kSamplerSetIndex = 2;
 inline constexpr u32 kStageBindingShift = 16;
 inline constexpr u32 kCbBindingCount = 32;
 inline constexpr u32 kSrvBindingCount = 32;
-// PS t16..t19 as TEXTURES (Diablo III's landscape programs read t16/t17): set 1
-// bindings 36..39, since the PS storage buffers below hold 32..35. Their
-// samplers have nothing to dodge, so PS s16..s19 run on to 32..35.
+// PS t16..t27 as TEXTURES (Diablo III's landscape programs read t16/t17,
+// Diablo IV's actor programs up to t26): set 1 bindings 36..47, between the PS
+// storage buffers below (32..35) and the VS ones (48 on). The samplers have
+// nothing to dodge, so PS s16..s19 run on to 32..35.
 inline constexpr u32 kPsHighSrvBase = 36;
-inline constexpr u32 kPsHighSrvCount = 4;
+inline constexpr u32 kPsHighSrvCount = 12;
 inline constexpr u32 kSrvImageCount = kSrvBindingCount + kPsHighSrvCount;
-inline constexpr u32 kSamplerBindingCount = 32 + kPsHighSrvCount;
+inline constexpr u32 kSamplerBindingCount = 36;
 
 // Structured-buffer SRVs share set 1 with the textures, past both stages'
 // texture ranges: PS t16..t19 at 32..35 (the WC3 3.0.0 cluster buffers are
@@ -145,6 +146,7 @@ inline constexpr u32 kSamplerBindingCount = 32 + kPsHighSrvCount;
 // the number up here and does nothing when it misses, which is how the slot
 // table came back as zeroes on Vulkan alone while D3D drew it.
 inline constexpr u32 kStorageBindings[] = {32, 33, 34, 35, 48, 49, 50};
+static_assert(kPsHighSrvBase + kPsHighSrvCount <= 48, "the PS high textures run into the VS storage buffers");
 inline constexpr u32 kStorageBindingCount = sizeof(kStorageBindings) / sizeof(kStorageBindings[0]);
 inline constexpr u32 StorageBindingFor(ShaderStage stage, u32 slot) {
     return stage == ShaderStage::Pixel ? kStageBindingShift + slot : 2 * kStageBindingShift + slot;

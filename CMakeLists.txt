@@ -586,6 +586,17 @@ set(SHADER_ENTRIES
     # Diablo IV's display transform (its SDR table), the Diablo4 frame's.
     "d4_tonemap.slang|vsD4Tonemap|vertex|kD4TonemapVS"
     "d4_tonemap.slang|psD4Tonemap|fragment|kD4TonemapPS"
+    # Its route B's G-buffer in the debug views (D4_ROUTE_B_PLAN.md P12).
+    "d4_game_view.slang|vsD4GameView|vertex|kD4GameViewVS"
+    "d4_game_view.slang|psD4GameView|fragment|kD4GameViewPS"
+    "d4_game_lights.slang|vsD4GameScreen|vertex|kD4GameScreenVS"
+    "d4_game_lights.slang|psD4GameMark|fragment|kD4GameMarkPS"
+    "d4_game_lights.slang|psD4GameDepthCopy|fragment|kD4GameDepthCopyPS"
+    "d4_game_lights.slang|psD4GameAmbient|fragment|kD4GameAmbientPS"
+    "d4_game_lights.slang|psD4GameComposite|fragment|kD4GameCompositePS"
+    "d4_game_lights.slang|psD4GameCompositeMrt|fragment|kD4GameCompositeMrtPS"
+    "d4_game_display.slang|vsD4GameDisplay|vertex|kD4GameDisplayVS"
+    "d4_game_display.slang|psD4GameDisplay|fragment|kD4GameDisplayPS"
     # Its SMAA (the Anti Aliasing setting), on the scene before bloom.
     "d2r_smaa.slang|vsD2rSmaa|vertex|kD2rSmaaVS"
     "d2r_smaa.slang|psD2rSmaaVelocity|fragment|kD2rSmaaVelocityPS"
@@ -981,6 +992,9 @@ if(WDX_USE_PREBUILT_SHADERS)
     # codegen layout exactly).
     set(_prebuilt_stage "${CMAKE_BINARY_DIR}/standalone/shaders")
     set(_prebuilt_stamp "${CMAKE_CURRENT_BINARY_DIR}/wc3_prebuilt.stamp")
+    # Every file too: a folder's time moves only with its own entries, so a
+    # bundle added deeper (prebuilt/shaders/<api>/<stage>/d4/) would not re-stage.
+    file(GLOB_RECURSE _prebuilt_files CONFIGURE_DEPENDS "${WDX_PREBUILT_SHADERS_DIR}/*")
     add_custom_command(
         OUTPUT  "${_prebuilt_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_prebuilt_stage}"
@@ -989,7 +1003,7 @@ if(WDX_USE_PREBUILT_SHADERS)
         COMMAND "${CMAKE_COMMAND}" -E touch "${_prebuilt_stamp}"
         # Re-stage when any prebuilt file changes (developer pulled new
         # prebuilt/ from git).
-        DEPENDS "${WDX_PREBUILT_SHADERS_DIR}"
+        DEPENDS "${WDX_PREBUILT_SHADERS_DIR}" ${_prebuilt_files}
         COMMENT "Wc3Shaders[prebuilt]: staging ${WDX_PREBUILT_SHADERS_DIR} -> ${_prebuilt_stage}"
         VERBATIM)
     # Beside the exe too, for the configs whose exe is not in standalone/
@@ -1199,17 +1213,19 @@ if(WDX_BUILD_WC3_SHADERS)
                         "${_bls_out_18}/mtlvs" "${_stage_dir}/metal/vs"
             )
         endif()
-        # The Diablo III engine-target bundles are not built here: they come
-        # from prebuilt/, where scripts/gen-d3-retail-slots.py writes them
-        # together with the slot table that indexes them.
+        # The Diablo III and IV engine-target bundles are not built here: they
+        # come from prebuilt/, where scripts/gen-d{3,4}-retail-slots.py write
+        # them together with the slot tables that index them.
         if(NOT is_debug)
             foreach(_d3_dir ps vs d3d12/ps d3d12/vs vulkan/ps vulkan/vs webgpu/ps webgpu/vs metal/ps metal/vs)
-                set(_d3_src "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/shaders/${_d3_dir}/d3")
-                if(EXISTS "${_d3_src}")
-                    list(APPEND _extra_stage_cmds
-                        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                                "${_d3_src}" "${_stage_dir}/${_d3_dir}/d3")
-                endif()
+                foreach(_d3_game d3 d4)
+                    set(_d3_src "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/shaders/${_d3_dir}/${_d3_game}")
+                    if(EXISTS "${_d3_src}")
+                        list(APPEND _extra_stage_cmds
+                            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                                    "${_d3_src}" "${_stage_dir}/${_d3_dir}/${_d3_game}")
+                    endif()
+                endforeach()
             endforeach()
         endif()
         add_custom_command(
@@ -1362,6 +1378,7 @@ if(WIN32)
         src/gfx/d3d11/d3d11_command_list.cpp
         src/gfx/d3d12/d3d12_device.cpp
         src/gfx/d3d12/d3d12_command_list.cpp
+        src/gfx/d3d12/d3d12_native.cpp
         src/gfx/d3d12/d3d12_resources.cpp
     )
 endif()
@@ -1969,11 +1986,18 @@ if(WDX_ENABLE_D4)
         src/renderer/particle/d4/d4_tex_anim.cpp
         src/renderer/particle/d4/d4_trail.cpp
         src/renderer/profiles/diablo4/d4_actor_appearance.cpp
+        src/renderer/profiles/diablo4/d4_game_constants.cpp
+        src/renderer/profiles/diablo4/d4_game_display.cpp
+        src/renderer/profiles/diablo4/d4_game_gbuffer.cpp
+        src/renderer/profiles/diablo4/d4_game_lights.cpp
+        src/renderer/profiles/diablo4/d4_game_programs.cpp
         src/renderer/profiles/diablo4/d4_light_rig.cpp
         src/renderer/profiles/diablo4/d4_material_block.cpp
         src/renderer/profiles/diablo4/d4_particle_shading.cpp
+        src/renderer/profiles/diablo4/d4_retail_programs.cpp
         src/renderer/profiles/diablo4/d4_standard_shading.cpp
         src/renderer/profiles/diablo4/d4_surface_table.cpp
+        src/renderer/profiles/diablo4/d4_tree_wind.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_D4=1)
     message(STATUS "WhiteoutFlakes: Diablo IV loading ENABLED")
@@ -2145,6 +2169,29 @@ if(TARGET whiteout_casc AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/d3_shader_
   target_link_libraries(D3ShaderAtlas PRIVATE whiteout_casc)
   if(MSVC)
     target_compile_options(D3ShaderAtlas PRIVATE /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
+  endif()
+endif()
+
+# ---- Throwaway: census Diablo IV's shader programs out of CASC ----
+# tools/d4_shader_atlas/atlas.py groups the census.json it writes into roots
+# (D4_EXACT_SHADERS_PLAN.md P16).
+if(WDX_ENABLE_D4 AND TARGET whiteout_casc AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/d4_shader_atlas/d4_shader_atlas.cpp")
+  add_executable(D4ShaderAtlas
+      tools/d4_shader_atlas/d4_shader_atlas.cpp
+      src/renderer/profiles/diablo4/d4_material_block.cpp
+      src/io/d4/d4_paths.cpp)
+  set_target_properties(D4ShaderAtlas PROPERTIES
+      CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
+      RUNTIME_OUTPUT_DIRECTORY         "${CMAKE_BINARY_DIR}/standalone"
+      RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/standalone"
+  )
+  target_include_directories(D4ShaderAtlas PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer")
+  target_link_libraries(D4ShaderAtlas PRIVATE whiteout_lib whiteout_casc)
+  if(MSVC)
+    target_compile_options(D4ShaderAtlas PRIVATE /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
   endif()
 endif()
 

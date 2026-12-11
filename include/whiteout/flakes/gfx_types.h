@@ -94,6 +94,9 @@ enum class Format : u16 {
     // Appended for the same recorded-trace reason. 12.1's ASSAO half-res
     // depths are R16Float.
     R16_FLOAT,
+    // Appended for the same recorded-trace reason. Diablo IV's G-buffer
+    // normal target (D4_ROUTE_B_PLAN.md P12).
+    R10G10B10A2_UNORM,
 };
 
 /// @brief `true` if @p f is one of the BCn block-compressed families.
@@ -167,6 +170,7 @@ inline u32 FormatBytesPerBlock(Format f) {
     case Format::D24_UNORM_S8_UINT:
     case Format::D32_FLOAT:
     case Format::R11G11B10_FLOAT:
+    case Format::R10G10B10A2_UNORM:
         return 4;
     case Format::R16G16B16A16_UNORM:
     case Format::R16G16B16A16_FLOAT:

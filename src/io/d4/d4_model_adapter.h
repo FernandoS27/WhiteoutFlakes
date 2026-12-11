@@ -60,6 +60,11 @@ struct TrailDesc;
 namespace whiteout::flakes::renderer::effects {
 struct D4LightDesc;
 }
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+struct D4GameLightPrograms;
+struct D4GameMaterial;
+struct D4GameSkin;
+} // namespace whiteout::flakes::renderer::profiles::diablo4
 
 namespace whiteout::flakes::io {
 
@@ -111,6 +116,16 @@ public:
         renderer::profiles::diablo4::D4MaterialBlock block;
         /// Each of the block's bindings as an index into GetTextures(), -1 for none.
         std::array<i32, renderer::profiles::diablo4::kD4Bindings> textures{};
+        /// Route B's programs, read with D4AssetCache::GamePrograms on; null
+        /// when off or when they cannot run (the reason is logged).
+        std::shared_ptr<const renderer::profiles::diablo4::D4GameMaterial> game;
+        /// The pixel program's texture registers as indices into GetTextures(),
+        /// -1 for one that reads no texture SNO; then the vertex program's;
+        /// then the same for its depth pre-pass (D4GameMaterial::depthPass).
+        std::vector<i32> gameTextures;
+        std::vector<i32> gameVsTextures;
+        std::vector<i32> gameDepthTextures;
+        std::vector<i32> gameDepthVsTextures;
     };
 
     /// @brief A particle system the source draws: a `.prt` opened alone.
@@ -294,6 +309,14 @@ public:
     const MaterialEntry* MaterialOf(usize g) const;
     /// @brief The dye geoset @p g wears, or null for the actor's.
     const sno::d4::Dye* DyeOf(usize g) const;
+    /// @brief Geoset @p g by the game's segments, for route B; null for a
+    ///        model with no bones, when route B is off, and for a geoset a
+    ///        segment of which spans more bones than a palette holds.
+    std::shared_ptr<const renderer::profiles::diablo4::D4GameSkin> GameSkin(usize g) const;
+    /// @brief Route B's light programs, the install's; null when route B is off.
+    const std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms>& GameLights() const {
+        return gameLights_;
+    }
     std::span<const DyeEntry> Dyes() const {
         return dyes_;
     }
@@ -372,6 +395,8 @@ private:
     i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider);
     /// Read @p entry's shader and build its block.
     void BuildBlock(const sno::d4::Game& game, MaterialEntry& entry, IContentProvider* provider);
+    /// Route B's programs for every material, and each geoset's segments.
+    void BuildGamePrograms(const sno::d4::Game& game, const std::string& what);
     /// Up to four nodes and weights for vertex @p v of a segment whose palette
     /// is @p palette, read from @p indices / @p weights (empty for a rigid one).
     void InfluenceOf(u32 part, const sno::d4::SubObject& so, const std::vector<i32>& palette,
@@ -395,6 +420,8 @@ private:
     i32 gender_ = -1;
     std::vector<Geoset> geosets_;
     std::vector<MaterialEntry> materials_;
+    std::vector<std::shared_ptr<const renderer::profiles::diablo4::D4GameSkin>> gameSkins_;
+    std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> gameLights_;
     std::vector<ParticleEntry> particles_;
     std::vector<std::pair<i32, std::shared_ptr<const renderer::effects::D4LightDesc>>> lights_;
     std::vector<TrailEntry> trails_;

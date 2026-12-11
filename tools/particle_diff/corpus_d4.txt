@@ -86,3 +86,25 @@ base:meta\Actor\sorcererF.acr dist=350 z=100
 base:meta\Actor\druidM.acr dist=350 z=100
 base:meta\Actor\NPC_Frac_Prologue_Oswen.acr dist=350 z=100
 base:meta\Actor\Mount_White_Horse.acr outfit=mnt_amor03_horse dist=600 z=150
+
+# Vertex animations (D4_EXACT_SHADERS_PLAN.md P25), on the scene's clock: a
+# wagon's cover and a spider web (banners, their noise a vertex texture), a
+# gold drop and a Hell bridge's stairs (rigid-body VATs, pivots in uv2/uv3), a
+# larva (wind noise), a herb (the flutter rig) and a hatred spike (dissolve).
+base:meta\Actor\DrySteppesHuman_Wagon_Cover_01.acr frames=30 dist=220 z=58
+base:meta\Actor\Scos_SpiderWeb_A.acr frames=30 dist=600 z=141
+base:meta\Actor\g_gold_25_count.acr frames=30 dist=330 z=90
+base:meta\Actor\Hell_Bridge_Stairs_vat.acr frames=30 dist=1600 z=-44
+base:meta\Actor\S15_Cave_Bug_Small_Larva_B_02_Dyn.acr frames=30 dist=90 z=3
+base:meta\Actor\HarvestNode_Herb_Common_Gallowvine.acr frames=30 dist=130 z=12
+base:meta\Actor\Hatred_Prop_Tendril_Spike_02_Client_Dyn.acr frames=30 dist=170 z=39
+
+# SpeedTree (D4_EXACT_SHADERS_PLAN.md P27): a SpeedTree 8 beech and a SpeedTree 9
+# banana, their wind stepped on the scene's clock, at two frames of it.
+base:meta\Appearance\Frac_Foliage_Tree_Beech_Large_01.app frames=30 dist=1400 z=229
+base:meta\Appearance\Frac_Foliage_Tree_Beech_Large_01.app frames=90 dist=1400 z=229
+base:meta\Appearance\Naha_Foliage_Tree_Banana_Large_A.app frames=30 dist=900 z=144
+base:meta\Appearance\Naha_Foliage_Tree_Banana_Large_A.app frames=90 dist=900 z=144
+# The beech near (P28): its twig cards, alpha-tested in the depth pre-pass, are
+# sub-pixel at 1400.
+base:meta\Appearance\Frac_Foliage_Tree_Beech_Large_01.app frames=30 dist=300 z=229

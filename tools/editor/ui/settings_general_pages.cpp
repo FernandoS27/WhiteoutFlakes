@@ -4,6 +4,9 @@
 
 #include "app/orbit_camera_input.h"
 #include "app/viewer_app.h"
+#include "documents/document_loader.h"
+#include "documents/document_manager.h"
+#include "documents/model_formats.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
 #if WDX_HAVE_MCP
@@ -14,6 +17,7 @@
 #include "localization.h"
 #include "renderer/dnc/dnc_catalog.h"
 #include "renderer/dnc/dnc_service.h"
+#include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/scene_manager.h"
@@ -76,6 +80,7 @@ void SettingsWindow::BuildProfilePage(ProductId game) {
         {ProductId::Sc2, &SettingsWindow::BuildSc2Page},
         {ProductId::D3, &SettingsWindow::BuildD3Page},
         {ProductId::D2r, &SettingsWindow::BuildD2rPage},
+        {ProductId::D4, &SettingsWindow::BuildD4Page},
     };
     for (const ProfilePage& page : kProfilePages) {
         if (page.product == game) {
@@ -354,6 +359,33 @@ void SettingsWindow::BuildD2rPage() {
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.d2r_aa.tip"));
+}
+
+// Route B (D4_ROUTE_B_PLAN.md): the game's own programs, a reference mode.
+void SettingsWindow::BuildD4Page() {
+    RenderSettings& render = ctx_.app.Service().Settings();
+    // The programs are DXIL, which only the D3D12 device binds as is.
+    gfx::IGFXDevice* device = ctx_.app.Service().Pipeline().Gfx();
+    const bool native = device && device->NativeDxil();
+    const char* const choices[] = {i18n::tr("settings.general.d4_shading.flakes"),
+                                   i18n::tr("settings.general.d4_shading.game")};
+    const bool routeB = render.D4RouteB();
+    ImGui::BeginDisabled(!native);
+    if (ImGui::BeginCombo(i18n::tr(settings::kD4RouteB.labelKey), choices[routeB])) {
+        for (const bool pick : {false, true}) {
+            if (ImGui::Selectable(choices[pick], pick == routeB) && pick != routeB) {
+                render.SetD4RouteB(pick);
+                ctx_.MarkSettingsDirty();
+                // A model reads the programs when it loads.
+                const ModelFormat* format = FindModelFormat(ctx_.app.Documents().ActiveState().modelPath);
+                if (format && format->game == ProductId::D4)
+                    ctx_.app.Loader().ReloadActiveModel();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", i18n::tr(native ? settings::kD4RouteB.tipKey : "settings.general.d4_shading.d3d12"));
 }
 
 void SettingsWindow::BuildSc2Page() {

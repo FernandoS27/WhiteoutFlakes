@@ -11,6 +11,9 @@
 #include "renderer/effects/d4_actor_effects.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/render_model.h"
+#include "renderer/profiles/diablo4/d4_game_display.h"
+#include "renderer/profiles/diablo4/d4_game_gbuffer.h"
+#include "renderer/profiles/diablo4/d4_game_lights.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/render_pipeline.h"
@@ -23,6 +26,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
@@ -72,30 +76,18 @@ BF Factor(u8 f, bool alpha) {
     }
 }
 
-// The effects' lights into D4LocalLight's rows, the first kLocalLights by
-// actor and start order; returns how many.
-u32 PackLocalLights(const model::ActorManager::Map& actors, Vector4f* rows) {
-    std::vector<const model::Actor*> order;
-    for (const auto& [handle, actor] : actors)
-        if (actor && actor->d4Effects && !actor->d4Effects->Lights().empty())
-            order.push_back(actor.get());
-    std::sort(order.begin(), order.end(), [](const model::Actor* a, const model::Actor* b) { return a->handle < b->handle; });
+// The effects' lights into D4LocalLight's rows; returns how many.
+u32 PackLocalLights(std::span<const effects::D4WorldLight> lights, Vector4f* rows) {
     u32 n = 0;
-    for (const model::Actor* actor : order) {
-        for (const effects::D4WorldLight& l : actor->d4Effects->Lights()) {
-            const effects::D4LightParams& p = l.params;
-            if (n == D4StandardShading::kLocalLights)
-                return n;
-            if (p.radius <= 0.0f || (p.color.x <= 0.0f && p.color.y <= 0.0f && p.color.z <= 0.0f))
-                continue;
-            Vector4f* r = rows + n * D4StandardShading::kLocalLightRows;
-            r[0] = {l.position.x, l.position.y, l.position.z, 1.0f / p.radius};
-            r[1] = {p.color.x, p.color.y, p.color.z, static_cast<f32>(p.type)};
-            r[2] = {l.axis.x, l.axis.y, l.axis.z, p.falloffBias};
-            r[3] = {p.sourceRadius, p.softRadius, p.cosOuter, p.cosInner};
-            r[4] = {p.halfWidth, p.exponent, 1.0f / l.unitsPerMetre, 0.0f};
-            ++n;
-        }
+    for (const effects::D4WorldLight& l : lights) {
+        const effects::D4LightParams& p = l.params;
+        Vector4f* r = rows + n * D4StandardShading::kLocalLightRows;
+        r[0] = {l.position.x, l.position.y, l.position.z, 1.0f / p.radius};
+        r[1] = {p.color.x, p.color.y, p.color.z, static_cast<f32>(p.type)};
+        r[2] = {l.axis.x, l.axis.y, l.axis.z, p.falloffBias};
+        r[3] = {p.sourceRadius, p.softRadius, p.cosOuter, p.cosInner};
+        r[4] = {p.halfWidth, p.exponent, 1.0f / l.unitsPerMetre, 0.0f};
+        ++n;
     }
     return n;
 }
@@ -114,6 +106,31 @@ gfx::BlendDesc D4PassBlend(const D4Blend& b) {
     d.colorWrite = (b.writeMask & 0x7u) != 0;
     d.alphaWrite = (b.writeMask & 0x8u) != 0;
     return d;
+}
+
+D4StandardShading::D4StandardShading(RenderService& rs)
+    : rs_(rs), game_(std::make_unique<D4GameGBuffer>([&rs] { return rs.Pipeline().Gfx(); },
+                                                     [&rs] { return rs.Pipeline().ShaderCache(); })),
+      gameLights_(std::make_unique<D4GameLights>([&rs] { return rs.Pipeline().Gfx(); })),
+      gameDisplay_(std::make_unique<D4GameDisplay>([&rs] { return rs.Pipeline().Gfx(); })) {}
+
+std::vector<effects::D4WorldLight> D4StandardShading::LocalLights() const {
+    std::vector<const model::Actor*> order;
+    for (const auto& [handle, actor] : rs_.Scene().Actors().All())
+        if (actor && actor->d4Effects && !actor->d4Effects->Lights().empty())
+            order.push_back(actor.get());
+    std::sort(order.begin(), order.end(), [](const model::Actor* a, const model::Actor* b) { return a->handle < b->handle; });
+    std::vector<effects::D4WorldLight> out;
+    for (const model::Actor* actor : order) {
+        for (const effects::D4WorldLight& l : actor->d4Effects->Lights()) {
+            const effects::D4LightParams& p = l.params;
+            if (out.size() == kLocalLights)
+                return out;
+            if (p.radius > 0.0f && (p.color.x > 0.0f || p.color.y > 0.0f || p.color.z > 0.0f))
+                out.push_back(l);
+        }
+    }
+    return out;
 }
 
 D4StandardShading::~D4StandardShading() {
@@ -191,6 +208,9 @@ gfx::TextureHandle D4StandardShading::ShadowMap() {
 }
 
 void D4StandardShading::ReleaseGpu() {
+    gameDisplay_->ReleaseGpu();
+    gameLights_->ReleaseGpu();
+    game_->ReleaseGpu();
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!gfxDev)
         return;
@@ -372,7 +392,7 @@ bool D4StandardShading::BeginPass(const core::PassContext& ctx,
         c->shadowParams = {shadowed ? 1.0f : 0.0f, 1.0f / static_cast<f32>(kShadowResolution),
                            3.0f * key.halfExtent / static_cast<f32>(kShadowResolution), 0.0f};
         // The casters shade nothing.
-        const u32 locals = caster ? 0u : PackLocalLights(rs_.Scene().Actors().All(), c->locals);
+        const u32 locals = caster ? 0u : PackLocalLights(LocalLights(), c->locals);
         c->localInfo = {static_cast<f32>(locals), 0.0f, 0.0f, 0.0f};
         gfxDev->UnmapBuffer(boundPassCb_);
     }
@@ -388,6 +408,9 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
     // A view that leaves the surfaces to the overlay draws none here.
     if (!passDrawsSurfaces_)
+        return;
+    // Route B laid it this frame; its shadow is still route A's.
+    if (!caster && game_->Drew(item.view->handle, item.geoIdx))
         return;
     const auto& geosets = *item.view->geosets;
     if (static_cast<usize>(item.geoIdx) >= geosets.size())

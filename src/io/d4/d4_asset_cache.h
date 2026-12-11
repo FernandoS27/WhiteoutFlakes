@@ -21,6 +21,9 @@
 namespace whiteout::sno::d4 {
 class Game;
 }
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+struct D4GameLightPrograms;
+}
 
 namespace whiteout::flakes::io {
 
@@ -63,8 +66,23 @@ public:
     const D4PlayerDesc* OutfitFor(i32 actorId) const;
     void SetOutfit(i32 actorId, const D4PlayerDesc& outfit);
 
+    /// @brief Whether a model reads route B's programs with its materials
+    ///        (D4_ROUTE_B_PLAN.md P12). A change applies to the next load.
+    bool GamePrograms() const {
+        return gamePrograms_;
+    }
+    void SetGamePrograms(bool on) {
+        gamePrograms_ = on;
+    }
+    /// @brief Route B's light programs (P13), read on the first ask once
+    ///        GamePrograms is on; null without them (logged once).
+    std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> GameLights();
+
 private:
     IContentProvider* provider_ = nullptr;
+    bool gamePrograms_ = false;
+    std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> gameLights_;
+    bool gameLightsTried_ = false;
     std::unique_ptr<sno::d4::Game> game_;
     bool tried_ = false;
     std::map<i32, std::shared_ptr<const D4PlayerDesc>> outfits_;

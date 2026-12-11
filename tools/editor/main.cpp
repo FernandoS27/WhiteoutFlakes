@@ -149,6 +149,10 @@ int main(int argc, char* argv[]) {
         renderer.Settings().SetSceneHdrInSd(true);
     if (trace.debugView >= 0)
         renderer.Settings().SetHdDebugMode(trace.debugView);
+    if (options.d4RouteB)
+        renderer.Settings().SetD4RouteB(*options.d4RouteB);
+    if (options.d4Module)
+        renderer.Settings().SetD4Module(*options.d4Module);
     // So is a unit's dress: `--d2r-item` and `--d2r-weapon-class` reach the
     // viewer an MCP agent drives, which has no Parts popup to click.
     if (mode != wf::cli::RunMode::DrawTrace && !options.model.empty())

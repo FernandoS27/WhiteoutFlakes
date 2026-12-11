@@ -3,6 +3,7 @@
 #include "d3d12_translate.h"
 #include "gfx/common/slot_map.h"
 #include "gfx/gfx.h"
+#include "gfx/gfx_native.h"
 
 #include <array>
 #include <cassert>
@@ -42,6 +43,7 @@ enum class GraphicsRP : u32 {
     SRV_TABLE_VS,
     SRV_TABLE_PS,
     SAMPLER_TABLE_PS,
+    SAMPLER_TABLE_VS,
     Count
 };
 enum class ComputeRP : u32 {
@@ -50,6 +52,15 @@ enum class ComputeRP : u32 {
     CBV_2,
     CBV_3,
     SRV_TABLE,
+    UAV_TABLE,
+    SAMPLER_TABLE,
+    Count
+};
+// The native programs' one root signature, for graphics and compute alike
+// (gfx_native.h): root CBVs b0..b8, then the tables.
+enum class NativeRP : u32 {
+    CBV_0 = 0,
+    SRV_TABLE = NativeDxilLimits::kConstants,
     UAV_TABLE,
     SAMPLER_TABLE,
     Count
@@ -148,6 +159,14 @@ struct TextureEntry {
     bool hasSrv = false;
     bool hasRtv = false;
     bool hasDsv = false;
+    // A native program's storage volume (gfx_native.h).
+    D3D12_CPU_DESCRIPTOR_HANDLE uavCpu{0};
+    bool hasUav = false;
+    // A single cube's TEXTURECUBE view, which a native program declares where
+    // the portable shaders read a cube array; 0 = none.
+    D3D12_CPU_DESCRIPTOR_HANDLE cubeSrvCpu{0};
+    // Non-zero for a volume: its views are made with it, never per mip.
+    u32 volumeDepth = 0;
     // One DSV per array slice, created by the first BeginDepthSlicePass on it;
     // ptr 0 = not created yet.
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> sliceDsvs;
@@ -177,6 +196,8 @@ struct PipelineEntry {
     ID3D12PipelineState* pso = nullptr;
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     bool isCompute = false;
+    // On the native root signature (gfx_native.h).
+    bool native = false;
 
     void Release() {
         SafeRelease(pso);

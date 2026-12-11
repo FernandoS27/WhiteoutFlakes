@@ -56,6 +56,8 @@ inline wgpu::TextureFormat ToWgpuFormat(Format f) {
         return wgpu::TextureFormat::RGBA16Float;
     case Format::R11G11B10_FLOAT:
         return wgpu::TextureFormat::RG11B10Ufloat;
+    case Format::R10G10B10A2_UNORM:
+        return wgpu::TextureFormat::RGB10A2Unorm;
     case Format::R16_UINT:
         return wgpu::TextureFormat::R16Uint;
     case Format::R32_UINT:

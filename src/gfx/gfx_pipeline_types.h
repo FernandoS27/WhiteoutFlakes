@@ -132,6 +132,19 @@ struct TextureDesc {
     bool isCube = false;
 };
 
+// A 3D texture, which shaders sample as one: a colour grading cube or a volume.
+// A `renderTarget` one is drawn a depth slice at a time, the slice being
+// BeginColorSubresourcePass's.
+struct VolumeTextureDesc {
+    i32 width = 0;
+    i32 height = 0;
+    i32 depth = 0;
+    i32 mipLevels = 1;
+    Format format = Format::R8G8B8A8_UNORM;
+    bool renderTarget = false;
+    bool storage = false; ///< also a u# a native compute program writes (gfx_native.h)
+};
+
 struct SamplerDesc {
     Filter minFilter = Filter::Linear;
     Filter magFilter = Filter::Linear;

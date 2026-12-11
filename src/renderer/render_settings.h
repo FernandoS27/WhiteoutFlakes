@@ -695,6 +695,26 @@ public:
         d2rAntialiasing_.store(mode);
     }
 
+    // ---- Route B (Diablo IV) ----
+    // Off by default: the game's G-buffer, filled and lit by the game's own
+    // programs on D3D12 (D4_ROUTE_B_PLAN.md), the reference. A model reads
+    // them at load.
+    bool D4RouteB() const {
+        return d4RouteB_.load();
+    }
+    void SetD4RouteB(bool on) {
+        d4RouteB_.store(on);
+    }
+    // On by default: the same G-buffer and frame through our exact programs
+    // wherever the module holds a material's slots, route A drawing the rest
+    // (D4_EXACT_SHADERS_PLAN.md P22). Off is route A alone, for an A/B run.
+    bool D4Module() const {
+        return d4Module_.load();
+    }
+    void SetD4Module(bool on) {
+        d4Module_.store(on);
+    }
+
     // ---- Retail programs (Diablo III) ----
     // On by default: a pass draws through its reconstructed retail programs
     // where the bundles carry them. Off draws every pass through
@@ -1029,6 +1049,8 @@ private:
     std::atomic<bool> d3DistortionDebugBuffer_{false};
     std::atomic<bool> d3BloomEnabled_{true};
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
+    std::atomic<bool> d4RouteB_{false};
+    std::atomic<bool> d4Module_{true};
     std::atomic<bool> d3RetailPrograms_{true};
     std::atomic<u32> textureAnisotropy_{16};
     std::atomic<bool> multiTexParticlesEnabled_{true};

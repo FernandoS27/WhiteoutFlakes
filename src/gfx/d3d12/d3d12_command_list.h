@@ -9,7 +9,7 @@ namespace whiteout::flakes::gfx::d3d12 {
 
 class D3D12Device;
 
-class D3D12CommandList final : public IGFXCommandList {
+class D3D12CommandList final : public IGFXCommandList, public INativeDxilCommands {
 public:
     explicit D3D12CommandList(D3D12Device& device);
     ~D3D12CommandList() override = default;
@@ -62,6 +62,15 @@ public:
                               u32 firstInstance) override;
     void Dispatch(u32 gx, u32 gy, u32 gz) override;
 
+    INativeDxilCommands* NativeDxil() override {
+        return this;
+    }
+    void SetConstants(u32 reg, BufferHandle, u32 offset) override;
+    void SetTexture(u32 reg, TextureHandle) override;
+    void SetSampler(u32 reg, SamplerHandle) override;
+    void SetStorage(u32 reg, TextureHandle) override;
+    void Reset() override;
+
     void OnFrameBegin();
 
     void TransitionBuffer(BufferEntry&, D3D12_RESOURCE_STATES newState);
@@ -74,6 +83,8 @@ private:
     DescriptorHeapRing::Slice AllocateDescriptors(u32 count);
     void ApplyGraphicsBindings();
     void ApplyComputeBindings();
+    // A native pipeline's registers, on its root signature.
+    void ApplyNativeBindings(bool compute);
     void PromoteSrv(BufferHandle, ShaderStage);
     void PromoteSrv(TextureHandle, ShaderStage);
 
@@ -82,6 +93,7 @@ private:
     bool inRenderPass_ = false;
     bool lastWasCompute_ = false;
     bool haveAnyPipeline_ = false;
+    bool native_ = false;
 
     // The heaps last given to SetDescriptorHeaps; either ring can move to a
     // fresh heap mid-list.
@@ -110,8 +122,20 @@ private:
 
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kUavsForCompute> uavCs_{};
 
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> samplerVs_{};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> samplerPs_{};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersForCompute> samplerCs_{};
+
+    // The native registers. Textures are kept by handle: their state is set
+    // when a draw or dispatch reads them, by which stage.
+    struct NativeCbv {
+        BufferHandle buffer = BufferHandle::Invalid;
+        u32 offset = 0;
+    };
+    std::array<NativeCbv, NativeDxilLimits::kConstants> nativeCbv_{};
+    std::array<TextureHandle, NativeDxilLimits::kTextures> nativeSrv_{};
+    std::array<TextureHandle, NativeDxilLimits::kStorage> nativeUav_{};
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, NativeDxilLimits::kSamplers> nativeSampler_{};
 };
 
 } // namespace whiteout::flakes::gfx::d3d12

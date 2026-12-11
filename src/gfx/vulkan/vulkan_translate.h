@@ -45,6 +45,8 @@ inline vk::Format ToVkFormat(Format f) {
         return vk::Format::eR16G16B16A16Sfloat;
     case Format::R11G11B10_FLOAT:
         return vk::Format::eB10G11R11UfloatPack32;
+    case Format::R10G10B10A2_UNORM:
+        return vk::Format::eA2B10G10R10UnormPack32;
     case Format::R16_UINT:
         return vk::Format::eR16Uint;
     case Format::R32_UINT:

@@ -57,6 +57,9 @@ struct TextureEntry {
     std::vector<vk::raii::ImageView> sliceViews;
     u32 arrayLayers = 1;
     u32 mipLevels = 1;
+    // Above 1 for a volume, whose depth slices a pass reaches as the layers of
+    // its 2D views (it is 2D_ARRAY_COMPATIBLE) but a barrier only as its mip.
+    u32 depth = 1;
     bool colorAttachment = false; // created with COLOR_ATTACHMENT usage
     // Type of `view`, which a one-mip sampled view keeps.
     vk::ImageViewType viewType = vk::ImageViewType::e2D;

@@ -418,6 +418,17 @@ TEST_CASE("The draw trace dresses a Diablo IV player", "[viewer][cli]") {
     CHECK(dressed.options.drawTraceOptions.anim.d4Outfit == "tier:0,dye:Purple,sheathed");
 }
 
+TEST_CASE("A run picks Diablo IV's route", "[viewer][cli]") {
+    CHECK_FALSE(Parse(std::vector<std::string>{"x.acr"}).options.d4RouteB.has_value());
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "b"}).options.d4RouteB == true);
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "a"}).options.d4RouteB == false);
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "c"}).exitCode.has_value());
+    CHECK_FALSE(Parse(std::vector<std::string>{"x.acr"}).options.d4Module.has_value());
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-module", "off"}).options.d4Module == false);
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-module", "on"}).options.d4Module == true);
+    CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-module", "no"}).exitCode.has_value());
+}
+
 TEST_CASE("The draw trace dresses a Diablo II Resurrected unit", "[viewer][cli]") {
     const ParseResult dressed = Parse(std::vector<std::string>{
         "data/hd/character/player/barbarian.json", "--d2r-part", "*=hvy", "--d2r-part", "rhand=none",

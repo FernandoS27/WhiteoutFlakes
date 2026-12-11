@@ -387,6 +387,10 @@ struct CliOptions {
     std::filesystem::path languagesDir;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
+    /// `--d4-route a|b`: Diablo IV's shading for this run, over the setting's.
+    std::optional<bool> d4RouteB;
+    /// `--d4-module on|off`: RenderSettings::D4Module for this run.
+    std::optional<bool> d4Module;
 
     /// The MCP server (MCP_SERVER_PLAN.md C1): `--mcp-http` serves this run
     /// over loopback HTTP, on `--mcp-port` (0 = any free port) or the

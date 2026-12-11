@@ -826,6 +826,10 @@ DebugViewFamily RenderService::DebugFamilyOf(u32 actor) const {
     const model::Actor* a = Scene().Actors().Find(actor);
     // An actor naming its own model is M2, M3, D3 or unlit; the WC3 ones leave
     // it to the profile, and only the HD profile runs the PBR programs.
+    // Diablo IV's route B and module show their G-buffer's roughness, metal and AO.
+    if (a && a->render.surfaceTable && a->render.surfaceTable->Product() == core::ProductId::D4 &&
+        (Settings().D4RouteB() || Settings().D4Module()))
+        return DebugViewFamily::Pbr;
     if (!a || a->shadingModel != core::ShadingModelId::None ||
         Settings().GetRenderMode() != RenderMode::HD)
         return DebugViewFamily::Legacy;

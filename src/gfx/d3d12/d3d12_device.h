@@ -2,6 +2,7 @@
 
 #include "d3d12_resources.h"
 #include "gfx/gfx.h"
+#include "gfx/gfx_native.h"
 
 #include <array>
 #include <map>
@@ -16,7 +17,7 @@ std::vector<std::string> EnumerateAdapterNames();
 
 class D3D12CommandList;
 
-class D3D12Device final : public IGFXDevice {
+class D3D12Device final : public IGFXDevice, public INativeDxilDevice {
 public:
     D3D12Device();
     ~D3D12Device() override;
@@ -59,6 +60,18 @@ public:
     IGFXCommandList* GetImmediateContext() override;
 
     Format PreferredDepthStencilFormat() const override;
+
+    INativeDxilDevice* NativeDxil() override {
+        return this;
+    }
+    PipelineHandle CreateNativeGraphicsPipeline(const GraphicsPipelineDesc&) override;
+    PipelineHandle CreateNativeComputePipeline(const ComputePipelineDesc&) override;
+    TextureHandle CreateVolumeTexture(const VolumeTextureDesc&, const void* initial) override;
+    // Made on the first native pipeline; null before.
+    ID3D12RootSignature* GetNativeRS() const {
+        return nativeRS_;
+    }
+
     GfxApi GetApi() const override {
         return GfxApi::D3D12;
     }
@@ -149,7 +162,12 @@ private:
     bool CreateCommandInfra();
     bool CreateDescriptorPools();
     bool CreateRootSignatures();
+    bool CreateNativeRootSignature();
     bool CreateNullDescriptors();
+    PipelineHandle BuildGraphicsPipeline(const GraphicsPipelineDesc&, ID3D12RootSignature* rootSig,
+                                         bool native);
+    PipelineHandle BuildComputePipeline(const ComputePipelineDesc&, ID3D12RootSignature* rootSig,
+                                        bool native);
     bool OpenCommandList();
 
     void FlushGpu();
@@ -180,6 +198,7 @@ private:
 
     ID3D12RootSignature* graphicsRS_ = nullptr;
     ID3D12RootSignature* computeRS_ = nullptr;
+    ID3D12RootSignature* nativeRS_ = nullptr;
 
     CpuDescriptorPool rtvPool_;
     CpuDescriptorPool dsvPool_;

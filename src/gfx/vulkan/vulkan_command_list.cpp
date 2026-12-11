@@ -579,7 +579,9 @@ bool VulkanCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u
             .oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
             .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
             .image = vk::Image(texs[i]->image),
-            .subresourceRange = {vk::ImageAspectFlagBits::eColor, mip, 1, slice, 1},
+            // A volume's slices are its mip's one layer to a barrier.
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, mip, 1,
+                                 texs[i]->depth > 1 ? 0u : slice, 1},
         };
         vk::ClearColorValue cc{};
         if (clearColors)
@@ -808,7 +810,7 @@ void VulkanCommandList::EndRenderPass() {
                 .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
                 .image = vk::Image(texture->image),
                 .subresourceRange = {vk::ImageAspectFlagBits::eColor, subresourceMip_, 1,
-                                     subresourceLayer_, 1},
+                                     texture->depth > 1 ? 0u : subresourceLayer_, 1},
             };
         }
         if (count > 0)
@@ -986,7 +988,7 @@ static u32 BindingForStage(ShaderStage stage, u32 slot) {
     return slot + (stage == ShaderStage::Pixel ? kStageBindingShift : 0);
 }
 
-// A texture's place in pendingSRVs_: its binding, but PS t16..t19 after the
+// A texture's place in pendingSRVs_: its binding, but PS t16..t27 after the
 // rest, since their bindings start at kPsHighSrvBase.
 static u32 SrvIndexFor(ShaderStage stage, u32 slot) {
     if (stage == ShaderStage::Pixel && slot >= kStageBindingShift)
@@ -998,7 +1000,7 @@ static u32 SrvIndexFor(ShaderStage stage, u32 slot) {
 static u32 SrvBindingOf(u32 index) {
     return index < kSrvBindingCount ? index : kPsHighSrvBase + (index - kSrvBindingCount);
 }
-static_assert(kSrvImageCount == 36 && kSamplerBindingCount == 36 && kCbBindingCount == 32,
+static_assert(kSrvImageCount == 44 && kSamplerBindingCount == 36 && kCbBindingCount == 32,
               "resize VulkanCommandList's pending arrays");
 
 void VulkanCommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHandle handle) {

@@ -249,6 +249,9 @@ bool ModelLoader::RestyleD2rUnit(u32 actorHandle) {
 io::D4AssetCache& ModelLoader::D4Cache() {
     if (!d4Cache_)
         d4Cache_ = std::make_unique<io::D4AssetCache>(rs_.Scene().ActiveContentProvider());
+    // Route B's programs come with the next load, on any backend: the device
+    // decides at draw time. The module finds its slots by them.
+    d4Cache_->SetGamePrograms(rs_.Settings().D4RouteB() || rs_.Settings().D4Module());
     return *d4Cache_;
 }
 
@@ -354,8 +357,10 @@ Actor* ModelLoader::SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, i
     // Lit as its owner: a monster's weapon is a monster's pixels [inferred].
     auto* own = dynamic_cast<profiles::diablo4::D4SurfaceTable*>(child->render.surfaceTable.get());
     if (const auto* from = dynamic_cast<const profiles::diablo4::D4SurfaceTable*>(parent.render.surfaceTable.get());
-        own && from)
+        own && from) {
         own->SetHeroLights(from->HeroLights());
+        own->SetActorStencil(from->ActorStencil());
+    }
     return child;
 }
 

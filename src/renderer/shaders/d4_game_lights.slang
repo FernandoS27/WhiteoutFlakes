@@ -1,0 +1,132 @@
+// ============================================================================
+// WhiteoutFlakes Renderer — Diablo IV route B's lights, the passes between
+// the game's programs (D4_ROUTE_B_PLAN.md P13, §10.2)
+//
+// The copy of device depth the light programs read at t4; the stencil mark
+// they test, over every pixel route B drew; the ambient's add, which is
+// `PostFX Ambient Upscale` at full resolution: the ambient target and the
+// G-buffer's emission (2 AO albedo 2^(15 RT1.z - 8)); and the composite of
+// the light buffer into the scene, with route B's depth in the scene's
+// projection and, under the G-buffer profile, the linear depth and the view
+// normal route A's opaque draws write.
+// ============================================================================
+
+#if defined(WGSL_TARGET) || defined(METAL_TARGET)
+static const int WF_PS_CB_OFFSET = 4;
+static const int WF_PS_BIND_OFFSET = 12;
+#else
+static const int WF_PS_CB_OFFSET = 16;
+static const int WF_PS_BIND_OFFSET = 16;
+#endif
+
+struct D4GameCompositeCB
+{
+    float4 routeB; // (P22, P32, P23, P33) of route B's projection
+    float4 scene;  // the scene's
+}
+
+[[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<D4GameCompositeCB> gComposite : register(b0);
+[[vk::binding(WF_PS_BIND_OFFSET + 0, 1)]] Texture2D<float4> gIn0 : register(t0);
+[[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D<float4> gIn1 : register(t1);
+[[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float4> gIn2 : register(t2);
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float4> gIn3 : register(t3);
+
+struct D4GameScreenOut
+{
+    float4 position : SV_POSITION;
+}
+
+// At the far plane: the mark's depth test GREATER passes where route B drew.
+[shader("vertex")]
+D4GameScreenOut vsD4GameScreen(uint vid : SV_VertexID)
+{
+    D4GameScreenOut o;
+    let uv = float2((vid << 1) & 2, vid & 2);
+    o.position = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 1.0, 1.0);
+    return o;
+}
+
+int3 Pixel(D4GameScreenOut input)
+{
+    return int3(int2(input.position.xy), 0);
+}
+
+[shader("fragment")]
+void psD4GameMark(D4GameScreenOut input)
+{
+}
+
+// t0: the depth-stencil's depth.
+[shader("fragment")]
+float psD4GameDepthCopy(D4GameScreenOut input) : SV_Target
+{
+    return gIn0.Load(Pixel(input)).x;
+}
+
+// t0 the ambient target, t1..t3 RT1..RT3.
+[shader("fragment")]
+float4 psD4GameAmbient(D4GameScreenOut input) : SV_Target
+{
+    let px = Pixel(input);
+    let e = exp2(gIn1.Load(px).z * 15.0 - 8.0);
+    let emission = 2.0 * gIn2.Load(px).z * gIn3.Load(px).rgb * (e < 0.00391155 ? 0.0 : e);
+    return float4(max(gIn0.Load(px).rgb, 0.0) + emission, 1.0);
+}
+
+// Route B's device depth as the scene's, or none where it drew nothing.
+bool SceneDepth(int3 px, out float depth, out float viewZ)
+{
+    let d = gIn1.Load(px).x;
+    let b = gComposite.routeB;
+    let s = gComposite.scene;
+    // Route B's view looks down -z; the scene's down +z.
+    viewZ = -(b.y - b.w * d) / (b.z * d - b.x);
+    depth = (viewZ * s.x + s.y) / (viewZ * s.z + s.w);
+    return d < 1.0;
+}
+
+struct D4GameCompositeOut
+{
+    float4 color : SV_Target0;
+    float depth : SV_Depth;
+}
+
+// t0 the light buffer, t1 route B's depth.
+[shader("fragment")]
+D4GameCompositeOut psD4GameComposite(D4GameScreenOut input)
+{
+    let px = Pixel(input);
+    D4GameCompositeOut o;
+    float viewZ;
+    if (!SceneDepth(px, o.depth, viewZ))
+        discard;
+    o.color = float4(gIn0.Load(px).rgb, 1.0);
+    return o;
+}
+
+struct D4GameCompositeMrtOut
+{
+    float4 color : SV_Target0;
+    float linearDepth : SV_Target1;
+    float4 normal : SV_Target2;
+    float depth : SV_Depth;
+}
+
+// t2: RT1's spheremap view normal, which the scene's left-handed view holds
+// with z mirrored, camera-facing as GTAO expects (d4_standard.slang D4Mrt).
+[shader("fragment")]
+D4GameCompositeMrtOut psD4GameCompositeMrt(D4GameScreenOut input)
+{
+    let px = Pixel(input);
+    D4GameCompositeMrtOut o;
+    if (!SceneDepth(px, o.depth, o.linearDepth))
+        discard;
+    o.color = float4(gIn0.Load(px).rgb, 1.0);
+    let fenc = gIn2.Load(px).xy * 4.0 - 2.0;
+    let f = dot(fenc, fenc);
+    var n = normalize(float3(fenc * sqrt(max(1.0 - f / 4.0, 0.0)), -(1.0 - f / 2.0)));
+    if (n.z > 0.0)
+        n = -n;
+    o.normal = float4(n * 0.5 + 0.5, 0.0);
+    return o;
+}

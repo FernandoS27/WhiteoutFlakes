@@ -38,9 +38,10 @@ inline constexpr u32 kFramesInFlight = 3;
 inline constexpr u32 kStageBindingShift = 16;
 inline constexpr u32 kCbBindingCount = 16;
 inline constexpr u32 kSrvBindingCount = 16;
-// PS textures t16..t19 (Diablo IV's key-light shadow), as Vulkan's high
-// SRVs: they encode past both halves and flush to fragment indices 16..19.
-inline constexpr u32 kPsHighSrvCount = 4;
+// PS textures t16..t27 (Diablo IV's key-light shadow and actor programs), as
+// Vulkan's high SRVs: they encode past both halves and flush to fragment
+// indices 16..27.
+inline constexpr u32 kPsHighSrvCount = 12;
 inline constexpr u32 kSamplerBindingCount = 16;
 
 // Vertex-buffer slot N is bound at Metal vertex-stage buffer index

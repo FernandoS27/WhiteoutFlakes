@@ -46,6 +46,8 @@ inline MTLPixelFormat ToMtlPixelFormat(Format f) {
         return MTLPixelFormatRGBA16Float;
     case Format::R11G11B10_FLOAT:
         return MTLPixelFormatRG11B10Float;
+    case Format::R10G10B10A2_UNORM:
+        return MTLPixelFormatRGB10A2Unorm;
     case Format::R16_UINT:
         return MTLPixelFormatR16Uint;
     case Format::R32_UINT:

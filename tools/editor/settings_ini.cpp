@@ -248,6 +248,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     settings::Load(service.Settings(), ini, settings::kBloomEnabled);
     settings::Load(service.Settings(), ini, settings::kBloomLevels);
     settings::Load(service.Settings(), ini, settings::kD3Bloom);
+    settings::Load(service.Settings(), ini, settings::kD4RouteB);
     if (auto* s = ini.Get(KeyOf("D2rAntialiasing"))) {
         using Mode = RenderSettings::D2rAntialiasing;
         i32 v = 0;
@@ -371,6 +372,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kBloomEnabled);
     settings::Save(service.Settings(), ini, settings::kBloomLevels);
     settings::Save(service.Settings(), ini, settings::kD3Bloom);
+    settings::Save(service.Settings(), ini, settings::kD4RouteB);
     ini.Set(KeyOf("D2rAntialiasing"), ToString(static_cast<i32>(service.Settings().GetD2rAntialiasing())));
     settings::Save(service.Settings(), ini, settings::kDofEnabled);
     settings::Save(service.Settings(), ini, settings::kDofLevels);

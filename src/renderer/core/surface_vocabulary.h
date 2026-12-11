@@ -139,6 +139,10 @@ enum class PassSlot : u8 {
     /// A profile's own anti-aliasing on the finished scene, before bloom and
     /// the tonemap: Diablo II Resurrected's SMAA (d2r_antialiasing.h).
     Antialias = 22,
+    /// Diablo IV's route B: the game's own programs fill its G-buffer, in
+    /// targets of their own, before route A's pass, which leaves the surfaces
+    /// they drew (D4_ROUTE_B_PLAN.md P12).
+    D4GameGBuffer = 23,
 
     Count,
 };

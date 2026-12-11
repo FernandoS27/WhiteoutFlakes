@@ -146,6 +146,7 @@ D3D12Device::~D3D12Device() {
 
     SafeRelease(graphicsRS_);
     SafeRelease(computeRS_);
+    SafeRelease(nativeRS_);
 
     SafeRelease(cmdList_);
     for (auto& a : allocators_)
@@ -382,6 +383,15 @@ bool D3D12Device::CreateRootSignatures() {
             p.DescriptorTable.NumDescriptorRanges = 1;
             p.DescriptorTable.pDescriptorRanges = &samplerRangePs;
             p.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        }
+
+        // Diablo IV's animated vertex programs sample their textures.
+        {
+            auto& p = params[static_cast<u32>(GraphicsRP::SAMPLER_TABLE_VS)];
+            p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            p.DescriptorTable.NumDescriptorRanges = 1;
+            p.DescriptorTable.pDescriptorRanges = &samplerRangePs;
+            p.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
         }
 
         // No static samplers: a register can't sit in both a static sampler and
@@ -1209,6 +1219,13 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
         const D3D12_SHADER_RESOURCE_VIEW_DESC sd = TextureSrvDesc(desc, arraySlices, 0, srvMips);
         device_->CreateShaderResourceView(entry.resource, &sd, entry.srvCpu);
         entry.hasSrv = true;
+        if (desc.isCube && arraySlices == 6) {
+            D3D12_SHADER_RESOURCE_VIEW_DESC cube = sd;
+            cube.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+            cube.TextureCube = {0, srvMips, 0.0f};
+            entry.cubeSrvCpu = cbvSrvUavPool_.Allocate();
+            device_->CreateShaderResourceView(entry.resource, &cube, entry.cubeSrvCpu);
+        }
     }
 
     if (isRt) {
@@ -1266,7 +1283,12 @@ D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::SubresourceRtv(TextureEntry& e, u32 mip
         const D3D12_CPU_DESCRIPTOR_HANDLE h = rtvPool_.Allocate();
         D3D12_RENDER_TARGET_VIEW_DESC vd{};
         vd.Format = rd.Format;
-        if (rd.DepthOrArraySize > 1) {
+        if (e.volumeDepth) {
+            vd.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE3D;
+            vd.Texture3D.MipSlice = mip;
+            vd.Texture3D.FirstWSlice = slice;
+            vd.Texture3D.WSize = 1;
+        } else if (rd.DepthOrArraySize > 1) {
             vd.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
             vd.Texture2DArray.MipSlice = mip;
             vd.Texture2DArray.FirstArraySlice = slice;
@@ -1282,7 +1304,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::SubresourceRtv(TextureEntry& e, u32 mip
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE D3D12Device::MipSrv(TextureEntry& e, u32 mip) {
-    if (!e.resource || !e.hasSrv)
+    if (!e.resource || !e.hasSrv || e.volumeDepth)
         return D3D12_CPU_DESCRIPTOR_HANDLE{0};
     const D3D12_RESOURCE_DESC rd = e.resource->GetDesc();
     if (mip >= rd.MipLevels)
@@ -1310,6 +1332,10 @@ void D3D12Device::Destroy(TextureHandle h) {
             rtvPool_.Free(e->rtvCpu);
         if (e->hasDsv)
             dsvPool_.Free(e->dsvCpu);
+        if (e->hasUav)
+            cbvSrvUavPool_.Free(e->uavCpu);
+        if (e->cubeSrvCpu.ptr)
+            cbvSrvUavPool_.Free(e->cubeSrvCpu);
         for (const auto& slice : e->sliceDsvs)
             if (slice.ptr)
                 dsvPool_.Free(slice);
@@ -1374,6 +1400,11 @@ void D3D12Device::Destroy(ShaderHandle h) {
 }
 
 PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
+    return BuildGraphicsPipeline(desc, graphicsRS_, false);
+}
+
+PipelineHandle D3D12Device::BuildGraphicsPipeline(const GraphicsPipelineDesc& desc,
+                                                  ID3D12RootSignature* rootSig, bool native) {
     auto* vs = shaders_.Get(static_cast<u64>(desc.vs));
     auto* ps = shaders_.Get(static_cast<u64>(desc.ps));
     if (!vs)
@@ -1397,7 +1428,7 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     }
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
-    pd.pRootSignature = graphicsRS_;
+    pd.pRootSignature = rootSig;
 
     pd.VS.pShaderBytecode = vs->bytecode.data();
     pd.VS.BytecodeLength = vs->bytecode.size();
@@ -1480,6 +1511,7 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
 
     PipelineEntry entry{};
     entry.isCompute = false;
+    entry.native = native;
     entry.topology = ToD3D12Topology(desc.topology);
     HRESULT hr = device_->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&entry.pso));
     if (FAILED(hr)) {
@@ -1510,17 +1542,23 @@ PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
 }
 
 PipelineHandle D3D12Device::CreateComputePipeline(const ComputePipelineDesc& desc) {
+    return BuildComputePipeline(desc, computeRS_, false);
+}
+
+PipelineHandle D3D12Device::BuildComputePipeline(const ComputePipelineDesc& desc,
+                                                 ID3D12RootSignature* rootSig, bool native) {
     auto* cs = shaders_.Get(static_cast<u64>(desc.cs));
     if (!cs)
         return PipelineHandle::Invalid;
 
     D3D12_COMPUTE_PIPELINE_STATE_DESC pd{};
-    pd.pRootSignature = computeRS_;
+    pd.pRootSignature = rootSig;
     pd.CS.pShaderBytecode = cs->bytecode.data();
     pd.CS.BytecodeLength = cs->bytecode.size();
 
     PipelineEntry entry{};
     entry.isCompute = true;
+    entry.native = native;
     HRESULT hr = device_->CreateComputePipelineState(&pd, IID_PPV_ARGS(&entry.pso));
     if (FAILED(hr))
         return PipelineHandle::Invalid;
