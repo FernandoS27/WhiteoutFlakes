@@ -1,0 +1,71 @@
+name: Guide Pages
+
+# Publishes the user guide to GitHub Pages. Runs when the guide sources change
+# on master, or manually from the Actions tab.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'guide/**'
+      - 'resources/guide/**'
+      - 'resources/lang/*.ini'
+      - 'tools/editor/ui/hotkeys.*'
+      - 'tools/editor/edit/hotkey.h'
+      - 'scripts/guide.py'
+      - '.github/workflows/guide-pages.yml'
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+permissions:
+  contents: read
+
+# One deploy at a time; let an in-flight deploy finish rather than cancel it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Off until Pages is set up: pushes publish only where the repository
+    # variable PUBLISH_GUIDE is `true`, so forks and a repository without
+    # Pages get a skipped run rather than a failed one.
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLISH_GUIDE == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      # No submodules, no history: guide.py reads only guide/, resources/guide/,
+      # resources/lang/ and the editor's hotkey sources, and stamps no version.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/configure-pages@v5
+
+      # Stdlib-only; writes index.html + img/*.webp. Not gated on `guide.py
+      # check`: that compares the committed resources/guide/ pages, which this
+      # edition does not read. It is rendered from the sources.
+      - name: Build guide site
+        run: python3 scripts/guide.py web _site
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
+    permissions:
+      contents: read
+      pages: write      # deploy to Pages
+      id-token: write   # verify the deploy originates from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
