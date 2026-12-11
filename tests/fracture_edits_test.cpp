@@ -12,6 +12,7 @@
 #include "edit/material_edits.h"
 #include "edit/physics_fit.h"
 #include "edit/physics_forces.h"
+#include "edit/physics_game_line.h"
 #include "edit/physics_problems.h"
 #include "edit/physics_simulate.h"
 #include "export/pose_stage_physics.h"
@@ -104,6 +105,7 @@ struct Start {
     edit::FracturePush push = edit::FracturePush::Blast;
     edit::FractureRelease release = edit::FractureRelease::AllAtOnce;
     f32 over = 1.0f;
+    f32 timeScale = 1.0f;
 };
 
 /// The wall broken into @p pieces; its pieces whose lowest point is under 15 %
@@ -120,6 +122,7 @@ Broken Break(u16 pieces, bool blast, bool keepWhole = true, Start start = {}) {
     out.physics.push = start.push;
     out.physics.release = start.release;
     out.physics.over = start.over;
+    out.physics.timeScale = start.timeScale;
     out.physics.name = "Wall";
     out.physics.centre = Vector3f(0.0f, -kDepth, 0.3f * kHeight);
     out.physics.radius = 1.5f * kWidth;
@@ -1509,6 +1512,57 @@ TEST_CASE("G-R4 a staggered release keys each piece at its time", "[fracture][g-
     CHECK(PointsOf(back.models[0].meshes[0]) == PointsOf(Wall().models[0].meshes[0]));
 }
 
+TEST_CASE("A slow motion stretches the keys in the clip, and the pieces fly as slowly", "[fracture]") {
+    // The pulse twice its length in the clip, and each release at twice its time.
+    const Broken slow = Break(30, true, true, Start{edit::FracturePush::Blast, edit::FractureRelease::BottomUp, 0.5f, 0.5f});
+    bool keyed = false;
+    const std::vector<edit::FieldSpan> pulse =
+        edit::KeyedFieldSpans(slow.document, 0, slow.made.clip, slow.made.field, &keyed);
+    REQUIRE(keyed);
+    REQUIRE(pulse.size() == 1);
+    f32 last = 0.0f;
+    for (u32 p = 0; p < slow.result.pieces.size(); ++p) {
+        if (slow.physics.statics[p] != 0)
+            continue;
+        last = std::max(last, slow.made.releases[p]);
+        bool own = false;
+        const std::vector<edit::KeyedSpan> spans =
+            edit::KeyedSpans(slow.document, 0, slow.made.clip, BodyRow(slow.made.bodies[p]), &own);
+        REQUIRE_FALSE(spans.empty());
+        CHECK(spans.front().startMs ==
+              edit::kFractureFirstMs + static_cast<u32>(std::lround(slow.made.releases[p] * 2.0f * 1000.0f)));
+    }
+    CHECK(pulse.front().endMs == edit::kFractureFirstMs + static_cast<u32>(std::lround(last * 2.0f * 1000.0f)) +
+                                     static_cast<u32>(std::lround(slow.physics.length * 2.0f * 1000.0f)));
+    const edit::FractureSettings settings =
+        edit::SettingsOfFracture(slow.document, 0, RigIndex(slow.document, slow.made.rig));
+    CHECK(settings.timeScale == 0.5f);
+
+    // All at once, the blast: at half speed the pieces have flown in 0.4 s of
+    // the clip what they fly in 0.2 s at full speed, and less in 0.2 s.
+    const Broken real = Break(30, true);
+    const Broken half = Break(30, true, true, Start{edit::FracturePush::Blast, edit::FractureRelease::AllAtOnce, 1.0f, 0.5f});
+    const auto flown = [](const Broken& broken, f32 seconds) {
+        const BakeRun run = Record(broken.document, broken.made.clip);
+        REQUIRE(run.steps > 0);
+        const std::vector<Vector3f> from = Centroids(broken, run, run.first);
+        const std::vector<Vector3f> to = Centroids(broken, run, run.stepAt(seconds));
+        f32 sum = 0.0f;
+        u32 count = 0;
+        for (u32 p = 0; p < broken.result.pieces.size(); ++p)
+            if (broken.physics.statics[p] == 0) {
+                sum += (to[p] - from[p]).length();
+                ++count;
+            }
+        REQUIRE(count > 0);
+        return sum / static_cast<f32>(count);
+    };
+    const f32 realAt = flown(real, 0.2f);
+    REQUIRE(realAt > 1.0f);
+    CHECK(flown(half, 0.2f) < 0.7f * realAt);
+    CHECK(std::abs(flown(half, 0.4f) - realAt) < 0.35f * realAt);
+}
+
 TEST_CASE("G-R4 implode pulls the pieces toward the centre", "[fracture][g-r4]") {
     const Broken pulled = Break(30, true, true, Start{edit::FracturePush::Implode});
     REQUIRE(pulled.made.field != kInvalidNode);
@@ -1759,6 +1813,46 @@ TEST_CASE("S8.5 under StarCraft II all at once keys each piece itself", "[fractu
         CAPTURE(failure.rule, failure.message);
         CHECK(failure.rule == "shared-id");
     }
+}
+
+TEST_CASE("Under StarCraft II a fracture in another clip goes in it, and the game line says so", "[fracture][sc2]") {
+    Document document = Wall();
+    document.defaultProfile = ProfileId::Sc2;
+    document.profiles = {ProfileId::Sc2};
+    Clip attack;
+    attack.name = "Attack";
+    attack.model = 0;
+    attack.duration = 2.0f;
+    attack.containers.emplace_back();
+    document.clips.push_back(std::move(attack));
+    const u32 clip = static_cast<u32>(document.clips.size() - 1);
+    fr::FractureSpec spec;
+    spec.targets.push_back({0, 12});
+    spec.seed = 3;
+    const fr::FractureResult result = fr::BreakModel(document, 0, spec);
+    REQUIRE(result.ok());
+    edit::FracturePhysics physics;
+    physics.name = "Wall";
+    physics.centre = Vector3f(0.0f, -kDepth, 0.3f * kHeight);
+    physics.radius = 1.5f * kWidth;
+    physics.strength = 10.0f;
+    physics.clip = clip;
+    physics.at = 0.5f;
+    physics.timeScale = 0.5f; // The game's own pace: no stretch.
+    const edit::FracturePhysicsMade made = edit::BuildFracturePhysics(document, 0, spec, result, physics);
+    REQUIRE(made.clip == clip);
+    REQUIRE_FALSE(made.bodies.empty());
+    for (const u32 body : made.bodies) {
+        bool own = false;
+        const std::vector<edit::KeyedSpan> spans = edit::KeyedSpans(document, 0, clip, BodyRow(body), &own);
+        REQUIRE(own);
+        REQUIRE_FALSE(spans.empty());
+        CHECK(spans.front().startMs == 500);
+    }
+    const edit::GameLine line = edit::GameLineOf(document, 0, ProfileId::Sc2);
+    CHECK(line.letGoInOther == made.bodies.size());
+    CHECK(line.letGoInDeath == 0);
+    CHECK(line.neverOn == 0);
 }
 
 TEST_CASE("S8.5 under StarCraft II the swap hangs under the gate the meshes had", "[fracture][sc2]") {

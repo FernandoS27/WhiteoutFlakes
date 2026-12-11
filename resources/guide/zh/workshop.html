@@ -755,9 +755,10 @@
     <thead><tr><th>节</th><th>它包含什么</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">网格</span></td><td>哪些网格破碎，各碎成多少块。一个网格可以保持<span class="ui">完整</span>，也可以单独给它一个数目。</td></tr>
+      <tr><td><span class="ui">时机</span></td><td>破碎在哪个动画里、哪个时刻发生，碎块释放后飞得多快，以及在那之前画的是什么。</td></tr>
       <tr><td><span class="ui">破碎</span></td><td>它们怎样破碎。<span class="ui">破碎</span>随机散布单元，得到碎片。<span class="ui">切片</span>沿你在视图里放置的平面切开。它们下面是：断面用什么材质，以及带孔的网格怎样处理。</td></tr>
       <tr><td><span class="ui">固定</span></td><td>哪些碎块飞出去，哪些留在原地不动，可以在视图里选取，也可以按规则决定。</td></tr>
-      <tr><td><span class="ui">起始</span></td><td>冲击何时发生、怎样发生：动画和时刻，推力及其强度，碎块释放的顺序，以及碎块是什么做的。</td></tr>
+      <tr><td><span class="ui">起始</span></td><td>冲击怎样发生：推力及其强度，碎块释放的顺序，以及碎块是什么做的。</td></tr>
       <tr><td><span class="ui">模拟</span></td><td>在草稿上播放冲击，并说明到动画结束时碎块是否已经静止下来。</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">点击选取</span><br><span class="ui">网格</span></td><td>在视图中点击选取要破碎的网格。Shift 添加，Ctrl 移除，拖动可框选多个。碎块代表它所属的网格。</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">点击选取</span><br><span class="ui">碎块</span></td><td>在视图中点击选取草稿的碎块，以设为静态或动态。</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">来自网格</span></td><td>破碎在网格工作区中选取的网格</td><td></td></tr>
+      <tr><td><span class="ui">片段</span></td><td>冲击发生所在的片段</td><td></td></tr>
+      <tr><td><span class="ui">于</span></td><td>冲击发生的时间，以片段内的秒数计</td><td></td></tr>
+      <tr><td><span class="ui">速度</span></td><td>碎块释放后相对片段的移动速度：1 为实时，0.5 为慢动作，2 为两倍速。</td><td></td></tr>
+      <tr><td><span class="ui">起始之前</span></td><td>冲击发生之前绘制什么：<span class="ui">完整网格</span>、<span class="ui">碎块</span>，或者<span class="ui">自动</span>，后者在有网格蒙皮到多根骨骼时选用完整网格。这样的网格弯曲时，刚性的碎块跟不上它，会露出裂缝。</td><td></td></tr>
       <tr><td><span class="ui">破碎</span><br><span class="ui">破碎</span></td><td>沿随机单元破碎：碎片</td><td></td></tr>
       <tr><td><span class="ui">破碎</span><br><span class="ui">切片</span></td><td>沿你放置的平面切开：楼层、砖块，或单独一条肢体</td><td></td></tr>
       <tr><td><span class="ui">碎块数</span></td><td>破碎一共产生多少碎块。各网格按大小分配，使碎块大小相近。</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">静态</span></td><td>选中的碎块保持不动：它们在冲击中跟随自己的骨骼，碎片会与之碰撞。</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">动态</span></td><td>选中的碎块在冲击中飞出。</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">低于某高度</span></td><td>在视图中启用一个平面：最低点在其下方的碎块保持不动。上下拖动其手柄。</td><td></td></tr>
-      <tr><td><span class="ui">片段</span></td><td>冲击发生所在的片段</td><td></td></tr>
-      <tr><td><span class="ui">起始之前</span></td><td>冲击发生之前绘制什么：<span class="ui">完整网格</span>、<span class="ui">碎块</span>，或者<span class="ui">自动</span>，后者在有网格蒙皮到多根骨骼时选用完整网格。这样的网格弯曲时，刚性的碎块跟不上它，会露出裂缝。</td><td></td></tr>
       <tr><td><span class="ui">推力</span></td><td><span class="ui">冲击</span>从中心向外推，<span class="ui">内吸</span>朝中心向里拉，选<span class="ui">无</span>则碎块只受重力作用。</td><td></td></tr>
       <tr><td><span class="ui">强度</span></td><td>中心处的推力，以游戏重力的 g 为单位。到半径处衰减为零。</td><td></td></tr>
       <tr><td><span class="ui">释放</span></td><td>每个碎块何时释放。同时，或按顺序：最低的先，最高的先，或离中心最近的先。</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>打开<span class="ui">网格</span>（<kbd>1</kbd>），在视图里单击要破碎的网格。按住 <kbd>Shift</kbd> 再添加一个，拖动则一次框住好几个。<span class="ui">来自网格</span>则改为采用在网格工作区里选取的那些。</li>
   <li>设置它们怎样破碎：<span class="ui">碎块数</span>决定碎成多少块，<span class="ui">中心附近更小</span>决定它们在哪里更小，或者用<span class="ui">切片</span>及其平面。每次改动之后，视图都会重新绘制草稿。<span class="ui">爆炸视图</span>把它拉开，好看到里面。</li>
   <li>决定哪些留下。切换到<span class="ui">碎块</span>（<kbd>2</kbd>），选取碎块并按<span class="ui">静态</span>（<kbd>S</kbd>），或者使用<span class="ui">低于某高度</span>这样的规则。</li>
-  <li>在<span class="ui">起始</span>下面按一个快速开始，然后选择它在哪个动画里、哪个时刻发生。如果模型没有 Death 动画，工具会添加一个三秒长的。</li>
+  <li>在<span class="ui">时机</span>下面选择它在哪个动画里、哪个时刻发生；要慢动作，就把<span class="ui">速度</span>设到 1 以下。如果模型没有 Death 动画，工具会添加一个三秒长的。然后在<span class="ui">起始</span>下面按一个快速开始。</li>
   <li>按<span class="ui">模拟</span>并观察。在视图里移动中心（<kbd>W</kbd>），拖动它边缘上的手柄设置它的范围，改变强度，然后再模拟一次。如果结束时还有碎块在动，面板会提出延长动画。</li>
   <li>按<span class="ui">创建破碎</span>。这个按钮上方的勾选框写明冲击烘焙到哪个动画。勾选时（它本来就是这样），它让冲击作为关键帧写入那个动画，这样没有物理的游戏也能播放它。</li>
 </ol>

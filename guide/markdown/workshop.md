@@ -429,9 +429,10 @@ The house is `SimpleHousePainted.wem` from the `samples` folder. The panel is lo
 | Section | What it holds |
 |---|---|
 | *Meshes* | Which meshes break, and into how many pieces each. A mesh can be kept *Whole*, or given a count of its own. |
+| *When* | The animation the fracture goes off in, the moment in it, how fast the pieces fly once they let go, and what is drawn before. |
 | *Break* | How they break. *Fracture* scatters cells at random, for shards. *Slices* cuts along planes you place in the view. Under them: what the broken faces wear, and what is done with a mesh that has holes. |
 | *Stays* | Which pieces fly and which stay standing, picked in the view or by a rule. |
-| *Start* | When and how the blast goes off: the animation and the moment, the push and its strength, the order the pieces let go in, and what the pieces are made of. |
+| *Start* | How the blast goes off: the push and its strength, the order the pieces let go in, and what the pieces are made of. |
 | *Simulate* | Plays the blast on the draft, and says whether the pieces have come to rest by the animation's end. |
 
 ### The controls that matter most
@@ -441,6 +442,10 @@ The house is `SimpleHousePainted.wem` from the `samples` folder. The panel is lo
 | *Click picks* *Meshes* | A click in the view picks the meshes to break. Shift adds, Ctrl removes, a drag catches several. A piece stands for its mesh. | <kbd>1</kbd> |
 | *Click picks* *Pieces* | A click in the view picks the draft's pieces, to make them static or dynamic. | <kbd>2</kbd> |
 | *From Mesh* | Break the meshes picked in the Mesh workspace |  |
+| *Clip* | The clip the blast goes off in |  |
+| *at* | When the blast goes off, in seconds into the clip |  |
+| *Speed* | How fast the pieces move once they let go, against the clip: 1 is real time, 0.5 is slow motion, 2 is twice as fast. |  |
+| *Before the start* | What is drawn before the blast goes off: *Whole mesh*, *Pieces*, or *Auto*, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks. |  |
 | *Break* *Fracture* | Break along cells drawn at random: shards |  |
 | *Break* *Slices* | Cut along planes you place: floors, bricks, or one limb |  |
 | *Pieces* | How many pieces the fracture makes in all. The meshes share them by size, so the pieces come out about one size. |  |
@@ -455,8 +460,6 @@ The house is `SimpleHousePainted.wem` from the `samples` folder. The panel is lo
 | *Static* | The picked pieces stay: they ride their bone through the blast, and the debris collides with them. | <kbd>S</kbd> |
 | *Dynamic* | The picked pieces fly in the blast. | <kbd>D</kbd> |
 | *Below a height* | Arms a plane in the view: pieces whose lowest point is under it stay. Drag its handle up and down. |  |
-| *Clip* | The clip the blast goes off in |  |
-| *Before the start* | What is drawn before the blast goes off: *Whole mesh*, *Pieces*, or *Auto*, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks. |  |
 | *Push* | *Blast* pushes out from the centre, *Implode* pulls in toward it, and *None* leaves the pieces to gravity alone. |  |
 | *Strength* | The push at the centre, in g of the game's gravity. It fades to nothing at the radius. |  |
 | *Release* | When each piece lets go. All at once, or in order: the lowest first, the highest first, or the nearest to the centre first. |  |
@@ -484,7 +487,7 @@ The four buttons at the top of *Start* set the push, the release and *Loosen* in
 1. With *Meshes* on (<kbd>1</kbd>), click the meshes to break in the view. <kbd>Shift</kbd> adds one, and a drag catches several. *From Mesh* takes the ones picked in the Mesh workspace instead.
 2. Set how they break: *Pieces* for how many and *Smaller near the centre* for where they are smaller, or *Slices* and its planes. The view draws the draft again after each change. *Exploded view* pulls it apart to look inside.
 3. Decide what stays. Switch to *Pieces* (<kbd>2</kbd>), pick pieces and press *Static* (<kbd>S</kbd>), or use a rule such as *Below a height*.
-4. Under *Start*, press a quick start, then choose the animation and the moment it goes off in. If the model has no Death animation, the tool adds one of three seconds.
+4. Under *When*, choose the animation and the moment it goes off in, and a *Speed* under 1 for slow motion. If the model has no Death animation, the tool adds one of three seconds. Under *Start*, press a quick start.
 5. Press *Simulate* and watch. Move the centre in the view (<kbd>W</kbd>), drag the handle on its rim to set its reach, change the strength, and simulate again. If pieces are still moving at the end, the panel offers to lengthen the animation.
 6. Press *Create fracture*. The box above that button names the animation the blast is baked into. Ticked, as it comes, it has the blast written into that animation as keys, so that a game with no physics plays it.
 

@@ -138,11 +138,13 @@ Vector3f TurnedAbout(const Vector3f& v, const Vector3f& axis, f32 angle) {
     return v * c + cross(axis, v) * s + axis * (axis.dot(v) * (1.0f - c));
 }
 
-/// The meshes a fracture can break: faces, and no cloth or billboard (§4).
-std::vector<u8> Breakable(const wem::Model& model) {
+/// The meshes a fracture can break: faces, and no cloth or billboard (§4),
+/// drawn in the rest pose the view holds: one hidden there would take the
+/// click from the mesh in front of it.
+std::vector<u8> Breakable(const wem::Model& model, wem::ProfileId profile) {
     std::vector<u8> out(model.meshes.size(), 0);
     for (u32 m = 0; m < model.meshes.size(); ++m)
-        out[m] = fr::RefuseTarget(model, m) == fr::Refusal::None ? 1 : 0;
+        out[m] = fr::RefuseTarget(model, m) == fr::Refusal::None && edit::MeshDrawnAtRest(model, m, profile) ? 1 : 0;
     return out;
 }
 
@@ -185,13 +187,13 @@ void FractureOverlay::Build() {
             pickable[m] = f.draft->pieceOfMesh[m] != kNone ? 1 : 0;
     } else if (drawn) {
         // A piece stands for its mesh; the whole meshes the break hid do not pick.
-        pickable = Breakable(model);
+        pickable = Breakable(model, session->Profile());
         for (u32 m = 0; m < pickable.size(); ++m) {
             const bool piece = m < f.draft->pieceOfMesh.size() && f.draft->pieceOfMesh[m] != kNone;
             pickable[m] = sourceOf(m) != kNone && (piece || pickable[m] != 0) ? 1 : 0;
         }
     } else {
-        pickable = Breakable(model);
+        pickable = Breakable(model, session->Profile());
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();

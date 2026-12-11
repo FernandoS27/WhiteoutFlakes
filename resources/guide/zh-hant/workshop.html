@@ -755,9 +755,10 @@
     <thead><tr><th>區塊</th><th>包含什麼</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">網格</span></td><td>哪些網格要打碎，各自碎成幾塊。網格可以保持<span class="ui">完整</span>，也可以單獨指定數量。</td></tr>
+      <tr><td><span class="ui">時機</span></td><td>破碎在哪個動畫的哪個時刻發生、碎塊釋放後飛得多快，以及在那之前畫的是什麼。</td></tr>
       <tr><td><span class="ui">破碎</span></td><td>它們怎麼碎。<span class="ui">破碎</span>隨機撒下單元，產生碎片。<span class="ui">切片</span>沿著你在檢視中放置的平面切開。它們下方是：斷面用什麼材質，以及帶孔的網格怎麼處理。</td></tr>
       <tr><td><span class="ui">固定</span></td><td>哪些碎塊飛出去，哪些留在原地，在檢視中選取，或依規則決定。</td></tr>
-      <tr><td><span class="ui">起始</span></td><td>衝擊何時、怎麼發生：哪個動畫的哪個時刻、推力及其強度、碎塊釋放的順序，以及碎塊是什麼做的。</td></tr>
+      <tr><td><span class="ui">起始</span></td><td>衝擊怎麼發生：推力及其強度、碎塊釋放的順序，以及碎塊是什麼做的。</td></tr>
       <tr><td><span class="ui">模擬</span></td><td>在草稿上播放衝擊，並說明到動畫結束時碎塊是否已經靜止。</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">點按選取</span><br><span class="ui">網格</span></td><td>在檢視中點按選取要破碎的網格。Shift 加入，Ctrl 移除，拖曳可框選多個。碎塊代表它所屬的網格。</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">點按選取</span><br><span class="ui">碎塊</span></td><td>在檢視中點按選取草稿的碎塊，以設為靜態或動態。</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">來自網格</span></td><td>破碎在網格工作區中選取的網格</td><td></td></tr>
+      <tr><td><span class="ui">片段</span></td><td>衝擊發生所在的片段</td><td></td></tr>
+      <tr><td><span class="ui">於</span></td><td>衝擊發生的時間，以片段內的秒數計</td><td></td></tr>
+      <tr><td><span class="ui">速度</span></td><td>碎塊釋放後相對片段的移動速度：1 為即時，0.5 為慢動作，2 為兩倍速。</td><td></td></tr>
+      <tr><td><span class="ui">起始之前</span></td><td>衝擊發生之前繪製什麼：<span class="ui">完整網格</span>、<span class="ui">碎塊</span>，或是<span class="ui">自動</span>，後者在有網格蒙皮到多根骨骼時採用完整網格。剛性的碎塊跟不上這種網格的彎曲，會露出裂縫。</td><td></td></tr>
       <tr><td><span class="ui">破碎</span><br><span class="ui">破碎</span></td><td>沿隨機單元破碎：碎片</td><td></td></tr>
       <tr><td><span class="ui">破碎</span><br><span class="ui">切片</span></td><td>沿你放置的平面切開：樓層、磚塊，或單獨一條肢體</td><td></td></tr>
       <tr><td><span class="ui">碎塊數</span></td><td>破碎一共產生多少碎塊。各網格按大小分配，使碎塊大小相近。</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">靜態</span></td><td>選取的碎塊保持不動：它們在衝擊中跟隨自己的骨骼，碎片會與之碰撞。</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">動態</span></td><td>選取的碎塊在衝擊中飛出。</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">低於某高度</span></td><td>在檢視中啟用一個平面：最低點在其下方的碎塊保持不動。上下拖曳其控點。</td><td></td></tr>
-      <tr><td><span class="ui">片段</span></td><td>衝擊發生所在的片段</td><td></td></tr>
-      <tr><td><span class="ui">起始之前</span></td><td>衝擊發生之前繪製什麼：<span class="ui">完整網格</span>、<span class="ui">碎塊</span>，或是<span class="ui">自動</span>，後者在有網格蒙皮到多根骨骼時採用完整網格。剛性的碎塊跟不上這種網格的彎曲，會露出裂縫。</td><td></td></tr>
       <tr><td><span class="ui">推力</span></td><td><span class="ui">衝擊</span>從中心向外推，<span class="ui">內吸</span>朝中心往內拉，<span class="ui">無</span>則讓碎塊只受重力作用。</td><td></td></tr>
       <tr><td><span class="ui">強度</span></td><td>中心處的推力，以遊戲重力的 g 為單位。到半徑處衰減為零。</td><td></td></tr>
       <tr><td><span class="ui">釋放</span></td><td>每個碎塊何時釋放。同時，或按順序：最低的先，最高的先，或離中心最近的先。</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>開啟<span class="ui">網格</span>（<kbd>1</kbd>）之後，在檢視中按一下要打碎的網格。<kbd>Shift</kbd> 可以加選一個，拖曳則一次框住好幾個。<span class="ui">來自網格</span>則改用在「網格」工作區中選取的那些。</li>
   <li>設定它們怎麼碎：用<span class="ui">碎塊數</span>設定碎成幾塊，用<span class="ui">中心附近更小</span>設定哪裡碎得比較小，或是用<span class="ui">切片</span>和它的平面。每次改動之後，檢視都會重新畫出草稿。<span class="ui">爆炸檢視</span>把它拉開，讓你看到裡面。</li>
   <li>決定哪些留下。切換到<span class="ui">碎塊</span>（<kbd>2</kbd>），選取碎塊後按<span class="ui">靜態</span>（<kbd>S</kbd>），或使用<span class="ui">低於某高度</span>之類的規則。</li>
-  <li>在<span class="ui">起始</span>底下按一個快速開始，再選擇衝擊發生的動畫和時刻。模型沒有 Death 動畫時，工具會加入一個三秒長的。</li>
+  <li>在<span class="ui">時機</span>底下選擇衝擊發生的動畫和時刻；要慢動作，就把<span class="ui">速度</span>設到 1 以下。模型沒有 Death 動畫時，工具會加入一個三秒長的。然後在<span class="ui">起始</span>底下按一個快速開始。</li>
   <li>按<span class="ui">模擬</span>，看看結果。在檢視中移動中心（<kbd>W</kbd>），拖曳它邊緣上的控點來設定範圍，調整強度，然後再模擬一次。如果結束時還有碎塊在動，面板會提議延長動畫。</li>
   <li>按<span class="ui">建立破碎</span>。這顆按鈕上方的核取方塊寫著衝擊要烘焙進哪個動畫。它一開始就是勾選的，勾選時會把衝擊以關鍵影格寫入那個動畫，沒有物理的遊戲也就能播放它。</li>
 </ol>

@@ -755,9 +755,10 @@
     <thead><tr><th>セクション</th><th>内容</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">メッシュ</span></td><td>どのメッシュを割るか、それぞれをいくつの破片にするかです。メッシュごとに、<span class="ui">割らない</span>を選ぶことも、個別の破片数を指定することもできます。</td></tr>
+      <tr><td><span class="ui">タイミング</span></td><td>破砕が起こるアニメーションとその時刻、放された破片が飛ぶ速さ、そしてそれまでに描かれるものです。</td></tr>
       <tr><td><span class="ui">割れ方</span></td><td>どう割れるかです。<span class="ui">破砕</span>は、セルをランダムに散らして、かけらにします。<span class="ui">スライス</span>は、ビューに置いた平面に沿って切ります。その下には、割れた面が何をまとうかと、穴のあるメッシュをどう扱うかがあります。</td></tr>
       <tr><td><span class="ui">固定</span></td><td>どの破片が飛び、どの破片が立ったまま残るかを、ビューで選ぶか、ルールで決めます。</td></tr>
-      <tr><td><span class="ui">開始</span></td><td>爆風がいつ、どのように起こるかです。アニメーションとその時刻、押しとその強さ、破片が放される順、そして破片が何でできているかを決めます。</td></tr>
+      <tr><td><span class="ui">開始</span></td><td>爆風がどのように起こるかです。押しとその強さ、破片が放される順、そして破片が何でできているかを決めます。</td></tr>
       <tr><td><span class="ui">シミュレート</span></td><td>下書きの上で爆風を再生し、アニメーションの終わりまでに破片が静止したかどうかを表示します。</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">クリックで選ぶ</span><br><span class="ui">メッシュ</span></td><td>ビューでクリックして破砕するメッシュを選びます。Shift で追加、Ctrl で除外、ドラッグで複数選択。破片はそのメッシュを表します。</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">クリックで選ぶ</span><br><span class="ui">破片</span></td><td>ビューでクリックして下書きの破片を選び、固定または動的にします。</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">メッシュから</span></td><td>メッシュ ワークスペースで選んだメッシュを破砕します</td><td></td></tr>
+      <tr><td><span class="ui">クリップ</span></td><td>爆風が起きるクリップ</td><td></td></tr>
+      <tr><td><span class="ui">時刻</span></td><td>クリップ内で爆風が起きる時刻（秒）</td><td></td></tr>
+      <tr><td><span class="ui">速度</span></td><td>放された破片がクリップに対して動く速さ：1 は実時間、0.5 はスローモーション、2 は 2 倍速。</td><td></td></tr>
+      <tr><td><span class="ui">開始まで</span></td><td>爆風が起こる前に何を描くかです。<span class="ui">元のメッシュ</span>、<span class="ui">破片</span>、または、メッシュが複数のボーンにスキンされているときに元のメッシュを使う<span class="ui">自動</span>です。剛体の破片は、そのようなメッシュが曲がるのに追従できず、割れ目が見えてしまいます。</td><td></td></tr>
       <tr><td><span class="ui">割れ方</span><br><span class="ui">破砕</span></td><td>ランダムなセルに沿って割る：かけら</td><td></td></tr>
       <tr><td><span class="ui">割れ方</span><br><span class="ui">スライス</span></td><td>自分で置いた平面に沿って切る：階、レンガ、手足 1 本だけ</td><td></td></tr>
       <tr><td><span class="ui">破片数</span></td><td>破砕で全部で何個の破片を作るか。メッシュは大きさに応じて分け合うので、破片はほぼ同じ大きさになります。</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">固定</span></td><td>選んだ破片は残ります。爆風の間もボーンに従い、破片がぶつかります。</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">動的</span></td><td>選んだ破片は爆風で飛びます。</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">高さより下</span></td><td>ビューに平面を出します。最も低い点がその下にある破片は残ります。ハンドルを上下にドラッグします。</td><td></td></tr>
-      <tr><td><span class="ui">クリップ</span></td><td>爆風が起きるクリップ</td><td></td></tr>
-      <tr><td><span class="ui">開始まで</span></td><td>爆風が起こる前に何を描くかです。<span class="ui">元のメッシュ</span>、<span class="ui">破片</span>、または、メッシュが複数のボーンにスキンされているときに元のメッシュを使う<span class="ui">自動</span>です。剛体の破片は、そのようなメッシュが曲がるのに追従できず、割れ目が見えてしまいます。</td><td></td></tr>
       <tr><td><span class="ui">押し</span></td><td><span class="ui">爆風</span>は中心から外へ押し、<span class="ui">引き込み</span>は中心へ引き込み、<span class="ui">なし</span>は、破片を重力だけに任せます。</td><td></td></tr>
       <tr><td><span class="ui">強さ</span></td><td>中心での押し（ゲームの重力の g 単位）。半径でゼロまで弱まります。</td><td></td></tr>
       <tr><td><span class="ui">放す順</span></td><td>各破片をいつ放すか。同時、または順番に：低いものから、高いものから、中心に近いものから。</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li><span class="ui">メッシュ</span>をオンにして（<kbd>1</kbd>）、割るメッシュをビューでクリックします。<kbd>Shift</kbd> を押しながらだと 1 つ追加され、ドラッグすると複数をまとめて選べます。<span class="ui">メッシュから</span>を押すと、代わりに、「メッシュ」ワークスペースで選んだメッシュが使われます。</li>
   <li>どう割るかを設定します。破片をいくつにするかは<span class="ui">破片数</span>で、どこで小さくなるかは<span class="ui">中心の近くほど小さく</span>で決めるか、<span class="ui">スライス</span>とその平面を使います。変更するたびに、ビューは下書きを描き直します。<span class="ui">分解ビュー</span>にすると、下書きがばらばらに引き離され、中を見られます。</li>
   <li>何を残すかを決めます。<span class="ui">破片</span>に切り替えて（<kbd>2</kbd>）、破片を選び、<span class="ui">固定</span>を押すか（<kbd>S</kbd>）、<span class="ui">高さより下</span>のようなルールを使います。</li>
-  <li><span class="ui">開始</span>の下で、クイック スタートを 1 つ押し、次に、爆風が起こるアニメーションとその時刻を選びます。モデルに Death アニメーションがない場合は、ツールが 3 秒のものを追加します。</li>
+  <li><span class="ui">タイミング</span>の下で、爆風が起こるアニメーションとその時刻を選び、スローモーションにするには<span class="ui">速度</span>を 1 より小さくします。モデルに Death アニメーションがない場合は、ツールが 3 秒のものを追加します。<span class="ui">開始</span>の下で、クイック スタートを 1 つ押します。</li>
   <li><span class="ui">シミュレート</span>を押して、見ます。ビューで中心を動かし（<kbd>W</kbd>）、その縁のハンドルをドラッグして届く範囲を決め、強さを変えて、もう一度シミュレートします。終わりになっても破片がまだ動いている場合は、パネルが、アニメーションを延ばすことを提案します。</li>
   <li><span class="ui">破砕を作成</span>を押します。そのボタンの上のボックスに、爆風をベイクする先のアニメーションの名前が表示されています。最初のままでチェックが入っていれば、爆風がキーとしてそのアニメーションに書き込まれ、物理のないゲームでも再生されます。</li>
 </ol>

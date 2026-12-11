@@ -127,6 +127,9 @@ struct FractureSettings {
     f32 loosen = 0.0f;
     u32 clip = wem::kInvalidIndex;
     f32 at = 0.0f;
+    /// How fast the pieces move once they let go, against the clip: 0.5 is
+    /// slow motion. The bake's alone: StarCraft II runs its own.
+    f32 timeScale = 1.0f;
     FractureBefore before = FractureBefore::Auto;
     /// The blast clip's length when it should be longer than it is, seconds:
     /// *Lengthen the clip* (§10). 0 keeps it.

@@ -109,8 +109,13 @@ void PhysicsInspector::BuildGameLine(edit::EditSession& session) {
     char text[512];
     if (starcraft) {
         const char* game = T(line.profile == wem::ProfileId::Heroes ? "physics.game.name.heroes" : "physics.game.name.sc2");
-        std::snprintf(text, sizeof text, T("physics.game.live"), game, static_cast<int>(line.onFromStart),
-                      static_cast<int>(line.letGoInDeath), static_cast<int>(line.neverOn));
+        if (line.letGoInOther != 0)
+            std::snprintf(text, sizeof text, T("physics.game.live.other"), game, static_cast<int>(line.onFromStart),
+                          static_cast<int>(line.letGoInDeath), static_cast<int>(line.letGoInOther),
+                          static_cast<int>(line.neverOn));
+        else
+            std::snprintf(text, sizeof text, T("physics.game.live"), game, static_cast<int>(line.onFromStart),
+                          static_cast<int>(line.letGoInDeath), static_cast<int>(line.neverOn));
     } else if (line.simulated == 0) {
         std::snprintf(text, sizeof text, "%s", T("physics.game.keys.none"));
     } else {

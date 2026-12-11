@@ -31,6 +31,9 @@ public:
 
 private:
     void BuildMeshes(edit::EditSession& session);
+    /// The clip the fracture goes off in, when in it, how fast the pieces fly,
+    /// and what draws before.
+    void BuildWhen(edit::EditSession& session);
     void BuildBreak(edit::EditSession& session);
     /// *Slices*' planes, each with a size of its own, and *Cut the skeleton*
     /// (NEXT §12).
@@ -38,7 +41,7 @@ private:
     /// The filling's material and UVs (NEXT §5).
     void BuildFilling(edit::EditSession& session);
     void BuildStays();
-    /// When the pieces go, and how: the push and the release (NEXT §4.2).
+    /// How the pieces go: the push and the release (NEXT §4.2).
     void BuildStart(edit::EditSession& session);
     void BuildSimulate();
     /// The model's fractures, to open one (§11.2).

@@ -27,6 +27,7 @@
 #include <whiteout/models/wem/physics/crossing.h>
 #include <whiteout/models/wem/physics/materials.h>
 #include <whiteout/models/wem/physics/switches.h>
+#include <whiteout/models/wem/profile.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -130,6 +131,7 @@ void FractureEditor::Build(edit::EditSession& session) {
     Tip("fracture.name.tip");
 
     BuildMeshes(session);
+    BuildWhen(session);
     BuildBreak(session);
     BuildStays();
     BuildStart(session);
@@ -841,6 +843,91 @@ void FractureEditor::BuildStays() {
     }
 }
 
+void FractureEditor::BuildWhen(edit::EditSession& session) {
+    const wem::Document& document = session.Document();
+    const u32 owner = session.ModelIndex();
+    if (!ImGui::CollapsingHeader(Id("fracture.when").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+    // The clip, and the time in it.
+    u32 death = wem::kInvalidIndex;
+    for (u32 c = 0; c < document.clips.size() && death == wem::kInvalidIndex; ++c)
+        if (document.clips[c].model == owner && wem::IsDeathClipName(document.clips[c].name))
+            death = c;
+    const bool chosen = editing_.clip < document.clips.size() && document.clips[editing_.clip].model == owner;
+    const std::string automatic = T("fracture.blast.clip.auto");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    if (ImGui::BeginCombo(Id("fracture.blast.clip").c_str(),
+                          chosen ? document.clips[editing_.clip].name.c_str() : automatic.c_str())) {
+        if (ImGui::Selectable(automatic.c_str(), !chosen)) {
+            editing_.clip = wem::kInvalidIndex;
+            dirty_ = true;
+        }
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != owner)
+                continue;
+            ImGui::PushID(static_cast<int>(c));
+            if (ImGui::Selectable(document.clips[c].name.c_str(), editing_.clip == c)) {
+                editing_.clip = c;
+                dirty_ = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    Tip("fracture.blast.clip.tip");
+    const u32 clip = chosen ? editing_.clip : death;
+    // Timelines start at 0: the start is never before the clip. A slider over
+    // the whole clip, so where in it reads at a glance.
+    const f32 end = clip != wem::kInvalidIndex ? std::max(document.clips[clip].duration, 0.0f) : 3.0f;
+    ImGui::SameLine();
+    const f32 label = ImGui::CalcTextSize(T("fracture.blast.at")).x + ImGui::GetStyle().ItemInnerSpacing.x;
+    ImGui::SetNextItemWidth(std::max(ImGui::GetContentRegionAvail().x - label, ImGui::GetFontSize() * 5.0f));
+    if (ImGui::SliderFloat(Id("fracture.blast.at").c_str(), &editing_.at, 0.0f, end, "%.2f s",
+                           ImGuiSliderFlags_AlwaysClamp))
+        dirty_ = true;
+    Tip("fracture.blast.at.tip");
+    if (clip == wem::kInvalidIndex)
+        NoteText(T("fracture.blast.clip.added"));
+
+    // How fast the pieces fly once they let go. A game that runs its own
+    // physics plays them at its own pace.
+    if (!wem::Profile(document.defaultProfile).physics.switches) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+        if (ImGui::SliderFloat(Id("fracture.time_scale").c_str(), &editing_.timeScale, edit::kFractureTimeScaleMin,
+                               edit::kFractureTimeScaleMax, "%.2fx",
+                               ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic))
+            dirty_ = true;
+        Tip("fracture.time_scale.tip");
+        if (editing_.timeScale != 1.0f) {
+            ImGui::SameLine();
+            if (ImGui::Button(Id("fracture.time_scale.reset").c_str())) {
+                editing_.timeScale = 1.0f;
+                dirty_ = true;
+            }
+            Tip("fracture.time_scale.reset.tip");
+        }
+    }
+
+    // What draws until then, and in every other clip: the whole mesh, which
+    // the pieces take the place of, or the pieces riding a bone each. Only
+    // where the game's file can say so.
+    if (edit::GatesWritten(document)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("fracture.before"));
+        ImGui::SameLine();
+        static constexpr const char* kBefore[] = {"fracture.before.auto", "fracture.before.whole",
+                                                  "fracture.before.pieces"};
+        int before = static_cast<int>(editing_.before);
+        if (Switch(kBefore, before)) {
+            editing_.before = static_cast<edit::FractureBefore>(before);
+            dirty_ = true;
+        }
+        if (editing_.before == edit::FractureBefore::Auto && !editing_.targets.empty())
+            NoteText(T(edit::WholeBefore(document, owner, editing_) ? "fracture.before.note.whole"
+                                                               : "fracture.before.note.pieces"));
+    }
+}
+
 void FractureEditor::BuildStart(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
@@ -895,68 +982,9 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
         Tip((std::string(quick.key) + ".tip").c_str());
     }
 
-    // When: the clip, and the time in it.
-    u32 death = wem::kInvalidIndex;
     bool decay = false;
-    for (u32 c = 0; c < document.clips.size(); ++c) {
-        if (document.clips[c].model != owner)
-            continue;
-        if (death == wem::kInvalidIndex && wem::IsDeathClipName(document.clips[c].name))
-            death = c;
-        decay = decay || wem::IsDecayClipName(document.clips[c].name);
-    }
-    const bool chosen = editing_.clip < document.clips.size() && document.clips[editing_.clip].model == owner;
-    const std::string automatic = T("fracture.blast.clip.auto");
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-    if (ImGui::BeginCombo(Id("fracture.blast.clip").c_str(),
-                          chosen ? document.clips[editing_.clip].name.c_str() : automatic.c_str())) {
-        if (ImGui::Selectable(automatic.c_str(), !chosen)) {
-            editing_.clip = wem::kInvalidIndex;
-            dirty_ = true;
-        }
-        for (u32 c = 0; c < document.clips.size(); ++c) {
-            if (document.clips[c].model != owner)
-                continue;
-            ImGui::PushID(static_cast<int>(c));
-            if (ImGui::Selectable(document.clips[c].name.c_str(), editing_.clip == c)) {
-                editing_.clip = c;
-                dirty_ = true;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    Tip("fracture.blast.clip.tip");
-    const u32 clip = chosen ? editing_.clip : death;
-    // Timelines start at 0: the start is never before the clip.
-    const f32 end = clip != wem::kInvalidIndex ? std::max(document.clips[clip].duration, 0.0f) : 3.0f;
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-    if (ImGui::DragFloat(Id("fracture.blast.at").c_str(), &editing_.at, 0.01f, 0.0f, end, "%.2f s",
-                         ImGuiSliderFlags_AlwaysClamp))
-        dirty_ = true;
-    Tip("fracture.blast.at.tip");
-    if (clip == wem::kInvalidIndex)
-        NoteText(T("fracture.blast.clip.added"));
-
-    // What draws until then, and in every other clip: the whole mesh, which
-    // the pieces take the place of, or the pieces riding a bone each. Only
-    // where the game's file can say so.
-    if (edit::GatesWritten(document)) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(T("fracture.before"));
-        ImGui::SameLine();
-        static constexpr const char* kBefore[] = {"fracture.before.auto", "fracture.before.whole",
-                                                  "fracture.before.pieces"};
-        int before = static_cast<int>(editing_.before);
-        if (Switch(kBefore, before)) {
-            editing_.before = static_cast<edit::FractureBefore>(before);
-            dirty_ = true;
-        }
-        if (editing_.before == edit::FractureBefore::Auto && !editing_.targets.empty())
-            NoteText(T(edit::WholeBefore(document, owner, editing_) ? "fracture.before.note.whole"
-                                                               : "fracture.before.note.pieces"));
-    }
+    for (const wem::Clip& c : document.clips)
+        decay = decay || (c.model == owner && wem::IsDecayClipName(c.name));
 
     // The push: out from the centre, in toward it, or gravity alone.
     ImGui::AlignTextToFramePadding();

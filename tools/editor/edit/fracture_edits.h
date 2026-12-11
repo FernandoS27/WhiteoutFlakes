@@ -45,6 +45,9 @@ struct FracturePhysics {
     /// The blast clip: none takes the first Death, or adds a 3 s one.
     u32 clip = wem::kInvalidIndex;
     f32 at = 0.0f;               ///< Seconds into the clip.
+    /// The pieces' time against the clip's once they let go: the pulse and a
+    /// staggered release are keyed this much longer in the clip.
+    f32 timeScale = 1.0f;
     f32 clipSeconds = 0.0f;      ///< The clip at least this long; 0 keeps it.
     bool decayFollows = true;    ///< *Debris stays down in Decay clips*.
     FracturePush push = FracturePush::Blast;
@@ -89,6 +92,10 @@ struct FracturePhysicsMade {
 /// The earliest a fracture's start is keyed, milliseconds: past the clip's
 /// first frame, which a bake may hold before the clip (`FractureKeys`).
 inline constexpr u32 kFractureFirstMs = 17;
+
+/// The time scale's reach: a tenth of real time to four times it.
+inline constexpr f32 kFractureTimeScaleMin = 0.1f;
+inline constexpr f32 kFractureTimeScaleMax = 4.0f;
 
 /// The polytope margin the host pads every hull with (Snowball's
 /// `polytope.h`), 0.01 m, in @p document's model units.
@@ -199,6 +206,10 @@ u32 FractureClip(wem::Document& document, u32 model, const FracturePhysics& phys
 /// never the clip's first frame, which a bake may hold before the clip (the
 /// pieces would have fallen before it began), and never past its end.
 u32 FractureStartMs(const wem::Document& document, u32 clip, const FracturePhysics& physics);
+
+/// @p physics' time scale as its keys and bake take it: clamped, and 1 where
+/// the game runs the physics itself (StarCraft II).
+f32 FractureTimeScale(const wem::Document& document, const FracturePhysics& physics);
 
 /// In @p clip: the rig's *Ragdoll now* from the start, or with a staggered
 /// release each dynamic piece's own switch at its time of @p releases, by

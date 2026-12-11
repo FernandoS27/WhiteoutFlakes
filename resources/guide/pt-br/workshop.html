@@ -755,9 +755,10 @@
     <thead><tr><th>Seção</th><th>O que contém</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Malhas</span></td><td>Quais malhas se quebram, e em quantos pedaços cada uma. Uma malha pode ser mantida <span class="ui">Inteira</span> ou receber uma contagem própria.</td></tr>
+      <tr><td><span class="ui">Quando</span></td><td>A animação em que a fratura acontece, o instante nela, quão rápido os pedaços voam depois de soltos e o que é desenhado antes.</td></tr>
       <tr><td><span class="ui">Quebra</span></td><td>Como elas se quebram. <span class="ui">Fratura</span> espalha células ao acaso, para estilhaços. <span class="ui">Fatias</span> corta ao longo de planos que você posiciona na vista. Abaixo deles: o que as faces quebradas vestem, e o que é feito com uma malha que tem furos.</td></tr>
       <tr><td><span class="ui">Fixos</span></td><td>Quais pedaços voam e quais ficam de pé, escolhidos na vista ou por uma regra.</td></tr>
-      <tr><td><span class="ui">Início</span></td><td>Quando e como a explosão acontece: a animação e o instante, o empurrão e a força dele, a ordem em que os pedaços se soltam e de que os pedaços são feitos.</td></tr>
+      <tr><td><span class="ui">Início</span></td><td>Como a explosão acontece: o empurrão e a força dele, a ordem em que os pedaços se soltam e de que os pedaços são feitos.</td></tr>
       <tr><td><span class="ui">Simular</span></td><td>Reproduz a explosão no rascunho, e diz se os pedaços chegaram ao repouso até o fim da animação.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">O clique escolhe</span><br><span class="ui">Malhas</span></td><td>Um clique na vista escolhe as malhas a quebrar. Shift adiciona, Ctrl remove, arrastar pega várias. Um pedaço vale por sua malha.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">O clique escolhe</span><br><span class="ui">Pedaços</span></td><td>Um clique na vista escolhe os pedaços do rascunho, para torná-los fixos ou dinâmicos.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Da Malha</span></td><td>Quebrar as malhas escolhidas no espaço de trabalho Malha</td><td></td></tr>
+      <tr><td><span class="ui">Clipe</span></td><td>O clipe em que a explosão acontece</td><td></td></tr>
+      <tr><td><span class="ui">em</span></td><td>Quando a explosão acontece, em segundos dentro do clipe</td><td></td></tr>
+      <tr><td><span class="ui">Velocidade</span></td><td>Quão rápido os pedaços se movem depois de soltos, em relação ao clipe: 1 é tempo real, 0,5 é câmera lenta, 2 é o dobro da velocidade.</td><td></td></tr>
+      <tr><td><span class="ui">Antes do início</span></td><td>O que é desenhado antes de a explosão acontecer: <span class="ui">Malha inteira</span>, <span class="ui">Pedaços</span> ou <span class="ui">Auto</span>, que usa a malha inteira quando uma malha tem pele sobre vários ossos. Pedaços rígidos não conseguem acompanhar uma malha assim quando ela dobra, e mostrariam rachaduras.</td><td></td></tr>
       <tr><td><span class="ui">Quebra</span><br><span class="ui">Fratura</span></td><td>Quebrar por células aleatórias: estilhaços</td><td></td></tr>
       <tr><td><span class="ui">Quebra</span><br><span class="ui">Fatias</span></td><td>Cortar por planos que você posiciona: andares, tijolos ou um só membro</td><td></td></tr>
       <tr><td><span class="ui">Pedaços</span></td><td>Quantos pedaços a fratura faz ao todo. As malhas os dividem por tamanho, então os pedaços saem mais ou menos iguais.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Fixo</span></td><td>Os pedaços escolhidos ficam: seguem seu osso durante a explosão, e os destroços colidem com eles.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dinâmico</span></td><td>Os pedaços escolhidos voam na explosão.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Abaixo de uma altura</span></td><td>Arma um plano na vista: os pedaços cujo ponto mais baixo fica abaixo dele ficam. Arraste sua alça para cima e para baixo.</td><td></td></tr>
-      <tr><td><span class="ui">Clipe</span></td><td>O clipe em que a explosão acontece</td><td></td></tr>
-      <tr><td><span class="ui">Antes do início</span></td><td>O que é desenhado antes de a explosão acontecer: <span class="ui">Malha inteira</span>, <span class="ui">Pedaços</span> ou <span class="ui">Auto</span>, que usa a malha inteira quando uma malha tem pele sobre vários ossos. Pedaços rígidos não conseguem acompanhar uma malha assim quando ela dobra, e mostrariam rachaduras.</td><td></td></tr>
       <tr><td><span class="ui">Empurrão</span></td><td><span class="ui">Explosão</span> empurra do centro para fora, <span class="ui">Implosão</span> puxa para dentro, em direção a ele, e <span class="ui">Nenhum</span> deixa os pedaços só com a gravidade.</td><td></td></tr>
       <tr><td><span class="ui">Força</span></td><td>O empurrão no centro, em g da gravidade do jogo. Some até zero no raio.</td><td></td></tr>
       <tr><td><span class="ui">Soltura</span></td><td>Quando cada pedaço se solta. Todos de uma vez, ou em ordem: os mais baixos primeiro, os mais altos primeiro, ou os mais próximos do centro primeiro.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>Com <span class="ui">Malhas</span> ligado (<kbd>1</kbd>), clique, na vista, nas malhas a quebrar. <kbd>Shift</kbd> adiciona uma, e um arrasto pega várias. <span class="ui">Da Malha</span> usa, em vez disso, as escolhidas no espaço de trabalho Malha.</li>
   <li>Defina como elas se quebram: <span class="ui">Pedaços</span> para quantos são e <span class="ui">Menores perto do centro</span> para onde são menores, ou <span class="ui">Fatias</span> e seus planos. A vista desenha o rascunho de novo depois de cada mudança. <span class="ui">Vista explodida</span> afasta os pedaços dele para olhar por dentro.</li>
   <li>Decida o que fica. Mude para <span class="ui">Pedaços</span> (<kbd>2</kbd>), escolha pedaços e pressione <span class="ui">Fixo</span> (<kbd>S</kbd>), ou use uma regra como <span class="ui">Abaixo de uma altura</span>.</li>
-  <li>Em <span class="ui">Início</span>, pressione um início rápido e depois escolha a animação e o instante em que a explosão acontece. Se o modelo não tiver uma animação Death, a ferramenta adiciona uma de três segundos.</li>
+  <li>Em <span class="ui">Quando</span>, escolha a animação e o instante em que a explosão acontece, e uma <span class="ui">Velocidade</span> abaixo de 1 para câmera lenta. Se o modelo não tiver uma animação Death, a ferramenta adiciona uma de três segundos. Em <span class="ui">Início</span>, pressione um início rápido.</li>
   <li>Pressione <span class="ui">Simular</span> e observe. Mova o centro na vista (<kbd>W</kbd>), arraste a alça na borda dele para definir o alcance, mude a força e simule de novo. Se ainda houver pedaços em movimento no fim, o painel oferece alongar a animação.</li>
   <li>Pressione <span class="ui">Criar fratura</span>. A caixa acima desse botão dá o nome da animação em que a explosão é assada. Marcada, como vem, ela faz a explosão ser gravada nessa animação como chaves, para que um jogo sem física a reproduza.</li>
 </ol>

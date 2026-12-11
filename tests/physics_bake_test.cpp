@@ -2204,6 +2204,7 @@ TEST_CASE("G-M6 In the game counts what simulates and its bakes, or when each bo
     line = flakes::edit::GameLineOf(sc2, 0, ProfileId::Sc2);
     CHECK(line.onFromStart == 1);
     CHECK(line.letGoInDeath >= 1);
+    CHECK(line.letGoInOther == 0);
     CHECK(line.onFromStart + line.letGoInDeath + line.neverOn == bodies);
     // A ragdoll no clip moves is left out of the export, and named.
     const u32 tail = sc2.models[0].physics.rigs.back().id;

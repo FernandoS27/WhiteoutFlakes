@@ -755,9 +755,10 @@
     <thead><tr><th>Section</th><th>Ce qu'elle contient</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Maillages</span></td><td>Quels maillages se brisent, et en combien de morceaux chacun. Un maillage peut être gardé <span class="ui">Entier</span>, ou recevoir un nombre à lui.</td></tr>
+      <tr><td><span class="ui">Quand</span></td><td>L'animation dans laquelle la fracture part, le moment dans celle-ci, la vitesse des morceaux une fois lâchés, et ce qui est dessiné avant.</td></tr>
       <tr><td><span class="ui">Bris</span></td><td>Comment ils se brisent. <span class="ui">Fracture</span> disperse des cellules au hasard, pour des éclats. <span class="ui">Tranches</span> coupe selon des plans que vous placez dans la vue. En dessous : ce que portent les faces brisées, et ce qui est fait d'un maillage troué.</td></tr>
       <tr><td><span class="ui">Fixes</span></td><td>Quels morceaux volent et lesquels restent debout, choisis dans la vue ou par une règle.</td></tr>
-      <tr><td><span class="ui">Départ</span></td><td>Quand et comment le souffle part : l'animation et le moment, la poussée et sa force, l'ordre dans lequel les morceaux lâchent, et ce dont les morceaux sont faits.</td></tr>
+      <tr><td><span class="ui">Départ</span></td><td>Comment le souffle part : la poussée et sa force, l'ordre dans lequel les morceaux lâchent, et ce dont les morceaux sont faits.</td></tr>
       <tr><td><span class="ui">Simuler</span></td><td>Joue le souffle sur le brouillon, et dit si les morceaux sont au repos à la fin de l'animation.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">Le clic choisit</span><br><span class="ui">Maillages</span></td><td>Un clic dans la vue choisit les maillages à briser. Maj ajoute, Ctrl retire, un glissement en attrape plusieurs. Un morceau vaut pour son maillage.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">Le clic choisit</span><br><span class="ui">Morceaux</span></td><td>Un clic dans la vue choisit les morceaux du brouillon, pour les rendre fixes ou dynamiques.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Depuis Maillage</span></td><td>Briser les maillages choisis dans l&#x27;espace Maillage</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>Le clip dans lequel le souffle part</td><td></td></tr>
+      <tr><td><span class="ui">à</span></td><td>Quand le souffle part, en secondes dans le clip</td><td></td></tr>
+      <tr><td><span class="ui">Vitesse</span></td><td>La vitesse des morceaux une fois lâchés, par rapport au clip : 1 est le temps réel, 0,5 un ralenti, 2 deux fois plus vite.</td><td></td></tr>
+      <tr><td><span class="ui">Avant le départ</span></td><td>Ce qui est dessiné avant que le souffle parte : <span class="ui">Maillage entier</span>, <span class="ui">Morceaux</span>, ou <span class="ui">Auto</span>, qui prend le maillage entier quand un maillage est lié à plusieurs os. Des morceaux rigides ne peuvent pas suivre un tel maillage quand il plie, et montreraient des fissures.</td><td></td></tr>
       <tr><td><span class="ui">Bris</span><br><span class="ui">Fracture</span></td><td>Briser selon des cellules tirées au hasard : des éclats</td><td></td></tr>
       <tr><td><span class="ui">Bris</span><br><span class="ui">Tranches</span></td><td>Couper selon des plans que vous placez : étages, briques ou un seul membre</td><td></td></tr>
       <tr><td><span class="ui">Morceaux</span></td><td>Combien de morceaux la fracture produit en tout. Les maillages se les partagent selon leur taille, pour des morceaux à peu près égaux.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Fixe</span></td><td>Les morceaux choisis restent : ils suivent leur os pendant le souffle, et les débris les heurtent.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dynamique</span></td><td>Les morceaux choisis volent dans le souffle.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Sous une hauteur</span></td><td>Arme un plan dans la vue : les morceaux dont le point le plus bas est dessous restent. Faites glisser sa poignée de haut en bas.</td><td></td></tr>
-      <tr><td><span class="ui">Clip</span></td><td>Le clip dans lequel le souffle part</td><td></td></tr>
-      <tr><td><span class="ui">Avant le départ</span></td><td>Ce qui est dessiné avant que le souffle parte : <span class="ui">Maillage entier</span>, <span class="ui">Morceaux</span>, ou <span class="ui">Auto</span>, qui prend le maillage entier quand un maillage est lié à plusieurs os. Des morceaux rigides ne peuvent pas suivre un tel maillage quand il plie, et montreraient des fissures.</td><td></td></tr>
       <tr><td><span class="ui">Poussée</span></td><td><span class="ui">Souffle</span> pousse vers l'extérieur depuis le centre, <span class="ui">Implosion</span> tire vers lui, et <span class="ui">Aucune</span> laisse les morceaux à la seule gravité.</td><td></td></tr>
       <tr><td><span class="ui">Force</span></td><td>La poussée au centre, en g de la gravité du jeu. Elle s&#x27;éteint jusqu&#x27;à rien au rayon.</td><td></td></tr>
       <tr><td><span class="ui">Lâcher</span></td><td>Quand chaque morceau lâche. Tous d&#x27;un coup, ou dans l&#x27;ordre : les plus bas d&#x27;abord, les plus hauts d&#x27;abord, ou les plus proches du centre d&#x27;abord.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>Avec <span class="ui">Maillages</span> activé (<kbd>1</kbd>), cliquez dans la vue sur les maillages à briser. <kbd>Maj</kbd> en ajoute un, et un glissement en attrape plusieurs. <span class="ui">Depuis Maillage</span> prend à la place ceux choisis dans l'espace de travail Maillage.</li>
   <li>Réglez comment ils se brisent : <span class="ui">Morceaux</span> pour leur nombre et <span class="ui">Plus petits près du centre</span> pour l'endroit où ils sont plus petits, ou <span class="ui">Tranches</span> et ses plans. La vue redessine le brouillon après chaque changement. <span class="ui">Vue éclatée</span> en écarte les morceaux pour regarder à l'intérieur.</li>
   <li>Décidez de ce qui reste. Passez à <span class="ui">Morceaux</span> (<kbd>2</kbd>), choisissez des morceaux et appuyez sur <span class="ui">Fixe</span> (<kbd>S</kbd>), ou utilisez une règle comme <span class="ui">Sous une hauteur</span>.</li>
-  <li>Sous <span class="ui">Départ</span>, appuyez sur un démarrage rapide, puis choisissez l'animation et le moment où cela part. Si le modèle n'a pas d'animation Death, l'outil en ajoute une de trois secondes.</li>
+  <li>Sous <span class="ui">Quand</span>, choisissez l'animation et le moment où cela part, et une <span class="ui">Vitesse</span> inférieure à 1 pour un ralenti. Si le modèle n'a pas d'animation Death, l'outil en ajoute une de trois secondes. Sous <span class="ui">Départ</span>, appuyez sur un démarrage rapide.</li>
   <li>Appuyez sur <span class="ui">Simuler</span> et regardez. Déplacez le centre dans la vue (<kbd>W</kbd>), faites glisser la poignée sur son bord pour régler sa portée, changez la force, et simulez de nouveau. Si des morceaux bougent encore à la fin, le panneau propose d'allonger l'animation.</li>
   <li>Appuyez sur <span class="ui">Créer la fracture</span>. La case au-dessus de ce bouton nomme l'animation dans laquelle le souffle est cuit. Cochée, comme au départ, elle fait écrire le souffle dans cette animation sous forme de clés, pour qu'un jeu sans physique le joue.</li>
 </ol>

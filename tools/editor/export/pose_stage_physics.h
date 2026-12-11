@@ -214,8 +214,11 @@ private:
     void GatherFields(const wem::Document& document, u32 model, const wem::Pose& pose, Rig& rig) const;
     /// @p dt into the accumulator, and the whole steps it holds taken (one
     /// of @p dt when @p exact): the bodies that follow driven to @p pose's
-    /// frames of @p nodes, one each, and those handed back toward them.
-    void Advance(Rig& rig, const std::vector<u32>& nodes, const wem::Pose& pose, f32 dt, bool exact) const;
+    /// frames of @p nodes, one each, and those handed back toward them. The
+    /// simulation runs @p scale seconds a second of @p dt; an exact one in
+    /// steps no longer than @p dt.
+    void Advance(Rig& rig, const std::vector<u32>& nodes, const wem::Pose& pose, f32 dt, bool exact,
+                 f32 scale = 1.0f) const;
     /// The bodies the simulation owns onto @p pose, weighed against the
     /// animation by @p weight, and every node they carry composed again.
     void WriteBack(const wem::Document& document, u32 model, const Rig& rig, wem::Pose& pose, f32 weight) const;

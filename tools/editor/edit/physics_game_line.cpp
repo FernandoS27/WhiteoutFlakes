@@ -39,20 +39,27 @@ GameLine GameLineOf(const wem::Document& document, u32 model, wem::ProfileId pro
         // When each body goes, as the game reads it in the Clip scope.
         std::vector<wem::BodySwitch> rest;
         wem::SwitchReader(document, model, wem::kInvalidIndex, wem::SwitchScope::Clip).read(0.0f, {}, rest);
+        // A body's own keys let it go in any animation (a fracture's, say).
         std::vector<u8> inDeath(physics.bodies.size(), 0);
-        for (u32 c = 0; c < document.clips.size(); ++c)
-            if (document.clips[c].model == model && wem::IsDeathClipName(document.clips[c].name))
-                Steps(document, model, c, wem::SwitchScope::Clip,
-                      [&](const wem::SwitchReader&, f32, const std::vector<wem::BodySwitch>& now) {
-                          for (usize i = 0; i < now.size() && i < inDeath.size(); ++i)
-                              inDeath[i] |= now[i].active ? 1 : 0;
-                          return false;
-                      });
+        std::vector<u8> inOther(physics.bodies.size(), 0);
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != model)
+                continue;
+            std::vector<u8>& seen = wem::IsDeathClipName(document.clips[c].name) ? inDeath : inOther;
+            Steps(document, model, c, wem::SwitchScope::Clip,
+                  [&](const wem::SwitchReader&, f32, const std::vector<wem::BodySwitch>& now) {
+                      for (usize i = 0; i < now.size() && i < seen.size(); ++i)
+                          seen[i] |= now[i].active ? 1 : 0;
+                      return std::all_of(seen.begin(), seen.end(), [](u8 on) { return on != 0; });
+                  });
+        }
         for (usize i = 0; i < physics.bodies.size(); ++i) {
             if (i < rest.size() && rest[i].active)
                 ++line.onFromStart;
             else if (inDeath[i] != 0)
                 ++line.letGoInDeath;
+            else if (inOther[i] != 0)
+                ++line.letGoInOther;
             else
                 ++line.neverOn;
         }

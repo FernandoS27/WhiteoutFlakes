@@ -755,9 +755,10 @@
     <thead><tr><th>Sezione</th><th>Cosa contiene</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Mesh</span></td><td>Quali mesh si rompono, e in quanti pezzi ciascuna. Una mesh può restare <span class="ui">Intera</span>, o ricevere un numero proprio.</td></tr>
+      <tr><td><span class="ui">Quando</span></td><td>L'animazione in cui avviene la frattura, il momento al suo interno, quanto velocemente volano i pezzi una volta rilasciati, e che cosa si disegna prima.</td></tr>
       <tr><td><span class="ui">Rottura</span></td><td>Come si rompono. <span class="ui">Frattura</span> sparge celle a caso, per ottenere schegge. <span class="ui">Fette</span> taglia lungo piani che posizioni nella vista. Sotto di essi: che cosa indossano le facce rotte, e che cosa si fa di una mesh che ha dei buchi.</td></tr>
       <tr><td><span class="ui">Fissi</span></td><td>Quali pezzi volano e quali restano in piedi, scelti nella vista o con una regola.</td></tr>
-      <tr><td><span class="ui">Avvio</span></td><td>Quando e come avviene l'esplosione: l'animazione e il momento, la spinta e la sua forza, l'ordine in cui si staccano i pezzi, e di che cosa sono fatti i pezzi.</td></tr>
+      <tr><td><span class="ui">Avvio</span></td><td>Come avviene l'esplosione: la spinta e la sua forza, l'ordine in cui si staccano i pezzi, e di che cosa sono fatti i pezzi.</td></tr>
       <tr><td><span class="ui">Simula</span></td><td>Riproduce l'esplosione sulla bozza, e dice se i pezzi si sono fermati entro la fine dell'animazione.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">Il clic sceglie</span><br><span class="ui">Mesh</span></td><td>Un clic nella vista sceglie le mesh da rompere. Maiusc aggiunge, Ctrl toglie, trascinando se ne prendono diverse. Un pezzo vale per la sua mesh.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">Il clic sceglie</span><br><span class="ui">Pezzi</span></td><td>Un clic nella vista sceglie i pezzi della bozza, per renderli fissi o dinamici.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Da Mesh</span></td><td>Rompi le mesh scelte nell&#x27;area di lavoro Mesh</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>La clip in cui avviene l&#x27;esplosione</td><td></td></tr>
+      <tr><td><span class="ui">a</span></td><td>Quando avviene l&#x27;esplosione, in secondi nella clip</td><td></td></tr>
+      <tr><td><span class="ui">Velocità</span></td><td>Quanto velocemente si muovono i pezzi una volta rilasciati, rispetto alla clip: 1 è il tempo reale, 0,5 è il rallentatore, 2 è il doppio della velocità.</td><td></td></tr>
+      <tr><td><span class="ui">Prima dell&#x27;avvio</span></td><td>Che cosa viene disegnato prima che avvenga l'esplosione: <span class="ui">Mesh intera</span>, <span class="ui">Pezzi</span>, oppure <span class="ui">Auto</span>, che prende la mesh intera quando una mesh ha la skin su più ossa. I pezzi rigidi non possono seguire una mesh così mentre si piega, e mostrerebbero crepe.</td><td></td></tr>
       <tr><td><span class="ui">Rottura</span><br><span class="ui">Frattura</span></td><td>Rompe lungo celle casuali: schegge</td><td></td></tr>
       <tr><td><span class="ui">Rottura</span><br><span class="ui">Fette</span></td><td>Taglia lungo piani che posizioni tu: livelli, mattoni o un solo arto</td><td></td></tr>
       <tr><td><span class="ui">Pezzi</span></td><td>Quanti pezzi produce la frattura in tutto. Le mesh se li dividono per dimensione, così i pezzi vengono più o meno uguali.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Fisso</span></td><td>I pezzi scelti restano: seguono il loro osso durante l&#x27;esplosione e i detriti urtano contro di loro.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dinamico</span></td><td>I pezzi scelti volano nell&#x27;esplosione.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Sotto un&#x27;altezza</span></td><td>Attiva un piano nella vista: i pezzi il cui punto più basso è sotto restano. Trascina la sua maniglia su e giù.</td><td></td></tr>
-      <tr><td><span class="ui">Clip</span></td><td>La clip in cui avviene l&#x27;esplosione</td><td></td></tr>
-      <tr><td><span class="ui">Prima dell&#x27;avvio</span></td><td>Che cosa viene disegnato prima che avvenga l'esplosione: <span class="ui">Mesh intera</span>, <span class="ui">Pezzi</span>, oppure <span class="ui">Auto</span>, che prende la mesh intera quando una mesh ha la skin su più ossa. I pezzi rigidi non possono seguire una mesh così mentre si piega, e mostrerebbero crepe.</td><td></td></tr>
       <tr><td><span class="ui">Spinta</span></td><td><span class="ui">Esplosione</span> spinge dal centro verso l'esterno, <span class="ui">Implosione</span> tira verso di esso, e <span class="ui">Nessuna</span> lascia i pezzi alla sola gravità.</td><td></td></tr>
       <tr><td><span class="ui">Forza</span></td><td>La spinta al centro, in g della gravità del gioco. Svanisce fino a zero al raggio.</td><td></td></tr>
       <tr><td><span class="ui">Rilascio</span></td><td>Quando si stacca ogni pezzo. Tutti insieme, o in ordine: prima i più bassi, prima i più alti, o prima i più vicini al centro.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>Con <span class="ui">Mesh</span> attivo (<kbd>1</kbd>), fai clic nella vista sulle mesh da rompere. <kbd>Maiusc</kbd> ne aggiunge una, e un trascinamento ne prende diverse. <span class="ui">Da Mesh</span> prende invece quelle scelte nell'area di lavoro Mesh.</li>
   <li>Imposta come si rompono: <span class="ui">Pezzi</span> per quanti sono e <span class="ui">Più piccoli vicino al centro</span> per dove sono più piccoli, oppure <span class="ui">Fette</span> e i suoi piani. La vista ridisegna la bozza dopo ogni cambiamento. <span class="ui">Vista esplosa</span> ne allontana i pezzi per guardarci dentro.</li>
   <li>Decidi che cosa resta. Passa a <span class="ui">Pezzi</span> (<kbd>2</kbd>), scegli dei pezzi e premi <span class="ui">Fisso</span> (<kbd>S</kbd>), oppure usa una regola come <span class="ui">Sotto un&#x27;altezza</span>.</li>
-  <li>Sotto <span class="ui">Avvio</span>, premi un avvio rapido, poi scegli l'animazione e il momento in cui scoppia. Se il modello non ha un'animazione Death, lo strumento ne aggiunge una di tre secondi.</li>
+  <li>Sotto <span class="ui">Quando</span>, scegli l'animazione e il momento in cui scoppia, e una <span class="ui">Velocità</span> sotto 1 per il rallentatore. Se il modello non ha un'animazione Death, lo strumento ne aggiunge una di tre secondi. Sotto <span class="ui">Avvio</span>, premi un avvio rapido.</li>
   <li>Premi <span class="ui">Simula</span> e guarda. Sposta il centro nella vista (<kbd>W</kbd>), trascina la maniglia sul suo bordo per fissarne la portata, cambia la forza, e simula di nuovo. Se alla fine ci sono pezzi ancora in movimento, il pannello propone di allungare l'animazione.</li>
   <li>Premi <span class="ui">Crea frattura</span>. La casella sopra quel pulsante nomina l'animazione in cui viene eseguito il bake dell'esplosione. Spuntata, così come arriva, fa scrivere l'esplosione in quell'animazione come chiavi, così che un gioco senza fisica la riproduca.</li>
 </ol>

@@ -755,9 +755,10 @@
     <thead><tr><th>Rubrik</th><th>Was sie enthält</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Meshes</span></td><td>Welche Meshes zerbrechen, und jedes in wie viele Stücke. Ein Mesh kann <span class="ui">Ganz</span> bleiben oder eine eigene Zahl bekommen.</td></tr>
+      <tr><td><span class="ui">Wann</span></td><td>Die Animation, in der der Bruch losgeht, der Moment darin, wie schnell die Stücke fliegen, sobald sie sich lösen, und was vorher gezeichnet wird.</td></tr>
       <tr><td><span class="ui">Bruch</span></td><td>Wie sie zerbrechen. <span class="ui">Bruch</span> verstreut Zellen zufällig, für Scherben. Bei <span class="ui">Schnitte</span> wird entlang von Ebenen geschnitten, die du in der Ansicht setzt. Darunter: was die Bruchflächen tragen, und was mit einem Mesh geschieht, das Löcher hat.</td></tr>
       <tr><td><span class="ui">Bleibt</span></td><td>Welche Stücke fliegen und welche stehen bleiben, in der Ansicht gewählt oder durch eine Regel.</td></tr>
-      <tr><td><span class="ui">Start</span></td><td>Wann und wie die Druckwelle losgeht: die Animation und der Moment, der Stoß und seine Stärke, die Reihenfolge, in der sich die Stücke lösen, und woraus die Stücke bestehen.</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>Wie die Druckwelle losgeht: der Stoß und seine Stärke, die Reihenfolge, in der sich die Stücke lösen, und woraus die Stücke bestehen.</td></tr>
       <tr><td><span class="ui">Simulieren</span></td><td>Spielt die Druckwelle am Entwurf ab und sagt, ob die Stücke bis zum Ende der Animation zur Ruhe gekommen sind.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">Klick wählt</span><br><span class="ui">Meshes</span></td><td>Ein Klick in der Ansicht wählt die Meshes zum Zerbrechen. Umschalt fügt hinzu, Strg entfernt, Ziehen erfasst mehrere. Ein Stück steht für sein Mesh.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">Klick wählt</span><br><span class="ui">Stücke</span></td><td>Ein Klick in der Ansicht wählt die Stücke des Entwurfs, um sie statisch oder dynamisch zu machen.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Aus Mesh</span></td><td>Die im Mesh-Arbeitsbereich gewählten Meshes zerbrechen</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>Der Clip, in dem die Druckwelle losgeht</td><td></td></tr>
+      <tr><td><span class="ui">bei</span></td><td>Wann die Druckwelle losgeht, in Sekunden im Clip</td><td></td></tr>
+      <tr><td><span class="ui">Tempo</span></td><td>Wie schnell sich die Stücke bewegen, sobald sie sich lösen, gemessen am Clip: 1 ist Echtzeit, 0,5 ist Zeitlupe, 2 ist doppelt so schnell.</td><td></td></tr>
+      <tr><td><span class="ui">Vor dem Start</span></td><td>Was gezeichnet wird, bevor die Druckwelle losgeht: <span class="ui">Ganzes Mesh</span>, <span class="ui">Stücke</span> oder <span class="ui">Auto</span>, das das ganze Mesh nimmt, wenn ein Mesh an mehrere Knochen geskinnt ist. Starre Stücke können einem solchen Mesh nicht folgen, wenn es sich biegt, und würden Risse zeigen.</td><td></td></tr>
       <tr><td><span class="ui">Bruch</span><br><span class="ui">Bruch</span></td><td>Entlang zufälliger Zellen brechen: Scherben</td><td></td></tr>
       <tr><td><span class="ui">Bruch</span><br><span class="ui">Schnitte</span></td><td>Entlang von Ebenen schneiden, die du setzt: Etagen, Ziegel oder ein einzelnes Glied</td><td></td></tr>
       <tr><td><span class="ui">Stücke</span></td><td>Wie viele Stücke der Bruch insgesamt ergibt. Die Meshes teilen sie nach Größe, sodass die Stücke etwa gleich groß werden.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Statisch</span></td><td>Die gewählten Stücke bleiben: Sie folgen ihrem Knochen durch die Druckwelle, und die Trümmer stoßen an sie.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dynamisch</span></td><td>Die gewählten Stücke fliegen in der Druckwelle.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Unter einer Höhe</span></td><td>Schaltet eine Ebene in der Ansicht scharf: Stücke, deren tiefster Punkt darunter liegt, bleiben. Ziehe ihren Griff auf und ab.</td><td></td></tr>
-      <tr><td><span class="ui">Clip</span></td><td>Der Clip, in dem die Druckwelle losgeht</td><td></td></tr>
-      <tr><td><span class="ui">Vor dem Start</span></td><td>Was gezeichnet wird, bevor die Druckwelle losgeht: <span class="ui">Ganzes Mesh</span>, <span class="ui">Stücke</span> oder <span class="ui">Auto</span>, das das ganze Mesh nimmt, wenn ein Mesh an mehrere Knochen geskinnt ist. Starre Stücke können einem solchen Mesh nicht folgen, wenn es sich biegt, und würden Risse zeigen.</td><td></td></tr>
       <tr><td><span class="ui">Stoß</span></td><td><span class="ui">Druckwelle</span> stößt von der Mitte nach außen, <span class="ui">Implosion</span> zieht nach innen zu ihr hin, und <span class="ui">Keiner</span> überlässt die Stücke allein der Schwerkraft.</td><td></td></tr>
       <tr><td><span class="ui">Stärke</span></td><td>Der Stoß in der Mitte, in g der Schwerkraft des Spiels. Zum Radius hin klingt er auf null ab.</td><td></td></tr>
       <tr><td><span class="ui">Lösen</span></td><td>Wann sich jedes Stück löst. Alle zugleich oder der Reihe nach: die untersten zuerst, die obersten zuerst oder die der Mitte nächsten zuerst.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>Ist <span class="ui">Meshes</span> eingeschaltet (<kbd>1</kbd>), klicke in der Ansicht auf die Meshes, die zerbrechen sollen. <kbd>Umschalt</kbd> fügt eines hinzu, und ein Ziehen erfasst mehrere. <span class="ui">Aus Mesh</span> nimmt stattdessen die im Arbeitsbereich Mesh gewählten.</li>
   <li>Lege fest, wie sie zerbrechen: <span class="ui">Stücke</span> dafür, wie viele es sind, und <span class="ui">Kleiner nahe der Mitte</span> dafür, wo sie kleiner sind, oder <span class="ui">Schnitte</span> und ihre Ebenen. Die Ansicht zeichnet den Entwurf nach jeder Änderung neu. Die <span class="ui">Explosionsansicht</span> zieht ihn auseinander, um hineinzusehen.</li>
   <li>Entscheide, was bleibt. Wechsle zu <span class="ui">Stücke</span> (<kbd>2</kbd>), wähle Stücke und drücke <span class="ui">Statisch</span> (<kbd>S</kbd>), oder verwende eine Regel wie <span class="ui">Unter einer Höhe</span>.</li>
-  <li>Drücke unter <span class="ui">Start</span> einen Schnellstart und wähle dann die Animation und den Moment, in dem es losgeht. Hat das Modell keine Death-Animation, fügt das Werkzeug eine von drei Sekunden hinzu.</li>
+  <li>Wähle unter <span class="ui">Wann</span> die Animation und den Moment, in dem es losgeht, und für Zeitlupe ein <span class="ui">Tempo</span> unter 1. Hat das Modell keine Death-Animation, fügt das Werkzeug eine von drei Sekunden hinzu. Drücke unter <span class="ui">Start</span> einen Schnellstart.</li>
   <li>Drücke <span class="ui">Simulieren</span> und sieh zu. Verschiebe die Mitte in der Ansicht (<kbd>W</kbd>), ziehe den Griff an ihrem Rand, um ihre Reichweite festzulegen, ändere die Stärke und simuliere erneut. Wenn sich am Ende noch Stücke bewegen, bietet das Panel an, die Animation zu verlängern.</li>
   <li>Drücke <span class="ui">Bruch erstellen</span>. Das Kästchen über dieser Schaltfläche nennt die Animation, in die die Druckwelle gebacken wird. Ist es angehakt, wie es kommt, lässt es die Druckwelle als Keys in diese Animation schreiben, sodass ein Spiel ohne Physik sie abspielt.</li>
 </ol>

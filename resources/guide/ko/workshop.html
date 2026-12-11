@@ -755,9 +755,10 @@
     <thead><tr><th>섹션</th><th>들어 있는 것</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">메시</span></td><td>어느 메시가 부서지는지, 각각 몇 조각으로 부서지는지입니다. 메시는 <span class="ui">온전히</span> 둘 수도 있고, 따로 조각 수를 줄 수도 있습니다.</td></tr>
+      <tr><td><span class="ui">언제</span></td><td>파쇄가 일어나는 애니메이션과 그 안의 시점, 놓인 조각이 날아가는 속도, 그리고 그 전에 그려지는 것입니다.</td></tr>
       <tr><td><span class="ui">부서짐</span></td><td>어떻게 부서지는지입니다. <span class="ui">파쇄</span>는 셀을 무작위로 흩뿌려 파편을 만듭니다. <span class="ui">슬라이스</span>는 뷰에 직접 놓은 평면을 따라 자릅니다. 그 아래에는 부서진 면에 입힐 것, 그리고 구멍이 있는 메시를 어떻게 처리할지가 있습니다.</td></tr>
       <tr><td><span class="ui">고정</span></td><td>어느 조각이 날아가고 어느 조각이 서 있는 채로 남는지를, 뷰에서 고르거나 규칙으로 정합니다.</td></tr>
-      <tr><td><span class="ui">시작</span></td><td>폭풍이 언제 어떻게 일어나는지입니다: 애니메이션과 시점, 밀림과 그 세기, 조각을 놓는 순서, 그리고 조각이 무엇으로 만들어졌는지.</td></tr>
+      <tr><td><span class="ui">시작</span></td><td>폭풍이 어떻게 일어나는지입니다: 밀림과 그 세기, 조각을 놓는 순서, 그리고 조각이 무엇으로 만들어졌는지.</td></tr>
       <tr><td><span class="ui">시뮬레이션</span></td><td>초안에서 폭풍을 재생하고, 애니메이션이 끝날 때까지 조각이 멈췄는지 알려 줍니다.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">클릭으로 선택</span><br><span class="ui">메시</span></td><td>뷰에서 클릭해 부술 메시를 고릅니다. Shift로 추가, Ctrl로 제외, 드래그로 여러 개를 잡습니다. 조각은 그 메시를 뜻합니다.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">클릭으로 선택</span><br><span class="ui">조각</span></td><td>뷰에서 클릭해 초안의 조각을 골라 고정 또는 동적으로 만듭니다.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">메시에서</span></td><td>메시 작업 공간에서 고른 메시를 부숩니다</td><td></td></tr>
+      <tr><td><span class="ui">클립</span></td><td>폭풍이 일어나는 클립</td><td></td></tr>
+      <tr><td><span class="ui">시점</span></td><td>클립 안에서 폭풍이 일어나는 시점(초)</td><td></td></tr>
+      <tr><td><span class="ui">속도</span></td><td>놓인 조각이 클립에 비해 움직이는 속도: 1은 실시간, 0.5는 슬로 모션, 2는 두 배 속도.</td><td></td></tr>
+      <tr><td><span class="ui">시작 전</span></td><td>폭풍이 일어나기 전에 무엇을 그릴지 정합니다: <span class="ui">온전한 메시</span>, <span class="ui">조각</span>, 또는 메시가 여러 본에 스킨되어 있으면 온전한 메시를 쓰는 <span class="ui">자동</span>. 강체 조각은 그런 메시가 구부러질 때 따라갈 수 없어, 금이 보이게 됩니다.</td><td></td></tr>
       <tr><td><span class="ui">부서짐</span><br><span class="ui">파쇄</span></td><td>무작위 셀을 따라 부수기: 파편</td><td></td></tr>
       <tr><td><span class="ui">부서짐</span><br><span class="ui">슬라이스</span></td><td>직접 놓은 평면을 따라 자르기: 층, 벽돌, 또는 팔다리 하나</td><td></td></tr>
       <tr><td><span class="ui">조각 수</span></td><td>파쇄가 모두 몇 조각을 만드는지. 메시들이 크기에 따라 나눠 가지므로 조각 크기가 비슷해집니다.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">고정</span></td><td>고른 조각은 남습니다. 폭풍 동안 본을 따라가고, 파편이 부딪힙니다.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">동적</span></td><td>고른 조각은 폭풍에 날아갑니다.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">높이 아래</span></td><td>뷰에 평면을 켭니다. 가장 낮은 점이 그 아래인 조각은 남습니다. 핸들을 위아래로 끄세요.</td><td></td></tr>
-      <tr><td><span class="ui">클립</span></td><td>폭풍이 일어나는 클립</td><td></td></tr>
-      <tr><td><span class="ui">시작 전</span></td><td>폭풍이 일어나기 전에 무엇을 그릴지 정합니다: <span class="ui">온전한 메시</span>, <span class="ui">조각</span>, 또는 메시가 여러 본에 스킨되어 있으면 온전한 메시를 쓰는 <span class="ui">자동</span>. 강체 조각은 그런 메시가 구부러질 때 따라갈 수 없어, 금이 보이게 됩니다.</td><td></td></tr>
       <tr><td><span class="ui">밀림</span></td><td><span class="ui">폭풍</span>은 중심에서 바깥으로 밀고, <span class="ui">끌어당김</span>은 중심 쪽으로 끌어당기며, <span class="ui">없음</span>은 조각을 중력에만 맡깁니다.</td><td></td></tr>
       <tr><td><span class="ui">세기</span></td><td>중심에서의 밀림(게임 중력의 g 단위). 반경에서 0까지 약해집니다.</td><td></td></tr>
       <tr><td><span class="ui">놓기</span></td><td>각 조각을 언제 놓을지. 한꺼번에, 또는 차례로: 가장 낮은 것부터, 가장 높은 것부터, 중심에 가까운 것부터.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li><span class="ui">메시</span>를 켠 상태에서(<kbd>1</kbd>) 뷰에서 부술 메시를 클릭합니다. <kbd>Shift</kbd>는 하나를 추가하고, 드래그하면 여러 개를 잡습니다. <span class="ui">메시에서</span> 버튼은 그 대신 메시 작업 공간에서 고른 것을 가져옵니다.</li>
   <li>어떻게 부서질지 정합니다: 몇 조각인지는 <span class="ui">조각 수</span>로, 어디서 더 작아지는지는 <span class="ui">중심 근처일수록 작게</span>로 정하거나, <span class="ui">슬라이스</span>와 그 평면을 씁니다. 바꿀 때마다 뷰가 초안을 다시 그립니다. <span class="ui">분해 보기</span>는 초안을 벌려 안을 들여다보게 해 줍니다.</li>
   <li>무엇이 남을지 정합니다. <span class="ui">조각</span>으로 전환해(<kbd>2</kbd>) 조각을 고르고 <span class="ui">고정</span>을 누르거나(<kbd>S</kbd>), <span class="ui">높이 아래</span> 같은 규칙을 씁니다.</li>
-  <li><span class="ui">시작</span> 아래에서 빠른 시작 하나를 누른 다음, 그 일이 일어날 애니메이션과 시점을 고릅니다. 모델에 Death 애니메이션이 없으면 도구가 3초짜리를 하나 추가합니다.</li>
+  <li><span class="ui">언제</span> 아래에서 그 일이 일어날 애니메이션과 시점을 고르고, 슬로 모션을 원하면 <span class="ui">속도</span>를 1보다 작게 합니다. 모델에 Death 애니메이션이 없으면 도구가 3초짜리를 하나 추가합니다. <span class="ui">시작</span> 아래에서 빠른 시작 하나를 누릅니다.</li>
   <li><span class="ui">시뮬레이션</span>을 누르고 지켜봅니다. 뷰에서 중심을 옮기고(<kbd>W</kbd>), 가장자리의 핸들을 드래그해 닿는 범위를 정하고, 세기를 바꾼 다음, 다시 시뮬레이션합니다. 끝에서도 조각이 움직이고 있으면 패널이 애니메이션을 늘리자고 제안합니다.</li>
   <li><span class="ui">파쇄 만들기</span>를 누릅니다. 그 버튼 위의 상자에는 폭풍을 구워 넣을 애니메이션의 이름이 나옵니다. 처음 그대로 체크되어 있으면, 폭풍이 키로 그 애니메이션에 기록되어 물리가 없는 게임도 재생합니다.</li>
 </ol>

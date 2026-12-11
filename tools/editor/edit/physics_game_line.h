@@ -29,9 +29,11 @@ struct GameLine {
     u32 baked = 0;
     u32 inDate = 0;
     /// StarCraft II and Heroes, by the Clip scope: the bodies on from the
-    /// start, those let go in a Death, and those never on.
+    /// start, those let go in a Death, those let go only in another
+    /// animation, and those never on.
     u32 onFromStart = 0;
     u32 letGoInDeath = 0;
+    u32 letGoInOther = 0;
     u32 neverOn = 0;
     /// What the export's fit restates or leaves out (`FitPhysicsToProfile` on
     /// a copy): each one's code and the record it names.

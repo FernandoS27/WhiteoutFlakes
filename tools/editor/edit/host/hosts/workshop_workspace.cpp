@@ -69,14 +69,16 @@ public:
         }
     }
 
-    /// The Soft Body tool rests the model on no clip. The Fracture's preview,
+    /// The Soft Body tool rests the model on no clip, and the Fracture always:
+    /// its picks, cells, planes and blast are placed at rest, and its draft is
+    /// drawn there until Simulate plays the clip. The Fracture's preview,
     /// whose pieces are the editor's bodies, and the Soft Body tool, whose
     /// deform reads the document's pose, hold an `.m3` actor's rigid stage.
     ActorWants Wants(const HostFrame& frame) const override {
         const DocumentState& state = frame.state;
         const WorkshopState::Tool tool = state.workshop->tool;
         ActorWants wants = WorkspaceHost::Wants(frame);
-        wants.restPose = SoftToolRests(state);
+        wants.restPose = SoftToolRests(state) || (state.mode == ViewerMode::Edit && tool == WorkshopState::Tool::Fracture);
         wants.holdBodies = state.edit && state.mode == ViewerMode::Edit && state.drawn->Arm() == edit::DrawnArm::M3 &&
                            ((tool == WorkshopState::Tool::Fracture && state.workshop->builtPreview != 0) ||
                             tool == WorkshopState::Tool::SoftBody);

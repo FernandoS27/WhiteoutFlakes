@@ -762,7 +762,7 @@ void StagePhysics::Pull(Rig&, const std::vector<u32>&) const {}
 void StagePhysics::Strike(Rig&, const std::vector<u32>&) const {}
 void StagePhysics::GatherFields(const wem::Document&, u32, const wem::Pose&, Rig&) const {}
 
-void StagePhysics::Advance(Rig&, const std::vector<u32>&, const wem::Pose&, f32, bool) const {}
+void StagePhysics::Advance(Rig&, const std::vector<u32>&, const wem::Pose&, f32, bool, f32) const {}
 
 void StagePhysics::WriteBack(const wem::Document&, u32, const Rig&, wem::Pose&, f32) const {}
 
@@ -1132,7 +1132,13 @@ bool StagePhysics::StepRig(const wem::Document& document, u32 model, const wem::
         Switch(built, run, pose);
     }
     GatherFields(document, model, pose, built);
-    Advance(built, built.nodes, pose, dt, run.exact);
+    // A fracture's pieces in their own time once one has let go; StarCraft II
+    // runs its own physics, at the clip's.
+    f32 scale = 1.0f;
+    if (rig.fracture && rig.fracture->timeScale > 0.0f && !wem::Profile(document.defaultProfile).physics.switches &&
+        std::find(built.dynamic.begin(), built.dynamic.end(), u8{1}) != built.dynamic.end())
+        scale = std::min(rig.fracture->timeScale, 4.0f);
+    Advance(built, built.nodes, pose, dt, run.exact, scale);
 
     WriteBack(document, model, built, pose, weight);
     return true;
@@ -1296,14 +1302,16 @@ void StagePhysics::BakeStep(const wem::Document& document, u32 model, const wem:
         StepRig(document, model, loose, bake_[{model, 0}], gravity, pose, step.dt, 1.0f, run);
 }
 
-void StagePhysics::Advance(Rig& rig, const std::vector<u32>& nodes, const wem::Pose& pose, f32 dt, bool exact) const {
-    if (dt <= 0.0f)
+void StagePhysics::Advance(Rig& rig, const std::vector<u32>& nodes, const wem::Pose& pose, f32 dt, bool exact,
+                           f32 scale) const {
+    if (dt <= 0.0f || !(scale > 0.0f))
         return;
-    i32 steps = 1;
-    f32 span = dt;
-    f32 h = dt;
+    // Exact, in steps no longer than dt however fast the simulation runs.
+    i32 steps = std::max(1, static_cast<i32>(std::ceil(scale - 1e-3f)));
+    f32 span = dt * scale;
+    f32 h = span / static_cast<f32>(steps);
     if (!exact) {
-        rig.accumulator = std::min(rig.accumulator + dt, kStep * static_cast<f32>(kMaxSteps));
+        rig.accumulator = std::min(rig.accumulator + dt * scale, kStep * static_cast<f32>(kMaxSteps));
         // A hair short of a whole step is one: a bake's 1/60 must not drift a step.
         steps = static_cast<i32>((rig.accumulator + kStep * 1e-3f) / kStep);
         if (steps <= 0)
@@ -1317,7 +1325,9 @@ void StagePhysics::Advance(Rig& rig, const std::vector<u32>& nodes, const wem::P
             continue;
         const sb::Transform bone = Placed(Carried(pose.frame[nodes[k]], rig.travel), rig.metres);
         if (rig.follows[k] != 0) {
-            Drive(rig.scene, rig.bodies[k], bone, span);
+            // At the clip's pace: one let go later keeps the animation's speed,
+            // as one let go at the start does. Placed on its bone after the steps.
+            Drive(rig.scene, rig.bodies[k], bone, span / scale);
         } else if (rig.returning[k] != 0) {
             // Carried from where it left toward its animation as the Blend
             // falls, no faster than a body rising.

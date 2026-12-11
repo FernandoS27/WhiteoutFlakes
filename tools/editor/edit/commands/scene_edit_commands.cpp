@@ -832,6 +832,7 @@ std::optional<FracturePrepared> PrepareFractureCommand(CommandContext& context, 
         s.length = std::clamp(blast->f32Of("length", s.length), 0.01f, 2.0f);
         // Timelines start at 0.
         s.at = std::max(blast->f32Of("at", 0.0f), 0.0f);
+        s.timeScale = std::clamp(blast->f32Of("time_scale", s.timeScale), kFractureTimeScaleMin, kFractureTimeScaleMax);
         if (const std::string& clip = blast->stringOf("clip"); !clip.empty()) {
             const std::vector<wem::Clip>& clips = session.Document().clips;
             for (u32 c = 0; c < clips.size() && s.clip == wem::kInvalidIndex; ++c)
@@ -1113,7 +1114,7 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
             "open_parts":{"type":"string","enum":["solid","thicken"]},"thickness":{"type":"number","minimum":0},
             "inside_material":{"type":"string","description":"A material slot's name; filling.material says the same."},"uv_scale":{"type":"number"},
             "statics":{"type":"object","description":"{'below': height or true (15 %), 'outside_blast', 'touching_ground', 'pieces': [index]}"},
-            "blast":{"type":"object","description":"The start's place and push: {'centre': [x,y,z], 'strength_g', 'radius', 'length', 'clip': name, 'at': seconds}"},
+            "blast":{"type":"object","description":"The start's place and push: {'centre': [x,y,z], 'strength_g', 'radius', 'length', 'clip': name, 'at': seconds, 'time_scale': the pieces' speed once they let go, 0.1-4 (1 real time, 0.5 slow motion; Warcraft III's bake only)}"},
             "material":{"description":"A physics preset's id or name."},"hull_points":{"type":"integer","minimum":4,"maximum":64},
             "keep_whole":{"type":"boolean","default":true},"bake":{"type":"boolean"},
             "dry_run":{"type":"boolean","default":false}},"required":["meshes"],"additionalProperties":false})",

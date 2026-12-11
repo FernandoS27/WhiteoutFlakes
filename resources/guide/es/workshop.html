@@ -755,9 +755,10 @@
     <thead><tr><th>Sección</th><th>Qué contiene</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Mallas</span></td><td>Qué mallas se rompen, y en cuántas piezas cada una. Una malla se puede dejar <span class="ui">Entera</span>, o recibir un número propio.</td></tr>
+      <tr><td><span class="ui">Cuándo</span></td><td>La animación en la que estalla la fractura, el momento dentro de ella, lo rápido que vuelan las piezas una vez sueltas y lo que se dibuja antes.</td></tr>
       <tr><td><span class="ui">Rotura</span></td><td>Cómo se rompen. <span class="ui">Fractura</span> dispersa celdas al azar, para esquirlas. <span class="ui">Cortes</span> corta por planos que tú colocas en la vista. Debajo de ellos: qué llevan las caras rotas y qué se hace con una malla que tiene agujeros.</td></tr>
       <tr><td><span class="ui">Fijas</span></td><td>Qué piezas vuelan y cuáles se quedan en pie, elegidas en la vista o por una regla.</td></tr>
-      <tr><td><span class="ui">Inicio</span></td><td>Cuándo y cómo estalla la explosión: la animación y el momento, el empuje y su fuerza, el orden en que se sueltan las piezas y de qué están hechas las piezas.</td></tr>
+      <tr><td><span class="ui">Inicio</span></td><td>Cómo estalla la explosión: el empuje y su fuerza, el orden en que se sueltan las piezas y de qué están hechas las piezas.</td></tr>
       <tr><td><span class="ui">Simular</span></td><td>Reproduce la explosión en el borrador, y dice si las piezas han llegado a reposar al final de la animación.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">El clic elige</span><br><span class="ui">Mallas</span></td><td>Un clic en la vista elige las mallas a romper. Mayús añade, Ctrl quita y arrastrar atrapa varias. Una pieza vale por su malla.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">El clic elige</span><br><span class="ui">Piezas</span></td><td>Un clic en la vista elige las piezas del borrador, para hacerlas fijas o dinámicas.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Desde Malla</span></td><td>Romper las mallas elegidas en el espacio de trabajo Malla</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>El clip en el que estalla la explosión</td><td></td></tr>
+      <tr><td><span class="ui">en</span></td><td>Cuándo estalla la explosión, en segundos dentro del clip</td><td></td></tr>
+      <tr><td><span class="ui">Velocidad</span></td><td>Lo rápido que se mueven las piezas una vez sueltas, respecto al clip: 1 es tiempo real, 0,5 es cámara lenta, 2 es el doble de rápido.</td><td></td></tr>
+      <tr><td><span class="ui">Antes del inicio</span></td><td>Qué se dibuja antes de que estalle la explosión: <span class="ui">Malla entera</span>, <span class="ui">Piezas</span> o <span class="ui">Auto</span>, que toma la malla entera cuando una malla tiene piel sobre varios huesos. Las piezas rígidas no pueden seguir a una malla así cuando se dobla, y mostrarían grietas.</td><td></td></tr>
       <tr><td><span class="ui">Rotura</span><br><span class="ui">Fractura</span></td><td>Romper por celdas al azar: esquirlas</td><td></td></tr>
       <tr><td><span class="ui">Rotura</span><br><span class="ui">Cortes</span></td><td>Cortar por planos que tú colocas: pisos, ladrillos o una sola extremidad</td><td></td></tr>
       <tr><td><span class="ui">Piezas</span></td><td>Cuántas piezas hace la fractura en total. Las mallas se las reparten por tamaño, así las piezas salen más o menos iguales.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Fija</span></td><td>Las piezas elegidas se quedan: siguen a su hueso durante la explosión y los escombros chocan con ellas.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dinámica</span></td><td>Las piezas elegidas salen volando en la explosión.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Bajo una altura</span></td><td>Activa un plano en la vista: las piezas cuyo punto más bajo queda debajo se quedan. Arrastra su tirador arriba y abajo.</td><td></td></tr>
-      <tr><td><span class="ui">Clip</span></td><td>El clip en el que estalla la explosión</td><td></td></tr>
-      <tr><td><span class="ui">Antes del inicio</span></td><td>Qué se dibuja antes de que estalle la explosión: <span class="ui">Malla entera</span>, <span class="ui">Piezas</span> o <span class="ui">Auto</span>, que toma la malla entera cuando una malla tiene piel sobre varios huesos. Las piezas rígidas no pueden seguir a una malla así cuando se dobla, y mostrarían grietas.</td><td></td></tr>
       <tr><td><span class="ui">Empuje</span></td><td><span class="ui">Explosión</span> empuja hacia fuera desde el centro, <span class="ui">Implosión</span> tira hacia dentro, hacia él, y <span class="ui">Ninguno</span> deja las piezas solo en manos de la gravedad.</td><td></td></tr>
       <tr><td><span class="ui">Fuerza</span></td><td>El empuje en el centro, en g de la gravedad del juego. Se desvanece hasta nada en el radio.</td><td></td></tr>
       <tr><td><span class="ui">Suelta</span></td><td>Cuándo se suelta cada pieza. Todas a la vez, o en orden: primero las más bajas, las más altas o las más cercanas al centro.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>Con <span class="ui">Mallas</span> activado (<kbd>1</kbd>), haz clic en la vista en las mallas que quieres romper. <kbd>Mayús</kbd> añade una, y un arrastre atrapa varias. <span class="ui">Desde Malla</span> toma en su lugar las elegidas en el espacio de trabajo Malla.</li>
   <li>Fija cómo se rompen: <span class="ui">Piezas</span> para cuántas y <span class="ui">Más pequeñas cerca del centro</span> para dónde son más pequeñas, o <span class="ui">Cortes</span> y sus planos. La vista vuelve a dibujar el borrador después de cada cambio. <span class="ui">Vista explosionada</span> lo separa para mirar dentro.</li>
   <li>Decide qué se queda. Cambia a <span class="ui">Piezas</span> (<kbd>2</kbd>), elige piezas y pulsa <span class="ui">Fija</span> (<kbd>S</kbd>), o usa una regla como <span class="ui">Bajo una altura</span>.</li>
-  <li>Bajo <span class="ui">Inicio</span>, pulsa un inicio rápido, y después elige la animación y el momento en que estalla. Si el modelo no tiene animación Death, la herramienta añade una de tres segundos.</li>
+  <li>Bajo <span class="ui">Cuándo</span>, elige la animación y el momento en que estalla, y una <span class="ui">Velocidad</span> menor que 1 para cámara lenta. Si el modelo no tiene animación Death, la herramienta añade una de tres segundos. Bajo <span class="ui">Inicio</span>, pulsa un inicio rápido.</li>
   <li>Pulsa <span class="ui">Simular</span> y observa. Mueve el centro en la vista (<kbd>W</kbd>), arrastra el tirador de su borde para fijar su alcance, cambia la fuerza y simula de nuevo. Si al final quedan piezas en movimiento, el panel ofrece alargar la animación.</li>
   <li>Pulsa <span class="ui">Crear fractura</span>. La casilla que hay encima de ese botón nombra la animación en la que se hornea la explosión. Marcada, como viene, hace que la explosión se escriba en esa animación como claves, para que un juego sin física la reproduzca.</li>
 </ol>

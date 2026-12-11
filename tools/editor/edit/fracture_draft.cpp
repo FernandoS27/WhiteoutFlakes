@@ -514,6 +514,7 @@ std::shared_ptr<FractureDraft> MakeFractureDraft(const wem::Document& document, 
     physics.length = settings.length;
     physics.clip = settings.clip;
     physics.at = settings.at;
+    physics.timeScale = settings.timeScale;
     physics.clipSeconds = settings.clipSeconds;
     physics.decayFollows = settings.decayFollows;
     physics.push = settings.push;

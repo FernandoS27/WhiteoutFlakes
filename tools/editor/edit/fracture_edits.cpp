@@ -1027,6 +1027,12 @@ std::vector<f32> ReleaseTimes(const wem::Document& document, u32 model, const fr
     return times;
 }
 
+f32 FractureTimeScale(const wem::Document& document, const FracturePhysics& physics) {
+    if (wem::Profile(document.defaultProfile).physics.switches)
+        return 1.0f;
+    return std::clamp(physics.timeScale, kFractureTimeScaleMin, kFractureTimeScaleMax);
+}
+
 u32 FractureStartMs(const wem::Document& document, u32 clip, const FracturePhysics& physics) {
     if (clip >= document.clips.size())
         return 0;
@@ -1041,6 +1047,8 @@ void FractureKeys(wem::Document& document, u32 model, u32 clip, u32 rig, u32 fie
         return;
     const u32 end = wem::ClipMs(document.clips[clip]);
     const u32 at = FractureStartMs(document, clip, physics);
+    // The pieces' seconds, in the clip's: a slow motion stretches them.
+    const f32 clipPer = 1.0f / FractureTimeScale(document, physics);
     // A game that switches each body itself (StarCraft II) reads no rig's
     // drop where its own file is drawn: there every piece is keyed on its own,
     // all at the start (a release *All at once* has every time 0).
@@ -1060,7 +1068,7 @@ void FractureKeys(wem::Document& document, u32 model, u32 clip, u32 rig, u32 fie
             if (bodies[p] == 0 || (p < physics.statics.size() && physics.statics[p] != 0))
                 continue;
             const f32 after = p < releases.size() ? std::max(releases[p], 0.0f) : 0.0f;
-            const u32 from = std::min(end, at + static_cast<u32>(std::lround(after * 1000.0f)));
+            const u32 from = std::min(end, at + static_cast<u32>(std::lround(after * clipPer * 1000.0f)));
             lastRelease = std::max(lastRelease, from);
             WriteSpans(document, model, clip, BodyRow(bodies[p]), OnFrom({}, from, end));
         }
@@ -1071,7 +1079,7 @@ void FractureKeys(wem::Document& document, u32 model, u32 clip, u32 rig, u32 fie
                 (p < physics.statics.size() && physics.statics[p] != 0))
                 continue;
             const f32 after = p < releases.size() ? std::max(releases[p], 0.0f) : 0.0f;
-            const u32 from = std::min(end, at + static_cast<u32>(std::lround(after * 1000.0f)));
+            const u32 from = std::min(end, at + static_cast<u32>(std::lround(after * clipPer * 1000.0f)));
             lastRelease = std::max(lastRelease, from);
             WriteSpans(document, model, clip, BodyRow(parts[k]), OnFrom({}, from, end));
         }
@@ -1083,7 +1091,7 @@ void FractureKeys(wem::Document& document, u32 model, u32 clip, u32 rig, u32 fie
         if (auto* payload = std::get_if<wem::ForceFieldPayload>(&tree.nodes[field].payload)) {
             const f32 sign = physics.push == FracturePush::Implode ? -1.0f : 1.0f;
             payload->strength = sign * physics.strength * OneG(document);
-            const u32 length = std::max(1u, static_cast<u32>(std::lround(physics.length * 1000.0f)));
+            const u32 length = std::max(1u, static_cast<u32>(std::lround(physics.length * clipPer * 1000.0f)));
             WriteFieldSpans(document, model, clip, field, {FieldSpan{at, std::min(lastRelease + length, end), 1, 1}});
             std::get<wem::ForceFieldPayload>(tree.nodes[field].payload).strength = 0.0f;
         }
@@ -1688,6 +1696,7 @@ FractureSettings SettingsOfFracture(const wem::Document& document, u32 model, u3
         out.strength = recipe.strength;
         out.length = recipe.length;
         out.at = recipe.at;
+        out.timeScale = recipe.timeScale;
     }
     // Then what its field and keys say now: they may have been edited by hand
     // in Physics, and an older recipe keeps the blast nowhere else.
@@ -1780,6 +1789,7 @@ FracturePhysicsMade BuildFracturePhysics(wem::Document& document, u32 model, con
     recipe.strength = physics.strength;
     recipe.length = physics.length;
     recipe.at = physics.at;
+    recipe.timeScale = physics.timeScale;
     recipe.fillingUvs = static_cast<u8>(spec.fillingUvs);
     recipe.mapSize = spec.mapSize;
     recipe.fillingMade = physics.fillingMade && spec.inside != wem::kInvalidIndex;

@@ -755,9 +755,10 @@
     <thead><tr><th>Section</th><th>What it holds</th></tr></thead>
     <tbody>
       <tr><td><span class="ui">Meshes</span></td><td>Which meshes break, and into how many pieces each. A mesh can be kept <span class="ui">Whole</span>, or given a count of its own.</td></tr>
+      <tr><td><span class="ui">When</span></td><td>The animation the fracture goes off in, the moment in it, how fast the pieces fly once they let go, and what is drawn before.</td></tr>
       <tr><td><span class="ui">Break</span></td><td>How they break. <span class="ui">Fracture</span> scatters cells at random, for shards. <span class="ui">Slices</span> cuts along planes you place in the view. Under them: what the broken faces wear, and what is done with a mesh that has holes.</td></tr>
       <tr><td><span class="ui">Stays</span></td><td>Which pieces fly and which stay standing, picked in the view or by a rule.</td></tr>
-      <tr><td><span class="ui">Start</span></td><td>When and how the blast goes off: the animation and the moment, the push and its strength, the order the pieces let go in, and what the pieces are made of.</td></tr>
+      <tr><td><span class="ui">Start</span></td><td>How the blast goes off: the push and its strength, the order the pieces let go in, and what the pieces are made of.</td></tr>
       <tr><td><span class="ui">Simulate</span></td><td>Plays the blast on the draft, and says whether the pieces have come to rest by the animation's end.</td></tr>
     </tbody>
   </table>
@@ -770,6 +771,10 @@
       <tr><td><span class="ui">Click picks</span><br><span class="ui">Meshes</span></td><td>A click in the view picks the meshes to break. Shift adds, Ctrl removes, a drag catches several. A piece stands for its mesh.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">Click picks</span><br><span class="ui">Pieces</span></td><td>A click in the view picks the draft&#x27;s pieces, to make them static or dynamic.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">From Mesh</span></td><td>Break the meshes picked in the Mesh workspace</td><td></td></tr>
+      <tr><td><span class="ui">Clip</span></td><td>The clip the blast goes off in</td><td></td></tr>
+      <tr><td><span class="ui">at</span></td><td>When the blast goes off, in seconds into the clip</td><td></td></tr>
+      <tr><td><span class="ui">Speed</span></td><td>How fast the pieces move once they let go, against the clip: 1 is real time, 0.5 is slow motion, 2 is twice as fast.</td><td></td></tr>
+      <tr><td><span class="ui">Before the start</span></td><td>What is drawn before the blast goes off: <span class="ui">Whole mesh</span>, <span class="ui">Pieces</span>, or <span class="ui">Auto</span>, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks.</td><td></td></tr>
       <tr><td><span class="ui">Break</span><br><span class="ui">Fracture</span></td><td>Break along cells drawn at random: shards</td><td></td></tr>
       <tr><td><span class="ui">Break</span><br><span class="ui">Slices</span></td><td>Cut along planes you place: floors, bricks, or one limb</td><td></td></tr>
       <tr><td><span class="ui">Pieces</span></td><td>How many pieces the fracture makes in all. The meshes share them by size, so the pieces come out about one size.</td><td></td></tr>
@@ -784,8 +789,6 @@
       <tr><td><span class="ui">Static</span></td><td>The picked pieces stay: they ride their bone through the blast, and the debris collides with them.</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Dynamic</span></td><td>The picked pieces fly in the blast.</td><td class="keys"><kbd>D</kbd></td></tr>
       <tr><td><span class="ui">Below a height</span></td><td>Arms a plane in the view: pieces whose lowest point is under it stay. Drag its handle up and down.</td><td></td></tr>
-      <tr><td><span class="ui">Clip</span></td><td>The clip the blast goes off in</td><td></td></tr>
-      <tr><td><span class="ui">Before the start</span></td><td>What is drawn before the blast goes off: <span class="ui">Whole mesh</span>, <span class="ui">Pieces</span>, or <span class="ui">Auto</span>, which takes the whole mesh when a mesh is skinned to several bones. Rigid pieces cannot follow such a mesh as it bends, and would show cracks.</td><td></td></tr>
       <tr><td><span class="ui">Push</span></td><td><span class="ui">Blast</span> pushes out from the centre, <span class="ui">Implode</span> pulls in toward it, and <span class="ui">None</span> leaves the pieces to gravity alone.</td><td></td></tr>
       <tr><td><span class="ui">Strength</span></td><td>The push at the centre, in g of the game&#x27;s gravity. It fades to nothing at the radius.</td><td></td></tr>
       <tr><td><span class="ui">Release</span></td><td>When each piece lets go. All at once, or in order: the lowest first, the highest first, or the nearest to the centre first.</td><td></td></tr>
@@ -817,7 +820,7 @@
   <li>With <span class="ui">Meshes</span> on (<kbd>1</kbd>), click the meshes to break in the view. <kbd>Shift</kbd> adds one, and a drag catches several. <span class="ui">From Mesh</span> takes the ones picked in the Mesh workspace instead.</li>
   <li>Set how they break: <span class="ui">Pieces</span> for how many and <span class="ui">Smaller near the centre</span> for where they are smaller, or <span class="ui">Slices</span> and its planes. The view draws the draft again after each change. <span class="ui">Exploded view</span> pulls it apart to look inside.</li>
   <li>Decide what stays. Switch to <span class="ui">Pieces</span> (<kbd>2</kbd>), pick pieces and press <span class="ui">Static</span> (<kbd>S</kbd>), or use a rule such as <span class="ui">Below a height</span>.</li>
-  <li>Under <span class="ui">Start</span>, press a quick start, then choose the animation and the moment it goes off in. If the model has no Death animation, the tool adds one of three seconds.</li>
+  <li>Under <span class="ui">When</span>, choose the animation and the moment it goes off in, and a <span class="ui">Speed</span> under 1 for slow motion. If the model has no Death animation, the tool adds one of three seconds. Under <span class="ui">Start</span>, press a quick start.</li>
   <li>Press <span class="ui">Simulate</span> and watch. Move the centre in the view (<kbd>W</kbd>), drag the handle on its rim to set its reach, change the strength, and simulate again. If pieces are still moving at the end, the panel offers to lengthen the animation.</li>
   <li>Press <span class="ui">Create fracture</span>. The box above that button names the animation the blast is baked into. Ticked, as it comes, it has the blast written into that animation as keys, so that a game with no physics plays it.</li>
 </ol>
