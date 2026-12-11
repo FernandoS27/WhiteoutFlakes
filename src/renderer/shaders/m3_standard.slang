@@ -220,6 +220,16 @@ struct M3DrawData
     // view right and forward); .zw of reflectScreen the target's reciprocal size.
     float4 reflectParams;
     float4 reflectScreen;
+    // A VON_ (psvolume.fx WalkVolume): world space to its UVW (the game's
+    // p_mView2UV, from the world rather than the view). volumeParams .x
+    // p_fDensity, .y p_fNearPlane, .z p_fFallOffValue, .w 1 when it marches
+    // from the eye; volumeScroll .xyz p_vVolumeUvScroll. Per noise map: .x what
+    // it reads (0 nothing, 1 its file, 2 a generated volume), .y that volume's
+    // width | height << 16, .z its depth | the atlas's columns << 16.
+    float4x4 volumeToUv;
+    float4 volumeParams;
+    float4 volumeScroll;
+    uint4 volumeNoise[2];
 }
 
 struct M3BoneData
@@ -1631,6 +1641,113 @@ float4 psM3VolumeFog(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
     if (draw.params0.x > 0.0 && density < draw.params0.x)
         discard;
     return float4(color, density);
+}
+
+// A VON_ (psvolume.fx VolumeNoisy), NOISY_PASS0 with the camera outside: the
+// back faces' view depth, which the march stops at.
+[shader("pixel")]
+float4 psM3VolumeNoiseBack(PSInput input) : SV_Target0
+{
+    return float4(dot(input.worldPos.xyz, pass.depthAxis.xyz) + pass.depthAxis.w, 0.0, 0.0, 0.0);
+}
+
+// One noise map at uvw: its file at .xy, or the volume the game generated
+// for it, laid out as a slice atlas and filtered trilinearly here, wrapping as
+// its sampler does; zero for neither, as a null texture reads.
+float4 M3NoiseSample(Texture2D t, uint4 ctl, float3 uvw)
+{
+    if (ctl.x == 1u)
+        return t.SampleLevel(sampWrap3, uvw.xy, 0.0);
+    if (ctl.x != 2u)
+        return float4(0.0, 0.0, 0.0, 0.0);
+    let size = int3(int(ctl.y & 0xFFFFu), int(ctl.y >> 16), int(ctl.z & 0xFFFFu));
+    let columns = int(ctl.z >> 16);
+    let p = uvw * float3(size) - 0.5;
+    let base = floor(p);
+    let f = p - base;
+    let i0 = int3(base);
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    // Not unrolled: fxc cannot unroll it inside the march's loop.
+    [loop]
+    for (int c = 0; c < 8; ++c)
+    {
+        let o = int3(c & 1, (c >> 1) & 1, c >> 2);
+        let i = ((i0 + o) % size + size) % size;
+        let at = int2(i.x + (i.z % columns) * size.x, i.y + (i.z / columns) * size.y);
+        let w = lerp(1.0 - f, f, float3(o));
+        sum += t.Load(int3(at, 0)) * (w.x * w.y * w.z);
+    }
+    return sum;
+}
+
+// WalkVolume: 40 steps along the view ray in UVW, as far as the entry is from
+// the exit, through both noise maps scrolled apart. Each step adds the average's
+// .x x .w x the density, faded in past the near plane; the sum is the alpha
+// over the colour layer's colour. Entry and exit are world points here (the
+// game's are view points, the walk the same); the map fog is the game's, and
+// the viewer draws none.
+float4 M3WalkVolume(PSInput input, float3 color, float3 entryWS, float3 exitWS)
+{
+    let viewDist = length(exitWS - entryWS) * draw.worldParams.x;
+    if (!(viewDist > 0.0))
+        discard;
+    let uvEntry = mul(float4(entryWS, 1.0), draw.volumeToUv).xyz;
+    let uvExit = mul(float4(exitWS, 1.0), draw.volumeToUv).xyz;
+    let uvDist = length(uvEntry - uvExit);
+    let uvViewDir = normalize(mul(input.worldPos.xyz - pass.cameraPosWS.xyz, (float3x3)draw.volumeToUv));
+    let viewDistDelta = viewDist / 40.0;
+    let uvDelta = uvViewDir * (viewDistDelta * uvDist / viewDist);
+    float3 uv = uvEntry + draw.volumeScroll.xyz;
+    float3 uv2 = uvEntry - draw.volumeScroll.xyz;
+    float sum = 0.0;
+    float current = 0.0;
+    [loop]
+    for (int i = 0; i < 40; ++i)
+    {
+        let noise = (M3NoiseSample(texPool1, draw.volumeNoise[0], uv) +
+                      M3NoiseSample(texPool2, draw.volumeNoise[1], uv2)) / 2.0;
+        let fallOff = saturate((current - draw.volumeParams.y) * draw.volumeParams.z);
+        sum += noise.x * (noise.w * draw.volumeParams.x * fallOff);
+        uv += uvDelta;
+        uv2 += uvDelta;
+        current += viewDistDelta;
+        if (current >= viewDist)
+            break;
+    }
+    let result = saturate(float4(color, sum));
+    if (draw.params0.x > 0.0 && result.a < draw.params0.x)
+        discard;
+    return result;
+}
+
+// The march (NOISY_PASS1, the camera outside): from the front face to the back
+// face NOISY_PASS0 laid down (t12), or the scene where that is nearer. With the
+// camera inside (0x1028D94B0 each frame), the game's one inside pass
+// (0x1028D9CC0): over the back faces, from the eye to them or the scene.
+[shader("pixel")]
+float4 psM3VolumeNoise(PSInput input) : SV_Target0
+{
+    // The colour first, while every pixel still runs.
+    float3 color = float3(1.0, 1.0, 1.0);
+    if (draw.layerCtl[kM3LayerDiffuse].z != 0u)
+    {
+        let n = normalize(input.normalWS);
+        let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+        color = M3LayerValue(kM3LayerDiffuse, M3SampleLayer(kM3LayerDiffuse, input), n, toEye).rgb;
+    }
+    let at = int3(int2(input.position.xy), 0);
+    float scene = texSceneDepth.Load(at).r;
+    if (pass.ground.y > 0.5)
+        scene = min(scene, M3GroundDepth(input.worldPos.xyz));
+    let forward = pass.depthAxis.xyz;
+    let depth = dot(input.worldPos.xyz, forward) + pass.depthAxis.w;
+    // The exit keeps the pixel's place across the view and moves along it, as
+    // the game's keeps its view x and z.
+    if (draw.volumeParams.w > 0.5)
+        return M3WalkVolume(input, color, pass.cameraPosWS.xyz,
+                            input.worldPos.xyz + forward * (min(depth, scene) - depth));
+    let back = texScreenMask.Load(at).r;
+    return M3WalkVolume(input, color, input.worldPos.xyz, input.worldPos.xyz + forward * (min(back, scene) - depth));
 }
 
 // ---- Debug views (DEBUG_VIEW_DESIGN.md) ------------------------------------

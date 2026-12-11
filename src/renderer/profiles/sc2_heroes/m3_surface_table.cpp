@@ -3,6 +3,8 @@
 #include "io/m3/m3_model_adapter.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 
@@ -29,6 +31,8 @@ constexpr u32 kLayerUvRandomOffset = 0x2000u;
 
 static_assert(kM3LayerCount == static_cast<u32>(M3LayerSlot::Count));
 static_assert(kM3LayerNormal == static_cast<u32>(M3LayerSlot::Normal));
+static_assert(kM3LayerAlphaMask == static_cast<u32>(M3LayerSlot::AlphaMask));
+static_assert(kM3LayerAlphaMask2 == static_cast<u32>(M3LayerSlot::AlphaMask2));
 static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment));
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
 static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
@@ -221,6 +225,113 @@ void ResolveVolumeMaterial(const Model& model, u32 matmIndex, M3Surface& s) {
         out.channels = static_cast<u8>(ColorChannelSelect::RGBA);
         LayerTint(*vol.colorMap, out);
         out.add = vol.colorMap->rgbAdd.initValue;
+    }
+}
+
+// A VON_, the noisy volume (CVolumeMaterialNoisy, 0x1028D9910): psvolume.fx
+// VolumeNoisy marches its two noise maps 40 steps through the mesh and blends
+// the sum over the scene as alpha. Each noise map is the volume the game makes
+// for its pocTexture, else its file, else nothing (a null texture); either way
+// it wraps (sampler 9, 0x1028D9E60). Their registers are fixed for the march.
+void ResolveVolumeNoiseMaterial(const Model& model, u32 matmIndex,
+                                const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::VolumeNoise ||
+        map.materialIndex >= model.volumeNoiseMaterials.size())
+        return;
+    const auto& von = model.volumeNoiseMaterials[map.materialIndex];
+    s = M3Surface{};
+    s.valid = true;
+    s.kind = M3SurfaceKind::VolumeNoise;
+    s.blendMode = BlendMode::AlphaBlend;
+    s.volumeNoiseIndex = static_cast<i32>(map.materialIndex);
+    // The model's box (0x1028DD3A0); one too small to span is 0.001 a side.
+    const Vector3f lo = model.bounds.min;
+    const Vector3f hi = model.bounds.max;
+    s.volumeBoxMax = hi;
+    Vector3f extent{hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
+    if (extent.x * extent.x + extent.y * extent.y + extent.z * extent.z < 1e-4f)
+        extent = {0.001f, 0.001f, 0.001f};
+    // A flat box would make the game's view-to-volume matrix singular; ours keeps a sliver.
+    for (f32* side : {&extent.x, &extent.y, &extent.z})
+        if (!(*side > 0.0f))
+            *side = 0.001f;
+    s.volumeBoxMin = lo;
+    s.volumeBoxExtent = extent;
+    if (von.alphaThreshold > 0)
+        s.alphaTestThreshold = std::min(static_cast<f32>(von.alphaThreshold) / 255.0f, 1.0f);
+    if (von.colorMap && io::M3LayerActive(*von.colorMap)) {
+        const TextureLayer& src = *von.colorMap;
+        M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::Diffuse)];
+        out.mode = io::M3LayerHasTexture(src) ? u8{1} : u8{2};
+        if (out.mode == 1) {
+            out.reg = 0;
+            const auto key = io::M3TextureKey(io::M3CleanPath(src.texturePath), false, false);
+            if (const auto it = textureIndex.find(key); it != textureIndex.end())
+                out.textureId = it->second;
+        }
+        out.uvMapping = static_cast<u8>(src.uvMapping);
+        out.uvSource = static_cast<u8>(M3UvSourceFor(src.uvMapping, false, M3Producer::Geoset));
+        out.channels = static_cast<u8>(src.colorType);
+        out.wrapFlags = LayerWrapFlags(src);
+        LayerTint(src, out);
+        out.add = src.rgbAdd.initValue;
+        ResolveFresnel(src, out);
+    }
+    const std::optional<TextureLayer>* noise[2] = {&von.noiseMap1, &von.noiseMap2};
+    const M3LayerSlot slots[2] = {M3LayerSlot::AlphaMask, M3LayerSlot::AlphaMask2};
+    for (u32 k = 0; k < 2; ++k) {
+        if (!*noise[k])
+            continue;
+        const TextureLayer& src = **noise[k];
+        M3Layer& out = s.layers[static_cast<u32>(slots[k])];
+        out.reg = static_cast<u8>(k + 1);
+        out.wrapFlags = 0x3u;
+        out.channels = static_cast<u8>(ColorChannelSelect::RGBA);
+        if (src.pocTexture == 1 || src.pocTexture == 2) {
+            s.noiseVolumes[k] = {static_cast<u8>(src.pocTexture), src.noiseAmplitude, src.noiseFrequency};
+            out.mode = 1;
+        } else if (src.pocTexture == 0 && io::M3LayerHasTexture(src)) {
+            out.mode = 1;
+            const auto key = io::M3TextureKey(io::M3CleanPath(src.texturePath), false, true);
+            if (const auto it = textureIndex.find(key); it != textureIndex.end())
+                out.textureId = it->second;
+        }
+    }
+}
+
+// The faces of @p region in model space, as `0x1028D94B0` tests the eye
+// against them: each one's normal (its first edge across its second),
+// normalised, and its distance from the origin. A degenerate face tests
+// nothing, as the game's NaN distance does.
+void VolumePlanes(const Model& model, const ::whiteout::m3::Region& region, std::vector<Vector4f>& out) {
+    const auto& div = model.divisions[0];
+    const std::size_t stride = model.vertices.vertexSize();
+    const std::vector<u8>& blob = model.vertices.data;
+    const auto at = [&](u32 v, Vector3f& p) {
+        const std::size_t offset = (static_cast<std::size_t>(region.firstVertex) + v) * stride;
+        if (stride < sizeof(f32) * 3 || offset + sizeof(f32) * 3 > blob.size())
+            return false;
+        std::memcpy(&p, blob.data() + offset, sizeof(f32) * 3);
+        return true;
+    };
+    const std::size_t end = std::min<std::size_t>(div.faces.size(), static_cast<std::size_t>(region.firstIndex) +
+                                                                         region.indexCount);
+    for (std::size_t i = region.firstIndex; i + 2 < end; i += 3) {
+        Vector3f p0, p1, p2;
+        if (!at(div.faces[i], p0) || !at(div.faces[i + 1], p1) || !at(div.faces[i + 2], p2))
+            continue;
+        const Vector3f a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+        const Vector3f b{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
+        const Vector3f n{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        const f32 length2 = n.x * n.x + n.y * n.y + n.z * n.z;
+        if (!(length2 > 0.0f))
+            continue;
+        const f32 inv = 1.0f / std::sqrt(length2);
+        const Vector3f u{n.x * inv, n.y * inv, n.z * inv};
+        out.push_back({u.x, u.y, u.z, u.x * p0.x + u.y * p0.y + u.z * p0.z});
     }
 }
 
@@ -622,15 +733,6 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             continue;
         const auto& region = div.regions[emittedRegions[g]];
 
-        if (region.getVersion() >= 5 && region.uvScale > 0.0f) {
-            // The stored scale is in SNORM space: a stock v5 region carries
-            // 16.0, and 16/32767 is the same 1/2048 older regions imply. This
-            // table keeps uvMultiply per RAW i16 unit (the shader folds the
-            // 32767 back in), so convert.
-            s.uvMultiply = region.uvScale / 32767.0f;
-            s.uvOffset = region.uvOffset;
-        }
-
         // The MATM index the adapter settled on for this geoset — the region's
         // first batch, or one section of the composite that batch names.
         if (g < emittedMaterials.size()) {
@@ -639,6 +741,11 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                 ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, s);
             if (!s.valid)
                 ResolveVolumeMaterial(model, emittedMaterials[g], s);
+            if (!s.valid) {
+                ResolveVolumeNoiseMaterial(model, emittedMaterials[g], textureIndex, s);
+                if (s.kind == M3SurfaceKind::VolumeNoise)
+                    VolumePlanes(model, region, s.volumePlanes);
+            }
             if (!s.valid)
                 ResolveReflectionMaterial(model, emittedMaterials[g], textureIndex, s);
             if (!s.valid)
@@ -651,6 +758,16 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                 if (s.kind == M3SurfaceKind::Reflection)
                     s = own;
             }
+        }
+
+        // After the resolvers, which start a DIS_, VOL_, VON_, REF_ or TER_ afresh.
+        if (region.getVersion() >= 5 && region.uvScale > 0.0f) {
+            // The stored scale is in SNORM space: a stock v5 region carries
+            // 16.0, and 16/32767 is the same 1/2048 older regions imply. This
+            // table keeps uvMultiply per RAW i16 unit (the shader folds the
+            // 32767 back in), so convert.
+            s.uvMultiply = region.uvScale / 32767.0f;
+            s.uvOffset = region.uvOffset;
         }
     }
 
@@ -753,6 +870,19 @@ f32 M3AlphaRef(const M3Surface& surface, f32 modelAlpha) {
     if (surface.alphaTestThreshold <= 0.0f)
         return 0.0f;
     return std::max(surface.alphaTestThreshold * std::clamp(modelAlpha, 0.0f, 1.0f), 1.0f / 255.0f);
+}
+
+bool M3VolumeNoiseInside(const M3Surface& surface, const Vector3f& eye) {
+    constexpr f32 kMargin = 0.1f;
+    const Vector3f& lo = surface.volumeBoxMin;
+    const Vector3f& hi = surface.volumeBoxMax;
+    if (!(eye.x > lo.x - kMargin && eye.y > lo.y - kMargin && eye.z > lo.z - kMargin && eye.x < hi.x + kMargin &&
+          eye.y < hi.y + kMargin && eye.z < hi.z + kMargin))
+        return false;
+    for (const Vector4f& p : surface.volumePlanes)
+        if (p.x * eye.x + p.y * eye.y + p.z * eye.z - p.w > kMargin)
+            return false;
+    return true;
 }
 
 bool M3ParticleFlipbookUv(const M3Surface& surface) {

@@ -552,7 +552,7 @@ TEST_CASE("a camera's delta is cleared though the pose never takes one", "[repos
     CHECK(edit::ReposeDeltaOf(model, camera) == wem::PoseDelta{});
 }
 
-TEST_CASE("a clip frame is taken on a pivot rig alone, and undone to the byte", "[repose][clip]") {
+TEST_CASE("a clip frame is taken on either rig, and undone to the byte", "[repose][clip]") {
     // A pose adopted by name, `Model::tPose` unset: taking a frame sets it,
     // and the undo takes that back too.
     wem::Document document = Figure();
@@ -587,11 +587,25 @@ TEST_CASE("a clip frame is taken on a pivot rig alone, and undone to the byte", 
     edit::UndoEdit(document, edit::EditStep{taken.edit}, 0);
     CHECK(Bytes(document) == before);
 
-    // An explicit-bind rig rests each node at its own local, so a frame's
-    // locals are not its pose: nothing is taken.
-    document.models.front().nodes.rig = wem::RigConvention::ExplicitBind;
+    // An explicit-bind rig rests each node at its own local: the delta takes
+    // that rest to the frame's, so the pose worn over it is the frame.
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    const u32 elbow = Named(model, "L_lwr_arm_bind_jnt");
+    model.nodes.nodes[elbow].local.rotation = Quaternion::from_axis_angle(Vector3f{1, 0, 0}, 0.4f);
+    model.nodes.nodes[elbow].local.translation = Vector3f{2, -1, 3};
     const std::vector<u8> explicitBind = Bytes(document);
-    CHECK(edit::TakeClipFrame(document, 0, 0, 300).edit.empty());
+    const edit::NodePose played = edit::PoseNodes(document, 0, edit::PoseTime{0, 300, 300});
+    const edit::ClipFrameTaken bound = edit::TakeClipFrame(document, 0, 0, 300);
+    REQUIRE_FALSE(bound.edit.empty());
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        INFO(model.nodes.nodes[n].name);
+        const wem::Transform& rest = model.nodes.nodes[n].local;
+        const wem::PoseDelta delta = edit::ReposeDeltaOf(model, n);
+        CHECK(DegreesBetween((delta.rotation * rest.rotation).normalized(), played.r[n]) < 1e-3f);
+        CHECK((rest.translation + delta.translation - played.t[n]).length() < 1e-4f);
+    }
+    CHECK(DegreesBetween(edit::ReposeDeltaOf(model, elbow).rotation, Quaternion::identity()) > 1.0f);
+    edit::UndoEdit(document, edit::EditStep{bound.edit}, 0);
     CHECK(Bytes(document) == explicitBind);
 }
 

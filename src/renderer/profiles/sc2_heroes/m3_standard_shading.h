@@ -311,6 +311,13 @@ private:
         Vector4f reflectNormal;
         Vector4f reflectParams;
         Vector4f reflectScreen;
+        // A VON_: world space to its UVW; the density, near plane, falloff and
+        // whether it marches from the eye; the scroll; per noise map what it
+        // reads and a generated volume's size and atlas columns.
+        Matrix44f volumeToUv;
+        Vector4f volumeParams;
+        Vector4f volumeScroll;
+        u32 volumeNoise[2][4];
     };
 
     struct PsoKey {
@@ -337,7 +344,8 @@ private:
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
         /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer;
         /// 4 a VOL_'s thickness; 5 its fog; 6 a transparent shadow's colour;
-        /// 7 a REF_.
+        /// 7 a REF_; 8 a VON_'s back faces; 9 its march from the front faces,
+        /// 10 from the eye over its back faces.
         u8 pass = 0;
 
         auto operator<=>(const PsoKey&) const = default;
@@ -403,6 +411,8 @@ private:
     gfx::ShaderHandle psDisplace_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psVolumeThickness_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psVolumeFog_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psVolumeNoiseBack_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psVolumeNoise_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psReflection_ = gfx::ShaderHandle::Invalid;
     // The mirrors' blur (shaders/sc2_reflection_blur.slang): its stages, CB and
     // pipeline, and per mirror slot an intermediate and the blurred image.
@@ -460,6 +470,21 @@ private:
     /// The frame's density of the VOL_ @p surf draws, the sampled one when the
     /// actor has it.
     static f32 VolumeDensity(const M3Surface& surf, const model::RenderModel& render);
+    /// The volumes generated for VON_ noise maps (m3_noise_volume.h), as slice
+    /// atlases, cached as the game caches them: type 1 once, type 2 per
+    /// amplitude and multiplier. Null for a map that has none.
+    struct NoiseAtlas {
+        u8 type = 0;
+        f32 amplitude = 0.0f;
+        f32 persistence = 0.0f;
+        gfx::TextureHandle texture = gfx::TextureHandle::Invalid;
+        u32 width = 0;
+        u32 height = 0;
+        u32 depth = 0;
+        u32 columns = 1;
+    };
+    std::vector<NoiseAtlas> noiseAtlases_;
+    const NoiseAtlas* NoiseAtlasFor(u8 type, f32 amplitude, f32 persistence);
 
     // Captured in BeginPass, read by Draw.
     Matrix44f passView_ = Matrix44f::identity();

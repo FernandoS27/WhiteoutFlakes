@@ -440,15 +440,12 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     const u32 model = session.ModelIndex();
     const wem::Model* owner =
         model < session.Document().models.size() ? &session.Document().models[model] : nullptr;
-    if (owner != nullptr)
-        if (const char* refused = edit::PivotRigRefusal(*owner)) {
-            ImGui::TextWrapped("%s", T(refused));
-            return;
-        }
     if (owner == nullptr) {
         ImGui::TextUnformatted(T("edit.refused.no_model"));
         return;
     }
+    // An explicit-bind rig reposes by hand and by clip; the T-pose is hidden.
+    const bool tposes = edit::TPoseRigRefusal(*owner) == nullptr;
 
     // What is posed and what is yours, read off the deltas and their sources
     // rather than the solve's rows: a node that was only moved counts (§0 row 9).
@@ -474,10 +471,12 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         const ImVec4 c = ImGui::ColorConvertU32ToFloat4(rgba);
         ImGui::TextColored(ui::ChromeInk(c), "%s", T(key));
     };
-    swatch(edit::kTPoseTwinRgba, "edit.repose.legend.twin");
-    ImGui::SameLine();
-    swatch(edit::kTPoseSolvedRgba, "edit.repose.legend.solved");
-    ImGui::SameLine();
+    if (tposes) {
+        swatch(edit::kTPoseTwinRgba, "edit.repose.legend.twin");
+        ImGui::SameLine();
+        swatch(edit::kTPoseSolvedRgba, "edit.repose.legend.solved");
+        ImGui::SameLine();
+    }
     swatch(edit::kTPoseClipRgba, "edit.repose.legend.clip");
     ImGui::SameLine();
     swatch(edit::kTPoseYoursRgba, "edit.repose.legend.yours");
@@ -490,9 +489,9 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
 
     // ▸ T-Pose (§6.1): the solver's section, whole, as a tool.
     ImGui::Spacing();
-    if (shotTPoseOpen_)
+    if (tposes && shotTPoseOpen_)
         ImGui::SetNextItemOpen(true);
-    if (ImGui::CollapsingHeader(T("edit.tpose"))) {
+    if (tposes && ImGui::CollapsingHeader(T("edit.tpose"))) {
         // §3.2's table, one switch a row. Every row is a rule, because
         // "T-pose" is not one thing.
         wem::TPoseRules& rules = tool.rules;
@@ -691,15 +690,10 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             i32 ms = std::min(static_cast<i32>(state.clipMs), length);
             if (ImGui::SliderInt(T("edit.repose.clip.frame"), &ms, 0, length, "%d ms"))
                 state.clipMs = static_cast<u32>(std::max(ms, 0));
-            // A frame's locals are the pose only where a rest local is the
-            // identity, as the press takes only a pivot rig.
-            const bool takes = document.models[model].nodes.rig == wem::RigConvention::PivotRelative;
-            ImGui::BeginDisabled(!takes);
             if (ImGui::Button(T("edit.repose.clip.take"), ImVec2(-FLT_MIN, 0.0f)))
                 service.TakeReposeClipFrame();
-            ImGui::EndDisabled();
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T(takes ? "edit.repose.clip.take.tip" : "edit.repose.clip.refused"));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", T("edit.repose.clip.take.tip"));
         }
         if (!state.clipScaled.empty()) {
             char line[256];
@@ -713,7 +707,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     ImGui::TextDisabled("%s", T("edit.repose.selection"));
     {
         const std::vector<u32> picked = session.Selection().Nodes();
-        const bool limbs = !edit::TPoseLimbJoints(*owner, picked).empty();
+        const bool limbs = tposes && !edit::TPoseLimbJoints(*owner, picked).empty();
         // A row that wraps where the panel is too narrow for the next one.
         const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         bool first = true;
@@ -733,9 +727,11 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                 ImGui::SetTooltip("%s", T(picked.empty() ? "edit.panel.pick_one" : "edit.wheel.repose.no_limb"));
         };
         verb("edit.wheel.repose.zero", !picked.empty(), edit::wheel::kReposeZero);
-        verb("edit.wheel.repose.mirror", limbs, edit::wheel::kReposeMirror);
-        verb("edit.wheel.repose.straighten", limbs, edit::wheel::kReposeStraighten);
-        verb("edit.wheel.repose.match", limbs, edit::wheel::kReposeMatch);
+        if (tposes) {
+            verb("edit.wheel.repose.mirror", limbs, edit::wheel::kReposeMirror);
+            verb("edit.wheel.repose.straighten", limbs, edit::wheel::kReposeStraighten);
+            verb("edit.wheel.repose.match", limbs, edit::wheel::kReposeMatch);
+        }
     }
 
     // Every node the pose holds, what put it there, and the two things a
@@ -758,18 +754,22 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                               static_cast<double>(turnDeg), moved[0] ? ", " : "", moved, T(TPoseSourceKey(source)));
                 ImGui::PushID(static_cast<int>(n));
                 if (ImGui::Selectable(row, session.Selection().Contains(n), 0,
-                                      ImVec2(ImGui::GetContentRegionAvail().x - 120.0f, 0.0f)))
+                                      ImVec2(ImGui::GetContentRegionAvail().x - (tposes ? 120.0f : 60.0f), 0.0f)))
                     session.Selection().Set(n);
-                ImGui::SameLine();
-                ImGui::BeginDisabled(source == wem::TPoseSource::You);
-                if (ImGui::SmallButton(T("edit.repose.joint.lock"))) {
-                    edit::SkinSetupEdit step = edit::LockReposeJoint(session.Document().models[model], n);
-                    if (!step.empty())
-                        session.Commit(std::move(step));
+                // Lock keeps a turn through a re-solve, which a rig without
+                // the T-pose never runs.
+                if (tposes) {
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(source == wem::TPoseSource::You);
+                    if (ImGui::SmallButton(T("edit.repose.joint.lock"))) {
+                        edit::SkinSetupEdit step = edit::LockReposeJoint(session.Document().models[model], n);
+                        if (!step.empty())
+                            session.Commit(std::move(step));
+                    }
+                    ImGui::EndDisabled();
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        ImGui::SetTooltip("%s", T("edit.repose.joint.lock.tip"));
                 }
-                ImGui::EndDisabled();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("%s", T("edit.repose.joint.lock.tip"));
                 ImGui::SameLine();
                 if (ImGui::SmallButton(T("edit.repose.joint.reset"))) {
                     edit::SkinSetupEdit step = edit::ResetReposeJoint(session.Document().models[model], n);
@@ -785,7 +785,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         }
     } else {
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", T("edit.repose.empty"));
+        ImGui::TextWrapped("%s", T(tposes ? "edit.repose.empty" : "edit.repose.empty.no_tpose"));
     }
 
     // Make this the rest pose: the report FIRST, so nothing is rewritten
@@ -820,10 +820,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     } else if (state.report.has_value()) {
         const wem::RebindResult& report = *state.report;
         if (!report.ok) {
-            // D§5.6: a rig the re-bind does not take says so, where the report
-            // would stand.
-            ImGui::TextWrapped("%s", T(tree.rig != wem::RigConvention::PivotRelative ? "edit.repose.refused.explicit_bind"
-                                                                                    : "edit.repose.refused"));
+            ImGui::TextWrapped("%s", T("edit.repose.refused"));
         } else {
             ImGui::Text("%s", T("edit.repose.report"));
             // R§4.6: what a person turned and moved, and what moves with it, first.
@@ -842,16 +839,13 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             }
         }
     }
-    const bool takes = tree.rig == wem::RigConvention::PivotRelative;
     const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    ImGui::BeginDisabled(!takes || (posed.empty() && !state.snapToGrid));
+    ImGui::BeginDisabled(posed.empty() && !state.snapToGrid);
     if (ImGui::Button(T("edit.repose.make_rest"), ImVec2(half, 0.0f)))
         service.MakeReposeRest();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", T(!takes                ? "edit.repose.refused.explicit_bind"
-                                  : state.takeTheChange ? "edit.repose.make_rest.tip.carry"
-                                                        : "edit.repose.make_rest.tip"));
+        ImGui::SetTooltip("%s", T(state.takeTheChange ? "edit.repose.make_rest.tip.carry" : "edit.repose.make_rest.tip"));
     ImGui::SameLine();
     ImGui::BeginDisabled(posed.empty());
     if (ImGui::Button(T("edit.repose.discard"), ImVec2(-FLT_MIN, 0.0f)))

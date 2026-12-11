@@ -135,12 +135,11 @@ Matrix44f LinearOf(const Matrix44f& m) {
 } // namespace
 
 const char* RigReposeRefusal(const wem::Model& model) {
-    // The repose writes a pivot rig's rest alone (`Rebind`), and only there is
-    // a node's skin the pivot form the move keeps.
+    // Only on a pivot rig is a node's skin the pivot form the move keeps.
     return model.nodes.rig == wem::RigConvention::PivotRelative ? nullptr : "edit.rigging.repose_pivot";
 }
 
-const char* PivotRigRefusal(const wem::Model& model) {
+const char* TPoseRigRefusal(const wem::Model& model) {
     return model.nodes.rig == wem::RigConvention::PivotRelative ? nullptr : "edit.rig.pivot_only";
 }
 
@@ -242,14 +241,14 @@ Vector3f MirrorNormalOf(const wem::Document& document, u32 model) {
 
 ClipFrameTaken TakeClipFrame(wem::Document& document, u32 model, u32 clip, u32 ms) {
     ClipFrameTaken out;
-    if (model >= document.models.size() || clip >= document.clips.size() || document.clips[clip].model != model ||
-        document.models[model].nodes.rig != wem::RigConvention::PivotRelative)
+    if (model >= document.models.size() || clip >= document.clips.size() || document.clips[clip].model != model)
         return out;
     const NodePose frame =
         PoseNodes(document, model, PoseTime{clip, ms, static_cast<i32>(ms)}, {}, /*constrain=*/false);
     wem::Model& owner = document.models[model];
     if (frame.r.size() != owner.nodes.size())
         return out;
+    const bool pivoted = owner.nodes.rig == wem::RigConvention::PivotRelative;
     SkinSetupCapture capture;
     // The whole pose is replaced, so every node goes in; the pose list too,
     // since making the slot, or adopting one by name, writes `Model::tPose`.
@@ -257,10 +256,16 @@ ClipFrameTaken TakeClipFrame(wem::Document& document, u32 model, u32 clip, u32 m
     CaptureSkinAllNodes(capture, owner);
     AddReposeSlot(owner);
     for (u32 n = 0; n < owner.nodes.size(); ++n) {
+        // A pivot rig rests at the identity; an explicit one at its local,
+        // which a delta is laid over as `delta * local` and a step added to.
+        const wem::Transform rest = pivoted ? wem::Transform{} : owner.nodes.nodes[n].local;
         const Vector3f& s = frame.s[n];
-        if (std::fabs(s.x - 1.0f) > 1e-4f || std::fabs(s.y - 1.0f) > 1e-4f || std::fabs(s.z - 1.0f) > 1e-4f)
+        if (std::fabs(s.x - rest.scale.x) > 1e-4f || std::fabs(s.y - rest.scale.y) > 1e-4f ||
+            std::fabs(s.z - rest.scale.z) > 1e-4f)
             out.scaled.push_back(n);
-        const wem::PoseDelta delta{frame.r[n].normalized(), frame.t[n]};
+        const wem::PoseDelta delta{
+            pivoted ? frame.r[n].normalized() : (frame.r[n] * rest.rotation.conjugate()).normalized(),
+            pivoted ? frame.t[n] : frame.t[n] - rest.translation};
         const bool still = std::fabs(std::fabs(delta.rotation.w) - 1.0f) < 1e-7f && delta.translation.length() == 0.0f;
         WriteReposeDelta(owner, n, still ? wem::PoseDelta{} : delta,
                          still ? wem::TPoseSource::None : wem::TPoseSource::Clips);

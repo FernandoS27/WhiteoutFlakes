@@ -72,12 +72,6 @@ void EditService::SetReposeOpen(bool open) {
     ReposeState& repose = doc ? *doc->state.repose : *noDocument_;
     if (repose.open == open)
         return;
-    if (open && doc && doc->state.edit && doc->state.edit->ModelIndex() < doc->state.edit->Document().models.size())
-        if (const char* refused =
-                edit::PivotRigRefusal(doc->state.edit->Document().models[doc->state.edit->ModelIndex()])) {
-            SetStatus(i18n::tr(refused));
-            return;
-        }
     repose.open = open;
     if (open) {
         // Opening arms the mode (§3): the pending repose is worn and every
@@ -124,7 +118,7 @@ edit::SkinSetupEdit EditService::StoreSolvedTPose() {
         return {};
     edit::EditSession& session = *doc->state.edit;
     if (session.ModelIndex() >= session.Document().models.size() ||
-        edit::PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+        edit::TPoseRigRefusal(session.Document().models[session.ModelIndex()]))
         return {};
     const u32 model = session.ModelIndex();
     if (model >= session.Document().models.size())
@@ -147,7 +141,7 @@ void EditService::ScoreTPose() {
     edit::EditSession& session = *doc->state.edit;
     const u32 model = session.ModelIndex();
     TPoseTool& tpose = doc->state.repose->tpose;
-    if (model >= session.Document().models.size()) {
+    if (model >= session.Document().models.size() || edit::TPoseRigRefusal(session.Document().models[model])) {
         tpose.score.reset();
         return;
     }
@@ -407,6 +401,8 @@ bool EditService::ReposeVerb(edit::wheel::ReposeCommand verb) {
     if (model >= session.Document().models.size())
         return false;
     wem::Model& owner = session.Document().models[model];
+    if (verb != edit::wheel::kReposeZero && edit::TPoseRigRefusal(owner))
+        return false;
     const std::vector<u32> nodes = session.Selection().Nodes();
     edit::SkinSetupEdit step;
     switch (verb) {

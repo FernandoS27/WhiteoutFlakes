@@ -557,8 +557,8 @@ struct M3SlotInfo {
     bool pathOnly = false;
 };
 /// The slots @p block's form shows, in its record's order: a slot's place is
-/// its number for @ref M3LayerAt. A Volume's noise maps, which the Art Tools
-/// do not show, are past them.
+/// its number for @ref M3LayerAt. A Volume's noise maps, which its shader does
+/// not read, are past them; a Volume Noise's are its slots 1 and 2.
 std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block);
 /// Layer slot @p slot of @p block, of whatever kind; null past its last.
 std::optional<wem::native::M3TextureLayer>* M3LayerAt(wem::native::M3Material& block, u32 slot);
@@ -576,6 +576,9 @@ bool IsM3ColourLayer(const wem::native::M3TextureLayer& layer);
 /// An SC2 Bitmap whose Procedural texture is the game's noise (LAYR +88, no
 /// path) rather than a file.
 bool IsM3NoiseLayer(const wem::native::M3TextureLayer& layer);
+/// Whether the game draws the noise in slot @p slot of @p block: only a Volume
+/// Noise's two noise maps; any other shader samples nothing there.
+bool M3SlotTakesNoise(const wem::native::M3Material& block, u32 slot);
 /// @p layer made an SC2 Color, as `ExportTextureLayer` writes one: the flag
 /// set, the path, its video bit and the procedural texture dropped. A colour
 /// of nothing (all zero, which a bitmap layer may carry unread) becomes opaque
@@ -585,9 +588,9 @@ void SetM3LayerColour(wem::native::M3TextureLayer& layer);
 /// procedural texture cleared, and the video bit as the exporter sets it, by a
 /// `.ogv` or `.ogg` name.
 void SetM3LayerTexture(wem::native::M3TextureLayer& layer, const std::string& path);
-/// @p layer made an SC2 Bitmap over the game's noise, as the Art Tools'
-/// Procedural texture set to Noise writes one: no path, so no video bit, and
-/// the noise's amplitude and frequency at the spinners' 0.8 and 0.5 where the
+/// @p layer made an SC2 Bitmap over the game's noise, as a new Volume Noise's
+/// maps are: no path, so no video bit, the Perlin volume (procedural texture 2)
+/// unless the layer names one, and amplitude 0.9 and frequency 0.5 where the
 /// layer states neither.
 void SetM3LayerNoise(wem::native::M3TextureLayer& layer);
 /// A new layer for a slot @p info describes, as picking its source makes one: over document

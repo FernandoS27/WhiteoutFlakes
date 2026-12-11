@@ -1328,6 +1328,20 @@ TEST_CASE("m3_surface_table: REGN v5 carries the UV transform, older implies 1/2
         CHECK_THAT(s->uvMultiply, Catch::Matchers::WithinAbs(16.0f / 32767.0f, 1e-9f));
         CHECK_THAT(s->uvOffset, Catch::Matchers::WithinAbs(0.5f, 1e-9f));
     }
+    // A DIS_ keeps it too, though its resolver starts the surface afresh
+    // (Alarak's DestructionWaveBlue packs its haze plane at 0.49 / 0.50).
+    m3::DisplacementMaterial dis;
+    dis.normalMap = TexLayer("haze_n.dds");
+    model.displacementMaterials = {dis};
+    model.materialMaps = {Matm(m3::MaterialType::Displacement, 0)};
+    {
+        const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+        const M3Surface* s = table->Surface(0);
+        REQUIRE(s != nullptr);
+        CHECK(s->kind == M3SurfaceKind::Displacement);
+        CHECK_THAT(s->uvMultiply, Catch::Matchers::WithinAbs(16.0f / 32767.0f, 1e-9f));
+        CHECK_THAT(s->uvOffset, Catch::Matchers::WithinAbs(0.5f, 1e-9f));
+    }
 }
 
 TEST_CASE("m3_surface_table: the environment layer and its mask are separate slots") {
@@ -2314,4 +2328,24 @@ TEST_CASE("m3_surface_table: a REF_ mirror sees the scene through the actor's pl
     CHECK_THAT(kernel.offsets[0], Catch::Matchers::WithinAbs(-kernel.offsets[7], 1e-5f));
     CHECK(kernel.offsets[3] < 0.0f);
     CHECK(kernel.offsets[3] > -4.0f);
+}
+
+TEST_CASE("m3_surface_table: a VON_ marches from the eye only inside its box and behind every face") {
+    // A unit cube's floor and roof: the game grows the box by 0.1 and lets the
+    // eye stand up to 0.1 in front of a face.
+    M3Surface s;
+    s.kind = M3SurfaceKind::VolumeNoise;
+    s.volumeBoxMin = {0.0f, 0.0f, 0.0f};
+    s.volumeBoxMax = {1.0f, 1.0f, 1.0f};
+    s.volumePlanes = {{0.0f, 0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 1.0f}};
+    CHECK(M3VolumeNoiseInside(s, {0.5f, 0.5f, 0.5f}));
+    CHECK(M3VolumeNoiseInside(s, {0.5f, 0.5f, 1.05f}));
+    CHECK_FALSE(M3VolumeNoiseInside(s, {0.5f, 0.5f, 1.15f}));
+    CHECK_FALSE(M3VolumeNoiseInside(s, {1.15f, 0.5f, 0.5f}));
+    // In the box but in front of a face lower than its top.
+    s.volumePlanes[1].w = 0.5f;
+    CHECK_FALSE(M3VolumeNoiseInside(s, {0.5f, 0.5f, 0.7f}));
+    // No faces to test: the box alone, as the game's search finding none.
+    s.volumePlanes.clear();
+    CHECK(M3VolumeNoiseInside(s, {1.05f, 0.5f, 0.5f}));
 }

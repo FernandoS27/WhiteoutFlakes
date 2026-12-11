@@ -13,6 +13,7 @@
 #include "edit/node_group_edits.h"
 #include "edit/pose_library.h"
 #include "edit/rig_edits.h"
+#include "edit/rig_repose.h"
 #include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
 #include "edit/wheel_commands.h"
@@ -446,12 +447,15 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
     case Submenu::Repose: {
         // On the limbs the selection touches; a joint of no limb has none.
         const wem::Model& model = session->Document().models[session->ModelIndex()];
-        const bool limbs = !edit::TPoseLimbJoints(model, session->Selection().Nodes()).empty();
-        const char* note = limbs ? nullptr : T("edit.wheel.repose.no_limb");
-        out.push_back({Sector(ui::Icon::Link, "edit.wheel.repose.match", limbs, note), Submenu::None, kReposeMatch});
-        out.push_back({Sector(ui::Icon::Copy, "edit.wheel.repose.mirror", limbs, note), Submenu::None, kReposeMirror});
-        out.push_back({Sector(ui::Icon::Move, "edit.wheel.repose.straighten", limbs, note), Submenu::None,
-                       kReposeStraighten});
+        // The limb verbs are the T-pose's, hidden where it is.
+        if (!edit::TPoseRigRefusal(model)) {
+            const bool limbs = !edit::TPoseLimbJoints(model, session->Selection().Nodes()).empty();
+            const char* note = limbs ? nullptr : T("edit.wheel.repose.no_limb");
+            out.push_back({Sector(ui::Icon::Link, "edit.wheel.repose.match", limbs, note), Submenu::None, kReposeMatch});
+            out.push_back({Sector(ui::Icon::Copy, "edit.wheel.repose.mirror", limbs, note), Submenu::None, kReposeMirror});
+            out.push_back({Sector(ui::Icon::Move, "edit.wheel.repose.straighten", limbs, note), Submenu::None,
+                           kReposeStraighten});
+        }
         out.push_back({Sector(ui::Icon::Delete, "edit.wheel.repose.zero", !session->Selection().Empty()),
                        Submenu::None, kReposeZero});
         sectors = static_cast<i32>(out.size());

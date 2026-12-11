@@ -14,6 +14,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -143,9 +144,12 @@ void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, c
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(T(slots[i].key));
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", colour  ? T("mat.m3.layer.source.colour")
-                                      : noise ? T("mat.m3.layer.source.noise")
-                                              : layer->texturePath.c_str());
+            if (noise && !edit::M3SlotTakesNoise(block, i))
+                ImGui::TextColored(ui::CautionInk(), "%s", T("mat.m3.layer.source.noise"));
+            else
+                ImGui::TextDisabled("%s", colour  ? T("mat.m3.layer.source.colour")
+                                          : noise ? T("mat.m3.layer.source.noise")
+                                                  : layer->texturePath.c_str());
         } else {
             ImGui::Dummy(ImVec2(kLayerThumb, kLayerThumb));
             ImGui::SameLine();
@@ -174,11 +178,18 @@ void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, c
                                   : picked                   ? "mat.m3.layer.source.texture.tip"
                                   : standard                 ? "mat.m3.slot.fill.tip"
                                                              : "mat.m3.slot.fill.kind.tip"));
-    // A splat terrain bake reads its maps' paths alone.
+    // A splat terrain bake reads its maps' paths alone. Only a Volume Noise
+    // draws noise; another slot shows the choice only to leave a file's noise.
     ImGui::BeginDisabled(info.pathOnly);
-    ImGui::SameLine();
-    const bool toNoise = ImGui::RadioButton(T("mat.m3.layer.source.noise"), noise) && !noise;
-    ImGui::SetItemTooltip("%s", T("mat.m3.layer.source.noise.tip"));
+    const bool takesNoise = edit::M3SlotTakesNoise(block, m3Slot_);
+    bool toNoise = false;
+    if (takesNoise || noise) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!takesNoise);
+        toNoise = ImGui::RadioButton(T("mat.m3.layer.source.noise"), noise) && !noise;
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", T(takesNoise ? "mat.m3.layer.source.noise.tip" : "mat.m3.layer.noise_unread"));
+    }
     ImGui::SameLine();
     const bool toColour = ImGui::RadioButton(T("mat.m3.layer.source.colour"), colour) && !colour;
     ImGui::SetItemTooltip("%s", T("mat.m3.layer.source.colour.tip"));
@@ -239,6 +250,9 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     if (shotScrollToLayer_)
         ImGui::SetScrollHereY(0.0f);
     ImGui::SeparatorText(T(info.key));
+    const bool noiseMap = edit::M3SlotTakesNoise(block, m3Slot_);
+    if (noise && !noiseMap)
+        ui::Warn(ui::kWarnAmber, T("mat.m3.layer.noise_unread"));
 
     if (noise) {
         // The Art Tools' Perlin noise spinners (params 43, 44), 0 to 1.
@@ -269,9 +283,10 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
         curves(wem::Channel::Color, Keyed(layer.color));
     }
     reset();
-    if (info.pathOnly) {
-        // A splat terrain bake's maps are read for their path alone.
-        Note("mat.m3.layer.path_only");
+    if (info.pathOnly || noiseMap) {
+        // A splat terrain bake's maps are read for their path alone, a Volume
+        // Noise's for their raw sample along each ray.
+        Note(noiseMap ? "mat.m3.layer.noise_map_only" : "mat.m3.layer.path_only");
         ImGui::PopID();
         return;
     }

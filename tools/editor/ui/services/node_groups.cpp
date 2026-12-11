@@ -131,17 +131,12 @@ void BuildTransformGroup(UiContext& ctx, Workspace shown) {
         const bool inNodes = shown == Workspace::Nodes;
         if (inNodes) {
             const edit::EditSession* edited = ctx.app.Edit().Session();
-            const char* refused =
-                edited && edited->ModelIndex() < edited->Document().models.size()
-                    ? edit::PivotRigRefusal(edited->Document().models[edited->ModelIndex()])
-                    : nullptr;
-            if (ui::RibbonButton("##repose", ui::Icon::TPose, i18n::tr("edit.repose"), refused == nullptr,
+            const bool tposes = edited && edited->ModelIndex() < edited->Document().models.size() &&
+                                !edit::TPoseRigRefusal(edited->Document().models[edited->ModelIndex()]);
+            if (ui::RibbonButton("##repose", ui::Icon::TPose, i18n::tr("edit.repose"), true,
                                  ctx.app.Edit().ReposeOpen()))
                 ctx.app.Edit().SetReposeOpen(!ctx.app.Edit().ReposeOpen());
-            if (refused && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ui::Tooltip(i18n::tr(refused));
-            else
-                Tip("edit.repose.tip");
+            Tip(tposes ? "edit.repose.tip" : "edit.repose.tip.no_tpose");
         }
         // Auto IK (EDIT_MODE_AUTO_IK_DESIGN.md §4): a switch on Move and Rotate,
         // in Animations and while Reposing is armed, each its own — on in

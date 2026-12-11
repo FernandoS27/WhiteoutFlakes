@@ -898,6 +898,8 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
     const auto& map = model.materialMaps[matmIndex];
     if (map.materialType == ::whiteout::m3::MaterialType::Volume)
         return map.materialIndex < model.volumeMaterials.size();
+    if (map.materialType == ::whiteout::m3::MaterialType::VolumeNoise)
+        return map.materialIndex < model.volumeNoiseMaterials.size();
     if (map.materialType == ::whiteout::m3::MaterialType::Reflection)
         return map.materialIndex < model.reflectionMaterials.size();
     if (map.materialType == ::whiteout::m3::MaterialType::Terrain)
@@ -1041,6 +1043,29 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
                             ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
             ref.linear = true;
+            out.push_back(std::move(ref));
+        }
+    }
+    // A VON_'s colour map, keyed as the Diffuse slot it is drawn through, and
+    // its noise maps where they name a file, as the AlphaMask slots: data.
+    for (const auto& von : model.volumeNoiseMaterials) {
+        const std::pair<const std::optional<::whiteout::m3::TextureLayer>*, bool> maps[] = {
+            {&von.colorMap, false}, {&von.noiseMap1, true}, {&von.noiseMap2, true}};
+        for (const auto& [map, linear] : maps) {
+            if (!*map || !M3LayerHasTexture(**map))
+                continue;
+            const std::string path = M3CleanPath((*map)->texturePath);
+            std::string key = M3TextureKey(path, false, linear);
+            if (seen.contains(key))
+                continue;
+            seen.emplace(std::move(key), out.size());
+            using ::whiteout::m3::TextureLayerFlag;
+            const u32 f = static_cast<u32>((*map)->flags);
+            M3TextureRef ref;
+            ref.path = path;
+            ref.wrapFlags = ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
+                            ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
+            ref.linear = linear;
             out.push_back(std::move(ref));
         }
     }
@@ -2027,6 +2052,19 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
                                   SampleRef(reflection.displacementStrength, layers),
                                   SampleRef(reflection.reflectionOffset, layers), SampleRef(reflection.blurAngle, layers),
                                   SampleRef(reflection.blurDistanceMax, layers)});
+    // The noise scrolls by the global clock (CVolumeMaterialNoisy, 0x1028D9E60:
+    // the rate times game time in ms times 0.001).
+    const i32 clockMs = req.globalTimeMs >= 0 ? req.globalTimeMs : (req.clips.empty() ? 0 : req.clips[0].elapsedMs);
+    const f32 clockSeconds = static_cast<f32>(clockMs) * 0.001f;
+    fs.volumeNoises.clear();
+    for (const auto& von : model_.volumeNoiseMaterials) {
+        const Vector3f rate = SampleRef(von.scrollRate, layers);
+        fs.volumeNoises.push_back({SampleRef(von.density, layers), SampleRef(von.nearPlane, layers),
+                                   SampleRef(von.falloff, layers),
+                                   {rate.x * clockSeconds, rate.y * clockSeconds, rate.z * clockSeconds},
+                                   SampleRef(von.position, layers), SampleRef(von.scale, layers),
+                                   SampleRef(von.rotation, layers)});
+    }
     EvaluateMaterialUvTransforms(layers, fs);
     EvaluateMaterialMapAlphas(layers, fs);
     EvaluateMaterialLayerColors(layers, fs);

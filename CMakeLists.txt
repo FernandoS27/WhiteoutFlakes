@@ -503,6 +503,9 @@ set(SHADER_ENTRIES
     # A VOL_: its thickness, then its fog.
     "m3_standard.slang|psM3VolumeThickness|fragment|kM3VolumeThicknessPS"
     "m3_standard.slang|psM3VolumeFog|fragment|kM3VolumeFogPS"
+    # A VON_: its far side's depth, then its march through the noise.
+    "m3_standard.slang|psM3VolumeNoiseBack|fragment|kM3VolumeNoiseBackPS"
+    "m3_standard.slang|psM3VolumeNoise|fragment|kM3VolumeNoisePS"
     # A REF_: the mirror its frame rendered, added over the floor; and that
     # mirror's depth-scaled blur, one axis a pass.
     "m3_standard.slang|psM3Reflection|fragment|kM3ReflectionPS"
@@ -1839,6 +1842,7 @@ if(WDX_ENABLE_M3)
         src/io/m3/m3_billboard.cpp
         src/io/m3/m3_pose_solvers.cpp
         src/io/sc2/sc2_light_data.cpp
+        src/renderer/profiles/sc2_heroes/m3_noise_volume.cpp
         src/renderer/profiles/sc2_heroes/m3_standard_shading.cpp
         src/renderer/profiles/sc2_heroes/m3_surface_table.cpp
         src/renderer/profiles/sc2_heroes/sc2_light_rig.cpp

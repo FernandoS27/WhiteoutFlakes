@@ -131,8 +131,9 @@ struct ClipFrameTaken {
  * In a pivot rig a rest local is the identity, so a frame's keyed locals ARE
  * the pose: each node's delta is its sampled rotation and translation — the
  * keys, not what the constraint stages make of them, since the preview runs
- * those again over the deltas. Nothing on another rig, whose rest locals are
- * not. The entry takes the pose list and every node, and makes the slot when
+ * those again over the deltas. An explicit-bind rig keys whole locals, so its
+ * delta is what takes the rest local to the frame's, as `PoseNodes` lays one
+ * on. The entry takes the pose list and every node, and makes the slot when
  * there is none.
  */
 ClipFrameTaken TakeClipFrame(wem::Document& document, u32 model, u32 clip, u32 ms);

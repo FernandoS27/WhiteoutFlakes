@@ -196,10 +196,13 @@ void IkControlRestsAt(const wem::Model& owner, std::vector<wem::Transform>& rest
         frame.scale = Vector3f{1, 1, 1};
         frames[n] = wem::ToMatrix(frame);
     }
+    // A pivot rig rests unturned; an explicit one keeps the turn its bind has.
+    const bool pivoted = tree.rig == wem::RigConvention::PivotRelative;
     for (const wem::PoseStage& stage : owner.poseStages)
         for (const ControlRest& control : ControlRestsOf(tree, frames, stage)) {
             rest[control.node].translation = control.place;
-            rest[control.node].rotation = Quaternion{0, 0, 0, 1};
+            if (pivoted)
+                rest[control.node].rotation = Quaternion{0, 0, 0, 1};
         }
 }
 

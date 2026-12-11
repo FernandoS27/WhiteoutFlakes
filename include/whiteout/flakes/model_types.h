@@ -1487,6 +1487,20 @@ struct FrameState {
     };
     std::vector<ReflectionState> reflections;
 
+    /// @brief Every `VON_` record's animated values this frame, in record
+    ///        order. `scroll` is the scroll rate times the global clock in
+    ///        seconds: the game scrolls the noise by game time.
+    struct VolumeNoiseState {
+        f32 density = 0.0f;
+        f32 nearPlane = 0.0f;
+        f32 falloff = 0.0f;
+        Vector3f scroll = {0, 0, 0};
+        Vector3f position = {0, 0, 0};
+        Vector3f scale = {1, 1, 1};
+        Vector3f rotation = {0, 0, 0}; ///< Radians, about x, then y, then z
+    };
+    std::vector<VolumeNoiseState> volumeNoises;
+
     /// @brief One `LFLR` lens flare this frame: a visible region whose
     ///        material is a lens flare, at the region's centre. The renderer
     ///        lays the record's sprites out from where it projects.

@@ -703,6 +703,8 @@ CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) 
     const bool noise = source == "noise";
     if ((colour || noise) && texture)
         return CommandResult::Fail("A colour or noise layer samples no texture: give source 'texture' with a texture.");
+    if (noise && !M3SlotTakesNoise(block, layerSlot))
+        return CommandResult::Fail("The game draws noise only in a Volume Noise material's noise1 and noise2 slots.");
     if (args.Bool("clear", false)) {
         layer.reset();
     } else {
@@ -1289,16 +1291,17 @@ void RegisterMaterialCommands(CommandRegistry& r) {
           {.idempotent = true}, MaterialM3);
     r.Add("material_m3_layer", "Fill, set or clear one of a StarCraft II or Heroes material's layer slots (a "
                                "Standard's eighteen; a Displacement's normal and strength; a Terrain's or Creep's "
-                               "mask; a Volume's colour; a Splat terrain bake's diffuse, normal and specular; a "
-                               "Reflection's normal, strength and blur_mask; a Lens flare's atlas and dirty_lens): its "
-                               "source (a texture, the game's noise as the Art Tools' Procedural texture, or one "
-                               "constant colour as the Art Tools' SC2 Color), colour, noise amplitude and frequency, "
+                               "mask; a Volume's colour; a Volume Noise's colour, noise1 and noise2; a Splat terrain "
+                               "bake's diffuse, normal and specular; a Reflection's normal, strength and blur_mask; a "
+                               "Lens flare's atlas and dirty_lens): its source (a texture, the game's Perlin noise, "
+                               "which only a Volume Noise's noise1 and noise2 take, or one constant colour as the Art "
+                               "Tools' SC2 Color), colour, noise amplitude and frequency, "
                                "texture, alpha, RGB multiply and add, and UV offset, tiling and angle (degrees).",
           R"({"type":"object","properties":{)" + material +
               R"(,"slot":{"type":"string","enum":["diffuse","decal","specular","gloss","emissive","emissive2",
                 "environment","environment_mask","alpha_mask","alpha_mask2","normal","height","lightmap","ao",
                 "normal_blend_mask","normal_blend_mask2","normal_blend","normal_blend2","strength","mask","colour",
-                "blur_mask","atlas","dirty_lens"],
+                "noise1","noise2","blur_mask","atlas","dirty_lens"],
                 "default":"diffuse"},
               "texture":{"type":"string"},"clear":{"type":"boolean","default":false},
               "source":{"type":"string","enum":["texture","colour","noise"]},

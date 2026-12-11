@@ -3,6 +3,7 @@
 #include "core/render_detail.h"
 #include "core/render_profile.h"
 #include "core/surface_table.h"
+#include "m3_noise_volume.h"
 #include "m3_surface_table.h"
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
@@ -389,6 +390,61 @@ void BindLayerTextures(gfx::IGFXCommandList* cmd, const M3Surface& surf,
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 13, env);
 }
 
+// p_mView2UV (0x1028D9E60), from the world rather than the view: the model's
+// box onto the unit cube, then the VON_'s scale, its turns about x, y and z,
+// and its position, all row vectors as the game composes them. A scale too
+// small to span is 0.001 a side, as the game's.
+Matrix44f VolumeNoiseToUv(const M3Surface& surf, const model::FrameState::VolumeNoiseState& v,
+                          const Matrix44f& world) {
+    const Vector3f& lo = surf.volumeBoxMin;
+    const Vector3f& e = surf.volumeBoxExtent;
+    Matrix44f m = Matrix44f::identity();
+    m.data[0][0] = 1.0f / e.x;
+    m.data[1][1] = 1.0f / e.y;
+    m.data[2][2] = 1.0f / e.z;
+    m.data[3][0] = -lo.x / e.x;
+    m.data[3][1] = -lo.y / e.y;
+    m.data[3][2] = -lo.z / e.z;
+    Vector3f scale = v.scale;
+    if (scale.x * scale.x + scale.y * scale.y + scale.z * scale.z < 1e-4f)
+        scale = {0.001f, 0.001f, 0.001f};
+    Matrix44f s = Matrix44f::identity();
+    s.data[0][0] = scale.x;
+    s.data[1][1] = scale.y;
+    s.data[2][2] = scale.z;
+    m = m * s;
+    const auto turn = [&](f32 angle, u32 a, u32 b, bool negateA) {
+        if (angle == 0.0f)
+            return;
+        const f32 c = std::cos(angle);
+        const f32 sn = std::sin(angle);
+        Matrix44f r = Matrix44f::identity();
+        r.data[a][a] = c;
+        r.data[b][b] = c;
+        r.data[a][b] = negateA ? -sn : sn;
+        r.data[b][a] = negateA ? sn : -sn;
+        m = m * r;
+    };
+    turn(v.rotation.x, 1, 2, false); // [1 0 0; 0 c s; 0 -s c]
+    turn(v.rotation.y, 0, 2, true);  // [c 0 -s; 0 1 0; s 0 c]
+    turn(v.rotation.z, 0, 1, false); // [c s 0; -s c 0; 0 0 1]
+    Matrix44f t = Matrix44f::identity();
+    t.data[3][0] = v.position.x;
+    t.data[3][1] = v.position.y;
+    t.data[3][2] = v.position.z;
+    return Matrix44f::inverse(world) * (m * t);
+}
+
+// Whether a VON_ draw marches from the eye this frame: the eye taken into the
+// model's space, as the game's test (M3VolumeNoiseInside) reads it.
+bool VolumeNoiseInside(const M3Surface& surf, const Matrix44f& world, const Vector3f& eye) {
+    const Matrix44f m = Matrix44f::inverse(world);
+    const Vector3f local{eye.x * m.data[0][0] + eye.y * m.data[1][0] + eye.z * m.data[2][0] + m.data[3][0],
+                         eye.x * m.data[0][1] + eye.y * m.data[1][1] + eye.z * m.data[2][1] + m.data[3][1],
+                         eye.x * m.data[0][2] + eye.y * m.data[1][2] + eye.z * m.data[2][2] + m.data[3][2]};
+    return M3VolumeNoiseInside(surf, local);
+}
+
 } // namespace
 
 gfx::BlendDesc M3BlendDesc(u8 mode) {
@@ -438,6 +494,8 @@ void M3StandardShading::Init() {
     psDisplace_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3DisplaceOffsetPS));
     psVolumeThickness_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeThicknessPS));
     psVolumeFog_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeFogPS));
+    psVolumeNoiseBack_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeNoiseBackPS));
+    psVolumeNoise_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3VolumeNoisePS));
     psReflection_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(M3ReflectionPS));
     vsMirrorBlur_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2ReflectionBlurVS));
     psMirrorBlur_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2ReflectionBlurPS));
@@ -516,6 +574,12 @@ void M3StandardShading::ReleaseGpu() {
     psDisplace_ = gfx::ShaderHandle::Invalid;
     psVolumeThickness_ = gfx::ShaderHandle::Invalid;
     psVolumeFog_ = gfx::ShaderHandle::Invalid;
+    psVolumeNoiseBack_ = gfx::ShaderHandle::Invalid;
+    psVolumeNoise_ = gfx::ShaderHandle::Invalid;
+    for (const NoiseAtlas& a : noiseAtlases_)
+        if (a.texture != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(a.texture);
+    noiseAtlases_.clear();
     vsFlare_ = gfx::ShaderHandle::Invalid;
     psFlare_ = gfx::ShaderHandle::Invalid;
     for (const auto& [key, pso] : flarePsos_)
@@ -585,6 +649,41 @@ bool M3StandardShading::SceneWantsSoftDepth() const {
     return false;
 }
 
+const M3StandardShading::NoiseAtlas* M3StandardShading::NoiseAtlasFor(u8 type, f32 amplitude, f32 persistence) {
+    const M3Surface::NoiseVolume volume{type, amplitude, persistence};
+    if (volume.type != 1 && volume.type != 2)
+        return nullptr;
+    // The game's cache takes a Perlin volume whose pair is within 1e-4
+    // squared (0x1028C0660).
+    const auto near = [](f32 a, f32 b) { return (a - b) * (a - b) < 1e-4f; };
+    for (const NoiseAtlas& a : noiseAtlases_)
+        if (a.type == volume.type &&
+            (volume.type == 1 || (near(a.amplitude, volume.amplitude) && near(a.persistence, volume.persistence))))
+            return a.texture != gfx::TextureHandle::Invalid ? &a : nullptr;
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev)
+        return nullptr;
+    const M3NoiseVolume made =
+        volume.type == 1 ? M3RandomNoiseVolume() : M3PerlinNoiseVolume(volume.amplitude, volume.persistence);
+    NoiseAtlas a;
+    a.type = volume.type;
+    a.amplitude = volume.amplitude;
+    a.persistence = volume.persistence;
+    a.width = made.width;
+    a.height = made.height;
+    a.depth = made.depth;
+    a.columns = M3NoiseAtlasColumns(made.depth);
+    const std::vector<u8> pixels = M3NoiseAtlas(made, a.columns);
+    gfx::TextureDesc d{};
+    d.width = static_cast<i32>(made.width * a.columns);
+    d.height = static_cast<i32>(made.height * ((made.depth + a.columns - 1) / a.columns));
+    d.format = gfx::Format::R8G8B8A8_UNORM;
+    d.usage = gfx::TextureUsage::ShaderResource;
+    a.texture = gfxDev->CreateTexture(d, pixels.data());
+    noiseAtlases_.push_back(a);
+    return a.texture != gfx::TextureHandle::Invalid ? &noiseAtlases_.back() : nullptr;
+}
+
 f32 M3StandardShading::VolumeDensity(const M3Surface& surf, const model::RenderModel& render) {
     if (surf.volumeIndex >= 0 && static_cast<usize>(surf.volumeIndex) < render.volumeDensities.size())
         return render.volumeDensities[static_cast<usize>(surf.volumeIndex)];
@@ -631,7 +730,13 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
                                     ? keys[geo.surfaceBegin].surface
                                     : static_cast<u32>(g);
             const M3Surface* surf = table->Surface(surface);
-            if (!surf || !surf->valid || surf->kind != M3SurfaceKind::Volume)
+            if (!surf || !surf->valid)
+                continue;
+            // A VON_ seen from outside lays its far side down (NOISY_PASS0);
+            // marched from the eye it has none to lay.
+            const bool noisy = surf->kind == M3SurfaceKind::VolumeNoise &&
+                               !VolumeNoiseInside(*surf, rv.worldTransform, cameraPos);
+            if (surf->kind != M3SurfaceKind::Volume && !noisy)
                 continue;
 
             const usize slot = volumeSlots_.size();
@@ -651,7 +756,7 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
             key.stride = geo.baseStride;
             key.skinned = ResolveSkinned(rv, geo);
             key.twoSided = true;
-            key.pass = 4;
+            key.pass = noisy ? 8 : 4;
             const gfx::PipelineHandle pso = GetOrBuildPso(key);
             if (pso == gfx::PipelineHandle::Invalid)
                 continue;
@@ -666,8 +771,9 @@ void M3StandardShading::RenderVolumeThickness(gfx::IGFXCommandList* cmd, gfx::Te
                 passWritten = true;
             }
 
-            constexpr f32 kClear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            cmd->BeginRenderPass(volumeTargets_[slot], gfx::TextureHandle::Invalid, kClear, 1.0f, 0);
+            // Where a VON_ has no far side, the march runs to the scene.
+            const f32 clear[4] = {noisy ? 3.0e38f : 0.0f, 0.0f, 0.0f, 0.0f};
+            cmd->BeginRenderPass(volumeTargets_[slot], gfx::TextureHandle::Invalid, clear, 1.0f, 0);
             cmd->SetViewport({0, 0, static_cast<f32>(width), static_cast<f32>(height), 0, 1});
             if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
                 *c = M3DrawCb{};
@@ -1090,6 +1196,16 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
                           .dstAlpha = gfx::BlendFactor::One};
         desc.depthStencil.depthTest = false;
         desc.depthStencil.depthWrite = false;
+    } else if (key.pass >= 8 && key.pass <= 10) {
+        // A VON_ (CVolumeMaterialNoisy_ApplyForDraw's two passes): its back
+        // faces' depth, opaque and untested; then its march, alpha blended,
+        // tested LEQUAL and never written. From the eye it tests nothing: the
+        // march stops at the scene itself.
+        desc.ps = key.pass == 8 ? psVolumeNoiseBack_ : psVolumeNoise_;
+        if (key.pass == 8)
+            desc.blend = {};
+        desc.depthStencil.depthTest = key.pass == 9;
+        desc.depthStencil.depthWrite = false;
     }
     // Backface culling except where the material asks for both sides, which is
     // what retail does. Safe to tighten now that the winding is measured rather
@@ -1101,6 +1217,12 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     // itself.
     if (key.pass == 2 && !key.twoSided)
         desc.rasterizer.cull = gfx::CullMode::Front;
+    // A VON_ draws one side a pass: the far one, then the near one from
+    // outside, the far one from inside.
+    if (key.pass == 8 || key.pass == 10)
+        desc.rasterizer.cull = gfx::CullMode::Front;
+    else if (key.pass == 9)
+        desc.rasterizer.cull = gfx::CullMode::Back;
     desc.rasterizer.frontCCW = true;
     desc.rtvFormat = key.rtv;
     desc.dsvFormat = key.dsv;
@@ -1321,17 +1443,36 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         return;
     const bool shadowColor = caster && shadowStage_ == ShadowStage::TransparentColor;
     // A VOL_ draws its fog in the transparent pass, over the thickness its own
-    // pass laid down this frame, and nothing else of it draws.
+    // pass laid down this frame, and nothing else of it draws. A VON_ marches
+    // there too, to the far side its pass laid down or, the eye inside it,
+    // from the eye, against the scene's depth and its frame's values.
     const bool volume = surf->kind == M3SurfaceKind::Volume;
+    const bool noisy = surf->kind == M3SurfaceKind::VolumeNoise;
+    const bool inside = noisy && VolumeNoiseInside(*surf, item.view->worldTransform, ctx.cameraPos);
     gfx::TextureHandle thickness = gfx::TextureHandle::Invalid;
-    if (volume) {
+    const model::FrameState::VolumeNoiseState* noise = nullptr;
+    NoiseAtlas atlases[2];
+    if (volume || noisy) {
         if (ctx.pass != core::PassSlot::TransparentScene)
             return;
-        for (usize k = 0; k < volumeSlots_.size(); ++k)
-            if (volumeSlots_[k].model == item.view->model && volumeSlots_[k].geoIdx == item.geoIdx)
-                thickness = volumeTargets_[k];
-        if (thickness == gfx::TextureHandle::Invalid)
-            return;
+        if (noisy) {
+            const model::RenderModel* render = item.view->model;
+            if (!render || ctx.softDepth == gfx::TextureHandle::Invalid || surf->volumeNoiseIndex < 0 ||
+                static_cast<usize>(surf->volumeNoiseIndex) >= render->volumeNoises.size())
+                return;
+            noise = &render->volumeNoises[static_cast<usize>(surf->volumeNoiseIndex)];
+            for (u32 k = 0; k < 2; ++k)
+                if (const NoiseAtlas* a = NoiseAtlasFor(surf->noiseVolumes[k].type, surf->noiseVolumes[k].amplitude,
+                                                        surf->noiseVolumes[k].persistence))
+                    atlases[k] = *a;
+        }
+        if (!inside) {
+            for (usize k = 0; k < volumeSlots_.size(); ++k)
+                if (volumeSlots_[k].model == item.view->model && volumeSlots_[k].geoIdx == item.geoIdx)
+                    thickness = volumeTargets_[k];
+            if (thickness == gfx::TextureHandle::Invalid)
+                return;
+        }
     }
     // A REF_ draws in the scene's colour passes alone, over the mirror the
     // frame rendered for it, and never in a mirror's own view (the game's
@@ -1379,6 +1520,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         key.pass = 3;
     } else if (volume) {
         key.pass = 5;
+    } else if (noisy) {
+        key.pass = inside ? 10 : 9;
     } else if (reflection) {
         key.pass = 7;
     }
@@ -1476,6 +1619,25 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         if (volume)
             c->displaceParams = {item.view->model ? VolumeDensity(*surf, *item.view->model) : surf->volumeDensity,
                                  surf->volumeExponential ? 1.0f : 0.0f, 0.0f, 0.0f};
+        if (noisy) {
+            c->volumeToUv = VolumeNoiseToUv(*surf, *noise, item.view->worldTransform).transpose();
+            c->volumeParams = {noise->density, noise->nearPlane, noise->falloff,
+                               inside ? 1.0f : 0.0f};
+            c->volumeScroll = {noise->scroll.x, noise->scroll.y, noise->scroll.z, 0.0f};
+            for (u32 k = 0; k < 2; ++k) {
+                u32* n = c->volumeNoise[k];
+                n[0] = n[1] = n[2] = n[3] = 0;
+                const M3Layer& map = surf->layers[k == 0 ? kM3LayerAlphaMask : kM3LayerAlphaMask2];
+                if (atlases[k].texture != gfx::TextureHandle::Invalid) {
+                    n[0] = 2;
+                    n[1] = atlases[k].width | (atlases[k].height << 16);
+                    n[2] = atlases[k].depth | (atlases[k].columns << 16);
+                } else if (map.mode == 1 && map.textureId >= 0 && item.view->textures &&
+                           item.view->textures->Get(map.textureId) != gfx::TextureHandle::Invalid) {
+                    n[0] = 1;
+                }
+            }
+        }
         if (reflection) {
             model::FrameState::ReflectionState values;
             if (item.view->model && static_cast<usize>(surf->reflectionIndex) < item.view->model->reflections.size())
@@ -1532,8 +1694,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool masked = key.pass == 0 && M3BlendWritesDepth(key.blend) &&
                         ctx.shadowMask != gfx::TextureHandle::Invalid;
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister,
-                            volume       ? thickness
-                            : reflection ? mirror->image
+                            thickness != gfx::TextureHandle::Invalid ? thickness
+                            : reflection                             ? mirror->image
                             : masked     ? ctx.shadowMask
                             : ownShadow  ? cascade.map
                                          : rs_.Textures().GetDefaults().White);
@@ -1577,6 +1739,12 @@ void M3StandardShading::DrawSurface(const render_detail::DrawItem& item,
     // D3D12 root signature budgets four per stage, and four states is all
     // that exists — the layer picks its slot in the CB.
     BindLayerTextures(cmd, *surf, item.view->textures, rs_.Textures().GetDefaults());
+    // A VON_'s generated noise volumes, over the white its maps' registers got.
+    if (surf->kind == M3SurfaceKind::VolumeNoise)
+        for (u32 k = 0; k < 2; ++k)
+            if (const NoiseAtlas* a = NoiseAtlasFor(surf->noiseVolumes[k].type, surf->noiseVolumes[k].amplitude,
+                                                    surf->noiseVolumes[k].persistence))
+                cmd->BindShaderResource(gfx::ShaderStage::Pixel, kM3RegisterPool[k + 1], a->texture);
     for (u32 w = 0; w <= assets::kSamplerWrapBitsMask; ++w)
         cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
 

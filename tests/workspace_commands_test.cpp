@@ -303,16 +303,20 @@ TEST_CASE("A StarCraft Reflection and Lens flare made and set, sprites and all, 
     UndoesWhole(session, "material_m3_layer", blurMask + R"("texture":")" + mask + R"("})");
     ref = block(wem::native::M3Reflection{});
     CHECK((static_cast<u32>(ref->blurMask->flags) & 0x400u) == 0);
-    // Or the game's noise, the Art Tools' procedural texture 1, with its spinners.
-    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("noise_amplitude":0.5})").ok);
-    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("source":"noise","texture":")" + mask + R"("})").ok);
-    UndoesWhole(session, "material_m3_layer", blurMask + R"("source":"noise","noise_amplitude":0.25})");
-    ref = block(wem::native::M3Reflection{});
-    CHECK(ref->blurMask->pocTexture == 1u);
-    CHECK(ref->blurMask->texturePath.empty());
-    CHECK(ref->blurMask->noiseAmplitude == Catch::Approx(0.25f));
-    UndoesWhole(session, "material_m3_layer", blurMask + R"("source":"texture"})");
-    CHECK(block(wem::native::M3Reflection{})->blurMask->pocTexture == 0u);
+    // The game's noise is drawn only in a Volume Noise's two noise maps.
+    CHECK_FALSE(Call(session, "material_m3_layer", blurMask + R"("source":"noise"})").ok);
+    const std::string fog =
+        UndoesWhole(session, "material_add", R"({"kind":"volume_noise"})").data.stringOf("handle");
+    const std::string noise1 = R"({"material":")" + fog + R"(","slot":"noise1",)";
+    CHECK_FALSE(Call(session, "material_m3_layer", noise1 + R"("source":"colour","noise_amplitude":0.5})").ok);
+    CHECK_FALSE(Call(session, "material_m3_layer", noise1 + R"("source":"noise","texture":")" + mask + R"("})").ok);
+    UndoesWhole(session, "material_m3_layer", noise1 + R"("source":"texture"})");
+    CHECK(block(wem::native::M3VolumeNoise{})->noiseMap1->pocTexture == 0u);
+    UndoesWhole(session, "material_m3_layer", noise1 + R"("source":"noise","noise_amplitude":0.25})");
+    const wem::native::M3VolumeNoise* von = block(wem::native::M3VolumeNoise{});
+    CHECK(von->noiseMap1->pocTexture == 2u);
+    CHECK(von->noiseMap1->texturePath.empty());
+    CHECK(von->noiseMap1->noiseAmplitude == Catch::Approx(0.25f));
     // A lens flare's field is not a reflection's.
     CHECK_FALSE(Call(session, "material_m3", R"({"material":")" + reflection + R"(","frames_x":2})").ok);
 

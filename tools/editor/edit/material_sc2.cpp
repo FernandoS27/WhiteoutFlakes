@@ -81,6 +81,12 @@ constexpr M3SlotInfo kTerrainInfo[] = {
 constexpr M3SlotInfo kVolumeInfo[] = {
     {"mat.m3.slot.volume_colour", "mat.m3.slot.volume_colour.tip", "colour", Channels::RGBA, Mapping::ScreenSpace},
 };
+// A Volume Noise's march samples both noise maps (psvolume.fx WalkVolume).
+constexpr M3SlotInfo kVolumeNoiseInfo[] = {
+    {"mat.m3.slot.volume_colour", "mat.m3.slot.volume_colour.tip", "colour", Channels::RGBA, Mapping::ScreenSpace},
+    {"mat.m3.slot.noise_map1", "mat.m3.slot.noise_map.tip", "noise1", Channels::RGBA},
+    {"mat.m3.slot.noise_map2", "mat.m3.slot.noise_map.tip", "noise2", Channels::RGBA},
+};
 constexpr M3SlotInfo kCreepInfo[] = {
     {"mat.m3.slot.creep_mask", "mat.m3.slot.creep_mask.tip", "mask", Channels::Alpha},
 };
@@ -273,8 +279,10 @@ std::span<const M3SlotInfo> M3SlotsOf(const wem::native::M3Material& block) {
                 return kDisplacementInfo;
             else if constexpr (std::is_same_v<B, native::M3Terrain>)
                 return kTerrainInfo;
-            else if constexpr (std::is_same_v<B, native::M3Volume> || std::is_same_v<B, native::M3VolumeNoise>)
+            else if constexpr (std::is_same_v<B, native::M3Volume>)
                 return kVolumeInfo;
+            else if constexpr (std::is_same_v<B, native::M3VolumeNoise>)
+                return kVolumeNoiseInfo;
             else if constexpr (std::is_same_v<B, native::M3Creep>)
                 return kCreepInfo;
             else if constexpr (std::is_same_v<B, native::M3Stb>)
@@ -349,6 +357,10 @@ bool IsM3NoiseLayer(const wem::native::M3TextureLayer& layer) {
     return layer.pocTexture != 0 && !IsM3ColourLayer(layer);
 }
 
+bool M3SlotTakesNoise(const wem::native::M3Material& block, u32 slot) {
+    return std::holds_alternative<native::M3VolumeNoise>(block.body) && (slot == 1 || slot == 2);
+}
+
 void SetM3LayerColour(wem::native::M3TextureLayer& layer) {
     // The video bit is the path's (SetM3LayerTexture), and goes with it.
     const u32 flags = static_cast<u32>(layer.flags) & ~static_cast<u32>(native::M3TextureLayerFlag::Video);
@@ -378,11 +390,11 @@ void SetM3LayerNoise(wem::native::M3TextureLayer& layer) {
         static_cast<u32>(native::M3TextureLayerFlag::Color) | static_cast<u32>(native::M3TextureLayerFlag::Video);
     layer.flags = static_cast<native::M3TextureLayerFlag>(static_cast<u32>(layer.flags) & ~kDropped);
     layer.texturePath.clear();
-    // 1 is the Art Tools' Noise; a volume's maps keep their 2.
+    // 2 is the Perlin volume a new Volume Noise's maps get; a layer keeps its 1.
     if (layer.pocTexture == 0)
-        layer.pocTexture = 1;
+        layer.pocTexture = 2;
     if (layer.noiseAmplitude == 0.0f && layer.noiseFrequency == 0.0f) {
-        layer.noiseAmplitude = 0.8f;
+        layer.noiseAmplitude = 0.9f;
         layer.noiseFrequency = 0.5f;
     }
 }

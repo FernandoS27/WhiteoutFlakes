@@ -45,11 +45,10 @@ struct RigReposeMove {
 /// catalog key, or null: a rig whose rest the repose does not hold.
 const char* RigReposeRefusal(const wem::Model& model);
 
-/// Why Reposing, its Make Rest and Take clip frame, and the T-pose cannot run
-/// on @p model, as a catalog key, or null. Each writes a pivot rig's rest and
-/// keys its offsets; an `ExplicitBind` rig keeps a whole bind in every bone
-/// and every key (EDIT_MODE_SC2_PROFILE_PLAN.md S3.3).
-const char* PivotRigRefusal(const wem::Model& model);
+/// Why the T-pose cannot run on @p model, as a catalog key, or null: its
+/// rules read a pivot rig's limbs, and an `ExplicitBind` rig keeps a whole
+/// bind in every bone. Reposing, Make Rest and Take clip frame take either.
+const char* TPoseRigRefusal(const wem::Model& model);
 
 /// @p nodes taken at the press, posed as @p press (`PoseRepose`'s).
 RigReposeMove BeginRigReposeMove(const wem::Model& model, const NodePose& press, std::span<const u32> nodes);

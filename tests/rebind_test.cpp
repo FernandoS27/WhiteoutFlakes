@@ -23,6 +23,7 @@
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/retarget.h>
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/rebind.h>
@@ -844,18 +845,6 @@ TEST_CASE("the footman's T-pose writes no translation it did not write before",
     CHECK(TranslationsOffTheTurn(*before, after, rest) == 0u);
 }
 
-TEST_CASE("a rig that binds by explicit frames is refused", "[rebind][structural]") {
-    wem::Document document = Figure(false, 0);
-    document.models.front().nodes.rig = wem::RigConvention::ExplicitBind;
-    const std::vector<wem::Transform> rest = TurnedRest(document.models.front(), 25.0f);
-    const wem::Document was = document;
-    const wem::RebindResult result = wem::Rebind(document, 0, rest);
-    CHECK_FALSE(result.ok);
-    CHECK(result.diagnostics.hasErrors());
-    CHECK(Bytes(document) == Bytes(was));
-    CHECK_FALSE(wem::RestExtent(document.models.front(), rest).valid());
-}
-
 TEST_CASE("a global loop gains no constant", "[rebind][loop]") {
     // A global sequence plays over every clip and keys only what it animates:
     // its container abstains on the rest. A constant written into it would
@@ -1652,4 +1641,185 @@ TEST_CASE("favouring the animations trades the rest mesh for the frames", "[rebi
     std::printf("[fit] over 0.5%% across the five: %.2f%% -> %.2f%%\n",
                 static_cast<double>(overOnce), static_cast<double>(overLeast));
     CHECK(overLeast < 0.80f * overOnce);
+}
+
+// ---- An explicit bind (StarCraft II) ------------------------------------------
+
+namespace {
+
+/// The figure as StarCraft II binds it: an explicit rig, StarCraft II its main
+/// profile, so a channel no clip keys plays its `initValue`.
+wem::Document ExplicitFigure(wem::ProfileId profile = wem::ProfileId::Sc2) {
+    wem::Document document = Figure(false, 0);
+    REQUIRE(wem::RetargetSkeleton(document, wem::ProfileId::Sc2).ok);
+    REQUIRE(document.models.front().nodes.rig == wem::RigConvention::ExplicitBind);
+    document.defaultProfile = profile;
+    return document;
+}
+
+/// Each node's frame with @p deltas laid over its local, composed as the
+/// `Animator` composes an explicit rig: `ToMatrix(local) * parent`.
+std::vector<Matrix44f> ExplicitFrames(std::span<const wem::Transform> locals, const wem::NodeTree& tree,
+                                      std::span<const wem::PoseDelta> deltas) {
+    std::vector<Matrix44f> frame(tree.size(), Matrix44f::identity());
+    for (u32 n = 0; n < tree.size(); ++n) {
+        wem::Transform local = locals[n];
+        if (!deltas.empty()) {
+            local.translation = local.translation + deltas[n].translation;
+            local.rotation = (deltas[n].rotation * local.rotation).normalized();
+        }
+        const u32 parent = tree.nodes[n].parent;
+        REQUIRE((parent == wem::kInvalidNode || parent < n));
+        frame[n] = parent < n ? wem::ToMatrix(local) * frame[parent] : wem::ToMatrix(local);
+    }
+    return frame;
+}
+
+std::vector<wem::Transform> LocalsOf(const wem::NodeTree& tree) {
+    std::vector<wem::Transform> locals;
+    for (const wem::Node& node : tree.nodes)
+        locals.push_back(node.local);
+    return locals;
+}
+
+/// The rest @p deltas make, as the Reposing preview stands it.
+std::vector<wem::Transform> ExplicitRestUnder(const wem::NodeTree& tree, std::span<const wem::PoseDelta> deltas) {
+    const std::vector<Matrix44f> frame = ExplicitFrames(LocalsOf(tree), tree, deltas);
+    std::vector<wem::Transform> rest(tree.size());
+    for (u32 n = 0; n < tree.size(); ++n) {
+        rest[n].translation = Vector3f{frame[n].data[3][0], frame[n].data[3][1], frame[n].data[3][2]};
+        rest[n].rotation = wem::FromMatrix(frame[n]).rotation.normalized();
+    }
+    return rest;
+}
+
+/// Every bone turned 25 degrees about +Y, the upper arm also stepped up.
+std::vector<wem::PoseDelta> ExplicitDeltas(const wem::NodeTree& tree) {
+    std::vector<wem::PoseDelta> deltas(tree.size());
+    for (u32 n = 0; n < tree.size(); ++n)
+        if (tree.nodes[n].kind == wem::NodeKind::Bone)
+            deltas[n].rotation = Quaternion::from_axis_angle(Vector3f{0, 1, 0}, 25.0f * kPi / 180.0f);
+    deltas[NodeNamed(tree, "L_upr_arm_bind_jnt")].translation = Vector3f{0, 0, 4};
+    return deltas;
+}
+
+wem::Pose PlayedPose(const wem::Document& document, u32 clip, f32 seconds) {
+    const wem::Animator animator(document, 0);
+    wem::Mix mix;
+    mix.plays.push_back(wem::Play{clip, seconds, 1.0f, true});
+    mix.worldSeconds = seconds;
+    wem::Pose pose;
+    animator.evaluate(mix, pose);
+    return pose;
+}
+
+/// The worst a vertex of model 0 lands off, over the model's size, at every
+/// 25 ms of every clip: @p after's mesh as the runtime plays it, against
+/// @p before's as it plays with @p carry laid over each local.
+f32 WorstExplicit(const wem::Document& before, const wem::Document& after, std::span<const wem::PoseDelta> carry) {
+    const wem::Model& was = before.models.front();
+    const wem::Model& now = after.models.front();
+    const f32 size = ModelSize(was);
+    f32 worst = 0;
+    for (u32 clip = 0; clip < before.clips.size(); ++clip) {
+        if (before.clips[clip].model != 0 || wem::IsGlobalLoop(before.clips[clip]))
+            continue;
+        for (u32 ms = 0; ms <= wem::ClipMs(before.clips[clip]); ms += 25) {
+            const f32 seconds = static_cast<f32>(ms) / 1000.0f;
+            const wem::Pose a = PlayedPose(before, clip, seconds);
+            const wem::Pose b = PlayedPose(after, clip, seconds);
+            REQUIRE(a.skinning.size() == was.nodes.size());
+            REQUIRE(b.skinning.size() == was.nodes.size());
+            // The bind the clip played under, carried onto the changed frames.
+            const std::vector<Matrix44f> frames = ExplicitFrames(a.local, was.nodes, carry);
+            std::vector<Matrix44f> expect(frames.size());
+            for (u32 n = 0; n < frames.size(); ++n)
+                expect[n] = a.skinning[n] * Matrix44f::inverse(a.frame[n]) * frames[n];
+            for (std::size_t m = 0; m < was.meshes.size(); ++m) {
+                const auto from = was.meshes[m].attributes.get<Vector3f>(wem::geom::names::kPosition,
+                                                                         wem::geom::Domain::Vertex);
+                const auto to = now.meshes[m].attributes.get<Vector3f>(wem::geom::names::kPosition,
+                                                                       wem::geom::Domain::Vertex);
+                REQUIRE(from.size() == to.size());
+                const auto holds = Holds(was.meshes[m], from.size());
+                for (std::size_t v = 0; v < from.size(); ++v) {
+                    Vector3f target{0, 0, 0}, got{0, 0, 0};
+                    for (const wem::geom::Influence& one : holds[v]) {
+                        target = target + Apply(expect[one.bone], from[v]) * one.weight;
+                        got = got + Apply(b.skinning[one.bone], to[v]) * one.weight;
+                    }
+                    worst = std::max(worst, (got - target).length() / size);
+                }
+            }
+        }
+    }
+    return worst;
+}
+
+/// The worst a bind and a rest disagree by after a re-bind, against before:
+/// `IREF * F` is kept node by node, so the bind is still the rest it was.
+f32 BindDrift(const wem::Model& before, const wem::Model& after) {
+    const std::vector<Matrix44f> was = ExplicitFrames(LocalsOf(before.nodes), before.nodes, {});
+    const std::vector<Matrix44f> now = ExplicitFrames(LocalsOf(after.nodes), after.nodes, {});
+    f32 worst = 0;
+    for (u32 n = 0; n < before.nodes.size(); ++n) {
+        const Matrix44f a = before.nodes.inverseBindMatrix(n) * was[n];
+        const Matrix44f b = after.nodes.inverseBindMatrix(n) * now[n];
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                worst = std::max(worst, std::fabs(a.data[r][c] - b.data[r][c]));
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("an explicit rig re-binds and plays as before", "[rebind][explicit]") {
+    const wem::Document before = ExplicitFigure();
+    const wem::NodeTree& tree = before.models.front().nodes;
+    const std::vector<wem::Transform> rest = ExplicitRestUnder(tree, ExplicitDeltas(tree));
+    wem::Document after = before;
+    const wem::RebindResult result = wem::Rebind(after, 0, rest);
+    REQUIRE(result.ok);
+    CHECK(result.nodesMoved == tree.size());
+    CHECK(result.verticesMoved > 0u);
+    // StarCraft II keeps a rest as the channel's `initValue`: no key is added.
+    CHECK(result.keysAdded == 0u);
+    CHECK(result.keysRewritten == 0u);
+    CHECK(WorstExplicit(before, after, {}) < 1e-4f);
+    CHECK(BindDrift(before.models.front(), after.models.front()) < 1e-3f);
+    // The nodes stand where the rest put them.
+    const std::vector<wem::Transform> landed = ExplicitRestUnder(after.models.front().nodes, {});
+    for (u32 n = 0; n < tree.size(); ++n) {
+        CHECK((landed[n].translation - rest[n].translation).length() < 1e-3f);
+        CHECK(std::fabs(landed[n].rotation.dot(rest[n].rotation)) > 1.0f - 1e-5f);
+    }
+    CHECK(wem::RestExtent(before.models.front(), rest).valid());
+}
+
+TEST_CASE("an explicit rig outside StarCraft keeps its rests as constants", "[rebind][explicit]") {
+    const wem::Document before = ExplicitFigure(wem::ProfileId::Diablo3);
+    const wem::NodeTree& tree = before.models.front().nodes;
+    const std::vector<wem::Transform> rest = ExplicitRestUnder(tree, ExplicitDeltas(tree));
+    wem::Document after = before;
+    const wem::RebindResult result = wem::Rebind(after, 0, rest);
+    REQUIRE(result.ok);
+    // The upper arm's step, which Stand never keys.
+    CHECK(result.keysAdded > 0u);
+    CHECK(WorstExplicit(before, after, {}) < 1e-4f);
+}
+
+TEST_CASE("an explicit rig takes the change", "[rebind][explicit][carry]") {
+    for (const wem::ProfileId profile : {wem::ProfileId::Sc2, wem::ProfileId::Diablo3}) {
+        const wem::Document before = ExplicitFigure(profile);
+        const wem::NodeTree& tree = before.models.front().nodes;
+        const std::vector<wem::PoseDelta> deltas = ExplicitDeltas(tree);
+        wem::RebindOptions options;
+        options.carry = deltas;
+        wem::Document after = before;
+        const wem::RebindResult result = wem::Rebind(after, 0, ExplicitRestUnder(tree, deltas), options);
+        REQUIRE(result.ok);
+        CHECK(result.keysRewritten > 0u);
+        CHECK(WorstExplicit(before, after, deltas) < 1e-4f);
+    }
 }

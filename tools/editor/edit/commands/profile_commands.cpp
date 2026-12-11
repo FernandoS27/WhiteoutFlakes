@@ -228,7 +228,7 @@ const char* kNoSlot = "The model has no saved pose to change: repose tpose solve
 
 CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
-    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+    if (const char* refused = TPoseRigRefusal(session.Document().models[session.ModelIndex()]))
         return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     wem::TPoseRules rules;
@@ -282,7 +282,7 @@ CommandResult TPoseSolve(CommandContext& context, const json::Value& json) {
 
 CommandResult TPoseLimbs(CommandContext& context, const json::Value& json, bool mirror) {
     EditSession& session = context.session;
-    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
+    if (const char* refused = TPoseRigRefusal(session.Document().models[session.ModelIndex()]))
         return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
@@ -303,8 +303,6 @@ CommandResult TPoseLimbs(CommandContext& context, const json::Value& json, bool 
 
 CommandResult ReposeJoints(CommandContext& context, const json::Value& json, int verb) {
     EditSession& session = context.session;
-    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
-        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const std::vector<u32> nodes = args.Handles(HandleKind::Node, "nodes");
     if (!args.Ok())
@@ -330,8 +328,6 @@ CommandResult ReposeJoints(CommandContext& context, const json::Value& json, int
 
 CommandResult ReposeTurn(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
-    if (const char* refused = PivotRigRefusal(session.Document().models[session.ModelIndex()]))
-        return CommandResult::Fail(i18n::English(refused));
     Args args(json, session);
     const u32 node = args.Handle(HandleKind::Node, "node");
     const std::optional<Quaternion> turn = args.Rotation("rotate");

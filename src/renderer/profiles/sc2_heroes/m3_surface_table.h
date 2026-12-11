@@ -42,12 +42,14 @@ inline constexpr u32 kM3LayerCount = 18;
 inline constexpr u32 kM3RegisterPoolSize = 13;
 inline constexpr u8 kM3RegisterPool[kM3RegisterPoolSize] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14};
 inline constexpr u8 kM3NoRegister = 0xFF;
-/// The two ordinals the renderer treats specially — the normal layer switches
-/// itself off until its texture lands, and the environment layer is the one
-/// cube. Mirrors of io::M3LayerSlot, which m3_model_adapter.h owns; pinned
+/// The ordinals the renderer treats specially — the normal layer switches
+/// itself off until its texture lands, the environment layer is the one cube,
+/// and a VON_'s noise maps ride the two alpha masks. Mirrors of io::M3LayerSlot, which m3_model_adapter.h owns; pinned
 /// against it by static_assert in m3_surface_table.cpp.
 inline constexpr u32 kM3LayerSpecular = 2;
 inline constexpr u32 kM3LayerNormal = 5;
+inline constexpr u32 kM3LayerAlphaMask = 6;
+inline constexpr u32 kM3LayerAlphaMask2 = 8;
 inline constexpr u32 kM3LayerEnvironment = 9;
 /// A channel select past ColorChannelSelect's 0-5, the renderer's own: the
 /// texel's luminance on all four, which is how terrainblend.fx reads an STBM's
@@ -180,8 +182,9 @@ struct M3Layer {
 };
 
 /// What a surface draws as: the standard material, a DIS_ (heat haze), which
-/// draws only into the distortion buffer, or a VOL_ (fog inside the mesh).
-enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2, Reflection = 3 };
+/// draws only into the distortion buffer, a VOL_ (fog inside the mesh), a REF_
+/// or a VON_ (noise marched through the mesh).
+enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2, Reflection = 3, VolumeNoise = 4 };
 
 struct M3Surface {
     bool valid = false; ///< Resolved to a standard material.
@@ -221,6 +224,26 @@ struct M3Surface {
     /// its strength map the AlphaMask slot and its blur mask AlphaMask2.
     i32 reflectionIndex = -1;
     u32 reflectionFlags = 0;
+    /// A VON_: its record (`FrameState::volumeNoises` holds the frame's
+    /// values), the model's box, whose unit cube its UVW spans, and the
+    /// region's faces in model space (unit normal, its distance from the
+    /// origin), which @ref M3VolumeNoiseInside tests the eye against. Its
+    /// colour layer rides the Diffuse slot on register 0, its noise maps
+    /// AlphaMask and AlphaMask2 on registers 1 and 2.
+    i32 volumeNoiseIndex = -1;
+    Vector3f volumeBoxMin = {0.0f, 0.0f, 0.0f};
+    Vector3f volumeBoxMax = {0.0f, 0.0f, 0.0f};
+    Vector3f volumeBoxExtent = {1.0f, 1.0f, 1.0f};
+    std::vector<Vector4f> volumePlanes;
+    /// A noise map's generated volume (m3_noise_volume.h): `pocTexture` 1 or 2,
+    /// and the Perlin one's amplitude and octave multiplier (noiseAmplitude,
+    /// noiseFrequency). Type 0 reads the map's file, or nothing.
+    struct NoiseVolume {
+        u8 type = 0;
+        f32 amplitude = 0.0f;
+        f32 persistence = 0.0f;
+    };
+    NoiseVolume noiseVolumes[2];
     /// p_vNormalBlendingFactors and ...2 (MAT_ v19+): each mask's channels
     /// dotted into the blend factor.
     Vector4f normalBlendFactors[2] = {{0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}};
@@ -356,10 +379,11 @@ public:
         return lensFlares_;
     }
 
-    /// @brief Whether any surface is a VOL_, which needs a thickness pass.
+    /// @brief Whether any surface is a VOL_ or a VON_, which need a pass
+    ///        ahead of the transparents.
     bool AnyVolume() const {
         for (const M3Surface& s : surfaces_)
-            if (s.valid && s.kind == M3SurfaceKind::Volume)
+            if (s.valid && (s.kind == M3SurfaceKind::Volume || s.kind == M3SurfaceKind::VolumeNoise))
                 return true;
         return false;
     }
@@ -400,6 +424,11 @@ u8 M3EffectiveBlend(const M3Surface& surface, f32 modelAlpha);
 /// @brief The alpha-test reference a draw uses, normalised; 0 = no test. The
 ///        game scales the threshold by the fade and floors it at 1/255.
 f32 M3AlphaRef(const M3Surface& surface, f32 modelAlpha);
+
+/// @brief Whether a VON_ draw marches from the eye at @p eye (model space), as
+///        the game decides each frame (`0x1028D94B0`): within the model's box
+///        grown by 0.1, and no more than 0.1 in front of any of its faces.
+bool M3VolumeNoiseInside(const M3Surface& surface, const Vector3f& eye);
 
 /// @brief Which bucket a surface draws in, at @p modelAlpha. Opaque with an
 ///        alpha test is AlphaKey; every real (or promoted) blend mode is

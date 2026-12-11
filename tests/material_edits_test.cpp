@@ -1213,7 +1213,8 @@ TEST_CASE("an SC2 layer is a texture or a colour, as the Art Tools' two maps are
     CHECK_FALSE(has(diffuse, Flag::Video));
 
     // The game's noise (the Art Tools' procedural texture): a Bitmap with no
-    // path, on their spinners' defaults where it had none. A volume's 2 stays.
+    // path, the Perlin volume a new Volume Noise's maps get where it had none.
+    // A file's 1 stays.
     edit::SetM3LayerTexture(diffuse, "Assets/Textures/Clip.OGV");
     diffuse.noiseAmplitude = diffuse.noiseFrequency = 0.0f;
     edit::SetM3LayerNoise(diffuse);
@@ -1221,12 +1222,14 @@ TEST_CASE("an SC2 layer is a texture or a colour, as the Art Tools' two maps are
     CHECK_FALSE(edit::IsM3ColourLayer(diffuse));
     CHECK_FALSE(has(diffuse, Flag::Video));
     CHECK(diffuse.texturePath.empty());
-    CHECK(diffuse.pocTexture == 1u);
-    CHECK(diffuse.noiseAmplitude == Catch::Approx(0.8f));
-    CHECK(diffuse.noiseFrequency == Catch::Approx(0.5f));
-    diffuse.pocTexture = 2u;
-    edit::SetM3LayerNoise(diffuse);
     CHECK(diffuse.pocTexture == 2u);
+    CHECK(diffuse.noiseAmplitude == Catch::Approx(0.9f));
+    CHECK(diffuse.noiseFrequency == Catch::Approx(0.5f));
+    diffuse.pocTexture = 1u;
+    edit::SetM3LayerNoise(diffuse);
+    CHECK(diffuse.pocTexture == 1u);
+    // Only a Volume Noise's two noise maps draw it.
+    CHECK_FALSE(edit::M3SlotTakesNoise(block, 0));
     edit::SetM3LayerColour(diffuse);
     CHECK_FALSE(edit::IsM3NoiseLayer(diffuse));
     CHECK(diffuse.pocTexture == 0u);
@@ -1485,10 +1488,14 @@ TEST_CASE("New on an SC2 model makes each Art Tools kind as they do, in the Star
             CHECK((*map)->noiseFrequency == Catch::Approx(0.5f));
             CHECK((*map)->noiseAmplitude == Catch::Approx(0.9f));
         }
-        // The form shows the colour; the two noise maps are past it.
-        CHECK(edit::M3SlotsOf(block).size() == 1u);
+        // The form shows the colour and the two noise maps, which alone take noise.
+        CHECK(edit::M3SlotsOf(block).size() == 3u);
+        CHECK(std::string(edit::M3SlotsOf(block)[2].command) == "noise2");
         CHECK(edit::M3LayerAt(block, 2) != nullptr);
         CHECK(edit::M3LayerAt(block, 3) == nullptr);
+        CHECK_FALSE(edit::M3SlotTakesNoise(block, 0));
+        CHECK(edit::M3SlotTakesNoise(block, 1));
+        CHECK(edit::M3SlotTakesNoise(block, 2));
     }
     for (const Kind kind : {Kind::Terrain, Kind::Creep, Kind::Volume, Kind::SplatTerrainBake})
         REQUIRE_FALSE(edit::AddM3Material(document, 0, kind, wem::kInvalidIndex).empty());
