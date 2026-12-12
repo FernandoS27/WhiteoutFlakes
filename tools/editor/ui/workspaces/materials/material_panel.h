@@ -217,17 +217,17 @@ private:
     edit::TextureSetKind SetKindShown(const edit::EditSession& session, u32 slot, u32 layer, u32 map) const;
     /// @p frames as the loop of map @p map of the form's layer.
     bool CommitLoop(edit::EditSession& session, u32 slot, u32 map, std::span<const edit::LoopFrame> frames);
-    /// The texture track of the form's layer and map in the Curve Editor's tool
-    /// window.
-    void OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
+    /// The curve button of the form's layer and map's texture track, as
+    /// `TrackButton` draws one.
+    void TextureTrackButton(edit::EditSession& session, u32 slot, const edit::TextureSetView& view);
 
     // ---- Animatable fields (material_forms_sets.cpp) ----
-    /// The button beside an animatable field: its track selected in the Curve
-    /// Editor's tool window, in Animations. Then "keyed" where an animation
-    /// keys it -- or, for a track the material lists no row for (a `.m3`
-    /// ref no channel carries), where @p fileKeyed says the file keys it,
-    /// with no button. @p subs widens it to the rows of `sub` up to `sub + subs`,
-    /// which the click selects together.
+    /// The button beside an animatable field: its track in a Curve Editor
+    /// window over Materials, the button framed red where an animation keys
+    /// it. For a track the material lists no row for (a `.m3` ref no channel
+    /// carries), "keyed" where @p fileKeyed says the file keys it, with no
+    /// button. @p subs widens it to the rows of `sub` up to `sub + subs`,
+    /// which one window shows together.
     void TrackButton(edit::EditSession& session, u32 slot, edit::wem::TrackTarget::Kind kind, u32 sub,
                      edit::wem::Channel channel, bool fileKeyed = false, u32 subs = 1);
     /// The same for a track of @p ordinal's feature of @p kind. A texture
@@ -240,8 +240,11 @@ private:
     void MaterialCurves(edit::EditSession& session, u32 slot, u32 sub, edit::wem::Channel channel,
                         bool fileKeyed = false, u32 subs = 1);
     void FresnelCurves(edit::EditSession& session, u32 slot, u32 ordinal, edit::wem::Channel channel, bool fileKeyed);
-    /// @p rows selected in the Curve Editor's tool window, in Animations.
+    /// @p rows in one Curve Editor window, the workspace kept.
     void ShowTracks(std::span<const edit::TrackRow> rows);
+    /// A curve button, framed red when @p keyed, as an animated value is in
+    /// 3ds Max; its tip says what keyed means there.
+    static bool CurveButton(const char* id, bool keyed);
     /// The material at @p slot's rows and whether each is keyed, read again
     /// when the document or the slot moves rather than once a field.
     struct FormTracks {

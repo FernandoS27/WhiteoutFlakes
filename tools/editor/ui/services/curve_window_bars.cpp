@@ -205,7 +205,7 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
     if (!tool_) {
         Flow(side, gap);
         if (track_ui::ToolButton("##curveshow", ui::Icon::Curve, false, T("curves.show_in_editor")))
-            editor_.OpenTool(std::span<const edit::TrackRow>(&row_, 1));
+            editor_.OpenTool(rows_);
     }
 }
 
@@ -322,7 +322,7 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
         return;
     const edit::TrackRow row = edit::RowOfChannel(document, model, *channel);
     const bool locked = ctx_.app.Edit().TimelinePlaying() || gesture_ != Gesture::None;
-    if (tool_) {
+    if (tool_ || rows_.size() > 1) {
         ImGui::TextUnformatted((track_ui::OwnerName(session, row.target) + " · " + track_ui::TrackName(row)).c_str());
         ImGui::SameLine();
     }
@@ -468,7 +468,7 @@ void CurveWindow::BuildEventBar(edit::EditSession& session) {
     const std::optional<edit::TrackRow> row = edit::EventTrack(document, model, event.node);
     if (!row)
         return;
-    if (tool_) {
+    if (tool_ || rows_.size() > 1) {
         ImGui::TextUnformatted((track_ui::OwnerName(session, row->target) + " · " + track_ui::TrackName(*row)).c_str());
         ImGui::SameLine();
     }

@@ -342,13 +342,13 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         }
     }
 
-    // ---- Texture animation (§7.5): made here, keyed in the Animations workspace ----
+    // ---- Texture animation (§7.5): made here, keyed in a curve window or the TVAnim Editor ----
     u32 uvFeature = wem::kInvalidIndex;
     if (const wem::Material* resolved = wem::Resolve(model, slot, session.Profile()))
         for (const wem::MaterialFeature& feature : resolved->Common().features)
             if (feature.kind() == wem::FeatureKind::UvAnimation && feature.layer == index)
                 uvFeature = feature.id;
-    const char* uvState = keyed.uv != 0                       ? "mat.field.keyed_animation"
+    const char* uvState = keyed.uv != 0                       ? "mat.field.keyed"
                           : uvFeature != wem::kInvalidIndex ? "mat.field.texture_animation.unkeyed"
                                                             : "mat.field.texture_animation.none";
     ImGui::LabelText(T("mat.field.texture_animation"), "%s", T(uvState));
@@ -360,16 +360,18 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             ImGui::SetTooltip("%s", T("mat.field.texture_animation.add.tip"));
         return;
     }
-    if (track_ui::IconButton("##uvcurves", ui::Icon::Curve)) {
-        std::vector<edit::TrackRow> rows;
-        for (const edit::TrackRow& row :
-             edit::MaterialTracks(session.Document(), session.ModelIndex(), session.Profile(), slot))
-            if (row.target.kind == wem::TrackTarget::Kind::MaterialFeature && row.target.sub == uvFeature)
-                rows.push_back(row);
+    // Its move, turn and scale, in one window.
+    const FormTracks& tracks = FormTracksOf(session, slot);
+    std::vector<edit::TrackRow> rows;
+    bool uvKeyed = false;
+    for (usize i = 0; i < tracks.rows.size(); ++i)
+        if (tracks.rows[i].target.kind == wem::TrackTarget::Kind::MaterialFeature &&
+            tracks.rows[i].target.sub == uvFeature) {
+            rows.push_back(tracks.rows[i]);
+            uvKeyed = uvKeyed || tracks.keyed[i];
+        }
+    if (CurveButton("##uvcurves", uvKeyed))
         ShowTracks(rows);
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("mat.field.texture_animation.curves"));
     // And the tool that keys it with a gizmo (EDIT_MODE_TVANIM_DESIGN.md §2.1).
     ImGui::SameLine();
     if (ImGui::Button(T("tvanim.open"))) {

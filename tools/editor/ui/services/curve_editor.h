@@ -4,8 +4,9 @@
 // The Curve Editor (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3, §10): the tool window
 // and the track windows of every open document. It opens them, finds the
 // track window a channel already has, closes a document's windows with the
-// document, draws the active document's in the Animations workspace, and
-// tells ViewerUI::HandleShortcuts which of them has the keyboard.
+// document, draws the active document's in the Animations and Effects
+// workspaces (and in Materials those opened there), and tells
+// ViewerUI::HandleShortcuts which of them has the keyboard.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -19,6 +20,9 @@
 
 namespace whiteout::flakes {
 
+namespace edit {
+class EditSession;
+}
 struct UiContext;
 class KeyProperties;
 class CurveWindow;
@@ -31,6 +35,8 @@ public:
     /// @p row's track window on the active document, brought to the front if
     /// it has one already (§3.1).
     void OpenTrack(const edit::TrackRow& row);
+    /// One track window on all of @p rows: the tracks one Materials field keys.
+    void OpenTrack(std::span<const edit::TrackRow> rows);
     /// The tool window on the active document. With @p rows, those rows are
     /// selected in its tree and scrolled to; with @p followSelection, its tree
     /// follows the view's selection (§3.1, §9.2).
@@ -40,7 +46,8 @@ public:
     void RequestTvAnim(u32 slot, u32 ordinal, bool remove = false);
 
     /// Once a frame, after the panels: the active document's windows in the
-    /// Animations workspace, and every closed document's windows dropped.
+    /// Animations and Effects workspaces, those opened in Materials there, and
+    /// every closed document's windows dropped.
     void Build();
 
     /// The window that had the keyboard when the windows were last drawn, or
@@ -56,6 +63,10 @@ public:
     CurveWindow* ToolWindow() const;
 
 private:
+    /// @p window to the front. Opened in Materials, it is drawn there too, on
+    /// the animation the model plays.
+    void Raise(edit::EditSession& session, CurveWindow& window);
+
     UiContext& ctx_;
     KeyProperties& keyProperties_;
     std::vector<std::unique_ptr<CurveWindow>> windows_;

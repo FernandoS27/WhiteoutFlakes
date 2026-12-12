@@ -2,9 +2,9 @@
 
 // ============================================================================
 // One Curve Editor window (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3–§5): a track
-// window, which shows one track, or the tool window, which shows the rows
-// selected in its tree (§9). Both are this class; the tool window draws the
-// tree beside its graph.
+// window, which shows one track (or the few one Materials field keys), or the
+// tool window, which shows the rows selected in its tree (§9). Both are this
+// class; the tool window draws the tree beside its graph.
 //
 // The graph is tools/common/imgui_curves's, which knows nothing about WEM.
 // This samples the session's tracks into its polylines — through the host
@@ -42,9 +42,9 @@ class CurveTree;
 
 class CurveWindow {
 public:
-    /// A track window on @p row of @p session's document.
+    /// A track window on @p rows of @p session's document.
     CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& editor, edit::EditSession& session,
-                const edit::TrackRow& row, u32 serial);
+                std::span<const edit::TrackRow> rows, u32 serial);
     /// The tool window of @p session's document.
     CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& editor, edit::EditSession& session);
     ~CurveWindow();
@@ -55,8 +55,16 @@ public:
     const edit::EditSession* Session() const {
         return session_;
     }
-    /// Whether this is the track window of @p target.
+    /// Whether this is the track window of @p target alone, or of @p rows.
     bool Shows(const ::whiteout::models::wem::TrackTarget& target) const;
+    bool Shows(std::span<const edit::TrackRow> rows) const;
+    /// Drawn in the Materials workspace too: it was opened or raised there.
+    void ShowInMaterials() {
+        materials_ = true;
+    }
+    bool InMaterials() const {
+        return materials_;
+    }
     /// Brought to the front on the next frame.
     void Raise() {
         raise_ = true;
@@ -195,7 +203,7 @@ private:
     void BuildContextMenu(edit::EditSession& session);
 
     /// The tracks shown this frame, resolved against the document; false when
-    /// a track window's track is gone.
+    /// every track of a track window is gone.
     bool ResolveTracks(edit::EditSession& session);
     /// @p shown's samples, labels and refusal, kept behind its cache key (§4.3).
     void Sample(const edit::EditSession& session, Shown& shown, f64 t0, f64 t1, f32 width);
@@ -246,12 +254,13 @@ private:
     CurveEditor& editor_;
     edit::EditSession* session_ = nullptr;
     bool tool_ = false;
+    bool materials_ = false;
     u32 serial_ = 0;
     std::unique_ptr<CurveTree> tree_;
 
-    /// A track window's track: its target and type, and its channel once it
-    /// has one, which a renumbering follows.
-    edit::TrackRow row_;
+    /// A track window's tracks: each one's target and type, and its channel
+    /// once it has one, which a renumbering follows.
+    std::vector<edit::TrackRow> rows_;
     u32 numbering_ = 0;
     u32 materialNumbering_ = 0;
     u32 meshNumbering_ = 0;

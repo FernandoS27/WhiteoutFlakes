@@ -3,6 +3,7 @@
 // each animatable field that shows its track in the Curve Editor
 // (material_panel.h).
 
+#include "imgui_palette.h"
 #include "ui/hotkeys.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
@@ -119,18 +120,22 @@ bool MaterialPanel::CommitLoop(edit::EditSession& session, u32 slot, u32 map,
     return edit::CommitTextureSet(session, std::move(edit), T("texset.undo.loop"));
 }
 
-void MaterialPanel::OpenTextureTrack(edit::EditSession& session, u32 slot, const edit::TextureSetView& view) {
+void MaterialPanel::TextureTrackButton(edit::EditSession& session, u32 slot, const edit::TextureSetView& view) {
     const wem::TrackTarget target = edit::TextureTrack(session.Profile(), slot, formLayer_, formMap_);
+    const FormTracks& tracks = FormTracksOf(session, slot);
     std::vector<edit::TrackRow> rows;
-    for (const edit::TrackRow& row :
-         edit::MaterialTracks(session.Document(), session.ModelIndex(), session.Profile(), slot))
-        if (edit::SameTarget(row.target, target))
-            rows.push_back(row);
-    ctx_.app.Edit().SetWorkspace(Workspace::Animations);
-    // A loop's keys are on its own clock: the timeline shows that loop.
+    bool keyed = false;
+    for (usize i = 0; i < tracks.rows.size(); ++i)
+        if (edit::SameTarget(tracks.rows[i].target, target)) {
+            rows.push_back(tracks.rows[i]);
+            keyed = keyed || tracks.keyed[i];
+        }
+    if (!CurveButton("##setcurves", keyed))
+        return;
+    ShowTracks(rows);
+    // A loop's keys are on its own clock: the window shows that loop.
     if (view.kind == edit::TextureSetKind::Loop)
         ctx_.app.Edit().SetTimelineClip(view.loop);
-    curveEditor_.OpenTool(rows);
 }
 
 bool MaterialPanel::BuildTextureSet(edit::EditSession& session, u32 slot, u32 material,
@@ -375,9 +380,7 @@ bool MaterialPanel::BuildLoopSet(edit::EditSession& session, u32 slot, const edi
         return CommitLoop(session, slot, formMap_, frames);
     }
     ImGui::SameLine();
-    if (track_ui::IconButton("##setcurves", ui::Icon::Curve))
-        OpenTextureTrack(session, slot, view);
-    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    TextureTrackButton(session, slot, view);
     const bool added = BuildNumberedFrames(session, slot, view);
     ImGui::Unindent();
     return added;
@@ -636,9 +639,7 @@ bool MaterialPanel::BuildKeyedSet(edit::EditSession& session, u32 slot, u32 mate
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (track_ui::IconButton("##setcurves", ui::Icon::Curve))
-        OpenTextureTrack(session, slot, view);
-    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    TextureTrackButton(session, slot, view);
     ImGui::Unindent();
     return wrote;
 }
@@ -695,8 +696,23 @@ const MaterialPanel::FormTracks& MaterialPanel::FormTracksOf(edit::EditSession& 
 }
 
 void MaterialPanel::ShowTracks(std::span<const edit::TrackRow> rows) {
-    ctx_.app.Edit().SetWorkspace(Workspace::Animations);
-    curveEditor_.OpenTool(rows);
+    if (rows.empty())
+        curveEditor_.OpenTool();
+    else
+        curveEditor_.OpenTrack(rows);
+}
+
+bool MaterialPanel::CurveButton(const char* id, bool keyed) {
+    const bool clicked = track_ui::IconButton(id, ui::Icon::Curve);
+    if (!keyed) {
+        ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+        return clicked;
+    }
+    ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                        ui::ChromeInk(IM_COL32(235, 90, 80, 255)), ImGui::GetStyle().FrameRounding, 0,
+                                        2.0f);
+    ImGui::SetItemTooltip("%s\n%s", T("mat.field.texture_animation.curves"), T("mat.field.keyed.tip"));
+    return clicked;
 }
 
 void MaterialPanel::TrackButton(edit::EditSession& session, u32 slot, wem::TrackTarget::Kind kind, u32 sub,
@@ -718,13 +734,10 @@ void MaterialPanel::TrackButton(edit::EditSession& session, u32 slot, wem::Track
     }
     ImGui::SameLine();
     ImGui::PushID(static_cast<int>(first));
-    const bool clicked = track_ui::IconButton("##curves", ui::Icon::Curve);
-    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    const bool clicked = CurveButton("##curves", keyed);
     ImGui::PopID();
-    material_ui::KeyedBadge(keyed);
     if (!clicked)
         return;
-    // Copied: the click changes the workspace, and the rows with it.
     std::vector<edit::TrackRow> rows;
     for (const edit::TrackRow& row : tracks.rows)
         if (shown(row.target))
@@ -751,10 +764,8 @@ void MaterialPanel::FeatureTrackButton(edit::EditSession& session, u32 slot, u32
     }
     ImGui::SameLine();
     ImGui::PushID(static_cast<int>(channel));
-    const bool clicked = track_ui::IconButton("##addcurves", ui::Icon::Curve);
-    ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
+    const bool clicked = CurveButton("##addcurves", fileKeyed);
     ImGui::PopID();
-    material_ui::KeyedBadge(fileKeyed);
     if (!clicked)
         return;
     if (kind == wem::FeatureKind::Fresnel)

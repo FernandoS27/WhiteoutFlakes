@@ -60,40 +60,51 @@ bool CurveWindow::ResolveTracks(edit::EditSession& session) {
     if (tool_) {
         rows = tree_->Shown();
     } else {
-        // Its channel, which a renumbering carries along; or, before it has
-        // one, its target, which a renumbering leaves meaning something else.
-        const wem::AnimChannel* channel =
-            row_.channel != edit::kNoChannel ? source.animChannels.find(row_.channel) : nullptr;
-        if (channel && channel->valueType != row_.type)
-            channel = nullptr;
         const bool renumbered = session.Numbering() != numbering_ ||
                                 session.MaterialNumbering() != materialNumbering_ ||
                                 session.MeshNumbering() != meshNumbering_;
-        if (channel) {
-            row_.target = channel->target;
-        } else if (renumbered) {
-            return false;
-        } else {
-            channel = edit::FindChannel(source, row_.target);
-            if (channel && channel->valueType != row_.type)
+        const auto resolve = [&](edit::TrackRow& kept) {
+            // Its channel, which a renumbering carries along; or, before it has
+            // one, its target, which a renumbering leaves meaning something else.
+            const wem::AnimChannel* channel =
+                kept.channel != edit::kNoChannel ? source.animChannels.find(kept.channel) : nullptr;
+            if (channel && channel->valueType != kept.type)
                 channel = nullptr;
-        }
+            if (channel) {
+                kept.target = channel->target;
+            } else if (renumbered) {
+                return false;
+            } else {
+                channel = edit::FindChannel(source, kept.target);
+                if (channel && channel->valueType != kept.type)
+                    channel = nullptr;
+            }
+            // Its owner gone — a node or a material deleted — and it goes (§3.3).
+            std::optional<edit::TrackRow> row = edit::RowOf(document, model, kept.target);
+            if (!row) {
+                const std::vector<u32> unlisted =
+                    channel ? edit::UnlistedChannels(document, model) : std::vector<u32>{};
+                const bool other =
+                    channel && std::find(unlisted.begin(), unlisted.end(), channel->id) != unlisted.end();
+                if (!other ||
+                    (kept.target.kind == wem::TrackTarget::Kind::Node && kept.target.node >= source.nodes.size()))
+                    return false;
+                row = edit::RowOfChannel(document, model, *channel);
+            }
+            row->channel = channel ? channel->id : edit::kNoChannel;
+            kept = *row;
+            return true;
+        };
+        for (edit::TrackRow row : rows_)
+            if (resolve(row))
+                rows.push_back(row);
         numbering_ = session.Numbering();
         materialNumbering_ = session.MaterialNumbering();
         meshNumbering_ = session.MeshNumbering();
-        // Its owner gone — a node or a material deleted — and it closes (§3.3).
-        std::optional<edit::TrackRow> row = edit::RowOf(document, model, row_.target);
-        if (!row) {
-            const std::vector<u32> unlisted = channel ? edit::UnlistedChannels(document, model) : std::vector<u32>{};
-            const bool other =
-                channel && std::find(unlisted.begin(), unlisted.end(), channel->id) != unlisted.end();
-            if (!other || (row_.target.kind == wem::TrackTarget::Kind::Node && row_.target.node >= source.nodes.size()))
-                return false;
-            row = edit::RowOfChannel(document, model, *channel);
-        }
-        row->channel = channel ? channel->id : edit::kNoChannel;
-        row_ = *row;
-        rows.push_back(row_);
+        // The window closes with the last of them.
+        if (rows.empty())
+            return false;
+        rows_ = rows;
     }
     // The samples of a track that stays are kept: the cache follows it. Each
     // old row is taken once, so a row that somehow appears twice does not get a

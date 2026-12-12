@@ -248,10 +248,10 @@ void ViewerUI::HandleShortcuts() {
     // A curve window that had the keyboard takes Delete, Select All, Frame and
     // Cancel, and the timeline's Delete is not also run
     // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
-    CurveWindow* curves =
-        editing && (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects)
-            ? curveEditor_.KeyFocus()
-            : nullptr;
+    CurveWindow* curves = editing && (state.workspace == Workspace::Animations ||
+                                      state.workspace == Workspace::Effects || state.workspace == Workspace::Materials)
+                              ? curveEditor_.KeyFocus()
+                              : nullptr;
     const ShortcutFrame keys{session, state, io, asking, editing};
     if (DeleteKey(keys, curves))
         return;
@@ -350,12 +350,12 @@ bool ViewerUI::DeleteKey(const ShortcutFrame& keys, CurveWindow* curves) {
     const bool editing = keys.editing;
     if (editing && Pressed(Hotkey::Delete)) {
         bool ran = true;
-        if (state.workspace == Workspace::Nodes)
+        if (curves)
+            curves->EraseSelected(*session);
+        else if (state.workspace == Workspace::Nodes)
             ran = Module(Workspace::Nodes).Delete(*session);
         else if (state.workspace == Workspace::Materials)
             ran = Module(Workspace::Materials).Delete(*session);
-        else if (curves)
-            curves->EraseSelected(*session);
         else if (state.workspace == Workspace::Animations)
             ran = Module(Workspace::Animations).Delete(*session);
         else if (state.workspace == Workspace::Profiles)

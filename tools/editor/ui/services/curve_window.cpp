@@ -55,12 +55,12 @@ bool HasHandles(const wem::SubTrack& track, wem::geom::AttrType type) {
 } // namespace
 
 CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEditor& editor,
-                         edit::EditSession& session, const edit::TrackRow& row, u32 serial)
+                         edit::EditSession& session, std::span<const edit::TrackRow> rows, u32 serial)
     : ctx_(ctx), keyProperties_(keyProperties), editor_(editor), session_(&session), tool_(false), serial_(serial),
-      row_(row), numbering_(session.Numbering()), materialNumbering_(session.MaterialNumbering()),
-      meshNumbering_(session.MeshNumbering()) {
+      rows_(rows.begin(), rows.end()), numbering_(session.Numbering()),
+      materialNumbering_(session.MaterialNumbering()), meshNumbering_(session.MeshNumbering()) {
     // A texture animation's rotation turns a texture about Z alone (§4.4).
-    if (row.target.channel == wem::Channel::UvRotate)
+    if (rows.size() == 1 && rows.front().target.channel == wem::Channel::UvRotate)
         componentOn_ = {false, false, true, true};
 }
 
@@ -72,7 +72,14 @@ CurveWindow::CurveWindow(UiContext& ctx, KeyProperties& keyProperties, CurveEdit
 CurveWindow::~CurveWindow() = default;
 
 bool CurveWindow::Shows(const wem::TrackTarget& target) const {
-    return !tool_ && edit::SameTarget(row_.target, target);
+    return !tool_ && rows_.size() == 1 && edit::SameTarget(rows_.front().target, target);
+}
+
+bool CurveWindow::Shows(std::span<const edit::TrackRow> rows) const {
+    return !tool_ && std::equal(rows_.begin(), rows_.end(), rows.begin(), rows.end(),
+                                [](const edit::TrackRow& a, const edit::TrackRow& b) {
+                                    return edit::SameTarget(a.target, b.target);
+                                });
 }
 
 // ---- The tracks ------------------------------------------------------------------
@@ -114,9 +121,12 @@ bool CurveWindow::Build(edit::EditSession& session) {
         ImGui::SetNextWindowPos(ImVec2(view.min.x + step + offset, view.min.y + step + offset), ImGuiCond_Once);
         ui::SetNextWindowSavedSize(sizeKey, ImVec2(ui::kCurveTrackWindowWidth, ui::kCurveTrackWindowHeight),
                                    ImGuiCond_Once);
+        std::string names;
+        for (const edit::TrackRow& row : rows_)
+            names += (names.empty() ? "" : ", ") + track_ui::TrackName(row);
         char line[256];
-        std::snprintf(line, sizeof(line), T("curves.track_title"), track_ui::TrackName(row_).c_str(),
-                      track_ui::OwnerName(session, row_.target).c_str());
+        std::snprintf(line, sizeof(line), T("curves.track_title"), names.c_str(),
+                      track_ui::OwnerName(session, rows_.front().target).c_str());
         title = std::string(line) + "###curvetrack" + std::to_string(serial_);
     }
     if (place_) {

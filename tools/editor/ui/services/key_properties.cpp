@@ -66,6 +66,7 @@ void KeyProperties::Open(const edit::KeyRef& key) {
     open_ = true;
     key_ = key;
     session_ = ctx_.app.Edit().Session();
+    materials_ = ctx_.app.Documents().ActiveState().workspace == Workspace::Materials;
     gesture_ = false;
     eulerKey_ = {~0u, ~0u};
     noneConfirm_ = {};
@@ -107,7 +108,8 @@ void KeyProperties::Build() {
         return;
     }
     const DocumentState& state = app.Documents().ActiveState();
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Animations)
+    if (state.mode != ViewerMode::Edit ||
+        !(state.workspace == Workspace::Animations || (materials_ && state.workspace == Workspace::Materials)))
         return;
     // A change can arrive with no widget left active to close its gesture.
     if (gesture_ && !ImGui::IsAnyItemActive())

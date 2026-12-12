@@ -2,7 +2,9 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "documents/playback_controller.h"
 #include "edit/anim_clip_read.h"
+#include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/effect_stage_doc.h"
@@ -50,16 +52,36 @@ CurveWindow* CurveEditor::ToolWindow() const {
 }
 
 void CurveEditor::OpenTrack(const edit::TrackRow& row) {
+    OpenTrack(std::span<const edit::TrackRow>(&row, 1));
+}
+
+void CurveEditor::OpenTrack(std::span<const edit::TrackRow> rows) {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
+    if (!session || rows.empty())
         return;
     // One window per track: opening it again brings it to the front (§3.1).
-    if (CurveWindow* open = TrackWindow(row.target)) {
-        open->Raise();
+    for (const std::unique_ptr<CurveWindow>& open : windows_)
+        if (open->Session() == session && open->Shows(rows)) {
+            Raise(*session, *open);
+            return;
+        }
+    windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session, rows, serial_++));
+    Raise(*session, *windows_.back());
+}
+
+void CurveEditor::Raise(edit::EditSession& session, CurveWindow& window) {
+    window.Raise();
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (state.workspace != Workspace::Materials)
         return;
-    }
-    windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session, row, serial_++));
-    windows_.back()->Raise();
+    window.ShowInMaterials();
+    // The model plays on there: the curves are of the animation it plays.
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const u32 clip = edit::ClipOfSequence(state.drawn->Sequences(document, model, session.DrawnProfile()),
+                                          ctx_.app.Playback().ActiveSequence());
+    if (edit::IsModelClip(document, model, clip) && clip != session.Timeline().clip)
+        ctx_.app.Edit().SetTimelineClip(clip);
 }
 
 void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSelection) {
@@ -84,7 +106,7 @@ void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSele
         windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session));
         tool = windows_.back().get();
     }
-    tool->Raise();
+    Raise(*session, *tool);
     if (followSelection)
         tool->Tree()->SetFollowSelection(true);
     if (!rows.empty()) {
@@ -115,16 +137,18 @@ void CurveEditor::Build() {
     keyFocus_ = nullptr;
     const DocumentState& state = documents.ActiveState();
     edit::EditSession* session = app.Edit().Session();
-    const bool shown = state.mode == ViewerMode::Edit &&
-                       (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects) && session;
+    const bool editing = state.mode == ViewerMode::Edit && session;
+    const bool shown = editing && (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects);
+    const bool materials = editing && state.workspace == Workspace::Materials;
     std::vector<CurveWindow*> closed;
     // By index: a window can open another while it is drawn (Show in Curve
     // Editor), which moves the vector but not the windows.
     for (usize w = 0; w < windows_.size(); ++w) {
         CurveWindow* window = windows_[w].get();
-        if (!shown || window->Session() != session) {
+        if (!(shown || (materials && window->InMaterials())) || window->Session() != session) {
             // Drawn only while its document is active and in Animations or
-            // Effects; it keeps its state while hidden.
+            // Effects, or Materials for one opened there; it keeps its state
+            // while hidden.
             const auto it = std::find(live.begin(), live.end(), window->Session());
             window->Hide(it != live.end() ? *it : nullptr);
             continue;

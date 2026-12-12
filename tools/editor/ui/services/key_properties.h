@@ -40,7 +40,8 @@ public:
         return open_;
     }
 
-    /// A floating window, in the Animations workspace only.
+    /// A floating window, in the Animations workspace, or in Materials when
+    /// a curve window opened it there.
     void Build();
 
 private:
@@ -63,6 +64,7 @@ private:
     /// The session the key belongs to: another document's tab, and the window
     /// closes.
     const edit::EditSession* session_ = nullptr;
+    bool materials_ = false;
     bool gesture_ = false;
     edit::AnimCapture capture_;
     /// A rotation's Euler angles, held while they are edited so a drag through
