@@ -112,9 +112,12 @@ EffectValueEdit FinishTrackEdit(const wem::Document& document, u32 model, const 
 u32 PropertyChannel(const wem::Model& model, u32 node, u32 property, u32 element = 0);
 /// Whether that channel holds keys in any clip.
 bool PropertyKeyed(const wem::Document& document, u32 model, u32 node, u32 property, u32 element = 0);
-/// Whether a StarCraft II particle's Life keys for a lane are keyed (the
-/// runtime's mid order: 0 size, 1 colour, 2 alpha, 3 rotation): their rest
-/// values are then numbers the picture never shows.
+/// The properties a StarCraft II particle's Life lane keys (the runtime's mid
+/// order: 0 size, 1 colour, 2 alpha, 3 rotation): Colour's and Alpha's are the
+/// three colour stops.
+std::span<const wem::Sc2ParticleProperty> Sc2LifeLaneProperties(u32 lane);
+/// Whether any of them is keyed: the lane's rest values are then numbers the
+/// picture never shows.
 bool Sc2LifeKeysKeyed(const wem::Document& document, u32 model, u32 node, u32 lane);
 
 // ---- A spline shape's points (EDIT_MODE_SC2_EFFECTS_PLAN.md X2, D§3.4) ----------

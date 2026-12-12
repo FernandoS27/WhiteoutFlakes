@@ -54,13 +54,17 @@ jobs:
       #     share/vulkan/icd.d/MoltenVK_icd.json
       #     bin/slangc
       - name: Install Vulkan SDK
+        # Normally under a minute: a stalled download or installer fails here
+        # instead of holding a (billed) macOS runner.
+        timeout-minutes: 15
         env:
           VULKAN_SDK_VERSION: "1.4.341.0"
         run: |
           set -e
           mkdir -p $HOME/vulkan-sdk-dl
           cd $HOME/vulkan-sdk-dl
-          wget -q "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/mac/vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
+          # wget's defaults (20 tries, 15 min read timeout) hang for hours.
+          wget -q --tries=3 --timeout=60 "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/mac/vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
           unzip -q "vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
           ls -la
           # LunarG SDK zips ship the installer with the version baked in. The

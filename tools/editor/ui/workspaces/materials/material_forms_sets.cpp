@@ -3,7 +3,6 @@
 // each animatable field that shows its track in the Curve Editor
 // (material_panel.h).
 
-#include "imgui_palette.h"
 #include "ui/hotkeys.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
@@ -703,16 +702,10 @@ void MaterialPanel::ShowTracks(std::span<const edit::TrackRow> rows) {
 }
 
 bool MaterialPanel::CurveButton(const char* id, bool keyed) {
-    const bool clicked = track_ui::IconButton(id, ui::Icon::Curve);
-    if (!keyed) {
-        ImGui::SetItemTooltip("%s", T("mat.field.texture_animation.curves"));
-        return clicked;
-    }
-    ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                                        ui::ChromeInk(IM_COL32(235, 90, 80, 255)), ImGui::GetStyle().FrameRounding, 0,
-                                        2.0f);
-    ImGui::SetItemTooltip("%s\n%s", T("mat.field.texture_animation.curves"), T("mat.field.keyed.tip"));
-    return clicked;
+    std::string tip = T("mat.field.texture_animation.curves");
+    if (keyed)
+        tip.append("\n").append(T("mat.field.keyed.tip"));
+    return track_ui::CurveButton(id, keyed, tip.c_str());
 }
 
 void MaterialPanel::TrackButton(edit::EditSession& session, u32 slot, wem::TrackTarget::Kind kind, u32 sub,

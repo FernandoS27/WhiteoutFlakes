@@ -17,8 +17,10 @@
 #include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/form_kit.h"
+#include "ui/services/curve_editor.h"
 #include "ui/texture_view.h"
 #include "ui/theme_ink.h"
+#include "ui/track_controls.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +28,7 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -231,8 +234,12 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
             }
             session.MarkWritten();
         }
-        // Under the plot: Mid, the link, the smoothing.
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kLabel);
+        // Under the plot: its curve button under the name, then Mid, the link,
+        // the smoothing.
+        const f32 rowX = ImGui::GetCursorPosX();
+        LifeCurves(session, node, mid, keyed);
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(rowX + kLabel);
         bool on = !off;
         if (ImGui::Checkbox(T("edit.field.mid"), &on)) {
             Touch(session, node);
@@ -396,6 +403,23 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
         lifeDrag_ = 0;
     Settle(session);
     ImGui::PopID();
+}
+
+void EffectAids::LifeCurves(edit::EditSession& session, u32 node, u32 lane, bool keyed) {
+    std::string tip = T("effects.keyed.curves");
+    if (keyed)
+        tip.append("\n").append(T("effects.life.keyed.tip"));
+    if (!track_ui::CurveButton("##curves", keyed, tip.c_str()))
+        return;
+    const std::span<const wem::Sc2ParticleProperty> properties = edit::Sc2LifeLaneProperties(lane);
+    std::vector<edit::TrackRow> rows;
+    for (edit::TrackRow& row : edit::NodeTracks(session.Document(), session.ModelIndex(), node))
+        if (row.target.channel == wem::Channel::EmitterProperty &&
+            std::any_of(properties.begin(), properties.end(), [&](wem::Sc2ParticleProperty property) {
+                return row.target.sub == wem::EmitterPropertySub(static_cast<u32>(property));
+            }))
+            rows.push_back(std::move(row));
+    curves_.OpenTrack(rows);
 }
 
 void EffectAids::BuildSc2Flipbook(edit::EditSession& session, u32 node) {

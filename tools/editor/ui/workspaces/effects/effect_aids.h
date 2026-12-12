@@ -32,6 +32,7 @@ struct TrailFinding; // ribbon_forecast_view.h
 namespace whiteout::flakes {
 
 struct UiContext;
+class CurveEditor;
 class EffectStage;
 class MaterialPreviewPool;
 namespace shots {
@@ -40,7 +41,8 @@ struct EffectsShots;
 
 class EffectAids {
 public:
-    EffectAids(UiContext& ctx, EffectStage& stage);
+    /// @p curves is what a Life lane's curve button opens.
+    EffectAids(UiContext& ctx, EffectStage& stage, CurveEditor& curves);
     ~EffectAids();
 
     /// Texture, Life and Numbers for @p node, a `PRE2`.
@@ -95,9 +97,13 @@ private:
     void Touch(edit::EditSession& session, u32 node);
     /// With the mouse up and nothing active, the gesture is one entry.
     void Settle(edit::EditSession& session);
+    /// A StarCraft II Life lane's curve button: the tracks its keys are, in one
+    /// Curve Editor window over the workspace; framed red when @p keyed.
+    void LifeCurves(edit::EditSession& session, u32 node, u32 lane, bool keyed);
 
     UiContext& ctx_;
     EffectStage& stage_;
+    CurveEditor& curves_;
     std::unique_ptr<tools::TextureThumbnailCache> paneCache_;
     std::unique_ptr<tools::TextureThumbnailCache> rowCache_;
     /// The ribbon material's still, as the Materials workspace's rows draw it.

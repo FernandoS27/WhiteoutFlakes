@@ -5,7 +5,7 @@
 // and the track windows of every open document. It opens them, finds the
 // track window a channel already has, closes a document's windows with the
 // document, draws the active document's in the Animations and Effects
-// workspaces (and in Materials those opened there), and tells
+// workspaces (and elsewhere those opened there), and tells
 // ViewerUI::HandleShortcuts which of them has the keyboard.
 // ============================================================================
 
@@ -35,7 +35,7 @@ public:
     /// @p row's track window on the active document, brought to the front if
     /// it has one already (§3.1).
     void OpenTrack(const edit::TrackRow& row);
-    /// One track window on all of @p rows: the tracks one Materials field keys.
+    /// One track window on all of @p rows: the tracks one form field keys.
     void OpenTrack(std::span<const edit::TrackRow> rows);
     /// The tool window on the active document. With @p rows, those rows are
     /// selected in its tree and scrolled to; with @p followSelection, its tree
@@ -46,7 +46,7 @@ public:
     void RequestTvAnim(u32 slot, u32 ordinal, bool remove = false);
 
     /// Once a frame, after the panels: the active document's windows in the
-    /// Animations and Effects workspaces, those opened in Materials there, and
+    /// Animations and Effects workspaces, those opened in another one there, and
     /// every closed document's windows dropped.
     void Build();
 
@@ -63,7 +63,8 @@ public:
     CurveWindow* ToolWindow() const;
 
 private:
-    /// @p window to the front. Opened in Materials, it is drawn there too, on
+    /// @p window to the front, on the animation the stage plays in Effects.
+    /// Opened in another workspace but Animations, it is drawn there too, on
     /// the animation the model plays.
     void Raise(edit::EditSession& session, CurveWindow& window);
 

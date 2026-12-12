@@ -35,10 +35,12 @@
 #include "ui/services/effect_wave_popover.h"
 #include "ui/services/node_overlay.h"
 #include "ui/texture_view.h"
+#include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // the last item, kept past a field's curve button
 
 #include <algorithm>
 #include <cfloat>
@@ -296,9 +298,9 @@ void NodeInspector::Fields::Vec2(const char* key, Vector2f& value, f32 speed) {
     });
 }
 
-void NodeInspector::Fields::Vec3(const char* key, Vector3f& value, f32 speed) {
+void NodeInspector::Fields::Vec3(const char* key, Vector3f& value, f32 speed, const char* label) {
     Live(key, value, [&](Vector3f& v) {
-        return ImGui::DragFloat3(T(key), v.data.data(), speed, 0.0f, 0.0f, "%.3f");
+        return ImGui::DragFloat3(T(label ? label : key), v.data.data(), speed, 0.0f, 0.0f, "%.3f");
     });
 }
 
@@ -501,8 +503,11 @@ void NodeInspector::Fields::WaveChip(const char* key, wem::Sc2Variation& wave, w
         } else {
             ui::DrawWavePlot(wave, shift, kSpan);
         }
-        if (phase)
+        if (phase) {
+            // The system's, whichever spline point's wave this is.
+            const KeyedScope whole = ScopeElement(0);
             Prop("edit.field.phase_shift", *phase);
+        }
         ImGui::EndPopup();
     }
     ImGui::PopID();
@@ -512,7 +517,7 @@ void NodeInspector::Fields::WaveChip(const char* key, wem::Sc2Variation& wave, w
 void NodeInspector::Fields::PropFlag(const char* key, wem::Sc2Property<u32>& p) {
     CheckU32(key, p.initValue);
     ImGui::PushID(key);
-    KeyedChip(key, p.initValue);
+    CurveButton(key, p.initValue);
     ImGui::PopID();
     Null(key, [&] { CheckU32("edit.field.null", p.nullValue); });
 }
@@ -845,26 +850,76 @@ void NodeInspector::Fields::PickedPart() {
         ImGui::SetTooltip("%s", T("edit.camera.part.tip"));
 }
 
-const NodeInspector::Fields::Keyed* NodeInspector::Fields::KeyedOf(const char* key) {
-    if (!keyedRead_) {
-        keyedRead_ = true;
+const NodeInspector::Fields::Track* NodeInspector::Fields::TrackOf(const char* key) {
+    if (!tracksRead_) {
+        tracksRead_ = true;
         const wem::Document& document = session_.Document();
-        for (const edit::TrackRow& row : edit::NodeTracks(document, session_.ModelIndex(), node_)) {
-            if (row.channel == edit::kNoChannel || !*row.nameKey)
+        const u32 model = session_.ModelIndex();
+        for (edit::TrackRow& row : edit::NodeTracks(document, model, node_)) {
+            if (!*row.nameKey)
                 continue;
-            const edit::ChannelKeying keying = edit::ClipsKeying(document, session_.ModelIndex(), row.channel);
+            u32 animations = 0;
+            if (row.channel != edit::kNoChannel) {
+                const edit::ChannelKeying keying = edit::ClipsKeying(document, model, row.channel);
+                animations = static_cast<u32>(keying.animations.size() + keying.loops.size());
+            }
             const u32 element =
                 row.target.channel == wem::Channel::EmitterProperty ? wem::EmitterElementOf(row.target.sub) : 0u;
-            if (keying.Keyed())
-                keyed_.push_back({row.nameKey, row.ofKey ? row.ofKey : "", element, row.channel,
-                                  static_cast<u32>(keying.animations.size() + keying.loops.size())});
+            const char* name = row.nameKey;
+            const char* of = row.ofKey ? row.ofKey : "";
+            tracks_.push_back({name, of, element, std::move(row), animations});
         }
     }
-    for (const Keyed& keyed : keyed_)
-        if (std::strcmp(keyed.key, key) == 0 && std::strcmp(keyed.of, keyedOf_) == 0 &&
-            keyed.element == keyedElement_)
-            return &keyed;
+    for (const Track& track : tracks_)
+        if (std::strcmp(track.key, key) == 0 && std::strcmp(track.of, keyedOf_) == 0 &&
+            track.element == keyedElement_)
+            return &track;
     return nullptr;
+}
+
+void NodeInspector::Fields::TrackButton(const char* key, f32* scaled) {
+    const Track* track = TrackOf(key);
+    if (!track)
+        return;
+    const ImGuiLastItemData field = ImGui::GetCurrentContext()->LastItemData;
+    const bool keyed = track->animations > 0;
+    std::string tip = T("effects.keyed.curves");
+    if (keyed) {
+        char line[256];
+        std::snprintf(line, sizeof(line), T("effects.keyed.tip"), track->animations);
+        tip.append("\n").append(line);
+        if (scaled)
+            tip.append("\n").append(T("effects.keyed.scale.tip"));
+    }
+    ImGui::SameLine();
+    if (track_ui::CurveButton("##curves", keyed, tip.c_str()))
+        panel_.curves_.OpenTrack(track->row);
+    if (keyed && scaled && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        panel_.trackFactor_ = 1.0f;
+        ImGui::OpenPopup("##keyed");
+    }
+    if (ImGui::BeginPopup("##keyed")) {
+        ImGui::SetNextItemWidth(90.0f);
+        ImGui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
+        ImGui::SameLine();
+        const f32 k = panel_.trackFactor_;
+        ImGui::BeginDisabled(!scaled || !std::isfinite(k) || k == 1.0f);
+        if (ImGui::Button(T("effects.keyed.scale"))) {
+            const u32 model = session_.ModelIndex();
+            edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
+            const edit::TrackCapture capture = edit::CaptureTrack(session_.Document(), model, track->row.channel);
+            edit::ScaleChannelTrack(session_.Document(), model, k, capture);
+            *scaled = *scaled * k;
+            edit::EffectValueEdit entry = edit::FinishTrackEdit(session_.Document(), model, capture,
+                                                               edit::MakePropsEdit(tree_, node_, std::move(before)));
+            if (!entry.empty())
+                session_.Commit(std::move(entry));
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+    ImGui::GetCurrentContext()->LastItemData = field;
 }
 
 // ============================================================================
@@ -1544,7 +1599,9 @@ void Sc2ListRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row, con
                 char index[16];
                 std::snprintf(index, sizeof(index), "%zu", i + 1);
                 ImGui::PushID(static_cast<i32>(i));
-                f.Vec3(index, p.splinePoints[i].initValue, 0.01f);
+                // Each point its own track, named by the list's key.
+                const auto scope = f.ScopeElement(static_cast<u32>(i));
+                f.Vec3(row.key, p.splinePoints[i].initValue, 0.01f, index);
                 ImGui::PopID();
             }
             ImGui::TreePop();
@@ -1754,6 +1811,14 @@ bool NoneUnread(std::string_view) {
     return false;
 }
 
+/// A StarCraft II form's label column: its name, the curve button, and the
+/// `~` chip of a wave beside many of its rows.
+void PushSc2LabelWidth() {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::PushItemWidth(-(kFieldLabelWidth + ImGui::CalcTextSize("~").x + style.FramePadding.x * 2.0f +
+                           style.ItemSpacing.x));
+}
+
 void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::Model& model) {
     if (pe.isCopy()) {
         // A `PARC`: another emission point of the source system. It reads its
@@ -1768,7 +1833,9 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::M
         return;
     }
     f.Advanced();
+    PushSc2LabelWidth();
     Sc2Rows(f, pe, edit::Sc2ParticleRows(), &pe.phaseShift, model, NoneUnread, &Fields::EmissionPoints);
+    ImGui::PopItemWidth();
 }
 
 void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon, const wem::Model& model) {
@@ -1776,8 +1843,10 @@ void Sc2RibbonForm(Fields& f, wem::Sc2RibbonEmitterPayload& ribbon, const wem::M
     // A spline ribbon never reads its twist, drag or Active (§13.4); its end
     // follows Emission, as the Art Tools' end point object does the ribbon.
     const bool spline = !ribbon.splinePoints.empty();
+    PushSc2LabelWidth();
     Sc2Rows(f, ribbon, edit::Sc2RibbonRows(), &ribbon.overlay, model, spline ? edit::Sc2SplineUnread : NoneUnread,
             spline ? &Fields::SplineEnd : nullptr);
+    ImGui::PopItemWidth();
 }
 
 /// `FOR_` laid out as the Art Tools' SC2Force (Node_SC2Force.html): its type,

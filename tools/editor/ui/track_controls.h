@@ -63,6 +63,11 @@ std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& r
 /// track row, and the like. Dimmed and inert when not @p enabled.
 bool IconButton(const char* id, ui::Icon icon, bool enabled = true);
 
+/// The curve button beside an animatable field: its track in a Curve Editor
+/// window, the workspace kept. Framed red when @p keyed, as an animated value
+/// is in 3ds Max; @p tip is its tooltip.
+bool CurveButton(const char* id, bool keyed, const char* tip);
+
 /// A toolbar's button: a framed square wearing @p icon, lit while @p on, and
 /// named by its tooltip, @p name over @p tip. Dimmed and inert when not
 /// @p enabled, the tooltip still showing (the tip is where a reason goes).

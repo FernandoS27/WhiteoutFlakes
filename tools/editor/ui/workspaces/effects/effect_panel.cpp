@@ -50,7 +50,7 @@ bool Matches(const std::string& name, const std::string& filter) {
 } // namespace
 
 EffectPanel::EffectPanel(UiContext& ctx, EffectStage& stage, NodeInspector& inspector, const edit::TrailReport& report)
-    : ctx_(ctx), stage_(stage), inspector_(inspector), report_(report), aids_(ctx, stage) {}
+    : ctx_(ctx), stage_(stage), inspector_(inspector), report_(report), aids_(ctx, stage, inspector.Curves()) {}
 
 void EffectPanel::WaveClock(u32 effect, wem::NodeKind kind) {
     const bool particles = kind == wem::NodeKind::Sc2ParticleEmitter;

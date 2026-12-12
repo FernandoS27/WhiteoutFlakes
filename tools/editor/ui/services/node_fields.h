@@ -82,7 +82,8 @@ public:
     /// degrees on the screen, 0 to 180. @p label, where it is not @p key.
     void CosineAngle(const char* key, f32& cosine, const char* label = nullptr);
     void Vec2(const char* key, Vector2f& value, f32 speed);
-    void Vec3(const char* key, Vector3f& value, f32 speed);
+    /// @p label, where it is not @p key: a list's numbered entries.
+    void Vec3(const char* key, Vector3f& value, f32 speed, const char* label = nullptr);
     /// A MODEL-space point, shown and typed as an offset from the node — the
     /// frame every other value on the form is in.
     void Offset(const char* key, Vector3f& point, f32 speed);
@@ -170,7 +171,7 @@ public:
         Null(key, [&] { UInt("edit.field.null", p.nullValue); });
     }
     /// A flag the record keys as one, a ribbon's Active: a checkbox, with
-    /// its keyed chip.
+    /// its curve button.
     void PropFlag(const char* key, wem::Sc2Property<u32>& p);
     void Prop(const char* key, wem::Sc2Property<Vector2f>& p, f32 speed = 0.01f) {
         Vec2(key, p.initValue, speed);
@@ -449,21 +450,22 @@ private:
         }
         if (ImGui::IsItemDeactivated())
             panel_.EndGesture(session_, tree_);
-        KeyedChip(id, field);
+        CurveButton(id, field);
         ImGui::PopID();
     }
 
-    /// A field's track with keys, by the form's key: `TrackRow::nameKey` names
-    /// the same field (§7.4), within the wave (`ofKey`) and list element the
-    /// form is drawing (`KeyedScope`).
-    struct Keyed {
+    /// A field's track, keyed or not, by the form's key: `TrackRow::nameKey`
+    /// names the same field (§7.4), within the wave (`ofKey`) and list element
+    /// the form is drawing (`KeyedScope`).
+    struct Track {
         const char* key;
         const char* of;
         u32 element;
-        u32 channel;
+        edit::TrackRow row;
+        /// The animations and loops that key it: none, and it is not keyed.
         u32 animations;
     };
-    const Keyed* KeyedOf(const char* key);
+    const Track* TrackOf(const char* key);
 public:
     /// The wave and list element whose fields the form draws until it ends.
     class KeyedScope {
@@ -492,58 +494,18 @@ public:
     }
 
 private:
-    /// `keyed · n animations` after a field with a track: the field is the
-    /// base value, and plays only where no animation keys it. Right-click
-    /// scales the whole track (effect_edits), or opens it in the Curve Editor.
+    /// The curve button after a field with a track (`track_ui::CurveButton`):
+    /// its track in a Curve Editor window over the workspace. A keyed float's
+    /// right-click scales the whole track (effect_edits). The field stays the
+    /// last item, for what follows it to ask about.
     template <class V>
-    void KeyedChip(const char* key, V& field) {
-        const Keyed* keyed = KeyedOf(key);
-        if (!keyed)
-            return;
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing * 0.5f);
-        char chip[96];
-        std::snprintf(chip, sizeof(chip), form_kit::T("effects.keyed.chip"), keyed->animations);
-        ImGui::TextDisabled("%s", chip);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", form_kit::T("effects.keyed.tip"));
-        if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
-            panel_.trackFactor_ = 1.0f;
-            ImGui::OpenPopup("##keyed");
-        }
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing * 0.5f);
-        if (!ImGui::BeginPopup("##keyed"))
-            return;
-        if constexpr (std::is_same_v<V, f32>) {
-            ImGui::SetNextItemWidth(90.0f);
-            ImGui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
-            ImGui::SameLine();
-            const f32 k = panel_.trackFactor_;
-            ImGui::BeginDisabled(!std::isfinite(k) || k == 1.0f);
-            if (ImGui::Button(form_kit::T("effects.keyed.scale"))) {
-                const u32 model = session_.ModelIndex();
-                edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
-                const edit::TrackCapture capture = edit::CaptureTrack(session_.Document(), model, keyed->channel);
-                edit::ScaleChannelTrack(session_.Document(), model, k, capture);
-                field = field * k;
-                edit::EffectValueEdit scaled = edit::FinishTrackEdit(
-                    session_.Document(), model, capture, edit::MakePropsEdit(tree_, node_, std::move(before)));
-                if (!scaled.empty())
-                    session_.Commit(std::move(scaled));
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::EndDisabled();
-        }
-        // Where the Curve Editor is up: Animations, and Effects.
-        const Workspace workspace = panel_.ctx_.app.Documents().ActiveState().workspace;
-        if (ImGui::MenuItem(form_kit::T("effects.keyed.curves"), nullptr, false,
-                            workspace == Workspace::Animations || workspace == Workspace::Effects))
-            for (const edit::TrackRow& row : edit::NodeTracks(session_.Document(), session_.ModelIndex(), node_))
-                if (row.channel == keyed->channel) {
-                    panel_.curves_.OpenTool(std::span<const edit::TrackRow>(&row, 1));
-                    break;
-                }
-        ImGui::EndPopup();
+    void CurveButton(const char* key, V& field) {
+        if constexpr (std::is_same_v<V, f32>)
+            TrackButton(key, &field);
+        else
+            TrackButton(key, nullptr);
     }
+    void TrackButton(const char* key, f32* scaled);
 
     /// What a Which list is labelled and says: Warcraft III's four-letter
     /// codes, or a StarCraft II id as long as a sound's.
@@ -607,8 +569,8 @@ private:
     edit::EditSession& session_;
     wem::NodeTree& tree_;
     u32 node_;
-    std::vector<Keyed> keyed_;
-    bool keyedRead_ = false;
+    std::vector<Track> tracks_;
+    bool tracksRead_ = false;
     const char* keyedOf_ = "";
     u32 keyedElement_ = 0;
 };

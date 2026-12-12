@@ -249,7 +249,8 @@ void ViewerUI::HandleShortcuts() {
     // Cancel, and the timeline's Delete is not also run
     // (EDIT_MODE_CURVE_EDITOR_DESIGN.md §10).
     CurveWindow* curves = editing && (state.workspace == Workspace::Animations ||
-                                      state.workspace == Workspace::Effects || state.workspace == Workspace::Materials)
+                                      state.workspace == Workspace::Effects || state.workspace == Workspace::Materials ||
+                                      state.workspace == Workspace::Nodes)
                               ? curveEditor_.KeyFocus()
                               : nullptr;
     const ShortcutFrame keys{session, state, io, asking, editing};

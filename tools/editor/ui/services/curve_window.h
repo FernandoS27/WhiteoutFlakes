@@ -2,7 +2,7 @@
 
 // ============================================================================
 // One Curve Editor window (EDIT_MODE_CURVE_EDITOR_DESIGN.md §3–§5): a track
-// window, which shows one track (or the few one Materials field keys), or the
+// window, which shows one track (or the few one form field keys), or the
 // tool window, which shows the rows selected in its tree (§9). Both are this
 // class; the tool window draws the tree beside its graph.
 //
@@ -36,6 +36,7 @@ namespace edit {
 class EditSession;
 }
 struct UiContext;
+enum class Workspace : u8;
 class KeyProperties;
 class CurveEditor;
 class CurveTree;
@@ -58,12 +59,13 @@ public:
     /// Whether this is the track window of @p target alone, or of @p rows.
     bool Shows(const ::whiteout::models::wem::TrackTarget& target) const;
     bool Shows(std::span<const edit::TrackRow> rows) const;
-    /// Drawn in the Materials workspace too: it was opened or raised there.
-    void ShowInMaterials() {
-        materials_ = true;
+    /// Drawn in @p workspace too, beside Animations and Effects: it was
+    /// opened or raised there.
+    void ShowIn(Workspace workspace) {
+        workspaces_ |= 1u << static_cast<u32>(workspace);
     }
-    bool InMaterials() const {
-        return materials_;
+    bool ShownIn(Workspace workspace) const {
+        return ((workspaces_ >> static_cast<u32>(workspace)) & 1u) != 0;
     }
     /// Brought to the front on the next frame.
     void Raise() {
@@ -254,7 +256,7 @@ private:
     CurveEditor& editor_;
     edit::EditSession* session_ = nullptr;
     bool tool_ = false;
-    bool materials_ = false;
+    u32 workspaces_ = 0;
     u32 serial_ = 0;
     std::unique_ptr<CurveTree> tree_;
 

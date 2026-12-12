@@ -143,7 +143,8 @@ bool Chip(const char* label, bool lit) {
 
 } // namespace
 
-EffectAids::EffectAids(UiContext& ctx, EffectStage& stage) : ctx_(ctx), stage_(stage) {}
+EffectAids::EffectAids(UiContext& ctx, EffectStage& stage, CurveEditor& curves)
+    : ctx_(ctx), stage_(stage), curves_(curves) {}
 
 EffectAids::~EffectAids() = default;
 

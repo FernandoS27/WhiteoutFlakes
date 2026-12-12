@@ -72,14 +72,26 @@ void CurveEditor::OpenTrack(std::span<const edit::TrackRow> rows) {
 void CurveEditor::Raise(edit::EditSession& session, CurveWindow& window) {
     window.Raise();
     const DocumentState& state = ctx_.app.Documents().ActiveState();
-    if (state.workspace != Workspace::Materials)
+    if (state.workspace == Workspace::Animations)
         return;
-    window.ShowInMaterials();
-    // The model plays on there: the curves are of the animation it plays.
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    const u32 clip = edit::ClipOfSequence(state.drawn->Sequences(document, model, session.DrawnProfile()),
-                                          ctx_.app.Playback().ActiveSequence());
+    u32 clip = session.Timeline().clip;
+    if (state.workspace == Workspace::Effects) {
+        // The animation the stage plays, else the first, as Animations would
+        // have chosen on entry.
+        if (const u32 staged = edit::ClipOfSequence(document, model, ctx_.app.Ui().Effects().Sequence());
+            edit::IsModelClip(document, model, staged))
+            clip = staged;
+        for (u32 c = 0; c < document.clips.size() && !edit::IsModelClip(document, model, clip); ++c)
+            clip = c;
+    } else {
+        // Elsewhere it stays where it was raised, over a model that plays on:
+        // the curves are of the animation it plays.
+        window.ShowIn(state.workspace);
+        clip = edit::ClipOfSequence(state.drawn->Sequences(document, model, session.DrawnProfile()),
+                                    ctx_.app.Playback().ActiveSequence());
+    }
     if (edit::IsModelClip(document, model, clip) && clip != session.Timeline().clip)
         ctx_.app.Edit().SetTimelineClip(clip);
 }
@@ -88,19 +100,6 @@ void CurveEditor::OpenTool(std::span<const edit::TrackRow> rows, bool followSele
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    // In Effects it edits the animation the stage plays, else the first, as
-    // Animations would have chosen on entry.
-    if (ctx_.app.Documents().ActiveState().workspace == Workspace::Effects) {
-        const wem::Document& document = session->Document();
-        const u32 model = session->ModelIndex();
-        u32 clip = edit::ClipOfSequence(document, model, ctx_.app.Ui().Effects().Sequence());
-        if (!edit::IsModelClip(document, model, clip))
-            clip = session->Timeline().clip;
-        for (u32 c = 0; c < document.clips.size() && !edit::IsModelClip(document, model, clip); ++c)
-            clip = c;
-        if (edit::IsModelClip(document, model, clip) && clip != session->Timeline().clip)
-            ctx_.app.Edit().SetTimelineClip(clip);
-    }
     CurveWindow* tool = ToolWindow();
     if (!tool) {
         windows_.push_back(std::make_unique<CurveWindow>(ctx_, keyProperties_, *this, *session));
@@ -139,15 +138,14 @@ void CurveEditor::Build() {
     edit::EditSession* session = app.Edit().Session();
     const bool editing = state.mode == ViewerMode::Edit && session;
     const bool shown = editing && (state.workspace == Workspace::Animations || state.workspace == Workspace::Effects);
-    const bool materials = editing && state.workspace == Workspace::Materials;
     std::vector<CurveWindow*> closed;
     // By index: a window can open another while it is drawn (Show in Curve
     // Editor), which moves the vector but not the windows.
     for (usize w = 0; w < windows_.size(); ++w) {
         CurveWindow* window = windows_[w].get();
-        if (!(shown || (materials && window->InMaterials())) || window->Session() != session) {
+        if (!(shown || (editing && window->ShownIn(state.workspace))) || window->Session() != session) {
             // Drawn only while its document is active and in Animations or
-            // Effects, or Materials for one opened there; it keeps its state
+            // Effects, or a workspace it was opened in; it keeps its state
             // while hidden.
             const auto it = std::find(live.begin(), live.end(), window->Session());
             window->Hide(it != live.end() ? *it : nullptr);

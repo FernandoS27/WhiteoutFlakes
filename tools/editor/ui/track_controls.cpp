@@ -235,6 +235,16 @@ bool IconButton(const char* id, ui::Icon icon, bool enabled) {
     return pressed && enabled;
 }
 
+bool CurveButton(const char* id, bool keyed, const char* tip) {
+    const bool clicked = IconButton(id, ui::Icon::Curve);
+    if (keyed)
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                            ui::ChromeInk(IM_COL32(235, 90, 80, 255)),
+                                            ImGui::GetStyle().FrameRounding, 0, 2.0f);
+    ImGui::SetItemTooltip("%s", tip);
+    return clicked;
+}
+
 bool ToolButton(const char* id, ui::Icon icon, bool on, const char* name, const char* tip, bool enabled) {
     const f32 side = ImGui::GetFrameHeight();
     if (on)

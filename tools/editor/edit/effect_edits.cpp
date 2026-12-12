@@ -249,14 +249,18 @@ bool PropertyKeyed(const wem::Document& document, u32 model, u32 node, u32 prope
     return channel != kNoChannel && ClipsKeying(document, model, channel).Keyed();
 }
 
-bool Sc2LifeKeysKeyed(const wem::Document& document, u32 model, u32 node, u32 lane) {
+std::span<const wem::Sc2ParticleProperty> Sc2LifeLaneProperties(u32 lane) {
     using SP = wem::Sc2ParticleProperty;
+    static constexpr SP kSize[] = {SP::SizeAnimation};
+    static constexpr SP kColour[] = {SP::ColorStart, SP::ColorMid, SP::ColorEnd};
+    static constexpr SP kRotation[] = {SP::RotationAnimation};
+    return lane == 0 ? std::span<const SP>(kSize) : lane == 3 ? std::span<const SP>(kRotation) : kColour;
+}
+
+bool Sc2LifeKeysKeyed(const wem::Document& document, u32 model, u32 node, u32 lane) {
     if (model >= document.models.size())
         return false;
-    if (lane == 0 || lane == 3)
-        return PropertyKeyed(document, model, node,
-                             static_cast<u32>(lane == 0 ? SP::SizeAnimation : SP::RotationAnimation));
-    for (const SP property : {SP::ColorStart, SP::ColorMid, SP::ColorEnd})
+    for (const wem::Sc2ParticleProperty property : Sc2LifeLaneProperties(lane))
         if (PropertyKeyed(document, model, node, static_cast<u32>(property)))
             return true;
     return false;

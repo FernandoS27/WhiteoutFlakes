@@ -119,6 +119,10 @@ public:
     /// window: the Effects panel hosts the same form (EDIT_MODE_EFFECTS_PLAN.md
     /// C11). Never drawn in the frame `Build` draws, so one gesture serves both.
     void BuildEmbeddedForm(u32 node);
+    /// What its curve buttons open: the host's own aids open it too.
+    CurveEditor& Curves() {
+        return curves_;
+    }
 
     /// After the frame: the texture combo's thumbnails it asked for decode.
     void RenderOffscreen();
