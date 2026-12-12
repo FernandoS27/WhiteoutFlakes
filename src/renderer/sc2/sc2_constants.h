@@ -169,10 +169,13 @@ inline constexpr std::array<f32, 16> kIdentityMat16{1, 0, 0, 0, 0, 1, 0, 0,
 
 // -- pools and caps ----------------------------------------------------------------
 
-/// The vertex arena over the 464-byte four-vertex stride: retail's ceiling on
-/// one emitter's particles, `min(authored, 0x200000 / 464)`.
+/// The vertex arena over one particle's vertex bytes: retail's ceiling on one
+/// emitter's particles, `min(authored, 0x200000 / stride)` (`Init`,
+/// `0x1029231ED`). The stride is 112 on a device with instancing, which Metal
+/// always reports (`0x1021A869A`), and 464 (four 116-byte vertices) without;
+/// the viewer takes the instancing arm, as its draw does (no 3,640-quad cap).
 inline constexpr u32 kVertexArenaBytes = 0x200000u;
-inline constexpr u32 kElementStrideBytes = 464u;
+inline constexpr u32 kElementStrideBytes = 112u;
 inline constexpr u32 kMaxParticles = kVertexArenaBytes / kElementStrideBytes;
 
 // -- runtime bit names (RE §3) -----------------------------------------------

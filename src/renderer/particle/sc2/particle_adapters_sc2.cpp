@@ -41,6 +41,7 @@ DescFromSc2ParticleConfig(const effects::Sc2ParticleEmitterConfig& cfg,
     s.emit.lodCut = cfg.lodCut;
     s.emit.slotBones = cfg.slotBones;
     s.emit.squirt = cfg.squirt;
+    s.emit.slotRateFixedScale = cfg.slotRateFixedScale;
     s.emit.shapeRegions = cfg.shapeRegions;
     s.emit.sizeRandom = cfg.sizeRandom;
     s.emit.rotationRandom = cfg.rotationRandom;

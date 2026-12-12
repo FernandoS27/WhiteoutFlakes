@@ -256,7 +256,8 @@ Vector3f NormalToLocal(const LocalFrame& f, const Vector3f& n) {
 /// now, truncated back into the s16 they are stored as — not reset to key 0.
 void RekeyRotationAtRest(SpawnedElement& e, const SimulateInputs& in) {
     namespace vs = whiteout::flakes::renderer::sc2::vs;
-    const f32 age = vs::Saturate((in.emitterTime - e.birthTime) / (e.deathTime - e.birthTime));
+    // Not saturated (`divss` at 0x102938780, straight into the curve).
+    const f32 age = (in.emitterTime - e.birthTime) / (e.deathTime - e.birthTime);
     // The reciprocal before the curve, as `EvalAnimCurve1D` builds it (§16.4).
     const f32 invMid = 1.0f / in.rotationMidTime;
     const auto key = [&](usize k) {
@@ -416,7 +417,10 @@ void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInput
     const f32 rest = 1.0f - c.toi;
     e.position = {(r.x * in.dt) * rest + p.x, (r.y * in.dt) * rest + p.y,
                   rest * (r.z * in.dt) + p.z};
-    if (++e.bounceCount == static_cast<i32>(in.collisionDieBounce))
+    // A u16 in the element (`mov [rbx+3Ch], dx`, 0x1029388CA), compared
+    // zero-extended: it wraps at 65536, and a count past that never kills.
+    e.bounceCount = static_cast<u16>(e.bounceCount + 1);
+    if (static_cast<u32>(e.bounceCount) == in.collisionDieBounce)
         e.deathTime = 0.0f;
 
     // Element flag 2 skips the chance roll, so the two arms leave the stream
@@ -439,8 +443,10 @@ void CollideElement(SpawnedElement& e, const Vector3f& from, const SimulateInput
             req.position = renderer::sc2::vs::MulPointMat4(p, in.worldMatrix);
             req.orientVec = renderer::sc2::vs::MulVecMat4As3(n, in.worldMatrix);
         }
-        for (u32 k = rng.RangeInt(in.collisionSpawnMin, in.collisionSpawnMax); k != 0; --k)
+        for (u32 k = rng.RangeInt(in.collisionSpawnMin, in.collisionSpawnMax); k != 0; --k) {
             children.collision.push_back(req);
+            children.sequence.push_back(0);
+        }
         e.deathTime = 0.0f;
     }
     if (in.splat && (forced || rng.RangeF(0.0f, 1.0f) <= in.splatChance))
@@ -468,6 +474,7 @@ void QueueTrails(SpawnedElement& e, const SimulateInputs& in, renderer::sc2::Rng
         const f32 r = NewtonRsqrt(sq, 1.0f / std::sqrt(sq));
         req.velocityScale = {x * r, y * r, r * z};
         children.trail.push_back(req);
+        children.sequence.push_back(1);
         e.trailAccum = e.trailAccum + -1.0f;
     } while (e.trailAccum > 1.0f);
 }

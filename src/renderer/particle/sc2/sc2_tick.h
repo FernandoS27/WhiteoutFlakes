@@ -28,9 +28,11 @@ struct TickFrame {
     /// What `Tick` scales `dtMs` by under `stateFlags & 0x60`: the animation
     /// player's speed (`0x10288DD30`); `Tick`'s own float argument is dead.
     f32 timeScale = 1.0f;
-    /// The animation player's time scale, which `ComputeEmitCount` multiplies
-    /// the rate by; NOT `Tick`'s argument. Never set, so the rate ignores the
-    /// player's speed (design §8). See SC2_PARTICLE_DESIGN.md §16.7.
+    /// The time scale `ComputeEmitCount` multiplies a rate by, out of the
+    /// rate's own sample: the first contributing player's speed, or the first
+    /// live one's for a rate no track drives, 0 with no player. A slot whose
+    /// rate is unbound (`slotRateFixedScale`) keeps 1. See
+    /// SC2_PARTICLE_DESIGN.md §16.7.
     f32 playerTimeScale = 1.0f;
     /// The host's own emission multiplier, folded into the sampled rate before
     /// `ComputeEmitCount` sees it — it is a viewer control, not a `PAR_` field.

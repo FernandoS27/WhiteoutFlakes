@@ -26,11 +26,14 @@
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/sc2/sc2_element_math.h"
 #include "renderer/sc2/sc2_force_field.h"
+#include "renderer/sc2/sc2_screen_particles.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <set>
 #include <string>
 #include <vector>
@@ -125,7 +128,9 @@ TEST_CASE("sc2 particle conversion applies Init's load-time rules",
         cfg.maxParticles = 10;
         REQUIRE(Convert(cfg)->sc2.emit.maxParticles == 10u);
         cfg.maxParticles = 1000000;
-        REQUIRE(Convert(cfg)->sc2.emit.maxParticles == 0x200000u / 464u);
+        // The instancing arm's 112-byte stride (`0x1029231ED`), every current
+        // device's; 464 is the arm without instancing.
+        REQUIRE(Convert(cfg)->sc2.emit.maxParticles == 0x200000u / 112u);
     }
 
     SECTION("the shared fields are SET from the block, not duplicated") {
@@ -1771,4 +1776,82 @@ TEST_CASE("G-X5: a mid time of 0.996, the Art Tools' Mid off, sizes a particle a
     const f32 start = 1.0f, end = 3.0f, mid = 0.996f;
     const f32 at = vs::InterpolateValue(0.5f, start, end, end, mid, 1.0f / mid, 0.0f, 0);
     CHECK(at == Catch::Approx(start + (end - start) * 0.5f).epsilon(5e-3));
+}
+
+TEST_CASE("screen-space particles: thresholds, the texture transform and the runs of lists 14 and 15",
+          "[sc2][particle][screen]") {
+    namespace ss = whiteout::flakes::renderer::sc2;
+    using ss::Sc2ScreenItem;
+
+    SECTION("the threshold is over 255, with 0.001 for none") {
+        CHECK(std::bit_cast<u32>(ss::Sc2ScreenThreshold(0.0f)) == 0x3A83126Fu);
+        CHECK(ss::Sc2ScreenThreshold(255.0f) == Catch::Approx(1.0f).epsilon(1e-6));
+        CHECK(ss::Sc2ScreenThreshold(51.0f) == Catch::Approx(0.2f).epsilon(1e-6));
+    }
+
+    SECTION("the transform turns and tiles about the texture's centre") {
+        f32 m[2][4];
+        ss::Sc2ScreenTextureTransform({0, 0}, {0, 0, 0}, {1, 1}, m);
+        const f32 identity[2][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}};
+        for (int r = 0; r < 2; ++r)
+            for (int k = 0; k < 4; ++k)
+                CHECK(m[r][k] == identity[r][k]);
+        // u' = 2 (u - 0.5 - 0.25) + 0.5, v' = 3 (v - 0.5) + 0.5.
+        ss::Sc2ScreenTextureTransform({0.25f, 0}, {0, 0, 0}, {2, 3}, m);
+        const f32 tiled[2][4] = {{2, 0, 0, -1}, {0, 3, 0, -1}};
+        for (int r = 0; r < 2; ++r)
+            for (int k = 0; k < 4; ++k)
+                CHECK(m[r][k] == tiled[r][k]);
+        // A quarter turn about z takes (1, 0) to (1, 1).
+        ss::Sc2ScreenTextureTransform({0, 0}, {0, 0, std::numbers::pi_v<f32> / 2}, {1, 1}, m);
+        CHECK(m[0][0] + m[0][3] == Catch::Approx(1.0f).margin(1e-6));
+        CHECK(m[1][0] + m[1][3] == Catch::Approx(1.0f).margin(1e-6));
+    }
+
+    SECTION("list 14 runs while the threshold and the lit flag hold") {
+        std::vector<Sc2ScreenItem> items(6);
+        items[2].alphaThreshold = items[3].alphaThreshold = items[4].alphaThreshold = 128.0f;
+        items[3].lit = items[4].lit = true;
+        const auto runs = ss::Sc2ThresholdRuns(items);
+        REQUIRE(runs.size() == 4u);
+        CHECK((runs[0].first == 0 && runs[0].count == 2 && !runs[0].lit));
+        CHECK((runs[1].first == 2 && runs[1].count == 1 && !runs[1].lit));
+        CHECK((runs[2].first == 3 && runs[2].count == 2 && runs[2].lit));
+        CHECK((runs[3].first == 5 && runs[3].count == 1));
+        CHECK(runs[1].threshold == ss::Sc2ScreenThreshold(128.0f));
+    }
+
+    SECTION("list 15 runs: mid-list runs clamp unlit, the last wraps as its last item") {
+        Sc2ScreenItem a;
+        a.texture = 7;
+        a.alphaThreshold = 10.0f;
+        a.uvTiling = {1, 1};
+        Sc2ScreenItem b = a;
+        b.alphaThreshold = 20.0f;
+        b.lit = true;
+        // Same texture and transform, another threshold: a run of its own.
+        auto runs = ss::Sc2TextureRuns(std::vector<Sc2ScreenItem>{a, b});
+        REQUIRE(runs.size() == 2u);
+        CHECK((!runs[0].wrap && !runs[0].lit && runs[0].textureItem == 0));
+        CHECK(runs[0].threshold == ss::Sc2ScreenThreshold(10.0f));
+        CHECK((runs[1].wrap && runs[1].lit && runs[1].textureItem == 1));
+        CHECK(runs[1].threshold == ss::Sc2ScreenThreshold(20.0f));
+
+        // An offset wholly past the previous one joins it whatever the threshold
+        // (sub_102976C80); the run keeps its first item's transform and ends
+        // with its last item's threshold and lit flag.
+        b.uvOffset = {0.5f, 0.25f};
+        runs = ss::Sc2TextureRuns(std::vector<Sc2ScreenItem>{a, b});
+        REQUIRE(runs.size() == 1u);
+        CHECK((runs[0].count == 2 && runs[0].wrap && runs[0].lit && runs[0].textureItem == 1));
+        CHECK(runs[0].threshold == ss::Sc2ScreenThreshold(20.0f));
+        CHECK(runs[0].transform[0][3] == 0.0f);
+
+        // Another texture always opens a run.
+        Sc2ScreenItem c = a;
+        c.texture = 9;
+        runs = ss::Sc2TextureRuns(std::vector<Sc2ScreenItem>{a, a, c});
+        REQUIRE(runs.size() == 2u);
+        CHECK((runs[0].count == 2 && !runs[0].wrap && runs[1].textureItem == 2 && runs[1].wrap));
+    }
 }

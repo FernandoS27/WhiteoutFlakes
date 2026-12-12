@@ -50,6 +50,12 @@ namespace ParBit {
 /// TODO(WhiteoutLib): labelled `ForceProceduralPosition` there — the opposite
 /// of what it does.
 inline constexpr ParticleFlag CpuBounds = static_cast<ParticleFlag>(0x80000000u);
+/// Bits 29 and 30: a screen-space emitter, drawn only into the off-screen pass
+/// the `ssparticles` option runs (layer 14 with an alpha threshold, layer 15 as
+/// screen-space fog) and never in the colour pass (`0x102931D8E`).
+/// TODO(WhiteoutLib): bit 29 is missing there and bit 30 is `ShaderPerm30`.
+inline constexpr ParticleFlag ScreenSpace = static_cast<ParticleFlag>(0x20000000u);
+inline constexpr ParticleFlag ScreenSpaceFog = ParticleFlag::ShaderPerm30;
 } // namespace ParBit
 
 /// The `rotationFlags` bits by what the runtime does with them (RE §3, §16).
@@ -90,13 +96,16 @@ struct EmitterDesc {
     struct Emit {
         u8 shape = 0;         ///< 0 Point … 5 Disc, 6 Spline, 7 Mesh (RE §11.1).
         u8 velocityType = 0;  ///< @ref VelocityType
-        u32 maxParticles = 0; ///< Pool cap = min(authored, `renderer::sc2::kMaxParticles`) (RE §3.1).
+        u32 maxParticles = 0; ///< Pool cap = min(authored, `renderer::sc2::kMaxParticles`), 18724 (RE §3.1).
         u8 lodReduce = 0, lodCut = 0; ///< Table ROW indices, not counts.
 
         /// Bone per emission slot; slot 0 is the `PAR_` itself and 1..n are its
         /// `PARC` copies, so `slotBones[0] == boneIndex`.
         std::vector<i32> slotBones;
         std::vector<Sc2SquirtKeys> squirt;
+        /// Per slot: 1 where the rate keeps a time scale of 1 (animId −1);
+        /// a slot past the end takes the player's speed.
+        std::vector<u8> slotRateFixedScale;
         /// Mesh shape only: the `.m3` region ids particles are born on.
         std::vector<i32> shapeRegions;
 

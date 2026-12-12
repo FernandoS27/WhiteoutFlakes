@@ -52,7 +52,9 @@ bool GroundContact(void* ctx, const Vector3f& a, const Vector3f& b, Contact& out
     if (!(closing >= kSweepMinClosing))
         return false;
     const f32 t = (d0 - target) / closing;
-    if (t < 0.0f || t > 1.0f)
+    // A contact exactly at the step's end is no contact: `CollideParticle`
+    // keeps the best time only below 1.0 (`ucomiss best, 1.0; jnb`, 0x10294FEAE).
+    if (t < 0.0f || !(t < 1.0f))
         return false;
     out.hit = true;
     out.position = {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z};
@@ -236,7 +238,9 @@ void ScheduleSc2(FrameCtx& c) {
                           : (i - 1 < s.slots.size() ? s.slots[i - 1].emissionRate : 0.0f)) *
                   f.emissionScaler;
         ec.dt = window;
-        ec.timeScale = f.playerTimeScale;
+        const bool fixedScale =
+            i < d.emit.slotRateFixedScale.size() && d.emit.slotRateFixedScale[i] != 0;
+        ec.timeScale = fixedScale ? 1.0f : f.playerTimeScale;
         // What the squirt keys the playhead crossed this host frame owe. Not
         // spent here: retail re-reads the same crossed keys on every count it
         // makes until the playhead moves again (OP7b's early-out), so each of
@@ -372,8 +376,7 @@ void ArmEventsSc2(FrameCtx& c) {
     }
     // Everything the frame's sub-steps ask of the children, sent once MOVE is
     // done.
-    rt.scratch.asked.collision.clear();
-    rt.scratch.asked.trail.clear();
+    rt.scratch.asked.Clear();
     // The scene switch is "is there anything to collide with". Objects stay
     // unqueried: a viewer has no other units for a particle to hit.
     sim.collisionEnabled = c.collider.terrain != nullptr;
@@ -489,8 +492,9 @@ void MoveSc2(FrameCtx& c) {
         return;
     // `SimulateParticles` re-poses every element holding a model inside its
     // walk, after the move and before the kill test; one element's pose reads
-    // nothing another's step writes, so posing after the walk is the same
-    // poses.
+    // nothing another's step writes, so posing the survivors after the walk is
+    // the same poses. A killed one's pose is never seen: retail releases its
+    // instance in the update, before the frame draws (`0x1029394B7`).
     for (i32 node = rt.store.list.head; node >= 0;
          node = rt.store.list.next[static_cast<usize>(node)]) {
         if (static_cast<usize>(node) < rt.hasModel.size() &&
@@ -582,14 +586,20 @@ void SpawnSc2(FrameCtx& c, const InitInputs& base, const EmitEvent& ev) {
 }
 
 /// What MOVE asked of the children leaves through the outbox, addressed by the
-/// child's index. The service delivers it into the child's inbox, and the 128
-/// cap applies THERE, where every parent's requests meet.
+/// child's index, in the order it was asked: one child fed by both lists gets
+/// them element by element, as `QueueSpawnRequest` (0x102923CE6) queued them.
+/// The service delivers it into the child's inbox, and the 128 cap applies
+/// THERE, where every parent's requests meet.
 void RouteChildRequests(FrameCtx& c) {
     const ChildRequests& asked = c.rt.scratch.asked;
-    for (const SpawnRequest& r : asked.collision)
-        c.rt.outbox.push_back({c.d.children.collisionSpawnIndex, r});
-    for (const SpawnRequest& r : asked.trail)
-        c.rt.outbox.push_back({c.d.children.trailLinkIndex, r});
+    usize collision = 0;
+    usize trail = 0;
+    for (const u8 list : asked.sequence) {
+        if (list == 0 && collision < asked.collision.size())
+            c.rt.outbox.push_back({c.d.children.collisionSpawnIndex, asked.collision[collision++]});
+        else if (list != 0 && trail < asked.trail.size())
+            c.rt.outbox.push_back({c.d.children.trailLinkIndex, asked.trail[trail++]});
+    }
 }
 
 /// BUILD, CPU half: `BuildParticleQuadVertices_List` (OP11) over every live
@@ -644,6 +654,11 @@ TickResult TickOnce(Runtime& rt, const EmitterDesc& d, const TickFrame& f) {
             SpawnSc2(c, spawnBase, ev);
         // `Count` and `PreEmit` mark the schedule's shape and do nothing here.
     }
+    // `InitSpawnedParticles` advances the system clock itself, a spawn step per
+    // particle (`[sys+110h] += [sys+410h]`, 0x10291E8B1). `Tick` overwrites that
+    // with the frame's end, except on a scaled frame of 0 ms, where it stays.
+    if (c.out.plan.clockKept)
+        rt.clock.emitterTime = rt.initState.emitterTime;
     RouteChildRequests(c);
     RebuildCpuVertices(c);
 

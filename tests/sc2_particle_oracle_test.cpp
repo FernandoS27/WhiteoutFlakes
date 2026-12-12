@@ -821,9 +821,10 @@ TEST_CASE("op3d: Tick over EmitParticles hands the spawns and the moves their cl
 
 TEST_CASE("op11c: the CPU batch sorts its keys as floats, farthest first",
           "[sc2_particle][oracle][op11c]") {
-    // `BuildRenderBatch_CPU` with the introsort and `CompareFloatAsc` running
-    // for real. Retail's qsort is not stable, so the order is compared as the
-    // KEYS drawn: tied particles may trade places, nothing else may.
+    // `BuildRenderBatch_CPU` with the qsort and `CompareFloatAsc` running for
+    // real. Retail's qsort is not stable but it is deterministic, and the port
+    // transcribes it, so the order is compared particle by particle: tied
+    // particles land where retail's land.
     const fs::path path = GoldenDir() / "op11c_renderbatch.json";
     if (!fs::exists(path))
         SKIP("no golden at " + path.string() + "; record with tools/sc2_particle_oracle");
@@ -876,17 +877,18 @@ TEST_CASE("op11c: the CPU batch sorts its keys as floats, farthest first",
 
         std::vector<i32> order;
         particle::sc2::DrawOrder(store, cam, reverse, sort, order);
-        std::vector<f32> wantKeys;
+        std::vector<std::size_t> want;
         for (const auto& w : out["walk"].A()) {
             const i64 k = (*w).I();
             if (k >= 0)
-                wantKeys.push_back(asFloat(out["keys"][static_cast<std::size_t>(k)].U()));
+                want.push_back(static_cast<std::size_t>(k));
         }
-        REQUIRE(order.size() == wantKeys.size());
+        REQUIRE(order.size() == want.size());
         for (std::size_t k = 0; k < order.size(); ++k) {
             INFO("  drawn " << k);
-            const std::size_t input = inputOf[order[k]];
-            CHECK(asFloat(out["keys"][input].U()) == wantKeys[k]);
+            CHECK(inputOf[order[k]] == want[k]);
+            CHECK(asFloat(out["keys"][inputOf[order[k]]].U()) ==
+                  asFloat(out["keys"][want[k]].U()));
         }
     }
     // Negative keys are the case the int reading got wrong.
@@ -3097,6 +3099,28 @@ TEST_CASE("compose: a frame of an emitter spawns, ages and retires",
         CHECK(std::abs(static_cast<i32>(a) - 2 * static_cast<i32>(b)) <= 2);
     }
 
+    SECTION("the rate takes the player's speed unless its reference is unbound") {
+        // `ComputeEmitCount` multiplies the rate by the player's speed, 0 with
+        // no player (`0x10291D761`), and keeps 1 for animId −1 alone
+        // (`0x10291D530`). Doubling the speed doubles the spawns.
+        Sc2Rig still(64, 60.0f, 100.0f);
+        still.f.playerTimeScale = 0.0f;
+        CHECK(still.Run(30, kSixtieth) == 0u);
+
+        Sc2Rig unbound(64, 60.0f, 100.0f);
+        unbound.f.playerTimeScale = 0.0f;
+        unbound.d.emit.slotRateFixedScale = {1};
+        CHECK(unbound.Run(30, kSixtieth) > 0u);
+
+        Sc2Rig normal(512, 60.0f, 100.0f);
+        Sc2Rig fast(512, 60.0f, 100.0f);
+        fast.f.playerTimeScale = 2.0f;
+        const u32 a = normal.Run(60, kSixtieth);
+        const u32 b = fast.Run(60, kSixtieth);
+        CHECK(a > 0u);
+        CHECK(std::abs(static_cast<i32>(b) - 2 * static_cast<i32>(a)) <= 2);
+    }
+
     SECTION("an inactive emitter is silent") {
         // `active` is the transform node's visibility, and it is an EARLY zero
         // in the counter — not a draw-time skip.
@@ -4274,8 +4298,8 @@ TEST_CASE("compose: a sorted emitter draws back to front", "[sc2_particle][compo
     // `BuildRenderBatch_CPU` (RE §8.4): `Sort` keys each particle on its depth
     // along the camera, `SortHeight` on its position z, both read off the
     // element's own position and compared as FLOATS (`CompareFloatAsc`), and
-    // the batch goes out back to front unless `SortReverse` flips it. Ties
-    // keep the walk order, the one choice made where the decompile is silent.
+    // the batch goes out back to front unless `SortReverse` flips it. Ties go
+    // where retail's qsort puts them; OP11c pins that order.
     particle::sc2::ParticleStore store;
     store.Init(4);
     particle::sc2::QuadBatch batch;
@@ -4333,7 +4357,8 @@ TEST_CASE("compose: a sorted emitter draws back to front", "[sc2_particle][compo
     }
 
     SECTION("SortHeight keys the bits of position z, and equal heights tie") {
-        // All three at z 0: one key, so the walk order stands both ways.
+        // All three at z 0: one key. The qsort's selection pass leaves three
+        // equal keys where they were, so the walk order stands both ways.
         CHECK(drawnDepths(false, Key::Height) == std::vector<f32>{5.0f, 20.0f, 10.0f});
         CHECK(drawnDepths(true, Key::Height) == std::vector<f32>{10.0f, 20.0f, 5.0f});
         // The lane the first port read, `posW`, which nothing writes, moves

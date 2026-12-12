@@ -69,6 +69,7 @@
 #include "renderer/render_service.h"
 #include "renderer/render_service_impl.h"
 #include "renderer/scene_manager.h"
+#include "renderer/sc2/sc2_screen_particles.h"
 #include "renderer/sc2/sc2_world_vertex.h"
 #include "shadow/shadow_pass.h"
 #include "whiteout/flakes/util/team_glow_data.h"
@@ -653,6 +654,86 @@ void RenderPipeline::DrawMultiTexParticleEmitter(const particle::EmitterDrawList
     }
 
     svc->Draw(impl_->gfx_->GetImmediateContext(), dl, tex[0], tex[1], tex[2]);
+}
+
+void RenderPipeline::RenderSc2ScreenParticles(const std::vector<particle::EmitterDrawList>& draws,
+                                              const bls::FrameInputs& frame) {
+#if WDX_ENABLE_M3
+    using renderer::sc2::Sc2ScreenLayer;
+    auto* m3 = impl_->m3Shading_.get();
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    const Impl::ScenePassTargets& scene = impl_->frameScenePass_;
+    // The scene pass resumes with its every attachment loaded, which Metal and
+    // WebGPU cannot do yet; there the emitters stay out of the frame.
+    if (!m3 || !cmd || scene.colors[0] == gfx::TextureHandle::Invalid ||
+        scene.depth == gfx::TextureHandle::Invalid || (scene.colorCount > 1 && !cmd->SupportsMrtLoad()))
+        return;
+    const gfx::TextureHandle target = m3->ScreenParticleTarget(scene.width, scene.height);
+    if (target == gfx::TextureHandle::Invalid)
+        return;
+    WDX_CPU_ZONE("Sc2ScreenParticles");
+    WDX_GPU_ZONE(cmd, "Sc2ScreenParticles");
+    const gfx::Viewport viewport{0, 0, static_cast<f32>(scene.width), static_cast<f32>(scene.height), 0, 1};
+    const f32 clear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    cmd->EndRenderPass();
+    for (const Sc2ScreenLayer layer : {Sc2ScreenLayer::Threshold, Sc2ScreenLayer::Texture}) {
+        // In submission order: the game walks each list as it was filled.
+        std::vector<const particle::EmitterDrawList*> listed;
+        std::vector<Actor*> owners;
+        std::vector<renderer::sc2::Sc2ScreenItem> items;
+        std::vector<gfx::TextureHandle> textures;
+        for (const particle::EmitterDrawList& dl : draws) {
+            if (dl.sc2ScreenLayer != layer || dl.vertexCount <= 0 || dl.material.sc2Unresolved ||
+                dl.material.Shading() != particle::ParticleShading::M3Surface)
+                continue;
+            Actor* owner = rs_.Scene().Actors().Find(dl.model);
+            if (!owner)
+                continue;
+            renderer::sc2::Sc2ScreenItem item = dl.sc2Screen;
+            const gfx::TextureHandle tex = layer == Sc2ScreenLayer::Texture
+                                               ? m3->ScreenParticleTexture(*owner, dl.material.m3Surface)
+                                               : gfx::TextureHandle::Invalid;
+            item.texture = static_cast<u64>(tex);
+            listed.push_back(&dl);
+            owners.push_back(owner);
+            items.push_back(item);
+            textures.push_back(tex);
+        }
+        const std::vector<renderer::sc2::Sc2ScreenRun> runs = layer == Sc2ScreenLayer::Threshold
+                                                                  ? renderer::sc2::Sc2ThresholdRuns(items)
+                                                                  : renderer::sc2::Sc2TextureRuns(items);
+        for (const renderer::sc2::Sc2ScreenRun& run : runs) {
+            cmd->BeginRenderPass(target, gfx::TextureHandle::Invalid, clear, 1.0f, 0);
+            cmd->EndRenderPass();
+            cmd->BeginRenderPassLoad(target, scene.depth, 1.0f, 0, /*loadDepth=*/true);
+            cmd->SetViewport(viewport);
+            for (u32 i = run.first; i < run.first + run.count; ++i) {
+                const particle::EmitterDrawList& dl = *listed[i];
+                for (i32 k = 0; k < (std::max)(dl.material.m3SurfaceCount, 1); ++k)
+                    m3->DrawWorldVertices(*owners[i], dl.material.m3Surface + k, impl_->particleSc2VB_,
+                                          dl.vertexOffset, dl.vertexCount, frame,
+                                          profiles::sc2_heroes::M3WorldVertexKind::Particle, dl.emitterId,
+                                          dl.material.unshaded, false, static_cast<u8>(layer));
+            }
+            cmd->EndRenderPass();
+            cmd->BeginRenderPassLoad(scene.colors[0], gfx::TextureHandle::Invalid, 1.0f, 0);
+            cmd->SetViewport(viewport);
+            const bool textured = layer == Sc2ScreenLayer::Texture;
+            m3->CompositeScreenParticles(cmd, target, run.threshold, run.lit, textured,
+                                         textured ? textures[run.textureItem] : gfx::TextureHandle::Invalid,
+                                         run.wrap, run.transform, SceneTargetFormat());
+            cmd->EndRenderPass();
+        }
+    }
+    if (scene.colorCount > 1)
+        cmd->BeginRenderPassLoadMrt(scene.colors, scene.colorCount, scene.depth, /*loadDepth=*/true);
+    else
+        cmd->BeginRenderPassLoad(scene.colors[0], scene.depth, 1.0f, 0, /*loadDepth=*/true);
+    cmd->SetViewport(viewport);
+#else
+    (void)draws;
+    (void)frame;
+#endif
 }
 
 namespace {
@@ -3652,6 +3733,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         // respective producers inside.
         WDX_CPU_ZONE("Transparent");
         WDX_GPU_ZONE(cmd, "Transparent");
+        gfx::Format extra[3];
+        impl_->frameScenePass_ = {{sceneTarget, target.linearDepth, target.normalBuffer, target.gbufDiffuse},
+                                  useHdr ? 1 + SceneExtraRtvFormats(extra) : 1u,
+                                  target.depth,
+                                  static_cast<u32>(target.width),
+                                  static_cast<u32>(target.height)};
         RenderTransparentScene();
     }
 #if WDX_ENABLE_M3
@@ -5682,8 +5769,15 @@ void RenderPipeline::RenderTransparentScene() {
     // refraction's the geometry is already in the shared particle VB and the
     // Distortion pass runs inside the same frame.
     impl_->distortionParticles_.clear();
+    std::vector<particle::EmitterDrawList> screenParticles;
     if (haveParticles)
         for (u32 i = 0; i < partDraws.size(); ++i) {
+            // A StarCraft II screen-space emitter draws into its own lists,
+            // ahead of every transparent (RenderSc2ScreenParticles).
+            if (partDraws[i].sc2ScreenLayer != renderer::sc2::Sc2ScreenLayer::None) {
+                screenParticles.push_back(partDraws[i]);
+                continue;
+            }
             // Guarded because `material.d3` only names a complete type when the
             // Diablo III headers are in the build; with WDX_ENABLE_D3 off no
             // emitter can report that shading in the first place.
@@ -5735,6 +5829,10 @@ void RenderPipeline::RenderTransparentScene() {
         entries.push_back(
             {sqDistTo(origin), cornUnits[i].priorityPlane, render_detail::TransparentKind::Corn, i});
     }
+    // The game's lists 14 and 15 come after the opaque ones and the reflections,
+    // before the transparents (`sub_102970590`).
+    if (!screenParticles.empty())
+        RenderSc2ScreenParticles(screenParticles, partFrame);
     bool layerPending = false;
 #if WDX_ENABLE_D3
     if (impl_->frameD3Phase15_ == Impl::D3Phase15::Projected &&

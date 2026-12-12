@@ -249,6 +249,15 @@ struct SimulateResult {
 struct ChildRequests {
     std::vector<SpawnRequest> collision; ///< to child 0
     std::vector<SpawnRequest> trail;     ///< to child 1
+    /// Which list each request went to, in the order asked (0 collision, 1
+    /// trail): retail queues each element's straight into its child, so when
+    /// both name one child their requests interleave element by element.
+    std::vector<u8> sequence;
+    void Clear() {
+        collision.clear();
+        trail.clear();
+        sequence.clear();
+    }
 };
 
 /// One contact a step bounced (EDIT_MODE_SC2_EFFECTS_PLAN.md X7, E-S1): the

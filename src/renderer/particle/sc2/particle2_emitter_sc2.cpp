@@ -10,6 +10,7 @@
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/sc2/sc2_runtime.h"
 #include "renderer/particle/sc2/sc2_tick.h"
+#include "renderer/sc2/sc2_screen_particles.h"
 #include "renderer/sc2/sc2_world_vertex.h"
 
 #include <algorithm>
@@ -214,6 +215,9 @@ void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     f.nowMs = sc2_->wallMs;
     f.frameIndex = ++sc2_->frameIndex;
     f.timeScale = sc2_->playerSpeed;
+    // One speed drives every player of a viewer actor, so the rate's player
+    // and `Tick`'s are the same one.
+    f.playerTimeScale = sc2_->playerSpeed;
     f.emissionScaler = emissionScaler;
     f.modelPaused = false;
     f.quality = sc2_->quality;
@@ -308,6 +312,27 @@ i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
     }
     sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, d.camera, d.flags, d.reverse, out, d.sort, d.hostScale);
     return static_cast<i32>(out.size() - start);
+}
+
+renderer::sc2::Sc2ScreenLayer Emitter2::ScreenSpaceSc2(renderer::sc2::Sc2ScreenItem& item) const {
+    using renderer::sc2::Sc2ScreenLayer;
+    if (!sc2_)
+        return Sc2ScreenLayer::None;
+    // Bit 29 is tested first (`CParticleSystem::Draw`, 0x102931E24).
+    const sc2::EmitterDesc& desc = Desc().sc2;
+    const Sc2ScreenLayer layer = desc.Has(sc2::ParBit::ScreenSpace)        ? Sc2ScreenLayer::Threshold
+                                 : desc.Has(sc2::ParBit::ScreenSpaceFog) ? Sc2ScreenLayer::Texture
+                                                                         : Sc2ScreenLayer::None;
+    if (layer == Sc2ScreenLayer::None)
+        return layer;
+    const auto& f = sc2_->frame;
+    item = {};
+    item.alphaThreshold = f.alphaThreshold;
+    item.lit = desc.Has(ParticleFlag::LitParts);
+    item.uvOffset = f.screenUvOffset;
+    item.uvAngle = f.screenUvAngle;
+    item.uvTiling = f.screenUvTiling;
+    return layer;
 }
 
 void Emitter2::InspectBuildSc2(const Matrix44f& worldToView, std::vector<sc2::InspectedParticle>& particles,

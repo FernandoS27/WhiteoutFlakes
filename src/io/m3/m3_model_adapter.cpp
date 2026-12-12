@@ -2997,6 +2997,10 @@ void M3ModelAdapter::EvaluateParticles(std::span<const M3Layer> layers,
         s2.trailEmissionRate = SampleRef(par.trailEmissionRate, layers);
         s2.splineLower = SampleRef(par.lowerBound, layers);
         s2.splineUpper = SampleRef(par.upperBound, layers);
+        s2.alphaThreshold = SampleRef(par.alphaThreshold, layers);
+        s2.screenUvOffset = SampleRef(par.uvOffset, layers);
+        s2.screenUvAngle = SampleRef(par.uvAngle, layers);
+        s2.screenUvTiling = SampleRef(par.uvTiling, layers);
 
         // Overlay waves, in the runtime's channel order. Their static types
         // live in the desc; sampling the pairs unconditionally is cheap and
@@ -3118,6 +3122,50 @@ std::vector<u16> M3ModelAdapter::LocalForceFields(u32 forces) const {
     return out;
 }
 
+namespace {
+
+/// What the client's `PAR_` upgrade (`sub_102A4C3A0`, run by `M3_ProcessChunks`
+/// on every record whose version is not 24, `0x102A567D0`) does to values an
+/// older file PROVIDES. WhiteoutLib keeps the file's values, so the runtime
+/// applies them here, where the game does: at load, into what it simulates.
+/// @p oldType is the record's on-disk instance type, which the reader moves
+/// into `ribbonLinkIndex` for a model-particle record of version 22 or older.
+/// A record no file stated a version for (-1) is current.
+void ApplyClientParUpgrade(i32 version, i32 oldType,
+                           renderer::effects::Sc2ParticleEmitterConfig& c) {
+    if (version < 0 || version >= 24)
+        return;
+    using ::whiteout::m3::ParticleFlag;
+    using ::whiteout::m3::ParticleRotationFlag;
+    constexpr u32 kRelative = static_cast<u32>(ParticleRotationFlag::Relative);
+    // Retail: no lighting gather for the emitter; nothing here reads it.
+    constexpr u32 kNoGather = static_cast<u32>(ParticleRotationFlag::Unknown6);
+    // The pending spawn's random spin axis (`RotationBit::RandomDirection`).
+    constexpr u32 kRandomAxis = static_cast<u32>(ParticleRotationFlag::Unknown7);
+    constexpr u32 kModelParticles = static_cast<u32>(ParticleFlag::ModelParticles);
+    // Read from version 16 on, and forced to 1.0 through 19 all the same.
+    if (version <= 19)
+        c.instanceDistance = 1.0f;
+    if (version <= 18 && c.rotationRandom)
+        c.rotationFlags |= kRelative;
+    if (version <= 20)
+        c.rotationFlags |= kNoGather;
+    if (version == 23) {
+        // The last 8 bytes are skipped into a zeroed record (`0x102A4D8EE`),
+        // and version 23 never reaches the model-particle remap.
+        c.modelOrientPreset = 0.0f;
+        c.modelOrientVariant = 0;
+        return;
+    }
+    // Old instance type 0 becomes type 3 AND a random spin axis for every
+    // version through 22 (`0x102A4DA01`, `0x102A4DA0B`); the reader sets the
+    // bit below 18 only.
+    if ((c.flags & kModelParticles) != 0 && oldType == 0)
+        c.rotationFlags |= kRandomAxis;
+}
+
+} // namespace
+
 std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2ParticleConfigs() {
     using ::whiteout::m3::EmitterShape;
     using ::whiteout::m3::ParticleEmitter;
@@ -3204,14 +3252,21 @@ std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2P
         // Slot 0 is the emitter itself; 1..n are its copies, in `copyIndices`
         // order. The squirt tables are index-parallel, so a copy that
         // overrides nothing still occupies its slot.
+        // `M3_SampleAnimRefF32` leaves the count's time scale at 1.0 for animId
+        // −1 alone (`0x10291D530`); any other id hands it a player's speed.
+        const auto fixedScale = [](const ::whiteout::m3::AnimRef<f32>& rate) -> u8 {
+            return rate.animId == 0xFFFFFFFFu ? 1 : 0;
+        };
         c.slotBones.push_back(static_cast<i32>(par.boneIndex));
         c.squirt.push_back(squirtTable(par.squirtAmount));
+        c.slotRateFixedScale.push_back(fixedScale(par.emissionRate));
         for (const u32 ci : par.copyIndices) {
             if (ci >= model_.particleEmitterCopies.size())
                 continue;
             const auto& cp = model_.particleEmitterCopies[ci];
             c.slotBones.push_back(static_cast<i32>(cp.boneIndex));
             c.squirt.push_back(squirtTable(cp.squirtAmount));
+            c.slotRateFixedScale.push_back(fixedScale(cp.emissionRate));
         }
 
         c.sizeRandom = par.sizeRandomEnable != 0;
@@ -3297,6 +3352,7 @@ std::vector<renderer::effects::Sc2ParticleEmitterConfig> M3ModelAdapter::GetSc2P
         c.preRollPeaks = preRollPeaks(lifetimeRef);
         c.preRollInit = lifetimeRef.initValue;
 
+        ApplyClientParUpgrade(par.getVersion(), static_cast<i32>(par.ribbonLinkIndex), c);
         out.push_back(std::move(c));
     }
     return out;

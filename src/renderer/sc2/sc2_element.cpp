@@ -305,10 +305,13 @@ StepPlan TickClock(ElementClock& clock, const ClockInputs& in) {
         plan.nSteps = n;
     }
 
-    // A scaled frame that rounded to zero milliseconds does not advance the
-    // clock at all — otherwise `catchUp` would pull it forward while `dt` said
-    // nothing happened.
-    if (dtMs != 0 || !scaled)
+    // A scaled frame that rounded to zero milliseconds is not caught up —
+    // otherwise `catchUp` would pull it forward while `dt` said nothing
+    // happened. Retail's emit stage has already advanced the clock by then,
+    // one spawn step per particle, and that advance stays; the caller applies
+    // it (`clockKept`).
+    plan.clockKept = dtMs == 0 && scaled;
+    if (!plan.clockKept)
         clock.emitterTime += plan.catchUp;
 
     clock.lastFrameIndex = in.frameIndex;

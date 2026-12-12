@@ -471,6 +471,12 @@ private:
     /// render-target format apart.
     void DrawParticleEmitter(const particle::EmitterDrawList& dl, const bls::FrameInputs& frame,
                              bool distortionTarget = false);
+    /// StarCraft II's screen-space emitters (`PAR_` bits 29/30), in display
+    /// lists 14 then 15 as the game draws them at Ultra post-processing: each
+    /// run into an off-screen target, composited over the scene. Leaves the
+    /// scene pass and resumes it (sc2/sc2_screen_particles.h).
+    void RenderSc2ScreenParticles(const std::vector<particle::EmitterDrawList>& draws,
+                                  const bls::FrameInputs& frame);
     /// Diablo III's phase 15 into the projected layer, the scene pass paused
     /// around it (profiles/diablo3/d3_projected_layer.h). True when the layer
     /// was drawn and has to be composited.

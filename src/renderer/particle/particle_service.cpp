@@ -285,8 +285,11 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             std::vector<Vertex> unused;
             const i32 offset = (i32)out.sc2->size();
             const i32 vcount = e.BuildGeometry(sc2In, unused);
-            if (vcount > 0)
+            if (vcount > 0) {
                 out.draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
+                if (const Emitter2* e2 = e.AsEmitter2())
+                    out.draws.back().sc2ScreenLayer = e2->ScreenSpaceSc2(out.draws.back().sc2Screen);
+            }
             return;
         }
         // A World of Warcraft single-texture emitter takes the same stream and

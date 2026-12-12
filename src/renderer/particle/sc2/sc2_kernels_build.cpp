@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
 
 namespace whiteout::flakes::renderer::particle::sc2 {
 
@@ -137,16 +139,21 @@ void CpuVertexBody(const CpuVertexInputs& in, SpawnedElement& e, GpuVertex& cach
         cache.gravityZ = in.gravity * in.gravityScale;
     }
 
-    const f32 elapsed = in.emitterTime - e.birthTime;
-    const f32 age = whiteout::flakes::renderer::sc2::vs::Saturate(elapsed / (e.deathTime - e.birthTime));
+    // NOT saturated (`divss` at 0x102936AAC, 0x102935D6F): a particle drawn past
+    // its death time, which is every one on its last frame, samples past 1.
+    const f32 life = e.deathTime - e.birthTime;
+    const f32 age = (in.emitterTime - e.birthTime) / life;
 
     if (in.noise) {
         // The ramp HOLDS above the edge: past it the amplitude is simply full.
-        const f32 ramp = age < in.noiseEdge ? age / in.noiseEdge : 1.0f;
+        // `ucomiss age, edge; jnb`, so a NaN age takes the ramp.
+        const f32 ramp = !(age >= in.noiseEdge) ? age / in.noiseEdge : 1.0f;
         const f32 amp = in.noiseAmplitude * ramp;
         f32 s[3];
+        // x is the elapsed time rebuilt as `life · age`, not the difference
+        // itself (`0x102936AC5`): the two differ in the last bit.
         whiteout::flakes::renderer::sc2::GlobalNoiseTable().Sample(
-            elapsed * in.noiseFrequency, age * in.noiseCoherence + e.noisePhase, s);
+            (life * age) * in.noiseFrequency, age * in.noiseCoherence + e.noisePhase, s);
         // Into the ELEMENT, then copied: on this path the element's cache is
         // the shader's input.
         e.noiseVec = {amp * s[0], amp * s[1], amp * s[2]};
@@ -277,11 +284,27 @@ namespace {
 constexpr f32 kUvByteSplit = 256.0f;
 constexpr f32 kUvByteMax = 255.0f;
 
+/// The GPU's float to int (Direct3D 10 and later): truncation, a NaN to 0, and
+/// out of range clamped — where a C++ cast is undefined. A flipbook mid time
+/// of 0 at age 0 is 0/0, so this is reachable on shipped data.
+i32 FtoI(f32 x) {
+    if (std::isnan(x))
+        return 0;
+    if (x >= 2147483648.0f)
+        return std::numeric_limits<i32>::max();
+    if (x <= -2147483648.0f)
+        return std::numeric_limits<i32>::min();
+    return static_cast<i32>(x);
+}
+
 /// HLSL integer `/`: truncation toward zero, not C++'s — which agrees, but
-/// only since C++11, and the shader's intent is worth spelling out.
+/// only since C++11, and the shader's intent is worth spelling out. Wide, so
+/// `INT_MIN` has a magnitude; a zero divisor (a column count below 1) gives 0.
 i32 IDiv(i32 a, i32 b) {
-    const i32 q = std::abs(a) / std::abs(b);
-    return (a < 0) != (b < 0) ? -q : q;
+    if (b == 0)
+        return 0;
+    const i64 q = std::abs(static_cast<i64>(a)) / std::abs(static_cast<i64>(b));
+    return static_cast<i32>((a < 0) != (b < 0) ? -q : q);
 }
 
 i32 IMod(i32 a, i32 b) {
@@ -304,11 +327,12 @@ i32 FlipbookCell(const QuadInput& v, f32 age, const QuadBatch& b, const QuadFlag
         const f32 range = b.flipbookFrames[2] - b.flipbookFrames[1];
         cellF = b.flipbookFrames[1] + std::floor(range * ((age - mid) / (1.0f - mid)) + 0.5f);
     }
-    i32 cell = static_cast<i32>(std::trunc(cellF));
+    // A 0/0 here (mid time 0 at age 0) is cell 0 on the GPU.
+    i32 cell = FtoI(cellF);
     if (fl.randomFlipbookStart) {
         // The element's `flipbookRandStart` at +108, floored — a whole
         // number of cells, so two particles never land mid-frame.
-        cell += static_cast<i32>(std::trunc(std::floor(v.flipbookRandStart)));
+        cell = static_cast<i32>(static_cast<i64>(cell) + FtoI(std::floor(v.flipbookRandStart)));
     }
     return cell;
 }
@@ -356,8 +380,9 @@ ResolvedElement Sc2ResolveElement(const QuadInput& v, const QuadBatch& b, const 
     // The SCALAR overload broadcast into .xyz — so the size takes mode 4's
     // substitution variant, never the float3 plateau.
     namespace mid = renderer::sc2::MidChannel;
-    out.size = vs::InterpolateValue(out.age, inSize[0], inSize[1], inSize[2], b.midKey[mid::Size],
-                                    b.invMidKey[mid::Size], b.hold[mid::Size], fl.sizeInterp);
+    out.size = vs::InterpolateValueFx(out.age, inSize[0], inSize[1], inSize[2],
+                                      b.midKey[mid::Size], b.invMidKey[mid::Size],
+                                      b.hold[mid::Size], fl.sizeInterp);
 
     // The shader's own copy of `Input`. `CalculatePositionAndVelocity` writes
     // two of its registers back, and the tail types add the noise into one.
@@ -400,8 +425,9 @@ ResolvedElement Sc2ResolveElement(const QuadInput& v, const QuadBatch& b, const 
     position = vs::Add(position, v.noise);
 
     out.angle =
-        vs::InterpolateValue(out.age, inRot[0], inRot[1], inRot[2], b.midKey[mid::Rotation],
-                             b.invMidKey[mid::Rotation], b.hold[mid::Rotation], fl.rotationInterp);
+        vs::InterpolateValueFx(out.age, inRot[0], inRot[1], inRot[2], b.midKey[mid::Rotation],
+                               b.invMidKey[mid::Rotation], b.hold[mid::Rotation],
+                               fl.rotationInterp);
     const auto rgbOf = [&](usize k) {
         return Vector3f{v.color[k][0], v.color[k][1], v.color[k][2]};
     };
@@ -412,7 +438,7 @@ ResolvedElement Sc2ResolveElement(const QuadInput& v, const QuadBatch& b, const 
     out.color[1] = rgb.y;
     out.color[2] = rgb.z;
     // The alpha carries its OWN mid key, not the RGB one.
-    out.color[3] = vs::InterpolateValue(
+    out.color[3] = vs::InterpolateValueFx(
         out.age, v.color[0][3], v.color[1][3], v.color[2][3], b.midKey[mid::Alpha],
         b.invMidKey[mid::Alpha], b.hold[mid::Alpha], fl.colorInterp);
 

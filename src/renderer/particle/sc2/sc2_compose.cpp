@@ -211,34 +211,108 @@ f32 SortKeyOf(const GpuVertex& v, const QuadCamera& camera, SortKey sort) {
            (v.position[0] - camera.eye.x) * camera.direction.x;
 }
 
+namespace {
+
+using Keyed = std::pair<f32, i32>;
+
+/// `CompareFloatAsc` (0x1029333C0): `ucomiss a, b; cmova −1`, else 1. It never
+/// answers 0, and a NaN on either side answers 1.
+int CompareKeys(const Keyed& a, const Keyed& b) {
+    return a.first > b.first ? -1 : 1;
+}
+
+/// The qsort at 0x100D0EA50, the old C runtime's: the middle element swapped to
+/// the front as the pivot, two-sided partition, the larger half pushed and the
+/// smaller looped on, and below 9 elements a selection pass that moves the
+/// last-found maximum to the end. Unstable, but deterministic: transcribed so
+/// that equal keys land where retail's land.
+void SortLikeRetail(std::vector<Keyed>& a) {
+    if (a.size() < 2)
+        return;
+    std::vector<std::pair<usize, usize>> stack;
+    usize lo = 0;
+    usize hi = a.size() - 1;
+    for (;;) {
+        const usize size = hi - lo + 1;
+        bool more = false;
+        if (size < 9) {
+            for (usize top = hi; top > lo; --top) {
+                usize max = lo;
+                for (usize p = lo + 1; p <= top; ++p) {
+                    if (CompareKeys(a[p], a[max]) > 0)
+                        max = p;
+                }
+                std::swap(a[max], a[top]);
+            }
+        } else {
+            std::swap(a[lo + size / 2], a[lo]);
+            usize loguy = lo;
+            usize higuy = hi + 1;
+            for (;;) {
+                do {
+                    ++loguy;
+                } while (loguy <= hi && CompareKeys(a[loguy], a[lo]) <= 0);
+                do {
+                    --higuy;
+                } while (higuy > lo && CompareKeys(a[higuy], a[lo]) >= 0);
+                if (higuy < loguy)
+                    break;
+                std::swap(a[loguy], a[higuy]);
+            }
+            std::swap(a[lo], a[higuy]);
+            // `higuy − 1 − lo >= hi − loguy` in bytes, which in whole elements
+            // is the left part strictly longer than the right.
+            if (static_cast<i64>(higuy - lo) > static_cast<i64>(hi) - static_cast<i64>(loguy)) {
+                if (lo + 1 < higuy)
+                    stack.emplace_back(lo, higuy - 1);
+                if (loguy < hi) {
+                    lo = loguy;
+                    more = true;
+                }
+            } else {
+                if (loguy < hi)
+                    stack.emplace_back(loguy, hi);
+                if (lo + 1 < higuy) {
+                    hi = higuy - 1;
+                    more = true;
+                }
+            }
+        }
+        if (more)
+            continue;
+        if (stack.empty())
+            return;
+        lo = stack.back().first;
+        hi = stack.back().second;
+        stack.pop_back();
+    }
+}
+
+} // namespace
+
 void DrawOrder(const ParticleStore& store, const QuadCamera& camera, bool sortReverse,
                SortKey sort, std::vector<i32>& order) {
     order.clear();
-    if (sortReverse)
-        store.list.WalkBackward(order);
-    else
-        store.list.Walk(order);
-    if (sort == SortKey::None)
+    if (sort == SortKey::None) {
+        if (sortReverse)
+            store.list.WalkBackward(order);
+        else
+            store.list.Walk(order);
         return;
-    // `BuildRenderBatch_CPU` (OP11c): the keys compared as FLOATS by
-    // `CompareFloatAsc` (0x1029333C0), descending, both off the element's own
-    // position, never taken into world space, a local emitter's too. Retail's
-    // qsort is not stable; ties keep the walk order here.
-    std::vector<std::pair<f32, i32>> keyed;
-    keyed.reserve(order.size());
-    for (const i32 node : order) {
-        f32 key = SortKeyOf(store.vertices[static_cast<usize>(node)], camera, sort);
-        // A NaN key would break the sort's ordering; it sorts as the nearest.
-        if (std::isnan(key))
-            key = -std::numeric_limits<f32>::infinity();
-        keyed.emplace_back(key, node);
     }
-    // Back to front, the farthest first; SortReverse draws front to back.
-    std::stable_sort(keyed.begin(), keyed.end(), [sortReverse](const auto& a, const auto& b) {
-        return sortReverse ? a.first < b.first : a.first > b.first;
-    });
+    // `BuildRenderBatch_CPU` (OP11c): the keys collected in list order, off the
+    // element's own position, never taken into world space, a local emitter's
+    // too; sorted DESCENDING as floats, the farthest first; SortReverse walks
+    // the sorted run from its end, so its ties come out in exactly the
+    // opposite order.
+    store.list.Walk(order);
+    std::vector<Keyed> keyed;
+    keyed.reserve(order.size());
+    for (const i32 node : order)
+        keyed.emplace_back(SortKeyOf(store.vertices[static_cast<usize>(node)], camera, sort), node);
+    SortLikeRetail(keyed);
     for (usize i = 0; i < keyed.size(); ++i)
-        order[i] = keyed[i].second;
+        order[i] = keyed[sortReverse ? keyed.size() - 1 - i : i].second;
 }
 
 namespace {

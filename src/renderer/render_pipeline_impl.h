@@ -368,6 +368,17 @@ struct RenderPipeline::Impl {
     // This frame's StarCraft II DIS_ strips, held back likewise, and their frame.
     std::vector<RibbonDrawUnit> distortionRibbons_;
     bls::FrameInputs distortionRibbonFrame_{};
+    // The scene pass's attachments as the transparent scene opens, for a pass
+    // that leaves it and resumes it (StarCraft II's screen-space particles).
+    struct ScenePassTargets {
+        gfx::TextureHandle colors[4] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid,
+                                        gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        u32 colorCount = 0;
+        gfx::TextureHandle depth = gfx::TextureHandle::Invalid;
+        u32 width = 0;
+        u32 height = 0;
+    };
+    ScenePassTargets frameScenePass_;
     gfx::BufferHandle splatServiceVB_ = gfx::BufferHandle::Invalid;
     i32 splatServiceVBSize_ = 0;
 

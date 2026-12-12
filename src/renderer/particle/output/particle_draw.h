@@ -11,6 +11,7 @@
 
 #include "renderer/particle/output/particle_material.h"
 #include "renderer/particle/output/particle_output.h"
+#include "renderer/sc2/sc2_screen_particles.h"
 #include "types.h"
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
@@ -35,6 +36,12 @@ struct EmitterDrawList {
     // transparent pass (interleaves with geosets/ribbons/corn).
     Vector3f worldOrigin = {0, 0, 0};
     model::M2ParticleSort m2Sort; // WoW's keys read this instead
+    /// A StarCraft II screen-space emitter (`PAR_` bits 29/30): the off-screen
+    /// list it draws into instead of this pass, and its composite's inputs
+    /// (the texture is the pipeline's to fill).
+    ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer sc2ScreenLayer =
+        ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer::None;
+    ::whiteout::flakes::renderer::sc2::Sc2ScreenItem sc2Screen;
 };
 
 // One frame's geometry for `CMultiTexParticle` emitters (refraction and

@@ -176,6 +176,10 @@ struct StepPlan {
     /// `emitterTime` as the emit stage sees it: after the seed, before the
     /// frame's advance (a ribbon marches `headU` from here).
     f32 startTime = 0.0f;
+    /// A scaled frame of 0 ms: `Tick` leaves the clock where the emit stage
+    /// left it instead of overwriting it with `startTime + catchUp`, so a
+    /// particle emitter's per-spawn advance stays (0x102801B9C).
+    bool clockKept = false;
 };
 
 /// `CElementBased::Tick(dtMs, timeScale)` — RE §5.1, gate OP3. Advances

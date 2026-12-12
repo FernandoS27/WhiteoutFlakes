@@ -573,6 +573,10 @@ set(SHADER_ENTRIES
     # StarCraft II's lens flares: CPU-built sprites, after the transparents.
     "sc2_lens_flare.slang|vsSc2LensFlare|vertex|kSc2LensFlareVS"
     "sc2_lens_flare.slang|psSc2LensFlare|fragment|kSc2LensFlarePS"
+    # StarCraft II's screen-space particles (PAR_ bits 29/30): a run's
+    # off-screen target, cut at its threshold, over the scene.
+    "sc2_screen_particles.slang|vsSc2ScreenParticles|vertex|kSc2ScreenParticlesVS"
+    "sc2_screen_particles.slang|psSc2ScreenParticles|fragment|kSc2ScreenParticlesPS"
     # Debug views (DEBUG_VIEW_DESIGN.md). The WC3 programs pair with the retail
     # HD / SD vertex permutations and import Wc3Shaders for every decode, so they
     # take the `wc3` flag set: its include path and the DX constant-buffer layout
@@ -1669,6 +1673,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/sc2/sc2_splat.cpp
     src/renderer/sc2/sc2_lens_flare.cpp
     src/renderer/sc2/sc2_mirror.cpp
+    src/renderer/sc2/sc2_screen_particles.cpp
     src/renderer/effects/spn_spawner.cpp
     src/renderer/effects/sc2_event_player.cpp
     src/renderer/corn_effects/corn_effects_emitter.cpp

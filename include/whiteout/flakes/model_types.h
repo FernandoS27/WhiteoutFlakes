@@ -476,6 +476,10 @@ struct Sc2ParticleEmitterConfig {
     std::vector<i32> slotBones;
     /// One table per slot, index-parallel with @ref slotBones.
     std::vector<Sc2SquirtKeys> squirt;
+    /// Per slot, index-parallel with @ref slotBones: 1 where the slot's rate
+    /// reference is unbound (animId −1), whose count keeps a time scale of 1;
+    /// every other rate takes the animation player's speed (second audit, Q1).
+    std::vector<u8> slotRateFixedScale;
 
     bool sizeRandom = false, rotationRandom = false, colorRandom = false;
 
@@ -1161,6 +1165,13 @@ struct FrameState {
             f32 overlayAmp[9] = {}, overlayFreq[9] = {}, overlayPhase = 0;
             f32 trailEmissionRate = 0;
             f32 splineLower = 0, splineUpper = 1;
+            /// A screen-space emitter's composite (bits 29/30): its alpha
+            /// threshold out of 255, and bit 30's texture offset, angles
+            /// (radians) and tiling.
+            f32 alphaThreshold = 0;
+            Vector2f screenUvOffset{0, 0};
+            Vector3f screenUvAngle{0, 0, 0};
+            Vector2f screenUvTiling{0, 0};
             /// Shape 6 ONLY; empty otherwise, and an empty vector does not
             /// allocate — which is what makes carrying it here acceptable.
             std::vector<Vector3f> splinePoints;

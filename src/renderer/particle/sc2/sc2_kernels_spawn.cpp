@@ -18,7 +18,8 @@ namespace {
 using renderer::sc2::kDegToRad;
 using renderer::sc2::kPi;
 using renderer::sc2::kTwoPi;
-/// A spline tangent above this |z| takes the world basis.
+/// A spline tangent above this z takes the world basis, below its negative the
+/// basis with its second axis turned over.
 using renderer::sc2::kVerticalCos;
 
 } // namespace
@@ -49,8 +50,6 @@ void SetComponent(Vector3f& v, i32 i, f32 value) {
     (i == 0 ? v.x : (i == 1 ? v.y : v.z)) = value;
 }
 
-using renderer::sc2::vs::Cross3;
-
 /// Returns false when the vector has no length, leaving `v` untouched.
 bool Normalize(Vector3f& v) {
     const f32 n2 = (v.x * v.x + v.y * v.y) + v.z * v.z;
@@ -78,16 +77,6 @@ f32 Bezier3(const Vector3f* p, f32 u, i32 i) {
     return Component(p[3], i) * b3 + sum;
 }
 
-f32 Bezier3Deriv(const Vector3f* p, f32 u, i32 i) {
-    const f32 iu = 1.0f - u;
-    const f32 d0 = -3.0f * (iu * iu);
-    const f32 d1 = (3.0f * (iu * iu)) - ((6.0f * u) * iu);
-    const f32 d2 = ((6.0f * u) * iu) - (3.0f * (u * u));
-    const f32 d3 = 3.0f * (u * u);
-    return (Component(p[0], i) * d0 + Component(p[1], i) * d1) +
-           (Component(p[2], i) * d2 + Component(p[3], i) * d3);
-}
-
 /// The overlay groups are sampled at spawn, and only a type-5 wave touches the
 /// generator, so their stream order shows exactly there: SPEED first (OP5).
 /// See SC2_PARTICLE_RE.md §17.8.
@@ -112,16 +101,47 @@ SplineShapePoint SplineShapeAt(std::span<const Vector3f> spline, f32 t) {
     const Vector3f* cp = spline.data() + 4 * seg;
     out.position = {Bezier3(cp, u, 0), Bezier3(cp, u, 1), Bezier3(cp, u, 2)};
 
-    Vector3f tangent{Bezier3Deriv(cp, u, 0), Bezier3Deriv(cp, u, 1), Bezier3Deriv(cp, u, 2)};
-    // A vertical tangent has no well-defined frame about world Z, so the
-    // world basis stands in. The threshold is the shipped constant, not a
-    // round number: a segment at 0.9989 still builds its own frame.
-    if (Normalize(tangent) && std::fabs(tangent.z) <= kVerticalCos) {
-        out.n1 = Cross3(tangent, Vector3f{0.0f, 0.0f, 1.0f});
-        Normalize(out.n1);
-        out.n2 = Cross3(out.n1, tangent);
-        Normalize(out.n2);
+    // The tangent from the control points' DIFFERENCES (`0x10291FA62`), a third
+    // of the derivative: coincident points give exactly zero, and an exact zero
+    // keeps the world basis (`0x10291FB46`), where weighting the points
+    // themselves leaves rounding noise that builds a frame out of nothing.
+    const f32 iu = 1.0f - u;
+    const f32 wIn = iu * iu;
+    const f32 wMid = (iu + iu) * u;
+    const f32 wOut = u * u;
+    Vector3f tangent;
+    for (i32 i = 0; i < 3; ++i) {
+        const f32 d0 = Component(cp[1], i) - Component(cp[0], i);
+        const f32 d1 = Component(cp[2], i) - Component(cp[1], i);
+        const f32 d2 = Component(cp[3], i) - Component(cp[2], i);
+        SetComponent(tangent, i, (d2 * wOut + d0 * wIn) + d1 * wMid);
     }
+    const f32 len2 = tangent.z * tangent.z + (tangent.y * tangent.y + tangent.x * tangent.x);
+    if (len2 == 0.0f || std::isnan(len2))
+        return out;
+    const f32 inv = 1.0f / std::sqrt(len2);
+    tangent = {tangent.x * inv, tangent.y * inv, tangent.z * inv};
+    // Straight up keeps the world basis; straight down (`0x10291FFB5`, and a NaN)
+    // turns its second axis over. The thresholds are the shipped ±0.999, not
+    // round numbers: a segment at 0.9989 still builds its own frame.
+    if (tangent.z > kVerticalCos)
+        return out;
+    if (!(tangent.z >= -kVerticalCos)) {
+        out.n2 = {0.0f, -1.0f, 0.0f};
+        return out;
+    }
+    // n1 = T × Z and n2 = (T × Z) × T, each normalised on its own, n2 from the
+    // unnormalised n1 as retail builds it.
+    const f32 tx = tangent.x;
+    const f32 ty = tangent.y;
+    const f32 tz = tangent.z;
+    const f32 flat = tx * tx + ty * ty;
+    const f32 invFlat = 1.0f / std::sqrt(flat);
+    out.n1 = {ty * invFlat, -tx * invFlat, 0.0f};
+    const f32 a = tz * -tx;
+    const f32 b = tz * ty;
+    const f32 invN2 = 1.0f / std::sqrt(flat * flat + (b * b + a * a));
+    out.n2 = {a * invN2, -(b * invN2), invN2 * flat};
     return out;
 }
 

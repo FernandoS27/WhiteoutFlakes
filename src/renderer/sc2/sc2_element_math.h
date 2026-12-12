@@ -31,7 +31,11 @@ using whiteout::Vector3f;
 
 // -- primitives (operation order matches the .fx source) ---------------------
 
+/// The GPU's `saturate`, which takes a NaN to 0 (Direct3D 10 and later); a
+/// C-style clamp would pass it through and blank the whole quad.
 inline f32 Saturate(f32 x) {
+    if (std::isnan(x))
+        return 0.0f;
     return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
 }
 
@@ -119,9 +123,10 @@ inline f32 InterpolateValue(f32 age, f32 v0, f32 v1, f32 v2, f32 mid, f32 invMid
         // while the SCALAR one groups it `((v1 − v0)·(s·s))·(3 − 2s) + v0`. In
         // float32 that is a different number on 17 of OP10's 530 mode-1
         // vectors — and identical in every other mode, which is why nothing
-        // noticed. This renderer builds on the CPU, so the CPU function is the
-        // authority; O12's own vectors do not separate the two groupings, so
-        // the ribbon stays bit-exact through this change.
+        // noticed. This is the CPU function's, for the simulation and the model
+        // pose; the particle quads take the shader's (`InterpolateValueFx`).
+        // O12's own vectors do not separate the two groupings, so the ribbon
+        // stays bit-exact either way.
         if (age < mid) {
             const f32 s = age * invMid;
             ret = (((v1 - v0) * (s * s)) * ((s * -2.0f) + 3.0f)) + v0;
@@ -156,6 +161,32 @@ inline f32 InterpolateValue(f32 age, f32 v0, f32 v1, f32 v2, f32 mid, f32 invMid
         ret = Bezier(v0, v1, v2, age);
     }
     return ret;
+}
+
+/// The scalar curve as the `.fx` spells it, for what the GPU evaluates: the
+/// particle quads. Mode 1 is `lerp(v0, v1, SmoothStep(s))` and mode 4 saturates
+/// both pieces; every other mode is the expression above. `InterpolateValue`
+/// stays `EvalAnimCurve1D`'s, which the simulation and the model pose call.
+inline f32 InterpolateValueFx(f32 age, f32 v0, f32 v1, f32 v2, f32 mid, f32 invMid,
+                              f32 hold, int mode) {
+    if (mode == 1) {
+        if (age < mid)
+            return Lerp(v0, v1, SmoothStep(age * invMid));
+        return Lerp(v1, v2, SmoothStep((age - mid) / (1.0f - mid)));
+    }
+    if (mode == 4) {
+        const f32 t0 = mid - hold;
+        const f32 t1 = mid + hold;
+        if (age < t0) {
+            age = age / t0;
+            v2 = v1;
+        } else {
+            age = (age - t1) / (1.0f - t1);
+            v0 = v1;
+        }
+        return Bezier(v0, v1, v2, Saturate(age));
+    }
+    return InterpolateValue(age, v0, v1, v2, mid, invMid, hold, mode);
 }
 
 // -- RibbonParticleCommon.fx:118 (float3) — colours take mode 4 --------------

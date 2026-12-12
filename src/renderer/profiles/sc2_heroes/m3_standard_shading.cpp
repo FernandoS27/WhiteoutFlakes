@@ -108,6 +108,44 @@ constexpr gfx::BlendDesc kM3BlendTable[] = {
      .dstAlpha = BF::InvSrcAlpha},
 };
 
+// The game's own states for a screen-space emitter's off-screen target, whose
+// alpha the composite cuts: material -> state {0,1,2,3,5,6,5,4}, and each state
+// blends alpha with its colour's factors (0x103BCD480), a colour factor reading
+// as Zero for alpha (0x103BCD690).
+constexpr gfx::BlendDesc kM3ScreenBlendTable[] = {
+    {.enable = false},
+    {.enable = true,
+     .srcColor = BF::SrcAlpha,
+     .dstColor = BF::InvSrcAlpha,
+     .srcAlpha = BF::SrcAlpha,
+     .dstAlpha = BF::InvSrcAlpha},
+    {.enable = true, .srcColor = BF::One, .dstColor = BF::One, .srcAlpha = BF::One, .dstAlpha = BF::One},
+    {.enable = true,
+     .srcColor = BF::SrcAlpha,
+     .dstColor = BF::One,
+     .srcAlpha = BF::SrcAlpha,
+     .dstAlpha = BF::One},
+    {.enable = true, .srcColor = BF::DstColor, .dstColor = BF::Zero, .srcAlpha = BF::Zero, .dstAlpha = BF::Zero},
+    {.enable = true,
+     .srcColor = BF::DstColor,
+     .dstColor = BF::SrcColor,
+     .srcAlpha = BF::Zero,
+     .dstAlpha = BF::SrcAlpha},
+    {.enable = true, .srcColor = BF::DstColor, .dstColor = BF::Zero, .srcAlpha = BF::Zero, .dstAlpha = BF::Zero},
+    {.enable = true,
+     .srcColor = BF::One,
+     .dstColor = BF::InvSrcAlpha,
+     .srcAlpha = BF::One,
+     .dstAlpha = BF::InvSrcAlpha},
+};
+
+// sc2_screen_particles.slang's constants.
+struct alignas(16) ScreenParticlesCb {
+    Vector4f transform[2];
+    Vector4f ambientThreshold; // .rgb the ambient (zero unless lit), .w the threshold
+    Vector4f mode;             // .x 1 to sample the run's texture
+};
+
 bool M3BlendWritesDepth(u8 mode) {
     return static_cast<BlendMode>(mode) == BlendMode::Opaque;
 }
@@ -501,7 +539,9 @@ void M3StandardShading::Init() {
     psMirrorBlur_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2ReflectionBlurPS));
     vsFlare_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2LensFlareVS));
     psFlare_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2LensFlarePS));
-    vsWorld_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3WorldVS));
+    vsScreenParticles_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(Sc2ScreenParticlesVS));
+    psScreenParticles_ = mk(gfx::ShaderStage::Pixel, WDX_M3_BLOB(Sc2ScreenParticlesPS));
+    vsWorld_ =mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3WorldVS));
     vsOverlay_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlayVS));
     vsOverlaySkinned_ = mk(gfx::ShaderStage::Vertex, WDX_M3_BLOB(M3OverlaySkinnedVS));
 #undef WDX_M3_BLOB
@@ -539,6 +579,12 @@ void M3StandardShading::Init() {
     // Two blur passes per mirror, a few mirrors a frame.
     mirrorBlurCb_ = gfxDev->CreateBuffer({
         .size = sizeof(MirrorBlurCb),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = 64,
+    });
+    // One composite per screen-space run.
+    screenParticlesCb_ = gfxDev->CreateBuffer({
+        .size = sizeof(ScreenParticlesCb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
         .ringSlotsHint = 64,
     });
@@ -613,6 +659,19 @@ void M3StandardShading::ReleaseGpu() {
                 gfxDev->Destroy(h);
     mirrorBlurTargets_.clear();
     mirrors_.clear();
+    vsScreenParticles_ = gfx::ShaderHandle::Invalid;
+    psScreenParticles_ = gfx::ShaderHandle::Invalid;
+    for (const auto& [format, pso] : screenParticlesPsos_)
+        gfxDev->Destroy(pso);
+    screenParticlesPsos_.clear();
+    if (screenParticlesCb_ != gfx::BufferHandle::Invalid)
+        gfxDev->Destroy(screenParticlesCb_);
+    screenParticlesCb_ = gfx::BufferHandle::Invalid;
+    for (ScreenParticleTargetSlot& t : screenParticleTargets_) {
+        if (t.texture != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(t.texture);
+        t = ScreenParticleTargetSlot{};
+    }
     drawCb_ = gfx::BufferHandle::Invalid;
     passCb_ = gfx::BufferHandle::Invalid;
     worldPassCb_ = gfx::BufferHandle::Invalid;
@@ -933,6 +992,88 @@ void M3StandardShading::BlurMirror(gfx::IGFXCommandList* cmd, Mirror& mirror, us
     pass(mirror.image, t.across, true);
     pass(t.across, t.blurred, false);
     mirror.blurred = t.blurred;
+}
+
+gfx::TextureHandle M3StandardShading::ScreenParticleTarget(u32 width, u32 height) {
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!gfxDev || width == 0 || height == 0)
+        return gfx::TextureHandle::Invalid;
+    // The view's "Diffuse RT", in the HDR target's format (`sub_10287CE20`).
+    const gfx::Format format = rs_.Pipeline().SceneTargetFormat();
+    ScreenParticleTargetSlot& t = screenParticleTargets_[mirrorPass_ ? 1 : 0];
+    if (t.texture == gfx::TextureHandle::Invalid || t.width != width || t.height != height || t.format != format) {
+        if (t.texture != gfx::TextureHandle::Invalid)
+            gfxDev->Destroy(t.texture);
+        t.texture = gfxDev->CreateColorTarget(static_cast<i32>(width), static_cast<i32>(height), format);
+        t.format = format;
+        t.width = width;
+        t.height = height;
+    }
+    return t.texture;
+}
+
+gfx::TextureHandle M3StandardShading::ScreenParticleTexture(model::Actor& actor, i32 surfaceIndex) const {
+    const auto* table = core::SurfaceTableCast<M3SurfaceTable>(actor.render.surfaceTable.get());
+    const M3Surface* surf = table ? table->Surface(static_cast<u32>(surfaceIndex)) : nullptr;
+    if (!surf || !surf->valid || !actor.render.textures || surf->layers[0].textureId < 0)
+        return gfx::TextureHandle::Invalid;
+    return actor.render.textures->Get(surf->layers[0].textureId);
+}
+
+void M3StandardShading::CompositeScreenParticles(gfx::IGFXCommandList* cmd, gfx::TextureHandle source,
+                                                 f32 threshold, bool lit, bool textured,
+                                                 gfx::TextureHandle texture, bool wrap,
+                                                 const f32 transform[2][4], gfx::Format sceneFormat) {
+    Init();
+    auto* gfxDev = rs_.Pipeline().Gfx();
+    if (!cmd || !gfxDev || vsScreenParticles_ == gfx::ShaderHandle::Invalid ||
+        psScreenParticles_ == gfx::ShaderHandle::Invalid || screenParticlesCb_ == gfx::BufferHandle::Invalid ||
+        source == gfx::TextureHandle::Invalid)
+        return;
+    gfx::PipelineHandle& pso = screenParticlesPsos_[sceneFormat];
+    if (pso == gfx::PipelineHandle::Invalid) {
+        gfx::GraphicsPipelineDesc d;
+        d.vs = vsScreenParticles_;
+        d.ps = psScreenParticles_;
+        d.topology = gfx::PrimitiveTopology::TriangleList;
+        // State 1, alpha blending, for colour and alpha alike; no depth.
+        d.blend = kM3ScreenBlendTable[1];
+        d.depthStencil.depthTest = false;
+        d.depthStencil.depthWrite = false;
+        d.rasterizer.cull = gfx::CullMode::None;
+        d.rasterizer.frontCCW = true;
+        d.rtvFormat = sceneFormat;
+        pso = gfxDev->CreateGraphicsPipeline(d);
+        if (pso == gfx::PipelineHandle::Invalid)
+            return;
+    }
+    if (auto* c = static_cast<ScreenParticlesCb*>(gfxDev->MapBuffer(screenParticlesCb_))) {
+        *c = ScreenParticlesCb{};
+        for (int r = 0; r < 2; ++r)
+            c->transform[r] = {transform[r][0], transform[r][1], transform[r][2], transform[r][3]};
+        // p_vParticleAmbientLight: the scene's ambient, as the pass CB lights with it.
+        Vector4f ambient{0.0f, 0.0f, 0.0f, 0.0f};
+        if (lit) {
+            M3PassCb pass;
+            WritePassCb(pass, Matrix44f::identity(), Matrix44f::identity(), {0.0f, 0.0f, 0.0f},
+                        core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
+            ambient = pass.ambient;
+        }
+        c->ambientThreshold = {ambient.x, ambient.y, ambient.z, threshold};
+        c->mode = {textured ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+        gfxDev->UnmapBuffer(screenParticlesCb_);
+    }
+    cmd->BindPipeline(pso);
+    cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, screenParticlesCb_);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, source);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1,
+                            texture != gfx::TextureHandle::Invalid ? texture : rs_.Textures().GetDefaults().Black);
+    // Sampler 2 (linear, clamped) for the source; the texture takes 9 (linear,
+    // wrapped) in the list's last run and 2 in the others (sub_102972E80).
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, rs_.Samplers().WrapVariant(assets::WrapMode::ClampClamp));
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 1,
+                     rs_.Samplers().WrapVariant(wrap ? assets::WrapMode::WrapWrap : assets::WrapMode::ClampClamp));
+    cmd->Draw(3, 0);
 }
 
 void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
@@ -1810,6 +1951,14 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
     desc.blend = M3BlendDesc(key.displace ? static_cast<u8>(BlendMode::AlphaBlend) : key.blend);
     desc.depthStencil.depthTest = true;
     desc.depthStencil.depthWrite = !key.displace && M3BlendWritesDepth(key.blend);
+    if (key.screenList != 0) {
+        // sub_102976500: the material's state with the depth write cleared, and
+        // list 15's colour mask cut to alpha.
+        desc.blend = key.blend < std::size(kM3ScreenBlendTable) ? kM3ScreenBlendTable[key.blend]
+                                                               : kM3ScreenBlendTable[0];
+        desc.blend.colorWrite = key.screenList != 15;
+        desc.depthStencil.depthWrite = false;
+    }
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
     desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
     desc.rasterizer.frontCCW = true;
@@ -1832,7 +1981,8 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
 void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                                           gfx::BufferHandle vb, i32 vertexOffset, i32 vertexCount,
                                           const bls::FrameInputs& frame, M3WorldVertexKind kind,
-                                          i32 emitterId, bool forceUnshaded, bool distortion) {
+                                          i32 emitterId, bool forceUnshaded, bool distortion,
+                                          u8 screenList) {
     Init();
     if (vsWorld_ == gfx::ShaderHandle::Invalid || ps_ == gfx::ShaderHandle::Invalid ||
         vertexCount <= 0 || vb == gfx::BufferHandle::Invalid)
@@ -1881,6 +2031,10 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.displace = true;
+    } else if (screenList != 0) {
+        key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
+        key.extraRtvCount = 0;
+        key.screenList = screenList;
     }
     const gfx::PipelineHandle pso = GetOrBuildWorldVertexPso(key);
     if (pso == gfx::PipelineHandle::Invalid)

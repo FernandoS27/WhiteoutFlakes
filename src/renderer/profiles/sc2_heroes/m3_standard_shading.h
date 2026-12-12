@@ -99,10 +99,30 @@ public:
     /// `forceUnshaded` draws the surface unlit whatever its material says: an
     /// SC2 particle without `LitParts` clears `b_useLighting` (SC2_PARTICLE_RE
     /// §8.3). A ribbon takes the material alone.
+    ///
+    /// `screenList` 14 or 15 draws a screen-space emitter into its off-screen
+    /// target (sc2/sc2_screen_particles.h): that target alone, the game's blend
+    /// factors for alpha too, no depth written, and list 15 writes alpha only.
     void DrawWorldVertices(model::Actor& actor, i32 surfaceIndex, gfx::BufferHandle vb,
                            i32 vertexOffset, i32 vertexCount, const bls::FrameInputs& frame,
                            M3WorldVertexKind kind, i32 emitterId = -1,
-                           bool forceUnshaded = false, bool distortion = false);
+                           bool forceUnshaded = false, bool distortion = false, u8 screenList = 0);
+
+    /// @brief The off-screen target a screen-space run draws into, @p width by
+    ///        @p height in the scene's format; kept across frames.
+    gfx::TextureHandle ScreenParticleTarget(u32 width, u32 height);
+    /// @brief The texture a list-15 emitter's composite samples: its surface's
+    ///        first layer's, or Invalid.
+    gfx::TextureHandle ScreenParticleTexture(model::Actor& actor, i32 surfaceIndex) const;
+    /// @brief Lay one run's off-screen @p source over the open pass's single
+    ///        target, as PostProcessQuad mode 9 does: alpha cut at @p threshold,
+    ///        alpha-blended. @p textured (list 15) colours it from @p texture
+    ///        through @p transform, wrapping when @p wrap, black where there is
+    ///        none; otherwise the source's colour takes the frame's ambient when
+    ///        @p lit.
+    void CompositeScreenParticles(gfx::IGFXCommandList* cmd, gfx::TextureHandle source, f32 threshold,
+                                  bool lit, bool textured, gfx::TextureHandle texture, bool wrap,
+                                  const f32 transform[2][4], gfx::Format sceneFormat);
 
     /// @brief @p actor's projector splat (its surface @p surfaceIndex) laid on
     ///        @p receiver's geoset @p geoIdx, whose material accepts splats:
@@ -387,6 +407,7 @@ private:
         u8 blend = 0; ///< m3::BlendMode.
         bool twoSided = false;
         bool displace = false; ///< A DIS_ into the distortion buffer.
+        u8 screenList = 0;     ///< 14/15: a screen-space emitter's off-screen target.
         auto operator<=>(const WorldVertexPsoKey&) const = default;
     };
     gfx::PipelineHandle GetOrBuildWorldVertexPso(const WorldVertexPsoKey& key);
@@ -439,6 +460,20 @@ private:
     gfx::BufferHandle flareVb_ = gfx::BufferHandle::Invalid;
     u32 flareVbCapacity_ = 0;
     std::map<PsoKey, gfx::PipelineHandle> flarePsos_;
+    // The screen-space particles' composite (shaders/sc2_screen_particles.slang):
+    // its stages, CB, a pipeline per scene format, and the runs' off-screen
+    // target, one for the view and one for a mirror's, so neither resizes the other.
+    gfx::ShaderHandle vsScreenParticles_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psScreenParticles_ = gfx::ShaderHandle::Invalid;
+    gfx::BufferHandle screenParticlesCb_ = gfx::BufferHandle::Invalid;
+    std::map<gfx::Format, gfx::PipelineHandle> screenParticlesPsos_;
+    struct ScreenParticleTargetSlot {
+        gfx::TextureHandle texture = gfx::TextureHandle::Invalid;
+        gfx::Format format = gfx::Format::Unknown;
+        u32 width = 0;
+        u32 height = 0;
+    };
+    ScreenParticleTargetSlot screenParticleTargets_[2];
     // The mesh overlay's vertex stages (shaders/m3_overlay.slang).
     gfx::ShaderHandle vsOverlay_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle vsOverlaySkinned_ = gfx::ShaderHandle::Invalid;
