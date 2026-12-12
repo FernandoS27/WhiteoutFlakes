@@ -244,6 +244,10 @@ void MaterialsWorkspace::BuildPreviewGroup() {
                              options.animate))
             options.animate = !options.animate;
         Tip("preview.animate.tip");
+        if (ui::RibbonButton("##previewwindow", ui::Icon::PopOut, i18n::tr("preview.window"), true,
+                             panel_.PreviewWindowOpen()))
+            panel_.TogglePreviewWindow();
+        Tip("preview.window.tip");
         ImGui::EndDisabled();
     });
 }

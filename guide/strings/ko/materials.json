@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, 또는 머티리얼의 채널 하나만: 색, 노멀, 러프니스 등.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>는 레이어마다 있습니다. 메시의 UV 세트 가운데 어느 것을 레이어가 읽을지 정합니다.",
 
   "w.1": "목록에서 머티리얼을 고릅니다. 샘플이 그것을 보여 줍니다.",

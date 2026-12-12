@@ -21,6 +21,8 @@
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
+#include "imgui_saved_sizes.h"
+#include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"
 #include "renderer/model/model_instance.h"
 #include "ui/form_kit.h"
@@ -29,11 +31,13 @@
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
+#include "ui/ui_layout.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <span>
@@ -397,10 +401,60 @@ void MaterialPanel::DrawMaterialThumbnail(edit::EditSession& session, u32 slot, 
 }
 
 void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
+    if (previewWindowShown_) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", T("preview.window.shown"));
+        ImGui::SameLine();
+        if (ImGui::SmallButton(T("preview.window.close")))
+            previewWindow_ = false;
+        return;
+    }
+    const f32 width = ImGui::GetContentRegionAvail().x;
+    BuildPreviewView(session, slot, width, std::min(width, 190.0f), false);
+}
+
+void MaterialPanel::BuildPreviewWindow(edit::EditSession& session) {
+    previewWindowShown_ = false;
+    if (!previewWindow_ || !session.Nodes())
+        return;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 slot = session.MaterialPicks().slot;
+    const bool forms = edit::IsMaterialProfile(session.Profile());
+    const bool shows = forms && slot < model.materialSlots.size();
+
+    // The window's name stays put while its title follows the selection.
+    std::string title = T("preview.window.title");
+    if (shows)
+        title += " - " + model.materialSlots[slot];
+    title += "###materialpreview";
+    // Centred on the view, 70 % of its short side, the first time.
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    const f32 side = 0.7f * std::min(view.max.x - view.min.x, view.max.y - view.min.y);
+    ui::SetNextWindowSavedSize("materialpreview", ImVec2(side, side), ImGuiCond_Once);
+    ImGui::SetNextWindowPos(ImVec2(0.5f * (view.min.x + view.max.x), 0.5f * (view.min.y + view.max.y)),
+                            ImGuiCond_Once, ImVec2(0.5f, 0.5f));
+    bool open = true;
+    if (ui::BeginToolWindow(title.c_str(), &open,
+                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+                                ImGuiWindowFlags_NoScrollWithMouse)) {
+        ui::KeepWindowSize("materialpreview");
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        if (shows)
+            previewWindowShown_ = BuildPreviewView(session, slot, std::floor(std::max(avail.x, 64.0f)),
+                                                   std::floor(std::max(avail.y, 64.0f)), true);
+        if (!previewWindowShown_)
+            ImGui::TextWrapped("%s", T(!forms ? "mat.panel.generic" : "mat.panel.empty"));
+    }
+    ImGui::End();
+    if (!open)
+        previewWindow_ = false;
+}
+
+bool MaterialPanel::BuildPreviewView(edit::EditSession& session, u32 slot, f32 width, f32 height, bool fill) {
     const Document* doc = ctx_.app.Documents().Active();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (!pool_ || !doc || slot >= model.materialSlots.size())
-        return;
+        return false;
     // The other set's material, read-only, is the one place it can be seen at
     // all (§9.5); it is only offered when that set binds the slot.
     const wem::ProfileId other = OtherProfile(model, session.Profile());
@@ -410,18 +464,20 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
     const wem::ProfileId shown =
         previewOther_ ? other : PreviewProfile(model, slot, session.Profile());
 
-    const f32 width = ImGui::GetContentRegionAvail().x;
-    const f32 height = std::min(width, 190.0f);
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b(a.x + width, a.y + height);
+    // Under the buttons drawn over it, which take the pointer where they are.
+    ImGui::SetNextItemAllowOverlap();
     ImGui::InvisibleButton("##preview", ImVec2(width, height),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     // The main view's own mapping (EDIT_MODE §7.1): right-drag orbits, the
     // wheel zooms; a double-click resets. Nothing in a preview is selectable.
+    // The wheel is taken from the panel's scroll while the pointer is here; a
+    // wheel the panel is still scrolling with stays the panel's.
     const ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f))
         pool_->Orbit(io.MouseDelta.x, io.MouseDelta.y);
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f)
+    if (ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY) && io.MouseWheel != 0.0f)
         pool_->Zoom(ui::ZoomWheel());
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         pool_->ResetCamera();
@@ -444,12 +500,25 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(a, b, ImGui::GetColorU32(ImGuiCol_FrameBg));
-    const f32 side = std::min(width, height);
-    const ImVec2 at(a.x + (width - side) * 0.5f, a.y);
-    const gfx::TextureHandle texture = pool_->Large(request, static_cast<int>(side));
-    if (texture != gfx::TextureHandle::Invalid)
-        dl->AddImage(static_cast<ImTextureID>(static_cast<std::uint64_t>(texture)), at,
-                     ImVec2(at.x + side, at.y + side));
+    if (fill) {
+        const MaterialPreviewPool::Framed image =
+            pool_->LargeBox(request, static_cast<int>(width), static_cast<int>(height));
+        if (image.texture != gfx::TextureHandle::Invalid)
+            dl->AddImage(static_cast<ImTextureID>(static_cast<std::uint64_t>(image.texture)), a, b,
+                         ImVec2(image.u, image.v), ImVec2(1.0f - image.u, 1.0f - image.v));
+    } else {
+        const f32 side = std::min(width, height);
+        const ImVec2 at(a.x + (width - side) * 0.5f, a.y);
+        const gfx::TextureHandle texture = pool_->Large(request, static_cast<int>(side));
+        if (texture != gfx::TextureHandle::Invalid)
+            dl->AddImage(static_cast<ImTextureID>(static_cast<std::uint64_t>(texture)), at,
+                         ImVec2(at.x + side, at.y + side));
+        // Top right: the same preview in a window of its own.
+        ImGui::SetCursorScreenPos(ImVec2(b.x - ImGui::GetFrameHeight() - 6.0f, a.y + 6.0f));
+        if (track_ui::IconButton("##previewwindow", ui::Icon::PopOut))
+            previewWindow_ = true;
+        ImGui::SetItemTooltip("%s", T("preview.window.tip"));
+    }
 
     // The corner: which profile this is, and whether it follows the mouse.
     char corner[96];
@@ -476,8 +545,10 @@ void MaterialPanel::BuildPreviewPane(edit::EditSession& session, u32 slot) {
         ImGui::SetCursorScreenPos(ImVec2(b.x - w - 6.0f, chip.y));
         ImGui::TextDisabled("%s", state);
     }
-    ImGui::SetCursorScreenPos(ImVec2(a.x, b.y + ImGui::GetStyle().ItemSpacing.y));
+    // The window's box is all of it, so nothing is left below to scroll to.
+    ImGui::SetCursorScreenPos(ImVec2(a.x, fill ? b.y : b.y + ImGui::GetStyle().ItemSpacing.y));
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    return true;
 }
 
 // ---- Picking a file (§5.5, §5.6) -------------------------------------------------------

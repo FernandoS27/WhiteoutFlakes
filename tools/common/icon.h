@@ -263,6 +263,7 @@ enum class Icon {
     Orthographic,  ///< The same floor, its sides parallel.
     // The dope sheet's way back to the track bar, likewise.
     Switch, ///< Two arrows, one over the other, pointing opposite ways.
+    PopOut, ///< A frame open at a corner, an arrow leaving through it: shown in a window of its own.
 };
 
 } // namespace whiteout::flakes::ui

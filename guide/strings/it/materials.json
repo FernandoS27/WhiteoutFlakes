@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, oppure un solo canale del materiale: il suo colore, le sue normali, la sua rugosità e così via.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, su ogni livello: quale dei set di UV della mesh legge il livello.",
 
   "w.1": "Scegli un materiale nell'elenco. Il campione lo mostra.",

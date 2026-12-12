@@ -35,6 +35,9 @@ constexpr f32 kRebuildBudgetMs = 8.0f;
 constexpr f32 kPreviewDistance = 230.0f;
 /// Cells kept: the large one and a screenful of row stills per document.
 constexpr usize kCellCap = 48;
+/// A target's longest side: the preview's own window may be made as large as
+/// the screen.
+constexpr int kLargestTarget = 2048;
 
 void Append(std::vector<u8>& key, const void* data, usize size) {
     const auto* bytes = static_cast<const u8*>(data);
@@ -50,7 +53,8 @@ struct MaterialPreviewPool::Cell {
 
     renderer::SceneId scene = 0;
     RenderTargetId target = 0;
-    int res = 0;
+    int width = 0;
+    int height = 0;
     gfx::Format fmt = gfx::Format::Unknown;
 
     /// What the spawn was built from, compared by value (§9.6): the material,
@@ -88,7 +92,8 @@ MaterialPreviewPool::Cell* MaterialPreviewPool::Find(renderer::SceneId documentS
     return nullptr;
 }
 
-MaterialPreviewPool::Cell& MaterialPreviewPool::Acquire(const Request& request, bool large, int pixels) {
+MaterialPreviewPool::Cell& MaterialPreviewPool::Acquire(const Request& request, bool large, int width,
+                                                        int height) {
     Cell* cell = Find(request.documentScene, large, request.slot);
     if (!cell) {
         if (cells_.size() >= kCellCap) {
@@ -150,27 +155,40 @@ MaterialPreviewPool::Cell& MaterialPreviewPool::Acquire(const Request& request, 
         cell->request = request;
         cell->request.document = nullptr; // never read after the frame
     }
-    EnsureTarget(*cell, pixels);
+    EnsureTarget(*cell, width, height);
     return *cell;
 }
 
 gfx::TextureHandle MaterialPreviewPool::Large(const Request& request, int pixels) {
-    Cell& cell = Acquire(request, true, pixels);
+    Cell& cell = Acquire(request, true, pixels, pixels);
     return cell.hasImage ? service_.Pipeline().GetTargetColorTexture(cell.target)
                          : gfx::TextureHandle::Invalid;
+}
+
+MaterialPreviewPool::Framed MaterialPreviewPool::LargeBox(const Request& request, int width, int height) {
+    Cell& cell = Acquire(request, true, width, height);
+    Framed framed;
+    if (!cell.hasImage)
+        return framed;
+    framed.texture = service_.Pipeline().GetTargetColorTexture(cell.target);
+    framed.u = 0.5f * (1.0f - static_cast<f32>(std::min(width, cell.width)) / static_cast<f32>(cell.width));
+    framed.v = 0.5f * (1.0f - static_cast<f32>(std::min(height, cell.height)) / static_cast<f32>(cell.height));
+    return framed;
 }
 
 gfx::TextureHandle MaterialPreviewPool::Thumbnail(const Request& request, int pixels) {
-    Cell& cell = Acquire(request, false, pixels);
+    Cell& cell = Acquire(request, false, pixels, pixels);
     return cell.hasImage ? service_.Pipeline().GetTargetColorTexture(cell.target)
                          : gfx::TextureHandle::Invalid;
 }
 
-void MaterialPreviewPool::EnsureTarget(Cell& cell, int pixels) {
+void MaterialPreviewPool::EnsureTarget(Cell& cell, int width, int height) {
     // Rounded up to a 64 px step so a resize does not recreate the target
-    // every pixel; a still is small, the large pane is the panel's width.
-    const int want = std::clamp(((std::max(pixels, 64) + 63) / 64) * 64, 64, 768);
-    if (cell.target != 0 && cell.res == want)
+    // every pixel.
+    const auto step = [](int pixels) { return std::clamp(((std::max(pixels, 64) + 63) / 64) * 64, 64, kLargestTarget); };
+    const int w = step(width);
+    const int h = step(height);
+    if (cell.target != 0 && cell.width == w && cell.height == h)
         return;
     if (cell.target) {
         if (auto* gfx = service_.Pipeline().Gfx())
@@ -178,8 +196,9 @@ void MaterialPreviewPool::EnsureTarget(Cell& cell, int pixels) {
         service_.Pipeline().DestroyTarget(cell.target);
     }
     cell.fmt = service_.Pipeline().CompositeColorFormat();
-    cell.target = service_.Pipeline().CreateOffscreenTarget(want, want, cell.fmt);
-    cell.res = want;
+    cell.target = service_.Pipeline().CreateOffscreenTarget(w, h, cell.fmt);
+    cell.width = w;
+    cell.height = h;
     cell.dirty = true;
     cell.hasImage = false;
 }
@@ -207,6 +226,13 @@ void MaterialPreviewPool::PlaceCamera(Cell& cell) {
     camera.SetPitch(edit::kPreviewPitch + (orbit ? pitch_ : 0.0f));
     camera.SetDistance(kPreviewDistance * (orbit ? std::exp(distance_) : 1.0f));
     camera.SetFovDiagonal(renderer::Camera::kDefaultFovDiagonal);
+    // A target that is not square keeps its short side at a square's field of
+    // view, so the sample is as large in it as in the square pane.
+    if (cell.width != cell.height && cell.height > 0) {
+        const f32 aspect = static_cast<f32>(cell.width) / static_cast<f32>(cell.height);
+        const f32 side = camera.VerticalFovAt(1.0f);
+        camera.SetFovVertical(aspect >= 1.0f ? side : 2.0f * std::atan(std::tan(0.5f * side) / aspect));
+    }
     camera.SetClip(renderer::Camera::kDefaultNearZ, renderer::Camera::kDefaultFarZ);
 }
 
@@ -322,9 +348,10 @@ bool MaterialPreviewPool::Render(f32 dt) {
         // The composite format follows the frame the cell draws, which its
         // mode just settled.
         if (cell.fmt != service_.Pipeline().CompositeColorFormat()) {
-            const int res = cell.res;
-            cell.res = 0;
-            EnsureTarget(cell, res);
+            const int width = cell.width;
+            const int height = cell.height;
+            cell.width = cell.height = 0;
+            EnsureTarget(cell, width, height);
         }
         const f32 step = cell.large && options.animate ? dt : 0.0f;
         scene.Update(step);

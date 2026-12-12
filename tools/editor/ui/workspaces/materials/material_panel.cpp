@@ -167,6 +167,7 @@ void MaterialPanel::Build() {
     } else {
         ClearHover();
     }
+    BuildPreviewWindow(*session);
 
     // The Nodes inspector's frame: the two are never up together, and
     // `ui::InspectorWidth` is what keeps the view cube out of it.

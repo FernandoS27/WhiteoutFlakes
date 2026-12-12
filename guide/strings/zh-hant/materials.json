@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}。</strong>{{UI:preview.view.shaded}}，或單獨顯示材質的某一個通道：顏色、法線、粗糙度等等。",
   "s.tiling": "<strong>{{UI:preview.tiling}}。</strong>{{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}。</strong>{{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}。</strong>{{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>，每個圖層都有：圖層讀取網格的哪一個 UV 集。",
 
   "w.1": "在清單中選取一個材質。樣本會顯示它。",

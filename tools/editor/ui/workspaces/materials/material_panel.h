@@ -124,6 +124,15 @@ public:
     /// Purge, after a confirmation with the count.
     void RequestPurge();
 
+    /// The selected material's preview in a window of its own, as large as it
+    /// is dragged: the Preview group's Window and the pane's corner button.
+    bool PreviewWindowOpen() const {
+        return previewWindow_;
+    }
+    void TogglePreviewWindow() {
+        previewWindow_ = !previewWindow_;
+    }
+
 private:
     /// Its shot scenarios (harness/shots/shots_materials.cpp).
     friend struct shots::MaterialsShots;
@@ -258,9 +267,16 @@ private:
     void BuildTextureForm(edit::EditSession& session, u32 texture);
     /// The selected texture's picture, over checkers, fitted to the pane (§8.2).
     void BuildTexturePane(edit::EditSession& session, u32 texture);
-    /// The large preview of the selected material (§9): its image, the
-    /// profile it shows, and the orbit camera under the mouse.
+    /// The large preview of the selected material (§9), or a line saying the
+    /// window has it.
     void BuildPreviewPane(edit::EditSession& session, u32 slot);
+    /// The window, built before the panel so the pane knows to give way.
+    void BuildPreviewWindow(edit::EditSession& session);
+    /// The preview of @p slot in a box at the cursor: its image, the profile it
+    /// shows, and the orbit camera under the mouse. @p fill draws the whole
+    /// box, where the pane draws a square in its middle. False when it drew
+    /// nothing.
+    bool BuildPreviewView(edit::EditSession& session, u32 slot, f32 width, f32 height, bool fill);
     /// Draw @p slot's still at (@p x, @p y), @p size across.
     void DrawMaterialThumbnail(edit::EditSession& session, u32 slot, f32 x, f32 y, f32 size);
     /// A texture combo: every document texture by its label. @p narrower is
@@ -426,6 +442,10 @@ private:
     /// The profile the preview shows: the edited one, or the other set's
     /// material read-only (§9.5).
     bool previewOther_ = false;
+    /// The window is open, and it drew the preview this frame. The pane gives
+    /// way while it does: both would ask the pool's one large cell, at two sizes.
+    bool previewWindow_ = false;
+    bool previewWindowShown_ = false;
 
     // ---- Texture images ----
     std::unique_ptr<tools::TextureThumbnailCache> paneCache_;

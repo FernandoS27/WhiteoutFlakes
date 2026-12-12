@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}} или один только канал материала: его цвет, его нормали, его шероховатость и так далее.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong> — у каждого слоя: какой из наборов UV меша читает слой.",
 
   "w.1": "Выберите материал в списке. Образец покажет его.",

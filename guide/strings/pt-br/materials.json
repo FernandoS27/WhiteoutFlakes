@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, ou um único canal do material: a cor, as normais, a rugosidade dele e assim por diante.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, em cada camada: qual dos conjuntos de UVs da malha a camada lê.",
 
   "w.1": "Escolha um material na lista. A amostra o mostra.",

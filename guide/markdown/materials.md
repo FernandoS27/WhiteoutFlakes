@@ -50,6 +50,7 @@ Materials belong to a profile. A document that carries both the Reforged and the
 - ***View*.** *Shaded*, or one channel of the material alone: its colour, its normals, its roughness and so on.
 - ***Tiling*.** Repeat the texture across the sample. A clamped texture shows its edge here.
 - ***Animate*.** Play the model's current sequence on the sample.
+- ***Window*.** Show the sample in a window of its own, as large as you drag it. While the window is open, the panel leaves the sample to it.
 - ***UV set***, on each layer: which of the mesh's sets of UVs the layer reads.
 
 <a id="work"></a>

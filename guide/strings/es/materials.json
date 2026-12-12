@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, o un solo canal del material: su color, sus normales, su rugosidad y demás.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, en cada capa: cuál de los conjuntos UV de la malla lee la capa.",
 
   "w.1": "Elige un material en la lista. La muestra lo enseña.",

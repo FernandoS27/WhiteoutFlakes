@@ -72,8 +72,19 @@ public:
 
     /// The large preview, rebuilt whenever what it shows changed — every frame
     /// a slider is held, unless the budget said otherwise (§9.6). Invalid until
-    /// its first render.
+    /// its first render. One cell per document, so one caller a frame: a second
+    /// size would remake its target under the first caller's image.
     gfx::TextureHandle Large(const Request& request, int pixels);
+    /// The large preview for a box @p width by @p height. The sample keeps the
+    /// size a square's side gives it, and the long side shows more around it.
+    /// The target is rounded up past the box, which is its middle: drawn from
+    /// (u, v) to (1 - u, 1 - v), the image is the box's, pixel for pixel.
+    struct Framed {
+        gfx::TextureHandle texture = gfx::TextureHandle::Invalid;
+        f32 u = 0.0f;
+        f32 v = 0.0f;
+    };
+    Framed LargeBox(const Request& request, int width, int height);
     /// A row's still, rendered once per change and then drawn from its target.
     gfx::TextureHandle Thumbnail(const Request& request, int pixels);
 
@@ -111,10 +122,10 @@ private:
     struct Cell;
 
     Cell* Find(renderer::SceneId documentScene, bool large, u32 slot);
-    Cell& Acquire(const Request& request, bool large, int pixels);
+    Cell& Acquire(const Request& request, bool large, int width, int height);
     void Rebuild(Cell& cell);
     void SetupScene(Cell& cell, const Request& request);
-    void EnsureTarget(Cell& cell, int pixels);
+    void EnsureTarget(Cell& cell, int width, int height);
     void Destroy(Cell& cell);
     void PlaceCamera(Cell& cell);
 

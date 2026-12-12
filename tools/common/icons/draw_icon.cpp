@@ -51,6 +51,23 @@ void DrawSeeThrough(ImDrawList* dl, Icon, ImVec2 centre, f32 size, ImU32 col) {
     dl->AddRect(lo, hi, Fade(col, 0.75f), 0.0f, ImDrawFlags_None, th);
 }
 
+void DrawPopOut(ImDrawList* dl, Icon, ImVec2 centre, f32 size, ImU32 col) {
+    // A floating panel's title-bar Float at a glyph's weight: a frame whose
+    // top-right corner is left open, and an arrow leaving through it.
+    const f32 th = Stroke(size);
+    const f32 r = size * kUnit;
+    const f32 top = centre.y - r * 0.45f;
+    const f32 right = centre.x + r * 0.45f;
+    dl->PathLineTo(ImVec2(centre.x - r * 0.1f, top));
+    dl->PathLineTo(ImVec2(centre.x - r, top));
+    dl->PathLineTo(ImVec2(centre.x - r, centre.y + r));
+    dl->PathLineTo(ImVec2(right, centre.y + r));
+    dl->PathLineTo(ImVec2(right, centre.y + r * 0.1f));
+    dl->PathStroke(col, ImDrawFlags_None, th);
+    Arrow(dl, ImVec2(centre.x - r * 0.2f, centre.y + r * 0.2f), ImVec2(centre.x + r, centre.y - r), th, th * 3.0f,
+          col);
+}
+
 struct IconRow {
     Icon icon;
     /// The enumerator as written: the `icons` capture's caption.
@@ -282,9 +299,10 @@ constexpr IconRow kIcons[] = {
     {Icon::Perspective, "Perspective", DrawNavigation},
     {Icon::Orthographic, "Orthographic", DrawNavigation},
     {Icon::Switch, "Switch", DrawTimelineTransport},
+    {Icon::PopOut, "PopOut", DrawPopOut},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::Switch) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::PopOut) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

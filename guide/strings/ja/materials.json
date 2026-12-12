@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}。</strong>{{UI:preview.view.shaded}}、またはマテリアルのチャンネル 1 つだけ。カラー、法線、ラフネスなどです。",
   "s.tiling": "<strong>{{UI:preview.tiling}}。</strong>{{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}。</strong>{{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}。</strong>{{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>。各レイヤーにあります。メッシュの UV セットのうち、レイヤーがどれを読むかです。",
 
   "w.1": "リストでマテリアルを選びます。サンプルに、そのマテリアルが表示されます。",

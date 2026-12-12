@@ -28,6 +28,7 @@
   "s.view": "<strong>{{UI:preview.view}}.</strong> {{UI:preview.view.shaded}}, ou un seul canal du matériau : sa couleur, ses normales, sa rugosité et ainsi de suite.",
   "s.tiling": "<strong>{{UI:preview.tiling}}.</strong> {{UIT:preview.tiling.tip}}",
   "s.animate": "<strong>{{UI:preview.animate}}.</strong> {{UIT:preview.animate.tip}}",
+  "s.window": "<strong>{{UI:preview.window}}.</strong> {{UIT:preview.window.tip}}",
   "s.uvset": "<strong>{{UI:mat.field.uv_set}}</strong>, sur chaque couche : lequel des jeux UV du maillage la couche lit.",
 
   "w.1": "Choisissez un matériau dans la liste. L'échantillon le montre.",
