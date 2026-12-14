@@ -89,8 +89,9 @@ added to its target's source list** or it silently won't compile/link.
   pt-br ru zh zh-hant ja ko`), **UTF-8 without BOM**, `key=value` per line.
 - `i18n::tr("key")` resolves active → English → key. **Every new user-facing
   UI string needs its key added to all 11 catalogs**, keeping key-parity (each
-  file has the same key set). The fonts (`resources/fonts/NotoSans{SC,KR}`)
-  pre-bake CJK/Hangul ranges into the ImGui atlas.
+  file has the same key set). The fonts (`resources/fonts/`: Noto Sans SC and
+  KR, then Source Sans 3 and the Noto script fonts over whole blocks) pre-bake
+  into the ImGui atlas; `font_coverage_test` holds what they cover.
 - Passing a translated string straight into a printf-style ImGui call
   (`ImGui::Text(i18n::tr(...))`) is a bug — a `%` in a translation is read as a
   format spec. Use `ImGui::TextUnformatted(...)` or `"%s", i18n::tr(...)`.

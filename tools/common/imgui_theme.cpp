@@ -7,6 +7,9 @@
 #include <imgui.h>
 
 #include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -217,7 +220,83 @@ std::array<unsigned char, 3> MenuBarBgRgb() {
 
 namespace {
 float s_dpiScale = 1.0f;
+
+// A font file read whole into ImGui's heap, so AddFontFromMemoryTTF can take
+// it over (the atlas frees it) and its hhea can be read first.
+struct FontFile {
+    void* data = nullptr;
+    int size = 0;
+};
+
+FontFile ReadFontFile(const std::filesystem::path& path) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f)
+        return {};
+    const std::streamoff size = f.tellg();
+    if (size < 12 || size > INT32_MAX)
+        return {};
+    FontFile out;
+    out.size = static_cast<int>(size);
+    out.data = IM_ALLOC(static_cast<size_t>(size));
+    f.seekg(0);
+    if (!f.read(static_cast<char*>(out.data), size)) {
+        IM_FREE(out.data);
+        return {};
+    }
+    return out;
 }
+
+// hhea ascender minus descender, in font units, 0 when the table is missing.
+// stb_truetype sizes a font so that this span is SizePixels high
+// (stbtt_ScaleForPixelHeight), so two fonts given one size share an em only
+// when their spans match: the merged fonts are sized through it.
+float HheaSpan(const FontFile& font) {
+    const auto* p = static_cast<const unsigned char*>(font.data);
+    const auto u16 = [p](size_t at) { return static_cast<unsigned>(p[at] << 8 | p[at + 1]); };
+    const size_t tables = u16(4);
+    for (size_t i = 0; i < tables && 12 + i * 16 + 16 <= static_cast<size_t>(font.size); ++i) {
+        const size_t rec = 12 + i * 16;
+        if (std::memcmp(p + rec, "hhea", 4) != 0)
+            continue;
+        const size_t at = static_cast<size_t>(p[rec + 8]) << 24 | p[rec + 9] << 16 | p[rec + 10] << 8 | p[rec + 11];
+        if (at + 8 > static_cast<size_t>(font.size))
+            return 0.0f;
+        const auto ascent = static_cast<int16_t>(u16(at + 4));
+        const auto descent = static_cast<int16_t>(u16(at + 6));
+        return static_cast<float>(ascent - descent);
+    }
+    return 0.0f;
+}
+
+// The fonts merged after SC and KR, each over whole Unicode blocks, so a pack's
+// letters and the user's own text (file names, node names) draw in them
+// whatever the catalogs hold. SC and KR come first and keep every glyph they
+// have; these fill only what those two lack. `emScale` is the font's em
+// against SC's: Source Sans 3 is the Latin SC's own Latin is drawn from,
+// scaled by 1.11 there (x-height 543 against 489).
+struct MergedFont {
+    const char* file;
+    float emScale;
+    const ImWchar* ranges;
+};
+const ImWchar kLatinGreekCyrillic[] = {0x0100, 0x024F, 0x0300, 0x036F, 0x0370, 0x03FF,
+                                       0x0400, 0x052F, 0x1E00, 0x1EFF, 0};
+const ImWchar kArmenian[] = {0x0530, 0x058F, 0};
+const ImWchar kGeorgian[] = {0x10A0, 0x10FF, 0};
+const ImWchar kThai[] = {0x0E00, 0x0E7F, 0};
+const ImWchar kDevanagari[] = {0x0900, 0x097F, 0};
+const ImWchar kArabic[] = {0x0600, 0x06FF, 0};
+const ImWchar kHebrew[] = {0x0590, 0x05FF, 0};
+const MergedFont kMergedFonts[] = {
+    {"SourceSans3-Medium.ttf", 1.11f, kLatinGreekCyrillic},
+    {"NotoSansArmenian-Medium.ttf", 1.0f, kArmenian},
+    {"NotoSansGeorgian-Medium.ttf", 1.0f, kGeorgian},
+    {"NotoSansThai-Medium.ttf", 1.0f, kThai},
+    {"NotoSansDevanagari-Medium.ttf", 1.0f, kDevanagari},
+    {"NotoSansArabicUI-Medium.ttf", 1.0f, kArabic},
+    {"NotoSansHebrew-Medium.ttf", 1.0f, kHebrew},
+};
+} // namespace
 
 float ImGuiDpiScale() {
     return s_dpiScale;
@@ -251,27 +330,26 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
     const float basePx = 15.0f * scale;
 
     // Prefer the bundled Noto Sans fonts — one family covering Latin (+accents),
-    // Cyrillic, Greek, kana and Han (SC), with the KR cut merged for Hangul —
-    // so every UI language renders. The renderer bakes a single static atlas
-    // (no on-demand glyph loading), so the CJK ranges must be pre-baked; the
-    // glyph-range array must outlive the atlas, hence the file-static storage.
+    // Cyrillic, Greek, kana and Han (SC), with the KR cut merged for Hangul and
+    // kMergedFonts for the other scripts — so every UI language renders. The
+    // renderer bakes a single static atlas (no on-demand glyph loading), so the
+    // CJK ranges must be pre-baked; the glyph-range arrays must outlive the
+    // atlas, hence the static storage.
     bool loaded = false;
     if (!fontsDir.empty()) {
         namespace fs = std::filesystem;
         const fs::path dir = io::FsPathFromUtf8(fontsDir);
         std::error_code ec;
-        const fs::path sc = dir / "NotoSansSC-Medium.ttf";
-        if (fs::exists(sc, ec)) {
+        const FontFile sc = ReadFontFile(dir / "NotoSansSC-Medium.ttf");
+        if (sc.data) {
             static ImVector<ImWchar> s_baseRanges;
             ImFontGlyphRangesBuilder b;
             b.AddRanges(io.Fonts->GetGlyphRangesDefault());
             b.AddRanges(io.Fonts->GetGlyphRangesCyrillic());
             b.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
             b.AddRanges(io.Fonts->GetGlyphRangesJapanese());
-            // Latin Extended-A/B + Additional (accented letters for
-            // pt/fr/de/es/it beyond the default range).
-            static const ImWchar kLatinExt[] = {0x0100, 0x024F, 0x1E00, 0x1EFF, 0};
-            b.AddRanges(kLatinExt);
+            // The Latin, Greek and Cyrillic blocks come whole with Source Sans 3
+            // below: SC still draws every one of their glyphs it has.
 
             // The ranges above are a common-case baseline; they miss glyphs a
             // catalog actually uses that fall outside them — most visibly
@@ -307,9 +385,10 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
 
             ImFontConfig cfg;
             cfg.RasterizerMultiply = 1.1f; // heavier stems read as bright on the dark theme
-            const std::string scStr = io::PathToUtf8(sc);
+            const float scSpan = HheaSpan(sc);
+            std::snprintf(cfg.Name, sizeof(cfg.Name), "%s", "NotoSansSC-Medium.ttf");
             ImFont* font =
-                io.Fonts->AddFontFromFileTTF(scStr.c_str(), basePx, &cfg, s_baseRanges.Data);
+                io.Fonts->AddFontFromMemoryTTF(sc.data, sc.size, basePx, &cfg, s_baseRanges.Data);
             loaded = font != nullptr;
             if (font)
                 font->CurrentRasterizerDensity = rasterDensity;
@@ -338,6 +417,22 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
                 io.Fonts->AddFontFromFileTTF(symbols, basePx, &mcfg, kMacKeys);
             }
 #endif
+            for (const MergedFont& m : kMergedFonts) {
+                if (!loaded || scSpan <= 0.0f)
+                    break;
+                const FontFile file = ReadFontFile(dir / m.file);
+                const float span = file.data ? HheaSpan(file) : 0.0f;
+                if (span <= 0.0f) {
+                    IM_FREE(file.data);
+                    continue;
+                }
+                ImFontConfig mcfg;
+                mcfg.MergeMode = true;
+                mcfg.RasterizerMultiply = 1.1f;
+                std::snprintf(mcfg.Name, sizeof(mcfg.Name), "%s", m.file);
+                io.Fonts->AddFontFromMemoryTTF(file.data, file.size, basePx * m.emScale * span / scSpan, &mcfg,
+                                               m.ranges);
+            }
         }
     }
 

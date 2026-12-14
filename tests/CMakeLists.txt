@@ -727,6 +727,24 @@ target_include_directories(interface_theme_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${EMBED_OUT_DIR}")
 add_dependencies(interface_theme_test WhiteoutFlakesEmbedded)
+# The fonts the viewer bakes, on the CPU: every alphabet a language pack can be
+# written in, the shipped catalogs drawn as before, and the atlas within
+# 8192 x 8192 up to 300 % (LANGUAGE_PACKS_PLAN.md P1). It writes
+# font_proof.png beside the tests. Its alphabets are UTF-8 literals, hence
+# /utf-8.
+wdx_add_test(font_coverage_test font_coverage_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_theme.cpp")
+target_include_directories(font_coverage_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${EMBED_OUT_DIR}")
+add_dependencies(font_coverage_test WhiteoutFlakesEmbedded)
+target_compile_definitions(font_coverage_test PRIVATE
+    WDX_FONTS_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/fonts"
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang"
+    WDX_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/tests")
+if(MSVC)
+    target_compile_options(font_coverage_test PRIVATE /utf-8)
+endif()
 # U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
 # 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)
