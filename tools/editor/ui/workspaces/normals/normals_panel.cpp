@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/normals/normals_panel.h"
 
 #include "app/viewer_app.h"
@@ -34,20 +35,7 @@ using form_kit::Id;
 /// A catalogue sentence with its numbers in: a translation is data, and only
 /// ever reaches ImGui as text.
 std::string Say(const char* key, u32 a, u32 b = 0) {
-    const std::string text = T(key);
-    const u32 numbers[] = {a, b};
-    std::string out;
-    u32 next = 0;
-    for (usize i = 0; i < text.size(); ++i) {
-        if (text[i] == '%' && i + 1 < text.size() && (text[i + 1] == 'd' || text[i + 1] == 'u')) {
-            out += std::to_string(next < 2 ? numbers[next] : 0u);
-            ++next;
-            ++i;
-        } else {
-            out += text[i];
-        }
-    }
-    return out;
+    return i18n::Formatted(key, a, b);
 }
 
 void TipOf(const char* key, Hotkey hotkey = Hotkey::Count) {
@@ -87,17 +75,14 @@ void NormalsPanel::Build() {
         // What it is, and what just happened.
         ImGui::TextUnformatted(Say("edit.normals.status.header", status.meshes, status.fileVertices).c_str());
         if (!overlay_.Notice().empty()) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(ui::ChromeInk(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)), "%s",
-                               overlay_.Notice().c_str());
-            ImGui::PopTextWrapPos();
+            ui::WrappedTextColored(
+                ui::ChromeInk(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)),
+                overlay_.Notice().c_str());
         }
         // A normal map is baked against the normals its mesh had; Clay hides
         // it, so the mismatch only shows outside this workspace.
         if (status.normalMaps && status.adopted != 0) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("%s", T("edit.normals.notice.normal_map"));
-            ImGui::PopTextWrapPos();
+            ui::WrappedTextDisabled(T("edit.normals.notice.normal_map"));
         }
         ImGui::Separator();
 
@@ -300,9 +285,7 @@ void NormalsPanel::Build() {
             if (ImGui::SliderFloat(Id("edit.normals.view.line_length").c_str(), &length, 0.5f, 20.0f, "%.1f%%"))
                 options.lineLength = length / 100.0f;
             if (overlay_.LinesCapped() && options.lines) {
-                ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextDisabled("%s", T("edit.normals.view.lines_capped"));
-                ImGui::PopTextWrapPos();
+                ui::WrappedTextDisabled(T("edit.normals.view.lines_capped"));
             }
         }
     }

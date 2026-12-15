@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <unordered_set>
@@ -24,6 +26,7 @@ constexpr std::array<std::string_view, 11> kShipped = {"en", "es", "de",      "f
 
 constexpr std::string_view kNameKey = "language.name";
 constexpr std::string_view kBaseKey = "language.base";
+constexpr std::string_view kDirectionKey = "language.direction";
 
 /// Convert backslash escape sequences in catalog values to real characters, so
 /// multi-line strings can live on a single INI line: `\n` -> newline,
@@ -185,6 +188,134 @@ std::size_t shippedRank(std::string_view code) {
     return static_cast<std::size_t>(std::find(kShipped.begin(), kShipped.end(), code) - kShipped.begin());
 }
 
+/// @p arg written with @p spec, a conversion of a value ("%5.2f", "%zu"), its
+/// length modifier made to fit the argument's kind.
+void appendArgument(std::string& out, std::string_view spec, const FormatArg& arg) {
+    const char kind = spec.back();
+    std::string head(spec.substr(0, spec.size() - 1));
+    while (!head.empty() && std::string_view("hlLzjt").find(head.back()) != std::string_view::npos)
+        head.pop_back();
+    if (head.find('*') != std::string::npos) {
+        assert(!"i18n::Format: a '*' width takes an argument of its own");
+        out += spec;
+        return;
+    }
+    using Kind = FormatArg::Kind;
+    const auto asSigned = [&arg]() -> long long {
+        assert(arg.kind != Kind::String && "i18n::Format: a string for a number");
+        return arg.kind == Kind::Signed     ? arg.i
+               : arg.kind == Kind::Unsigned ? static_cast<long long>(arg.u)
+               : arg.kind == Kind::Double   ? static_cast<long long>(arg.d)
+                                            : 0;
+    };
+    const auto asUnsigned = [&arg]() -> unsigned long long {
+        assert(arg.kind != Kind::String && "i18n::Format: a string for a number");
+        return arg.kind == Kind::Unsigned ? arg.u
+               : arg.kind == Kind::Signed ? static_cast<unsigned long long>(arg.i)
+               : arg.kind == Kind::Double ? static_cast<unsigned long long>(arg.d)
+                                          : 0;
+    };
+    const auto asDouble = [&arg]() -> double {
+        assert(arg.kind != Kind::String && "i18n::Format: a string for a number");
+        return arg.kind == Kind::Double     ? arg.d
+               : arg.kind == Kind::Signed   ? static_cast<double>(arg.i)
+               : arg.kind == Kind::Unsigned ? static_cast<double>(arg.u)
+                                            : 0.0;
+    };
+    // snprintf twice when the first buffer is short: a long file name, say.
+    const auto print = [&out](const std::string& format, auto value) {
+        char buffer[256];
+        const int n = std::snprintf(buffer, sizeof buffer, format.c_str(), value);
+        if (n < 0)
+            return;
+        if (static_cast<std::size_t>(n) < sizeof buffer) {
+            out.append(buffer, static_cast<std::size_t>(n));
+            return;
+        }
+        const std::size_t at = out.size();
+        out.resize(at + static_cast<std::size_t>(n) + 1);
+        std::snprintf(out.data() + at, static_cast<std::size_t>(n) + 1, format.c_str(), value);
+        out.resize(at + static_cast<std::size_t>(n));
+    };
+    switch (kind) {
+    case 'd':
+    case 'i':
+        print(head + "ll" + kind, asSigned());
+        return;
+    case 'u':
+    case 'o':
+    case 'x':
+    case 'X':
+        print(head + "ll" + kind, asUnsigned());
+        return;
+    case 'c':
+        print(head + kind, static_cast<int>(asSigned()));
+        return;
+    case 'e':
+    case 'E':
+    case 'f':
+    case 'F':
+    case 'g':
+    case 'G':
+    case 'a':
+    case 'A':
+        print(head + kind, asDouble());
+        return;
+    case 's':
+        assert(arg.kind == Kind::String && "i18n::Format: a number for a string");
+        print(head + kind, arg.kind == Kind::String && arg.s ? arg.s : "?");
+        return;
+    default:
+        assert(!"i18n::Format: a conversion it does not take");
+        out += spec;
+        return;
+    }
+}
+
+/// @p value with @p args in its conversions: the one @p order names at each
+/// conversion from the left, else the next.
+std::string formatValue(std::string_view value, std::span<const u8> order, std::span<const FormatArg> args) {
+    // Where each conversion that takes an argument stands, from the left.
+    struct Conversion {
+        std::size_t at;
+        std::size_t length;
+    };
+    std::vector<Conversion> conversions;
+    for (std::size_t at = value.find('%'); at != std::string_view::npos; at = value.find('%', at + 1)) {
+        const std::size_t n = ConversionLength(value, at);
+        if (n > 0 && value[at + n - 1] != '%')
+            conversions.push_back({at, n});
+        if (n > 0)
+            at += n - 1;
+    }
+    // More arguments than conversions are left over, as printf leaves them.
+    assert(conversions.size() <= args.size() && "i18n::Format: fewer arguments than the value takes");
+    assert((order.empty() || order.size() == conversions.size()) && "i18n::Format: an order of another value");
+    std::string out;
+    out.reserve(value.size() + 16 * args.size());
+    std::size_t from = 0;
+    std::size_t slot = 0;
+    for (std::size_t at = value.find('%'); at != std::string_view::npos; at = value.find('%', at + 1)) {
+        const std::size_t n = ConversionLength(value, at);
+        out.append(value.substr(from, at - from));
+        from = at + std::max<std::size_t>(n, 1);
+        if (n == 0 || value[at + n - 1] == '%') {
+            out += '%'; // "%%", or a '%' that starts none
+            at = from - 1;
+            continue;
+        }
+        // The slot's argument, written with that argument's own conversion:
+        // a reordered value holds English's conversions in order (tr()).
+        const std::size_t arg = slot < order.size() ? order[slot] : slot;
+        if (arg < args.size() && arg < conversions.size())
+            appendArgument(out, value.substr(conversions[arg].at, conversions[arg].length), args[arg]);
+        ++slot;
+        at = from - 1;
+    }
+    out.append(value.substr(from));
+    return out;
+}
+
 } // namespace
 
 std::string languageFromLocale(std::string_view locale, std::span<const LanguageEntry> installed,
@@ -241,6 +372,10 @@ void Localizer::readEnglish() {
     }
     english_ = englishRaw_;
     finish(english_);
+    multi_.clear();
+    for (const auto& [key, value] : englishRaw_)
+        if (value.find('%') != std::string::npos && ArgumentCount(value) >= 2)
+            multi_.insert(key);
 }
 
 void Localizer::discover() {
@@ -277,6 +412,10 @@ void Localizer::discover() {
                     e.base = line.value;
                     continue;
                 }
+                if (pack && line.key == kDirectionKey) {
+                    e.direction = line.value;
+                    continue;
+                }
                 const auto english = englishRaw_.find(line.key);
                 if (english == englishRaw_.end())
                     continue;
@@ -307,9 +446,19 @@ void Localizer::discover() {
               });
     // A base is another installed language, one level deep. Not English, which
     // every language falls back on already.
-    for (LanguageEntry& e : languages_)
+    for (LanguageEntry& e : languages_) {
         if (!e.base.empty() && (e.base == e.code || e.base == "en" || !find(e.base)))
             e.base.clear();
+        place(e);
+    }
+}
+
+void Localizer::place(LanguageEntry& e) const {
+    // The pack's word, else the name's first strong letter. The shipped
+    // catalogs are all left to right.
+    e.rtl = e.direction == "rtl" || (e.direction != "ltr" && shaping_.rtl && shaping_.rtl(e.name));
+    // Drawn in its own direction, whatever the active language is (D17).
+    e.shown = shaping_.shape ? shaping_.shape(e.name, e.rtl).text : e.name;
 }
 
 const LanguageEntry* Localizer::find(std::string_view code) const {
@@ -354,7 +503,10 @@ void Localizer::rescan() {
 void Localizer::setLanguage(std::string_view code) {
     const LanguageEntry* entry = find(code);
     current_ = entry ? entry->code : "en";
+    rtl_ = entry && entry->rtl;
     active_.clear();
+    written_.clear();
+    order_.clear();
     // The base's values, then the bundled catalog's, then the pack's: each
     // layer's keys win over the one before.
     if (entry && (entry->code != "en" || entry->pack)) {
@@ -362,14 +514,36 @@ void Localizer::setLanguage(std::string_view code) {
             layer(active_, *base);
         layer(active_, *entry);
         finish(active_);
+        if (shaping_.shape)
+            for (auto& [key, value] : active_) {
+                ShapedValue shaped = shaping_.shape(value, rtl_);
+                if (!shaped.order.empty())
+                    order_.emplace(key, std::move(shaped.order));
+                if (shaped.text != value) {
+                    written_.emplace(key, std::move(value));
+                    value = std::move(shaped.text);
+                }
+            }
     }
     ++generation_;
+}
+
+void Localizer::setShaping(Shaping shaping) {
+    shaping_ = shaping;
+    for (LanguageEntry& e : languages_)
+        place(e);
+    const std::string wanted = current_;
+    setLanguage(wanted);
+}
+
+std::string Localizer::unshape(std::string_view text) const {
+    return shaping_.unshape ? shaping_.unshape(text, rtl_) : std::string(text);
 }
 
 std::string Localizer::shownText() const {
     std::string text;
     for (const LanguageEntry& entry : languages_)
-        text.append(entry.name).push_back('\n');
+        text.append(entry.shown).push_back('\n');
     for (const auto& [key, value] : active_)
         text.append(value).push_back('\n');
     return text;
@@ -433,7 +607,9 @@ std::string Localizer::translationTemplate() const {
                        "# it in the Languages folder and choose Language > Reload Languages.\n"
                        "# A line under \"# untranslated\" still holds English's text: translate\n"
                        "# it, then delete the mark, which keeps it out of the pack's percentage.\n"
-                       "# \"language.base\" names a language to fill the gaps before English.\n");
+                       "# \"language.base\" names a language to fill the gaps before English.\n"
+                       "# \"language.direction\" is rtl or ltr; left out, the name's first letter\n"
+                       "# decides.\n");
             continue;
         }
         const auto parsed = ParseLine(line);
@@ -447,8 +623,14 @@ std::string Localizer::translationTemplate() const {
             if (!name)
                 name = value(bundled, kNameKey);
             const std::string* base = value(pack, kBaseKey);
+            const std::string* direction = value(pack, kDirectionKey);
             out.append(kNameKey).append("=").append(name ? *name : "").push_back('\n');
             out.append(base ? "" : "# ").append(kBaseKey).append("=").append(base ? *base : "").push_back('\n');
+            out.append(direction ? "" : "# ")
+                .append(kDirectionKey)
+                .append("=")
+                .append(direction ? *direction : "rtl")
+                .push_back('\n');
             continue;
         }
         // The pack's value as written, a broken one too, so it can be mended;
@@ -472,11 +654,34 @@ std::string Localizer::translationTemplate() const {
 const char* Localizer::tr(const char* key) const {
     const std::string_view k{key};
     if (!active_.empty())
-        if (auto it = active_.find(k); it != active_.end())
+        if (auto it = active_.find(k); it != active_.end()) {
+            // Its arguments may be drawn in other places than snprintf fills.
+            assert(!(rtl_ && multi_.contains(k)) && "a value with two or more conversions goes through i18n::Format");
             return it->second.c_str();
+        }
     if (auto it = english_.find(k); it != english_.end())
         return it->second.c_str();
     return key; // Fallback: show the key itself (keys are string literals).
+}
+
+std::string Localizer::format(const char* key, std::span<const FormatArg> args, bool logical) const {
+    const std::string_view k{key};
+    std::string_view value = k;
+    std::span<const u8> order;
+    if (const auto it = active_.find(k); it != active_.end()) {
+        value = it->second;
+        if (logical) {
+            if (const auto as = written_.find(k); as != written_.end())
+                value = as->second;
+        } else if (const auto in = order_.find(k); in != order_.end()) {
+            order = in->second;
+        }
+    } else if (const auto en = english_.find(k); en != english_.end()) {
+        value = en->second;
+    } else {
+        return std::string(k); // as tr() gives a key no catalog holds
+    }
+    return formatValue(value, order, args);
 }
 
 const char* Localizer::english(const char* key) const {

@@ -5,6 +5,7 @@
 #include "features/sc2_animation_files.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -33,7 +34,7 @@ void AnimationWindow::Build() {
     // ---- Global loops ----
     const auto globals = playback.GlobalLoops();
     if (!globals.empty() && ImGui::CollapsingHeader(i18n::tr("anim.globals"), ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::TextWrapped("%s", i18n::tr("anim.globals.help"));
+        ui::WrappedText(i18n::tr("anim.globals.help"));
         for (const auto& g : globals) {
             bool on = g.enabled;
             ImGui::PushID(g.sequence);
@@ -56,7 +57,7 @@ void AnimationWindow::Build() {
 
     // ---- Tracks ----
     if (ImGui::CollapsingHeader(i18n::tr("anim.tracks"), ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::TextWrapped("%s", i18n::tr("anim.tracks.help"));
+        ui::WrappedText(i18n::tr("anim.tracks.help"));
         const auto& tracks = playback.Tracks();
         // Only a model with key bones gets the column: WoW's per-bone plays.
         const auto keyBones = playback.KeyBones();
@@ -194,7 +195,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index,
         ImGui::SetNextItemWidth(-FLT_MIN);
         const auto label = [](const PlaybackController::KeyBone& k) {
             char buf[96];
-            std::snprintf(buf, sizeof(buf), i18n::tr("anim.track.bone.key"), k.keyId, k.bone);
+            i18n::Format(buf, sizeof(buf), "anim.track.bone.key", k.keyId, k.bone);
             return std::string(buf);
         };
         std::string bonePreview = i18n::tr("anim.track.bone.whole");

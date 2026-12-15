@@ -1055,13 +1055,11 @@ PopupAnchor RibbonIconAnchor() {
 }
 
 void TooltipText(const char* text) {
-    // Light blue: apart from the prose, and from the disabled grey a refusal wears.
-    constexpr ImU32 kKeysColour = IM_COL32(125, 195, 255, 255);
     for (const char* line = text; line;) {
         const char* end = std::strchr(line, '\n');
         const bool keys = *line == kTooltipKeysMark;
         if (keys)
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kKeysColour));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kTooltipKeysColour));
         ImGui::TextUnformatted(line + (keys ? 1 : 0), end);
         if (keys)
             ImGui::PopStyleColor();

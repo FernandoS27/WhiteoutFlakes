@@ -232,8 +232,8 @@ void MaterialPanel::BuildTexturePane(edit::EditSession& session, u32 texture) {
     if (image.ok) {
         DrawFitted(dl, image.texture, image.width, image.height, a, b);
         char info[160];
-        std::snprintf(info, sizeof(info), T("tex.preview.info"), image.width, image.height,
-                      image.format.c_str(), image.mips);
+        i18n::Format(info, sizeof(info), "tex.preview.info", image.width, image.height,
+                     image.format.c_str(), image.mips);
         ImGui::TextDisabled("%s, %s", info, T(image.hasAlpha ? "tex.preview.alpha" : "tex.preview.no_alpha"));
     } else if (!image.error.empty()) {
         // Missing here is missing on the model: it draws the placeholder.

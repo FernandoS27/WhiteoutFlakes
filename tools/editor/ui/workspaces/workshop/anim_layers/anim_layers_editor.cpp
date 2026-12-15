@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/anim_layers/anim_layers_editor.h"
 
 #include "app/viewer_app.h"
@@ -577,7 +578,7 @@ void AnimLayersEditor::BuildBake(edit::EditSession& session) {
     ImGui::EndDisabled();
     Tip(refusal ? refusal : "layers.bake.tip");
     if (!ws.layersStatus.empty())
-        ImGui::TextWrapped("%s", ws.layersStatus.c_str());
+        ui::WrappedText(ws.layersStatus.c_str());
 }
 
 } // namespace whiteout::flakes

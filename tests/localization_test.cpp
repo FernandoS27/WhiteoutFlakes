@@ -13,6 +13,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,7 +33,7 @@ namespace {
 std::vector<LanguageEntry> Installed(std::initializer_list<const char*> codes) {
     std::vector<LanguageEntry> out;
     for (const char* code : codes)
-        out.push_back(LanguageEntry{code, code, true});
+        out.push_back(LanguageEntry{.code = code, .name = code, .shipped = true});
     return out;
 }
 
@@ -49,8 +50,9 @@ void Write(const fs::path& file, std::string_view text) {
 }
 
 /// A shipped folder and a packs folder under the temp directory, removed after.
+/// Each its own: ctest runs the cases side by side, a process each.
 struct Folders {
-    fs::path root = fs::temp_directory_path() / "wdx_localization_test";
+    fs::path root = fs::temp_directory_path() / ("wdx_localization_test_" + std::to_string(std::random_device{}()));
     fs::path shipped = root / "lang";
     fs::path packs = root / "languages";
 
@@ -79,6 +81,7 @@ struct Folders {
                                   "only.es=Solo el español\n");
     }
     ~Folders() {
+        Localizer::instance().setShaping({});
         Localizer::instance().load({});
         std::error_code ec;
         fs::remove_all(root, ec);
@@ -418,10 +421,14 @@ TEST_CASE("A template made from a pack marks exactly what it lacks", "[i18n]") {
 TEST_CASE("The sample packs keep every rule", "[i18n]") {
     Localizer::instance().load(WDX_LANG_DIR, WDX_TEST_LANG_DIR, "pl");
     const std::vector<std::string> codes = Codes();
-    REQUIRE(codes.size() == 13);
+    REQUIRE(codes.size() == 17);
     CHECK(codes[11] == "pl");
     CHECK(codes[12] == "uk");
-    for (const char* code : {"pl", "uk"}) {
+    CHECK(codes[13] == "he");
+    CHECK(codes[14] == "ar");
+    CHECK(codes[15] == "hi");
+    CHECK(codes[16] == "th");
+    for (const char* code : {"pl", "uk", "hi", "th", "ar", "he"}) {
         INFO(code);
         REQUIRE(Find(code));
         CHECK(Find(code)->dropped == 0);
@@ -431,4 +438,124 @@ TEST_CASE("The sample packs keep every rule", "[i18n]") {
     CHECK(std::string(tr("menu.file")) == "Plik");
     CHECK(std::string(tr("menu.view.grid")) == "Grid");
     Localizer::instance().load({});
+}
+
+namespace {
+
+// Stand-ins for text_shaping's hooks: a 'u' is drawn as a '#'. A
+// right-to-left value has its words read from the right, and then holds
+// English's conversions in order from the left, as text_shaping writes it.
+std::string Swap(std::string_view text, char from, char to) {
+    std::string out(text);
+    for (char& c : out)
+        if (c == from)
+            c = to;
+    return out;
+}
+ShapedValue FakeShape(std::string_view value, bool rtl) {
+    ShapedValue out{Swap(value, 'u', '#'), {}};
+    if (!rtl)
+        return out;
+    std::vector<std::string> words;
+    for (std::size_t at = 0; at <= out.text.size();) {
+        const std::size_t space = std::min(out.text.find(' ', at), out.text.size());
+        words.emplace_back(out.text.substr(at, space - at));
+        at = space + 1;
+    }
+    std::vector<std::string> conversions;
+    for (const std::string& word : words)
+        if (word.starts_with('%'))
+            conversions.push_back(word);
+    out.text.clear();
+    std::size_t slot = 0;
+    for (auto w = words.rbegin(); w != words.rend(); ++w) {
+        out.text += out.text.empty() ? "" : " ";
+        if (w->starts_with('%')) {
+            out.text += conversions[slot++];
+            out.order.push_back(static_cast<whiteout::flakes::u8>(conversions.size() - slot));
+        } else {
+            out.text += *w;
+        }
+    }
+    if (out.order.size() < 2)
+        out.order.clear();
+    return out;
+}
+std::string FakeUnshape(std::string_view text, bool) {
+    return Swap(text, '#', 'u');
+}
+/// Hebrew's letters, U+05D0 to U+05EA, are led by 0xD7 in UTF-8.
+bool FakeRtl(std::string_view name) {
+    return name.starts_with('\xD7');
+}
+
+} // namespace
+
+TEST_CASE("Shaping draws the active values and the names, and Unshape gives them back", "[i18n]") {
+    const Folders folders;
+    Write(folders.packs / "pl.ini", "language.name=Polskiu\napp.cancel=Anuluj\n");
+    folders.Load("pl");
+    CHECK(std::string(tr("app.cancel")) == "Anuluj");
+    CHECK(Unshape(tr("app.cancel")) == "Anuluj");
+    // The language loaded before the hooks is shaped as they are set.
+    Localizer::instance().setShaping({&FakeShape, &FakeUnshape, &FakeRtl});
+    CHECK(std::string(tr("app.cancel")) == "An#l#j");
+    CHECK(Find("pl")->name == "Polskiu");
+    CHECK(Find("pl")->shown == "Polski#");
+    CHECK(Unshape(tr("app.cancel")) == "Anuluj");
+    // English's fallback is drawn as written.
+    CHECK(std::string(tr("plain")) == "Plain");
+    Localizer::instance().setLanguage("de");
+    CHECK(Find("de")->shown == "De#tsch");
+    CHECK(std::string(tr("app.close")) == "Schließen");
+    Localizer::instance().setShaping({});
+    CHECK(Find("pl")->shown == "Polskiu");
+}
+
+TEST_CASE("A right-to-left pack is drawn reordered, and Format puts each argument in its slot", "[i18n]") {
+    const Folders folders;
+    // Right to left by its word, by its name's first letter, and not by its word.
+    Write(folders.packs / "xx.ini", "language.name=Fake Pack\nlanguage.direction=rtl\n"
+                                    "count=%d files in %s\ncount.of=%d of %s\n");
+    Write(folders.packs / "he.ini", "language.name=\xD7\xA2\xD7\x91\xD7\xA8\xD7\x99\xD7\xAA\n");
+    Write(folders.packs / "yi.ini", "language.name=\xD7\x99\xD7\x99\xD7\x93\xD7\x99\xD7\xA9\nlanguage.direction=ltr\n");
+    folders.Load("en");
+    Localizer::instance().setShaping({&FakeShape, &FakeUnshape, &FakeRtl});
+    CHECK(Find("xx")->direction == "rtl");
+    CHECK(Find("xx")->rtl);
+    CHECK(Find("he")->rtl);
+    CHECK_FALSE(Find("yi")->rtl);
+    CHECK_FALSE(Find("en")->rtl);
+    // A name is drawn in its own direction, whatever the active language.
+    CHECK(Find("xx")->shown == "Pack Fake");
+    CHECK_FALSE(Localizer::instance().rtl());
+
+    // Left to right: Format is snprintf, each argument its own kind.
+    char line[64];
+    CHECK(Format(line, sizeof line, "count", 3, "x") == 12);
+    CHECK(std::string(line) == "3 files in x");
+    CHECK(Formatted("count.of", std::size_t{7}, std::string("all")) == "7 of all");
+    CHECK(Formatted("count.of", -2, "all") == "-2 of all");
+    // Cut as snprintf cuts, with the whole length returned.
+    char small[6];
+    CHECK(Format(small, sizeof small, "count", 3, "x") == 12);
+    CHECK(std::string(small) == "3 fil");
+
+    Localizer::instance().setLanguage("xx");
+    CHECK(Localizer::instance().rtl());
+    // The arguments in the slots they are drawn in; as written for the OS.
+    CHECK(Formatted("count", 3, "x") == "x in files 3");
+    CHECK(Formatted("count.of", 3, "all") == "all of 3");
+    CHECK(FormattedLogical("count", 3, "x") == "3 files in x");
+#ifdef NDEBUG
+    // snprintf over tr() reads the right types, if not into the right places.
+    CHECK(std::string(tr("count")) == "%d in files %s");
+#endif
+    // English's value is drawn as written, in order.
+    CHECK(Formatted("app.cancel") == "Cancel");
+
+    // The template keeps a pack's direction, and offers it to a new one.
+    CHECK(Localizer::instance().translationTemplate().find("\nlanguage.direction=rtl\n") != std::string::npos);
+    Localizer::instance().setLanguage("en");
+    CHECK(Localizer::instance().translationTemplate().find("\n# language.direction=rtl\n") != std::string::npos);
 }

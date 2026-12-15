@@ -88,34 +88,50 @@ bool ValidUtf8(std::string_view bytes) {
     return true;
 }
 
-std::vector<std::string> Conversions(std::string_view value) {
+std::size_t ConversionLength(std::string_view value, std::size_t i) {
     constexpr std::string_view kFlags = "-+ #0";
     constexpr std::string_view kLengths = "hlLzjt";
     constexpr std::string_view kKinds = "diouxXeEfFgGaAcspn%";
+    std::size_t at = i + 1;
+    while (at < value.size() && kFlags.find(value[at]) != std::string_view::npos)
+        ++at;
+    while (at < value.size() && (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
+        ++at;
+    if (at < value.size() && value[at] == '.') {
+        ++at;
+        while (at < value.size() && (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
+            ++at;
+    }
+    while (at < value.size() && kLengths.find(value[at]) != std::string_view::npos)
+        ++at;
+    return at < value.size() && kKinds.find(value[at]) != std::string_view::npos ? at - i + 1 : 0;
+}
+
+std::vector<std::string> Conversions(std::string_view value) {
     std::vector<std::string> out;
     for (std::size_t i = 0; i < value.size(); ++i) {
         if (value[i] != '%')
             continue;
-        std::size_t at = i + 1;
-        while (at < value.size() && kFlags.find(value[at]) != std::string_view::npos)
-            ++at;
-        while (at < value.size() && (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
-            ++at;
-        if (at < value.size() && value[at] == '.') {
-            ++at;
-            while (at < value.size() && (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
-                ++at;
-        }
-        while (at < value.size() && kLengths.find(value[at]) != std::string_view::npos)
-            ++at;
-        if (at < value.size() && kKinds.find(value[at]) != std::string_view::npos) {
-            out.emplace_back(value.substr(i, at - i + 1));
-            i = at;
+        if (const std::size_t n = ConversionLength(value, i)) {
+            out.emplace_back(value.substr(i, n));
+            i += n - 1;
         } else {
             out.emplace_back("%?");
         }
     }
     return out;
+}
+
+std::size_t ArgumentCount(std::string_view value) {
+    std::size_t count = 0;
+    for (std::size_t i = value.find('%'); i != std::string_view::npos; i = value.find('%', i + 1)) {
+        const std::size_t n = ConversionLength(value, i);
+        if (n > 0 && value[i + n - 1] != '%')
+            ++count;
+        if (n > 0)
+            i += n - 1;
+    }
+    return count;
 }
 
 std::string_view ImGuiId(std::string_view value) {

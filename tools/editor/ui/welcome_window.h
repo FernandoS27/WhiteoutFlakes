@@ -80,6 +80,8 @@ private:
     mouse::Hand hand_ = mouse::Hand::Right;
     /// Custom was the hand in use when the wizard opened: its card is shown.
     bool hadCustom_ = false;
+    /// Where the page's words wrap, a window-local x (BuildPage).
+    f32 wrap_ = 0.0f;
     /// The code of a language clicked, worn at the top of the next frame: the
     /// catalog's strings are not swapped under the frame that is using them.
     std::string wantLanguage_;

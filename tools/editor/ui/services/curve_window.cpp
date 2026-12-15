@@ -125,8 +125,8 @@ bool CurveWindow::Build(edit::EditSession& session) {
         for (const edit::TrackRow& row : rows_)
             names += (names.empty() ? "" : ", ") + track_ui::TrackName(row);
         char line[256];
-        std::snprintf(line, sizeof(line), T("curves.track_title"), names.c_str(),
-                      track_ui::OwnerName(session, rows_.front().target).c_str());
+        i18n::Format(line, sizeof(line), "curves.track_title", names.c_str(),
+                     track_ui::OwnerName(session, rows_.front().target).c_str());
         title = std::string(line) + "###curvetrack" + std::to_string(serial_);
     }
     if (place_) {

@@ -112,8 +112,8 @@ bool NodeFamilyChips(const char* id, u32& families, std::span<const u32> counts)
         }
         if (hovered) {
             char tip[256];
-            std::snprintf(tip, sizeof(tip), i18n::tr("edit.nodefilter.chip.tip"), i18n::tr(edit::NodeFamilyKey(family)),
-                          static_cast<unsigned>(counts[f]));
+            i18n::Format(tip, sizeof(tip), "edit.nodefilter.chip.tip", i18n::tr(edit::NodeFamilyKey(family)),
+                         static_cast<unsigned>(counts[f]));
             ImGui::SetTooltip("%s", tip);
         }
         ImGui::PopID();

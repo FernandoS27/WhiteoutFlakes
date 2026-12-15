@@ -1,7 +1,9 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/workspaces/uv/uv_overlay.h"
 
 #include "app/viewer_app.h"
+#include "catalog_rules.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/drawn_file.h"
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string_view>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -334,35 +337,25 @@ bool UvOverlay::Run(const std::function<edit::UvRefusal(const edit::ElementScope
     noticeGeneration_ = session->Generation();
     if (!said.Refused())
         return true;
-    // The sentence's placeholders filled in order -- the numbers, then the
-    // name -- by hand: a translation is data, never a format string, and a
-    // `%s` read as a number is a crash.
-    const std::string text = i18n::tr(said.key);
+    // The sentence's arguments in the order English takes them -- the
+    // numbers in turn, the name at each `%s` -- which every catalog keeps.
+    const std::string_view english = i18n::English(said.key);
     const u32 numbers[] = {said.count, said.other};
     u32 next = 0;
-    for (usize i = 0; i < text.size(); ++i) {
-        if (text[i] == '%' && i + 1 < text.size()) {
-            const char spec = text[i + 1];
-            if (spec == 'd' || spec == 'u') {
-                notice_ += std::to_string(next < 2 ? numbers[next] : 0u);
-                ++next;
-                ++i;
-                continue;
-            }
-            if (spec == 's') {
-                notice_ += said.name;
-                ++i;
-                continue;
-            }
-            if (spec == '%') {
-                notice_ += '%';
-                ++i;
-                continue;
-            }
-        }
-        notice_ += text[i];
+    std::vector<i18n::FormatArg> args;
+    for (usize at = english.find('%'); at != std::string_view::npos;
+         at = english.find('%', at + 1)) {
+        const usize n = i18n::ConversionLength(english, at);
+        if (n == 0)
+            continue;
+        const char kind = english[at + n - 1];
+        if (kind == 's')
+            args.emplace_back(said.name.c_str());
+        else if (kind != '%')
+            args.emplace_back(next < 2 ? numbers[next++] : 0u);
+        at += n - 1;
     }
-    notice_ = hotkeys::Expand(notice_.c_str());
+    notice_ = hotkeys::Expand(i18n::FormatArgs(said.key, args).c_str());
     next_ = said.next;
     return false;
 }
@@ -514,9 +507,7 @@ void UvOverlay::RunNext() {
 void UvOverlay::DrawNoticeRow() {
     if (notice_.empty())
         return;
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", notice_.c_str());
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), notice_.c_str());
     if (next_.Has()) {
         if (ImGui::SmallButton(NextLabel().c_str()))
             RunNext();
@@ -1066,21 +1057,20 @@ void UvOverlay::StatusRow(edit::EditSession& session, f32 wrap, const char* gizm
         kind = gizmoKind;
         hint = gizmoHint;
     }
-    if (wrap > 0.0f)
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
-    ImGui::TextUnformatted(kind);
+    // At wrap pixels from here, or not wrapped.
+    const f32 wrapX = wrap > 0.0f ? ImGui::GetCursorPosX() + wrap : -1.0f;
+    ui::WrappedText(kind, wrapX);
     ImGui::SameLine();
-    ImGui::TextDisabled("%s", hotkeys::Expand(hint).c_str());
+    ui::WrappedTextDisabled(hotkeys::Expand(hint).c_str(), wrapX);
     if (!notice_.empty()) {
-        ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", notice_.c_str());
+        ui::WrappedTextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), notice_.c_str(),
+                               wrapX);
         if (next_.Has()) {
             ImGui::SameLine();
             if (ImGui::SmallButton(NextLabel().c_str()))
                 RunNext();
         }
     }
-    if (wrap > 0.0f)
-        ImGui::PopTextWrapPos();
 }
 
 } // namespace whiteout::flakes

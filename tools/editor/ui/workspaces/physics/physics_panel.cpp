@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_panel.h"
 
 #include "app/viewer_app.h"
@@ -210,11 +211,12 @@ void PhysicsPanel::BuildClipCloths(edit::EditSession& session) {
         } else {
             const f32 share = run->clothSize[at] > 0.0f ? run->clothFit[at] / run->clothSize[at] : 0.0f;
             char text[160];
-            std::snprintf(text, sizeof(text), T("physics.clip.cloth.predict"), static_cast<double>(run->clothFit[at]),
-                          static_cast<double>(share * 100.0f));
+            i18n::Format(text, sizeof(text), "physics.clip.cloth.predict",
+                         static_cast<double>(run->clothFit[at]),
+                         static_cast<double>(share * 100.0f));
             if (share <= 0.02f) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", text);
+                ui::WrappedText(text);
                 ImGui::PopStyleColor();
                 ImGui::PopID();
                 continue;
@@ -372,28 +374,31 @@ void PhysicsPanel::BuildClipBake(const ClipTabFrame& tab) {
     const bool ours = last.session == session.Serial();
     if (ours && last.refused != nullptr) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ErrorInk());
-        ImGui::TextWrapped("%s %s", T(last.refused), last.error.c_str());
+        char said[512];
+        std::snprintf(said, sizeof said, "%s %s", T(last.refused), last.error.c_str());
+        ui::WrappedText(said);
         ImGui::PopStyleColor();
     } else if (ours && last.clips > 0) {
         // Wrapped: a longer catalog's line runs past the panel.
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         char text[192];
-        std::snprintf(text, sizeof(text), T("physics.bake.done"), last.clips, last.nodes, last.keys,
-                      static_cast<double>(last.maxError));
-        ImGui::TextWrapped("%s", text);
+        i18n::Format(text, sizeof(text), "physics.bake.done", last.clips, last.nodes, last.keys,
+                     static_cast<double>(last.maxError));
+        ui::WrappedText(text);
         if (last.globalLoops > 0) {
             std::snprintf(text, sizeof(text), T("physics.bake.global_loops"), last.globalLoops);
-            ImGui::TextWrapped("%s", text);
+            ui::WrappedText(text);
         }
         // Each cloth baked into its bones, and how near its bones came (§10.2).
         const wem::PhysicsSet& physics = document.models[model].physics;
         for (const wem::BakeReport::ClothLine& line : last.cloths) {
             const wem::Cloth* cloth = physics.cloth(line.cloth);
-            std::snprintf(text, sizeof(text), T("physics.bake.cloth_line"),
-                          cloth && cloth->recipe ? cloth->recipe->name.c_str() : "?", line.bones,
-                          static_cast<double>(line.fit),
-                          static_cast<double>(line.size > 0.0f ? line.fit / line.size * 100.0f : 0.0f));
-            ImGui::TextWrapped("%s", text);
+            i18n::Format(
+                text, sizeof(text), "physics.bake.cloth_line",
+                cloth && cloth->recipe ? cloth->recipe->name.c_str() : "?", line.bones,
+                static_cast<double>(line.fit),
+                static_cast<double>(line.size > 0.0f ? line.fit / line.size * 100.0f : 0.0f));
+            ui::WrappedText(text);
         }
         ImGui::PopStyleColor();
     }
@@ -720,11 +725,11 @@ void PhysicsPanel::BuildClipResult(const ClipTabFrame& tab) {
             ImGui::TextDisabled("%s  %s", T("physics.clip.settling"), settling.c_str());
         }
         char text[160];
-        std::snprintf(text, sizeof(text), T("physics.clip.seam_change"), static_cast<double>(record.seamBefore),
-                      static_cast<double>(record.seamAfter));
+        i18n::Format(text, sizeof(text), "physics.clip.seam_change",
+                     static_cast<double>(record.seamBefore), static_cast<double>(record.seamAfter));
         ImGui::TextDisabled("%s", text);
-        std::snprintf(text, sizeof(text), T("physics.clip.written"), record.nodes, record.keys,
-                      static_cast<double>(record.maxError));
+        i18n::Format(text, sizeof(text), "physics.clip.written", record.nodes, record.keys,
+                     static_cast<double>(record.maxError));
         ImGui::TextDisabled("%s", text);
     }
 }
@@ -748,7 +753,7 @@ void PhysicsPanel::BuildAtPlayhead(edit::EditSession& session) {
             return;
         // Dynamic: its ragdoll is dropped here; Follows: its State (§5.6).
         ImGui::SeparatorText(T("physics.sim.at_playhead"));
-        ImGui::TextWrapped("%s", T(edit::SwitchWhyKey(states[index])));
+        ui::WrappedText(T(edit::SwitchWhyKey(states[index])));
         if (states[index].returning()) {
             char text[96];
             std::snprintf(text, sizeof(text), T("physics.sim.returning"),
@@ -765,8 +770,8 @@ void PhysicsPanel::BuildAtPlayhead(edit::EditSession& session) {
         const wem::SwitchReader reader(document, m, clip, wem::SwitchScope::Simulate);
         const f32 at = static_cast<f32>(std::max(session.PhysicsView().sim.ms, 0)) / 1000.0f;
         ImGui::SeparatorText(T("physics.sim.at_playhead"));
-        ImGui::TextWrapped("%s", reader.dropped(index, at) ? T(edit::RigWhyKey(reader.keysRig(index)))
-                                                          : T("physics.sim.why.rig_held"));
+        ui::WrappedText(reader.dropped(index, at) ? T(edit::RigWhyKey(reader.keysRig(index)))
+                                                  : T("physics.sim.why.rig_held"));
         row = {edit::SwitchRow::Kind::Rig, primary->id};
     } else {
         return;

@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/portrait/portrait_editor.h"
 
 #include "app/viewer_app.h"
@@ -393,7 +394,7 @@ void PortraitEditor::BuildStudio(wem::ProfileId profile) {
     Tip("portrait.thirds.tip");
     if (!ws.portraitStatus.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", ws.portraitStatus.c_str());
+        ui::WrappedText(ws.portraitStatus.c_str());
         ImGui::PopStyleColor();
     }
 }

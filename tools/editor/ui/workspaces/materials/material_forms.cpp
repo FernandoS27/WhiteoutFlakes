@@ -9,6 +9,7 @@
 // `MdxConverter::setMaterialBlock` — and a held widget journals once, when it
 // lets go (§6.2).
 
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
@@ -443,7 +444,7 @@ void MaterialPanel::BuildPreviewWindow(edit::EditSession& session) {
             previewWindowShown_ = BuildPreviewView(session, slot, std::floor(std::max(avail.x, 64.0f)),
                                                    std::floor(std::max(avail.y, 64.0f)), true);
         if (!previewWindowShown_)
-            ImGui::TextWrapped("%s", T(!forms ? "mat.panel.generic" : "mat.panel.empty"));
+            ui::WrappedText(T(!forms ? "mat.panel.generic" : "mat.panel.empty"));
     }
     ImGui::End();
     if (!open)

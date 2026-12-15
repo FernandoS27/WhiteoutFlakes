@@ -4,6 +4,7 @@
 // (material_panel.h).
 
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
@@ -231,8 +232,8 @@ bool MaterialPanel::BuildSetConfirm(edit::EditSession& session) {
     bool wrote = false;
     if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         char text[256];
-        std::snprintf(text, sizeof(text), T("texset.confirm"), static_cast<int>(setConfirm_.keys),
-                      static_cast<int>(setConfirm_.clips));
+        i18n::Format(text, sizeof(text), "texset.confirm", static_cast<int>(setConfirm_.keys),
+                     static_cast<int>(setConfirm_.clips));
         ImGui::TextUnformatted(text);
         if (ImGui::Button(T("ctrl.none.remove"))) {
             const SetConfirm confirmed = std::exchange(setConfirm_, {});
@@ -296,16 +297,14 @@ bool MaterialPanel::BuildLoopSet(edit::EditSession& session, u32 slot, const edi
         }
     }
     char summary[160];
-    std::snprintf(summary, sizeof(summary), T("texset.loop.summary"), static_cast<int>(frames.size()),
-                  static_cast<int>(edit::LoopMs(frames)));
+    i18n::Format(summary, sizeof(summary), "texset.loop.summary", static_cast<int>(frames.size()),
+                 static_cast<int>(edit::LoopMs(frames)));
     ImGui::TextDisabled("%s", summary);
     if (view.loopCompany != 0 && view.loop < document.clips.size()) {
         char shared[320];
-        std::snprintf(shared, sizeof(shared), T("texset.loop.shared"), document.clips[view.loop].name.c_str(),
-                      static_cast<int>(view.loopCompany));
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", shared);
-        ImGui::PopTextWrapPos();
+        i18n::Format(shared, sizeof(shared), "texset.loop.shared",
+                     document.clips[view.loop].name.c_str(), static_cast<int>(view.loopCompany));
+        ui::WrappedTextDisabled(shared);
     }
 
     // The frames in order: number, picture, texture, time, and its place.
@@ -450,16 +449,14 @@ bool MaterialPanel::BuildNumberedFrames(edit::EditSession& session, u32 slot, co
     ImGui::PopItemWidth();
 
     const std::vector<std::string> paths = edit::NumberedPaths(numberedFirst_, static_cast<u32>(numberedCount_));
-    ImGui::PushTextWrapPos(0.0f);
     if (paths.empty()) {
-        ImGui::TextDisabled("%s", T("texset.loop.numbered.none"));
+        ui::WrappedTextDisabled(T("texset.loop.numbered.none"));
     } else {
         char range[640];
-        std::snprintf(range, sizeof(range), T("texset.loop.numbered.range"), paths.front().c_str(),
-                      paths.back().c_str());
-        ImGui::TextDisabled("%s", range);
+        i18n::Format(range, sizeof(range), "texset.loop.numbered.range", paths.front().c_str(),
+                     paths.back().c_str());
+        ui::WrappedTextDisabled(range);
     }
-    ImGui::PopTextWrapPos();
     bool wrote = false;
     ImGui::BeginDisabled(paths.empty());
     if (ImGui::Button(T("texset.loop.numbered.add"))) {
@@ -538,8 +535,8 @@ bool MaterialPanel::BuildKeyedSet(edit::EditSession& session, u32 slot, u32 mate
         ImGui::TextDisabled("%s", notes[i].c_str());
         if (keyed) {
             char usage[200];
-            std::snprintf(usage, sizeof(usage), T("texset.keyed.usage"), static_cast<int>(member->keys),
-                          static_cast<int>(member->clips));
+            i18n::Format(usage, sizeof(usage), "texset.keyed.usage", static_cast<int>(member->keys),
+                         static_cast<int>(member->clips));
             ImGui::SetItemTooltip("%s", usage);
         } else if (i != 0) {
             ImGui::SetItemTooltip("%s", T("texset.keyed.unkeyed.tip"));
@@ -662,7 +659,7 @@ void MaterialPanel::BuildAnimation(edit::EditSession& session, u32 slot) {
                 return;
             char count[64];
             std::snprintf(count, sizeof(count), T("mat.anim.sequences"), static_cast<int>(clips));
-            ImGui::BulletText("%s: %s", T(key), count);
+            ImGui::BulletText("%s", i18n::Formatted("app.label_value", T(key), count).c_str());
         };
         line("mat.anim.alpha", layer.alpha);
         line("mat.anim.flipbook", layer.flipbook);

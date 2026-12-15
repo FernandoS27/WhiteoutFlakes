@@ -124,7 +124,7 @@ void MenuBar::BuildStrip() {
             char complete[32] = "";
             if (e.pack)
                 std::snprintf(complete, sizeof(complete), i18n::tr("menu.language.complete"), e.percent());
-            if (ImGui::MenuItem(e.name.c_str(), e.pack ? complete : nullptr, e.code == current)) {
+            if (ImGui::MenuItem(e.shown.c_str(), e.pack ? complete : nullptr, e.code == current)) {
                 i18n::Localizer::instance().setLanguage(e.code);
                 ctx_.MarkSettingsDirty();
             }

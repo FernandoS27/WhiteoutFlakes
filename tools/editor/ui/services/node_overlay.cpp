@@ -8,15 +8,14 @@
 #include "documents/workshop_state.h"
 #include "edit/anim_tween.h"
 #include "edit/camera_animate.h"
+#include "edit/commands/command_registry.h"
 #include "edit/curve_fit_tool.h"
-#include "edit/ik_goals.h"
-#include "edit/twist_shares.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
-#include "edit/commands/command_registry.h"
 #include "edit/edit_space.h"
 #include "edit/element_selection.h"
 #include "edit/ghost_outline.h"
+#include "edit/ik_goals.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/node_commands.h"
 #include "edit/node_limbs.h"
@@ -29,6 +28,7 @@
 #include "edit/skin_pose.h"
 #include "edit/timeline_state.h"
 #include "edit/tpose_edits.h"
+#include "edit/twist_shares.h"
 #include "edit/viewport_profile.h"
 #include "edit/wheel_commands.h"
 #include "imgui_gizmo.h"
@@ -40,11 +40,12 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/node_glyphs.h"
+#include "ui/text_layout.h"
+#include "ui/theme_ink.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
-#include "ui/theme_ink.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -101,8 +102,7 @@ void HoverRelation(const wem::NodeTree& tree, u32 node, char* out, usize size) {
     else if (kids == 1)
         std::snprintf(out, size, i18n::tr("edit.hover.child"), parent);
     else
-        std::snprintf(out, size, i18n::tr("edit.hover.children"), parent,
-                      static_cast<int>(kids));
+        i18n::Format(out, size, "edit.hover.children", parent, static_cast<int>(kids));
 }
 
 /// A light or an emitter sitting on a bone wins a tie, because the bone is
@@ -278,8 +278,8 @@ std::string GateRefusal(const wem::Document& document, const edit::KeyGate& gate
     case edit::KeyRefusal::Camera:
         return i18n::tr("timeline.refused.camera");
     case edit::KeyRefusal::OnGlobalLoop:
-        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"), i18n::tr(wordKey),
-                      document.clips[gate.loop].name.c_str());
+        i18n::Format(line, sizeof(line), "timeline.refused.global", i18n::tr(wordKey),
+                     document.clips[gate.loop].name.c_str());
         return line;
     case edit::KeyRefusal::OnAnimations:
         std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"), i18n::tr(wordKey));
@@ -1817,11 +1817,10 @@ f32 NodeOverlay::DrawPlate(ImDrawList* dl, const char* text, ImVec2 at, bool ref
                                viewport->WorkPos.x + viewport->WorkSize.x - ui::InspectorWidth(ctx_.app));
     const f32 wrap =
         std::max(ImGui::GetFontSize() * 8.0f, std::min(ImGui::GetFontSize() * 18.0f, right - at.x - 12.0f));
-    const ImVec2 size = ImGui::CalcTextSize(text, nullptr, false, wrap);
+    const ImVec2 size = ui::MeasureWrapped(text, wrap);
     dl->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f), kHintPlate,
                       3.0f);
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, refused ? kRefused : ui::PointerWaiting(), text, nullptr,
-                wrap);
+    ui::AddWrappedText(dl, at, refused ? kRefused : ui::PointerWaiting(), text, wrap);
     return size.y;
 }
 
@@ -2088,6 +2087,27 @@ const char* PivotKey(edit::FootPivot pivot) {
     return "edit.auto_ik.pivot.heel";
 }
 
+/// A rig's words for one of its joints on its side: "left knee".
+std::string RigPart(const wem::NodeRig& rig, const char* word) {
+    const char* side = rig.side == wem::RigSide::Left    ? "left"
+                       : rig.side == wem::RigSide::Right ? "right"
+                                                         : "centre";
+    return i18n::tr((std::string("rig.part.") + side + "." + word).c_str());
+}
+
+/// What told the rig its parts.
+std::string RigSource(const wem::NodeRig& rig) {
+    return i18n::tr((std::string("rig.source.") + wem::ToString(rig.source)).c_str());
+}
+
+/// The joint a swivel turns.
+const char* SwivelJoint(const wem::NodeRig& rig) {
+    const bool leg = rig.limb == wem::RigLimb::Leg;
+    return rig.role == wem::RigRole::Upper   ? (leg ? "hip" : "shoulder")
+           : rig.role == wem::RigRole::Lower ? (leg ? "knee" : "elbow")
+                                             : "hock";
+}
+
 } // namespace
 
 std::optional<NodeOverlay::RollPress> NodeOverlay::RollFor(edit::EditSession& session, u32 end) {
@@ -2211,7 +2231,12 @@ void NodeOverlay::RunLimbHandles(ImDrawList* dl, edit::EditSession& session) {
         }
         return;
     }
-    ui::DrawPointerHint(dl, i18n::tr("edit.auto_ik.swivel"), ui::PointerWaiting());
+    const wem::NodeRig& rig = tree->nodes[handle.node].rig;
+    ui::DrawPointerHint(
+        dl,
+        i18n::Formatted("edit.auto_ik.swivel", RigPart(rig, SwivelJoint(rig)), RigSource(rig))
+            .c_str(),
+        ui::PointerWaiting());
     // The swivel's own drag, on the knee: the selection stays the foot.
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
         BeginAutoIkDrag(session, std::span<const u32>(&handle.node, 1), handle.node, handle.world,
@@ -2380,29 +2405,18 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
     // The joint the press acts for: a hand's attachment reaches with the hand.
     const u32 acted = plan->tip < tree->size() ? plan->tip : node;
     const wem::NodeRig& rig = tree->nodes[acted].rig;
-    const char* side = rig.side == wem::RigSide::Left    ? "left"
-                       : rig.side == wem::RigSide::Right ? "right"
-                                                         : "centre";
     const bool leg = rig.limb == wem::RigLimb::Leg;
-    const auto part = [&](const char* word) {
-        return std::string(i18n::tr((std::string("rig.part.") + side + "." + word).c_str()));
-    };
-    const std::string source =
-        i18n::tr((std::string("rig.source.") + wem::ToString(rig.source)).c_str());
+    const std::string source = RigSource(rig);
     char line[256] = {};
     switch (plan->action) {
     case edit::AutoIkAction::Reach:
-        std::snprintf(line, sizeof(line), i18n::tr("edit.auto_ik.reach"),
-                      part(leg ? "leg" : "arm").c_str(), source.c_str());
+        i18n::Format(line, sizeof(line), "edit.auto_ik.reach", RigPart(rig, leg ? "leg" : "arm"),
+                     source);
         break;
-    case edit::AutoIkAction::Swivel: {
-        const char* joint = rig.role == wem::RigRole::Upper   ? (leg ? "hip" : "shoulder")
-                            : rig.role == wem::RigRole::Lower ? (leg ? "knee" : "elbow")
-                                                              : "hock";
-        std::snprintf(line, sizeof(line), i18n::tr("edit.auto_ik.swivel"), part(joint).c_str(),
-                      source.c_str());
+    case edit::AutoIkAction::Swivel:
+        i18n::Format(line, sizeof(line), "edit.auto_ik.swivel", RigPart(rig, SwivelJoint(rig)),
+                     source);
         break;
-    }
     case edit::AutoIkAction::Body:
         std::snprintf(line, sizeof(line), "%s",
                       i18n::tr(plan->turn ? "edit.auto_ik.turn" : "edit.auto_ik.body"));
@@ -2422,7 +2436,7 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
         if (edit::Planted(*tree, acted, pose)) {
             char planted[160] = {};
             std::snprintf(planted, sizeof(planted), i18n::tr("edit.auto_ik.planted"),
-                          part(leg ? "foot" : "hand").c_str());
+                          RigPart(rig, leg ? "foot" : "hand").c_str());
             hint = hint.empty() ? std::string(planted) : hint + "  \xC2\xB7  " + planted;
         }
     }
@@ -2939,8 +2953,8 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     char hint[192];
     if (fits && ridePick_) {
         const wem::Node& target = tree.nodes[pick];
-        std::snprintf(hint, sizeof(hint), "%s: %s", i18n::tr("edit.wheel.rig.rides"),
-                      target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
+        i18n::Format(hint, sizeof(hint), "app.label_value", i18n::tr("edit.wheel.rig.rides"),
+                     target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
     } else if (fits) {
         const wem::Node& target = tree.nodes[pick];
         std::snprintf(hint, sizeof(hint), i18n::tr("edit.link.to"),

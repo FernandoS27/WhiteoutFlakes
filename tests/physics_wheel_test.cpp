@@ -6,6 +6,7 @@
 #include "edit/physics_ragdoll.h"
 #include "edit/physics_wheel_commands.h"
 #include "edit/viewport_profile.h"
+#include "localization.h"
 #include "physics_humanoid.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -35,6 +36,8 @@ edit::PhysicsWheelState StateOf(PhysicsRing ring) {
     const edit::PhysicsReach all{2, 2};
     state.bones = state.bodies = state.joints = state.records = all;
     state.selectable.fill(true);
+    // The key, as `tr` gives it: the test compares ids, never text.
+    state.format = [](const char* key, std::span<const i18n::FormatArg>) { return std::string(key); };
     return state;
 }
 

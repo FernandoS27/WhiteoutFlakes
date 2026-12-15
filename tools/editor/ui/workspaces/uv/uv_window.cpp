@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/workspaces/uv/uv_window.h"
 
 #include "app/viewer_app.h"
@@ -386,9 +387,7 @@ void UvWindow::BuildBackdropPicker(edit::EditSession& session) {
     if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(T("uv.window.backdrop.image"));
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-        ImGui::TextDisabled("%s", T("uv.window.backdrop.image.tip"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(T("uv.window.backdrop.image.tip"), ImGui::GetFontSize() * 24.0f);
         ImGui::EndTooltip();
     }
     // Under the arrow, as a drop-down opens, not where the pointer was.

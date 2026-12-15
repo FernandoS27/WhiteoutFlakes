@@ -53,8 +53,8 @@ bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from, const 
                                              &session->State<edit::ProfileHooks>().crossing,
                                              choices ? *choices : edit::CrossingChoices{});
     if (add.empty()) {
-        std::snprintf(line, sizeof(line), i18n::tr("profiles.status.add_failed"),
-                      i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)));
+        i18n::Format(line, sizeof(line), "profiles.status.add_failed",
+                     i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)));
         SetStatus(line);
         std::fprintf(stderr, "[viewer] %s\n%s", status_.c_str(),
                      io::DescribeWemDiagnostics(report).c_str());
@@ -63,9 +63,9 @@ bool EditService::AddProfile(wem::ProfileId profile, wem::ProfileId from, const 
     session->Commit(std::move(add));
     // A derive is always lossy, and what it cost is worth saying where it can
     // be read in full: the count here, the rows in the log.
-    std::snprintf(line, sizeof(line), i18n::tr("profiles.status.added"),
-                  i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)),
-                  static_cast<int>(report.bySeverity(wem::Severity::Warning).size()));
+    i18n::Format(line, sizeof(line), "profiles.status.added",
+                 i18n::tr(edit::ProfileNameKey(profile)), i18n::tr(edit::ProfileNameKey(from)),
+                 static_cast<int>(report.bySeverity(wem::Severity::Warning).size()));
     SetStatus(line);
     std::printf("[viewer] %s\n", status_.c_str());
     if (!report.empty())
@@ -147,8 +147,8 @@ bool EditService::ConvertProfile(wem::ProfileId profile) {
     if (session->Profile() == profile)
         RebuildActor(*doc);
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("profiles.status.converted"),
-                  i18n::tr(edit::ProfileNameKey(from)), i18n::tr(edit::ProfileNameKey(profile)));
+    i18n::Format(line, sizeof(line), "profiles.status.converted",
+                 i18n::tr(edit::ProfileNameKey(from)), i18n::tr(edit::ProfileNameKey(profile)));
     SetStatus(line);
     std::printf("[viewer] %s\n", status_.c_str());
     if (!report.empty())

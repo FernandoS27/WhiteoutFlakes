@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/animations/auto_camera.h"
 
 #include "app/viewer_app.h"
@@ -86,8 +87,9 @@ std::string RefusalText(const wem::Document& document, const edit::KeyGate& gate
     case edit::KeyRefusal::Camera:
         return i18n::tr("timeline.refused.camera");
     case edit::KeyRefusal::OnGlobalLoop:
-        std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.global"), word,
-                      gate.loop < document.clips.size() ? document.clips[gate.loop].name.c_str() : "");
+        i18n::Format(line, sizeof(line), "timeline.refused.global", word,
+                     gate.loop < document.clips.size() ? document.clips[gate.loop].name.c_str()
+                                                       : "");
         return line;
     case edit::KeyRefusal::OnAnimations:
         std::snprintf(line, sizeof(line), i18n::tr("timeline.refused.sequence"), word);
@@ -321,11 +323,11 @@ void AutoCamera::DrawRefusal() const {
     const ImVec2 at(view.min.x + ui::kViewportLabelInset + 4.0f * dpi,
                     view.min.y + ui::kViewportLabelInset + ImGui::GetFrameHeight() + 8.0f * dpi);
     const f32 wrap = std::clamp(view.max.x - at.x - 16.0f * dpi, 80.0f * dpi, 460.0f * dpi);
-    const ImVec2 size = ImGui::CalcTextSize(refusal_.c_str(), nullptr, false, wrap);
+    const ImVec2 size = ui::MeasureWrapped(refusal_.c_str(), wrap);
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     dl->AddRectFilled(ImVec2(at.x - 4.0f * dpi, at.y - 2.0f * dpi),
                       ImVec2(at.x + size.x + 4.0f * dpi, at.y + size.y + 2.0f * dpi), kHintPlate, 3.0f * dpi);
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, kRefused, refusal_.c_str(), nullptr, wrap);
+    ui::AddWrappedText(dl, at, kRefused, refusal_.c_str(), wrap);
 }
 
 } // namespace whiteout::flakes

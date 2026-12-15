@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_cloth_panel.h"
 
 #include "app/viewer_app.h"
@@ -81,8 +82,8 @@ std::string ClothName(const wem::Cloth& cloth) {
     if (cloth.recipe)
         return cloth.recipe->name;
     char text[96];
-    std::snprintf(text, sizeof text, T("physics.section_name"), static_cast<int>(cloth.cage.mesh),
-                  static_cast<int>(cloth.cage.section));
+    i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(cloth.cage.mesh),
+                 static_cast<int>(cloth.cage.section));
     return text;
 }
 
@@ -511,13 +512,16 @@ void PhysicsClothPanel::BuildFaces(edit::EditSession& session) {
     } else if (!chosen.empty()) {
         const wem::ClothPreview& preview = faces.Preview(session);
         char line[256];
-        std::snprintf(line, sizeof line, T("physics.cloth.readout"), static_cast<int>(preview.faces),
-                      static_cast<int>(preview.points), static_cast<int>(preview.pinned),
-                      static_cast<int>(preview.particles));
-        ImGui::TextWrapped("%s", line);
-        ImGui::TextWrapped("%s %s", T("physics.cloth.made_as"), T(CageKindKey(preview.kind)));
+        i18n::Format(line, sizeof line, "physics.cloth.readout", static_cast<int>(preview.faces),
+                     static_cast<int>(preview.points), static_cast<int>(preview.pinned),
+                     static_cast<int>(preview.particles));
+        ui::WrappedText(line);
+        std::snprintf(line, sizeof line, "%s %s", T("physics.cloth.made_as"),
+                      T(CageKindKey(preview.kind)));
+        ui::WrappedText(line);
         if (!wem::IsWc3(session.Profile())) {
-            ImGui::TextWrapped("%s", Formatted("physics.cloth.of_256", static_cast<int>(preview.particles)).c_str());
+            ui::WrappedText(
+                Formatted("physics.cloth.of_256", static_cast<int>(preview.particles)).c_str());
             if (preview.particles > 256)
                 ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", T("physics.cloth.over_256"));
         }

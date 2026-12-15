@@ -210,8 +210,8 @@ void NodeListWindow::Build() {
     }
     ImGui::SameLine();
     char line[96];
-    std::snprintf(line, sizeof(line), i18n::tr("edit.list.counts"), static_cast<unsigned>(picks_.Nodes().size()),
-                  static_cast<unsigned>(matches.size()));
+    i18n::Format(line, sizeof(line), "edit.list.counts", static_cast<unsigned>(picks_.Nodes().size()),
+                 static_cast<unsigned>(matches.size()));
     ImGui::TextDisabled("%s", line);
     if (outside != 0) {
         char label[128];

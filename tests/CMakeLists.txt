@@ -252,6 +252,7 @@ set(WDX_RIBBON_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/draw_icon.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/general.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/mesh.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/navigation.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/physics.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/profiles.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/skin.cpp"
@@ -648,9 +649,12 @@ wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)
 wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/tool_caddy.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/text_layout.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/text_shaping.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp"
                   ${WDX_RIBBON_SOURCES})
+target_link_libraries(tool_caddy_test PRIVATE wdx_harfbuzz wdx_sheenbidi)
 # The command keys: the table, its text in the ini, and where two collide.
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
@@ -761,6 +765,57 @@ target_compile_definitions(font_coverage_test PRIVATE
 if(MSVC)
     target_compile_options(font_coverage_test PRIVATE /utf-8)
 endif()
+# Thai, Devanagari, Arabic and Hebrew shaped into the atlas (LANGUAGE_PACKS_PLAN.md
+# P5, P6): the pre-baked set, right-to-left values in drawn order and i18n::Format
+# with them, the way back to the text as written, and the atlas size with every
+# shaped glyph in it. Its samples are UTF-8 literals, hence /utf-8.
+wdx_add_test(text_shaping_test text_shaping_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/text_shaping.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_theme.cpp")
+target_include_directories(text_shaping_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${EMBED_OUT_DIR}")
+add_dependencies(text_shaping_test WhiteoutFlakesEmbedded)
+target_link_libraries(text_shaping_test PRIVATE wdx_harfbuzz wdx_sheenbidi)
+target_compile_definitions(text_shaping_test PRIVATE
+    WDX_FONTS_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/fonts"
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang"
+    WDX_TEST_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/lang")
+if(MSVC)
+    target_compile_options(text_shaping_test PRIVATE /utf-8)
+endif()
+# Wrapped right-to-left text broken in the order it is read, its item as big as
+# its measure, and English wrapped as ImGui wraps it (LANGUAGE_PACKS_PLAN.md P7).
+wdx_add_test(text_layout_test text_layout_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/text_layout.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/text_shaping.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_theme.cpp")
+target_include_directories(text_layout_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                           "${EMBED_OUT_DIR}")
+add_dependencies(text_layout_test WhiteoutFlakesEmbedded)
+target_link_libraries(text_layout_test PRIVATE wdx_harfbuzz wdx_sheenbidi)
+target_compile_definitions(text_layout_test PRIVATE
+    WDX_FONTS_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/fonts"
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang"
+    WDX_TEST_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/lang")
+if(MSVC)
+    target_compile_options(text_layout_test PRIVATE /utf-8)
+endif()
+# No value with two or more arguments read through tr(): a right-to-left catalog
+# draws them in another order, which only i18n::Format follows (P6).
+wdx_add_test(i18n_source_check_test i18n_source_check_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
+target_include_directories(i18n_source_check_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
+target_compile_definitions(i18n_source_check_test PRIVATE
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang"
+    WDX_TOOLS_DIR="${WhiteoutFlakes_SOURCE_DIR}/tools")
 # U8: the UV window's pick, device-free (EDIT_MODE_UV_PLAN.md §13.3), and the
 # 3D view's over the element casts (EDIT_MODE_UV_REDESIGN_PLAN.md R1).
 wdx_add_edit_test(uv_pick_test uv_pick_test.cpp)

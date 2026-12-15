@@ -12,6 +12,7 @@
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "ui/form_kit.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "wdx_version.h"
 
@@ -146,9 +147,7 @@ void AboutWindow::Build() {
     }
     ImGui::BeginGroup();
     ImGui::TextUnformatted(kName);
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextDisabled("%s", T("about.tagline"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(T("about.tagline"), wrap);
     ImGui::EndGroup();
 
     ImGui::Separator();
@@ -156,17 +155,13 @@ void AboutWindow::Build() {
 
     ImGui::Separator();
     ImGui::TextUnformatted(kCopyright);
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextUnformatted(T("about.license"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("about.license"), wrap);
     Link("about.source", kRepository);
 
     BuildCredits(wrap - ImGui::GetCursorPosX());
 
     ImGui::Separator();
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextDisabled("%s", T("about.disclaimer"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(T("about.disclaimer"), wrap);
     ImGui::End();
 }
 

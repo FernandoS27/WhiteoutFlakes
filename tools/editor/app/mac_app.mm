@@ -99,7 +99,7 @@ void SetKey(NSMenuItem* item, Hotkey hotkey) {
 }
 
 NSMenuItem* MakeItem(const MenuRow& row, WDXMenuTarget* target, bool keys) {
-    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:@(i18n::tr(row.text))
+    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:@(i18n::Unshape(i18n::tr(row.text)).c_str())
                                                   action:@selector(run:)
                                            keyEquivalent:@""];
     item.target = target;
@@ -193,7 +193,7 @@ void SyncMenu() {
         fileItem = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
         [bar insertItem:fileItem atIndex:1];
     }
-    NSMenu* file = [[[NSMenu alloc] initWithTitle:@(i18n::tr("menu.file"))] autorelease];
+    NSMenu* file = [[[NSMenu alloc] initWithTitle:@(i18n::Unshape(i18n::tr("menu.file")).c_str())] autorelease];
     for (const MenuRow& row : kFileRows)
         [file addItem:row.text ? MakeItem(row, target, now.keys) : [NSMenuItem separatorItem]];
     fileItem.submenu = file;

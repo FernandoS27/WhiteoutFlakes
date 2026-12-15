@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/uv/uv_panel.h"
 
@@ -48,7 +49,7 @@ using form_kit::Id;
 template <class... Args>
 std::string Say(const char* key, Args... args) {
     char text[512];
-    std::snprintf(text, sizeof(text), T(key), args...);
+    i18n::Format(text, sizeof(text), key, args...);
     return text;
 }
 
@@ -278,9 +279,7 @@ void UvPanel::BuildQuickUnwrap(edit::EditSession& session) {
     for (u32 p = 0; p < 3; ++p) {
         if (p != 0)
             ImGui::SameLine(x + (third + style.ItemSpacing.x) * static_cast<f32>(p));
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + third);
-        ImGui::TextWrapped("%s", T(kFor[p]));
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(T(kFor[p]), ImGui::GetCursorPosX() + third);
     }
     ImGui::PopStyleColor();
     if (ImGui::SmallButton(T("uv.tool.start_over")))
@@ -648,7 +647,7 @@ void UvPanel::BuildSets(edit::EditSession& session) {
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::SliderInt("##uv.occlusion.padding", &padding, 0, 32, T("uv.panel.layout.padding")))
         options.occlusionPadding = static_cast<u32>(std::max(0, padding));
-    ImGui::TextWrapped("%s", T("uv.panel.occlusion.note"));
+    ui::WrappedText(T("uv.panel.occlusion.note"));
     // Transfer is Materials' now (§12): the images and the layers it rewrites
     // live there.
     if (ImGui::SmallButton(T("uv.panel.rebake.link"))) {
@@ -656,7 +655,7 @@ void UvPanel::BuildSets(edit::EditSession& session) {
         ctx_.app.Edit().SetWorkspace(Workspace::Materials);
     }
     if (!report_.empty())
-        ImGui::TextWrapped("%s", report_.c_str());
+        ui::WrappedText(report_.c_str());
 }
 
 // ---- The questions -------------------------------------------------------------------
@@ -728,9 +727,7 @@ void UvPanel::BuildQuestions(edit::EditSession& session) {
             ImGui::OpenPopup(id);
         if (!ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
             return;
-        ImGui::PushTextWrapPos(360.0f);
-        ImGui::TextWrapped("%s", question.c_str());
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(question.c_str(), 360.0f);
         if (ImGui::Button(T(yes))) {
             pending = false;
             ImGui::CloseCurrentPopup();

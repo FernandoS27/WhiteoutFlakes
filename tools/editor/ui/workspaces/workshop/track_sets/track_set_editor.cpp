@@ -155,9 +155,9 @@ void TrackSetEditor::BuildSets(edit::EditSession& session) {
         for (u32 s = 0; s < sets.size(); ++s) {
             ImGui::PushID(static_cast<int>(s));
             char summary[96];
-            std::snprintf(summary, sizeof(summary), T("trackset.summary"),
-                          static_cast<unsigned>(sets[s].channels.size()),
-                          static_cast<unsigned>(edit::TrackSetUses(document, model, s)));
+            i18n::Format(summary, sizeof(summary), "trackset.summary",
+                         static_cast<unsigned>(sets[s].channels.size()),
+                         static_cast<unsigned>(edit::TrackSetUses(document, model, s)));
             const f32 summaryWidth = ImGui::CalcTextSize(summary).x;
             if (ImGui::Selectable(sets[s].name.c_str(), ws.trackSet == s, ImGuiSelectableFlags_None,
                                   ImVec2(ImGui::GetContentRegionAvail().x - summaryWidth - 8.0f, 0.0f))) {

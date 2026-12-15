@@ -360,7 +360,8 @@ void CurveTree::Collect(const edit::EditSession& session) {
 
 bool CurveTree::Filter(u32 index, bool matchedAbove, bool taken) {
     Item& item = items_[index];
-    const bool named = Holds(item.label, needle_);
+    // The label as written, as typed: a shaped one is in glyphs of its own.
+    const bool named = needle_.empty() || Holds(i18n::Unshape(item.label), needle_);
     const bool matches = matchedAbove || named;
     item.found = named && !needle_.empty();
     if (item.track) {

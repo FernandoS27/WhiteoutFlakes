@@ -18,9 +18,9 @@ std::string UseSentence(const edit::MergeClipUse& use, const wem::Document& dono
     const std::string from = use.donorClip < donor.clips.size() ? donor.clips[use.donorClip].name : std::string();
     char line[320];
     if (use.becomes == edit::ClipBecomes::New)
-        std::snprintf(line, sizeof(line), T("merge.summary.use.new"), from.c_str(), use.name.c_str());
+        i18n::Format(line, sizeof(line), "merge.summary.use.new", from.c_str(), use.name.c_str());
     else if (use.becomes == edit::ClipBecomes::Into)
-        std::snprintf(line, sizeof(line), T("merge.summary.use.into"), from.c_str(), use.into.c_str());
+        i18n::Format(line, sizeof(line), "merge.summary.use.into", from.c_str(), use.into.c_str());
     else
         std::snprintf(line, sizeof(line), T("merge.summary.use.skip"), from.c_str());
     std::string out = line;

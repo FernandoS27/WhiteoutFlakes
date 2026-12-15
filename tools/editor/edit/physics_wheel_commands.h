@@ -31,8 +31,13 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
+
+namespace whiteout::flakes::i18n {
+struct FormatArg;
+}
 
 namespace whiteout::flakes::edit {
 
@@ -226,6 +231,9 @@ struct PhysicsWheelState {
     /// Looks a catalog key up. The identity by default, which is what the
     /// test uses: it compares ids and states, never text.
     const char* (*tr)(const char* key) = [](const char* key) { return key; };
+    /// A catalog value with its arguments in (i18n::FormatArgs): "3 of 5"
+    /// on a verb that acts on part of the selection. None leaves it out.
+    std::string (*format)(const char* key, std::span<const i18n::FormatArg> args) = nullptr;
 
     PhysicsRing ring = PhysicsRing::Empty;
     PhysicsReach bones, bodies, joints, records;

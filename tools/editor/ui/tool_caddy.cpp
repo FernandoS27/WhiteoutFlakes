@@ -1,5 +1,6 @@
-#include "ui/tool_caddy.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
+#include "ui/tool_caddy.h"
 
 #include "localization.h"
 #include "ui/form_kit.h"
@@ -513,7 +514,7 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
         // §5.6's sentence, and the counts line, where the tool is rather than
         // across the screen.
         if (refusalKey)
-            ImGui::TextWrapped("%s", T(refusalKey));
+            ui::WrappedText(T(refusalKey));
         if (note)
             ImGui::TextDisabled("%s", note);
         ImGui::Separator();

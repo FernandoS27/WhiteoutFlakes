@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/reduce_keys/key_reduce_editor.h"
 
 #include "app/viewer_app.h"
@@ -187,7 +188,7 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
     if (!current) {
         Note(running_ ? "keyreduce.running" : "keyreduce.stale");
         if (!state.status.empty())
-            ImGui::TextWrapped("%s", state.status.c_str());
+            ui::WrappedText(state.status.c_str());
         return;
     }
     const wem::KeyReduceReport& report = state.result.report;
@@ -197,19 +198,20 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
                           ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
                                 static_cast<f64>(report.keysBefore)
                           : 0.0;
-    std::snprintf(line, sizeof(line), T("keyreduce.keys"), static_cast<unsigned long long>(report.keysBefore),
-                  static_cast<unsigned long long>(report.keysAfter), fewer);
+    i18n::Format(line, sizeof(line), "keyreduce.keys",
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), fewer);
     ImGui::TextUnformatted(line);
-    std::snprintf(line, sizeof(line), T("keyreduce.error"), report.maxError, 100.0f * report.maxError / height,
-                  report.rmsError);
+    i18n::Format(line, sizeof(line), "keyreduce.error", report.maxError,
+                 100.0f * report.maxError / height, report.rmsError);
     ImGui::TextUnformatted(line);
     if (!report.repaired.empty()) {
         std::snprintf(line, sizeof(line), T("keyreduce.repaired"), static_cast<unsigned>(report.repaired.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
     }
     if (!report.kept.empty()) {
         std::snprintf(line, sizeof(line), T("keyreduce.kept"), static_cast<unsigned>(report.kept.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
     }
 
     ImGui::TextUnformatted(T("keyreduce.show"));
@@ -229,7 +231,7 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
     ImGui::EndDisabled();
     Tip("keyreduce.apply.tip");
     if (!state.status.empty())
-        ImGui::TextWrapped("%s", state.status.c_str());
+        ui::WrappedText(state.status.c_str());
 
     const auto table = [&](const char* id, const std::vector<wem::KeyErrorRow>& rows, bool nodes) {
         std::vector<const wem::KeyErrorRow*> sorted;

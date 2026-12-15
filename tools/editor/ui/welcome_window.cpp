@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/welcome_window.h"
 
 #include "app/platform_window.h"
@@ -83,14 +84,13 @@ std::string MouseMenu(const char* key) {
                 MenuName("menu.preferences.mouse"));
 }
 
-void Paragraph(const std::string& text) {
-    ImGui::TextWrapped("%s", text.c_str());
+/// @p text wrapped at @p wrap, a window-local x.
+void Paragraph(const std::string& text, f32 wrap) {
+    ui::WrappedText(text, wrap);
 }
 
-void Quiet(const std::string& text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", text.c_str());
-    ImGui::PopStyleColor();
+void Quiet(const std::string& text, f32 wrap) {
+    ui::WrappedTextDisabled(text, wrap);
 }
 
 ImU32 Style(ImGuiCol slot) {
@@ -129,7 +129,7 @@ void DrawButtonWords(ImDrawList* dl, f32 x, f32 y, f32 room, bool leftOf, const 
     const f32 line = ImGui::GetTextLineHeightWithSpacing();
     for (const char* text : {first, second}) {
         const f32 wide = std::min(ImGui::CalcTextSize(text).x, room);
-        dl->AddText(nullptr, 0.0f, ImVec2(leftOf ? x - wide : x, y), Style(ImGuiCol_Text), text, nullptr, room);
+        ui::AddWrappedText(dl, ImVec2(leftOf ? x - wide : x, y), Style(ImGuiCol_Text), text, room);
         y += line;
     }
 }
@@ -333,8 +333,8 @@ void WelcomeWindow::BuildRail(f32 height) {
 }
 
 void WelcomeWindow::BuildPage(f32 width) {
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-    ImGui::TextUnformatted(T(kPages[static_cast<usize>(page_)].name));
+    wrap_ = ImGui::GetCursorPosX() + width;
+    ui::WrappedText(T(kPages[static_cast<usize>(page_)].name), wrap_);
     ImGui::Spacing();
     switch (page_) {
     case Page::Language:
@@ -358,7 +358,6 @@ void WelcomeWindow::BuildPage(f32 width) {
     case Page::Count:
         break;
     }
-    ImGui::PopTextWrapPos();
 }
 
 void WelcomeWindow::BuildFooter() {
@@ -376,12 +375,10 @@ void WelcomeWindow::BuildFooter() {
             Finish(Then::Nothing);
         if (ImGui::IsItemHovered()) {
             ImGui::BeginTooltip();
-            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-            ImGui::TextUnformatted(
-                Fill(Fill(T("welcome.skip.tip"), "{help}", MenuName("menu.help")), "{welcome}",
-                     MenuName("menu.help.welcome"))
-                    .c_str());
-            ImGui::PopTextWrapPos();
+            ui::WrappedText(Fill(Fill(T("welcome.skip.tip"), "{help}", MenuName("menu.help")),
+                                 "{welcome}", MenuName("menu.help.welcome"))
+                                .c_str(),
+                            ImGui::GetFontSize() * 24.0f);
             ImGui::EndTooltip();
         }
         ImGui::SameLine();
@@ -415,7 +412,7 @@ void WelcomeWindow::BuildFooter() {
 }
 
 void WelcomeWindow::BuildLanguage(f32 width) {
-    Paragraph(Fill(T("welcome.language.lead"), "{language}", MenuName("menu.language")));
+    Paragraph(Fill(T("welcome.language.lead"), "{language}", MenuName("menu.language")), wrap_);
     ImGui::Spacing();
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 line = ImGui::GetTextLineHeight();
@@ -435,12 +432,13 @@ void WelcomeWindow::BuildLanguage(f32 width) {
         const ImVec2 hi = ImGui::GetItemRectMax();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ui::DrawCardPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, line);
-        dl->AddText(ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text), entry.name.c_str());
+        dl->AddText(ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text),
+                    entry.shown.c_str());
     }
 }
 
 void WelcomeWindow::BuildLook(f32 width) {
-    Paragraph(T("welcome.look.lead"));
+    Paragraph(T("welcome.look.lead"), wrap_);
     // The Themes window's own cards, which pick as that window does.
     themes_.BuildCards(width);
 
@@ -482,7 +480,7 @@ void WelcomeWindow::BuildLook(f32 width) {
 }
 
 void WelcomeWindow::BuildMouse(f32 width) {
-    Paragraph(T("welcome.mouse.lead"));
+    Paragraph(T("welcome.mouse.lead"), wrap_);
     ImGui::Spacing();
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 line = ImGui::GetTextLineHeight();
@@ -518,40 +516,41 @@ void WelcomeWindow::BuildMouse(f32 width) {
         const std::string wheel =
             Fill(Fill(T("welcome.mouse.wheel"), "{zoom}", T("mouse.zoom")), "{pan}", T("mouse.view.pan"));
         const f32 wheelW = std::min(ImGui::CalcTextSize(wheel.c_str()).x, half - pad * 2.0f);
-        dl->AddText(nullptr, 0.0f, ImVec2(std::floor(centre.x - wheelW * 0.5f), hi.y - pad - line * 1.2f),
-                    Style(ImGuiCol_TextDisabled), wheel.c_str(), nullptr, half - pad * 2.0f);
+        ui::AddWrappedText(dl,
+                           ImVec2(std::floor(centre.x - wheelW * 0.5f), hi.y - pad - line * 1.2f),
+                           Style(ImGuiCol_TextDisabled), wheel.c_str(), half - pad * 2.0f);
     }
     // A setup of the user's own is kept until a hand is clicked.
     if (hadCustom_) {
         const bool active = hand_ == mouse::Hand::Custom;
         const std::string text = MouseMenu("welcome.mouse.custom");
         const f32 textW = width - pad * 3.0f - line;
-        const f32 tall = ImGui::CalcTextSize(text.c_str(), nullptr, false, textW).y + pad * 2.0f;
+        const f32 tall = ui::MeasureWrapped(text.c_str(), textW).y + pad * 2.0f;
         if (ImGui::InvisibleButton("##hand.custom", ImVec2(width, tall)) && !active)
             hand_ = mouse::Hand::Custom;
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ui::DrawCardPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, line);
-        dl->AddText(nullptr, 0.0f, ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text), text.c_str(),
-                    nullptr, textW);
+        ui::AddWrappedText(dl, ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text),
+                           text.c_str(), textW);
     }
     ImGui::Spacing();
     if (hand_ != mouse::ActiveHand())
-        Paragraph(T("welcome.mouse.pending"));
+        Paragraph(T("welcome.mouse.pending"), wrap_);
     // Where the system trades the buttons already, Left hand would trade them back.
     if (platform::SystemSwapsMouseButtons()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::CautionInk());
-        ImGui::TextWrapped("%s", T("welcome.mouse.swapped"));
+        ui::WrappedText(T("welcome.mouse.swapped"), wrap_);
         ImGui::PopStyleColor();
     } else {
-        Quiet(T("welcome.mouse.system"));
+        Quiet(T("welcome.mouse.system"), wrap_);
     }
-    Quiet(MouseMenu("welcome.mouse.later"));
+    Quiet(MouseMenu("welcome.mouse.later"), wrap_);
 }
 
 void WelcomeWindow::BuildGuide(f32 width) {
-    Paragraph(T("welcome.guide.lead"));
+    Paragraph(T("welcome.guide.lead"), wrap_);
     ImGui::Spacing();
 
     // The menu strip and Help's list as they are, in the catalog's words: the
@@ -606,11 +605,12 @@ void WelcomeWindow::BuildGuide(f32 width) {
     }
 
     Paragraph(Fill(Fill(T("welcome.guide.where"), "{help}", MenuName("menu.help")), "{guide}",
-                   MenuName("menu.help.guide")));
+                   MenuName("menu.help.guide")),
+              wrap_);
     // The Guide command's key as it is bound now; none, no sentence.
     if (!key.empty())
-        Paragraph(Fill(T("welcome.guide.key"), "{key}", key));
-    Paragraph(T("welcome.guide.chapter"));
+        Paragraph(Fill(T("welcome.guide.key"), "{key}", key), wrap_);
+    Paragraph(T("welcome.guide.chapter"), wrap_);
     ImGui::Spacing();
     const DocumentState& shown = ctx_.app.Documents().ActiveState();
     const bool staged = !GuidePage(shown).empty();
@@ -619,14 +619,14 @@ void WelcomeWindow::BuildGuide(f32 width) {
         OpenGuide(shown, ctx_.app.Window().Visible());
     ImGui::EndDisabled();
     if (!staged)
-        Quiet(T("welcome.guide.missing"));
+        Quiet(T("welcome.guide.missing"), wrap_);
 }
 
 void WelcomeWindow::BuildUpdates(f32 width) {
     (void)width;
     // The box's words are the platform's: on Windows the check downloads and
     // installs, elsewhere it only says that a release is out.
-    Paragraph(T(update::kInstalls ? "welcome.updates.lead" : "welcome.updates.lead.notify"));
+    Paragraph(T(update::kInstalls ? "welcome.updates.lead" : "welcome.updates.lead.notify"), wrap_);
     ImGui::Spacing();
     if (ImGui::Checkbox(T(ui::UpdateCheckKey()), &check_)) {
         UpdateSettings settings;
@@ -635,18 +635,19 @@ void WelcomeWindow::BuildUpdates(f32 width) {
         SaveUpdateSettings(settings);
     }
     ImGui::Indent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
-    Quiet(T(ui::UpdateCheckTipKey()));
+    Quiet(T(ui::UpdateCheckTipKey()), wrap_);
     ImGui::Unindent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::Spacing();
     if (update::kInstalls)
-        Paragraph(Fill(Fill(T("welcome.updates.strip"), "{help}", MenuName("menu.help")), "{updates}",
-                       MenuName("menu.help.updates")));
-    Quiet(T("welcome.updates.source"));
+        Paragraph(Fill(Fill(T("welcome.updates.strip"), "{help}", MenuName("menu.help")),
+                       "{updates}", MenuName("menu.help.updates")),
+                  wrap_);
+    Quiet(T("welcome.updates.source"), wrap_);
 }
 
 void WelcomeWindow::BuildStart(f32 width) {
     const bool modelOpen = ctx_.app.Documents().Count() > 0;
-    Paragraph(T(modelOpen ? "welcome.start.lead.open" : "welcome.start.lead"));
+    Paragraph(T(modelOpen ? "welcome.start.lead.open" : "welcome.start.lead"), wrap_);
     ImGui::Spacing();
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 line = ImGui::GetTextLineHeight();
@@ -662,7 +663,7 @@ void WelcomeWindow::BuildStart(f32 width) {
     const std::string fileText = Fill(T("welcome.start.file.text"), "{formats}", formats_);
     // Both as tall as the taller, so the two buttons stand level.
     const auto tall = [textW](const std::string& text) {
-        return ImGui::CalcTextSize(text.c_str(), nullptr, false, textW).y;
+        return ui::MeasureWrapped(text.c_str(), textW).y;
     };
     const f32 words = std::max(tall(storageText) + style.ItemSpacing.y + tall(storageFound), tall(fileText));
     const f32 icon = line * 1.6f;
@@ -697,11 +698,10 @@ void WelcomeWindow::BuildStart(f32 width) {
             ImGui::SetCursorScreenPos(ImVec2(at.x + icon + style.ItemSpacing.x, at.y + (icon - line) * 0.5f));
             ImGui::TextUnformatted(T(card.title));
             ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + icon + style.ItemSpacing.y));
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textW);
-            ImGui::TextUnformatted(card.text->c_str());
+            const f32 wrap = ImGui::GetCursorPosX() + textW;
+            ui::WrappedText(*card.text, wrap);
             if (card.more)
-                Quiet(*card.more);
-            ImGui::PopTextWrapPos();
+                Quiet(*card.more, wrap);
             ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(),
                                           ImGui::GetWindowHeight() - pad - ImGui::GetFrameHeight()));
             if (ImGui::Button(Id(card.button).c_str()))
@@ -712,7 +712,7 @@ void WelcomeWindow::BuildStart(f32 width) {
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
     ImGui::Spacing();
-    Quiet(T("welcome.start.drop"));
+    Quiet(T("welcome.start.drop"), wrap_);
 }
 
 } // namespace whiteout::flakes

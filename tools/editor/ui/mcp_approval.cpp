@@ -1,4 +1,5 @@
 #include "ui/mcp_approval.h"
+#include "ui/text_layout.h"
 
 #include "app/viewer_app.h"
 #include "imgui_palette.h"
@@ -52,10 +53,9 @@ void DrawMcpApproval(ViewerApp& app) {
     }
     ImGui::TextUnformatted(i18n::tr("mcp.approval.title"));
     ImGui::Separator();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-    ImGui::TextUnformatted(Fill("mcp.approval.body", "{client}", *client).c_str());
-    ImGui::TextDisabled("%s", i18n::tr("mcp.approval.note"));
-    ImGui::PopTextWrapPos();
+    const f32 wrap = ImGui::GetFontSize() * 30.0f;
+    ui::WrappedText(Fill("mcp.approval.body", "{client}", *client).c_str(), wrap);
+    ui::WrappedTextDisabled(i18n::tr("mcp.approval.note"), wrap);
     ImGui::Spacing();
     if (ImGui::Button(i18n::tr("mcp.approval.allow"))) {
         host->AnswerApproval(*client, mcp::Approval::Allowed);
@@ -215,19 +215,19 @@ void BuildMcpSection(ViewerApp& app) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("settings.general.mcp_roots_hint"));
 
-    ImGui::PushTextWrapPos(0.0f);
     if (running)
-        ImGui::TextDisabled("%s", Fill("settings.general.mcp_running", "{port}", std::to_string(host->HttpPort())).c_str());
+        ui::WrappedTextDisabled(
+            Fill("settings.general.mcp_running", "{port}", std::to_string(host->HttpPort()))
+                .c_str());
     else if (!failure.empty())
-        ImGui::TextDisabled("%s", Fill("settings.general.mcp_failed", "{reason}", failure).c_str());
+        ui::WrappedTextDisabled(Fill("settings.general.mcp_failed", "{reason}", failure).c_str());
     if (!settings.allowed.empty()) {
         std::string list;
         for (const std::string& c : settings.allowed)
             list += (list.empty() ? "" : ", ") + c;
-        ImGui::TextDisabled("%s", Fill("settings.general.mcp_allowed", "{clients}", list).c_str());
+        ui::WrappedTextDisabled(Fill("settings.general.mcp_allowed", "{clients}", list).c_str());
     }
-    ImGui::TextDisabled("%s", i18n::tr("settings.general.mcp_note"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(i18n::tr("settings.general.mcp_note"));
 }
 
 } // namespace whiteout::flakes::ui

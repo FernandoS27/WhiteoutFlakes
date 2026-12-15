@@ -486,11 +486,11 @@ void BooleanTool::RunCaddy(edit::EditSession& session) {
         if (!r.met && state_->setup.op == geom::BooleanOp::Union)
             std::snprintf(note, sizeof(note), "%s", T("edit.mesh.tool.boolean.apart"));
         else if (r.nearOpening != 0)
-            std::snprintf(note, sizeof(note), T("edit.mesh.tool.boolean.near_opening"),
-                          static_cast<int>(r.cutFaces), static_cast<int>(r.nearOpening));
+            i18n::Format(note, sizeof(note), "edit.mesh.tool.boolean.near_opening",
+                         static_cast<int>(r.cutFaces), static_cast<int>(r.nearOpening));
         else
-            std::snprintf(note, sizeof(note), T("edit.mesh.tool.boolean.counts"), static_cast<int>(r.cutFaces),
-                          static_cast<int>(r.patches));
+            i18n::Format(note, sizeof(note), "edit.mesh.tool.boolean.counts", static_cast<int>(r.cutFaces),
+                         static_cast<int>(r.patches));
     }
     edit::ElementTools& tools = session.ElementToolState();
     const ToolCaddy::Outcome outcome =

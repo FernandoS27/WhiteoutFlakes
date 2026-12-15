@@ -1,5 +1,6 @@
-#include "ui/track_controls.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
+#include "ui/track_controls.h"
 
 #include "edit/anim_events.h"
 #include "edit/edit_session.h"
@@ -262,11 +263,9 @@ bool ToolButton(const char* id, ui::Icon icon, bool on, const char* name, const 
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(name);
         if (tip) {
-            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
-            ui::TooltipText(tip);
+            ui::WrappedTooltipText(tip, ImGui::GetFontSize() * 24.0f);
             ImGui::PopStyleColor();
-            ImGui::PopTextWrapPos();
         }
         ImGui::EndTooltip();
     }
@@ -335,8 +334,8 @@ bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
     bool changed = false;
     if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         char text[256];
-        std::snprintf(text, sizeof(text), T("ctrl.none.confirm"), static_cast<int>(confirm.effect.keys),
-                      confirm.name.c_str(), static_cast<int>(confirm.effect.clips));
+        i18n::Format(text, sizeof(text), "ctrl.none.confirm", static_cast<int>(confirm.effect.keys),
+                     confirm.name.c_str(), static_cast<int>(confirm.effect.clips));
         ImGui::TextUnformatted(text);
         if (ImGui::Button(T("ctrl.none.remove"))) {
             changed = session.Commit(edit::PickController(session.Document(), session.ModelIndex(), confirm.channel,
@@ -525,8 +524,8 @@ bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state) {
             std::snprintf(line, sizeof(line), "%s \xC2\xB7 %s", TrackName(row).c_str(),
                           OwnerName(session, row.target).c_str());
         else
-            std::snprintf(line, sizeof(line), T("defaultvalue.tracks"), TrackName(row).c_str(),
-                          static_cast<int>(state.rows.size()));
+            i18n::Format(line, sizeof(line), "defaultvalue.tracks", TrackName(row).c_str(),
+                         static_cast<int>(state.rows.size()));
         ImGui::TextUnformatted(line);
 
         const f32 field = ui::kSettingsFieldWidth;
@@ -587,8 +586,8 @@ bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state) {
             std::snprintf(line, sizeof(line), T("defaultvalue.count"), static_cast<int>(effect.set));
             ImGui::TextUnformatted(line);
             if (effect.animated != 0 && state.replace) {
-                std::snprintf(line, sizeof(line), T("defaultvalue.replaced"), static_cast<int>(effect.animated),
-                              static_cast<int>(effect.keys));
+                i18n::Format(line, sizeof(line), "defaultvalue.replaced",
+                             static_cast<int>(effect.animated), static_cast<int>(effect.keys));
                 ui::Warn(ui::kWarnAmber, line);
             } else if (effect.animated != 0) {
                 std::snprintf(line, sizeof(line), T("defaultvalue.kept"), static_cast<int>(effect.animated));
@@ -638,8 +637,8 @@ bool BuildClearKeys(edit::EditSession& session, ClearKeys& state) {
             std::snprintf(line, sizeof(line), "%s \xC2\xB7 %s", TrackName(row).c_str(),
                           OwnerName(session, row.target).c_str());
         else
-            std::snprintf(line, sizeof(line), T("defaultvalue.tracks"), TrackName(row).c_str(),
-                          static_cast<int>(state.rows.size()));
+            i18n::Format(line, sizeof(line), "defaultvalue.tracks", TrackName(row).c_str(),
+                         static_cast<int>(state.rows.size()));
         ImGui::TextUnformatted(line);
 
         // Everywhere, the animations named alike, or the timeline's clip alone.
@@ -703,11 +702,11 @@ bool BuildClearKeys(edit::EditSession& session, ClearKeys& state) {
             ui::Warn(ui::kWarnAmber,
                      T(state.where == Where::Named && clips.empty() ? "defaultvalue.no_match" : "clearkeys.none"));
         } else {
-            std::snprintf(line, sizeof(line), T("clearkeys.count"), static_cast<int>(effect.keys),
-                          static_cast<int>(effect.clips));
+            i18n::Format(line, sizeof(line), "clearkeys.count", static_cast<int>(effect.keys),
+                         static_cast<int>(effect.clips));
             ui::Warn(ui::kWarnAmber, line);
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", T("clearkeys.note"));
+            ui::WrappedText(T("clearkeys.note"));
             ImGui::PopStyleColor();
         }
 

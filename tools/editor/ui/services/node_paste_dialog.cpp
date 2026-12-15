@@ -11,6 +11,7 @@
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/services/element_overlay.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -42,7 +43,7 @@ constexpr f64 kNoteFade = 0.6;
 /// One of @p key's lines, for a count that is not zero.
 void AddLine(std::string& detail, const char* key, u32 a, u32 b = 0) {
     char line[256];
-    std::snprintf(line, sizeof(line), T(key), static_cast<int>(a), static_cast<int>(b));
+    i18n::Format(line, sizeof(line), key, static_cast<int>(a), static_cast<int>(b));
     if (!detail.empty())
         detail += '\n';
     detail += line;
@@ -217,10 +218,8 @@ bool NodePasteDialog::BuildMeshQuestion() {
     char line[512];
     ImGui::TextUnformatted(T("mesh.paste.title"));
     ImGui::Separator();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
     std::snprintf(line, sizeof(line), T("mesh.paste.ask"), static_cast<int>(meshes_));
-    ImGui::TextUnformatted(line);
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(line, ImGui::GetFontSize() * 28.0f);
     if (slots_ != 0 || textures_ != 0) {
         ImGui::Spacing();
         ImGui::Checkbox(T("mesh.paste.materials"), &copyMaterials_);
@@ -231,8 +230,8 @@ bool NodePasteDialog::BuildMeshQuestion() {
             ImGui::BulletText("%s", line);
         }
         if (textures_ != 0) {
-            std::snprintf(line, sizeof(line), T("node.paste.textures"), static_cast<int>(textures_),
-                          static_cast<int>(texturesHere_));
+            i18n::Format(line, sizeof(line), "node.paste.textures", static_cast<int>(textures_),
+                         static_cast<int>(texturesHere_));
             ImGui::BulletText("%s", line);
         }
         ImGui::Unindent();
@@ -316,9 +315,7 @@ void NodePasteDialog::Build() {
         ImGui::TextUnformatted(T(refusal_ && std::string(refusal_).rfind("mesh.", 0) == 0 ? "mesh.paste.title"
                                                                                             : "node.paste.title"));
         ImGui::Separator();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
-        ImGui::TextUnformatted(refusal_ ? T(refusal_) : "");
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(refusal_ ? T(refusal_) : "", ImGui::GetFontSize() * 28.0f);
         if (ImGui::Button(T("app.close"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
             hotkeys::Pressed(hotkeys::Hotkey::Cancel))
             ImGui::CloseCurrentPopup();
@@ -359,17 +356,15 @@ void NodePasteDialog::Build() {
         char line[512];
         ImGui::TextUnformatted(T("node.paste.title"));
         ImGui::Separator();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
         std::snprintf(line, sizeof(line), T("node.paste.ask"), static_cast<int>(nodes_));
-        ImGui::TextUnformatted(line);
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(line, ImGui::GetFontSize() * 28.0f);
         if (slots_ != 0) {
             std::snprintf(line, sizeof(line), T("node.paste.materials"), static_cast<int>(slots_));
             ImGui::BulletText("%s", line);
         }
         if (textures_ != 0) {
-            std::snprintf(line, sizeof(line), T("node.paste.textures"), static_cast<int>(textures_),
-                          static_cast<int>(texturesHere_));
+            i18n::Format(line, sizeof(line), "node.paste.textures", static_cast<int>(textures_),
+                         static_cast<int>(texturesHere_));
             ImGui::BulletText("%s", line);
         }
         ImGui::Separator();

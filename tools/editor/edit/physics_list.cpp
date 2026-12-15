@@ -3,6 +3,7 @@
 #include "edit/physics_fit.h"
 #include "edit/physics_forces.h"
 #include "edit/physics_tune.h"
+#include "localization.h"
 
 #include <algorithm>
 #include <cctype>
@@ -139,8 +140,9 @@ struct Builder {
             int joints = 0;
             for (const wem::PhysicsJoint& joint : physics.joints)
                 joints += within.count(joint.bodyA) != 0 && within.count(joint.bodyB) != 0 ? 1 : 0;
+            const i18n::FormatArg counts[] = {static_cast<int>(members.size()), joints};
             Heading(rig.name + "  (" + tr(RigStartKey(rig.start)) + ")", PhysicsPick{Kind::Rig, rig.id},
-                    Format(tr("physics.list.counts"), static_cast<int>(members.size()), joints));
+                    filter.format ? filter.format("physics.list.counts", {counts, 2}) : std::string());
             Forest(members, 1);
         }
         std::vector<u32> loose;
@@ -399,9 +401,11 @@ std::vector<PhysicsListRow> BuildPhysicsRows(const wem::Model& model, PhysicsLis
         // row is the Bones view itself.
         if (view == PhysicsListView::Ragdoll && !filter.bodies && !row.jointPick && row.kind != Row::Kind::Force)
             return false;
-        if (!search.empty() && Lower(row.name + '\n' + row.joint + '\n' + row.shape + '\n' + row.state).find(search) ==
-                                   std::string::npos)
-            return false;
+        if (!search.empty()) {
+            const std::string words = row.name + '\n' + row.joint + '\n' + row.shape + '\n' + row.state;
+            if (Lower(filter.plain ? filter.plain(words) : words).find(search) == std::string::npos)
+                return false;
+        }
         if (filter.selectedOnly && !Touches(row, model, selection.items))
             return false;
         if (filter.problemsOnly && !Touches(row, model, problems))

@@ -22,7 +22,12 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
+
+namespace whiteout::flakes::i18n {
+struct FormatArg;
+}
 
 namespace whiteout::flakes::edit {
 
@@ -31,6 +36,12 @@ enum class PhysicsListView : u8 { Ragdoll, Bones, Flat, Count };
 /// What the list keeps (§6.4).
 struct PhysicsListFilter {
     std::string search;
+    /// A row's translated words as written, for the search to match what is
+    /// typed (i18n::Unshape); none when they are drawn as written.
+    std::string (*plain)(std::string_view) = nullptr;
+    /// A catalog value with its arguments in (i18n::FormatArgs), for a
+    /// heading's counts; none leaves them out.
+    std::string (*format)(const char* key, std::span<const i18n::FormatArg> args) = nullptr;
     /// The kind toggles. In *Flat* they pick the tables; in the other views a
     /// row with none of the shown kinds' records is dropped, and a column of a
     /// hidden kind is blank.

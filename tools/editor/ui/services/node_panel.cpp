@@ -26,6 +26,7 @@
 #include "ui/node_glyphs.h"
 #include "ui/services/ik_section.h"
 #include "ui/services/node_overlay.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -252,8 +253,8 @@ void NodeInspector::BuildBody(edit::EditSession& session) {
             BuildEditTab(session, *tree, node);
         } else {
             // A form that greys out eleven fields says less than one sentence.
-            ImGui::TextWrapped("%s", selection.Empty() ? T("edit.panel.pick_one")
-                                                       : T("edit.panel.pick_one_of_many"));
+            ui::WrappedText(selection.Empty() ? T("edit.panel.pick_one")
+                                              : T("edit.panel.pick_one_of_many"));
             formNode_ = wem::kInvalidNode;
             // What a whole selection is set at once: the profiles that hold
             // it, and how its bones and helpers are drawn.
@@ -463,9 +464,12 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     // The mode, and what a gesture does in it (§4).
     ImGui::Spacing();
     char header[128];
-    std::snprintf(header, sizeof header, T("edit.repose.header"), static_cast<u32>(posed.size()), yours);
+    i18n::Format(header, sizeof header, "edit.repose.header", static_cast<u32>(posed.size()),
+                 yours);
     ImGui::TextUnformatted(header);
-    ImGui::TextWrapped("%s", hotkeys::Expand(T(state.comparing ? "edit.repose.comparing" : "edit.repose.correct")).c_str());
+    ui::WrappedText(
+        hotkeys::Expand(T(state.comparing ? "edit.repose.comparing" : "edit.repose.correct"))
+            .c_str());
     // The bones' colours while armed, named once.
     const auto swatch = [](u32 rgba, const char* key) {
         const ImVec4 c = ImGui::ColorConvertU32ToFloat4(rgba);
@@ -571,7 +575,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         for (u32 n = 0; n < tree.size() && !anyLimb; ++n)
             anyLimb = tree.nodes[n].rig.role == wem::RigRole::End && wem::LimbOf(tree, n).has_value();
         if (!anyLimb)
-            ImGui::TextWrapped("%s", T("edit.tpose.no_limbs"));
+            ui::WrappedText(T("edit.tpose.no_limbs"));
 
         // Per limb: where the target came from, how far it turns, which rung
         // the hinge came off, and why a limb that could not be solved was not.
@@ -580,14 +584,20 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             // R§3.8's three states: never applied, and the refusal says why;
             // applied and on target; applied, so far off, and why.
             if (limb.landing == wem::TPoseLanding::Refused) {
-                ImGui::TextWrapped("%s — %s", label.c_str(), T(RefusalKey(limb.refusal)));
+                char line[512];
+                std::snprintf(line, sizeof line, "%s — %s", label.c_str(),
+                              T(RefusalKey(limb.refusal)));
+                ui::WrappedText(line);
                 continue;
             }
             // R§2: a limb the table found already in the canon is left as it
             // is, and so is one with a joint set by hand (§3.1).
             if (limb.inCanon || limb.held) {
-                ImGui::TextWrapped("%s — %s%s", label.c_str(), T(limb.held ? "edit.tpose.held" : "edit.tpose.in_canon"),
-                                   FingersOf(limb).c_str());
+                char line[512];
+                std::snprintf(line, sizeof line, "%s — %s%s", label.c_str(),
+                              T(limb.held ? "edit.tpose.held" : "edit.tpose.in_canon"),
+                              FingersOf(limb).c_str());
+                ui::WrappedText(line);
                 continue;
             }
             wem::TPoseSource source = wem::TPoseSource::None;
@@ -597,31 +607,35 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             // The hinge, and whose it was when the pair shares one (R§3.2).
             char hinge[256];
             if (limb.hinge.from != wem::RigSide::Centre && limb.hinge.from != limb.side)
-                std::snprintf(hinge, sizeof hinge, T("edit.tpose.hinge.from"), T(HingeKey(limb.hinge.source)),
-                              T(SideKey(limb.hinge.from)));
+                i18n::Format(hinge, sizeof hinge, "edit.tpose.hinge.from",
+                             T(HingeKey(limb.hinge.source)), T(SideKey(limb.hinge.from)));
             else
                 std::snprintf(hinge, sizeof hinge, "%s", T(HingeKey(limb.hinge.source)));
             char landed[256];
             if (limb.landing == wem::TPoseLanding::Off)
-                std::snprintf(landed, sizeof landed, T("edit.tpose.landed.off"), static_cast<double>(limb.landedDeg),
-                              T(RefusalKey(limb.refusal)));
+                i18n::Format(landed, sizeof landed, "edit.tpose.landed.off",
+                             static_cast<double>(limb.landedDeg), T(RefusalKey(limb.refusal)));
             else
                 std::snprintf(landed, sizeof landed, "%s", T("edit.tpose.landed.on_target"));
             // R§3.5: a leg bent further to stand level says by how much.
             char raised[128] = "";
             if (limb.raised > 0.0f)
                 std::snprintf(raised, sizeof raised, T("edit.tpose.raised"), static_cast<double>(limb.raised));
-            ImGui::TextWrapped("%s — %.1f deg, %s, %s; %s%s%s", label.c_str(), static_cast<double>(limb.turnDeg),
-                               T(TPoseSourceKey(source)), hinge, landed, raised, FingersOf(limb).c_str());
+            char line[1024];
+            std::snprintf(line, sizeof line, "%s — %.1f deg, %s, %s; %s%s%s", label.c_str(),
+                          static_cast<double>(limb.turnDeg), T(TPoseSourceKey(source)), hinge,
+                          landed, raised, FingersOf(limb).c_str());
+            ui::WrappedText(line);
         }
         // N3: the trunk, one line — where its shape came from, and whether its
         // twist came out; a tree with no bind frames and no twin is left as bound.
         if (const wem::TPoseTrunk& trunk = tool.solved.trunk; trunk.tip != wem::kInvalidNode) {
             if (!trunk.fromTwin && !trunk.frames) {
-                ImGui::TextWrapped("%s", T("edit.tpose.trunk.no_frames"));
+                ui::WrappedText(T("edit.tpose.trunk.no_frames"));
             } else {
                 char line[256];
-                std::snprintf(line, sizeof line, T("edit.tpose.trunk"), trunk.joints, static_cast<double>(trunk.turnDeg));
+                i18n::Format(line, sizeof line, "edit.tpose.trunk", trunk.joints,
+                             static_cast<double>(trunk.turnDeg));
                 std::string text = line;
                 text += "; ";
                 text += T(trunk.fromTwin ? "edit.tpose.trunk.twin" : "edit.tpose.trunk.lean_kept");
@@ -629,7 +643,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                     text += "; ";
                     text += T("edit.tpose.trunk.frames");
                 }
-                ImGui::TextWrapped("%s", text.c_str());
+                ui::WrappedText(text.c_str());
             }
         }
 
@@ -649,16 +663,17 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                     continue;
                 ++listed;
                 char line[256];
-                std::snprintf(line, sizeof line, T(units ? "edit.tpose.still_off.units" : "edit.tpose.still_off.deg"),
-                              tree.nodes[row.node].name.c_str(), T(ScoreKindKey(row.kind)),
-                              static_cast<double>(row.value));
+                i18n::Format(line, sizeof line,
+                             units ? "edit.tpose.still_off.units" : "edit.tpose.still_off.deg",
+                             tree.nodes[row.node].name.c_str(), T(ScoreKindKey(row.kind)),
+                             static_cast<double>(row.value));
                 ImGui::PushID(static_cast<int>(listed));
                 if (ImGui::Selectable(line, session.Selection().Contains(row.node)))
                     session.Selection().Set(row.node);
                 ImGui::PopID();
             }
             if (listed == 0)
-                ImGui::TextWrapped("%s", T("edit.tpose.still_off.none"));
+                ui::WrappedText(T("edit.tpose.still_off.none"));
         }
     }
 
@@ -698,7 +713,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         if (!state.clipScaled.empty()) {
             char line[256];
             std::snprintf(line, sizeof line, T("edit.repose.clip.scaled"), static_cast<u32>(state.clipScaled.size()));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
     }
 
@@ -785,7 +800,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
         }
     } else {
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", T(tposes ? "edit.repose.empty" : "edit.repose.empty.no_tpose"));
+        ui::WrappedText(T(tposes ? "edit.repose.empty" : "edit.repose.empty.no_tpose"));
     }
 
     // Make this the rest pose: the report FIRST, so nothing is rewritten
@@ -820,13 +835,18 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
     } else if (state.report.has_value()) {
         const wem::RebindResult& report = *state.report;
         if (!report.ok) {
-            ImGui::TextWrapped("%s", T("edit.repose.refused"));
+            ui::WrappedText(T("edit.repose.refused"));
         } else {
             ImGui::Text("%s", T("edit.repose.report"));
             // R§4.6: what a person turned and moved, and what moves with it, first.
-            ImGui::BulletText(T("edit.repose.report.joints"), static_cast<u32>(posed.size()), report.nodesMoved);
+            ImGui::BulletText("%s",
+                              i18n::Formatted("edit.repose.report.joints",
+                                              static_cast<u32>(posed.size()), report.nodesMoved)
+                                  .c_str());
             ImGui::BulletText(T("edit.repose.report.vertices"), report.verticesMoved);
-            ImGui::BulletText(T("edit.repose.report.keys"), report.keysRewritten, report.keysAdded);
+            ImGui::BulletText("%s", i18n::Formatted("edit.repose.report.keys", report.keysRewritten,
+                                                    report.keysAdded)
+                                        .c_str());
             if (report.shapesMoved > 0)
                 ImGui::BulletText(T("edit.repose.report.shapes"), report.shapesMoved);
             ImGui::BulletText(T("edit.repose.report.worst"), static_cast<double>(report.worstVertexFraction * 100.0f));
@@ -835,7 +855,9 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
             // Every structural row that applies, named and never worked around.
             for (const wem::RebindStructural& row : report.cases) {
                 const std::string node = NodeLabel(tree, row.node);
-                ImGui::TextWrapped("%s — %s", T(CaseKey(row.which)), node.c_str());
+                char line[512];
+                std::snprintf(line, sizeof line, "%s — %s", T(CaseKey(row.which)), node.c_str());
+                ui::WrappedText(line);
             }
         }
     }
@@ -1001,12 +1023,13 @@ void NodeInspector::BuildCreateTab(edit::EditSession& session, wem::NodeTree& tr
     // Create's tab says it: the hand is on the mouse, the eye often here.
     if (create.Armed() && create.StepCount() > 1) {
         char step[192];
-        std::snprintf(step, sizeof(step), T("edit.mesh.step.of"), static_cast<int>(create.StepNumber()),
-                      static_cast<int>(create.StepCount()), hotkeys::Expand(T(create.StepKey())).c_str());
-        ImGui::TextWrapped("%s", step);
+        i18n::Format(step, sizeof(step), "edit.mesh.step.of", static_cast<int>(create.StepNumber()),
+                     static_cast<int>(create.StepCount()),
+                     hotkeys::Expand(T(create.StepKey())).c_str());
+        ui::WrappedText(step);
     }
-    ImGui::TextWrapped("%s", create.Armed() ? T(kToolNoteKeys[static_cast<usize>(create.Tool())])
-                                            : T("edit.create.pick"));
+    ui::WrappedText(create.Armed() ? T(kToolNoteKeys[static_cast<usize>(create.Tool())])
+                                   : T("edit.create.pick"));
 }
 
 // ---- Edit -------------------------------------------------------------------
@@ -1028,7 +1051,7 @@ void NodeInspector::BuildKindForm(edit::EditSession& session, wem::NodeTree& tre
         char note[256];
         std::snprintf(note, sizeof(note), T("edit.mask.placement"), T(edit::ProfileNameKey(session.Profile())));
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", note);
+        ui::WrappedText(note);
         ImGui::PopStyleColor();
     } else {
         BuildPayload(session, tree, node);
@@ -1291,7 +1314,7 @@ void NodeInspector::BuildTransform(edit::EditSession& session, wem::NodeTree& tr
     for (const char* said : {verdict.note, verdict.aim})
         if (said) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", T(said));
+            ui::WrappedText(T(said));
             ImGui::PopStyleColor();
         }
 

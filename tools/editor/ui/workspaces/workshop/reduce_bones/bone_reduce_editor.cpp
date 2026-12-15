@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/reduce_bones/bone_reduce_editor.h"
 
 #include "app/viewer_app.h"
@@ -75,10 +76,11 @@ void BoneReduceEditor::Build(edit::EditSession& session) {
         Note("bonereduce.none");
     } else {
         char line[256];
-        std::snprintf(line, sizeof(line), T("bonereduce.found"), static_cast<unsigned>(plan.dropped.size()),
-                      static_cast<unsigned>(plan.bonesBefore), static_cast<double>(plan.rms),
-                      static_cast<double>(plan.worst));
-        ImGui::TextWrapped("%s", line);
+        i18n::Format(line, sizeof(line), "bonereduce.found",
+                     static_cast<unsigned>(plan.dropped.size()),
+                     static_cast<unsigned>(plan.bonesBefore), static_cast<double>(plan.rms),
+                     static_cast<double>(plan.worst));
+        ui::WrappedText(line);
     }
     ImGui::BeginDisabled(plan.dropped.empty());
     if (ImGui::Button(T("bonereduce.apply")))
@@ -86,7 +88,7 @@ void BoneReduceEditor::Build(edit::EditSession& session) {
     ImGui::EndDisabled();
     Tip("bonereduce.apply.tip");
     if (!state.status.empty())
-        ImGui::TextWrapped("%s", state.status.c_str());
+        ui::WrappedText(state.status.c_str());
 }
 
 void BoneReduceEditor::StartRun(edit::EditSession& session) {

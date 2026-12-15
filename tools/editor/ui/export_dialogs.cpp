@@ -3,23 +3,24 @@
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
-#include "edit/edit_document.h"
-#include "edit/edit_session.h"
-#include "edit/edit_scope.h"
 #include "documents/model_formats.h"
+#include "edit/edit_document.h"
+#include "edit/edit_scope.h"
+#include "edit/edit_session.h"
 #include "edit/mesh_edits.h"
 #include "export/lod_simplify.h"
+#include "export/mdx_export.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
 #include "io/load_task.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
-#include "export/mdx_export.h"
 #include "settings_ini.h"
 #include "string_util.h"
 #include "ui/length_units.h"
 #include "ui/print_dialog.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -528,8 +529,8 @@ void ExportDialogs::ClipTabs(ClipChoices& c, const std::function<void()>& rows) 
     const usize kept =
         std::count_if(c.rows.begin(), c.rows.end(), [](const ClipChoices::Row& row) { return row.keep; });
     char label[128];
-    std::snprintf(label, sizeof(label), i18n::tr("dialog.export.tab.clips"), static_cast<unsigned>(kept),
-                  static_cast<unsigned>(c.rows.size()));
+    i18n::Format(label, sizeof(label), "dialog.export.tab.clips", static_cast<unsigned>(kept),
+                 static_cast<unsigned>(c.rows.size()));
     const ImGuiTabItemFlags flags = c.showTab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
     c.showTab = false;
     if (ImGui::BeginTabItem((std::string(label) + "###clips").c_str(), nullptr, flags)) {
@@ -861,8 +862,8 @@ void ExportDialogs::M3aRows(M3aChoices& o) {
     if (o.target) {
         const wem::ProfileId game = o.targetProfile.value_or(
             wem::M3Converter::ProfileForVersion(static_cast<u32>(std::max(o.target->getVersion(), 0))));
-        std::snprintf(line, sizeof(line), i18n::tr("dialog.m3a.target_line"), o.targetLabel.c_str(),
-                      wem::Profile(game).displayName, static_cast<unsigned>(o.target->bones.size()));
+        i18n::Format(line, sizeof(line), "dialog.m3a.target_line", o.targetLabel.c_str(),
+                     wem::Profile(game).displayName, static_cast<unsigned>(o.target->bones.size()));
         ImGui::BulletText("%s", line);
     } else {
         ImGui::Bullet();
@@ -875,8 +876,8 @@ void ExportDialogs::M3aRows(M3aChoices& o) {
         PickM3aTargetFromStorage();
 
     if (o.target && o.matched + o.unmatched.size() != 0) {
-        std::snprintf(line, sizeof(line), i18n::tr("dialog.m3a.matched"), static_cast<unsigned>(o.matched),
-                      static_cast<unsigned>(o.target->bones.size()));
+        i18n::Format(line, sizeof(line), "dialog.m3a.matched", static_cast<unsigned>(o.matched),
+                     static_cast<unsigned>(o.target->bones.size()));
         ImGui::TextUnformatted(line);
         if (!o.unmatched.empty() && ImGui::TreeNode("##unmatched", "%s", i18n::tr("dialog.m3a.unmatched"))) {
             for (const std::string& name : o.unmatched)
@@ -1063,8 +1064,8 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
         o.skinProfile = std::clamp(o.skinProfile, 0, count - 1);
         const auto itemLabel = [&](i32 p) {
             char label[128];
-            std::snprintf(label, sizeof(label), i18n::tr("dialog.mdx.skin_profile.item"), p,
-                          static_cast<i32>(o.profileTriangles[static_cast<std::size_t>(p)]));
+            i18n::Format(label, sizeof(label), "dialog.mdx.skin_profile.item", p,
+                         static_cast<i32>(o.profileTriangles[static_cast<std::size_t>(p)]));
             return std::string(label);
         };
         ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
@@ -1122,9 +1123,11 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     ImGui::BeginDisabled(!o.textures);
     // Not a choice: Reforged reads `.dds` and classic reads BLP1, so
     // saying which one gets written is all there is to say.
-    ImGui::TextDisabled("%s: %s", i18n::tr("dialog.mdx.convert_to"),
+    const std::string convert =
+        i18n::Formatted("app.label_value", i18n::tr("dialog.mdx.convert_to"),
                         Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
                                                            : wem::ProfileId::Wc3Reforged));
+    ImGui::TextDisabled("%s", convert.c_str());
     if (folderHints)
         ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
     ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
@@ -1349,8 +1352,8 @@ void ExportDialogs::CornLedgerRows(const std::vector<corn_fit::CornLoss>& losses
     for (const corn_fit::CornLoss& loss : losses)
         layers += loss.layers.size();
     char line[160];
-    std::snprintf(line, sizeof(line), i18n::tr("dialog.m3.corn_ledger"),
-                  static_cast<int>(losses.size()), static_cast<int>(layers));
+    i18n::Format(line, sizeof(line), "dialog.m3.corn_ledger", static_cast<int>(losses.size()),
+                 static_cast<int>(layers));
     ImGui::TextUnformatted(line);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("dialog.m3.corn_ledger.tip"));
@@ -1371,13 +1374,12 @@ void ExportDialogs::CornLedgerRows(const std::vector<corn_fit::CornLoss>& losses
                                     loss.stops ? i18n::tr("dialog.m3.corn_ledger.stops") : "",
                                     loss.loss.c_str(), static_cast<int>(loss.layers.size()));
                 if (open) {
-                    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+                    const f32 wrapX = ImGui::GetCursorPosX() + wrap;
                     for (const std::string& said : loss.layers) {
                         ImGui::Bullet();
                         ImGui::SameLine();
-                        ImGui::TextUnformatted(said.c_str());
+                        ui::WrappedText(said.c_str(), wrapX);
                     }
-                    ImGui::PopTextWrapPos();
                     ImGui::TreePop();
                 }
                 ImGui::PopID();

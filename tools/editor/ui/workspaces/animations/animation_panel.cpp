@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/animations/animation_panel.h"
 
 #include "app/viewer_app.h"
@@ -126,11 +127,11 @@ void AnimationPanel::Build() {
             // No node, or several: the Curve Editor still opens, on every
             // track or on those nodes' (CURVE §2.1).
             if (selection.Empty()) {
-                ImGui::TextWrapped("%s", T("animpanel.no_selection"));
+                ui::WrappedText(T("animpanel.no_selection"));
             } else {
                 char line[160];
                 std::snprintf(line, sizeof(line), T("animpanel.many"), static_cast<int>(selection.Count()));
-                ImGui::TextWrapped("%s", line);
+                ui::WrappedText(line);
             }
             if (ImGui::Button(T("animpanel.curve_editor")))
                 curveEditor_.OpenTool({}, true);
@@ -215,7 +216,7 @@ void AnimationPanel::BuildPoses(edit::EditSession& session) {
     std::vector<wem::SavedPose>& poses = document.models[model].poses;
     if (poses.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("poses.none"));
+        ui::WrappedText(T("poses.none"));
         ImGui::PopStyleColor();
         ImGui::PopID();
         return;
@@ -314,8 +315,12 @@ void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
     ImGui::TextUnformatted(T("ik.hold.title"));
     ImGui::TextDisabled("%s", ends.empty() ? T("ik.hold.no_ends") : names.c_str());
     if (from < to)
-        ImGui::TextDisabled(T("ik.hold.range"), static_cast<int>(from), static_cast<int>(to),
-                            static_cast<int>(timeline.ms >= from && timeline.ms <= to ? timeline.ms : from));
+        ImGui::TextDisabled(
+            "%s",
+            i18n::Formatted(
+                "ik.hold.range", static_cast<int>(from), static_cast<int>(to),
+                static_cast<int>(timeline.ms >= from && timeline.ms <= to ? timeline.ms : from))
+                .c_str());
     else
         ImGui::TextDisabled("%s", T("ik.hold.no_range"));
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
@@ -333,12 +338,16 @@ void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
         holdReport_ = report;
     }
     if (holdReport_) {
-        ImGui::TextDisabled(T("ik.hold.result"), static_cast<double>(holdReport_->worstMove),
-                            static_cast<double>(holdReport_->worstTurnDeg), static_cast<int>(holdReport_->keys));
+        ImGui::TextDisabled("%s", i18n::Formatted("ik.hold.result",
+                                                  static_cast<double>(holdReport_->worstMove),
+                                                  static_cast<double>(holdReport_->worstTurnDeg),
+                                                  static_cast<int>(holdReport_->keys))
+                                      .c_str());
         for (const auto& [a, b] : holdReport_->outOfReach)
             ui::Warn(ui::kWarnAmber, [&] {
                 char line[160];
-                std::snprintf(line, sizeof(line), T("ik.hold.out_of_reach"), static_cast<int>(a), static_cast<int>(b));
+                i18n::Format(line, sizeof(line), "ik.hold.out_of_reach", static_cast<int>(a),
+                             static_cast<int>(b));
                 return std::string(line);
             }().c_str());
     }
@@ -394,7 +403,9 @@ void AnimationPanel::BuildMix(edit::EditSession& session) {
             play.clip = clip;
             ImGui::TextUnformatted(play.name.c_str());
             ImGui::SameLine();
-            ImGui::TextDisabled("%s: %s", T("mix.priorities"), priorities(clip).c_str());
+            ImGui::TextDisabled(
+                "%s",
+                i18n::Formatted("app.label_value", T("mix.priorities"), priorities(clip)).c_str());
         }
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
         ImGui::SliderFloat(T("mix.weight"), &play.weight, 0.0f, 1.0f, "%.2f");
@@ -477,7 +488,7 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
     const auto note = [&] {
         if ((self.kind == wem::NodeKind::Bone || self.kind == wem::NodeKind::Helper) &&
             !wem::IsStarCraft(session.DrawnProfile()))
-            ImGui::TextWrapped("%s", T("animpanel.bone_visibility"));
+            ui::WrappedText(T("animpanel.bone_visibility"));
     };
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
     const char* section = nullptr;

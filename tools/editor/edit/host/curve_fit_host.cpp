@@ -56,9 +56,9 @@ bool EditService::ApplyCurveFit() {
     }
     session.Commit(edit::ApplyCurveFit(session.Document(), session.ModelIndex(), fit.result));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("curvefit.applied"), static_cast<unsigned>(report.tracksLifted),
-                  static_cast<unsigned long long>(report.keysBefore),
-                  static_cast<unsigned long long>(report.keysAfter), report.maxError);
+    i18n::Format(line, sizeof(line), "curvefit.applied", static_cast<unsigned>(report.tracksLifted),
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), report.maxError);
     fit.status = line;
     std::printf("[viewer] Workshop: %s\n", fit.status.c_str());
     TouchWorkshop();
@@ -119,10 +119,10 @@ void EditService::FitCurvesAfterEntry(Document& doc, wem::ProfileId profile) {
             session.Commit(edit::ApplyCurveFit(session.Document(), job->model, job->run));
             const wem::CurveFitReport& report = job->run.report;
             char line[256];
-            std::snprintf(line, sizeof(line), i18n::tr("edit.sc2_fitted"),
-                          static_cast<unsigned>(report.tracksLifted),
-                          static_cast<unsigned long long>(report.keysBefore),
-                          static_cast<unsigned long long>(report.keysAfter));
+            i18n::Format(line, sizeof(line), "edit.sc2_fitted",
+                         static_cast<unsigned>(report.tracksLifted),
+                         static_cast<unsigned long long>(report.keysBefore),
+                         static_cast<unsigned long long>(report.keysAfter));
             SetStatus(line);
             std::printf("[viewer] Edit Mode: %s\n", line);
             TouchWorkshop();
@@ -150,8 +150,8 @@ bool EditService::BakeCurvesToLinear() {
     }
     session.Commit(std::move(step));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("curvefit.baked"), static_cast<unsigned long long>(keys.first),
-                  static_cast<unsigned long long>(keys.second));
+    i18n::Format(line, sizeof(line), "curvefit.baked", static_cast<unsigned long long>(keys.first),
+                 static_cast<unsigned long long>(keys.second));
     fit.status = line;
     std::printf("[viewer] Workshop: %s\n", fit.status.c_str());
     TouchWorkshop();

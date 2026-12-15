@@ -486,8 +486,8 @@ void PhysicsOverlay::Draw(edit::EditSession& session) {
                 }
                 if (live_ && hovered_ && *hovered_ == self) {
                     char readout[96];
-                    std::snprintf(readout, sizeof readout, i18n::tr("physics.readout.live"),
-                                  static_cast<double>(now.swing * kDegrees), static_cast<double>(now.twist * kDegrees));
+                    i18n::Format(readout, sizeof readout, "physics.readout.live",
+                                 static_cast<double>(now.swing * kDegrees), static_cast<double>(now.twist * kDegrees));
                     ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::PointerWaiting());
                 }
                 break;
@@ -935,8 +935,8 @@ bool PhysicsOverlay::RunLimits(edit::EditSession& session, bool blocked) {
                       i18n::tr(limitHandle_.limit == Handle::Limit::Lower ? "physics.readout.opens" : "physics.readout.closes"),
                       static_cast<double>((limitHandle_.limit == Handle::Limit::Lower ? joint->lower : joint->upper) * kDegrees));
     else
-        std::snprintf(readout, sizeof readout, i18n::tr("physics.readout.twist"), static_cast<double>(joint->lower * kDegrees),
-                      static_cast<double>(joint->upper * kDegrees));
+        i18n::Format(readout, sizeof readout, "physics.readout.twist", static_cast<double>(joint->lower * kDegrees),
+                     static_cast<double>(joint->upper * kDegrees));
     ui::DrawPointerHint(ImGui::GetForegroundDrawList(), readout, ui::PointerWaiting());
     session.MarkWritten();
     return true;

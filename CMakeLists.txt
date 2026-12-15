@@ -3089,6 +3089,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/open_dialog.cpp
     tools/editor/ui/new_model_dialog.cpp
     tools/editor/ui/widgets.cpp
+    # Wrapped text, right-to-left lines broken in reading order (LANGUAGE_PACKS_DESIGN.md D20).
+    tools/editor/ui/text_layout.cpp
     tools/editor/ui/setting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/editor/ui/ui_layout.cpp
@@ -3285,6 +3287,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/storage_explorer_ini.cpp
     tools/editor/localization.cpp
     tools/editor/catalog_rules.cpp
+    tools/editor/text_shaping.cpp
     # `--ui-shot`: the UI captured to a PNG with no visible window.
     tools/editor/harness/ui_shot.cpp
     # Its scenarios, members of ViewerUI, a file a workspace (MAINTAINABILITY_REDESIGN_PLAN.md §4.2).
@@ -3826,6 +3829,52 @@ if(WDX_ENABLE_MCP)
         message(STATUS "WhiteoutFlakesStandalone: script_run enabled (Lua v5.4.7)")
     endif()
 endif()
+
+# ---- Text shaping (viewer only) ----
+# HarfBuzz shapes the Thai, Devanagari, Arabic and Hebrew of the UI catalogs
+# as they load (LANGUAGE_PACKS_DESIGN.md D13, D15). Only `tools/editor/text_shaping.cpp`
+# calls it, so it links to the viewer and the shaping tests, never to
+# WhiteoutFlakesLib, the Max plugin or the web viewer. Its one unity file is
+# compiled here; SOURCE_SUBDIR keeps its own CMake from running.
+include(FetchContent)
+FetchContent_Declare(wdx_harfbuzz_src
+    GIT_REPOSITORY https://github.com/harfbuzz/harfbuzz.git
+    GIT_TAG        15.2.0 # ed51d202cfd0c29372d3ee056eb0dc715688a410
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  wdx-sources-only
+)
+FetchContent_MakeAvailable(wdx_harfbuzz_src)
+add_library(wdx_harfbuzz STATIC "${wdx_harfbuzz_src_SOURCE_DIR}/src/harfbuzz.cc")
+target_include_directories(wdx_harfbuzz SYSTEM PUBLIC "${wdx_harfbuzz_src_SOURCE_DIR}/src")
+if(MSVC)
+    # Third-party: its warnings are not ours to fix, and one translation unit
+    # this size needs the wide object format.
+    target_compile_options(wdx_harfbuzz PRIVATE /W0 /bigobj)
+else()
+    target_compile_options(wdx_harfbuzz PRIVATE -w)
+endif()
+# SheenBidi orders the right-to-left catalogs (D17-D19): the Unicode
+# Bidirectional Algorithm and its mirror table. It is C, built from its unity
+# file as HarfBuzz is, and linked the same way.
+enable_language(C)
+FetchContent_Declare(wdx_sheenbidi_src
+    GIT_REPOSITORY https://github.com/Tehreer/SheenBidi.git
+    GIT_TAG        v3.1.0 # ad1e91b4fc0f70480bd817931c05699837b1b7fb
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  wdx-sources-only
+)
+FetchContent_MakeAvailable(wdx_sheenbidi_src)
+add_library(wdx_sheenbidi STATIC "${wdx_sheenbidi_src_SOURCE_DIR}/Source/SheenBidi.c")
+target_compile_definitions(wdx_sheenbidi PRIVATE SB_CONFIG_UNITY)
+target_include_directories(wdx_sheenbidi SYSTEM PUBLIC "${wdx_sheenbidi_src_SOURCE_DIR}/Headers")
+target_include_directories(wdx_sheenbidi PRIVATE "${wdx_sheenbidi_src_SOURCE_DIR}/Source")
+if(MSVC)
+    target_compile_options(wdx_sheenbidi PRIVATE /W0)
+else()
+    target_compile_options(wdx_sheenbidi PRIVATE -w)
+endif()
+target_link_libraries(WhiteoutFlakesStandalone PRIVATE wdx_harfbuzz wdx_sheenbidi)
+message(STATUS "WhiteoutFlakesStandalone: UI text shaping (HarfBuzz 15.2.0, SheenBidi 3.1.0)")
 
 # ---- ModelExplorer ----
 # A CASC browser that renders a grid of live model/effect thumbnails, each in

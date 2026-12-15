@@ -303,8 +303,8 @@ void EffectRibbon::BuildStage() {
                     const f32 speed = run / pathPeriod / std::max(unit, 1e-6f);
                     char readout[128];
                     if (speed > 1e-4f) {
-                        std::snprintf(readout, sizeof(readout), T("effects.path.segments"),
-                                      static_cast<double>(sc2Trail->divisions / speed), static_cast<double>(speed));
+                        i18n::Format(readout, sizeof(readout), "effects.path.segments",
+                                     static_cast<double>(sc2Trail->divisions / speed), static_cast<double>(speed));
                         ImGui::TextDisabled("%s", readout);
                     }
                 }

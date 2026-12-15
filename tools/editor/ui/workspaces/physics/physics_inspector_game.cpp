@@ -1,6 +1,7 @@
 // The Physics inspector's line for what the game does, and the Problems list
 // (physics_inspector.h).
 
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "app/viewer_app.h"
@@ -110,24 +111,23 @@ void PhysicsInspector::BuildGameLine(edit::EditSession& session) {
     if (starcraft) {
         const char* game = T(line.profile == wem::ProfileId::Heroes ? "physics.game.name.heroes" : "physics.game.name.sc2");
         if (line.letGoInOther != 0)
-            std::snprintf(text, sizeof text, T("physics.game.live.other"), game, static_cast<int>(line.onFromStart),
-                          static_cast<int>(line.letGoInDeath), static_cast<int>(line.letGoInOther),
-                          static_cast<int>(line.neverOn));
+            i18n::Format(text, sizeof text, "physics.game.live.other", game,
+                         static_cast<int>(line.onFromStart), static_cast<int>(line.letGoInDeath),
+                         static_cast<int>(line.letGoInOther), static_cast<int>(line.neverOn));
         else
-            std::snprintf(text, sizeof text, T("physics.game.live"), game, static_cast<int>(line.onFromStart),
-                          static_cast<int>(line.letGoInDeath), static_cast<int>(line.neverOn));
+            i18n::Format(text, sizeof text, "physics.game.live", game,
+                         static_cast<int>(line.onFromStart), static_cast<int>(line.letGoInDeath),
+                         static_cast<int>(line.neverOn));
     } else if (line.simulated == 0) {
         std::snprintf(text, sizeof text, "%s", T("physics.game.keys.none"));
     } else {
-        std::snprintf(text, sizeof text, T("physics.game.keys"), static_cast<int>(line.simulated),
-                      static_cast<int>(line.baked), static_cast<int>(line.baked - line.inDate));
+        i18n::Format(text, sizeof text, "physics.game.keys", static_cast<int>(line.simulated),
+                     static_cast<int>(line.baked), static_cast<int>(line.baked - line.inDate));
     }
     ImGui::Separator();
     // The last answer, greyed while an edit has made it old (P12).
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (now.current ? 1.0f : 0.5f));
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(text);
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(text);
     // Under Warcraft III the count opens Simulate, where a clip is baked.
     if (!starcraft && line.simulated != 0) {
         if (ImGui::IsItemClicked())
@@ -215,7 +215,7 @@ void PhysicsInspector::BuildProblems(edit::EditSession& session, std::optional<e
         if (row.profile != wem::ProfileId::Count)
             sentence = std::string(wem::ToString(row.profile)) + ": " + sentence;
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colourOf(row.severity)));
-        ImGui::TextWrapped("%s", sentence.c_str());
+        ui::WrappedText(sentence.c_str());
         ImGui::PopStyleColor();
         ImGui::BeginDisabled(row.picks.empty());
         if (ImGui::SmallButton(Id("physics.problems.select").c_str()))

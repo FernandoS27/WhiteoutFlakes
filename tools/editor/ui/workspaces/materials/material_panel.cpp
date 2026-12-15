@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/materials/material_panel.h"
 
@@ -421,10 +422,10 @@ void MaterialPanel::BuildMaterialsTab(edit::EditSession& session) {
     if (forms)
         BuildPreviewPane(session, session.MaterialPicks().slot);
     else
-        ImGui::TextWrapped("%s", T("mat.panel.generic"));
+        ui::WrappedText(T("mat.panel.generic"));
     BuildMaterialList(session);
     if (!notice_.empty())
-        ImGui::TextWrapped("%s", notice_.c_str());
+        ui::WrappedText(notice_.c_str());
 
     const u32 slot = session.MaterialPicks().slot;
     if (slot >= model.materialSlots.size())
@@ -636,13 +637,13 @@ void MaterialPanel::BuildTexturesTab(edit::EditSession& session) {
     if (session.Document().textures.empty()) {
         ImGui::TextDisabled("%s", T("mat.panel.no_textures"));
         if (!notice_.empty())
-            ImGui::TextWrapped("%s", notice_.c_str());
+            ui::WrappedText(notice_.c_str());
         return;
     }
     BuildTexturePane(session, session.MaterialPicks().texture);
     BuildTextureList(session);
     if (!notice_.empty())
-        ImGui::TextWrapped("%s", notice_.c_str());
+        ui::WrappedText(notice_.c_str());
     BuildTextureForm(session, session.MaterialPicks().texture);
     BuildRebake(session);
 }
@@ -727,7 +728,7 @@ void MaterialPanel::BuildRebake(edit::EditSession& session) {
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
     const u32 sets = std::max(1u, edit::UvSetCount(model));
-    ImGui::TextWrapped("%s", T("mat.rebake.tip"));
+    ui::WrappedText(T("mat.rebake.tip"));
     if (sets < 2) {
         ImGui::TextDisabled("%s", T("mat.rebake.one_set"));
         return;
@@ -761,7 +762,10 @@ void MaterialPanel::BuildRebake(edit::EditSession& session) {
             ImGui::BulletText("%s", document.textures[image.texture].path.c_str());
     for (const edit::UvTransferSkip& skip : plan.skipped)
         if (skip.texture < document.textures.size())
-            ImGui::TextDisabled("%s: %s", document.textures[skip.texture].path.c_str(), T(skip.key));
+            ImGui::TextDisabled("%s",
+                                i18n::Formatted("app.label_value",
+                                                document.textures[skip.texture].path, T(skip.key))
+                                    .c_str());
     if (!plan.ok()) {
         // Each refusal key takes one placeholder: the mesh for `no_set`, the
         // set for `strip` and `tiling`, nothing for the rest.
@@ -770,14 +774,14 @@ void MaterialPanel::BuildRebake(edit::EditSession& session) {
             std::snprintf(why, sizeof(why), T(plan.refusal), model.meshes[plan.refusalMesh].name.c_str());
         else
             std::snprintf(why, sizeof(why), T(plan.refusal), static_cast<int>(plan.refusalSet));
-        ImGui::TextWrapped("%s", why);
+        ui::WrappedText(why);
     }
     ImGui::BeginDisabled(!plan.ok());
     if (ImGui::Button(T("mat.rebake.run"), ImVec2(-1.0f, 0.0f)))
         Rebake(session);
     ImGui::EndDisabled();
     if (!rebakeReport_.empty())
-        ImGui::TextWrapped("%s", rebakeReport_.c_str());
+        ui::WrappedText(rebakeReport_.c_str());
 }
 
 void MaterialPanel::BuildTextureList(edit::EditSession& session) {
@@ -940,7 +944,7 @@ void MaterialPanel::AddTexturesFrom(std::vector<std::string> paths) {
     if (first != wem::kInvalidIndex)
         session->MaterialPicks().texture = first;
     char note[256];
-    std::snprintf(note, sizeof(note), T("tex.new.many"), added, found);
+    i18n::Format(note, sizeof(note), "tex.new.many", added, found);
     notice_ = note;
 }
 
@@ -1025,8 +1029,8 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
         }
         ImGui::TextUnformatted(SlotLabel(model, deleteTarget_).c_str());
         const edit::MaterialUsers users = edit::UsersOfSlot(model, deleteTarget_);
-        std::snprintf(line, sizeof(line), T("mat.delete.users"), static_cast<int>(users.sections.size()),
-                      static_cast<int>(users.nodes.size()));
+        i18n::Format(line, sizeof(line), "mat.delete.users",
+                     static_cast<int>(users.sections.size()), static_cast<int>(users.nodes.size()));
         ImGui::TextUnformatted(line);
         if (users.channels != 0) {
             std::snprintf(line, sizeof(line), T("mat.delete.channels"), static_cast<int>(users.channels));
@@ -1041,8 +1045,8 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
         }
         ImGui::TextUnformatted(TextureLabel(document.textures[deleteTarget_]).c_str());
         const wem::TextureReferencerCount users = wem::CountTextureReferencers(document, deleteTarget_);
-        std::snprintf(line, sizeof(line), T("tex.delete.users"), static_cast<int>(users.materialLayers),
-                      static_cast<int>(users.payloadLinks), static_cast<int>(users.flipbookKeys));
+        i18n::Format(line, sizeof(line), "tex.delete.users", static_cast<int>(users.materialLayers),
+                     static_cast<int>(users.payloadLinks), static_cast<int>(users.flipbookKeys));
         ImGui::TextUnformatted(line);
         for (u32 t = 0; t < document.textures.size(); ++t)
             if (t != deleteTarget_)
@@ -1050,7 +1054,7 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
     }
 
     if (offered.empty()) {
-        ImGui::TextWrapped("%s", T(materials ? "mat.delete.no_replacement" : "tex.delete.no_replacement"));
+        ui::WrappedText(T(materials ? "mat.delete.no_replacement" : "tex.delete.no_replacement"));
     } else {
         // Required, and offered only where WEM would take it (§4.4, §4.6).
         if (std::find(offered.begin(), offered.end(), deleteReplacement_) == offered.end())
@@ -1075,7 +1079,7 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
         }
     }
     if (!deleteRefusal_.empty())
-        ImGui::TextWrapped("%s", deleteRefusal_.c_str());
+        ui::WrappedText(deleteRefusal_.c_str());
 
     ImGui::Separator();
     ImGui::BeginDisabled(deleteReplacement_ == wem::kInvalidIndex);

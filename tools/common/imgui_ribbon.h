@@ -205,6 +205,9 @@ RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool en
 /// Opens a tooltip line that names a command's keys: TooltipText draws the rest
 /// of that line in the key colour, so the shortcut stands out from the prose.
 inline constexpr char kTooltipKeysMark = '\x1f';
+/// That colour: light blue, apart from the prose and from the disabled grey
+/// a refusal wears.
+inline constexpr ImU32 kTooltipKeysColour = IM_COL32(125, 195, 255, 255);
 /// @p text inside an open tooltip, its kTooltipKeysMark lines in the key colour.
 void TooltipText(const char* text);
 /// @p text as the hovered item's tooltip, as ImGui::SetTooltip("%s") would.

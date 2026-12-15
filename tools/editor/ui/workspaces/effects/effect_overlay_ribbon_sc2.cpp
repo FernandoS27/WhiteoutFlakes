@@ -454,8 +454,8 @@ void EffectOverlay::BuildSc2Trail(edit::EditSession& session, u32 node, u32 stag
             dl->AddPolyline(hull.data(), static_cast<int>(hull.size()), IM_COL32(240, 150, 70, 110), ImDrawFlags_Closed, 1.0f);
         const edit::SweepMeasure m = edit::MeasureSweep(f.sweep);
         char text[160];
-        std::snprintf(text, sizeof(text), T("effects.sweep.readout"), static_cast<double>(m.reach / u),
-                      static_cast<double>(m.sway / u), static_cast<double>(SweepSpan(ribbon, stage_)));
+        i18n::Format(text, sizeof(text), "effects.sweep.readout", static_cast<double>(m.reach / u),
+                     static_cast<double>(m.sway / u), static_cast<double>(SweepSpan(ribbon, stage_)));
         ImVec2 at;
         if (tools::WorldToScreen(projection, head.position, &at))
             dl->AddText(ImVec2(at.x + 14.0f, at.y + 6.0f), IM_COL32(236, 238, 244, 220), text);
@@ -485,7 +485,7 @@ void EffectOverlay::BuildSc2Trail(edit::EditSession& session, u32 node, u32 stag
         const usize kept = count - end;
         const usize triangles = (kept > 0 ? kept - 1 : 0) * 2 * (f.section.tube ? f.section.ringEdges : 1);
         char text[160];
-        std::snprintf(text, sizeof(text), T("effects.forecast.cost"), static_cast<u32>(kept), static_cast<u32>(triangles));
+        i18n::Format(text, sizeof(text), "effects.forecast.cost", static_cast<u32>(kept), static_cast<u32>(triangles));
         ImVec2 at;
         if (tools::WorldToScreen(projection, head.position, &at)) {
             dl->AddText(ImVec2(at.x + 14.0f, at.y - 30.0f), IM_COL32(236, 238, 244, 230), text);
@@ -585,10 +585,10 @@ void EffectOverlay::BuildSc2Trail(edit::EditSession& session, u32 node, u32 stag
                 const f32 period = edit::Sc2WavePeriod(w.type, w.frequency);
                 const f32 p = lengthEnded ? maxLength : lifetime;
                 const f32 span = f.headU - f.nodes[end].birthU;
-                std::snprintf(text, sizeof(text), T("effects.waves.readout"), T(ChannelKey(c)), T(CurveKey(w.type)),
-                              static_cast<double>(w.amplitude), static_cast<double>(period),
-                              static_cast<double>(period > 0.0f ? span / period : 0.0f),
-                              static_cast<double>(p > 0.0f ? ribbon.divisions / p * period : 0.0f));
+                i18n::Format(text, sizeof(text), "effects.waves.readout", T(ChannelKey(c)), T(CurveKey(w.type)),
+                             static_cast<double>(w.amplitude), static_cast<double>(period),
+                             static_cast<double>(period > 0.0f ? span / period : 0.0f),
+                             static_cast<double>(p > 0.0f ? ribbon.divisions / p * period : 0.0f));
             } else {
                 // A noise or random wave: a fan at ± amplitude from the head,
                 // as far as the strip reaches.
@@ -603,8 +603,8 @@ void EffectOverlay::BuildSc2Trail(edit::EditSession& session, u32 node, u32 stag
                 }
                 if (!dragging_)
                     grabFanFrom_ = head.position;
-                std::snprintf(text, sizeof(text), T("effects.waves.readout.fan"), T(ChannelKey(c)), T(CurveKey(w.type)),
-                              static_cast<double>(std::abs(w.amplitude)));
+                i18n::Format(text, sizeof(text), "effects.waves.readout.fan", T(ChannelKey(c)), T(CurveKey(w.type)),
+                             static_cast<double>(std::abs(w.amplitude)));
             }
             if (plated) {
                 dl->AddText(ImVec2(plate.x + 14.0f, plate.y + line), IM_COL32(236, 238, 244, 230), text);

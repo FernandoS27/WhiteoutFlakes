@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 
 #include "app/viewer_app.h"
@@ -511,13 +512,15 @@ void TvAnimWindow::BuildRemoveConfirm(edit::EditSession& session) {
         const edit::TvSubject& subject = frame_.subject;
         const wem::Model& source = session.Document().models[session.ModelIndex()];
         char layer[192];
-        std::snprintf(layer, sizeof(layer), T("timeline.subject.tvanim"),
-                      subject.slot < source.materialSlots.size() ? source.materialSlots[subject.slot].c_str() : "",
-                      subject.layer + 1);
+        i18n::Format(layer, sizeof(layer), "timeline.subject.tvanim",
+                     subject.slot < source.materialSlots.size()
+                         ? source.materialSlots[subject.slot].c_str()
+                         : "",
+                     subject.layer + 1);
         char text[384];
         if (removeEffect_.keys != 0)
-            std::snprintf(text, sizeof(text), T("tvanim.remove.confirm"), layer, removeEffect_.keys,
-                          removeEffect_.clips);
+            i18n::Format(text, sizeof(text), "tvanim.remove.confirm", layer, removeEffect_.keys,
+                         removeEffect_.clips);
         else
             std::snprintf(text, sizeof(text), T("tvanim.remove.confirm.rate"), layer);
         ImGui::TextUnformatted(text);
@@ -853,7 +856,7 @@ void TvAnimWindow::DrawGizmo(ImDrawList* dl) {
         const f64 degrees = static_cast<f64>(dragTurn_ * 180.0f / kPi);
         if (gesture_ && gesture_->inBetweens != 0)
             // The whole turn, and the keys that make the game play it.
-            std::snprintf(plate, sizeof(plate), T("tvanim.plate.turn"), degrees, gesture_->inBetweens);
+            i18n::Format(plate, sizeof(plate), "tvanim.plate.turn", degrees, gesture_->inBetweens);
         else
             std::snprintf(plate, sizeof(plate), "%+.1f\xC2\xB0", degrees);
         text = plate;
@@ -1418,9 +1421,7 @@ void TvAnimWindow::BuildNotice(edit::EditSession& session, edit::TvAnimState& st
     ImGui::PopClipRect();
     if (size.x > room && ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
-        ImGui::TextUnformatted(text.c_str());
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(text.c_str(), ImGui::GetFontSize() * 28.0f);
         ImGui::EndTooltip();
     }
 }

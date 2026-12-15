@@ -1,6 +1,7 @@
 // The Physics inspector's body forms: the body, the joint that holds it, its
 // shapes, and a bone with none (physics_inspector.h).
 
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
@@ -272,16 +273,17 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
         if (!above.empty())
             if (const wem::PhysicsBody* holder = physics.body(physics.joint(above.front())->bodyA)) {
                 const f32 held = edit::fit::MassOf(model.nodes, *holder);
-                std::snprintf(text, sizeof text, T("physics.inspector.holder_mass"),
-                              NodeName(model.nodes, holder->node).c_str(), edit::MassWords(held).c_str(),
-                              static_cast<double>(mass > 0.0f ? held / mass : 0.0f));
+                i18n::Format(text, sizeof text, "physics.inspector.holder_mass",
+                             NodeName(model.nodes, holder->node).c_str(),
+                             edit::MassWords(held).c_str(),
+                             static_cast<double>(mass > 0.0f ? held / mass : 0.0f));
                 line += "   ";
                 line += text;
                 warn = mass > held || (mass > 0.0f && held / mass > 10.0f);
             }
         if (warn)
             ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
-        ImGui::TextWrapped("%s", line.c_str());
+        ui::WrappedText(line.c_str());
         if (warn)
             ImGui::PopStyleColor();
         // Under StarCraft II the material's id ships, and the game picks the
@@ -334,7 +336,7 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
         } else {
             char text[512];
             std::snprintf(text, sizeof text, T("physics.forces.pushed_by"), names.c_str());
-            ImGui::TextWrapped("%s", text);
+            ui::WrappedText(text);
         }
     }
 

@@ -6,6 +6,7 @@
 // inks are ui/widgets.h's.
 
 #include "localization.h"
+#include "ui/text_layout.h"
 
 #include <imgui.h>
 
@@ -25,16 +26,15 @@ inline std::string Id(const char* key) {
     return std::string(T(key)) + "###" + key;
 }
 
-/// Words already made, as a dimmed paragraph.
-inline void NoteText(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
+/// Words already made, as a dimmed paragraph wrapped at @p wrapPosX, a
+/// window-local x: 0 is the content region's edge.
+inline void NoteText(const char* text, float wrapPosX = 0.0f) {
+    ui::WrappedTextDisabled(text, wrapPosX);
 }
 
 /// @p key's text as a dimmed paragraph under a form's fields.
-inline void Note(const char* key) {
-    NoteText(T(key));
+inline void Note(const char* key, float wrapPosX = 0.0f) {
+    NoteText(T(key), wrapPosX);
 }
 
 /// @p key's text over the item just drawn, disabled or not.

@@ -7,6 +7,7 @@
 #include "export/print/print_export.h"
 #include "localization.h"
 #include "settings_ini.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -297,9 +298,7 @@ void PrintDialog::ColourRows(Choices& o) {
                  : value == 3 ? "dialog.print.colour.filaments.hint"
                               : "dialog.print.colour.none.hint";
     }
-    ImGui::PushTextWrapPos(em * 30.0f);
-    ImGui::TextDisabled("%s", i18n::tr(hint));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(i18n::tr(hint), em * 30.0f);
 
     ImGui::Separator();
     ImGui::BeginDisabled(o.colour != 0);
@@ -494,7 +493,7 @@ void PrintDialog::CheckRows(Choices& o) {
     const f32 em = ImGui::GetFontSize();
     char text[192];
     const auto say = [&](const char* key, auto... values) -> const char* {
-        std::snprintf(text, sizeof(text), i18n::tr(key), values...);
+        i18n::Format(text, sizeof(text), key, values...);
         return text;
     };
     if (!ImGui::BeginTable("##printcheck", 2, ImGuiTableFlags_SizingFixedFit))
@@ -613,10 +612,8 @@ void PrintDialog::CheckRows(Choices& o) {
     if (all.size() > report.conversionDiagnostics) {
         ImGui::Separator();
         ImGui::TextDisabled("%s", i18n::tr("dialog.print.check.notes"));
-        ImGui::PushTextWrapPos(em * 36.0f);
         for (std::size_t i = report.conversionDiagnostics; i < all.size(); ++i)
             ImGui::BulletText("%s", all[i].message.c_str());
-        ImGui::PopTextWrapPos();
     }
 }
 

@@ -15,6 +15,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -498,8 +499,8 @@ void AnimationManager::CommitEach(edit::EditSession& session, const char* labelK
     const bool group = clips.size() > 1;
     if (group) {
         char label[160];
-        std::snprintf(label, sizeof(label), i18n::tr("animations.undo.many"), i18n::tr(labelKey),
-                      static_cast<int>(clips.size()));
+        i18n::Format(label, sizeof(label), "animations.undo.many", i18n::tr(labelKey),
+                     static_cast<int>(clips.size()));
         session.BeginGroup(label);
     }
     for (const u32 c : clips)
@@ -733,9 +734,7 @@ void AnimationManager::BuildMirrorPopup(edit::EditSession& session) {
     ImGui::RadioButton("Y", &mirrorAxis_, 1);
     ImGui::SameLine();
     ImGui::RadioButton("Z", &mirrorAxis_, 2);
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-    ImGui::TextDisabled("%s", i18n::tr("animations.mirror.pairs"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(i18n::tr("animations.mirror.pairs"), ImGui::GetFontSize() * 24.0f);
     ImGui::Separator();
     ImGui::BeginDisabled(animations.empty());
     if (ImGui::Button(i18n::tr("animations.mirror"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
@@ -758,8 +757,8 @@ std::string SeamText(const wem::Model& model, const edit::LoopSeam& seam) {
     const std::string where =
         seam.node < model.nodes.size() ? model.nodes.nodes[seam.node].name : std::string();
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("animations.seam"), static_cast<double>(seam.degrees), where.c_str(),
-                  static_cast<double>(seam.distance));
+    i18n::Format(line, sizeof(line), "animations.seam", static_cast<double>(seam.degrees),
+                 where.c_str(), static_cast<double>(seam.distance));
     return line;
 }
 
@@ -780,7 +779,9 @@ void AnimationManager::BuildSeamlessPopup(edit::EditSession& session) {
     ImGui::TextDisabled("%s", i18n::tr("animations.seamless.now"));
     for (const u32 c : animations) {
         const edit::LoopSeam seam = edit::MeasureSeam(document, model, c);
-        ImGui::BulletText("%s: %s", document.clips[c].name.c_str(), SeamText(document.models[model], seam).c_str());
+        const std::string line = i18n::Formatted("app.label_value", document.clips[c].name,
+                                                 SeamText(document.models[model], seam));
+        ImGui::BulletText("%s", line.c_str());
     }
     ImGui::Separator();
     ImGui::BeginDisabled(animations.empty());
@@ -847,11 +848,11 @@ void AnimationManager::BuildDeletePopup(edit::EditSession& session) {
         keys += edit::TrsKeyCount(document, model, c);
     char line[320];
     if (picked.size() == 1)
-        std::snprintf(line, sizeof(line), i18n::tr("animations.delete.confirm"), document.clips[picked[0]].name.c_str(),
-                      static_cast<int>(keys));
+        i18n::Format(line, sizeof(line), "animations.delete.confirm",
+                     document.clips[picked[0]].name.c_str(), static_cast<int>(keys));
     else
-        std::snprintf(line, sizeof(line), i18n::tr("animations.delete.confirm_many"), static_cast<int>(picked.size()),
-                      static_cast<int>(keys));
+        i18n::Format(line, sizeof(line), "animations.delete.confirm_many",
+                     static_cast<int>(picked.size()), static_cast<int>(keys));
     ImGui::TextUnformatted(line);
     ImGui::Separator();
     if (ImGui::Button(i18n::tr("animations.delete"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
@@ -1070,18 +1071,22 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     }
 
     // The kind is chosen when the clip is made (§7.3).
-    ImGui::TextDisabled("%s: %s", i18n::tr("animations.kind"),
-                        i18n::tr(animation ? "animations.kind.animation" : "animations.kind.global"));
+    const std::string kind = i18n::Formatted(
+        "app.label_value", i18n::tr("animations.kind"),
+        i18n::tr(animation ? "animations.kind.animation" : "animations.kind.global"));
+    ImGui::TextDisabled("%s", kind.c_str());
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.kind.fixed"));
 
     // How its keys are read, which only a conversion changes
     // (WEM_ANIMATION_RUNTIME_DESIGN.md §3.7).
     const wem::ReadRule rule = document.clips[selected_].readRule;
-    ImGui::TextDisabled("%s: %s", i18n::tr("animations.read_as"),
+    const std::string readAs =
+        i18n::Formatted("app.label_value", i18n::tr("animations.read_as"),
                         i18n::tr(rule == wem::ReadRule::Sc2   ? "animations.read_as.sc2"
                                  : rule == wem::ReadRule::Wow ? "animations.read_as.wow"
                                                               : "animations.read_as.wc3"));
+    ImGui::TextDisabled("%s", readAs.c_str());
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.read_as.tip"));
     // An animation an `.m3a` beside the model supplied (S6.7): the export

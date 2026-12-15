@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/soft_body/soft_editor.h"
 
 #include "app/viewer_app.h"
@@ -195,7 +196,7 @@ bool SoftEditor::MakeBones(edit::EditSession& session) {
     if (!session.Commit(edit::SoftToBones(session.Document(), modelIndex, session.Profile(), &report)))
         return false;
     char line[256];
-    std::snprintf(line, sizeof line, T("soft.to_bones.done"), report.bones, report.keys);
+    i18n::Format(line, sizeof line, "soft.to_bones.done", report.bones, report.keys);
     soft.status = line;
     soft.PickBody(0);
     return true;
@@ -233,8 +234,8 @@ void SoftEditor::BuildPicker(edit::EditSession& session) {
         std::vector<u32> meshes = each.meshes;
         std::erase(meshes, each.drips);
         char summary[96];
-        std::snprintf(summary, sizeof summary, T("soft.body.row"), static_cast<unsigned>(meshes.size()),
-                      static_cast<unsigned>(each.effects.size()));
+        i18n::Format(summary, sizeof summary, "soft.body.row", static_cast<unsigned>(meshes.size()),
+                     static_cast<unsigned>(each.effects.size()));
         ImGui::PushID(static_cast<int>(each.id));
         const f32 right = ImGui::GetContentRegionAvail().x;
         if (ImGui::Selectable(each.name.c_str(), each.id == soft.body, 0,
@@ -324,7 +325,7 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
             char line[160];
             const wem::SoftBody* other = row.other != 0 ? model.physics.softBody(row.other) : nullptr;
             if (has > 0 && !whole)
-                std::snprintf(line, sizeof line, T("soft.meshes.part"), has, row.points);
+                i18n::Format(line, sizeof line, "soft.meshes.part", has, row.points);
             else if (has == 0 && row.rides > 0)
                 std::snprintf(line, sizeof line, "%s", T("soft.riders"));
             else if (has == 0 && other != nullptr)
@@ -391,7 +392,8 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
     session.EndGroup();
     if (done) {
         char line[256];
-        std::snprintf(line, sizeof line, T("soft.remade"), report.asTheyAre, report.copies, report.surface.made);
+        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
+                     report.surface.made);
         soft.status = line;
         SayUnbaked(unbaked);
         soft.lump = ~0u;
@@ -401,30 +403,32 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
 
 void SoftEditor::BuildCount(const edit::SoftReadout& read) {
     char line[256];
-    std::snprintf(line, sizeof line, T("soft.region.count"), read.count.points, read.modelPoints,
-                  static_cast<unsigned>(read.count.shells.size()), static_cast<unsigned>(read.count.bones.size()));
-    ImGui::TextWrapped("%s", line);
+    i18n::Format(line, sizeof line, "soft.region.count", read.count.points, read.modelPoints,
+                 static_cast<unsigned>(read.count.shells.size()),
+                 static_cast<unsigned>(read.count.bones.size()));
+    ui::WrappedText(line);
     Tip("soft.region.count.tip");
-    std::snprintf(line, sizeof line, T("soft.region.by_bones"), static_cast<double>(read.count.byBones[0] * 100.0f),
-                  static_cast<double>(read.count.byBones[1] * 100.0f),
-                  static_cast<double>((read.count.byBones[2] + read.count.byBones[3]) * 100.0f));
+    i18n::Format(line, sizeof line, "soft.region.by_bones",
+                 static_cast<double>(read.count.byBones[0] * 100.0f),
+                 static_cast<double>(read.count.byBones[1] * 100.0f),
+                 static_cast<double>((read.count.byBones[2] + read.count.byBones[3]) * 100.0f));
     NoteText(line);
     Tip("soft.region.by_bones.tip");
 }
 
 void SoftEditor::BuildLumpLines(const edit::SoftReadout& read, bool made) {
     char line[256];
-    std::snprintf(line, sizeof line, T("soft.lumps.bones"), read.asTheyAre, read.copies);
-    ImGui::TextWrapped("%s", line);
+    i18n::Format(line, sizeof line, "soft.lumps.bones", read.asTheyAre, read.copies);
+    ui::WrappedText(line);
     Tip("soft.lumps.bones.tip");
     if (read.copies > 0 && read.ridden + read.below + read.staged > 0) {
-        std::snprintf(line, sizeof line, T("soft.lumps.why"), read.ridden, read.below, read.staged);
+        i18n::Format(line, sizeof line, "soft.lumps.why", read.ridden, read.below, read.staged);
         NoteText(line);
     }
     const u32 spread = read.surface - read.claimed;
     if (spread > 0) {
-        std::snprintf(line, sizeof line, T("soft.lumps.reach"), spread, read.surfaceBones,
-                      static_cast<double>(read.reach * 100.0f));
+        i18n::Format(line, sizeof line, "soft.lumps.reach", spread, read.surfaceBones,
+                     static_cast<double>(read.reach * 100.0f));
         NoteText(line);
     }
     if (made && read.claimed > 0) {
@@ -432,7 +436,7 @@ void SoftEditor::BuildLumpLines(const edit::SoftReadout& read, bool made) {
         NoteText(line);
     }
     if (made && read.riders > 0) {
-        std::snprintf(line, sizeof line, T("soft.lumps.riders"), read.riders, read.riderPoints);
+        i18n::Format(line, sizeof line, "soft.lumps.riders", read.riders, read.riderPoints);
         NoteText(line);
     }
     std::snprintf(line, sizeof line, T("soft.lumps.added"), read.added());
@@ -616,8 +620,8 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
             const u32 points =
                 edit::ReadSoftBody(session.Document(), session.ModelIndex(), session.Profile(), made).count.points;
             char line[256];
-            std::snprintf(line, sizeof line, T("soft.made"), points, report.asTheyAre, report.copies,
-                          report.surface.made);
+            i18n::Format(line, sizeof line, "soft.made", points, report.asTheyAre, report.copies,
+                         report.surface.made);
             soft.status = line;
             soft.PickBody(made);
             soft.choosing = false;
@@ -648,7 +652,8 @@ void SoftEditor::RemakeAs(edit::EditSession& session, const wem::SoftBody& setti
     if (session.Commit(edit::RemakeSoft(session.Document(), session.ModelIndex(), session.Profile(), settings,
                                         &report, &unbaked))) {
         char line[256];
-        std::snprintf(line, sizeof line, T("soft.remade"), report.asTheyAre, report.copies, report.surface.made);
+        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
+                     report.surface.made);
         soft.status = line;
         // The lumps are numbered again, so their baked tracks went (§11.4).
         SayUnbaked(unbaked);
@@ -826,11 +831,13 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             const wem::SoftLump& lump = body.lumps[soft.lump];
             const u32 family = lump.family();
             char line[256];
-            std::snprintf(line, sizeof line,
-                          T(lump.kind == wem::SoftLumpKind::Bone   ? "soft.lump.bone"
-                            : lump.kind == wem::SoftLumpKind::Copy ? "soft.lump.copy"
-                                                                   : "soft.lump.surface"),
-                          soft.lump + 1, family < model.nodes.size() ? model.nodes.nodes[family].name.c_str() : "?");
+            i18n::Format(line, sizeof line,
+                         lump.kind == wem::SoftLumpKind::Bone   ? "soft.lump.bone"
+                         : lump.kind == wem::SoftLumpKind::Copy ? "soft.lump.copy"
+                                                                : "soft.lump.surface",
+                         soft.lump + 1,
+                         family < model.nodes.size() ? model.nodes.nodes[family].name.c_str()
+                                                     : "?");
             NoteText(line);
         }
     }
@@ -849,13 +856,12 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     Tip("soft.to_bones.tip");
     if (ImGui::BeginPopup("##softtobones")) {
         char line[256];
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-        ImGui::TextUnformatted(T("soft.to_bones.ask"));
+        const f32 wrap = ImGui::GetFontSize() * 24.0f;
+        ui::WrappedText(T("soft.to_bones.ask"), wrap);
         if (!toBake_.empty()) {
             std::snprintf(line, sizeof line, T("soft.to_bones.ask.bake"), static_cast<unsigned>(toBake_.size()));
-            ImGui::TextUnformatted(line);
+            ui::WrappedText(line, wrap);
         }
-        ImGui::PopTextWrapPos();
         const bool go = ImGui::Button(Id("soft.to_bones.go").c_str());
         ImGui::SameLine();
         if (ImGui::Button(Id("soft.fold.cancel").c_str()))
@@ -918,8 +924,9 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
             NoteText(T("soft.follows.exact"));
             return;
         }
-        std::snprintf(line, sizeof line, T("soft.follows"), static_cast<double>(shown->fit.mean() * 100.0f),
-                      static_cast<double>(shown->fit.follows() * 100.0f));
+        i18n::Format(line, sizeof line, "soft.follows",
+                     static_cast<double>(shown->fit.mean() * 100.0f),
+                     static_cast<double>(shown->fit.follows() * 100.0f));
         NoteText(line);
         Tip("soft.follows.tip");
         return;
@@ -967,8 +974,8 @@ void SoftEditor::BuildFollows(edit::EditSession& session) {
         const bool swings = st.preview.RunOf(soft.body) != nullptr;
         NoteText(T(st.followsMoved || swings ? "soft.follows.exact" : "soft.follows.none"));
     } else {
-        std::snprintf(line, sizeof line, T("soft.follows"), static_cast<double>(st.follows * 100.0f),
-                      static_cast<double>(st.followsWorst / st.followsLargest * 100.0f));
+        i18n::Format(line, sizeof line, "soft.follows", static_cast<double>(st.follows * 100.0f),
+                     static_cast<double>(st.followsWorst / st.followsLargest * 100.0f));
         NoteText(line);
         Tip("soft.follows.tip");
     }
@@ -1015,8 +1022,8 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
         if (session.Commit(edit::SoftQuickStartEdit(session.Document(), modelIndex, session.Profile(), soft.body, quick,
                                                     &report))) {
             char line[256];
-            std::snprintf(line, sizeof line, T("soft.quick.done"), T(edit::SoftQuickStartKey(quick)), report.effects,
-                          report.clips);
+            i18n::Format(line, sizeof line, "soft.quick.done", T(edit::SoftQuickStartKey(quick)),
+                         report.effects, report.clips);
             soft.status = line;
             SayUnbaked(report.unbaked);
             // Where it placed them, played.
@@ -1064,7 +1071,7 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
             SayUnbaked(unbaked);
         if (added && add == wem::SoftEffectKind::Drip) {
             char line[160];
-            std::snprintf(line, sizeof line, T("soft.drip.count"), strands.strands, strands.bones);
+            i18n::Format(line, sizeof line, "soft.drip.count", strands.strands, strands.bones);
             soft.status = line;
             SayUnbaked(strands.unbaked);
         }
@@ -1341,7 +1348,7 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
             NoteText(T("soft.clip.none"));
         } else if (clipState_ == edit::SoftBakeState::Unbaked) {
             ImGui::PushStyleColor(ImGuiCol_Text, amber);
-            ImGui::TextWrapped("%s", T("soft.clip.unbaked"));
+            ui::WrappedText(T("soft.clip.unbaked"));
             ImGui::PopStyleColor();
         } else if (record != nullptr) {
             // This body's line of the bake's record.
@@ -1350,14 +1357,14 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
                                     i < record->softFollows.size();
                  ++i)
                 if (record->softIds[i] == body.id) {
-                    std::snprintf(line, sizeof line, T("soft.clip.baked"), record->softLumps[i], record->softKeys[i],
-                                  static_cast<double>(record->softWithin[i]),
-                                  static_cast<double>(record->softFollows[i] * 100.0f));
-                    ImGui::TextWrapped("%s", line);
+                    i18n::Format(line, sizeof line, "soft.clip.baked", record->softLumps[i],
+                                 record->softKeys[i], static_cast<double>(record->softWithin[i]),
+                                 static_cast<double>(record->softFollows[i] * 100.0f));
+                    ui::WrappedText(line);
                 }
             if (clipState_ == edit::SoftBakeState::OutOfDate) {
                 ImGui::PushStyleColor(ImGuiCol_Text, amber);
-                ImGui::TextWrapped("%s", T("soft.clip.stale"));
+                ui::WrappedText(T("soft.clip.stale"));
                 ImGui::PopStyleColor();
             }
         }
@@ -1397,13 +1404,16 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
     if (last.session == session.Serial() && !baking) {
         if (last.refused != nullptr) {
             ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(0.95f, 0.42f, 0.38f, 1.0f)));
-            ImGui::TextWrapped("%s %s", T(last.refused), last.error.c_str());
+            char said[512];
+            std::snprintf(said, sizeof said, "%s %s", T(last.refused), last.error.c_str());
+            ui::WrappedText(said);
             ImGui::PopStyleColor();
         } else {
             for (const wem::BakeReport::SoftLine& done : last.soft)
                 if (done.body == body.id) {
-                    std::snprintf(line, sizeof line, T("soft.clip.result"), last.clips, done.lumps, done.keys,
-                                  static_cast<double>(done.within), static_cast<double>(done.follows * 100.0f));
+                    i18n::Format(line, sizeof line, "soft.clip.result", last.clips, done.lumps,
+                                 done.keys, static_cast<double>(done.within),
+                                 static_cast<double>(done.follows * 100.0f));
                     NoteText(line);
                 }
         }
@@ -1458,10 +1468,10 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         std::string scratch;
         const char* mesh = NameOf(model.meshes[part.mesh], part.mesh, scratch);
         if (part.material < model.materialSlots.size())
-            std::snprintf(label, size, T("soft.inside.part_material"), mesh, model.materialSlots[part.material].c_str(),
-                          points);
+            i18n::Format(label, size, "soft.inside.part_material", mesh,
+                         model.materialSlots[part.material].c_str(), points);
         else
-            std::snprintf(label, size, T("soft.inside.part"), mesh, points);
+            i18n::Format(label, size, "soft.inside.part", mesh, points);
     };
     if (!st.inside.empty()) {
         ImGui::TextUnformatted(T("soft.inside"));
@@ -1596,7 +1606,7 @@ void SoftEditor::BuildProblems(edit::EditSession& session) {
                            : row.severity == wem::Severity::Warning ? ui::ChromeInk(ImVec4(0.95f, 0.72f, 0.35f, 1.0f))
                                                                     : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
         ImGui::PushStyleColor(ImGuiCol_Text, ink);
-        ImGui::TextWrapped("%s", text);
+        ui::WrappedText(text);
         ImGui::PopStyleColor();
         if (row.fix == edit::ProblemFix::None)
             continue;
@@ -1678,9 +1688,7 @@ void SoftEditor::BuildFold(edit::EditSession& session) {
         ImGui::EndPopup();
         return;
     }
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
-    ImGui::TextUnformatted(T("soft.fold.intro"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("soft.fold.intro"), ImGui::GetFontSize() * 26.0f);
     f32 under = st.foldUnder * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
     if (ImGui::SliderFloat(Id("soft.fold.under").c_str(), &under, 1.0f, 40.0f, "%.0f %%"))
@@ -1695,14 +1703,14 @@ void SoftEditor::BuildFold(edit::EditSession& session) {
     }
     const wem::SoftFoldPlan& plan = st.foldPlan;
     char line[256];
-    std::snprintf(line, sizeof line, T("soft.fold.changes"), static_cast<unsigned>(plan.changes.size()),
-                  static_cast<double>(st.foldShift));
+    i18n::Format(line, sizeof line, "soft.fold.changes", static_cast<unsigned>(plan.changes.size()),
+                 static_cast<double>(st.foldShift));
     ImGui::TextUnformatted(line);
-    std::snprintf(line, sizeof line, T("soft.fold.before"), plan.before[0], plan.before[1], plan.before[2],
-                  plan.before[3]);
+    i18n::Format(line, sizeof line, "soft.fold.before", plan.before[0], plan.before[1],
+                 plan.before[2], plan.before[3]);
     NoteText(line);
-    std::snprintf(line, sizeof line, T("soft.fold.after"), plan.after[0], plan.after[1], plan.after[2],
-                  plan.after[3]);
+    i18n::Format(line, sizeof line, "soft.fold.after", plan.after[0], plan.after[1], plan.after[2],
+                 plan.after[3]);
     NoteText(line);
     ImGui::BeginDisabled(plan.changes.empty() || st.foldFor != key);
     const bool fold = ImGui::Button(Id("soft.fold.apply").c_str());

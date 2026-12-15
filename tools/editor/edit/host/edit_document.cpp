@@ -570,9 +570,9 @@ bool EditService::Enter() {
         if (exported.optimized && exported.optimized->changed()) {
             const wem::OptimizeReport& report = *exported.optimized;
             char line[256];
-            std::snprintf(line, sizeof(line), i18n::tr("edit.optimized"), report.meshesMerged,
-                          report.meshesRemoved, report.nodesRemoved, report.slotsMerged + report.slotsRemoved,
-                          report.keysRemoved);
+            i18n::Format(line, sizeof(line), "edit.optimized", report.meshesMerged,
+                         report.meshesRemoved, report.nodesRemoved, report.slotsMerged + report.slotsRemoved,
+                         report.keysRemoved);
             optimized = line;
         }
         // A lossy conversion that succeeded and one that failed are different
@@ -612,9 +612,9 @@ bool EditService::Enter() {
             }
             if (sum.helpersDropped + sum.limbs.rebuilt != 0 || sum.keysAfter != sum.keysBefore) {
                 char line[256];
-                std::snprintf(line, sizeof(line), i18n::tr("edit.sc2_prepared"), sum.helpersDropped,
-                              sum.limbs.rebuilt,
-                              static_cast<u32>(sum.keysBefore > sum.keysAfter ? sum.keysBefore - sum.keysAfter : 0));
+                i18n::Format(line, sizeof(line), "edit.sc2_prepared", sum.helpersDropped,
+                             sum.limbs.rebuilt,
+                             static_cast<u32>(sum.keysBefore > sum.keysAfter ? sum.keysBefore - sum.keysAfter : 0));
                 optimized = line;
             }
         }

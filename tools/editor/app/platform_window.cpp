@@ -12,6 +12,7 @@
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
+#include "text_shaping.h"
 #include "ui/mouse_setup.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -71,6 +72,14 @@ void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark);
 namespace whiteout::flakes {
 
 namespace {
+
+// The GLFW backend's clipboard writer, which every copy now passes through
+// i18n::Unshape first: shaped text means nothing to other programs (D14).
+void (*s_setClipboard)(ImGuiContext*, const char*) = nullptr;
+
+void SetClipboardUnshaped(ImGuiContext* ctx, const char* text) {
+    s_setClipboard(ctx, i18n::Unshape(text).c_str());
+}
 
 #if defined(_WIN32)
 // Per-monitor V2 awareness before any HWND exists. Without it Windows
@@ -296,16 +305,28 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
     // own name, which the Language menu shows in its script.
     FontExtras extras;
     extras.catalogDirs = {io::PathToUtf8(AssetDir() / "lang"), io::PathToUtf8(LanguagesDir())};
+    // Thai and Devanagari shaped into glyphs of their own (text_shaping.h): the
+    // atlas bakes them, and the Localizer writes its values in them. The
+    // pre-baked ones are cached beside the settings.
+    extras.addSources = [dirs = extras.catalogDirs](float unitScale) {
+        shaping::AddAtlasSource(AssetDir() / "fonts", SettingsIniPath().parent_path() / "shaped_glyphs.bin", dirs,
+                                unitScale);
+    };
     // Dear ImGui lays out in window units: where those are points, the
     // framebuffer's density is the glyphs' to use, not the layout's.
     const f32 density = FramebufferDensity(window_);
     ApplyImGuiDpiScale(xs / density, io::PathToUtf8(AssetDir() / "fonts"), extras, density);
+    i18n::Localizer::instance().setShaping({&shaping::ShapeValue, &shaping::UnshapeText, &shaping::FirstStrongRtl});
     // After the fonts, because the atlas it packs into is the one they were just
     // baked into, and before the renderer uploads that atlas.
     ui::BakeAppIcon(xs);
 
     // GLFW handles input only; the engine adapter draws.
     ImGui_ImplGlfw_InitForOther(window_, true);
+    ImGuiPlatformIO& platformIo = ImGui::GetPlatformIO();
+    s_setClipboard = platformIo.Platform_SetClipboardTextFn;
+    if (s_setClipboard)
+        platformIo.Platform_SetClipboardTextFn = &SetClipboardUnshaped;
     // Over Dear ImGui's own callback, which hands a press on to the camera's:
     // the mouse's setup routes a button before either reads one.
     imguiMouseButton_ = glfwSetMouseButtonCallback(window_, &PlatformWindow::HandedMouseButtonCallback);
@@ -437,7 +458,7 @@ bool PlatformWindow::Visible() const {
 
 void PlatformWindow::SetTitle(const char* title) {
     if (window_)
-        glfwSetWindowTitle(window_, title);
+        glfwSetWindowTitle(window_, i18n::Unshape(title).c_str());
 }
 
 void PlatformWindow::SetDocument([[maybe_unused]] const std::string& path, [[maybe_unused]] bool edited) {

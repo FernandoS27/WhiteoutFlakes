@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/workspaces/animations/animation_timeline.h"
 
 #include "app/viewer_app.h"
@@ -318,11 +319,11 @@ void NamedTip(const char* nameKey, const char* tipKey, std::optional<hotkeys::Ho
         return;
     ImGui::BeginTooltip();
     ImGui::TextUnformatted(i18n::tr(nameKey));
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
-    ui::TooltipText(hotkey ? hotkeys::WithKeys(i18n::tr(tipKey), *hotkey).c_str() : i18n::tr(tipKey));
+    ui::WrappedTooltipText(hotkey ? hotkeys::WithKeys(i18n::tr(tipKey), *hotkey).c_str()
+                                  : i18n::tr(tipKey),
+                           ImGui::GetFontSize() * 24.0f);
     ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
 }
 
@@ -387,8 +388,8 @@ std::string SubjectName(const edit::EditSession& session) {
         return {};
     const std::vector<std::string>& slots = document.models[model].materialSlots;
     char name[192];
-    std::snprintf(name, sizeof(name), i18n::tr("timeline.subject.tvanim"),
-                  subject.slot < slots.size() ? slots[subject.slot].c_str() : "", subject.layer + 1);
+    i18n::Format(name, sizeof(name), "timeline.subject.tvanim",
+                 subject.slot < slots.size() ? slots[subject.slot].c_str() : "", subject.layer + 1);
     return name;
 }
 
@@ -491,8 +492,9 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         std::snprintf(label, sizeof(label), "%s / %s", TimeText(timeline.ms, fps).c_str(),
                       TimeText(duration, fps).c_str());
     else
-        std::snprintf(label, sizeof(label), i18n::tr("timeline.slider"),
-                      static_cast<double>(timeline.ms) / 1000.0, static_cast<double>(duration) / 1000.0);
+        i18n::Format(label, sizeof(label), "timeline.slider",
+                     static_cast<double>(timeline.ms) / 1000.0,
+                     static_cast<double>(duration) / 1000.0);
     const tools::TimeSliderResult slider =
         tools::TimeSlider("##timeslider", timeline.ms, duration, label, ImVec2(width, rows.slider), ui::Motion());
     if (slider.step != 0)
@@ -538,8 +540,8 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         const std::string what =
             (onLayer ? subjectName : NodeName(tree, first.node)) + " " + i18n::tr(ChannelKey(first.kind));
         char line[256];
-        std::snprintf(line, sizeof(line), i18n::tr("timeline.on_global"), what.c_str(),
-                      loop.name.c_str(), static_cast<double>(loop.duration));
+        i18n::Format(line, sizeof(line), "timeline.on_global", what.c_str(), loop.name.c_str(),
+                     static_cast<double>(loop.duration));
         note = line;
         if (notes.size() > 1)
             note += " (+" + std::to_string(notes.size() - 1) + ")";

@@ -5,6 +5,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
@@ -92,9 +93,7 @@ void InterfaceWindow::Build() {
     }
     // Wrapped at a fixed width: the window sizes itself to what it holds.
     const f32 wrap = ImGui::GetFontSize() * 28.0f;
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextUnformatted(T("interface.intro"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("interface.intro"), wrap);
     BuildPanels();
 
     ImGui::SeparatorText(T("interface.rail"));
@@ -122,9 +121,7 @@ void InterfaceWindow::Build() {
         ui::ResetWindowPlacements();
     if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(wrap);
-        ImGui::TextUnformatted(T("interface.windows.reset.tip"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(T("interface.windows.reset.tip"), wrap);
         ImGui::EndTooltip();
     }
 
@@ -162,9 +159,7 @@ void InterfaceWindow::BuildResetQuestion() {
     }
     if (!ImGui::BeginPopupModal("##interface.reset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-    ImGui::TextUnformatted(T("interface.reset_all.confirm"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("interface.reset_all.confirm"), ImGui::GetFontSize() * 24.0f);
     ImGui::Separator();
     const char* reset = T("interface.reset");
     if (ImGui::Button(reset, ImVec2(ButtonWidth(reset, ui::kDialogButtonWidth), 0.0f))) {

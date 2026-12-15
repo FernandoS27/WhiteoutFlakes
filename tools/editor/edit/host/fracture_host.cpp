@@ -433,21 +433,21 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
         fr.hovered = ~0u;
         if (fr.draft && fr.draft->result.ok()) {
             char line[200];
-            std::snprintf(line, sizeof(line), i18n::tr("fracture.status.draft"), fr.draft->result.pieces.size(),
-                          fr.draft->result.trianglesAfter,
-                          static_cast<int>(fr.draft->result.trianglesAfter) -
-                              static_cast<int>(fr.draft->result.trianglesBefore),
-                          static_cast<double>(fr.draft->seconds));
+            i18n::Format(line, sizeof(line), "fracture.status.draft", fr.draft->result.pieces.size(),
+                         fr.draft->result.trianglesAfter,
+                         static_cast<int>(fr.draft->result.trianglesAfter) -
+                             static_cast<int>(fr.draft->result.trianglesBefore),
+                         static_cast<double>(fr.draft->seconds));
             fr.status = line;
             // What was asked and what was made, and why they differ (NEXT §2.2).
             const wem::geom::fracture::FractureResult& made = fr.draft->result;
             // *Slices*: pieces a plane did not part, where it did not reach.
             if (fr.draft->settings.method != 0)
-                std::snprintf(line, sizeof(line), i18n::tr("fracture.status.planes"), made.planes.size(),
-                              made.pieces.size(), made.split, made.joined);
+                i18n::Format(line, sizeof(line), "fracture.status.planes", made.planes.size(),
+                             made.pieces.size(), made.split, made.joined);
             else
-                std::snprintf(line, sizeof(line), i18n::tr("fracture.status.count"), made.asked, made.pieces.size(),
-                              made.split, made.merged, made.empty);
+                i18n::Format(line, sizeof(line), "fracture.status.count", made.asked, made.pieces.size(),
+                             made.split, made.merged, made.empty);
             fr.status += "\n";
             fr.status += line;
         } else if (fr.draft) {

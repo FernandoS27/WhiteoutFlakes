@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/theme_cards.h"
 
 #include "imgui_palette.h"
@@ -192,7 +193,7 @@ bool ColorThemeCard(ColorTheme theme, f32 width) {
     const f32 tripodW = line * 3.6f;
     const f32 rigW = line * 4.4f;
     const f32 textW = width - mark - lanesW - patchW - tripodW - rigW - pad * 7.0f;
-    const ImVec2 tipSize = ImGui::CalcTextSize(T(words.tip), nullptr, false, textW);
+    const ImVec2 tipSize = ui::MeasureWrapped(T(words.tip), textW);
     const f32 height = std::max(line + tipSize.y + style.ItemInnerSpacing.y, line * 2.6f) + pad * 2.0f;
 
     const bool clicked = ImGui::InvisibleButton(ColorThemeKey(theme), ImVec2(width, height)) && !active;
@@ -203,8 +204,8 @@ bool ColorThemeCard(ColorTheme theme, f32 width) {
 
     const f32 textX = lo.x + pad * 2.0f + mark;
     dl->AddText(ImVec2(textX, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), T(words.name));
-    dl->AddText(nullptr, 0.0f, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
-                ImGui::GetColorU32(ImGuiCol_TextDisabled), T(words.tip), nullptr, textW);
+    ui::AddWrappedText(dl, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
+                       ImGui::GetColorU32(ImGuiCol_TextDisabled), T(words.tip), textW);
 
     const ImU32 well = WellColor();
     const f32 top = lo.y + pad;
@@ -238,8 +239,8 @@ bool InterfaceThemeCard(InterfaceTheme theme, f32 width) {
     const f32 pictureW = line * 5.2f;
     const f32 textW = width - mark - pictureW - pad * 4.0f;
     // As tall as the longer of the two tips, so the pair stands level.
-    const f32 tipH = std::max(ImGui::CalcTextSize(T("themes.interface.dark.tip"), nullptr, false, textW).y,
-                              ImGui::CalcTextSize(T("themes.interface.light.tip"), nullptr, false, textW).y);
+    const f32 tipH = std::max(ui::MeasureWrapped(T("themes.interface.dark.tip"), textW).y,
+                              ui::MeasureWrapped(T("themes.interface.light.tip"), textW).y);
     const f32 height = std::max(line + tipH + style.ItemInnerSpacing.y, line * 3.2f) + pad * 2.0f;
 
     const bool clicked =
@@ -251,8 +252,8 @@ bool InterfaceThemeCard(InterfaceTheme theme, f32 width) {
 
     const f32 textX = lo.x + pad * 2.0f + mark;
     dl->AddText(ImVec2(textX, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), name);
-    dl->AddText(nullptr, 0.0f, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
-                ImGui::GetColorU32(ImGuiCol_TextDisabled), tip, nullptr, textW);
+    ui::AddWrappedText(dl, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
+                       ImGui::GetColorU32(ImGuiCol_TextDisabled), tip, textW);
     DrawInterface(dl, ImVec2(hi.x - pad - pictureW, lo.y + pad), ImVec2(hi.x - pad, hi.y - pad), theme);
     return clicked;
 }

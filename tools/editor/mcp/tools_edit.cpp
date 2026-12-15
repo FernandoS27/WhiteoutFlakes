@@ -472,7 +472,7 @@ ToolOutcome RunDocNew(ToolContext& context) {
     if (!app.Loader().OpenNewWemDocument(std::move(held), edit::DrawnProfile(spec.profile), title))
         return Done(ErrorResult("The new document could not be opened."));
     if (!app.Edit().Session() && !app.Edit().EnterOpened())
-        return Done(ErrorResult("The new document opened but did not enter Edit Mode: " + app.Edit().Status()));
+        return Done(ErrorResult("The new document opened but did not enter Edit Mode: " + i18n::Unshape(app.Edit().Status())));
     json::Value out = json::Value::object();
     out.set("title", Str(title));
     out.set("profile", Str(wem::ToString(spec.profile)));
@@ -501,8 +501,8 @@ ToolOutcome RunDocOpen(ToolContext& context) {
         }
         if (!app.Edit().Enter(optimize)) {
             out.set("edit_mode", json::Value::boolean(false));
-            out.set("why", Str(app.Edit().Status()));
-            return Done(TextResult("Opened '" + path + "' for viewing; it cannot be edited: " + app.Edit().Status() +
+            out.set("why", Str(i18n::Unshape(app.Edit().Status())));
+            return Done(TextResult("Opened '" + path + "' for viewing; it cannot be edited: " + i18n::Unshape(app.Edit().Status()) +
                                        " render still works.",
                                    std::move(out)));
         }

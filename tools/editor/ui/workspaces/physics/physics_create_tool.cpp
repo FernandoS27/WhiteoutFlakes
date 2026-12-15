@@ -412,8 +412,8 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
                            (placing == edit::PhysicsPlacing::BoneVertices && !boneFit));
     char text[384];
     if (draw) {
-        std::snprintf(text, sizeof text, T(StepHintKey(kind_, steps.front(), true)), kindWord.c_str(),
-                      NodeName(model.nodes, bone).c_str());
+        i18n::Format(text, sizeof text, StepHintKey(kind_, steps.front(), true), kindWord.c_str(),
+                     NodeName(model.nodes, bone).c_str());
         if (placing == edit::PhysicsPlacing::BoneVertices) {
             char why[256];
             std::snprintf(why, sizeof why, T("physics.create.hint.no_cloud"), NodeName(model.nodes, bone).c_str());
@@ -422,13 +422,13 @@ bool PhysicsCreateTool::RunBody(const Context& context) {
         }
     } else if (boneFit) {
         ghosts_.push_back({*boneFit, bone, false});
-        std::snprintf(text, sizeof text, T("physics.create.hint.bone"), kindWord.c_str(),
-                      NodeName(model.nodes, bone).c_str());
+        i18n::Format(text, sizeof text, "physics.create.hint.bone", kindWord.c_str(),
+                     NodeName(model.nodes, bone).c_str());
     } else {
         if (const std::optional<wem::PhysicsShape>& shape = FittedGhost(context, bone))
             ghosts_.push_back({*shape, bone, false});
-        std::snprintf(text, sizeof text, T(compound ? "physics.create.hint.add" : "physics.create.hint.fit"),
-                      kindWord.c_str(), NodeName(model.nodes, bone).c_str());
+        i18n::Format(text, sizeof text, compound ? "physics.create.hint.add" : "physics.create.hint.fit",
+                     kindWord.c_str(), NodeName(model.nodes, bone).c_str());
     }
     ui::DrawPointerHint(dl, text, ui::PointerWaiting(), T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -654,7 +654,7 @@ bool PhysicsCreateTool::RunCollider(const Context& context) {
     const std::string kindWord = T(edit::ColliderShapeKey(collider_));
     const std::string boneWord = bone < model.nodes.size() ? NodeName(model.nodes, bone) : T("physics.collider.root");
     char text[256];
-    std::snprintf(text, sizeof text, T(StepHintKey(kind, steps.front(), true)), kindWord.c_str(), boneWord.c_str());
+    i18n::Format(text, sizeof text, StepHintKey(kind, steps.front(), true), kindWord.c_str(), boneWord.c_str());
     ui::DrawPointerHint(dl, text, ui::PointerWaiting(), T("physics.create.hint.back"));
     if (context.blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         return !context.blocked;

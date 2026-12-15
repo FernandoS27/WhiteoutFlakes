@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_panel.h"
 
 #include "app/viewer_app.h"
@@ -370,9 +371,7 @@ void EffectPanel::Build() {
             const std::vector<u32> effects =
                 edit::EffectNodes(session->Document(), session->ModelIndex(), session->DrawnProfile());
             if (effects.empty()) {
-                ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextDisabled("%s", T("effects.empty"));
-                ImGui::PopTextWrapPos();
+                ui::WrappedTextDisabled(T("effects.empty"));
             } else {
                 BuildList(effects);
                 const u32 effect = stage_.Effect();

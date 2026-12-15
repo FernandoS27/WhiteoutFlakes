@@ -6,6 +6,7 @@
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/mouse_setup.h"
+#include "ui/text_layout.h"
 
 #include <imgui.h>
 
@@ -47,9 +48,7 @@ void WrappedTip(const char* text) {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         return;
     ImGui::BeginTooltip();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-    ImGui::TextUnformatted(text);
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(text, ImGui::GetFontSize() * 24.0f);
     ImGui::EndTooltip();
 }
 
@@ -175,9 +174,7 @@ void MouseWindow::Build() {
     }
     // Wrapped at a fixed width: the window sizes itself to what it holds.
     const f32 wrap = ImGui::GetFontSize() * 28.0f;
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextUnformatted(T("mouse.intro"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("mouse.intro"), wrap);
     ImGui::Spacing();
 
     bool changed = false;
@@ -250,11 +247,9 @@ void MouseWindow::Build() {
         mouse::SetCustom(map);
 
     ImGui::Spacing();
-    ImGui::PushTextWrapPos(wrap);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextUnformatted(T("mouse.tip"));
+    ui::WrappedText(T("mouse.tip"), wrap);
     ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
 
     if (changed)
         mouse::Save(SettingsIniPath());

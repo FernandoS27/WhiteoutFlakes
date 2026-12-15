@@ -1,5 +1,6 @@
 #include "edit/anim_clip_read.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/workspaces/skin/skin_overlay.h"
 
 #include "app/viewer_app.h"
@@ -1162,14 +1163,12 @@ void SkinOverlay::BuildAsk() {
     // ask, and "the whole model" alone does not say how much that is.
     char body[512];
     if (askCommand_ == edit::SkinAskCommand::Auto)
-        std::snprintf(body, sizeof(body), i18n::tr(words.body), i18n::tr(askMethodKey_ ? askMethodKey_ : ""),
-                      static_cast<unsigned>(ask_.points), static_cast<unsigned>(ask_.meshes));
+        i18n::Format(body, sizeof(body), words.body, i18n::tr(askMethodKey_ ? askMethodKey_ : ""),
+                     static_cast<unsigned>(ask_.points), static_cast<unsigned>(ask_.meshes));
     else
-        std::snprintf(body, sizeof(body), i18n::tr(words.body), static_cast<unsigned>(ask_.points),
-                      static_cast<unsigned>(ask_.meshes));
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
-    ImGui::TextUnformatted(hotkeys::Expand(body).c_str());
-    ImGui::PopTextWrapPos();
+        i18n::Format(body, sizeof(body), words.body, static_cast<unsigned>(ask_.points),
+                     static_cast<unsigned>(ask_.meshes));
+    ui::WrappedText(hotkeys::Expand(body).c_str(), ImGui::GetFontSize() * 26.0f);
     ImGui::Spacing();
     ImGui::Checkbox(i18n::tr("skin.ask.dontask"), &askDontAgain_);
     ImGui::Separator();

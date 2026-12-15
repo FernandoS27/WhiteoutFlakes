@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_rig_panel.h"
 
 #include "app/viewer_app.h"
@@ -265,9 +266,7 @@ void PhysicsRigPanel::BuildNoneLines(edit::EditSession& session) {
     if (death.at >= 0.0f) {
         char text[384];
         std::snprintf(text, sizeof text, T("physics.join.simulate_at"), static_cast<double>(death.at));
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", text);
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(text);
     }
     if (death.missing.empty())
         return;
@@ -545,7 +544,7 @@ void PhysicsRigPanel::BuildBodyForm(edit::EditSession& session) {
                                                                            : "physics.create.note.body"),
                   kind.c_str());
     ImGui::Spacing();
-    ImGui::TextWrapped("%s", note);
+    ui::WrappedText(note);
 }
 
 void PhysicsRigPanel::BuildJointForm(edit::EditSession& session) {
@@ -612,7 +611,7 @@ void PhysicsRigPanel::BuildJointForm(edit::EditSession& session) {
                                                       hotkeys::Hotkey::PhysicsConnect)
                                         .c_str());
     ImGui::Spacing();
-    ImGui::TextWrapped("%s", T("physics.create.note.join"));
+    ui::WrappedText(T("physics.create.note.join"));
 }
 
 void PhysicsRigPanel::BuildForceForm(edit::EditSession& session) {
@@ -769,9 +768,9 @@ void PhysicsRigPanel::BuildRagdollTab(edit::EditSession& session) {
     // that line is the asking (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.6).
     if (wem::IsStarCraft(session.Profile()))
         part("physics.ragdoll.planned.adopted", plan_.adopted);
-    ImGui::TextWrapped("%s", planned.empty() ? T(bones.empty() ? "physics.refused.no_nodes"
-                                                               : "physics.ragdoll.planned.nothing")
-                                             : planned.c_str());
+    ui::WrappedText(planned.empty() ? T(bones.empty() ? "physics.refused.no_nodes"
+                                                      : "physics.ragdoll.planned.nothing")
+                                    : planned.c_str());
 
     // The recipe (§8.3, §8.8).
     ImGui::PushItemWidth(-kLabelWidth);

@@ -5,6 +5,7 @@
 // the three companion tools render with the same look.
 
 #include <array>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,6 +42,10 @@ struct FontExtras {
     // viewer's `lang/` and its packs folder. Han and Hangul are too many to bake
     // whole, so the atlas holds the ones a catalog uses.
     std::vector<std::string> catalogDirs;
+    // Called last while the atlas is built, to merge sources of the host's own:
+    // the viewer's shaped text (text_shaping.h). @p unitScale is the script
+    // fonts' pixels per font unit per pixel of font size, as they are merged.
+    std::function<void(float unitScale)> addSources;
 };
 
 // Rebuilds the font atlas at the host's monitor DPI scale and reapplies the

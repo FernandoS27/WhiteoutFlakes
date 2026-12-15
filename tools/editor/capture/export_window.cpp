@@ -588,8 +588,10 @@ void ExportWindow::BuildTimeline() {
         app_.Capture().Scrub(recipe_, scrubFrame_, true);
         previewing_ = false;
     }
-    ImGui::TextDisabled(T("dialog.export.timeline_hint"), scrubFrame_,
+    const std::string text =
+        i18n::Formatted("dialog.export.timeline_hint", scrubFrame_,
                         ExportSchedule::ClockAtFrame(scrubFrame_, schedule.Fps()) / 1000.0f);
+    ImGui::TextDisabled("%s", text.c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -683,8 +685,9 @@ void ExportWindow::BuildLength() {
 
     if (schedule.TruncatedFromClip() >= 0) {
         const i32 c = schedule.TruncatedFromClip();
-        Warn(kAmber, Fmt(T("dialog.export.truncated"), c + 1,
-                         static_cast<i32>(recipe_.clips.size())));
+        Warn(kAmber, i18n::Formatted("dialog.export.truncated", c + 1,
+                                     static_cast<i32>(recipe_.clips.size()))
+                         .c_str());
     }
 }
 
@@ -1044,8 +1047,10 @@ void ExportWindow::BuildFooter() {
     const i32 h = (resMode_ == 1) ? recipe_.output.height : app_.Service().Pipeline().Height();
     const i32 captured = schedule.CapturedFrameCount();
 
-    ImGui::Text(T("dialog.export.summary"), schedule.DurationMs() / 1000.0f, captured, w, h,
-                HumanBytes(EstimateOutputBytes(recipe_.output.format, captured, w, h)).c_str());
+    const std::string text = i18n::Formatted(
+        "dialog.export.summary", schedule.DurationMs() / 1000.0f, captured, w, h,
+        HumanBytes(EstimateOutputBytes(recipe_.output.format, captured, w, h)).c_str());
+    ImGui::TextUnformatted(text.c_str());
     ImGui::TextDisabled("-> %s", ResolvedOutputPath().c_str());
 
     // The three things the user cannot otherwise see coming.
@@ -1054,13 +1059,16 @@ void ExportWindow::BuildFooter() {
         Warn(kAmber, Fmt(T("dialog.export.memory_warn"), HumanBytes(mem).c_str()));
     const f32 effective = EffectiveFrameRate(recipe_.output.format, schedule.OutputFps());
     if (std::fabs(effective - schedule.OutputFps()) > 0.05f)
-        Warn(kAmber, Fmt(T("dialog.export.rate_warn"), schedule.OutputFps(), effective));
+        Warn(kAmber,
+             i18n::Formatted("dialog.export.rate_warn", schedule.OutputFps(), effective).c_str());
     if (NameTemplateCollides(nameBuf_.empty() ? DefaultNameTemplate(recipe_.output.format)
                                               : nameBuf_,
                              recipe_.output.format))
         Warn(kAmber, T("dialog.export.name_collides"));
     if (schedule.TotalFrameCount() > kMaxExportFrames)
-        Warn(kRed, Fmt(T("dialog.export.frame_cap"), schedule.TotalFrameCount(), kMaxExportFrames));
+        Warn(kRed, i18n::Formatted("dialog.export.frame_cap", schedule.TotalFrameCount(),
+                                   kMaxExportFrames)
+                       .c_str());
     for (const std::string& warning : schedule.Warnings())
         Warn(kAmber, warning.c_str());
 
@@ -1142,8 +1150,8 @@ void ExportWindow::Build() {
         reportPath_ = r.files.empty() ? io::PathToUtf8(r.folder) : io::PathToUtf8(r.files.front());
         char buf[512];
         if (r.ok)
-            std::snprintf(buf, sizeof(buf), T("dialog.export.report_ok"), r.framesCaptured,
-                          r.elapsedSec, HumanBytes(r.outputBytes).c_str());
+            i18n::Format(buf, sizeof(buf), "dialog.export.report_ok", r.framesCaptured,
+                         r.elapsedSec, HumanBytes(r.outputBytes).c_str());
         else if (r.cancelled)
             std::snprintf(buf, sizeof(buf), T("dialog.export.report_cancelled"), r.framesCaptured);
         else

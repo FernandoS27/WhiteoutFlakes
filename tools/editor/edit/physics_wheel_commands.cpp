@@ -2,6 +2,7 @@
 
 #include "edit/element_selection.h"
 #include "edit/physics_list.h"
+#include "localization.h"
 
 #include <whiteout/models/wem/physics/materials.h>
 
@@ -43,11 +44,9 @@ struct Ring {
         PhysicsWheelItem& item = Add(icon, key, id, why == nullptr);
         if (why != nullptr) {
             item.note = T(why);
-        } else if (reach.applied < reach.of) {
-            char text[96];
-            std::snprintf(text, sizeof text, T("physics.wheel.of"), static_cast<int>(reach.applied),
-                          static_cast<int>(reach.of));
-            item.note = text;
+        } else if (reach.applied < reach.of && state.format) {
+            const i18n::FormatArg counts[] = {reach.applied, reach.of};
+            item.note = state.format("physics.wheel.of", {counts, 2});
         }
         return item;
     }

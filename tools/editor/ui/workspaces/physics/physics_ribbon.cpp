@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_ribbon.h"
 
 #include "app/viewer_app.h"
@@ -663,7 +664,8 @@ void TipOr(const char* refusal, const char* tip, Hotkey hotkey = Hotkey::Count) 
 
 std::string SectionName(u32 mesh, u32 section) {
     char text[96];
-    std::snprintf(text, sizeof text, T("physics.section_name"), static_cast<int>(mesh), static_cast<int>(section));
+    i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(mesh),
+                 static_cast<int>(section));
     return text;
 }
 
@@ -976,9 +978,8 @@ void PhysicsRibbon::WorldMenu(const ui::PopupAnchor& anchor) {
             wheel_->BuildMenu(*session, edit::PhysicsSubmenu::TestWorld);
         BuildWorldFields(*session);
         ImGui::Spacing();
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ui::kPhysicsTargetComboWidth * 1.6f);
-        ImGui::TextDisabled("%s", T("physics.test.world.note"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(T("physics.test.world.note"),
+                                ImGui::GetCursorPosX() + ui::kPhysicsTargetComboWidth * 1.6f);
     }
     ImGui::EndPopup();
 }

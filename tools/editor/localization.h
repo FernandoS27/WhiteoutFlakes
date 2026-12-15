@@ -28,14 +28,21 @@
  * catalog found (the engine ImGui renderer uses the legacy single-atlas path),
  * so no restart is needed. A pack written since is the viewer's to notice: it
  * bakes the atlas again when shownText() has letters it left out.
+ *
+ * A right-to-left value is stored in the order it is drawn in, so a value with
+ * two or more printf conversions can have its arguments' places swapped:
+ * format it with i18n::Format, never snprintf over tr() (D19).
  */
 
 #include "whiteout/flakes/types.h"
 
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace whiteout::flakes::i18n {
@@ -44,6 +51,11 @@ namespace whiteout::flakes::i18n {
 struct LanguageEntry {
     std::string code;     ///< "de", "pt-br", "pl": the file's name, and the saved setting.
     std::string name;     ///< Its `language.name`, in its own script; the code when it names none.
+    std::string shown;    ///< `name` as the menu draws it: shaped (Shaping), else the same.
+    /// The pack's `language.direction` as written, "rtl" or "ltr"; else the
+    /// direction follows the name's first strong letter (D17).
+    std::string direction;
+    bool rtl = false;     ///< Written right to left: the values are reordered to draw.
     bool shipped = false; ///< `lang/<code>.ini` is bundled.
     bool pack = false;    ///< The packs folder has `<code>.ini`, layered over the bundled one if any.
     std::string base;     ///< The pack's `language.base`, when that is another installed language.
@@ -69,6 +81,63 @@ struct LanguageEntry {
 std::string languageFromLocale(std::string_view locale, std::span<const LanguageEntry> installed,
                                std::string_view fallback = "en");
 
+/// A value as drawn, and where its arguments went.
+struct ShapedValue {
+    std::string text;
+    /// For each printf conversion of `text` from the left, the argument that
+    /// goes there; empty when they are in order.
+    std::vector<u8> order;
+};
+
+/// What the viewer does to text in a script ImGui cannot draw a code point at a
+/// time (text_shaping.h): @p shape turns a value as written into the text drawn,
+/// in drawn order for a right-to-left language; @p unshape turns drawn text
+/// back into text as written; @p rtl tells a language's direction from its
+/// name. Unset, a value is drawn as written.
+struct Shaping {
+    ShapedValue (*shape)(std::string_view value, bool rtl) = nullptr;
+    std::string (*unshape)(std::string_view text, bool rtl) = nullptr;
+    bool (*rtl)(std::string_view name) = nullptr;
+};
+
+/// One argument of i18n::Format: a number or a string. Each is formatted with
+/// its own conversion, its length modifier made to fit (`%d` reads a
+/// `long long`), so an argument never reads as another type.
+struct FormatArg {
+    enum class Kind : u8 { Signed, Unsigned, Double, String };
+    Kind kind = Kind::Signed;
+    union {
+        long long i = 0;
+        unsigned long long u;
+        double d;
+        const char* s;
+    };
+
+    template <typename T>
+    FormatArg(const T& v) { // NOLINT(google-explicit-constructor): built from Format's arguments
+        if constexpr (std::is_same_v<T, std::string>) {
+            kind = Kind::String;
+            s = v.c_str();
+        } else if constexpr (std::is_convertible_v<const T&, const char*>) {
+            kind = Kind::String;
+            s = v;
+        } else if constexpr (std::is_enum_v<T>) {
+            *this = FormatArg(static_cast<std::underlying_type_t<T>>(v));
+        } else if constexpr (std::is_floating_point_v<T>) {
+            kind = Kind::Double;
+            d = static_cast<double>(v);
+        } else if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) {
+            kind = Kind::Signed;
+            i = v;
+        } else if constexpr (std::is_integral_v<T>) {
+            kind = Kind::Unsigned;
+            u = v;
+        } else {
+            static_assert(sizeof(T) == 0, "i18n::Format takes numbers and strings");
+        }
+    }
+};
+
 /// Holds the active and English-fallback string catalogs and resolves keys.
 /// Single instance accessed via instance(); lives for the program duration.
 class Localizer {
@@ -86,6 +155,18 @@ public:
     /// Make @p code the active language. One that is not installed, a pack
     /// since deleted say, is English.
     void setLanguage(std::string_view code);
+
+    /// Shape every value, after the rules have read it as written: the active
+    /// language's now, and every one loaded after.
+    void setShaping(Shaping shaping);
+    /// @p text as written, where it holds shaped text: what leaves ImGui for the
+    /// window title, the clipboard, a file dialog or an agent (D14).
+    std::string unshape(std::string_view text) const;
+
+    /// Whether the active language is written right to left (D17).
+    bool rtl() const {
+        return rtl_;
+    }
 
     /// Find the languages again and reload the active one: a pack was added,
     /// edited or removed.
@@ -124,10 +205,17 @@ public:
 
     /// Translate @p key: active catalog -> English fallback -> @p key verbatim.
     /// The returned pointer is valid until the next load(), setLanguage() or rescan().
+    /// A value with two or more conversions in a right-to-left language holds
+    /// them in English's order from the left, wherever its arguments go; a
+    /// debug build asserts on one (D19).
     const char* tr(const char* key) const;
     /// @p key in the English catalog whatever the active language: what an
     /// agent reads (MCP_SERVER_PLAN.md M2.3).
     const char* english(const char* key) const;
+
+    /// @p key's value with @p args in its conversions, each argument in the
+    /// slot it goes to: as drawn, or as written for @p logical (i18n::Format).
+    std::string format(const char* key, std::span<const FormatArg> args, bool logical) const;
 
 private:
     Localizer() = default;
@@ -148,14 +236,23 @@ private:
     /// The values of @p entry's own catalogs, the bundled one then the pack,
     /// over what @p map holds: each as written, and only if it keeps the rules.
     void layer(StrMap& map, const LanguageEntry& entry) const;
+    /// @p entry's direction and its name as drawn, through the hooks.
+    void place(LanguageEntry& entry) const;
 
     std::string shippedDir_;
     std::string packDir_;
     std::string current_ = "en";
     std::vector<LanguageEntry> languages_;
     StrMap active_;     ///< Empty while English is active with no pack of its own.
+    StrMap written_;    ///< An active value as written, where it is drawn otherwise.
+    /// An active value's argument order, where it is not in order.
+    std::unordered_map<std::string, std::vector<u8>, StrHash, std::equal_to<>> order_;
     StrMap english_;    ///< What tr() falls back on.
     StrMap englishRaw_; ///< English as written: what every value is checked against.
+    /// English's keys with two or more conversions that take an argument.
+    std::unordered_set<std::string, StrHash, std::equal_to<>> multi_;
+    Shaping shaping_;
+    bool rtl_ = false;
     u32 generation_ = 0;
 };
 
@@ -170,6 +267,44 @@ inline const char* tr(const char* key) {
 }
 inline const char* English(const char* key) {
     return Localizer::instance().english(key);
+}
+/// Localizer::unshape: translated text on its way out of ImGui.
+inline std::string Unshape(std::string_view text) {
+    return Localizer::instance().unshape(text);
+}
+
+/// snprintf of @p key's value, with each argument in its own slot: what a
+/// value with two or more conversions is formatted with, since a
+/// right-to-left language draws them in another order (D19). Arguments past
+/// the value's conversions are left over, as snprintf leaves them. Returns
+/// what snprintf would.
+template <typename... A>
+int Format(char* out, std::size_t size, const char* key, const A&... args) {
+    const FormatArg list[] = {FormatArg(args)..., FormatArg(0)};
+    const std::string text = Localizer::instance().format(key, std::span(list, sizeof...(A)), false);
+    if (size > 0) {
+        const std::size_t n = text.size() < size ? text.size() : size - 1;
+        text.copy(out, n);
+        out[n] = '\0';
+    }
+    return static_cast<int>(text.size());
+}
+/// Format's core as a pointer, for device-free code handed its words.
+inline std::string FormatArgs(const char* key, std::span<const FormatArg> args) {
+    return Localizer::instance().format(key, args, false);
+}
+/// Format into a string.
+template <typename... A>
+std::string Formatted(const char* key, const A&... args) {
+    const FormatArg list[] = {FormatArg(args)..., FormatArg(0)};
+    return Localizer::instance().format(key, std::span(list, sizeof...(A)), false);
+}
+/// Format as written, in logical order and unshaped: for text that leaves
+/// ImGui (D14).
+template <typename... A>
+std::string FormattedLogical(const char* key, const A&... args) {
+    const FormatArg list[] = {FormatArg(args)..., FormatArg(0)};
+    return Localizer::instance().format(key, std::span(list, sizeof...(A)), true);
 }
 
 } // namespace whiteout::flakes::i18n

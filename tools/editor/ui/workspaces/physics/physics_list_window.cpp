@@ -136,11 +136,13 @@ void PhysicsListWindow::Build() {
 
     edit::PhysicsListFilter filter;
     filter.search = search_;
+    filter.plain = &i18n::Unshape;
     filter.bodies = view.listBodies;
     filter.joints = view.listJoints;
     filter.bones = view.listBones;
     filter.selectedOnly = selectedOnly_;
     filter.problemsOnly = problemsOnly_;
+    filter.format = &i18n::FormatArgs;
     problemPicks_ = edit::ProblemPicks(PhysicsProblemsOf(*session, ctx_.app.Edit().SimulateRecording()));
     const std::vector<Row> rows =
         edit::BuildPhysicsRows(model, view.listView, filter, session->PhysicsPicks(), &i18n::tr, problemPicks_,

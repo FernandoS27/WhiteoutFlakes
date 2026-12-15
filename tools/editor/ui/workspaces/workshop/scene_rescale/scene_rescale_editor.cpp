@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/scene_rescale/scene_rescale_editor.h"
 
 #include "app/viewer_app.h"
@@ -63,8 +64,8 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
     const Vector3f size = RestSize(model);
     ImGui::SeparatorText(T("rescale.size"));
     char line[160];
-    std::snprintf(line, sizeof(line), T("rescale.size.now"), static_cast<double>(size.x),
-                  static_cast<double>(size.y), static_cast<double>(size.z));
+    i18n::Format(line, sizeof(line), "rescale.size.now", static_cast<double>(size.x),
+                 static_cast<double>(size.y), static_cast<double>(size.z));
     ImGui::TextUnformatted(line);
 
     ImGui::SeparatorText(T("rescale.factor"));
@@ -131,8 +132,8 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
         touched = true;
     }
     const f32 after = shown();
-    std::snprintf(line, sizeof(line), T("rescale.size.after"), static_cast<double>(size.x * after),
-                  static_cast<double>(size.y * after), static_cast<double>(size.z * after));
+    i18n::Format(line, sizeof(line), "rescale.size.after", static_cast<double>(size.x * after),
+                 static_cast<double>(size.y * after), static_cast<double>(size.z * after));
     ImGui::TextDisabled("%s", line);
 
     touched |= ImGui::Checkbox(T("rescale.preview"), &ws.rescalePreview);
@@ -150,7 +151,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
     Tip("rescale.apply.tip");
     if (!ws.rescaleStatus.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", ws.rescaleStatus.c_str());
+        ui::WrappedText(ws.rescaleStatus.c_str());
         ImGui::PopStyleColor();
     }
 }

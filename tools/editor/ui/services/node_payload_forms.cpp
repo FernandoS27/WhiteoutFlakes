@@ -34,6 +34,7 @@
 #include "ui/services/curve_editor.h"
 #include "ui/services/effect_wave_popover.h"
 #include "ui/services/node_overlay.h"
+#include "ui/text_layout.h"
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
@@ -604,9 +605,7 @@ void NodeInspector::Fields::Material(const char* key, u32& slot, bool needed) {
     };
     Index(key, slot, slots ? static_cast<u32>(slots->size()) : 0u, label, GoTo::Material);
     if (needed && slot == wem::kInvalidIndex) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", T("edit.field.material_none_note"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(T("edit.field.material_none_note"));
     }
 }
 
@@ -835,7 +834,7 @@ void NodeInspector::Fields::Browsed(const char* key, std::string& path, NodeInsp
         });
     }
     if (panel_.pickNotice_ && panel_.pickNode_ == node_)
-        ImGui::TextWrapped("%s", T(panel_.pickNotice_));
+        ui::WrappedText(T(panel_.pickNotice_));
 }
 
 void NodeInspector::Fields::PickedPart() {
@@ -1438,7 +1437,7 @@ void Wc3CornForm(Fields& f, wem::Wc3CornEmitterPayload& corn) {
         f.End();
     }
     if (f.Begin("edit.section.multipliers", true)) {
-        ImGui::TextWrapped("%s", T("edit.panel.corn_note"));
+        ui::WrappedText(T("edit.panel.corn_note"));
         f.Positive("edit.field.emission_rate", corn.emissionRate, 0.01f);
         f.Positive("edit.field.lifespan", corn.lifespan, 0.01f);
         f.Float("edit.field.speed", corn.speed, 0.01f);
@@ -1567,7 +1566,7 @@ void Sc2FieldRow(Fields& f, Payload& p, const edit::Sc2FormRow<Payload>& row) {
             (field == "shapeInner" && (in.x > std::abs(out.x) || in.y > std::abs(out.y) || in.z > std::abs(out.z)));
         if (beyond) {
             ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
-            ImGui::TextWrapped("%s", T("edit.field.inner_beyond"));
+            ui::WrappedText(T("edit.field.inner_beyond"));
             ImGui::PopStyleColor();
         }
     }
@@ -1829,7 +1828,7 @@ void Sc2ParticleForm(Fields& f, wem::Sc2ParticleEmitterPayload& pe, const wem::M
                                                  : T("edit.panel.none"));
         f.Prop("edit.field.emission_rate", pe.emissionRate, 0.1f);
         f.Prop("edit.field.squirt_amount", pe.squirtAmount);
-        ImGui::TextWrapped("%s", T("edit.panel.copy_note"));
+        ui::WrappedText(T("edit.panel.copy_note"));
         return;
     }
     f.Advanced();
@@ -1908,7 +1907,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
     // allowed to disagree about them — it is a validation rule, not a parse
     // error. Reading the wrong alternative out of the variant is not.
     if (!self.payloadMatchesKind()) {
-        ImGui::TextWrapped("%s", T("edit.panel.payload_mismatch"));
+        ui::WrappedText(T("edit.panel.payload_mismatch"));
         return;
     }
 
@@ -1931,7 +1930,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         ImGui::PushID(static_cast<i32>(r));
         char line[192];
         std::snprintf(line, sizeof(line), T("edit.panel.spline_end_of"), NodeLabel(tree, r).c_str());
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         Fields(*this, session, tree, r).SplineEnd();
         ImGui::PopID();
     }
@@ -2004,7 +2003,7 @@ void NodeInspector::BuildPayload(edit::EditSession& session, wem::NodeTree& tree
         break;
     default:
         if (endOf.empty())
-            ImGui::TextWrapped("%s", T("edit.panel.no_properties"));
+            ui::WrappedText(T("edit.panel.no_properties"));
         break;
     }
     // What StarCraft II hangs on any node, and on a bone its shadow box.

@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/portrait/portrait_overlay.h"
 
 #include "app/viewer_app.h"
@@ -437,12 +438,12 @@ void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, 
     // StarCraft's layout pixels.
     char caption[160];
     if (game.scalesAngle)
-        std::snprintf(caption, sizeof(caption), i18n::tr("portrait.frame.caption"), game.width, game.height,
-                      static_cast<int>(std::lround(game.width / 0.6f * 1080.0f)),
-                      static_cast<int>(std::lround(game.height / 0.6f * 1080.0f)));
+        i18n::Format(caption, sizeof(caption), "portrait.frame.caption", game.width, game.height,
+                     static_cast<int>(std::lround(game.width / 0.6f * 1080.0f)),
+                     static_cast<int>(std::lround(game.height / 0.6f * 1080.0f)));
     else
-        std::snprintf(caption, sizeof(caption), i18n::tr("portrait.frame.caption_layout"),
-                      static_cast<int>(game.width), static_cast<int>(game.height));
+        i18n::Format(caption, sizeof(caption), "portrait.frame.caption_layout",
+                     static_cast<int>(game.width), static_cast<int>(game.height));
     const ImVec2 size = ImGui::CalcTextSize(caption);
     const ImVec2 at((frame.min.x + frame.max.x - size.x) * 0.5f, frame.max.y + 6.0f * dpi);
     dl->AddText(at, IM_COL32(255, 255, 255, 190), caption);
@@ -450,12 +451,13 @@ void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, 
         // Wrapped to the frame: a sentence is wider than a small portrait.
         const char* hint = warning ? warning : i18n::tr("portrait.frame.no_camera");
         const f32 wrap = std::max(frame.max.x - frame.min.x - 16.0f * dpi, 40.0f);
-        const ImVec2 hs = ImGui::CalcTextSize(hint, nullptr, false, wrap);
+        const ImVec2 hs = ui::MeasureWrapped(hint, wrap);
         const ImVec2 hintAt((frame.min.x + frame.max.x - hs.x) * 0.5f, frame.min.y + 8.0f * dpi);
         dl->AddRectFilled(ImVec2(hintAt.x - 4.0f * dpi, hintAt.y - 2.0f * dpi),
                           ImVec2(hintAt.x + hs.x + 4.0f * dpi, hintAt.y + hs.y + 2.0f * dpi), IM_COL32(0, 0, 0, 150));
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), hintAt,
-                    warning ? IM_COL32(255, 190, 90, 255) : IM_COL32(255, 255, 255, 220), hint, nullptr, wrap);
+        ui::AddWrappedText(dl, hintAt,
+                           warning ? IM_COL32(255, 190, 90, 255) : IM_COL32(255, 255, 255, 220),
+                           hint, wrap);
     }
 }
 

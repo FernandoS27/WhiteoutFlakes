@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/fit_curves/curve_fit_editor.h"
 
 #include "app/viewer_app.h"
@@ -177,7 +178,7 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
     if (!current) {
         Note(running_ ? "curvefit.running" : "curvefit.stale");
         if (!state.status.empty())
-            ImGui::TextWrapped("%s", state.status.c_str());
+            ui::WrappedText(state.status.c_str());
         return;
     }
     const wem::CurveFitReport& report = state.result.report;
@@ -188,28 +189,30 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
             ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
                   static_cast<f64>(report.keysBefore)
             : 0.0;
-    std::snprintf(line, sizeof(line), T("keyreduce.keys"), static_cast<unsigned long long>(report.keysBefore),
-                  static_cast<unsigned long long>(report.keysAfter), fewer);
+    i18n::Format(line, sizeof(line), "keyreduce.keys",
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), fewer);
     ImGui::TextUnformatted(line);
-    std::snprintf(line, sizeof(line), T("curvefit.tracks"), static_cast<unsigned>(report.tracksLifted),
-                  static_cast<unsigned>(report.tracksLeft), static_cast<unsigned long long>(report.splitKeys));
-    ImGui::TextWrapped("%s", line);
-    std::snprintf(line, sizeof(line), T("keyreduce.error"), report.maxError, 100.0f * report.maxError / height,
-                  report.rmsError);
+    i18n::Format(line, sizeof(line), "curvefit.tracks", static_cast<unsigned>(report.tracksLifted),
+                 static_cast<unsigned>(report.tracksLeft),
+                 static_cast<unsigned long long>(report.splitKeys));
+    ui::WrappedText(line);
+    i18n::Format(line, sizeof(line), "keyreduce.error", report.maxError,
+                 100.0f * report.maxError / height, report.rmsError);
     ImGui::TextUnformatted(line);
     if (!report.repaired.empty()) {
         std::snprintf(line, sizeof(line), T("keyreduce.repaired"), static_cast<unsigned>(report.repaired.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
     }
     if (!report.kept.empty()) {
         std::snprintf(line, sizeof(line), T("curvefit.kept"), static_cast<unsigned>(report.kept.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
     }
     // §6.1: advice, never a decision.
     if (state.result.thinned) {
-        std::snprintf(line, sizeof(line), T("curvefit.thinned"), *state.result.thinned,
-                      100.0f * *state.result.thinned / height);
-        ImGui::TextWrapped("%s", line);
+        i18n::Format(line, sizeof(line), "curvefit.thinned", *state.result.thinned,
+                     100.0f * *state.result.thinned / height);
+        ui::WrappedText(line);
     }
 
     ImGui::TextUnformatted(T("keyreduce.show"));
@@ -233,7 +236,7 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
         ctx_.app.Edit().BakeCurvesToLinear();
     Tip("curvefit.bake.tip");
     if (!state.status.empty())
-        ImGui::TextWrapped("%s", state.status.c_str());
+        ui::WrappedText(state.status.c_str());
 
     const auto table = [&](const char* id, const std::vector<wem::CurveFitRow>& rows, bool nodes) {
         std::vector<const wem::CurveFitRow*> sorted;

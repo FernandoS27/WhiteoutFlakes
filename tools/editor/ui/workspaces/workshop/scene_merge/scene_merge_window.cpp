@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/scene_merge/scene_merge_window.h"
 
 #include "app/viewer_app.h"
@@ -49,15 +50,15 @@ std::string Said(const edit::MergeWarning& warning) {
         std::snprintf(line, sizeof(line), T("merge.warn.pair_bind"), warning.name.c_str());
         break;
     case edit::MergeWarningKind::Overwrites:
-        std::snprintf(line, sizeof(line), T("merge.warn.overwrites"), warning.name.c_str(),
-                      static_cast<unsigned>(warning.amount));
+        i18n::Format(line, sizeof(line), "merge.warn.overwrites", warning.name.c_str(),
+                     static_cast<unsigned>(warning.amount));
         break;
     case edit::MergeWarningKind::Conflict:
         std::snprintf(line, sizeof(line), T("merge.warn.conflict"), warning.name.c_str());
         break;
     case edit::MergeWarningKind::Cut:
-        std::snprintf(line, sizeof(line), T("merge.warn.cut"), warning.name.c_str(),
-                      static_cast<double>(warning.amount));
+        i18n::Format(line, sizeof(line), "merge.warn.cut", warning.name.c_str(),
+                     static_cast<double>(warning.amount));
         break;
     case edit::MergeWarningKind::LoopDriven:
         std::snprintf(line, sizeof(line), T("merge.warn.loop_driven"), warning.name.c_str());
@@ -226,8 +227,8 @@ void SceneMergeWindow::Build() {
     char title[320];
     const wem::Model& ours = session->Document().models[session->ModelIndex()];
     (void)ours;
-    std::snprintf(title, sizeof(title), T("merge.options.title"), ws.mergeOptions.donor.name.c_str(),
-                  app.Documents().Active() ? app.Documents().Active()->title.c_str() : "");
+    i18n::Format(title, sizeof(title), "merge.options.title", ws.mergeOptions.donor.name.c_str(),
+                 app.Documents().Active() ? app.Documents().Active()->title.c_str() : "");
     std::string label = title;
     label += "###mergeoptions";
     bool open = true;
@@ -346,8 +347,8 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
     ViewerApp& app = ctx_.app;
     const edit::MergeReview& r = review_;
     char line[320];
-    std::snprintf(line, sizeof(line), T("merge.options.counts"), r.meshes, r.nodesAdded, r.nodesInto, r.clipsNew,
-                  r.clipsInto, r.hiddenByPolicy, r.overrides);
+    i18n::Format(line, sizeof(line), "merge.options.counts", r.meshes, r.nodesAdded, r.nodesInto,
+                 r.clipsNew, r.clipsInto, r.hiddenByPolicy, r.overrides);
     ImGui::Separator();
     ImGui::TextDisabled("%s", line);
     if (!r.warnings.empty()) {
@@ -401,12 +402,14 @@ void SceneMergeWindow::BuildSummary(edit::EditSession& session, WorkshopState& w
     const edit::MergePlan& plan = ws.mergeOptions.plan;
     const wem::Document& donor = *ws.mergeOptions.donor.document;
     char line[320];
-    std::snprintf(line, sizeof(line), T("merge.summary.nodes"), r.nodesAdded, r.nodesInto, r.nodesSkipped);
-    ImGui::TextWrapped("%s", line);
+    i18n::Format(line, sizeof(line), "merge.summary.nodes", r.nodesAdded, r.nodesInto,
+                 r.nodesSkipped);
+    ui::WrappedText(line);
     std::snprintf(line, sizeof(line), T("merge.summary.meshes"), r.meshes);
-    ImGui::TextWrapped("%s", line);
-    std::snprintf(line, sizeof(line), T("merge.summary.clips"), r.clipsNew, r.clipsInto, r.clipsSkipped, r.loops);
-    ImGui::TextWrapped("%s", line);
+    ui::WrappedText(line);
+    i18n::Format(line, sizeof(line), "merge.summary.clips", r.clipsNew, r.clipsInto, r.clipsSkipped,
+                 r.loops);
+    ui::WrappedText(line);
     for (u32 u = 0; u < plan.clips.size(); ++u) {
         const edit::MergeClipUse& use = plan.clips[u];
         if (use.becomes == edit::ClipBecomes::Skip || use.donorClip >= donor.clips.size())
@@ -415,8 +418,8 @@ void SceneMergeWindow::BuildSummary(edit::EditSession& session, WorkshopState& w
         ImGui::SameLine();
         ImGui::TextUnformatted(UseSentence(use, donor).c_str());
     }
-    std::snprintf(line, sizeof(line), T("merge.summary.visibility"), r.hiddenByPolicy, r.overrides);
-    ImGui::TextWrapped("%s", line);
+    i18n::Format(line, sizeof(line), "merge.summary.visibility", r.hiddenByPolicy, r.overrides);
+    ui::WrappedText(line);
 
     ImGui::SeparatorText(T("merge.summary.warnings"));
     if (r.warnings.empty()) {

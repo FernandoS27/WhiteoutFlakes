@@ -7,6 +7,7 @@
 // export bakes them.
 
 #include "ui/services/node_panel.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 
 #include "edit/edit_session.h"
@@ -135,7 +136,7 @@ void NodeInspector::BuildConstraints(edit::EditSession& session, wem::NodeTree& 
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", T("edit.constraints.note"));
+    ui::WrappedText(T("edit.constraints.note"));
     ImGui::PopStyleColor();
 
     bool editing = false;

@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_test_panel.h"
 
 #include "app/viewer_app.h"
@@ -310,9 +311,10 @@ void PhysicsTestPanel::BuildReport(edit::EditSession& session) {
         return ImGui::SmallButton((std::string(T("physics.test.report.select")) + "##" + id).c_str());
     };
     if (measure->worstGapJoint != 0) {
-        std::snprintf(line, sizeof line, T("physics.test.report.gap"), static_cast<double>(measure->worstGap * 100.0f),
-                      JointName(model, measure->worstGapJoint).c_str());
-        ImGui::TextWrapped("%s", line);
+        i18n::Format(line, sizeof line, "physics.test.report.gap",
+                     static_cast<double>(measure->worstGap * 100.0f),
+                     JointName(model, measure->worstGapJoint).c_str());
+        ui::WrappedText(line);
         if (select("gap"))
             picks.Set({Kind::Joint, measure->worstGapJoint});
         ImGui::SameLine();
@@ -324,17 +326,17 @@ void PhysicsTestPanel::BuildReport(edit::EditSession& session) {
         ImGui::Unindent();
     }
     if (measure->worstExcessJoint != 0 && measure->worstExcess > 0.5f * 3.14159265f / 180.0f) {
-        std::snprintf(line, sizeof line, T("physics.test.report.excess"),
-                      static_cast<double>(measure->worstExcess * 180.0f / 3.14159265f),
-                      JointName(model, measure->worstExcessJoint).c_str());
-        ImGui::TextWrapped("%s", line);
+        i18n::Format(line, sizeof line, "physics.test.report.excess",
+                     static_cast<double>(measure->worstExcess * 180.0f / 3.14159265f),
+                     JointName(model, measure->worstExcessJoint).c_str());
+        ui::WrappedText(line);
         if (select("excess"))
             picks.Set({Kind::Joint, measure->worstExcessJoint});
         ImGui::Unindent();
     }
     if (!measure->overlaps.empty()) {
         std::snprintf(line, sizeof line, T("physics.test.report.overlaps"), static_cast<int>(measure->overlaps.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         const auto pickOverlaps = [&] {
             picks.Clear();
             for (const auto& [a, b] : measure->overlaps) {
@@ -356,7 +358,7 @@ void PhysicsTestPanel::BuildReport(edit::EditSession& session) {
     }
     if (!measure->belowFloor.empty()) {
         std::snprintf(line, sizeof line, T("physics.test.report.below"), static_cast<int>(measure->belowFloor.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         if (select("below")) {
             picks.Clear();
             for (const u32 body : measure->belowFloor)

@@ -624,7 +624,9 @@ void SkinWorkspace::BuildSkinTransferMenu() {
     }
     ImGui::EndDisabled();
     if (overlay_.LastTransferred() != 0 || overlay_.LastUnreached() != 0)
-        ImGui::Text(i18n::tr("skin.transfer.result"), overlay_.LastTransferred(), overlay_.LastUnreached());
+        ImGui::TextUnformatted(i18n::Formatted("skin.transfer.result", overlay_.LastTransferred(),
+                                               overlay_.LastUnreached())
+                                   .c_str());
 }
 
 } // namespace whiteout::flakes

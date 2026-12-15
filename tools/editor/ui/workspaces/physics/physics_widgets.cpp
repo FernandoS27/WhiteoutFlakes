@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_widgets.h"
 
 #include "edit/physics_create.h"
@@ -84,7 +85,7 @@ bool BoneChecklist(const char* key, const wem::NodeTree& tree, std::vector<u32>&
     // at each opening, so a filter never carries to another list or document.
     static char filter[64] = "";
     ImGui::PushID(key);
-    ImGui::TextWrapped("%s", BoneNames(tree, bones, none).c_str());
+    ui::WrappedText(BoneNames(tree, bones, none).c_str());
     if (ImGui::Button(Id(key).c_str())) {
         ImGui::OpenPopup("##bones");
         filter[0] = 0;

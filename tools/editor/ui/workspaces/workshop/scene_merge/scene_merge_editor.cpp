@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/scene_merge/scene_merge_editor.h"
 
 #include "app/storage_explorer_host.h"
@@ -94,12 +95,12 @@ void SceneMergeEditor::BuildModel(edit::EditSession& session) {
     Tip("merge.match_units.tip");
     if (picking) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-        ImGui::TextWrapped("%s", T("merge.storage.waiting"));
+        ui::WrappedText(T("merge.storage.waiting"));
         ImGui::PopStyleColor();
     }
     if (!ws.mergeStatus.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", ws.mergeStatus.c_str());
+        ui::WrappedText(ws.mergeStatus.c_str());
         ImGui::PopStyleColor();
     }
 }
@@ -129,8 +130,9 @@ void SceneMergeEditor::BuildGroups(edit::EditSession& session) {
                     continue;
                 ImGui::PushID(static_cast<int>(g));
                 char counts[96];
-                std::snprintf(counts, sizeof(counts), T("merge.group.counts"),
-                              static_cast<unsigned>(group.nodes.size()), static_cast<unsigned>(group.meshes.size()));
+                i18n::Format(counts, sizeof(counts), "merge.group.counts",
+                             static_cast<unsigned>(group.nodes.size()),
+                             static_cast<unsigned>(group.meshes.size()));
                 const f32 countsWidth = ImGui::CalcTextSize(counts).x;
                 const bool on = ws.groups[g] == ws.group;
                 if (ImGui::Selectable(ws.groups[g].c_str(), on, ImGuiSelectableFlags_None,

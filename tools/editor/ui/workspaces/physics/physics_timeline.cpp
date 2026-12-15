@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_timeline.h"
 
 #include "app/viewer_app.h"
@@ -1307,9 +1308,7 @@ void PhysicsTimeline::BuildChooser(edit::EditSession& session) {
         }
     }
     ImGui::EndChild();
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-    ImGui::TextDisabled("%s", T("physics.sim.clips.tip"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(T("physics.sim.clips.tip"), ImGui::GetCursorPosX() + width);
 
     // Apply writes the clips changed from how they play, as one entry.
     std::vector<edit::ClipSwitch> switches;

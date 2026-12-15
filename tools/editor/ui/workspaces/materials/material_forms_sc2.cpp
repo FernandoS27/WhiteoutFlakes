@@ -6,6 +6,7 @@
 // its restore draws it. Each writes the native block
 // (`edit::SetM3MaterialBlock`), as the Warcraft III forms do.
 
+#include "ui/text_layout.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_sc2_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
@@ -227,7 +228,7 @@ void MaterialPanel::BuildM3MaterialForm(edit::EditSession& session, u32 slot, u3
     else if (!edit::M3SlotsOf(block).empty())
         BuildM3KindForm(session, material, block);
     else
-        ImGui::TextWrapped("%s", T("mat.m3.other"));
+        ui::WrappedText(T("mat.m3.other"));
 }
 
 void MaterialPanel::BuildM3StandardForm(edit::EditSession& session, u32 material, const native::M3Material& block) {
@@ -864,9 +865,9 @@ void MaterialPanel::BuildMaddView(edit::EditSession& session, u32 material, cons
     }
     using State = edit::MaddRestore::State;
     const State state = maddRestore_.state;
-    ImGui::TextWrapped("%s", T(state == State::Exact          ? "mat.m3.madd.exact"
-                               : state == State::Approximated ? "mat.m3.madd.approximated"
-                                                              : "mat.m3.madd.refused"));
+    ui::WrappedText(T(state == State::Exact          ? "mat.m3.madd.exact"
+                      : state == State::Approximated ? "mat.m3.madd.approximated"
+                                                     : "mat.m3.madd.refused"));
     if (state != State::Refused) {
         // As it is drawn, read-only: the record itself is a shader graph.
         const native::M3Standard& standard = std::get<native::M3Standard>(maddRestore_.standard.body);

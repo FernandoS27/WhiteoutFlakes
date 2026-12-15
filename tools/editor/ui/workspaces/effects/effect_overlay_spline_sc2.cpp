@@ -283,8 +283,8 @@ void EffectOverlay::BuildSc2Spline(edit::EditSession& session, u32 node, const e
                             1.0f);
         const edit::SweepMeasure m = edit::MeasureSplineSweep(lines);
         char text[160];
-        std::snprintf(text, sizeof(text), T("effects.sweep.readout"), static_cast<double>(m.reach / u),
-                      static_cast<double>(m.sway / u), static_cast<double>(SplineSweepSpan(ribbon)));
+        i18n::Format(text, sizeof(text), "effects.sweep.readout", static_cast<double>(m.reach / u),
+                     static_cast<double>(m.sway / u), static_cast<double>(SplineSweepSpan(ribbon)));
         ImVec2 at;
         if (tools::WorldToScreen(projection, curve.p[0], &at))
             dl->AddText(ImVec2(at.x + 14.0f, at.y + 6.0f), IM_COL32(236, 238, 244, 220), text);

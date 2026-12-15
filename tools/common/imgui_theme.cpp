@@ -425,6 +425,10 @@ void BuildFonts(float scale, const std::string& fontsDir, const FontExtras& extr
                 io.Fonts->AddFontFromMemoryTTF(file.data, file.size, basePx * m.emScale * span / scSpan, &mcfg,
                                                m.ranges);
             }
+            // A merged font of em 1 is sized basePx * span / scSpan, which
+            // stb_truetype reads as basePx / scSpan pixels per unit.
+            if (loaded && scSpan > 0.0f && extras.addSources)
+                extras.addSources(1.0f / scSpan);
         }
     }
 

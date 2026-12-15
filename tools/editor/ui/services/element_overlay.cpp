@@ -1509,8 +1509,8 @@ bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
     refusal_ = edit::RefusalKey(refusal);
     if (!refusal_ && refusal.kept > 0 && refusal.keptKey) {
         char line[384];
-        std::snprintf(line, sizeof(line), i18n::tr("edit.mesh.kept"), static_cast<int>(refusal.kept),
-                      i18n::tr(refusal.keptKey));
+        i18n::Format(line, sizeof(line), "edit.mesh.kept", static_cast<int>(refusal.kept),
+                     i18n::tr(refusal.keptKey));
         said_ = line;
         refusal_ = said_.c_str();
     } else if (!refusal_ && refusal.unchanged) {
@@ -4228,22 +4228,22 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
     char note[128];
     const char* line = nullptr;
     if (tool == edit::ToolId::Weld && !weldCount_.capped && weldCount_.of != 0) {
-        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.weld.count"),
-                      static_cast<int>(weldCount_.merging), static_cast<int>(weldCount_.of),
-                      static_cast<int>(weldCount_.into));
+        i18n::Format(note, sizeof(note), "edit.mesh.tool.weld.count",
+                     static_cast<int>(weldCount_.merging), static_cast<int>(weldCount_.of),
+                     static_cast<int>(weldCount_.into));
         line = note;
     } else if (tool == edit::ToolId::ToPolygons) {
         // The same line the panel's Topology section shows, where the tool is.
         const edit::JoinCount counts = DissolveCounts();
-        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.dissolved"),
-                      static_cast<int>(counts.joined), static_cast<int>(counts.of));
+        i18n::Format(note, sizeof(note), "edit.mesh.tool.dissolved",
+                     static_cast<int>(counts.joined), static_cast<int>(counts.of));
         line = note;
     } else if (tool == edit::ToolId::ControlGizmo && latticeOpen_) {
         // Points and not cells, since points are what the hand picks up.
         const wem::geom::Lattice& lattice = lattice_.lattice;
-        std::snprintf(note, sizeof(note), i18n::tr("edit.mesh.tool.lattice.count"),
-                      static_cast<int>(lattice.points[0]), static_cast<int>(lattice.points[1]),
-                      static_cast<int>(lattice.points[2]), static_cast<int>(latticePicks_.Count()));
+        i18n::Format(note, sizeof(note), "edit.mesh.tool.lattice.count",
+                     static_cast<int>(lattice.points[0]), static_cast<int>(lattice.points[1]),
+                     static_cast<int>(lattice.points[2]), static_cast<int>(latticePicks_.Count()));
         line = note;
     }
     const ToolCaddy::Outcome out =

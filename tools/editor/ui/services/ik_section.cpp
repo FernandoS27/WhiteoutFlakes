@@ -14,6 +14,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/form_kit.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 
@@ -275,7 +276,8 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
         for (const edit::IkReport& report : reports)
             worst = std::max(worst, std::max(report.endMiss, report.lowerMiss));
         char line[256];
-        std::snprintf(line, sizeof(line), T("ik.refit"), static_cast<int>(reports.size()), static_cast<double>(worst));
+        i18n::Format(line, sizeof(line), "ik.refit", static_cast<int>(reports.size()),
+                     static_cast<double>(worst));
         note_ = line;
         noteGeneration_ = session.Generation();
         noteStage_ = stage;
@@ -296,8 +298,8 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(end.c_str());
     char kind[160];
-    std::snprintf(kind, sizeof(kind), T("ik.kind_bones"), T(IkKindKey(record.kind)),
-                  static_cast<int>(record.driven.size()) - 1);
+    i18n::Format(kind, sizeof(kind), "ik.kind_bones", T(IkKindKey(record.kind)),
+                 static_cast<int>(record.driven.size()) - 1);
     if (aims || keyed) {
         const char* name = aims ? T(IkKindKey(record.kind)) : kind;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX(),
@@ -388,14 +390,14 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
     } else {
         // Nodes sets IK up; each animation turns it on in Animations.
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("ik.nodes_note"));
+        ui::WrappedText(T("ik.nodes_note"));
         ImGui::PopStyleColor();
     }
     const bool noteShown = !note_.empty() && noteGeneration_ == session.Generation() && noteStage_ == stage &&
                            (noteClip_ == ~0u || (noteClip_ == timeline.clip && noteMs_ == timeline.ms));
     if (noteShown) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", note_.c_str());
+        ui::WrappedText(note_.c_str());
         ImGui::PopStyleColor();
     }
 
@@ -639,7 +641,7 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
     // A stage a file already holds is on wherever nothing keys its weight.
     if (record.restWeight > 0.0f) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("ik.old_stage"));
+        ui::WrappedText(T("ik.old_stage"));
         ImGui::PopStyleColor();
         if (ImGui::Button(T("ik.use_switch")))
             act = [&] { edit::UseIkSwitch(session, stage, T("ik.use_switch")); };
@@ -745,9 +747,7 @@ void IkSection::BuildAddWindow(edit::EditSession& session) {
     const u32 end = setup.chain.back();
     const f32 width = ui::kSettingsFieldWidth * 2.0f;
     const auto note = [&](const char* text) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        ImGui::TextDisabled("%s", text);
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(text, ImGui::GetCursorPosX() + width);
     };
     // What is picked is applied once the window is drawn.
     std::optional<wem::StageKind> kind;
@@ -899,8 +899,8 @@ void IkSection::BuildAddWindow(edit::EditSession& session) {
                 for (const edit::IkReport& report : reports)
                     worst = std::max(worst, std::max(report.endMiss, report.lowerMiss));
                 char line[256];
-                std::snprintf(line, sizeof(line), T("ik.setup.fitted"), static_cast<int>(reports.size()),
-                              static_cast<double>(worst));
+                i18n::Format(line, sizeof(line), "ik.setup.fitted",
+                             static_cast<int>(reports.size()), static_cast<double>(worst));
                 note_ = line;
                 noteGeneration_ = session.Generation();
                 noteStage_ = *made;
@@ -980,8 +980,10 @@ void IkSection::BuildWindow(edit::EditSession& session) {
         for (const edit::IkReport& report : report_)
             if (report.clip == c) {
                 ImGui::SameLine();
-                ImGui::TextDisabled(T("ik.miss"), static_cast<double>(std::max(report.endMiss, report.lowerMiss)),
-                                    static_cast<int>(report.keys));
+                const std::string text = i18n::Formatted(
+                    "ik.miss", static_cast<double>(std::max(report.endMiss, report.lowerMiss)),
+                    static_cast<int>(report.keys));
+                ImGui::TextDisabled("%s", text.c_str());
             }
         ImGui::PopID();
     }

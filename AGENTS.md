@@ -89,9 +89,30 @@ added to its target's source list** or it silently won't compile/link.
   pt-br ru zh zh-hant ja ko`), **UTF-8 without BOM**, `key=value` per line.
 - `i18n::tr("key")` resolves active → English → key. **Every new user-facing
   UI string needs its key added to all 11 catalogs**, keeping key-parity (each
-  file has the same key set). The fonts (`resources/fonts/`: Noto Sans SC and
-  KR, then Source Sans 3 and the Noto script fonts over whole blocks) pre-bake
-  into the ImGui atlas; `font_coverage_test` holds what they cover.
+  file has the same key set). A catalog names itself in `language.name`. A
+  user's language packs (`<settings folder>/languages/<code>.ini`) layer over
+  them; the Localizer drops a value that breaks `catalog_rules.h`, the rules
+  `lang_parity_test` holds the shipped catalogs to. The fonts
+  (`resources/fonts/`: Noto Sans SC and KR, then Source Sans 3 and the Noto
+  script fonts over whole blocks) pre-bake into the ImGui atlas;
+  `font_coverage_test` holds what they cover.
+- Thai, Devanagari, Arabic and Hebrew values are drawn shaped, as private-use
+  code points, and a right-to-left catalog's values in the order they are
+  drawn (`tools/editor/text_shaping.h`). Translated text that leaves ImGui (a
+  window title, the clipboard, a native dialog, a file, a log, an MCP reply)
+  goes through `i18n::Unshape`, and a search box matches what the user types
+  against the unshaped text.
+- A value with two or more arguments is formatted with `i18n::Format` or
+  `i18n::Formatted`, which put each argument where its language draws it;
+  `snprintf(tr("key"), …)` would swap them in a right-to-left language.
+  `i18n_source_check_test` fails on `tr()` of such a key. Translated pieces
+  are joined in a catalog value too, never in a literal like `"%s: %s"`: a
+  caption and its value go through `app.label_value`.
+- Wrapped text goes through `ui/text_layout.h`: `ui::WrappedText` and its
+  disabled and coloured forms, `ui::MeasureWrapped`, `ui::AddWrappedText`. ImGui
+  breaks a line from the left, which is the end of a right-to-left sentence;
+  `i18n_source_check_test` fails on `TextWrapped`, `PushTextWrapPos` or a
+  wrapped `CalcTextSize` or `AddText` anywhere else in `tools/editor/`.
 - Passing a translated string straight into a printf-style ImGui call
   (`ImGui::Text(i18n::tr(...))`) is a bug — a `%` in a translation is read as a
   format spec. Use `ImGui::TextUnformatted(...)` or `"%s", i18n::tr(...)`.

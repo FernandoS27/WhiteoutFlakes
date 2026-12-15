@@ -26,6 +26,7 @@
 #include "ui/sc2_forces_form.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/node_overlay.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "whiteout/flakes/content_provider.h"
 
@@ -118,21 +119,21 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
     // What the pick comes to in the game.
     if (category == wem::EventCategory::None) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("edit.event.category.none.tip"));
+        ui::WrappedText(T("edit.event.category.none.tip"));
         ImGui::PopStyleColor();
     } else if (rows && rows->empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("edit.event.no_tables"));
+        ui::WrappedText(T("edit.event.no_tables"));
         ImGui::PopStyleColor();
     } else if (rows && !code.empty() && (!row || row->asset.empty())) {
         char line[256];
         std::snprintf(line, sizeof(line), T(row ? "edit.event.no_asset" : "edit.event.no_row"), code.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         ImGui::PopStyleColor();
     } else if (row) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", row->asset.c_str());
+        ui::WrappedText(row->asset.c_str());
         ImGui::PopStyleColor();
     }
     if (category != wem::EventCategory::None && !code.empty()) {
@@ -206,7 +207,7 @@ void NodeInspector::Fields::Sc2Event(wem::EventPayload& event) {
         warning = fired == "Evt_Fade" ? "edit.sc2event.fade.empty" : "edit.sc2event.option.needed";
     if (warning) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
-        ImGui::TextWrapped("%s", T(warning));
+        ui::WrappedText(T(warning));
         ImGui::PopStyleColor();
     }
     // The bone the game finds it on.
@@ -264,7 +265,7 @@ void NodeInspector::Fields::Sc2Option(wem::EventPayload& event, const std::strin
             panel_.pickArrived_ = false;
             pick(edit::Sc2AssetPath(panel_.picked_));
         } else if (panel_.pickNotice_ && panel_.pickNode_ == node_) {
-            ImGui::TextWrapped("%s", T(panel_.pickNotice_));
+            ui::WrappedText(T(panel_.pickNotice_));
         }
         break;
     case edit::Sc2OptionKind::Camera:
@@ -316,7 +317,7 @@ void NodeInspector::Fields::Sc2Rtt(wem::EventPayload& event, const std::string& 
                            : nullptr;
     if (note) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
-        ImGui::TextWrapped("%s", T(note));
+        ui::WrappedText(T(note));
         ImGui::PopStyleColor();
     }
 }
@@ -339,7 +340,7 @@ void NodeInspector::Fields::Sc2Video(const std::string& option, Pick&& pick) {
                            : nullptr;
     if (note) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
-        ImGui::TextWrapped("%s", T(note));
+        ui::WrappedText(T(note));
         ImGui::PopStyleColor();
     }
 }
@@ -448,7 +449,7 @@ void NodeInspector::Fields::Sc2ListPick(io::Sc2EventList list, const char* label
     if (!lists) {
         panel_.eventPick_ = panel_.eventPick_ && reading;
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T(reading ? "edit.sc2event.list.reading" : "edit.sc2event.list.closed"));
+        ui::WrappedText(T(reading ? "edit.sc2event.list.reading" : "edit.sc2event.list.closed"));
         ImGui::PopStyleColor();
         return;
     }
@@ -512,14 +513,14 @@ void NodeInspector::Fields::FiresIn() {
     }
     if (firesIn.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram)));
-        ImGui::TextWrapped("%s", T("edit.event.fires_nowhere"));
+        ui::WrappedText(T("edit.event.fires_nowhere"));
         ImGui::PopStyleColor();
     } else {
         std::string line(T("animpanel.events.tip"));
         if (const usize at = line.find("%s"); at != std::string::npos)
             line.replace(at, 2, firesIn);
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", line.c_str());
+        ui::WrappedText(line.c_str());
         ImGui::PopStyleColor();
     }
 }
@@ -572,8 +573,8 @@ void NodeInspector::Fields::EventPicker(const PickerLook& look, const std::vecto
         picked = typed;
 
     char count[64];
-    std::snprintf(count, sizeof(count), T("edit.event.search.count"), static_cast<int>(found.size()),
-                  static_cast<int>(rows.size()));
+    i18n::Format(count, sizeof(count), "edit.event.search.count", static_cast<int>(found.size()),
+                 static_cast<int>(rows.size()));
     ImGui::TextDisabled("%s", count);
     const f32 line = ImGui::GetTextLineHeightWithSpacing();
     const f32 codeWidth = ImGui::CalcTextSize(look.codeWidth).x;
@@ -610,7 +611,7 @@ void NodeInspector::Fields::EventPicker(const PickerLook& look, const std::vecto
         }
         if (rows.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", T(look.none));
+            ui::WrappedText(T(look.none));
             ImGui::PopStyleColor();
         }
     }

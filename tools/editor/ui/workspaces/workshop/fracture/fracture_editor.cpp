@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/fracture/fracture_editor.h"
 
 #include "app/viewer_app.h"
@@ -250,10 +251,9 @@ void FractureEditor::BuildCommit(bool keepsWhole) {
         Tip("fracture.remove.tip");
         // What Update loses, said before it does (§11.2).
         if (ImGui::BeginPopup("##fracture.update")) {
-            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-            ImGui::TextUnformatted(
-                T(keepsWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"));
-            ImGui::PopTextWrapPos();
+            ui::WrappedText(
+                T(keepsWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"),
+                ImGui::GetFontSize() * 24.0f);
             if (ImGui::Button(Id("fracture.update").c_str())) {
                 app.Edit().CommitFracture();
                 ImGui::CloseCurrentPopup();
@@ -344,8 +344,8 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
                     if (found->second.second <= 0.0f)
                         std::snprintf(line, sizeof(line), T("fracture.mesh.closed"), found->second.first);
                     else
-                        std::snprintf(line, sizeof(line), T("fracture.mesh.open"), found->second.first,
-                                      static_cast<double>(found->second.second * 100.0f));
+                        i18n::Format(line, sizeof(line), "fracture.mesh.open", found->second.first,
+                                     static_cast<double>(found->second.second * 100.0f));
                     ImGui::TextUnformatted(line);
                 }
             }
@@ -653,9 +653,10 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
     if (editing_.cutRagdoll && f.draft && f.draft->result.ok() && f.draft->settings.cutRagdoll &&
         !f.draft->made.parts.empty()) {
         char made[192];
-        std::snprintf(made, sizeof(made), T("fracture.cut_ragdoll.made"),
-                      static_cast<unsigned>(f.draft->made.parts.size()),
-                      static_cast<unsigned>(f.draft->made.joints.size()), static_cast<unsigned>(f.draft->made.severed));
+        i18n::Format(made, sizeof(made), "fracture.cut_ragdoll.made",
+                     static_cast<unsigned>(f.draft->made.parts.size()),
+                     static_cast<unsigned>(f.draft->made.joints.size()),
+                     static_cast<unsigned>(f.draft->made.severed));
         NoteText(made);
     }
 }
@@ -762,9 +763,10 @@ void FractureEditor::BuildFilling(edit::EditSession& session) {
     // How much texture a unit gets: many pieces are a large filling.
     if (f.draft && f.draft->result.ok() && f.draft->result.fillingIslands > 0) {
         char line[160];
-        std::snprintf(line, sizeof(line), T("fracture.filling.readout"), f.draft->result.fillingIslands,
-                      static_cast<double>(f.draft->result.fillingDensity * static_cast<f32>(f.draft->spec.mapSize)),
-                      f.draft->spec.mapSize);
+        i18n::Format(line, sizeof(line), "fracture.filling.readout", f.draft->result.fillingIslands,
+                     static_cast<double>(f.draft->result.fillingDensity *
+                                         static_cast<f32>(f.draft->spec.mapSize)),
+                     f.draft->spec.mapSize);
         NoteText(line);
     }
 }
@@ -780,8 +782,8 @@ void FractureEditor::BuildStays() {
         for (const u8 s : f.draft->statics)
             fixed += s != 0 ? 1 : 0;
         char count[128];
-        std::snprintf(count, sizeof(count), T("fracture.stays.count"),
-                      static_cast<unsigned>(f.draft->statics.size()) - fixed, fixed);
+        i18n::Format(count, sizeof(count), "fracture.stays.count",
+                     static_cast<unsigned>(f.draft->statics.size()) - fixed, fixed);
         label = label + "   " + count;
     }
     label += "###fracture.stays";

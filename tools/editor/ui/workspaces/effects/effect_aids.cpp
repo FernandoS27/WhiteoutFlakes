@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_aids.h"
 
 #include "app/storage_explorer_host.h"
@@ -387,16 +388,14 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
     // The information line.
     if (image) {
         char info[192];
-        std::snprintf(info, sizeof(info), T("tex.preview.info"), image->width, image->height, image->format.c_str(),
-                      image->mips);
+        i18n::Format(info, sizeof(info), "tex.preview.info", image->width, image->height,
+                     image->format.c_str(), image->mips);
         char cell[64];
-        std::snprintf(cell, sizeof(cell), T("effects.texture.cell"), image->width / static_cast<int>(cols),
-                      image->height / static_cast<int>(rows));
+        i18n::Format(cell, sizeof(cell), "effects.texture.cell",
+                     image->width / static_cast<int>(cols), image->height / static_cast<int>(rows));
         ImGui::TextDisabled("%s, %s", info, cell);
         if (image->width % static_cast<int>(cols) != 0 || image->height % static_cast<int>(rows) != 0) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.texture.uneven"));
-            ImGui::PopTextWrapPos();
+            ui::WrappedTextColored(ui::ChromeInk(kWarn), T("effects.texture.uneven"));
         }
     } else if (textureMissing_) {
         ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("tex.preview.missing"));
@@ -655,10 +654,8 @@ void EffectAids::BuildNumbers(edit::EditSession& session, u32 node) {
         }
     if (neverEmits_)
         warnings.push_back("effects.warn.never_emits");
-    ImGui::PushTextWrapPos(0.0f);
     for (const char* key : warnings)
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T(key));
-    ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(key));
     ImGui::PopID();
 }
 
@@ -781,9 +778,7 @@ void EffectAids::BuildSc2Direction(edit::EditSession& session, u32 node) {
     else if (p->velocityType == V::MeshNormal && p->emitterShape != S::Mesh)
         warning = "effects.direction.warn.normal";
     if (warning) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T(warning));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(warning));
     }
     ImGui::PopID();
 }
@@ -893,11 +888,10 @@ void EffectAids::BuildSc2Models(edit::EditSession& session, u32 node) {
     tip("effects.models.spin.tip");
     // What the game's rule did: Use Model needs a model.
     if (modelsNote_ != 0) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s",
-                           T(modelsNote_ == static_cast<u8>(edit::Sc2ModelsNote::TurnedOff) ? "effects.models.turned_off"
-                                                                                          : "effects.models.none"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn),
+                               T(modelsNote_ == static_cast<u8>(edit::Sc2ModelsNote::TurnedOff)
+                                     ? "effects.models.turned_off"
+                                     : "effects.models.none"));
         if (on)
             modelsNote_ = 0;
     }
@@ -989,17 +983,15 @@ void EffectAids::BuildSc2MeshSources(edit::EditSession& session, u32 node) {
     // What the game reads of them: the red only where every source has colour,
     // and a triangle by its index, not its size.
     const auto& now = std::get<wem::Sc2ParticleEmitterPayload>(tree.nodes[node].payload).shapeSections;
-    ImGui::PushTextWrapPos(0.0f);
     if (!now.empty() && !edit::SourcesColoured(model, now))
-        ImGui::TextColored(warn, "%s", T("effects.mesh.no_colour"));
+        ui::WrappedTextColored(warn, T("effects.mesh.no_colour"));
     const edit::SpawnDensity density =
         edit::SpawnDensityOf(edit::SpawnTrianglesOf(model, edit::SourceFaces(model, now)));
     if (density.densest > edit::kDenseWarning) {
         char text[256];
         std::snprintf(text, sizeof(text), T("effects.mesh.dense"), static_cast<double>(density.densest));
-        ImGui::TextColored(warn, "%s", text);
+        ui::WrappedTextColored(warn, text);
     }
-    ImGui::PopTextWrapPos();
 }
 
 void EffectAids::BuildSc2Trail(edit::EditSession& session, u32 node, std::span<const edit::TrailFinding> findings) {
@@ -1009,16 +1001,16 @@ void EffectAids::BuildSc2Trail(edit::EditSession& session, u32 node, std::span<c
     static constexpr const char* kChannels[] = {"edit.field.yaw", "edit.field.pitch", "edit.field.speed",
                                                 "edit.field.size", "edit.field.alpha"};
     wem::NodeTree& tree = *session.Nodes();
-    ImGui::PushTextWrapPos(0.0f);
     for (usize i = 0; i < findings.size(); ++i) {
         const edit::TrailFinding& x = findings[i];
         char text[256] = "";
         char fix[128] = "";
         switch (x.kind) {
         case edit::TrailFindingKind::Coarse:
-            std::snprintf(text, sizeof(text), T(x.aliased ? "effects.find.aliased" : "effects.find.coarse"),
-                          T(kChannels[std::min<usize>(x.channel, std::size(kChannels) - 1)]),
-                          static_cast<double>(x.measure));
+            i18n::Format(text, sizeof(text),
+                         x.aliased ? "effects.find.aliased" : "effects.find.coarse",
+                         T(kChannels[std::min<usize>(x.channel, std::size(kChannels) - 1)]),
+                         static_cast<double>(x.measure));
             std::snprintf(fix, sizeof(fix), T("effects.find.fix.divisions"), static_cast<double>(x.fix));
             break;
         case edit::TrailFindingKind::EdgeOn:
@@ -1043,7 +1035,7 @@ void EffectAids::BuildSc2Trail(edit::EditSession& session, u32 node, std::span<c
             std::snprintf(text, sizeof(text), "%s", T("effects.find.billboard_twist"));
             break;
         }
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", text);
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), text);
         if (fix[0] == '\0' || node >= tree.size())
             continue;
         ImGui::PushID(static_cast<int>(i));
@@ -1061,7 +1053,6 @@ void EffectAids::BuildSc2Trail(edit::EditSession& session, u32 node, std::span<c
         }
         ImGui::PopID();
     }
-    ImGui::PopTextWrapPos();
     ImGui::PopID();
 }
 
@@ -1131,9 +1122,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
         return;
     ImGui::PushID("material");
     if (noMaterial_) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.warn.no_material"));
-        ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T("effects.warn.no_material"));
         ImGui::PopID();
         return;
     }
@@ -1360,7 +1349,7 @@ void EffectAids::BuildRibbonNumbers(edit::EditSession& session, u32 node) {
     }
     char a[96], b[96], c[96];
     std::snprintf(a, sizeof(a), T("effects.ribbon.edges"), static_cast<int>(inspect.edges.size()));
-    std::snprintf(b, sizeof(b), T("effects.ribbon.edges_per_second"), 60u, p.emissionRate);
+    i18n::Format(b, sizeof(b), "effects.ribbon.edges_per_second", 60u, p.emissionRate);
     ImGui::Text("%s \xC2\xB7 %s", a, b);
     if (p.lifespan < 0.25f)
         std::snprintf(a, sizeof(a), T("effects.ribbon.trail_life_floor"), static_cast<double>(p.lifespan));
@@ -1393,10 +1382,8 @@ void EffectAids::BuildRibbonNumbers(edit::EditSession& session, u32 node) {
         warnings.push_back("effects.warn.cell");
     if (textureMissing_)
         warnings.push_back("effects.warn.missing_texture");
-    ImGui::PushTextWrapPos(0.0f);
     for (const char* key : warnings)
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T(key));
-    ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(key));
     ImGui::PopID();
 }
 
@@ -1413,9 +1400,7 @@ void EffectAids::BuildCorn(edit::EditSession& session, u32 node) {
     // The layers as the runtime loaded them: the Points lens's legend.
     if (ImGui::CollapsingHeader(T("effects.corn.layers"), ImGuiTreeNodeFlags_DefaultOpen)) {
         if (!live) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("%s", T("effects.corn.not_loaded"));
-            ImGui::PopTextWrapPos();
+            ui::WrappedTextDisabled(T("effects.corn.not_loaded"));
         }
         constexpr const char* kRendererKeys[] = {"effects.corn.renderer.billboard", "effects.corn.renderer.ribbon",
                                                  "effects.corn.renderer.mesh", "effects.corn.renderer.light"};
@@ -1479,8 +1464,8 @@ void EffectAids::BuildCorn(edit::EditSession& session, u32 node) {
     }
     if (ImGui::CollapsingHeader(T("effects.numbers"), ImGuiTreeNodeFlags_DefaultOpen)) {
         char line[96];
-        std::snprintf(line, sizeof(line), T("effects.corn.counts"), inspect.alive,
-                      static_cast<unsigned long long>(inspect.spawned));
+        i18n::Format(line, sizeof(line), "effects.corn.counts", inspect.alive,
+                     static_cast<unsigned long long>(inspect.spawned));
         ImGui::TextUnformatted(line);
     }
     ImGui::PopID();

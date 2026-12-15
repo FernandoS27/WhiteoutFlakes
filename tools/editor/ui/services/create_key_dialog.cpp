@@ -225,8 +225,8 @@ std::vector<edit::KeyPlace> BuildPlaces(edit::EditSession& session, std::span<co
         ui::Warn(ui::kWarnAmber, i18n::tr("multicopy.none"));
     } else {
         char line[160];
-        std::snprintf(line, sizeof(line), i18n::tr("multicopy.summary"), static_cast<int>(places.size()),
-                      static_cast<int>(keyed.size()));
+        i18n::Format(line, sizeof(line), "multicopy.summary", static_cast<int>(places.size()),
+                     static_cast<int>(keyed.size()));
         ImGui::TextDisabled("%s", line);
     }
     return places;
@@ -412,8 +412,8 @@ void CreateKeyDialog::Build() {
         const edit::MirrorPlan plan = edit::PlanMirror(tree, selected, axis);
         writes = plan.pairs;
         char heading[128];
-        std::snprintf(heading, sizeof(heading), i18n::tr("createkey.pairs"),
-                      static_cast<int>(plan.pairs.size()), static_cast<int>(plan.unmatched.size()));
+        i18n::Format(heading, sizeof(heading), "createkey.pairs",
+                     static_cast<int>(plan.pairs.size()), static_cast<int>(plan.unmatched.size()));
         ImGui::SameLine();
         if (ImGui::TreeNode("##createkeypairs", "%s", heading)) {
             for (const auto& [from, onto] : plan.pairs)

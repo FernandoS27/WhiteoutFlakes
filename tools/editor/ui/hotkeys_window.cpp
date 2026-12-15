@@ -4,6 +4,7 @@
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "settings_ini.h"
+#include "ui/text_layout.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
@@ -152,7 +153,7 @@ void HotkeysWindow::Build() {
         return;
     }
 
-    ImGui::TextWrapped("%s", i18n::tr("hotkeys.intro"));
+    ui::WrappedText(i18n::tr("hotkeys.intro"));
     char buffer[128];
     std::snprintf(buffer, sizeof(buffer), "%s", filter_.c_str());
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize(i18n::tr("hotkeys.reset_all")).x -
@@ -180,8 +181,11 @@ void HotkeysWindow::Build() {
         for (const Command& c : hotkeys::Commands()) {
             if (static_cast<usize>(c.group) != g)
                 continue;
-            // One character is a key being looked up, not a word.
-            const bool named = filter.size() > 1 && Lower(CommandName(c.id)).find(filter) != std::string::npos;
+            // One character is a key being looked up, not a word. The name as
+            // written, as typed: a shaped one is in glyphs of its own.
+            const bool named =
+                filter.size() > 1 &&
+                Lower(i18n::Unshape(CommandName(c.id))).find(filter) != std::string::npos;
             if (!filter.empty() && !named && !BoundTo(c.id, filter))
                 continue;
             rows.push_back(&c);
@@ -288,7 +292,7 @@ void HotkeysWindow::BuildRow(const Command& command) {
         char line[512];
         std::snprintf(line, sizeof(line), i18n::tr("hotkeys.conflict"), names.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(kWarn));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         ImGui::PopStyleColor();
     }
 

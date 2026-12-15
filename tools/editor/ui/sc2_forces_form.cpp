@@ -8,6 +8,7 @@
 #include "localization.h"
 #include "ui/force_channels.h"
 #include "ui/form_kit.h"
+#include "ui/text_layout.h"
 
 #include <imgui.h>
 
@@ -110,12 +111,10 @@ struct Sc2ForceDrag {
 };
 
 void Wrapped(const char* text, const ImVec4* colour = nullptr) {
-    ImGui::PushTextWrapPos(0.0f);
     if (colour)
-        ImGui::TextColored(*colour, "%s", text);
+        ui::WrappedTextColored(*colour, text);
     else
-        ImGui::TextDisabled("%s", text);
-    ImGui::PopTextWrapPos();
+        ui::WrappedTextDisabled(text);
 }
 
 } // namespace
@@ -160,7 +159,8 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
             if (on.empty())
                 std::snprintf(text, sizeof text, T("effects.forces.local_unused"), static_cast<int>(bit + 1));
             else
-                std::snprintf(text, sizeof text, T("effects.forces.local_tip"), static_cast<int>(bit + 1), on.c_str());
+                i18n::Format(text, sizeof text, "effects.forces.local_tip",
+                             static_cast<int>(bit + 1), on.c_str());
             return std::string(text);
         }
         std::string tip = T("effects.forces.world_tip");
@@ -273,8 +273,8 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
     if (mask != 0) {
         char text[160];
         if (system->massUpTo)
-            std::snprintf(text, sizeof text, T("effects.forces.mass_range"), static_cast<double>(system->mass),
-                          static_cast<double>(*system->massUpTo));
+            i18n::Format(text, sizeof text, "effects.forces.mass_range",
+                         static_cast<double>(system->mass), static_cast<double>(*system->massUpTo));
         else
             std::snprintf(text, sizeof text, T("effects.forces.mass"), static_cast<double>(system->mass));
         ImGui::Spacing();

@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/extents/extents_editor.h"
 
 #include "app/viewer_app.h"
@@ -50,8 +51,8 @@ std::string SizeOf(const wem::Extent& extent) {
         return T("extents.none");
     const Vector3f size = extent.maximum - extent.minimum;
     char line[96];
-    std::snprintf(line, sizeof(line), T("extents.size"), static_cast<double>(size.x), static_cast<double>(size.y),
-                  static_cast<double>(size.z));
+    i18n::Format(line, sizeof(line), "extents.size", static_cast<double>(size.x),
+                 static_cast<double>(size.y), static_cast<double>(size.z));
     return line;
 }
 
@@ -146,7 +147,7 @@ void ExtentsEditor::Build(edit::EditSession& session) {
     Tip(exact ? "edit.extents.current" : "extents.recompute.tip");
     if (!tool.status.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", tool.status.c_str());
+        ui::WrappedText(tool.status.c_str());
         ImGui::PopStyleColor();
     }
 }

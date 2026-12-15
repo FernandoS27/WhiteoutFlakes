@@ -6,6 +6,7 @@
 #include "platform/platform_paths.h"
 #include "settings_ini.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -31,7 +32,8 @@ fs::path s_shotFile;
 fs::path PickFile(bool save, const char* defaultName) {
     if (!s_shotFile.empty())
         return std::exchange(s_shotFile, {});
-    const nfdu8filteritem_t filter[] = {{i18n::tr("menu.language.filter"), "ini"}};
+    const std::string name = i18n::Unshape(i18n::tr("menu.language.filter"));
+    const nfdu8filteritem_t filter[] = {{name.c_str(), "ini"}};
     NFD::UniquePathU8 picked;
     const nfdresult_t result =
         save ? NFD::SaveDialog(picked, filter, 1, nullptr, defaultName) : NFD::OpenDialog(picked, filter, 1);
@@ -84,7 +86,7 @@ void LanguagePacks::Offer(const fs::path& file) {
     // A pack picked from the folder itself is installed already: no question.
     if (fs::exists(target, ec) && !(fs::equivalent(file_, target, same) && !same)) {
         const i18n::LanguageEntry* installed = Entry(code_);
-        arg_ = installed ? installed->name : code_;
+        arg_ = installed ? installed->shown : code_;
         prompt_ = Prompt::Replace;
         raise_ = true;
         return;
@@ -114,7 +116,7 @@ void LanguagePacks::Copy() {
     ctx_.MarkSettingsDirty();
 
     const i18n::LanguageEntry* entry = Entry(code_);
-    arg_ = entry ? entry->name : code_;
+    arg_ = entry ? entry->shown : code_;
     percent_ = entry ? entry->percent() : 0;
     dropped_ = entry ? entry->dropped : 0u;
     // What it would show that no font has, whether the rules keep it or not.
@@ -182,17 +184,16 @@ void LanguagePacks::Build() {
     }
     if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
+    const f32 wrap = ImGui::GetFontSize() * 32.0f;
     char line[1024];
-    const auto say = [&line](const char* key, auto... args) {
+    const auto say = [&line, wrap](const char* key, auto... args) {
         std::snprintf(line, sizeof(line), i18n::tr(key), args...);
-        ImGui::TextUnformatted(line);
+        ui::WrappedText(line, wrap);
     };
     bool replace = false;
     bool close = hotkeys::Pressed(hotkeys::Hotkey::Cancel);
     if (prompt_ == Prompt::Replace) {
         say("menu.language.install.replace", arg_.c_str());
-        ImGui::PopTextWrapPos();
         ImGui::Separator();
         const char* label = i18n::tr("menu.language.install.replace_button");
         const f32 pad = ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -221,7 +222,6 @@ void LanguagePacks::Build() {
                 say("menu.language.install.undrawable", codes.c_str());
             }
         }
-        ImGui::PopTextWrapPos();
         ImGui::Separator();
         close |= ImGui::Button(i18n::tr("app.close"), ImVec2(ui::kDialogButtonWidth, 0.0f));
     }

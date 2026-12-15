@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/skin/skin_panel.h"
 
@@ -375,7 +376,10 @@ void SkinPanel::BuildBoneRow(edit::EditSession& session, const edit::BoneRow& ro
             default:
                 break;
             }
-            ImGui::SetTooltip(T("skin.panel.twin"), model.nodes.nodes[mirrors[row.node].node].name.c_str(), T(source));
+            const std::string text =
+                i18n::Formatted("skin.panel.twin",
+                                model.nodes.nodes[mirrors[row.node].node].name.c_str(), T(source));
+            ImGui::SetTooltip("%s", text.c_str());
         } else if (row.node < mirrors.size() && mirrors[row.node].source == skinning::MirrorSource::Self) {
             ImGui::SetTooltip("%s", T("skin.panel.twin.self"));
         } else {
@@ -476,8 +480,10 @@ void SkinPanel::BuildWeights() {
         return;
     }
     const std::span<const wem::skinning::PointTable> points = session->AllPoints();
-    ImGui::TextDisabled(T("skin.panel.selected"), static_cast<u32>(edit::SelectedPointCount(picks, points)),
-                        picks.MeshCount());
+    const std::string text = i18n::Formatted(
+        "skin.panel.selected", static_cast<u32>(edit::SelectedPointCount(picks, points)),
+        picks.MeshCount());
+    ImGui::TextDisabled("%s", text.c_str());
 
     // A row per BONE, in a third of what is left, scrolling inside it (§5.1).
     const f32 tableHeight =
@@ -539,8 +545,8 @@ void SkinPanel::BuildWeights() {
             if (row.mixed)
                 std::snprintf(label, sizeof(label), "%s", T("skin.panel.mixed"));
             else if (row.differs)
-                std::snprintf(label, sizeof(label), T("skin.panel.changed"), static_cast<double>(row.value),
-                              static_cast<double>(row.written));
+                i18n::Format(label, sizeof(label), "skin.panel.changed",
+                             static_cast<double>(row.value), static_cast<double>(row.written));
             else
                 std::snprintf(label, sizeof(label), "%.2f", static_cast<double>(row.value));
             f32 value = row.value;
@@ -571,8 +577,10 @@ void SkinPanel::BuildWeights() {
                                                                    : edit::SkinRefusal::AllLocked)));
             } else if (ImGui::IsItemHovered()) {
                 if (row.mixed)
-                    ImGui::SetTooltip(T("skin.panel.range"), static_cast<double>(row.low),
-                                      static_cast<double>(row.high), row.points);
+                    ImGui::SetTooltip(
+                        "%s", i18n::Formatted("skin.panel.range", static_cast<double>(row.low),
+                                              static_cast<double>(row.high), row.points)
+                                  .c_str());
                 else if (row.differs)
                     ImGui::SetTooltip(T("skin.panel.written"), static_cast<double>(row.written));
             }
@@ -692,7 +700,9 @@ void SkinPanel::BuildStatus() {
                                                                    : "skin.generate.geodesic");
     switch (run.outcome) {
     case Outcome::Written:
-        ImGui::TextDisabled(T("skin.generate.done"), method, run.seconds, run.unreached);
+        ImGui::TextDisabled(
+            "%s",
+            i18n::Formatted("skin.generate.done", method, run.seconds, run.unreached).c_str());
         break;
     case Outcome::Cancelled:
         ImGui::TextDisabled(T("skin.generate.cancelled"), method);
@@ -712,7 +722,9 @@ void SkinPanel::BuildStatus() {
         return;
     // What the last command did, in the panel rather than in a toast: a count
     // of refused points is the one way §6.1's last case is ever seen.
-    ImGui::TextDisabled(T("skin.status"), result.changed, result.locked, result.refused);
+    ImGui::TextDisabled(
+        "%s",
+        i18n::Formatted("skin.status", result.changed, result.locked, result.refused).c_str());
 }
 
 // ---- The brush (§7.1, UX §7) -----------------------------------------------------
@@ -727,7 +739,7 @@ void SkinPanel::BuildBrush() {
 
     if (session->PrimaryBone() == wem::kInvalidNode) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)));
-        ImGui::TextWrapped("%s", T("skin.brush.nobone"));
+        ui::WrappedText(T("skin.brush.nobone"));
         ImGui::PopStyleColor();
     }
     const f32 gap = ui::RibbonIconGap();
@@ -807,7 +819,7 @@ void SkinPanel::BuildBrush() {
         Press::Main)
         brush.limit = !brush.limit;
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", hotkeys::Expand(T("skin.brush.keys")).c_str());
+    ui::WrappedText(hotkeys::Expand(T("skin.brush.keys")).c_str());
     ImGui::PopStyleColor();
 }
 
@@ -873,7 +885,7 @@ void SkinPanel::BuildEnvelope() {
         // Warcraft III root often is one -- is the common case. The fields
         // stay live, because typing a radius is exactly what is left to do.
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ImVec4(1.0f, 0.75f, 0.35f, 1.0f)));
-        ImGui::TextWrapped("%s", T("skin.envelope.nothing"));
+        ui::WrappedText(T("skin.envelope.nothing"));
         ImGui::PopStyleColor();
     }
 
@@ -955,7 +967,7 @@ void SkinPanel::BuildEnvelope() {
         ImGui::SetTooltip("%s", T("skin.envelope.clear.tip"));
     if (overlay_.EnvelopePreviewing()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", hotkeys::Expand(T("skin.envelope.preview")).c_str());
+        ui::WrappedText(hotkeys::Expand(T("skin.envelope.preview")).c_str());
         ImGui::PopStyleColor();
     }
 }
@@ -1025,8 +1037,10 @@ void SkinPanel::BuildStress() {
     if (!ImGui::CollapsingHeader(T("skin.panel.stress"), ImGuiTreeNodeFlags_DefaultOpen))
         return;
     if (stress.running) {
-        ImGui::Text(T("skin.panel.stress.running"), static_cast<int>(stress.at + 1),
-                    static_cast<int>(stress.bones.size()));
+        ImGui::TextUnformatted(i18n::Formatted("skin.panel.stress.running",
+                                               static_cast<int>(stress.at + 1),
+                                               static_cast<int>(stress.bones.size()))
+                                   .c_str());
     }
     if (stress.rows.empty()) {
         if (!stress.running)
@@ -1040,8 +1054,8 @@ void SkinPanel::BuildStress() {
         const char* name = found.bone < mdl.nodes.size() ? mdl.nodes.nodes[found.bone].name.c_str()
                                                          : "?";
         char label[160];
-        std::snprintf(label, sizeof(label), T("skin.panel.stress.row"), name,
-                      static_cast<double>(found.stretch * 100.0f));
+        i18n::Format(label, sizeof(label), "skin.panel.stress.row", name,
+                     static_cast<double>(found.stretch * 100.0f));
         ImGui::PushID(static_cast<i32>(row));
         if (ImGui::Selectable(label))
             overlay_.RecallStressRow(row);

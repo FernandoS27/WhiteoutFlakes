@@ -378,8 +378,8 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
         bool removed = false, thickened = false;
         if (soft.site < placed.size()) {
             char picked[96];
-            std::snprintf(picked, sizeof picked, T("soft.drip.site"), static_cast<unsigned>(soft.site + 1),
-                          static_cast<unsigned>(placed.size()));
+            i18n::Format(picked, sizeof picked, "soft.drip.site", static_cast<unsigned>(soft.site + 1),
+                         static_cast<unsigned>(placed.size()));
             ImGui::TextUnformatted(picked);
             ImGui::SameLine();
             removed = ImGui::SmallButton(Id("soft.drip.site.remove").c_str());
@@ -409,7 +409,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
             if (session.Commit(edit::SetSoftSites(session.Document(), modelIndex, session.Profile(), body.id, next,
                                                   &report))) {
                 char built[160];
-                std::snprintf(built, sizeof built, T("soft.drip.count"), report.strands, report.bones);
+                i18n::Format(built, sizeof built, "soft.drip.count", report.strands, report.bones);
                 soft.status = built;
                 SayUnbaked(report.unbaked);
             }
@@ -464,8 +464,8 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
 
     // What is built, and built again by hand when the body under it changed.
     char line[160];
-    std::snprintf(line, sizeof line, T("soft.drip.count"), static_cast<unsigned>(drip.strandAt.size()),
-                  static_cast<unsigned>(drip.strandNodes.size() + drip.dropNodes.size()));
+    i18n::Format(line, sizeof line, "soft.drip.count", static_cast<unsigned>(drip.strandAt.size()),
+                 static_cast<unsigned>(drip.strandNodes.size() + drip.dropNodes.size()));
     ImGui::TextUnformatted(line);
     ImGui::SameLine();
     const bool remake = ImGui::SmallButton(Id("soft.drip.remake").c_str());
@@ -477,7 +477,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
     edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
     edit::SoftDripReport report;
     if (session.Commit(edit::RemakeSoftDrip(session.Document(), modelIndex, session.Profile(), body.id, &report))) {
-        std::snprintf(line, sizeof line, T("soft.drip.count"), report.strands, report.bones);
+        i18n::Format(line, sizeof line, "soft.drip.count", report.strands, report.bones);
         soft.status = line;
         SayUnbaked(report.unbaked);
     }
@@ -650,8 +650,8 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         // Its five sliders by name: Amount and Limit are below it too, and are not its.
         char tip[640];
-        std::snprintf(tip, sizeof tip, T("soft.jiggle.preset.tip"), T("soft.jiggle.looseness"), T("soft.jiggle.bounce"),
-                      T("soft.jiggle.weight"), T("soft.jiggle.hold"), T("soft.keep_volume"));
+        i18n::Format(tip, sizeof tip, "soft.jiggle.preset.tip", T("soft.jiggle.looseness"), T("soft.jiggle.bounce"),
+                     T("soft.jiggle.weight"), T("soft.jiggle.hold"), T("soft.keep_volume"));
         ImGui::SetTooltip("%s", tip);
     }
     held(Share("soft.effect.amount", value.amount, 0.0f, 2.0f));
@@ -686,8 +686,8 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
     // What the sliders come to, and what the animation shown makes of them.
     char line[256];
     const f32 looseness = std::max(jiggle.looseness, 0.05f);
-    std::snprintf(line, sizeof line, T("soft.jiggle.rate"), static_cast<double>(looseness),
-                  static_cast<double>(std::log(100.0f) / (wem::SoftDampingOf(jiggle.bounce) * 6.2831853f * looseness)));
+    i18n::Format(line, sizeof line, "soft.jiggle.rate", static_cast<double>(looseness),
+                 static_cast<double>(std::log(100.0f) / (wem::SoftDampingOf(jiggle.bounce) * 6.2831853f * looseness)));
     NoteText(line);
     if (const wem::SoftRun* run = st.preview.RunOf(body.id)) {
         // How far, in the animation shown: one that moves slowly throws it
@@ -711,7 +711,7 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
     edit::SoftSwingCount(body, bones, swinging);
     if (bones == 0)
         return false;
-    std::snprintf(line, sizeof line, T("soft.jiggle.swings"), swinging, bones);
+    i18n::Format(line, sizeof line, "soft.jiggle.swings", swinging, bones);
     ImGui::TextUnformatted(line);
     Tip("soft.jiggle.swings.tip");
     const std::vector<u32> selected = session.Selection().Items();

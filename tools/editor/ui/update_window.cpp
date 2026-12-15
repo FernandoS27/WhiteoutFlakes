@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/update_window.h"
 
 #include "imgui_palette.h"
@@ -80,9 +81,9 @@ void Row(const char* label, const char* value) {
 }
 
 /// What the system said, under the window's own words; not translated.
-void Detail(const std::string& detail) {
+void Detail(const std::string& detail, f32 wrap) {
     if (!detail.empty())
-        ImGui::TextDisabled("%s", detail.c_str());
+        ui::WrappedTextDisabled(detail, wrap);
 }
 
 /// The release's notes, beside the button before it. Its tooltip is the
@@ -100,7 +101,9 @@ void CheckNow() {
     update::Updater::Instance().Check(LoadUpdateSettings().nightly);
 }
 
-void BuildStatus(const update::Status& status, UiContext& ctx, f32 width) {
+/// @p status, its words wrapped at @p wrap, a window-local x.
+void BuildStatus(const update::Status& status, UiContext& ctx, f32 wrap) {
+    const f32 width = wrap - ImGui::GetCursorPosX();
     using update::Phase;
     update::Updater& updater = update::Updater::Instance();
     switch (status.phase) {
@@ -109,18 +112,18 @@ void BuildStatus(const update::Status& status, UiContext& ctx, f32 width) {
             CheckNow();
         break;
     case Phase::Checking:
-        ImGui::TextUnformatted(T("update.checking"));
+        ui::WrappedText(T("update.checking"), wrap);
         break;
     case Phase::UpToDate:
-        ImGui::TextUnformatted(T("update.up_to_date"));
+        ui::WrappedText(T("update.up_to_date"), wrap);
         if (ImGui::Button(Id("update.check_again").c_str()))
             CheckNow();
         break;
     case Phase::Available:
-        ImGui::TextUnformatted(WithVersion("update.available", status.version).c_str());
+        ui::WrappedText(WithVersion("update.available", status.version).c_str(), wrap);
         if (const char* key = ProblemKey(status.problem)) {
-            ImGui::TextUnformatted(T(key));
-            Detail(status.detail);
+            ui::WrappedText(T(key), wrap);
+            Detail(status.detail, wrap);
             // The one obstacle that closing a window clears: ask again then.
             if (status.problem == update::Problem::OtherViewer) {
                 if (ImGui::Button(Id("update.check_again").c_str()))
@@ -136,9 +139,9 @@ void BuildStatus(const update::Status& status, UiContext& ctx, f32 width) {
     case Phase::Downloading:
     case Phase::Unpacking: {
         if (status.phase == Phase::Unpacking)
-            ImGui::TextUnformatted(T("update.unpacking"));
+            ui::WrappedText(T("update.unpacking"), wrap);
         else
-            ImGui::TextUnformatted(WithVersion("update.downloading", status.version).c_str());
+            ui::WrappedText(WithVersion("update.downloading", status.version).c_str(), wrap);
         const f32 fraction = status.total != 0 ? static_cast<f32>(static_cast<f64>(status.received) /
                                                                   static_cast<f64>(status.total))
                                                : 0.0f;
@@ -151,7 +154,7 @@ void BuildStatus(const update::Status& status, UiContext& ctx, f32 width) {
         break;
     }
     case Phase::Ready:
-        ImGui::TextUnformatted(WithVersion("update.ready", status.version).c_str());
+        ui::WrappedText(WithVersion("update.ready", status.version).c_str(), wrap);
         // Through File ▸ Exit's prompt, which asks about unsaved edits first.
         if (ImGui::Button(Id("update.restart").c_str())) {
             updater.SetRelaunch(true);
@@ -161,8 +164,8 @@ void BuildStatus(const update::Status& status, UiContext& ctx, f32 width) {
         break;
     case Phase::Failed: {
         const char* key = ProblemKey(status.problem);
-        ImGui::TextUnformatted(T(key ? key : "update.failed.network"));
-        Detail(status.detail);
+        ui::WrappedText(T(key ? key : "update.failed.network"), wrap);
+        Detail(status.detail, wrap);
         if (ImGui::Button(Id("update.check_again").c_str()))
             CheckNow();
         ImGui::SameLine();
@@ -213,9 +216,7 @@ void UpdateWindow::Build() {
         ImGui::EndTable();
     }
     ImGui::Separator();
-    ImGui::PushTextWrapPos(wrap);
-    BuildStatus(status, ctx_, wrap - ImGui::GetCursorPosX());
-    ImGui::PopTextWrapPos();
+    BuildStatus(status, ctx_, wrap);
     ImGui::Separator();
     ui::BuildUpdateSettingRows();
     ImGui::End();

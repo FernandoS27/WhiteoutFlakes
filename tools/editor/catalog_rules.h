@@ -52,6 +52,14 @@ bool ValidUtf8(std::string_view bytes);
 /// percent sign in one language and not another is a difference too.
 std::vector<std::string> Conversions(std::string_view value);
 
+/// The length of the conversion Conversions reads at @p at, where @p value
+/// has a '%': 2 for "%%", 0 when it starts none.
+std::size_t ConversionLength(std::string_view value, std::size_t at);
+
+/// How many of @p value's conversions take an argument: "%%" and a stray '%'
+/// take none.
+std::size_t ArgumentCount(std::string_view value);
+
 /// The "##id" tail of @p value (an ImGui widget's identity), or empty.
 std::string_view ImGuiId(std::string_view value);
 

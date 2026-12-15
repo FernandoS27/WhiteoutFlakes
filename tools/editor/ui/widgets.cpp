@@ -1,5 +1,6 @@
-#include "ui/widgets.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
+#include "ui/widgets.h"
 
 #include "imgui_palette.h"
 #include "localization.h"
@@ -67,21 +68,20 @@ void HelpMarker(const char* text) {
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered()) {
         ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
-        ImGui::TextUnformatted(text);
-        ImGui::PopTextWrapPos();
+        ui::WrappedText(text, ImGui::GetFontSize() * 28.0f);
         ImGui::EndTooltip();
     }
 }
 
 void Warn(ImU32 colour, const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colour));
-    ImGui::TextWrapped("%s", text);
+    ui::WrappedText(text);
     ImGui::PopStyleColor();
 }
 
 void ErrorText(const char* caption, const char* detail) {
-    ImGui::TextColored(ErrorInk(), "%s: %s", caption, detail);
+    ImGui::TextColored(ErrorInk(), "%s",
+                       i18n::Formatted("app.label_value", caption, detail).c_str());
 }
 
 bool GoToButton(UiContext& ctx, const char* id, UiContext::GoToRequest::Kind kind, u32 index, bool enabled) {

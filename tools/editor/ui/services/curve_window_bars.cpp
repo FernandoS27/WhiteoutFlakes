@@ -102,8 +102,8 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
     static constexpr const char* kMoveTips[] = {"curves.move.free.tip", "curves.move.time.tip",
                                                 "curves.move.value.tip"};
     for (u32 m = 0; m < 3; ++m) {
-        char name[96];
-        std::snprintf(name, sizeof(name), "%s: %s", T("curves.move"), T(kMoveKeys[m]));
+        const std::string name =
+            i18n::Formatted("app.label_value", T("curves.move"), T(kMoveKeys[m]));
         std::string tip = T(kMoveTips[m]);
         if (!hotkeys::Bindings(Hotkey::CurveMove).empty())
             tip += std::string("\n") + T("curves.move.again");
@@ -114,7 +114,7 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
         ImGui::PushID(static_cast<int>(m));
         const MoveMode mode = static_cast<MoveMode>(m);
         if (track_ui::ToolButton("##curvemove", kMoveIcons[m], toolMode_ == Tool::Move && moveMode_ == mode && !addMode_,
-                                 name, hotkeys::WithKeys(tip.c_str(), Hotkey::CurveMove).c_str()))
+                                 name.c_str(), hotkeys::WithKeys(tip.c_str(), Hotkey::CurveMove).c_str()))
             PickMove(mode);
         ImGui::PopID();
     }

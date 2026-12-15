@@ -22,6 +22,7 @@
 #include "ui/sc2_forces_form.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/node_overlay.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -50,7 +51,7 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
     const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
     const auto warned = [&](const char* text) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(warn));
-        ImGui::TextWrapped("%s", text);
+        ui::WrappedText(text);
         ImGui::PopStyleColor();
     };
     // Only the first actor in the file is opened: say so on any other.
@@ -65,7 +66,7 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
     }
     if (path.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", T("edit.facefx.none"));
+        ui::WrappedText(T("edit.facefx.none"));
         ImGui::PopStyleColor();
         return;
     }
@@ -78,12 +79,12 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
     char line[512];
     if (fit.Fits()) {
         std::snprintf(line, sizeof(line), T("edit.facefx.binds"), static_cast<int>(fit.bones.size()));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
     } else {
         // A renamed bone is not found by its old name either.
         if (const u32 lost = fit.Missing() + fit.Renamed(); lost != 0) {
-            std::snprintf(line, sizeof(line), T("edit.facefx.lacks"), static_cast<int>(lost),
-                          static_cast<int>(fit.bones.size()));
+            i18n::Format(line, sizeof(line), "edit.facefx.lacks", static_cast<int>(lost),
+                         static_cast<int>(fit.bones.size()));
             warned(line);
         }
         if (const u32 moved = fit.Reparented(); moved != 0) {
@@ -99,7 +100,7 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
         if (const u32 rough = fit.Inexact(); rough != 0) {
             std::snprintf(line, sizeof(line), T("edit.facefx.inexact"), static_cast<int>(rough));
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
             ImGui::PopStyleColor();
         }
     }
@@ -107,7 +108,7 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
     if (const u32 turning = fit.TurnsWithBones(); turning != 0) {
         std::snprintf(line, sizeof(line), T("edit.facefx.rebound_shipped"), static_cast<int>(turning));
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         ImGui::PopStyleColor();
     }
     Regenerate(actor, path);
@@ -131,8 +132,8 @@ void NodeInspector::Fields::Align(NodeInspector::FaceActor& actor) {
         edit::FaceFxAlignment done;
         session_.Commit(edit::AlignToFaceFxActor(session_, *actor.archive, &done));
         char line[256];
-        std::snprintf(line, sizeof(line), T("edit.facefx.align.done"), static_cast<int>(done.oriented),
-                      static_cast<int>(done.skipped));
+        i18n::Format(line, sizeof(line), "edit.facefx.align.done", static_cast<int>(done.oriented),
+                     static_cast<int>(done.skipped));
         actor.notice = line;
         actor.noticeFailed = false;
     }
@@ -147,20 +148,20 @@ void NodeInspector::Fields::FaceChange(const io::FaceFxBoneFit& bone) {
     } else if (bone.reparented) {
         const std::string from = bone.oldParent.empty() ? T("edit.facefx.root") : bone.oldParent;
         const std::string to = bone.newParent.empty() ? T("edit.facefx.root") : bone.newParent;
-        std::snprintf(line, sizeof(line), T("edit.facefx.row.reparented"), bone.bone.c_str(), from.c_str(),
-                      to.c_str());
+        i18n::Format(line, sizeof(line), "edit.facefx.row.reparented", bone.bone.c_str(),
+                     from.c_str(), to.c_str());
     } else if (bone.rebound) {
         std::snprintf(line, sizeof(line), T("edit.facefx.row.rebound"), bone.bone.c_str());
     } else {
-        std::snprintf(line, sizeof(line), T("edit.facefx.row.renamed"), bone.bone.c_str(),
-                      bone.renamedTo.c_str());
+        i18n::Format(line, sizeof(line), "edit.facefx.row.renamed", bone.bone.c_str(),
+                     bone.renamedTo.c_str());
     }
     const bool rough = (bone.reparented || bone.rebound) && !bone.exact;
     if (rough)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::Bullet();
     ImGui::SameLine();
-    ImGui::TextWrapped("%s", line);
+    ui::WrappedText(line);
     if (rough) {
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -204,9 +205,10 @@ void NodeInspector::Fields::Regenerate(NodeInspector::FaceActor& actor, std::str
             // The new file fits the model as it stands; the old one keeps
             // the rig it fitted, for an undo back to it.
             edit::NoteFaceFxRig(session_, stored);
-            std::snprintf(line, sizeof(line), T("edit.facefx.regenerated"), stored.c_str(),
-                          static_cast<int>(made->fit.Missing()), static_cast<int>(made->fit.Renamed()),
-                          static_cast<int>(made->fit.Reparented()));
+            i18n::Format(line, sizeof(line), "edit.facefx.regenerated", stored.c_str(),
+                         static_cast<int>(made->fit.Missing()),
+                         static_cast<int>(made->fit.Renamed()),
+                         static_cast<int>(made->fit.Reparented()));
             std::string notice = line;
             // The repoint and the frames the new file fits at, one step:
             // an undo is the old actor at the frames it fitted.
@@ -229,7 +231,7 @@ void NodeInspector::Fields::Regenerate(NodeInspector::FaceActor& actor, std::str
         ImGui::PushStyleColor(ImGuiCol_Text,
                               actor.noticeFailed ? ui::ChromeInk(ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram))
                                                  : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", actor.notice.c_str());
+        ui::WrappedText(actor.notice.c_str());
         ImGui::PopStyleColor();
     }
 }
@@ -246,9 +248,9 @@ void NodeInspector::Fields::FaceSummary(const NodeInspector::FaceActor& actor) {
     ImGui::LabelText(T("edit.facefx.file"), "%s", leaf.c_str());
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
         if (actor.archive)
-            std::snprintf(value, sizeof(value), T("edit.facefx.file_value"), actor.opened.c_str(),
-                          static_cast<int>(actor.archive->header.sdk),
-                          static_cast<int>(actor.archive->header.format));
+            i18n::Format(value, sizeof(value), "edit.facefx.file_value", actor.opened.c_str(),
+                         static_cast<int>(actor.archive->header.sdk),
+                         static_cast<int>(actor.archive->header.format));
         else
             std::snprintf(value, sizeof(value), "%s", actor.opened.c_str());
         ImGui::SetTooltip("%s", value);
@@ -257,8 +259,8 @@ void NodeInspector::Fields::FaceSummary(const NodeInspector::FaceActor& actor) {
         const io::FaceFxArchive& a = *actor.archive;
         const auto poses = std::count_if(a.graph.nodes.begin(), a.graph.nodes.end(),
                                          [](const io::FaceFxGraphNode& n) { return n.type == 4; });
-        std::snprintf(value, sizeof(value), T("edit.facefx.graph_value"), static_cast<int>(a.graph.nodes.size()),
-                      static_cast<int>(poses));
+        i18n::Format(value, sizeof(value), "edit.facefx.graph_value",
+                     static_cast<int>(a.graph.nodes.size()), static_cast<int>(poses));
         ImGui::LabelText(T("edit.facefx.graph"), "%s", value);
         std::string anims;
         const auto list = [&](const io::FaceFxAnimGroup& group) {
@@ -271,13 +273,14 @@ void NodeInspector::Fields::FaceSummary(const NodeInspector::FaceActor& actor) {
         if (anims.empty())
             anims = T("edit.panel.none");
         ImGui::LabelText(T("edit.facefx.anims"), "%s", anims.c_str());
-        std::snprintf(value, sizeof(value), T("edit.facefx.phonemes_value"),
-                      static_cast<int>(a.phonemes.map.size()), static_cast<int>(a.phonemes.targets.size()));
+        i18n::Format(value, sizeof(value), "edit.facefx.phonemes_value",
+                     static_cast<int>(a.phonemes.map.size()),
+                     static_cast<int>(a.phonemes.targets.size()));
         ImGui::LabelText(T("edit.facefx.phonemes"), "%s", value);
     } else {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         std::snprintf(value, sizeof(value), T("edit.facefx.partial"), actor.archiveError.c_str());
-        ImGui::TextWrapped("%s", value);
+        ui::WrappedText(value);
         ImGui::PopStyleColor();
     }
     // Each bone and the model node the game moves with it.

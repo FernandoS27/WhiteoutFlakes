@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/mesh/mesh_panel.h"
 
@@ -175,11 +176,11 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
     ImGui::Spacing();
     // Where it lands, and what it is: the ribbon's Create and the wheel's make
     // the same call, and all three say the same thing about it (§3.16).
-    ImGui::TextWrapped("%s", T(session.Level() == edit::MeshLevel::Mesh
-                                   ? "edit.mesh.panel.create.where"
-                                   : "edit.mesh.panel.create.where.level"));
+    ui::WrappedText(T(session.Level() == edit::MeshLevel::Mesh
+                          ? "edit.mesh.panel.create.where"
+                          : "edit.mesh.panel.create.where.level"));
     if (const char* refusal = elements_.Refusal())
-        ImGui::TextWrapped("%s", T(refusal));
+        ui::WrappedText(T(refusal));
     // Which step the shape in hand is on, in the words the pointer uses. The
     // level form says this in its Tool section (§5.5); at the Mesh level there
     // is no such section, and this tab is where the button that took the shape
@@ -187,10 +188,11 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
     const edit::MeshDraft& draft = elements_.Draft();
     if (draft.tool == edit::ToolId::Primitive && !edit::Done(draft)) {
         char step[192];
-        std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
-                      static_cast<int>(edit::StepNumber(draft)),
-                      static_cast<int>(edit::StepCount(draft)), hotkeys::Expand(T(edit::StepKey(draft))).c_str());
-        ImGui::TextWrapped("%s", step);
+        i18n::Format(step, sizeof(step), "edit.mesh.step.of",
+                     static_cast<int>(edit::StepNumber(draft)),
+                     static_cast<int>(edit::StepCount(draft)),
+                     hotkeys::Expand(T(edit::StepKey(draft))).c_str());
+        ui::WrappedText(step);
     }
 
     // Two to a row, as the Nodes inspector's types are. A press takes the shape
@@ -422,7 +424,7 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (picks.Empty() || picks.Primary() >= model.meshes.size()) {
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", T("edit.mesh.panel.pick"));
+        ui::WrappedText(T("edit.mesh.panel.pick"));
         // The model's own setting needs no mesh picked, and the Topology
         // section works over every offered mesh when none is (§5.5).
         ImGui::PushItemWidth(-ImGui::GetFontSize() * 7.5f);
@@ -432,8 +434,8 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
         return;
     }
     char line[256];
-    std::snprintf(line, sizeof(line), T("edit.mesh.panel.count"), static_cast<int>(picks.Count()),
-                  model.meshes[picks.Primary()].name.c_str());
+    i18n::Format(line, sizeof(line), "edit.mesh.panel.count", static_cast<int>(picks.Count()),
+                 model.meshes[picks.Primary()].name.c_str());
     ImGui::TextUnformatted(line);
 
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7.5f);
@@ -696,7 +698,7 @@ void MeshPanel::BuildColourSection(edit::EditSession& session) {
     if (keyed > 0) {
         char line[256];
         std::snprintf(line, sizeof(line), T("edit.mesh.keyed_rest"), keyed);
-        ImGui::TextWrapped("%s", line);
+        ui::WrappedText(line);
         if (ImGui::ArrowButton("##curves", ImGuiDir_Right)) {
             std::vector<edit::TrackRow> rows;
             for (const u32 m : picks.Items()) {
@@ -834,15 +836,18 @@ void MeshPanel::BuildStatistics(edit::EditSession& session, const std::vector<u3
         writtenVertices_ = edit::WrittenVertices(session.Document(), session.ModelIndex(), meshes, profile);
     }
     char line[160];
-    ImGui::Text("%s: %u", T("edit.mesh.stats.vertices"), stats.vertices);
+    const auto stat = [](const char* key, const std::string& value) {
+        ImGui::TextUnformatted(i18n::Formatted("app.label_value", T(key), value).c_str());
+    };
+    stat("edit.mesh.stats.vertices", std::to_string(stats.vertices));
     std::snprintf(line, sizeof(line), T("edit.mesh.stats.vertices_written"),
                   static_cast<int>(writtenVertices_));
     ImGui::SameLine();
     ImGui::TextDisabled("%s", line);
-    ImGui::Text("%s: %u", T("edit.mesh.stats.triangles"), stats.triangles);
-    ImGui::Text("%s: %zu", T("edit.mesh.stats.bones"), stats.bones.size());
-    ImGui::Text("%s: %u", T("edit.mesh.stats.uv_sets"), stats.uvSets);
-    ImGui::Text("%s: %s", T("edit.mesh.stats.tangents"), T(stats.tangents ? "app.yes" : "app.no"));
+    stat("edit.mesh.stats.triangles", std::to_string(stats.triangles));
+    stat("edit.mesh.stats.bones", std::to_string(stats.bones.size()));
+    stat("edit.mesh.stats.uv_sets", std::to_string(stats.uvSets));
+    stat("edit.mesh.stats.tangents", T(stats.tangents ? "app.yes" : "app.no"));
 }
 
 // ---- An element level's sections (EDIT_MODE_MODELLING_DESIGN.md §5.5) ----------------
@@ -866,17 +871,17 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     std::snprintf(elements, sizeof(elements), T(kCountKeys[level < std::size(kCountKeys) ? level : 0]),
                   static_cast<int>(count));
     char line[160];
-    std::snprintf(line, sizeof(line), T("edit.mesh.select.count"), elements, static_cast<int>(meshes));
+    i18n::Format(line, sizeof(line), "edit.mesh.select.count", elements, static_cast<int>(meshes));
     ImGui::TextUnformatted(line);
     if (elements_.Preparing())
         ImGui::TextDisabled("%s", T("edit.mesh.tool.preparing"));
     const edit::LiveGesture* live = session.Live();
     const bool previewing = live && live->tool != edit::LiveTool::Move;
     const bool bending = live && live->tool == edit::LiveTool::Lattice;
-    ImGui::TextWrapped("%s", hotkeys::Expand(T(bending      ? "edit.mesh.hint.lattice"
-                                               : previewing ? "edit.mesh.hint.preview"
-                                                            : "edit.mesh.hint.select"))
-                                 .c_str());
+    ui::WrappedText(hotkeys::Expand(T(bending      ? "edit.mesh.hint.lattice"
+                                      : previewing ? "edit.mesh.hint.preview"
+                                                   : "edit.mesh.hint.select"))
+                        .c_str());
     // The Tool section (§5.5): the running tool, its parameters and its
     // Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6).
@@ -888,7 +893,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     if (ImGui::CollapsingHeader(T("edit.mesh.section.tool"), ImGuiTreeNodeFlags_DefaultOpen)) {
         edit::ElementTools& tools = session.ElementToolState();
         if (const char* refusal = elements_.Refusal())
-            ImGui::TextWrapped("%s", T(refusal));
+            ui::WrappedText(T(refusal));
         const edit::MeshLevel level = session.Level();
         const edit::ToolId running = live ? edit::ToolOf(live->tool) : edit::ToolId::None;
         // Which step the tool in hand is on, said here as well as at the
@@ -897,11 +902,11 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         const edit::ToolId armedTool = running == edit::ToolId::None ? draft.tool : edit::ToolId::None;
         if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
             char step[192];
-            std::snprintf(step, sizeof(step), T("edit.mesh.step.of"),
-                          static_cast<int>(edit::StepNumber(draft)),
-                          static_cast<int>(edit::StepCount(draft)),
-                          hotkeys::Expand(T(edit::StepKey(draft))).c_str());
-            ImGui::TextWrapped("%s", step);
+            i18n::Format(step, sizeof(step), "edit.mesh.step.of",
+                         static_cast<int>(edit::StepNumber(draft)),
+                         static_cast<int>(edit::StepCount(draft)),
+                         hotkeys::Expand(T(edit::StepKey(draft))).c_str());
+            ui::WrappedText(step);
         }
         if (running != edit::ToolId::None) {
             // A gesture is open: its own fields, the amount among them, and
@@ -919,7 +924,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             else if (changed.replans && changed.released)
                 elements_.ReplanLive();
             if (live && !live->plans.empty() && live->plans.front().fellBack)
-                ImGui::TextWrapped("%s", T("edit.mesh.tool.extrude.fell_back"));
+                ui::WrappedText(T("edit.mesh.tool.extrude.fell_back"));
         } else if (armedTool != edit::ToolId::None) {
             // A tool in hand, waiting on a step of its own: its fields, so the
             // slice's mode or the primitive's size can be set before the click
@@ -1021,8 +1026,8 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     char line[128];
     if (!joining) {
         const edit::JoinCount counts = elements_.JoinCounts();
-        std::snprintf(line, sizeof(line), T("edit.mesh.tool.joined"), static_cast<int>(counts.joined),
-                      static_cast<int>(counts.of));
+        i18n::Format(line, sizeof(line), "edit.mesh.tool.joined", static_cast<int>(counts.joined),
+                     static_cast<int>(counts.of));
         ImGui::TextDisabled("%s", line);
         if (ImGui::Button(T("edit.mesh.tool.to_quads")))
             elements_.ToQuads();
@@ -1049,8 +1054,8 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
         elements_.AskDissolvePreview(edit::ToolId::ToPolygons);
     ImGui::BeginDisabled(joining);
     const edit::JoinCount dissolved = elements_.DissolveCounts();
-    std::snprintf(line, sizeof(line), T("edit.mesh.tool.dissolved"), static_cast<int>(dissolved.joined),
-                  static_cast<int>(dissolved.of));
+    i18n::Format(line, sizeof(line), "edit.mesh.tool.dissolved", static_cast<int>(dissolved.joined),
+                 static_cast<int>(dissolved.of));
     ImGui::TextDisabled("%s", line);
     if (ImGui::Button(T("edit.mesh.tool.to_polygons")))
         elements_.ToPolygons();
@@ -1069,7 +1074,7 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     ImGui::Separator();
     BuildRetopology(tools, joining);
     if (const char* refusal = elements_.Refusal(); refusal && session.Level() == edit::MeshLevel::Mesh)
-        ImGui::TextWrapped("%s", T(refusal));
+        ui::WrappedText(T(refusal));
     ImGui::PopID();
     ImGui::EndDisabled();
 }
@@ -1129,44 +1134,45 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
     const edit::RetopoSummary& summary = status.summary;
     switch (status.outcome) {
     case Outcome::Written:
-        std::snprintf(line, sizeof(line), T("edit.mesh.retopo.done"), static_cast<int>(summary.quads),
-                      static_cast<int>(summary.otherFaces), static_cast<int>(summary.irregular), status.seconds);
-        ImGui::TextWrapped("%s", line);
+        i18n::Format(line, sizeof(line), "edit.mesh.retopo.done", static_cast<int>(summary.quads),
+                     static_cast<int>(summary.otherFaces), static_cast<int>(summary.irregular),
+                     status.seconds);
+        ui::WrappedText(line);
         // Too small for a quad apart from those no try could rebuild whole.
         if (summary.piecesKept > summary.piecesBroken) {
             std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept"),
                           static_cast<int>(summary.piecesKept - summary.piecesBroken));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
         if (summary.piecesBroken > 0) {
             std::snprintf(line, sizeof(line), T("edit.mesh.retopo.kept_broken"), static_cast<int>(summary.piecesBroken));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
         if (summary.fellBack > 0) {
             std::snprintf(line, sizeof(line), T("edit.mesh.retopo.fell_back"), static_cast<int>(summary.fellBack));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
         // Well over what was asked: the layout's own floor is why.
         if (summary.quads + summary.otherFaces > edit::RetopoTarget(tools, triangles) * 5 / 4 &&
             summary.floor > edit::RetopoTarget(tools, triangles)) {
             std::snprintf(line, sizeof(line), T("edit.mesh.retopo.floor"), static_cast<int>(summary.floor));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
         if (summary.failed > 0) {
             std::snprintf(line, sizeof(line), T("edit.mesh.retopo.some_failed"), static_cast<int>(summary.failed));
-            ImGui::TextWrapped("%s", line);
+            ui::WrappedText(line);
         }
         break;
     case Outcome::Cancelled:
-        ImGui::TextWrapped("%s", T("edit.mesh.retopo.cancelled"));
+        ui::WrappedText(T("edit.mesh.retopo.cancelled"));
         break;
     case Outcome::Stale:
-        ImGui::TextWrapped("%s", T("edit.mesh.retopo.stale"));
+        ui::WrappedText(T("edit.mesh.retopo.stale"));
         break;
     case Outcome::Failed:
-        ImGui::TextWrapped("%s", T(summary.failure == edit::retopo::RetopoReport::Failure::NotManifold
-                                       ? "edit.mesh.retopo.failed.manifold"
-                                       : "edit.mesh.retopo.failed"));
+        ui::WrappedText(T(summary.failure == edit::retopo::RetopoReport::Failure::NotManifold
+                              ? "edit.mesh.retopo.failed.manifold"
+                              : "edit.mesh.retopo.failed"));
         break;
     case Outcome::None:
         break;
@@ -1229,11 +1235,11 @@ void MeshPanel::BuildLodSection(edit::EditSession& session) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (!simplifier)
-        ImGui::TextWrapped("%s", T("edit.mesh.lods.nomeshopt"));
+        ui::WrappedText(T("edit.mesh.lods.nomeshopt"));
     else if (classic)
-        ImGui::TextWrapped("%s", T("edit.mesh.lods.classic"));
+        ui::WrappedText(T("edit.mesh.lods.classic"));
     else if (held.sourceHadLevels && !held.generate)
-        ImGui::TextWrapped("%s", T("edit.mesh.lods.source_had"));
+        ui::WrappedText(T("edit.mesh.lods.source_had"));
 
     // Preview level (§8.3): the actor rebuilt from a copy with the ladder
     // made, pinned to one level; never the viewport's saved override (C17).
@@ -1303,9 +1309,10 @@ void MeshPanel::BuildLodSection(edit::EditSession& session) {
         if (count.mesh >= model.meshes.size())
             continue;
         char line[256];
-        std::snprintf(line, sizeof(line), T("edit.mesh.lods.written"), model.meshes[count.mesh].name.c_str(),
-                      static_cast<int>(count.triangles[0]), static_cast<int>(count.triangles[1]),
-                      static_cast<int>(count.triangles[2]), static_cast<int>(count.triangles[3]));
+        i18n::Format(line, sizeof(line), "edit.mesh.lods.written",
+                     model.meshes[count.mesh].name.c_str(), static_cast<int>(count.triangles[0]),
+                     static_cast<int>(count.triangles[1]), static_cast<int>(count.triangles[2]),
+                     static_cast<int>(count.triangles[3]));
         ImGui::TextUnformatted(line);
     }
     if (lodsScroll_)
@@ -1360,8 +1367,8 @@ void MeshPanel::BuildMergePopup(edit::EditSession& session) {
     const edit::MeshSelection& picks = session.MeshPicks();
     const u32 keep = picks.Primary();
     char line[320];
-    std::snprintf(line, sizeof(line), T("edit.mesh.merge.title"), static_cast<int>(picks.Count()),
-                  keep < model.meshes.size() ? model.meshes[keep].name.c_str() : "");
+    i18n::Format(line, sizeof(line), "edit.mesh.merge.title", static_cast<int>(picks.Count()),
+                 keep < model.meshes.size() ? model.meshes[keep].name.c_str() : "");
     ImGui::TextUnformatted(line);
     ImGui::Separator();
     u32 shown = wem::kInvalidIndex;
@@ -1374,8 +1381,8 @@ void MeshPanel::BuildMergePopup(edit::EditSession& session) {
         }
         switch (d.kind) {
         case edit::MergeDifference::Kind::Material:
-            std::snprintf(line, sizeof(line), T("edit.mesh.merge.diff.material"),
-                          SlotLabel(model, d.from).c_str(), SlotLabel(model, d.to).c_str());
+            i18n::Format(line, sizeof(line), "edit.mesh.merge.diff.material",
+                         SlotLabel(model, d.from).c_str(), SlotLabel(model, d.to).c_str());
             break;
         case edit::MergeDifference::Kind::Colour:
             std::snprintf(line, sizeof(line), "%s", T("edit.mesh.merge.diff.colour"));
@@ -1440,9 +1447,9 @@ void MeshPanel::BuildDeletePopup(edit::EditSession& session) {
     // geometry away and an accidental Del is a model with a hole in it.
     if (going.size() == 1 && going.front() < model.meshes.size()) {
         const wem::Mesh& one = model.meshes[going.front()];
-        std::snprintf(line, sizeof(line), T("edit.mesh.delete.one"),
-                      one.name.empty() ? T("edit.mesh.delete.unnamed") : one.name.c_str(),
-                      static_cast<int>(going.front()));
+        i18n::Format(line, sizeof(line), "edit.mesh.delete.one",
+                     one.name.empty() ? T("edit.mesh.delete.unnamed") : one.name.c_str(),
+                     static_cast<int>(going.front()));
     } else {
         std::snprintf(line, sizeof(line), T("edit.mesh.delete.many"), static_cast<int>(going.size()));
     }
@@ -1459,7 +1466,7 @@ void MeshPanel::BuildDeletePopup(edit::EditSession& session) {
         ImGui::Unindent();
     }
     if (going.size() == model.meshes.size())
-        ImGui::TextWrapped("%s", T("edit.mesh.delete.all"));
+        ui::WrappedText(T("edit.mesh.delete.all"));
     ImGui::Separator();
     if (ImGui::Button(T("edit.mesh.delete.confirm"), ImVec2(ui::kDialogButtonWidth, 0.0f))) {
         ImGui::CloseCurrentPopup();

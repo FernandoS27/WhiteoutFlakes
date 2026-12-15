@@ -228,8 +228,8 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
         if (joint.node >= tree.size() || joint.host >= tree.size())
             continue;
         char label[384];
-        std::snprintf(label, sizeof(label), T("stages.max_row"), tree.nodes[joint.node].name.c_str(),
-                      tree.nodes[joint.host].name.c_str(), static_cast<int>(joint.held * 100.0f + 0.5f));
+        i18n::Format(label, sizeof(label), "stages.max_row", tree.nodes[joint.node].name.c_str(),
+                     tree.nodes[joint.host].name.c_str(), static_cast<int>(joint.held * 100.0f + 0.5f));
         bool ticked = maxTicked_[i] != 0;
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::Checkbox(label, &ticked))
@@ -256,10 +256,10 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
         for (const edit::IkRebuiltLimb& limb : report.limbs) {
             char line[384];
             if (limb.skipped.empty())
-                std::snprintf(line, sizeof(line), T("stages.max_done"), limb.name.c_str(), limb.heldClips,
-                              limb.letGoClips);
+                i18n::Format(line, sizeof(line), "stages.max_done", limb.name.c_str(), limb.heldClips,
+                             limb.letGoClips);
             else
-                std::snprintf(line, sizeof(line), T("stages.max_left"), limb.name.c_str(), limb.skipped.c_str());
+                i18n::Format(line, sizeof(line), "stages.max_left", limb.name.c_str(), limb.skipped.c_str());
             maxReport_.push_back(line);
         }
         maxLimbs_.clear();
@@ -320,7 +320,9 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
 
     // What it writes and what it reads, both from the selection.
     const std::vector<u32>& picked = session.Selection().Items();
-    ImGui::TextDisabled("%s: %s", T("stages.driven"), NamesOf(tree, stage.driven).c_str());
+    ImGui::TextDisabled(
+        "%s", i18n::Formatted("app.label_value", T("stages.driven"), NamesOf(tree, stage.driven))
+                  .c_str());
     ImGui::BeginDisabled(picked.empty());
     if (ImGui::Button(T("stages.set_driven"))) {
         stage.driven = picked;
@@ -328,7 +330,9 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     }
     ImGui::EndDisabled();
     Tip("stages.set_driven.tip");
-    ImGui::TextDisabled("%s: %s", T("stages.targets"), NamesOf(tree, stage.targets).c_str());
+    ImGui::TextDisabled(
+        "%s", i18n::Formatted("app.label_value", T("stages.targets"), NamesOf(tree, stage.targets))
+                  .c_str());
     ImGui::BeginDisabled(picked.empty());
     if (ImGui::Button(T("stages.set_targets"))) {
         stage.targets = picked;
@@ -416,7 +420,9 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
     editing |= ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit() && !stage.name.empty())
         commit();
-    ImGui::TextDisabled("%s: %s", T("stages.driven"), NamesOf(tree, stage.driven).c_str());
+    ImGui::TextDisabled(
+        "%s", i18n::Formatted("app.label_value", T("stages.driven"), NamesOf(tree, stage.driven))
+                  .c_str());
     Note("stages.sc2.runs_in_game");
 
     if (stage.kind == wem::StageKind::Sc2LegIk) {

@@ -87,6 +87,7 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
     const edit::PhysicsViewOptions& view = session.PhysicsView();
     edit::PhysicsWheelState state;
     state.tr = [](const char* key) { return i18n::tr(key); };
+    state.format = &i18n::FormatArgs;
     state.ring = ring;
     state.bones = ReachOf(model, picks, edit::PhysicsNeed::Bones);
     state.bodies = ReachOf(model, picks, edit::PhysicsNeed::Bodies);
@@ -165,8 +166,8 @@ edit::PhysicsWheelState PhysicsWheel::State(const edit::EditSession& session, ed
             name = cloth.recipe->name;
         } else {
             char text[96];
-            std::snprintf(text, sizeof text, i18n::tr("physics.section_name"), static_cast<int>(cloth.cage.mesh),
-                          static_cast<int>(cloth.cage.section));
+            i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(cloth.cage.mesh),
+                         static_cast<int>(cloth.cage.section));
             name = text;
         }
         const bool uses = collider != nullptr &&

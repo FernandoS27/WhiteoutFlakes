@@ -247,12 +247,12 @@ bool EditService::RunWorkshopTransfer() {
     }
     session.Commit(std::move(step));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("workshop.transferred"), report.added, report.replaced,
-                  report.removed, report.keys);
+    i18n::Format(line, sizeof(line), "workshop.transferred", report.added, report.replaced,
+                 report.removed, report.keys);
     ws.status = line;
     if (std::abs(report.facingDegrees) > 0.5f || std::abs(report.heightRatio - 1.0f) > 0.005f) {
         const f32 facing = std::abs(report.facingDegrees) < 0.5f ? 0.0f : report.facingDegrees;
-        std::snprintf(line, sizeof(line), i18n::tr("workshop.fitted"), facing, report.heightRatio);
+        i18n::Format(line, sizeof(line), "workshop.fitted", facing, report.heightRatio);
         ws.status += ' ';
         ws.status += line;
     }
@@ -281,8 +281,8 @@ bool EditService::BakeWorkshopLayers() {
     for (const wem::SubTrack& track : made.clip.containers.front().subTracks)
         keys += track.times.size();
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("layers.baked"), made.clip.name.c_str(),
-                  static_cast<unsigned>(made.clip.containers.front().subTracks.size()), static_cast<unsigned>(keys));
+    i18n::Format(line, sizeof(line), "layers.baked", made.clip.name.c_str(),
+                 static_cast<unsigned>(made.clip.containers.front().subTracks.size()), static_cast<unsigned>(keys));
     ws.layersStatus = line;
     std::printf("[viewer] Workshop: %s\n", ws.layersStatus.c_str());
     session.Commit(std::move(made));
@@ -308,9 +308,9 @@ bool EditService::ApplyKeyReduce() {
     edit::AnimEdit step = edit::ApplyKeyReduction(session.Document(), session.ModelIndex(), reduce.result);
     session.Commit(std::move(step));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("keyreduce.applied"),
-                  static_cast<unsigned long long>(report.keysBefore),
-                  static_cast<unsigned long long>(report.keysAfter), report.maxError);
+    i18n::Format(line, sizeof(line), "keyreduce.applied",
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), report.maxError);
     reduce.status = line;
     std::printf("[viewer] Workshop: %s\n", reduce.status.c_str());
     TouchWorkshop();
@@ -489,11 +489,11 @@ bool EditService::RescaleScene(f32 factor) {
     session.Commit(std::move(step));
     char line[256];
     if (wem::IsStarCraft(session.DrawnProfile()))
-        std::snprintf(line, sizeof(line), i18n::tr("rescale.done.sc2"), static_cast<double>(factor),
-                      result.rescale.verticesScaled, result.rescale.nodesScaled);
+        i18n::Format(line, sizeof(line), "rescale.done.sc2", static_cast<double>(factor),
+                     result.rescale.verticesScaled, result.rescale.nodesScaled);
     else
-        std::snprintf(line, sizeof(line), i18n::tr("rescale.done"), static_cast<double>(factor),
-                      result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
+        i18n::Format(line, sizeof(line), "rescale.done", static_cast<double>(factor),
+                     result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
     ws.rescaleStatus = line;
     // The next press starts from the model as it now is.
     ws.rescaleFactor = 1.0f;
@@ -524,8 +524,8 @@ bool EditService::ApplyBoneReduce() {
     session.MeshPicks().Clear();
     session.Commit(std::move(step));
     char line[256];
-    std::snprintf(line, sizeof(line), i18n::tr("bonereduce.applied"), static_cast<unsigned>(plan.dropped.size()),
-                  static_cast<unsigned>(plan.bonesAfter));
+    i18n::Format(line, sizeof(line), "bonereduce.applied", static_cast<unsigned>(plan.dropped.size()),
+                 static_cast<unsigned>(plan.bonesAfter));
     bones.status = line;
     std::printf("[viewer] Workshop: %s\n", bones.status.c_str());
     TouchWorkshop();
@@ -668,8 +668,8 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
         into += plan.clips[u].becomes == edit::ClipBecomes::Into;
     }
     char line[320];
-    std::snprintf(line, sizeof(line), i18n::tr("merge.done"), group.c_str(), result.nodes, result.meshes, added,
-                  into, result.loops);
+    i18n::Format(line, sizeof(line), "merge.done", group.c_str(), result.nodes, result.meshes, added,
+                 into, result.loops);
     ws.mergeStatus = line;
     if (result.unitScale != 1.0f) {
         std::snprintf(line, sizeof(line), i18n::tr("merge.units"), static_cast<double>(result.unitScale));

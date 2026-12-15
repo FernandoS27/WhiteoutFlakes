@@ -25,9 +25,10 @@
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #endif
 #include "settings_ini.h"
+#include "ui/setting_rows.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
-#include "ui/setting_rows.h"
 #include "ui/update_window.h"
 #include "ui/widgets.h"
 #include "whiteout/flakes/sound_emitter.h"
@@ -719,17 +720,13 @@ void SettingsWindow::BuildOptimizeSection() {
     EditService& edit = ctx_.app.Edit();
     ConversionOptimize optimize = edit.Optimize();
     ImGui::TextUnformatted(i18n::tr("settings.general.optimize"));
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", i18n::tr("settings.general.optimize_note"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(i18n::tr("settings.general.optimize_note"));
     if (ui::ConversionOptimizeRows(optimize))
         edit.SetOptimize(optimize, /*save=*/true);
     // A shipped StarCraft II or Heroes model's own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
     ImGui::Spacing();
     ImGui::TextUnformatted(i18n::tr("settings.general.sc2_entry"));
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", i18n::tr("settings.general.sc2_entry_note"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedTextDisabled(i18n::tr("settings.general.sc2_entry_note"));
     Sc2EntryChoices choices = edit.Sc2Entry();
     if (ui::Sc2EntryRows(choices))
         edit.SetSc2Entry(choices, /*save=*/true);

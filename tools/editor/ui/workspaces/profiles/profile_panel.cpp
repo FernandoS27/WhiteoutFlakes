@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/profiles/profile_panel.h"
 
 #include "app/viewer_app.h"
@@ -90,14 +91,15 @@ Wc3Effects EffectsOf(const wem::Document& document) {
 }
 
 /// A combo over @p kinds, its hint under it.
-void ChoiceRow(const char* labelKey, int& value, const char* const* kinds, const char* const* hints, int count) {
+void ChoiceRow(const char* labelKey, int& value, const char* const* kinds, const char* const* hints,
+               int count, f32 wrap) {
     const char* names[4] = {};
     for (int i = 0; i < count; ++i)
         names[i] = T(kinds[i]);
     ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
     ImGui::Combo(T(labelKey), &value, names, count);
     value = std::clamp(value, 0, count - 1);
-    Note(hints[value]);
+    Note(hints[value], wrap);
 }
 
 /// The popup's rows Settings keeps (`[Export]`). The StarCraft ones are the
@@ -188,20 +190,20 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
         return;
     ViewerApp& app = ctx_.app;
     char title[256];
-    std::snprintf(title, sizeof(title), T("profiles.cross.title"), T(edit::ProfileNameKey(crossProfile_)),
-                  T(edit::ProfileNameKey(crossFrom_)));
+    i18n::Format(title, sizeof(title), "profiles.cross.title",
+                 T(edit::ProfileNameKey(crossProfile_)), T(edit::ProfileNameKey(crossFrom_)));
     ImGui::TextUnformatted(title);
     ImGui::Separator();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+    const f32 wrap = ImGui::GetFontSize() * 26.0f;
     const bool toWc3 = wem::IsWc3(crossProfile_);
-    Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2");
+    Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2", wrap);
     ImGui::Spacing();
     // Both write beside the model; one with no folder is saved first.
     const bool beside = app.Edit().WritesBeside();
     bool textures = crossTextures_;
     if (ImGui::Checkbox(T("profiles.cross.textures"), &textures))
         crossTextures_ = textures;
-    Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2");
+    Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2", wrap);
     bool particles = false;
     bool popcorn = false;
     int children = 0;
@@ -215,7 +217,7 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
         if (ImGui::Checkbox(T("profiles.cross.emitters"), &particles))
             crossParticles_ = particles;
         ImGui::EndDisabled();
-        Note(has.emitters ? "profiles.cross.emitters_hint" : "profiles.cross.no_systems");
+        Note(has.emitters ? "profiles.cross.emitters_hint" : "profiles.cross.no_systems", wrap);
         ImGui::Indent();
         popcorn = particles && has.popcorn && crossPopcorn_;
         ImGui::BeginDisabled(!particles || !has.popcorn);
@@ -223,7 +225,7 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
             crossPopcorn_ = popcorn;
         ImGui::EndDisabled();
         if (has.popcorn)
-            Note("profiles.cross.popcorn_hint");
+            Note("profiles.cross.popcorn_hint", wrap);
         ImGui::Unindent();
         ImGui::Spacing();
         // In `ChildModels` and `EventObjects` order.
@@ -240,14 +242,14 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
                                                       "dialog.m3.event_objects_particles_hint",
                                                       "dialog.m3.event_objects_projectors_hint"};
         ImGui::BeginDisabled(!has.children);
-        ChoiceRow("dialog.m3.child_models", crossChildren_, kChildKinds, kChildHints, 4);
+        ChoiceRow("dialog.m3.child_models", crossChildren_, kChildKinds, kChildHints, 4, wrap);
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!has.events);
-        ChoiceRow("dialog.m3.event_objects", crossEvents_, kEventKinds, kEventHints, 3);
+        ChoiceRow("dialog.m3.event_objects", crossEvents_, kEventKinds, kEventHints, 3, wrap);
         ImGui::EndDisabled();
         children = has.children ? crossChildren_ : 0;
         events = has.events ? crossEvents_ : 0;
-        Note("profiles.cross.held_sc2");
+        Note("profiles.cross.held_sc2", wrap);
     }
     if (toWc3) {
         ImGui::Spacing();
@@ -257,11 +259,10 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
         if (ImGui::Checkbox(T("profiles.cross.particles"), &particles))
             crossParticles_ = particles;
         ImGui::EndDisabled();
-        Note(systems ? "dialog.mdx.particles_sc2_hint" : "profiles.cross.no_systems");
+        Note(systems ? "dialog.mdx.particles_sc2_hint" : "profiles.cross.no_systems", wrap);
     }
     if (!beside)
-        Note("profiles.cross.no_folder");
-    ImGui::PopTextWrapPos();
+        Note("profiles.cross.no_folder", wrap);
     ImGui::Separator();
     const bool confirm = ImGui::Button(T("profiles.add"), ImVec2(ui::kDialogButtonWidth, 0.0f)) ||
                          hotkeys::Pressed(hotkeys::Hotkey::Apply);

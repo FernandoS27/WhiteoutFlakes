@@ -1345,11 +1345,11 @@ void EffectOverlay::RunHandles(edit::EditSession& session, u32 node, const std::
             // The radius drawn and the square the record keeps (D§5.4); a drag
             // reads the record.
             const f32 radius = dragging_ && edit_ ? std::sqrt(std::max(value, 0.0f)) : value;
-            std::snprintf(text, sizeof(text), T("effects.readout.kill"), static_cast<double>(radius),
-                          static_cast<double>(radius * radius));
+            i18n::Format(text, sizeof(text), "effects.readout.kill", static_cast<double>(radius),
+                         static_cast<double>(radius * radius));
         } else if (field == Field::Sc2Friction)
-            std::snprintf(text, sizeof(text), T("effects.readout.friction"), static_cast<double>(value),
-                          static_cast<double>(value * 100.0f));
+            i18n::Format(text, sizeof(text), "effects.readout.friction", static_cast<double>(value),
+                         static_cast<double>(value * 100.0f));
         else if (field == Field::Sc2Bounce)
             std::snprintf(text, sizeof(text), T("effects.readout.bounce"), static_cast<double>(value * 100.0f));
         else if (field == Field::Sc2YawPeriod || field == Field::Sc2PitchPeriod)
@@ -2051,16 +2051,16 @@ void EffectOverlay::Drag(f32 value, f32 second) {
                       held_.field == Field::Sc2ShapeZ || held_.field == Field::Sc2InnerX ||
                       held_.field == Field::Sc2InnerY || held_.field == Field::Sc2InnerZ;
     if (part)
-        std::snprintf(text, sizeof(text), T(edit_->Offsetting() ? "effects.readout.offset_part" : "effects.readout.scaled_part"),
-                      static_cast<double>(edit_->Offsetting() ? edit_->Delta() : edit_->Factor()),
-                      T(ReadoutKey(static_cast<u8>(held_.field))), keying.Keys(),
-                      static_cast<u32>(keying.animations.size()));
+        i18n::Format(text, sizeof(text), edit_->Offsetting() ? "effects.readout.offset_part" : "effects.readout.scaled_part",
+                     static_cast<double>(edit_->Offsetting() ? edit_->Delta() : edit_->Factor()),
+                     T(ReadoutKey(static_cast<u8>(held_.field))), keying.Keys(),
+                     static_cast<u32>(keying.animations.size()));
     else if (edit_->Offsetting())
-        std::snprintf(text, sizeof(text), T("effects.readout.offset"), static_cast<double>(edit_->Delta()),
-                      keying.Keys(), static_cast<u32>(keying.animations.size()));
+        i18n::Format(text, sizeof(text), "effects.readout.offset", static_cast<double>(edit_->Delta()),
+                     keying.Keys(), static_cast<u32>(keying.animations.size()));
     else
-        std::snprintf(text, sizeof(text), T("effects.readout.scaled"), static_cast<double>(edit_->Factor()),
-                      keying.Keys(), static_cast<u32>(keying.animations.size()));
+        i18n::Format(text, sizeof(text), "effects.readout.scaled", static_cast<double>(edit_->Factor()),
+                     keying.Keys(), static_cast<u32>(keying.animations.size()));
     readout_ = text;
 }
 

@@ -5,6 +5,7 @@
 // *Play as a flipbook*. Members of `EffectAids` kept apart; each gesture is
 // one journal entry.
 
+#include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_aids.h"
 
 #include "edit/edit_session.h"
@@ -443,16 +444,14 @@ void EffectAids::BuildSc2Flipbook(edit::EditSession& session, u32 node) {
     ImGui::PushID("sc2-flipbook");
     BeginFrame();
     // The status, as the runtime decides it (`M3ParticleFlipbookUv`).
-    ImGui::PushTextWrapPos(0.0f);
     if (status.Plays())
-        ImGui::TextUnformatted(T("effects.flipbook.plays"));
+        ui::WrappedText(T("effects.flipbook.plays"));
     else if (!status.grid)
-        ImGui::TextDisabled("%s", T("effects.flipbook.no_grid"));
+        ui::WrappedTextDisabled(T("effects.flipbook.no_grid"));
     else if (status.layer < 0)
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.flipbook.no_layer"));
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T("effects.flipbook.no_layer"));
     else
-        ImGui::TextColored(ui::ChromeInk(kWarn), "%s", T("effects.flipbook.unmapped"));
-    ImGui::PopTextWrapPos();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T("effects.flipbook.unmapped"));
     // Play as a flipbook: the material's first filled layer mapped, one entry.
     if (status.grid && !status.mapped && status.layer >= 0) {
         if (ImGui::Button(T("effects.flipbook.play"))) {

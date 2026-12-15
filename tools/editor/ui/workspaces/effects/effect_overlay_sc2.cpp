@@ -163,8 +163,8 @@ void EffectOverlay::MoveSplinePoints(f32 step, bool snap, const Vector3f& rayOri
                          : splineGrabPoints_[i] + d);
     splineDrag_->Set(at);
     char text[160];
-    std::snprintf(text, sizeof(text), T(splineDrag_->Keyed() ? "effects.readout.moved_keyed" : "effects.readout.moved"),
-                  static_cast<double>(d.x), static_cast<double>(d.y), static_cast<double>(d.z), splineDrag_->Keyed());
+    i18n::Format(text, sizeof(text), splineDrag_->Keyed() ? "effects.readout.moved_keyed" : "effects.readout.moved",
+                 static_cast<double>(d.x), static_cast<double>(d.y), static_cast<double>(d.z), splineDrag_->Keyed());
     readout_ = text;
 }
 

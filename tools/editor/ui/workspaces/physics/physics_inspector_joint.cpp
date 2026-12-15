@@ -1,5 +1,6 @@
 // The Physics inspector's joint form (physics_inspector.h).
 
+#include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
@@ -334,10 +335,10 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
         const auto [angle, gap] = edit::FramesDisagree(model, joint);
         if (angle > 0.1f || gap > 1e-3f) {
             char text[160];
-            std::snprintf(text, sizeof text, T("physics.inspector.frames_disagree"), static_cast<double>(angle),
-                          static_cast<double>(gap));
+            i18n::Format(text, sizeof text, "physics.inspector.frames_disagree",
+                         static_cast<double>(angle), static_cast<double>(gap));
             ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
-            ImGui::TextWrapped("%s", text);
+            ui::WrappedText(text);
             ImGui::PopStyleColor();
             for (const bool holder : {true, false}) {
                 if (!holder)

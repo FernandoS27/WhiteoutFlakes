@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/workspaces/workshop/workshop_panel.h"
 
 #include "app/storage_explorer_host.h"
@@ -176,10 +177,10 @@ void WorkshopPanel::Build() {
         WorkshopState& ws = app.Edit().Workshop();
         // "Animation: Anim Transfer": the tool, under its category.
         const WorkshopToolInfo& shown = WorkshopToolOf(ws.tool);
-        char preview[160];
-        std::snprintf(preview, sizeof(preview), "%s: %s", T(shown.category), T(shown.key));
+        const std::string preview =
+            i18n::Formatted("app.label_value", T(shown.category), T(shown.key));
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
-        if (ImGui::BeginCombo(T("workshop.tool"), preview, ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::BeginCombo(T("workshop.tool"), preview.c_str(), ImGuiComboFlags_HeightLarge)) {
             BuildToolList(app, false);
             ImGui::EndCombo();
         }
@@ -244,7 +245,7 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
         app.Edit().PickWorkshopDonorFromTab(tab);
     if (picking) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-        ImGui::TextWrapped("%s", T("workshop.donor.storage.waiting"));
+        ui::WrappedText(T("workshop.donor.storage.waiting"));
         ImGui::PopStyleColor();
     }
     if (!ws.donor) {
@@ -264,8 +265,9 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
     }
     const wem::Model& donor = ws.donor->models[ws.donorModel];
     char line[160];
-    std::snprintf(line, sizeof(line), T("workshop.donor.summary"), static_cast<unsigned>(donor.nodes.size()),
-                  static_cast<unsigned>(edit::TransferableClips(*ws.donor, ws.donorModel).size()));
+    i18n::Format(line, sizeof(line), "workshop.donor.summary",
+                 static_cast<unsigned>(donor.nodes.size()),
+                 static_cast<unsigned>(edit::TransferableClips(*ws.donor, ws.donorModel).size()));
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextUnformatted(line);
     ImGui::PopStyleColor();
@@ -369,7 +371,7 @@ void WorkshopPanel::BuildOptions(edit::EditSession& session) {
     Tip("workshop.transfer.tip");
     if (!ws.status.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", ws.status.c_str());
+        ui::WrappedText(ws.status.c_str());
         ImGui::PopStyleColor();
     }
 }
@@ -395,7 +397,7 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
     for (u32 n = 0; n < tree.size(); ++n)
         driven += edit::TransfersNode(tree.nodes[n]) ? 1u : 0u;
     char line[96];
-    std::snprintf(line, sizeof(line), T("workshop.equivalence.matched"), map.matched(), driven);
+    i18n::Format(line, sizeof(line), "workshop.equivalence.matched", map.matched(), driven);
     ImGui::TextDisabled("%s", line);
 
     // The node trees' filter: a row is found by our name or the donor's.

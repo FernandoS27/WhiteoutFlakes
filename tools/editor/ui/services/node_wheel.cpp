@@ -391,8 +391,8 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
             u32 unmatched = 0;
             const usize paired = PairedByName(poseCopy_, poseNames_, *here.Nodes(), &unmatched).nodes.size();
             char note[160];
-            std::snprintf(note, sizeof(note), T("edit.wheel.pose.paste_by_name"), static_cast<int>(paired),
-                          static_cast<int>(unmatched));
+            i18n::Format(note, sizeof(note), "edit.wheel.pose.paste_by_name", static_cast<int>(paired),
+                         static_cast<int>(unmatched));
             pasteNote_ = note;
         }
         out.push_back({Sector(ui::Icon::Pose, "edit.wheel.pose.paste", pasteable,

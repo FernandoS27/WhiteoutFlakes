@@ -76,22 +76,7 @@ void NormalsOverlay::Say(const edit::NormalsSaid& said) {
     noticeRefused_ = said.refused;
     if (!said.key)
         return;
-    // The sentence's numbers filled in by hand: a translation is data, never a
-    // format string.
-    const std::string text = i18n::tr(said.key);
-    u32 next = 0;
-    for (usize i = 0; i < text.size(); ++i) {
-        if (text[i] == '%' && i + 1 < text.size() && (text[i + 1] == 'd' || text[i + 1] == 'u')) {
-            notice_ += std::to_string(next < 3 ? said.numbers[next] : 0u);
-            ++next;
-            ++i;
-        } else if (text[i] == '%' && i + 1 < text.size() && text[i + 1] == '%') {
-            notice_ += '%';
-            ++i;
-        } else {
-            notice_ += text[i];
-        }
-    }
+    notice_ = i18n::Formatted(said.key, said.numbers[0], said.numbers[1], said.numbers[2]);
 }
 
 bool NormalsOverlay::Run(const Command& command) {

@@ -49,7 +49,7 @@ const char* ColliderKey(wem::ClothColliderKind kind) {
 
 std::string SectionName(u32 mesh, u32 section) {
     char text[96];
-    std::snprintf(text, sizeof text, T("physics.section_name"), static_cast<int>(mesh), static_cast<int>(section));
+    i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(mesh), static_cast<int>(section));
     return text;
 }
 
@@ -265,8 +265,8 @@ void PhysicsInspector::BuildCloth(edit::EditSession& session, bool& editing) {
     // How many particles hold on, of how many.
     const edit::ClothCounts counts = edit::ClothCountsOf(owner, cloth);
     char line[128];
-    std::snprintf(line, sizeof line, T("physics.cloth.pins"), static_cast<int>(counts.pinned),
-                  static_cast<int>(counts.particles));
+    i18n::Format(line, sizeof line, "physics.cloth.pins", static_cast<int>(counts.pinned),
+                 static_cast<int>(counts.particles));
     ImGui::TextUnformatted(line);
 
     // How it was made, and the commands that make it again (D§6.2).

@@ -1,3 +1,4 @@
+#include "ui/text_layout.h"
 #include "ui/themes_window.h"
 
 #include "app/platform_window.h"
@@ -99,9 +100,7 @@ void ThemesWindow::Build() {
     }
     // A fixed width: the window sizes itself to its cards.
     const f32 width = ImGui::GetFontSize() * 42.0f;
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-    ImGui::TextUnformatted(T("themes.intro"));
-    ImGui::PopTextWrapPos();
+    ui::WrappedText(T("themes.intro"), ImGui::GetCursorPosX() + width);
     BuildCards(width);
     ImGui::End();
 }
