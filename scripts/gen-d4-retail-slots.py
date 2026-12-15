@@ -21,6 +21,8 @@ OUT = os.path.join(ROOT, 'src', 'renderer', 'profiles', 'diablo4', 'd4_retail_sl
 PREBUILT = os.path.join(ROOT, 'prebuilt', 'shaders')
 
 BACKENDS = {'flakes-d3d12': 2, 'flakes-vulkan': 4, 'flakes-webgpu': 8, 'flakes-metal': 16}
+# The inter-stage variables every WebGPU device has; a slot needing more is flagged.
+WEBGPU_LOCATIONS = 16
 # The bundle tree's <stage>/<profile> -> BlsShaderCache's <api>/<stage>.
 LAYOUT = {
     ('pixel', 'dx_6_0'): 'd3d12/ps', ('vertex', 'dx_6_0'): 'd3d12/vs',
@@ -73,6 +75,9 @@ def main():
         lines.append('    {"d4/%s", %s},' % (name, 'true' if stage == 'vs' else 'false'))
     lines += ['};', '']
 
+    wide = max([s.get('locations', 0) for s in m['slots']] + [WEBGPU_LOCATIONS])
+    lines += ['// The most inter-stage variables a slot flagged kD4RetailWideInterStage needs on WebGPU.',
+              'inline constexpr u32 kD4RetailWideLocations = %d;' % wide, '']
     lines.append('// bundle, slot, flags, textures, samplers, backends')
     lines.append('inline constexpr D4RetailSlot kD4RetailSlots[] = {')
     programs = {'vs': [], 'ps': []}
@@ -83,6 +88,7 @@ def main():
             flags |= 0x2 if s.get('instance') else 0
             flags |= 0x4 if s.get('mesh_uvs') else 0
             flags |= 0x8 if s.get('tree') else 0
+        flags |= 0x10 if s.get('locations', 0) > WEBGPU_LOCATIONS else 0
         for reg in s.get('textures', []):
             tex |= 1 << reg
         for reg in s.get('samplers', []):

@@ -17,6 +17,7 @@
 #include <string>
 
 namespace whiteout::sno::d4 {
+class Game;
 struct Material;
 struct ShaderPass;
 struct ShaderPerm;
@@ -29,6 +30,7 @@ inline constexpr u32 kD4CbStaticRows = 113;     // b0
 inline constexpr u32 kD4CbCommonRows = 80;      // b1
 inline constexpr u32 kD4CbAppearanceRows = 16;  // b2
 inline constexpr u32 kD4CbActorRows = 69;       // b3
+inline constexpr u32 kD4CbOtherRows = 104;      // b4
 inline constexpr u32 kD4CbBonesRows = 384;      // b5 and b6: 128 bones of 3 rows
 inline constexpr u32 kD4CbMatTexRows = 192;     // b8
 inline constexpr u32 kD4PaletteBones = kD4CbBonesRows / 3;
@@ -37,6 +39,7 @@ using D4CbStatic = std::array<Vector4f, kD4CbStaticRows>;
 using D4CbCommon = std::array<Vector4f, kD4CbCommonRows>;
 using D4CbAppearance = std::array<Vector4f, kD4CbAppearanceRows>;
 using D4CbActor = std::array<Vector4f, kD4CbActorRows>;
+using D4CbOther = std::array<Vector4f, kD4CbOtherRows>;
 using D4CbMatTex = std::array<Vector4f, kD4CbMatTexRows>;
 
 struct D4GameView {
@@ -46,16 +49,27 @@ struct D4GameView {
     /// Last frame's, for RT0's velocity; the current ones on a still frame.
     Matrix44f prevView = Matrix44f::identity();
     Matrix44f prevProjection = Matrix44f::identity();
+    /// The bound target's size in pixels (CBStatic 47); 0 leaves the row 0.
+    f32 width = 0.0f;
+    f32 height = 0.0f;
+    /// The sun: toward the light in world space, and its linear colour,
+    /// unexposed (CBStatic 68 and 67). Zero leaves it dark.
+    Vector3f sunDir{0.0f, 0.0f, 0.0f};
+    Vector3f sunColor{0.0f, 0.0f, 0.0f};
 };
 
 /// @brief CBStatic: Vᵀ at 34..37, V_prevᵀ at 38..41, (V⁻¹)ᵀ at 42..45, Pᵀ at
-///        72..75, P_prevᵀ at 80..83 and the
-///        gradient scale at 107. The frame counter (10), jitter (52) and the
-///        unread globals (54..56) stay 0.
+///        72..75, P_prevᵀ at 80..83, the eye at 48, the target's size at 46
+///        and 47, the sun at 67 and 68, the gradient scale at 107, and a
+///        still scene's world state:
+///        no player (11, 12), the world view's start (13), no Helltide (55,
+///        56), no named globals (108, 109). The frame counter (10), jitter
+///        (52), weather (54) and wind (89, 90) stay 0.
 void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v);
 
-/// @brief CBCommon's object rows: the rows of inverse(3×3 of W·V) at 6..8,
-///        (W_prev·V_prev)ᵀ at 48..51 and (W·V)ᵀ at 56..59.
+/// @brief CBCommon's object rows: Wᵀ at 2..5, the rows of inverse(3×3 of
+///        W·V) at 6..8, (W_prev·V_prev)ᵀ at 48..51, (W⁻¹)ᵀ at 52..55, (W·V)ᵀ
+///        at 56..59 and W's translation at 78.
 void FillD4GameObject(D4CbCommon& cb, const Matrix44f& world, const Matrix44f& prevWorld, const D4GameView& v);
 
 /// The rows a material fixes; a draw copies them and adds its own.
@@ -63,11 +77,15 @@ struct D4GameMaterialRows {
     /// The pass's scalars from float 40, its vectors from row 36, the fade at
     /// 70.w and the alpha reference at 71.w.
     D4CbCommon common{};
-    /// The appearance's box at 8 and 9, the flags at 10.y (2: two-sided) and
-    /// the detail maps at 14 and 15.
+    /// The box's radius at 6 and centre at 7, the box at 8 and 9, the flags
+    /// at 10.y (2: two-sided), no virtual texture at 11 and the detail maps at
+    /// 14 and 15.
     D4CbAppearance appearance{};
     /// UV slot k's transform at rows 4k and 4k + 1.
     D4CbMatTex matTex{};
+    /// The actor rows the game's data fixes (FillD4GameActorData); a draw
+    /// adds the actor's own (FillD4GameActor).
+    D4CbActor actor{};
 };
 
 /// @brief @p material's rows under @p pass and @p perm. @p scalars replaces a
@@ -80,5 +98,16 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
 /// @brief CBActor: @p look's dyes at 26..57 and an actor at rest
 ///        (CBActor_WriteActorParams' defaults, §10.1).
 void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look);
+
+/// @brief CBActor's rows from @p game's data: an actor with no persona's
+///        fallback hair (8, 9), eyes (13..18) and marking (20..25), and
+///        @p pass's BBE formulas at their defaults at 59, as with no actor to
+///        evaluate them on (an unhurt one's HP 1, Bloody 0).
+void FillD4GameActorData(D4CbActor& cb, const sno::d4::Game& game, const sno::d4::ShaderPass& pass);
+
+/// @brief CBOther's world rows for a scene with no environment: calm water
+///        (30..37), the shore's defaults on the clock @p time (38..40), no
+///        virtual texture under @p view (42..45) and no force-sim push (46..49).
+void FillD4GameOther(D4CbOther& cb, const Matrix44f& view, f32 time);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

@@ -235,6 +235,9 @@ bool RequestDeviceSync(WebGPUDeviceState& state) {
     required.maxStorageBuffersPerShaderStage = cap(16, supported.maxStorageBuffersPerShaderStage);
     required.maxBindingsPerBindGroup = cap(kMaxBindingIndex, supported.maxBindingsPerBindGroup);
     required.maxBindGroups = cap(kMaxBindGroups, supported.maxBindGroups);
+    // Diablo IV's programs pass up to 20 (IGFXDevice::MaxInterStageVariables).
+    required.maxInterStageShaderVariables = cap(32, supported.maxInterStageShaderVariables);
+    state.maxInterStageVariables = std::max(16u, required.maxInterStageShaderVariables);
 
     // Features: enable BC texture compression when the adapter exposes
     // it — WC3 ships BC1/BC3/BC7 textures throughout. Same for the

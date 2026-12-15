@@ -59,6 +59,9 @@ enum : u8 {
     kD4RetailReadsMeshUvs = 0x4,
     /// SpeedTree: reads the game's packed streams (D4GameSkin::tree) and the instance's rows 8-12.
     kD4RetailReadsTree = 0x8,
+    /// Either stage: needs more than WebGPU's guaranteed 16 inter-stage variables,
+    /// up to kD4RetailWideLocations.
+    kD4RetailWideInterStage = 0x10,
 };
 enum : u8 {
     kD4RetailBackendD3D12 = 0x2,
@@ -86,12 +89,12 @@ bool D4RetailReadsTree(u64 vsProgram);
 
 /// The engine target's constant buffers (d4_shaders types/cbuffers.slang), in
 /// 16-byte rows: b0 the frame's, b1 the draw's, b2 the pose's.
-inline constexpr u32 kD4CbOtherRows = 104, kD4CbWind8Rows = 27, kD4CbWind9Rows = 25, kD4InstanceRows = 18;
+inline constexpr u32 kD4CbWind8Rows = 27, kD4CbWind9Rows = 25, kD4InstanceRows = 18;
 struct D4ModuleDrawCb {
     D4CbCommon common;
     D4CbAppearance appearance;
     D4CbActor actor;
-    std::array<Vector4f, kD4CbOtherRows> other;
+    D4CbOther other;
     D4CbMatTex matTex;
     std::array<Vector4f, kD4CbWind8Rows> wind8;
     std::array<Vector4f, kD4CbWind9Rows> wind9;

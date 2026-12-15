@@ -105,9 +105,9 @@ private:
     };
     // Sized to match kCbBindingCount / kSrvImageCount /
     // kSamplerBindingCount: VS in [0, kStageBindingShift), PS upper, and the
-    // SRVs' PS t16..t27 last (SrvBindingOf).
+    // SRVs' PS t16..t31 last (SrvBindingOf).
     std::array<PendingCb, 32> pendingCBs_{};
-    std::array<PendingSrv, 44> pendingSRVs_{};
+    std::array<PendingSrv, 48> pendingSRVs_{};
     std::array<PendingSmp, 36> pendingSamplers_{};
     // Indexed like kStorageBindings; offset captured at Bind like the CBs.
     std::array<PendingCb, 7> pendingStorage_{};

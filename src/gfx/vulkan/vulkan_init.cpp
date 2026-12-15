@@ -547,7 +547,7 @@ bool CreatePipelineLayout(VulkanDeviceState& state) {
         for (u32 i = 0; i < kSrvImageCount; ++i)
             bindings.push_back({.binding = i < kSrvBindingCount
                                                ? i
-                                               : kPsHighSrvBase + (i - kSrvBindingCount),
+                                               : PsHighSrvBinding(i - kSrvBindingCount),
                                 .descriptorType = vk::DescriptorType::eSampledImage,
                                 .descriptorCount = 1,
                                 .stageFlags = bothStages});

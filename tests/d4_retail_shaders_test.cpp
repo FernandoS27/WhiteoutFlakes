@@ -422,6 +422,23 @@ void TreeWindRoles(const std::string& shader, f32* banks, u64 seed) {
         Put(banks, bank, k, rows[k].x, rows[k].y, rows[k].z, rows[k].w);
 }
 
+// A slot its random rows barely reach (a clip that keeps nothing, a pow of a
+// negative) takes, on two more seeds, the material rows of a material that sets
+// none, as BuildD4GameMaterialRows writes them: the pass's defaults, scalars from
+// CBCommon's float 40 and vectors from its row 36, and its alpha reference (71.w).
+// Every other row stays random.
+void PassDefaults(const sd4::ShaderPass& pass, f32* banks) {
+    f32* common = banks + size_t(1) * (kCbBytes / 4);
+    for (size_t i = 0; i < pass.scalars.size() && 40 + i < 36 * 4; ++i)
+        common[40 + i] = pass.scalars[i].defaultValue.x;
+    for (size_t j = 0; j < pass.vectors.size() && 36 + j < 70; ++j) {
+        const auto& v = pass.vectors[j].defaultValue;
+        Put(banks, 1, u32(36 + j), v.x, v.y, v.z, v.w);
+    }
+    common[70 * 4 + 3] = 1.f;
+    common[71 * 4 + 3] = pass.state.alphaTest ? f32(pass.state.alphaRef) / 255.f : 0.f;
+}
+
 // One lane of an attribute, by its semantic: the same for every program that
 // declares it, whatever register it sits in.
 u32 AttributeWord(Rng& r, const std::string& name, u32 type) {
@@ -580,9 +597,10 @@ struct Inputs {
     std::vector<ComPtr<ID3D12Resource>> keep;
 
     // @p decls: every program the inputs feed; @p samplerIds: the engine samplers by s-register;
-    // @p shader: the game shader, whose frame rows take their roles.
+    // @p shader: the game shader, whose frame rows take their roles; @p defaults: a pass
+    // whose default material rows replace the random ones (PassDefaults).
     bool Make(Warp& w, u64 s, const std::vector<const Decl*>& decls, const std::vector<i32>& samplerIds,
-              const std::string& shader) {
+              const std::string& shader, const sd4::ShaderPass* defaults = nullptr) {
         seed = s;
         keep.clear();
         Rng r(Mix(seed, "banks"));
@@ -593,6 +611,8 @@ struct Inputs {
             f[i] = r.Value();
         FrameRoles(shader, f, seed);
         TreeWindRoles(shader, f, seed);
+        if (defaults)
+            PassDefaults(*defaults, f);
         banks->Unmap(0, nullptr);
         for (u32 b = 0; b < kCbs; ++b) {
             D3D12_CONSTANT_BUFFER_VIEW_DESC cd{banks->GetGPUVirtualAddress() + u64(b) * kCbBytes, kCbBytes};
@@ -1366,13 +1386,14 @@ void Spread(const Run& r, Check& c) {
     c.nanShare = floats ? double(nans) / double(floats) : 0.0;
 }
 
-// @p stage: 0 vertex, 1 pixel, 2 compute; @p shader: the game shader, for the frame's rows.
+// @p stage: 0 vertex, 1 pixel, 2 compute; @p shader: the game shader, for the frame's rows;
+// @p defaults: the pass whose default material rows the inputs take (PassDefaults).
 Check Against(Warp& w, std::span<const u8> a, std::span<const u8> b, u32 stage, const std::vector<i32>& samplerIds,
-              u64 seed, const std::string& shader = {}) {
+              u64 seed, const std::string& shader = {}, const sd4::ShaderPass* defaults = nullptr) {
     Check c;
     const Decl da = DeclOf(a), db = DeclOf(b);
     Inputs in;
-    if (!in.Make(w, seed, {&da, &db}, samplerIds, shader)) {
+    if (!in.Make(w, seed, {&da, &db}, samplerIds, shader, defaults)) {
         c.why = "the inputs could not be made";
         return c;
     }
@@ -1409,6 +1430,7 @@ struct GameProgram {
     std::shared_ptr<const whiteout::sno::SnoFile> file;
     std::span<const u8> bytes;
     std::vector<i32> samplers;
+    sd4::ShaderPass pass;
 };
 
 std::optional<GameProgram> Fetch(const sd4::Game& game, const std::string& shader, u32 perm, u32 stage,
@@ -1423,6 +1445,7 @@ std::optional<GameProgram> Fetch(const sd4::Game& game, const std::string& shade
         return std::nullopt;
     g.bytes = sd4::shaderProgram(*g.file, pass, perm, stage);
     g.samplers = sh->passes[pass].perms[perm].programs[stage].samplers;
+    g.pass = sh->passes[pass];
     return g;
 }
 
@@ -1666,7 +1689,11 @@ TEST_CASE("Every slot's game program on the retail check", "[.d4-retail-all]") {
 
 // Each slot's own program, compiled into WDX_D4_SLOT_DIR/<bundle>/slot_<n>.dxil,
 // against its game program: the same declarations, and the same outputs and
-// discards over four seeds. WDX_D4_SLOT_ONLY=<n>[,<n>...] narrows it to those slots.
+// discards over four seeds, and two more at the pass's default material rows for a slot
+// the four barely reach (two more again with its "Override ..." scalars at 1, when the
+// defaults keep none), and three with its switches at 0, 1 and 2 (one at its defaults
+// when it has none); a difference there names the switch or default behind it.
+// WDX_D4_SLOT_ONLY=<n>[,<n>...] narrows it to those slots.
 TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
     const char* dir = std::getenv("WDX_D4_SLOT_DIR");
     if (!dir)
@@ -1730,9 +1757,117 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                         c.quads.Text() + "\n";
             }
         }
+        // Barely reached: two more seeds at the pass's default material rows.
+        std::string rest;
+        if (same && ((s.stage == 1 && kept < 0.05) || nan > 0.2)) {
+            double restKept = 0.0, restNan = 0.0;
+            for (u64 seed = 5; seed <= 6; ++seed) {
+                const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &g->pass);
+                if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
+                    same = false;
+                    text += "seed " + std::to_string(seed) + " (the pass's defaults): " +
+                            (c.ran ? "points " + c.points.Text() + "\n    quads " + c.quads.Text() : c.why) + "\n";
+                }
+                restKept += c.keptShare / 2.0;
+                restNan += c.nanShare / 2.0;
+            }
+            char buf[96];
+            std::snprintf(buf, sizeof buf, "; at the pass's defaults %.0f%% kept, %.0f%% NaN", 100.0 * restKept,
+                          100.0 * restNan);
+            rest = buf;
+            // Still none: its "Override ..." switches on, as the druid's form sets its own.
+            sd4::ShaderPass on = g->pass;
+            bool any = false;
+            for (auto& v : on.scalars)
+                if (v.name.starts_with("Override ")) {
+                    v.defaultValue.x = 1.f;
+                    any = true;
+                }
+            if (s.stage == 1 && restKept < 0.05 && any) {
+                double onKept = 0.0;
+                for (u64 seed = 7; seed <= 8; ++seed) {
+                    const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &on);
+                    if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
+                        same = false;
+                        text += "seed " + std::to_string(seed) + " (its overrides on): " +
+                                (c.ran ? "points " + c.points.Text() + "\n    quads " + c.quads.Text() : c.why) +
+                                "\n";
+                    }
+                    onKept += c.keptShare / 2.0;
+                }
+                std::snprintf(buf, sizeof buf, "; with its overrides on %.0f%% kept", 100.0 * onKept);
+                rest += buf;
+            }
+        }
+        // The switches: random rows never hold exactly 0, 1 or 2, so a branch on
+        // `mat(X) == 1.0` runs one side only. Every scalar whose default is 0..3
+        // takes each value in turn, the rest at their defaults. A pass with no
+        // switch runs once at its defaults.
+        if (same) {
+            double swKept = 0.0;
+            int runs = 0;
+            bool switches = false;
+            for (u32 v = 0; v <= 2; ++v) {
+                sd4::ShaderPass sw = g->pass;
+                bool any = false;
+                for (auto& x : sw.scalars) {
+                    const f32 d = x.defaultValue.x;
+                    if (d >= 0.f && d <= 3.f && d == std::floor(d)) {
+                        x.defaultValue.x = f32(v);
+                        any = true;
+                    }
+                }
+                switches = any;
+                const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, 9 + v, s.shader, &sw);
+                if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
+                    same = false;
+                    text += (any ? "switches at " + std::to_string(v) : std::string("at its defaults")) + ": " +
+                            (c.ran ? "points " + c.points.Text() + "\n    quads " + c.quads.Text() : c.why) + "\n";
+                    // Which switch: each one at v alone, unless the defaults differ on this seed too.
+                    const Check base = Against(w, g->bytes, ours, s.stage, g->samplers, 9 + v, s.shader, &g->pass);
+                    const bool baseSame = base.ran && base.points.Exact() && base.quads.Exact();
+                    if (!baseSame) {
+                        // Then which default: each scalar moved off its own alone.
+                        std::string off;
+                        for (size_t k = 0; base.ran && k < g->pass.scalars.size(); ++k) {
+                            sd4::ShaderPass one = g->pass;
+                            one.scalars[k].defaultValue.x += 0.375f;
+                            const Check o = Against(w, g->bytes, ours, s.stage, g->samplers, 9 + v, s.shader, &one);
+                            if (o.ran && o.points.Exact() && o.quads.Exact())
+                                off += (off.empty() ? "" : ", ") + one.scalars[k].name;
+                        }
+                        text += "    at its defaults on this seed too; the same off its default: " +
+                                (off.empty() ? std::string("none") : off) + "\n";
+                    }
+                    std::string alone;
+                    for (size_t k = 0; baseSame && c.ran && k < sw.scalars.size(); ++k) {
+                        const f32 d = g->pass.scalars[k].defaultValue.x;
+                        if (d < 0.f || d > 3.f || d != std::floor(d) || d == f32(v))
+                            continue;
+                        sd4::ShaderPass one = g->pass;
+                        one.scalars[k].defaultValue.x = f32(v);
+                        const Check o = Against(w, g->bytes, ours, s.stage, g->samplers, 9 + v, s.shader, &one);
+                        if (o.ran && (!o.points.Exact() || !o.quads.Exact()))
+                            alone += (alone.empty() ? "" : ", ") + one.scalars[k].name;
+                    }
+                    if (baseSame)
+                        text += "    alone: " + (alone.empty() ? std::string("none, they act together") : alone) + "\n";
+                }
+                swKept += c.keptShare;
+                ++runs;
+                if (!any)
+                    break;
+            }
+            if (runs) {
+                char buf[64];
+                std::snprintf(buf, sizeof buf, "; %s %.0f%% kept", switches ? "switches" : "at its defaults",
+                              100.0 * swKept / runs);
+                rest += buf;
+            }
+        }
         exact += same;
-        std::printf("%-10s slot %4d %-56s perm %2u: %s (%.0f%% kept, %.0f%% NaN)\n%s%s%s", s.bundle.c_str(), n,
-                    s.shader.c_str(), s.perm, same ? "exact" : "DIFFERS", 100.0 * kept, 100.0 * nan,
+        std::printf("%-10s slot %4d %-56s perm %2u: %s (%.0f%% kept, %.0f%% NaN%s)\n%s%s%s", s.bundle.c_str(), n,
+                    s.shader.c_str(), s.perm, same ? "exact" : "DIFFERS", 100.0 * kept, 100.0 * nan, rest.c_str(),
                     decl.empty() ? "" : ("  declarations: " + decl + "\n").c_str(), text.c_str(), "");
         INFO(s.bundle << " slot " << n << " " << s.shader << ": " << decl << "\n" << text);
         CHECK(same);

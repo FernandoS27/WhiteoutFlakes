@@ -5467,6 +5467,9 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
                                                   .exposure = FrameDisplayCurve().exposure,
                                                   .anisotropy = rs_.Settings().TextureAnisotropy(),
                                                   .time = rs_.Scene().GetAnimationTime() * 0.001f};
+    const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+    frame.sunDir = rig.sunDir;
+    frame.sunColor = rig.sunColor;
     if (!d4->Game().Begin(frame))
         return false;
     render_detail::M2SortCamera m2Camera;

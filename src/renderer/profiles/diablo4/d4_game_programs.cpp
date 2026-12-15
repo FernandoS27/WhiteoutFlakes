@@ -8,6 +8,7 @@
 #include <whiteout/sno/sno_reader.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
@@ -15,6 +16,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 namespace {
 
 constexpr i32 kSlotBlueNoise = 40;
+constexpr i32 kSlotNoise = 97;
 constexpr i32 kSlotFroxelFog = 134;
 constexpr i32 kSlotPigment = 144;
 constexpr i32 kSlotExposure = 151;
@@ -136,6 +138,41 @@ const char* D4EngineFallback(i32 slot) {
     }
 }
 
+std::vector<u8> D4NoiseTexels() {
+    constexpr i32 kSize = 256;
+    // Noise2D_InitTable_q's multiply-with-carry, row-major in [0, 1); the
+    // game's x is the milliseconds since boot, its carry 666.
+    std::vector<f32> table(kSize * kSize);
+    u32 x = 1, c = 666;
+    for (f32& t : table) {
+        const u64 next = 1791398085ull * x + c;
+        x = static_cast<u32>(next);
+        c = static_cast<u32>(next >> 32);
+        t = static_cast<f32>(x * 0x1p-32);
+    }
+    const auto at = [&](i32 row, i32 col) { return table[(row & (kSize - 1)) * kSize + (col & (kSize - 1))]; };
+    // Noise2D_Bilinear_q, mirrored about 0.
+    const auto noise = [&](f32 px, f32 py) {
+        const f32 ax = std::fabs(px), ay = std::fabs(py);
+        const i32 x0 = static_cast<i32>(ax), y0 = static_cast<i32>(ay);
+        const f32 fx = ax - static_cast<f32>(x0), fy = ay - static_cast<f32>(y0);
+        return fy * fx * at(y0, x0) + (1.0f - fy) * fx * at(y0 - 1, x0) + fy * (1.0f - fx) * at(y0, x0 - 1) +
+               (1.0f - fy) * (1.0f - fx) * at(y0 - 1, x0 - 1);
+    };
+    std::vector<u8> out(size_t(kSize) * kSize * 4);
+    for (i32 r = 0; r < kSize; ++r) {
+        for (i32 i = 0; i < kSize; ++i) {
+            u8* texel = &out[(size_t(r) * kSize + i) * 4];
+            const f32 fi = static_cast<f32>(i), fr = static_cast<f32>(r);
+            texel[0] = static_cast<u8>(255.0f * noise(fi - 0.5f, fr - 0.5f));
+            texel[1] = static_cast<u8>(255.0f * noise(fi - 0.5f, fr + 0.5f));
+            texel[2] = static_cast<u8>(255.0f * noise(fi + 0.5f, fr - 0.5f));
+            texel[3] = static_cast<u8>(255.0f * noise(fi + 0.5f, fr + 0.5f));
+        }
+    }
+    return out;
+}
+
 D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Material& material,
                                const sno::d4::ShaderPass& pass, i32 slot) {
     using Kind = D4GameTexture::Kind;
@@ -149,9 +186,13 @@ D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Materia
         return {Kind::Pigment};
     if (const i32 id = sno::d4::textureFor(material, pass, slot); id >= 0)
         return {Kind::Sno, id};
+    if (slot == kSlotNoise)
+        return {Kind::Noise};
     if (const char* name = D4EngineFallback(slot))
         if (const sno::TocEntry* e = game.find(sno::SnoGroup::Texture, name))
             return {Kind::Sno, e->snoId};
+    // Material_BindFallbackTexture_q (0x140E55A40) binds nothing for the rest
+    // (87, 98-100, 105, 149, 150, 240): they read zero.
     return {};
 }
 
@@ -277,6 +318,7 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
                                  [](const D4GameInput& in) { return in.stream == D4GameStream::Instance; });
     out->targets = D4GameTargetCount(out->ps);
     out->rows = BuildD4GameMaterialRows(material, pass, *perm, boundsMin, boundsMax);
+    FillD4GameActorData(out->rows.actor, game, pass);
     for (const i32 slot : perm->programs[1].slots)
         out->textures.push_back(D4GameTextureFor(game, material, pass, slot));
     out->samplers = perm->programs[1].samplers;

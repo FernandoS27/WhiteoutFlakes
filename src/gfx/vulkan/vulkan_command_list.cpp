@@ -988,7 +988,7 @@ static u32 BindingForStage(ShaderStage stage, u32 slot) {
     return slot + (stage == ShaderStage::Pixel ? kStageBindingShift : 0);
 }
 
-// A texture's place in pendingSRVs_: its binding, but PS t16..t27 after the
+// A texture's place in pendingSRVs_: its binding, but PS t16..t31 after the
 // rest, since their bindings start at kPsHighSrvBase.
 static u32 SrvIndexFor(ShaderStage stage, u32 slot) {
     if (stage == ShaderStage::Pixel && slot >= kStageBindingShift)
@@ -998,9 +998,9 @@ static u32 SrvIndexFor(ShaderStage stage, u32 slot) {
     return BindingForStage(stage, slot);
 }
 static u32 SrvBindingOf(u32 index) {
-    return index < kSrvBindingCount ? index : kPsHighSrvBase + (index - kSrvBindingCount);
+    return index < kSrvBindingCount ? index : PsHighSrvBinding(index - kSrvBindingCount);
 }
-static_assert(kSrvImageCount == 44 && kSamplerBindingCount == 36 && kCbBindingCount == 32,
+static_assert(kSrvImageCount == 48 && kSamplerBindingCount == 36 && kCbBindingCount == 32,
               "resize VulkanCommandList's pending arrays");
 
 void VulkanCommandList::BindConstantBuffer(ShaderStage stage, u32 slot, BufferHandle handle) {

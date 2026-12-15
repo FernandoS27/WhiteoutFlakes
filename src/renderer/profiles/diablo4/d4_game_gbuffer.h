@@ -68,6 +68,9 @@ public:
         u32 anisotropy = 1;
         /// The scene's clock in seconds, which the game's animations run on.
         f32 time = 0.0f;
+        /// The lights pass's sun: toward it in world space, and its colour.
+        Vector3f sunDir{0.0f, 0.0f, 0.0f};
+        Vector3f sunColor{0.0f, 0.0f, 0.0f};
     };
     /// One surface's draw, its textures resolved.
     struct Surface {
@@ -245,6 +248,7 @@ private:
     gfx::BufferHandle cbCommon_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbAppearance_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbActor_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbOther_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbBones_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbMatTex_ = gfx::BufferHandle::Invalid;
     /// Every palette entry the identity, for what draws unskinned.
@@ -261,6 +265,7 @@ private:
     f32 exposureValue_ = -1.0f;
     gfx::TextureHandle blueNoise_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle pigment_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle noise_ = gfx::TextureHandle::Invalid;
     /// What a texture register with nothing shipped reads: zero.
     gfx::TextureHandle zero_ = gfx::TextureHandle::Invalid;
     std::map<std::tuple<i32, u32, bool>, Pipeline> pipelines_;

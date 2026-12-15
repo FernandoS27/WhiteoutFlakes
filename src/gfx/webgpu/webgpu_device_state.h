@@ -99,6 +99,9 @@ struct WebGPUDeviceState {
     // BCn → RGBA8 decompression on adapters that can't sample BC directly.
     bool hasBlockCompression = false;
 
+    // The inter-stage variables the device was granted (the spec's floor is 16).
+    u32 maxInterStageVariables = 16;
+
     // Float32Filterable enabled: R32F / RG32F / RGBA32F satisfy Float
     // (filterable) texture entries, not only UnfilterableFloat.
     bool float32Filterable = false;

@@ -64,6 +64,7 @@ struct D4GameTexture {
         BlueNoise, ///< slot 40
         Volume,    ///< slot 134: the froxel fog, a 3D texture
         Pigment,   ///< slot 144: the terrain's pigment map, which a viewer has none of
+        Noise,     ///< slot 97 with none named: the engine's noise (D4NoiseTexels)
     };
     Kind kind = Kind::None;
     i32 sno = -1;
@@ -73,6 +74,13 @@ struct D4GameTexture {
 ///        shader names one (sub_140E55A40's switch; the names sub_1415812A0
 ///        registers); null for none.
 const char* D4EngineFallback(i32 slot);
+
+/// @brief The engine's "PerlinNoise" (SubObjectGfx+120), 256 x 256 RGBA8,
+///        row-major: Noise2D_Bilinear_q's value noise at the four half-texel
+///        corners of each texel, the 2 x 2 means of a table of white noise.
+///        The game seeds that table with the time, so any seed is its own:
+///        this one is fixed.
+std::vector<u8> D4NoiseTexels();
 
 /// @brief What texture slot @p slot reads for @p material under @p pass.
 D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Material& material,

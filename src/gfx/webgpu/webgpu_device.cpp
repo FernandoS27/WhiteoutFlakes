@@ -72,6 +72,10 @@ bool WebGPUDevice::SupportsBlockCompression() const {
     return state_->hasBlockCompression;
 }
 
+u32 WebGPUDevice::MaxInterStageVariables() const {
+    return state_->maxInterStageVariables;
+}
+
 IGFXCommandList* WebGPUDevice::GetImmediateContext() {
     return immediate_.get();
 }

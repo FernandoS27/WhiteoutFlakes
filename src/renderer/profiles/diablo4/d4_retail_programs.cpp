@@ -132,6 +132,10 @@ D4RetailMiss D4RetailPrograms::Find(u64 vsProgram, u64 psProgram, Pair& out) {
     const u8 backend = BackendBit();
     if ((kD4RetailSlots[ps->slot].backends & backend) == 0 || (kD4RetailSlots[vs->slot].backends & backend) == 0)
         return D4RetailMiss::Backend;
+    if (backend == kD4RetailBackendWebGPU &&
+        ((kD4RetailSlots[ps->slot].flags | kD4RetailSlots[vs->slot].flags) & kD4RetailWideInterStage) &&
+        device_()->MaxInterStageVariables() < kD4RetailWideLocations)
+        return D4RetailMiss::Backend;
     out.vsShader = Shader(vs->slot);
     out.psShader = Shader(ps->slot);
     if (out.vsShader == gfx::ShaderHandle::Invalid || out.psShader == gfx::ShaderHandle::Invalid)

@@ -316,6 +316,13 @@ public:
     virtual bool SupportsBlockCompression() const {
         return true;
     }
+
+    /// @brief The user locations a vertex program may pass to a pixel program.
+    ///        The desktop APIs give 32 registers, one of them the position;
+    ///        WebGPU reports what its adapter granted (16 guaranteed).
+    virtual u32 MaxInterStageVariables() const {
+        return 31;
+    }
 };
 
 // `enableValidation` turns on the API's debug / validation machinery:

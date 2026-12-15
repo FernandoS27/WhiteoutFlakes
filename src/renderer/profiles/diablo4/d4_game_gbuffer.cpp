@@ -29,7 +29,7 @@ namespace {
 constexpr u32 kCbRingSlots = 2048;
 
 // The registers the programs read their rows at (§2).
-constexpr u32 kRegStatic = 0, kRegCommon = 1, kRegAppearance = 2, kRegActor = 3, kRegBones = 5,
+constexpr u32 kRegStatic = 0, kRegCommon = 1, kRegAppearance = 2, kRegActor = 3, kRegOther = 4, kRegBones = 5,
               kRegPrevBones = 6, kRegMatTex = 8;
 
 // The adapter's baked record, which ElementOf's offsets read.
@@ -221,6 +221,7 @@ bool D4GameGBuffer::Init() {
     cbCommon_ = RingCb(*dev, sizeof(D4CbCommon));
     cbAppearance_ = RingCb(*dev, sizeof(D4CbAppearance));
     cbActor_ = RingCb(*dev, sizeof(D4CbActor));
+    cbOther_ = RingCb(*dev, sizeof(D4CbOther));
     cbBones_ = RingCb(*dev, kD4CbBonesRows * sizeof(Vector4f));
     cbMatTex_ = RingCb(*dev, sizeof(D4CbMatTex));
     std::vector<bls::ShaderBone> identity(kD4PaletteBones);
@@ -242,6 +243,12 @@ bool D4GameGBuffer::Init() {
         td.format = gfx::Format::R32G32B32A32_FLOAT;
         const f32 texel[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         pigment_ = dev->CreateTexture(td, texel);
+    }
+    {
+        gfx::TextureDesc td{};
+        td.width = td.height = 256;
+        td.format = gfx::Format::R8G8B8A8_UNORM;
+        noise_ = dev->CreateTexture(td, D4NoiseTexels().data());
     }
     if (module_->Available()) {
         cbDraw_ = RingCb(*dev, sizeof(D4ModuleDrawCb));
@@ -319,14 +326,14 @@ void D4GameGBuffer::ReleaseGpu() {
     for (auto& [format, pso] : viewPsos_)
         dev->Destroy(pso);
     viewPsos_.clear();
-    for (gfx::BufferHandle* b : {&cbStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbBones_, &cbMatTex_,
+    for (gfx::BufferHandle* b : {&cbStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbOther_, &cbBones_, &cbMatTex_,
                                  &identityBones_, &rigidBones_, &viewCb_, &cbDraw_, &cbPose_, &identityPose_,
                                  &rigidStream_}) {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
     rigidVertices_ = 0;
-    for (gfx::TextureHandle* t : {&exposure_, &blueNoise_, &pigment_, &zero_}) {
+    for (gfx::TextureHandle* t : {&exposure_, &blueNoise_, &pigment_, &noise_, &zero_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
@@ -352,7 +359,9 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
     // A still camera: the previous view is this one, so RT0 holds only the
     // vertex animations' motion.
     D4CbStatic statics{};
-    FillD4GameStatic(statics, {frame.view, frame.projection, frame.view, frame.projection});
+    FillD4GameStatic(statics, {frame.view, frame.projection, frame.view, frame.projection,
+                               static_cast<f32>(frame.width), static_cast<f32>(frame.height), frame.sunDir,
+                               frame.sunColor});
     // [inferred] CBStatic 1: the clock and its step since the last frame.
     statics[1] = {frame.time, lastTime_ >= 0.0f ? std::max(frame.time - lastTime_, 0.0f) : 0.0f, 0.0f, 0.0f};
     lastTime_ = frame.time;
@@ -715,10 +724,12 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     FillD4GameObject(common, s.world, s.world, {frame_.view, frame_.projection, frame_.view, frame_.projection});
     D4CbAppearance appearance = m.rows.appearance;
     appearance[5].x = frame_.time;
-    D4CbActor actor{};
+    D4CbActor actor = m.rows.actor;
     FillD4GameActor(actor, *s.look);
+    D4CbOther other{};
+    FillD4GameOther(other, frame_.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
-        !Write(*dev, cbActor_, actor) || !Write(*dev, cbMatTex_, m.rows.matTex))
+        !Write(*dev, cbActor_, actor) || !Write(*dev, cbOther_, other) || !Write(*dev, cbMatTex_, m.rows.matTex))
         return false;
 
     auto* cmd = dev->GetImmediateContext();
@@ -729,6 +740,7 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     native->SetConstants(kRegCommon, cbCommon_);
     native->SetConstants(kRegAppearance, cbAppearance_);
     native->SetConstants(kRegActor, cbActor_);
+    native->SetConstants(kRegOther, cbOther_);
     native->SetConstants(kRegMatTex, cbMatTex_);
     for (u32 t = 0; t < gfx::NativeDxilLimits::kTextures; ++t) {
         gfx::TextureHandle h = t < s.textures.size() ? s.textures[t] : gfx::TextureHandle::Invalid;
@@ -738,6 +750,8 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
             h = blueNoise_;
         else if (t < m.textures.size() && m.textures[t].kind == D4GameTexture::Kind::Pigment)
             h = pigment_;
+        else if (t < m.textures.size() && m.textures[t].kind == D4GameTexture::Kind::Noise)
+            h = noise_;
         native->SetTexture(t, h);
     }
     for (usize k = 0; k < m.samplers.size() && k < gfx::NativeDxilLimits::kSamplers; ++k)
@@ -819,22 +833,20 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     draw.common = m.rows.common;
     FillD4GameObject(draw.common, s.world, s.world, {frame_.view, frame_.projection, frame_.view, frame_.projection});
     draw.appearance = m.rows.appearance;
-    // [inferred] CBAppearance 5.x, the actor's age: a viewer's actors live as long as its scene.
+    // CBAppearance 5.x, the time since the look was applied
+    // (AppearanceInstance_InitLook_q): a viewer's actors take theirs as its scene starts.
     draw.appearance[5].x = frame_.time;
+    draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look);
+    FillD4GameOther(draw.other, frame_.view, frame_.time);
     draw.matTex = m.rows.matTex;
     if (tree) {
         FillTreeInstance(draw.instance, s.world);
-        // [my call] The pigment map's projection (gOther 66, 67, 69) onto the
-        // empty tile's one texel at depth 1: zero rows divide 0 by 0 in its lookup.
+        // [my call] The pigment map's projection (gOther 66, 67, 69), as the
+        // force-sim map's (FillD4GameOther).
         draw.other[66] = {0.0f, 0.0f, 0.0f, 0.5f};
         draw.other[67] = {0.0f, 0.0f, 0.0f, 0.5f};
         draw.other[69] = {0.0f, 0.0f, 0.0f, 1.0f};
-        // [my call] The same for the force-sim map's (gOther 46-49), which a viewer
-        // binds as zero: no push.
-        draw.other[46] = {0.0f, 0.0f, 0.0f, 0.5f};
-        draw.other[47] = {0.0f, 0.0f, 0.0f, 0.5f};
-        draw.other[49] = {0.0f, 0.0f, 0.0f, 1.0f};
         const D4TreeWind& wind = winds_->Step(s.tree->wind, frame_.time);
         const std::array<Vector4f, 27> rows = wind.Constants();
         if (wind.Version() == 8)
@@ -866,6 +878,8 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
                 h = blueNoise_;
             else if (t < kinds.size() && kinds[t].kind == D4GameTexture::Kind::Pigment)
                 h = pigment_;
+            else if (t < kinds.size() && kinds[t].kind == D4GameTexture::Kind::Noise)
+                h = noise_;
             cmd->BindShaderResource(stage, t, h != gfx::TextureHandle::Invalid ? h : zero_);
         }
         for (u32 k = 0; k < 8; ++k)
