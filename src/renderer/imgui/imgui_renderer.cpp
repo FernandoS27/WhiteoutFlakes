@@ -312,6 +312,20 @@ ImGuiRenderer::~ImGuiRenderer() {
         ImGui::GetIO().Fonts->SetTexID(ImTextureID_Invalid);
 }
 
+void ImGuiRenderer::InvalidateFontAtlas() {
+    if (!impl_ || !impl_->device || !ImGui::GetCurrentContext())
+        return;
+    if (impl_->fontAtlas != gfx::TextureHandle::Invalid) {
+        // The frames in flight still sample it.
+        impl_->device->WaitIdle();
+        impl_->device->Destroy(impl_->fontAtlas);
+        impl_->fontAtlas = gfx::TextureHandle::Invalid;
+    }
+    impl_->fontReady = BuildFontAtlas(*impl_);
+    if (!impl_->fontReady)
+        std::fprintf(stderr, "[imgui] font atlas rebuild FAILED\n");
+}
+
 bool ImGuiRenderer::IsReady() const {
     return impl_ && impl_->gpuReady && impl_->pso != gfx::PipelineHandle::Invalid;
 }

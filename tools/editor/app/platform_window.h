@@ -108,6 +108,9 @@ public:
 
 private:
     void InitImGui(std::optional<f32> dpiScale);
+    /// Bake the atlas again when the language shown has letters it left out: a
+    /// pack written since it was baked. Between frames, before NewFrame.
+    void KeepFontsCurrent();
     void OnFramebufferResize(i32 w, i32 h);
     void RedrawFromCallback();
 
@@ -143,6 +146,11 @@ private:
     /// its imgui.ini.
     enum class Layout : u8 { NotKept, Unread, Unfitted, Kept };
     Layout layout_ = Layout::NotKept;
+    /// The Localizer's generation KeepFontsCurrent last looked at.
+    u32 fontGeneration_ = 0;
+    /// Letters a font has that a rebuild still left out, being outside the
+    /// ranges that font is baked over: never rebuilt for again. Sorted.
+    std::vector<u32> unbaked_;
 };
 
 } // namespace whiteout::flakes

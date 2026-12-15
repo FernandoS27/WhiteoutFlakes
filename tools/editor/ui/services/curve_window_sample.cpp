@@ -141,7 +141,7 @@ void CurveWindow::Sample(const edit::EditSession& session, Shown& shown, f64 t0,
     const wem::AnimChannel* channel =
         shown.row.channel != edit::kNoChannel ? document.models[model].animChannels.find(shown.row.channel) : nullptr;
     const u32 channelId = channel ? channel->id : ~0u;
-    const int language = static_cast<int>(i18n::Localizer::instance().current());
+    const u32 language = i18n::Localizer::instance().generation();
     // The cache (§4.3): a write, another animation, a zoom or a pan resamples.
     if (shown.generation == session.Generation() && shown.clip == clipIndex && shown.channel == channelId &&
         shown.t0 == t0 && shown.t1 == t1 && shown.width == width && shown.language == language)

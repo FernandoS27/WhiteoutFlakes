@@ -495,7 +495,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     // The rows change with the document, the view's selection (followed), the
     // drawn profile and the timeline's animation; not every frame.
     const std::vector<u32>& nodes = session.Selection().Nodes();
-    const int language = static_cast<int>(i18n::Localizer::instance().current());
+    const u32 language = i18n::Localizer::instance().generation();
     const bool stale = builtGeneration_ != session.Generation() || builtFollow_ != follow_ ||
                        builtFlat_ != flat_ || builtLanguage_ != language || builtProfile_ != session.Profile() ||
                        builtClip_ != session.Timeline().clip || (follow_ && builtPicked_ != nodes) ||

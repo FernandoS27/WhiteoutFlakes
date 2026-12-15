@@ -99,13 +99,6 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     bool forceHdPolicy = app.Loader().ForceHd();
     std::string languageCode;
     LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode, ViewKeys::Callers);
-    // A file that names no language: the system's, where there is a catalog
-    // for it (WELCOME_WIZARD_DESIGN.md §4.1). A scripted run stays in English,
-    // so a shot does not depend on the machine's locale.
-    const i18n::Language language =
-        !languageCode.empty() ? i18n::languageFromCode(languageCode)
-        : interactive         ? i18n::languageFromLocale(platform::SystemLanguageCode())
-                              : i18n::Language::English;
     {
         // What each workspace's view shows, which the app tells the renderer
         // every frame (ViewerApp::ApplyViewport).
@@ -117,8 +110,14 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     app.Loader().SetForceHd(forceHdPolicy);
     hotkeys::Load(SettingsIniPath());
 
-    // The `<code>.ini` catalogs in `lang/` next to the exe; English otherwise.
-    i18n::Localizer::instance().load(io::PathToUtf8(AssetDir() / "lang"), language);
+    // The `<code>.ini` catalogs in `lang/` next to the exe, and the user's packs.
+    // A file that names no language: the system's, where there is a catalog
+    // for it (WELCOME_WIZARD_DESIGN.md §4.1). A scripted run stays in English,
+    // so a shot does not depend on the machine's locale.
+    i18n::Localizer& localizer = i18n::Localizer::instance();
+    localizer.load(io::PathToUtf8(AssetDir() / "lang"), io::PathToUtf8(LanguagesDir()), languageCode);
+    if (languageCode.empty() && interactive)
+        localizer.setLanguage(i18n::languageFromLocale(platform::SystemLanguageCode(), localizer.languages()));
 
     // Settings > IO, per game: the profile the panel was left on is loaded now.
     // Through the app so the product is recorded as configured — switching onto
@@ -509,6 +508,9 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     const bool uiShot = mode == RunMode::UiShot;
     if (uiShot)
         app.SetDpiScaleOverride(options.uiShot.scale);
+    // Before Open: the atlas bakes the glyphs of the packs found there.
+    if (!options.languagesDir.empty())
+        SetLanguagesDirOverride(options.languagesDir);
     const i32 width = uiShot ? options.uiShot.width : ui::kDefaultWindowWidth;
     const i32 height = uiShot ? options.uiShot.height : ui::kDefaultWindowHeight;
     if (!app.Open(width, height, backend, /*visible=*/NeedsWindow(mode))) {

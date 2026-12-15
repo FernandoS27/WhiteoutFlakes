@@ -11,6 +11,7 @@
 #include "edit/edit_session.h"
 #include "edit/tvanim.h"
 #include "export/model_export_service.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -20,6 +21,7 @@
 #include "ui/hotkeys.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
+#include "ui/language_packs.h"
 #include "ui/mouse_window.h"
 #include "ui/open_dialog.h"
 #include "ui/services/animation_manager.h"
@@ -33,6 +35,8 @@
 
 #include <imgui.h>
 
+#include <cstdio>
+
 namespace whiteout::flakes {
 
 namespace {
@@ -45,11 +49,11 @@ constexpr const char* kDiscordInvite = "https://discord.gg/4cvEDPMGn3";
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
                  HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-                 AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome)
+                 AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, LanguagePacks& languagePacks)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
       mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about), update_(update),
-      welcome_(welcome) {}
+      welcome_(welcome), languagePacks_(languagePacks) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -108,17 +112,45 @@ void MenuBar::BuildStrip() {
         ImGui::EndMenu();
     }
 
-    // Endonyms in their own script, not translated; the bundled Noto fonts
-    // cover every entry. Switching swaps the in-memory catalog, so the whole
-    // UI re-localises next frame.
+    // Each language by its own `language.name`, in its own script, not
+    // translated: the atlas bakes every catalog's glyphs. Switching swaps the
+    // in-memory catalog, so the whole UI re-localises next frame.
     if (ImGui::BeginMenu(i18n::tr("menu.language"))) {
-        const i18n::Language cur = i18n::Localizer::instance().current();
-        for (const auto& e : i18n::languages()) {
-            if (ImGui::MenuItem(e.endonym, nullptr, e.lang == cur)) {
-                i18n::Localizer::instance().setLanguage(e.lang);
+        const std::string current = i18n::Localizer::instance().current();
+        for (const i18n::LanguageEntry& e : i18n::languages()) {
+            // By code: two packs may give themselves one name.
+            ImGui::PushID(e.code.c_str());
+            // A pack's row says how much of it is translated (D10).
+            char complete[32] = "";
+            if (e.pack)
+                std::snprintf(complete, sizeof(complete), i18n::tr("menu.language.complete"), e.percent());
+            if (ImGui::MenuItem(e.name.c_str(), e.pack ? complete : nullptr, e.code == current)) {
+                i18n::Localizer::instance().setLanguage(e.code);
                 ctx_.MarkSettingsDirty();
             }
+            if (e.dropped > 0 && ImGui::IsItemHovered()) {
+                char dropped[256];
+                std::snprintf(dropped, sizeof(dropped), i18n::tr("menu.language.dropped"), e.dropped);
+                ui::Tooltip(dropped);
+            }
+            ImGui::PopID();
         }
+        ImGui::Separator();
+        using hotkeys::Hotkey;
+        const auto command = [](const char* key, const char* tip, Hotkey hotkey) {
+            const bool chosen = ImGui::MenuItem(i18n::tr(key), hotkeys::Label(hotkey).c_str());
+            if (ImGui::IsItemHovered())
+                ui::Tooltip(i18n::tr(tip));
+            return chosen;
+        };
+        if (command("menu.language.install", "menu.language.install.tip", Hotkey::LanguageInstall))
+            languagePacks_.Install();
+        if (command("menu.language.template", "menu.language.template.tip", Hotkey::LanguageTemplate))
+            languagePacks_.SaveTemplate();
+        if (command("menu.language.folder", "menu.language.folder.tip", Hotkey::LanguageFolder))
+            languagePacks_.OpenFolder();
+        if (command("menu.language.reload", "menu.language.reload.tip", Hotkey::LanguageReload))
+            languagePacks_.Reload();
         ImGui::EndMenu();
     }
 

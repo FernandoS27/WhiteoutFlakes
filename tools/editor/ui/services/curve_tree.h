@@ -186,7 +186,7 @@ private:
     bool builtFlat_ = false;
     u32 builtClip_ = ~0u;
     std::vector<u32> builtPicked_;
-    int builtLanguage_ = -1;
+    u32 builtLanguage_ = ~0u; ///< The Localizer's generation the rows were built in.
     /// Materials are the drawn profile's set: another profile is another set.
     ::whiteout::models::wem::ProfileId builtProfile_ = ::whiteout::models::wem::ProfileId::Count;
     u32 materialNumbering_ = ~0u;

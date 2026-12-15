@@ -378,6 +378,8 @@ struct CliOptions {
     /// whether to start the viewer again after it.
     std::optional<i32> applyUpdate;
     bool relaunch = false;
+    /// `--languages-dir`: where this run reads the language packs (LanguagesDir()).
+    std::filesystem::path languagesDir;
     /// Force the collision-shape overlay on, so a headless capture shows it.
     bool showCollisions = false;
 

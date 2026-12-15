@@ -6,6 +6,8 @@
 
 #include <array>
 #include <string>
+#include <string_view>
+#include <vector>
 
 struct ImVec4;
 
@@ -33,25 +35,47 @@ ImVec4 InterfaceColor(InterfaceTheme theme, int slot);
 // title bar is tinted to it so the window chrome runs into the menu strip.
 std::array<unsigned char, 3> MenuBarBgRgb();
 
+// What a host adds to the bundled fonts' fixed ranges.
+struct FontExtras {
+    // Folders (UTF-8) whose `*.ini` catalogs name the glyphs to bake: the
+    // viewer's `lang/` and its packs folder. Han and Hangul are too many to bake
+    // whole, so the atlas holds the ones a catalog uses.
+    std::vector<std::string> catalogDirs;
+};
+
 // Rebuilds the font atlas at the host's monitor DPI scale and reapplies the
 // scaled style sizes. `fontsDir` (UTF-8) is a directory holding the bundled
-// Noto Sans fonts (NotoSansSC-Medium.ttf + NotoSansKR-Medium.ttf); when they're
-// present the atlas covers every UI language (Latin+accents, Cyrillic, CJK,
-// kana, Hangul), otherwise it falls back to the embedded Latin-only Roboto.
-// The engine ImGui renderer bakes one static atlas, so the CJK ranges are
-// pre-baked here. Call once after ApplyImGuiTheme() — ScaleAllSizes is not
-// idempotent.
-//
-// The atlas bakes exactly the glyphs used by the shipped `lang/*.ini` catalogs
-// (found next to `fontsDir`). `extraGlyphText` (UTF-8) bakes glyphs from text
-// that lives outside the catalogs — e.g. the language-picker endonyms, which
-// are hardcoded and can use characters (like 體 in 繁體中文) no translation does.
+// fonts: Noto Sans SC and KR, then Source Sans 3 and the Noto script fonts
+// (Armenian, Georgian, Thai, Devanagari, Arabic, Hebrew) over whole blocks.
+// When they're present the atlas covers every UI language and the scripts a
+// language pack can be written in; otherwise it falls back to the embedded
+// Latin-only Roboto. The engine ImGui renderer bakes one static atlas, so
+// every range is pre-baked here. Call once after ApplyImGuiTheme() —
+// ScaleAllSizes is not idempotent.
 //
 // `rasterDensity` is framebuffer pixels per display unit, apart from `scale`:
 // 2 on a Retina Mac, whose window is measured in points. Glyphs rasterise that
 // much finer while their metrics stay those of `scale`.
-void ApplyImGuiDpiScale(float scale, const std::string& fontsDir = "",
-                        const std::string& extraGlyphText = "", float rasterDensity = 1.0f);
+void ApplyImGuiDpiScale(float scale, const std::string& fontsDir = "", const FontExtras& extras = {},
+                        float rasterDensity = 1.0f);
+
+// Bakes the fonts again as the last ApplyImGuiDpiScale did, at its scale,
+// density and from its folders, so a catalog written since is baked too; the
+// style is left as it is. Only between frames, when Dear ImGui leaves the atlas
+// unlocked, and the host then packs what else it keeps in the atlas and uploads
+// it anew.
+void RebuildFontAtlas();
+
+// The characters of @p utf8 the atlas left out that one of its fonts has:
+// what RebuildFontAtlas would bake, once a catalog holding them is in a folder
+// it reads. Sorted, each once. Reads the bake and never loads into it.
+std::vector<unsigned> MissingGlyphs(std::string_view utf8);
+
+// The characters of @p utf8 no font of the atlas has, which draw as '?' however
+// it is baked: a script none of the bundled fonts covers. Control and format
+// characters (joiners, direction marks) are left out, as they draw nothing.
+// Sorted, each once.
+std::vector<unsigned> UndrawableGlyphs(std::string_view utf8);
 
 // The scale the last ApplyImGuiDpiScale applied, 1 before it has run. For the
 // pixel constants a host keeps OUTSIDE ImGui's style — a gizmo's radius, a

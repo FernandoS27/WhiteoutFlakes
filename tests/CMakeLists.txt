@@ -174,7 +174,10 @@ target_include_directories(export_recipe_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # The 11 UI catalogs against AGENTS.md's i18n rules: one key set, UTF-8 with
 # no BOM, and per key the printf conversions and ImGui ids English has.
-wdx_add_test(lang_parity_test lang_parity_test.cpp)
+# The rules are the ones the Localizer drops a pack's value by (catalog_rules).
+wdx_add_test(lang_parity_test lang_parity_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
+target_include_directories(lang_parity_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 target_compile_definitions(lang_parity_test PRIVATE
     WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
 # ---- Edit Mode (EDIT_MODE_DESIGN.md §15) ----
@@ -625,6 +628,7 @@ wdx_add_edit_test(extent_edits_test extent_edits_test.cpp)
 # that they call, and the command log (scripts/command-log.py).
 set(WDX_COMMAND_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/command_log.cpp")
 # G-S6 runs `clip_sc2` through the registry, which reaches every command.
 target_sources(sc2_entry_test PRIVATE ${WDX_COMMAND_SOURCES})
@@ -645,20 +649,32 @@ wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/tool_caddy.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp"
                   ${WDX_RIBBON_SOURCES})
 # The command keys: the table, its text in the ini, and where two collide.
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
-# The language a first launch opens in: a system locale onto the catalogs.
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
+# The catalogs and packs the Localizer finds, how it layers and checks them
+# (LANGUAGE_PACKS_DESIGN.md D1-D7), and the language a first launch opens in.
 wdx_add_test(localization_test localization_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
 target_include_directories(localization_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
+target_compile_definitions(localization_test PRIVATE
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang"
+    WDX_TEST_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/lang")
+# Its packs are written in their own scripts.
+if(MSVC)
+    target_compile_options(localization_test PRIVATE /utf-8)
+endif()
 # The mouse's setup: where each button's press and release go, and its ini.
 wdx_add_test(mouse_setup_test mouse_setup_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/mouse_setup.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
 # What each tool asks for, step by step: the click order the node editor set
 # (EDIT_MODE_MODELLING_UX_DESIGN.md §2).
 wdx_add_edit_test(mesh_steps_test mesh_steps_test.cpp)

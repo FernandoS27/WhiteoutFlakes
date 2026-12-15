@@ -164,7 +164,7 @@ private:
         f64 t0 = 0.0;
         f64 t1 = 0.0;
         f32 width = 0.0f;
-        int language = -1;
+        u32 language = ~0u; ///< The Localizer's generation.
     };
     /// A dot or handle handed to the graph, and which key it is.
     struct DotRef {

@@ -13,6 +13,7 @@
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
+#include "ui/language_packs.h"
 #include "ui/menu_bar.h"
 #include "ui/mouse_window.h"
 #include "ui/new_model_dialog.h"
@@ -229,6 +230,8 @@ private:
     UpdateWindow updateWindow_{ctx_};
     /// The first launch's wizard, and Help ▸ Welcome.
     WelcomeWindow welcomeWindow_{ctx_, themesWindow_, settings_, openDialog_};
+    /// The Language menu's pack commands and their prompts.
+    LanguagePacks languagePacks_{ctx_};
     AnimationWindow animationWindow_;
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.

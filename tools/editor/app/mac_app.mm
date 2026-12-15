@@ -162,14 +162,14 @@ void SyncMenu() {
     // listening the menu shows none, so a key it would run can be bound.
     static constexpr usize kRows = std::size(kFileRows) + 1;
     struct Shown {
-        i32 language = -1;
+        u32 language = ~0u; // the Localizer's generation
         bool keys = false;
         std::array<hotkeys::Binding, kRows> bindings{};
         bool operator==(const Shown&) const = default;
     };
     static Shown shown;
     Shown now;
-    now.language = static_cast<i32>(i18n::Localizer::instance().current());
+    now.language = i18n::Localizer::instance().generation();
     now.keys = !hotkeys::Capturing();
     const auto first = [](Hotkey hotkey) {
         const std::span<const hotkeys::Binding> bindings = hotkeys::Bindings(hotkey);

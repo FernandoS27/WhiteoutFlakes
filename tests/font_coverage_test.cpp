@@ -3,7 +3,8 @@
 // device. Every letter of every alphabet a language pack can be written in is
 // in the atlas; the 11 shipped catalogs draw from the fonts they drew from
 // before; and the atlas fits 8192 x 8192, WebGPU's default limit and the
-// smallest among our backends, up to a 300 % display. It also writes
+// smallest among our backends, up to a 300 % display; and a rebuild bakes a
+// catalog written after the first bake (LANGUAGE_PACKS_PLAN.md P3). It also writes
 // font_proof.png beside the test: a line per script after SC's own Latin, at
 // 100 % and 200 %, which is what each merged font's scale is set by
 // (LANGUAGE_PACKS_PLAN.md P1).
@@ -28,6 +29,8 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -55,7 +58,9 @@ std::vector<unsigned> CodePoints(const char8_t* utf8) {
 struct Atlas {
     explicit Atlas(float scale) : ctx(ImGui::CreateContext()) {
         ImGui::SetCurrentContext(ctx);
-        ApplyImGuiDpiScale(scale, WDX_FONTS_DIR);
+        FontExtras extras;
+        extras.catalogDirs = {WDX_LANG_DIR};
+        ApplyImGuiDpiScale(scale, WDX_FONTS_DIR, extras);
         ImFontAtlas* fonts = ImGui::GetIO().Fonts;
         fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
         font = fonts->Fonts[0];
@@ -255,6 +260,57 @@ TEST_CASE("The atlas fits 8192 x 8192 at 100, 200 and 300 percent") {
         INFO(dropped);
         CHECK(dropped.empty());
     }
+}
+
+TEST_CASE("A rebuild bakes the letters of a catalog written since") {
+    const fs::path packs = fs::temp_directory_path() / "wdx_font_rebuild_test";
+    fs::remove_all(packs);
+    fs::create_directories(packs);
+    ImGuiContext* ctx = ImGui::CreateContext();
+    ImGui::SetCurrentContext(ctx);
+    FontExtras extras;
+    extras.catalogDirs = {WDX_LANG_DIR, packs.string()};
+    ApplyImGuiDpiScale(1.0f, WDX_FONTS_DIR, extras);
+    const auto bake = [] {
+        unsigned char* pixels = nullptr;
+        int w = 0, h = 0;
+        ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+        ImFont* font = ImGui::GetIO().Fonts->Fonts[0];
+        return std::pair{font, font->GetFontBaked(font->LegacySize)};
+    };
+    auto [font, baked] = bake();
+
+    // A Han character SC draws that no shipped catalog holds, so the first
+    // bake left it out.
+    unsigned han = 0;
+    for (unsigned c = 0x4E00; c <= 0x9FFF && !han; ++c)
+        if (font->IsGlyphInFont(static_cast<ImWchar>(c)) && !baked->IsGlyphLoaded(static_cast<ImWchar>(c)))
+            han = c;
+    REQUIRE(han != 0);
+    std::printf("rebuild: U+%04X, left out by the first bake\n", han);
+    char utf8[5] = {};
+    ImTextCharToUtf8(utf8, han);
+    // Malayalam, which no bundled font has: never a letter a rebuild could add.
+    const std::string text = std::string(utf8) + reinterpret_cast<const char*>(u8"അ");
+    CHECK(MissingGlyphs(text) == std::vector<unsigned>{han});
+
+    std::ofstream(packs / "xx.ini", std::ios::binary) << "language.name=" << utf8 << "\n";
+    const int sources = font->Sources.Size;
+    RebuildFontAtlas();
+    std::tie(font, baked) = bake();
+    CHECK(baked->IsGlyphLoaded(static_cast<ImWchar>(han)));
+    CHECK(MissingGlyphs(text).empty());
+    // The old fonts went: the same fonts again, not a second set beside them.
+    CHECK(ImGui::GetIO().Fonts->Fonts.Size == 1);
+    CHECK(font->Sources.Size == sources);
+
+    // What Install Language Pack reports: Malayalam and an emoji past ImWchar,
+    // not the Han letter, Polish, a joiner or a direction mark, which draw.
+    const std::string pack = text + reinterpret_cast<const char*>(u8"ł‍‏😀 അ");
+    CHECK(UndrawableGlyphs(pack) == std::vector<unsigned>{0x0D05, 0x1F600});
+
+    ImGui::DestroyContext(ctx);
+    fs::remove_all(packs);
 }
 
 namespace {

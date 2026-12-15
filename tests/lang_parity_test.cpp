@@ -7,17 +7,21 @@
 //    English's order — a value is filled by snprintf, so a dropped `%d` reads a
 //    stray argument and an added one reads past the end;
 //  * an ImGui "##id" suffix is kept verbatim, or the widget changes identity
-//    with the language.
+//    with the language;
+//  * every catalog names itself in `language.name`.
 //
-// Parsed exactly as `Localizer::loadInto` reads a catalog: CR stripped, a line
-// that is empty or starts with '#', ';' or '[' skipped, the key everything
-// before the first '='.
+// The rules are catalog_rules.h's, the ones the Localizer drops a user's pack
+// value by (LANGUAGE_PACKS_DESIGN.md D7), and the files are parsed as it
+// parses them.
+
+#include "catalog_rules.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -26,6 +30,11 @@
 #ifndef WDX_LANG_DIR
 #error "WDX_LANG_DIR must name resources/lang"
 #endif
+
+namespace i18n = whiteout::flakes::i18n;
+using i18n::Conversions;
+using i18n::ImGuiId;
+using i18n::ValidUtf8;
 
 namespace {
 
@@ -48,94 +57,12 @@ Catalog Load(const char* code) {
     all << in.rdbuf();
     catalog.bytes = all.str();
 
-    std::istringstream lines(catalog.bytes);
-    std::string line;
-    while (std::getline(lines, line)) {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[')
-            continue;
-        const auto eq = line.find('=');
-        if (eq == std::string::npos)
-            continue;
-        std::string key = line.substr(0, eq);
-        if (!catalog.values.emplace(key, line.substr(eq + 1)).second)
+    for (const i18n::CatalogLine& line : i18n::ParseCatalog(catalog.bytes)) {
+        std::string key(line.key);
+        if (!catalog.values.emplace(key, std::string(line.value)).second)
             catalog.duplicates.push_back(std::move(key));
     }
     return catalog;
-}
-
-/// Whether @p bytes is well-formed UTF-8: no stray continuation byte, no
-/// truncated sequence, no overlong form, nothing past U+10FFFF, no surrogate.
-bool ValidUtf8(std::string_view bytes) {
-    std::size_t i = 0;
-    while (i < bytes.size()) {
-        const auto lead = static_cast<unsigned char>(bytes[i]);
-        std::size_t length = 0;
-        unsigned int code = 0;
-        if (lead < 0x80) {
-            ++i;
-            continue;
-        } else if ((lead & 0xE0) == 0xC0) {
-            length = 2;
-            code = lead & 0x1F;
-        } else if ((lead & 0xF0) == 0xE0) {
-            length = 3;
-            code = lead & 0x0F;
-        } else if ((lead & 0xF8) == 0xF0) {
-            length = 4;
-            code = lead & 0x07;
-        } else {
-            return false;
-        }
-        if (i + length > bytes.size())
-            return false;
-        for (std::size_t k = 1; k < length; ++k) {
-            const auto next = static_cast<unsigned char>(bytes[i + k]);
-            if ((next & 0xC0) != 0x80)
-                return false;
-            code = (code << 6) | (next & 0x3F);
-        }
-        constexpr unsigned int kMinimum[] = {0, 0, 0x80, 0x800, 0x10000};
-        if (code < kMinimum[length] || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))
-            return false;
-        i += length;
-    }
-    return true;
-}
-
-/// Every printf conversion in @p value, in order, as written ("%s", "%.2f",
-/// "%zu", "%%"). A '%' that starts no conversion is kept as "%?", so a stray
-/// percent sign in one language and not another still shows up as a mismatch.
-std::vector<std::string> Conversions(std::string_view value) {
-    constexpr std::string_view kFlags = "-+ #0";
-    constexpr std::string_view kLengths = "hlLzjt";
-    constexpr std::string_view kKinds = "diouxXeEfFgGaAcspn%";
-    std::vector<std::string> out;
-    for (std::size_t i = 0; i < value.size(); ++i) {
-        if (value[i] != '%')
-            continue;
-        std::size_t at = i + 1;
-        while (at < value.size() && kFlags.find(value[at]) != std::string_view::npos)
-            ++at;
-        while (at < value.size() && (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
-            ++at;
-        if (at < value.size() && value[at] == '.') {
-            ++at;
-            while (at < value.size() &&
-                   (value[at] == '*' || (value[at] >= '0' && value[at] <= '9')))
-                ++at;
-        }
-        while (at < value.size() && kLengths.find(value[at]) != std::string_view::npos)
-            ++at;
-        if (at < value.size() && kKinds.find(value[at]) != std::string_view::npos) {
-            out.emplace_back(value.substr(i, at - i + 1));
-            i = at;
-        } else {
-            out.emplace_back("%?");
-        }
-    }
-    return out;
 }
 
 std::string Joined(const std::vector<std::string>& parts) {
@@ -143,12 +70,6 @@ std::string Joined(const std::vector<std::string>& parts) {
     for (const std::string& part : parts)
         out += (out.empty() ? "" : " ") + part;
     return out;
-}
-
-/// The "##id" tail of @p value, or empty.
-std::string_view ImGuiId(std::string_view value) {
-    const auto at = value.find("##");
-    return at == std::string_view::npos ? std::string_view{} : value.substr(at);
 }
 
 } // namespace
@@ -198,7 +119,7 @@ TEST_CASE("a translation keeps English's printf conversions and ImGui ids", "[i1
     }
 }
 
-// `{mod.cmd}` and `{mod.alt}` are the two tokens Localizer::loadInto replaces
+// `{mod.cmd}` and `{mod.alt}` are the two tokens the Localizer replaces
 // with the platform's key names. Any other spelling would reach the screen as
 // written, and a translation that names the key outright where English has the
 // token would say Ctrl on a Mac.
@@ -207,18 +128,42 @@ TEST_CASE("a modifier token is one the loader replaces, wherever English has one
     for (const char* code : kCodes) {
         const Catalog catalog = Load(code);
         for (const auto& [key, value] : catalog.values) {
-            INFO(code << ": " << key);
-            for (auto at = value.find("{mod."); at != std::string::npos; at = value.find("{mod.", at + 1)) {
-                const std::string token = value.substr(at, 9);
-                CHECK((token == "{mod.cmd}" || token == "{mod.alt}"));
-            }
+            const auto source = english.values.find(key);
+            INFO(code << ": " << key << " = " << value);
+            CHECK(i18n::ModifierTokensMatch(source != english.values.end() ? source->second : value, value));
+        }
+    }
+}
+
+// What the Localizer applies to a pack, applied to what ships: no shipped value
+// is ever the one left out.
+TEST_CASE("every shipped value keeps the rules a pack's value is dropped by", "[i18n]") {
+    const Catalog english = Load("en");
+    for (const char* code : kCodes) {
+        const Catalog catalog = Load(code);
+        for (const auto& [key, value] : catalog.values) {
             const auto source = english.values.find(key);
             if (source == english.values.end())
                 continue;
-            for (const char* token : {"{mod.cmd}", "{mod.alt}"})
-                CHECK((value.find(token) != std::string::npos) ==
-                      (source->second.find(token) != std::string::npos));
+            INFO(code << ": " << key << " = " << value);
+            CHECK(i18n::Validate(source->second, value) == i18n::Drop::None);
         }
+    }
+}
+
+// The Language menu and the welcome wizard list each language by this, in its
+// own script (D2); the Localizer reads it only as far as its line.
+TEST_CASE("every catalog names itself, near its top", "[i18n]") {
+    std::set<std::string> names;
+    for (const char* code : kCodes) {
+        const Catalog catalog = Load(code);
+        INFO(code);
+        const auto name = catalog.values.find("language.name");
+        REQUIRE(name != catalog.values.end());
+        CHECK_FALSE(name->second.empty());
+        CHECK(names.insert(name->second).second);
+        const auto line = catalog.bytes.find("\nlanguage.name=");
+        CHECK(line < 4096);
     }
 }
 

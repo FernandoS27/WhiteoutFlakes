@@ -88,7 +88,7 @@ fs::path GuidePage(const DocumentState& state) {
     std::error_code ec;
     const fs::path guide = AssetDir() / "guide";
     // A language the guide is not written in yet reads the English.
-    fs::path pages = guide / i18n::languageCode(i18n::Localizer::instance().current());
+    fs::path pages = guide / i18n::Localizer::instance().current();
     if (!fs::is_directory(pages, ec))
         pages = guide / "en";
     // A workspace's chapter is named by its key (`guide/guide.json`). Preview

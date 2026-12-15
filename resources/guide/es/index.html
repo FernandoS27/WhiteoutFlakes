@@ -403,7 +403,7 @@
 <p>Los cuatro menús que hay sobre la cinta de opciones contienen lo que no trata del modelo abierto.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="El menú Idioma abierto, con una lista de once idiomas, cada uno en su propia escritura, y English marcado.">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="El menú Idioma abierto: once idiomas, cada uno en su propia escritura, con English marcado, y debajo los cuatro comandos para paquetes de idioma.">
   </figure>
   <div class="tw">
     <table>
@@ -411,12 +411,13 @@
       <tbody>
         <tr><td><span class="ui">Herramientas</span></td><td><span class="ui">Explorador de almacenamiento</span>, que recorre los archivos de datos de un juego y abre modelos desde ellos; <span class="ui">Ajustes</span>; y la <span class="ui">Consola de registro</span>, que muestra lo que el programa ha impreso. En el modo de edición, también <span class="ui">Secuencias</span>, <span class="ui">Editor de curvas</span> y <span class="ui">Editor TVAnim</span>, activos en los espacios de trabajo que los usan. <span class="ui">Registro MCP</span> lista las llamadas de un agente de IA conectado al editor.</td></tr>
         <tr><td><span class="ui">Preferencias</span></td><td><span class="ui">Atajos de teclado</span> cambia las teclas de cualquier comando. <span class="ui">Ratón</span> establece qué mano sostiene el ratón, o qué botón hace qué en los paneles y en la vista. <span class="ui">Interfaz</span> devuelve los paneles y las ventanas a donde empezaron. <span class="ui">Temas</span> elige una interfaz oscura o clara y los colores que se dibujan sobre un modelo.</td></tr>
-        <tr><td><span class="ui">Idioma</span></td><td>Once idiomas. Toda la interfaz cambia en cuanto se elige uno.</td></tr>
+        <tr><td><span class="ui">Idioma</span></td><td>Once idiomas y, después, los paquetes de idioma instalados, cada uno con cuánto tiene traducido. Toda la interfaz cambia en cuanto se elige uno. Debajo están los comandos para los paquetes.</td></tr>
         <tr><td><span class="ui">Ayuda</span></td><td><span class="ui">Guía</span>, o <kbd>F1</kbd>, abre esta guía en tu navegador. En el modo de edición la abre por el capítulo del espacio de trabajo que está en pantalla, si la guía tiene uno. <span class="ui">Unirse al Discord de Whiteout</span> abre en tu navegador la invitación al servidor de Discord de Whiteout. <span class="ui">Buscar actualizaciones</span> pregunta a GitHub si ha salido una versión más reciente; el programa también lo pregunta al iniciar, salvo que se desactive en <span class="ui">Ajustes</span>. <span class="ui">Bienvenida</span> vuelve a abrir la ventana que muestra el primer inicio: el idioma, el aspecto, la mano del ratón, la guía, las actualizaciones al iniciar y qué abrir primero. <span class="ui">Acerca de WhiteoutFlakes+</span> muestra la versión y cuándo se compiló, la licencia y los componentes de terceros que usa el programa.</td></tr>
       </tbody>
     </table>
   </div>
 </div>
+<p>Un paquete de idioma es una traducción que cualquiera puede escribir: un solo archivo, con el nombre del código de su idioma, como <code>pl.ini</code> o <code>pt-pt.ini</code>. <span class="ui">Crear plantilla de traducción</span> guarda un archivo del que partir, con cada línea en inglés bajo la marca <code># untranslated</code>: traduce una línea y borra su marca. Si el idioma en uso es un paquete, el archivo conserva sus traducciones y marca solo las líneas que le faltan; así se pone al día un paquete cuando una actualización añade textos. <span class="ui">Instalar paquete de idioma</span> copia un paquete en la carpeta de idiomas y cambia a él; luego dice cuánto tiene traducido, cuántas de sus líneas incumplen las reglas y se muestran en inglés, y qué letras suyas no tiene ninguna fuente incluida. <span class="ui">Abrir carpeta de idiomas</span> abre esa carpeta, y <span class="ui">Recargar idiomas</span> vuelve a leer todos sus archivos, para que un cambio se vea sin reiniciar.</p>
 <p>A la derecha de los menús, la fila es una línea de estado. El trabajo que se ejecuta en segundo plano informa ahí de su progreso, ahí se muestra un agente de IA conectado al editor, y el extremo derecho nombra el archivo abierto o, en el modo de edición, el juego para el que se edita el modelo.</p>
 
 <h2 id="ribbon">La cinta de opciones</h2>

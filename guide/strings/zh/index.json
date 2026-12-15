@@ -48,12 +48,13 @@
 
   "h.menus": "菜单",
   "menus.p1": "功能区上方的四个菜单，放的是与打开的模型无关的东西。",
-  "alt.language": "打开的语言菜单，列出十一种语言，每种都用自己的文字书写，其中 English 被勾选。",
+  "alt.language": "打开的语言菜单，列出十一种语言，每种都用自己的文字书写，其中 English 被勾选，下方是语言包的四个命令。",
   "th.menu": "菜单",
   "th.holds": "内容",
   "menus.tools": "{{UI:menu.tools.storage_explorer}}，用来浏览游戏的归档文件并从中打开模型；{{UI:menu.settings}}；以及{{UI:menu.debug.log_console}}，显示程序输出过的内容。在编辑模式下还有{{UI:menu.tools.sequences}}、{{UI:menu.tools.curve_editor}}和 {{UI:menu.tools.tvanim}}，在用得到它们的工作区中可用。{{UI:menu.tools.mcp_log}}列出连接到编辑器的 AI 代理所做的调用。",
   "menus.preferences": "{{UI:menu.preferences.hotkeys}}可以更改任何命令的按键。{{UI:menu.preferences.mouse}}设置用哪只手握鼠标，或者在面板和视图中各个按键的作用。{{UI:menu.preferences.interface}}把面板和窗口放回最初的位置。{{UI:menu.preferences.themes}}选择深色或浅色界面，以及绘制在模型之上的颜色。",
-  "menus.language": "十一种语言。选中其中一种，整个界面立刻随之改变。",
+  "menus.language": "十一种语言，之后是已安装的语言包，每个都标出已翻译的比例。选中其中一种，整个界面立刻随之改变。下方是语言包的命令。",
+  "menus.packs": "语言包是任何人都能编写的翻译：一个文件，以其语言代码命名，如 <code>pl.ini</code> 或 <code>pt-pt.ini</code>。{{UI:menu.language.template}} 保存一个起步用的文件，每行都是英文，上方带有标记 <code># untranslated</code>：翻译一行后，删除它的标记。当前语言是语言包时，文件保留该语言包的译文，只标记缺少的行；更新加入新文本后，语言包就这样跟上。{{UI:menu.language.install}} 将语言包复制到语言文件夹并切换过去，然后报告已翻译的比例、有多少行违反规则而以英文显示，以及哪些字符没有任何内置字体包含。{{UI:menu.language.folder}} 打开该文件夹，{{UI:menu.language.reload}} 重新读取其中所有文件，无需重启即可看到修改。",
   "menus.help": "{{UI:menu.help.guide}}（或 {{KEY:guide}}）在你的浏览器中打开本指南。在编辑模式下，如果指南里有屏幕上那个工作区的章节，就直接打开到那一章。{{UI:menu.help.discord}} 在你的浏览器中打开 Whiteout Discord 服务器的邀请链接。{{UI:menu.help.updates}} 向 GitHub 查询是否有较新的版本；除非在 {{UI:menu.settings}} 中关闭，程序启动时也会查询。{{UI:menu.help.welcome}} 再次打开首次启动时显示的窗口：语言、外观、握鼠标的手、指南、启动时的更新，以及先打开什么。{{UI:menu.help.about}} 显示版本和构建时间、许可证，以及程序使用的第三方组件。",
   "menus.p2": "菜单右边的这一行是状态栏。后台运行的工作在这里报告进度，连接到编辑器的 AI 代理也显示在这里，最右端写着打开的文件，在编辑模式下则写着模型是按哪个游戏来编辑的。",
 

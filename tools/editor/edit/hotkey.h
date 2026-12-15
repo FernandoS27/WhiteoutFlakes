@@ -247,6 +247,11 @@ enum class Hotkey : u16 {
     PhysicsModeSimulate,
     // Rig's anchor (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §5.5), appended likewise.
     PhysicsAnchor,
+    // The Language menu's pack commands (LANGUAGE_PACKS_PLAN.md P3, P4), appended likewise.
+    LanguageReload,
+    LanguageInstall,
+    LanguageTemplate,
+    LanguageFolder,
     Count,
 };
 

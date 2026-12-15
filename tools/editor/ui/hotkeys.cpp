@@ -319,6 +319,11 @@ constexpr Command kCommands[] = {
     {H::PhysicsModeTest, "physics_mode_test", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_3)}},
     {H::PhysicsModeSimulate, "physics_mode_simulate", G::Physics, kPhysics, {K(kCtrl | ImGuiKey_4)}},
     {H::PhysicsAnchor, "physics_anchor", G::Physics, kPhysics, {K(ImGuiKey_A)}},
+    // Unbound: a pack's translator reloads now and then, and a key is theirs to give.
+    {H::LanguageReload, "language_reload", G::General, kEverywhere, {}},
+    {H::LanguageInstall, "language_install", G::General, kEverywhere, {}},
+    {H::LanguageTemplate, "language_template", G::General, kEverywhere, {}},
+    {H::LanguageFolder, "language_folder", G::General, kEverywhere, {}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

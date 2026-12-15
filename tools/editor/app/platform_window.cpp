@@ -8,6 +8,7 @@
 #include "imgui_theme.h"
 #include "localization.h"
 #include "platform/viewer_instance.h"
+#include "renderer/imgui/imgui_renderer.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "settings_ini.h"
@@ -62,6 +63,7 @@ void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark);
 #endif
 #endif
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -290,17 +292,14 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
         xs = ys = *dpiScale;
     else
         glfwGetWindowContentScale(window_, &xs, &ys);
-    // The bundled Noto fonts cover every UI language; the language picker's
-    // endonyms are hardcoded and can use glyphs no catalog does (體 in 繁體中文).
-    std::string endonyms;
-    for (const auto& e : i18n::languages()) {
-        endonyms += e.endonym;
-        endonyms += ' ';
-    }
+    // The glyphs of every catalog, shipped or a pack: each one's text and its
+    // own name, which the Language menu shows in its script.
+    FontExtras extras;
+    extras.catalogDirs = {io::PathToUtf8(AssetDir() / "lang"), io::PathToUtf8(LanguagesDir())};
     // Dear ImGui lays out in window units: where those are points, the
     // framebuffer's density is the glyphs' to use, not the layout's.
     const f32 density = FramebufferDensity(window_);
-    ApplyImGuiDpiScale(xs / density, io::PathToUtf8(AssetDir() / "fonts"), endonyms, density);
+    ApplyImGuiDpiScale(xs / density, io::PathToUtf8(AssetDir() / "fonts"), extras, density);
     // After the fonts, because the atlas it packs into is the one they were just
     // baked into, and before the renderer uploads that atlas.
     ui::BakeAppIcon(xs);
@@ -382,7 +381,29 @@ bool PlatformWindow::SyncFramebufferSize() {
     return true;
 }
 
+void PlatformWindow::KeepFontsCurrent() {
+    const i18n::Localizer& localizer = i18n::Localizer::instance();
+    if (!imguiInitialised_ || localizer.generation() == fontGeneration_)
+        return;
+    fontGeneration_ = localizer.generation();
+    const std::string text = localizer.shownText();
+    std::vector<unsigned> missing = MissingGlyphs(text);
+    std::erase_if(missing, [&](unsigned c) { return std::binary_search(unbaked_.begin(), unbaked_.end(), c); });
+    if (missing.empty())
+        return;
+    RebuildFontAtlas();
+    // In pixels, as InitImGui bakes it: the layout's scale leaves the density out.
+    ui::BakeAppIcon(ImGuiDpiScale() * FramebufferDensity(window_));
+    if (auto* imgui = service_.ImGui())
+        imgui->InvalidateFontAtlas();
+    std::fprintf(stderr, "[fonts] the atlas was baked again for %zu letters\n", missing.size());
+    for (unsigned c : MissingGlyphs(text))
+        if (auto at = std::lower_bound(unbaked_.begin(), unbaked_.end(), c); at == unbaked_.end() || *at != c)
+            unbaked_.insert(at, c);
+}
+
 void PlatformWindow::BeginImGuiFrame() {
+    KeepFontsCurrent();
     ImGui_ImplGlfw_NewFrame();
     if (layout_ == Layout::Unread) {
         const std::string text = LoadImGuiLayout();

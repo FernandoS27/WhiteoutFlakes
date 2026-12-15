@@ -29,6 +29,15 @@ std::filesystem::path SettingsIniPath();
 // settings, which on Linux and macOS are in a shared user config directory.
 void SetSettingsIniPathOverride(const std::filesystem::path& file);
 
+// The user's language packs, `<code>.ini` each (LANGUAGE_PACKS_DESIGN.md D4):
+// a `languages` folder beside the settings file, which an update leaves alone.
+// Nothing creates it but installing a pack.
+std::filesystem::path LanguagesDir();
+
+// `--languages-dir`: the packs read from @p dir for this run. An empty path
+// restores the folder beside the settings.
+void SetLanguagesDirOverride(const std::filesystem::path& dir);
+
 // Root for bundled read-only assets (`lang/`, `fonts/`): the executable's
 // directory, or Contents/Resources/ inside a macOS .app bundle (where codesign
 // accepts non-code data), mirroring the engine's asset lookup.

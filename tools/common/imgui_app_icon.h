@@ -7,9 +7,10 @@
 // The font atlas rather than a texture of its own because the hosts' ImGui
 // renderers upload exactly one texture — the atlas — and it is already typed
 // sRGB on the GPU, which is what a PNG is. The cost is a lifecycle:
-// ApplyImGuiDpiScale clears the atlas, so Bake has to run after it and before
-// the backend uploads, and the packed rectangle moves whenever the atlas is
-// rebuilt, which is why the UVs are read per frame rather than cached.
+// ApplyImGuiDpiScale and RebuildFontAtlas clear the atlas, so Bake has to run
+// after each and before the backend uploads, and the packed rectangle moves
+// whenever the atlas is rebuilt, which is why the UVs are read per frame
+// rather than cached.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -20,7 +21,7 @@ namespace whiteout::flakes::ui {
 
 /// Decodes the embedded icon, resamples it to a square sized for the About
 /// window at @p dpiScale, and packs it into the current font atlas.
-/// Call once, after the fonts are set up and before the backend uploads.
+/// Call after the fonts are set up or rebuilt, and before the backend uploads.
 void BakeAppIcon(f32 dpiScale);
 
 /// UVs of the baked icon in the atlas as it stands now. False when nothing was

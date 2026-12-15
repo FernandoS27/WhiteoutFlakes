@@ -15,6 +15,7 @@ class ExportDialogs;
 class ExportWindow;
 class HotkeysWindow;
 class InterfaceWindow;
+class LanguagePacks;
 class MouseWindow;
 class ThemesWindow;
 class OpenDialog;
@@ -28,7 +29,7 @@ public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
             HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-            AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome);
+            AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, LanguagePacks& languagePacks);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -65,6 +66,7 @@ private:
     AboutWindow& about_;
     UpdateWindow& update_;
     WelcomeWindow& welcome_;
+    LanguagePacks& languagePacks_;
     bool showLogConsole_ = false;
     bool showMcpLog_ = false;
     const char* shotMenuKey_ = nullptr;

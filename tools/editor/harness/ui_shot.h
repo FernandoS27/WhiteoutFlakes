@@ -451,6 +451,12 @@
 //   hover <at>                         the pointer stands there
 //   wheel <at> <notches>               the wheel turned there, down below 0
 //   run <seconds>                      the Physics Test plays on that long
+//   [K|C|T] command <name>             the command its hotkeys name runs
+//                                      (ui/hotkeys.h), bound or not
+//   copy <from> <to>                   a file copied over, as a user would:
+//                                      a language pack into its folder
+//   pack-file <path>                   what the next Install Language Pack
+//                                      or template dialog answers
 //   shot <png>                         the frame as it stands, written there
 //
 // An <at> is `x,y` in the picture, `^name` that bone's dot in the Physics view,

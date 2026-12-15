@@ -39,6 +39,8 @@ namespace fs = std::filesystem;
 
 // Set by SetSettingsIniPathOverride; empty means "use the per-OS location".
 fs::path g_iniPathOverride;
+// Set by SetLanguagesDirOverride (`--languages-dir`).
+fs::path g_languagesDirOverride;
 
 // Per-OS config location:
 //   • Windows: alongside the exe (preserves prior behaviour).
@@ -140,6 +142,14 @@ fs::path SettingsIniPath() {
 
 void SetSettingsIniPathOverride(const fs::path& file) {
     g_iniPathOverride = file;
+}
+
+fs::path LanguagesDir() {
+    return g_languagesDirOverride.empty() ? SettingsIniPath().parent_path() / "languages" : g_languagesDirOverride;
+}
+
+void SetLanguagesDirOverride(const fs::path& dir) {
+    g_languagesDirOverride = dir;
 }
 
 fs::path AssetDir() {

@@ -63,6 +63,11 @@ public:
     // clip + the 2D projection extent.
     void Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewportH);
 
+    // The host rebuilt the font atlas: upload it now, in place of the old
+    // texture, which goes once the device is idle. Between frames, before the
+    // next ImGui::NewFrame, which asserts on an atlas that is not built.
+    void InvalidateFontAtlas();
+
     // Public so the .cpp's anonymous-namespace helpers (EnsureVertexBuffer
     // / EnsureIndexBuffer / BuildFontAtlas) can take an Impl& — they only
     // exist inside the TU so this is impl-detail in practice, but having

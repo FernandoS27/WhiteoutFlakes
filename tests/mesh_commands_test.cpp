@@ -234,7 +234,7 @@ TEST_CASE("A stale topology_rev is refused, a fresh one runs", "[mcp][mesh]") {
 }
 
 TEST_CASE("A refusal reads in the editor's English and changes nothing", "[mcp][mesh]") {
-    i18n::Localizer::instance().load(WDX_LANG_DIR, i18n::Language::German);
+    i18n::Localizer::instance().load(WDX_LANG_DIR, {}, "de");
     edit::EditSession session = NewSession();
     Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
     const std::vector<u8> before = Bytes(session);
@@ -251,7 +251,7 @@ TEST_CASE("A refusal reads in the editor's English and changes nothing", "[mcp][
     const commands::CommandResult level = Call(session, "mesh_inset", R"({"mesh":"Box","level":"edges"})");
     REQUIRE_FALSE(level.ok);
     CHECK(level.error.find("faces") != std::string::npos);
-    i18n::Localizer::instance().load(WDX_LANG_DIR, i18n::Language::English);
+    i18n::Localizer::instance().load(WDX_LANG_DIR);
 }
 
 TEST_CASE("A mesh from arrays welds its corners; a bad index is named", "[mcp][mesh]") {

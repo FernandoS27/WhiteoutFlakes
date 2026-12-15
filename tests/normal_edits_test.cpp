@@ -32,7 +32,7 @@ namespace json = ::whiteout::models::gltf::json;
 namespace {
 
 edit::EditSession NewSession() {
-    i18n::Localizer::instance().load(WDX_LANG_DIR, i18n::Language::English);
+    i18n::Localizer::instance().load(WDX_LANG_DIR);
     edit::NewModelSpec spec;
     spec.profile = wem::ProfileId::Wc3Classic;
     spec.name = "normals";

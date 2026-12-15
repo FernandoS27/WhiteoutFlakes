@@ -143,7 +143,7 @@ void WelcomeWindow::Open(bool launch) {
     turned_ = true;
     hand_ = mouse::ActiveHand();
     hadCustom_ = hand_ == mouse::Hand::Custom;
-    wantLanguage_ = -1;
+    wantLanguage_.clear();
     then_ = Then::Nothing;
     const UpdateSettings updates = LoadUpdateSettings();
     check_ = updates.checkAtStartup;
@@ -213,10 +213,10 @@ void WelcomeWindow::Finish(Then then) {
 }
 
 void WelcomeWindow::Build() {
-    if (wantLanguage_ >= 0) {
-        i18n::Localizer::instance().setLanguage(static_cast<i18n::Language>(wantLanguage_));
+    if (!wantLanguage_.empty()) {
+        i18n::Localizer::instance().setLanguage(wantLanguage_);
         ctx_.MarkSettingsDirty();
-        wantLanguage_ = -1;
+        wantLanguage_.clear();
     }
     if (!wanted_)
         return;
@@ -422,21 +422,20 @@ void WelcomeWindow::BuildLanguage(f32 width) {
     const f32 pad = style.FramePadding.x * 2.0f;
     constexpr i32 kColumns = 3;
     const f32 column = std::floor((width - style.ItemSpacing.x * (kColumns - 1)) / kColumns);
-    const i18n::Language current =
-        wantLanguage_ >= 0 ? static_cast<i18n::Language>(wantLanguage_) : i18n::Localizer::instance().current();
+    const std::string current = !wantLanguage_.empty() ? wantLanguage_ : i18n::Localizer::instance().current();
     i32 n = 0;
     // Each language in its own name and script, as the Language menu has them.
     for (const i18n::LanguageEntry& entry : i18n::languages()) {
         if (n++ % kColumns != 0)
             ImGui::SameLine();
-        const bool active = entry.lang == current;
-        if (ImGui::InvisibleButton(entry.code, ImVec2(column, line + pad * 2.0f)) && !active)
-            wantLanguage_ = static_cast<i32>(entry.lang);
+        const bool active = entry.code == current;
+        if (ImGui::InvisibleButton(entry.code.c_str(), ImVec2(column, line + pad * 2.0f)) && !active)
+            wantLanguage_ = entry.code;
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ui::DrawCardPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, line);
-        dl->AddText(ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text), entry.endonym);
+        dl->AddText(ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), Style(ImGuiCol_Text), entry.name.c_str());
     }
 }
 

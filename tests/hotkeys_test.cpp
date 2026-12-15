@@ -267,7 +267,11 @@ constexpr const char* kShippedDefaults =
     "physics_mode_cloth=Ctrl+2\n"
     "physics_mode_test=Ctrl+3\n"
     "physics_mode_simulate=Ctrl+4\n"
-    "physics_anchor=A\n";
+    "physics_anchor=A\n"
+    "language_reload=\n"
+    "language_install=\n"
+    "language_template=\n"
+    "language_folder=\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.
@@ -378,14 +382,14 @@ TEST_CASE("a catalog's modifier tokens are named for this keyboard at load", "[h
         out << "hotkey.mod.ctrl=Strg\n"
                "hint={mod.cmd}+click adds, {mod.cmd}+Shift removes, {mod.alt} pans, {cancel} cancels\n";
     }
-    i18n::Localizer::instance().load(dir.string(), i18n::Language::English);
+    i18n::Localizer::instance().load(dir.string());
 #if defined(__APPLE__)
     CHECK(std::string(i18n::tr("hint")) == "Cmd+click adds, Cmd+Shift removes, Option pans, {cancel} cancels");
 #else
     // The catalog's own word for the key, so the sentence reads as it was written.
     CHECK(std::string(i18n::tr("hint")) == "Strg+click adds, Strg+Shift removes, Alt pans, {cancel} cancels");
 #endif
-    i18n::Localizer::instance().load({}, i18n::Language::English);
+    i18n::Localizer::instance().load({});
     fs::remove_all(dir, ec);
 }
 

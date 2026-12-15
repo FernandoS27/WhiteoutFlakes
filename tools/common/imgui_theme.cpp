@@ -5,7 +5,9 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // ImTextCharFromUtf8
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -14,7 +16,9 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -296,21 +300,14 @@ const MergedFont kMergedFonts[] = {
     {"NotoSansArabicUI-Medium.ttf", 1.0f, kArabic},
     {"NotoSansHebrew-Medium.ttf", 1.0f, kHebrew},
 };
-} // namespace
 
-float ImGuiDpiScale() {
-    return s_dpiScale;
-}
+// What the last ApplyImGuiDpiScale was given, for RebuildFontAtlas.
+std::string s_fontsDir;
+FontExtras s_extras;
+float s_rasterDensity = 1.0f;
 
-void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
-                        const std::string& extraGlyphText, float rasterDensity) {
-    if (scale <= 0.0f)
-        scale = 1.0f;
-    if (rasterDensity <= 0.0f)
-        rasterDensity = 1.0f;
-    s_dpiScale = scale;
+void BuildFonts(float scale, const std::string& fontsDir, const FontExtras& extras, float rasterDensity) {
     ImGuiIO& io = ImGui::GetIO();
-    ImGuiStyle& style = ImGui::GetStyle();
     // Bake the font *at* the monitor's pixel density. style.FontScaleDpi
     // would be tempting (1.92+ exposes it), but it's a draw-time multiplier
     // that assumes the dynamic-atlas pipeline. Our engine ImGui renderer uses
@@ -355,30 +352,25 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
             // catalog actually uses that fall outside them — most visibly
             // Traditional Chinese (zh-hant), whose characters aren't all in the
             // Simplified-Common range and would otherwise render as '?'. Feed the
-            // builder every catalog's text so exactly the glyphs we ship get
-            // baked (keeps the atlas small vs. GetGlyphRangesChineseFull). The
-            // SC font bakes what it has and skips the rest (e.g. Hangul), which
-            // the merged KR font below supplies. Catalogs live in ../lang.
-            const fs::path langDir = dir.parent_path() / "lang";
-            if (fs::exists(langDir, ec)) {
-                for (const auto& entry : fs::directory_iterator(langDir, ec)) {
-                    if (ec)
-                        break;
-                    if (!entry.is_regular_file() || entry.path().extension() != ".ini")
+            // builder every catalog's text, each language's own name included,
+            // so exactly the glyphs we ship get baked (keeps the atlas small vs.
+            // GetGlyphRangesChineseFull). The SC font bakes what it has and
+            // skips the rest (e.g. Hangul), which the merged KR font below
+            // supplies.
+            for (const std::string& catalogs : extras.catalogDirs) {
+                fs::directory_iterator it(io::FsPathFromUtf8(catalogs), ec);
+                for (; !ec && it != fs::directory_iterator{}; it.increment(ec)) {
+                    if (!it->is_regular_file(ec) || it->path().extension() != ".ini")
                         continue;
-                    std::ifstream f(entry.path(), std::ios::binary);
+                    std::ifstream f(it->path(), std::ios::binary);
                     if (!f)
                         continue;
                     const std::string content((std::istreambuf_iterator<char>(f)),
                                               std::istreambuf_iterator<char>());
                     b.AddText(content.c_str(), content.c_str() + content.size());
                 }
+                ec.clear();
             }
-
-            // Text outside the catalogs (language-picker endonyms).
-            if (!extraGlyphText.empty())
-                b.AddText(extraGlyphText.c_str(),
-                          extraGlyphText.c_str() + extraGlyphText.size());
 
             s_baseRanges.clear();
             b.BuildRanges(&s_baseRanges);
@@ -448,10 +440,91 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
         if (font)
             font->CurrentRasterizerDensity = rasterDensity;
     }
+}
 
+} // namespace
+
+float ImGuiDpiScale() {
+    return s_dpiScale;
+}
+
+void ApplyImGuiDpiScale(float scale, const std::string& fontsDir, const FontExtras& extras, float rasterDensity) {
+    if (scale <= 0.0f)
+        scale = 1.0f;
+    if (rasterDensity <= 0.0f)
+        rasterDensity = 1.0f;
+    s_dpiScale = scale;
+    s_fontsDir = fontsDir;
+    s_extras = extras;
+    s_rasterDensity = rasterDensity;
+    BuildFonts(scale, fontsDir, extras, rasterDensity);
     // ScaleAllSizes multiplies the absolute pixel values set in
     // ApplyImGuiTheme (padding, spacing, rounding, scrollbar/grab sizes …).
-    style.ScaleAllSizes(scale);
+    ImGui::GetStyle().ScaleAllSizes(scale);
+}
+
+void RebuildFontAtlas() {
+    BuildFonts(s_dpiScale, s_fontsDir, s_extras, s_rasterDensity);
+}
+
+std::vector<unsigned> MissingGlyphs(std::string_view utf8) {
+    std::vector<unsigned> missing;
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    if (!atlas->TexIsBuilt || atlas->Fonts.empty())
+        return missing;
+    ImFont* font = atlas->Fonts[0];
+    ImFontBaked* baked = font->GetFontBaked(font->LegacySize);
+    if (!baked)
+        return missing;
+    const char* p = utf8.data();
+    const char* end = p + utf8.size();
+    while (p < end) {
+        unsigned c = 0;
+        p += ImTextCharFromUtf8(&c, p, end);
+        // IsGlyphLoaded reads the bake and never loads: between frames the
+        // atlas is unlocked, and a glyph loaded into it then would never reach
+        // the renderer's texture. U+FFFD is what ImGui reads past U+FFFF as.
+        if (c < 0x20 || c >= IM_UNICODE_CODEPOINT_INVALID)
+            continue;
+        const auto w = static_cast<ImWchar>(c);
+        if (!baked->IsGlyphLoaded(w) && font->IsGlyphInFont(w))
+            missing.push_back(c);
+    }
+    std::sort(missing.begin(), missing.end());
+    missing.erase(std::unique(missing.begin(), missing.end()), missing.end());
+    return missing;
+}
+
+std::vector<unsigned> UndrawableGlyphs(std::string_view utf8) {
+    std::vector<unsigned> undrawable;
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    if (atlas->Fonts.empty())
+        return undrawable;
+    ImFont* font = atlas->Fonts[0];
+    const auto format = [](unsigned c) {
+        return (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2064) ||
+               c == 0xFEFF;
+    };
+    const char* p = utf8.data();
+    const char* end = p + utf8.size();
+    while (p < end) {
+        unsigned c = 0;
+        const int length = ImTextCharFromUtf8(&c, p, end);
+        // Past the 16-bit ImWchar, ImGui reads U+FFFD and draws nothing of its
+        // own; the report names the letter itself.
+        const auto* b = reinterpret_cast<const unsigned char*>(p);
+        if (c == IM_UNICODE_CODEPOINT_INVALID && length == 4 && (b[0] & 0xF8) == 0xF0 && (b[1] & 0xC0) == 0x80 &&
+            (b[2] & 0xC0) == 0x80 && (b[3] & 0xC0) == 0x80)
+            c = (b[0] & 0x07u) << 18 | (b[1] & 0x3Fu) << 12 | (b[2] & 0x3Fu) << 6 | (b[3] & 0x3Fu);
+        p += length;
+        if (c < 0x20 || format(c))
+            continue;
+        if (c > IM_UNICODE_CODEPOINT_MAX || !font->IsGlyphInFont(static_cast<ImWchar>(c)))
+            undrawable.push_back(c);
+    }
+    std::sort(undrawable.begin(), undrawable.end());
+    undrawable.erase(std::unique(undrawable.begin(), undrawable.end()), undrawable.end());
+    return undrawable;
 }
 
 } // namespace whiteout::flakes

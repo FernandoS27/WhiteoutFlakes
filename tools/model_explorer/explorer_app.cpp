@@ -164,7 +164,7 @@ void ExplorerApp::InitImGui() {
     float xs = 1.0f, ys = 1.0f;
     glfwGetWindowContentScale(window_, &xs, &ys);
     const float density = FramebufferDensity(window_);
-    ApplyImGuiDpiScale(xs / density, "", "", density);
+    ApplyImGuiDpiScale(xs / density, "", {}, density);
     ImGui_ImplGlfw_InitForOther(window_, true);
     imguiInitialised_ = true;
 }

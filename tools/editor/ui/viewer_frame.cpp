@@ -374,6 +374,7 @@ void ViewerUI::BuildModals(UiFrame& frame) {
     frame.Resolve();
     ViewerApp& app = frame.app;
     BuildUnsavedModal();
+    languagePacks_.Build();
     // After the unsaved prompt, which it gives way to until answered.
     welcomeWindow_.Build();
     if (iconSheet_)
@@ -389,7 +390,7 @@ void ViewerUI::FinishFrame(UiFrame& frame) {
     KeepEditState();
     if (ctx_.settingsDirty) {
         SaveSettingsIni(app.Service(), app.Playback().LoopNonLooping(), app.Loader().ForceHd(),
-                        i18n::languageCode(i18n::Localizer::instance().current()), PortraitOf(frame).Held(),
+                        i18n::Localizer::instance().current(), PortraitOf(frame).Held(),
                         ViewKeys::Callers);
         // What each workspace's view shows: the states, never what the
         // renderer was last told, which is one workspace's and what it holds.

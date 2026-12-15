@@ -403,7 +403,7 @@
 <p>功能區上方的四個選單，放的是與開啟中的模型無關的東西。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="展開的「語言」選單，列出十一種語言，各以自己的文字書寫，其中 English 已勾選。">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="展開的「語言」選單，列出十一種語言，各以自己的文字書寫，其中 English 已勾選，下方是語言包的四個命令。">
   </figure>
   <div class="tw">
     <table>
@@ -411,12 +411,13 @@
       <tbody>
         <tr><td><span class="ui">工具</span></td><td><span class="ui">儲存空間瀏覽器</span>，用來瀏覽遊戲的封存檔並從中開啟模型；<span class="ui">設定</span>；以及<span class="ui">日誌主控台</span>，顯示程式輸出過的訊息。在編輯模式下還有<span class="ui">序列</span>、<span class="ui">曲線編輯器</span>與 <span class="ui">TVAnim 編輯器</span>，在用得到它們的工作區中才可用。<span class="ui">MCP 記錄</span>列出連線到編輯器的 AI 代理所發出的呼叫。</td></tr>
         <tr><td><span class="ui">偏好設定</span></td><td><span class="ui">快速鍵</span>可變更任何命令的按鍵。<span class="ui">滑鼠</span>設定用哪隻手握滑鼠，或是在面板和檢視中各顆按鍵的作用。<span class="ui">介面</span>把面板和視窗放回最初的位置。<span class="ui">主題</span>選擇深色或淺色介面，以及繪製在模型之上的顏色。</td></tr>
-        <tr><td><span class="ui">語言</span></td><td>十一種語言。選定其中一種，整個介面立刻跟著改變。</td></tr>
+        <tr><td><span class="ui">語言</span></td><td>十一種語言，之後是已安裝的語言包，每個都標出已翻譯的比例。選定其中一種，整個介面立刻跟著改變。下方是語言包的命令。</td></tr>
         <tr><td><span class="ui">說明</span></td><td><span class="ui">指南</span>或 <kbd>F1</kbd> 會在你的瀏覽器中開啟這份指南。在編輯模式下，如果指南裡有畫面上那個工作區的章節，就會直接開在那一章。<span class="ui">加入 Whiteout Discord</span> 會在你的瀏覽器中開啟 Whiteout Discord 伺服器的邀請連結。<span class="ui">檢查更新</span> 向 GitHub 查詢是否有較新的版本；除非在 <span class="ui">設定</span> 中關閉，程式啟動時也會查詢。<span class="ui">歡迎精靈</span> 再次開啟首次啟動時顯示的視窗：語言、外觀、握滑鼠的手、指南、啟動時的更新，以及先開啟什麼。<span class="ui">關於 WhiteoutFlakes+</span> 顯示版本和建置時間、授權條款，以及程式使用的第三方元件。</td></tr>
       </tbody>
     </table>
   </div>
 </div>
+<p>語言包是任何人都能撰寫的翻譯：一個檔案，以其語言代碼命名，如 <code>pl.ini</code> 或 <code>pt-pt.ini</code>。<span class="ui">建立翻譯範本</span> 儲存一個起步用的檔案，每行都是英文，上方帶有標記 <code># untranslated</code>：翻譯一行後，刪除它的標記。目前語言是語言包時，檔案保留該語言包的譯文，只標記缺少的行；更新加入新文字後，語言包就這樣跟上。<span class="ui">安裝語言包</span> 將語言包複製到語言資料夾並切換過去，然後報告已翻譯的比例、有多少行違反規則而以英文顯示，以及哪些字元沒有任何內建字型包含。<span class="ui">開啟語言資料夾</span> 開啟該資料夾，<span class="ui">重新載入語言</span> 重新讀取其中所有檔案，不需重新啟動即可看到修改。</p>
 <p>選單右邊的這一列是狀態列。在背景執行的工作會在那裡回報進度，連線到編輯器的 AI 代理也顯示在那裡，最右端則寫著開啟的檔案，在編輯模式下則寫著模型是當成哪個遊戲的模型來編輯。</p>
 
 <h2 id="ribbon">功能區</h2>

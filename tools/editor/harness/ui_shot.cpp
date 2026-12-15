@@ -21,6 +21,8 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/color_theme.h"
+#include "ui/hotkeys.h"
+#include "ui/language_packs.h"
 #include "ui/mouse_setup.h"
 #include "ui/ui_layout.h"
 
@@ -37,6 +39,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -259,7 +262,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     edit::PinWorkTimesForShot();
     // Before the panel opens, so the first frame is already in its words.
     if (!options.language.empty())
-        i18n::Localizer::instance().setLanguage(i18n::languageFromCode(options.language));
+        i18n::Localizer::instance().setLanguage(options.language);
 
     if (!app.Ui().OpenPanelForShot(options.panel)) {
         std::fprintf(stderr, "[uishot] panel '%s' is unknown or not available for this model\n",
@@ -457,6 +460,20 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             } else if (step.verb == "run" && step.args.size() == 1) {
                 // The Physics Test on by that many seconds, as the clock would run it.
                 app.Edit().AdvancePhysicsPreview(static_cast<f32>(std::atof(step.args[0].c_str())));
+            } else if (step.verb == "command" && step.args.size() == 1) {
+                const std::optional<hotkeys::Hotkey> command = hotkeys::Find(step.args[0]);
+                if (!command)
+                    return refuse("no such command");
+                hotkeys::Trigger(*command);
+                tick(1);
+            } else if (step.verb == "copy" && step.args.size() == 2) {
+                std::error_code ec;
+                std::filesystem::copy_file(io::FsPathFromUtf8(step.args[0]), io::FsPathFromUtf8(step.args[1]),
+                                           std::filesystem::copy_options::overwrite_existing, ec);
+                if (ec)
+                    return refuse("the copy failed");
+            } else if (step.verb == "pack-file" && step.args.size() == 1) {
+                SetLanguagePackFileForShot(io::FsPathFromUtf8(step.args[0]));
             } else if (step.verb == "shot" && step.args.size() == 1) {
                 i32 w = 0, h = 0;
                 if (const i32 failed = CaptureTo(app, placePointer, io::FsPathFromUtf8(step.args[0]), &w, &h))

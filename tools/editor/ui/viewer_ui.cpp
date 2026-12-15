@@ -67,7 +67,8 @@ ViewerUI::ViewerUI(ViewerApp& app)
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
-               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_, welcomeWindow_),
+               hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_, welcomeWindow_,
+               languagePacks_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       viewportMenu_(ctx_),
@@ -304,6 +305,24 @@ bool ViewerUI::ShellFileKeys(const ImGuiIO& io, bool asking) {
         // Not from the hidden window of a scripted run (ViewerApp::Open).
         if (Pressed(Hotkey::Guide)) {
             OpenGuide(ctx_.app.Documents().ActiveState(), ctx_.app.Window().Visible());
+            return true;
+        }
+        // The packs folder read again; the window bakes the fonts again before
+        // the next frame if a pack uses letters they left out.
+        if (Pressed(Hotkey::LanguageReload)) {
+            languagePacks_.Reload();
+            return true;
+        }
+        if (Pressed(Hotkey::LanguageInstall)) {
+            languagePacks_.Install();
+            return true;
+        }
+        if (Pressed(Hotkey::LanguageTemplate)) {
+            languagePacks_.SaveTemplate();
+            return true;
+        }
+        if (Pressed(Hotkey::LanguageFolder)) {
+            languagePacks_.OpenFolder();
             return true;
         }
         // Through the prompt the tab's own close button raises.

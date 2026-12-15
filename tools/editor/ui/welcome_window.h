@@ -80,9 +80,9 @@ private:
     mouse::Hand hand_ = mouse::Hand::Right;
     /// Custom was the hand in use when the wizard opened: its card is shown.
     bool hadCustom_ = false;
-    /// A language clicked, worn at the top of the next frame: the catalog's
-    /// strings are not swapped under the frame that is using them.
-    i32 wantLanguage_ = -1;
+    /// The code of a language clicked, worn at the top of the next frame: the
+    /// catalog's strings are not swapped under the frame that is using them.
+    std::string wantLanguage_;
     /// `[Update]` as the Updates page shows it, read as the wizard opens.
     bool check_ = true;
     bool nightly_ = false;

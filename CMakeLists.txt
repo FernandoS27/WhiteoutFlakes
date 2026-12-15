@@ -3047,6 +3047,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/normals/normals_keys.cpp
     tools/editor/ui/workspaces/skin/skin_keys.cpp
     tools/editor/ui/menu_bar.cpp
+    tools/editor/ui/language_packs.cpp
     # The command keys, and Preferences ▸ Hotkeys that rebinds them.
     tools/editor/ui/hotkeys.cpp
     tools/editor/ui/hotkeys_window.cpp
@@ -3283,6 +3284,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/settings_io.cpp
     tools/editor/storage_explorer_ini.cpp
     tools/editor/localization.cpp
+    tools/editor/catalog_rules.cpp
     # `--ui-shot`: the UI captured to a PNG with no visible window.
     tools/editor/harness/ui_shot.cpp
     # Its scenarios, members of ViewerUI, a file a workspace (MAINTAINABILITY_REDESIGN_PLAN.md §4.2).

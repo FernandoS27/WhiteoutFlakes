@@ -403,7 +403,7 @@
 <p>The four menus above the ribbon hold what is not about the open model.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="The Language menu open, listing eleven languages each in its own script, with English ticked.">
+    <img src="../img/menu-language.webp" width="250" height="242" loading="lazy" alt="The Language menu open: eleven languages each in its own script, with English ticked, and below them the four commands for language packs.">
   </figure>
   <div class="tw">
     <table>
@@ -411,12 +411,13 @@
       <tbody>
         <tr><td><span class="ui">Tools</span></td><td><span class="ui">Storage Explorer</span>, which browses a game's archives and opens models out of them; <span class="ui">Settings</span>; and the <span class="ui">Log Console</span>, which shows what the program has printed. In Edit Mode also <span class="ui">Sequences</span>, <span class="ui">Curve Editor</span> and <span class="ui">TVAnim Editor</span>, live in the workspaces that use them. <span class="ui">MCP Log</span> lists the calls of an AI agent connected to the editor.</td></tr>
         <tr><td><span class="ui">Preferences</span></td><td><span class="ui">Hotkeys</span> changes any command's keys. <span class="ui">Mouse</span> sets which hand holds the mouse, or which button does what on the panels and in the viewport. <span class="ui">Interface</span> puts panels and windows back where they started. <span class="ui">Themes</span> picks a dark or light interface and the colours drawn over a model.</td></tr>
-        <tr><td><span class="ui">Language</span></td><td>Eleven languages. The whole interface changes the moment one is picked.</td></tr>
+        <tr><td><span class="ui">Language</span></td><td>Eleven languages, then the language packs installed, each with how much of it is translated. The whole interface changes the moment one is picked. Below them are the commands for packs.</td></tr>
         <tr><td><span class="ui">Help</span></td><td><span class="ui">Guide</span>, or <kbd>F1</kbd>, opens this guide in your browser. In Edit Mode it opens at the chapter of the workspace on screen, if the guide has one. <span class="ui">Join the Whiteout Discord</span> opens the invitation to the Whiteout Discord server in your browser. <span class="ui">Check for Updates</span> asks GitHub whether a newer version is out; the program asks at startup too, unless that is turned off in <span class="ui">Settings</span>. <span class="ui">Welcome</span> opens again the window a first launch shows: the language, the look, the mouse hand, the guide, updates at startup and what to open first. <span class="ui">About WhiteoutFlakes+</span> shows the version and when it was built, the licence, and the third-party components the program uses.</td></tr>
       </tbody>
     </table>
   </div>
 </div>
+<p>A language pack is a translation anyone can write: one file, named for its language's code, as <code>pl.ini</code> or <code>pt-pt.ini</code>. <span class="ui">Create Translation Template</span> saves a file to start from, every line in English under the mark <code># untranslated</code>: translate a line, then delete its mark. When the language in use is a pack, the file keeps that pack's translations and marks only the lines it lacks, which is how a pack catches up after an update adds strings. <span class="ui">Install Language Pack</span> copies a pack into the languages folder and switches to it, then says how much of it is translated, how many of its lines break the rules and show in English, and which of its letters no bundled font has. <span class="ui">Open Languages Folder</span> opens that folder, and <span class="ui">Reload Languages</span> reads every file in it again, so an edit shows without a restart.</p>
 <p>To the right of the menus the row is a status line. Work running in the background reports its progress there, an AI agent connected to the editor is shown there, and the far right names the open file or, in Edit Mode, the game the model is edited as.</p>
 
 <h2 id="ribbon">The ribbon</h2>
