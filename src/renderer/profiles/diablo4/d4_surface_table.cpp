@@ -29,6 +29,7 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
                 s.data.family.z = 1.0f;
             s.passBlend = m->block.blend;
             s.depthWrite = m->block.depthWrite;
+            s.plane = D4TransparentPlane(m->block);
             if (s.family == D4Family::Vfx)
                 s.blend = core::BlendClass::Transparent;
             else if (s.data.family.y >= 0.0f)

@@ -13,6 +13,7 @@
 
 #include "oracle_golden.h"
 #include "renderer/effects/d4_effect_light.h"
+#include "renderer/effects/d4_effect_player.h"
 #include "renderer/particle/d4/d4_trail.h"
 
 #include <algorithm>
@@ -260,6 +261,67 @@ TEST_CASE("D4 light states match the game", "[d4][effect][oracle]") {
         t.Check(first.empty(), first + " (type " + std::to_string(d.type) + ")");
     }
     std::printf("light: the worst CRT field is %u ulps off\n", worstCrt);
+    CHECK(t.rows > 0);
+    CHECK(t.bad == 0);
+}
+
+// `EffectGroup_PlayItems`' choice (`tests/data/d4/group_golden.json`, from
+// `record_group.py`): the items that play for an actor, in order, or the
+// fallback; method 0's draw and its played bits.
+TEST_CASE("D4 effect group choices match the game", "[d4][effect][oracle]") {
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_GROUP_GOLDEN);
+    const auto ints = [](const Value& v) {
+        std::vector<i32> out;
+        for (const auto& e : v.A())
+            out.push_back(e->I());
+        return out;
+    };
+    const auto bools = [](const Value& v) {
+        std::vector<bool> out;
+        for (const auto& e : v.A())
+            out.push_back(e->B());
+        return out;
+    };
+    Tally t{"group"};
+    for (const auto& rp : (*doc)["rows"].A()) {
+        const Value& r = *rp;
+        flakes::io::D4EffectGroupPlan g;
+        g.weightMethod = r["method"].I();
+        g.flags = r["flags"].U();
+        for (const auto& ip : r["items"].A()) {
+            const Value& it = *ip;
+            flakes::io::D4EffectItem item;
+            item.weight = it["weight"].U();
+            item.surfaces = ints(it["surfaces"]);
+            item.weaponItemTypes = ints(it["weapons"]);
+            item.variantTypes = ints(it["variants"]);
+            item.topology = ints(it["topology"]);
+            item.hash = it["hash"].U();
+            g.items.push_back(std::move(item));
+        }
+        const Value& a = r["actor"];
+        flakes::io::D4EffectActor actor;
+        actor.variant = a["variant"].I();
+        actor.topology = a["topology"].I();
+        actor.weapons = {a["mainHand"].I(), a["offHand"].I()};
+        actor.surface = a["surface"].I();
+        actor.hash = a["hash"].U();
+        pd4::MwcRng rng{r["mwc"][0].U(), r["mwc"][1].U()};
+        std::vector<bool> played = bools(r["playedBefore"]);
+        const fx::D4ItemChoice c = fx::ChooseD4Items(g, actor, rng, played);
+
+        std::vector<std::size_t> want;
+        for (const auto& e : r["played"].A())
+            want.push_back(static_cast<std::size_t>(e->I()));
+        std::string got;
+        for (std::size_t i : c.items)
+            got += std::to_string(i) + " ";
+        const bool same = c.items == want && c.fallback == r["fallback"].B() &&
+                          played == bools(r["playedAfter"]) && rng.lo == r["mwcAfter"][0].U() &&
+                          rng.hi == r["mwcAfter"][1].U();
+        t.Check(same, "method " + std::to_string(g.weightMethod) + " got [" + got + "] fallback " +
+                          std::to_string(c.fallback));
+    }
     CHECK(t.rows > 0);
     CHECK(t.bad == 0);
 }

@@ -108,9 +108,14 @@ struct EmitterDesc {
     f32 blendPercentage = 1.0f;
     i32 alignment = 0;
     Vector3f alignmentOffset{0, 0, 0};
+    /// `unk_daaa964` (the draw's cb4[23].x): each corner's normal leans out
+    /// along its offset by it.
+    f32 normalBend = 0.0f;
     u32 minSize = 0, maxSize = 0;
     f32 explosionFriction = 0.0f;
     f32 boundingRadius = 0.0f;
+    /// Under `dwFlags` 0x40000 the system stands this far before the camera.
+    f32 distanceFromCamera = 0.0f;
     EmitShape shape;
 
     // System paths, against the system's clock.

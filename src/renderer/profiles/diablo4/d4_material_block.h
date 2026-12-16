@@ -102,8 +102,8 @@ struct alignas(16) D4MaterialData {
     /// The layered family's are its program's CBMaterial rows 10..28 and 36..40;
     /// the VFX family's rows 10..29 and 36, then its permutation's noise-2 and
     /// distortion bits. The particle family's rows 10..24, 36 and 37, then its
-    /// permutation's distortion, noise method and dissolve, and whether it is lit.
-    /// The trail family's rows 10..25, then its permutation's colour,
+    /// permutation's distortion, noise method and dissolve, and whether it is lit;
+    /// row 18 is the system's (kD4ParticleDrawRow). The trail family's rows 10..25, then its permutation's colour,
     /// distortion and noise methods.
     Vector4f v[24];
     /// Actor: "emissive color". Environment: "color tint".
@@ -144,10 +144,19 @@ struct D4MaterialBlock {
     /// constant).
     u32 dropped = 0;
     i32 layer = 0;
+    /// The material's `nSortPri` plus the pass's `nSortPriorityOffset`, as the
+    /// draw item keeps it (25 bits, read back signed).
+    i32 sortPriority = 0;
     i32 cull = 0;        ///< `eCullMode`: 1 none
     bool depthWrite = true;
     D4Blend blend;
 };
+
+/// @brief The transparent queue's plane of a draw with @p block. The game draws
+///        layer 0 (Opaque) before layer 1 (Transparent) and layer 27
+///        (Transparent No DoF) after it, each by sort priority first, then far
+///        to near (`sub_140C97940`).
+i32 D4TransparentPlane(const D4MaterialBlock& block);
 
 /// @brief The family a material draws as: by its medium shader's name and pass 0,
 ///        on an actor in druid form @p druidForm (0 human, 1 bear, 2 wolf).

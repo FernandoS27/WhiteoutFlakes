@@ -12,13 +12,6 @@ namespace {
 
 constexpr f32 kEps = 0.000001f;
 
-Vector3f Normalized(const Vector3f& v, const Vector3f& fallback) {
-    const f32 l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    if (l <= kEps)
-        return fallback;
-    return {v.x / l, v.y / l, v.z / l};
-}
-
 // Scaled by the reciprocal length when that is above 1e-6; @p l reads 0 otherwise.
 Vector3f Unit(const Vector3f& v, f32& l) {
     l = std::sqrt((v.y * v.y + v.x * v.x) + v.z * v.z);
@@ -78,12 +71,9 @@ Quat ArcBetween(const Vector3f& from, const Vector3f& to) {
 }
 
 Quat QuatFromEuler(f32 x, f32 y, f32 z) {
-    constexpr f32 kHalfPi = 1.5707964f;
-    const f32 ha = Wrap2Pi(z) * 0.5f, hb = Wrap2Pi(y) * 0.5f;
-    // `sub_1422F0B53`: the two pairs in one go, each cosine sin(h + π/2) with
-    // no small-angle form; the third pair is SinCos's.
-    const f32 sa = std::sin(ha), ca = std::sin(ha + kHalfPi);
-    const f32 sb = std::sin(hb), cb = std::sin(hb + kHalfPi);
+    // `sub_1422F0B53` for the first two pairs; the third is SinCos's.
+    const auto ab = SinCos2(Wrap2Pi(z) * 0.5f, Wrap2Pi(y) * 0.5f);
+    const f32 sa = ab[0], ca = ab[1], sb = ab[2], cb = ab[3];
     f32 sc = 0.0f, cc = 1.0f;
     SinCos(Wrap2Pi(x) * 0.5f, sc, cc);
     return {(cb * ca) * sc + (sb * sa) * cc, (sa * cb) * sc + (sb * ca) * cc, (sa * cb) * cc - (sb * ca) * sc,
@@ -341,38 +331,66 @@ void Emitter::Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp) {
     MotionNoise(s, c, p.seed, p.noise, disp, dt, false);
 }
 
+void Emitter::Roll(Particle& p, const EvalCtx& c, f32 dt) {
+    // `Particle_UpdateRoll` (0x140FE5530).
+    const EmitterDesc& d = *desc_;
+    if (!(d.caps & kCapRoll))
+        return;
+    f32 v = DrawFloat(d.angularVelocity, 32, p.seed, c, 0.0f);
+    const f32 pos = DrawFloat(d.angularPosition, 31, p.seed, c, 0.0f);
+    const f32 step = pos - p.rollPrev;
+    p.rollPrev = pos;
+    if (dt > 0.0f)
+        v = step / dt + v;
+    // Flag 0x40000000 turns it the other way when its motion (flagsEx bit
+    // 31: its birth direction) runs down the camera's Y.
+    if ((d.flags & 0x40000000u) && QuatRotate(view_.camera, (d.flagsEx & 0x80000000u) ? p.birthDir : p.disp).y < 0.0f)
+        v = -v;
+    if (v != 0.0f)
+        p.roll = Wrap2Pi(v * dt + p.roll);
+}
+
 void Emitter::Orientation(Particle& p, const EvalCtx& c, f32 dt) {
     const EmitterDesc& d = *desc_;
-    if (d.caps & kCapRoll) {
-        // `Particle_UpdateRoll` (0x140FE5530).
-        const f32 pos = DrawFloat(d.angularPosition, 31, p.seed, c, 0.0f);
-        f32 v = DrawFloat(d.angularVelocity, 32, p.seed, c, 0.0f) + (pos - p.rollPrev) / dt;
-        p.rollPrev = pos;
-        if ((d.flags & 0x40000000u) && (p.seed & 1u))
-            v = -v;
-        p.roll = Wrap2Pi(v * dt + p.roll);
-    }
-    if (!(d.caps & (kCapOrientation | kCapAxis)))
+    if (!(d.caps & kCapOrientation))
         return;
     // `Particle_UpdateOrientation` (0x140FE57B0): a turn about the axis by
-    // the velocity and the position path's change, onto both orientations.
-    const bool sysFrame = ((d.flagsEx & 0x400000u) != 0) != (d.facing == 7 || d.facing == 19);
-    auto turn = [&](const Path& axisPath, i32 axisK, const Vector3f& stored, const Path& velPath, i32 velK,
-                    const Path& posPath, i32 posK, f32& prev) {
-        Vector3f axis = axisPath.Empty() ? stored : Normalized(DrawVec3(axisPath, axisK, p.seed, c, stored), stored);
-        if (sysFrame)
-            axis = QuatRotate(quat_, axis);
-        const f32 pos = DrawFloat(posPath, posK, p.seed, c, 0.0f);
-        const f32 h = 0.5f * (DrawFloat(velPath, velK, p.seed, c, 0.0f) * dt + (pos - prev));
-        prev = pos;
-        const f32 s = std::sin(h);
-        const Quat dq{axis.x * s, axis.y * s, axis.z * s, std::cos(h)};
-        p.orient = QuatNormalize(QuatMul(dq, p.orient));
-        p.orient2 = QuatNormalize(QuatMul(dq, p.orient2));
+    // the velocity less the position path's change, onto both orientations.
+    // A drawn axis is kept; the system's frame is flag 0x400000's for the
+    // first turn and flagsEx 0x400's for the second, facings 7 and 19 the
+    // other way round.
+    const bool invert = d.facing == 7 || d.facing == 19;
+    const auto unit = [](const Quat& q) {
+        const f32 k = 1.0f / std::sqrt((q.w * q.w + q.z * q.z) + (q.x * q.x + q.y * q.y));
+        return Quat{q.x * k, q.y * k, q.z * k, q.w * k};
     };
-    turn(d.orientAxis, 29, p.axis, d.orientVelocity, 19, d.orientPosition, 21, p.orientPrev);
+    auto turn = [&](bool draw, const Path& axisPath, i32 axisK, Vector3f& stored, bool sysFrame, const Path& velPath,
+                    i32 velK, const Path& posPath, i32 posK, f32& prev) {
+        Vector3f axis = stored;
+        if (draw && !axisPath.Empty()) {
+            f32 l = 0.0f;
+            const Vector3f u = Unit(DrawVec3(axisPath, axisK, p.seed, c, {0, 0, 0}), l);
+            if (l > 0.0f)
+                axis = stored = u;
+        }
+        if (sysFrame != invert)
+            axis = QuatRotate(quat_, axis);
+        f32 v = DrawFloat(velPath, velK, p.seed, c, 0.0f);
+        const f32 pos = DrawFloat(posPath, posK, p.seed, c, 0.0f);
+        if (dt > 0.0f)
+            v = v + (prev - pos) / dt;
+        prev = pos;
+        f32 s = 0.0f, k = 1.0f;
+        SinCos((v * dt) * 0.5f, s, k);
+        const Quat dq{s * axis.x, s * axis.y, s * axis.z, k};
+        p.orient2 = unit(QuatMul(dq, p.orient2));
+        p.orient = unit(QuatMul(dq, p.orient));
+    };
+    turn((d.caps & kCapAxis) != 0, d.orientAxis, 29, p.axis, (d.flags & 0x400000u) != 0, d.orientVelocity, 19,
+         d.orientPosition, 21, p.orientPrev);
     if (d.flagsEx & 0x800u)
-        turn(d.orientAxis2, 30, p.axis2, d.orientVelocity2, 20, d.orientPosition2, 22, p.orientPrev2);
+        turn((d.caps & kCapAxis2) != 0, d.orientAxis2, 30, p.axis2, (d.flagsEx & 0x400u) != 0, d.orientVelocity2, 20,
+             d.orientPosition2, 22, p.orientPrev2);
 }
 
 } // namespace whiteout::flakes::renderer::particle::d4

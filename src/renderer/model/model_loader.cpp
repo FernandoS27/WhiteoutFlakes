@@ -2265,6 +2265,7 @@ void BuildD4Surfaces(Actor& actor) {
         key.model = core::ShadingModelId::D4Standard;
         key.surface = g;
         key.blend = table->Surface(g)->blend;
+        key.priorityPlane = table->Surface(g)->plane;
         auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = static_cast<u32>(surfaces.size());

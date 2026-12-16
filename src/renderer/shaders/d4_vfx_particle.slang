@@ -15,10 +15,11 @@
 // What the game feeds from the scene reads as nothing, as in d4_vfx.slang: no
 // fog, no atmosphere (TEXCOORD5 0, its transmittance 1), no helltide water,
 // the recolor off (cb1[74].x 0) and the scene's depth behind at the far plane.
-// cb0[2].z, the emission's frame gain, is 1, and so are cb0[2].x, cb0[2].w and
-// cb0[3].x, the lit program's light, back-light and ambient gains [inferred].
-// cb4[23].w, which saturates the lit colour, is 0 [inferred]. The dye rows are
-// the draw's: zero, none.
+// cb0[2] is the constant (1, 1, 1, 1): the emission's, light's and back-light's
+// gains. The system's draw constants are material.v[18] (kD4ParticleDrawRow):
+// cb4[23].w lights the lit program's quad, cb4[24].z turns its light's normal
+// world up; the bend, cb4[23].x, is the quad build's. The dye rows are the
+// draw's: zero, none.
 // ============================================================================
 
 import d4_standard;
@@ -52,7 +53,7 @@ struct ParticlePSInput
     float4 uv01     : TEXCOORD1;
     float4 uv23     : TEXCOORD2;
     float4 uv45     : TEXCOORD3;
-    float4 extra    : TEXCOORD4;
+    nointerpolation float4 extra : TEXCOORD4; // flat, as the game's
     float2 facing   : TEXCOORD5; // the fresnel term (TEXCOORD11.x), COLOR1.w (TEXCOORD2.w)
     float3 front    : TEXCOORD6; // the light in front (the game's TEXCOORD4), 1 unlit
     float3 back     : TEXCOORD7; // the light behind (TEXCOORD6), 0 unlit
@@ -84,18 +85,17 @@ ParticlePSInput vsD4Particle(VSInputParticle input)
     o.uv45 = input.uv45;
     o.extra = input.extra;
     // The normal's depth in view space to "Fresnel Power", turned by
-    // "Fresnel Inverse" (v354, v360). The quad bends no normal [inferred:
-    // cb4[23].x 0].
+    // "Fresnel Inverse" (v354, v360).
     let n = normalize(input.normal);
     let nz = mul(float4(n, 0.0), pass.view).z;
     let f = exp2(log2(abs(nz)) * P1(10).w);
     o.facing = float2((P1(11).x * ((f * -2.0) + 1.0)) + f, input.dissolve);
     o.front = float3(1.0, 1.0, 1.0);
     o.back = float3(0.0, 0.0, 0.0);
-    // The lit program lights along the quad's normal [inferred: cb4[24].z 0,
-    // which would turn it to the camera's axis instead].
-    if (material.v[17].w != 0.0)
-        ParticleLight(n, o.front, o.back);
+    // The lit program lights under cb4[23].w alone, along the quad's normal or,
+    // under cb4[24].z, world up (v349).
+    if (material.v[17].w != 0.0 && material.v[18].x > 0.5)
+        ParticleLight(material.v[18].y > 0.5 ? float3(0.0, 0.0, 1.0) : n, o.front, o.back);
     return o;
 }
 
@@ -188,7 +188,7 @@ float4 ParticleColor(ParticlePSInput i)
     let mgb = gb ? dyed.b : dyed.g;
     let rm = dyed.r < mgb;
     let vmax = rm ? mgb : dyed.r;
-    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.19209e-07);
+    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.1920929e-07);
     let lut = VMap(kVRemap, sampAnisoClamp, float2(sat, vmax));
     let remapped = P1(24).w > 0.5 ? ((lut.rgb - dyed) * lut.a) + dyed : dyed;
 
@@ -208,17 +208,31 @@ float4 ParticleColor(ParticlePSInput i)
     // Exposure: the alpha's low-to-high lerp and the colour's compensation.
     let e = pass.exposure.x;
     let fadeOut = P1(24).x > 0.5 ? a733 * (1.0 - saturate(behind * (1.0 / P1(23).w))) : a733;
-    let a825 = saturate(fadeOut * (((P1(16).y - P1(16).x) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.533333)) +
+    let a825 = saturate(fadeOut * (((P1(16).y - P1(16).x) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.53333336)) +
                                    P1(16).x));
     let alpha = ((a825 < P1(17).y ? 0.0 : 1.0) * a825) * P1(23).x; // v848
-    let c = P1(15).w > 0.5 ? c758 / e : c758;                     // v822
-    let emissive = (P1(10).y * i.extra.x) * P1(23).x;              // v851
+    // The exposure's compensation: the colour's, or in a lit draw (cb4[23].w)
+    // the emission's instead, the lit program's terms (v846, v901).
+    let em = P1(10).y * i.extra.x; // v831
+    let comp = P1(15).w > 0.5;
+    let litProgram = material.v[17].w != 0.0;
+    let k = material.v[18].x > 0.5 ? 0.0 : 1.0; // v803
+    let emE = em / e;
+    let c = litProgram ? (comp ? (k * ((c758 / e) - c758)) + c758 : c758) : (comp ? c758 / e : c758);
+    let emissive = (litProgram ? (comp ? (k * (em - emE)) + emE : em) : em) * P1(23).x;
+    let litDraw = litProgram && k == 0.0;
+    let transl = c * P1(37).rgb;
 
     // The program's early cut, then its alpha test, here together.
     if (shape + -0.001 < 0.0 || !(alpha > max(material.family.y, 0.0)))
         discard;
-    // The light in front, and behind through "Particle Translucency Color".
-    return float4(((emissive + i.front) * c) + (max(i.back, 0.0) * (c * P1(37).rgb)), alpha);
+    // The light in front, and behind through "Particle Translucency Color";
+    // a lit draw saturates both colours. The game's last step, its fog's
+    // fog * (1 - T) + colour * T, is the colour at T = 1 but for a -0 colour's
+    // sign (+0 there).
+    return float4(((emissive + i.front) * (litDraw ? saturate(c) : c)) +
+                      (max(i.back, 0.0) * (litDraw ? saturate(transl) : transl)),
+                  alpha);
 }
 
 [shader("fragment")]
@@ -299,7 +313,7 @@ float4 TrailColor(TrailPSInput i)
     let uvNoise2 = i.uvNoise2Color.xy + (d * T1(17).w);     // v102
     let uvNoise1 = i.uvDistortNoise1.zw + (T1(17).z * d);   // v104
     let uvDissolve = i.uvShapeDissolve.zw + (T1(16).z * d); // v183
-    let uvShape = (d * T1(13).x) + i.uvShapeDissolve.xy;    // v216
+    let uvShape = mad(d, T1(13).x, i.uvShapeDissolve.xy);   // v216
     let uvColor = i.uvNoise2Color.zw + (T1(13).w * d);
 
     // Every map but the colour's up front: their derivatives need uniform
@@ -373,7 +387,7 @@ float4 TrailColor(TrailPSInput i)
     let mgb = gb ? dyed.b : dyed.g;
     let rm = dyed.r < mgb;
     let vmax = rm ? mgb : dyed.r;
-    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.19209e-07);
+    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.1920929e-07);
     let lut = VMap(kVRemap, sampAnisoClamp, float2(sat, vmax));
     let remapped = T1(25).w > 0.5 ? ((lut.rgb - dyed) * lut.a) + dyed : dyed;
 
@@ -386,7 +400,7 @@ float4 TrailColor(TrailPSInput i)
     let n1w = (T1(16).x * (1.0 - n1)) + n1; // v395
     let n2w = (T1(16).y * (1.0 - n2)) + n2; // v393
     let nW = twoNoises ? UberNoise(n1w, n2w, T1(18).y, T1(18).z, T1(12).x, T1(25).z) : n1w;
-    let ev = ((T1(19).y - T1(19).x) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.533333)) + T1(19).x;
+    let ev = ((T1(19).y - T1(19).x) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.53333336)) + T1(19).x;
     let a729 = ((saturate((T1(12).w * shape) * saturate(nW)) * dTerm) * wA) * ev;
     let a799 = saturate(saturate(a729 * saturate(behind * (1.0 / T1(13).z))) * T1(11).y) * i.color.a;
     let alpha = ((a799 < T1(20).y ? 0.0 : 1.0) * a799) * T1(24).w; // v847

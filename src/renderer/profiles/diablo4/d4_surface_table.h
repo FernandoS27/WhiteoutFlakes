@@ -37,6 +37,8 @@ struct D4Surface {
     /// The VFX family's own blend and depth write (pass 0's).
     D4Blend passBlend;
     bool depthWrite = true;
+    /// Its place in the transparent queue (D4TransparentPlane).
+    i32 plane = 0;
     /// Drawn with no culling: its pass's, or its look entry's.
     bool twoSided = false;
     /// The look entry's two-sided bit (SOA dwFlags 0x2), which route B's

@@ -13,6 +13,11 @@ constexpr i32 kMaxParticles = 4096;
 constexpr f32 kTwoPiPerWord = 1.4629179e-9f; // 2π / 2^32
 constexpr f32 kPiPerWord = 7.3145895e-10f;   // π / 2^32
 
+// The step a spawn and a particle pass take: [1/720, 0.1] s.
+f32 ClampStep(f32 dt) {
+    return dt >= 0.0013888889f ? std::fmin(dt, 0.1f) : 0.0013888889f;
+}
+
 f32 Length(const Vector3f& v) {
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
@@ -33,12 +38,45 @@ bool AboveEpsilon(const Path& p) {
     return std::fabs(lo) > 0.000001f || std::fabs(hi) > 0.000001f;
 }
 
-// `sub_14182A320`: a direction uniform on the sphere off two draws.
+// `sub_14182A320`: a direction uniform on the sphere off two draws, the
+// elevation asin(z) built from the game's acos.
 Vector3f RandomUnit(MwcRng& rng) {
-    const f32 z = rng.NextUnit() * 2.0f - 1.0f;
-    const f32 phi = static_cast<f32>(rng.Next()) * kTwoPiPerWord;
-    const f32 r = std::sqrt(std::max(0.0f, 1.0f - z * z));
-    return {r * std::cos(phi), r * std::sin(phi), z};
+    constexpr f32 kHalfPi = 1.5707964f;
+    f32 z = static_cast<f32>(rng.Next()) * 2.3283064e-10f;
+    z = (z + z) - 1.0f;
+    const f32 ac = AcosApprox(std::fabs(z));
+    const f32 el = z >= 0.0f ? kHalfPi - ac : Wrap2Pi(ac - kHalfPi);
+    const auto sc = SinCos2(static_cast<f32>(rng.Next()) * kTwoPiPerWord, el);
+    return {sc[0] * sc[3], sc[1] * sc[3], sc[2]};
+}
+
+// sub_1407F7790: @p v tilted by @p spread about its cross with X (else with
+// Y), then turned by @p twist about itself.
+Vector3f SpreadTurn(const Vector3f& v, f32 spread, f32 twist) {
+    const auto unit = [](Vector3f& a) {
+        const f32 l = std::sqrt((a.y * a.y + a.x * a.x) + a.z * a.z);
+        if (l > 0.000001f) {
+            const f32 k = 1.0f / l;
+            a = {a.x * k, a.y * k, a.z * k};
+            return true;
+        }
+        return false;
+    };
+    Vector3f d = v;
+    unit(d);
+    // Against the axes as constants, so a zero keeps the game's sign.
+    const auto across = [&](f32 x, f32 y, f32 z) {
+        return Vector3f{d.y * z - d.z * y, d.z * x - d.x * z, d.x * y - d.y * x};
+    };
+    Vector3f n = across(1.0f, 0.0f, 0.0f);
+    if (!unit(n)) {
+        n = across(0.0f, 1.0f, 0.0f);
+        unit(n);
+    }
+    const auto sc = SinCos2(spread * 0.5f, twist * 0.5f);
+    const Quat tilt{n.x * sc[0], n.y * sc[0], n.z * sc[0], sc[1]};
+    const Quat spin{sc[2] * d.x, sc[2] * d.y, sc[2] * d.z, sc[3]};
+    return QuatRotate(QuatMul(spin, tilt), v);
 }
 
 } // namespace
@@ -121,9 +159,62 @@ Emitter::Emitter(std::shared_ptr<const EmitterDesc> desc, u32 seed)
 void Emitter::SetPlacement(const Vector3f& pos, const Quat& q) {
     if (!placed_)
         prevPos_ = pos;
+    else
+        CarryParticles(particles_, *desc_, attach_.turn == Attach::Turn::World, pos_, quat_, pos, q);
     placed_ = true;
     pos_ = pos;
     quat_ = q;
+}
+
+void CarryParticles(std::span<Particle> ps, const EmitterDesc& d, bool worldTurn, const Vector3f& from,
+                    const Quat& fromQ, const Vector3f& pos, const Quat& q) {
+    // 0x100 carries the live particles; with 0x20000000 they turn about the
+    // system too, unless the trigger holds the world's turn. 0x20000000 alone
+    // turns only their birth frame and direction. Types 2 and 3 are left.
+    if (d.type == 2 || d.type == 3 || d.type == 4)
+        return;
+    const bool local = (d.flags & 0x100u) != 0, turns = (d.flags & 0x20000000u) != 0;
+    const bool turned = fromQ.x != q.x || fromQ.y != q.y || fromQ.z != q.z || fromQ.w != q.w;
+    const bool mesh = d.type == 1;
+    if (local && (!turns || worldTurn || !turned)) {
+        const f32 dx = from.x - pos.x, dy = from.y - pos.y, dz = from.z - pos.z;
+        if ((dy * dy + dx * dx) + dz * dz == 0.0f)
+            return;
+        const auto move = [&](const Vector3f& v) {
+            return Vector3f{(v.x - from.x) + pos.x, (v.y - from.y) + pos.y, (v.z - from.z) + pos.z};
+        };
+        for (Particle& p : ps) {
+            p.pos = move(p.pos);
+            if (mesh)
+                p.actorPos = move(p.actorPos);
+        }
+        return;
+    }
+    if (!turns || !turned)
+        return;
+    const Quat dq = QuatMul(q, {-fromQ.x, -fromQ.y, -fromQ.z, fromQ.w});
+    const auto about = [&](const Vector3f& v) {
+        const Vector3f r = QuatRotate(dq, {v.x - from.x, v.y - from.y, v.z - from.z});
+        return Vector3f{r.x + pos.x, r.y + pos.y, r.z + pos.z};
+    };
+    for (Particle& p : ps) {
+        if (local) {
+            p.pos = about(p.pos);
+            if (mesh)
+                p.actorPos = about(p.actorPos);
+        }
+        p.birthQuat = q;
+        p.dir = QuatRotate(dq, p.dir);
+    }
+}
+
+void PlaceFrameB(const Vector3f& at, const Quat& atQ, const Quat& actorQ, Emitter::Attach::Turn turn,
+                 const Vector3f& bPos, const Quat& bQ, f32 bScale, Vector3f& pos, Quat& q) {
+    using Turn = Emitter::Attach::Turn;
+    const Quat t = turn == Turn::World ? Quat{} : turn == Turn::Actor ? actorQ : atQ;
+    const Vector3f r = QuatRotate(t, bPos);
+    pos = {r.x * bScale + at.x, r.y * bScale + at.y, r.z * bScale + at.z};
+    q = QuatMul(t, bQ);
 }
 
 void Emitter::ResetParticles() {
@@ -140,6 +231,7 @@ EvalCtx Emitter::SystemCtx() const {
     c.period = desc_->duration;
     c.outro = stopping_;
     c.outroWeight = c.outroT = outroFraction_;
+    c.vec = attach_.inputScale;
     c.spawn1 = attach_.scalar.x;
     c.spawn2 = attach_.scalar.y;
     return c;
@@ -152,6 +244,7 @@ EvalCtx Emitter::ParticleCtx(const Particle& p) const {
     c.period = p.life;
     c.outro = stopping_;
     c.outroWeight = c.outroT = outroFraction_;
+    c.vec = attach_.inputScale;
     c.spawn1 = attach_.scalar.x;
     c.spawn2 = attach_.scalar.y;
     return c;
@@ -162,6 +255,7 @@ EvalCtx Emitter::TexCtx(const Particle& p) const {
     c.looped = desc_->texAnimLooped;
     c.time = p.texAge;
     c.period = p.texLife;
+    c.vec = attach_.inputScale;
     c.spawn1 = attach_.scalar.x;
     c.spawn2 = attach_.scalar.y;
     return c;
@@ -220,24 +314,18 @@ void Emitter::PlaceField() {
 
 void Emitter::UpdateSystem(f32 dt) {
     const EmitterDesc& d = *desc_;
-    // `ParticleSystem_AdvanceTime`.
     age_ += dt;
-    if (stopping_) {
-        outroElapsed_ += dt;
-        outroFraction_ = d.outroDuration > 0.0f ? std::min(outroElapsed_ / d.outroDuration, 1.0f) : 1.0f;
-        if (outroFraction_ >= 1.0f)
-            done_ = true;
-    } else if (!d.Looped() && age_ >= d.duration) {
+    if (AdvanceSystemTime(age_, d.duration, d.Looped(), stopping_, d.outroDuration, dt, outroElapsed_, outroFraction_))
         done_ = true;
-    }
     // `ParticleSystem_Update`'s system paths.
     const EvalCtx c = SystemCtx();
     sysScale_ = DrawFloat(d.systemScale, 44, seed_, c, 1.0f);
     sysAlpha_ = DrawFloat(d.systemAlpha, 45, seed_, c, 1.0f);
     sysAlphaAux_ = DrawFloat(d.systemAlphaAux, 46, seed_, c, 1.0f);
-    sysIntensity_ = DrawFloat(d.intensity, 63, seed_, c, 1.0f);
+    // With its flagsEx bit and no path, 63 and 65 are 0 and 64 is 1.
+    sysIntensity_ = DrawFloat(d.intensity, 63, seed_, c, 0.0f);
     sysDistortion_ = DrawFloat(d.distortion, 64, seed_, c, 1.0f);
-    sysExtra_ = DrawFloat(d.extra6, 65, seed_, c, 1.0f);
+    sysExtra_ = DrawFloat(d.extra6, 65, seed_, c, 0.0f);
     // The system's own noise, which a particle reads under the flagsEx bits.
     if (d.flagsEx & 0x2000000u)
         noiseFreq_ = DrawFloat(d.noiseFrequency, 33, seed_, c, 1.0f);
@@ -257,24 +345,56 @@ i32 Emitter::SpawnCount(f32 dt) {
     EvalCtx c = SystemCtx();
     c.outroWeight = 1.0f;
     const f32 rate = DrawFloat(d.spawnRate, 41, seed_, c, 0.0f);
-    spawnAcc_ += rate * dt;
     const f32 speedRate = DrawFloat(d.speedSpawnRate, 42, seed_, c, 0.0f);
+    return SpawnFromRate(rate, speedRate, pos_, prevPos_, dt, spawnAcc_);
+}
+
+i32 SpawnFromRate(f32 rate, f32 speedRate, const Vector3f& pos, const Vector3f& prev, f32 dt, f32& acc) {
+    acc = rate * dt + acc;
     if (speedRate > 0.000001f) {
-        const Vector3f mv{pos_.x - prevPos_.x, pos_.y - prevPos_.y, pos_.z - prevPos_.z};
-        spawnAcc_ += speedRate * dt * std::min(Length(mv) / dt, 20.0f) * dt;
+        const f32 k = 1.0f / dt;
+        const f32 vy = (pos.y - prev.y) * k, vx = (pos.x - prev.x) * k, vz = (pos.z - prev.z) * k;
+        const f32 len = std::sqrt((vy * vy + vx * vx) + vz * vz);
+        const f32 speed = len >= 0.0f ? std::fmin(len, 20.0f) : 0.0f;
+        acc = ((speedRate * dt) * speed) * dt + acc;
     }
-    if (spawnAcc_ > 10000.0f)
-        spawnAcc_ = 0.0f;
-    if (spawnAcc_ < 1.0f)
+    if (acc > 10000.0f) {
+        acc = 0.0f;
         return 0;
-    const i32 n = static_cast<i32>(spawnAcc_);
-    spawnAcc_ -= std::trunc(spawnAcc_);
+    }
+    if (acc < 1.0f)
+        return 0;
+    const i32 n = static_cast<i32>(acc);
+    acc = acc - std::trunc(acc);
     return n;
+}
+
+PrepumpPlan PlanPrepump(f32 prepump, f32 duration, u32 flags) {
+    constexpr f32 kStep = 0.016666668f;
+    f32 t = prepump;
+    if (!(flags & 1u))
+        t = std::fmin(duration - kStep, t);
+    PrepumpPlan p;
+    p.total = t >= kStep ? std::fmin(t, 60.0f) : kStep;
+    p.step = (flags & 0x2000u) ? p.total : kStep;
+    return p;
+}
+
+bool AdvanceSystemTime(f32 age, f32 duration, bool looped, bool stopping, f32 outroDuration, f32 dt,
+                       f32& outroElapsed, f32& outroFraction) {
+    if (!stopping) {
+        outroFraction = 0.0f;
+        return !looped && duration <= age;
+    }
+    outroElapsed = dt + outroElapsed;
+    const f32 v = outroElapsed / outroDuration;
+    outroFraction = v >= 0.0f ? std::fmin(v, 1.0f) : 0.0f;
+    return outroDuration <= outroElapsed;
 }
 
 void Emitter::Spawn(f32 dt) {
     const EmitterDesc& d = *desc_;
-    dt = dt >= 0.0013888889f ? std::min(dt, 0.1f) : 0.0013888889f;
+    dt = ClampStep(dt);
     i32 rate = SpawnCount(dt);
     const i32 floor = DrawInt(d.systemCount, 40, seed_, SystemCtx(), 1);
     // The burst draws from the game's process-wide stream, not the system's.
@@ -301,22 +421,8 @@ Vector3f Emitter::InitialVelocity(const Particle& p) {
     const EvalCtx c = SystemCtx();
     Vector3f v = DrawVec3(d.sourceVelocity, 49, p.seed, c, {0, 0, 0});
     const f32 spread = DrawFloat(d.spread, 50, seed_, c, 0.0f);
-    if (spread != 0.0f && Length(v) > 0.000001f) {
-        // sub_1407F7790: tilt by the spread about a perpendicular, then spin
-        // about the direction by a random turn.
-        const f32 twist = static_cast<f32>(rng_.Next()) * kTwoPiPerWord;
-        const f32 l = Length(v);
-        const Vector3f dir{v.x / l, v.y / l, v.z / l};
-        Vector3f perp{0.0f, dir.z, -dir.y}; // dir × X
-        if (Length(perp) <= 0.000001f)
-            perp = {-dir.z, 0.0f, dir.x}; // dir × Y
-        const f32 pl = Length(perp);
-        perp = {perp.x / pl, perp.y / pl, perp.z / pl};
-        const f32 h = spread * 0.5f, k = twist * 0.5f;
-        const Quat tilt{perp.x * std::sin(h), perp.y * std::sin(h), perp.z * std::sin(h), std::cos(h)};
-        const Quat spin{dir.x * std::sin(k), dir.y * std::sin(k), dir.z * std::sin(k), std::cos(k)};
-        v = QuatRotate(QuatMul(spin, tilt), v);
-    }
+    if (spread != 0.0f && Length(v) > 0.000001f)
+        v = SpreadTurn(v, spread, static_cast<f32>(rng_.Next()) * kTwoPiPerWord);
     v = QuatRotate(quat_, v);
     const Vector3f w = DrawVec3(d.worldVelocity, 51, p.seed, c, {0, 0, 0});
     v = {w.x + v.x, w.y + v.y, w.z + v.z};
@@ -388,10 +494,12 @@ bool Emitter::Birth(EmitterParams& params, i32 index, i32 count, f32 dt) {
         break;
     default: break;
     }
-    InitState(p, dt);
-    if (p.texLife < 0.0f)
-        p.texLife = p.life;
-    if (UpdateParticle(p, dt, true))
+    // `ParticleSystem_UpdateBillboards` sets its state and updates it with the
+    // rest; def flag 0x80000000 puts it first.
+    p.pending = true;
+    if (d.flags & 0x80000000u)
+        particles_.insert(particles_.begin(), p);
+    else
         particles_.push_back(p);
     return true;
 }
@@ -440,10 +548,16 @@ void Emitter::InitState(Particle& p, f32 dt) {
     }
     p.birthSysPos = pos_;
     p.dir = QuatRotate(quat_, {1, 0, 0});
+    p.birthDir = p.dir;
     if (d.flags & 0x1000u)
         p.roll = static_cast<f32>(p.rng.Next()) * kTwoPiPerWord;
-    p.orient = d.facing == 1 ? Quat{} : quat_;
+    // The spin starts at the identity (`ParticleSystem_CreatePointMass`); a
+    // turning billboard starts facing the eye along its direction.
     p.orient2 = {};
+    p.orient = d.facing == 1 ? Quat{} : quat_;
+    if ((d.caps & kCapOrientation) && d.type != 1 && d.type != 3 && d.type != 4)
+        p.orient = PlaneFacing(FacingActorFrame(d), {-view_.forward.x, -view_.forward.y, -view_.forward.z}, p.dir,
+                               p.orient2, p.orient);
 }
 
 void Emitter::Update(f32 elapsed, f32 /*emissionScaler*/) {
@@ -452,27 +566,52 @@ void Emitter::Update(f32 elapsed, f32 /*emissionScaler*/) {
     const EmitterDesc& d = *desc_;
     if (!started_) {
         StartSystem();
-        // The prepump runs the system ahead before its first frame.
-        for (f32 t = 0.0f; t < d.prepump; t += 1.0f / 30.0f) {
-            UpdateSystem(1.0f / 30.0f);
-            StepParticles(1.0f / 30.0f);
-            if (!done_)
-                Spawn(1.0f / 30.0f);
+        // The prepump, run before the first frame (a billboard system's
+        // deferred to it): each step ages the system by the step itself.
+        const PrepumpPlan pp = PlanPrepump(d.prepump, d.duration, d.flags);
+        for (f32 left = pp.total;;) {
+            Frame(pp.step, ClampStep(pp.step));
+            left = left - pp.step;
+            if (!(left > 0.0f) || Finished())
+                break;
         }
     }
-    const f32 dt = std::min(elapsed, 0.1f);
+    const f32 dt = ClampStep(elapsed);
     lastDt_ = dt;
     // The world's pass over the field pool (0x140736CF3) scrolls a wrapped
     // field once a frame, before the systems run [inferred], not in a prepump.
     if (hasField_ && field_.mode == 1 && (field_.scrollSpeed < 0.0f || field_.scrollSpeed > 0.0f))
         field_.scroll = field_.scrollSpeed * dt + field_.scroll;
-    UpdateSystem(dt);
-    StepParticles(dt);
-    if (!done_ && (d.Billboards() || d.Meshes()))
-        Spawn(dt);
-    prevPos_ = pos_;
+    // Types 0, 6 and 7 age by the frame's own time (`sub_1407DEF40`); the
+    // rest by the clamped (`sub_1407DEEB0`).
+    const bool rawAge = d.type == 0 || d.type == 6 || d.type == 7;
+    Frame(rawAge ? elapsed : dt, dt);
     if (done_ && particles_.empty() && restart_)
         started_ = false;
+}
+
+void Emitter::Frame(f32 sysDt, f32 dt) {
+    const EmitterDesc& d = *desc_;
+    UpdateSystem(sysDt);
+    if (d.Billboards()) {
+        // The births wait for the particle pass, which runs after the system's.
+        if (!done_)
+            Spawn(dt);
+        StepParticles(dt);
+    } else {
+        // `ParticleSystem_Update` steps the models, then births them, each
+        // updated at once.
+        StepParticles(dt);
+        if (!done_ && d.Meshes())
+            Spawn(dt);
+    }
+    // Def flag 0x1000000: an ended system goes at once, its particles with it.
+    if (done_ && (d.flags & 0x1000000u)) {
+        for (Particle& p : particles_)
+            EndChild(p);
+        particles_.clear();
+    }
+    prevPos_ = pos_;
 }
 
 void Emitter::StepParticles(f32 dt) {
@@ -482,6 +621,12 @@ void Emitter::StepParticles(f32 dt) {
     const bool place = desc_->type == 1 || desc_->type == 9;
     particles_.erase(std::remove_if(particles_.begin(), particles_.end(),
                                     [&](Particle& p) {
+                                        if (p.pending) {
+                                            p.pending = false;
+                                            InitState(p, dt);
+                                            if (p.texLife < 0.0f)
+                                                p.texLife = p.life;
+                                        }
                                         if (UpdateParticle(p, dt, false)) {
                                             if (place)
                                                 PlaceMesh(p);
@@ -518,30 +663,43 @@ bool Emitter::UpdateParticle(Particle& p, f32 dt, bool first) {
     }
     Motion(p, c, dt, disp);
     p.pos = {p.pos.x + disp.x, p.pos.y + disp.y, p.pos.z + disp.z};
-    p.disp = disp;
-    const f32 d2 = disp.x * disp.x + disp.y * disp.y + disp.z * disp.z;
-    if (d2 > 1e-12f) {
-        const f32 l = std::sqrt(d2);
-        p.dir = {disp.x / l, disp.y / l, disp.z / l};
+    // Flag 0x80 keeps the first update's direction; facing 17's is the
+    // system's heading, and leaves the displacement as it was.
+    if (!(d.flags & 0x80u) || !p.moved) {
+        if (d.facing == 17) {
+            f32 s = 0.0f, k = 1.0f;
+            SinCos(sysAngle_, s, k);
+            p.dir = {k, s, 0.0f};
+        } else {
+            p.disp = disp;
+            const f32 d2 = (disp.y * disp.y + disp.x * disp.x) + disp.z * disp.z;
+            if (d2 > 1e-12f) {
+                const f32 k = 1.0f / std::sqrt(d2);
+                p.dir = {k * disp.x, k * disp.y, k * disp.z};
+            }
+        }
     }
-    if ((d.flags & 0x4000000u) && d.boundingRadius > 0.0f) {
-        const Vector3f o{p.pos.x - pos_.x, p.pos.y - pos_.y, p.pos.z - pos_.z};
-        if (Length(o) > d.boundingRadius)
+    p.moved = true;
+    if (d.flags & 0x4000000u) {
+        const f32 x = p.pos.x - pos_.x, y = p.pos.y - pos_.y, z = p.pos.z - pos_.z;
+        if ((y * y + x * x) + z * z > d.boundingRadius * d.boundingRadius)
             return false;
     }
-    Appearance(p, c, first);
-    Orientation(p, c, dt);
+    Roll(p, c, dt);
+    // A system faded out skips the rest, its orientation too.
+    if (first || sysAlpha_ >= 0.000001f) {
+        Appearance(p, c);
+        Orientation(p, c, dt);
+    } else {
+        p.alpha = 0.0f;
+    }
     // The quad's build (`sub_140FEBEE0`) hands the animations its age.
     p.texAge = p.age;
     return true;
 }
 
-void Emitter::Appearance(Particle& p, const EvalCtx& c, bool first) {
+void Emitter::Appearance(Particle& p, const EvalCtx& c) {
     const EmitterDesc& d = *desc_;
-    if (!first && sysAlpha_ < 0.000001f) {
-        p.alpha = 0.0f;
-        return;
-    }
     p.color = DrawColor(d.color, 3, p.seed, c);
     p.intensity = (d.flagsEx & 0x8000u) ? sysIntensity_ : DrawFloat(d.intensity, 4, p.seed, c, 1.0f);
     p.distortion = (d.flagsEx & 0x10000u) ? sysDistortion_ : DrawFloat(d.distortion, 5, p.seed, c, 1.0f);
@@ -651,7 +809,10 @@ void Emitter::PlaceMesh(Particle& p) {
 
 Matrix44f Emitter::MeshTransform(const Particle& p) const {
     const f32 u = UnitScale();
-    return animation::ComposePivotSRT({p.pos.x * u, p.pos.y * u, p.pos.z * u},
+    // Types 1 and 3 draw off the camera offset (`sub_1407E9FD0`, `sub_1407EA3C0`).
+    const EmitterDesc& d = *desc_;
+    const Vector3f at = d.type == 1 || d.type == 3 ? CameraOffset(p, eye_, view_.forward) : p.pos;
+    return animation::ComposePivotSRT({at.x * u, at.y * u, at.z * u},
                                       Quaternion{p.meshQuat.x, p.meshQuat.y, p.meshQuat.z, p.meshQuat.w},
                                       {p.meshScale.x * u, p.meshScale.y * u, p.meshScale.z * u}, {0.0f, 0.0f, 0.0f});
 }

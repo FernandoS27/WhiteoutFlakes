@@ -106,6 +106,9 @@ struct ParticleMaterialDesc {
     ///        decal, a distortion, a G-buffer particle, one with no map): it
     ///        simulates and draws nothing, rather than a tinted square.
     bool d4Unresolved = false;
+    /// @brief A Diablo IV emitter's place in the transparent queue
+    ///        (D4TransparentPlane of its material).
+    i32 d4Plane = 0;
 
     /// @brief The prebuilt SC2 surface this draw shades through, or −1 (the BLS
     ///        fallback). Stamped by the loader before the desc is frozen, as the

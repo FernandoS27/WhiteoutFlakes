@@ -8,11 +8,14 @@
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 
+#include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/player.h>
+#include <whiteout/sno/d4/shader.h>
 #include <whiteout/textures/texture.h>
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -100,6 +103,30 @@ TEST_CASE("A Diablo IV actor's dye block is off until a dye fills it", "[d4-dye]
     CHECK(a.dye[29].x == dye.colors[29].x);
     CHECK(a.roughness[0].w == dye.roughness[3]);
     CHECK(a.roughness[1].w == dye.roughness[7]);
+}
+
+// The game sorts each layer's draws by the material's nSortPri plus the pass's
+// offset, kept in 25 bits and read back signed (`sub_140C97940`), and draws
+// layer 0 before layer 1, and layer 27 after it.
+TEST_CASE("A Diablo IV draw's transparent plane is its layer, then its sort priority", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto plane = [](i32 layer, i32 sortPri, i32 offset) {
+        sno::d4::Material m;
+        m.sortPriority = sortPri;
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        pass.state.sortPriorityOffset = offset;
+        const d4p::D4MaterialBlock b =
+            d4p::BuildD4MaterialBlock(d4p::D4Family::VfxParticle, m, pass, nullptr, {}, {});
+        return std::pair{b.sortPriority, d4p::D4TransparentPlane(b)};
+    };
+    CHECK(plane(1, 0, 0) == std::pair{0, 0});
+    CHECK(plane(1, 3, -5).first == -2);
+    CHECK(plane(1, (1 << 24) - 1, 1).first == -(1 << 24));
+    // The lowest priority of a later layer still draws after the highest of an earlier one.
+    CHECK(plane(0, (1 << 24) - 1, 0).second < plane(1, -(1 << 24), 0).second);
+    CHECK(plane(1, (1 << 24) - 1, 0).second < plane(27, -(1 << 24), 0).second);
+    CHECK(plane(14, 7, 0).second == 7);
 }
 
 // A texture of one colour in every mip reads as that colour, linear; one texel

@@ -172,6 +172,10 @@ struct ParticleStreams {
     /// Diablo IV: an emitter with its particle program writes its quads here,
     /// as an SC2 one with a surface does. Null keeps them in @ref vertices.
     std::vector<D4ParticleVertex>* d4 = nullptr;
+    /// The frame's projection and target size in pixels, which a Diablo IV
+    /// system with a pixel size range measures its quads by. Null skips it.
+    const Matrix44f* viewToClip = nullptr;
+    i32 targetWidth = 0, targetHeight = 0;
 };
 
 } // namespace whiteout::flakes::renderer::particle

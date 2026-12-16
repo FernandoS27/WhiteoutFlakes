@@ -12,6 +12,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::renderer::particle::d4 {
@@ -29,6 +30,10 @@ Quat QuatNormalize(const Quat& q);
 Quat ArcBetween(const Vector3f& from, const Vector3f& to);
 /// `sub_1422F0B10`, the game's sine and cosine.
 void SinCos(f32 x, f32& s, f32& c);
+/// `sub_1422F0B53`: (sin a, cos a, sin b, cos b), with no small-angle form.
+std::array<f32, 4> SinCos2(f32 a, f32 b);
+/// `Math_AcosApprox` (0x1419B90A0): x clamped into [0, 1].
+f32 AcosApprox(f32 x);
 /// `Quat_FromEulerRadians_q` (0x1407F7BB0): the turn by @p x, @p y and @p z
 /// radians about X, Y and Z, each wrapped into [0, 2π] first. The game takes
 /// them as (z, y, x).
@@ -137,6 +142,7 @@ f32 VertexHalf(f32 x);
 /// The view's fields a facing reads; the comments are their offsets in the
 /// view `ParticleSystem_ApplyFacing_q` takes last.
 struct FacingView {
+    Quat camera;               // +0x1C: X up, Y right, Z forward
     Quat quad;                 // +0x368: X right, Y up, Z toward the eye
     Quat actor;                // +0x388: X forward, Y left, Z up
     Vector3f forward{0, 0, 1}; // +0x398
@@ -167,6 +173,18 @@ Quat ApplyFacing(i32 facing, const FacingInput& in, const FacingView& view, Quat
 /// The system bits @ref FacingInput::actor stands for: type 6, 9, or the
 /// scale clamp's (types 1, 3, a type 8 under flag 0x4000).
 bool FacingActorFrame(const EmitterDesc& d);
+/// `sub_140FE9500`, facing 3's frame: along @p a (else @p b), the other axes
+/// level, then @p spin; @p out when the direction is vertical.
+Quat PlaneFacing(bool actor, const Vector3f& a, const Vector3f& b, const Quat& spin, Quat out);
+
+/// `sub_140750D70`: @p view · @p projection, summed as the game sums it.
+Matrix44f ViewProjection(const Matrix44f& view, const Matrix44f& projection);
+/// `ParticleBillboard_ClampPixelSize`: @p size scaled so the quad, measured on
+/// a @p w x @p h target from @p at (metres) along @p view's first two rows, not
+/// its axes, spans at most `dwMaxSize` and at least `dwMinSize` pixels.
+/// @p view and @p viewProj are in renderer units, @p units of them a metre.
+f32 ClampPixelSize(const EmitterDesc& d, f32 size, const Vector3f& axes, const Vector3f& at, const Matrix44f& view,
+                   const Matrix44f& viewProj, f32 w, f32 h, f32 units);
 /// `Quat_Slerp` (0x1407D0D10): from @p a to @p b by @p t, the shorter way;
 /// `Quat_NlerpShortest_q` when they are within 0.95.
 Quat QuatSlerp(const Quat& a, const Quat& b, f32 t);
@@ -180,6 +198,7 @@ inline constexpr std::array<i32, 6> kProgramSlots = {105, 97, 98, 11, 12, 94};
 struct Particle {
     u32 seed = 0;      // P+24
     MwcRng rng;        // P+28
+    bool pending = false; // P+332 bit 2: a billboard born, its state not yet set
     f32 age = 0.0f;    // P+16
     f32 life = 1.0f;   // P+20
     Vector3f pos{};    // P+204
@@ -187,7 +206,9 @@ struct Particle {
     Vector3f explosion{};
     Vector3f normal{0, 0, 1}; // P+432
     Vector3f birthSysPos{};   // P+72
+    Vector3f birthDir{1, 0, 0}; // P+84: the system's X at birth
     Vector3f dir{1, 0, 0};    // P+240: the last motion's direction
+    bool moved = false;       // P+12 bit 0: updated once
     Vector3f disp{};          // P+216
     Vector3f surfaceNormal{0, 0, 1}; // P+288: the ground's under it; +Z with no ground
     Quat birthQuat;           // P+188
@@ -300,11 +321,14 @@ public:
         children_.Bind(owner, emitterId, std::move(alloc));
     }
 
-    /// The system's world position and orientation this frame.
+    /// The system's world position and orientation this frame; a local
+    /// system's live particles move with it.
     void SetPlacement(const Vector3f& pos, const Quat& q);
-    /// The camera's unit axes: a mesh system turns its models at update.
-    void SetCamera(const Vector3f& right, const Vector3f& up, const Vector3f& forward) {
+    /// The camera's unit axes: a mesh system turns its models at update; and
+    /// its place in metres, which a camera offset moves its models toward.
+    void SetCamera(const Vector3f& right, const Vector3f& up, const Vector3f& forward, const Vector3f& eye) {
         view_ = MakeFacingView(right, up, forward);
+        eye_ = eye;
     }
     /// Start the system over when it ends: a `.prt` opened alone.
     void SetRestartWhenDone(bool v) {
@@ -319,15 +343,24 @@ public:
     }
 
     /// What an effect hangs it on: a node of its actor (-1 the actor's
-    /// origin), its frame there in game metres, and the attach scale. A
-    /// detached one keeps the first placement it is given.
+    /// origin) and its frames there in game metres (`Attach_WorldTransform`).
+    /// A detached one keeps the first placement it is given.
     struct Attach {
+        /// How the system turns (`Actor_HardpointWorld`): with its hardpoint,
+        /// with the world (`dwTriggerFlags` 0x8000) or with the actor alone
+        /// (0x200000).
+        enum class Turn : u8 { Hardpoint, World, Actor };
         i32 node = -1;
+        /// Frame A: where it hangs inside the node.
         Matrix44f offset = Matrix44f::identity();
-        f32 scale = 1.0f;
+        /// Frame B: its event's own transform, after the turn, unscaled.
+        Matrix44f local = Matrix44f::identity();
+        Turn turn = Turn::Hardpoint;
         bool detached = false;
         /// Its event's `vecScalar`: scalar inputs 1 and 2 (sys+1020).
         Vector2f scalar{1.0f, 1.0f};
+        /// Scale B (sys+452): scalar inputs 13-20 read it; nothing else does.
+        Vector3f inputScale{1.0f, 1.0f, 1.0f};
     };
     void SetAttach(const Attach& a) {
         attach_ = a;
@@ -343,6 +376,12 @@ public:
     bool Holds() const {
         return attach_.detached && placed_;
     }
+    bool Placed() const {
+        return placed_;
+    }
+    const Quat& Orientation() const {
+        return quat_;
+    }
 
     const EmitterDesc& Desc() const {
         return *desc_;
@@ -355,11 +394,17 @@ public:
     }
 
 private:
+    // The oracle test sets a system's state and steps one particle.
+    friend struct EmitterTestAccess;
+
     EvalCtx SystemCtx() const;
     EvalCtx ParticleCtx(const Particle& p) const;
     /// The texture animations' context (P+192).
     EvalCtx TexCtx(const Particle& p) const;
     void StartSystem();
+    /// One frame, or one prepump step: the system by @p sysDt, its particles
+    /// by @p dt.
+    void Frame(f32 sysDt, f32 dt);
     void UpdateSystem(f32 dt);
     /// The vector field's turn and place off the system's and its rotation path.
     void PlaceField();
@@ -375,8 +420,9 @@ private:
     /// Every live particle's update; the dead leave, ending their models.
     void StepParticles(f32 dt);
     void Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp);
+    void Roll(Particle& p, const EvalCtx& c, f32 dt);
     void Orientation(Particle& p, const EvalCtx& c, f32 dt);
-    void Appearance(Particle& p, const EvalCtx& c, bool first);
+    void Appearance(Particle& p, const EvalCtx& c);
     MotionSystem MotionFrame();
     /// The texture animations' step in `ParticleSystem_UpdateBillboards`;
     /// true when one ended or wrapped.
@@ -390,6 +436,9 @@ private:
     void PlaceMesh(Particle& p);
     /// The model's rendered transform: its place in renderer units.
     Matrix44f MeshTransform(const Particle& p) const;
+    /// `Particle_ApplyCameraOffset`: where @p p draws, its `pathCameraOffset`
+    /// toward @p eye, or back along @p forward under `dwFlags` 0x200000.
+    Vector3f CameraOffset(const Particle& p, const Vector3f& eye, const Vector3f& forward) const;
     void EndChild(Particle& p);
 
     std::shared_ptr<const EmitterDesc> desc_;
@@ -404,6 +453,7 @@ private:
     bool restart_ = false;
     Attach attach_;
     FacingView view_;
+    Vector3f eye_{0, 0, 0}; // metres
     bool started_ = false;
 
     // The system (sys+n).
@@ -422,6 +472,9 @@ private:
     bool placed_ = false;
     f32 sysScale_ = 1.0f, sysAlpha_ = 1.0f, sysAlphaAux_ = 1.0f;
     f32 sysIntensity_ = 1.0f, sysDistortion_ = 1.0f, sysExtra_ = 1.0f;
+    // +1028: facing 17's heading, turned toward the local player's
+    // (`sub_1407DE7C0`); with no player it stays 0.
+    f32 sysAngle_ = 0.0f;
     // The system's noise (+1116..+1148), read in place of a particle's under flagsEx 0x2000000-0x10000000.
     f32 noiseFreq_ = 1.0f, noiseSmooth_ = 1.0f, noiseAmp_ = 0.0f;
     Vector3f noiseLo_{-1, -1, -1}, noiseHi_{1, 1, 1};
@@ -433,5 +486,34 @@ private:
     ChildOutputChannel children_;
     std::vector<ChildModelEvent> childEvents_;
 };
+
+/// `ParticleSystem_SetTransform` (0x1407DA6D0): the live particles of a
+/// system of @p d moving from (@p from, @p fromQ) to (@p pos, @p q);
+/// @p worldTurn its trigger's 0x8000.
+void CarryParticles(std::span<Particle> ps, const EmitterDesc& d, bool worldTurn, const Vector3f& from,
+                    const Quat& fromQ, const Vector3f& pos, const Quat& q);
+
+/// `Attach_WorldTransform`'s end: frame A's world (@p at, @p atQ) takes the
+/// turn @p turn asks for (`Actor_HardpointWorld`), then frame B composes
+/// after it (`sub_1407CE850`), its metres times @p bScale.
+void PlaceFrameB(const Vector3f& at, const Quat& atQ, const Quat& actorQ, Emitter::Attach::Turn turn,
+                 const Vector3f& bPos, const Quat& bQ, f32 bScale, Vector3f& pos, Quat& q);
+
+/// `ParticleSystem_ComputeSpawnCount` at full density, low-FX off: the births
+/// @p rate and @p speedRate add to @p acc over @p dt as the system moves from
+/// @p prev to @p pos.
+i32 SpawnFromRate(f32 rate, f32 speedRate, const Vector3f& pos, const Vector3f& prev, f32 dt, f32& acc);
+
+/// `sub_1407D6DD0`: how far a system of @p duration prepumps, and in what
+/// steps. Even no prepump is one step of 1/60 s.
+struct PrepumpPlan {
+    f32 total = 0.0f, step = 0.0f;
+};
+PrepumpPlan PlanPrepump(f32 prepump, f32 duration, u32 flags);
+
+/// `ParticleSystem_AdvanceTime` once the caller has added @p dt to @p age:
+/// the outro's time and fraction, and whether the system ends.
+bool AdvanceSystemTime(f32 age, f32 duration, bool looped, bool stopping, f32 outroDuration, f32 dt,
+                       f32& outroElapsed, f32& outroFraction);
 
 } // namespace whiteout::flakes::renderer::particle::d4

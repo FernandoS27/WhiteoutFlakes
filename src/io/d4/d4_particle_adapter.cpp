@@ -177,11 +177,13 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
     d->blendPercentage = ps.blendPercentage;
     d->alignment = ps.alignment;
     d->alignmentOffset = {ps.alignmentOffset.x, ps.alignmentOffset.y, ps.alignmentOffset.z};
+    d->normalBend = ps.normalBend;
     d->meshSno = ps.type == 9 ? ps.appearance : ps.actor;
     d->minSize = ps.minSize;
     d->maxSize = ps.maxSize;
     d->explosionFriction = ps.explosionFriction;
     d->boundingRadius = ps.boundingRadius;
+    d->distanceFromCamera = ps.distanceFromCamera;
 
     // The definition's field names (ParticleDefinition, 3.3.0) and the
     // channel each is evaluated as.

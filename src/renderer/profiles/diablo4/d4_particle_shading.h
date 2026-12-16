@@ -41,6 +41,11 @@ struct D4ParticleMaterial {
     std::array<i32, kD4Bindings> textures{};
 };
 
+/// The particle program's row of the system's draw constants (material.v[18]):
+/// .x dwFlags 0x2000000, which cb4[23].w is on a pass that lights its
+/// vertices; .y dwFlagsEx 0x8, cb4[24].z, the light's normal world up.
+inline constexpr u32 kD4ParticleDrawRow = 18;
+
 /// The camera a frame's particles are drawn from, and the rig the lit
 /// program lights them with.
 struct D4ParticleFrameInputs {

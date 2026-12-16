@@ -832,6 +832,7 @@ void Rope::BuildRenderPoints() {
 
 EmitterDrawHeader Rope::DrawHeader() const {
     EmitterDrawHeader h;
+    h.priorityPlane = desc_->material.d4Plane;
     h.output = ParticleOutput::Billboard;
     h.material = &desc_->material;
     return h;

@@ -507,6 +507,11 @@ i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentP
 void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, IContentProvider* provider,
                                   const std::string& what) {
     auto plan = std::make_shared<D4EffectPlan>();
+    plan->actor.variant = actor.variantType;
+    plan->actor.topology = actor.topology;
+    // `sub_141743040`: a monster's weapons are its definition's.
+    if (actor.type == 1)
+        plan->actor.weapons = actor.monsterWeapons;
     createEvents_ = ResolveD4Message(game, *plan, actor.events, kD4MsgCreate);
     messageKeys_ = D4MessageKeys(actor);
     for (const i32 key : messageKeys_)

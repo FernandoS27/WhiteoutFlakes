@@ -5814,16 +5814,20 @@ void RenderPipeline::RenderTransparentScene() {
 #endif
         std::vector<particle::D4ParticleVertex> d4Verts;
 #if WDX_ENABLE_D4
+        const f32 d4Aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
+        const Matrix44f d4Projection = rs_.Pipeline().FrameCamera().ProjectionRH(d4Aspect);
         if (impl_->d4Particles_)
             streams.d4 = &d4Verts;
+        streams.viewToClip = &d4Projection;
+        streams.targetWidth = static_cast<i32>(Width());
+        streams.targetHeight = static_cast<i32>(Height());
 #endif
         rs_.Particles().BuildGeometry(viewMat, streams);
 #if WDX_ENABLE_D4
         if (!d4Verts.empty()) {
             profiles::diablo4::D4ParticleFrameInputs d4f;
             d4f.view = viewMat;
-            const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
-            d4f.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
+            d4f.projection = d4Projection;
             d4f.eye = camPos;
             d4f.rig = profiles::diablo4::D4ViewerLightRig(FrameCamera().GetSource(), FrameCamera().GetTarget());
             impl_->d4Particles_->Init();

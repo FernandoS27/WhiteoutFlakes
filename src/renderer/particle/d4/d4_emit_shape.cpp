@@ -17,8 +17,33 @@ constexpr f32 kEps = 0.000001f;
 
 } // namespace
 
-// The game's sine is its own vector one; std::sin is within a few ulps of
-// it, which the oracle test bounds.
+namespace {
+
+// The game's sine, SVML's sinf4 (sub_1422F0B70 and its AVX twin, the same
+// arithmetic): |x| less a multiple of π taken off in four parts, then an odd
+// degree-9 polynomial. Past 1e4 it takes a slow path; std::sin stands in.
+f32 Sin(f32 x) {
+    const f32 a = std::fabs(x);
+    if (!(a <= 10000.0f))
+        return std::sin(x);
+    const f32 k = a * std::bit_cast<f32>(0x3EA2F983u) + 12582912.0f;
+    const u32 odd = std::bit_cast<u32>(k) << 31;
+    const f32 n = k - 12582912.0f;
+    f32 r = a - n * 3.140625f;
+    r = r - n * std::bit_cast<f32>(0x3A7DA000u);
+    r = r - n * std::bit_cast<f32>(0x34222000u);
+    r = r - n * std::bit_cast<f32>(0x2CB4611Au);
+    const f32 r2 = r * r;
+    r = std::bit_cast<f32>(std::bit_cast<u32>(r) ^ odd);
+    f32 p = std::bit_cast<f32>(0x362EDEF8u) * r2 + std::bit_cast<f32>(0xB94FB7FFu);
+    p = p * r2 + std::bit_cast<f32>(0x3C088766u);
+    p = p * r2 + std::bit_cast<f32>(0xBE2AAAA6u);
+    const f32 s = r + (r2 * p) * r;
+    return std::bit_cast<f32>(std::bit_cast<u32>(s) ^ (std::bit_cast<u32>(x) & 0x80000000u));
+}
+
+} // namespace
+
 void SinCos(f32 x, f32& s, f32& c) {
     const f32 a = std::fabs(x);
     if (a < 0.00012207031f) { // 2^-13
@@ -26,8 +51,21 @@ void SinCos(f32 x, f32& s, f32& c) {
         c = 1.0f - a * a * 0.5f;
         return;
     }
-    s = std::sin(x);
-    c = std::sin(a + kHalfPi);
+    s = Sin(x);
+    c = Sin(a + kHalfPi);
+}
+
+std::array<f32, 4> SinCos2(f32 a, f32 b) {
+    return {Sin(a), Sin(a + kHalfPi), Sin(b), Sin(b + kHalfPi)};
+}
+
+f32 AcosApprox(f32 x) {
+    const f32 c = x >= 0.0f ? (x < 1.0f ? x : 1.0f) : 0.0f;
+    const f32 s = std::sqrt(1.0f - c);
+    f32 p = std::bit_cast<f32>(0x3D981627u) - c * std::bit_cast<f32>(0x3C996E30u);
+    p = p * c - std::bit_cast<f32>(0x3E593484u);
+    p = p * c + std::bit_cast<f32>(0x3FC90DA4u);
+    return s * p;
 }
 
 namespace {
@@ -71,12 +109,7 @@ f32 ClampArc(f32 w) {
 
 // sub_1419B9140 for x >= 0 (both callers): pi/2 - `Math_AcosApprox`.
 f32 AsinApprox(f32 x) {
-    const f32 c = x >= 0.0f ? std::min(x, 1.0f) : 0.0f;
-    const f32 s = std::sqrt(1.0f - c);
-    f32 p = std::bit_cast<f32>(0x3D981627u) - c * std::bit_cast<f32>(0x3C996E30u);
-    p = p * c - std::bit_cast<f32>(0x3E593484u);
-    p = p * c + std::bit_cast<f32>(0x3FC90DA4u);
-    return kHalfPi - s * p;
+    return kHalfPi - AcosApprox(x);
 }
 
 // The edge band's limits, shared by the wedge disc and the even ring: false
@@ -168,9 +201,8 @@ bool SampleEmitter(MwcRng& rng, const EmitterParams& p, i32 count, i32 index, f3
         }
         const f32 e = kHalfPi - theta;
         const f32 phi = static_cast<f32>(rng.Next()) * 1.4629179e-9f; // 2pi / 2^32
-        // sub_1422F0B53: sine and cosine of both at once, cos as sin(x + pi/2).
-        const f32 cosE = std::sin(e + kHalfPi);
-        const Vector3f v{(std::sin(phi) * r) * cosE, (std::sin(phi + kHalfPi) * r) * cosE, std::sin(e) * r};
+        const auto sc = SinCos2(phi, e);
+        const Vector3f v{(sc[0] * r) * sc[3], (sc[1] * r) * sc[3], sc[2] * r};
         pos = normal = ApplyFacing(p.facing, v);
         Normalize(normal);
         break;

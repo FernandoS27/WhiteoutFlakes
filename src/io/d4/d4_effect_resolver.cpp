@@ -104,6 +104,11 @@ public:
     D4EffectItem Item(const d4::EffectItem& item) {
         D4EffectItem out;
         out.weight = item.weight;
+        out.surfaces = item.surfaces;
+        out.weaponItemTypes = item.weaponItemTypes;
+        out.variantTypes = item.variantTypes;
+        out.topology = item.topology;
+        out.hash = item.hash;
         if (!item.events.events.empty())
             Event(item.events.events.front(), out.events);
         return out;

@@ -43,9 +43,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <optional>
+#include <regex>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -218,8 +221,8 @@ struct Dxc {
     }
 
     std::vector<u8> Compile(const std::string& source, const wchar_t* profile, std::vector<const wchar_t*> extra,
-                            std::string* errors) const {
-        std::vector<const wchar_t*> args = {L"-T", profile, L"-E", L"main", L"-Qstrip_debug", L"-Qstrip_reflect"};
+                            std::string* errors, const wchar_t* entry = L"main") const {
+        std::vector<const wchar_t*> args = {L"-T", profile, L"-E", entry, L"-Qstrip_debug", L"-Qstrip_reflect"};
         args.insert(args.end(), extra.begin(), extra.end());
         DxcBuffer src{source.data(), source.size(), DXC_CP_UTF8};
         ComPtr<IDxcResult> result;
@@ -595,6 +598,16 @@ void Transition(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOUR
 struct Inputs {
     u64 seed = 0;
     std::vector<ComPtr<ID3D12Resource>> keep;
+    /// Rows a check sets itself, after every role and default.
+    std::function<void(f32* banks)> fixRows;
+    /// A t-register's texture of one value throughout.
+    std::map<u32, f32> solid;
+    /// Interpolants every pixel reads the same, by semantic key (TEXCOORD5).
+    std::map<std::string, std::array<f32, 4>> fixedAttributes;
+    /// Interpolants one program declares nointerpolation: one value a primitive.
+    std::set<std::string> flatAttributes;
+    /// Interpolants drawn in [0, 1] as a colour is: a vertex alpha.
+    std::set<std::string> unitAttributes;
 
     // @p decls: every program the inputs feed; @p samplerIds: the engine samplers by s-register;
     // @p shader: the game shader, whose frame rows take their roles; @p defaults: a pass
@@ -613,6 +626,8 @@ struct Inputs {
         TreeWindRoles(shader, f, seed);
         if (defaults)
             PassDefaults(*defaults, f);
+        if (fixRows)
+            fixRows(f);
         banks->Unmap(0, nullptr);
         for (u32 b = 0; b < kCbs; ++b) {
             D3D12_CONSTANT_BUFFER_VIEW_DESC cd{banks->GetGPUVirtualAddress() + u64(b) * kCbBytes, kCbBytes};
@@ -717,12 +732,13 @@ struct Inputs {
         auto staging = w.Buffer(total, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
         u8* dst = nullptr;
         staging->Map(0, nullptr, reinterpret_cast<void**>(&dst));
+        const auto one = solid.find(reg);
         for (u32 s = 0; s < subs; ++s)
             for (u32 z = 0; z < fp[s].Footprint.Depth; ++z)
                 for (u32 y = 0; y < rows[s]; ++y) {
                     auto* row = reinterpret_cast<f32*>(dst + fp[s].Offset + (z * rows[s] + y) * fp[s].Footprint.RowPitch);
                     for (u32 x = 0; x < fp[s].Footprint.Width * 4; ++x)
-                        row[x] = r.Unit();
+                        row[x] = one != solid.end() ? one->second : r.Unit();
                 }
         staging->Unmap(0, nullptr);
         for (u32 s = 0; s < subs; ++s) {
@@ -879,9 +895,10 @@ std::optional<Run> RunPixel(Warp& w, const Inputs& in, std::span<const u8> ps, A
     std::vector<u32> verts(size_t(count) * stride / 4);
     // Values are drawn per primitive corner, by semantic, so programs that pack
     // the same interpolants differently see the same values.
-    const auto fill = [&](u32 v, u32 corner, f32 x, f32 y) {
+    const auto fill = [&](u32 v, u32 corner, u32 prim, f32 x, f32 y) {
         u32* out = &verts[size_t(v) * stride / 4];
-        const u64 key = in.seed + corner * 0x10001ull + (arm == Arm::Quads ? 0x5A5Aull : 0);
+        const u64 arms = arm == Arm::Quads ? 0x5A5Aull : 0;
+        const u64 key = in.seed + corner * 0x10001ull + arms;
         for (u32 k = 0; k < attrs; ++k) {
             const SigElement& e = vs->attributes[k];
             if (e.sv == kSvPosition) {
@@ -890,14 +907,19 @@ std::optional<Run> RunPixel(Warp& w, const Inputs& in, std::span<const u8> ps, A
                 std::memcpy(out + 4 * k, pos, 16);
                 continue;
             }
-            Rng r(Mix(key, e.Key()));
+            if (const auto fixed = in.fixedAttributes.find(e.Key()); fixed != in.fixedAttributes.end()) {
+                std::memcpy(out + 4 * k, fixed->second.data(), 16);
+                continue;
+            }
+            const bool flat = in.flatAttributes.contains(e.Key());
+            Rng r(Mix(flat ? in.seed + prim * 0x10001ull + arms + 0xF1A7ull : key, e.Key()));
             for (u32 lane = 0; lane < 4; ++lane)
-                out[4 * k + lane] = AttributeWord(r, e.name, e.type);
+                out[4 * k + lane] = AttributeWord(r, in.unitAttributes.contains(e.Key()) ? "COLOR" : e.name, e.type);
         }
     };
     if (arm == Arm::Points) {
         for (u32 p = 0; p < count; ++p)
-            fill(p, p, f32(p % kSize) + 0.5f, f32(p / kSize) + 0.5f);
+            fill(p, p, p, f32(p % kSize) + 0.5f, f32(p / kSize) + 0.5f);
     } else {
         // Two triangles over each 2x2 block, its four corners random.
         static constexpr u32 kCorner[6] = {0, 1, 2, 2, 1, 3};
@@ -905,7 +927,7 @@ std::optional<Run> RunPixel(Warp& w, const Inputs& in, std::span<const u8> ps, A
             const f32 x0 = f32(q % (kSize / 2)) * 2.f, y0 = f32(q / (kSize / 2)) * 2.f;
             for (u32 k = 0; k < 6; ++k) {
                 const u32 c = kCorner[k];
-                fill(q * 6 + k, q * 4 + c, x0 + 2.f * f32(c & 1), y0 + 2.f * f32(c >> 1));
+                fill(q * 6 + k, q * 4 + c, q, x0 + 2.f * f32(c & 1), y0 + 2.f * f32(c >> 1));
             }
         }
     }
@@ -1274,6 +1296,7 @@ std::optional<Run> RunCompute(Warp& w, std::span<const u8> cs, std::string* why)
 struct Report {
     struct Channel {
         u64 differ = 0, worstUlp = 0;
+        u64 zeroSign = 0; ///< of differ: a colour target's +0 against -0
     };
     std::map<std::string, Channel> channels; ///< "SV_Target1.z", "TEXCOORD3.x", ...
     u64 discardDiffer = 0, kept = 0, pixels = 0;
@@ -1284,6 +1307,20 @@ struct Report {
             return false;
         return std::all_of(channels.begin(), channels.end(), [](const auto& c) { return c.second.differ == 0; });
     }
+    /// Exact but where a colour target's zero has the other sign: no blend
+    /// tells +0 from -0.
+    bool ExactButZeroSign() const {
+        if (discardDiffer || !missing.empty())
+            return false;
+        return std::all_of(channels.begin(), channels.end(),
+                           [](const auto& c) { return c.second.differ == c.second.zeroSign; });
+    }
+    u64 ZeroSigns() const {
+        u64 n = 0;
+        for (const auto& [name, c] : channels)
+            n += c.zeroSign;
+        return n;
+    }
     std::string Text() const {
         std::string s;
         if (!missing.empty())
@@ -1292,7 +1329,9 @@ struct Report {
             s += "discards differ on " + std::to_string(discardDiffer) + " of " + std::to_string(pixels) +
                  " pixels (" + std::to_string(kept) + " kept by both); ";
         for (const auto& [name, c] : channels)
-            if (c.differ)
+            if (c.differ == c.zeroSign && c.zeroSign)
+                s += name + ": the sign of zero in " + std::to_string(c.zeroSign) + "; ";
+            else if (c.differ)
                 s += name + " differs in " + std::to_string(c.differ) + ", worst " + std::to_string(c.worstUlp) +
                      " ulp; ";
         return s.empty() ? "exact" : s;
@@ -1334,6 +1373,7 @@ Report Compare(const Run& a, const Run& b) {
                     if (nx && ny)
                         continue; // NaN payloads are not behaviour
                     ++ch.differ;
+                    ch.zeroSign += name.starts_with("SV_Target") && ((x | y) & 0x7FFFFFFFu) == 0;
                     ch.worstUlp = std::max<u64>(ch.worstUlp, nx || ny ? ~0ull : u64(std::llabs(Ordered(x) - Ordered(y))));
                 } else {
                     ++ch.differ;
@@ -1978,4 +2018,377 @@ TEST_CASE("SpeedTree's decoded streams read as the game's", "[.d4-tree-stream]")
                     100.0 * spread.nanShare);
         CHECK(r.Exact());
     }
+}
+
+// ---- The particle and trail programs (D4_PARTICLE_AUDIT_PLAN.md A4) --------------------
+
+namespace {
+
+// Ours past the game's registers: its cb0..cb4 and s0..s4. The t-registers
+// stay, and each map's binding names the game's texture.
+std::string Renumber(const std::string& hlsl) {
+    std::string out;
+    size_t at = 0;
+    for (size_t p = hlsl.find("register(", at); p != std::string::npos; p = hlsl.find("register(", at)) {
+        const size_t k = p + 9;
+        size_t e = k + 1;
+        while (e < hlsl.size() && hlsl[e] >= '0' && hlsl[e] <= '9')
+            ++e;
+        out += hlsl.substr(at, k - at);
+        at = k;
+        if ((hlsl[k] == 'b' || hlsl[k] == 's') && e > k + 1) {
+            out += std::string(1, hlsl[k]) + std::to_string(std::atoi(hlsl.c_str() + k + 1) + (hlsl[k] == 'b' ? 6 : 8));
+            at = e;
+        }
+    }
+    return out + hlsl.substr(at);
+}
+
+// Slang writes a semantic's index twice (TEXCOORD7 as TEXCOORD70), so the
+// harness, which seeds interpolants by semantic, would feed ours other values.
+std::string Unslang(const std::string& hlsl) {
+    static const std::regex kDoubled(R"((:\s*[A-Za-z_]+[0-9]+)0;)");
+    return std::regex_replace(hlsl, kDoubled, "$1;");
+}
+
+constexpr u32 kOurPass = 6, kOurDraw = 7, kOurMaterial = 9, kOurLayout = 10;
+// D4MaterialData's rows (d4_standard.slang).
+constexpr u32 kMatFamily = 38, kMatV = 39, kMatBinding = 69, kMatAbsent = 74;
+// d4_vfx.slang's maps by the game's slot: colour, shape, noise 1, noise 2,
+// dissolve, distortion, gradient mask, emission, remap.
+constexpr i32 kVfxSlot[9] = {11, 12, 97, 98, 94, 105, 93, 86, 91};
+// The measure's UV halves, as d4_vfx_measure.slang reads them.
+constexpr i32 kHalfSlot[6] = {105, 97, 98, 11, 12, 94};
+
+f32* Row(f32* banks, u32 bank, u32 row) {
+    return banks + size_t(bank) * (kCbBytes / 4) + size_t(row) * 4;
+}
+
+enum class Vfx { Unlit, Lit, Trail };
+
+struct VfxLayout {
+    std::array<i32, 12> halves; ///< TEXCOORD(7 + h / 2), xy or zw; -1 none
+    i32 extra = 0, fresnel = 0;
+};
+
+// The particle vertex program copies each UV set in the permutation's order,
+// two a register from TEXCOORD7, then the extra and the fresnel.
+VfxLayout ParticleLayout(const sd4::ShaderPerm& perm) {
+    VfxLayout l;
+    l.halves.fill(-1);
+    for (i32 h = 0; h < 6; ++h)
+        if (const auto it = std::find(perm.uvSlots.begin(), perm.uvSlots.end(), kHalfSlot[h]); it != perm.uvSlots.end())
+            l.halves[h] = i32(it - perm.uvSlots.begin());
+    l.extra = 7 + i32(perm.uvSlots.size() + 1) / 2;
+    l.fresnel = l.extra + 1;
+    return l;
+}
+
+// The trail vertex program writes each slot's UV and its per-metre one, packed
+// by how many: read off its own run, where slot i's rows (cb8 4i, 4i + 1) give
+// 1000 + i for u, and the per-metre v (cb4[25]) is 5001.
+std::optional<VfxLayout> TrailLayout(Warp& w, const sd4::Game& game, const std::string& shader, u32 perm,
+                                     const sd4::ShaderPerm& p, std::string* why) {
+    const auto vs = Fetch(game, shader, perm, 0);
+    if (!vs || vs->bytes.empty()) {
+        *why = "no vertex program";
+        return std::nullopt;
+    }
+    const Decl d = DeclOf(vs->bytes);
+    Inputs in;
+    in.fixRows = [](f32* banks) {
+        for (u32 i = 0; i < 16; ++i) {
+            Put(banks, 8, 4 * i, 0.f, 0.f, 0.f, 1000.f + f32(i));
+            Put(banks, 8, 4 * i + 1, 0.f, 1.f, 0.f, 0.f);
+        }
+        Put(banks, 4, 25, 0.f, -5000.f, 0.f, 0.f);
+    };
+    if (!in.Make(w, 1, {&d}, vs->samplers, shader)) {
+        *why = "the inputs could not be made";
+        return std::nullopt;
+    }
+    const auto run = RunVertex(w, in, vs->bytes, why);
+    if (!run)
+        return std::nullopt;
+    VfxLayout l;
+    l.halves.fill(-1);
+    for (i32 reg = 8; reg <= 14; ++reg)
+        for (i32 half = 0; half < 2; ++half) {
+            const std::string key = "TEXCOORD" + std::to_string(reg) + ".";
+            const auto u = run->outputs.find(key + (half ? "z" : "x"));
+            const auto v = run->outputs.find(key + (half ? "w" : "y"));
+            if (u == run->outputs.end() || v == run->outputs.end())
+                continue;
+            const f32 fu = std::bit_cast<f32>(u->second.words[0]), fv = std::bit_cast<f32>(v->second.words[0]);
+            const i32 slot = i32(std::lround(fu)) - 1000;
+            if (slot < 0 || slot >= i32(p.uvSlots.size()) || fu != f32(1000 + slot))
+                continue;
+            const i32* at = std::find(kHalfSlot, kHalfSlot + 6, p.uvSlots[size_t(slot)]);
+            if (at != kHalfSlot + 6)
+                l.halves[size_t(at - kHalfSlot) + (fv == 5001.f ? 6 : 0)] = (reg - 7) * 2 + half;
+        }
+    return l;
+}
+
+// The permutation's features, as d4_material_block.cpp reads them.
+Vector4f VfxBits(const sd4::ShaderPass& pass, const sd4::ShaderPerm& perm, Vfx kind) {
+    const auto field = [&](std::string_view name, u32 mask) {
+        for (const sd4::StaticBranch& b : pass.staticBranches)
+            if (b.name == name)
+                return f32((perm.flags >> b.bitOffset) & mask);
+        return 0.f;
+    };
+    if (kind == Vfx::Trail)
+        return {field("zSwitch RopeOrTrail Color Method", 1), field("zSwitch RopeOrTrail Distortion Method", 1),
+                field("zSwitch RopeOrTrail Noise Method", 1), 0.f};
+    return {field("zSwitch Particle Distortion Method", 1), field("zSwitch Particle Noise Method", 3),
+            field("zSwitch Dissolve", 1), kind == Vfx::Lit ? 1.f : 0.f};
+}
+
+// One seed's banks: the game's rows the viewer feeds as nothing (no fog,
+// helltide or recolor, the scene's depth at the far plane, cb0[2] and cb0[107]
+// as the game sets them), the switches by arm, and ours as the viewer packs them.
+void VfxRows(f32* b, Vfx kind, u64 seed, f32 exposure, const Vector4f& bits, const VfxLayout& l,
+             const std::array<i32, 9>& binding) {
+    Rng r(Mix(seed, "vfx arms"));
+    const auto pick = [&](std::initializer_list<f32> arms) { return arms.begin()[r.Int(u32(arms.size()))]; };
+    const auto flip = [&] { return pick({0.f, 1.f, 0.5f, 0.75f}); };
+    Put(b, 0, 2, 1.f, 1.f, 1.f, 1.f);
+    Put(b, 0, 107, 1.f, 1.f, 1.f, 0.f);
+    Put(b, 0, 46, 1.f, 0.f, 1.f, 0.f);
+    Put(b, 0, 47, 1.f, 1.f, 0.f, 0.f);
+    Put(b, 0, 49, 1e5f, 1.f, 0.f, 0.f);
+    Put(b, 0, 50, 0.f, 0.f, 0.f, 0.f);
+    for (u32 row : {55u, 56u, 95u, 96u, 97u, 98u, 99u, 100u, 101u, 108u, 109u, 111u})
+        Put(b, 0, row, 0.f, 0.f, 0.f, 0.f);
+    Row(b, 1, 74)[0] = 0.f;
+    // The alpha tests' thresholds low: the alpha is a product of a few [0, 1] terms.
+    Row(b, 1, 71)[3] = r.Unit() * 0.05f;
+    const bool lit = kind == Vfx::Lit && (seed & 1) != 0; // cb4[23].w
+    if (kind == Vfx::Trail) {
+        Row(b, 1, 14)[0] = pick({0.f, 2.f, 1.f});
+        Row(b, 1, 25)[2] = pick({0.f, 2.f, 3.f, 4.f, 1.f});
+        static constexpr std::pair<u32, u32> kFlips[] = {{14, 3}, {15, 0}, {15, 2}, {14, 1}, {15, 3},
+                                                         {14, 2}, {18, 3}, {19, 3}, {20, 3}, {25, 3}};
+        for (const auto& [row, lane] : kFlips)
+            Row(b, 1, row)[lane] = flip();
+        Row(b, 1, 21)[0] = pick({0.f, 1.f, 0.5f, 2.f});
+        Row(b, 1, 20)[1] = r.Unit() * 0.1f;
+        // The alpha's factors kept positive: random signs leave no pixel.
+        static constexpr std::pair<u32, u32> kGains[] = {{11, 1}, {12, 3}, {13, 2}, {19, 0},
+                                                         {19, 1}, {19, 2}, {20, 2}, {24, 3}};
+        for (const auto& [row, lane] : kGains)
+            Row(b, 1, row)[lane] = 0.25f + r.Unit();
+    } else {
+        Row(b, 1, 13)[3] = pick({0.f, 2.f, 1.f, 3.f});
+        Row(b, 1, 24)[1] = pick({0.f, 2.f, 4.f, 1.f, 3.f});
+        Row(b, 1, 24)[2] = pick({0.f, 2.f, 1.f});
+        static constexpr std::pair<u32, u32> kFlips[] = {{15, 3}, {16, 3}, {18, 3}, {18, 2}, {19, 0},
+                                                         {18, 0}, {24, 3}, {24, 0}, {18, 1}};
+        for (const auto& [row, lane] : kFlips)
+            Row(b, 1, row)[lane] = flip();
+        Row(b, 1, 19)[1] = pick({0.f, 1.f, 0.5f, 2.f});
+        Row(b, 1, 17)[1] = r.Unit() * 0.1f;
+        static constexpr std::pair<u32, u32> kGains[] = {{11, 1}, {12, 3}, {13, 2}, {16, 0}, {16, 1}, {16, 2},
+                                                         {17, 2}, {23, 0}, {12, 0}, {15, 1}, {15, 2}};
+        for (const auto& [row, lane] : kGains)
+            Row(b, 1, row)[lane] = 0.25f + r.Unit();
+        // The noises' lerps to white.
+        Row(b, 1, 14)[0] = r.Unit();
+        Row(b, 1, 14)[1] = r.Unit();
+        Put(b, 4, 23, r.Value(), r.Value(), r.Value(), lit ? 1.f : 0.f);
+    }
+
+    Put(b, kOurPass, 8, 0.f, 0.f, 0.f, 1.f);
+    Put(b, kOurPass, 9, 0.f, 0.f, -1.f, 0.f);
+    Put(b, kOurPass, 16, exposure, exposure, exposure, exposure);
+    for (u32 j = 0; j < 6; ++j)
+        std::memcpy(Row(b, kOurDraw, 29 + j), Row(b, 3, 50 + j), 16);
+    Put(b, kOurMaterial, kMatFamily, 0.f, Row(b, 1, 71)[3], 0.f, 0.f);
+    if (kind == Vfx::Trail) {
+        for (u32 i = 0; i < 16; ++i)
+            std::memcpy(Row(b, kOurMaterial, kMatV + i), Row(b, 1, 10 + i), 16);
+        Put(b, kOurMaterial, kMatV + 16, bits.x, bits.y, bits.z, bits.w);
+    } else {
+        for (u32 i = 0; i < 15; ++i)
+            std::memcpy(Row(b, kOurMaterial, kMatV + i), Row(b, 1, 10 + i), 16);
+        std::memcpy(Row(b, kOurMaterial, kMatV + 15), Row(b, 1, 36), 16);
+        std::memcpy(Row(b, kOurMaterial, kMatV + 16), Row(b, 1, 37), 16);
+        Put(b, kOurMaterial, kMatV + 17, bits.x, bits.y, bits.z, bits.w);
+        Put(b, kOurMaterial, kMatV + 18, lit ? 1.f : 0.f, 0.f, 0.f, 0.f);
+    }
+    for (u32 k = 0; k < 20; ++k)
+        Row(b, kOurMaterial, kMatBinding)[k] = std::bit_cast<f32>(k < 9 ? binding[k] : -1);
+    for (u32 k = 0; k < 18; ++k)
+        Put(b, kOurMaterial, kMatAbsent + k, 0.f, 0.f, 0.f, 0.f);
+    for (u32 k = 0; k < 12; ++k)
+        Row(b, kOurLayout, 0)[k] = std::bit_cast<f32>(l.halves[k]);
+    Put(b, kOurLayout, 4, std::bit_cast<f32>(l.extra), std::bit_cast<f32>(l.fresnel),
+        std::bit_cast<f32>(kind == Vfx::Lit ? 1 : 0), 0.f);
+}
+
+} // namespace
+
+// The particle programs (unlit and lit) and the trail's, ours against the
+// game's on WARP per permutation: d4_vfx_measure.slang's entries, compiled by
+// slangc to HLSL in WDX_D4_VFX_DIR (its header), read the game program's
+// interpolants. Eight seeds a permutation, each its own arm of the switches.
+TEST_CASE("The particle and trail programs behave like the game's", "[.d4-vfx]") {
+    const char* dir = std::getenv("WDX_D4_VFX_DIR");
+    if (!dir)
+        SKIP("WDX_D4_VFX_DIR is not set");
+    if (!Dxc::Get().compiler)
+        SKIP("no DXC (dxcompiler.dll)");
+    Warp w;
+    if (!w.Create(std::getenv("WDX_D4_RETAIL_DEBUG") != nullptr))
+        SKIP("no WARP device");
+    Session session;
+    if (!session.Open())
+        SKIP("no Diablo IV install found");
+    struct Family {
+        const char* shader;
+        Vfx kind;
+        const char* file;
+        const wchar_t* entry;
+    };
+    const Family families[] = {
+        {"vfx_particle_blend_uber_unlit", Vfx::Unlit, "particle.hlsl", L"psMeasureParticle"},
+        {"vfx_particle_blend_uber_lit", Vfx::Lit, "particle.hlsl", L"psMeasureParticle"},
+        {"vfx_ropeOrTrail_blend_uber_unlit", Vfx::Trail, "trail.hlsl", L"psMeasureTrail"},
+    };
+    // WDX_D4_VFX_ONLY "<family> <perm> <seed>" narrows the run and prints the
+    // first pixel both programs keep.
+    char onlyFam[64] = "";
+    int onlyPerm = -1, onlySeed = -1;
+    if (const char* only = std::getenv("WDX_D4_VFX_ONLY"))
+        std::sscanf(only, "%63s %d %d", onlyFam, &onlyPerm, &onlySeed);
+    // The game ends with its fog's blend, fog * (1 - T) + colour * T; with no
+    // fog that is the colour but for a zero's sign, +0 there and -0 in ours
+    // where the colour is -0. That alone passes, counted apart.
+    int perms = 0, exact = 0, signsOnly = 0;
+    for (const Family& fam : families) {
+        if (*onlyFam && std::string_view(fam.shader).find(onlyFam) == std::string_view::npos)
+            continue;
+        std::ifstream f(std::filesystem::path(dir) / fam.file, std::ios::binary);
+        REQUIRE(f);
+        const std::string hlsl{std::istreambuf_iterator<char>(f), {}};
+        std::string log;
+        const std::vector<u8> ours = Dxc::Get().Compile(Renumber(Unslang(hlsl)), L"ps_6_0", {L"-Gis"}, &log, fam.entry);
+        INFO(log);
+        REQUIRE(!ours.empty());
+        const Decl dOurs = DeclOf(ours);
+        const auto first = Fetch(*session.game, fam.shader, 0, 1);
+        REQUIRE(first);
+        for (u32 q = 0; q < first->pass.perms.size(); ++q) {
+            if (onlyPerm >= 0 && i32(q) != onlyPerm)
+                continue;
+            const auto g = Fetch(*session.game, fam.shader, q, 1);
+            if (!g || g->bytes.empty())
+                continue;
+            const sd4::ShaderPerm& perm = first->pass.perms[q];
+            ++perms;
+            std::string why;
+            std::optional<VfxLayout> layout =
+                fam.kind == Vfx::Trail ? TrailLayout(w, *session.game, fam.shader, q, perm, &why) : ParticleLayout(perm);
+            if (!layout) {
+                std::printf("%-34s perm %2u: no layout (%s)\n", fam.shader, q, why.c_str());
+                CHECK(layout);
+                continue;
+            }
+            const std::vector<i32>& slots = perm.programs[1].slots;
+            std::array<i32, 9> binding;
+            for (u32 k = 0; k < 9; ++k) {
+                const auto it = std::find(slots.begin(), slots.end(), kVfxSlot[k]);
+                binding[k] = it == slots.end() ? -1 : i32(it - slots.begin());
+            }
+            const auto e = std::find(slots.begin(), slots.end(), 151);
+            std::vector<i32> ids(kSamplers, 7);
+            std::copy(g->samplers.begin(), g->samplers.end(), ids.begin());
+            const i32 ourIds[] = {7, 5, 4, 6, 8};
+            std::copy(std::begin(ourIds), std::end(ourIds), ids.begin() + 8);
+            const Vector4f bits = VfxBits(first->pass, perm, fam.kind);
+            const Decl dGame = DeclOf(g->bytes);
+            bool same = true;
+            u64 zeroSigns = 0;
+            double kept = 0.0, variety = 0.0;
+            size_t both = 0; // pixels both programs keep, every seed and arm
+            std::string text;
+            for (u64 seed = 1; seed <= 8; ++seed) {
+                if (onlySeed >= 0 && i32(seed) != onlySeed)
+                    continue;
+                Rng er(Mix(seed, "exposure"));
+                const f32 exposure = std::array{0.0625f, 0.25f, 0.5f, 1.f, 1.5f, 2.f, 3.f}[er.Int(7)];
+                Inputs in;
+                in.fixRows = [&](f32* banks) { VfxRows(banks, fam.kind, seed, exposure, bits, *layout, binding); };
+                if (e != slots.end())
+                    in.solid[u32(e - slots.begin())] = exposure;
+                in.fixedAttributes["TEXCOORD5"] = {0.f, 0.f, 0.f, 1.f};
+                // The particle program's extra is nointerpolation.
+                if (fam.kind != Vfx::Trail)
+                    in.flatAttributes.insert("TEXCOORD" + std::to_string(layout->extra));
+                // COLOR1.w, which the dissolve's edge reads.
+                in.unitAttributes.insert(fam.kind == Vfx::Trail ? "TEXCOORD3" : "TEXCOORD2");
+                REQUIRE(in.Make(w, seed, {&dGame, &dOurs}, ids, fam.shader));
+                for (Arm arm : {Arm::Points, Arm::Quads}) {
+                    const auto ra = RunPixel(w, in, g->bytes, arm, &why);
+                    const auto rb = ra ? RunPixel(w, in, ours, arm, &why) : std::nullopt;
+                    if (!rb) {
+                        same = false;
+                        text += "seed " + std::to_string(seed) + " did not run: " + why + "\n";
+                        break;
+                    }
+                    const Report rep = Compare(*ra, *rb);
+                    zeroSigns += rep.ZeroSigns();
+                    if (!rep.ExactButZeroSign()) {
+                        same = false;
+                        text += "seed " + std::to_string(seed) + (arm == Arm::Points ? " points: " : " quads: ") +
+                                rep.Text() + "\n";
+                    }
+                    if (*onlyFam) {
+                        // The first pixel the two tell apart, else the first both keep.
+                        const auto& wa = ra->outputs.at("SV_Target0").words;
+                        const auto& wb = rb->outputs.at("SV_Target0").words;
+                        const auto apart = [&](size_t p) {
+                            return ra->kept[p] != rb->kept[p] ||
+                                   (ra->kept[p] && !std::equal(&wa[p * 4], &wa[p * 4 + 4], &wb[p * 4]));
+                        };
+                        size_t first = 0;
+                        while (first < ra->kept.size() && !apart(first))
+                            ++first;
+                        if (first == ra->kept.size())
+                            first = 0;
+                        for (size_t p = first; p < ra->kept.size(); ++p)
+                            if (apart(p) || (ra->kept[p] && rb->kept[p])) {
+                                std::printf("pixel %zu (kept %d/%d): game %g %g %g %g, ours %g %g %g %g\n", p,
+                                            int(ra->kept[p]), int(rb->kept[p]),
+                                            std::bit_cast<f32>(wa[p * 4]), std::bit_cast<f32>(wa[p * 4 + 1]),
+                                            std::bit_cast<f32>(wa[p * 4 + 2]), std::bit_cast<f32>(wa[p * 4 + 3]),
+                                            std::bit_cast<f32>(wb[p * 4]), std::bit_cast<f32>(wb[p * 4 + 1]),
+                                            std::bit_cast<f32>(wb[p * 4 + 2]), std::bit_cast<f32>(wb[p * 4 + 3]));
+                                break;
+                            }
+                    }
+                    for (size_t p = 0; p < ra->kept.size(); ++p)
+                        both += ra->kept[p] && rb->kept[p];
+                    if (arm == Arm::Points) {
+                        Check c;
+                        Spread(*ra, c);
+                        kept += double(std::count(ra->kept.begin(), ra->kept.end(), 1)) / double(ra->kept.size()) / 8.0;
+                        variety += c.variety / 8.0;
+                    }
+                }
+            }
+            exact += same;
+            signsOnly += same && zeroSigns;
+            const std::string verdict =
+                !same ? "DIFFERS" : zeroSigns ? "exact but the sign of zero in " + std::to_string(zeroSigns) : "exact";
+            std::printf("%-34s perm %2u: %s (%.0f%% kept, %zu pixels by both, %.0f%% distinct)\n%s", fam.shader, q,
+                        verdict.c_str(), 100.0 * kept, both, 100.0 * variety, text.c_str());
+            std::fflush(stdout);
+            INFO(fam.shader << " perm " << q << "\n" << text);
+            CHECK(same);
+        }
+    }
+    std::printf("%d of %d permutations exact, %d of them but the sign of zero\n", exact, perms, signsOnly);
+    CHECK(perms > 0);
 }

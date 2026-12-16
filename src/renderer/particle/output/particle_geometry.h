@@ -53,6 +53,9 @@ struct BuildGeometryInput {
     ///        quads INSTEAD of @p out (d4_vfx_particle.slang's vertex). Null
     ///        builds `renderer::Vertex` quads for the shared program.
     std::vector<D4ParticleVertex>* d4 = nullptr;
+    /// See @ref ParticleStreams::viewToClip.
+    const Matrix44f* viewToClip = nullptr;
+    i32 targetWidth = 0, targetHeight = 0;
 };
 
 /// Where the Warcraft III build draws @p p: a model-space emitter's particle

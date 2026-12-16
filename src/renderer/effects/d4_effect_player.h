@@ -5,10 +5,8 @@
 // effect groups start, when, and when it ends.
 //
 // One instance per started group, with an RNG seeded off the player's own, so
-// a replay draws the same items and chances. Its items play by weight method:
-// 2 every item in order, 0 one drawn by weight (flag 0x1: no repeats until
-// all have played); the methods that filter on the actor play the fallback
-// (always a Null event in 3.3.0 data). An event starts `tDelay` after its
+// a replay draws the same items and chances. Its items play by weight method
+// (`ChooseD4Items`). An event starts `tDelay` after its
 // group and, with a `tDuration`, is wound into its outro when that runs out
 // (`Attach_TickDurations`). A group with a duration D ends at
 // round(D'·60)/60, D' = D + Range(tLoopDelay): each child's `eOnSequenceEnd`
@@ -41,10 +39,17 @@ struct D4EffectSpawn {
     const io::D4EffectEvent* event = nullptr;
     /// The actor hardpoint it rides, by hash; 0 the model root.
     u32 link = 0;
-    /// Its frame on that hardpoint, game metres, row vectors (v' = v·m).
+    /// Its frame on that hardpoint, game metres, row vectors (v' = v·m):
+    /// `local` (its event's own transform) times `above`.
     Matrix44f offset = Matrix44f::identity();
+    Matrix44f local = Matrix44f::identity();
+    Matrix44f above = Matrix44f::identity();
     /// `vecScale` of the AddEffectGroups above it, times its own `flScale`.
     f32 scale = 1.0f;
+    /// A particle system's scale B (`Attach_CreateObject`): the owner's scale
+    /// times the AddEffectGroups' `vecScale`, or its own `flScale` under
+    /// `dwTriggerFlags` 0x10000.
+    Vector3f inputScale{1.0f, 1.0f, 1.0f};
     /// Placed once, not followed: `fDoNotParent` or a SpawnObject.
     bool detached = false;
     /// Its scalar inputs 1 and 2: its own `vecScalar`, or the one of the
@@ -52,6 +57,22 @@ struct D4EffectSpawn {
     Vector2f scalar{1.0f, 1.0f};
     u32 seed = 0;
 };
+
+/// @brief The items a group plays, in order, or its fallback.
+struct D4ItemChoice {
+    std::vector<usize> items;
+    bool fallback = false;
+};
+
+/// @brief `EffectGroup_PlayItems`' choice among @p g's items for @p actor.
+///        Method 2 plays every item, 0 one drawn by weight off @p rng (flag
+///        0x1: @p played holds the ones that sit out). 21, 12 and 10 play
+///        every item whose filter is empty or holds the actor's value; 14 and
+///        15 those that hold it, or, when none does, those with no filter. The
+///        fallback plays when a filtering method chose nothing, and for the
+///        methods not ported (no group an actor reaches uses them).
+D4ItemChoice ChooseD4Items(const io::D4EffectGroupPlan& g, const io::D4EffectActor& actor,
+                           particle::d3::MwcRng& rng, std::vector<bool>& played);
 
 /// @brief The objects an effect makes: the renderer's, or a test's.
 class D4EffectHost {
@@ -110,7 +131,10 @@ private:
     struct Frame {
         u32 link = 0;
         Matrix44f offset = Matrix44f::identity();
+        /// `offset` without the event's own transform.
+        Matrix44f above = Matrix44f::identity();
         f32 scale = 1.0f;
+        Vector3f groupScale{1.0f, 1.0f, 1.0f};
         bool detached = false;
     };
     struct Pending {

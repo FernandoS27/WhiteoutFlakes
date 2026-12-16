@@ -569,6 +569,11 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
     return D4Family::Actor;
 }
 
+i32 D4TransparentPlane(const D4MaterialBlock& block) {
+    const i32 rank = block.layer == 0 ? -1 : block.layer == 27 ? 1 : 0;
+    return rank * (1 << 25) + block.sortPriority;
+}
+
 bool D4DrawsAtPrePassDepth(const d4::ShaderPass& pass) {
     return !pass.state.depthWrite && pass.state.depthFunc == 3; // D3D12_COMPARISON_FUNC_EQUAL
 }
@@ -580,6 +585,10 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
     D4MaterialBlock out;
     out.family = family;
     out.layer = pass.layer;
+    out.sortPriority = static_cast<i32>((static_cast<u32>(material.sortPriority) +
+                                         static_cast<u32>(pass.state.sortPriorityOffset))
+                                        << 7) >>
+                       7;
     out.cull = pass.state.cull;
     out.depthWrite = pass.state.depthWrite;
     if (!pass.state.blend.empty()) {

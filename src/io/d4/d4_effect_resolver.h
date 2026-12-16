@@ -86,6 +86,21 @@ struct D4EffectEvent {
 struct D4EffectItem {
     u32 weight = 0;
     std::vector<D4EffectEvent> events;
+    /// The filters the weight methods read: `snoSurfaces` (14),
+    /// `arWeaponItemTypes` (15), `arActorVariantTypes` (21), `arTopology` (12)
+    /// and `dwHash` (10).
+    std::vector<i32> surfaces, weaponItemTypes, variantTypes, topology;
+    u32 hash = 0;
+};
+
+/// What the actor answers to those filters, as a lone actor in a viewer.
+struct D4EffectActor {
+    i32 variant = 0;  ///< The variant type, as its materials take it
+    i32 topology = 0; ///< `eTopology`
+    /// A monster's `snoMainHand` and `snoOffHand`; -1 none.
+    std::array<i32, 2> weapons{-1, -1};
+    i32 surface = -1; ///< The ground's; a viewer has none
+    u32 hash = 0;     ///< Actor record +324, unread [unknown]
 };
 
 /// An `EffectGroupDefinition` as the player needs it.
@@ -114,6 +129,7 @@ struct D4EffectPlan {
     std::map<std::string, i32> dropped;
     /// AddObject or SpawnObject of a group none of the kept or dropped name.
     i32 unknown = 0;
+    D4EffectActor actor;
 
     i32 GroupOf(i32 sno) const {
         auto it = groupBySno.find(sno);

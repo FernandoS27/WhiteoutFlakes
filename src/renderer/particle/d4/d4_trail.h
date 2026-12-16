@@ -91,6 +91,10 @@ public:
     bool Finished() const {
         return dead_;
     }
+    /// How long a point lives (+296).
+    f32 Duration() const {
+        return trailDuration_;
+    }
     const TrailDesc& Desc() const {
         return *desc_;
     }

@@ -18,7 +18,105 @@ f32 Draw(const sno::d4::Range& r, particle::d3::MwcRng& rng) {
     return r.b != 0.0f ? r.a + rng.NextUnit() * r.b : r.a;
 }
 
+bool Holds(const std::vector<i32>& list, i32 v) {
+    return std::find(list.begin(), list.end(), v) != list.end();
+}
+
 } // namespace
+
+D4ItemChoice ChooseD4Items(const io::D4EffectGroupPlan& g, const io::D4EffectActor& actor,
+                           particle::d3::MwcRng& rng, std::vector<bool>& played) {
+    D4ItemChoice out;
+    const usize n = g.items.size();
+    // Each method walks `arSortedEffectIndices`; the quality cut-off that can
+    // end the walk early is the highest setting here.
+    const auto each = [&](auto&& pass) {
+        for (usize i = 0; i < n; ++i)
+            if (pass(g.items[i]))
+                out.items.push_back(i);
+    };
+    // Methods 14 and 15: the items naming the actor's value, else the open ones.
+    const auto namedElseOpen = [&](auto&& names, auto&& list) {
+        bool named = false;
+        for (const io::D4EffectItem& item : g.items)
+            named = named || names(item);
+        each([&](const io::D4EffectItem& item) { return named ? names(item) : list(item).empty(); });
+    };
+    switch (g.weightMethod) {
+    case 2:
+        each([](const io::D4EffectItem&) { return true; });
+        return out;
+    case 0: {
+        // `sub_140A72160`: one item by weight, off the MWC stream; under flag
+        // 0x1 the ones already played sit out until a single one is left.
+        if (n == 0)
+            return out;
+        played.resize(n, false);
+        const bool noRepeat = (g.flags & 0x1u) != 0;
+        std::vector<usize> open;
+        u32 total = 0;
+        for (usize i = 0; i < n; ++i)
+            if (!noRepeat || !played[i]) {
+                open.push_back(i);
+                total += g.items[i].weight;
+            }
+        if (total == 0)
+            total = 1;
+        const u32 word = rng.Next();
+        const u32 r = (total & (total - 1)) == 0 ? word & (total - 1) : word % total;
+        usize pick = 0;
+        u32 sum = 0;
+        for (usize i : open) {
+            sum += g.items[i].weight;
+            if (r < sum) {
+                pick = i;
+                break;
+            }
+        }
+        if (noRepeat) {
+            if (open.size() == 1)
+                std::fill(played.begin(), played.end(), false);
+            else
+                played[pick] = true;
+        }
+        out.items.push_back(pick);
+        return out;
+    }
+    case 10:
+        each([&](const io::D4EffectItem& item) { return item.hash == 0 || item.hash == actor.hash; });
+        break;
+    case 12:
+        each([&](const io::D4EffectItem& item) {
+            return item.topology.empty() || Holds(item.topology, actor.topology);
+        });
+        break;
+    case 14:
+        // `sub_140A73320`: the surface under the actor; none plays the open items.
+        namedElseOpen(
+            [&](const io::D4EffectItem& item) { return actor.surface != -1 && Holds(item.surfaces, actor.surface); },
+            [](const io::D4EffectItem& item) -> const std::vector<i32>& { return item.surfaces; });
+        break;
+    case 15:
+        // `sub_140A73630`: the main hand's and the off hand's item types.
+        namedElseOpen(
+            [&](const io::D4EffectItem& item) {
+                return (actor.weapons[0] != -1 && Holds(item.weaponItemTypes, actor.weapons[0])) ||
+                       (actor.weapons[1] != -1 && Holds(item.weaponItemTypes, actor.weapons[1]));
+            },
+            [](const io::D4EffectItem& item) -> const std::vector<i32>& { return item.weaponItemTypes; });
+        break;
+    case 21:
+        each([&](const io::D4EffectItem& item) {
+            return item.variantTypes.empty() || Holds(item.variantTypes, actor.variant);
+        });
+        break;
+    default:
+        // Not ported: no group an actor reaches uses them.
+        break;
+    }
+    out.fallback = out.items.empty();
+    return out;
+}
 
 void D4EffectPlayer::Bind(std::shared_ptr<const io::D4EffectPlan> plan, u32 seed) {
     plan_ = std::move(plan);
@@ -103,54 +201,11 @@ void D4EffectPlayer::Start(Instance& in) {
         return;
     }
     const io::D4EffectGroupPlan& g = plan_->groups[static_cast<usize>(in.group)];
-    switch (g.weightMethod) {
-    case 2:
-        for (const io::D4EffectItem& item : g.items)
-            schedule(item.events);
-        break;
-    case 0: {
-        // `sub_140A72160`: one item by weight, off the MWC stream; under flag
-        // 0x1 the ones already played sit out until a single one is left.
-        if (g.items.empty())
-            break;
-        std::vector<bool>& played = played_[static_cast<usize>(in.group)];
-        played.resize(g.items.size(), false);
-        const bool noRepeat = (g.flags & 0x1u) != 0;
-        std::vector<usize> open;
-        u32 total = 0;
-        for (usize i = 0; i < g.items.size(); ++i)
-            if (!noRepeat || !played[i]) {
-                open.push_back(i);
-                total += g.items[i].weight;
-            }
-        if (total == 0)
-            total = 1;
-        const u32 word = in.rng.Next();
-        const u32 r = (total & (total - 1)) == 0 ? word & (total - 1) : word % total;
-        usize pick = 0;
-        u32 sum = 0;
-        for (usize i : open) {
-            sum += g.items[i].weight;
-            if (r < sum) {
-                pick = i;
-                break;
-            }
-        }
-        if (noRepeat) {
-            if (open.size() == 1)
-                std::fill(played.begin(), played.end(), false);
-            else
-                played[pick] = true;
-        }
-        schedule(g.items[pick].events);
-        break;
-    }
-    default:
-        // The methods that filter on the actor (its archetype, variant,
-        // weapon, ...) choose nothing for a lone actor: the fallback plays.
+    const D4ItemChoice choice = ChooseD4Items(g, plan_->actor, in.rng, played_[static_cast<usize>(in.group)]);
+    for (usize i : choice.items)
+        schedule(g.items[i].events);
+    if (choice.fallback)
         schedule(g.fallback.events);
-        break;
-    }
     if (g.duration > 0.0f) {
         const f32 d = g.duration + Draw(g.loopDelay, in.rng);
         in.end = std::round(d * 60.0f) / 60.0f;
@@ -191,19 +246,20 @@ D4EffectPlayer::Frame D4EffectPlayer::Place(const Instance& in, const io::D4Effe
                 own = &h;
     if (l.hash == io::kD4HardpointInherit && !(l.flag & 1u)) {
         f.link = in.frame.link;
-        f.offset = local * in.frame.offset;
+        f.above = in.frame.offset;
     } else if (own) {
         f.link = in.frame.link;
-        f.offset = local * io::D4PrsMatrix(own->transform) * in.frame.offset;
+        f.above = io::D4PrsMatrix(own->transform) * in.frame.offset;
     } else {
         f.link = l.hash;
-        f.offset = local;
     }
+    f.offset = local * f.above;
     if (in.overrideLink != 0)
         f.link = in.overrideLink;
     // `Attach_CreateObject`: the owner's scale times the AddEffectGroups'
     // `vecScale`, unless `dwTriggerFlags` 0x10000.
     f.scale = (e.flags & 0x10000u) ? 1.0f : in.frame.scale;
+    f.groupScale = (e.flags & 0x10000u) ? Vector3f{1.0f, 1.0f, 1.0f} : in.frame.groupScale;
     f.detached = in.frame.detached || e.doNotParent || e.spawn;
     return f;
 }
@@ -215,6 +271,8 @@ void D4EffectPlayer::Fire(Instance& in, const io::D4EffectEvent& e, D4EffectHost
             return;
         Frame sub = f;
         sub.scale = f.scale * e.groupScale.x;
+        sub.groupScale = {f.groupScale.x * e.groupScale.x, f.groupScale.y * e.groupScale.y,
+                          f.groupScale.z * e.groupScale.z};
         const u32 parent = in.id;
         // `EffectGroup_PlayItemEvent`: an override replaces every item's
         // links; an outer one holds over the group's own.
@@ -237,7 +295,10 @@ void D4EffectPlayer::Fire(Instance& in, const io::D4EffectEvent& e, D4EffectHost
     s.event = &e;
     s.link = f.link;
     s.offset = f.offset;
+    s.local = io::D4PrsMatrix(e.transform);
+    s.above = f.above;
     s.scale = f.scale * e.scale;
+    s.inputScale = (e.flags & 0x10000u) ? Vector3f{e.scale, e.scale, e.scale} : f.groupScale;
     s.detached = f.detached;
     s.scalar = in.scalar.value_or(e.scalar);
     s.seed = in.rng.Next();

@@ -8,9 +8,7 @@
 // motion models, the vector field (its sampler, Euler turn and motion), the
 // two flipbooks, the two scrolls, the quad UVs, the billboard's half size and
 // the vertex's float to half on synthetic inputs. The runtime must give the
-// same bits, but where a sine is taken: the game's is its own vector one, so a
-// sphere's or cylinder's position, an Euler turn or a turned scroll's UVs, may
-// sit a few ulps off it.
+// same bits: its sine is the game's own vector one (`sub_1422F0B70`), ported.
 // ============================================================================
 
 #include <catch2/catch_test_macros.hpp>
@@ -114,12 +112,14 @@ struct Tally {
     const char* what;
     int rows = 0, bad = 0;
     int show = std::getenv("WDX_ORACLE_SHOW") ? std::atoi(std::getenv("WDX_ORACLE_SHOW")) : 6;
+    // The golden row a case is on, when its tallies skip rows; else their own count.
+    inline static int golden = -1;
     void Check(bool same, const std::string& detail) {
         ++rows;
         if (same)
             return;
         if (bad++ < show)
-            std::printf("%s row %d: %s\n", what, rows - 1, detail.c_str());
+            std::printf("%s row %d: %s\n", what, golden >= 0 ? golden : rows - 1, detail.c_str());
     }
     ~Tally() {
         std::printf("%s: %d of %d rows differ\n", what, bad, rows);
@@ -170,11 +170,11 @@ bool SameBits(const Vector3f& a, const Vector3f& b) {
     return BitsOf(a.x) == BitsOf(b.x) && BitsOf(a.y) == BitsOf(b.y) && BitsOf(a.z) == BitsOf(b.z);
 }
 
-// The worst sampler row measures 7.
-constexpr f32 kSineEpsilons = 16.0f;
+// No row a sine reaches may be off: the sine is the game's.
+constexpr f32 kSineEpsilons = 0.0f;
 
 // The distance in float epsilons at the scale of the larger of 1 and the
-// value: what the game's vector sine leaves between it and std::sin.
+// value, printed for a row that is off.
 f32 Epsilons(const Vector3f& a, const Vector3f& b) {
     const auto e = [](f32 x, f32 y) { return std::fabs(x - y) / (1.1920929e-7f * std::max(1.0f, std::fabs(y))); };
     return std::max({e(a.x, b.x), e(a.y, b.y), e(a.z, b.z)});
@@ -807,9 +807,8 @@ std::string Show(const pd4::Quat& q) {
     return b;
 }
 
-// Facing 18 carries its yaw's sine through the surface turn and two bases
-// (measures 1.25).
-constexpr f32 kSurfaceEpsilons = 4.0f;
+// Facing 18 carries its yaw's sine through the surface turn and two bases.
+constexpr f32 kSurfaceEpsilons = 0.0f;
 // The slerp's three sines are the CRT's sinf: bit-exact under the UCRT,
 // another libm's may differ.
 constexpr f32 kSinfEpsilons = 2.0f;
@@ -893,4 +892,419 @@ TEST_CASE("D4 vertex halves match the game", "[d4][particle][oracle]") {
                 (*r)["in"].S() + " got " + std::to_string(got) + " want " + std::to_string(want));
     }
     CHECK(t.bad == 0);
+}
+
+namespace {
+
+const Value& TimingGolden() {
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_TIMING_GOLDEN);
+    return *doc;
+}
+
+Vector3f Vec3(const Value& v) {
+    return {v[0].F(), v[1].F(), v[2].F()};
+}
+
+} // namespace
+
+TEST_CASE("D4 system timing matches the game", "[d4][particle][oracle]") {
+    Tally spawn{"spawn count"};
+    for (const auto& r : TimingGolden()["spawn"].A()) {
+        const Value& row = *r;
+        const f32 rate = row["rate"].IsNull() ? 0.0f : row["rate"].F();
+        const f32 speed = row["speedRate"].IsNull() ? 0.0f : row["speedRate"].F();
+        f32 acc = row["acc"].F();
+        const i32 n = pd4::SpawnFromRate(rate, speed, Vec3(row["pos"]), Vec3(row["prev"]), row["dt"].F(), acc);
+        spawn.Check(n == row["count"].I() && BitsOf(acc) == BitsOf(row["accAfter"].F()),
+                    "got " + std::to_string(n) + " acc " + std::to_string(acc) + " want " +
+                        std::to_string(row["count"].I()) + " acc " + std::to_string(row["accAfter"].F()));
+    }
+    CHECK(spawn.rows > 0);
+    CHECK(spawn.bad == 0);
+
+    Tally prepump{"prepump"};
+    for (const auto& r : TimingGolden()["prepump"].A()) {
+        const Value& row = *r;
+        const pd4::PrepumpPlan p = pd4::PlanPrepump(row["prepump"].F(), row["duration"].F(), row["flags"].U());
+        prepump.Check(BitsOf(p.total) == BitsOf(row["total"].F()) && BitsOf(p.step) == BitsOf(row["step"].F()),
+                      "got " + std::to_string(p.total) + "/" + std::to_string(p.step) + " want " +
+                          std::to_string(row["total"].F()) + "/" + std::to_string(row["step"].F()));
+    }
+    CHECK(prepump.rows > 0);
+    CHECK(prepump.bad == 0);
+
+    Tally clock{"clock"};
+    for (const auto& r : TimingGolden()["clock"].A()) {
+        const Value& row = *r;
+        f32 elapsed = row["outroElapsed"].F(), fraction = 0.0f;
+        const bool done = pd4::AdvanceSystemTime(row["age"].F(), row["duration"].F(), row["looped"].I() != 0,
+                                                 row["stopping"].B(), row["outroDuration"].F(), row["dt"].F(),
+                                                 elapsed, fraction);
+        clock.Check(done == row["done"].B() && BitsOf(elapsed) == BitsOf(row["outroElapsedAfter"].F()) &&
+                        BitsOf(fraction) == BitsOf(row["outroFraction"].F()),
+                    std::string("got ") + (done ? "done" : "live") + " " + std::to_string(fraction) + " want " +
+                        (row["done"].B() ? "done" : "live") + " " + std::to_string(row["outroFraction"].F()));
+    }
+    CHECK(clock.rows > 0);
+    CHECK(clock.bad == 0);
+}
+
+// ---- Particle_InitState and Particle_Update, run whole ----------------------
+
+namespace {
+
+const Value& UpdateGolden() {
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_UPDATE_GOLDEN);
+    return *doc;
+}
+
+pd4::Quat Q4(const Value& v) {
+    return {v[0].F(), v[1].F(), v[2].F(), v[3].F()};
+}
+
+// The particle record's word at byte @p off, as the game left it.
+u32 Word(const Value& row, i32 off) {
+    return row["after"][static_cast<std::size_t>(off / 4)].U();
+}
+
+bool SameAt(const Value& row, i32 off, f32 v) {
+    return Word(row, off) == BitsOf(v);
+}
+
+bool SameAt(const Value& row, i32 off, const Vector3f& v) {
+    return SameAt(row, off, v.x) && SameAt(row, off + 4, v.y) && SameAt(row, off + 8, v.z);
+}
+
+bool SameAt(const Value& row, i32 off, const pd4::Quat& q) {
+    return SameAt(row, off, q.x) && SameAt(row, off + 4, q.y) && SameAt(row, off + 8, q.z) &&
+           SameAt(row, off + 12, q.w);
+}
+
+std::string GameAt(const Value& row, i32 off, i32 n) {
+    std::string s = "(";
+    for (i32 i = 0; i < n; ++i) {
+        char b[32];
+        std::snprintf(b, sizeof b, "%s%.9g", i ? " " : "", FromBits(Word(row, off + 4 * i)));
+        s += b;
+    }
+    return s + ")";
+}
+
+std::shared_ptr<pd4::EmitterDesc> UpdateDesc(const Value& row) {
+    auto d = std::make_shared<pd4::EmitterDesc>();
+    d->type = row["type"].I();
+    d->flags = row["flags"].U();
+    d->flagsEx = row["flagsEx"].U();
+    d->facing = row["facing"].I();
+    if (row.Has("prepump"))
+        d->prepump = row["prepump"].F();
+    if (row.Has("duration"))
+        d->duration = row["duration"].F();
+    if (row.Has("friction"))
+        d->explosionFriction = row["friction"].F();
+    if (row.Has("radius"))
+        d->boundingRadius = row["radius"].F();
+    static const std::pair<const char*, pd4::Path pd4::EmitterDesc::*> kPaths[] = {
+        {"particleDuration", &pd4::EmitterDesc::particleDuration},
+        {"initialScale", &pd4::EmitterDesc::initialScale},
+        {"speedDurationFactor", &pd4::EmitterDesc::speedDurationFactor},
+        {"color", &pd4::EmitterDesc::color},
+        {"intensity", &pd4::EmitterDesc::intensity},
+        {"alpha", &pd4::EmitterDesc::alpha},
+        {"alphaAux", &pd4::EmitterDesc::alphaAux},
+        {"distortion", &pd4::EmitterDesc::distortion},
+        {"extra6", &pd4::EmitterDesc::extra6},
+        {"scale", &pd4::EmitterDesc::scale},
+        {"axisScale", &pd4::EmitterDesc::axisScale},
+        {"angularPosition", &pd4::EmitterDesc::angularPosition},
+        {"angularVelocity", &pd4::EmitterDesc::angularVelocity},
+        {"orientVelocity", &pd4::EmitterDesc::orientVelocity},
+        {"orientVelocity2", &pd4::EmitterDesc::orientVelocity2},
+        {"orientPosition", &pd4::EmitterDesc::orientPosition},
+        {"orientPosition2", &pd4::EmitterDesc::orientPosition2},
+        {"orientAxis", &pd4::EmitterDesc::orientAxis},
+        {"orientAxis2", &pd4::EmitterDesc::orientAxis2},
+        {"worldPos", &pd4::EmitterDesc::worldPos},
+        {"worldVel", &pd4::EmitterDesc::worldVel},
+        {"worldAcc", &pd4::EmitterDesc::worldAcc},
+        {"relPos", &pd4::EmitterDesc::relPos},
+        {"relVel", &pd4::EmitterDesc::relVel},
+        {"relAcc", &pd4::EmitterDesc::relAcc},
+    };
+    for (const auto& [name, member] : kPaths)
+        if (row["paths"].Has(name))
+            (*d).*member = ReadPath(row["paths"][name]);
+    // sys+20 as the row gives it: ParticleSystem_Init's tests are not run here.
+    d->caps = row["caps"].U();
+    return d;
+}
+
+} // namespace
+
+namespace whiteout::flakes::renderer::particle::d4 {
+
+// Lays a row's system (sys+n) on an emitter and steps one particle as the
+// game's functions do.
+struct EmitterTestAccess {
+    static void Lay(Emitter& e, const Value& row) {
+        e.started_ = e.placed_ = true;
+        e.rng_ = MwcRng{row["sysRng"][0].U(), row["sysRng"][1].U()};
+        e.seed_ = row["sysSeed"].U();
+        e.pos_ = Vec(row["sysPos"]);
+        e.prevPos_ = Vec(row["sysPrev"]);
+        e.quat_ = Q4(row["sysQuat"]);
+        e.noiseFreq_ = row["sysNoise"][0].F();
+        e.noiseSmooth_ = row["sysNoise"][1].F();
+        e.noiseAmp_ = row["sysNoise"][2].F();
+        e.noiseLo_ = Vec(row["sysNoiseLo"]);
+        e.noiseHi_ = Vec(row["sysNoiseHi"]);
+        LayContext(e, row);
+        if (row.Has("sysAge"))
+            e.age_ = row["sysAge"].F();
+        if (row.Has("sysAngle"))
+            e.sysAngle_ = row["sysAngle"].F();
+        if (row.Has("camQuat"))
+            e.view_.camera = Q4(row["camQuat"]);
+        if (row.Has("camForward"))
+            e.view_.forward = Vec(row["camForward"]);
+        if (row.Has("sysAlpha")) {
+            e.sysAlpha_ = row["sysAlpha"].F();
+            e.sysAlphaAux_ = row["sysAux"].F();
+            e.sysIntensity_ = row["sysIntensity"].F();
+            e.sysDistortion_ = row["sysDistortion"].F();
+            e.sysExtra_ = row["sysExtra"].F();
+            e.sysScale_ = row["sysScale"].F();
+        }
+    }
+    // The particle context's system inputs: its scalars and its outro.
+    static void LayContext(Emitter& e, const Value& row) {
+        e.attach_.inputScale = Vec(row["inputs"]["vec"]);
+        e.attach_.scalar = {row["inputs"]["spawn"][0].F(), row["inputs"]["spawn"][1].F()};
+        e.stopping_ = (row["sysFlags"].U() & 4u) != 0;
+        e.outroFraction_ = row.Has("outro") ? row["outro"].F() : 0.0f;
+    }
+    // `sub_140FE8980`: 0 without the cap.
+    static f32 CameraOffsetDraw(const Emitter& e, const Particle& p) {
+        if (!(e.desc_->caps & kCapCameraOffset))
+            return 0.0f;
+        return DrawFloat(e.desc_->cameraOffset, 54, p.seed, e.ParticleCtx(p), 0.0f);
+    }
+    static Vector3f CameraOffset(const Emitter& e, const Particle& p, const Vector3f& eye, const Vector3f& fwd) {
+        return e.CameraOffset(p, eye, fwd);
+    }
+    static void InitState(Emitter& e, Particle& p, f32 dt) {
+        e.InitState(p, dt);
+    }
+    static bool Update(Emitter& e, Particle& p, f32 dt, bool first) {
+        return e.UpdateParticle(p, dt, first);
+    }
+};
+
+} // namespace whiteout::flakes::renderer::particle::d4
+
+TEST_CASE("D4 particle init matches the game", "[d4][particle][oracle]") {
+    Tally life{"init life and scale"}, noise{"init noise"}, axes{"init axes"}, cyl{"init cylinder turn"},
+        dirs{"init directions"}, roll{"init roll"}, stream{"init stream"}, orient{"init orientations"},
+        colour{"init colour"};
+    Tally::golden = -1;
+    for (const auto& r : UpdateGolden()["init"].A()) {
+        const Value& row = *r;
+        ++Tally::golden;
+        auto desc = UpdateDesc(row);
+        pd4::Emitter e(desc, 1);
+        pd4::EmitterTestAccess::Lay(e, row);
+        pd4::Particle p;
+        p.seed = row["seed"].U();
+        p.rng = pd4::MwcRng{row["rng"][0].U(), row["rng"][1].U()};
+        p.pos = Vec(row["pos"]);
+        p.age = 5.0f;
+        pd4::EmitterTestAccess::InitState(e, p, row["dt"].F());
+        const u32 caps = desc->caps;
+        const bool billboardInit = !(desc->type == 1 || desc->type == 3 || desc->type == 4);
+        life.Check(SameAt(row, 16, p.age) && SameAt(row, 20, p.life) && SameAt(row, 344, p.initScale),
+                   "life " + std::to_string(p.life) + " scale " + std::to_string(p.initScale) + " want " +
+                       GameAt(row, 20, 1) + " " + GameAt(row, 344, 1));
+        if (caps & 0x20u)
+            noise.Check(SameAt(row, 504, p.noise.timer) && SameAt(row, 508, p.noise.period) &&
+                            SameAt(row, 512, p.noise.target) && SameAt(row, 524, p.noise.prev),
+                        "target " + Show(p.noise.target) + " want " + GameAt(row, 512, 3));
+        if (caps & 0x10u)
+            axes.Check(SameAt(row, 360, p.axis) && (!(desc->flagsEx & 0x800u) || SameAt(row, 372, p.axis2)),
+                       "axis " + Show(p.axis) + " want " + GameAt(row, 360, 3));
+        if (caps & 1u)
+            cyl.Check(SameAt(row, 60, p.cylDir.x) && SameAt(row, 64, p.cylDir.y),
+                      "dir " + std::to_string(p.cylDir.x) + " " + std::to_string(p.cylDir.y) + " want " +
+                          GameAt(row, 60, 2));
+        dirs.Check(SameAt(row, 72, p.birthSysPos) && SameAt(row, 84, p.birthDir) && SameAt(row, 240, p.dir),
+                   "dir " + Show(p.dir) + " want " + GameAt(row, 240, 3));
+        if (desc->flags & 0x1000u)
+            roll.Check(SameAt(row, 304, p.roll), "roll " + std::to_string(p.roll) + " want " + GameAt(row, 304, 1));
+        stream.Check(Word(row, 28) == p.rng.lo && Word(row, 32) == p.rng.hi, "stream");
+        if (billboardInit) {
+            orient.Check(SameAt(row, 384, p.orient) && SameAt(row, 400, p.orient2),
+                         "orient " + Show(p.orient) + " " + Show(p.orient2) + " want " + GameAt(row, 384, 4) + " " +
+                             GameAt(row, 400, 4));
+            // The birth's colour and aux (P+568, P+572), white from every caller.
+            colour.Check(Word(row, 316) == 0xFFFFFFFFu && Word(row, 336) == 0xFFFFFFFFu &&
+                             p.color == std::array<u8, 4>{255, 255, 255, 255} && p.alphaAux == 1.0f,
+                         "colour " + Hex8(Word(row, 316)) + " aux " + Hex8(Word(row, 336)));
+        }
+    }
+    Tally::golden = -1;
+    CHECK(life.bad == 0);
+    CHECK(noise.bad == 0);
+    CHECK(axes.bad == 0);
+    CHECK(cyl.bad == 0);
+    CHECK(dirs.bad == 0);
+    CHECK(roll.bad == 0);
+    CHECK(stream.bad == 0);
+    CHECK(orient.bad == 0);
+    CHECK(colour.bad == 0);
+}
+
+TEST_CASE("D4 particle update matches the game", "[d4][particle][oracle]") {
+    Tally death{"update death"}, age{"update age"}, motion{"update motion"}, dir{"update direction"},
+        roll{"update roll"}, colour{"update colour"}, channels{"update channels"}, alpha{"update alpha"},
+        scale{"update scale"}, orient{"update orientation"};
+    Tally::golden = -1;
+    for (const auto& r : UpdateGolden()["update"].A()) {
+        const Value& row = *r;
+        ++Tally::golden;
+        auto desc = UpdateDesc(row);
+        pd4::Emitter e(desc, 1);
+        pd4::EmitterTestAccess::Lay(e, row);
+        const Value& q = row["particle"];
+        pd4::Particle p;
+        p.age = q["age"].F();
+        p.life = q["life"].F();
+        p.seed = q["seed"].U();
+        p.rng = pd4::MwcRng{q["rng"][0].U(), q["rng"][1].U()};
+        p.moved = (q["pflags"].U() & 1u) != 0;
+        p.birthDir = Vec(q["birthDir"]);
+        p.vel = Vec(q["vel"]);
+        p.birthQuat = Q4(q["birthQuat"]);
+        p.pos = Vec(q["pos"]);
+        p.disp = Vec(q["disp"]);
+        p.dir = Vec(q["dir"]);
+        p.explosion = Vec(q["explosion"]);
+        p.surfaceNormal = Vec(q["normal"]);
+        p.rollPrev = q["rollPrev"].F();
+        p.roll = q["roll"].F();
+        p.initScale = q["initScale"].F();
+        p.axis = Vec(q["axis"]);
+        p.axis2 = Vec(q["axis2"]);
+        p.orient = Q4(q["orient"]);
+        p.orient2 = Q4(q["orient2"]);
+        p.orientPrev = q["orientPrev"].F();
+        p.orientPrev2 = q["orientPrev2"].F();
+        const Value& m = q["motion"];
+        p.worldAccVel = {m[0].F(), m[1].F(), m[2].F()};
+        p.relPrev = {m[3].F(), m[4].F(), m[5].F()};
+        p.relAccVel = {m[7].F(), m[8].F(), m[9].F()};
+        p.relTravel = {m[10].F(), m[11].F(), 0.0f};
+        p.worldPrev = Vec(q["worldPrev"]);
+        // The record's appearance starts zeroed; a faded system leaves it so.
+        p.color = {0, 0, 0, 0};
+        p.intensity = p.distortion = p.extra6 = p.alpha = p.alphaAux = p.scale = 0.0f;
+        p.axisScale = {0, 0, 0};
+        const bool live = pd4::EmitterTestAccess::Update(e, p, row["dt"].F(), row["first"].I() != 0);
+        const bool dead = row["dead"].I() != 0;
+        death.Check(live != dead, std::string("got ") + (live ? "live" : "dead") + " want " + (dead ? "dead" : "live"));
+        if (!live || dead)
+            continue;
+        age.Check(SameAt(row, 16, p.age), "age " + std::to_string(p.age) + " want " + GameAt(row, 16, 1));
+        const std::pair<i32, Vector3f> kMotion[] = {{204, p.pos},         {216, p.disp},     {264, p.explosion},
+                                                    {136, p.worldAccVel}, {148, p.relPrev},  {164, p.relAccVel},
+                                                    {176, p.relTravel},   {228, p.worldPrev}};
+        std::string moved;
+        for (const auto& [off, v] : kMotion)
+            if (!SameAt(row, off, v))
+                moved += " P+" + std::to_string(off) + " " + Show(v) + " want " + GameAt(row, off, 3);
+        motion.Check(moved.empty(), moved);
+        dir.Check(SameAt(row, 240, p.dir), "dir " + Show(p.dir) + " want " + GameAt(row, 240, 3));
+        roll.Check(SameAt(row, 300, p.rollPrev) && SameAt(row, 304, p.roll),
+                   "roll " + std::to_string(p.roll) + " prev " + std::to_string(p.rollPrev) + " want " +
+                       GameAt(row, 300, 2));
+        const u32 rgba = static_cast<u32>(p.color[0]) | static_cast<u32>(p.color[1]) << 8 |
+                         static_cast<u32>(p.color[2]) << 16 | static_cast<u32>(p.color[3]) << 24;
+        colour.Check(Word(row, 316) == rgba, "colour " + Hex8(rgba) + " want " + Hex8(Word(row, 316)));
+        channels.Check(SameAt(row, 320, p.intensity) && SameAt(row, 324, p.distortion) && SameAt(row, 328, p.extra6),
+                       "channels " + Show(Vector3f{p.intensity, p.distortion, p.extra6}) + " want " +
+                           GameAt(row, 320, 3));
+        const u8 aux = static_cast<u8>(static_cast<i32>(std::nearbyint(p.alphaAux * 255.0f)));
+        alpha.Check(SameAt(row, 312, p.alpha) && (Word(row, 336) & 0xFFu) == aux,
+                    "alpha " + std::to_string(p.alpha) + " aux " + std::to_string(aux) + " want " +
+                        GameAt(row, 312, 1) + " " + std::to_string(Word(row, 336) & 0xFFu));
+        scale.Check(SameAt(row, 340, p.scale) && SameAt(row, 348, p.axisScale),
+                    "scale " + std::to_string(p.scale) + " " + Show(p.axisScale) + " want " + GameAt(row, 340, 1) +
+                        " " + GameAt(row, 348, 3));
+        orient.Check(SameAt(row, 360, p.axis) && SameAt(row, 372, p.axis2) && SameAt(row, 384, p.orient) &&
+                         SameAt(row, 400, p.orient2) && SameAt(row, 416, p.orientPrev) &&
+                         SameAt(row, 420, p.orientPrev2),
+                     "orient " + Show(p.orient) + " " + Show(p.orient2) + " want " + GameAt(row, 384, 4) + " " +
+                         GameAt(row, 400, 4) + " axis " + Show(p.axis) + " want " + GameAt(row, 360, 3));
+    }
+    Tally::golden = -1;
+    CHECK(death.bad == 0);
+    CHECK(age.bad == 0);
+    CHECK(motion.bad == 0);
+    CHECK(dir.bad == 0);
+    CHECK(roll.bad == 0);
+    CHECK(colour.bad == 0);
+    CHECK(channels.bad == 0);
+    CHECK(alpha.bad == 0);
+    CHECK(scale.bad == 0);
+    CHECK(orient.bad == 0);
+}
+
+// ---- The quad's camera offset and pixel clamp --------------------------------
+
+TEST_CASE("D4 camera offset and pixel clamp match the game", "[d4][particle][oracle]") {
+    Tally draw{"camera offset draw"}, offset{"camera offset"}, clamp{"pixel clamp"};
+    for (const auto& r : UpdateGolden()["offset"].A()) {
+        const Value& row = *r;
+        auto desc = std::make_shared<pd4::EmitterDesc>();
+        desc->flags = row["flags"].U();
+        desc->caps = row["caps"].U();
+        if (row["paths"].Has("cameraOffset"))
+            desc->cameraOffset = ReadPath(row["paths"]["cameraOffset"]);
+        pd4::Emitter e(desc, 1);
+        pd4::EmitterTestAccess::LayContext(e, row);
+        pd4::Particle p;
+        p.age = row["age"].F();
+        p.life = row["life"].F();
+        p.seed = row["seed"].U();
+        p.pos = Vec(row["pos"]);
+        const f32 off = pd4::EmitterTestAccess::CameraOffsetDraw(e, p);
+        draw.Check(BitsOf(off) == row["offset"].U(),
+                   "offset " + std::to_string(off) + " want " + std::to_string(FromBits(row["offset"].U())));
+        const Vector3f at = pd4::EmitterTestAccess::CameraOffset(e, p, Vec(row["eye"]), Vec(row["forward"]));
+        const Value& w = row["posAfter"];
+        offset.Check(BitsOf(at.x) == w[0].U() && BitsOf(at.y) == w[1].U() && BitsOf(at.z) == w[2].U(),
+                     "pos " + Show(at) + " want " + Show(Vector3f{FromBits(w[0].U()), FromBits(w[1].U()),
+                                                                     FromBits(w[2].U())}));
+    }
+    for (const auto& r : UpdateGolden()["clamp"].A()) {
+        const Value& row = *r;
+        pd4::EmitterDesc d;
+        d.minSize = static_cast<u32>(row["min"].I());
+        d.maxSize = static_cast<u32>(row["max"].I());
+        Matrix44f view{}, proj{};
+        for (std::size_t i = 0; i < 16; ++i) {
+            view.data[i / 4][i % 4] = FromBits(row["view"][i].U());
+            proj.data[i / 4][i % 4] = FromBits(row["proj"][i].U());
+        }
+        // The game's metres are the renderer's units here.
+        const f32 got = pd4::ClampPixelSize(d, row["size"].F(), {row["axes"][0].F(), row["axes"][1].F(), 0.0f},
+                                            Vec(row["pos"]), view, pd4::ViewProjection(view, proj),
+                                            static_cast<f32>(row["target"][0].I()),
+                                            static_cast<f32>(row["target"][1].I()), 1.0f);
+        clamp.Check(BitsOf(got) == row["out"].U(),
+                    "size " + std::to_string(got) + " want " + std::to_string(FromBits(row["out"].U())));
+    }
+    CHECK(offset.rows > 0);
+    CHECK(clamp.rows > 0);
+    CHECK(draw.bad == 0);
+    CHECK(offset.bad == 0);
+    CHECK(clamp.bad == 0);
 }

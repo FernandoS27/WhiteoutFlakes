@@ -289,7 +289,7 @@ float4 VfxColor(VfxPSInput i)
     let mgb = gb ? dyed.b : dyed.g;
     let rm = dyed.r < mgb;
     let vmax = rm ? mgb : dyed.r;
-    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.19209e-07);
+    let sat = (vmax - min(rm ? dyed.r : mgb, gb ? dyed.g : dyed.b)) / (vmax + 1.1920929e-07);
     let lut = VMap(kVRemap, sampAnisoClamp, float2(sat, vmax));
     let remapped = Cb1(29).z > 0.5 ? ((lut.rgb - dyed) * lut.a) + dyed : dyed;
 
@@ -317,7 +317,7 @@ float4 VfxColor(VfxPSInput i)
     let e = pass.exposure.x;
     let fadeOut = Cb1(29).x > 0.5 ? (1.0 - saturate(behind * (1.0 / Cb1(28).w))) * a601 : a601;
     let a791 = (saturate((Cb1(12).x * Cb1(23).z) * fadeOut) * draw.params0.y) *
-               (((Cb1(20).z - Cb1(20).y) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.533333)) + Cb1(20).y);
+               (((Cb1(20).z - Cb1(20).y) * saturate((min(max(e, 0.125), 2.0) + -0.125) * 0.53333336)) + Cb1(20).y);
     let a798 = saturate(a791);
     let alpha = ((a798 < Cb1(21).z ? 0.0 : 1.0) * a798) * Cb1(27).w; // v835
     let c = Cb1(20).x > 0.5 ? rgb / e : rgb;                          // v819

@@ -45,7 +45,9 @@ base:meta\Actor\fallen_shaman.acr seq=fallen_shaman_elementalbolt frames=30 dist
 # torch (facing 13) loops; its shader is a DEPRECATED_* one, which draws its
 # first map alone until that family is ported. The Shaman's impact flames
 # (facing 2) are one burst that is gone by 0.3 s. The two-hander's rocks are
-# models (type 1, facing 1) thrown out over the first second.
+# models (type 1, facing 1) thrown out over the first second; their program,
+# `vfx_actor_gBuffer_uber_lit_pbr_pbrTex`, draws nothing under the module
+# (D4_PARTICLE_AUDIT.md, A6's E2), so for now the rows are empty.
 base:meta\Particle\fire_Torch_flames.prt frames=30 dist=80 z=12
 base:meta\Particle\fire_Torch_flames.prt frames=90 dist=80 z=12
 base:meta\Particle\fallen_shaman_fireball_impact_flames.prt frames=4 dist=150 z=8
@@ -68,7 +70,8 @@ base:meta\Actor\resurrection_soulFxMesh.acr frames=90 dist=300 z=100
 # Ropes (P7.4): the witch gizmo's two camera-facing ropes, whose far ends
 # name no hardpoint of a lone actor, so each lies its length along its
 # link's X; and the hand-over-hand rope, a 3 cm tube on a Verlet chain under
-# gravity, warmed up at the actor's creation. (The locked chests' chains
+# gravity, warmed up at the actor's creation; its program is a G-buffer one
+# the viewer skips, so for now that row is empty. (The locked chests' chains
 # would be the rope between two hardpoints, but their mesh systems' child
 # models load mid-capture.)
 base:meta\Actor\QST_PoisonedHearts_WitchGizmoFXRope.acr frames=30 dist=1500 z=300
@@ -109,3 +112,33 @@ base:meta\Appearance\Naha_Foliage_Tree_Banana_Large_A.app frames=90 dist=900 z=1
 # The beech near (P28): its twig cards, alpha-tested in the depth pre-pass, are
 # sub-pixel at 1400.
 base:meta\Appearance\Frac_Foliage_Tree_Beech_Large_01.app frames=30 dist=300 z=229
+
+# The particle audit's scenes (D4_PARTICLE_AUDIT.md, A6), one or more for
+# each class it fixed or left open:
+#   * Tyrael with his torch and sword, at two times; the torch turns with the
+#     world (trigger 0x8000)
+#   * a mace whose systems ride and turn with its bones (dwFlags 0x100 and
+#     0x20000000), drawn after depth of field (layer 27)
+#   * a shield whose systems turn with the actor alone (trigger 0x200000)
+#   * a shrine's fire, turned with the world, at three sort priorities
+#   * a mace's sparks, drawn opaque before anything blended (layer 0)
+#   * a town portal's flames at sort priorities 30, 10, 1 and -1
+#   * lanterns whose glow frames are `_polar`, a family not yet ported: the
+#     colour-map sprite fallback draws each as a rectangle
+#   * a bone spear whose G-buffer particles are skipped
+#   * a ground AoE, its embers on layer 0
+#   * the Sorcerer's familiar: layer 0, a `_polar` glow (a rectangle, as
+#     above), distortion not drawn, two trails
+#   * a snake caster's eyeball buff
+base:meta\Actor\NPC_QST_Tyrael_TWB_Switch.acr frames=30 dist=250 z=110
+base:meta\Actor\NPC_QST_Tyrael_TWB_Switch.acr frames=90 dist=250 z=110
+base:meta\Actor\twoHandMace_stor030.acr frames=30 dist=220 z=0
+base:meta\Actor\Shield_stor058.acr frames=30 dist=150 z=0
+base:meta\Actor\ScosglenHU_Druid_Shrine_Lit.acr frames=30 dist=300 z=60
+base:meta\Actor\twoHandMace_uniq01.acr frames=30 dist=220 z=0
+base:meta\Actor\townPortal_glo010_stor_persistantOpen_portalActor.acr frames=60 dist=500 z=80
+base:meta\Actor\portal_glo011_stor_lanterns.acr frames=30 dist=600 z=150
+base:meta\Actor\S02_bloodseeker_boneSpear_Projectile.acr frames=10 dist=250 z=0
+base:meta\Actor\war_apocalypse_aoe_emitter.acr frames=30 dist=600 z=0
+base:meta\Actor\Sorcerer_Familiar.acr frames=30 dist=150 z=0
+base:meta\Actor\snake_caster_eyeball_buff.acr frames=30 dist=150 z=0

@@ -22,9 +22,10 @@ namespace {
 
 // A material of @p program's family draws through that program; another
 // through its colour map (binding 0) and the pass's blend; one with neither a
-// layer drawn here nor a map, not at all.
+// layer drawn here nor a map, not at all. @p system: a particle system's,
+// whose flags are its draw's constants.
 void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter& adapter, i32 material,
-                   d4p::D4Family program) {
+                   d4p::D4Family program, const particle::d4::EmitterDesc* system = nullptr) {
     if (material < 0) {
         out.d4Unresolved = true;
         return;
@@ -32,9 +33,14 @@ void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter
     const auto& m = adapter.Materials()[static_cast<usize>(material)];
     out.textureId = m.textures[0];
     out.filterMode = d4p::D4ParticleFilter(m.block.blend);
-    if (m.block.family == program)
-        out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
-    else
+    out.d4Plane = d4p::D4TransparentPlane(m.block);
+    if (m.block.family == program) {
+        d4p::D4ParticleMaterial pm{m.block, m.textures};
+        if (system)
+            pm.block.data.v[d4p::kD4ParticleDrawRow] = {(system->flags & 0x2000000u) ? 1.0f : 0.0f,
+                                                        (system->flagsEx & 0x8u) ? 1.0f : 0.0f, 0.0f, 0.0f};
+        out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(std::move(pm));
+    } else
         out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0;
 }
 
@@ -44,7 +50,7 @@ std::unique_ptr<particle::d4::Emitter> MakeD4Emitter(const io::D4ModelAdapter& a
     const io::D4ModelAdapter::ParticleEntry& p = adapter.Particles()[particle];
     auto desc = std::make_shared<particle::d4::EmitterDesc>(*p.desc);
     desc->name = p.name;
-    SetD4Material(desc->material, adapter, p.material, d4p::D4Family::VfxParticle);
+    SetD4Material(desc->material, adapter, p.material, d4p::D4Family::VfxParticle, desc.get());
     return particle::EmitterFactory::CreateD4(std::move(desc), seed);
 }
 
@@ -71,12 +77,19 @@ public:
         i32 node = -1;
         Matrix44f hp = Matrix44f::identity();
         HardpointOf(s, node, hp);
+        // `Attach_CreateObject`: the trigger's 0x8000 holds the world's turn,
+        // 0x200000 the actor's; `flScale` reaches a system only as scale B.
+        using Turn = particle::d4::Emitter::Attach::Turn;
         particle::d4::Emitter::Attach a;
         a.node = node;
-        a.offset = s.offset * hp;
-        a.scale = s.scale;
+        a.offset = s.above * hp;
+        a.local = s.local;
+        a.turn = (s.event->flags & 0x8000u)     ? Turn::World
+                 : (s.event->flags & 0x200000u) ? Turn::Actor
+                                                : Turn::Hardpoint;
         a.detached = s.detached;
         a.scalar = s.scalar;
+        a.inputScale = s.inputScale;
         em->SetAttach(a);
         const i32 id = o_.nextEmitterId_++;
         if (o_.allocHandle_)
@@ -181,9 +194,10 @@ private:
         const io::D4ModelAdapter::TrailEntry* entry = o_.adapter_->FindTrail(s.event->sno);
         if (!entry || !entry->desc)
             return 0;
-        // `Trail_Create`'s cap on the actor: the oldest of its kind winds
-        // down, and is deleted unless it never expires [inferred: counted per
-        // definition]. Flag 0x20 refuses the new one instead.
+        // `Trail_Create`'s cap, per definition (the game's is world-wide, here
+        // the actor's): flag 0x20, or an oldest whose points live under half a
+        // second, refuses the new one; else the oldest winds down, and is
+        // deleted unless it never expires.
         const particle::d4::TrailDesc& def = *entry->desc;
         if (def.maxSystems > 0) {
             u32 live = 0, oldest = 0;
@@ -196,6 +210,8 @@ private:
                 if (def.flags & 0x20u)
                     return 0;
                 if (auto* old = FindTrail(oldest)) {
+                    if (old->Duration() < 0.5f)
+                        return 0;
                     old->StartOutro();
                     if (!(def.flags & 1u))
                         Remove(oldest);

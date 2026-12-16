@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "animation/actor_eval_context.h"
+#include "animation/anim_math.h"
 #include "constants.h"
 #include "corn_effects/corn_effects_emitter.h"
 #include "corn_effects/corn_effects_service.h"
@@ -563,23 +564,41 @@ void ApplyD4ParticleFrames(Actor& mi, const FrameState& state, particle::Particl
         auto* d4 = dynamic_cast<particle::d4::Emitter*>(&e);
         if (!d4)
             return;
-        // On its hardpoint: the frame inside its node's world, the node's
-        // world, the actor's. A detached one keeps where it was first put.
+        // On its hardpoint (`Attach_WorldTransform`): frame A on its node,
+        // the turn its trigger asks for, then frame B after that turn, in
+        // metres. A detached one keeps where it was first put; `dwFlags`
+        // 0x40000 stands before the camera, keeping its first turn.
         if (!d4->Holds()) {
             const auto& a = d4->GetAttach();
-            const Matrix44f m = onNode(a.node, a.offset);
-            const Quaternion q = RotationOf(m);
-            const Vector3f origin = whiteout::transform_point({0, 0, 0}, m);
-            d4->SetModelToWorld(m);
+            const Matrix44f at = onNode(a.node, a.offset);
+            const Quaternion aq = RotationOf(at), wq = RotationOf(world), lq = RotationOf(a.local);
+            Vector3f origin;
+            particle::d4::Quat q;
+            particle::d4::PlaceFrameB(whiteout::transform_point({0, 0, 0}, at), {aq.x, aq.y, aq.z, aq.w},
+                                      {wq.x, wq.y, wq.z, wq.w}, a.turn,
+                                      {a.local.data[3][0], a.local.data[3][1], a.local.data[3][2]},
+                                      {lq.x, lq.y, lq.z, lq.w}, units, origin, q);
+            const particle::d4::EmitterDesc& d = d4->Desc();
+            if ((d.flags & 0x40000u) && units > 0.0f) {
+                const f32 r = d.distanceFromCamera * units;
+                origin = {ctx.camPos.x - view.data[0][2] * r, ctx.camPos.y - view.data[1][2] * r,
+                          ctx.camPos.z - view.data[2][2] * r};
+                if (d4->Placed())
+                    q = d4->Orientation();
+            }
+            d4->SetModelToWorld(
+                animation::ComposePivotSRT(origin, {q.x, q.y, q.z, q.w}, {units, units, units}, {0, 0, 0}));
             d4->SetWorldPosition(origin);
-            d4->SetUnitScale(units * a.scale);
-            d4->SetPlacement({origin.x / d4->UnitScale(), origin.y / d4->UnitScale(), origin.z / d4->UnitScale()},
-                             {q.x, q.y, q.z, q.w});
+            d4->SetUnitScale(units);
+            if (units > 0.0f)
+                d4->SetPlacement({origin.x / units, origin.y / units, origin.z / units}, q);
         }
         d4->SetVisible(true);
+        const f32 toMetres = units > 0.0f ? 1.0f / units : 0.0f;
         d4->SetCamera({view.data[0][0], view.data[1][0], view.data[2][0]},
                       {view.data[0][1], view.data[1][1], view.data[2][1]},
-                      {-view.data[0][2], -view.data[1][2], -view.data[2][2]});
+                      {-view.data[0][2], -view.data[1][2], -view.data[2][2]},
+                      {ctx.camPos.x * toMetres, ctx.camPos.y * toMetres, ctx.camPos.z * toMetres});
     });
 }
 #endif

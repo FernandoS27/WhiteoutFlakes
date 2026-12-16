@@ -1387,14 +1387,25 @@ if(WDX_ENABLE_D4)
     # The particle runtime against the game's own answers (tools/d4_oracle).
     wdx_add_test(d4_particle_oracle_test d4_particle_oracle_test.cpp)
     target_compile_definitions(d4_particle_oracle_test PRIVATE
-        WDX_D4_PARTICLE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/particle_golden.json")
+        WDX_D4_PARTICLE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/particle_golden.json"
+        WDX_D4_TIMING_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/timing_golden.json"
+        WDX_D4_UPDATE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/update_golden.json")
     # What actors play on themselves: the resolver over the install, and the
     # effect player's timing.
     wdx_add_test(d4_effect_test d4_effect_test.cpp)
     # Trails and lights against the game's own answers (tools/d4_oracle).
     wdx_add_test(d4_effect_oracle_test d4_effect_oracle_test.cpp)
     target_compile_definitions(d4_effect_oracle_test PRIVATE
-        WDX_D4_EFFECT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/effect_golden.json")
+        WDX_D4_EFFECT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/effect_golden.json"
+        WDX_D4_GROUP_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/group_golden.json")
+    # Where a system stands and how it follows, against the game's own rows
+    # (tools/d4_oracle/record_placement.py).
+    wdx_add_test(d4_placement_oracle_test d4_placement_oracle_test.cpp)
+    target_compile_definitions(d4_placement_oracle_test PRIVATE
+        WDX_D4_PLACEMENT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/placement_golden.json")
+    # Every actor's effects counted by where they land and how they draw
+    # (D4_PARTICLE_AUDIT_PLAN.md A0); hidden, `[.d4-fx-census]`.
+    wdx_add_test(d4_fx_census_test d4_fx_census_test.cpp)
     # SpeedTree's wind against the game's own rows (tools/d4_oracle).
     wdx_add_test(d4_tree_wind_test d4_tree_wind_test.cpp)
     target_compile_definitions(d4_tree_wind_test PRIVATE

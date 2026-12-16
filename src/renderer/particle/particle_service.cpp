@@ -241,6 +241,9 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     BuildGeometryInput in{};
     in.worldToView = &worldToView;
     in.d3 = out.d3;
+    in.viewToClip = out.viewToClip;
+    in.targetWidth = out.targetWidth;
+    in.targetHeight = out.targetHeight;
 
     // The two side streams put their VERTICES somewhere other than
     // `out.vertices`, so they must not also append to arrays kept parallel with

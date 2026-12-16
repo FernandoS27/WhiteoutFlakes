@@ -34,16 +34,6 @@ void Normalize(Vector3f& v) {
     v = {v.x * k, v.y * k, v.z * k};
 }
 
-// `Math_AcosApprox` (0x1419B90A0): x clamped into [0, 1].
-f32 AcosApprox(f32 x) {
-    const f32 c = x >= 0.0f ? (x < 1.0f ? x : 1.0f) : 0.0f;
-    const f32 s = std::sqrt(1.0f - c);
-    f32 p = std::bit_cast<f32>(0x3D981627u) - c * std::bit_cast<f32>(0x3C996E30u);
-    p = p * c - std::bit_cast<f32>(0x3E593484u);
-    p = p * c + std::bit_cast<f32>(0x3FC90DA4u);
-    return s * p;
-}
-
 // 0x1419B9190: an odd polynomial in y / x, or in its reciprocal past 1,
 // wrapped into [0, 2π); straight up or down when |x| <= 1e-6, unwrapped.
 f32 Atan2(f32 y, f32 x) {
@@ -308,6 +298,7 @@ Quat NlerpShortest(const Quat& p, const Quat& q, f32 t) {
 
 FacingView MakeFacingView(const Vector3f& right, const Vector3f& up, const Vector3f& forward) {
     FacingView v;
+    v.camera = QuatFromBasis(Rows(up, right, forward));
     v.quad = QuatFromBasis(Rows(right, up, {-forward.x, -forward.y, -forward.z}));
     v.actor = ActorFrame(forward, right);
     v.forward = forward;
@@ -316,6 +307,11 @@ FacingView MakeFacingView(const Vector3f& right, const Vector3f& up, const Vecto
 
 bool FacingActorFrame(const EmitterDesc& d) {
     return (d.caps & kCapScaleClamp) != 0 || d.type == 9 || d.type == 6;
+}
+
+Quat PlaneFacing(bool actor, const Vector3f& a, const Vector3f& b, const Quat& spin, Quat out) {
+    PlaneDir(actor, a, b, spin, out);
+    return out;
 }
 
 Quat QuatSlerp(const Quat& a, const Quat& b, f32 t) {

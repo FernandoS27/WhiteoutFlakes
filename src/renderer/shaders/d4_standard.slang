@@ -188,7 +188,7 @@ PSInput D4Vertex(float3 pos, float3 nrm, float3 tan, float tanSign, float2 uv, f
     o.normalWS = normalize(mul(float4(nrm, 0.0), draw.world).xyz);
     let t = mul(float4(tan, 0.0), draw.world).xyz;
     let tl = length(t);
-    o.tangentWS = float4(tl > 1.19209e-07 ? t / tl : float3(0.0, 0.0, 0.0), tanSign);
+    o.tangentWS = float4(tl > 1.1920929e-07 ? t / tl : float3(0.0, 0.0, 0.0), tanSign);
     o.uv0 = uv;
     o.uv1 = uv1;
     o.objectPos = objectPos;
@@ -306,8 +306,8 @@ float3 RgbToHsv(float3 c)
     let qx = rp ? p.x : c.r;
     let qw = rp ? c.r : p.x;
     let d = qx - min(qw, p.y);
-    let h = abs((qw - p.y) / (d * 6.0 + 1.19209e-07) + (rp ? p.w : p.z));
-    return float3(h, d / (qx + 1.19209e-07), qx);
+    let h = abs((qw - p.y) / (d * 6.0 + 1.1920929e-07) + (rp ? p.w : p.z));
+    return float3(h, d / (qx + 1.1920929e-07), qx);
 }
 
 float3 HsvToRgb(float h6, float s, float v)
