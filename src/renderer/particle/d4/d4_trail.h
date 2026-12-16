@@ -63,8 +63,10 @@ public:
         Matrix44f offset = Matrix44f::identity();
     };
 
-    /// @p links is clamped to eight, as `Trail_Create` does.
-    Trail(std::shared_ptr<const TrailDesc> desc, u32 seed, std::vector<Link> links);
+    /// @p links is clamped to eight, as `Trail_Create` does; @p scalar is its
+    /// event's `vecScalar`, scalar inputs 1 and 2.
+    Trail(std::shared_ptr<const TrailDesc> desc, u32 seed, std::vector<Link> links,
+          Vector2f scalar = {1.0f, 1.0f});
 
     void Update(f32 elapsed, f32 emissionScaler) override;
     i32 BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) const override;
@@ -138,6 +140,7 @@ private:
     i32 n_ = 3; ///< knots
     i32 m_ = 0; ///< points, 4N - 12
     u32 seed_ = 0;
+    Vector2f scalar_{1.0f, 1.0f}; // +608
     MwcRng rng_;
     bool dead_ = false;
     bool havePoses_ = false;

@@ -65,6 +65,13 @@ struct D4EffectEvent {
     sno::d4::Prs transform;
     f32 scale = 1.0f;
     Vector3f groupScale{1.0f, 1.0f, 1.0f}; ///< AddEffectGroup's `vecScale`
+    /// `vecScalar`: the payload's scalar inputs 1 and 2.
+    Vector2f scalar{1.0f, 1.0f};
+    /// A Group's `fOverrideScalarValues`: its items take this event's `scalar`.
+    bool overrideScalars = false;
+    /// A Group's `fOverrideHardpoint`: its items play on `links[0]`, whatever
+    /// their own links say.
+    bool overrideHardpoint = false;
     bool doNotParent = false;
     /// An actor's look (`tLookLink`); 0 its default.
     u32 lookHash = 0;

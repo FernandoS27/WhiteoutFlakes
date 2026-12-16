@@ -46,9 +46,11 @@ namespace whiteout::sno::d4 {
 class Game;
 struct Actor;
 struct Appearance;
+struct Cloth;
 struct Dye;
 struct Material;
 struct ParticleSystem;
+struct Physics;
 struct SubObject;
 } // namespace whiteout::sno::d4
 
@@ -64,6 +66,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 struct D4GameLightPrograms;
 struct D4GameMaterial;
 struct D4GameSkin;
+struct D4RigSource;
 } // namespace whiteout::flakes::renderer::profiles::diablo4
 
 namespace whiteout::flakes::io {
@@ -74,6 +77,7 @@ class D4Animation;
 struct D4Assembly;
 struct D4PlayerDesc;
 enum class D4Slot : u8;
+enum class D4Form : u8;
 
 /// @brief The baked vertex record GetMeshes uploads: position, normal, UV0,
 ///        tangent (w the bitangent sign) and UV1, 56 bytes.
@@ -91,11 +95,16 @@ public:
         u32 part = 0; ///< 0 the actor's own appearance
         u32 chunk = 0;
         u32 subObject = 0;
-        /// Into Materials(); -1 when the look holds the sub-object back.
+        /// Into Materials(); -1 when the look holds the sub-object back, and
+        /// for a cloth's own mesh.
         i32 material = -1;
         i32 effectGroup = -1; ///< Its SOA's
         i32 dye = -1;         ///< Into Dyes(); -1 for the actor's
         i32 slot = -1;        ///< The D4Slot that showed it, -1 for none
+        i32 cloth = -1;       ///< Its SOA's Cloth SNO, -1 for none
+        /// Its SOA's dwFlags 0x2: drawn with no culling whatever its pass
+        /// says (DrawItem_DrawMesh_q), as a cape's lining is.
+        bool twoSided = false;
     };
     /// @brief A dye a slot wears, read with the model.
     struct DyeEntry {
@@ -203,6 +212,11 @@ public:
     }
     /// @brief The shown geosets' box at rest.
     ::whiteout::flakes::ModelBounds GetBounds() override;
+    /// @brief The ragdoll controller's rig (d4_physics.h), then the shown
+    ///        sub-objects' cloth (d4_cloth.h); none without physics.
+    void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
+    /// @brief Whether the death switch would drop anything.
+    bool HasDeathRagdoll() const;
 
     // ---- IAnimationSource ----
 
@@ -358,6 +372,10 @@ public:
     i32 Gender() const {
         return gender_;
     }
+    /// @brief The druid's form it was dressed in; Human for anything else.
+    D4Form Form() const {
+        return form_;
+    }
     /// @brief The actor's SNO id, -1 for an appearance or a clip opened alone.
     i32 ActorId() const {
         return actorId_;
@@ -390,6 +408,10 @@ private:
     i32 AddParticleSystem(const sno::d4::Game& game, i32 snoId, IContentProvider* provider, const std::string& what);
     void BuildEffects(const sno::d4::Game& game, const sno::d4::Actor& actor, IContentProvider* provider,
                       const std::string& what);
+    /// Read the shown geosets' Cloth SNOs and @p actor's physics definitions.
+    void ResolvePhysics(const sno::d4::Game& game, const sno::d4::Actor* actor, const std::string& what);
+    const sno::d4::Cloth* ClothDef(i32 snoId) const;
+    renderer::profiles::diablo4::D4RigSource RigSource() const;
     i32 TextureFor(const sno::d4::Game& game, i32 snoId);
     /// Materials() index of @p materialId, read and its block built on first use.
     i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider);
@@ -418,6 +440,7 @@ private:
     i32 actorType_ = -1;
     i32 playerClass_ = -1;
     i32 gender_ = -1;
+    D4Form form_{};
     std::vector<Geoset> geosets_;
     std::vector<MaterialEntry> materials_;
     std::vector<std::shared_ptr<const renderer::profiles::diablo4::D4GameSkin>> gameSkins_;
@@ -439,6 +462,12 @@ private:
     std::vector<i32> lookGroups_;
     std::vector<i32> messageKeys_;
     std::map<i32, std::vector<D4EffectEvent>> messageEvents_;
+    /// Unconditional, so the layout never depends on WDX_HAS_PHYSICS.
+    std::vector<std::pair<i32, std::shared_ptr<const sno::d4::Cloth>>> cloths_;
+    std::shared_ptr<const sno::d4::Physics> livePhysics_;
+    std::shared_ptr<const sno::d4::Physics> deathPhysics_;
+    i32 physicsMaterial_ = 0;
+    f32 ragdollFollow_ = 0.5f;
 };
 
 } // namespace whiteout::flakes::io

@@ -120,9 +120,6 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
     const u32 tile = 0x00040100u;
     out.appearance[11] = {1.0f, 1.0f, 0.0f, 0.0f};
     std::memcpy(&out.appearance[11].z, &tile, 4);
-    // [inferred] DrawItem_DrawMesh_q's two-sided bit is the pass's cull none.
-    const u32 flags = pass.state.cull == 1 ? 2u : 0u;
-    std::memcpy(&out.appearance[10].y, &flags, 4);
     for (u32 k = 0; k < 8; ++k)
         (&out.appearance[14 + k / 4].x)[k % 4] = static_cast<f32>(material.detailMaps[k]);
 
@@ -137,7 +134,14 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
     return out;
 }
 
-void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look) {
+void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided) {
+    // [not traced] Its 4 bit, from the draw item's own state (+36 & 1).
+    const u32 flags = lookTwoSided ? 2u : 0u;
+    cb[10] = {};
+    std::memcpy(&cb[10].y, &flags, 4);
+}
+
+void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm) {
     // CBActor_WriteDefaultActorParams_q: no tint, no hit flash, the overlay
     // whole; 5..7 (no highlight) and 10..12 (no clip volume) stay 0.
     cb[1] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -160,12 +164,13 @@ void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look) {
         cb[26 + k] = look.dye[k];
     cb[56] = look.roughness[0];
     cb[57] = look.roughness[1];
-    // No tint colour (all ones), and a druid's form at rest: the shapeshift
-    // reveal complete.
+    // No tint colour (all ones), and a druid's form at rest (param 108, from
+    // the draw record DrawRecord_BuildForSubObject_q fills): the form, the
+    // change complete, and 10 s with no change begun.
     const u32 allOnes = 0xFFFFFFFFu;
     std::memcpy(&cb[61].z, &allOnes, 4);
     cb[61].w = -1.0f;
-    cb[62].y = 1.0f;
+    cb[62] = {static_cast<f32>(druidForm), 1.0f, 10.0f, 0.0f};
 }
 
 void FillD4GameActorData(D4CbActor& cb, const sno::d4::Game& game, const sno::d4::ShaderPass& pass) {

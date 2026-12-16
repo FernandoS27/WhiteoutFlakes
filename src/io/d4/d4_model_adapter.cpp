@@ -12,6 +12,10 @@
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_tree_wind.h"
 #include "whiteout/flakes/content_provider.h"
+#if WDX_HAS_PHYSICS
+#include "renderer/profiles/diablo4/d4_cloth.h"
+#include "renderer/profiles/diablo4/d4_physics.h"
+#endif
 
 #include <whiteout/sno/d4/actor.h>
 #include <whiteout/sno/d4/animation.h>
@@ -45,6 +49,9 @@ using renderer::model::VertexAttribute;
 using renderer::model::VertexSemantic;
 
 namespace {
+
+/// SubObjectAppearance dwFlags: drawn two-sided.
+constexpr u32 kTwoSided = 0x2u;
 
 struct D4Vertex {
     Vector3f position;
@@ -238,10 +245,14 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         adapter->actorType_ = actor->type;
         adapter->playerClass_ = actor->playerClass;
         adapter->gender_ = actor->gender;
-        adapter->animation_ = D4Animation::ForActor(game, *actor, skeleton);
+        // A druid plays its form's sets (the human's unarmed ones by default).
+        const auto weaponClass =
+            IsD4Druid(*actor) ? std::optional<i32>(D4FormWeaponClass(adapter->form_)) : std::nullopt;
+        adapter->animation_ = D4Animation::ForActor(game, *actor, skeleton, weaponClass);
         adapter->BuildEffects(game, *actor, cache.Provider(), what);
     } else if (group == sno::SnoGroup::Animation)
         adapter->animation_ = D4Animation::ForClip(game, entry.snoId, skeleton);
+    adapter->ResolvePhysics(game, actor ? &*actor : nullptr, what);
     if (cache.GamePrograms()) {
         adapter->BuildGamePrograms(game, what);
         adapter->gameLights_ = cache.GameLights();
@@ -259,7 +270,7 @@ D4ModelAdapter::D4ModelAdapter(const d4::Game& game, d4::Appearance appearance, 
 }
 
 D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*variant*/, IContentProvider* provider)
-    : dressed_(true) {
+    : dressed_(true), form_(assembly.form) {
     MergeSkeletons(assembly);
     look_ = assembly.parts[0].look;
     for (usize p = 0; p < assembly.parts.size(); ++p) {
@@ -287,10 +298,12 @@ D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*
     // The assembly chose each piece's material (its variant's included).
     for (const D4Assembly::Piece& piece : assembly.pieces) {
         Geoset g{.part = piece.part, .chunk = piece.chunk, .subObject = piece.subObject};
-        g.material = MaterialIndex(game, piece.material, provider);
+        g.material = piece.material >= 0 ? MaterialIndex(game, piece.material, provider) : -1;
         g.effectGroup = piece.effectGroup;
         g.dye = DyeIndex(game, piece.dye);
         g.slot = piece.slot;
+        g.cloth = piece.cloth;
+        g.twoSided = (piece.lookFlags & kTwoSided) != 0;
         geosets_.push_back(g);
     }
 }
@@ -404,6 +417,12 @@ void D4ModelAdapter::BuildGeosets(const d4::Game& game, i32 variant, IContentPro
             if (materialId >= 0) {
                 geoset.material = MaterialIndex(game, materialId, provider);
                 geoset.effectGroup = lm->effectGroup;
+            }
+            // A cloth's own mesh, drawn or not: it moves the bones the shown
+            // mesh is skinned to.
+            if (lm) {
+                geoset.cloth = lm->cloth;
+                geoset.twoSided = (lm->flags & kTwoSided) != 0;
             }
             geosets_.push_back(geoset);
         }
@@ -658,7 +677,7 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
     if (const sno::TocEntry* toc = game.find(shader->snoId))
         entry.shader = toc->name;
     const d4::ShaderPass& pass = shader->passes[0];
-    const d4p::D4Family family = d4p::D4FamilyOf(entry.shader, pass, *entry.material);
+    const d4p::D4Family family = d4p::D4FamilyOf(entry.shader, pass, *entry.material, static_cast<u8>(form_));
     if (family == d4p::D4Family::NotDrawn)
         return;
     const d4::Aabb& box = appearance_->bounds;
@@ -1047,6 +1066,107 @@ TransitionPolicy D4ModelAdapter::DefaultTransition() const {
 
 i32 D4ModelAdapter::RestSequence() const {
     return animation_ ? animation_->Rest() : -1;
+}
+
+void D4ModelAdapter::ResolvePhysics(const d4::Game& game, const d4::Actor* actor, const std::string& what) {
+#if WDX_HAS_PHYSICS
+    std::vector<std::string> issues;
+    for (const Geoset& g : geosets_) {
+        if (g.cloth < 0 || std::any_of(cloths_.begin(), cloths_.end(), [&](const auto& c) { return c.first == g.cloth; }))
+            continue;
+        auto cloth = game.cloth(g.cloth, &issues);
+        cloths_.emplace_back(g.cloth, cloth ? std::make_shared<const d4::Cloth>(std::move(*cloth)) : nullptr);
+    }
+    if (actor && actor->physics) {
+        const auto read = [&](i32 snoId) -> std::shared_ptr<const d4::Physics> {
+            auto physics = snoId >= 0 ? game.physics(snoId, &issues) : std::nullopt;
+            return physics ? std::make_shared<const d4::Physics>(std::move(*physics)) : nullptr;
+        };
+        const d4::ActorPhysicsData& data = *actor->physics;
+        deathPhysics_ = read(data.physics);
+        // The live rig runs on its own definition when the actor names one.
+        livePhysics_ = data.partialRagdollPhysics >= 0 ? read(data.partialRagdollPhysics) : deathPhysics_;
+        physicsMaterial_ = data.material;
+        ragdollFollow_ = std::clamp(1.0f - data.partialRagdollResponsiveness, 0.0f, 1.0f);
+    }
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+#else
+    (void)game, (void)actor, (void)what;
+#endif
+}
+
+const d4::Cloth* D4ModelAdapter::ClothDef(i32 snoId) const {
+    for (const auto& [id, def] : cloths_)
+        if (id == snoId)
+            return def.get();
+    return nullptr;
+}
+
+#if WDX_HAS_PHYSICS
+renderer::profiles::diablo4::D4RigSource D4ModelAdapter::RigSource() const {
+    renderer::profiles::diablo4::D4RigSource source;
+    source.appearance = appearance_.get();
+    source.live = livePhysics_;
+    source.death = deathPhysics_;
+    source.material = physicsMaterial_;
+    source.follow = ragdollFollow_;
+    // The merged skeleton's bone b is node b + 1, a dressed player's parts included.
+    source.nodes.resize(appearance_ ? appearance_->skeleton.bones.size() : 0);
+    for (usize b = 0; b < source.nodes.size(); ++b)
+        source.nodes[b] = static_cast<i32>(b) + 1;
+    return source;
+}
+#endif
+
+bool D4ModelAdapter::HasDeathRagdoll() const {
+#if WDX_HAS_PHYSICS
+    // Asked every frame by the ribbon, so without the node table it does not read.
+    renderer::profiles::diablo4::D4RigSource source;
+    source.appearance = appearance_.get();
+    source.death = deathPhysics_;
+    return renderer::profiles::diablo4::D4HasDeathRagdoll(source);
+#else
+    return false;
+#endif
+}
+
+void D4ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) const {
+#if WDX_HAS_PHYSICS
+    namespace d4p = renderer::profiles::diablo4;
+    if (!appearance_ || particlesAlone_)
+        return;
+    // A switch of the actor's own: this adapter may be every actor's of its look.
+    if (auto stage = d4p::CreateD4PhysicsStage(RigSource(), std::make_shared<d4p::D4PhysicsControl>()))
+        out.push_back(std::move(stage));
+
+    // Cloth after the rig, so a cape reads the bones the ragdoll moved. The game's host
+    // reads chunk 0's LOD 0 sub-object (CLOTH_HOST §1.2), so one piece per shown one.
+    std::vector<d4p::D4ClothPiece> pieces;
+    for (const Geoset& g : geosets_) {
+        if (g.cloth < 0 || g.chunk != 0)
+            continue;
+        const d4::Appearance& app = PartAppearance(g.part);
+        if (app.chunks.empty() || app.chunks[0].lods.empty())
+            continue;
+        const auto& subObjects = app.chunks[0].lods[0].subObjects;
+        if (g.subObject >= subObjects.size() || subObjects[g.subObject].cloth.empty())
+            continue;
+        const d4::Cloth* def = ClothDef(g.cloth);
+        const d4::ClothData& data = subObjects[g.subObject].cloth[0];
+        // `ClothHost_Create` refuses a tuning density below 1e-6.
+        if (!def || !(def->density >= 1.0e-6f) || data.vertexCount == 0)
+            continue;
+        std::vector<i32> nodes(app.skeleton.bones.size());
+        for (usize b = 0; b < nodes.size(); ++b)
+            nodes[b] = NodeOf(g.part, static_cast<i32>(b));
+        pieces.push_back(d4p::D4BuildClothPiece(app, data, *def, appearance_->skeleton.clothCapsules, std::move(nodes)));
+    }
+    if (auto stage = d4p::CreateD4ClothStage(std::move(pieces)))
+        out.push_back(std::move(stage));
+#else
+    (void)out;
+#endif
 }
 
 } // namespace whiteout::flakes::io

@@ -74,6 +74,9 @@
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include <whiteout/sno/d4/game.h>
 #include <whiteout/sno/d4/player.h>
+#if WDX_HAS_PHYSICS
+#include "renderer/profiles/diablo4/d4_physics.h"
+#endif
 #endif
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
@@ -260,6 +263,28 @@ std::shared_ptr<io::D4ModelAdapter> ModelLoader::D4AdapterOf(u32 actorHandle) {
     if (!actor)
         return nullptr;
     return std::dynamic_pointer_cast<io::D4ModelAdapter>(actor->animation.Source());
+}
+
+void ModelLoader::SetD4Ragdoll(u32 actorHandle, bool on) {
+#if WDX_HAS_PHYSICS
+    if (Actor* actor = rs_.Scene().Actors().Find(actorHandle))
+        if (auto* control = profiles::diablo4::D4PhysicsControlOf(actor->animation.PoseStages()))
+            control->simulating = on;
+#else
+    (void)actorHandle;
+    (void)on;
+#endif
+}
+
+bool ModelLoader::D4Ragdoll(u32 actorHandle) const {
+#if WDX_HAS_PHYSICS
+    if (const Actor* actor = rs_.Scene().Actors().Find(actorHandle))
+        if (const auto* control = profiles::diablo4::D4PhysicsControlOf(actor->animation.PoseStages()))
+            return control->simulating;
+#else
+    (void)actorHandle;
+#endif
+    return false;
 }
 
 bool ModelLoader::SetD4Dye(u32 actorHandle, const std::string& dyeName) {

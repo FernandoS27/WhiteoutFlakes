@@ -49,6 +49,12 @@ public:
     virtual std::vector<i32> MessageKeys() const = 0;
     /// The focus actor plays what message @p key starts.
     virtual void PlayMessage(i32 key) = 0;
+
+    /// Whether the focus actor has a death ragdoll: a gameplay event drops it,
+    /// so the host supplies the switch, as D3Wardrobe's.
+    virtual bool HasRagdoll() const = 0;
+    virtual bool Ragdoll() const = 0;
+    virtual void SetRagdoll(bool on) = 0;
 };
 
 /// Null without Diablo IV support.

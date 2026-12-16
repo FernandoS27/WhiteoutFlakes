@@ -904,21 +904,25 @@ JointId Scene::AddJoint(const JointDef& def) {
     joints_.push_back(joint);
 
     if (!def.collideConnected) {
-        // Destroy the contacts between the two, found through B's fixtures.
-        for (FixtureId i = b.fixtureHead; i != -1; i = fixtures_[static_cast<usize>(i)].next) {
-            for (i32 e = fixtures_[static_cast<usize>(i)].contactHead; e != -1;) {
-                const ContactId c = e >> 1;
-                const Contact& contact = contacts_[static_cast<usize>(c)].contact;
-                const i32 next = contact.next[e & 1];
-                const BodyId other = (e & 1) == 0 ? contact.bodyB : contact.bodyA;
-                if (other == def.bodyA) {
-                    DestroyContact(c);
-                }
-                e = next;
-            }
-        }
+        DestroyContactsBetween(def.bodyA, def.bodyB);
     }
     return id;
+}
+
+void Scene::DestroyContactsBetween(BodyId a, BodyId b) {
+    for (FixtureId i = bodies_[static_cast<usize>(b)].fixtureHead; i != -1;
+         i = fixtures_[static_cast<usize>(i)].next) {
+        for (i32 e = fixtures_[static_cast<usize>(i)].contactHead; e != -1;) {
+            const ContactId c = e >> 1;
+            const Contact& contact = contacts_[static_cast<usize>(c)].contact;
+            const i32 next = contact.next[e & 1];
+            const BodyId other = (e & 1) == 0 ? contact.bodyB : contact.bodyA;
+            if (other == a) {
+                DestroyContact(c);
+            }
+            e = next;
+        }
+    }
 }
 
 void Scene::SetJointFrames(JointId joint, const Vec4& anchorA, const Vec4& anchorB, const Vec4& frameA,
@@ -938,6 +942,175 @@ void Scene::SetJointFrames(JointId joint, const Vec4& anchorA, const Vec4& ancho
     fresh.next[1] = old.next[1];
     fresh.islandStamp = old.islandStamp;
     old = fresh;
+}
+
+void Scene::ReplaceJoint(JointId joint, const JointDef& def) {
+    if (locked_ || joint < 0 || joint >= JointCount()) {
+        return;
+    }
+    Joint& old = joints_[static_cast<usize>(joint)];
+    if (def.bodyA != old.bodyA || def.bodyB != old.bodyB) {
+        return;
+    }
+    const bool dropContacts = old.collideConnected && !def.collideConnected;
+    Joint fresh = MakeJoint(def);
+    fresh.next[0] = old.next[0];
+    fresh.next[1] = old.next[1];
+    fresh.islandStamp = old.islandStamp;
+    old = fresh;
+    if (dropContacts) {
+        DestroyContactsBetween(def.bodyA, def.bodyB);
+    }
+}
+
+// -- jointed masses ------------------------------------------------------------------------
+
+namespace {
+
+/// How far a joint's anchor on one body sits from that body's centre of mass
+/// (dmJoint::AnchorDistanceA/B, D4 0x141A62A90): zero for the families with no anchor there.
+f32 AnchorDistance(const Joint& joint, i32 side, const Body& body) {
+    if (joint.def.kind == JointKind::Position || joint.def.kind == JointKind::Mouse) {
+        return 0.0f;
+    }
+    const Vec4& anchor = side == 0 ? joint.def.localAnchorA : joint.def.localAnchorB;
+    return std::sqrt(LengthSquared3(anchor - body.localCentre));
+}
+
+void ScaleRows(Mtx& m, f32 s) {
+    for (Vec4& c : m.c) {
+        c = c * Vec4::Splat(s);
+    }
+}
+
+/// The engine's check before it rescales a body: finite and symmetric, determinant >= 0.
+bool ValidInertia(const Mtx& m) {
+    for (i32 i = 0; i < 3; ++i) {
+        if (!Finite3(m.c[i])) {
+            return false;
+        }
+    }
+    const f32 det = Dot3(m.c[0], Cross3(m.c[1], m.c[2]));
+    return std::isfinite(det) && det >= 0.0f && m.c[0].y == m.c[1].x && m.c[0].z == m.c[2].x &&
+           m.c[1].z == m.c[2].y;
+}
+
+bool ValidMass(f32 m) {
+    return std::isfinite(m) && m >= 0.0f;
+}
+
+}  // namespace
+
+void Scene::ConditionMass(BodyId id, BodyId parent, Vector<u8>& visited) {
+    // dmBody::ConditionMassRecursive (D4 0x141A5BE60). Visited before the type test: a
+    // kinematic anchor is walked through, not conditioned.
+    visited[static_cast<usize>(id)] = 1;
+    Body& body = bodies_[static_cast<usize>(id)];
+    if (body.type == BodyType::Dynamic) {
+        f32 reach = 0.0f;
+        for (i32 e = body.jointHead; e != -1;) {
+            const Joint& j = joints_[static_cast<usize>(e >> 1)];
+            const i32 side = e & 1;
+            e = j.next[side];
+            if (j.def.kind != JointKind::Empty) {
+                reach = std::max(AnchorDistance(j, side, body), reach);
+            }
+        }
+        // The radius of gyration about the stiffest axis.
+        const f32 gyration = std::sqrt(
+            std::max(std::max(body.inertia.c[1].y, body.inertia.c[2].z), body.inertia.c[0].x) *
+            body.invMass);
+        f32 factor = 1.5f;
+        if (reach > gyration && gyration > 0.0f) {
+            factor = (reach / gyration) * (reach / gyration) * 1.5f;
+        }
+        const f32 parentMass =
+            parent >= 0 ? bodies_[static_cast<usize>(parent)].mass : 0.0f;
+        if (parent >= 0 && parentMass > 0.0f && body.mass > 0.0f) {
+            const f32 mass = std::min(body.mass, parentMass * 0.75f);
+            ScaleRows(body.inertia, (mass / body.mass) * factor);
+            ScaleRows(body.invInertia, body.mass / (mass * factor));
+            body.mass = mass;
+            body.invMass = 1.0f / mass;
+        } else {
+            ScaleRows(body.inertia, factor);
+            ScaleRows(body.invInertia, 1.0f / factor);
+        }
+    }
+    for (i32 e = body.jointHead; e != -1;) {
+        const Joint& j = joints_[static_cast<usize>(e >> 1)];
+        const i32 side = e & 1;
+        e = j.next[side];
+        const BodyId other = side == 0 ? j.bodyB : j.bodyA;
+        if (j.def.kind != JointKind::Empty && other != parent &&
+            !visited[static_cast<usize>(other)]) {
+            ConditionMass(other, id, visited);
+        }
+    }
+}
+
+void Scene::ConditionJointedMasses(BodyId root) {
+    if (locked_ || !Contains(root)) {
+        return;
+    }
+    // The jointed set, depth first through every joint but an empty one.
+    Vector<u8> visited(bodies_.size(), 0);
+    Vector<BodyId> set;
+    Vector<BodyId> stack{root};
+    visited[static_cast<usize>(root)] = 1;
+    while (!stack.empty()) {
+        const BodyId id = stack.back();
+        stack.pop_back();
+        set.push_back(id);
+        for (i32 e = bodies_[static_cast<usize>(id)].jointHead; e != -1;) {
+            const Joint& j = joints_[static_cast<usize>(e >> 1)];
+            const i32 side = e & 1;
+            e = j.next[side];
+            const BodyId other = side == 0 ? j.bodyB : j.bodyA;
+            if (j.def.kind != JointKind::Empty && !visited[static_cast<usize>(other)]) {
+                visited[static_cast<usize>(other)] = 1;
+                stack.push_back(other);
+            }
+        }
+    }
+    f32 before = 0.0f;
+    for (const BodyId id : set) {
+        before = before + bodies_[static_cast<usize>(id)].mass;
+    }
+
+    std::fill(visited.begin(), visited.end(), u8{0});
+    ConditionMass(root, -1, visited);
+
+    f32 after = 0.0f;
+    for (const BodyId id : set) {
+        after = after + bodies_[static_cast<usize>(id)].mass;
+    }
+    if (before != 0.0f && after != 0.0f) {
+        // Back to the set's old total. The engine stops at the first body the rescale would
+        // leave invalid, keeping the ones before it.
+        const f32 up = before / after;
+        const f32 down = after / before;
+        for (const BodyId id : set) {
+            Body& body = bodies_[static_cast<usize>(id)];
+            Mtx inertia = body.inertia;
+            Mtx invInertia = body.invInertia;
+            ScaleRows(inertia, up);
+            ScaleRows(invInertia, down);
+            const f32 mass = up * body.mass;
+            const f32 invMass = down * body.invMass;
+            if (!ValidMass(mass) || !ValidMass(invMass) || !ValidInertia(inertia) ||
+                !ValidInertia(invInertia)) {
+                break;
+            }
+            body.mass = mass;
+            body.invMass = invMass;
+            body.inertia = inertia;
+            body.invInertia = invInertia;
+        }
+    }
+    for (const BodyId id : set) {
+        bodies_[static_cast<usize>(id)].SyncTransform();
+    }
 }
 
 // -- contacts ------------------------------------------------------------------------------

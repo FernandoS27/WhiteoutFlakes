@@ -19,6 +19,12 @@ namespace {
 constexpr const char* kCodes[kD4Slots] = {"trs", "leg", "glv", "bts", "hlm", "bdy"};
 constexpr i32 kBodySlots[kD4Slots] = {8, 17, 16, 18, 7, 30};
 constexpr i32 kPlayerSlots = 5; // all but the mount's
+constexpr const char* kFormNames[kD4Forms] = {"human", "werebear", "werewolf"};
+constexpr i32 kDruid = 1; // PlayerClass 1
+
+D4Form FormOf(const d4::Actor& actor, const D4PlayerDesc& desc) {
+    return IsD4Druid(actor) ? desc.form : D4Form::Human;
+}
 
 // The customisation's styles (`ActorGfx_GetCustomizationStyles`), -1 unset.
 struct Styles {
@@ -268,6 +274,7 @@ public:
     Dresser(const d4::Game& game, const d4::Actor& actor, const D4PlayerDesc& desc)
         : game_(game), actor_(actor), styles_(StylesOf(game, actor, desc)),
           hair_(HairStateOf(game, actor, desc.slots[static_cast<usize>(D4Slot::Helm)].item)) {
+        asm_.form = FormOf(actor, desc);
         for (usize s = 0; s < kD4Slots; ++s) {
             const auto item = desc.slots[s].item >= 0 ? game.item(desc.slots[s].item) : std::nullopt;
             slotStyle_[s] = item ? static_cast<i32>(item->componentStyle) : 0;
@@ -541,10 +548,17 @@ private:
             const d4::SubObject& so = SubObjectOf(e);
             if (!e.visible || !e.soa || (so.nameInfo.type != 0 && !e.shown))
                 continue;
-            const i32 material = e.materialOverride >= 0 ? e.materialOverride : e.soa->materialFor(actor_.variantType);
-            if (material < 0)
+            // [my call] The form rule for the druid alone: the draw applies it
+            // under a flag of its pass I did not trace, and only a druid has a form.
+            if (IsD4Druid(actor_) && !D4FormShows(asm_.form, asm_.form, e.soa->flags, so.nameInfo.type != 0))
                 continue;
-            asm_.pieces.push_back({e.part, e.chunk, e.subObject, material, e.soa->effectGroup, e.dye, e.slot});
+            const i32 material = e.materialOverride >= 0 ? e.materialOverride : e.soa->materialFor(actor_.variantType);
+            // A cloth's own mesh has no material: it moves the bones the shown
+            // mesh is skinned to.
+            if (material < 0 && e.soa->cloth < 0)
+                continue;
+            asm_.pieces.push_back(
+                {e.part, e.chunk, e.subObject, material, e.soa->effectGroup, e.dye, e.slot, e.soa->cloth, e.soa->flags});
         }
         return std::move(asm_);
     }
@@ -679,9 +693,9 @@ std::optional<D4Assembly> AssembleD4Npc(const d4::Game& game, const d4::Actor& a
                 if (!soa || !(soa->visible() || soa->highQualityCloth != -1))
                     continue;
                 const i32 material = soa->materialFor(actor.variantType);
-                if (material >= 0)
+                if (material >= 0 || soa->cloth >= 0)
                     out.pieces.push_back({p, static_cast<u32>(c), static_cast<u32>(x.s), material, soa->effectGroup,
-                                          x.dye, -1});
+                                          x.dye, -1, soa->cloth, soa->flags});
             }
         }
     }
@@ -705,6 +719,39 @@ std::optional<D4Slot> D4SlotOfBodySlot(i32 bodySlot) {
         if (kBodySlots[s] == bodySlot)
             return static_cast<D4Slot>(s);
     return std::nullopt;
+}
+
+bool IsD4Druid(const d4::Actor& actor) {
+    return actor.playerClass == kDruid;
+}
+
+const char* D4FormName(D4Form form) {
+    return kFormNames[static_cast<usize>(form)];
+}
+
+i32 D4FormWeaponClass(D4Form form) {
+    switch (form) {
+    case D4Form::Werebear:
+        return 23;
+    case D4Form::Werewolf:
+        return 24;
+    default:
+        return 0;
+    }
+}
+
+bool D4FormShows(D4Form form, D4Form from, u32 lookFlags, bool notBody) {
+    const i32 a = static_cast<i32>(form), b = static_cast<i32>(from);
+    const bool human = lookFlags & 0x20000u, bear = lookFlags & 0x40000u, wolf = lookFlags & 0x80000u;
+    // A gib piece shows only while the form changes.
+    const bool still = !(lookFlags & 0x100000u) || a != b;
+    if (((human || notBody) && a != 0 && b != 0) || (bear && wolf && a != 1 && b != 1 && a != 2 && b != 2))
+        return false;
+    if (bear && !wolf)
+        return (a == 1 || b == 1) && still;
+    if (wolf)
+        return (bear || a == 2 || b == 2) && still;
+    return still;
 }
 
 D4PlayerDesc D4PlayerDesc::Bare(const d4::Game& game, const d4::Actor& actor) {
@@ -754,6 +801,13 @@ D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, s
             d.offHand = tier.offHand;
         } else if (word.rfind("look:", 0) == 0) {
             d.npcLook = std::atoi(word.c_str() + 5);
+        } else if (word.rfind("form:", 0) == 0) {
+            const auto name = std::string_view(word).substr(5);
+            const auto it = std::find(std::begin(kFormNames), std::end(kFormNames), name);
+            if (it == std::end(kFormNames))
+                issue("no form " + word);
+            else
+                d.form = static_cast<D4Form>(it - std::begin(kFormNames));
         } else if (word.rfind("dye:", 0) == 0) {
             const sno::TocEntry* e = game.find(sno::SnoGroup::Dye, word.substr(4));
             if (!e)
@@ -814,7 +868,8 @@ bool IsD4Dressed(const d4::Actor& actor) {
 std::optional<D4Assembly> AssembleD4Player(const d4::Game& game, const d4::Actor& actor, const D4PlayerDesc& desc,
                                            std::vector<std::string>* issues) {
     auto out = Dresser(game, actor, desc).Run(issues);
-    if (out)
+    // [my call] A beast holds no weapon, as a shapeshifted druid shows none.
+    if (out && out->form == D4Form::Human)
         out->attachments = Weapons(game, actor, desc);
     return out;
 }

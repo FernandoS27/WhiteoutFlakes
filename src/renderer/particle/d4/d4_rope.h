@@ -94,8 +94,9 @@ public:
     };
 
     /// `Rope_Create` refuses fewer than two links or more than seven, and a
-    /// definition of fewer than two knots: the rope is then finished.
-    Rope(std::shared_ptr<const RopeDesc> desc, u32 seed, std::vector<Link> links);
+    /// definition of fewer than two knots: the rope is then finished. @p scalar
+    /// is its event's `vecScalar`, scalar inputs 1 and 2.
+    Rope(std::shared_ptr<const RopeDesc> desc, u32 seed, std::vector<Link> links, Vector2f scalar = {1.0f, 1.0f});
 
     void Update(f32 elapsed, f32 emissionScaler) override;
     i32 BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) const override;
@@ -184,6 +185,7 @@ private:
     i32 k_ = 0; ///< knots (+672)
     i32 n_ = 0; ///< render points (+676)
     u32 seed_ = 0;
+    Vector2f scalar_{1.0f, 1.0f};
     MwcRng rng_;
     MwcRng physicsRng_; ///< the game's global stream for the random acceleration
     bool dead_ = false;

@@ -281,14 +281,16 @@ constexpr NamedValue kParticleScalars[] = {
 constexpr u32 kParticleVectorRow = 15; // CBMaterial row 36
 static_assert(std::size(kParticleScalars) == kParticleVectorRow * 4);
 // The shaders whose pass 0 runs the uber unlit or lit particle programs; each
-// differs from its base in render state alone (3.3.0: 12,452 unlit systems,
+// differs from its base in render state alone (3.3.0: 14,084 unlit systems,
 // 7,665 lit). The noDOF ones draw in layer 27 [inferred: the transparent
-// layer after depth of field].
+// layer after depth of field], the opaque one in layer 0, cut at its alpha
+// test's reference.
 constexpr std::string_view kParticleShaders[] = {
     "vfx_particle_blend_uber_unlit",          "vfx_particle_blend_uber_unlit_nodof",
     "vfx_particle_blend_uber_unlit_twosided", "vfx_particle_blend_uber_unlit_noaa",
     "vfx_particle_blend_uber_unlit_nouvdist", "vfx_particle_blend_uber_unlit_twosided_noaa",
     "vfx_particle_blend_uber_unlit_twosided_nodof", "vfx_particle_blend_uber_unlit_hlm",
+    "vfx_particle_opaque_uber_unlit_noaa",    "deprecated_particle_add_uber_fogged",
     "vfx_particle_blend_uber_lit",            "vfx_particle_blend_uber_lit_nodof",
     "vfx_particle_blend_uber_lit_noaa",
 };
@@ -535,18 +537,23 @@ i32 D4MapSlot(D4Family family, u32 map) {
     }
 }
 
-D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, const d4::Material& material) {
+D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, const d4::Material& material,
+                    u8 druidForm) {
     const std::string name = Lower(shaderName);
     if (name.starts_with("shadowproxy") || name.starts_with("fxmesh") || name.starts_with("collection_fxmesh"))
         return D4Family::NotDrawn;
-    // A druid's beast forms and death meshes: at its rest state, CBActor [62] =
-    // (0, 1), their programs discard every pixel [oracle: the wereform opaque,
-    // eye and death mesh programs; the fur and OVERRIDE ones by name].
-    if (name.find("druid_wereform") != std::string::npos || name.starts_with("druid_human_deathmesh"))
+    // A druid's beast forms and death meshes: at rest as a human, CBActor [62]
+    // = (0, 1), their programs discard every pixel [oracle: the wereform opaque,
+    // eye and death mesh programs; the fur and OVERRIDE ones by name]. A death
+    // mesh shows only while the form changes; a beast in its form (a player's
+    // dressing keeps only its form's pieces).
+    if (name.find("deathmesh") != std::string::npos && name.starts_with("druid_"))
+        return D4Family::NotDrawn;
+    if (druidForm == 0 && name.find("druid_wereform") != std::string::npos)
         return D4Family::NotDrawn;
     const bool particle =
         std::find(std::begin(kParticleShaders), std::end(kParticleShaders), name) != std::end(kParticleShaders);
-    if (particle && (pass.layer == 1 || pass.layer == 27))
+    if (particle && (pass.layer == 0 || pass.layer == 1 || pass.layer == 27))
         return D4Family::VfxParticle;
     if (name == "vfx_ropeortrail_blend_uber_unlit" && pass.layer == 1)
         return D4Family::VfxTrail;
@@ -624,7 +631,8 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
         alphaRef = scale > 0.0f ? alphaRef / scale : 2.0f; // 0 keeps no pixel
     }
     // Back faces flip their normal on a two-sided pass [inferred: the programs
-    // flip by an appearance bit, CBAppearance [10].y & 2].
+    // flip by CBAppearance [10].y & 2, which a two-sided look entry sets; the
+    // surface table sets it for those].
     f32 flip = pass.state.cull == 1 ? 1.0f : 0.0f;
 
     // The maps the program reads to some effect, given the material's values.

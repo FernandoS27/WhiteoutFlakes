@@ -129,8 +129,8 @@ struct MeshVertex {
 
 } // namespace
 
-Rope::Rope(std::shared_ptr<const RopeDesc> desc, u32 seed, std::vector<Link> links)
-    : desc_(std::move(desc)), links_(std::move(links)), seed_(seed) {
+Rope::Rope(std::shared_ptr<const RopeDesc> desc, u32 seed, std::vector<Link> links, Vector2f scalar)
+    : desc_(std::move(desc)), links_(std::move(links)), seed_(seed), scalar_(scalar) {
     l_ = static_cast<i32>(links_.size());
     if (desc_->width < 2 || l_ < 2 || l_ > kMaxLinks) {
         dead_ = true;
@@ -183,6 +183,8 @@ void Rope::Begin() {
     ctx_.looped = (d.flags & 8u) != 0;
     ctx_.time = 0.0f;
     ctx_.period = duration_;
+    ctx_.spawn1 = scalar_.x;
+    ctx_.spawn2 = scalar_.y;
     f32 s = 1.0f;
     if (ScalarOut(d.systemDurationScalar, ctx_, s))
         duration_ = duration_ * s;
@@ -461,6 +463,8 @@ void Rope::Step(f32 dt, bool init) {
     ctx_.looped = (d.flags & 8u) != 0;
     ctx_.time = age_;
     ctx_.period = duration_;
+    ctx_.spawn1 = scalar_.x;
+    ctx_.spawn2 = scalar_.y;
     ctx_.outro = inOutro_;
     ctx_.outroWeight = inOutro_ ? outroT_ : 0.0f;
     ctx_.outroT = ctx_.outroWeight;

@@ -124,6 +124,7 @@ public:
             e.links = o->links;
             e.transform = o->transform;
             e.scale = o->scale;
+            e.scalar = o->scalar;
             e.doNotParent = o->doNotParent;
             e.lookHash = o->lookHash;
         } else if (const auto* s = std::get_if<d4::SpawnObjectEvent>(&ev.data)) {
@@ -137,6 +138,7 @@ public:
             e.links = s->links;
             e.transform = s->transform;
             e.scale = s->scale;
+            e.scalar = s->scalar;
             e.lookHash = s->lookHash;
             e.life = s->life;
         } else if (const auto* g = std::get_if<d4::AddEffectGroupEvent>(&ev.data)) {
@@ -147,6 +149,9 @@ public:
             e.links = g->links;
             e.transform = g->transform;
             e.groupScale = g->scale;
+            e.scalar = g->scalar;
+            e.overrideScalars = g->overrideScalars;
+            e.overrideHardpoint = g->overrideHardpoint;
             e.group = e.sno >= 0 ? Group(e.sno) : -1;
         } else if (const auto* t = std::get_if<d4::AddTrailEvent>(&ev.data)) {
             e.kind = D4EffectKind::Trail;
@@ -156,6 +161,7 @@ public:
             e.flagsEx = t->flagsEx;
             e.cleanup = t->cleanup;
             e.links[0] = t->base;
+            e.scalar = t->scalar;
             e.trailLinks.push_back(t->base);
             e.trailLinks.insert(e.trailLinks.end(), t->extraLinks.begin(), t->extraLinks.end());
         } else if (const auto* r = std::get_if<d4::AddRopeEvent>(&ev.data)) {
@@ -165,6 +171,7 @@ public:
             e.flags = r->flags;
             e.flagsEx = r->flagsEx;
             e.cleanup = r->cleanup;
+            e.scalar = r->scalar;
             e.ropeLinks.push_back(r->ends[0]);
             e.ropeLinks.insert(e.ropeLinks.end(), r->extra.begin(), r->extra.end());
             e.ropeLinks.push_back(r->ends[1]);

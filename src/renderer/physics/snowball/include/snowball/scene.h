@@ -254,6 +254,63 @@ public:
     /// non-finite input.
     void SetJointFrames(JointId joint, const Vec4& anchorA, const Vec4& anchorB, const Vec4& frameA,
                         const Vec4& frameB);
+
+    /// @brief Give a joint a new def in place, on the same two bodies: D4 turns a timed joint
+    /// into a friction ball once its time is up, and the slot keeps its id this way. The solver
+    /// state starts over. A def that stops colliding the two drops their contacts, as AddJoint
+    /// does. Refused while locked, for an unknown joint and for a def naming other bodies.
+    void ReplaceJoint(JointId joint, const JointDef& def);
+
+    /// @brief `dmJoint_SetMotorModeVelocity` (D4 3.3.0) and its siblings: the motor's mode is
+    /// runtime state too, which D4 switches when a ragdoll goes limp. Wakes nothing.
+    void SetJointMotorMode(JointId joint, MotorMode mode) {
+        if (joint >= 0 && joint < JointCount()) {
+            joints_[static_cast<usize>(joint)].def.motorMode = mode;
+        }
+    }
+
+    /// @brief `dmJoint_SetMaxMotorTorque` (D4 3.3.0): the motor's ceiling on a revolute,
+    /// shoulder or prismatic, and on a spherical the friction torque, the one ceiling it has.
+    /// Refused for non-finite or negative input and for the other families.
+    void SetJointMaxMotorTorque(JointId joint, f32 torque) {
+        if (joint < 0 || joint >= JointCount() || !std::isfinite(torque) || torque < 0.0f) {
+            return;
+        }
+        JointDef& def = joints_[static_cast<usize>(joint)].def;
+        switch (def.kind) {
+            case JointKind::Revolute:
+            case JointKind::Shoulder:
+            case JointKind::Prismatic:
+                def.maxMotorTorque = torque;
+                break;
+            case JointKind::Spherical:
+                def.frictionTorque = torque;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// @brief A spring motor's rest, as the bodies' relative rotation at world rotations `qA`
+    /// and `qB`: D4 sets it every frame from the animated pose while a rig's motors follow
+    /// the animation (RagdollCtrl_EvalBone, 3.3.0 0x140F7AD70). Wakes nothing. Refused for
+    /// non-finite input.
+    void SetJointSpringTarget(JointId joint, const Vec4& qA, const Vec4& qB) {
+        if (joint >= 0 && joint < JointCount() && std::isfinite(qA.x) && std::isfinite(qA.y) &&
+            std::isfinite(qA.z) && std::isfinite(qA.w) && std::isfinite(qB.x) &&
+            std::isfinite(qB.y) && std::isfinite(qB.z) && std::isfinite(qB.w)) {
+            SetSpringTarget(joints_[static_cast<usize>(joint)], qA, qB);
+        }
+    }
+
+    /// @brief `dmBody_ConditionJointedMasses` (D4 0x141A5B6F0): even out the masses of the
+    /// bodies jointed to `root`, so a chain does not hang a heavy limb off a light one. From
+    /// the root outward each dynamic body is capped at 3/4 of its parent's mass, and its
+    /// inertia is raised to at least 1.5 times its own, more where a joint anchor sits far
+    /// out against its radius of gyration; then the whole set is rescaled to its old total
+    /// mass. Call it after the bodies' fixtures and joints are in. Refused while locked.
+    void ConditionJointedMasses(BodyId root);
+
     i32 JointCount() const { return static_cast<i32>(joints_.size()); }
 
     /// @brief A velocity motor's target speed (revolute, prismatic). It is runtime state, not
@@ -475,6 +532,9 @@ private:
     ContactId CreateContact(FixtureId a, FixtureId b);
     void DestroyContact(ContactId id);
     void DestroyContactsOf(BodyId body);
+    /// The contacts between two bodies, found through B's fixtures.
+    void DestroyContactsBetween(BodyId a, BodyId b);
+    void ConditionMass(BodyId body, BodyId parent, Vector<u8>& visited);
     void QueueContact(ContactId id);
     void Collide();
 

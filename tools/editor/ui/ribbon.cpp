@@ -570,8 +570,8 @@ void Ribbon::BuildPlaybackGroup() {
         }
 
         // What runs beside the clock: the cloth's simulated shape, and Diablo
-        // III's ragdoll, which a gameplay event starts and no model file
-        // carries. Each where the model has one, and the cloth's while it is
+        // III's and IV's ragdolls, which a gameplay event starts and no model
+        // file carries. Each where the model has one, and the cloth's while it is
         // off whatever the model, so it can always be put back.
         auto& settings = ctx_.app.Service().Settings();
         const renderer::model::Actor* focus = playback.FocusActor();
@@ -583,7 +583,10 @@ void Ribbon::BuildPlaybackGroup() {
                               edited->Document().models[edited->ModelIndex()].physics.cloths.empty();
         const bool showCloth = !cloth || (focus && !focus->render.deformStaging.empty() && !softOnly);
         D3Wardrobe* d3 = ctx_.app.Features().D3();
-        const bool showRagdoll = d3 && d3->HasRagdoll();
+        D4Actor* d4 = ctx_.app.Features().D4();
+        const bool d3Ragdoll = d3 && d3->HasRagdoll();
+        const bool d4Ragdoll = !d3Ragdoll && d4 && d4->HasRagdoll();
+        const bool showRagdoll = d3Ragdoll || d4Ragdoll;
         if (showCloth || showRagdoll) {
             static constexpr std::array<const char*, 2> kSimKeys = {"menu.debug.physics.deform",
                                                                     "menu.debug.physics.ragdoll"};
@@ -594,9 +597,14 @@ void Ribbon::BuildPlaybackGroup() {
                 settings.SetClothDeform(!cloth);
                 ctx_.MarkSettingsDirty();
             }
+            const bool ragdoll = d3Ragdoll ? d3->Ragdoll() : d4Ragdoll && d4->Ragdoll();
             if (showRagdoll && ui::RibbonSmallButton("##ragdoll", ui::Icon::Ragdoll,
-                                                     i18n::tr("menu.debug.physics.ragdoll"), true, d3->Ragdoll(), w))
-                d3->SetRagdoll(!d3->Ragdoll());
+                                                     i18n::tr("menu.debug.physics.ragdoll"), true, ragdoll, w)) {
+                if (d3Ragdoll)
+                    d3->SetRagdoll(!ragdoll);
+                else
+                    d4->SetRagdoll(!ragdoll);
+            }
             ui::EndRibbonRows();
         }
     });

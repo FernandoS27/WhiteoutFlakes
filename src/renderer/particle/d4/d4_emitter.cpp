@@ -140,6 +140,8 @@ EvalCtx Emitter::SystemCtx() const {
     c.period = desc_->duration;
     c.outro = stopping_;
     c.outroWeight = c.outroT = outroFraction_;
+    c.spawn1 = attach_.scalar.x;
+    c.spawn2 = attach_.scalar.y;
     return c;
 }
 
@@ -150,6 +152,8 @@ EvalCtx Emitter::ParticleCtx(const Particle& p) const {
     c.period = p.life;
     c.outro = stopping_;
     c.outroWeight = c.outroT = outroFraction_;
+    c.spawn1 = attach_.scalar.x;
+    c.spawn2 = attach_.scalar.y;
     return c;
 }
 
@@ -158,6 +162,8 @@ EvalCtx Emitter::TexCtx(const Particle& p) const {
     c.looped = desc_->texAnimLooped;
     c.time = p.texAge;
     c.period = p.texLife;
+    c.spawn1 = attach_.scalar.x;
+    c.spawn2 = attach_.scalar.y;
     return c;
 }
 

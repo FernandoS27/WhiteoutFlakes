@@ -326,6 +326,8 @@ public:
         Matrix44f offset = Matrix44f::identity();
         f32 scale = 1.0f;
         bool detached = false;
+        /// Its event's `vecScalar`: scalar inputs 1 and 2 (sys+1020).
+        Vector2f scalar{1.0f, 1.0f};
     };
     void SetAttach(const Attach& a) {
         attach_ = a;

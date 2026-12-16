@@ -487,6 +487,12 @@ public:
     /// @brief The Diablo IV adapter @p actorHandle draws through, or null.
     std::shared_ptr<io::D4ModelAdapter> D4AdapterOf(u32 actorHandle);
 
+    /// @brief Drop @p actorHandle's Diablo IV death ragdoll, or stand it back
+    ///        up on its live rig; this actor alone. Does nothing without one
+    ///        or with physics compiled out.
+    void SetD4Ragdoll(u32 actorHandle, bool on);
+    bool D4Ragdoll(u32 actorHandle) const;
+
     /// @brief Dye @p actorHandle with the install's Dye named @p dyeName
     ///        ("Purple"); empty takes the dye off. False when the actor is
     ///        not a Diablo IV model or no dye has the name.

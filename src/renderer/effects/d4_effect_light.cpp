@@ -93,8 +93,9 @@ void StepD4LightFlicker(const D4LightDesc& d, u32 id, f32 now, f32 dt, pd4::MwcR
     flicker = -amount;
 }
 
-D4EffectLight::D4EffectLight(std::shared_ptr<const D4LightDesc> desc, u32 seed)
-    : desc_(std::move(desc)), seed_(seed), rng_(pd4::MwcRng::Seed(seed)), randoms_(DrawD4LightRandoms(rng_)) {}
+D4EffectLight::D4EffectLight(std::shared_ptr<const D4LightDesc> desc, u32 seed, Vector2f scalar)
+    : desc_(std::move(desc)), seed_(seed), scalar_(scalar), rng_(pd4::MwcRng::Seed(seed)),
+      randoms_(DrawD4LightRandoms(rng_)) {}
 
 pd4::EvalCtx D4EffectLight::Ctx() const {
     // `Light_EvalState` (0x140CBADE0): the paths run over nSystemDuration,
@@ -103,6 +104,8 @@ pd4::EvalCtx D4EffectLight::Ctx() const {
     c.looped = true;
     c.time = age_;
     c.period = desc_->systemDuration > 0.0f ? desc_->systemDuration : 1.0f;
+    c.spawn1 = scalar_.x;
+    c.spawn2 = scalar_.y;
     if (outro_) {
         const f32 w = desc_->outroDuration > 0.0f ? std::min(outroAge_ / desc_->outroDuration, 1.0f) : 1.0f;
         c.outro = true;

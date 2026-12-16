@@ -1502,6 +1502,23 @@ Joint MakeJoint(const JointDef& def) {
     return joint;
 }
 
+void SetSpringTarget(Joint& joint, const Vec4& qA, const Vec4& qB) {
+    switch (joint.def.kind) {
+        case JointKind::Revolute: {
+            const Vec4 qRel = QuatProduct(Conj(QuatProduct(qA, joint.def.localFrameA)),
+                                          QuatProduct(qB, joint.def.localFrameB));
+            f32 raw;
+            joint.revolute.springTarget =
+                RevoluteTwist(qRel, joint.revolute.mid, joint.revolute.halfRange, raw);
+            break;
+        }
+        case JointKind::Shoulder:
+            joint.shoulder.motorTarget = QuatProduct(Conj(qA), qB);
+            break;
+        default: break;
+    }
+}
+
 JointSolver::JointSolver(const Vector<Body>& bodies, const Vector<IslandJoint>& joints,
                          const SolverData& data)
     : bodies_(&bodies), joints_(joints), data_(&data) {

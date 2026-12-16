@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <string>
 
 namespace whiteout::flakes {
@@ -51,12 +52,20 @@ const char* LookKey(D4Wardrobe::Look look) {
     }
 }
 
+/// By io::D4Form.
+constexpr const char* kFormKeys[] = {"toolbar.d4_wardrobe.form.human", "toolbar.d4_wardrobe.form.werebear",
+                                     "toolbar.d4_wardrobe.form.werewolf"};
+
 } // namespace
 
 void D4WardrobePopup::Build(D4Wardrobe& wardrobe, const std::vector<D4Wardrobe::SlotRow>& slots) {
     if (slots.empty()) {
         BuildNpcLooks(wardrobe);
         return;
+    }
+    if (wardrobe.Form() >= 0) {
+        BuildForm(wardrobe);
+        ImGui::Separator();
     }
     BuildOutfits(wardrobe);
     ImGui::Separator();
@@ -101,6 +110,28 @@ void D4WardrobePopup::BuildNpcLooks(D4Wardrobe& wardrobe) {
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("toolbar.d4_wardrobe.npc_look.tip"));
+}
+
+void D4WardrobePopup::BuildForm(D4Wardrobe& wardrobe) {
+    constexpr i32 count = static_cast<i32>(std::size(kFormKeys));
+    const i32 sel = std::clamp(wardrobe.Form(), 0, count - 1);
+    char id[96];
+    std::snprintf(id, sizeof(id), "%s##d4form", i18n::tr("toolbar.d4_wardrobe.form"));
+    ImGui::SetNextItemWidth(ui::kWardrobeItemComboWidth);
+    if (ImGui::BeginCombo(id, i18n::tr(kFormKeys[sel]))) {
+        for (i32 f = 0; f < count; ++f) {
+            const bool isSel = f == sel;
+            char rowId[96];
+            std::snprintf(rowId, sizeof(rowId), "%s##d4form%d", i18n::tr(kFormKeys[f]), f);
+            if (ImGui::Selectable(rowId, isSel))
+                wardrobe.SetForm(f);
+            if (isSel)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", i18n::tr("toolbar.d4_wardrobe.form.tip"));
 }
 
 void D4WardrobePopup::BuildOutfits(D4Wardrobe& wardrobe) {

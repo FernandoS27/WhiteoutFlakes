@@ -220,6 +220,11 @@ struct Joint {
 /// @brief Make a joint from its def, applying the construction-time clamps.
 Joint MakeJoint(const JointDef& def);
 
+/// @brief Point a spring motor (mode 1) at the bodies' relative rotation when A is turned `qA`
+/// and B `qB`: a revolute's as its twist from the limit middle, a shoulder's as the rotation
+/// itself. Other families are left alone.
+void SetSpringTarget(Joint& joint, const Vec4& qA, const Vec4& qB);
+
 /// A joint and the island-local indices of its two bodies.
 struct IslandJoint {
     Joint* joint{nullptr};

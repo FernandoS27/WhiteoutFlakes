@@ -1,10 +1,10 @@
 #pragma once
 
 // ============================================================================
-// The toolbar's Equip popup for a Diablo IV player or mount: the class's
-// outfits and saved presets, an item and a dye per slot, the weapons and
-// their sheathe, the face, hair, beard and jewellery, and what the game's data
-// lacks for what is worn.
+// The toolbar's Equip popup for a Diablo IV player or mount: a druid's form,
+// the class's outfits and saved presets, an item and a dye per slot, the
+// weapons and their sheathe, the face, hair, beard and jewellery, and what the
+// game's data lacks for what is worn.
 // ============================================================================
 
 #include "features/d4_wardrobe.h"
@@ -22,6 +22,7 @@ public:
 
 private:
     void BuildNpcLooks(D4Wardrobe& wardrobe);
+    void BuildForm(D4Wardrobe& wardrobe);
     void BuildOutfits(D4Wardrobe& wardrobe);
     void BuildSlot(D4Wardrobe& wardrobe, const D4Wardrobe::SlotRow& row);
     void BuildLooks(D4Wardrobe& wardrobe);

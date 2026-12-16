@@ -35,7 +35,8 @@ enum class FilterMode : u8;
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 enum class D4Family : u8 {
-    /// Shadow proxies, `fxMesh`, a pass 0 outside layers 14 and 1.
+    /// Shadow proxies, `fxMesh`, a pass 0 outside layers 14 and 1 (but for
+    /// a particle program's in 0 or 27).
     NotDrawn,
     /// `hero_opaque`'s program: everything else in layer 14.
     Actor,
@@ -148,9 +149,10 @@ struct D4MaterialBlock {
     D4Blend blend;
 };
 
-/// @brief The family a material draws as: by its medium shader's name and pass 0.
+/// @brief The family a material draws as: by its medium shader's name and pass 0,
+///        on an actor in druid form @p druidForm (0 human, 1 bear, 2 wolf).
 D4Family D4FamilyOf(std::string_view shaderName, const sno::d4::ShaderPass& pass,
-                    const sno::d4::Material& material);
+                    const sno::d4::Material& material, u8 druidForm = 0);
 
 /// A texture's colour when it is one colour throughout, else nullopt.
 using D4SolidFn = std::function<std::optional<Vector4f>(i32 texture)>;

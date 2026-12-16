@@ -13,7 +13,8 @@
 //      customisation and the helm's hair state, and skin pieces in the face's
 //      persona material (`ActorGfx_RefreshCustomizationVisibility` 0x140F59450);
 //   4. drawn: visible in the look, and type 0 or shown
-//      (`ActorGfx_RebuildRenderList` 0x140F58120);
+//      (`ActorGfx_RebuildRenderList` 0x140F58120), and for a druid shown in
+//      its form (sub_141716540, which the draw calls at 0x140E72401);
 //   5. each hand's weapon on its hardpoint (`Item_GetAttachHardpoint`
 //      0x1416BDF40), moved by the worn items' offsets
 //      (`ApplyItemHardpointOffsets` 0x140B27D50).
@@ -50,6 +51,23 @@ i32 D4BodySlot(D4Slot slot);
 /// The slot an item type's body slot dresses; nullopt for any other.
 std::optional<D4Slot> D4SlotOfBodySlot(i32 bodySlot);
 
+/// A druid's shapeshift form, by the game's numbers (the actor's form state,
+/// which `CBActor [62].x` carries).
+enum class D4Form : u8 { Human, Werebear, Werewolf };
+inline constexpr usize kD4Forms = 3;
+/// Whether @p actor is a druid (PlayerClass 1), the one class with forms.
+bool IsD4Druid(const sno::d4::Actor& actor);
+/// "human", "werebear", "werewolf".
+const char* D4FormName(D4Form form);
+/// The weapon class whose anim sets play @p form: the druid's beast sets list
+/// 23 and 24, its unarmed ones 0.
+i32 D4FormWeaponClass(D4Form form);
+/// @brief Whether a piece shows in form @p form changing from @p from (equal
+///        at rest), by its look's `dwFlags` and whether its name info's type
+///        is not 0 (sub_141716540: 0x20000 human only, 0x40000 the bear's,
+///        0x80000 the wolf's, 0x100000 only during a change).
+bool D4FormShows(D4Form form, D4Form from, u32 lookFlags, bool notBody);
+
 /// What a player wears. Every id is a SNO, -1 for none.
 struct D4PlayerDesc {
     struct Slot {
@@ -64,6 +82,8 @@ struct D4PlayerDesc {
     bool sheathed = false;
     /// An NPC's generated look (`tGeneratedLooks`), from 0.
     i32 npcLook = 0;
+    /// A druid's form; every other class stays human.
+    D4Form form = D4Form::Human;
 
     bool operator==(const D4PlayerDesc&) const = default;
 
@@ -76,7 +96,8 @@ struct D4PlayerDesc {
     /// @brief An outfit from text, comma-separated words over @ref Bare:
     ///        `tier:<n>` (the class's `arItemTiers`, from 0), `look:<n>` (an
     ///        NPC's generated look), `dye:<Dye>` (every worn armour slot),
-    ///        `sheathed`, or an item's name, worn in the slot its type dresses
+    ///        `sheathed`, `form:<human|werebear|werewolf>` (a druid's), or an
+    ///        item's name, worn in the slot its type dresses
     ///        (a weapon in the main hand, then the off hand). A word that names
     ///        nothing is an issue.
     static D4PlayerDesc Parse(const sno::d4::Game& game, const sno::d4::Actor& actor, std::string_view spec,
@@ -92,16 +113,22 @@ struct D4Assembly {
     };
     /// [0] the actor's own appearance, then the set appearances loaded.
     std::vector<Part> parts;
+    /// The form it was dressed in: a druid's, else Human.
+    D4Form form = D4Form::Human;
 
     /// One drawn LOD-0 sub-object.
     struct Piece {
         u32 part = 0;
         u32 chunk = 0;
         u32 subObject = 0;
-        i32 material = -1;    ///< Its SOA's, the persona's for a skin piece, the shell's for a stubble shell
+        /// Its SOA's, the persona's for a skin piece, the shell's for a stubble
+        /// shell; -1 for a cloth's simulated mesh, which draws nothing.
+        i32 material = -1;
         i32 effectGroup = -1; ///< Its SOA's
         i32 dye = -1;         ///< Its slot's
         i32 slot = -1;        ///< D4Slot, -1 when no slot showed it
+        i32 cloth = -1;       ///< Its SOA's Cloth SNO
+        u32 lookFlags = 0;    ///< Its SOA's dwFlags
     };
     std::vector<Piece> pieces;
 

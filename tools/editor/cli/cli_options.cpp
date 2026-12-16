@@ -1017,7 +1017,7 @@ constexpr std::array kOptions = {
         ROW_FLAG(drawTraceOptions.anim.probe)},
     Option{"--draw-trace-solvers", "", "", Group::Gates, "", "pose solvers on, with a ground plane",
         ROW_FLAG(drawTraceOptions.anim.solvers)},
-    Option{"--draw-trace-ragdoll", "", "", Group::Gates, "", "collapse a Diablo III rig after the settle",
+    Option{"--draw-trace-ragdoll", "", "", Group::Gates, "", "collapse a Diablo III or IV rig after the settle",
         ROW_FLAG(drawTraceOptions.anim.ragdoll)},
     Option{"--draw-trace-ground", "", "f", Group::Gates, "<z>", "solver ground height",
         ROW_FLOAT(drawTraceOptions.anim.groundZ)},
@@ -1078,7 +1078,7 @@ constexpr std::array kOptions = {
             return Status{};
         }},
     Option{"--d4-outfit", "", "s", Group::Gates, "<words>",
-        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, dye:<Dye>, sheathed or item names, comma-separated",
+        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, dye:<Dye>, form:<human|werebear|werewolf>, sheathed or item names, comma-separated",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.drawTraceOptions.anim.d4Outfit = v[0];
             return Status{};

@@ -111,7 +111,7 @@ i32 D4Animation::ClipOf(const d4::Game& game, i32 snoId) {
 }
 
 std::shared_ptr<D4Animation> D4Animation::ForActor(const d4::Game& game, const d4::Actor& actor,
-                                                   const d4::Skeleton& skeleton) {
+                                                   const d4::Skeleton& skeleton, std::optional<i32> weaponClass) {
     std::shared_ptr<D4Animation> out(new D4Animation());
     out->SetSkeleton(skeleton);
     std::set<std::string> listed;
@@ -133,13 +133,24 @@ std::shared_ptr<D4Animation> D4Animation::ForActor(const d4::Game& game, const d
                 if (o.from != -1 && o.to != -1)
                     out->overrides_[{wc, set.type, o.from, o.to}] = o.time;
     }
-    for (usize s = 0; s < sets.size(); ++s) {
-        if (!sets[s])
-            continue;
+    // The weapon class's sets first, each part in the actor's order.
+    std::vector<usize> order;
+    const auto lists = [&](usize s) {
+        const std::vector<i32>& wc = sets[s]->weaponClasses;
+        return wc.empty() ? *weaponClass == 0 : std::find(wc.begin(), wc.end(), *weaponClass) != wc.end();
+    };
+    for (const bool first : {true, false})
+        for (usize s = 0; s < sets.size(); ++s)
+            if (sets[s] && (!weaponClass || lists(s)) == first)
+                order.push_back(s);
+    const bool female = actor.gender == 1;
+    for (const usize s : order) {
         const d4::AnimSet* set = &*sets[s];
         const sno::TocEntry* setEntry = game.find(actor.animSets[s]);
         for (const d4::AnimSetEntry& e : set->entries) {
-            const i32 clip = e.anim >= 0 ? out->ClipOf(game, e.anim) : -1;
+            // `snoFemaleOverrideAnim` [by name].
+            const i32 anim = female && e.femaleAnim >= 0 ? e.femaleAnim : e.anim;
+            const i32 clip = anim >= 0 ? out->ClipOf(game, anim) : -1;
             if (clip < 0)
                 continue;
             Sequence seq;

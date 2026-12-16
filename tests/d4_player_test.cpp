@@ -4,12 +4,14 @@
 // `[install]`: every class and gender draws bare with no slot missing but an
 // empty helm, and the parts' base bones are the body's, by hash and order;
 // five `arItemTiers` outfits per class dress with every style found; a helm
-// whose hair state hides the hair keeps the beard and the face. Without an
-// install it skips, and skipped is not passed.
+// whose hair state hides the hair keeps the beard and the face; a druid
+// stands human unless told its form. Without an install it skips, and skipped
+// is not passed.
 // ============================================================================
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "io/d4/d4_animation.h"
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_player.h"
@@ -23,6 +25,7 @@
 #include <whiteout/sno/d4/player.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <memory>
 #include <set>
@@ -112,6 +115,15 @@ bool Provides(const d4::Actor& actor, fio::D4Slot slot, u32 style) {
 
 fio::D4PlayerDesc Outfit(const d4::Game& game, const d4::Actor& actor, const d4::ItemTier& tier) {
     return fio::D4PlayerDesc::Tier(game, actor, tier);
+}
+
+std::string Lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+bool IsBeast(const std::string& shader) {
+    return shader.find("druid_wereform") != std::string::npos;
 }
 
 } // namespace
@@ -333,22 +345,18 @@ TEST_CASE("Every bare D4 class builds and poses as the viewer does", "[d4][playe
         REQUIRE(model);
         const flakes::ModelData data = model->Build();
         if (p.name.starts_with("druid")) {
-            // Its human look shows its beasts and death meshes too; at rest
-            // their programs draw nothing, the human body all of itself.
+            // Human: its look's beasts and death meshes are left out, and it
+            // stands in its human idle.
             usize beasts = 0, drawn = 0;
-            for (usize g = 0; g < model->Geosets().size(); ++g) {
-                const auto* m = model->MaterialOf(g);
-                if (!m)
-                    continue;
-                const bool beast = m->shader.find("druid_wereform") != std::string::npos ||
-                                   m->shader.starts_with("druid_human_deathMesh");
-                beasts += beast;
-                drawn += !beast && m->block.family != rp::D4Family::NotDrawn;
-                if (beast)
-                    CHECK(m->block.family == rp::D4Family::NotDrawn);
-            }
-            CHECK(beasts >= 5);
+            for (usize g = 0; g < model->Geosets().size(); ++g)
+                if (const auto* m = model->MaterialOf(g)) {
+                    beasts += IsBeast(m->shader) || Lower(m->shader).find("deathmesh") != std::string::npos;
+                    drawn += m->block.family != rp::D4Family::NotDrawn;
+                }
+            CHECK(beasts == 0);
             CHECK(drawn >= 8);
+            REQUIRE(model->Animation());
+            CHECK(Lower(model->Animation()->ClipName(model->Animation()->Rest())).find("were") == std::string::npos);
         }
         // With the models its effects read: past 256 nodes, and the hydra's
         // many sub-objects once read past its one chunk.
@@ -369,6 +377,56 @@ TEST_CASE("Every bare D4 class builds and poses as the viewer does", "[d4][playe
             CHECK(pose.boneWorldMatrices.size() == model->NodeCount());
         }
     }
+}
+
+TEST_CASE("A D4 druid takes each form: its beast, its sets, no weapon", "[d4][player][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    const d4::Game& game = *in->game;
+
+    std::string maleRest;
+    for (const Player& p : Players(game)) {
+        if (!p.name.starts_with("druid"))
+            continue;
+        INFO(p.name);
+        REQUIRE(fio::IsD4Druid(p.actor));
+        fio::D4PlayerDesc desc = fio::D4PlayerDesc::Bare(game, p.actor);
+        const auto human = fio::D4ModelAdapter::LoadBySno(p.actor.snoId, *in->cache);
+        REQUIRE((human && human->Animation()));
+        // The female plays her own clips where the sets name one.
+        const std::string rest = human->Animation()->ClipName(human->Animation()->Rest());
+        if (p.actor.gender == 0)
+            maleRest = rest;
+        else
+            CHECK(rest != maleRest);
+
+        for (const fio::D4Form form : {fio::D4Form::Werebear, fio::D4Form::Werewolf}) {
+            const std::string name = fio::D4FormName(form);
+            INFO(name);
+            desc.form = form;
+            in->cache->SetOutfit(p.actor.snoId, desc);
+            const auto model = fio::D4ModelAdapter::LoadBySno(p.actor.snoId, *in->cache);
+            REQUIRE(model);
+            CHECK(model->Form() == form);
+            CHECK(model->Attachments().empty());
+            usize beasts = 0;
+            for (usize g = 0; g < model->Geosets().size(); ++g)
+                if (const auto* m = model->MaterialOf(g)) {
+                    CHECK_FALSE(Lower(m->shader).find("deathmesh") != std::string::npos);
+                    if (IsBeast(m->shader)) {
+                        ++beasts;
+                        CHECK(m->block.family != rp::D4Family::NotDrawn);
+                    }
+                }
+            CHECK(beasts > 0);
+            REQUIRE(model->Animation());
+            CHECK(Lower(model->Animation()->ClipName(model->Animation()->Rest())).find(name) != std::string::npos);
+        }
+        in->cache->SetOutfit(p.actor.snoId, fio::D4PlayerDesc::Bare(game, p.actor));
+    }
+    CHECK_FALSE(maleRest.empty());
 }
 
 TEST_CASE("A D4 NPC opens on its first look, a component per type", "[d4][player][install]") {

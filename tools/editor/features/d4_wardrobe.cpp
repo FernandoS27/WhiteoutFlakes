@@ -140,6 +140,16 @@ public:
         Change([&](D4PlayerDesc& d) { d.sheathed = sheathed; });
     }
 
+    i32 Form() const override {
+        const auto f = Current();
+        return f && io::IsD4Druid(*f->actor) ? static_cast<i32>(f->desc.form) : -1;
+    }
+
+    void SetForm(i32 form) override {
+        if (form >= 0 && static_cast<usize>(form) < io::kD4Forms)
+            Change([&](D4PlayerDesc& d) { d.form = static_cast<io::D4Form>(form); });
+    }
+
     usize TierCount() const override {
         const auto f = Current();
         const d4::PlayerClass* pc = f ? ClassOf(*f->game, *f->actor) : nullptr;
@@ -165,12 +175,17 @@ public:
         const d4::PlayerClass* pc = f ? ClassOf(*f->game, *f->actor) : nullptr;
         if (!pc || tier >= pc->tiers.size())
             return;
-        Apply(*f, D4PlayerDesc::Tier(*f->game, *f->actor, pc->tiers[tier]));
+        D4PlayerDesc d = D4PlayerDesc::Tier(*f->game, *f->actor, pc->tiers[tier]);
+        d.form = f->desc.form;
+        Apply(*f, d);
     }
 
     void Undress() override {
-        if (const auto f = Current())
-            Apply(*f, D4PlayerDesc::Bare(*f->game, *f->actor));
+        if (const auto f = Current()) {
+            D4PlayerDesc d = D4PlayerDesc::Bare(*f->game, *f->actor);
+            d.form = f->desc.form;
+            Apply(*f, d);
+        }
     }
 
     std::vector<std::string> Missing() const override {
@@ -226,6 +241,7 @@ public:
         for (usize l = 0; l < 4; ++l)
             LookOf(d, static_cast<Look>(l)) = find(kLookGroups[l], preset.looks[l]);
         d.sheathed = preset.sheathed;
+        d.form = f->desc.form;
         Apply(*f, d);
         return true;
     }

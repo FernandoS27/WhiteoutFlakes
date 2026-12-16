@@ -30,6 +30,7 @@
 #include "renderer/particle/d3/d3_path.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -46,6 +47,9 @@ struct D4EffectSpawn {
     f32 scale = 1.0f;
     /// Placed once, not followed: `fDoNotParent` or a SpawnObject.
     bool detached = false;
+    /// Its scalar inputs 1 and 2: its own `vecScalar`, or the one of the
+    /// AddEffectGroup that started its group with `fOverrideScalarValues`.
+    Vector2f scalar{1.0f, 1.0f};
     u32 seed = 0;
 };
 
@@ -125,6 +129,8 @@ private:
         bool repeat = false;
         Frame frame;
         u32 overrideLink = 0;
+        /// Its AddEffectGroup's `vecScalar` when that overrides; one level only.
+        std::optional<Vector2f> scalar;
         i32 depth = 0;
         particle::d3::MwcRng rng;
         f32 time = 0.0f;

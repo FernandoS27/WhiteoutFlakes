@@ -24,6 +24,7 @@
 #endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_player.h"
 
 #include <whiteout/sno/core_toc.h>
@@ -636,6 +637,20 @@ void ApplyScenario(renderer::RenderService& renderer, Actors spawned,
         }
         // The rig count separates "no rig" from "armed and did not move".
         std::cout << "[dtrace] scenario: ragdoll armed on " << armed << " actor(s), "
+                  << hero.animation.PoseStages().size() << " stage(s)" << std::endl;
+    }
+#endif
+#if WDX_ENABLE_D4
+    if (anim.ragdoll) {
+        usize armed = 0;
+        for (auto* a : spawned) {
+            const auto* d4 = dynamic_cast<const io::D4ModelAdapter*>(a->animation.Source().get());
+            if (d4 && d4->HasDeathRagdoll()) {
+                renderer.Loader().SetD4Ragdoll(a->handle, true);
+                ++armed;
+            }
+        }
+        std::cout << "[dtrace] scenario: D4 ragdoll dropped on " << armed << " actor(s), "
                   << hero.animation.PoseStages().size() << " stage(s)" << std::endl;
     }
 #endif

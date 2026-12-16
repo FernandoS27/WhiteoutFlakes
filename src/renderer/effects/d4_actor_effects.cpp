@@ -18,19 +18,33 @@ namespace whiteout::flakes::renderer::effects {
 
 namespace d4p = profiles::diablo4;
 
+namespace {
+
+// A material of @p program's family draws through that program; another
+// through its colour map (binding 0) and the pass's blend; one with neither a
+// layer drawn here nor a map, not at all.
+void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter& adapter, i32 material,
+                   d4p::D4Family program) {
+    if (material < 0) {
+        out.d4Unresolved = true;
+        return;
+    }
+    const auto& m = adapter.Materials()[static_cast<usize>(material)];
+    out.textureId = m.textures[0];
+    out.filterMode = d4p::D4ParticleFilter(m.block.blend);
+    if (m.block.family == program)
+        out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
+    else
+        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0;
+}
+
+} // namespace
+
 std::unique_ptr<particle::d4::Emitter> MakeD4Emitter(const io::D4ModelAdapter& adapter, usize particle, u32 seed) {
     const io::D4ModelAdapter::ParticleEntry& p = adapter.Particles()[particle];
     auto desc = std::make_shared<particle::d4::EmitterDesc>(*p.desc);
     desc->name = p.name;
-    // A material of the particle family draws through its own program;
-    // another through the colour map (binding 0) and the pass's blend.
-    if (p.material >= 0) {
-        const auto& m = adapter.Materials()[static_cast<usize>(p.material)];
-        desc->material.textureId = m.textures[0];
-        desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
-        if (m.block.family == d4p::D4Family::VfxParticle)
-            desc->material.d4 = std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
-    }
+    SetD4Material(desc->material, adapter, p.material, d4p::D4Family::VfxParticle);
     return particle::EmitterFactory::CreateD4(std::move(desc), seed);
 }
 
@@ -62,6 +76,7 @@ public:
         a.offset = s.offset * hp;
         a.scale = s.scale;
         a.detached = s.detached;
+        a.scalar = s.scalar;
         em->SetAttach(a);
         const i32 id = o_.nextEmitterId_++;
         if (o_.allocHandle_)
@@ -153,7 +168,7 @@ private:
         i32 node = -1;
         Matrix44f hp = Matrix44f::identity();
         HardpointOf(s, node, hp);
-        LightObject l{D4EffectLight(std::move(desc), particle::MixSeed(actor_.handle, s.seed))};
+        LightObject l{D4EffectLight(std::move(desc), particle::MixSeed(actor_.handle, s.seed), s.scalar)};
         l.node = node;
         l.offset = s.offset * hp;
         l.scale = s.scale;
@@ -188,14 +203,7 @@ private:
             }
         }
         auto desc = std::make_shared<particle::d4::TrailDesc>(def);
-        if (entry->material >= 0) {
-            const auto& m = o_.adapter_->Materials()[static_cast<usize>(entry->material)];
-            desc->material.textureId = m.textures[0];
-            desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
-            if (m.block.family == d4p::D4Family::VfxTrail)
-                desc->material.d4 =
-                    std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
-        }
+        SetD4Material(desc->material, *o_.adapter_, entry->material, d4p::D4Family::VfxTrail);
         // Link 0 rides where the player put the event; the others on their
         // own hardpoints.
         std::vector<particle::d4::Trail::Link> links;
@@ -215,7 +223,7 @@ private:
             links.push_back({node, s.offset * hp});
         }
         auto trail = std::make_unique<particle::d4::Trail>(std::move(desc), particle::MixSeed(actor_.handle, s.seed),
-                                                           std::move(links));
+                                                           std::move(links), s.scalar);
         if (s.detached)
             trail->Detach();
         const i32 id = o_.nextEmitterId_++;
@@ -252,14 +260,7 @@ private:
             }
         }
         auto desc = std::make_shared<particle::d4::RopeDesc>(def);
-        if (entry->material >= 0) {
-            const auto& m = o_.adapter_->Materials()[static_cast<usize>(entry->material)];
-            desc->material.textureId = m.textures[0];
-            desc->material.filterMode = d4p::D4ParticleFilter(m.block.blend);
-            if (m.block.family == d4p::D4Family::VfxTrail)
-                desc->material.d4 =
-                    std::make_shared<const d4p::D4ParticleMaterial>(d4p::D4ParticleMaterial{m.block, m.textures});
-        }
+        SetD4Material(desc->material, *o_.adapter_, entry->material, d4p::D4Family::VfxTrail);
         // Link 0 rides where the player put the event; the others on their
         // own hardpoints, and one the model lacks is laid out from the link
         // before it (the game's type 0).
@@ -280,7 +281,7 @@ private:
             links.push_back(l);
         }
         auto rope = std::make_unique<particle::d4::Rope>(std::move(desc), particle::MixSeed(actor_.handle, s.seed),
-                                                         std::move(links));
+                                                         std::move(links), s.scalar);
         if (rope->Finished())
             return 0;
         if (s.detached)

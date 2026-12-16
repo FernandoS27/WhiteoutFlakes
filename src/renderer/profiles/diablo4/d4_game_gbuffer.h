@@ -84,7 +84,10 @@ public:
         std::span<const gfx::TextureHandle> depthVsTextures;
         const D4ActorAppearance* look = nullptr;
         u8 actorStencil = 0;
+        u8 druidForm = 0;
         bool mirrored = false;
+        /// The look entry draws it two-sided (D4Surface::lookTwoSided).
+        bool lookTwoSided = false;
         Matrix44f world = Matrix44f::identity();
         /// The adapter's baked record (60 bytes) and its R32 indices.
         gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
@@ -207,14 +210,15 @@ private:
     bool ModuleFirst() const {
         return moduleOn_ && (!GamePrograms() || preferModule_);
     }
-    /// (shader SNO, permutation, mirrored winding) -> its pipeline, made on
-    /// first use.
-    gfx::PipelineHandle PipelineFor(const D4GameMaterial& m, bool mirrored);
+    /// (shader SNO, permutation, mirrored winding, two-sided look) -> its
+    /// pipeline, made on first use.
+    gfx::PipelineHandle PipelineFor(const D4GameMaterial& m, bool mirrored, bool twoSided);
     /// The same for the module's slots, whose shaders the bundles own; the
     /// vertex slot's kD4Retail* flags say which streams it reads.
     gfx::PipelineHandle ModulePipelineFor(const D4GameMaterial& m, gfx::ShaderHandle vs, gfx::ShaderHandle ps,
-                                          u8 vsFlags, bool mirrored);
-    void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored) const;
+                                          u8 vsFlags, bool mirrored, bool twoSided);
+    void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                          bool twoSided) const;
     bool DrawNative(const Surface& s, const char** why);
     /// False with @p why for a slot the module lacks, and @p miss set.
     bool DrawModule(const Surface& s, const char** why, bool* miss);
@@ -268,9 +272,9 @@ private:
     gfx::TextureHandle noise_ = gfx::TextureHandle::Invalid;
     /// What a texture register with nothing shipped reads: zero.
     gfx::TextureHandle zero_ = gfx::TextureHandle::Invalid;
-    std::map<std::tuple<i32, u32, bool>, Pipeline> pipelines_;
-    /// (shader SNO, pass, permutation, mirrored winding).
-    std::map<std::tuple<i32, u32, u32, bool>, gfx::PipelineHandle> modulePipelines_;
+    std::map<std::tuple<i32, u32, bool, bool>, Pipeline> pipelines_;
+    /// (shader SNO, pass, permutation, mirrored winding, two-sided look).
+    std::map<std::tuple<i32, u32, u32, bool, bool>, gfx::PipelineHandle> modulePipelines_;
     std::map<i32, gfx::SamplerHandle> samplers_;
     u32 samplerAnisotropy_ = 0;
     std::map<const D4GameSkin*, BoneStream> bones_;

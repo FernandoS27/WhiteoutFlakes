@@ -77,13 +77,14 @@ base:meta\Actor\Traversal_HandOverHand_Rope_Visual_10m.acr frames=90 dist=700 z=
 # Players (P8): the Barbarian in its first tier outfit (dye X1_Black) with a
 # sword and a mace drawn, at rest and mid-walk (164 is the dual-wield set's
 # AnimKey_Walk; the name alone finds the mounted walk first); a bare female
-# Sorcerer with hair; a bare Druid, whose human look shows its beasts and
-# death meshes, all of which its programs discard at rest; the NPC Oswen on
-# the one generated look the actor has; the white horse in barding style 3.
+# Sorcerer with hair; a bare Druid, human, then as the werewolf (its look's
+# beast pieces alone, in its form's sets); the NPC Oswen on the one generated
+# look the actor has; the white horse in barding style 3.
 base:meta\Actor\barbarianM.acr outfit=tier:0,1HSword_Rare_Generic_002,1HMace_Rare_Generic_002 dist=350 z=100
 base:meta\Actor\barbarianM.acr outfit=tier:0,1HSword_Rare_Generic_002,1HMace_Rare_Generic_002 seq=164 frames=20 dist=350 z=100
 base:meta\Actor\sorcererF.acr dist=350 z=100
 base:meta\Actor\druidM.acr dist=350 z=100
+base:meta\Actor\druidM.acr outfit=form:werewolf dist=350 z=100
 base:meta\Actor\NPC_Frac_Prologue_Oswen.acr dist=350 z=100
 base:meta\Actor\Mount_White_Horse.acr outfit=mnt_amor03_horse dist=600 z=150
 

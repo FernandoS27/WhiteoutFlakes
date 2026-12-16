@@ -77,6 +77,12 @@ public:
     virtual bool Sheathed() const = 0;
     virtual void SetSheathed(bool sheathed) = 0;
 
+    /// A druid's form, io::D4Form's number (0 human, 1 werebear, 2 werewolf);
+    /// -1 for any other actor.
+    virtual i32 Form() const = 0;
+    /// Kept when another outfit is worn.
+    virtual void SetForm(i32 form) = 0;
+
     /// How many ready-made outfits (`arItemTiers`) the class has; 0 for a mount.
     virtual usize TierCount() const = 0;
     virtual void WearTier(usize tier) = 0;

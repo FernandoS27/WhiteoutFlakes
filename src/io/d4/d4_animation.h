@@ -3,9 +3,10 @@
 // ============================================================================
 // D4Animation — what a Diablo IV actor plays (D4_SUPPORT_PLAN.md P4.4-P4.6).
 //
-// The clip list is the actor's anim sets in order: one sequence per entry
-// whose animation reads, named by its power (`AnimKey_Walk`), a power an
-// earlier set already listed by its set's name as well. A bare `.ani` lists
+// The clip list is the actor's anim sets in order (a druid's form's first):
+// one sequence per entry whose animation reads, named by its power
+// (`AnimKey_Walk`), a power an earlier set already listed by its set's name
+// as well. A bare `.ani` lists
 // itself. A clip's permutations are its variants; 0 plays until the host
 // picks another. The rest clip is `AnimKey_Neutral`'s.
 //
@@ -32,6 +33,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <tuple>
@@ -71,9 +73,13 @@ public:
     };
 
     /// @brief What @p actor's anim sets play on @p skeleton; null when none of
-    ///        their animations reads.
+    ///        their animations reads. A female plays an entry's female
+    ///        override where it has one. Given @p weaponClass, the sets that
+    ///        list it (one listing none counts as 0) come first, so their
+    ///        entries take the plain names and the rest clip.
     static std::shared_ptr<D4Animation> ForActor(const sno::d4::Game& game, const sno::d4::Actor& actor,
-                                                 const sno::d4::Skeleton& skeleton);
+                                                 const sno::d4::Skeleton& skeleton,
+                                                 std::optional<i32> weaponClass = std::nullopt);
     /// @brief The animation @p snoId alone.
     static std::shared_ptr<D4Animation> ForClip(const sno::d4::Game& game, i32 snoId,
                                                 const sno::d4::Skeleton& skeleton);

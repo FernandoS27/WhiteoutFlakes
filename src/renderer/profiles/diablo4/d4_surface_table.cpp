@@ -20,7 +20,13 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
             s.data = m->block.data;
             s.textures = m->textures;
             s.shader = m->shader;
-            s.twoSided = m->block.cull == 1;
+            // DrawItem_DrawMesh_q: the look entry's bit turns culling off
+            // whatever the pass says, and [my call] route A's back faces then
+            // flip their normal, as a two-sided pass's do.
+            s.lookTwoSided = adapter.Geosets()[g].twoSided;
+            s.twoSided = m->block.cull == 1 || s.lookTwoSided;
+            if (s.lookTwoSided)
+                s.data.family.z = 1.0f;
             s.passBlend = m->block.blend;
             s.depthWrite = m->block.depthWrite;
             if (s.family == D4Family::Vfx)
@@ -47,6 +53,7 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
     table->SetHeroLights(hero);
     // Route B marks the same pixels [inferred: eType 1 is what stencil_actor calls a monster].
     table->SetActorStencil(hero ? 0x20 : adapter.ActorType() == kMonster ? 0x80 : 0);
+    table->SetDruidForm(static_cast<u8>(adapter.Form()));
     table->SetGameLights(adapter.GameLights());
     return table;
 }

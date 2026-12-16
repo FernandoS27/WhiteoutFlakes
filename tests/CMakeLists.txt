@@ -1437,9 +1437,12 @@ if(WDX_ENABLE_D4)
     endif()
 endif()
 # The settle helper the SC2 and D3 stages share, against a bare Snowball scene.
-if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
+if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3 OR WDX_ENABLE_D4))
     wdx_add_test(rig_settle_test rig_settle_test.cpp)
     target_link_libraries(rig_settle_test PRIVATE snowball)
+    # What Diablo IV's ragdolls add to Snowball's joints (D4_PHYSICS_PLAN.md §1).
+    wdx_add_test(snowball_d4_joints_test snowball_d4_joints_test.cpp)
+    target_link_libraries(snowball_d4_joints_test PRIVATE snowball)
     # StarCraft II's force fields on bodies (EDIT_MODE_PHYSICS_REDESIGN.md §25.1).
     wdx_add_test(force_fields_test force_fields_test.cpp)
     target_link_libraries(force_fields_test PRIVATE snowball)

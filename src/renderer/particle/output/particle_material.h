@@ -102,6 +102,10 @@ struct ParticleMaterialDesc {
     /// @brief The Diablo IV particle program's material, or null (the BLS
     ///        fallback, off @ref textureId). Shared by every draw of the emitter.
     std::shared_ptr<const profiles::diablo4::D4ParticleMaterial> d4;
+    /// @brief A Diablo IV emitter whose material runs no program here (a
+    ///        decal, a distortion, a G-buffer particle, one with no map): it
+    ///        simulates and draws nothing, rather than a tinted square.
+    bool d4Unresolved = false;
 
     /// @brief The prebuilt SC2 surface this draw shades through, or −1 (the BLS
     ///        fallback). Stamped by the loader before the desc is frozen, as the

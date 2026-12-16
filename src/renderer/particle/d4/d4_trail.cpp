@@ -118,8 +118,8 @@ struct MeshVertex {
 
 } // namespace
 
-Trail::Trail(std::shared_ptr<const TrailDesc> desc, u32 seed, std::vector<Link> links)
-    : desc_(std::move(desc)), links_(std::move(links)), seed_(seed) {
+Trail::Trail(std::shared_ptr<const TrailDesc> desc, u32 seed, std::vector<Link> links, Vector2f scalar)
+    : desc_(std::move(desc)), links_(std::move(links)), seed_(seed), scalar_(scalar) {
     if (links_.size() > kMaxLinks)
         links_.resize(kMaxLinks);
     if (links_.empty())
@@ -243,6 +243,8 @@ bool Trail::TickTime(f32 dt) {
     ctx_.looped = true;
     ctx_.time = age_;
     ctx_.period = sysDuration_;
+    ctx_.spawn1 = scalar_.x;
+    ctx_.spawn2 = scalar_.y;
     if (inOutro_) {
         const f32 t = std::fmin(dt + outroTime_, outroDuration_);
         outroTime_ = t;

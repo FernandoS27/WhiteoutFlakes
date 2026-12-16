@@ -266,6 +266,8 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     // material's `multiTexture` bit. M2_PARTICLE_DESIGN.md §11.10.
     auto build = [&](const ParticleEmitter& e, const EmitterDrawHeader& h, ModelId model, i32 id,
                      const Vector3f& origin) {
+        if (h.material->d4Unresolved)
+            return;
         if (h.refraction) {
             if (!out.refraction)
                 return;

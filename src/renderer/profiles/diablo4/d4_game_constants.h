@@ -77,9 +77,9 @@ struct D4GameMaterialRows {
     /// The pass's scalars from float 40, its vectors from row 36, the fade at
     /// 70.w and the alpha reference at 71.w.
     D4CbCommon common{};
-    /// The box's radius at 6 and centre at 7, the box at 8 and 9, the flags
-    /// at 10.y (2: two-sided), no virtual texture at 11 and the detail maps at
-    /// 14 and 15.
+    /// The box's radius at 6 and centre at 7, the box at 8 and 9, no virtual
+    /// texture at 11 and the detail maps at 14 and 15; a draw sets 10
+    /// (FillD4GameTwoSided).
     D4CbAppearance appearance{};
     /// UV slot k's transform at rows 4k and 4k + 1.
     D4CbMatTex matTex{};
@@ -95,9 +95,14 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
                                            const Vector3f& boundsMax,
                                            const std::map<std::string, f32>& scalars = {});
 
+/// @brief CBAppearance 10 as DrawItem_DrawMesh_q sets it (param 88): .y 2
+///        when the look entry draws the sub-object two-sided (SOA dwFlags 0x2).
+void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided);
+
 /// @brief CBActor: @p look's dyes at 26..57 and an actor at rest
-///        (CBActor_WriteActorParams' defaults, §10.1).
-void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look);
+///        (CBActor_WriteActorParams' defaults, §10.1), a druid in form
+///        @p druidForm (0 human, 1 bear, 2 wolf).
+void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm = 0);
 
 /// @brief CBActor's rows from @p game's data: an actor with no persona's
 ///        fallback hair (8, 9), eyes (13..18) and marking (20..25), and

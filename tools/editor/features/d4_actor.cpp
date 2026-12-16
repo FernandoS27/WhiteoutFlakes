@@ -71,6 +71,19 @@ public:
             hero->d4Effects->PlayMessage(key);
     }
 
+    bool HasRagdoll() const override {
+        const auto adapter = service_.Loader().D4AdapterOf(documents_.ActiveState().focusActor);
+        return adapter && adapter->HasDeathRagdoll();
+    }
+
+    bool Ragdoll() const override {
+        return service_.Loader().D4Ragdoll(documents_.ActiveState().focusActor);
+    }
+
+    void SetRagdoll(bool on) override {
+        service_.Loader().SetD4Ragdoll(documents_.ActiveState().focusActor, on);
+    }
+
 private:
     /// The focus actor's animation; null when it is not a Diablo IV actor
     /// with something to play. Owned by the actor.

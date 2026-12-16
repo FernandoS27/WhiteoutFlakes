@@ -89,8 +89,9 @@ struct D4WorldLight {
 class D4EffectLight {
 public:
     /// The game's `lo` seed for the flicker's hash is the light's id; @p seed
-    /// stands for it and for the draws of the global stream.
-    D4EffectLight(std::shared_ptr<const D4LightDesc> desc, u32 seed);
+    /// stands for it and for the draws of the global stream. @p scalar is its
+    /// event's `vecScalar`, scalar inputs 1 and 2.
+    D4EffectLight(std::shared_ptr<const D4LightDesc> desc, u32 seed, Vector2f scalar = {1.0f, 1.0f});
 
     /// @brief Age by @p dt at scene time @p now (seconds): the flicker's
     ///        redraw and decay, the outro's clock.
@@ -110,6 +111,7 @@ private:
 
     std::shared_ptr<const D4LightDesc> desc_;
     u32 seed_ = 0;
+    Vector2f scalar_{1.0f, 1.0f};
     particle::d4::MwcRng rng_;
     D4LightRandoms randoms_;
     f32 age_ = 0.0f;

@@ -216,8 +216,15 @@ void D4EffectPlayer::Fire(Instance& in, const io::D4EffectEvent& e, D4EffectHost
         Frame sub = f;
         sub.scale = f.scale * e.groupScale.x;
         const u32 parent = in.id;
-        Instance& child = NewInstance(e.group, sub, in.overrideLink, in.depth + 1);
+        // `EffectGroup_PlayItemEvent`: an override replaces every item's
+        // links; an outer one holds over the group's own.
+        u32 link = in.overrideLink;
+        if (link == 0 && e.overrideHardpoint)
+            link = e.links[0].hash;
+        Instance& child = NewInstance(e.group, sub, link, in.depth + 1);
         child.timeScale = in.timeScale;
+        if (e.overrideScalars)
+            child.scalar = e.scalar;
         const u32 childId = child.id;
         Start(child);
         if (Instance* p = Find(parent))
@@ -232,6 +239,7 @@ void D4EffectPlayer::Fire(Instance& in, const io::D4EffectEvent& e, D4EffectHost
     s.offset = f.offset;
     s.scale = f.scale * e.scale;
     s.detached = f.detached;
+    s.scalar = in.scalar.value_or(e.scalar);
     s.seed = in.rng.Next();
     const u32 object = host.Start(s);
     if (object == 0)

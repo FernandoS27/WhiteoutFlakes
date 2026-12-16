@@ -2008,13 +2008,13 @@ endif()
 # Everything the option adds is behind WDX_HAS_PHYSICS, and the rigid-body path
 # simply does not exist when it is off rather than compiling to a stub.
 #
-# One engine, three hosts, one profile source file each — WoW's `.phys`,
-# StarCraft II's PHRB/PHYJ and Diablo III's per-bone collision shapes share
-# Snowball and essentially nothing above it (see each file's header): three
-# gravity constants, three step policies, and in D3's case no kinematic body at
-# all. Whichever formats are enabled bring their own glue; with none of them
-# there is nothing to drive and Snowball is not built at all.
-if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
+# One engine, four hosts, one profile source file each — WoW's `.phys`,
+# StarCraft II's PHRB/PHYJ, Diablo III's and Diablo IV's per-bone collision
+# shapes share Snowball and essentially nothing above it (see each file's
+# header): four gravity constants and four step policies. Whichever formats are
+# enabled bring their own glue; with none of them there is nothing to drive and
+# Snowball is not built at all.
+if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3 OR WDX_ENABLE_D4))
     add_subdirectory(src/renderer/physics/snowball EXCLUDE_FROM_ALL)
     target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/rig_settle.cpp src/renderer/physics/force_fields.cpp)
     if(WDX_ENABLE_M2)
@@ -2036,6 +2036,13 @@ if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3))
             # because "simulation" is the subsystem a user turns off, not
             # because it links against the engine.
             src/renderer/profiles/diablo3/d3_cloth.cpp
+        )
+    endif()
+    if(WDX_ENABLE_D4)
+        # D4's cloth IS Snowball's: dmCloth, which snowball::Cloth reimplements.
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/renderer/profiles/diablo4/d4_physics.cpp
+            src/renderer/profiles/diablo4/d4_cloth.cpp
         )
     endif()
     target_link_libraries(WhiteoutFlakesLib PRIVATE snowball)

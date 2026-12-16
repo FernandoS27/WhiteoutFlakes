@@ -37,7 +37,11 @@ struct D4Surface {
     /// The VFX family's own blend and depth write (pass 0's).
     D4Blend passBlend;
     bool depthWrite = true;
+    /// Drawn with no culling: its pass's, or its look entry's.
     bool twoSided = false;
+    /// The look entry's two-sided bit (SOA dwFlags 0x2), which route B's
+    /// programs also read (CBAppearance [10].y).
+    bool lookTwoSided = false;
     std::string shader;
     /// A player piece's slot dye (P8.5); none draws with the actor's.
     std::optional<D4ActorAppearance> dye;
@@ -95,6 +99,13 @@ public:
     void SetActorStencil(u8 bits) {
         actorStencil_ = bits;
     }
+    /// A druid's form (0 human, 1 bear, 2 wolf), which CBActor [62].x carries.
+    u8 DruidForm() const {
+        return druidForm_;
+    }
+    void SetDruidForm(u8 form) {
+        druidForm_ = form;
+    }
     /// Route B's light programs, the install's (P13); null when route B is off.
     const std::shared_ptr<const D4GameLightPrograms>& GameLights() const {
         return gameLights_;
@@ -108,6 +119,7 @@ private:
     D4ActorAppearance appearance_ = D4ActorAppearance::Off();
     bool heroLights_ = false;
     u8 actorStencil_ = 0;
+    u8 druidForm_ = 0;
     std::shared_ptr<const D4GameLightPrograms> gameLights_;
 };
 

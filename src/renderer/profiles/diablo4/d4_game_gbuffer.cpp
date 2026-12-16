@@ -412,8 +412,8 @@ void D4GameGBuffer::End() {
     open_ = false;
 }
 
-gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mirrored) {
-    const auto key = std::make_tuple(m.shaderSno, m.perm, mirrored);
+gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mirrored, bool twoSided) {
+    const auto key = std::make_tuple(m.shaderSno, m.perm, mirrored, twoSided);
     if (const auto it = pipelines_.find(key); it != pipelines_.end())
         return it->second.pso;
     auto* dev = device_();
@@ -427,7 +427,7 @@ gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mir
     desc.vs = p.vs;
     desc.ps = p.ps;
     desc.inputLayout = elements;
-    FillDepthStencil(desc, m, mirrored);
+    FillDepthStencil(desc, m, mirrored, twoSided);
     p.pso = dev->NativeDxil()->CreateNativeGraphicsPipeline(desc);
     if (p.pso == gfx::PipelineHandle::Invalid)
         std::fprintf(stderr, "[d4] route B: no pipeline for shader %d permutation %u\n", m.shaderSno, m.perm);
@@ -435,8 +435,9 @@ gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mir
 }
 
 gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gfx::ShaderHandle vs,
-                                                     gfx::ShaderHandle ps, u8 vsFlags, bool mirrored) {
-    const auto key = std::make_tuple(m.shaderSno, m.pass, m.perm, mirrored);
+                                                     gfx::ShaderHandle ps, u8 vsFlags, bool mirrored,
+                                                     bool twoSided) {
+    const auto key = std::make_tuple(m.shaderSno, m.pass, m.perm, mirrored, twoSided);
     if (const auto it = modulePipelines_.find(key); it != modulePipelines_.end())
         return it->second;
     gfx::GraphicsPipelineDesc desc{};
@@ -464,7 +465,7 @@ gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gf
                                 .offset = streams[k].second, .inputSlot = 3});
     }
     desc.inputLayout = elements;
-    FillDepthStencil(desc, m, mirrored);
+    FillDepthStencil(desc, m, mirrored, twoSided);
     desc.inputSlotStrides[2] = sizeof(Vector4f);
     desc.inputSlotStrides[3] = sizeof(D4TreeVertex);
     const gfx::PipelineHandle pso = device_()->CreateGraphicsPipeline(desc);
@@ -473,7 +474,8 @@ gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gf
     return modulePipelines_[key] = pso;
 }
 
-void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored) const {
+void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                                     bool twoSided) const {
     desc.inputSlotStrides[0] = kD4VertexStride;
     desc.inputSlotStrides[1] = 8;
     desc.depthStencil.depthTest = true;
@@ -487,8 +489,9 @@ void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4Ga
     desc.depthStencil.stencilFail = StencilOpOf(m.stencil.fail);
     desc.depthStencil.stencilDepthFail = StencilOpOf(m.stencil.depthFail);
     desc.depthStencil.stencilPass = StencilOpOf(m.stencil.pass);
-    // Route A's winding: counter-clockwise is the front.
-    desc.rasterizer.cull = m.cull == 1 ? gfx::CullMode::None : gfx::CullMode::Back;
+    // Route A's winding: counter-clockwise is the front. A two-sided look
+    // entry turns culling off whatever the pass says (DrawItem_DrawMesh_q).
+    desc.rasterizer.cull = m.cull == 1 || twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
     desc.rasterizer.frontCCW = !mirrored;
     desc.rtvFormat = kFormats[0];
     for (u32 i = 1; i < kTargets; ++i)
@@ -627,6 +630,8 @@ bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
         s.tree = surf->gameSkin;
     s.look = &table->AppearanceOf(*surf);
     s.actorStencil = table->ActorStencil();
+    s.druidForm = table->DruidForm();
+    s.lookTwoSided = surf->lookTwoSided;
     s.mirrored = view.mirrored;
     s.world = view.worldTransform;
     s.vb = geo.Stream(core::StreamId::Base);
@@ -712,7 +717,7 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
         return fail("its vertex program reads the instance stream, which route B has not");
     if (!m.vsTextures.empty())
         return fail("its vertex program reads textures, which route B's one texture table cannot hold apart");
-    const gfx::PipelineHandle pso = PipelineFor(m, s.mirrored);
+    const gfx::PipelineHandle pso = PipelineFor(m, s.mirrored, s.lookTwoSided);
     if (pso == gfx::PipelineHandle::Invalid)
         return fail("its pipeline failed");
     const gfx::BufferHandle stream = s.skin ? BonesFor(s.skin) : rigidBones_;
@@ -724,8 +729,9 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     FillD4GameObject(common, s.world, s.world, {frame_.view, frame_.projection, frame_.view, frame_.projection});
     D4CbAppearance appearance = m.rows.appearance;
     appearance[5].x = frame_.time;
+    FillD4GameTwoSided(appearance, s.lookTwoSided);
     D4CbActor actor = m.rows.actor;
-    FillD4GameActor(actor, *s.look);
+    FillD4GameActor(actor, *s.look, s.druidForm);
     D4CbOther other{};
     FillD4GameOther(other, frame_.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
@@ -801,7 +807,8 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
             *why = "its vertex program reads the mesh's uv2 and uv3, which its surface has not";
         return false;
     }
-    const gfx::PipelineHandle pso = ModulePipelineFor(m, pair.vsShader, pair.psShader, pair.vs->flags, s.mirrored);
+    const gfx::PipelineHandle pso =
+        ModulePipelineFor(m, pair.vsShader, pair.psShader, pair.vs->flags, s.mirrored, s.lookTwoSided);
     if (pso == gfx::PipelineHandle::Invalid) {
         if (why)
             *why = "its module pipeline failed";
@@ -836,8 +843,9 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     // CBAppearance 5.x, the time since the look was applied
     // (AppearanceInstance_InitLook_q): a viewer's actors take theirs as its scene starts.
     draw.appearance[5].x = frame_.time;
+    FillD4GameTwoSided(draw.appearance, s.lookTwoSided);
     draw.actor = m.rows.actor;
-    FillD4GameActor(draw.actor, *s.look);
+    FillD4GameActor(draw.actor, *s.look, s.druidForm);
     FillD4GameOther(draw.other, frame_.view, frame_.time);
     draw.matTex = m.rows.matTex;
     if (tree) {
