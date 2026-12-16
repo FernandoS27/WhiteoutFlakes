@@ -26,6 +26,7 @@
 #include <vulkan/vulkan.h>
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#include "glfw_scale.h"
 #if defined(__APPLE__)
 // MoltenVK 1.4 + GLFW 3.4: glfwCreateWindowSurface sets the contentView's layer
 // before flipping wantsLayer=YES, which leaves the CAMetalLayer un-installed on
@@ -210,6 +211,7 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
         if (xs > 0.0f)
             initialScale = xs;
     }
+    initialScale = WindowUnitsPerPixel(initialScale);
     window_ = glfwCreateWindow(static_cast<i32>(static_cast<f32>(width) * initialScale),
                                static_cast<i32>(static_cast<f32>(height) * initialScale), ui::kWindowTitle,
                                nullptr, nullptr);
@@ -295,7 +297,10 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
         endonyms += e.endonym;
         endonyms += ' ';
     }
-    ApplyImGuiDpiScale(xs, io::PathToUtf8(AssetDir() / "fonts"), endonyms);
+    // Dear ImGui lays out in window units: where those are points, the
+    // framebuffer's density is the glyphs' to use, not the layout's.
+    const f32 density = FramebufferDensity(window_);
+    ApplyImGuiDpiScale(xs / density, io::PathToUtf8(AssetDir() / "fonts"), endonyms, density);
     // After the fonts, because the atlas it packs into is the one they were just
     // baked into, and before the renderer uploads that atlas.
     ui::BakeAppIcon(xs);

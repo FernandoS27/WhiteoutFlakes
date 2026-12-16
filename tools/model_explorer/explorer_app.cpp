@@ -17,6 +17,7 @@
 #define GLFW_EXPOSE_NATIVE_COCOA
 #endif
 #include <GLFW/glfw3.h>
+#include "glfw_scale.h"
 #if defined(__APPLE__)
 #include <GLFW/glfw3native.h>
 #endif
@@ -65,6 +66,7 @@ bool ExplorerApp::Open(int width, int height, gfx::GfxApi api) {
         if (xs > 0.0f)
             dpi = xs;
     }
+    dpi = WindowUnitsPerPixel(dpi);
     window_ = glfwCreateWindow(static_cast<int>(width * dpi), static_cast<int>(height * dpi),
                                kWindowTitle, nullptr, nullptr);
     if (!window_) {
@@ -161,7 +163,8 @@ void ExplorerApp::InitImGui() {
     ApplyImGuiTheme();
     float xs = 1.0f, ys = 1.0f;
     glfwGetWindowContentScale(window_, &xs, &ys);
-    ApplyImGuiDpiScale(xs);
+    const float density = FramebufferDensity(window_);
+    ApplyImGuiDpiScale(xs / density, "", "", density);
     ImGui_ImplGlfw_InitForOther(window_, true);
     imguiInitialised_ = true;
 }
