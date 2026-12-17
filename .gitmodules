@@ -26,3 +26,6 @@
 [submodule "externals/CornsyrupLib"]
 	path = externals/CornsyrupLib
 	url = https://github.com/FernandoS27/CornsyrupLib.git
+[submodule "externals/FrostFaceLib"]
+	path = externals/FrostFaceLib
+	url = https://github.com/FernandoS27/FrostFaceLib.git
