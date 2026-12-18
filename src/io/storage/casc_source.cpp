@@ -4,11 +4,14 @@
 
 #include "io/progress.h"
 #include "storage_paths.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <optional>
 #include <set>
 #include <span>
@@ -25,21 +28,87 @@ namespace casc = whiteout::storages::casc;
 constexpr const char* kNoPrefix = "";
 constexpr std::array<const char* const, 1> kNoChain = {kNoPrefix};
 
-// Warcraft III's chain for the currently selected tier; one empty prefix for
-// every other product. The chains themselves live in storage_paths.h, which is
-// what everything else that has an opinion about them reads too.
-std::span<const char* const> Prefixes(const std::atomic<Wc3ArtTier>* artTier) {
-    if (!artTier)
-        return kNoChain;
-    return Wc3ModChain(artTier->load(std::memory_order_relaxed));
+// One `|`-separated cell of a `.build.info` line.
+std::string_view BuildInfoCell(std::string_view line, usize index) {
+    for (usize i = 0; i < index; ++i) {
+        const usize sep = line.find('|');
+        if (sep == std::string_view::npos)
+            return {};
+        line.remove_prefix(sep + 1);
+    }
+    line = line.substr(0, line.find('|'));
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n'))
+        line.remove_suffix(1);
+    return line;
 }
 
 } // namespace
 
-CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts)
+std::string CascSpeechLocale(const std::string& root, const std::string& product) {
+    std::ifstream in(FsPathFromUtf8(root) / ".build.info");
+    std::string header;
+    if (!in || !std::getline(in, header))
+        return {};
+    usize active = SIZE_MAX, tags = SIZE_MAX, productCol = SIZE_MAX;
+    for (usize i = 0;; ++i) {
+        const std::string_view cell = BuildInfoCell(header, i);
+        if (cell.empty())
+            break;
+        const std::string_view name = cell.substr(0, cell.find('!'));
+        if (name == "Active")
+            active = i;
+        else if (name == "Tags")
+            tags = i;
+        else if (name == "Product")
+            productCol = i;
+    }
+    if (tags == SIZE_MAX)
+        return {};
+    std::string found;
+    for (std::string line; std::getline(in, line);) {
+        if (active != SIZE_MAX && BuildInfoCell(line, active) != "1")
+            continue;
+        const bool named = !product.empty() && productCol != SIZE_MAX && BuildInfoCell(line, productCol) == product;
+        if (!found.empty() && !named)
+            continue;
+        const std::string_view cell = BuildInfoCell(line, tags);
+        const usize at = cell.find(" speech?");
+        if (at == std::string_view::npos)
+            continue;
+        const usize start = cell.find_last_of(' ', at - 1);
+        found = std::string(cell.substr(start == std::string_view::npos ? 0 : start + 1,
+                                        at - (start == std::string_view::npos ? 0 : start + 1)));
+        if (named)
+            break;
+    }
+    return found;
+}
+
+CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
+                       std::string_view speechLocale)
     : shared_(std::move(shared)), artTier_(opts.artTier), fileIds_(opts.fileIds),
       frameSuffixFallback_(opts.frameSuffixFallback),
-      assetPrefixFallback_(opts.assetPrefixFallback) {}
+      assetPrefixFallback_(opts.assetPrefixFallback) {
+    if (!artTier_)
+        return;
+    constexpr std::array<Wc3ArtTier, 3> kTiers = {Wc3ArtTier::Classic, Wc3ArtTier::Reforged,
+                                                  Wc3ArtTier::Definitive};
+    for (usize t = 0; t < kTiers.size(); ++t) {
+        chains_[t] = Wc3ModChain(kTiers[t], speechLocale);
+        for (const std::string& prefix : chains_[t])
+            chainPrefixes_[t].push_back(prefix.c_str());
+    }
+}
+
+// Warcraft III's chain for the currently selected tier; one empty prefix for
+// every other product. The chains themselves live in storage_paths.h, which is
+// what everything else that has an opinion about them reads too.
+std::span<const char* const> CascSource::Prefixes() const {
+    if (!artTier_)
+        return kNoChain;
+    const auto tier = static_cast<usize>(artTier_->load(std::memory_order_relaxed));
+    return chainPrefixes_[tier < chainPrefixes_.size() ? tier : 0];
+}
 
 std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceOptions& opts,
                                              std::string& error, ProgressMonitor* progress) {
@@ -62,7 +131,8 @@ std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceO
     }
     if (!shared)
         return nullptr;
-    auto source = std::unique_ptr<CascSource>(new CascSource(std::move(shared), opts));
+    const std::string locale = opts.artTier ? CascSpeechLocale(key.root, opts.productCode) : std::string();
+    auto source = std::unique_ptr<CascSource>(new CascSource(std::move(shared), opts, locale));
 
     // Built here, inside the bar, rather than on the first missed `assets/...`
     // read. It is a second full walk of the root manifest — three quarters of a
@@ -123,8 +193,7 @@ bool CascSource::Read(const std::string& path, SourceRead& out) const {
     // had missed first. The browser hands back exactly these paths, so that
     // was the cost of opening a model from it.
     const std::span<const char* const> prefixes =
-        artTier_ && HasWc3ModChain(norm) ? std::span<const char* const>(kNoChain)
-                                         : Prefixes(artTier_);
+        artTier_ && HasWc3ModChain(norm) ? std::span<const char* const>(kNoChain) : Prefixes();
 
     if (ReadStem(stem, ext, prefixes, out))
         return true;

@@ -79,6 +79,7 @@ struct DataCache {
     std::unordered_map<std::string, SndEntry> snd;
 
     std::unordered_map<std::string, std::string> assetMap;
+    std::vector<DialogueRow> dialogue;
 
     // AssetManager slots held by the eager event-data prefetch. Stays
     // refcounted for the lifetime of the cache so splat textures and
@@ -357,6 +358,14 @@ void LoadAssetSlk(IContentProvider& cp, DataCache& cache, const char* path) {
 
     const i32 cLabel = 0;
     const i32 cPath = 1;
+    // A dialogue table's face, by name (FACE_PLAYER_DESIGN.md §6.1).
+    const i32 cSet = t.FindColumn("FacialAnimationSetFilepath");
+    const i32 cGroup = t.FindColumn("FacialAnimationGroupLabel");
+    const i32 cLine = t.FindColumn("FacialAnimationLabel");
+    const auto cell = [&](usize r, i32 c) {
+        const std::string_view v = c >= 0 ? t.Cell(r, c) : std::string_view();
+        return v == "_" ? std::string() : std::string(v);
+    };
     for (usize r = 1; r < t.RowCount(); ++r) {
         std::string_view label = t.Cell(r, cLabel);
         std::string_view fp = t.Cell(r, cPath);
@@ -364,6 +373,11 @@ void LoadAssetSlk(IContentProvider& cp, DataCache& cache, const char* path) {
             continue;
 
         cache.assetMap.insert_or_assign(ToLower(label), std::string(fp));
+        if (cSet >= 0) {
+            DialogueRow row{std::string(label), std::string(fp), cell(r, cSet), cell(r, cGroup), cell(r, cLine)};
+            if (!row.set.empty() && !row.line.empty())
+                cache.dialogue.push_back(std::move(row));
+        }
     }
 }
 
@@ -472,6 +486,8 @@ void LoadEventDataFiles(IContentProvider* cp, bool force) {
         for (auto& rows : c.rows)
             rows.clear();
     }
+    // A list, not a map: a load that runs again would repeat it.
+    c.dialogue.clear();
     LoadSpawnData(*cp, c);
     LoadSplatData(*cp, c);
     LoadUberSplatData(*cp, c);
@@ -486,6 +502,12 @@ std::vector<EventRow> ListEventRows(EventTable table) {
     auto& c = Cache();
     std::lock_guard<std::mutex> lk(c.mu);
     return Rows(c, table);
+}
+
+std::vector<DialogueRow> ListDialogueRows() {
+    auto& c = Cache();
+    std::lock_guard<std::mutex> lk(c.mu);
+    return c.dialogue;
 }
 
 u64 EventDataRevision() {

@@ -1,9 +1,11 @@
 #pragma once
 
 // ============================================================================
-// The FaceFX actor a model names, against the model as it is edited
-// (FACEFX_WRITER_DESIGN.md §5): whether the actor still fits, and the actor
-// regenerated to fit.
+// The model side of the FaceFX actor a model names, as it is edited
+// (FACEFX_WRITER_DESIGN.md §5, §8): the model as the game binds the actor's
+// bones to it, and the model the actor was last fitted to. Reading the actor,
+// planning the fit and writing it back go through FrostFace
+// (`face/face_fit.h`), which the host links.
 //
 // A re-parented node, or a bind that moved, can only be carried with the rig
 // the actor was fitted to, so that rig is remembered here by the actor's path:
@@ -21,15 +23,12 @@
 // ============================================================================
 
 #include "edit/node_edits.h"
-#include "io/facefx_archive.h"
-#include "io/facefx_fit.h"
+#include "face/bind_model.h"
 
 #include <functional>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -40,7 +39,7 @@ class EditSession;
 /// above it, at the bind frame `BPOS` will hold (the identity at its pivot
 /// without one), and at the frame its own actor was fitted at where the tree
 /// remembers one.
-io::FaceFxRig FaceFxRigOf(const EditSession& session);
+face::BindModel FaceFxRigOf(const EditSession& session);
 
 /// Gives @p tree the FaceFX fit row, every node's value its bind frame: what
 /// entering Edit Mode says of the actor the model has.
@@ -62,22 +61,16 @@ void NoteFaceFxRig(EditSession& session);
 void NoteFaceFxRig(EditSession& session, std::string_view path);
 /// The rig the actor at @p path was last fitted to here; null when none is
 /// known.
-const io::FaceFxRig* FittedFaceFxRig(EditSession& session, std::string_view path);
+const face::BindModel* FittedFaceFxRig(EditSession& session, std::string_view path);
 
-/// What fitting the actor at @p path, whose bones are @p bones, to the model
-/// takes. Bones re-bound in Nodes are carried for the model's @p own actor
-/// only; for any other they are counted (`FaceFxBoneFit::turnsWithBone`).
-io::FaceFxFit CheckFaceFxActor(EditSession& session, std::string_view path, std::span<const std::string> bones,
-                               bool own = false);
-
-/// The actor at @p path fitted to the model, as a file, and what the fit did.
-struct FaceFxRegenerated {
-    std::vector<u8> bytes;
-    io::FaceFxFit fit;
+/// What a fit of the actor at @p path plans from: the model it was last
+/// fitted to here, and the model as it stands. An actor nothing was fitted to
+/// here has the model as it stands for both, and is checked by name alone.
+struct FaceFxFitModels {
+    face::BindModel before;
+    face::BindModel after;
 };
-/// Nothing when @p archive's bones are not those the fit was planned for.
-std::optional<FaceFxRegenerated> RegenerateFaceFxActor(EditSession& session, std::string_view path,
-                                                       io::FaceFxArchive archive, bool own = false);
+FaceFxFitModels FaceFxFitModelsOf(EditSession& session, std::string_view path);
 
 /// What Align to Actor did, or why it would not.
 struct FaceFxAlignment {
@@ -87,14 +80,15 @@ struct FaceFxAlignment {
     const char* refused = nullptr;
 };
 
-/// Each model bone @p archive binds oriented as the actor rests on it (P11,
-/// EDIT_MODE_BIND_ORIENTATION_DESIGN.md §5): its bind turn the actor's rest
-/// turn composed with its parent's, parents first, the turn alone. A bone the
-/// game aims keeps its frame (`wem::IsWarcraftLookAtBoneName`), and a turn the
-/// profile refuses (the user's Q4) refuses the whole. One rest edit, applied;
-/// without @p apply, nothing is written and @p report says what would be.
-NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& archive, FaceFxAlignment* report,
-                                bool apply = true);
+/// Each model bone an actor binds oriented as the actor rests on it (P11,
+/// EDIT_MODE_BIND_ORIENTATION_DESIGN.md §5), @p rests being the actor's bones
+/// at rest (`face::RestsOf`): its bind turn the rest's turn composed with its
+/// parent's, parents first, the turn alone. A bone the game aims keeps its
+/// frame (`wem::IsWarcraftLookAtBoneName`), and a turn the profile refuses
+/// (the user's Q4) refuses the whole. One rest edit, applied; without
+/// @p apply, nothing is written and @p report says what would be.
+NodeRestEdit AlignToFaceFxActor(EditSession& session, std::span<const face::BoneRest> rests,
+                                FaceFxAlignment* report, bool apply = true);
 
 /// Where a regenerated actor for the model named @p modelStem goes, as the
 /// model stores it: `<stem>.facefx` beside the model, the file @p current
@@ -102,5 +96,9 @@ NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& a
 /// says no file holds. Never a game path, so no other model's actor changes.
 std::string RegeneratedActorPath(std::string_view modelStem, std::string_view current,
                                  const std::function<bool(const std::string&)>& taken);
+
+/// What a model stores for the actor file picked at @p picked: its `.facefx`
+/// name, as shipped models do, which the game also opens as `.facefx_ingame`.
+std::string StoredFaceFxPath(std::string_view picked);
 
 } // namespace whiteout::flakes::edit

@@ -835,6 +835,9 @@ void Actor::EvaluateAndApply(const ActorEvalContext& ctx) {
     req.cameraPos = ctx.camPos;
     req.view = ctx.view;
     FrameState fs = animation.Source()->Evaluate(req);
+    if (facePose && render.skeleton)
+        ApplyFacePose(*facePose, render.skeleton->nodeParents, render.skeleton->nodeBinds,
+                      render.skeleton->nodePivots, fs.boneWorldMatrices, faceScratch);
     ApplyFrameState(fs, localTime, ctx);
 }
 

@@ -109,7 +109,9 @@ struct WemExportOptions {
     /// Optimize the document once it is converted (`wem::OptimizeDocument`,
     /// EDIT_MODE_OPTIMIZE_DESIGN.md). Set by the two conversions whose document
     /// is the result -- entering Edit Mode, File ▸ Export ▸ WEM -- and by
-    /// nothing that goes through WEM on its way to another format.
+    /// nothing that goes through WEM on its way to another format. Reading
+    /// the FaceFX actor a model names is the host's (`boundBones`, which the
+    /// viewer answers through FrostFace); unset, such a model keeps every node.
     std::optional<wem::OptimizeOptions> optimize;
 
     /// Warcraft III only: the art tier the model is read from, which names its

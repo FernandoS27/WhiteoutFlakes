@@ -13,6 +13,10 @@
 #include "storage_explorer.h"
 #include "storage_explorer_ini.h"
 
+#if WDX_HAVE_FACE
+#include "face/face_fit.h"
+#endif
+
 namespace whiteout::flakes {
 
 namespace {
@@ -48,6 +52,17 @@ const char* TitleKeyOf(PickKind kind, bool many) {
     return many ? "storage.picker.textures" : "storage.picker.texture";
 }
 
+/// The actor preview reads through FrostFace, where the viewer links it.
+void ReadActorsWithFrostFace(tools::StorageExplorer& explorer) {
+#if WDX_HAVE_FACE
+    explorer.SetActorReader([](std::span<const std::uint8_t> bytes, const std::string& path) {
+        return face::ActorBones(bytes, path);
+    });
+#else
+    (void)explorer;
+#endif
+}
+
 } // namespace
 
 StorageExplorerHost::StorageExplorerHost(renderer::RenderService& service, io::LoadTaskRunner& tasks,
@@ -62,6 +77,7 @@ void StorageExplorerHost::SetOpen(bool on) {
         return;
     if (!explorer_) {
         explorer_ = std::make_unique<tools::StorageExplorer>(service_);
+        ReadActorsWithFrostFace(*explorer_);
         // Its opens go on the viewer's task thread, behind the viewer's modal. A
         // StarCraft II switch walks three quarters of a million manifest entries.
         explorer_->SetTaskRunner(&tasks_);
@@ -113,6 +129,7 @@ void StorageExplorerHost::Shutdown() {
 
 void StorageExplorerHost::MakePicker() {
     picker_ = std::make_unique<tools::StorageExplorer>(service_);
+    ReadActorsWithFrostFace(*picker_);
     picker_->SetTaskRunner(&tasks_);
     picker_->SetOnActivate([this](const tools::ActivatedFile& file) { RoutePick(file); });
     picker_->SetOnActivateMany([this](const std::vector<tools::ActivatedFile>& files) { RoutePickMany(files); });

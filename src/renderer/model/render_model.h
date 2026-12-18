@@ -602,6 +602,10 @@ struct RenderModel {
     std::vector<u32> billboardFlags;
     std::vector<Vector3f> nodePivots;
     std::vector<i32> nodeParents;
+    // What the actor was built from, for a host's face: names, parents,
+    // pivots, `.mdx` bind frames and the face rig. A template's actors share
+    // the template's own.
+    std::shared_ptr<const SkeletonData> skeleton;
 
     std::vector<PE2State> pe2State;
     /// Per SC2 `PAR_`, index-parallel with the actor's registered emitters.

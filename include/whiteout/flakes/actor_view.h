@@ -8,6 +8,7 @@
 #include "model_data.h"
 #include "types.h"
 
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -15,6 +16,8 @@ namespace whiteout::flakes {
 namespace detail {
 class RendererImpl;
 }
+
+struct FacePose;
 
 /// @brief Opaque handle identifying one actor in the scene.
 using ActorHandle = u32;
@@ -143,6 +146,33 @@ public:
 
     /// @brief How many plays are live, blend-outs included.
     i32 PlayCount() const;
+
+    /// @brief Change a live play's weight, speed and loop in place, as a
+    ///        face's layer does each tick. False when the play is gone.
+    /// @bind skip
+    bool RetunePlay(u32 playHandle, f32 weight, f32 speed, bool loop);
+    /// @}
+
+    /// @name Face
+    ///
+    /// A host that plays a face (FACE_PLAYER_DESIGN.md) finds the nodes its
+    /// rig binds and hands the renderer their transforms each frame. The
+    /// renderer writes them into the sampled pose before the pose stages.
+    /// @{
+
+    /// @brief The face rig the model names itself, as stored (a `.mdx`'s
+    ///        `FAFX` entry); empty for none.
+    /// @bind skip
+    std::string FaceRigPath() const;
+    /// @brief The first node named @p name, exactly, or -1.
+    /// @bind skip
+    i32 FindNode(std::string_view name) const;
+    /// @brief Write @p pose into the actor's bones from the next frame on,
+    ///        until it is replaced or cleared.
+    /// @bind skip
+    void SetFacePose(const FacePose& pose);
+    /// @bind skip
+    void ClearFacePose();
     /// @}
 
     /// @brief Evaluate the animation at the actor's current cursor and

@@ -98,6 +98,21 @@ struct EventRow {
 ///        rows and a mod's are listed with no list of ours to keep up.
 std::vector<EventRow> ListEventRows(EventTable table);
 
+/// @brief A Warcraft III dialogue row (`UI\SoundInfo\Dialogue*Base.slk`): a
+///        voice line and the face it plays (FACE_PLAYER_DESIGN.md §6.1).
+struct DialogueRow {
+    std::string label; ///< `DialogueLabel`.
+    std::string voice; ///< `Filepath`, as `SND` sounds name a file.
+    std::string set;   ///< `FacialAnimationSetFilepath`: `X.SD.animset`, whose last
+                       ///< extension the game replaces.
+    std::string group; ///< `FacialAnimationGroupLabel`.
+    std::string line;  ///< `FacialAnimationLabel`.
+};
+
+/// @brief Every dialogue row that names a face, in the tables' order, from the
+///        active mode's tables.
+std::vector<DialogueRow> ListDialogueRows();
+
 /// @brief Moves whenever the tables `ListEventRows` reads may have: a parse,
 ///        or a change of render mode. A host's cached list is stale once it does.
 u64 EventDataRevision();

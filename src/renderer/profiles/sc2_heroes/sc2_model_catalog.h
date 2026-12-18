@@ -104,7 +104,16 @@ public:
     /// arrives as a full storage path, and this is the form both reduce to.
     /// Plus one entry per unambiguous basename, for a flat extraction with no
     /// mod path to key on.
-    using Index = std::unordered_map<std::string, std::vector<std::string>>;
+    ///
+    /// `facial` is the same models' `FacialController`, the `.fxa` their face
+    /// plays (FACE_PLAYER_DESIGN.md §6.2), keyed alike.
+    struct Index {
+        std::unordered_map<std::string, std::vector<std::string>> anims;
+        std::unordered_map<std::string, std::string> facial;
+        bool empty() const noexcept {
+            return anims.empty() && facial.empty();
+        }
+    };
 
     /// @brief Prewarm split for a task thread, so the read never writes the
     ///        index a spawn on the host thread is reading.
@@ -147,6 +156,11 @@ public:
     /// at all until the index is built, since this one never builds it.
     const std::vector<std::string>& AnimationsFor(const ContentRef& modelRef) const;
 
+    /// @brief The `.fxa` the catalog names as @p modelRef's `FacialController`,
+    ///        storage-relative as @ref AnimationsFor's; empty for none. Builds
+    ///        the index if it has not been, like Apply.
+    std::string FacialControllerFor(const ContentRef& modelRef);
+
     /// @brief The sounds and lights a model's events name (sc2_event_data.h),
     ///        read with the index: built here if it has not been, like Apply.
     ///        Null where the install has no GameData.
@@ -161,7 +175,7 @@ public:
 
     /// How many models the index names, for a host reporting what it read.
     usize ModelCount() const noexcept {
-        return byModel_.size();
+        return byModel_.anims.size();
     }
 
     void Clear();

@@ -15,7 +15,6 @@
 #include "edit/sc2_events.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
-#include "io/facefx_actor.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
 #include "io/progress.h"

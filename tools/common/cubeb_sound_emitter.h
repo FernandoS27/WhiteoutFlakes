@@ -17,7 +17,9 @@
 #include "whiteout/flakes/types.h"
 
 #include <atomic>
+#include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 // cubeb's context / stream handles are opaque — forward-declare so this
@@ -48,6 +50,13 @@ public:
     f32 GetVolume() const override;
 
     void SetListener(const Vector3f& pos, const Vector3f& forward, const Vector3f& up) override;
+
+    // A voice line: mixed flat, without the SND voices' cap, and timed by what
+    // the device has played (FACE_PLAYER_DESIGN.md §5.1).
+    std::unique_ptr<IVoice> OpenVoice(std::span<const u8> bytes) override;
+
+    // What a voice line's handle shares with the mixer; it outlives the emitter.
+    struct Lines;
 
     // Mixes active voices into `out` (interleaved stereo f32, `frames`
     // frames). Public only so the file-local cubeb data callback can reach
@@ -103,6 +112,8 @@ private:
     bool haveListener_ = false;
 
     std::atomic<f32> volume_{1.0f};
+
+    std::shared_ptr<Lines> lines_;
 };
 
 } // namespace whiteout::flakes

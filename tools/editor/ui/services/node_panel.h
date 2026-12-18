@@ -35,8 +35,7 @@
 
 #include "edit/bone_display.h"
 #include "edit/node_edits.h"
-#include "io/facefx_archive.h"
-#include "io/facefx_fit.h"
+#include "face/face_fit.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/pose_stage.h>
@@ -298,24 +297,23 @@ private:
     struct Sc2Lists;
     std::shared_ptr<Sc2Lists> sc2Lists_;
 
-    /// The FaceFX actor at a node's path, read through the document's own
-    /// provider as the game opens it (`io::FaceFxActorPaths`), and how it fits
-    /// the model.
+    /// The FaceFX actor at a node's path, read through FrostFace from the
+    /// document's own provider as the game opens it
+    /// (`face::Warcraft3RigCandidates`), and how it fits the model.
     struct FaceActor {
         std::string path;
         const void* provider = nullptr;
         u32 serial = 0;
         bool read = false;
         std::string opened; ///< The file that opened; empty when none did.
-        /// Its bones as the actor spells them; nothing where the file is not
-        /// an actor, as the game takes nothing from it.
-        std::optional<std::vector<std::string>> bones;
-        std::string name;
-        /// The whole file, where it reads; why not in `archiveError`.
-        std::optional<io::FaceFxArchive> archive;
-        std::string archiveError;
+        /// The rig read from it; null where the file is not an actor
+        /// FrostFace reads, as the game takes nothing from it.
+        std::shared_ptr<const face::FaceRigFile> rig;
+        std::string error; ///< Why FrostFace refused the file that opened.
+        face::RigSummary summary;
+        std::vector<face::BoneRest> rests;
         /// Against the edited model, re-planned when the session moves.
-        io::FaceFxFit fit;
+        face::RigFit fit;
         /// The file this model's Regenerate writes (`edit::IsOwnFaceFxActor`):
         /// the one a re-bind in Nodes is carried for (the user's Q3).
         bool own = false;

@@ -122,6 +122,29 @@ std::span<const char* const> Wc3ModChain(Wc3ArtTier tier) {
     }
 }
 
+std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale) {
+    const std::span<const char* const> chain = Wc3ModChain(tier);
+    std::vector<std::string> out;
+    out.reserve(chain.size() + 3);
+    for (const char* prefix : chain)
+        if (*prefix)
+            out.emplace_back(prefix);
+    if (!locale.empty()) {
+        std::string overlay = "_locales\\";
+        for (char c : locale)
+            overlay += Lower(c);
+        overlay += ".w3mod:";
+        // `_deprecated` carries no locale overlay.
+        for (const char* prefix : chain) {
+            const std::string_view p = prefix;
+            if (p == kSd || p == kHd || p == kDe)
+                out.push_back(std::string(p) + overlay);
+        }
+    }
+    out.emplace_back(kBare);
+    return out;
+}
+
 bool HasWc3ModChain(std::string_view stored) {
     if (stored.size() <= kWc3Root.size())
         return false;

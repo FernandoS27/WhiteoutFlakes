@@ -456,6 +456,10 @@ void ViewerApp::Tick(f32 dt) {
     // them off for the tick that would fire them.
     ApplyViewport();
 
+    // The face's pose and layers, for the tick that evaluates them. Real time:
+    // its clock follows the voice.
+    if (FacePreview* face = impl_->features.Face())
+        face->Tick(dt);
     UpdateEngine();
 
     impl_->playback.AdvanceEffectReframe();

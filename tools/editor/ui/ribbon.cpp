@@ -26,8 +26,10 @@
 #include "progress_dialog.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "string_util.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
+#include "ui/file_dialogs.h"
 #include "ui/hotkeys.h"
 #include "ui/menu_bar.h"
 #include "ui/open_dialog.h"
@@ -47,6 +49,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <array>
@@ -242,6 +245,7 @@ void Ribbon::Build(UiFrame& frame) {
         } else {
             BuildPlaybackGroup();
             BuildSceneGroup();
+            BuildFaceGroup();
             frame.Module(workspace).Ribbon(frame);
         }
         BuildToolsGroup();
@@ -645,6 +649,141 @@ void Ribbon::BuildSceneRows() {
         ImGui::EndCombo();
     }
     ui::EndRibbonRows();
+}
+
+// The focus actor's face, where its model names one: a line made for it,
+// played with its voice (FACE_PLAYER_DESIGN.md §8).
+void Ribbon::BuildFaceGroup() {
+    FacePreview* face = ctx_.app.Features().Face();
+    if (!face)
+        return;
+    const FacePreview::Status status = face->Current();
+    // A model with bones and no face of its own may still take a WFD's.
+    if (status.stage == FacePreview::Stage::None && !face->CanOpenWfd())
+        return;
+    ui::RibbonGroup(i18n::tr("ribbon.group.face"), ui::Icon::Person, [&] {
+        const auto openWfd = [&](f32 width) {
+            if (ui::RibbonSmallButton("##face.wfd", ui::Icon::Open, i18n::tr("face.open_wfd"), true, false, width)) {
+                const std::filesystem::path folder = ctx_.app.Documents().ActiveState().modelPath.parent_path();
+                if (const auto path = PickWfdFile(folder))
+                    face->OpenWfd(*path);
+            }
+            Tip("face.open_wfd.tip");
+        };
+        if (status.stage == FacePreview::Stage::None) {
+            const bool failed = !face->LastError().empty();
+            ui::BeginRibbonRows(failed ? 2 : 1, 0.0f);
+            openWfd(0.0f);
+            if (failed) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", i18n::tr("face.error"));
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", face->LastError().c_str());
+            }
+            ui::EndRibbonRows();
+            return;
+        }
+        const std::vector<std::string>& labels = face->LineLabels();
+        const bool playing = face->Playing();
+        const bool canPlay = status.stage == FacePreview::Stage::Ready && !labels.empty();
+        if (ui::RibbonButton("##face.play", playing ? ui::Icon::Stop : ui::Icon::Play,
+                             i18n::tr(playing ? "face.stop" : "face.play"), playing || canPlay)) {
+            if (playing)
+                face->Stop();
+            else
+                face->Play();
+        }
+        Tip(playing ? "face.stop.tip" : "face.play.tip");
+
+        static constexpr std::array<const char*, 1> kRowKeys = {"face.line"};
+        ui::BeginRibbonRows(2, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+        ui::RibbonRow(i18n::tr("face.line"));
+        ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
+        const i32 sel = std::clamp(face->Selected(), 0, (std::max)(static_cast<i32>(labels.size()) - 1, 0));
+        ImGui::BeginDisabled(labels.empty());
+        if (ImGui::BeginCombo("##face.line", labels.empty() ? "" : labels[static_cast<usize>(sel)].c_str())) {
+            if (ImGui::IsWindowAppearing()) {
+                faceFilter_.clear();
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##face.search", i18n::tr("face.search"), &faceFilter_);
+            const std::string needle = tools::ToLowerAscii(faceFilter_);
+            std::vector<i32> shown;
+            for (i32 i = 0; i < static_cast<i32>(labels.size()); ++i)
+                if (needle.empty() || tools::ToLowerAscii(labels[static_cast<usize>(i)]).find(needle) != std::string::npos)
+                    shown.push_back(i);
+            // Under the search, so it stays put while the list scrolls.
+            const f32 rows = static_cast<f32>(std::clamp(static_cast<i32>(shown.size()), 1, 16));
+            if (ImGui::BeginChild("##face.lines", ImVec2(0.0f, rows * ImGui::GetTextLineHeightWithSpacing()))) {
+                ImGuiListClipper clipper;
+                clipper.Begin(static_cast<i32>(shown.size()));
+                while (clipper.Step())
+                    for (i32 row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+                        const i32 line = shown[static_cast<usize>(row)];
+                        ImGui::PushID(line);
+                        if (ImGui::Selectable(labels[static_cast<usize>(line)].c_str(), line == sel)) {
+                            face->Select(line);
+                            // One playing gives way to the one picked.
+                            if (playing)
+                                face->Play();
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::PopID();
+                    }
+            }
+            ImGui::EndChild();
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+
+        // What the face is doing, or why it cannot; the long reason on hover.
+        std::string note;
+        std::string why;
+        if (!face->LastError().empty()) {
+            note = i18n::tr("face.error");
+            why = face->LastError();
+        } else if (status.stage == FacePreview::Stage::Failed) {
+            note = i18n::tr("face.failed");
+            why = status.detail;
+        } else if (status.stage == FacePreview::Stage::Indexing || status.indexing) {
+            note = status.fractionKnown
+                       ? i18n::Formatted("face.indexing.percent", static_cast<i32>(status.fraction * 100.0f))
+                       : std::string(i18n::tr("face.indexing"));
+        } else if (labels.empty()) {
+            note = i18n::tr("face.no_lines");
+        } else if (!status.detail.empty()) {
+            note = i18n::tr("face.bones_missing");
+            why = status.detail;
+        } else {
+            // The rig's file name; storage paths may use either slash.
+            const usize slash = status.rig.find_last_of("/\\");
+            note = slash == std::string::npos ? status.rig : status.rig.substr(slash + 1);
+        }
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", note.c_str());
+        if (!why.empty() && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", why.c_str());
+        ui::EndRibbonRows();
+
+        static constexpr std::array<const char*, 3> kSmallKeys = {"face.mute", "face.sync.authored",
+                                                                  "face.open_wfd"};
+        const f32 w = ColumnWidth(kSmallKeys.data(), static_cast<i32>(kSmallKeys.size()));
+        ui::BeginRibbonRows(3, 0.0f);
+        const bool muted = face->Muted();
+        if (ui::RibbonSmallButton("##face.mute", ui::Icon::Voice, i18n::tr("face.mute"), true, muted, w))
+            face->SetMuted(!muted);
+        Tip("face.mute.tip");
+        if (face->HasAuthoredSync()) {
+            const bool authored = face->AuthoredSync();
+            if (ui::RibbonSmallButton("##face.sync", ui::Icon::Tracks, i18n::tr("face.sync.authored"), true,
+                                      authored, w))
+                face->SetAuthoredSync(!authored);
+            Tip("face.sync.authored.tip");
+        }
+        openWfd(w);
+        ui::EndRibbonRows();
+    });
 }
 
 void Ribbon::BuildToolsGroup() {

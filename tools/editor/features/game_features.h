@@ -12,6 +12,7 @@
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/d4_wardrobe.h"
+#include "features/face_preview.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
 
@@ -53,6 +54,10 @@ public:
     D4Wardrobe* D4Outfit() const {
         return d4Outfit_.get();
     }
+    /// Warcraft III's and StarCraft II's faces; null without FrostFace.
+    FacePreview* Face() const {
+        return face_.get();
+    }
 
 private:
     std::unique_ptr<WowAppearance> wow_;
@@ -61,6 +66,8 @@ private:
     std::unique_ptr<D2rParts> d2r_;
     std::unique_ptr<D4Actor> d4_;
     std::unique_ptr<D4Wardrobe> d4Outfit_;
+    // After sc2_, which it asks for a model's face rig.
+    std::unique_ptr<FacePreview> face_;
 };
 
 } // namespace whiteout::flakes

@@ -1598,7 +1598,10 @@ SkeletonData M3ModelAdapter::GetSkeleton() {
 
     sk.nodeParents.resize(bones.size());
     sk.billboardFlags.assign(bones.size(), 0u);
+    sk.nodeNames.resize(bones.size());
     for (std::size_t i = 0; i < bones.size(); ++i) {
+        // Without the terminator a shipped name carries, as a face rig names it.
+        sk.nodeNames[i] = bones[i].name.substr(0, bones[i].name.find('\0'));
         const ::whiteout::u16 p = bones[i].parentIndex;
         // 0xFFFF is the documented root marker; anything else out of range is a
         // damaged chunk and is treated as a root rather than followed.

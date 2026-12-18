@@ -26,7 +26,6 @@
 #include "edit/sc2_effect_fields.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
-#include "io/facefx_actor.h"
 #include "ui/file_dialogs.h"
 #include "ui/force_channels.h"
 #include "ui/form_kit.h"
@@ -925,16 +924,6 @@ void NodeInspector::Fields::TrackButton(const char* key, f32* scaled) {
 // Browsing for a PopcornFX effect, a PREM's model, or a FaceFX actor
 // ============================================================================
 
-namespace {
-
-/// What a model stores for the actor file picked at @p path: the `.facefx`
-/// name, which the game finds either of an actor's two files by.
-std::string StoredActorPath(const std::string& path) {
-    return io::FaceFxActorPaths(path).front();
-}
-
-} // namespace
-
 std::filesystem::path NodeInspector::DiskFolder() const {
     const std::filesystem::path& model = ctx_.app.Documents().ActiveState().modelPath;
     // A model read out of storage names an archive path, not a file on disk.
@@ -961,7 +950,7 @@ void NodeInspector::PickFromDisk(u32 node, Browse kind) {
         pickNotice_ = "tex.pick.outside_folder";
         return;
     }
-    picked_ = kind == Browse::FaceFx ? StoredActorPath(*relative) : *relative;
+    picked_ = kind == Browse::FaceFx ? edit::StoredFaceFxPath(*relative) : *relative;
     pickArrived_ = true;
 }
 
@@ -976,7 +965,7 @@ void NodeInspector::PickFromStorage(u32 node, Browse kind) {
                                            : "edit.field.effect.pick_storage";
     ctx_.app.Explorer().BeginPick(
         [this, kind](const std::string& path) {
-            picked_ = kind == Browse::FaceFx ? StoredActorPath(path) : path;
+            picked_ = kind == Browse::FaceFx ? edit::StoredFaceFxPath(path) : path;
             pickNotice_ = nullptr;
             pickArrived_ = true;
         },

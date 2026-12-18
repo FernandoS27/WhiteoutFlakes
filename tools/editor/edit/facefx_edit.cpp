@@ -1,7 +1,6 @@
 #include "edit/facefx_edit.h"
 
 #include "edit/edit_session.h"
-#include "io/facefx_actor.h"
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/optimize.h>
@@ -18,7 +17,7 @@ namespace wem = ::whiteout::models::wem;
 
 /// The rigs actors were fitted to, by actor path as `ActorKey` spells it.
 struct FaceFxRigs {
-    std::unordered_map<std::string, io::FaceFxRig> byActor;
+    std::unordered_map<std::string, face::BindModel> byActor;
 };
 
 /// A path as the game finds a file by it: case and slashes aside.
@@ -29,10 +28,14 @@ std::string ActorKey(std::string_view path) {
     return key;
 }
 
+bool EndsWithNoCase(std::string_view text, std::string_view tail) {
+    return text.size() >= tail.size() && ActorKey(text.substr(text.size() - tail.size())) == tail;
+}
+
 } // namespace
 
-io::FaceFxRig FaceFxRigOf(const EditSession& session) {
-    io::FaceFxRig rig;
+face::BindModel FaceFxRigOf(const EditSession& session) {
+    face::BindModel rig;
     const wem::NodeTree* tree = session.Nodes();
     if (!tree)
         return rig;
@@ -41,17 +44,17 @@ io::FaceFxRig FaceFxRigOf(const EditSession& session) {
     for (u32 i = 0; i < tree->poseSchema.size(); ++i)
         if (tree->poseSchema[i].name == kFaceFxFitRow)
             fit = i;
-    std::vector<u32> index(tree->size(), io::kFaceFxNoParent);
+    std::vector<u32> index(tree->size(), face::kNoNode);
     for (u32 n = 0; n < tree->size(); ++n) {
         const wem::Node& node = tree->nodes[n];
         if (session.PresenceOf(n) == wem::NodePresence::Absent || node.kind == wem::NodeKind::Camera ||
             node.kind == wem::NodeKind::Wc3FaceFx)
             continue;
-        io::FaceFxRigNode out;
+        face::BindNode out;
         out.name = node.name;
         // Parents precede children, so the nearest written one is indexed.
         for (u32 p = node.parent; p < tree->size(); p = tree->nodes[p].parent)
-            if (index[p] != io::kFaceFxNoParent) {
+            if (index[p] != face::kNoNode) {
                 out.parent = index[p];
                 break;
             }
@@ -65,7 +68,7 @@ io::FaceFxRig FaceFxRigOf(const EditSession& session) {
                 for (u32 r = 0; r < 3; ++r)
                     for (u32 c = 0; c < 3; ++c)
                         frame.data[r][c] = r == c ? 1.0f : 0.0f;
-            io::FaceFxBindFrame rows{};
+            face::BindFrame rows{};
             for (u32 r = 0; r < 3; ++r)
                 for (u32 c = 0; c < 3; ++c)
                     rows[r * 3 + c] = frame.data[r][c];
@@ -97,30 +100,18 @@ void NoteFaceFxRig(EditSession& session, std::string_view path) {
     session.State<FaceFxRigs>().byActor[ActorKey(path)] = FaceFxRigOf(session);
 }
 
-const io::FaceFxRig* FittedFaceFxRig(EditSession& session, std::string_view path) {
+const face::BindModel* FittedFaceFxRig(EditSession& session, std::string_view path) {
     const FaceFxRigs& rigs = session.State<FaceFxRigs>();
     const auto found = rigs.byActor.find(ActorKey(path));
     return found != rigs.byActor.end() ? &found->second : nullptr;
 }
 
-io::FaceFxFit CheckFaceFxActor(EditSession& session, std::string_view path, std::span<const std::string> bones,
-                               bool own) {
-    const io::FaceFxRig now = FaceFxRigOf(session);
-    const io::FaceFxRig* fitted = FittedFaceFxRig(session, path);
-    return io::PlanFaceFxFit(bones, fitted ? *fitted : now, now, own);
-}
-
-std::optional<FaceFxRegenerated> RegenerateFaceFxActor(EditSession& session, std::string_view path,
-                                                       io::FaceFxArchive archive, bool own) {
-    FaceFxRegenerated out;
-    std::vector<std::string> bones;
-    for (const io::FaceFxBone& bone : archive.bones)
-        bones.push_back(bone.name);
-    out.fit = CheckFaceFxActor(session, path, bones, own);
-    if (!io::ApplyFaceFxFit(archive, out.fit))
-        return std::nullopt;
-    out.bytes = io::WriteFaceFxArchive(archive);
-    return out;
+FaceFxFitModels FaceFxFitModelsOf(EditSession& session, std::string_view path) {
+    FaceFxFitModels models;
+    models.after = FaceFxRigOf(session);
+    const face::BindModel* fitted = FittedFaceFxRig(session, path);
+    models.before = fitted ? *fitted : models.after;
+    return models;
 }
 
 void SeedFaceFxFit(wem::NodeTree& tree) {
@@ -176,8 +167,8 @@ bool IsOwnFaceFxActor(std::string_view modelStem, std::string_view actorPath) {
     return std::all_of(tail.begin() + 1, tail.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
-NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& archive, FaceFxAlignment* report,
-                                bool apply) {
+NodeRestEdit AlignToFaceFxActor(EditSession& session, std::span<const face::BoneRest> rests,
+                                FaceFxAlignment* report, bool apply) {
     FaceFxAlignment said;
     wem::NodeTree* tree = session.Nodes();
     if (!tree || tree->rig != wem::RigConvention::PivotRelative) {
@@ -185,15 +176,14 @@ NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& a
             *report = said;
         return {};
     }
-    // Model nodes the actor binds, by the game's name rule, each with the rest
-    // the actor gives it in its model parent's frame.
-    const io::FaceFxRig rig = FaceFxRigOf(session);
-    std::vector<std::pair<u32, io::FaceFxBindFrame>> bound;
-    for (const io::FaceFxBone& bone : archive.bones) {
-        const std::string name = io::WarcraftFaceFxBoneName(bone.name);
+    // Model nodes the actor binds, each with the rest the actor gives it in its
+    // model parent's frame.
+    const face::BindModel rig = FaceFxRigOf(session);
+    std::vector<std::pair<u32, face::BindFrame>> bound;
+    for (const face::BoneRest& bone : rests) {
         for (u32 n = 0; n < tree->size(); ++n)
-            if (tree->nodes[n].name == name && !tree->nodes[n].removed) {
-                bound.emplace_back(n, io::FaceFxRestInModel(bone));
+            if (tree->nodes[n].name == bone.bone && !tree->nodes[n].removed) {
+                bound.emplace_back(n, bone.rest);
                 break;
             }
     }
@@ -236,7 +226,7 @@ NodeRestEdit AlignToFaceFxActor(EditSession& session, const io::FaceFxArchive& a
         Matrix44f local = Matrix44f::identity();
         for (u32 r = 0; r < 3; ++r)
             for (u32 c = 0; c < 3; ++c)
-                local.data[r][c] = static_cast<f32>(rest[r * 3 + c]);
+                local.data[r][c] = rest[r * 3 + c];
         // `Bind[X] = L . Bind[P]`, the turn alone.
         const Quaternion above = parent < tree->size() ? turnOf(tree->bindFrame(parent)) : Quaternion{0, 0, 0, 1};
         const Quaternion target = above * turnOf(local);
@@ -265,6 +255,13 @@ std::string RegeneratedActorPath(std::string_view modelStem, std::string_view cu
             break;
     }
     return candidate;
+}
+
+std::string StoredFaceFxPath(std::string_view picked) {
+    for (const std::string_view ext : {std::string_view(".facefx_ingame"), std::string_view(".facefx")})
+        if (EndsWithNoCase(picked, ext))
+            return std::string(picked.substr(0, picked.size() - ext.size())) + ".facefx";
+    return std::string(picked);
 }
 
 } // namespace whiteout::flakes::edit

@@ -6,7 +6,6 @@
 
 #include "io/load_task.h"
 
-#include "io/facefx_actor.h"
 #include "io/file_content_provider.h"
 #include "io/storage/storage_paths.h"
 #include "renderer/render_pipeline.h"
@@ -1684,12 +1683,12 @@ void StorageExplorer::BuildActorPreview() {
         actorOf_ = selectedPath_;
         actorBones_.clear();
         const std::optional<std::vector<std::uint8_t>> bytes =
-            provider_ ? provider_->ReadFile(selectedPath_) : std::nullopt;
-        const std::optional<io::FaceFxActor> actor = bytes ? io::ReadFaceFxActor(*bytes) : std::nullopt;
-        actorRead_ = actor.has_value();
-        if (actor)
-            for (const std::string& bone : actor->bones)
-                actorBones_.push_back(io::WarcraftFaceFxBoneName(bone));
+            provider_ && actorReader_ ? provider_->ReadFile(selectedPath_) : std::nullopt;
+        std::optional<std::vector<std::string>> bones =
+            bytes ? actorReader_(*bytes, selectedPath_) : std::nullopt;
+        actorRead_ = bones.has_value();
+        if (bones)
+            actorBones_ = std::move(*bones);
     }
     if (!actorRead_) {
         ImGui::TextDisabled("Not a FaceFX actor this can read.");

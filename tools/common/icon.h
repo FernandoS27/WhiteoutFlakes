@@ -264,6 +264,8 @@ enum class Icon {
     // The dope sheet's way back to the track bar, likewise.
     Switch, ///< Two arrows, one over the other, pointing opposite ways.
     PopOut, ///< A frame open at a corner, an arrow leaving through it: shown in a window of its own.
+    // The Face group's voice, likewise.
+    Voice, ///< A speaker, two waves leaving it.
 };
 
 } // namespace whiteout::flakes::ui

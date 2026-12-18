@@ -68,6 +68,22 @@ void DrawPopOut(ImDrawList* dl, Icon, ImVec2 centre, f32 size, ImU32 col) {
           col);
 }
 
+void DrawVoice(ImDrawList* dl, Icon, ImVec2 centre, f32 size, ImU32 col) {
+    // The box and its cone in two fills, since together they are not convex.
+    const f32 th = Stroke(size);
+    const f32 r = size * kUnit;
+    const f32 box = r * 0.32f;
+    const f32 neck = centre.x - r * 0.55f;
+    const f32 mouth = centre.x - r * 0.05f;
+    dl->AddRectFilled(ImVec2(centre.x - r, centre.y - box), ImVec2(neck, centre.y + box), col);
+    dl->AddQuadFilled(ImVec2(neck, centre.y - box), ImVec2(mouth, centre.y - r * 0.8f),
+                      ImVec2(mouth, centre.y + r * 0.8f), ImVec2(neck, centre.y + box), col);
+    for (const f32 reach : {0.5f, 0.95f}) {
+        dl->PathArcTo(ImVec2(mouth, centre.y), r * reach, -0.28f * kPi, 0.28f * kPi, 8);
+        dl->PathStroke(col, ImDrawFlags_None, th);
+    }
+}
+
 struct IconRow {
     Icon icon;
     /// The enumerator as written: the `icons` capture's caption.
@@ -300,9 +316,10 @@ constexpr IconRow kIcons[] = {
     {Icon::Orthographic, "Orthographic", DrawNavigation},
     {Icon::Switch, "Switch", DrawTimelineTransport},
     {Icon::PopOut, "PopOut", DrawPopOut},
+    {Icon::Voice, "Voice", DrawVoice},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::PopOut) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::Voice) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

@@ -153,6 +153,105 @@ void ComputeVoiceGains(const CubebSoundEmitter::Voice& v, const Vector3f& lpos,
     outR = g * std::sin(angle);
 }
 
+} // namespace
+
+// ---- Voice lines -----------------------------------------------------------
+// A line is decoded whole and mixed while started. Its position is what the
+// device has played of it: the frames mixed, less those still queued in the
+// device (frames the stream has written - cubeb_stream_get_position).
+
+struct VoiceLine {
+    std::vector<f32> samples; // interleaved stereo at the stream's rate
+    std::atomic<u64> cursor{0};
+    std::atomic<bool> paused{false};
+    std::atomic<bool> muted{false};
+    std::atomic<bool> stopped{false};
+};
+
+struct CubebSoundEmitter::Lines {
+    std::mutex mu; // guards live; taken by the audio callback
+    std::vector<std::shared_ptr<VoiceLine>> live;
+    std::atomic<u64> written{0};
+    u32 rate = 48000;
+    // Its own lock, never taken by the callback: cubeb may hold its own lock
+    // around the callback while get_position takes it.
+    std::mutex streamMu;
+    cubeb_stream* stream = nullptr;
+};
+
+namespace {
+
+class CubebVoice final : public IVoice {
+public:
+    CubebVoice(std::shared_ptr<CubebSoundEmitter::Lines> lines, std::shared_ptr<VoiceLine> line)
+        : lines_(std::move(lines)), line_(std::move(line)) {}
+    ~CubebVoice() override {
+        Stop();
+    }
+
+    void Start() override {
+        std::lock_guard<std::mutex> lk(lines_->mu);
+        line_->cursor.store(0, std::memory_order_relaxed);
+        line_->paused.store(false, std::memory_order_relaxed);
+        line_->stopped.store(false, std::memory_order_relaxed);
+        heard_ = 0.0;
+        started_ = true;
+        if (std::find(lines_->live.begin(), lines_->live.end(), line_) == lines_->live.end())
+            lines_->live.push_back(line_);
+    }
+    void Pause() override {
+        line_->paused.store(true, std::memory_order_relaxed);
+    }
+    void Resume() override {
+        line_->paused.store(false, std::memory_order_relaxed);
+    }
+    void Stop() override {
+        line_->stopped.store(true, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lk(lines_->mu);
+        std::erase(lines_->live, line_);
+    }
+    f64 Position() const override {
+        if (!started_)
+            return 0.0;
+        const i64 cursor = static_cast<i64>(line_->cursor.load(std::memory_order_relaxed));
+        i64 queued = 0;
+        {
+            std::lock_guard<std::mutex> lk(lines_->streamMu);
+            u64 played = 0;
+            if (lines_->stream && cubeb_stream_get_position(lines_->stream, &played) == CUBEB_OK)
+                queued = (std::max)(static_cast<i64>(lines_->written.load(std::memory_order_relaxed)) -
+                                        static_cast<i64>(played),
+                                    i64{0});
+        }
+        const f64 heard = static_cast<f64>((std::max)(cursor - queued, i64{0})) / lines_->rate;
+        heard_ = (std::max)(heard_, (std::min)(heard, Length()));
+        return heard_;
+    }
+    f64 Length() const override {
+        return static_cast<f64>(line_->samples.size() / 2) / lines_->rate;
+    }
+    bool Ended() const override {
+        if (line_->stopped.load(std::memory_order_relaxed))
+            return true;
+        {
+            // The emitter is gone: nothing will play the rest.
+            std::lock_guard<std::mutex> lk(lines_->streamMu);
+            if (!lines_->stream)
+                return true;
+        }
+        return started_ && Position() >= Length();
+    }
+    void SetMuted(bool muted) override {
+        line_->muted.store(muted, std::memory_order_relaxed);
+    }
+
+private:
+    std::shared_ptr<CubebSoundEmitter::Lines> lines_;
+    std::shared_ptr<VoiceLine> line_;
+    bool started_ = false;
+    mutable f64 heard_ = 0.0;
+};
+
 // ---- cubeb callbacks -------------------------------------------------------
 long DataCb(cubeb_stream* /*stream*/, void* user, const void* /*input*/, void* output,
             long nframes) {
@@ -170,6 +269,8 @@ void StateCb(cubeb_stream* /*stream*/, void* /*user*/, cubeb_state /*state*/) {
 } // namespace
 
 CubebSoundEmitter::CubebSoundEmitter(IContentProvider* content) : content_(content) {
+    // Before the stream: its callback mixes the lines from the first buffer.
+    lines_ = std::make_shared<Lines>();
     if (cubeb_init(&ctx_, "WhiteoutFlakes", nullptr) != CUBEB_OK || !ctx_) {
         std::fprintf(stderr, "[cubeb] cubeb_init failed — audio disabled\n");
         ctx_ = nullptr;
@@ -203,9 +304,19 @@ CubebSoundEmitter::CubebSoundEmitter(IContentProvider* content) : content_(conte
 
     if (cubeb_stream_start(stream_) != CUBEB_OK)
         std::fprintf(stderr, "[cubeb] cubeb_stream_start failed\n");
+
+    lines_->rate = streamRate_;
+    std::lock_guard<std::mutex> lk(lines_->streamMu);
+    lines_->stream = stream_;
 }
 
 CubebSoundEmitter::~CubebSoundEmitter() {
+    if (lines_) {
+        // Before the stream goes: a handle that outlives the emitter asks it
+        // nothing more.
+        std::lock_guard<std::mutex> lk(lines_->streamMu);
+        lines_->stream = nullptr;
+    }
     if (stream_) {
         cubeb_stream_stop(stream_);
         cubeb_stream_destroy(stream_);
@@ -287,6 +398,24 @@ void CubebSoundEmitter::MixVoices(f32* out, i64 frames) {
             voices_.end());
     }
 
+    if (lines_) {
+        std::lock_guard<std::mutex> lk(lines_->mu);
+        for (const auto& line : lines_->live) {
+            if (line->paused.load(std::memory_order_relaxed))
+                continue;
+            const u64 total = line->samples.size() / 2;
+            const u64 cursor = line->cursor.load(std::memory_order_relaxed);
+            const u64 n = std::min<u64>(total - (std::min)(cursor, total), static_cast<u64>(frames));
+            if (!line->muted.load(std::memory_order_relaxed)) {
+                const f32* src = line->samples.data() + cursor * 2;
+                for (u64 i = 0; i < n * 2; ++i)
+                    out[i] += src[i] * kBaseGain;
+            }
+            line->cursor.store(cursor + n, std::memory_order_relaxed);
+        }
+        lines_->written.fetch_add(static_cast<u64>(frames), std::memory_order_relaxed);
+    }
+
     // Master gain: the stored slider value run through the perceptual curve
     // (see kVolumeCurveExp) so the slider's sweet spot sits mid-travel.
     const f32 sliderVol = volume_.load(std::memory_order_relaxed);
@@ -336,6 +465,21 @@ void CubebSoundEmitter::Play(const io::SndEntry& entry, const Vector3f& worldPos
     if (voices_.size() >= kMaxVoices)
         voices_.erase(voices_.begin()); // drop the oldest
     voices_.push_back(std::move(voice));
+}
+
+std::unique_ptr<IVoice> CubebSoundEmitter::OpenVoice(std::span<const u8> bytes) {
+    if (!stream_ || !lines_ || bytes.empty())
+        return nullptr;
+    auto decoded = tools::DecodeAudio(bytes);
+    if (!decoded) {
+        std::fprintf(stderr, "[cubeb] voice line does not decode (%zu bytes)\n", bytes.size());
+        return nullptr;
+    }
+    auto line = std::make_shared<VoiceLine>();
+    line->samples = ResampleStereo(FoldToStereo(*decoded), decoded->sampleRate, streamRate_);
+    if (line->samples.empty())
+        return nullptr;
+    return std::make_unique<CubebVoice>(lines_, std::move(line));
 }
 
 } // namespace whiteout::flakes

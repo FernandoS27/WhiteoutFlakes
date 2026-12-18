@@ -4,6 +4,8 @@
 #include "documents/playback_controller.h"
 #include "io/m3/m3_model_adapter.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/model/model_loader.h"
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/content_provider.h"
@@ -101,6 +103,16 @@ public:
             for (const auto& s : m3->SubtracksOf(sequence))
                 out.push_back({s.name, s.priority, s.concurrent, s.trackCount});
         return out;
+    }
+
+    std::string FacialController() const override {
+        if (!M3AdapterOf(playback_.FocusActor()))
+            return {};
+        // Read only once a load has built it: building it here would stall the frame.
+        auto& catalog = service_.Loader().Sc2Catalog();
+        if (!catalog.Loaded())
+            return {};
+        return catalog.FacialControllerFor(ContentRef::FromPath(io::PathToUtf8(documents_.ActiveState().modelPath)));
     }
 
 private:

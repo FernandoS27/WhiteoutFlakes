@@ -30,6 +30,7 @@
 
 #include <whiteout/storages/casc/storage.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <span>
@@ -110,7 +111,12 @@ public:
     }
 
 private:
-    CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts);
+    CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
+               std::string_view speechLocale);
+
+    // The prefixes a read tries for the current tier: one empty prefix for a
+    // product without a mod chain.
+    std::span<const char* const> Prefixes() const;
 
     // One stem, every extension this source knows, under each of `prefixes` in
     // turn. True on a hit.
@@ -134,6 +140,10 @@ private:
     // reads through one handle need nothing here.
     std::shared_ptr<const SharedCasc> shared_;
     const std::atomic<Wc3ArtTier>* artTier_ = nullptr;
+    // Warcraft III: each tier's chain with the install's speech locale
+    // (Wc3ModChain), and the prefixes a read walks, pointing into it.
+    std::array<std::vector<std::string>, 3> chains_;
+    std::array<std::vector<const char*>, 3> chainPrefixes_;
     bool fileIds_ = false;
     bool frameSuffixFallback_ = false;
     bool assetPrefixFallback_ = false;

@@ -62,12 +62,30 @@
 #include <system_error>
 #include <utility>
 
+#if WDX_HAVE_FACE
+#include "face/face_fit.h"
+#endif
+
 namespace whiteout::flakes {
 
 namespace {
 
 namespace model = renderer::model;
 namespace wem = ::whiteout::models::wem;
+
+/// @p optimize told what a model's FaceFX actor binds, by the actor read
+/// through FrostFace from @p provider; without it such a model keeps every
+/// node (`OptimizeOptions::boundBones`).
+std::optional<wem::OptimizeOptions> WithActorBones(std::optional<wem::OptimizeOptions> optimize,
+                                                   io::IContentProvider* provider) {
+#if WDX_HAVE_FACE
+    if (optimize && provider && !optimize->boundBones)
+        optimize->boundBones = face::BoundBonesThrough(*provider);
+#else
+    (void)provider;
+#endif
+    return optimize;
+}
 
 /// §10.5: the picture may lag the buffer by this long before it is rebuilt,
 /// and only while a rebuild stays inside the budget below.
@@ -398,7 +416,7 @@ void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
 }
 
 std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
-    return edit::OptimizeOptionsOf(impl_->optimize, false);
+    return WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, false), service_.Scene().ActiveContentProvider());
 }
 
 bool EditService::EnterConverts() const {
@@ -545,7 +563,8 @@ bool EditService::Enter() {
         // game reads back, and what an export must write as they were (S3.1).
         // It is laid out to be edited, which the export writes back as the file.
         if (!wem::IsStarCraft(profile))
-            options.optimize = edit::OptimizeOptionsOf(impl_->optimize, true);
+            options.optimize =
+                WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, true), service_.Scene().ActiveContentProvider());
         options.m3ForEditing = true;
         // The tier the model is being read from: a Definitive model enters as
         // the Definitive profile, and keeps its art when it is saved.

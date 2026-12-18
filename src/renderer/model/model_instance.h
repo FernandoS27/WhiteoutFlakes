@@ -2,6 +2,7 @@
 
 #include "../gfx/gfx.h"
 #include "animation/animation_driver.h"
+#include "animation/face_pose_step.h"
 #include "effects/event_emitter_pool.h"
 #if WDX_ENABLE_D3
 #include "effects/d3_attachment_pool.h"
@@ -287,6 +288,10 @@ struct Actor {
     // flight, so the mesh follows the drag before the rebuild. State, not
     // policy — the renderer is never told a drag is happening.
     std::vector<NodeOverride> hostOverrides;
+    // A host's face, written into the sampled bones before the pose stages
+    // (FACE_PLAYER_DESIGN.md §3). Kept until the host replaces or clears it.
+    std::optional<FacePose> facePose;
+    animation::FacePoseScratch faceScratch;
     // A host's own deforms, uploaded beside the source's (`FrameState::
     // geosetDeforms`): the editor's cloth hands the geosets its faces draw
     // here. The spans point at storage the host keeps until the next frame.

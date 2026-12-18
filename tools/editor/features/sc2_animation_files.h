@@ -57,6 +57,10 @@ public:
     virtual bool Detach(usize index) = 0;
     /// Empty for anything but an `.m3`.
     virtual std::vector<Subtrack> SubtracksOf(i32 sequence) const = 0;
+    /// The face rig (`.fxa`) the model catalog names as the focus actor's
+    /// `FacialController`, storage-relative. Empty for none, for anything but
+    /// an `.m3`, and while the catalog is unread.
+    virtual std::string FacialController() const = 0;
 };
 
 /// Null without `.m3` support.

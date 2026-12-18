@@ -35,6 +35,12 @@ std::unique_ptr<Sc2AnimationFiles> MakeSc2AnimationFiles(renderer::RenderService
     return nullptr;
 }
 #endif
+#if !WDX_HAVE_FACE
+std::unique_ptr<FacePreview> MakeFacePreview(renderer::RenderService&, io::LoadTaskRunner&, DocumentManager&,
+                                             PlaybackController&, Sc2AnimationFiles*) {
+    return nullptr;
+}
+#endif
 
 GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner& tasks, DocumentManager& documents,
                            PlaybackController& playback, DocumentLoader& loader)
@@ -43,6 +49,7 @@ GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner&
       sc2_(MakeSc2AnimationFiles(service, documents, playback)),
       d2r_(MakeD2rParts(service, documents, loader, playback)),
       d4_(MakeD4Actor(service, documents, playback)),
-      d4Outfit_(MakeD4Wardrobe(service, documents, loader)) {}
+      d4Outfit_(MakeD4Wardrobe(service, documents, loader)),
+      face_(MakeFacePreview(service, tasks, documents, playback, sc2_.get())) {}
 
 } // namespace whiteout::flakes

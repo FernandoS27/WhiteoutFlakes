@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
@@ -27,6 +28,10 @@ namespace whiteout::flakes::io {
 // Resolved against the filesystem rather than lexically, so a symlinked or
 // relative root normalises too.
 std::string NormalizeStorageRoot(const std::string& root);
+
+// The language a CASC install speaks (`enUS`), from its `.build.info` tags: the
+// build @p product names, or the first active one. Empty when it says none.
+std::string CascSpeechLocale(const std::string& root, const std::string& product);
 
 // CASC form: lowercase, backslash-separated, no leading separator.
 std::string NormalizeCascPath(std::string_view relPath);
@@ -58,6 +63,13 @@ std::string ToListingPath(std::string_view stored);
 // doodad the classic tier never shipped beats showing a hole, and it is what
 // Warcraft III reads have always done here.
 std::span<const char* const> Wc3ModChain(Wc3ArtTier tier);
+
+// The same chain with the install's speech locale (`enUS`): the game mounts
+// `_locales\<locale>.w3mod:` over each tier, and the face sets, the voices and
+// most localized sounds live only there. Each tier's locale overlay follows
+// every global one, so a path that resolves without them still resolves to
+// the same bytes. An empty locale gives the chain unchanged.
+std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale);
 
 // Does this stored path already name a mod chain of its own?
 //

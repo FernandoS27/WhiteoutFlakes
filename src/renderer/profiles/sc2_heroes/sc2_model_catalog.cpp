@@ -11,6 +11,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -140,10 +141,23 @@ std::string_view BaseName(std::string_view norm) {
     return slash == std::string_view::npos ? norm : norm.substr(slash + 1);
 }
 
+std::string Lower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
 // One catalog entry as it was written, before inheritance is resolved.
 struct RawEntry {
     std::string parent;
     std::string model;
+    std::string facial;
+    /// `default="1"`: a template its children instance, never a model itself.
+    bool isDefault = false;
+    /// The `##name##` values it sets, by lowercase name: a `<?token?>`'s
+    /// default, or an attribute of its own tag (`Race="Zerg"`).
+    std::map<std::string, std::string> tokens;
     // A RequiredAnims tag. `index < 0` is the plain appending form; a
     // non-negative index SETS that slot, which is how a skin overrides one of
     // its parent's files and keeps the rest (see the header).
@@ -154,6 +168,76 @@ struct RawEntry {
     };
     std::vector<Op> ops;
 };
+
+/// The token values an entry sets into @p out: each `<?token id= value=?>` in
+/// its body, then each attribute of its tag but id, parent and default, which
+/// is how an instance sets a template's token.
+void ReadTokens(std::string_view head, std::string_view body, std::map<std::string, std::string>& out) {
+    for (usize at = body.find("<?token"); at != std::string_view::npos; at = body.find("<?token", at + 1)) {
+        const usize end = body.find("?>", at);
+        if (end == std::string_view::npos)
+            break;
+        const std::string_view tag = body.substr(at, end - at + 2);
+        const auto id = Attr(tag, "id");
+        const auto value = Attr(tag, "value");
+        if (id && value)
+            out[Lower(*id)] = std::string(*value);
+    }
+    const auto space = [&](usize i) { return std::isspace(static_cast<unsigned char>(head[i])) != 0; };
+    usize i = 1;
+    while (i < head.size() && !space(i) && head[i] != '>' && head[i] != '/')
+        ++i;
+    while (i < head.size()) {
+        while (i < head.size() && space(i))
+            ++i;
+        const usize name = i;
+        while (i < head.size() && head[i] != '=' && !space(i) && head[i] != '>' && head[i] != '/')
+            ++i;
+        if (i == name)
+            break;
+        const std::string key = Lower(head.substr(name, i - name));
+        while (i < head.size() && space(i))
+            ++i;
+        if (i >= head.size() || head[i] != '=')
+            break;
+        ++i;
+        while (i < head.size() && space(i))
+            ++i;
+        if (i >= head.size() || head[i] != '"')
+            break;
+        const usize close = head.find('"', i + 1);
+        if (close == std::string_view::npos)
+            break;
+        if (key != "id" && key != "parent" && key != "default")
+            out[key] = std::string(head.substr(i + 1, close - i - 1));
+        i = close + 1;
+    }
+}
+
+/// @p path as an instance @p id reads it: `##id##` is the id, another
+/// `##name##` its token, names case ignored. A token nothing sets is left.
+std::string Expand(std::string_view path, std::string_view id, const std::map<std::string, std::string>& tokens) {
+    std::string out;
+    usize i = 0;
+    while (i < path.size()) {
+        const usize open = path.find("##", i);
+        const usize close = open == std::string_view::npos ? open : path.find("##", open + 2);
+        if (close == std::string_view::npos) {
+            out.append(path.substr(i));
+            break;
+        }
+        out.append(path.substr(i, open - i));
+        const std::string name = Lower(path.substr(open + 2, close - open - 2));
+        if (name == "id")
+            out.append(id);
+        else if (const auto it = tokens.find(name); it != tokens.end())
+            out.append(it->second);
+        else
+            out.append(path.substr(open, close + 2 - open));
+        i = close + 2;
+    }
+    return out;
+}
 
 void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry>& out) {
     usize at = 0;
@@ -186,6 +270,9 @@ void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry
         RawEntry& rec = out[std::string(*id)];
         if (const auto parent = Attr(head, "parent"); parent && !parent->empty())
             rec.parent.assign(*parent);
+        if (const auto isDefault = Attr(head, "default"); isDefault && *isDefault == "1")
+            rec.isDefault = true;
+        ReadTokens(head, body, rec.tokens);
         if (body.empty())
             continue;
 
@@ -194,6 +281,14 @@ void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry
             if (e != std::string_view::npos) {
                 if (const auto v = Attr(body.substr(m, e - m + 1), "value"); v && !v->empty())
                     rec.model.assign(*v);
+            }
+        }
+
+        if (const usize f = FindElement(body, "FacialController", 0); f != std::string_view::npos) {
+            const usize e = FindTagEnd(body, f);
+            if (e != std::string_view::npos) {
+                if (const auto v = Attr(body.substr(f, e - f + 1), "value"); v && !v->empty())
+                    rec.facial.assign(*v);
             }
         }
 
@@ -241,15 +336,20 @@ void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry
 /// @p depth guards a catalog that names itself, directly or in a ring — which
 /// no shipped one does, but a mod is user content.
 void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::string& id,
-             std::string& model, std::vector<std::string>& anims, int depth = 0) {
+             std::string& model, std::vector<std::string>& anims, std::string& facial,
+             std::map<std::string, std::string>& tokens, int depth = 0) {
     const auto it = raw.find(id);
     if (it == raw.end() || depth > 32)
         return;
     const RawEntry& rec = it->second;
     if (!rec.parent.empty())
-        Resolve(raw, rec.parent, model, anims, depth + 1);
+        Resolve(raw, rec.parent, model, anims, facial, tokens, depth + 1);
     if (!rec.model.empty())
         model = rec.model;
+    if (!rec.facial.empty())
+        facial = rec.facial;
+    for (const auto& [name, value] : rec.tokens)
+        tokens[name] = value;
     for (const auto& op : rec.ops) {
         if (op.index >= 0) {
             const auto slot = static_cast<usize>(op.index);
@@ -291,7 +391,7 @@ void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
         return;
     provider_ = provider;
     installKey_ = std::move(key);
-    byModel_.clear();
+    byModel_ = {};
     events_.reset();
     loaded_ = false;
     if (installKey_.empty())
@@ -309,7 +409,7 @@ void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
 }
 
 void Sc2ModelCatalog::Clear() {
-    byModel_.clear();
+    byModel_ = {};
     events_.reset();
     loaded_ = false;
     cache_.clear();
@@ -400,7 +500,12 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
         progress->Begin("Reading the model catalog", catalogs.size());
 
     const auto t1 = std::chrono::steady_clock::now();
-    std::unordered_map<std::string, RawEntry> raw;
+    // StarCraft II and Heroes, each in its own id space: a StarCraft II storage
+    // carries Heroes' data too, and its `NovaPortrait` is another model.
+    std::unordered_map<std::string, RawEntry> raw[2];
+    const auto gameOf = [](const std::string& path) {
+        return path.find(".stormdata/") != std::string::npos ? 1 : 0;
+    };
     usize read = 0;
     // The sound and light catalogs the events name, kept to be added in load
     // order once every file is in: this one reads by path, and an id two mods
@@ -455,7 +560,7 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             ++read;
             ParseCatalog(std::string_view(reinterpret_cast<const char*>(slot.bytes->data()),
                                           slot.bytes->size()),
-                         raw);
+                         raw[gameOf(catalogs[base + k])]);
             if (keepsEvents(catalogs[base + k]))
                 eventFiles.emplace(catalogs[base + k], std::move(*slot.bytes));
             slot.bytes.reset();
@@ -473,44 +578,66 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     std::unordered_map<std::string, const std::vector<std::string>*> byName;
     std::unordered_set<std::string> ambiguous;
 
-    for (const auto& [id, rec] : raw) {
-        if (rec.ops.empty() && rec.parent.empty())
-            continue; // nothing of its own and nothing to inherit
-        std::string model;
-        std::vector<std::string> anims;
-        Resolve(raw, id, model, anims);
-        if (model.empty() || anims.empty())
-            continue;
-        // `##id##` / `##race##` templates are abstract entries whose children
-        // expand them. Left in, they collect every skin's animations onto one
-        // unreachable key — 110 files on one of the three shipped ones.
-        if (model.find("##") != std::string::npos)
-            continue;
-
-        std::vector<std::string> files;
-        for (const std::string& a : anims) {
-            if (a.empty())
+    for (const auto& game : raw) {
+        for (const auto& [id, rec] : game) {
+            if (rec.ops.empty() && rec.parent.empty() && rec.facial.empty())
+                continue; // nothing of its own and nothing to inherit
+            std::string model;
+            std::vector<std::string> anims;
+            std::string facial;
+            std::map<std::string, std::string> tokens;
+            Resolve(game, id, model, anims, facial, tokens);
+            if (model.empty() || (anims.empty() && facial.empty()))
                 continue;
-            const std::string an = Normalize(a);
-            const std::string_view atail = AssetTail(an);
-            files.emplace_back(atail.empty() ? std::string_view(an) : atail);
-        }
-        if (files.empty())
-            continue;
+            // An instance reads its template's `##id##` / `##race##` paths with its
+            // own id and tokens: most portraits take their model and face from
+            // `FXAPortrait` or `Portrait` that way. A template itself is abstract,
+            // and a path a token is still missing from names no file. Left in,
+            // either collects every skin's animations onto one unreachable key —
+            // 110 files on one of the three shipped catalogs.
+            if (!rec.isDefault) {
+                model = Expand(model, id, tokens);
+                facial = Expand(facial, id, tokens);
+                for (std::string& a : anims)
+                    a = Expand(a, id, tokens);
+            }
+            if (model.find("##") != std::string::npos)
+                continue;
 
-        const std::string norm = Normalize(model);
-        const std::string_view tail = AssetTail(norm);
-        // Several catalog entries name one model — a skin and its portrait
-        // addition, say — so this unions, and a file already listed is not
-        // listed twice.
-        auto& slot = index[std::string(tail.empty() ? std::string_view(norm) : tail)];
-        for (std::string& f : files) {
-            if (std::find(slot.begin(), slot.end(), f) == slot.end())
-                slot.push_back(std::move(f));
+            const std::string modelNorm = Normalize(model);
+            const std::string_view modelTail = AssetTail(modelNorm);
+            const std::string modelKey(modelTail.empty() ? std::string_view(modelNorm) : modelTail);
+            if (!facial.empty() && facial.find("##") == std::string::npos) {
+                const std::string fn = Normalize(facial);
+                const std::string_view ftail = AssetTail(fn);
+                index.facial.emplace(modelKey, ftail.empty() ? fn : std::string(ftail));
+            }
+
+            std::vector<std::string> files;
+            for (const std::string& a : anims) {
+                if (a.empty())
+                    continue;
+                const std::string an = Normalize(a);
+                const std::string_view atail = AssetTail(an);
+                files.emplace_back(atail.empty() ? std::string_view(an) : atail);
+            }
+            if (files.empty())
+                continue;
+
+            const std::string norm = Normalize(model);
+            const std::string_view tail = AssetTail(norm);
+            // Several catalog entries name one model — a skin and its portrait
+            // addition, say — so this unions, and a file already listed is not
+            // listed twice.
+            auto& slot = index.anims[std::string(tail.empty() ? std::string_view(norm) : tail)];
+            for (std::string& f : files) {
+                if (std::find(slot.begin(), slot.end(), f) == slot.end())
+                    slot.push_back(std::move(f));
+            }
         }
     }
 
-    for (const auto& [key, anims] : index) {
+    for (const auto& [key, anims] : index.anims) {
         const std::string name(BaseName(key));
         const auto it = byName.find(name);
         if (it == byName.end())
@@ -522,9 +649,22 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     // out of a flat extraction — where there is no `assets/` prefix to key on —
     // still finds its animations.
     for (const auto& [name, anims] : byName) {
-        if (ambiguous.count(name) != 0 || index.count(name) != 0)
+        if (ambiguous.count(name) != 0 || index.anims.count(name) != 0)
             continue;
-        index.emplace(name, *anims);
+        index.anims.emplace(name, *anims);
+    }
+    {
+        std::unordered_map<std::string, std::string> facialByName;
+        std::unordered_set<std::string> facialAmbiguous;
+        for (const auto& [key, fxa] : index.facial) {
+            const std::string name(BaseName(key));
+            const auto [it, added] = facialByName.emplace(name, fxa);
+            if (!added && it->second != fxa)
+                facialAmbiguous.insert(name);
+        }
+        for (const auto& [name, fxa] : facialByName)
+            if (facialAmbiguous.count(name) == 0 && index.facial.count(name) == 0)
+                index.facial.emplace(name, fxa);
     }
 
     if (events) {
@@ -548,7 +688,7 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     using Ms = std::chrono::milliseconds;
     std::printf("[sc2] model catalog: %zu of %zu GameData files read, %zu models with "
                 "external animations (list %lldms, read+parse %lldms)\n",
-                read, catalogs.size(), index.size(),
+                read, catalogs.size(), index.anims.size(),
                 static_cast<long long>(std::chrono::duration_cast<Ms>(t1 - t0).count()),
                 static_cast<long long>(std::chrono::duration_cast<Ms>(t2 - t1).count()));
     return index;
@@ -561,16 +701,31 @@ const std::vector<std::string>& Sc2ModelCatalog::AnimationsFor(const ContentRef&
     const std::string norm = Normalize(modelRef.path);
     const std::string_view tail = AssetTail(norm);
     if (!tail.empty()) {
-        const auto it = byModel_.find(std::string(tail));
-        if (it != byModel_.end())
+        const auto it = byModel_.anims.find(std::string(tail));
+        if (it != byModel_.anims.end())
             return it->second;
     }
-    if (const auto it = byModel_.find(norm); it != byModel_.end())
+    if (const auto it = byModel_.anims.find(norm); it != byModel_.anims.end())
         return it->second;
     // Last chance: the file's own name. A model opened from a flat extraction
     // has no mod path to key on, and no two catalog models share a basename.
-    const auto it = byModel_.find(std::string(BaseName(norm)));
-    return it != byModel_.end() ? it->second : kNone;
+    const auto it = byModel_.anims.find(std::string(BaseName(norm)));
+    return it != byModel_.anims.end() ? it->second : kNone;
+}
+
+std::string Sc2ModelCatalog::FacialControllerFor(const ContentRef& modelRef) {
+    if (!modelRef.IsPath() || modelRef.path.empty())
+        return {};
+    Build(nullptr);
+    const std::string norm = Normalize(modelRef.path);
+    const std::string_view tail = AssetTail(norm);
+    for (const std::string& key : {std::string(tail), norm, std::string(BaseName(norm))}) {
+        if (key.empty())
+            continue;
+        if (const auto it = byModel_.facial.find(key); it != byModel_.facial.end())
+            return it->second;
+    }
+    return {};
 }
 
 usize Sc2ModelCatalog::Apply(io::M3ModelAdapter& adapter, const ContentRef& modelRef) {

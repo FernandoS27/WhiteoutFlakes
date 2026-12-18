@@ -792,6 +792,12 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
         if (actor.shadingModel == core::ShadingModelId::M2Combiners)
             ApplyWowRenderStateToEffects(fs, actor.renderState);
 #endif
+        // A host's face, before the stages: IK, turrets and physics see it.
+        if (actor.facePose && actor.render.skeleton) {
+            const SkeletonData& skeleton = *actor.render.skeleton;
+            animation::ApplyFacePose(*actor.facePose, skeleton.nodeParents, skeleton.nodeBinds, skeleton.nodePivots,
+                                     fs.boneWorldMatrices, actor.faceScratch);
+        }
 
         // Post-sampling corrections, between Evaluate and ApplyFrameState so
         // the single palette build downstream already sees them (design

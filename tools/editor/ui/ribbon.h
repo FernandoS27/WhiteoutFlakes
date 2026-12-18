@@ -57,6 +57,8 @@ private:
     void BuildSceneGroup();
     /// The Scene group's rows: the animation the model plays.
     void BuildSceneRows();
+    /// A line for the focus actor's face, its voice and where it comes from.
+    void BuildFaceGroup();
     void BuildToolsGroup();
     // ---- The Animations workspace ----
     /// The Animation group's buttons, which BuildToolsGroup places before
@@ -75,6 +77,8 @@ private:
     AnimationManager& animationManager_;
     CurveEditor& curveEditor_;
     const char* shotPopupId_ = nullptr;
+    /// What the Face group's line list is narrowed to while it is open.
+    std::string faceFilter_;
     /// A rail tab was dragged to another place by this press: its release
     /// moves the tab, it does not open the workspace.
     bool railDragged_ = false;

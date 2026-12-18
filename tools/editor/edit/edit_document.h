@@ -539,6 +539,8 @@ public:
     void SetOptimize(const ConversionOptimize& optimize, bool save);
     /// The same, as File ▸ Export ▸ WEM takes it: none when every step is off.
     /// Entering keeps what the T-pose reads as well (`edit::OptimizeOptionsOf`).
+    /// A model's FaceFX actor is read through the active provider, which must
+    /// still be the one when the options run.
     std::optional<::whiteout::models::wem::OptimizeOptions> ConversionOptions() const;
     /// Whether entering Edit Mode on the active document converts it — and so
     /// optimizes, and asks how first when `ConversionOptimize::ask` (or, for a

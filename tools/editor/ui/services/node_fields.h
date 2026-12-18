@@ -339,15 +339,15 @@ public:
     void Align(NodeInspector::FaceActor& actor);
 
     /// One bone the fit changes, as a row: what the model did to it.
-    void FaceChange(const io::FaceFxBoneFit& bone);
+    void FaceChange(const face::BoneFit& bone);
 
     /// Fit the actor at @p path to the model as it stands, write it beside the
     /// model and name it here: one undo step for the name. The game's own file
     /// is never written over (`edit::RegeneratedActorPath`).
     void Regenerate(NodeInspector::FaceActor& actor, std::string& path);
 
-    /// What the actor file holds: its name, the file that opened, its bones,
-    /// face graph, animations and phoneme map.
+    /// What the actor file holds, as FrostFace reads it into WFD: its name, the
+    /// file that opened, its bones, controls and poses, lines and maps.
     void FaceSummary(const NodeInspector::FaceActor& actor);
 
     /// What a Warcraft III event object plays: a category, and which row of

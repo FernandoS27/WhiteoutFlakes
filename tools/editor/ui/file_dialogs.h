@@ -30,4 +30,7 @@ std::optional<std::filesystem::path> PickModelFile(const std::filesystem::path& 
 /// A FaceFX actor (`.facefx`, or the published `.facefx_ingame`), opened in @p folder.
 std::optional<std::filesystem::path> PickFaceFxFile(const std::filesystem::path& folder);
 
+/// A face document (`.wfd`, `.wfd.json`), opened in @p folder.
+std::optional<std::filesystem::path> PickWfdFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

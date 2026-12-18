@@ -110,6 +110,9 @@ EffectView Renderer::Effect(ActorHandle actor, i32 emitterId) {
     return EffectView(impl_.get(), actor, emitterId);
 }
 
+ISoundEmitter& Renderer::SoundEmitter() {
+    return impl_->service_.Sound();
+}
 void Renderer::SwapSoundEmitter(std::unique_ptr<ISoundEmitter> e) {
     impl_->service_.SwapSoundEmitter(std::move(e));
 }
@@ -849,6 +852,43 @@ void ActorView::StopAllPlays(i32 blendOutMs) {
 i32 ActorView::PlayCount() const {
     auto* a = FindActor(impl_, handle_);
     return a ? static_cast<i32>(a->animation.Playlist().PlayCount()) : 0;
+}
+
+bool ActorView::RetunePlay(u32 playHandle, f32 weight, f32 speed, bool loop) {
+    auto* a = FindActor(impl_, handle_);
+    return a && a->animation.Playlist().Retune(playHandle, weight, speed, loop);
+}
+
+std::string ActorView::FaceRigPath() const {
+    const auto* a = FindActor(impl_, handle_);
+    return a && a->render.skeleton ? a->render.skeleton->faceRig : std::string();
+}
+
+i32 ActorView::FindNode(std::string_view name) const {
+    const auto* a = FindActor(impl_, handle_);
+    if (!a || !a->render.skeleton)
+        return -1;
+    const auto& names = a->render.skeleton->nodeNames;
+    for (usize i = 0; i < names.size(); ++i)
+        if (names[i] == name)
+            return static_cast<i32>(i);
+    return -1;
+}
+
+void ActorView::SetFacePose(const FacePose& pose) {
+    auto* a = FindActor(impl_, handle_);
+    if (!a)
+        return;
+    // Assigned rather than replaced, so a pose set every frame reuses its storage.
+    if (a->facePose)
+        *a->facePose = pose;
+    else
+        a->facePose = pose;
+}
+
+void ActorView::ClearFacePose() {
+    if (auto* a = FindActor(impl_, handle_))
+        a->facePose.reset();
 }
 
 void ActorView::EvaluateAndApply() {

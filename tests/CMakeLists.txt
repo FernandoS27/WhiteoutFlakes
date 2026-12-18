@@ -104,14 +104,19 @@ wdx_add_test(slot_map_test      slot_map_test.cpp)
 # reaching an adapter. Every fixture is built in memory, so it needs no install
 # and no GPU. See WEM_INTEGRATION_DESIGN.md §6.
 wdx_add_test(wem_integration_test wem_integration_test.cpp)
-# The FaceFX actor reader, and that the optimize pass keeps what an actor
-# binds. The fixtures are archives built in memory; the corpus cases need the
-# .mdx corpus, and one of them a Warcraft III install.
-wdx_add_test(facefx_actor_test facefx_actor_test.cpp)
-# The whole actor file, written back byte for byte (the [casc] case over every
-# actor the game ships), and an actor fitted to a model whose bones changed;
-# links the edit layer for the session half.
-wdx_add_edit_test(facefx_archive_test facefx_archive_test.cpp)
+# A model's FaceFX actor in Edit Mode (FACEFX_WRITER_DESIGN.md §8): the model
+# side always; with FrostFace, the fit, Regenerate, Align and the bones the
+# optimize pass keeps, on actors FrostFace writes and, in the [corpus] and
+# [casc] cases, on the .mdx corpus and the game's own.
+wdx_add_edit_test(facefx_edit_test facefx_edit_test.cpp)
+# The face step against FrostFace's own blends, and on hand-made skeletons
+# (FACE_PLAYER_DESIGN.md §3).
+if(WDX_HAVE_FACE)
+    wdx_add_test(face_pose_test face_pose_test.cpp)
+    target_link_libraries(face_pose_test PRIVATE WhiteoutFlakesFace FrostFace::frostface_lib)
+    target_link_libraries(facefx_edit_test PRIVATE WhiteoutFlakesFace FrostFace::frostface_lib)
+    target_compile_definitions(facefx_edit_test PRIVATE WDX_HAVE_FACE=1)
+endif()
 # glTF import/export: the crossing out of the Blizzard family, reaching the
 # same adapter through the same seams. Device-free. See GLTF_DESIGN.md §11.
 wdx_add_test(gltf_integration_test gltf_integration_test.cpp)
@@ -511,6 +516,11 @@ target_include_directories(tpose_canon_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
+# The footman's actor bones, for the optimize case, are read through FrostFace.
+if(WDX_HAVE_FACE)
+    target_link_libraries(tpose_canon_test PRIVATE WhiteoutFlakesFace FrostFace::frostface_lib)
+    target_compile_definitions(tpose_canon_test PRIVATE WDX_HAVE_FACE=1)
+endif()
 # EDIT_MODE_AUTO_IK_PLAN.md A2 — the rig record in WEM: its round trip, an older
 # `NODE`, the referencer row, validation and the exporters; `DetectRig` on
 # hand-built trees; and on the corpus, through the real converters.
@@ -827,7 +837,7 @@ wdx_add_edit_test(ghost_outline_test ghost_outline_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_group_test node_copy_test node_clipboard_test facefx_archive_test
+                   node_commands_test node_group_test node_copy_test node_clipboard_test facefx_edit_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test shape_handles_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

@@ -1675,6 +1675,8 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/animation/actor_eval.cpp
     src/renderer/animation/animation_driver.cpp
     src/renderer/animation/clip_playlist.cpp
+    # A host's face written into the sampled bones (FACE_PLAYER_DESIGN.md §3).
+    src/renderer/animation/face_pose_step.cpp
     src/renderer/frame_ticker.cpp
     src/renderer/model/model_loader.cpp
     src/renderer/model/model_template.cpp
@@ -1794,9 +1796,6 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/ibl/env_probe.cpp
     src/io/mdx_animation.cpp
     src/io/mdx_model_adapter.cpp
-    src/io/facefx_actor.cpp
-    src/io/facefx_archive.cpp
-    src/io/facefx_fit.cpp
     src/io/team_glow_data.cpp
     src/io/file_resolver.cpp
     src/io/file_content_provider.cpp
@@ -3503,6 +3502,35 @@ if(WDX_ENABLE_D4)
         tools/editor/features/d4_wardrobe.cpp
         tools/editor/features/d4_outfit_presets.cpp)
 endif()
+# Faces (FACE_PLAYER_DESIGN.md): FrostFace, a prebuilt package, reads, writes
+# and plays the games' face files, and fits a FaceFX actor to an edited model
+# (FACEFX_WRITER_DESIGN.md §8). Linked into the viewer alone, through the small
+# library below; a package that refuses this compiler turns the feature off,
+# and with it every read of a FaceFX actor.
+option(WDX_ENABLE_FACE "Facial animation in the viewer (viewer only; links externals/FrostFaceLib)" ON)
+set(WDX_HAVE_FACE OFF)
+if(WDX_ENABLE_FACE)
+    find_package(FrostFace CONFIG QUIET
+        PATHS "${CMAKE_CURRENT_SOURCE_DIR}/externals/FrostFaceLib" NO_DEFAULT_PATH)
+    if(FrostFace_FOUND)
+        set(WDX_HAVE_FACE ON)
+        list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/face_preview.cpp)
+        add_library(WhiteoutFlakesFace STATIC
+            tools/common/face/face_library.cpp
+            tools/common/face/face_actor.cpp
+            tools/common/face/face_fit.cpp)
+        set_target_properties(WhiteoutFlakesFace PROPERTIES
+            CXX_STANDARD          20
+            CXX_STANDARD_REQUIRED ON)
+        target_include_directories(WhiteoutFlakesFace PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/tools/common")
+        target_link_libraries(WhiteoutFlakesFace PUBLIC WhiteoutFlakesLib PRIVATE FrostFace::frostface_lib)
+        if(MSVC)
+            target_compile_options(WhiteoutFlakesFace PRIVATE /W3 /EHsc /wd4100 /wd4127 /wd4244 /wd4267)
+        endif()
+    else()
+        message(WARNING "Facial animation is off: ${FrostFace_NOT_FOUND_MESSAGE}")
+    endif()
+endif()
 # The editor's MCP server (MCP_SERVER_PLAN.md): cpp-httplib is fetched further
 # down and linked into the viewer alone.
 option(WDX_ENABLE_MCP "MCP server in the editor (viewer only; fetches cpp-httplib)" ON)
@@ -3629,6 +3657,10 @@ target_link_libraries(WhiteoutFlakesStandalone PRIVATE
 # system's own HTTPS and SHA-256.
 if(WIN32)
     target_link_libraries(WhiteoutFlakesStandalone PRIVATE winhttp bcrypt)
+endif()
+if(WDX_HAVE_FACE)
+    target_link_libraries(WhiteoutFlakesStandalone PRIVATE WhiteoutFlakesFace)
+    target_compile_definitions(WhiteoutFlakesStandalone PRIVATE WDX_HAVE_FACE=1)
 endif()
 
 # ---- Precompiled header (COMPILE_TIME_PLAN.md P2) ----

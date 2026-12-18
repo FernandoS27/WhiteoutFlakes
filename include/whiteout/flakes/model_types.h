@@ -859,6 +859,15 @@ struct SkeletonData {
     std::vector<u32> billboardFlags;
     std::vector<Vector3f> nodePivots;
     std::vector<i32> nodeParents;
+    /// @brief Each node's name, as a face rig binds it (`ActorView::FindNode`).
+    ///        Empty where a format has none.
+    std::vector<std::string> nodeNames;
+    /// @brief `.mdx` only: each node's bind frame (`BPOS`), local to model,
+    ///        row vectors. Empty for a model without one.
+    std::vector<Matrix44f> nodeBinds;
+    /// @brief The face rig the model names itself, as stored: `.mdx`'s first
+    ///        `FAFX` entry. Empty where it names none.
+    std::string faceRig;
 };
 
 /// @brief Up-to-4-bone skinning influence for one vertex.

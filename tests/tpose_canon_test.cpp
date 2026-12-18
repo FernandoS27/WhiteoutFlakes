@@ -25,11 +25,14 @@
 #include <whiteout/models/wem/rigging/limbs.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
-#include "io/facefx_actor.h"
 #include "io/file_content_provider.h"
 #include "io/storage/casc_registry.h"
 
 #include "edit/anim_sample.h"
+
+#if WDX_HAVE_FACE
+#include "face/face_fit.h"
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1264,9 +1267,9 @@ wem::Document Opened(const std::vector<u8>& bytes, const std::optional<wem::Opti
         storage.SetGame(ProductId::Wc3);
         storage.SetArtTier(Wc3ArtTier::Definitive);
         wem::OptimizeOptions options = *optimize;
-        options.boundBones = [&storage](const wem::Document& document, u32 model) {
-            return io::WarcraftFaceFxBones(storage, wem::FaceFxActorPath(document.models[model]));
-        };
+#if WDX_HAVE_FACE
+        options.boundBones = face::BoundBonesThrough(storage);
+#endif
         const wem::OptimizeReport report = wem::OptimizeDocument(doc, options);
         REQUIRE_FALSE(report.models[0].nodesKeptForActor);
     }
@@ -1302,6 +1305,9 @@ TEST_CASE("the optimize on import leaves the solved hands alone", "[canon][optim
     const auto pair = FootmanPair();
     if (!pair)
         SKIP("no Warcraft III install with a CASC storage: G-optimize not measured");
+#if !WDX_HAVE_FACE
+    SKIP("built without FrostFace: the footman's actor cannot be read");
+#endif
     // The viewer's defaults, and those plus what Edit Mode's import keeps.
     const wem::OptimizeOptions plain;
     wem::OptimizeOptions import;

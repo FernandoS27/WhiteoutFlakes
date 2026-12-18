@@ -32,6 +32,7 @@ class LoadTaskRunner;
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -365,6 +366,16 @@ public:
         return deliverBytes_;
     }
 
+    // What the FaceFX actor preview reads an actor with: the model nodes it
+    // binds, from the file's bytes and its path; nothing for a file that is
+    // not one. A host that links FrostFace sets it; unset, no actor is read.
+    using ActorReader =
+        std::function<std::optional<std::vector<std::string>>(std::span<const std::uint8_t>, const std::string&)>;
+    void SetActorReader(ActorReader reader) {
+        actorReader_ = std::move(reader);
+        actorOf_.clear();
+    }
+
     // Fired on a model/effect double-click ("open this"). See ActivatedFile.
     using ActivateCb = std::function<void(const ActivatedFile&)>;
     void SetOnActivate(ActivateCb cb) {
@@ -589,6 +600,7 @@ private:
 
     // The FaceFX actor the preview lists, read once per selection: the file it
     // is from, whether that read as an actor, and the bones a model needs.
+    ActorReader actorReader_;
     std::string actorOf_;
     bool actorRead_ = false;
     std::vector<std::string> actorBones_;

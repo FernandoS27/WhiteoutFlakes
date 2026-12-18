@@ -367,3 +367,65 @@ TEST_CASE("StarCraft II spells the same field, and is measured separately",
     // Heroes, which is the point of measuring them apart.
     CHECK(catalog.ModelCount() >= 500);
 }
+
+TEST_CASE("An instance reads its template's ##id## and token paths as its own", "[sc2catalog]") {
+    // The portrait shapes StarCraft II ships: a template the instance names
+    // nothing over, one it sets a token for by attribute, and a `<?token?>`
+    // default the attribute overrides.
+    MapProvider provider;
+    provider.files["mods/liberty.sc2mod/base.sc2data/gamedata/modeldata.xml"] = R"(<Catalog>
+  <CModel default="1" id="FXAPortrait">
+    <Model value="Assets\Portraits\Terran\##id##\##id##.m3"/>
+    <FacialController value="LocalizedData\Facial\##id##.fxa"/>
+  </CModel>
+  <CModel default="1" id="MarinePortraitBase" parent="FXAPortrait">
+    <?token id="Race" value="Terran"?>
+    <FacialController value="LocalizedData\Facial\MarinePortrait.fxa"/>
+  </CModel>
+  <CModel id="MarinePortrait" parent="MarinePortraitBase"/>
+  <CModel id="NovaPortrait" parent="FXAPortrait" Race="Terran">
+    <RequiredAnims value="Assets\Portraits\Terran\NovaPortrait_RequiredAnims\NovaPortrait_RequiredAnims.m3a"/>
+  </CModel>
+  <CModel default="1" id="Portrait">
+    <?token id="Race" value="Neutral"?>
+    <?token id="Prefix" value="Portraits\"?>
+    <Model value="Assets\##Prefix####Race##\##id##\##id##.m3"/>
+  </CModel>
+  <CModel id="KerriganPortrait" parent="Portrait" Race="Zerg">
+    <FacialController value="LocalizedData\Facial\KerriganPortrait.fxa"/>
+  </CModel>
+  <CModel id="KerriganPortraitOld">
+    <Model value="Assets\Portraits\Old\KerriganPortrait\KerriganPortrait.m3"/>
+    <FacialController value="LocalizedData\Facial\Old.fxa"/>
+  </CModel>
+</Catalog>
+)";
+    // Heroes' data, shipped in the same storage, names another model by the
+    // same id; StarCraft II never loads it.
+    provider.files["mods/heroesdata.stormmod/base.stormdata/gamedata/novadata.xml"] = R"(<Catalog>
+  <CModel id="NovaPortrait" parent="HeroesPortrait">
+    <Model value="Assets\Portraits\Storm_Portrait_Nova\Storm_Portrait_Nova.m3"/>
+  </CModel>
+</Catalog>
+)";
+    Sc2ModelCatalog catalog;
+    catalog.SetContentProvider(&provider);
+    REQUIRE(catalog.Prewarm());
+
+    CHECK(catalog.FacialControllerFor(ContentRef::FromPath(
+              "mods/liberty.sc2mod/base.sc2assets/assets/portraits/terran/marineportrait/marineportrait.m3")) ==
+          "localizeddata/facial/marineportrait.fxa");
+    CHECK(catalog.FacialControllerFor(ContentRef::FromPath("Assets\\Portraits\\Terran\\NovaPortrait\\NovaPortrait.m3")) ==
+          "localizeddata/facial/novaportrait.fxa");
+    const auto& nova = catalog.AnimationsFor(ContentRef::FromPath("NovaPortrait.m3"));
+    REQUIRE(nova.size() == 1);
+    CHECK(nova[0] == "assets/portraits/terran/novaportrait_requiredanims/novaportrait_requiredanims.m3a");
+    // The attribute on the instance wins over the template's default. (A
+    // second model of that name keeps the lookup off its file name.)
+    CHECK(catalog.FacialControllerFor(ContentRef::FromPath("assets/portraits/zerg/kerriganportrait/kerriganportrait.m3")) ==
+          "localizeddata/facial/kerriganportrait.fxa");
+    CHECK(catalog.FacialControllerFor(ContentRef::FromPath("assets/portraits/neutral/kerriganportrait/kerriganportrait.m3"))
+              .empty());
+    // A template is no model.
+    CHECK(catalog.FacialControllerFor(ContentRef::FromPath("assets/portraits/terran/##id##/##id##.m3")).empty());
+}

@@ -1588,6 +1588,8 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
 
         mi->render.skinDirty = true;
     }
+    if (tmpl->skeleton.nodeCount > 0)
+        mi->render.skeleton = std::shared_ptr<const SkeletonData>(tmpl, &tmpl->skeleton);
 
     // Build the immutable descriptions once per template; every actor spawned
     // from it shares them rather than carrying its own copy of every key,
@@ -1849,9 +1851,7 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
         mi->render.billboardFlags = skeleton.billboardFlags;
         mi->render.nodePivots = skeleton.nodePivots;
         mi->render.nodeParents = skeleton.nodeParents;
-        mi->render.nodeNames = skeleton.nodeNames;
-        mi->render.nodeBinds = skeleton.nodeBinds;
-        mi->render.faceRig = skeleton.faceRig;
+        mi->render.skeleton = std::make_shared<const SkeletonData>(skeleton);
         mi->render.skinDirty = true;
     }
     if (shareSkinning)

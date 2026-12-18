@@ -7,8 +7,29 @@
 #include "types.h"
 
 #include <memory>
+#include <span>
 
 namespace whiteout::flakes::renderer {
+
+/// @brief A voice line playing through an emitter, with the position a host
+///        times a face by (FACE_PLAYER_DESIGN.md §5.1). Destroying it stops it.
+class IVoice {
+public:
+    virtual ~IVoice() = default;
+    /// @brief Play from the start.
+    virtual void Start() = 0;
+    virtual void Pause() = 0;
+    virtual void Resume() = 0;
+    virtual void Stop() = 0;
+    /// @brief Seconds heard: what the device has played of it, never going back.
+    virtual f64 Position() const = 0;
+    /// @brief Seconds.
+    virtual f64 Length() const = 0;
+    /// @brief It played to its end, or was stopped.
+    virtual bool Ended() const = 0;
+    /// @brief Silence it while its clock runs on: a face at another speed.
+    virtual void SetMuted(bool muted) = 0;
+};
 
 /// @brief Sink for MDX SND event playback.
 ///
@@ -43,6 +64,13 @@ public:
     /// `NullSoundEmitter` and 2D backends ignore it.
     virtual void SetListener(const Vector3f& /*pos*/, const Vector3f& /*forward*/,
                              const Vector3f& /*up*/) {}
+
+    /// @brief Decode a voice line's file, ready to start. Safe on any thread:
+    ///        a whole line takes long enough to decode to leave the frame.
+    ///        Null when the emitter plays nothing, or the bytes do not decode.
+    virtual std::unique_ptr<IVoice> OpenVoice(std::span<const u8> /*bytes*/) {
+        return nullptr;
+    }
 };
 
 /// @brief Silent sink installed by default.
@@ -75,6 +103,7 @@ inline std::unique_ptr<ISoundEmitter> MakeNullSoundEmitter() {
 
 namespace whiteout::flakes {
 using ::whiteout::flakes::renderer::ISoundEmitter;
+using ::whiteout::flakes::renderer::IVoice;
 using ::whiteout::flakes::renderer::MakeNullSoundEmitter;
 using ::whiteout::flakes::renderer::NullSoundEmitter;
 } // namespace whiteout::flakes

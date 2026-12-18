@@ -89,6 +89,10 @@ public:
     /// implementation here. The previous emitter's volume is carried
     /// over to the new one.
     void SwapSoundEmitter(std::unique_ptr<ISoundEmitter>);
+    /// @brief The sound emitter installed now, for a host that opens a voice
+    ///        line through it (`ISoundEmitter::OpenVoice`).
+    /// @bind skip
+    ISoundEmitter& SoundEmitter();
 
     /// @brief Per-frame entry point.
     ///

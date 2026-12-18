@@ -433,6 +433,44 @@ SkeletonData MdxModelAdapter::GetSkeleton() {
         sk.nodeParents[i] = nodes[i].parentIdx;
     }
 
+    // Names and bind frames, for a face rig (FACE_PLAYER_DESIGN.md §3).
+    using Src = HierarchyNode::Source;
+    const auto nodeOf = [&](const HierarchyNode& n) -> const whiteout::mdx::Node* {
+        const auto at = [&](const auto& arr) -> const whiteout::mdx::Node* {
+            return (n.sourceIndex >= 0 && static_cast<usize>(n.sourceIndex) < arr.size())
+                       ? &arr[static_cast<usize>(n.sourceIndex)].node
+                       : nullptr;
+        };
+        switch (n.source) {
+        case Src::Bone: return at(model_.bones);
+        case Src::Helper: return at(model_.helpers);
+        case Src::ParticleEmitter: return at(model_.particleEmitters);
+        case Src::ParticleEmitter2: return at(model_.particleEmitters2);
+        case Src::RibbonEmitter: return at(model_.ribbonEmitters);
+        case Src::CollisionShape: return at(model_.collisionShapes);
+        case Src::Attachment: return at(model_.attachments);
+        case Src::Light: return at(model_.lights);
+        case Src::EventObject: return at(model_.eventObjects);
+        case Src::CornEmitter: return at(model_.cornEmitters);
+        case Src::Other: break;
+        }
+        return nullptr;
+    };
+    sk.nodeNames.resize(nodes.size());
+    for (usize i = 0; i < nodes.size(); ++i)
+        if (const auto* node = nodeOf(nodes[i]))
+            sk.nodeNames[i] = node->name;
+    if (!model_.faceEffects.empty())
+        sk.faceRig = model_.faceEffects.front().path;
+    if (!model_.bindPoses.empty()) {
+        sk.nodeBinds.resize(nodes.size());
+        for (usize i = 0; i < nodes.size(); ++i) {
+            const auto id = static_cast<usize>(nodes[i].objectId);
+            sk.nodeBinds[i] = id < model_.bindPoses.size() ? BindPose3x4ToMatrix44f(model_.bindPoses[id])
+                                                           : Matrix44f::translation(nodes[i].pivot);
+        }
+    }
+
     return sk;
 }
 
