@@ -313,7 +313,7 @@ bool D3D12Device::CreateDescriptorPools() {
     if (!samplerPool_.Init(device_, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2048))
         return false;
 
-    // Two 32-entry SRV tables per draw.
+    // Two SRV tables per draw, of 32 and 48 entries.
     if (!cbvSrvUavRing_.Init(device_, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
                              D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1))
         return false;
@@ -336,6 +336,7 @@ bool D3D12Device::CreateRootSignatures() {
         srvRangeVs.OffsetInDescriptorsFromTableStart = 0;
 
         D3D12_DESCRIPTOR_RANGE srvRangePs = srvRangeVs;
+        srvRangePs.NumDescriptors = kSrvsPerPixelStage;
         D3D12_DESCRIPTOR_RANGE samplerRangePs{};
         samplerRangePs.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
         samplerRangePs.NumDescriptors = kSamplersPerStage;

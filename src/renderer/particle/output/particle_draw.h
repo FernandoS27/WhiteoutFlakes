@@ -25,6 +25,9 @@ struct M3WorldVertex;
 
 namespace whiteout::flakes::renderer::particle {
 
+/// Which of Diablo IV's own records a draw's vertices are.
+enum class D4GameRecord : u8 { None, Billboard, Trail };
+
 struct EmitterDrawList {
     ModelId model;
     i32 emitterId;
@@ -42,6 +45,11 @@ struct EmitterDrawList {
     ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer sc2ScreenLayer =
         ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer::None;
     ::whiteout::flakes::renderer::sc2::Sc2ScreenItem sc2Screen;
+    /// A Diablo IV draw whose vertices are the game's own, in
+    /// @ref ParticleStreams::d4Game or d4GameTrail, for the module's program.
+    D4GameRecord d4Game = D4GameRecord::None;
+    /// A Diablo IV trail or rope: CBOther row 25 (its length, the V offset).
+    Vector2f d4Rope{0.0f, 0.0f};
 };
 
 // One frame's geometry for `CMultiTexParticle` emitters (refraction and
@@ -149,6 +157,36 @@ struct D4ParticleVertex {
     f32 dissolve; ///< COLOR1.w: the auxiliary alpha's byte over 255
 };
 
+/// @brief A Diablo IV particle's vertex as the game writes it for its own
+///        vertex program (`sParticleBillboardGenerateVertexData`), five a
+///        billboard; the formats are the game's (VBFormat, stride 116).
+struct D4GameParticleVertex {
+    /// POSITION: the corner's half size (x, y), then scale times the axes.
+    f32 corner[4];
+    u32 color0, color1; ///< COLOR0, COLOR1: RGBA8 UNORM
+    /// TEXCOORD0-7: R16G16_FLOAT (u low), set k the permutation's UV slot k.
+    u32 uv[8];
+    u32 frame;  ///< TEXCOORD8: the facing's quaternion, RGBA8 SNORM
+    f32 at[4];  ///< TEXCOORD9: the position, then the roll
+    f32 t10[4]; ///< TEXCOORD10: intensity, distortion, the gradient's V source, the birth random
+    f32 t11[4]; ///< TEXCOORD11
+    f32 t12[2]; ///< TEXCOORD12: two flipbooks' frames
+};
+static_assert(sizeof(D4GameParticleVertex) == 116);
+
+/// @brief A Diablo IV trail's or rope's vertex as the game writes it for its
+///        own vertex program (`Trail_Build*`, the rope's builds; stride 48).
+struct D4GameTrailVertex {
+    f32 position[3]; ///< POSITION: game metres
+    u32 normal;      ///< NORMAL: RGBA8 SNORM, w 0
+    u32 color0, color1;
+    u32 uv;          ///< TEXCOORD0: R16G16_FLOAT, across (a rope's U) low, along high
+    f32 values[4];   ///< TEXCOORD1: intensity, distortion, the gradient's V source, the random
+    u32 tangent;     ///< TANGENT: RGBA8 SNORM, w 127
+};
+static_assert(sizeof(D4GameTrailVertex) == 48);
+
+
 /// @brief Where one frame's particle build writes: the shared vertex stream and
 ///        its draws, and the side streams a dialect needs.
 ///
@@ -172,6 +210,16 @@ struct ParticleStreams {
     /// Diablo IV: an emitter with its particle program writes its quads here,
     /// as an SC2 one with a surface does. Null keeps them in @ref vertices.
     std::vector<D4ParticleVertex>* d4 = nullptr;
+    /// Diablo IV: an emitter whose material the module draws (@ref d4Module)
+    /// writes the game's own vertex here instead.
+    std::vector<D4GameParticleVertex>* d4Game = nullptr;
+    /// Likewise a trail's or rope's.
+    std::vector<D4GameTrailVertex>* d4GameTrail = nullptr;
+    std::function<bool(const ParticleMaterialDesc&)> d4Module;
+    /// Diablo IV: build only the emitters whose material draws into the
+    /// G-buffer (ParticleMaterialDesc::d4GBuffer), whose pass is its own;
+    /// false leaves them out.
+    bool d4GBuffer = false;
     /// The frame's projection and target size in pixels, which a Diablo IV
     /// system with a pixel size range measures its quads by. Null skips it.
     const Matrix44f* viewToClip = nullptr;

@@ -604,7 +604,7 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
     std::vector<u8> shown(adapter.Geosets().size(), 0);
     for (usize g = 0; g < shown.size(); ++g) {
         const d4p::D4Surface* surface = surfaces->Surface(static_cast<u32>(g));
-        shown[g] = surface && surface->family != d4p::D4Family::NotDrawn ? 1 : 0;
+        shown[g] = surface && surface->family != d4p::D4Family::NotDrawn && !surface->moduleOnly ? 1 : 0;
     }
     if (std::none_of(shown.begin(), shown.end(), [](u8 s) { return s != 0; })) {
         diagnostics.error(wem::DiagCode::Unspecified, "the model shows nothing to export");

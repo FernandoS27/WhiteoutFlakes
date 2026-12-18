@@ -32,6 +32,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -51,6 +52,7 @@ struct Dye;
 struct Material;
 struct ParticleSystem;
 struct Physics;
+struct ShaderMapOverrideDef;
 struct SubObject;
 } // namespace whiteout::sno::d4
 
@@ -119,6 +121,7 @@ public:
         std::string name;
         std::string shaderMap;
         std::string shader; ///< The medium shader's name, which names the family
+        i32 shaderId = -1;  ///< That shader: its map's, or the base state's swap
         std::shared_ptr<const sno::d4::Material> material;
         /// What route A draws it with: NotDrawn when the material or its
         /// shader does not read.
@@ -176,15 +179,20 @@ public:
     /// @brief The actor or appearance @p snoId names, as @ref Load opens it:
     ///        a mesh particle's model, or an effect's actor in look
     ///        @p lookHash (0 its default). Null for any other group.
-    static std::shared_ptr<D4ModelAdapter> LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash = 0);
+    ///        @p state replaces the actor's own `dwDefaultShaderMapOverride`.
+    static std::shared_ptr<D4ModelAdapter> LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash = 0,
+                                                     std::optional<u32> state = std::nullopt);
 
     /// @brief @p appearance drawn in look @p look, with an actor's variant
-    ///        materials for @p variant. @p provider reads the few small
-    ///        textures a material past the bindings is tested for (null: none).
+    ///        materials for @p variant, its shader maps in base state
+    ///        @p state (`dwShaderMapOverride`, -1 none). @p provider reads the
+    ///        few small textures a material past the bindings is tested for
+    ///        (null: none).
     D4ModelAdapter(const sno::d4::Game& game, sno::d4::Appearance appearance, size_t look, i32 variant,
-                   IContentProvider* provider = nullptr);
+                   IContentProvider* provider = nullptr, u32 state = 0xFFFFFFFFu);
     /// @brief An assembled player: @p assembly's pieces on one skeleton.
-    D4ModelAdapter(const sno::d4::Game& game, D4Assembly assembly, i32 variant, IContentProvider* provider = nullptr);
+    D4ModelAdapter(const sno::d4::Game& game, D4Assembly assembly, i32 variant, IContentProvider* provider = nullptr,
+                   u32 state = 0xFFFFFFFFu);
     ~D4ModelAdapter() override;
 
     // ---- IModelDataSource ----
@@ -291,8 +299,17 @@ public:
     struct ActorPayload {
         i32 snoId = -1;
         u32 lookHash = 0;
+        std::optional<u32> state; ///< As @ref PayloadState gives it
         auto operator<=>(const ActorPayload&) const = default;
     };
+    /// @brief The base state an actor @p e adds takes (`Attach_CreateObject`):
+    ///        this actor's under trigger flag 0x400000, else the event's
+    ///        `dwShaderMapOverride`; nullopt keeps the actor's own.
+    std::optional<u32> PayloadState(const D4EffectEvent& e) const;
+    /// @brief The shader maps' base state (`dwShaderMapOverride`), -1 none.
+    u32 ShaderMapState() const {
+        return shaderMapState_;
+    }
     const std::vector<ActorPayload>& ActorPayloads() const {
         return actorPayloads_;
     }
@@ -364,6 +381,10 @@ public:
     i32 ActorType() const {
         return actorType_;
     }
+    /// @brief The actor's `eActorGizmoType`, -1 when it names none.
+    i32 GizmoType() const {
+        return gizmoType_;
+    }
     /// @brief The actor's `ePlayerClass`, -1 when it is not a player.
     i32 PlayerClass() const {
         return playerClass_;
@@ -392,11 +413,14 @@ private:
         std::string path;
     };
 
+    /// Reads GlobalData's states when @p state names one; before any material.
+    void SetShaderMapState(const sno::d4::Game& game, u32 state);
     /// @ref Load past the name: @p entry of @p group, @p what naming it in the log.
     static std::shared_ptr<D4ModelAdapter> LoadEntry(const sno::d4::Game& game, sno::SnoGroup group,
                                                      const sno::TocEntry& entry, D4AssetCache& cache,
                                                      const std::string& what, u32 lookHash = 0,
-                                                     const D4PlayerDesc* outfit = nullptr);
+                                                     const D4PlayerDesc* outfit = nullptr,
+                                                     std::optional<u32> state = std::nullopt);
     void BuildNodes();
     void BuildGeosets(const sno::d4::Game& game, i32 variant, IContentProvider* provider);
     /// Append each part's own bones to the body's skeleton in @p assembly.
@@ -438,6 +462,10 @@ private:
     size_t look_ = 0;
     i32 actorId_ = -1;
     i32 actorType_ = -1;
+    i32 gizmoType_ = -1;
+    u32 shaderMapState_ = 0xFFFFFFFFu;
+    /// GlobalData's states, read when @ref shaderMapState_ names one.
+    std::vector<sno::d4::ShaderMapOverrideDef> shaderMapStates_;
     i32 playerClass_ = -1;
     i32 gender_ = -1;
     D4Form form_{};

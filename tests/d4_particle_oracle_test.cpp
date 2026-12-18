@@ -7,7 +7,8 @@
 // path evaluators and the burst, the path lanes, the emitter sampler, the five
 // motion models, the vector field (its sampler, Euler turn and motion), the
 // two flipbooks, the two scrolls, the quad UVs, the billboard's half size and
-// the vertex's float to half on synthetic inputs. The runtime must give the
+// the vertex's float to half on synthetic inputs; `record_golden.json`
+// (`record_records.py`) the billboard's vertex records. The runtime must give the
 // same bits: its sine is the game's own vector one (`sub_1422F0B70`), ported.
 // ============================================================================
 
@@ -16,6 +17,9 @@
 #include "oracle_golden.h"
 #include "renderer/particle/d4/d4_emitter.h"
 #include "renderer/particle/d4/d4_path.h"
+#include "renderer/particle/d4/d4_rope.h"
+#include "renderer/particle/d4/d4_trail.h"
+#include "renderer/particle/output/particle_draw.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1307,4 +1311,207 @@ TEST_CASE("D4 camera offset and pixel clamp match the game", "[d4][particle][ora
     CHECK(draw.bad == 0);
     CHECK(offset.bad == 0);
     CHECK(clamp.bad == 0);
+}
+
+TEST_CASE("D4 billboard vertex records match the game", "[d4][particle][oracle]") {
+    // `tools/d4_oracle/record_records.py`: `ParticleBillboard_EmitVertices`
+    // over a context with no texture resource, so every UV set is the plain
+    // quad over its frame. A word the game leaves unwritten is not compared.
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_RECORD_GOLDEN);
+    Tally t{"billboard record"};
+    for (const auto& r : (*doc)["billboard"].A()) {
+        const Value& v = *r;
+        pd4::BillboardRecord b;
+        const u32 flags = v["flags"].U();
+        b.flipU = (flags & 2u) != 0;
+        b.flipV = (flags & 4u) != 0;
+        b.scale = v["size"].F();
+        b.axes = {v["axis"][0].F(), v["axis"][1].F()};
+        b.roll = v["roll"].F();
+        b.color0 = v["color"][0].U();
+        b.color1 = v["color"][1].U();
+        for (std::size_t i = 0; i < 4; ++i) {
+            b.t10[i] = v["t10"][i].F();
+            b.t11[i] = v["t11"][i].F();
+        }
+        b.pos = {v["pos"][0].F(), v["pos"][1].F(), v["pos"][2].F()};
+        b.frame = {v["quat"][0].F(), v["quat"][1].F(), v["quat"][2].F(), v["quat"][3].F()};
+
+        const i32 primary = v["primary"].I();
+        pd4::TexAnim anim;
+        anim.width = 256;
+        anim.height = 256;
+        for (const auto& f : v["frames"].A())
+            anim.frames.push_back(Rect(*f));
+        pd4::TexAnimState s;
+        s.frameInt = v["frameInt"].I();
+        pd4::TexFrame frame;
+        const Vector2f h = pd4::BillboardHalfSize(b.scale, b.axes.x, b.axes.y, primary >= 0 ? &anim : nullptr,
+                                                  primary >= 0 ? &s : nullptr, frame);
+        b.half = {h.x, h.y};
+        const Value& uv = v["uv"];
+        i32 top = -1;
+        for (std::size_t k = 0; k < uv.Size(); ++k) {
+            const i32 set = uv[k].I();
+            if (set < 0)
+                continue;
+            top = std::max(top, set);
+            b.sets[static_cast<std::size_t>(set)] =
+                pd4::PlainQuadUv(static_cast<i32>(k) == primary ? frame : pd4::TexFrame{}, b.flipU, b.flipV);
+        }
+        b.setCount = top + 1;
+        // Only the primary has a state to read a frame from.
+        const Value& blend = v["blend"];
+        for (std::size_t i = 0; i < blend.Size() && i < 2; ++i)
+            b.t12[i] = primary >= 0 && blend[i].I() == primary ? v["frame"].F() : 0.0f;
+
+        flakes::renderer::particle::D4GameParticleVertex out[5];
+        pd4::BillboardRecords(b, out);
+        u32 words[5 * 29];
+        std::memcpy(words, out, sizeof words);
+        const Value& want = v["out"];
+        std::string bad;
+        for (std::size_t i = 0; i < 5 * 29; ++i) {
+            const u32 w = Hex(want[i]);
+            if (w != 0x7FBADBADu && w != words[i] && bad.size() < 200)
+                bad += " word " + std::to_string(i) + " " + std::to_string(words[i]) + " want " + std::to_string(w);
+        }
+        t.Check(bad.empty(), bad);
+    }
+    CHECK(t.bad == 0);
+}
+
+TEST_CASE("D4 trail vertex records match the game", "[d4][particle][oracle]") {
+    // `tools/d4_oracle/record_trails.py`: the four `Trail_Build*` over
+    // synthetic points, each point's vertices in the order the game writes them.
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_TRAIL_GOLDEN);
+    const std::pair<const char*, i32> kinds[] = {{"ribbon", 0}, {"cross", 1}, {"camera", 2}, {"tube", 3}};
+    const auto vec = [](const Value& a) { return Vector3f{a[0].F(), a[1].F(), a[2].F()}; };
+    for (const auto& [name, type] : kinds) {
+        Tally t{name};
+        for (const auto& r : (*doc)[name].A()) {
+            const Value& v = *r;
+            const i32 links = v["links"].I();
+            std::vector<pd4::Trail::Point> points;
+            for (const auto& pp : v["points"].A()) {
+                const Value& p = *pp;
+                pd4::Trail::Point o;
+                for (i32 j = 0; j < links; ++j) {
+                    const std::size_t u = static_cast<std::size_t>(j);
+                    o.pos[u] = vec(p["pos"][u]);
+                    o.normal[u] = vec(p["normal"][u]);
+                    o.dir[u] = vec(p["dir"][u]);
+                }
+                const u32 c0 = p["c0"].U(), c1 = p["c1"].U();
+                std::memcpy(o.c0.data(), &c0, 4);
+                std::memcpy(o.c1.data(), &c1, 4);
+                o.intensity = p["values"][0].F();
+                o.distortion = p["values"][1].F();
+                o.gradient = p["values"][2].F();
+                o.random = p["values"][3].F();
+                o.dist = p["dist"].F();
+                o.width = p["width"].F();
+                points.push_back(o);
+            }
+            std::vector<Vector3f> sides;
+            if (v.Has("side"))
+                for (const auto& s : v["side"].A())
+                    sides.push_back(vec(*s));
+            Vector3f ref = vec(v["tangentRef"]);
+            std::vector<pd4::TrailMeshVertex> mesh;
+            std::vector<u32> tris;
+            pd4::TrailBuildMesh({type, links, v["circle"].I(), v["base"].F(), v["scaleT"].F(), points, sides}, ref,
+                                mesh, tris);
+            const f32 f = pd4::TrailOutroFactor(v["outro"].I() != 0, v["length"].F(), v["outroLength"].F());
+            std::vector<u32> words;
+            for (const pd4::TrailMeshVertex& m : mesh) {
+                const flakes::renderer::particle::D4GameTrailVertex rec =
+                    pd4::TrailRecord(m, points[static_cast<std::size_t>(m.point)], v["repeat"].F(), f);
+                u32 w[12];
+                std::memcpy(w, &rec, sizeof w);
+                words.insert(words.end(), w, w + 12);
+            }
+            const Value& want = v["out"];
+            std::string bad;
+            if (words.size() != want.Size())
+                bad = "vertices " + std::to_string(words.size() / 12) + " want " + std::to_string(want.Size() / 12);
+            for (std::size_t i = 0; bad.empty() && i < words.size(); ++i)
+                if (Hex(want[i]) != words[i])
+                    bad = "vertex " + std::to_string(i / 12) + " word " + std::to_string(i % 12) + " " +
+                          Hex8(words[i]) + " want " + want[i].S();
+            const Vector3f after = vec(v["tangentRefAfter"]);
+            if (bad.empty() && (BitsOf(after.x) != BitsOf(ref.x) || BitsOf(after.y) != BitsOf(ref.y) ||
+                                BitsOf(after.z) != BitsOf(ref.z)))
+                bad = "+256 after the build";
+            t.Check(bad.empty(), bad);
+        }
+        CHECK(t.bad == 0);
+    }
+}
+
+TEST_CASE("D4 rope vertex records match the game", "[d4][particle][oracle]") {
+    // `tools/d4_oracle/record_ropes.py`: Rope_Submit's four builders over
+    // synthetic points, each point's vertices in the order the game writes them.
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_ROPE_GOLDEN);
+    const std::pair<const char*, i32> kinds[] = {{"ribbon", 0}, {"cross", 1}, {"camera", 2}, {"tube", 3}};
+    const auto vec = [](const Value& a) { return Vector3f{a[0].F(), a[1].F(), a[2].F()}; };
+    const auto mat = [](const Value& a) {
+        Matrix44f m;
+        for (std::size_t k = 0; k < 16; ++k)
+            m.data[k / 4][k % 4] = a[k].F();
+        return m;
+    };
+    for (const auto& [name, type] : kinds) {
+        Tally t{name};
+        for (const auto& r : (*doc)[name].A()) {
+            const Value& v = *r;
+            std::vector<pd4::Rope::Point> points;
+            for (const auto& pp : v["points"].A()) {
+                const Value& p = *pp;
+                pd4::Rope::Point o;
+                o.pos = vec(p["pos"]);
+                o.offset = p["offset"].F();
+                o.width = p["width"].F();
+                const u32 c0 = p["c0"].U(), c1 = p["c1"].U();
+                std::memcpy(o.c0.data(), &c0, 4);
+                std::memcpy(o.c1.data(), &c1, 4);
+                o.intensity = p["values"][0].F();
+                o.distortion = p["values"][1].F();
+                o.gradient = p["values"][2].F();
+                o.random = p["values"][3].F();
+                points.push_back(o);
+            }
+            pd4::RopeMeshInput in{type,          v["circle"].I(),       v["bend"].F(),         v["repeat"].F(),
+                                  v["total"].F(), v["flipU"].I() != 0, v["flipV"].I() != 0, vec(v["up"]),
+                                  points};
+            Matrix44f view, inverse;
+            if (v.Has("view")) {
+                view = mat(v["view"]);
+                inverse = mat(v["viewInverse"]);
+                in.view = &view;
+                in.viewInverse = &inverse;
+            }
+            std::vector<pd4::RopeMeshVertex> mesh;
+            std::vector<u32> tris;
+            pd4::RopeBuildMesh(in, mesh, tris);
+            std::vector<u32> words;
+            for (const pd4::RopeMeshVertex& m : mesh) {
+                const flakes::renderer::particle::D4GameTrailVertex rec =
+                    pd4::RopeRecord(m, points[static_cast<std::size_t>(m.point)]);
+                u32 w[12];
+                std::memcpy(w, &rec, sizeof w);
+                words.insert(words.end(), w, w + 12);
+            }
+            const Value& want = v["out"];
+            std::string bad;
+            if (words.size() != want.Size())
+                bad = "vertices " + std::to_string(words.size() / 12) + " want " + std::to_string(want.Size() / 12);
+            for (std::size_t i = 0; bad.empty() && i < words.size(); ++i)
+                if (Hex(want[i]) != words[i])
+                    bad = "vertex " + std::to_string(i / 12) + " word " + std::to_string(i % 12) + " " +
+                          Hex8(words[i]) + " want " + want[i].S();
+            t.Check(bad.empty(), bad);
+        }
+        CHECK(t.bad == 0);
+    }
 }

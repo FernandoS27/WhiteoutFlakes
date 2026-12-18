@@ -51,6 +51,8 @@ inline DXGI_FORMAT ToDXGI(Format f) {
         return DXGI_FORMAT_R16_FLOAT;
     case Format::R16G16_UNORM:
         return DXGI_FORMAT_R16G16_UNORM;
+    case Format::R16G16_FLOAT:
+        return DXGI_FORMAT_R16G16_FLOAT;
     case Format::R16G16B16A16_UNORM:
         return DXGI_FORMAT_R16G16B16A16_UNORM;
     case Format::R16G16B16A16_FLOAT:

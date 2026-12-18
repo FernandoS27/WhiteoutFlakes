@@ -13,10 +13,8 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
         s.textures.fill(-1);
         // Held back by the look when there is no material.
         if (const io::D4ModelAdapter::MaterialEntry* m = adapter.MaterialOf(g)) {
-            // The particle and trail programs read the particle vertex, which a mesh has not.
-            s.family = m->block.family == D4Family::VfxParticle || m->block.family == D4Family::VfxTrail
-                           ? D4Family::NotDrawn
-                           : m->block.family;
+            // The particle and trail programs read the effect's record, which a mesh has not.
+            s.family = D4ReadsEffectRecord(m->block.family) ? D4Family::NotDrawn : m->block.family;
             s.data = m->block.data;
             s.textures = m->textures;
             s.shader = m->shader;
@@ -30,6 +28,7 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
             s.passBlend = m->block.blend;
             s.depthWrite = m->block.depthWrite;
             s.plane = D4TransparentPlane(m->block);
+            s.moduleOnly = s.family == D4Family::Vfx && m->block.layer != 1;
             if (s.family == D4Family::Vfx)
                 s.blend = core::BlendClass::Transparent;
             else if (s.data.family.y >= 0.0f)

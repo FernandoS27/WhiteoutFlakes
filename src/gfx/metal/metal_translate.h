@@ -40,6 +40,8 @@ inline MTLPixelFormat ToMtlPixelFormat(Format f) {
         return MTLPixelFormatR16Float;
     case Format::R16G16_UNORM:
         return MTLPixelFormatRG16Unorm;
+    case Format::R16G16_FLOAT:
+        return MTLPixelFormatRG16Float;
     case Format::R16G16B16A16_UNORM:
         return MTLPixelFormatRGBA16Unorm;
     case Format::R16G16B16A16_FLOAT:

@@ -48,6 +48,11 @@ public:
         return mapped_;
     }
 
+    /// The 64³ grading table; Invalid before the first Map builds it.
+    gfx::TextureHandle Clut() const {
+        return clut_;
+    }
+
     /// @brief Lay Mapped() into the open pass's one target, of @p format,
     ///        encoding sRGB unless @p encodesOnWrite.
     bool Present(gfx::Format format, bool encodesOnWrite);

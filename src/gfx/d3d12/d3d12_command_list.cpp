@@ -6,6 +6,13 @@
 
 namespace whiteout::flakes::gfx::d3d12 {
 
+namespace {
+// The pixel stage's texture table runs longer than the others'.
+constexpr u32 SrvTableOf(ShaderStage stage) {
+    return stage == ShaderStage::Pixel ? kSrvsPerPixelStage : kSrvsPerStage;
+}
+} // namespace
+
 D3D12CommandList::D3D12CommandList(D3D12Device& device) : device_(device) {
     OnFrameBegin();
 }
@@ -473,7 +480,7 @@ void D3D12CommandList::PromoteSrv(TextureHandle h, ShaderStage stage) {
 }
 
 void D3D12CommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHandle h) {
-    if (slot >= kSrvsPerStage)
+    if (slot >= SrvTableOf(stage))
         return;
     auto* e = device_.GetTexture(h);
     D3D12_CPU_DESCRIPTOR_HANDLE cpu{0};
@@ -496,7 +503,7 @@ void D3D12CommandList::BindShaderResource(ShaderStage stage, u32 slot, TextureHa
 
 void D3D12CommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle h,
                                              u32 mip) {
-    if (slot >= kSrvsPerStage)
+    if (slot >= SrvTableOf(stage))
         return;
     auto* e = device_.GetTexture(h);
     D3D12_CPU_DESCRIPTOR_HANDLE cpu = e ? device_.MipSrv(*e, mip) : D3D12_CPU_DESCRIPTOR_HANDLE{0};
@@ -519,7 +526,7 @@ void D3D12CommandList::BindShaderResourceMip(ShaderStage stage, u32 slot, Textur
 }
 
 void D3D12CommandList::BindShaderResource(ShaderStage stage, u32 slot, BufferHandle h) {
-    if (slot >= kSrvsPerStage)
+    if (slot >= SrvTableOf(stage))
         return;
     auto* e = device_.GetBuffer(h);
     D3D12_CPU_DESCRIPTOR_HANDLE cpu{0};
@@ -619,12 +626,12 @@ void D3D12CommandList::ApplyGraphicsBindings() {
     // Either allocation can move its ring to a fresh heap, and binding a heap
     // drops the tables already set, so both come before the heaps and tables.
     const u32 stride = device_.CbvSrvUavRing().Stride();
-    auto vs = AllocateDescriptors(2 * kSrvsPerStage);
+    auto vs = AllocateDescriptors(kSrvsPerStage + kSrvsPerPixelStage);
     DescriptorHeapRing::Slice ps{{vs.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
                                  {vs.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
     CopyDescriptorsOrNull(dev, vs.cpu, stride, srvVs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                           D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerStage, device_.GetNullSrv(),
+    CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerPixelStage, device_.GetNullSrv(),
                           D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
     const auto samplerTable = [&](const auto& bound) {

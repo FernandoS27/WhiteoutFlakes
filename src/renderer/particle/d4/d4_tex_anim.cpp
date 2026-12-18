@@ -469,7 +469,37 @@ Vector2f BillboardHalfSize(f32 size, f32 axisX, f32 axisY, const TexAnim* primar
     return {half * axisX, (half * aspect) * axisY};
 }
 
+QuadUv PlainQuadUv(const TexFrame& rect, bool flipU, bool flipV) {
+    const f32 w = rect.u1 - rect.u0, h = rect.v1 - rect.v0;
+    QuadUv q;
+    q.corner = {Vector2f{w, h}, Vector2f{0.0f, h}, Vector2f{w, 0.0f}, Vector2f{0.0f, 0.0f}};
+    q.centre = {w * 0.5f, h * 0.5f};
+    if (flipU) {
+        std::swap(q.corner[0].x, q.corner[1].x);
+        std::swap(q.corner[2].x, q.corner[3].x);
+    }
+    if (flipV) {
+        // The game sets each pair from the other's first corner.
+        const f32 top = q.corner[0].y, bottom = q.corner[2].y;
+        q.corner[0].y = q.corner[1].y = bottom;
+        q.corner[2].y = q.corner[3].y = top;
+    }
+    return q;
+}
+
 f32 VertexHalf(f32 x) {
+    const u32 h = VertexHalfBits(x);
+    // The GPU's read: a half widens exactly.
+    const u32 he = (h >> 10) & 0x1Fu, hm = h & 0x3FFu;
+    const f32 s = (h & 0x8000u) ? -1.0f : 1.0f;
+    if (he == 0)
+        return s * static_cast<f32>(hm) * 0x1p-24f;
+    if (he == 31)
+        return hm ? std::numeric_limits<f32>::quiet_NaN() : s * std::numeric_limits<f32>::infinity();
+    return std::bit_cast<f32>(((h & 0x8000u) << 16) | ((he + 112u) << 23) | (hm << 13));
+}
+
+u16 VertexHalfBits(f32 x) {
     const u32 b = std::bit_cast<u32>(x);
     const u32 sign = (b >> 16) & 0x8000u;
     const u32 mant = b & 0x7FFFFFu;
@@ -488,14 +518,7 @@ f32 VertexHalf(f32 x) {
         else if (14 - e <= 24)
             h = sign | (((mant | 0x800000u) >> (14 - e)) + (((mant | 0x800000u) >> (13 - e)) & 1u));
     }
-    // The GPU's read: a half widens exactly.
-    const u32 he = (h >> 10) & 0x1Fu, hm = h & 0x3FFu;
-    const f32 s = (h & 0x8000u) ? -1.0f : 1.0f;
-    if (he == 0)
-        return s * static_cast<f32>(hm) * 0x1p-24f;
-    if (he == 31)
-        return hm ? std::numeric_limits<f32>::quiet_NaN() : s * std::numeric_limits<f32>::infinity();
-    return std::bit_cast<f32>(((h & 0x8000u) << 16) | ((he + 112u) << 23) | (hm << 13));
+    return static_cast<u16>(h);
 }
 
 } // namespace whiteout::flakes::renderer::particle::d4

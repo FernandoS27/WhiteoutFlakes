@@ -117,7 +117,7 @@ private:
     std::array<CbvSlot, kRootCbvsPerStage> cbvCs_{};
 
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSrvsPerStage> srvVs_{};
-    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSrvsPerStage> srvPs_{};
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSrvsPerPixelStage> srvPs_{};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSrvsPerStage> srvCs_{};
 
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kUavsForCompute> uavCs_{};

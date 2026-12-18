@@ -9,6 +9,7 @@
 #include "renderer/particle/d4/d4_trail.h"
 #include "renderer/particle/emitter_factory.h"
 #include "renderer/particle/particle_service.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_particle_shading.h"
 
 #include <algorithm>
@@ -20,10 +21,12 @@ namespace d4p = profiles::diablo4;
 
 namespace {
 
-// A material of @p program's family draws through that program; another
-// through its colour map (binding 0) and the pass's blend; one with neither a
-// layer drawn here nor a map, not at all. @p system: a particle system's,
-// whose flags are its draw's constants.
+// A material of @p program's family draws through that program; one of its
+// G-buffer family, through the module's alone; one of its module family,
+// through the module's or else as the next; another through its colour map
+// (binding 0) and the pass's blend; one with neither a layer drawn here nor a
+// map, not at all. @p system: a particle system's, whose flags are its draw's
+// constants.
 void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter& adapter, i32 material,
                    d4p::D4Family program, const particle::d4::EmitterDesc* system = nullptr) {
     if (material < 0) {
@@ -31,17 +34,47 @@ void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter
         return;
     }
     const auto& m = adapter.Materials()[static_cast<usize>(material)];
+    const bool trail = program == d4p::D4Family::VfxTrail;
     out.textureId = m.textures[0];
     out.filterMode = d4p::D4ParticleFilter(m.block.blend);
     out.d4Plane = d4p::D4TransparentPlane(m.block);
-    if (m.block.family == program) {
+    out.d4GBuffer = m.block.family == (trail ? d4p::D4Family::GBufferTrail : d4p::D4Family::GBufferParticle);
+    if (out.d4GBuffer && !m.game) {
+        out.d4Unresolved = true;
+        return;
+    }
+    // A family only the module carries: in its place, route A draws its colour
+    // map on layer 1, and nothing off it.
+    const bool moduleFamily =
+        m.block.family == (trail ? d4p::D4Family::ModuleTrail : d4p::D4Family::ModuleParticle);
+    const bool moduleLayer = m.block.layer != 1 && (m.block.family == d4p::D4Family::Vfx || moduleFamily);
+    if (moduleFamily && m.game)
+        out.d4Fallback = moduleLayer || m.textures[0] < 0 ? particle::ParticleMaterialDesc::D4Fallback::Nothing
+                                                          : particle::ParticleMaterialDesc::D4Fallback::ColorMap;
+    if (m.block.family == program || out.d4GBuffer || (moduleFamily && m.game)) {
         d4p::D4ParticleMaterial pm{m.block, m.textures};
         if (system)
             pm.block.data.v[d4p::kD4ParticleDrawRow] = {(system->flags & 0x2000000u) ? 1.0f : 0.0f,
                                                         (system->flagsEx & 0x8u) ? 1.0f : 0.0f, 0.0f, 0.0f};
+        // The module draws a system's billboards, and a trail's or rope's
+        // strip, from the game's own record.
+        if (m.game && ((system && program == d4p::D4Family::VfxParticle) || program == d4p::D4Family::VfxTrail)) {
+            pm.game = m.game;
+            pm.gameTextures = m.gameTextures;
+            pm.gameVsTextures = m.gameVsTextures;
+            // [inferred] `sub_140FEC5E0`'s lit tag: the pass reads the lights'
+            // maps, which only the lit program's vertex stage does.
+            pm.lit = !m.game->vsTextures.empty();
+            if (system) {
+                pm.drawRows = particle::d4::BillboardDrawRows(*system, pm.lit);
+                pm.flipbookRows =
+                    particle::d4::MakeGameUvSets(system->texAnims, m.game->uvSlots, m.game->flipbookSlots).flipbookRows;
+            }
+        }
         out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(std::move(pm));
     } else
-        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0;
+        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0 ||
+                           moduleLayer; // a mesh's, the module's alone
 }
 
 } // namespace
@@ -51,6 +84,10 @@ std::unique_ptr<particle::d4::Emitter> MakeD4Emitter(const io::D4ModelAdapter& a
     auto desc = std::make_shared<particle::d4::EmitterDesc>(*p.desc);
     desc->name = p.name;
     SetD4Material(desc->material, adapter, p.material, d4p::D4Family::VfxParticle, desc.get());
+    if (const auto& pm = desc->material.d4; pm && pm->game) {
+        desc->uvSlots = pm->game->uvSlots;
+        desc->flipbookSlots = pm->game->flipbookSlots;
+    }
     return particle::EmitterFactory::CreateD4(std::move(desc), seed);
 }
 
@@ -76,7 +113,7 @@ public:
         auto em = MakeD4Emitter(*o_.adapter_, static_cast<usize>(index), particle::MixSeed(actor_.handle, s.seed));
         i32 node = -1;
         Matrix44f hp = Matrix44f::identity();
-        HardpointOf(s, node, hp);
+        AttachHardpointOf(s, node, hp);
         // `Attach_CreateObject`: the trigger's 0x8000 holds the world's turn,
         // 0x200000 the actor's; `flScale` reaches a system only as scale B.
         using Turn = particle::d4::Emitter::Attach::Turn;
@@ -164,11 +201,26 @@ public:
     }
 
 private:
-    /// `Appearance_FindHardpoint`; a link the model lacks falls back to
-    /// `default`, then to the root.
+    /// A trail's or rope's link (`sub_140AB5B00`'s strict `Appearance_FindHardpoint`):
+    /// an empty link means `default`, and a link the model lacks (`default`
+    /// too) puts the object at the actor's origin.
     void HardpointOf(const D4EffectSpawn& s, i32& node, Matrix44f& hp) const {
         const u32 link = s.link != 0 ? s.link : io::kD4HardpointDefault;
-        if (!o_.adapter_->Hardpoint(link, node, hp) && !o_.adapter_->Hardpoint(io::kD4HardpointDefault, node, hp)) {
+        if (!o_.adapter_->Hardpoint(link, node, hp)) {
+            node = -1;
+            hp = Matrix44f::identity();
+        }
+    }
+    /// An attached particle's, light's or actor's (`sub_140B93F30`): the
+    /// same, but on a gizmo of type 23 or 48 (barrels, sacks, urns) the
+    /// lookup is loose with `HP_chest`: an empty link or one the model lacks
+    /// takes `HP_chest`, and the origin only when that is missing too.
+    void AttachHardpointOf(const D4EffectSpawn& s, i32& node, Matrix44f& hp) const {
+        const i32 gizmo = o_.adapter_->GizmoType();
+        if (gizmo != 23 && gizmo != 48)
+            return HardpointOf(s, node, hp);
+        if (!(s.link != 0 && o_.adapter_->Hardpoint(s.link, node, hp)) &&
+            !o_.adapter_->Hardpoint(io::kD4HardpointChest, node, hp)) {
             node = -1;
             hp = Matrix44f::identity();
         }
@@ -180,7 +232,7 @@ private:
             return 0;
         i32 node = -1;
         Matrix44f hp = Matrix44f::identity();
-        HardpointOf(s, node, hp);
+        AttachHardpointOf(s, node, hp);
         LightObject l{D4EffectLight(std::move(desc), particle::MixSeed(actor_.handle, s.seed), s.scalar)};
         l.node = node;
         l.offset = s.offset * hp;
@@ -318,8 +370,9 @@ private:
         r.object = o_.nextObject_++;
         r.snoId = s.event->sno;
         r.lookHash = s.event->lookHash;
+        r.shaderMapState = o_.adapter_->PayloadState(*s.event);
         Matrix44f hp = Matrix44f::identity();
-        HardpointOf(s, r.node, hp);
+        AttachHardpointOf(s, r.node, hp);
         r.offset = Matrix44f::scaling({s.scale, s.scale, s.scale}) * s.offset * hp;
         r.detached = s.detached;
         o_.actorRequests_.push_back(r);

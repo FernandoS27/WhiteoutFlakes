@@ -129,6 +129,59 @@ TEST_CASE("A Diablo IV draw's transparent plane is its layer, then its sort prio
     CHECK(plane(14, 7, 0).second == 7);
 }
 
+// Any shader's model surface on a forward layer is a VFX mesh; the emissive
+// layer 9 waits for its target.
+TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1 and 27", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto family = [](std::string_view name, i32 layer) {
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        return d4p::D4FamilyOf(name, pass, sno::d4::Material{});
+    };
+    CHECK(family("vfx_actor_opaque_uber", 0) == d4p::D4Family::Vfx);
+    CHECK(family("vfx_actor_blend_uber_unlit_noDOF", 27) == d4p::D4Family::Vfx);
+    CHECK(family("actor_transparent_pbr", 0) == d4p::D4Family::Vfx);
+    CHECK(family("igc_atmo_gradient", 27) == d4p::D4Family::Vfx);
+    CHECK(family("ui_model_blend", 1) == d4p::D4Family::Vfx);
+    CHECK(family("IGC_POP_VAT_fire", 9) == d4p::D4Family::NotDrawn);
+}
+
+// Layer 14's particle, rope and trail shaders draw off the effects' records
+// into the G-buffer; the same names elsewhere draw as their layer says.
+TEST_CASE("A Diablo IV G-buffer particle or trail is its shader's in layer 14", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto family = [](std::string_view name, i32 layer) {
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        return d4p::D4FamilyOf(name, pass, sno::d4::Material{});
+    };
+    CHECK(family("vfx_particle_gBuffer_uber_lit", 14) == d4p::D4Family::GBufferParticle);
+    CHECK(family("particle_pbr", 14) == d4p::D4Family::GBufferParticle);
+    CHECK(family("vfx_hollow_goop_puddle_proc_particle", 14) == d4p::D4Family::GBufferParticle);
+    CHECK(family("vfx_ropeOrTrail_gbuffer_uber_lit_pbr_pbrTex", 14) == d4p::D4Family::GBufferTrail);
+    CHECK(family("vfx_hatred_trail", 14) == d4p::D4Family::GBufferTrail);
+    CHECK(family("vfx_particle_gBuffer_uber_lit", 22) == d4p::D4Family::NotDrawn);
+    CHECK(family("vfx_hatred_trail", 1) == d4p::D4Family::Vfx);
+    CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferTrail));
+}
+
+// The forward particle and trail shaders only the module carries draw off the
+// effects' records on layers 1 and 27, as route A's own do.
+TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1 and 27", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto family = [](std::string_view name, i32 layer) {
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        return d4p::D4FamilyOf(name, pass, sno::d4::Material{});
+    };
+    CHECK(family("vfx_particle_blend_uber_unlit_polar", 1) == d4p::D4Family::ModuleParticle);
+    CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr", 1) == d4p::D4Family::ModuleTrail);
+    CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr_pbrTex_noDOF", 27) == d4p::D4Family::ModuleTrail);
+    CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr", 22) == d4p::D4Family::NotDrawn);
+    CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleParticle));
+    CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleTrail));
+}
+
 // A texture of one colour in every mip reads as that colour, linear; one texel
 // off in any mip and it is a texture again.
 TEST_CASE("A Diablo IV texture of one colour reads as a constant", "[d4-solid]") {

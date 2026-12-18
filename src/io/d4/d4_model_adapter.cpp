@@ -157,18 +157,19 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4As
     return LoadEntry(*game, group, *entry, cache, ref.Describe(), 0, outfit);
 }
 
-std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash) {
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash,
+                                                          std::optional<u32> state) {
     const d4::Game* game = cache.Game();
     const sno::TocEntry* entry = game && snoId >= 0 ? game->find(snoId) : nullptr;
     if (!entry || (entry->group != sno::SnoGroup::Actor && entry->group != sno::SnoGroup::Appearance))
         return nullptr;
-    return LoadEntry(*game, entry->group, *entry, cache, std::string(entry->name), lookHash);
+    return LoadEntry(*game, entry->group, *entry, cache, std::string(entry->name), lookHash, nullptr, state);
 }
 
 std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, sno::SnoGroup group,
                                                           const sno::TocEntry& entry, D4AssetCache& cache,
                                                           const std::string& what, u32 lookOverride,
-                                                          const D4PlayerDesc* outfit) {
+                                                          const D4PlayerDesc* outfit, std::optional<u32> state) {
     std::vector<std::string> issues;
     if (group == sno::SnoGroup::Particle) {
         // Opened alone: no geometry, the system at the origin (plan §2.7).
@@ -192,6 +193,9 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         appearanceId = actor->appearance;
         lookHash = actor->defaultLook;
         variant = actor->variantType;
+        // `ActorGfx_HandleEvent_q`: the default look takes the actor's default state.
+        if (!state)
+            state = actor->defaultShaderMapOverride;
     } else if (group == sno::SnoGroup::Animation) {
         // A bare clip plays on the appearance it was made for.
         const auto anim = game.animation(entry.snoId, &issues);
@@ -223,7 +227,8 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
             return nullptr;
         for (const std::string& m : assembly->missing)
             std::fprintf(stderr, "[d4] '%s' is missing component(s) for %s\n", what.c_str(), m.c_str());
-        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*assembly), variant, cache.Provider());
+        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*assembly), variant, cache.Provider(),
+                                                   state.value_or(0xFFFFFFFFu));
     } else {
         auto appearance = game.appearance(appearanceId, &issues);
         for (const std::string& issue : issues)
@@ -233,7 +238,8 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         if (lookOverride != 0)
             lookHash = lookOverride;
         const size_t look = lookHash ? appearance->findLook(lookHash) : 0;
-        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*appearance), look, variant, cache.Provider());
+        adapter = std::make_shared<D4ModelAdapter>(game, std::move(*appearance), look, variant, cache.Provider(),
+                                                   state.value_or(0xFFFFFFFFu));
     }
     if (adapter->Geosets().empty()) {
         std::fprintf(stderr, "[d4] '%s' has no sub-objects at LOD 0\n", what.c_str());
@@ -243,6 +249,7 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
     if (actor) {
         adapter->actorId_ = actor->snoId;
         adapter->actorType_ = actor->type;
+        adapter->gizmoType_ = actor->gizmoType;
         adapter->playerClass_ = actor->playerClass;
         adapter->gender_ = actor->gender;
         // A druid plays its form's sets (the human's unarmed ones by default).
@@ -261,16 +268,19 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
 }
 
 D4ModelAdapter::D4ModelAdapter(const d4::Game& game, d4::Appearance appearance, size_t look, i32 variant,
-                               IContentProvider* provider)
+                               IContentProvider* provider, u32 state)
     : appearance_(std::make_unique<const d4::Appearance>(std::move(appearance))), look_(look) {
+    SetShaderMapState(game, state);
     partIds_.push_back(appearance_->snoId);
     partBones_.resize(1);
     BuildNodes();
     BuildGeosets(game, variant, provider);
 }
 
-D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*variant*/, IContentProvider* provider)
+D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*variant*/, IContentProvider* provider,
+                               u32 state)
     : dressed_(true), form_(assembly.form) {
+    SetShaderMapState(game, state);
     MergeSkeletons(assembly);
     look_ = assembly.parts[0].look;
     for (usize p = 0; p < assembly.parts.size(); ++p) {
@@ -309,6 +319,24 @@ D4ModelAdapter::D4ModelAdapter(const d4::Game& game, D4Assembly assembly, i32 /*
 }
 
 D4ModelAdapter::~D4ModelAdapter() = default;
+
+void D4ModelAdapter::SetShaderMapState(const d4::Game& game, u32 state) {
+    shaderMapState_ = state;
+    if (state == 0xFFFFFFFFu)
+        return;
+    std::vector<std::string> issues;
+    shaderMapStates_ = d4::readShaderMapOverrides(game, &issues);
+    for (const std::string& issue : issues)
+        std::fprintf(stderr, "[d4] %s\n", issue.c_str());
+}
+
+std::optional<u32> D4ModelAdapter::PayloadState(const D4EffectEvent& e) const {
+    if (e.flags & 0x400000u)
+        return shaderMapState_;
+    if (e.shaderMapOverride != 0xFFFFFFFFu)
+        return e.shaderMapOverride;
+    return std::nullopt;
+}
 
 void D4ModelAdapter::MergeSkeletons(D4Assembly& assembly) {
     d4::Skeleton& merged = assembly.parts[0].appearance.skeleton;
@@ -583,7 +611,7 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
     const auto takeActors = [&](const std::vector<D4EffectEvent>& events) {
         for (const D4EffectEvent& e : events)
             if (e.kind == D4EffectKind::Actor && e.sno >= 0)
-                actorPayloads_.push_back({e.sno, e.lookHash});
+                actorPayloads_.push_back({e.sno, e.lookHash, PayloadState(e)});
     };
     takeActors(roots);
     for (const D4EffectGroupPlan& g : plan->groups) {
@@ -674,7 +702,22 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
         return;
     std::vector<std::string> issues;
     const auto map = game.shaderMap(entry.material->shaderMap, &issues);
-    const auto shader = map ? game.shader(map->medium, &issues) : std::nullopt;
+    entry.shaderId = map ? map->medium : -1;
+    auto shader = map ? game.shader(entry.shaderId, &issues) : std::nullopt;
+    // The state's swap, where a G-buffer family draws the swapped shader with its
+    // own program. A gsoft (layer 22), ghost, stealth or DoNotRender one keeps
+    // the map's own: no family draws it yet [my call].
+    if (const i32 swapped = map ? d4p::D4MediumShader(game, *map, shaderMapState_, shaderMapStates_) : -1;
+        swapped != entry.shaderId) {
+        auto to = game.shader(swapped, &issues);
+        const sno::TocEntry* toc = to && !to->passes.empty() ? game.find(swapped) : nullptr;
+        const d4p::D4Family f = toc ? d4p::D4FamilyOf(toc->name, to->passes[0], *entry.material, static_cast<u8>(form_))
+                                    : d4p::D4Family::NotDrawn;
+        if (f == d4p::D4Family::Actor || f == d4p::D4Family::Environment || f == d4p::D4Family::Layered) {
+            entry.shaderId = swapped;
+            shader = std::move(to);
+        }
+    }
     for (const std::string& issue : issues)
         std::fprintf(stderr, "[d4] material '%s': %s\n", entry.name.c_str(), issue.c_str());
     if (!shader || shader->passes.empty())
@@ -717,17 +760,26 @@ void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, const std::string& 
     const d4::Aabb& box = appearance_->bounds;
     const Vector3f lo{box.center.x - box.extent.x, box.center.y - box.extent.y, box.center.z - box.extent.z};
     const Vector3f hi{box.center.x + box.extent.x, box.center.y + box.extent.y, box.center.z + box.extent.z};
-    // Only what a geoset draws: particles, trails and ropes keep their own paths.
+    // Only what a geoset, a particle, a trail or a rope draws.
     std::vector<bool> drawn(materials_.size());
+    const auto draws = [&](i32 material) {
+        if (material >= 0 && static_cast<usize>(material) < drawn.size())
+            drawn[static_cast<usize>(material)] = true;
+    };
     for (const Geoset& g : geosets_)
-        if (g.material >= 0 && static_cast<usize>(g.material) < drawn.size())
-            drawn[static_cast<usize>(g.material)] = true;
+        draws(g.material);
+    for (const ParticleEntry& p : particles_)
+        draws(p.material);
+    for (const TrailEntry& t : trails_)
+        draws(t.material);
+    for (const RopeEntry& r : ropes_)
+        draws(r.material);
     for (usize m = 0; m < materials_.size(); ++m) {
         MaterialEntry& entry = materials_[m];
         if (!entry.material || !drawn[m])
             continue;
         std::string why;
-        entry.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.block.family, lo, hi, &why);
+        entry.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.shaderId, entry.block.family, lo, hi, &why);
         if (!why.empty())
             std::fprintf(stderr, "[d4] '%s': route B leaves material '%s' to route A: %s\n", what.c_str(),
                          entry.name.c_str(), why.c_str());

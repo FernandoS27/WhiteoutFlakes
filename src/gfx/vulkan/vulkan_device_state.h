@@ -127,14 +127,14 @@ inline constexpr u32 kSamplerSetIndex = 2;
 inline constexpr u32 kStageBindingShift = 16;
 inline constexpr u32 kCbBindingCount = 32;
 inline constexpr u32 kSrvBindingCount = 32;
-// PS t16..t31 as TEXTURES (Diablo III's landscape programs read t16/t17,
-// Diablo IV's programs up to t30): set 1 bindings 36..47 for t16..t27, between
-// the PS storage buffers below (32..35) and the VS ones (48..50), and 51..54
-// for t28..t31 past them. The samplers have nothing to dodge, so PS s16..s19
+// PS t16..t47 as TEXTURES (Diablo III's landscape programs read t16/t17,
+// Diablo IV's programs up to t47): set 1 bindings 36..47 for t16..t27, between
+// the PS storage buffers below (32..35) and the VS ones (48..50), and 51..70
+// for t28..t47 past them. The samplers have nothing to dodge, so PS s16..s19
 // run on to 32..35.
 inline constexpr u32 kPsHighSrvBase = 36;
 inline constexpr u32 kPsTopSrvBase = 51;
-inline constexpr u32 kPsHighSrvCount = 16;
+inline constexpr u32 kPsHighSrvCount = 32;
 inline constexpr u32 kSrvImageCount = kSrvBindingCount + kPsHighSrvCount;
 /// The binding of PS texture t(16 + k).
 inline constexpr u32 PsHighSrvBinding(u32 k) {

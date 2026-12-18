@@ -36,7 +36,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 enum class D4Family : u8 {
     /// Shadow proxies, `fxMesh`, a pass 0 outside layers 14 and 1 (but for
-    /// a particle program's in 0 or 27).
+    /// a particle program's or a `vfx_actor_` shader's in 0 or 27).
     NotDrawn,
     /// `hero_opaque`'s program: everything else in layer 14.
     Actor,
@@ -44,7 +44,7 @@ enum class D4Family : u8 {
     Environment,
     /// Slots 47 and 48, or 13 and 108.
     Layered,
-    /// Pass 0 in layer 1 (transparent).
+    /// Pass 0 in layer 1 (transparent), or a `vfx_actor_` shader's in 0 or 27.
     Vfx,
     /// Pass 0 of `vfx_particle_blend_uber_unlit`, `_lit` or a variant that
     /// runs their programs: d4_vfx_particle.slang. A particle's alone; its
@@ -53,7 +53,28 @@ enum class D4Family : u8 {
     /// Pass 0 of `vfx_ropeOrTrail_blend_uber_unlit`: d4_vfx_particle.slang's
     /// trail program, drawn off the particle vertex as a particle is.
     VfxTrail,
+    /// Pass 0 of a particle shader in layer 14: drawn into the G-buffer off
+    /// the game's particle vertex, by the module alone (route A has no
+    /// program for it).
+    GBufferParticle,
+    /// Pass 0 of a rope or trail shader in layer 14, off the game's trail
+    /// vertex as GBufferParticle is off the particle's.
+    GBufferTrail,
+    /// Pass 0 of a forward particle shader that only the module carries (the
+    /// `_polar` ones): drawn off the game's particle vertex by the module;
+    /// route A draws its colour map.
+    ModuleParticle,
+    /// Pass 0 of a forward rope or trail shader that only the module carries
+    /// (the lit ones), as ModuleParticle is.
+    ModuleTrail,
 };
+
+/// @brief Whether @p family's vertex is the record the CPU builds for a
+///        particle, trail or rope, which no mesh has.
+inline bool D4ReadsEffectRecord(D4Family family) {
+    return family == D4Family::VfxParticle || family == D4Family::VfxTrail || family == D4Family::GBufferParticle ||
+           family == D4Family::GBufferTrail || family == D4Family::ModuleParticle || family == D4Family::ModuleTrail;
+}
 
 /// d4_standard.slang's logical maps. The environment family puts its world
 /// dye's blend mask (109) and the world dye (17) where an actor has its

@@ -103,9 +103,19 @@ struct ParticleMaterialDesc {
     ///        fallback, off @ref textureId). Shared by every draw of the emitter.
     std::shared_ptr<const profiles::diablo4::D4ParticleMaterial> d4;
     /// @brief A Diablo IV emitter whose material runs no program here (a
-    ///        decal, a distortion, a G-buffer particle, one with no map): it
-    ///        simulates and draws nothing, rather than a tinted square.
+    ///        decal, a distortion, a G-buffer particle the module lacks, one
+    ///        with no map): it simulates and draws nothing, rather than a
+    ///        tinted square.
     bool d4Unresolved = false;
+    /// @brief A Diablo IV emitter whose material draws into the G-buffer,
+    ///        before the lights (ParticleStreams::d4GBuffer), not in the
+    ///        transparent queue.
+    bool d4GBuffer = false;
+    /// @brief What draws a Diablo IV emitter where the module does not: route
+    ///        A's program for its family, or for a family whose programs only
+    ///        the module carries, its colour map or nothing.
+    enum class D4Fallback : u8 { RouteA, ColorMap, Nothing };
+    D4Fallback d4Fallback = D4Fallback::RouteA;
     /// @brief A Diablo IV emitter's place in the transparent queue
     ///        (D4TransparentPlane of its material).
     i32 d4Plane = 0;

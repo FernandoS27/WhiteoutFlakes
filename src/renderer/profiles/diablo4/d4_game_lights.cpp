@@ -23,12 +23,6 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 namespace {
 
-// Renderer_InitDeviceResources_CBTables' sizes, in rows (§9 P10).
-constexpr u32 kCbOtherRows = 104;  // b4
-constexpr u32 kCbLightsRows = 747; // b7
-using D4CbOther = std::array<Vector4f, kCbOtherRows>;
-using D4CbLights = std::array<Vector4f, kCbLightsRows>;
-
 constexpr u32 kRegStatic = 0, kRegCommon = 1, kRegOther = 4, kRegLights = 7;
 // The module's (types/cbuffers.slang, D4_TARGET_FLAKES): the view's, the
 // draw's (b1 and b4 in it), the lights'.
@@ -88,44 +82,45 @@ void PutTransposed(std::array<Vector4f, N>& cb, u32 first, const Matrix44f& m) {
         cb[first + k] = {m.data[0][k], m.data[1][k], m.data[2][k], m.data[3][k]};
 }
 
-// CBStatic's rows the lights read (§10.2 §5.1). View positions come out of
-// device depth through rows 49 and 50 in @p metresPerUnit's units, the
-// game's metres for an effect's light.
-void FillLightStatic(D4CbStatic& cb, const Matrix44f& view, const Matrix44f& p, f32 metresPerUnit, bool shadowed) {
-    cb = {};
-    FillD4GameStatic(cb, {view, p, view, p});
-    // The diffuse, specular and transmission scales: xmmword_142933470.
-    cb[2] = {1.0f, 1.0f, 1.0f, 1.0f};
-    // The ambient scale; the skin wrap and the split sum's n.v bias off (their
-    // debug byte's and lighting+1132's defaults unread [inferred]).
-    cb[3] = {1.0f, 0.0f, 0.0f, 0.0f};
-    // Hair: row 6 the code's; 7..9 runtime settings, unread, as neutral
-    // values with no empty range [inferred].
-    cb[6] = {1.0f, 1.0f, 1.0f, 1.0f};
-    cb[7] = {1.0f, 0.0f, 1.0f, 0.0f};
-    cb[8] = {1.0f, 1.0f, 1.0f, 1.0f};
-    cb[9] = {1.0f, 1.0f, 0.0f, 0.0f};
-    const f32 s = metresPerUnit;
-    cb[49] = {-p.data[3][2] * s, -p.data[2][2], 1.0f / p.data[0][0], 1.0f / p.data[1][1]};
-    cb[50] = {p.data[2][3], p.data[3][3] * s, p.data[2][0], p.data[2][1]};
-    // 1 - the shadow's strength: none without a map. No cloud layers.
-    cb[53] = {0.0f, shadowed ? 0.0f : 1.0f, 0.0f, 0.0f};
-}
-
-// The rig's sky/ground hemisphere as the global SH (CBCommon 45..47, row c =
-// (L0, L1y, L1z, L1x)): `ibl_env_sh` evaluates dot((0.886228, -1.02333 n.y,
-// 1.02333 n.z, -1.02333 n.x), row) and divides by pi, so the hemisphere's
-// radiance times pi, linear in n.z.
-void FillHemisphereSh(D4CbCommon& cb, const D4LightRig& rig) {
-    constexpr f32 kPi = 3.14159265f;
-    const f32 sky[3] = {rig.skyColor.x, rig.skyColor.y, rig.skyColor.z};
-    const f32 ground[3] = {rig.groundColor.x, rig.groundColor.y, rig.groundColor.z};
-    for (u32 c = 0; c < 3; ++c)
-        cb[45 + c] = {kPi * 0.5f * (sky[c] + ground[c]) / 0.886228f, 0.0f,
-                      kPi * 0.5f * (sky[c] - ground[c]) / 1.02333f, 0.0f};
-}
-
 } // namespace
+
+D4LightKind D4PackLight(D4CbLights& cb, const effects::D4WorldLight& l, const Matrix44f& view, u32 index) {
+    const effects::D4LightParams& p = l.params;
+    if (p.radius <= 0.0f || (p.color.x <= 0.0f && p.color.y <= 0.0f && p.color.z <= 0.0f))
+        return D4LightKind::None;
+    const f32 metres = 1.0f / std::max(l.unitsPerMetre, 1e-6f);
+    const Vector3f at = whiteout::transform_point(l.position, view);
+    const Vector4f place{at.x * metres, at.y * metres, at.z * metres, 1.0f / p.radius};
+    const Vector3f axis = Normalized(TimesRotation(l.axis, view));
+    const Vector4f color = Xyzw(p.color, 1.0f);
+    switch (p.type) {
+    case 2: { // spot
+        const u32 r = 383 + 7 * index;
+        cb[r] = {place.x, place.y, place.z, 0.0f};
+        cb[r + 1] = Xyzw(axis, p.falloffBias);
+        cb[r + 2] = {1.0f / p.radius, AsFloat(0xFFFFFFFFu), p.cosOuter, p.cosInner};
+        cb[r + 3] = {p.sourceRadius, p.softRadius, 0.0f, 0.0f};
+        cb[r + 4] = {0.0f, 0.0f, 0.0f, AsFloat(Half(p.exponent))};
+        cb[r + 5] = color;
+        return D4LightKind::Spot;
+    }
+    case 3: // capsule: the one the frame has
+        cb[698] = place;
+        cb[699] = Xyzw(axis, p.halfWidth);
+        cb[700] = color;
+        cb[701] = {p.falloffBias, 0.0f, 0.0f, 0.0f};
+        return D4LightKind::Capsule;
+    default: { // point
+        const u32 r = 199 + 4 * index;
+        cb[r] = place;
+        cb[r + 1] = color;
+        cb[r + 2] = {p.falloffBias, 0.0f, p.sourceRadius, p.softRadius};
+        // The exponent in the high half, the model-4 specular factor in the low.
+        cb[r + 3] = {0.0f, 0.0f, AsFloat(Half(p.exponent) << 16 | Half(1.0f)), 0.0f};
+        return D4LightKind::Point;
+    }
+    }
+}
 
 D4GameLights::D4GameLights(std::function<gfx::IGFXDevice*()> device) : device_(std::move(device)) {}
 
@@ -540,9 +535,10 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
     // The rows most draws share: the view's, the SH, view -> world.
     const bool shadowed = frame.shadowMap != gfx::TextureHandle::Invalid && frame.shadowResolution > 0;
     D4CbStatic statics{};
-    FillLightStatic(statics, view.view, view.projection, 1.0f, shadowed);
+    const D4GameView unprojected{view.view, view.projection, view.view, view.projection};
+    FillD4GameLightStatic(statics, unprojected, 1.0f, shadowed);
     D4CbCommon common{};
-    FillHemisphereSh(common, frame.rig);
+    FillD4GameAmbientSh(common, frame.rig);
     D4CbOther other{};
     PutTransposed(other, 6, viewToWorld);
     D4CbLights lights{};
@@ -642,43 +638,18 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
     // The effects' lights, as their packers write them (§10.2 §5.2-5.4), in
     // the game's metres.
     for (const effects::D4WorldLight& l : frame.locals) {
-        const effects::D4LightParams& p = l.params;
-        if (p.radius <= 0.0f || (p.color.x <= 0.0f && p.color.y <= 0.0f && p.color.z <= 0.0f))
-            continue;
-        const f32 metres = 1.0f / std::max(l.unitsPerMetre, 1e-6f);
-        D4CbStatic b0{};
-        FillLightStatic(b0, view.view, view.projection, metres, shadowed);
-        const Vector3f at = whiteout::transform_point(l.position, view.view);
-        const Vector4f place{at.x * metres, at.y * metres, at.z * metres, 1.0f / p.radius};
-        const Vector3f axis = Normalized(TimesRotation(l.axis, view.view));
-        const Vector4f color = Xyzw(p.color, 1.0f);
         D4CbLights b7{};
-        switch (p.type) {
-        case 2: // spot
-            b7[383] = {place.x, place.y, place.z, 0.0f};
-            b7[384] = Xyzw(axis, p.falloffBias);
-            b7[385] = {1.0f / p.radius, AsFloat(0xFFFFFFFFu), p.cosOuter, p.cosInner};
-            b7[386] = {p.sourceRadius, p.softRadius, 0.0f, 0.0f};
-            b7[387] = {0.0f, 0.0f, 0.0f, AsFloat(Half(p.exponent))};
-            b7[388] = color;
+        const D4LightKind kind = D4PackLight(b7, l, view.view, 0);
+        if (kind == D4LightKind::None)
+            continue;
+        D4CbStatic b0{};
+        FillD4GameLightStatic(b0, unprojected, 1.0f / std::max(l.unitsPerMetre, 1e-6f), shadowed);
+        if (kind == D4LightKind::Spot)
             draw(Program::Spot, programs.spot, b0, common, other, b7, kBitLight);
-            break;
-        case 3: // capsule
-            b7[698] = place;
-            b7[699] = Xyzw(axis, p.halfWidth);
-            b7[700] = color;
-            b7[701] = {p.falloffBias, 0.0f, 0.0f, 0.0f};
+        else if (kind == D4LightKind::Capsule)
             draw(Program::Capsule, programs.capsule, b0, common, other, b7, kBitLight);
-            break;
-        default: // point
-            b7[199] = place;
-            b7[200] = color;
-            b7[201] = {p.falloffBias, 0.0f, p.sourceRadius, p.softRadius};
-            // The exponent in the high half, the model-4 specular factor in the low.
-            b7[202] = {0.0f, 0.0f, AsFloat(Half(p.exponent) << 16 | Half(1.0f)), 0.0f};
+        else
             draw(Program::Point, programs.point, b0, common, other, b7, kBitLight);
-            break;
-        }
     }
     close();
     drawn_ = true;

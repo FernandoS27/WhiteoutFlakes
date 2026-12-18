@@ -101,6 +101,7 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         case Format::R16G16_UNORM:
         case Format::R8G8B8A8_SNORM:
         case Format::R16G16_SNORM:
+        case Format::R16G16_FLOAT:
             elemSize = 4;
             break;
         default:

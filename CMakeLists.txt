@@ -1988,6 +1988,7 @@ if(WDX_ENABLE_D4)
         src/renderer/profiles/diablo4/d4_actor_appearance.cpp
         src/renderer/profiles/diablo4/d4_game_constants.cpp
         src/renderer/profiles/diablo4/d4_game_display.cpp
+        src/renderer/profiles/diablo4/d4_game_forward.cpp
         src/renderer/profiles/diablo4/d4_game_gbuffer.cpp
         src/renderer/profiles/diablo4/d4_game_lights.cpp
         src/renderer/profiles/diablo4/d4_game_programs.cpp

@@ -34,6 +34,7 @@ struct D4WorldLight;
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 class D4GameDisplay;
+class D4GameForward;
 class D4GameGBuffer;
 class D4GameLights;
 class D4SurfaceTable;
@@ -82,6 +83,11 @@ public:
     /// @brief Route B's tone map.
     D4GameDisplay& GameDisplay() {
         return *gameDisplay_;
+    }
+    /// @brief The forward pass through the module's slots, route A's
+    ///        particles' where it carries them.
+    D4GameForward& GameForward() {
+        return *gameForward_;
     }
     /// @brief The effects' lights a pass shades with: the first kLocalLights
     ///        by actor and start order, each with a radius and a colour.
@@ -204,6 +210,7 @@ private:
     std::unique_ptr<D4GameGBuffer> game_;
     std::unique_ptr<D4GameLights> gameLights_;
     std::unique_ptr<D4GameDisplay> gameDisplay_;
+    std::unique_ptr<D4GameForward> gameForward_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

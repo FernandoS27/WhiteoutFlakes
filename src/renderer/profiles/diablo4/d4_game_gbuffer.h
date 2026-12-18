@@ -30,6 +30,7 @@
 #include <span>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace whiteout::flakes::renderer::render_detail {
 struct DrawItem;
@@ -44,11 +45,15 @@ struct D4ActorAppearance;
 struct D4GameLightPrograms;
 struct D4GameMaterial;
 struct D4GameSkin;
+struct D4Surface;
 class D4RetailPrograms;
 
 class D4GameGBuffer {
 public:
     static constexpr u32 kTargets = 4;
+    /// The texture registers a surface's programs bind: the pixel stage's
+    /// (NativeDxilLimits::kTextures), the vertex stage's in the engine's layout.
+    static constexpr usize kPsTextures = 32, kVsTextures = 16;
     /// The targets' formats, RT0..RT3: velocity, view normal, roughness /
     /// metal / AO, albedo (§10.1).
     static constexpr std::array<gfx::Format, kTargets> kFormats = {
@@ -74,6 +79,7 @@ public:
     };
     /// One surface's draw, its textures resolved.
     struct Surface {
+        const D4Surface* surface = nullptr;
         const D4GameMaterial* game = nullptr;
         /// By t-register, a texture SNO's handle; Invalid reads zero. The
         /// pixel program's, then the vertex program's (the module's alone).
@@ -85,6 +91,10 @@ public:
         const D4ActorAppearance* look = nullptr;
         u8 actorStencil = 0;
         u8 druidForm = 0;
+        /// The actor's effect values and fade (D4SurfaceTable::EffectValues,
+        /// EffectFade): instance rows 16 and 17.
+        Vector4f effect{1.0f, 1.0f, 1.0f, 0.0f};
+        Vector4f effectFade{1.0f, 1.0f, 1.0f, 0.0f};
         bool mirrored = false;
         /// The look entry draws it two-sided (D4Surface::lookTwoSided).
         bool lookTwoSided = false;
@@ -155,6 +165,39 @@ public:
     bool DrawSurface(const Surface& s, const char** why = nullptr);
     void End();
 
+    // What the forward pass shares (D4GameForward::DrawModel).
+    /// What a Surface's texture spans view.
+    struct SurfaceTextures {
+        std::array<gfx::TextureHandle, kPsTextures> ps{}, depthPs{};
+        std::array<gfx::TextureHandle, kVsTextures> vs{}, depthVs{};
+    };
+    /// @brief @p item as a surface, its textures resolved into @p store: one
+    ///        the G-buffer draws, or with @p forward one of a forward family.
+    ///        False when it is not one or waits on a texture, and why in
+    ///        @p why when that lasts.
+    bool Prepare(const render_detail::DrawItem& item, bool forward, SurfaceTextures& store, Surface& s,
+                 const char** why) const;
+    /// @brief What a vertex slot of @p vsFlags (kD4Retail*) reads that @p s
+    ///        has not; null when it has all.
+    static const char* StreamsMissing(const Surface& s, u8 vsFlags);
+    /// @brief The module's model input for a vertex slot of @p vsFlags: the
+    ///        record, then the streams it reads; their strides set in @p desc.
+    static std::vector<gfx::InputElement> ModelInput(u8 vsFlags, gfx::GraphicsPipelineDesc& desc);
+    /// @brief The pass's states for @p m (its depth, stencil, culling and
+    ///        writes) and the G-buffer's targets, into @p desc.
+    static void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                                 bool twoSided);
+    /// @brief A draw's instance rows (instanced_vs.slang) for @p world, at
+    ///        least 18 of them.
+    static void FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Vector4f& effect,
+                             const Vector4f& fade);
+    /// @brief Bind @p s's record, the streams a vertex slot of @p vsFlags
+    ///        reads, and its indices.
+    bool BindModelStreams(gfx::IGFXCommandList* cmd, const Surface& s, u8 vsFlags);
+    /// @brief Draw @p s by the game's segments, each palette at the vertex
+    ///        stage's b2, or whole on the identity's.
+    bool DrawPosed(gfx::IGFXCommandList* cmd, const Surface& s);
+
     /// @brief Forget what the last frame drew, at each frame's start.
     void ForgetFrame() {
         drawn_.clear();
@@ -217,8 +260,6 @@ private:
     /// vertex slot's kD4Retail* flags say which streams it reads.
     gfx::PipelineHandle ModulePipelineFor(const D4GameMaterial& m, gfx::ShaderHandle vs, gfx::ShaderHandle ps,
                                           u8 vsFlags, bool mirrored, bool twoSided);
-    void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
-                          bool twoSided) const;
     bool DrawNative(const Surface& s, const char** why);
     /// False with @p why for a slot the module lacks, and @p miss set.
     bool DrawModule(const Surface& s, const char** why, bool* miss);

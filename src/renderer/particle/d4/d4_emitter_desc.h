@@ -161,6 +161,10 @@ struct EmitterDesc {
     /// The `eShaderTex` slot whose UVs the quad carries: the colour map's,
     /// until the D4 VFX program samples each texture with its own.
     i32 uvSlot = -1;
+    /// The particle program's permutation (`ShaderPerm`): the slots its UV
+    /// sets are in order, and those whose flipbook frames its vertex carries.
+    /// Empty where the material has no game program.
+    std::vector<i32> uvSlots, flipbookSlots;
     ParticleMaterialDesc material;
 
     /// The capability mask; @ref ComputeCaps fills it once the paths are in.

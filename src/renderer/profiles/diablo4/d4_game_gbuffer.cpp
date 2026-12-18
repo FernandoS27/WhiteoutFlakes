@@ -119,20 +119,7 @@ const gfx::InputElement kModuleElements[] = {
     {.semantic = "BLENDWEIGHT", .format = gfx::Format::R8G8B8A8_UNORM, .offset = 4, .inputSlot = 1},
 };
 constexpr u32 kRecordElements = 6;
-// The vertex stage's texture registers in the engine's layout (t0-t15).
-constexpr usize kVsTextures = 16;
-
-// A viewer draw's instance rows (instanced_vs.slang): the world's rows at
-// 5..7, a still frame's previous ones at 9..11, the normal matrix at 13..15
-// and the fade at 17, none faded.
-void FillInstance(std::array<Vector4f, kD4InstanceRows>& rows, const Matrix44f& world) {
-    const Matrix44f inv = Matrix44f::inverse(world);
-    for (u32 r = 0; r < 3; ++r) {
-        rows[5 + r] = rows[9 + r] = {world.data[0][r], world.data[1][r], world.data[2][r], world.data[3][r]};
-        rows[13 + r] = {inv.data[r][0], inv.data[r][1], inv.data[r][2], 0.0f};
-    }
-    rows[17] = {1.0f, 1.0f, 0.0f, 0.0f};
-}
+static_assert(D4GameGBuffer::kPsTextures == gfx::NativeDxilLimits::kTextures);
 
 // A SpeedTree's instance rows (speedtree_vs.slang): 8 its LOD and fade bytes,
 // the near LOD unfaded; 9 and 10 its up and forward axes, the world's z and x;
@@ -154,6 +141,23 @@ struct alignas(16) ViewCb {
 };
 
 } // namespace
+
+// A viewer draw's instance rows (instanced_vs.slang): the world's rows at
+// 5..7, a still frame's previous ones at 9..11, the normal matrix at 13..15.
+// sub_140C88720 takes 16 and 17 from the actor as the skinned forms' CBActor
+// 58 and 0 do (FillD4GameActor): 16 ActorGfx_Create_q's (1, 1, 1, r); 17 the
+// fade, none, then ActorGfx_Init_q's 1 (a rigid effect's dissolve value) and 0.
+// A mesh particle's model takes its particle's (D4SurfaceTable::SetEffect).
+void D4GameGBuffer::FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Vector4f& effect,
+                                 const Vector4f& fade) {
+    const Matrix44f inv = Matrix44f::inverse(world);
+    for (u32 r = 0; r < 3; ++r) {
+        rows[5 + r] = rows[9 + r] = {world.data[0][r], world.data[1][r], world.data[2][r], world.data[3][r]};
+        rows[13 + r] = {inv.data[r][0], inv.data[r][1], inv.data[r][2], 0.0f};
+    }
+    rows[16] = effect;
+    rows[17] = fade;
+}
 
 struct D4GameGBuffer::TreeWinds {
     struct Live {
@@ -443,6 +447,16 @@ gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gf
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = vs;
     desc.ps = ps;
+    FillDepthStencil(desc, m, mirrored, twoSided);
+    const std::vector<gfx::InputElement> elements = ModelInput(vsFlags, desc);
+    desc.inputLayout = elements;
+    const gfx::PipelineHandle pso = device_()->CreateGraphicsPipeline(desc);
+    if (pso == gfx::PipelineHandle::Invalid)
+        std::fprintf(stderr, "[d4] module: no pipeline for shader %d permutation %u\n", m.shaderSno, m.perm);
+    return modulePipelines_[key] = pso;
+}
+
+std::vector<gfx::InputElement> D4GameGBuffer::ModelInput(u8 vsFlags, gfx::GraphicsPipelineDesc& desc) {
     // An element's location is its place here: the mesh UVs follow the bones
     // where the program reads them (d4_flakes.mesh_uvs_location).
     std::vector<gfx::InputElement> elements(kModuleElements, kModuleElements + kRecordElements);
@@ -464,18 +478,15 @@ gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gf
             elements.push_back({.semantic = "TEXCOORD", .semanticIndex = 2 + k, .format = streams[k].first,
                                 .offset = streams[k].second, .inputSlot = 3});
     }
-    desc.inputLayout = elements;
-    FillDepthStencil(desc, m, mirrored, twoSided);
+    desc.inputSlotStrides[0] = kD4VertexStride;
+    desc.inputSlotStrides[1] = 8;
     desc.inputSlotStrides[2] = sizeof(Vector4f);
     desc.inputSlotStrides[3] = sizeof(D4TreeVertex);
-    const gfx::PipelineHandle pso = device_()->CreateGraphicsPipeline(desc);
-    if (pso == gfx::PipelineHandle::Invalid)
-        std::fprintf(stderr, "[d4] module: no pipeline for shader %d permutation %u\n", m.shaderSno, m.perm);
-    return modulePipelines_[key] = pso;
+    return elements;
 }
 
 void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
-                                     bool twoSided) const {
+                                     bool twoSided) {
     desc.inputSlotStrides[0] = kD4VertexStride;
     desc.inputSlotStrides[1] = 8;
     desc.depthStencil.depthTest = true;
@@ -558,22 +569,23 @@ gfx::BufferHandle D4GameGBuffer::TreeFor(const std::shared_ptr<const D4GameSkin>
     return s.vb;
 }
 
-bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
-    if (!open_ || !item.view || item.ghost || item.geoIdx < 0 || !item.view->geosets ||
+bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, SurfaceTextures& store, Surface& s,
+                            const char** why) const {
+    if (!item.view || item.ghost || item.geoIdx < 0 || !item.view->geosets ||
         static_cast<usize>(item.geoIdx) >= item.view->geosets->size())
         return false;
     const render_detail::RenderableView& view = *item.view;
     const model::GPUGeoset& geo = (*view.geosets)[static_cast<usize>(item.geoIdx)];
     const D4SurfaceTable* table = TableOf(view);
     const D4Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
-    if (!surf || !surf->game)
+    if (!surf || !surf->game || D4DrawsForward(surf->game->family) != forward)
         return false;
+    s = Surface{};
+    s.surface = surf;
     const D4GameMaterial& m = *surf->game;
-    // What will not change frame to frame is said once.
-    const auto refuse = [&](const char* why) {
-        if (refused_.insert(surf).second)
-            std::fprintf(stderr, "[d4] the G-buffer pass (%s) leaves a '%s' surface to route A: %s\n",
-                         GamePrograms() ? "the game's programs" : "the module", surf->shader.c_str(), why);
+    const auto refuse = [&](const char* reason) {
+        if (why)
+            *why = reason;
         return false;
     };
     if (geo.baseStride != kD4VertexStride)
@@ -602,12 +614,10 @@ bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
         }
         return true;
     };
-    std::array<gfx::TextureHandle, gfx::NativeDxilLimits::kTextures> textures, depthTextures;
-    std::array<gfx::TextureHandle, kVsTextures> vsTextures, depthVsTextures;
-    if (!resolve(m.textures, surf->gameTextures, textures) || !resolve(m.vsTextures, surf->gameVsTextures, vsTextures))
+    if (!resolve(m.textures, surf->gameTextures, store.ps) || !resolve(m.vsTextures, surf->gameVsTextures, store.vs))
         return false;
-    if (m.depthPass && (!resolve(m.depthPass->textures, surf->gameDepthTextures, depthTextures) ||
-                        !resolve(m.depthPass->vsTextures, surf->gameDepthVsTextures, depthVsTextures)))
+    if (m.depthPass && (!resolve(m.depthPass->textures, surf->gameDepthTextures, store.depthPs) ||
+                        !resolve(m.depthPass->vsTextures, surf->gameDepthVsTextures, store.depthVs)))
         return false;
     if (m.meshUvs && (!surf->gameSkin || surf->gameSkin->meshUvs.size() != static_cast<usize>(geo.vertexCount)))
         return refuse("its mesh UVs and its geoset differ in length");
@@ -615,14 +625,13 @@ bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
                    surf->gameSkin->tree.size() != static_cast<usize>(geo.vertexCount)))
         return refuse("its SpeedTree streams or wind are missing");
 
-    Surface s;
     s.game = &m;
-    s.textures = textures;
-    s.vsTextures = std::span(vsTextures.data(), std::min(m.vsTextures.size(), vsTextures.size()));
+    s.textures = store.ps;
+    s.vsTextures = std::span(store.vs.data(), std::min(m.vsTextures.size(), store.vs.size()));
     if (m.depthPass) {
-        s.depthTextures = depthTextures;
+        s.depthTextures = store.depthPs;
         s.depthVsTextures =
-            std::span(depthVsTextures.data(), std::min(m.depthPass->vsTextures.size(), depthVsTextures.size()));
+            std::span(store.depthVs.data(), std::min(m.depthPass->vsTextures.size(), store.depthVs.size()));
     }
     if (m.meshUvs)
         s.meshUvs = surf->gameSkin;
@@ -631,6 +640,8 @@ bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
     s.look = &table->AppearanceOf(*surf);
     s.actorStencil = table->ActorStencil();
     s.druidForm = table->DruidForm();
+    s.effect = table->EffectValues();
+    s.effectFade = table->EffectFade();
     s.lookTwoSided = surf->lookTwoSided;
     s.mirrored = view.mirrored;
     s.world = view.worldTransform;
@@ -643,14 +654,95 @@ bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
         s.offsets = view.skinning->OffsetMatrices();
         s.nodeCount = view.skinning->NodeCount();
     }
-    if (const char* why = nullptr; !DrawSurface(s, &why))
-        return why ? refuse(why) : false;
+    return true;
+}
+
+bool D4GameGBuffer::Draw(const render_detail::DrawItem& item) {
+    if (!open_)
+        return false;
+    SurfaceTextures store;
+    Surface s;
+    const char* why = nullptr;
+    // What will not change frame to frame is said once.
+    const auto refuse = [&] {
+        if (why && s.surface && refused_.insert(s.surface).second)
+            std::fprintf(stderr, "[d4] the G-buffer pass (%s) leaves a '%s' surface to route A: %s\n",
+                         GamePrograms() ? "the game's programs" : "the module", s.surface->shader.c_str(), why);
+        return false;
+    };
+    if (!Prepare(item, false, store, s, &why) || !DrawSurface(s, &why))
+        return refuse();
     // Where nothing can light the targets, route A keeps the surface.
     if (!CanLight())
         return true;
-    drawn_.insert({view.handle, item.geoIdx});
-    if (table->GameLights())
+    drawn_.insert({item.view->handle, item.geoIdx});
+    if (const D4SurfaceTable* table = TableOf(*item.view); table->GameLights())
         lights_ = table->GameLights();
+    return true;
+}
+
+const char* D4GameGBuffer::StreamsMissing(const Surface& s, u8 vsFlags) {
+    if ((vsFlags & kD4RetailReadsMeshUvs) && !s.meshUvs)
+        return "its vertex program reads the mesh's uv2 and uv3, which its surface has not";
+    if ((vsFlags & kD4RetailReadsTree) && (!s.tree || !s.tree->wind))
+        return "its vertex program reads SpeedTree's streams and wind, which its surface has not";
+    return nullptr;
+}
+
+bool D4GameGBuffer::BindModelStreams(gfx::IGFXCommandList* cmd, const Surface& s, u8 vsFlags) {
+    if (!Init())
+        return false;
+    // Every backend reads the bone stream at the pipeline's stride, so a rigid
+    // draw's runs as long as its record.
+    if (vsFlags & kD4RetailReadsBones) {
+        const gfx::BufferHandle bones = s.skin ? BonesFor(s.skin) : RigidStream(s.vertexCount);
+        if (bones == gfx::BufferHandle::Invalid)
+            return false;
+        cmd->BindVertexBuffer(1, bones, 8);
+    }
+    if (vsFlags & kD4RetailReadsMeshUvs) {
+        const gfx::BufferHandle uvs = s.meshUvs ? MeshUvsFor(s.meshUvs) : gfx::BufferHandle::Invalid;
+        if (uvs == gfx::BufferHandle::Invalid)
+            return false;
+        cmd->BindVertexBuffer(2, uvs, sizeof(Vector4f));
+    }
+    if (vsFlags & kD4RetailReadsTree) {
+        const gfx::BufferHandle tree = s.tree ? TreeFor(s.tree) : gfx::BufferHandle::Invalid;
+        if (tree == gfx::BufferHandle::Invalid)
+            return false;
+        cmd->BindVertexBuffer(3, tree, sizeof(D4TreeVertex));
+    }
+    cmd->BindVertexBuffer(0, s.vb, kD4VertexStride);
+    cmd->BindIndexBuffer(s.ib, gfx::Format::R32_UINT);
+    return true;
+}
+
+bool D4GameGBuffer::DrawPosed(gfx::IGFXCommandList* cmd, const Surface& s) {
+    if (!s.skin) {
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, identityPose_);
+        cmd->DrawIndexed(s.indexCount);
+        return true;
+    }
+    auto* dev = device_();
+    std::array<bls::ShaderBone, kD4PaletteBones> palette;
+    D4ModulePoseCb pose;
+    static_assert(sizeof(palette) == sizeof(pose.bones));
+    for (const D4GameSkin::Segment& seg : s.skin->segments) {
+        if (seg.indexCount == 0 || seg.firstIndex + seg.indexCount > s.indexCount)
+            continue;
+        for (usize k = 0; k < palette.size(); ++k) {
+            const i32 node = k < seg.nodes.size() ? seg.nodes[k] : -1;
+            bls::PackBone(palette[k],
+                          s.offsets && node >= 0 && node < s.nodeCount ? s.offsets[node] : Matrix44f::identity());
+        }
+        // The same rows twice: a still frame's previous pose is this one.
+        std::memcpy(pose.bones.data(), palette.data(), sizeof(palette));
+        pose.temporalBones = pose.bones;
+        if (!Write(*dev, cbPose_, pose))
+            return false;
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, cbPose_);
+        cmd->DrawIndexed(seg.indexCount, seg.firstIndex);
+    }
     return true;
 }
 
@@ -731,7 +823,7 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     appearance[5].x = frame_.time;
     FillD4GameTwoSided(appearance, s.lookTwoSided);
     D4CbActor actor = m.rows.actor;
-    FillD4GameActor(actor, *s.look, s.druidForm);
+    FillD4GameActor(actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     D4CbOther other{};
     FillD4GameOther(other, frame_.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
@@ -800,40 +892,20 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
             *why = D4RetailMissName(r);
         return false;
     }
-    const bool bones = (pair.vs->flags & kD4RetailReadsBones) != 0;
-    const bool meshUvs = (pair.vs->flags & kD4RetailReadsMeshUvs) != 0;
-    if (meshUvs && !s.meshUvs) {
+    const u8 flags = pair.vs->flags;
+    if (const char* lacks = StreamsMissing(s, flags)) {
         if (why)
-            *why = "its vertex program reads the mesh's uv2 and uv3, which its surface has not";
+            *why = lacks;
         return false;
     }
     const gfx::PipelineHandle pso =
-        ModulePipelineFor(m, pair.vsShader, pair.psShader, pair.vs->flags, s.mirrored, s.lookTwoSided);
+        ModulePipelineFor(m, pair.vsShader, pair.psShader, flags, s.mirrored, s.lookTwoSided);
     if (pso == gfx::PipelineHandle::Invalid) {
         if (why)
             *why = "its module pipeline failed";
         return false;
     }
-    // Every backend reads the bone stream at the pipeline's stride, so a rigid
-    // draw's runs as long as its record.
-    gfx::BufferHandle stream = gfx::BufferHandle::Invalid;
-    if (bones) {
-        stream = s.skin ? BonesFor(s.skin) : RigidStream(s.vertexCount);
-        if (stream == gfx::BufferHandle::Invalid)
-            return false;
-    }
-    const gfx::BufferHandle uvs = meshUvs ? MeshUvsFor(s.meshUvs) : gfx::BufferHandle::Invalid;
-    if (meshUvs && uvs == gfx::BufferHandle::Invalid)
-        return false;
-    const bool tree = (pair.vs->flags & kD4RetailReadsTree) != 0;
-    if (tree && (!s.tree || !s.tree->wind)) {
-        if (why)
-            *why = "its vertex program reads SpeedTree's streams and wind, which its surface has not";
-        return false;
-    }
-    const gfx::BufferHandle treeVb = tree ? TreeFor(s.tree) : gfx::BufferHandle::Invalid;
-    if (tree && treeVb == gfx::BufferHandle::Invalid)
-        return false;
+    const bool tree = (flags & kD4RetailReadsTree) != 0;
 
     auto* dev = device_();
     D4ModuleDrawCb draw{};
@@ -845,7 +917,7 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     draw.appearance[5].x = frame_.time;
     FillD4GameTwoSided(draw.appearance, s.lookTwoSided);
     draw.actor = m.rows.actor;
-    FillD4GameActor(draw.actor, *s.look, s.druidForm);
+    FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     FillD4GameOther(draw.other, frame_.view, frame_.time);
     draw.matTex = m.rows.matTex;
     if (tree) {
@@ -861,8 +933,8 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
             std::copy_n(rows.begin(), kD4CbWind8Rows, draw.wind8.begin());
         else
             std::copy_n(rows.begin(), kD4CbWind9Rows, draw.wind9.begin());
-    } else if (pair.vs->flags & kD4RetailReadsInstance) {
-        FillInstance(draw.instance, s.world);
+    } else if (flags & kD4RetailReadsInstance) {
+        FillInstance(draw.instance, s.world, s.effect, s.effectFade);
     }
     if (!Write(*dev, cbDraw_, draw))
         return false;
@@ -890,46 +962,13 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
                 h = noise_;
             cmd->BindShaderResource(stage, t, h != gfx::TextureHandle::Invalid ? h : zero_);
         }
-        for (u32 k = 0; k < 8; ++k)
+        for (u32 k = 0; k < kD4RetailSamplerRegisters; ++k)
             if (slot.samplers >> k & 1u)
                 cmd->BindSampler(stage, k, SamplerFor(k < samplers.size() ? samplers[k] : 0));
     };
     bindStage(gfx::ShaderStage::Pixel, *pair.ps, s.textures, m.textures, m.samplers);
     bindStage(gfx::ShaderStage::Vertex, *pair.vs, s.vsTextures, m.vsTextures, m.vsSamplers);
-    cmd->BindVertexBuffer(0, s.vb, kD4VertexStride);
-    if (bones)
-        cmd->BindVertexBuffer(1, stream, 8);
-    if (meshUvs)
-        cmd->BindVertexBuffer(2, uvs, sizeof(Vector4f));
-    if (tree)
-        cmd->BindVertexBuffer(3, treeVb, sizeof(D4TreeVertex));
-    cmd->BindIndexBuffer(s.ib, gfx::Format::R32_UINT);
-
-    if (!s.skin) {
-        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, identityPose_);
-        cmd->DrawIndexed(s.indexCount);
-        return true;
-    }
-    std::array<bls::ShaderBone, kD4PaletteBones> palette;
-    D4ModulePoseCb pose;
-    static_assert(sizeof(palette) == sizeof(pose.bones));
-    for (const D4GameSkin::Segment& seg : s.skin->segments) {
-        if (seg.indexCount == 0 || seg.firstIndex + seg.indexCount > s.indexCount)
-            continue;
-        for (usize k = 0; k < palette.size(); ++k) {
-            const i32 node = k < seg.nodes.size() ? seg.nodes[k] : -1;
-            bls::PackBone(palette[k],
-                          s.offsets && node >= 0 && node < s.nodeCount ? s.offsets[node] : Matrix44f::identity());
-        }
-        // The same rows twice: a still frame's previous pose is this one.
-        std::memcpy(pose.bones.data(), palette.data(), sizeof(palette));
-        pose.temporalBones = pose.bones;
-        if (!Write(*dev, cbPose_, pose))
-            return false;
-        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, cbPose_);
-        cmd->DrawIndexed(seg.indexCount, seg.firstIndex);
-    }
-    return true;
+    return BindModelStreams(cmd, s, flags) && DrawPosed(cmd, s);
 }
 
 bool D4GameGBuffer::DrawView(DebugView debugView, gfx::TextureHandle color, gfx::Format colorFormat,

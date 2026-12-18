@@ -41,6 +41,8 @@ struct EmitterDrawHeader {
     /// M2 `MultiTexture`: the vertices go to the three-layer stream.
     bool multiTexture = false;
     model::M2ParticleSort m2Sort;
+    /// Diablo IV: a trail's or rope's CBOther row 25 (@ref EmitterDrawList::d4Rope).
+    Vector2f d4Rope{0.0f, 0.0f};
 };
 
 class ParticleEmitter {

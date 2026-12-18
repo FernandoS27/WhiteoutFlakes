@@ -79,6 +79,21 @@ Vector3f SpreadTurn(const Vector3f& v, f32 spread, f32 twist) {
     return QuatRotate(QuatMul(spin, tilt), v);
 }
 
+// A unit value as an instance row's byte reads it: (int)(x · 255) held to
+// 0..255, a NaN or overflow 0 (sub_1407E9FD0).
+f32 TruncatedUnit(f32 x) {
+    const f32 s = x * 255.0f;
+    if (!(s > -2147483648.0f && s < 2147483648.0f))
+        return 0.0f;
+    return static_cast<f32>(std::clamp(static_cast<i32>(s), 0, 255)) / 255.0f;
+}
+
+// The same off [0, 1], ties to even (sub_1406FA830 in sub_140C88720).
+f32 RoundedUnit(f32 x) {
+    const f32 c = x >= 0.0f ? std::fmin(x, 1.0f) : 0.0f;
+    return std::nearbyint(c * 255.0f) / 255.0f;
+}
+
 } // namespace
 
 // ---- quaternions ----
@@ -154,6 +169,7 @@ Emitter::Emitter(std::shared_ptr<const EmitterDesc> desc, u32 seed)
             if (desc_->texAnims[i].slot == kProgramSlots[k] && mapTex_[k] < 0)
                 mapTex_[k] = static_cast<i32>(i);
     }
+    gameSets_ = MakeGameUvSets(std::span(desc_->texAnims).first(n), desc_->uvSlots, desc_->flipbookSlots);
 }
 
 void Emitter::SetPlacement(const Vector3f& pos, const Quat& q) {
@@ -760,6 +776,7 @@ bool Emitter::MeshBirth(Particle& p, f32 dt) {
         ev.route = ChildModelEvent::Route::D4Actor;
         ev.snoActor = d.meshSno;
         ev.transform = MeshTransform(p);
+        MeshValues(p, ev);
         childEvents_.push_back(ev);
         p.child = h;
     }
@@ -817,6 +834,21 @@ Matrix44f Emitter::MeshTransform(const Particle& p) const {
                                       {p.meshScale.x * u, p.meshScale.y * u, p.meshScale.z * u}, {0.0f, 0.0f, 0.0f});
 }
 
+void Emitter::MeshValues(const Particle& p, ChildModelEvent& ev) const {
+    // Types 1 and 9 draw in a model group, whose instance rows sub_140DB1D40
+    // builds; type 3's actor carries the same values in its ActorGfx. Row 16's
+    // w is a random per instance: [my call] 0, as FillD4GameActor's.
+    ev.d4Values = {p.intensity, p.distortion, p.extra6, 0.0f};
+    // P+339: the aux alpha's byte, rounded, its low byte kept (Particle_Update).
+    const u8 aux = static_cast<u8>(static_cast<i32>(std::nearbyint(p.alphaAux * 255.0f)));
+    const f32 t = p.age / p.life;
+    // Type 3's fade is its draw item's [inferred: the alpha ActorGfx+504 holds].
+    if (desc_->type == 3)
+        ev.d4Fade = {RoundedUnit(p.alpha), 1.0f, aux / 255.0f, RoundedUnit(t)};
+    else
+        ev.d4Fade = {TruncatedUnit(p.alpha), 1.0f, aux / 255.0f, TruncatedUnit(t)};
+}
+
 void Emitter::EndChild(Particle& p) {
     if (p.child == 0)
         return;
@@ -838,6 +870,7 @@ void Emitter::CollectOutputEvents(std::vector<ChildModelEvent>& out) {
         ChildModelEvent ev = children_.Addressed(ChildModelEvent::Kind::Transform, p.child);
         ev.route = ChildModelEvent::Route::D4Actor;
         ev.transform = MeshTransform(p);
+        MeshValues(p, ev);
         out.push_back(ev);
     }
 }

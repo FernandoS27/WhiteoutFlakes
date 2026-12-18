@@ -103,6 +103,11 @@ struct ChildModelEvent {
     // Transform events only: an SC2 model particle's pose tint, which the
     // child multiplies into its material after the vertex colour.
     Vector3f tint{1.0f, 1.0f, 1.0f};
+    // `Route::D4Actor` Births and Transforms: the model's instance rows 16 (its
+    // effect values) and 17 (its fade, dissolve and age, as their bytes give
+    // them), which a skinned form reads as CBActor 58 and 0.x.
+    Vector4f d4Values{1.0f, 1.0f, 1.0f, 0.0f};
+    Vector4f d4Fade{1.0f, 1.0f, 1.0f, 0.0f};
 };
 
 /// @brief One emitter's child-model output: which child each slot holds, and the

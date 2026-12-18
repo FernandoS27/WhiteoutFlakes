@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -294,6 +295,110 @@ constexpr std::string_view kParticleShaders[] = {
     "vfx_particle_blend_uber_lit",            "vfx_particle_blend_uber_lit_nodof",
     "vfx_particle_blend_uber_lit_noaa",
 };
+// The particle shaders, then the rope and trail shaders, of layer 14: the
+// module's `gbuffer_particle` domain and its G-buffer `trail` root
+// (Wc3Shaders' d4_shaders.json).
+constexpr std::string_view kGBufferParticleShaders[] = {
+    "particle_pbr",
+    "vfx_hollow_goop_liquid_proc_particle",
+    "vfx_hollow_goop_puddle_proc_particle",
+    "vfx_particle_gbuffer_uber_lit",
+    "vfx_particle_gbuffer_uber_lit_alphaswipe",
+    "vfx_particle_gbuffer_uber_lit_dissolvenormal",
+    "vfx_particle_gbuffer_uber_lit_dissolvenormal_emissive",
+    "vfx_particle_gbuffer_uber_lit_dissolvenormal_polaruv",
+    "vfx_particle_gbuffer_uber_lit_dithered",
+    "vfx_particle_gbuffer_uber_lit_noaa",
+    "vfx_particle_gbuffer_uber_lit_noaa_doublesided",
+    "vfx_particle_gbuffer_uber_lit_nouvdist_pbrtex",
+    "vfx_particle_gbuffer_uber_lit_pbrtex",
+    "vfx_particle_gbuffer_uber_lit_polar",
+};
+constexpr std::string_view kGBufferTrailShaders[] = {
+    "vfx_hatred_trail",
+    "vfx_hollow_goop_liquid_rope",
+    "vfx_ropeortrail_gbuffer_uber_lit_pbr_dissolvenormal_pbrtex",
+    "vfx_ropeortrail_gbuffer_uber_lit_pbr_pbrtex",
+};
+// The forward particle shaders, then the rope and trail ones, whose programs
+// only the module carries: its `forward` roots (D4_VFX_PLAN.md V5). Not
+// `resurrect_trail_soulGlow`: it draws on layer 9, the effects' emissive
+// target [inferred], which no pass here reads.
+constexpr std::string_view kModuleParticleShaders[] = {
+    "deprecated_particle_add_depth",
+    "deprecated_particle_add_trans_cgrad",
+    "deprecated_particle_add_trans_cgrad_fresnel",
+    "deprecated_particle_add_uber_unfogged",
+    "deprecated_particle_blend_flipbook_lit",
+    "deprecated_particle_blend_trans_am2x_cgrad_agrad_uvdist2xfogged",
+    "deprecated_particle_blend_trans_am2x_cgrad_amask",
+    "deprecated_particle_blend_trans_am2x_cgrad_amorphmask",
+    "deprecated_particle_blend_trans_am2x_cgrad_uvdist2x",
+    "deprecated_particle_blend_trans_am2x_cgrad_uvdist2x_nolight",
+    "deprecated_particle_blend_trans_cgrad_agrad",
+    "deprecated_particle_blend_uber_lit_color_alpha_noise1_dissolve",
+    "deprecated_particle_blend_uber_lit_moon",
+    "deprecated_particle_blend_uber_unlit_color_alpha_noise1_dissolve_dist1",
+    "deprecated_particle_blend_uber_unlit_moon",
+    "environmentvfx_particle_blend_lit_fakedof",
+    "environmentvfx_particle_blend_lit_noshadow",
+    "eoverfelt_test_particle_blend_uber_lit_screenspaceavailable",
+    "generated_igc_be_vfx_particle_blend_uber_lit_default_medium_base_946229",
+    "igc_environmentvfx_particle_blend_lit_noshadow_nodof",
+    "igc_particle_blend_uber_unlit_alphapower",
+    "igc_vfx_particle_blend_uber_lit_fakereflection_nodof_noaa",
+    "particle_blend_flipbookblend_lit",
+    "particle_blend_flipbookblend_unlit",
+    "particle_blend_flipbookblend_unlit_alphasofterode",
+    "particle_blend_flipbookblend_unlit_noaa",
+    "particle_blend_flipbookblend_unlit_nodof",
+    "particle_blend_rainsimple_distancemult",
+    "particle_blend_uber_lit_additivenoise",
+    "particle_blend_uber_lit_emissive",
+    "vfx_particle_blend_flowmap_lit",
+    "vfx_particle_blend_fog_lit_flow",
+    "vfx_particle_blend_fullscreen_lowhealth",
+    "vfx_particle_blend_uber_lit_fakereflection",
+    "vfx_particle_blend_uber_lit_fakereflection_noaa",
+    "vfx_particle_blend_uber_lit_fakereflection_nodof",
+    "vfx_particle_blend_uber_lit_flow",
+    "vfx_particle_blend_uber_lit_nearmask",
+    "vfx_particle_blend_uber_lit_polar",
+    "vfx_particle_blend_uber_lit_reactivedistortion",
+    "vfx_particle_blend_uber_unlit_emissive",
+    "vfx_particle_blend_uber_unlit_emissive_nodof",
+    "vfx_particle_blend_uber_unlit_flow",
+    "vfx_particle_blend_uber_unlit_nearmask_noaa",
+    "vfx_particle_blend_uber_unlit_polar",
+    "vfx_particle_blend_uber_unlit_polar_chromaticaberration",
+    "vfx_particle_blend_uber_unlit_polar_doublesided",
+    "vfx_particle_blend_uber_unlit_polar_nodof",
+    "vfx_particle_blend_uber_unlit_polar_twodissolve",
+    "vfx_particle_blend_uber_unlit_ui",
+    "vfx_particle_blend_unique_simplecandle",
+    "vfx_particle_blend_unique_unlit_nodof_spiritrealm_chromaticaberration",
+    "vfx_particle_blend_unique_unlit_spiritrealm_chromaticaberration",
+    "vfx_particle_transparent_lit_noshadows_environment",
+    "vfx_particle_unique_blend_lightning_noaa",
+    "vfx_particle_unique_blend_lightning_noaa_nodof",
+    "vfx_particle_unique_blend_lightning_noaa_twosided",
+};
+constexpr std::string_view kModuleTrailShaders[] = {
+    "vfx_ropeortrail_blend_uber_lit_pbr",
+    "vfx_ropeortrail_blend_uber_lit_pbr_alpha2add",
+    "vfx_ropeortrail_blend_uber_lit_pbr_motionblur",
+    "vfx_ropeortrail_blend_uber_lit_pbr_pbrtex",
+    "vfx_ropeortrail_blend_uber_lit_pbr_pbrtex_nodof",
+    "vfx_ropeortrail_blend_uber_lit_pbr_pbrtex_noiseadditive",
+    "vfx_ropeortrail_blend_uber_lit_pbr_pbrtex_translucent",
+    "vfx_ropeortrail_blend_uber_lit_twoalpha",
+    "vfx_ropeortrail_blend_uber_unlit_flipbookverticalscroll",
+    "vfx_ropeortrail_blend_uber_unlit_nodof",
+    "vfx_ropeortrail_blend_uber_unlit_pbr_motionblur",
+    "vfx_ropeortrail_blend_unique_unlit_nodof_spiritrealm_chromaticaberration",
+    "vfx_ropeortrail_uber_worldspace_lit_pbr_pbrtex",
+    "vfx_ropeortrail_uber_worldspace_lit_pbr_pbrtex_flowmap",
+};
 // `vfx_ropeOrTrail_blend_uber_unlit`'s scalars in its CBMaterial order, with
 // its defaults; it has no vector. Its noDOF, flipbook and lit variants run
 // other programs.
@@ -531,6 +636,8 @@ i32 D4MapSlot(D4Family family, u32 map) {
     case D4Family::Vfx:
     case D4Family::VfxParticle:
     case D4Family::VfxTrail:
+    case D4Family::ModuleParticle:
+    case D4Family::ModuleTrail:
         return kVfxSlots[map];
     default:
         return kActorSlots[map];
@@ -551,13 +658,24 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::NotDrawn;
     if (druidForm == 0 && name.find("druid_wereform") != std::string::npos)
         return D4Family::NotDrawn;
-    const bool particle =
-        std::find(std::begin(kParticleShaders), std::end(kParticleShaders), name) != std::end(kParticleShaders);
-    if (particle && (pass.layer == 0 || pass.layer == 1 || pass.layer == 27))
+    const auto listed = [&](std::span<const std::string_view> names) {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    };
+    if (listed(kParticleShaders) && (pass.layer == 0 || pass.layer == 1 || pass.layer == 27))
         return D4Family::VfxParticle;
     if (name == "vfx_ropeortrail_blend_uber_unlit" && pass.layer == 1)
         return D4Family::VfxTrail;
-    if (pass.layer == 1)
+    if (listed(kGBufferParticleShaders) && pass.layer == 14)
+        return D4Family::GBufferParticle;
+    if (listed(kGBufferTrailShaders) && pass.layer == 14)
+        return D4Family::GBufferTrail;
+    if (listed(kModuleParticleShaders) && (pass.layer == 1 || pass.layer == 27))
+        return D4Family::ModuleParticle;
+    if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27))
+        return D4Family::ModuleTrail;
+    // Every model surface of a forward layer; on 0 and 27 the module draws it
+    // or nothing does (D4Surface::moduleOnly).
+    if (pass.layer == 0 || pass.layer == 1 || pass.layer == 27)
         return D4Family::Vfx;
     if (pass.layer != 14)
         return D4Family::NotDrawn;

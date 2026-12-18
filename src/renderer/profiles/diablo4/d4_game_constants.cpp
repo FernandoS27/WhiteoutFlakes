@@ -1,5 +1,7 @@
 #include "renderer/profiles/diablo4/d4_game_constants.h"
 
+#include "renderer/profiles/diablo4/d4_light_rig.h"
+
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/player.h>
 #include <whiteout/sno/d4/shader.h>
@@ -57,6 +59,40 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
     const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (len > 0.0f)
         cb[68] = {d.x / len, d.y / len, d.z / len, 0.0f};
+}
+
+void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed) {
+    cb = {};
+    FillD4GameStatic(cb, v);
+    // The diffuse, specular and transmission scales: xmmword_142933470.
+    cb[2] = {1.0f, 1.0f, 1.0f, 1.0f};
+    // The ambient scale; the skin wrap and the split sum's n.v bias off (their
+    // debug byte's and lighting+1132's defaults unread [inferred]).
+    cb[3] = {1.0f, 0.0f, 0.0f, 0.0f};
+    // Hair: row 6 the code's; 7..9 runtime settings, unread, as neutral
+    // values with no empty range [inferred].
+    cb[6] = {1.0f, 1.0f, 1.0f, 1.0f};
+    cb[7] = {1.0f, 0.0f, 1.0f, 0.0f};
+    cb[8] = {1.0f, 1.0f, 1.0f, 1.0f};
+    cb[9] = {1.0f, 1.0f, 0.0f, 0.0f};
+    const f32 s = metresPerUnit;
+    const auto& p = v.projection.data;
+    cb[49] = {-p[3][2] * s, -p[2][2], 1.0f / p[0][0], 1.0f / p[1][1]};
+    cb[50] = {p[2][3], p[3][3] * s, p[2][0], p[2][1]};
+    // 1 - the shadow's strength: none without a map. No cloud layers.
+    cb[53] = {0.0f, shadowed ? 0.0f : 1.0f, 0.0f, 0.0f};
+}
+
+// `ibl_env_sh` evaluates dot((0.886228, -1.02333 n.y, 1.02333 n.z, -1.02333
+// n.x), row c) and divides by pi, so the hemisphere's radiance times pi,
+// linear in n.z, row c = (L0, L1y, L1z, L1x).
+void FillD4GameAmbientSh(D4CbCommon& cb, const D4LightRig& rig) {
+    constexpr f32 kPi = 3.14159265f;
+    const f32 sky[3] = {rig.skyColor.x, rig.skyColor.y, rig.skyColor.z};
+    const f32 ground[3] = {rig.groundColor.x, rig.groundColor.y, rig.groundColor.z};
+    for (u32 c = 0; c < 3; ++c)
+        cb[45 + c] = {kPi * 0.5f * (sky[c] + ground[c]) / 0.886228f, 0.0f,
+                      kPi * 0.5f * (sky[c] - ground[c]) / 1.02333f, 0.0f};
 }
 
 void FillD4GameObject(D4CbCommon& cb, const Matrix44f& world, const Matrix44f& prevWorld, const D4GameView& v) {
@@ -141,19 +177,20 @@ void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided) {
     std::memcpy(&cb[10].y, &flags, 4);
 }
 
-void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm) {
+void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm, const Vector4f& effect,
+                     f32 dissolve) {
     // CBActor_WriteDefaultActorParams_q: no tint, no hit flash, the overlay
     // whole; 5..7 (no highlight) and 10..12 (no clip volume) stay 0.
     cb[1] = {0.0f, 0.0f, 0.0f, 1.0f};
     cb[2] = {1.0f, 1.0f, 1.0f, 1.0f};
     cb[3] = {0.0f, 1.0f, 0.0f, 0.0f};
     cb[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-    // ActorGfx+572 as ActorGfx_Init_q sets it (the tendrils' reach), and no
+    // ActorGfx+572 (the tendrils' reach; ActorGfx_Init_q's 1), and no
     // animated texture's frames.
-    cb[0] = {1.0f, 0.0f, 0.0f, 0.0f};
-    // ActorGfx_Create_q's (1, 1, 1, r), r a random [0, 1) fixed per actor:
-    // [my call] 0, one of its values, for every actor alike.
-    cb[58] = {1.0f, 1.0f, 1.0f, 0.0f};
+    cb[0] = {dissolve, 0.0f, 0.0f, 0.0f};
+    // ActorGfx+796: ActorGfx_Create_q's (1, 1, 1, r), r a random [0, 1) fixed
+    // per actor, [my call] 0 for every actor alike.
+    cb[58] = effect;
     // No heraldry: xmmword_1429327F0 in each row; row 68's 1.
     for (u32 r = 63; r <= 67; ++r)
         cb[r] = {0.5f, 0.5f, 1.0f, 0.0f};

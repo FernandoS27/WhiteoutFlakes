@@ -30,6 +30,7 @@
 // packed in the module's three buffers, on the engine's bindings.
 
 #include "gfx/gfx.h"
+#include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "whiteout/flakes/types.h"
 
@@ -48,6 +49,16 @@ class D4GameGBuffer;
 struct D4GameLightPrograms;
 struct D4GameScreenProgram;
 class D4RetailPrograms;
+
+/// What D4PackLight laid.
+enum class D4LightKind : u8 { None, Point, Spot, Capsule };
+
+/// @brief Effect light @p l as its packer lays it in CBLights (§10.2 §5.2-5.4),
+///        in @p view's space in the game's metres: point @p index at 199 + 4
+///        @p index, spot @p index at 383 + 7 @p index, the capsule at 698. The
+///        deferred lights draw one at a time at index 0; the forward pass
+///        lists them. None, nothing written, for a light that reaches nothing.
+D4LightKind D4PackLight(D4CbLights& cb, const effects::D4WorldLight& l, const Matrix44f& view, u32 index);
 
 class D4GameLights {
 public:
@@ -92,6 +103,14 @@ public:
     /// The device depth the programs read (R32_FLOAT).
     gfx::TextureHandle DepthCopy() const {
         return depthCopy_;
+    }
+    /// The split-sum table (slot 19) and the sky's cube (the probe, slot 9);
+    /// Invalid before a draw has built them.
+    gfx::TextureHandle SplitSum() const {
+        return splitSum_;
+    }
+    gfx::TextureHandle Environment() const {
+        return environment_;
     }
 
     /// The open scene pass's attachments, as its pipelines declare them.

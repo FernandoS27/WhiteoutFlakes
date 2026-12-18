@@ -4,6 +4,7 @@
 // four builders, their static index buffers (0x140DFF3C0) expanded into
 // triangle lists. The expressions keep the binary's operand order.
 #include "renderer/particle/d4/d4_rope.h"
+#include "renderer/particle/d4/d4_trail.h"
 #include "renderer/particle/output/particle_draw.h"
 #include "renderer/particle/output/particle_geometry.h"
 
@@ -118,14 +119,6 @@ void FrameAxes(const Vector3f& dir, Vector3f& x, Vector3f& y) {
     y = s;
     x = Cross(s, d);
 }
-
-// A mesh vertex before the point's shared fields join it.
-struct MeshVertex {
-    Vector3f pos;
-    Vector3f normal; ///< raw: the vertex keeps its snorm8
-    f32 u = 0.0f, v = 0.0f;
-    i32 point = 0;
-};
 
 } // namespace
 
@@ -835,24 +828,20 @@ EmitterDrawHeader Rope::DrawHeader() const {
     h.priorityPlane = desc_->material.d4Plane;
     h.output = ParticleOutput::Billboard;
     h.material = &desc_->material;
+    h.d4Rope = {total_, 0.0f};
     return h;
 }
 
-i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) const {
-    const RopeDesc& d = *desc_;
-    if (dead_ || !begun_ || n_ < 2 || alphaT_ < 1e-6f)
-        return 0;
-    if (d.type == 2 && !in.worldToView)
-        return 0;
-    const i32 N = n_;
-    const f32 bend = d.normalBend;
+void RopeBuildMesh(const RopeMeshInput& in, std::vector<RopeMeshVertex>& mesh, std::vector<u32>& tris) {
+    const i32 N = static_cast<i32>(in.points.size());
+    if (N < 1)
+        return;
+    const f32 bend = in.normalBend;
     std::vector<Vector3f> P(static_cast<usize>(N));
     for (i32 i = 0; i < N; ++i)
-        P[static_cast<usize>(i)] = points_[static_cast<usize>(i)].pos;
-    std::vector<MeshVertex> mesh;
-    std::vector<u32> tris;
+        P[static_cast<usize>(i)] = in.points[static_cast<usize>(i)].pos;
     // V runs along the pre-offset curve; U across, flipped.
-    const f32 u0 = flipU_ ? 1.0f : 0.0f, u2 = 1.0f - u0;
+    const f32 u0 = in.flipU ? 1.0f : 0.0f, u2 = 1.0f - u0;
     f32 acc = 0.0f;
     Vector3f prevPos = P[0];
     const auto along = [&](i32 i) {
@@ -860,8 +849,8 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
         const f32 dx = p.x - prevPos.x, dy = p.y - prevPos.y, dz = p.z - prevPos.z;
         acc = acc + std::sqrt((dy * dy + dx * dx) + dz * dz);
         prevPos = p;
-        const f32 v = total_ > 1e-6f ? (d.textureRepeat * acc) / total_ : 0.0f;
-        return flipV_ ? v : 1.0f - v;
+        const f32 v = in.total > 1e-6f ? (in.textureRepeat * acc) / in.total : 0.0f;
+        return in.flipV ? v : 1.0f - v;
     };
     // The direction a point's frame and normals take: to the next point, or
     // from the one before at the end.
@@ -875,18 +864,26 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
         const Vector3f &a = P[static_cast<usize>(i - 1)], &b = P[static_cast<usize>(i)];
         return Vector3f{b.x - a.x, b.y - a.y, b.z - a.z};
     };
-    // sub_140E081E0: the normal across the two sides' span and the direction.
-    const auto spanNormal = [&](i32 i, const Vector3f& sa, const Vector3f& sb) {
+    // sub_140E081E0: the normal across the two sides' span and the direction,
+    // and the tangent across the direction and that normal.
+    const auto spanFrame = [&](i32 i, const Vector3f& sa, const Vector3f& sb, Vector3f& n, Vector3f& t) {
         const Vector3f s{sb.x - sa.x, sb.y - sa.y, sb.z - sa.z};
-        Vector3f n = Cross(s, dirAt(i));
+        const Vector3f d = dirAt(i);
+        n = Cross(s, d);
         if (!Normalise(n))
             n = {0, 0, 1};
-        return n;
+        t = Cross(d, n);
+        const f32 l = std::sqrt((t.y * t.y + t.x * t.x) + t.z * t.z);
+        if (l > 1e-6f) {
+            const f32 inv = 1.0f / l;
+            t = {t.x * inv, t.y * inv, t.z * inv};
+        } else {
+            t = {0, 1, 0};
+        }
     };
-    // sub_140E07D60: the side across up and the direction, and the second axis.
-    const Vector3f upRaw = QuatRotate(smooth_[0].q, {0, 0, 1});
-    const f32 iu = 1.0f / std::sqrt((upRaw.x * upRaw.x + upRaw.y * upRaw.y) + upRaw.z * upRaw.z);
-    const Vector3f up{upRaw.x * iu, upRaw.y * iu, upRaw.z * iu};
+    // sub_140E07D60: the side across up and the direction, which is also the
+    // vertices' tangent, and the second axis.
+    const Vector3f& up = in.up;
     const auto frame = [&](i32 i, Vector3f& side, Vector3f& second, Vector3f& axis) {
         const Vector3f a = dirAt(i);
         side = Cross(up, a);
@@ -900,18 +897,18 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
     // One strip of three: the sides about the offset centre, the edges'
     // normals leaning out by the bend.
     const auto strip = [&](i32 i, const Vector3f& c, const Vector3f& sa, const Vector3f& sb, const Vector3f& n,
-                           f32 v) {
+                           const Vector3f& t, f32 v) {
         const Vector3f na = Unit(sa), nb = Unit(sb);
         const Vector3f ea = Unit({bend * na.x + n.x, bend * na.y + n.y, bend * na.z + n.z});
         const Vector3f eb = Unit({bend * nb.x + n.x, bend * nb.y + n.y, bend * nb.z + n.z});
-        mesh.push_back({{sa.x + c.x, sa.y + c.y, sa.z + c.z}, ea, u0, v, i});
-        mesh.push_back({c, n, 0.5f, v, i});
-        mesh.push_back({{sb.x + c.x, sb.y + c.y, sb.z + c.z}, eb, u2, v, i});
+        mesh.push_back({{sa.x + c.x, sa.y + c.y, sa.z + c.z}, ea, t, u0, v, i});
+        mesh.push_back({c, n, t, 0.5f, v, i});
+        mesh.push_back({{sb.x + c.x, sb.y + c.y, sb.z + c.z}, eb, t, u2, v, i});
     };
     const auto offsetCentre = [&](i32 i, const Vector3f& sa, const Vector3f& sb) {
         const Vector3f e = Unit({sa.x - sb.x, sa.y - sb.y, sa.z - sb.z});
         const Vector3f& p = P[static_cast<usize>(i)];
-        const f32 off = points_[static_cast<usize>(i)].offset;
+        const f32 off = in.points[static_cast<usize>(i)].offset;
         return Vector3f{off * e.x + p.x, off * e.y + p.y, off * e.z + p.z};
     };
     // Index buffer 1: per span, four triangles split on the 1-3 diagonal.
@@ -922,51 +919,53 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
         }
     };
 
-    if (d.type == 0) {
+    if (in.type == 0) {
         // sub_140E09B00: across the frame's side, facing its second axis.
         for (i32 i = 0; i < N; ++i) {
             const f32 v = along(i);
             Vector3f side, second, axis;
             frame(i, side, second, axis);
-            const f32 w = points_[static_cast<usize>(i)].width;
+            const f32 w = in.points[static_cast<usize>(i)].width;
             const Vector3f sa{side.x * w, side.y * w, side.z * w};
             const Vector3f sb{-sa.x, -sa.y, -sa.z};
-            strip(i, offsetCentre(i, sa, sb), sa, sb, second, v);
+            strip(i, offsetCentre(i, sa, sb), sa, sb, second, side, v);
         }
         ribbonIndices();
-    } else if (d.type == 1) {
+    } else if (in.type == 1) {
         // sub_140E08C60: the ribbon, and a second strip across the frame's
-        // second axis with its own normals.
+        // second axis with its own normals and tangent.
         for (i32 i = 0; i < N; ++i) {
             const f32 v = along(i);
             Vector3f side, second, axis;
             frame(i, side, second, axis);
-            const f32 w = points_[static_cast<usize>(i)].width;
+            const f32 w = in.points[static_cast<usize>(i)].width;
             const Vector3f sa{side.x * w, side.y * w, side.z * w};
             const Vector3f sb{-sa.x, -sa.y, -sa.z};
             const Vector3f c = offsetCentre(i, sa, sb);
-            strip(i, c, sa, sb, second, v);
+            strip(i, c, sa, sb, second, side, v);
             const Vector3f ba{w * second.x, w * second.y, w * second.z};
             const Vector3f bb{-ba.x, -ba.y, -ba.z};
-            strip(i, c, ba, bb, spanNormal(i, ba, bb), v);
+            Vector3f n, t;
+            spanFrame(i, ba, bb, n, t);
+            strip(i, c, ba, bb, n, t, v);
         }
         // Index buffer 2: the two strips interleaved, stride 6.
         for (u32 q = 0; q + 2 < static_cast<u32>(2 * N); ++q) {
             const u32 b = 3 * q;
             tris.insert(tris.end(), {b, b + 1, b + 7, b, b + 7, b + 6, b + 1, b + 2, b + 7, b + 2, b + 8, b + 7});
         }
-    } else if (d.type == 2) {
+    } else if (in.type == 2) {
         // sub_140E0A410: each point's side across its screen direction, back
-        // in the world through the view's right and up. It writes the offset
-        // centre back, so the last point's direction sees it.
-        const Matrix44f& view = *in.worldToView;
-        const f32 units = UnitScale();
-        const Vector3f right{view.data[0][0], view.data[1][0], view.data[2][0]};
-        const Vector3f vup{view.data[0][1], view.data[1][1], view.data[2][1]};
+        // in the world through the inverse view's rows 0 and 1. It writes the
+        // offset centre back, so the last point's direction sees it.
+        if (!in.view || !in.viewInverse || N < 2)
+            return;
+        const Matrix44f &view = *in.view, &inv = *in.viewInverse;
+        const Vector3f right{inv.data[0][0], inv.data[0][1], inv.data[0][2]};
+        const Vector3f vup{inv.data[1][0], inv.data[1][1], inv.data[1][2]};
         std::vector<f32> X(static_cast<usize>(N)), Y(static_cast<usize>(N));
         for (i32 i = 0; i < N; ++i) {
-            const Vector3f& p = P[static_cast<usize>(i)];
-            const Vector3f w{p.x * units, p.y * units, p.z * units};
+            const Vector3f& w = P[static_cast<usize>(i)];
             X[static_cast<usize>(i)] =
                 ((view.data[0][0] * w.x + view.data[1][0] * w.y) + view.data[2][0] * w.z) + view.data[3][0];
             Y[static_cast<usize>(i)] =
@@ -975,9 +974,9 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
         const auto norm2 = [](f32& a, f32& b) {
             const f32 l = std::sqrt(a * a + b * b);
             if (l > 1e-6f) {
-                const f32 inv = 1.0f / l;
-                a = inv * a;
-                b = b * inv;
+                const f32 il = 1.0f / l;
+                a = il * a;
+                b = b * il;
                 return true;
             }
             return false;
@@ -1012,29 +1011,30 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
                 a = s28;
                 norm2(a, b);
             }
-            const f32 w = points_[u].width;
+            const f32 w = in.points[u].width;
             s24 = b * w;
             s28 = a * w;
             const Vector3f sa{vup.x * s28 + right.x * s24, vup.y * s28 + right.y * s24, vup.z * s28 + right.z * s24};
             const Vector3f sb{vup.x * -s28 + right.x * -s24, vup.y * -s28 + right.y * -s24,
                               vup.z * -s28 + right.z * -s24};
-            const Vector3f n = spanNormal(i, sa, sb);
+            Vector3f n, t;
+            spanFrame(i, sa, sb, n, t);
             const f32 v = along(i);
             const Vector3f c = offsetCentre(i, sa, sb);
             P[u] = c;
-            strip(i, c, sa, sb, n, v);
+            strip(i, c, sa, sb, n, t, v);
         }
         ribbonIndices();
-    } else if (d.type == 3) {
+    } else if (in.type == 3) {
         // sub_140E08550: a ring of sides + 1 turned about the direction, its
-        // normals the unnormalised offsets.
-        const i32 circ = std::clamp(d.circleSegments, 3, 12); // the index buffers' range [port guard]
+        // normals the unnormalised offsets, its tangent the frame's side.
+        const i32 circ = std::clamp(in.circleSegments, 3, 12); // the index buffers' range [port guard]
         const f32 invC = 1.0f / static_cast<f32>(circ);
         for (i32 i = 0; i < N; ++i) {
             const f32 v = along(i);
             Vector3f side, second, A;
             frame(i, side, second, A);
-            const f32 w = points_[static_cast<usize>(i)].width;
+            const f32 w = in.points[static_cast<usize>(i)].width;
             const Vector3f sa{side.x * w, side.y * w, side.z * w};
             const Vector3f o{((-sa.x) - sa.x) * 0.5f, ((-sa.y) - sa.y) * 0.5f, ((-sa.z) - sa.z) * 0.5f};
             const Vector3f c = offsetCentre(i, sa, {-sa.x, -sa.y, -sa.z});
@@ -1048,7 +1048,7 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
                 const f32 rx = q.y * t.z - q.z * t.y, ry = q.z * t.x - q.x * t.z, rz = q.x * t.y - q.y * t.x;
                 const Vector3f r{(rx + rx) + o.x, (ry + ry) + o.y, (rz + rz) + o.z};
                 const f32 uu = invC * static_cast<f32>(j);
-                mesh.push_back({{c.x + r.x, c.y + r.y, c.z + r.z}, r, flipU_ ? 1.0f - uu : uu, v, i});
+                mesh.push_back({{c.x + r.x, c.y + r.y, c.z + r.z}, r, side, in.flipU ? 1.0f - uu : uu, v, i});
             }
         }
         // One strip down the rings, rows chained: its turns fall on the seam.
@@ -1063,17 +1063,52 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
             else
                 tris.insert(tris.end(), {chain[t], chain[t + 1], chain[t + 2]});
         }
-    } else {
-        return 0;
     }
+}
 
+D4GameTrailVertex RopeRecord(const RopeMeshVertex& m, const Rope::Point& p) {
+    return TrailVertexRecord(m.pos, m.normal, m.tangent, p.c0, p.c1, m.u, m.v,
+                             {p.intensity, p.distortion, p.gradient, p.random});
+}
+
+i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) const {
+    const RopeDesc& d = *desc_;
+    if (dead_ || !begun_ || n_ < 2 || alphaT_ < 1e-6f)
+        return 0;
+    if (d.type == 2 && !in.worldToView)
+        return 0;
     const f32 units = UnitScale();
-    const i32 before = static_cast<i32>(in.d4 ? in.d4->size() : out.size());
+    // Rope_Submit's up: the first link's z, normalised.
+    const Vector3f upRaw = QuatRotate(smooth_[0].q, {0, 0, 1});
+    const f32 iu = 1.0f / std::sqrt((upRaw.x * upRaw.x + upRaw.y * upRaw.y) + upRaw.z * upRaw.z);
+    RopeMeshInput mi{d.type, d.circleSegments, d.normalBend, d.textureRepeat, total_, flipU_, flipV_,
+                     {upRaw.x * iu, upRaw.y * iu, upRaw.z * iu}, points_};
+    // The camera in game metres: the view's translation over the units.
+    Matrix44f view, inverse;
+    if (d.type == 2) {
+        view = *in.worldToView;
+        for (i32 c = 0; c < 3; ++c)
+            view.data[3][c] = view.data[3][c] / units;
+        inverse = Matrix44f::inverse(view);
+        mi.view = &view;
+        mi.viewInverse = &inverse;
+    }
+    std::vector<RopeMeshVertex> mesh;
+    std::vector<u32> tris;
+    RopeBuildMesh(mi, mesh, tris);
+
+    const i32 before = static_cast<i32>(in.d4GameTrail ? in.d4GameTrail->size()
+                                        : in.d4        ? in.d4->size()
+                                                       : out.size());
     for (const u32 ix : tris) {
         if (ix >= mesh.size())
             continue;
-        const MeshVertex& m = mesh[ix];
+        const RopeMeshVertex& m = mesh[ix];
         const Point& p = points_[static_cast<usize>(m.point)];
+        if (in.d4GameTrail) {
+            in.d4GameTrail->push_back(RopeRecord(m, p));
+            continue;
+        }
         const Vector3f pos{m.pos.x * units, m.pos.y * units, m.pos.z * units};
         const Vector3f n{Snorm(m.normal.x), Snorm(m.normal.y), Snorm(m.normal.z)};
         const Vector4f color{p.c0[0] / 255.0f, p.c0[1] / 255.0f, p.c0[2] / 255.0f, p.c0[3] / 255.0f};
@@ -1097,7 +1132,10 @@ i32 Rope::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out) 
             out.push_back(v);
         }
     }
-    return static_cast<i32>(in.d4 ? in.d4->size() : out.size()) - before;
+    const i32 after = static_cast<i32>(in.d4GameTrail ? in.d4GameTrail->size()
+                                       : in.d4        ? in.d4->size()
+                                                      : out.size());
+    return after - before;
 }
 
 } // namespace whiteout::flakes::renderer::particle::d4

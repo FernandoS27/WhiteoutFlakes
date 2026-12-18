@@ -42,6 +42,8 @@ inline constexpr i32 kD4MsgPlay = 5000;
 
 /// `hashLowerColon("default")`: an empty link means it.
 inline constexpr u32 kD4HardpointDefault = 80066341u;
+/// `HP_chest`: what a gizmo of type 23 or 48 falls back to instead.
+inline constexpr u32 kD4HardpointChest = 0x8D0D61CEu;
 /// `Inherit HP`: with flag bit 0 clear, the parent AddEffectGroup's link.
 inline constexpr u32 kD4HardpointInherit = 551477003u;
 
@@ -75,6 +77,8 @@ struct D4EffectEvent {
     bool doNotParent = false;
     /// An actor's look (`tLookLink`); 0 its default.
     u32 lookHash = 0;
+    /// An actor's `dwShaderMapOverride`: its base state; -1 keeps its own.
+    u32 shaderMapOverride = 0xFFFFFFFFu;
     /// A SpawnObject actor's `dwSpawnedActorLife`, seconds; 0 it stays.
     f32 life = 0.0f;
     /// A trail's links: `trailBase`, then up to seven more.

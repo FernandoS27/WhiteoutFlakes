@@ -88,7 +88,9 @@ def main():
             flags |= 0x2 if s.get('instance') else 0
             flags |= 0x4 if s.get('mesh_uvs') else 0
             flags |= 0x8 if s.get('tree') else 0
+            flags |= 0x20 if s.get('game_streams') else 0
         flags |= 0x10 if s.get('locations', 0) > WEBGPU_LOCATIONS else 0
+        flags |= 0x40 if s.get('lights') else 0
         for reg in s.get('textures', []):
             tex |= 1 << reg
         for reg in s.get('samplers', []):
@@ -96,7 +98,7 @@ def main():
         backends = 0
         for b in s.get('backends', []):
             backends |= BACKENDS.get(b, 0)
-        lines.append('    {%d, %d, 0x%x, 0x%08xu, 0x%02xu, 0x%x},' % (
+        lines.append('    {%d, %d, 0x%x, 0x%08xull, 0x%02xu, 0x%x},' % (
             bundle_index[s['bundle']], s['slot'], flags, tex, samp, backends))
         programs['vs' if s['stage'] == 'vs' else 'ps'].append((int(s['program'], 16), i))
     lines += ['};', '']

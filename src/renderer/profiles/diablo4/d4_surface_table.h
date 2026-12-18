@@ -39,6 +39,8 @@ struct D4Surface {
     bool depthWrite = true;
     /// Its place in the transparent queue (D4TransparentPlane).
     i32 plane = 0;
+    /// A VFX pass in layer 0 or 27: the module draws it or nothing does.
+    bool moduleOnly = false;
     /// Drawn with no culling: its pass's, or its look entry's.
     bool twoSided = false;
     /// The look entry's two-sided bit (SOA dwFlags 0x2), which route B's
@@ -108,6 +110,18 @@ public:
     void SetDruidForm(u8 form) {
         druidForm_ = form;
     }
+    /// A mesh particle's values (ChildModelEvent::d4Values, d4Fade): instance
+    /// rows 16 and 17. Any other actor keeps ActorGfx_Init_q's.
+    const Vector4f& EffectValues() const {
+        return effectValues_;
+    }
+    const Vector4f& EffectFade() const {
+        return effectFade_;
+    }
+    void SetEffect(const Vector4f& values, const Vector4f& fade) {
+        effectValues_ = values;
+        effectFade_ = fade;
+    }
     /// Route B's light programs, the install's (P13); null when route B is off.
     const std::shared_ptr<const D4GameLightPrograms>& GameLights() const {
         return gameLights_;
@@ -122,6 +136,8 @@ private:
     bool heroLights_ = false;
     u8 actorStencil_ = 0;
     u8 druidForm_ = 0;
+    Vector4f effectValues_{1.0f, 1.0f, 1.0f, 0.0f};
+    Vector4f effectFade_{1.0f, 1.0f, 1.0f, 0.0f};
     std::shared_ptr<const D4GameLightPrograms> gameLights_;
 };
 

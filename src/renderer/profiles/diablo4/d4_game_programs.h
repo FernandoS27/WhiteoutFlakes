@@ -26,6 +26,8 @@ struct SnoFile;
 }
 namespace whiteout::sno::d4 {
 class Game;
+struct ShaderMap;
+struct ShaderMapOverrideDef;
 struct VertexBuffer;
 }
 
@@ -65,6 +67,12 @@ struct D4GameTexture {
         Volume,    ///< slot 134: the froxel fog, a 3D texture
         Pigment,   ///< slot 144: the terrain's pigment map, which a viewer has none of
         Noise,     ///< slot 97 with none named: the engine's noise (D4NoiseTexels)
+        SceneDepth, ///< slot 39: the scene's device depth, which a forward program's soft edges read
+        SplitSum,   ///< slot 83: the split-sum table [inferred: slot 19's, read alike]
+        Environment, ///< slot 85: the sky's reflection cube, the probe's (slot 9)
+        LocalProbe, ///< slots 146, 147: a local probe's cube, which a viewer has none of
+        ColorTable, ///< slot 232 with none named: the display map's 3D grading table [inferred]
+        Navmesh,    ///< slot 211: the level's navmesh seen from above [inferred], which a viewer has none of
     };
     Kind kind = Kind::None;
     i32 sno = -1;
@@ -117,6 +125,9 @@ struct D4GameMaterial {
     bool meshUvs = false;
     /// The module's vertex program is SpeedTree's: it reads D4GameSkin::tree.
     bool tree = false;
+    /// The permutation's UV-set slots and flipbook slots (ShaderPerm), which
+    /// place a particle's textures in its record.
+    std::vector<i32> uvSlots, flipbookSlots;
     u32 targets = 0;
     /// The pixel program's by t-register, then the engine sampler ids by s-register.
     std::vector<D4GameTexture> textures;
@@ -220,13 +231,34 @@ struct D4GameLightPrograms {
 std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d4::Game& game,
                                                                     std::string* why = nullptr);
 
-/// @brief Route B's draw of @p material, under its medium shader's pass 0.
-///        Null for a family the G-buffer does not draw, @p why left alone;
-///        null with the reason in @p why when it cannot run: no program, or
-///        an input the adapter's streams lack. A scene shader's instance rows
-///        are kept, `instanced`: the module draws it, route B does not.
+/// @brief The `dwShaderMapOverride` no state is: -1.
+inline constexpr u32 kD4NoShaderMapState = 0xFFFFFFFFu;
+
+/// @brief The medium shader @p map draws for an actor whose base state is
+///        @p state, nothing stacked over it (`ShaderMap_IgnoresOverride_q`,
+///        then `ShaderMap_ResolveOverrideShaders_q`), against GlobalData's
+///        @p states. A state GlobalData lacks is dropped. A state whose
+///        ShaderFX the game draws instead keeps the map's own shader: that
+///        ShaderFX is not ported.
+i32 D4MediumShader(const sno::d4::Game& game, const sno::d4::ShaderMap& map, u32 state,
+                   std::span<const sno::d4::ShaderMapOverrideDef> states);
+
+/// @brief Whether @p family's pass 0 draws forward, after the lights, rather
+///        than into the G-buffer.
+inline bool D4DrawsForward(D4Family family) {
+    return family == D4Family::Vfx || family == D4Family::VfxParticle || family == D4Family::VfxTrail ||
+           family == D4Family::ModuleParticle || family == D4Family::ModuleTrail;
+}
+
+/// @brief Route B's draw of @p material, under pass 0 of @p shaderId (its map's
+///        medium shader, as @ref D4MediumShader picks it), into the G-buffer or
+///        forward (@ref D4DrawsForward). Null for a family drawn nowhere, @p why
+///        left alone; null with the reason
+///        in @p why when it cannot run: no program, or an input the adapter's
+///        streams lack. A scene shader's instance rows are kept, `instanced`:
+///        the module draws it, route B does not.
 std::shared_ptr<const D4GameMaterial> BuildD4GameMaterial(const sno::d4::Game& game, const sno::d4::Material& material,
-                                                          D4Family family, const Vector3f& boundsMin,
+                                                          i32 shaderId, D4Family family, const Vector3f& boundsMin,
                                                           const Vector3f& boundsMax, std::string* why = nullptr);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

@@ -132,6 +132,7 @@ public:
             e.scalar = o->scalar;
             e.doNotParent = o->doNotParent;
             e.lookHash = o->lookHash;
+            e.shaderMapOverride = o->shaderMapOverride;
         } else if (const auto* s = std::get_if<d4::SpawnObjectEvent>(&ev.data)) {
             if (!Kind(s->group, "SpawnObject", e.kind))
                 return;
@@ -145,6 +146,7 @@ public:
             e.scale = s->scale;
             e.scalar = s->scalar;
             e.lookHash = s->lookHash;
+            e.shaderMapOverride = s->shaderMapOverride;
             e.life = s->life;
         } else if (const auto* g = std::get_if<d4::AddEffectGroupEvent>(&ev.data)) {
             e.kind = D4EffectKind::Group;

@@ -24,6 +24,23 @@ Quat Snorm8(const Quat& q) {
     return {k(q.x), k(q.y), k(q.z), k(q.w)};
 }
 
+} // namespace
+
+u32 Snorm8Bytes(const Quat& q) {
+    const auto k = [](f32 v) {
+        f32 x = v * 127.99f;
+        x = x >= -128.0f ? (x < 127.0f ? x : 127.0f) : -128.0f;
+        return static_cast<u32>(static_cast<u8>(static_cast<i32>(x)));
+    };
+    return k(q.x) | k(q.y) << 8 | k(q.z) << 16 | k(q.w) << 24;
+}
+
+u32 HalfPair(const Vector2f& uv) {
+    return static_cast<u32>(VertexHalfBits(uv.x)) | static_cast<u32>(VertexHalfBits(uv.y)) << 16;
+}
+
+namespace {
+
 // The particle program's corner: @p l, in the quad's XY plane, turned by @p q
 // as the program does, the quat unnormalised.
 Vector3f Place(const Quat& q, const Vector3f& at, const Vector2f& l) {
@@ -74,6 +91,92 @@ f32 PixelDistance(const Vector3f& a, const Vector3f& b) {
 }
 
 } // namespace
+
+void BillboardRecords(const BillboardRecord& b, D4GameParticleVertex* out) {
+    const f32 hx = b.half.x, hy = b.half.y;
+    const f32 zx = b.scale * b.axes.x, zy = b.scale * b.axes.y;
+    const Vector2f corner[5] = {{hx, -hy}, {-hx, -hy}, {hx, hy}, {-hx, hy}, {0.0f, 0.0f}};
+    const u32 frame = Snorm8Bytes(b.frame);
+    for (i32 v = 0; v < 5; ++v) {
+        D4GameParticleVertex& r = out[v];
+        r = {};
+        r.corner[0] = corner[v].x;
+        r.corner[1] = corner[v].y;
+        r.corner[2] = zx;
+        r.corner[3] = zy;
+        r.color0 = b.color0;
+        r.color1 = b.color1;
+        // A ninth set falls where the frame goes, which overwrites it.
+        for (i32 s = 0; s < std::min(b.setCount, 8); ++s) {
+            const QuadUv& q = b.sets[static_cast<usize>(s)];
+            r.uv[s] = HalfPair(v < 4 ? q.corner[static_cast<usize>(v)] : q.centre);
+        }
+        r.frame = frame;
+        r.at[0] = b.pos.x;
+        r.at[1] = b.pos.y;
+        r.at[2] = b.pos.z;
+        r.at[3] = b.roll;
+        for (usize i = 0; i < 4; ++i) {
+            r.t10[i] = b.t10[i];
+            r.t11[i] = b.t11[i];
+        }
+        r.t12[0] = b.t12[0];
+        r.t12[1] = b.t12[1];
+    }
+}
+
+GameUvSets MakeGameUvSets(std::span<const TexAnim> textures, std::span<const i32> uvSlots,
+                          std::span<const i32> flipbookSlots) {
+    GameUvSets g;
+    g.set.fill(-1);
+    std::array<bool, kMaxTexAnims> taken{};
+    const usize n = std::min(textures.size(), kMaxTexAnims);
+    for (usize k = 0; k < n; ++k) {
+        const auto it = std::find(uvSlots.begin(), uvSlots.end(), textures[k].slot);
+        const usize j = static_cast<usize>(it - uvSlots.begin());
+        if (it != uvSlots.end() && j < kMaxTexAnims) {
+            g.set[k] = static_cast<i32>(j);
+            taken[j] = true;
+        }
+    }
+    // A set no texture takes is drawn plain, as a texture without a resource,
+    // while the nine fit.
+    for (usize j = 0, at = n; j < std::min(uvSlots.size(), kMaxTexAnims) && at < kMaxTexAnims; ++j)
+        if (!taken[j]) {
+            g.plain[static_cast<usize>(g.plainCount++)] = static_cast<i32>(j);
+            ++at;
+        }
+    // The first texture in the flipbook's slot, if it has one, a set and a
+    // frame-by-frame layer.
+    for (usize f = 0; f < std::min<usize>(flipbookSlots.size(), 2); ++f)
+        for (usize k = 0; k < n; ++k)
+            if (textures[k].slot == flipbookSlots[f]) {
+                const TexAnim& t = textures[k];
+                const bool frames = t.kind == TexAnimKind::FrameByFrame || t.kind == TexAnimKind::FrameByFrameCurve;
+                if (t.bound && g.set[k] >= 0 && frames && !t.frames.empty()) {
+                    g.flipbook[f] = static_cast<i32>(k);
+                    g.flipbookRows[f] = {t.frames[0].u1, t.frames[0].v1, static_cast<f32>(t.frames.size()),
+                                         t.playbackMode == 2 ? 1.0f : 0.0f};
+                }
+                break;
+            }
+    return g;
+}
+
+bool BillboardOwnQuat(const EmitterDesc& d) {
+    return (d.caps & kCapOrientation) != 0 || (d.facing != 0 && d.facing != 8) ||
+           (d.facing == 0 && d.secondaryFacing != 0 && d.secondaryFacing != 20);
+}
+
+std::array<Vector4f, 2> BillboardDrawRows(const EmitterDesc& d, bool lit) {
+    const auto bit = [](bool b) { return b ? 1.0f : 0.0f; };
+    // `ParticleBillboard_AlignmentOffset` over a unit quad: no particle's
+    // frame is in the context yet, so its aspect is 1.
+    const Vector2f align = AlignmentOffset(d.alignment, 0.5f, 0.5f);
+    return {Vector4f{d.normalBend, bit(BillboardOwnQuat(d)), bit((d.flagsEx & 0x400000u) != 0),
+                     bit((d.flags & 0x2000000u) != 0 && lit)},
+            Vector4f{align.x, align.y, bit((d.flagsEx & 0x8u) != 0), 0.0f}};
+}
 
 Matrix44f ViewProjection(const Matrix44f& view, const Matrix44f& projection) {
     Matrix44f r{};
@@ -127,6 +230,11 @@ Vector3f Emitter::CameraOffset(const Particle& p, const Vector3f& eye, const Vec
     return {v.x * off + a.x, v.y * off + a.y, v.z * off + a.z};
 }
 
+f32 Emitter::CameraOffsetLength(const Particle& p) const {
+    const EmitterDesc& d = *desc_;
+    return (d.caps & kCapCameraOffset) ? DrawFloat(d.cameraOffset, 54, p.seed, ParticleCtx(p), 0.0f) : 0.0f;
+}
+
 EmitterDrawHeader Emitter::DrawHeader() const {
     EmitterDrawHeader h;
     h.priorityPlane = desc_->material.d4Plane;
@@ -148,8 +256,7 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
     const bool blend = d.secondaryFacing != 20 && d.secondaryFacing != d.facing;
     // `sub_140FEC5E0`: the program takes the camera's quat (cb0[57]) for a
     // camera-facing quad, else the vertex's.
-    const bool ownQuat = (d.caps & kCapOrientation) != 0 || (d.facing != 0 && d.facing != 8) ||
-                         (d.facing == 0 && d.secondaryFacing != 0 && d.secondaryFacing != 20);
+    const bool ownQuat = BillboardOwnQuat(d);
 
     static constexpr f32 kCorner[4][2] = {{-1, 1}, {-1, -1}, {1, 1}, {1, -1}};
     // Each corner's in `sub_140FEA910`'s order: its UVs (0,0), (0,1), (1,0), (1,1).
@@ -160,7 +267,9 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
     static constexpr i32 kFan[12] = {4, 1, 3, 4, 3, 2, 4, 2, 0, 4, 0, 1};
     const TexAnim noAnim;
     const TexAnimState noState;
-    const i32 before = static_cast<i32>(in.d4 ? in.d4->size() : out.size());
+    const i32 before = static_cast<i32>(in.d4Game ? in.d4Game->size() : in.d4 ? in.d4->size() : out.size());
+    const bool program = in.d4 || in.d4Game;
+    const usize textures = std::min(d.texAnims.size(), kMaxTexAnims);
     // Renderer units per metre: the simulation runs in the game's.
     const f32 units = UnitScale();
     // The eye in metres: the view's translation turned back.
@@ -178,7 +287,7 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
         // `ParticleBillboard_BuildQuad`: the program's vertex takes the alpha's
         // byte for the colour's own, and a quad whose byte is 0 is not built.
         u8 alphaByte = 255;
-        if (in.d4) {
+        if (program) {
             if (p.alpha < 0.000001f)
                 continue;
             if (p.alpha < 0.999999f)
@@ -201,6 +310,70 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
             hasPrimary ? &p.tex[static_cast<usize>(primaryTex_)] : nullptr, primary);
         const f32 hx = h.x, hy = h.y;
         const EvalCtx tc = TexCtx(p);
+        // `sub_140FEC1F0`'s context, which `ParticleBillboard_EmitVertices`
+        // writes the game's five vertices from.
+        if (in.d4Game) {
+            FacingInput fi;
+            fi.actor = actorFrame;
+            fi.sysPos = pos_;
+            fi.spin = p.orient2;
+            fi.a = p.disp;
+            fi.b = p.dir;
+            fi.quat = p.birthQuat;
+            fi.normal = p.surfaceNormal;
+            fi.pos = p.pos;
+            BillboardRecord b;
+            b.frame = ApplyFacing(d.facing, fi, facingView);
+            if (blend)
+                b.frame = QuatSlerp(ApplyFacing(d.secondaryFacing, fi, facingView), b.frame, d.blendPercentage);
+            b.flipU = p.flipU;
+            b.flipV = p.flipV;
+            b.scale = scale;
+            b.axes = {p.axisScale.x, p.axisScale.y};
+            b.half = h;
+            b.roll = p.roll;
+            b.color0 = p.color[0] | p.color[1] << 8 | p.color[2] << 16 | static_cast<u32>(alphaByte) << 24;
+            // `Particle_Update` writes the aux alpha's byte into all four.
+            b.color1 = static_cast<u32>(static_cast<u8>(static_cast<i32>(std::nearbyint(p.alphaAux * 255.0f)))) *
+                       0x01010101u;
+            b.t10 = {p.intensity, p.distortion, p.extra6, p.unitU};
+            // The displacement in the view's axes, summed as the game sums it;
+            // the age over the life; the camera offset's length.
+            const auto& m = view.data;
+            const Vector3f& dv = p.disp;
+            b.t11 = {(dv.y * m[1][0] + dv.x * m[0][0]) + dv.z * m[2][0],
+                     (dv.x * m[0][1] + dv.y * m[1][1]) + dv.z * m[2][1], p.age / p.life, CameraOffsetLength(p)};
+            for (usize f = 0; f < 2; ++f) {
+                const i32 t = gameSets_.flipbook[f];
+                b.t12[f] = t >= 0 ? p.tex[static_cast<usize>(t)].frame : 0.0f;
+            }
+            b.pos = at;
+            // Each texture's UVs at its set: the plain quad over its frame
+            // without a resource, else its animation (`sub_140FEA910`).
+            i32 top = -1;
+            for (usize k = 0; k < textures; ++k) {
+                const i32 s = gameSets_.set[k];
+                if (s < 0)
+                    continue;
+                const bool isPrimary = static_cast<i32>(k) == primaryTex_;
+                b.sets[static_cast<usize>(s)] =
+                    d.texAnims[k].bound
+                        ? TexAnimUv(d.texAnims[k], p.tex[k], isPrimary ? primary : TexFrame{}, p.flipU, p.flipV, &tc)
+                        : PlainQuadUv(isPrimary ? primary : TexFrame{}, p.flipU, p.flipV);
+                top = std::max(top, s);
+            }
+            for (i32 j = 0; j < gameSets_.plainCount; ++j) {
+                const i32 s = gameSets_.plain[static_cast<usize>(j)];
+                b.sets[static_cast<usize>(s)] = PlainQuadUv(TexFrame{}, p.flipU, p.flipV);
+                top = std::max(top, s);
+            }
+            b.setCount = top + 1;
+            D4GameParticleVertex r[5];
+            BillboardRecords(b, r);
+            for (const i32 c : kBillboardFan)
+                in.d4Game->push_back(r[c]);
+            continue;
+        }
         const QuadUv plain = TexAnimUv(noAnim, noState, TexFrame{}, p.flipU, p.flipV);
         const QuadUv uv = uvTex_ >= 0 ? TexAnimUv(d.texAnims[static_cast<usize>(uvTex_)],
                                                   p.tex[static_cast<usize>(uvTex_)],
@@ -298,7 +471,7 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
         for (const i32 c : kWind)
             out.push_back(v[c]);
     }
-    return static_cast<i32>(in.d4 ? in.d4->size() : out.size()) - before;
+    return static_cast<i32>(in.d4Game ? in.d4Game->size() : in.d4 ? in.d4->size() : out.size()) - before;
 }
 
 } // namespace whiteout::flakes::renderer::particle::d4

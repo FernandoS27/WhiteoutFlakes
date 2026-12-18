@@ -15,6 +15,8 @@ namespace whiteout::flakes::renderer::particle {
 
 struct D3VertexStream;
 struct D4ParticleVertex;
+struct D4GameParticleVertex;
+struct D4GameTrailVertex;
 
 /// What a builder needs besides the emitter. Particles take their fog in the
 /// shader (`bls::DrawFogMode`), never here.
@@ -53,6 +55,11 @@ struct BuildGeometryInput {
     ///        quads INSTEAD of @p out (d4_vfx_particle.slang's vertex). Null
     ///        builds `renderer::Vertex` quads for the shared program.
     std::vector<D4ParticleVertex>* d4 = nullptr;
+    /// @brief Where it writes the game's own vertex instead, five a quad and
+    ///        expanded by the fan, for the module's particle program.
+    std::vector<D4GameParticleVertex>* d4Game = nullptr;
+    /// @brief A trail's or rope's game vertex, its triangles expanded.
+    std::vector<D4GameTrailVertex>* d4GameTrail = nullptr;
     /// See @ref ParticleStreams::viewToClip.
     const Matrix44f* viewToClip = nullptr;
     i32 targetWidth = 0, targetHeight = 0;

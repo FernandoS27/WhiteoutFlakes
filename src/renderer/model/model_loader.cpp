@@ -307,7 +307,8 @@ bool ModelLoader::SetD4Dye(u32 actorHandle, const std::string& dyeName) {
     return true;
 }
 
-const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoId, u32 lookHash) {
+const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoId, u32 lookHash,
+                                                                        std::optional<u32> state) {
     // The models are the open install's: none is read without one, and
     // another install's are forgotten.
     const sno::d4::Game* game = D4Cache().Game();
@@ -317,12 +318,12 @@ const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoI
         d4ParticleModels_.clear();
         d4ParticleGame_ = game;
     }
-    const u64 key = (static_cast<u64>(static_cast<u32>(snoId)) << 32) | lookHash;
+    const auto key = std::make_tuple(snoId, lookHash, state);
     auto it = d4ParticleModels_.find(key);
     if (it == d4ParticleModels_.end()) {
         // A system births dozens of these a second: read and built once.
         D4ParticleModel m;
-        m.adapter = io::D4ModelAdapter::LoadBySno(snoId, D4Cache(), lookHash);
+        m.adapter = io::D4ModelAdapter::LoadBySno(snoId, D4Cache(), lookHash, state);
         if (m.adapter)
             m.data = std::make_shared<const ModelData>(m.adapter->Build());
         else
@@ -332,10 +333,10 @@ const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoI
     return &it->second;
 }
 
-void ModelLoader::PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash) {
+void ModelLoader::PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash, std::optional<u32> state) {
     // Under the keys UploadStagedTextures binds the child's with: a D4
     // texture is a storage path, never cube or linear.
-    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash);
+    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash, state);
     if (!m || !m->adapter)
         return;
     for (const auto& tex : m->adapter->GetTextures()) {
@@ -349,8 +350,8 @@ void ModelLoader::PreloadD4EffectActors(Actor& owner, const io::D4ModelAdapter& 
     if (depth <= 0)
         return;
     for (const io::D4ModelAdapter::ActorPayload& p : adapter.ActorPayloads()) {
-        PreloadD4ParticleModel(owner, p.snoId, p.lookHash);
-        const D4ParticleModel* m = ResolveD4ParticleModel(p.snoId, p.lookHash);
+        PreloadD4ParticleModel(owner, p.snoId, p.lookHash, p.state);
+        const D4ParticleModel* m = ResolveD4ParticleModel(p.snoId, p.lookHash, p.state);
         if (!m || !m->adapter)
             continue;
         for (const io::D4ModelAdapter::ParticleEntry& e : m->adapter->Particles())
@@ -360,11 +361,11 @@ void ModelLoader::PreloadD4EffectActors(Actor& owner, const io::D4ModelAdapter& 
     }
 }
 
-Actor* ModelLoader::SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, i32 node, const Matrix44f& offset,
-                                       bool detached) {
+Actor* ModelLoader::SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, std::optional<u32> state, i32 node,
+                                       const Matrix44f& offset, bool detached) {
     if (parent.treeDepth >= kMaxD4AttachDepth)
         return nullptr;
-    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash);
+    const D4ParticleModel* m = ResolveD4ParticleModel(snoId, lookHash, state);
     if (!m || !m->adapter)
         return nullptr;
     const std::shared_ptr<IModelSource> source = m->adapter;
@@ -398,11 +399,12 @@ void ModelLoader::SpawnPendingD4Attachments() {
             continue;
         for (const io::D4ModelAdapter::Attachment& at : d4->Attachments())
             if (Actor* owner = rs_.Scene().Actors().Find(h))
-                SpawnD4EffectActor(*owner, at.actor, 0, at.node, at.offset, false);
+                SpawnD4EffectActor(*owner, at.actor, 0, std::nullopt, at.node, at.offset, false);
     }
 }
 
-Actor* ModelLoader::SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle) {
+Actor* ModelLoader::SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle,
+                                         const Vector4f& values, const Vector4f& fade) {
     const D4ParticleModel* m = ResolveD4ParticleModel(snoId);
     if (!m || !m->adapter)
         return nullptr;
@@ -412,14 +414,17 @@ Actor* ModelLoader::SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44
         return nullptr;
     LinkSourceChild(owner, *child, ActorRole::PE1);
     FinishNativeActor(*child, source);
-    PlaceD4ParticleActor(child->handle, initialTm);
+    PlaceD4ParticleActor(child->handle, initialTm, values, fade);
     return child;
 }
 
-void ModelLoader::PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered) {
+void ModelLoader::PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered, const Vector4f& values,
+                                       const Vector4f& fade) {
     Actor* a = rs_.Scene().Actors().Find(handle);
     if (!a)
         return;
+    if (auto* table = core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(a->render.surfaceTable.get()))
+        table->SetEffect(values, fade);
     // The emitter places the model in the rendered world; its own world scale
     // and basis, which ScaledWorldTransform applies on top, come off first.
     Matrix44f own = Matrix44f::scaling({a->worldScale, a->worldScale, a->worldScale});
@@ -1844,6 +1849,9 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
         mi->render.billboardFlags = skeleton.billboardFlags;
         mi->render.nodePivots = skeleton.nodePivots;
         mi->render.nodeParents = skeleton.nodeParents;
+        mi->render.nodeNames = skeleton.nodeNames;
+        mi->render.nodeBinds = skeleton.nodeBinds;
+        mi->render.faceRig = skeleton.faceRig;
         mi->render.skinDirty = true;
     }
     if (shareSkinning)

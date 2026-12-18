@@ -15,6 +15,11 @@
 #include <span>
 #include <vector>
 
+namespace whiteout::flakes::renderer::particle {
+struct D4GameParticleVertex;
+struct D4GameTrailVertex;
+}
+
 namespace whiteout::flakes::renderer::particle::d4 {
 
 /// A Hamilton quaternion (x, y, z, w), the game's layout.
@@ -138,6 +143,66 @@ Vector2f BillboardHalfSize(f32 size, f32 axisX, f32 axisY, const TexAnim* primar
 /// `sub_140886850`: @p x as the particle vertex's half stores it (rounding
 /// half up, a float denormal to zero), read back.
 f32 VertexHalf(f32 x);
+/// The half itself.
+u16 VertexHalfBits(f32 x);
+/// Two halves, @p uv.x in the low one.
+u32 HalfPair(const Vector2f& uv);
+/// A vertex's snorm8 bytes, x in the low one: each lane trunc(v * 127.99)
+/// within [-128, 127] (the billboard's frame, a trail's normal and tangent).
+u32 Snorm8Bytes(const Quat& q);
+
+/// One billboard as `ParticleBillboard_EmitVertices` reads it: the draw
+/// context `ParticleBillboard_BuildQuad` fills (the comments are its offsets),
+/// with the half size, position and frame it passes.
+struct BillboardRecord {
+    bool flipU = false, flipV = false; // +0 bits 2 and 4
+    f32 scale = 1.0f;                  // +8
+    Vector2f axes{1.0f, 1.0f};         // +12, +16
+    Vector2f half{0.0f, 0.0f};         // ParticleBillboard_HalfSize's
+    f32 roll = 0.0f;                   // +24
+    u32 color0 = 0, color1 = 0;        // +28, +32
+    std::array<f32, 4> t10{};          // +36..+48
+    std::array<f32, 4> t11{};          // +56, +60, +52, +64
+    std::array<f32, 2> t12{};          // the frames of the flipbooks +272 and +276 name
+    Vector3f pos{0, 0, 0};
+    Quat frame;
+    /// By UV set (`sub_140FED260`: a texture's slot's place in the
+    /// permutation's uvSlots), and the highest set taken plus one.
+    std::array<QuadUv, kMaxTexAnims> sets{};
+    i32 setCount = 0;
+};
+
+/// `sub_140FEA830` on the plain quad over @p rect: corners (w, h), (0, h),
+/// (w, 0), (0, 0) and the centre, a flip swapping corners.
+QuadUv PlainQuadUv(const TexFrame& rect, bool flipU, bool flipV);
+/// `sParticleBillboardGenerateVertexData` (0x140FEB020): the four corners,
+/// then the centre, into @p out[0..4].
+void BillboardRecords(const BillboardRecord& b, D4GameParticleVertex* out);
+/// The index buffer's fan (`sub_140EE3140`) over those five.
+inline constexpr std::array<i32, 12> kBillboardFan = {4, 1, 0, 4, 0, 2, 4, 2, 3, 4, 3, 1};
+
+/// Where a system's textures go in its records, by the permutation: each
+/// texture's UV set (`sub_140FED260`; -1 none, as past the ninth), the sets
+/// no texture takes, which it draws plain, and the textures whose flipbook
+/// frames TEXCOORD12 carries (`sub_140FED750`; -1 none), with their rows
+/// (`sub_1407EF720`'s ShaderParam 72, cb1[72] and [73]): the first frame's
+/// far corner, the frame count and 1 where it loops; one whole frame for none.
+struct GameUvSets {
+    std::array<i32, kMaxTexAnims> set{};
+    std::array<i32, kMaxTexAnims> plain{};
+    i32 plainCount = 0;
+    std::array<i32, 2> flipbook{-1, -1};
+    std::array<Vector4f, 2> flipbookRows{Vector4f{1.0f, 1.0f, 1.0f, 0.0f}, Vector4f{1.0f, 1.0f, 1.0f, 0.0f}};
+};
+GameUvSets MakeGameUvSets(std::span<const TexAnim> textures, std::span<const i32> uvSlots,
+                          std::span<const i32> flipbookSlots);
+/// `sub_140FEC5E0`'s choice: the vertex program turns the quad by the
+/// vertex's own quaternion (cb4[23].y), not the camera's.
+bool BillboardOwnQuat(const EmitterDesc& d);
+/// `sub_1407EF720`'s rows the billboard programs read, cb4[23] and [24]: the
+/// bend, the own quaternion, the local lights' falloff and @p lit; the
+/// alignment's offset per unit of size and the light along world up.
+std::array<Vector4f, 2> BillboardDrawRows(const EmitterDesc& d, bool lit);
 
 /// The view's fields a facing reads; the comments are their offsets in the
 /// view `ParticleSystem_ApplyFacing_q` takes last.
@@ -436,9 +501,14 @@ private:
     void PlaceMesh(Particle& p);
     /// The model's rendered transform: its place in renderer units.
     Matrix44f MeshTransform(const Particle& p) const;
+    /// The model's instance values off @p p into @p ev (`sub_1407E9FD0`, and
+    /// for type 3 `sub_1407EA3C0`).
+    void MeshValues(const Particle& p, ChildModelEvent& ev) const;
     /// `Particle_ApplyCameraOffset`: where @p p draws, its `pathCameraOffset`
     /// toward @p eye, or back along @p forward under `dwFlags` 0x200000.
     Vector3f CameraOffset(const Particle& p, const Vector3f& eye, const Vector3f& forward) const;
+    /// `sub_140FE8980`: that offset's length, 0 without the path.
+    f32 CameraOffsetLength(const Particle& p) const;
     void EndChild(Particle& p);
 
     std::shared_ptr<const EmitterDesc> desc_;
@@ -448,6 +518,8 @@ private:
     // The desc texture each of the particle program's maps (kProgramSlots)
     // takes its UVs from; -1 for the whole quad.
     std::array<i32, kProgramSlots.size()> mapTex_{-1, -1, -1, -1, -1, -1};
+    // The textures' places in the game's record, by the material's permutation.
+    GameUvSets gameSets_;
     std::vector<Particle> particles_;
     u32 baseSeed_ = 0;
     bool restart_ = false;

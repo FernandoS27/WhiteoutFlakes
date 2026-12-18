@@ -39,10 +39,12 @@
 #include "renderer/profiles/diablo3/d3_character_appearance.h"
 #endif
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -501,16 +503,20 @@ public:
     /// @brief One particle of a Diablo IV system whose particles are models:
     ///        the actor or appearance @p snoId names, a child of @p owner at
     ///        @p initialTm. Each SNO is read and built once and shared.
-    Actor* SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle);
+    Actor* SpawnD4ParticleActor(Actor& owner, i32 snoId, const Matrix44f& initialTm, u32 forceHandle,
+                                const Vector4f& values, const Vector4f& fade);
     /// @brief Place @p handle's model where its emitter put it: @p rendered
-    ///        is the rendered transform, before the actor's own scale.
-    void PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered);
+    ///        is the rendered transform, before the actor's own scale; and
+    ///        give it the particle's @p values and @p fade
+    ///        (ChildModelEvent::d4Values, d4Fade).
+    void PlaceD4ParticleActor(u32 handle, const Matrix44f& rendered, const Vector4f& values, const Vector4f& fade);
     /// @brief An effect's actor (an AddObject of an `.acr`) in look
-    ///        @p lookHash, a child of @p parent riding its node @p node at
+    ///        @p lookHash and shader-map state @p state (none: its own
+    ///        default), a child of @p parent riding its node @p node at
     ///        @p offset, or put there once when @p detached. Null past
     ///        @ref kMaxD4AttachDepth or when it does not read.
-    Actor* SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, i32 node, const Matrix44f& offset,
-                              bool detached);
+    Actor* SpawnD4EffectActor(Actor& parent, i32 snoId, u32 lookHash, std::optional<u32> state, i32 node,
+                              const Matrix44f& offset, bool detached);
     /// @brief The weapons of the dressed players loaded since the last call,
     ///        each on its hardpoint. The ticker calls it once a frame, once
     ///        the player stands in the scene.
@@ -690,20 +696,22 @@ private:
 #endif
 #if WDX_ENABLE_D4
     std::unique_ptr<io::D4AssetCache> d4Cache_;
-    // A mesh particle's or an effect actor's model and its build, by SNO and
-    // look; a null adapter is a remembered failure.
+    // A mesh particle's or an effect actor's model and its build, by SNO,
+    // look and shader-map state; a null adapter is a remembered failure.
     struct D4ParticleModel {
         std::shared_ptr<io::D4ModelAdapter> adapter;
         std::shared_ptr<const ModelData> data;
     };
-    std::unordered_map<u64, D4ParticleModel> d4ParticleModels_;
+    std::map<std::tuple<i32, u32, std::optional<u32>>, D4ParticleModel> d4ParticleModels_;
     const sno::d4::Game* d4ParticleGame_ = nullptr;
     std::vector<u32> d4PendingAttachments_;
     // The open install's entry for @p snoId in look @p lookHash (0 its
-    // default), read on first ask; null without an install.
-    const D4ParticleModel* ResolveD4ParticleModel(i32 snoId, u32 lookHash = 0);
+    // default) and @p state, read on first ask; null without an install.
+    const D4ParticleModel* ResolveD4ParticleModel(i32 snoId, u32 lookHash = 0,
+                                                  std::optional<u32> state = std::nullopt);
     // Holds @p snoId's textures on @p owner, so a first birth asks for none.
-    void PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash = 0);
+    void PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash = 0,
+                                std::optional<u32> state = std::nullopt);
     // The same for every actor @p adapter's effects add, theirs below them,
     // @p depth levels down.
     void PreloadD4EffectActors(Actor& owner, const io::D4ModelAdapter& adapter, i32 depth);

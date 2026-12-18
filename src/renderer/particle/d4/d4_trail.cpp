@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstring>
 
 namespace whiteout::flakes::renderer::particle::d4 {
 
@@ -107,14 +108,6 @@ Trail::Knot LerpKnot(const Trail::Knot& a, const Trail::Knot& b, f32 t, i32 link
     }
     return o;
 }
-
-// A mesh vertex before the point's shared fields join it.
-struct MeshVertex {
-    Vector3f pos;
-    Vector3f normal; ///< raw: the vertex keeps its snorm8
-    f32 across = 0.0f;
-    i32 point = 0;
-};
 
 } // namespace
 
@@ -229,12 +222,7 @@ void Trail::StartOutro() {
 }
 
 f32 Trail::OutroFactor() const {
-    f32 f = 1.0f;
-    if (ctx_.outro && outroLength_ > 0.0f) {
-        f = length_ / outroLength_;
-        f = f >= 0.0f ? std::fmin(f, 1.0f) : 0.0f;
-    }
-    return f;
+    return TrailOutroFactor(ctx_.outro, length_, outroLength_);
 }
 
 bool Trail::TickTime(f32 dt) {
@@ -666,6 +654,7 @@ EmitterDrawHeader Trail::DrawHeader() const {
     h.priorityPlane = desc_->material.d4Plane;
     h.output = ParticleOutput::Billboard;
     h.material = &desc_->material;
+    h.d4Rope = {length_, travel_}; // Trail_SetDrawConstants_q's param 124
     return h;
 }
 
@@ -680,23 +669,245 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
     if (d.type == 2 && !in.worldToView)
         return 0;
 
+    const std::span<const Point> points(points_.data(), static_cast<usize>(m_));
+    std::vector<Vector3f> sides;
+    if (d.type == 2)
+        TrailScreenSides(points, l_, *in.worldToView, UnitScale(), sides);
+    else if (d.type == 3)
+        TrailTubeFrames(points, l_, tangentRef_, sides);
+    std::vector<TrailMeshVertex> mesh;
+    std::vector<u32> tris;
+    TrailBuildMesh({d.type, l_, d.circleSegments, d.baseWidth, scaleT_, points, sides}, tangentRef_, mesh, tris);
+
     const f32 f = OutroFactor();
     const f32 repeat = d.textureRepeat;
-    const f32 base = d.baseWidth;
-    const i32 M = m_;
-    std::vector<MeshVertex> mesh;
-    std::vector<u32> tris;
-    const auto P = [&](i32 i) -> const Point& { return points_[static_cast<usize>(i)]; };
-    const auto emit = [&](const Vector3f& pos, const Vector3f& n, f32 across, i32 i) {
-        mesh.push_back({pos, n, across, i});
+    const f32 units = UnitScale();
+    const i32 before = static_cast<i32>(in.d4GameTrail ? in.d4GameTrail->size()
+                                        : in.d4        ? in.d4->size()
+                                                       : out.size());
+    // U along the trail: 1 - repeat at the head, 1 at the tail, shrinking in
+    // an outro under flag 4.
+    const auto along = [&](const Point& p) { return ((repeat * p.dist) * f) + (1.0f - (f * repeat)); };
+    for (const u32 ix : tris) {
+        if (ix >= mesh.size())
+            continue;
+        const TrailMeshVertex& m = mesh[ix];
+        const Point& p = points_[static_cast<usize>(m.point)];
+        if (in.d4GameTrail) {
+            in.d4GameTrail->push_back(TrailRecord(m, p, repeat, f));
+            continue;
+        }
+        const Vector3f pos{m.pos.x * units, m.pos.y * units, m.pos.z * units};
+        const Vector3f n{Snorm(m.normal.x), Snorm(m.normal.y), Snorm(m.normal.z)};
+        const Vector4f color{p.c0[0] / 255.0f, p.c0[1] / 255.0f, p.c0[2] / 255.0f, p.c0[3] / 255.0f};
+        if (in.d4) {
+            D4ParticleVertex v{};
+            v.position = pos;
+            v.normal = n;
+            v.color = color;
+            // The draw record's length and tail travel ride beside the UV:
+            // the program's cb4[25].
+            v.uv[0] = {VertexHalf(m.across), VertexHalf(along(p)), length_, travel_};
+            v.extra = {p.intensity, p.distortion, p.gradient, p.random};
+            v.dissolve = p.c1[3] / 255.0f;
+            in.d4->push_back(v);
+        } else {
+            Vertex v{};
+            v.position = pos;
+            v.normal = n;
+            v.color = {color.x * p.intensity, color.y * p.intensity, color.z * p.intensity, color.w};
+            v.uv = {m.across, along(p)};
+            out.push_back(v);
+        }
+    }
+    return static_cast<i32>(in.d4GameTrail ? in.d4GameTrail->size()
+                            : in.d4        ? in.d4->size()
+                                           : out.size()) -
+           before;
+}
+
+namespace {
+
+// The point centre: link 0, or the middle of links 0 and 1.
+Vector3f Centre(const Trail::Point& p, i32 links) {
+    if (links == 1)
+        return p.pos[0];
+    return Vector3f{(p.pos[1].x + p.pos[0].x) * 0.5f, (p.pos[0].y + p.pos[1].y) * 0.5f,
+                    (p.pos[0].z + p.pos[1].z) * 0.5f};
+}
+
+// Trail_PointTangent: false at point 0 when no later point has moved off it.
+bool PointTangent(std::span<const Trail::Point> pts, i32 links, i32 i, Vector3f& ref, Vector3f& v) {
+    const i32 M = static_cast<i32>(pts.size());
+    const Vector3f c = Centre(pts[static_cast<usize>(i)], links);
+    if (i == 0) {
+        bool found = false;
+        for (i32 k = 1; k < M; ++k) {
+            const Vector3f ck = Centre(pts[static_cast<usize>(k)], links);
+            v = {ck.x - c.x, ck.y - c.y, ck.z - c.z};
+            const f32 l = std::sqrt((v.x * v.x + v.y * v.y) + v.z * v.z);
+            if (l > 1e-6f) {
+                const f32 inv = 1.0f / l;
+                v = {v.x * inv, v.y * inv, v.z * inv};
+                if (l >= 1e-4f) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found)
+            return false;
+        if ((v.y * ref.y + v.x * ref.x) + v.z * ref.z < 0.0f)
+            v = {-v.x, -v.y, -v.z};
+        ref = v;
+        return true;
+    }
+    const Vector3f b = Centre(pts[static_cast<usize>(i - 1)], links);
+    if (i < M - 1) {
+        const Vector3f a = Centre(pts[static_cast<usize>(i + 1)], links);
+        v = {(c.x - b.x) + (a.x - c.x), (c.y - b.y) + (a.y - c.y), (c.z - b.z) + (a.z - c.z)};
+    } else {
+        v = {c.x - b.x, c.y - b.y, c.z - b.z};
+    }
+    return true;
+}
+
+// Snorm8Bytes of a direction, its w byte @p w / 127.
+u32 Snorm8Dir(const Vector3f& v, f32 w) {
+    return Snorm8Bytes(Quat{v.x, v.y, v.z, w});
+}
+
+} // namespace
+
+void TrailScreenSides(std::span<const Trail::Point> pts, i32 links, const Matrix44f& view, f32 units,
+                      std::vector<Vector3f>& sides) {
+    const i32 M = static_cast<i32>(pts.size());
+    const Vector3f right{view.data[0][0], view.data[1][0], view.data[2][0]};
+    const Vector3f up{view.data[0][1], view.data[1][1], view.data[2][1]};
+    std::vector<f32> X(static_cast<usize>(M)), Y(static_cast<usize>(M));
+    for (i32 i = 0; i < M; ++i) {
+        const Vector3f c = Centre(pts[static_cast<usize>(i)], links);
+        const Vector3f w{c.x * units, c.y * units, c.z * units};
+        X[static_cast<usize>(i)] =
+            ((w.y * view.data[1][0] + w.x * view.data[0][0]) + w.z * view.data[2][0]) + view.data[3][0];
+        Y[static_cast<usize>(i)] =
+            ((w.y * view.data[1][1] + w.x * view.data[0][1]) + w.z * view.data[2][1]) + view.data[3][1];
+    }
+    sides.assign(static_cast<usize>(M), Vector3f{0, 0, 0});
+    i32 next = 0; // the first point not yet given a side
+    const auto norm2 = [](f32& a, f32& b) {
+        const f32 l = std::sqrt(b * b + a * a);
+        if (l > 1e-6f) {
+            const f32 inv = 1.0f / l;
+            a = a * inv;
+            b = b * inv;
+        }
     };
-    // The point centre: link 0, or the middle of links 0 and 1.
-    const auto centre = [&](i32 i) {
-        const Point& p = P(i);
-        if (l_ == 1)
-            return p.pos[0];
-        return Vector3f{(p.pos[1].x + p.pos[0].x) * 0.5f, (p.pos[0].y + p.pos[1].y) * 0.5f,
-                        (p.pos[0].z + p.pos[1].z) * 0.5f};
+    for (i32 i = 0; i < M; ++i) {
+        const usize u = static_cast<usize>(i);
+        f32 a = 0.0f, b = 0.0f;
+        if (i == 0) {
+            a = X[1] - X[0];
+            b = Y[0] - Y[1];
+            if (b * b + a * a < 1e-6f)
+                continue;
+            norm2(a, b);
+        } else if (i == M - 1) {
+            a = X[u] - X[u - 1];
+            b = Y[u - 1] - Y[u];
+            if (b * b + a * a < 1e-6f) {
+                if (next > 0)
+                    continue;
+                b = 0.0f;
+                a = 1.0f;
+            }
+            norm2(a, b);
+        } else {
+            f32 fa = X[u + 1] - X[u], fb = Y[u] - Y[u + 1];
+            if (fa * fa + fb * fb >= 1e-6f)
+                norm2(fa, fb);
+            else
+                fa = fb = 0.0f;
+            f32 ba = X[u] - X[u - 1], bb = Y[u - 1] - Y[u];
+            if (ba * ba + bb * bb >= 1e-6f) {
+                norm2(ba, bb);
+                a = fa + ba;
+                b = fb + bb;
+            } else {
+                a = fa;
+                b = fb;
+            }
+            if (a * a + b * b < 1e-6f)
+                continue;
+            norm2(a, b);
+        }
+        const Vector3f s3{a * up.x + b * right.x, a * up.y + b * right.y, a * up.z + b * right.z};
+        for (; next <= i; ++next)
+            sides[static_cast<usize>(next)] = s3;
+    }
+    if (next == 0)
+        sides[0] = up;
+    for (i32 k = std::max(next, 1); k < M; ++k)
+        sides[static_cast<usize>(k)] = sides[static_cast<usize>(k - 1)];
+}
+
+void TrailTubeFrames(std::span<const Trail::Point> pts, i32 links, Vector3f& tangentRef,
+                     std::vector<Vector3f>& F) {
+    // The tangent with its part along the side taken out, the last good axis
+    // where that fails.
+    const i32 M = static_cast<i32>(pts.size());
+    F.assign(static_cast<usize>(M), Vector3f{0, 0, 1});
+    Vector3f prevF{0, 0, 1};
+    i32 firstValid = -1;
+    for (i32 i = 0; i < M; ++i) {
+        const Trail::Point& p = pts[static_cast<usize>(i)];
+        Vector3f S;
+        if (links == 1) {
+            S = Side(Normalised(p.normal[0]), Normalised(p.dir[0]));
+        } else {
+            const Vector3f mid{(p.pos[1].x + p.pos[0].x) * 0.5f, (p.pos[1].y + p.pos[0].y) * 0.5f,
+                               (p.pos[1].z + p.pos[0].z) * 0.5f};
+            S = {p.pos[1].x - mid.x, p.pos[1].y - mid.y, p.pos[1].z - mid.z};
+            const f32 l = std::sqrt((S.x * S.x + S.y * S.y) + S.z * S.z);
+            if (l > 1e-6f) {
+                const f32 inv = 1.0f / l;
+                S = {S.x * inv, S.y * inv, S.z * inv};
+            } else {
+                S = Side(Mean(p.normal[0], p.normal[1]), Mean(p.dir[1], p.dir[0]));
+            }
+        }
+        Vector3f T{0, 0, 0};
+        if (!PointTangent(pts, links, i, tangentRef, T)) {
+            F[static_cast<usize>(i)] = {0, 0, 1};
+            continue;
+        }
+        const Vector3f C{T.z * S.y - T.y * S.z, T.x * S.z - T.z * S.x, T.y * S.x - T.x * S.y};
+        const Vector3f G{S.y * C.z - S.z * C.y, S.z * C.x - S.x * C.z, S.x * C.y - S.y * C.x};
+        const f32 l = std::sqrt((G.y * G.y + G.x * G.x) + G.z * G.z);
+        if (l <= 1e-6f || l < 1e-4f) {
+            F[static_cast<usize>(i)] = prevF;
+        } else {
+            const f32 inv = 1.0f / l;
+            F[static_cast<usize>(i)] = {G.x * inv, G.y * inv, G.z * inv};
+            if (firstValid == -1 && i > 0)
+                for (i32 k = 0; k < i; ++k)
+                    F[static_cast<usize>(k)] = F[static_cast<usize>(i)];
+            firstValid = i;
+        }
+        prevF = F[static_cast<usize>(i)];
+    }
+}
+
+void TrailBuildMesh(const TrailMeshInput& in, Vector3f& tangentRef, std::vector<TrailMeshVertex>& mesh,
+                    std::vector<u32>& tris) {
+    const std::span<const Trail::Point> pts = in.points;
+    const i32 M = static_cast<i32>(pts.size());
+    const i32 L = in.links;
+    const f32 base = in.base;
+    const auto P = [&](i32 i) -> const Trail::Point& { return pts[static_cast<usize>(i)]; };
+    // A vertex's tangent is the direction that goes with its normal.
+    const auto emit = [&](const Vector3f& pos, const Vector3f& n, const Vector3f& t, f32 across, i32 i) {
+        mesh.push_back({pos, n, t, across, i});
     };
     // Trail_FillSheetIndices: rows @p width wide, two columns a block.
     const auto sheet = [&](i32 width) {
@@ -708,59 +919,24 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
                                          a + s + 1 + m});
         }
     };
-    // Trail_PointTangent: false at point 0 when no later point has moved off it.
-    const auto tangent = [&](i32 i, Vector3f& v) {
-        const Vector3f c = centre(i);
-        if (i == 0) {
-            bool found = false;
-            for (i32 k = 1; k < M; ++k) {
-                const Vector3f ck = centre(k);
-                v = {ck.x - c.x, ck.y - c.y, ck.z - c.z};
-                const f32 l = std::sqrt((v.x * v.x + v.y * v.y) + v.z * v.z);
-                if (l > 1e-6f) {
-                    const f32 inv = 1.0f / l;
-                    v = {v.x * inv, v.y * inv, v.z * inv};
-                    if (l >= 1e-4f) {
-                        found = true;
-                        break;
-                    }
-                }
-            }
-            if (!found)
-                return false;
-            const Vector3f& r = tangentRef_;
-            if ((v.y * r.y + v.x * r.x) + v.z * r.z < 0.0f)
-                v = {-v.x, -v.y, -v.z};
-            tangentRef_ = v;
-            return true;
-        }
-        const Vector3f b = centre(i - 1);
-        if (i < M - 1) {
-            const Vector3f a = centre(i + 1);
-            v = {(c.x - b.x) + (a.x - c.x), (c.y - b.y) + (a.y - c.y), (c.z - b.z) + (a.z - c.z)};
-        } else {
-            v = {c.x - b.x, c.y - b.y, c.z - b.z};
-        }
-        return true;
-    };
 
-    if (d.type == 0 && l_ >= 2) {
+    if (in.type == 0 && L >= 2) {
         // Trail_BuildRibbon across the links: the across fractions are point
         // 0's link spacing.
-        std::array<f32, kMaxLinks> D{};
+        std::array<f32, Trail::kMaxLinks> D{};
         f32 tot = 0.0f;
-        for (i32 j = 0; j + 1 < l_; ++j) {
+        for (i32 j = 0; j + 1 < L; ++j) {
             const Vector3f& a = P(0).pos[static_cast<usize>(j)];
             const Vector3f& b = P(0).pos[static_cast<usize>(j + 1)];
             D[static_cast<usize>(j)] = Magnitude({b.x - a.x, b.y - a.y, b.z - a.z});
             tot = tot + D[static_cast<usize>(j)];
         }
         for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            const f32 wT = p.width * scaleT_;
+            const Trail::Point& p = P(i);
+            const f32 wT = p.width * in.scaleT;
             const f32 invT = 1.0f / tot;
             f32 vs = 0.0f;
-            for (i32 j = 0; j + 1 < l_; ++j) {
+            for (i32 j = 0; j + 1 < L; ++j) {
                 const usize u = static_cast<usize>(j);
                 const f32 fr = invT * D[u];
                 const f32 vEnd = fr + vs;
@@ -780,141 +956,70 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
                 }
                 const Vector3f s{(side.x * wv) * 0.5f, (side.y * wv) * 0.5f, (side.z * wv) * 0.5f};
                 if (j == 0)
-                    emit({mid.x - s.x, mid.y - s.y, mid.z - s.z}, p.normal[0], vs, i);
-                emit(mid, nA, vMid, i);
-                emit({s.x + mid.x, s.y + mid.y, s.z + mid.z}, p.normal[u + 1], vEnd, i);
+                    emit({mid.x - s.x, mid.y - s.y, mid.z - s.z}, p.normal[0], p.dir[0], vs, i);
+                emit(mid, nA, dA, vMid, i);
+                emit({s.x + mid.x, s.y + mid.y, s.z + mid.z}, p.normal[u + 1], p.dir[u + 1], vEnd, i);
                 vs = fr; // the game's: the running sum is lost from the third link on
             }
         }
-        sheet(2 * l_ - 1);
-    } else if (d.type == 0) {
+        sheet(2 * L - 1);
+    } else if (in.type == 0) {
         // Trail_BuildRibbon, one link: across the normal and the direction.
         for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            const f32 w = base * (p.width * scaleT_);
+            const Trail::Point& p = P(i);
+            const f32 w = base * (p.width * in.scaleT);
             const Vector3f& n = p.normal[0];
             const Vector3f& dv = p.dir[0];
             const Vector3f s{((n.y * dv.z - n.z * dv.y) * w) * 0.5f, ((dv.x * n.z - n.x * dv.z) * w) * 0.5f,
                              ((n.x * dv.y - dv.x * n.y) * w) * 0.5f};
             const Vector3f& c = p.pos[0];
-            emit({c.x - s.x, c.y - s.y, c.z - s.z}, n, 0.0f, i);
-            emit(c, n, 0.5f, i);
-            emit({s.x + c.x, s.y + c.y, s.z + c.z}, n, 1.0f, i);
+            emit({c.x - s.x, c.y - s.y, c.z - s.z}, n, dv, 0.0f, i);
+            emit(c, n, dv, 0.5f, i);
+            emit({s.x + c.x, s.y + c.y, s.z + c.z}, n, dv, 1.0f, i);
         }
         sheet(3);
-    } else if (d.type == 2) {
-        // Trail_ScreenSideVectors: each point's side across its screen
-        // tangent, back in the world through the view's right and up.
-        const Matrix44f& view = *in.worldToView;
-        const f32 units = UnitScale();
-        const Vector3f right{view.data[0][0], view.data[1][0], view.data[2][0]};
-        const Vector3f up{view.data[0][1], view.data[1][1], view.data[2][1]};
-        std::vector<f32> X(static_cast<usize>(M)), Y(static_cast<usize>(M));
-        for (i32 i = 0; i < M; ++i) {
-            const Vector3f c = centre(i);
-            const Vector3f w{c.x * units, c.y * units, c.z * units};
-            X[static_cast<usize>(i)] =
-                ((w.y * view.data[1][0] + w.x * view.data[0][0]) + w.z * view.data[2][0]) + view.data[3][0];
-            Y[static_cast<usize>(i)] =
-                ((w.y * view.data[1][1] + w.x * view.data[0][1]) + w.z * view.data[2][1]) + view.data[3][1];
-        }
-        std::vector<Vector3f> sides(static_cast<usize>(M));
-        i32 next = 0; // the first point not yet given a side
-        const auto norm2 = [](f32& a, f32& b) {
-            const f32 l = std::sqrt(b * b + a * a);
-            if (l > 1e-6f) {
-                const f32 inv = 1.0f / l;
-                a = a * inv;
-                b = b * inv;
-            }
-        };
-        for (i32 i = 0; i < M; ++i) {
-            const usize u = static_cast<usize>(i);
-            f32 a = 0.0f, b = 0.0f;
-            if (i == 0) {
-                a = X[1] - X[0];
-                b = Y[0] - Y[1];
-                if (b * b + a * a < 1e-6f)
-                    continue;
-                norm2(a, b);
-            } else if (i == M - 1) {
-                a = X[u] - X[u - 1];
-                b = Y[u - 1] - Y[u];
-                if (b * b + a * a < 1e-6f) {
-                    if (next > 0)
-                        continue;
-                    b = 0.0f;
-                    a = 1.0f;
-                }
-                norm2(a, b);
-            } else {
-                f32 fa = X[u + 1] - X[u], fb = Y[u] - Y[u + 1];
-                if (fa * fa + fb * fb >= 1e-6f)
-                    norm2(fa, fb);
-                else
-                    fa = fb = 0.0f;
-                f32 ba = X[u] - X[u - 1], bb = Y[u - 1] - Y[u];
-                if (ba * ba + bb * bb >= 1e-6f) {
-                    norm2(ba, bb);
-                    a = fa + ba;
-                    b = fb + bb;
-                } else {
-                    a = fa;
-                    b = fb;
-                }
-                if (a * a + b * b < 1e-6f)
-                    continue;
-                norm2(a, b);
-            }
-            const Vector3f s3{a * up.x + b * right.x, a * up.y + b * right.y, a * up.z + b * right.z};
-            for (; next <= i; ++next)
-                sides[static_cast<usize>(next)] = s3;
-        }
-        if (next == 0)
-            sides[0] = up;
-        for (i32 k = std::max(next, 1); k < M; ++k)
-            sides[static_cast<usize>(k)] = sides[static_cast<usize>(k - 1)];
-
+    } else if (in.type == 2) {
         // Trail_BuildCameraRibbon: links 0 and 1 only, three vertices a point.
         for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            const f32 wT = p.width * scaleT_;
+            const Trail::Point& p = P(i);
+            const f32 wT = p.width * in.scaleT;
             Vector3f c = p.pos[0];
             f32 w = base * wT;
-            Vector3f nA = Normalised(p.normal[0]);
-            Vector3f leftN = p.normal[0], rightN = p.normal[0];
-            if (l_ >= 2) {
-                c = centre(i);
+            Vector3f nA = Normalised(p.normal[0]), dA = Normalised(p.dir[0]);
+            usize right = 0;
+            if (L >= 2) {
+                c = Centre(p, L);
                 const Vector3f dl{p.pos[1].x - p.pos[0].x, p.pos[1].y - p.pos[0].y, p.pos[1].z - p.pos[0].z};
                 w = (base != 0.0f ? base : Magnitude(dl)) * wT;
                 nA = Mean(p.normal[0], p.normal[1]);
-                rightN = p.normal[1];
+                dA = Mean(p.dir[1], p.dir[0]);
+                right = 1;
             }
-            const Vector3f& S = sides[static_cast<usize>(i)];
+            const Vector3f& S = in.sides[static_cast<usize>(i)];
             const Vector3f s{(w * S.x) * 0.5f, (w * S.y) * 0.5f, (w * S.z) * 0.5f};
-            emit({c.x - s.x, c.y - s.y, c.z - s.z}, leftN, 0.0f, i);
-            emit(c, nA, 0.5f, i);
-            emit({s.x + c.x, s.y + c.y, s.z + c.z}, rightN, 1.0f, i);
+            emit({c.x - s.x, c.y - s.y, c.z - s.z}, p.normal[0], p.dir[0], 0.0f, i);
+            emit(c, nA, dA, 0.5f, i);
+            emit({s.x + c.x, s.y + c.y, s.z + c.z}, p.normal[right], p.dir[right], 1.0f, i);
         }
         // The game draws (4M - 4)·(L - 1) triangles off a 3-wide buffer
         // when L > 2, reading past what it wrote; the three-wide sheet here.
         sheet(3);
-    } else if (d.type == 1) {
+    } else if (in.type == 1) {
         // Trail_BuildCross: sheet A across the side, sheet B across the
         // tangent and the side, its sign kept from point to point.
         Vector3f prevB{0, 0, 1};
         for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            const f32 wT = p.width * scaleT_;
+            const Trail::Point& p = P(i);
+            const f32 wT = p.width * in.scaleT;
             Vector3f c = p.pos[0], nA, dA, sideA;
             f32 w = 0.0f;
-            if (l_ == 1) {
+            if (L == 1) {
                 nA = Normalised(p.normal[0]);
                 dA = Normalised(p.dir[0]);
                 sideA = Side(nA, dA);
                 w = base * wT;
             } else {
-                c = centre(i);
+                c = Centre(p, L);
                 const Vector3f dl{p.pos[1].x - p.pos[0].x, p.pos[1].y - p.pos[0].y, p.pos[1].z - p.pos[0].z};
                 const f32 len = Magnitude(dl);
                 w = (base != 0.0f ? base : len) * wT;
@@ -927,16 +1032,16 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
                     sideA = Side(nA, dA);
                 }
             }
+            const usize right = L == 1 ? 0 : 1;
             const Vector3f s{(sideA.x * w) * 0.5f, (sideA.y * w) * 0.5f, (sideA.z * w) * 0.5f};
-            const Vector3f& n1 = l_ == 1 ? p.normal[0] : p.normal[1];
-            emit({c.x - s.x, c.y - s.y, c.z - s.z}, p.normal[0], 0.0f, i);
-            emit(c, nA, 0.5f, i);
-            emit({s.x + c.x, s.y + c.y, s.z + c.z}, n1, 1.0f, i);
+            emit({c.x - s.x, c.y - s.y, c.z - s.z}, p.normal[0], p.dir[0], 0.0f, i);
+            emit(c, nA, dA, 0.5f, i);
+            emit({s.x + c.x, s.y + c.y, s.z + c.z}, p.normal[right], p.dir[right], 1.0f, i);
 
             // Trail_CrossSide: the tangent's return is ignored, so a stale one
             // stays.
             Vector3f T{0, 0, 0};
-            tangent(i, T);
+            PointTangent(pts, L, i, tangentRef, T);
             const Vector3f& S = sideA;
             Vector3f B{T.y * S.z - T.z * S.y, T.z * S.x - T.x * S.z, T.x * S.y - T.y * S.x};
             const f32 ib = 1.0f / std::sqrt((B.y * B.y + B.x * B.x) + B.z * B.z);
@@ -954,70 +1059,28 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
                 return Vector3f{x.x * inv, x.y * inv, x.z * inv};
             };
             const Vector3f bn0 = across(p.normal[0], p.dir[0]);
-            const Vector3f bn1 = l_ == 1 ? bn0 : across(p.normal[1], p.dir[1]);
-            emit({c.x - sb.x, c.y - sb.y, c.z - sb.z}, bn0, 0.0f, i);
-            emit(c, Mean(bn1, bn0), 0.5f, i);
-            emit({sb.x + c.x, sb.y + c.y, sb.z + c.z}, bn1, 1.0f, i);
+            const Vector3f bn1 = L == 1 ? bn0 : across(p.normal[1], p.dir[1]);
+            emit({c.x - sb.x, c.y - sb.y, c.z - sb.z}, bn0, p.dir[0], 0.0f, i);
+            emit(c, Mean(bn1, bn0), dA, 0.5f, i);
+            emit({sb.x + c.x, sb.y + c.y, sb.z + c.z}, bn1, p.dir[right], 1.0f, i);
         }
         // The cross buffer: the two 3-wide sheets interleaved, stride 6.
         for (u32 q = 0; q + 2 < static_cast<u32>(2 * M); ++q) {
             const u32 b = 3 * q;
             tris.insert(tris.end(), {b, b + 1, b + 7, b, b + 7, b + 6, b + 1, b + 2, b + 7, b + 2, b + 8, b + 7});
         }
-    } else if (d.type == 3) {
-        // Trail_TubeFrames: the tangent with its part along the side taken
-        // out, the last good axis where that fails.
-        const i32 circ = std::clamp(d.circleSegments, 3, 12); // the index buffers' range [port guard]
-        std::vector<Vector3f> F(static_cast<usize>(M));
-        Vector3f prevF{0, 0, 1};
-        i32 firstValid = -1;
-        for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            Vector3f S;
-            if (l_ == 1) {
-                S = Side(Normalised(p.normal[0]), Normalised(p.dir[0]));
-            } else {
-                const Vector3f mid{(p.pos[1].x + p.pos[0].x) * 0.5f, (p.pos[1].y + p.pos[0].y) * 0.5f,
-                                   (p.pos[1].z + p.pos[0].z) * 0.5f};
-                S = {p.pos[1].x - mid.x, p.pos[1].y - mid.y, p.pos[1].z - mid.z};
-                const f32 l = std::sqrt((S.x * S.x + S.y * S.y) + S.z * S.z);
-                if (l > 1e-6f) {
-                    const f32 inv = 1.0f / l;
-                    S = {S.x * inv, S.y * inv, S.z * inv};
-                } else {
-                    S = Side(Mean(p.normal[0], p.normal[1]), Mean(p.dir[1], p.dir[0]));
-                }
-            }
-            Vector3f T{0, 0, 0};
-            if (!tangent(i, T)) {
-                F[static_cast<usize>(i)] = {0, 0, 1};
-                continue;
-            }
-            const Vector3f C{T.z * S.y - T.y * S.z, T.x * S.z - T.z * S.x, T.y * S.x - T.x * S.y};
-            const Vector3f G{S.y * C.z - S.z * C.y, S.z * C.x - S.x * C.z, S.x * C.y - S.y * C.x};
-            const f32 l = std::sqrt((G.y * G.y + G.x * G.x) + G.z * G.z);
-            if (l <= 1e-6f || l < 1e-4f) {
-                F[static_cast<usize>(i)] = prevF;
-            } else {
-                const f32 inv = 1.0f / l;
-                F[static_cast<usize>(i)] = {G.x * inv, G.y * inv, G.z * inv};
-                if (firstValid == -1 && i > 0)
-                    for (i32 k = 0; k < i; ++k)
-                        F[static_cast<usize>(k)] = F[static_cast<usize>(i)];
-                firstValid = i;
-            }
-            prevF = F[static_cast<usize>(i)];
-        }
+    } else if (in.type == 3) {
         // Trail_BuildTube: a ring of circ + 1 turned about the axis, its
-        // normals the unnormalised offsets.
+        // normals the unnormalised offsets; the tangent link 0's direction.
+        const i32 circ = std::clamp(in.circleSegments, 3, 12); // the index buffers' range [port guard]
         const f32 invC = 1.0f / static_cast<f32>(circ);
         for (i32 i = 0; i < M; ++i) {
-            const Point& p = P(i);
-            const f32 wT = p.width * scaleT_;
+            const Trail::Point& p = P(i);
+            const f32 wT = p.width * in.scaleT;
             Vector3f c = p.pos[0];
             Vector3f S;
             f32 w = 0.0f;
-            if (l_ == 1) {
+            if (L == 1) {
                 S = Side(Normalised(p.normal[0]), Normalised(p.dir[0]));
                 w = (base != 0.0f ? base : Magnitude(S)) * wT;
             } else {
@@ -1035,7 +1098,7 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
             }
             S = Normalised(S);
             const Vector3f o{(S.x * w) * 0.5f, (S.y * w) * 0.5f, (S.z * w) * 0.5f};
-            const Vector3f& Fi = F[static_cast<usize>(i)];
+            const Vector3f& Fi = in.sides[static_cast<usize>(i)];
             for (i32 k = 0; k <= circ; ++k) {
                 const f32 a = (static_cast<f32>(k) * 3.1415927f) * invC;
                 f32 sn = 0.0f, cs = 1.0f;
@@ -1045,7 +1108,7 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
                                  (q.x * o.y - q.y * o.x) + cs * o.z};
                 const f32 rx = q.y * t.z - q.z * t.y, ry = q.z * t.x - q.x * t.z, rz = q.x * t.y - q.y * t.x;
                 const Vector3f r{(rx + rx) + o.x, (ry + ry) + o.y, (rz + rz) + o.z};
-                emit({c.x + r.x, c.y + r.y, c.z + r.z}, r, invC * static_cast<f32>(k), i);
+                emit({c.x + r.x, c.y + r.y, c.z + r.z}, r, p.dir[0], invC * static_cast<f32>(k), i);
             }
         }
         // One strip down the rings, rows chained: its turns fall on the seam.
@@ -1060,44 +1123,41 @@ i32 Trail::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& out)
             else
                 tris.insert(tris.end(), {strip[t], strip[t + 1], strip[t + 2]});
         }
-    } else {
-        return 0;
     }
+}
 
-    const f32 units = UnitScale();
-    const i32 before = static_cast<i32>(in.d4 ? in.d4->size() : out.size());
-    // U along the trail: 1 - repeat at the head, 1 at the tail, shrinking in
-    // an outro under flag 4.
-    const auto along = [&](const Point& p) { return ((repeat * p.dist) * f) + (1.0f - (f * repeat)); };
-    for (const u32 ix : tris) {
-        if (ix >= mesh.size())
-            continue;
-        const MeshVertex& m = mesh[ix];
-        const Point& p = P(m.point);
-        const Vector3f pos{m.pos.x * units, m.pos.y * units, m.pos.z * units};
-        const Vector3f n{Snorm(m.normal.x), Snorm(m.normal.y), Snorm(m.normal.z)};
-        const Vector4f color{p.c0[0] / 255.0f, p.c0[1] / 255.0f, p.c0[2] / 255.0f, p.c0[3] / 255.0f};
-        if (in.d4) {
-            D4ParticleVertex v{};
-            v.position = pos;
-            v.normal = n;
-            v.color = color;
-            // The draw record's length and tail travel ride beside the UV: the
-            // program's per-metre V (cb4[25]) [inferred].
-            v.uv[0] = {VertexHalf(m.across), VertexHalf(along(p)), length_, travel_};
-            v.extra = {p.intensity, p.distortion, p.gradient, p.random};
-            v.dissolve = p.c1[3] / 255.0f;
-            in.d4->push_back(v);
-        } else {
-            Vertex v{};
-            v.position = pos;
-            v.normal = n;
-            v.color = {color.x * p.intensity, color.y * p.intensity, color.z * p.intensity, color.w};
-            v.uv = {m.across, along(p)};
-            out.push_back(v);
-        }
+f32 TrailOutroFactor(bool outro, f32 length, f32 outroLength) {
+    f32 f = 1.0f;
+    if (outro && outroLength > 0.0f) {
+        f = length / outroLength;
+        f = f >= 0.0f ? std::fmin(f, 1.0f) : 0.0f;
     }
-    return static_cast<i32>(in.d4 ? in.d4->size() : out.size()) - before;
+    return f;
+}
+
+D4GameTrailVertex TrailVertexRecord(const Vector3f& pos, const Vector3f& normal, const Vector3f& tangent,
+                                    const std::array<u8, 4>& c0, const std::array<u8, 4>& c1, f32 u, f32 v,
+                                    const Vector4f& values) {
+    D4GameTrailVertex r{};
+    r.position[0] = pos.x;
+    r.position[1] = pos.y;
+    r.position[2] = pos.z;
+    r.normal = Snorm8Dir(normal, 0.0f);
+    std::memcpy(&r.color0, c0.data(), 4);
+    std::memcpy(&r.color1, c1.data(), 4);
+    r.uv = HalfPair({u, v});
+    r.values[0] = values.x;
+    r.values[1] = values.y;
+    r.values[2] = values.z;
+    r.values[3] = values.w;
+    r.tangent = Snorm8Dir(tangent, 1.0f);
+    return r;
+}
+
+D4GameTrailVertex TrailRecord(const TrailMeshVertex& m, const Trail::Point& p, f32 repeat, f32 f) {
+    const f32 along = ((repeat * p.dist) * f) + (1.0f - (f * repeat));
+    return TrailVertexRecord(m.pos, m.normal, m.tangent, p.c0, p.c1, m.across, along,
+                             {p.intensity, p.distortion, p.gradient, p.random});
 }
 
 } // namespace whiteout::flakes::renderer::particle::d4

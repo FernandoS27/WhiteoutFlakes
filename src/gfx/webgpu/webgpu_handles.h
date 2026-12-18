@@ -51,7 +51,8 @@ inline constexpr u64 kSharedCbCapacity = 64ull * 1024 * 1024;
 inline constexpr u32 kStageBindingShift = 12;
 inline constexpr u32 kPsCbBindingOffsetWgsl = 4;
 inline constexpr u32 kMaxBindGroups = 4;
-inline constexpr u32 kMaxBindingIndex = 48;
+// PS t47 at binding 59: Diablo IV's lit trails read to t39.
+inline constexpr u32 kMaxBindingIndex = 60;
 // Zero-filled buffer bound to storage declarations nobody filled; covers a
 // 256-bone palette of 48-byte transforms.
 inline constexpr u64 kDefaultStorageBufferBytes = 16384;

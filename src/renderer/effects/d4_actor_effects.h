@@ -24,6 +24,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -86,6 +87,7 @@ public:
         u32 handle = 0; ///< Detach and Destroy: the child
         i32 snoId = -1;
         u32 lookHash = 0;
+        std::optional<u32> shaderMapState;        ///< D4ModelAdapter::PayloadState
         i32 node = -1;                            ///< the owner's node it rides
         Matrix44f offset = Matrix44f::identity(); ///< inside the node's world, its scale in it
         bool detached = false;                    ///< placed there once

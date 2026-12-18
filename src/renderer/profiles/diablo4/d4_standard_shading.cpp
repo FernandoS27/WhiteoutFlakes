@@ -12,6 +12,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/model/render_model.h"
 #include "renderer/profiles/diablo4/d4_game_display.h"
+#include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
@@ -112,7 +113,9 @@ D4StandardShading::D4StandardShading(RenderService& rs)
     : rs_(rs), game_(std::make_unique<D4GameGBuffer>([&rs] { return rs.Pipeline().Gfx(); },
                                                      [&rs] { return rs.Pipeline().ShaderCache(); })),
       gameLights_(std::make_unique<D4GameLights>([&rs] { return rs.Pipeline().Gfx(); })),
-      gameDisplay_(std::make_unique<D4GameDisplay>([&rs] { return rs.Pipeline().Gfx(); })) {}
+      gameDisplay_(std::make_unique<D4GameDisplay>([&rs] { return rs.Pipeline().Gfx(); })),
+      gameForward_(std::make_unique<D4GameForward>([&rs] { return rs.Pipeline().Gfx(); }, game_->Module(),
+                                                   *gameLights_, *gameDisplay_)) {}
 
 std::vector<effects::D4WorldLight> D4StandardShading::LocalLights() const {
     std::vector<const model::Actor*> order;
@@ -208,6 +211,7 @@ gfx::TextureHandle D4StandardShading::ShadowMap() {
 }
 
 void D4StandardShading::ReleaseGpu() {
+    gameForward_->ReleaseGpu();
     gameDisplay_->ReleaseGpu();
     gameLights_->ReleaseGpu();
     game_->ReleaseGpu();
@@ -463,6 +467,50 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     }
     gfx::BufferHandle paletteCb = gfx::BufferHandle::Invalid;
     key.skinned = ResolveSkinned(*item.view, geo, paletteCb);
+
+    // The trace records what draws and in which state, whichever arm shades it.
+    const auto trace = [&] {
+        if (!debug::DrawTraceEnabled())
+            return;
+        debug::TraceDraw d;
+        d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D4Standard);
+        d.blendClass = static_cast<u8>(item.key.blend);
+        d.streamMask = debug::kStreamBase;
+        d.surface = static_cast<i32>(item.key.surface);
+        d.texIds[0] = surf->textures[0];
+        d.texIds[1] = surf->textures[1];
+        d.texIds[2] = surf->textures[2];
+        d.psoKey = debug::TracePsoKey({
+            .psPermute = (key.blended ? 1u : 0u) | (key.mrt ? 0x100u : 0u) |
+                         (key.skinned ? 0x200u : 0u) | (key.twoSided ? 0x400u : 0u) |
+                         (key.layered ? 0x800u : 0u) | (key.vfx ? 0x1000u : 0u),
+            .vertexLayout = key.layoutId,
+            .extraRtvCount = key.extraRtvCount,
+        });
+        d.palettePath = key.skinned ? 2 : 0;
+        d.paletteSlots = (key.skinned && item.view->skinning)
+                             ? item.view->skinning->GeosetPaletteSize(geo.geosetId)
+                             : 0;
+        debug::RecordUnlitDraw(d, *item.view, geo, ctx);
+    };
+    // A VFX mesh through the module's forward slots, as the game draws it; one
+    // in layer 0 or 27 so or not at all.
+    if (key.vfx) {
+        if (ctx.pass == core::PassSlot::TransparentScene && rs_.Settings().D4Module()) {
+            D4ParticleTargets t;
+            t.rtv = key.rtv;
+            t.dsv = key.dsv;
+            t.extraCount = key.extraRtvCount;
+            std::copy(std::begin(extra), std::end(extra), t.extra);
+            if (gameForward_->DrawModel(cmd, *game_, item, t, ctx.softDepth)) {
+                trace();
+                return;
+            }
+        }
+        if (surf->moduleOnly)
+            return;
+    }
+
     const gfx::PipelineHandle pso = GetOrBuildPso(key);
     if (pso == gfx::PipelineHandle::Invalid)
         return;
@@ -530,28 +578,7 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
                          rs_.Samplers().WrapVariant(0x0u, rs_.Settings().TextureAnisotropy()));
     }
 
-    if (debug::DrawTraceEnabled()) {
-        debug::TraceDraw d;
-        d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D4Standard);
-        d.blendClass = static_cast<u8>(item.key.blend);
-        d.streamMask = debug::kStreamBase;
-        d.surface = static_cast<i32>(item.key.surface);
-        d.texIds[0] = surf->textures[0];
-        d.texIds[1] = surf->textures[1];
-        d.texIds[2] = surf->textures[2];
-        d.psoKey = debug::TracePsoKey({
-            .psPermute = (key.blended ? 1u : 0u) | (key.mrt ? 0x100u : 0u) |
-                         (key.skinned ? 0x200u : 0u) | (key.twoSided ? 0x400u : 0u) |
-                         (key.layered ? 0x800u : 0u) | (key.vfx ? 0x1000u : 0u),
-            .vertexLayout = key.layoutId,
-            .extraRtvCount = key.extraRtvCount,
-        });
-        d.palettePath = key.skinned ? 2 : 0;
-        d.paletteSlots = (key.skinned && item.view->skinning)
-                             ? item.view->skinning->GeosetPaletteSize(geo.geosetId)
-                             : 0;
-        debug::RecordUnlitDraw(d, *item.view, geo, ctx);
-    }
+    trace();
     cmd->DrawIndexed(geo.indexCount);
 }
 

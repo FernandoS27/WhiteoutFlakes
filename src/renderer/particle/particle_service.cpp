@@ -230,7 +230,9 @@ namespace {
 /// The draw for @p count vertices from @p offset of the emitter @p h describes.
 EmitterDrawList MakeDraw(const EmitterDrawHeader& h, ModelId model, i32 id, i32 offset, i32 count,
                          const Vector3f& origin) {
-    return {model, id, offset, count, h.priorityPlane, *h.material, origin, h.m2Sort};
+    EmitterDrawList d{model, id, offset, count, h.priorityPlane, *h.material, origin, h.m2Sort};
+    d.d4Rope = h.d4Rope;
+    return d;
 }
 
 } // namespace
@@ -269,7 +271,7 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     // material's `multiTexture` bit. M2_PARTICLE_DESIGN.md §11.10.
     auto build = [&](const ParticleEmitter& e, const EmitterDrawHeader& h, ModelId model, i32 id,
                      const Vector3f& origin) {
-        if (h.material->d4Unresolved)
+        if (h.material->d4Unresolved || h.material->d4GBuffer != out.d4GBuffer)
             return;
         if (h.refraction) {
             if (!out.refraction)
@@ -297,9 +299,31 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             }
             return;
         }
+        // One whose material the module draws writes the game's own vertex:
+        // a billboard's, or a trail's or rope's.
+        if (out.d4Game && out.d4GameTrail && h.material->d4 && out.d4Module && out.d4Module(*h.material)) {
+            BuildGeometryInput gameIn = in;
+            gameIn.d3 = nullptr;
+            gameIn.d4Game = out.d4Game;
+            gameIn.d4GameTrail = out.d4GameTrail;
+            std::vector<Vertex> unused;
+            const i32 billboards = (i32)out.d4Game->size(), trails = (i32)out.d4GameTrail->size();
+            const i32 vcount = e.BuildGeometry(gameIn, unused);
+            if (vcount > 0) {
+                const bool trail = (i32)out.d4GameTrail->size() > trails;
+                out.draws.push_back(MakeDraw(h, model, id, trail ? trails : billboards, vcount, origin));
+                out.draws.back().d4Game = trail ? D4GameRecord::Trail : D4GameRecord::Billboard;
+            }
+            return;
+        }
+        // Route A has no G-buffer particle program, and a family only the
+        // module carries draws its colour map below, or nothing.
+        using D4Fallback = ParticleMaterialDesc::D4Fallback;
+        if (h.material->d4GBuffer || h.material->d4Fallback == D4Fallback::Nothing)
+            return;
         // A Diablo IV emitter with its particle program writes that program's
         // vertex into its own stream, as an SC2 surface does.
-        if (out.d4 && h.material->d4) {
+        if (out.d4 && h.material->d4 && h.material->d4Fallback == D4Fallback::RouteA) {
             BuildGeometryInput d4In = in;
             d4In.d3 = nullptr;
             d4In.d4 = out.d4;

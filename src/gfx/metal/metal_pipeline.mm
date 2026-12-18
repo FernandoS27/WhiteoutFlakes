@@ -155,6 +155,8 @@ MTLVertexFormat ToMtlVertexFormat(Format f) {
         return MTLVertexFormatUShort4Normalized;
     case Format::R16G16B16A16_FLOAT:
         return MTLVertexFormatHalf4;
+    case Format::R16G16_FLOAT:
+        return MTLVertexFormatHalf2;
     case Format::R16_UINT:
         return MTLVertexFormatUShort;
     case Format::R32_UINT:

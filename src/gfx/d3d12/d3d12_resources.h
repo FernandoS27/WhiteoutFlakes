@@ -25,6 +25,8 @@ inline constexpr u32 kOwnRingSlots = 4;
 // WC3 3.0.0's HD pixel shader reads t0..t18 and s0..s13, so the graphics tables
 // cover t0..t31 and s0..s15. Compute keeps a short sampler table.
 inline constexpr u32 kSrvsPerStage = 32;
+// The pixel table runs on to t47: Diablo IV's forward programs read up to there.
+inline constexpr u32 kSrvsPerPixelStage = 48;
 inline constexpr u32 kUavsForCompute = 4;
 inline constexpr u32 kSamplersPerStage = 16;
 inline constexpr u32 kSamplersForCompute = 4;

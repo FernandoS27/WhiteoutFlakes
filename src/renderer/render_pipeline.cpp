@@ -49,6 +49,7 @@
 #if WDX_ENABLE_D4
 #include "renderer/effects/d4_effect_light.h"
 #include "renderer/profiles/diablo4/d4_game_display.h"
+#include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
@@ -150,6 +151,39 @@ gfx::Format StripSrgb(gfx::Format f) {
         return f;
     }
 }
+
+#if WDX_ENABLE_D4
+// A Diablo IV particle's draw in the trace, in the pass its context names.
+void TraceD4Particle(const particle::EmitterDrawList& dl, u32 rootActor) {
+    debug::TraceDraw d;
+    d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D4Particle);
+    d.actor.rootActor = rootActor;
+    d.actor.emitterId = dl.emitterId;
+    d.vertexCount = dl.vertexCount;
+    for (i32 i = 0; i < debug::kTraceTexSlots; ++i)
+        d.texIds[i] = dl.material.d4->textures[static_cast<usize>(i)];
+    d.streamMask = debug::kStreamBase;
+    debug::RecordProducerDraw(d);
+}
+
+// The module's frame for its effect passes, which @p locals outlives.
+profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 width, i32 height, f32 units,
+                                                       f32 exposure, f32 time, u32 anisotropy,
+                                                       std::span<const effects::D4WorldLight> locals) {
+    profiles::diablo4::D4GameForward::Frame f;
+    f.view = camera.GetViewMatrix();
+    f.projection = camera.ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
+    f.units = units;
+    f.width = width;
+    f.height = height;
+    f.exposure = exposure;
+    f.time = time;
+    f.anisotropy = anisotropy;
+    f.rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+    f.locals = locals;
+    return f;
+}
+#endif
 } // namespace
 using namespace ::whiteout::flakes::renderer::assets;
 using namespace ::whiteout::flakes::renderer::particle;
@@ -494,18 +528,13 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
             t.rtv = SceneTargetFormat();
             t.extraCount = SceneExtraRtvFormats(t.extra);
             t.dsv = impl_->depthStencilFormat_;
-            if (impl_->d4Particles_->Draw(cmd, dl, t, rs_.Scene().Actors().Find(dl.model)) &&
-                debug::DrawTraceEnabled()) {
-                debug::TraceDraw d;
-                d.shadingModel = static_cast<u8>(debug::TraceShadingModel::D4Particle);
-                d.actor.rootActor = debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model);
-                d.actor.emitterId = dl.emitterId;
-                d.vertexCount = dl.vertexCount;
-                for (i32 i = 0; i < debug::kTraceTexSlots; ++i)
-                    d.texIds[i] = dl.material.d4->textures[static_cast<usize>(i)];
-                d.streamMask = debug::kStreamBase;
-                debug::RecordProducerDraw(d);
-            }
+            const model::Actor* owner = rs_.Scene().Actors().Find(dl.model);
+            const bool drawn = dl.d4Game != particle::D4GameRecord::None
+                                   ? impl_->d4Shading_ && impl_->d4Shading_->GameForward().Draw(
+                                                              cmd, dl, t, owner, impl_->frameSoftDepth_)
+                                   : impl_->d4Particles_->Draw(cmd, dl, t, owner);
+            if (drawn && debug::DrawTraceEnabled())
+                TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
         }
         return;
     }
@@ -3802,11 +3831,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     bool sc2Soft = false;
     bool sc2Lights = false;
     // Diablo III's soft particles read the scene's DEVICE depth (stage type 39)
-    // and invert it themselves through `cameraParams`.
-    bool d3Soft = false;
+    // and invert it themselves through `cameraParams`; Diablo IV's forward
+    // programs read it at slot 39 and invert it through CBStatic 49 and 50.
+    bool deviceSoft = false;
 #if WDX_ENABLE_D3
-    d3Soft = copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
-             dynamic_cast<profiles::diablo3::Diablo3Profile*>(&profile) != nullptr;
+    deviceSoft = copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
+                 dynamic_cast<profiles::diablo3::Diablo3Profile*>(&profile) != nullptr;
+#endif
+#if WDX_ENABLE_D4
+    deviceSoft = deviceSoft || (copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
+                                rs_.Settings().D4Module() &&
+                                dynamic_cast<profiles::diablo4::Diablo4Profile*>(&profile) != nullptr);
 #endif
 #if WDX_ENABLE_M3
     if (impl_->m3Shading_)
@@ -3818,23 +3853,23 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         sc2Lights = !mirror && dbg.deferredLights && !collectM3Lights().empty();
     }
 #endif
-    if ((cornBreak || sc2Soft || sc2Lights || d3Soft) && cmd->SupportsMrtLoad()) {
+    if ((cornBreak || sc2Soft || sc2Lights || deviceSoft) && cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
-        if (cornBreak || sc2Soft || d3Soft) {
-            // D3's copy counts the grid as its ground, so a particle fades
+        if (cornBreak || sc2Soft || deviceSoft) {
+            // The Diablos' copy counts the grid as its ground, so a particle fades
             // where it meets the floor it stands on. SC2's leaves it out: its
             // effects meet the grid in the shader, and a model's own plane laid
             // at the grid would fade against itself.
             DepthCopyConstants c = MakeDepthCopyConstants(
                 FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
-                FrameCamera().GetSource(), d3Soft && rs_.Settings().ShowGrid(), groundZ,
+                FrameCamera().GetSource(), deviceSoft && rs_.Settings().ShowGrid(), groundZ,
                 target.width, target.height);
-            if (d3Soft)
+            if (deviceSoft)
                 c.viewport[2] = 1.0f;
             if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c)) {
                 if (cornBreak)
                     impl_->frameCornDepth_ = target.softDepth;
-                if (sc2Soft || d3Soft)
+                if (sc2Soft || deviceSoft)
                     impl_->frameSoftDepth_ = target.softDepth;
             }
         }
@@ -5470,6 +5505,39 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
     frame.sunDir = rig.sunDir;
     frame.sunColor = rig.sunColor;
+
+    // The G-buffer's particles, trails and ropes (D4_VFX_PLAN.md V4), which
+    // the module alone draws: their records written before the pass opens,
+    // drawn after its meshes in the module's frame (the game's units, the
+    // same depth).
+    profiles::diablo4::D4GameForward& module = d4->GameForward();
+    std::vector<particle::EmitterDrawList> effectDraws;
+    if (impl_->frameDebug_.effects && rs_.Settings().ShowParticles() && rs_.Settings().D4Module() &&
+        rs_.Particles().EmitterCount() > 0) {
+        std::vector<Vertex> unused;
+        std::vector<particle::D4GameParticleVertex> billboards;
+        std::vector<particle::D4GameTrailVertex> trails;
+        const auto hidden = [this](particle::ModelId model) {
+            const model::Actor* a = rs_.Scene().Actors().Find(model);
+            return a && a->viewCulled;
+        };
+        particle::ParticleStreams streams{unused, effectDraws, nullptr, nullptr, nullptr, hidden};
+        streams.d4Game = &billboards;
+        streams.d4GameTrail = &trails;
+        streams.d4Module = [&module](const particle::ParticleMaterialDesc& m) {
+            return m.d4 && module.Carries(*m.d4);
+        };
+        streams.d4GBuffer = true;
+        streams.viewToClip = &frame.projection;
+        streams.targetWidth = width;
+        streams.targetHeight = height;
+        rs_.Particles().BuildGeometry(frame.view, streams);
+        if (!effectDraws.empty())
+            module.BeginFrame(profiles::diablo4::D4GameForward::Pass::GBuffer, billboards, trails,
+                              D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure,
+                                            frame.time, frame.anisotropy, {}));
+    }
+
     if (!d4->Game().Begin(frame))
         return false;
     render_detail::M2SortCamera m2Camera;
@@ -5480,6 +5548,18 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     for (const render_detail::DrawItem& item : collected.lists.opaque)
         if (item.key.model == core::ShadingModelId::D4Standard)
             d4->Game().Draw(item);
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    for (usize i = 0; i < effectDraws.size(); ++i) {
+        const particle::EmitterDrawList& dl = effectDraws[i];
+        if (!module.Draw(cmd, dl, {}, rs_.Scene().Actors().Find(dl.model), gfx::TextureHandle::Invalid) ||
+            !debug::DrawTraceEnabled())
+            continue;
+        traceCtx = {.pass = debug::TracePassSlot::GBuffer,
+                    .producer = debug::TraceProducer::Particle,
+                    .sortOrder = static_cast<i32>(i)};
+        TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
+    }
     d4->Game().End();
     return true;
 #else
@@ -5766,6 +5846,18 @@ void RenderPipeline::RenderTransparentScene() {
     // material channels, and would paint over the ones being inspected.
     const bool drawEffects = impl_->frameDebug_.effects;
 
+#if WDX_ENABLE_D4
+    // The module's forward frame (D4_VFX_PLAN.md V3): the records of the
+    // systems, trails and ropes it carries, and the rows its VFX meshes read.
+    std::vector<particle::D4GameParticleVertex> d4GameVerts;
+    std::vector<particle::D4GameTrailVertex> d4GameTrailVerts;
+    profiles::diablo4::D4GameForward* d4Forward =
+        impl_->d4Shading_ && rs_.Settings().D4Module() &&
+                dynamic_cast<profiles::diablo4::Diablo4Profile*>(&ActiveProfile()) != nullptr
+            ? &impl_->d4Shading_->GameForward()
+            : nullptr;
+#endif
+
     // --- PE2 particles: build geometry into the shared VB ---
     std::vector<particle::EmitterDrawList> partDraws;
     bls::FrameInputs partFrame;
@@ -5818,6 +5910,15 @@ void RenderPipeline::RenderTransparentScene() {
         const Matrix44f d4Projection = rs_.Pipeline().FrameCamera().ProjectionRH(d4Aspect);
         if (impl_->d4Particles_)
             streams.d4 = &d4Verts;
+        // A system, trail or rope whose programs the module carries writes the
+        // game's own record instead.
+        if (d4Forward) {
+            streams.d4Game = &d4GameVerts;
+            streams.d4GameTrail = &d4GameTrailVerts;
+            streams.d4Module = [d4Forward](const particle::ParticleMaterialDesc& m) {
+                return m.d4 && d4Forward->Carries(*m.d4);
+            };
+        }
         streams.viewToClip = &d4Projection;
         streams.targetWidth = static_cast<i32>(Width());
         streams.targetHeight = static_cast<i32>(Height());
@@ -5926,6 +6027,16 @@ void RenderPipeline::RenderTransparentScene() {
         // it needs the same frame inputs.
         impl_->distortionParticleFrame_ = partFrame;
     }
+#if WDX_ENABLE_D4
+    if (d4Forward) {
+        const std::vector<effects::D4WorldLight> locals = impl_->d4Shading_->LocalLights();
+        d4Forward->BeginFrame(profiles::diablo4::D4GameForward::Pass::Forward, d4GameVerts, d4GameTrailVerts,
+                              D4ModuleFrame(FrameCamera(), static_cast<i32>(Width()), static_cast<i32>(Height()),
+                                            ActiveProfile().WorldScale(), FrameDisplayCurve().exposure,
+                                            rs_.Scene().GetAnimationTime() * 0.001f,
+                                            rs_.Settings().TextureAnisotropy(), locals));
+    }
+#endif
 
     // --- CPU vertex deforms: rebuild any geoset a solver drives this frame ---
     UploadGeosetDeforms();

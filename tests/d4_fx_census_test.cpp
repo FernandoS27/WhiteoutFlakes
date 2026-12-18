@@ -4,7 +4,7 @@
 // `[.d4-fx-census]`, hidden: every actor of the install opens as the viewer
 // opens it, plays its creation events and its look's groups for 3 s through
 // the real player, and every object it makes is counted by what the viewer
-// would do with it: where its link lands (found, `default`, the root), how far
+// would do with it: where its link lands (found, or the root), how far
 // from the actor's box it sits at the bind, and how its particles draw. The
 // groups it reaches whose weight method filters on the actor (they play their
 // fallback) are counted with the events they hold back.
@@ -70,6 +70,17 @@ std::string DrawClass(const fio::D4ModelAdapter& a, i32 material, d4p::D4Family 
     const auto& m = a.Materials()[static_cast<usize>(material)];
     if (m.block.family == program)
         return "ported";
+    // The module's alone, into the G-buffer.
+    if (m.block.family == (program == d4p::D4Family::VfxParticle ? d4p::D4Family::GBufferParticle
+                                                                 : d4p::D4Family::GBufferTrail))
+        return m.game ? "gbuffer" : "skipped";
+    // The module's alone, forward; its colour map in its place on layer 1.
+    if (m.block.family == (program == d4p::D4Family::VfxParticle ? d4p::D4Family::ModuleParticle
+                                                                 : d4p::D4Family::ModuleTrail)) {
+        if (m.game)
+            return "module";
+        return m.block.layer == 1 && m.textures[0] >= 0 ? "sprite" : "not-drawn";
+    }
     if (m.block.family == d4p::D4Family::NotDrawn)
         return "not-drawn";
     return m.textures[0] >= 0 ? "sprite" : "skipped";
@@ -101,20 +112,26 @@ public:
     u32 Start(const fx::D4EffectSpawn& s) override {
         const fio::D4EffectEvent& e = *s.event;
         c_.Add(std::string("kind ") + KindName(e.kind));
-        // Where the link lands, as the host's HardpointOf resolves it.
-        const u32 link = s.link != 0 ? s.link : fio::kD4HardpointDefault;
+        // Where the link lands, as the host's HardpointOf resolves it, or its
+        // AttachHardpointOf for an attached kind on a gizmo of type 23 or 48.
+        const bool attach = e.kind != fio::D4EffectKind::Trail && e.kind != fio::D4EffectKind::Rope;
+        const bool chest = attach && (a_.GizmoType() == 23 || a_.GizmoType() == 48);
+        const u32 fallback = chest ? fio::kD4HardpointChest : fio::kD4HardpointDefault;
+        const u32 link = s.link != 0 ? s.link : fallback;
         i32 node = -1;
         Matrix44f hp = Matrix44f::identity();
         std::string where = "found";
         if (!a_.Hardpoint(link, node, hp)) {
-            if (a_.Hardpoint(fio::kD4HardpointDefault, node, hp))
-                where = link == fio::kD4HardpointDefault ? "found" : "miss->default";
-            else {
-                where = link == fio::kD4HardpointDefault ? "no-default->root" : "miss->root";
+            if (chest && link != fallback && a_.Hardpoint(fallback, node, hp)) {
+                where = "miss->HP_chest";
+            } else {
+                where = link != fallback ? "miss->root" : chest ? "no-HP_chest->root" : "no-default->root";
                 node = -1;
                 hp = Matrix44f::identity();
             }
         }
+        if (chest)
+            where += " [gizmo]";
         if (s.link == 0)
             where += " (empty)";
         c_.Add("link " + where);
@@ -282,6 +299,8 @@ TEST_CASE("Diablo IV effect instance census", "[.d4-fx-census]") {
     reader.SetGame(ProductId::D4);
     reader.SetInstallPath(root);
     flakes::io::D4AssetCache cache(&reader);
+    // The module's materials, which a G-buffer particle, trail or rope draws by.
+    cache.SetGamePrograms(true);
     const sno::d4::Game* game = cache.Game();
     REQUIRE(game != nullptr);
 
@@ -394,4 +413,43 @@ TEST_CASE("Diablo IV particle shaders' pass states", "[.d4-fx-pass-states]") {
                     st.depthBias, st.slopeBias, st.alphaTest ? 1 : 0, st.alphaFunc, st.alphaRef,
                     st.stencil.enable ? 1 : 0, st.stencil.front.func, blend.c_str());
     }
+}
+
+// Every shader pass that tests or writes the stencil, by layer: the forward
+// layers' ops and masks (D4_VFX_PLAN.md V3), in D3D12's enums.
+TEST_CASE("Diablo IV shader passes' stencil states", "[.d4-fx-stencil]") {
+    flakes::io::FileContentProvider probe;
+    const std::string root = probe.GamePath(ProductId::D4);
+    if (root.empty())
+        SKIP("no Diablo IV install found");
+    flakes::io::FileContentProvider reader;
+    reader.SetGame(ProductId::D4);
+    reader.SetInstallPath(root);
+    flakes::io::D4AssetCache cache(&reader);
+    const sno::d4::Game* game = cache.Game();
+    REQUIRE(game != nullptr);
+    std::map<std::string, std::pair<usize, std::string>> states; // state -> shader passes, an example
+    std::printf("shader\tpass\tlayer\tref\tread\twrite\tfront func/fail/zfail/pass\tback func/fail/zfail/pass\n");
+    for (const auto& entry : game->toc().entriesForGroup(sno::SnoGroup::Shader)) {
+        const auto sh = game->shader(entry.snoId);
+        if (!sh)
+            continue;
+        for (usize i = 0; i < sh->passes.size(); ++i) {
+            const sno::d4::ShaderPass& p = sh->passes[i];
+            const sno::d4::StencilState& s = p.state.stencil;
+            if (!s.enable)
+                continue;
+            char line[160];
+            std::snprintf(line, sizeof line, "%d\t%d\t%#x\t%#x\t%d/%d/%d/%d\t%d/%d/%d/%d", p.layer, s.ref, s.readMask,
+                          s.writeMask, s.front.func, s.front.fail, s.front.depthFail, s.front.pass, s.back.func,
+                          s.back.fail, s.back.depthFail, s.back.pass);
+            std::printf("%s\t%zu\t%s\n", entry.name.c_str(), i, line);
+            auto& [n, example] = states[line];
+            if (n++ == 0)
+                example = entry.name + " pass " + std::to_string(i);
+        }
+    }
+    std::printf("[d4 stencil] distinct states (layer ref read write front back): passes, e.g.\n");
+    for (const auto& [line, v] : states)
+        std::printf("  %s\t%zu\t%s\n", line.c_str(), v.first, v.second.c_str());
 }

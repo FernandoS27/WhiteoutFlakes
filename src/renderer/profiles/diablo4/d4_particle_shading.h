@@ -19,7 +19,9 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -34,11 +36,23 @@ struct EmitterDrawList;
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+struct D4GameMaterial;
+
 /// What a particle draw carries for its program: its material's block, and
 /// the texture in each binding as an id in the owner's texture scope (-1 none).
 struct D4ParticleMaterial {
     D4MaterialBlock block;
     std::array<i32, kD4Bindings> textures{};
+    /// The module's draw (D4GameForward): the game's programs and rows, the
+    /// texture at each of their t-registers (ids as above), the system's
+    /// cb4 rows 23 and 24 (particle::d4::BillboardDrawRows) and its
+    /// flipbooks' cb1 rows 72 and 73 (particle::d4::GameUvSets). Null game: route A.
+    std::shared_ptr<const D4GameMaterial> game;
+    std::vector<i32> gameTextures, gameVsTextures;
+    std::array<Vector4f, 2> drawRows{}, flipbookRows{};
+    /// The system's lit tag, which its draw rows carry (its programs' reading
+    /// of the lights, kD4RetailReadsLights, decides the ambient SH).
+    bool lit = false;
 };
 
 /// The particle program's row of the system's draw constants (material.v[18]):

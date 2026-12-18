@@ -89,7 +89,7 @@ inline u32 StageLocalIdx(u32 idx) {
 inline u32 EncodeIdx(ShaderStage stage, u32 slot) {
     return (stage == ShaderStage::Pixel ? kStageBindingShift : 0u) + slot;
 }
-// A PS texture may also take t16..t31, which encode past both halves.
+// A PS texture may also take t16..t47, which encode past both halves.
 inline u32 TextureSlotCount(ShaderStage stage) {
     return stage == ShaderStage::Pixel ? kSrvBindingCount + kPsHighSrvCount : kSrvBindingCount;
 }

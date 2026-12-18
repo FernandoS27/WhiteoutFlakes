@@ -54,6 +54,8 @@ inline wgpu::TextureFormat ToWgpuFormat(Format f) {
         return wgpu::TextureFormat::RGBA16Float;
     case Format::R16G16B16A16_FLOAT:
         return wgpu::TextureFormat::RGBA16Float;
+    case Format::R16G16_FLOAT:
+        return wgpu::TextureFormat::RG16Float;
     case Format::R11G11B10_FLOAT:
         return wgpu::TextureFormat::RG11B10Ufloat;
     case Format::R10G10B10A2_UNORM:
@@ -151,6 +153,8 @@ inline wgpu::VertexFormat ToWgpuVertexFormat(Format f) {
         return wgpu::VertexFormat::Unorm16x4;
     case Format::R16G16B16A16_FLOAT:
         return wgpu::VertexFormat::Float16x4;
+    case Format::R16G16_FLOAT:
+        return wgpu::VertexFormat::Float16x2;
     case Format::R32_FLOAT:
         return wgpu::VertexFormat::Float32;
     case Format::R32G32_FLOAT:

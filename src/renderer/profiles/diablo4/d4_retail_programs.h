@@ -43,8 +43,8 @@ struct D4RetailSlot {
     u8 bundle;
     u16 slot;
     u8 flags;     ///< kD4Retail* below.
-    u32 textures; ///< Bit per game texture register the program reads.
-    u8 samplers;  ///< Bit per sampler register.
+    u64 textures; ///< Bit per game texture register the program reads.
+    u16 samplers; ///< Bit per sampler register.
     u8 backends;  ///< kD4RetailBackend* below.
 };
 struct D4RetailProgram {
@@ -62,7 +62,16 @@ enum : u8 {
     /// Either stage: needs more than WebGPU's guaranteed 16 inter-stage variables,
     /// up to kD4RetailWideLocations.
     kD4RetailWideInterStage = 0x10,
+    /// Reads a record the CPU builds as the game does (a particle's, a trail's),
+    /// element n at location n, in place of route A's.
+    kD4RetailGameStreams = 0x20,
+    /// Reads the light list (CBLights): the lit particle's vertex stage, the lit trail's pixel stage.
+    kD4RetailReadsLights = 0x40,
 };
+/// The texture registers a slot may read: t0..t47, as the forward programs do.
+inline constexpr u32 kD4RetailTextureRegisters = 48;
+/// The sampler registers: s0..s15, of which the lit trails' pixel stage binds nine.
+inline constexpr u32 kD4RetailSamplerRegisters = 16;
 enum : u8 {
     kD4RetailBackendD3D12 = 0x2,
     kD4RetailBackendVulkan = 0x4,

@@ -223,13 +223,14 @@ bool RequestDeviceSync(WebGPUDeviceState& state) {
 
     // Pipeline layouts follow each shader's declarations, so the per-stage
     // counts are whatever the widest shader needs (WC3 3.0 HD PS: 13 textures,
-    // 12 samplers, 3 storage buffers). Ask for up to 32 of each where the
-    // adapter has them; the spec defaults are 16 / 16 / 8. The dynamic-uniform
-    // cap is ~8-11 everywhere, so no binding uses hasDynamicOffset — each
-    // FlushBindings bakes the ring-slot offset into the BindGroupEntry.
+    // 12 samplers, 3 storage buffers; Diablo IV's lit trail PS: 40 textures).
+    // Ask for up to 32 of each, 48 textures, where the adapter has them; the
+    // spec defaults are 16 / 16 / 8. The dynamic-uniform cap is ~8-11
+    // everywhere, so no binding uses hasDynamicOffset — each FlushBindings
+    // bakes the ring-slot offset into the BindGroupEntry.
     auto cap = [](u32 desired, u32 adapterMax) -> u32 { return std::min(desired, adapterMax); };
     wgpu::Limits required{};
-    required.maxSampledTexturesPerShaderStage = cap(32, supported.maxSampledTexturesPerShaderStage);
+    required.maxSampledTexturesPerShaderStage = cap(48, supported.maxSampledTexturesPerShaderStage);
     required.maxSamplersPerShaderStage = cap(32, supported.maxSamplersPerShaderStage);
     required.maxUniformBuffersPerShaderStage = cap(12, supported.maxUniformBuffersPerShaderStage);
     required.maxStorageBuffersPerShaderStage = cap(16, supported.maxStorageBuffersPerShaderStage);

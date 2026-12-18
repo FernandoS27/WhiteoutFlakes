@@ -33,6 +33,7 @@ inline constexpr u32 kD4CbActorRows = 69;       // b3
 inline constexpr u32 kD4CbOtherRows = 104;      // b4
 inline constexpr u32 kD4CbBonesRows = 384;      // b5 and b6: 128 bones of 3 rows
 inline constexpr u32 kD4CbMatTexRows = 192;     // b8
+inline constexpr u32 kD4CbLightsRows = 747;     // b7
 inline constexpr u32 kD4PaletteBones = kD4CbBonesRows / 3;
 
 using D4CbStatic = std::array<Vector4f, kD4CbStaticRows>;
@@ -41,6 +42,9 @@ using D4CbAppearance = std::array<Vector4f, kD4CbAppearanceRows>;
 using D4CbActor = std::array<Vector4f, kD4CbActorRows>;
 using D4CbOther = std::array<Vector4f, kD4CbOtherRows>;
 using D4CbMatTex = std::array<Vector4f, kD4CbMatTexRows>;
+using D4CbLights = std::array<Vector4f, kD4CbLightsRows>;
+
+struct D4LightRig;
 
 struct D4GameView {
     /// The camera's view: right-handed, looking down -z.
@@ -66,6 +70,15 @@ struct D4GameView {
 ///        56), no named globals (108, 109). The frame counter (10), jitter
 ///        (52), weather (54) and wind (89, 90) stay 0.
 void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v);
+
+/// @brief CBStatic as the lights and the forward pass read it: FillD4GameStatic,
+///        then the light scales (2, 3), hair's rows (6..9), the depth's
+///        unprojection into view z times @p metresPerUnit (49, 50) and the
+///        sun's shadow, none unless @p shadowed (53).
+void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed);
+
+/// @brief CBCommon 45..47, the global SH: @p rig's sky/ground hemisphere.
+void FillD4GameAmbientSh(D4CbCommon& cb, const D4LightRig& rig);
 
 /// @brief CBCommon's object rows: Wᵀ at 2..5, the rows of inverse(3×3 of
 ///        W·V) at 6..8, (W_prev·V_prev)ᵀ at 48..51, (W⁻¹)ᵀ at 52..55, (W·V)ᵀ
@@ -101,8 +114,11 @@ void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided);
 
 /// @brief CBActor: @p look's dyes at 26..57 and an actor at rest
 ///        (CBActor_WriteActorParams' defaults, §10.1), a druid in form
-///        @p druidForm (0 human, 1 bear, 2 wolf).
-void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm = 0);
+///        @p druidForm (0 human, 1 bear, 2 wolf), its effect values
+///        @p effect at 58 and its dissolve @p dissolve at 0.x
+///        (D4SurfaceTable::EffectValues, EffectFade's z).
+void FillD4GameActor(D4CbActor& cb, const D4ActorAppearance& look, u8 druidForm = 0,
+                     const Vector4f& effect = {1.0f, 1.0f, 1.0f, 0.0f}, f32 dissolve = 1.0f);
 
 /// @brief CBActor's rows from @p game's data: an actor with no persona's
 ///        fallback hair (8, 9), eyes (13..18) and marking (20..25), and

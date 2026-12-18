@@ -514,8 +514,8 @@ void FrameTicker::DriveD4EffectActors() {
         for (const effects::D4ActorEffects::ActorRequest& r : fx->TakeActorRequests()) {
             if (r.kind == Kind::Spawn) {
                 owner = rs_.Scene().Actors().Find(h);
-                Actor* child = owner ? rs_.Loader().SpawnD4EffectActor(*owner, r.snoId, r.lookHash, r.node, r.offset,
-                                                                       r.detached)
+                Actor* child = owner ? rs_.Loader().SpawnD4EffectActor(*owner, r.snoId, r.lookHash, r.shaderMapState,
+                                                                       r.node, r.offset, r.detached)
                                      : nullptr;
                 const auto adapter = child ? rs_.Loader().D4AdapterOf(child->handle) : nullptr;
                 fx->NoteActorSpawned(r.object, child ? child->handle : 0, adapter ? adapter->OutroSeconds() : 0.0f);
@@ -1266,7 +1266,7 @@ void FrameTicker::DriveChildModels() {
                 if (ev.snoActor < 0)
                     break;
                 if (auto* child = rs_.Loader().SpawnD4ParticleActor(*owner, ev.snoActor, ev.transform,
-                                                                    ev.childHandle))
+                                                                    ev.childHandle, ev.d4Values, ev.d4Fade))
                     child->spawnEmitterId = ev.emitterId;
 #endif
                 break;
@@ -1307,7 +1307,7 @@ void FrameTicker::DriveChildModels() {
         case particle::ChildModelEvent::Kind::Transform:
 #if WDX_ENABLE_D4
             if (ev.route == particle::ChildModelEvent::Route::D4Actor) {
-                rs_.Loader().PlaceD4ParticleActor(ev.childHandle, ev.transform);
+                rs_.Loader().PlaceD4ParticleActor(ev.childHandle, ev.transform, ev.d4Values, ev.d4Fade);
                 break;
             }
 #endif

@@ -97,6 +97,9 @@ enum class Format : u16 {
     // Appended for the same recorded-trace reason. Diablo IV's G-buffer
     // normal target (D4_ROUTE_B_PLAN.md P12).
     R10G10B10A2_UNORM,
+    // Appended for the same recorded-trace reason. Diablo IV's particle
+    // record: a UV set's halves (D4_VFX_PLAN.md V3).
+    R16G16_FLOAT,
 };
 
 /// @brief `true` if @p f is one of the BCn block-compressed families.
@@ -165,6 +168,7 @@ inline u32 FormatBytesPerBlock(Format f) {
     case Format::B8G8R8A8_UNORM_SRGB:
     case Format::R16G16_UNORM:
     case Format::R16G16_SNORM:
+    case Format::R16G16_FLOAT:
     case Format::R32_UINT:
     case Format::R32_FLOAT:
     case Format::D24_UNORM_S8_UINT:

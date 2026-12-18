@@ -192,4 +192,48 @@ private:
 void TrailEvalPoint(std::span<const Trail::Knot> knots, i32 used, i32 links, i32 seg, f32 t, const Trail::Knot& ph,
                     const Trail::Knot& pt, const Trail::Knot& pb, Trail::Point& o);
 
+/// One vertex of a trail's mesh as a `Trail_Build*` function writes it, in
+/// game metres; the record keeps @p normal and @p tangent as snorm8.
+struct TrailMeshVertex {
+    Vector3f pos, normal, tangent;
+    f32 across = 0.0f;
+    i32 point = 0;
+};
+
+/// What the four builders read of a trail (the game's offsets in d4_trail.cpp).
+struct TrailMeshInput {
+    i32 type = 0; ///< @ref TrailDesc::type
+    i32 links = 1;
+    i32 circleSegments = 0;
+    f32 base = 0.0f;   ///< @ref TrailDesc::baseWidth
+    f32 scaleT = 1.0f; ///< the scale over time (+460)
+    std::span<const Trail::Point> points;
+    /// One a point: @ref TrailScreenSides' for type 2, @ref TrailTubeFrames' for type 3.
+    std::span<const Vector3f> sides;
+};
+
+/// `Trail_ScreenSideVectors` (0x140DE65E0): each point's side across its
+/// screen tangent, back in the world through @p view's right and up.
+void TrailScreenSides(std::span<const Trail::Point> points, i32 links, const Matrix44f& view, f32 units,
+                      std::vector<Vector3f>& sides);
+/// `Trail_TubeFrames` (0x140DE5CE0): each point's ring axis. @p tangentRef is
+/// the trail's +256, `Trail_PointTangent`'s sign at point 0.
+void TrailTubeFrames(std::span<const Trail::Point> points, i32 links, Vector3f& tangentRef,
+                     std::vector<Vector3f>& frames);
+/// `Trail_BuildRibbon`, `Trail_BuildCross`, `Trail_BuildCameraRibbon` and
+/// `Trail_BuildTube`: each point's vertices in the game's order, and the
+/// triangles its index buffers draw over them. The cross moves @p tangentRef.
+void TrailBuildMesh(const TrailMeshInput& in, Vector3f& tangentRef, std::vector<TrailMeshVertex>& mesh,
+                    std::vector<u32>& tris);
+/// The outro's texture shrink, every builder's `f`: 1, or the length over the
+/// outro's while @p outro (+496, +240, +248).
+f32 TrailOutroFactor(bool outro, f32 length, f32 outroLength);
+/// A trail's or rope's 48-byte record, as the builders write one vertex.
+D4GameTrailVertex TrailVertexRecord(const Vector3f& pos, const Vector3f& normal, const Vector3f& tangent,
+                                    const std::array<u8, 4>& c0, const std::array<u8, 4>& c1, f32 u, f32 v,
+                                    const Vector4f& values);
+/// @ref TrailVertexRecord of mesh vertex @p m of point @p p: V along the
+/// trail, 1 - repeat at the head and 1 at the tail, shrunk by @p f.
+D4GameTrailVertex TrailRecord(const TrailMeshVertex& m, const Trail::Point& p, f32 repeat, f32 f);
+
 } // namespace whiteout::flakes::renderer::particle::d4

@@ -45,15 +45,19 @@ base:meta\Actor\fallen_shaman.acr seq=fallen_shaman_elementalbolt frames=30 dist
 # torch (facing 13) loops; its shader is a DEPRECATED_* one, which draws its
 # first map alone until that family is ported. The Shaman's impact flames
 # (facing 2) are one burst that is gone by 0.3 s. The two-hander's rocks are
-# models (type 1, facing 1) thrown out over the first second; their program,
-# `vfx_actor_gBuffer_uber_lit_pbr_pbrTex`, draws nothing under the module
-# (D4_PARTICLE_AUDIT.md, A6's E2), so for now the rows are empty.
+# models (type 1, facing 1) thrown out over the first second, drawn by
+# `vfx_actor_gBuffer_uber_lit_pbr_pbrTex` from their particles' values in
+# instance rows 16 and 17.
 base:meta\Particle\fire_Torch_flames.prt frames=30 dist=80 z=12
 base:meta\Particle\fire_Torch_flames.prt frames=90 dist=80 z=12
 base:meta\Particle\fallen_shaman_fireball_impact_flames.prt frames=4 dist=150 z=8
 base:meta\Particle\fallen_shaman_fireball_impact_flames.prt frames=10 dist=150 z=8
 base:meta\Particle\vfx_monster_skeleton_twohander_aoeAttk_tinyRocks.prt frames=10 dist=220 z=0
 base:meta\Particle\vfx_monster_skeleton_twohander_aoeAttk_tinyRocks.prt frames=30 dist=220 z=0
+# A mesh particle's dissolve: the gore pile's aux alpha, its instance row
+# 17's z, holds 1 to 58% of its 10 s, then falls to 0; at 7.5 s it is half
+# eaten away.
+base:meta\Particle\global_death_crushed_gorePile_medium.prt frames=450 dist=220 z=0
 
 # Effects on actors (P7): the druid's torch plays, at its creation, six fire
 # systems on Inherit HP and a point light (instance flag 0x800, so it stays)

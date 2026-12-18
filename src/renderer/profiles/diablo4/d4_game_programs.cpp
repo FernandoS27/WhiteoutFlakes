@@ -15,11 +15,17 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 namespace {
 
+constexpr i32 kSlotSceneDepth = 39;
 constexpr i32 kSlotBlueNoise = 40;
 constexpr i32 kSlotNoise = 97;
+constexpr i32 kSlotSplitSum = 83;
+constexpr i32 kSlotEnvironment = 85;
 constexpr i32 kSlotFroxelFog = 134;
+constexpr i32 kSlotLocalProbe0 = 146, kSlotLocalProbe1 = 147;
 constexpr i32 kSlotPigment = 144;
+constexpr i32 kSlotNavmesh = 211;
 constexpr i32 kSlotExposure = 151;
+constexpr i32 kSlotColorTable = 232;
 
 u32 Rd32(std::span<const u8> d, size_t at) {
     u32 v = 0;
@@ -180,14 +186,26 @@ D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Materia
         return {Kind::Exposure};
     if (slot == kSlotBlueNoise)
         return {Kind::BlueNoise};
+    if (slot == kSlotSceneDepth)
+        return {Kind::SceneDepth};
     if (slot == kSlotFroxelFog)
         return {Kind::Volume};
     if (slot == kSlotPigment)
         return {Kind::Pigment};
+    if (slot == kSlotNavmesh)
+        return {Kind::Navmesh};
+    if (slot == kSlotSplitSum)
+        return {Kind::SplitSum};
+    if (slot == kSlotEnvironment)
+        return {Kind::Environment};
+    if (slot == kSlotLocalProbe0 || slot == kSlotLocalProbe1)
+        return {Kind::LocalProbe};
     if (const i32 id = sno::d4::textureFor(material, pass, slot); id >= 0)
         return {Kind::Sno, id};
     if (slot == kSlotNoise)
         return {Kind::Noise};
+    if (slot == kSlotColorTable)
+        return {Kind::ColorTable};
     if (const char* name = D4EngineFallback(slot))
         if (const sno::TocEntry* e = game.find(sno::SnoGroup::Texture, name))
             return {Kind::Sno, e->snoId};
@@ -309,14 +327,20 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
     out->psProgram = D4ProgramId(out->ps);
     out->meshUvs = D4RetailReadsMeshUvs(out->vsProgram);
     out->tree = D4RetailReadsTree(out->vsProgram);
-    std::string missing;
-    auto inputs = D4GameInputs(out->vs, &missing);
-    if (!inputs)
-        return fail("no stream for " + missing);
-    out->inputs = std::move(*inputs);
+    // A particle's or a trail's vertex is the game's record, which the CPU
+    // builds as the game does (kD4RetailGameStreams), not the adapter's.
+    if (!D4ReadsEffectRecord(family)) {
+        std::string missing;
+        auto inputs = D4GameInputs(out->vs, &missing);
+        if (!inputs)
+            return fail("no stream for " + missing);
+        out->inputs = std::move(*inputs);
+    }
     out->instanced = std::any_of(out->inputs.begin(), out->inputs.end(),
                                  [](const D4GameInput& in) { return in.stream == D4GameStream::Instance; });
     out->targets = D4GameTargetCount(out->ps);
+    out->uvSlots = perm->uvSlots;
+    out->flipbookSlots = perm->flipbookSlots;
     out->rows = BuildD4GameMaterialRows(material, pass, *perm, boundsMin, boundsMax);
     FillD4GameActorData(out->rows.actor, game, pass);
     for (const i32 slot : perm->programs[1].slots)
@@ -339,14 +363,39 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
 
 } // namespace
 
+i32 D4MediumShader(const sno::d4::Game& game, const sno::d4::ShaderMap& map, u32 state,
+                   std::span<const sno::d4::ShaderMapOverrideDef> states) {
+    if (state == kD4NoShaderMapState)
+        return map.medium;
+    const auto def = std::find_if(states.begin(), states.end(), [&](const auto& d) { return d.value == state; });
+    if (def == states.end())
+        return map.medium;
+    const auto own = game.shader(map.medium);
+    const auto holds = [&](const auto& list, auto key) {
+        return std::any_of(list.begin(), list.end(), [&](const auto& e) { return key(e) == state; });
+    };
+    if (map.disableEffects) {
+        // The map takes no ShaderFX, so the state swaps, unless the shader
+        // refuses its ShaderFX: then the game drops the state.
+        if (def->hasEffect && own &&
+            (own->refusesEffects || holds(own->disabledEffects, [](u32 s) { return s; })))
+            return map.medium;
+    } else if (def->hasEffect || (own && holds(own->remappedEffects, [](const auto& r) { return r.first; }))) {
+        // A ShaderFX, or nothing when the shader refuses it.
+        return map.medium;
+    }
+    for (const sno::d4::ShaderOverride& o : map.overrides)
+        if (o.id == state && o.medium >= 0)
+            return o.medium;
+    return map.medium;
+}
+
 std::shared_ptr<const D4GameMaterial> BuildD4GameMaterial(const sno::d4::Game& game, const sno::d4::Material& material,
-                                                          D4Family family, const Vector3f& boundsMin,
+                                                          i32 shaderId, D4Family family, const Vector3f& boundsMin,
                                                           const Vector3f& boundsMax, std::string* why) {
-    // The G-buffer's families; the VFX ones draw forward, route A's still.
-    if (family != D4Family::Actor && family != D4Family::Environment && family != D4Family::Layered)
+    if (family == D4Family::NotDrawn)
         return nullptr;
-    const auto map = game.shaderMap(material.shaderMap);
-    const auto shader = map ? game.shader(map->medium) : std::nullopt;
+    const auto shader = game.shader(shaderId);
     if (!shader || shader->passes.empty()) {
         if (why)
             *why = "no shader";

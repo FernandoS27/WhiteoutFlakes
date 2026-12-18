@@ -15,6 +15,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -227,5 +228,36 @@ private:
     // The over-time values (+960..+988).
     f32 alphaT_ = 1.0f, freqT_ = 0.0f, phaseT_ = 0.0f;
 };
+
+/// One vertex of a rope's mesh as a Rope_Submit builder writes it, in game
+/// metres; the record keeps @p normal and @p tangent as snorm8.
+struct RopeMeshVertex {
+    Vector3f pos, normal, tangent;
+    f32 u = 0.0f, v = 0.0f;
+    i32 point = 0;
+};
+
+/// What the four builders read of a rope (the game's offsets in
+/// tools/d4_oracle/record_ropes.py).
+struct RopeMeshInput {
+    i32 type = 0; ///< @ref RopeDesc::type
+    i32 circleSegments = 0;
+    f32 normalBend = 0.0f, textureRepeat = 0.0f;
+    f32 total = 0.0f; ///< the length along the points (+1000)
+    bool flipU = false, flipV = false;
+    Vector3f up{0, 0, 1}; ///< the first link's z, normalised
+    std::span<const Rope::Point> points;
+    /// Type 2: the camera's world-to-view in game metres, and its inverse,
+    /// whose rows 0 and 1 take the screen sides back to the world.
+    const Matrix44f* view = nullptr;
+    const Matrix44f* viewInverse = nullptr;
+};
+
+/// `sub_140E09B00` (ribbon), `sub_140E08C60` (cross), `sub_140E0A410`
+/// (camera-facing) and `sub_140E08550` (tube): each point's vertices in the
+/// game's order, and the triangles its index buffers draw over them.
+void RopeBuildMesh(const RopeMeshInput& in, std::vector<RopeMeshVertex>& mesh, std::vector<u32>& tris);
+/// Mesh vertex @p m of point @p p as the game's 48-byte record.
+D4GameTrailVertex RopeRecord(const RopeMeshVertex& m, const Rope::Point& p);
 
 } // namespace whiteout::flakes::renderer::particle::d4

@@ -122,7 +122,7 @@ Actor Open(gfx::IGFXDevice& device, io::FileContentProvider& reader, io::D4Asset
             continue;
         const d4p::D4Surface* surf = a.table->Surface(static_cast<u32>(g));
         REQUIRE(surf);
-        if (!surf->game) {
+        if (!surf->game || d4p::D4DrawsForward(surf->game->family)) {
             ++a.refused;
             continue;
         }
@@ -498,7 +498,10 @@ TEST_CASE("Our own exact programs draw what the game's draw", "[d4][install][d3d
                                     Row{"base:meta\\Actor\\fallen_shaman.acr", {1, 0, 0}},
                                     Row{"base:meta\\Appearance\\barM_stor166_TRS.app", {1, 0, 0}},
                                     Row{"base:meta\\Actor\\sword_base01.acr", {0, 1, 0}},
-                                    Row{"base:meta\\Actor\\wand_uniq03.acr", {0, 1, 0}}}) {
+                                    Row{"base:meta\\Actor\\wand_uniq03.acr", {0, 1, 0}},
+                                    // A rigid effect, dissolved away while its
+                                    // instance rows lacked the actor's values.
+                                    Row{"base:meta\\Actor\\Barbarian_upheaval_payload_BigRocks.acr", {1, 0, 0}}}) {
         Actor a = Open(*device, reader, cache, path);
         // What both draw, and what the module alone does: a scene shader's.
         std::vector<const Piece*> both, ours;

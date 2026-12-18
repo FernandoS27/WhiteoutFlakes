@@ -50,7 +50,9 @@
 #include <regex>
 #include <set>
 #include <span>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -315,8 +317,21 @@ void FrameRoles(const std::string& shader, f32* banks, u64 seed) {
                 (k == 3) + in(-0.2f, 0.2f));
         return;
     }
-    if (!shader.starts_with("gbuffer_light_"))
+    // Every program but the frame's lights: the forward light list's counts,
+    // which some lit loops start at and others end at: a random start below
+    // zero runs one a billion times. At most 2, within every list's cap, so a
+    // range is now empty, now not.
+    if (!shader.starts_with("gbuffer_light_")) {
+        f32* lights = banks + size_t(7) * (kCbBytes / 4);
+        const auto count = [&](u32 row, u32 c, u32 most) { lights[4 * row + c] = std::bit_cast<f32>(r.Int(most + 1)); };
+        count(738, 0, 1); // the sun, on or off
+        constexpr std::pair<u32, u32> kCounts[] = {{738, 1}, {738, 2}, {738, 3}, {739, 1}, {739, 2}, {739, 3},
+                                                   {740, 1}, {740, 2}, {741, 0}, {741, 1}, {741, 2}, {741, 3},
+                                                   {742, 0}};
+        for (const auto& [row, c] : kCounts)
+            count(row, c, 2);
         return;
+    }
     const auto half = [](f32 v) { return u32(whiteout::f16::from_float(v).raw); };
     const auto unit = [&](f32 zMax) {
         f32 v[3] = {in(-1.f, 1.f), in(-1.f, 1.f), in(-1.f, zMax)};
@@ -1496,8 +1511,9 @@ struct Slot {
     u32 pass = 0;
 };
 
-constexpr const char* kManifestBundles[] = {"vs_gbuffer", "ps_gbuffer", "vs_frame",  "ps_frame",
-                                            "cs_frame",   "vs_prepass", "ps_prepass"};
+constexpr const char* kManifestBundles[] = {"vs_gbuffer", "ps_gbuffer", "vs_frame",   "ps_frame",  "cs_frame",
+                                            "vs_prepass", "ps_prepass", "vs_forward", "ps_forward",
+                                            "vs_gbuffer_particle", "ps_gbuffer_particle"};
 
 // The slots of Wc3Shaders' d4_perms/ bundles.
 std::vector<Slot> ManifestSlots() {
@@ -1641,7 +1657,7 @@ TEST_CASE("Each root's game programs run exactly on the retail check", "[d4][ins
     const std::vector<Slot> slots = ManifestSlots();
     REQUIRE(!slots.empty());
 
-    // Each root's first slot that WARP runs, and every frame slot.
+    // Each root's first slot that WARP runs with outputs that vary, and every frame slot.
     std::map<std::string, bool> covered;
     for (const Slot& s : slots)
         covered[s.bundle + "/" + s.root] = false;
@@ -1660,8 +1676,12 @@ TEST_CASE("Each root's game programs run exactly on the retail check", "[d4][ins
                   << c.quads.Text());
         CHECK(c.points.Exact());
         CHECK(c.quads.Exact());
-        // The screen vertex programs' outputs follow SV_VertexID alone.
-        if (!frame || s.stage != 0)
+        // A flat run proves little: another root takes its next slot (a dithered form keeps
+        // nothing here), and a frame pixel slot fails. The screen vertex programs' outputs
+        // follow SV_VertexID alone.
+        if (!frame && c.variety <= 0.01)
+            continue;
+        if (frame && s.stage != 0)
             CHECK(c.variety > 0.01);
         if (s.stage == 0)
             std::printf("%-24s %-56s perm %2u: exact; %.0f%% distinct, %.0f%% NaN\n", root.c_str(), s.shader.c_str(),
@@ -1672,22 +1692,14 @@ TEST_CASE("Each root's game programs run exactly on the retail check", "[d4][ins
         covered[root] = true;
     }
     for (const auto& [root, ran] : covered) {
-        INFO(root << " ran no program");
+        INFO(root << " ran no program whose outputs vary");
         CHECK(ran);
     }
 }
 
 // Every slot's game program, with the debug layer's reason for each refusal.
-TEST_CASE("Every slot's game program on the retail check", "[.d4-retail-all]") {
-    if (!Dxc::Get().compiler)
-        SKIP("no DXC (dxcompiler.dll)");
-    Warp w;
-    if (!w.Create(true))
-        SKIP("no WARP device");
-    Session session;
-    if (!session.Open())
-        SKIP("no Diablo IV install found");
-    const std::vector<Slot> slots = ManifestSlots();
+// Each game program of @p slots against itself, totalled by root.
+static void SelfCheckAll(Warp& w, const sd4::Game& game, const std::vector<Slot>& slots) {
     std::map<std::string, std::pair<int, int>> byRoot; // ran, refused
     std::map<std::string, int> reasons, flat, nan;
     int inexact = 0;
@@ -1695,7 +1707,7 @@ TEST_CASE("Every slot's game program on the retail check", "[.d4-retail-all]") {
         if (w.hung)
             break;
         std::string why;
-        const Check c = SelfCheck(w, *session.game, s, &why);
+        const Check c = SelfCheck(w, game, s, &why);
         auto& n = byRoot[s.bundle + "/" + s.root];
         if (!c.ran) {
             ++n.second;
@@ -1727,13 +1739,59 @@ TEST_CASE("Every slot's game program on the retail check", "[.d4-retail-all]") {
     CHECK(inexact == 0);
 }
 
+TEST_CASE("Every slot's game program on the retail check", "[.d4-retail-all]") {
+    if (!Dxc::Get().compiler)
+        SKIP("no DXC (dxcompiler.dll)");
+    Warp w;
+    if (!w.Create(true))
+        SKIP("no WARP device");
+    Session session;
+    if (!session.Open())
+        SKIP("no Diablo IV install found");
+    SelfCheckAll(w, *session.game, ManifestSlots());
+}
+
+// Game programs no bundle holds yet, as [.d4-retail-all] runs the manifest's:
+// what WARP refuses, before a forward root has slots (D4_VFX_PLAN.md V0).
+// WDX_D4_RETAIL_LIST names a file of tab-separated lines,
+// "<bundle> <root> <shader> <perm> <stage> <program>".
+TEST_CASE("Listed game programs on the retail check", "[.d4-retail-list]") {
+    const char* list = std::getenv("WDX_D4_RETAIL_LIST");
+    if (!list)
+        SKIP("WDX_D4_RETAIL_LIST is not set");
+    if (!Dxc::Get().compiler)
+        SKIP("no DXC (dxcompiler.dll)");
+    Warp w;
+    if (!w.Create(true))
+        SKIP("no WARP device");
+    Session session;
+    if (!session.Open())
+        SKIP("no Diablo IV install found");
+    std::ifstream f(list);
+    REQUIRE(f);
+    std::vector<Slot> slots;
+    for (std::string line; std::getline(f, line);) {
+        std::vector<std::string> cells;
+        std::stringstream row(line);
+        for (std::string cell; std::getline(row, cell, '\t');)
+            cells.push_back(cell);
+        if (cells.size() < 6)
+            continue;
+        const u32 stage = u32(std::stoul(cells[4]));
+        slots.push_back({cells[0], cells[1], cells[5], cells[2], u32(std::stoul(cells[3])), stage, 0});
+    }
+    REQUIRE_FALSE(slots.empty());
+    SelfCheckAll(w, *session.game, slots);
+}
+
 // Each slot's own program, compiled into WDX_D4_SLOT_DIR/<bundle>/slot_<n>.dxil,
 // against its game program: the same declarations, and the same outputs and
 // discards over four seeds, and two more at the pass's default material rows for a slot
 // the four barely reach (two more again with its "Override ..." scalars at 1, when the
 // defaults keep none), and three with its switches at 0, 1 and 2 (one at its defaults
 // when it has none); a difference there names the switch or default behind it.
-// WDX_D4_SLOT_ONLY=<n>[,<n>...] narrows it to those slots.
+// WDX_D4_SLOT_ONLY=<n>[,<n>...] narrows it to those slots, WDX_D4_SLOT_BUNDLE=<bundle>[,...]
+// to those bundles.
 TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
     const char* dir = std::getenv("WDX_D4_SLOT_DIR");
     if (!dir)
@@ -1755,6 +1813,12 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                 ++p;
             p += *p == ',';
         }
+    std::vector<std::string> bundles;
+    if (const char* b = std::getenv("WDX_D4_SLOT_BUNDLE")) {
+        std::stringstream list(b);
+        for (std::string one; std::getline(list, one, ',');)
+            bundles.push_back(one);
+    }
     std::map<std::string, int> slotOf; // bundle + program -> slot number
     for (const char* bundle : kManifestBundles) {
         const std::string path = std::string(WDX_D4_PERMS_DIR) + "/" + bundle + ".json";
@@ -1768,6 +1832,8 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
     for (const Slot& s : ManifestSlots()) {
         const int n = slotOf[s.bundle + s.program];
         if (!only.empty() && std::find(only.begin(), only.end(), n) == only.end())
+            continue;
+        if (!bundles.empty() && std::find(bundles.begin(), bundles.end(), s.bundle) == bundles.end())
             continue;
         const std::filesystem::path file =
             std::filesystem::path(dir) / s.bundle / ("slot_" + std::to_string(n) + ".dxil");
