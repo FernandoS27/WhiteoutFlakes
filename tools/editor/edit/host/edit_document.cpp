@@ -49,6 +49,7 @@
 #include "string_util.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/wem/anim/transition.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/rigging/tpose.h>
 
@@ -106,6 +107,54 @@ bool BehindByBodies(DocumentState& state, const model::Actor* actor) {
 /// behind by (`edit::DrawsNothing`): no rebuild, so the animation and the
 /// effects play on. False when it is behind by more, or is not an actor that
 /// takes them; the rebuild is still owed then.
+/// What `HandTransitions` last handed the actor at.
+struct HandedTransitions {
+    u32 revision = ~0u;
+    u32 serial = ~0u;
+    const model::Actor* actor = nullptr;
+};
+
+/// The buffer's blend times onto the actor on screen. A blend edit draws
+/// nothing (`edit::BlendsOnly`), so the actor is not rebuilt for one, and
+/// the M3 adapter's own times are the game's play defaults, not the file's.
+void HandTransitions(DocumentState& state, model::Actor& actor) {
+    edit::EditSession& session = *state.edit;
+    HandedTransitions& handed = session.State<HandedTransitions>();
+    if (handed.revision == session.Revision() && handed.serial == state.rebuildSerial && handed.actor == &actor)
+        return;
+    handed = {session.Revision(), state.rebuildSerial, &actor};
+    // Only a buffer drawn as the file it is, as `SyncCameras`.
+    const wem::ProfileId drawn = session.DrawnProfile();
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    if (!actor.animation.Source() || actor.sourceTemplate || session.Profile() != drawn ||
+        model >= document.models.size())
+        return;
+    TransitionPolicy policy = actor.animation.Source()->DefaultTransition();
+    if (wem::GameOf(drawn) == wem::Game::Warcraft) {
+        // One time for the model, as the export writes it.
+        policy.blendInMs = policy.blendOutMs = static_cast<i32>(wem::ModelBlendIn(document, model));
+        policy.crossFade = policy.blendInMs > 0;
+    } else if (wem::IsStarCraft(drawn)) {
+        const std::vector<u32> sequences = state.drawn->Sequences(document, model, drawn);
+        policy.sequenceBlendInMs.clear();
+        policy.sequenceBlendOutMs.clear();
+        for (usize clip = 0; clip < sequences.size() && clip < document.clips.size(); ++clip) {
+            if (sequences[clip] == wem::kInvalidIndex)
+                continue;
+            if (policy.sequenceBlendInMs.size() <= sequences[clip]) {
+                policy.sequenceBlendInMs.resize(sequences[clip] + 1, -1);
+                policy.sequenceBlendOutMs.resize(sequences[clip] + 1, -1);
+            }
+            policy.sequenceBlendInMs[sequences[clip]] = static_cast<i32>(wem::ClipBlendIn(document.clips[clip]));
+            policy.sequenceBlendOutMs[sequences[clip]] = static_cast<i32>(wem::ClipBlendOut(document.clips[clip]));
+        }
+    } else {
+        return;
+    }
+    actor.animation.Playlist().SetTransitionPolicy(policy);
+}
+
 bool SyncCameras(DocumentState& state, PlaybackController& playback) {
     if (!state.drawn->Live(edit::LiveKind::Cameras))
         return false;
@@ -916,6 +965,7 @@ void EditService::Tick(f32 dt) {
         FeedPose(state, *actor);
         FeedNativeCloth(state, *actor);
         ApplyStagePreview(state, *actor);
+        HandTransitions(state, *actor);
     }
     HostFrame after{state, state.edit.get(), playback_.FocusActor(), dt};
     impl_->HostOf(state).AfterFeed(after);

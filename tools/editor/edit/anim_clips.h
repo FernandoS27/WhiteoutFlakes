@@ -27,7 +27,9 @@ struct NewClip {
 };
 
 /// A new clip for @p model, appended: one opaque container at priority 0 (the
-/// shape every Warcraft III clip has), no window and no keys (§7.3).
+/// shape every Warcraft III clip has), no window and no keys (§7.3). An
+/// animation blends in as the model's do under Warcraft III, which has one
+/// time for them all, and over the play default elsewhere.
 ClipAddEdit AddClip(wem::Document& document, u32 model, const NewClip& spec);
 
 /// A copy of @p clip named @p name, appended (§7.4): its sub-tracks, events and
@@ -44,18 +46,34 @@ AnimEdit SetClipLooping(wem::Document& document, u32 model, u32 clip, bool loopi
 AnimEdit SetClipMoveSpeed(wem::Document& document, u32 model, u32 clip, f32 speed);
 AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity);
 
-/// StarCraft II's sequence fields beside rarity and move speed
+/// Warcraft III's one blend time (the `.mdx` `BlendTime`), on every animation
+/// of @p model: what `wem::ModelBlendIn` reads back. One entry, which only
+/// the blends change (`AnimEdit::blendsOnly`).
+AnimEdit SetModelBlend(wem::Document& document, u32 model, u32 ms);
+
+/// StarCraft II's sequence fields beside move speed and looping
 /// (EDIT_MODE_SC2_PROFILE_PLAN.md S6.4), as the `.m3` export writes them.
 struct Sc2SequenceFields {
     /// SEQS 0x2: started with the model, held through a state change, timed
     /// off the world clock (`ClipFlags` AutoPlay, Persistent, WorldClocked).
     bool alwaysGlobal = false;
     bool globalInPreviewer = false; ///< SEQS 0x8.
-    u32 blendMs = 100;              ///< SEQS `blendTime`.
+    /// SEQS `blendTime` (`wem::ClipBlendIn`), which the preview blends a
+    /// switch into the sequence over.
+    u32 blendInMs = wem::kDefaultClipBlendMs;
+    /// What the preview fades the sequence out over when it ends or another
+    /// takes over (`wem::ClipBlendOut`). The game takes it from the actor, and
+    /// the `.m3` has no field for it: only the document keeps it.
+    u32 blendOutMs = wem::kDefaultClipBlendMs;
+    /// SEQS `frequency`: how often the game picks this of the sequences that
+    /// share a name. A clip that states none writes its rarity, else 100.
+    u32 frequency = 100;
     u32 replayStart = 1;
     u32 replayEnd = 1;
 };
 Sc2SequenceFields Sc2FieldsOf(const wem::Clip& clip);
+/// Writes the fields that differ from what @p clip holds; an entry that
+/// changes the two blends alone is `blendsOnly`.
 AnimEdit SetClipSc2Fields(wem::Document& document, u32 model, u32 clip, const Sc2SequenceFields& fields);
 
 /// What a new duration does to the keys (§7.5).

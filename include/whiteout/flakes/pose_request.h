@@ -153,6 +153,18 @@ struct TransitionPolicy {
                    : blendInMs;
     }
 
+    /// @brief Ramp for an outgoing play of each sequence, the same way; a
+    ///        missing or negative entry falls back to @ref blendOutMs.
+    ///        StarCraft II fades each play out over a time of its own.
+    std::vector<i32> sequenceBlendOutMs;
+
+    i32 BlendOutFor(i32 sequence) const {
+        return sequence >= 0 && static_cast<usize>(sequence) < sequenceBlendOutMs.size() &&
+                       sequenceBlendOutMs[static_cast<usize>(sequence)] >= 0
+                   ? sequenceBlendOutMs[static_cast<usize>(sequence)]
+                   : blendOutMs;
+    }
+
     /// @brief Ramps for a switch from one given sequence to another, ms; a
     ///        pair not listed falls back to the incoming sequence's. Diablo II
     ///        Resurrected's state machine times each pair of states.

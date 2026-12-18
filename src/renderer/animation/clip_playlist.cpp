@@ -279,7 +279,7 @@ PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs) {
     PlayDesc d;
     d.sequence = requestedSequence_;
     d.blendInMs = blendInMs;
-    d.blendOutMs = policy_.blendOutMs;
+    d.blendOutMs = policy_.BlendOutFor(requestedSequence_);
     const PlayHandle h = Play(d, nowMs);
     for (auto& p : plays_)
         if (p.handle == h)
@@ -290,12 +290,12 @@ PlayHandle ClipPlaylist::StartPrimary(i32 nowMs, i32 blendInMs) {
 void ClipPlaylist::BlendToRequested(i32 nowMs, std::span<const SequenceInfo> seqs) {
     const i32 n = (i32)seqs.size();
     PlayState* old = Primary();
-    const i32 blendIn =
-        policy_.BlendInFor(((old->desc.sequence % n) + n) % n, ((requestedSequence_ % n) + n) % n);
+    const i32 from = ((old->desc.sequence % n) + n) % n;
+    const i32 blendIn = policy_.BlendInFor(from, ((requestedSequence_ % n) + n) % n);
 
     switch (policy_.style) {
     case TransitionStyle::Layered:
-        Stop(old->handle, policy_.blendOutMs, nowMs);
+        Stop(old->handle, policy_.BlendOutFor(from), nowMs);
         StartPrimary(nowMs, blendIn);
         return;
 
@@ -469,9 +469,12 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
             sequenceCycle_ += w.cycles;
 
         // A non-looping play that reached its end retires itself, on its own
-        // blend-out if it has one and the policy's otherwise.
+        // blend-out if it has one and the policy's otherwise; the primary on
+        // the policy's as it stands now, which a host may have changed since.
         if (w.ended && p.phase != Phase::BlendOut) {
-            const i32 dur = p.desc.blendOutMs >= 0 ? p.desc.blendOutMs : policy_.blendOutMs;
+            const i32 dur = p.primary                ? policy_.BlendOutFor(p.desc.sequence)
+                            : p.desc.blendOutMs >= 0 ? p.desc.blendOutMs
+                                                     : policy_.blendOutMs;
             // Only StarCraft II fades a finished play out; Warcraft III and WoW
             // hold its last frame until something replaces it, and a hard-cut
             // source has nothing to fade into.

@@ -16,6 +16,7 @@
 #include "edit/texture_sets.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/anim/transition.h>
 
 #include <algorithm>
 #include <cmath>
@@ -177,7 +178,9 @@ CommandResult ClipSc2(CommandContext& context, const json::Value& json) {
     Sc2SequenceFields fields = Sc2FieldsOf(session.Document().clips[clip]);
     fields.alwaysGlobal = args.Bool("always_global", fields.alwaysGlobal);
     fields.globalInPreviewer = args.Bool("global_in_previewer", fields.globalInPreviewer);
-    fields.blendMs = static_cast<u32>(args.Number("blend_ms", static_cast<f32>(fields.blendMs)));
+    fields.blendInMs = static_cast<u32>(args.Number("blend_ms", static_cast<f32>(fields.blendInMs)));
+    fields.blendOutMs = static_cast<u32>(args.Number("blend_out_ms", static_cast<f32>(fields.blendOutMs)));
+    fields.frequency = static_cast<u32>(args.Number("frequency", static_cast<f32>(fields.frequency)));
     fields.replayStart = static_cast<u32>(args.Number("replay_start", static_cast<f32>(fields.replayStart)));
     fields.replayEnd = static_cast<u32>(args.Number("replay_end", static_cast<f32>(fields.replayEnd)));
     if (!args.Ok())
@@ -189,6 +192,25 @@ CommandResult ClipSc2(CommandContext& context, const json::Value& json) {
     CommandResult result;
     result.data = ClipSummary(session, clip);
     result.text = changed ? "Set the clip's StarCraft II sequence fields." : "Nothing changed.";
+    return result;
+}
+
+/// Warcraft III's one blend time, set on every animation of the model.
+CommandResult ModelBlend(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const f32 ms = args.Number("ms", static_cast<f32>(wem::kDefaultClipBlendMs));
+    if (!args.Ok())
+        return args.Failed();
+    AnimEdit edit = SetModelBlend(session.Document(), session.ModelIndex(), static_cast<u32>(std::lround(ms)));
+    const bool changed = !edit.empty();
+    if (changed)
+        session.Commit(std::move(edit));
+    CommandResult result;
+    result.data = json::Value::object();
+    result.data.set("blend_ms", Num(wem::ModelBlendIn(session.Document(), session.ModelIndex())));
+    result.text = changed ? "Every animation blends in over " + std::to_string(std::lround(ms)) + " ms."
+                          : "Nothing changed.";
     return result;
 }
 
@@ -1170,13 +1192,21 @@ void RegisterAnimCommands(CommandRegistry& r) {
           {false, false, true, false}, ClipLoop);
     r.Add("clip_sc2",
           "Set a clip's StarCraft II sequence fields, as the .m3 export writes them: always_global (SEQS 0x2: "
-          "started with the model, timed off the world clock), global_in_previewer (SEQS 0x8), blend_ms, "
-          "replay_start and replay_end. Fields left out keep their value.",
+          "started with the model, timed off the world clock), global_in_previewer (SEQS 0x8), blend_ms (the "
+          "blend in, SEQS blendTime), blend_out_ms (the preview's fade out; the .m3 has no field for it), "
+          "frequency, replay_start and replay_end. Fields left out keep their value.",
           R"({"type":"object","properties":{"clip":{"type":"string"},"always_global":{"type":"boolean"},
             "global_in_previewer":{"type":"boolean"},"blend_ms":{"type":"number","minimum":0},
+            "blend_out_ms":{"type":"number","minimum":0},"frequency":{"type":"number","minimum":0},
             "replay_start":{"type":"number","minimum":0},"replay_end":{"type":"number","minimum":0}},
             "required":["clip"],"additionalProperties":false})",
           {false, false, true, false}, ClipSc2);
+    r.Add("model_blend",
+          "Set the time every switch between the model's animations blends over, in ms: Warcraft III's one "
+          ".mdx BlendTime, set on every animation. 0 switches at once.",
+          R"({"type":"object","properties":{"ms":{"type":"number","minimum":0,"maximum":60000}},
+            "required":["ms"],"additionalProperties":false})",
+          {false, false, true, false}, ModelBlend);
     r.Add("clip_duplicate", "Copy a clip, keys and events, under a new name.",
           R"({"type":"object","properties":{"clip":{"type":"string"},"name":{"type":"string","minLength":1}},
             "required":["clip","name"],"additionalProperties":false})",

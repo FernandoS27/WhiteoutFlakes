@@ -110,6 +110,12 @@ bool DrawsNothing(const EditStep& edit);
 /// nothing either, and keeps an actor built before it built.
 bool ReadsNothing(const EditStep& edit);
 
+/// Whether @p edit changed only how switches blend into and out of clips,
+/// which the host hands the actor on screen (`HandTransitions`): it draws
+/// nothing, and keeps an actor built before it built, as a step that reads
+/// nothing does.
+bool BlendsOnly(const EditStep& edit);
+
 /// Whether @p edit is a physics step that changed bodies, joints, rigs and
 /// their switches alone: drawn by nothing but the actor's own rigid stage, so
 /// while that waits (the Physics workspace on an `.m3`) no rebuild is owed

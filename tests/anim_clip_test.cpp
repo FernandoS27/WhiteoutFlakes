@@ -17,6 +17,7 @@
 #include "edit/timeline_state.h"
 
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/anim/transition.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
@@ -57,6 +58,8 @@ mdx::Model Fixture() {
     mdx::Model model;
     model.version = 800;
     model.modelName = "a6";
+    // Not the 150 a clip falls back on, so an import is told from a default.
+    model.blendTime = 300;
     for (const auto& [name, start] :
          {std::pair{"Stand", 0u}, std::pair{"Walk", 2000u}, std::pair{"Attack", 4000u}}) {
         mdx::Sequence sequence;
@@ -326,17 +329,23 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
     // EDIT_MODE_SC2_PROFILE_PLAN.md S6.4, both ways.
     SECTION("StarCraft II's sequence fields") {
         edit::Sc2SequenceFields fields = edit::Sc2FieldsOf(document.clips[walk]);
-        CHECK(fields.blendMs == 100u);
+        CHECK(fields.blendInMs == 300u);
+        CHECK(fields.blendOutMs == wem::kDefaultClipBlendMs);
+        CHECK(fields.frequency == 100u);
         CHECK_FALSE(fields.alwaysGlobal);
         fields.alwaysGlobal = true;
         fields.globalInPreviewer = true;
-        fields.blendMs = 250;
+        fields.blendInMs = 250;
+        fields.blendOutMs = 90;
+        fields.frequency = 40;
         fields.replayEnd = 3;
         RoundTrip(session, [&](wem::Document& d) { return edit::SetClipSc2Fields(d, model, walk, fields); });
         const edit::Sc2SequenceFields set = edit::Sc2FieldsOf(document.clips[walk]);
         CHECK(set.alwaysGlobal);
         CHECK(set.globalInPreviewer);
-        CHECK(set.blendMs == 250u);
+        CHECK(set.blendInMs == 250u);
+        CHECK(set.blendOutMs == 90u);
+        CHECK(set.frequency == 40u);
         CHECK(set.replayEnd == 3u);
         fields.alwaysGlobal = false;
         fields.globalInPreviewer = false;
@@ -514,6 +523,56 @@ TEST_CASE("repeat plays the clip again past its old end", "[anim][a6]") {
         CHECK(wem::SameReflected(document, start));
         REQUIRE(session.Commit(edit::SetClipDuration(document, model, walk, 0.6f, edit::DurationMode::Extend)));
         CHECK(wem::SameReflected(document, repeated));
+    }
+}
+
+TEST_CASE("an animation's blend: the model's, 150 by default, and an edit that draws nothing", "[anim][a6]") {
+    edit::EditSession session = Session();
+    const u32 model = session.ModelIndex();
+    wem::Document& document = session.Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    REQUIRE(walk != wem::kInvalidIndex);
+    CHECK(wem::ModelBlendIn(document, model) == 300u);
+
+    SECTION("a new or duplicated Warcraft III animation takes the model's") {
+        REQUIRE(session.Commit(edit::AddClip(document, model, {"Dance", 1.0f, false, true})));
+        CHECK(wem::ClipBlendIn(document.clips.back()) == 300u);
+        REQUIRE(session.Commit(edit::DuplicateClip(document, model, walk, "Walk Copy")));
+        CHECK(wem::ClipBlendIn(document.clips.back()) == 300u);
+        // A global loop is no sequence: it states none.
+        REQUIRE(session.Commit(edit::AddClip(document, model, {"Blink", 0.5f, true, true})));
+        CHECK(document.clips.back().native.value("blendTime", -1) == -1);
+    }
+    SECTION("a new StarCraft II animation takes the play default") {
+        document.defaultProfile = wem::ProfileId::Sc2;
+        REQUIRE(session.Commit(edit::AddClip(document, model, {"Dance", 1.0f, false, true})));
+        CHECK(wem::ClipBlendIn(document.clips.back()) == wem::kDefaultClipBlendMs);
+        CHECK(wem::ClipBlendOut(document.clips.back()) == wem::kDefaultClipBlendMs);
+    }
+    SECTION("the model's blend time sets every animation's and is exported") {
+        RoundTrip(session, [&](wem::Document& d) { return edit::SetModelBlend(d, model, 450); });
+        for (const wem::Clip& clip : document.clips)
+            if (!edit::IsGlobalLoop(clip))
+                CHECK(wem::ClipBlendIn(clip) == 450u);
+        CHECK(wem::ModelBlendIn(document, model) == 450u);
+        const wem::Result<mdx::Model> exported = wem::MdxConverter().toMdx(document, wem::ProfileId::Wc3Classic);
+        REQUIRE(exported.ok());
+        CHECK(exported->blendTime == 450u);
+        // Nothing to rebuild for, and setting it again is no edit.
+        CHECK(edit::DrawsNothing(edit::SetModelBlend(document, model, 500)));
+        CHECK(edit::SetModelBlend(document, model, 500).empty());
+    }
+    SECTION("a StarCraft II blend edit draws nothing; any other field does") {
+        edit::Sc2SequenceFields fields = edit::Sc2FieldsOf(document.clips[walk]);
+        fields.blendInMs = 120;
+        fields.blendOutMs = 80;
+        const edit::AnimEdit blends = edit::SetClipSc2Fields(document, model, walk, fields);
+        CHECK(blends.blendsOnly);
+        CHECK(edit::BlendsOnly(blends));
+        fields.replayEnd = 2;
+        const edit::AnimEdit replay = edit::SetClipSc2Fields(document, model, walk, fields);
+        REQUIRE_FALSE(replay.empty());
+        CHECK_FALSE(replay.blendsOnly);
     }
 }
 

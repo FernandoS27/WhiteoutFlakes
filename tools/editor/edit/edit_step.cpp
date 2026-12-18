@@ -50,7 +50,12 @@ void RedoEdit(wem::NodeTree& tree, const EditStep& edit) {
 bool DrawsNothing(const EditStep& edit) {
     if (const auto* rest = std::get_if<NodeRestEdit>(&edit.kind))
         return rest->drawsNothing;
-    return std::holds_alternative<PortraitCameraEdit>(edit.kind) || ReadsNothing(edit);
+    return std::holds_alternative<PortraitCameraEdit>(edit.kind) || ReadsNothing(edit) || BlendsOnly(edit);
+}
+
+bool BlendsOnly(const EditStep& edit) {
+    const auto* anim = std::get_if<AnimEdit>(&edit.kind);
+    return anim != nullptr && anim->blendsOnly;
 }
 
 bool ReadsNothing(const EditStep& edit) {

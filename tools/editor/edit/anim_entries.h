@@ -64,6 +64,9 @@ struct AnimEdit {
     /// their ids, and re-appended with the same ids on redo.
     std::vector<wem::AnimChannel> appended;
     std::vector<KeyMove> moved;
+    /// Only how switches blend into and out of the clips changed, which the
+    /// host hands the actor it has: no rebuild (`BlendsOnly`).
+    bool blendsOnly = false;
 
     bool empty() const {
         return clips.empty() && appended.empty();

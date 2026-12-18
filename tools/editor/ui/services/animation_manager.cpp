@@ -25,6 +25,8 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
+#include <whiteout/models/wem/anim/transition.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <optional>
@@ -329,7 +331,11 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
 
     // The commands and the picked rows' fields go under the table; the table
     // takes the rest.
-    const f32 footer = ImGui::GetFrameHeightWithSpacing() * 9.5f;
+    const f32 footer = ImGui::GetFrameHeightWithSpacing() * 10.5f;
+    // StarCraft II's sequences state a frequency where Warcraft III's state a
+    // rarity, and each its own blend in and out.
+    const bool sc2 = wem::IsStarCraft(session.DrawnProfile());
+    const int columns = sc2 ? 8 : 7;
     constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                                        ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_ScrollY |
                                        ImGuiTableFlags_SizingStretchProp;
@@ -339,7 +345,7 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
     std::vector<f32> tops[2];
     std::vector<f32> bottoms[2];
     std::optional<usize> dropAt;
-    if (ImGui::BeginTable("##clips", 7, kFlags, ImVec2(0.0f, -footer))) {
+    if (ImGui::BeginTable("##clips", columns, kFlags, ImVec2(0.0f, -footer))) {
         ImGui::TableSetupScrollFreeze(0, 1);
         const std::string widest = std::to_string(std::max<usize>(clips.animations.size(), 1) - 1);
         ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed,
@@ -348,14 +354,19 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
         ImGui::TableSetupColumn(i18n::tr("animations.col.duration"), ImGuiTableColumnFlags_None, 1.2f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.looping"), ImGuiTableColumnFlags_None, 1.0f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.move_speed"), ImGuiTableColumnFlags_None, 1.2f);
-        ImGui::TableSetupColumn(i18n::tr("animations.col.rarity"), ImGuiTableColumnFlags_None, 1.0f);
+        ImGui::TableSetupColumn(i18n::tr(sc2 ? "animations.col.frequency" : "animations.col.rarity"),
+                                ImGuiTableColumnFlags_None, 1.0f);
+        if (sc2)
+            ImGui::TableSetupColumn(i18n::tr("animations.col.blend"), ImGuiTableColumnFlags_None, 1.2f);
         ImGui::TableSetupColumn(i18n::tr("animations.col.keys"), ImGuiTableColumnFlags_None, 0.9f);
         ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-        for (int column = 0; column < 7; ++column) {
+        for (int column = 0; column < columns; ++column) {
             ImGui::TableSetColumnIndex(column);
             ImGui::TableHeader(ImGui::TableGetColumnName(column));
             if (column == 0)
                 Tip("animations.col.id.tip");
+            if (sc2 && column == 6)
+                Tip("animations.col.blend.tip");
         }
 
         // The theme's selected-row grey is a shade off the rows behind it, too
@@ -427,8 +438,15 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
             if (animation)
                 ImGui::Text("%.1f", static_cast<double>(wem::ClipMoveSpeed(clip)));
             ImGui::TableNextColumn();
-            if (animation)
+            if (animation && sc2)
+                ImGui::Text("%u", edit::Sc2FieldsOf(clip).frequency);
+            else if (animation)
                 ImGui::Text("%.0f", static_cast<double>(wem::ClipRarity(clip)));
+            if (sc2) {
+                ImGui::TableNextColumn();
+                if (animation)
+                    ImGui::Text("%u / %u", wem::ClipBlendIn(clip), wem::ClipBlendOut(clip));
+            }
             ImGui::TableNextColumn();
             ImGui::Text("%u", edit::TrsKeyCount(document, model, c));
         };
@@ -982,19 +1000,37 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
                 return edit::EditStep(edit::SetClipMoveSpeed(document, model, c, moveSpeed_));
             });
 
-        if (following(rarityEditing_))
-            rarity_ = wem::ClipRarity(document.clips[selected_]);
-        ImGui::SetNextItemWidth(width);
-        ImGui::InputFloat(i18n::tr("animations.rarity"), &rarity_, 0.0f, 0.0f, "%.2f");
-        rarityEditing_ = ImGui::IsItemActive();
-        if (ImGui::IsItemDeactivatedAfterEdit())
-            CommitEach(session, "animations.rarity", animations, [&](u32 c) {
-                return edit::EditStep(edit::SetClipRarity(document, model, c, rarity_));
-            });
+        // StarCraft II's sequences state a frequency instead, with its fields
+        // below.
+        const bool sc2 = wem::IsStarCraft(session.DrawnProfile());
+        if (!sc2) {
+            if (following(rarityEditing_))
+                rarity_ = wem::ClipRarity(document.clips[selected_]);
+            ImGui::SetNextItemWidth(width);
+            ImGui::InputFloat(i18n::tr("animations.rarity"), &rarity_, 0.0f, 0.0f, "%.2f");
+            rarityEditing_ = ImGui::IsItemActive();
+            if (ImGui::IsItemDeactivatedAfterEdit())
+                CommitEach(session, "animations.rarity", animations, [&](u32 c) {
+                    return edit::EditStep(edit::SetClipRarity(document, model, c, rarity_));
+                });
+        }
+
+        // Warcraft III blends every switch over one time, the model's: the
+        // field sets it on every animation, picked or not.
+        if (!sc2 && wem::GameOf(session.DrawnProfile()) == wem::Game::Warcraft) {
+            const u32 blend = wem::ModelBlendIn(document, model);
+            int typed = static_cast<int>(blend);
+            ImGui::SetNextItemWidth(width);
+            if (ImGui::InputInt(i18n::tr("animations.blend_time"), &typed, 10, 50,
+                                ImGuiInputTextFlags_EnterReturnsTrue) &&
+                typed >= 0 && static_cast<u32>(typed) != blend)
+                CommitClipEdit(session, edit::SetModelBlend(document, model, static_cast<u32>(typed)));
+            Tip("animations.blend_time.tip");
+        }
 
         // What StarCraft II's sequences hold beside them (S6.4), set on every
         // picked animation, each keeping its other fields.
-        if (wem::IsStarCraft(session.DrawnProfile())) {
+        if (sc2) {
             const edit::Sc2SequenceFields shown = edit::Sc2FieldsOf(document.clips[selected_]);
             const auto commit = [&](const char* label, auto&& change) {
                 CommitEach(session, label, animations, [&](u32 c) {
@@ -1020,8 +1056,12 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
                     commit(key, [&](edit::Sc2SequenceFields& f) { change(f, static_cast<u32>(typed)); });
                 Tip(tip);
             };
-            number("animations.blend_time", "animations.blend_time.tip", shown.blendMs,
-                   [](edit::Sc2SequenceFields& f, u32 v) { f.blendMs = v; });
+            number("animations.blend_in", "animations.blend_in.tip", shown.blendInMs,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.blendInMs = v; });
+            number("animations.blend_out", "animations.blend_out.tip", shown.blendOutMs,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.blendOutMs = v; });
+            number("animations.frequency", "animations.frequency.tip", shown.frequency,
+                   [](edit::Sc2SequenceFields& f, u32 v) { f.frequency = v; });
             number("animations.replay_start", "animations.replay.tip", shown.replayStart,
                    [](edit::Sc2SequenceFields& f, u32 v) { f.replayStart = v; });
             number("animations.replay_end", "animations.replay.tip", shown.replayEnd,

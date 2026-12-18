@@ -662,7 +662,7 @@ void EditSession::SettleKept() {
 }
 
 void EditSession::StampRevisions(const EditStep& step, u32 revision) {
-    if (ReadsNothing(step)) {
+    if (ReadsNothing(step) || BlendsOnly(step)) {
         impl_->keptStep |= revision == builtRevision_ + 1;
         return;
     }

@@ -12,6 +12,7 @@
 #include <whiteout/models/wem/anim/channel.h>
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/anim/transition.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/profile.h>
@@ -48,7 +49,11 @@ ClipAddEdit AddClip(wem::Document& document, u32 model, const NewClip& spec) {
     if (spec.globalLoop)
         clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
     // A clip made here is read as the main profile's game reads one.
-    clip.readRule = wem::RuleOf(wem::GameOf(document.defaultProfile));
+    const wem::Game game = wem::GameOf(document.defaultProfile);
+    clip.readRule = wem::RuleOf(game);
+    if (!spec.globalLoop)
+        wem::SetClipBlendIn(clip, game == wem::Game::Warcraft ? wem::ModelBlendIn(document, model)
+                                                              : wem::kDefaultClipBlendMs);
     clip.containers.emplace_back();
     // A global loop plays over whatever animation runs, so it abstains where
     // it keys nothing, as every importer makes one.
@@ -266,6 +271,19 @@ AnimEdit SetClipRarity(wem::Document& document, u32 model, u32 clip, f32 rarity)
     return EditFields(document, model, clip, [&](wem::Clip& c) { wem::SetClipRarity(c, rarity); });
 }
 
+AnimEdit SetModelBlend(wem::Document& document, u32 model, u32 ms) {
+    std::vector<u32> animations;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (IsModelClip(document, model, c) && !wem::IsGlobalLoop(document.clips[c]))
+            animations.push_back(c);
+    const AnimCapture capture = CaptureClips(document, model, animations);
+    for (const u32 c : animations)
+        wem::SetClipBlendIn(document.clips[c], ms);
+    AnimEdit edit = DiffClips(document, model, capture);
+    edit.blendsOnly = true;
+    return edit;
+}
+
 namespace {
 
 constexpr wem::ClipFlags kAlwaysGlobal =
@@ -278,23 +296,45 @@ Sc2SequenceFields Sc2FieldsOf(const wem::Clip& clip) {
     Sc2SequenceFields fields;
     fields.alwaysGlobal = wem::hasFlag(clip.flags, wem::ClipFlags::AutoPlay);
     fields.globalInPreviewer = (clip.native.value("m3SeqFlags", 0) & kGlobalInPreviewer) != 0;
-    fields.blendMs = static_cast<u32>(clip.native.value("blendTime", 100));
+    fields.blendInMs = wem::ClipBlendIn(clip);
+    fields.blendOutMs = wem::ClipBlendOut(clip);
+    // As the export reads it (`m3_anim.cpp`).
+    const i64 rarity = static_cast<i64>(wem::ClipRarity(clip));
+    fields.frequency = static_cast<u32>(clip.native.value("m3Frequency", rarity != 0 ? rarity : 100));
     fields.replayStart = static_cast<u32>(clip.native.value("m3ReplayStart", 1));
     fields.replayEnd = static_cast<u32>(clip.native.value("m3ReplayEnd", 1));
     return fields;
 }
 
 AnimEdit SetClipSc2Fields(wem::Document& document, u32 model, u32 clip, const Sc2SequenceFields& fields) {
-    return EditFields(document, model, clip, [&](wem::Clip& c) {
-        c.flags = fields.alwaysGlobal ? c.flags | kAlwaysGlobal
-                                      : static_cast<wem::ClipFlags>(static_cast<u32>(c.flags) &
-                                                                    ~static_cast<u32>(kAlwaysGlobal));
-        const i64 bits = c.native.value("m3SeqFlags", 0);
-        c.native.set("m3SeqFlags", fields.globalInPreviewer ? bits | kGlobalInPreviewer : bits & ~kGlobalInPreviewer);
-        c.native.set("blendTime", static_cast<i64>(fields.blendMs));
-        c.native.set("m3ReplayStart", static_cast<i64>(fields.replayStart));
-        c.native.set("m3ReplayEnd", static_cast<i64>(fields.replayEnd));
+    if (!IsModelClip(document, model, clip))
+        return {};
+    const Sc2SequenceFields was = Sc2FieldsOf(document.clips[clip]);
+    AnimEdit edit = EditFields(document, model, clip, [&](wem::Clip& c) {
+        if (fields.alwaysGlobal != was.alwaysGlobal)
+            c.flags = fields.alwaysGlobal ? c.flags | kAlwaysGlobal
+                                          : static_cast<wem::ClipFlags>(static_cast<u32>(c.flags) &
+                                                                        ~static_cast<u32>(kAlwaysGlobal));
+        if (fields.globalInPreviewer != was.globalInPreviewer) {
+            const i64 bits = c.native.value("m3SeqFlags", 0);
+            c.native.set("m3SeqFlags",
+                         fields.globalInPreviewer ? bits | kGlobalInPreviewer : bits & ~kGlobalInPreviewer);
+        }
+        if (fields.blendInMs != was.blendInMs)
+            wem::SetClipBlendIn(c, fields.blendInMs);
+        if (fields.blendOutMs != was.blendOutMs)
+            wem::SetClipBlendOut(c, fields.blendOutMs);
+        if (fields.frequency != was.frequency)
+            c.native.set("m3Frequency", static_cast<i64>(fields.frequency));
+        if (fields.replayStart != was.replayStart)
+            c.native.set("m3ReplayStart", static_cast<i64>(fields.replayStart));
+        if (fields.replayEnd != was.replayEnd)
+            c.native.set("m3ReplayEnd", static_cast<i64>(fields.replayEnd));
     });
+    edit.blendsOnly = fields.alwaysGlobal == was.alwaysGlobal && fields.globalInPreviewer == was.globalInPreviewer &&
+                      fields.frequency == was.frequency && fields.replayStart == was.replayStart &&
+                      fields.replayEnd == was.replayEnd;
+    return edit;
 }
 
 namespace {

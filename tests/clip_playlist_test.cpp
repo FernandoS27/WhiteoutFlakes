@@ -1161,6 +1161,38 @@ TEST_CASE("The incoming sequence's own blend-in wins over the policy's",
     REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
 }
 
+TEST_CASE("The outgoing sequence's own blend-out times its fade", "[clip_playlist][transition]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Death", 0, 500, true)};
+    ClipPlaylist pl;
+    TransitionPolicy p;
+    p.crossFade = true;
+    p.blendInMs = 100;
+    p.blendOutMs = 200;
+    p.sequenceBlendOutMs = {400, 50};
+    pl.SetTransitionPolicy(p);
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+
+    // Stand leaves over its own 400 ms, not the policy's 200.
+    pl.SetActiveSequence(1);
+    pl.Advance(1000, seqs, false);
+    pl.Advance(1100, seqs, false);
+    REQUIRE(pl.Clips().size() == 2);
+    REQUIRE(pl.Clips()[1].sequence == 0);
+    REQUIRE(pl.Clips()[1].weight == Approx(0.75f));
+
+    // Death ends and fades over the 80 ms the policy says now, not the 50 it
+    // started with.
+    p.sequenceBlendOutMs = {400, 80};
+    pl.SetTransitionPolicy(p);
+    pl.Advance(1500, seqs, false);
+    pl.Advance(1540, seqs, false);
+    REQUIRE_FALSE(pl.Clips().empty());
+    REQUIRE(pl.Clips()[0].weight == Approx(0.5f));
+    pl.Advance(1581, seqs, false);
+    REQUIRE(pl.Clips().empty());
+}
+
 TEST_CASE("CutToSequence cuts under a blending policy, once", "[clip_playlist][transition]") {
     const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000),
                                             Seq("Attack", 0, 1000)};
