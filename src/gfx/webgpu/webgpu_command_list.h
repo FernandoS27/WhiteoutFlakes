@@ -26,6 +26,11 @@ public:
                          const f32 (*clearColors)[4], f32 clearDepth, u8 clearStencil) override;
     void BeginRenderPassLoad(TextureHandle color, TextureHandle depth, f32 clearDepth,
                              u8 clearStencil, bool loadDepth) override;
+    void BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount, TextureHandle depth,
+                                bool loadDepth) override;
+    bool SupportsMrtLoad() const override {
+        return true;
+    }
     bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
@@ -64,6 +69,9 @@ public:
 private:
     void FlushBindings();
     void ResetPassState();
+    // Both load-op passes: every colour attachment keeps its contents.
+    void BeginLoadPass(const TextureHandle* colors, u32 colorCount, TextureHandle depth,
+                       f32 clearDepth, u8 clearStencil, bool loadDepth);
     // Set the renderer's requested buffer on `slot` if the encoder holds another.
     void ApplyVertexBuffer(u32 slot);
 

@@ -28,7 +28,9 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
             s.passBlend = m->block.blend;
             s.depthWrite = m->block.depthWrite;
             s.plane = D4TransparentPlane(m->block);
-            s.moduleOnly = s.family == D4Family::Vfx && m->block.layer != 1;
+            s.moduleOnly =
+                (s.family == D4Family::Vfx && m->block.layer != 1) || s.family == D4Family::GBufferBlend;
+            s.castsShadow = m->block.castsShadow;
             if (s.family == D4Family::Vfx)
                 s.blend = core::BlendClass::Transparent;
             else if (s.data.family.y >= 0.0f)

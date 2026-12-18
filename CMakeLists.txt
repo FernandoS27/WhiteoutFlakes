@@ -595,6 +595,7 @@ set(SHADER_ENTRIES
     "d4_game_lights.slang|psD4GameAmbient|fragment|kD4GameAmbientPS"
     "d4_game_lights.slang|psD4GameComposite|fragment|kD4GameCompositePS"
     "d4_game_lights.slang|psD4GameCompositeMrt|fragment|kD4GameCompositeMrtPS"
+    "d4_game_lights.slang|psD4GameRefractionCopy|fragment|kD4GameRefractionCopyPS"
     "d4_game_display.slang|vsD4GameDisplay|vertex|kD4GameDisplayVS"
     "d4_game_display.slang|psD4GameDisplay|fragment|kD4GameDisplayPS"
     # Its SMAA (the Anti Aliasing setting), on the scene before bloom.

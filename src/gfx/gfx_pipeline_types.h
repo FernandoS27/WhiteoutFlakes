@@ -189,7 +189,16 @@ struct BlendDesc {
     /// 1,831 shipped passes write RGB with the alpha masked off and 111 write
     /// the alpha alone.
     bool alphaWrite = true;
+    /// The channels written under the two flags, R 1, G 2, B 4, A 8:
+    /// Diablo IV's G-buffer blends mask single channels.
+    u8 channels = 0xF;
 };
+
+/// @brief The channels @p b writes, R 1, G 2, B 4, A 8 (D3D's, Vulkan's and
+///        WebGPU's bits).
+constexpr u8 WriteChannels(const BlendDesc& b) {
+    return static_cast<u8>(((b.colorWrite ? 7u : 0u) | (b.alphaWrite ? 8u : 0u)) & b.channels);
+}
 
 struct DepthStencilDesc {
     bool depthTest = true;
@@ -279,6 +288,10 @@ struct GraphicsPipelineDesc {
     // does emit SV_Target1/SV_Target2, sets this true so the depth +
     // normal buffers actually get populated.
     bool extraColorWrite = false;
+    // Slots 1..N-1's own blend and writes, in place of `extraColorWrite`'s,
+    // when set: Diablo IV's G-buffer blends state each target apart.
+    bool independentBlend = false;
+    BlendDesc extraBlend[kMaxExtraColorAttachments] = {};
 
     Format dsvFormat = Format::D24_UNORM_S8_UINT;
 };

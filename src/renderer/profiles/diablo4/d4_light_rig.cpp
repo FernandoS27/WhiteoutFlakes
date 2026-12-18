@@ -130,7 +130,11 @@ D4LightRig D4ViewerLightRig(const Vector3f& eye, const Vector3f& target) {
 
     D4LightRig rig;
     rig.sunDir = D4LightDirection(back, 355.0f, 50.0f);
-    rig.sunColor = {12.0f, 12.0f, 12.0f};
+    // weather_default sets no pathSunColor: the code's white.
+    rig.sunTint = {1.0f, 1.0f, 1.0f};
+    rig.sunIntensity = 12.0f;
+    rig.sunColor = {rig.sunTint.x * rig.sunIntensity, rig.sunTint.y * rig.sunIntensity,
+                    rig.sunTint.z * rig.sunIntensity};
     rig.heroDir = D4LightDirection(back, -59.0f, 47.0f);
     rig.heroColor = {20.0f, 20.0f, 20.0f};
     rig.hero2Dir = D4LightDirection(back, 0.0f, 0.0f);

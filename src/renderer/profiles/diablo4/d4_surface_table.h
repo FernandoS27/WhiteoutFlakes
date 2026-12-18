@@ -39,8 +39,12 @@ struct D4Surface {
     bool depthWrite = true;
     /// Its place in the transparent queue (D4TransparentPlane).
     i32 plane = 0;
-    /// A VFX pass in layer 0 or 27: the module draws it or nothing does.
+    /// A VFX pass in layer 0, 2 or 27, or a GBufferBlend one: the module (or, for
+    /// GBufferBlend, the game's programs) draws it or nothing does.
     bool moduleOnly = false;
+    /// Its shader casts (D4MaterialBlock::castsShadow): a GBufferBlend surface
+    /// enters the shadow maps only then.
+    bool castsShadow = false;
     /// Drawn with no culling: its pass's, or its look entry's.
     bool twoSided = false;
     /// The look entry's two-sided bit (SOA dwFlags 0x2), which route B's

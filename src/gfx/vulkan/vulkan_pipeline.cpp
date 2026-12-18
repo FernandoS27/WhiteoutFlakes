@@ -184,29 +184,24 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     };
     ds.back = ds.front;
 
-    // Per-slot blend state is shared across MRT outputs (G-buffer slot
-    // 1/2 inherit slot 0's blend; in practice the HD opaque pass writes
-    // every slot without blending, and consumers that need per-slot
-    // blend can extend GraphicsPipelineDesc later).
-    vk::PipelineColorBlendAttachmentState blendAttach{
-        .blendEnable = desc.blend.enable ? vk::True : vk::False,
-        .srcColorBlendFactor = ToVkBlendFactor(desc.blend.srcColor),
-        .dstColorBlendFactor = ToVkBlendFactor(desc.blend.dstColor),
-        .colorBlendOp = ToVkBlendOp(desc.blend.opColor),
-        .srcAlphaBlendFactor = ToVkBlendFactor(desc.blend.srcAlpha),
-        .dstAlphaBlendFactor = ToVkBlendFactor(desc.blend.dstAlpha),
-        .alphaBlendOp = ToVkBlendOp(desc.blend.opAlpha),
-        .colorWriteMask =
-            (desc.blend.colorWrite ? (vk::ColorComponentFlagBits::eR |
-                                      vk::ColorComponentFlagBits::eG |
-                                      vk::ColorComponentFlagBits::eB)
-                                   : vk::ColorComponentFlags{}) |
-            (desc.blend.alphaWrite ? vk::ColorComponentFlags{vk::ColorComponentFlagBits::eA}
-                                   : vk::ColorComponentFlags{}),
+    // Slot 0's blend; slots 1..N-1 take their own only under
+    // `independentBlend` (below).
+    const auto attach = [](const BlendDesc& b) {
+        return vk::PipelineColorBlendAttachmentState{
+            .blendEnable = b.enable ? vk::True : vk::False,
+            .srcColorBlendFactor = ToVkBlendFactor(b.srcColor),
+            .dstColorBlendFactor = ToVkBlendFactor(b.dstColor),
+            .colorBlendOp = ToVkBlendOp(b.opColor),
+            .srcAlphaBlendFactor = ToVkBlendFactor(b.srcAlpha),
+            .dstAlphaBlendFactor = ToVkBlendFactor(b.dstAlpha),
+            .alphaBlendOp = ToVkBlendOp(b.opAlpha),
+            .colorWriteMask = vk::ColorComponentFlags(static_cast<VkColorComponentFlags>(WriteChannels(b))),
+        };
     };
+    const vk::PipelineColorBlendAttachmentState blendAttach = attach(desc.blend);
 
-    // Extras never blend — the G-buffer depth/normal slots are non-
-    // blendable formats, and the opaque MRT permutation that writes
+    // Without `independentBlend`, extras never blend — the G-buffer depth/normal
+    // slots are non-blendable formats, and the opaque MRT permutation that writes
     // them doesn't want colour mixing anyway. Writes are gated on the
     // explicit `extraColorWrite` opt-in: transparent / debug / particle
     // PSOs keep the slot in the layout (to match the host pass's
@@ -236,8 +231,9 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
             if (f == Format::Unknown)
                 break;
             colorFormats[colorAttachmentCount] = ToVkFormat(f);
-            blendAttachments[colorAttachmentCount] =
-                desc.extraColorWrite ? extraWriteAttach : extraNoWriteAttach;
+            blendAttachments[colorAttachmentCount] = desc.independentBlend ? attach(desc.extraBlend[i])
+                                                     : desc.extraColorWrite ? extraWriteAttach
+                                                                            : extraNoWriteAttach;
             ++colorAttachmentCount;
         }
     }

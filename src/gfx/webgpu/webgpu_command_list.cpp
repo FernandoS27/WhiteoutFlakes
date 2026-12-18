@@ -464,30 +464,50 @@ bool WebGPUCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u
 
 void WebGPUCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle depth,
                                             f32 clearDepth, u8 clearStencil, bool loadDepth) {
+    BeginLoadPass(&color, 1, depth, clearDepth, clearStencil, loadDepth);
+}
+
+void WebGPUCommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount,
+                                               TextureHandle depth, bool loadDepth) {
+    BeginLoadPass(colors, colorCount, depth, 1.0f, 0, loadDepth);
+}
+
+void WebGPUCommandList::BeginLoadPass(const TextureHandle* colors, u32 colorCount,
+                                      TextureHandle depth, f32 clearDepth, u8 clearStencil,
+                                      bool loadDepth) {
+    assert(colorCount <= kMaxColorAttachments && "WebGPU BeginRenderPassLoad: too many color attachments");
     auto& state = device_.State();
     EnsureEncoderOpen(state);
     auto& frame = state.frames[state.frameIndex];
 
-    auto* colorTex = state.textures.Get(static_cast<u64>(color));
+    auto* colorTex = colorCount > 0 ? state.textures.Get(static_cast<u64>(colors[0])) : nullptr;
     auto* depthTex = state.textures.Get(static_cast<u64>(depth));
 
-    if (colorTex && colorTex->swapChainProxy != SwapChainHandle::Invalid) {
-        if (auto* sc = state.swapchains.Get(static_cast<u64>(colorTex->swapChainProxy))) {
-            AcquireSwapChainImageIfNeeded(state, *sc);
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+        if (tex && tex->swapChainProxy != SwapChainHandle::Invalid) {
+            if (auto* sc = state.swapchains.Get(static_cast<u64>(tex->swapChainProxy))) {
+                AcquireSwapChainImageIfNeeded(state, *sc);
+            }
         }
     }
 
-    activeColorAttachment_ = colorTex ? color : TextureHandle::Invalid;
+    activeColorAttachment_ = colorTex ? colors[0] : TextureHandle::Invalid;
     activeDepthAttachment_ = depthTex ? depth : TextureHandle::Invalid;
     activeColorFormat_ = colorTex ? colorTex->format : wgpu::TextureFormat::Undefined;
 
-    // Color attachment with loadOp=Load — preserves prior contents.
-    wgpu::RenderPassColorAttachment colorAttach{};
-    if (colorTex && colorTex->view) {
-        colorAttach.view = colorTex->view;
-        colorAttach.loadOp = wgpu::LoadOp::Load;
-        colorAttach.storeOp = wgpu::StoreOp::Store;
-        colorAttach.depthSlice = wgpu::kDepthSliceUndefined;
+    // Color attachments with loadOp=Load — preserves prior contents.
+    wgpu::RenderPassColorAttachment colorAttaches[kMaxColorAttachments] = {};
+    u32 boundColorCount = 0;
+    for (u32 i = 0; i < colorCount; ++i) {
+        auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+        if (!tex || !tex->view)
+            continue;
+        auto& a = colorAttaches[boundColorCount++];
+        a.view = tex->view;
+        a.loadOp = wgpu::LoadOp::Load;
+        a.storeOp = wgpu::StoreOp::Store;
+        a.depthSlice = wgpu::kDepthSliceUndefined;
     }
 
     auto hasStencilAspect = [](wgpu::TextureFormat f) {
@@ -511,8 +531,8 @@ void WebGPUCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
 
     wgpu::RenderPassDescriptor rpd{};
     rpd.label = "wf.renderPassLoad";
-    rpd.colorAttachmentCount = colorTex ? 1u : 0u;
-    rpd.colorAttachments = colorTex ? &colorAttach : nullptr;
+    rpd.colorAttachmentCount = boundColorCount;
+    rpd.colorAttachments = boundColorCount ? colorAttaches : nullptr;
     rpd.depthStencilAttachment = hasDepthAttach ? &depthAttach : nullptr;
     pass_ = frame.encoder.BeginRenderPass(&rpd);
     ResetPassState();

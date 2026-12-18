@@ -126,12 +126,14 @@ TEST_CASE("A Diablo IV draw's transparent plane is its layer, then its sort prio
     // The lowest priority of a later layer still draws after the highest of an earlier one.
     CHECK(plane(0, (1 << 24) - 1, 0).second < plane(1, -(1 << 24), 0).second);
     CHECK(plane(1, (1 << 24) - 1, 0).second < plane(27, -(1 << 24), 0).second);
+    CHECK(plane(0, (1 << 24) - 1, 0).second < plane(2, -(1 << 24), 0).second);
+    CHECK(plane(2, (1 << 24) - 1, 0).second < plane(1, -(1 << 24), 0).second);
     CHECK(plane(14, 7, 0).second == 7);
 }
 
 // Any shader's model surface on a forward layer is a VFX mesh; the emissive
 // layer 9 waits for its target.
-TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1 and 27", "[d4-sort]") {
+TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1, 2 and 27", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
         sno::d4::ShaderPass pass;
@@ -143,6 +145,7 @@ TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1 and 27", "[d4-sor
     CHECK(family("actor_transparent_pbr", 0) == d4p::D4Family::Vfx);
     CHECK(family("igc_atmo_gradient", 27) == d4p::D4Family::Vfx);
     CHECK(family("ui_model_blend", 1) == d4p::D4Family::Vfx);
+    CHECK(family("sky_dome", 2) == d4p::D4Family::Vfx);
     CHECK(family("IGC_POP_VAT_fire", 9) == d4p::D4Family::NotDrawn);
 }
 
@@ -163,6 +166,21 @@ TEST_CASE("A Diablo IV G-buffer particle or trail is its shader's in layer 14", 
     CHECK(family("vfx_particle_gBuffer_uber_lit", 22) == d4p::D4Family::NotDrawn);
     CHECK(family("vfx_hatred_trail", 1) == d4p::D4Family::Vfx);
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferTrail));
+}
+
+// Layer 22's (gsoft) and 18's (the water) model surfaces lay over the G-buffer.
+TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22 and 18", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto family = [](std::string_view name, i32 layer) {
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        return d4p::D4FamilyOf(name, pass, sno::d4::Material{});
+    };
+    CHECK(family("item_gsoft", 22) == d4p::D4Family::GBufferBlend);
+    CHECK(family("scene_def_gsoft_basic", 22) == d4p::D4Family::GBufferBlend);
+    CHECK(family("procgen_water_golem", 18) == d4p::D4Family::GBufferBlend);
+    CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 22) == d4p::D4Family::NotDrawn);
+    CHECK_FALSE(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferBlend));
 }
 
 // The forward particle and trail shaders only the module carries draw off the

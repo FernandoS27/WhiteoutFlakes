@@ -20,6 +20,7 @@ namespace whiteout::sno {
 class SnoReader;
 }
 namespace whiteout::sno::d4 {
+struct BlendTarget;
 struct Material;
 struct ShaderPass;
 struct ShaderPerm;
@@ -35,8 +36,7 @@ enum class FilterMode : u8;
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 enum class D4Family : u8 {
-    /// Shadow proxies, `fxMesh`, a pass 0 outside layers 14 and 1 (but for
-    /// a particle program's or a `vfx_actor_` shader's in 0 or 27).
+    /// Shadow proxies, `fxMesh`, and a pass 0 in a layer no family draws.
     NotDrawn,
     /// `hero_opaque`'s program: everything else in layer 14.
     Actor,
@@ -44,7 +44,7 @@ enum class D4Family : u8 {
     Environment,
     /// Slots 47 and 48, or 13 and 108.
     Layered,
-    /// Pass 0 in layer 1 (transparent), or a `vfx_actor_` shader's in 0 or 27.
+    /// A model surface's pass 0 in layer 0, 1 (transparent), 2 (the sky) or 27.
     Vfx,
     /// Pass 0 of `vfx_particle_blend_uber_unlit`, `_lit` or a variant that
     /// runs their programs: d4_vfx_particle.slang. A particle's alone; its
@@ -67,6 +67,10 @@ enum class D4Family : u8 {
     /// Pass 0 of a forward rope or trail shader that only the module carries
     /// (the lit ones), as ModuleParticle is.
     ModuleTrail,
+    /// Pass 0 in layer 22 (`*_gsoft_*`) or 18 (the water): laid over the
+    /// G-buffer after its meshes, each target by the pass's own blend, by the
+    /// module or the game's programs alone.
+    GBufferBlend,
 };
 
 /// @brief Whether @p family's vertex is the record the CPU builds for a
@@ -156,6 +160,10 @@ struct D4Blend {
     auto operator<=>(const D4Blend&) const = default;
 };
 
+/// @brief A pass's blend target @p t as D4Blend, its alpha the colour's own
+///        without separate alpha blending.
+D4Blend D4BlendOf(const sno::d4::BlendTarget& t);
+
 struct D4MaterialBlock {
     D4Family family = D4Family::NotDrawn;
     D4MaterialData data{};
@@ -170,13 +178,17 @@ struct D4MaterialBlock {
     i32 sortPriority = 0;
     i32 cull = 0;        ///< `eCullMode`: 1 none
     bool depthWrite = true;
+    /// The shader has a pass on layer 34, the shadow maps' [inferred: every
+    /// opaque G-buffer shader has one, the water none].
+    bool castsShadow = false;
     D4Blend blend;
 };
 
 /// @brief The transparent queue's plane of a draw with @p block. The game draws
 ///        layer 0 (Opaque) before layer 1 (Transparent) and layer 27
 ///        (Transparent No DoF) after it, each by sort priority first, then far
-///        to near (`sub_140C97940`).
+///        to near (`sub_140C97940`); layer 2, the sky, between 0 and 1
+///        [inferred: its place].
 i32 D4TransparentPlane(const D4MaterialBlock& block);
 
 /// @brief The family a material draws as: by its medium shader's name and pass 0,

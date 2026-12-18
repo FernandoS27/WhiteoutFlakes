@@ -511,33 +511,41 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         // ---- Color attachments + blend ----
         // Walk the virtual format list: slot 0 = desc.rtvFormat, slots
         // 1..N-1 = desc.extraRtvFormats. Slot 0 inherits the blend
-        // state; extras never blend (the G-buffer depth/normal slots
+        // state; extras take their own under `independentBlend`, else
+        // never blend (the G-buffer depth/normal slots
         // are non-blendable formats) and only receive writes when the
         // host explicitly opts in via `extraColorWrite`. Without the
         // opt-in, transparent / debug / particle PSOs would either
         // trample the cleared G-buffer with the shader's undefined
         // slot-1/2 outputs or hit a non-blendable-format validation
         // error on backends that police it.
-        auto applySlotZero = [&](MTLRenderPipelineColorAttachmentDescriptor* ca,
-                                 MTLPixelFormat fmt) {
+        auto applyBlend = [&](MTLRenderPipelineColorAttachmentDescriptor* ca, MTLPixelFormat fmt,
+                              const BlendDesc& b) {
             ca.pixelFormat = fmt;
-            ca.writeMask =
-                (desc.blend.colorWrite ? (MTLColorWriteMaskRed | MTLColorWriteMaskGreen |
-                                          MTLColorWriteMaskBlue)
-                                       : MTLColorWriteMaskNone) |
-                (desc.blend.alphaWrite ? MTLColorWriteMaskAlpha : MTLColorWriteMaskNone);
-            ca.blendingEnabled = desc.blend.enable;
-            if (desc.blend.enable) {
-                ca.sourceRGBBlendFactor = ToMtlBlendFactor(desc.blend.srcColor);
-                ca.destinationRGBBlendFactor = ToMtlBlendFactor(desc.blend.dstColor);
-                ca.rgbBlendOperation = ToMtlBlendOp(desc.blend.opColor);
-                ca.sourceAlphaBlendFactor = ToMtlBlendFactor(desc.blend.srcAlpha);
-                ca.destinationAlphaBlendFactor = ToMtlBlendFactor(desc.blend.dstAlpha);
-                ca.alphaBlendOperation = ToMtlBlendOp(desc.blend.opAlpha);
+            // Metal's mask runs the other way: red is its high bit.
+            const u8 w = WriteChannels(b);
+            ca.writeMask = ((w & 1u) ? MTLColorWriteMaskRed : MTLColorWriteMaskNone) |
+                           ((w & 2u) ? MTLColorWriteMaskGreen : MTLColorWriteMaskNone) |
+                           ((w & 4u) ? MTLColorWriteMaskBlue : MTLColorWriteMaskNone) |
+                           ((w & 8u) ? MTLColorWriteMaskAlpha : MTLColorWriteMaskNone);
+            ca.blendingEnabled = b.enable;
+            if (b.enable) {
+                ca.sourceRGBBlendFactor = ToMtlBlendFactor(b.srcColor);
+                ca.destinationRGBBlendFactor = ToMtlBlendFactor(b.dstColor);
+                ca.rgbBlendOperation = ToMtlBlendOp(b.opColor);
+                ca.sourceAlphaBlendFactor = ToMtlBlendFactor(b.srcAlpha);
+                ca.destinationAlphaBlendFactor = ToMtlBlendFactor(b.dstAlpha);
+                ca.alphaBlendOperation = ToMtlBlendOp(b.opAlpha);
             }
         };
+        auto applySlotZero = [&](MTLRenderPipelineColorAttachmentDescriptor* ca,
+                                 MTLPixelFormat fmt) { applyBlend(ca, fmt, desc.blend); };
         auto applyExtra = [&](MTLRenderPipelineColorAttachmentDescriptor* ca,
-                              MTLPixelFormat fmt) {
+                              MTLPixelFormat fmt, u32 i) {
+            if (desc.independentBlend) {
+                applyBlend(ca, fmt, desc.extraBlend[i]);
+                return;
+            }
             ca.pixelFormat = fmt;
             ca.writeMask = desc.extraColorWrite ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
             ca.blendingEnabled = NO;
@@ -549,7 +557,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
                 const Format f = desc.extraRtvFormats[i];
                 if (f == Format::Unknown)
                     break;
-                applyExtra(rpd.colorAttachments[1 + i], ToMtlPixelFormat(f));
+                applyExtra(rpd.colorAttachments[1 + i], ToMtlPixelFormat(f), i);
             }
         }
         rpd.alphaToCoverageEnabled = desc.blend.alphaToCoverage;

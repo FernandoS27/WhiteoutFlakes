@@ -548,18 +548,22 @@ PipelineHandle D3D11Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
     D3D11_BLEND_DESC bd{};
     bd.AlphaToCoverageEnable = desc.blend.alphaToCoverage ? TRUE : FALSE;
     entry.alphaToCoverage = desc.blend.alphaToCoverage;
-    bd.RenderTarget[0].BlendEnable = desc.blend.enable ? TRUE : FALSE;
-    bd.RenderTarget[0].SrcBlend = ToD3D11(desc.blend.srcColor);
-    bd.RenderTarget[0].DestBlend = ToD3D11(desc.blend.dstColor);
-    bd.RenderTarget[0].BlendOp = ToD3D11(desc.blend.opColor);
-    bd.RenderTarget[0].SrcBlendAlpha = ToD3D11(desc.blend.srcAlpha);
-    bd.RenderTarget[0].DestBlendAlpha = ToD3D11(desc.blend.dstAlpha);
-    bd.RenderTarget[0].BlendOpAlpha = ToD3D11(desc.blend.opAlpha);
-    bd.RenderTarget[0].RenderTargetWriteMask =
-        (desc.blend.colorWrite ? (D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
-                                  D3D11_COLOR_WRITE_ENABLE_BLUE)
-                               : 0) |
-        (desc.blend.alphaWrite ? D3D11_COLOR_WRITE_ENABLE_ALPHA : 0);
+    const auto fill = [](D3D11_RENDER_TARGET_BLEND_DESC& rt, const BlendDesc& b) {
+        rt.BlendEnable = b.enable ? TRUE : FALSE;
+        rt.SrcBlend = ToD3D11(b.srcColor);
+        rt.DestBlend = ToD3D11(b.dstColor);
+        rt.BlendOp = ToD3D11(b.opColor);
+        rt.SrcBlendAlpha = ToD3D11(b.srcAlpha);
+        rt.DestBlendAlpha = ToD3D11(b.dstAlpha);
+        rt.BlendOpAlpha = ToD3D11(b.opAlpha);
+        rt.RenderTargetWriteMask = WriteChannels(b);
+    };
+    fill(bd.RenderTarget[0], desc.blend);
+    if (desc.independentBlend) {
+        bd.IndependentBlendEnable = TRUE;
+        for (u32 i = 0; i < GraphicsPipelineDesc::kMaxExtraColorAttachments; ++i)
+            fill(bd.RenderTarget[1 + i], desc.extraBlend[i]);
+    }
     device_->CreateBlendState(&bd, &entry.blendState);
 
     D3D11_DEPTH_STENCIL_DESC dsd{};

@@ -32,6 +32,11 @@ public:
                          const f32 (*clearColors)[4], f32 clearDepth, u8 clearStencil) override;
     void BeginRenderPassLoad(TextureHandle color, TextureHandle depth, f32 clearDepth,
                              u8 clearStencil, bool loadDepth) override;
+    void BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount, TextureHandle depth,
+                                bool loadDepth) override;
+    bool SupportsMrtLoad() const override {
+        return true;
+    }
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;
@@ -66,6 +71,9 @@ public:
 
 private:
     void FlushBindings();
+    // Both load-op passes: every colour attachment keeps its contents.
+    void BeginLoadPass(const TextureHandle* colors, u32 colorCount, TextureHandle depth,
+                       f32 clearDepth, u8 clearStencil, bool loadDepth);
     // The MTLTexture a pending texture SRV names: the whole texture, or a view
     // of the one mip BindShaderResourceMip asked for. nil when unavailable.
     id<MTLTexture> PendingTexture(u32 idx);

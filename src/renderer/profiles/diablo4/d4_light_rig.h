@@ -22,7 +22,11 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 struct D4LightRig {
     Vector3f sunDir{0.0f, 0.0f, 1.0f}; ///< Toward the light, world space, unit length.
-    Vector3f sunColor{0.0f, 0.0f, 0.0f}; ///< Linear radiance, unexposed.
+    Vector3f sunColor{0.0f, 0.0f, 0.0f}; ///< Linear radiance, unexposed: sunTint × sunIntensity.
+    /// The weather's split of it, which CBStatic 67 and 62 carry:
+    /// `pathSunColor` (linear) and `pathSunIntensity`.
+    Vector3f sunTint{0.0f, 0.0f, 0.0f};
+    f32 sunIntensity = 0.0f;
     Vector3f heroDir{0.0f, 0.0f, 1.0f};
     Vector3f heroColor{0.0f, 0.0f, 0.0f};
     Vector3f hero2Dir{0.0f, 0.0f, 1.0f};

@@ -1440,22 +1440,23 @@ PipelineHandle D3D12Device::BuildGraphicsPipeline(const GraphicsPipelineDesc& de
 
     D3D12_BLEND_DESC bd{};
     bd.AlphaToCoverageEnable = desc.blend.alphaToCoverage ? TRUE : FALSE;
-    bd.IndependentBlendEnable = FALSE;
-    auto& rt0 = bd.RenderTarget[0];
-    rt0.BlendEnable = desc.blend.enable ? TRUE : FALSE;
-    rt0.LogicOpEnable = FALSE;
-    rt0.SrcBlend = ToD3D12(desc.blend.srcColor);
-    rt0.DestBlend = ToD3D12(desc.blend.dstColor);
-    rt0.BlendOp = ToD3D12(desc.blend.opColor);
-    rt0.SrcBlendAlpha = ToD3D12(desc.blend.srcAlpha);
-    rt0.DestBlendAlpha = ToD3D12(desc.blend.dstAlpha);
-    rt0.BlendOpAlpha = ToD3D12(desc.blend.opAlpha);
-    rt0.LogicOp = D3D12_LOGIC_OP_NOOP;
-    rt0.RenderTargetWriteMask =
-        (desc.blend.colorWrite ? (D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN |
-                                  D3D12_COLOR_WRITE_ENABLE_BLUE)
-                               : 0) |
-        (desc.blend.alphaWrite ? D3D12_COLOR_WRITE_ENABLE_ALPHA : 0);
+    bd.IndependentBlendEnable = desc.independentBlend ? TRUE : FALSE;
+    const auto fill = [](D3D12_RENDER_TARGET_BLEND_DESC& rt, const BlendDesc& b) {
+        rt.BlendEnable = b.enable ? TRUE : FALSE;
+        rt.LogicOpEnable = FALSE;
+        rt.SrcBlend = ToD3D12(b.srcColor);
+        rt.DestBlend = ToD3D12(b.dstColor);
+        rt.BlendOp = ToD3D12(b.opColor);
+        rt.SrcBlendAlpha = ToD3D12(b.srcAlpha);
+        rt.DestBlendAlpha = ToD3D12(b.dstAlpha);
+        rt.BlendOpAlpha = ToD3D12(b.opAlpha);
+        rt.LogicOp = D3D12_LOGIC_OP_NOOP;
+        rt.RenderTargetWriteMask = WriteChannels(b);
+    };
+    fill(bd.RenderTarget[0], desc.blend);
+    if (desc.independentBlend)
+        for (u32 i = 0; i < GraphicsPipelineDesc::kMaxExtraColorAttachments; ++i)
+            fill(bd.RenderTarget[1 + i], desc.extraBlend[i]);
     pd.BlendState = bd;
     pd.SampleMask = UINT_MAX;
 

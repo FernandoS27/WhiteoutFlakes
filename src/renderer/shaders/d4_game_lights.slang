@@ -30,6 +30,7 @@ struct D4GameCompositeCB
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D<float4> gIn1 : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float4> gIn2 : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float4> gIn3 : register(t3);
+[[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState gLinear : register(s0);
 
 struct D4GameScreenOut
 {
@@ -61,6 +62,28 @@ void psD4GameMark(D4GameScreenOut input)
 float psD4GameDepthCopy(D4GameScreenOut input) : SV_Target
 {
     return gIn0.Load(Pixel(input)).x;
+}
+
+struct D4GameRefractionOut
+{
+    float4 albedo : SV_Target0;
+    float4 normal : SV_Target1;
+}
+
+// "PostFX Refraction Copy" (ps 3fb5e5658bdaf995) into targets of half size:
+// t0 RT3's albedo, t1 RT1's normal decoded, linearly filtered [inferred: s0].
+[shader("fragment")]
+D4GameRefractionOut psD4GameRefractionCopy(D4GameScreenOut input)
+{
+    uint w, h;
+    gIn0.GetDimensions(w, h);
+    let uv = input.position.xy / float2(max(w / 2, 1u), max(h / 2, 1u));
+    D4GameRefractionOut o;
+    o.albedo = gIn0.Sample(gLinear, uv);
+    let e = gIn1.Sample(gLinear, uv).xy * 4.0 - 2.0;
+    let d = dot(e, e);
+    o.normal = float4(e * sqrt(max(1.0 - d * 0.25, 0.0)), 1.0 - d * 0.5, 0.0);
+    return o;
 }
 
 // t0 the ambient target, t1..t3 RT1..RT3.

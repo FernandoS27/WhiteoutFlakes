@@ -106,6 +106,7 @@ gfx::BlendDesc D4PassBlend(const D4Blend& b) {
     d.opAlpha = b.opAlpha == 2 ? gfx::BlendOp::Subtract : gfx::BlendOp::Add;
     d.colorWrite = (b.writeMask & 0x7u) != 0;
     d.alphaWrite = (b.writeMask & 0x8u) != 0;
+    d.channels = b.writeMask;
     return d;
 }
 
@@ -422,7 +423,10 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const GPUGeoset& geo = geosets[static_cast<usize>(item.geoIdx)];
     const D4SurfaceTable* table = TableOf(*item.view);
     const D4Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
-    if (!surf || surf->family == D4Family::NotDrawn)
+    // Layers 22 and 18 lay over the G-buffer through route B alone (D4GameGBuffer::DrawBlends);
+    // one whose shader casts (layer 22's) casts here, as a surface route B laid does.
+    if (!surf || surf->family == D4Family::NotDrawn ||
+        (surf->family == D4Family::GBufferBlend && !(caster && surf->castsShadow)))
         return;
     // What lays depth casts, a fading draw too; a blended material and a VFX
     // mesh do not.

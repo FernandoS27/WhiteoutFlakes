@@ -216,12 +216,26 @@ void MetalCommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCou
 
 void MetalCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle depth,
                                            f32 clearDepth, u8 clearStencil, bool loadDepth) {
+    BeginLoadPass(&color, 1, depth, clearDepth, clearStencil, loadDepth);
+}
+
+void MetalCommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 colorCount,
+                                              TextureHandle depth, bool loadDepth) {
+    BeginLoadPass(colors, colorCount, depth, 1.0f, 0, loadDepth);
+}
+
+void MetalCommandList::BeginLoadPass(const TextureHandle* colors, u32 colorCount,
+                                     TextureHandle depth, f32 clearDepth, u8 clearStencil,
+                                     bool loadDepth) {
+    assert(colorCount <= kMaxColorAttachments && "Metal BeginRenderPassLoad: too many color attachments");
     @autoreleasepool {
         auto& state = device_.State();
-        if (auto* sc = SwapChainOwnerOfTexture(state, color))
-            AcquireSwapChainImageIfNeeded(state, *sc);
+        for (u32 i = 0; i < colorCount; ++i) {
+            if (auto* sc = SwapChainOwnerOfTexture(state, colors[i]))
+                AcquireSwapChainImageIfNeeded(state, *sc);
+        }
 
-        auto* colorTex = state.textures.Get(static_cast<u64>(color));
+        auto* colorTex = colorCount > 0 ? state.textures.Get(static_cast<u64>(colors[0])) : nullptr;
         if (!colorTex || !colorTex->texture) {
             std::fprintf(stderr, "[gfx/metal] BeginRenderPassLoad: color attachment unavailable\n");
             return;
@@ -238,11 +252,17 @@ void MetalCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
         }
 
         MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
-        MTLRenderPassColorAttachmentDescriptor* ca = rpd.colorAttachments[0];
-        ca.texture = colorTex->texture;
-        // Load-op preserves the prior contents.
-        ca.loadAction = MTLLoadActionLoad;
-        ca.storeAction = MTLStoreActionStore;
+        u32 boundSlot = 0;
+        for (u32 i = 0; i < colorCount; ++i) {
+            auto* tex = state.textures.Get(static_cast<u64>(colors[i]));
+            if (!tex || !tex->texture)
+                continue;
+            MTLRenderPassColorAttachmentDescriptor* ca = rpd.colorAttachments[boundSlot++];
+            ca.texture = tex->texture;
+            // Load-op preserves the prior contents.
+            ca.loadAction = MTLLoadActionLoad;
+            ca.storeAction = MTLStoreActionStore;
+        }
 
         frame.passHasDepth = false;
         if (auto* depthTex = state.textures.Get(static_cast<u64>(depth))) {

@@ -73,8 +73,8 @@ void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter
         }
         out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(std::move(pm));
     } else
-        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0 ||
-                           moduleLayer; // a mesh's, the module's alone
+        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0 || moduleLayer ||
+                           m.block.family == d4p::D4Family::GBufferBlend; // a mesh's, the module's alone
 }
 
 } // namespace

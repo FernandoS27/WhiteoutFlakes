@@ -56,16 +56,18 @@ struct D4GameView {
     /// The bound target's size in pixels (CBStatic 47); 0 leaves the row 0.
     f32 width = 0.0f;
     f32 height = 0.0f;
-    /// The sun: toward the light in world space, and its linear colour,
-    /// unexposed (CBStatic 68 and 67). Zero leaves it dark.
+    /// The sun: toward the light in world space, its linear colour and its
+    /// intensity (D4LightRig's sunTint and sunIntensity). Zero leaves it dark.
     Vector3f sunDir{0.0f, 0.0f, 0.0f};
-    Vector3f sunColor{0.0f, 0.0f, 0.0f};
+    Vector3f sunTint{0.0f, 0.0f, 0.0f};
+    f32 sunIntensity = 0.0f;
 };
 
 /// @brief CBStatic: Vᵀ at 34..37, V_prevᵀ at 38..41, (V⁻¹)ᵀ at 42..45, Pᵀ at
 ///        72..75, P_prevᵀ at 80..83, the eye at 48, the target's size at 46
-///        and 47, the sun at 67 and 68, the gradient scale at 107, and a
-///        still scene's world state:
+///        and 47, the depth's unprojection into the view's z at 49 and 50, the
+///        sun and the sky's atmosphere at 58..71, the gradient scale at 107, and
+///        a still scene's world state:
 ///        no player (11, 12), the world view's start (13), no Helltide (55,
 ///        56), no named globals (108, 109). The frame counter (10), jitter
 ///        (52), weather (54) and wind (89, 90) stay 0.
@@ -73,9 +75,17 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v);
 
 /// @brief CBStatic as the lights and the forward pass read it: FillD4GameStatic,
 ///        then the light scales (2, 3), hair's rows (6..9), the depth's
-///        unprojection into view z times @p metresPerUnit (49, 50) and the
+///        unprojection again, its z times @p metresPerUnit (49, 50), and the
 ///        sun's shadow, none unless @p shadowed (53).
 void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed);
+
+/// @brief @p view and @p projection over @p units renderer units per game
+///        unit: a game-unit point lands where its renderer-unit point did, at
+///        the same depth.
+void D4ToGameUnits(Matrix44f& view, Matrix44f& projection, f32 units);
+
+/// @brief @p world's columns 0..2 over @p units: a model's world in the game's units.
+Matrix44f D4WorldInGameUnits(Matrix44f world, f32 units);
 
 /// @brief CBCommon 45..47, the global SH: @p rig's sky/ground hemisphere.
 void FillD4GameAmbientSh(D4CbCommon& cb, const D4LightRig& rig);

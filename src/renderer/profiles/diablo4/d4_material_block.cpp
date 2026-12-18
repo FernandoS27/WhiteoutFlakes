@@ -673,10 +673,20 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::ModuleParticle;
     if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27))
         return D4Family::ModuleTrail;
-    // Every model surface of a forward layer; on 0 and 27 the module draws it
-    // or nothing does (D4Surface::moduleOnly).
-    if (pass.layer == 0 || pass.layer == 1 || pass.layer == 27)
+    // Every model surface of a forward layer, the sky's (2) among them; on all
+    // but 1 the module draws it or nothing does (D4Surface::moduleOnly).
+    if (pass.layer == 0 || pass.layer == 1 || pass.layer == 2 || pass.layer == 27)
         return D4Family::Vfx;
+    // Layers 22 and 18's model surfaces; a particle or trail program there
+    // reads a record no family builds for them yet. The gSoft particle is a
+    // G-buffer particle laid after layer 22's depth copy; its draw there waits.
+    if (pass.layer == 22 || pass.layer == 18) {
+        const bool record = listed(kParticleShaders) || listed(kGBufferParticleShaders) ||
+                            listed(kGBufferTrailShaders) || listed(kModuleParticleShaders) ||
+                            listed(kModuleTrailShaders) || name == "vfx_ropeortrail_blend_uber_unlit" ||
+                            name == "vfx_particle_gsoft_uber_lit_dithered";
+        return record ? D4Family::NotDrawn : D4Family::GBufferBlend;
+    }
     if (pass.layer != 14)
         return D4Family::NotDrawn;
     if ((HasSlot(material, 47) && HasSlot(material, 48)) || (HasSlot(material, 13) && HasSlot(material, 108)))
@@ -687,8 +697,19 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
     return D4Family::Actor;
 }
 
+D4Blend D4BlendOf(const d4::BlendTarget& t) {
+    return {t.enable,
+            static_cast<u8>(t.op),
+            static_cast<u8>(t.src),
+            static_cast<u8>(t.dst),
+            static_cast<u8>(t.separateAlpha ? t.opAlpha : t.op),
+            static_cast<u8>(t.separateAlpha ? t.srcAlpha : t.src),
+            static_cast<u8>(t.separateAlpha ? t.dstAlpha : t.dst),
+            t.writeMask};
+}
+
 i32 D4TransparentPlane(const D4MaterialBlock& block) {
-    const i32 rank = block.layer == 0 ? -1 : block.layer == 27 ? 1 : 0;
+    const i32 rank = block.layer == 0 ? -2 : block.layer == 2 ? -1 : block.layer == 27 ? 1 : 0;
     return rank * (1 << 25) + block.sortPriority;
 }
 
@@ -709,17 +730,8 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
                        7;
     out.cull = pass.state.cull;
     out.depthWrite = pass.state.depthWrite;
-    if (!pass.state.blend.empty()) {
-        const d4::BlendTarget& t = pass.state.blend[0];
-        out.blend = {t.enable,
-                     static_cast<u8>(t.op),
-                     static_cast<u8>(t.src),
-                     static_cast<u8>(t.dst),
-                     static_cast<u8>(t.separateAlpha ? t.opAlpha : t.op),
-                     static_cast<u8>(t.separateAlpha ? t.srcAlpha : t.src),
-                     static_cast<u8>(t.separateAlpha ? t.dstAlpha : t.dst),
-                     t.writeMask};
-    }
+    if (!pass.state.blend.empty())
+        out.blend = D4BlendOf(pass.state.blend[0]);
     out.textures.fill(-1);
 
     const auto reads = [&](i32 slot) {

@@ -5504,7 +5504,9 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
                                                   .time = rs_.Scene().GetAnimationTime() * 0.001f};
     const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
     frame.sunDir = rig.sunDir;
-    frame.sunColor = rig.sunColor;
+    frame.sunTint = rig.sunTint;
+    frame.sunIntensity = rig.sunIntensity;
+    frame.units = ActiveProfile().WorldScale();
 
     // The G-buffer's particles, trails and ropes (D4_VFX_PLAN.md V4), which
     // the module alone draws: their records written before the pass opens,
@@ -5560,6 +5562,8 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
                     .sortOrder = static_cast<i32>(i)};
         TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
     }
+    // Layers 22 and 18, laid over what the meshes and particles wrote.
+    d4->Game().DrawBlends(collected.lists.opaque);
     d4->Game().End();
     return true;
 #else

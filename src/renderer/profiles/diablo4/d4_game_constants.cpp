@@ -21,6 +21,76 @@ void PutTransposed(std::array<Vector4f, N>& cb, u32 first, const Matrix44f& m) {
         cb[first + k] = {m.data[0][k], m.data[1][k], m.data[2][k], m.data[3][k]};
 }
 
+// Rows 49 and 50: the depth's unprojection into view z, times metresPerUnit.
+void PutUnprojection(D4CbStatic& cb, const Matrix44f& projection, f32 metresPerUnit) {
+    const f32 s = metresPerUnit;
+    const auto& p = projection.data;
+    cb[49] = {-p[3][2] * s, -p[2][2], 1.0f / p[0][0], 1.0f / p[1][1]};
+    cb[50] = {p[2][3], p[3][3] * s, p[2][0], p[2][1]};
+}
+
+// Sky_FillAtmosphereBlock_q's rows 58..71 under weather_default (D4_VFX_PLAN.md,
+// V5 round 4), in its float order. Its sky and star settings are empty, so
+// every one takes the code's default; the dry weather's fog is grey 166.
+void PutAtmosphere(D4CbStatic& cb, const D4GameView& v) {
+    constexpr f32 kHaze = 0.0f;
+    constexpr f32 kSkyShare = 0.05f;
+    constexpr f32 kFogGrey = 166.0f / 255.0f;
+    constexpr f32 kHorizonDegrees = 10.0f;
+    constexpr f32 kStarDensity = 0.1f, kStarDistance = 0.1f, kStarScale = 0.8f, kStarRandomness = 1.0f;
+    // The air's scattering per channel: Rayleigh's, and Mie's at no haze.
+    constexpr f32 kRayleigh[3] = {5.8041178e-6f, 1.3561918e-5f, 3.0263685e-5f};
+    constexpr f32 kMie[3] = {2.635009e-8f, 3.9808892e-8f, 5.8415086e-8f};
+
+    const f32 haze = kHaze * 249.0f + 1.0f;
+    f32 rayleigh[3], mie[3], extinction[3];
+    for (u32 c = 0; c < 3; ++c) {
+        const f32 m = haze * kMie[c];
+        rayleigh[c] = kRayleigh[c] / (m + kRayleigh[c]);
+        mie[c] = m / (m + kRayleigh[c]);
+        extinction[c] = -(m + kRayleigh[c]);
+    }
+    const f32 g = (1.0f - kHaze) * 0.2f + 0.75f;
+    // The sun's glow (on within 1.7° of it), no cloud shadow offset, and
+    // Henyey-Greenstein's (1 - g²) / 4π.
+    cb[58] = {2222.1477f, -2221.1477f, 0.0f, (1.0f - g * g) * 0.079577468f};
+    cb[59] = {rayleigh[0], rayleigh[1], rayleigh[2], g * -2.0f};
+    cb[60] = {mie[0], mie[1], mie[2], g * g + 1.0f};
+    // The earth's radius, the air's top (6380 km) squared, and the shell
+    // between them, as the code's bit patterns.
+    cb[61] = {6371000.0f, 40704399114240.0f, kSkyShare, 114756157440.0f};
+    // The fog's colour and the sun's strength scale with its intensity;
+    // pathSunIntensityFactor is 1.
+    const f32 sun = std::max(v.sunIntensity, 0.0f);
+    const f32 fog = std::pow(kFogGrey, 2.2f) * sun;
+    cb[62] = {fog, fog, fog, (1.0f * v.sunIntensity) * 4.0f};
+    cb[63] = {extinction[0], extinction[1], extinction[2], 1.0f};
+    cb[64] = {1.0f, 1.0f, 1.0f, 1.0f};
+    cb[65] = {1.0f, 1.0f, 1.0f, 1.0f};
+    const f32 horizon = std::sin(kHorizonDegrees * 0.017453292f);
+    cb[66] = {horizon, horizon, 5.0f, 0.0f};
+    // The sun's colour, shown (67.w, which only a probe capture clears), and
+    // the way toward it. The writer's is world space, but every program that
+    // reads 68 takes it as view space, so it is that here [inferred: a
+    // per-view transform unfound]. 69 is 68 with no sun disc moved, and the
+    // scene's fade settled at 1.
+    cb[67] = {v.sunTint.x, v.sunTint.y, v.sunTint.z, 1.0f};
+    const Vector3f& s = v.sunDir;
+    const auto& m = v.view.data;
+    Vector3f d{s.x * m[0][0] + s.y * m[1][0] + s.z * m[2][0], s.x * m[0][1] + s.y * m[1][1] + s.z * m[2][1],
+               s.x * m[0][2] + s.y * m[1][2] + s.z * m[2][2]};
+    const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (len > 0.0f) {
+        cb[68] = {d.x / len, d.y / len, d.z / len, 0.0f};
+        cb[69] = {d.x / len, d.y / len, d.z / len, 1.0f};
+    } else {
+        cb[69].w = 1.0f;
+    }
+    cb[70] = {1.0f, 1.0f, 1.0f, 1.0f};
+    cb[71] = {kStarDensity * -0.5f + 1.0f, kStarDistance * 4000.0f, kStarScale * -4.5f + 5.0f,
+              kStarRandomness * 1.2f};
+}
+
 } // namespace
 
 void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
@@ -41,24 +111,16 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
         cb[47] = {1.0f / v.width, 1.0f / v.height, v.width, v.height};
     // [inferred] The viewport within the target (its writer unfound): all of it.
     cb[46] = {1.0f, 0.0f, 1.0f, 0.0f};
+    // Each pass's programs unproject its depth in its own units.
+    PutUnprojection(cb, v.projection, 1.0f);
     // WorldView_Init_q's start; no Helltide's water tint; SubObjectGfx_Init_q's
     // named globals, no name matching (the lookup returns 0).
     cb[13] = {0.5f, 0.5f, 0.0f, 0.0f};
     cb[56] = {1.0f, 1.0f, 1.0f, 1.0f};
     const u32 none[4] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
     std::memcpy(&cb[109], none, sizeof none);
-    // Sky_FillAtmosphereBlock_q's sun: its colour, shown (67.w, which only a
-    // probe capture clears), and the way toward it in view space. [my call]
-    // The weather's sun is the viewer's, the one the lights pass draws; 62.w,
-    // its strength, stays 0 (its source untraced).
-    cb[67] = {v.sunColor.x, v.sunColor.y, v.sunColor.z, 1.0f};
-    const Vector3f& s = v.sunDir;
-    const auto& m = v.view.data;
-    Vector3f d{s.x * m[0][0] + s.y * m[1][0] + s.z * m[2][0], s.x * m[0][1] + s.y * m[1][1] + s.z * m[2][1],
-               s.x * m[0][2] + s.y * m[1][2] + s.z * m[2][2]};
-    const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-    if (len > 0.0f)
-        cb[68] = {d.x / len, d.y / len, d.z / len, 0.0f};
+    // The weather's sun is the viewer's, the one the lights pass draws.
+    PutAtmosphere(cb, v);
 }
 
 void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed) {
@@ -75,12 +137,25 @@ void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUni
     cb[7] = {1.0f, 0.0f, 1.0f, 0.0f};
     cb[8] = {1.0f, 1.0f, 1.0f, 1.0f};
     cb[9] = {1.0f, 1.0f, 0.0f, 0.0f};
-    const f32 s = metresPerUnit;
-    const auto& p = v.projection.data;
-    cb[49] = {-p[3][2] * s, -p[2][2], 1.0f / p[0][0], 1.0f / p[1][1]};
-    cb[50] = {p[2][3], p[3][3] * s, p[2][0], p[2][1]};
+    PutUnprojection(cb, v.projection, metresPerUnit);
     // 1 - the shadow's strength: none without a map. No cloud layers.
     cb[53] = {0.0f, shadowed ? 0.0f : 1.0f, 0.0f, 0.0f};
+}
+
+void D4ToGameUnits(Matrix44f& view, Matrix44f& projection, f32 units) {
+    const f32 k = 1.0f / std::max(units, 1e-6f);
+    for (u32 c = 0; c < 4; ++c) {
+        view.data[3][c] *= c < 3 ? k : 1.0f;
+        projection.data[3][c] *= k;
+    }
+}
+
+Matrix44f D4WorldInGameUnits(Matrix44f world, f32 units) {
+    const f32 k = 1.0f / std::max(units, 1e-6f);
+    for (auto& row : world.data)
+        for (u32 c = 0; c < 3; ++c)
+            row[c] *= k;
+    return world;
 }
 
 // `ibl_env_sh` evaluates dot((0.886228, -1.02333 n.y, 1.02333 n.z, -1.02333

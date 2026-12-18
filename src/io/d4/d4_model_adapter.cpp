@@ -706,7 +706,7 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
     auto shader = map ? game.shader(entry.shaderId, &issues) : std::nullopt;
     // The state's swap, where a G-buffer family draws the swapped shader with its
     // own program. A gsoft (layer 22), ghost, stealth or DoNotRender one keeps
-    // the map's own: no family draws it yet [my call].
+    // the map's own [my call]: a viewer shows the material's look, not a state's overlay.
     if (const i32 swapped = map ? d4p::D4MediumShader(game, *map, shaderMapState_, shaderMapStates_) : -1;
         swapped != entry.shaderId) {
         auto to = game.shader(swapped, &issues);
@@ -751,6 +751,8 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
     entry.block = d4p::BuildD4MaterialBlock(family, *entry.material, pass,
                                             pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid,
                                             depth);
+    entry.block.castsShadow = std::any_of(shader->passes.begin(), shader->passes.end(),
+                                          [](const d4::ShaderPass& p) { return p.layer == 34; });
     for (u32 b = 0; b < d4p::kD4Bindings; ++b)
         entry.textures[b] = TextureFor(game, entry.block.textures[b]);
 }

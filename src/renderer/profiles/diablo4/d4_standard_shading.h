@@ -39,7 +39,7 @@ class D4GameGBuffer;
 class D4GameLights;
 class D4SurfaceTable;
 
-/// @brief Pass 0's first blend target as the device takes it.
+/// @brief A pass's blend target as the device takes it.
 gfx::BlendDesc D4PassBlend(const D4Blend& blend);
 
 class D4StandardShading final : public shading::IShadingModel {

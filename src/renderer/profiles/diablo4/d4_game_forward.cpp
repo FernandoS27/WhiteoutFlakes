@@ -245,16 +245,10 @@ void D4GameForward::BeginFrame(Pass pass, std::span<const D4GameParticleVertex> 
                                                                      }))
         return;
 
-    // The view's translation and the projection's last row over the units: a
-    // game-unit point lands where its renderer-unit point did.
-    const f32 k = 1.0f / std::max(frame.units, 1e-6f);
     Matrix44f view = frame.view, projection = frame.projection;
-    for (u32 c = 0; c < 4; ++c) {
-        view.data[3][c] *= c < 3 ? k : 1.0f;
-        projection.data[3][c] *= k;
-    }
+    D4ToGameUnits(view, projection, frame.units);
     gameView_ = {view, projection, view, projection, static_cast<f32>(frame.width),
-                 static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunColor};
+                 static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunTint, frame.rig.sunIntensity};
     D4CbStatic statics{};
     FillD4GameLightStatic(statics, gameView_, 1.0f, false);
     // [inferred] CBStatic 1: the clock.
@@ -509,11 +503,7 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
 
     // The G-buffer pass's rows (DrawItem_DrawMesh_q's), the world in the
     // game's units; [inferred] the global SH as a lit particle's.
-    const f32 k = 1.0f / std::max(frame_.units, 1e-6f);
-    Matrix44f world = s.world;
-    for (auto& row : world.data)
-        for (u32 c = 0; c < 3; ++c)
-            row[c] *= k;
+    const Matrix44f world = D4WorldInGameUnits(s.world, frame_.units);
     D4ModuleDrawCb draw{};
     draw.common = m.rows.common;
     FillD4GameObject(draw.common, world, world, gameView_);

@@ -45,6 +45,7 @@ struct D4ActorAppearance;
 struct D4GameLightPrograms;
 struct D4GameMaterial;
 struct D4GameSkin;
+struct D4GameTexture;
 struct D4Surface;
 class D4RetailPrograms;
 
@@ -73,9 +74,13 @@ public:
         u32 anisotropy = 1;
         /// The scene's clock in seconds, which the game's animations run on.
         f32 time = 0.0f;
-        /// The lights pass's sun: toward it in world space, and its colour.
+        /// The sun: toward it in world space, its colour and its intensity
+        /// (D4GameView's).
         Vector3f sunDir{0.0f, 0.0f, 0.0f};
-        Vector3f sunColor{0.0f, 0.0f, 0.0f};
+        Vector3f sunTint{0.0f, 0.0f, 0.0f};
+        f32 sunIntensity = 0.0f;
+        /// Renderer units per game unit: the blend layers draw in the game's.
+        f32 units = 1.0f;
     };
     /// One surface's draw, its textures resolved.
     struct Surface {
@@ -158,8 +163,14 @@ public:
     ///        cleared, its rows written.
     bool Begin(const Frame& frame);
     /// @brief Draw a viewer surface when route B can, recording it; false
-    ///        leaves it to route A.
+    ///        leaves it to route A. A GBufferBlend one waits for DrawBlends.
     bool Draw(const render_detail::DrawItem& item);
+    /// @brief Lay the GBufferBlend surfaces of @p items over the open pass after
+    ///        its meshes, as sub_1408138E0 does: layer 22 behind a fresh copy of
+    ///        the depth (slot 39), then 18 behind another and the refraction
+    ///        copy (slots 9, 131). Each layer by sort priority, then far to near
+    ///        [inferred]. None where the device cannot resume a pass.
+    void DrawBlends(const std::vector<render_detail::DrawItem>& items);
     /// @brief Draw @p s; false when its program cannot run, and why in @p why
     ///        when that lasts.
     bool DrawSurface(const Surface& s, const char** why = nullptr);
@@ -243,8 +254,26 @@ private:
     };
     /// Each tree's wind as it steps, and the random stream they share.
     struct TreeWinds;
+    /// What a draw's rows are filled in: the world, the view and b0.
+    struct DrawFrame {
+        Matrix44f world, view, projection;
+        gfx::BufferHandle statics;
+    };
 
     bool Init();
+    /// b0 for the pass's frame seen through @p view and @p projection.
+    bool WriteStatic(gfx::BufferHandle cb, const Matrix44f& view, const Matrix44f& projection);
+    /// The pass's frame for @p s, or the blend layers' in the game's units.
+    DrawFrame FrameFor(const Surface& s) const;
+    /// Draw: @p item when its family is GBufferBlend's under @p blend.
+    bool Lay(const render_detail::DrawItem& item, bool blend);
+    /// The handle a register of kind @p t reads in place of @p bound.
+    gfx::TextureHandle EngineTexture(const D4GameTexture* t, gfx::TextureHandle bound) const;
+    /// What the blend layers read: their copies' targets and programs.
+    bool MakeCopies();
+    void CopyDepth();
+    void CopyRefraction();
+    void Resume();
     /// The game's programs draw: route B on a device that runs them.
     bool GamePrograms() const {
         return gamePrograms_ && Native();
@@ -288,6 +317,8 @@ private:
     Frame frame_;
     /// The last pass's clock, for the step; negative before the first.
     f32 lastTime_ = -1.0f;
+    /// The clock's step to this pass (CBStatic 1.y).
+    f32 step_ = 0.0f;
     /// b0 once a pass; b1, b2, b3, b5 and b8 once a draw.
     gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbCommon_ = gfx::BufferHandle::Invalid;
@@ -327,6 +358,26 @@ private:
     std::set<const void*> refused_;
     std::shared_ptr<const D4GameLightPrograms> lights_;
     bool open_ = false;
+    // The blend layers' copies: the device depth (R32F), and at half size the
+    // albedo and the decoded normal. Layer 22 reads the last frame's refraction.
+    bool blending_ = false;
+    // They draw in the game's units, as the forward pass does, so their
+    // material's distances (a soft edge's, the water's depths) are the game's.
+    gfx::BufferHandle cbBlendStatic_ = gfx::BufferHandle::Invalid;
+    Matrix44f blendView_ = Matrix44f::identity();
+    Matrix44f blendProjection_ = Matrix44f::identity();
+    bool copiesTried_ = false;
+    bool cannotPause_ = false; ///< said once
+    bool refractionMade_ = false;
+    gfx::TextureHandle depthCopy_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle refraction_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle refractionNormal_ = gfx::TextureHandle::Invalid;
+    gfx::ShaderHandle screenVs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle depthCopyPs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle refractionPs_ = gfx::ShaderHandle::Invalid;
+    gfx::PipelineHandle depthCopyPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle refractionPso_ = gfx::PipelineHandle::Invalid;
+    gfx::SamplerHandle linearClamp_ = gfx::SamplerHandle::Invalid;
     // The debug view's full-screen pass.
     gfx::ShaderHandle viewVs_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle viewPs_ = gfx::ShaderHandle::Invalid;

@@ -833,36 +833,35 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
 
     // ---- Color targets + blend ----
     // Walk the virtual format list: slot 0 = desc.rtvFormat, slots 1..N-1 =
-    // desc.extraRtvFormats[0..extraRtvCount-1]. Blend state is shared
-    // across slots — the slot-0 BlendDesc applies to every MRT output
-    // (current callers either use identical blend on all G-buffer slots
-    // or run prepass-style writes with no blending). Per-slot blend can
-    // be added later by extending GraphicsPipelineDesc.
+    // desc.extraRtvFormats[0..extraRtvCount-1]. Slot 0 takes desc.blend;
+    // slots 1..N-1 their own under `independentBlend`, else the rule below.
     wgpu::ColorTargetState colorTargets[kMaxColorAttachments] = {};
-    wgpu::BlendState blend{};
-    blend.color.srcFactor = ToWgpuBlendFactor(desc.blend.srcColor);
-    blend.color.dstFactor = ToWgpuBlendFactor(desc.blend.dstColor);
-    blend.color.operation = ToWgpuBlendOp(desc.blend.opColor);
-    blend.alpha.srcFactor = ToWgpuBlendFactor(desc.blend.srcAlpha);
-    blend.alpha.dstFactor = ToWgpuBlendFactor(desc.blend.dstAlpha);
-    blend.alpha.operation = ToWgpuBlendOp(desc.blend.opAlpha);
+    wgpu::BlendState blends[kMaxColorAttachments] = {};
+    const auto applyBlend = [&](u32 slot, const BlendDesc& b) {
+        wgpu::BlendState& s = blends[slot];
+        s.color.srcFactor = ToWgpuBlendFactor(b.srcColor);
+        s.color.dstFactor = ToWgpuBlendFactor(b.dstColor);
+        s.color.operation = ToWgpuBlendOp(b.opColor);
+        s.alpha.srcFactor = ToWgpuBlendFactor(b.srcAlpha);
+        s.alpha.dstFactor = ToWgpuBlendFactor(b.dstAlpha);
+        s.alpha.operation = ToWgpuBlendOp(b.opAlpha);
+        colorTargets[slot].blend = b.enable ? &s : nullptr;
+        colorTargets[slot].writeMask = static_cast<wgpu::ColorWriteMask>(WriteChannels(b));
+    };
 
     u32 colorTargetCount = 0;
     if (desc.rtvFormat != Format::Unknown) {
-        auto& t = colorTargets[colorTargetCount++];
-        t.format = ToWgpuFormat(desc.rtvFormat);
-        if (desc.blend.enable)
-            t.blend = &blend;
-        t.writeMask = (desc.blend.colorWrite ? (wgpu::ColorWriteMask::Red |
-                                                wgpu::ColorWriteMask::Green |
-                                                wgpu::ColorWriteMask::Blue)
-                                             : wgpu::ColorWriteMask::None) |
-                      (desc.blend.alphaWrite ? wgpu::ColorWriteMask::Alpha
-                                             : wgpu::ColorWriteMask::None);
+        colorTargets[colorTargetCount].format = ToWgpuFormat(desc.rtvFormat);
+        applyBlend(colorTargetCount++, desc.blend);
         for (u32 i = 0; i < desc.extraRtvCount && colorTargetCount < kMaxColorAttachments; ++i) {
             const Format f = desc.extraRtvFormats[i];
             if (f == Format::Unknown)
                 break;
+            if (desc.independentBlend) {
+                colorTargets[colorTargetCount].format = ToWgpuFormat(f);
+                applyBlend(colorTargetCount++, desc.extraBlend[i]);
+                continue;
+            }
             auto& et = colorTargets[colorTargetCount++];
             et.format = ToWgpuFormat(f);
             // Extras never blend — the G-buffer depth/normal slots are

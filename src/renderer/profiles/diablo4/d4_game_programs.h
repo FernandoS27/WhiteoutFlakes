@@ -73,6 +73,11 @@ struct D4GameTexture {
         LocalProbe, ///< slots 146, 147: a local probe's cube, which a viewer has none of
         ColorTable, ///< slot 232 with none named: the display map's 3D grading table [inferred]
         Navmesh,    ///< slot 211: the level's navmesh seen from above [inferred], which a viewer has none of
+        /// Slot 9 to layers 22 and 18: the G-buffer's albedo after layer 22, at
+        /// half size ("PostFX Refraction Copy"); layer 22 reads the last frame's
+        /// [inferred: both bindings]. Elsewhere slot 9 is the probe's cube.
+        Refraction,
+        RefractionNormal, ///< slot 131 to those layers: that copy's view-space normal
     };
     Kind kind = Kind::None;
     i32 sno = -1;
@@ -116,6 +121,7 @@ struct D4GameMaterial {
     i32 shaderSno = -1;
     u32 pass = 0; ///< into Shader::passes
     u32 perm = 0; ///< into ShaderPass::perms
+    i32 layer = 0; ///< the pass's
     D4Family family = D4Family::NotDrawn;
     D4GameMaterialRows rows;
     std::vector<D4GameInput> inputs;
@@ -140,6 +146,10 @@ struct D4GameMaterial {
     bool depthWrite = true;
     /// Some target's write mask is not 0 (a depth pre-pass writes none).
     bool colorWrite = true;
+    /// Each target's blend, and whether any blends: a GBufferBlend pass lays
+    /// each G-buffer target by its own.
+    std::array<D4Blend, 4> blends{};
+    bool blended = false;
     /// Pass 0 tests depth EQUAL and writes none: it draws only where an
     /// earlier depth pass did (SpeedTree 8's leaves, alpha-tested in pass 1).
     bool prePass = false;

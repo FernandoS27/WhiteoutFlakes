@@ -26,6 +26,7 @@ constexpr i32 kSlotPigment = 144;
 constexpr i32 kSlotNavmesh = 211;
 constexpr i32 kSlotExposure = 151;
 constexpr i32 kSlotColorTable = 232;
+constexpr i32 kSlotRefraction = 9, kSlotRefractionNormal = 131;
 
 u32 Rd32(std::span<const u8> d, size_t at) {
     u32 v = 0;
@@ -200,6 +201,12 @@ D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Materia
         return {Kind::Environment};
     if (slot == kSlotLocalProbe0 || slot == kSlotLocalProbe1)
         return {Kind::LocalProbe};
+    if (pass.layer == 22 || pass.layer == 18) {
+        if (slot == kSlotRefraction)
+            return {Kind::Refraction};
+        if (slot == kSlotRefractionNormal)
+            return {Kind::RefractionNormal};
+    }
     if (const i32 id = sno::d4::textureFor(material, pass, slot); id >= 0)
         return {Kind::Sno, id};
     if (slot == kSlotNoise)
@@ -316,6 +323,7 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
     out->shaderSno = shader.snoId;
     out->pass = passIndex;
     out->perm = static_cast<u32>(perm - pass.perms.data());
+    out->layer = pass.layer;
     out->family = family;
     if (!out->file)
         return fail("no shader file");
@@ -354,6 +362,10 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
     out->colorWrite = pass.state.blend.empty() ||
         std::any_of(pass.state.blend.begin(), pass.state.blend.end(),
                     [](const sno::d4::BlendTarget& b) { return b.writeMask != 0; });
+    for (usize i = 0; i < std::min(pass.state.blend.size(), out->blends.size()); ++i) {
+        out->blends[i] = D4BlendOf(pass.state.blend[i]);
+        out->blended = out->blended || out->blends[i].enable;
+    }
     out->prePass = D4DrawsAtPrePassDepth(pass);
     const sno::d4::StencilState& st = pass.state.stencil;
     out->stencil = {st.enable,      st.ref,           st.readMask,           st.writeMask,
