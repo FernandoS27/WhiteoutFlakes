@@ -57,6 +57,10 @@ public:
     ShadowService(const ShadowService&) = delete;
     ShadowService& operator=(const ShadowService&) = delete;
 
+    // Frees the targets through the device they came from and binds `gfx`
+    // (null between a device's teardown and the next one). Params are kept.
+    void SetDevice(gfx::IGFXDevice* gfx);
+
     void SetParams(const ShadowParams& p);
     const ShadowParams& Params() const {
         return params_;

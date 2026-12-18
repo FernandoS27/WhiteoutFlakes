@@ -521,7 +521,7 @@
     try {
       // Pull HiveApp from the staged npm package — same surface a
       // downstream consumer would see after `npm install whiteout-js-viewer`.
-      const { HiveApp } = await import('./whiteout-js-viewer/index.js?t=' + Date.now());
+      const { HiveApp } = await import('./whiteout-js-viewer/index.js');
       const app = new HiveApp({
         canvas:       document.getElementById('wf-canvas'),
         modelList:    document.getElementById('model-list'),
@@ -563,9 +563,12 @@
           if (url.startsWith(PROD + 'repository-files/')) return '/hive-proxy/' + url.slice(PROD.length);
           return url;
         },
+        // `?model=<path>` opens a model from Hive's mirror, downloading
+        // alongside the viewer's boot.
+        initialModel: new URLSearchParams(location.search).get('model'),
       });
-      await app.start();
       window.__hive = app;
+      await app.start();
 
       // Off-canvas sidebar (narrow layout only — the CSS ignores the class
       // above 860 px, so this is inert on desktop).

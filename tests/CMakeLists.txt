@@ -1509,6 +1509,9 @@ wdx_add_test(wc3_classify_test      wc3_classify_test.cpp)
 # The 3.0.0 BLS permuters against the shader repo's own permutation labels
 # (generated/wc3_perm_labels.inc, from tools/gen_wc3_perm_labels.py).
 wdx_add_test(bls_permuter_test      bls_permuter_test.cpp)
+# Shaders made on first use, once, shared by equal bytes (WEB_VIEWER_LOAD_TIME_PLAN.md L1).
+wdx_add_test(bls_shader_cache_test  bls_shader_cache_test.cpp)
+target_compile_definitions(bls_shader_cache_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
 # The 3.0.0 HD lighting inputs: cull radius, cluster records, main light rows.
 wdx_add_test(wc3_lighting_frame_test wc3_lighting_frame_test.cpp)
 target_include_directories(bls_permuter_test PRIVATE

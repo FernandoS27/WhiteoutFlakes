@@ -168,9 +168,11 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
 
 export async function fetchAndApplyAsset(viewer, pathSolver, kind, subKind, relPath) {
     if (viewer._onFetchStart) viewer._onFetchStart(relPath);
+    if (viewer._noteDependency) viewer._noteDependency(+1);
     try {
         return await fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath);
     } finally {
+        if (viewer._noteDependency) viewer._noteDependency(-1);
         if (viewer._onFetchEnd) viewer._onFetchEnd(relPath);
     }
 }

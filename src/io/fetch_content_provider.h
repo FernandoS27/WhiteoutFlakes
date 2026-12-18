@@ -17,6 +17,8 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
@@ -43,6 +45,13 @@ public:
     ///        Returns true if an entry was actually removed.
     bool Evict(const std::string& path);
 
+    /// @brief Paths asked for and not held at the time, each once, in the
+    ///        order first missed; the first kMaxMisses are kept. Lets a
+    ///        host's gate see what it never fetched.
+    std::size_t MissCount() const;
+    std::string MissAt(std::size_t i) const;
+    static constexpr std::size_t kMaxMisses = 512;
+
     // IContentProvider ------------------------------------------------------
     RequestId Request(const ContentRef& ref, CompletionCallback cb) override;
     using IContentProvider::Request;
@@ -62,6 +71,8 @@ private:
     mutable std::mutex mu_;
     std::unordered_map<std::string, std::vector<u8>> cache_;
     std::deque<Pending> completed_;
+    std::vector<std::string> misses_;
+    std::unordered_set<std::string> missSet_;
     std::atomic<u64> nextId_{1};
 };
 

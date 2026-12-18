@@ -32,6 +32,16 @@ bool FetchContentProvider::Evict(const std::string& path) {
     return cache_.erase(Normalize(path)) > 0;
 }
 
+std::size_t FetchContentProvider::MissCount() const {
+    std::lock_guard lk(mu_);
+    return misses_.size();
+}
+
+std::string FetchContentProvider::MissAt(std::size_t i) const {
+    std::lock_guard lk(mu_);
+    return i < misses_.size() ? misses_[i] : std::string{};
+}
+
 RequestId FetchContentProvider::Request(const ContentRef& ref, CompletionCallback cb) {
     if (ref.Empty() || !cb) return kInvalidRequestId;
 
@@ -115,6 +125,8 @@ RequestId FetchContentProvider::Request(const ContentRef& ref, CompletionCallbac
                 // are init-time / SLK / sound paths that the host has
                 // already pre-staged via _putBytes if they exist.
                 if (dot != std::string::npos) result.actualExt = key.substr(dot);
+                if (misses_.size() < kMaxMisses && missSet_.insert(key).second)
+                    misses_.push_back(key);
             }
         }
 

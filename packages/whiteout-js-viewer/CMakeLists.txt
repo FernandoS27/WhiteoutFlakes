@@ -61,6 +61,18 @@ target_link_options(wf_web PRIVATE
 )
 target_compile_options(wf_web PRIVATE -fno-exceptions -O2 -g1)
 
+# The core reports the package's version (wf_version), and wf-viewer.js
+# refuses a core of another: a host that caches one module longer than the
+# rest otherwise pairs a facade with a core it does not match.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/package.json" _wf_pkg_json)
+string(JSON _wf_version GET "${_wf_pkg_json}" version)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/wf-viewer.js" _wf_facade)
+string(FIND "${_wf_facade}" "const FACADE_VERSION = '${_wf_version}';" _wf_at)
+if(_wf_at EQUAL -1)
+    message(FATAL_ERROR "wf-viewer.js: set FACADE_VERSION to package.json's version, '${_wf_version}'.")
+endif()
+target_compile_definitions(wf_web PRIVATE WF_PACKAGE_VERSION="${_wf_version}")
+
 # Stage the package's JS + manifest next to wf-core.{js,wasm} so the
 # directory at ${_wf_pkg_dir} is publish-ready.
 foreach(_f
@@ -105,3 +117,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu")
 else()
     message(WARNING "prebuilt/shaders/webgpu missing — wasm build will have no shader bundles to serve")
 endif()
+
+# After the bundles are staged: their hashes go into wf-build.js.
+add_custom_command(TARGET wf_web POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DPKG_DIR=${_wf_pkg_dir}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/stage-build-id.cmake"
+    COMMENT "Writing whiteout-js-viewer/wf-build.js"
+)

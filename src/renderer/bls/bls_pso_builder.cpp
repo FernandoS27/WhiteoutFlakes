@@ -506,10 +506,10 @@ gfx::PipelineHandle BlsPsoBuilder::GetOrBuild(const PsoRequest& request) {
     }
 
     gfx::GraphicsPipelineDesc desc{};
-    desc.vs = request.program->vs->permuteHandles[request.vsIndex];
+    desc.vs = request.program->vs->Handle(request.vsIndex);
     desc.ps = (request.psOverride != gfx::ShaderHandle::Invalid)
                   ? request.psOverride
-                  : request.program->ps->permuteHandles[request.psIndex];
+                  : request.program->ps->Handle(request.psIndex);
     desc.inputLayout = LayoutFor(request.layout, device_->GetApi());
     desc.topology = request.topology;
     desc.blend = BlendFor(request.material.alpha);

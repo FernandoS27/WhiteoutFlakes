@@ -12,6 +12,9 @@ import { buildOverrideMap, tableModels, isAbsoluteUrl } from './load-table.js';
 // sidebar is concerned.
 const LISTABLE = [...MODEL_EXTENSIONS, ...EFFECT_EXTENSIONS];
 
+// The viewer's boot phases the progress bar follows (WhiteoutViewer.onProgress).
+const BOOT_PHASES = ['device', 'core', 'shaders', 'engine'];
+
 // Extension off, whatever it was. Beats a fixed alternation now that the list
 // of openable formats is a shared constant.
 function stripExt(name) {
@@ -62,6 +65,21 @@ export class HiveApp {
         this.reforgedToggle = els.reforgedToggle || null;
         this.fpsReadout   = els.fpsReadout   || null;
         this.emptyModels  = this.modelList ? this.modelList.querySelector('.empty') : null;
+        if (this.progress) {
+            this.progress.setAttribute('role', 'progressbar');
+            this.progress.setAttribute('aria-label', 'Loading');
+            this.progress.setAttribute('aria-valuemin', '0');
+            this.progress.setAttribute('aria-valuemax', '100');
+        }
+        this._bootParts = {};
+        this._barPct = 0;
+
+        // `initialModel`: a path (or `{ name, path }` / `{ name, url }`) to
+        // open at start(), downloading alongside the viewer's boot.
+        const first = options.initialModel;
+        this.initialModel = typeof first === 'string' && first
+            ? { name: first.split('/').pop(), path: first }
+            : (first && typeof first === 'object' ? first : null);
 
         // `null` disables service-worker registration entirely (e.g. for
         // hosts embedding HiveApp inside an existing SW-managed page).
@@ -125,8 +143,15 @@ export class HiveApp {
                     console.warn('[hive] SW registration failed:', e);
                 });
         }
+        // Everything below may run before the engine exists: the viewer keeps
+        // what needs it until init() is done, and the first model downloads
+        // alongside the boot.
         this.viewer = new WhiteoutViewer(this.canvas, { forceHd: this.forceHd });
-        await this.viewer.init();
+        this._booting = true;
+        this._bootInBar = true;
+        this.viewer.onProgress = (e) => this._onViewerProgress(e);
+        this._updateProgress();
+        const booted = this.viewer.init();
         this.viewer.setFetchHooks({
             start: () => this._bump(+1),
             end:   () => this._bump(-1),
@@ -152,6 +177,23 @@ export class HiveApp {
         this._wireTeamSwatches();
         this._wireBgSwatches();
         this._wireUi();
+
+        if (this.initialModel) this._selectModel(this.initialModel, null);
+        try {
+            await booted;
+        } finally {
+            this._booting = false;
+            this._updateProgress();
+        }
+    }
+
+    // Boot's share of the bar: the device, the core, the shader bundles and
+    // the engine files, a quarter each.
+    _onViewerProgress(e) {
+        if (!this._booting || !BOOT_PHASES.includes(e.phase)) return;
+        const f = e.done ? 1 : (e.total > 0 ? Math.min(1, e.loaded / e.total) : 0);
+        this._bootParts[e.phase] = Math.max(this._bootParts[e.phase] || 0, f);
+        this._updateProgress();
     }
 
     _wireUi() {
@@ -309,24 +351,37 @@ export class HiveApp {
         }
         this._updateProgress();
     }
+    // While the viewer boots, the boot is one more unit of the bar, filled
+    // by _onViewerProgress; it stays counted, full, until the bar empties.
+    // The bar never moves back: a file surfacing mid-load holds it still.
     _updateProgress() {
         if (!this.progress) return;
-        if (this._inflight > 0) {
+        if (this._booting || this._inflight > 0) {
             this.progress.classList.add('active');
             this.progress.classList.add('determinate');
-            const total = this._started || 1;
-            const pct = Math.max(0, Math.min(100, (this._completed / total) * 100));
+            const boot = this._bootInBar ? 1 : 0;
+            const bootDone = this._booting
+                ? BOOT_PHASES.reduce((s, p) => s + (this._bootParts[p] || 0), 0) / BOOT_PHASES.length
+                : boot;
+            const total = (this._started || 0) + boot || 1;
+            const pct = Math.max(this._barPct,
+                                 Math.min(100, (((this._completed || 0) + bootDone) / total) * 100));
+            this._barPct = pct;
             this.progress.style.setProperty('--pct', pct.toFixed(2) + '%');
+            this.progress.setAttribute('aria-valuenow', String(Math.round(pct)));
         } else {
             this.progress.classList.remove('active');
             // Defer reset until the fade-out finishes, otherwise the
             // bar snaps to 0 before disappearing.
             setTimeout(() => {
-                if (this._inflight === 0) {
+                if (this._inflight === 0 && !this._booting) {
                     this.progress.classList.remove('determinate');
                     this.progress.style.removeProperty('--pct');
+                    this.progress.removeAttribute('aria-valuenow');
                     this._started = 0;
                     this._completed = 0;
+                    this._barPct = 0;
+                    this._bootInBar = false;
                 }
             }, 220);
         }

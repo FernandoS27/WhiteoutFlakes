@@ -26,6 +26,16 @@ ShadowService::~ShadowService() {
     DestroyTargets();
 }
 
+void ShadowService::SetDevice(gfx::IGFXDevice* gfx) {
+    if (gfx == gfx_)
+        return;
+    DestroyTargets();
+    targetsValid_ = false;
+    renderedCascades_ = 0;
+    renderedPointShadows_ = 0;
+    gfx_ = gfx;
+}
+
 void ShadowService::SetParams(const ShadowParams& p) {
     const bool needsRealloc =
         p.cascadeResolution != params_.cascadeResolution || p.cascadeCount != params_.cascadeCount;

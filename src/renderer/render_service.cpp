@@ -2031,6 +2031,8 @@ dnc::DncService* RenderService::DefaultSceneDnc() {
 shadow::ShadowService& RenderService::EnsureShadowService(gfx::IGFXDevice& gfx) {
     if (!impl_->shadowService_)
         impl_->shadowService_ = std::make_unique<shadow::ShadowService>(&gfx);
+    else
+        impl_->shadowService_->SetDevice(&gfx);
     return *impl_->shadowService_;
 }
 

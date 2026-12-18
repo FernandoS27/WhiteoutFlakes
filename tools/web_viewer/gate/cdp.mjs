@@ -29,10 +29,12 @@ function findChrome() {
 
 export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-export async function launch({ port = 9200 + (Date.now() % 500), width = 1280, height = 800 } = {}) {
-    // A unique profile per run: a previous headless Chrome that has not
-    // fully exited still holds the old one, and reusing it fails EPERM.
-    const profile = path.join(os.tmpdir(), 'wfgate_' + process.pid + '_' + Date.now());
+// `profile` reuses a user-data dir (a warm visit); without it every launch
+// gets a new one. Reusing a dir needs the previous Chrome fully exited, which
+// close() waits for: one still holding the dir fails EPERM.
+export async function launch({ port = 9200 + (Date.now() % 500), width = 1280, height = 800,
+                               profile = '' } = {}) {
+    if (!profile) profile = path.join(os.tmpdir(), 'wfgate_' + process.pid + '_' + Date.now());
     const child = spawn(findChrome(), [
         '--headless=new',
         '--remote-debugging-port=' + port,
@@ -64,6 +66,7 @@ export async function launch({ port = 9200 + (Date.now() % 500), width = 1280, h
     let nextId = 0;
     const pending = new Map();
     const console_ = [];
+    const listeners = new Map();
     ws.addEventListener('message', (e) => {
         const m = JSON.parse(e.data);
         if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
@@ -71,7 +74,9 @@ export async function launch({ port = 9200 + (Date.now() % 500), width = 1280, h
             console_.push(m.params.type + ': ' +
                 (m.params.args || []).map(a => a.value ?? a.description ?? '').join(' '));
         }
+        for (const fn of listeners.get(m.method) || []) fn(m.params);
     });
+    const exited = new Promise((res) => child.once('exit', res));
     const send = (method, params = {}, sessionId) => new Promise((res) => {
         const id = ++nextId;
         pending.set(id, res);
@@ -91,7 +96,21 @@ export async function launch({ port = 9200 + (Date.now() % 500), width = 1280, h
     return {
         console: console_,
         send: S,
-        async close() { try { child.kill(); } catch (_) {} try { ws.close(); } catch (_) {} },
+        profile,
+        /// Call `fn(params)` for every CDP event named `method`.
+        on(method, fn) {
+            if (!listeners.has(method)) listeners.set(method, []);
+            listeners.get(method).push(fn);
+        },
+        async close() {
+            // Browser.close lets Chrome flush its caches to the profile, which
+            // a warm run reads back; kill() is the fallback.
+            const ask = send('Browser.close');
+            const done = await Promise.race([exited.then(() => true), sleep(10000).then(() => false)]);
+            void ask;
+            if (!done) { try { child.kill(); } catch (_) {} await exited; }
+            try { ws.close(); } catch (_) {}
+        },
 
         /// Install a script that runs before any page script on every
         /// subsequent navigation.

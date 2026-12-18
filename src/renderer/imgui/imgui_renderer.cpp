@@ -178,8 +178,8 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
 
     impl_->vs = shaderCache.Acquire(gfx::ShaderStage::Vertex, "imgui");
     impl_->ps = shaderCache.Acquire(gfx::ShaderStage::Pixel, "imgui");
-    if (!impl_->vs || impl_->vs->permuteHandles.empty() || !impl_->ps ||
-        impl_->ps->permuteHandles.empty()) {
+    if (!impl_->vs || impl_->vs->PermuteCount() == 0 || !impl_->ps ||
+        impl_->ps->PermuteCount() == 0) {
         std::fprintf(stderr,
                      "[imgui] BLS shaders missing — imgui.bls not packaged? "
                      "vs=%p ps=%p\n",
@@ -346,8 +346,8 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
         impl_->rtvFormat = rtvFormat;
         return;
     }
-    if (!impl_->vs || impl_->vs->permuteHandles.empty() || !impl_->ps ||
-        impl_->ps->permuteHandles.empty())
+    if (!impl_->vs || impl_->vs->PermuteCount() == 0 || !impl_->ps ||
+        impl_->ps->PermuteCount() == 0)
         return;
     impl_->pso = gfx::PipelineHandle::Invalid;
     impl_->psoConvert = gfx::PipelineHandle::Invalid;
@@ -360,7 +360,7 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
     // decoding there would darken the UI with no re-encode to compensate; pass
     // the colours through unchanged instead.
     u32 psPerm = srgbTarget ? 0u : 1u;
-    if (psPerm >= impl_->ps->permuteHandles.size())
+    if (psPerm >= impl_->ps->PermuteCount())
         psPerm = 0u; // single-permute build — fall back to whatever shipped
 
     static const gfx::InputElement kImGuiInput[] = {
@@ -371,8 +371,8 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
     };
 
     gfx::GraphicsPipelineDesc pd;
-    pd.vs = impl_->vs->permuteHandles[0];
-    pd.ps = impl_->ps->permuteHandles[psPerm];
+    pd.vs = impl_->vs->Handle(0);
+    pd.ps = impl_->ps->Handle(psPerm);
     pd.inputLayout = kImGuiInput;
     pd.topology = gfx::PrimitiveTopology::TriangleList;
     pd.blend.enable = true;

@@ -4,6 +4,8 @@
 
 #include "wf_web_internal.h"
 
+#include "gfx/webgpu/webgpu_stats.h"
+#include "renderer/bls/bls_container.h"
 #include "web_audio_emitter.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/gfx_types.h"
@@ -190,6 +192,39 @@ int wf_provider_count(WfRenderer* h) {
 int wf_provider_evict(WfRenderer* h, const char* path) {
     if (!h || !h->provider || !path) return 0;
     return h->provider->Evict(std::string(path)) ? 1 : 0;
+}
+
+// Paths the engine asked the provider for and did not find, for the boot gate.
+int wf_provider_miss_count(WfRenderer* h) {
+    if (!h || !h->provider) return 0;
+    return static_cast<int>(h->provider->MissCount());
+}
+
+const char* wf_provider_miss_get(WfRenderer* h, int i) {
+    static std::string out;
+    out = (h && h->provider && i >= 0) ? h->provider->MissAt(static_cast<std::size_t>(i))
+                                       : std::string{};
+    return out.c_str();
+}
+
+// Boot counters, process-wide: 0 shader modules created, 1 render pipelines
+// created, 2 and 3 microseconds spent creating them, 4 shader-bundle bytes
+// inflated. double avoids i64 marshaling.
+double wf_boot_stat(WfRenderer* /*h*/, int which) {
+    const auto s = whiteout::flakes::gfx::webgpu::GetCreationStats();
+    switch (which) {
+        case 0: return static_cast<double>(s.shaderModules);
+        case 1: return static_cast<double>(s.renderPipelines);
+        case 2: return static_cast<double>(s.shaderMicros);
+        case 3: return static_cast<double>(s.pipelineMicros);
+        case 4: return static_cast<double>(whiteout::flakes::renderer::bls::InflatedBytesTotal());
+        default: return 0.0;
+    }
+}
+
+// package.json's version at build time; wf-viewer.js refuses a core of another.
+const char* wf_version() {
+    return WF_PACKAGE_VERSION;
 }
 
 // Read when an entry returns 0/null. "" = no captured error.

@@ -171,7 +171,7 @@ void PostProcessService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api,
     sd.addressW = gfx::AddressMode::Clamp;
     linearSampler_ = gfx_->CreateSampler(sd);
 
-    auto blsOk = [](bls::BlsShader* s) { return s && !s->permuteHandles.empty(); };
+    auto blsOk = [](bls::BlsShader* s) { return s && s->PermuteCount() != 0; };
     shadersReady_ = blsOk(spriteVs_) && blsOk(bloomExtractPs_) && blsOk(bloomCombinePs_) &&
                     blurVs_ != gfx::ShaderHandle::Invalid &&
                     blurPs_ != gfx::ShaderHandle::Invalid &&
@@ -299,10 +299,8 @@ void PostProcessService::EnsurePsos(gfx::Format hdrFmt) {
     // Extract + combine share the sprite VS + 3-vertex fullscreen-tri
     // VB. Combine uses permutation index 0 (CLAMP_OUTPUT=false) so the
     // tonemap downstream still has full HDR range to grade.
-    extractPso_ = build(spriteVs_->permuteHandles[0], bloomExtractPs_->permuteHandles[0],
-                        spriteInput, 2);
-    combinePso_ = build(spriteVs_->permuteHandles[0], bloomCombinePs_->permuteHandles[0],
-                        spriteInput, 2);
+    extractPso_ = build(spriteVs_->Handle(0), bloomExtractPs_->Handle(0), spriteInput, 2);
+    combinePso_ = build(spriteVs_->Handle(0), bloomCombinePs_->Handle(0), spriteInput, 2);
     // Blur + blit use the embedded vertexId-driven fullscreen triangle
     // (no VB, no input layout) — see gaussian_blur.slang / blit.slang.
     blurPso_ = build(blurVs_, blurPs_, nullptr, 0);

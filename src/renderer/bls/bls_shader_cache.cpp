@@ -8,6 +8,35 @@ namespace whiteout::flakes::renderer::bls {
 
 using namespace ::whiteout::flakes::io;
 
+gfx::ShaderHandle BlsShader::Handle(usize perm) const {
+    if (perm >= created_.size() || !device_)
+        return gfx::ShaderHandle::Invalid;
+    if (tried_[perm])
+        return created_[perm];
+    tried_[perm] = true;
+    const PermuteView view = container.Permute(perm);
+    if (view.dxbc.empty())
+        return gfx::ShaderHandle::Invalid;
+    const std::string_view bytes(reinterpret_cast<const char*>(view.dxbc.data()), view.dxbc.size());
+    auto [it, fresh] = byBytes_.try_emplace(bytes, gfx::ShaderHandle::Invalid);
+    if (fresh)
+        it->second = device_->CreateShader(stage, view.dxbc.data(), view.dxbc.size());
+    created_[perm] = it->second;
+    return it->second;
+}
+
+void BlsShader::DestroyCreated() {
+    if (device_) {
+        for (const auto& [bytes, h] : byBytes_) {
+            if (h != gfx::ShaderHandle::Invalid)
+                device_->Destroy(h);
+        }
+    }
+    byBytes_.clear();
+    created_.assign(created_.size(), gfx::ShaderHandle::Invalid);
+    tried_.assign(tried_.size(), false);
+}
+
 BlsShaderCache::BlsShaderCache(gfx::IGFXDevice* device, IContentProvider* contentProvider,
                                gfx::GfxApi api, bool useDebugShaders)
     : device_(device), contentProvider_(contentProvider), api_(api) {
@@ -111,18 +140,12 @@ BlsShader* BlsShaderCache::Acquire(gfx::ShaderStage stage, const std::string& na
     }
 
     const usize count = entry->container.PermuteCount();
-    entry->permuteHandles.reserve(count);
+    entry->device_ = device_;
+    entry->created_.assign(count, gfx::ShaderHandle::Invalid);
+    entry->tried_.assign(count, false);
     entry->permuteHeaders.reserve(count);
-
-    for (usize i = 0; i < count; ++i) {
-        PermuteView view = entry->container.Permute(i);
-        // A null permutation (a slot the bundle does not carry) stays Invalid.
-        gfx::ShaderHandle h = view.dxbc.empty()
-                                  ? gfx::ShaderHandle::Invalid
-                                  : device_->CreateShader(stage, view.dxbc.data(), view.dxbc.size());
-        entry->permuteHandles.push_back(h);
-        entry->permuteHeaders.push_back(view.header);
-    }
+    for (usize i = 0; i < count; ++i)
+        entry->permuteHeaders.push_back(entry->container.Permute(i).header);
 
     entry->refs = 1;
     BlsShader* raw = entry.get();
@@ -144,9 +167,7 @@ void BlsShaderCache::Release(BlsShader* shader) {
     if (it == bucket.end())
         return;
 
-    for (gfx::ShaderHandle h : it->second->permuteHandles) {
-        device_->Destroy(h);
-    }
+    it->second->DestroyCreated();
     bucket.erase(it);
 }
 
@@ -157,11 +178,8 @@ void BlsShaderCache::ReleaseAll() {
         return;
     }
     for (auto& bucket : byStage_) {
-        for (auto& [name, entry] : bucket) {
-            for (gfx::ShaderHandle h : entry->permuteHandles) {
-                device_->Destroy(h);
-            }
-        }
+        for (auto& [name, entry] : bucket)
+            entry->DestroyCreated();
         bucket.clear();
     }
 }

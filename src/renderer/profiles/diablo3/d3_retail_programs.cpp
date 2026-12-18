@@ -189,9 +189,7 @@ gfx::ShaderHandle D3RetailPrograms::Shader(u32 index) {
         return gfx::ShaderHandle::Invalid;
     const D3RetailSlot& s = kD3RetailSlots[index];
     const bls::BlsShader* b = bundles_[s.bundle];
-    if (!b || s.slot >= b->permuteHandles.size())
-        return gfx::ShaderHandle::Invalid;
-    return b->permuteHandles[s.slot];
+    return b ? b->Handle(s.slot) : gfx::ShaderHandle::Invalid;
 }
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

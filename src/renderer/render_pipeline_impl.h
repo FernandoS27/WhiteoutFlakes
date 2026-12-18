@@ -438,6 +438,7 @@ struct RenderPipeline::Impl {
     std::array<RenderPipeline::ShadowPsos,
                static_cast<usize>(RenderPipeline::ShadowCull::Count)>
         shadowPsos_{};
+    bool shadowPsosBuilt_ = false; ///< by the first Shadow(), not at init
     // Scene clock (ms) at the last point-shadow allocation, -1 before the first.
     i32 pointShadowClockMs_ = -1;
     gfx::BufferHandle shadowVsCb_ = gfx::BufferHandle::Invalid;

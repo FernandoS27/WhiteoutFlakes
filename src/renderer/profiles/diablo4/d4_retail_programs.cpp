@@ -115,9 +115,7 @@ bool D4RetailPrograms::FrameAvailable() {
 gfx::ShaderHandle D4RetailPrograms::Shader(u16 index) {
     const D4RetailSlot& s = kD4RetailSlots[index];
     const bls::BlsShader* b = s.bundle < bundles_.size() ? bundles_[s.bundle] : nullptr;
-    if (!b || s.slot >= b->permuteHandles.size())
-        return gfx::ShaderHandle::Invalid;
-    return b->permuteHandles[s.slot];
+    return b ? b->Handle(s.slot) : gfx::ShaderHandle::Invalid;
 }
 
 D4RetailMiss D4RetailPrograms::Find(u64 vsProgram, u64 psProgram, Pair& out) {

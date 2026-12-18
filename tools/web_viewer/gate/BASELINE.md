@@ -209,3 +209,76 @@ that `RetryUnloaded` merely happened to reach:
 `AssetsView::RetryUnloaded` is now bound as `retry_unloaded(&mut self) ->
 u64`. The emitter's skip list went from 17 entries to 16; the other 16 are
 untouched, and the C ABI output is byte-identical to before these fixes.
+
+---
+
+## Boot — `WEB_VIEWER_LOAD_TIME_PLAN.md` Milestone A
+
+`node tools/web_viewer/gate/boot-gate.mjs`, recorded 2026-12-18. **L0** is the
+tree before L1 with the L0 marks and counters in (snapshot served with
+`--root`); **A** is L0, L1, L2, L3 and L7. Milliseconds from navigation,
+median of 3, local server, no throttling. Hive's engine files and models
+come from the live mirror, so a cold row moves with it (B1's engine files
+arrived at 539 ms in one full run and 1,434 ms in the next); the `wf_init`
+rows and the counts are the stable ones.
+
+| row | L0 cold | A cold | L0 warm | A warm |
+|---|---|---|---|---|
+| B1 first frame | 3,819 | **1,975** | 1,971 | **951** |
+| B2 model frame (SD archmage) | 4,737 | **1,629** | 2,161 | **1,042** |
+| B3 model frame (HD archmage) | 6,257 | **1,675** | 2,539 | **900** |
+| B3 all loaded | 8,410 | 3,151 | 2,833 | 1,153 |
+| B4 model frame (`.m3` marine) | 4,338 | **1,636** | 1,892 | **547** |
+| B4 all loaded | 17,850 | 15,310 | 1,974 | 593 |
+| `wf_init`, B1 | 2,325 | **465** | 1,587 | **461** |
+| shader modules made in `wf_init` | 2,939 | **69** | 2,939 | 69 |
+| their creation time | 1,832 | **10** | 1,790 | 10 |
+| wasm + glue + bundles on a repeat visit | — | — | 2.34 MB | **0 B** |
+
+B4's cold `all loaded` comes long after its model frame in both trees: it is
+the marine's own assets from Hive (with 14 `lightdata.xml` paths the mirror
+does not have), not the boot.
+
+The 69 modules are the game services' embedded shaders (L6). `wf_init`
+inflates 41.6 MB of bundles. By the model's first frame, 94 to 100 modules
+and 14 to 21 pipelines exist, made in about 20 ms and 3 ms.
+
+**A slow first visit.** 20 Mbit/s with a 60 ms round trip (`--net 20,60
+--no-sw`), cold, median of 2. Without `--no-sw` the L0 tree's Hive files go
+through `sw.js`, which Chrome does not slow, and it looks faster than it is.
+
+| row | L0 | A |
+|---|---|---|
+| B1 first frame | 12,312 | **8,635** |
+| B2 model frame | 12,354 | **8,785** |
+| B3 model frame | 13,467 | **10,346** |
+
+This is the 10 s users report. Before the first frame both trees fetch the
+same 18.3 MB: the wasm (2.29 MB), 26 bundles (6.18 MB) and 31 Hive engine
+files (9.79 MB). At 20 Mbit/s that alone is about 7.3 s. L0 fetched them one
+group after another and then spent 2.3 s in `wf_init`. A fetches them side
+by side and draws 0.5 to 0.7 s after the last byte. What remains is the
+bytes: L4 (only the first frame's bundles block it) and L5 (no engine file on
+the path) take up to 16 of the 18.3 MB off it.
+
+**Exit gates.**
+
+| gate | target | measured | |
+|---|---|---|---|
+| L0 | B1 to B5 recorded; the 10 s explained | B1 to B4 (B5 dropped: no `.m2` on Hive's mirror); above | ✅ |
+| L1 | at most 20 modules in `wf_init` | **69** (the game services' own, L6) | ❌ |
+| L1 | desktop goldens bit-identical | WC3 SD/HD × D3D11/D3D12/Vulkan, D3 35, D4 55 | ✅ |
+| L1 | web frames match L0, looked at | B2 and B3 match but for the animation's phase | ✅ |
+| L2 | repeat visit: wasm, glue and bundles 0 B | 0.00 MB; the wasm and 26 bundles from cache | ✅ |
+| L2 | scratch Vite and webpack apps | not run (needs `npm install`) | — |
+| L3 | wasm, device, bundles, model start ≤ 50 ms after `init` | wasm +0, bundles +1, Hive +4, model **+8 to +11**, every run | ✅ |
+| L3 | `load()` before `init()` resolves gets its model | B2 to B4 (`initialModel`) | ✅ |
+| L3 | dispose mid-boot leaves nothing pending | X1 cold: 32 aborted, 0 pending; X2: 0 pending | ✅ |
+| L7 | first event ≤ 100 ms; never backwards; `done` | 3 to 4 ms; yes; every phase | ✅ |
+
+X2 (dispose in the first task after `wf_init`) found a trap that was already
+in the L0 tree: `dispose()` on a viewer that had drawn a frame failed in
+`~ShadowService`, through a device `wf_destroy` had destroyed. Fixed with
+`ShadowService::SetDevice`; all 12 dispose runs end cleanly.
+
+wasm: 11.71 MB raw, 2.29 MB brotli; code 5.81 MB, data 5.86 MB.

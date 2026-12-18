@@ -6,10 +6,13 @@
 #include "webgpu_device.h"
 #include "webgpu_device_state.h"
 #include "webgpu_handles.h"
+#include "webgpu_stats.h"
 #include "webgpu_translate.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -18,6 +21,27 @@
 namespace whiteout::flakes::gfx::webgpu {
 
 namespace {
+
+std::atomic<u64> g_shaderModules{0};
+std::atomic<u64> g_renderPipelines{0};
+std::atomic<u64> g_shaderMicros{0};
+std::atomic<u64> g_pipelineMicros{0};
+
+// Adds the scope's duration to `sink` on exit.
+class ScopedMicros {
+public:
+    explicit ScopedMicros(std::atomic<u64>& sink)
+        : sink_(sink), t0_(std::chrono::steady_clock::now()) {}
+    ~ScopedMicros() {
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - t0_);
+        sink_.fetch_add(static_cast<u64>(us.count()), std::memory_order_relaxed);
+    }
+
+private:
+    std::atomic<u64>& sink_;
+    std::chrono::steady_clock::time_point t0_;
+};
 
 bool IsAttrSemantic(const char* s) {
     return s && s[0] == 'A' && s[1] == 'T' && s[2] == 'T' && s[3] == 'R' && s[4] == '\0';
@@ -703,9 +727,20 @@ wgpu::PipelineLayout ResolvePipelineLayout(WebGPUDeviceState& state, const Shade
 
 } // namespace
 
+CreationStats GetCreationStats() {
+    CreationStats s;
+    s.shaderModules = g_shaderModules.load(std::memory_order_relaxed);
+    s.renderPipelines = g_renderPipelines.load(std::memory_order_relaxed);
+    s.shaderMicros = g_shaderMicros.load(std::memory_order_relaxed);
+    s.pipelineMicros = g_pipelineMicros.load(std::memory_order_relaxed);
+    return s;
+}
+
 ShaderHandle WebGPUDevice::CreateShader(ShaderStage stage, const void* bytecode, usize size) {
     if (!bytecode || size == 0)
         return ShaderHandle::Invalid;
+    const ScopedMicros timer(g_shaderMicros);
+    g_shaderModules.fetch_add(1, std::memory_order_relaxed);
     auto& state = *state_;
 
     // The renderer hands us either WGSL source (UTF-8, null-terminated by
@@ -746,6 +781,8 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     auto* ps = state.shaders.Get(static_cast<u64>(desc.ps));
     if (!vs)
         return PipelineHandle::Invalid;
+    const ScopedMicros timer(g_pipelineMicros);
+    g_renderPipelines.fetch_add(1, std::memory_order_relaxed);
 
     // ---- Vertex layout: one VertexBufferLayout per used input slot ----
     constexpr u32 kMaxRealSlots = 8;

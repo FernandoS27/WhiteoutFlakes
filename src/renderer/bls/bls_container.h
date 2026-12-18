@@ -124,6 +124,10 @@ struct PermuteView {
     std::span<const u8> dxbc;
 };
 
+/// Bytes every v1.14 container has inflated since the process started. Read by
+/// the web viewer's boot gate.
+u64 InflatedBytesTotal();
+
 class BlsContainer {
 public:
     bool Load(std::span<const u8> fileBytes, std::string* error = nullptr);

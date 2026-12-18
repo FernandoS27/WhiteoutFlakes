@@ -401,6 +401,85 @@ gfx::BufferHandle RenderPipeline::CbPerFrame() const {
 }
 
 RenderPipeline::ShadowResources RenderPipeline::Shadow() const {
+    // The caster PSOs wait for the first shadow pass, so a boot that casts no
+    // shadow compiles none of their shaders (the web viewer creates shaders
+    // on first use).
+    if (!impl_->shadowPsosBuilt_ && impl_->blsHdProgram_ && impl_->blsHdProgram_->vs &&
+        impl_->blsHdProgram_->vs->PermuteCount() != 0) {
+        impl_->shadowPsosBuilt_ = true;
+        const shadow::ShadowParams& sp =
+            rs_.GetShadowService() ? rs_.GetShadowService()->Params() : shadow::ShadowParams{};
+
+        // Both casters run the HD PS DEPTH_PREPASS permutation (bit 3); 3.0.0
+        // has no prepass digit in the VS, so the lit mesh VS serves both.
+        // DEPTH_PREPASS compiles SV_Target out of PSOutput entirely
+        // (types/ps_io.slang), so the perm is depth-only like a null-PS
+        // pipeline — with the one difference that matters, a pixel shader that
+        // can discard. `numTexCoords = 1` makes the cut-out sample the layer's
+        // UVs; the alpha-test variant selects AlphaTestOn, the same discard the
+        // lit pass applies.
+        auto shadowPerms = [](bool skinned, bool alphaTest) {
+            bls::RenderState rs;
+            rs.shaderId = bls::GxShaderID::HD;
+            rs.numTexCoords = 1;
+            rs.numWeights = skinned ? 4 : 0;
+            rs.depthPrepass = true;
+            rs.alphaMode = alphaTest ? static_cast<u8>(bls::GxMatAlpha::AlphaKey) : 0;
+            return bls::SelectPermutes(rs);
+        };
+
+        auto shaderAt = [](const bls::BlsShader* sh, u32 perm) -> gfx::ShaderHandle {
+            return sh ? sh->Handle(perm) : gfx::ShaderHandle::Invalid;
+        };
+
+        auto buildShadowPso = [&](bool skinned, bool alphaTest, bls::VertexLayoutKind layoutKind,
+                                  gfx::CullMode cull) -> gfx::PipelineHandle {
+            const bls::PermuteIndices perm = shadowPerms(skinned, alphaTest);
+            const gfx::ShaderHandle vs = shaderAt(impl_->blsHdProgram_->vs, perm.vs);
+            if (vs == gfx::ShaderHandle::Invalid)
+                return gfx::PipelineHandle::Invalid;
+            gfx::GraphicsPipelineDesc gpd{};
+            gpd.vs = vs;
+            // Handle 0 means "no PS", which is still the right answer for the
+            // non-alpha-tested caster if the bundle ever ships without the
+            // prepass perms: it degrades to the depth-only pipeline instead of
+            // failing to build.
+            gpd.ps = shaderAt(impl_->blsHdProgram_->ps, perm.ps);
+            if (alphaTest && gpd.ps == gfx::ShaderHandle::Invalid)
+                return gfx::PipelineHandle::Invalid;
+            gpd.inputLayout = bls::LayoutFor(layoutKind, impl_->gfx_->GetApi());
+            gpd.topology = gfx::PrimitiveTopology::TriangleList;
+            gpd.depthStencil.depthTest = true;
+            gpd.depthStencil.depthWrite = true;
+            gpd.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
+            gpd.rasterizer.cull = cull;
+            gpd.rasterizer.frontCCW = true;
+            gpd.rasterizer.depthBias = sp.depthBias;
+            gpd.rasterizer.slopeScaledDepthBias = sp.slopeScaledBias;
+            gpd.rasterizer.depthBiasClamp = sp.depthBiasClamp;
+            gpd.rtvFormat = gfx::Format::Unknown;
+            gpd.dsvFormat = gfx::Format::D32_FLOAT;
+            return impl_->gfx_->CreateGraphicsPipeline(gpd);
+        };
+
+        constexpr auto kSkinnedLayout = bls::VertexLayoutKind::MeshHDSkinnedNoTangent;
+        constexpr auto kRigidLayout = bls::VertexLayoutKind::ParticleSD;
+        // Same order as ShadowCull.
+        constexpr gfx::CullMode kCasterCull[] = {gfx::CullMode::Back, gfx::CullMode::Front,
+                                                 gfx::CullMode::None};
+        for (usize c = 0; c < impl_->shadowPsos_.size(); ++c) {
+            RenderPipeline::ShadowPsos& set = impl_->shadowPsos_[c];
+            const gfx::CullMode cull = kCasterCull[c];
+            if (set.skinned == gfx::PipelineHandle::Invalid)
+                set.skinned = buildShadowPso(true, false, kSkinnedLayout, cull);
+            if (set.rigid == gfx::PipelineHandle::Invalid)
+                set.rigid = buildShadowPso(false, false, kRigidLayout, cull);
+            if (set.skinnedAlphaTest == gfx::PipelineHandle::Invalid)
+                set.skinnedAlphaTest = buildShadowPso(true, true, kSkinnedLayout, cull);
+            if (set.rigidAlphaTest == gfx::PipelineHandle::Invalid)
+                set.rigidAlphaTest = buildShadowPso(false, true, kRigidLayout, cull);
+        }
+    }
     return {impl_->shadowPsos_, impl_->shadowVsCb_, impl_->shadowPsCb_};
 }
 
@@ -1594,89 +1673,11 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
             [pInit](corn_effects::CornEffectsService& corn) { corn.SetBackendInit(pInit); });
     }
 
-    if (impl_->blsHdProgram_ && impl_->blsHdProgram_->vs &&
-        !impl_->blsHdProgram_->vs->permuteHandles.empty()) {
-        const shadow::ShadowParams& sp =
-            rs_.GetShadowService() ? rs_.GetShadowService()->Params() : shadow::ShadowParams{};
-
-        // Both casters run the HD PS DEPTH_PREPASS permutation (bit 3); 3.0.0
-        // has no prepass digit in the VS, so the lit mesh VS serves both.
-        // DEPTH_PREPASS compiles SV_Target out of PSOutput entirely
-        // (types/ps_io.slang), so the perm is depth-only like a null-PS
-        // pipeline — with the one difference that matters, a pixel shader that
-        // can discard. `numTexCoords = 1` makes the cut-out sample the layer's
-        // UVs; the alpha-test variant selects AlphaTestOn, the same discard the
-        // lit pass applies.
-        auto shadowPerms = [](bool skinned, bool alphaTest) {
-            bls::RenderState rs;
-            rs.shaderId = bls::GxShaderID::HD;
-            rs.numTexCoords = 1;
-            rs.numWeights = skinned ? 4 : 0;
-            rs.depthPrepass = true;
-            rs.alphaMode = alphaTest ? static_cast<u8>(bls::GxMatAlpha::AlphaKey) : 0;
-            return bls::SelectPermutes(rs);
-        };
-
-        auto shaderAt = [](const bls::BlsShader* sh, u32 perm) -> gfx::ShaderHandle {
-            if (!sh || perm >= sh->permuteHandles.size())
-                return gfx::ShaderHandle{0};
-            return sh->permuteHandles[perm];
-        };
-
-        auto buildShadowPso = [&](bool skinned, bool alphaTest, bls::VertexLayoutKind layoutKind,
-                                  gfx::CullMode cull) -> gfx::PipelineHandle {
-            const bls::PermuteIndices perm = shadowPerms(skinned, alphaTest);
-            const gfx::ShaderHandle vs = shaderAt(impl_->blsHdProgram_->vs, perm.vs);
-            if (vs == gfx::ShaderHandle{0})
-                return gfx::PipelineHandle::Invalid;
-            gfx::GraphicsPipelineDesc gpd{};
-            gpd.vs = vs;
-            // Handle 0 means "no PS", which is still the right answer for the
-            // non-alpha-tested caster if the bundle ever ships without the
-            // prepass perms: it degrades to the depth-only pipeline instead of
-            // failing to build.
-            gpd.ps = shaderAt(impl_->blsHdProgram_->ps, perm.ps);
-            if (alphaTest && gpd.ps == gfx::ShaderHandle{0})
-                return gfx::PipelineHandle::Invalid;
-            gpd.inputLayout = bls::LayoutFor(layoutKind, impl_->gfx_->GetApi());
-            gpd.topology = gfx::PrimitiveTopology::TriangleList;
-            gpd.depthStencil.depthTest = true;
-            gpd.depthStencil.depthWrite = true;
-            gpd.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
-            gpd.rasterizer.cull = cull;
-            gpd.rasterizer.frontCCW = true;
-            gpd.rasterizer.depthBias = sp.depthBias;
-            gpd.rasterizer.slopeScaledDepthBias = sp.slopeScaledBias;
-            gpd.rasterizer.depthBiasClamp = sp.depthBiasClamp;
-            gpd.rtvFormat = gfx::Format::Unknown;
-            gpd.dsvFormat = gfx::Format::D32_FLOAT;
-            return impl_->gfx_->CreateGraphicsPipeline(gpd);
-        };
-
-        constexpr auto kSkinnedLayout = bls::VertexLayoutKind::MeshHDSkinnedNoTangent;
-        constexpr auto kRigidLayout = bls::VertexLayoutKind::ParticleSD;
-        // Same order as ShadowCull.
-        constexpr gfx::CullMode kCasterCull[] = {gfx::CullMode::Back, gfx::CullMode::Front,
-                                                 gfx::CullMode::None};
-        for (usize c = 0; c < impl_->shadowPsos_.size(); ++c) {
-            RenderPipeline::ShadowPsos& set = impl_->shadowPsos_[c];
-            const gfx::CullMode cull = kCasterCull[c];
-            if (set.skinned == gfx::PipelineHandle::Invalid)
-                set.skinned = buildShadowPso(true, false, kSkinnedLayout, cull);
-            if (set.rigid == gfx::PipelineHandle::Invalid)
-                set.rigid = buildShadowPso(false, false, kRigidLayout, cull);
-            if (set.skinnedAlphaTest == gfx::PipelineHandle::Invalid)
-                set.skinnedAlphaTest = buildShadowPso(true, true, kSkinnedLayout, cull);
-            if (set.rigidAlphaTest == gfx::PipelineHandle::Invalid)
-                set.rigidAlphaTest = buildShadowPso(false, true, kRigidLayout, cull);
-        }
-    }
-
     impl_->blsSpriteVs_ = impl_->blsShaderCache_->Acquire(gfx::ShaderStage::Vertex, "sprite");
     impl_->blsTonemapPs_ = impl_->blsShaderCache_->Acquire(gfx::ShaderStage::Pixel, "tonemap");
 
-    if (impl_->blsSpriteVs_ && !impl_->blsSpriteVs_->permuteHandles.empty() &&
-        impl_->blsTonemapPs_ && !impl_->blsTonemapPs_->permuteHandles.empty()) {
+    if (impl_->blsSpriteVs_ && impl_->blsSpriteVs_->PermuteCount() != 0 &&
+        impl_->blsTonemapPs_ && impl_->blsTonemapPs_->PermuteCount() != 0) {
         struct TonemapVertex {
             f32 x, y, z;
             f32 u, v;
@@ -2018,6 +2019,7 @@ void RenderPipeline::ShutdownBlsShaders() {
                 *p = gfx::PipelineHandle::Invalid;
             }
         }
+        impl_->shadowPsosBuilt_ = false;
         if (impl_->shadowVsCb_ != gfx::BufferHandle::Invalid) {
             impl_->gfx_->Destroy(impl_->shadowVsCb_);
             impl_->shadowVsCb_ = gfx::BufferHandle::Invalid;
@@ -2383,6 +2385,8 @@ void RenderPipeline::CleanupGFX() {
             r->Shutdown();
         if (auto* ds = rs_.GetDistortionService())
             ds->Shutdown();
+        if (auto* s = rs_.GetShadowService())
+            s->SetDevice(nullptr);
         if (impl_->multiTexParticles_)
             impl_->multiTexParticles_->Shutdown();
         if (impl_->depthCopy_) {
@@ -4714,8 +4718,8 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
         copyOnly || d4RouteB ? gfx::PipelineHandle::Invalid : ProfileTonemapPso(dstFormat);
     if (!d4RouteB && profilePso == gfx::PipelineHandle::Invalid &&
         (!impl_->blsSpriteVs_ || !impl_->blsTonemapPs_ ||
-         impl_->blsSpriteVs_->permuteHandles.empty() ||
-         impl_->blsTonemapPs_->permuteHandles.empty()))
+         impl_->blsSpriteVs_->PermuteCount() == 0 ||
+         impl_->blsTonemapPs_->PermuteCount() == 0))
         return;
     gfx::PipelineHandle pso = profilePso;
     auto& psoCache = copyOnly ? impl_->debugCopyPSOs_ : impl_->tonemapPSOs_;
@@ -4777,8 +4781,8 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             {"ATTR", 3, gfx::Format::R32G32_FLOAT, 12},
         };
         gfx::GraphicsPipelineDesc tm;
-        tm.vs = impl_->blsSpriteVs_->permuteHandles[0];
-        tm.ps = impl_->blsTonemapPs_->permuteHandles[0];
+        tm.vs = impl_->blsSpriteVs_->Handle(0);
+        tm.ps = impl_->blsTonemapPs_->Handle(0);
         tm.inputLayout = spriteInput;
         tm.topology = gfx::PrimitiveTopology::TriangleList;
         tm.blend.enable = false;

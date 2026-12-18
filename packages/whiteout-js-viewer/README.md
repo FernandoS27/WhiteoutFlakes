@@ -31,10 +31,11 @@ WebGPU — Chromium 113+, or a recent Firefox or Safari — **in a secure contex
 npm install whiteout-js-viewer
 ```
 
-ESM only. The entry point top-level-`await`s the wasm module, so import it from
-a `<script type="module">` or a bundler that supports top-level await.
-`wf-core.wasm` and `shaders/webgpu/*.bls` are fetched at run time relative to the
-module's own URL, so a bundler must emit them as assets rather than inline them.
+ESM only. `wf-core.js`, `wf-core.wasm` and `shaders/webgpu/*.bls` are fetched
+at run time relative to the module's own URL. The first two are named as
+literals (`import('./wf-core.js')`, `new URL('./wf-core.wasm', import.meta.url)`),
+which bundlers follow; the shader bundles are not yet, so copy the `shaders/`
+folder beside the bundled module.
 
 ## The UI shell
 
@@ -69,7 +70,9 @@ Other element slots: `cameraList`, `teamSwatches`, `bgSwatches`, `bgPicker`,
 `openDirBtn` + `dirInput`, `loadJsonBtn` + `jsonInput`, `camReset`, `zoomInBtn`,
 `zoomOutBtn`, `progress`, `volSlider`, `lightingSel`, `debugVisSel`,
 `gridToggle`, `dayNightToggle`, `todSlider`, `reforgedToggle`, `fpsReadout`.
-Options: `forceHd`, `serviceWorkerUrl`, `urlRewriter`.
+Options: `forceHd`, `serviceWorkerUrl`, `urlRewriter`, and `initialModel` — a
+path to open at `start()`, which then downloads alongside the viewer's own
+start-up instead of after it.
 
 `serviceWorkerUrl` defaults to `./sw.js`, resolved against your page — a
 worker that caches mirror downloads across visits. The package does not ship
@@ -93,7 +96,21 @@ model.addInstance().setSequence('Stand - 1').setTeamColor(0);
 that, swapping in as they land. A `pathSolver` may return a single URL or an
 array of candidates, tried in order until one answers.
 
-**Viewer** — `init` · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
+`init()` starts the core's download, the GPU device and the shader bundles side
+by side. `load()` and the setters may be called before it resolves: the model
+downloads at once and spawns when the engine is up, and settings apply in the
+order they were made. `WhiteoutViewer.preload()` starts the core and the
+bundles with no canvas at all — on page load, or when a visitor hovers a model
+link — and `init()` takes over what it began.
+
+`viewer.onProgress = ({ phase, loaded, total, done }) => …` reports the start-up
+(`device`, `core` in bytes, `shaders` and `engine` in files), each `model` (with
+its `src`) and the `dependencies` the asset pump fetches. `total` is 0 when
+unknown, and `loaded` never goes down within a phase. Constructor options:
+`forceHd`, `cache` (the model fetch's `RequestInit.cache`; the browser's
+default when unset) and `cacheBust` (development: no file is reused).
+
+**Viewer** — `init` · `preload` (static) · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
 `setHdMode` / `setForceHd` · `setLightingMode` · `setShowGrid` ·
 `setShadowsEnabled` · `setBloomEnabled` · `setAoEnabled` · `setDebugView` ·
 `setTimeOfDay` · `setDayNightAnimate` · `setIblMode` · `resetCamera` · `zoomBy` ·
@@ -148,6 +165,29 @@ The same rules are exported for a `pathSolver` of your own:
 `'wc3'` or `'sc2'`, the game of the model being read), and `directUrl`,
 `cascContentsUrl`, `mirrorName`, `requestName` and `normalizePath` are its
 parts.
+
+## Hosting
+
+- Serve `.wasm` as `application/wasm`: the core is compiled while it
+  downloads, and browsers allow that only for this type.
+- Compress `.wasm` and `.js` (brotli or gzip). The shader bundles are
+  compressed inside already.
+- The viewer asks for `wf-core.wasm`, `wf-core.js` and the bundles with their
+  build hash as `?v=`, so those responses may be cached for a year as
+  `immutable`. The other `.js` modules have no hash: let them revalidate
+  (`Cache-Control: no-cache` with an `ETag`), which most static hosts do. A
+  facade and a core from different versions refuse to start, with a message
+  naming both.
+- To start the downloads before your own scripts run, preload them:
+
+```html
+<link rel="modulepreload" href="/node_modules/whiteout-js-viewer/wf-viewer.js">
+<link rel="preload" as="fetch" crossorigin href="/node_modules/whiteout-js-viewer/wf-core.wasm">
+```
+
+  A `preload` without the `?v=` the viewer adds is a different URL and is not
+  reused, so copy it from `wf-build.js` or call `WhiteoutViewer.preload()`
+  instead.
 
 ## Camera
 

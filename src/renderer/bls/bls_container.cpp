@@ -1,5 +1,6 @@
 #include "bls_container.h"
 
+#include <atomic>
 #include <cstring>
 #include <span>
 #include <vector>
@@ -16,6 +17,8 @@ namespace whiteout::flakes::renderer::bls {
 
 namespace {
 
+std::atomic<u64> g_inflatedBytes{0};
+
 void SetError(std::string* error, const char* msg) {
     if (error)
         *error = msg;
@@ -29,6 +32,10 @@ bool ReadU32(std::span<const u8> data, usize off, u32& out) {
 }
 
 } // namespace
+
+u64 InflatedBytesTotal() {
+    return g_inflatedBytes.load(std::memory_order_relaxed);
+}
 
 bool BlsContainer::Load(std::span<const u8> fileBytes, std::string* error) {
     loaded_ = false;
@@ -338,6 +345,7 @@ bool BlsContainer::LoadV1_14(std::span<const u8> fileBytes, std::string* error) 
         bytes_.clear();
         return false;
     }
+    g_inflatedBytes.fetch_add(bytes_.size(), std::memory_order_relaxed);
 
     // Slice each live perm out of the decompressed payload, parse its §3.2
     // inner DX header, and expose the inner DXBC/DXIL blob as a span.

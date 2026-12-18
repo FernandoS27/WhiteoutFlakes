@@ -49,7 +49,7 @@ void PickBlitBlobs(gfx::GfxApi api, ShaderBlob& vs, ShaderBlob& ps) {
 constexpr gfx::Format kHdrSceneFormat = gfx::Format::R11G11B10_FLOAT;
 
 inline bool BlsOk(const bls::BlsShader* s) {
-    return s && !s->permuteHandles.empty();
+    return s && s->PermuteCount() != 0;
 }
 
 } // namespace
@@ -173,7 +173,7 @@ void DofService::EnsurePsos(gfx::Format hdrFmt) {
     };
 
     // Gather: shipped sprite VS + depthoffield PS, sprite VB layout.
-    gatherPso_ = build(spriteVs_->permuteHandles[0], dofPs_->permuteHandles[0], spriteInput, 2);
+    gatherPso_ = build(spriteVs_->Handle(0), dofPs_->Handle(0), spriteInput, 2);
     // Blit: embedded vertexId-driven fullscreen triangle, no VB / layout.
     blitPso_ = build(blitVs_, blitPs_, nullptr, 0);
     psoHdrFmt_ = hdrFmt;

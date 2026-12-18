@@ -18,9 +18,13 @@ _wf_set_debug_view
 _wf_set_time_of_day
 _wf_set_ibl_mode
 _wf_last_error
+_wf_version
 _wf_provider_put
 _wf_provider_count
 _wf_provider_evict
+_wf_provider_miss_count
+_wf_provider_miss_get
+_wf_boot_stat
 _wf_camera_rotate
 _wf_camera_pan
 _wf_camera_zoom

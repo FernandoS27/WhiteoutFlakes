@@ -8,6 +8,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -17,13 +18,29 @@ struct BlsShader {
     std::string name;
     gfx::ShaderStage stage;
     BlsContainer container;
-    std::vector<gfx::ShaderHandle> permuteHandles;
     std::vector<PermuteHeader> permuteHeaders;
     u32 refs = 0;
 
     usize PermuteCount() const {
-        return permuteHandles.size();
+        return permuteHeaders.size();
     }
+
+    /// The permutation's shader, created on first use: a bundle carries
+    /// hundreds, a session draws a few dozen. A failure is kept too, so a bad
+    /// permutation is not retried every draw. Invalid out of range and for a
+    /// permutation the bundle does not carry.
+    gfx::ShaderHandle Handle(usize perm) const;
+
+private:
+    friend class BlsShaderCache;
+    void DestroyCreated();
+
+    gfx::IGFXDevice* device_ = nullptr;
+    mutable std::vector<gfx::ShaderHandle> created_;
+    mutable std::vector<bool> tried_;
+    // Permutations with the same bytes share one shader. The keys view the
+    // container's bytes, which live as long as it does.
+    mutable std::unordered_map<std::string_view, gfx::ShaderHandle> byBytes_;
 };
 
 class BlsShaderCache {

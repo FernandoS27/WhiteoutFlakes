@@ -6,11 +6,88 @@ import { Instance, Model, Scene, TEAM_COLORS, TEAM_COLOR_NAMES,
          EFFECT_EXTENSIONS, isEffectPath,
          MODEL_EXTENSIONS, isModelPath } from './wf-instance.js';
 import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
-import { prefetchEngineAssets, prefetchShaders } from './wf-prefetch.js';
+import { ENGINE_FILE_COUNT, PhaseProgress, SHADER_PATHS, fetchEngineAssets, fetchShaders,
+         packageUrl, putFiles } from './wf-prefetch.js';
 import { cascContentsUrl, directUrl, requestName } from './hive-resolve.js';
+import { BUILD_ID, FILES } from './wf-build.js';
 
-// Cache-bust the module URL — the ES module map ignores HTTP no-store.
-const { default: createModule } = await import(`./wf-core.js?t=${Date.now()}`);
+// package.json's version. The build fails while the two differ, and init()
+// refuses a core of another version.
+const FACADE_VERSION = '0.12.0';
+
+// Boot timeline: each phase is a `wf:<phase>` performance mark, which the
+// boot gate (tools/web_viewer/gate/boot-gate.mjs) reads.
+function mark(phase) {
+    performance.mark('wf:' + phase);
+}
+
+// A promise with its settlers. A boot failure no load() waits on is not
+// reported as unhandled.
+function deferred() {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    promise.catch(() => {});
+    return { promise, resolve, reject };
+}
+
+// What preload() began, shared by every viewer on the page: the glue, the
+// compiled core and the shader bundles. The first viewer takes the bundles;
+// a later one fetches its own, from the browser's cache.
+let preloaded = null;
+
+function startPreload(options = {}, explicit = false) {
+    if (preloaded) {
+        preloaded.explicit ||= explicit;
+        return preloaded;
+    }
+    const cacheBust = options.cacheBust === true;
+    const abort = new AbortController();
+    const core = new PhaseProgress('core', FILES['wf-core.wasm'] ? FILES['wf-core.wasm'].size : 0);
+    const shaders = new PhaseProgress('shaders', SHADER_PATHS.length);
+    // A literal specifier, so a bundler sees the glue. The timestamped
+    // development form cannot be one, and bundlers are told to leave it.
+    const glue = (cacheBust
+        ? import(/* @vite-ignore */ /* webpackIgnore: true */ './wf-core.js?t=' + Date.now())
+        : import('./wf-core.js')).then((m) => { mark('glue-imported'); return m.default; });
+    const wasmUrl = packageUrl(new URL('./wf-core.wasm', import.meta.url), 'wf-core.wasm', cacheBust);
+    const p = {
+        explicit, users: 0, abort, core, shaders, glue,
+        wasm: compileCore(wasmUrl, abort.signal, core),
+        shaderFiles: fetchShaders({ signal: abort.signal, cacheBust, progress: shaders }),
+    };
+    // Each is awaited by whoever needs it; one that fails first is not unhandled.
+    for (const pr of [p.glue, p.wasm, p.shaderFiles]) pr.catch(() => {});
+    preloaded = p;
+    return p;
+}
+
+// Streams the core into the compiler, counting its bytes on a copy of the
+// response: the original stays the one the browser's code cache knows.
+async function compileCore(url, signal, progress) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error('wf-core.wasm: HTTP ' + response.status + ' from ' + url);
+    if (!progress.state.total) {
+        // Content-Length counts the encoded bytes, which only plain ones match.
+        const length = Number(response.headers.get('Content-Length'));
+        if (length && !response.headers.get('Content-Encoding')) progress.state.total = length;
+    }
+    countBody(response.clone(), progress);
+    const module = await WebAssembly.compileStreaming(response);
+    progress.finish();
+    mark('wasm-compiled');
+    return module;
+}
+
+async function countBody(response, progress) {
+    try {
+        const reader = response.body.getReader();
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return;
+            progress.add(value.byteLength);
+        }
+    } catch (_) { /* compileStreaming reports the failure */ }
+}
 
 // Web Crypto caps getRandomValues at 64 KiB/call; Emscripten asks for
 // ~294 KiB at startup. Chunk the native API once, on module load.
@@ -204,33 +281,169 @@ export class WhiteoutViewer {
         // rather than pushed as bytes, so the pump would otherwise hand a
         // case-folded URL to the solver. Populated by _loadEffectImpl.
         this._needAliases = new Map();
+
+        // `options.cacheBust` (development): a timestamp on the core's and the
+        // bundles' URLs instead of the build's hash, so nothing is reused.
+        this._cacheBust = options.cacheBust === true;
+        // `options.cache`: the model fetch's RequestInit `cache`; the
+        // browser's default when unset.
+        this._fetchCache = options.cache;
+        // `onProgress({ phase, loaded, total, done })`: phases `device`,
+        // `core` (wasm bytes), `shaders` and `engine` (files) during init(),
+        // `model` (bytes, with its `src`) per load, `dependencies` (the
+        // pump's files). `total` is 0 when unknown; `loaded` never decreases
+        // within a phase.
+        this.onProgress = null;
+        // load() may begin before init() ends and waits on this; a setting
+        // made before the engine exists waits in `_early`. dispose() aborts
+        // the viewer's own fetches through `_abort`.
+        this._ready = deferred();
+        this._early = [];
+        this._abort = new AbortController();
+        this._disposed = false;
     }
 
+    // Starts the core's download and compile and the shader bundles' fetch,
+    // with no canvas: call it on page load, or when a visitor hovers a model
+    // link. Idempotent; init() takes over what it began.
+    static preload(options = {}) {
+        startPreload(options, true);
+    }
+
+    // The build's identity (wf-build.js), 'dev' in the source tree.
+    static get buildId() { return BUILD_ID; }
+
     // Bring up the WebGPU device, then instantiate the WASM module with
-    // `preinitializedWebGPUDevice` so the C++ side shares it.
+    // `preinitializedWebGPUDevice` so the C++ side shares it. What needs no
+    // module (the core's download and compile, the device, the shader
+    // bundles, the engine files) starts at once, side by side.
     async init() {
+        if (this._initCalled) return this._ready.promise;
+        this._initCalled = true;
+        try {
+            await this._boot();
+        } catch (e) {
+            const err = this._disposed ? new Error('viewer disposed during init()') : e;
+            this._abort.abort();
+            this._releasePreload(false);
+            this._ready.reject(err);
+            throw err;
+        }
+        this._releasePreload(false);
+        this._ready.resolve(this);
+        return this;
+    }
+
+    async _boot() {
         const trace = (s) => console.log('[wf]', s);
+        mark('init');
         if (!navigator.gpu) {
             throw new Error('WebGPU not available on this browser/profile.');
         }
-        const device = await this._initDevice(trace);
-        await this._initModule(device, trace);
-        this._handle = this._module._wf_create();
-        if (!this._handle) throw new Error('wf_create returned 0: ' + this._lastErr());
-        trace('wf_create handle=0x' + this._handle.toString(16));
+        const signal = this._abort.signal;
+        const pre = startPreload({ cacheBust: this._cacheBust });
+        pre.users += 1;
+        this._preload = pre;
+
+        this._progress('device', { loaded: 0, total: 1, done: false });
+        pre.core.listen((s) => this._progress('core', s));
+        let shaderFiles = pre.shaderFiles;
+        let shaderProgress = pre.shaders;
+        if (shaderFiles) {
+            pre.shaderFiles = null;
+        } else {
+            shaderProgress = new PhaseProgress('shaders', SHADER_PATHS.length);
+            shaderFiles = fetchShaders({ signal, cacheBust: this._cacheBust, progress: shaderProgress });
+        }
+        shaderProgress.listen((s) => this._progress('shaders', s));
+        const engineProgress = new PhaseProgress('engine', ENGINE_FILE_COUNT);
+        engineProgress.listen((s) => this._progress('engine', s));
+        const engineFiles = fetchEngineAssets(this, { signal, progress: engineProgress });
+        // Chrome's first requestAdapter() holds the main thread for up to
+        // ~70 ms. Asked one task later, a load() called right after init()
+        // has resolved its path and sent its request first.
+        const nextTask = new Promise((res) => setTimeout(res, 0));
+        const device = nextTask.then(() => this._initDevice(trace)).then((d) => {
+            mark('device-ready');
+            this._progress('device', { loaded: 1, total: 1, done: true });
+            return d;
+        });
+        shaderFiles.then(() => mark('shaders-in'), () => {});
+        engineFiles.then(() => mark('engine-files-in'), () => {});
+        for (const p of [device, shaderFiles, engineFiles]) p.catch(() => {});
+
+        const [createModule, wasmModule, gpu] = await Promise.all([pre.glue, pre.wasm, device]);
+        this._checkDisposed();
+        await this._initModule(gpu, createModule, wasmModule, trace);
+        mark('module-ready');
+        this._checkDisposed();
+        const M = this._module;
+        const core = M._wf_version ? M.UTF8ToString(M._wf_version()) : '';
+        if (core !== FACADE_VERSION) {
+            throw new Error('wf-viewer.js ' + FACADE_VERSION + ' was served with wf-core ' +
+                            (core || 'older than 0.12') + ': the host serves a stale copy ' +
+                            'of one of them (README, "Hosting").');
+        }
 
         // BLS bundles + engine assets must be in the provider before
         // wf_init reads them via ReadFile.
-        trace('prefetching BLS shader bundles…');
-        await prefetchShaders(this);
-        await prefetchEngineAssets(this);
-        trace('assets prefetched (' +
-              this._module._wf_provider_count(this._handle) + ' files in provider)');
+        const [shaders, engine] = await Promise.all([shaderFiles, engineFiles]);
+        this._checkDisposed();
+
+        // Nothing below awaits, so no setting or load() reaches the engine
+        // between wf_create and wf_init.
+        this._handle = M._wf_create();
+        if (!this._handle) throw new Error('wf_create returned 0: ' + this._lastErr());
+        trace('wf_create handle=0x' + this._handle.toString(16));
+        putFiles(this, shaders);
+        putFiles(this, engine);
+        trace('assets prefetched (' + M._wf_provider_count(this._handle) + ' files in provider)');
 
         this._initRenderer(trace);
         this._installCameraControls();
         this._startLoop();
-        return this;
+    }
+
+    _checkDisposed() {
+        if (this._disposed) throw new Error('viewer disposed during init()');
+    }
+
+    // Lets go of the shared preload. Its downloads stop only on dispose(),
+    // and only when no other viewer and no preload() call waits on them.
+    _releasePreload(cancel) {
+        const pre = this._preload;
+        if (!pre) return;
+        this._preload = null;
+        pre.users -= 1;
+        if (cancel && pre.users === 0 && !pre.explicit) {
+            pre.abort.abort();
+            if (preloaded === pre) preloaded = null;
+        }
+    }
+
+    _progress(phase, state) {
+        if (typeof this.onProgress !== 'function') return;
+        try {
+            this.onProgress({ ...state, phase });
+        } catch (e) {
+            console.error('[wf] onProgress threw:', e);
+        }
+    }
+
+    // The pump's counts as the `dependencies` phase: `total` grows as the
+    // engine asks for files, `loaded` as they resolve.
+    _noteDependency(delta) {
+        const d = this._deps || (this._deps = { asked: 0, ended: 0 });
+        if (delta > 0) d.asked += 1;
+        else d.ended += 1;
+        this._progress('dependencies', { loaded: d.ended, total: d.asked, done: d.ended === d.asked });
+    }
+
+    // Runs `fn(module, handle)` once the engine exists: now, or, for a setting
+    // made during boot, right after wf_init, in the order they were made.
+    _withEngine(fn) {
+        if (this._handle) fn(this._module, this._handle);
+        else if (!this._disposed) this._early.push(fn);
     }
 
     // ---- init helpers --------------------------------------------------
@@ -270,7 +483,7 @@ export class WhiteoutViewer {
         return device;
     }
 
-    async _initModule(device, trace) {
+    async _initModule(device, createModule, wasmModule, trace) {
         // Surfaces at 1×1 on some browsers without an explicit size.
         const init = this._computeBackingSize();
         this.canvas.width = init.w;
@@ -279,7 +492,7 @@ export class WhiteoutViewer {
         if (!this.canvas.id) this.canvas.id = 'wf-canvas-' + Math.random().toString(36).slice(2, 10);
 
         const wasmLog = (s) => console.log('[wasm]', s);
-        trace('createModule (wasm fetch+instantiate)…');
+        trace('createModule (instantiate)…');
         const t0 = performance.now();
         const elapsed = () => (performance.now() - t0).toFixed(0) + ' ms';
         const watchdog = setInterval(() => {
@@ -292,24 +505,14 @@ export class WhiteoutViewer {
                 print:    wasmLog,
                 printErr: wasmLog,
                 locateFile: (path) => { trace('locateFile(' + path + ') @' + elapsed()); lastHook = 'locateFile'; return path; },
-                // Custom instantiate sidesteps MIME-type rejection (python
-                // http.server doesn't register application/wasm) and
-                // streams codegen for a smoother startup than compile(buf).
+                // The core was fetched and compiled while the device came up
+                // (startPreload); only the instance is made here.
                 instantiateWasm: (imports, success) => {
-                    (async () => {
-                        // Resolve against this module's URL, not the document
-                        // base — when the package is mounted under a subdir
-                        // (e.g. /whiteout-js-viewer/), a document-relative
-                        // './wf-core.wasm' would mis-resolve to the host root.
-                        const url = new URL(
-                            './wf-core.wasm?t=' + Date.now(),
-                            import.meta.url).href;
-                        trace('iw: streaming fetch+compile of ' + url + ' @' + elapsed());
-                        const { module, instance } = await WebAssembly.instantiateStreaming(
-                            fetch(url, { cache: 'no-store' }), imports);
-                        trace('iw: streaming compile+instantiate done @' + elapsed());
-                        success(instance, module);
-                    })().catch((e) => trace('iw: ERR ' + (e && e.message || e)));
+                    WebAssembly.instantiate(wasmModule, imports).then((instance) => {
+                        mark('wasm-instantiated');
+                        trace('iw: instantiate done @' + elapsed());
+                        success(instance, wasmModule);
+                    }, (e) => trace('iw: ERR ' + (e && e.message || e)));
                     return {}; // async signal
                 },
                 preInit:  [() => { trace('preInit @' + elapsed()); lastHook = 'preInit'; }],
@@ -332,7 +535,11 @@ export class WhiteoutViewer {
         const selPtr = this._module._malloc(selBytes);
         this._module.stringToUTF8(selector, selPtr, selBytes);
         trace('wf_init(' + selector + ',' + this.canvas.width + 'x' + this.canvas.height + ')…');
+        this._snapshotBootStats('beforeInit');
+        mark('wf_init-start');
         const ok = this._module._wf_init(this._handle, selPtr, this.canvas.width, this.canvas.height);
+        mark('wf_init-end');
+        this._snapshotBootStats('afterInit');
         this._module._free(selPtr);
         if (!ok) throw new Error('wf_init returned 0: ' + this._lastErr());
         trace('wf_init ok');
@@ -350,6 +557,8 @@ export class WhiteoutViewer {
         // Initial render mode honours the constructor's `hdMode` option;
         // load() can still flip it per actor PreferredRenderMode.
         this._module._wf_set_render_mode(this._handle, this.hdMode ? 1 : 0);
+        // The host's settings made during boot, over the defaults above.
+        for (const fn of this._early.splice(0)) fn(this._module, this._handle);
 
         this._resizeObserver = new ResizeObserver(() => this._onResize());
         this._resizeObserver.observe(this.canvas);
@@ -358,6 +567,9 @@ export class WhiteoutViewer {
     _startLoop() {
         this._lastTime = performance.now();
         this._emaDt = 1 / 60;
+        // Phase to mark after the next wf_render: the first frame, then the
+        // first frame after each spawn.
+        this._frameMark = 'first-frame';
         // Enable per-frame profiling via `viewer.profileFrames = true`.
         // GPU-bound shows as small render + big rAF-gap.
         this.profileFrames = false;
@@ -384,6 +596,14 @@ export class WhiteoutViewer {
             const t1 = prof ? performance.now() : 0;
             this._module._wf_render(this._handle);
             const t2 = prof ? performance.now() : 0;
+            if (this._frameMark) {
+                // The first frame may already show the model.
+                if (this._frameMark !== 'first-frame' &&
+                    !performance.getEntriesByName('wf:first-frame').length) mark('first-frame');
+                mark(this._frameMark);
+                if (this._frameMark === 'model-frame') this._snapshotBootStats('afterModelFrame');
+                this._frameMark = null;
+            }
             this._raf = requestAnimationFrame(this._loop);
             pumpAssetNeeds(this);
             if (prof) this._tickProfile(now, t0, t1, t2, elapsed);
@@ -425,35 +645,37 @@ export class WhiteoutViewer {
         this._onFetchEnd   = typeof end   === 'function' ? end   : null;
     }
 
+    // The setters below may be called during boot; see _withEngine.
     setBackground(r, g, b) {
-        if (this._handle) this._module._wf_set_background(this._handle, r | 0, g | 0, b | 0);
+        this._withEngine((M, h) => M._wf_set_background(h, r | 0, g | 0, b | 0));
     }
     // 0=in-game, 1=glue (portrait), 2=dynamic. See enums.h::LightingMode.
     setLightingMode(mode) {
-        if (this._handle) this._module._wf_set_lighting_mode(this._handle, mode | 0);
+        this._withEngine((M, h) => M._wf_set_lighting_mode(h, mode | 0));
     }
     setShowGrid(on) {
-        if (this._handle) this._module._wf_set_show_grid(this._handle, on ? 1 : 0);
+        this._withEngine((M, h) => M._wf_set_show_grid(h, on ? 1 : 0));
     }
     setShadowsEnabled(on) {
-        if (this._handle) this._module._wf_set_shadows_enabled(this._handle, on ? 1 : 0);
+        this._withEngine((M, h) => M._wf_set_shadows_enabled(h, on ? 1 : 0));
     }
     // HD-only bloom. On by default but on an integrated GPU (see _initRenderer).
     setBloomEnabled(on) {
-        if (this._handle) this._module._wf_set_bloom_enabled(this._handle, on ? 1 : 0);
+        this._withEngine((M, h) => M._wf_set_bloom_enabled(h, on ? 1 : 0));
     }
     // HD-only ambient occlusion (GTAO). Defaults as bloom does.
     setAoEnabled(on) {
-        if (this._handle && this._module._wf_set_ao_enabled)
-            this._module._wf_set_ao_enabled(this._handle, on ? 1 : 0);
+        this._withEngine((M, h) => {
+            if (M._wf_set_ao_enabled) M._wf_set_ao_enabled(h, on ? 1 : 0);
+        });
     }
 
     // Surface debug view, a DEBUG_VIEWS value.
     setDebugView(view) {
-        if (!this._handle) return;
-        const M = this._module;
-        if (M._wf_set_debug_view) M._wf_set_debug_view(this._handle, view | 0);
-        else M._wf_set_hd_debug_mode(this._handle, view | 0); // older wasm
+        this._withEngine((M, h) => {
+            if (M._wf_set_debug_view) M._wf_set_debug_view(h, view | 0);
+            else M._wf_set_hd_debug_mode(h, view | 0); // older wasm
+        });
     }
     // The same integers under their old name.
     setHdDebugMode(mode) {
@@ -469,7 +691,7 @@ export class WhiteoutViewer {
         if (!Number.isFinite(h)) return;
         h = ((h % 24) + 24) % 24;
         this._todHours = h;
-        if (this._handle) this._module._wf_set_time_of_day(this._handle, h);
+        this._withEngine((M, handle) => M._wf_set_time_of_day(handle, h));
     }
     // Current time of day in hours — the render loop advances this while
     // animating, so the UI reads it back to keep the slider in sync.
@@ -479,7 +701,7 @@ export class WhiteoutViewer {
     // IBL probe set: 0=Portrait, 1=DayNight, 2=Dungeon, 3=Sunset. The day/night
     // toggle flips Portrait↔DayNight so HD env reflections cycle with the TOD.
     setIblMode(mode) {
-        if (this._handle) this._module._wf_set_ibl_mode(this._handle, mode | 0);
+        this._withEngine((M, h) => M._wf_set_ibl_mode(h, mode | 0));
     }
 
     // Flip HD asset preference at runtime. `cascUrl` / `cascCandidates`
@@ -541,9 +763,11 @@ export class WhiteoutViewer {
     // mdx-m3-viewer-shape load. `src` is opaque; the solver returns its
     // URL (and the URL of every dep). With none passed, the one from
     // setPathSolver() is used; with neither, deps resolve relative to
-    // `src`'s directory.
+    // `src`'s directory. May be called before init() resolves: the model
+    // downloads at once and spawns when the engine is up, and the load
+    // rejects with init()'s error if boot fails.
     async load(src, pathSolver = null) {
-        if (!this._handle) throw new Error('viewer not initialised');
+        if (this._disposed) throw new Error('viewer disposed');
 
         // A relative fallback left by an earlier load points at that model's
         // directory, so it is rebuilt for this one rather than reused.
@@ -628,6 +852,13 @@ export class WhiteoutViewer {
     }
 
     dispose() {
+        // During boot this also stops its downloads, and fails init() and
+        // any load() waiting on it.
+        this._disposed = true;
+        this._abort.abort();
+        this._releasePreload(true);
+        this._ready.reject(new Error('viewer disposed'));
+        this._early.length = 0;
         if (this._raf) cancelAnimationFrame(this._raf);
         this._raf = 0;
         if (this._resizeObserver) {
@@ -649,15 +880,22 @@ export class WhiteoutViewer {
         // puts the model now on screen ahead of the one that left rather
         // than behind its backlog.
         this._loadGeneration = (this._loadGeneration || 0) + 1;
+        if (isEffectPath(src)) {
+            await this._ready.promise;
+            this._module._wf_tick(this._handle, 0);
+            return this._loadEffectImpl(src, pathSolver, model, log);
+        }
+        // The download starts now, during boot if need be.
+        const fetched = this._fetchModel(src, pathSolver, log);
+        fetched.catch(() => {});
+        await this._ready.promise;
+        const mdxBytes = await fetched;
         // Drain any deferred cleanup before spawning.
         this._module._wf_tick(this._handle, 0);
-        return this._loadInternalImpl(src, pathSolver, model, log);
+        return this._spawnModel(src, pathSolver, model, log, mdxBytes);
     }
 
-    async _loadInternalImpl(src, pathSolver, model, log) {
-        if (isEffectPath(src)) return this._loadEffectImpl(src, pathSolver, model, log);
-        const M = this._module;
-
+    async _fetchModel(src, pathSolver, log) {
         // Back to the bootstrap mode before the MDX fetch below, so the probe
         // further down is what decides HD and not whatever was loaded last.
         // The mode picks the CASC overlay, so a viewer left in HD (by an
@@ -669,9 +907,6 @@ export class WhiteoutViewer {
         this.setHdMode(this._forceHd);
         this.game = /\.m3$/i.test(String(src).split(/[?#]/)[0]) ? 'sc2' : 'wc3';
 
-        // Push the bytes under a stable key so SpawnUnit's provider lookup
-        // hits. An `.m3` rides the same route: the loader sniffs the magic
-        // rather than the name, and reads the file back through the provider.
         // The solver may hand back a single URL or a fallback chain (local
         // object URL → Hive direct → /casc-contents/), same as the asset pump.
         // A directory pick resolves to a chain, so a bare fetch(chain) would
@@ -679,13 +914,14 @@ export class WhiteoutViewer {
         let mdxCands = await Promise.resolve(pathSolver(src));
         if (!mdxCands) throw new Error('pathSolver returned no URL for src: ' + src);
         if (!Array.isArray(mdxCands)) mdxCands = [mdxCands];
+        this._progress('model', { src, loaded: 0, total: 0, done: false });
         let mdxBytes = null;
         let mdxFrom = '';
         for (const url of mdxCands) {
             if (!url) continue;
             log('load: fetching model ' + url);
             try {
-                const r = await fetch(url, { cache: 'no-store' });
+                const r = await fetch(url, this._fetchInit());
                 if (!r.ok) continue;
                 mdxBytes = new Uint8Array(await r.arrayBuffer());
                 mdxFrom = r.url || url;
@@ -693,7 +929,25 @@ export class WhiteoutViewer {
             } catch (_) { /* try next candidate */ }
         }
         if (!mdxBytes) throw new Error('fetch model failed for all candidates: ' + src);
+        mark('model-bytes-in');
+        this._progress('model', { src, loaded: mdxBytes.byteLength, total: mdxBytes.byteLength, done: true });
         log('load: fetched model ' + mdxFrom);
+        return mdxBytes;
+    }
+
+    // A model fetch's RequestInit: dispose() aborts it, and `options.cache`
+    // picks its cache mode.
+    _fetchInit() {
+        const init = { signal: this._abort.signal };
+        if (this._fetchCache) init.cache = this._fetchCache;
+        return init;
+    }
+
+    async _spawnModel(src, pathSolver, model, log, mdxBytes) {
+        const M = this._module;
+        // Push the bytes under a stable key so SpawnUnit's provider lookup
+        // hits. An `.m3` rides the same route: the loader sniffs the magic
+        // rather than the name, and reads the file back through the provider.
         const mdxKey = String(src).split(/[\\/]/).pop();
         this._putBytes(mdxKey, mdxBytes);
 
@@ -732,6 +986,8 @@ export class WhiteoutViewer {
         model.loaded = true;
         const inst = new Instance(this, model, handle);
         model._instances.push(inst);
+        mark('spawned');
+        this._frameMark = 'model-frame';
 
         // Start fetches before the next rAF.
         pumpAssetNeeds(this);
@@ -776,6 +1032,8 @@ export class WhiteoutViewer {
         model.loaded = true;
         const inst = new Instance(this, model, handle);
         model._instances.push(inst);
+        mark('spawned');
+        this._frameMark = 'model-frame';
 
         pumpAssetNeeds(this);
         this._armEffectFraming(handle);
@@ -916,7 +1174,7 @@ export class WhiteoutViewer {
             for (const url of cands) {
                 if (!url) continue;
                 try {
-                    const r = await fetch(url, { cache: 'no-store' });
+                    const r = await fetch(url, this._fetchInit());
                     if (!r.ok) continue;
                     this._putBytes(skinName, new Uint8Array(await r.arrayBuffer()));
                     log('load: m2 skin ' + skinName);
@@ -934,6 +1192,19 @@ export class WhiteoutViewer {
             M._free(pathPtr);
         }
     }
+    // The engine's creation counters at a named moment of the boot, for the
+    // boot gate. Absent on a wasm without wf_boot_stat.
+    _snapshotBootStats(label) {
+        const M = this._module;
+        if (!M || !M._wf_boot_stat) return;
+        if (!this.bootStats) this.bootStats = {};
+        const s = (i) => M._wf_boot_stat(this._handle, i);
+        this.bootStats[label] = {
+            shaderModules: s(0), renderPipelines: s(1),
+            shaderMs: s(2) / 1000, pipelineMs: s(3) / 1000, inflatedBytes: s(4),
+        };
+    }
+
     // Surfaces the C++ what() string instead of Emscripten's `{excPtr:…}`.
     _lastErr() {
         if (!this._module || !this._module._wf_last_error) return '<no module>';

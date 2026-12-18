@@ -51,4 +51,35 @@ which is the shape a layout change would take.
 `bothMiss` rows are paths neither route carries; they say nothing about
 the rule and are excluded from the hit rate.
 
+## `boot-gate.mjs` — how long until the first frame
+
+```sh
+node tools/web_viewer/gate/boot-gate.mjs
+node tools/web_viewer/gate/boot-gate.mjs --scenarios B1,B3 --runs 1 --cold-only
+node tools/web_viewer/gate/boot-gate.mjs --net 20,60 --json out.json
+```
+
+Needs only the staged build: it serves `build-web/web` itself, the way a
+production host would (brotli, `no-cache` with an ETag, a year of
+`immutable` for a `?v=` URL). Each scenario runs cold (a new browser
+profile) and warm (one profile, primed once), and prints the medians of:
+
+- the `wf:<phase>` marks of `wf-viewer.js`, from navigation to `all-loaded`;
+- bytes and requests per kind (page, package modules, glue, wasm, bundles,
+  Hive), and when each kind's first request went out;
+- the shader modules and pipelines created inside `wf_init`, by the model's
+  first frame and at the end, from `wf_boot_stat`;
+- the paths the engine asked for and was never given (provider misses);
+- the viewer's `onProgress` events: how soon the first came after `init`,
+  that `loaded` never went down, that every boot phase ended.
+
+`X1` disposes the viewer 150 ms after `init` and lists any request still
+pending two seconds later; `X2` disposes it in the first task after
+`wf_init`, with no model. Both fail when the end mark never comes, and an
+uncaught page error is listed with the console errors. `--net <Mbit/s>,<ms>`
+emulates a network; add `--no-sw` when comparing builds, since the service
+worker's own fetches are not slowed. As with the other gates, Hive's own
+times move with the live service; the engine's marks and the counts are what
+to compare.
+
 Baseline numbers: [BASELINE.md](BASELINE.md).
