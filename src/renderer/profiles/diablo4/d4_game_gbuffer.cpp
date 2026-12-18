@@ -529,7 +529,8 @@ D4GameGBuffer::DrawFrame D4GameGBuffer::FrameFor(const Surface& s) const {
     return {D4WorldInGameUnits(s.world, frame_.units), blendView_, blendProjection_, cbBlendStatic_};
 }
 
-void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items) {
+void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items,
+                               const std::function<void(gfx::TextureHandle sceneDepth)>& softParticles) {
     if (!open_)
         return;
     struct Blend {
@@ -549,7 +550,7 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
                          w.data[3][2] - cameraToWorld.data[3][2]};
         blends.push_back({&item, surf->game->layer, surf->plane, d.length()});
     }
-    if (blends.empty())
+    if (blends.empty() && !softParticles)
         return;
     auto* cmd = device_()->GetImmediateContext();
     if (!cmd->SupportsMrtLoad() || !MakeCopies()) {
@@ -573,7 +574,8 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
     blending_ = true;
     for (const i32 layer : {22, 18}) {
         const auto first = std::find_if(blends.begin(), blends.end(), [&](const Blend& b) { return b.layer == layer; });
-        if (first == blends.end())
+        const bool particles = layer == 22 && softParticles;
+        if (first == blends.end() && !particles)
             continue;
         End();
         CopyDepth();
@@ -582,6 +584,9 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
         Resume();
         for (auto it = first; it != blends.end() && it->layer == layer; ++it)
             Lay(*it->item, true);
+        // After the surfaces [inferred: the game's order within the layer is not traced].
+        if (particles)
+            softParticles(depthCopy_);
     }
     blending_ = false;
 }
@@ -877,9 +882,15 @@ bool D4GameGBuffer::Lay(const render_detail::DrawItem& item, bool blend) {
     if (!CanLight())
         return true;
     drawn_.insert({item.view->handle, item.geoIdx});
-    if (const D4SurfaceTable* table = TableOf(*item.view); table->GameLights())
-        lights_ = table->GameLights();
+    TakeLights(item.view->surfaceTable);
     return true;
+}
+
+void D4GameGBuffer::TakeLights(const core::ISurfaceTable* table) {
+    if (!table || table->Product() != core::ProductId::D4)
+        return;
+    if (const auto& lights = static_cast<const D4SurfaceTable*>(table)->GameLights())
+        lights_ = lights;
 }
 
 const char* D4GameGBuffer::StreamsMissing(const Surface& s, u8 vsFlags) {

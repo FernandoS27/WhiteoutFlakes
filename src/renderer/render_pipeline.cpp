@@ -88,6 +88,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <numbers>
 
 namespace whiteout::flakes::renderer {
@@ -5552,18 +5553,33 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
             d4->Game().Draw(item);
     auto* cmd = impl_->gfx_->GetImmediateContext();
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
-    for (usize i = 0; i < effectDraws.size(); ++i) {
-        const particle::EmitterDrawList& dl = effectDraws[i];
-        if (!module.Draw(cmd, dl, {}, rs_.Scene().Actors().Find(dl.model), gfx::TextureHandle::Invalid) ||
-            !debug::DrawTraceEnabled())
-            continue;
-        traceCtx = {.pass = debug::TracePassSlot::GBuffer,
-                    .producer = debug::TraceProducer::Particle,
-                    .sortOrder = static_cast<i32>(i)};
-        TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
-    }
+    // Layer 14's particles here; layer 22's (the gSoft particle) with that
+    // layer's surfaces, over its depth copy.
+    const auto softLayer = [](const particle::EmitterDrawList& dl) {
+        return dl.material.d4 && dl.material.d4->block.layer == 22;
+    };
+    const auto drawParticles = [&](bool soft, gfx::TextureHandle sceneDepth) {
+        for (usize i = 0; i < effectDraws.size(); ++i) {
+            const particle::EmitterDrawList& dl = effectDraws[i];
+            const model::Actor* owner = rs_.Scene().Actors().Find(dl.model);
+            if (softLayer(dl) != soft || !module.Draw(cmd, dl, {}, owner, sceneDepth))
+                continue;
+            if (owner)
+                d4->Game().TakeLights(owner->render.surfaceTable.get());
+            if (!debug::DrawTraceEnabled())
+                continue;
+            traceCtx = {.pass = debug::TracePassSlot::GBuffer,
+                        .producer = debug::TraceProducer::Particle,
+                        .sortOrder = static_cast<i32>(i)};
+            TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
+        }
+    };
+    drawParticles(false, gfx::TextureHandle::Invalid);
     // Layers 22 and 18, laid over what the meshes and particles wrote.
-    d4->Game().DrawBlends(collected.lists.opaque);
+    std::function<void(gfx::TextureHandle)> softParticles;
+    if (std::any_of(effectDraws.begin(), effectDraws.end(), softLayer))
+        softParticles = [&](gfx::TextureHandle sceneDepth) { drawParticles(true, sceneDepth); };
+    d4->Game().DrawBlends(collected.lists.opaque, softParticles);
     d4->Game().End();
     return true;
 #else

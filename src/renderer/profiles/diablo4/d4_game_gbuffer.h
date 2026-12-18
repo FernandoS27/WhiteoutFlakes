@@ -32,6 +32,9 @@
 #include <utility>
 #include <vector>
 
+namespace whiteout::flakes::renderer::core {
+class ISurfaceTable;
+}
 namespace whiteout::flakes::renderer::render_detail {
 struct DrawItem;
 }
@@ -170,7 +173,10 @@ public:
     ///        the depth (slot 39), then 18 behind another and the refraction
     ///        copy (slots 9, 131). Each layer by sort priority, then far to near
     ///        [inferred]. None where the device cannot resume a pass.
-    void DrawBlends(const std::vector<render_detail::DrawItem>& items);
+    /// @param softParticles When set, draws layer 22's particles (the gSoft
+    ///        particle's) after its surfaces, given that layer's depth copy.
+    void DrawBlends(const std::vector<render_detail::DrawItem>& items,
+                    const std::function<void(gfx::TextureHandle sceneDepth)>& softParticles = {});
     /// @brief Draw @p s; false when its program cannot run, and why in @p why
     ///        when that lasts.
     bool DrawSurface(const Surface& s, const char** why = nullptr);
@@ -233,6 +239,9 @@ public:
     const std::shared_ptr<const D4GameLightPrograms>& LightPrograms() const {
         return lights_;
     }
+    /// @brief Take them from @p table, of a model whose particle the pass drew:
+    ///        a scene of particles alone has no mesh to bring them.
+    void TakeLights(const core::ISurfaceTable* table);
 
     /// @brief Paint the pixels route B drew with @p view's channel over
     ///        @p color, in a pass of its own that keeps its contents; a pixel

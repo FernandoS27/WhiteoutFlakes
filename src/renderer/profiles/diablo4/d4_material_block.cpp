@@ -314,6 +314,9 @@ constexpr std::string_view kGBufferParticleShaders[] = {
     "vfx_particle_gbuffer_uber_lit_pbrtex",
     "vfx_particle_gbuffer_uber_lit_polar",
 };
+// The gSoft particle's: a G-buffer particle laid in layer 22, after that
+// layer's depth copy, which its soft fade reads.
+constexpr std::string_view kGBufferSoftParticleShader = "vfx_particle_gsoft_uber_lit_dithered";
 constexpr std::string_view kGBufferTrailShaders[] = {
     "vfx_hatred_trail",
     "vfx_hollow_goop_liquid_rope",
@@ -665,7 +668,8 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::VfxParticle;
     if (name == "vfx_ropeortrail_blend_uber_unlit" && pass.layer == 1)
         return D4Family::VfxTrail;
-    if (listed(kGBufferParticleShaders) && pass.layer == 14)
+    if ((listed(kGBufferParticleShaders) && pass.layer == 14) ||
+        (name == kGBufferSoftParticleShader && pass.layer == 22))
         return D4Family::GBufferParticle;
     if (listed(kGBufferTrailShaders) && pass.layer == 14)
         return D4Family::GBufferTrail;
@@ -677,14 +681,13 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
     // but 1 the module draws it or nothing does (D4Surface::moduleOnly).
     if (pass.layer == 0 || pass.layer == 1 || pass.layer == 2 || pass.layer == 27)
         return D4Family::Vfx;
-    // Layers 22 and 18's model surfaces; a particle or trail program there
-    // reads a record no family builds for them yet. The gSoft particle is a
-    // G-buffer particle laid after layer 22's depth copy; its draw there waits.
+    // Layers 22 and 18's model surfaces; another particle or trail program
+    // there reads a record no family builds for them.
     if (pass.layer == 22 || pass.layer == 18) {
         const bool record = listed(kParticleShaders) || listed(kGBufferParticleShaders) ||
                             listed(kGBufferTrailShaders) || listed(kModuleParticleShaders) ||
                             listed(kModuleTrailShaders) || name == "vfx_ropeortrail_blend_uber_unlit" ||
-                            name == "vfx_particle_gsoft_uber_lit_dithered";
+                            name == kGBufferSoftParticleShader;
         return record ? D4Family::NotDrawn : D4Family::GBufferBlend;
     }
     if (pass.layer != 14)

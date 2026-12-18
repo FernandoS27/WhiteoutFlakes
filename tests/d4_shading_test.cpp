@@ -168,7 +168,8 @@ TEST_CASE("A Diablo IV G-buffer particle or trail is its shader's in layer 14", 
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferTrail));
 }
 
-// Layer 22's (gsoft) and 18's (the water) model surfaces lay over the G-buffer.
+// Layer 22's (gsoft) and 18's (the water) model surfaces lay over the G-buffer;
+// the gSoft particle is a G-buffer particle laid in 22.
 TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22 and 18", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
@@ -179,7 +180,8 @@ TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22 and 18", "
     CHECK(family("item_gsoft", 22) == d4p::D4Family::GBufferBlend);
     CHECK(family("scene_def_gsoft_basic", 22) == d4p::D4Family::GBufferBlend);
     CHECK(family("procgen_water_golem", 18) == d4p::D4Family::GBufferBlend);
-    CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 22) == d4p::D4Family::NotDrawn);
+    CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 22) == d4p::D4Family::GBufferParticle);
+    CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 18) == d4p::D4Family::NotDrawn);
     CHECK_FALSE(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferBlend));
 }
 

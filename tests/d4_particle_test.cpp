@@ -436,4 +436,14 @@ TEST_CASE("A Diablo IV particle system opens alone", "[d4][particle][install]") 
     CHECK(lo >= 0);
     CHECK(hi <= 3);
     CHECK(hi > lo);
+
+    // With the game's programs read, it carries them as an actor's systems do,
+    // and the light programs its G-buffer pass takes.
+    cache.SetGamePrograms(true);
+    auto programmed = D4ModelAdapter::Load(ContentRef::FromPath(*path), cache);
+    REQUIRE(programmed != nullptr);
+    const i32 m = programmed->Particles()[0].material;
+    REQUIRE(m >= 0);
+    CHECK(programmed->Materials()[static_cast<usize>(m)].game != nullptr);
+    CHECK(programmed->GameLights() != nullptr);
 }

@@ -177,6 +177,11 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         if (adapter->AddParticleSystem(game, entry.snoId, cache.Provider(), what) < 0)
             return nullptr;
         adapter->particlesAlone_ = true;
+        // Its material's programs too, as an actor's systems: the module draws by them.
+        if (cache.GamePrograms()) {
+            adapter->BuildGamePrograms(game, what);
+            adapter->gameLights_ = cache.GameLights();
+        }
         return adapter;
     }
     i32 appearanceId = entry.snoId;
