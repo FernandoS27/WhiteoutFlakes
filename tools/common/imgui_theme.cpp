@@ -224,9 +224,11 @@ float ImGuiDpiScale() {
 }
 
 void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
-                        const std::string& extraGlyphText) {
+                        const std::string& extraGlyphText, float rasterDensity) {
     if (scale <= 0.0f)
         scale = 1.0f;
+    if (rasterDensity <= 0.0f)
+        rasterDensity = 1.0f;
     s_dpiScale = scale;
     ImGuiIO& io = ImGui::GetIO();
     ImGuiStyle& style = ImGui::GetStyle();
@@ -236,6 +238,10 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
     // the legacy GetTexDataAsRGBA32 path — atlas baked once at SizePixels —
     // so anything > 1.0 there just bilinear-upscales the base atlas at draw
     // time. Rebaking at the scaled SizePixels keeps glyphs crisp.
+    //
+    // The raster density goes on the font, not on ImFontConfig: on this path
+    // the bake multiplies the config's density by the font's, which starts as
+    // the config's, so setting it there would rasterise at its square.
     //
     // Switched off the bitmap ProggyClean default to Roboto-Medium because the
     // bitmap font has no in-between sizes — at 1.5x it's just nearest-neighbour
@@ -302,8 +308,11 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
             ImFontConfig cfg;
             cfg.RasterizerMultiply = 1.1f; // heavier stems read as bright on the dark theme
             const std::string scStr = io::PathToUtf8(sc);
-            loaded = io.Fonts->AddFontFromFileTTF(scStr.c_str(), basePx, &cfg,
-                                                  s_baseRanges.Data) != nullptr;
+            ImFont* font =
+                io.Fonts->AddFontFromFileTTF(scStr.c_str(), basePx, &cfg, s_baseRanges.Data);
+            loaded = font != nullptr;
+            if (font)
+                font->CurrentRasterizerDensity = rasterDensity;
 
             const fs::path kr = dir / "NotoSansKR-Medium.ttf";
             if (loaded && fs::exists(kr, ec)) {
@@ -338,8 +347,11 @@ void ApplyImGuiDpiScale(float scale, const std::string& fontsDir,
         // FontDataOwnedByAtlas=false: the bytes live in static .rodata.
         ImFontConfig cfg;
         cfg.FontDataOwnedByAtlas = false;
-        io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(ui::kRobotoMediumTTF),
-                                       static_cast<int>(sizeof(ui::kRobotoMediumTTF)), basePx, &cfg);
+        ImFont* font = io.Fonts->AddFontFromMemoryTTF(
+            const_cast<uint8_t*>(ui::kRobotoMediumTTF),
+            static_cast<int>(sizeof(ui::kRobotoMediumTTF)), basePx, &cfg);
+        if (font)
+            font->CurrentRasterizerDensity = rasterDensity;
     }
 
     // ScaleAllSizes multiplies the absolute pixel values set in

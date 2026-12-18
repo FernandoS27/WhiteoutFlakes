@@ -517,6 +517,8 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
     const f32 H = draw->DisplaySize.y;
     if (W <= 0.0f || H <= 0.0f)
         return;
+    const f32 fbScaleX = draw->FramebufferScale.x > 0.0f ? draw->FramebufferScale.x : 1.0f;
+    const f32 fbScaleY = draw->FramebufferScale.y > 0.0f ? draw->FramebufferScale.y : 1.0f;
 
     if (void* p = im.device->MapBuffer(im.vsCb)) {
         ImGuiVsCb cb{};
@@ -580,10 +582,12 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
             if (dc.ElemCount == 0)
                 continue;
 
-            const f32 clipMinX = dc.ClipRect.x - L;
-            const f32 clipMinY = dc.ClipRect.y - T;
-            const f32 clipMaxX = dc.ClipRect.z - L;
-            const f32 clipMaxY = dc.ClipRect.w - T;
+            // Clip rects are in display units, the scissor in framebuffer
+            // pixels: on a Retina Mac one point is two pixels.
+            const f32 clipMinX = (dc.ClipRect.x - L) * fbScaleX;
+            const f32 clipMinY = (dc.ClipRect.y - T) * fbScaleY;
+            const f32 clipMaxX = (dc.ClipRect.z - L) * fbScaleX;
+            const f32 clipMaxY = (dc.ClipRect.w - T) * fbScaleY;
             if (clipMaxX <= clipMinX || clipMaxY <= clipMinY)
                 continue;
 

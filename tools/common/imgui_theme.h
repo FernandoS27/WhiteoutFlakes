@@ -46,8 +46,12 @@ std::array<unsigned char, 3> MenuBarBgRgb();
 // (found next to `fontsDir`). `extraGlyphText` (UTF-8) bakes glyphs from text
 // that lives outside the catalogs — e.g. the language-picker endonyms, which
 // are hardcoded and can use characters (like 體 in 繁體中文) no translation does.
+//
+// `rasterDensity` is framebuffer pixels per display unit, apart from `scale`:
+// 2 on a Retina Mac, whose window is measured in points. Glyphs rasterise that
+// much finer while their metrics stay those of `scale`.
 void ApplyImGuiDpiScale(float scale, const std::string& fontsDir = "",
-                        const std::string& extraGlyphText = "");
+                        const std::string& extraGlyphText = "", float rasterDensity = 1.0f);
 
 // The scale the last ApplyImGuiDpiScale applied, 1 before it has run. For the
 // pixel constants a host keeps OUTSIDE ImGui's style — a gizmo's radius, a
