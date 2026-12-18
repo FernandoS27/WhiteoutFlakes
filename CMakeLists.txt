@@ -2873,6 +2873,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/session/storage_session.cpp
     # Per-game features on a loaded model. Each implementation is listed under
     # its format's flag below; game_features.cpp makes the absent ones null.
+    tools/editor/features/face_files.cpp
     tools/editor/features/game_features.cpp
     # The conversion front door: what the active document can be written as,
     # the writes, and Save As for a model that stays in its own format.

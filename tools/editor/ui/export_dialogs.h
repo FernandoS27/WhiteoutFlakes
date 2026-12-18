@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::m3 {
@@ -33,6 +34,7 @@ namespace whiteout::flakes {
 struct UiContext;
 struct ExportOutcome;
 struct ExportHooks;
+struct ModelFace;
 using ExportRun = std::function<ExportOutcome(const ExportHooks& hooks)>;
 
 class PrintDialog;
@@ -44,9 +46,12 @@ public:
 
     /// Edit Mode's Save: the buffer to its `.wem` (@ref edit::EditSession::
     /// SavePath), through Save As's picker when it has none yet. False when
-    /// nothing was written — the picker was cancelled or the write failed —
-    /// which the prompt on closing reads as "do not close".
-    bool Save();
+    /// nothing was written — the picker was cancelled, the write failed, or
+    /// the face question is open — which the prompt on closing reads as "do
+    /// not close". A model with a face asks the first time whether to save it
+    /// beside the `.wem` as WFD; without @p ask (the prompt on closing) it is
+    /// saved as last answered.
+    bool Save(bool ask = true);
     /// Routes on the source: a WEM model saves as `.wem`, a `.m3` as `.m3`, an
     /// effect is copied verbatim, and everything else that reaches here writes
     /// MDX or MDL.
@@ -85,8 +90,26 @@ public:
 private:
     void SaveM3();
     /// The held document to @p target as `.wem`; the edit buffer is then saved
-    /// there (Save and Save As, not Export ▸ WEM).
-    bool WriteWem(const std::filesystem::path& target);
+    /// there (Save and Save As, not Export ▸ WEM). A non-empty @p faceActor is
+    /// what its FaceFX node names (`ModelExportService::ExportWem`).
+    bool WriteWem(const std::filesystem::path& target, std::string_view faceActor = {});
+    /// A `.wem` written to @p target, the buffer saved there (@p buffer) or a
+    /// copy exported: where the model has a face, after asking (@p ask) or as
+    /// last answered whether to save it beside as WFD (FACE_PLAYER_DESIGN.md
+    /// §12). False while the question is open.
+    bool WriteWemAsking(const std::filesystem::path& target, bool buffer, bool ask);
+    /// The `.wem` written, @p face saved beside it first and named by it.
+    bool WriteWemFace(const std::filesystem::path& target, bool buffer, const ModelFace* face);
+    /// The model's face for the dialog opening on @p target: `face_`, and the
+    /// face row's file, `<stem><extension>`, empty where it has none.
+    void PrepareFace(std::string& file, const std::filesystem::path& target, const char* extension);
+    /// The question a `.wem` write asks of a model with a face.
+    struct WemFaceChoices {
+        bool saveFace = true;
+        std::string label; // the face, as the question names it
+        std::string file;  // the WFD it is saved as
+        bool buffer = false;
+    };
     // The Animations tab, for an export of a World of Warcraft model: which
     // clips go, and under which names. Kept across openings while the model
     // is the same one.
@@ -170,6 +193,10 @@ private:
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
         i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)
+        /// The face written beside the model as FaceFX, where it has one:
+        /// the actor's file, empty for none (`PrepareFace`).
+        std::string faceFile;
+        bool writeFace = true;
         ClipChoices animations;
     };
     // Export to M3: both rows live — the two games share the container and the
@@ -202,6 +229,9 @@ private:
         bool reduceKeys = false;
         f32 reducePercent = 0.1f;
         i32 reduceBones = 0; // 0 off, else the tier + 1 (Low to Ultra)
+        /// As `MdxChoices::faceFile`: the `.fxa`.
+        std::string faceFile;
+        bool writeFace = true;
         ClipChoices animations;
     };
     // Export to M3A: which `.m3` the file animates and which clips go. Its
@@ -351,6 +381,11 @@ private:
     ui::OptionsModal<FbxChoices> fbx_;
     ui::OptionsModal<M3SaveChoices> m3Save_;
     ui::OptionsModal<CommitChoices> commit_;
+    ui::OptionsModal<WemFaceChoices> wemFace_;
+    /// The face the open dialog writes; null for none.
+    std::shared_ptr<const ModelFace> face_;
+    /// The edit session whose Save last answered the face question.
+    u64 faceAskedSession_ = 0;
     std::unique_ptr<PrintDialog> print_;
     /// Why the last Save M3 wrote nothing, so the modal can stay open and say
     /// so: a Heroes material the standard form cannot represent blocks the

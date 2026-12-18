@@ -7,11 +7,13 @@
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
+#include "edit/facefx_edit.h"
 #include "edit/mesh_edits.h"
 #include "export/lod_simplify.h"
 #include "export/mdx_export.h"
 #include "export/mdx_save.h"
 #include "export/model_export_service.h"
+#include "features/face_files.h"
 #include "features/game_features.h"
 #include "io/load_task.h"
 #include "io/wem/wem_import.h"
@@ -152,6 +154,36 @@ void UnitsRow(i32& units, const char* tip) {
         ImGui::SetTooltip("%s", i18n::tr(tip));
 }
 
+/// *Write the face as …* (FACE_PLAYER_DESIGN.md §12): shown while the model
+/// has a face, @p file; @p refusal says why this export cannot carry it.
+void FaceRow(const std::string& file, bool& on, const char* refusal, const char* tip) {
+    if (file.empty())
+        return;
+    ImGui::Separator();
+    char label[256];
+    std::snprintf(label, sizeof(label), i18n::tr("dialog.export.face"), file.c_str());
+    bool shown = on && refusal == nullptr;
+    ImGui::BeginDisabled(refusal != nullptr);
+    if (ImGui::Checkbox((std::string(label) + "###writeface").c_str(), &shown))
+        on = shown;
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr(refusal ? refusal : tip));
+}
+
+/// What an export does once it wrote the model: @p face written beside it,
+/// fitted to what the file holds. Nothing without a face.
+std::function<void(const ExportOutcome&, bool)> FaceAfter(std::shared_ptr<const ModelFace> face,
+                                                         std::filesystem::path model, std::string subfolder) {
+    if (!face)
+        return {};
+    return [face = std::move(face), model = std::move(model), subfolder = std::move(subfolder)](
+               const ExportOutcome& outcome, bool cancelled) {
+        if (!cancelled && outcome.ok)
+            LogOutcome("Export face", WriteGameFace(*face, model, subfolder));
+    };
+}
+
 wem::LengthUnit UnitAt(i32 units) {
     return units >= 0 && units < static_cast<i32>(wem::kLengthUnits.size()) ? wem::kLengthUnits[static_cast<usize>(units)]
                                                                              : wem::LengthUnit::Centimetre;
@@ -256,6 +288,8 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("SaveAsTextures", o.textures, 0, 1);
         row("SaveAsTextureFormat", o.textureFormat, 0, static_cast<f64>(std::size(kSaveAsTextureFormats) - 1));
         reduceKeys(o);
+    } else if constexpr (std::is_same_v<C, WemFaceChoices>) {
+        row("WemFace", o.saveFace, 0, 1);
     } else if constexpr (std::is_same_v<C, MdxChoices>) {
         row("MdlDialect", o.dialect, 0, 1);
         row("MdxTextures", o.textures, 0, 1);
@@ -264,6 +298,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
         row("MdxParticles", o.particles, 0, 1);
         row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
+        row("MdxFace", o.writeFace, 0, 1);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
         row("M3Textures", o.textures, 0, 1);
@@ -273,6 +308,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("M3PopcornFx", o.convertCornEffects, 0, 1);
         row("M3ChildModels", o.childModels, 0, 3);
         row("M3EventObjects", o.eventObjects, 0, 2);
+        row("M3Face", o.writeFace, 0, 1);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3aChoices>) {
         row("M3aGlobalLoops", o.globalLoops, 0, 1);
@@ -325,7 +361,7 @@ void ExportDialogs::SaveAs() {
         const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
         const std::filesystem::path target = PickSaveTarget(filter);
         if (!target.empty())
-            WriteWem(target);
+            WriteWemAsking(target, true, true);
         return;
     }
     if (caps.saveM3) {
@@ -359,7 +395,7 @@ void ExportDialogs::SaveAs() {
 // was opened. It writes where the buffer came from or last went, and asks the
 // first time there is no such `.wem` — an `.mdx` holds one generation of one
 // profile, so writing the buffer back over it would be the lossy export.
-bool ExportDialogs::Save() {
+bool ExportDialogs::Save(bool ask) {
     const edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return false;
@@ -370,15 +406,58 @@ bool ExportDialogs::Save() {
         if (target.empty())
             return false;
     }
-    return WriteWem(target);
+    // The face is asked about once a model: Save then does as answered.
+    return WriteWemAsking(target, true, ask && faceAskedSession_ != session->Serial());
+}
+
+bool ExportDialogs::WriteWemAsking(const std::filesystem::path& target, bool buffer, bool ask) {
+    std::optional<ModelFace> face = ActiveModelFace(ctx_.app);
+    if (!face)
+        return WriteWemFace(target, buffer, nullptr);
+    WemFaceChoices& o = wemFace_.Values();
+    RecallRows([&](auto&& row) { KeptRows(o, row); });
+    if (!ask)
+        return WriteWemFace(target, buffer, o.saveFace ? &*face : nullptr);
+    o.label = face->label;
+    o.file = io::PathToUtf8(target.stem()) + ".wfd";
+    o.buffer = buffer;
+    face_ = std::make_shared<const ModelFace>(std::move(*face));
+    wemFace_.Open(target);
+    return false;
+}
+
+bool ExportDialogs::WriteWemFace(const std::filesystem::path& target, bool buffer, const ModelFace* face) {
+    ViewerApp& app = ctx_.app;
+    std::string actor;
+    if (face) {
+        const std::string stem = io::PathToUtf8(target.stem());
+        bool refitted = false;
+        const ExportOutcome saved = SaveFaceWfd(app, *face, target.parent_path(), stem, &refitted);
+        LogOutcome("Save face", saved);
+        if (saved.ok)
+            actor = stem + ".wfd";
+        // The buffer names it, one undo step, and so the file written from it.
+        edit::EditSession* session = app.Edit().Session();
+        if (saved.ok && buffer && session) {
+            if (refitted || tools::ToLowerAscii(face->nodePath) != tools::ToLowerAscii(actor))
+                edit::PointFaceFxAt(*session, actor, i18n::tr("dialog.wem_face.step"));
+            actor.clear();
+        }
+    }
+    if (buffer)
+        return WriteWem(target, actor);
+    app.Edit().PrepareExport();
+    const ExportOutcome outcome = app.Exports().ExportWem(target, actor);
+    LogOutcome("Export WEM", outcome);
+    return outcome.ok;
 }
 
 // Save and Save As, but not Export ▸ WEM: an export is a copy, and the next
 // Save still goes where it went before.
-bool ExportDialogs::WriteWem(const std::filesystem::path& target) {
+bool ExportDialogs::WriteWem(const std::filesystem::path& target, std::string_view faceActor) {
     ViewerApp& app = ctx_.app;
     app.Edit().PrepareExport();
-    const ExportOutcome outcome = app.Exports().ExportWem(target);
+    const ExportOutcome outcome = app.Exports().ExportWem(target, faceActor);
     LogOutcome("Save WEM", outcome);
     if (outcome.ok)
         app.Edit().MarkSaved(target);
@@ -407,8 +486,7 @@ void ExportDialogs::ExportWem() {
     const std::filesystem::path target = PickSaveTarget(filter);
     if (target.empty())
         return;
-    ctx_.app.Edit().PrepareExport();
-    LogOutcome("Export WEM", ctx_.app.Exports().ExportWem(target));
+    WriteWemAsking(target, false, true);
 }
 
 // Save As writes a Warcraft III model back in its own format. This writes a
@@ -426,7 +504,14 @@ void ExportDialogs::ExportMdx() {
     PrepareMdxChoices(mdx_.Values(), LowerExtension(target) == ".mdl");
     PreparePhysicsChoices();
     PrepareClipChoices(mdx_.Values().animations, ClipNaming::Mdx);
+    PrepareFace(mdx_.Values().faceFile, target, ".facefx");
     mdx_.Open(std::move(target));
+}
+
+void ExportDialogs::PrepareFace(std::string& file, const std::filesystem::path& target, const char* extension) {
+    std::optional<ModelFace> face = ActiveModelFace(ctx_.app);
+    face_ = face ? std::make_shared<const ModelFace>(std::move(*face)) : nullptr;
+    file = face_ ? io::PathToUtf8(target.stem()) + extension : std::string();
 }
 
 void ExportDialogs::PreparePhysicsChoices() {
@@ -749,6 +834,7 @@ void ExportDialogs::ExportM3() {
     PreparePhysicsChoices();
     PrepareM3Choices(m3_.Values());
     PrepareClipChoices(m3_.Values().animations, ClipNaming::M3);
+    PrepareFace(m3_.Values().faceFile, target, ".fxa");
     m3_.Open(std::move(target));
 }
 
@@ -1162,6 +1248,9 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     ReduceBonesRow(o.reduceBones);
     BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
     ClothDetailRow(o.cloths, o.clothDetail);
+    // A classic file has no `FAFX` to name it by.
+    FaceRow(o.faceFile, o.writeFace, o.profile == 0 && o.classic ? "dialog.export.face.classic" : nullptr,
+            "dialog.export.face.tip_mdx");
 
     // The particle rows are World of Warcraft's emitters, and Diablo III's
     // effects and StarCraft II's particle systems, which have no PRE2 of their own.
@@ -1283,6 +1372,7 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
     ReduceBonesRow(o.reduceBones);
+    FaceRow(o.faceFile, o.writeFace, nullptr, "dialog.export.face.tip_m3");
     CheckRow(o);
     // D6: a baked clip plays its source's physics, or its keys.
     if (o.baked > 0) {
@@ -1685,16 +1775,44 @@ void ExportDialogs::Build() {
 
     mdx_.Draw("dialog.mdx.title", "dialog.mdx.export", [&](MdxChoices& o) { ClipTabs(o.animations, [&] { MdxRows(o); }); },
               [&](const std::filesystem::path& target, const MdxChoices& o) {
-                  RunExport("Export MDX", "dialog.export.progress", target,
-                            exports.PrepareMdx(target, MdxOptionsOf(o, true)));
+                  MdxExportOptions options = MdxOptionsOf(o, true);
+                  // Written beside it once the model is, and named by it.
+                  std::shared_ptr<const ModelFace> face =
+                      !o.faceFile.empty() && o.writeFace && wem::IsWc3Hd(options.profile) ? face_ : nullptr;
+                  if (face)
+                      options.faceActor = options.texturePrefix + GameFaceActorName(target);
+                  RunExport("Export MDX", "dialog.export.progress", target, exports.PrepareMdx(target, options),
+                            FaceAfter(face, target, options.texturePrefix));
                   return true;
               });
 
     m3_.Draw("dialog.m3.title", "dialog.mdx.export", [&](M3Choices& o) { ClipTabs(o.animations, [&] { M3Rows(o); }); },
              [&](const std::filesystem::path& target, const M3Choices& o) {
-                 RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, M3OptionsOf(o)));
+                 std::shared_ptr<const ModelFace> face = !o.faceFile.empty() && o.writeFace ? face_ : nullptr;
+                 RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, M3OptionsOf(o)),
+                           FaceAfter(face, target, {}));
                  return true;
              });
+
+    wemFace_.Draw(
+        "dialog.wem_face.title", "app.save",
+        [](WemFaceChoices& o) {
+            char line[512];
+            std::snprintf(line, sizeof(line), i18n::tr("dialog.wem_face.prompt"), o.label.c_str());
+            ui::WrappedText(line, ImGui::GetCursorPosX() + ImGui::GetFontSize() * 28.0f);
+            std::snprintf(line, sizeof(line), i18n::tr("dialog.wem_face.save"), o.file.c_str());
+            ImGui::Checkbox((std::string(line) + "###wemface").c_str(), &o.saveFace);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", i18n::tr("dialog.wem_face.tip"));
+        },
+        [&](const std::filesystem::path& target, const WemFaceChoices& o) {
+            RememberRows([&](auto&& row) { KeptRows(o, row); });
+            if (const edit::EditSession* session = ctx_.app.Edit().Session(); session && o.buffer)
+                faceAskedSession_ = session->Serial();
+            WriteWemFace(target, o.buffer, o.saveFace ? face_.get() : nullptr);
+            face_.reset();
+            return true;
+        });
 
     m3a_.Draw("dialog.m3a.title", "dialog.mdx.export",
               [&](M3aChoices& o) { ClipTabs(o.animations, [&] { M3aRows(o); }); },

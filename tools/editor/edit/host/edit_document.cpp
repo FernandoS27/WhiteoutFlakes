@@ -13,6 +13,7 @@
 #include "edit/extents_tool.h"
 #include "edit/facefx_edit.h"
 #include "edit/host/edit_document_impl.h"
+#include "features/face_files.h"
 #include "edit/host/feed_host.h"
 #include "edit/host/fracture_host.h"
 #include "edit/host/host_shared.h"
@@ -74,15 +75,17 @@ namespace model = renderer::model;
 namespace wem = ::whiteout::models::wem;
 
 /// @p optimize told what a model's FaceFX actor binds, by the actor read
-/// through FrostFace from @p provider; without it such a model keeps every
-/// node (`OptimizeOptions::boundBones`).
+/// through FrostFace from @p provider, or a WFD from @p folder; without it
+/// such a model keeps every node (`OptimizeOptions::boundBones`).
 std::optional<wem::OptimizeOptions> WithActorBones(std::optional<wem::OptimizeOptions> optimize,
-                                                   io::IContentProvider* provider) {
+                                                   io::IContentProvider* provider,
+                                                   const std::filesystem::path& folder) {
 #if WDX_HAVE_FACE
     if (optimize && provider && !optimize->boundBones)
-        optimize->boundBones = face::BoundBonesThrough(*provider);
+        optimize->boundBones = face::BoundBonesThrough(*provider, folder);
 #else
     (void)provider;
+    (void)folder;
 #endif
     return optimize;
 }
@@ -416,7 +419,8 @@ void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
 }
 
 std::optional<wem::OptimizeOptions> EditService::ConversionOptions() const {
-    return WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, false), service_.Scene().ActiveContentProvider());
+    return WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, false), service_.Scene().ActiveContentProvider(),
+                          FaceFolderOf(documents_.ActiveState()));
 }
 
 bool EditService::EnterConverts() const {
@@ -563,8 +567,8 @@ bool EditService::Enter() {
         // game reads back, and what an export must write as they were (S3.1).
         // It is laid out to be edited, which the export writes back as the file.
         if (!wem::IsStarCraft(profile))
-            options.optimize =
-                WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, true), service_.Scene().ActiveContentProvider());
+            options.optimize = WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, true),
+                                              service_.Scene().ActiveContentProvider(), FaceFolderOf(state));
         options.m3ForEditing = true;
         // The tier the model is being read from: a Definitive model enters as
         // the Definitive profile, and keeps its art when it is saved.

@@ -866,12 +866,18 @@ const wem::Document* ModelExportService::HeldDocument() const {
     return state.interchangeDocument ? &state.interchangeDocument->document : nullptr;
 }
 
-ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath) {
+ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath, std::string_view faceActor) {
     // A held document is written as it stands: in Edit Mode the buffer IS the
     // model (EDIT_MODE_DESIGN.md §1), and a `.wem` tab's is the file. Converting
     // the actor instead would go through the `toMdx` it was drawn from: one
     // profile, and none of the names.
     if (const wem::Document* document = HeldDocument()) {
+        std::optional<wem::Document> named;
+        if (!faceActor.empty()) {
+            named = *document;
+            NameFaceFxActor(*named, faceActor, /*add=*/false);
+            document = &*named;
+        }
         ExportOutcome outcome;
         wem::Diagnostics writeReport;
         if (!io::WriteWemDocument(*document, outPath, &writeReport, &outcome.error))
@@ -901,12 +907,13 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     // A model read from the Definitive tier is written as that profile, so
     // the `.wem` opens reading the art it was saved with.
     options.artTier = service_.EffectiveArtTier();
-    const io::WemExportResult exported =
-        io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
+    io::WemExportResult exported = io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
     if (!exported.ok()) {
         outcome.error = exported.error;
         return outcome;
     }
+    if (!faceActor.empty())
+        NameFaceFxActor(*exported.document, faceActor, /*add=*/false);
     // A lossy conversion that succeeded and one that failed are different
     // states, and this is the one the user can act on — a particle emitter the
     // format does not carry, a look that did not resolve.

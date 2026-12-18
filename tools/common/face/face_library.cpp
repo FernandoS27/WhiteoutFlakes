@@ -169,6 +169,10 @@ std::string FaceRigFile::RigName() const {
     return document && document->rig ? document->rig->name : std::string();
 }
 
+bool IsWfdPath(std::string_view path) {
+    return EndsWith(path, ".wfd") || EndsWith(path, ".wfd.json");
+}
+
 std::vector<std::string> Warcraft3RigCandidates(std::string_view stored) {
     if (EndsWith(stored, ".facefx") || EndsWith(stored, ".facefx_ingame"))
         return {WithExtension(stored, ".facefx_ingame"), WithExtension(stored, ".facefx")};

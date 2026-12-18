@@ -638,8 +638,9 @@ void ViewerUI::BuildUnsavedModal() {
     const Closing kind = closing_;
     closing_ = Closing::None;
     // A cancelled picker or a failed write closes nothing: the edits are still
-    // only in the buffer, and the tabs queued after it stay too.
-    if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save())) {
+    // only in the buffer, and the tabs queued after it stay too. Closing asks
+    // nothing more: the face is saved as last answered.
+    if (answer == Answer::Cancel || (answer == Answer::Save && !exportDialogs_.Save(/*ask=*/false))) {
         closeQueue_.clear();
         if (kind == Closing::Viewer)
             updateWindow_.QuitCancelled();

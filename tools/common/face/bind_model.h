@@ -1,10 +1,10 @@
 #pragma once
 
 // ============================================================================
-// A model as Warcraft III binds a face rig's bones to it, and a rig bone's
-// rest on it: what the editor hands the face library to fit an actor
-// (face_fit.h). Plain data, with no FrostFace type, so the editor's own layer
-// builds it without linking the library.
+// A model as a game binds a face rig's bones to it, and a rig bone's rest on
+// it: what the editor hands the face library to fit a face, or carry it to
+// another model (face_fit.h). Plain data, with no FrostFace type, so the
+// editor's own layer builds it without linking the library.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -18,7 +18,7 @@
 namespace whiteout::flakes::face {
 
 /// A frame as `BPOS` stores it: a row-major 3x3, then a position. Row
-/// vectors, model axes.
+/// vectors: each row an axis's image.
 using BindFrame = std::array<f32, 12>;
 inline constexpr BindFrame kIdentityFrame{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
 inline constexpr u32 kNoNode = 0xFFFFFFFFu;
@@ -38,6 +38,10 @@ struct BindNode {
 
 struct BindModel {
     std::vector<BindNode> nodes;
+    /// The model's own axes and unit in the space its frames are given in:
+    /// what a root node hangs from. The identity but for a model of the other
+    /// game, or of another size, that a face crosses to (`ModelSpaceOf`).
+    BindFrame space = kIdentityFrame;
 
     /// The first node named @p name, as the game looks one up; or kNoNode.
     u32 Find(std::string_view name) const {
@@ -48,7 +52,43 @@ struct BindModel {
     }
 };
 
-/// A rig bone at rest: the frame its model node takes in its model parent's,
+/// Which game's frames a model's nodes are given in: Warcraft III's bind frames
+/// (`BPOS`) or StarCraft II's rests (each bone's local TRS composed). A face
+/// rig's transforms are in its game's (FrostFace's WFD_DESIGN.md §3.1).
+enum class FrameGame : u8 {
+    Warcraft3,
+    StarCraft2,
+};
+
+/// @p model, given in its own axes and unit, put in a common space: WEM's
+/// axes, a length of @p unit there being one of the model's. StarCraft II
+/// models are in their own basis, `(x, y, z) -> (-y, x, z)` in WEM's.
+inline BindModel ModelSpaceOf(BindModel model, FrameGame axes, f32 unit) {
+    const auto place = [&](BindFrame& f) {
+        for (usize row = 0; row < 4; ++row) {
+            f32* v = f.data() + row * 3;
+            const f32 x = v[0], y = v[1], z = v[2];
+            if (axes == FrameGame::StarCraft2) {
+                v[0] = -y;
+                v[1] = x;
+            } else {
+                v[0] = x;
+                v[1] = y;
+            }
+            v[2] = z;
+            for (usize c = 0; c < 3; ++c)
+                v[c] *= unit;
+        }
+    };
+    for (BindNode& node : model.nodes) {
+        place(node.bind);
+        if (node.fitted)
+            place(*node.fitted);
+    }
+    place(model.space);
+    return model;
+}
+
 /// `Bind[X] . Bind[parent]^-1`, as a bind frame.
 struct BoneRest {
     std::string bone; ///< The model node it binds to.

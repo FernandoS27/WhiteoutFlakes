@@ -31,7 +31,10 @@
 #include "export_common.h"
 #include "export_options.h"
 
+#include <whiteout/models/wem/fwd.h>
 #include <whiteout/models/wem/profile.h>
+
+#include <string_view>
 
 namespace whiteout::flakes {
 
@@ -57,6 +60,11 @@ struct MdxExportReport : ConversionReport {
 /// are "wrote the model" and "wrote the model and could not resolve nine of its
 /// textures".
 MdxExportReport ExportModelAsMdx(const MdxExportRequest& request);
+
+/// @brief Name @p path as the FaceFX actor of @p document's first model: its
+///        first FaceFX node's file, or with @p add a node added where it has
+///        none. False where nothing names it.
+bool NameFaceFxActor(::whiteout::models::wem::Document& document, std::string_view path, bool add = true);
 
 /// @brief The file extension @p profile's textures are written in — ".dds" for
 ///        Reforged and Definitive, ".blp" (BLP1) for classic. Empty for anything

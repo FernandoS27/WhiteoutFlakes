@@ -16,6 +16,9 @@
 #include <string>
 #include <vector>
 
+namespace whiteout::flakes::face {
+struct FaceRigFile;
+}
 namespace whiteout::flakes::io {
 class LoadTaskRunner;
 }
@@ -80,6 +83,8 @@ public:
     virtual bool OpenWfd(const std::filesystem::path& path) = 0;
     /// The focus actor has named bones a WFD can bind to, face rig or not.
     virtual bool CanOpenWfd() const = 0;
+    /// The rig bound to the focus actor; null for none.
+    virtual std::shared_ptr<const face::FaceRigFile> BoundRig() const = 0;
 
     /// Once a frame, before the engine's tick, with the real step.
     virtual void Tick(f32 dt) = 0;

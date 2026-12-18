@@ -1,5 +1,5 @@
-// A FaceFX node's form: the actor at its path, read through FrostFace, how it
-// fits the model, and Regenerate (node_fields.h).
+// A FaceFX node's form: the face at its path, read through FrostFace, how it
+// fits the model, and Save as WFD (node_fields.h).
 
 #include "ui/services/node_fields.h"
 
@@ -9,6 +9,7 @@
 #include "edit/edit_session.h"
 #include "edit/facefx_edit.h"
 #include "export/texture_io.h"
+#include "features/face_files.h"
 #include "imgui_palette.h"
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
@@ -104,7 +105,7 @@ void NodeInspector::Fields::FaceStatus(std::string& path) {
         std::snprintf(line, sizeof(line), T("edit.facefx.rebound_shipped"), static_cast<int>(turning));
         quiet(line);
     }
-    Regenerate(actor, path);
+    SaveAsWfd(actor, path);
     Align(actor);
     FaceSummary(actor);
 #endif
@@ -166,19 +167,23 @@ void NodeInspector::Fields::FaceChange(const face::BoneFit& bone) {
     }
 }
 
-void NodeInspector::Fields::Regenerate(NodeInspector::FaceActor& actor, std::string& path) {
-    const std::filesystem::path folder = panel_.DiskFolder();
-    const char* refusal = actor.fit.Fits() ? "edit.facefx.regenerate.fits"
-                          : folder.empty() ? "edit.facefx.regenerate.no_folder"
-                                           : nullptr;
-    const std::filesystem::path& model = panel_.ctx_.app.Documents().ActiveState().modelPath;
-    const std::string stored =
-        edit::RegeneratedActorPath(io::PathToUtf8(model.stem()), path, [&](const std::string& name) {
+void NodeInspector::Fields::SaveAsWfd(NodeInspector::FaceActor& actor, std::string& path) {
+    const DocumentState& state = panel_.ctx_.app.Documents().ActiveState();
+    const std::filesystem::path folder = FaceFolderOf(state);
+    // The model's own WFD that fits it is saved already.
+    const char* refusal = face::IsWfdPath(path) && actor.own && actor.fit.Fits() ? "edit.facefx.regenerate.fits"
+                          : folder.empty()                                      ? "edit.facefx.regenerate.no_folder"
+                                                                                : nullptr;
+    const std::string stored = edit::RegeneratedActorPath(
+        FaceStemOf(state), path,
+        [&](const std::string& name) {
             std::error_code ec;
             return !folder.empty() && std::filesystem::exists(folder / io::FsPathFromUtf8(name), ec);
-        });
+        },
+        ".wfd");
+    bool save = false;
     ImGui::BeginDisabled(refusal != nullptr);
-    const bool pressed = ImGui::Button(T("edit.facefx.regenerate"));
+    save = ImGui::Button(T("edit.facefx.regenerate"));
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) {
         char tip[768];
@@ -188,41 +193,54 @@ void NodeInspector::Fields::Regenerate(NodeInspector::FaceActor& actor, std::str
             std::snprintf(tip, sizeof(tip), T("edit.facefx.regenerate.tip"), stored.c_str());
         ImGui::SetTooltip("%s", tip);
     }
-    if (pressed && !refusal) {
+
+    // A game's actor just picked: whether to keep it or save it as this model's.
+    const std::string ask = std::string(T("edit.facefx.ask.title")) + "###facefx_ask_wfd";
+    if (panel_.faceAskWfd_) {
+        panel_.faceAskWfd_ = false;
+        if (!refusal && !face::IsWfdPath(path))
+            ImGui::OpenPopup(ask.c_str());
+    }
+    if (ImGui::BeginPopupModal(ask.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        char prompt[768];
+        i18n::Format(prompt, sizeof(prompt), "edit.facefx.ask.prompt", path.c_str(), stored.c_str());
+        ui::WrappedText(prompt, ImGui::GetCursorPosX() + ImGui::GetFontSize() * 28.0f);
+        if (ImGui::Button(T("edit.facefx.ask.save"))) {
+            save = refusal == nullptr;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("edit.facefx.ask.keep")) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    if (save && !refusal) {
         char line[512];
         const edit::FaceFxFitModels models = edit::FaceFxFitModelsOf(session_, path);
         std::string why;
-        const std::optional<face::Refitted> made =
-            face::RefitActor(*actor.rig, models.before, models.after, actor.own, &why);
+        const std::optional<face::WrittenFace> made = face::WriteFace(
+            *actor.rig, models.before, models.after, actor.own, face::FaceTarget::Wfd, "face", &why);
         if (!made) {
             std::snprintf(line, sizeof(line), T("edit.facefx.refused"), why.c_str());
             actor.notice = line;
             actor.noticeFailed = true;
-        } else if (!WriteFileCreatingDirs(folder / io::FsPathFromUtf8(stored), made->bytes)) {
+        } else if (!WriteFileCreatingDirs(folder / io::FsPathFromUtf8(stored), made->files.front().bytes)) {
             std::snprintf(line, sizeof(line), T("edit.facefx.regenerate.failed"), stored.c_str());
             actor.notice = line;
             actor.noticeFailed = true;
         } else {
-            // The new file fits the model as it stands; the old one keeps
-            // the rig it fitted, for an undo back to it.
-            edit::NoteFaceFxRig(session_, stored);
             i18n::Format(line, sizeof(line), "edit.facefx.regenerated", stored.c_str(),
                          static_cast<int>(made->fit.Missing()),
                          static_cast<int>(made->fit.Renamed()),
                          static_cast<int>(made->fit.Reparented()));
             std::string notice = line;
-            // The repoint and the frames the new file fits at, one step:
-            // an undo is the old actor at the frames it fitted.
-            session_.BeginGroup(T("edit.facefx.regenerate"));
-            Discrete("##regenerated", path, [&](std::string& v) {
-                v = stored;
-                return v != path;
-            });
-            session_.Commit(edit::ResetFaceFxFit(tree_));
-            session_.EndGroup();
+            // The repoint and the frames the new file fits at, one step: an
+            // undo is the old face at the frames it fitted.
+            edit::PointFaceFxAt(session_, stored, T("edit.facefx.regenerate"));
             ++panel_.faceActorSerial_;
             // Read again, and the notice kept across the re-read.
-            NodeInspector::FaceActor& again = panel_.ReadFaceActor(session_, path);
+            NodeInspector::FaceActor& again = panel_.ReadFaceActor(session_, stored);
             again.notice = std::move(notice);
             again.noticeFailed = false;
             return;
@@ -292,14 +310,18 @@ NodeInspector::FaceActor& NodeInspector::ReadFaceActor(edit::EditSession& sessio
         actor.path = path;
         actor.provider = provider;
         actor.serial = faceActorSerial_;
-        if (doc && doc->provider) {
+        // A WFD is read beside the model, a game's actor through its storage.
+        if (face::IsWfdPath(path)) {
+            if (const std::filesystem::path folder = FaceFolderOf(ctx_.app.Documents().ActiveState()); !folder.empty())
+                actor.rig = face::ReadWfdRig(folder / io::FsPathFromUtf8(path), &actor.error);
+        } else if (doc && doc->provider) {
             const std::vector<std::string> candidates = face::Warcraft3RigCandidates(path);
             actor.rig = face::ReadRig(*doc->provider, face::FaceGame::Warcraft3, candidates, &actor.error);
-            if (actor.rig) {
-                actor.opened = actor.rig->path;
-                actor.summary = face::Summarize(*actor.rig);
-                actor.rests = face::RestsOf(*actor.rig);
-            }
+        }
+        if (actor.rig) {
+            actor.opened = actor.rig->path;
+            actor.summary = face::Summarize(*actor.rig);
+            actor.rests = face::RestsOf(*actor.rig);
         }
     }
     if (actor.rig && (actor.fitSession != session.Serial() || actor.fitGeneration != session.Generation() ||

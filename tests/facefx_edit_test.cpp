@@ -1,7 +1,7 @@
 // A model's FaceFX actor in Edit Mode (FACEFX_WRITER_DESIGN.md §8): the model
 // as the game binds the actor's bones, the frames it was fitted at, Align to
-// Actor, and with FrostFace the fit, Regenerate and the bones the optimize
-// pass keeps.
+// Actor, and with FrostFace the fit, the face saved as WFD or a game's files
+// (across the games too) and the bones the optimize pass keeps.
 //
 // The fit's oracle is the game's own chain, `skin[X] = Bind[X]^-1 . L .
 // Bind[parent]`: an actor carried over to an edited model must move each bone
@@ -25,6 +25,7 @@
 
 #include <frostface/wfd/convert.h>
 #include <frostface/wfd/document.h>
+#include <frostface/wfd/parser.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/validate.h>
 #endif
@@ -262,23 +263,11 @@ Matrix44f TurnAt(const Quaternion& turn, const Vector3f& at) {
     return Matrix44f::translation(at * -1.0f) * wem::ToMatrix(t) * Matrix44f::translation(at);
 }
 
-/// What the form commits for Regenerate: the node repointed at @p path, and
-/// the fit set at the frames, one step.
+/// What the form and Save commit for a face saved: the node repointed at
+/// @p path, and the fit set at the frames, one step.
 void Repoint(edit::EditSession& session, const std::string& path) {
-    wem::NodeTree& tree = *session.Nodes();
-    u32 node = wem::kInvalidNode;
-    for (u32 n = 0; n < tree.size(); ++n)
-        if (tree.nodes[n].kind == wem::NodeKind::Wc3FaceFx)
-            node = n;
-    REQUIRE(node != wem::kInvalidNode);
-    edit::NodeProps props = edit::CaptureNodeProps(tree, node);
-    std::get<wem::Wc3FaceFxPayload>(props.payload).actor.path = path;
-    session.BeginGroup("Regenerate");
-    REQUIRE(session.Commit(edit::SetNodeProps(tree, node, std::move(props))));
-    // Nothing to commit when no frame moved since the fit: the form ignores it.
-    session.Commit(edit::ResetFaceFxFit(tree));
-    session.EndGroup();
-    edit::NoteFaceFxRig(session, path);
+    REQUIRE(edit::PointFaceFxAt(session, path, "Save as WFD"));
+    CHECK(wem::FaceFxActorPath(session.Document().models[session.ModelIndex()]) == path);
 }
 
 } // namespace
@@ -309,6 +298,19 @@ TEST_CASE("a regenerated actor is named after its model and never over a file it
     CHECK(edit::StoredFaceFxPath("ArcLancer.FaceFX_InGame") == "ArcLancer.facefx");
     CHECK(edit::StoredFaceFxPath("ArcLancer.FACEFX") == "ArcLancer.facefx");
     CHECK(edit::StoredFaceFxPath("actor.bin") == "actor.bin");
+}
+
+TEST_CASE("a WFD beside the model is its own, saved under the model's name", "[facefx]") {
+    CHECK(edit::IsOwnFaceFxActor("Arthas", "Arthas.wfd"));
+    CHECK(edit::IsOwnFaceFxActor("Arthas", "anything.WFD"));
+    CHECK(edit::IsOwnFaceFxActor("Arthas", "face.wfd.json"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "Faces/Arthas.wfd"));
+    CHECK_FALSE(edit::IsOwnFaceFxActor("Arthas", "Arthas.json"));
+    const std::set<std::string> files = {"arthas.wfd"};
+    const auto taken = [&](const std::string& name) { return files.count(Lower(name)) != 0; };
+    CHECK(edit::RegeneratedActorPath("Arthas", "Units/Human/Arthas/Arthas.facefx", taken, ".wfd") == "Arthas_2.wfd");
+    CHECK(edit::RegeneratedActorPath("Arthas", "arthas.WFD", taken, ".wfd") == "Arthas.wfd");
+    CHECK(edit::StoredFaceFxPath("Faces/Arthas.wfd") == "Faces/Arthas.wfd");
 }
 
 TEST_CASE("the model is what the game binds an actor's bones to", "[facefx]") {
@@ -376,7 +378,7 @@ TEST_CASE("the frames an actor was fitted at follow a re-bind of the mesh, not o
     }
 }
 
-TEST_CASE("Regenerate sets the fit at the frames, in the step that repoints the actor", "[facefx]") {
+TEST_CASE("a saved face sets the fit at the frames, in the step that repoints the node", "[facefx]") {
     std::mt19937 random(43);
     edit::EditSession session = EnteredSpeaker(random);
     wem::NodeTree& tree = *session.Nodes();
@@ -1231,6 +1233,78 @@ TEST_CASE("FrostFace reads every actor the game ships, and its models hold every
         std::cout << "  " << line << "\n";
     CHECK(refused.empty());
     CHECK(read > 0);
+}
+
+TEST_CASE("a face is written as WFD or as a game's files, named after the model", "[facefx]") {
+    std::mt19937 shapes(61);
+    const auto actor = ReadActor("speaker.facefx", MakeActor({"bone_head", "jaw"}, shapes));
+    const face::BindModel model = MakeModel({{"bone_head", face::kNoNode, face::kIdentityFrame, {}, 0},
+                                             {"jaw", 0, face::kIdentityFrame, {}, 1}});
+    std::string error;
+    const std::optional<face::WrittenFace> own =
+        face::WriteFace(*actor, model, model, true, face::FaceTarget::Wfd, "Footman", &error);
+    INFO(error);
+    REQUIRE(own);
+    REQUIRE(own->files.size() == 1);
+    CHECK(own->files[0].name == "Footman.wfd");
+    CHECK(own->fit.Fits());
+    wfd::Parser parser;
+    const std::optional<wfd::Document> read = parser.parse(own->files[0].bytes);
+    REQUIRE(read);
+    REQUIRE(read->rig);
+    CHECK(read->generator == "WhiteoutFlakes");
+    CHECK(read->rig->bones.size() == 2);
+
+    // The game's: the actor first, under the name the model gives it.
+    const std::optional<face::WrittenFace> wc3 =
+        face::WriteFace(*actor, model, model, true, face::FaceTarget::Warcraft3, "Footman", &error);
+    REQUIRE(wc3);
+    REQUIRE_FALSE(wc3->files.empty());
+    CHECK(wc3->files[0].name == "Footman.facefx");
+    CHECK(ReadActor("Footman.facefx", wc3->files[0].bytes)->document->rig->bones.size() == 2);
+    const std::optional<face::WrittenFace> sc2 =
+        face::WriteFace(*actor, model, model, true, face::FaceTarget::StarCraft2, "Footman", &error);
+    REQUIRE(sc2);
+    REQUIRE_FALSE(sc2->files.empty());
+    CHECK(sc2->files[0].name == "Footman.fxa");
+}
+
+TEST_CASE("a face crosses to the other game through the model's axes and unit", "[facefx]") {
+    std::mt19937 shapes(67);
+    const auto actor = ReadActor("speaker.facefx", MakeActor({"bone_head"}, shapes));
+    const face::BindModel before = MakeModel({{"bone_head", face::kNoNode, face::kIdentityFrame, {}, 0}});
+    // The same node as StarCraft II states it: a hundredth the size, its axes
+    // turned a quarter about Z. Placed in the other game's space, where it was.
+    const face::BindFrame native{0, -0.01f, 0, 0.01f, 0, 0, 0, 0, 0.01f, 0, 0, 0};
+    const face::BindModel after = face::ModelSpaceOf(MakeModel({{"bone_head", face::kNoNode, native, {}, 0}}),
+                                                     face::FrameGame::StarCraft2, 100.0f);
+    CHECK(FrameGap(BindOf(after, "bone_head"), face::kIdentityFrame) < 1e-5);
+
+    std::string error;
+    const std::optional<face::WrittenFace> written =
+        face::WriteFace(*actor, before, after, true, face::FaceTarget::Wfd, "speaker", &error);
+    INFO(error);
+    REQUIRE(written);
+    wfd::Parser parser;
+    const std::optional<wfd::Document> read = parser.parse(written->files[0].bytes);
+    REQUIRE(read);
+    REQUIRE(read->rig);
+    // A root hangs from the model's space: its rest is in StarCraft II's
+    // terms now, a hundredth the size with its axes turned back.
+    const wfd::Transform& was = actor->document->rig->bones[0].rest;
+    const wfd::Transform& is = read->rig->bones[0].rest;
+    INFO(was.position.x << " " << was.position.y << " " << was.position.z << " -> " << is.position.x << " "
+                        << is.position.y << " " << is.position.z);
+    CHECK(std::abs(is.position.x - was.position.y / 100.0f) < 1e-4f);
+    CHECK(std::abs(is.position.y + was.position.x / 100.0f) < 1e-4f);
+    CHECK(std::abs(is.position.z - was.position.z / 100.0f) < 1e-4f);
+
+    // Within a game, nothing crosses: the same model in its own frames.
+    const face::BindModel same = face::ModelSpaceOf(before, face::FrameGame::Warcraft3, 1.0f);
+    const std::optional<face::WrittenFace> kept =
+        face::WriteFace(*actor, before, same, true, face::FaceTarget::Wfd, "speaker", &error);
+    REQUIRE(kept);
+    CHECK(kept->fit.Fits());
 }
 
 #endif // WDX_HAVE_FACE

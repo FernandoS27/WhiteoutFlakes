@@ -341,10 +341,11 @@ public:
     /// One bone the fit changes, as a row: what the model did to it.
     void FaceChange(const face::BoneFit& bone);
 
-    /// Fit the actor at @p path to the model as it stands, write it beside the
-    /// model and name it here: one undo step for the name. The game's own file
-    /// is never written over (`edit::RegeneratedActorPath`).
-    void Regenerate(NodeInspector::FaceActor& actor, std::string& path);
+    /// Fit the face at @p path to the model as it stands, save it beside the
+    /// model as WFD and name it here: one undo step for the name. Asked by
+    /// itself once a game's actor is picked. The game's own file is never
+    /// written over (`edit::RegeneratedActorPath`).
+    void SaveAsWfd(NodeInspector::FaceActor& actor, std::string& path);
 
     /// What the actor file holds, as FrostFace reads it into WFD: its name, the
     /// file that opened, its bones, controls and poses, lines and maps.

@@ -10,6 +10,10 @@
 // The model's own actor keeps its face where it is on the model, so a frame
 // that moved since it was fitted is carried; a shipped actor is left as it
 // is, and its face turns with the bone (the user's Q3).
+//
+// The same carry writes a face as WFD beside a model, or as a game's files
+// beside an exported one: into the other game's model too, whose bones and
+// axes the map crosses with (FACE_PLAYER_DESIGN.md §12).
 // ============================================================================
 
 #include "face/bind_model.h"
@@ -82,6 +86,39 @@ struct Refitted {
 std::optional<Refitted> RefitActor(const FaceRigFile& rig, const BindModel& before, const BindModel& after, bool own,
                                    std::string* error);
 
+/// Which game's frames @p rig's transforms are in: a WFD's by its playback.
+FrameGame FramesOf(const FaceRigFile& rig);
+
+/// What a face is written as.
+enum class FaceTarget : u8 {
+    Wfd,       ///< One `.wfd` document: the rig and its lines.
+    Warcraft3, ///< The actor, `.facefx`, and a `.animset` per group of lines.
+    StarCraft2, ///< The actor, `.fxa`, which holds its lines.
+};
+
+/// One file of a written face, named for the folder it goes in.
+struct FaceFile {
+    std::string name;
+    std::vector<u8> bytes;
+};
+
+struct WrittenFace {
+    std::vector<FaceFile> files; ///< The actor or document first.
+    RigFit fit;
+    /// What FrostFace could not keep, or keeps playing otherwise, in its
+    /// words, one line each.
+    std::vector<std::string> notes;
+};
+
+/// @p rig, made for @p before, carried to @p after and written as @p target,
+/// its files named after @p stem: `<stem>.wfd`, `<stem>.facefx` and
+/// `<stem>_<group>.animset`, or `<stem>.fxa`. The two models are in one space
+/// (`ModelSpaceOf`), with @p before's unit. @p own as `PlanFit`'s; a face
+/// that crosses to the other game's frames is always carried. Nothing, with
+/// @p error, when FrostFace refuses it.
+std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& before, const BindModel& after,
+                                     bool own, FaceTarget target, std::string_view stem, std::string* error);
+
 /// Each rig bone at rest, by the node it binds to.
 std::vector<BoneRest> RestsOf(const FaceRigFile& rig);
 
@@ -102,13 +139,14 @@ RigSummary Summarize(const FaceRigFile& rig);
 std::optional<std::vector<std::string>> ActorBones(std::span<const u8> bytes, std::string_view path);
 
 /// The same for the actor a Warcraft III model stores as @p storedPath, read
-/// through @p provider as the game opens it.
+/// through @p provider as the game opens it; a WFD it names, from @p folder.
 std::optional<std::vector<std::string>> Warcraft3ActorBones(io::IContentProvider& provider,
-                                                            std::string_view storedPath);
+                                                            std::string_view storedPath,
+                                                            const std::filesystem::path& folder = {});
 
 /// `wem::OptimizeOptions::boundBones` answered by the model's actor, read
-/// through @p provider, which must outlive the pass.
+/// through @p provider, which must outlive the pass, or from @p folder.
 std::function<std::optional<std::vector<std::string>>(const models::wem::Document&, u32)>
-BoundBonesThrough(io::IContentProvider& provider);
+BoundBonesThrough(io::IContentProvider& provider, std::filesystem::path folder = {});
 
 } // namespace whiteout::flakes::face

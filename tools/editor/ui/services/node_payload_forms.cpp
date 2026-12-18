@@ -25,6 +25,7 @@
 #include "edit/node_create.h"
 #include "edit/sc2_effect_fields.h"
 #include "export/texture_io.h"
+#include "features/face_files.h"
 #include "imgui_palette.h"
 #include "ui/file_dialogs.h"
 #include "ui/force_channels.h"
@@ -815,7 +816,7 @@ void NodeInspector::Fields::SplineEnd() {
 
 void NodeInspector::Fields::Browsed(const char* key, std::string& path, NodeInspector::Browse kind) {
     Text(key, path);
-    const char* refusal = panel_.DiskFolder().empty() ? "tex.pick.no_folder" : nullptr;
+    const char* refusal = panel_.FolderFor(kind).empty() ? "tex.pick.no_folder" : nullptr;
     ImGui::BeginDisabled(refusal != nullptr);
     if (ImGui::SmallButton(T("edit.field.effect.disk")))
         panel_.PickFromDisk(node_, kind);
@@ -831,6 +832,8 @@ void NodeInspector::Fields::Browsed(const char* key, std::string& path, NodeInsp
             v = panel_.picked_;
             return true;
         });
+        if (kind == NodeInspector::Browse::FaceFx)
+            panel_.faceAskWfd_ = true;
     }
     if (panel_.pickNotice_ && panel_.pickNode_ == node_)
         ui::WrappedText(T(panel_.pickNotice_));
@@ -932,8 +935,13 @@ std::filesystem::path NodeInspector::DiskFolder() const {
     return model.parent_path();
 }
 
+std::filesystem::path NodeInspector::FolderFor(Browse kind) const {
+    // A face beside the model is found where Edit Mode saved it.
+    return kind == Browse::FaceFx ? FaceFolderOf(ctx_.app.Documents().ActiveState()) : DiskFolder();
+}
+
 void NodeInspector::PickFromDisk(u32 node, Browse kind) {
-    const std::filesystem::path folder = DiskFolder();
+    const std::filesystem::path folder = FolderFor(kind);
     if (folder.empty())
         return;
     pickNode_ = node;

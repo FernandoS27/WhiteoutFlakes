@@ -67,6 +67,10 @@ struct FaceRigFile {
     std::string RigName() const;
 };
 
+/// Whether @p path names a WFD document, `.wfd` or `.wfd.json`, case ignored.
+/// A model names one beside it, which only this program reads.
+bool IsWfdPath(std::string_view path);
+
 /// The files the game may open for a Warcraft III model's stored actor path,
 /// in the order it tries them.
 std::vector<std::string> Warcraft3RigCandidates(std::string_view stored);

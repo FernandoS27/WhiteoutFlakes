@@ -69,7 +69,7 @@ std::optional<std::filesystem::path> PickModelFile(const std::filesystem::path& 
 }
 
 std::optional<std::filesystem::path> PickFaceFxFile(const std::filesystem::path& folder) {
-    const nfdu8filteritem_t filters[] = {{"FaceFX actors", "facefx,facefx_ingame"}};
+    const nfdu8filteritem_t filters[] = {{"Faces", "facefx,facefx_ingame,wfd,json"}};
     const std::string start = io::PathToUtf8(folder);
     NFD::UniquePathU8 outPath;
     if (NFD::OpenDialog(outPath, filters, 1, start.empty() ? nullptr : start.c_str()) != NFD_OKAY)

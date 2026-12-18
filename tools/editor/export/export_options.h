@@ -139,6 +139,10 @@ struct MdxExportOptions {
     /// Such an actor is only ever drawn turned to face the camera, so its
     /// silhouette fade can be baked (`BakeD3FacingRim`). Not a setting.
     bool childFacesCamera = false;
+    /// The FaceFX actor the written model names over its own: the face written
+    /// beside it (FACE_PLAYER_DESIGN.md §12). Empty keeps the model's. Not a
+    /// setting.
+    std::string faceActor;
 
     template <class V>
     void reflect(V& v) {

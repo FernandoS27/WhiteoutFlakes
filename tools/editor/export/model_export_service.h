@@ -244,7 +244,9 @@ public:
     ::whiteout::models::wem::LodExport SourceLodExport() const;
 
     /// A held document as it stands; otherwise the model on screen, converted.
-    ExportOutcome ExportWem(const std::filesystem::path& outPath);
+    /// A non-empty @p faceActor is the FaceFX actor a FaceFX node of the file
+    /// names (`NameFaceFxActor`): a face saved beside it.
+    ExportOutcome ExportWem(const std::filesystem::path& outPath, std::string_view faceActor = {});
     ExportOutcome ExportMdx(const std::filesystem::path& outPath, const MdxExportOptions& options);
     ExportOutcome ExportM3(const std::filesystem::path& outPath, const M3ExportOptions& options);
     /// `ExportM3` run up to its write, nothing written: the rules of the game's

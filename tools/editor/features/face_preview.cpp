@@ -6,6 +6,7 @@
 #include "documents/playback_controller.h"
 #include "face/face_actor.h"
 #include "face/face_library.h"
+#include "features/face_files.h"
 #include "features/sc2_animation_files.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
@@ -296,6 +297,10 @@ public:
         return actor && actor->render.skeleton && !actor->render.skeleton->nodeNames.empty();
     }
 
+    std::shared_ptr<const face::FaceRigFile> BoundRig() const override {
+        return rig_;
+    }
+
     void Tick(f32 dt) override {
         Document* doc = documents_.Active();
         model::Actor* actor = doc ? playback_.FocusActor() : nullptr;
@@ -390,24 +395,33 @@ private:
             rig = wfd_;
         } else {
             game_ = GameOf(doc.state.modelPath);
-            io::IContentProvider* provider = Provider();
-            if (!game_ || !provider)
-                return;
+            const std::string named = actor.render.skeleton ? actor.render.skeleton->faceRig : std::string();
+            // A `.wem` of Warcraft III's names its actor as an `.mdx` does.
+            if (!game_ && !named.empty())
+                game_ = FaceGame::Warcraft3;
             std::string why;
-            if (*game_ == FaceGame::Warcraft3) {
-                const std::string named = actor.render.skeleton ? actor.render.skeleton->faceRig : std::string();
-                if (named.empty())
+            // A WFD the model names, or one beside it under its name, which
+            // wins over a catalog's face: this program's own, saved for it.
+            if (face::IsWfdPath(named) || named.empty())
+                rig = BesideWfd(doc, named, &why);
+            io::IContentProvider* provider = Provider();
+            if (!rig && why.empty()) {
+                if (!game_ || !provider)
                     return;
-                const auto candidates = face::Warcraft3RigCandidates(named);
-                rig = face::ReadRig(*provider, FaceGame::Warcraft3, candidates, &why);
-                if (!rig && why.empty())
-                    why = named + ": not found";
-            } else {
-                bool waiting = false;
-                rig = ReadSc2Rig(doc, *provider, &why, &waiting);
-                if (waiting) {
-                    status_.stage = Stage::Indexing;
-                    return;
+                if (*game_ == FaceGame::Warcraft3) {
+                    if (named.empty())
+                        return;
+                    const auto candidates = face::Warcraft3RigCandidates(named);
+                    rig = face::ReadRig(*provider, FaceGame::Warcraft3, candidates, &why);
+                    if (!rig && why.empty())
+                        why = named + ": not found";
+                } else {
+                    bool waiting = false;
+                    rig = ReadSc2Rig(doc, *provider, &why, &waiting);
+                    if (waiting) {
+                        status_.stage = Stage::Indexing;
+                        return;
+                    }
                 }
             }
             if (!rig) {
@@ -432,6 +446,34 @@ private:
         if (rig_->game != FaceGame::Wfd)
             EnsureIndex(rig_->game);
         FillLines();
+    }
+
+    /// The WFD @p named beside the model, or with none the model's own name's
+    /// `.wfd` or `.wfd.json` there. Null with @p why empty for none.
+    std::shared_ptr<const face::FaceRigFile> BesideWfd(const Document& doc, const std::string& named,
+                                                       std::string* why) {
+        const std::filesystem::path folder = FaceFolderOf(doc.state);
+        std::vector<std::filesystem::path> tries;
+        if (!named.empty()) {
+            tries.push_back(folder / io::FsPathFromUtf8(named));
+        } else if (!folder.empty()) {
+            const std::string stem = FaceStemOf(doc.state);
+            tries = {folder / io::FsPathFromUtf8(stem + ".wfd"), folder / io::FsPathFromUtf8(stem + ".wfd.json")};
+        }
+        for (const std::filesystem::path& path : tries) {
+            std::error_code ec;
+            if (folder.empty() || !std::filesystem::is_regular_file(path, ec))
+                continue;
+            std::shared_ptr<const face::FaceRigFile> rig = face::ReadWfdRig(path, why);
+            if (rig)
+                wfdFolder_ = path.parent_path();
+            else
+                *why = io::PathToUtf8(path.filename()) + ": " + *why;
+            return rig;
+        }
+        if (!named.empty())
+            *why = named + ": not found";
+        return nullptr;
     }
 
     /// StarCraft II: the catalog's `FacialController` in the model's own mod,

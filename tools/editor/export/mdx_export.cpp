@@ -455,6 +455,32 @@ M2CornForeign ResolveCornForeign(const wem::M2ParticleEmitterPayload& emitter, c
 
 } // namespace
 
+bool NameFaceFxActor(wem::Document& document, std::string_view path, bool add) {
+    if (document.models.empty())
+        return false;
+    wem::NodeTree& tree = document.models.front().nodes;
+    for (wem::Node& node : tree.nodes) {
+        auto* face = std::get_if<wem::Wc3FaceFxPayload>(&node.payload);
+        if (face && node.kind == wem::NodeKind::Wc3FaceFx && !node.removed) {
+            face->actor.path = std::string(path);
+            return true;
+        }
+    }
+    if (!add)
+        return false;
+    // A parentless node, as `FAFX` reads into one; the file keeps no place.
+    wem::Node node;
+    const usize slash = path.find_last_of("/\\");
+    const std::string_view leaf = slash == std::string_view::npos ? path : path.substr(slash + 1);
+    node.name = std::string(leaf.substr(0, leaf.find('.')));
+    node.kind = wem::NodeKind::Wc3FaceFx;
+    node.resetPayloadForKind();
+    std::get<wem::Wc3FaceFxPayload>(node.payload).actor.path = std::string(path);
+    node.poses.push_back(node.local);
+    tree.add(std::move(node));
+    return true;
+}
+
 const char* Wc3TextureExtension(wem::ProfileId profile) {
     if (wem::IsWc3Hd(profile))
         return ".dds";
@@ -495,6 +521,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (!exported)
         return report;
     wem::Document& document = *exported;
+    if (!options.faceActor.empty())
+        NameFaceFxActor(document, options.faceActor);
     const io::ExportProgress& progress = io::ProgressOr(subject.progress);
     const auto cancelled = [&] {
         if (!progress.Cancelled())

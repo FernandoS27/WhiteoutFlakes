@@ -32,11 +32,9 @@ bool EndsWithNoCase(std::string_view text, std::string_view tail) {
     return text.size() >= tail.size() && ActorKey(text.substr(text.size() - tail.size())) == tail;
 }
 
-} // namespace
-
-face::BindModel FaceFxRigOf(const EditSession& session) {
+/// `FaceFxRigOf` over @p tree, the nodes @p written says the file holds.
+face::BindModel RigOf(const wem::NodeTree* tree, const std::function<bool(u32)>& written) {
     face::BindModel rig;
-    const wem::NodeTree* tree = session.Nodes();
     if (!tree)
         return rig;
     const u32 entry = tree->bindFrameEntry();
@@ -47,8 +45,7 @@ face::BindModel FaceFxRigOf(const EditSession& session) {
     std::vector<u32> index(tree->size(), face::kNoNode);
     for (u32 n = 0; n < tree->size(); ++n) {
         const wem::Node& node = tree->nodes[n];
-        if (session.PresenceOf(n) == wem::NodePresence::Absent || node.kind == wem::NodeKind::Camera ||
-            node.kind == wem::NodeKind::Wc3FaceFx)
+        if (!written(n) || node.kind == wem::NodeKind::Camera || node.kind == wem::NodeKind::Wc3FaceFx)
             continue;
         face::BindNode out;
         out.name = node.name;
@@ -85,6 +82,17 @@ face::BindModel FaceFxRigOf(const EditSession& session) {
         rig.nodes.push_back(std::move(out));
     }
     return rig;
+}
+
+} // namespace
+
+face::BindModel FaceFxRigOf(const EditSession& session) {
+    return RigOf(session.Nodes(),
+                 [&](u32 n) { return session.PresenceOf(n) != wem::NodePresence::Absent; });
+}
+
+face::BindModel FaceFxRigOf(const wem::NodeTree& tree) {
+    return RigOf(&tree, [&](u32 n) { return !tree.nodes[n].removed; });
 }
 
 void NoteFaceFxRig(EditSession& session) {
@@ -155,11 +163,21 @@ NodeRestEdit ResetFaceFxFit(wem::NodeTree& tree) {
 bool IsOwnFaceFxActor(std::string_view modelStem, std::string_view actorPath) {
     const std::string path = ActorKey(actorPath);
     const std::string stem = ActorKey(modelStem.empty() ? std::string_view("actor") : modelStem);
-    // Beside the model: no folder, which every game path has.
-    if (path.find('/') != std::string::npos || path.size() < stem.size() + 7 ||
-        path.compare(path.size() - 7, 7, ".facefx") != 0 || path.compare(0, stem.size(), stem) != 0)
+    std::string_view ext;
+    for (const std::string_view own : {std::string_view(".facefx"), std::string_view(".wfd.json"),
+                                       std::string_view(".wfd")})
+        if (ext.empty() && EndsWithNoCase(path, own))
+            ext = own;
+    // Beside the model: no folder, which every game path has. A WFD there was
+    // written for this model, whatever it is named.
+    if (path.find('/') != std::string::npos || ext.empty())
         return false;
-    const std::string_view tail = std::string_view(path).substr(stem.size(), path.size() - 7 - stem.size());
+    if (ext != ".facefx")
+        return true;
+    if (path.size() < stem.size() + ext.size() || path.compare(0, stem.size(), stem) != 0)
+        return false;
+    const std::string_view tail =
+        std::string_view(path).substr(stem.size(), path.size() - ext.size() - stem.size());
     if (tail.empty())
         return true;
     if (tail.size() < 2 || tail[0] != '_')
@@ -246,15 +264,37 @@ NodeRestEdit AlignToFaceFxActor(EditSession& session, std::span<const face::Bone
 }
 
 std::string RegeneratedActorPath(std::string_view modelStem, std::string_view current,
-                                 const std::function<bool(const std::string&)>& taken) {
+                                 const std::function<bool(const std::string&)>& taken, std::string_view extension) {
     const std::string stem = modelStem.empty() ? std::string("actor") : std::string(modelStem);
+    const std::string ext(extension);
     std::string candidate;
     for (u32 n = 1; n <= 999; ++n) {
-        candidate = n == 1 ? stem + ".facefx" : stem + "_" + std::to_string(n) + ".facefx";
+        candidate = n == 1 ? stem + ext : stem + "_" + std::to_string(n) + ext;
         if (ActorKey(candidate) == ActorKey(current) || !taken(candidate))
             break;
     }
     return candidate;
+}
+
+bool PointFaceFxAt(EditSession& session, std::string_view path, std::string label) {
+    wem::NodeTree* tree = session.Nodes();
+    if (!tree)
+        return false;
+    for (u32 n = 0; n < tree->size(); ++n) {
+        if (tree->nodes[n].kind != wem::NodeKind::Wc3FaceFx || tree->nodes[n].removed)
+            continue;
+        // The new file fits the model as it stands; the old one keeps the rig
+        // it fitted, for an undo back to it.
+        NoteFaceFxRig(session, path);
+        session.BeginGroup(std::move(label));
+        NodeProps before = CaptureNodeProps(*tree, n);
+        std::get<wem::Wc3FaceFxPayload>(tree->nodes[n].payload).actor.path = std::string(path);
+        session.Commit(MakePropsEdit(*tree, n, std::move(before)));
+        session.Commit(ResetFaceFxFit(*tree));
+        session.EndGroup();
+        return true;
+    }
+    return false;
 }
 
 std::string StoredFaceFxPath(std::string_view picked) {

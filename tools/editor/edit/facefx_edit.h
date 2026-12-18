@@ -40,6 +40,8 @@ class EditSession;
 /// without one), and at the frame its own actor was fitted at where the tree
 /// remembers one.
 face::BindModel FaceFxRigOf(const EditSession& session);
+/// The same for a document's @p tree outside Edit Mode: every node not removed.
+face::BindModel FaceFxRigOf(const wem::NodeTree& tree);
 
 /// Gives @p tree the FaceFX fit row, every node's value its bind frame: what
 /// entering Edit Mode says of the actor the model has.
@@ -51,7 +53,8 @@ NodeRestEdit ResetFaceFxFit(wem::NodeTree& tree);
 
 /// Whether the actor at @p actorPath is the model's own (P7): the file a
 /// Regenerate of the model named @p modelStem writes and writes over, a bare
-/// `<stem>.facefx` or `<stem>_<n>.facefx` beside it. Never a game path.
+/// `<stem>.facefx` or `<stem>_<n>.facefx` beside it, or such a `.wfd`. Never
+/// a game path.
 bool IsOwnFaceFxActor(std::string_view modelStem, std::string_view actorPath);
 
 /// The model's actor fits the model as it stands: what entering Edit Mode
@@ -94,8 +97,15 @@ NodeRestEdit AlignToFaceFxActor(EditSession& session, std::span<const face::Bone
 /// model stores it: `<stem>.facefx` beside the model, the file @p current
 /// names when that is it, else the first `<stem>_<n>.facefx` that @p taken
 /// says no file holds. Never a game path, so no other model's actor changes.
+/// @p extension `.wfd` names the face's document instead.
 std::string RegeneratedActorPath(std::string_view modelStem, std::string_view current,
-                                 const std::function<bool(const std::string&)>& taken);
+                                 const std::function<bool(const std::string&)>& taken,
+                                 std::string_view extension = ".facefx");
+
+/// The model's first FaceFX node named @p path, a face just fitted to the
+/// model as it stands and saved there: the name and the fit row reset, one
+/// undo step labelled @p label. False when the model has no such node.
+bool PointFaceFxAt(EditSession& session, std::string_view path, std::string label);
 
 /// What a model stores for the actor file picked at @p picked: its `.facefx`
 /// name, as shipped models do, which the game also opens as `.facefx_ingame`.

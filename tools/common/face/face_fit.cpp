@@ -1,9 +1,11 @@
 #include "face/face_fit.h"
 
 #include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <frostface/wfd/convert.h>
 #include <frostface/wfd/document.h>
+#include <frostface/wfd/writer.h>
 #include <whiteout/models/wem/converters.h>
 
 #include <algorithm>
@@ -49,6 +51,12 @@ BindFrame ToFrame(const wfd::Transform& t) {
     f[11] = t.position.z;
     return f;
 }
+
+/// The node every root hangs from, the model's own axes and unit
+/// (`BindModel::space`): named so that no model node is it.
+constexpr const char* kSpaceNode = "\x7Fspace";
+/// Notes a written face's log takes, the rest counted.
+constexpr usize kNotesShown = 10;
 
 std::string FirstRefusal(const wfd::Report& report) {
     for (const wfd::ReportEntry& entry : report.entries)
@@ -108,12 +116,15 @@ struct Matching {
 /// remembers (`fitted` follows a Make Rest); else at its bind then.
 wfd::BoneMap MapOf(const BindModel& before, const BindModel& after, const Matching& match, bool fittedFrames,
                    wfd::MovedFrames moved) {
-    std::vector<wfd::ModelNode> was(before.nodes.size());
+    // Each list ends with the space node its roots hang from.
+    const u32 wasSpace = static_cast<u32>(before.nodes.size());
+    std::vector<wfd::ModelNode> was(wasSpace + 1);
+    was[wasSpace].name = kSpaceNode;
+    was[wasSpace].frame = ToMatrix(before.space);
     for (u32 b = 0; b < before.nodes.size(); ++b) {
         const BindNode& node = before.nodes[b];
         was[b].name = node.name;
-        if (node.parent < before.nodes.size())
-            was[b].parent = node.parent;
+        was[b].parent = node.parent < before.nodes.size() ? node.parent : wasSpace;
         const BindFrame* frame = &node.bind;
         if (fittedFrames) {
             const u32 a = match.toAfter[b];
@@ -123,12 +134,14 @@ wfd::BoneMap MapOf(const BindModel& before, const BindModel& after, const Matchi
         }
         was[b].frame = ToMatrix(*frame);
     }
-    std::vector<wfd::ModelNode> is(after.nodes.size());
+    const u32 isSpace = static_cast<u32>(after.nodes.size());
+    std::vector<wfd::ModelNode> is(isSpace + 1);
+    is[isSpace].name = kSpaceNode;
+    is[isSpace].frame = ToMatrix(after.space);
     for (u32 a = 0; a < after.nodes.size(); ++a) {
         const BindNode& node = after.nodes[a];
         is[a].name = node.name;
-        if (node.parent < after.nodes.size())
-            is[a].parent = node.parent;
+        is[a].parent = node.parent < after.nodes.size() ? node.parent : isSpace;
         is[a].frame = ToMatrix(node.bind);
         if (const u32 b = match.toBefore[a]; b != kNoNode && before.nodes[b].name != node.name)
             is[a].was = before.nodes[b].name;
@@ -251,6 +264,29 @@ u32 CountOf(const std::vector<BoneFit>& bones, Pred pred) {
     return static_cast<u32>(std::count_if(bones.begin(), bones.end(), pred));
 }
 
+/// What @p report says beside a refusal, as a log's lines, into @p notes.
+void NoteReport(const wfd::Report& report, std::vector<std::string>& notes, usize& more) {
+    for (const wfd::ReportEntry& entry : report.entries) {
+        if (entry.kind == wfd::ReportKind::Refused)
+            continue;
+        if (notes.size() < kNotesShown)
+            notes.push_back(entry.record.empty() ? entry.message : entry.record + ": " + entry.message);
+        else
+            ++more;
+    }
+}
+
+bool HasLines(const wfd::Document& document) {
+    return std::any_of(document.groups.begin(), document.groups.end(),
+                       [](const wfd::Group& group) { return !group.lines.empty(); });
+}
+
+/// @p name without its extension: FrostFace names a set after its group.
+std::string StemOf(std::string_view name) {
+    const usize dot = name.find('.');
+    return std::string(name.substr(0, dot));
+}
+
 } // namespace
 
 bool RigFit::Fits() const {
@@ -287,22 +323,82 @@ RigFit PlanFit(const FaceRigFile& rig, const BindModel& before, const BindModel&
 
 std::optional<Refitted> RefitActor(const FaceRigFile& rig, const BindModel& before, const BindModel& after, bool own,
                                    std::string* error) {
-    const auto fail = [&](std::string why) -> std::optional<Refitted> {
+    std::optional<WrittenFace> written = WriteFace(rig, before, after, own, FaceTarget::Warcraft3, "actor", error);
+    if (!written)
+        return std::nullopt;
+    return Refitted{std::move(written->files.front().bytes), std::move(written->fit)};
+}
+
+FrameGame FramesOf(const FaceRigFile& rig) {
+    return rig.document && rig.document->rig && rig.document->rig->playback.space == wfd::Space::Trs
+               ? FrameGame::StarCraft2
+               : FrameGame::Warcraft3;
+}
+
+std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& before, const BindModel& after,
+                                     bool own, FaceTarget target, std::string_view stem, std::string* error) {
+    const auto fail = [&](std::string why) -> std::optional<WrittenFace> {
         if (error)
             *error = std::move(why);
         return std::nullopt;
     };
     if (!rig.document || !rig.document->rig)
         return fail("no rig");
-    Plan plan = PlanOf(*rig.document, before, after, own);
+    // Into the other game's frames the face is carried, whosever it is: the
+    // other model's frames are not the ones its rig is in.
+    const FrameGame frames = FramesOf(rig);
+    const bool crosses = (target == FaceTarget::Warcraft3 && frames != FrameGame::Warcraft3) ||
+                         (target == FaceTarget::StarCraft2 && frames != FrameGame::StarCraft2);
+    Plan plan = PlanOf(*rig.document, before, after, own || crosses);
     const wfd::CarryResult carried = wfd::carryToModel(*rig.document, plan.map);
     if (!carried.document)
         return fail(FirstRefusal(carried.report));
-    const wfd::ExportResult exported = wfd::exportToGame(*carried.document, wfd::Game::Warcraft3);
-    for (const wfd::ExportedFile& file : exported.files)
-        if (file.kind == wfd::GameFile::Warcraft3Actor)
-            return Refitted{file.bytes, std::move(plan.fit)};
-    return fail(exported.report.refused() ? FirstRefusal(exported.report) : std::string("no actor written"));
+    WrittenFace out;
+    out.fit = std::move(plan.fit);
+    usize more = 0;
+    NoteReport(carried.report, out.notes, more);
+    const std::string base(stem);
+
+    if (target == FaceTarget::Wfd) {
+        wfd::Document document = *carried.document;
+        document.generator = "WhiteoutFlakes";
+        wfd::Writer writer;
+        std::vector<u8> bytes = writer.write(document, wfd::Encoding::Binary);
+        if (bytes.empty())
+            return fail(writer.hasIssues() ? writer.getIssues().front() : std::string("not written"));
+        out.files.push_back({base + ".wfd", std::move(bytes)});
+    } else {
+        wfd::ExportOptions options;
+        // Warcraft III plays the lines of sets, not an actor's own.
+        options.groupsAsSets = target == FaceTarget::Warcraft3 && HasLines(*carried.document);
+        const wfd::ExportResult exported = wfd::exportToGame(
+            *carried.document, target == FaceTarget::Warcraft3 ? wfd::Game::Warcraft3 : wfd::Game::StarCraft2,
+            options);
+        if (exported.files.empty())
+            return fail(exported.report.refused() ? FirstRefusal(exported.report) : std::string("nothing written"));
+        NoteReport(exported.report, out.notes, more);
+        // The model stores the actor by the name the game falls back to, as
+        // shipped models do; the sets keep their groups' names.
+        for (const wfd::ExportedFile& file : exported.files) {
+            switch (file.kind) {
+            case wfd::GameFile::Warcraft3Actor:
+                out.files.insert(out.files.begin(), {base + ".facefx", file.bytes});
+                break;
+            case wfd::GameFile::StarCraft2Actor:
+                out.files.insert(out.files.begin(), {base + ".fxa", file.bytes});
+                break;
+            case wfd::GameFile::Warcraft3AnimSet:
+                out.files.push_back({base + "_" + StemOf(file.name) + ".animset", file.bytes});
+                break;
+            case wfd::GameFile::StarCraft2AnimSet:
+                out.files.push_back({base + "_" + StemOf(file.name) + ".fxe", file.bytes});
+                break;
+            }
+        }
+    }
+    if (more != 0)
+        out.notes.push_back("and " + std::to_string(more) + " more");
+    return out;
 }
 
 std::vector<BoneRest> RestsOf(const FaceRigFile& rig) {
@@ -339,9 +435,21 @@ std::optional<std::vector<std::string>> ActorBones(std::span<const u8> bytes, st
 }
 
 std::optional<std::vector<std::string>> Warcraft3ActorBones(io::IContentProvider& provider,
-                                                            std::string_view storedPath) {
+                                                            std::string_view storedPath,
+                                                            const std::filesystem::path& folder) {
     if (storedPath.empty())
         return std::nullopt;
+    if (IsWfdPath(storedPath)) {
+        if (folder.empty())
+            return std::nullopt;
+        const std::shared_ptr<const FaceRigFile> rig = ReadWfdRig(folder / io::FsPathFromUtf8(storedPath), nullptr);
+        if (!rig || !rig->document || !rig->document->rig)
+            return std::nullopt;
+        std::vector<std::string> bones;
+        for (const wfd::Bone& bone : rig->document->rig->bones)
+            bones.push_back(bone.name);
+        return bones;
+    }
     // The first that opens is the one the game takes, read or not.
     for (const std::string& path : Warcraft3RigCandidates(storedPath))
         if (const std::optional<std::vector<u8>> bytes = provider.ReadFile(path))
@@ -350,9 +458,9 @@ std::optional<std::vector<std::string>> Warcraft3ActorBones(io::IContentProvider
 }
 
 std::function<std::optional<std::vector<std::string>>(const models::wem::Document&, u32)>
-BoundBonesThrough(io::IContentProvider& provider) {
-    return [&provider](const models::wem::Document& document, u32 model) {
-        return Warcraft3ActorBones(provider, models::wem::FaceFxActorPath(document.models[model]));
+BoundBonesThrough(io::IContentProvider& provider, std::filesystem::path folder) {
+    return [&provider, folder = std::move(folder)](const models::wem::Document& document, u32 model) {
+        return Warcraft3ActorBones(provider, models::wem::FaceFxActorPath(document.models[model]), folder);
     };
 }
 

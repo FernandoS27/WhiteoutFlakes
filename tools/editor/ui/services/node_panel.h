@@ -270,6 +270,9 @@ private:
     void PickFromDisk(u32 node, Browse kind);
     /// The model's folder on disk, or empty for one opened from storage.
     std::filesystem::path DiskFolder() const;
+    /// Where a file of @p kind is picked from and found: the model's folder,
+    /// or for a face the one Edit Mode saved the model into (`FaceFolderOf`).
+    std::filesystem::path FolderFor(Browse kind) const;
     void PickFromStorage(u32 node, Browse kind);
     u32 pickNode_ = edit::wem::kInvalidNode;
     bool pickArrived_ = false;
@@ -321,7 +324,7 @@ private:
         u32 fitGeneration = ~0u;
         u32 fitRevision = ~0u;
         u32 fitNumbering = ~0u;
-        /// What the last Regenerate did.
+        /// What the last save as WFD did.
         std::string notice;
         bool noticeFailed = false;
     };
@@ -329,8 +332,10 @@ private:
     /// moved, and fitted again when the session did.
     FaceActor& ReadFaceActor(edit::EditSession& session, const std::string& path);
     FaceActor faceActor_;
-    /// Moved by a Regenerate, which may rewrite the file the path names.
+    /// Moved by a save as WFD, which may rewrite the file the path names.
     u32 faceActorSerial_ = 0;
+    /// A game's actor was just picked: the form asks to save it as WFD.
+    bool faceAskWfd_ = false;
 
     // ---- The forms' texture thumbnails and keyed chips (EDIT_MODE_EFFECTS_DESIGN.md §7.4) ----
     /// The thumbnail cache, begun for the frame on its first use in it.
