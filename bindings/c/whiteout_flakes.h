@@ -433,6 +433,10 @@ void whiteout_flakes_FlakesPipelineView_RenderViewport(whiteout_FlakesPipelineVi
 void whiteout_flakes_FlakesPipelineView_Present(whiteout_FlakesPipelineView* self, uint32_t t);
 /* Tear down the gfx device. Idempotent. */
 void whiteout_flakes_FlakesPipelineView_Shutdown(whiteout_FlakesPipelineView* self);
+/* Load the shader programs whose bundles the content provider lacked at InitDevice, now that it holds them. For a host that hands the bundles over in parts (the web viewer fetches the HD ones after its first frame); call it after each part. @return Whether every program both render modes need is loaded. */
+int32_t whiteout_flakes_FlakesPipelineView_LoadMissingShaders(whiteout_FlakesPipelineView* self);
+/* Say the IBL probes are still on their way to the content provider. While pending, a probe that misses is left unbound (the HD pass draws no probe) rather than replaced by the debug cube, and no warning is printed. Clearing it reloads the probes if one missed. For a host that hands the files over after InitDevice. */
+void whiteout_flakes_FlakesPipelineView_SetIblProbesPending(whiteout_FlakesPipelineView* self, int32_t pending);
 /* Last-frame stats (geoset / texture / node / particle / segment counts). */
 struct whiteout_FlakesFrameStats* whiteout_flakes_FlakesPipelineView_FrameStats(const whiteout_FlakesPipelineView* self);
 /* Live GPU bytes currently allocated. WebGPU backend tracks every CreateTexture / CreateBuffer and subtracts on deferred-delete drain — diagnostic for memory growth. Returns 0 on backends without tracking. */
@@ -582,6 +586,8 @@ uint64_t whiteout_flakes_FlakesAssetsView_RetryUnloaded(whiteout_FlakesAssetsVie
 void whiteout_flakes_FlakesAssetsView_PrefetchEventAssets(whiteout_FlakesAssetsView* self);
 /* Per-actor variant — only Acquire slots for the SPL/UBR/SPN/FPT events the actor's template actually references. Use this instead of `PrefetchEventAssets()` on backends where every Acquire costs a network fetch (web viewer hitting Hive's CASC mirror); the global variant would pull in every entry in the SLK tables regardless of whether the loaded model fires them. */
 void whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActor(whiteout_FlakesAssetsView* self, uint32_t actor);
+/* `PrefetchEventAssetsForActor` for every actor in the scene: for a host whose event-data SLKs arrive after its first models. */
+void whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActors(whiteout_FlakesAssetsView* self);
 
 /* ── FlakesAssetsViewStats ─────────────────────────────────────────────── */
 
@@ -623,6 +629,8 @@ float whiteout_flakes_FlakesDncView_HoursPerDay(const whiteout_FlakesDncView* se
 void whiteout_flakes_FlakesDncView_SetUnitMdl(whiteout_FlakesDncView* self, const char* arg);
 /* Advance the DNC clock by @p dt seconds. */
 void whiteout_flakes_FlakesDncView_Advance(whiteout_FlakesDncView* self, float dt);
+/* Read the unit MDL again if a scene that wants it failed to: for a host that hands the file to the content provider later. */
+void whiteout_flakes_FlakesDncView_RetryLoad(whiteout_FlakesDncView* self);
 
 /* ── FlakesShadowView ─────────────────────────────────────────────── */
 
@@ -652,6 +660,8 @@ void whiteout_flakes_FlakesReplaceablesView_delete(whiteout_FlakesReplaceablesVi
 int32_t whiteout_flakes_FlakesReplaceablesView_ConsumeDirty(whiteout_FlakesReplaceablesView* self);
 /* Switch the active tileset; in-scene replaceables re-resolve on the next frame. */
 void whiteout_flakes_FlakesReplaceablesView_SetTileset(whiteout_FlakesReplaceablesView* self, int32_t arg);
+/* Read every in-scene file-backed replaceable (cliff, trees) again on the next frame: for a host that hands those files to the content provider after the models that use them. */
+void whiteout_flakes_FlakesReplaceablesView_Reread(whiteout_FlakesReplaceablesView* self);
 
 /* ── FlakesPlaybackView ─────────────────────────────────────────────── */
 

@@ -79,7 +79,7 @@ struct WebGPUDeviceState {
     // (only CopySrc + MapWrite are compatible), and a buffer that's
     // mapped at submit time fails validation.
     wgpu::Buffer sharedCbBuffer;
-    std::vector<u8> sharedCbShadow;
+    std::unique_ptr<u8[]> sharedCbShadow;
     u64 sharedCbCursor = 0;
 
     // 256 zero bytes used as the source for phantom vertex slots — when

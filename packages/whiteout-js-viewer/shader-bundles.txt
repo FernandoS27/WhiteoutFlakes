@@ -1,0 +1,28 @@
+# The shader bundles the package ships and the viewer fetches, by family.
+# package-files.cmake copies exactly these from prebuilt/shaders/webgpu and
+# writes them into wf-build.js; a bundle not listed here is not shipped.
+#
+# <family> <bundle under shaders/webgpu/, without .bls>
+
+# Every frame: the fullscreen pass, tonemap, bloom and depth of field.
+core    vs/sprite
+core    ps/tonemap
+core    ps/bloomextract
+core    ps/bloomcombine
+core    ps/depthoffield
+
+# SD models, and particles, ribbons and splats in both modes.
+sd      vs/sd_highspec
+sd      ps/sd
+
+# HD models, and the shadow casters of both modes.
+hd      vs/hd
+hd      ps/hd
+hd      ps/sd_on_hd
+
+# Crystal materials in HD.
+crystal ps/crystal
+
+# .pkb effects.
+fx      vs/popcornfx
+fx      ps/popcornfx

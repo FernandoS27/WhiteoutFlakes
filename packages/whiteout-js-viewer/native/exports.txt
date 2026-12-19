@@ -22,6 +22,9 @@ _wf_version
 _wf_provider_put
 _wf_provider_count
 _wf_provider_evict
+_wf_shaders_changed
+_wf_engine_data_pending
+_wf_engine_data_changed
 _wf_provider_miss_count
 _wf_provider_miss_get
 _wf_boot_stat

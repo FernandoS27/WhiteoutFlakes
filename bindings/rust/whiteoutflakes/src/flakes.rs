@@ -1734,6 +1734,27 @@ impl PipelineView {
         }
     }
 
+    /// Load the shader programs whose bundles the content provider lacked at InitDevice, now that it holds them. For a host that hands the bundles over in parts (the web viewer fetches the HD ones after its first frame); call it after each part.
+    ///
+    /// Returns whether every program both render modes need is loaded.
+    pub fn load_missing_shaders(&mut self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesPipelineView_LoadMissingShaders(self.raw.as_ptr()) != 0
+        }
+    }
+
+    /// Say the IBL probes are still on their way to the content provider. While pending, a probe that misses is left unbound (the HD pass draws no probe) rather than replaced by the debug cube, and no warning is printed. Clearing it reloads the probes if one missed. For a host that hands the files over after InitDevice.
+    pub fn set_ibl_probes_pending(&mut self, pending: bool) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesPipelineView_SetIblProbesPending(
+                self.raw.as_ptr(),
+                if pending { 1 } else { 0 },
+            );
+        }
+    }
+
     /// Last-frame stats (geoset / texture / node / particle / segment counts).
     pub fn frame_stats(&self) -> Option<FrameStats> {
         // SAFETY: handle is live for the duration of the call.
@@ -2408,6 +2429,14 @@ impl AssetsView {
             );
         }
     }
+
+    /// `PrefetchEventAssetsForActor` for every actor in the scene: for a host whose event-data SLKs arrive after its first models.
+    pub fn prefetch_event_assets_for_actors(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActors(self.raw.as_ptr());
+        }
+    }
 }
 
 /// Snapshot diagnostic counters.
@@ -2639,6 +2668,14 @@ impl DncView {
             ffi::whiteout_flakes_FlakesDncView_Advance(self.raw.as_ptr(), dt);
         }
     }
+
+    /// Read the unit MDL again if a scene that wants it failed to: for a host that hands the file to the content provider later.
+    pub fn retry_load(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesDncView_RetryLoad(self.raw.as_ptr());
+        }
+    }
 }
 
 /// Cascade-shadow-map service.
@@ -2794,6 +2831,14 @@ impl ReplaceablesView {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_flakes_FlakesReplaceablesView_SetTileset(self.raw.as_ptr(), arg as i32);
+        }
+    }
+
+    /// Read every in-scene file-backed replaceable (cliff, trees) again on the next frame: for a host that hands those files to the content provider after the models that use them.
+    pub fn reread(&mut self) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesReplaceablesView_Reread(self.raw.as_ptr());
         }
     }
 }
@@ -4713,6 +4758,13 @@ pub mod ffi {
             t: u32,
         );
         pub fn whiteout_flakes_FlakesPipelineView_Shutdown(self_: *mut whiteout_FlakesPipelineView);
+        pub fn whiteout_flakes_FlakesPipelineView_LoadMissingShaders(
+            self_: *mut whiteout_FlakesPipelineView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesPipelineView_SetIblProbesPending(
+            self_: *mut whiteout_FlakesPipelineView,
+            pending: i32,
+        );
         pub fn whiteout_flakes_FlakesPipelineView_FrameStats(
             self_: *mut whiteout_FlakesPipelineView,
         ) -> *mut whiteout_FlakesFrameStats;
@@ -4933,6 +4985,9 @@ pub mod ffi {
             self_: *mut whiteout_FlakesAssetsView,
             actor: u32,
         );
+        pub fn whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActors(
+            self_: *mut whiteout_FlakesAssetsView,
+        );
         // AssetsViewStats
         pub fn whiteout_flakes_FlakesAssetsViewStats_new() -> *mut whiteout_FlakesAssetsViewStats;
         pub fn whiteout_flakes_FlakesAssetsViewStats_delete(
@@ -5007,6 +5062,7 @@ pub mod ffi {
             arg: *const core::ffi::c_char,
         );
         pub fn whiteout_flakes_FlakesDncView_Advance(self_: *mut whiteout_FlakesDncView, dt: f32);
+        pub fn whiteout_flakes_FlakesDncView_RetryLoad(self_: *mut whiteout_FlakesDncView);
         // ShadowView
         pub fn whiteout_flakes_FlakesShadowView_delete(self_: *mut whiteout_FlakesShadowView);
         pub fn whiteout_flakes_FlakesShadowView_IsValid(
@@ -5036,6 +5092,9 @@ pub mod ffi {
         pub fn whiteout_flakes_FlakesReplaceablesView_SetTileset(
             self_: *mut whiteout_FlakesReplaceablesView,
             arg: i32,
+        );
+        pub fn whiteout_flakes_FlakesReplaceablesView_Reread(
+            self_: *mut whiteout_FlakesReplaceablesView,
         );
         // PlaybackView
         pub fn whiteout_flakes_FlakesPlaybackView_delete(self_: *mut whiteout_FlakesPlaybackView);

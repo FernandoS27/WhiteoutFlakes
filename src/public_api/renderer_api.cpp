@@ -182,6 +182,12 @@ void PipelineView::Present(RenderTargetId id) {
 void PipelineView::Shutdown() {
     Svc(impl_).Pipeline().Shutdown();
 }
+bool PipelineView::LoadMissingShaders() {
+    return Svc(impl_).Pipeline().LoadMissingShaders();
+}
+void PipelineView::SetIblProbesPending(bool pending) {
+    Svc(impl_).Pipeline().SetIblProbesPending(pending);
+}
 
 FrameStats PipelineView::GetFrameStats() const {
     FrameStats s{};
@@ -507,6 +513,10 @@ void DncView::Advance(f32 dt) {
     if (auto* d = Svc(impl_).GetDncService())
         d->Advance(dt);
 }
+void DncView::RetryLoad() {
+    if (auto* d = Svc(impl_).GetDncService())
+        d->RetryAsset();
+}
 
 // ============================================================================
 // ShadowView
@@ -547,6 +557,9 @@ bool ReplaceablesView::ConsumeDirty() {
 }
 void ReplaceablesView::SetTileset(Tileset t) {
     Svc(impl_).Replaceables().SetTileset(t);
+}
+void ReplaceablesView::Reread() {
+    Svc(impl_).Replaceables().RereadFiles();
 }
 
 // ============================================================================
@@ -627,6 +640,14 @@ void AssetsView::PrefetchEventAssetsForActor(ActorHandle handle) {
     if (!a || !a->sourceTemplate) return;
     io::PrefetchEventAssetSlotsForEvents(
         Svc(impl_).Assets(), a->sourceTemplate->eventObjects);
+}
+
+void AssetsView::PrefetchEventAssetsForActors() {
+    if (!impl_) return;
+    for (auto& [h, a] : Scn(impl_).Actors().All())
+        if (a && a->sourceTemplate)
+            io::PrefetchEventAssetSlotsForEvents(Svc(impl_).Assets(),
+                                                 a->sourceTemplate->eventObjects);
 }
 
 bool AssetsView::IsTextureCached(std::string_view path) const {

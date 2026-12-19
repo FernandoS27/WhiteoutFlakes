@@ -46,6 +46,11 @@ public:
 
     void SetTileset(io::Tileset ts);
 
+    // Marks every actor with a file-backed replaceable (ids 11 and up) for the
+    // next RebakeDirtyActors, which reads those files again: for a content
+    // provider that received them after the actor was spawned.
+    void RereadFiles();
+
     bool ConsumeDirty() {
         return dirty_.exchange(false);
     }

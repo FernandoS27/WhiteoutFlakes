@@ -15,6 +15,9 @@
 //                      --net does not slow (compare builds with it on)
 //   --json <path>      also write every run as JSON
 //   --shot <dir>       save each run's last frame as <scenario>-<arm>-<run>.png
+//   --requests         list every request of every run: start, end, Chrome's
+//                      priority, status
+//   --serve            only serve the tree, for a person's own browser
 //
 // The server answers as a production static host would: brotli for .wasm,
 // .js and .html; an ETag and `no-cache` (revalidate) for a plain URL, and a
@@ -50,6 +53,19 @@ const SCENARIOS = {
           query: 'forceHD=1&model=units/human/heroarchmage/heroarchmage.mdx', until: 'model-frame' },
     B4: { label: '.m3 (marine)',
           query: 'model=assets/units/terran/marine/marine.m3', until: 'model-frame' },
+    // Waits on the effects' bundles; settles longer so its frame has particles.
+    B5: { label: '.pkb effect (gyrocopter)', settleMs: 3000,
+          query: 'model=units/human/gyrocopter/gyrocopter.pkb', until: 'model-frame' },
+    // Crystal materials draw with HD's program until crystal's bundle lands.
+    B6: { label: 'crystal material (frozen throne, Reforged Graphics)', settleMs: 3000,
+          query: 'forceHD=1&model=doodads/cinematic/frozenthrone/frozenthrone.mdx', until: 'model-frame' },
+    // B3 with the engine's files held back 3 s (cold only; a warm run reads
+    // them from Cache Storage): the model draws before any group lands, ends
+    // as B3 does once every group has, and the engine never makes its debug
+    // probe. A redirected request (the rig, the probes) is held at each hop.
+    B7: { label: 'HD model, engine files held 3 s', holdEngineMs: 3000, noSw: true, settleMs: 1000,
+          waitMarks: ['engine-files-in', 'engine-ibl1'],
+          query: 'forceHD=1&model=units/human/heroarchmage/heroarchmage.mdx', until: 'model-frame' },
     // The viewer is disposed 150 ms after init(); no request may be left
     // pending two seconds later.
     X1: { label: 'dispose mid-boot', disposeAfterMs: 150,
@@ -206,6 +222,15 @@ const PROGRESS_PROBE = `(() => {
   });
 })();`;
 
+// The main thread's tasks of 200 ms or more, as [start, duration].
+const LONG_TASK_PROBE = `(() => {
+  const tasks = window.__wfLongTasks = [];
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries())
+      if (e.duration >= 200) tasks.push([Math.round(e.startTime), Math.round(e.duration)]);
+  }).observe({ type: 'longtask', buffered: true });
+})();`;
+
 // Disposes the viewer `ms` after the `wf:<after>` mark, then marks `wf:disposed`.
 const DISPOSE_PROBE = (after, ms) => `(() => {
   const t = setInterval(() => {
@@ -218,7 +243,18 @@ const DISPOSE_PROBE = (after, ms) => `(() => {
   }, 5);
 })();`;
 
+// The engine's Warcraft III files (wf-prefetch.js): the DNC unit, the IBL
+// probes, the event and sound tables, the replaceable trees and CliffTypes.
+const ENGINE_FILE = new RegExp('dnclordaeronunit|environment/environmentmap/|splats/[a-z]*data\\.slk|' +
+                               'ui/soundinfo/|replaceabletextures/[a-z]*(tree|mushroom)/|terrainart/clifftypes');
+function isEngineFile(url) {
+    try {
+        return ENGINE_FILE.test(decodeURIComponent(url).toLowerCase().replace(/\\/g, '/'));
+    } catch (_) { return false; }
+}
+
 function groupOf(url) {
+    if (/hiveworkshop\.com/.test(url) && isEngineFile(url)) return 'engine';
     if (/hiveworkshop\.com/.test(url)) return 'hive';
     if (/wf-core\.wasm/.test(url)) return 'wasm';
     if (/wf-core\.js/.test(url)) return 'glue';
@@ -232,7 +268,10 @@ async function runOnce(sc, { profile = '', port, shot = '' }) {
     const page = await launch({ port, profile });
     const reqs = new Map();
     page.on('Network.requestWillBeSent', (p) => {
-        if (!reqs.has(p.requestId)) reqs.set(p.requestId, { url: p.request.url, t0: p.timestamp });
+        if (!reqs.has(p.requestId)) {
+            reqs.set(p.requestId, { url: p.request.url, t0: p.timestamp,
+                                    priority: p.request.initialPriority });
+        }
     });
     page.on('Network.responseReceived', (p) => {
         const r = reqs.get(p.requestId);
@@ -259,7 +298,19 @@ async function runOnce(sc, { profile = '', port, shot = '' }) {
     });
     try {
         await page.send('Network.enable');
-        if (opts['no-sw']) await page.send('Network.setBypassServiceWorker', { bypass: true });
+        if (opts['no-sw'] || sc.noSw) await page.send('Network.setBypassServiceWorker', { bypass: true });
+        if (sc.holdEngineMs) {
+            // A request can pause more than once; it is held the first time.
+            const held = new Set();
+            page.on('Fetch.requestPaused', (p) => {
+                const go = () => page.send('Fetch.continueRequest', { requestId: p.requestId });
+                if (isEngineFile(p.request.url) && !held.has(p.request.url)) {
+                    held.add(p.request.url);
+                    setTimeout(go, sc.holdEngineMs);
+                } else go();
+            });
+            await page.send('Fetch.enable', { patterns: [{ urlPattern: '*hiveworkshop.com*' }] });
+        }
         if (NET) {
             await page.send('Network.emulateNetworkConditions', {
                 offline: false, latency: NET[1],
@@ -268,6 +319,7 @@ async function runOnce(sc, { profile = '', port, shot = '' }) {
         }
         await page.onNewDocument(ALL_LOADED_PROBE);
         await page.onNewDocument(PROGRESS_PROBE);
+        await page.onNewDocument(LONG_TASK_PROBE);
         const disposes = sc.until === 'disposed';
         if (disposes) await page.onNewDocument(DISPOSE_PROBE(sc.disposeAfter || 'init', sc.disposeAfterMs));
         await page.navigate(`http://localhost:${PORT}/index.html${sc.query ? '?' + sc.query : ''}`);
@@ -275,13 +327,18 @@ async function runOnce(sc, { profile = '', port, shot = '' }) {
         const ok = await page.waitFor(
             `performance.getEntriesByName('wf:${until}').length > 0`,
             { timeoutMs: TIMEOUT_MS, everyMs: 50 });
-        await sleep(disposes ? 2000 : 300);
+        for (const m of sc.waitMarks || []) {
+            await page.waitFor(`performance.getEntriesByName('wf:${m}').length > 0`,
+                               { timeoutMs: TIMEOUT_MS, everyMs: 50 });
+        }
+        await sleep(disposes ? 2000 : (sc.settleMs || 300));
         if (shot) {
             const png = await page.send('Page.captureScreenshot', { format: 'png' });
             if (png.result) fs.writeFileSync(shot, Buffer.from(png.result.data, 'base64'));
         }
         const data = await page.eval(COLLECT);
         data.reachedEnd = ok;
+        data.longTasks = (await page.eval('window.__wfLongTasks')) || [];
         if (disposes) {
             data.pending = [...reqs.values()].filter(r => !r.t1 && !r.failed).map(r => r.url);
             data.aborted = [...reqs.values()].filter(r => /ABORTED/.test(r.failed || '')).length;
@@ -309,7 +366,27 @@ async function runOnce(sc, { profile = '', port, shot = '' }) {
             if (r.failed) s.failed++;
         }
         data.transfer = groups;
+        // The bundles asked for before wf_init: what the boot waits for, and a
+        // family a load started early. The others go out after it.
+        const initAt = data.marks && data.marks['wf_init-start'];
+        if (doc && initAt != null) {
+            const early = [...reqs.values()].filter(r => groupOf(r.url) === 'bundles' &&
+                                                   (r.t0 - doc.t0) * 1000 <= initAt);
+            data.bundlesAtBoot = {
+                bytes: early.reduce((n, r) => n + (r.bytes || 0), 0),
+                names: early.map(r => new URL(r.url).pathname.split('/shaders/webgpu/').pop()).sort(),
+            };
+        }
+        if (opts.requests && doc) {
+            const ms = (t) => (t ? String(Math.round((t - doc.t0) * 1000)) : '-').padStart(6);
+            for (const r of [...reqs.values()].sort((a, b) => a.t0 - b.t0)) {
+                console.log(`  ${ms(r.t0)} ${ms(r.t1)} ${String(r.priority).padEnd(8)} ` +
+                            `${r.failed || r.status || 'pending'}  ${r.url}`);
+            }
+        }
         data.errors = page.console.filter(l => /^error/.test(l)).slice(0, 10);
+        // The engine's fallback for a probe that is missing for good.
+        data.iblWarnings = page.console.filter(l => /\[ibl\] WARN|day\/night IBL load failed/.test(l)).length;
         return data;
     } finally {
         await page.close();
@@ -327,8 +404,8 @@ const median = (xs) => {
 };
 
 const MARK_ORDER = ['glue-imported', 'init', 'device-ready', 'wasm-compiled', 'wasm-instantiated',
-                    'module-ready', 'shaders-in', 'engine-files-in', 'wf_init-start', 'wf_init-end',
-                    'first-frame', 'model-bytes-in', 'spawned', 'model-frame', 'all-loaded'];
+                    'module-ready', 'shaders-in', 'wf_init-start', 'wf_init-end', 'first-frame',
+                    'model-bytes-in', 'spawned', 'model-frame', 'engine-files-in', 'all-loaded'];
 
 function summarise(runs) {
     const marks = {};
@@ -367,9 +444,15 @@ function summarise(runs) {
         return { firstAfterInit: Math.round(log[0].t - r.marks.init), events: log.length,
                  done: [...done], decreasing: [...decreasing] };
     });
-    return { marks, transfer, starts, progress, insideWfInit: init, atModelFrame: at('afterModelFrame') || null,
+    const atBoot = runs.map(r => r.bundlesAtBoot).filter(Boolean);
+    const bundlesAtBoot = atBoot.length
+        ? { bytes: median(atBoot.map(b => b.bytes)), names: atBoot[0].names } : null;
+    return { marks, transfer, starts, progress, bundlesAtBoot,
+             insideWfInit: init, atModelFrame: at('afterModelFrame') || null,
              end: first.end, misses: first.misses, assets: first.assets, hd: first.hd,
+             longTasks: first.longTasks || [],
              reachedEnd: runs.every(r => r.reachedEnd), errors: first.errors,
+             iblWarnings: Math.max(...runs.map(r => r.iblWarnings || 0)),
              pending: runs.flatMap(r => r.pending || []),
              aborted: runs.some(r => 'aborted' in r) ? median(runs.map(r => r.aborted)) : null };
 }
@@ -384,7 +467,15 @@ function print(name, arm, s) {
         (v.cached ? ` (${v.cached} cached)` : '') + (v.sw ? ` (${v.sw} sw)` : '') +
         (v.failed ? ` (${v.failed} failed)` : ''));
     console.log('  transfer: ' + t.join(' | '));
-    const order = ['page', 'package-js', 'glue', 'wasm', 'bundles', 'hive', 'model'];
+    if (s.longTasks.length) {
+        console.log('  main-thread tasks ≥ 200 ms (start+ms): ' +
+                    s.longTasks.map(([t, d]) => `${t}+${d}`).join(', '));
+    }
+    if (s.bundlesAtBoot) {
+        console.log(`  bundles asked for before wf_init: ${(s.bundlesAtBoot.bytes / 1e3).toFixed(0)} KB (` +
+                    s.bundlesAtBoot.names.join(', ') + ')');
+    }
+    const order = ['page', 'package-js', 'glue', 'wasm', 'bundles', 'engine', 'hive', 'model'];
     console.log('  first request (ms from navigation): ' + order.filter(g => s.starts[g] != null)
         .map(g => g + ' ' + s.starts[g]).join(' | '));
     const prog = s.progress.filter(Boolean);
@@ -404,6 +495,8 @@ function print(name, arm, s) {
     if (s.insideWfInit) console.log('  inside wf_init: ' + JSON.stringify(s.insideWfInit));
     if (s.atModelFrame) console.log('  by the model frame: ' + JSON.stringify(s.atModelFrame));
     console.log('  at the end: ' + JSON.stringify(s.end) + '  hd=' + s.hd);
+    if (s.assets) console.log('  wf_assets_stat 0-6: ' + s.assets.join(' '));
+    if (s.iblWarnings) console.log('  !! IBL fallback warnings in the console: ' + s.iblWarnings);
     console.log('  provider misses (' + s.misses.length + '): ' + s.misses.slice(0, 40).join(', '));
     if (s.errors && s.errors.length) console.log('  console errors: ' + s.errors.join(' / '));
 }
@@ -419,6 +512,10 @@ warmServerCache(ROOT);
 const server = http.createServer(serve);
 await new Promise((res) => server.listen(PORT, res));
 console.log('serving ' + ROOT + ' on :' + PORT + (NET ? `, network ${NET[0]} Mbit/s, ${NET[1]} ms` : ''));
+if (opts.serve) {
+    console.log(`open http://localhost:${PORT}/ (Ctrl+C stops)`);
+    await new Promise(() => {});
+}
 
 const report = { root: ROOT, net: NET, runs: RUNS, scenarios: {} };
 let cdpPort = 9400 + (process.pid % 200);

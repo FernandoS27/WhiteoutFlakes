@@ -79,6 +79,19 @@ public:
     void Present(RenderTargetId t);
     /// @brief Tear down the gfx device. Idempotent.
     void Shutdown();
+    /// @brief Load the shader programs whose bundles the content provider
+    ///        lacked at InitDevice, now that it holds them. For a host that
+    ///        hands the bundles over in parts (the web viewer fetches the HD
+    ///        ones after its first frame); call it after each part.
+    /// @return Whether every program both render modes need is loaded.
+    bool LoadMissingShaders();
+    /// @brief Say the IBL probes are still on their way to the content
+    ///        provider. While pending, a probe that misses is left unbound
+    ///        (the HD pass draws no probe) rather than replaced by the debug
+    ///        cube, and no warning is printed. Clearing it reloads the probes
+    ///        if one missed. For a host that hands the files over after
+    ///        InitDevice.
+    void SetIblProbesPending(bool pending);
     /// @brief Last-frame stats (geoset / texture / node / particle /
     ///        segment counts).
     /// @bind rename=FrameStats
@@ -586,6 +599,10 @@ public:
     ///        regardless of whether the loaded model fires them.
     void PrefetchEventAssetsForActor(ActorHandle actor);
 
+    /// @brief `PrefetchEventAssetsForActor` for every actor in the scene: for
+    ///        a host whose event-data SLKs arrive after its first models.
+    void PrefetchEventAssetsForActors();
+
     /// @brief True iff a Texture slot for @p path is already loaded.
     ///        Used by hosts that want to dedup texture decode work
     ///        across models (e.g. the Max plugin's live adapter).
@@ -650,6 +667,9 @@ public:
     void SetUnitMdl(const std::string&);
     /// @brief Advance the DNC clock by @p dt seconds.
     void Advance(f32 dt);
+    /// @brief Read the unit MDL again if a scene that wants it failed to: for
+    ///        a host that hands the file to the content provider later.
+    void RetryLoad();
 
 private:
     explicit DncView(detail::RendererImpl* impl) : impl_(impl) {}
@@ -697,6 +717,10 @@ public:
     /// @brief Switch the active tileset; in-scene replaceables re-resolve
     ///        on the next frame.
     void SetTileset(Tileset);
+    /// @brief Read every in-scene file-backed replaceable (cliff, trees) again
+    ///        on the next frame: for a host that hands those files to the
+    ///        content provider after the models that use them.
+    void Reread();
 
 private:
     explicit ReplaceablesView(detail::RendererImpl* impl) : impl_(impl) {}

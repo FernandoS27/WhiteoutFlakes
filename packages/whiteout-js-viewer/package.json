@@ -20,7 +20,6 @@
     "wf-core.js",
     "wf-core.wasm",
     "shaders/webgpu/**/*.bls",
-    "!shaders/webgpu/*/d3",
     "README.md"
   ],
   "scripts": {

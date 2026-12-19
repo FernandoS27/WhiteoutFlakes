@@ -85,10 +85,19 @@ void GenerateSplitSumLut(i32 size, i32 sampleCount, std::vector<u8>& outPixels) 
     outPixels.assign(static_cast<usize>(size) * size * 4, 0);
 
     const f32 N_x = 0.0f, N_y = 0.0f, N_z = 1.0f;
+    // A sample's half vector depends on the row's roughness alone: made once
+    // per row rather than per texel, by the same operations.
+    std::vector<f32> halfVectors(static_cast<usize>(sampleCount) * 3);
 
     for (i32 iy = 0; iy < size; ++iy) {
         const f32 roughness =
             ClampRoughness((static_cast<f32>(iy) + 0.5f) / static_cast<f32>(size));
+        for (u32 i = 0; i < static_cast<u32>(sampleCount); ++i) {
+            f32 Xi_x, Xi_y;
+            Hammersley(Xi_x, Xi_y, i, static_cast<u32>(sampleCount));
+            f32* h = halfVectors.data() + static_cast<usize>(i) * 3;
+            ImportanceSampleGGX(Xi_x, Xi_y, roughness, N_x, N_y, N_z, h[0], h[1], h[2]);
+        }
 
         for (i32 ix = 0; ix < size; ++ix) {
             const f32 NoV = (static_cast<f32>(ix) + 0.5f) / static_cast<f32>(size);
@@ -101,11 +110,8 @@ void GenerateSplitSumLut(i32 size, i32 sampleCount, std::vector<u8>& outPixels) 
             f32 B = 0.0f;
 
             for (u32 i = 0; i < static_cast<u32>(sampleCount); ++i) {
-                f32 Xi_x, Xi_y;
-                Hammersley(Xi_x, Xi_y, i, static_cast<u32>(sampleCount));
-
-                f32 H_x, H_y, H_z;
-                ImportanceSampleGGX(Xi_x, Xi_y, roughness, N_x, N_y, N_z, H_x, H_y, H_z);
+                const f32* h = halfVectors.data() + static_cast<usize>(i) * 3;
+                const f32 H_x = h[0], H_y = h[1], H_z = h[2];
 
                 const f32 VoH = V_x * H_x + V_y * H_y + V_z * H_z;
 

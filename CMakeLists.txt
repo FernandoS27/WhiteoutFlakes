@@ -21,6 +21,11 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_MESHOPT OFF CACHE BOOL "" FORCE) # viewer-only export
     set(WDX_ENABLE_XATLAS OFF CACHE BOOL "" FORCE)  # viewer-only export
     set(WDX_ENABLE_SATSUMA OFF CACHE BOOL "" FORCE) # viewer-only edit
+    # The JS loads Warcraft III, WoW and StarCraft II files only, so the
+    # Diablo games default to off; -D turns one back on.
+    set(WDX_ENABLE_D3  OFF CACHE BOOL "Enable Diablo III actor loading")
+    set(WDX_ENABLE_D2R OFF CACHE BOOL "Enable Diablo II Resurrected loading")
+    set(WDX_ENABLE_D4  OFF CACHE BOOL "Enable Diablo IV loading")
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
     # Emscripten — so there's no reason to ship EH machinery. This is
@@ -979,7 +984,9 @@ else()
     set(WDX_VIEWER_EXE_DIR "${CMAKE_BINARY_DIR}/standalone")
 endif()
 
-if(WDX_USE_PREBUILT_SHADERS)
+# The web build has no viewer to stage beside; its package copies the bundles
+# it ships itself (packages/whiteout-js-viewer/package-files.cmake).
+if(WDX_USE_PREBUILT_SHADERS AND NOT EMSCRIPTEN)
     set(WDX_PREBUILT_SHADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/shaders"
         CACHE PATH "Pre-baked .bls staging tree (mirrors standalone/shaders/ layout)")
     if(NOT EXISTS "${WDX_PREBUILT_SHADERS_DIR}")

@@ -592,6 +592,14 @@ void whiteout_flakes_FlakesPipelineView_Shutdown(whiteout_FlakesPipelineView* se
     reinterpret_cast<whiteout::flakes::PipelineView*>(self)->Shutdown();
 }
 
+int32_t whiteout_flakes_FlakesPipelineView_LoadMissingShaders(whiteout_FlakesPipelineView* self) {
+    return reinterpret_cast<whiteout::flakes::PipelineView*>(self)->LoadMissingShaders();
+}
+
+void whiteout_flakes_FlakesPipelineView_SetIblProbesPending(whiteout_FlakesPipelineView* self, int32_t pending) {
+    reinterpret_cast<whiteout::flakes::PipelineView*>(self)->SetIblProbesPending(pending);
+}
+
 struct whiteout_FlakesFrameStats* whiteout_flakes_FlakesPipelineView_FrameStats(const whiteout_FlakesPipelineView* self) {
     return reinterpret_cast<struct whiteout_FlakesFrameStats*>(
         new whiteout::flakes::FrameStats(reinterpret_cast<const whiteout::flakes::PipelineView*>(self)->GetFrameStats()));
@@ -877,6 +885,10 @@ void whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActor(whiteout_Flake
     reinterpret_cast<whiteout::flakes::AssetsView*>(self)->PrefetchEventAssetsForActor(actor);
 }
 
+void whiteout_flakes_FlakesAssetsView_PrefetchEventAssetsForActors(whiteout_FlakesAssetsView* self) {
+    reinterpret_cast<whiteout::flakes::AssetsView*>(self)->PrefetchEventAssetsForActors();
+}
+
 } // extern "C"
 
 // ── FlakesAssetsViewStats ─────────────────────────────────────────────────
@@ -989,6 +1001,10 @@ void whiteout_flakes_FlakesDncView_Advance(whiteout_FlakesDncView* self, float d
     reinterpret_cast<whiteout::flakes::DncView*>(self)->Advance(dt);
 }
 
+void whiteout_flakes_FlakesDncView_RetryLoad(whiteout_FlakesDncView* self) {
+    reinterpret_cast<whiteout::flakes::DncView*>(self)->RetryLoad();
+}
+
 } // extern "C"
 
 // ── FlakesShadowView ─────────────────────────────────────────────────
@@ -1050,6 +1066,10 @@ int32_t whiteout_flakes_FlakesReplaceablesView_ConsumeDirty(whiteout_FlakesRepla
 
 void whiteout_flakes_FlakesReplaceablesView_SetTileset(whiteout_FlakesReplaceablesView* self, int32_t arg) {
     reinterpret_cast<whiteout::flakes::ReplaceablesView*>(self)->SetTileset(static_cast<whiteout::flakes::io::Tileset>(arg));
+}
+
+void whiteout_flakes_FlakesReplaceablesView_Reread(whiteout_FlakesReplaceablesView* self) {
+    reinterpret_cast<whiteout::flakes::ReplaceablesView*>(self)->Reread();
 }
 
 } // extern "C"

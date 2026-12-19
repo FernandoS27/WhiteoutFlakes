@@ -99,6 +99,16 @@ void ReplaceableTextureManager::RebakeDirtyActors() {
         dirty_.store(true);
 }
 
+void ReplaceableTextureManager::RereadFiles() {
+    for (auto& [id, e] : slots_) {
+        if (!e.actor)
+            continue;
+        for (const auto& s : e.slots)
+            if (s.replaceableId >= 11)
+                e.actor->teamColorDirty = true;
+    }
+}
+
 void ReplaceableTextureManager::SetTileset(io::Tileset ts) {
     io::SetCurrentTileset(ts);
 

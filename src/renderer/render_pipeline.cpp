@@ -350,6 +350,13 @@ bool RenderPipeline::HasIblProbes() const {
     return impl_->iblDayNightLoaded_ || impl_->iblProbeFromContent_;
 }
 
+void RenderPipeline::SetIblProbesPending(bool pending) {
+    const bool landed = impl_->iblProbesPending_ && !pending;
+    impl_->iblProbesPending_ = pending;
+    if (landed && impl_->iblApplied_ && !HasIblProbes())
+        rs_.Settings().MarkIblModeDirty();
+}
+
 gfx::Format RenderPipeline::DepthStencilFormat() const {
     return impl_->depthStencilFormat_;
 }
@@ -1612,121 +1619,8 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->blsPsoBuilder_->SetTrace(impl_->blsPsoTrace_.get());
     }
 
-    impl_->blsSdProgram_ = impl_->blsPrograms_->Load({bls::GxShaderID::SD, "SD_HighSpec", "SD"});
-    // 3.0.0 ships no SD_on_HD vertex shader: sd_on_hd_ps reads the HD VS's
-    // outputs (TEXCOORD10/11), and so does crystal_ps.
-    impl_->blsSdOnHdProgram_ =
-        impl_->blsPrograms_->Load({bls::GxShaderID::SD_on_HD, "HD", "SD_on_HD"});
-    impl_->blsHdProgram_ = impl_->blsPrograms_->Load({bls::GxShaderID::HD, "HD", "HD"});
+    const bool allPrograms = LoadMissingShaders();
 
-    impl_->blsCrystalProgram_ =
-        impl_->blsPrograms_->Load({bls::GxShaderID::Crystal, "HD", "Crystal"});
-
-    // The BLS catalog name strings are the engine's wire-format shader
-    // filenames on disk — preserved verbatim for interoperability with
-    // shipped game data. Our own symbol names (GxShaderID::CornFx,
-    // blsCornFxProgram_) are trademark-neutral.
-    impl_->blsCornFxProgram_ =
-        impl_->blsPrograms_->Load({bls::GxShaderID::CornFx, "PopcornFX", "PopcornFX"});
-
-    // The permuters encode one pack's layout. A pack built for another client
-    // (a 2.0.0 hd.bls has 144 / 512 permutations) would have every index land
-    // on a different feature set, or out of range, so say so up front.
-    for (const bls::BlsProgram* program :
-         {impl_->blsSdProgram_, impl_->blsSdOnHdProgram_, impl_->blsHdProgram_,
-          impl_->blsCrystalProgram_, impl_->blsCornFxProgram_}) {
-        if (!program || !program->IsValid())
-            continue;
-        const bls::PermuteCounts want = bls::ExpectedPermuteCounts(program->id);
-        const auto haveVs = static_cast<u32>(program->vs->PermuteCount());
-        const auto havePs = static_cast<u32>(program->ps->PermuteCount());
-        if (haveVs != want.vs || havePs != want.ps) {
-            std::fprintf(stderr,
-                         "[bls] ERROR: program %u bundle has %u/%u permutations, the 3.0.0 "
-                         "layout expects %u/%u — rebuild or restage the shader pack\n",
-                         static_cast<u32>(program->id), haveVs, havePs, want.vs, want.ps);
-        }
-    }
-
-    // Hand the corn fx service the renderer's gfx + BLS resources so its
-    // per-emitter CornEffectsGfxBackend can issue draws. Diffuse-texture
-    // paths come from the .pkb's renderer property block and route
-    // through AssetManager slots: each layer Acquires a slot at
-    // prepare() time and reads its current handle via TextureOf() at
-    // submit() time — the host's needs-pump drives the actual fetch +
-    // decode and the slot's payload swaps in transparently.
-    if (impl_->blsCornFxProgram_) {
-        corn_effects::CornEffectsGfxBackend::Init pInit;
-        pInit.device = impl_->gfx_.get();
-        pInit.program = impl_->blsCornFxProgram_;
-        pInit.psoBuilder = impl_->blsPsoBuilder_.get();
-        pInit.textures = &rs_.Textures();
-        pInit.samplers = &rs_.Samplers();
-        pInit.assets   = &rs_.Assets();
-        pInit.slotAcquire = [&rs = rs_](std::string_view path, bool linear) -> std::uint32_t {
-            return rs.Assets().Acquire(assets::AssetKind::Texture,
-                                       linear ? assets::kTextureLinearSubKind : assets::kSoleSubKind, path);
-        };
-        // Apply to every scene's corn service (current + future). The applier
-        // runs immediately for existing scenes and at CreateScene() for new ones.
-        rs_.SetCornBackendInitApplier(
-            [pInit](corn_effects::CornEffectsService& corn) { corn.SetBackendInit(pInit); });
-    }
-
-    impl_->blsSpriteVs_ = impl_->blsShaderCache_->Acquire(gfx::ShaderStage::Vertex, "sprite");
-    impl_->blsTonemapPs_ = impl_->blsShaderCache_->Acquire(gfx::ShaderStage::Pixel, "tonemap");
-
-    if (impl_->blsSpriteVs_ && impl_->blsSpriteVs_->PermuteCount() != 0 &&
-        impl_->blsTonemapPs_ && impl_->blsTonemapPs_->PermuteCount() != 0) {
-        struct TonemapVertex {
-            f32 x, y, z;
-            f32 u, v;
-        };
-
-        static const TonemapVertex kTonemapVerts[3] = {
-
-            {-1.0f, 1.0f, 0.0f, 0.0f, 0.0f},
-            {3.0f, 1.0f, 0.0f, 2.0f, 0.0f},
-            {-1.0f, -3.0f, 0.0f, 0.0f, 2.0f},
-        };
-        impl_->tonemapVB_ = impl_->gfx_->CreateBuffer(
-            {
-                .size = sizeof(kTonemapVerts),
-                .usage = gfx::BufferUsage::Vertex,
-            },
-            kTonemapVerts);
-
-        // Tonemap PSO creation is deferred to RunTonemapPass (see
-        // EnsureTonemapPso) — we don't know the swap-chain RTV format yet,
-        // and on macOS / Metal the surface only exposes BGRA8 family, not
-        // RGBA8. Building the PSO now with a hardcoded R8G8B8A8_UNORM_SRGB
-        // would mismatch the BGRA8 swap-chain renderpass at BindPipeline
-        // time and silently drop every present.
-
-        impl_->tonemapPsCb_ = impl_->gfx_->CreateBuffer({
-            .size = 16,
-            .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
-        });
-        gfx::SamplerDesc sd;
-        sd.minFilter = gfx::Filter::Linear;
-        sd.magFilter = gfx::Filter::Linear;
-        sd.addressU = gfx::AddressMode::Clamp;
-        sd.addressV = gfx::AddressMode::Clamp;
-        sd.addressW = gfx::AddressMode::Clamp;
-        impl_->tonemapSampler_ = impl_->gfx_->CreateSampler(sd);
-    }
-
-    // Post-process service (HDR bloom today, CMAA later). Reuses the
-    // sprite VS + the tonemap pass's 3-vertex fullscreen-triangle VB,
-    // so its Init has to come after the tonemap setup above.
-    if (impl_->tonemapVB_ != gfx::BufferHandle::Invalid) {
-        rs_.EnsurePostProcessService(*impl_->gfx_, impl_->gfx_->GetApi(),
-                                     *impl_->blsShaderCache_, impl_->tonemapVB_);
-        // Depth of field runs the shipped depthoffield.bls through the same
-        // sprite VS + fullscreen-triangle VB as bloom/tonemap.
-        rs_.EnsureDofService(*impl_->gfx_, impl_->gfx_->GetApi(), *impl_->blsShaderCache_,
-                             impl_->tonemapVB_);
-    }
     // Refraction needs neither: its two passes generate their own fullscreen
     // triangle from SV_VertexID and its mask pass binds the particle stream.
     rs_.EnsureRefractionService(*impl_->gfx_, impl_->gfx_->GetApi());
@@ -1837,7 +1731,7 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         .ringSlotsHint = kHotCbRingSlots,
     });
 
-    rs_.Textures().RegisterOwned(kIblSplitSumLutName, ibl::CreateSplitSumLutTexture(*impl_->gfx_));
+    // The split-sum LUT is made by the first HD frame (RenderViewport).
 
     // No initial IBL apply: the probes are Warcraft III environment maps under
     // `Environment/EnvironmentMap/`, so loading them here opened that game's
@@ -1857,9 +1751,15 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     // tonemapPSO_ is intentionally not part of the readiness check — it's
     // built lazily on first RunTonemapPass, against the actual swap-chain
     // RTV format (see comment in CreateShaders).
-    const bool ok = impl_->blsSdProgram_ != nullptr && impl_->blsSdOnHdProgram_ != nullptr &&
-                    impl_->blsHdProgram_ != nullptr && impl_->blsSpriteVs_ != nullptr &&
+#if defined(__EMSCRIPTEN__)
+    // The web host boots with SD's bundles and the fullscreen ones, and hands
+    // HD's, crystal's and the effects' over later (LoadMissingShaders).
+    (void)allPrograms;
+    const bool ok = impl_->blsSdProgram_ != nullptr && impl_->blsSpriteVs_ != nullptr &&
                     impl_->blsTonemapPs_ != nullptr;
+#else
+    const bool ok = allPrograms;
+#endif
 
     // Replay the saved PSO trace now that every BLS program is loaded
     // and the shadow / tonemap PSOs are built. This pre-warms the
@@ -1897,6 +1797,133 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     return ok;
 }
 
+bool RenderPipeline::LoadMissingShaders() {
+    auto& im = *impl_;
+    if (!im.gfx_ || !im.blsPrograms_ || !im.blsShaderCache_)
+        return false;
+
+    // A program whose bundle the provider lacks stays null, and the catalog
+    // keeps no record of the miss, so the next call asks again.
+    auto load = [&](const bls::BlsProgram*& slot, const bls::BlsProgramDef& def) {
+        if (slot)
+            return;
+        slot = im.blsPrograms_->Load(def);
+        if (!slot || !slot->IsValid())
+            return;
+        // The permuters encode one pack's layout. A pack built for another
+        // client (a 2.0.0 hd.bls has 144 / 512 permutations) would have every
+        // index land on a different feature set, or out of range, so say so up
+        // front.
+        const bls::PermuteCounts want = bls::ExpectedPermuteCounts(slot->id);
+        const auto haveVs = static_cast<u32>(slot->vs->PermuteCount());
+        const auto havePs = static_cast<u32>(slot->ps->PermuteCount());
+        if (haveVs != want.vs || havePs != want.ps) {
+            std::fprintf(stderr,
+                         "[bls] ERROR: program %u bundle has %u/%u permutations, the 3.0.0 "
+                         "layout expects %u/%u — rebuild or restage the shader pack\n",
+                         static_cast<u32>(slot->id), haveVs, havePs, want.vs, want.ps);
+        }
+    };
+    load(im.blsSdProgram_, {bls::GxShaderID::SD, "SD_HighSpec", "SD"});
+    // 3.0.0 ships no SD_on_HD vertex shader: sd_on_hd_ps reads the HD VS's
+    // outputs (TEXCOORD10/11), and so does crystal_ps.
+    load(im.blsSdOnHdProgram_, {bls::GxShaderID::SD_on_HD, "HD", "SD_on_HD"});
+    load(im.blsHdProgram_, {bls::GxShaderID::HD, "HD", "HD"});
+    load(im.blsCrystalProgram_, {bls::GxShaderID::Crystal, "HD", "Crystal"});
+
+    // The BLS catalog name strings are the engine's wire-format shader
+    // filenames on disk — preserved verbatim for interoperability with
+    // shipped game data. Our own symbol names (GxShaderID::CornFx,
+    // blsCornFxProgram_) are trademark-neutral.
+    const bool hadCornFx = im.blsCornFxProgram_ != nullptr;
+    load(im.blsCornFxProgram_, {bls::GxShaderID::CornFx, "PopcornFX", "PopcornFX"});
+
+    // Hand the corn fx service the renderer's gfx + BLS resources so its
+    // per-emitter CornEffectsGfxBackend can issue draws. Diffuse-texture
+    // paths come from the .pkb's renderer property block and route
+    // through AssetManager slots: each layer Acquires a slot at
+    // prepare() time and reads its current handle via TextureOf() at
+    // submit() time — the host's needs-pump drives the actual fetch +
+    // decode and the slot's payload swaps in transparently.
+    if (!hadCornFx && im.blsCornFxProgram_) {
+        corn_effects::CornEffectsGfxBackend::Init pInit;
+        pInit.device = im.gfx_.get();
+        pInit.program = im.blsCornFxProgram_;
+        pInit.psoBuilder = im.blsPsoBuilder_.get();
+        pInit.textures = &rs_.Textures();
+        pInit.samplers = &rs_.Samplers();
+        pInit.assets   = &rs_.Assets();
+        pInit.slotAcquire = [&rs = rs_](std::string_view path, bool linear) -> std::uint32_t {
+            return rs.Assets().Acquire(assets::AssetKind::Texture,
+                                       linear ? assets::kTextureLinearSubKind : assets::kSoleSubKind, path);
+        };
+        // Apply to every scene's corn service (current + future). The applier
+        // runs immediately for existing scenes and at CreateScene() for new ones.
+        rs_.SetCornBackendInitApplier(
+            [pInit](corn_effects::CornEffectsService& corn) { corn.SetBackendInit(pInit); });
+    }
+
+    if (!im.blsSpriteVs_)
+        im.blsSpriteVs_ = im.blsShaderCache_->Acquire(gfx::ShaderStage::Vertex, "sprite");
+    if (!im.blsTonemapPs_)
+        im.blsTonemapPs_ = im.blsShaderCache_->Acquire(gfx::ShaderStage::Pixel, "tonemap");
+
+    if (im.tonemapVB_ == gfx::BufferHandle::Invalid && im.blsSpriteVs_ &&
+        im.blsSpriteVs_->PermuteCount() != 0 && im.blsTonemapPs_ &&
+        im.blsTonemapPs_->PermuteCount() != 0) {
+        struct TonemapVertex {
+            f32 x, y, z;
+            f32 u, v;
+        };
+
+        static const TonemapVertex kTonemapVerts[3] = {
+
+            {-1.0f, 1.0f, 0.0f, 0.0f, 0.0f},
+            {3.0f, 1.0f, 0.0f, 2.0f, 0.0f},
+            {-1.0f, -3.0f, 0.0f, 0.0f, 2.0f},
+        };
+        im.tonemapVB_ = im.gfx_->CreateBuffer(
+            {
+                .size = sizeof(kTonemapVerts),
+                .usage = gfx::BufferUsage::Vertex,
+            },
+            kTonemapVerts);
+
+        // Tonemap PSO creation is deferred to RunTonemapPass (see
+        // EnsureTonemapPso) — we don't know the swap-chain RTV format yet,
+        // and on macOS / Metal the surface only exposes BGRA8 family, not
+        // RGBA8. Building the PSO now with a hardcoded R8G8B8A8_UNORM_SRGB
+        // would mismatch the BGRA8 swap-chain renderpass at BindPipeline
+        // time and silently drop every present.
+
+        im.tonemapPsCb_ = im.gfx_->CreateBuffer({
+            .size = 16,
+            .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        });
+        gfx::SamplerDesc sd;
+        sd.minFilter = gfx::Filter::Linear;
+        sd.magFilter = gfx::Filter::Linear;
+        sd.addressU = gfx::AddressMode::Clamp;
+        sd.addressV = gfx::AddressMode::Clamp;
+        sd.addressW = gfx::AddressMode::Clamp;
+        im.tonemapSampler_ = im.gfx_->CreateSampler(sd);
+    }
+
+    // Post-process service (HDR bloom today, CMAA later). Reuses the
+    // sprite VS + the tonemap pass's 3-vertex fullscreen-triangle VB,
+    // so its Init has to come after the tonemap setup above.
+    if (im.tonemapVB_ != gfx::BufferHandle::Invalid) {
+        rs_.EnsurePostProcessService(*im.gfx_, im.gfx_->GetApi(), *im.blsShaderCache_,
+                                     im.tonemapVB_);
+        // Depth of field runs the shipped depthoffield.bls through the same
+        // sprite VS + fullscreen-triangle VB as bloom/tonemap.
+        rs_.EnsureDofService(*im.gfx_, im.gfx_->GetApi(), *im.blsShaderCache_, im.tonemapVB_);
+    }
+
+    return im.blsSdProgram_ && im.blsSdOnHdProgram_ && im.blsHdProgram_ && im.blsSpriteVs_ &&
+           im.blsTonemapPs_;
+}
+
 void RenderPipeline::SetEnvProbe(const std::string& relPath) {
     if (!impl_->gfx_ || !rs_.HasDeviceAssetManagers())
         return;
@@ -1914,7 +1941,7 @@ void RenderPipeline::SetEnvProbe(const std::string& relPath) {
         }
     }
     impl_->iblProbeFromContent_ = fromHandle != gfx::TextureHandle::Invalid;
-    if (fromHandle == gfx::TextureHandle::Invalid) {
+    if (fromHandle == gfx::TextureHandle::Invalid && !impl_->iblProbesPending_) {
         std::fprintf(stderr,
                      "[ibl] WARN: probe '%s' failed to load — using debug "
                      "procedural\n",
@@ -1922,8 +1949,11 @@ void RenderPipeline::SetEnvProbe(const std::string& relPath) {
         fromHandle = ibl::CreateDebugFacesEnvProbe(*impl_->gfx_);
         faceSize = ibl::kEnvProbeSize;
     }
-    rs_.Textures().RegisterOwned(kIblFromProbeName, fromHandle);
-    impl_->iblProbeMipCount_ = ibl::EngineProbeMipCount(faceSize);
+    // Still on its way: unbound, which the HD pass draws as no probe.
+    if (fromHandle != gfx::TextureHandle::Invalid) {
+        rs_.Textures().RegisterOwned(kIblFromProbeName, fromHandle);
+        impl_->iblProbeMipCount_ = ibl::EngineProbeMipCount(faceSize);
+    }
 
     impl_->iblDayNightLoaded_ = false;
     rs_.Textures().ReleaseOwned(kIblDayProbeName);
@@ -1946,7 +1976,8 @@ void RenderPipeline::SetDayNightProbes(const std::string& dayPath, const std::st
             return 0;
         auto probe = ibl::LoadEnvProbe(*impl_->gfx_, *rs_.Scene().ActiveContentProvider(), path);
         if (probe.handle == gfx::TextureHandle::Invalid) {
-            std::fprintf(stderr, "[dnc] day/night IBL load failed: %s\n", path.c_str());
+            if (!impl_->iblProbesPending_)
+                std::fprintf(stderr, "[dnc] day/night IBL load failed: %s\n", path.c_str());
             return 0;
         }
         rs_.Textures().RegisterOwned(slotName, probe.handle);
@@ -1967,12 +1998,14 @@ void RenderPipeline::SetDayNightProbes(const std::string& dayPath, const std::st
 }
 
 void RenderPipeline::ApplyIblMode(IblMode mode) {
+    impl_->iblApplied_ = true;
     switch (mode) {
     case IblMode::DayNight:
         SetDayNightProbes(ibl::kDayIblPath, ibl::kNightIblPath);
 
+        // Still on their way, they have no stand-in: no probe until they land.
         if (!impl_->iblDayNightLoaded_)
-            SetEnvProbe(ibl::kPortraitIblPath);
+            SetEnvProbe(impl_->iblProbesPending_ ? std::string() : ibl::kPortraitIblPath);
         return;
     case IblMode::Dungeon:
         SetEnvProbe(ibl::kDungeonIblPath);
@@ -1991,6 +2024,7 @@ void RenderPipeline::ShutdownBlsShaders() {
     impl_->blsSdOnHdProgram_ = nullptr;
     impl_->blsHdProgram_ = nullptr;
     impl_->blsCrystalProgram_ = nullptr;
+    impl_->blsCornFxProgram_ = nullptr;
 
     impl_->blsSpriteVs_ = nullptr;
     impl_->blsTonemapPs_ = nullptr;
@@ -2887,6 +2921,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // Latch it for the frame, beside the mode and before anything asks
     // SceneTargetFormat / SceneExtraRtvFormats — those read the latch.
     impl_->frameProfile_ = &profile;
+    // Only HD's geoset pass reads it, and it is 2M GGX samples on the CPU: an
+    // SD session never pays for it.
+    if (impl_->frameRenderMode_ == RenderMode::HD &&
+        rs_.Textures().GetOwned(kIblSplitSumLutName) == gfx::TextureHandle::Invalid)
+        rs_.Textures().RegisterOwned(kIblSplitSumLutName, ibl::CreateSplitSumLutTexture(*impl_->gfx_));
     const bool useHdr = profile.LinearShading();
     const bool sceneToHdr = profile.SceneColorFormat() == kHdrSceneFormat;
     // Offscreen is not HDR: a gamma scene the frame reads back (Diablo III's

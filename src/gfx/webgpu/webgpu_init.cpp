@@ -434,7 +434,8 @@ void CreateSharedCbRing(WebGPUDeviceState& state) {
         std::fprintf(stderr, "[wgpu] shared CB ring allocation failed; falling back\n");
         return;
     }
-    state.sharedCbShadow.assign(kSharedCbCapacity, 0);
+    // One memset: vector::assign fills byte by byte at -Oz, 250 ms of wf_init.
+    state.sharedCbShadow = std::make_unique<u8[]>(kSharedCbCapacity);
     state.sharedCbCursor = 0;
 }
 

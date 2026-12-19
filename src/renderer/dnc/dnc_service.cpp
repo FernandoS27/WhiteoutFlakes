@@ -39,6 +39,11 @@ void DncService::RealiseAsset() {
         AcquireNow();
 }
 
+void DncService::RetryAsset() {
+    if (wanted_ && dirty_)
+        AcquireNow();
+}
+
 void DncService::ReacquireAsset() {
     dirty_ = true;
     // Before the first RealiseAsset there is nothing to re-acquire and no

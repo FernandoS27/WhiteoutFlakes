@@ -1079,6 +1079,17 @@ void M3StandardShading::CompositeScreenParticles(gfx::IGFXCommandList* cmd, gfx:
 void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
                                        const Matrix44f& proj, const Vector3f& cameraPos, u32 width,
                                        u32 height, gfx::TextureHandle sceneDepth) {
+    // Runs on every frame of every game: only a lit flare pays for Init,
+    // which makes every StarCraft II shader.
+    const auto lit = [](const auto& entry) {
+        const auto& actor = entry.second;
+        const auto* table =
+            actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
+        return table && !table->LensFlares().empty() && !actor->render.activeLensFlares.empty();
+    };
+    const auto& actors = rs_.Scene().Actors().All();
+    if (std::none_of(actors.begin(), actors.end(), lit))
+        return;
     Init();
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!cmd || !gfxDev || vsFlare_ == gfx::ShaderHandle::Invalid ||

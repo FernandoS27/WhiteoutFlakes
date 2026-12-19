@@ -63,7 +63,7 @@ BufferHandle WebGPUDevice::CreateBuffer(const BufferDesc& desc, const void* init
         if (base + totalSize <= kSharedCbCapacity) {
             entry.buffer = state.sharedCbBuffer;
             entry.isSharedRingAlias = true;
-            entry.mapped = state.sharedCbShadow.data();
+            entry.mapped = state.sharedCbShadow.get();
             entry.baseOffset = base;
             state.sharedCbCursor = base + totalSize;
             if (initial && desc.size > 0) {

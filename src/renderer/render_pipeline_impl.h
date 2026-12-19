@@ -453,6 +453,11 @@ struct RenderPipeline::Impl {
     bool iblDayNightLoaded_ = false;
     // The single probe came out of the content, not CreateDebugFacesEnvProbe.
     bool iblProbeFromContent_ = false;
+    // The host is still fetching the probes (SetIblProbesPending): a miss
+    // leaves the probe unbound rather than making the debug cube.
+    bool iblProbesPending_ = false;
+    // ApplyIblMode has run: this session wants the probes.
+    bool iblApplied_ = false;
 
     // ---- Tonemap GPU resources (exposure lives in settings_) ----
     bls::BlsShader* blsSpriteVs_ = nullptr;

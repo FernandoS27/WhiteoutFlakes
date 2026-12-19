@@ -12,8 +12,9 @@ import { buildOverrideMap, tableModels, isAbsoluteUrl } from './load-table.js';
 // sidebar is concerned.
 const LISTABLE = [...MODEL_EXTENSIONS, ...EFFECT_EXTENSIONS];
 
-// The viewer's boot phases the progress bar follows (WhiteoutViewer.onProgress).
-const BOOT_PHASES = ['device', 'core', 'shaders', 'engine'];
+// The viewer's boot phases the progress bar follows (WhiteoutViewer.onProgress):
+// the ones init() waits for.
+const BOOT_PHASES = ['device', 'core', 'shaders'];
 
 // Extension off, whatever it was. Beats a fixed alternation now that the list
 // of openable formats is a shared constant.
@@ -187,8 +188,8 @@ export class HiveApp {
         }
     }
 
-    // Boot's share of the bar: the device, the core, the shader bundles and
-    // the engine files, a quarter each.
+    // Boot's share of the bar: the device, the core and the shader bundles,
+    // a third each.
     _onViewerProgress(e) {
         if (!this._booting || !BOOT_PHASES.includes(e.phase)) return;
         const f = e.done ? 1 : (e.total > 0 ? Math.min(1, e.loaded / e.total) : 0);

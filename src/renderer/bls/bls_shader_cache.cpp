@@ -124,8 +124,12 @@ BlsShader* BlsShaderCache::Acquire(gfx::ShaderStage stage, const std::string& na
         }
     }
     if (!found) {
+#if !defined(__EMSCRIPTEN__)
+        // The web host hands bundles over by family after boot and reports a
+        // failed download itself; a miss there is a family still on its way.
         std::fprintf(stderr, "[bls] ERR: shader read FAIL '%s' (stage %s, last tried '%s')\n",
                      key.c_str(), StagePrefix(stage), path.c_str());
+#endif
         return nullptr;
     }
 

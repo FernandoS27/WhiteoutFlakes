@@ -9,6 +9,7 @@
 #include "web_audio_emitter.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/gfx_types.h"
+#include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <cstdio>
 #include <new>
@@ -148,23 +149,6 @@ void wf_tick(WfRenderer* h, float dtSeconds) {
     // Pump just runs the callbacks on the render thread.
     auto* cp = h->renderer.Scene().ActiveContentProvider();
     if (cp) cp->Pump();
-    // Throttle event-data retries to ~2 Hz — running per-frame floods
-    // the log with "X.slk: not found" while JS catches up.
-    if (cp) {
-        // Skip the retry once all tables populated — force=true
-        // bypasses the early-out and re-clears+parses every 30 frames.
-        const bool allLoaded =
-            whiteout::flakes::io::IsSpnCachePopulated() &&
-            whiteout::flakes::io::IsSplCachePopulated() &&
-            whiteout::flakes::io::IsUbrCachePopulated() &&
-            whiteout::flakes::io::IsSndCachePopulated();
-        if (!allLoaded && (++h->eventDataRetryTick % 30) == 0) {
-            whiteout::flakes::io::LoadEventDataFiles(cp, /*force=*/true);
-            // No global PrefetchEventAssets here — wf_spawn_unit does
-            // per-actor prefetch so we only Acquire slots for the
-            // SPL/UBR/SPN/FPT events the loaded model actually fires.
-        }
-    }
     h->renderer.Scene().Update(dtSeconds);
     h->renderer.Tick(dtSeconds);
     wf_web::UpdateAnimatedCameraPreset(h);
@@ -194,7 +178,44 @@ int wf_provider_evict(WfRenderer* h, const char* path) {
     return h->provider->Evict(std::string(path)) ? 1 : 0;
 }
 
-// Paths the engine asked the provider for and did not find, for the boot gate.
+// JS put a shader family's bundles into the provider after wf_init: load the
+// programs they complete. 1 once every program is loaded.
+int wf_shaders_changed(WfRenderer* h) {
+    if (!h || !h->inited) return 0;
+    return h->renderer.Pipeline().LoadMissingShaders() ? 1 : 0;
+}
+
+// The engine-file groups JS puts into the provider after wf_init, as bits
+// (wf-prefetch.js ENGINE_GROUPS).
+enum : int { kGroupDnc = 1, kGroupIbl = 2, kGroupEvents = 4, kGroupTrees = 8 };
+
+// JS will put these groups in later: until then a missing IBL probe is left
+// unbound rather than drawn as the debug cube.
+void wf_engine_data_pending(WfRenderer* h, int groups) {
+    if (!h || !h->inited) return;
+    if (groups & kGroupIbl) h->renderer.Pipeline().SetIblProbesPending(true);
+}
+
+// JS put these groups into the provider: the engine reads them again.
+void wf_engine_data_changed(WfRenderer* h, int groups) {
+    if (!h || !h->inited) return;
+    auto* cp = h->renderer.Scene().ActiveContentProvider();
+    if (groups & kGroupDnc) h->renderer.Dnc().RetryLoad();
+    if (groups & kGroupIbl) h->renderer.Pipeline().SetIblProbesPending(false);
+    if ((groups & kGroupEvents) && cp) {
+        whiteout::flakes::io::LoadEventDataFiles(cp, /*force=*/true);
+        // Per actor, as wf_spawn_unit does: the global prefetch would fetch
+        // every splat and spawn the tables name.
+        h->renderer.Assets().PrefetchEventAssetsForActors();
+    }
+    if ((groups & kGroupTrees) && cp) {
+        whiteout::flakes::io::LoadGameDataFiles(cp, /*force=*/true);
+        h->renderer.Replaceables().Reread();
+    }
+}
+
+// Paths the engine asked the provider for and has not been given, for the
+// boot gate.
 int wf_provider_miss_count(WfRenderer* h) {
     if (!h || !h->provider) return 0;
     return static_cast<int>(h->provider->MissCount());

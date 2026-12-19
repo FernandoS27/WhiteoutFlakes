@@ -282,3 +282,98 @@ in the L0 tree: `dispose()` on a viewer that had drawn a frame failed in
 `ShadowService::SetDevice`; all 12 dispose runs end cleanly.
 
 wasm: 11.71 MB raw, 2.29 MB brotli; code 5.81 MB, data 5.86 MB.
+
+---
+
+## Boot — Milestone B (P0, L4, L5, L6)
+
+Recorded 2026-12-19, same gate and method as Milestone A. **L4** is A with P0
+and L4 in; **L5** adds L5; **B** is the milestone as it stands: L6, and
+what no frame waits for downloading after the boot's bytes (`_bootBytes`).
+Two scenarios are new: B5 (`.pkb`, gyrocopter) and B6 (crystal, frozen
+throne), and A has one cold run of each. B7 holds every Hive engine file for
+3 s (`holdEngineMs`) on the HD archmage and waits for every group to land.
+Since L5 the engine files are their own transfer group; through the service
+worker the gate sees their count but not their bytes. L4 and L5 are medians
+of 3, B's local rows too.
+
+**P0.** D3, D2R and D4 are off in the web build. The wasm went from 11.71 MB
+raw (2.29 MB brotli) to 8.35 MB (1.61 MB); `npm pack` from 19.39 MB in 74
+files to 6.59 MB in 29.
+
+| row | A cold | L4 cold | L5 cold | B cold | A warm | L5 warm | B warm |
+|---|---|---|---|---|---|---|---|
+| `wf_init`, B1 | 465 | 386 | 429 | **42** | 461 | 413 | **37** |
+| B1 first frame | 1,975 | 2,007 | 989 | **575** | 951 | 966 | **577** |
+| B2 model frame (SD archmage) | 1,629 | 1,488 | 1,145 | **672** | 1,042 | 868 | **647** |
+| B3 model frame (HD archmage) | 1,675 | 3,576 | 1,494 | **948** | 900 | 613 | 667 |
+| B3 all loaded | 3,151 | 6,991 | 2,811 | 2,912 | 1,153 | 892 | 952 |
+| B4 model frame (`.m3` marine) | 1,636 | 1,153 | 1,158 | **649** | 547 | 801 | **328** |
+| B5 model frame (`.pkb`) | 2,531 | 1,019 | 1,022 | **671** | — | 387 | 309 |
+| B6 model frame (crystal) | 2,181 | 1,497 | 1,235 | 1,242 | — | 555 | **446** |
+| B3 to B6 engine requests, warm | — | — | — | — | 31 | 0 | 0 |
+
+The cold rows still move with Hive's mirror: L4's B3 waited 2.9 s for its
+engine files, which is the wait L5 removed. Before B, `wf_init` took either
+about 160 ms or about 420 ms whatever the scenario; it now takes 22 to 42 ms
+(L6, below), and the first frame follows the device and the wasm. The B1 warm
+run fetches two engine files, the IBL probes, which an SD session asks for
+once the `hd` family is in.
+
+**L6, what `wf_init` spent.** A CPU profile (`Profiler` over CDP, a scratch
+link with `--profiling-funcs`) of B1 put about 250 ms in zeroing the WebGPU
+backend's 64 MB constant-buffer shadow (`std::vector<u8>::assign`, one call
+per byte under the web's `-fno-inline-functions`) and about 120 ms in the
+split-sum LUT, which only HD reads. The first is one allocation now; the
+second is made by the first HD frame, in about 70 ms there. The 69 shader
+modules `wf_init` makes take 3 to 7 ms. A Warcraft III frame no longer makes
+StarCraft II's lens-flare shaders: 73 modules at B1's end, was 96.
+
+**A slow first visit.** `--net 20,60 --no-sw`, cold, median of 2.
+
+| row | A | L4 | L5 | B |
+|---|---|---|---|---|
+| B1 first frame | 8,635 | 5,761 | 3,249 | **1,355** |
+| B2 model frame | 8,785 | 5,899 | 3,501 | **1,465** |
+| B3 model frame | 10,346 | 9,551 | 8,599 | **4,936** |
+| bytes B1's first frame waits for | 18.3 MB | 11.6 MB | 1.8 MB | 1.8 MB |
+
+In L5 B1 waited for nothing but the wasm, yet the wasm shared the line with
+3.51 MB of engine files and compiled at 2.7 s. In B the engine groups, the
+probes and the families fetched ahead start once the wasm and the models
+asked for so far are in: the wasm compiles at 1.3 s. B3 is held by its own
+bytes: the model (5.2 MB) beside HD's bundles (3.3 MB) and the wasm.
+
+**Exit gates.**
+
+| gate | target | measured | |
+|---|---|---|---|
+| P0 | a web build without D3, D2R, D4; `npm pack` smaller | 8.35 MB wasm; 6.59 MB pack | ✅ |
+| P0 | `bundle-check.mjs`: every manifest entry staged, no stray | passes | ✅ |
+| L4 | only `core` and `sd` block `wf_init` | 85 KB asked for before `wf_init` in SD; HD adds `hd` (3,284 KB) | ✅ |
+| L4 | a model whose family arrives late draws once it does | B5 (`fx` after `wf_init`), B6 (`crystal`) render | ✅ |
+| L5 | no engine file between the page and `wf_init` | none is waited for; on a slow line none starts before the wasm is in | ✅ |
+| L5 | the first model draws before any engine file | B7: model frame 797; groups land by 7,513 | ✅ |
+| L5 | the late files take effect | B7: 0 provider misses, `wf_assets_stat` equal to B3's, frames equal to B3's but for the phase | ✅ |
+| L5 | warm visit fetches no engine file | B3 to B6 warm: 0 | ✅ |
+| L5 | no IBL fallback warning while the probes are on their way | 0 in every run | ✅ |
+| L6 | about 12 modules inside `wf_init` | 69, in 3 to 7 ms; not pursued (plan, section 11) | — |
+| L6 | no StarCraft II module in a Warcraft III session | the lens flares' 23 are gone | ✅ |
+| all | desktop goldens bit-identical | WC3 SD/HD × D3D11/D3D12/Vulkan, D3 35, D4 55 | ✅ |
+| all | `mode-gate`, `asset-gate` (SD, `--hd`), X1, X2 | pass; 0 left pending after dispose | ✅ |
+
+**Notes.**
+
+- B4's cold `all loaded` (13 to 15 s) is Hive's `casc-contents` for the
+  marine's textures, in every tree. Its 14 `lightdata.xml` misses are paths
+  Hive's mirror does not have.
+- In L4, under load, B4's background shader families once arrived at 13.9 s:
+  they queued behind those Hive requests. Since L5 they land in about 1 s.
+- An SD session that has not loaded the `hd` family lists the two Day/Night
+  probes as provider misses: the HD pass asks for them before their
+  low-priority group lands. They take effect when it does. A slow run also
+  ends before the later families and, for B2, the `events` group land, and
+  lists what they hold; nothing is missing once they do.
+- `resolve-gate --hd` (rc 2) and `retry-gate` (rc 1) fail in the L0 tree too.
+- In the warm runs the gate counts a request made through the service worker
+  twice; B1's 32 engine requests are 32 files.

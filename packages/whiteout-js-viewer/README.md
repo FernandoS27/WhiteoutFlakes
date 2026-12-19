@@ -15,6 +15,12 @@ it: a viewer API shaped like mdx-m3-viewer's, plus an optional drop-in UI shell.
 | `.m2` | World of Warcraft — its `.skin` siblings must resolve through the same `pathSolver` |
 | `.pkb` | Warcraft III corn effects — standalone, with no model around them |
 
+The core holds these three games and nothing else. To build one yourself, the
+CMake switches are `WDX_ENABLE_M2` (World of Warcraft) and `WDX_ENABLE_M3`
+(StarCraft II), on by default; `WDX_ENABLE_D3`, `WDX_ENABLE_D2R` and
+`WDX_ENABLE_D4` (the Diablo games) default to off in a web build, since nothing
+here opens their files. Only the default set is tested.
+
 Assets stream in as the renderer discovers them. You hand the viewer a
 `pathSolver`, and it calls back for every texture, child model, sound and effect
 a load turns out to need.
@@ -32,10 +38,9 @@ npm install whiteout-js-viewer
 ```
 
 ESM only. `wf-core.js`, `wf-core.wasm` and `shaders/webgpu/*.bls` are fetched
-at run time relative to the module's own URL. The first two are named as
-literals (`import('./wf-core.js')`, `new URL('./wf-core.wasm', import.meta.url)`),
-which bundlers follow; the shader bundles are not yet, so copy the `shaders/`
-folder beside the bundled module.
+at run time relative to the module's own URL. Each is named as a literal
+(`import('./wf-core.js')`, `new URL('./wf-core.wasm', import.meta.url)`, and
+one `new URL` per bundle in `wf-build.js`), which bundlers follow.
 
 ## The UI shell
 
@@ -97,18 +102,30 @@ that, swapping in as they land. A `pathSolver` may return a single URL or an
 array of candidates, tried in order until one answers.
 
 `init()` starts the core's download, the GPU device and the shader bundles side
-by side. `load()` and the setters may be called before it resolves: the model
-downloads at once and spawns when the engine is up, and settings apply in the
-order they were made. `WhiteoutViewer.preload()` starts the core and the
+by side. It waits only for the bundles a classic model draws with; Reforged's,
+crystal materials' and effects' download once it is up, and a load that needs
+one waits for it. `load()` and the setters may be called before it resolves:
+the model downloads at once and spawns when the engine is up, and settings
+apply in the order they were made. `WhiteoutViewer.preload()` starts the core and the
 bundles with no canvas at all — on page load, or when a visitor hovers a model
 link — and `init()` takes over what it began.
 
+The engine's Warcraft III files (the day-night light, the event and sound
+tables, the tree textures; with Reforged's shaders, the reflection probes) are
+not waited for either: a model draws at once, and each group takes effect the
+frame after it lands. The browser keeps them for 30 days in Cache Storage
+(`wf-engine-1`, where the page is a secure context), so a repeat visit fetches
+none of them.
+
 `viewer.onProgress = ({ phase, loaded, total, done }) => …` reports the start-up
-(`device`, `core` in bytes, `shaders` and `engine` in files), each `model` (with
-its `src`) and the `dependencies` the asset pump fetches. `total` is 0 when
-unknown, and `loaded` never goes down within a phase. Constructor options:
-`forceHd`, `cache` (the model fetch's `RequestInit.cache`; the browser's
-default when unset) and `cacheBust` (development: no file is reused).
+(`device`, `core` in bytes, `shaders` in files), the `engine` files, each
+`model` (with its `src`) and the `dependencies` the asset pump fetches. `total`
+is 0 when unknown, and `loaded` never goes down within a phase. Constructor
+options: `forceHd`, `cache` (the model fetch's `RequestInit.cache`; the
+browser's default when unset), `cacheBust` (development: no file is reused),
+`prefetchShaders` (`false`: the bundles past the first frame's download only
+when a load needs them) and `engineCache` (`false`: the engine files are not
+kept in Cache Storage).
 
 **Viewer** — `init` · `preload` (static) · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
 `setHdMode` / `setForceHd` · `setLightingMode` · `setShowGrid` ·
@@ -151,14 +168,17 @@ startup prefetch and `HiveApp` — goes through them:
 
 ```js
 const hive = viewer.cascUrl;
-viewer.cascUrl = (path, withContext) =>
-  hive(path, withContext).replace('https://www.hiveworkshop.com', '/my-proxy');
+viewer.cascUrl = (...args) =>
+  hive(...args).replace('https://www.hiveworkshop.com', '/my-proxy');
 viewer.cascDirectUrl = () => null;   // skip the static-file fast path
 ```
 
-Wrap the original rather than rebuilding the URL: it carries the SD/HD
-`context` that keeps a classic model from being handed Reforged textures, and
-the `game=sc2` that an `.m3`'s files are only found under.
+Wrap the original rather than rebuilding the URL, and pass every argument
+through: it carries the SD/HD `context` that keeps a classic model from being
+handed Reforged textures, the `game=sc2` that an `.m3`'s files are only found
+under, and, for the engine's own files, a layer that does not follow the
+model shown (`cascUrl(path, withContext, { hd, game })`,
+`cascDirectUrl(path, { hd, game })`).
 
 The same rules are exported for a `pathSolver` of your own:
 `hiveCandidates(path, { hd, game })` returns the ordered URL list (`game` is

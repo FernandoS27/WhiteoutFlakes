@@ -19,7 +19,10 @@ std::string FetchContentProvider::Normalize(std::string path) {
 
 void FetchContentProvider::Put(const std::string& path, std::vector<u8> bytes) {
     std::lock_guard lk(mu_);
-    cache_[Normalize(path)] = std::move(bytes);
+    std::string key = Normalize(path);
+    if (missSet_.erase(key))
+        misses_.erase(std::find(misses_.begin(), misses_.end(), key));
+    cache_[std::move(key)] = std::move(bytes);
 }
 
 std::size_t FetchContentProvider::CachedFileCount() const {
@@ -129,6 +132,10 @@ RequestId FetchContentProvider::Request(const ContentRef& ref, CompletionCallbac
                     misses_.push_back(key);
             }
         }
+        // Found, perhaps under another extension than an earlier miss asked
+        // for: no longer missing.
+        if (result.ok && missSet_.erase(key))
+            misses_.erase(std::find(misses_.begin(), misses_.end(), key));
 
         completed_.push_back(Pending{id, std::move(cb), std::move(result)});
     }

@@ -6,8 +6,8 @@ import { Instance, Model, Scene, TEAM_COLORS, TEAM_COLOR_NAMES,
          EFFECT_EXTENSIONS, isEffectPath,
          MODEL_EXTENSIONS, isModelPath } from './wf-instance.js';
 import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
-import { ENGINE_FILE_COUNT, PhaseProgress, SHADER_PATHS, fetchEngineAssets, fetchShaders,
-         packageUrl, putFiles } from './wf-prefetch.js';
+import { BOOT_FAMILIES, ENGINE_GROUPS, PhaseProgress, engineFileCount, familyBundles,
+         fetchEngineGroup, fetchShaders, packageUrl, putFiles } from './wf-prefetch.js';
 import { cascContentsUrl, directUrl, requestName } from './hive-resolve.js';
 import { BUILD_ID, FILES } from './wf-build.js';
 
@@ -31,8 +31,8 @@ function deferred() {
 }
 
 // What preload() began, shared by every viewer on the page: the glue, the
-// compiled core and the shader bundles. The first viewer takes the bundles;
-// a later one fetches its own, from the browser's cache.
+// compiled core and the boot's shader bundles. The first viewer takes the
+// bundles; a later one fetches its own, from the browser's cache.
 let preloaded = null;
 
 function startPreload(options = {}, explicit = false) {
@@ -43,7 +43,7 @@ function startPreload(options = {}, explicit = false) {
     const cacheBust = options.cacheBust === true;
     const abort = new AbortController();
     const core = new PhaseProgress('core', FILES['wf-core.wasm'] ? FILES['wf-core.wasm'].size : 0);
-    const shaders = new PhaseProgress('shaders', SHADER_PATHS.length);
+    const shaders = new PhaseProgress('shaders', familyBundles(BOOT_FAMILIES).length);
     // A literal specifier, so a bundler sees the glue. The timestamped
     // development form cannot be one, and bundlers are told to leave it.
     const glue = (cacheBust
@@ -53,7 +53,7 @@ function startPreload(options = {}, explicit = false) {
     const p = {
         explicit, users: 0, abort, core, shaders, glue,
         wasm: compileCore(wasmUrl, abort.signal, core),
-        shaderFiles: fetchShaders({ signal: abort.signal, cacheBust, progress: shaders }),
+        shaderFiles: fetchShaders(BOOT_FAMILIES, { signal: abort.signal, cacheBust, progress: shaders }),
     };
     // Each is awaited by whoever needs it; one that fails first is not unhandled.
     for (const pr of [p.glue, p.wasm, p.shaderFiles]) pr.catch(() => {});
@@ -250,16 +250,22 @@ export class WhiteoutViewer {
         // by everything that resolves: the asset pump, the startup prefetch
         // and HiveApp's solver. Before 0.9 `cascUrl` was the documented
         // override point, and the pump reading it is what kept that working.
-        this.cascUrl = (path, withContext = true) =>
-            cascContentsUrl(path, { hd: this.hdMode, withContext, game: this.game });
-        this.cascDirectUrl = (path) => directUrl(path, this.hdMode, this.game);
-        this.cascCandidates = (path, { withContext = true, direct = true } = {}) => {
+        //
+        // `layer` ({ hd, game }) stands in for the viewer's mode and game, for
+        // files whose layer does not follow the model shown: the engine's.
+        this.cascUrl = (path, withContext = true, { hd = this.hdMode, game = this.game } = {}) =>
+            cascContentsUrl(path, { hd, withContext, game });
+        this.cascDirectUrl = (path, { hd = this.hdMode, game = this.game } = {}) =>
+            directUrl(path, hd, game);
+        this.cascCandidates = (path, { withContext = true, direct = true,
+                                       hd = this.hdMode, game = this.game } = {}) => {
+            const layer = { hd, game };
             const out = [];
             if (direct) {
-                const fast = this.cascDirectUrl(path);
+                const fast = this.cascDirectUrl(path, layer);
                 if (fast) out.push(fast);
             }
-            out.push(this.cascUrl(requestName(path), withContext));
+            out.push(this.cascUrl(requestName(path), withContext, layer));
             return out;
         };
         // Capped at 1 on an integrated GPU once init() has met the adapter;
@@ -288,10 +294,34 @@ export class WhiteoutViewer {
         // `options.cache`: the model fetch's RequestInit `cache`; the
         // browser's default when unset.
         this._fetchCache = options.cache;
+        // The shader families past the boot's (`hd`, `crystal`, `fx`; see
+        // _shaderFamily): name -> the promise of it being in the engine, and
+        // the names already in. They download in the background after boot
+        // unless `options.prefetchShaders` is false, and then on first use.
+        this._families = new Map();
+        this._familiesIn = new Set();
+        this._prefetchShaders = options.prefetchShaders !== false;
+        // The engine's file groups (wf-prefetch.js ENGINE_GROUPS; _engineGroup):
+        // key -> the promise of it being in the engine, and the keys already
+        // in. The IBL probes are keyed by the IBL mode they belong to,
+        // `_iblMode` being the one set last, and wanted once HD is (_iblProbes).
+        this._engineGroups = new Map();
+        // Resolved once the wasm and the models asked for so far have their
+        // bytes (_noteBootBytes): what no frame waits for downloads after it.
+        this._bootBytes = deferred();
+        this._wasmIn = false;
+        this._modelFetches = 0;
+        this._engineIn = new Set();
+        this._iblMode = 1;
+        this._wantIbl = false;
+        // `options.engineCache`: false keeps the engine files out of the
+        // browser's Cache Storage (wf-prefetch.js, openEngineCache).
+        this._engineCache = options.engineCache !== false;
         // `onProgress({ phase, loaded, total, done })`: phases `device`,
-        // `core` (wasm bytes), `shaders` and `engine` (files) during init(),
-        // `model` (bytes, with its `src`) per load, `dependencies` (the
-        // pump's files). `total` is 0 when unknown; `loaded` never decreases
+        // `core` (wasm bytes) and `shaders` during init(), `engine` (files,
+        // which init() does not wait for), `model` (bytes, with its `src`)
+        // per load, `dependencies` (the pump's files, and a shader family a
+        // load waits on). `total` is 0 when unknown; `loaded` never decreases
         // within a phase.
         this.onProgress = null;
         // load() may begin before init() ends and waits on this; a setting
@@ -352,13 +382,27 @@ export class WhiteoutViewer {
         if (shaderFiles) {
             pre.shaderFiles = null;
         } else {
-            shaderProgress = new PhaseProgress('shaders', SHADER_PATHS.length);
-            shaderFiles = fetchShaders({ signal, cacheBust: this._cacheBust, progress: shaderProgress });
+            shaderProgress = new PhaseProgress('shaders', familyBundles(BOOT_FAMILIES).length);
+            shaderFiles = fetchShaders(BOOT_FAMILIES,
+                                       { signal, cacheBust: this._cacheBust, progress: shaderProgress });
         }
+        // An HD model cannot draw without HD's bundles: with Reforged Graphics
+        // on, they download beside the boot.
+        if (this._forceHd) this._shaderFamily('hd');
         shaderProgress.listen((s) => this._progress('shaders', s));
-        const engineProgress = new PhaseProgress('engine', ENGINE_FILE_COUNT);
+        const wasmIn = () => { this._wasmIn = true; this._noteBootBytes(); };
+        pre.wasm.then(wasmIn, wasmIn);
+        // The engine's Warcraft III files: wf_init reads none of them, so
+        // they download after the boot's bytes and go in as each group lands.
+        // The IBL probes come with HD's shaders (_shaderFamily).
+        const groups = ['dnc', 'events', 'trees'];
+        const engineProgress = new PhaseProgress('engine', engineFileCount(groups));
         engineProgress.listen((s) => this._progress('engine', s));
-        const engineFiles = fetchEngineAssets(this, { signal, progress: engineProgress });
+        Promise.allSettled(groups.map((g) => this._engineGroup(g, { progress: engineProgress })))
+            .then(() => {
+                engineProgress.finish();
+                if (this._handle) mark('engine-files-in');
+            });
         // Chrome's first requestAdapter() holds the main thread for up to
         // ~70 ms. Asked one task later, a load() called right after init()
         // has resolved its path and sent its request first.
@@ -369,8 +413,7 @@ export class WhiteoutViewer {
             return d;
         });
         shaderFiles.then(() => mark('shaders-in'), () => {});
-        engineFiles.then(() => mark('engine-files-in'), () => {});
-        for (const p of [device, shaderFiles, engineFiles]) p.catch(() => {});
+        for (const p of [device, shaderFiles]) p.catch(() => {});
 
         const [createModule, wasmModule, gpu] = await Promise.all([pre.glue, pre.wasm, device]);
         this._checkDisposed();
@@ -385,9 +428,9 @@ export class WhiteoutViewer {
                             'of one of them (README, "Hosting").');
         }
 
-        // BLS bundles + engine assets must be in the provider before
-        // wf_init reads them via ReadFile.
-        const [shaders, engine] = await Promise.all([shaderFiles, engineFiles]);
+        // The boot's bundles must be in the provider before wf_init reads
+        // them via ReadFile.
+        const shaders = await shaderFiles;
         this._checkDisposed();
 
         // Nothing below awaits, so no setting or load() reaches the engine
@@ -395,13 +438,21 @@ export class WhiteoutViewer {
         this._handle = M._wf_create();
         if (!this._handle) throw new Error('wf_create returned 0: ' + this._lastErr());
         trace('wf_create handle=0x' + this._handle.toString(16));
-        putFiles(this, shaders);
-        putFiles(this, engine);
-        trace('assets prefetched (' + M._wf_provider_count(this._handle) + ' files in provider)');
+        putFiles(this, shaders.files);
+        trace('shaders prefetched (' + M._wf_provider_count(this._handle) + ' files in provider)');
 
         this._initRenderer(trace);
         this._installCameraControls();
         this._startLoop();
+        // HD's bundles, at low priority after the boot's bytes; crystal's and
+        // the effects' follow the first frame (_loop).
+        if (this._prefetchShaders) this._bootBytes.promise.then(() => { this._shaderFamily('hd', 'low'); });
+    }
+
+    // A model download or the wasm ended: once neither is left, the line is
+    // free for what no frame waits for.
+    _noteBootBytes() {
+        if (this._wasmIn && !this._modelFetches) this._bootBytes.resolve();
     }
 
     _checkDisposed() {
@@ -444,6 +495,84 @@ export class WhiteoutViewer {
     _withEngine(fn) {
         if (this._handle) fn(this._module, this._handle);
         else if (!this._disposed) this._early.push(fn);
+    }
+
+    // The shader family `name` (shader-bundles.txt) in the engine: fetched at
+    // `priority`, put into the provider once the engine exists, and its
+    // programs loaded (wf_shaders_changed). The first call starts it; a
+    // download that fails is forgotten, so the next call tries again. `hd`
+    // brings the IBL probes along.
+    _shaderFamily(name, priority = 'auto') {
+        if (name === 'hd') this._iblProbes(priority);
+        const have = this._families.get(name);
+        if (have) return have;
+        const signal = this._abort.signal;
+        const p = fetchShaders([name], { signal, cacheBust: this._cacheBust, priority })
+            .then(async ({ files, complete }) => {
+                await this._ready.promise;
+                if (!complete) throw new Error('shader bundles of ' + name + ' did not download');
+                if (!this._handle) throw new Error('viewer disposed');
+                putFiles(this, files);
+                if (this._module._wf_shaders_changed) this._module._wf_shaders_changed(this._handle);
+                this._familiesIn.add(name);
+                mark('shaders-' + name);
+            });
+        p.catch(() => { if (this._families.get(name) === p) this._families.delete(name); });
+        this._families.set(name, p);
+        return p;
+    }
+
+    // Engine group `name` (wf-prefetch.js ENGINE_GROUPS) in the engine:
+    // downloaded whole, put into the provider once the engine exists, and the
+    // engine told to read it. No load waits on one; each takes effect the
+    // frame after it lands. A group of which nothing came is forgotten, so
+    // the next call asks again.
+    _engineGroup(name, { priority, progress } = {}) {
+        const mode = this._iblMode;
+        const key = name === 'ibl' ? 'ibl' + mode : name;
+        const have = this._engineGroups.get(key);
+        if (have) return have;
+        const p = this._bootBytes.promise
+            .then(() => fetchEngineGroup(this, name, { signal: this._abort.signal, priority, progress,
+                                                       iblMode: mode, cache: this._engineCache }))
+            .then(async (files) => {
+                await this._ready.promise;
+                if (!files.length) throw new Error('engine files of ' + key + ' did not download');
+                if (!this._handle) throw new Error('viewer disposed');
+                putFiles(this, files);
+                this._engineIn.add(key);
+                // The probes of a mode no longer drawn wait for it.
+                if (name !== 'ibl' || mode === this._iblMode)
+                    this._module._wf_engine_data_changed(this._handle, ENGINE_GROUPS[name]);
+                mark('engine-' + key);
+            });
+        p.catch(() => { if (this._engineGroups.get(key) === p) this._engineGroups.delete(key); });
+        this._engineGroups.set(key, p);
+        return p;
+    }
+
+    // The current IBL mode's probes in the engine, from the first time HD is
+    // asked for on: only HD's programs read them.
+    _iblProbes(priority) {
+        this._wantIbl = true;
+        return this._engineGroup('ibl', { priority });
+    }
+
+    // _shaderFamily for a load that cannot draw without it: the wait counts
+    // as one of the load's dependencies.
+    async _needShaderFamily(name) {
+        // Not waited on; asked again by each HD load, so a failed one retries.
+        if (name === 'hd') this._iblProbes();
+        if (this._familiesIn.has(name)) return;
+        const key = 'shaders/' + name;
+        if (this._onFetchStart) this._onFetchStart(key);
+        this._noteDependency(+1);
+        try {
+            await this._shaderFamily(name);
+        } finally {
+            this._noteDependency(-1);
+            if (this._onFetchEnd) this._onFetchEnd(key);
+        }
     }
 
     // ---- init helpers --------------------------------------------------
@@ -557,6 +686,9 @@ export class WhiteoutViewer {
         // Initial render mode honours the constructor's `hdMode` option;
         // load() can still flip it per actor PreferredRenderMode.
         this._module._wf_set_render_mode(this._handle, this.hdMode ? 1 : 0);
+        // The engine files arrive after this (_engineGroup).
+        this._module._wf_engine_data_pending(this._handle,
+            Object.values(ENGINE_GROUPS).reduce((a, b) => a | b, 0));
         // The host's settings made during boot, over the defaults above.
         for (const fn of this._early.splice(0)) fn(this._module, this._handle);
 
@@ -603,6 +735,13 @@ export class WhiteoutViewer {
                 mark(this._frameMark);
                 if (this._frameMark === 'model-frame') this._snapshotBootStats('afterModelFrame');
                 this._frameMark = null;
+            }
+            if (!this._laterFamilies && this._prefetchShaders) {
+                this._laterFamilies = true;
+                this._bootBytes.promise.then(() => {
+                    this._shaderFamily('crystal', 'low');
+                    this._shaderFamily('fx', 'low');
+                });
             }
             this._raf = requestAnimationFrame(this._loop);
             pumpAssetNeeds(this);
@@ -701,7 +840,15 @@ export class WhiteoutViewer {
     // IBL probe set: 0=Portrait, 1=DayNight, 2=Dungeon, 3=Sunset. The day/night
     // toggle flips Portrait↔DayNight so HD env reflections cycle with the TOD.
     setIblMode(mode) {
-        this._withEngine((M, h) => M._wf_set_ibl_mode(h, mode | 0));
+        mode |= 0;
+        this._iblMode = mode;
+        const landed = this._engineIn.has('ibl' + mode);
+        this._withEngine((M, h) => {
+            // A mode whose probes have not landed draws none until they do.
+            (landed ? M._wf_engine_data_changed : M._wf_engine_data_pending)(h, ENGINE_GROUPS.ibl);
+            M._wf_set_ibl_mode(h, mode);
+        });
+        if (this._wantIbl) this._iblProbes();
     }
 
     // Flip HD asset preference at runtime. `cascUrl` / `cascCandidates`
@@ -881,13 +1028,17 @@ export class WhiteoutViewer {
         // than behind its backlog.
         this._loadGeneration = (this._loadGeneration || 0) + 1;
         if (isEffectPath(src)) {
+            // The asset pump holds the effect's bytes until these are in.
+            this._shaderFamily('fx');
             await this._ready.promise;
             this._module._wf_tick(this._handle, 0);
             return this._loadEffectImpl(src, pathSolver, model, log);
         }
         // The download starts now, during boot if need be.
         const fetched = this._fetchModel(src, pathSolver, log);
-        fetched.catch(() => {});
+        this._modelFetches += 1;
+        const ended = () => { this._modelFetches -= 1; this._noteBootBytes(); };
+        fetched.then(ended, ended);
         await this._ready.promise;
         const mdxBytes = await fetched;
         // Drain any deferred cleanup before spawning.
@@ -945,6 +1096,11 @@ export class WhiteoutViewer {
 
     async _spawnModel(src, pathSolver, model, log, mdxBytes) {
         const M = this._module;
+        // An HD model would draw nothing until HD's bundles are in.
+        if (this.hdMode) {
+            await this._needShaderFamily('hd');
+            if (this._disposed) throw new Error('viewer disposed');
+        }
         // Push the bytes under a stable key so SpawnUnit's provider lookup
         // hits. An `.m3` rides the same route: the loader sniffs the magic
         // rather than the name, and reads the file back through the provider.
@@ -971,7 +1127,7 @@ export class WhiteoutViewer {
         let handle = 0;
         try {
             handle = M._wf_spawn_unit(this._handle, keyPtr);
-            if (handle) handle = this._reconcileRenderMode(handle, keyPtr, log);
+            if (handle) handle = await this._reconcileRenderMode(handle, keyPtr, log);
             // Drop MDX bytes once SpawnUnit's template parse consumed them.
             // After the reconcile, not before: a respawn re-enters SpawnUnit
             // and would need them back if the template cache had dropped it.
@@ -980,7 +1136,7 @@ export class WhiteoutViewer {
             M._free(keyPtr);
         }
         if (!handle) {
-            model.error = new Error('SpawnUnit returned 0');
+            model.error = new Error(this._disposed ? 'viewer disposed' : 'SpawnUnit returned 0');
             throw model.error;
         }
         model.loaded = true;
@@ -1098,7 +1254,7 @@ export class WhiteoutViewer {
     // template cached), and the first spawn's needs have not gone out yet
     // — pumpAssetNeeds runs after this — so discarding them costs nothing
     // either. Returns the handle to keep.
-    _reconcileRenderMode(actorHandle, keyPtr, log) {
+    async _reconcileRenderMode(actorHandle, keyPtr, log) {
         const M = this._module;
         if (!this._handle || !actorHandle) return actorHandle;
         // Reforged Graphics pins HD; skip the per-model probe entirely.
@@ -1115,6 +1271,11 @@ export class WhiteoutViewer {
         // mode we are leaving, and most of them name slots the destroy has
         // just taken with it.
         M._wf_assets_needs_count(this._handle);
+        // Not respawned in HD before HD's bundles are in: it would draw nothing.
+        if (wantHd) {
+            await this._needShaderFamily('hd');
+            if (this._disposed) return 0;
+        }
         this.setHdMode(wantHd);
         const respawned = M._wf_spawn_unit(this._handle, keyPtr);
         // Not all of them, though — `PrefetchEventAssetsForActor` hands its

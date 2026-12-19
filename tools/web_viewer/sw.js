@@ -14,9 +14,11 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
-        // Drop older-versioned caches.
+        // Drop older-versioned caches of this worker's own (the viewer keeps
+        // its engine files in a cache of its own).
         const names = await caches.keys();
-        await Promise.all(names.filter(n => n !== CACHE_NAME).map(n => caches.delete(n)));
+        await Promise.all(names.filter(n => n.startsWith('wf-hive-') && n !== CACHE_NAME)
+            .map(n => caches.delete(n)));
         await self.clients.claim();
     })());
 });

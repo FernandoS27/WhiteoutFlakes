@@ -101,26 +101,17 @@ configure_file("${CMAKE_SOURCE_DIR}/LICENSE"
 # can reference it without re-deriving the path.
 set(WF_WEB_PACKAGE_DIR "${_wf_pkg_dir}" PARENT_SCOPE)
 
-# Stage prebuilt WGSL .bls bundles into the package. Only the webgpu/
-# subtree ships — d3d12/metal/vulkan/ps/vs are ~80 MB combined and have
-# no use in a browser build. wf-prefetch.js resolves shader URLs via
-# import.meta.url, so the layout below (./shaders/webgpu/... inside the
-# package) is what the JS fetches, and what an `npm install` consumer
-# gets without any extra wiring.
-if(EXISTS "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu")
-    add_custom_command(TARGET wf_web POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu"
-            "${_wf_pkg_dir}/shaders/webgpu"
-        COMMENT "Staging prebuilt WGSL .bls bundles into whiteout-js-viewer/shaders/webgpu"
-    )
-else()
-    message(WARNING "prebuilt/shaders/webgpu missing — wasm build will have no shader bundles to serve")
-endif()
-
-# After the bundles are staged: their hashes go into wf-build.js.
+# Stage the WGSL .bls bundles shader-bundles.txt names into
+# ./shaders/webgpu/ of the package, and write wf-build.js, which lists them
+# by family with their hashes. A bundle not in the list is not shipped.
+set(_wf_manifest "${CMAKE_CURRENT_SOURCE_DIR}/shader-bundles.txt")
+set(_wf_package_files "${CMAKE_CURRENT_SOURCE_DIR}/package-files.cmake")
 add_custom_command(TARGET wf_web POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DPKG_DIR=${_wf_pkg_dir}
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/stage-build-id.cmake"
-    COMMENT "Writing whiteout-js-viewer/wf-build.js"
+            -DBUNDLE_DIR=${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu
+            -DMANIFEST=${_wf_manifest}
+            -P "${_wf_package_files}"
+    COMMENT "Staging the shader bundles and writing whiteout-js-viewer/wf-build.js"
 )
+# A change to the list redoes the staging, which runs only after a link.
+set_property(TARGET wf_web APPEND PROPERTY LINK_DEPENDS "${_wf_manifest}" "${_wf_package_files}")

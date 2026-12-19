@@ -144,6 +144,10 @@ public:
     /// answer for a rig that failed to load.
     void RealiseAsset();
 
+    /// @brief Read the rig again if a session that wants it failed to: for a
+    ///        content provider that receives the file after the first try.
+    void RetryAsset();
+
 private:
     void ReacquireAsset();
     void AcquireNow();

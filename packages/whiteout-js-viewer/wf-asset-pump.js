@@ -12,6 +12,7 @@ const TEX_DECODABLE = new Set(['.blp', '.dds', '.tga', '.png', '.tif']);
 const MDL = ['.mdx', '.mdl'];
 const PRT = ['.pkb', '.pkfx'];
 const KIND_NAMES = ['Texture', 'Model', 'Effect', 'Data'];
+const KIND_EFFECT = 2;
 
 const FETCH_TIMEOUT_MS = 15000;
 
@@ -112,6 +113,12 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
     // Did any candidate deliver bytes we were willing to hand to C++?
     let sawBytes = false;
 
+    // An effect's emitters build their draw backend when its bytes are
+    // applied, so the effects' shaders must be in by then. They download
+    // alongside; if they fail, so does this fetch, and its retry asks again.
+    const fx = (kind === KIND_EFFECT && viewer._shaderFamily)
+        ? viewer._shaderFamily('fx').then(() => true, () => false) : null;
+
     let urls;
     try { urls = await Promise.resolve(pathSolver(solverKey)); }
     catch (_) { urls = null; }
@@ -146,6 +153,7 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
                         return FETCH_UNCLAIMED;
                     }
                 }
+                if (fx && !(await fx)) return FETCH_FAILED;
                 if (applyAsset(viewer, kind, subKind, relPath, bytes, appliedExt))
                     return FETCH_OK;
                 // Bytes came back but nothing took them — either no slot

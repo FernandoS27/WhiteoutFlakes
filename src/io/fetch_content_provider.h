@@ -46,8 +46,9 @@ public:
     bool Evict(const std::string& path);
 
     /// @brief Paths asked for and not held at the time, each once, in the
-    ///        order first missed; the first kMaxMisses are kept. Lets a
-    ///        host's gate see what it never fetched.
+    ///        order first missed; the first kMaxMisses are kept. A later Put
+    ///        under the same path takes it off. Lets a host's gate see what
+    ///        it never fetched.
     std::size_t MissCount() const;
     std::string MissAt(std::size_t i) const;
     static constexpr std::size_t kMaxMisses = 512;

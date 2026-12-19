@@ -24,8 +24,6 @@ struct WfRenderer {
     struct AssetNeed { int kind; int subKind; std::string path; };
     std::vector<AssetNeed> lastNeeds;
     bool inited = false;
-    // LoadEventDataFiles retry throttle (see wf_tick).
-    std::uint32_t eventDataRetryTick = 0;
     // Mirrors desktop viewer's activeCameraPresetIdx_ + animator pair.
     std::uint32_t cameraPresetActor = 0;
     int           cameraPresetIdx   = -1;

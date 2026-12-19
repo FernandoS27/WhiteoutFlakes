@@ -120,6 +120,11 @@ public:
     bool InitDevice(gfx::GfxApi api = gfx::GfxApi::D3D12);
     bool IsDeviceReady() const;
     void Shutdown(); // was RenderService::ShutdownDevice
+    // Loads the shader programs whose bundles the content provider lacked,
+    // now that it holds them; a web host hands HD's, crystal's and the
+    // effects' over after boot. True once every program needed for both
+    // modes is loaded.
+    bool LoadMissingShaders();
 
     // ---- Render targets ----
     RenderTargetId CreateSwapChainTarget(void* nativeWindowHandle, i32 width, i32 height);
@@ -257,6 +262,12 @@ public:
     /// (every Warcraft III model load, which with a grid of thumbnails is once
     /// per cell) must skip it once they are actually in hand.
     bool HasIblProbes() const;
+
+    /// @brief The host is still fetching the probes. While set, a probe the
+    ///        provider cannot read is left unbound (the shaders' no-probe case)
+    ///        instead of becoming the debug cube; clearing it applies the mode
+    ///        again if it ran without them.
+    void SetIblProbesPending(bool pending);
 
     // Depth-stencil format picked at InitDevice time. AMD's Vulkan
     // driver doesn't expose D24_UNORM_S8_UINT, so the gfx layer
