@@ -118,6 +118,13 @@ ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& v
 /// The edge under the pointer: the ranking above, over edges, an edge in sight
 /// where it is nearest; with @p bordersOnly, over border edges alone.
 ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, bool bordersOnly);
+struct CutPick {
+    ElementPick hit;
+    bool vertex = false;
+    bool midpoint = false;
+};
+CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi);
+
 /// The face of the hit triangle.
 ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view);
 /// Turn's pick (§3.4): the ranking above, over diagonals. `element` is its

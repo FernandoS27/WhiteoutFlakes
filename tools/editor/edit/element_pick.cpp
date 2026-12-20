@@ -435,6 +435,34 @@ ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, 
     return ranked.Choose(best);
 }
 
+CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi) {
+    // Selection falls back to the nearest corner anywhere on a face. Cut
+    // needs the actual distance so that corner cannot swallow the edge.
+    const ElementPick vertex = PickVertex(targets, view);
+    const bool nearVertex = vertex.Hit() && vertex.pixels <= kPickVertexPixels * dpi;
+    const ElementPick edge = PickEdge(targets, view, false);
+    if (edge.Hit() && edge.pixels <= kSnapPixels * dpi) {
+        for (const PickTarget& target : targets) {
+            if (target.mesh != edge.mesh || !target.cast)
+                continue;
+            const ElementCast& c = *target.cast;
+            const Vector3f a = c.positions[c.edgeVertex[2 * edge.element]];
+            const Vector3f b = c.positions[c.edgeVertex[2 * edge.element + 1]];
+            // Project the geometric midpoint, which can differ from halfway on screen.
+            Vector2f px;
+            if (ToPixels(view.documentToRender * view.viewProjection, view.viewport, (a + b) * 0.5f, px)) {
+                const f32 d = std::hypot(px.x - view.pointer.x, px.y - view.pointer.y);
+                if (d <= kSnapPixels * dpi && (!nearVertex || d < vertex.pixels))
+                    return {edge, false, true};
+            }
+            break;
+        }
+        if (!nearVertex)
+            return {edge};
+    }
+    return nearVertex ? CutPick{vertex, true} : CutPick{};
+}
+
 ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& view) {
     ElementPick best;
     const Frame f = FrameOf(view);

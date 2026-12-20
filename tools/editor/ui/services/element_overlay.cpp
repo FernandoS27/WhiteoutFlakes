@@ -4491,9 +4491,8 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
 
     const auto targets = Targets(session);
     const edit::PickView pick = PickViewAt(at);
-    const auto vertex = edit::PickVertex(targets, pick);
-    const auto edge = vertex.Hit() ? edit::ElementPick{} : edit::PickEdge(targets, pick, false);
-    const auto hit = vertex.Hit() ? vertex : edge;
+    const auto cutPick = edit::PickCutTarget(targets, pick, dpi);
+    const auto& hit = cutPick.hit;
     const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (!hit.Hit() || (cutting_ && hit.mesh != cutMesh_)) {
         if (anchor)
@@ -4507,19 +4506,19 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         return;
     wem::geom::CutPoint point;
     Vector3f pointAt{0.0f, 0.0f, 0.0f};
-    if (vertex.Hit()) {
+    if (cutPick.vertex) {
         // The pick names a point of the view; the cut wants one of its members,
         // and the first is the one the fan walks from.
-        const std::span<const u32> members = view->points.membersOf(vertex.element);
-        point.vertex = members.empty() ? vertex.element : members.front();
+        const std::span<const u32> members = view->points.membersOf(hit.element);
+        point.vertex = members.empty() ? hit.element : members.front();
         if (point.vertex < view->cast.positions.size())
             pointAt = view->cast.positions[point.vertex];
     } else {
-        point.edge = edge.element;
-        point.t = EdgeParameterAt(session, edge, at);
-        if (static_cast<usize>(edge.element) * 2 + 1 < view->cast.edgeVertex.size()) {
-            const Vector3f a = view->cast.positions[view->cast.edgeVertex[edge.element * 2]];
-            const Vector3f b = view->cast.positions[view->cast.edgeVertex[edge.element * 2 + 1]];
+        point.edge = hit.element;
+        point.t = cutPick.midpoint ? 0.5f : EdgeParameterAt(session, hit, at);
+        if (static_cast<usize>(hit.element) * 2 + 1 < view->cast.edgeVertex.size()) {
+            const Vector3f a = view->cast.positions[view->cast.edgeVertex[hit.element * 2]];
+            const Vector3f b = view->cast.positions[view->cast.edgeVertex[hit.element * 2 + 1]];
             pointAt = a + (b - a) * point.t;
         }
     }
@@ -4531,9 +4530,13 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         dl->AddLine(fromPx, snap, ink, 2 * dpi);
     }
     // A round vertex and a square edge split stay distinct at every selection level.
-    const int sides = vertex.Hit() ? 16 : 4;
+    const int sides = cutPick.vertex ? 16 : 4;
     dl->AddCircle(snap, 6 * dpi, rim, sides, 4 * dpi);
     dl->AddCircle(snap, 6 * dpi, ink, sides, 2 * dpi);
+    if (cutPick.midpoint) {
+        dl->AddCircleFilled(snap, 3 * dpi, rim);
+        dl->AddCircleFilled(snap, 2 * dpi, ink);
+    }
     if (!clicked)
         return;
     refusal_ = nullptr;

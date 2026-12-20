@@ -234,6 +234,17 @@ TEST_CASE("A diagonal is never picked and maps to no edge", "[elements][pick]") 
     CHECK(own.size() == 4);
     CHECK(std::find(own.begin(), own.end(), middle.element) != own.end());
     CHECK(edit::PickEdge(targets, ViewAt(0.5f, 0.0f), false).Hit());
+    // Just inside the face the ordinary vertex picker falls back to a distant corner.
+    const auto mid = edit::PickCutTarget(targets, ViewAt(0.53f, 0.01f), 1.0f);
+    REQUIRE(mid.hit.Hit());
+    CHECK(mid.midpoint);
+    CHECK_FALSE(mid.vertex);
+    const auto free = edit::PickCutTarget(targets, ViewAt(0.60f, 0.01f), 1.0f);
+    REQUIRE(free.hit.Hit());
+    CHECK_FALSE(free.midpoint);
+    CHECK_FALSE(free.vertex);
+    CHECK(edit::PickCutTarget(targets, ViewAt(0.01f, 0.01f), 1.0f).vertex);
+    CHECK_FALSE(edit::PickCutTarget(targets, ViewAt(0.5f, 0.5f), 1.0f).hit.Hit());
     // Off the mesh and out of reach: nothing.
     CHECK_FALSE(edit::PickEdge(targets, ViewAt(0.5f, 1.5f), false).Hit());
 
