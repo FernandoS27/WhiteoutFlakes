@@ -1488,23 +1488,10 @@ ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level) {
     if (level != MeshLevel::Border && level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    // A border loop is border by construction, so only the Edge level's run,
-    // picked edge by edge, can hold an interior one -- and the plan would take
-    // the rest and say nothing (§3.8). Gated before `OpenAmountTool`, so a
-    // refusal captures no mesh and writes no view.
-    //
-    // Not when one of these is already open: that call re-plans from the
-    // selection it captured, which passed this on the way in, while the views
-    // by then describe the mesh WITH the strip -- the same edge ids, a
-    // different mesh, and an answer about neither.
-    const LiveGesture* open = scope.session.Live();
-    const bool replanning = open != nullptr && open->tool == LiveTool::ExtrudeBorder;
-    if (level == MeshLevel::Edge && !replanning && !EveryEdgeIsBorder(scope, level))
-        return {.viewer = ViewerRefusal::NeedsBorderEdges};
+    const auto extrude = level == MeshLevel::Edge ? geom::PlanExtrudeEdges : geom::PlanExtrudeBorder;
     return OpenAmountTool(scope, level, LiveTool::ExtrudeBorder,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-                              return geom::PlanExtrudeBorder(mesh, skinning::BuildPointTable(mesh),
-                                                             SelectionSetOf(picks, m, level));
+                              return extrude(mesh, skinning::BuildPointTable(mesh), SelectionSetOf(picks, m, level));
                           });
 }
 
@@ -1678,10 +1665,7 @@ ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDra
     // caller's move.
     if (level != MeshLevel::Polygon && level != MeshLevel::Border && level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    // The Edge level's gate (§3.8, rule 3), before anything is captured or
-    // written -- the same gate the caddy's start keeps.
-    if (level == MeshLevel::Edge && !EveryEdgeIsBorder(scope, level))
-        return {.viewer = ViewerRefusal::NeedsBorderEdges};
+    const auto extrude = level == MeshLevel::Edge ? geom::PlanExtrudeEdges : geom::PlanExtrudeBorder;
     // Group, always (rule 2): the selection cloned as one block. The direction
     // the plan aims along goes unused -- the drag is the direction -- so its
     // Local Normal fallback changes nothing here.
@@ -1690,7 +1674,7 @@ ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDra
                               return level == MeshLevel::Polygon
                                          ? geom::PlanExtrudeFaces(mesh, skinning::BuildPointTable(mesh), chosen,
                                                                   wem::geom::ExtrudeType::Group)
-                                         : geom::PlanExtrudeBorder(mesh, skinning::BuildPointTable(mesh), chosen);
+                                         : extrude(mesh, skinning::BuildPointTable(mesh), chosen);
                           });
 }
 

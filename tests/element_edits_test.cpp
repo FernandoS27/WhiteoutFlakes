@@ -173,10 +173,10 @@ struct Bench {
         return *views.views[m];
     }
     /// The point of @p m's view at (@p x, @p y).
-    u32 PointAt(u32 m, f32 x, f32 y) const {
+    u32 PointAt(u32 m, f32 x, f32 y, f32 z = 0) const {
         const edit::PreparedMesh& view = View(m);
         for (u32 v = 0; v < view.cast.positions.size(); ++v)
-            if (view.cast.positions[v] == Vector3f{x, y, 0})
+            if (view.cast.positions[v] == Vector3f{x, y, z})
                 return view.points.pointOfVertex(v);
         return wem::kInvalidIndex;
     }
@@ -1053,15 +1053,12 @@ TEST_CASE("An edge extrude grows one quad per selected border edge", "[elements]
     REQUIRE(bench.View(0).cast.edgeBorder[second] != 0);
     REQUIRE(bench.View(0).cast.edgeBorder[interior] == 0);
 
-    // One interior edge among them refuses the WHOLE command. `PlanExtrudeBorder`
-    // would take the two border edges and pass over the third in silence, and a
-    // command that half ran is the malformed mesh this gate exists to stop.
+    // Mixed selections grow both strips in a single preview.
     bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second, interior});
-    const edit::ToolRefusal mixed = edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge);
-    CHECK(mixed.viewer == edit::ViewerRefusal::NeedsBorderEdges);
-    CHECK(std::string_view(edit::RefusalKey(mixed)) == "edit.mesh.refused.needs_border_edges");
-    CHECK_FALSE(bench.session.HasLive());
-    // Refused before the first edit: the file's own mesh, unwelded and unwritten.
+    REQUIRE_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
+    CHECK(bench.Mesh(0).faceCount() == file.faceCount() + 3);
+    bench.session.CancelLive();
+    bench.Refresh();
     CHECK(Same(bench.Mesh(0), file));
     CHECK(bench.session.JournalSize() == 0);
 
@@ -1251,15 +1248,15 @@ TEST_CASE("A fast extrude at the Edge level runs the strip on from its far edges
     REQUIRE(second != wem::kInvalidIndex);
     REQUIRE(interior != wem::kInvalidIndex);
 
-    // The caddy's gate is this one's too (rule 3): an interior edge among the
-    // selection refuses before anything is written, and the drag is then the
-    // caller's move.
     bench.session.ElementPicksToChange().Of(0).edges.SetAll({first, second, interior});
     edit::MoveDrag drag;
-    CHECK(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex, wem::kInvalidIndex)
-              .viewer == edit::ViewerRefusal::NeedsBorderEdges);
-    CHECK_FALSE(bench.session.HasLive());
-    CHECK(drag.kind == edit::DragKind::Move);
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex).Refused());
+    REQUIRE(drag.parts.size() == 1);
+    CHECK(drag.parts[0].vertices.size() == 5);
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 3);
+    bench.session.CancelLive();
+    bench.Refresh();
     CHECK(bench.session.JournalSize() == 0);
 
     // The border run: the drag holds the three copies, and the selection is the
@@ -1595,16 +1592,49 @@ TEST_CASE("The Shift-transforms hinge by the ring's angle and inset by the scale
     CHECK(Same(bench.Mesh(0), file));
 }
 
-TEST_CASE("An edge extrude is refused where no border edge is selected", "[elements][edits]") {
+TEST_CASE("Shift-drag pulls an interior edge off the surface in the drag direction", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    const u32 edge = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({edge});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex).Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0.25f, 0, -1}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == before.faceCount() + 1);
+    CHECK(bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0}) != wem::kInvalidIndex);
+    const u32 far = bench.EdgeAt(0, {1.25f, 1, -1}, {1.25f, 2, -1});
+    REQUIRE(far != wem::kInvalidIndex);
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Contains(far));
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), before));
+}
+
+TEST_CASE("Interior edge extrusion keeps both faces and joins the strip at the source points", "[elements][edits]") {
     Bench bench;
     const wem::Mesh file = bench.Mesh(0);
-    const u32 interior = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
-    REQUIRE(interior != wem::kInvalidIndex);
-    bench.session.ElementPicksToChange().Of(0).edges.SetAll({interior});
-    // Every selected edge interior is the same refusal as some of them being:
-    // the gate is about the selection, not about how much of it would survive.
-    CHECK(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).viewer ==
-          edit::ViewerRefusal::NeedsBorderEdges);
+    const u32 lower = bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0});
+    const u32 upper = bench.EdgeAt(0, {1, 1, 0}, {1, 2, 0});
+    REQUIRE(lower != wem::kInvalidIndex);
+    REQUIRE(upper != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({lower, upper});
+    REQUIRE_FALSE(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge).Refused());
+    edit::SetLiveAmount(bench.session, 0.5f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == file.faceCount() + 2);
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 2);
+    const auto& view = bench.View(0);
+    for (int y = 0; y <= 2; ++y) {
+        const u32 base = bench.PointAt(0, 1, static_cast<f32>(y));
+        REQUIRE(base != wem::kInvalidIndex);
+        CHECK(view.points.membersOf(base).size() == 2);
+        CHECK(bench.PointAt(0, 1, static_cast<f32>(y), 0.5f) != wem::kInvalidIndex);
+    }
+    REQUIRE(bench.session.Undo());
     // And the Polygon level still has no border to grow from at all.
     CHECK(edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Polygon).Refused());
     CHECK(Same(bench.Mesh(0), file));

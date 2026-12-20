@@ -69,8 +69,7 @@ u8 LevelsOf(ToolId tool) {
         return static_cast<u8>(kVertex | kEdge | kBorder | kPolygon);
     case ToolId::Cap:
         return kBorder;
-    // Border Extrude runs wherever border edges can be selected: whole loops at
-    // the Border level, a run picked edge by edge at the Edge level (§5.2).
+    // Whole loops at Border level, individual edges at Edge level.
     case ToolId::ExtrudeBorder:
         return static_cast<u8>(kEdge | kBorder);
     case ToolId::Divide:
@@ -287,9 +286,6 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
         return PickKind::Vertex;
     case ToolId::Cap:
         return PickKind::Border;
-    // The Edge level's target is ONE border edge, not the loop it belongs to:
-    // picking the loop is exactly what the Border level is for, and a tool that
-    // took it here would leave the level with nothing of its own to do.
     case ToolId::ExtrudeBorder:
         return level == MeshLevel::Edge ? PickKind::Edge : PickKind::Border;
     // The polygons first, as any polygon tool; then the hinge, which is an

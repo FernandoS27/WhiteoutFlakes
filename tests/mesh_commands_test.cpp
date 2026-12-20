@@ -144,6 +144,7 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
     const std::string topEdges = R"("level":"edges","where":{"all":[{"position":{"axis":"z","above":9}},{"border":false}]})";
     const Case cases[] = {
         {"box", "mesh_extrude", "{" + top + R"(,"amount":5})"},
+        {"box", "mesh_extrude", "{" + topEdges + R"(,"amount":2})"},
         {"box", "mesh_inset", "{" + top + R"(,"amount":2})"},
         {"box", "mesh_chamfer", "{" + topEdges + R"(,"amount":1})"},
         {"box", "mesh_bevel", "{" + topEdges + R"(,"amount":1,"segments":3})"},

@@ -820,7 +820,7 @@ constexpr CommandHints kWrites{};
 constexpr CommandHints kRemoves{false, true, false, false};
 
 const OpEntry kOps[] = {
-    {"mesh_extrude", "Extrude the selected faces (or border edges) by a distance; the new faces are selected.",
+    {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
      R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"})",
      OpExtrude, kWrites},

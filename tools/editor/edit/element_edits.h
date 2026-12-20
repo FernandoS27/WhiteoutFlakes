@@ -43,13 +43,7 @@ enum class ViewerRefusal : u8 {
     /// kernel takes the two, so counting them is the viewer's own job, and
     /// "nothing is selected" would be a lie about a selection of five.
     NeedsTwoPolygons,
-    /// Extrude at the Edge level grows a quad from each selected edge, and an
-    /// edge only has a free side to grow from where it is a border (§3.8).
-    /// `PlanExtrudeBorder` takes the border ones and passes over the rest
-    /// without a word, which at the Border level it is never asked to do: a
-    /// loop is border by construction. Holding an Edge-level run to all of
-    /// them is therefore the viewer's own job, as Bridge's count is — half a
-    /// command, silently, is worse than one that says why it did nothing.
+    /// A rotating hinge still requires a free side.
     NeedsBorderEdges,
     /// A tool that places a plane or a shape in space, asked while the view
     /// is posed (mesh_pose.h): it would place it in the rest's space, where
@@ -214,13 +208,10 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld);
 
 /// Fast Extrude (§5.3, 3ds Max's Shift+Clone): `began` with Shift held. The
 /// selection is cloned out of its base -- the extrude's own plan, at no height
-/// yet: `PlanExtrudeFaces(Group)` at the Polygon level, `PlanExtrudeBorder` at
+/// yet: `PlanExtrudeFaces(Group)` at the Polygon level, edge strips at
 /// the Border and Edge levels -- and @p drag holds the CLONE's points, so the
 /// frames that follow are `MoveTo` and the release is `EndMove`, as any move's:
 /// one entry, journalled on release, and the selection is the clone throughout.
-/// Refused at every other level, and at the Edge level unless every selected
-/// edge is a border (`NeedsBorderEdges`); the caller then begins the move the
-/// drag would otherwise have been.
 ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                              u32 primaryVertex);
 /// The Polygon level's Fast Hinge edge (§5.3 rule 11): the selection's boundary
@@ -331,9 +322,7 @@ wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
 /// again with another type while one is open, it re-plans that one from what it
 /// captured (§5.4 step 3).
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type);
-/// One strip, grown from border edges (§3.8). The Border level hands it whole
-/// loops; the Edge level hands it the run picked edge by edge (§5.2), and every
-/// edge of that run must be a border -- `NeedsBorderEdges` otherwise.
+/// Border runs extend outward. Interior edges grow along their face normals.
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 /// Hinge (§3.8, 3ds Max's Hinge From Edge; Polygon level): the selected
 /// polygons swung about @p hingeEdge of @p hingeMesh's view, which must be a
