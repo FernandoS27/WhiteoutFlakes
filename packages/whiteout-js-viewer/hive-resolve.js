@@ -25,6 +25,12 @@
 // names it — `.blp` in SD, `.tif` in Reforged HD) and `.mdl` forced to
 // `.mdx`. 101/102 HD and 24/25 SD renderer-acquired paths agreed.
 //
+//   /assets/sc2/mods/liberty.sc2mod/base.sc2assets/<p> — the same for
+//     StarCraft II. Its files sit in a mod each, which only the server
+//     knows, but this one holds 98,507 of the 138,526 (the units of every
+//     expansion among them), and the 483 files another mod holds too are
+//     byte for byte the same in both, so a hit is always the right file.
+//
 // So the direct URL is a fast path, never a replacement. It goes first,
 // /casc-contents/ stays behind it, and a wrong guess costs one honest 404
 // — the mirror never serves a placeholder with 200 — before the route
@@ -34,6 +40,9 @@ const ORIGIN = 'https://www.hiveworkshop.com';
 const CASC_CONTENTS = ORIGIN + '/casc-contents/?path=';
 const SD_BASE = ORIGIN + '/assets/wc3/war3.w3mod/';
 const HD_BASE = SD_BASE + '_hd.w3mod/';
+const SC2_ROOT = '/assets/sc2/';
+const SC2_MOD = SC2_ROOT + 'mods/liberty.sc2mod/';
+const SC2_BASE = ORIGIN + SC2_MOD + 'base.sc2assets/';
 
 // Extensions the mirror stores as `.dds` regardless of what names them.
 const TEX_EXTS = new Set(['.blp', '.dds', '.tga', '.png', '.tif']);
@@ -126,10 +135,12 @@ function splitLayers(name) {
 ///
 /// `game` is the game of the model being read, 'wc3' or 'sc2'.
 export function directUrl(p, hd, game = 'wc3') {
-    // StarCraft II content lives under /assets/sc2/mods/<mod>/base.sc2assets/,
-    // and which mod holds a file (liberty, swarm, void, core…) is decided
-    // server-side, so there is no URL to compute.
-    if (game === 'sc2') return null;
+    // Under its own name: the mirror stores StarCraft II's files as the game
+    // does. One in another mod 404s here, and /casc-contents/ has it.
+    if (game === 'sc2') {
+        const name = requestName(p);
+        return hasMountPrefix(name) ? null : SC2_BASE + encodePath(name);
+    }
     const name = mirrorName(p);
     if (hasMountPrefix(name)) return null;
     const { layers, rest } = splitLayers(name);
@@ -143,6 +154,14 @@ export function directUrl(p, hd, game = 'wc3') {
         return null;
     }
     return directBase(hd) + encodePath(rest);
+}
+
+/// True when `url` is a StarCraft II file the mirror served from a mod
+/// `directUrl` does not guess. The other files of a model found there mostly
+/// sit beside it, so a guess for each would only cost a 404. By path, as the
+/// redirect ends on another host than the direct URL.
+export function outsideDirectMod(url) {
+    return url.includes(SC2_ROOT) && !url.includes(SC2_MOD);
 }
 
 /// The authoritative /casc-contents/ URL. `withContext` false omits the

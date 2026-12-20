@@ -119,8 +119,10 @@ none of them.
 
 `viewer.onProgress = ({ phase, loaded, total, done }) => …` reports the start-up
 (`device`, `core` in bytes, `shaders` in files), the `engine` files, each
-`model` (with its `src`) and the `dependencies` the asset pump fetches. `total`
-is 0 when unknown, and `loaded` never goes down within a phase. Constructor
+`model` (with its `src`), the `dependencies` the asset pump fetches and the
+`pipelines` the browser compiles: a StarCraft II model draws nothing until its
+own are ready, which takes a second or two the first time. `total` is 0 when
+unknown, and `loaded` never goes down within a phase. Constructor
 options: `forceHd`, `cache` (the model fetch's `RequestInit.cache`; the
 browser's default when unset), `cacheBust` (development: no file is reused),
 `prefetchShaders` (`false`: the bundles past the first frame's download only
@@ -162,7 +164,8 @@ can resolve to, such as a directory the user has just picked, call
 **Hiveworkshop's mirror.** A path nothing local resolves is tried in two ways,
 in order: the mirror's static file URL, which is one round trip, then its
 `/casc-contents/` endpoint, which redirects and also finds files the path
-names in the wrong directory. Both are assignable on the viewer if you need
+names in the wrong directory or, for StarCraft II, in a mod the static URL
+does not guess. Both are assignable on the viewer if you need
 to route them elsewhere, and everything that fetches — the asset pump, the
 startup prefetch and `HiveApp` — goes through them:
 

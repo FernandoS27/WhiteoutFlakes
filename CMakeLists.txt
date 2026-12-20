@@ -3213,6 +3213,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
     tools/editor/ui/animation_window.cpp
+    tools/editor/ui/face_lines_window.cpp
     tools/editor/ui/settings_window.cpp
     tools/editor/ui/settings_general_pages.cpp
     tools/editor/ui/settings_io_page.cpp

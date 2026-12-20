@@ -81,7 +81,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       nodePaste_(ctx_, elementOverlay_),
       transformBar_(ctx_, elementOverlay_),
       ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
-              animationManager_, curveEditor_) {
+              animationManager_, curveEditor_, faceLinesWindow_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.
     NFD::Init();

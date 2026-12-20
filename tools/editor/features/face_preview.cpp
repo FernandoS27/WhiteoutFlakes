@@ -26,6 +26,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <system_error>
 
@@ -182,7 +183,8 @@ public:
 
     Status Current() const override {
         Status s = status_;
-        s.indexing = rig_ && IndexOf(rig_->game) && IndexOf(rig_->game)->building;
+        const GameIndex* g = ListedIndex();
+        s.indexing = g && g->building;
         if (s.stage == Stage::Indexing || s.indexing) {
             const io::ProgressSnapshot snap = tasks_.Poll();
             if (snap.title == kIndexTaskTitle && !snap.indeterminate) {
@@ -193,6 +195,59 @@ public:
         return s;
     }
 
+    std::span<const face::FaceSet* const> Sets() const override {
+        return sets_;
+    }
+    usize FaceSetCount() const override {
+        return faceSets_;
+    }
+    u64 SetsSerial() const override {
+        return serial_;
+    }
+    i32 CurrentSet() const override {
+        return current_;
+    }
+    void UseSet(i32 set) override {
+        if (set < 0 || set >= static_cast<i32>(sets_.size()) || set == current_)
+            return;
+        ShowSet(set);
+        Remember();
+    }
+
+    bool OpenSet(const std::filesystem::path& path) override {
+        error_.clear();
+        if (!rig_)
+            return false;
+        std::string why;
+        std::optional<face::FaceSet> read = face::ReadSetFile(path, &why);
+        if (!read) {
+            error_ = io::PathToUtf8(path.filename()) + ": " + why;
+            return false;
+        }
+        // One with no sound beside it may be of a line the game speaks.
+        for (face::FaceLine& line : read->lines)
+            if (line.voice.empty())
+                line.voice = StorageVoiceOf(line.line);
+        auto set = std::make_shared<const face::FaceSet>(std::move(*read));
+        std::erase_if(opened_, [&](const Opened& o) { return o.set->path == set->path; });
+        opened_.push_back({set, model_});
+        chosen_[model_] = {KeyOf(*set), {}};
+        FillSets();
+        return true;
+    }
+
+    void ListStorageSets() override {
+        if (!rig_ || storageAsked_)
+            return;
+        storageAsked_ = true;
+        const std::optional<FaceGame> game = ListedGame();
+        if (!game)
+            return;
+        EnsureIndex(*game);
+        if (IndexFor(*game).index != listed_)
+            FillSets();
+    }
+
     const std::vector<std::string>& LineLabels() const override {
         return labels_;
     }
@@ -200,23 +255,26 @@ public:
         return selected_;
     }
     void Select(i32 line) override {
-        if (line >= 0 && line < static_cast<i32>(lines_.size()))
-            selected_ = line;
+        if (line < 0 || line >= static_cast<i32>(labels_.size()))
+            return;
+        selected_ = line;
+        Remember();
     }
 
     bool Play() override {
         error_.clear();
         model::Actor* actor = BoundActor();
-        if (!actor || !rig_ || selected_ < 0 || selected_ >= static_cast<i32>(lines_.size()))
+        if (!actor || !rig_ || current_ < 0 || selected_ < 0 || selected_ >= static_cast<i32>(labels_.size()))
             return false;
-        const face::FaceLine& line = lines_[static_cast<usize>(selected_)];
+        const face::FaceSet& from = *sets_[static_cast<usize>(current_)];
+        const face::FaceLine& line = from.lines[static_cast<usize>(selected_)];
         io::IContentProvider* provider = Provider();
 
-        std::shared_ptr<const frostface::wfd::Document> set;
-        if (!line.set.empty()) {
+        std::shared_ptr<const frostface::wfd::Document> set = from.document;
+        if (!set && !line.set.empty()) {
             // Lines of one set are often played one after another.
             if (setPath_ != line.set || !set_) {
-                set_ = provider ? face::ReadSet(*provider, rig_->game, line.set) : nullptr;
+                set_ = provider ? face::ReadSet(*provider, line.set) : nullptr;
                 setPath_ = line.set;
             }
             if (!set_) {
@@ -225,6 +283,8 @@ public:
             }
             set = set_;
         }
+        // The one picked stays picked when the storage's sets come in.
+        Remember();
 
         pending_.reset();
         std::vector<u8> bytes = ReadVoice(line, provider);
@@ -346,11 +406,33 @@ private:
         std::future<std::unique_ptr<renderer::IVoice>> voice;
     };
 
-    const GameIndex* IndexOf(FaceGame game) const {
-        return game == FaceGame::Wfd ? nullptr : &indexes_[game == FaceGame::Warcraft3 ? 0 : 1];
+    /// A set opened from disk, and the model it was opened on.
+    struct Opened {
+        std::shared_ptr<const face::FaceSet> set;
+        std::string model;
+    };
+    /// What was last used on a model, by KeyOf and the line's label.
+    struct Choice {
+        std::string set;
+        std::string line;
+    };
+    static std::string KeyOf(const face::FaceSet& set) {
+        return set.path + '\n' + set.name;
     }
+
     GameIndex& IndexFor(FaceGame game) {
         return indexes_[game == FaceGame::Warcraft3 ? 0 : 1];
+    }
+    /// The game whose storage the sets are listed from: the rig's, and for a
+    /// WFD its model's. None for a model of neither game.
+    std::optional<FaceGame> ListedGame() const {
+        if (!rig_)
+            return std::nullopt;
+        return rig_->game == FaceGame::Wfd ? game_ : std::optional<FaceGame>(rig_->game);
+    }
+    const GameIndex* ListedIndex() const {
+        const std::optional<FaceGame> game = ListedGame();
+        return game ? &indexes_[*game == FaceGame::Warcraft3 ? 0 : 1] : nullptr;
     }
 
     /// The bound actor, while it is still the one bound.
@@ -376,9 +458,8 @@ private:
             face_.Release();
         }
         rig_.reset();
-        lines_.clear();
-        labels_.clear();
-        selected_ = 0;
+        FillSets();
+        storageAsked_ = false;
         set_.reset();
         setPath_.clear();
         status_ = {};
@@ -391,10 +472,11 @@ private:
         if (wfd_ && !(wfdKey_ == key_))
             wfd_.reset();
         std::shared_ptr<const face::FaceRigFile> rig;
+        model_ = io::PathToUtf8(doc.state.modelPath);
+        game_ = GameOf(doc.state.modelPath);
         if (wfd_) {
             rig = wfd_;
         } else {
-            game_ = GameOf(doc.state.modelPath);
             const std::string named = actor.render.skeleton ? actor.render.skeleton->faceRig : std::string();
             // A `.wem` of Warcraft III's names its actor as an `.mdx` does.
             if (!game_ && !named.empty())
@@ -443,9 +525,12 @@ private:
         rig_ = std::move(rig);
         status_.stage = Stage::Ready;
         status_.detail = JoinMissing();
-        if (rig_->game != FaceGame::Wfd)
-            EnsureIndex(rig_->game);
-        FillLines();
+        // A WFD has lines of its own, and StarCraft II's storage is long to
+        // list: those wait for a browser to ask.
+        if (const std::optional<FaceGame> game = ListedGame();
+            game && (rig_->game != FaceGame::Wfd || *game == FaceGame::Warcraft3))
+            EnsureIndex(*game);
+        FillSets();
     }
 
     /// The WFD @p named beside the model, or with none the model's own name's
@@ -513,25 +598,80 @@ private:
         return out;
     }
 
-    void FillLines() {
-        lines_.clear();
-        labels_.clear();
-        if (!rig_)
-            return;
-        const GameIndex* g = IndexOf(rig_->game);
-        const face::LineIndex* index = g ? g->index.get() : nullptr;
-        if (index)
-            lines_ = index->LinesFor(rig_->RigName());
-        for (face::FaceLine line : rig_->ownLines) {
+    /// The sets for the rig as it is bound, or none; then the one last used on
+    /// the model, else the one that is the model's.
+    void FillSets() {
+        ++serial_;
+        sets_.clear();
+        own_.clear();
+        faceSets_ = 0;
+        const GameIndex* g = ListedIndex();
+        listed_ = g ? g->index : nullptr;
+        const std::string model = io::ToListingPath(model_);
+        if (rig_) {
+            own_ = rig_->ownSets;
             // StarCraft II speaks a rig's own line from its sound data.
-            if (line.voice.empty() && index)
-                line.voice = index->VoiceOf(line.line);
-            lines_.push_back(std::move(line));
+            if (listed_ && rig_->game == FaceGame::StarCraft2)
+                for (face::FaceSet& set : own_)
+                    for (face::FaceLine& line : set.lines)
+                        if (line.voice.empty())
+                            line.voice = listed_->VoiceOf(line.line);
+            const std::string rig = rig_->RigName();
+            std::vector<const face::FaceSet*> others;
+            const auto list = [&](const face::FaceSet& set, bool here) {
+                here = here || SameNoCase(set.rig, rig) || face::IsSetOfModel(set, model);
+                (here ? sets_ : others).push_back(&set);
+            };
+            for (const face::FaceSet& set : own_)
+                list(set, true);
+            for (const Opened& o : opened_)
+                list(*o.set, o.model == model_);
+            if (listed_)
+                for (const face::FaceSet& set : listed_->Sets())
+                    list(set, false);
+            faceSets_ = sets_.size();
+            sets_.insert(sets_.end(), others.begin(), others.end());
         }
-        labels_.reserve(lines_.size());
-        for (const face::FaceLine& line : lines_)
+
+        const auto chosen = chosen_.find(model_);
+        if (chosen != chosen_.end())
+            for (usize i = 0; i < sets_.size(); ++i)
+                if (KeyOf(*sets_[i]) == chosen->second.set) {
+                    ShowSet(static_cast<i32>(i));
+                    for (usize k = 0; k < labels_.size(); ++k)
+                        if (labels_[k] == chosen->second.line)
+                            selected_ = static_cast<i32>(k);
+                    return;
+                }
+        ShowSet(face::DefaultSet(std::span(sets_).first(faceSets_), model));
+    }
+
+    /// @p set's lines, from its first.
+    void ShowSet(i32 set) {
+        current_ = set;
+        selected_ = 0;
+        labels_.clear();
+        if (set < 0)
+            return;
+        const std::vector<face::FaceLine>& lines = sets_[static_cast<usize>(set)]->lines;
+        labels_.reserve(lines.size());
+        for (const face::FaceLine& line : lines)
             labels_.push_back(line.label.empty() ? line.group + " / " + line.line : line.label);
-        selected_ = std::clamp(selected_, 0, (std::max)(static_cast<i32>(lines_.size()) - 1, 0));
+    }
+
+    void Remember() {
+        if (current_ >= 0 && selected_ < static_cast<i32>(labels_.size()))
+            chosen_[model_] = {KeyOf(*sets_[static_cast<usize>(current_)]), labels_[static_cast<usize>(selected_)]};
+    }
+
+    /// The voice the storage has for a line of this name; empty for none.
+    std::string StorageVoiceOf(std::string_view line) const {
+        if (listed_)
+            for (const face::FaceSet& set : listed_->Sets())
+                for (const face::FaceLine& l : set.lines)
+                    if (!l.voice.empty() && SameNoCase(l.line, line))
+                        return l.voice;
+        return {};
     }
 
     /// The game's line index: kept, read from disk, or built in a task.
@@ -584,8 +724,8 @@ private:
                 // A rig that waited on it binds now; one bound lists its lines.
                 if (status_.stage == Stage::Indexing)
                     rebind_ = true;
-                else if (rig_ && rig_->game == game)
-                    FillLines();
+                else if (ListedGame() == game)
+                    FillSets();
             },
             /*cancellable=*/true,
             // NOT modal: the face's own group reports it, and the model plays meanwhile.
@@ -598,6 +738,9 @@ private:
     std::vector<u8> ReadVoice(const face::FaceLine& line, io::IContentProvider* provider) const {
         if (line.voice.empty())
             return {};
+        // Beside a set opened from disk.
+        if (const std::filesystem::path path = io::FsPathFromUtf8(line.voice); path.is_absolute())
+            return ReadLoose(path);
         if (rig_->game == FaceGame::Wfd) {
             // Beside the document, as its author has it.
             std::vector<u8> bytes = ReadLoose(wfdFolder_ / io::FsPathFromUtf8(line.voice));
@@ -631,9 +774,23 @@ private:
     Key key_;
     bool rebind_ = false;
     Status status_;
-    std::vector<face::FaceLine> lines_;
+
+    /// The active model, as its choice is kept by.
+    std::string model_;
+    /// What sets_ points into: the rig's own, the storage's, and opened_.
+    std::vector<face::FaceSet> own_;
+    std::shared_ptr<const face::LineIndex> listed_;
+    std::vector<Opened> opened_;
+    std::vector<const face::FaceSet*> sets_;
+    usize faceSets_ = 0;
+    u64 serial_ = 0;
+    i32 current_ = -1;
+    /// The current set's.
     std::vector<std::string> labels_;
     i32 selected_ = 0;
+    std::map<std::string, Choice> chosen_;
+    bool storageAsked_ = false;
+
     std::string error_;
     bool authoredSync_ = false;
 

@@ -191,6 +191,14 @@ export class HiveApp {
     // Boot's share of the bar: the device, the core and the shader bundles,
     // a third each.
     _onViewerProgress(e) {
+        // One more unit while the browser compiles a model's pipelines: its
+        // files may all be in, and it still draws nothing.
+        if (e.phase === 'pipelines') {
+            if (e.done === !this._compiling) return;
+            this._compiling = !e.done;
+            this._bump(e.done ? -1 : +1);
+            return;
+        }
         if (!this._booting || !BOOT_PHASES.includes(e.phase)) return;
         const f = e.done ? 1 : (e.total > 0 ? Math.min(1, e.loaded / e.total) : 0);
         this._bootParts[e.phase] = Math.max(this._bootParts[e.phase] || 0, f);

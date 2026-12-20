@@ -16,6 +16,8 @@ struct CreationStats {
     // thread: the module and pipeline calls plus the WGSL scans.
     u64 shaderMicros = 0;
     u64 pipelineMicros = 0;
+    // Render pipelines the browser is compiling in the background.
+    u64 pendingPipelines = 0;
 };
 
 CreationStats GetCreationStats();

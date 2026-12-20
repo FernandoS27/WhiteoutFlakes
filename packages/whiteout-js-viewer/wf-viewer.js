@@ -8,7 +8,7 @@ import { Instance, Model, Scene, TEAM_COLORS, TEAM_COLOR_NAMES,
 import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
 import { BOOT_FAMILIES, ENGINE_GROUPS, PhaseProgress, engineFileCount, familyBundles,
          fetchEngineGroup, fetchShaders, packageUrl, putFiles } from './wf-prefetch.js';
-import { cascContentsUrl, directUrl, requestName } from './hive-resolve.js';
+import { cascContentsUrl, directUrl, outsideDirectMod, requestName } from './hive-resolve.js';
 import { BUILD_ID, FILES } from './wf-build.js';
 
 // package.json's version. The build fails while the two differ, and init()
@@ -234,6 +234,9 @@ export class WhiteoutViewer {
         // model's extension, never from the path, which a custom model can
         // shape any way.
         this.game = 'wc3';
+        // Set by each load(): the model came from a StarCraft II mod the
+        // direct URL does not guess, so its files skip the guess.
+        this._skipDirect = false;
         // Hive's CASC mirror. URL policy lives in hive-resolve.js — see
         // there for why there are two routes and when each one applies.
         //
@@ -261,7 +264,7 @@ export class WhiteoutViewer {
                                        hd = this.hdMode, game = this.game } = {}) => {
             const layer = { hd, game };
             const out = [];
-            if (direct) {
+            if (direct && !(game === 'sc2' && this._skipDirect)) {
                 const fast = this.cascDirectUrl(path, layer);
                 if (fast) out.push(fast);
             }
@@ -321,8 +324,9 @@ export class WhiteoutViewer {
         // `core` (wasm bytes) and `shaders` during init(), `engine` (files,
         // which init() does not wait for), `model` (bytes, with its `src`)
         // per load, `dependencies` (the pump's files, and a shader family a
-        // load waits on). `total` is 0 when unknown; `loaded` never decreases
-        // within a phase.
+        // load waits on), `pipelines` (what the browser compiles for a model
+        // before it can draw it). `total` is 0 when unknown; `loaded` never
+        // decreases within a phase.
         this.onProgress = null;
         // load() may begin before init() ends and waits on this; a setting
         // made before the engine exists waits in `_early`. dispose() aborts
@@ -700,7 +704,8 @@ export class WhiteoutViewer {
         this._lastTime = performance.now();
         this._emaDt = 1 / 60;
         // Phase to mark after the next wf_render: the first frame, then the
-        // first frame after each spawn.
+        // first frame after each spawn that shows the model (a StarCraft II
+        // one draws nothing while the browser compiles its pipelines).
         this._frameMark = 'first-frame';
         // Enable per-frame profiling via `viewer.profileFrames = true`.
         // GPU-bound shows as small render + big rAF-gap.
@@ -728,13 +733,16 @@ export class WhiteoutViewer {
             const t1 = prof ? performance.now() : 0;
             this._module._wf_render(this._handle);
             const t2 = prof ? performance.now() : 0;
+            const compiling = this._notePipelines();
             if (this._frameMark) {
                 // The first frame may already show the model.
-                if (this._frameMark !== 'first-frame' &&
-                    !performance.getEntriesByName('wf:first-frame').length) mark('first-frame');
-                mark(this._frameMark);
-                if (this._frameMark === 'model-frame') this._snapshotBootStats('afterModelFrame');
-                this._frameMark = null;
+                if (!performance.getEntriesByName('wf:first-frame').length) mark('first-frame');
+                if (this._frameMark !== 'model-frame') this._frameMark = null;
+                else if (!compiling) {
+                    mark('model-frame');
+                    this._snapshotBootStats('afterModelFrame');
+                    this._frameMark = null;
+                }
             }
             if (!this._laterFamilies && this._prefetchShaders) {
                 this._laterFamilies = true;
@@ -748,6 +756,21 @@ export class WhiteoutViewer {
             if (prof) this._tickProfile(now, t0, t1, t2, elapsed);
         };
         this._raf = requestAnimationFrame(this._loop);
+    }
+
+    // How many render pipelines the browser is still compiling, reported as
+    // the `pipelines` phase when it changes.
+    _notePipelines() {
+        const M = this._module;
+        const left = M._wf_boot_stat ? M._wf_boot_stat(this._handle, 5) : 0;
+        const p = this._pipelines || (this._pipelines = { loaded: 0, total: 0 });
+        const before = p.total - p.loaded;
+        if (left !== before) {
+            if (left > before) p.total += left - before;
+            else p.loaded += before - left;
+            this._progress('pipelines', { ...p, done: left === 0 });
+        }
+        return left;
     }
 
     _tickProfile(now, t0, t1, t2, elapsed) {
@@ -1057,6 +1080,7 @@ export class WhiteoutViewer {
         // `_forceHd` IS the baseline when it's on.
         this.setHdMode(this._forceHd);
         this.game = /\.m3$/i.test(String(src).split(/[?#]/)[0]) ? 'sc2' : 'wc3';
+        this._skipDirect = false;
 
         // The solver may hand back a single URL or a fallback chain (local
         // object URL → Hive direct → /casc-contents/), same as the asset pump.
@@ -1080,6 +1104,7 @@ export class WhiteoutViewer {
             } catch (_) { /* try next candidate */ }
         }
         if (!mdxBytes) throw new Error('fetch model failed for all candidates: ' + src);
+        this._skipDirect = outsideDirectMod(mdxFrom);
         mark('model-bytes-in');
         this._progress('model', { src, loaded: mdxBytes.byteLength, total: mdxBytes.byteLength, done: true });
         log('load: fetched model ' + mdxFrom);

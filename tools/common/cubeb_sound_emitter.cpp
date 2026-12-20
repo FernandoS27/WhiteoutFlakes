@@ -115,6 +115,10 @@ constexpr f32 kRefDist = 300.0f;
 // level; the Settings sound-volume slider still scales on top.
 constexpr f32 kBaseGain = 0.35f;
 
+// A spoken line plays at the level it was recorded: one at a time and not
+// placed in the scene, it needs none of that headroom.
+constexpr f32 kLineGain = 1.0f;
+
 // The Settings sound-volume slider stores a raw 0..1 value (persisted to the
 // INI, shown on the slider), but the master gain applied in the mix is
 // slider^kVolumeCurveExp. The exponent is tuned so the comfortable level
@@ -409,7 +413,7 @@ void CubebSoundEmitter::MixVoices(f32* out, i64 frames) {
             if (!line->muted.load(std::memory_order_relaxed)) {
                 const f32* src = line->samples.data() + cursor * 2;
                 for (u64 i = 0; i < n * 2; ++i)
-                    out[i] += src[i] * kBaseGain;
+                    out[i] += src[i] * kLineGain;
             }
             line->cursor.store(cursor + n, std::memory_order_relaxed);
         }

@@ -9,6 +9,8 @@
 //
 // Usage (dev server must be up):
 //   node tools/web_viewer/gate/resolve-gate.mjs [model…] [--hd] [--json <path>]
+//
+// Name `.m3` models alone to check the StarCraft II rule.
 
 import fs from 'node:fs';
 import { launch, bootViewer, sleep } from './cdp.mjs';
@@ -30,6 +32,7 @@ const models = positional.length ? positional : [
     'units/undead/abomination/abomination.mdx',
 ];
 const HD = !!opts.hd;
+const GAME = models.every(m => /\.m3$/i.test(m)) ? 'sc2' : 'wc3';
 const URL_ = opts.url || 'http://localhost:8080/index.html';
 const SETTLE_MS = Number(opts.settle ?? 12000);
 
@@ -101,20 +104,23 @@ if (!uniq.length) {
 }
 
 const rows = await pool(uniq, 4, async (p) => {
-    const pred = directUrl(p, HD);
-    const casc = cascContentsUrl(p, { hd: HD });
+    const pred = directUrl(p, HD, GAME);
+    const casc = cascContentsUrl(p, { hd: HD, game: GAME });
     const [a, b] = await Promise.all([outcome(pred), outcome(casc)]);
     return { p, pred, a, b };
 });
 
+// The redirect ends on the mirror's other host, which serves the same files.
+const filePath = (url) => url.replace(/^https?:\/\/[^/]+/, '');
+
 let agree = 0, bothMiss = 0, cascOnly = 0, directOnly = 0, mismatch = 0;
 const notes = [];
 for (const { p, a, b } of rows) {
-    if (a.status === 200 && b.status === 200 && a.final === b.final) { ++agree; continue; }
+    if (a.status === 200 && b.status === 200 && filePath(a.final) === filePath(b.final)) { ++agree; continue; }
     if (a.status !== 200 && b.status !== 200) { ++bothMiss; notes.push('bothMiss   ' + p); continue; }
     if (a.status !== 200 && b.status === 200) {
         ++cascOnly;
-        notes.push('cascOnly   ' + p + '  -> ' + decodeURIComponent(b.final).replace(/^.*\/assets\/wc3\//, ''));
+        notes.push('cascOnly   ' + p + '  -> ' + decodeURIComponent(b.final).replace(/^.*\/assets\/(?:wc3|sc2)\//, ''));
         continue;
     }
     if (a.status === 200 && b.status !== 200) { ++directOnly; notes.push('directOnly ' + p); continue; }

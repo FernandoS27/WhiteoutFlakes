@@ -217,6 +217,16 @@ inline constexpr f32 kCaptureAddListHeight = 260.0f;
 inline constexpr f32 kCaptureActionsReserve = 200.0f;
 inline constexpr f32 kCaptureExportButtonWidth = 110.0f;
 
+// ---- Face Lines ----
+inline constexpr f32 kFaceLinesWidth = 760.0f;
+inline constexpr f32 kFaceLinesHeight = 460.0f;
+/// Stretch weights of the sets' pane beside the lines', and of its columns.
+inline constexpr f32 kFaceSetsPaneWeight = 0.6f;
+inline constexpr f32 kFaceLinesPaneWeight = 0.4f;
+inline constexpr f32 kFaceSetNameWeight = 0.42f;
+inline constexpr f32 kFaceSetPlaceWeight = 0.34f;
+inline constexpr f32 kFaceSetRigWeight = 0.24f;
+
 // ---- Animation window ----
 inline constexpr f32 kAnimationWindowWidth = 560.0f;
 inline constexpr f32 kAnimationWindowHeight = 420.0f;

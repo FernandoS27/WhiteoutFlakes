@@ -10,6 +10,7 @@
 #include "harness/shots/shot_host.h"
 #include "ui/about_window.h"
 #include "ui/animation_window.h"
+#include "ui/face_lines_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
 #include "ui/interface_window.h"
@@ -233,6 +234,8 @@ private:
     /// The Language menu's pack commands and their prompts.
     LanguagePacks languagePacks_{ctx_};
     AnimationWindow animationWindow_;
+    /// Face Lines, which the ribbon's Face group opens.
+    FaceLinesWindow faceLinesWindow_{ctx_};
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu
     /// strip and the ribbon's Tools group both open.
     AnimationManager animationManager_;

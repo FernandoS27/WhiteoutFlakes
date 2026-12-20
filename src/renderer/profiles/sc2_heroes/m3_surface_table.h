@@ -44,13 +44,15 @@ inline constexpr u8 kM3RegisterPool[kM3RegisterPoolSize] = {0, 1, 2, 3, 4, 5, 6,
 inline constexpr u8 kM3NoRegister = 0xFF;
 /// The ordinals the renderer treats specially — the normal layer switches
 /// itself off until its texture lands, the environment layer is the one cube,
-/// and a VON_'s noise maps ride the two alpha masks. Mirrors of io::M3LayerSlot, which m3_model_adapter.h owns; pinned
+/// a VON_'s noise maps ride the two alpha masks, and the height map has the
+/// first register. Mirrors of io::M3LayerSlot, which m3_model_adapter.h owns; pinned
 /// against it by static_assert in m3_surface_table.cpp.
 inline constexpr u32 kM3LayerSpecular = 2;
 inline constexpr u32 kM3LayerNormal = 5;
 inline constexpr u32 kM3LayerAlphaMask = 6;
 inline constexpr u32 kM3LayerAlphaMask2 = 8;
 inline constexpr u32 kM3LayerEnvironment = 9;
+inline constexpr u32 kM3LayerHeight = 17;
 /// A channel select past ColorChannelSelect's 0-5, the renderer's own: the
 /// texel's luminance on all four, which is how terrainblend.fx reads an STBM's
 /// specular map.

@@ -204,6 +204,7 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     aboutWindow_.Build();
     updateWindow_.Build();
     animationWindow_.Build();
+    faceLinesWindow_.Build();
     animationManager_.Build();
     // Asked whether or not the Workshop is up: the Scene Merger's options
     // stay open while their plan is.

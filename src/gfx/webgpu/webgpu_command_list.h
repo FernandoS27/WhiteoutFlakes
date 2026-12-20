@@ -118,6 +118,7 @@ private:
     u32 depthSlice_ = kNoDepthSlice;
     wgpu::TextureFormat activeColorFormat_ = wgpu::TextureFormat::Undefined;
     PipelineHandle lastBoundPipeline_ = PipelineHandle::Invalid;
+    bool skipDraws_ = false; // the bound pipeline is still compiling
 
     // Per-slot vertex buffers: what the renderer asked for, and what the pass
     // encoder holds (which differs on the bound pipeline's phantom slot).

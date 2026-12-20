@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,7 @@ std::atomic<u64> g_shaderModules{0};
 std::atomic<u64> g_renderPipelines{0};
 std::atomic<u64> g_shaderMicros{0};
 std::atomic<u64> g_pipelineMicros{0};
+std::atomic<u64> g_pendingPipelines{0};
 
 // Adds the scope's duration to `sink` on exit.
 class ScopedMicros {
@@ -733,6 +735,7 @@ CreationStats GetCreationStats() {
     s.renderPipelines = g_renderPipelines.load(std::memory_order_relaxed);
     s.shaderMicros = g_shaderMicros.load(std::memory_order_relaxed);
     s.pipelineMicros = g_pipelineMicros.load(std::memory_order_relaxed);
+    s.pendingPipelines = g_pendingPipelines.load(std::memory_order_relaxed);
     return s;
 }
 
@@ -966,11 +969,29 @@ PipelineHandle WebGPUDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     rpd.multisample.count = 1;
     rpd.fragment = ps ? &frag : nullptr;
 
-    wgpu::RenderPipeline pso = state.device.CreateRenderPipeline(&rpd);
-    if (!pso)
-        return PipelineHandle::Invalid;
-
-    entry.graphics = std::move(pso);
+#if defined(__EMSCRIPTEN__)
+    if (desc.compileInBackground) {
+        entry.pending = std::make_shared<PendingPipeline>();
+        g_pendingPipelines.fetch_add(1, std::memory_order_relaxed);
+        state.device.CreateRenderPipelineAsync(
+            &rpd, wgpu::CallbackMode::AllowSpontaneous,
+            [pending = entry.pending](wgpu::CreatePipelineAsyncStatus status,
+                                      wgpu::RenderPipeline pipeline, wgpu::StringView message) {
+                g_pendingPipelines.fetch_sub(1, std::memory_order_relaxed);
+                pending->done = true;
+                if (status == wgpu::CreatePipelineAsyncStatus::Success)
+                    pending->pipeline = std::move(pipeline);
+                else if (status != wgpu::CreatePipelineAsyncStatus::CallbackCancelled)
+                    std::fprintf(stderr, "[wgpu] CreateRenderPipelineAsync failed: %.*s\n",
+                                 static_cast<int>(message.length), message.data);
+            });
+    }
+#endif
+    if (!entry.pending) {
+        entry.graphics = state.device.CreateRenderPipeline(&rpd);
+        if (!entry.graphics)
+            return PipelineHandle::Invalid;
+    }
     entry.isCompute = false;
     entry.colorFormat = colorTargetCount ? colorTargets[0].format : wgpu::TextureFormat::Undefined;
     entry.phantomVertexSlot = phantomSlot;

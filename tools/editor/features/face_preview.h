@@ -2,8 +2,8 @@
 
 // ============================================================================
 // Facial animation on the focus actor (FACE_PLAYER_DESIGN.md §8): the face rig
-// its model names, the lines made for that rig, and one of them playing with
-// its voice.
+// its model names, the line sets made for that rig and for every other in the
+// game, and one of their lines playing with its voice.
 //
 // Abstract so a build without FrostFace has nothing to link: MakeFacePreview
 // returns null there.
@@ -13,11 +13,13 @@
 
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace whiteout::flakes::face {
 struct FaceRigFile;
+struct FaceSet;
 }
 namespace whiteout::flakes::io {
 class LoadTaskRunner;
@@ -41,7 +43,7 @@ public:
         None,
         /// The rig waits for the storage's lines to be found.
         Indexing,
-        /// A rig is bound; LineLabels() lists what it plays.
+        /// A rig is bound; Sets() lists what it may play.
         Ready,
         /// The model names a rig that did not open, or lacks bones it needs.
         Failed,
@@ -59,6 +61,24 @@ public:
     };
     virtual Status Current() const = 0;
 
+    /// The line sets: those made for this face and those opened on its model
+    /// first, FaceSetCount() of them, then every other the game's storage holds.
+    /// Good until SetsSerial() moves, or the next Tick.
+    virtual std::span<const face::FaceSet* const> Sets() const = 0;
+    virtual usize FaceSetCount() const = 0;
+    virtual u64 SetsSerial() const = 0;
+    /// The set the lines below are of, or -1. Until one is used, the model's
+    /// own (face::DefaultSet); one used is kept for the model this session.
+    virtual i32 CurrentSet() const = 0;
+    virtual void UseSet(i32 set) = 0;
+    /// Open a set from disk and use it. False, with LastError(), when it does
+    /// not read. Listed until the viewer closes.
+    virtual bool OpenSet(const std::filesystem::path& path) = 0;
+    /// Ask for the game's sets on a model whose own face does not need them:
+    /// a browser calls it while it shows.
+    virtual void ListStorageSets() = 0;
+
+    /// The current set's lines.
     virtual const std::vector<std::string>& LineLabels() const = 0;
     virtual i32 Selected() const = 0;
     virtual void Select(i32 line) = 0;

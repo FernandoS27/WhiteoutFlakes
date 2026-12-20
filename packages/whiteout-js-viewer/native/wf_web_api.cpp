@@ -230,7 +230,8 @@ const char* wf_provider_miss_get(WfRenderer* h, int i) {
 
 // Boot counters, process-wide: 0 shader modules created, 1 render pipelines
 // created, 2 and 3 microseconds spent creating them, 4 shader-bundle bytes
-// inflated. double avoids i64 marshaling.
+// inflated, 5 render pipelines the browser is still compiling (their draws do
+// nothing yet). double avoids i64 marshaling.
 double wf_boot_stat(WfRenderer* /*h*/, int which) {
     const auto s = whiteout::flakes::gfx::webgpu::GetCreationStats();
     switch (which) {
@@ -239,6 +240,7 @@ double wf_boot_stat(WfRenderer* /*h*/, int which) {
         case 2: return static_cast<double>(s.shaderMicros);
         case 3: return static_cast<double>(s.pipelineMicros);
         case 4: return static_cast<double>(whiteout::flakes::renderer::bls::InflatedBytesTotal());
+        case 5: return static_cast<double>(s.pendingPipelines);
         default: return 0.0;
     }
 }

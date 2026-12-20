@@ -1386,6 +1386,7 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
     // everything else declares the attachments only to satisfy the pass and
     // must leave the cleared G-buffer data alone.
     desc.extraColorWrite = key.mrt || key.pass == 1;
+    desc.compileInBackground = true;
 
     const auto pso = gfxDev->CreateGraphicsPipeline(desc);
     psos_.emplace(key, pso);
@@ -1983,6 +1984,7 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
     // PS writes SV_Target0 alone and must leave the G-buffer cleared,
     // exactly as a transparent geoset draw does (Draw's key.mrt == false arm).
     desc.extraColorWrite = false;
+    desc.compileInBackground = true;
 
     const auto pso = gfxDev->CreateGraphicsPipeline(desc);
     worldVertexPsos_.emplace(key, pso);

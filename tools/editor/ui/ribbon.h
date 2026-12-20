@@ -17,6 +17,7 @@ namespace whiteout::flakes {
 class AnimationManager;
 class CurveEditor;
 class AnimationWindow;
+class FaceLinesWindow;
 class ExportDialogs;
 class ExportWindow;
 class MenuBar;
@@ -29,7 +30,7 @@ class Ribbon {
 public:
     Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
            ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-           AnimationManager& animationManager, CurveEditor& curveEditor);
+           AnimationManager& animationManager, CurveEditor& curveEditor, FaceLinesWindow& faceLines);
 
     /// The rail, then the groups: the shell's, and the shown workspace's from
     /// its module.
@@ -76,6 +77,8 @@ private:
     /// The Animation group's Sequences and Curve Editor.
     AnimationManager& animationManager_;
     CurveEditor& curveEditor_;
+    /// What the Face group's set opens.
+    FaceLinesWindow& faceLines_;
     const char* shotPopupId_ = nullptr;
     /// What the Face group's line list is narrowed to while it is open.
     std::string faceFilter_;

@@ -118,6 +118,17 @@ static const int kM3LayerNormalBlendNormal2 = 16;
 static const int kM3LayerHeight = 17;
 static const int kM3LayerCount = 18;
 
+// The layers an entry samples (M3SampleLayers): every 2D one but the height map
+// for a colour, the ones the alpha test reads for a caster, and those and the
+// gloss for the prepass.
+static const uint kM3CasterLayers =
+    (1u << kM3LayerNormal) | (1u << kM3LayerAlphaMask) | (1u << kM3LayerAlphaMask2) |
+    (1u << kM3LayerNormalBlendMask) | (1u << kM3LayerNormalBlendMask2) |
+    (1u << kM3LayerNormalBlendNormal) | (1u << kM3LayerNormalBlendNormal2);
+static const uint kM3PrepassLayers = kM3CasterLayers | (1u << kM3LayerGloss);
+static const uint kM3ColorLayers =
+    ((1u << kM3LayerCount) - 1u) & ~((1u << kM3LayerEnvironment) | (1u << kM3LayerHeight));
+
 struct M3DrawData
 {
     float4x4 world;
@@ -675,6 +686,22 @@ float4 M3SampleLayer(uint slot, PSInput input)
     return texel;
 }
 
+// Every mapped layer's sample, by slot, taken in one loop so ShadeM3 holds ONE
+// register switch: inlined at each of its seventeen reads it was a thousand
+// texture reads, ten seconds of fxc in a browser. @p wanted is a mask of slots.
+static float4 gTexel[kM3LayerCount];
+
+void M3SampleLayers(PSInput input, uint wanted)
+{
+    [loop]
+    for (uint slot = 0u; slot < uint(kM3LayerCount); ++slot)
+    {
+        gTexel[slot] = float4(0.0, 0.0, 0.0, 0.0);
+        if (((wanted >> slot) & 1u) != 0u && draw.layerCtl[slot].z == 1u)
+            gTexel[slot] = M3SampleLayer(slot, input);
+    }
+}
+
 // psuvmapping.fx TriplanarAtlas: a two-cell atlas, the Z plane's image on the
 // left and the X and Y planes' on the right, each frac'd into its cell.
 void M3TriPlanarAtlas(float4 p, float3 n, float3 s, out float2 uvZ, out float2 uvY, out float2 uvX)
@@ -736,9 +763,9 @@ uint2 M3RegDimensions(uint reg)
 // psmaterial.fx DecodeNormalInternal: a DXT5nm map — x rides alpha, y green,
 // z reconstructed — onto the surface's frame. RAW, through the layer's UV
 // transform and nothing else (see the normal slot in ShadeM3).
-float3 M3DecodeNormalMap(uint slot, PSInput input, float3 n, uint flags)
+float3 M3DecodeNormalMap(float4 texel, PSInput input, float3 n, uint flags)
 {
-    float2 nxy = M3SampleLayer(slot, input).ag * 2.0 - 1.0;
+    float2 nxy = texel.ag * 2.0 - 1.0;
     let nz = sqrt(saturate(1.0 - dot(nxy, nxy)));
     if ((flags & 2048u) != 0u)
     {
@@ -789,8 +816,8 @@ float4 M3SampleRegGrad(uint reg, uint wrap, float2 uv, float2 dx, float2 dy)
 // (model.fx EmitParallaxVector), marched down the height layer's channel from
 // height 1 in 12 linear steps, then 4 binary ones. The height is read raw,
 // through the normal layer's UV and its own transform (psmainshading.fx:136),
-// at the start's gradients as the old arm reads it: unrolled, the 13-register
-// switch compiled seventeen times over.
+// at the start's gradients as the old arm reads it. The host gives the height
+// map register 0 (AssignRegisters), so the loops carry no register switch.
 float2 M3ParallaxOffset(PSInput input)
 {
     let scale = draw.worldParams.z;
@@ -808,7 +835,6 @@ float2 M3ParallaxOffset(PSInput input)
     let source = draw.layerCtl[kM3LayerNormal].z == 1u ? kM3LayerNormal : kM3LayerHeight;
     let s = float3(M3LayerSourceUV(source, input), 1.0);
     let uv = float2(dot(s, draw.layerUvRow0[kM3LayerHeight].xyz), dot(s, draw.layerUvRow1[kM3LayerHeight].xyz));
-    let reg = (ctl.x >> 8) & 0xFu;
     let wrap = (ctl.x >> 4) & 0x3u;
     let dx = ddx(uv);
     let dy = ddy(uv);
@@ -817,14 +843,14 @@ float2 M3ParallaxOffset(PSInput input)
     [loop]
     for (int i = 0; i <= 12; ++i)
     {
-        if (p.z > SelectChannels(M3SampleRegGrad(reg, wrap, p.xy, dx, dy), ctl.y).a)
+        if (p.z > SelectChannels(M3SampleWrapGrad(texPool0, wrap, p.xy, dx, dy), ctl.y).a)
             p += ray;
     }
     [loop]
     for (int j = 0; j < 4; ++j)
     {
         ray *= 0.5;
-        if (p.z > SelectChannels(M3SampleRegGrad(reg, wrap, p.xy, dx, dy), ctl.y).a)
+        if (p.z > SelectChannels(M3SampleWrapGrad(texPool0, wrap, p.xy, dx, dy), ctl.y).a)
             p += 2.0 * ray;
         p -= ray;
     }
@@ -1009,7 +1035,7 @@ struct M3Shaded
     bool emissiveMultiplies; // an emissive layer folded into the lit colour
 };
 
-M3Shaded ShadeM3(PSInput input, bool isFront)
+M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
 {
     M3Shaded o;
     let flags = uint(draw.params0.w);
@@ -1020,6 +1046,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
     // Before any layer is read, the normal map's included (psmainshading.fx:136).
     gParallax = M3ParallaxOffset(input);
+    M3SampleLayers(input, wanted);
 
     // Shading normal, FIRST: every layer's fresnel term reads it, and retail
     // decodes it once at the top of mainShading for exactly that reason
@@ -1046,7 +1073,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         // collapses the shading normal onto the tangent. The tangent flips
         // sign across a mirrored UV seam, so that draws a hard vertical line
         // down the centre of every SC2 character.
-        n = M3DecodeNormalMap(kM3LayerNormal, input, n, flags);
+        n = M3DecodeNormalMap(gTexel[kM3LayerNormal], input, n, flags);
     }
     // psmaterial.fx NormalBlending (MAT_ v19+): the masks, weighed by the
     // material's factors, lean the normal to one of two more maps. Both are
@@ -1054,19 +1081,19 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     if (draw.layerCtl[kM3LayerNormalBlendMask].z != 0u)
     {
         float bf = dot(M3LayerValue(kM3LayerNormalBlendMask,
-                                    M3SampleLayer(kM3LayerNormalBlendMask, input), n, toEye),
+                                    gTexel[kM3LayerNormalBlendMask], n, toEye),
                        draw.normalBlend[0]);
         if (draw.layerCtl[kM3LayerNormalBlendMask2].z != 0u)
             bf += dot(M3LayerValue(kM3LayerNormalBlendMask2,
-                                   M3SampleLayer(kM3LayerNormalBlendMask2, input), n, toEye),
+                                   gTexel[kM3LayerNormalBlendMask2], n, toEye),
                       draw.normalBlend[1]);
         bf = clamp(bf, -1.0, 1.0);
         bf *= abs(bf);
         let n1 = (draw.layerCtl[kM3LayerNormalBlendNormal].z == 1u)
-                     ? M3DecodeNormalMap(kM3LayerNormalBlendNormal, input, nGeom, flags)
+                     ? M3DecodeNormalMap(gTexel[kM3LayerNormalBlendNormal], input, nGeom, flags)
                      : n;
         let n2 = (draw.layerCtl[kM3LayerNormalBlendNormal2].z == 1u)
-                     ? M3DecodeNormalMap(kM3LayerNormalBlendNormal2, input, nGeom, flags)
+                     ? M3DecodeNormalMap(gTexel[kM3LayerNormalBlendNormal2], input, nGeom, flags)
                      : n;
         n = normalize(lerp(n, bf < 0.0 ? n1 : n2, abs(bf)));
     }
@@ -1086,12 +1113,12 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let ctlDiffuse = draw.layerCtl[kM3LayerDiffuse];
     if (ctlDiffuse.z != 0u)
         albedo = M3LayerValue(kM3LayerDiffuse,
-                              M3SampleLayer(kM3LayerDiffuse, input), n, toEye);
+                              gTexel[kM3LayerDiffuse], n, toEye);
     let ctlDecal = draw.layerCtl[kM3LayerDecal];
     if (ctlDecal.z != 0u)
     {
         let decal = M3LayerValue(kM3LayerDecal,
-                                 M3SampleLayer(kM3LayerDecal, input), n, toEye);
+                                 gTexel[kM3LayerDecal], n, toEye);
         albedo.rgb = M3ApplyBlendOp(albedo.rgb, decal, ctlDecal.w);
     }
 
@@ -1124,12 +1151,12 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let ctlMask = draw.layerCtl[kM3LayerAlphaMask];
     if (ctlMask.z != 0u)
         alpha *= M3LayerValue(kM3LayerAlphaMask,
-                              M3SampleLayer(kM3LayerAlphaMask, input), n, toEye)
+                              gTexel[kM3LayerAlphaMask], n, toEye)
                      .a;
     let ctlMask2 = draw.layerCtl[kM3LayerAlphaMask2];
     if (ctlMask2.z != 0u)
         alpha *= M3LayerValue(kM3LayerAlphaMask2,
-                              M3SampleLayer(kM3LayerAlphaMask2, input), n,
+                              gTexel[kM3LayerAlphaMask2], n,
                               toEye)
                      .a;
     if (draw.params0.x > 0.0 && alpha < draw.params0.x)
@@ -1146,7 +1173,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     let ctlSpec = draw.layerCtl[kM3LayerSpecular];
     if (ctlSpec.z != 0u)
         specColor = M3LayerValue(kM3LayerSpecular,
-                                 M3SampleLayer(kM3LayerSpecular, input), n, toEye)
+                                 gTexel[kM3LayerSpecular], n, toEye)
                         .rgb;
 
     // psmaterial.fx:579 MaterialSpecularity — a gloss (SpecularExponent) layer
@@ -1159,7 +1186,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     if (ctlGloss.z != 0u)
     {
         let g = M3LayerValue(kM3LayerGloss,
-                             M3SampleLayer(kM3LayerGloss, input), n, toEye)
+                             gTexel[kM3LayerGloss], n, toEye)
                     .a;
         gloss = g;
         specPower *= g * g;
@@ -1218,7 +1245,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         float ao = mask.g;
         if (draw.layerCtl[kM3LayerAmbientOcclusion].z != 0u)
             ao *= M3LayerValue(kM3LayerAmbientOcclusion,
-                               M3SampleLayer(kM3LayerAmbientOcclusion, input), n, toEye)
+                               gTexel[kM3LayerAmbientOcclusion], n, toEye)
                       .a;
         // The mask's shadow is a colour (.rba), a transparent caster's tint in it.
         float3 shadow = float3(1.0, 1.0, 1.0);
@@ -1270,7 +1297,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         // diffuse light, and nothing is specular.
         if (draw.layerCtl[kM3LayerLightmap].z != 0u)
         {
-            lightDiffuse = M3LayerValue(kM3LayerLightmap, M3SampleLayer(kM3LayerLightmap, input), n,
+            lightDiffuse = M3LayerValue(kM3LayerLightmap, gTexel[kM3LayerLightmap], n,
                                         toEye)
                                .rgb *
                            2.0;
@@ -1296,7 +1323,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     if (ctlEmis.z != 0u)
     {
         let emis = M3LayerValue(kM3LayerEmissive,
-                                M3SampleLayer(kM3LayerEmissive, input), n, toEye);
+                                gTexel[kM3LayerEmissive], n, toEye);
         if (M3OpIsModFamily(ctlEmis.w))
         {
             color = M3ApplyBlendOp(color, emis, ctlEmis.w);
@@ -1311,7 +1338,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
     if (ctlEmis2.z != 0u)
     {
         let emis = M3LayerValue(kM3LayerEmissive2,
-                                M3SampleLayer(kM3LayerEmissive2, input), n,
+                                gTexel[kM3LayerEmissive2], n,
                                 toEye);
         if (M3OpIsModFamily(ctlEmis2.w) && !addFamily)
         {
@@ -1394,7 +1421,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
         if (ctlEnvMask.z != 0u)
         {
             float4 m = M3LayerValue(kM3LayerEnvMask,
-                                    M3SampleLayer(kM3LayerEnvMask, input), n,
+                                    gTexel[kM3LayerEnvMask], n,
                                     toEye);
             if (ctlEnvMask.y == 1u) // CHANNELSELECT_RGBA
                 m = float4(m.rgb * m.a, m.a);
@@ -1450,7 +1477,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront)
 [shader("pixel")]
 float4 psM3Standard(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
 {
-    let s = ShadeM3(input, isFront);
+    let s = ShadeM3(input, isFront, kM3ColorLayers);
     return float4(s.color, s.alpha);
 }
 
@@ -1487,7 +1514,7 @@ float3 M3SidecarNormal(float3 normalWS)
 [shader("pixel")]
 MrtOut psM3StandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
 {
-    let s = ShadeM3(input, isFront);
+    let s = ShadeM3(input, isFront, kM3ColorLayers);
 
     MrtOut o;
     o.color = float4(s.color, s.alpha);
@@ -1510,7 +1537,7 @@ struct PrepassOut
 [shader("pixel")]
 PrepassOut psM3Prepass(PSInput input, bool isFront : SV_IsFrontFace)
 {
-    let s = ShadeM3(input, isFront);
+    let s = ShadeM3(input, isFront, kM3PrepassLayers);
     PrepassOut o;
     o.linearDepth = M3SidecarDepth(input);
     o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
@@ -1521,7 +1548,7 @@ PrepassOut psM3Prepass(PSInput input, bool isFront : SV_IsFrontFace)
 [shader("pixel")]
 void psM3Caster(PSInput input, bool isFront : SV_IsFrontFace)
 {
-    ShadeM3(input, isFront);
+    ShadeM3(input, isFront, kM3CasterLayers);
 }
 
 // A DIS_ (psdisplacement.fx, SINGLEPASS_DISPLACE): the normal map's view-space
@@ -1538,7 +1565,7 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
     let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
     float3 n = nGeom;
     if (draw.layerCtl[kM3LayerNormal].z == 1u)
-        n = M3DecodeNormalMap(kM3LayerNormal, input, nGeom, flags);
+        n = M3DecodeNormalMap(M3SampleLayer(kM3LayerNormal, input), input, nGeom, flags);
     float strength = 1.0;
     if (draw.layerCtl[kM3LayerAlphaMask].z != 0u)
         strength *= M3LayerValue(kM3LayerAlphaMask, M3SampleLayer(kM3LayerAlphaMask, input), nGeom,
@@ -1586,7 +1613,7 @@ float4 psM3Reflection(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
     float2 uv = input.position.xy * draw.reflectScreen.zw;
     if ((switches & 1u) != 0u && draw.layerCtl[kM3LayerNormal].z != 0u)
     {
-        float3 n = M3DecodeNormalMap(kM3LayerNormal, input, nGeom, flags);
+        float3 n = M3DecodeNormalMap(M3SampleLayer(kM3LayerNormal, input), input, nGeom, flags);
         let plane = draw.reflectNormal.xyz;
         n -= dot(n, plane) * plane;
         // The game's view space has y forward; this one has it along -z.
@@ -1797,7 +1824,7 @@ float M3DebugMip(PSInput input)
 float4 psM3StandardDebug(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
 {
     let mip = M3DebugMip(input);
-    let sh = ShadeM3(input, isFront);
+    let sh = ShadeM3(input, isFront, kM3ColorLayers);
     return DebugLegacy(M3DebugSurface(input, sh, mip), debugView, input.position.xy);
 }
 
@@ -1807,7 +1834,7 @@ float4 psM3StandardDebug(PSInput input, bool isFront : SV_IsFrontFace) : SV_Targ
 MrtOut psM3StandardDebugMrt(PSInput input, bool isFront : SV_IsFrontFace)
 {
     let mip = M3DebugMip(input);
-    let sh = ShadeM3(input, isFront);
+    let sh = ShadeM3(input, isFront, kM3ColorLayers);
     let surface = M3DebugSurface(input, sh, mip);
 
     MrtOut o;

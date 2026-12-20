@@ -35,6 +35,7 @@ static_assert(kM3LayerAlphaMask == static_cast<u32>(M3LayerSlot::AlphaMask));
 static_assert(kM3LayerAlphaMask2 == static_cast<u32>(M3LayerSlot::AlphaMask2));
 static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment));
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
+static_assert(kM3LayerHeight == static_cast<u32>(M3LayerSlot::Height));
 static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
 
 /// Bind-pose multiply and colour (M3Layer::tint, M3Layer::color). Retail
@@ -98,13 +99,17 @@ void ResolveFresnel(const TextureLayer& layer, M3Layer& out) {
 /// Resolve one MATM entry into @p s — the shared half of the geoset loop and
 /// the appended per-`RIB_` block. Leaves `s.valid` false when the entry does
 /// not resolve to a standard material, exactly as the loop always did.
-// The pool registers, in slot order: every textured 2D layer one. The
-// census's widest material fills 10 of the 13; past them a layer is off.
+// The pool registers: every textured 2D layer one, the height map's always
+// the first, which M3ParallaxOffset reads without a register switch, then the
+// rest in slot order. The census's widest material fills 10 of the 13; past
+// them a layer is off.
 void AssignRegisters(M3Surface& s) {
     u32 next = 0;
+    if (s.layers[kM3LayerHeight].mode == 1)
+        s.layers[kM3LayerHeight].reg = static_cast<u8>(next++);
     for (u32 slot = 0; slot < kM3LayerCount; ++slot) {
         M3Layer& l = s.layers[slot];
-        if (slot == kM3LayerEnvironment || l.mode != 1)
+        if (slot == kM3LayerEnvironment || slot == kM3LayerHeight || l.mode != 1)
             continue;
         if (next < kM3RegisterPoolSize)
             l.reg = static_cast<u8>(next++);

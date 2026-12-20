@@ -294,6 +294,11 @@ struct GraphicsPipelineDesc {
     BlendDesc extraBlend[kMaxExtraColorAttachments] = {};
 
     Format dsvFormat = Format::D24_UNORM_S8_UINT;
+
+    // The backend may compile it off the frame, its draws doing nothing until
+    // it is ready: for a slow program whose draws come every frame, never a
+    // one-shot. Only a browser does; the others compile it in the call.
+    bool compileInBackground = false;
 };
 
 struct ComputePipelineDesc {

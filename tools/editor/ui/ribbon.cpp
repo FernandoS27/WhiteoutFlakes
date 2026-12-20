@@ -8,6 +8,7 @@
 #include "documents/workshop_state.h"
 #include "edit/node_edits.h"
 #include "export/model_export_service.h"
+#include "face/face_library.h"
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/game_features.h"
@@ -29,6 +30,7 @@
 #include "string_util.h"
 #include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
+#include "ui/face_lines_window.h"
 #include "ui/file_dialogs.h"
 #include "ui/hotkeys.h"
 #include "ui/menu_bar.h"
@@ -154,10 +156,10 @@ void StepTip(const char* plainKey, const char* labelledKey, const std::string& l
 
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
                ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-               AnimationManager& animationManager, CurveEditor& curveEditor)
+               AnimationManager& animationManager, CurveEditor& curveEditor, FaceLinesWindow& faceLines)
     : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
-      animationManager_(animationManager), curveEditor_(curveEditor) {}
+      animationManager_(animationManager), curveEditor_(curveEditor), faceLines_(faceLines) {}
 
 bool Ribbon::ShotHolds(const char* popupId) const {
     return shotPopupId_ && std::strcmp(shotPopupId_, popupId) == 0;
@@ -695,8 +697,19 @@ void Ribbon::BuildFaceGroup() {
         }
         Tip(playing ? "face.stop.tip" : "face.play.tip");
 
-        static constexpr std::array<const char*, 1> kRowKeys = {"face.line"};
-        ui::BeginRibbonRows(2, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+        static constexpr std::array<const char*, 2> kRowKeys = {"face.set", "face.line"};
+        ui::BeginRibbonRows(3, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+        // The set the lines below are of, which the browser changes.
+        ui::RibbonRow(i18n::tr("face.set"));
+        const i32 set = face->CurrentSet();
+        const std::string setName = set >= 0 ? face->Sets()[static_cast<usize>(set)]->name : i18n::tr("face.set.none");
+        ImGui::BeginDisabled(status.stage != FacePreview::Stage::Ready);
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+        if (ImGui::Button((setName + "###face.set").c_str(), ImVec2(ui::kSequenceComboWidth, 0.0f)))
+            faceLines_.SetOpen(!faceLines_.IsOpen());
+        ImGui::PopStyleVar();
+        ImGui::EndDisabled();
+        Tip("face.set.tip");
         ui::RibbonRow(i18n::tr("face.line"));
         ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
         const i32 sel = std::clamp(face->Selected(), 0, (std::max)(static_cast<i32>(labels.size()) - 1, 0));

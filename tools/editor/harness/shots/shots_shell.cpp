@@ -326,6 +326,13 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         const Sc2AnimationFiles* sc2 = app.Features().Sc2();
         return sc2 && sc2->CanAttach();
     }
+    // `-every`: every face's sets, searched for one unit's.
+    if (panel == "face-lines" || panel == "face-lines-every") {
+        faceLinesWindow_.SetOpen(true);
+        if (panel == "face-lines-every")
+            faceLinesWindow_.OpenForShot("footman");
+        return app.Features().Face() != nullptr;
+    }
     if (panel == "export") {
         exportWindow_.Open(app.Playback().ActiveSequence());
         return true;
@@ -501,6 +508,20 @@ constexpr ShotInstance kRows[] = {
     {.name = "themes"},
     {.name = "storage-explorer"},
     {.name = "export"},
+
+    // Face Lines, from the install's storage: the sets of a Warcraft III
+    // portrait's face; every face's, in the light interface; and a StarCraft
+    // II portrait's, which group by the name before their number.
+    {.name = "face-lines",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "war3.w3mod:_hd.w3mod:units\\human\\footman\\footman_portrait.mdx"},
+    {.name = "face-lines-every",
+     .args = "--ui-shot-width 1600 --ui-shot-scene --ui-shot-interface light",
+     .model = "war3.w3mod:_hd.w3mod:units\\human\\footman\\footman_portrait.mdx"},
+    {.id = "face-lines-sc2",
+     .name = "face-lines",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "mods/liberty.sc2mod/base.sc2assets/assets/portraits/terran/adjutantportrait_l/adjutantportrait_l.m3"},
     {.name = "icons"},
     {.name = "icons-2"},
 

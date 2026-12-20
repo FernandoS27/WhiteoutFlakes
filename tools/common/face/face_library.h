@@ -2,8 +2,8 @@
 
 // ============================================================================
 // Where a face's rig and lines come from (FACE_PLAYER_DESIGN.md §6): the games'
-// files read through FrostFace, and an index of the lines a storage holds by
-// the rig they were made for.
+// files read through FrostFace, and an index of the line sets a storage holds,
+// each with the rig it was made for.
 //
 // Nothing here runs a thread. An index is built by a function a host runs
 // where it runs long work, and kept on disk so it is built once per install.
@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -52,6 +53,22 @@ struct FaceLine {
     std::string voice;
 };
 
+/// Lines that go together, as a browser lists them: a Warcraft III `.animset`;
+/// StarCraft II's lines of one folder whose names differ by their number (it
+/// keeps a line a file); a rig's own group; or a file opened from disk.
+struct FaceSet {
+    std::string name;
+    /// Where it is, cut to what tells two sets of one name apart.
+    std::string place;
+    /// The file, or the folder and name StarCraft II's lines share. With the
+    /// name, what one set is told from another by.
+    std::string path;
+    std::string rig; ///< The rig its lines were made for.
+    std::vector<FaceLine> lines;
+    /// Of a file opened from disk; null where the storage is read as it plays.
+    std::shared_ptr<const frostface::wfd::Document> document;
+};
+
 /// A rig read and made ready. Shared, read-only.
 struct FaceRigFile {
     FaceGame game = FaceGame::Warcraft3;
@@ -62,8 +79,8 @@ struct FaceRigFile {
     /// The same rig with the voice starting at 0: the sync the lines were
     /// authored with (decision 1). Null where that is the game's already.
     std::shared_ptr<const frostface::wfd::FaceRig> authored;
-    /// The rig's own groups' lines: StarCraft II's `.fxa` and a WFD's.
-    std::vector<FaceLine> ownLines;
+    /// The rig's own groups: StarCraft II's `.fxa` and a WFD's.
+    std::vector<FaceSet> ownSets;
     std::string RigName() const;
 };
 
@@ -95,14 +112,34 @@ std::shared_ptr<const FaceRigFile> ReadWfdRig(const std::filesystem::path& path,
 /// A line set read through @p provider: a Warcraft III `.animset` (whose last
 /// extension the game replaces, so `_ingame` is tried first) or a StarCraft II
 /// `.fxe`. Null when it does not open or is refused.
-std::shared_ptr<const frostface::wfd::Document> ReadSet(io::IContentProvider& provider, FaceGame game,
-                                                        const std::string& set);
+std::shared_ptr<const frostface::wfd::Document> ReadSet(io::IContentProvider& provider, const std::string& set);
 
-/// The lines a storage holds, by the rig they were made for.
+/// A set from disk: a game's line set or actor, or a WFD document, with a rig
+/// or without. A line's voice is the one it names, else the sound file of its
+/// name beside the set. Null with @p error when it does not read or has no line.
+std::optional<FaceSet> ReadSetFile(const std::filesystem::path& path, std::string* error);
+
+/// StarCraft II's @p lines, all made for @p rig, as sets (FaceSet). In each
+/// set, and the sets themselves, in the order a reader counts: 2 before 10.
+std::vector<FaceSet> GroupStarCraft2Lines(std::vector<FaceLine> lines, const std::string& rig);
+
+/// Whether @p set is the one made for the model at @p model (a listing path):
+/// of its name, in its folder. Its rig may be named otherwise: Warcraft III's
+/// Abomination portrait's set was made for `FleshGolem`.
+bool IsSetOfModel(const FaceSet& set, std::string_view model);
+
+/// Of @p sets, the one to offer first for the model at @p model: its own, then
+/// one in its folder, then one of its name, then the one with the most lines.
+/// -1 for none.
+i32 DefaultSet(std::span<const FaceSet* const> sets, std::string_view model);
+
+/// The line sets a storage holds, each with the rig it was made for.
 class LineIndex {
 public:
-    /// The lines made for @p rigName, case ignored.
-    std::vector<FaceLine> LinesFor(std::string_view rigName) const;
+    /// Every set, by name.
+    const std::vector<FaceSet>& Sets() const {
+        return sets_;
+    }
     /// StarCraft II: the voice of a rig's own line, by the line's name, case
     /// ignored. Empty for none.
     std::string VoiceOf(std::string_view line) const;
@@ -110,7 +147,7 @@ public:
     /// `FacialController` the storage does not resolve as written.
     std::string RigFileNamed(std::string_view fileName) const;
     bool Empty() const {
-        return byRig_.empty();
+        return sets_.empty();
     }
     usize LineCount() const;
 
@@ -120,8 +157,11 @@ public:
     /// Asked between reads; true stops the build, which then returns nothing.
     using Cancelled = std::function<bool()>;
 
-    /// Warcraft III: every set the dialogue tables name, peeked for its rig.
-    /// The tables must be loaded (`io::LoadEventDataFiles`).
+    /// Warcraft III: every `.animset` in the storage, peeked for its rig and
+    /// lines. A line takes its label and voice from the dialogue table's row
+    /// that plays it; one no table names (a campaign's) its own name, and the
+    /// sound file of that name. The tables must be loaded
+    /// (`io::LoadEventDataFiles`).
     static LineIndex BuildWarcraft3(io::IContentProvider& provider, const Cancelled& cancelled,
                                     const Progress& progress);
     /// StarCraft II: every `.fxe` in the storage, peeked for its rig, but those
@@ -136,9 +176,9 @@ public:
     static bool Load(const std::filesystem::path& file, std::string_view stamp, LineIndex& out);
 
 private:
-    std::map<std::string, std::vector<FaceLine>> byRig_; // lowercase rig name
-    std::map<std::string, std::string> rigFiles_;        // lowercase file name -> path
-    std::map<std::string, std::string> voices_;          // lowercase own line -> voice
+    std::vector<FaceSet> sets_;
+    std::map<std::string, std::string> rigFiles_; // lowercase file name -> path
+    std::map<std::string, std::string> voices_;   // lowercase own line -> voice
 };
 
 } // namespace whiteout::flakes::face

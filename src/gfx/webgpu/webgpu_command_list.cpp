@@ -365,6 +365,7 @@ void WebGPUCommandList::ResetPassState() {
         pass_.SetStencilReference(stencilRef_);
     dirtyKinds_ = kBindKindConstant | kBindKindResource | kBindKindSampler;
     lastBoundPipeline_ = PipelineHandle::Invalid;
+    skipDraws_ = false;
     groupCount_ = 0;
     requestedVBs_ = {};
     encoderVBs_ = {};
@@ -584,10 +585,20 @@ void WebGPUCommandList::BindPipeline(PipelineHandle h) {
     if (h == lastBoundPipeline_)
         return; // already set on the active pass — skip the API call.
     auto* pipe = state.pipelines.Get(static_cast<u64>(h));
+    if (pipe && pipe->pending && pipe->pending->done) {
+        pipe->graphics = std::move(pipe->pending->pipeline);
+        pipe->pending.reset();
+    }
+    if (pipe && pipe->pending) {
+        skipDraws_ = true;
+        lastBoundPipeline_ = PipelineHandle::Invalid;
+        return;
+    }
     if (!pipe || !pipe->graphics)
         return;
     if (!pass_)
         return;
+    skipDraws_ = false;
     pass_.SetPipeline(pipe->graphics);
     // FlushBindings compares each group's key, which starts with the layout
     // id, so a pipeline with other layouts re-sets exactly the groups that differ.
@@ -903,14 +914,14 @@ void WebGPUCommandList::FlushBindings() {
 }
 
 void WebGPUCommandList::Draw(u32 vertexCount, u32 firstVertex) {
-    if (!pass_)
+    if (!pass_ || skipDraws_)
         return;
     FlushBindings();
     pass_.Draw(vertexCount, 1, firstVertex, 0);
 }
 
 void WebGPUCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVertex) {
-    if (!pass_)
+    if (!pass_ || skipDraws_)
         return;
     FlushBindings();
     pass_.DrawIndexed(indexCount, 1, firstIndex, baseVertex, 0);
@@ -918,7 +929,7 @@ void WebGPUCommandList::DrawIndexed(u32 indexCount, u32 firstIndex, i32 baseVert
 
 void WebGPUCommandList::DrawIndexedInstanced(u32 indexCount, u32 instanceCount, u32 firstIndex,
                                              i32 baseVertex, u32 firstInstance) {
-    if (!pass_)
+    if (!pass_ || skipDraws_)
         return;
     FlushBindings();
     pass_.DrawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);

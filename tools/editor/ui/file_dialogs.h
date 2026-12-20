@@ -34,4 +34,7 @@ std::optional<std::filesystem::path> PickFaceFxFile(const std::filesystem::path&
 /// A face document (`.wfd`, `.wfd.json`), opened in @p folder.
 std::optional<std::filesystem::path> PickWfdFile(const std::filesystem::path& folder);
 
+/// A file of face lines: a game's animation set or actor, or a WFD document.
+std::optional<std::filesystem::path> PickFaceSetFile(const std::filesystem::path& folder);
+
 } // namespace whiteout::flakes

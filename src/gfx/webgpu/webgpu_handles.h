@@ -9,6 +9,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -175,8 +176,18 @@ struct ShaderEntry {
     std::vector<WgslBinding> bindings;
 };
 
+// A pipeline the browser is still compiling. Shared with its callback, which
+// can outlive the entry and the device.
+struct PendingPipeline {
+    wgpu::RenderPipeline pipeline;
+    bool done = false;
+};
+
 struct PipelineEntry {
     wgpu::RenderPipeline graphics;
+    // Set while `graphics` compiles in the background; BindPipeline moves the
+    // result over once it is done.
+    std::shared_ptr<PendingPipeline> pending;
     wgpu::ComputePipeline compute;
     bool isCompute = false;
     // Cross-checked against the active render pass's color format inside

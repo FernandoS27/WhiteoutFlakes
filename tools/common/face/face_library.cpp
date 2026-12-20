@@ -2,6 +2,7 @@
 
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/event_data.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <frostface/wfd/convert.h>
 #include <frostface/wfd/document.h>
@@ -11,7 +12,9 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <iterator>
 #include <sstream>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 
@@ -60,6 +63,141 @@ std::string WithExtension(std::string_view path, std::string_view ext) {
     const usize cut = (dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash)) ? path.size()
                                                                                                          : dot;
     return std::string(path.substr(0, cut)) + std::string(ext);
+}
+
+/// @p path as two spellings of it compare: lowercase, '/' between folders.
+std::string PathKey(std::string_view path) {
+    std::string out = Lower(path);
+    std::replace(out.begin(), out.end(), '\\', '/');
+    return out;
+}
+
+std::string_view Folder(std::string_view path) {
+    const usize slash = path.find_last_of("/\\");
+    return slash == std::string_view::npos ? std::string_view() : path.substr(0, slash);
+}
+
+/// The stem of a set's or a model's file, without the art tier a Warcraft III
+/// set has in its name (`footman_portrait.sd.animset`).
+std::string_view NameOfFile(std::string_view path) {
+    const std::string_view stem = Stem(path);
+    return EndsWith(stem, ".sd") || EndsWith(stem, ".hd") ? stem.substr(0, stem.size() - 3) : stem;
+}
+
+/// Case ignored, and a run of digits by its value: `What2` before `What10`.
+bool NaturalLess(std::string_view a, std::string_view b) {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    usize i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (digit(a[i]) && digit(b[j])) {
+            while (i < a.size() && a[i] == '0')
+                ++i;
+            while (j < b.size() && b[j] == '0')
+                ++j;
+            usize ie = i, je = j;
+            while (ie < a.size() && digit(a[ie]))
+                ++ie;
+            while (je < b.size() && digit(b[je]))
+                ++je;
+            if (ie - i != je - j)
+                return ie - i < je - j;
+            if (const int order = a.substr(i, ie - i).compare(b.substr(j, je - j)); order != 0)
+                return order < 0;
+            i = ie;
+            j = je;
+            continue;
+        }
+        const int x = std::tolower(static_cast<unsigned char>(a[i]));
+        const int y = std::tolower(static_cast<unsigned char>(b[j]));
+        if (x != y)
+            return x < y;
+        ++i;
+        ++j;
+    }
+    if (a.size() - i != b.size() - j)
+        return a.size() - i < b.size() - j;
+    return a < b; // `01` and `1`: one of them first, always the same
+}
+
+void SortLines(std::vector<FaceLine>& lines) {
+    std::stable_sort(lines.begin(), lines.end(),
+                     [](const FaceLine& a, const FaceLine& b) { return NaturalLess(a.label, b.label); });
+}
+
+void SortSets(std::vector<FaceSet>& sets) {
+    std::stable_sort(sets.begin(), sets.end(), [](const FaceSet& a, const FaceSet& b) {
+        if (NaturalLess(a.name, b.name) || NaturalLess(b.name, a.name))
+            return NaturalLess(a.name, b.name);
+        return NaturalLess(a.place, b.place);
+    });
+}
+
+/// A Warcraft III set's folder, cut to the map for a campaign's:
+/// `sound/dialogue/faceanimation/human01/facialanimation`.
+std::string Warcraft3Place(std::string_view path) {
+    constexpr std::string_view kMaps = "sound/dialogue/faceanimation/";
+    constexpr std::string_view kTail = "/facialanimation";
+    std::string_view folder = Folder(path);
+    if (!PathKey(folder).starts_with(kMaps))
+        return std::string(folder);
+    folder.remove_prefix(kMaps.size());
+    if (EndsWith(folder, kTail))
+        folder.remove_suffix(kTail.size());
+    return std::string(folder);
+}
+
+/// A StarCraft II folder cut to its mod or campaign, and what is under its
+/// `sounds/` but the `vo` nearly all are in.
+std::string StarCraft2Place(std::string_view folder) {
+    const std::string key = PathKey(folder);
+    std::string mod;
+    for (const std::string_view ext : {".sc2campaign/", ".sc2mod/", ".stormmod/"}) {
+        const usize at = key.find(ext);
+        if (at == std::string::npos)
+            continue;
+        const usize slash = key.rfind('/', at);
+        const usize from = slash == std::string::npos ? 0 : slash + 1;
+        mod = folder.substr(from, at - from);
+        break;
+    }
+    if (mod.empty())
+        return std::string(folder);
+    constexpr std::string_view kSounds = "/sounds/";
+    const usize sounds = key.find(kSounds);
+    if (sounds == std::string::npos)
+        return mod;
+    std::string_view under = folder.substr(sounds + kSounds.size());
+    if (PathKey(under) == "vo")
+        return mod;
+    if (PathKey(under).starts_with("vo/"))
+        under.remove_prefix(3);
+    return mod + "/" + std::string(under);
+}
+
+/// What a StarCraft II line's name shares with the rest of its set: all but
+/// its number, and the letter or two after it (`zMission_Char02_Kerrigan_014b`).
+std::string_view WithoutNumber(std::string_view name) {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    usize end = name.size();
+    while (end > 0 && name.size() - end < 2 && std::isalpha(static_cast<unsigned char>(name[end - 1])))
+        --end;
+    if (end == 0 || !digit(name[end - 1]))
+        end = name.size();
+    const usize letters = end;
+    while (end > 0 && digit(name[end - 1]))
+        --end;
+    if (end == letters)
+        return name;
+    while (end > 0 && (name[end - 1] == '_' || name[end - 1] == ' '))
+        --end;
+    return end ? name.substr(0, end) : name;
+}
+
+constexpr std::string_view kSoundExtensions[] = {".flac", ".ogg", ".mp3", ".wav"};
+
+bool IsSoundPath(std::string_view path) {
+    return std::any_of(std::begin(kSoundExtensions), std::end(kSoundExtensions),
+                       [&](std::string_view ext) { return EndsWith(path, ext); });
 }
 
 /// The files a Warcraft III set name may open as, in the order the game
@@ -119,9 +257,22 @@ std::shared_ptr<FaceRigFile> MakeRigFile(FaceGame game, std::string path, wfd::D
         authored.playback.audioStart = wfd::AudioStart::Zero;
         file->authored = std::make_shared<wfd::FaceRig>(authored);
     }
-    for (const wfd::Group& group : doc->groups)
+    for (const wfd::Group& group : doc->groups) {
+        if (group.lines.empty())
+            continue;
+        // "Default" is what FaceFX calls the group nobody named.
+        const bool named = !group.name.empty() && group.name != "Default";
+        FaceSet set{named ? group.name : std::string(NameOfFile(file->path)),
+                    std::string(FileName(file->path)),
+                    file->path,
+                    doc->rig->name,
+                    {},
+                    nullptr};
         for (const wfd::Line& line : group.lines)
-            file->ownLines.push_back({line.name, group.name, line.name, std::string(), line.audio});
+            set.lines.push_back({line.name, group.name, line.name, std::string(), line.audio});
+        SortLines(set.lines);
+        file->ownSets.push_back(std::move(set));
+    }
     file->document = std::move(doc);
     return file;
 }
@@ -236,16 +387,12 @@ std::shared_ptr<const FaceRigFile> ReadWfdRig(const std::filesystem::path& path,
         return nullptr;
     }
     const std::u8string name = path.filename().u8string();
-    auto file = MakeRigFile(FaceGame::Wfd, std::string(name.begin(), name.end()), std::move(*document));
-    // A WFD's lines are its own groups.
-    for (FaceLine& line : file->ownLines)
-        line.label = line.group + " / " + line.line;
-    return file;
+    return MakeRigFile(FaceGame::Wfd, std::string(name.begin(), name.end()), std::move(*document));
 }
 
-std::shared_ptr<const wfd::Document> ReadSet(io::IContentProvider& provider, FaceGame game, const std::string& set) {
+std::shared_ptr<const wfd::Document> ReadSet(io::IContentProvider& provider, const std::string& set) {
     const std::vector<std::string> candidates =
-        game == FaceGame::Warcraft3 ? Warcraft3SetCandidates(set) : std::vector<std::string>{set};
+        EndsWith(set, ".fxe") ? std::vector<std::string>{set} : Warcraft3SetCandidates(set);
     for (const std::string& path : candidates) {
         const std::optional<std::vector<u8>> bytes = provider.ReadFile(path);
         if (!bytes)
@@ -261,9 +408,109 @@ std::shared_ptr<const wfd::Document> ReadSet(io::IContentProvider& provider, Fac
     return nullptr;
 }
 
-std::vector<FaceLine> LineIndex::LinesFor(std::string_view rigName) const {
-    const auto it = byRig_.find(Lower(rigName));
-    return it != byRig_.end() ? it->second : std::vector<FaceLine>{};
+std::optional<FaceSet> ReadSetFile(const std::filesystem::path& path, std::string* error) {
+    const std::string utf8 = io::PathToUtf8(path);
+    const auto refuse = [&](std::string why) -> std::optional<FaceSet> {
+        if (error)
+            *error = std::move(why);
+        return std::nullopt;
+    };
+    std::optional<wfd::Document> document;
+    if (IsWfdPath(utf8)) {
+        wfd::Parser parser;
+        document = parser.parse(utf8);
+        if (!document)
+            return refuse(parser.hasIssues() ? parser.getIssues().front() : std::string("not a WFD document"));
+    } else {
+        const std::optional<wfd::GameFile> kind = wfd::gameFileFromPath(utf8);
+        if (!kind)
+            return refuse("not a face file");
+        std::ifstream in(path, std::ios::binary);
+        const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        wfd::ImportResult imported = wfd::importGameFile(bytes, *kind);
+        if (!imported.document)
+            return refuse(FirstRefusal(imported.report));
+        document = std::move(imported.document);
+    }
+    FaceSet set;
+    set.name = NameOfFile(utf8);
+    set.place = io::PathToUtf8(path.parent_path().filename());
+    set.path = utf8;
+    set.rig = document->rig ? document->rig->name : document->rigName;
+    // Its voices sit beside it, named by the line or by the document.
+    const auto voice = [&](const wfd::Line& line) {
+        std::error_code ec;
+        if (!line.audio.empty())
+            if (const auto named = path.parent_path() / io::FsPathFromUtf8(line.audio);
+                std::filesystem::is_regular_file(named, ec))
+                return io::PathToUtf8(named);
+        for (const std::string_view ext : kSoundExtensions)
+            if (const auto beside = path.parent_path() / io::FsPathFromUtf8(line.name + std::string(ext));
+                std::filesystem::is_regular_file(beside, ec))
+                return io::PathToUtf8(beside);
+        return std::string();
+    };
+    for (const wfd::Group& group : document->groups)
+        for (const wfd::Line& line : group.lines)
+            set.lines.push_back({line.name, group.name, line.name, std::string(), voice(line)});
+    if (set.lines.empty())
+        return refuse("no lines in it");
+    SortLines(set.lines);
+    set.document = std::make_shared<const wfd::Document>(std::move(*document));
+    return set;
+}
+
+std::vector<FaceSet> GroupStarCraft2Lines(std::vector<FaceLine> lines, const std::string& rig) {
+    std::vector<FaceSet> sets;
+    std::unordered_map<std::string, usize> at;
+    for (FaceLine& line : lines) {
+        const std::string_view folder = Folder(line.set);
+        const std::string_view shared = WithoutNumber(line.label);
+        std::string path = std::string(folder) + "/" + Lower(shared);
+        const auto [it, fresh] = at.try_emplace(path, sets.size());
+        if (fresh) {
+            // The line's own name keeps the case its file's has lost.
+            const bool cased = Lower(line.line) == Lower(line.label);
+            sets.push_back({std::string(cased ? WithoutNumber(line.line) : shared), StarCraft2Place(folder),
+                            std::move(path), rig, {}, nullptr});
+        }
+        sets[it->second].lines.push_back(std::move(line));
+    }
+    for (FaceSet& set : sets)
+        SortLines(set.lines);
+    SortSets(sets);
+    return sets;
+}
+
+namespace {
+
+/// How near a set is to a model: 2 for its folder and 1 for its name, which a
+/// campaign's sets share with the unit's and are in no folder of.
+i32 NearModel(const FaceSet& set, std::string_view modelKey) {
+    const std::string at = PathKey(set.path);
+    const std::string_view folder = Folder(modelKey), name = NameOfFile(modelKey);
+    return (!folder.empty() && Folder(at) == folder ? 2 : 0) + (!name.empty() && NameOfFile(at) == name ? 1 : 0);
+}
+
+} // namespace
+
+bool IsSetOfModel(const FaceSet& set, std::string_view model) {
+    return NearModel(set, PathKey(model)) == 3;
+}
+
+i32 DefaultSet(std::span<const FaceSet* const> sets, std::string_view model) {
+    const std::string key = PathKey(model);
+    i32 best = -1;
+    i32 bestScore = -1;
+    for (usize i = 0; i < sets.size(); ++i) {
+        const i32 score = NearModel(*sets[i], key);
+        if (score > bestScore ||
+            (score == bestScore && sets[i]->lines.size() > sets[static_cast<usize>(best)]->lines.size())) {
+            best = static_cast<i32>(i);
+            bestScore = score;
+        }
+    }
+    return best;
 }
 
 std::string LineIndex::VoiceOf(std::string_view line) const {
@@ -278,68 +525,95 @@ std::string LineIndex::RigFileNamed(std::string_view fileName) const {
 
 usize LineIndex::LineCount() const {
     usize n = 0;
-    for (const auto& [rig, lines] : byRig_)
-        n += lines.size();
+    for (const FaceSet& set : sets_)
+        n += set.lines.size();
     return n;
 }
 
 LineIndex LineIndex::BuildWarcraft3(io::IContentProvider& provider, const Cancelled& cancelled,
                                     const Progress& progress) {
     LineIndex index;
-    const std::vector<io::DialogueRow> rows = io::ListDialogueRows();
-    // Each set once, with every row that plays from it.
-    std::map<std::string, std::vector<const io::DialogueRow*>> bySet;
-    for (const io::DialogueRow& row : rows)
-        bySet[Lower(row.set)].push_back(&row);
-
-    std::vector<std::string> sets;
-    std::vector<std::string> paths; // the first candidate of each, then the misses' second
-    sets.reserve(bySet.size());
-    for (const auto& [key, setRows] : bySet) {
-        sets.push_back(setRows.front()->set);
-        paths.push_back(Warcraft3SetCandidates(sets.back()).front());
-    }
-    std::vector<std::string> opened(sets.size());
-    std::vector<std::string> rigOf(sets.size());
-    usize done = 0;
-    const auto peek = [&](usize i, const std::vector<u8>* bytes, const std::string& path) {
-        if (!bytes)
-            return false;
-        const std::optional<wfd::GameFile> kind = wfd::gameFileFromPath(path);
-        if (!kind)
-            return true;
-        const wfd::PeekResult peeked = wfd::peekGameFile(*bytes, *kind);
-        if (peeked.names)
-            rigOf[i] = peeked.names->rigName;
-        opened[i] = path;
-        return true;
+    if (progress)
+        progress(0, 0);
+    // A set by its path without the last extension, which the game replaces.
+    const auto setKey = [](std::string_view path) { return PathKey(WithExtension(path, "")); };
+    const auto lineKey = [](std::string_view group, std::string_view line) {
+        return Lower(group) + '\t' + Lower(line);
     };
-    std::vector<usize> missed;
+    // The rows that play each line of each set; more than one may.
+    const std::vector<io::DialogueRow> rows = io::ListDialogueRows();
+    std::unordered_map<std::string, std::unordered_map<std::string, std::vector<const io::DialogueRow*>>> rowsOf;
+    for (const io::DialogueRow& row : rows)
+        rowsOf[setKey(row.set)][lineKey(row.group, row.line)].push_back(&row);
+
+    const std::vector<std::string> listing = provider.ListFiles("", true);
+    std::map<std::string, std::string> found;
+    for (const std::string& path : listing) {
+        const bool ingame = EndsWith(path, ".animset_ingame");
+        if (!ingame && !EndsWith(path, ".animset"))
+            continue;
+        std::string& at = found[setKey(path)];
+        if (at.empty() || ingame)
+            at = path;
+    }
+    std::vector<std::string> keys, paths;
+    for (auto& [key, path] : found) {
+        keys.push_back(key);
+        paths.push_back(std::move(path));
+    }
+
+    // The voices still to find, by the line's name.
+    std::unordered_map<std::string, std::vector<std::string>> voices;
+    usize done = 0;
     ReadWindowed(provider, paths, cancelled, [&](usize i, const std::vector<u8>* bytes) {
-        if (!peek(i, bytes, paths[i]))
-            missed.push_back(i);
         if (progress)
-            progress(++done, sets.size() + missed.size());
+            progress(++done, paths.size());
+        const std::optional<wfd::GameFile> kind = bytes ? wfd::gameFileFromPath(paths[i]) : std::nullopt;
+        if (!kind)
+            return;
+        const wfd::PeekResult peeked = wfd::peekGameFile(*bytes, *kind);
+        if (!peeked.names || peeked.names->rigName.empty())
+            return;
+        FaceSet set;
+        set.name = NameOfFile(paths[i]);
+        set.place = Warcraft3Place(paths[i]);
+        set.path = paths[i];
+        set.rig = peeked.names->rigName;
+        const auto tabled = rowsOf.find(keys[i]);
+        // A table's spelling keeps the case the listing has lost.
+        if (tabled != rowsOf.end() && !tabled->second.empty()) {
+            const std::string& named = tabled->second.begin()->second.front()->set;
+            set.name = NameOfFile(named);
+            set.place = Warcraft3Place(named);
+        }
+        for (const wfd::GroupNames& group : peeked.names->groups)
+            for (const std::string& line : group.lines) {
+                if (tabled != rowsOf.end())
+                    if (const auto it = tabled->second.find(lineKey(group.name, line)); it != tabled->second.end()) {
+                        for (const io::DialogueRow* row : it->second)
+                            set.lines.push_back({row->label, group.name, line, paths[i], row->voice});
+                        continue;
+                    }
+                voices.try_emplace(Lower(line));
+                set.lines.push_back({line, group.name, line, paths[i], std::string()});
+            }
+        if (set.lines.empty())
+            return;
+        SortLines(set.lines);
+        index.sets_.push_back(std::move(set));
     });
     if (cancelled && cancelled())
         return {};
-    std::vector<std::string> second;
-    second.reserve(missed.size());
-    for (const usize i : missed)
-        second.push_back(Warcraft3SetCandidates(sets[i]).back());
-    ReadWindowed(provider, second, cancelled, [&](usize k, const std::vector<u8>* bytes) {
-        (void)peek(missed[k], bytes, second[k]);
-        if (progress)
-            progress(++done, sets.size() + missed.size());
-    });
-
-    for (usize i = 0; i < sets.size(); ++i) {
-        if (rigOf[i].empty())
-            continue;
-        std::vector<FaceLine>& lines = index.byRig_[Lower(rigOf[i])];
-        for (const io::DialogueRow* row : bySet[Lower(sets[i])])
-            lines.push_back({row->label, row->group, row->line, opened[i], row->voice});
-    }
+    for (const std::string& path : listing)
+        if (IsSoundPath(path))
+            if (const auto it = voices.find(Lower(Stem(path))); it != voices.end())
+                it->second.push_back(path);
+    for (FaceSet& set : index.sets_)
+        for (FaceLine& line : set.lines)
+            if (line.voice.empty())
+                if (const auto it = voices.find(Lower(line.line)); it != voices.end() && !it->second.empty())
+                    line.voice = Nearest(&it->second, set.path);
+    SortSets(index.sets_);
     return index;
 }
 
@@ -409,6 +683,7 @@ LineIndex LineIndex::BuildStarCraft2(io::IContentProvider& provider, std::string
             if (std::string voice = voiceOf(line, rig); !voice.empty())
                 index.voices_.emplace(line, std::move(voice));
 
+    std::map<std::string, std::vector<FaceLine>> byRig; // lowercase rig name
     ReadWindowed(provider, sets, cancelled, [&](usize i, const std::vector<u8>* bytes) {
         if (progress)
             progress(++done, total);
@@ -419,15 +694,17 @@ LineIndex LineIndex::BuildStarCraft2(io::IContentProvider& provider, std::string
             return;
         const std::string& path = sets[i];
         const std::string voice = voiceOf(Lower(Stem(path)), path);
-        std::vector<FaceLine>& lines = index.byRig_[Lower(peeked.names->rigName)];
+        std::vector<FaceLine>& lines = byRig[Lower(peeked.names->rigName)];
         for (const wfd::GroupNames& group : peeked.names->groups)
             for (const std::string& line : group.lines)
                 lines.push_back({std::string(Stem(path)), group.name, line, path, voice});
     });
     if (cancelled && cancelled())
         return {};
-    for (auto& [rig, lines] : index.byRig_)
-        std::sort(lines.begin(), lines.end(), [](const FaceLine& a, const FaceLine& b) { return a.label < b.label; });
+    for (auto& [rig, lines] : byRig)
+        for (FaceSet& set : GroupStarCraft2Lines(std::move(lines), rig))
+            index.sets_.push_back(std::move(set));
+    SortSets(index.sets_);
     return index;
 }
 
@@ -435,8 +712,9 @@ LineIndex LineIndex::BuildStarCraft2(io::IContentProvider& provider, std::string
 // built without them, and is empty. 3: StarCraft II's lists the speech
 // locale's sets alone; one of 2 lists every locale's. 4: StarCraft II's voices
 // are files the storage lists, own lines' too; one of 3 names a set's
-// neighbour, there or not.
-constexpr std::string_view kIndexHeader = "frostface-lines 4";
+// neighbour, there or not. 5: lines are kept by set, and Warcraft III's are
+// every set the storage lists; one of 4 has the dialogue tables' alone.
+constexpr std::string_view kIndexHeader = "frostface-lines 5";
 
 bool LineIndex::Save(const std::filesystem::path& file, std::string_view stamp) const {
     std::error_code ec;
@@ -445,10 +723,11 @@ bool LineIndex::Save(const std::filesystem::path& file, std::string_view stamp) 
     if (!out)
         return false;
     out << kIndexHeader << '\n' << "stamp\t" << stamp << '\n';
-    for (const auto& [rig, lines] : byRig_)
-        for (const FaceLine& l : lines)
-            out << "L\t" << rig << '\t' << l.label << '\t' << l.group << '\t' << l.line << '\t' << l.set << '\t'
-                << l.voice << '\n';
+    for (const FaceSet& set : sets_) {
+        out << "S\t" << set.rig << '\t' << set.name << '\t' << set.place << '\t' << set.path << '\n';
+        for (const FaceLine& l : set.lines)
+            out << "L\t" << l.label << '\t' << l.group << '\t' << l.line << '\t' << l.set << '\t' << l.voice << '\n';
+    }
     for (const auto& [name, path] : rigFiles_)
         out << "F\t" << name << '\t' << path << '\n';
     for (const auto& [line, path] : voices_)
@@ -471,9 +750,12 @@ bool LineIndex::Load(const std::filesystem::path& file, std::string_view stamp, 
         for (std::string cell; std::getline(fields, cell, '\t');)
             cells.push_back(std::move(cell));
         // A trailing empty cell (no voice) is not read by getline.
-        if (!cells.empty() && cells[0] == "L") {
-            cells.resize(7);
-            index.byRig_[cells[1]].push_back({cells[2], cells[3], cells[4], cells[5], cells[6]});
+        if (!cells.empty() && cells[0] == "S") {
+            cells.resize(5);
+            index.sets_.push_back({cells[2], cells[3], cells[4], cells[1], {}, nullptr});
+        } else if (!cells.empty() && cells[0] == "L" && !index.sets_.empty()) {
+            cells.resize(6);
+            index.sets_.back().lines.push_back({cells[1], cells[2], cells[3], cells[4], cells[5]});
         } else if (cells.size() >= 3 && cells[0] == "F") {
             index.rigFiles_[cells[1]] = cells[2];
         } else if (cells.size() >= 3 && cells[0] == "V") {
