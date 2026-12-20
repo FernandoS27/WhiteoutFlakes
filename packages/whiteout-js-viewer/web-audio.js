@@ -174,6 +174,52 @@ export class WebAudioBridge {
         src.start(0);
     }
 
+    // Decode before starting the face so its preroll and the voice share a clock.
+    async openVoice(path) {
+        const buffer = await this._fetchBuffer(path);
+        if (!buffer) return null;
+        const ctx = this.ctx;
+        const gain = ctx.createGain();
+        let source = null;
+        let offset = 0;
+        let startedAt = 0;
+        let ended = false;
+        const position = () => source
+            ? Math.min(buffer.duration, offset + ctx.currentTime - startedAt) : offset;
+        const pause = () => {
+            if (!source) return;
+            offset = position();
+            source.onended = null;
+            source.stop();
+            source.disconnect();
+            source = null;
+            gain.disconnect();
+        };
+        const resume = () => {
+            if (source || ended || offset >= buffer.duration) return;
+            const playing = source = ctx.createBufferSource();
+            playing.buffer = buffer;
+            playing.connect(gain);
+            gain.connect(this.masterGain);
+            startedAt = ctx.currentTime;
+            playing.onended = () => {
+                offset = buffer.duration;
+                ended = true;
+                playing.disconnect();
+                gain.disconnect();
+                source = null;
+            };
+            playing.start(startedAt, offset);
+        };
+        return {
+            start: resume, resume, pause, position,
+            stop: () => { pause(); ended = true; },
+            ended: () => ended,
+            length: () => buffer.duration,
+            mute: (muted) => { gain.gain.value = muted ? 0 : 1; },
+        };
+    }
+
     setVolume(v) {
         this.volume = Math.max(0, Math.min(1, v));
         if (this.masterGain) this.masterGain.gain.value = this.volume;

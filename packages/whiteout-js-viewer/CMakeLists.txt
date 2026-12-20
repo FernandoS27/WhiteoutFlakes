@@ -41,6 +41,14 @@ set_target_properties(wf_web PROPERTIES
 )
 
 target_link_libraries(wf_web PRIVATE WhiteoutFlakesLib)
+if(WDX_HAVE_FACE)
+    target_sources(wf_web PRIVATE native/wf_face.cpp)
+    target_link_libraries(wf_web PRIVATE WhiteoutFlakesFace FrostFace::frostface_lib)
+    target_compile_definitions(wf_web PRIVATE WDX_HAVE_FACE)
+    configure_file("${FrostFace_INCLUDE_DIR}/../LICENSE" "${_wf_pkg_dir}/LICENSE.FrostFace" COPYONLY)
+else()
+    file(REMOVE "${_wf_pkg_dir}/LICENSE.FrostFace")
+endif()
 
 # Emscripten link — emdawnwebgpu matches the Dawn webgpu.h the gfx
 # backend already targets.

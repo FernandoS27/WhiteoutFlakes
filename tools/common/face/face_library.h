@@ -109,6 +109,12 @@ std::shared_ptr<const FaceRigFile> ReadRig(io::IContentProvider& provider, FaceG
 /// A WFD document from disk, with a rig of its own. Its groups are its lines.
 std::shared_ptr<const FaceRigFile> ReadWfdRig(const std::filesystem::path& path, std::string* error);
 
+/// Parse a game face or WFD document from downloaded bytes.
+std::shared_ptr<const frostface::wfd::Document> ReadFaceDocument(
+    const std::string& path, std::span<const u8> bytes, std::string* error);
+std::shared_ptr<const FaceRigFile> ReadFaceRig(
+    const std::string& path, std::span<const u8> bytes, std::string* error);
+
 /// A line set read through @p provider: a Warcraft III `.animset` (whose last
 /// extension the game replaces, so `_ingame` is tried first) or a StarCraft II
 /// `.fxe`. Null when it does not open or is refused.

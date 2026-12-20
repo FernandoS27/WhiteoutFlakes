@@ -23,6 +23,15 @@ function stripExt(name) {
     return dot > 0 ? name.slice(0, dot) : name;
 }
 
+const DIALOGUE_SET = /\.(?:animset(?:_ingame)?|fxe|wfd(?:\.json)?)$/i;
+const FACE_RIG = /\.(?:facefx(?:_ingame)?|fxa|wfd(?:\.json)?)$/i;
+
+function facePathName(path) {
+    return path.toLowerCase().replaceAll('\\', '/').split('/').pop()
+        .replace(/\.(?:facefx(?:_ingame)?|animset(?:_ingame)?|fxa|fxe|wfd(?:\.json)?|mdx|mdl|m3)$/, '')
+        .replace(/\.(?:sd|hd)$/, '').replace(/_portrait$/, '');
+}
+
 // `els` carries the DOM nodes HiveApp drives. `canvas` is required;
 // every other slot is optional — if a host omits it, the corresponding
 // UI feature is simply disabled (no model list, no FPS readout, etc.).
@@ -34,6 +43,8 @@ export class HiveApp {
         this.modelList    = els.modelList    || null;
         this.animList     = els.animList     || null;
         this.cameraList   = els.cameraList   || null;
+        this.faceControls = els.faceControls || null;
+        this._facePlayRequest = 0;
         this.teamSwatches = els.teamSwatches || null;
         this.bgSwatches   = els.bgSwatches   || null;
         this.bgPicker     = els.bgPicker     || null;
@@ -206,6 +217,7 @@ export class HiveApp {
     }
 
     _wireUi() {
+        this._wireFaces();
         if (this.openDirBtn) {
             this.openDirBtn.addEventListener('click', () => this._pickDirectory());
         }
@@ -438,6 +450,7 @@ export class HiveApp {
     _indexChanged() {
         this._populateModels();
         this.viewer.retryUnloadedAssets();
+        this._fillFaceSets();
     }
 
     // One-shot open: index whatever was picked and load the first model in it.
@@ -485,6 +498,7 @@ export class HiveApp {
             name: m.name, url: m.url
         }));
         this._renderModelList(this.models, '(load-table has no models)');
+        this._fillFaceSets();
     }
 
     // Shared between _populateModels (local directory) and loadFromTable
@@ -604,6 +618,7 @@ export class HiveApp {
         this._revokeObjectUrls();
         this._clearAnimations();
         this._clearCameras();
+        this._resetFaces();
         if (this.viewer) this.viewer.clearSplats();
 
         this._addInflight();
@@ -622,6 +637,7 @@ export class HiveApp {
             this.currentInstance.setSequenceLoopMode(0);
             this._populateSequences();
             this._populateCameras();
+            this._resetFaces();
         } catch (e) {
             console.error('[hive] load failed:', e);
         } finally {
@@ -689,6 +705,167 @@ export class HiveApp {
     _clearAnimations() {
         if (!this.animList) return;
         this.animList.innerHTML = '';
+    }
+
+    _resetFaces() {
+        ++this._facePlayRequest;
+        const form = this.faceControls;
+        if (!form) return;
+        const { rig, set, voice, line, loadFace, playFace, stopFace, status, rigStatus, setBrowser } = form.elements;
+        form.querySelector('fieldset').disabled = !this.currentInstance?.supportsFaces();
+        rig.value = set.value = voice.value = '';
+        setBrowser.value = '';
+        line.replaceChildren();
+        line.disabled = voice.disabled = playFace.disabled = stopFace.disabled = true;
+        loadFace.disabled = false;
+        const instance = this.currentInstance;
+        const candidate = instance?.getFaceRigCandidates()[0];
+        rigStatus.value = candidate ? 'Rig candidate: ' + candidate : '';
+        this._fillFaceSets();
+        if (instance?.supportsFaces()) {
+            const events = this.viewer._engineGroups.get('events');
+            if (events) events.then(() => {
+                if (this.currentInstance === instance) this._fillFaceSets();
+            }, () => {});
+        }
+        status.value = !this.currentInstance ? 'Open a model to load dialogue.'
+            : this.currentModel.isEffect ? 'Select a model to load dialogue.'
+            : this.currentInstance.supportsFaces() ? 'Load lines from the model or enter resource paths.'
+            : 'Facial animation is unavailable in this build.';
+    }
+
+    _fillFaceSets() {
+        const instance = this.currentInstance;
+        const select = this.faceControls?.elements.setBrowser;
+        if (!select) return [];
+        const selected = select.value;
+        select.replaceChildren(new Option('Lines in the rig', ''));
+        if (!instance?.supportsFaces()) return [];
+        const loaded = instance.getFaceRig();
+        const paths = [...instance.getGameDialogueSets(), ...(this._overrides?.keys() || [])];
+        for (const entry of this.index.values()) paths.push(entry.path);
+        const names = new Set([loaded?.name, loaded?.path, this.currentModel._src,
+            ...instance.getFaceRigCandidates()].filter(Boolean).map(facePathName));
+        const unique = new Map();
+        for (const path of paths) {
+            if (!DIALOGUE_SET.test(path) || path === loaded?.path) continue;
+            const normalized = path.replaceAll('\\', '/').toLowerCase();
+            const key = normalized.replace(/\.animset_ingame$/, '.animset');
+            if (!unique.has(key) || normalized.endsWith('.animset_ingame')) unique.set(key, path);
+        }
+        const matching = document.createElement('optgroup');
+        matching.label = 'For this model';
+        const others = document.createElement('optgroup');
+        others.label = 'Other dialogue sets';
+        const tier = this.viewer.hdMode ? /\.hd\.animset/i : /\.sd\.animset/i;
+        const preferredTier = (path) => Number(tier.test(path));
+        const sorted = [...unique.values()].sort((a, b) =>
+            preferredTier(b) - preferredTier(a) || a.localeCompare(b));
+        for (const path of sorted) {
+            const label = path.replaceAll('\\', '/');
+            const slash = label.lastIndexOf('/');
+            const group = names.has(facePathName(path)) ? matching : others;
+            group.append(new Option(slash < 0 ? label : label.slice(slash + 1) + ' — ' + label.slice(0, slash), path));
+        }
+        if (matching.children.length) select.append(matching);
+        if (others.children.length) select.append(others);
+        if ([...select.options].some(option => option.value === selected)) select.value = selected;
+        return [...matching.children].map(option => option.value);
+    }
+
+    _wireFaces() {
+        const form = this.faceControls;
+        if (!form) return;
+        const { rig, set, voice, line, loadFace, playFace, stopFace, status,
+            rigStatus, setBrowser, browseFace, faceFiles } = form.elements;
+        setBrowser.addEventListener('change', () => {
+            set.value = '';
+            form.requestSubmit();
+        });
+        browseFace.addEventListener('click', () => faceFiles.click());
+        faceFiles.addEventListener('change', () => {
+            const files = Array.from(faceFiles.files);
+            faceFiles.value = '';
+            if (!files.length) return;
+            for (const [key, entry] of this._indexFromFileList(files)) this.index.set(key, entry);
+            const rigFile = files.find(f => FACE_RIG.test(f.name) && !DIALOGUE_SET.test(f.name))
+                ?? (!rig.value && !this.currentInstance?.getFaceRigCandidates().length
+                    ? files.find(f => FACE_RIG.test(f.name)) : null);
+            if (rigFile) rig.value = rigFile.name;
+            const setFile = files.find(f => f !== rigFile && DIALOGUE_SET.test(f.name));
+            if (setFile) set.value = setFile.name;
+            this._fillFaceSets();
+            form.requestSubmit();
+        });
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const instance = this.currentInstance;
+            if (!instance?.supportsFaces() || loadFace.disabled) return;
+            ++this._facePlayRequest;
+            instance.stopFace();
+            loadFace.disabled = setBrowser.disabled = browseFace.disabled = true;
+            line.disabled = voice.disabled = playFace.disabled = stopFace.disabled = true;
+            line.replaceChildren();
+            status.value = 'Loading face files…';
+            try {
+                const rigPath = rig.value.trim();
+                let setPath = set.value.trim() || setBrowser.value;
+                // Load the rig independently so a missing or invalid set cannot hide its status.
+                let lines = await instance.loadFace({ rig: rigPath });
+                if (instance !== this.currentInstance) return;
+                const loaded = instance.getFaceRig();
+                rigStatus.value = 'Loaded rig: ' + loaded.path + (loaded.name ? ' (' + loaded.name + ')' : '');
+                let matches = this._fillFaceSets();
+                if (!setPath && !lines.length && !matches.length) {
+                    await this.viewer._engineGroups.get('events')?.catch(() => {});
+                    if (instance !== this.currentInstance) return;
+                    matches = this._fillFaceSets();
+                }
+                if (!setPath && !lines.length && matches.length) {
+                    setPath = matches[0];
+                    setBrowser.value = setPath;
+                }
+                if (setPath) lines = await instance.loadFace({ rig: rigPath, set: setPath });
+                if (instance !== this.currentInstance) return;
+                lines.forEach((entry, index) => {
+                    const label = entry.label && entry.label !== entry.name ? entry.label
+                        : entry.group ? entry.group + ' / ' + entry.name : entry.name;
+                    const option = new Option(label, index);
+                    option.dataset.audio = entry.audio || '';
+                    line.add(option);
+                });
+                line.disabled = voice.disabled = playFace.disabled = stopFace.disabled = !lines.length;
+                status.value = lines.length
+                    ? (instance._faceSetPath ? 'Loaded set: ' + instance._faceSetPath : '')
+                    : 'This rig has no embedded lines. Choose a dialogue set or browse for one.';
+            } catch (error) {
+                if (instance === this.currentInstance) status.value = error.message;
+            } finally {
+                if (instance === this.currentInstance)
+                    loadFace.disabled = setBrowser.disabled = browseFace.disabled = false;
+            }
+        });
+        playFace.addEventListener('click', async () => {
+            const instance = this.currentInstance;
+            const selected = line.selectedOptions[0];
+            if (!instance || !selected) return;
+            const request = ++this._facePlayRequest;
+            instance.stopFace();
+            const path = voice.value.trim() || selected.dataset.audio;
+            status.value = path ? 'Loading voice…' : '';
+            const track = path ? await this.audio.openVoice(path) : null;
+            if (request !== this._facePlayRequest || instance !== this.currentInstance) return;
+            if (!instance.playFace(Number(selected.value), track)) {
+                status.value = 'This line could not play on the current model.';
+            } else {
+                status.value = path && !track ? 'Voice unavailable. Playing the face animation.' : '';
+            }
+        });
+        stopFace.addEventListener('click', () => {
+            ++this._facePlayRequest;
+            this.currentInstance?.stopFace();
+            status.value = '';
+        });
     }
     _populateSequences() {
         this._clearAnimations();

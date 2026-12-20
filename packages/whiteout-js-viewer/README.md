@@ -146,6 +146,49 @@ On an integrated GPU (`viewer.integratedGpu`, named by `viewer.adapterInfo`)
 `setTeamColor` · `getSequences` · `getSequenceRarities` · `getCameraPresets` ·
 `activateCameraPreset` · `show` · `hide` · `detach`
 
+### Facial animation
+
+The demo's **Face & dialogue** panel shows the rig referenced by the model.
+Select **Load lines** to download and bind it. The panel shows the file that
+loaded, including when the rig has no embedded lines. **Dialogue sets** lists
+sets from Warcraft III's available dialogue tables, indexed local files, and
+load-table overrides. It puts matching sets first and downloads a set when you
+select it. **Browse face files** opens loose rigs and sets directly. The rig and
+set path fields also accept paths or URLs.
+
+Choose a dialogue line and use **Play** and **Stop**.
+If a line names a voice file, the viewer downloads it on Play and uses its
+audio clock for the face animation. Enter a **Voice file** to override the
+line's audio or supply audio for a line that only has facial animation.
+The **Open model** picker can index local face and audio files alongside a
+model. Enter their filenames in the panel.
+
+`loadFace()` resolves and downloads face files through the model's path
+solver. It returns the available lines as `{ group, name, label, audio }`
+objects. `getFaceRig()` reports the bound rig's path and name.
+Pass the selected line's index to `playFace(index)` and call `stopFace()` to
+stop it. Hosts using `WebAudioBridge` can pass the result of
+`await audio.openVoice(path)` as the second argument to `playFace()`.
+Loading a model alone makes no face-file requests.
+
+```js
+const instance = model.addInstance();
+// An MDX can supply its own .facefx path. Specify a separate line set if needed.
+const lines = await instance.loadFace({ set: 'faces/footman.animset_ingame' });
+if (lines.length) instance.playFace(0);
+```
+
+Pass `rig` to select an explicit `.facefx`, `.facefx_ingame`, `.fxa`, `.wfd`
+or `.wfd.json` resource. Leave out `set` to use the rig's embedded lines, or
+pass the path of a separate `.animset`, `.animset_ingame`, `.fxe` or WFD.
+Serve the files at URLs the model's solver resolves. Cross-origin servers need
+to allow the viewer's origin. When a voice file is unavailable, the viewer
+can still play the face animation.
+
+The default web build links FrostFace into `wf-core.wasm`. Use the Emscripten
+version in `externals/FrostFaceLib/lib/emscripten-wasm32/FrostFaceBuild.cmake`
+or newer. Builds with `-DWDX_ENABLE_FACE=OFF` omit the player.
+
 Also exported: `Model`, `Scene`, `TEAM_COLORS`, `TEAM_COLOR_NAMES`,
 `DEBUG_VIEWS` / `debugViewsFor` (with `Instance.debugFamily()`), `MODEL_EXTENSIONS` / `isModelPath`, `EFFECT_EXTENSIONS` /
 `isEffectPath`, `WebAudioBridge`, the load-table helpers, and the Hive URL

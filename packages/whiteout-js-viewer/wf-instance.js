@@ -54,6 +54,41 @@ export const TEAM_COLOR_NAMES = [
 // single-threaded so the scratch can't race.
 const _mat = new Float32Array(16);
 
+async function fetchFaceFile(pathSolver, paths, init) {
+    for (const path of paths) {
+        init.signal.throwIfAborted();
+        const resolved = await pathSolver(path);
+        const urls = Array.isArray(resolved) ? resolved : [resolved];
+        for (const url of urls) {
+            if (!url) continue;
+            try {
+                const response = await fetch(url, init);
+                if (!response.ok) continue;
+                const bytes = new Uint8Array(await response.arrayBuffer());
+                if (bytes.length) return { path, bytes };
+            } catch (_) {
+                if (init.signal.aborted) throw init.signal.reason;
+            }
+        }
+    }
+    throw new Error('Could not download face resource: ' + paths.join(', '));
+}
+
+function faceAudioPath(documentPath, audio) {
+    if (!audio || !/\.wfd(?:\.json)?$/i.test(documentPath) || /^(?:[a-z][\w+.-]*:|[/\\])/i.test(audio))
+        return audio;
+    const path = documentPath.replaceAll('\\', '/');
+    return path.slice(0, path.lastIndexOf('/') + 1) + audio;
+}
+
+function faceSetCandidates(path) {
+    const pattern = /\.animset(?:_ingame)?(?=[?#]|$)/i;
+    if (!pattern.test(path)) return [path];
+    return /\.animset_ingame(?=[?#]|$)/i.test(path)
+        ? [path, path.replace(pattern, '.animset')]
+        : [path.replace(pattern, '.animset_ingame'), path];
+}
+
 export class Instance {
     constructor(viewer, model, actorHandle) {
         this._viewer = viewer;
@@ -183,11 +218,116 @@ export class Instance {
 
     detach() {
         if (!this._handle) return;
+        this._faceLoad?.abort();
         this._M._wf_actor_destroy(this._vh, this._handle);
         this._handle = 0;
         const arr = this._model._instances;
         const i = arr.indexOf(this);
         if (i >= 0) arr.splice(i, 1);
+    }
+
+    supportsFaces() {
+        return !!(this._handle && this._viewer._handle && !this._model.isEffect && this._M._wf_face_load);
+    }
+
+    getFaceRigCandidates() {
+        const paths = [];
+        if (!this.supportsFaces()) return paths;
+        for (let index = 0; ; ++index) {
+            const path = this._M.ccall('wf_face_rig_candidate', 'string',
+                ['number', 'number', 'number'], [this._vh, this._handle, index]);
+            if (!path) return paths;
+            paths.push(path);
+        }
+    }
+
+    getFaceRig() {
+        return this._faceRig?.info ?? null;
+    }
+
+    getGameDialogueSets() {
+        if (!this.supportsFaces() || !this._M._wf_face_dialogue_sets) return [];
+        return this._M.ccall('wf_face_dialogue_sets', 'string', ['number'], [this._vh])
+            .split('\n').filter(Boolean);
+    }
+
+    // With no rig override, try the actor paths named by the MDX.
+    async loadFace({ rig, set } = {}) {
+        const M = this._M;
+        const viewer = this._viewer;
+        if (!this._handle || !viewer._handle || this._model.isEffect) return [];
+        if (!M._wf_face_load) throw new Error('Facial animation is disabled in this build');
+
+        this._faceLoad?.abort();
+        const load = new AbortController();
+        this._faceLoad = load;
+        const init = viewer._fetchInit();
+        const signal = AbortSignal.any([load.signal, init.signal]);
+        init.signal = signal;
+        const paths = rig ? [rig] : this.getFaceRigCandidates();
+        const previous = this._faceRig;
+        const solver = this._model._pathSolver;
+        try {
+            if (!paths.length) throw new Error('This model does not reference a face rig. Choose a rig file.');
+            const rigFile = previous?.source === (rig || '') ? previous.file
+                : await fetchFaceFile(solver, paths, init);
+            const setFile = set ? await fetchFaceFile(solver, faceSetCandidates(set), init) : null;
+            if (signal.aborted || !this._handle || !viewer._handle) return [];
+            const rigSize = rigFile.bytes.length;
+            const setSize = setFile?.bytes.length || 0;
+            const rigPath = rigFile.path.split(/[?#]/, 1)[0];
+            const setPath = setFile ? setFile.path.split(/[?#]/, 1)[0] : '';
+            const ptr = M._malloc(rigSize + setSize) >>> 0;
+            if (!ptr) throw new Error('Could not allocate memory for face resources');
+            let count;
+            try {
+                M.HEAPU8.set(rigFile.bytes, ptr);
+                if (setFile) M.HEAPU8.set(setFile.bytes, ptr + rigSize);
+                count = M.ccall('wf_face_load', 'number',
+                    ['number', 'number', 'string', 'number', 'number', 'string', 'number', 'number'],
+                    [this._vh, this._handle, rigPath, ptr, rigSize,
+                        setPath, setFile ? ptr + rigSize : 0, setSize]);
+            } finally {
+                M._free(ptr);
+            }
+            if (count < 0) throw new Error(viewer._lastErr());
+            const name = M._wf_face_rig_name
+                ? M.ccall('wf_face_rig_name', 'string', ['number', 'number'], [this._vh, this._handle]) : '';
+            this._faceRig = { source: rig || '', file: rigFile, info: { path: rigFile.path, name } };
+            this._faceSetPath = setFile?.path || '';
+            const lines = [];
+            for (let index = 0; index < count; ++index) {
+                const read = (field) => M.ccall('wf_face_line', 'string',
+                    ['number', 'number', 'number', 'number'], [this._vh, this._handle, index, field]);
+                lines.push({ group: read(1), name: read(0), label: M._wf_face_rig_name ? read(3) : '',
+                    audio: faceAudioPath(setPath || rigPath, read(2)) });
+            }
+            return lines;
+        } catch (error) {
+            if (signal.aborted || !this._handle || !viewer._handle) return [];
+            throw error;
+        } finally {
+            if (this._faceLoad === load) this._faceLoad = null;
+        }
+    }
+
+    playFace(index, voice = null) {
+        if (!this.supportsFaces() || !Number.isSafeInteger(index) || index < 0 || index > 0xffffffff)
+            return false;
+        const M = this._M;
+        let voiceId = 0;
+        if (voice) {
+            M.wfFaceVoices ??= new Map();
+            voiceId = M.wfFaceVoiceSerial = (M.wfFaceVoiceSerial || 0) + 1;
+            M.wfFaceVoices.set(voiceId, voice);
+        }
+        const playing = !!M._wf_face_play(this._vh, this._handle, index, voiceId);
+        if (!playing && voiceId) M.wfFaceVoices.delete(voiceId);
+        return playing;
+    }
+
+    stopFace() {
+        if (this._handle && this._viewer._handle) this._M._wf_face_stop?.(this._vh, this._handle);
     }
 
     getSequences() {
@@ -250,9 +390,10 @@ export class Instance {
 // its full path rather than a basename because nothing pre-pushed its
 // bytes into the provider — the AssetManager fetches it by path.
 export class Model {
-    constructor(viewer, src) {
+    constructor(viewer, src, pathSolver) {
         this._viewer = viewer;
         this._src = src;
+        this._pathSolver = pathSolver;
         this.isEffect = isEffectPath(src);
         this._mdxKey = this.isEffect
             ? String(src).replaceAll('\\\\', '/')
@@ -307,6 +448,7 @@ export class Scene {
     clear() {
         // Cheaper than wf_clear_all when the scene owns only a subset.
         for (const inst of this._instances) {
+            inst._faceLoad?.abort();
             if (inst._handle) this._viewer._module._wf_actor_destroy(this._viewer._handle, inst._handle);
             inst._handle = 0;
         }

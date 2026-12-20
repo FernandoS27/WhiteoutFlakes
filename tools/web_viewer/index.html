@@ -199,6 +199,29 @@
     background: rgba(255, 206, 64, 0.12);
   }
 
+  #face-controls fieldset {
+    display: grid;
+    gap: 6px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  #face-controls input, #face-controls select, #face-controls button {
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--btn-border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 2px;
+    padding: 5px 7px;
+    font: inherit;
+  }
+  #face-controls button:enabled:hover { background: var(--hover-bg); cursor: pointer; }
+  #face-controls :disabled { opacity: .65; }
+  #face-controls .face-transport { display: flex; gap: 6px; }
+  #face-controls output { color: var(--muted); overflow-wrap: anywhere; }
+
   /* color-chips — 6×4 team colors, 6+picker for backgrounds. */
   .block-body.color-chips {
     display: grid; gap: 3px;
@@ -422,7 +445,7 @@
             <button id="open-model" type="button"
                     title="Open model files directly (.mdx / .mdl / .m3 / .pkb) — pick their textures in the same dialog to resolve those locally too">Open model…</button>
             <input id="model-input" type="file" multiple
-                   accept=".mdx,.mdl,.m3,.pkb,.pkfx,.blp,.dds,.tga,.png,.tif"
+                   accept=".mdx,.mdl,.m3,.pkb,.pkfx,.blp,.dds,.tga,.png,.tif,.facefx,.facefx_ingame,.animset,.animset_ingame,.fxa,.fxe,.wfd,.json,audio/*"
                    style="display:none">
             <button id="open-dir" type="button">Open directory…</button>
             <input id="dir-input" type="file" webkitdirectory multiple style="display:none">
@@ -499,6 +522,36 @@
         </div>
       </div>
 
+      <div class="block">
+        <div class="block-container">
+          <div class="block-header">Face &amp; dialogue</div>
+          <form id="face-controls" class="block-body">
+            <fieldset disabled>
+              <label for="face-rig">Face rig</label>
+              <input id="face-rig" name="rig" type="text" placeholder="Use the model’s rig">
+              <output name="rigStatus" aria-live="polite"></output>
+              <label for="face-set-browser">Dialogue sets</label>
+              <select id="face-set-browser" name="setBrowser"></select>
+              <label for="face-set">Set path override</label>
+              <input id="face-set" name="set" type="text" placeholder="Use lines in the rig">
+              <button name="browseFace" type="button">Browse face files…</button>
+              <input name="faceFiles" type="file" hidden multiple
+                     accept=".facefx,.facefx_ingame,.animset,.animset_ingame,.fxa,.fxe,.wfd,.json,audio/*">
+              <button name="loadFace" type="submit">Load lines</button>
+              <label for="face-line">Line</label>
+              <select id="face-line" name="line" disabled></select>
+              <label for="face-voice">Voice file</label>
+              <input id="face-voice" name="voice" type="text" placeholder="Use the line’s voice" disabled>
+              <div class="face-transport">
+                <button name="playFace" type="button" disabled>Play</button>
+                <button name="stopFace" type="button" disabled>Stop</button>
+              </div>
+            </fieldset>
+            <output name="status" aria-live="polite">Open a model to load dialogue.</output>
+          </form>
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -527,6 +580,7 @@
         modelList:    document.getElementById('model-list'),
         animList:     document.getElementById('anim-list'),
         cameraList:   document.getElementById('camera-list'),
+        faceControls: document.getElementById('face-controls'),
         teamSwatches: document.getElementById('team-swatches'),
         bgSwatches:   document.getElementById('bg-swatches'),
         bgPicker:     document.getElementById('bg-picker'),

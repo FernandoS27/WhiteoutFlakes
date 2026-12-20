@@ -46,6 +46,7 @@ const SC2_BASE = ORIGIN + SC2_MOD + 'base.sc2assets/';
 
 // Extensions the mirror stores as `.dds` regardless of what names them.
 const TEX_EXTS = new Set(['.blp', '.dds', '.tga', '.png', '.tif']);
+const WC3_SPEECH_EXTS = new Set(['.animset', '.animset_ingame', '.ogg', '.flac', '.wav', '.mp3']);
 
 function extOf(p) {
     const slash = p.lastIndexOf('/');
@@ -173,6 +174,22 @@ export function cascContentsUrl(p, { hd = false, withContext = true, game = 'wc3
     return url + (hd ? '&context=hd' : '&context=sd');
 }
 
+export function hiveLookups(path, { hd = false, game = 'wc3' } = {}) {
+    const lookups = [{ path, hd, game }];
+    if (game !== 'wc3') return lookups;
+    const name = normalizePath(path);
+    if (!WC3_SPEECH_EXTS.has(extOf(name)) || hasMountPrefix(name)) return lookups;
+    const { layers, rest } = splitLayers(name);
+    if (layers.length || rest.startsWith('_locales/')) return lookups;
+    // The mirror's English speech packs hold voice clips and dialogue sets.
+    // Even a Classic .SD.animset can live under the Reforged locale overlay.
+    for (const reforged of [hd, !hd]) {
+        const prefix = reforged ? '_hd.w3mod/' : '';
+        lookups.push({ path: prefix + '_locales/enus.w3mod/' + rest, hd: reforged, game });
+    }
+    return lookups;
+}
+
 /// The ordered candidate list for one provider-relative path: computable
 /// fast path first, authoritative backstop second. Pure — no fetching, no
 /// viewer state beyond the mode flag and the game.
@@ -181,10 +198,12 @@ export function cascContentsUrl(p, { hd = false, withContext = true, game = 'wc3
 /// only reachable through the backstop.
 export function hiveCandidates(p, { hd = false, withContext = true, direct = true, game = 'wc3' } = {}) {
     const out = [];
-    if (direct) {
-        const d = directUrl(p, hd, game);
-        if (d) out.push(d);
+    for (const lookup of hiveLookups(p, { hd, game })) {
+        if (direct) {
+            const d = directUrl(lookup.path, lookup.hd, lookup.game);
+            if (d) out.push(d);
+        }
+        out.push(cascContentsUrl(lookup.path, { ...lookup, withContext }));
     }
-    out.push(cascContentsUrl(p, { hd, withContext, game }));
     return out;
 }

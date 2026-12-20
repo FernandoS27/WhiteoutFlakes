@@ -16,6 +16,7 @@
     "./load-table": "./load-table.js"
   },
   "files": [
+    "LICENSE.FrostFace",
     "*.js",
     "wf-core.js",
     "wf-core.wasm",

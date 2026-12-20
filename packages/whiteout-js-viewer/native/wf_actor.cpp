@@ -56,6 +56,9 @@ uint32_t wf_spawn_effect(WfRenderer* h, const char* pkbPath) {
 
 void wf_clear_all(WfRenderer* h) {
     if (!h) return;
+#ifdef WDX_HAVE_FACE
+    h->faces.clear();
+#endif
     h->renderer.Loader().RequestClearAll();
 }
 
@@ -67,6 +70,9 @@ void wf_clear_splats(WfRenderer* h) {
 
 void wf_actor_destroy(WfRenderer* h, uint32_t actor) {
     if (!h) return;
+#ifdef WDX_HAVE_FACE
+    h->faces.erase(actor);
+#endif
     h->renderer.Loader().Destroy(actor);
 }
 

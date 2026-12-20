@@ -8,7 +8,7 @@ import { Instance, Model, Scene, TEAM_COLORS, TEAM_COLOR_NAMES,
 import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
 import { BOOT_FAMILIES, ENGINE_GROUPS, PhaseProgress, engineFileCount, familyBundles,
          fetchEngineGroup, fetchShaders, packageUrl, putFiles } from './wf-prefetch.js';
-import { cascContentsUrl, directUrl, outsideDirectMod, requestName } from './hive-resolve.js';
+import { cascContentsUrl, directUrl, hiveLookups, outsideDirectMod, requestName } from './hive-resolve.js';
 import { BUILD_ID, FILES } from './wf-build.js';
 
 // package.json's version. The build fails while the two differ, and init()
@@ -262,13 +262,14 @@ export class WhiteoutViewer {
             directUrl(path, hd, game);
         this.cascCandidates = (path, { withContext = true, direct = true,
                                        hd = this.hdMode, game = this.game } = {}) => {
-            const layer = { hd, game };
             const out = [];
-            if (direct && !(game === 'sc2' && this._skipDirect)) {
-                const fast = this.cascDirectUrl(path, layer);
-                if (fast) out.push(fast);
+            for (const { path: candidate, ...layer } of hiveLookups(path, { hd, game })) {
+                if (direct && !(game === 'sc2' && this._skipDirect)) {
+                    const fast = this.cascDirectUrl(candidate, layer);
+                    if (fast) out.push(fast);
+                }
+                out.push(this.cascUrl(requestName(candidate), withContext, layer));
             }
-            out.push(this.cascUrl(requestName(path), withContext, layer));
             return out;
         };
         // Capped at 1 on an integrated GPU once init() has met the adapter;
@@ -969,7 +970,7 @@ export class WhiteoutViewer {
 
         // mdx-m3-viewer returns Model sync + resolves async; we await so
         // callers can `await load()` while exposing model.whenLoaded().
-        const model = new Model(this, src);
+        const model = new Model(this, src, pathSolver);
         if (!this._models) this._models = [];
         this._models.push(model);
         model._loadPromise = this._loadInternal(src, pathSolver, model);

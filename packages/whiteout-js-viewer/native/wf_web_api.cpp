@@ -150,6 +150,9 @@ void wf_tick(WfRenderer* h, float dtSeconds) {
     auto* cp = h->renderer.Scene().ActiveContentProvider();
     if (cp) cp->Pump();
     h->renderer.Scene().Update(dtSeconds);
+#ifdef WDX_HAVE_FACE
+    wf_web::TickFaces(h, dtSeconds);
+#endif
     h->renderer.Tick(dtSeconds);
     wf_web::UpdateAnimatedCameraPreset(h);
 }

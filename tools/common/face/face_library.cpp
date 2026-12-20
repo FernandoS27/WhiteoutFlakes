@@ -246,11 +246,11 @@ std::string FirstRefusal(const wfd::Report& report) {
     return "refused";
 }
 
-std::shared_ptr<FaceRigFile> MakeRigFile(FaceGame game, std::string path, wfd::Document document) {
+std::shared_ptr<FaceRigFile> MakeRigFile(FaceGame game, std::string path,
+                                         std::shared_ptr<const wfd::Document> doc) {
     auto file = std::make_shared<FaceRigFile>();
     file->game = game;
     file->path = std::move(path);
-    auto doc = std::make_shared<wfd::Document>(std::move(document));
     file->rig = std::make_shared<wfd::FaceRig>(*doc->rig);
     if (doc->rig->playback.audioStart != wfd::AudioStart::Zero) {
         wfd::Rig authored = *doc->rig;
@@ -370,7 +370,7 @@ std::shared_ptr<const FaceRigFile> ReadRig(io::IContentProvider& provider, FaceG
                 *error = path + ": " + FirstRefusal(imported.report);
             return nullptr;
         }
-        return MakeRigFile(game, path, std::move(*imported.document));
+        return MakeRigFile(game, path, std::make_shared<wfd::Document>(std::move(*imported.document)));
     }
     if (error)
         error->clear();
@@ -387,7 +387,44 @@ std::shared_ptr<const FaceRigFile> ReadWfdRig(const std::filesystem::path& path,
         return nullptr;
     }
     const std::u8string name = path.filename().u8string();
-    return MakeRigFile(FaceGame::Wfd, std::string(name.begin(), name.end()), std::move(*document));
+    return MakeRigFile(FaceGame::Wfd, std::string(name.begin(), name.end()),
+                       std::make_shared<wfd::Document>(std::move(*document)));
+}
+
+std::shared_ptr<const wfd::Document> ReadFaceDocument(
+    const std::string& path, std::span<const u8> bytes, std::string* error) {
+    if (IsWfdPath(path)) {
+        wfd::Parser parser;
+        const auto encoding = EndsWith(path, ".json") ? wfd::Encoding::Json : wfd::Encoding::Binary;
+        if (auto document = parser.parse(bytes, encoding))
+            return std::make_shared<wfd::Document>(std::move(*document));
+        if (error)
+            *error = path + ": " + (parser.hasIssues() ? parser.getIssues().front() : "invalid WFD");
+    } else if (const auto kind = wfd::gameFileFromPath(path)) {
+        auto imported = wfd::importGameFile(bytes, *kind);
+        if (imported.document)
+            return std::make_shared<wfd::Document>(std::move(*imported.document));
+        if (error)
+            *error = path + ": " + FirstRefusal(imported.report);
+    } else if (error) {
+        *error = path + ": not a face file";
+    }
+    return nullptr;
+}
+
+std::shared_ptr<const FaceRigFile> ReadFaceRig(
+    const std::string& path, std::span<const u8> bytes, std::string* error) {
+    auto document = ReadFaceDocument(path, bytes, error);
+    if (!document)
+        return nullptr;
+    if (!document->rig) {
+        if (error)
+            *error = path + ": no rig in the document";
+        return nullptr;
+    }
+    const FaceGame game = IsWfdPath(path) ? FaceGame::Wfd :
+                          EndsWith(path, ".fxa") ? FaceGame::StarCraft2 : FaceGame::Warcraft3;
+    return MakeRigFile(game, path, std::move(document));
 }
 
 std::shared_ptr<const wfd::Document> ReadSet(io::IContentProvider& provider, const std::string& set) {
