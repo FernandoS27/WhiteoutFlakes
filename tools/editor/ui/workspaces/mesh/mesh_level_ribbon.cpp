@@ -398,6 +398,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Remove},
             {"##p.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip", false, Hotkey::Flip},
             {"##p.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
+            {"##p.loop_segment", ui::Icon::LoopCut, "edit.mesh.tool.loop_segment",
+             "edit.mesh.tool.loop_segment.tip", false, Hotkey::Count},
             {"##p.slice", ui::Icon::Slice, "edit.mesh.tool.slice", "edit.mesh.tool.slice.tip", false, Hotkey::Slice},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.polygon"), ui::Icon::Polygon, [&] {
@@ -468,7 +470,9 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Flip();
             if (Live(false, kB[2], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmCut();
-            if (Live(false, kB[3], live) == ui::RibbonPress::Main)
+            if (Live(false, kB[3], live, Previewing(session, edit::LiveTool::Connect)) == ui::RibbonPress::Main)
+                elementOverlay_.Connect();
+            if (Live(false, kB[4], live) == ui::RibbonPress::Main)
                 elementOverlay_.Slice();
             ui::EndRibbonRows();
         });

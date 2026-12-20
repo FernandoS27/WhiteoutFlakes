@@ -151,6 +151,8 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
         {"box", "mesh_flip", "{" + top + "}"},
         {"box", "mesh_soft", "{" + topEdges + "}"},
         {"box", "mesh_divide", "{" + topEdges + R"(,"segments":3})"},
+        {"box", "mesh_loop_segment",
+         R"({"segments":2,"where":{"position":{"axis":"z","above":-9,"below":9}}})"},
         {"box", "mesh_slice", R"({"axis":"z","origin":[0,0,2]})"},
         {"box", "mesh_triangulate", "{}"},
         {"box", "mesh_detach", "{" + top + R"(,"to":"new_mesh"})"},

@@ -68,6 +68,7 @@ enum class ViewerRefusal : u8 {
     /// Bridge at the Border level joins exactly two loops, as at the Polygon
     /// level two polygons.
     NeedsTwoLoops,
+    NeedsQuadStrip,
 };
 
 /// Why a command did not run, one sentence each (§5.6); or, not refused, what
@@ -359,8 +360,8 @@ ToolRefusal RunInsertVertex(const ElementScope& scope, u32 mesh, u32 edge, f32 t
 /// Divide (§3.14): every selected edge cut into @p segments equal parts.
 ToolRefusal RunDivide(const ElementScope& scope, MeshLevel level, u32 segments);
 
-/// Connect (§3.14). At the Vertex level it is a press; at the Edge level it
-/// opens a preview whose amount is the Slide.
+/// Connect (§3.14). Vertices join immediately. Edges and polygon strips
+/// (Loop Segment) open a preview whose amount is the Slide.
 ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
                        const wem::geom::ConnectParams& params);
 

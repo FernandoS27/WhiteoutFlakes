@@ -895,7 +895,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         if (const char* refusal = elements_.Refusal())
             ui::WrappedText(T(refusal));
         const edit::MeshLevel level = session.Level();
-        const edit::ToolId running = live ? edit::ToolOf(live->tool) : edit::ToolId::None;
+        const edit::ToolId running = live ? edit::ToolOf(live->tool, live->level) : edit::ToolId::None;
         // Which step the tool in hand is on, said here as well as at the
         // pointer: the hand is on the mouse, but the eye is often on the panel.
         const edit::MeshDraft& draft = elements_.Draft();

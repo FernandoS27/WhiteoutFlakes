@@ -59,6 +59,7 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Inset:
     case ToolId::Hinge:
     case ToolId::EditTriangulation:
+    case ToolId::LoopSegment:
     case ToolId::Detach:
     case ToolId::Flip:
     case ToolId::Duplicate:
@@ -153,6 +154,7 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
         // Edge level it cuts loops that then slide.
         return level == MeshLevel::Vertex ? std::span<const MeshStep>(kTargetOnly)
                                           : std::span<const MeshStep>(kTargetSegmentsSlide);
+    case ToolId::LoopSegment:
     case ToolId::LoopCut:
         return kTargetSegmentsSlide;
     case ToolId::InsertVertex:
@@ -296,6 +298,7 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
         return step == MeshStep::Second ? PickKind::Edge : PickKind::Polygon;
     case ToolId::Extrude:
     case ToolId::Inset:
+    case ToolId::LoopSegment:
     case ToolId::Detach:
     case ToolId::Flip:
     case ToolId::Duplicate:
@@ -490,7 +493,8 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     static constexpr ToolId kPolygon[] = {
         ToolId::Extrude,    ToolId::Inset,     ToolId::Hinge,      ToolId::Slice,      ToolId::Bridge,
         ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,
-        ToolId::ControlGizmo, ToolId::Primitive, ToolId::Cut,       ToolId::ToQuads,    ToolId::ToPolygons,
+        ToolId::ControlGizmo, ToolId::Primitive, ToolId::Cut, ToolId::LoopSegment,
+        ToolId::ToQuads, ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
         ToolId::Collapse,   ToolId::Delete,    ToolId::Flip};
     switch (level) {

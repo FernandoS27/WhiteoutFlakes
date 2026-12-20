@@ -1809,6 +1809,54 @@ TEST_CASE("After an edge extrude a plane's other edges still move alone", "[elem
     }
 }
 
+TEST_CASE("Loop Segment follows the selected belt of a box", "[elements][edits]") {
+    Bench bench;
+    geom::PrimitiveParams params;
+    params.size = {2, 2, 2};
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Box, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    bench.session.SetLevel(MeshLevel::Polygon);
+    const u32 box = static_cast<u32>(bench.session.Document().models[0].meshes.size()) - 1;
+    const wem::Mesh before = bench.Mesh(box);
+    const auto& view = bench.View(box);
+    const auto& topology = view.View(bench.session.Document().models[0], box).topology();
+    std::vector<u32> belt;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        bool top = false, bottom = false;
+        for (const auto v : topology.fv(geom::FaceId(f))) {
+            top |= view.cast.positions[v.value()].z > 0;
+            bottom |= view.cast.positions[v.value()].z < 0;
+        }
+        if (top && bottom)
+            belt.push_back(f);
+    }
+    REQUIRE(belt.size() == 4);
+    const auto h = *topology.fh(geom::FaceId(belt.front())).begin();
+    const u32 neighbour = topology.face(geom::Topology::opposite(h)).value();
+    bench.SelectAllPolygons(box);
+    CHECK(edit::RunConnect(bench.Scope(), MeshLevel::Polygon, {}).Refused());
+    CHECK_FALSE(bench.session.HasLive());
+    CHECK(Same(bench.Mesh(box), before));
+    // An open pair cuts just the two neighbouring faces.
+    bench.session.ElementPicksToChange().Of(box).polygons.SetAll({belt.front(), neighbour});
+    REQUIRE_FALSE(edit::RunConnect(bench.Scope(), MeshLevel::Polygon, {}).Refused());
+    CHECK(bench.Mesh(box).faceCount() == 8);
+    bench.session.CancelLive();
+    CHECK(Same(bench.Mesh(box), before));
+    bench.Refresh();
+    bench.session.ElementPicksToChange().Of(box).polygons.SetAll(belt);
+    REQUIRE_FALSE(edit::RunConnect(bench.Scope(), MeshLevel::Polygon, {}).Refused());
+    CHECK(bench.Mesh(box).faceCount() == 10);
+    bench.Refresh();
+    REQUIRE_FALSE(edit::RunConnect(bench.Scope(), MeshLevel::Polygon, {.segments = 2}).Refused());
+    CHECK(bench.Mesh(box).faceCount() == 14);
+    CHECK(bench.Mesh(box).vertexCount() == 16);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.ElementPicks().Find(box)->polygons.Items().size() == 12);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(box), before));
+}
+
 TEST_CASE("A loop cut runs every face of its ring whichever way its edges run", "[elements][edits]") {
     // An edge's own direction is whichever halfedge came first, and round a
     // box's ring they disagree: a second loop used to be joined across the

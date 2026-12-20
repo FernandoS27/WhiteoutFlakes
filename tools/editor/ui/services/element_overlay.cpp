@@ -2473,7 +2473,7 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     const edit::LiveGesture* live = session.Live();
     edit::ToolId running = edit::ToolId::None;
     if (live && live->tool != edit::LiveTool::Move)
-        running = edit::ToolOf(live->tool);
+        running = edit::ToolOf(live->tool, live->level);
     else if (armed_ != edit::ToolId::None)
         running = armed_;
     else
@@ -2664,6 +2664,7 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
     case edit::ToolId::TargetWeld:
         ArmTargetWeld();
         break;
+    case edit::ToolId::LoopSegment:
     case edit::ToolId::Connect:
         Connect();
         break;
@@ -4206,7 +4207,7 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
     const edit::LiveGesture* open = session.Live();
     // An open gesture, else a press waiting with its plane up (§5). Both are a
     // tool in flight with something to set, which is all the box needs to know.
-    const edit::ToolId tool = open ? edit::ToolOf(open->tool) : armed_;
+    const edit::ToolId tool = open ? edit::ToolOf(open->tool, open->level) : armed_;
     if (tool == edit::ToolId::None) {
         caddy_.Close();
         return;
@@ -4888,6 +4889,8 @@ void ElementOverlay::Connect() {
     // the last one left -- the new edges, which is where the slide now is.
     if (session->Level() == edit::MeshLevel::Edge)
         HoldSlideRailFromSelection(*session);
+    else
+        slideRail_ = false;
     Show(edit::RunConnect(Scope(*session), session->Level(), params));
 }
 

@@ -114,6 +114,7 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         if (level == MeshLevel::Edge)
             return {ConnectSegments(), Amount("edit.mesh.tool.connect.slide")};
         return {ConnectSegments()};
+    case ToolId::LoopSegment:
     case ToolId::LoopCut:
         return {ConnectSegments(), Amount("edit.mesh.tool.connect.slide")};
     case ToolId::ToQuads:
@@ -286,7 +287,7 @@ std::span<const ToolId> ToolsAt(MeshLevel level) {
     static constexpr ToolId kVertex[] = {ToolId::Weld, ToolId::Remove, ToolId::Connect, ToolId::Chamfer};
     static constexpr ToolId kEdge[] = {ToolId::Chamfer, ToolId::Connect, ToolId::Divide, ToolId::Remove};
     static constexpr ToolId kBorder[] = {ToolId::Weld};
-    static constexpr ToolId kPolygon[] = {ToolId::Extrude, ToolId::Inset, ToolId::Slice};
+    static constexpr ToolId kPolygon[] = {ToolId::Extrude, ToolId::Inset, ToolId::Slice, ToolId::LoopSegment};
     switch (level) {
     case MeshLevel::Mesh:
         return kMesh;
@@ -315,6 +316,8 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.chamfer";
     case ToolId::Connect:
         return "edit.mesh.tool.connect";
+    case ToolId::LoopSegment:
+        return "edit.mesh.tool.loop_segment";
     case ToolId::LoopCut:
         return "edit.mesh.tool.loop_cut";
     case ToolId::ToQuads:
@@ -398,6 +401,8 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return level == MeshLevel::Vertex ? "edit.mesh.tool.chamfer_vertex.tip" : "edit.mesh.tool.chamfer.tip";
     case ToolId::Connect:
         return "edit.mesh.tool.connect.tip";
+    case ToolId::LoopSegment:
+        return "edit.mesh.tool.loop_segment.tip";
     case ToolId::LoopCut:
         return "edit.mesh.tool.loop_cut.tip";
     case ToolId::ToQuads:
@@ -460,6 +465,10 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         break;
     }
     return nullptr;
+}
+
+ToolId ToolOf(LiveTool tool, MeshLevel level) {
+    return tool == LiveTool::Connect && level == MeshLevel::Polygon ? ToolId::LoopSegment : ToolOf(tool);
 }
 
 ToolId ToolOf(LiveTool tool) {

@@ -75,6 +75,7 @@ enum class ToolId : u8 {
     Triangulate,
     Hard,
     Soft,
+    LoopSegment,
     Count,
 };
 
@@ -196,5 +197,6 @@ const char* ToolTipKey(ToolId tool, MeshLevel level);
 /// The tool an open gesture is running, or `None` for a move, a cut, and
 /// anything that is not one.
 ToolId ToolOf(LiveTool tool);
+ToolId ToolOf(LiveTool tool, MeshLevel level);
 
 } // namespace whiteout::flakes::edit

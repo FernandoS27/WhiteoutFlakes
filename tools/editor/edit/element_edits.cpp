@@ -531,6 +531,8 @@ const char* RefusalKey(const ToolRefusal& refusal) {
         return "edit.mesh.refused.inset_closed";
     if (refusal.viewer == ViewerRefusal::NeedsTwoLoops)
         return "edit.mesh.refused.needs_two_loops";
+    if (refusal.viewer == ViewerRefusal::NeedsQuadStrip)
+        return "edit.mesh.refused.quad_strip";
     return RefusalKey(refusal.model);
 }
 
@@ -1964,12 +1966,76 @@ ToolRefusal RunDivide(const ElementScope& scope, MeshLevel level, u32 segments) 
     });
 }
 
+namespace {
+
+// Shared sides give the direction around the band. At an open end continue
+// across the opposite side of the last quad, without extending the ring.
+geom::ModelPlan SegmentStrip(wem::Mesh& mesh, const geom::ElementSet& strip, const geom::ConnectParams& params) {
+    const geom::ModelPlan invalid{.refusal = geom::ModelRefusal::NotAdjacent};
+    if (strip.faces.size() < 2 || (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()))
+        return invalid;
+    const auto& topology = std::as_const(mesh).topology();
+    std::vector<u8> selected(topology.faceCount());
+    for (const u32 f : strip.faces) {
+        if (f >= selected.size() || topology.isDeleted(geom::FaceId(f)))
+            return invalid;
+        selected[f] = 1;
+    }
+    geom::ElementSet rails;
+    for (const u32 f : strip.faces) {
+        u32 sides[4];
+        u32 count = 0, shared = 0;
+        for (const auto h : topology.fh(geom::FaceId(f))) {
+            if (count == 4)
+                return invalid;
+            const auto across = topology.face(geom::Topology::opposite(h));
+            if (across.valid() && selected[across.value()])
+                shared |= 1u << count;
+            sides[count++] = geom::Topology::edge(h).value();
+        }
+        const bool even = (shared & 0b0101) != 0;
+        const bool odd = (shared & 0b1010) != 0;
+        if (count != 4 || even == odd)
+            return invalid; // isolated, turning or branching
+        rails.edges.push_back(sides[odd ? 1 : 0]);
+        rails.edges.push_back(sides[odd ? 3 : 2]);
+    }
+    rails.edges = SortedUnique(std::move(rails.edges));
+    auto plan = geom::PlanConnectEdges(mesh, skinning::BuildPointTable(mesh), rails, params);
+    if (plan.refused())
+        return plan;
+    if (plan.changed != strip.faces.size() * std::max(1u, params.segments))
+        return invalid; // two open ends would cut an unselected face
+
+    const auto& result = std::as_const(mesh).topology();
+    for (const u32 e : plan.selection.edges)
+        for (u32 side = 0; side < 2; ++side) {
+            const auto face = result.face(geom::Topology::halfedge(geom::EdgeId(e), side));
+            if (face.valid())
+                plan.selection.faces.push_back(face.value());
+        }
+    plan.selection.faces = SortedUnique(std::move(plan.selection.faces));
+    plan.selection.edges.clear();
+    return plan;
+}
+
+} // namespace
+
 ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
                        const wem::geom::ConnectParams& params) {
     if (level == MeshLevel::Vertex) {
         return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
             return geom::PlanConnectVertices(mesh, skinning::BuildPointTable(mesh), set);
         });
+    }
+    if (level == MeshLevel::Polygon) {
+        const auto result = OpenAmountTool(scope, level, LiveTool::Connect,
+            [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                return SegmentStrip(mesh, SelectionSetOf(picks, m, level), params);
+            });
+        if (result.model == geom::ModelRefusal::NotAdjacent || result.model == geom::ModelRefusal::EmptySelection)
+            return {.viewer = ViewerRefusal::NeedsQuadStrip};
+        return result;
     }
     if (level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};

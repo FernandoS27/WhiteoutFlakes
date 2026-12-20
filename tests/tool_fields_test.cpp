@@ -42,7 +42,7 @@ std::vector<ToolId> EveryTool() {
 /// quietly losing its fields fails this file.
 constexpr ToolId kWithFields[] = {
     ToolId::Extrude, ToolId::ExtrudeBorder, ToolId::Inset,      ToolId::Hinge,      ToolId::Chamfer,
-    ToolId::Connect, ToolId::LoopCut,       ToolId::ToQuads,    ToolId::Weld,
+    ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment,       ToolId::ToQuads,    ToolId::Weld,
     ToolId::Remove,  ToolId::Divide,        ToolId::Slice,      ToolId::Symmetrize,
     ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
     ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean,
@@ -234,7 +234,7 @@ TEST_CASE("Only a gesture with an amount has an amount field") {
     // A press has no amount to set: its fields are read before it runs, and an
     // Amount row would be a slider for a gesture that never opened.
     const std::set<ToolId> withAmount = {ToolId::Extrude, ToolId::ExtrudeBorder, ToolId::Inset,   ToolId::Hinge,
-                                         ToolId::Chamfer, ToolId::Connect,       ToolId::LoopCut};
+                                         ToolId::Chamfer, ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment};
     for (const ToolId tool : EveryTool())
         for (const MeshLevel level : kLevels) {
             const std::vector<ToolParam> params = ParamsOf(tool, level, state);
@@ -299,6 +299,7 @@ TEST_CASE("A running gesture maps to the tool whose controls it is") {
     CHECK(edit::ToolOf(edit::LiveTool::Inset) == ToolId::Inset);
     CHECK(edit::ToolOf(edit::LiveTool::Hinge) == ToolId::Hinge);
     CHECK(edit::ToolOf(edit::LiveTool::Chamfer) == ToolId::Chamfer);
+    CHECK(edit::ToolOf(edit::LiveTool::Connect, MeshLevel::Polygon) == ToolId::LoopSegment);
     CHECK(edit::ToolOf(edit::LiveTool::Connect) == ToolId::Connect);
     CHECK(edit::ToolOf(edit::LiveTool::LoopCut) == ToolId::LoopCut);
     CHECK(edit::ToolOf(edit::LiveTool::ToQuads) == ToolId::ToQuads);
