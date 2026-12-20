@@ -13,6 +13,7 @@
 #include "edit/mesh_steps.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <span>
@@ -167,7 +168,8 @@ TEST_CASE("Coming back to a Target the selection closed hands it to the pointer"
 }
 
 TEST_CASE("Cut is a chain: clicks lay points, the right click ends it") {
-    MeshDraft draft = Armed(ToolId::Cut, MeshLevel::Polygon);
+    const MeshLevel level = GENERATE(MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon);
+    MeshDraft draft = Armed(ToolId::Cut, level);
     REQUIRE(edit::StepAt(draft) == MeshStep::Chain);
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.first");
 
@@ -183,6 +185,10 @@ TEST_CASE("Cut is a chain: clicks lay points, the right click ends it") {
     // The first right click ends the chain; the second puts the tool down.
     CHECK(edit::Back(draft) == MeshBack::Chain);
     CHECK_FALSE(draft.chaining);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.first");
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(edit::Back(draft) == MeshBack::Chain);
     CHECK(edit::Back(draft) == MeshBack::Tool);
 }
 

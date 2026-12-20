@@ -824,6 +824,7 @@ private:
     Vector3f cutFromAt_{0.0f, 0.0f, 0.0f};
     u32 cutMesh_ = ::whiteout::models::wem::kInvalidIndex;
     bool cutting_ = false;
+    bool cutHasSegments_ = false;
     /// Loop Cut's ring, repainted as Hovered while the pointer is on an edge.
     std::vector<u32> ringed_;
     /// The tool's own controls, at the tool (UX §3). It follows the open

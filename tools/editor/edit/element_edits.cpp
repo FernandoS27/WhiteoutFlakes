@@ -1840,8 +1840,19 @@ ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level) {
         auto plan = geom::PlanCollapse(mesh, points, set);
         // A pair across a gap has no selected edge. Weld just the pair, regardless of distance.
         if (level == MeshLevel::Vertex && !plan.refused() && plan.changed == 0 && set.vertices.size() == 2 &&
-            points.pointOfVertex(set.vertices[0]) != points.pointOfVertex(set.vertices[1]))
+            points.pointOfVertex(set.vertices[0]) != points.pointOfVertex(set.vertices[1])) {
+            // Opposite corners would pinch their shared polygon. Split it along
+            // the pair first, and publish both steps only if the collapse succeeds.
+            wem::Mesh trial = mesh;
+            const auto split = geom::PlanConnectVertices(trial, points, set);
+            if (!split.refused() && split.changed) {
+                auto merged = geom::PlanCollapse(trial, skinning::BuildPointTable(trial), set);
+                if (!merged.refused() && merged.changed)
+                    mesh = std::move(trial);
+                return merged;
+            }
             return geom::PlanWeld(mesh, points, set, std::numeric_limits<f32>::max());
+        }
         return plan;
     });
 }

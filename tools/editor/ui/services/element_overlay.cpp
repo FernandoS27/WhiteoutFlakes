@@ -603,6 +603,10 @@ void ElementOverlay::Build() {
     SyncDraft(*session);
     if (LatticeAlive(*session)) {
         taken = RunLattice(dl, *session, blocked);
+    } else if (CutArmed() && (!live || live->tool == edit::LiveTool::Cut)) {
+        // The live gesture groups the chain for Undo. Cut still owns the next click.
+        RunCutMode(dl, *session, blocked);
+        taken = true;
     } else if (live && live->tool != edit::LiveTool::Move && !moving_) {
         RunPreview(dl, *session, blocked);
         taken = true;
@@ -1182,7 +1186,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
                                // A tool taking its own picks has to be able to
                                // see what it is picking, whatever the level is.
                                .dots = level == edit::MeshLevel::Vertex ||
-                                       clickMode_ == ClickMode::EditTriangulation ||
+                                       clickMode_ == ClickMode::EditTriangulation || CutArmed() ||
                                        HoverLevel(level) == edit::MeshLevel::Vertex,
                                // Turn picks a diagonal, so it has to see them (§3.4).
                                .diagonals = clickMode_ == ClickMode::Turn,
@@ -2052,10 +2056,6 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         }
         return;
     }
-    if (clickMode_ == ClickMode::Cut) {
-        RunCutMode(dl, session, blocked);
-        return;
-    }
     if (level != edit::MeshLevel::Vertex && level != edit::MeshLevel::Border) {
         clickMode_ = ClickMode::None;
         return;
@@ -2783,7 +2783,9 @@ void ElementOverlay::PutDownTool() {
     clickMode_ = ClickMode::None;
     clickElement_ = ~0u;
     cutting_ = false;
+    cutHasSegments_ = false;
     cutFrom_ = {};
+    cutMesh_ = wem::kInvalidIndex;
 }
 
 void ElementOverlay::StartTool(edit::ToolId tool) {
@@ -4446,42 +4448,61 @@ f32 ElementOverlay::EdgeParameterAt(edit::EditSession& session, const edit::Elem
 }
 
 void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
-    const ImVec2 at = ImGui::GetIO().MousePos;
-    // A click takes a vertex first, then an edge: the pick's own order (§3.14).
-    const std::vector<edit::PickTarget> targets = Targets(session);
-    const edit::PickView pick = PickViewAt(at);
-    edit::ElementPick vertex = blocked ? edit::ElementPick{} : edit::PickVertex(targets, pick);
-    edit::ElementPick edge = blocked || vertex.Hit() ? edit::ElementPick{} : edit::PickEdge(targets, pick, false);
-    hovered_ = vertex.Hit() ? vertex : edge;
-    if (blocked) {
+    if (cutting_ && !session.HasLive()) {
+        PutDownTool(); // settled outside the viewport
         return;
     }
+    if (blocked)
+        return;
     if (hotkeys::Pressed(hotkeys::Hotkey::Apply)) {
-        // What the chain committed stands as one entry; a trailing click that
-        // reached no edge or vertex was never cut, and the hint says so.
         ApplyGesture();
-        cutting_ = false;
-        cutFrom_ = {};
-        cutMesh_ = wem::kInvalidIndex;
-        clickMode_ = ClickMode::None;
         return;
     }
-    if (RightClicked(blocked)) {
-        if (cutting_) {
+    if (RightClicked(false)) {
+        if (edit::Back(draft_) == edit::MeshBack::Chain) {
             ApplyGesture();
+            clickMode_ = ClickMode::Cut;
+            SyncDraft(session);
+        } else {
+            PutDownTool();
         }
-        cutting_ = false;
-        cutFrom_ = {};
-        cutMesh_ = wem::kInvalidIndex;
-        clickMode_ = ClickMode::None;
         return;
     }
-    if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit()) {
-        return;
-    }
+
     const model::Actor* actor = ctx_.app.Playback().FocusActor();
-    const edit::PreparedMesh* view = Views(session).Of(hovered_.mesh);
-    if (!actor || !view)
+    if (!actor)
+        return;
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    const auto project = [&](const Vector3f& pos, ImVec2& px) {
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(pos, toRender), &px);
+    };
+    const ImVec2 at = ImGui::GetIO().MousePos;
+    const f32 dpi = ImGuiDpiScale();
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_PlotLinesHovered);
+    const ImU32 rim = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    ImVec2 fromPx;
+    const bool anchor = cutting_ && project(cutFromAt_, fromPx);
+    if (anchor) {
+        dl->AddCircleFilled(fromPx, 5 * dpi, rim);
+        dl->AddCircleFilled(fromPx, 3.5f * dpi, ink);
+    }
+
+    const auto targets = Targets(session);
+    const edit::PickView pick = PickViewAt(at);
+    const auto vertex = edit::PickVertex(targets, pick);
+    const auto edge = vertex.Hit() ? edit::ElementPick{} : edit::PickEdge(targets, pick, false);
+    const auto hit = vertex.Hit() ? vertex : edge;
+    const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (!hit.Hit() || (cutting_ && hit.mesh != cutMesh_)) {
+        if (anchor)
+            dl->AddLine(fromPx, at, ImGui::GetColorU32(ImGuiCol_TextDisabled), dpi);
+        if (clicked && hit.Hit())
+            Show({.model = wem::geom::ModelRefusal::DifferentMeshes});
+        return;
+    }
+    const edit::PreparedMesh* view = Views(session).Of(hit.mesh);
+    if (!view)
         return;
     wem::geom::CutPoint point;
     Vector3f pointAt{0.0f, 0.0f, 0.0f};
@@ -4501,31 +4522,36 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
             pointAt = a + (b - a) * point.t;
         }
     }
+    ImVec2 snap;
+    if (!project(pointAt, snap))
+        return;
+    if (anchor) {
+        dl->AddLine(fromPx, snap, rim, 4 * dpi);
+        dl->AddLine(fromPx, snap, ink, 2 * dpi);
+    }
+    // A round vertex and a square edge split stay distinct at every selection level.
+    const int sides = vertex.Hit() ? 16 : 4;
+    dl->AddCircle(snap, 6 * dpi, rim, sides, 4 * dpi);
+    dl->AddCircle(snap, 6 * dpi, ink, sides, 2 * dpi);
+    if (!clicked)
+        return;
     refusal_ = nullptr;
     if (!cutting_) {
-        const edit::ToolRefusal opened = edit::BeginCut(Scope(session), hovered_.mesh);
+        const edit::ToolRefusal opened = edit::BeginCut(Scope(session), hit.mesh);
         if (opened.Refused()) {
             Show(opened);
             return;
         }
         cutting_ = true;
-        cutMesh_ = hovered_.mesh;
+        edit::Advance(draft_);
+        cutMesh_ = hit.mesh;
         cutFrom_ = point;
         cutFromAt_ = pointAt;
         return;
     }
-    if (hovered_.mesh != cutMesh_) {
-        Show({.model = wem::geom::ModelRefusal::DifferentMeshes});
-        return;
-    }
-    // The plane through the eye and the two clicks (§3.14), as the kernel
-    // takes it: its normal, in the document. The view ray at the first point
-    // lies in it, which in an orthographic view is the view direction.
-    const Matrix44f toRender =
-        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    // The view ray and the snapped segment define the cutting plane.
     Vector3f ray = camera_.forward;
-    ImVec2 fromPx;
-    if (tools::WorldToScreen(camera_, ::whiteout::transform_point(cutFromAt_, toRender), &fromPx))
+    if (anchor)
         tools::ScreenToRay(camera_, fromPx, nullptr, &ray);
     const Vector3f plane = cross(::whiteout::transform_normal(ray, Matrix44f::inverse(toRender)), pointAt - cutFromAt_);
     u32 end = wem::kInvalidIndex;
@@ -4536,6 +4562,7 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         // renumbered: an edge click is now a vertex of its own.
         cutFrom_ = {};
         cutFrom_.vertex = end;
+        cutHasSegments_ = true;
         cutFromAt_ = pointAt;
     }
     UpdateViews(session, offered_);
@@ -5069,6 +5096,12 @@ edit::JoinCount ElementOverlay::JoinCounts() {
 }
 
 void ElementOverlay::ApplyGesture() {
+    if (CutArmed() && cutting_ && !cutHasSegments_) {
+        CancelGesture(); // A lone anchor should leave no Undo entry.
+        return;
+    }
+    if (CutArmed())
+        PutDownTool();
     // What the tool left (Q2) is still so once applied; a refusal is not.
     if (refusal_ != said_.c_str())
         refusal_ = nullptr;
@@ -5081,6 +5114,8 @@ void ElementOverlay::ApplyGesture() {
 }
 
 void ElementOverlay::CancelGesture() {
+    if (CutArmed())
+        PutDownTool();
     if (edit::EditSession* session = ctx_.app.Edit().Session())
         session->CancelLive();
     if (moving_ && gizmoDrag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -5112,18 +5147,11 @@ bool ElementOverlay::Escape() {
         return true;
     }
     if (clickMode_ != ClickMode::None) {
-        // A Cut in flight has already written its segments into an open gesture,
-        // and Esc drops the whole cut (§3.14). Ending the mode alone left that
-        // gesture open, so the first press looked like it had undone the cut and
-        // a second was needed to actually drop it.
-        const bool cutting = clickMode_ == ClickMode::Cut && cutting_;
-        clickMode_ = ClickMode::None;
-        clickElement_ = ~0u;
-        if (cutting) {
-            cutting_ = false;
-            cutFrom_ = {};
-            cutMesh_ = wem::kInvalidIndex;
+        if (CutArmed())
             CancelGesture();
+        else {
+            clickMode_ = ClickMode::None;
+            clickElement_ = ~0u;
         }
         return true;
     }

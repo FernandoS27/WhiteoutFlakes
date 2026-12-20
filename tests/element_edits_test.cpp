@@ -729,6 +729,25 @@ TEST_CASE("Remove takes every selected vertex, each a ring of its own", "[elemen
     CHECK(bench.session.JournalSize() == 1);
 }
 
+TEST_CASE("Collapse merges opposite corners of an interior quad", "[elements][edits]") {
+    Bench bench;
+    geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 1.0f};
+    params.segments = 4;
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Plane, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    const u32 plane = static_cast<u32>(bench.session.Document().models[0].meshes.size()) - 1;
+    const wem::Mesh before = bench.Mesh(plane);
+    bench.SelectPoints(plane, {{0, 0}, {1, 1}});
+    REQUIRE_FALSE(edit::RunCollapse(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(plane, 0.5f, 0.5f) != wem::kInvalidIndex);
+    CHECK(bench.Mesh(plane).vertexCount() == before.vertexCount() - 1);
+    CHECK(bench.Mesh(plane).faceCount() == before.faceCount() - 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(plane), before));
+}
+
 TEST_CASE("Collapse closes a V between disconnected vertices", "[elements][edits]") {
     Bench bench(true);
     const wem::Mesh before = bench.Mesh(1);
