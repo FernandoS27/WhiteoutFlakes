@@ -304,7 +304,7 @@ ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, 
 
 // ---- Collapse, Remove, Delete, Cap, Flip, Hard and Soft (§3.7, §3.10) ------------
 
-/// Collapse: each connected part of the level's selection to its centroid.
+/// Collapse each connected part to its centroid, or two disconnected points to their midpoint.
 ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level);
 /// Remove: the selected edges dissolved and the selected vertices' rings
 /// closed, with the panel's Clean vertices.

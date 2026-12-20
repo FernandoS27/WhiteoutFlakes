@@ -1836,7 +1836,13 @@ ToolRefusal PressOverMeshes(const ElementScope& scope, MeshLevel level, bool ren
 
 ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level) {
     return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
-        return geom::PlanCollapse(mesh, skinning::BuildPointTable(mesh), set);
+        const auto points = skinning::BuildPointTable(mesh);
+        auto plan = geom::PlanCollapse(mesh, points, set);
+        // A pair across a gap has no selected edge. Weld just the pair, regardless of distance.
+        if (level == MeshLevel::Vertex && !plan.refused() && plan.changed == 0 && set.vertices.size() == 2 &&
+            points.pointOfVertex(set.vertices[0]) != points.pointOfVertex(set.vertices[1]))
+            return geom::PlanWeld(mesh, points, set, std::numeric_limits<f32>::max());
+        return plan;
     });
 }
 

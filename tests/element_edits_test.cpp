@@ -87,7 +87,7 @@ mdx::Geoset Grid(f32 x0, u32 columns, u32 rows, i32 seam = -1) {
 
 /// Two geosets: A, 3 x 2 quads with a seam at x = 2; B, a quad at x 0..1 and
 /// one at x 1.1..2.1, a crack of 0.1 between them.
-wem::Document Import() {
+wem::Document Import(bool splitTip = false) {
     mdx::Model model;
     model.version = 800;
     model.modelName = "edits";
@@ -122,6 +122,16 @@ wem::Document Import() {
     }
     for (const u16 f : right.faces)
         crack.faces.push_back(static_cast<u16>(f + offset));
+    if (splitTip) {
+        // Split the top middle vertex of a 2x2 grid, leaving a V above vertex 4.
+        crack = Grid(0, 2, 2);
+        crack.vertexPositions[7].x = 0.75f;
+        crack.vertexPositions.push_back({1.25f, 2, 0});
+        crack.vertexNormals.push_back({0, 0, 1});
+        crack.vertexGroups.push_back(0);
+        crack.textureCoordinateSets[0].push_back({0.5f, 1});
+        crack.faces.back() = 9;
+    }
     model.geosets.push_back(std::move(crack));
     const wem::MdxConverter converter;
     wem::Result<wem::Document> result = converter.fromMdx(model);
@@ -135,7 +145,7 @@ struct Bench {
     edit::ElementViews views;
     std::vector<u8> offered;
 
-    Bench() : session(Import(), wem::ProfileId::Wc3Classic) {
+    explicit Bench(bool splitTip = false) : session(Import(splitTip), wem::ProfileId::Wc3Classic) {
         Refresh();
     }
     edit::ElementScope Scope() {
@@ -717,6 +727,19 @@ TEST_CASE("Remove takes every selected vertex, each a ring of its own", "[elemen
     CHECK(bench.PointAt(0, 2, 1) == wem::kInvalidIndex);
     CHECK(bench.Mesh(0).faceCount() < faces);
     CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("Collapse closes a V between disconnected vertices", "[elements][edits]") {
+    Bench bench(true);
+    const wem::Mesh before = bench.Mesh(1);
+    bench.SelectPoints(1, {{0.75f, 2}, {1.25f, 2}});
+    REQUIRE_FALSE(edit::RunCollapse(bench.Scope(), MeshLevel::Vertex).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(1, 1, 2) != wem::kInvalidIndex);
+    CHECK(bench.Mesh(1).vertexCount() == before.vertexCount() - 1);
+    CHECK(bench.Mesh(1).faceCount() == before.faceCount());
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(1), before));
 }
 
 TEST_CASE("Remove closes a ring and Collapse pulls an edge to its centre", "[elements][edits]") {
