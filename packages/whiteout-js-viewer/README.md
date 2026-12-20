@@ -11,15 +11,11 @@ it: a viewer API shaped like mdx-m3-viewer's, plus an optional drop-in UI shell.
 | Format | Game |
 | --- | --- |
 | `.mdx` / `.mdl` | Warcraft III — classic and Reforged, HD detected per model |
-| `.m3` | StarCraft II / Heroes of the Storm |
+| `.m3` with optional `.m3a` animations | StarCraft II / Heroes of the Storm |
 | `.m2` | World of Warcraft — its `.skin` siblings must resolve through the same `pathSolver` |
 | `.pkb` | Warcraft III corn effects — standalone, with no model around them |
 
-The core holds these three games and nothing else. To build one yourself, the
-CMake switches are `WDX_ENABLE_M2` (World of Warcraft) and `WDX_ENABLE_M3`
-(StarCraft II), on by default; `WDX_ENABLE_D3`, `WDX_ENABLE_D2R` and
-`WDX_ENABLE_D4` (the Diablo games) default to off in a web build, since nothing
-here opens their files. Only the default set is tested.
+The web build keeps Diablo texture decoding and disables the Diablo game loaders.
 
 Assets stream in as the renderer discovers them. You hand the viewer a
 `pathSolver`, and it calls back for every texture, child model, sound and effect
@@ -185,9 +181,21 @@ Serve the files at URLs the model's solver resolves. Cross-origin servers need
 to allow the viewer's origin. When a voice file is unavailable, the viewer
 can still play the face animation.
 
-The default web build links FrostFace into `wf-core.wasm`. Use the Emscripten
-version in `externals/FrostFaceLib/lib/emscripten-wasm32/FrostFaceBuild.cmake`
-or newer. Builds with `-DWDX_ENABLE_FACE=OFF` omit the player.
+The npm package links FrostFaceLib into `wf-core.wasm` and includes its license.
+
+## StarCraft II animation files
+
+For models with separate `.m3a` files, fetch the files and pass their bytes
+to `instance.attachAnimationFile(label, bytes)`. Use a distinct label for
+each file. The method returns `true` when it attaches the file. The added
+sequences appear in the instance's `getSequences()`.
+
+```js
+const response = await fetch('/assets/Marine_Anims.m3a');
+if (response.ok && instance.attachAnimationFile('Marine_Anims', new Uint8Array(await response.arrayBuffer()))) {
+    console.log(instance.getSequences());
+}
+```
 
 Also exported: `Model`, `Scene`, `TEAM_COLORS`, `TEAM_COLOR_NAMES`,
 `DEBUG_VIEWS` / `debugViewsFor` (with `Instance.debugFamily()`), `MODEL_EXTENSIONS` / `isModelPath`, `EFFECT_EXTENSIONS` /

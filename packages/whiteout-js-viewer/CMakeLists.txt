@@ -86,6 +86,7 @@ target_compile_definitions(wf_web PRIVATE WF_PACKAGE_VERSION="${_wf_version}")
 foreach(_f
     package.json
     README.md
+    check-release.mjs
     index.js
     hive-app.js
     hive-resolve.js
@@ -118,8 +119,10 @@ add_custom_command(TARGET wf_web POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DPKG_DIR=${_wf_pkg_dir}
             -DBUNDLE_DIR=${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu
             -DMANIFEST=${_wf_manifest}
+            -DPACKAGE_VERSION=${_wf_version}
             -P "${_wf_package_files}"
     COMMENT "Staging the shader bundles and writing whiteout-js-viewer/wf-build.js"
 )
 # A change to the list redoes the staging, which runs only after a link.
-set_property(TARGET wf_web APPEND PROPERTY LINK_DEPENDS "${_wf_manifest}" "${_wf_package_files}")
+set_property(TARGET wf_web APPEND PROPERTY LINK_DEPENDS
+    "${_wf_manifest}" "${_wf_package_files}" "${CMAKE_CURRENT_SOURCE_DIR}/native/exports.txt")

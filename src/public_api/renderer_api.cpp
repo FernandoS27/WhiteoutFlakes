@@ -14,6 +14,9 @@
 #include "whiteout/flakes/views.h"
 
 #include "io/mdx_model_adapter.h"
+#if WDX_ENABLE_M3
+#include "io/m3/m3_model_adapter.h"
+#endif
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/camera.h"
@@ -794,6 +797,26 @@ void ActorView::SetRoleExternal() {
 std::vector<SequenceInfo> ActorView::Sequences() const {
     auto* a = FindActor(impl_, handle_);
     return a ? a->animation.Sequences() : std::vector<SequenceInfo>{};
+}
+bool ActorView::AttachM3AnimationFile(std::string_view label, std::span<const u8> bytes) {
+#if WDX_ENABLE_M3
+    auto* actor = FindActor(impl_, handle_);
+    if (!actor || label.empty() || bytes.empty())
+        return false;
+    const auto source = actor->animation.Source();
+    auto* m3 = dynamic_cast<io::M3ModelAdapter*>(source.get());
+    if (!m3 || !m3->AttachAnimationFile(std::string(label), bytes))
+        return false;
+    // Each actor keeps a cached sequence list even when its source is shared.
+    for (const auto& entry : Scn(impl_).Actors().All())
+        if (entry.second->animation.Source() == source)
+            entry.second->animation.Bind(source);
+    return true;
+#else
+    (void)label;
+    (void)bytes;
+    return false;
+#endif
 }
 i32 ActorView::ActiveSequenceIndex() const {
     auto* a = FindActor(impl_, handle_);

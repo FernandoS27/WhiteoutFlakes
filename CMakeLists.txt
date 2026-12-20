@@ -21,11 +21,12 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_MESHOPT OFF CACHE BOOL "" FORCE) # viewer-only export
     set(WDX_ENABLE_XATLAS OFF CACHE BOOL "" FORCE)  # viewer-only export
     set(WDX_ENABLE_SATSUMA OFF CACHE BOOL "" FORCE) # viewer-only edit
-    # The JS loads Warcraft III, WoW and StarCraft II files only, so the
-    # Diablo games default to off; -D turns one back on.
-    set(WDX_ENABLE_D3  OFF CACHE BOOL "Enable Diablo III actor loading")
-    set(WDX_ENABLE_D2R OFF CACHE BOOL "Enable Diablo II Resurrected loading")
-    set(WDX_ENABLE_D4  OFF CACHE BOOL "Enable Diablo IV loading")
+    # The web package ships Warcraft III, StarCraft II and WoW model loaders.
+    set(WDX_ENABLE_M3  ON  CACHE BOOL "Enable StarCraft II .m3 loading" FORCE)
+    set(WDX_ENABLE_D3  OFF CACHE BOOL "Enable Diablo III actor loading" FORCE)
+    set(WDX_ENABLE_D2R OFF CACHE BOOL "Enable Diablo II Resurrected loading" FORCE)
+    set(WDX_ENABLE_D4  OFF CACHE BOOL "Enable Diablo IV loading" FORCE)
+    set(WDX_ENABLE_PHYSICS ON CACHE BOOL "Enable rigid-body simulation (needs Snowball)" FORCE)
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
     # Emscripten — so there's no reason to ship EH machinery. This is
@@ -130,18 +131,9 @@ endif()
 # client buffering minimal until Tracy.exe connects.
 # World of Warcraft `.m2` and StarCraft II / Heroes `.m3`.
 #
-# ON so the standalone viewer can open them from File > Open — which is the
-# only reason the default changed; REFACTOR_PLAN.md P9/P10 landed them OFF on
-# the grounds that a release viewer shouldn't carry a half-implemented format.
-# That caveat still holds and is worth repeating: **both load geometry only**.
-# No bones, no textures, no materials, no animation — a model draws as a flat
-# untextured silhouette. Turn them off for a build that should not offer that.
-#
-# Warcraft III rendering is byte-identical either way (G1/G2 gated in both
-# configurations), so this costs compile time and nothing else. CI has no `.m2`
-# or `.m3` assets, so the tests that use them skip rather than fail.
-option(WDX_ENABLE_M2 "Enable World of Warcraft .m2 loading (geometry only)" ON)
-option(WDX_ENABLE_M3 "Enable StarCraft II / Heroes .m3 loading (geometry only)" ON)
+# Native builds can opt out of either adapter.
+option(WDX_ENABLE_M2 "Enable World of Warcraft .m2 loading" ON)
+option(WDX_ENABLE_M3 "Enable StarCraft II / Heroes .m3 loading" ON)
 
 # Diablo III actors. Unlike the two above, nothing extra has to be enabled
 # upstream: WhiteoutLib builds sno/d3/native and textures/tex into its core
@@ -1919,7 +1911,7 @@ if(WDX_ENABLE_M3)
         src/renderer/sc2/m3_deferred_light_service.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_M3=1)
-    message(STATUS "WhiteoutFlakes: .m3 loading ENABLED (geometry only)")
+    message(STATUS "WhiteoutFlakes: .m3 loading ENABLED")
 endif()
 
 # Diablo III actors, opt-in on the same terms.
@@ -2213,12 +2205,17 @@ endif()
 # Faces (FACE_PLAYER_DESIGN.md): FrostFace, a prebuilt package, reads, writes
 # and plays the games' face files, and fits a FaceFX actor to an edited model
 # (FACEFX_WRITER_DESIGN.md §8). Linked into the viewer alone, through the small
-# library below; a package that refuses this compiler turns the feature off,
-# and with it every read of a FaceFX actor.
+# library below. Native builds may fall back without it. Web builds require
+# a compatible package when facial animation is enabled.
 option(WDX_ENABLE_FACE "Facial animation in the viewer (desktop and web; links externals/FrostFaceLib)" ON)
 set(WDX_HAVE_FACE OFF)
 if(WDX_ENABLE_FACE)
-    find_package(FrostFace CONFIG QUIET
+    if(EMSCRIPTEN)
+        set(_wdx_frostface_mode REQUIRED)
+    else()
+        set(_wdx_frostface_mode QUIET)
+    endif()
+    find_package(FrostFace CONFIG ${_wdx_frostface_mode}
         PATHS "${CMAKE_CURRENT_SOURCE_DIR}/externals/FrostFaceLib"
         NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
     if(FrostFace_FOUND)

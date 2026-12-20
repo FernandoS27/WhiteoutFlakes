@@ -8,6 +8,7 @@
 #include "model_data.h"
 #include "types.h"
 
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -102,6 +103,9 @@ public:
     /// @brief `true` once the actor has an `IAnimationSource` bound (i.e.
     ///        spawn-from-source completed successfully).
     bool HasAnimationSource() const;
+    /// @brief Merge a StarCraft II animation file into the actor's model.
+    /// @bind skip
+    bool AttachM3AnimationFile(std::string_view label, std::span<const u8> bytes);
     /// @}
 
     /// @name Layered playback

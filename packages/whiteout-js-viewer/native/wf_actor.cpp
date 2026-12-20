@@ -136,6 +136,12 @@ void wf_actor_set_anim_time(WfRenderer* h, uint32_t actor, int ms) {
     if (av.IsValid()) av.SetAnimationTimeMs(ms);
 }
 
+int wf_actor_attach_animation_file(WfRenderer* h, uint32_t actor, const char* label,
+                                  const uint8_t* bytes, uint32_t size) {
+    if (!h || !label || !*label || !bytes || !size) return 0;
+    return h->renderer.Actor(actor).AttachM3AnimationFile(label, {bytes, size});
+}
+
 int wf_actor_get_sequence_count(WfRenderer* h, uint32_t actor) {
     if (!h) return 0;
     auto av = h->renderer.Actor(actor);

@@ -13,7 +13,7 @@ import { BUILD_ID, FILES } from './wf-build.js';
 
 // package.json's version. The build fails while the two differ, and init()
 // refuses a core of another version.
-const FACADE_VERSION = '0.12.0';
+const FACADE_VERSION = '0.13.0';
 
 // Boot timeline: each phase is a `wf:<phase>` performance mark, which the
 // boot gate (tools/web_viewer/gate/boot-gate.mjs) reads.
@@ -971,8 +971,6 @@ export class WhiteoutViewer {
         // mdx-m3-viewer returns Model sync + resolves async; we await so
         // callers can `await load()` while exposing model.whenLoaded().
         const model = new Model(this, src, pathSolver);
-        if (!this._models) this._models = [];
-        this._models.push(model);
         model._loadPromise = this._loadInternal(src, pathSolver, model);
         await model._loadPromise;
         return model;
@@ -1165,6 +1163,7 @@ export class WhiteoutViewer {
             model.error = new Error(this._disposed ? 'viewer disposed' : 'SpawnUnit returned 0');
             throw model.error;
         }
+        if (/\.m3$/i.test(String(src).split(/[?#]/)[0])) model._m3Bytes = mdxBytes;
         model.loaded = true;
         const inst = new Instance(this, model, handle);
         model._instances.push(inst);

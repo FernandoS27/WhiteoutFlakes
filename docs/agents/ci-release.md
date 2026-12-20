@@ -60,6 +60,20 @@ CI-equivalent viewer build flags (used by the workflows):
   exe, the `.app`, the settings folders, the repository and the library keep
   `WhiteoutFlakes`.
 
+## Packaging the web viewer for npm
+
+- Initialize submodules, including `externals/FrostFaceLib`. Use the Emscripten
+  version pinned in `appveyor.yml` and Slang from the Vulkan SDK or the pinned
+  standalone Slang release.
+- Bump `packages/whiteout-js-viewer/package.json` and `FACADE_VERSION` in
+  `wf-viewer.js` together. Configure with
+  `emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release` and
+  build with `cmake --build build-web --target wf_web`.
+- From the repository root, run `npm pack ./build-web/web/whiteout-js-viewer`
+  to validate and create the tarball. The release check verifies the staged
+  runtime, FrostFaceLib license and shader files. Publish that tarball with
+  `npm publish <tarball>`.
+
 ## Publishing the Rust crates
 
 - `bindings/` — generated C ABI + the Rust crates built on it. Everything

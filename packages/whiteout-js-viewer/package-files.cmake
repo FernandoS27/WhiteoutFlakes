@@ -3,7 +3,7 @@
 # short SHA-256 and the size of the core, its glue and every bundle, and the
 # bundles by family, each with a literal URL a bundler can see.
 #   cmake -DPKG_DIR=<staged package> -DBUNDLE_DIR=<prebuilt/shaders/webgpu>
-#         -DMANIFEST=<shader-bundles.txt> -P package-files.cmake
+#         -DMANIFEST=<shader-bundles.txt> -DPACKAGE_VERSION=<version> -P package-files.cmake
 # (Not named stage-*: the repository ignores that prefix.)
 cmake_minimum_required(VERSION 3.20)
 
@@ -64,6 +64,7 @@ endforeach()
 file(WRITE "${PKG_DIR}/wf-build.js"
 "// Generated after each link by package-files.cmake; do not edit.\n\
 export const BUILD_ID = '${_id}';\n\
+export const PACKAGE_VERSION = '${PACKAGE_VERSION}';\n\
 export const FILES = {\n${_entries}};\n\
 // shader-bundles.txt: per family, each bundle's path and URL.\n\
 export const SHADER_FAMILIES = {\n${_shaders}};\n")

@@ -330,6 +330,23 @@ export class Instance {
         if (this._handle && this._viewer._handle) this._M._wf_face_stop?.(this._vh, this._handle);
     }
 
+    attachAnimationFile(label, bytes) {
+        if (!this._handle || !this._viewer._handle || typeof label !== 'string' ||
+            !label || label.includes('\0') || !(bytes instanceof Uint8Array) || !bytes.length)
+            return false;
+        const M = this._M;
+        const ptr = M._malloc(bytes.length);
+        if (!ptr) return false;
+        try {
+            M.HEAPU8.set(bytes, ptr);
+            return !!M.ccall('wf_actor_attach_animation_file', 'number',
+                ['number', 'number', 'string', 'number', 'number'],
+                [this._vh, this._handle, label, ptr, bytes.length]);
+        } finally {
+            M._free(ptr);
+        }
+    }
+
     getSequences() {
         if (!this._handle) return [];
         const M = this._M;
@@ -399,6 +416,7 @@ export class Model {
             ? String(src).replaceAll('\\\\', '/')
             : String(src).split(/[\\/]/).pop();
         this._instances = [];
+        this._m3Bytes = null;
         this.loaded = false;
         this.error = null;
         this._loadPromise = null;
@@ -412,8 +430,11 @@ export class Model {
         const keyPtr = this._viewer._cstr(this._mdxKey);
         let handle = 0;
         try {
+            // M3 spawns parse the source again, unlike cached MDX templates.
+            if (this._m3Bytes) this._viewer._putBytes(this._mdxKey, this._m3Bytes);
             handle = spawn(this._viewer._handle, keyPtr);
         } finally {
+            if (this._m3Bytes) M._wf_provider_evict(this._viewer._handle, keyPtr);
             M._free(keyPtr);
         }
         if (!handle) throw new Error('addInstance: ' + fn + ' returned 0');
