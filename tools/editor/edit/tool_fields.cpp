@@ -250,6 +250,71 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                               "edit.mesh.tool.boolean.keep.tip", true));
         return fields;
     }
+    // The construction tools draw their result from these each frame, so none
+    // of them re-plans a gesture.
+    case ToolId::Bridge: {
+        std::vector<ToolField> fields = {
+            Int(ToolParam::BridgeSegments, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, false),
+            Int(ToolParam::BridgeTwist, "edit.field.twist", -32.0f, 32.0f, false, "edit.mesh.tool.bridge.twist.tip")};
+        // A taper bends the rings between the ends, and one segment has none.
+        if (tools.bridgeSegments > 1)
+            fields.push_back({.param = ToolParam::BridgeTaper,
+                              .kind = FieldKind::Float,
+                              .label = "edit.display.taper",
+                              .low = -0.95f,
+                              .high = 2.0f,
+                              .format = "%.2f"});
+        return fields;
+    }
+    case ToolId::Bevel:
+        return {{.param = ToolParam::BevelHeight,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.extrude.height",
+                 .low = -100000.0f,
+                 .high = 100000.0f,
+                 .step = 0.01f},
+                {.param = ToolParam::BevelOutline,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.inset",
+                 .low = 0.0f,
+                 .high = 100000.0f,
+                 .step = 0.01f}};
+    case ToolId::Array:
+        return {Int(ToolParam::ArrayCount, "viewport.weights.count", 2.0f, 128.0f, false,
+                    "edit.mesh.tool.array.count.tip"),
+                {.param = ToolParam::ArrayOffset,
+                 .kind = FieldKind::Float3,
+                 .label = "edit.panel.offset",
+                 .low = -100000.0f,
+                 .high = 100000.0f,
+                 .step = 0.1f,
+                 .format = "%.2f"},
+                {.param = ToolParam::ArrayRotation,
+                 .kind = FieldKind::Float,
+                 .label = "edit.panel.rotation",
+                 .low = -360.0f,
+                 .high = 360.0f,
+                 .format = "%.1f\xC2\xB0 Z"},
+                {.param = ToolParam::ArrayScale,
+                 .kind = FieldKind::Float,
+                 .label = "edit.panel.scale",
+                 .low = 0.01f,
+                 .high = 10.0f,
+                 .step = 0.01f,
+                 .format = "%.2f"},
+                Choice(ToolParam::ArrayPivot, "edit.mesh.tool.mirror.pivot", kMirrorPivots, false)};
+    case ToolId::GridFill:
+        return {Int(ToolParam::GridSpan, "edit.panel.width", 1.0f, 64.0f, false),
+                Int(ToolParam::GridOffset, "edit.panel.offset", -64.0f, 64.0f, false,
+                    "edit.mesh.tool.grid_fill.offset.tip")};
+    case ToolId::Stitch:
+        return {{.param = ToolParam::StitchMeet,
+                 .kind = FieldKind::Float,
+                 .label = "edit.mesh.tool.stitch.meet",
+                 .tip = "edit.mesh.tool.stitch.meet.tip",
+                 .low = 0.0f,
+                 .high = 1.0f,
+                 .format = "%.2f"}};
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:
@@ -257,7 +322,6 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
     case ToolId::Turn:
     case ToolId::EditTriangulation:
     case ToolId::InsertVertex:
-    case ToolId::Bridge:
     case ToolId::Cap:
     case ToolId::Flip:
     case ToolId::Delete:
@@ -358,6 +422,14 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.insert_vertex";
     case ToolId::Bridge:
         return "edit.mesh.tool.bridge";
+    case ToolId::Bevel:
+        return "edit.mesh.tool.bevel";
+    case ToolId::Array:
+        return "edit.mesh.tool.array";
+    case ToolId::GridFill:
+        return "edit.mesh.tool.grid_fill";
+    case ToolId::Stitch:
+        return "edit.mesh.tool.stitch";
     case ToolId::Cap:
         return "edit.mesh.tool.cap";
     case ToolId::Flip:
@@ -439,6 +511,14 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return "edit.mesh.tool.insert_vertex.tip";
     case ToolId::Bridge:
         return "edit.mesh.tool.bridge.tip";
+    case ToolId::Bevel:
+        return "edit.mesh.tool.bevel.tip";
+    case ToolId::Array:
+        return "edit.mesh.tool.array.tip";
+    case ToolId::GridFill:
+        return "edit.mesh.tool.grid_fill.tip";
+    case ToolId::Stitch:
+        return "edit.mesh.tool.stitch.tip";
     case ToolId::Cap:
         return "edit.mesh.tool.cap.tip";
     case ToolId::Flip:

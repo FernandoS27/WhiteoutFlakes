@@ -68,6 +68,10 @@ enum class MeshStep : u8 {
     Radius,
     /// Out of the plane: a primitive's height, after its base.
     Rise,
+    /// A second distance, after an Amount: how far Bevel insets what it raised.
+    Outline,
+    /// One copy's step from the last, dragged out in the view: Array's.
+    Offset,
     /// Repeats until a right click: Cut's chain of points.
     Chain,
 };

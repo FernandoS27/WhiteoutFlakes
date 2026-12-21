@@ -24,6 +24,11 @@ constexpr MeshStep kTargetSlide[] = {MeshStep::Target, MeshStep::Slide};
 constexpr MeshStep kTargetSecond[] = {MeshStep::Target, MeshStep::Second};
 constexpr MeshStep kTargetSecondAmount[] = {MeshStep::Target, MeshStep::Second, MeshStep::Amount};
 constexpr MeshStep kChainOnly[] = {MeshStep::Chain};
+// The construction tools: their picks, then what the drag or the wheel sets.
+constexpr MeshStep kTargetSecondSegments[] = {MeshStep::Target, MeshStep::Second, MeshStep::Segments};
+constexpr MeshStep kTargetSecondSlide[] = {MeshStep::Target, MeshStep::Second, MeshStep::Slide};
+constexpr MeshStep kTargetAmountOutline[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Outline};
+constexpr MeshStep kTargetOffsetSegments[] = {MeshStep::Target, MeshStep::Offset, MeshStep::Segments};
 // Create's five, which are the node editor's collision shapes with a plane and
 // a cone added: place it, size its base, raise it. A shape with no height stops
 // at its base, and a round one's base is a radius rather than two extents.
@@ -63,7 +68,13 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Detach:
     case ToolId::Flip:
     case ToolId::Duplicate:
+    case ToolId::Bevel:
+    case ToolId::Array:
         return kPolygon;
+    case ToolId::GridFill:
+        return kBorder;
+    case ToolId::Stitch:
+        return static_cast<u8>(kEdge | kBorder);
     // 3ds Max's Delete: a polygon, or every polygon a vertex or an edge is in.
     case ToolId::Delete:
         return static_cast<u8>(kVertex | kEdge | kBorder | kPolygon);
@@ -174,9 +185,22 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
 
     // ---- Two picks ----
     case ToolId::TargetWeld:
-    case ToolId::Bridge:
     case ToolId::EditTriangulation:
         return kTargetSecond;
+
+    // ---- Built from what is picked, then set by hand ----
+    // Each shows what it will build from the first step that sets something,
+    // and Apply builds it.
+    case ToolId::Bridge:
+        return kTargetSecondSegments;
+    case ToolId::Stitch:
+        return kTargetSecondSlide;
+    case ToolId::GridFill:
+        return kTargetSegments;
+    case ToolId::Bevel:
+        return kTargetAmountOutline;
+    case ToolId::Array:
+        return kTargetOffsetSegments;
 
     // ---- A chain, until a right click ----
     case ToolId::Cut:
@@ -376,6 +400,8 @@ const char* StepKey(const MeshDraft& draft) {
             return step == MeshStep::Second ? "edit.mesh.step.weld.onto" : "edit.mesh.step.weld.from";
         if (draft.tool == ToolId::Bridge)
             return step == MeshStep::Second ? "edit.mesh.step.bridge.to" : "edit.mesh.step.bridge.from";
+        if (draft.tool == ToolId::Stitch)
+            return step == MeshStep::Second ? "edit.mesh.step.stitch.to" : "edit.mesh.step.stitch.from";
         if (draft.tool == ToolId::EditTriangulation)
             return step == MeshStep::Second ? "edit.mesh.step.corner.to" : "edit.mesh.step.corner.from";
         if (draft.tool == ToolId::Cut)
@@ -419,13 +445,20 @@ const char* StepKey(const MeshDraft& draft) {
         case ToolId::ToPolygons:
         case ToolId::Hinge:
             return "edit.mesh.step.angle";
+        // A click moves on to the inset, where Extrude's height is its last.
+        case ToolId::Bevel:
+            return "edit.mesh.step.bevel.height";
         default:
             return "edit.mesh.step.amount";
         }
     case MeshStep::Segments:
-        return "edit.mesh.step.segments";
+        return draft.tool == ToolId::GridFill ? "edit.mesh.step.grid_fill" : "edit.mesh.step.segments";
     case MeshStep::Slide:
-        return "edit.mesh.step.slide";
+        return draft.tool == ToolId::Stitch ? "edit.mesh.step.stitch.meet" : "edit.mesh.step.slide";
+    case MeshStep::Outline:
+        return "edit.mesh.step.bevel.inset";
+    case MeshStep::Offset:
+        return "edit.mesh.step.array.offset";
     case MeshStep::Where:
         if (draft.tool == ToolId::Primitive)
             // A box and a plane are drawn corner to corner.
@@ -482,13 +515,14 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
                                        ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
                                        ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
                                        ToolId::Delete,   ToolId::Hard,     ToolId::Soft,
-                                       ToolId::ExtrudeBorder, ToolId::MakePlanar};
-    static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::Bridge,
-                                         ToolId::CreatePolygon, ToolId::TargetWeld, ToolId::Weld,
-                                         ToolId::Delete};
+                                       ToolId::ExtrudeBorder, ToolId::MakePlanar, ToolId::Stitch};
+    static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::GridFill,
+                                         ToolId::Bridge,        ToolId::Stitch,     ToolId::CreatePolygon,
+                                         ToolId::TargetWeld,    ToolId::Weld,       ToolId::Delete};
     static constexpr ToolId kPolygon[] = {
-        ToolId::Extrude,    ToolId::Inset,     ToolId::Hinge,      ToolId::Slice,      ToolId::Bridge,
-        ToolId::Detach,     ToolId::Duplicate, ToolId::Symmetrize, ToolId::MakePlanar,
+        ToolId::Extrude,    ToolId::Inset,     ToolId::Bevel,      ToolId::Hinge,      ToolId::Slice,
+        ToolId::Bridge,     ToolId::Detach,    ToolId::Duplicate,  ToolId::Array,      ToolId::Symmetrize,
+        ToolId::MakePlanar,
         ToolId::ControlGizmo, ToolId::Primitive, ToolId::Cut, ToolId::LoopSegment,
         ToolId::ToQuads, ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,

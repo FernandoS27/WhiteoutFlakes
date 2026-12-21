@@ -412,10 +412,31 @@ ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level);
 /// selected border vertices, in their border order.
 ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level);
 
+/// What the construction tools build with: Bridge's rings, Grid Fill's grid,
+/// where Stitch's chains meet (0 the first, 1 the second), Bevel's height and
+/// inset, Array's copies. A command fills it from its arguments.
+struct ConstructionSettings {
+    i32 segments = 1, twist = 0, span = 0, corner = 0, count = 2;
+    f32 taper = 0, height = 1, inset = 0.1f, angle = 0, scale = 1, meet = 0.5f;
+    Vector3f offset{1, 0, 0}, pivot{0, 0, 0};
+    bool autoUV = false;
+};
+/// The tools' own, with Array's copies turned and scaled about @p pivot.
+ConstructionSettings ConstructionOf(const ElementTools& tools, const Vector3f& pivot);
+enum class Construction { Grid, Stitch, Bevel, Array };
+/// Grid Fill, Stitch, Bevel or Array over the selection, one undo step.
+ToolRefusal RunConstruction(const ElementScope& scope, MeshLevel level, Construction action,
+                            const ConstructionSettings& settings);
 /// Bridge (§3.16). At the Border level the two selected border loops are
 /// joined; at the Polygon level the two selected polygons are replaced by a
 /// band of quads between their rims, which is `PlanBridgeFaces`.
-ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level);
+ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level, const ConstructionSettings& settings = {});
+void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const ConstructionSettings& settings);
+void MapWalls(wem::Mesh& mesh, const wem::geom::ModelPlan& plan, u32 oldFaces);
+struct MeshIssues {
+    std::vector<u32> borders, loose, degenerate, duplicates, nonManifold;
+};
+MeshIssues InspectMesh(const wem::Mesh& mesh);
 
 /// Symmetrize (§3.15) over the selected meshes, or every offered one at the
 /// Mesh level: one press, with the bone map the document's own nodes give.

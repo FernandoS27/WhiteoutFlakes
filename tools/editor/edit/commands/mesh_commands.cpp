@@ -249,8 +249,15 @@ ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
                                                   wem::geom::ExtrudeType::Group);
     if (!args.Ok())
         return {};
-    return level == MeshLevel::Polygon ? BeginExtrude(offer.Scope(), level, type)
-                                       : BeginExtrudeBorder(offer.Scope(), level);
+    const bool autoUV = args.Bool("auto_uv", false);
+    if (!args.Ok())
+        return {};
+    auto scope = offer.Scope();
+    auto result = level == MeshLevel::Polygon ? BeginExtrude(scope, level, type) : BeginExtrudeBorder(scope, level);
+    if (!result.Refused())
+        if (auto* live = scope.session.LiveToChange())
+            live->mapWalls = autoUV;
+    return result;
 }
 
 ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -634,8 +641,34 @@ ToolRefusal OpPolygon(Args&, Offer& offer, MeshLevel level, OpRun&) {
     return RunCreatePolygon(offer.Scope(), level);
 }
 
-ToolRefusal OpBridge(Args&, Offer& offer, MeshLevel level, OpRun&) {
-    return RunBridge(offer.Scope(), level);
+ToolRefusal OpBridge(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    ConstructionSettings settings;
+    settings.segments = static_cast<i32>(std::clamp(args.Number("segments", 1), 1.f, 64.f));
+    settings.twist = static_cast<i32>(std::clamp(args.Number("twist", 0), -4096.f, 4096.f));
+    settings.taper = std::clamp(args.Number("taper", 0), -0.95f, 2.f);
+    return args.Ok() ? RunBridge(offer.Scope(), level, settings) : ToolRefusal{};
+}
+
+template <Construction Action>
+ToolRefusal OpConstruct(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    ConstructionSettings s;
+    if constexpr (Action == Construction::Grid) {
+        s.span = static_cast<i32>(std::clamp(args.Number("span", 0), 0.f, 4096.f));
+        s.corner = static_cast<i32>(std::clamp(args.Number("corner", 0), -4096.f, 4096.f));
+    } else if constexpr (Action == Construction::Stitch) {
+        s.meet = std::clamp(args.Number("meet", 0.5f), 0.f, 1.f);
+    } else if constexpr (Action == Construction::Bevel) {
+        s.height = args.Number("height", 1);
+        s.inset = args.Number("inset", 0.1f);
+        s.autoUV = args.Bool("auto_uv", false);
+    } else {
+        s.count = static_cast<i32>(std::clamp(args.Number("count", 2), 2.f, 128.f));
+        s.angle = args.Number("angle", 0);
+        s.scale = std::clamp(args.Number("scale", 1), 0.01f, 10.f);
+        s.offset = args.Vec3("offset").value_or(s.offset);
+        s.pivot = args.Vec3("pivot").value_or(s.pivot);
+    }
+    return args.Ok() ? RunConstruction(offer.Scope(), level, Action, s) : ToolRefusal{};
 }
 
 ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
@@ -842,6 +875,18 @@ ToolRefusal OpShape(Args& args, Offer& offer, MeshLevel level, OpRun&) {
 constexpr auto kSmoothFields = R"("strength":{"type":"number","minimum":0,"maximum":1},"iterations":{"type":"integer","minimum":1,"maximum":50},"pin_borders":{"type":"boolean","default":true})";
 
 const OpEntry kOps[] = {
+    {"mesh_grid_fill", "Fill one even border with quads. Span zero balances the grid.", MeshLevel::Border, kBorders,
+     R"("span":{"type":"integer"},"corner":{"type":"integer"})", OpConstruct<Construction::Grid>, kWrites},
+    {"mesh_stitch", "Weld two equal border chains where they meet: 0 at the first, 1 at the second, 0.5 halfway.",
+     MeshLevel::Edge, kEdges | kBorders, R"("meet":{"type":"number","minimum":0,"maximum":1,"default":0.5})",
+     OpConstruct<Construction::Stitch>, kWrites},
+    {"mesh_polygon_bevel", "Inset and lift each selected polygon.", MeshLevel::Polygon, kFaces,
+     R"("height":{"type":"number"},"inset":{"type":"number","minimum":0},"auto_uv":{"type":"boolean"})",
+     OpConstruct<Construction::Bevel>, kWrites},
+    {"mesh_array", "Repeat polygons with translation, rotation about Z in degrees and scale per step. Count includes the original.",
+     MeshLevel::Polygon, kFaces,
+     R"("count":{"type":"integer","minimum":2,"maximum":128},"angle":{"type":"number"},"scale":{"type":"number"},"offset":{"type":"array","items":{"type":"number"}},"pivot":{"type":"array","items":{"type":"number"}})",
+     OpConstruct<Construction::Array>, kWrites},
     {"mesh_relax", "Average neighbouring point positions across the selection.",
      MeshLevel::Vertex, kVertices | kEdges | kFaces, kSmoothFields, OpShape<ShapeAction::Relax>, kWrites},
     {"mesh_set_flow", "Fit selected points to the curvature across a loop.",
@@ -854,7 +899,7 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
     {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
-     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"})",
+     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"})",
      OpExtrude, kWrites},
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
      kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"})",
@@ -913,7 +958,7 @@ const OpEntry kOps[] = {
     {"mesh_polygon", "Make one face over the selected border vertices, in border order.", MeshLevel::Vertex,
      kVertices | kBorders, "", OpPolygon, kWrites},
     {"mesh_bridge", "Bridge two selected border loops (or two faces) with a band of quads.", MeshLevel::Border,
-     kBorders | kFaces, "", OpBridge, kWrites},
+     kBorders | kFaces, R"("segments":{"type":"integer","minimum":1,"maximum":64},"twist":{"type":"integer"},"taper":{"type":"number"})", OpBridge, kWrites},
     {"mesh_insert_vertex", "Insert a vertex on the edge nearest a point: where the point is, or at t from the "
                            "edge's first end.",
      MeshLevel::Edge, kEdges, R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"t":{"type":"number","minimum":0,"maximum":1})", OpInsertVertex,

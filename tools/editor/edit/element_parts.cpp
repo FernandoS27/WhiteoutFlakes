@@ -3,6 +3,7 @@
 
 #include "edit/element_edits.h"
 #include "edit/element_edits_shared.h"
+#include "edit/construction_preview.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
@@ -338,15 +339,8 @@ ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level) {
     return Press(session, std::move(gesture));
 }
 
-ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
-    if (level != MeshLevel::Border && level != MeshLevel::Polygon)
-        return {.model = wem::geom::ModelRefusal::EmptySelection};
-    EditSession& session = scope.session;
-    session.Settle();
-    ToolRefusal refusal;
-    const u32 mesh = OneMesh(scope, level, refusal);
-    if (refusal.Refused())
-        return refusal;
+ToolRefusal BridgeEnds(const ElementScope& scope, MeshLevel level, u32 mesh, u32& first, u32& second) {
+    auto& session = scope.session;
     const PreparedMesh* view = scope.views.Of(mesh);
     if (!view)
         return {.viewer = ViewerRefusal::MeshChanged};
@@ -355,8 +349,6 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
     // What the two ends are: at the Polygon level the two selected faces
     // themselves (§3.16), at the Border level one edge of each of the two loops,
     // which is all `PlanBridge` wants of them.
-    u32 first = wem::geom::kInvalidId;
-    u32 second = wem::geom::kInvalidId;
     if (level == MeshLevel::Polygon) {
         if (set.faces.size() != 2)
             return {.viewer = ViewerRefusal::NeedsTwoPolygons};
@@ -379,16 +371,39 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level) {
         first = loops[0];
         second = loops[1];
     }
+    return {};
+}
+
+wem::geom::ModelPlan BridgePlan(wem::Mesh& document, MeshLevel level, u32 first, u32 second,
+                                const ConstructionSettings& settings) {
+    const skinning::PointTable points = skinning::BuildPointTable(document);
+    wem::geom::ModelPlan plan =
+        level == MeshLevel::Polygon
+            ? geom::PlanBridgeFaces(document, points, geom::FaceId(first), geom::FaceId(second), {1, settings.twist})
+            : geom::PlanBridge(document, points, geom::EdgeId(first), geom::EdgeId(second), {1, settings.twist});
+    if (!plan.refused() && settings.segments > 1)
+        SegmentBridge(document, plan, settings);
+    return plan;
+}
+
+ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level, const ConstructionSettings& settings) {
+    if (level != MeshLevel::Border && level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    EditSession& session = scope.session;
+    session.Settle();
+    ToolRefusal refusal;
+    const u32 mesh = OneMesh(scope, level, refusal);
+    if (refusal.Refused())
+        return refusal;
+    u32 first = 0, second = 0;
+    if (auto ends = BridgeEnds(scope, level, mesh, first, second); ends.Refused())
+        return ends;
     std::vector<MeshGeometryEdit::Change> written;
     const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
     if (captured.Refused())
         return captured;
     wem::Mesh& document = ModelOf(session).meshes[mesh];
-    const skinning::PointTable points = skinning::BuildPointTable(document);
-    wem::geom::ModelPlan plan =
-        level == MeshLevel::Polygon
-            ? geom::PlanBridgeFaces(document, points, geom::FaceId(first), geom::FaceId(second))
-            : geom::PlanBridge(document, points, geom::EdgeId(first), geom::EdgeId(second));
+    auto plan = BridgePlan(document, level, first, second, settings);
     if (plan.refused()) {
         Restore(session, written);
         return {.model = plan.refusal};

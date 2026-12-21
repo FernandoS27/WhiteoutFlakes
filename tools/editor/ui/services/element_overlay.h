@@ -166,6 +166,7 @@ public:
     void Path(bool partialLoop);
     void ShapeChain(edit::ChainTool tool);
     void ApplyShape(edit::ShapeAction action);
+    int SelectIssues(edit::MeshLevel level, std::vector<u32> edit::MeshIssues::* field);
     void PickPivot();
     void ArmSwiftLoop();
     bool SwiftArmed() const { return swift_ && LoopCutArmed(); }
@@ -260,7 +261,7 @@ public:
         shotDissolve_ = tool;
     }
     /// The shot's Polygon-level bridge: two polygons a way apart selected and
-    /// bridged, so the band between their rims is on screen (§3.16).
+    /// bridged at once, so the band between their rims is on screen (§3.16).
     void BridgeFacesForShot() {
         shotBridge_ = true;
     }
@@ -617,6 +618,14 @@ private:
     /// The shape as measured so far, written where the box, the caddy's Size
     /// row and `ApplyArmed` already read it: they cannot then disagree.
     void WritePrimitive(edit::EditSession& session);
+    /// A construction tool's value step (Bridge, Bevel, Array, Grid Fill,
+    /// Stitch): a drag or the wheel sets the number its caddy shows, the
+    /// preview follows, and Apply builds it.
+    void RunMeasureStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// Its caddy and preview go up as its first value step opens.
+    void OpenMeasureStep(edit::EditSession& session);
+    /// What Array turns and scales about: the selection's centre, or the origin.
+    Vector3f ConstructionPivot(edit::EditSession& session);
     /// Whether the selection can answer a tool's first step. At the Mesh level
     /// the offered meshes always can, which is what a whole-mesh press runs on.
     bool HaveTarget(const edit::EditSession& session) const;
@@ -932,6 +941,17 @@ private:
     PrimitiveWire primitiveWire_;
     /// The size the open step is setting, read out above the pointer.
     std::string primitiveReadout_;
+    /// A construction tool's value step: its own press (not the click that
+    /// answered the pick before it), what it set at the press, where Array's
+    /// drag met the view, and the number read out.
+    bool measurePress_ = false;
+    f32 measureAtPress_ = 0.0f;
+    Vector3f offsetAtPress_{0, 0, 0};
+    Vector3f measureOrigin_{0, 0, 0};
+    Vector3f measureFrom_{0, 0, 0};
+    std::string measureReadout_;
+    /// The construction preview's last plan, so its refusal is shown once.
+    u32 wirePlanned_ = 0;
     /// A shape made at an element level, waiting for its view to select it.
     struct MadeSelection {
         u64 session = 0; ///< None waiting.

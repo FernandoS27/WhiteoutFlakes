@@ -58,13 +58,22 @@ enum class ToolId : u8 {
     /// Union, Intersect or Subtract of the selected meshes with operands
     /// (EDIT_MODE_BOOLEAN_DESIGN.md).
     Boolean,
+    /// Two border loops or two polygons joined by a band, ring by ring.
+    Bridge,
+    /// The polygons inset, then raised (3ds Max's Bevel).
+    Bevel,
+    /// Copies of the polygons, each a step on from the last.
+    Array,
+    /// A closed border filled with a grid of quads (Blender's Grid Fill).
+    GridFill,
+    /// Two open or two closed border chains welded pairwise.
+    Stitch,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
     TargetWeld,
     Turn,
     EditTriangulation,
     InsertVertex,
-    Bridge,
     Cap,
     Flip,
     Delete,
@@ -131,6 +140,19 @@ enum class ToolParam : u8 {
     BooleanFaces,
     BooleanCloseCut,
     BooleanKeepOperands,
+    BridgeSegments,
+    BridgeTwist,
+    BridgeTaper,
+    BevelHeight,
+    BevelOutline,
+    ArrayCount,
+    ArrayOffset, ///< Three numbers: one copy's step from the last.
+    ArrayRotation,
+    ArrayScale,
+    ArrayPivot,
+    GridSpan,
+    GridOffset,
+    StitchMeet,
     Count,
 };
 

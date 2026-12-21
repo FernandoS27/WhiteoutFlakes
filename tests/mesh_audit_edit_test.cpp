@@ -15,6 +15,7 @@
 
 #include "edit/commands/command_registry.h"
 #include "edit/edit_session.h"
+#include "edit/construction_preview.h"
 #include "edit/element_edits.h"
 #include "edit/element_refresh.h"
 #include "edit/element_selection.h"
@@ -629,9 +630,11 @@ TEST_CASE("audit X1 (Connect V): two points on no common face in one mesh leave 
     CheckOneStep(bench, before);
 }
 
-TEST_CASE("audit X1 (Chamfer): a border edge in one mesh leaves the other mesh's chamfer standing",
+TEST_CASE("audit X1 (Chamfer): an unsupported triangle border leaves the other mesh's chamfer standing",
           "[mesh-audit-edit]") {
-    Bench bench(MakeDoc({Grid(3, 3), Grid(3, 3, {10, 0, 0})}));
+    // Quad borders now support one-sided chamfer. Keep testing the refused-mesh path.
+    Shape triangle = {{{10, 0, 0}, {11, 0, 0}, {10, 1, 0}}, {{0, 1, 2}}};
+    Bench bench(MakeDoc({Grid(3, 3), triangle}));
     bench.PickEdges(0, MeshLevel::Edge, {{{1, 1, 0}, {2, 1, 0}}});
     bench.PickEdges(1, MeshLevel::Edge, {{{10, 0, 0}, {11, 0, 0}}}); // BorderEdgeChamfer
     ControlOnA(bench, false, [&] { if (!edit::BeginChamfer(bench.Scope(), MeshLevel::Edge).Refused()) edit::SetLiveAmount(bench.session, 0.2f); });
@@ -1129,6 +1132,111 @@ TEST_CASE("audit AMT-1: a refused re-plan keeps the open preview and its amount"
 // ============================================================================
 // Bridge's edit half (BRG-1, BRG-2), Divide (DIV-1), Weld (WLD-2, WLD-6, WLD-7)
 // ============================================================================
+
+TEST_CASE("Construction tools preserve the source on undo", "[construction]") {
+    using edit::Construction;
+    edit::ConstructionSettings settings;
+    SECTION("Grid Fill creates a two by two quad patch") {
+        Bench bench(MakeDoc({Grid(4, 4, {0, 0, 0}, {{1, 1}, {1, 2}, {2, 1}, {2, 2}})}));
+        const auto before = bench.Mesh(0);
+        bench.PickEdges(0, MeshLevel::Border, {{{1, 1, 0}, {2, 1, 0}}});
+        REQUIRE_FALSE(edit::RunConstruction(bench.Scope(), MeshLevel::Border, Construction::Grid, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 16);
+        for (auto n : bench.Mesh(0).faceSet().faceValence)
+            CHECK(n == 4);
+        CHECK(edit::InspectMesh(bench.Mesh(0)).borders.size() == 16);
+        REQUIRE(bench.session.Undo());
+        CHECK(wem::SameReflected(before, bench.Mesh(0)));
+    }
+    SECTION("Two independent cards") {
+        Shape cards = {{{0,0,0},{1,0,0},{1,1,0},{0,1,0},{2,0,0},{3,0,0},{3,1,0},{2,1,0}},
+                       {{0,1,2,3},{4,5,6,7}}};
+        Bench bench(MakeDoc({cards}));
+        const auto before = bench.Mesh(0);
+        bench.PickEdges(0, MeshLevel::Edge, {{{1,0,0},{1,1,0}}, {{2,0,0},{2,1,0}}});
+        REQUIRE_FALSE(edit::RunConstruction(bench.Scope(), MeshLevel::Edge, Construction::Stitch, settings).Refused());
+        CHECK(bench.Mesh(0).vertexCount() == 6);
+        CHECK(edit::InspectMesh(bench.Mesh(0)).borders.size() == 6);
+        REQUIRE(bench.session.Undo());
+        CHECK(wem::SameReflected(before, bench.Mesh(0)));
+        // Met at the first chain, the second comes all the way over to it.
+        bench.Refresh();
+        bench.PickEdges(0, MeshLevel::Edge, {{{1,0,0},{1,1,0}}, {{2,0,0},{2,1,0}}});
+        settings.meet = 0.0f;
+        REQUIRE_FALSE(edit::RunConstruction(bench.Scope(), MeshLevel::Edge, Construction::Stitch, settings).Refused());
+        bench.Refresh();
+        CHECK_FALSE(bench.MembersAt(0, {1,0,0}).empty());
+        CHECK(bench.MembersAt(0, {2,0,0}).empty());
+    }
+    SECTION("Bridge with intermediate rings") {
+        Shape cards = {{{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,3},{1,0,3},{1,1,3},{0,1,3}},
+                       {{3,2,1,0},{4,5,6,7}}};
+        Bench bench(MakeDoc({cards}));
+        bench.PickEdges(0, MeshLevel::Border, {{{0,0,0},{1,0,0}}, {{0,0,3},{1,0,3}}});
+        settings.segments = 3;
+        settings.taper = 0.2f;
+        bench.session.SetLevel(MeshLevel::Border);
+        edit::ConstructionWire wire;
+        wire.Update(bench.Scope(), edit::ConstructionPreview::Bridge, settings);
+        CHECK_FALSE(wire.lines.empty());
+        CHECK_FALSE(wire.refusal.Refused());
+        CHECK(bench.Mesh(0).faceCount() == 2);
+        wire.Update(bench.Scope(), edit::ConstructionPreview::None, settings);
+        CHECK(wire.lines.empty());
+        REQUIRE_FALSE(edit::RunBridge(bench.Scope(), MeshLevel::Border, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 14);
+        CHECK(bench.Mesh(0).vertexCount() == 16);
+        CHECK(edit::InspectMesh(bench.Mesh(0)).borders.empty());
+        REQUIRE(bench.session.Undo());
+    }
+    SECTION("Extrude maps wall UVs without flattening them") {
+        Bench bench(MakeDoc({Grid(1, 1)}));
+        bench.Pick(0, MeshLevel::Polygon, {0});
+        bench.session.ElementToolState().mapWalls = true;
+        REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, geom::ExtrudeType::Group).Refused());
+        edit::SetLiveAmount(bench.session, 2.f);
+        REQUIRE(bench.session.ApplyLive());
+        const auto& mesh = bench.Mesh(0);
+        auto uv = mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+        REQUIRE_FALSE(uv.empty());
+        const auto& t = mesh.topology();
+        REQUIRE(t.faceCount() == 5);
+        for (u32 f = 1; f < 5; ++f) {
+            float area = 0;
+            for (auto h : t.fh(geom::FaceId(f))) {
+                auto a = uv[h.index()], b = uv[t.next(h).index()];
+                area += a.x * b.y - a.y * b.x;
+            }
+            CHECK(std::abs(area) > 0.01f);
+        }
+        REQUIRE(bench.session.Undo());
+    }
+    SECTION("A lone chain refuses without writing") {
+        Bench bench(MakeDoc({Grid(2, 1)}));
+        auto before = bench.Mesh(0);
+        bench.PickEdges(0, MeshLevel::Edge, {{{0,0,0},{1,0,0}}});
+        CHECK(edit::RunConstruction(bench.Scope(), MeshLevel::Edge, Construction::Stitch, settings).Refused());
+        CHECK(wem::SameReflected(before, bench.Mesh(0)));
+    }
+    SECTION("Array and bevel") {
+        Bench bench(MakeDoc({Grid(1, 1)}));
+        bench.Pick(0, MeshLevel::Polygon, {0});
+        settings.count = 4;
+        settings.offset = {2,0,0};
+        REQUIRE_FALSE(edit::RunConstruction(bench.Scope(), MeshLevel::Polygon, Construction::Array, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 4);
+        CHECK(bench.Mesh(0).vertexCount() == 16);
+        REQUIRE(bench.session.Undo());
+        bench.Refresh();
+        bench.Pick(0, MeshLevel::Polygon, {0});
+        settings.autoUV = true;
+        REQUIRE_FALSE(edit::RunConstruction(bench.Scope(), MeshLevel::Polygon, Construction::Bevel, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 5);
+        bench.Refresh();
+        CHECK_FALSE(bench.MembersAt(0, {0.1f,0.1f,1}).empty());
+        REQUIRE(bench.session.Undo());
+    }
+}
 
 TEST_CASE("audit BRG-1 (edit half): Bridge with one loop says it needs two, not 'select something'",
           "[mesh-audit-edit]") {

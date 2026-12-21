@@ -45,7 +45,8 @@ constexpr ToolId kWithFields[] = {
     ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment,       ToolId::ToQuads,    ToolId::Weld,
     ToolId::Remove,  ToolId::Divide,        ToolId::Slice,      ToolId::Symmetrize,
     ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
-    ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean,
+    ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean, ToolId::Bridge,
+    ToolId::Bevel, ToolId::Array, ToolId::GridFill, ToolId::Stitch,
 };
 
 bool HasFieldsSomewhere(ToolId tool, const edit::ElementTools& state) {

@@ -234,6 +234,30 @@ struct ElementTools {
     u32 booleanFaces = 0;
     bool booleanCloseCut = true;
     bool booleanKeepOperands = false;
+    /// Bridge: the rings across the band, the turn of its pairing in corners
+    /// and how far the middle rings pull in (negative) or bulge out.
+    u32 bridgeSegments = 1;
+    i32 bridgeTwist = 0;
+    f32 bridgeTaper = 0.0f;
+    /// Bevel: how far the polygons rise, then how far they are inset.
+    f32 bevelHeight = 0.0f;
+    f32 bevelOutline = 0.0f;
+    /// Array: the copies, the original among them; each one's step from the
+    /// last; its turn about Z in degrees and its scale, about the selection's
+    /// centre (0) or the model's origin (1).
+    u32 arrayCount = 3;
+    Vector3f arrayOffset{10.0f, 0.0f, 0.0f};
+    f32 arrayRotation = 0.0f;
+    f32 arrayScale = 1.0f;
+    u32 arrayPivot = 0;
+    /// Grid Fill: the grid's width in edges, and which border corner it
+    /// starts at. The width is the border's balanced one when the tool starts.
+    u32 gridSpan = 0;
+    i32 gridOffset = 0;
+    /// Stitch: where the two chains meet, 0 at the first and 1 at the second.
+    f32 stitchMeet = 0.5f;
+    /// UV0 tiles on the walls Extrude, Bevel and a Shift-drag build.
+    bool mapWalls = false;
 };
 
 /// Runs @p command on @p selection at @p level over @p view (with its

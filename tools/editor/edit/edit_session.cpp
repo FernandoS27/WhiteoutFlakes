@@ -10,6 +10,7 @@
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
+#include "edit/element_edits.h"
 #include "edit/handle_table.h"
 #include "edit/key_reduce_tool.h"
 #include "edit/list_click.h"
@@ -461,6 +462,9 @@ bool EditSession::ApplyLive() {
             if (!gesture.finished) {
                 const bool hard = gesture.tool == LiveTool::Chamfer && gesture.level == MeshLevel::Edge &&
                                   ElementToolState().chamferHard;
+                const auto& change = gesture.captured[i];
+                if (gesture.mapWalls && change.before)
+                    MapWalls(target, gesture.plans[i], (change.prepared ? change.prepared : change.before)->faceCount());
                 geom::FinishTool(target, gesture.plans[i], hard ? 0.f : gesture.creaseAngle);
                 refused = refused || gesture.plans[i].refused();
             }

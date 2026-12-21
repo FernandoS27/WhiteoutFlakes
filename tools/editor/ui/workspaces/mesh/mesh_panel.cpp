@@ -994,6 +994,31 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 if (ImGui::Button(T("edit.mesh.dissolve_loop"), ImVec2(half, 0)))
                     elements_.ShapeChain(edit::ChainTool::Dissolve);
             }
+            // What is wrong with the mesh, selected at the level it is wrong at.
+            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.build.inspect"))) {
+                using Level = edit::MeshLevel;
+                struct Result {
+                    int count = -1;
+                };
+                auto& result = session.State<Result>();
+                ImGui::PushID("Inspect");
+                ImGui::TextUnformatted(T("edit.list.select"));
+                auto issue = [&](const char* key, Level at, auto field) {
+                    if (ImGui::Button(T(key), ImVec2(-1, 0)))
+                        result.count = elements_.SelectIssues(at, field);
+                };
+                issue("edit.mesh.level.border", Level::Edge, &edit::MeshIssues::borders);
+                issue("edit.mesh.build.loose", Level::Vertex, &edit::MeshIssues::loose);
+                issue("edit.mesh.build.flat", Level::Polygon, &edit::MeshIssues::degenerate);
+                issue("edit.mesh.build.duplicate", Level::Polygon, &edit::MeshIssues::duplicates);
+                issue("edit.mesh.build.nonmanifold", Level::Edge, &edit::MeshIssues::nonManifold);
+                if (result.count >= 0)
+                    ImGui::TextUnformatted(i18n::Formatted("app.label_value", T("viewport.weights.count"),
+                                                           std::to_string(result.count))
+                                               .c_str());
+                ImGui::PopID();
+                ImGui::TreePop();
+            }
             if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.shape.title"))) {
                 auto& shape = session.State<edit::ShapeSettings>();
                 ImGui::PushID("Shape");
@@ -1120,6 +1145,11 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         Tip("edit.mesh.transform.recompute_normals.tip");
         ImGui::SliderFloat(T("edit.mesh.tool.crease_angle"), &tools.creaseAngle, 0.0f, 180.0f, "%.0f");
         Tip("edit.mesh.tool.crease_angle.tip");
+        // The walls Extrude and Bevel stand up, given UVs of their own.
+        if (session.Level() != edit::MeshLevel::Mesh && session.Level() != edit::MeshLevel::Vertex) {
+            ImGui::Checkbox(T("edit.mesh.tool.map_walls"), &tools.mapWalls);
+            Tip("edit.mesh.tool.map_walls.tip");
+        }
     }
     // Statistics at every level (§5.5): the meshes selected at it, else every
     // offered one.

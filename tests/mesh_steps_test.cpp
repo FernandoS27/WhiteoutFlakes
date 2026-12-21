@@ -383,6 +383,35 @@ TEST_CASE("Two picks name what each pick is for") {
     CHECK(tri.second == edit::wem::kInvalidIndex);
 }
 
+TEST_CASE("The construction tools pick, then set what they build") {
+    // Bridge's two loops, then its segments; Stitch's two chains, then where
+    // they meet; Bevel's height, then its inset; Array's spacing, then its count.
+    CHECK(Shape(ToolId::Bridge, MeshLevel::Border) ==
+          std::vector{MeshStep::Target, MeshStep::Second, MeshStep::Segments});
+    CHECK(Shape(ToolId::Stitch, MeshLevel::Edge) == std::vector{MeshStep::Target, MeshStep::Second, MeshStep::Slide});
+    CHECK(Shape(ToolId::GridFill, MeshLevel::Border) == std::vector{MeshStep::Target, MeshStep::Segments});
+    CHECK(Shape(ToolId::Bevel, MeshLevel::Polygon) == std::vector{MeshStep::Target, MeshStep::Amount, MeshStep::Outline});
+    CHECK(Shape(ToolId::Array, MeshLevel::Polygon) == std::vector{MeshStep::Target, MeshStep::Offset, MeshStep::Segments});
+    // Each value step says what it sets.
+    MeshDraft bevel = Armed(ToolId::Bevel, MeshLevel::Polygon);
+    edit::Advance(bevel);
+    CHECK(std::string_view(edit::StepKey(bevel)) == "edit.mesh.step.bevel.height");
+    edit::Advance(bevel);
+    CHECK(std::string_view(edit::StepKey(bevel)) == "edit.mesh.step.bevel.inset");
+    MeshDraft stitch = Armed(ToolId::Stitch, MeshLevel::Border);
+    CHECK(std::string_view(edit::StepKey(stitch)) == "edit.mesh.step.stitch.from");
+    edit::Advance(stitch);
+    CHECK(std::string_view(edit::StepKey(stitch)) == "edit.mesh.step.stitch.to");
+    edit::Advance(stitch);
+    CHECK(std::string_view(edit::StepKey(stitch)) == "edit.mesh.step.stitch.meet");
+    // A count is the wheel's.
+    MeshDraft array = Armed(ToolId::Array, MeshLevel::Polygon);
+    edit::Advance(array);
+    CHECK_FALSE(edit::WantsWheel(array));
+    edit::Advance(array);
+    CHECK(edit::WantsWheel(array));
+}
+
 TEST_CASE("Hinge asks for its edge after the selection and before the angle") {
     // §3.8: the polygons, the edge they swing on, the angle -- the one amount
     // tool with a pick of its own in the middle. The edge is picked at the

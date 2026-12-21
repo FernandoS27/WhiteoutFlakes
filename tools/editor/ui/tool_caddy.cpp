@@ -59,6 +59,8 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.booleanOp, 2);
     case edit::ToolParam::BooleanFaces:
         return std::min<u32>(tools.booleanFaces, 2);
+    case edit::ToolParam::ArrayPivot:
+        return std::min<u32>(tools.arrayPivot, 1);
     default:
         return 0;
     }
@@ -108,6 +110,9 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
     case edit::ToolParam::BooleanFaces:
         tools.booleanFaces = value;
         break;
+    case edit::ToolParam::ArrayPivot:
+        tools.arrayPivot = value;
+        break;
     default:
         break;
     }
@@ -134,6 +139,16 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.primitiveSegments);
     case edit::ToolParam::ChamferSegments:
         return static_cast<i32>(tools.chamferSegments);
+    case edit::ToolParam::BridgeSegments:
+        return static_cast<i32>(tools.bridgeSegments);
+    case edit::ToolParam::BridgeTwist:
+        return tools.bridgeTwist;
+    case edit::ToolParam::ArrayCount:
+        return static_cast<i32>(tools.arrayCount);
+    case edit::ToolParam::GridSpan:
+        return static_cast<i32>(tools.gridSpan);
+    case edit::ToolParam::GridOffset:
+        return tools.gridOffset;
     default:
         return 0;
     }
@@ -155,6 +170,21 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::ChamferSegments:
         tools.chamferSegments = static_cast<u32>(std::clamp(value, 1, 8));
+        break;
+    case edit::ToolParam::BridgeSegments:
+        tools.bridgeSegments = static_cast<u32>(std::clamp(value, 1, 64));
+        break;
+    case edit::ToolParam::BridgeTwist:
+        tools.bridgeTwist = value;
+        break;
+    case edit::ToolParam::ArrayCount:
+        tools.arrayCount = static_cast<u32>(std::clamp(value, 2, 128));
+        break;
+    case edit::ToolParam::GridSpan:
+        tools.gridSpan = static_cast<u32>(std::max(1, value));
+        break;
+    case edit::ToolParam::GridOffset:
+        tools.gridOffset = value;
         break;
     default:
         break;
@@ -242,6 +272,18 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.dissolveAngle;
     case edit::ToolParam::PlanarStrength:
         return tools.planarStrength;
+    case edit::ToolParam::BridgeTaper:
+        return tools.bridgeTaper;
+    case edit::ToolParam::BevelHeight:
+        return tools.bevelHeight;
+    case edit::ToolParam::BevelOutline:
+        return tools.bevelOutline;
+    case edit::ToolParam::ArrayRotation:
+        return tools.arrayRotation;
+    case edit::ToolParam::ArrayScale:
+        return tools.arrayScale;
+    case edit::ToolParam::StitchMeet:
+        return tools.stitchMeet;
     default:
         return 0.0f;
     }
@@ -251,6 +293,8 @@ Vector3f ReadFloat3(edit::ToolParam param, const edit::ElementTools& tools) {
     switch (param) {
     case edit::ToolParam::PrimitiveSize:
         return tools.primitiveSize;
+    case edit::ToolParam::ArrayOffset:
+        return tools.arrayOffset;
     default:
         return {};
     }
@@ -261,6 +305,9 @@ void WriteFloat3(edit::ToolParam param, edit::ElementTools& tools, const Vector3
     switch (param) {
     case edit::ToolParam::PrimitiveSize:
         tools.primitiveSize = held;
+        break;
+    case edit::ToolParam::ArrayOffset:
+        tools.arrayOffset = held;
         break;
     default:
         break;
@@ -283,6 +330,24 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::PlanarStrength:
         tools.planarStrength = std::clamp(value, 1.0f, 100.0f);
+        break;
+    case edit::ToolParam::BridgeTaper:
+        tools.bridgeTaper = std::clamp(value, -0.95f, 2.0f);
+        break;
+    case edit::ToolParam::BevelHeight:
+        tools.bevelHeight = value;
+        break;
+    case edit::ToolParam::BevelOutline:
+        tools.bevelOutline = std::max(value, 0.0f);
+        break;
+    case edit::ToolParam::ArrayRotation:
+        tools.arrayRotation = std::clamp(value, -360.0f, 360.0f);
+        break;
+    case edit::ToolParam::ArrayScale:
+        tools.arrayScale = std::clamp(value, 0.01f, 10.0f);
+        break;
+    case edit::ToolParam::StitchMeet:
+        tools.stitchMeet = std::clamp(value, 0.0f, 1.0f);
         break;
     default:
         break;

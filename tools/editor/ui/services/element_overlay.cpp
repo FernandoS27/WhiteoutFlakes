@@ -5,6 +5,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "edit/construction_preview.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
@@ -48,6 +49,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <unordered_map>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -199,6 +201,30 @@ bool IsPickStep(edit::MeshStep step) {
 bool PlaneTool(edit::ToolId tool) {
     return tool == edit::ToolId::Slice || tool == edit::ToolId::Symmetrize ||
            tool == edit::ToolId::MakePlanar;
+}
+
+/// Built from what is picked, then set by hand: armed from their first value
+/// step, as Create is, so the caddy and the preview are up while it is set.
+bool Constructs(edit::ToolId tool) {
+    return tool == edit::ToolId::Bridge || tool == edit::ToolId::Bevel || tool == edit::ToolId::Array ||
+           tool == edit::ToolId::GridFill || tool == edit::ToolId::Stitch;
+}
+
+edit::ConstructionPreview PreviewOf(edit::ToolId tool) {
+    switch (tool) {
+    case edit::ToolId::Bridge:
+        return edit::ConstructionPreview::Bridge;
+    case edit::ToolId::GridFill:
+        return edit::ConstructionPreview::Grid;
+    case edit::ToolId::Bevel:
+        return edit::ConstructionPreview::Bevel;
+    case edit::ToolId::Array:
+        return edit::ConstructionPreview::Array;
+    case edit::ToolId::Stitch:
+        return edit::ConstructionPreview::Stitch;
+    default:
+        return edit::ConstructionPreview::None;
+    }
 }
 
 /// @p normal as a whole frame: `DrawPlane` and the gizmo want the normal in
@@ -497,6 +523,7 @@ void ElementOverlay::Build() {
             break;
         }
         Bridge();
+        ApplyArmedTool(); // at the segments it opens on
     }
     if (!shotLoop_ && shotArmCreate_ >= 0) {
         const edit::PrimitiveKind kind = static_cast<edit::PrimitiveKind>(shotArmCreate_);
@@ -619,6 +646,28 @@ void ElementOverlay::Build() {
     // the preview does: a claim that outlived its tool would be a camera that
     // never zoomed again.
     wantsScroll_ = false;
+    // What an armed construction tool will build, planned on a copy as its
+    // numbers change; a plan it cannot make says why in its caddy.
+    const edit::ConstructionPreview building = PreviewOf(armed_);
+    auto& wire = session->State<edit::ConstructionWire>();
+    wire.Update(Scope(*session), building,
+                building == edit::ConstructionPreview::None
+                    ? edit::ConstructionSettings{}
+                    : edit::ConstructionOf(session->ElementToolState(), ConstructionPivot(*session)));
+    if (wire.planned != wirePlanned_) {
+        wirePlanned_ = wire.planned;
+        if (building != edit::ConstructionPreview::None)
+            Show(wire.refusal);
+    }
+    if (!wire.lines.empty()) {
+        const auto render = edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
+        for (usize i = 0; i + 1 < wire.lines.size(); i += 2) {
+            ImVec2 a, b;
+            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(wire.lines[i], render), &a) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(wire.lines[i + 1], render), &b))
+                dl->AddLine(a, b, ImGui::GetColorU32(ImGuiCol_PlotLinesHovered), 1.5f * ImGuiDpiScale());
+        }
+    }
     // The dissolve preview asked for on the LAST frame: the panel and the caddy
     // both build after this, so an ask made there is shown here one frame on,
     // which is a frame nobody can see (UX §7.5).
@@ -1451,6 +1500,39 @@ void ElementOverlay::Run(edit::ElementCommand command) {
                                 session->ElementToolState().linkStops,
                                 session->ElementToolState().creaseAngle * 0.0174532925f);
     }
+}
+
+int ElementOverlay::SelectIssues(edit::MeshLevel level, std::vector<u32> edit::MeshIssues::* field) {
+    auto* session = ctx_.app.Edit().Session();
+    if (!session || session->HasLive())
+        return -1;
+    PutDownTool();
+    auto scope = Scope(*session);
+    const auto& model = session->Document().models[session->ModelIndex()];
+    int count = 0;
+    auto picks = session->ElementPicks();
+    for (auto& mesh : picks.meshes)
+        mesh.At(level).Clear();
+    for (u32 m = 0; m < scope.offered.size(); ++m) {
+        auto* view = scope.views.Of(m);
+        if (!scope.offered[m] || !view)
+            continue;
+        auto issues = edit::InspectMesh(view->View(model, m));
+        auto& ids = issues.*field;
+        if (ids.empty())
+            continue;
+        std::sort(ids.begin(), ids.end());
+        picks.Of(m).At(level).SetAll(ids);
+        picks.primaryMesh = m;
+        picks.primaryElement = ids.back();
+        count += static_cast<int>(ids.size());
+    }
+    if (count)
+        session->SetSelectionAsStep([&] {
+            session->SetLevel(level);
+            session->ElementPicksToChange() = std::move(picks);
+        });
+    return count;
 }
 
 void ElementOverlay::ApplyShape(edit::ShapeAction action) {
@@ -2879,10 +2961,43 @@ tools::GizmoFrame RenderFrame(const edit::SelectionFrame& plane, const Matrix44f
 } // namespace
 
 u32 ElementOverlay::TargetsHeld(edit::EditSession& session, edit::MeshLevel level) {
-    // Border loops at the Border level, else elements: what a second pick adds.
-    if (level != edit::MeshLevel::Border)
+    // Border loops at the Border level, runs of touching edges at the Edge
+    // level (what Stitch pairs), else elements: what a second pick adds.
+    if (level != edit::MeshLevel::Border && level != edit::MeshLevel::Edge)
         return static_cast<u32>(session.ElementPicks().CountAt(level).first);
     const wem::Model& model = session.Document().models[session.ModelIndex()];
+    if (level == edit::MeshLevel::Edge) {
+        u32 runs = 0;
+        for (u32 m = 0; m < offered_.size(); ++m) {
+            const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+            const edit::PreparedMesh* view = offered_[m] && picks ? Views(session).Of(m) : nullptr;
+            if (!view)
+                continue;
+            const wem::Mesh& seen = view->View(model, m);
+            if (!seen.hasConnectivity())
+                continue;
+            const wem::geom::Topology& topology = seen.topology();
+            std::unordered_map<u32, u32> parent;
+            const auto root = [&](u32 p) {
+                parent.try_emplace(p, p);
+                while (parent[p] != p)
+                    p = parent[p] = parent[parent[p]];
+                return p;
+            };
+            for (const u32 e : picks->edges.Items()) {
+                if (e >= topology.edgeCount())
+                    continue;
+                const wem::geom::HalfedgeId h = topology.halfedge(wem::geom::EdgeId(e), 0);
+                const u32 a = root(view->points.pointOfVertex(topology.from(h).value()));
+                const u32 b = root(view->points.pointOfVertex(topology.to(h).value()));
+                if (a != b)
+                    parent[a] = b;
+            }
+            for (const auto& [p, up] : parent)
+                runs += p == up ? 1u : 0u;
+        }
+        return runs;
+    }
     u32 loops = 0;
     for (u32 m = 0; m < offered_.size(); ++m) {
         const edit::ElementSelection* picks = session.ElementPicks().Find(m);
@@ -3066,6 +3181,8 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // eye already is.
     if (shape)
         ui::DrawPointerReadout(fg, primitiveReadout_.c_str());
+    else if (Constructs(draft_.tool) && !IsPickStep(edit::StepAt(draft_)) && !measureReadout_.empty())
+        ui::DrawPointerReadout(fg, measureReadout_.c_str());
 }
 
 // None of them asks a question: each either opens a preview Esc cancels or
@@ -3213,7 +3330,11 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
         Duplicate();
         break;
     case edit::ToolId::Bridge:
-        Bridge();
+    case edit::ToolId::Bevel:
+    case edit::ToolId::Array:
+    case edit::ToolId::GridFill:
+    case edit::ToolId::Stitch:
+        StartTool(tool);
         break;
     case edit::ToolId::Primitive:
         Primitive(armedKind_);
@@ -3263,6 +3384,8 @@ void ElementOverlay::StopSteps() {
     draft_ = {};
     hovered_ = {};
     primitiveDrag_ = false;
+    measurePress_ = false;
+    measureReadout_.clear();
 }
 
 ElementOverlay::ToolPlace ElementOverlay::PlaceNow(const edit::EditSession* session) const {
@@ -3321,6 +3444,13 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         Show({.viewer = edit::ViewerRefusal::Posed});
         return;
     }
+    // A construction tool pressed again while its numbers are up builds, as
+    // any armed tool does.
+    if (Constructs(tool) && armed_ == tool) {
+        ApplyArmed();
+        StopSteps();
+        return;
+    }
     // Create is placed in the viewport too, and stepped out there (UX §7.6) --
     // at every level, the Mesh level included. It is the one tool of this
     // overlay that runs up there, because a shape is made rather than changed
@@ -3368,6 +3498,13 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
     if (!edit::Done(draft_) && edit::StepAt(draft_) == edit::MeshStep::Second &&
         TargetsHeld(*session, level) >= 2)
         edit::Advance(draft_);
+    // The steps run the whole tool, picks and values both; Apply builds.
+    if (Constructs(tool)) {
+        stepping_ = true;
+        if (!edit::Done(draft_) && !IsPickStep(edit::StepAt(draft_)))
+            OpenMeasureStep(*session);
+        return;
+    }
     // With nothing selected the tool asks for what it works on rather than
     // refusing with "Select something first" (UX §1.2).
     if (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_))) {
@@ -3444,10 +3581,6 @@ void ElementOverlay::RunFinishedTool(edit::EditSession& session, edit::ToolId to
     switch (tool) {
     case edit::ToolId::Detach:
         ArmTool(tool);
-        break;
-    case edit::ToolId::Bridge:
-        refusal_ = nullptr;
-        Show(edit::RunBridge(Scope(session), session.Level()));
         break;
     case edit::ToolId::ControlGizmo:
         BeginControlGizmo(session);
@@ -3591,8 +3724,8 @@ void ElementOverlay::FinishDraft(edit::EditSession& session) {
         return;
     }
     // Create's steps wrote the place and the size that `ApplyArmed` builds
-    // from, so finishing them is Apply.
-    if (PlaneTool(draft_.tool) || draft_.tool == edit::ToolId::Primitive) {
+    // from, so finishing them is Apply; a construction tool's the same.
+    if (PlaneTool(draft_.tool) || draft_.tool == edit::ToolId::Primitive || Constructs(draft_.tool)) {
         ApplyArmed();
         StopSteps();
         Disarm();
@@ -3609,6 +3742,11 @@ void ElementOverlay::FinishDraft(edit::EditSession& session) {
 void ElementOverlay::CloseStep(edit::EditSession& session) {
     if (edit::Advance(draft_)) {
         FinishDraft(session);
+        return;
+    }
+    if (Constructs(draft_.tool)) {
+        if (!IsPickStep(edit::StepAt(draft_)))
+            OpenMeasureStep(session);
         return;
     }
     switch (edit::StepAt(draft_)) {
@@ -3648,12 +3786,26 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
         if (edit::Back(draft_) == edit::MeshBack::Tool) {
             StopSteps();
             Disarm();
+        } else if (Constructs(draft_.tool)) {
+            // A second pick the selection answered by itself is picked again
+            // from the first, or a click would only add a third. Back on a
+            // pick, the caddy and the preview of what it built go.
+            if (edit::StepAt(draft_) == edit::MeshStep::Second && TargetsHeld(session, level) >= 2)
+                edit::Back(draft_);
+            measurePress_ = false;
+            measureReadout_.clear();
+            if (IsPickStep(edit::StepAt(draft_)))
+                Disarm();
         }
         return true;
     }
 
-    // A plane step is answered by where the pointer is, not by what is under it.
     const edit::MeshStep step = edit::StepAt(draft_);
+    if (Constructs(draft_.tool) && !IsPickStep(step)) {
+        hovered_ = {};
+        RunMeasureStep(session, step, blocked);
+        return true;
+    }
     if (draft_.tool == edit::ToolId::Primitive) {
         // Create's own steps (UX §7.6): place it, size its base, raise it.
         hovered_ = {};
@@ -3681,6 +3833,7 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
         }
         return true;
     }
+    // A plane step is answered by where the pointer is, not by what is under it.
     if (step == edit::MeshStep::Where || step == edit::MeshStep::Aim) {
         hovered_ = {};
         const bool aimed = AimPlaneStep(session, step, blocked);
@@ -3947,10 +4100,192 @@ void ElementOverlay::ApplyArmed() {
             SelectMade(*session, to == edit::PrimitiveTo::NewMesh ? meshes : ~0u, std::move(shell));
         break;
     }
+    // At the numbers the steps and the caddy set, which the preview was planned at.
+    case edit::ToolId::Bridge:
+        Show(edit::RunBridge(scope, level, edit::ConstructionOf(tools, ConstructionPivot(*session))));
+        break;
+    case edit::ToolId::Bevel:
+    case edit::ToolId::Array:
+    case edit::ToolId::GridFill:
+    case edit::ToolId::Stitch: {
+        const edit::Construction action = tool == edit::ToolId::Bevel   ? edit::Construction::Bevel
+                                          : tool == edit::ToolId::Array ? edit::Construction::Array
+                                          : tool == edit::ToolId::Stitch
+                                              ? edit::Construction::Stitch
+                                              : edit::Construction::Grid;
+        Show(edit::RunConstruction(scope, level, action, edit::ConstructionOf(tools, ConstructionPivot(*session))));
+        break;
+    }
     default:
         break;
     }
     Disarm();
+}
+
+Vector3f ElementOverlay::ConstructionPivot(edit::EditSession& session) {
+    const edit::ElementTools& tools = session.ElementToolState();
+    if (armed_ != edit::ToolId::Array || tools.arrayPivot == 1)
+        return Vector3f{0, 0, 0};
+    const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+    return frame.any ? frame.origin : Vector3f{0, 0, 0};
+}
+
+void ElementOverlay::OpenMeasureStep(edit::EditSession& session) {
+    measurePress_ = false;
+    measureReadout_.clear();
+    // Armed from the first value step on, so its caddy and its preview are up.
+    if (armed_ != draft_.tool)
+        ArmTool(draft_.tool);
+    // Grid Fill opens at the loop's quarter, as Blender's span does.
+    if (draft_.tool == edit::ToolId::GridFill)
+        if (const u32 span = edit::GridFillSpan(Scope(session), draft_.level))
+            session.ElementToolState().gridSpan = span;
+}
+
+void ElementOverlay::RunMeasureStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {
+    edit::ElementTools& tools = session.ElementToolState();
+    const ImGuiIO& io = ImGui::GetIO();
+    // The Transform group's snap, turned the other way while Ctrl is held, as
+    // Create's steps take it.
+    const edit::TransformOptions& options = session.Gizmo();
+    const f32 snap = options.snapTranslate != io.KeyCtrl ? std::max(options.translateStep, 0.001f) : 0.0f;
+    const auto snapped = [snap](f32 v) { return snap > 0.0f ? std::round(v / snap) * snap : v; };
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    const Matrix44f toRender = actor ? edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                              session.Document().space)
+                                     : Matrix44f::identity();
+    const Matrix44f toDoc = Matrix44f::inverse(toRender);
+
+    // A count is the wheel's, as Connect's is (UX §7.3).
+    if (step == edit::MeshStep::Segments) {
+        wantsScroll_ = true;
+        if (!blocked && io.MouseWheel != 0.0f) {
+            const i32 by = io.MouseWheel > 0.0f ? 1 : -1;
+            const auto bump = [by](u32 value, i32 low, i32 high) {
+                return static_cast<u32>(std::clamp(static_cast<i32>(value) + by, low, high));
+            };
+            if (draft_.tool == edit::ToolId::Bridge)
+                tools.bridgeSegments = bump(tools.bridgeSegments, 1, 64);
+            else if (draft_.tool == edit::ToolId::Array)
+                tools.arrayCount = bump(tools.arrayCount, 2, 128);
+            else if (draft_.tool == edit::ToolId::GridFill)
+                tools.gridSpan = bump(tools.gridSpan, 1, 64);
+        }
+    }
+
+    // Its own press, so the click that answered the pick before it does not
+    // also start a drag here.
+    if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        measurePress_ = true;
+        measureAtPress_ = step == edit::MeshStep::Outline ? tools.bevelOutline
+                          : step == edit::MeshStep::Slide ? tools.stitchMeet
+                                                          : tools.bevelHeight;
+        offsetAtPress_ = tools.arrayOffset;
+        // Array's drag runs on the view's plane through the selection.
+        const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        measureOrigin_ = frame.any ? frame.origin : Vector3f{0, 0, 0};
+        Vector3f ahead;
+        Vector3f up;
+        if (!CameraInDocument(session, ahead, up) ||
+            !RayMeetsPlane(camera_, io.MousePos, toDoc, measureOrigin_, ahead.normalized(), &measureFrom_))
+            measureFrom_ = measureOrigin_;
+    }
+    if (measurePress_ && ImGui::IsMouseDragging(ImGuiMouseButton_Left, ui::kMarqueeThreshold)) {
+        // Upwards for more, a pixel at a time at the selection's depth, as an
+        // open preview's amount is dragged (§5.4 step 2).
+        const f32 by = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, ui::kMarqueeThreshold).y;
+        switch (step) {
+        case edit::MeshStep::Amount:
+            tools.bevelHeight = snapped(measureAtPress_ - by * WorldPerPixel(session));
+            break;
+        case edit::MeshStep::Outline:
+            tools.bevelOutline = std::max(0.0f, snapped(measureAtPress_ - by * WorldPerPixel(session)));
+            break;
+        case edit::MeshStep::Offset: {
+            // The first copy follows the pointer across the view.
+            Vector3f ahead;
+            Vector3f up;
+            Vector3f at;
+            if (CameraInDocument(session, ahead, up) &&
+                RayMeetsPlane(camera_, io.MousePos, toDoc, measureOrigin_, ahead.normalized(), &at)) {
+                const Vector3f moved = at - measureFrom_;
+                tools.arrayOffset = offsetAtPress_ + Vector3f{snapped(moved.x), snapped(moved.y), snapped(moved.z)};
+            }
+            break;
+        }
+        case edit::MeshStep::Slide: {
+            // Where the pointer falls between the two chains on screen: 0 at
+            // the first, 1 at the second, held at a half and the ends by snap.
+            Vector3f first;
+            Vector3f second;
+            ImVec2 a;
+            ImVec2 b;
+            if (edit::StitchSides(Scope(session), draft_.level, first, second) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(first, toRender), &a) &&
+                tools::WorldToScreen(camera_, ::whiteout::transform_point(second, toRender), &b)) {
+                const ImVec2 along(b.x - a.x, b.y - a.y);
+                const f32 length = along.x * along.x + along.y * along.y;
+                if (length > 1.0f) {
+                    f32 t = ((io.MousePos.x - a.x) * along.x + (io.MousePos.y - a.y) * along.y) / length;
+                    t = std::clamp(t, 0.0f, 1.0f);
+                    if (snap > 0.0f)
+                        for (const f32 held : {0.0f, 0.5f, 1.0f})
+                            if (std::abs(t - held) < 0.06f)
+                                t = held;
+                    tools.stitchMeet = t;
+                }
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    if (measurePress_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        measurePress_ = false;
+        // Letting go -- after a drag or without one -- sets a step that has
+        // one after it, 3ds Max's Bevel gesture; on the last one it changes
+        // nothing, and Apply builds (DRF-6).
+        if (!blocked && draft_.step + 1 < edit::StepsOf(draft_.tool, draft_.level, draft_.shape).size()) {
+            CloseStep(session);
+            return;
+        }
+    }
+
+    // The number the step is setting, above the pointer.
+    char value[96];
+    const char* label = nullptr;
+    switch (step) {
+    case edit::MeshStep::Amount:
+        label = "edit.mesh.tool.extrude.height";
+        std::snprintf(value, sizeof(value), "%.2f", tools.bevelHeight);
+        break;
+    case edit::MeshStep::Outline:
+        label = "edit.mesh.tool.inset";
+        std::snprintf(value, sizeof(value), "%.2f", tools.bevelOutline);
+        break;
+    case edit::MeshStep::Offset:
+        label = "edit.panel.offset";
+        std::snprintf(value, sizeof(value), "%.2f, %.2f, %.2f", tools.arrayOffset.x, tools.arrayOffset.y,
+                      tools.arrayOffset.z);
+        break;
+    case edit::MeshStep::Slide:
+        label = "edit.mesh.tool.stitch.meet";
+        std::snprintf(value, sizeof(value), "%.2f", tools.stitchMeet);
+        break;
+    case edit::MeshStep::Segments:
+        label = draft_.tool == edit::ToolId::Array      ? "viewport.weights.count"
+                : draft_.tool == edit::ToolId::GridFill ? "edit.panel.width"
+                                                        : "edit.mesh.tool.connect.segments";
+        std::snprintf(value, sizeof(value), "%u",
+                      draft_.tool == edit::ToolId::Array      ? tools.arrayCount
+                      : draft_.tool == edit::ToolId::GridFill ? tools.gridSpan
+                                                              : tools.bridgeSegments);
+        break;
+    default:
+        break;
+    }
+    measureReadout_ = label ? i18n::Formatted("app.label_value", i18n::tr(label), value) : std::string{};
 }
 
 void ElementOverlay::DrawDivideTicks(ImDrawList* dl, edit::EditSession& session,
@@ -4575,7 +4910,8 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     // To Polygons has its edges lit by `DrawDissolveEdges`, which runs for the
     // panel's hover too; Detach has nothing of its own to draw, and what both
     // were missing is the box, which `RunCaddy` puts up for any armed tool.
-    if (armed_ == edit::ToolId::ToPolygons || armed_ == edit::ToolId::Detach)
+    // A construction tool's picture is its preview, which `Build` draws.
+    if (armed_ == edit::ToolId::ToPolygons || armed_ == edit::ToolId::Detach || Constructs(armed_))
         return false;
     const edit::ElementTools& tools = session.ElementToolState();
     // A choice in the caddy moves the plane: picking Y is asking to see the Y
@@ -5712,8 +6048,8 @@ bool ElementOverlay::Escape() {
         // A plane tool keeps its plane when its steps go -- that is what the
         // gizmo is still there to nudge. A shape has nothing left to nudge, so
         // Esc puts the whole tool down rather than leaving a box on screen that
-        // only a second press can be rid of.
-        const bool shape = draft_.tool == edit::ToolId::Primitive;
+        // only a second press can be rid of; nor has a construction's preview.
+        const bool shape = draft_.tool == edit::ToolId::Primitive || Constructs(draft_.tool);
         StopSteps();
         if (shape)
             Disarm();

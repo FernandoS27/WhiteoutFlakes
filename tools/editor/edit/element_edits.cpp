@@ -1599,6 +1599,8 @@ ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool 
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     LiveGesture gesture;
     gesture.tool = tool;
+    gesture.mapWalls = (tool == LiveTool::Extrude || tool == LiveTool::ExtrudeBorder) &&
+                       session.ElementToolState().mapWalls;
     gesture.level = level;
     gesture.selectionBefore = session.ElementPicks();
     const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
@@ -1840,6 +1842,7 @@ ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     LiveGesture gesture;
     gesture.tool = LiveTool::Move;
+    gesture.mapWalls = kind == DragKind::Clone && session.ElementToolState().mapWalls;
     gesture.level = level;
     gesture.selectionBefore = session.ElementPicks();
     const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);

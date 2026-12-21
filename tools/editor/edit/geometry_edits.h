@@ -110,6 +110,7 @@ enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Hinge, 
 /// session so that every path that could act under it meets it in one place.
 /// A move is one too, with no plan: its frames are live writes.
 struct LiveGesture {
+    bool mapWalls = false;
     LiveTool tool = LiveTool::Move;
     /// `before` of each touched mesh, ascending: the Cancel target and the
     /// journal's, unwelded when this is the mesh's first edit.
