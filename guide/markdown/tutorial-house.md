@@ -117,7 +117,7 @@ One more extrusion, lengthened along the ridge.
 The end wall under the roof is a gable. Here it is set back behind a frame, with the two tools the Shift-drags stand in for. Used as tools they show their amount as a number, and they wait for *Apply*.
 
 1. Click the upper polygon of the gable, then Shift-click the lower one. The panel counts two polygons.
-2. Press *Inset* in the panel's *Tool* section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · Apply or Enter, Keypad Enter to finish".
+2. Press *Inset* in the panel's *Tool* section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · let go or click for the depth · Enter, Keypad Enter finishes".
 3. Press *Extrude*, or <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.
 4. Finish each tool with *Apply* or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.
 

@@ -92,6 +92,16 @@ std::vector<edit::ToolField> HeightOnly(const edit::ElementTools& tools) {
     return fields;
 }
 
+/// One of Extrude's rows alone, for the same reason.
+std::vector<edit::ToolField> ExtrudeRow(const edit::ElementTools& tools, edit::ToolParam param) {
+    std::vector<edit::ToolField> fields;
+    for (const edit::ToolField& field :
+         edit::FieldsOf(edit::ToolId::Extrude, edit::MeshLevel::Polygon, tools))
+        if (field.param == param)
+            fields.push_back(field);
+    return fields;
+}
+
 } // namespace
 
 TEST_CASE("the amount row reports what it is showing on the frame it is let go",
@@ -182,4 +192,37 @@ TEST_CASE("the harness can work a plain slider", "[caddy][fields]") {
     frame(ui.On(0.75f), true);
     CHECK(moved);
     CHECK(value > 0.0f);
+}
+
+TEST_CASE("a number's reset puts it back, and is inert while it is there", "[caddy][fields]") {
+    Rows ui;
+    const std::vector<edit::ToolField> fields = ExtrudeRow(ui.tools, edit::ToolParam::ExtrudeTwist);
+    REQUIRE(fields.size() == 1u);
+    const ImVec2 away(600.0f, 600.0f);
+    ui.Frame(fields, AmountRange{}, away, false);
+    REQUIRE(ui.frameHeight > 0.0f);
+    // The number gave up a square at the end of the item width for it.
+    const ImVec2 button(kItemWidth - ui.frameHeight * 0.5f, ui.frameHeight * 0.5f);
+
+    // Onto the button, press, let go: what the frames reported, together.
+    const auto click = [&] {
+        ToolFieldEdit seen;
+        for (const bool down : {false, true, false})
+            if (const ToolFieldEdit edited = ui.Frame(fields, AmountRange{}, button, down); edited.Changed())
+                seen = edited;
+        ui.Frame(fields, AmountRange{}, away, false);
+        return seen;
+    };
+
+    CHECK_FALSE(click().Changed());
+    CHECK(ui.tools.extrudeTwist == 0.0f);
+
+    // Off the default, one click is the way back, reported as a change let go
+    // of, so the host re-plans the open gesture on it.
+    ui.tools.extrudeTwist = 135.0f;
+    const ToolFieldEdit reset = click();
+    CHECK(reset.param == edit::ToolParam::ExtrudeTwist);
+    CHECK(reset.released);
+    CHECK(reset.replans);
+    CHECK(ui.tools.extrudeTwist == edit::ElementTools{}.extrudeTwist);
 }

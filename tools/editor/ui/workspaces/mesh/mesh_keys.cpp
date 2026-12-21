@@ -122,6 +122,11 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
         elementOverlay_.ApplyAndRepeat();
         return true;
     }
+    if (meshes && !session->HasLive() && session->Level() == edit::MeshLevel::Polygon &&
+        Pressed(Hotkey::RepeatExtrude)) {
+        elementOverlay_.RepeatExtrude();
+        return true;
+    }
     if (meshes && !atLevel) {
         // Boolean's Apply and Cancel, as its caddy's (EDIT_MODE_BOOLEAN_DESIGN.md §5.2).
         if (elementOverlay_.BooleanOpen()) {

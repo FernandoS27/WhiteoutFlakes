@@ -168,6 +168,28 @@ struct ElementTools {
     /// re-plans it.
     ExtrudeKind extrudeType = ExtrudeKind::Group;
     InsetKind insetType = InsetKind::Group;
+    /// Extrude past its type: rows up the walls, the top's size (1 + taper) and
+    /// turn in degrees, a bend in degrees toward `extrudeBendToward`, where it
+    /// goes (0 the normals, 1-3 an axis, 4 `extrudePicked`), and Local Normal's
+    /// even thickness. `extrudeLast` is the last applied height, for Repeat.
+    u32 extrudeSegments = 1;
+    f32 extrudeTaper = 0.0f;
+    f32 extrudeTwist = 0.0f;
+    f32 extrudeBend = 0.0f;
+    Vector3f extrudeBendToward{1.0f, 0.0f, 0.0f};
+    u32 extrudeAim = 0;
+    Vector3f extrudePicked{0.0f, 0.0f, 1.0f};
+    bool extrudeEven = false;
+    f32 extrudeLast = 0.0f;
+    /// Inset past its type (Blender's options): the inner faces raised or sunk
+    /// by `insetDepth`, and convex corners rounded into `insetCorners` arcs.
+    bool insetEven = true;
+    bool insetRelative = false;
+    bool insetOutset = false;
+    bool insetKeepBorders = false;
+    bool insetClamp = true;
+    f32 insetDepth = 0.0f;
+    u32 insetCorners = 0;
     /// Symmetry (§3.15): the plane, which side is the source, where Symmetrize's
     /// plane starts (0 the selection's centre, 1 the model's origin) and
     /// whether editing is mirrored.

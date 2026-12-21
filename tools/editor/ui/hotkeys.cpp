@@ -158,6 +158,8 @@ constexpr Command kCommands[] = {
     // G for the gizmo it puts up; Mirror sits by Symmetrize's Ctrl+M.
     {H::ControlGizmo, "mesh_control_gizmo", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_G)}},
     {H::Mirror, "mesh_mirror", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_M)}},
+    // Blender's Repeat Last, which is how it extrudes again by the same height.
+    {H::RepeatExtrude, "mesh_repeat_extrude", G::Mesh, kMesh, {K(kShift | ImGuiKey_R)}},
 
     {H::UvSelectTool, "uv_select_tool", G::Uv, kUv, {K(ImGuiKey_Q)}},
     {H::UvCutTool, "uv_cut_tool", G::Uv, kUv, {K(ImGuiKey_K)}},

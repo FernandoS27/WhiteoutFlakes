@@ -45,6 +45,7 @@ struct UiContext;
 
 namespace edit {
 class EditSession;
+struct LiveGesture;
 }
 
 /// The key that starts a mesh tool, at the levels where it does.
@@ -432,6 +433,9 @@ public:
     /// Apply, then start the same tool again on what it made: 3ds Max's
     /// caddy "+" (Ctrl+Enter).
     void ApplyAndRepeat();
+    /// Extrude again by the last applied height, the steps' shape with it, on
+    /// what is selected now: Blender's Shift+R. The Polygon level's.
+    void RepeatExtrude();
     /// The open preview's amount, and what setting it landed on.
     f32 Amount() const;
     void SetAmount(f32 amount);
@@ -660,6 +664,12 @@ private:
     /// mean normal, a ring on the rim, a grip on the loop it cut. True while it
     /// has the pointer, so the free drag behind it does not also set the amount.
     bool RunAmountHandle(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// The open Extrude's or Inset's step past its amount, or `Amount` when
+    /// there is none: the free drag sets what it names.
+    edit::MeshStep ShapeStep(const edit::LiveGesture* open) const;
+    void RunShapeStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// Extrude's direction taken off an edge or a polygon (the caddy's Pick).
+    void RunAimPick(edit::EditSession& session, bool blocked);
     /// Remember the edge a Connect or a Loop Cut will slide along, in document
     /// space (UX §7.3). Positions and not indices: the tool renumbers the view
     /// it was read from, and an index into that view would be stale the moment
@@ -1037,6 +1047,15 @@ private:
     u32 retopoTriangles_ = 0;
     u64 retopoTrianglesKey_ = ~0ull;
     bool previewPress_ = false;
+    /// A shaping step's drag: the value at the press, and where the press met
+    /// the view's plane through the selection (Bend's direction).
+    f32 shapeAtPress_ = 0.0f;
+    Vector3f shapeFrom_{0, 0, 0};
+    /// Extrude waiting for the edge or polygon its direction is read from, and
+    /// what is under the pointer meanwhile (`Interact` clears `hovered_`).
+    bool pickingAim_ = false;
+    edit::ElementPick aimHover_;
+    bool aimHoverEdge_ = false;
     // The counts lines, planned again on a worker when the selection, the
     // document, the level or the parameters move: a plan of a hard-surface
     // body takes a few hundred milliseconds, which no frame can hold.

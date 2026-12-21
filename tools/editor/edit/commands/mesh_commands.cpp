@@ -250,10 +250,21 @@ ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     if (!args.Ok())
         return {};
     const bool autoUV = args.Bool("auto_uv", false);
+    wem::geom::ExtrudeParams params;
+    params.type = type;
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
+    params.taper = std::clamp(args.Number("taper", 0.0f), -0.95f, 4.0f);
+    params.twist = std::clamp(args.Number("twist_deg", 0.0f), -720.0f, 720.0f);
+    params.bend = std::clamp(args.Number("bend_deg", 0.0f), -180.0f, 180.0f);
+    if (const std::optional<Vector3f> toward = args.Vec3("bend_toward"))
+        params.bendToward = *toward;
+    if (const std::optional<Vector3f> direction = args.Vec3("direction"))
+        params.direction = *direction;
+    params.evenThickness = args.Bool("even_thickness", false);
     if (!args.Ok())
         return {};
     auto scope = offer.Scope();
-    auto result = level == MeshLevel::Polygon ? BeginExtrude(scope, level, type) : BeginExtrudeBorder(scope, level);
+    auto result = level == MeshLevel::Polygon ? BeginExtrude(scope, level, params) : BeginExtrudeBorder(scope, level);
     if (!result.Refused())
         if (auto* live = scope.session.LiveToChange())
             live->mapWalls = autoUV;
@@ -265,9 +276,18 @@ ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     const wem::geom::InsetType type = args.Enum(
         "type", {{"group", wem::geom::InsetType::Group}, {"by_polygon", wem::geom::InsetType::ByPolygon}},
         wem::geom::InsetType::Group);
+    wem::geom::InsetParams params;
+    params.type = type;
+    params.even = args.Bool("even", true);
+    params.relative = args.Bool("relative", false);
+    params.outset = args.Bool("outset", false);
+    params.borders = !args.Bool("keep_borders", false);
+    params.clamp = args.Bool("clamp", true);
+    params.depth = args.Number("depth", 0.0f);
+    params.cornerSegments = static_cast<u32>(std::clamp(args.Number("corner_segments", 0.0f), 0.0f, 16.0f));
     if (!args.Ok())
         return {};
-    return BeginInset(offer.Scope(), level, type);
+    return BeginInset(offer.Scope(), level, params);
 }
 
 ToolRefusal OpChamfer(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -899,10 +919,10 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
     {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
-     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"})",
+     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false})",
      OpExtrude, kWrites},
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
-     kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"})",
+     kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",
      OpInset, kWrites},
     {"mesh_chamfer", "Chamfer the selected edges, each becoming a strip of the given width; or the selected vertices, "
                      "each cut off with a polygon where it was, or with open a hole.",

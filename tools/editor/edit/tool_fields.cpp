@@ -11,6 +11,10 @@ namespace {
 constexpr const char* kExtrudeTypes[] = {"edit.mesh.tool.extrude.group", "edit.mesh.tool.extrude.local",
                                          "edit.mesh.tool.extrude.polygon"};
 constexpr const char* kInsetTypes[] = {"edit.mesh.tool.inset.group", "edit.mesh.tool.inset.polygon"};
+/// Where Extrude goes, as `ElementTools::extrudeAim`.
+constexpr const char* kExtrudeAims[] = {"edit.mesh.tool.extrude.aim.normal", "edit.mesh.tool.extrude.aim.x",
+                                        "edit.mesh.tool.extrude.aim.y", "edit.mesh.tool.extrude.aim.z",
+                                        "edit.mesh.tool.extrude.aim.picked"};
 constexpr const char* kSliceAxes[] = {"edit.mesh.tool.slice.x", "edit.mesh.tool.slice.y",
                                       "edit.mesh.tool.slice.z"};
 constexpr const char* kSliceModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.tool.slice.split",
@@ -59,6 +63,12 @@ ToolField Bool(ToolParam param, const char* label, const char* tip, bool replans
     return {.param = param, .kind = FieldKind::Bool, .label = label, .tip = tip, .replans = replans};
 }
 
+/// A slider that re-plans the open gesture when it is let go.
+ToolField Shape(ToolParam param, const char* label, f32 low, f32 high, const char* format) {
+    return {.param = param, .kind = FieldKind::Float, .label = label, .low = low, .high = high, .format = format,
+            .replans = true};
+}
+
 /// The segment count Connect and Loop Cut cut with: one field, two tools, so
 /// they cannot drift apart.
 ToolField ConnectSegments() {
@@ -69,19 +79,63 @@ ToolField ConnectSegments() {
 
 std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools& tools) {
     switch (tool) {
-    case ToolId::Extrude:
+    case ToolId::Extrude: {
         // Type first: it re-plans, and the amount it re-plans is read under it.
-        return {Choice(ToolParam::ExtrudeType, "edit.mesh.tool.type", kExtrudeTypes, true),
-                Amount("edit.mesh.tool.extrude.height")};
+        std::vector<ToolField> fields = {
+            Choice(ToolParam::ExtrudeType, "edit.mesh.tool.type", kExtrudeTypes, true),
+            Amount("edit.mesh.tool.extrude.height"),
+            Int(ToolParam::ExtrudeSegments, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, true),
+            Shape(ToolParam::ExtrudeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f"),
+            Shape(ToolParam::ExtrudeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
+            Shape(ToolParam::ExtrudeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
+            Choice(ToolParam::ExtrudeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true),
+            {.param = ToolParam::ExtrudePick,
+             .kind = FieldKind::Press,
+             .label = "edit.mesh.tool.extrude.pick",
+             .tip = "edit.mesh.tool.extrude.pick.tip"}};
+        // One direction has no corners to keep a thickness round.
+        if (tools.extrudeType == ExtrudeKind::LocalNormal && tools.extrudeAim == 0)
+            fields.push_back(Bool(ToolParam::ExtrudeEven, "edit.mesh.tool.extrude.even",
+                                  "edit.mesh.tool.extrude.even.tip", true));
+        return fields;
+    }
     case ToolId::ExtrudeBorder:
         // A border has one way to go, so there is no type to pick -- and that
         // way is outward IN the surface (§3.8), so what the amount sets is a
         // distance across it, never a height above it. The Polygon level's
         // extrude does lift along the normal, and keeps the word.
         return {Amount("edit.mesh.tool.extrude.distance")};
-    case ToolId::Inset:
-        return {Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
-                Amount("edit.mesh.tool.inset.amount")};
+    case ToolId::Inset: {
+        std::vector<ToolField> fields = {
+            Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
+            Amount("edit.mesh.tool.inset.amount"),
+            {.param = ToolParam::InsetDepth,
+             .kind = FieldKind::Float,
+             .label = "edit.mesh.tool.inset.depth",
+             .tip = "edit.mesh.tool.inset.depth.tip",
+             .low = -100000.0f,
+             .high = 100000.0f,
+             .step = 0.01f,
+             .replans = true},
+            Bool(ToolParam::InsetEven, "edit.mesh.tool.inset.even", "edit.mesh.tool.inset.even.tip", true),
+            Bool(ToolParam::InsetRelative, "edit.mesh.tool.inset.relative", "edit.mesh.tool.inset.relative.tip",
+                 true)};
+        // An outset is one ring round the group: a polygon on its own has none.
+        const bool outset = tools.insetOutset && tools.insetType == InsetKind::Group;
+        if (tools.insetType == InsetKind::Group)
+            fields.push_back(
+                Bool(ToolParam::InsetOutset, "edit.mesh.tool.inset.outset", "edit.mesh.tool.inset.outset.tip", true));
+        // An outset never runs along a hole, nor rounds what it keeps the size of.
+        if (!outset)
+            fields.push_back(Bool(ToolParam::InsetKeepBorders, "edit.mesh.tool.inset.keep_borders",
+                                  "edit.mesh.tool.inset.keep_borders.tip", true));
+        fields.push_back(
+            Bool(ToolParam::InsetClamp, "edit.mesh.tool.inset.clamp", "edit.mesh.tool.inset.clamp.tip", true));
+        if (!outset)
+            fields.push_back(Int(ToolParam::InsetCorners, "edit.mesh.tool.inset.corners", 0.0f, 16.0f, true,
+                                 "edit.mesh.tool.inset.corners.tip"));
+        return fields;
+    }
     case ToolId::Hinge:
         // One amount, and it is an angle in degrees (§3.8): a tenth of one is
         // as fine as a hand sets it, where a height shows thousandths.

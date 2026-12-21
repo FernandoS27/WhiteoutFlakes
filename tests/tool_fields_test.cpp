@@ -90,16 +90,43 @@ TEST_CASE("Exactly the tools with something to set open a caddy") {
     }
 }
 
+TEST_CASE("Extrude's and Inset's fields follow their own choices") {
+    edit::ElementTools state;
+    const auto has = [&](ToolId tool, ToolParam param) {
+        const std::vector<ToolParam> params = ParamsOf(tool, MeshLevel::Polygon, state);
+        return std::find(params.begin(), params.end(), param) != params.end();
+    };
+    // Even thickness is Local Normal's, and only while it goes its own ways.
+    CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeEven));
+    state.extrudeType = edit::ExtrudeKind::LocalNormal;
+    CHECK(has(ToolId::Extrude, ToolParam::ExtrudeEven));
+    state.extrudeAim = 2;
+    CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeEven));
+    // An outset is the group's; it keeps no boundary and rounds no corner.
+    state.insetOutset = true;
+    CHECK(has(ToolId::Inset, ToolParam::InsetOutset));
+    CHECK_FALSE(has(ToolId::Inset, ToolParam::InsetKeepBorders));
+    CHECK_FALSE(has(ToolId::Inset, ToolParam::InsetCorners));
+    state.insetType = edit::InsetKind::ByPolygon;
+    CHECK_FALSE(has(ToolId::Inset, ToolParam::InsetOutset));
+    CHECK(has(ToolId::Inset, ToolParam::InsetKeepBorders));
+    CHECK(has(ToolId::Inset, ToolParam::InsetCorners));
+}
+
 TEST_CASE("Each tool's fields are the ones the design lists") {
     const edit::ElementTools state;
     // §6's table, tool by tool. Extrude aims and then goes; a border has only
     // one way to go, so it has no type to pick.
     CHECK(ParamsOf(ToolId::Extrude, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::ExtrudeType, ToolParam::Amount});
+          std::vector<ToolParam>{ToolParam::ExtrudeType, ToolParam::Amount, ToolParam::ExtrudeSegments,
+                                 ToolParam::ExtrudeTaper, ToolParam::ExtrudeTwist, ToolParam::ExtrudeBend,
+                                 ToolParam::ExtrudeAim, ToolParam::ExtrudePick});
     CHECK(ParamsOf(ToolId::ExtrudeBorder, MeshLevel::Border, state) ==
           std::vector<ToolParam>{ToolParam::Amount});
     CHECK(ParamsOf(ToolId::Inset, MeshLevel::Polygon, state) ==
-          std::vector<ToolParam>{ToolParam::InsetType, ToolParam::Amount});
+          std::vector<ToolParam>{ToolParam::InsetType, ToolParam::Amount, ToolParam::InsetDepth,
+                                 ToolParam::InsetEven, ToolParam::InsetRelative, ToolParam::InsetOutset,
+                                 ToolParam::InsetKeepBorders, ToolParam::InsetClamp, ToolParam::InsetCorners});
     CHECK(ParamsOf(ToolId::Weld, MeshLevel::Vertex, state) ==
           std::vector<ToolParam>{ToolParam::WeldThreshold});
     CHECK(ParamsOf(ToolId::Remove, MeshLevel::Vertex, state) ==

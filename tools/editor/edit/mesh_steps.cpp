@@ -29,6 +29,12 @@ constexpr MeshStep kTargetSecondSegments[] = {MeshStep::Target, MeshStep::Second
 constexpr MeshStep kTargetSecondSlide[] = {MeshStep::Target, MeshStep::Second, MeshStep::Slide};
 constexpr MeshStep kTargetAmountOutline[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Outline};
 constexpr MeshStep kTargetOffsetSegments[] = {MeshStep::Target, MeshStep::Offset, MeshStep::Segments};
+// Extrude's and Inset's gesture, then what shapes it: a horn is a height, its
+// rows, its taper, its twist and its curve; a panel an inset, its depth and
+// its rounded corners. Apply finishes at any of them.
+constexpr MeshStep kExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Segments,
+                                      MeshStep::Taper,  MeshStep::Twist,  MeshStep::Bend};
+constexpr MeshStep kInsetSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Depth, MeshStep::Segments};
 // Create's five, which are the node editor's collision shapes with a plane and
 // a cone added: place it, size its base, raise it. A shape with no height stops
 // at its base, and a round one's base is a radius rather than two extents.
@@ -140,8 +146,10 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     switch (tool) {
     // ---- Aim, then go: the gestures with a distance (§6) ----
     case ToolId::Extrude:
-    case ToolId::ExtrudeBorder:
+        return kExtrudeSteps;
     case ToolId::Inset:
+        return kInsetSteps;
+    case ToolId::ExtrudeBorder:
     case ToolId::Chamfer:
     case ToolId::Weld:
         return kTargetAmount;
@@ -452,7 +460,19 @@ const char* StepKey(const MeshDraft& draft) {
             return "edit.mesh.step.amount";
         }
     case MeshStep::Segments:
+        if (draft.tool == ToolId::Extrude)
+            return "edit.mesh.step.extrude.segments";
+        if (draft.tool == ToolId::Inset)
+            return "edit.mesh.step.corners";
         return draft.tool == ToolId::GridFill ? "edit.mesh.step.grid_fill" : "edit.mesh.step.segments";
+    case MeshStep::Taper:
+        return "edit.mesh.step.taper";
+    case MeshStep::Twist:
+        return "edit.mesh.step.twist";
+    case MeshStep::Bend:
+        return "edit.mesh.step.bend";
+    case MeshStep::Depth:
+        return "edit.mesh.step.depth";
     case MeshStep::Slide:
         return draft.tool == ToolId::Stitch ? "edit.mesh.step.stitch.meet" : "edit.mesh.step.slide";
     case MeshStep::Outline:

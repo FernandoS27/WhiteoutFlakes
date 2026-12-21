@@ -102,6 +102,7 @@ enum class Hotkey : u16 {
     Retopologize,
     ControlGizmo,
     Mirror,
+    RepeatExtrude,
     // UV
     UvSelectTool,
     UvCutTool,

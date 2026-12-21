@@ -341,12 +341,16 @@ ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard);
 /// The panel's settings as the library's types.
 wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools);
 wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
+/// The caddy's whole Extrude and Inset, type and shape both.
+wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools);
+wem::geom::InsetParams InsetParamsOf(const ElementTools& tools);
 
 /// Extrude and Inset at the Polygon level, Border Extrude at the Border and
 /// Edge levels: each opens a preview the caller then gives an amount. Called
 /// again with another type while one is open, it re-plans that one from what it
 /// captured (§5.4 step 3).
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type);
+ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::geom::ExtrudeParams& params);
 /// Border runs extend outward. Interior edges grow along their face normals.
 ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 /// Hinge (§3.8, 3ds Max's Hinge From Edge; Polygon level): the selected
@@ -357,6 +361,7 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 /// re-plans.
 ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
+ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::geom::InsetParams& params);
 
 /// Chamfer (§3.9), opened as a preview like the others: at the Edge level a
 /// strip per selected edge, @p params' segments and profile making it a bevel;

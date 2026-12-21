@@ -89,25 +89,51 @@ TEST_CASE("An empty draft is not a finished one") {
     CHECK_FALSE(edit::Done(MeshDraft{}));
 }
 
-TEST_CASE("Extrude: the selection closes the first step, a click closes the last") {
+TEST_CASE("Extrude: the selection closes the first step, the shape follows the height") {
     CHECK(Shape(ToolId::Extrude, MeshLevel::Polygon) ==
-          std::vector{MeshStep::Target, MeshStep::Amount});
+          std::vector{MeshStep::Target, MeshStep::Amount, MeshStep::Segments, MeshStep::Taper,
+                      MeshStep::Twist, MeshStep::Bend});
 
-    // Nothing selected: it asks which faces, then for the height.
+    // Nothing selected: it asks which faces, then for the height, then shapes it.
     MeshDraft cold = edit::BeginDraft(ToolId::Extrude, MeshLevel::Polygon, false);
     CHECK_FALSE(cold.fromSelection);
     CHECK(edit::StepAt(cold) == MeshStep::Target);
     CHECK_FALSE(edit::Advance(cold)); // the faces are picked
     CHECK(edit::StepAt(cold) == MeshStep::Amount);
-    CHECK(edit::Advance(cold)); // the height closes, and that commits
+    CHECK_FALSE(edit::Advance(cold)); // the height, then the rows on the wheel
+    CHECK(edit::StepAt(cold) == MeshStep::Segments);
+    CHECK(edit::WantsWheel(cold));
+    CHECK(std::string_view(edit::StepKey(cold)) == "edit.mesh.step.extrude.segments");
+    for (const MeshStep next : {MeshStep::Taper, MeshStep::Twist, MeshStep::Bend}) {
+        CHECK_FALSE(edit::Advance(cold));
+        CHECK(edit::StepAt(cold) == next);
+    }
+    CHECK(std::string_view(edit::RightClickKey(cold)) == "edit.mesh.right.back");
+    CHECK(edit::Advance(cold)); // the bend is the last
     CHECK(edit::Done(cold));
 
     // Faces already selected: it opens on the height, which is the whole point.
     MeshDraft warm = edit::BeginDraft(ToolId::Extrude, MeshLevel::Polygon, true);
     CHECK(warm.fromSelection);
     CHECK(edit::StepAt(warm) == MeshStep::Amount);
-    CHECK(edit::Advance(warm));
-    CHECK(edit::Done(warm));
+    CHECK_FALSE(edit::Advance(warm));
+    CHECK(edit::StepAt(warm) == MeshStep::Segments);
+}
+
+TEST_CASE("Inset: the depth follows the inset, the corners' rounding comes last") {
+    CHECK(Shape(ToolId::Inset, MeshLevel::Polygon) ==
+          std::vector{MeshStep::Target, MeshStep::Amount, MeshStep::Depth, MeshStep::Segments});
+    MeshDraft draft = edit::BeginDraft(ToolId::Inset, MeshLevel::Polygon, true);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.depth");
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.corners");
+    CHECK(edit::WantsWheel(draft));
+    // A step back from a shaping step lands on the one before, not the pick.
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Depth);
+    CHECK(draft.fromSelection);
 }
 
 TEST_CASE("Border Extrude runs at both edge levels and picks each level's own element") {
@@ -214,6 +240,7 @@ TEST_CASE("The tools that must be pointed at are never answered by a selection")
     // Nothing else is ever on the table.
     for (const ToolId tool : EveryTool())
         for (const MeshStep step : {MeshStep::Second, MeshStep::Amount, MeshStep::Segments,
+                                    MeshStep::Taper, MeshStep::Twist, MeshStep::Bend, MeshStep::Depth,
                                     MeshStep::Slide, MeshStep::Where, MeshStep::Aim,
                                     MeshStep::Rise, MeshStep::Chain})
             CHECK_FALSE(edit::AnsweredBySelection(tool, step));
@@ -240,8 +267,9 @@ TEST_CASE("A picking step picks the kind the tool means, not the level's") {
     CHECK(edit::PickOf(ToolId::Weld, MeshStep::Target, MeshLevel::Vertex) == PickKind::Vertex);
     CHECK(edit::PickOf(ToolId::Weld, MeshStep::Target, MeshLevel::Border) == PickKind::Border);
     // A step that asks for a distance or a plane picks nothing.
-    for (const MeshStep step : {MeshStep::Amount, MeshStep::Segments, MeshStep::Slide,
-                                MeshStep::Where, MeshStep::Aim, MeshStep::Rise})
+    for (const MeshStep step : {MeshStep::Amount, MeshStep::Segments, MeshStep::Taper, MeshStep::Twist,
+                                MeshStep::Bend, MeshStep::Depth, MeshStep::Slide, MeshStep::Where,
+                                MeshStep::Aim, MeshStep::Rise})
         CHECK(edit::PickOf(ToolId::Extrude, step, MeshLevel::Polygon) == PickKind::None);
 }
 

@@ -1639,13 +1639,49 @@ wem::geom::InsetType InsetTypeOf(const ElementTools& tools) {
                                                    : wem::geom::InsetType::Group;
 }
 
+wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
+    wem::geom::ExtrudeParams params;
+    params.type = ExtrudeTypeOf(tools);
+    params.segments = std::clamp(tools.extrudeSegments, 1u, 64u);
+    params.taper = tools.extrudeTaper;
+    params.twist = tools.extrudeTwist;
+    params.bend = tools.extrudeBend;
+    params.bendToward = tools.extrudeBendToward;
+    const Vector3f kAxes[] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    if (tools.extrudeAim >= 1 && tools.extrudeAim <= 3)
+        params.direction = kAxes[tools.extrudeAim - 1];
+    else if (tools.extrudeAim == 4)
+        params.direction = tools.extrudePicked;
+    params.evenThickness = tools.extrudeEven;
+    return params;
+}
+
+wem::geom::InsetParams InsetParamsOf(const ElementTools& tools) {
+    wem::geom::InsetParams params;
+    params.type = InsetTypeOf(tools);
+    params.even = tools.insetEven;
+    params.relative = tools.insetRelative;
+    params.outset = tools.insetOutset && tools.insetType == InsetKind::Group;
+    params.borders = !tools.insetKeepBorders;
+    params.clamp = tools.insetClamp;
+    params.depth = tools.insetDepth;
+    params.cornerSegments = std::min(tools.insetCorners, 16u);
+    return params;
+}
+
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type) {
+    wem::geom::ExtrudeParams params;
+    params.type = type;
+    return BeginExtrude(scope, level, params);
+}
+
+ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::geom::ExtrudeParams& params) {
     if (level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return OpenAmountTool(scope, level, LiveTool::Extrude,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
                               return geom::PlanExtrudeFaces(mesh, skinning::BuildPointTable(mesh),
-                                                            SelectionSetOf(picks, m, level), type);
+                                                            SelectionSetOf(picks, m, level), params);
                           });
 }
 
@@ -1660,12 +1696,18 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level) {
 }
 
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type) {
+    wem::geom::InsetParams params;
+    params.type = type;
+    return BeginInset(scope, level, params);
+}
+
+ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::geom::InsetParams& params) {
     if (level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     const ToolRefusal opened = OpenAmountTool(scope, level, LiveTool::Inset,
                                               [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
                                                   return geom::PlanInset(mesh, skinning::BuildPointTable(mesh),
-                                                                         SelectionSetOf(picks, m, level), type);
+                                                                         SelectionSetOf(picks, m, level), params);
                                               });
     // Regions that close round -- a whole box -- have no border to inset from,
     // and the kernel counts them left: all of them, and nothing is open (INS-5).

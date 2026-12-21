@@ -153,6 +153,7 @@ constexpr const char* kShippedDefaults =
     "mesh_retopologize=Ctrl+Shift+Q\n"
     "mesh_control_gizmo=Ctrl+G\n"
     "mesh_mirror=Ctrl+Shift+M\n"
+    "mesh_repeat_extrude=Shift+R\n"
     "uv_select_tool=Q\n"
     "uv_cut_tool=K\n"
     "uv_mark_seam=C\n"

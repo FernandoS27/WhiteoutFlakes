@@ -72,6 +72,13 @@ enum class MeshStep : u8 {
     Outline,
     /// One copy's step from the last, dragged out in the view: Array's.
     Offset,
+    /// Extrude's shape after its height: the top's size, its turn, and the
+    /// curve its path takes, each dragged in the view.
+    Taper,
+    Twist,
+    Bend,
+    /// How far Inset raises or sinks what it ringed.
+    Depth,
     /// Repeats until a right click: Cut's chain of points.
     Chain,
 };
