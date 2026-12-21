@@ -15,8 +15,11 @@
 
 #include <whiteout/models/wem/reflect_bytes.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <set>
 #include <string>
@@ -24,6 +27,7 @@
 
 using namespace whiteout;
 using namespace whiteout::flakes;
+using Catch::Approx;
 namespace wem = ::whiteout::models::wem;
 namespace commands = ::whiteout::flakes::edit::commands;
 namespace json = ::whiteout::models::gltf::json;
@@ -593,4 +597,159 @@ TEST_CASE("mesh_clip takes the faces where picks; mesh_paste brings them in, one
         REQUIRE(other.Undo());
         CHECK(Bytes(other) == was);
     }
+}
+
+namespace {
+
+/// A box's six quads, every corner its own position, from @p low to @p high:
+/// two boxes that touch share corners only by place.
+void BoxArrays(const Vector3f& low, const Vector3f& high, std::string& positions, std::string& faces, u32& next) {
+    const f32 x[2] = {low.x, high.x}, y[2] = {low.y, high.y}, z[2] = {low.z, high.z};
+    const u32 corners[8][3] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}};
+    const u32 quads[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}};
+    for (const auto& quad : quads) {
+        faces += std::string(faces.empty() ? "" : ",") + "[";
+        for (u32 c = 0; c < 4; ++c) {
+            const u32* at = corners[quad[c]];
+            positions += std::string(positions.empty() ? "" : ",") + "[" + std::to_string(x[at[0]]) + "," +
+                         std::to_string(y[at[1]]) + "," + std::to_string(z[at[2]]) + "]";
+            faces += (c ? "," : "") + std::to_string(next++);
+        }
+        faces += "]";
+    }
+}
+
+/// A copy: the row outlives the result it came from.
+json::Value MeshRow(const commands::CommandResult& checked) {
+    const json::Value& rows = checked.data.arrayOf("meshes");
+    REQUIRE(rows.size() == 1);
+    return rows.at(0);
+}
+
+constexpr const char* kAll = R"("where":{"position":{"axis":"z","above":-1000}})";
+
+} // namespace
+
+TEST_CASE("mesh_create shells keep touching boxes apart; validate says where a weld went wrong", "[mcp][mesh]") {
+    std::string positions, faces;
+    u32 next = 0;
+    BoxArrays({0, 0, 0}, {1, 1, 1}, positions, faces, next);
+    BoxArrays({1, 0, 0}, {2, 1, 1}, positions, faces, next);
+    const std::string arrays = R"("positions":[)" + positions + R"(],"faces":[)" + faces + "]";
+
+    // Welded as one: the shared square's edges carry four faces each.
+    edit::EditSession welded = NewSession();
+    Ok(welded, "mesh_create", R"({"name":"Pair",)" + arrays + "}");
+    const commands::CommandResult bad = Ok(welded, "validate_mesh", R"({"mesh":"Pair"})");
+    const json::Value& badRow = MeshRow(bad);
+    CHECK(badRow.numberOf("non_manifold_edges") > 0);
+    const json::Value& where = badRow.arrayOf("non_manifold_at");
+    REQUIRE(where.size() == static_cast<usize>(badRow.numberOf("non_manifold_edges")));
+    for (usize i = 0; i < where.size(); ++i) {
+        CHECK(where.at(i).arrayOf("from").at(0).asNumber(0) == 1.0);
+        CHECK(where.at(i).arrayOf("to").at(0).asNumber(0) == 1.0);
+        CHECK(where.at(i).arrayOf("faces").size() == 4);
+    }
+    CHECK(badRow.find("topology_rev") != nullptr);
+
+    // A shell each: two closed parts.
+    edit::EditSession apart = NewSession();
+    std::string shells;
+    for (u32 f = 0; f < 12; ++f)
+        shells += std::string(f ? "," : "") + (f < 6 ? "0" : "1");
+    Ok(apart, "mesh_create", R"({"name":"Pair",)" + arrays + R"(,"shells":[)" + shells + "]}");
+    const json::Value& good = MeshRow(Ok(apart, "validate_mesh", R"({"mesh":"Pair"})"));
+    CHECK(good.numberOf("non_manifold_edges") == 0);
+    CHECK(good.numberOf("open_edges") == 0);
+    CHECK(good.numberOf("parts") == 2);
+    CHECK(good.find("non_manifold_at") == nullptr);
+
+    // One shell too few, or a position two shells share: refused, named.
+    const commands::CommandResult short_ =
+        Call(apart, "mesh_create", R"({)" + arrays + R"(,"shells":[0,1]})");
+    REQUIRE_FALSE(short_.ok);
+    CHECK(short_.error.find("shells") != std::string::npos);
+    const commands::CommandResult shared = Call(
+        apart, "mesh_create",
+        R"({"positions":[[0,0,0],[1,0,0],[0,1,0],[1,1,0]],"faces":[[0,1,2],[1,3,2]],"shells":[0,1]})");
+    REQUIRE_FALSE(shared.ok);
+    CHECK(shared.error.find("shell") != std::string::npos);
+}
+
+TEST_CASE("mesh_slice remove with fill closes what it cuts; open_at says where a hole is", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    const wem::Extent box = MeshNamed(session, "Box").bounds;
+    const f32 middle = (box.minimum.z + box.maximum.z) * 0.5f;
+    const std::string plane = R"("mesh":"Box","origin":[0,0,)" + std::to_string(middle) + R"(],"normal":[0,0,-1])";
+
+    Ok(session, "mesh_slice", "{" + plane + R"(,"mode":"remove"})");
+    const json::Value& open = MeshRow(Ok(session, "validate_mesh", R"({"mesh":"Box"})"));
+    CHECK(open.numberOf("open_edges") == 4);
+    const json::Value& holes = open.arrayOf("open_at");
+    REQUIRE(holes.size() == 4);
+    for (usize i = 0; i < holes.size(); ++i) {
+        CHECK(holes.at(i).arrayOf("faces").size() == 1);
+        CHECK(std::abs(holes.at(i).arrayOf("from").at(2).asNumber(0) - middle) < 1e-3);
+    }
+    REQUIRE(session.Undo());
+
+    Ok(session, "mesh_slice", "{" + plane + R"(,"mode":"remove","fill":true})");
+    const json::Value& closed = MeshRow(Ok(session, "validate_mesh", R"({"mesh":"Box"})"));
+    CHECK(closed.numberOf("open_edges") == 0);
+    CHECK(closed.numberOf("non_manifold_edges") == 0);
+    CHECK(MeshNamed(session, "Box").faceCount() == 6);
+    CHECK(MeshNamed(session, "Box").bounds.maximum.z == Approx(middle));
+
+    const commands::CommandResult cut = Call(session, "mesh_slice", "{" + plane + R"(,"fill":true})");
+    REQUIRE_FALSE(cut.ok);
+    CHECK(cut.error.find("fill goes with mode remove") != std::string::npos);
+}
+
+TEST_CASE("mesh_array lays a row between two points by spacing, and trims it to a slope", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":1,"name":"Post","at":[0,0,0]})");
+    const wem::Extent post = MeshNamed(session, "Post").bounds;
+    const f32 height = post.maximum.z - post.minimum.z;
+
+    // From the post to 40 along X, 10 apart: five posts, the last at 40.
+    const commands::CommandResult row = Ok(
+        session, "mesh_array",
+        std::string(R"({"mesh":"Post",)") + kAll + R"(,"from":[0,0,0],"to":[40,0,0],"spacing":10})");
+    INFO(row.text);
+    CHECK(MeshNamed(session, "Post").faceCount() == 30);
+    CHECK(MeshNamed(session, "Post").bounds.maximum.x == Approx(40 + post.maximum.x));
+    const json::Value& five = MeshRow(Ok(session, "validate_mesh", R"({"mesh":"Post"})"));
+    CHECK(five.numberOf("parts") == 5);
+    REQUIRE(session.Undo());
+
+    // Too many for one row, and spacing past the row: refused, nothing made.
+    const commands::CommandResult many = Call(
+        session, "mesh_array",
+        std::string(R"({"mesh":"Post",)") + kAll + R"(,"from":[0,0,0],"to":[4000,0,0],"spacing":1})");
+    REQUIRE_FALSE(many.ok);
+    CHECK(many.error.find("128 is the most") != std::string::npos);
+    CHECK(MeshNamed(session, "Post").faceCount() == 6);
+
+    // Trimmed under a roof line falling along X: each post cut and capped, the
+    // far one shorter than the near one.
+    const f32 top = post.maximum.z;
+    const std::string trim = R"(,"trim":{"origin":[0,0,)" + std::to_string(top - height * 0.25f) +
+                             R"(],"normal":[-0.01,0,-1]})";
+    Ok(session, "mesh_array",
+       std::string(R"({"mesh":"Post",)") + kAll + R"(,"from":[0,0,0],"to":[40,0,0],"count":5)" + trim + "}");
+    const wem::Mesh& trimmed = MeshNamed(session, "Post");
+    CHECK(trimmed.faceCount() == 30);
+    const json::Value& capped = MeshRow(Ok(session, "validate_mesh", R"({"mesh":"Post"})"));
+    CHECK(capped.numberOf("open_edges") == 0);
+    CHECK(capped.numberOf("non_manifold_edges") == 0);
+    CHECK(capped.numberOf("parts") == 5);
+    f32 nearTop = -1e9f, farTop = -1e9f;
+    const auto at = trimmed.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    for (const Vector3f& p : at)
+        (p.x < 5 ? nearTop : farTop) = std::max(p.x < 5 ? nearTop : farTop, p.z);
+    CHECK(nearTop < top);
+    CHECK(farTop < nearTop);
+    REQUIRE(session.Undo());
+    CHECK(MeshNamed(session, "Post").faceCount() == 6);
 }

@@ -38,6 +38,18 @@ void SetCommandObserver(CommandObserver observer) {
     g_observer = observer;
 }
 
+namespace {
+TextureLookupFn g_textureLookup;
+}
+
+void SetTextureLookup(TextureLookupFn lookup) {
+    g_textureLookup = std::move(lookup);
+}
+
+const TextureLookupFn& TextureLookupHook() {
+    return g_textureLookup;
+}
+
 CommandResult CommandRunner::operator()(CommandContext& context, const json::Value& args) const {
     CommandResult result = function(context, args);
     if (g_observer)

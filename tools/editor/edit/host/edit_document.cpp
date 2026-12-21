@@ -36,6 +36,7 @@
 #include "export/profile_crossing.h"
 #include "export/sc2_corn_build.h"
 #include "export/wc3_to_sc2_export.h"
+#include "io/file_content_provider.h"
 #include "io/load_task.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -780,6 +781,14 @@ void EditService::MarkSaved(const std::filesystem::path& path) {
     if (!session)
         return;
     session->MarkSaved(path);
+    // A texture named relative to the model is read beside it: once saved,
+    // that is the saved file's folder, and what missed there loads again.
+    if (Document* doc = documents_.Active())
+        if (auto* files = dynamic_cast<io::FileContentProvider*>(doc->provider.get());
+            files && files->BasePath() != path.parent_path()) {
+            files->SetBasePath(path.parent_path());
+            service_.RetryUnloadedAssets();
+        }
     char line[512];
     std::snprintf(line, sizeof(line), i18n::tr("edit.saved"), io::PathToUtf8(path.filename()).c_str());
     SetStatus(line);

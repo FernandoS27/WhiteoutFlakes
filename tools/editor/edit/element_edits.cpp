@@ -2521,6 +2521,52 @@ ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard) {
     return {};
 }
 
+namespace element_detail {
+geom::ModelPlan CapLoops(wem::Mesh& mesh, std::span<const u32> edges, bool wholeOnly) {
+    wem::geom::ModelPlan made;
+    const geom::Topology& topology = std::as_const(mesh).topology();
+    std::vector<u8> given(topology.edgeCount(), 0);
+    for (const u32 e : edges)
+        if (e < given.size())
+            given[e] = 1;
+    // The caps renumber the edges, so every loop is held by one of its vertex
+    // pairs and found again after the one before it.
+    std::vector<std::pair<u32, u32>> loops;
+    std::vector<u8> seen(topology.edgeCount(), 0);
+    for (const u32 e : edges) {
+        if (e >= topology.edgeCount() || topology.isDeleted(geom::EdgeId(e)) || seen[e] != 0)
+            continue;
+        const skinning::PointTable points = skinning::BuildPointTable(mesh);
+        bool whole = true;
+        for (const u32 other : geom::BorderLoop(mesh, points, geom::EdgeId(e)).edges)
+            if (other < seen.size()) {
+                seen[other] = 1;
+                whole = whole && given[other] != 0;
+            }
+        if (whole || !wholeOnly) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            loops.emplace_back(topology.from(h).value(), topology.to(h).value());
+        }
+    }
+    for (const auto& [a, b] : loops) {
+        mesh.ensureConnectivity();
+        const geom::HalfedgeId h = std::as_const(mesh).topology().findHalfedge(geom::VertexId(a), geom::VertexId(b));
+        if (!h.valid())
+            continue;
+        const skinning::PointTable points = skinning::BuildPointTable(mesh);
+        wem::geom::ModelPlan one = geom::PlanCap(mesh, points, geom::Topology::edge(h));
+        if (one.refused())
+            return one;
+        made.changed += one.changed;
+        made.changedFaces.insert(made.changedFaces.end(), one.changedFaces.begin(), one.changedFaces.end());
+        made.selection.faces.insert(made.selection.faces.end(), one.selection.faces.begin(),
+                                    one.selection.faces.end());
+    }
+    made.selection.normalise();
+    return made;
+}
+} // namespace element_detail
+
 ToolRefusal RunCap(const ElementScope& scope, MeshLevel level) {
     if (level != MeshLevel::Border)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
@@ -2528,36 +2574,7 @@ ToolRefusal RunCap(const ElementScope& scope, MeshLevel level) {
     // renumber the edges, so every loop is held by one of its vertex pairs and
     // found again after the one before it.
     return PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const wem::geom::ElementSet& set) {
-        wem::geom::ModelPlan made;
-        const geom::Topology& topology = std::as_const(mesh).topology();
-        std::vector<std::pair<u32, u32>> loops; // one edge of each loop, by its ends
-        std::vector<u8> seen(topology.edgeCount(), 0);
-        for (const u32 e : set.edges) {
-            if (e >= topology.edgeCount() || topology.isDeleted(geom::EdgeId(e)) || seen[e] != 0)
-                continue;
-            const skinning::PointTable points = skinning::BuildPointTable(mesh);
-            for (const u32 other : geom::BorderLoop(mesh, points, geom::EdgeId(e)).edges)
-                if (other < seen.size())
-                    seen[other] = 1;
-            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            loops.emplace_back(topology.from(h).value(), topology.to(h).value());
-        }
-        for (const auto& [a, b] : loops) {
-            mesh.ensureConnectivity();
-            const geom::HalfedgeId h = std::as_const(mesh).topology().findHalfedge(geom::VertexId(a), geom::VertexId(b));
-            if (!h.valid())
-                continue;
-            const skinning::PointTable points = skinning::BuildPointTable(mesh);
-            wem::geom::ModelPlan one = geom::PlanCap(mesh, points, geom::Topology::edge(h));
-            if (one.refused())
-                return one;
-            made.changed += one.changed;
-            made.changedFaces.insert(made.changedFaces.end(), one.changedFaces.begin(), one.changedFaces.end());
-            made.selection.faces.insert(made.selection.faces.end(), one.selection.faces.begin(),
-                                        one.selection.faces.end());
-        }
-        made.selection.normalise();
-        return made;
+        return element_detail::CapLoops(mesh, set.edges, false);
     });
 }
 
@@ -2801,9 +2818,18 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
     return {};
 }
 
-ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params) {
+ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params, bool fill) {
     return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
-        return geom::PlanSlice(mesh, skinning::BuildPointTable(mesh), faces, params);
+        wem::geom::ModelPlan plan = geom::PlanSlice(mesh, skinning::BuildPointTable(mesh), faces, params);
+        if (!fill || params.mode != geom::SliceMode::Remove || plan.refused() || plan.touchedEdges.empty())
+            return plan;
+        wem::geom::ModelPlan caps = element_detail::CapLoops(mesh, plan.touchedEdges, true);
+        if (caps.refused())
+            return caps;
+        plan.changed += caps.changed;
+        plan.changedFaces.insert(plan.changedFaces.end(), caps.changedFaces.begin(), caps.changedFaces.end());
+        plan.selection = std::move(caps.selection);
+        return plan;
     });
 }
 

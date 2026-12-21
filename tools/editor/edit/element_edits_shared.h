@@ -58,6 +58,11 @@ ToolRefusal Press(EditSession& session, LiveGesture gesture);
 /// The level's own selection of @p mesh, as the library's set.
 geom::ElementSet SelectionSetOf(const ElementSelections& picks, u32 mesh, MeshLevel level);
 
+/// Caps each border loop one of @p edges lies on with one face, the caps
+/// selected. @p wholeOnly skips a loop not every edge of which is in @p edges:
+/// a sheet a slice crossed has an open border that is not the cut's.
+geom::ModelPlan CapLoops(wem::Mesh& mesh, std::span<const u32> edges, bool wholeOnly);
+
 /// The mesh @p made appended to the model, as its own change in @p edit: its
 /// `before` is null, so undoing the entry takes it away again (§3.16). Made
 /// from mesh @p from, it takes that mesh's `Section` channels and their keys

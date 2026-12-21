@@ -57,7 +57,9 @@ void AppendReadTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "case-insensitive) and, for nodes, `node_kind` or `rig_side`. Pick columns with `fields` (default: "
             "a compact set per kind; ask for `handle` too) and page with `limit` and the `cursor` a page returns. "
             "A node's `conventions` field gives its bone length, its axis toward its child and, for a prop or an "
-            "unlabelled bone, the long axis of what is skinned to it, all in its own frame.\n"
+            "unlabelled bone, the long axis of what is skinned to it, all in its own frame. A texture's `status` "
+            "(loaded, missing, pending, unused, replaceable), `resolved` (the file the viewer read, or "
+            "storage:<path>) and `reason` say why one draws white.\n"
             "Positions are document space: +X forward, +Y left, +Z up, in the model's own units.\n"
             "Example: {\"kind\":\"nodes\",\"name\":\"*hand*\",\"fields\":[\"handle\",\"parent\",\"world\"]}";
         t.annotations = {true, false, true, false};

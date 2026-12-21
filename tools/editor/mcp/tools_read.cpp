@@ -201,6 +201,21 @@ std::optional<std::pair<Vector3f, Vector3f>> GrownBy(std::optional<std::pair<Vec
 
 // ---- editor_status ---------------------------------------------------------------
 
+std::string DocumentId(const Document& doc) {
+    return "doc" + std::to_string(doc.scene);
+}
+
+Document* FindDocument(ViewerApp& app, std::string_view id, i32* tab) {
+    DocumentManager& documents = app.Documents();
+    for (i32 i = 0; i < documents.Count(); ++i)
+        if (Document* doc = documents.At(i); DocumentId(*doc) == id) {
+            if (tab)
+                *tab = i;
+            return doc;
+        }
+    return nullptr;
+}
+
 ToolOutcome RunEditorStatus(ToolContext& context) {
     ViewerApp& app = context.app;
     DocumentManager& documents = app.Documents();
@@ -211,6 +226,7 @@ ToolOutcome RunEditorStatus(ToolContext& context) {
         const Document* doc = documents.At(i);
         json::Value d = json::Value::object();
         d.set("index", Num(i));
+        d.set("document", Str(DocumentId(*doc)));
         d.set("title", Str(doc->title));
         d.set("active", json::Value::boolean(i == documents.ActiveIndex()));
         d.set("edit_mode", json::Value::boolean(doc->state.edit != nullptr));
@@ -231,12 +247,15 @@ ToolOutcome RunEditorStatus(ToolContext& context) {
     }
     json::Value a = json::Value::object();
     a.set("title", Str(active->title));
+    a.set("id", Str(DocumentId(*active)));
     a.set("workspace", Str(WorkspaceName(active->state.workspace)));
     const edit::EditSession* session = app.Edit().Session();
     const edit::EditRefusal refusal = app.Edit().Refusal();
     a.set("edit_mode", json::Value::boolean(session != nullptr));
     if (!session)
         a.set("cannot_edit_because", refusal == edit::EditRefusal::None ? json::Value{} : Str(RefusalText(refusal)));
+    if (session)
+        a.set("revision", Num(static_cast<f64>(session->Revision())));
     if (session) {
         // The session's half is the `document_status` command's.
         edit::commands::CommandContext commandContext{*app.Edit().Session()};
@@ -258,8 +277,10 @@ ToolOutcome RunEditorStatus(ToolContext& context) {
     }
     out.set("active", std::move(a));
 
-    text = "Active: '" + active->title + "' (" + WorkspaceName(active->state.workspace) + ", " +
-           (session ? "Edit Mode" : "Preview") + "). " + std::to_string(documents.Count()) + " document(s) open.";
+    text = "Active: '" + active->title + "' (" + DocumentId(*active) +
+           (session ? ", revision " + std::to_string(session->Revision()) : std::string()) + "; " +
+           WorkspaceName(active->state.workspace) + ", " + (session ? "Edit Mode" : "Preview") + "). " +
+           std::to_string(documents.Count()) + " document(s) open.";
     if (session)
         text += " Journal " + std::to_string(session->JournalCursor()) + "/" + std::to_string(session->JournalSize()) +
                 "." + (session->Unsaved() ? " Unsaved changes." : "");

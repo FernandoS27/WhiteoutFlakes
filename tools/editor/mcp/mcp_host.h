@@ -216,6 +216,11 @@ private:
     };
 
     void Run(const std::shared_ptr<CallSlot>& slot);
+    /// The documents as @p slot's pin is checked against them now.
+    PinState PinNow(const CallSlot& slot) const;
+    /// The id and revision of the document @p slot ran on, as it stands now,
+    /// added to @p result's structured content.
+    void StampDocument(const CallSlot& slot, ToolResult& result) const;
     void Finish(CallSlot& slot, ToolResult result, Clock::time_point started);
     /// The user's steps since @p slot's client last heard back, added to
     /// @p result when there are any (7.7), and the count taken again.

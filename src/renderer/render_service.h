@@ -276,6 +276,14 @@ public:
     ///        the asset-manager (and its engine-internal) headers.
     void RetryUnloadedAssets();
 
+    /// @brief Where a texture path stands in the asset registry, over every
+    ///        slot that serves it: Loaded by any; Missing when the host could
+    ///        not fetch or decode it (the white placeholder stands in);
+    ///        Pending while it is fetched; Unrequested when nothing drawn
+    ///        has asked for it. What a host reports beside a texture's path.
+    enum class TextureFetch : u8 { Unrequested, Pending, Loaded, Missing };
+    TextureFetch TextureFetchState(std::string_view path) const;
+
     /// @brief A monotonic summary of asset-registry activity: acquires +
     ///        applies + outstanding needs. The regression harnesses settle by
     ///        pumping until this stops moving, which is the one axis a fixed

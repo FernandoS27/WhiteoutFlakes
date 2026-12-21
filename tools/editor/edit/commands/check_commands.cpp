@@ -96,18 +96,42 @@ CommandResult ValidateMesh(CommandContext& context, const json::Value& json) {
         if (stats.nonManifoldEdges)
             add("error", "NonManifoldEdges",
                 std::to_string(stats.nonManifoldEdges) + " edges hold three faces or more; the formats cannot "
-                "carry that. Delete the extra faces, or detach them to their own mesh.", "mesh " + name);
+                "carry that. Delete the extra faces, or detach them to their own mesh; pieces that only touch "
+                "are kept apart by mesh_create's shells. meshes[].non_manifold_at says where (ends and face ids).",
+                "mesh " + name);
         if (stats.openEdges)
             add("warning", "OpenEdges",
                 std::to_string(stats.openEdges) + " edges have one face: the surface has holes. If it should be "
-                "closed, select {target:\"borders\"} and mesh_op cap.", "mesh " + name);
+                "closed, select {target:\"borders\"} and mesh_op cap. meshes[].open_at says where.", "mesh " + name);
         if (stats.unweighted && !model.meshes[m].skin.empty())
             add("warning", "UnweightedVertices",
                 std::to_string(stats.unweighted) + " vertices weigh to no bone; they will not follow the rig.",
                 "mesh " + name);
         if (stats.faces == 0)
             add("error", "EmptyMesh", "The mesh has no faces.", "mesh " + name);
-        rows.push(Stats(session, m, stats));
+        json::Value row = Stats(session, m, stats);
+        // Where each bad edge is, so a fix can go straight to it.
+        const auto edges = [&](const std::vector<SurfaceEdge>& found) {
+            json::Value list = json::Value::array();
+            for (const SurfaceEdge& edge : found) {
+                json::Value one = json::Value::object();
+                one.set("from", Vec(edge.from));
+                one.set("to", Vec(edge.to));
+                json::Value faces = json::Value::array();
+                for (const u32 f : edge.faces)
+                    faces.push(Num(f));
+                one.set("faces", std::move(faces));
+                list.push(std::move(one));
+            }
+            return list;
+        };
+        if (!stats.nonManifoldAt.empty())
+            row.set("non_manifold_at", edges(stats.nonManifoldAt));
+        if (!stats.openAt.empty())
+            row.set("open_at", edges(stats.openAt));
+        if (!stats.nonManifoldAt.empty() || !stats.openAt.empty())
+            row.set("topology_rev", Num(session.TopologyNumbering(m)));
+        rows.push(std::move(row));
     }
     result.data.set("ok", json::Value::boolean(errors == 0));
     result.data.set("errors", Num(errors));

@@ -478,14 +478,52 @@ ToolOutcome RunDocNew(ToolContext& context) {
     json::Value out = json::Value::object();
     out.set("title", Str(title));
     out.set("profile", Str(wem::ToString(spec.profile)));
+    const std::string id = DocumentId(*app.Documents().Active());
+    out.set("document", Str(id));
+    out.set("revision", json::Value::number(static_cast<f64>(app.Edit().Session()->Revision())));
     return Done(TextResult("Opened a new " + std::string(wem::ToString(spec.profile)) + " document '" + title +
-                               "' in Edit Mode. It is empty: mesh_create adds geometry, node_edit adds bones.",
+                               "' in Edit Mode as " + id + " (revision " +
+                               std::to_string(app.Edit().Session()->Revision()) +
+                               "). It is empty: mesh_create adds geometry, node_edit adds bones. Pass document "
+                               "(and revision) on each call so none lands in another tab.",
                            std::move(out)));
 }
+
+namespace {
+
+/// What doc_open answers with: the active document's id, and its revision in Edit Mode.
+void PinOut(ViewerApp& app, json::Value& out, std::string& text) {
+    const std::string id = DocumentId(*app.Documents().Active());
+    out.set("document", Str(id));
+    text += " Its id is " + id;
+    if (const edit::EditSession* session = app.Edit().Session()) {
+        out.set("revision", json::Value::number(static_cast<f64>(session->Revision())));
+        text += ", at revision " + std::to_string(session->Revision());
+    }
+    text += ": pass document (and revision) on each call so none lands in another tab.";
+}
+
+} // namespace
 
 ToolOutcome RunDocOpen(ToolContext& context) {
     ViewerApp& app = context.app;
     const std::string& path = context.args.stringOf("path");
+    if (const std::string& id = context.args.stringOf("document"); !id.empty()) {
+        if (!path.empty() || context.args.find("outfit") || context.args.find("optimize"))
+            return Done(ErrorResult("document brings an open tab to the front; give it alone, or path alone."));
+        i32 tab = -1;
+        const Document* doc = FindDocument(app, id, &tab);
+        if (!doc)
+            return Done(ErrorResult("No open document is " + id + ". editor_status lists them."));
+        app.ActivateDocument(tab);
+        json::Value out = json::Value::object();
+        out.set("title", Str(doc->title));
+        std::string text = "'" + doc->title + "' is the active document again.";
+        PinOut(app, out, text);
+        return Done(TextResult(std::move(text), std::move(out)));
+    }
+    if (path.empty())
+        return Done(ErrorResult("doc_open needs path (a file to open) or document (an open tab to bring back)."));
     // A Diablo IV player opens in the outfit its cache holds, so it goes there first.
     std::vector<std::string> outfitIssues;
     if (const std::string& outfit = context.args.stringOf("outfit"); !outfit.empty()) {
@@ -525,17 +563,19 @@ ToolOutcome RunDocOpen(ToolContext& context) {
         if (!app.Edit().Enter(optimize)) {
             out.set("edit_mode", json::Value::boolean(false));
             out.set("why", Str(i18n::Unshape(app.Edit().Status())));
-            return Done(TextResult("Opened '" + path + "' for viewing; it cannot be edited: " + i18n::Unshape(app.Edit().Status()) +
-                                       " render still works." + issues,
-                                   std::move(out)));
+            std::string text = "Opened '" + path + "' for viewing; it cannot be edited: " +
+                               i18n::Unshape(app.Edit().Status()) + " render still works." + issues;
+            PinOut(app, out, text);
+            return Done(TextResult(std::move(text), std::move(out)));
         }
     }
     out.set("edit_mode", json::Value::boolean(true));
     const edit::EditSession* session = app.Edit().Session();
     out.set("profile", Str(wem::ToString(session->Profile())));
-    return Done(TextResult("Opened '" + path + "' in Edit Mode as " + wem::ToString(session->Profile()) +
-                               ". scene_query lists what it holds." + issues,
-                           std::move(out)));
+    std::string text = "Opened '" + path + "' in Edit Mode as " + wem::ToString(session->Profile()) +
+                       ". scene_query lists what it holds." + issues;
+    PinOut(app, out, text);
+    return Done(TextResult(std::move(text), std::move(out)));
 }
 
 fs::path DocumentFolder(ViewerApp& app, const edit::EditSession& session) {

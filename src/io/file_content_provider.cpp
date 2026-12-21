@@ -408,25 +408,23 @@ struct FileContentProvider::Impl {
     // The loose-file half of a path read, and the half that needs no storage
     // open. Disk shadows the archives so a host can drop a modified asset next
     // to the model and have it win, which is the whole point of the base path.
-    void ReadDisk(const std::string& path, RequestResult& out) const {
+    fs::path ResolveDisk(const std::string& path) const {
         const std::string norm = FileResolver::NormalizeSeparators(path);
-        const std::string ext = GetLowerExtension(norm);
-        fs::path resolved;
-        switch (ClassifyByExtension(ext)) {
+        switch (ClassifyByExtension(GetLowerExtension(norm))) {
         case AssetKind::Texture:
-            resolved = resolver.ResolveTexture(norm);
-            break;
+            return resolver.ResolveTexture(norm);
         case AssetKind::Model:
-            resolved = resolver.ResolveModel(norm);
-            break;
+            return resolver.ResolveModel(norm);
         case AssetKind::Sound:
-            resolved = resolver.ResolveSound(norm);
-            break;
+            return resolver.ResolveSound(norm);
         case AssetKind::Other:
-            resolved = resolver.Resolve(norm, {});
-            break;
+            return resolver.Resolve(norm, {});
         }
+        return {};
+    }
 
+    void ReadDisk(const std::string& path, RequestResult& out) const {
+        const fs::path resolved = ResolveDisk(path);
         std::vector<u8> bytes;
         if (ReadDiskFile(resolved, bytes)) {
             std::string e = resolved.extension().string();
@@ -495,6 +493,16 @@ FileContentProvider& FileContentProvider::operator=(FileContentProvider&&) noexc
 void FileContentProvider::SetBasePath(const std::filesystem::path& basePath) {
     std::unique_lock sg(impl_->storageMu);
     impl_->resolver.SetBasePath(basePath);
+}
+
+std::filesystem::path FileContentProvider::BasePath() const {
+    std::shared_lock sg(impl_->storageMu);
+    return impl_->resolver.BasePath();
+}
+
+std::filesystem::path FileContentProvider::LooseFileFor(const std::string& path) const {
+    std::shared_lock sg(impl_->storageMu);
+    return impl_->ResolveDisk(path);
 }
 
 void FileContentProvider::SetSystemBasePath(const std::filesystem::path& root) {

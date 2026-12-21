@@ -397,7 +397,9 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
 
 /// Slice (§3.14) at the Polygon level, or over every offered mesh at the Mesh
 /// level: one press.
-ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params);
+/// @p fill caps each opening a Remove leaves, as Blender's Bisect Fill.
+ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params,
+                     bool fill = false);
 
 // ---- Parts (§3.16) -------------------------------------------------------------
 
@@ -433,6 +435,8 @@ struct ConstructionSettings {
     f32 taper = 0, height = 1, inset = 0.1f, angle = 0, scale = 1, meet = 0.5f;
     Vector3f offset{1, 0, 0}, pivot{0, 0, 0};
     bool autoUV = false;
+    /// Array: the row, the original too, cut back to this plane and capped.
+    std::optional<wem::geom::SliceParams> trim;
 };
 /// The tools' own, with Array's copies turned and scaled about @p pivot.
 ConstructionSettings ConstructionOf(const ElementTools& tools, const Vector3f& pivot);
@@ -567,6 +571,9 @@ struct MeshArrays {
     std::vector<Vector2f> uvs;
     /// One per corner in face order; empty to shade by `creaseAngle`.
     std::vector<Vector3f> normals;
+    /// One per face: the shell it belongs to. Coincident corners weld only
+    /// within a shell, so pieces that touch stay apart; empty welds them all.
+    std::vector<u32> shells;
     u32 material = wem::kInvalidIndex;
     u32 bone = wem::kInvalidIndex; ///< Bound whole to it; invalid for the model's first bone.
     std::string name;

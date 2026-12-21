@@ -475,6 +475,28 @@ CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arr
                         std::to_string(points) + ") or one per face corner (" + std::to_string(corners) + ")";
         return outcome;
     }
+    if (!arrays.shells.empty() && arrays.shells.size() != arrays.faces.size()) {
+        outcome.error = "shells has " + std::to_string(arrays.shells.size()) + " entries; give one per face (" +
+                        std::to_string(arrays.faces.size()) + ")";
+        return outcome;
+    }
+    // A position is one vertex, so it is in one shell: two shells that share
+    // one would be joined there by the index, whatever the weld is told.
+    std::vector<u32> shellOf;
+    if (!arrays.shells.empty()) {
+        shellOf.assign(points, ~0u);
+        for (usize f = 0; f < arrays.faces.size(); ++f)
+            for (const u32 v : arrays.faces[f]) {
+                if (shellOf[v] == ~0u)
+                    shellOf[v] = arrays.shells[f];
+                else if (shellOf[v] != arrays.shells[f]) {
+                    outcome.error = "positions[" + std::to_string(v) + "] is a corner in shells " +
+                                    std::to_string(shellOf[v]) + " and " + std::to_string(arrays.shells[f]) +
+                                    "; give each shell its own copy of a shared position";
+                    return outcome;
+                }
+            }
+    }
     if (!arrays.normals.empty() && arrays.normals.size() != corners) {
         outcome.error = "normals has " + std::to_string(arrays.normals.size()) + " entries; give one per face corner (" +
                         std::to_string(corners) + ")";
@@ -499,6 +521,11 @@ CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arr
     ids.reserve(points);
     for (const Vector3f& p : arrays.positions)
         ids.push_back(builder.addVertex(p));
+    // Each shell its own `apart` stamp (0 is a vertex no tool set apart), which
+    // the weld and the point table both keep apart (Q8).
+    for (u32 v = 0; v < shellOf.size(); ++v)
+        if (shellOf[v] != ~0u)
+            builder.setVertexAttr(ids[v], geom::names::kApart, shellOf[v] + 1u);
     wem::MeshSection section;
     section.name = arrays.name;
     section.materialSlot = arrays.material;

@@ -57,6 +57,12 @@ struct CallSlot {
     /// wait last told the client it is alive (main thread).
     Clock::duration userWait = kUserWait;
     Clock::time_point keptAlive;
+    /// `document` and `revision` as the call gave them (CallInfo), and the
+    /// scene of the document it ran on, whose id and revision its result
+    /// carries back; 0 before it runs (main thread).
+    std::string document;
+    i64 revision = -1;
+    u32 ranOn = 0;
 
     /// Set by any thread; the main thread checks it between steps.
     std::atomic<bool> cancelled{false};

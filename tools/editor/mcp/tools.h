@@ -8,6 +8,11 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
+
+namespace whiteout::flakes {
+struct Document;
+}
 
 namespace whiteout::flakes::edit {
 class EditSession;
@@ -16,6 +21,12 @@ class EditSession;
 namespace whiteout::flakes::mcp {
 
 // tools_read.cpp (M0)
+/// How an agent names an open document: `doc<scene>`, never reused while the
+/// editor runs (MCP pins a call to one with it).
+std::string DocumentId(const Document& doc);
+/// The open document @p id names, and its tab; null when none does.
+Document* FindDocument(ViewerApp& app, std::string_view id, i32* tab = nullptr);
+
 ToolOutcome RunEditorStatus(ToolContext& context);
 ToolOutcome RunSceneQuery(ToolContext& context);
 ToolOutcome RunRender(ToolContext& context);

@@ -14,6 +14,7 @@
 #include "mcp/json_rpc.h"
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -64,6 +65,9 @@ struct ToolDef {
     std::vector<std::string> readOnlyActions;
     /// An extended tool's registry area, which `?ext=<area>` lists.
     std::string area;
+    /// The server gave it `document` (and, if it writes, `revision`) and
+    /// takes them out of its arguments.
+    bool pinned = false;
 };
 
 struct ResourceDef {
@@ -119,7 +123,25 @@ struct CallInfo {
     /// `wait_s`, which the server takes out of the arguments; below 0 when
     /// the call gave none.
     f64 waitSeconds = -1.0;
+    /// `document` and `revision`, taken out the same way: the document the
+    /// call is for and its revision as the agent last saw it. Empty and below
+    /// 0 when the call gave none.
+    std::string document;
+    i64 revision = -1;
 };
+
+/// What a pinned call is checked against when it is about to run.
+struct PinState {
+    std::string active;      ///< The active document's id; empty when none is open.
+    std::string activeTitle;
+    i64 revision = -1;       ///< Its revision; below 0 outside Edit Mode.
+    /// The title of the document the call names, when it is open but not active.
+    std::string pinnedTitle;
+};
+
+/// Why a call pinned to @p document at @p revision (CallInfo's) may not run
+/// now, as the agent reads it; nothing when it may.
+std::optional<std::string> PinRefusal(const PinState& now, const std::string& document, i64 revision);
 
 /// Runs validated calls. mcp_host implements it over the main-thread queue.
 class ToolBackend {

@@ -321,3 +321,70 @@ TEST_CASE("Cancellation reaches the backend and resources answer per era", "[mcp
         Body(server.Handle(Modern("resources/read", R"({"uri":"whiteout://manual/none"})"), context));
     CHECK(modernMissing.find("error")->numberOf("code") == -32602);
 }
+
+TEST_CASE("document and revision pin a call, and the run gets them apart from its arguments", "[mcp][protocol]") {
+    struct Pinned : FakeBackend {
+        std::string document;
+        i64 revision = -2;
+        ToolResult CallTool(const ToolDef& tool, json::Value arguments, CallInfo& info) override {
+            document = info.document;
+            revision = info.revision;
+            return FakeBackend::CallTool(tool, std::move(arguments), info);
+        }
+    };
+    std::vector<ToolDef> tools = Tools();
+    tools[1].mutates = true;
+    tools.push_back(Tool("doc_open", R"({"type":"object","properties":{},"additionalProperties":false})"));
+    Pinned backend;
+    McpServer server({}, tools, {}, backend);
+    RequestContext context;
+    const json::Value listed = Body(server.Handle(Legacy("tools/list"), context));
+    const json::Value& list = listed.find("result")->arrayOf("tools");
+    const auto has = [&](usize tool, const char* key) {
+        return list.at(tool).find("inputSchema")->find("properties")->find(key) != nullptr;
+    };
+    // A reader names the document; a writer its revision too; doc_open picks one.
+    CHECK(has(0, "document"));
+    CHECK_FALSE(has(0, "revision"));
+    CHECK(has(1, "document"));
+    CHECK(has(1, "revision"));
+    CHECK_FALSE(has(2, "document"));
+    const json::Value ran = Body(server.Handle(
+        Legacy("tools/call", R"({"name":"sized","arguments":{"size":600,"document":"doc4","revision":12}})"), context));
+    CHECK_FALSE(ran.find("result")->boolOf("isError"));
+    CHECK(backend.called.back() == "sized {\"size\":600} legacy");
+    CHECK(backend.document == "doc4");
+    CHECK(backend.revision == 12);
+    server.Handle(Legacy("tools/call", R"({"name":"sized","arguments":{"size":600}})"), context);
+    CHECK(backend.document.empty());
+    CHECK(backend.revision == -1);
+    // A reader has no revision to give.
+    const json::Value reader =
+        Body(server.Handle(Legacy("tools/call", R"({"name":"echo","arguments":{"revision":3}})"), context));
+    CHECK(reader.find("result")->boolOf("isError"));
+}
+
+TEST_CASE("A call meant for another tab, or past an edit it has not seen, is refused", "[mcp][protocol]") {
+    PinState now;
+    now.active = "doc3";
+    now.activeTitle = "House";
+    now.revision = 7;
+    now.pinnedTitle = "Barn";
+    CHECK_FALSE(PinRefusal(now, "", -1));
+    CHECK_FALSE(PinRefusal(now, "doc3", 7));
+    CHECK_FALSE(PinRefusal(now, "doc3", -1));
+    const std::optional<std::string> tab = PinRefusal(now, "doc5", 7);
+    REQUIRE(tab);
+    CHECK(tab->find("the user switched tabs") != std::string::npos);
+    CHECK(tab->find(R"(doc_open {"document": "doc5"})") != std::string::npos);
+    now.pinnedTitle.clear();
+    const std::optional<std::string> closed = PinRefusal(now, "doc5", -1);
+    REQUIRE(closed);
+    CHECK(closed->find("no longer open") != std::string::npos);
+    const std::optional<std::string> stale = PinRefusal(now, "doc3", 5);
+    REQUIRE(stale);
+    CHECK(stale->find("revision 7, not 5") != std::string::npos);
+    const std::optional<std::string> none = PinRefusal(PinState{}, "doc1", -1);
+    REQUIRE(none);
+    CHECK(none->find("no document is open") != std::string::npos);
+}

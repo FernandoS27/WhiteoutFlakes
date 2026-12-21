@@ -438,6 +438,9 @@ ToolRefusal OpSlice(Args& args, Offer& offer, MeshLevel level, OpRun&) {
                              {"remove", wem::geom::SliceMode::Remove}},
                             wem::geom::SliceMode::Cut);
     params.keepPositive = args.Bool("keep_positive", true);
+    const bool fill = args.Bool("fill", false);
+    if (fill && params.mode != wem::geom::SliceMode::Remove)
+        args.Fail("fill goes with mode remove: it caps the opening the removed side leaves.");
     if (!args.Ok())
         return {};
     if (params.normal.length() <= 0.0f) {
@@ -445,7 +448,7 @@ ToolRefusal OpSlice(Args& args, Offer& offer, MeshLevel level, OpRun&) {
         return {};
     }
     params.normal = params.normal.normalized();
-    return RunSlice(offer.Scope(), level, params);
+    return RunSlice(offer.Scope(), level, params, fill);
 }
 
 ToolRefusal OpDetach(Args& args, Offer& offer, MeshLevel level, OpRun&) {
@@ -688,6 +691,76 @@ ToolRefusal OpBridge(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     return args.Ok() ? RunBridge(offer.Scope(), level, settings) : ToolRefusal{};
 }
 
+/// Array as a row: `to` (from `from`, else the selection's centre) is where the
+/// last copy lands, `count` or `spacing` says how many lie between; with
+/// `offset` instead, spacing is its length. `trim` cuts the row back to a plane.
+void RowOf(Args& args, Offer& offer, MeshLevel level, ConstructionSettings& s) {
+    const std::optional<Vector3f> to = args.Vec3("to");
+    std::optional<Vector3f> from = args.Vec3("from");
+    const bool counted = args.Has("count");
+    const f32 spacing = args.Number("spacing", 0.f);
+    if (args.Has("spacing") && spacing <= 0)
+        args.Fail("spacing must be above 0.");
+    if (to && args.Has("offset"))
+        args.Fail("give offset, or to (and from): not both.");
+    if (from && !to)
+        args.Fail("from goes with to: the row runs from one to the other.");
+    if (!args.Ok())
+        return;
+    if (to) {
+        if (!from) {
+            const SelectionFrame centre = FittedPlane(offer, level);
+            if (!centre.any) {
+                args.Fail("from is needed: the selection has no centre to start the row at.");
+                return;
+            }
+            from = centre.origin;
+        }
+        const Vector3f run = *to - *from;
+        const f32 length = run.length();
+        if (length <= 0) {
+            args.Fail("to is where the row starts: give a point the last copy should reach.");
+            return;
+        }
+        if (spacing <= 0) {
+            s.offset = run * (1.f / static_cast<f32>(s.count - 1));
+        } else {
+            s.offset = run * (spacing / length);
+            const f32 fits = std::floor(length / spacing + 1e-4f) + 1;
+            if (!counted && fits < 2)
+                args.Fail("the row is shorter than one spacing: no copy fits between from and to.");
+            else if (!counted && fits > 128)
+                args.Fail("the row holds " + std::to_string(static_cast<i64>(fits)) +
+                          " at that spacing; 128 is the most. Space them wider or split the row.");
+            else if (!counted)
+                s.count = static_cast<i32>(fits);
+        }
+    } else if (spacing > 0) {
+        if (s.offset.length() <= 0)
+            args.Fail("offset gives the row's direction: it must not be zero.");
+        else
+            s.offset = s.offset.normalized() * spacing;
+    }
+    const json::Value* trim = args.Raw("trim");
+    if (!trim || trim->isNull() || !args.Ok())
+        return;
+    Args plane(*trim, offer.Scope().session);
+    wem::geom::SliceParams params;
+    params.mode = wem::geom::SliceMode::Remove;
+    const std::optional<Vector3f> origin = plane.Vec3("origin");
+    const std::optional<Vector3f> normal = plane.Vec3("normal");
+    params.keepPositive = plane.Bool("keep_positive", true);
+    if (!plane.Ok())
+        args.Fail("trim: " + plane.Error());
+    else if (!origin || !normal || normal->length() <= 0)
+        args.Fail("trim needs origin and a non-zero normal: the plane the row is cut back to.");
+    if (!args.Ok())
+        return;
+    params.origin = *origin;
+    params.normal = normal->normalized();
+    s.trim = params;
+}
+
 template <Construction Action>
 ToolRefusal OpConstruct(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     ConstructionSettings s;
@@ -706,6 +779,7 @@ ToolRefusal OpConstruct(Args& args, Offer& offer, MeshLevel level, OpRun&) {
         s.scale = std::clamp(args.Number("scale", 1), 0.01f, 10.f);
         s.offset = args.Vec3("offset").value_or(s.offset);
         s.pivot = args.Vec3("pivot").value_or(s.pivot);
+        RowOf(args, offer, level, s);
     }
     return args.Ok() ? RunConstruction(offer.Scope(), level, Action, s) : ToolRefusal{};
 }
@@ -922,9 +996,12 @@ const OpEntry kOps[] = {
     {"mesh_polygon_bevel", "Inset and lift each selected polygon.", MeshLevel::Polygon, kFaces,
      R"("height":{"type":"number"},"inset":{"type":"number","minimum":0},"auto_uv":{"type":"boolean"})",
      OpConstruct<Construction::Bevel>, kWrites},
-    {"mesh_array", "Repeat polygons with translation, rotation about Z in degrees and scale per step. Count includes the original.",
+    {"mesh_array", "Repeat polygons with translation, rotation about Z in degrees and scale per step. Count includes "
+                   "the original. A row: to (from from, else the selection's centre) is where the last copy lands, "
+                   "count or spacing how many lie between. trim cuts the row, the original too, back to a plane "
+                   "(keep_positive: the side the normal points at stays) and caps each cut.",
      MeshLevel::Polygon, kFaces,
-     R"("count":{"type":"integer","minimum":2,"maximum":128},"angle":{"type":"number"},"scale":{"type":"number"},"offset":{"type":"array","items":{"type":"number"}},"pivot":{"type":"array","items":{"type":"number"}})",
+     R"("count":{"type":"integer","minimum":2,"maximum":128},"angle":{"type":"number"},"scale":{"type":"number"},"offset":{"type":"array","items":{"type":"number"}},"pivot":{"type":"array","items":{"type":"number"}},"from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"to":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"spacing":{"type":"number","minimum":0},"trim":{"type":"object","properties":{"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"keep_positive":{"type":"boolean","default":true}},"required":["origin","normal"],"additionalProperties":false})",
      OpConstruct<Construction::Array>, kWrites},
     {"mesh_relax", "Average neighbouring point positions across the selection.",
      MeshLevel::Vertex, kVertices | kEdges | kFaces, kSmoothFields, OpShape<ShapeAction::Relax>, kWrites},
@@ -988,9 +1065,10 @@ const OpEntry kOps[] = {
      MeshLevel::Edge, kEdges | kFaces | kVertices | kMeshes, "", OpSoft, kWrites},
     {"mesh_divide", "Divide each selected edge into equal segments.", MeshLevel::Edge, kEdges,
      R"("segments":{"type":"integer","minimum":2,"maximum":64,"default":2})", OpDivide, kWrites},
-    {"mesh_slice", "Slice the meshes (or the selected faces) with a plane: cut, split or remove one side.",
+    {"mesh_slice", "Slice the meshes (or the selected faces) with a plane: cut, split or remove one side; remove "
+                   "with fill caps each opening it closes round.",
      MeshLevel::Mesh, kMeshes | kFaces,
-     R"("origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"axis":{"type":"string","enum":["x","y","z","fit"]},"mode":{"type":"string","enum":["cut","split","remove"],"default":"cut"},"keep_positive":{"type":"boolean","default":true})",
+     R"("origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"axis":{"type":"string","enum":["x","y","z","fit"]},"mode":{"type":"string","enum":["cut","split","remove"],"default":"cut"},"keep_positive":{"type":"boolean","default":true},"fill":{"type":"boolean","default":false})",
      OpSlice, kWrites},
     {"mesh_detach", "Detach the selected faces to a new mesh, a copy, or a separate element in place.",
      MeshLevel::Polygon, kFaces, R"("to":{"type":"string","enum":["new_mesh","clone","element"],"default":"new_mesh"})",
@@ -1438,6 +1516,9 @@ CommandResult MeshCreate(CommandContext& context, const json::Value& json) {
         if (const json::Value* uvs = args.Raw("uvs"))
             for (usize i = 0; i < uvs->size(); ++i)
                 arrays.uvs.push_back(Vector2f{uvs->at(i).at(0).asF32(), uvs->at(i).at(1).asF32()});
+        if (const json::Value* shells = args.Raw("shells"))
+            for (usize i = 0; i < shells->size(); ++i)
+                arrays.shells.push_back(shells->at(i).asU32());
         arrays.material = material.value_or(wem::kInvalidIndex);
         arrays.bone = bone.value_or(wem::kInvalidIndex);
         arrays.name = name;
@@ -1667,8 +1748,8 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "additionalProperties":false})",
           {}, Transform);
     r.Add("mesh_create", "Make a mesh: a primitive (box, plane, cylinder, cone, sphere; UV'd), a lathe of a "
-                         "profile, or from arrays of positions and faces (with optional uvs and normals). New "
-                         "meshes bind whole to a bone.",
+                         "profile, or from arrays of positions and faces (with optional uvs, normals and shells: "
+                         "pieces kept apart where they touch). New meshes bind whole to a bone.",
           R"({"type":"object","properties":{
             "primitive":{"type":"string","enum":["box","plane","cylinder","cone","sphere","lathe"]},
             "profile":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"minItems":2,"description":"Lathe: [radius, height] points in order, turned about axis; radius 0 sits on the axis (a pole), and a last point equal to the first closes a loop (a torus)."},
@@ -1684,6 +1765,7 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "faces":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":0},"minItems":3},"description":"Corner lists into positions, counter-clockwise seen from outside."},
             "uvs":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},"description":"One per position, or one per face corner in face order."},
             "normals":{"type":"array","items":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"description":"One per face corner; absent shades by crease_angle_deg."},
+            "shells":{"type":"array","items":{"type":"integer","minimum":0},"description":"One per face: its shell, a number of your choosing. Coincident corners weld only within a shell, so pieces that touch (a post on a tile, two boxes face to face) stay closed surfaces of their own at their exact sizes. Absent welds every coincident corner."},
             "crease_angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60},
             "name":{"type":"string"},
             "material":{"type":"string","description":"A material handle."},

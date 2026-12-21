@@ -21,6 +21,14 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+/// An edge of the welded surface: where its two ends are, and the faces that
+/// hold it, by their ids (`select`'s `ids` at the mesh's topology_rev).
+struct SurfaceEdge {
+    Vector3f from;
+    Vector3f to;
+    std::vector<u32> faces;
+};
+
 struct MeshStats {
     u32 vertices = 0;
     u32 faces = 0;
@@ -37,6 +45,10 @@ struct MeshStats {
     u32 parts = 0;
     u32 openEdges = 0;
     u32 nonManifoldEdges = 0;
+    /// The first @ref kSurfaceEdgesKept of each, with `surface`: where to look.
+    std::vector<SurfaceEdge> openAt;
+    std::vector<SurfaceEdge> nonManifoldAt;
+    static constexpr usize kSurfaceEdgesKept = 32;
     /// What import repaired to make the file's faces one manifold.
     u32 importSplits = 0;
     u32 importDroppedFaces = 0;

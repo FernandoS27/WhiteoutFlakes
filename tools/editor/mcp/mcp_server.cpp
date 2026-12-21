@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <span>
 
 namespace whiteout::flakes::mcp {
@@ -66,6 +67,38 @@ void AddWait(ToolDef& tool) {
     tool.inputSchema.set("properties", std::move(properties));
 }
 
+/// The tools that make, pick or list documents, or read no document at all:
+/// no `document` to pin them to.
+constexpr std::string_view kUnpinned[] = {"doc_new",     "doc_open",   "editor_status", "command_find",
+                                          "docs_search", "job_status", "asset_find"};
+
+/// `document` on every tool that works on the active document, and `revision`
+/// on those that change it: a call made for another tab, or past an edit the
+/// agent has not seen, is refused before it runs.
+void AddPin(ToolDef& tool) {
+    if (std::find(std::begin(kUnpinned), std::end(kUnpinned), tool.name) != std::end(kUnpinned))
+        return;
+    json::Value properties = tool.inputSchema.find("properties") ? *tool.inputSchema.find("properties")
+                                                                 : json::Value::object();
+    if (properties.find("document") || properties.find("revision"))
+        return;
+    json::Value document = json::Value::object();
+    document.set("type", Str("string"));
+    document.set("description", Str("The document this call is for (doc_new, doc_open and editor_status give it): "
+                                    "refused, nothing changed, when another tab is active."));
+    properties.set("document", std::move(document));
+    if (tool.mutates) {
+        json::Value revision = json::Value::object();
+        revision.set("type", Str("integer"));
+        revision.set("minimum", json::Value::number(0));
+        revision.set("description", Str("The revision your last call returned: refused, nothing changed, when the "
+                                        "document has been edited or undone since."));
+        properties.set("revision", std::move(revision));
+    }
+    tool.inputSchema.set("properties", std::move(properties));
+    tool.pinned = true;
+}
+
 /// Where a list resumes: the index the previous page stopped at.
 bool ParseCursor(const json::Value& params, usize& start) {
     start = 0;
@@ -118,6 +151,25 @@ ToolResult TextResult(std::string text, json::Value structured) {
     return result;
 }
 
+std::optional<std::string> PinRefusal(const PinState& now, const std::string& document, i64 revision) {
+    if (!document.empty() && document != now.active) {
+        if (now.active.empty())
+            return "Nothing changed: no document is open, so " + document + " is not either. doc_open opens a file.";
+        const std::string active = "'" + now.activeTitle + "' (" + now.active + ")";
+        if (now.pinnedTitle.empty())
+            return "Nothing changed: " + document + " is no longer open; the active document is " + active + ".";
+        return "Nothing changed: the active document is " + active + ", not '" + now.pinnedTitle + "' (" + document +
+               "); the user switched tabs. doc_open {\"document\": \"" + document +
+               "\"} brings it back to the front, if the user is not working in the other.";
+    }
+    if (revision >= 0 && now.revision >= 0 && revision != now.revision)
+        return "Nothing changed: " + (now.active.empty() ? std::string("the document") : now.active) +
+               " is at revision " + std::to_string(now.revision) + ", not " + std::to_string(revision) +
+               ": it was edited or undone since (by the user, or another client). history list shows the steps; "
+               "call again with revision " + std::to_string(now.revision) + " to go ahead.";
+    return std::nullopt;
+}
+
 ToolResult ErrorResult(std::string text) {
     ToolResult result = TextResult(std::move(text));
     result.isError = true;
@@ -131,10 +183,12 @@ McpServer::McpServer(ServerIdentity identity, std::vector<ToolDef> tools, std::v
     for (ToolDef& tool : tools_) {
         AddResponseFormat(tool);
         AddWait(tool);
+        AddPin(tool);
     }
     for (ToolDef& tool : extended_) {
         AddResponseFormat(tool);
         AddWait(tool);
+        AddPin(tool);
     }
 }
 
@@ -362,14 +416,26 @@ Reply McpServer::Handle(std::string_view body, RequestContext& context) const {
         const bool detailed = arguments.stringOf("response_format") == "detailed";
         const json::Value* wait = arguments.find("wait_s");
         const f64 waitSeconds = wait ? wait->asNumber(-1.0) : -1.0;
-        if (arguments.find("response_format") || wait) {
+        CallInfo info;
+        if (tool->pinned) {
+            info.document = arguments.stringOf("document");
+            if (const json::Value* revision = arguments.find("revision"))
+                info.revision = revision->asI64(-1);
+        }
+        const auto serverOwn = [&](const std::string& key) {
+            return key == "response_format" || key == "wait_s" ||
+                   (tool->pinned && (key == "document" || key == "revision"));
+        };
+        bool strip = false;
+        for (usize i = 0; i < arguments.size(); ++i)
+            strip = strip || serverOwn(arguments.memberAt(i).key);
+        if (strip) {
             json::Value rest = json::Value::object();
             for (usize i = 0; i < arguments.size(); ++i)
-                if (arguments.memberAt(i).key != "response_format" && arguments.memberAt(i).key != "wait_s")
+                if (!serverOwn(arguments.memberAt(i).key))
                     rest.set(arguments.memberAt(i).key, arguments.memberAt(i).value);
             arguments = std::move(rest);
         }
-        CallInfo info;
         info.waitSeconds = waitSeconds;
         info.context = &context;
         info.requestId = message.id;

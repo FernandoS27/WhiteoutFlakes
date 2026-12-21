@@ -232,6 +232,65 @@ ModelPlan ArrayCopies(Mesh& mesh, const ElementSet& set, const ConstructionSetti
     return result;
 }
 
+/// Array's trim: the row, its original too, cut back to a plane and each cut
+/// capped; what is left of the row and the caps are selected. A face tag
+/// finds the row again after the cut renumbers it.
+ModelPlan TrimRow(Mesh& mesh, const ElementSet& original, ModelPlan row, SliceParams trim) {
+    static const std::string kRow = "flakes.array_row";
+    ElementSet faces;
+    {
+        const std::span<u32> tags = mesh.attributes.getOrCreate<u32>(kRow, Domain::Face, AttrType::U32);
+        for (const std::vector<u32>* list : {&original.faces, static_cast<const std::vector<u32>*>(&row.selection.faces)})
+            for (const u32 f : *list)
+                if (f < tags.size() && tags[f] == 0) {
+                    tags[f] = 1;
+                    faces.faces.push_back(f);
+                }
+    }
+    const auto untag = [&](ModelPlan plan) {
+        mesh.attributes.remove(kRow, Domain::Face);
+        return plan;
+    };
+    trim.mode = SliceMode::Remove;
+    ModelPlan cut = PlanSlice(mesh, BuildPointTable(mesh), faces, trim);
+    if (cut.refusal == ModelRefusal::NothingToSlice) {
+        // The plane crosses none of it: the copies wholly past it go.
+        const auto pos = mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
+        const Vector3f normal = trim.normal.normalized();
+        ElementSet gone;
+        for (const u32 f : faces.faces) {
+            f32 sum = 0;
+            for (const VertexId v : std::as_const(mesh).topology().fv(FaceId(f)))
+                sum += (pos[v.value()] - trim.origin).dot(normal);
+            if (trim.keepPositive ? sum < 0 : sum > 0)
+                gone.faces.push_back(f);
+        }
+        cut = gone.faces.empty() ? ModelPlan{} : PlanDelete(mesh, gone);
+    }
+    if (cut.refused())
+        return untag(std::move(cut));
+    ModelPlan caps;
+    if (!cut.touchedEdges.empty())
+        caps = element_detail::CapLoops(mesh, cut.touchedEdges, true);
+    if (caps.refused())
+        return untag(std::move(caps));
+    row.changed += cut.changed + caps.changed;
+    row.reshade.insert(row.reshade.end(), cut.reshade.begin(), cut.reshade.end());
+    row.selection = {};
+    row.changedFaces.clear();
+    row.touchedEdges.clear();
+    mesh.ensureConnectivity();
+    const auto& t = std::as_const(mesh).topology();
+    const auto tags = mesh.attributes.get<const u32>(kRow, Domain::Face);
+    for (u32 f = 0; f < t.faceCount() && f < tags.size(); ++f)
+        if (!t.isDeleted(FaceId(f)) && tags[f] != 0)
+            row.selection.faces.push_back(f);
+    row.selection.faces.insert(row.selection.faces.end(), caps.selection.faces.begin(), caps.selection.faces.end());
+    row.selection.normalise();
+    row.changedFaces = row.selection.faces;
+    return untag(std::move(row));
+}
+
 Vector3f AreaVector(const Mesh& mesh, FaceId f) {
     auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
     const auto& t = mesh.topology();
@@ -319,8 +378,12 @@ ToolRefusal RunConstruction(const ElementScope& scope, MeshLevel level, Construc
             if (action == Construction::Stitch &&
                 (level == MeshLevel::Edge || level == MeshLevel::Border))
                 return Stitch(mesh, set, std::clamp(s.meet, 0.f, 1.f));
-            if (action == Construction::Array && level == MeshLevel::Polygon)
-                return ArrayCopies(mesh, set, s);
+            if (action == Construction::Array && level == MeshLevel::Polygon) {
+                ModelPlan row = ArrayCopies(mesh, set, s);
+                if (row.refused() || !s.trim)
+                    return row;
+                return TrimRow(mesh, set, std::move(row), *s.trim);
+            }
             if (action == Construction::Bevel && level == MeshLevel::Polygon)
                 return Bevel(mesh, set, s);
             return Reject(wem::geom::ModelRefusal::EmptySelection);

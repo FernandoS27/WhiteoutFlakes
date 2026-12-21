@@ -31,23 +31,60 @@ void CountSurface(const wem::Mesh& mesh, MeshStats& stats) {
     const auto pointOf = [&](u32 v) { return v < points.pointOf.size() ? points.pointOf[v] : v; };
     std::vector<u32> parent(points.pointCount);
     std::iota(parent.begin(), parent.end(), 0u);
-    std::unordered_map<u64, u32> uses;
+    // Per edge between two points: how many faces hold it, a vertex at each
+    // end, and the first few of those faces.
+    struct EdgeUse {
+        u32 count = 0;
+        u32 from = 0;
+        u32 to = 0;
+        std::vector<u32> faces;
+    };
+    std::unordered_map<u64, EdgeUse> uses;
     usize base = 0;
-    for (const u32 valence : faces.faceValence) {
+    for (u32 f = 0; f < faces.faceValence.size(); ++f) {
+        const u32 valence = faces.faceValence[f];
         for (u32 c = 0; c < valence; ++c) {
-            const u32 a = pointOf(faces.cornerVertex[base + c]);
-            const u32 b = pointOf(faces.cornerVertex[base + (c + 1) % valence]);
+            const u32 va = faces.cornerVertex[base + c];
+            const u32 vb = faces.cornerVertex[base + (c + 1) % valence];
+            const u32 a = pointOf(va);
+            const u32 b = pointOf(vb);
             if (a == b || a >= parent.size() || b >= parent.size())
                 continue;
-            ++uses[(static_cast<u64>((std::min)(a, b)) << 32) | (std::max)(a, b)];
+            EdgeUse& use = uses[(static_cast<u64>((std::min)(a, b)) << 32) | (std::max)(a, b)];
+            if (use.count++ == 0) {
+                use.from = va;
+                use.to = vb;
+            }
+            if (use.faces.size() < 8)
+                use.faces.push_back(f);
             parent[Root(parent, a)] = Root(parent, b);
         }
         base += valence;
     }
-    for (const auto& [edge, count] : uses) {
-        stats.openEdges += count == 1 ? 1u : 0u;
-        stats.nonManifoldEdges += count > 2 ? 1u : 0u;
+    std::vector<u64> open, many;
+    for (const auto& [edge, use] : uses) {
+        if (use.count == 1)
+            open.push_back(edge);
+        else if (use.count > 2)
+            many.push_back(edge);
     }
+    stats.openEdges += static_cast<u32>(open.size());
+    stats.nonManifoldEdges += static_cast<u32>(many.size());
+    // In point order, so the same mesh lists the same edges every time.
+    const std::span<const Vector3f> at =
+        mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const auto keep = [&](std::vector<u64>& keys, std::vector<SurfaceEdge>& into) {
+        std::sort(keys.begin(), keys.end());
+        for (const u64 key : keys) {
+            if (into.size() >= MeshStats::kSurfaceEdgesKept)
+                break;
+            const EdgeUse& use = uses.at(key);
+            if (use.from < at.size() && use.to < at.size())
+                into.push_back({at[use.from], at[use.to], use.faces});
+        }
+    };
+    keep(open, stats.openAt);
+    keep(many, stats.nonManifoldAt);
     // Only points a face reaches count as a part: a stray vertex is not one.
     std::set<u32> roots;
     base = 0;

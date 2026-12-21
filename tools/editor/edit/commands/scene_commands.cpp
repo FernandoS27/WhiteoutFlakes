@@ -134,7 +134,9 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
         handleKind = HandleKind::Material;
         count = model.materialSlots.size();
     } else if (kind == "textures") {
-        columns = {{"handle", "path", "replaceable"}, {"handle", "index", "path", "replaceable"}};
+        // Where the viewer found each, beside the path the document names.
+        columns = {{"handle", "path", "replaceable", "resolved", "status", "reason"},
+                   {"handle", "index", "path", "replaceable", "resolved", "status", "reason"}};
         handleKind = HandleKind::Texture;
         count = document.textures.size();
     } else if (kind == "clips") {
@@ -161,6 +163,7 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
 
     const std::vector<std::string>& nodeHandles = session.Handles().Of(HandleKind::Node);
     json::Value items = json::Value::array();
+    u32 missingTextures = 0;
     usize matched = 0;
     u32 emitted = 0;
     u32 next = 0;
@@ -387,6 +390,17 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
                     item.set("path", Str(texture.path));
                 if (Wants(fields, "replaceable"))
                     item.set("replaceable", Num(texture.replaceableId));
+                const TextureLookupFn& lookup = TextureLookupHook();
+                if (lookup && (Wants(fields, "resolved") || Wants(fields, "status") || Wants(fields, "reason"))) {
+                    const TextureLookup found = lookup(session, i);
+                    if (Wants(fields, "resolved"))
+                        item.set("resolved", found.resolved.empty() ? json::Value{} : Str(found.resolved));
+                    if (Wants(fields, "status"))
+                        item.set("status", Str(found.status));
+                    if (Wants(fields, "reason") && !found.reason.empty())
+                        item.set("reason", Str(found.reason));
+                    missingTextures += found.status == "missing" ? 1u : 0u;
+                }
             } else if (kind == "clips") {
                 const wem::Clip& clip = document.clips[i];
                 if (Wants(fields, "name"))
@@ -420,6 +434,8 @@ CommandResult SceneQuery(CommandContext& context, const json::Value& args) {
     if (!pattern.empty())
         text += " matching '" + pattern + "'";
     text += next ? " (more: pass cursor \"" + std::to_string(next) + "\")." : ".";
+    if (missingTextures)
+        text += " " + std::to_string(missingTextures) + " of them did not load, and draw white: reason says why.";
     text += " Document axes: +X forward, +Y left, +Z up.";
     result.text = std::move(text);
     return result;

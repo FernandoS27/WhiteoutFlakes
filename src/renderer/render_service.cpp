@@ -684,6 +684,19 @@ AssetManager& RenderService::Assets() {
 const AssetManager& RenderService::Assets() const {
     return *impl_->assets_;
 }
+RenderService::TextureFetch RenderService::TextureFetchState(std::string_view path) const {
+    switch (impl_->assets_->FetchStateOf(assets::AssetKind::Texture, path)) {
+    case assets::AssetManager::FetchState::Loaded:
+        return TextureFetch::Loaded;
+    case assets::AssetManager::FetchState::Missing:
+        return TextureFetch::Missing;
+    case assets::AssetManager::FetchState::Pending:
+        return TextureFetch::Pending;
+    default:
+        return TextureFetch::Unrequested;
+    }
+}
+
 void RenderService::RetryUnloadedAssets() {
     impl_->assets_->RetryUnloaded();
 #if WDX_ENABLE_D3

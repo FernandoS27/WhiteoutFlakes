@@ -42,6 +42,14 @@ public:
     FileContentProvider& operator=(const FileContentProvider&) = delete;
 
     void SetBasePath(const std::filesystem::path& basePath);
+    // The folder a relative path is read beside first: the model's. Empty
+    // when none was set, and then only the program's folder is looked in.
+    std::filesystem::path BasePath() const;
+    // The loose file a read of @p path takes, as the read finds it (beside
+    // the model, its folder's tails, then the program's; another extension of
+    // its kind where the named one is not there). Empty when none is on disk,
+    // and the read goes on to the storages.
+    std::filesystem::path LooseFileFor(const std::string& path) const;
 
     // Root for engine-shipped assets (the BLS `shaders/` pack, pso_trace.bin).
     // The ctor defaults it to the executable's directory, which is only right

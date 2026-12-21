@@ -18,6 +18,7 @@
 #include <whiteout/models/gltf/json.h>
 
 #include <cstddef>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -73,6 +74,19 @@ using CommandRun = CommandResult (*)(CommandContext& context, const json::Value&
 /// (MAINTAINABILITY_REDESIGN_PLAN.md M6). Null in the viewer.
 using CommandObserver = void (*)(std::string_view name, const json::Value& args, const CommandResult& result);
 void SetCommandObserver(CommandObserver observer);
+
+/// Where the viewer found one of the document's textures: what scene_query
+/// lists beside its path. Only the viewer can say, so a headless run leaves
+/// the columns out.
+struct TextureLookup {
+    std::string resolved; ///< The loose file a read takes, or `storage:<path>`; empty for none.
+    std::string status;   ///< loaded, missing, pending, unused or replaceable.
+    std::string reason;   ///< Why it is missing, and what stands in; empty when loaded.
+};
+using TextureLookupFn = std::function<TextureLookup(const EditSession& session, u32 texture)>;
+/// Set by the viewer while it serves calls; empty clears it.
+void SetTextureLookup(TextureLookupFn lookup);
+const TextureLookupFn& TextureLookupHook();
 
 /// A command's function as the registry holds it: a call runs it and tells the observer.
 struct CommandRunner {

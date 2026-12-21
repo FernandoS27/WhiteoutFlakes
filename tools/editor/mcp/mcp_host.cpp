@@ -1,7 +1,9 @@
 #include "mcp/mcp_host.h"
 
 #include "app/viewer_app.h"
+#include "documents/document_manager.h"
 #include "edit/checkpoint_restore.h"
+#include "edit/commands/command_registry.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "mcp/agent_render.h"
@@ -16,6 +18,8 @@
 #include "mcp/stdio_transport.h"
 #include "mcp/tool_defs.h"
 #include "mcp/tools.h"
+#include "io/file_content_provider.h"
+#include "renderer/render_service.h"
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -55,6 +59,63 @@ std::string ReadText(const fs::path& path) {
     // Saved on Windows, read by a model: one line ending.
     out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
     return out;
+}
+
+/// What scene_query lists beside a texture's path: the renderer's load state
+/// and the loose file the document's provider reads, so a white texture says why.
+edit::commands::TextureLookup LookUpTexture(ViewerApp& app, const edit::EditSession& session, u32 index) {
+    edit::commands::TextureLookup found;
+    const auto& texture = session.Document().textures[index];
+    if (texture.replaceableId != 0) {
+        found.status = "replaceable";
+        return found;
+    }
+    const DocumentManager& documents = app.Documents();
+    const Document* doc = nullptr;
+    for (i32 i = 0; i < documents.Count() && !doc; ++i)
+        if (documents.At(i)->state.edit.get() == &session)
+            doc = documents.At(i);
+    const auto* files = doc ? dynamic_cast<const io::FileContentProvider*>(doc->provider.get()) : nullptr;
+    const fs::path loose = files && !texture.path.empty() ? files->LooseFileFor(texture.path) : fs::path{};
+    if (!loose.empty())
+        found.resolved = io::PathToUtf8(loose);
+
+    using Fetch = renderer::RenderService::TextureFetch;
+    switch (texture.path.empty() ? Fetch::Missing : app.Service().TextureFetchState(texture.path)) {
+    case Fetch::Loaded:
+        found.status = "loaded";
+        if (loose.empty())
+            found.resolved = "storage:" + texture.path;
+        return found;
+    case Fetch::Pending:
+        found.status = "pending";
+        return found;
+    case Fetch::Unrequested:
+        found.status = "unused";
+        found.reason = "no material layer draws it yet";
+        return found;
+    case Fetch::Missing:
+        break;
+    }
+    if (!loose.empty()) {
+        // Missed before the file was there (or before a save gave the model a folder).
+        app.Service().RetryUnloadedAssets();
+        found.status = "pending";
+        found.reason = "found now: loading it again";
+        return found;
+    }
+    found.status = "missing";
+    const fs::path base = files ? files->BasePath() : fs::path{};
+    if (texture.path.empty())
+        found.reason = "the path is empty; white stands in";
+    else if (base.empty() && io::FsPathFromUtf8(texture.path).is_relative())
+        found.reason = "the model has no folder yet, so a relative path is looked for beside the program and in the "
+                       "game storages only: doc_save the model beside the texture, or give an absolute path; white "
+                       "stands in";
+    else
+        found.reason = "not found beside " + (base.empty() ? std::string("the program") : io::PathToUtf8(base)) +
+                       " nor in the open game storages; white stands in";
+    return found;
 }
 
 std::string HeadingOf(const std::string& text, const std::string& fallback) {
@@ -225,6 +286,9 @@ bool McpHost::Start(const McpOptions& options, std::string& error) {
                                           BuildExtendedTools());
     renderer_ = std::make_unique<AgentRenderer>(app_.Service());
     scene_ = std::make_unique<AgentScene>(app_.Service());
+    edit::commands::SetTextureLookup([this](const edit::EditSession& session, u32 index) {
+        return LookUpTexture(app_, session, index);
+    });
     if (!options_.hidden)
         queue_.SetAllowed(LoadMcpSettings().allowed);
 
@@ -286,6 +350,7 @@ void McpHost::Shutdown() {
     if (shutdown_.exchange(true))
         return;
     StopCalls();
+    edit::commands::SetTextureLookup({});
     if (http_) {
         http_->Stop();
         http_.reset();
@@ -356,6 +421,8 @@ ToolResult McpHost::CallTool(const ToolDef& tool, json::Value arguments, CallInf
         slot->userWait = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<f64>(
             (std::min)(info.waitSeconds, std::chrono::duration<f64>(kUserWaitMost).count())));
     slot->serial = nextSerial_++;
+    slot->document = std::move(info.document);
+    slot->revision = info.revision;
     queue_.Push(slot);
 
     std::vector<json::Value> events;
@@ -496,6 +563,16 @@ void McpHost::Run(const std::shared_ptr<CallSlot>& slot) {
         Finish(*slot, ErrorResult(slot->tool->name + " is not available in this build."), started);
         return;
     }
+    if (slot->tool->pinned) {
+        // Checked as it runs, not as it was queued: a tab switch or an edit
+        // while it waited for the user's gesture counts.
+        if (std::optional<std::string> refused = PinRefusal(PinNow(*slot), slot->document, slot->revision)) {
+            Finish(*slot, ErrorResult(std::move(*refused)), started);
+            return;
+        }
+        if (const Document* active = app_.Documents().Active())
+            slot->ranOn = active->scene;
+    }
     running_ = slot;
     ToolContext context{app_, *this, *slot, slot->arguments, slot};
     ToolOutcome outcome = run(context);
@@ -550,7 +627,42 @@ void McpHost::NoteUserSteps(const CallSlot& slot, ToolResult& result) {
         it->second = now;
 }
 
+PinState McpHost::PinNow(const CallSlot& slot) const {
+    PinState now;
+    const DocumentManager& documents = app_.Documents();
+    const Document* active = documents.Active();
+    if (active) {
+        now.active = DocumentId(*active);
+        now.activeTitle = active->title;
+        if (active->state.edit)
+            now.revision = active->state.edit->Revision();
+    }
+    for (i32 i = 0; i < documents.Count(); ++i)
+        if (const Document* doc = documents.At(i); doc != active && DocumentId(*doc) == slot.document)
+            now.pinnedTitle = doc->title;
+    return now;
+}
+
+void McpHost::StampDocument(const CallSlot& slot, ToolResult& result) const {
+    const DocumentManager& documents = app_.Documents();
+    for (i32 i = 0; slot.ranOn && i < documents.Count(); ++i) {
+        const Document* doc = documents.At(i);
+        if (doc->scene != slot.ranOn)
+            continue;
+        if (result.structured.isNull())
+            result.structured = json::Value::object();
+        // document_status names its own `document`; its journal holds the revision.
+        if (!result.structured.isObject() || result.structured.find("document"))
+            return;
+        result.structured.set("document", json::Value::string(DocumentId(*doc)));
+        if (doc->state.edit)
+            result.structured.set("revision", json::Value::number(static_cast<f64>(doc->state.edit->Revision())));
+        return;
+    }
+}
+
 void McpHost::Finish(CallSlot& slot, ToolResult result, Clock::time_point started) {
+    StampDocument(slot, result);
     NoteUserSteps(slot, result);
     const f32 ms = std::chrono::duration<f32, std::milli>(Clock::now() - started).count();
     Record(slot, result, ms);

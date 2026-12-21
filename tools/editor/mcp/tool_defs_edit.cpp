@@ -61,6 +61,7 @@ constexpr RouterOp kMeshOps[] = {
     {"delete", "mesh_delete"},       {"cap", "mesh_cap"},               {"flip", "mesh_flip"},
     {"hard", "mesh_hard"},           {"soft", "mesh_soft"},             {"divide", "mesh_divide"},
     {"slice", "mesh_slice"},         {"detach", "mesh_detach"},         {"duplicate", "mesh_duplicate"},
+    {"array", "mesh_array"},
     {"polygon", "mesh_polygon"},     {"bridge", "mesh_bridge"},         {"symmetrize", "mesh_symmetrize"},
     {"mirror", "mesh_mirror"},       {"planar", "mesh_planar"},         {"triangulate", "mesh_triangulate"},
     {"retriangulate", "mesh_retriangulate"}, {"to_quads", "mesh_to_quads"}, {"to_polygons", "mesh_to_polygons"},
@@ -135,12 +136,13 @@ constexpr Router kRouters[] = {
      "Every op takes mesh (handles; all meshes when absent), level (vertices, edges, borders, faces, meshes; each "
      "op has its own default) and where (select's clause, run first at that level), then its own arguments:\n"
      "- faces: extrude {amount, type?, wall_uvs?}, inset {amount}, poke {height?}, hinge {angle_deg, hinge_near}, "
-     "delete, flip, detach {to?}, duplicate, planar {axis?|origin+normal}\n"
+     "delete, flip, detach {to?}, duplicate, planar {axis?|origin+normal}, array {count?|spacing?, offset?|to "
+     "(from?), angle?, scale?, trim?: {origin, normal}} (a row of copies, cut back to a slope)\n"
      "- edges: chamfer {amount}, bevel {amount, segments?, profile?} (rounded: profile 0.5 round, 0.25 flat), "
      "loop_cut {near, segments?, slide?}, connect {segments?}, dissolve, hard, soft, "
      "divide {segments?}; borders: cap, bridge, extrude {amount}\n"
      "- vertices: weld {threshold?}, collapse, polygon\n"
-     "- whole meshes: slice {origin, normal|axis, mode?}, symmetrize {axis?}, mirror {axis?, copy?, bones?}, "
+     "- whole meshes: slice {origin, normal|axis, mode?, fill?}, symmetrize {axis?}, mirror {axis?, copy?, bones?}, "
      "triangulate, retriangulate, to_quads, to_polygons, subdivide {levels?, scheme?, creases?}, smooth "
      "{iterations?, factor?, scheme?}, normals {outside?, angle_deg?}, lattice {divisions?, moves: [{point: "
      "[i,j,k], by: [x,y,z]}]} (meshes or faces)\n"
@@ -566,7 +568,9 @@ constexpr DirectTool kDirect[] = {
      "vase, a barrel, a goblet, a torus (last point = first). Radius 0 makes a pole; wound outward either way.\n"
      "- arrays: positions [[x,y,z],..] and faces [[i,j,k,l],..] (counter-clockwise seen from outside; quads and "
      "n-gons welcome), uvs (per position or per corner), normals (per corner, else shaded by crease_angle_deg). "
-     "Duplicated corners are welded into one surface; an index past the positions is refused and named.\n"
+     "Duplicated corners are welded into one surface; an index past the positions is refused and named. "
+     "shells (one number per face) welds only within each shell: separate pieces in one mesh (tiles, posts, "
+     "trim) stay closed surfaces at their exact sizes where they touch.\n"
      "name and material are optional. Returns the mesh's handle. Then validate {domains:[\"mesh\"]} and render."},
 };
 
@@ -829,14 +833,17 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "it opens: comma-separated words, tier:<n> (one of the class's outfits, from 0), dye:<Dye> (every "
             "worn armour piece), sheathed, look:<n> (an NPC's look), or an item's name. Converting to the "
             "editor's document keeps every mesh and node as the file has them unless optimize is true. Only "
-            "Warcraft III Classic, Reforged and Generic documents are editable; others open for rendering.";
+            "Warcraft III Classic, Reforged and Generic documents are editable; others open for rendering. "
+            "Answers with the document's id and revision, which every later call can pass. document in place of "
+            "path brings that open tab back to the front.";
         t.annotations = {false, false, false, true};
         t.mutates = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "path":{"type":"string","minLength":1},
+            "document":{"type":"string","minLength":1,"description":"An open document's id (editor_status lists them): made the active tab."},
             "outfit":{"type":"string","minLength":1},
             "optimize":{"type":"boolean","default":false}},
-            "required":["path"],"additionalProperties":false})",
+            "additionalProperties":false})",
                       errors))
             out.push_back(std::move(t));
     }
@@ -876,7 +883,8 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "Checks the active document and says what is wrong, in numbers and sentences, without changing it. Run "
             "it after each stage, then render.\n"
             "- mesh: the document's validator to its profile's limits, and per mesh the welded surface: holes (open "
-            "edges), non-manifold edges, unweighted vertices.\n"
+            "edges), non-manifold edges, unweighted vertices; open_at and non_manifold_at give where (from, to) "
+            "and the faces on each, the first 32.\n"
             "- uv: the UV Check rows: overlapping, flipped, stretched, outside the square, no map (set: which UV "
             "set).\n"
             "- normals: broken normals, seams, inside-out parts, and missing, broken or mis-mirrored tangents.\n"
