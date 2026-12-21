@@ -994,6 +994,70 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 if (ImGui::Button(T("edit.mesh.dissolve_loop"), ImVec2(half, 0)))
                     elements_.ShapeChain(edit::ChainTool::Dissolve);
             }
+            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.shape.title"))) {
+                auto& shape = session.State<edit::ShapeSettings>();
+                ImGui::PushID("Shape");
+                ImGui::Checkbox(T("edit.mesh.shape.soft"), &shape.soft);
+                if (shape.soft) {
+                    ImGui::DragFloat(T("edit.panel.radius"), &shape.radius, 0.1f, 0.001f, 100000.f,
+                                     "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                    const char* curves[] = {T("skin.brush.falloff.smooth"), T("skin.brush.falloff.linear"),
+                                            T("edit.mesh.shape.sharp")};
+                    ImGui::Combo(T("edit.panel.falloff"), &shape.falloff, curves, 3);
+                }
+                if (ImGui::Checkbox(T("edit.mesh.shape.individual"), &shape.individual) && shape.individual)
+                    shape.customPivot = false;
+                if (ImGui::Checkbox(T("edit.mesh.shape.pivot"), &shape.customPivot) && shape.customPivot)
+                    shape.individual = false;
+                if (shape.customPivot)
+                    ImGui::DragFloat3("##Pivot", &shape.pivot.x, 0.1f);
+                if (ImGui::Button(T("edit.mesh.shape.pick")))
+                    elements_.PickPivot();
+                if (shape.pickPivot)
+                    ui::WrappedText(T("edit.mesh.shape.pick_tip"));
+                const char* modes[] = {T("edit.mesh.level.vertex"), T("edit.mesh.level.edge"),
+                                       T("edit.mesh.shape.midpoint"), T("edit.mesh.shape.center"),
+                                       T("edit.mesh.shape.surface")};
+                ImGui::Checkbox(T("edit.snap"), &tools.snapVertex);
+                if (ImGui::Combo(T("edit.mesh.shape.feature"), &shape.snap, modes, 5))
+                    tools.snapVertex = true;
+                ImGui::Separator();
+                ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &shape.strength, 0.01f, 1.f);
+                ImGui::SliderInt(T("edit.mesh.shape.iterations"), &shape.iterations, 1, 50);
+                ImGui::Checkbox(T("edit.mesh.shape.pin"), &shape.pinBorders);
+                if (ImGui::Button(T("uv.tool.relax")))
+                    elements_.ApplyShape(edit::ShapeAction::Relax);
+                if (level == edit::MeshLevel::Vertex || level == edit::MeshLevel::Edge) {
+                    ImGui::SameLine();
+                    if (ImGui::Button(T("edit.mesh.shape.flow")))
+                        elements_.ApplyShape(edit::ShapeAction::Flow);
+                }
+                const auto& meshes = session.Document().models[session.ModelIndex()].meshes;
+                if (!meshes.empty()) {
+                    ImGui::InputInt(T("edit.mesh.shape.target"), &shape.target);
+                    shape.target = std::clamp(shape.target, 0, static_cast<i32>(meshes.size()) - 1);
+                    if (ImGui::Button(T("edit.mesh.shape.pick_target"))) {
+                        shape.pickPivot = false;
+                        shape.pickSurface = !shape.pickSurface;
+                    }
+                    if (shape.pickSurface)
+                        ui::WrappedText(T("edit.mesh.shape.pick_tip"));
+                    else
+                        ui::WrappedText(meshes[shape.target].name.c_str());
+                    ImGui::DragFloat(T("edit.panel.offset"), &shape.offset, 0.01f);
+                    if (ImGui::Button(T("edit.mesh.shape.conform")))
+                        elements_.ApplyShape(edit::ShapeAction::Conform);
+                }
+                if (level == edit::MeshLevel::Polygon) {
+                    ImGui::DragFloat(T("fracture.thickness"), &shape.thickness, 0.01f, 0.001f, 100000.f,
+                                     "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                    if (ImGui::Button(T("edit.mesh.shape.solidify")))
+                        elements_.ApplyShape(edit::ShapeAction::Solidify);
+                    ui::WrappedText(T("edit.mesh.shape.sheet_error"));
+                }
+                ImGui::PopID();
+                ImGui::TreePop();
+            }
             if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.chain"))) {
                 ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &tools.shapeStrength, 0.01f, 1.f);
                 if (level == edit::MeshLevel::Edge || level == edit::MeshLevel::Vertex) {

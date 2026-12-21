@@ -121,6 +121,9 @@ ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& v
 /// The edge under the pointer: the ranking above, over edges, an edge in sight
 /// where it is nearest; with @p bordersOnly, over border edges alone.
 ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, bool bordersOnly);
+enum class SnapFeature { Vertex, Edge, Midpoint, FaceCenter, Surface };
+bool PickFeature(std::span<const PickTarget> targets, const PickView& view,
+                 std::span<const std::vector<u32>> moving, SnapFeature feature, Vector3f& at);
 struct CutPick {
     ElementPick hit;
     bool vertex = false;

@@ -425,6 +425,64 @@ ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& v
     return best;
 }
 
+bool PickFeature(std::span<const PickTarget> targets, const PickView& view,
+                 std::span<const std::vector<u32>> moving, SnapFeature feature, Vector3f& at) {
+    if (feature == SnapFeature::Vertex)
+        return PickSnapPoint(targets, view, moving, at).Hit();
+    const auto frame = FrameOf(view);
+    if (!frame.ok)
+        return false;
+    const auto excluded = [&](u32 m, u32 v) {
+        return m < moving.size() && std::binary_search(moving[m].begin(), moving[m].end(), v);
+    };
+    if (feature == SnapFeature::Surface || feature == SnapFeature::FaceCenter) {
+        const auto hit = CastSurface(targets, frame);
+        if (!hit.target)
+            return false;
+        const auto& c = *hit.target->cast;
+        const u32 face = c.triangleFace[hit.hit.triangle];
+        if (face + 1 >= c.faceEdgeFirst.size())
+            return false;
+        Vector3f sum{0, 0, 0};
+        u32 count = 0;
+        for (u32 j = c.faceEdgeFirst[face]; j < c.faceEdgeFirst[face + 1]; ++j)
+            for (u32 side = 0; side < 2; ++side) {
+                const u32 v = c.edgeVertex[c.faceEdges[j] * 2 + side];
+                if (v >= c.positions.size() || excluded(hit.target->mesh, v))
+                    return false;
+                sum = sum + c.positions[v];
+                ++count;
+            }
+        if (!count)
+            return false;
+        at = feature == SnapFeature::Surface ? frame.origin + frame.direction * hit.hit.distance
+                                             : sum * (1.f / static_cast<f32>(count));
+        return true;
+    }
+    f32 best = kSnapPixels;
+    for (const auto& target : targets) {
+        if (!target.cast)
+            continue;
+        const auto& c = *target.cast;
+        for (usize j = 0; j + 1 < c.edgeVertex.size(); j += 2) {
+            const u32 ids[] = {c.edgeVertex[j], c.edgeVertex[j + 1]};
+            if (ids[0] >= c.positions.size() || ids[1] >= c.positions.size() ||
+                excluded(target.mesh, ids[0]) || excluded(target.mesh, ids[1]))
+                continue;
+            const auto a = c.positions[ids[0]], b = c.positions[ids[1]];
+            f32 d, t;
+            if (!SegmentNear(frame.toClip, view, a, b, d, t) || d >= best)
+                continue;
+            const auto point = a + (b - a) * (feature == SnapFeature::Midpoint ? 0.5f : t);
+            if (!view.through && !Visible(targets, frame, target.mesh, point, ids))
+                continue;
+            best = d;
+            at = point;
+        }
+    }
+    return best < kSnapPixels;
+}
+
 ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, bool bordersOnly) {
     ElementPick best;
     const Frame f = FrameOf(view);

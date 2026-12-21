@@ -819,7 +819,39 @@ struct OpEntry {
 constexpr CommandHints kWrites{};
 constexpr CommandHints kRemoves{false, true, false, false};
 
+template <ShapeAction Action>
+ToolRefusal OpShape(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    ShapeSettings settings;
+    if constexpr (Action == ShapeAction::Solidify) {
+        settings.thickness = args.Number("thickness", 1.f);
+    } else {
+        settings.strength = args.Number("strength", Action == ShapeAction::Relax ? 0.5f : 1.f);
+        if constexpr (Action == ShapeAction::Conform) {
+            settings.target = static_cast<i32>(std::clamp(args.Number("target", -1.f), -1.f, 1000000.f));
+            settings.offset = args.Number("offset", 0.f);
+        } else {
+            settings.iterations = static_cast<i32>(std::clamp(args.Number("iterations", 1.f), 1.f, 50.f));
+            settings.pinBorders = args.Bool("pin_borders", true);
+        }
+    }
+    if (!args.Ok())
+        return {};
+    return RunShape(offer.Scope(), level, Action, settings);
+}
+
+constexpr auto kSmoothFields = R"("strength":{"type":"number","minimum":0,"maximum":1},"iterations":{"type":"integer","minimum":1,"maximum":50},"pin_borders":{"type":"boolean","default":true})";
+
 const OpEntry kOps[] = {
+    {"mesh_relax", "Average neighbouring point positions across the selection.",
+     MeshLevel::Vertex, kVertices | kEdges | kFaces, kSmoothFields, OpShape<ShapeAction::Relax>, kWrites},
+    {"mesh_set_flow", "Fit selected points to the curvature across a loop.",
+     MeshLevel::Edge, kVertices | kEdges, kSmoothFields, OpShape<ShapeAction::Flow>, kWrites},
+    {"mesh_conform", "Project selected points onto the nearest surface of another mesh by index.",
+     MeshLevel::Vertex, kVertices | kEdges | kFaces | kBorders,
+     R"("target":{"type":"integer","minimum":0},"offset":{"type":"number"},"strength":{"type":"number","minimum":0,"maximum":1})",
+     OpShape<ShapeAction::Conform>, kWrites},
+    {"mesh_solidify", "Thicken the open sheets of a fully selected mesh inward and close their rims.",
+     MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
     {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
      R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"})",

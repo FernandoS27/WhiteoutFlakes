@@ -156,6 +156,8 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
          R"({"segments":2,"where":{"position":{"axis":"z","above":-9,"below":9}}})"},
         {"box", "mesh_slice", R"({"axis":"z","origin":[0,0,2]})"},
         {"box", "mesh_triangulate", "{}"},
+        {"box", "mesh_relax", R"({"level":"vertices","where":{"position":{"axis":"z","above":9}},"strength":0.2})"},
+        {"plane", "mesh_solidify", R"({"where":{"position":{"axis":"z","above":-1}},"thickness":1})"},
         {"box", "mesh_detach", "{" + top + R"(,"to":"new_mesh"})"},
         {"box", "mesh_duplicate", "{" + top + "}"},
         {"box", "mesh_collapse", R"({"level":"vertices","where":{"position":{"axis":"z","above":9}}})"},

@@ -1453,6 +1453,23 @@ void ElementOverlay::Run(edit::ElementCommand command) {
     }
 }
 
+void ElementOverlay::ApplyShape(edit::ShapeAction action) {
+    auto* session = ctx_.app.Edit().Session();
+    if (!session || session->HasLive())
+        return;
+    PutDownTool();
+    Show(edit::RunShape(Scope(*session), session->Level(), action, session->State<edit::ShapeSettings>()));
+}
+
+void ElementOverlay::PickPivot() {
+    if (auto* session = ctx_.app.Edit().Session()) {
+        PutDownTool();
+        auto& settings = session->State<edit::ShapeSettings>();
+        settings.pickSurface = false;
+        settings.pickPivot = !settings.pickPivot;
+    }
+}
+
 void ElementOverlay::ShapeChain(edit::ChainTool tool) {
     auto* session = ctx_.app.Edit().Session();
     if (!session || session->HasLive())
@@ -1798,7 +1815,46 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     const bool local = opts.space == edit::TransformSpace::Local;
     // Mid-drag the gizmo is drawn where the drag has taken the selection; its
     // grab and its delta are the widget's own, from `began`.
+    auto& shape = session.State<edit::ShapeSettings>();
+    if (!moving_ && shape.pickSurface) {
+        if (RightClicked(blocked) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            shape.pickSurface = false;
+        else if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            const auto hit = edit::PickPolygon(Targets(session), PickViewAt(ImGui::GetIO().MousePos));
+            if (hit.Hit()) {
+                shape.target = static_cast<i32>(hit.mesh);
+                shape.pickSurface = false;
+            }
+        }
+        return true;
+    }
+    if (!moving_ && shape.pickPivot) {
+        if (RightClicked(blocked) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            shape.pickPivot = false;
+            return true;
+        }
+        if (!blocked) {
+            const auto targets = Targets(session);
+            const auto pick = PickViewAt(ImGui::GetIO().MousePos);
+            Vector3f point;
+            if (edit::PickFeature(targets, pick, {}, static_cast<edit::SnapFeature>(shape.snap), point) ||
+                edit::PickFeature(targets, pick, {}, edit::SnapFeature::Surface, point)) {
+                ImVec2 px;
+                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(point, pick.documentToRender), &px))
+                    dl->AddCircleFilled(px, 5.f * ImGuiDpiScale(), Marquee());
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    shape.pivot = point;
+                    shape.pickPivot = false;
+                    shape.customPivot = true;
+                    shape.individual = false;
+                }
+            }
+        }
+        return true;
+    }
     edit::SelectionFrame frame = moving_ ? dragFrame_ : edit::FrameOfSelection(Scope(session), level, local);
+    if (!moving_ && shape.customPivot && !shape.individual && level != edit::MeshLevel::Mesh)
+        frame.origin = shape.pivot;
     if (!frame.any)
         return false;
     // Parent: the bone the selection hangs from, or the world's axes when
@@ -2002,6 +2058,17 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 hingeSign_ = ring.dot(open->plans.front().hinge->axis) < 0.0f ? -1.0f : 1.0f;
         }
     }
+    bool resized = false;
+    if (moving_ && gizmoDrag_ && shape.soft && drag_.kind == edit::DragKind::Move &&
+        level != edit::MeshLevel::Mesh && !blocked) {
+        wantsScroll_ = true;
+        const f32 wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0) {
+            shape.radius = std::clamp(shape.radius * std::pow(1.15f, wheel), 0.001f, 100000.f);
+            edit::ResizeInfluence(Scope(session), drag_, dragFrame_.origin);
+            resized = true;
+        }
+    }
     if (moving_ && hingeWaiting_) {
         // Nothing to swing yet.
     } else if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Hinge) {
@@ -2020,9 +2087,8 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 factor = k;
         edit::SetLiveAmount(session, (1.0f - factor) * dragFrame_.radius);
         livePending_ = !LiveWrite(session);
-    } else if (moving_ && (result.changed || result.began)) {
-        // The drag is a world delta in render space: back into the document's.
-        Matrix44f delta = docToRender_ * result.delta * renderToDoc_;
+    } else if (moving_ && (result.changed || result.began || resized)) {
+        Matrix44f delta = result.changed || result.began ? docToRender_ * result.delta * renderToDoc_ : dragDelta_;
         std::optional<Vector3f> snapTo;
         if (tools.snapVertex && opts.tool == edit::TransformTool::Move) {
             // The points being moved are not their own target.
@@ -2034,7 +2100,11 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
                 std::sort(list.begin(), list.end());
             Vector3f at{0, 0, 0};
             const std::vector<edit::PickTarget> targets = Targets(session);
-            if (edit::PickSnapPoint(targets, PickViewAt(ImGui::GetIO().MousePos), moving, at).Hit()) {
+            if (edit::PickFeature(targets, PickViewAt(ImGui::GetIO().MousePos), moving,
+                                  static_cast<edit::SnapFeature>(shape.snap), at)) {
+                ImVec2 px;
+                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(at, docToRender_), &px))
+                    dl->AddCircle(px, 6.f * ImGuiDpiScale(), Marquee(), 0, 2.f);
                 snapTo = at;
                 delta = Matrix44f::translation(at - drag_.primarySeen);
             }
@@ -2042,6 +2112,26 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         edit::MoveTo(session, drag_, delta, snapTo, tools.recomputeNormals);
         dragDelta_ = delta;
         livePending_ = !LiveWrite(session);
+    }
+    if (moving_ && shape.soft && level != edit::MeshLevel::Mesh) {
+        const auto cool = ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered);
+        const auto warm = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+        for (const auto& part : drag_.parts) {
+            const auto& mesh = session.Document().models[session.ModelIndex()].meshes[part.mesh];
+            const auto pos = mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+            for (usize i = 0; i < part.influence.size(); ++i) {
+                auto point = pos[part.vertices[i]];
+                if (i < part.toPosed.size())
+                    point = ::whiteout::transform_point(point, part.toPosed[i]);
+                ImVec2 px;
+                if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(point, toRender), &px))
+                    continue;
+                const f32 t = part.influence[i];
+                const ImVec4 ink{cool.x + (warm.x - cool.x) * t, cool.y + (warm.y - cool.y) * t,
+                                 cool.z + (warm.z - cool.z) * t, 0.85f};
+                dl->AddCircleFilled(px, (2.f + 2.f * t) * ImGuiDpiScale(), ImGui::GetColorU32(ink));
+            }
+        }
     }
     // The gizmo reports the release. A drag whose grab stopped existing first
     // -- an origin that went behind the eye -- never will, and a move left open
@@ -2051,7 +2141,7 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     const bool lostGrab = moving_ && gizmoDrag_ && !result.ended && !result.dragging &&
                           !ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (moving_ && (result.ended || lostGrab)) {
-        const bool weld = tools.snapVertex && tools.weldOnSnap && drag_.snapped;
+        const bool weld = tools.snapVertex && shape.snap == 0 && tools.weldOnSnap && drag_.snapped;
         refusal_ = nullptr;
         Show(edit::EndMove(Scope(session), drag_, weld));
         moving_ = false;
@@ -5611,6 +5701,13 @@ void ElementOverlay::CancelGesture() {
 }
 
 bool ElementOverlay::Escape() {
+    if (auto* session = ctx_.app.Edit().Session()) {
+        auto& shape = session->State<edit::ShapeSettings>();
+        if (shape.pickPivot || shape.pickSurface) {
+            shape.pickSurface = shape.pickPivot = false;
+            return true;
+        }
+    }
     if (stepping_) {
         // A plane tool keeps its plane when its steps go -- that is what the
         // gizmo is still there to nudge. A shape has nothing left to nudge, so

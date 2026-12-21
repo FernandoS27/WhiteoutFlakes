@@ -236,6 +236,16 @@ TEST_CASE("An edge across a seam is one edge", "[elements][pick]") {
     CHECK_FALSE(geom::IsModelled(mesh));
 
     const std::vector<edit::PickTarget> targets = TargetsOf(view);
+    Vector3f snapped;
+    REQUIRE(edit::PickFeature(targets, ViewAt(2.f, 0.3f), {}, edit::SnapFeature::Edge, snapped));
+    CHECK((snapped - Vector3f{2, 0.3f, 0}).length() < 1e-4f);
+    REQUIRE(edit::PickFeature(targets, ViewAt(2.f, 0.3f), {}, edit::SnapFeature::Midpoint, snapped));
+    CHECK((snapped - Vector3f{2, 0.5f, 0}).length() < 1e-4f);
+    REQUIRE(edit::PickFeature(targets, ViewAt(1.2f, 0.3f), {}, edit::SnapFeature::Surface, snapped));
+    CHECK((snapped - Vector3f{1.2f, 0.3f, 0}).length() < 1e-4f);
+    REQUIRE(edit::PickFeature(targets, ViewAt(1.2f, 0.3f), {}, edit::SnapFeature::FaceCenter, snapped));
+    CHECK(snapped.x > 1.f);
+    CHECK(snapped.x < 2.f);
     const edit::ElementPick pick = edit::PickEdge(targets, ViewAt(2.0f, 0.5f), false);
     REQUIRE(pick.Hit());
     const u32 a = view.cast.edgeVertex[pick.element * 2], b = view.cast.edgeVertex[pick.element * 2 + 1];

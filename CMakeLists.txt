@@ -3029,6 +3029,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
     tools/editor/edit/element_parts.cpp
+    tools/editor/edit/element_construction.cpp
     tools/editor/edit/element_create.cpp
     tools/editor/edit/element_pick.cpp
     tools/editor/edit/element_selection.cpp

@@ -63,6 +63,8 @@ enum class ViewerRefusal : u8 {
     /// level two polygons.
     NeedsTwoLoops,
     NeedsQuadStrip,
+    NeedsSurface,
+    NeedsSheet,
 };
 
 /// Why a command did not run, one sentence each (§5.6); or, not refused, what
@@ -142,6 +144,21 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
 /// it.
 bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& frame);
 
+/// Per-session options for component transforms and surface edits.
+struct ShapeSettings {
+    bool soft = false, individual = false, customPivot = false, pickPivot = false;
+    f32 radius = 5.f;
+    i32 falloff = 0;
+    Vector3f pivot{0, 0, 0};
+    i32 snap = 0;
+    i32 target = 0, iterations = 1;
+    f32 strength = 0.5f, thickness = 1.f, offset = 0;
+    bool pinBorders = true, pickSurface = false;
+};
+
+enum class ShapeAction { Relax, Flow, Conform, Solidify };
+ToolRefusal RunShape(const ElementScope& scope, MeshLevel level, ShapeAction action, const ShapeSettings& settings);
+
 /// One drag's points, captured at `began`.
 struct MoveDrag {
     struct Part {
@@ -162,6 +179,8 @@ struct MoveDrag {
         /// whose every face moves whole, with their normal and tangent at
         /// `began`, are turned with the move; the other points of `faces`,
         /// the rim, are shaded again.
+        std::vector<f32> influence;
+        std::vector<Vector3f> pivotOffset;
         std::vector<u32> turned;
         std::vector<Vector3f> turnedNormals;
         std::vector<Vector4f> turnedTangents;
@@ -187,6 +206,8 @@ struct MoveDrag {
     Kind kind = Kind::Move;
 };
 using DragKind = MoveDrag::Kind;
+
+void ResizeInfluence(const ElementScope& scope, MoveDrag& drag, const Vector3f& origin);
 
 /// `began`: the selection's points captured, each mesh's view written on its
 /// first edit, and the move opened as the session's gesture. @p primaryVertex

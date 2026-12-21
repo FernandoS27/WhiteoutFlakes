@@ -181,9 +181,12 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        if (Live(false, kMove[3], live, tools.snapVertex) == Press::Main)
-            tools.snapVertex = !tools.snapVertex;
-        if (Live(false, kWeldOnSnap, live && tools.snapVertex, tools.weldOnSnap) == Press::Main)
+        const bool vertexSnap = live && session->State<edit::ShapeSettings>().snap == 0;
+        if (Live(false, kMove[3], live, tools.snapVertex && vertexSnap) == Press::Main && session) {
+            tools.snapVertex = !tools.snapVertex || !vertexSnap;
+            session->State<edit::ShapeSettings>().snap = 0;
+        }
+        if (Live(false, kWeldOnSnap, vertexSnap && tools.snapVertex, tools.weldOnSnap && vertexSnap) == Press::Main)
             tools.weldOnSnap = !tools.weldOnSnap;
         LevelRow({&kShape[1], 2});
         if (Live(false, kNormals, live, tools.recomputeNormals) == Press::Main)

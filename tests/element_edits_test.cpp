@@ -1847,6 +1847,106 @@ TEST_CASE("After an edge extrude a plane's other edges still move alone", "[elem
     }
 }
 
+TEST_CASE("Soft selection follows connected edges and respects the radius", "[elements][phase3]") {
+    Bench bench;
+    bench.SelectPoints(1, {{1, 0}});
+    const auto before = bench.Mesh(1);
+    auto& shape = bench.session.State<edit::ShapeSettings>();
+    shape.soft = true;
+    shape.radius = 2;
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 2}).Refused());
+    CHECK(bench.PointAt(1, 1, 0, 2) != wem::kInvalidIndex);
+    CHECK(bench.PointAt(1, 0, 0, 1) != wem::kInvalidIndex);
+    CHECK(bench.PointAt(1, 1.1f, 0, 0) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(before, bench.Mesh(1)));
+}
+
+TEST_CASE("Changing the influence radius mid-drag restores the old rim", "[elements][phase3]") {
+    Bench bench;
+    bench.SelectPoints(1, {{1, 0}});
+    const auto before = bench.Mesh(1);
+    auto& shape = bench.session.State<edit::ShapeSettings>();
+    shape.soft = true;
+    shape.radius = 2;
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, ~0u, ~0u).Refused());
+    const auto delta = Matrix44f::translation({0, 0, 2});
+    edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+    bench.Refresh();
+    CHECK(bench.PointAt(1, 0, 0, 1) != wem::kInvalidIndex);
+    shape.radius = 0.5f;
+    edit::ResizeInfluence(bench.Scope(), drag, {1, 0, 0});
+    edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(1, 0, 0, 0) != wem::kInvalidIndex);
+    CHECK(bench.PointAt(1, 1, 0, 2) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(before, bench.Mesh(1)));
+}
+
+TEST_CASE("Individual origins scale disconnected islands around their own centers", "[elements][phase3]") {
+    Bench bench;
+    bench.SelectAll(1, MeshLevel::Vertex);
+    bench.session.State<edit::ShapeSettings>().individual = true;
+    const auto center = edit::FrameOfSelection(bench.Scope(), MeshLevel::Vertex, false).origin;
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, ~0u, ~0u).Refused());
+    auto delta = Matrix44f::translation({-center.x, 0, 0});
+    delta.data[0][0] = 2;
+    edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    for (const auto& v : bench.View(1).cast.positions)
+        CHECK(std::min(std::abs(std::abs(v.x - 0.5f) - 1.f), std::abs(std::abs(v.x - 1.6f) - 1.f)) < 1e-5f);
+}
+
+TEST_CASE("Shape actions use shared geometry undo", "[elements][phase3]") {
+    Bench bench;
+    edit::ShapeSettings settings;
+    const auto before = bench.Mesh(0);
+    SECTION("Relax pins open borders") {
+        bench.SelectPoints(0, {{0, 0}});
+        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Relax, settings).Refused());
+        settings.pinBorders = false;
+        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Relax, settings).Refused());
+        bench.Refresh();
+        CHECK(bench.PointAt(0, 0, 0) == wem::kInvalidIndex);
+    }
+    SECTION("Conform projects to another mesh with a signed normal offset") {
+        bench.SelectPoints(0, {{0, 0}});
+        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Conform, settings).Refused());
+        settings.target = 1;
+        settings.strength = 1.f;
+        settings.offset = 0.25f;
+        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Conform, settings).Refused());
+        bench.Refresh();
+        CHECK(bench.PointAt(0, 0, 0, 0.25f) != wem::kInvalidIndex);
+    }
+    SECTION("Set Flow brings a raised middle point back onto a flat grid") {
+        bench.SelectPoints(0, {{1, 1}});
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 0.2f}).Refused());
+        settings.strength = 1.f;
+        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Flow, settings).Refused());
+        bench.Refresh();
+        CHECK(bench.PointAt(0, 1, 1, 0) != wem::kInvalidIndex);
+        REQUIRE(bench.session.Undo());
+    }
+    SECTION("Solidify requires the whole mesh and closes its borders") {
+        bench.session.SetLevel(MeshLevel::Polygon);
+        bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Polygon, edit::ShapeAction::Solidify, settings).Refused());
+        bench.SelectAllPolygons(0);
+        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Polygon, edit::ShapeAction::Solidify, settings).Refused());
+        bench.Refresh();
+        CHECK(bench.Mesh(0).faceCount() > before.faceCount());
+        CHECK(std::count(bench.View(0).cast.edgeBorder.begin(), bench.View(0).cast.edgeBorder.end(), 1) == 0);
+    }
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), before));
+}
+
 TEST_CASE("Chain tools follow selected edges and preserve undo", "[elements][edits][phase2]") {
     Bench bench;
     bench.session.SetLevel(MeshLevel::Edge);

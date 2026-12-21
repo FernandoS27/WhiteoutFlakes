@@ -165,6 +165,8 @@ public:
     void Run(edit::ElementCommand command);
     void Path(bool partialLoop);
     void ShapeChain(edit::ChainTool tool);
+    void ApplyShape(edit::ShapeAction action);
+    void PickPivot();
     void ArmSwiftLoop();
     bool SwiftArmed() const { return swift_ && LoopCutArmed(); }
     bool HideComponents(bool isolate);
