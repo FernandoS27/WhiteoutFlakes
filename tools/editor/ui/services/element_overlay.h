@@ -164,6 +164,9 @@ public:
     // ---- The Selection group's commands and keys (§4.3) ----
     void Run(edit::ElementCommand command);
     void Path(bool partialLoop);
+    void ShapeChain(edit::ChainTool tool);
+    void ArmSwiftLoop();
+    bool SwiftArmed() const { return swift_ && LoopCutArmed(); }
     bool HideComponents(bool isolate);
     bool ShowComponents();
     bool HasHiddenComponents() const {
@@ -524,6 +527,8 @@ public:
     }
 
 private:
+    bool swift_ = false;
+    bool swiftDragging_ = false;
     enum class ClickMode : u8 { None, TargetWeld, Turn, EditTriangulation, InsertVertex, LoopCut, Cut };
     /// The Mesh level has no views of its own: the Topology section's
     /// commands prepare them here, over the meshes the level would offer.

@@ -302,6 +302,8 @@ wem::geom::ModelPlan PlanPointWeld(wem::Mesh& mesh, const wem::skinning::PointTa
 ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level);
 /// Remove: the selected edges dissolved and the selected vertices' rings
 /// closed, with the panel's Clean vertices.
+enum class ChainTool { Space, Straighten, Circle, Dissolve };
+ToolRefusal RunChainTool(const ElementScope& scope, MeshLevel level, ChainTool tool);
 ToolRefusal RunRemove(const ElementScope& scope, MeshLevel level);
 /// Delete, 3ds Max's: the selected polygons, or every polygon using a selected
 /// vertex or edge, leaving a hole.

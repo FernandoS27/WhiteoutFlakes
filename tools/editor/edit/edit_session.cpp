@@ -459,7 +459,9 @@ bool EditSession::ApplyLive() {
             // A finish can refuse -- a Chamfer at 0 -- and put the mesh back
             // as it began: its output names nothing then.
             if (!gesture.finished) {
-                geom::FinishTool(target, gesture.plans[i], gesture.creaseAngle);
+                const bool hard = gesture.tool == LiveTool::Chamfer && gesture.level == MeshLevel::Edge &&
+                                  ElementToolState().chamferHard;
+                geom::FinishTool(target, gesture.plans[i], hard ? 0.f : gesture.creaseAngle);
                 refused = refused || gesture.plans[i].refused();
             }
             edit.renumbers = edit.renumbers || gesture.plans[i].renumbers;

@@ -1847,6 +1847,167 @@ TEST_CASE("After an edge extrude a plane's other edges still move alone", "[elem
     }
 }
 
+TEST_CASE("Chain tools follow selected edges and preserve undo", "[elements][edits][phase2]") {
+    Bench bench;
+    bench.session.SetLevel(MeshLevel::Edge);
+    const auto before = bench.Mesh(0);
+    auto& edges = bench.session.ElementPicksToChange().Of(0).edges;
+    const u32 a = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
+    const u32 b = bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0});
+    const u32 c = bench.EdgeAt(0, {1, 1, 0}, {0, 1, 0});
+    const u32 d = bench.EdgeAt(0, {0, 1, 0}, {0, 0, 0});
+    REQUIRE(std::max({a, b, c, d}) != wem::kInvalidIndex);
+    SECTION("Straighten holds both ends") {
+        edges.SetAll({a, b});
+        bench.session.ElementToolState().shapeStrength = 0.5f;
+        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Straighten).Refused());
+        bench.Refresh();
+        CHECK(bench.PointAt(0, 0.75f, 0.25f) != wem::kInvalidIndex);
+        CHECK(bench.PointAt(0, 0, 0) != wem::kInvalidIndex);
+        CHECK(bench.PointAt(0, 1, 1) != wem::kInvalidIndex);
+    }
+    SECTION("Space by arc length along an unequal chain") {
+        const auto diagonal = bench.EdgeAt(0, {0, 0, 0}, {1, 1, 0});
+        REQUIRE(diagonal != wem::kInvalidIndex);
+        edges.SetAll({diagonal, b});
+        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Space).Refused());
+        bench.Refresh();
+        const f32 mid = (1.f + std::sqrt(0.5f)) * 0.5f;
+        bool found = false;
+        for (auto v : bench.View(0).cast.positions)
+            found |= (v - Vector3f{mid, mid, 0}).length() < 1e-5f;
+        CHECK(found);
+    }
+    SECTION("Circularize requires a closed chain") {
+        edges.SetAll({a, b});
+        REQUIRE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Circle).Refused());
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll({a, b, c, d});
+        bench.session.ElementToolState().circleRadius = 0.4f;
+        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Circle).Refused());
+        bench.Refresh();
+        u32 found = 0;
+        for (auto v : bench.View(0).cast.positions)
+            if (std::abs((v - Vector3f{0.5f, 0.5f, 0}).length() - 0.4f) < 1e-5f)
+                ++found;
+        CHECK(found == 4);
+    }
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(before, bench.Mesh(0)));
+}
+
+TEST_CASE("A border chamfer adds strips inside a quad", "[elements][edits][phase2]") {
+    Bench bench;
+    const u32 plane = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    geom::PrimitiveParams params;
+    params.size = {2, 2, 1};
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Plane, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    const auto before = bench.Mesh(plane);
+    bench.session.SetLevel(MeshLevel::Edge);
+    const auto edge = bench.EdgeAt(plane, {-2, -2, 0}, {2, -2, 0});
+    REQUIRE(edge != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(plane).edges.SetAll({edge});
+    REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Edge, {.segments = 2}).Refused());
+    CHECK(edit::SetLiveAmount(bench.session, 100) < 4);
+    edit::SetLiveAmount(bench.session, 1);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(bench.Mesh(plane).faceCount() == 3);
+    CHECK(bench.EdgeAt(plane, {-2, -2, 0}, {2, -2, 0}) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(plane), before));
+}
+
+TEST_CASE("Curvature follows the continuation of a cylinder rim", "[elements][edits][phase2]") {
+    Bench bench;
+    const u32 cylinder = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    geom::PrimitiveParams params;
+    params.sides = 12;
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Cylinder, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    const auto& cast = bench.View(cylinder).cast;
+    u32 edge = 0;
+    while (edge < cast.edgeBorder.size() &&
+           cast.positions[cast.edgeVertex[2 * edge]].z != cast.positions[cast.edgeVertex[2 * edge + 1]].z)
+        ++edge;
+    REQUIRE(edge < cast.edgeBorder.size());
+    bench.session.SetLevel(MeshLevel::Edge);
+    bench.session.ElementToolState().loopCurve = 1;
+    REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), cylinder, edge, {}).Refused());
+    const auto& plan = bench.session.Live()->plans.front();
+    REQUIRE(plan.motions.size() >= 2);
+    for (const auto& motion : plan.motions) {
+        const auto p = motion.base;
+        CHECK(std::hypot(p.x, p.y) > 0.98f);
+        CHECK(std::hypot(p.x, p.y) <= 1.001f);
+    }
+    bench.session.CancelLive();
+}
+
+TEST_CASE("Loop distribution and dissolve on a closed belt", "[elements][edits][phase2]") {
+    Bench bench;
+    const u32 box = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    geom::PrimitiveParams params;
+    params.size = {2, 2, 2};
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Box, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    bench.session.SetLevel(MeshLevel::Edge);
+    const u32 edge = bench.EdgeAt(box, {-2, -2, -2}, {-2, -2, 2});
+    REQUIRE(edge != wem::kInvalidIndex);
+    SECTION("Pinch tightens both rows") {
+        bench.session.ElementToolState().loopPinch = 1;
+        REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, edge, {.segments = 2}).Refused());
+        const auto& plan = bench.session.Live()->plans.front();
+        REQUIRE(plan.motions.size() == 8);
+        for (const auto& m : plan.motions)
+            CHECK(std::abs(m.base.z) == Catch::Approx(0.133333f).margin(1e-5));
+        bench.session.CancelLive();
+    }
+    SECTION("Progressive distribution reverses direction") {
+        auto& tools = bench.session.ElementToolState();
+        tools.loopBias = 0.7f;
+        REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, edge, {.segments = 3}).Refused());
+        auto mean = [&] {
+            f32 sum = 0;
+            for (const auto& m : bench.session.Live()->plans.front().motions)
+                sum += m.base.z;
+            return sum;
+        };
+        const f32 forward = mean();
+        CHECK(std::abs(forward) > 1.f);
+        tools.loopBias *= -1.f;
+        bench.Refresh();
+        REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, edge, {.segments = 3}).Refused());
+        CHECK(mean() == Catch::Approx(-forward));
+        bench.session.CancelLive();
+    }
+    SECTION("Strip width uses the first edge angle") {
+        auto& tools = bench.session.ElementToolState();
+        tools.chamferWidth = true;
+        tools.chamferSegments = 3;
+        tools.chamferProfile = 0.75f;
+        bench.session.ElementPicksToChange().Of(box).edges.SetAll({edge});
+        REQUIRE_FALSE(edit::BeginChamfer(bench.Scope(), MeshLevel::Edge,
+                                         edit::ChamferParamsOf(tools, MeshLevel::Edge)).Refused());
+        edit::SetLiveAmount(bench.session, 1.f);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        const f32 inset = -2.f + std::sqrt(0.5f);
+        bool found = false;
+        for (auto v : bench.View(box).cast.positions)
+            found |= (v - Vector3f{inset, -2, -2}).length() < 1e-5f;
+        CHECK(found);
+    }
+    SECTION("Dissolve the new loop and remove its redundant vertices") {
+        REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, edge, {}).Refused());
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Dissolve).Refused());
+        CHECK(bench.Mesh(box).faceCount() == 6);
+        CHECK(bench.Mesh(box).vertexCount() == 8);
+    }
+}
+
 TEST_CASE("Loop Segment follows the selected belt of a box", "[elements][edits]") {
     Bench bench;
     geom::PrimitiveParams params;

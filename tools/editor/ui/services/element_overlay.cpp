@@ -1,5 +1,6 @@
 #include "ui/hotkeys.h"
 #include "ui/services/element_overlay.h"
+#include "edit/drag_region.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -1452,6 +1453,16 @@ void ElementOverlay::Run(edit::ElementCommand command) {
     }
 }
 
+void ElementOverlay::ShapeChain(edit::ChainTool tool) {
+    auto* session = ctx_.app.Edit().Session();
+    if (!session || session->HasLive())
+        return;
+    PutDownTool();
+    const auto result = edit::RunChainTool(Scope(*session), session->Level(), tool);
+    if (Show(result) && result.model == wem::geom::ModelRefusal::NotAdjacent)
+        refusal_ = tool == edit::ChainTool::Circle ? "edit.mesh.closed_chain" : "edit.mesh.single_chain";
+}
+
 void ElementOverlay::Path(bool partialLoop) {
     auto* session = ctx_.app.Edit().Session();
     if (!session || session->HasLive())
@@ -2119,7 +2130,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
             return;
         }
     }
-    if (right || ((weld || clickMode_ == ClickMode::Turn) && !blocked &&
+    if (right || ((weld || SwiftArmed() || clickMode_ == ClickMode::Turn) && !blocked &&
                   hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
         if (!weld || clickElement_ == ~0u || !right)
             clickMode_ = ClickMode::None;
@@ -2284,6 +2295,102 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         return;
     }
     if (clickMode_ == ClickMode::LoopCut) {
+        if (SwiftArmed()) {
+            namespace geom = wem::geom;
+            using Top = geom::Topology;
+            auto& controls = session.ElementToolState();
+            const auto& io = ImGui::GetIO();
+            wantsScroll_ = !blocked;
+            if (!blocked && io.MouseWheel != 0)
+                controls.connectSegments = static_cast<u32>(std::clamp(
+                    static_cast<i32>(controls.connectSegments) + (io.MouseWheel > 0 ? 1 : -1), 1, 8));
+            // Interact clears the ordinary hover at frame end while this mode owns the mouse.
+            if (swiftDragging_)
+                hovered_ = {loopCutMesh_, loopCutEdge_};
+            else
+                hovered_ = blocked ? edit::ElementPick{} : edit::PickEdge(Targets(session), PickViewAt(at), false);
+            ringed_.clear();
+            const auto* view = hovered_.Hit() ? Views(session).Of(hovered_.mesh) : nullptr;
+            if (!view || hovered_.element >= view->cast.edgeBorder.size()) {
+                swiftDragging_ = false;
+                return;
+            }
+            if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                loopCutMesh_ = hovered_.mesh;
+                loopCutEdge_ = hovered_.element;
+                swiftDragging_ = true;
+            }
+            const bool commit = swiftDragging_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+                swiftDragging_ = false;
+            const auto& mesh = view->View(model, hovered_.mesh);
+            const auto& top = mesh.topology();
+            const auto seed = geom::EdgeId(hovered_.element);
+            const auto& pos = view->cast.positions;
+            const u32 count = std::clamp(controls.connectSegments, 1u, 8u);
+            const f32 slide = io.KeyCtrl ? 0.f : std::clamp(
+                2.f * EdgeParameterAt(session, hovered_, at) - 1.f, -0.98f, 0.98f);
+            const auto first = Top::halfedge(seed, 0);
+            const auto seedVertex = top.from(first);
+            const auto axis = pos[top.to(first).value()] - pos[seedVertex.value()];
+            // Carry orientation across opposite quad sides, including around a closed belt.
+            struct Rail {
+                geom::HalfedgeId h;
+                f32 offset;
+            };
+            std::vector<Rail> pending{{first, slide}, {Top::opposite(first), -slide}};
+            std::vector<u8> seen(top.faceCount());
+            u32 crossed = 0;
+            while (!pending.empty()) {
+                const auto [h, offset] = pending.back();
+                pending.pop_back();
+                const auto f = top.face(h);
+                if (!f.valid() || seen[f.value()])
+                    continue;
+                seen[f.value()] = 1;
+                const auto other = top.next(top.next(h));
+                if (other == h || top.next(top.next(other)) != h)
+                    continue;
+                ++crossed;
+                const auto next = Top::opposite(other);
+                pending.push_back({next, offset});
+                const auto a = pos[top.from(h).value()], b = pos[top.to(h).value()];
+                const auto c = pos[top.from(next).value()], d = pos[top.to(next).value()];
+                for (u32 k = 1; k <= count; ++k) {
+                    const f32 t = (k + offset) / (count + 1.f);
+                    ImVec2 from, to;
+                    if (projectPoint(a + (b - a) * t, from) && projectPoint(c + (d - c) * t, to))
+                        dl->AddLine(from, to, Marquee(), 2.f * ImGuiDpiScale());
+                }
+            }
+            refusal_ = crossed ? nullptr : "edit.mesh.swift.quad";
+            if (!commit || blocked || !crossed)
+                return;
+            const f32 pinch = controls.loopPinch, bias = controls.loopBias, curve = controls.loopCurve;
+            controls.loopPinch = controls.loopBias = 0;
+            controls.loopCurve = io.KeyShift ? 1.f : 0.f;
+            const auto result = edit::BeginLoopCut(Scope(session), hovered_.mesh, hovered_.element,
+                                                   {.segments = count});
+            controls.loopPinch = pinch;
+            controls.loopBias = bias;
+            controls.loopCurve = curve;
+            if (Show(result))
+                return;
+            // The kernel aligns the ring from its own seed. Match its sign at the clicked rail.
+            const auto& plan = session.Live()->plans.front();
+            const auto& built = std::as_const(session.Document().models[session.ModelIndex()].meshes[hovered_.mesh]).topology();
+            f32 sign = 1;
+            for (auto h : built.voh(seedVertex)) {
+                const auto id = built.to(h).value();
+                for (const auto& motion : plan.motions)
+                    if (motion.vertex == id)
+                        sign = motion.direction.dot(axis) < 0 ? -1.f : 1.f;
+            }
+            SetAmount(slide * sign);
+            ApplyGesture();
+            hovered_ = {};
+            return;
+        }
         // Hovering repaints the ring the cut will cross (§3.14): the elements
         // it acts on, never a line where the new loop would be.
         const std::vector<edit::PickTarget> targets = Targets(session);
@@ -2817,6 +2924,11 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     (void)dl;
+    if (SwiftArmed()) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_ ? refusal_ : "edit.mesh.swift"),
+                            refusal_ ? ui::kPointerRefused : ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
     // The lattice has no steps: its points are picked and moved until Apply.
     if (latticeOpen_) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.lattice"),
@@ -4747,7 +4859,11 @@ f32 ElementOverlay::EdgeParameterAt(edit::EditSession& session, const edit::Elem
     if (length <= 1e-6f) {
         return 0.5f;
     }
-    return std::clamp(((at.x - a.x) * dx + (at.y - a.y) * dy) / length, 0.0f, 1.0f);
+    const f32 t = std::clamp(((at.x - a.x) * dx + (at.y - a.y) * dy) / length, 0.f, 1.f);
+    // Undo the perspective divide before placing the point on the model.
+    const auto clip = toRender * PickViewAt(at).viewProjection;
+    const f32 wa = edit::ToClipPoint(clip, first).w, wb = edit::ToClipPoint(clip, second).w;
+    return wa > 0 && wb > 0 ? t * wa / ((1.f - t) * wb + t * wa) : t;
 }
 
 void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
@@ -4923,7 +5039,18 @@ void ElementOverlay::ArmInsertVertex() {
     ArmClickMode(ClickMode::InsertVertex);
 }
 
+void ElementOverlay::ArmSwiftLoop() {
+    if (LoopCutArmed() && !swift_)
+        clickMode_ = ClickMode::None;
+    ArmClickMode(ClickMode::LoopCut);
+    swift_ = true;
+    swiftDragging_ = false;
+}
+
 void ElementOverlay::ArmLoopCut() {
+    if (SwiftArmed())
+        clickMode_ = ClickMode::None;
+    swift_ = false;
     ArmClickMode(ClickMode::LoopCut);
 }
 

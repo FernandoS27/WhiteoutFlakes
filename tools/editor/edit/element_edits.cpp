@@ -34,6 +34,8 @@
 #include <cfloat>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <span>
@@ -1537,9 +1539,71 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::In
 wem::geom::ChamferParams ChamferParamsOf(const ElementTools& tools, MeshLevel level) {
     wem::geom::ChamferParams params;
     params.open = level == MeshLevel::Vertex && tools.chamferOpen;
+    params.profile = tools.chamferProfile;
     if (level == MeshLevel::Edge)
         params.segments = std::max(1u, tools.chamferSegments);
     return params;
+}
+
+// A border has only one side. Keep its outline and cut strips into the
+// adjacent quads, using Connect's corner and skin interpolation.
+static geom::ModelPlan ChamferBorder(wem::Mesh& mesh, const skinning::PointTable& points,
+                                    const geom::ElementSet& set, u32 segments) {
+    using Top = geom::Topology;
+    const auto& top = std::as_const(mesh).topology();
+    const geom::ModelPlan invalid{.refusal = geom::ModelRefusal::BorderEdgeChamfer};
+    geom::ElementSet rails;
+    std::set<u32> rim;
+    for (u32 e : set.edges) {
+        auto h = Top::halfedge(geom::EdgeId(e), 0);
+        if (!top.face(h).valid())
+            h = Top::opposite(h);
+        if (!top.face(h).valid() || top.next(top.next(h)) == h ||
+            top.next(top.next(top.next(top.next(h)))) != h)
+            return invalid;
+        rim.insert(top.from(h).value());
+        rim.insert(top.to(h).value());
+        rails.edges.push_back(Top::edge(top.prev(h)).value());
+        rails.edges.push_back(Top::edge(top.next(h)).value());
+    }
+    rails.edges = SortedUnique(std::move(rails.edges));
+    for (u32 e : rails.edges) {
+        auto h = Top::halfedge(geom::EdgeId(e), 0);
+        if (rim.contains(top.from(h).value()) == rim.contains(top.to(h).value()))
+            return invalid;
+    }
+    const auto before = std::make_shared<wem::Mesh>(mesh);
+    const u32 count = std::clamp(segments, 1u, 64u);
+    auto plan = geom::PlanConnectEdges(mesh, points, rails, {.segments = count});
+    if (plan.refused() || plan.changed != count * set.edges.size() || plan.motions.size() != count * rails.edges.size()) {
+        mesh = *before;
+        return invalid;
+    }
+    plan.unchangedAtZero = before;
+    plan.amountMin = 0;
+    plan.amountMax = FLT_MAX;
+    const auto& built = std::as_const(mesh).topology();
+    const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    for (usize i = 0; i < plan.motions.size(); i += count) {
+        auto* run = plan.motions.data() + i;
+        u32 start = ~0u;
+        for (u32 k : {0u, count - 1})
+            for (auto h : built.voh(geom::VertexId(run[k].vertex)))
+                if (rim.contains(built.to(h).value()))
+                    start = built.to(h).value();
+        const f32 length = run->direction.length() * (count + 1);
+        if (start == ~0u || length < 1e-7f) {
+            mesh = *before;
+            return invalid;
+        }
+        plan.amountMax = std::min(plan.amountMax, length * 0.99f);
+        for (u32 j = 0; j < count; ++j) {
+            run[j].direction = (run[j].base - pos[start]) * ((count + 1.f) / (count * length));
+            run[j].base = pos[start];
+        }
+    }
+    geom::ApplyAmount(mesh, plan, 0);
+    return plan;
 }
 
 ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::geom::ChamferParams& params) {
@@ -1549,8 +1613,43 @@ ToolRefusal BeginChamfer(const ElementScope& scope, MeshLevel level, const wem::
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
                               const skinning::PointTable points = skinning::BuildPointTable(mesh);
                               const geom::ElementSet set = SelectionSetOf(picks, m, level);
-                              return level == MeshLevel::Vertex ? geom::PlanChamferVertices(mesh, points, set, params)
-                                                                : geom::PlanChamferEdges(mesh, points, set, params);
+                              if (level == MeshLevel::Vertex)
+                                  return geom::PlanChamferVertices(mesh, points, set, params);
+                              if (!set.edges.empty() && std::ranges::all_of(set.edges, [&](u32 e) {
+                                      return std::as_const(mesh).topology().isBoundary(geom::EdgeId(e));
+                                  }))
+                                  return ChamferBorder(mesh, points, set, params.segments);
+                              // A unit offset on both sides spans the difference
+                              // between the inward unit vectors in the two face planes.
+                              f32 width = 1.f;
+                              if (scope.session.ElementToolState().chamferWidth) {
+                                  const auto& topology = std::as_const(mesh).topology();
+                                  const auto pos = mesh.attributes.get<const Vector3f>(
+                                      geom::names::kPosition, geom::Domain::Vertex);
+                                  for (u32 e : set.edges) {
+                                      if (topology.isBoundary(geom::EdgeId(e)))
+                                          continue;
+                                      Vector3f across{0, 0, 0};
+                                      for (u32 side = 0; side < 2; ++side) {
+                                          auto h = geom::Topology::halfedge(geom::EdgeId(e), side);
+                                          const auto a = pos[topology.from(h).value()];
+                                          auto d = pos[topology.to(h).value()] - a;
+                                          d = d * (1.f / std::max(1e-10f, d.length()));
+                                          auto v = pos[topology.from(topology.prev(h)).value()] - a;
+                                          v = v - d * v.dot(d);
+                                          across = across + v * ((side ? -1.f : 1.f) / std::max(1e-10f, v.length()));
+                                      }
+                                      width = std::max(1e-4f, across.length());
+                                      break;
+                                  }
+                              }
+                              auto plan = geom::PlanChamferEdges(mesh, points, set, params);
+                              if (!plan.refused() && width != 1.f) {
+                                  for (auto& motion : plan.motions)
+                                      motion.direction = motion.direction * (1.f / width);
+                                  plan.amountMax *= width;
+                              }
+                              return plan;
                           });
 }
 
@@ -1862,6 +1961,161 @@ ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level) {
     });
 }
 
+namespace {
+
+// Walk geometric points so UV splits never pull a chain apart.
+geom::ModelPlan ShapePoints(wem::Mesh& mesh, const geom::ElementSet& set, ChainTool tool,
+                            const ElementTools& settings) {
+    geom::ModelPlan plan;
+    plan.renumbers = false;
+    plan.refusal = geom::ModelRefusal::NotAdjacent;
+    const auto points = skinning::BuildPointTable(mesh);
+    const auto& topology = std::as_const(mesh).topology();
+    std::map<u32, std::set<u32>> links;
+    for (u32 v : set.vertices)
+        links[points.pointOfVertex(v)];
+    auto link = [&](u32 e, bool induced) {
+        const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        const u32 a = points.pointOfVertex(topology.from(h).value());
+        const u32 b = points.pointOfVertex(topology.to(h).value());
+        if (a == b || (induced && (!links.contains(a) || !links.contains(b))))
+            return;
+        links[a].insert(b);
+        links[b].insert(a);
+    };
+    if (!set.faces.empty()) {
+        std::map<u32, u32> incidence;
+        for (u32 face : set.faces)
+            for (auto h : topology.fh(geom::FaceId(face)))
+                ++incidence[geom::Topology::edge(h).value()];
+        for (auto [edge, count] : incidence)
+            if (count == 1)
+                link(edge, false);
+    } else if (!set.edges.empty()) {
+        for (u32 edge : set.edges)
+            link(edge, false);
+    } else {
+        for (u32 e = 0; e < topology.edgeCount(); ++e)
+            if (!topology.isDeleted(geom::EdgeId(e)))
+                link(e, true);
+    }
+    if (links.size() < 3)
+        return plan;
+    u32 start = links.begin()->first, ends = 0;
+    for (const auto& [id, neighbours] : links) {
+        if (neighbours.size() == 1) {
+            start = id;
+            ++ends;
+        } else if (neighbours.size() != 2)
+            return plan;
+    }
+    const bool closed = ends == 0;
+    if ((!closed && ends != 2) || (closed && tool == ChainTool::Straighten) ||
+        (!closed && tool == ChainTool::Circle))
+        return plan;
+    std::vector<u32> order;
+    std::vector<Vector3f> path;
+    const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    u32 previous = ~0u, current = start;
+    do {
+        order.push_back(current);
+        path.push_back(pos[points.membersOf(current).front()]);
+        const auto& neighbours = links.at(current);
+        const u32 next = *neighbours.begin() == previous ? *neighbours.rbegin() : *neighbours.begin();
+        if (next == previous)
+            break;
+        previous = current;
+        current = next;
+    } while (current != start);
+    if (order.size() != links.size())
+        return plan;
+
+    const usize n = order.size();
+    auto target = path;
+    if (tool == ChainTool::Circle) {
+        Vector3f center, normal;
+        if (!geom::FitPlane(path, &center, &normal))
+            return plan;
+        Vector3f x = path.front() - center;
+        x = x - normal * x.dot(normal);
+        if (x.length() < 1e-8f)
+            return plan;
+        x = x * (1.f / x.length());
+        Vector3f y = cross(normal, x);
+        f32 winding = 0, radius = 0;
+        for (usize i = 0; i < n; ++i) {
+            const auto d = path[i] - center;
+            radius += (d - normal * d.dot(normal)).length();
+            winding += cross(d, path[(i + 1) % n] - center).dot(normal);
+        }
+        if (winding < 0)
+            y = y * -1.f;
+        radius = settings.circleRadius > 0 ? settings.circleRadius : radius / static_cast<f32>(n);
+        for (usize i = 0; i < n; ++i) {
+            const f32 angle = 6.2831853f * (static_cast<f32>(i) / n + settings.circleRotation / 360.f);
+            target[i] = center + (x * std::cos(angle) + y * std::sin(angle)) * radius;
+            if (!settings.circleFlatten)
+                target[i] = target[i] + normal * (path[i] - center).dot(normal);
+        }
+    } else {
+        if (closed)
+            path.push_back(path.front());
+        std::vector<f32> distance(path.size());
+        for (usize i = 1; i < path.size(); ++i)
+            distance[i] = distance[i - 1] + (path[i] - path[i - 1]).length();
+        if (distance.back() < 1e-8f)
+            return plan;
+        usize j = 1;
+        for (usize i = 1; i + 1 < path.size(); ++i) {
+            if (tool == ChainTool::Straighten) {
+                target[i] = path.front() + (path.back() - path.front()) * (distance[i] / distance.back());
+                continue;
+            }
+            const f32 at = distance.back() * static_cast<f32>(i) / (path.size() - 1);
+            while (j + 1 < path.size() && distance[j] < at)
+                ++j;
+            const f32 t = (at - distance[j - 1]) / std::max(1e-12f, distance[j] - distance[j - 1]);
+            target[i] = path[j - 1] + (path[j] - path[j - 1]) * t;
+        }
+    }
+    plan.selection = set;
+    for (usize i = 0; i < n; ++i) {
+        const auto delta = target[i] - path[i];
+        if (delta.length() < 1e-7f)
+            continue;
+        for (u32 v : points.membersOf(order[i])) {
+            geom::VertexMotion motion;
+            motion.vertex = v;
+            motion.base = pos[v];
+            motion.direction = delta;
+            plan.motions.push_back(motion);
+            for (auto h : topology.voh(geom::VertexId(v)))
+                if (topology.face(h).valid())
+                    plan.changedFaces.push_back(topology.face(h).value());
+        }
+    }
+    plan.changedFaces = SortedUnique(std::move(plan.changedFaces));
+    plan.changed = static_cast<u32>(plan.motions.size());
+    plan.refusal = plan.changed ? geom::ModelRefusal::None : geom::ModelRefusal::ZeroAmount;
+    geom::ApplyAmount(mesh, plan, settings.shapeStrength);
+    return plan;
+}
+
+} // namespace
+
+ToolRefusal RunChainTool(const ElementScope& scope, MeshLevel level, ChainTool tool) {
+    const bool dissolve = tool == ChainTool::Dissolve;
+    return PressOverSelection(scope, level, dissolve, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
+        if (!dissolve)
+            return ShapePoints(mesh, set, tool, scope.session.ElementToolState());
+        auto loop = set;
+        const auto points = skinning::BuildPointTable(mesh);
+        if (loop.edges.size() == 1)
+            loop.edges = ElementsOfDoubleClick(MeshLevel::Edge, loop.edges.front(), mesh, points);
+        return geom::PlanRemove(mesh, points, loop, {.cleanVertices = true});
+    });
+}
+
 ToolRefusal RunRemove(const ElementScope& scope, MeshLevel level) {
     wem::geom::RemoveParams params;
     params.cleanVertices = scope.session.ElementToolState().cleanVertices;
@@ -1971,6 +2225,73 @@ ToolRefusal RunDivide(const ElementScope& scope, MeshLevel level, u32 segments) 
 
 namespace {
 
+// Connect emits a contiguous run per rail, sorted by new vertex id. Each
+// motion points one interval forward, including on rails created backwards.
+geom::ModelPlan Distribute(wem::Mesh& mesh, geom::ModelPlan plan, u32 count, const ElementTools& tools) {
+    if (plan.refused() || !count || plan.motions.size() % count ||
+        (tools.loopPinch == 0 && tools.loopBias == 0 && tools.loopCurve == 0))
+        return plan;
+    const auto& topology = std::as_const(mesh).topology();
+    const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    // Use the continuation closest to the rail at each end. Missing or
+    // perpendicular neighbours leave a straight tangent at that end.
+    auto bend = [&](u32 v, Vector3f outward) {
+        Vector3f result{0, 0, 0};
+        if (tools.loopCurve == 0 || outward.length() < 1e-8f)
+            return result;
+        f32 best = 0.05f;
+        for (auto h : topology.voh(geom::VertexId(v))) {
+            const u32 end = topology.to(h).value();
+            if (std::binary_search(plan.selection.vertices.begin(), plan.selection.vertices.end(), end))
+                continue;
+            if ((pos[end] - pos[v]).dot(outward) <= 0)
+                continue;
+            for (auto next : topology.voh(geom::VertexId(end))) {
+                const u32 neighbour = topology.to(next).value();
+                if (std::binary_search(plan.selection.vertices.begin(), plan.selection.vertices.end(), neighbour))
+                    continue;
+                const auto delta = pos[neighbour] - pos[end];
+                const f32 length = delta.length();
+                if (length < 1e-8f)
+                    continue;
+                const auto continuation = delta * (outward.length() / length);
+                const f32 alignment = continuation.dot(outward) / outward.dot(outward);
+                if (alignment > best) {
+                    best = alignment;
+                    result = (outward * alignment - continuation) * 0.5f;
+                }
+            }
+        }
+        return result;
+    };
+    const f32 steps = static_cast<f32>(count + 1);
+    for (usize first = 0; first < plan.motions.size(); first += count) {
+        auto* run = plan.motions.data() + first;
+        const auto rail = run->direction * steps;
+        const bool reversed = (run[count - 1].base - run->base).dot(rail) < 0;
+        auto at = [&](u32 i) -> auto& { return run[reversed ? count - 1 - i : i]; };
+        const auto origin = at(0).base - at(0).direction;
+        const auto left = bend(at(0).vertex, rail * -1.f);
+        const auto right = bend(at(count - 1).vertex, rail);
+        for (u32 i = 0; i < count; ++i) {
+            f32 t = (i + 1) / steps;
+            // A monotone remap keeps the rows ordered even at maximum bias.
+            t += tools.loopPinch * t * (1.f - t) * (1.f - 2.f * t) * 1.8f;
+            if (count > 1)
+                t += tools.loopBias * t * (1.f - t);
+            auto& motion = at(i);
+            const auto curve = (left * (1.f - t) + right * t) * (tools.loopCurve * t * (1.f - t));
+            motion.base = origin + rail * t + curve;
+            if (i == 0)
+                plan.amountMin = std::max(plan.amountMin, -0.99f * t * steps);
+            if (i == count - 1)
+                plan.amountMax = std::min(plan.amountMax, 0.99f * (1.f - t) * steps);
+        }
+    }
+    geom::ApplyAmount(mesh, plan, 0);
+    return plan;
+}
+
 // Shared sides give the direction around the band. At an open end continue
 // across the opposite side of the last quad, without extending the ring.
 geom::ModelPlan SegmentStrip(wem::Mesh& mesh, const geom::ElementSet& strip, const geom::ConnectParams& params) {
@@ -2034,7 +2355,8 @@ ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
     if (level == MeshLevel::Polygon) {
         const auto result = OpenAmountTool(scope, level, LiveTool::Connect,
             [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-                return SegmentStrip(mesh, SelectionSetOf(picks, m, level), params);
+                return Distribute(mesh, SegmentStrip(mesh, SelectionSetOf(picks, m, level), params),
+                                  params.segments, scope.session.ElementToolState());
             });
         if (result.model == geom::ModelRefusal::NotAdjacent || result.model == geom::ModelRefusal::EmptySelection)
             return {.viewer = ViewerRefusal::NeedsQuadStrip};
@@ -2045,8 +2367,9 @@ ToolRefusal RunConnect(const ElementScope& scope, MeshLevel level,
     // At the Edge level the slide is an amount, so it is a preview.
     return OpenAmountTool(scope, level, LiveTool::Connect,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-                              return geom::PlanConnectEdges(mesh, skinning::BuildPointTable(mesh),
-                                                            SelectionSetOf(picks, m, level), params);
+                              auto plan = geom::PlanConnectEdges(mesh, skinning::BuildPointTable(mesh),
+                                                                  SelectionSetOf(picks, m, level), params);
+                              return Distribute(mesh, std::move(plan), params.segments, scope.session.ElementToolState());
                           });
 }
 
@@ -2078,7 +2401,7 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
             document = std::move(shown);
             return {.model = made.refusal};
         }
-        open->plans[0] = std::move(made);
+        open->plans[0] = Distribute(document, std::move(made), params.segments, session.ElementToolState());
         session.NoteLiveReshape(mesh);
         SetLiveAmount(session, amount);
         return {};
@@ -2104,6 +2427,7 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
     wem::geom::ModelPlan plan =
         geom::PlanConnectEdges(ModelOf(session).meshes[mesh], skinning::BuildPointTable(ModelOf(session).meshes[mesh]),
                                ring, params);
+    plan = Distribute(ModelOf(session).meshes[mesh], std::move(plan), params.segments, session.ElementToolState());
     if (plan.refused()) {
         Restore(session, gesture.captured);
         return {.model = plan.refusal};

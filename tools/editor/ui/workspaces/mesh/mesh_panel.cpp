@@ -900,7 +900,9 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         // pointer: the hand is on the mouse, but the eye is often on the panel.
         const edit::MeshDraft& draft = elements_.Draft();
         const edit::ToolId armedTool = running == edit::ToolId::None ? draft.tool : edit::ToolId::None;
-        if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
+        if (elements_.SwiftArmed())
+            ui::WrappedText(T("edit.mesh.swift.tip"));
+        else if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
             char step[192];
             i18n::Format(step, sizeof(step), "edit.mesh.step.of",
                          static_cast<int>(edit::StepNumber(draft)),
@@ -923,6 +925,31 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 elements_.FieldPressed(changed.param);
             else if (changed.replans && changed.released)
                 elements_.ReplanLive();
+            if (running == edit::ToolId::LoopSegment || running == edit::ToolId::LoopCut ||
+                running == edit::ToolId::Connect) {
+                bool adjust = false;
+                if (tools.connectSegments > 1) {
+                    adjust |= ImGui::SliderFloat(T("edit.mesh.pinch"), &tools.loopPinch, -0.5f, 1.f);
+                    adjust |= ImGui::SliderFloat(T("edit.mesh.bias"), &tools.loopBias, -0.9f, 0.9f);
+                }
+                adjust |= ImGui::SliderFloat(T("edit.mesh.curve"), &tools.loopCurve, 0.f, 1.f);
+                if (ImGui::Button(T("viewport.sensitivity.reset"))) {
+                    tools.loopPinch = tools.loopBias = tools.loopCurve = 0;
+                    elements_.SetAmount(0);
+                    adjust = true;
+                }
+                if (adjust)
+                    elements_.ReplanLive();
+            }
+            if (running == edit::ToolId::Chamfer && level == edit::MeshLevel::Edge) {
+                bool adjust = ImGui::Checkbox(T("edit.mesh.strip_width"), &tools.chamferWidth);
+                if (tools.chamferSegments > 1)
+                    adjust |= ImGui::SliderFloat(T("edit.mesh.bevel_profile"), &tools.chamferProfile, 0.25f, 0.95f);
+                if (adjust)
+                    elements_.ReplanLive();
+                ImGui::Checkbox(T("edit.mesh.tool.hard"), &tools.chamferHard);
+                ui::WrappedText(T("edit.mesh.clamped"));
+            }
             if (live && !live->plans.empty() && live->plans.front().fellBack)
                 ui::WrappedText(T("edit.mesh.tool.extrude.fell_back"));
         } else if (armedTool != edit::ToolId::None) {
@@ -959,6 +986,31 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                     if (ImGui::Button(T("edit.mesh.last"), ImVec2(half, 0)))
                         elements_.CollapsePair(true);
                 }
+            }
+            if (level == edit::MeshLevel::Edge) {
+                if (ImGui::Button(T("edit.mesh.swift"), ImVec2(half, 0)))
+                    elements_.ArmSwiftLoop();
+                ImGui::SameLine();
+                if (ImGui::Button(T("edit.mesh.dissolve_loop"), ImVec2(half, 0)))
+                    elements_.ShapeChain(edit::ChainTool::Dissolve);
+            }
+            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.chain"))) {
+                ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &tools.shapeStrength, 0.01f, 1.f);
+                if (level == edit::MeshLevel::Edge || level == edit::MeshLevel::Vertex) {
+                    if (ImGui::Button(T("edit.mesh.straighten")))
+                        elements_.ShapeChain(edit::ChainTool::Straighten);
+                    ImGui::SameLine();
+                }
+                if (ImGui::Button(T("edit.mesh.space_evenly")))
+                    elements_.ShapeChain(edit::ChainTool::Space);
+                ImGui::DragFloat(T("edit.panel.radius"), &tools.circleRadius, 0.05f, 0.f, 100000.f,
+                                 "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::SliderFloat(T("edit.panel.rotation"), &tools.circleRotation, -180.f, 180.f);
+                ImGui::Checkbox(T("edit.mesh.flatten"), &tools.circleFlatten);
+                if (ImGui::Button(T("edit.mesh.circularize")))
+                    elements_.ShapeChain(edit::ChainTool::Circle);
+                ui::WrappedText(T("edit.mesh.closed_chain"));
+                ImGui::TreePop();
             }
             for (const edit::ToolId tool : edit::ToolsOffered(level)) {
                 if (second)

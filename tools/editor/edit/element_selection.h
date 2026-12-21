@@ -188,6 +188,11 @@ struct ElementTools {
     bool chamferOpen = false;
     /// Chamfer at the Edge level: the strips across each edge (CHF-7).
     u32 chamferSegments = 1;
+    f32 chamferProfile = 0.5f;
+    bool chamferWidth = false, chamferHard = false;
+    f32 loopPinch = 0, loopBias = 0, loopCurve = 0;
+    f32 shapeStrength = 1, circleRadius = 0, circleRotation = 0;
+    bool circleFlatten = true;
     /// What Create builds (§3.16): how big, how round and how finely cut, and
     /// whether it becomes a mesh or a shell in the selected one.
     ///
