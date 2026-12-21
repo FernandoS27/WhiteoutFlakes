@@ -1145,7 +1145,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         Tip("edit.mesh.transform.recompute_normals.tip");
         ImGui::SliderFloat(T("edit.mesh.tool.crease_angle"), &tools.creaseAngle, 0.0f, 180.0f, "%.0f");
         Tip("edit.mesh.tool.crease_angle.tip");
-        // The walls Extrude and Bevel stand up, given UVs of their own.
+        // The walls a border's Extrude and Bevel stand up, given UVs of their
+        // own; a polygon Extrude has its Wall UVs.
         if (session.Level() != edit::MeshLevel::Mesh && session.Level() != edit::MeshLevel::Vertex) {
             ImGui::Checkbox(T("edit.mesh.tool.map_walls"), &tools.mapWalls);
             Tip("edit.mesh.tool.map_walls.tip");

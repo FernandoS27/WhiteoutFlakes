@@ -272,7 +272,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Chamfer();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Connect();
-            if (Live(false, kB[2], live) == ui::RibbonPress::Main)
+            if (Live(false, kB[2], live, elementOverlay_.PolygonArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.CreatePolygon();
             if (Live(false, kB[3], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmCut();
@@ -376,7 +376,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Bridge();
             if (Live(false, kDelete, live) == ui::RibbonPress::Main)
                 elementOverlay_.Delete();
-            if (Live(true, kB[0], live) == ui::RibbonPress::Main)
+            if (Live(true, kB[0], live, elementOverlay_.PolygonArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.CreatePolygon();
             ImGui::SameLine(0.0f, ui::RibbonIconGap());
             if (Live(false, kWelds[0], live, elementOverlay_.TargetWeldArmed()) == ui::RibbonPress::Main)

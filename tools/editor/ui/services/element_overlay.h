@@ -338,6 +338,8 @@ public:
     /// level's, Border Extrude the Border level's.
     void Extrude();
     void Inset();
+    /// Poke: a raised centre in each polygon, its height the amount.
+    void Poke();
     /// Hinge (§3.8): the polygons swung about one of their edges, which its
     /// second step picks; the amount is the angle.
     void Hinge();
@@ -355,7 +357,12 @@ public:
         DetachArmed();
     }
     void Duplicate();
+    /// Create Polygon: fills three or more selected vertices at once, as
+    /// Blender's F does; otherwise arms drawing one a corner at a time.
     void CreatePolygon();
+    bool PolygonArmed() const {
+        return clickMode_ == ClickMode::CreatePolygon;
+    }
     void Bridge();
     void Primitive(edit::PrimitiveKind kind);
     /// Symmetrize (§3.15) and Make Planar (§3.17). Armed rather than run
@@ -536,7 +543,7 @@ public:
 private:
     bool swift_ = false;
     bool swiftDragging_ = false;
-    enum class ClickMode : u8 { None, TargetWeld, Turn, EditTriangulation, InsertVertex, LoopCut, Cut };
+    enum class ClickMode : u8 { None, TargetWeld, Turn, EditTriangulation, InsertVertex, LoopCut, Cut, CreatePolygon };
     /// The Mesh level has no views of its own: the Topology section's
     /// commands prepare them here, over the meshes the level would offer.
     edit::ElementScope MeshLevelScope(edit::EditSession& session);
@@ -758,6 +765,10 @@ private:
     f32 EdgeParameterAt(edit::EditSession& session, const edit::ElementPick& pick, ImVec2 at);
     /// Cut's own frame: the chain of clicks, and what ends it.
     void RunCutMode(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// Create Polygon's drawing: a corner a click, the polygon shown as it
+    /// would close, and Enter, a right click or its first corner closing it.
+    void RunPolygonMode(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    void ClosePolygon(edit::EditSession& session);
     edit::ElementScope Scope(edit::EditSession& session);
     /// The Mesh workspace's pose (mesh_pose.h) as the views are to see it this
     /// frame, its matrices sampled again only when the time or the document
@@ -882,6 +893,12 @@ private:
     u32 cutMesh_ = ::whiteout::models::wem::kInvalidIndex;
     bool cutting_ = false;
     bool cutHasSegments_ = false;
+    /// Create Polygon's corners so far, in one mesh, named at one generation:
+    /// an edit under them (an Undo) drops them. Why the last close refused.
+    std::vector<::whiteout::models::wem::geom::PolygonCorner> polygonCorners_;
+    u32 polygonMesh_ = ::whiteout::models::wem::kInvalidIndex;
+    u32 polygonGeneration_ = ~0u;
+    const char* polygonRefusal_ = nullptr;
     /// Loop Cut's ring, repainted as Hovered while the pointer is on an edge.
     std::vector<u32> ringed_;
     /// The tool's own controls, at the tool (UX §3). It follows the open

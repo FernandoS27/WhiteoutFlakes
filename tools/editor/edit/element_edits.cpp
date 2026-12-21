@@ -1599,8 +1599,8 @@ ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool 
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     LiveGesture gesture;
     gesture.tool = tool;
-    gesture.mapWalls = (tool == LiveTool::Extrude || tool == LiveTool::ExtrudeBorder) &&
-                       session.ElementToolState().mapWalls;
+    // A polygon Extrude lays its walls' UVs in the plan (`ExtrudeParams::wallUv`).
+    gesture.mapWalls = tool == LiveTool::ExtrudeBorder && session.ElementToolState().mapWalls;
     gesture.level = level;
     gesture.selectionBefore = session.ElementPicks();
     const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
@@ -1653,6 +1653,8 @@ wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
     else if (tools.extrudeAim == 4)
         params.direction = tools.extrudePicked;
     params.evenThickness = tools.extrudeEven;
+    params.wallUv = static_cast<wem::geom::WallUv>(std::min(tools.extrudeWallUv, 4u));
+    params.projectAxis = std::min(tools.extrudeProjectAxis, 2u);
     return params;
 }
 
@@ -1719,6 +1721,14 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::ge
             return opened;
     scope.session.CancelLive();
     return {.viewer = ViewerRefusal::InsetClosed};
+}
+
+ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level) {
+    if (level != MeshLevel::Polygon)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    return OpenAmountTool(scope, level, LiveTool::Poke, [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+        return geom::PlanPoke(mesh, skinning::BuildPointTable(mesh), SelectionSetOf(picks, m, level));
+    });
 }
 
 wem::geom::ChamferParams ChamferParamsOf(const ElementTools& tools, MeshLevel level) {

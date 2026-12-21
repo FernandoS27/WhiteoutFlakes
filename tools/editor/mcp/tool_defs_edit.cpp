@@ -55,7 +55,7 @@ constexpr RouterOp kClipOps[] = {
 
 constexpr RouterOp kMeshOps[] = {
     {"extrude", "mesh_extrude"},     {"inset", "mesh_inset"},           {"chamfer", "mesh_chamfer"},
-    {"bevel", "mesh_bevel"},
+    {"bevel", "mesh_bevel"},           {"poke", "mesh_poke"},
     {"hinge", "mesh_hinge"},         {"loop_cut", "mesh_loop_cut"},     {"connect", "mesh_connect"},
     {"weld", "mesh_weld"},           {"collapse", "mesh_collapse"},     {"dissolve", "mesh_dissolve"},
     {"delete", "mesh_delete"},       {"cap", "mesh_cap"},               {"flip", "mesh_flip"},
@@ -134,8 +134,8 @@ constexpr Router kRouters[] = {
      "One modelling tool over the selected elements, as one press of it: one undo step, its output selected. "
      "Every op takes mesh (handles; all meshes when absent), level (vertices, edges, borders, faces, meshes; each "
      "op has its own default) and where (select's clause, run first at that level), then its own arguments:\n"
-     "- faces: extrude {amount, type?}, inset {amount}, hinge {angle_deg, hinge_near}, delete, flip, detach {to?}, "
-     "duplicate, planar {axis?|origin+normal}\n"
+     "- faces: extrude {amount, type?, wall_uvs?}, inset {amount}, poke {height?}, hinge {angle_deg, hinge_near}, "
+     "delete, flip, detach {to?}, duplicate, planar {axis?|origin+normal}\n"
      "- edges: chamfer {amount}, bevel {amount, segments?, profile?} (rounded: profile 0.5 round, 0.25 flat), "
      "loop_cut {near, segments?, slide?}, connect {segments?}, dissolve, hard, soft, "
      "divide {segments?}; borders: cap, bridge, extrude {amount}\n"

@@ -15,6 +15,13 @@ constexpr const char* kInsetTypes[] = {"edit.mesh.tool.inset.group", "edit.mesh.
 constexpr const char* kExtrudeAims[] = {"edit.mesh.tool.extrude.aim.normal", "edit.mesh.tool.extrude.aim.x",
                                         "edit.mesh.tool.extrude.aim.y", "edit.mesh.tool.extrude.aim.z",
                                         "edit.mesh.tool.extrude.aim.picked"};
+/// How Extrude's walls are mapped, as `ElementTools::extrudeWallUv`.
+constexpr const char* kWallUvs[] = {"edit.mesh.tool.extrude.wall_uv.preserve", "edit.mesh.tool.extrude.wall_uv.extend",
+                                    "edit.mesh.tool.extrude.wall_uv.strip", "edit.mesh.tool.extrude.wall_uv.project",
+                                    "edit.mesh.tool.extrude.wall_uv.automatic"};
+/// Project's axis, as `ElementTools::extrudeProjectAxis`.
+constexpr const char* kProjectAxes[] = {"edit.mesh.tool.extrude.aim.x", "edit.mesh.tool.extrude.aim.y",
+                                        "edit.mesh.tool.extrude.aim.z"};
 constexpr const char* kSliceAxes[] = {"edit.mesh.tool.slice.x", "edit.mesh.tool.slice.y",
                                       "edit.mesh.tool.slice.z"};
 constexpr const char* kSliceModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.tool.slice.split",
@@ -97,6 +104,12 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         if (tools.extrudeType == ExtrudeKind::LocalNormal && tools.extrudeAim == 0)
             fields.push_back(Bool(ToolParam::ExtrudeEven, "edit.mesh.tool.extrude.even",
                                   "edit.mesh.tool.extrude.even.tip", true));
+        ToolField walls = Choice(ToolParam::ExtrudeWallUv, "edit.mesh.tool.extrude.wall_uv", kWallUvs, true);
+        walls.tip = "edit.mesh.tool.extrude.wall_uv.tip";
+        fields.push_back(walls);
+        if (tools.extrudeWallUv == 3)
+            fields.push_back(
+                Choice(ToolParam::ExtrudeProjectAxis, "edit.mesh.tool.extrude.project_axis", kProjectAxes, true));
         return fields;
     }
     case ToolId::ExtrudeBorder:
@@ -369,6 +382,9 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                  .low = 0.0f,
                  .high = 1.0f,
                  .format = "%.2f"}};
+    // The centre's height above the polygon.
+    case ToolId::Poke:
+        return {Amount("edit.mesh.tool.extrude.height")};
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:
@@ -484,6 +500,8 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.grid_fill";
     case ToolId::Stitch:
         return "edit.mesh.tool.stitch";
+    case ToolId::Poke:
+        return "edit.mesh.tool.poke";
     case ToolId::Cap:
         return "edit.mesh.tool.cap";
     case ToolId::Flip:
@@ -573,6 +591,8 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return "edit.mesh.tool.grid_fill.tip";
     case ToolId::Stitch:
         return "edit.mesh.tool.stitch.tip";
+    case ToolId::Poke:
+        return "edit.mesh.tool.poke.tip";
     case ToolId::Cap:
         return "edit.mesh.tool.cap.tip";
     case ToolId::Flip:
@@ -630,6 +650,8 @@ ToolId ToolOf(LiveTool tool) {
         return ToolId::Cut;
     case LiveTool::Lattice:
         return ToolId::ControlGizmo;
+    case LiveTool::Poke:
+        return ToolId::Poke;
     // A move has a gizmo rather than a caddy.
     case LiveTool::Move:
         break;

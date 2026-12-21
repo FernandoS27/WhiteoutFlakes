@@ -133,8 +133,9 @@ struct CutPick {
 CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi,
                       u32 divisions = 0);
 
-/// The face of the hit triangle.
-ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view);
+/// The face of the hit triangle, and where on it the ray lands (document
+/// space) in @p at when given.
+ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view, Vector3f* at = nullptr);
 /// Turn's pick (§3.4): the ranking above, over diagonals. `element` is its
 /// index in the cast's diagonal list.
 ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& view);

@@ -171,6 +171,7 @@ bool StepsDriven(edit::ToolId tool) {
     case edit::ToolId::Extrude:
     case edit::ToolId::ExtrudeBorder:
     case edit::ToolId::Inset:
+    case edit::ToolId::Poke:
     case edit::ToolId::Chamfer:
     case edit::ToolId::Slice:
     case edit::ToolId::Symmetrize:
@@ -2289,6 +2290,10 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
 }
 
 void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    if (clickMode_ == ClickMode::CreatePolygon) {
+        RunPolygonMode(dl, session, blocked);
+        return;
+    }
     const edit::MeshLevel level = session.Level();
     const ImVec2 at = ImGui::GetIO().MousePos;
     const bool weld = clickMode_ == ClickMode::TargetWeld;
@@ -2778,6 +2783,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     case edit::LiveTool::Hinge:
         // The swing lifts the faces along their normal (§3.8), so the arrow
         // stands where Extrude's does; what it measures is degrees.
+    case edit::LiveTool::Poke:
         h.shape = tools::HandleShape::Arrow;
         h.direction = frame.axis[2];
         break;
@@ -3301,6 +3307,9 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
         case ClickMode::Cut:
             running = edit::ToolId::Cut;
             break;
+        case ClickMode::CreatePolygon:
+            running = edit::ToolId::CreatePolygon;
+            break;
         case ClickMode::None:
             break;
         }
@@ -3329,7 +3338,8 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
         (clickMode_ == ClickMode::TargetWeld || clickMode_ == ClickMode::EditTriangulation) &&
         edit::StepAt(draft_) == edit::MeshStep::Target)
         edit::Advance(draft_);
-    draft_.chaining = clickMode_ == ClickMode::Cut && cutting_;
+    draft_.chaining = (clickMode_ == ClickMode::Cut && cutting_) ||
+                      (clickMode_ == ClickMode::CreatePolygon && !polygonCorners_.empty());
 }
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
@@ -3372,7 +3382,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
         return;
     if (refusal_ &&
-        (clickMode_ == ClickMode::Turn || clickMode_ == ClickMode::TargetWeld || CutArmed())) {
+        (clickMode_ == ClickMode::Turn || clickMode_ == ClickMode::TargetWeld || CutArmed() || PolygonArmed())) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_),
                             ui::kPointerRefused);
         return;
@@ -3479,6 +3489,9 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
         break;
     case edit::ToolId::Inset:
         Inset();
+        break;
+    case edit::ToolId::Poke:
+        Poke();
         break;
     case edit::ToolId::Hinge:
         Hinge();
@@ -3627,6 +3640,8 @@ void ElementOverlay::PutDownTool() {
     previewKey_ = {};
     cutFrom_ = {};
     cutMesh_ = wem::kInvalidIndex;
+    polygonCorners_.clear();
+    polygonRefusal_ = nullptr;
 }
 
 void ElementOverlay::StartTool(edit::ToolId tool) {
@@ -3769,6 +3784,8 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
         return Show(edit::BeginExtrudeBorder(Scope(session), level));
     case edit::ToolId::Inset:
         return Show(edit::BeginInset(Scope(session), level, edit::InsetParamsOf(tools)));
+    case edit::ToolId::Poke:
+        return Show(edit::BeginPoke(Scope(session), level));
     // The hinge is the draft's second pick, which answered the tool and not
     // the selection (`PickAnswersTool`), in the mesh that pick landed in.
     case edit::ToolId::Hinge:
@@ -5444,8 +5461,10 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::Lattice:
         RefitLatticeNow(false);
         break;
-    // A hinge has no type, and a move and a cut have nothing to re-plan.
+    // A hinge and a poke have no type, and a move and a cut have nothing to
+    // re-plan.
     case edit::LiveTool::Hinge:
+    case edit::LiveTool::Poke:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
         break;
@@ -5671,6 +5690,186 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         cutHasSegments_ = true;
         cutFromAt_ = pointAt;
     }
+    UpdateViews(session, offered_);
+}
+
+void ElementOverlay::RunPolygonMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    hovered_ = {};
+    // An edit under the chain -- an Undo, another tool's press -- renumbers
+    // what its corners name.
+    if (!polygonCorners_.empty() && polygonGeneration_ != session.Generation()) {
+        polygonCorners_.clear();
+        polygonRefusal_ = nullptr;
+    }
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (!actor)
+        return;
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    const auto project = [&](const Vector3f& pos, ImVec2& px) {
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(pos, toRender), &px);
+    };
+    const f32 dpi = ImGuiDpiScale();
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_PlotLinesHovered);
+    const ImU32 rim = ImGui::GetColorU32(ImGuiCol_WindowBg);
+    std::vector<ImVec2> placed;
+    for (const wem::geom::PolygonCorner& corner : polygonCorners_) {
+        ImVec2 px;
+        if (!project(corner.at, px))
+            break;
+        placed.push_back(px);
+    }
+    const bool shown = placed.size() == polygonCorners_.size();
+
+    // Where the next corner goes: back on the first, which closes; a vertex in
+    // reach; the surface; else, once one stands, the view's plane through the
+    // last. The reach is fixed, so what a click takes never depends on what
+    // is lit.
+    enum class Next : u8 { None, Close, Vertex, Surface, Space };
+    Next next = Next::None;
+    wem::geom::PolygonCorner corner;
+    u32 mesh = polygonMesh_;
+    const char* why = nullptr;
+    const ImVec2 at = ImGui::GetIO().MousePos;
+    const f32 reach = edit::kSnapPixels * dpi;
+    if (!blocked) {
+        if (shown && placed.size() >= 3 && std::hypot(at.x - placed[0].x, at.y - placed[0].y) <= reach) {
+            next = Next::Close;
+        } else {
+            const std::vector<edit::PickTarget> targets = Targets(session);
+            const edit::PickView view = PickViewAt(at);
+            const edit::ElementPick point = edit::PickVertex(targets, view);
+            Vector3f onSurface{0.0f, 0.0f, 0.0f};
+            const edit::ElementPick face = edit::PickPolygon(targets, view, &onSurface);
+            const edit::PreparedMesh* seen = point.Hit() ? Views(session).Of(point.mesh) : nullptr;
+            const std::span<const u32> members = seen ? seen->points.membersOf(point.element) : std::span<const u32>{};
+            Vector3f ahead;
+            Vector3f up;
+            if (seen && point.pixels <= reach && !members.empty() && members.front() < seen->cast.positions.size()) {
+                next = Next::Vertex;
+                mesh = point.mesh;
+                corner.vertex = members.front();
+                corner.at = seen->cast.positions[corner.vertex];
+                for (const wem::geom::PolygonCorner& taken : polygonCorners_)
+                    if (taken.vertex != wem::geom::kInvalidId && point.mesh == polygonMesh_ &&
+                        seen->points.pointOfVertex(taken.vertex) == point.element)
+                        why = edit::RefusalKey(wem::geom::ModelRefusal::WouldRepeatVertex);
+            } else if (face.Hit()) {
+                next = Next::Surface;
+                mesh = face.mesh;
+                corner.face = face.element;
+                corner.at = onSurface;
+            } else if (!polygonCorners_.empty() && CameraInDocument(session, ahead, up) &&
+                       RayMeetsPlane(camera_, at, Matrix44f::inverse(toRender), polygonCorners_.back().at,
+                                     ahead.normalized(), &corner.at)) {
+                next = Next::Space;
+            }
+            if (next != Next::None && !polygonCorners_.empty() && mesh != polygonMesh_)
+                why = edit::RefusalKey(wem::geom::ModelRefusal::DifferentMeshes);
+        }
+    }
+    refusal_ = why ? why : polygonRefusal_;
+
+    // The polygon as it would close: filled faintly, its sides drawn, the
+    // side that closes it dashed.
+    std::vector<ImVec2> outline = placed;
+    ImVec2 candidate;
+    const bool showsCandidate =
+        shown && next != Next::None && next != Next::Close && project(corner.at, candidate);
+    if (showsCandidate)
+        outline.push_back(candidate);
+    if (shown && outline.size() >= 3)
+        dl->AddConcavePolyFilled(outline.data(), static_cast<int>(outline.size()),
+                                 ImGui::GetColorU32(ImGuiCol_PlotLinesHovered, 0.18f));
+    for (usize i = 0; shown && i + 1 < placed.size(); ++i) {
+        dl->AddLine(placed[i], placed[i + 1], rim, 4 * dpi);
+        dl->AddLine(placed[i], placed[i + 1], ink, 2 * dpi);
+    }
+    if (showsCandidate && !placed.empty())
+        dl->AddLine(placed.back(), candidate, why ? ui::kPointerRefused : ink, 2 * dpi);
+    if (shown && outline.size() >= 3) {
+        const ImVec2 from = outline.back();
+        const ImVec2 to = outline.front();
+        const f32 length = std::hypot(to.x - from.x, to.y - from.y);
+        const f32 dash = 6 * dpi;
+        for (f32 s = 0; length > 0 && s < length; s += 2 * dash) {
+            const f32 e = std::min(s + dash, length);
+            dl->AddLine(ImVec2(from.x + (to.x - from.x) * s / length, from.y + (to.y - from.y) * s / length),
+                        ImVec2(from.x + (to.x - from.x) * e / length, from.y + (to.y - from.y) * e / length), ink,
+                        1.5f * dpi);
+        }
+    }
+    for (usize i = 0; i < placed.size(); ++i) {
+        const f32 size = i == 0 && next == Next::Close ? 7.0f : 4.5f;
+        dl->AddCircleFilled(placed[i], (size + 1.5f) * dpi, rim);
+        dl->AddCircleFilled(placed[i], size * dpi, ink);
+    }
+    // A round vertex, a square on the surface, a faint ring in space.
+    if (showsCandidate) {
+        const ImU32 colour = why                   ? ui::kPointerRefused
+                             : next == Next::Space ? ImGui::GetColorU32(ImGuiCol_TextDisabled)
+                                                   : ink;
+        const int sides = next == Next::Surface ? 4 : 16;
+        dl->AddCircle(candidate, 6 * dpi, rim, sides, 4 * dpi);
+        dl->AddCircle(candidate, 6 * dpi, colour, sides, 2 * dpi);
+    }
+
+    if (blocked)
+        return;
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Backspace, false) && !polygonCorners_.empty()) {
+        polygonCorners_.pop_back();
+        polygonRefusal_ = nullptr;
+        return;
+    }
+    if (hotkeys::Pressed(hotkeys::Hotkey::Apply)) {
+        ClosePolygon(session);
+        return;
+    }
+    if (RightClicked(false)) {
+        // As a cut's right click finishes it; too few corners to close go.
+        if (polygonCorners_.size() >= 3)
+            ClosePolygon(session);
+        else if (!polygonCorners_.empty())
+            polygonCorners_.clear();
+        else
+            PutDownTool();
+        polygonRefusal_ = polygonCorners_.empty() ? nullptr : polygonRefusal_;
+        return;
+    }
+    if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        return;
+    if (next == Next::Close) {
+        ClosePolygon(session);
+        return;
+    }
+    if (next == Next::None || why)
+        return;
+    if (polygonCorners_.empty())
+        polygonMesh_ = mesh;
+    polygonCorners_.push_back(corner);
+    polygonGeneration_ = session.Generation();
+    polygonRefusal_ = nullptr;
+}
+
+void ElementOverlay::ClosePolygon(edit::EditSession& session) {
+    if (polygonCorners_.size() < 3) {
+        polygonRefusal_ = edit::RefusalKey(wem::geom::ModelRefusal::CapTooShort);
+        return;
+    }
+    // With no border to say which way it faces, it faces the view.
+    Vector3f ahead;
+    Vector3f up;
+    if (!CameraInDocument(session, ahead, up))
+        return;
+    const edit::ToolRefusal made = edit::RunCreatePolygonAt(Scope(session), session.Level(), polygonMesh_,
+                                                            polygonCorners_, ahead * -1.0f);
+    // A refusal keeps the corners, so one can be taken back and tried again.
+    if (Show(made)) {
+        polygonRefusal_ = refusal_;
+        return;
+    }
+    polygonCorners_.clear();
+    polygonRefusal_ = nullptr;
     UpdateViews(session, offered_);
 }
 
@@ -5923,6 +6122,13 @@ void ElementOverlay::Inset() {
     StartTool(edit::ToolId::Inset);
 }
 
+void ElementOverlay::Poke() {
+    if (!ctx_.app.Edit().Session())
+        return;
+    refusal_ = nullptr;
+    StartTool(edit::ToolId::Poke);
+}
+
 void ElementOverlay::Hinge() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
@@ -5956,7 +6162,27 @@ void ElementOverlay::Duplicate() {
 }
 
 void ElementOverlay::CreatePolygon() {
-    PressTool(edit::ToolId::CreatePolygon);
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    session->Settle();
+    refusal_ = nullptr;
+    if (!PolygonArmed()) {
+        // Loose vertices selected are a polygon already: Blender's F fills them.
+        // At the Border level that is Cap's key, so there it always draws.
+        if (session->Level() == edit::MeshLevel::Vertex &&
+            session->ElementPicks().CountAt(edit::MeshLevel::Vertex).first >= 3) {
+            PutDownTool();
+            RunPress(*session, edit::ToolId::CreatePolygon);
+            return;
+        }
+        // A corner may be placed in space, so it waits for the rest, as Cut does.
+        if (SyncedPose(*session)) {
+            Show({.viewer = edit::ViewerRefusal::Posed});
+            return;
+        }
+    }
+    ArmClickMode(ClickMode::CreatePolygon);
 }
 
 void ElementOverlay::Bridge() {
@@ -6058,6 +6284,10 @@ void ElementOverlay::ApplyAndRepeat() {
         break;
     case edit::LiveTool::Inset:
         Inset();
+        again();
+        break;
+    case edit::LiveTool::Poke:
+        Poke();
         again();
         break;
     case edit::LiveTool::Hinge:
@@ -6312,6 +6542,12 @@ bool ElementOverlay::Escape() {
     }
     if (armed_ != edit::ToolId::None) {
         Disarm();
+        return true;
+    }
+    // A polygon being drawn goes first, and the tool stays up for the next.
+    if (PolygonArmed() && !polygonCorners_.empty()) {
+        polygonCorners_.clear();
+        polygonRefusal_ = nullptr;
         return true;
     }
     if (clickMode_ != ClickMode::None) {

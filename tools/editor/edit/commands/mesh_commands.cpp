@@ -261,10 +261,21 @@ ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     if (const std::optional<Vector3f> direction = args.Vec3("direction"))
         params.direction = *direction;
     params.evenThickness = args.Bool("even_thickness", false);
+    // auto_uv was the walls' own tiling; at polygons it is now the plan's Strip.
+    params.wallUv = args.Enum("wall_uvs",
+                              {{"preserve", wem::geom::WallUv::Preserve},
+                               {"extend", wem::geom::WallUv::Extend},
+                               {"strip", wem::geom::WallUv::Strip},
+                               {"project", wem::geom::WallUv::Project},
+                               {"automatic", wem::geom::WallUv::Automatic}},
+                              autoUV ? wem::geom::WallUv::Strip : wem::geom::WallUv::Preserve);
+    params.projectAxis = args.Enum("project_axis", {{"x", 0u}, {"y", 1u}, {"z", 2u}}, 2u);
     if (!args.Ok())
         return {};
     auto scope = offer.Scope();
-    auto result = level == MeshLevel::Polygon ? BeginExtrude(scope, level, params) : BeginExtrudeBorder(scope, level);
+    if (level == MeshLevel::Polygon)
+        return BeginExtrude(scope, level, params);
+    auto result = BeginExtrudeBorder(scope, level);
     if (!result.Refused())
         if (auto* live = scope.session.LiveToChange())
             live->mapWalls = autoUV;
@@ -288,6 +299,14 @@ ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     if (!args.Ok())
         return {};
     return BeginInset(offer.Scope(), level, params);
+}
+
+ToolRefusal OpPoke(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    // A flat poke is a fan and nothing more, so 0 is a height like any other.
+    run.amount = args.Number("height", 0.0f);
+    if (!args.Ok())
+        return {};
+    return BeginPoke(offer.Scope(), level);
 }
 
 ToolRefusal OpChamfer(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -919,11 +938,14 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
     {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
-     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false})",
+     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false},"wall_uvs":{"type":"string","enum":["preserve","extend","strip","project","automatic"],"default":"preserve"},"project_axis":{"type":"string","enum":["x","y","z"],"default":"z"})",
      OpExtrude, kWrites},
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
      kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",
      OpInset, kWrites},
+    {"mesh_poke", "Poke the selected faces: a vertex in each one's middle, fanned to its corners and raised by "
+                  "height along the face's normal; the new triangles selected.",
+     MeshLevel::Polygon, kFaces, R"("height":{"type":"number","default":0})", OpPoke, kWrites},
     {"mesh_chamfer", "Chamfer the selected edges, each becoming a strip of the given width; or the selected vertices, "
                      "each cut off with a polygon where it was, or with open a hole.",
      MeshLevel::Edge, kEdges | kVertices, R"("amount":{"type":"number","minimum":0},"open":{"type":"boolean","default":false})",

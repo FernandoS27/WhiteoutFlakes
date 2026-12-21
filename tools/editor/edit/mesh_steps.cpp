@@ -76,6 +76,7 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Duplicate:
     case ToolId::Bevel:
     case ToolId::Array:
+    case ToolId::Poke:
         return kPolygon;
     case ToolId::GridFill:
         return kBorder;
@@ -98,8 +99,11 @@ u8 LevelsOf(ToolId tool) {
         return kEdge;
     case ToolId::Weld:
     case ToolId::TargetWeld:
-    case ToolId::CreatePolygon:
         return static_cast<u8>(kVertex | kBorder);
+    // Drawn a corner at a time from vertices, the surface and the space beside
+    // it, at the levels 3ds Max's Create works at.
+    case ToolId::CreatePolygon:
+        return static_cast<u8>(kVertex | kBorder | kPolygon);
     // Chamfer cuts a vertex off as 3ds Max's does, as well as an edge.
     case ToolId::Chamfer:
     case ToolId::Connect:
@@ -152,6 +156,7 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     case ToolId::ExtrudeBorder:
     case ToolId::Chamfer:
     case ToolId::Weld:
+    case ToolId::Poke:
         return kTargetAmount;
     // A join's angle is a distance in the same sense: move it and watch, close
     // it with a click. Over the whole mesh there is nothing to point at first.
@@ -212,6 +217,7 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
 
     // ---- A chain, until a right click ----
     case ToolId::Cut:
+    case ToolId::CreatePolygon:
         return kChainOnly;
 
     // ---- Made, rather than changed ----
@@ -256,7 +262,6 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     case ToolId::Cap:
     case ToolId::Remove:
     case ToolId::Collapse:
-    case ToolId::CreatePolygon:
         return kTargetOnly;
 
     case ToolId::None:
@@ -326,6 +331,7 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
         return step == MeshStep::Second ? PickKind::Edge : PickKind::Polygon;
     case ToolId::Extrude:
     case ToolId::Inset:
+    case ToolId::Poke:
     case ToolId::LoopSegment:
     case ToolId::Detach:
     case ToolId::Flip:
@@ -414,6 +420,8 @@ const char* StepKey(const MeshDraft& draft) {
             return step == MeshStep::Second ? "edit.mesh.step.corner.to" : "edit.mesh.step.corner.from";
         if (draft.tool == ToolId::Cut)
             return draft.chaining ? "edit.mesh.step.cut.next" : "edit.mesh.step.cut.first";
+        if (draft.tool == ToolId::CreatePolygon)
+            return draft.chaining ? "edit.mesh.step.polygon.next" : "edit.mesh.step.polygon.first";
         if (draft.tool == ToolId::Hinge && step == MeshStep::Second)
             return "edit.mesh.step.hinge.edge";
         switch (PickOf(draft.tool, step, draft.level)) {
@@ -440,6 +448,9 @@ const char* StepKey(const MeshDraft& draft) {
         switch (draft.tool) {
         case ToolId::Extrude:
             return "edit.mesh.step.height";
+        // One height, with nothing after it.
+        case ToolId::Poke:
+            return "edit.mesh.step.poke";
         // Outward in the surface, not up off it (§3.8): a distance, not a height.
         case ToolId::ExtrudeBorder:
             return "edit.mesh.step.distance";
@@ -500,7 +511,7 @@ const char* StepKey(const MeshDraft& draft) {
 
 const char* RightClickKey(const MeshDraft& draft) {
     if (draft.chaining)
-        return "edit.mesh.right.chain";
+        return draft.tool == ToolId::CreatePolygon ? "edit.mesh.right.polygon" : "edit.mesh.right.chain";
     if (draft.step == 0)
         return "edit.mesh.right.exit";
     // Coming back to a Target the selection closed is the way to work on
@@ -540,10 +551,11 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
                                          ToolId::Bridge,        ToolId::Stitch,     ToolId::CreatePolygon,
                                          ToolId::TargetWeld,    ToolId::Weld,       ToolId::Delete};
     static constexpr ToolId kPolygon[] = {
-        ToolId::Extrude,    ToolId::Inset,     ToolId::Bevel,      ToolId::Hinge,      ToolId::Slice,
+        ToolId::Extrude,    ToolId::Inset,     ToolId::Bevel,      ToolId::Poke,       ToolId::Hinge,
+        ToolId::Slice,
         ToolId::Bridge,     ToolId::Detach,    ToolId::Duplicate,  ToolId::Array,      ToolId::Symmetrize,
         ToolId::MakePlanar,
-        ToolId::ControlGizmo, ToolId::Primitive, ToolId::Cut, ToolId::LoopSegment,
+        ToolId::ControlGizmo, ToolId::Primitive, ToolId::CreatePolygon, ToolId::Cut, ToolId::LoopSegment,
         ToolId::ToQuads, ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
         ToolId::Collapse,   ToolId::Delete,    ToolId::Flip};

@@ -181,6 +181,10 @@ struct ElementTools {
     Vector3f extrudePicked{0.0f, 0.0f, 1.0f};
     bool extrudeEven = false;
     f32 extrudeLast = 0.0f;
+    /// The walls' UVs, as `wem::geom::WallUv` (Automatic unless changed), and
+    /// Project's axis.
+    u32 extrudeWallUv = 4;
+    u32 extrudeProjectAxis = 2;
     /// Inset past its type (Blender's options): the inner faces raised or sunk
     /// by `insetDepth`, and convex corners rounded into `insetCorners` arcs.
     bool insetEven = true;

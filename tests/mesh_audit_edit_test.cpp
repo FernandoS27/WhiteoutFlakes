@@ -1192,8 +1192,9 @@ TEST_CASE("Construction tools preserve the source on undo", "[construction]") {
     SECTION("Extrude maps wall UVs without flattening them") {
         Bench bench(MakeDoc({Grid(1, 1)}));
         bench.Pick(0, MeshLevel::Polygon, {0});
-        bench.session.ElementToolState().mapWalls = true;
-        REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, geom::ExtrudeType::Group).Refused());
+        auto& tools = bench.session.ElementToolState();
+        tools.extrudeWallUv = static_cast<u32>(geom::WallUv::Strip);
+        REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, edit::ExtrudeParamsOf(tools)).Refused());
         edit::SetLiveAmount(bench.session, 2.f);
         REQUIRE(bench.session.ApplyLive());
         const auto& mesh = bench.Mesh(0);

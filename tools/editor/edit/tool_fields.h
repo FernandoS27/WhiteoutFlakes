@@ -68,6 +68,9 @@ enum class ToolId : u8 {
     GridFill,
     /// Two open or two closed border chains welded pairwise.
     Stitch,
+    /// A vertex in each polygon's middle, fanned to its corners and lifted
+    /// along the normal (Blender's Poke Faces).
+    Poke,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
     TargetWeld,
@@ -106,6 +109,8 @@ enum class ToolParam : u8 {
     /// Starts picking an edge or a polygon for the direction.
     ExtrudePick,
     ExtrudeEven,
+    ExtrudeWallUv,
+    ExtrudeProjectAxis,
     InsetDepth,
     InsetEven,
     InsetRelative,

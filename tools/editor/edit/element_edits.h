@@ -362,6 +362,9 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::geom::InsetParams& params);
+/// Poke: a vertex in each selected polygon's middle, fanned to its corners;
+/// the amount is its height along the polygon's normal.
+ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level);
 
 /// Chamfer (§3.9), opened as a preview like the others: at the Edge level a
 /// strip per selected edge, @p params' segments and profile making it a bevel;
@@ -416,6 +419,11 @@ ToolRefusal RunDuplicate(const ElementScope& scope, MeshLevel level);
 /// Create Polygon at the Vertex and Border levels (§3.16): one face over the
 /// selected border vertices, in their border order.
 ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level);
+/// Create Polygon drawn a corner at a time: one face in @p mesh through
+/// @p corners (view vertex ids, or new points), turned toward @p facing unless
+/// a border it runs along says otherwise. One journal entry.
+ToolRefusal RunCreatePolygonAt(const ElementScope& scope, MeshLevel level, u32 mesh,
+                               std::span<const wem::geom::PolygonCorner> corners, const Vector3f& facing);
 
 /// What the construction tools build with: Bridge's rings, Grid Fill's grid,
 /// where Stitch's chains meet (0 the first, 1 the second), Bevel's height and

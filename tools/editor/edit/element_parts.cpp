@@ -339,6 +339,47 @@ ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level) {
     return Press(session, std::move(gesture));
 }
 
+ToolRefusal RunCreatePolygonAt(const ElementScope& scope, MeshLevel level, u32 mesh,
+                               std::span<const wem::geom::PolygonCorner> corners, const Vector3f& facing) {
+    EditSession& session = scope.session;
+    session.Settle();
+    if (corners.size() < 3)
+        return {.model = wem::geom::ModelRefusal::CapTooShort};
+    const PreparedMesh* view = scope.views.Of(mesh);
+    if (!view)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    // A point clicked is any of its members; a seam's other side may be the
+    // one on the border the face joins.
+    const geom::Topology& topology = view->View(ModelOf(session), mesh).topology();
+    std::vector<wem::geom::PolygonCorner> chosen(corners.begin(), corners.end());
+    for (wem::geom::PolygonCorner& corner : chosen) {
+        if (corner.vertex >= topology.vertexCount() || topology.isBoundary(geom::VertexId(corner.vertex)))
+            continue;
+        for (const u32 member : view->points.membersOf(view->points.pointOfVertex(corner.vertex)))
+            if (member < topology.vertexCount() && topology.isBoundary(geom::VertexId(member))) {
+                corner.vertex = member;
+                break;
+            }
+    }
+    std::vector<MeshGeometryEdit::Change> written;
+    const ToolRefusal captured = CaptureAndWrite(scope, {mesh}, written);
+    if (captured.Refused())
+        return captured;
+    wem::Mesh& document = ModelOf(session).meshes[mesh];
+    wem::geom::ModelPlan plan =
+        geom::PlanCreatePolygon(document, skinning::BuildPointTable(document), chosen, facing);
+    if (plan.refused()) {
+        Restore(session, written);
+        return {.model = plan.refusal};
+    }
+    LiveGesture gesture;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    gesture.captured = std::move(written);
+    gesture.plans.push_back(std::move(plan));
+    return Press(session, std::move(gesture));
+}
+
 ToolRefusal BridgeEnds(const ElementScope& scope, MeshLevel level, u32 mesh, u32& first, u32& second) {
     auto& session = scope.session;
     const PreparedMesh* view = scope.views.Of(mesh);

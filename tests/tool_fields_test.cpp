@@ -46,7 +46,7 @@ constexpr ToolId kWithFields[] = {
     ToolId::Remove,  ToolId::Divide,        ToolId::Slice,      ToolId::Symmetrize,
     ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
     ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean, ToolId::Bridge,
-    ToolId::Bevel, ToolId::Array, ToolId::GridFill, ToolId::Stitch,
+    ToolId::Bevel, ToolId::Array, ToolId::GridFill, ToolId::Stitch, ToolId::Poke,
 };
 
 bool HasFieldsSomewhere(ToolId tool, const edit::ElementTools& state) {
@@ -102,6 +102,11 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
     CHECK(has(ToolId::Extrude, ToolParam::ExtrudeEven));
     state.extrudeAim = 2;
     CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeEven));
+    // Project's axis is asked only while the walls are projected.
+    CHECK(has(ToolId::Extrude, ToolParam::ExtrudeWallUv));
+    CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeProjectAxis));
+    state.extrudeWallUv = 3;
+    CHECK(has(ToolId::Extrude, ToolParam::ExtrudeProjectAxis));
     // An outset is the group's; it keeps no boundary and rounds no corner.
     state.insetOutset = true;
     CHECK(has(ToolId::Inset, ToolParam::InsetOutset));
@@ -120,7 +125,7 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
     CHECK(ParamsOf(ToolId::Extrude, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::ExtrudeType, ToolParam::Amount, ToolParam::ExtrudeSegments,
                                  ToolParam::ExtrudeTaper, ToolParam::ExtrudeTwist, ToolParam::ExtrudeBend,
-                                 ToolParam::ExtrudeAim, ToolParam::ExtrudePick});
+                                 ToolParam::ExtrudeAim, ToolParam::ExtrudePick, ToolParam::ExtrudeWallUv});
     CHECK(ParamsOf(ToolId::ExtrudeBorder, MeshLevel::Border, state) ==
           std::vector<ToolParam>{ToolParam::Amount});
     CHECK(ParamsOf(ToolId::Inset, MeshLevel::Polygon, state) ==
@@ -262,7 +267,8 @@ TEST_CASE("Only a gesture with an amount has an amount field") {
     // A press has no amount to set: its fields are read before it runs, and an
     // Amount row would be a slider for a gesture that never opened.
     const std::set<ToolId> withAmount = {ToolId::Extrude, ToolId::ExtrudeBorder, ToolId::Inset,   ToolId::Hinge,
-                                         ToolId::Chamfer, ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment};
+                                         ToolId::Chamfer, ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment,
+                                         ToolId::Poke};
     for (const ToolId tool : EveryTool())
         for (const MeshLevel level : kLevels) {
             const std::vector<ToolParam> params = ParamsOf(tool, level, state);

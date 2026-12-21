@@ -148,6 +148,8 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
         {"box", "mesh_array", "{" + top + R"(,"count":3,"offset":[12,0,0]})"},
         {"box", "mesh_extrude", "{" + topEdges + R"(,"amount":2})"},
         {"box", "mesh_inset", "{" + top + R"(,"amount":2})"},
+        {"box", "mesh_poke", "{" + top + R"(,"height":3})"},
+        {"box", "mesh_extrude", "{" + top + R"(,"amount":5,"wall_uvs":"automatic"})"},
         {"box", "mesh_chamfer", "{" + topEdges + R"(,"amount":1})"},
         {"box", "mesh_bevel", "{" + topEdges + R"(,"amount":1,"segments":3})"},
         {"box", "mesh_delete", "{" + top + "}"},

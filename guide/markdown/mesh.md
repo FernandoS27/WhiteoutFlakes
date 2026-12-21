@@ -35,7 +35,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 |---|---|---|
 | *Level* | *Vertex*, *Edge*, *Border* and *Polygon*, in that order. The key of the level you are on, or 5, goes back to *Mesh*. | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> |
 | <kbd>Shift</kbd> on the gizmo | At *Polygon*, *Border* and *Edge* level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: *Move* extrudes, *Scale* insets and *Rotate* hinges. It is done when the button is let go, with no box to confirm. |  |
-| *Extrude* | Lift the selected polygons, with walls around them. The walls' UVs are one line of the texture until they are unwrapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
+| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
 | *Inset* | A ring of polygons inside the selection; the texture stays where it was | <kbd>I</kbd> |
 | *Chamfer* | Replace each selected edge with a strip | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
 | *Loop Cut* | Point at an edge to see its ring, click to cut a loop across it | <kbd>Ctrl</kbd>+<kbd>R</kbd> |
@@ -78,6 +78,6 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 
 The [tutorial](tutorial-house.md) builds a house this way, starting from a box.
 
-> **New surface needs a texture.** A tool that makes polygons cannot invent what is painted on them. *Extrude*'s own tooltip says so: “Lift the selected polygons, with walls around them. The walls' UVs are one line of the texture until they are unwrapped”. Unwrap what a tool made in [UV](uv.md).
+> **New surface needs a texture.** A tool that makes polygons cannot invent what is painted on them. *Extrude*'s own tooltip says so: “Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped”. Unwrap what a tool made in [UV](uv.md).
 
 [Next: UV](uv.md)

@@ -376,7 +376,7 @@
     <tbody>
       <tr><td><span class="ui">层级</span></td><td>依次是<span class="ui">顶点</span>、<span class="ui">边</span>、<span class="ui">边界</span>和<span class="ui">多边形</span>。按当前所在层级的键，或按 5，就回到<span class="ui">网格</span>。</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>在操控器上按 <kbd>Shift</kbd></td><td>在<span class="ui">多边形</span>、<span class="ui">边界</span>和<span class="ui">边</span>层级，开始拖动时按住 <kbd>Shift</kbd>，操作的就是新的几何体，而不是所选内容：<span class="ui">移动</span>变成挤出，<span class="ui">缩放</span>变成内插，<span class="ui">旋转</span>变成铰链。松开鼠标键就完成了，没有需要确认的小框。</td><td></td></tr>
-      <tr><td><span class="ui">挤出</span></td><td>抬起选中的多边形并在四周生成侧壁。侧壁的 UV 在展开前是纹理上的一条线</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">挤出</span></td><td>抬起选中的多边形并在四周生成侧壁。侧壁 UV 决定侧壁如何铺设 UV</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">内插</span></td><td>在所选内容内部生成一圈多边形；纹理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">倒角</span></td><td>将每条选中的边替换为一条带</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">环切</span></td><td>指向一条边以查看其环带，单击以横切出一个环</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
@@ -420,7 +420,7 @@
   <li>调整预览，然后按 <kbd>Enter</kbd>。<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤回整个工具的操作。</li>
 </ol>
 <p><a href="tutorial-house.html">教程</a>就是用这种方式，从一个长方体开始建起一座房子。</p>
-<div class="note"><p><strong>新的表面需要纹理。</strong>生成多边形的工具无法凭空造出画在它们上面的东西。<span class="ui">挤出</span>自己的工具提示就这么说：“抬起选中的多边形并在四周生成侧壁。侧壁的 UV 在展开前是纹理上的一条线”。工具生成的东西，要到 <a href="uv.html">UV</a> 里去展开。</p></div>
+<div class="note"><p><strong>新的表面需要纹理。</strong>生成多边形的工具无法凭空造出画在它们上面的东西。<span class="ui">挤出</span>自己的工具提示就这么说：“抬起选中的多边形并在四周生成侧壁。侧壁 UV 决定侧壁如何铺设 UV”。工具生成的东西，要到 <a href="uv.html">UV</a> 里去展开。</p></div>
 
 <p class="next"><a href="uv.html">接下来：UV</a></p>
 

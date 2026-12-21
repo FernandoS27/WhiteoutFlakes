@@ -39,6 +39,10 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<u32>(tools.insetType);
     case edit::ToolParam::ExtrudeAim:
         return std::min<u32>(tools.extrudeAim, 4);
+    case edit::ToolParam::ExtrudeWallUv:
+        return std::min<u32>(tools.extrudeWallUv, 4);
+    case edit::ToolParam::ExtrudeProjectAxis:
+        return std::min<u32>(tools.extrudeProjectAxis, 2);
     case edit::ToolParam::SliceAxis:
         return std::min<u32>(tools.sliceAxis, 2);
     case edit::ToolParam::SliceMode:
@@ -80,6 +84,12 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         break;
     case edit::ToolParam::ExtrudeAim:
         tools.extrudeAim = value;
+        break;
+    case edit::ToolParam::ExtrudeWallUv:
+        tools.extrudeWallUv = value;
+        break;
+    case edit::ToolParam::ExtrudeProjectAxis:
+        tools.extrudeProjectAxis = value;
         break;
     case edit::ToolParam::SliceAxis:
         tools.sliceAxis = value;

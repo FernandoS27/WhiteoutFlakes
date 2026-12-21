@@ -376,7 +376,7 @@
     <tbody>
       <tr><td><span class="ui">Level</span></td><td><span class="ui">Vertex</span>, <span class="ui">Edge</span>, <span class="ui">Border</span> and <span class="ui">Polygon</span>, in that order. The key of the level you are on, or 5, goes back to <span class="ui">Mesh</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td><kbd>Shift</kbd> on the gizmo</td><td>At <span class="ui">Polygon</span>, <span class="ui">Border</span> and <span class="ui">Edge</span> level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: <span class="ui">Move</span> extrudes, <span class="ui">Scale</span> insets and <span class="ui">Rotate</span> hinges. It is done when the button is let go, with no box to confirm.</td><td></td></tr>
-      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. The walls&#x27; UVs are one line of the texture until they are unwrapped</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Inset</span></td><td>A ring of polygons inside the selection; the texture stays where it was</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Loop Cut</span></td><td>Point at an edge to see its ring, click to cut a loop across it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
@@ -420,7 +420,7 @@
   <li>Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool.</li>
 </ol>
 <p>The <a href="tutorial-house.html">tutorial</a> builds a house this way, starting from a box.</p>
-<div class="note"><p><strong>New surface needs a texture.</strong> A tool that makes polygons cannot invent what is painted on them. <span class="ui">Extrude</span>'s own tooltip says so: “Lift the selected polygons, with walls around them. The walls&#x27; UVs are one line of the texture until they are unwrapped”. Unwrap what a tool made in <a href="uv.html">UV</a>.</p></div>
+<div class="note"><p><strong>New surface needs a texture.</strong> A tool that makes polygons cannot invent what is painted on them. <span class="ui">Extrude</span>'s own tooltip says so: “Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped”. Unwrap what a tool made in <a href="uv.html">UV</a>.</p></div>
 
 <p class="next"><a href="uv.html">Next: UV</a></p>
 

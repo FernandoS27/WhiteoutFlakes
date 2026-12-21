@@ -104,7 +104,20 @@ SelectionPlaces PlacesOf(const ElementSelection& selection, const wem::Mesh& mes
 void SelectAt(ElementSelection& selection, const SelectionPlaces& places, wem::Mesh& mesh);
 
 /// Which command opened a gesture: what a second press of it re-plans.
-enum class LiveTool : u8 { Move, ToQuads, Extrude, ExtrudeBorder, Inset, Hinge, Chamfer, Connect, Cut, LoopCut, Lattice };
+enum class LiveTool : u8 {
+    Move,
+    ToQuads,
+    Extrude,
+    ExtrudeBorder,
+    Inset,
+    Hinge,
+    Chamfer,
+    Connect,
+    Cut,
+    LoopCut,
+    Lattice,
+    Poke,
+};
 
 /// A tool's preview, open across frames with the mouse up (§5.4), held by the
 /// session so that every path that could act under it meets it in one place.

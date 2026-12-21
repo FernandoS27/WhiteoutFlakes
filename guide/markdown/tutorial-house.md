@@ -26,7 +26,7 @@ Ten things, each in the program's own words. The steps below say where each one 
 | *Edge* | Edges; diagonals are not edges | <kbd>2</kbd> |
 | *Mesh* | Whole meshes: material, colour, flags, merge | <kbd>5</kbd> |
 | *Inset* | A ring of polygons inside the selection; the texture stays where it was | <kbd>I</kbd> |
-| *Extrude* | Lift the selected polygons, with walls around them. The walls' UVs are one line of the texture until they are unwrapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
+| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
 | *Chamfer* | Replace each selected edge with a strip | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
 | *Symmetrize* | Replace one side of the mesh with a mirror of the other | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
 | *Slice* | Cut the selected polygons along a plane | <kbd>Shift</kbd>+<kbd>K</kbd> |

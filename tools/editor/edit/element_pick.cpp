@@ -601,13 +601,15 @@ ElementPick PickDiagonal(std::span<const PickTarget> targets, const PickView& vi
     return ranked.Choose(best);
 }
 
-ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view) {
+ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view, Vector3f* at) {
     const Frame f = FrameOf(view);
     if (!f.ok)
         return {};
     const SurfaceHit s = CastSurface(targets, f);
     if (!s.target)
         return {};
+    if (at)
+        *at = f.origin + f.direction * s.hit.distance;
     return {s.target->mesh, s.target->cast->triangleFace[s.hit.triangle], 0.0f};
 }
 
