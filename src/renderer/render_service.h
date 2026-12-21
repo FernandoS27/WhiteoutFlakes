@@ -398,6 +398,8 @@ public:
                              std::span<const u32> ids, u8 mask, u8 flags);
     // Clears `mask` from every element of every geoset of the actor.
     void ClearMeshElementFlags(u32 actor, u8 mask);
+    /// Temporary viewport mask, indexed by drawn triangle. Empty restores the full index buffer.
+    bool SetHiddenTriangles(u32 actor, i32 geosetId, std::span<const u32> hidden);
 
     // ---- The modelling levels' display (EDIT_MODE_MODELLING_DESIGN.md §6.2) ----
 

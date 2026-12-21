@@ -163,6 +163,13 @@ public:
 
     // ---- The Selection group's commands and keys (§4.3) ----
     void Run(edit::ElementCommand command);
+    void Path(bool partialLoop);
+    bool HideComponents(bool isolate);
+    bool ShowComponents();
+    bool HasHiddenComponents() const {
+        return !maskedGeosets_.empty();
+    }
+    void CollapsePair(bool last);
     /// Convert the active level's selection to @p to's; Ctrl+Shift encloses.
     void Convert(edit::MeshLevel to, bool enclosed);
     /// Z: the orbit to the selected elements; false with nothing selected, when
@@ -741,6 +748,18 @@ private:
     /// What `Publish` set, taken off the actor: the cage, the dots, the flags
     /// and the hover. The Mesh level shows none of them.
     void Unpublish();
+    struct ComponentMask {
+        std::vector<u8> faces;
+        edit::ElementCast cast;
+        edit::ViewKey key;
+        u64 pose = 0;
+    };
+    std::vector<ComponentMask> masks_;
+    std::vector<i32> maskedGeosets_;
+    u64 maskOwner_ = 0;
+    u32 maskActor_ = 0;
+    u32 filteredSerial_ = ~0u;
+    void FilterHidden(edit::EditSession& session);
     edit::ElementViews& Views(edit::EditSession& session);
     std::vector<edit::PickTarget> Targets(edit::EditSession& session) const;
     edit::PickView PickViewAt(ImVec2 pointer) const;
@@ -809,6 +828,18 @@ private:
     ClickMode clickMode_ = ClickMode::None;
     u32 clickMesh_ = ~0u;
     u32 clickElement_ = ~0u; ///< The first click's point or edge; none yet.
+    std::vector<std::pair<u32, u32>> turnedFaces_;
+    bool paintingTurns_ = false;
+    bool weldPressed_ = false;
+    std::array<u32, 5> previewKey_{};
+    edit::ToolRefusal previewResult_;
+    u32 turnEnds_[2]{};
+    std::vector<edit::CutStep> cutSteps_;
+    ::whiteout::models::wem::geom::CutPoint cutCandidate_;
+    Vector3f cutPlane_{0, 0, 0};
+    double cutCheckAt_ = 0;
+    u32 cutGeneration_ = ~0u;
+
     edit::MoveDrag drag_;
     bool moving_ = false;
     /// The move in flight was started by the gizmo, not by the shot harness:

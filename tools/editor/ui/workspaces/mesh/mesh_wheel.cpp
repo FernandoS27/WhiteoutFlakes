@@ -57,7 +57,7 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
     state.selection = state.level == edit::MeshLevel::Mesh
                           ? !session.MeshPicks().Empty()
                           : !session.ElementPicks().EmptyAt(state.level);
-    state.anyHidden = !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
+    state.anyHidden = elements_.HasHiddenComponents() || !ctx_.app.Documents().ActiveState().hiddenGeosets.empty();
     state.anyFrozen = meshes_.AnyFrozen();
     state.anySeeThrough = meshes_.AnySeeThrough();
     state.selectionSeeThrough = meshes_.SelectionSeeThrough();
@@ -287,13 +287,16 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
         select(edit::ElementCommand::Sharp);
         break;
     case C::Hide:
-        meshes_.HideSelected();
+        if (!elements_.HideComponents(false))
+            meshes_.HideSelected();
         break;
     case C::Isolate:
-        meshes_.IsolateSelected();
+        if (!elements_.HideComponents(true))
+            meshes_.IsolateSelected();
         break;
     case C::ShowAll:
-        meshes_.ShowAll();
+        if (!elements_.ShowComponents())
+            meshes_.ShowAll();
         break;
     case C::Freeze:
         meshes_.FreezeSelected();

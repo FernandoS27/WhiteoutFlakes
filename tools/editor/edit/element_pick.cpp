@@ -295,6 +295,40 @@ ElementCast BuildElementCast(const wem::Mesh& view) {
     return cast;
 }
 
+ElementCast VisibleCast(const ElementCast& source, const wem::skinning::PointTable& points,
+                        std::span<const u8> hiddenFaces) {
+    auto result = source;
+    result.visiblePoints.assign(points.pointCount, 0);
+    result.triangleFace.clear();
+    result.triangleVertex.clear();
+    std::vector<u8> edges(source.edgeBorder.size());
+    for (usize t = 0; t < source.triangleFace.size(); ++t) {
+        const u32 f = source.triangleFace[t];
+        if (f < hiddenFaces.size() && hiddenFaces[f])
+            continue;
+        result.triangleFace.push_back(f);
+        for (usize j = 0; j < 3; ++j) {
+            const u32 v = source.triangleVertex[3 * t + j];
+            result.triangleVertex.push_back(v);
+            result.visiblePoints[points.pointOfVertex(v)] = 1;
+        }
+        if (f + 1 < source.faceEdgeFirst.size())
+            for (u32 i = source.faceEdgeFirst[f]; i < source.faceEdgeFirst[f + 1]; ++i)
+                edges[source.faceEdges[i]] = 1;
+    }
+    // Preserve the view's edge and diagonal ids even when a whole face disappears.
+    for (usize e = 0; e < edges.size(); ++e)
+        if (!edges[e])
+            result.edgeVertex[2 * e] = result.edgeVertex[2 * e + 1] = wem::kInvalidIndex;
+    for (usize d = 0; d < source.diagonalFace.size(); ++d) {
+        const u32 f = source.diagonalFace[d];
+        if (f < hiddenFaces.size() && hiddenFaces[f])
+            result.diagonalVertex[2 * d] = result.diagonalVertex[2 * d + 1] = wem::kInvalidIndex;
+    }
+    result.bvh.build(result.triangleVertex, result.positions);
+    return result;
+}
+
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view) {
     RefitElementCast(cast, view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex));
 }
@@ -318,6 +352,8 @@ ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view
         if (!t.cast || !t.points)
             continue;
         for (u32 p = 0; p < t.points->pointCount; ++p) {
+            if (!t.cast->visiblePoints.empty() && !t.cast->visiblePoints[p])
+                continue;
             const std::span<const u32> members = t.points->membersOf(p);
             if (members.empty() || members.front() >= t.cast->positions.size())
                 continue;
@@ -364,6 +400,8 @@ ElementPick PickSnapPoint(std::span<const PickTarget> targets, const PickView& v
             continue;
         const std::vector<u32>* skip = t.mesh < moving.size() ? &moving[t.mesh] : nullptr;
         for (u32 p = 0; p < t.points->pointCount; ++p) {
+            if (!t.cast->visiblePoints.empty() && !t.cast->visiblePoints[p])
+                continue;
             const std::span<const u32> members = t.points->membersOf(p);
             if (members.empty() || members.front() >= t.cast->positions.size())
                 continue;
@@ -435,7 +473,8 @@ ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, 
     return ranked.Choose(best);
 }
 
-CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi) {
+CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi,
+                      u32 divisions) {
     // Selection falls back to the nearest corner anywhere on a face. Cut
     // needs the actual distance so that corner cannot swallow the edge.
     const ElementPick vertex = PickVertex(targets, view);
@@ -455,10 +494,17 @@ CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view,
                 if (d <= kSnapPixels * dpi && (!nearVertex || d < vertex.pixels))
                     return {edge, false, true};
             }
+            f32 distance = 0, t = 0;
+            if (!nearVertex &&
+                SegmentNear(view.documentToRender * view.viewProjection, view, a, b, distance, t)) {
+                if (divisions > 1) {
+                    const auto n = static_cast<f32>(divisions);
+                    t = std::clamp(std::round(t * n), 1.0f, n - 1) / n;
+                }
+                return {edge, false, t == 0.5f, t};
+            }
             break;
         }
-        if (!nearVertex)
-            return {edge};
     }
     return nearVertex ? CutPick{vertex, true} : CutPick{};
 }
@@ -532,6 +578,8 @@ std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> tar
         region.mesh = t.mesh;
         if (level == MeshLevel::Vertex) {
             for (u32 p = 0; p < points.pointCount; ++p) {
+                if (!c.visiblePoints.empty() && !c.visiblePoints[p])
+                    continue;
                 const std::span<const u32> members = points.membersOf(p);
                 bool inside = false;
                 for (const u32 v : members) {

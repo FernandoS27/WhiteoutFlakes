@@ -944,6 +944,22 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             const f32 wide = ImGui::GetContentRegionAvail().x;
             const f32 half = (wide - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
             bool second = false;
+            if (level != edit::MeshLevel::Border && level != edit::MeshLevel::Mesh) {
+                if (ImGui::Button(T("edit.mesh.path"), ImVec2(half, 0)))
+                    elements_.Path(false);
+                if (level == edit::MeshLevel::Edge) {
+                    ImGui::SameLine();
+                    if (ImGui::Button(T("edit.mesh.partial"), ImVec2(half, 0)))
+                        elements_.Path(true);
+                }
+                if (level == edit::MeshLevel::Vertex) {
+                    if (ImGui::Button(T("edit.mesh.first"), ImVec2(half, 0)))
+                        elements_.CollapsePair(false);
+                    ImGui::SameLine();
+                    if (ImGui::Button(T("edit.mesh.last"), ImVec2(half, 0)))
+                        elements_.CollapsePair(true);
+                }
+            }
             for (const edit::ToolId tool : edit::ToolsOffered(level)) {
                 if (second)
                     ImGui::SameLine();

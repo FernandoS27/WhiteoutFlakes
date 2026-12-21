@@ -293,6 +293,8 @@ std::vector<Vector3f> SelectedPointPositions(const ElementScope& scope, MeshLeve
 /// @p mesh's view (the click mode's two picks); at the Border level, border
 /// edges. `DifferentMeshes` is the click mode's to refuse.
 ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, u32 source, u32 target);
+wem::geom::ModelPlan PlanPointWeld(wem::Mesh& mesh, const wem::skinning::PointTable& points,
+                                   u32 from, u32 onto);
 
 // ---- Collapse, Remove, Delete, Cap, Flip, Hard and Soft (§3.7, §3.10) ------------
 
@@ -533,6 +535,12 @@ CreateMeshOutcome RunCreateMesh(const ElementScope& scope, const MeshArrays& arr
 /// the vertex the segment ended on, as the mesh is now numbered: the next
 /// segment's start.
 ToolRefusal BeginCut(const ElementScope& scope, u32 mesh);
+struct CutStep {
+    wem::geom::CutPoint from, to;
+    Vector3f start, plane;
+};
+/// Restore the prefix of a live chain from its prepared starting mesh.
+ToolRefusal ReplayCut(EditSession& session, u32 mesh, std::span<const CutStep> steps);
 ToolRefusal RunCutSegment(const ElementScope& scope, u32 mesh, const wem::geom::CutPoint& from,
                           const wem::geom::CutPoint& to, const Vector3f& plane, u32* end = nullptr);
 

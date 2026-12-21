@@ -1169,6 +1169,25 @@ ToolRefusal RunWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
     return tally.With(Press(session, std::move(gesture)));
 }
 
+wem::geom::ModelPlan PlanPointWeld(wem::Mesh& mesh, const wem::skinning::PointTable& points,
+                                   u32 from, u32 onto) {
+    auto plan = geom::PlanTargetWeld(mesh, points, geom::VertexId(from), geom::VertexId(onto));
+    if (!plan.refused() || from == onto)
+        return plan;
+    // As for centre collapse, split opposite corners before merging, atomically.
+    auto trial = mesh;
+    geom::ElementSet pair;
+    pair.vertices = {from, onto};
+    const auto split = geom::PlanConnectVertices(trial, points, pair);
+    if (split.refused() || !split.changed)
+        return plan;
+    auto merged = geom::PlanTargetWeld(trial, skinning::BuildPointTable(trial),
+                                       geom::VertexId(from), geom::VertexId(onto));
+    if (!merged.refused() && merged.changed)
+        mesh = std::move(trial);
+    return merged;
+}
+
 ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, u32 source, u32 target) {
     EditSession& session = scope.session;
     session.Settle();
@@ -1193,7 +1212,7 @@ ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, 
     const skinning::PointTable points = skinning::BuildPointTable(document);
     wem::geom::ModelPlan plan =
         level == MeshLevel::Vertex
-            ? geom::PlanTargetWeld(document, points, geom::VertexId(from), geom::VertexId(onto))
+            ? PlanPointWeld(document, points, from, onto)
             : geom::PlanTargetWeldEdges(document, points, geom::EdgeId(from), geom::EdgeId(onto));
     if (plan.refused()) {
         Restore(session, gesture.captured);
@@ -2121,6 +2140,30 @@ ToolRefusal BeginCut(const ElementScope& scope, u32 mesh) {
     else
         gesture.places.emplace_back();
     session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return {};
+}
+
+ToolRefusal ReplayCut(EditSession& session, u32 mesh, std::span<const CutStep> steps) {
+    const auto* live = session.Live();
+    if (!live || live->tool != LiveTool::Cut || live->captured.empty() ||
+        live->captured.front().mesh != mesh)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    // Rebuild on a copy and publish only once. Each finish renumbers the next step's input.
+    const auto& capture = live->captured.front();
+    const auto& base = capture.prepared ? capture.prepared : capture.before;
+    if (!base)
+        return {.viewer = ViewerRefusal::MeshChanged};
+    auto trial = *base;
+    trial.ensureConnectivity();
+    for (const auto& step : steps) {
+        auto plan =
+            geom::PlanCut(trial, skinning::BuildPointTable(trial), step.from, step.to, step.plane);
+        if (plan.refused())
+            return {.model = plan.refusal};
+        geom::FinishTool(trial, plan, session.ElementToolState().creaseAngle * kDegrees);
+    }
+    ModelOf(session).meshes[mesh] = std::move(trial);
+    session.NoteLiveReshape(mesh);
     return {};
 }
 

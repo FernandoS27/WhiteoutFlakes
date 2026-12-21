@@ -746,6 +746,14 @@ TEST_CASE("Collapse merges opposite corners of an interior quad", "[elements][ed
     CHECK(bench.Mesh(plane).faceCount() == before.faceCount() - 1);
     REQUIRE(bench.session.Undo());
     CHECK(Same(bench.Mesh(plane), before));
+    bench.Refresh();
+    REQUIRE_FALSE(edit::RunTargetWeld(bench.Scope(), MeshLevel::Vertex, plane,
+                                      bench.PointAt(plane, 0, 0), bench.PointAt(plane, 1, 1))
+                      .Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(plane, 0, 0) == wem::kInvalidIndex);
+    CHECK(bench.PointAt(plane, 1, 1) != wem::kInvalidIndex);
+    CHECK(bench.Mesh(plane).vertexCount() == before.vertexCount() - 1);
 }
 
 TEST_CASE("Collapse closes a V between disconnected vertices", "[elements][edits]") {
@@ -1964,9 +1972,11 @@ TEST_CASE("A cut carries on from where its last segment ended", "[elements][edit
         return bench.Mesh(plane).attributes.get<const Vector3f>(geom::names::kPosition, wem::geom::Domain::Vertex)[v];
     };
     u32 end = wem::kInvalidIndex;
-    REQUIRE_FALSE(edit::RunCutSegment(bench.Scope(), plane, onEdge({-2, -2, 0}, {-2, 0, 0}),
-                                      onEdge({0, -2, 0}, {0, 0, 0}), normal, &end)
-                      .Refused());
+
+    const edit::CutStep first{
+        onEdge({-2, -2, 0}, {-2, 0, 0}), onEdge({0, -2, 0}, {0, 0, 0}), {-2, -1, 0}, normal};
+    REQUIRE_FALSE(
+        edit::RunCutSegment(bench.Scope(), plane, first.from, first.to, normal, &end).Refused());
     bench.Refresh();
     REQUIRE(end != wem::kInvalidIndex);
     CHECK(positionOf(end) == Vector3f{0, -1, 0});
@@ -1976,6 +1986,17 @@ TEST_CASE("A cut carries on from where its last segment ended", "[elements][edit
         edit::RunCutSegment(bench.Scope(), plane, from, onEdge({2, -2, 0}, {2, 0, 0}), normal, &end).Refused());
     bench.Refresh();
     CHECK(positionOf(end) == Vector3f{2, -1, 0});
+    REQUIRE_FALSE(edit::ReplayCut(bench.session, plane, {&first, 1}).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(plane).faceCount() == faces + 1);
+    CHECK(positionOf(from.vertex) == Vector3f{0, -1, 0});
+    REQUIRE_FALSE(edit::ReplayCut(bench.session, plane, {}).Refused());
+    CHECK(bench.Mesh(plane).faceCount() == faces);
+    REQUIRE_FALSE(edit::ReplayCut(bench.session, plane, {&first, 1}).Refused());
+    bench.Refresh();
+    REQUIRE_FALSE(
+        edit::RunCutSegment(bench.Scope(), plane, from, onEdge({2, -2, 0}, {2, 0, 0}), normal, &end)
+            .Refused());
     REQUIRE(bench.session.ApplyLive());
     CHECK(bench.Mesh(plane).faceCount() == faces + 2); // both lower cells cut in two
 }

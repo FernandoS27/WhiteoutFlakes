@@ -346,6 +346,29 @@ void ElementOverlay::Build() {
     offeredBefore_ = offered_;
     UpdateViews(*session, offered_);
     UpdateDrawn(*session);
+    if (!masks_.empty()) {
+        if (maskOwner_ != session->Serial() || maskActor_ != actor->handle)
+            ShowComponents();
+        for (u32 m = 0; m < masks_.size(); ++m) {
+            auto& mask = masks_[m];
+            if (mask.faces.empty())
+                continue;
+            const auto* view = Views(*session).Of(m);
+            if (!view || view->key.topology != mask.key.topology ||
+                view->key.meshNumbering != mask.key.meshNumbering ||
+                view->cast.positions.size() != mask.cast.positions.size()) {
+                ShowComponents();
+                break;
+            }
+            if (view->key.positions != mask.key.positions || view->posedAt != mask.pose ||
+                session->HasLive()) {
+                edit::RefitElementCast(mask.cast, view->cast.positions);
+                mask.key = view->key;
+                mask.pose = view->posedAt;
+            }
+        }
+    }
+    FilterHidden(*session);
     // A selection key that applied a preview runs once the views are of what
     // the preview left (SEL-2).
     if (afterSettle_ && !preparing_ && !session->HasLive()) {
@@ -636,6 +659,7 @@ void ElementOverlay::Build() {
     if (!blocked && ImGui::IsMousePosValid())
         DrawStepHint(dl);
     Interact(*session, blocked || (taken && !select_.Pressing()));
+    FilterHidden(*session);
     wantsMouse_ = wantsMouse_ || taken;
     // EVERY live write, not only a move's: an amount is a live write too, and
     // gating this on the gizmo's drag is what kept an open Extrude off the
@@ -1014,7 +1038,9 @@ std::vector<edit::PickTarget> ElementOverlay::Targets(edit::EditSession& session
     for (u32 m = 0; m < views->views.size() && m < offered_.size(); ++m) {
         const edit::PreparedMesh* view = views->views[m].get();
         if (view && offered_[m])
-            targets.push_back({m, &view->points, &view->cast});
+            targets.push_back(
+                {m, &view->points,
+                 m < masks_.size() && !masks_[m].faces.empty() ? &masks_[m].cast : &view->cast});
     }
     return targets;
 }
@@ -1144,7 +1170,106 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
             hovered_.Hit() ? elementsOf(hovered_, false) : std::vector<u32>{}, true);
 }
 
+// Selection commands (All, Grow, double-click, etc.) walk the full topology.
+// Remove invisible results before a subsequent transform can take them along.
+void ElementOverlay::FilterHidden(edit::EditSession& session) {
+    if (masks_.empty() || session.HasLive() || filteredSerial_ == session.SelectionSerial())
+        return;
+    for (u32 m = 0; m < masks_.size(); ++m) {
+        const auto& mask = masks_[m];
+        const auto* picks = session.ElementPicks().Find(m);
+        const auto* view = Views(session).Of(m);
+        if (!picks || !view || mask.faces.empty() ||
+            mask.key.topology != session.TopologyNumbering(m))
+            continue;
+        for (const auto level : {edit::MeshLevel::Vertex, edit::MeshLevel::Edge,
+                                 edit::MeshLevel::Border, edit::MeshLevel::Polygon}) {
+            auto ids = picks->At(level).Items();
+            const auto hidden = [&](u32 id) {
+                if (level == edit::MeshLevel::Polygon)
+                    return id >= mask.faces.size() || mask.faces[id] != 0;
+                if (level == edit::MeshLevel::Vertex)
+                    return id >= mask.cast.positions.size() ||
+                           !mask.cast.visiblePoints[view->points.pointOfVertex(id)];
+                return id >= mask.cast.edgeBorder.size() ||
+                       mask.cast.edgeVertex[2 * id] == wem::kInvalidIndex;
+            };
+            if (std::erase_if(ids, hidden))
+                session.ElementPicksToChange().Of(m).At(level).SetAll(ids);
+        }
+    }
+    filteredSerial_ = session.SelectionSerial();
+}
+
+bool ElementOverlay::ShowComponents() {
+    if (masks_.empty())
+        return false;
+    for (const i32 g : maskedGeosets_)
+        ctx_.app.Service().SetHiddenTriangles(maskActor_, g, {});
+    maskedGeosets_.clear();
+    masks_.clear();
+    castKey_ = 0;
+    return true;
+}
+
+bool ElementOverlay::HideComponents(bool isolate) {
+    auto* s = ctx_.app.Edit().Session();
+    if (!s || s->Level() == edit::MeshLevel::Mesh || s->ElementPicks().EmptyAt(s->Level()))
+        return false;
+    if (s->HasLive() || preparing_ || !publishedActor_)
+        return true;
+    const auto& views = Views(*s);
+    const auto& model = s->Document().models[s->ModelIndex()];
+    maskOwner_ = s->Serial();
+    maskActor_ = publishedActor_;
+    masks_.resize(views.views.size());
+    for (u32 m = 0; m < masks_.size() && m < offered_.size(); ++m) {
+        const auto* view = views.Of(m);
+        if (!view || !offered_[m] || m >= views.drawn.size() || views.drawn[m].empty())
+            continue;
+        edit::ElementSelection selected;
+        if (const auto* picks = s->ElementPicks().Find(m))
+            selected.At(s->Level()) = picks->At(s->Level());
+        edit::ConvertElementSelection(selected, s->Level(), edit::MeshLevel::Polygon, false,
+                                      view->View(model, m), view->points);
+        if (!isolate && selected.polygons.Empty())
+            continue;
+        auto& mask = masks_[m];
+        mask.key = view->key;
+        mask.pose = view->posedAt;
+        mask.faces.resize(view->cast.faceEdgeFirst.empty() ? 0
+                                                           : view->cast.faceEdgeFirst.size() - 1);
+        for (u32 f = 0; f < mask.faces.size(); ++f)
+            if (selected.polygons.Contains(f) != isolate)
+                mask.faces[f] = 1;
+        mask.cast = edit::VisibleCast(view->cast, view->points, mask.faces);
+        for (const auto& map : views.drawn[m]) {
+            std::vector<u32> hidden;
+            for (u32 t = 0; t < map.faceOf.size(); ++t)
+                if (map.faceOf[t] < mask.faces.size() && mask.faces[map.faceOf[t]])
+                    hidden.push_back(t);
+            if (hidden.empty())
+                continue;
+            const i32 g = static_cast<i32>(map.geoset);
+            if (!ctx_.app.Service().SetHiddenTriangles(maskActor_, g, hidden)) {
+                ShowComponents();
+                refusal_ = "edit.mesh.refused.mesh_changed";
+                return true;
+            }
+            if (std::find(maskedGeosets_.begin(), maskedGeosets_.end(), g) == maskedGeosets_.end())
+                maskedGeosets_.push_back(g);
+        }
+    }
+    if (!isolate)
+        s->ElementPicksToChange().ClearAt(s->Level());
+    filteredSerial_ = ~0u;
+    FilterHidden(*s);
+    castKey_ = 0;
+    return true;
+}
+
 void ElementOverlay::Unpublish() {
+    ShowComponents();
     if (publishedActor_ == 0)
         return;
     renderer::RenderService& service = ctx_.app.Service();
@@ -1325,6 +1450,53 @@ void ElementOverlay::Run(edit::ElementCommand command) {
                                 session->ElementToolState().linkStops,
                                 session->ElementToolState().creaseAngle * 0.0174532925f);
     }
+}
+
+void ElementOverlay::Path(bool partialLoop) {
+    auto* session = ctx_.app.Edit().Session();
+    if (!session || session->HasLive())
+        return;
+    const auto level = session->Level();
+    const auto selected = edit::SelectedMeshes(Scope(*session), level);
+    refusal_ = "edit.mesh.path.invalid";
+    if (selected.size() != 1)
+        return;
+    const u32 m = selected.front();
+    const auto* view = Views(*session).Of(m);
+    if (view && edit::SelectPath(session->ElementPicksToChange().Of(m), level,
+                                 view->View(session->Document().models[session->ModelIndex()], m),
+                                 view->points, partialLoop))
+        refusal_ = nullptr;
+}
+
+void ElementOverlay::CollapsePair(bool last) {
+    auto* session = ctx_.app.Edit().Session();
+    if (!session || session->HasLive())
+        return;
+    const auto selected = edit::SelectedMeshes(Scope(*session), edit::MeshLevel::Vertex);
+    refusal_ = "edit.mesh.pair.invalid";
+    if (selected.size() != 1)
+        return;
+    const u32 m = selected.front();
+    const auto* view = Views(*session).Of(m);
+    const auto& picks = session->ElementPicks();
+    const auto& vertices = picks.Find(m)->vertices;
+    if (!view || picks.primaryMesh != m || !vertices.Contains(picks.primaryElement))
+        return;
+    const auto& points = view->points;
+    const u32 active = points.pointOfVertex(picks.primaryElement);
+    u32 other = ~0u;
+    for (u32 v : vertices.Items()) {
+        const u32 point = points.pointOfVertex(v);
+        if (point != active) {
+            if (other != ~0u && point != other)
+                return;
+            other = point;
+        }
+    }
+    if (other != ~0u)
+        Show(edit::RunTargetWeld(Scope(*session), edit::MeshLevel::Vertex, m, last ? other : active,
+                                 last ? active : other));
 }
 
 void ElementOverlay::Convert(edit::MeshLevel to, bool enclosed) {
@@ -1934,18 +2106,100 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
 void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
     const edit::MeshLevel level = session.Level();
     const ImVec2 at = ImGui::GetIO().MousePos;
-    if (RightClicked(blocked)) {
-        clickMode_ = ClickMode::None;
+    const bool weld = clickMode_ == ClickMode::TargetWeld;
+    const bool right = RightClicked(blocked);
+    if (weld && clickElement_ != ~0u) {
+        const auto* source = Views(session).Of(clickMesh_);
+        if (!source || (level == edit::MeshLevel::Vertex ? clickElement_ >= source->points.pointCount
+                                                          : clickElement_ >= source->cast.edgeBorder.size()) ||
+            (!blocked && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
+            clickElement_ = ~0u;
+            weldPressed_ = false;
+            refusal_ = nullptr;
+            return;
+        }
+    }
+    if (right || ((weld || clickMode_ == ClickMode::Turn) && !blocked &&
+                  hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
+        if (!weld || clickElement_ == ~0u || !right)
+            clickMode_ = ClickMode::None;
         clickElement_ = ~0u;
+        weldPressed_ = paintingTurns_ = false;
+        refusal_ = nullptr;
         return;
     }
+    const auto projectPoint = [&](Vector3f p, ImVec2& px) {
+        const model::Actor* actor = ctx_.app.Playback().FocusActor();
+        if (!actor)
+            return false;
+        const auto matrix = edit::DocumentToRender(actor->worldTransform, actor->worldScale,
+                                                   session.Document().space);
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(p, matrix), &px);
+    };
+    const auto& model = session.Document().models[session.ModelIndex()];
+    const auto previewChanged = [&] {
+        const std::array<u32, 5> key{session.Generation(), hovered_.mesh, hovered_.element,
+                                     clickMesh_, clickElement_};
+        if (key == previewKey_)
+            return false;
+        previewKey_ = key;
+        previewResult_ = {};
+        return true;
+    };
     if (clickMode_ == ClickMode::Turn) {
         // One click on a diagonal turns it (§3.4).
         const std::vector<edit::PickTarget> targets = Targets(session);
         hovered_ = blocked ? edit::ElementPick{} : edit::PickDiagonal(targets, PickViewAt(at));
-        if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
-            refusal_ = nullptr;
-            Show(edit::RunTurn(Scope(session), hovered_.mesh, hovered_.element));
+        if (blocked || !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            paintingTurns_ = false;
+        if (!blocked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            turnedFaces_.clear();
+            paintingTurns_ = true;
+        }
+        refusal_ = nullptr;
+        if (!hovered_.Hit())
+            return;
+        // A normal click can use the face fallback. A stroke must cross the diagonal itself.
+        if (paintingTurns_ && !ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            hovered_.pixels > edit::kPickEdgePixels * ImGuiDpiScale())
+            return;
+        const auto* view = Views(session).Of(hovered_.mesh);
+        const auto& cast = view->cast;
+        const u32 d = hovered_.element, face = cast.diagonalFace[d];
+        const auto id = std::make_pair(hovered_.mesh, face);
+        if (paintingTurns_ &&
+            std::find(turnedFaces_.begin(), turnedFaces_.end(), id) != turnedFaces_.end())
+            return;
+        if (previewChanged()) {
+            namespace geom = wem::geom;
+            const u32 a = cast.diagonalVertex[2 * d], b = cast.diagonalVertex[2 * d + 1];
+            auto trial = view->View(model, hovered_.mesh);
+            previewResult_.model =
+                geom::PlanTurn(trial, geom::FaceId(face), geom::VertexId(a), geom::VertexId(b))
+                    .refusal;
+            // Opposite corners of the two triangles sharing this diagonal.
+            turnEnds_[0] = turnEnds_[1] = ~0u;
+            for (usize t = 0; t < cast.triangleFace.size(); ++t) {
+                if (cast.triangleFace[t] != face)
+                    continue;
+                const auto* v = &cast.triangleVertex[3 * t];
+                for (int j = 0; j < 3; ++j)
+                    if ((v[j] == a && v[(j + 1) % 3] == b) || (v[j] == b && v[(j + 1) % 3] == a))
+                        turnEnds_[v[j] == a ? 0 : 1] = v[(j + 2) % 3];
+            }
+        }
+        refusal_ = edit::RefusalKey(previewResult_);
+        ImVec2 x, y;
+        if (turnEnds_[0] < cast.positions.size() && turnEnds_[1] < cast.positions.size() &&
+            projectPoint(cast.positions[turnEnds_[0]], x) &&
+            projectPoint(cast.positions[turnEnds_[1]], y))
+            dl->AddLine(x, y,
+                        refusal_ ? ui::kPointerRefused : Marquee(),
+                        2 * ImGuiDpiScale());
+        if (paintingTurns_ && !refusal_) {
+            turnedFaces_.push_back(id);
+            Show(edit::RunTurn(Scope(session), hovered_.mesh, d));
+            previewKey_ = {};
         }
         return;
     }
@@ -2061,18 +2315,43 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
         return;
     }
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    // Esc, or a right click, ends it (§5.4).
-    if (RightClicked(blocked)) {
-        clickMode_ = ClickMode::None;
-        clickElement_ = ~0u;
-        return;
-    }
     const std::vector<edit::PickTarget> targets = Targets(session);
     const edit::PickView pick = PickViewAt(mouse);
     hovered_ = blocked ? edit::ElementPick{}
                        : level == edit::MeshLevel::Vertex ? edit::PickVertex(targets, pick)
                                                           : edit::PickEdge(targets, pick, true);
-    // The rubber band from the first click to the pointer.
+    // A drag released over empty face space should not weld to a distant fallback corner.
+    if (weldPressed_ && hovered_.pixels > edit::kSnapPixels * ImGuiDpiScale())
+        hovered_ = {};
+    ImVec2 destination = mouse;
+    refusal_ = nullptr;
+    if (clickElement_ != ~0u && hovered_.Hit()) {
+        if (hovered_.mesh != clickMesh_)
+            refusal_ = edit::RefusalKey(wem::geom::ModelRefusal::DifferentMeshes);
+        else if (hovered_.element != clickElement_) {
+            const auto* view = Views(session).Of(clickMesh_);
+            const auto& cast = view->cast;
+            const bool vertex = level == edit::MeshLevel::Vertex;
+            const u32 target = hovered_.element;
+            const u32 a =
+                vertex ? view->points.membersOf(target).front() : cast.edgeVertex[2 * target];
+            const u32 b = vertex ? a : cast.edgeVertex[2 * target + 1];
+            projectPoint((cast.positions[a] + cast.positions[b]) * 0.5f, destination);
+            if (previewChanged()) {
+                namespace geom = wem::geom;
+                auto trial = view->View(model, clickMesh_);
+                previewResult_.model =
+                    vertex ? edit::PlanPointWeld(trial, view->points,
+                                                 view->points.membersOf(clickElement_).front(), a)
+                                 .refusal
+                           : geom::PlanTargetWeldEdges(trial, view->points,
+                                                       geom::EdgeId(clickElement_),
+                                                       geom::EdgeId(target))
+                                 .refusal;
+            }
+            refusal_ = edit::RefusalKey(previewResult_);
+        }
+    }
     if (clickElement_ != ~0u) {
         const edit::PreparedMesh* view = Views(session).Of(clickMesh_);
         const model::Actor* actor = ctx_.app.Playback().FocusActor();
@@ -2088,12 +2367,22 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
             const Matrix44f toRender =
                 edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
             if (tools::WorldToScreen(camera_, ::whiteout::transform_point(at, toRender), &px))
-                dl->AddLine(px, mouse, Marquee(), 1.6f * ImGuiDpiScale());
+                dl->AddLine(px, destination,
+                            refusal_ ? ui::kPointerRefused
+                                     : Marquee(),
+                            1.6f * ImGuiDpiScale());
+            if (hovered_.Hit())
+                dl->AddCircle(destination, 6 * ImGuiDpiScale(), ImGui::GetColorU32(ImGuiCol_Text));
         }
     }
-    if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !hovered_.Hit())
+    const bool released = weldPressed_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        weldPressed_ = false;
+    if (blocked || (!released && !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) || !hovered_.Hit())
         return;
     if (clickElement_ == ~0u) {
+        weldPressed_ = true;
+        previewKey_ = {};
         clickMesh_ = hovered_.mesh;
         clickElement_ = hovered_.element;
         refusal_ = nullptr;
@@ -2101,11 +2390,10 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
     }
     // Weld is within one mesh: a crack between two is closed by merging them
     // first (§5.3).
-    if (hovered_.mesh != clickMesh_)
-        Show({.model = wem::geom::ModelRefusal::DifferentMeshes});
-    else
-        Show(edit::RunTargetWeld(Scope(session), level, clickMesh_, clickElement_, hovered_.element));
-    clickElement_ = ~0u;
+    if (!refusal_ && hovered_.element != clickElement_ &&
+        !Show(edit::RunTargetWeld(Scope(session), level, clickMesh_, clickElement_,
+                                  hovered_.element)))
+        clickElement_ = ~0u;
 }
 
 void ElementOverlay::HoldSlideRail(edit::EditSession& session, u32 mesh, u32 edge) {
@@ -2517,6 +2805,9 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     if (live && live->tool != edit::LiveTool::Move && live->tool != edit::LiveTool::Cut)
         while (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_)))
             edit::Advance(draft_);
+    if (clickMode_ == ClickMode::TargetWeld && clickElement_ == ~0u &&
+        edit::StepAt(draft_) == edit::MeshStep::Second)
+        edit::Back(draft_);
     if (clickElement_ != ~0u &&
         (clickMode_ == ClickMode::TargetWeld || clickMode_ == ClickMode::EditTriangulation) &&
         edit::StepAt(draft_) == edit::MeshStep::Target)
@@ -2553,6 +2844,12 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     }
     if (draft_.tool == edit::ToolId::None || edit::Done(draft_))
         return;
+    if (refusal_ &&
+        (clickMode_ == ClickMode::Turn || clickMode_ == ClickMode::TargetWeld || CutArmed())) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_),
+                            ui::kPointerRefused);
+        return;
+    }
     // On the FOREGROUND list, above the caddy. The caddy opens beside the
     // selection and the pointer is usually right there, so on the overlay's own
     // list the one line telling you what to click was drawn underneath the box
@@ -2785,6 +3082,11 @@ void ElementOverlay::PutDownTool() {
     clickElement_ = ~0u;
     cutting_ = false;
     cutHasSegments_ = false;
+    cutSteps_.clear();
+
+    cutGeneration_ = ~0u;
+    paintingTurns_ = weldPressed_ = false;
+    previewKey_ = {};
     cutFrom_ = {};
     cutMesh_ = wem::kInvalidIndex;
 }
@@ -4455,6 +4757,26 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
     }
     if (blocked)
         return;
+    if (cutting_ && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
+        if (cutSteps_.empty()) {
+            CancelGesture();
+            clickMode_ = ClickMode::Cut;
+            SyncDraft(session);
+            return;
+        }
+        if (Show(edit::ReplayCut(
+                session, cutMesh_,
+                std::span<const edit::CutStep>(cutSteps_).first(cutSteps_.size() - 1))))
+            return;
+        cutFrom_ = cutSteps_.back().from;
+        cutFromAt_ = cutSteps_.back().start;
+        cutSteps_.pop_back();
+        cutHasSegments_ = !cutSteps_.empty();
+        refusal_ = nullptr;
+        UpdateViews(session, offered_);
+        return;
+    }
     if (hotkeys::Pressed(hotkeys::Hotkey::Apply)) {
         ApplyGesture();
         return;
@@ -4491,14 +4813,16 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
 
     const auto targets = Targets(session);
     const edit::PickView pick = PickViewAt(at);
-    const auto cutPick = edit::PickCutTarget(targets, pick, dpi);
+    const auto& io = ImGui::GetIO();
+    const auto cutPick =
+        edit::PickCutTarget(targets, pick, dpi, io.KeyShift ? (io.KeyCtrl ? 4u : 10u) : 0u);
     const auto& hit = cutPick.hit;
     const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (!hit.Hit() || (cutting_ && hit.mesh != cutMesh_)) {
         if (anchor)
             dl->AddLine(fromPx, at, ImGui::GetColorU32(ImGuiCol_TextDisabled), dpi);
-        if (clicked && hit.Hit())
-            Show({.model = wem::geom::ModelRefusal::DifferentMeshes});
+        refusal_ = hit.Hit() ? edit::RefusalKey(wem::geom::ModelRefusal::DifferentMeshes) : nullptr;
+        cutGeneration_ = ~0u;
         return;
     }
     const edit::PreparedMesh* view = Views(session).Of(hit.mesh);
@@ -4515,7 +4839,7 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
             pointAt = view->cast.positions[point.vertex];
     } else {
         point.edge = hit.element;
-        point.t = cutPick.midpoint ? 0.5f : EdgeParameterAt(session, hit, at);
+        point.t = cutPick.t;
         if (static_cast<usize>(hit.element) * 2 + 1 < view->cast.edgeVertex.size()) {
             const Vector3f a = view->cast.positions[view->cast.edgeVertex[hit.element * 2]];
             const Vector3f b = view->cast.positions[view->cast.edgeVertex[hit.element * 2 + 1]];
@@ -4525,9 +4849,35 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
     ImVec2 snap;
     if (!project(pointAt, snap))
         return;
+    Vector3f ray = camera_.forward;
+    if (anchor)
+        tools::ScreenToRay(camera_, fromPx, nullptr, &ray);
+    const Vector3f plane = cross(::whiteout::transform_normal(ray, Matrix44f::inverse(toRender)),
+                                 pointAt - cutFromAt_);
     if (anchor) {
+        // Wait for the pointer to settle before planning a trial cut on a copy.
+        if (cutGeneration_ != session.Generation() || cutCandidate_.vertex != point.vertex ||
+            cutCandidate_.edge != point.edge || cutCandidate_.t != point.t ||
+            !(cutPlane_ == plane)) {
+            cutCandidate_ = point;
+            cutGeneration_ = session.Generation();
+            cutPlane_ = plane;
+            cutCheckAt_ = ImGui::GetTime() + 0.12;
+            refusal_ = nullptr;
+        } else if (!clicked && cutCheckAt_ > 0 && ImGui::GetTime() >= cutCheckAt_) {
+            auto trial = session.Document().models[session.ModelIndex()].meshes[hit.mesh];
+            refusal_ = edit::RefusalKey(
+                wem::geom::PlanCut(trial, view->points, cutFrom_, point, plane).refusal);
+            cutCheckAt_ = 0;
+        }
         dl->AddLine(fromPx, snap, rim, 4 * dpi);
-        dl->AddLine(fromPx, snap, ink, 2 * dpi);
+        dl->AddLine(fromPx, snap,
+                    refusal_ ? ui::kPointerRefused : ink, 2 * dpi);
+    }
+    if (!cutPick.vertex) {
+        char percent[16];
+        std::snprintf(percent, sizeof(percent), "%.1f%%", point.t * 100);
+        ui::DrawPointerReadout(ImGui::GetForegroundDrawList(), percent);
     }
     // A round vertex and a square edge split stay distinct at every selection level.
     const int sides = cutPick.vertex ? 16 : 4;
@@ -4549,19 +4899,16 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         cutting_ = true;
         edit::Advance(draft_);
         cutMesh_ = hit.mesh;
+
         cutFrom_ = point;
         cutFromAt_ = pointAt;
         return;
     }
-    // The view ray and the snapped segment define the cutting plane.
-    Vector3f ray = camera_.forward;
-    if (anchor)
-        tools::ScreenToRay(camera_, fromPx, nullptr, &ray);
-    const Vector3f plane = cross(::whiteout::transform_normal(ray, Matrix44f::inverse(toRender)), pointAt - cutFromAt_);
     u32 end = wem::kInvalidIndex;
     const edit::ToolRefusal cut = edit::RunCutSegment(Scope(session), cutMesh_, cutFrom_, point, plane, &end);
     Show(cut);
     if (!cut.Refused()) {
+        cutSteps_.push_back({cutFrom_, point, cutFromAt_, plane});
         // The next segment starts where this one ended, which the cut
         // renumbered: an edge click is now a vertex of its own.
         cutFrom_ = {};

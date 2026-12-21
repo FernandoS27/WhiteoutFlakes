@@ -121,6 +121,11 @@ enum class PrimitiveTo : u8 {
     Shell,   ///< Into the selected mesh, as a shell of its own.
 };
 
+/// Replace two endpoints by a shortest path, optionally restricted to their edge loop.
+bool SelectPath(ElementSelection& selection, MeshLevel level,
+                const ::whiteout::models::wem::Mesh& view,
+                const ::whiteout::models::wem::skinning::PointTable& points, bool partialLoop);
+
 /// The element levels' options (§4.3, §4.4, §5.3), per document: what a drag
 /// draws, Select Through, where Linked stops, and the tools' settings.
 struct ElementTools {

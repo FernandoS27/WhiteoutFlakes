@@ -135,6 +135,83 @@ std::vector<u32> BorderLoopsOf(const wem::Mesh& view, const skinning::PointTable
 
 } // namespace
 
+bool SelectPath(ElementSelection& selection, MeshLevel level, const wem::Mesh& view,
+                const skinning::PointTable& points, bool partialLoop) {
+    if (!view.hasConnectivity() || level == MeshLevel::Mesh || level == MeshLevel::Border ||
+        (partialLoop && level != MeshLevel::Edge))
+        return false;
+    const auto& topology = view.topology();
+    auto ends = selection.At(level).Items();
+    if (level == MeshLevel::Vertex) {
+        for (u32& v : ends) {
+            if (v >= topology.vertexCount())
+                return false;
+            v = points.pointOfVertex(v);
+        }
+        std::sort(ends.begin(), ends.end());
+        ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
+    }
+    const u32 count = level == MeshLevel::Vertex ? points.pointCount
+                      : level == MeshLevel::Edge ? topology.edgeCount()
+                                                 : topology.faceCount();
+    if (ends.size() != 2 || ends.back() >= count)
+        return false;
+
+    // Bipartite edge/point graph avoids building a clique at every high-valence point.
+    std::vector<std::vector<u32>> graph(count + (level == MeshLevel::Edge ? points.pointCount : 0));
+    const auto link = [&](u32 a, u32 b) {
+        graph[a].push_back(b);
+        graph[b].push_back(a);
+    };
+    std::vector<u8> allowed;
+    if (partialLoop) {
+        allowed.resize(count);
+        for (u32 e : ElementsOfDoubleClick(level, ends.front(), view, points))
+            allowed[e] = 1;
+    }
+    for (u32 e = 0; e < topology.edgeCount(); ++e) {
+        const geom::EdgeId edge(e);
+        if (topology.isDeleted(edge) || (partialLoop && !allowed[e]))
+            continue;
+        const auto h = geom::Topology::halfedge(edge, 0);
+        if (level == MeshLevel::Polygon) {
+            if (!topology.isBoundary(edge))
+                link(topology.face(h).value(), topology.face(geom::Topology::opposite(h)).value());
+            continue;
+        }
+        const u32 a = points.pointOfVertex(topology.from(h).value());
+        const u32 b = points.pointOfVertex(topology.to(h).value());
+        if (level == MeshLevel::Vertex)
+            link(a, b);
+        else {
+            link(e, count + a);
+            link(e, count + b);
+        }
+    }
+    std::vector<u32> previous(graph.size(), wem::kInvalidIndex), queue{ends.front()};
+    previous[ends.front()] = ends.front();
+    for (usize i = 0; i < queue.size() && previous[ends.back()] == wem::kInvalidIndex; ++i)
+        for (u32 next : graph[queue[i]])
+            if (previous[next] == wem::kInvalidIndex) {
+                previous[next] = queue[i];
+                queue.push_back(next);
+            }
+    if (previous[ends.back()] == wem::kInvalidIndex)
+        return false;
+    std::vector<u32> path;
+    for (u32 at = ends.back();; at = previous[at]) {
+        if (level == MeshLevel::Vertex) {
+            const auto members = points.membersOf(at);
+            path.insert(path.end(), members.begin(), members.end());
+        } else if (at < count)
+            path.push_back(at);
+        if (at == ends.front())
+            break;
+    }
+    selection.At(level).SetAll(path);
+    return true;
+}
+
 bool RunElementCommand(ElementSelection& selection, MeshLevel level, ElementCommand command,
                        const wem::Mesh& view, const skinning::PointTable& points, LinkStops stops,
                        f32 angle) {

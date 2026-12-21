@@ -174,15 +174,18 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
     // The view keys edit the view's hidden set and the camera, not the model.
     if (meshes) {
         if (Pressed(Hotkey::Hide)) {
-            meshOverlay_.HideSelected();
+            if (!elementOverlay_.HideComponents(false))
+                meshOverlay_.HideSelected();
             return true;
         }
         if (Pressed(Hotkey::Isolate)) {
-            meshOverlay_.IsolateSelected();
+            if (!elementOverlay_.HideComponents(true))
+                meshOverlay_.IsolateSelected();
             return true;
         }
         if (Pressed(Hotkey::ShowAll)) {
-            meshOverlay_.ShowAll();
+            if (!elementOverlay_.ShowComponents())
+                meshOverlay_.ShowAll();
             return true;
         }
         if (Pressed(Hotkey::Frame)) {

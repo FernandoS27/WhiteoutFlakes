@@ -178,6 +178,52 @@ bool DissolveBetween(wem::Mesh& mesh, Vector3f a, Vector3f b) {
 
 } // namespace
 
+TEST_CASE(
+    "Partial loops and shortest paths connect endpoints without expanding disconnected selections",
+    "[elements][pick]") {
+    auto document = Import(Strip(4));
+    const auto view = edit::PrepareView(document.models[0].meshes[0], {});
+    const auto targets = TargetsOf(view);
+    edit::ElementSelection selection;
+    const auto edgeAt = [&](float x) {
+        return edit::PickEdge(targets, ViewAt(x, 0), false).element;
+    };
+    selection.edges.SetAll({edgeAt(0.5f), edgeAt(2.5f)});
+    REQUIRE(edit::SelectPath(selection, edit::MeshLevel::Edge, *view.copy, view.points, true));
+    CHECK(selection.edges.Count() == 3);
+    CHECK(selection.edges.Contains(edgeAt(1.5f)));
+    CHECK_FALSE(selection.edges.Contains(edgeAt(3.5f)));
+    selection.edges.SetAll({edgeAt(0.5f), edit::PickEdge(targets, ViewAt(2, 0.5f), false).element});
+    CHECK_FALSE(edit::SelectPath(selection, edit::MeshLevel::Edge, *view.copy, view.points, true));
+    CHECK(selection.edges.Count() == 2);
+    CHECK(edit::SelectPath(selection, edit::MeshLevel::Edge, *view.copy, view.points, false));
+    const auto vertexAt = [&](float x) {
+        return view.points.membersOf(edit::PickVertex(targets, ViewAt(x, 0)).element).front();
+    };
+    selection.vertices.SetAll({vertexAt(0), vertexAt(3)});
+    REQUIRE(edit::SelectPath(selection, edit::MeshLevel::Vertex, *view.copy, view.points, false));
+    CHECK(selection.vertices.Count() == 4);
+    selection.polygons.SetAll({0, 7});
+    REQUIRE(edit::SelectPath(selection, edit::MeshLevel::Polygon, *view.copy, view.points, false));
+    CHECK(selection.polygons.Count() >= 4);
+}
+
+TEST_CASE("Hidden polygons leave the visible side pickable and retain source ids",
+          "[elements][pick]") {
+    auto document = Import(Strip(2));
+    const auto view = edit::PrepareView(document.models[0].meshes[0], {});
+    const std::vector<u8> hidden{1, 1, 0, 0};
+    const auto filtered = edit::VisibleCast(view.cast, view.points, hidden);
+    const std::vector<edit::PickTarget> targets{{0, &view.points, &filtered}};
+    CHECK_FALSE(edit::PickPolygon(targets, ViewAt(0.4f, 0.6f)).Hit());
+    CHECK_FALSE(edit::PickVertex(targets, ViewAt(0, 0)).Hit());
+    CHECK_FALSE(edit::PickEdge(targets, ViewAt(0, 0.5f), false).Hit());
+    const auto face = edit::PickPolygon(targets, ViewAt(1.4f, 0.6f));
+    REQUIRE(face.Hit());
+    CHECK(face.element == edit::PickPolygon(TargetsOf(view), ViewAt(1.4f, 0.6f)).element);
+    CHECK(edit::PickEdge(targets, ViewAt(1, 0.5f), false).Hit());
+}
+
 TEST_CASE("An edge across a seam is one edge", "[elements][pick]") {
     wem::Document document = Import(Strip(3, /*seam=*/2));
     wem::Mesh& mesh = document.models[0].meshes[0];
@@ -243,6 +289,12 @@ TEST_CASE("A diagonal is never picked and maps to no edge", "[elements][pick]") 
     REQUIRE(free.hit.Hit());
     CHECK_FALSE(free.midpoint);
     CHECK_FALSE(free.vertex);
+    const auto tenth = edit::PickCutTarget(targets, ViewAt(0.32f, 0.01f), 1.0f, 10);
+    const auto quarter = edit::PickCutTarget(targets, ViewAt(0.32f, 0.01f), 1.0f, 4);
+    REQUIRE(tenth.hit.Hit());
+    REQUIRE(quarter.hit.Hit());
+    CHECK(std::abs(std::min(tenth.t, 1 - tenth.t) - 0.3f) < 1e-5f);
+    CHECK(std::min(quarter.t, 1 - quarter.t) == 0.25f);
     CHECK(edit::PickCutTarget(targets, ViewAt(0.01f, 0.01f), 1.0f).vertex);
     CHECK_FALSE(edit::PickCutTarget(targets, ViewAt(0.5f, 0.5f), 1.0f).hit.Hit());
     // Off the mesh and out of reach: nothing.

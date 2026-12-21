@@ -43,6 +43,7 @@ struct ElementCast {
     /// faceEdgeFirst[f + 1])`. What the pointer on a face picks from.
     std::vector<u32> faceEdgeFirst;
     std::vector<u32> faceEdges;
+    std::vector<u8> visiblePoints; ///< Empty for an unfiltered cast.
 
     bool Empty() const {
         return triangleFace.empty();
@@ -51,6 +52,8 @@ struct ElementCast {
 
 /// The cast of @p view, which must have its connectivity built.
 ElementCast BuildElementCast(const wem::Mesh& view);
+ElementCast VisibleCast(const ElementCast& source, const wem::skinning::PointTable& points,
+                        std::span<const u8> hiddenFaces);
 /// Its positions moved and nothing else: the tree is refit, not rebuilt.
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view);
 /// The same to @p positions, one a vertex: where a pose puts the view.
@@ -122,8 +125,10 @@ struct CutPick {
     ElementPick hit;
     bool vertex = false;
     bool midpoint = false;
+    f32 t = 0.5f;
 };
-CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi);
+CutPick PickCutTarget(std::span<const PickTarget> targets, const PickView& view, f32 dpi,
+                      u32 divisions = 0);
 
 /// The face of the hit triangle.
 ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& view);

@@ -867,6 +867,57 @@ bool RenderService::SetMeshElementFlags(u32 actor, i32 geosetId, core::MeshEleme
     return false;
 }
 
+bool RenderService::SetHiddenTriangles(u32 actor, i32 geosetId, std::span<const u32> hidden) {
+    auto* a = Scene().Actors().Find(actor);
+    auto* gfx = Pipeline().Gfx();
+    if (!a || a->SharesGeometry() || !gfx)
+        return false;
+    for (auto& geo : a->render.gpuGeosets) {
+        if (geo.geosetId != geosetId || !geo.overlaySource)
+            continue;
+        const auto& src = *geo.overlaySource;
+        if (src.indices.empty() || src.indices.size() != static_cast<usize>(geo.indexCount))
+            return false;
+        // Degenerate triangles retain draw ranges and the overlay's triangle numbering.
+        auto indices = src.indices;
+        for (u32 t : hidden) {
+            if (t >= indices.size() / 3)
+                return false;
+            indices[3*t+1] = indices[3*t+2] = indices[3*t];
+        }
+        const auto ib = gfx->CreateBuffer({.size = sizeof(u32) * indices.size(), .usage = gfx::BufferUsage::Index},
+                                          indices.data());
+        if (ib == gfx::BufferHandle::Invalid)
+            return false;
+        gfx->Destroy(geo.ib);
+        geo.ib = ib;
+        auto& overlay = a->render.overlay;
+        auto& state = overlay.states[geosetId];
+        for (auto* flags : {&state.faces, &state.vertices})
+            for (u8& value : *flags)
+                value &= ~core::kMeshElementHidden;
+        if (!hidden.empty()) {
+            std::vector<u8> visible(src.positions.size());
+            for (usize i = 0; i + 2 < indices.size(); i += 3)
+                if (indices[i] != indices[i+1])
+                    for (usize j = i; j < i + 3; ++j)
+                        visible[indices[j]] = 1;
+            std::vector<u32> vertices;
+            for (u32 v = 0; v < visible.size(); ++v)
+                if (!visible[v])
+                    vertices.push_back(v);
+            core::SetMeshElementFlags(state, core::MeshElementKind::Face, static_cast<u32>(indices.size()/3),
+                                      hidden, core::kMeshElementHidden, core::kMeshElementHidden);
+            core::SetMeshElementFlags(state, core::MeshElementKind::Vertex, static_cast<u32>(visible.size()),
+                                      vertices, core::kMeshElementHidden, core::kMeshElementHidden);
+        }
+        overlay.Touch(geosetId);
+        overlay.Forget(geosetId);
+        return true;
+    }
+    return false;
+}
+
 void RenderService::ClearMeshElementFlags(u32 actor, u8 mask) {
     model::Actor* a = Scene().Actors().Find(actor);
     if (!a)
