@@ -336,6 +336,10 @@ set(SHADER_ENTRIES
     "imgui_convert.slang|vsImGuiConvert|vertex|kImGuiConvertVS"
     "imgui_convert.slang|psImGuiToLinear|fragment|kImGuiToLinearPS"
     "imgui_convert.slang|psImGuiToDisplay|fragment|kImGuiToDisplayPS"
+    # A host's picture on a quad in the scene (scene_overlay.h's images): a
+    # reference sheet to model over, with the grid drawn on it.
+    "overlay_image.slang|vsOverlayImage|vertex|kOverlayImageVS"
+    "overlay_image.slang|psOverlayImage|fragment|kOverlayImagePS"
     # WoW refraction particles (RefractionService). Two passes: the emitters'
     # quads into a scalar distortion mask, then a full-screen pass that bends
     # the finished scene through it. Transcribed from the retail `refraction`
@@ -1706,6 +1710,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/assets/asset_manager.cpp
     src/renderer/assets/env_cube_texture.cpp
     src/renderer/debug/debug_renderer.cpp
+    src/renderer/debug/overlay_image_pass.cpp
     src/renderer/debug/draw_trace.cpp
     src/renderer/debug/draw_trace_hooks.cpp
     src/renderer/effects/event_emitter_pool.cpp
@@ -2902,6 +2907,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The app: the composition root and frame loop, the window and camera input,
     # and the embedded Storage Explorer.
     tools/editor/app/viewer_app.cpp
+    tools/editor/app/reference_images.cpp
     tools/editor/app/platform_window.cpp
     tools/editor/app/orbit_camera_input.cpp
     tools/editor/app/storage_explorer_host.cpp
@@ -3194,6 +3200,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The options a new tab opens with, kept in the ini's [Edit] section.
     tools/editor/edit/edit_defaults.cpp
     tools/editor/edit/viewport_profile.cpp
+    tools/editor/edit/reference_planes.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/editor/ui/viewer_ui.cpp
     tools/editor/ui/viewer_frame.cpp
@@ -3219,6 +3226,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Preferences ▸ Mouse: what each button does, and the window it is picked in.
     tools/editor/ui/mouse_setup.cpp
     tools/editor/ui/mouse_window.cpp
+    tools/editor/ui/reference_planes_window.cpp
     # The tool bar and the level bar the mouse's side buttons open.
     tools/editor/ui/switch_bar.cpp
     # Preferences ▸ Interface: the layout, put back as it started.

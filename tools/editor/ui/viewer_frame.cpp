@@ -3,6 +3,7 @@
 #include "ui/viewer_ui.h"
 #include "edit/anim_channels.h"
 
+#include "app/reference_images.h"
 #include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_loader.h"
@@ -14,6 +15,7 @@
 #endif
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/reference_planes.h"
 #include "edit/viewport_profile.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
@@ -199,6 +201,7 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     settings_.Build();
     hotkeys_.Build();
     mouseWindow_.Build();
+    referencePlanes_.Build();
     interfaceWindow_.Build();
     themesWindow_.Build();
     aboutWindow_.Build();
@@ -398,6 +401,7 @@ void ViewerUI::FinishFrame(UiFrame& frame) {
         ini::IniMap file;
         file.Load(SettingsIniPath());
         edit::SaveViewport(file, app.Views());
+        edit::SaveReferencePlanes(file, app.References().Planes(), app.References().Object());
         file.Save(SettingsIniPath());
         ctx_.settingsDirty = false;
     }

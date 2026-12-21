@@ -5,6 +5,7 @@
 #endif
 #include "app/orbit_camera_input.h"
 #include "app/platform_window.h"
+#include "app/reference_images.h"
 #include "app/storage_explorer_host.h"
 #include "app/viewer_tuning.h"
 #include "capture/capture_controller.h"
@@ -71,6 +72,7 @@ struct ViewerApp::Impl {
           features(service, tasks, documents, playback, loader),
           exports(service, documents, playback, edit),
           capture(service, window, documents, playback),
+          references(service),
           cameraInput(service, playback),
           explorer(service, tasks, session,
                    [this](const tools::ActivatedFile& f) { loader.OpenStorageDocument(f.path, f.isEffect, f.provider, f.heroes); }) {}
@@ -86,6 +88,7 @@ struct ViewerApp::Impl {
     GameFeatures features;
     ModelExportService exports;
     CaptureController capture;
+    ReferenceImages references;
     OrbitCameraInput cameraInput;
     StorageExplorerHost explorer;
     edit::ViewportStates viewport;
@@ -184,6 +187,7 @@ void ViewerApp::Close() {
     impl_->explorer.Shutdown();
     if (impl_->ui)
         impl_->ui->Shutdown();
+    impl_->references.Release();
     impl_->window.Close();
 }
 
@@ -282,6 +286,10 @@ edit::ViewportStates& ViewerApp::Views() {
 
 const edit::ViewportStates& ViewerApp::Views() const {
     return impl_->viewport;
+}
+
+ReferenceImages& ViewerApp::References() {
+    return impl_->references;
 }
 
 bool ViewerApp::OverlaysShown() const {
@@ -500,6 +508,8 @@ void ViewerApp::ApplyViewport() {
     // The camera the main view is drawn through; a thumbnail's and a
     // preview's are their own.
     service_.SceneAt(ViewScene()).Camera().SetOrthographic(frame.orthographic && !OrthographicBlocked());
+    // After the lens, which decides which side of a plane the view sees.
+    impl_->references.Publish(ViewScene(), frame.references);
 }
 
 const char* ViewerApp::OrthographicBlocked() const {

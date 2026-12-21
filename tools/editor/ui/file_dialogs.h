@@ -17,6 +17,10 @@ std::optional<std::filesystem::path> PickModelToOpen();
 /// An image for a texture entry, opening in @p folder (the model's own).
 std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path& folder);
 
+/// A picture for a reference plane: any image the viewer reads, opening in
+/// @p folder.
+std::optional<std::filesystem::path> PickReferenceImage(const std::filesystem::path& folder);
+
 /// The same dialog taking several images at once, a numbered run of frames
 /// say. Empty when the user cancels.
 std::vector<std::filesystem::path> PickTextureFiles(const std::filesystem::path& folder);

@@ -19,6 +19,7 @@
 #include "edit/effect_view.h"
 #include "edit/node_view.h"
 #include "edit/normals_state.h"
+#include "edit/reference_planes.h"
 #include "edit/skin_state.h"
 #include "edit/uv_state.h"
 #include "edit/viewport_profile.h"
@@ -29,6 +30,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <string>
@@ -79,8 +81,9 @@ constexpr Workspace kEvery[] = {Workspace::Preview,  Workspace::Nodes,    Worksp
                                 Workspace::Workshop, Workspace::Physics,  Workspace::Effects,   Workspace::Normals};
 static_assert(std::size(kEvery) == kWorkspaceCount);
 
-constexpr edit::ShowFlag kEveryFlag[] = {edit::kShowGrid,   edit::kShowParticles,  edit::kShowRibbons, edit::kShowEvents,
-                                         edit::kShowCollisions, edit::kShowLights, edit::kShowPhysics};
+constexpr edit::ShowFlag kEveryFlag[] = {edit::kShowGrid,       edit::kShowParticles, edit::kShowRibbons,
+                                         edit::kShowEvents,     edit::kShowCollisions, edit::kShowLights,
+                                         edit::kShowPhysics,    edit::kShowReferences};
 
 } // namespace
 
@@ -131,22 +134,23 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // P5 its six posing aids (trail, ghosts 0 to 4, their spacing of four and
     // style of three, pips, ring); since the user's ask of 2026-12-03 Camera
     // Sensitivity's four sliders and Reset everywhere; since the user's ask of
-    // 2026-12-07 Solid Bones in Nodes and Animations.
+    // 2026-12-07 Solid Bones in Nodes and Animations; since the user's ask of
+    // 2026-12-21 References (its tick and Set Up) wherever a model is drawn.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
-    CHECK(rows(Workspace::Preview) == 42);
-    CHECK(rows(Workspace::Nodes) == 31);
-    CHECK(rows(Workspace::Mesh) == 24);
-    CHECK(rows(Workspace::Uv) == 18);
-    CHECK(rows(Workspace::Normals) == 23);
-    CHECK(rows(Workspace::Skin) == 35);
-    CHECK(rows(Workspace::Physics) == 21);
-    CHECK(rows(Workspace::Materials) == 33);
+    CHECK(rows(Workspace::Preview) == 44);
+    CHECK(rows(Workspace::Nodes) == 33);
+    CHECK(rows(Workspace::Mesh) == 26);
+    CHECK(rows(Workspace::Uv) == 20);
+    CHECK(rows(Workspace::Normals) == 25);
+    CHECK(rows(Workspace::Skin) == 37);
+    CHECK(rows(Workspace::Physics) == 23);
+    CHECK(rows(Workspace::Materials) == 35);
     CHECK(rows(Workspace::Effects) == 31);
-    CHECK(rows(Workspace::Animations) == 49);
-    CHECK(rows(Workspace::Profiles) == 33);
-    CHECK(rows(Workspace::Workshop) == 20);
+    CHECK(rows(Workspace::Animations) == 51);
+    CHECK(rows(Workspace::Profiles) == 35);
+    CHECK(rows(Workspace::Workshop) == 22);
     // A legacy model's Debug View is one row shorter (§5.4).
-    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 41);
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 43);
 }
 
 TEST_CASE("the free camera's lens is one for every workspace that draws the model, and is saved", "[viewport]") {
@@ -650,6 +654,7 @@ TEST_CASE("the eye takes the overlays away and leaves every tick where it was", 
     const edit::ViewportFrame off = edit::ResolveViewport(Workspace::Preview, states, nullptr);
     // What is drawn over the model goes.
     CHECK(!off.grid);
+    CHECK(!off.references);
     CHECK(!off.collisions);
     CHECK(!off.lights);
     CHECK(!off.physics);
@@ -677,4 +682,321 @@ TEST_CASE("the eye takes the overlays away and leaves every tick where it was", 
         INFO(edit::InfoOf(row).key);
         CHECK(edit::EyeHides(row) == (edit::InfoOf(row).menu == edit::ViewMenu::Show && !effects));
     }
+}
+
+// ---- Reference planes (edit/reference_planes.h) ----------------------------------
+
+namespace {
+
+bool Near(const Vector3f& a, const Vector3f& b) {
+    return std::abs(a.x - b.x) < 1.0e-4f && std::abs(a.y - b.y) < 1.0e-4f && std::abs(a.z - b.z) < 1.0e-4f;
+}
+bool Near(const Vector2f& a, const Vector2f& b) {
+    return std::abs(a.x - b.x) < 1.0e-5f && std::abs(a.y - b.y) < 1.0e-5f;
+}
+
+} // namespace
+
+TEST_CASE("the reference planes are one tick for every workspace that draws a model", "[viewport][refplane]") {
+    REQUIRE(edit::InfoOf(edit::ViewRow::References).shared);
+    for (const Workspace workspace : kEvery) {
+        INFO(WorkspaceKey(workspace));
+        CHECK(edit::Offers(workspace, edit::ViewRow::References) == (workspace != Workspace::Effects));
+    }
+    edit::ViewportStates states;
+    // On until the user says otherwise: nothing is drawn before a plane is set up.
+    CHECK(edit::ResolveViewport(Workspace::Mesh, states, nullptr).references);
+    states.SetShown(Workspace::Mesh, edit::kShowReferences, false);
+    CHECK(!edit::ResolveViewport(Workspace::Preview, states, nullptr).references);
+    CHECK(!edit::ResolveViewport(Workspace::Effects, states, nullptr).references);
+}
+
+TEST_CASE("a reference view's axes are the view cube camera's", "[refplane]") {
+    // Renderer space: +X forward, +Y left, +Z up. Front looks back along +X.
+    const edit::ReferenceBasis front = edit::BasisOf(edit::ReferenceView::Front);
+    CHECK(Near(front.back, {1, 0, 0}));
+    CHECK(Near(front.right, {0, 1, 0}));
+    CHECK(Near(front.up, {0, 0, 1}));
+    const edit::ReferenceBasis right = edit::BasisOf(edit::ReferenceView::Right);
+    CHECK(Near(right.back, {0, 1, 0}));
+    CHECK(Near(right.right, {-1, 0, 0}));
+    CHECK(Near(right.up, {0, 0, 1}));
+    const edit::ReferenceBasis top = edit::BasisOf(edit::ReferenceView::Top);
+    CHECK(Near(top.back, {0, 0, 1}));
+    CHECK(Near(top.right, {0, 1, 0}));
+    CHECK(Near(top.up, {-1, 0, 0}));
+    // Each a right-handed frame, seen from the front of its picture.
+    for (u8 v = 0; v < static_cast<u8>(edit::ReferenceView::Count); ++v) {
+        const edit::ReferenceBasis b = edit::BasisOf(static_cast<edit::ReferenceView>(v));
+        const Vector3f cross{b.right.y * b.up.z - b.right.z * b.up.y, b.right.z * b.up.x - b.right.x * b.up.z,
+                             b.right.x * b.up.y - b.right.y * b.up.x};
+        CHECK(Near(cross, b.back));
+    }
+}
+
+TEST_CASE("a plane shows its measured region at its size, standing on its anchor", "[refplane]") {
+    edit::ReferencePlane plane = edit::DefaultPlane(edit::ReferenceView::Front);
+    REQUIRE(plane.anchor == edit::ReferenceAnchor::Bottom);
+    // The sheet's front view: 400 by 600 pixels, 100 from the left, 50 down.
+    plane.cropX = 100.0f;
+    plane.cropY = 50.0f;
+    plane.cropW = 400.0f;
+    plane.cropH = 600.0f;
+    const f32 aspect = edit::SeenAspect(plane, 1600, 1000);
+    CHECK(std::abs(aspect - 400.0f / 600.0f) < 1.0e-6f);
+    edit::SetHeight(plane, 300.0f, aspect);
+    CHECK(std::abs(plane.width - 200.0f) < 1.0e-4f);
+
+    const edit::ReferenceQuad quad = edit::QuadOf(plane, 1600, 1000);
+    // Feet on the origin, centred: bottom-left, bottom-right, top-right, top-left.
+    CHECK(Near(quad.corners[0], {0, -100, 0}));
+    CHECK(Near(quad.corners[1], {0, 100, 0}));
+    CHECK(Near(quad.corners[2], {0, 100, 300}));
+    CHECK(Near(quad.corners[3], {0, -100, 300}));
+    // The picture upright: its region's bottom-left at the plane's.
+    CHECK(Near(quad.uv[0], {100.0f / 1600.0f, 650.0f / 1000.0f}));
+    CHECK(Near(quad.uv[2], {500.0f / 1600.0f, 50.0f / 1000.0f}));
+    // A grid of 10 units: the corners' places in cells, on the origin's lines.
+    CHECK(Near(quad.grid[0], {-10.0f, 0.0f}));
+    CHECK(Near(quad.grid[2], {10.0f, 30.0f}));
+
+    // Pushed back, it stays square to its view.
+    plane.distance = 50.0f;
+    CHECK(Near(edit::QuadOf(plane, 1600, 1000).corners[0], {-50, -100, 0}));
+    // Seen from its back, it is not drawn.
+    const edit::ReferenceQuad back = edit::QuadOf(plane, 1600, 1000);
+    CHECK(edit::FacesEye(back, {500, 0, 100}, {-1, 0, 0}, false));
+    CHECK(!edit::FacesEye(back, {-500, 0, 100}, {1, 0, 0}, false));
+    CHECK(!edit::FacesEye(back, {0, 0, 0}, {1, 0, 0}, true));
+}
+
+TEST_CASE("a turned or mirrored plane shows its region turned, and a sideways one swaps its shape",
+          "[refplane]") {
+    edit::ReferencePlane plane = edit::DefaultPlane(edit::ReferenceView::Top);
+    plane.keepAspect = true;
+    // A 200 by 100 picture, turned a quarter clockwise: seen 100 wide, 200 high.
+    plane.turns = 1;
+    CHECK(std::abs(edit::SeenAspect(plane, 200, 100) - 0.5f) < 1.0e-6f);
+    const edit::ReferenceQuad turned = edit::QuadOf(plane, 200, 100);
+    // Its picture's top-left now at the top-right; its bottom-left at the top-left.
+    CHECK(Near(turned.uv[2], {0.0f, 0.0f}));
+    CHECK(Near(turned.uv[3], {0.0f, 1.0f}));
+    // Half a turn: upside down.
+    plane.turns = 2;
+    const edit::ReferenceQuad half = edit::QuadOf(plane, 200, 100);
+    CHECK(Near(half.uv[0], {1.0f, 0.0f}));
+    CHECK(Near(half.uv[2], {0.0f, 1.0f}));
+    // Mirrored, upright: left and right trade.
+    plane.turns = 0;
+    plane.mirror = true;
+    const edit::ReferenceQuad mirrored = edit::QuadOf(plane, 200, 100);
+    CHECK(Near(mirrored.uv[0], {1.0f, 1.0f}));
+    CHECK(Near(mirrored.uv[2], {0.0f, 0.0f}));
+}
+
+TEST_CASE("the reference planes survive the settings file", "[refplane]") {
+    std::vector<edit::ReferencePlane> planes = {edit::DefaultPlane(edit::ReferenceView::Front),
+                                                edit::DefaultPlane(edit::ReferenceView::Top)};
+    planes[0].image = "E:/Sheets/ship sheet.png";
+    planes[0].cropX = 12.0f;
+    planes[0].cropY = 34.0f;
+    planes[0].cropW = 560.0f;
+    planes[0].cropH = 480.0f;
+    planes[0].width = 123.5f;
+    planes[0].height = 105.75f;
+    planes[0].grid = true;
+    planes[0].gridStep = 2.5f;
+    planes[0].gridMajor = 4;
+    planes[0].draw = edit::ReferenceDraw::Over;
+    planes[1].image = planes[0].image;
+    planes[1].turns = 2;
+    planes[1].mirror = true;
+    planes[1].shown = false;
+    planes[1].anchor = edit::ReferenceAnchor::TopRight;
+    planes[1].right = -7.0f;
+    planes[1].up = 3.25f;
+    planes[1].distance = 40.0f;
+    planes[1].opacity = 0.35f;
+    planes[1].boxX = 20.0f;
+    planes[1].boxY = 30.0f;
+    planes[1].boxW = 400.0f;
+    planes[1].boxH = 250.0f;
+    planes[1].fitBox = true;
+    edit::ReferenceObject object;
+    object.size[0] = 150.0f;
+    object.size[1] = 90.5f;
+    object.size[2] = 42.25f;
+    object.proportional = false;
+    object.keep = 2;
+
+    ini::IniMap file;
+    file.Set("ReferencePlanes.9.Image", "a plane no longer there");
+    edit::SaveReferencePlanes(file, planes, object);
+    CHECK(!file.Get("ReferencePlanes.9.Image"));
+    std::vector<edit::ReferencePlane> loaded;
+    edit::ReferenceObject loadedObject;
+    edit::LoadReferencePlanes(file, loaded, loadedObject);
+    REQUIRE(loaded.size() == 2);
+    for (int i = 0; i < 3; ++i)
+        CHECK(std::abs(loadedObject.size[i] - object.size[i]) < 1.0e-3f);
+    CHECK(loadedObject.proportional == object.proportional);
+    CHECK(loadedObject.keep == object.keep);
+    for (usize i = 0; i < 2; ++i) {
+        INFO(i);
+        const edit::ReferencePlane& a = planes[i];
+        const edit::ReferencePlane& b = loaded[i];
+        CHECK(b.image == a.image);
+        CHECK(b.view == a.view);
+        CHECK(b.shown == a.shown);
+        CHECK(b.cropX == a.cropX);
+        CHECK(b.cropY == a.cropY);
+        CHECK(b.cropW == a.cropW);
+        CHECK(b.cropH == a.cropH);
+        CHECK(std::abs(b.width - a.width) < 1.0e-3f);
+        CHECK(std::abs(b.height - a.height) < 1.0e-3f);
+        CHECK(b.turns == a.turns);
+        CHECK(b.mirror == a.mirror);
+        CHECK(b.anchor == a.anchor);
+        CHECK(b.right == a.right);
+        CHECK(b.up == a.up);
+        CHECK(b.distance == a.distance);
+        CHECK(std::abs(b.opacity - a.opacity) < 1.0e-4f);
+        CHECK(b.draw == a.draw);
+        CHECK(b.grid == a.grid);
+        CHECK(b.gridStep == a.gridStep);
+        CHECK(b.gridMajor == a.gridMajor);
+        CHECK(b.boxX == a.boxX);
+        CHECK(b.boxY == a.boxY);
+        CHECK(b.boxW == a.boxW);
+        CHECK(b.boxH == a.boxH);
+        CHECK(b.fitBox == a.fitBox);
+    }
+    // A file that never had any leaves the list as it is.
+    ini::IniMap empty;
+    edit::LoadReferencePlanes(empty, loaded, loadedObject);
+    CHECK(loaded.size() == 2);
+}
+
+TEST_CASE("the model's origin and axes fall on the picture where the plane lays them", "[refplane]") {
+    edit::ReferencePlane plane = edit::DefaultPlane(edit::ReferenceView::Front);
+    plane.cropX = 100.0f;
+    plane.cropY = 50.0f;
+    plane.cropW = 400.0f;
+    plane.cropH = 600.0f;
+    edit::SetHeight(plane, 300.0f, edit::SeenAspect(plane, 1600, 1000));
+    // Standing on its bottom middle: the origin is there, right runs along a
+    // row and up runs up the picture.
+    edit::ReferencePictureAxes axes = edit::PictureAxesOf(plane, 1600, 1000);
+    CHECK(std::abs(axes.origin.x - 300.0f) < 1.0e-2f);
+    CHECK(std::abs(axes.origin.y - 650.0f) < 1.0e-2f);
+    CHECK(Near(axes.right, {1.0f, 0.0f}));
+    CHECK(Near(axes.up, {0.0f, -1.0f}));
+    // Half a unit a pixel: the anchor 50 units right puts the origin 100
+    // pixels left of it.
+    plane.right = 50.0f;
+    axes = edit::PictureAxesOf(plane, 1600, 1000);
+    CHECK(std::abs(axes.origin.x - 200.0f) < 1.0e-2f);
+    CHECK(std::abs(axes.origin.y - 650.0f) < 1.0e-2f);
+}
+
+TEST_CASE("a plane sized by its object box lays the box on the object's size", "[refplane]") {
+    edit::ReferenceObject object;
+    object.size[0] = 300.0f; // length, X
+    object.size[1] = 100.0f; // width, Y
+    object.size[2] = 300.0f; // height, Z
+
+    // Front: the box spans the width across and the height up, on the ground.
+    edit::ReferencePlane front = edit::DefaultPlane(edit::ReferenceView::Front);
+    front.boxX = 400.0f;
+    front.boxY = 200.0f;
+    front.boxW = 200.0f;
+    front.boxH = 600.0f;
+    front.fitBox = true;
+    edit::FitToObject(front, object, 1000, 1000);
+    CHECK(std::abs(front.width - 500.0f) < 1.0e-3f);
+    CHECK(std::abs(front.height - 500.0f) < 1.0e-3f);
+    const edit::ReferenceQuad quad = edit::QuadOf(front, 1000, 1000);
+    const auto at = [](const edit::ReferenceQuad& q, f32 u, f32 v) {
+        return q.corners[0] + (q.corners[1] - q.corners[0]) * u + (q.corners[3] - q.corners[0]) * v;
+    };
+    // Hundreds of units through a few products: a hundredth is exact enough.
+    const auto close = [](const Vector3f& a, const Vector3f& b) {
+        return std::abs(a.x - b.x) < 1.0e-2f && std::abs(a.y - b.y) < 1.0e-2f && std::abs(a.z - b.z) < 1.0e-2f;
+    };
+    CHECK(close(at(quad, 0.4f, 0.2f), {0, -50, 0}));
+    CHECK(close(at(quad, 0.6f, 0.8f), {0, 50, 300}));
+
+    // Right: across is back along X, so the box's left is the object's front.
+    edit::ReferencePlane side = edit::DefaultPlane(edit::ReferenceView::Right);
+    side.boxX = 100.0f;
+    side.boxY = 100.0f;
+    side.boxW = 800.0f;
+    side.boxH = 300.0f;
+    side.fitBox = true;
+    object.size[0] = 400.0f;
+    object.size[2] = 150.0f;
+    edit::FitToObject(side, object, 1000, 500);
+    CHECK(std::abs(side.width - 500.0f) < 1.0e-3f);
+    CHECK(std::abs(side.height - 250.0f) < 1.0e-3f);
+    const edit::ReferenceQuad seen = edit::QuadOf(side, 1000, 500);
+    CHECK(close(at(seen, 0.1f, 0.2f), {200, 0, 0}));
+    CHECK(close(at(seen, 0.9f, 0.8f), {-200, 0, 150}));
+
+    // Without the switch, the plane stays as it was set by hand.
+    side.fitBox = false;
+    side.width = 7.0f;
+    edit::FitToObject(side, object, 1000, 500);
+    CHECK(side.width == 7.0f);
+}
+
+TEST_CASE("the object's other sizes follow the boxes' shapes from the one typed", "[refplane]") {
+    edit::ReferencePlane top = edit::DefaultPlane(edit::ReferenceView::Top);
+    top.boxW = 200.0f; // across: Y
+    top.boxH = 600.0f; // up: X
+    top.fitBox = true;
+    edit::ReferencePlane side = edit::DefaultPlane(edit::ReferenceView::Right);
+    side.boxW = 600.0f; // across: X
+    side.boxH = 300.0f; // up: Z
+    side.fitBox = true;
+    edit::ReferenceObject object;
+    object.size[0] = 300.0f;
+    object.keep = 0;
+    edit::ProportionObject(object, {top, side});
+    CHECK(std::abs(object.size[1] - 100.0f) < 1.0e-3f);
+    CHECK(std::abs(object.size[2] - 150.0f) < 1.0e-3f);
+    // Typed freely, they stay.
+    object.proportional = false;
+    object.size[1] = 7.0f;
+    edit::ProportionObject(object, {top, side});
+    CHECK(object.size[1] == 7.0f);
+}
+
+TEST_CASE("a plane sized by its box keeps its place, then the next view comes to match it", "[refplane]") {
+    std::vector<edit::ReferencePlane> planes = {edit::DefaultPlane(edit::ReferenceView::Front),
+                                                edit::DefaultPlane(edit::ReferenceView::Right)};
+    // Both the whole of a 1000 by 500 picture, set by hand at two scales.
+    planes[0].width = 100.0f;
+    planes[0].height = 50.0f;
+    planes[1].width = 200.0f;
+    planes[1].height = 100.0f;
+    edit::ReferenceObject object;
+    edit::StartFitting(planes[0], object, planes, 1000, 500);
+    CHECK(planes[0].fitBox);
+    CHECK(planes[0].boxW == 1000.0f);
+    CHECK(planes[0].boxH == 500.0f);
+    // Nothing else sizes the object yet: the front's width and height are its.
+    CHECK(object.size[1] == 100.0f);
+    CHECK(object.size[2] == 50.0f);
+    CHECK(object.keep == 2);
+
+    // The side sees the height the front gave: it is held, and the side scales to it.
+    edit::StartFitting(planes[1], object, planes, 1000, 500);
+    CHECK(object.keep == 2);
+    edit::ProportionObject(object, planes);
+    for (edit::ReferencePlane& plane : planes)
+        edit::FitToObject(plane, object, 1000, 500);
+    CHECK(std::abs(object.size[0] - 100.0f) < 1.0e-3f);
+    CHECK(std::abs(planes[1].height - 50.0f) < 1.0e-3f);
+    CHECK(std::abs(planes[1].width - 100.0f) < 1.0e-3f);
+    CHECK(std::abs(planes[0].height - 50.0f) < 1.0e-3f);
 }

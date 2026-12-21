@@ -3818,6 +3818,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "Grid");
         rs_.Debug().RenderGrid();
     }
+    // The host's pictures behind the model: before it, so it and its
+    // see-through faces lie over them.
+    if (!mirror) {
+        WDX_GPU_ZONE(cmd, "OverlayImages");
+        rs_.Debug().RenderSceneImages(OverlayDepth::Front);
+    }
     if (facePass) {
         mesh_overlay::OverlayTarget sceneLayout;
         sceneLayout.rtv = SceneTargetFormat();
@@ -3969,7 +3975,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             rs_.Debug().RenderLightMarkers();
         // The host's own lines, last of the scene overlays and gated by nothing
         // but whether it put any there: no setting to forget to turn on, and an
-        // empty overlay is an empty draw list (scene_overlay.h).
+        // empty overlay is an empty draw list (scene_overlay.h). Its pictures
+        // laid over the model go first, under the lines.
+        rs_.Debug().RenderSceneImages(OverlayDepth::Always);
         rs_.Debug().RenderSceneOverlay();
     }
 

@@ -68,6 +68,8 @@ struct UiContext {
     bool clipPasteRequested = false;
     /// The MCP indicator was clicked: ViewerUI opens the MCP log.
     bool mcpLogRequested = false;
+    /// Show ▸ References ▸ Set Up: ViewerUI opens the reference planes' window.
+    bool referencesRequested = false;
     /// UV's link to Re-bake (EDIT_MODE_UV_REDESIGN.md §12) wants the Materials
     /// panel on its Textures tab: raised by UV's panel, consumed by the
     /// Materials panel the next frame it is up, so UV does not hold it.

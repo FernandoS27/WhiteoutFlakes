@@ -53,6 +53,9 @@ constexpr ViewRowInfo kInfo[] = {
     // Grid is the one row every workspace offers with one meaning, so it is
     // one tick for all of them.
     {M::Show, "menu.view.grid", 1, false, kShowGrid, true, 0},
+    // Its tick and Set Up; the planes are the user's list. One setup for every
+    // workspace, so one tick too.
+    {M::Show, "viewport.show.references", 2, false, kShowReferences, true, 0},
     {M::Show, "menu.view.particles", 1, false, kShowParticles, false, 1},
     {M::Show, "menu.view.ribbons", 1, false, kShowRibbons, false, 1},
     {M::Show, "menu.view.events", 1, false, kShowEvents, false, 1},
@@ -108,33 +111,36 @@ static_assert(std::size(kInfo) == static_cast<usize>(ViewRow::Count), "a ViewRow
 #define WDX_EMPHASIS_ROWS R::Detail, R::Hierarchy, R::DimUnrelated, R::FocusSelection
 
 constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS,  WDX_SURFACE_ROWS, R::DebugViews, R::Lod,    R::Grid,
-                                R::Particles,   R::Ribbons,       R::Events,     R::Collisions,
-                                R::Lights,      R::Physics,       R::Geosets};
+                                R::References,  R::Particles,     R::Ribbons,    R::Events,
+                                R::Collisions,  R::Lights,        R::Physics,    R::Geosets};
 // Geosets is every workspace's that draws the model: a part in the way is in
 // the way of whatever is being edited.
-constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::Geosets,
+constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::References, R::Geosets,
                               R::NodeKinds,  R::Names,         R::BindPose, R::Depth, R::SolidBones, WDX_EMPHASIS_ROWS};
 // The level is the one its export will write (`EditService::SetLodPreview`).
 // Backfaces wherever a level's cage is drawn: the user's to see or not,
 // whether Select Through picks there or not (2026-10-15).
-constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Lod, R::Grid, R::Geosets, R::HiddenMeshes};
+constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Lod, R::Grid, R::References,
+                             R::Geosets,    R::HiddenMeshes};
 // No Edges: the cage is always up here.
-constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Backfaces, R::Grid, R::Geosets, R::Stretch};
+constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Backfaces, R::Grid, R::References,
+                           R::Geosets,    R::Stretch};
 // Clay first: it is what the workspace opens on.
 constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,     R::Shaded,    R::Unshaded,  R::SeeThrough,
-                                R::NormalMaps, R::Backfaces, R::Grid,     R::Geosets,   R::HardEdges,
+                                R::NormalMaps, R::Backfaces, R::Grid,     R::References, R::Geosets, R::HardEdges,
                                 R::Groups,     R::Lines,     R::Tangents};
 // The weight view is laid over whichever surface is up.
 constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
-                             WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::Geosets,        R::HiddenMeshes,
+                             WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::References,     R::Geosets,
+                             R::HiddenMeshes,
                              R::Bones,
                              // No Detail: bones are all this workspace draws, so
                              // there is nothing for it to reduce.
                              R::Depth, R::Points, R::Hierarchy, R::DimUnrelated, R::FocusSelection};
 // Backfaces for the cloth tool's cage.
-constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Grid,  R::Geosets,
+constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Grid,  R::References, R::Geosets,
                                 R::Joints,     R::Cloth,         R::Drivers};
-constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews, R::Grid,
+constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews, R::Grid, R::References,
                                   R::Particles,  R::Ribbons,       R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
 // it is drawn on. Its camera is its own, and perspective.
@@ -144,12 +150,13 @@ constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Sensitivity, 
 // posing aids after the rig's own rows.
 constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,     R::AutoCamera, R::ViewCube,
                                    R::Sensitivity,
-                                   WDX_SURFACE_ROWS, R::Grid,         R::Particles,   R::Ribbons,    R::Events,
+                                   WDX_SURFACE_ROWS, R::Grid,         R::References,  R::Particles,  R::Ribbons,
+                                   R::Events,
                                    R::Geosets,     R::NodeKinds,    R::Names,       R::Depth,      R::SolidBones,
                                    R::MotionTrail, R::Ghosts,       R::GhostEvery,  R::GhostStyle, R::ChannelPips,
                                    R::KeyedRing,
                                    WDX_EMPHASIS_ROWS};
-constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::Particles,
+constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::References, R::Particles,
                                  R::Ribbons,    R::Events,        R::Geosets};
 
 #undef WDX_VIEW_ROWS
@@ -218,6 +225,7 @@ constexpr FlagKey kFlagKeys[] = {
     {kShowCollisions, "Collisions", "ShowCollisions"},
     {kShowLights, "Lights", "ShowLights"},
     {kShowPhysics, "Physics", nullptr},
+    {kShowReferences, "References", nullptr},
 };
 static_assert(std::size(kFlagKeys) == kShowFlagCount);
 
@@ -407,7 +415,8 @@ u32 RowCount(Workspace workspace, DebugViewFamily family) {
 ViewportStates::ViewportStates() {
     for (u32 w = 0; w < kWorkspaceCount; ++w)
         of[w].shown = kProfiles[w].shown & ~kSharedFlags;
-    shared = kShowGrid;
+    // A plane is drawn only once one is set up, so the tick starts on.
+    shared = kShowGrid | kShowReferences;
 }
 
 bool ViewportStates::Shown(Workspace workspace, ShowFlag flag) const {
@@ -436,6 +445,7 @@ ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states,
     frame.backfaces = state.backfaces && Offers(workspace, ViewRow::Backfaces);
     frame.orthographic = states.orthographic && Offers(workspace, ViewRow::Orthographic);
     frame.grid = overlays && on(kShowGrid);
+    frame.references = overlays && on(kShowReferences);
     frame.particles = on(kShowParticles);
     frame.ribbons = on(kShowRibbons);
     frame.events = on(kShowEvents);

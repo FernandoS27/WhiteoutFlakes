@@ -91,6 +91,8 @@ private:
     /// Geosets ▸: a checkbox per geoset of the focus actor, which hides it from
     /// view without touching the model (DocumentState::hiddenGeosets).
     void BuildGeosets();
+    /// References ▸: the planes' tick, each plane's own, and Set Up.
+    void BuildReferences(const Frame& frame);
     void BuildWrittenAs(edit::EditSession& session);
     /// What the Shading plate reads: the surface, the workspace's own, or the
     /// debug view picked in its place, and Edges and Vertices when they are on.

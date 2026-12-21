@@ -43,9 +43,10 @@ struct UvCanvas {
     }
     /// The view that shows @p low to @p high with a margin round them.
     void Fit(const Vector2f& low, const Vector2f& high);
-    /// The wheel zooms about the pointer and a middle drag pans. @p hovered
-    /// and @p active are the canvas item's.
-    void Navigate(bool hovered, bool active);
+    /// The wheel zooms about the pointer, between @p least and @p most pixels
+    /// a unit, and a middle drag pans. @p hovered and @p active are the
+    /// canvas item's.
+    void Navigate(bool hovered, bool active, f32 least = 8.0f, f32 most = 200000.0f);
     /// Clips to the canvas and fills it; `End` lifts the clip.
     void Begin(ImDrawList* dl) const;
     void End(ImDrawList* dl) const;

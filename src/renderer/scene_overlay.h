@@ -33,11 +33,21 @@
 // hardware line is one pixel and no pipeline field changes that. Same vertex,
 // same shaders, the same three depth tests — `AddStroke` just hands over two
 // triangles where `AddLine` hands over two points.
+//
+// And a list of IMAGES: a picture on a quad, which the host made the texture
+// of and keeps alive. Drawn in display colour like the lines, right after the
+// ground grid under `Behind` (no depth written, so the model lies over it
+// wherever it stands) and `Front` (depth tested and written, as a surface),
+// or under `Always` over everything.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
 
 #include <vector>
+
+namespace whiteout::flakes::gfx {
+enum class TextureHandle : u64;
+}
 
 namespace whiteout::flakes::renderer {
 
@@ -60,6 +70,23 @@ struct OverlayVertex {
 /// against a cleared far plane where nothing stands in front at all.
 enum class OverlayDepth : u8 { Front, Behind, Always };
 
+/// A picture on a quad: corners 0-1-2-3 around it, each with the texture's
+/// UV there, so a host turns or mirrors it by the order it hands them in.
+/// `grid` is each corner's place in grid cells: a line is drawn where a
+/// coordinate is whole, a stronger one every `gridMajor`; no grid while
+/// `gridColor.w` is 0. An image's `Behind` is its own: under the model,
+/// rather than a line's ghost through it.
+struct OverlayImage {
+    gfx::TextureHandle texture{};
+    Vector3f corners[4];
+    Vector2f uv[4];
+    Vector2f grid[4];
+    f32 opacity = 1.0f;
+    OverlayDepth depth = OverlayDepth::Front;
+    Vector4f gridColor{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 gridMajor = 0;
+};
+
 class SceneOverlay {
 public:
     void Clear() {
@@ -68,10 +95,21 @@ public:
         always_.clear();
         for (std::vector<OverlayVertex>& list : strokes_)
             list.clear();
+        images_.clear();
     }
     bool Empty() const {
         return occluded_.empty() && behind_.empty() && always_.empty() && strokes_[0].empty() &&
-               strokes_[1].empty() && strokes_[2].empty();
+               strokes_[1].empty() && strokes_[2].empty() && images_.empty();
+    }
+    /// The images alone, for a host that keeps them apart from its lines.
+    void ClearImages() {
+        images_.clear();
+    }
+    void AddImage(const OverlayImage& image) {
+        images_.push_back(image);
+    }
+    const std::vector<OverlayImage>& Images() const {
+        return images_;
     }
 
     void AddLine(const Vector3f& a, const Vector3f& b, const Vector4f& color,
@@ -136,6 +174,7 @@ private:
     std::vector<OverlayVertex> always_;
     /// Indexed by `OverlayDepth`.
     std::vector<OverlayVertex> strokes_[3];
+    std::vector<OverlayImage> images_;
 };
 
 } // namespace whiteout::flakes::renderer

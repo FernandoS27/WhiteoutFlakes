@@ -19,6 +19,7 @@
 #include "ui/mouse_window.h"
 #include "ui/new_model_dialog.h"
 #include "ui/open_dialog.h"
+#include "ui/reference_planes_window.h"
 #include "ui/ribbon.h"
 #include "ui/services/animation_manager.h"
 #include "ui/services/create_key_dialog.h"
@@ -222,6 +223,8 @@ private:
     HotkeysWindow hotkeys_;
     /// Preferences ▸ Mouse.
     MouseWindow mouseWindow_;
+    /// Show ▸ References ▸ Set Up.
+    ReferencePlanesWindow referencePlanes_{ctx_};
     InterfaceWindow interfaceWindow_{ctx_};
     /// Preferences ▸ Themes.
     ThemesWindow themesWindow_{ctx_};

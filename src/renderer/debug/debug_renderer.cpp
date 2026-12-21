@@ -24,6 +24,7 @@ bool DebugRenderer::CreateResources() {
 }
 
 void DebugRenderer::DestroyResources() {
+    images_.Release();
     auto* dev = rs_.Pipeline().Gfx();
     if (!dev)
         return;

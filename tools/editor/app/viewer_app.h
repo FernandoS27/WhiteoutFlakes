@@ -53,6 +53,7 @@ class ModelExportService;  // export/model_export_service.h
 class OrbitCameraInput;    // app/orbit_camera_input.h
 class PlatformWindow;      // app/platform_window.h
 class PlaybackController;  // documents/playback_controller.h
+class ReferenceImages;     // app/reference_images.h
 class StorageExplorerHost; // app/storage_explorer_host.h
 class StorageSession;      // session/storage_session.h
 class ViewerUI;            // ui/viewer_ui.h
@@ -114,6 +115,9 @@ public:
     /// the renderer.
     edit::ViewportStates& Views();
     const edit::ViewportStates& Views() const;
+    /// The reference planes, every tab's, which `ApplyViewport` puts in the
+    /// view where the workspace's Show menu lets it.
+    ReferenceImages& References();
     /// False while the viewport bar's eye is off (§6.5): what an overlay draws
     /// from a session's view options -- the rig, the weight points, the
     /// normals' lines, the physics wire, the stage's lenses -- asks this, as

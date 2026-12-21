@@ -2,6 +2,7 @@
 #include "ui/hotkeys.h"
 
 #include "app/orbit_camera_input.h"
+#include "app/reference_images.h"
 #include "app/viewer_app.h"
 #include "app/viewer_tuning.h"
 #include "documents/document_manager.h"
@@ -34,6 +35,7 @@
 #include "ui/workspaces/workshop/portrait/portrait_overlay.h"
 #include "ui/workspaces/workspace_ui.h"
 #include "whiteout/flakes/display.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/wem/nodes/node.h>
 
@@ -63,6 +65,7 @@ constexpr const char* kHiddenPopup = "##viewport.hidden";
 constexpr const char* kDebugMenu = "###viewport.debug";
 constexpr const char* kGeosetsMenu = "###viewport.geosets";
 constexpr const char* kSensitivityMenu = "###viewport.sensitivity";
+constexpr const char* kReferencesMenu = "###viewport.references";
 
 /// A model's cameras past this many scroll, and so does the view's menu.
 constexpr f32 kCameraMenuRows = 14.0f;
@@ -621,6 +624,9 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         FlagRow(row, frame, hidden ? tip : nullptr);
         break;
     }
+    case ViewRow::References:
+        BuildReferences(frame);
+        break;
     case ViewRow::Events:
     case ViewRow::Collisions:
     case ViewRow::Lights:
@@ -1051,6 +1057,38 @@ void ViewportMenu::BuildGeosets() {
                 ImGui::SetTooltip("%s", T("viewport.geosets.source_hidden"));
         }
     }
+    ImGui::EndMenu();
+}
+
+void ViewportMenu::BuildReferences(const Frame& frame) {
+    const std::string label = std::string(T("viewport.show.references")) + kReferencesMenu;
+    if (!ImGui::BeginMenu(label.c_str()))
+        return;
+    edit::ViewportStates& states = ctx_.app.Views();
+    const bool on = states.Shown(frame.workspace, edit::kShowReferences);
+    if (ImGui::MenuItem(T("refplane.menu.show"), nullptr, on)) {
+        states.SetShown(frame.workspace, edit::kShowReferences, !on);
+        ctx_.MarkSettingsDirty();
+    }
+    std::vector<edit::ReferencePlane>& planes = ctx_.app.References().Planes();
+    if (!planes.empty())
+        ImGui::Separator();
+    // Greyed while the tick is off, which hides them all; each keeps its own.
+    for (usize i = 0; i < planes.size(); ++i) {
+        edit::ReferencePlane& plane = planes[i];
+        const std::string file = io::PathToUtf8(io::FsPathFromUtf8(plane.image).filename());
+        const std::string text = i18n::Formatted("app.label_value", T(edit::ReferenceViewKey(plane.view)),
+                                                 file.empty() ? T("refplane.no_image") : file.c_str());
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::MenuItem(text.c_str(), nullptr, plane.shown, on)) {
+            plane.shown = !plane.shown;
+            ctx_.MarkSettingsDirty();
+        }
+        ImGui::PopID();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("refplane.menu.setup")))
+        ctx_.referencesRequested = true;
     ImGui::EndMenu();
 }
 

@@ -32,6 +32,15 @@ std::optional<std::filesystem::path> PickTextureFile(const std::filesystem::path
     return io::FsPathFromUtf8(outPath.get());
 }
 
+std::optional<std::filesystem::path> PickReferenceImage(const std::filesystem::path& folder) {
+    const nfdu8filteritem_t filters[] = {{"Images", "png,jpg,jpeg,bmp,tga,tif,tiff,blp,dds"}};
+    const std::string start = io::PathToUtf8(folder);
+    NFD::UniquePathU8 outPath;
+    if (NFD::OpenDialog(outPath, filters, 1, start.empty() ? nullptr : start.c_str()) != NFD_OKAY)
+        return std::nullopt;
+    return io::FsPathFromUtf8(outPath.get());
+}
+
 std::vector<std::filesystem::path> PickTextureFiles(const std::filesystem::path& folder) {
     const nfdu8filteritem_t filters[] = {{"Textures", "blp,dds,tga,png"}};
     const std::string start = io::PathToUtf8(folder);

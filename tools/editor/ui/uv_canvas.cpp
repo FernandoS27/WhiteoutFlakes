@@ -27,11 +27,11 @@ void UvCanvas::Fit(const Vector2f& low, const Vector2f& high) {
     pan = Vector2f{(low.x + high.x) * 0.5f - size.x * 0.5f / zoom, (low.y + high.y) * 0.5f - size.y * 0.5f / zoom};
 }
 
-void UvCanvas::Navigate(bool hovered, bool active) {
+void UvCanvas::Navigate(bool hovered, bool active, f32 least, f32 most) {
     const ImGuiIO& io = ImGui::GetIO();
     if (hovered && io.MouseWheel != 0.0f) {
         const Vector2f at = ToUv(io.MousePos);
-        zoom = std::clamp(zoom * std::pow(1.2f, ZoomWheel()), 8.0f, 200000.0f);
+        zoom = std::clamp(zoom * std::pow(1.2f, ZoomWheel()), least, most);
         pan = Vector2f{at.x - (io.MousePos.x - origin.x) / zoom, at.y - (io.MousePos.y - origin.y) / zoom};
     }
     if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {

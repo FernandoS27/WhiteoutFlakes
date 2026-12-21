@@ -1,12 +1,14 @@
 #include "cli/cli_commands.h"
 
 #include "app/platform_window.h"
+#include "app/reference_images.h"
 #include "app/viewer_tuning.h"
 #include "capture/capture_controller.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_document.h"
+#include "edit/reference_planes.h"
 #include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
 #include "features/game_features.h"
@@ -105,6 +107,7 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
         ini::IniMap file;
         file.Load(SettingsIniPath());
         edit::LoadViewport(file, app.Views());
+        edit::LoadReferencePlanes(file, app.References().Planes(), app.References().Object());
     }
     app.Playback().SetLoopNonLooping(loopPolicy);
     app.Loader().SetForceHd(forceHdPolicy);

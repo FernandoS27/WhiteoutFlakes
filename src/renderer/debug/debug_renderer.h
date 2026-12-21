@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx/gfx.h"
+#include "renderer/debug/overlay_image_pass.h"
 #include "render_target.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
@@ -40,7 +41,7 @@ void DrawWireLines(gfx::IGFXDevice* gfx, gfx::IGFXCommandList* cmd, gfx::BufferH
 
 class DebugRenderer {
 public:
-    explicit DebugRenderer(RenderService& rs) noexcept : rs_(rs) {}
+    explicit DebugRenderer(RenderService& rs) noexcept : rs_(rs), images_(rs) {}
 
     bool CreateResources();
     void DestroyResources();
@@ -62,6 +63,11 @@ public:
     /// decides what they are — the node editor's rig is the first caller, and
     /// the renderer is not told that is what it is drawing.
     void RenderSceneOverlay();
+    /// The same overlay's images under @p depth: `Front` after the ground
+    /// grid, `Always` with the lines.
+    void RenderSceneImages(OverlayDepth depth) {
+        images_.Render(depth);
+    }
 
 private:
     bool CreateGridResources();
@@ -70,6 +76,7 @@ private:
     void DrawCollisionShapes(bool physicsBodies);
 
     RenderService& rs_;
+    OverlayImagePass images_;
 
     gfx::BufferHandle gridVB_ = gfx::BufferHandle::Invalid;
     i32 gridVertCount_ = 0;

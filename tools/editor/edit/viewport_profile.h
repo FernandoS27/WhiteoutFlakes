@@ -54,6 +54,7 @@ enum class ViewRow : u8 {
     Lod,
     // ---- Show: what else is drawn.
     Grid,
+    References, ///< References ▸: the reference planes, their ticks and Set Up.
     Particles,
     Ribbons,
     Events,
@@ -109,7 +110,9 @@ enum ShowFlag : u32 {
     kShowLights = 1u << 5,
     /// The renderer's four physics overlays, as one (§8.2).
     kShowPhysics = 1u << 6,
-    kShowFlagCount = 7,
+    /// The reference planes (edit/reference_planes.h).
+    kShowReferences = 1u << 7,
+    kShowFlagCount = 8,
 };
 
 struct ViewRowInfo {
@@ -216,6 +219,7 @@ struct ViewportFrame {
     /// The free camera's lens, where the workspace offers the choice.
     bool orthographic = false;
     bool grid = false;
+    bool references = false;
     bool particles = false;
     bool ribbons = false;
     bool events = false;
