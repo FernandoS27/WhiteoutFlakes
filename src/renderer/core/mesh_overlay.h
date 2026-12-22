@@ -116,7 +116,7 @@ inline constexpr u32 MeshOverlayResolveState(u32 elementState, u32 mark) {
 
 // Where each section starts in the element buffer (MeshOverlayData::sections).
 // Every element is float4: kMeshOverlayVertexRecords per vertex (position +
-// state, weights, indices, normal), one per edge (a, b, derived state, own
+// state, weights, indices, normal + soft weight), one per edge (a, b, derived state, own
 // state), one per face (a, b, c, state), and, when the host gave face ids, one
 // per four triangles (their face ids, in order), and the same again for face
 // groups.
@@ -162,6 +162,10 @@ struct GeosetElementDisplay {
     /// Each triangle tinted by its group's colour (`SetGeosetFaceGroups`),
     /// under the selection's and the hover's; group 0 is left untinted.
     bool groups = false;
+    /// The faces, edges and dots a soft selection reaches in a ramp from the
+    /// selection's colour down to blue, by each vertex's share of the move
+    /// (`SetGeosetSoftWeights`), under the selection's own and the hover's.
+    bool soft = false;
 
     bool operator==(const GeosetElementDisplay&) const = default;
 };
@@ -182,6 +186,8 @@ struct MeshOverlayGeometry {
     std::span<const u32> faceIds;
     /// Per triangle, the group it is tinted as; 0 for none. Empty for no tint.
     std::span<const u32> faceGroups;
+    /// Per vertex, its share of a soft move; empty for none.
+    std::span<const f32> softWeights;
 };
 
 // Fills `out` (layout.elementCount * 4 floats). `states` may be null.
@@ -304,6 +310,9 @@ inline constexpr u32 kMeshOverlayHardEdges = 1024u;
 // A faces pass that tints each triangle by its group and draws nothing for
 // group 0 (`GeosetElementDisplay::groups`).
 inline constexpr u32 kMeshOverlayGroupFaces = 2048u;
+// A soft selection's colours (`GeosetElementDisplay::soft`): on a faces pass,
+// the tint alone; on the cage and the dots, over their own colour.
+inline constexpr u32 kMeshOverlaySoft = 4096u;
 
 /// The display colour of face group @p group, as mesh_overlay.slang derives it:
 /// hues a golden-ratio step apart, so neighbouring numbers never look alike.

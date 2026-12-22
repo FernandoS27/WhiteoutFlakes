@@ -923,6 +923,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                                       : paths      ? "edit.mesh.hint.select.path"
                                                    : "edit.mesh.hint.select"))
                         .c_str());
+    // What a move of the selection takes with it, beside what is selected.
+    BuildSoftSection(session);
     // The Tool section (§5.5): the running tool, its parameters and its
     // Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6).

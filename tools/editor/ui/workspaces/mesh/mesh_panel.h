@@ -85,6 +85,8 @@ private:
     /// (EDIT_MODE_MODELLING_DESIGN.md §5.5): Tool, Topology at the Polygon
     /// level, Shading and Statistics, each filled by its phase.
     void BuildLevelForm(edit::EditSession& session);
+    /// The Soft Selection section (§5.8, mesh_soft_section.cpp).
+    void BuildSoftSection(edit::EditSession& session);
     /// The Tool section while nothing runs (mesh_tools.cpp): the level's tools
     /// by what they are for (`edit::ToolSections`), then the settings the shape
     /// tools share and the inspector, closed until they are asked for.
@@ -122,6 +124,10 @@ private:
         bool on = false;
     };
     std::optional<MaskRequest> maskRequest_;
+
+    /// Soft selection was on when the section was last drawn: it opens itself
+    /// when it is turned on, and stays as the user leaves it after.
+    bool softOpened_ = false;
 
     u32 anchor_ = ~0u;
     std::string nameBuffer_;

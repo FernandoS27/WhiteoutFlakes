@@ -388,6 +388,7 @@
       <tr><td><span class="ui">移除</span></td><td>溶解：表面保持闭合</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">删除</span></td><td>删除选中的多边形，或选中的顶点或边所在的所有多边形，留下一个洞；而<span class="ui">移除</span>会让表面在它拿掉的东西上方合拢。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">分离</span></td><td>将选中的多边形移出其网格</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">软选择</span></td><td>选择附近的部分会随它一起移动、旋转和缩放，离得越远影响越小</td><td class="keys"><kbd>O</kbd></td></tr>
       <tr><td><span class="ui">对称化</span></td><td>用另一侧的镜像替换网格的一侧</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
       <tr><td><span class="ui">控制操控器</span></td><td>用控制点晶格包围所选网格:移动其控制点即可弯曲其中的网格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">创建</span></td><td>选择一种形状，然后在视图中点击以放置、拉出底面并升起。它会成为一个新网格。</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
@@ -402,6 +403,7 @@
 <h2 id="setup">相关设置</h2>
 <ul>
   <li><strong><span class="ui">穿透选择</span>。</strong>也选取表面后方的元素。关闭时，单击或框选只取朝向你的部分。</li>
+  <li><strong><span class="ui">软选择</span>。</strong>网格上的颜色表示每个点会跟随多少移动：选择本身的颜色表示全部，蓝色表示影响范围的尽头。只要选择了内容，颜色就会出现，无需先移动。<span class="ui">衰减</span>、<span class="ui">半径</span>和<span class="ui">距离</span>位于面板中的同名分区；<kbd>[</kbd> 和 <kbd>]</kbd> 更改影响范围，<kbd>Shift</kbd>+<kbd>O</kbd> 换用下一种衰减，这三个键在移动过程中同样有效。</li>
   <li><strong><span class="ui">对称</span>。</strong>编辑网格的一侧时保持两侧镜像。再按一次关闭。平面出现时，视图中已显示镜像后的模型；<span class="ui">径向</span>则改为绕一条轴重复一个楔形。开启后，只有你编辑的一侧显示点和线，另一侧跟随每次移动，平面上的点始终留在平面上。面板中的<span class="ui">关闭</span>会让模型保持当时的样子。<code>.wem</code> 文件会保存此模式，下次打开时它仍处于开启状态；其他格式只包含完整的模型，不含此模式。</li>
   <li><strong><span class="ui">保留 UV</span>。</strong>移动的顶点在纹理下滑动，而不是拖动纹理。</li>
   <li><strong><span class="ui">重新计算法线</span>。</strong>重新着色移动部分周围的面；关闭则保留文件的法线。</li>

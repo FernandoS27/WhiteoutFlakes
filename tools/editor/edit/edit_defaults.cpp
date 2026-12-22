@@ -19,7 +19,7 @@ namespace {
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
 template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class Normals,
-          class KeyReduce, class CurveFit, class Physics, class Effects>
+          class KeyReduce, class CurveFit, class Physics, class Effects, class Soft>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -32,6 +32,7 @@ struct Refs {
     CurveFit& curveFit;
     Physics& physics;
     Effects& effects;
+    Soft& soft;
 };
 
 /// The Normals workspace's options, which live in a session slot: made on
@@ -49,6 +50,12 @@ auto& CurveFitOf(S& session) {
 }
 
 template <class S>
+auto& SoftOf(S& session) {
+    SoftSelection& held = const_cast<EditSession&>(session).template State<SoftSelection>();
+    return static_cast<std::conditional_t<std::is_const_v<S>, const SoftSelection&, SoftSelection&>>(held);
+}
+
+template <class S>
 auto RefsOf(S& session) {
     auto& brush = session.SkinTools().brush;
     return Refs<std::remove_reference_t<decltype(session.Gizmo())>,
@@ -61,10 +68,11 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(session.KeyReduce())>,
                 std::remove_reference_t<decltype(CurveFitOf(session))>,
                 std::remove_reference_t<decltype(session.PhysicsView())>,
-                std::remove_reference_t<decltype(session.EffectView())>>{
+                std::remove_reference_t<decltype(session.EffectView())>,
+                std::remove_reference_t<decltype(SoftOf(session))>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
         brush,           session.UvView(), NormalsOf(session),  session.KeyReduce(),
-        CurveFitOf(session), session.PhysicsView(), session.EffectView()};
+        CurveFitOf(session), session.PhysicsView(), session.EffectView(), SoftOf(session)};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -232,6 +240,14 @@ void Visit(A& a, B& b, F&& f) {
     f("EffectsBlast", a.effects.blast, b.effects.blast, 0u);
     f("EffectsBlastStrength", a.effects.blastStrength, b.effects.blastStrength, 0u);
     f("EffectsQuality", a.effects.quality, b.effects.quality, 5u);
+
+    f("SoftFalloff", a.soft.falloff, b.soft.falloff, static_cast<u32>(SoftFalloff::Count));
+    f("SoftPinch", a.soft.pinch, b.soft.pinch, 0u);
+    f("SoftBubble", a.soft.bubble, b.soft.bubble, 0u);
+    f("SoftDistance", a.soft.distance, b.soft.distance, static_cast<u32>(SoftDistance::Count));
+    f("SoftConnected", a.soft.connected, b.soft.connected, 0u);
+    f("SoftAcrossMeshes", a.soft.acrossMeshes, b.soft.acrossMeshes, 0u);
+    f("SoftBackfacing", a.soft.backfacing, b.soft.backfacing, 0u);
 }
 
 template <class T>
@@ -286,6 +302,8 @@ EditDefaults LoadEditDefaults() {
     defaults.normals.angle = std::clamp(defaults.normals.angle, 0.0f, 180.0f);
     defaults.normals.lineLength = std::clamp(defaults.normals.lineLength, 0.002f, 0.5f);
     defaults.normals.faintAngle = std::clamp(defaults.normals.faintAngle, 0.0f, 90.0f);
+    defaults.soft.pinch = std::clamp(defaults.soft.pinch, -kSoftShapeLimit, kSoftShapeLimit);
+    defaults.soft.bubble = std::clamp(defaults.soft.bubble, -kSoftShapeLimit, kSoftShapeLimit);
     // A filter that picks nothing is no filter: everything.
     if (defaults.physics.filter == 0)
         defaults.physics.filter = kPickEverything;

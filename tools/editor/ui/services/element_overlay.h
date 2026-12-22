@@ -29,6 +29,7 @@
 #include "ui/drag_select.h"
 #include "ui/hotkeys.h"
 #include "ui/services/boolean_tool.h"
+#include "ui/services/soft_selection_preview.h"
 #include "ui/tool_caddy.h"
 #include "whiteout/flakes/types.h"
 
@@ -102,6 +103,18 @@ public:
     /// stands down for exactly as long as one of them is up.
     bool WantsScroll() const {
         return wantsScroll_;
+    }
+
+    // ---- Soft selection (EDIT_MODE_MODELLING_DESIGN.md §5.8) ----
+    /// What the setting's keys and buttons do, a drag in flight weighed again
+    /// as it changes: on or off, the falloff after this one, and the reach
+    /// @p steps longer or shorter. Each says beside the pointer what it left.
+    void SwitchSoft();
+    bool SoftOn() const;
+    void NextSoftFalloff();
+    void StepSoft(i32 steps);
+    const ui::SoftSelectionPreview& Soft() const {
+        return soft_;
     }
 
     // ---- The UV workspace (EDIT_MODE_UV_DESIGN.md §10.2) ----
@@ -686,8 +699,8 @@ private:
     /// Whether the selection can answer a tool's first step. At the Mesh level
     /// the offered meshes always can, which is what a whole-mesh press runs on.
     bool HaveTarget(const edit::EditSession& session) const;
-    /// What a second pick would add to: border loops at the Border level, else
-    /// elements, over the offered meshes.
+    /// What a second pick would add to: border loops at the Border level, runs
+    /// of edges at the Edge level, else elements, over the offered meshes.
     u32 TargetsHeld(edit::EditSession& session, edit::MeshLevel level);
     /// The level the hover was PICKED at, which is not always the session's:
     /// Edit Triangulation picks corners at the Polygon level and a loop cut
@@ -888,6 +901,9 @@ private:
     };
     std::vector<CopyMask> copies_;
     u32 maskSerial_ = 0;   ///< Moves when Hide, Isolate or Show All changes `masks_`.
+    /// `ElementScope::shownPoints`, of `masks_` at `shownFor_`.
+    std::vector<std::vector<u8>> shownPoints_;
+    u32 shownFor_ = 0;
     u32 copiesSerial_ = 0; ///< Moves when `copies_` names other faces.
     /// What the actor holds of them: `copiesSerial_` and `mapsSerial_` as sent.
     std::pair<u32, u32> copiesSent_{~0u, ~0u};
@@ -997,6 +1013,12 @@ private:
 
     edit::MoveDrag drag_;
     bool moving_ = false;
+    ui::SoftSelectionPreview soft_;
+    bool softReady_ = false;   ///< This frame's hand would transform the selection.
+    bool softChanged_ = false; ///< A setting moved, which a drag in flight has yet to take.
+    std::string softSaid_;     ///< The pointer's readout, until `softSaidUntil_`.
+    f64 softSaidUntil_ = 0;
+    void SaySoft(const char* captionKey, const std::string& value);
     /// The move in flight was started by the gizmo, not by the shot harness:
     /// only that one is ended by the mouse button coming up.
     bool gizmoDrag_ = false;

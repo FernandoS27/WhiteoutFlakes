@@ -17,6 +17,7 @@
 #include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
+#include "edit/soft_selection.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -31,6 +32,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -1942,13 +1944,13 @@ TEST_CASE("After an edge extrude a plane's other edges still move alone", "[elem
     }
 }
 
-TEST_CASE("Soft selection follows connected edges and respects the radius", "[elements][phase3]") {
+TEST_CASE("Soft selection follows connected edges and respects the radius", "[elements][soft]") {
     Bench bench;
     bench.SelectPoints(1, {{1, 0}});
     const auto before = bench.Mesh(1);
-    auto& shape = bench.session.State<edit::ShapeSettings>();
-    shape.soft = true;
-    shape.radius = 2;
+    auto& soft = bench.session.State<edit::SoftSelection>();
+    soft.on = true;
+    soft.radius = 2;
     REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 2}).Refused());
     CHECK(bench.PointAt(1, 1, 0, 2) != wem::kInvalidIndex);
     CHECK(bench.PointAt(1, 0, 0, 1) != wem::kInvalidIndex);
@@ -1957,20 +1959,20 @@ TEST_CASE("Soft selection follows connected edges and respects the radius", "[el
     CHECK(Same(before, bench.Mesh(1)));
 }
 
-TEST_CASE("Changing the influence radius mid-drag restores the old rim", "[elements][phase3]") {
+TEST_CASE("Changing the influence radius mid-drag restores the old rim", "[elements][soft]") {
     Bench bench;
     bench.SelectPoints(1, {{1, 0}});
     const auto before = bench.Mesh(1);
-    auto& shape = bench.session.State<edit::ShapeSettings>();
-    shape.soft = true;
-    shape.radius = 2;
+    auto& soft = bench.session.State<edit::SoftSelection>();
+    soft.on = true;
+    soft.radius = 2;
     edit::MoveDrag drag;
     REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, ~0u, ~0u).Refused());
     const auto delta = Matrix44f::translation({0, 0, 2});
     edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
     bench.Refresh();
     CHECK(bench.PointAt(1, 0, 0, 1) != wem::kInvalidIndex);
-    shape.radius = 0.5f;
+    soft.radius = 0.5f;
     edit::ResizeInfluence(bench.Scope(), drag, {1, 0, 0});
     edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
     REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
@@ -1979,6 +1981,225 @@ TEST_CASE("Changing the influence radius mid-drag restores the old rim", "[eleme
     CHECK(bench.PointAt(1, 1, 0, 2) != wem::kInvalidIndex);
     REQUIRE(bench.session.Undo());
     CHECK(Same(before, bench.Mesh(1)));
+}
+
+TEST_CASE("Every soft falloff runs from the whole move to none of it", "[elements][soft]") {
+    edit::SoftSelection soft;
+    for (u8 f = 0; f < static_cast<u8>(edit::SoftFalloff::Count); ++f) {
+        soft.falloff = static_cast<edit::SoftFalloff>(f);
+        INFO("falloff " << static_cast<int>(f));
+        CHECK(edit::SoftWeight(soft, 0.0f) == 1.0f);
+        CHECK(edit::SoftWeight(soft, 1.0f) == 0.0f);
+        CHECK(edit::SoftWeight(soft, 2.0f) == 0.0f);
+        f32 last = 1.0f;
+        for (i32 i = 1; i < 32; ++i) {
+            const f32 w = edit::SoftWeight(soft, static_cast<f32>(i) / 32.0f, 7u);
+            CHECK(w >= 0.0f);
+            CHECK(w <= last + 1e-6f);
+            last = w;
+        }
+    }
+    // Custom at rest is Smooth; a pinch thins it and a bubble swells it.
+    soft.falloff = edit::SoftFalloff::Smooth;
+    const f32 smooth = edit::SoftWeight(soft, 0.3f);
+    soft.falloff = edit::SoftFalloff::Custom;
+    CHECK(edit::SoftWeight(soft, 0.3f) == Catch::Approx(smooth));
+    soft.pinch = 1.0f;
+    CHECK(edit::SoftWeight(soft, 0.3f) < smooth);
+    soft.pinch = 0.0f;
+    soft.bubble = 1.0f;
+    CHECK(edit::SoftWeight(soft, 0.3f) > smooth);
+    // Random is a point's own, and not every point's.
+    soft.falloff = edit::SoftFalloff::Random;
+    CHECK(edit::SoftWeight(soft, 0.5f, 3u) == edit::SoftWeight(soft, 0.5f, 3u));
+    CHECK(edit::SoftWeight(soft, 0.5f, 3u) != edit::SoftWeight(soft, 0.5f, 4u));
+}
+
+namespace {
+
+/// What @p soft gives the point of @p m at (@p x, @p y).
+f32 WeightAt(Bench& bench, const edit::SoftSelection& soft, u32 m, f32 x, f32 y) {
+    const edit::SoftField field = edit::SoftFieldOf(bench.Scope(), MeshLevel::Vertex, soft.acrossMeshes);
+    const edit::SoftWeights weights = edit::WeighSoft(field, soft);
+    const u32 point = bench.PointAt(m, x, y);
+    REQUIRE(point != wem::kInvalidIndex);
+    for (const edit::SoftField::Mesh& mesh : field.meshes)
+        if (mesh.mesh == m)
+            return weights.weight[mesh.first + point];
+    return 0.0f;
+}
+
+} // namespace
+
+TEST_CASE("A soft reach is measured four ways", "[elements][soft]") {
+    Bench bench;
+    edit::SoftSelection soft;
+    soft.on = true;
+    soft.falloff = edit::SoftFalloff::Linear;
+    soft.radius = 2;
+
+    SECTION("Through the air crosses the crack the surface stops at") {
+        bench.SelectPoints(1, {{1, 0}});
+        CHECK(WeightAt(bench, soft, 1, 1.1f, 0) == 0.0f);
+        soft.distance = edit::SoftDistance::Straight;
+        CHECK(WeightAt(bench, soft, 1, 1.1f, 0) == Catch::Approx(0.95f));
+        CHECK(WeightAt(bench, soft, 1, 0, 0) == Catch::Approx(0.5f));
+        soft.connected = true;
+        CHECK(WeightAt(bench, soft, 1, 1.1f, 0) == 0.0f);
+        CHECK(WeightAt(bench, soft, 1, 0, 0) == Catch::Approx(0.5f));
+    }
+    SECTION("Across the view a distance away from the eye is none") {
+        bench.SelectPoints(0, {{0, 0}});
+        soft.distance = edit::SoftDistance::View;
+        soft.sight = {1, 0, 0};
+        CHECK(WeightAt(bench, soft, 0, 1, 0) == Catch::Approx(1.0f));
+        CHECK(WeightAt(bench, soft, 0, 0, 1) == Catch::Approx(0.5f));
+        CHECK(WeightAt(bench, soft, 0, 1, 1) == Catch::Approx(0.5f));
+    }
+    SECTION("In edges the last one counted still takes a share") {
+        bench.SelectPoints(0, {{0, 0}});
+        soft.distance = edit::SoftDistance::Edges;
+        soft.edges = 1;
+        CHECK(WeightAt(bench, soft, 0, 1, 0) == Catch::Approx(0.5f));
+        CHECK(WeightAt(bench, soft, 0, 2, 0) == 0.0f);
+        soft.edges = 2;
+        CHECK(WeightAt(bench, soft, 0, 2, 0) == Catch::Approx(1.0f / 3.0f));
+    }
+    SECTION("Off, only the selection has any") {
+        bench.SelectPoints(1, {{1, 0}});
+        soft.on = false;
+        CHECK(WeightAt(bench, soft, 1, 1, 0) == 1.0f);
+        CHECK(WeightAt(bench, soft, 1, 0, 0) == 0.0f);
+    }
+}
+
+TEST_CASE("A soft reach over the meshes is one move and one undo", "[elements][soft]") {
+    Bench bench;
+    bench.SelectPoints(1, {{1, 0}});
+    const wem::Mesh grid = bench.Mesh(0), pair = bench.Mesh(1);
+    auto& soft = bench.session.State<edit::SoftSelection>();
+    soft.on = true;
+    soft.distance = edit::SoftDistance::Straight;
+    soft.falloff = edit::SoftFalloff::Constant;
+    soft.radius = 1000;
+
+    SECTION("Only the selected mesh, until it is asked to go further") {
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 2}).Refused());
+        CHECK(Same(grid, bench.Mesh(0)));
+        CHECK_FALSE(Same(pair, bench.Mesh(1)));
+    }
+    SECTION("Every offered mesh in reach") {
+        soft.acrossMeshes = true;
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 2}).Refused());
+        for (const u32 m : {0u, 1u})
+            for (const Vector3f& p : bench.View(m).cast.positions)
+                CHECK(p.z == Catch::Approx(2.0f));
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(grid, bench.Mesh(0)));
+        CHECK(Same(pair, bench.Mesh(1)));
+    }
+    SECTION("A mesh reached mid-drag joins the move, and one let go of is left alone") {
+        // A tenth from the grid's nearest: (1, 0) stands on one of its points.
+        bench.SelectPoints(1, {{1.1f, 0}});
+        soft.acrossMeshes = true;
+        soft.radius = 0.01f;
+        edit::MoveDrag drag;
+        REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, ~0u, ~0u).Refused());
+        CHECK(drag.parts.size() == 1);
+        const auto delta = Matrix44f::translation({0, 0, 2});
+        edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+        soft.radius = 1000;
+        edit::ResizeInfluence(bench.Scope(), drag, {1.1f, 0, 0});
+        edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+        CHECK(drag.parts.size() == 2);
+        CHECK(drag.primaryMesh == 1);
+        bench.Refresh();
+        for (const Vector3f& p : bench.View(0).cast.positions)
+            CHECK(p.z == Catch::Approx(2.0f));
+        const bool shrunk = GENERATE(false, true);
+        if (shrunk) {
+            soft.radius = 0.01f;
+            edit::ResizeInfluence(bench.Scope(), drag, {1.1f, 0, 0});
+            edit::MoveTo(bench.session, drag, delta, std::nullopt, true);
+        }
+        REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+        bench.Refresh();
+        for (const Vector3f& p : bench.View(0).cast.positions)
+            CHECK(p.z == Catch::Approx(shrunk ? 0.0f : 2.0f));
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(grid, bench.Mesh(0)));
+        CHECK(Same(pair, bench.Mesh(1)));
+    }
+}
+
+TEST_CASE("What a soft selection shows is what a move takes", "[elements][soft]") {
+    Bench bench;
+    bench.SelectPoints(0, {{1, 1}});
+    auto& soft = bench.session.State<edit::SoftSelection>();
+    soft.on = true;
+    soft.radius = 1.7f;
+    soft.falloff = GENERATE(edit::SoftFalloff::Smooth, edit::SoftFalloff::Random, edit::SoftFalloff::Custom);
+    soft.bubble = 0.7f;
+    soft.distance = GENERATE(edit::SoftDistance::Surface, edit::SoftDistance::Straight, edit::SoftDistance::Edges);
+    const edit::SoftField field = edit::SoftFieldOf(bench.Scope(), MeshLevel::Vertex, false);
+    const edit::SoftWeights weights = edit::WeighSoft(field, soft);
+    CHECK(weights.reached > 0);
+    const std::vector<f32> shown = edit::VertexWeights(field.meshes.front(), weights);
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    const std::vector<Vector3f>& at = bench.View(0).cast.positions;
+    REQUIRE(at.size() == shown.size());
+    for (usize v = 0; v < at.size(); ++v)
+        CHECK(at[v].z == Catch::Approx(shown[v]).margin(1e-5));
+}
+
+TEST_CASE("A soft reach leaves out what is hidden and, asked to, what faces away", "[elements][soft]") {
+    Bench bench;
+    bench.SelectPoints(0, {{0, 0}});
+    edit::SoftSelection soft;
+    soft.on = true;
+    soft.falloff = edit::SoftFalloff::Constant;
+    soft.radius = 100;
+    const u32 far = bench.PointAt(0, 1, 1);
+    REQUIRE(far != wem::kInvalidIndex);
+
+    std::vector<std::vector<u8>> shown(1, std::vector<u8>(bench.View(0).points.pointCount, 1));
+    shown[0][far] = 0;
+    edit::ElementScope scope = bench.Scope();
+    scope.shownPoints = shown;
+    const edit::SoftWeights partly = edit::WeighSoft(edit::SoftFieldOf(scope, MeshLevel::Vertex, false), soft);
+    CHECK(partly.weight[far] == 0.0f);
+    CHECK(partly.reached == bench.View(0).points.pointCount - 2);
+
+    edit::SoftField field = edit::SoftFieldOf(bench.Scope(), MeshLevel::Vertex, false);
+    CHECK(field.normal[far].length() == Catch::Approx(1.0f));
+    field.normal[far] = field.normal[far] * -1.0f;
+    CHECK(edit::WeighSoft(field, soft).weight[far] == 1.0f);
+    soft.backfacing = false;
+    CHECK(edit::WeighSoft(field, soft).weight[far] == 0.0f);
+}
+
+TEST_CASE("Soft selection opens at a radius of the model's size", "[elements][soft]") {
+    Bench bench;
+    auto& soft = bench.session.State<edit::SoftSelection>();
+    edit::SwitchSoftSelection(bench.session, true);
+    CHECK(soft.on);
+    const f32 opened = soft.radius;
+    CHECK(opened > 0.0f);
+    edit::StepSoftReach(soft, 1);
+    CHECK(soft.radius > opened);
+    edit::StepSoftReach(soft, -1);
+    CHECK(soft.radius == Catch::Approx(opened));
+    // The one it has stays through off and on.
+    soft.radius = 3.0f;
+    edit::SwitchSoftSelection(bench.session, false);
+    CHECK_FALSE(soft.on);
+    edit::SwitchSoftSelection(bench.session, true);
+    CHECK(soft.radius == 3.0f);
+    soft.distance = edit::SoftDistance::Edges;
+    soft.edges = 1;
+    edit::StepSoftReach(soft, -1);
+    CHECK(soft.edges == 1);
+    CHECK(soft.radius == 3.0f);
 }
 
 TEST_CASE("Individual origins scale disconnected islands around their own centers", "[elements][phase3]") {

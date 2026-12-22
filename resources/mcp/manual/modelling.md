@@ -25,13 +25,14 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 | Level | Ops |
 |---|---|
 | faces | extrude, inset, hinge, delete, flip, detach, duplicate, planar |
-| edges | chamfer, bevel, extrude, loop_cut, connect, dissolve, hard, soft, divide |
+| edges | chamfer, bevel, extrude, bridge, loop_cut, connect, dissolve, hard, soft, divide |
 | borders | cap, bridge, extrude |
 | vertices | weld, collapse, polygon |
 | whole meshes | slice, symmetrize, symmetry (Live Symmetry on or off), mirror, triangulate, retriangulate, to_quads, to_polygons, subdivide, smooth, normals |
 
 - Each op is one press of the editor's own tool: one undo step, with its output selected. An extrude's new faces are selected, ready for the next extrude.
 - `extrude` on edges or borders grows a strip from them. A border's carries on the surface; an interior edge's stands along the normal. `angle_deg` turns the strip about its edge (90 stands a border's up, -90 folds it under), and `curl_deg` with some `segments` rolls it into a lip or a cuff. `even_thickness` keeps its width round corners, `flat_end` brings the far side onto one plane, and `end` closes it: `cap` puts a face across a closed run, `point` narrows each run to one vertex, which with `type: "by_edge"` is a row of teeth. `taper`, `twist_deg`, `bend_deg`, `direction` and `wall_uvs` work as they do on faces.
+- `bridge` joins two border loops (level `borders`), two polygons (`faces`), or at level `edges` two border edges or two runs of touching ones. Single edges get one quad, or a triangle where they share a vertex; runs of different lengths get triangles between. `segments` cuts the band into rows, `twist` slides one side along by corners, and `taper` narrows or widens the middle rows.
 - A refusal is the editor's own sentence, such as "Select something first." or "That would join surfaces at a single vertex", and nothing changes.
 - `subdivide` rounds with Catmull-Clark. Sharp edges hold their line unless `creases` is false; a primitive box's edges are sharp, so run `soft` on them first for a rounded box.
 - `normals {outside: true}` turns every part to face out and re-shades it. Run it after building from arrays when a render looks dark or inside-out.
@@ -53,7 +54,7 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 
 ## Moving elements
 
-`transform {target: "faces", mesh, where, translate | rotate | scale}` moves the selected elements about their centre, the origin, or a `pivot_point`. `space_node` reads the numbers along a bone's axes.
+`transform {target: "faces", mesh, where, translate | rotate | scale}` moves the selected elements about their centre, the origin, or a `pivot_point`. `space_node` reads the numbers along a bone's axes. `soft {radius, falloff?, distance?}` takes what is near along with them, less the further it is: a bump or a bend, not a step. The panel's own soft selection is never used.
 
 ## Checking
 

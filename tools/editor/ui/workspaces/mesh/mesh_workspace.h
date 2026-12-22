@@ -27,7 +27,8 @@ public:
     /// panel keys a mesh's animated fields in the Curve Editor (services all).
     MeshWorkspace(UiContext& ctx, ElementOverlay& elementOverlay, MeshOverlay& meshOverlay, CurveEditor& curveEditor);
 
-    /// Cancel, the one key a drag in flight answers: it puts the drag back.
+    /// The keys a drag in flight answers: Cancel, which puts it back, and soft
+    /// selection's, which change what it takes with it.
     bool HeldKeys(const DocumentState& state, const ImGuiIO& io) override;
     bool Keys(const ShortcutFrame& keys) override;
     bool SelectionBounds(ui::WorldBox& box) override;
@@ -49,6 +50,8 @@ private:
     /// The modelling tools' keys (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when
     /// one of them ran.
     bool ToolKeys(edit::EditSession& session);
+    /// Soft selection's keys (§5.8): its falloff and reach answer mid-drag too.
+    bool SoftKeys(edit::EditSession& session);
 
     // ---- The Mesh level (EDIT_MODE_MESH_DESIGN.md §2.3) ----
     /// All, None, Invert and By Material, over meshes.

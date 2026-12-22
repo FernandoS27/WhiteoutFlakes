@@ -504,6 +504,8 @@ TEST_CASE("The construction tools pick, then set what they build") {
     // they meet; Bevel's height, then its inset; Array's spacing, then its count.
     CHECK(Shape(ToolId::Bridge, MeshLevel::Border) ==
           std::vector{MeshStep::Target, MeshStep::Second, MeshStep::Segments});
+    CHECK(Shape(ToolId::Bridge, MeshLevel::Edge) == Shape(ToolId::Bridge, MeshLevel::Border));
+    CHECK(edit::PickOf(ToolId::Bridge, MeshStep::Second, MeshLevel::Edge) == PickKind::Edge);
     CHECK(Shape(ToolId::Stitch, MeshLevel::Edge) == std::vector{MeshStep::Target, MeshStep::Second, MeshStep::Slide});
     CHECK(Shape(ToolId::GridFill, MeshLevel::Border) == std::vector{MeshStep::Target, MeshStep::Segments});
     CHECK(Shape(ToolId::Bevel, MeshLevel::Polygon) == std::vector{MeshStep::Target, MeshStep::Amount, MeshStep::Outline});

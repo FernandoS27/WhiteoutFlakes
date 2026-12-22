@@ -315,6 +315,7 @@ enum class Icon {
     Add,              ///< Lines of a list and a plus.
     Separate,         ///< Two bodies under a double arrow: pushed clear of each other.
     Taper,            ///< A strip widening from its tip, handles at its wide end.
+    SoftSelection,    ///< A sheet lifted by its middle, the crown solid.
 };
 
 } // namespace whiteout::flakes::ui

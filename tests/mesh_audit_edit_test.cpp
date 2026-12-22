@@ -1190,6 +1190,77 @@ TEST_CASE("Construction tools preserve the source on undo", "[construction]") {
         CHECK(edit::InspectMesh(bench.Mesh(0)).borders.empty());
         REQUIRE(bench.session.Undo());
     }
+    SECTION("Bridge joins two edges with a band of rows, tapered, and shows it first") {
+        // Two cards 2 apart; their facing edges.
+        Shape cards = {{{0,0,0},{1,0,0},{1,1,0},{0,1,0},{3,0,0},{4,0,0},{4,1,0},{3,1,0}},
+                       {{0,1,2,3},{4,5,6,7}}};
+        Bench bench(MakeDoc({cards}));
+        const auto before = bench.Mesh(0);
+        bench.PickEdges(0, MeshLevel::Edge, {{{1,0,0},{1,1,0}}, {{3,0,0},{3,1,0}}});
+        CHECK(edit::BridgeSidesHeld(bench.Scope()) == 2u);
+        bench.session.SetLevel(MeshLevel::Edge);
+        edit::ConstructionWire wire;
+        wire.Update(bench.Scope(), edit::ConstructionPreview::Bridge, settings);
+        CHECK(wire.lines.size() == 8); // one quad, two points a line
+        settings.segments = 2;
+        settings.taper = -0.5f;
+        wire.Update(bench.Scope(), edit::ConstructionPreview::Bridge, settings);
+        CHECK_FALSE(wire.refusal.Refused());
+        CHECK(wire.lines.size() == 14);
+        REQUIRE_FALSE(edit::RunBridge(bench.Scope(), MeshLevel::Edge, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 4);
+        CHECK(bench.Mesh(0).vertexCount() == 10);
+        bench.Refresh();
+        // The middle row at half its width.
+        CHECK_FALSE(bench.MembersAt(0, {2, 0.25f, 0}).empty());
+        CHECK_FALSE(bench.MembersAt(0, {2, 0.75f, 0}).empty());
+        REQUIRE(bench.session.Undo());
+        CHECK(wem::SameReflected(before, bench.Mesh(0)));
+    }
+    SECTION("Bridge fills a notch, its rows closing on the corner") {
+        // Two cards from one corner, a thin wedge open between them.
+        Shape notch = {{{0,0,0},{4,-0.5f,0},{4,-2,0},{0,-2,0},{4,0.5f,0},{4,2,0},{0,2,0},{-1,0,0}},
+                       {{0,3,2,1},{0,4,5,6},{0,6,7},{0,7,3}}};
+        Bench bench(MakeDoc({notch}));
+        bench.PickEdges(0, MeshLevel::Edge, {{{0,0,0},{4,-0.5f,0}}, {{0,0,0},{4,0.5f,0}}});
+        // One run of touching edges, and both sides all the same.
+        CHECK(edit::BridgeSidesHeld(bench.Scope()) == 2u);
+        settings.segments = 3;
+        REQUIRE_FALSE(edit::RunBridge(bench.Scope(), MeshLevel::Edge, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 4 + 3);
+        CHECK(bench.Mesh(0).vertexCount() == 8 + 2);
+        REQUIRE(bench.session.Undo());
+    }
+    SECTION("Bridge between a hole's two sides cuts its rows into the sides it closes on") {
+        Bench bench(MakeDoc({Grid(3, 3, {0, 0, 0}, {{1, 1}})}));
+        bench.PickEdges(0, MeshLevel::Edge, {{{1,1,0},{2,1,0}}, {{1,2,0},{2,2,0}}});
+        settings.segments = 2;
+        settings.taper = 0.5f;
+        REQUIRE_FALSE(edit::RunBridge(bench.Scope(), MeshLevel::Edge, settings).Refused());
+        CHECK(bench.Mesh(0).faceCount() == 8 + 2);
+        CHECK(edit::InspectMesh(bench.Mesh(0)).borders.size() == 12);
+        bench.Refresh();
+        // The hole's other two sides are the surface's: no taper moves them.
+        CHECK_FALSE(bench.MembersAt(0, {1, 1.5f, 0}).empty());
+        CHECK_FALSE(bench.MembersAt(0, {2, 1.5f, 0}).empty());
+        REQUIRE(bench.session.Undo());
+    }
+    SECTION("Bridge says what it needs of the edges, and writes nothing") {
+        Bench bench(MakeDoc({Grid(3, 1)}));
+        const auto before = bench.Mesh(0);
+        const auto refusal = [&] { return edit::RunBridge(bench.Scope(), MeshLevel::Edge, settings).model; };
+        bench.PickEdges(0, MeshLevel::Edge, {{{1,0,0},{1,1,0}}});
+        CHECK(edit::BridgeSidesHeld(bench.Scope()) == 0u);
+        CHECK(refusal() == geom::ModelRefusal::InteriorEdges);
+        // A straight run is one side, waiting for the other.
+        bench.PickEdges(0, MeshLevel::Edge, {{{0,0,0},{1,0,0}}, {{1,0,0},{2,0,0}}});
+        CHECK(edit::BridgeSidesHeld(bench.Scope()) == 1u);
+        CHECK(refusal() == geom::ModelRefusal::NeedsTwoRuns);
+        CHECK(wem::SameReflected(before, bench.Mesh(0)));
+        for (const auto why : {geom::ModelRefusal::InteriorEdges, geom::ModelRefusal::NeedsTwoRuns,
+                               geom::ModelRefusal::RunsCross})
+            CHECK(edit::RefusalKey(why) != nullptr);
+    }
     SECTION("Extrude maps wall UVs without flattening them") {
         Bench bench(MakeDoc({Grid(1, 1)}));
         bench.Pick(0, MeshLevel::Polygon, {0});

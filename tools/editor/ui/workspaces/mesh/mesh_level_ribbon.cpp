@@ -9,6 +9,7 @@
 #include "edit/edit_session.h"
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
+#include "edit/soft_selection.h"
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -25,6 +26,7 @@
 #include <span>
 #include <string>
 #include "ui/workspaces/mesh/mesh_ribbon_shared.h"
+#include "ui/workspaces/mesh/mesh_soft_section.h"
 
 namespace whiteout::flakes {
 
@@ -149,6 +151,22 @@ void MeshWorkspace::BuildElementSelectionGroup(edit::MeshLevel level) {
         if (level == L::Edge &&
             ui::SelectGlyph(false, V::PartialLoop, live, elementOverlay_.PathArmed(true)) == Press::Main)
             elementOverlay_.Path(true);
+        // Soft Selection ▾: the glyph switches it, the arrow picks its falloff,
+        // which is also asking for it.
+        edit::SoftSelection off;
+        edit::SoftSelection& soft = session ? session->State<edit::SoftSelection>() : off;
+        const Press softly = ui::SelectGlyph(false, V::Soft, live, soft.on, true);
+        const ui::PopupAnchor softAnchor = ui::RibbonIconAnchor();
+        if (softly == Press::Main)
+            elementOverlay_.SwitchSoft();
+        if (softly == Press::Menu)
+            ImGui::OpenPopup("##sel.softmenu");
+        ui::SetNextPopupUnder(softAnchor);
+        if (ImGui::BeginPopup("##sel.softmenu")) {
+            if (mesh_soft::FalloffRows(soft.falloff) && !soft.on)
+                elementOverlay_.SwitchSoft();
+            ImGui::EndPopup();
+        }
         ui::EndRibbonRows();
     });
 }
@@ -342,6 +360,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Divide},
             {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
             {"##e.stitch", ui::Icon::Stitch, "edit.mesh.tool.stitch", "edit.mesh.tool.stitch.tip"},
+            {"##e.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge_edge.tip", false,
+             Hotkey::Bridge},
         };
         static constexpr LevelCommand kB[] = {
             {"##e.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip", false,
@@ -385,6 +405,9 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             if (Live(false, kA[7], live, elementOverlay_.Draft().tool == edit::ToolId::Stitch) ==
                 ui::RibbonPress::Main)
                 elementOverlay_.StartToolById(edit::ToolId::Stitch);
+            if (Live(false, kA[8], live, elementOverlay_.Draft().tool == edit::ToolId::Bridge) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.Bridge();
             if (Live(true, kB[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.Collapse();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)

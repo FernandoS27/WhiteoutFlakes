@@ -19,6 +19,7 @@
 #include "edit/normals_state.h"
 #include "edit/physics_edits.h"
 #include "edit/skin_state.h"
+#include "edit/soft_selection.h"
 #include "edit/timeline_state.h"
 #include "edit/transform_options.h"
 #include "edit/uv_state.h"
@@ -41,6 +42,9 @@ struct EditDefaults {
     CurveFitSettings curveFit;
     PhysicsViewOptions physics;
     EffectViewOptions effects;
+    /// How it falls off and what it reaches; whether it is on, and how far, is
+    /// the document's.
+    SoftSelection soft;
 };
 
 /// The ini's, over the built-in ones where a key is missing or unreadable.

@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "ui/ui_layout.h"
 #include "edit/element_selection.h"
+#include "edit/soft_selection.h"
 #include "edit/transform_options.h"
 #include "ui/hotkeys.h"
 #include "ui/services/element_overlay.h"
@@ -23,9 +24,34 @@ using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
 bool MeshWorkspace::HeldKeys(const DocumentState& state, const ImGuiIO& io) {
-    if (!io.WantTextInput && ImGui::IsMouseDown(ImGuiMouseButton_Left) && state.mode == ViewerMode::Edit &&
-        state.workspace == Workspace::Mesh && elementOverlay_.Moving() && Pressed(Hotkey::Cancel)) {
+    if (io.WantTextInput || !ImGui::IsMouseDown(ImGuiMouseButton_Left) || state.mode != ViewerMode::Edit ||
+        state.workspace != Workspace::Mesh || !elementOverlay_.Moving())
+        return false;
+    if (Pressed(Hotkey::Cancel)) {
         elementOverlay_.Escape();
+        return true;
+    }
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && SoftKeys(*session);
+}
+
+bool MeshWorkspace::SoftKeys(edit::EditSession& session) {
+    if (Pressed(Hotkey::MeshSoftSelection)) {
+        elementOverlay_.SwitchSoft();
+        return true;
+    }
+    if (!session.State<edit::SoftSelection>().on)
+        return false;
+    if (Pressed(Hotkey::MeshSoftFalloff)) {
+        elementOverlay_.NextSoftFalloff();
+        return true;
+    }
+    if (Pressed(Hotkey::MeshSoftRadiusDown, true)) {
+        elementOverlay_.StepSoft(-1);
+        return true;
+    }
+    if (Pressed(Hotkey::MeshSoftRadiusUp, true)) {
+        elementOverlay_.StepSoft(1);
         return true;
     }
     return false;
@@ -109,6 +135,8 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
             }
         }
         if (Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
+            return true;
+        if (SoftKeys(*session))
             return true;
     }
     // The tools' own keys, at every level including Mesh (To Quads there).

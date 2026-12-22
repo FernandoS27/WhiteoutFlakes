@@ -273,7 +273,11 @@ constexpr const char* kShippedDefaults =
     "language_reload=\n"
     "language_install=\n"
     "language_template=\n"
-    "language_folder=\n";
+    "language_folder=\n"
+    "mesh_soft_selection=O\n"
+    "mesh_soft_falloff=Shift+O\n"
+    "mesh_soft_radius_down=LeftBracket\n"
+    "mesh_soft_radius_up=RightBracket\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

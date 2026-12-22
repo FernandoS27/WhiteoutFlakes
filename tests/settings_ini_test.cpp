@@ -341,6 +341,13 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.physics.test.blastAtStart = true;
     saved.physics.test.blastRadius = 2.5f;
     saved.physics.test.blastChannel = 3;
+    saved.soft.falloff = edit::SoftFalloff::Custom;
+    saved.soft.pinch = -1.5f;
+    saved.soft.distance = edit::SoftDistance::Edges;
+    saved.soft.acrossMeshes = true;
+    saved.soft.backfacing = false;
+    saved.soft.on = true;
+    saved.soft.radius = 12.0f;
     edit::SaveEditDefaults(saved);
 
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
@@ -376,6 +383,14 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     CHECK(loaded.physics.test.blastAtStart);
     CHECK(loaded.physics.test.blastRadius == 2.5f);
     CHECK(loaded.physics.test.blastChannel == 3u);
+    CHECK(loaded.soft.falloff == edit::SoftFalloff::Custom);
+    CHECK(loaded.soft.pinch == -1.5f);
+    CHECK(loaded.soft.distance == edit::SoftDistance::Edges);
+    CHECK(loaded.soft.acrossMeshes);
+    CHECK_FALSE(loaded.soft.backfacing);
+    // Whether it is on, and its reach, are the document's.
+    CHECK_FALSE(loaded.soft.on);
+    CHECK(loaded.soft.radius == 0.0f);
 }
 
 TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") {
@@ -384,7 +399,7 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     {
         std::ofstream f(ini.path);
         f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\nPhysicsPickFilter=0\n"
-             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\n";
+             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\nSoftFalloff=9\nSoftBubble=40\n";
     }
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
     CHECK(loaded.gizmo.space == edit::TransformSpace::World);
@@ -396,6 +411,8 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     // A joint kind's `Count` is By role, so only past it is bad.
     CHECK(loaded.physics.bodyKind == whiteout::models::wem::PhysicsShapeKind::Capsule);
     CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Count);
+    CHECK(loaded.soft.falloff == edit::SoftFalloff::Smooth);
+    CHECK(loaded.soft.bubble == edit::kSoftShapeLimit);
 }
 
 TEST_CASE("Solid bones start on, whatever the key they had before saved", "[settings]") {

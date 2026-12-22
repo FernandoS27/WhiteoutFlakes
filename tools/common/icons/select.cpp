@@ -97,6 +97,13 @@ void ShortestPath(Pen& p) {
     p.Path({{5.7f, 13.4f}, {8, 13.4f}, {8, 2.6f}, {10.3f, 2.6f}}, Mark, 2.0f, kBold);
 }
 
+void SoftSelection(Pen& p) {
+    // A sheet lifted by its middle, the rest following less and less.
+    p.Curve({{0.7f, 12.9f}, {2.5f, 12.3f}, {4.2f, 9.8f}}, Ink);
+    p.Curve({{5.6f, 6.9f}, {6.7f, 4.5f}, {8, 3.6f}, {9.3f, 4.5f}, {10.4f, 6.9f}}, Mark, kBold);
+    p.Curve({{11.8f, 9.8f}, {13.5f, 12.3f}, {15.3f, 12.9f}}, Ink);
+}
+
 void Transfer(Pen& p) {
     // A point picked, and the face it becomes.
     p.Dot(2.4f, 8, 2.2f, Ink);

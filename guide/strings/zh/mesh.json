@@ -23,6 +23,7 @@
   "c.delete": "删除选中的多边形，或选中的顶点或边所在的所有多边形，留下一个洞；而{{UI:edit.mesh.tool.remove}}会让表面在它拿掉的东西上方合拢。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。关闭时，单击或框选只取朝向你的部分。",
+  "s.soft": "<strong>{{UI:edit.mesh.section.soft}}。</strong>{{UIT:edit.mesh.soft.on.tip}}。只要选择了内容，颜色就会出现，无需先移动。{{UI:edit.mesh.soft.falloff}}、{{UI:edit.mesh.soft.radius}}和{{UI:edit.mesh.soft.distance}}位于面板中的同名分区；{{KEY:mesh_soft_radius_down}} 和 {{KEY:mesh_soft_radius_up}} 更改影响范围，{{KEY:mesh_soft_falloff}} 换用下一种衰减，这三个键在移动过程中同样有效。",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面出现时，视图中已显示镜像后的模型；{{UI:edit.mesh.tool.symmetry.radial}}则改为绕一条轴重复一个楔形。开启后，只有你编辑的一侧显示点和线，另一侧跟随每次移动，平面上的点始终留在平面上。面板中的{{UI:edit.mesh.symmetry.off}}会让模型保持当时的样子。<code>.wem</code> 文件会保存此模式，下次打开时它仍处于开启状态；其他格式只包含完整的模型，不含此模式。",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",

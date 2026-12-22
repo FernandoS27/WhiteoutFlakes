@@ -122,7 +122,7 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Cut:
         return static_cast<u8>(kVertex | kEdge | kPolygon);
     case ToolId::Bridge:
-        return static_cast<u8>(kBorder | kPolygon);
+        return static_cast<u8>(kEdge | kBorder | kPolygon);
     // The whole-mesh ones, which the Mesh level runs over every offered mesh
     // and an element level over what is selected.
     case ToolId::Slice:
@@ -426,6 +426,8 @@ const char* StepKey(const MeshDraft& draft) {
         // vertex" twice running says nothing about which vertex moves.
         if (draft.tool == ToolId::TargetWeld)
             return step == MeshStep::Second ? "edit.mesh.step.weld.onto" : "edit.mesh.step.weld.from";
+        if (draft.tool == ToolId::Bridge && draft.level == MeshLevel::Edge)
+            return step == MeshStep::Second ? "edit.mesh.step.bridge_edge.to" : "edit.mesh.step.bridge_edge.from";
         if (draft.tool == ToolId::Bridge)
             return step == MeshStep::Second ? "edit.mesh.step.bridge.to" : "edit.mesh.step.bridge.from";
         if (draft.tool == ToolId::Stitch)
@@ -580,7 +582,7 @@ constexpr ToolSection kVertexSections[] = {{ToolGroup::Merge, kVertexMerge},
                                            {ToolGroup::Build, kVertexBuild},
                                            {ToolGroup::Shape, kVertexShape}};
 
-constexpr ToolId kEdgeBuild[] = {ToolId::Chamfer, ToolId::ExtrudeBorder};
+constexpr ToolId kEdgeBuild[] = {ToolId::Chamfer, ToolId::ExtrudeBorder, ToolId::Bridge};
 constexpr ToolId kEdgeCut[] = {ToolId::LoopCut, ToolId::Connect, ToolId::Cut, ToolId::InsertVertex, ToolId::Divide};
 constexpr ToolId kEdgeMerge[] = {ToolId::Collapse, ToolId::Remove, ToolId::Delete, ToolId::Stitch};
 constexpr ToolId kEdgeShading[] = {ToolId::Hard, ToolId::Soft};

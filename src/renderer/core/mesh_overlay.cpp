@@ -146,6 +146,7 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
     const bool skinned = g.boneWeights.size() >= static_cast<usize>(layout.vertexCount) * 4 &&
                          g.boneIndices.size() >= static_cast<usize>(layout.vertexCount) * 4;
     const bool normals = g.normals.size() >= layout.vertexCount;
+    const bool soft = g.softWeights.size() >= layout.vertexCount;
 
     for (u32 v = 0; v < layout.vertexCount; ++v) {
         f32* r = &out[(layout.vertexBase + v * kMeshOverlayVertexRecords) * 4];
@@ -162,7 +163,7 @@ void PackMeshOverlay(std::span<f32> out, const MeshOverlayGeometry& g,
         r[12] = n.x;
         r[13] = n.y;
         r[14] = n.z;
-        r[15] = 0.0f;
+        r[15] = soft ? g.softWeights[v] : 0.0f;
     }
     const bool faceIds = layout.faceIdCount != 0 && g.faceIds.size() >= layout.faceCount;
     for (u32 e = 0; e < layout.edgeCount && e < g.edges.size(); ++e) {

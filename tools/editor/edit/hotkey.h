@@ -254,6 +254,11 @@ enum class Hotkey : u16 {
     LanguageInstall,
     LanguageTemplate,
     LanguageFolder,
+    // Mesh's soft selection (EDIT_MODE_MODELLING_DESIGN.md §5.8), appended likewise.
+    MeshSoftSelection,
+    MeshSoftFalloff,
+    MeshSoftRadiusDown,
+    MeshSoftRadiusUp,
     Count,
 };
 

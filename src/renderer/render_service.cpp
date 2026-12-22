@@ -960,6 +960,11 @@ void RenderService::SetGeosetFaceGroups(u32 actor, i32 geosetId, std::span<const
     a->render.overlay.SetFaceGroups(geosetId, triangleGroups);
 }
 
+void RenderService::SetGeosetSoftWeights(u32 actor, i32 geosetId, std::span<const f32> weights) {
+    if (model::Actor* a = Scene().Actors().Find(actor))
+        a->render.overlay.SetSoftWeights(geosetId, weights);
+}
+
 void RenderService::SetMeshHover(u32 actor, i32 geosetId, core::MeshElementKind kind,
                                  std::span<const u32> ids, std::span<const u32> outline) {
     model::Actor* a = Scene().Actors().Find(actor);

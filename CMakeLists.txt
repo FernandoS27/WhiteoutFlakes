@@ -3037,6 +3037,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
+    tools/editor/edit/soft_selection.cpp
     tools/editor/edit/element_parts.cpp
     tools/editor/edit/element_construction.cpp
     tools/editor/edit/element_create.cpp
@@ -3361,8 +3362,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/drag_select.cpp
     tools/editor/ui/select_glyphs.cpp
     tools/editor/ui/services/element_overlay.cpp
+    tools/editor/ui/services/soft_selection_preview.cpp
     tools/editor/ui/workspaces/mesh/mesh_panel.cpp
     tools/editor/ui/workspaces/mesh/mesh_tools.cpp
+    tools/editor/ui/workspaces/mesh/mesh_soft_section.cpp
     tools/editor/ui/workspaces/mesh/mesh_workspace.cpp
     tools/editor/ui/workspaces/mesh/mesh_ribbon.cpp
     tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp

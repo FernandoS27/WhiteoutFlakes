@@ -33,6 +33,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+struct SoftField;
+struct SoftSelection;
 struct ViewPose;
 
 /// The refusals only the viewer can know (§5.6).
@@ -102,6 +104,9 @@ struct ElementScope {
     ElementViews& views;
     std::span<const u8> offered;
     const ViewPose* pose = nullptr;
+    /// Per mesh and point, 0 for one its hidden elements took off the screen,
+    /// which no soft influence reaches; empty where nothing is hidden.
+    std::span<const std::vector<u8>> shownPoints = {};
 };
 
 /// The offered meshes with a view and a selection at @p level, ascending.
@@ -147,9 +152,7 @@ bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& fra
 
 /// Per-session options for component transforms and surface edits.
 struct ShapeSettings {
-    bool soft = false, individual = false, customPivot = false, pickPivot = false;
-    f32 radius = 5.f;
-    i32 falloff = 0;
+    bool individual = false, customPivot = false, pickPivot = false;
     Vector3f pivot{0, 0, 0};
     i32 snap = 0;
     i32 target = 0, iterations = 1;
@@ -175,13 +178,15 @@ struct MoveDrag {
         /// pose, moves, and comes back to rest. Empty at rest.
         std::vector<Matrix44f> toPosed;
         std::vector<Matrix44f> toRest;
+        /// Parallel to `vertices`, the selection's first: the share of the move
+        /// each takes. Empty when all of them take it whole.
+        std::vector<f32> influence;
+        std::vector<Vector3f> pivotOffset; ///< Individual Origins': from the drag's.
         /// The re-shade a move that keeps every shape makes
         /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.5): the corners at points
         /// whose every face moves whole, with their normal and tangent at
         /// `began`, are turned with the move; the other points of `faces`,
         /// the rim, are shaded again.
-        std::vector<f32> influence;
-        std::vector<Vector3f> pivotOffset;
         std::vector<u32> turned;
         std::vector<Vector3f> turnedNormals;
         std::vector<Vector4f> turnedTangents;
@@ -224,16 +229,26 @@ struct MoveDrag {
     /// gizmo's factor.
     enum class Kind : u8 { Move, Clone, Hinge, Inset };
     Kind kind = Kind::Move;
+    /// What a soft move was weighed over as it began (soft_selection.h), so a
+    /// new reach under the hand weighs the shape the drag started from.
+    std::shared_ptr<const SoftField> field;
 };
 using DragKind = MoveDrag::Kind;
-
-void ResizeInfluence(const ElementScope& scope, MoveDrag& drag, const Vector3f& origin);
 
 /// `began`: the selection's points captured, each mesh's view written on its
 /// first edit, and the move opened as the session's gesture. @p primaryVertex
 /// (a vertex of @p primaryMesh's view) is Snap's primary; any when invalid.
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                       u32 primaryVertex);
+/// The same with @p soft and @p individual (Individual Origins) in place of the
+/// session's own: a command's move, which no setting of the panel's may bend.
+ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                      u32 primaryVertex, const SoftSelection& soft, bool individual);
+/// The session's soft selection as it now stands put on a soft move that is
+/// open, every point back at its start: the caller's next `MoveTo` places them.
+/// @p origin is the gizmo's as the drag began. A mesh the reach has grown onto
+/// joins the gesture.
+void ResizeInfluence(const ElementScope& scope, MoveDrag& drag, const Vector3f& origin);
 /// One frame: every point at its `began` position through @p delta (document
 /// space, row vectors); with @p snapTo, the primary point written as it, bit
 /// for bit. The faces around re-shaded when @p reshade, a clone's walls with the
@@ -474,10 +489,13 @@ enum class Construction { Grid, Stitch, Bevel, Array };
 ToolRefusal RunConstruction(const ElementScope& scope, MeshLevel level, Construction action,
                             const ConstructionSettings& settings);
 /// Bridge (§3.16). At the Border level the two selected border loops are
-/// joined; at the Polygon level the two selected polygons are replaced by a
-/// band of quads between their rims, which is `PlanBridgeFaces`.
+/// joined, and at the Edge level the two edges or runs of them
+/// (`PlanBridgeEdges`); at the Polygon level the two selected polygons are
+/// replaced by a band of quads between their rims, which is `PlanBridgeFaces`.
 ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level, const ConstructionSettings& settings = {});
-void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const ConstructionSettings& settings);
+/// A bridge's band cut into rows and tapered; @p rungs are an open band's ends.
+void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const ConstructionSettings& settings,
+                   const wem::geom::BandRungs& rungs = {});
 void MapWalls(wem::Mesh& mesh, const wem::geom::ModelPlan& plan, u32 oldFaces);
 struct MeshIssues {
     std::vector<u32> borders, loose, degenerate, duplicates, nonManifold;

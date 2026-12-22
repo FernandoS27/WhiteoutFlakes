@@ -79,6 +79,7 @@ bool MeshWheelNeedsSelection(MeshWheelCommand command) {
     case C::SelectAll:
     case C::SelectNone:
     case C::SelectInvert:
+    case C::SoftSelection:
     // The click modes arm on nothing and take their own picks.
     case C::Cut:
     case C::TargetWeld:
@@ -143,6 +144,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Pointer, "ribbon.group.selection", MeshSubmenu::Select);
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
+        r.Command(ui::Icon::Bridge, "edit.mesh.tool.bridge", C::Bridge);
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
         r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
@@ -255,6 +257,8 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
             r.Command(ui::Icon::SelectRing, "edit.mesh.select.ring", C::Ring);
             r.Command(ui::Icon::SelectSharp, "edit.mesh.select.sharp", C::Sharp);
         }
+        if (state.level != MeshLevel::Mesh)
+            r.Toggle(ui::Icon::SoftSelection, "edit.mesh.section.soft", C::SoftSelection, state.softOn);
         break;
     case MeshSubmenu::Create: {
         struct Shape {

@@ -90,6 +90,7 @@ enum class MeshWheelCommand : u8 {
     Loop,
     Ring,
     Sharp,
+    SoftSelection, ///< A toggle.
     // View >.
     Hide,
     Isolate,
@@ -142,6 +143,8 @@ struct MeshWheelState {
     bool mirrorFromPositive = true;
     /// Live Symmetry is on for what the command would act on.
     bool symmetryOn = false;
+    /// Soft selection is on.
+    bool softOn = false;
 };
 
 /// One sector or row, finished: labels and notes already looked up.

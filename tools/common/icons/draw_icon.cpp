@@ -292,9 +292,10 @@ constexpr IconRow kIcons[] = {
     {Icon::Add, "Add", IconRole::Add, icons::Add},
     {Icon::Separate, "Separate", IconRole::Adjust, icons::Separate},
     {Icon::Taper, "Taper", IconRole::Adjust, icons::Taper},
+    {Icon::SoftSelection, "SoftSelection", IconRole::Adjust, icons::SoftSelection},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::Taper) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::SoftSelection) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

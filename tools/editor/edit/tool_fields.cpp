@@ -413,7 +413,8 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
     case ToolId::Bridge: {
         std::vector<ToolField> fields = {
             Int(ToolParam::BridgeSegments, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, false),
-            Int(ToolParam::BridgeTwist, "edit.field.twist", -32.0f, 32.0f, false, "edit.mesh.tool.bridge.twist.tip")};
+            Int(ToolParam::BridgeTwist, "edit.field.twist", -32.0f, 32.0f, false,
+                level == MeshLevel::Edge ? "edit.mesh.tool.bridge_edge.twist.tip" : "edit.mesh.tool.bridge.twist.tip")};
         // A taper bends the rings between the ends, and one segment has none.
         if (tools.bridgeSegments > 1)
             fields.push_back({.param = ToolParam::BridgeTaper,
@@ -788,7 +789,7 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
     case ToolId::InsertVertex:
         return "edit.mesh.tool.insert_vertex.tip";
     case ToolId::Bridge:
-        return "edit.mesh.tool.bridge.tip";
+        return level == MeshLevel::Edge ? "edit.mesh.tool.bridge_edge.tip" : "edit.mesh.tool.bridge.tip";
     case ToolId::Bevel:
         return "edit.mesh.tool.bevel.tip";
     case ToolId::Array:

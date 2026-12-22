@@ -388,6 +388,7 @@
       <tr><td><span class="ui">제거</span></td><td>용해: 표면이 닫힌 채로 유지됩니다</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">삭제</span></td><td>선택한 폴리곤, 또는 선택한 정점이나 모서리가 속한 모든 폴리곤을 삭제하고 구멍을 남깁니다. 반면 <span class="ui">제거</span>는 빼낸 자리 위로 표면을 닫습니다.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">분리</span></td><td>선택한 폴리곤을 메시 밖으로 옮깁니다</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">소프트 선택</span></td><td>선택 가까이에 있는 부분이 함께 이동, 회전, 크기 조절되며 멀수록 덜 따라옵니다</td><td class="keys"><kbd>O</kbd></td></tr>
       <tr><td><span class="ui">대칭화</span></td><td>메시의 한쪽을 다른 쪽의 대칭으로 바꿉니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
       <tr><td><span class="ui">컨트롤 기즈모</span></td><td>선택한 메시를 제어점 격자로 둘러쌉니다. 점을 옮기면 안의 메시가 휩니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">만들기</span></td><td>모양을 고른 뒤 뷰에서 클릭해 배치하고, 바닥 크기를 정하고, 높이를 올립니다. 새 메시가 됩니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
@@ -402,6 +403,7 @@
 <h2 id="setup">설정하기</h2>
 <ul>
   <li><strong><span class="ui">투과 선택</span>.</strong> 표면 뒤의 요소도 선택합니다. 꺼져 있으면 클릭이나 상자는 이쪽을 향한 것만 선택합니다.</li>
+  <li><strong><span class="ui">소프트 선택</span>.</strong> 메시의 색은 각 점이 움직임을 얼마나 받는지 보여 줍니다. 선택의 색은 전부, 파란색은 범위의 끝입니다. 색은 무언가를 선택하는 즉시, 움직이기 전부터 표시됩니다. <span class="ui">감쇠</span>, <span class="ui">반지름</span>, <span class="ui">거리</span> 설정은 패널의 같은 이름 섹션에 있습니다. <kbd>[</kbd> 및 <kbd>]</kbd> 키로 범위를 바꾸고 <kbd>Shift</kbd>+<kbd>O</kbd> 키로 다음 감쇠로 넘어가며, 세 키 모두 이동하는 동안에도 작동합니다.</li>
   <li><strong><span class="ui">대칭</span>.</strong> 메시의 한쪽을 편집하는 동안 반대쪽을 대칭으로 유지합니다. 다시 누르면 꺼집니다. 평면이 나타날 때 대칭된 모델이 이미 표시됩니다. <span class="ui">방사형</span> 유형은 대신 쐐기 하나를 축 둘레로 반복합니다. 켜져 있는 동안에는 편집하는 쪽에만 점과 선이 표시되고, 반대쪽은 모든 이동을 따라가며, 평면 위의 점은 평면에 남습니다. 패널의 <span class="ui">끄기</span> 버튼을 누르면 모델은 그때 모습 그대로 남습니다. <code>.wem</code>은 이 모드도 저장하므로 다음에 열 때 다시 켜져 있습니다. 다른 형식에는 모드 없이 모델 전체만 들어갑니다.</li>
   <li><strong><span class="ui">UV 유지</span>.</strong> 이동한 정점이 텍스처를 끌지 않고 그 아래로 미끄러집니다.</li>
   <li><strong><span class="ui">노멀 다시 계산</span>.</strong> 이동한 부분 주변의 면을 다시 셰이딩합니다. 끄면 파일의 노멀을 유지합니다.</li>

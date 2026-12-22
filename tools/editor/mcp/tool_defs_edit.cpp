@@ -141,7 +141,8 @@ constexpr Router kRouters[] = {
      "(from?), angle?, scale?, trim?: {origin, normal}} (a row of copies, cut back to a slope)\n"
      "- edges: chamfer {amount}, bevel {amount, segments?, profile?} (rounded: profile 0.5 round, 0.25 flat), "
      "loop_cut {near, segments?, slide?}, connect {segments?}, dissolve, hard, soft, "
-     "divide {segments?}; borders: cap, bridge; both: extrude {amount, type?, angle_deg?, segments?, curl_deg?, "
+     "divide {segments?}; borders: cap; both: bridge {segments?, twist?, taper?} (level edges joins two border edges "
+     "or runs of them), extrude {amount, type?, angle_deg?, segments?, curl_deg?, "
      "taper?, end?} (a strip on along the surface, stood up by angle_deg 90; end: cap or point)\n"
      "- vertices: weld {threshold?}, collapse, polygon\n"
      "- whole meshes: slice {origin, normal|axis, mode?, fill?}, symmetrize {axis?|axes?: [x, -y]|radial?: "
@@ -497,7 +498,8 @@ constexpr DirectTool kDirect[] = {
      "- target nodes, with nodes: their rest pose; children move with them. pivot: centre (default), each, origin, "
      "or point with pivot_point.\n"
      "- target vertices / edges / borders / faces: the selected elements (or where's, with mesh). pivot: centre, "
-     "origin or point; space_node reads the numbers along that node's axes. scale may be one number."},
+     "origin or point; space_node reads the numbers along that node's axes. scale may be one number. soft "
+     "{radius, falloff?, distance?} takes what is near along with them, less the further it is."},
     {"mesh_info", "mesh_info", "Read meshes in numbers",
      "Per mesh: vertices, faces (triangles, quads, n-gons), bounds, parts, open edges (holes) and non-manifold "
      "edges counted over the welded surface, sections and their materials, UV sets, tangents, the bones its skin "

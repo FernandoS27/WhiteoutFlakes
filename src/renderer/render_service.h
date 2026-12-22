@@ -424,6 +424,10 @@ public:
     // display with `groups` set: a colour per number, 0 untinted. Held and
     // applied as the face ids are; empty drops it.
     void SetGeosetFaceGroups(u32 actor, i32 geosetId, std::span<const u32> triangleGroups);
+    // Per vertex of `geosetId`, the share of a move a soft selection gives it,
+    // drawn under a display with `soft` set. Held and applied as the face ids
+    // are; empty drops it.
+    void SetGeosetSoftWeights(u32 actor, i32 geosetId, std::span<const f32> weights);
     // The elements under the pointer, drawn Hovered by the overlay's vertex
     // stage: vertices and edges by the geoset's own ids, a face by its face id,
     // up to core::kMeshHoverMax. Empty `ids` clears. Held in the overlay's

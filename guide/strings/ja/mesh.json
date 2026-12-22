@@ -23,6 +23,7 @@
   "c.delete": "選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して{{UI:edit.mesh.tool.remove}}は、取り除いた部分の上で表面を閉じます。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。オフのときは、クリックでも矩形でも、手前を向いているものだけが選ばれます。",
+  "s.soft": "<strong>{{UI:edit.mesh.section.soft}}。</strong>{{UIT:edit.mesh.soft.on.tip}}。色は、何かを選択した時点で、動かす前から表示されます。{{UI:edit.mesh.soft.falloff}}、{{UI:edit.mesh.soft.radius}}、{{UI:edit.mesh.soft.distance}}は、パネルの同じ名前のセクションにあります。{{KEY:mesh_soft_radius_down}} と {{KEY:mesh_soft_radius_up}} で範囲が変わり、{{KEY:mesh_soft_falloff}} で次のフォールオフに切り替わります。この 3 つは移動中も使えます。",
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面が現れると、鏡像にしたモデルがすでに表示されています。{{UI:edit.mesh.tool.symmetry.radial}}は代わりに、くさび形を軸のまわりに繰り返します。オンの間は編集する側だけに点と線が表示され、反対側はすべての移動に追従し、平面上の点は平面上に留まります。パネルの{{UI:edit.mesh.symmetry.off}}で、モデルはその時点の形のまま残ります。<code>.wem</code> にはこのモードも保存され、次に開いたときもオンになっています。ほかの形式に入るのは、モードを除いたモデル全体です。",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",

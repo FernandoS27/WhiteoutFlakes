@@ -70,6 +70,7 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
     const edit::ElementTools& tools = session.ElementToolState();
     state.mirrorFromPositive = tools.symmetryFrom[edit::SymmetryAxes(tools).front()];
     state.symmetryOn = elements_.SymmetryOn();
+    state.softOn = elements_.SoftOn();
     return state;
 }
 
@@ -267,6 +268,9 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
         break;
     case C::Merge:
         panel_.RequestMerge();
+        break;
+    case C::SoftSelection:
+        elements_.SwitchSoft();
         break;
     case C::SelectAll:
         select(edit::ElementCommand::All);

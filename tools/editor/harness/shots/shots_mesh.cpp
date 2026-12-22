@@ -190,12 +190,16 @@ bool shots::MeshShots::Open(const ShotHost& host, std::string_view panel) {
         // caddy in it is the Shift-drag having gone back to the amount tool.
         {"edit-mesh-extrude-fast", edit::MeshLevel::Polygon},
         {"edit-mesh-extrude-fast-drop", edit::MeshLevel::Polygon},
+        // Soft Selection (§5.8): the loop's reach coloured before a move.
+        {"edit-mesh-soft", edit::MeshLevel::Polygon},
     };
     for (const auto& [name, level] : kLevelShots) {
         if (panel == name) {
             session->SetLevel(level);
             picks.Clear();
             ws.elementOverlay_.SelectLoopForShot();
+            if (panel == "edit-mesh-soft")
+                ws.elementOverlay_.SwitchSoft();
             return true;
         }
     }
@@ -748,6 +752,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-mesh-edge"},
     {.name = "edit-mesh-border"},
     {.name = "edit-mesh-polygon"},
+    {.name = "edit-mesh-soft"},
     {.name = "edit-mesh-move"},
     {.name = "edit-mesh-moved"},
     {.name = "edit-mesh-weld"},

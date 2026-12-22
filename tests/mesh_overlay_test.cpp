@@ -200,6 +200,27 @@ TEST_CASE("The element buffer is what the vertex stages pull", "[mesh_overlay]")
     CHECK(edge[2] == static_cast<f32>(MeshEdgeState(edges[0], s)));
 }
 
+TEST_CASE("A soft selection's weights ride the vertices, and none is no weight", "[mesh_overlay][modelling]") {
+    const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}};
+    const auto edges = BuildMeshEdges(kQuad, 4);
+    const auto layout = MeshOverlayLayoutFor(4, static_cast<u32>(edges.size()), 2);
+    // A bubble's weight leaves 0 to 1, and is not clamped on its way.
+    const std::vector<f32> weights = {1.0f, 0.25f, 0.0f, -0.5f};
+    const auto packed = [&](std::span<const f32> soft) {
+        std::vector<f32> out(layout.elementCount * 4, -1.0f);
+        PackMeshOverlay(out, {.positions = positions, .indices = kQuad, .edges = edges, .softWeights = soft}, nullptr,
+                        layout);
+        std::vector<f32> read;
+        for (u32 v = 0; v < 4; ++v)
+            read.push_back(out[(v * kMeshOverlayVertexRecords + 3) * 4 + 3]);
+        return read;
+    };
+    CHECK(packed(weights) == weights);
+    CHECK(packed({}) == std::vector<f32>(4, 0.0f));
+    // Another mesh's, or a stale one's: nothing rather than some of it.
+    CHECK(packed(std::span(weights).first(3)) == std::vector<f32>(4, 0.0f));
+}
+
 TEST_CASE("A rigid geoset packs zero weights, a broken triangle packs hidden", "[mesh_overlay]") {
     const std::vector<Vector3f> positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
     const std::vector<u32> indices = {0, 1, 2, 0, 1, 5};
@@ -355,7 +376,8 @@ TEST_CASE("The overlay's control bits are distinct", "[mesh_overlay][marks]") {
                         kMeshOverlayColorsLinear,      kMeshOverlayPullFaces,
                         kMeshOverlayWeightFaces,       kMeshOverlayWeightDots,
                         kMeshOverlayHideDiagonals,     kMeshOverlayShowDiagonals,
-                        kMeshOverlayHardEdges,         kMeshOverlayGroupFaces};
+                        kMeshOverlayHardEdges,         kMeshOverlayGroupFaces,
+                        kMeshOverlaySoft};
     u32 seen = 0;
     for (const u32 b : bits) {
         CHECK(b != 0u);
@@ -685,6 +707,10 @@ TEST_CASE("An element display says hard edges and groups, and neither by default
     CHECK_FALSE(other == display); // a change is a change: SetDisplay sees it
     other = display;
     other.groups = true;
+    CHECK_FALSE(other == display);
+    CHECK_FALSE(display.soft);
+    other = display;
+    other.soft = true;
     CHECK_FALSE(other == display);
 }
 

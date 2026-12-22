@@ -10,6 +10,7 @@
 #include "edit/element_selection.h"
 #include "edit/mesh_stats.h"
 #include "edit/model_create.h"
+#include "edit/soft_selection.h"
 #include "localization.h"
 #include "mcp/command_batch.h"
 
@@ -626,6 +627,38 @@ TEST_CASE("transform moves the selected faces about their centre", "[mcp][mesh]"
     REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     CHECK(Bytes(session) == before);
+}
+
+TEST_CASE("transform takes what is near along by soft alone, whatever the panel is set to", "[mcp][mesh][soft]") {
+    edit::EditSession session = NewSession();
+    // Sixteen quads, 5 a side: the middle point has four edges, and four quads
+    // whose far corners are 7 off.
+    Ok(session, "mesh_create", R"({"primitive":"plane","size":10,"segments":4,"name":"Sheet"})");
+    const std::string one =
+        R"({"target":"vertices","mesh":"Sheet","where":{"nearest":{"point":[0,0,0],"count":1}},"translate":[0,0,4])";
+    // The user's own soft selection is on: a script does not see it.
+    edit::SoftSelection& panel = session.State<edit::SoftSelection>();
+    panel.on = true;
+    panel.radius = 100.0f;
+    CHECK(Ok(session, "transform", one + "}").data.numberOf("moved_vertices", -1) == 1);
+    REQUIRE(session.Undo());
+
+    const auto moved = [&](const char* soft) {
+        const f64 count =
+            Ok(session, "transform", one + ",\"soft\":" + soft + "}").data.numberOf("moved_vertices", -1);
+        REQUIRE(session.Undo());
+        return count;
+    };
+    CHECK(moved(R"({"radius":6})") == 5);
+    // Over every quad, not only across the diagonal it is drawn with.
+    CHECK(moved(R"({"radius":8})") == 9);
+    CHECK(moved(R"({"radius":40,"falloff":"root"})") == 25);
+    // Counted in edges, a diagonal is none.
+    CHECK(moved(R"({"edges":1})") == 5);
+    CHECK(moved(R"({"edges":2,"falloff":"constant"})") == 13);
+
+    CHECK_FALSE(Call(session, "transform", one + R"(,"soft":{"falloff":"smooth"}})").ok);
+    CHECK_FALSE(Call(session, "transform", one + R"(,"soft":{"radius":3,"falloff":"steep"}})").ok);
 }
 
 TEST_CASE("mesh_clip takes the faces where picks; mesh_paste brings them in, one Undo", "[mcp][mesh][clipboard]") {

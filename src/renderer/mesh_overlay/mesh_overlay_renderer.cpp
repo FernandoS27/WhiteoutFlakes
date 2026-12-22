@@ -373,6 +373,10 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
     if (auto it = state.faceGroups.find(geo.geosetId);
         it != state.faceGroups.end() && it->second.size() == triangleCount)
         faceGroups = it->second;
+    std::span<const f32> softWeights;
+    if (auto it = state.softWeights.find(geo.geosetId);
+        it != state.softWeights.end() && it->second.size() == vertexCount)
+        softWeights = it->second;
     const auto layout = core::MeshOverlayLayoutFor(vertexCount, static_cast<u32>(edges.size()),
                                                    triangleCount, !faceIds.empty(), !faceGroups.empty());
     if (layout.elementCount == 0)
@@ -408,7 +412,8 @@ bool MeshOverlayRenderer::Prepare(const render_detail::RenderableView& view, i32
          .indices = source->indices,
          .edges = edges,
          .faceIds = faceIds,
-         .faceGroups = faceGroups},
+         .faceGroups = faceGroups,
+         .softWeights = softWeights},
         states, layout);
     gfxDev->UnmapBuffer(g.elements);
 
@@ -545,7 +550,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     bool weightFaces = false;
     bool weightDots = false;
-    bool groupFaces = false;
+    u32 tint = 0; // what a faces pass of its own tints by, when it is not the marks
     const bool hardEdges = display != nullptr && display->hardEdges;
     // The display's own passes set these: its occlusion (x-ray draws through)
     // and what happens to the diagonals.
@@ -581,8 +586,8 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
             *c = core::MeshOverlayCbData{};
             c->pass = static_cast<u32>(pass);
             c->flags = (targetEncodesSrgb_ ? core::kMeshOverlayTargetEncodesSrgb : 0u) |
-                       (markedOnly && faces && !groupFaces ? core::kMeshOverlayMarkedFacesOnly : 0u) |
-                       (groupFaces && faces ? core::kMeshOverlayGroupFaces : 0u) |
+                       (markedOnly && faces && !tint ? core::kMeshOverlayMarkedFacesOnly : 0u) |
+                       (faces ? tint : displayed && display->soft ? core::kMeshOverlaySoft : 0u) |
                        (hardEdges && displayed && pass == core::MeshOverlayPass::Edges
                             ? core::kMeshOverlayHardEdges
                             : 0u) |
@@ -650,14 +655,14 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     // then draws the rest.
     const bool facesDrawn = !faceWalk && facesDrawn_.contains({view->model, draw.geoIdx});
     const bool depthWalk = facePass_ == FacePass::Depth;
-    // The group tint first, so a selected or hovered face draws over it: the
-    // marked faces' blend and depth, one colour a group.
-    if (display != nullptr && display->groups && g.layout.groupCount != 0 && !facesDrawn &&
-        !depthWalk) {
-        groupFaces = true;
-        issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
-        groupFaces = false;
-    }
+    // The group and soft tints first, so a selected or hovered face draws over
+    // them: the marked faces' blend and depth.
+    if (display != nullptr && !facesDrawn && !depthWalk)
+        for (const u32 how : {display->groups && g.layout.groupCount != 0 ? core::kMeshOverlayGroupFaces : 0u,
+                              display->soft ? core::kMeshOverlaySoft : 0u})
+            if ((tint = how) != 0)
+                issue(core::MeshOverlayPass::Faces, true, g.layout.faceCount * 3);
+    tint = 0;
     if (style.faces) {
         if (!facesDrawn)
             issue(core::MeshOverlayPass::Faces, false, g.layout.faceCount * 3);

@@ -118,14 +118,6 @@ void MeshPanel::BuildShapeTools(edit::EditSession& session) {
     edit::ElementTools& tools = session.ElementToolState();
     auto& shape = session.State<edit::ShapeSettings>();
     ImGui::PushID("Shape");
-    ImGui::Checkbox(T("edit.mesh.shape.soft"), &shape.soft);
-    if (shape.soft) {
-        ImGui::DragFloat(T("edit.panel.radius"), &shape.radius, 0.1f, 0.001f, 100000.f, "%.3f",
-                         ImGuiSliderFlags_AlwaysClamp);
-        const char* curves[] = {T("skin.brush.falloff.smooth"), T("skin.brush.falloff.linear"),
-                                T("edit.mesh.shape.sharp")};
-        ImGui::Combo(T("edit.panel.falloff"), &shape.falloff, curves, 3);
-    }
     if (ImGui::Checkbox(T("edit.mesh.shape.individual"), &shape.individual) && shape.individual)
         shape.customPivot = false;
     if (ImGui::Checkbox(T("edit.mesh.shape.pivot"), &shape.customPivot) && shape.customPivot)

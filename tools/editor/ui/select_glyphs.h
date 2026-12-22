@@ -10,7 +10,8 @@
 // first where the workspace keeps it there, then All, None and Invert (with
 // Grow and Shrink where a selection has neighbours), the workspace's own
 // select-by commands, and last how a drag picks: Box, Lasso, Select Through,
-// with the tools that select by clicks of their own (Shortest Path) after them.
+// with the tools that select by clicks of their own (Shortest Path) after them,
+// and Mesh's soft selection, which is how far a selection reaches.
 
 #include "imgui_ribbon.h"
 #include "ui/hotkeys.h"
@@ -37,6 +38,7 @@ enum class SelectVerb : u8 {
     Through,
     Path,
     PartialLoop,
+    Soft,
     Count,
 };
 

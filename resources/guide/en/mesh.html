@@ -388,6 +388,7 @@
       <tr><td><span class="ui">Remove</span></td><td>Dissolve: the surface stays closed</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">Delete</span></td><td>Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where <span class="ui">Remove</span> closes the surface over what it takes out.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Detach</span></td><td>Move the selected polygons out of their mesh</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Soft Selection</span></td><td>What is near the selection moves, turns and scales with it, less the further away it is</td><td class="keys"><kbd>O</kbd></td></tr>
       <tr><td><span class="ui">Symmetrize</span></td><td>Replace one side of the mesh with a mirror of the other</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Control Gizmo</span></td><td>Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">Create</span></td><td>Pick a shape, then click in the view to place it, size its base and raise it. It becomes a new mesh.</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
@@ -402,6 +403,7 @@
 <h2 id="setup">Setting it up</h2>
 <ul>
   <li><strong><span class="ui">Select Through</span>.</strong> Pick elements behind the surface too. With it off, a click or a box takes only what faces you.</li>
+  <li><strong><span class="ui">Soft Selection</span>.</strong> The colours on the mesh show how much of a move each point will take: the selection&#x27;s own colour for all of it, blue where the reach ends. The colours are there as soon as something is selected, before anything moves. <span class="ui">Falloff</span>, <span class="ui">Radius</span> and <span class="ui">Distance</span> are in the panel's section of the same name; <kbd>[</kbd> and <kbd>]</kbd> change the reach, <kbd>Shift</kbd>+<kbd>O</kbd> takes the next falloff, and all three work during a move as well.</li>
   <li><strong><span class="ui">Symmetry</span>.</strong> Keep the mesh mirrored while you edit one side of it. Press again to turn it off. Its plane comes up with the mirrored model already on show; <span class="ui">Radial</span> repeats a wedge round an axis instead. Once it is on, only the side you edit shows its points and lines, the other side follows every move, and points on the plane stay on it. <span class="ui">Turn Off</span>, in the panel, keeps the model as it then stands. A <code>.wem</code> keeps the mode, so it is on again when you next open it; the other formats hold the whole model without it.</li>
   <li><strong><span class="ui">Preserve UVs</span>.</strong> Moved vertices slide under the texture instead of dragging it.</li>
   <li><strong><span class="ui">Recompute normals</span>.</strong> Re-shade the faces around what moved; off keeps the file&#x27;s normals.</li>

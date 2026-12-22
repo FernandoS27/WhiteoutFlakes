@@ -388,6 +388,7 @@
       <tr><td><span class="ui">除去</span></td><td>溶解: 表面は閉じたままです</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">削除</span></td><td>選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して<span class="ui">除去</span>は、取り除いた部分の上で表面を閉じます。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">切り離し</span></td><td>選択したポリゴンをメッシュから取り出します</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">ソフト選択</span></td><td>選択の近くにある部分が一緒に移動、回転、拡縮します。離れるほど弱くなります</td><td class="keys"><kbd>O</kbd></td></tr>
       <tr><td><span class="ui">対称化</span></td><td>メッシュの片側をもう片側の鏡像に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
       <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">作成</span></td><td>形状を選び、ビューでクリックして配置し、底面の大きさを決めて立ち上げます。新しいメッシュになります。</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
@@ -402,6 +403,7 @@
 <h2 id="setup">設定</h2>
 <ul>
   <li><strong><span class="ui">透過選択</span>。</strong>表面の裏にある要素も選びます。オフのときは、クリックでも矩形でも、手前を向いているものだけが選ばれます。</li>
+  <li><strong><span class="ui">ソフト選択</span>。</strong>メッシュの色は、各点が動きをどれだけ受けるかを示します。選択の色はすべて、青は範囲の端です。色は、何かを選択した時点で、動かす前から表示されます。<span class="ui">フォールオフ</span>、<span class="ui">半径</span>、<span class="ui">距離</span>は、パネルの同じ名前のセクションにあります。<kbd>[</kbd> と <kbd>]</kbd> で範囲が変わり、<kbd>Shift</kbd>+<kbd>O</kbd> で次のフォールオフに切り替わります。この 3 つは移動中も使えます。</li>
   <li><strong><span class="ui">対称</span>。</strong>メッシュの片側を編集する間、もう片側を鏡像に保ちます。もう一度押すとオフになります。平面が現れると、鏡像にしたモデルがすでに表示されています。<span class="ui">放射状</span>は代わりに、くさび形を軸のまわりに繰り返します。オンの間は編集する側だけに点と線が表示され、反対側はすべての移動に追従し、平面上の点は平面上に留まります。パネルの<span class="ui">オフにする</span>で、モデルはその時点の形のまま残ります。<code>.wem</code> にはこのモードも保存され、次に開いたときもオンになっています。ほかの形式に入るのは、モードを除いたモデル全体です。</li>
   <li><strong><span class="ui">UV を保持</span>。</strong>移動した頂点はテクスチャを引きずらず、その下を滑ります。</li>
   <li><strong><span class="ui">法線を再計算</span>。</strong>動かした部分の周りの面をシェーディングし直します。オフでファイルの法線を保ちます。</li>

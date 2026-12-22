@@ -13,6 +13,7 @@
 #include "edit/mesh_edits.h"
 #include "edit/node_clipboard.h"
 #include "edit/skin_edits.h"
+#include "edit/soft_selection.h"
 
 #include <whiteout/models/wem/geometry/ops.h>
 
@@ -1219,8 +1220,9 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces | kMeshes, "", OpDuplicate, kWrites},
     {"mesh_polygon", "Make one face over the selected border vertices, in border order.", MeshLevel::Vertex,
      kVertices | kBorders, "", OpPolygon, kWrites},
-    {"mesh_bridge", "Bridge two selected border loops (or two faces) with a band of quads.", MeshLevel::Border,
-     kBorders | kFaces, R"("segments":{"type":"integer","minimum":1,"maximum":64},"twist":{"type":"integer"},"taper":{"type":"number"})", OpBridge, kWrites},
+    {"mesh_bridge", "Bridge two selected border loops, two faces, or two border edges or runs of them, with a band "
+                    "of polygons.",
+     MeshLevel::Border, kEdges | kBorders | kFaces, R"("segments":{"type":"integer","minimum":1,"maximum":64},"twist":{"type":"integer"},"taper":{"type":"number"})", OpBridge, kWrites},
     {"mesh_insert_vertex", "Insert a vertex on the edge nearest a point: where the point is, or at t from the "
                            "edge's first end.",
      MeshLevel::Edge, kEdges, R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"t":{"type":"number","minimum":0,"maximum":1})", OpInsertVertex,
@@ -1333,6 +1335,49 @@ Matrix44f MatrixOf(const std::function<Vector3f(const Vector3f&)>& f) {
     return m;
 }
 
+/// `transform`'s soft: the reach it states, off when it is absent. The user's
+/// own setting is never read, so a script does the same whatever it is.
+SoftSelection SoftArg(Args& args, const EditSession& session) {
+    SoftSelection soft;
+    const json::Value* given = args.Raw("soft");
+    if (!given || given->isNull())
+        return soft;
+    if (!given->isObject()) {
+        args.Fail("soft is an object: {radius or edges, falloff, distance, ...}.");
+        return soft;
+    }
+    Args of(*given, session);
+    soft.on = true;
+    soft.distance = of.Enum<SoftDistance>("distance",
+                                          {{"surface", SoftDistance::Surface},
+                                           {"straight", SoftDistance::Straight},
+                                           {"edges", SoftDistance::Edges}},
+                                          of.Has("edges") ? SoftDistance::Edges : SoftDistance::Surface);
+    soft.falloff = of.Enum<SoftFalloff>("falloff",
+                                        {{"smooth", SoftFalloff::Smooth},
+                                         {"sphere", SoftFalloff::Sphere},
+                                         {"root", SoftFalloff::Root},
+                                         {"inverse_square", SoftFalloff::InverseSquare},
+                                         {"sharp", SoftFalloff::Sharp},
+                                         {"linear", SoftFalloff::Linear},
+                                         {"constant", SoftFalloff::Constant},
+                                         {"random", SoftFalloff::Random},
+                                         {"custom", SoftFalloff::Custom}},
+                                        SoftFalloff::Smooth);
+    soft.radius = of.Number("radius", 0.0f);
+    soft.edges = std::clamp(static_cast<i32>(of.Number("edges", 3.0f)), 1, kSoftMostEdges);
+    soft.pinch = std::clamp(of.Number("pinch", 0.0f), -kSoftShapeLimit, kSoftShapeLimit);
+    soft.bubble = std::clamp(of.Number("bubble", 0.0f), -kSoftShapeLimit, kSoftShapeLimit);
+    soft.connected = of.Bool("connected", false);
+    soft.acrossMeshes = of.Bool("across_meshes", false);
+    soft.backfacing = of.Bool("backfacing", true);
+    if (!of.Ok())
+        args.Fail("soft: " + of.Error());
+    else if (soft.distance != SoftDistance::Edges && !(soft.radius > 0.0f))
+        args.Fail("soft needs a radius above 0, in the model's units, or edges.");
+    return soft;
+}
+
 CommandResult TransformElements(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1354,6 +1399,7 @@ CommandResult TransformElements(CommandContext& context, const json::Value& json
     std::optional<Vector3f> point = args.Vec3("pivot_point");
     const std::string pivot = args.String("pivot", point ? "point" : "centre");
     const std::optional<u32> space = args.OptionalHandle(HandleKind::Node, "space_node");
+    const SoftSelection soft = SoftArg(args, session);
     if (!args.Ok())
         return args.Failed();
     if (!translate && !rotate && !scale)
@@ -1397,7 +1443,7 @@ CommandResult TransformElements(CommandContext& context, const json::Value& json
         return turn.rotate_vector(local) + about;
     });
     MoveDrag drag;
-    const ToolRefusal began = BeginMove(scope, level, drag, wem::kInvalidIndex, wem::kInvalidIndex);
+    const ToolRefusal began = BeginMove(scope, level, drag, wem::kInvalidIndex, wem::kInvalidIndex, soft, false);
     if (began.Refused()) {
         session.CancelLive();
         return CommandResult::Fail(RefusalText(began));
@@ -1424,6 +1470,22 @@ CommandResult TransformElements(CommandContext& context, const json::Value& json
                   pivot + (space ? " in the node's axes" : "") + ".";
     return result;
 }
+
+constexpr const char* kSoftSchema =
+    R"({"type":"object","description":"Elements: what is near the selection follows it, less the further it is.",
+              "properties":{
+              "radius":{"type":"number","description":"How far it reaches, in the model's units."},
+              "edges":{"type":"integer","minimum":1,"maximum":100,"description":"Its reach in edges instead."},
+              "falloff":{"type":"string","enum":["smooth","sphere","root","inverse_square","sharp","linear",
+                "constant","random","custom"],"default":"smooth"},
+              "pinch":{"type":"number","minimum":-2,"maximum":2,"description":"custom: the curve's tip."},
+              "bubble":{"type":"number","minimum":-2,"maximum":2,"description":"custom: its belly."},
+              "distance":{"type":"string","enum":["surface","straight","edges"],"default":"surface",
+                "description":"Along the edges, through the air, or counted in edges."},
+              "connected":{"type":"boolean","default":false,"description":"straight: only what the selection is joined to."},
+              "across_meshes":{"type":"boolean","default":false,"description":"The other meshes named, too."},
+              "backfacing":{"type":"boolean","default":true,"description":"Points facing away from the selection, too."}},
+              "additionalProperties":false})";
 
 /// `transform`'s one command: nodes when it names them, elements otherwise.
 CommandResult Transform(CommandContext& context, const json::Value& json) {
@@ -1871,6 +1933,7 @@ void RegisterMeshCommands(CommandRegistry& r) {
     static constexpr std::array<CommandRun, std::size(kOps)> kRuns = Runs(std::make_index_sequence<std::size(kOps)>{});
     for (usize i = 0; i < std::size(kOps); ++i)
         r.Add(kOps[i].command, kOps[i].summary, OpSchema(kOps[i].schema), kOps[i].hints, kRuns[i]);
+    const std::string soft = kSoftSchema;
     r.Add("transform_elements", "Move, turn or scale the selected vertices, edges, borders or faces, about their "
                                 "centre, the origin or a point, in document axes or a node's.",
           R"({"type":"object","properties":{
@@ -1882,7 +1945,8 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "scale":{"description":"A number or [x, y, z]."},
             "pivot":{"type":"string","enum":["centre","origin","point"],"default":"centre"},
             "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
-            "space_node":{"type":"string","description":"Read translate, rotate and scale along this node's axes."}},
+            "space_node":{"type":"string","description":"Read translate, rotate and scale along this node's axes."},
+            "soft":)" + soft + R"(},
             "additionalProperties":false})",
           {}, TransformElements);
     r.Add("transform", "Move, turn or scale nodes (target nodes, with nodes) or the selected mesh elements "
@@ -1897,7 +1961,8 @@ void RegisterMeshCommands(CommandRegistry& r) {
             "scale":{"description":"Nodes: [x, y, z]. Elements: a number or [x, y, z]."},
             "pivot":{"type":"string","enum":["centre","each","origin","point"],"default":"centre"},
             "pivot_point":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},
-            "space_node":{"type":"string","description":"Elements: read the numbers along this node's axes."}},
+            "space_node":{"type":"string","description":"Elements: read the numbers along this node's axes."},
+            "soft":)" + soft + R"(},
             "additionalProperties":false})",
           {}, Transform);
     r.Add("mesh_create", "Make a mesh: a primitive (box, plane, cylinder, cone, sphere; UV'd), a lathe of a "

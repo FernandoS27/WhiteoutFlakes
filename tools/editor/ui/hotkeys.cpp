@@ -328,6 +328,12 @@ constexpr Command kCommands[] = {
     {H::LanguageInstall, "language_install", G::General, kEverywhere, {}},
     {H::LanguageTemplate, "language_template", G::General, kEverywhere, {}},
     {H::LanguageFolder, "language_folder", G::General, kEverywhere, {}},
+    // Blender's O and Shift+O for its proportional editing, 3ds Max's brackets
+    // for the reach.
+    {H::MeshSoftSelection, "mesh_soft_selection", G::Mesh, kMesh, {K(ImGuiKey_O)}},
+    {H::MeshSoftFalloff, "mesh_soft_falloff", G::Mesh, kMesh, {K(kShift | ImGuiKey_O)}},
+    {H::MeshSoftRadiusDown, "mesh_soft_radius_down", G::Mesh, kMesh, {K(ImGuiKey_LeftBracket)}},
+    {H::MeshSoftRadiusUp, "mesh_soft_radius_up", G::Mesh, kMesh, {K(ImGuiKey_RightBracket)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

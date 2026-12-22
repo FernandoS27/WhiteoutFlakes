@@ -103,6 +103,7 @@ void Islands(Pen& p);
 void SelectLoop(Pen& p);
 void SelectRing(Pen& p);
 void ShortestPath(Pen& p);
+void SoftSelection(Pen& p);
 void Transfer(Pen& p);
 void RegionBox(Pen& p);
 void RegionLasso(Pen& p);

@@ -5,6 +5,7 @@
 #include <whiteout/models/wem/geometry/select.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -328,18 +329,43 @@ ModelPlan Bevel(Mesh& mesh, const ElementSet& set, const ConstructionSettings& s
 }
 } // namespace
 
-void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const ConstructionSettings& s) {
+void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const ConstructionSettings& s,
+                   const wem::geom::BandRungs& rungs) {
     using namespace wem::geom;
     const auto& t = std::as_const(mesh).topology();
+    const int parts = std::clamp(s.segments, 2, 64);
     auto band = plan.selection.faces;
     std::vector<Rail> rails;
+    // Rails the taper leaves where they are.
+    std::vector<bool> still;
+    // An open band's own ends: where its sides meet, one point all the way; a
+    // border edge that was there, a rail of the surface beside it.
+    const auto end = [&](const std::array<u32, 2>& rung) {
+        const VertexId a(rung[0]), b(rung[1]);
+        if (a == b) {
+            rails.emplace_back(parts + 1, a);
+            still.push_back(true);
+            return true;
+        }
+        const auto h = t.findHalfedge(a, b);
+        if (!h.valid())
+            return false;
+        const auto old = [&](FaceId f) { return f.valid() && f.value() < band.front(); };
+        still.push_back(old(t.face(h)) || old(t.face(t.opposite(h))));
+        rails.push_back(DivideRail(mesh, plan, a, b, parts));
+        return !rails.back().empty();
+    };
+    if (rungs.open && !end(rungs.start)) {
+        plan = Reject();
+        return;
+    }
     // Successive faces share a rung even where unequal loops introduce triangles.
-    for (usize i = 0; i < band.size(); ++i) {
+    for (usize i = 0; i + (rungs.open ? 1 : 0) < band.size(); ++i) {
         Rail rail;
         for (auto h : t.fh(FaceId(band[i]))) {
             if (t.face(t.opposite(h)) != FaceId(band[(i + 1) % band.size()]))
                 continue;
-            rail = DivideRail(mesh, plan, t.from(h), t.to(h), std::clamp(s.segments, 2, 64));
+            rail = DivideRail(mesh, plan, t.from(h), t.to(h), parts);
             break;
         }
         if (rail.empty()) {
@@ -347,6 +373,11 @@ void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const Constructi
             return;
         }
         rails.push_back(std::move(rail));
+        still.push_back(false);
+    }
+    if (rungs.open && !end(rungs.end)) {
+        plan = Reject();
+        return;
     }
     auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
     for (usize j = 1; j + 1 < rails.front().size(); ++j) {
@@ -358,7 +389,10 @@ void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const Constructi
         for (usize i = 0; i < rails.size(); ++i) {
             auto v = rails[i][j];
             auto& p = pos[v.value()];
-            p = p + (p - center) * (4 * u * (1 - u) * s.taper);
+            if (!still[i])
+                p = p + (p - center) * (4 * u * (1 - u) * s.taper);
+            if (rungs.open && i + 1 == rails.size())
+                break;
             if (!Join(mesh, plan, v, rails[(i + 1) % rails.size()][j])) {
                 plan = Reject();
                 return;
@@ -645,13 +679,13 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
         auto copy = source;
         ModelPlan plan;
         if (mode == ConstructionPreview::Bridge &&
-            (level == MeshLevel::Border || level == MeshLevel::Polygon)) {
-            u32 a = 0, b = 0;
-            if (auto ends = BridgeEnds(scope, level, m, a, b); ends.Refused()) {
-                refusal = ends;
+            (level == MeshLevel::Edge || level == MeshLevel::Border || level == MeshLevel::Polygon)) {
+            BridgeEnds ends;
+            if (auto why = FindBridgeEnds(scope, level, m, ends); why.Refused()) {
+                refusal = why;
                 return true;
             }
-            plan = BridgePlan(copy, level, a, b, s);
+            plan = BridgePlan(copy, level, ends, s);
         } else if (mode == ConstructionPreview::Grid && level == MeshLevel::Border)
             plan = Grid(copy, set, s);
         else if (mode == ConstructionPreview::Bevel && level == MeshLevel::Polygon)

@@ -6,6 +6,7 @@
 #include "edit/geometry_edits.h"
 #include "edit/mesh_pose.h"
 #include "edit/normal_edits.h"
+#include "edit/soft_selection.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/vector_types.h"
 
@@ -516,6 +517,12 @@ const char* RefusalKey(wem::geom::ModelRefusal refusal) {
         return "edit.mesh.refused.pinned_borders";
     case R::NoConnectivity:
         return "edit.mesh.refused.no_connectivity";
+    case R::InteriorEdges:
+        return "edit.mesh.refused.interior_edges";
+    case R::NeedsTwoRuns:
+        return "edit.mesh.refused.needs_two_runs";
+    case R::RunsCross:
+        return "edit.mesh.refused.runs_cross";
     }
     return nullptr;
 }
@@ -751,68 +758,54 @@ struct ShapeGraph {
     }
 };
 
-void PrepareInfluence(MoveDrag::Part& part, const wem::Mesh& mesh, const ShapeSettings& settings,
-                      const Vector3f& origin) {
-    ShapeGraph graph(mesh);
-    const u32 n = graph.points.pointCount;
-    std::vector<f32> distance(n, FLT_MAX);
-    std::vector<u32> group(n, ~0u);
-    std::vector<Vector3f> centers;
-    using Entry = std::pair<f32, u32>;
-    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
-    for (u32 v : part.vertices)
-        distance[graph.points.pointOfVertex(v)] = 0;
-    for (u32 p = 0; p < n; ++p) {
-        if (distance[p] != 0 || group[p] != ~0u)
-            continue;
-        group[p] = static_cast<u32>(centers.size());
-        std::vector<u32> island{p};
-        Vector3f sum{0, 0, 0};
-        for (usize i = 0; i < island.size(); ++i) {
-            const auto id = island[i];
-            sum = sum + graph.pos[id];
-            if (settings.soft)
-                queue.emplace(0.f, id);
-            for (u32 q : graph.adjacent[id])
-                if (distance[q] == 0 && group[q] == ~0u) {
-                    group[q] = group[p];
-                    island.push_back(q);
+/// What a move is weighed by: null and empty for one the whole selection takes
+/// alike.
+struct MoveWeights {
+    std::shared_ptr<const SoftField> field;
+    SoftWeights at;
+    bool individual = false; ///< Each island of the selection turns about its own centre.
+};
+
+/// The meshes @p move takes: the @p selected ones, and any its reach is on.
+std::vector<u32> ReachedMeshes(const std::vector<u32>& selected, const MoveWeights& move) {
+    std::vector<u32> meshes = selected;
+    if (move.field)
+        for (const SoftField::Mesh& mesh : move.field->meshes)
+            for (const u32 p : mesh.pointOf)
+                if (move.at.weight[p] != 0.0f) {
+                    meshes.push_back(mesh.mesh);
+                    break;
                 }
+    return SortedUnique(std::move(meshes));
+}
+
+/// Every vertex @p move reaches past @p part's own, which are the selection's
+/// and stay first for the primary snap point, and the share of each.
+void AddReached(MoveDrag::Part& part, std::span<const Vector3f> positions, const MoveWeights& move,
+                const Vector3f& origin) {
+    if (!move.field || (move.at.reached == 0 && !move.individual))
+        return;
+    const auto mesh = std::find_if(move.field->meshes.begin(), move.field->meshes.end(),
+                                   [&](const SoftField::Mesh& m) { return m.mesh == part.mesh; });
+    if (mesh == move.field->meshes.end())
+        return;
+    std::vector<u8> selected(mesh->pointOf.size(), 0);
+    for (const u32 v : part.vertices)
+        if (v < selected.size())
+            selected[v] = 1;
+    for (u32 v = 0; v < selected.size() && v < positions.size(); ++v)
+        if (!selected[v] && move.at.weight[mesh->pointOf[v]] != 0.0f) {
+            part.vertices.push_back(v);
+            part.base.push_back(positions[v]);
         }
-        centers.push_back(sum * (1.f / static_cast<f32>(island.size())));
-    }
-    while (!queue.empty()) {
-        const auto [d, p] = queue.top();
-        queue.pop();
-        if (distance[p] < d)
+    for (const u32 v : part.vertices) {
+        const u32 p = v < mesh->pointOf.size() ? mesh->pointOf[v] : ~0u;
+        part.influence.push_back(p < move.at.weight.size() ? move.at.weight[p] : 1.0f);
+        if (!move.individual)
             continue;
-        for (u32 q : graph.adjacent[p]) {
-            const f32 next = d + (graph.pos[p] - graph.pos[q]).length();
-            if (next >= settings.radius || next >= distance[q])
-                continue;
-            distance[q] = next;
-            group[q] = group[p];
-            queue.emplace(next, q);
-        }
-    }
-    // Preserve the selected prefix for the primary snap point.
-    const auto vertices = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    for (u32 p = 0; p < n; ++p)
-        if (distance[p] > 0 && distance[p] < FLT_MAX)
-            for (u32 v : graph.points.membersOf(p)) {
-                part.vertices.push_back(v);
-                part.base.push_back(vertices[v]);
-            }
-    for (u32 v : part.vertices) {
-        const u32 p = graph.points.pointOfVertex(v);
-        f32 t = 1.f - distance[p] / std::max(1e-6f, settings.radius);
-        if (settings.falloff == 0)
-            t = t * t * (3.f - 2.f * t);
-        else if (settings.falloff == 2)
-            t *= t;
-        part.influence.push_back(t);
-        if (settings.individual)
-            part.pivotOffset.push_back(centers[group[p]] - origin);
+        const u32 island = p < move.at.island.size() ? move.at.island[p] : ~0u;
+        part.pivotOffset.push_back(island < move.field->centres.size() ? move.field->centres[island] - origin
+                                                                       : Vector3f{0, 0, 0});
     }
 }
 
@@ -951,23 +944,92 @@ void SlideCorners(EditSession& session, MeshLevel level, MoveDrag::Part& part, g
         geom::PlaceSlides(mesh, plan, slides);
 }
 
+/// @p mesh's part of a move, its @p selected vertices where they stand and
+/// those @p move reaches: read on the document's mesh, before the first frame.
+MoveDrag::Part PartOf(const ElementScope& scope, MeshLevel level, u32 m, const wem::Mesh& mesh,
+                      const std::vector<u32>& selected, const MoveWeights& move, const Vector3f& origin) {
+    const auto positions = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    MoveDrag::Part part;
+    part.mesh = m;
+    for (const u32 v : selected) {
+        if (v >= positions.size())
+            continue;
+        part.vertices.push_back(v);
+        part.base.push_back(positions[v]);
+    }
+    AddReached(part, positions, move, origin);
+    DropCopies(scope.session, level, part);
+    part.faces = FacesAround(mesh, part.vertices);
+    part.held = HeldNormals(mesh, part.faces);
+    PosePart(part, mesh, scope.pose);
+    PlanTurn(part, mesh);
+    return part;
+}
+
+/// A move's plan renumbers nothing; its finish keeps the rows of the faces it
+/// bent valid (§5.3).
+geom::ModelPlan PlanOf(const MoveDrag::Part& part) {
+    geom::ModelPlan plan;
+    plan.renumbers = false;
+    plan.changedFaces = part.faces;
+    return plan;
+}
+
+/// @p meshes the open move did not hold, captured and written as `BeginMove`'s
+/// are and joined to its gesture, with an empty part each. One that cannot be
+/// written is left out of the reach.
+void JoinMove(const ElementScope& scope, LiveGesture& live, MoveDrag& drag, const std::vector<u32>& meshes) {
+    for (const u32 m : meshes) {
+        const auto at = std::lower_bound(live.captured.begin(), live.captured.end(), m,
+                                         [](const MeshGeometryEdit::Change& c, u32 mesh) { return c.mesh < mesh; });
+        if (at != live.captured.end() && at->mesh == m)
+            continue;
+        std::vector<MeshGeometryEdit::Change> written;
+        if (CaptureAndWrite(scope, {m}, written).Refused())
+            continue;
+        const std::ptrdiff_t i = at - live.captured.begin();
+        const bool first = written.front().prepared != nullptr;
+        live.captured.insert(live.captured.begin() + i, std::move(written.front()));
+        MoveDrag::Part part;
+        part.mesh = m;
+        live.plans.insert(live.plans.begin() + i, PlanOf(part));
+        drag.parts.insert(drag.parts.begin() + i, std::move(part));
+        if (first)
+            scope.session.NoteLiveReshape(m);
+        else
+            scope.session.NoteLiveWrite(m);
+    }
+}
+
 } // namespace
 
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                       u32 primaryVertex) {
+    return BeginMove(scope, level, drag, primaryMesh, primaryVertex, scope.session.State<SoftSelection>(),
+                     scope.session.State<ShapeSettings>().individual);
+}
+
+ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
+                      u32 primaryVertex, const SoftSelection& soft, bool individual) {
     EditSession& session = scope.session;
     session.Settle();
     drag = {};
-    const std::vector<u32> meshes = MovedMeshes(scope, level);
-    if (meshes.empty())
+    const std::vector<u32> selected = MovedMeshes(scope, level);
+    if (selected.empty())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
+    MoveWeights move;
+    move.individual = individual && level != MeshLevel::Mesh;
+    if (level != MeshLevel::Mesh && (individual || Reaches(soft))) {
+        move.field = std::make_shared<const SoftField>(SoftFieldOf(scope, level, Reaches(soft) && soft.acrossMeshes));
+        move.at = WeighSoft(*move.field, soft);
+    }
+    const std::vector<u32> meshes = ReachedMeshes(selected, move);
     // The points, in each view's numbering, read before anything is written:
     // a first edit's write is that numbering (§4.2).
     std::vector<std::vector<u32>> vertices;
     for (const u32 m : meshes)
         vertices.push_back(VerticesOf(scope, m, level));
-    const auto& shape = session.State<ShapeSettings>();
-    const Vector3f origin = shape.individual ? FrameOfSelection(scope, level, false).origin : Vector3f{0, 0, 0};
+    const Vector3f origin = move.individual ? FrameOfSelection(scope, level, false).origin : Vector3f{0, 0, 0};
     LiveGesture gesture;
     gesture.tool = LiveTool::Move;
     gesture.level = level;
@@ -980,30 +1042,8 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
     wem::Model& model = ModelOf(session);
     for (usize i = 0; i < meshes.size(); ++i) {
         const wem::Mesh& mesh = model.meshes[meshes[i]];
-        const std::span<const Vector3f> positions =
-            mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        MoveDrag::Part part;
-        part.mesh = meshes[i];
-        for (const u32 v : vertices[i]) {
-            if (v >= positions.size())
-                continue;
-            part.vertices.push_back(v);
-            part.base.push_back(positions[v]);
-        }
-        if ((shape.soft || shape.individual) && level != MeshLevel::Mesh)
-            PrepareInfluence(part, mesh, shape, origin);
-        DropCopies(session, level, part);
-        part.faces = FacesAround(mesh, part.vertices);
-        part.held = HeldNormals(mesh, part.faces);
-        PosePart(part, mesh, scope.pose);
-        PlanTurn(part, mesh);
-        // A move renumbers nothing; its finish keeps the rows of the faces it
-        // bent valid (§5.3).
-        wem::geom::ModelPlan plan;
-        plan.renumbers = false;
-        plan.changedFaces = part.faces;
-        gesture.plans.push_back(std::move(plan));
-        drag.parts.push_back(std::move(part));
+        drag.parts.push_back(PartOf(scope, level, meshes[i], mesh, vertices[i], move, origin));
+        gesture.plans.push_back(PlanOf(drag.parts.back()));
     }
     // Snap's primary: the one asked for, else the first point moved.
     for (const MoveDrag::Part& part : drag.parts) {
@@ -1014,40 +1054,37 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
             drag.primaryBase = part.base[static_cast<usize>(at - part.vertices.begin())];
         }
     }
-    if (drag.primaryMesh == wem::kInvalidIndex && !drag.parts.empty() && !drag.parts.front().vertices.empty()) {
-        drag.primaryMesh = drag.parts.front().mesh;
-        drag.primaryVertex = drag.parts.front().vertices.front();
-        drag.primaryBase = drag.parts.front().base.front();
+    // Of a selected mesh: one only the soft reach is on may come before it.
+    const auto first = std::find_if(drag.parts.begin(), drag.parts.end(), [&](const MoveDrag::Part& part) {
+        return std::binary_search(selected.begin(), selected.end(), part.mesh);
+    });
+    if (drag.primaryMesh == wem::kInvalidIndex && first != drag.parts.end() && !first->vertices.empty()) {
+        drag.primaryMesh = first->mesh;
+        drag.primaryVertex = first->vertices.front();
+        drag.primaryBase = first->base.front();
     }
     SeePrimary(drag);
+    drag.field = std::move(move.field);
     session.BeginLive(std::move(gesture), /*reshaped=*/false);
     return {};
 }
 
 void ResizeInfluence(const ElementScope& scope, MoveDrag& drag, const Vector3f& origin) {
-    auto& session = scope.session;
-    auto* live = session.LiveToChange();
-    if (!live || live->tool != LiveTool::Move || drag.kind != DragKind::Move ||
+    EditSession& session = scope.session;
+    LiveGesture* live = session.LiveToChange();
+    if (!live || live->tool != LiveTool::Move || drag.kind != DragKind::Move || !drag.field ||
         live->plans.size() != drag.parts.size())
         return;
-    // Restore the previous radius first, including vertices now outside it.
+    // Everything back at its start first, what the new reach leaves out too.
     MoveTo(session, drag, Matrix44f::identity(), std::nullopt, session.ElementToolState().recomputeNormals);
+    MoveWeights move{drag.field, WeighSoft(*drag.field, session.State<SoftSelection>()),
+                     session.State<ShapeSettings>().individual};
+    JoinMove(scope, *live, drag, ReachedMeshes({}, move));
     for (usize i = 0; i < drag.parts.size(); ++i) {
-        auto& part = drag.parts[i];
-        const u32 m = part.mesh;
-        const auto& mesh = ModelOf(session).meshes[m];
-        const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        part = {};
-        part.mesh = m;
-        part.vertices = VerticesOf(scope, m, live->level);
-        for (u32 v : part.vertices)
-            part.base.push_back(pos[v]);
-        PrepareInfluence(part, mesh, session.State<ShapeSettings>(), origin);
-        DropCopies(session, live->level, part);
-        part.faces = FacesAround(mesh, part.vertices);
-        part.held = HeldNormals(mesh, part.faces);
-        PosePart(part, mesh, scope.pose);
-        live->plans[i].changedFaces = part.faces;
+        const u32 m = drag.parts[i].mesh;
+        drag.parts[i] = PartOf(scope, live->level, m, ModelOf(session).meshes[m], VerticesOf(scope, m, live->level),
+                               move, origin);
+        live->plans[i].changedFaces = drag.parts[i].faces;
     }
 }
 

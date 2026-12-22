@@ -186,6 +186,9 @@ struct MeshOverlayActorState {
     /// Per geoset id, the group each drawn triangle is tinted as
     /// (`GeosetElementDisplay::groups`); 0 for none. Held by id, as face ids are.
     std::unordered_map<i32, std::vector<u32>> faceGroups;
+    /// Per geoset id, each vertex's share of a soft move
+    /// (`GeosetElementDisplay::soft`). Held by id, as face ids are.
+    std::unordered_map<i32, std::vector<f32>> softWeights;
     /// The geosets whose element display draws in every view, sorted by id.
     std::vector<core::GeosetElementDisplay> display;
     /// The elements under the pointer: one geoset's, of one kind, drawn Hovered
@@ -230,15 +233,23 @@ struct MeshOverlayActorState {
     /// `RenderService::SetGeosetFaceGroups`: a change repacks that geoset alone;
     /// an empty set drops the section.
     bool SetFaceGroups(i32 geosetId, std::span<const u32> triangleGroups) {
-        const auto found = faceGroups.find(geosetId);
-        if (triangleGroups.empty() && found == faceGroups.end())
+        return Hold(faceGroups, geosetId, triangleGroups);
+    }
+    /// `RenderService::SetGeosetSoftWeights`: the same, per vertex.
+    bool SetSoftWeights(i32 geosetId, std::span<const f32> weights) {
+        return Hold(softWeights, geosetId, weights);
+    }
+    template <class T>
+    bool Hold(std::unordered_map<i32, std::vector<T>>& sets, i32 geosetId, std::span<const T> now) {
+        const auto found = sets.find(geosetId);
+        if (now.empty() && found == sets.end())
             return false;
-        if (found != faceGroups.end() && std::ranges::equal(found->second, triangleGroups))
+        if (found != sets.end() && std::ranges::equal(found->second, now))
             return false;
-        if (triangleGroups.empty())
-            faceGroups.erase(found);
+        if (now.empty())
+            sets.erase(found);
         else
-            faceGroups[geosetId].assign(triangleGroups.begin(), triangleGroups.end());
+            sets[geosetId].assign(now.begin(), now.end());
         Touch(geosetId);
         return true;
     }

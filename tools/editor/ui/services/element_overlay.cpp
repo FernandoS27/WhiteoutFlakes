@@ -728,6 +728,7 @@ void ElementOverlay::Build() {
     // the preview does: a claim that outlived its tool would be a camera that
     // never zoomed again.
     wantsScroll_ = false;
+    softReady_ = false;
     // What an armed construction tool will build, planned on a copy as its
     // numbers change; a plan it cannot make says why in its caddy.
     const edit::ConstructionPreview building = PreviewOf(armed_);
@@ -777,6 +778,7 @@ void ElementOverlay::Build() {
         RunClickMode(dl, *session, blocked);
         taken = true;
     } else {
+        softReady_ = true;
         taken = RunTransform(dl, *session, blocked || select_.Pressing());
     }
     // After the tool, so the lit edges sit over the cage rather than under it.
@@ -790,6 +792,8 @@ void ElementOverlay::Build() {
     // headless capture has no pointer to say it beside.
     if (!blocked && ImGui::IsMousePosValid())
         DrawStepHint(dl);
+    if (ImGui::GetTime() < softSaidUntil_ && ImGui::IsMousePosValid())
+        ui::DrawPointerReadout(ImGui::GetForegroundDrawList(), softSaid_.c_str());
     Interact(*session, blocked || (taken && !select_.Pressing()));
     if (pickingAim_)
         hovered_ = aimHover_;
@@ -1599,6 +1603,7 @@ void ElementOverlay::Unpublish() {
     service.ClearMeshElementFlags(publishedActor_, core::kMeshElementSelected | core::kMeshElementHovered);
     service.SetGeosetElementDisplay(publishedActor_, {});
     service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
+    soft_.Unpublish(service, publishedActor_);
     publishedActor_ = 0;
     flags_ = {};
     facesFor_ = ~0u;
@@ -1615,6 +1620,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         service.ClearMeshElementFlags(publishedActor_, core::kMeshElementSelected | core::kMeshElementHovered);
         service.SetGeosetElementDisplay(publishedActor_, {});
         service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
+        soft_.Unpublish(service, publishedActor_);
         flags_ = {};
         facesFor_ = ~0u;
     }
@@ -1628,6 +1634,15 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     PublishCopies(handle);
     const edit::MeshLevel level = session.Level();
     const edit::ElementViews& views = Views(session);
+    bool stands = true;
+    for (u32 m = 0; m < views.drawn.size(); ++m)
+        stands = stands && (views.drawn[m].empty() || MapsStand(session, m));
+    // What the selection would take with it, as a move would: the hand has the
+    // gizmo, and nothing but a move of its own is open.
+    soft_.Update(Scope(session), level, moving_ ? &drag_ : nullptr, maskSerial_,
+                 softReady_ && (moving_ || !session.HasLive()));
+    if (stands)
+        soft_.Publish(service, handle, views, mapsSerial_);
 
     // The cage of every offered geoset, its dots at the Vertex level, and its
     // far side under the viewport's Backfaces (§6.2). Cheap to repeat.
@@ -1643,7 +1658,8 @@ void ElementOverlay::Publish(edit::EditSession& session) {
                                        HoverLevel(level) == edit::MeshLevel::Vertex,
                                // Turn picks a diagonal, so it has to see them (§3.4).
                                .diagonals = clickMode_ == ClickMode::Turn,
-                               .xray = Backfaces(app)});
+                               .xray = Backfaces(app),
+                               .soft = soft_.On(m)});
     service.SetGeosetElementDisplay(handle, display);
 
     // The face of each drawn triangle, so a polygon draws as one; held by
@@ -1658,9 +1674,6 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     // The selection, only when it or the maps moved, and until every geoset
     // has taken it. One in a numbering the maps are not of yet waits for them,
     // or it would mark other elements for a frame.
-    bool stands = true;
-    for (u32 m = 0; m < views.drawn.size(); ++m)
-        stands = stands && (views.drawn[m].empty() || MapsStand(session, m));
     if (stands && flags_.Needs(session.SelectionSerial(), mapsSerial_, level)) {
         service.ClearMeshElementFlags(handle, core::kMeshElementSelected);
         bool landed = true;
@@ -2108,7 +2121,14 @@ void ElementOverlay::MakeShotLoop(edit::EditSession& session) {
 // ---- The tools (EDIT_MODE_MODELLING_DESIGN.md §5.3-§5.6) -----------------------
 
 edit::ElementScope ElementOverlay::Scope(edit::EditSession& session) {
-    return {session, Views(session), offered_, PoseOrRest()};
+    if (shownFor_ != maskSerial_) {
+        shownPoints_.assign(masks_.size(), {});
+        for (u32 m = 0; m < masks_.size(); ++m)
+            if (!masks_[m].faces.empty())
+                shownPoints_[m] = masks_[m].cast.visiblePoints;
+        shownFor_ = maskSerial_;
+    }
+    return {session, Views(session), offered_, PoseOrRest(), shownPoints_};
 }
 
 edit::ElementScope ElementOverlay::PlacedScope(edit::EditSession& session, edit::ToolId tool) {
@@ -2271,6 +2291,9 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
     typeInCentre_ = frame.origin;
     const Matrix44f toRender =
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    auto& soft = session.State<edit::SoftSelection>();
+    if (!moving_ && soft.distance == edit::SoftDistance::View)
+        soft.sight = ::whiteout::transform_normal(camera_.forward, Matrix44f::inverse(toRender));
     if (!moving_ && opts.space == edit::TransformSpace::View) {
         // In the document's space like the rest of the frame, so a drag keeps
         // the axes it began on.
@@ -2465,16 +2488,17 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         }
     }
     bool resized = false;
-    if (moving_ && gizmoDrag_ && shape.soft && drag_.kind == edit::DragKind::Move &&
-        level != edit::MeshLevel::Mesh && !blocked) {
+    if (moving_ && soft.on && drag_.field && !blocked) {
+        // The wheel is the reach's for as long as the drag is.
         wantsScroll_ = true;
-        const f32 wheel = ImGui::GetIO().MouseWheel;
-        if (wheel != 0) {
-            shape.radius = std::clamp(shape.radius * std::pow(1.15f, wheel), 0.001f, 100000.f);
-            edit::ResizeInfluence(Scope(session), drag_, dragFrame_.origin);
-            resized = true;
-        }
+        if (const f32 wheel = ImGui::GetIO().MouseWheel; wheel != 0)
+            StepSoft(static_cast<i32>(std::copysign(std::max(1.0f, std::round(std::abs(wheel))), wheel)));
     }
+    if (moving_ && softChanged_ && drag_.field) {
+        edit::ResizeInfluence(Scope(session), drag_, dragFrame_.origin);
+        resized = true;
+    }
+    softChanged_ = false;
     if (moving_ && hingeWaiting_) {
         // Nothing to swing yet.
     } else if (moving_ && (result.changed || result.began) && drag_.kind == edit::DragKind::Hinge) {
@@ -2519,26 +2543,6 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         dragDelta_ = delta;
         livePending_ = !LiveWrite(session);
     }
-    if (moving_ && shape.soft && level != edit::MeshLevel::Mesh) {
-        const auto cool = ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered);
-        const auto warm = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
-        for (const auto& part : drag_.parts) {
-            const auto& mesh = session.Document().models[session.ModelIndex()].meshes[part.mesh];
-            const auto pos = mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
-            for (usize i = 0; i < part.influence.size(); ++i) {
-                auto point = pos[part.vertices[i]];
-                if (i < part.toPosed.size())
-                    point = ::whiteout::transform_point(point, part.toPosed[i]);
-                ImVec2 px;
-                if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(point, toRender), &px))
-                    continue;
-                const f32 t = part.influence[i];
-                const ImVec4 ink{cool.x + (warm.x - cool.x) * t, cool.y + (warm.y - cool.y) * t,
-                                 cool.z + (warm.z - cool.z) * t, 0.85f};
-                dl->AddCircleFilled(px, (2.f + 2.f * t) * ImGuiDpiScale(), ImGui::GetColorU32(ink));
-            }
-        }
-    }
     // The gizmo reports the release. A drag whose grab stopped existing first
     // -- an origin that went behind the eye -- never will, and a move left open
     // with nothing holding it is a view that no longer answers the mouse: end it
@@ -2555,6 +2559,54 @@ bool ElementOverlay::RunTransform(ImDrawList* dl, edit::EditSession& session, bo
         hingeWaiting_ = false;
     }
     return result.hovered || result.dragging || moving_;
+}
+
+// ---- Soft selection (§5.8) -------------------------------------------------------
+
+void ElementOverlay::SaySoft(const char* captionKey, const std::string& value) {
+    softSaid_ = i18n::Formatted("app.label_value", i18n::tr(captionKey), value.c_str());
+    softSaidUntil_ = ImGui::GetTime() + 1.2;
+    softChanged_ = true;
+}
+
+bool ElementOverlay::SoftOn() const {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && session->State<edit::SoftSelection>().on;
+}
+
+void ElementOverlay::SwitchSoft() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    // A drag was weighed, or not, as it began.
+    if (!session || moving_)
+        return;
+    const bool on = !session->State<edit::SoftSelection>().on;
+    edit::SwitchSoftSelection(*session, on);
+    SaySoft("edit.mesh.section.soft", i18n::tr(on ? "edit.mesh.soft.said.on" : "edit.mesh.soft.said.off"));
+}
+
+void ElementOverlay::NextSoftFalloff() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::SoftSelection& soft = session->State<edit::SoftSelection>();
+    soft.falloff = static_cast<edit::SoftFalloff>((static_cast<u32>(soft.falloff) + 1) %
+                                                  static_cast<u32>(edit::SoftFalloff::Count));
+    SaySoft("edit.mesh.soft.falloff", i18n::tr(edit::SoftFalloffKey(soft.falloff)));
+}
+
+void ElementOverlay::StepSoft(i32 steps) {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    edit::SoftSelection& soft = session->State<edit::SoftSelection>();
+    edit::StepSoftReach(soft, steps);
+    char value[32];
+    const bool edges = soft.distance == edit::SoftDistance::Edges;
+    if (edges)
+        std::snprintf(value, sizeof(value), "%d", soft.edges);
+    else
+        std::snprintf(value, sizeof(value), "%.4g", soft.radius);
+    SaySoft(edges ? "edit.mesh.soft.edges" : "edit.mesh.soft.radius", value);
 }
 
 void ElementOverlay::TypeIn(const Matrix44f& delta) {
@@ -3775,6 +3827,8 @@ u32 ElementOverlay::TargetsHeld(edit::EditSession& session, edit::MeshLevel leve
     // level (what Stitch pairs), else elements: what a second pick adds.
     if (level != edit::MeshLevel::Border && level != edit::MeshLevel::Edge)
         return static_cast<u32>(session.ElementPicks().CountAt(level).first);
+    if (level == edit::MeshLevel::Edge && draft_.tool == edit::ToolId::Bridge)
+        return edit::BridgeSidesHeld(Scope(session));
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (level == edit::MeshLevel::Edge) {
         u32 runs = 0;
@@ -4063,9 +4117,9 @@ std::span<const MeshToolKey> MeshToolKeys() {
         {Hotkey::TargetWeld, static_cast<u8>(kVertex | kBorder), T::TargetWeld},
         {Hotkey::Flip, kPolygon, T::Flip},
         {Hotkey::ToQuads, static_cast<u8>(kMesh | kPolygon), T::ToQuads},
-        // Both levels: the border loops form and §3.16's two-polygons form are
-        // one call (`RunBridge`).
-        {Hotkey::Bridge, static_cast<u8>(kBorder | kPolygon), T::Bridge},
+        // Every level: the edges form, the border loops form and §3.16's
+        // two-polygons form are one call (`RunBridge`).
+        {Hotkey::Bridge, static_cast<u8>(kEdge | kBorder | kPolygon), T::Bridge},
         {Hotkey::Chamfer, static_cast<u8>(kVertex | kEdge), T::Chamfer},
         {Hotkey::LoopCut, kEdge, T::LoopCut},
         {Hotkey::Hinge, kPolygon, T::Hinge},
@@ -4338,6 +4392,9 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         return;
     }
     draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
+    // Bridge joins border edges, so other edges selected answer nothing.
+    if (tool == edit::ToolId::Bridge && level == edit::MeshLevel::Edge && TargetsHeld(*session, level) == 0)
+        draft_ = edit::BeginDraft(tool, level, false);
     // Bridge joins TWO loops (or two polygons), so a selection that already
     // holds both answers its second step as well -- which is how it has always
     // been pressed. One loop of many edges is one, and asks for the second
@@ -4703,7 +4760,7 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
             hovered_ = edit::PickVertex(targets, pick);
             break;
         case edit::PickKind::Edge:
-            hovered_ = edit::PickEdge(targets, pick, false);
+            hovered_ = edit::PickEdge(targets, pick, draft_.tool == edit::ToolId::Bridge);
             break;
         case edit::PickKind::Border:
             hovered_ = edit::PickEdge(targets, pick, true);

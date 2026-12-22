@@ -53,6 +53,9 @@ public static const uint kMeshOverlayHardEdges = 1024u;
 static const float kMeshOverlaySoftEdge = 0.22;
 // A faces pass that tints each triangle by its group; group 0 draws nothing.
 public static const uint kMeshOverlayGroupFaces = 2048u;
+// A soft selection's colours, by each vertex's weight: a faces pass that draws
+// that tint alone, or the cage and the dots in it.
+public static const uint kMeshOverlaySoft = 4096u;
 
 // Element state bits (core::MeshElementFlag).
 public static const uint kMeshElementSelected = 1u;
@@ -182,6 +185,10 @@ public struct MeshOverlayVSOut
     // stage compares how far a pixel's neighbourhood spans in each, which is
     // the same measure as an edge ratio and costs one skinned position per
     // corner rather than a triangle's three (fxc will not unroll those).
+    // A soft selection's face or line instead has 1 in `posed.x`, whether its
+    // colours are to be made linear in `posed.y`, and the selection's colour in
+    // `rest`: the pixel stage walks the ramp by `weight`, so a face between two
+    // far weights shows every colour between.
     public float3 posed : TEXCOORD3;
     public float3 rest : TEXCOORD4;
     // .xy pixel offset from the element's centre (lines use .y alone), .z the
@@ -290,6 +297,37 @@ float3 MeshOverlayWeightRamp(float w)
     if (t < 0.50) return lerp(float3(0.10, 0.85, 0.95), float3(0.20, 0.85, 0.25), (t - 0.25) / 0.25);
     if (t < 0.75) return lerp(float3(0.20, 0.85, 0.25), float3(0.95, 0.90, 0.20), (t - 0.50) / 0.25);
     return lerp(float3(0.95, 0.90, 0.20), float3(0.95, 0.15, 0.15), (t - 0.75) / 0.25);
+}
+
+// A soft selection's weight as a colour: blue for a little, through cyan,
+// green and yellow to @p top, the selection's own, for all of it; violet for a
+// weight below none, which a bubble can give and which moves the other way.
+// @p top is as the target wants it, and so is the result.
+float3 MeshOverlaySoftRamp(float w, float3 top, bool toLinear)
+{
+    var low = float3(0.60, 0.25, 0.95);
+    var high = low;
+    var t = 0.0;
+    if (w >= 0.0)
+    {
+        t = saturate(w) * 4.0;
+        if (t < 1.0)      { low = float3(0.15, 0.35, 0.95); high = float3(0.10, 0.80, 0.95); }
+        else if (t < 2.0) { low = float3(0.10, 0.80, 0.95); high = float3(0.20, 0.85, 0.25); t -= 1.0; }
+        else if (t < 3.0) { low = float3(0.20, 0.85, 0.25); high = float3(0.95, 0.90, 0.20); t -= 2.0; }
+        else              { low = float3(0.95, 0.90, 0.20); high = low; t -= 3.0; }
+    }
+    let atTop = w >= 0.75;
+    var c = atTop ? low : lerp(low, high, t);
+    if (toLinear)
+        c = MeshOverlaySrgbToLinear(c);
+    return atTop ? lerp(c, top, t) : c;
+}
+
+// How much of the ramp a weight takes over what is under it: none at 0, so the
+// reach fades out where it ends.
+float MeshOverlaySoftCover(float w)
+{
+    return saturate(abs(w) * 6.0);
 }
 
 // 1 grey, 2 green, 3 yellow, 4 orange, 5 to 8 purple; red past the limit.
@@ -487,9 +525,41 @@ float3 MeshOverlayGroupColour(uint group)
     return lerp(float3(1, 1, 1), pure, 0.75) * 0.95;
 }
 
+// Whether the ramp's display colours are to be made linear for this target.
+bool MeshOverlaySoftLinear(MeshOverlayData d)
+{
+    return (d.ctl.y & (kMeshOverlayTargetEncodesSrgb | kMeshOverlayColorsLinear)) != 0u;
+}
+
+// What the pixel stage walks the ramp by, into @p o (MeshOverlayVSOut::posed).
+MeshOverlayVSOut MeshOverlaySoftened(MeshOverlayData d, MeshOverlayVSOut o, float weight)
+{
+    o.weight = weight;
+    o.posed = float3(1, MeshOverlaySoftLinear(d) ? 1 : 0, 0);
+    o.rest = MeshOverlayOut(d, d.selectedColor).rgb;
+    return o;
+}
+
+// A vertex's soft weight, the spare word of its record.
+float MeshOverlaySoftWeight(MeshOverlayData d, uint v)
+{
+    return gMeshOverlayElements[d.sections.x + v * kMeshOverlayVertexRecords + 3u].w;
+}
+
 MeshOverlayVSOut MeshOverlayFace(MeshOverlayData d, MeshOverlayCorner c, float4 clip,
                                  float3 viewNormal, uint tri)
 {
+    if ((d.ctl.y & kMeshOverlaySoft) != 0u)
+    {
+        // A selected face says so itself, and so does the hovered one.
+        if ((c.state & (kMeshElementSelected | kMeshElementHovered)) != 0u)
+            return MeshOverlayCulled();
+        MeshOverlayVSOut s = MeshOverlayCulled();
+        s.position = clip;
+        s.position.z -= d.depth.x;
+        s.color = float4(0, 0, 0, 0.45);
+        return MeshOverlaySoftened(d, s, MeshOverlaySoftWeight(d, c.vertex[0]));
+    }
     if ((d.ctl.y & kMeshOverlayGroupFaces) != 0u)
     {
         let group = MeshOverlayGroup(d, tri);
@@ -618,6 +688,10 @@ MeshOverlayVSOut MeshOverlayEdge(MeshOverlayData d, MeshOverlayCorner c, float4 
     o.shape = float4(along, side * halfWidth, width * 0.5 + rimWidth + 0.5, dashed ? 1.25 : 1.0);
     o.facet = float3(0, 0, 0);
     o.normal = float3(0, 0, 0);
+    // Its own state is its colour; without one, a soft selection's.
+    if ((d.ctl.y & kMeshOverlaySoft) != 0u &&
+        (c.state & (kMeshElementSelected | kMeshElementHovered)) == 0u)
+        o = MeshOverlaySoftened(d, o, MeshOverlaySoftWeight(d, atB ? c.vertex[1] : c.vertex[0]));
     return o;
 }
 
@@ -652,13 +726,22 @@ MeshOverlayVSOut MeshOverlayDot(MeshOverlayData d, MeshOverlayCorner c, float4 c
         fill = float4(0.95, 0.20, 0.85, fill.a);
     else if (!marked && (c.state & kMeshElementLocked) != 0u)
         fill = float4(0.55, 0.55, 0.58, fill.a * 0.8);
+    let soft = !marked && (d.ctl.y & kMeshOverlaySoft) != 0u ? MeshOverlaySoftWeight(d, c.vertex[0]) : 0.0;
+    let cover = MeshOverlaySoftCover(soft);
+    var shown = MeshOverlayOut(d, fill);
+    if (cover > 0.0)
+    {
+        let top = MeshOverlayOut(d, d.selectedColor).rgb;
+        shown.rgb = lerp(shown.rgb, MeshOverlaySoftRamp(soft, top, MeshOverlaySoftLinear(d)), cover);
+        fill.rgb = lerp(fill.rgb, MeshOverlaySoftRamp(soft, d.selectedColor.rgb, false), cover);
+    }
     // A ring of the opposite brightness keeps a dot readable on any surface.
     let luma = dot(fill.rgb, float3(0.2126, 0.7152, 0.0722));
     let rim = (luma > 0.5) ? float4(0, 0, 0, fill.a) : float4(1, 1, 1, fill.a);
 
     MeshOverlayVSOut o;
     o.position = MeshOverlayPixelToClip(d, clip.xy / clip.w * d.viewport.xy + offset, clip);
-    o.color = MeshOverlayOut(d, fill);
+    o.color = shown;
     o.rim = MeshOverlayOut(d, rim);
     o.weight = 0;
     o.posed = float3(0, 0, 0);
@@ -810,8 +893,21 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
         return float4(MeshOverlayStretchColour(stretch), input.color.a);
     }
 
+    // A soft selection's face or line: its own colour, and the ramp's by how
+    // much of it the weight here takes.
+    let softened = input.posed.x > 0.5;
+    var color = input.color;
+    if (softened)
+    {
+        let ramp = MeshOverlaySoftRamp(input.weight, input.rest, input.posed.y > 0.5);
+        let cover = MeshOverlaySoftCover(input.weight);
+        color = input.shape.w < 0.5 ? float4(ramp, color.a * cover) : float4(lerp(color.rgb, ramp, cover), color.a);
+    }
+
     if (input.shape.w < 0.5)
     {
+        if (softened)
+            return color;
         // Iso-lines every 0.1 of the Bone view's weight, a pixel wide whatever
         // the zoom: a harsh transition shows as lines packed together
         // (EDIT_MODE_SKIN_DESIGN.md §4.2).
@@ -857,7 +953,7 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
             let c = lerp(input.rim, input.color, inner);
             return float4(c.rgb, c.a * cover);
         }
-        return float4(input.color.rgb, input.color.a * cover);
+        return float4(color.rgb, color.a * cover);
     }
 
     let r = length(input.shape.xy);
