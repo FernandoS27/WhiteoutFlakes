@@ -135,7 +135,8 @@ void SetGizmoColors(const GizmoColors& colors);
 //
 // Beside the Move/Rotate/Scale gizmo, and sharing its ONE drag, so a handle
 // cannot grab while an axis is held and `GizmoIsDragging` answers for both.
-// Three shapes cover every amount the modelling tools have.
+// Three shapes cover every amount the modelling tools have, and a fourth a
+// direction one of them is given.
 
 enum class HandleShape : u8 {
     /// Along one direction from an origin: Extrude, Border Extrude, Chamfer.
@@ -147,6 +148,10 @@ enum class HandleShape : u8 {
     Ring,
     /// A parameter in [0, 1] along a segment: Connect's and Loop Cut's slide.
     Slide,
+    /// An axis turned by either of its ends: Circularize's cylinder. The knobs
+    /// stand @ref value from the origin along the direction, both ways, and a
+    /// drag swings the axis after the pointer (@ref HandleResult::direction).
+    Aim,
 };
 
 struct HandleOptions {
@@ -156,7 +161,7 @@ struct HandleOptions {
     /// arrow that may point down the screen, against the free drag behind it.
     bool wholeArrow = false;
     Vector3f origin{0, 0, 0};
-    /// Arrow: the way it goes. Ring: the plane's normal. Slide: unused.
+    /// Arrow: the way it goes. Ring: the plane's normal. Aim: the axis. Slide: unused.
     Vector3f direction{0, 0, 1};
     /// Slide: the far end of the segment.
     Vector3f second{0, 0, 0};
@@ -174,6 +179,8 @@ struct HandleOptions {
     f32 pixelRadius = 44.0f;
     f32 dpiScale = 1.0f;
     bool inputEnabled = true;
+    /// What it is drawn in while nothing is on it; 0 is the usual light ink.
+    ImU32 color = 0;
     /// Drawn beside the handle. The caller formats it, because only the caller
     /// knows whether it is a height, a radius or a share of an edge.
     const char* readout = nullptr;
@@ -188,6 +195,8 @@ struct HandleResult {
     /// Clamped into [@ref low, @ref high] and snapped. It is @ref
     /// HandleOptions::value when nothing is being dragged.
     f32 value = 0.0f;
+    /// Aim: the axis, unit, unsnapped: only the caller knows its steps.
+    Vector3f direction{0, 0, 1};
 };
 
 /// Draw @p options' handle into @p dl and run one frame of interaction.
@@ -200,6 +209,11 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
 /// @p keepPositive shades the half a Remove would keep.
 void DrawPlane(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame& frame, f32 radius,
                f32 dpiScale, bool shadeSides, bool keepPositive);
+
+/// A cylinder, drawn and not grabbed: about @p axis through @p origin, from
+/// @p low to @p high along it, its far side faint.
+void DrawCylinder(ImDrawList* dl, const CameraProjection& camera, const Vector3f& origin, const Vector3f& axis,
+                  f32 radius, f32 low, f32 high, f32 dpiScale);
 
 /// Drop @p owner's drag, if it is the one in flight. The host calls this when
 /// the thing being dragged stops existing -- a workspace change, a document

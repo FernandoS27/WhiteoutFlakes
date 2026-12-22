@@ -3181,7 +3181,8 @@ bool ShapesPastAmount(edit::LiveTool tool) {
 /// The direction the open tool's strips or faces are given, which Pick
 /// direction sets.
 bool PicksDirection(const edit::LiveGesture* open) {
-    return open && (open->tool == edit::LiveTool::Extrude || open->tool == edit::LiveTool::ExtrudeBorder);
+    return open && (open->tool == edit::LiveTool::Extrude || open->tool == edit::LiveTool::ExtrudeBorder ||
+                    open->tool == edit::LiveTool::Circularize);
 }
 
 /// Whether @p draft stands on a step its settings leave nothing to set in: a
@@ -3239,6 +3240,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     h.dpiScale = ImGuiDpiScale();
     h.inputEnabled = !blocked;
     Vector3f origin = frame.origin;
+    bool onCylinder = false;
     f32 perAmount = 1.0f; // how far what the handle is on goes per unit of amount
     switch (open->tool) {
     case edit::LiveTool::Extrude:
@@ -3282,6 +3284,11 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
         h.direction = frame.axis[2];
         break;
     case edit::LiveTool::Circularize: {
+        onCylinder = RunCylinder(dl, session, toDoc, blocked);
+        open = session.Live(); // planned again
+        if (!open)
+            return true;
+        h.inputEnabled = !blocked && !onCylinder;
         // The circle itself, out from its middle: the handle's own radius is 0.
         const edit::ShapedCircle& circle = session.State<edit::ShapedCircle>();
         h.shape = tools::HandleShape::Ring;
@@ -3360,7 +3367,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     const tools::HandleResult r = tools::DrawHandle(dl, camera_, h);
     if (r.changed)
         SetAmount(r.value * sign / scale);
-    return r.hovered || r.dragging;
+    return onCylinder || r.hovered || r.dragging;
 }
 
 void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool blocked) {
@@ -3649,6 +3656,15 @@ void ElementOverlay::RunAimPick(edit::EditSession& session, bool blocked) {
     if (!(aim.length() > 1e-9f))
         return;
     aim = aim.normalized();
+    if (session.Live() && session.Live()->tool == edit::LiveTool::Circularize) {
+        // Either way along it is the same axis: the one it stands nearer.
+        const f32 side = aim.dot(session.State<edit::ShapedCircle>().normal) < 0.0f ? -1.0f : 1.0f;
+        edit::AimCircle(session.ElementToolState().shape, aim * side);
+        pickingAim_ = false;
+        aimHover_ = {};
+        ReplanLive();
+        return;
+    }
     // Out of the selection rather than into it, whichever end was clicked: a
     // strip's way out is the one it was going.
     const edit::LiveGesture* open = session.Live();
@@ -4039,7 +4055,8 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
         return;
     }
     if (pickingAim_) {
-        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.direction"),
+        const char* step = draft_.tool == edit::ToolId::Circularize ? "edit.mesh.step.circle.axis" : "edit.mesh.step.direction";
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(step),
                             ui::PointerWaiting(), i18n::tr("edit.mesh.right.back"));
         return;
     }
@@ -4413,6 +4430,9 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         ArmTool(tool); // the plane, its preview and the caddy
         return;
     }
+    // Where the last cylinder stood was the last selection's.
+    if (tool == edit::ToolId::Circularize)
+        edit::ReleaseCircle(session->ElementToolState().shape);
     draft_ = edit::BeginDraft(tool, level, HaveTarget(*session));
     // Bridge joins border edges, so other edges selected answer nothing.
     if (tool == edit::ToolId::Bridge && level == edit::MeshLevel::Edge && TargetsHeld(*session, level) == 0)
@@ -4479,7 +4499,7 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
     refusal_ = nullptr;
     const edit::ElementTools& tools = session.ElementToolState();
     if (const auto shape = edit::ShapeOf(tool)) {
-        const bool refused = Show(edit::BeginShape(Scope(session), level, *shape, tools.shape));
+        const bool refused = PlanShape(session, level, *shape);
         // The mesh, or the way to it, would not do: the step that asks for one,
         // with the panel's rows beside it.
         if (refused && tool == edit::ToolId::Conform && draft_.tool == tool &&
@@ -6386,7 +6406,7 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::SpaceEvenly:
     case edit::LiveTool::Circularize:
     case edit::LiveTool::Solidify:
-        Show(edit::BeginShape(Scope(*session), open->level, open->tool, tools.shape));
+        PlanShape(*session, open->level, open->tool);
         break;
     // A hinge has no type, and a move and a cut have nothing to re-plan. A
     // symmetry is planned again by the frame that sees its settings differ.
@@ -7511,6 +7531,8 @@ void ElementOverlay::ApplyGesture() {
     const f32 amount = open ? open->amount : 0.0f;
     if (!session || !session->ApplyLive())
         return;
+    if (std::exchange(circleDrag_, {}).on)
+        tools::ResetGizmo(tools::GizmoOwner::Elements);
     if (tool == edit::LiveTool::Extrude)
         session->ElementToolState().extrudeLast = amount;
     else if (tool == edit::LiveTool::ExtrudeBorder)
@@ -7536,8 +7558,9 @@ void ElementOverlay::CancelGesture() {
         cancelHeld_ = true;
     amountDragging_ = false;
     pickingAim_ = false;
-    if (moving_)
-        tools::ResetGizmo(tools::GizmoOwner::Elements);
+    circleDrag_ = {};
+    // A move's gizmo or the tool's own handle, whichever is held.
+    tools::ResetGizmo(tools::GizmoOwner::Elements);
     moving_ = false;
     gizmoDrag_ = false;
     hingeWaiting_ = false;
@@ -7906,6 +7929,21 @@ void ElementOverlay::FieldEdited(const ToolFieldEdit& change) {
         if (open)
             StepBack(*session);
         return;
+    case edit::ToolParam::CirclePick:
+        pickingAim_ = open != nullptr;
+        aimHover_ = {};
+        return;
+    case edit::ToolParam::CircleReset:
+        edit::ReleaseCircle(session->ElementToolState().shape);
+        [[fallthrough]];
+    // The radius that fits, now by another measure or on another axis.
+    case edit::ToolParam::CircleFit:
+        ReplanLive();
+        SetAmount(session->State<edit::ShapedCircle>().fitted);
+        return;
+    case edit::ToolParam::CircleAxis:
+        HoldCircleWay(*session);
+        break;
     default:
         break;
     }

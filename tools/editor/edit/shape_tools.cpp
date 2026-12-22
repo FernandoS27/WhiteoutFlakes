@@ -4,6 +4,9 @@
 #include "edit/element_pick.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
+#include "edit/live_symmetry.h"
+#include "edit/shape_circle.h"
+#include "edit/shape_tools_shared.h"
 #include "edit/tool_fields.h"
 #include "whiteout/vector_types.h"
 
@@ -15,6 +18,7 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -34,55 +38,159 @@ using element_detail::kDegrees;
 using element_detail::ModelOf;
 using element_detail::Twins;
 
+namespace shape_detail {
+
+ShapeGraph::ShapeGraph(const wem::Mesh& mesh)
+    : points(skinning::BuildPointTable(mesh)), pos(points.pointCount), adjacent(points.pointCount),
+      alongBorder(points.pointCount) {
+    const auto vertices = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    for (u32 p = 0; p < points.pointCount; ++p)
+        pos[p] = vertices[points.membersOf(p).front()];
+    const geom::Topology& topology = mesh.topology();
+    for (u32 e = 0; e < topology.edgeCount(); ++e) {
+        if (topology.isDeleted(geom::EdgeId(e)))
+            continue;
+        const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        const u32 a = points.pointOfVertex(topology.from(h).value());
+        const u32 b = points.pointOfVertex(topology.to(h).value());
+        if (a == b)
+            continue;
+        const auto join = [&](std::vector<std::vector<u32>>& rows) {
+            rows[a].push_back(b);
+            rows[b].push_back(a);
+        };
+        join(adjacent);
+        if (topology.isBoundary(geom::EdgeId(e)))
+            join(alongBorder);
+    }
+    const auto sort = [](std::vector<std::vector<u32>>& rows) {
+        for (std::vector<u32>& row : rows) {
+            std::sort(row.begin(), row.end());
+            row.erase(std::unique(row.begin(), row.end()), row.end());
+        }
+    };
+    sort(adjacent);
+    sort(alongBorder);
+}
+
+Shaped Refused(ViewerRefusal why) {
+    Shaped out;
+    out.plan.refusal = geom::ModelRefusal::ZeroAmount;
+    out.why = why;
+    return out;
+}
+
+void Take(geom::ModelPlan& plan, const skinning::PointTable& points, u32 point, const Vector3f& base,
+          const Vector3f& direction) {
+    for (const u32 v : points.membersOf(point)) {
+        geom::VertexMotion motion;
+        motion.vertex = v;
+        motion.base = base;
+        motion.direction = direction;
+        plan.motions.push_back(motion);
+    }
+}
+
+void CloseMoves(const wem::Mesh& mesh, geom::ModelPlan& plan) {
+    std::vector<u32> moved;
+    for (const geom::VertexMotion& motion : plan.motions)
+        moved.push_back(motion.vertex);
+    plan.renumbers = false;
+    plan.changedFaces = FacesAround(mesh, moved);
+    plan.changed = static_cast<u32>(moved.size());
+}
+
+Links LinksOf(const wem::Mesh& mesh, const skinning::PointTable& points, const geom::ElementSet& set) {
+    const geom::Topology& topology = mesh.topology();
+    Links links;
+    for (const u32 v : set.vertices)
+        links[points.pointOfVertex(v)];
+    const auto link = [&](u32 a, u32 b) {
+        links[a].insert(b);
+        links[b].insert(a);
+    };
+    const auto endsOf = [&](geom::HalfedgeId h) {
+        return std::pair{points.pointOfVertex(topology.from(h).value()), points.pointOfVertex(topology.to(h).value())};
+    };
+    if (!set.faces.empty()) {
+        // By its points and not its edge: a UV seam inside the polygons is two
+        // edges, and no part of their outline.
+        std::map<std::pair<u32, u32>, u32> sides;
+        for (const u32 face : set.faces)
+            for (const auto h : topology.fh(geom::FaceId(face)))
+                if (const auto [a, b] = endsOf(h); a != b)
+                    ++sides[std::minmax(a, b)];
+        for (const auto& [side, count] : sides)
+            if (count == 1)
+                link(side.first, side.second);
+        return links;
+    }
+    const auto join = [&](u32 e, bool among) {
+        const auto [a, b] = endsOf(geom::Topology::halfedge(geom::EdgeId(e), 0));
+        if (a != b && (!among || (links.contains(a) && links.contains(b))))
+            link(a, b);
+    };
+    if (!set.edges.empty()) {
+        for (const u32 edge : set.edges)
+            join(edge, false);
+    } else {
+        for (u32 e = 0; e < topology.edgeCount(); ++e)
+            if (!topology.isDeleted(geom::EdgeId(e)))
+                join(e, true);
+    }
+    return links;
+}
+
+std::vector<Chain> ChainsOf(const Links& links, std::vector<std::vector<u32>>& rest) {
+    std::vector<Chain> chains;
+    std::set<u32> seen;
+    for (const auto& [first, unused] : links) {
+        if (seen.contains(first))
+            continue;
+        std::vector<u32> part;
+        std::queue<u32> open;
+        open.push(first);
+        seen.insert(first);
+        bool simple = true;
+        u32 start = first;
+        while (!open.empty()) {
+            const u32 at = open.front();
+            open.pop();
+            part.push_back(at);
+            const std::set<u32>& next = links.at(at);
+            simple = simple && (next.size() == 1 || next.size() == 2);
+            if (next.size() == 1)
+                start = at;
+            for (const u32 q : next)
+                if (seen.insert(q).second)
+                    open.push(q);
+        }
+        if (!simple || part.size() < 3) {
+            rest.push_back(std::move(part));
+            continue;
+        }
+        Chain chain;
+        chain.closed = links.at(start).size() == 2;
+        u32 previous = wem::kInvalidIndex, current = start;
+        while (chain.points.size() < part.size()) {
+            chain.points.push_back(current);
+            const std::set<u32>& next = links.at(current);
+            const u32 onward = *next.begin() == previous ? *next.rbegin() : *next.begin();
+            previous = std::exchange(current, onward);
+        }
+        chains.push_back(std::move(chain));
+    }
+    return chains;
+}
+
+} // namespace shape_detail
+
 namespace {
+
+using namespace shape_detail;
 
 constexpr f32 kWhole = 100.0f; ///< Of a share: all the way.
 constexpr f32 kStill = 1e-7f;  ///< A point nearer its place than this is there.
-
-/// A mesh's points -- coincident UV copies are one -- and what joins them.
-struct ShapeGraph {
-    skinning::PointTable points;
-    std::vector<Vector3f> pos;
-    std::vector<std::vector<u32>> adjacent;
-    std::vector<std::vector<u32>> alongBorder; ///< Empty off the border.
-
-    explicit ShapeGraph(const wem::Mesh& mesh)
-        : points(skinning::BuildPointTable(mesh)), pos(points.pointCount), adjacent(points.pointCount),
-          alongBorder(points.pointCount) {
-        const auto vertices = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        for (u32 p = 0; p < points.pointCount; ++p)
-            pos[p] = vertices[points.membersOf(p).front()];
-        const geom::Topology& topology = mesh.topology();
-        for (u32 e = 0; e < topology.edgeCount(); ++e) {
-            if (topology.isDeleted(geom::EdgeId(e)))
-                continue;
-            const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            const u32 a = points.pointOfVertex(topology.from(h).value());
-            const u32 b = points.pointOfVertex(topology.to(h).value());
-            if (a == b)
-                continue;
-            const auto join = [&](std::vector<std::vector<u32>>& rows) {
-                rows[a].push_back(b);
-                rows[b].push_back(a);
-            };
-            join(adjacent);
-            if (topology.isBoundary(geom::EdgeId(e)))
-                join(alongBorder);
-        }
-        const auto sort = [](std::vector<std::vector<u32>>& rows) {
-            for (std::vector<u32>& row : rows) {
-                std::sort(row.begin(), row.end());
-                row.erase(std::unique(row.begin(), row.end()), row.end());
-            }
-        };
-        sort(adjacent);
-        sort(alongBorder);
-    }
-
-    bool OnBorder(u32 p) const {
-        return !alongBorder[p].empty();
-    }
-};
 
 /// Per point of @p mesh, whether @p set holds an element of it.
 std::vector<u8> PointsOf(const wem::Mesh& mesh, const skinning::PointTable& points, const geom::ElementSet& set) {
@@ -159,42 +267,6 @@ std::vector<Vector3f> SurfaceNormals(const wem::Mesh& mesh, bool even) {
         normals[v] = unit * (even && angles > 0.0f ? stretch / angles : 1.0f);
     }
     return normals;
-}
-
-/// What a plan comes back with: the plan, and why there is none where the
-/// library has no word for it.
-struct Shaped {
-    geom::ModelPlan plan;
-    ViewerRefusal why = ViewerRefusal::None;
-};
-
-Shaped Refused(ViewerRefusal why) {
-    Shaped out;
-    out.plan.refusal = geom::ModelRefusal::ZeroAmount;
-    out.why = why;
-    return out;
-}
-
-/// Every vertex of @p point taken to `base + amount * direction`.
-void Take(geom::ModelPlan& plan, const skinning::PointTable& points, u32 point, const Vector3f& base,
-          const Vector3f& direction) {
-    for (const u32 v : points.membersOf(point)) {
-        geom::VertexMotion motion;
-        motion.vertex = v;
-        motion.base = base;
-        motion.direction = direction;
-        plan.motions.push_back(motion);
-    }
-}
-
-/// The plan of a tool that only moves points: the rows it touches.
-void CloseMoves(const wem::Mesh& mesh, geom::ModelPlan& plan) {
-    std::vector<u32> moved;
-    for (const geom::VertexMotion& motion : plan.motions)
-        moved.push_back(motion.vertex);
-    plan.renumbers = false;
-    plan.changedFaces = FacesAround(mesh, moved);
-    plan.changed = static_cast<u32>(moved.size());
 }
 
 /// The points of @p graph taken from where they stand to @p to, by an amount
@@ -405,88 +477,7 @@ Shaped PlanConform(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
     return ByShare(mesh, graph, to);
 }
 
-// ---- Straighten, Space Evenly, Circularize ---------------------------------------
-
-/// Points joined end to end, in order; a loop's first is not repeated.
-struct Chain {
-    std::vector<u32> points;
-    bool closed = false;
-};
-
-/// The runs @p set makes: its edges, the outline of its polygons, or the edges
-/// between its vertices. @p tangled counts the ones that branch or cross, which
-/// have no order, and the ones too short to shape.
-std::vector<Chain> ChainsOf(const wem::Mesh& mesh, const skinning::PointTable& points, const geom::ElementSet& set,
-                            u32& tangled) {
-    const geom::Topology& topology = mesh.topology();
-    std::map<u32, std::set<u32>> links;
-    for (const u32 v : set.vertices)
-        links[points.pointOfVertex(v)];
-    const auto link = [&](u32 e, bool among) {
-        const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-        const u32 a = points.pointOfVertex(topology.from(h).value());
-        const u32 b = points.pointOfVertex(topology.to(h).value());
-        if (a == b || (among && (!links.contains(a) || !links.contains(b))))
-            return;
-        links[a].insert(b);
-        links[b].insert(a);
-    };
-    if (!set.faces.empty()) {
-        std::map<u32, u32> sides;
-        for (const u32 face : set.faces)
-            for (const auto h : topology.fh(geom::FaceId(face)))
-                ++sides[geom::Topology::edge(h).value()];
-        for (const auto [edge, count] : sides)
-            if (count == 1)
-                link(edge, false);
-    } else if (!set.edges.empty()) {
-        for (const u32 edge : set.edges)
-            link(edge, false);
-    } else {
-        for (u32 e = 0; e < topology.edgeCount(); ++e)
-            if (!topology.isDeleted(geom::EdgeId(e)))
-                link(e, true);
-    }
-    std::vector<Chain> chains;
-    std::set<u32> seen;
-    for (const auto& [first, unused] : links) {
-        if (seen.contains(first))
-            continue;
-        std::vector<u32> part;
-        std::queue<u32> open;
-        open.push(first);
-        seen.insert(first);
-        bool simple = true;
-        u32 start = first;
-        while (!open.empty()) {
-            const u32 at = open.front();
-            open.pop();
-            part.push_back(at);
-            const std::set<u32>& next = links.at(at);
-            simple = simple && (next.size() == 1 || next.size() == 2);
-            if (next.size() == 1)
-                start = at;
-            for (const u32 q : next)
-                if (seen.insert(q).second)
-                    open.push(q);
-        }
-        if (!simple || part.size() < 3) {
-            ++tangled;
-            continue;
-        }
-        Chain chain;
-        chain.closed = links.at(start).size() == 2;
-        u32 previous = wem::kInvalidIndex, current = start;
-        while (chain.points.size() < part.size()) {
-            chain.points.push_back(current);
-            const std::set<u32>& next = links.at(current);
-            const u32 onward = *next.begin() == previous ? *next.rbegin() : *next.begin();
-            previous = std::exchange(current, onward);
-        }
-        chains.push_back(std::move(chain));
-    }
-    return chains;
-}
+// ---- Straighten, Space Evenly ----------------------------------------------------
 
 /// The points of @p path at even steps along it, or at @p along's share of it.
 std::vector<Vector3f> SpacedAlong(std::span<const Vector3f> path, std::span<const f32> distance, bool straight,
@@ -510,10 +501,12 @@ std::vector<Vector3f> SpacedAlong(std::span<const Vector3f> path, std::span<cons
 
 Shaped PlanLine(const wem::Mesh& mesh, const geom::ElementSet& set, bool straight, bool even) {
     const ShapeGraph graph(mesh);
-    u32 left = 0;
+    std::vector<std::vector<u32>> rest;
+    const std::vector<Chain> chains = ChainsOf(LinksOf(mesh, graph.points, set), rest);
+    u32 left = static_cast<u32>(rest.size());
     std::vector<Vector3f> to = graph.pos;
     u32 shaped = 0;
-    for (const Chain& chain : ChainsOf(mesh, graph.points, set, left)) {
+    for (const Chain& chain : chains) {
         std::vector<Vector3f> path;
         for (const u32 p : chain.points)
             path.push_back(graph.pos[p]);
@@ -536,71 +529,6 @@ Shaped PlanLine(const wem::Mesh& mesh, const geom::ElementSet& set, bool straigh
     Shaped out = ByShare(mesh, graph, to);
     out.plan.kept = left;
     out.plan.keptBecause = left ? geom::ModelRefusal::NotAdjacent : geom::ModelRefusal::None;
-    return out;
-}
-
-/// @p fitted is the first loop's best radius, which the amount is: the others
-/// keep their size against it. 0 until one is found, when @p first is its circle.
-Shaped PlanCircle(const wem::Mesh& mesh, const geom::ElementSet& set, const ShapeTools& settings, f32& fitted,
-                  ShapedCircle& first) {
-    const ShapeGraph graph(mesh);
-    Shaped out;
-    u32 left = 0;
-    const f32 share = std::clamp(settings.circleStrength, 0.0f, kWhole) / kWhole;
-    for (const Chain& chain : ChainsOf(mesh, graph.points, set, left)) {
-        std::vector<Vector3f> path;
-        for (const u32 p : chain.points)
-            path.push_back(graph.pos[p]);
-        const usize n = path.size();
-        Vector3f center, normal;
-        if (!chain.closed || !geom::FitPlane(path, &center, &normal)) {
-            ++left;
-            continue;
-        }
-        const auto across = [&](const Vector3f& p) { return (p - center) - normal * (p - center).dot(normal); };
-        Vector3f x = across(path.front());
-        f32 radius = 0.0f, winding = 0.0f;
-        for (usize i = 0; i < n; ++i) {
-            radius += across(path[i]).length() / static_cast<f32>(n);
-            winding += cross(path[i] - center, path[(i + 1) % n] - center).dot(normal);
-        }
-        if (x.length() < 1e-8f || radius < 1e-8f) {
-            ++left;
-            continue;
-        }
-        x = x.normalized();
-        const Vector3f y = cross(normal, x) * (winding < 0.0f ? -1.0f : 1.0f);
-        const f32 step = 360.0f * kDegrees / static_cast<f32>(n);
-        std::vector<f32> angle(n);
-        // Turned to stand nearest where the points already are.
-        f32 sine = 0.0f, cosine = 0.0f;
-        for (usize i = 0; i < n; ++i) {
-            const Vector3f d = across(path[i]);
-            angle[i] = std::atan2(d.dot(y), d.dot(x));
-            sine += std::sin(angle[i] - step * static_cast<f32>(i));
-            cosine += std::cos(angle[i] - step * static_cast<f32>(i));
-        }
-        const f32 turned = std::abs(sine) + std::abs(cosine) > 1e-6f ? std::atan2(sine, cosine) : 0.0f;
-        if (fitted <= 0.0f) {
-            fitted = radius;
-            first = {center, normal};
-        }
-        const f32 size = radius / fitted;
-        for (usize i = 0; i < n; ++i) {
-            const f32 a = (settings.circleEven ? turned + step * static_cast<f32>(i) : angle[i]) +
-                          settings.circleRotation * kDegrees;
-            const Vector3f middle =
-                settings.circleFlatten ? center : center + normal * (path[i] - center).dot(normal);
-            Take(out.plan, graph.points, chain.points[i], path[i] * (1.0f - share) + middle * share,
-                 (x * std::cos(a) + y * std::sin(a)) * (size * share));
-        }
-    }
-    if (out.plan.motions.empty())
-        return Refused(ViewerRefusal::NeedsLoop);
-    out.plan.amountMin = fitted * 1e-3f; // short of a point
-    out.plan.kept = left;
-    out.plan.keptBecause = left ? geom::ModelRefusal::NotAdjacent : geom::ModelRefusal::None;
-    CloseMoves(mesh, out.plan);
     return out;
 }
 
@@ -722,9 +650,11 @@ public:
         return target_->cast.bvh.empty() ? ToolRefusal{.viewer = ViewerRefusal::NeedsSurface} : ToolRefusal{};
     }
 
-    geom::ModelPlan Plan(wem::Mesh& mesh, const geom::ElementSet& set) {
+    /// @p index is the mesh's, or none where nothing of a Live Symmetry copy can
+    /// be told from the source's.
+    geom::ModelPlan Plan(wem::Mesh& mesh, u32 index, const geom::ElementSet& set) {
         mesh.ensureConnectivity();
-        Shaped made = Make(mesh, set);
+        Shaped made = Make(mesh, index, set);
         if (made.plan.refused() && why_ == ViewerRefusal::None)
             why_ = made.why;
         return std::move(made.plan);
@@ -744,7 +674,7 @@ public:
         case LiveTool::SpaceEvenly:
             return settings_.spaceLast;
         case LiveTool::Circularize:
-            return fitted_;
+            return circles_.found.fitted;
         case LiveTool::Solidify:
             return settings_.solidifyLast > 0.0f ? settings_.solidifyLast : suggested_;
         default:
@@ -753,7 +683,7 @@ public:
     }
 
     const ShapedCircle& Circle() const {
-        return circle_;
+        return circles_.found;
     }
 
     /// @p refusal in the tool's own words.
@@ -761,7 +691,7 @@ public:
         if (refusal.Refused() && why_ != ViewerRefusal::None)
             return {.viewer = why_};
         if (refusal.kept > 0 && refusal.keptKey) {
-            const ViewerRefusal left = tool_ == LiveTool::Circularize ? ViewerRefusal::NeedsLoop
+            const ViewerRefusal left = tool_ == LiveTool::Circularize ? circles_.left
                                        : tool_ == LiveTool::Straighten ? ViewerRefusal::NeedsChain
                                        : tool_ == LiveTool::SpaceEvenly ? ViewerRefusal::NeedsRun
                                                                         : why_;
@@ -772,7 +702,7 @@ public:
     }
 
 private:
-    Shaped Make(wem::Mesh& mesh, const geom::ElementSet& set) {
+    Shaped Make(wem::Mesh& mesh, u32 index, const geom::ElementSet& set) {
         switch (tool_) {
         case LiveTool::Relax:
             // At the Border level there is nothing but borders to move.
@@ -786,12 +716,24 @@ private:
         case LiveTool::SpaceEvenly:
             return PlanLine(mesh, set, false, true);
         case LiveTool::Circularize:
-            return PlanCircle(mesh, set, settings_, fitted_, circle_);
+            return PlanCircles(mesh, set, settings_, CopiedIn(mesh, index), circles_);
         case LiveTool::Solidify:
             return PlanSolidify(mesh, set, settings_, suggested_);
         default:
             return Refused(ViewerRefusal::None);
         }
+    }
+
+    /// Whether a place is in a Live Symmetry copy's part, whose circles follow
+    /// the source's; none where @p index is no mesh.
+    std::function<bool(const Vector3f&)> CopiedIn(const wem::Mesh& mesh, u32 index) const {
+        const geom::SymmetryForm* form =
+            index == wem::kInvalidIndex ? nullptr : SymmetryFormOf(scope_.session, index);
+        if (!form)
+            return {};
+        return [form = *form, tolerance = geom::CoincidenceTolerance(mesh)](const Vector3f& at) {
+            return geom::ToSource(form, at, tolerance).copy != 0;
+        };
     }
 
     const ElementScope& scope_;
@@ -801,8 +743,7 @@ private:
     std::optional<PreparedMesh> copy_;
     const PreparedMesh* target_ = nullptr;
     ViewerRefusal why_ = ViewerRefusal::None;
-    f32 fitted_ = 0.0f;
-    ShapedCircle circle_;
+    CirclesPlanned circles_;
     f32 suggested_ = 0.0f;
 };
 
@@ -863,11 +804,17 @@ ToolRefusal BeginShape(const ElementScope& scope, MeshLevel level, LiveTool tool
         return refusal;
     const ToolRefusal opened = element_detail::OpenAmountTool(
         scope, level, tool,
-        [&](wem::Mesh& mesh, u32, const geom::ElementSet& set) { return shaper.Plan(mesh, set); });
+        [&](wem::Mesh& mesh, u32 index, const geom::ElementSet& set) { return shaper.Plan(mesh, index, set); });
     if (opened.Refused())
         return shaper.Said(opened);
-    if (tool == LiveTool::Circularize)
-        scope.session.State<ShapedCircle>() = shaper.Circle();
+    if (tool == LiveTool::Circularize) {
+        ShapedCircle& circle = scope.session.State<ShapedCircle>();
+        const f32 fitted = std::exchange(circle, shaper.Circle()).fitted;
+        // The radius goes with the fit until a hand has set it.
+        const LiveGesture* live = scope.session.Live();
+        if (again && live && std::abs(live->amount - fitted) <= fitted * 1e-4f)
+            SetLiveAmount(scope.session, circle.fitted);
+    }
     if (LiveGesture* live = scope.session.LiveToChange(); live && live->tool == tool && !again) {
         live->renumbers = tool == LiveTool::Solidify;
         SetLiveAmount(scope.session, shaper.Opening());
@@ -883,7 +830,7 @@ ToolRefusal RunShape(const ElementScope& scope, MeshLevel level, LiveTool tool, 
         return refusal;
     return shaper.Said(element_detail::PressOverSelection(
         scope, level, tool == LiveTool::Solidify, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
-            geom::ModelPlan plan = shaper.Plan(mesh, set);
+            geom::ModelPlan plan = shaper.Plan(mesh, wem::kInvalidIndex, set);
             geom::ApplyAmount(mesh, plan, amount > 0.0f || tool != LiveTool::Circularize ? amount : shaper.Opening());
             return plan;
         }));

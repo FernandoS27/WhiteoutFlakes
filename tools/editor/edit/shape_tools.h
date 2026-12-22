@@ -44,12 +44,25 @@ ToolRefusal RunShape(const ElementScope& scope, MeshLevel level, LiveTool tool, 
 /// What @p tool was applied at, for it to open at next.
 void KeepShapeAmount(ShapeTools& settings, LiveTool tool, f32 amount);
 
-/// `EditSession::State<ShapedCircle>()`: the first circle an open Circularize
-/// makes, whose radius is its amount.
+/// `EditSession::State<ShapedCircle>()`: the cylinder an open Circularize goes
+/// round, which its gizmo is. It is the first circle's, whose radius is the
+/// amount.
 struct ShapedCircle {
     Vector3f center{0, 0, 0};
     Vector3f normal{0, 0, 1};
+    f32 low = 0.0f, high = 0.0f; ///< How far the points on it reach along it, from the centre.
+    f32 fitted = 0.0f;           ///< The radius that fits.
+    u32 count = 0;               ///< The circles and arcs made, a Live Symmetry copy's not counted.
+    ShapeTools settings;         ///< What it was planned with: the last that could be.
 };
+
+/// @p way turned onto the model's axis it is nearly along, or, with a
+/// @p stepDegrees, to a whole number of steps round and up. Unit.
+Vector3f SettledAxis(const Vector3f& way, f32 stepDegrees);
+/// The cylinder put along @p way by hand, or on the model's axis it is along.
+void AimCircle(ShapeTools& settings, const Vector3f& way);
+/// The cylinder back where the circles fit by themselves.
+void ReleaseCircle(ShapeTools& settings);
 
 /// The way an open Solidify's thickness goes, near @p from: off the sheet's own
 /// point there, @p perAmount of it for each unit of the thickness.

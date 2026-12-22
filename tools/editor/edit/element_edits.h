@@ -78,6 +78,8 @@ enum class ViewerRefusal : u8 {
     NeedsChain,
     NeedsRun,
     NeedsLoop,
+    /// Circularize along an axis the selection is a line from.
+    AxisAcross,
 };
 
 /// Why a command did not run, one sentence each (§5.6); or, not refused, what

@@ -83,6 +83,13 @@ constexpr const char* kConformWays[] = {"edit.mesh.conform.nearest", "edit.mesh.
                                         "edit.mesh.tool.extrude.aim.z"};
 constexpr const char* kSolidifySides[] = {"edit.mesh.solidify.inward", "edit.mesh.solidify.both",
                                           "edit.mesh.solidify.outward"};
+constexpr const char* kCircleAxes[] = {"edit.mesh.circle.axis.fit",    "edit.mesh.tool.extrude.aim.x",
+                                       "edit.mesh.tool.extrude.aim.y", "edit.mesh.tool.extrude.aim.z",
+                                       "edit.mesh.wheel.plane_view",   "edit.mesh.circle.axis.placed"};
+constexpr const char* kCircleFits[] = {"edit.mesh.circle.fit.average", "edit.mesh.circle.fit.inside",
+                                       "edit.mesh.circle.fit.outside"};
+static_assert(std::size(kCircleAxes) == static_cast<usize>(CircleAxis::Count));
+static_assert(std::size(kCircleFits) == static_cast<usize>(CircleFit::Count));
 static_assert(std::size(kRelaxKinds) == static_cast<usize>(RelaxKind::Count));
 static_assert(std::size(kConformWays) == static_cast<usize>(ConformWay::Count));
 static_assert(std::size(kSolidifySides) == static_cast<usize>(SolidifySide::Count));
@@ -583,13 +590,35 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
     case ToolId::Circularize: {
         ToolField radius = Amount("edit.panel.radius");
         radius.tip = "edit.mesh.circle.radius.tip";
-        return {radius,
-                Shape(ToolParam::CircleStrength, "edit.mesh.tool.planar.strength", 0.0f, 100.0f, "%.0f%%",
-                      "edit.mesh.shape.strength.tip"),
-                Shape(ToolParam::CircleRotation, "edit.panel.rotation", -180.0f, 180.0f, "%.0f\xC2\xB0",
-                      "edit.mesh.circle.rotation.tip"),
-                Bool(ToolParam::CircleFlatten, "edit.mesh.flatten", "edit.mesh.circle.flatten.tip", true),
-                Bool(ToolParam::CircleEven, "edit.mesh.circle.even", "edit.mesh.circle.even.tip", true)};
+        ToolField axis = Choice(ToolParam::CircleAxis, "edit.mesh.circle.axis", kCircleAxes, true);
+        axis.tip = "edit.mesh.circle.axis.tip";
+        ToolField fit = Choice(ToolParam::CircleFit, "edit.mesh.circle.fit", kCircleFits, true);
+        fit.tip = "edit.mesh.circle.fit.tip";
+        std::vector<ToolField> fields = {axis,
+                                         {.param = ToolParam::CirclePick,
+                                          .kind = FieldKind::Press,
+                                          .label = "edit.mesh.circle.pick",
+                                          .tip = "edit.mesh.circle.pick.tip"},
+                                         radius,
+                                         fit};
+        // One circle has nothing to share.
+        if (tools.shape.circleCount > 1) {
+            fields.push_back(Bool(ToolParam::CircleOneAxis, "edit.mesh.circle.one_axis",
+                                  "edit.mesh.circle.one_axis.tip", true));
+            fields.push_back(Bool(ToolParam::CircleOneRadius, "edit.mesh.circle.one_radius",
+                                  "edit.mesh.circle.one_radius.tip", true));
+        }
+        fields.push_back(Shape(ToolParam::CircleStrength, "edit.mesh.tool.planar.strength", 0.0f, 100.0f, "%.0f%%",
+                               "edit.mesh.shape.strength.tip"));
+        fields.push_back(Shape(ToolParam::CircleRotation, "edit.panel.rotation", -180.0f, 180.0f, "%.0f\xC2\xB0",
+                               "edit.mesh.circle.rotation.tip"));
+        fields.push_back(Bool(ToolParam::CircleFlatten, "edit.mesh.flatten", "edit.mesh.circle.flatten.tip", true));
+        fields.push_back(Bool(ToolParam::CircleEven, "edit.mesh.circle.even", "edit.mesh.circle.even.tip", true));
+        fields.push_back({.param = ToolParam::CircleReset,
+                          .kind = FieldKind::Press,
+                          .label = "edit.mesh.circle.reset",
+                          .tip = "edit.mesh.circle.reset.tip"});
+        return fields;
     }
     case ToolId::Solidify: {
         ToolField thickness = Amount("fracture.thickness");

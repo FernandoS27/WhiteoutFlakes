@@ -91,6 +91,10 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<u32>(tools.shape.relaxKind);
     case edit::ToolParam::ConformWay:
         return static_cast<u32>(tools.shape.conformWay);
+    case edit::ToolParam::CircleAxis:
+        return static_cast<u32>(tools.shape.circleAxis);
+    case edit::ToolParam::CircleFit:
+        return static_cast<u32>(tools.shape.circleFit);
     case edit::ToolParam::SolidifySide:
         return static_cast<u32>(tools.shape.solidifySide);
     default:
@@ -186,6 +190,12 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         break;
     case edit::ToolParam::ConformWay:
         tools.shape.conformWay = static_cast<edit::ConformWay>(value);
+        break;
+    case edit::ToolParam::CircleAxis:
+        tools.shape.circleAxis = static_cast<edit::CircleAxis>(value);
+        break;
+    case edit::ToolParam::CircleFit:
+        tools.shape.circleFit = static_cast<edit::CircleFit>(value);
         break;
     case edit::ToolParam::SolidifySide:
         tools.shape.solidifySide = static_cast<edit::SolidifySide>(value);
@@ -366,6 +376,10 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.shape.flowHoldBorders;
     case edit::ToolParam::StraightenEven:
         return tools.shape.straightenEven;
+    case edit::ToolParam::CircleOneAxis:
+        return tools.shape.circleOneAxis;
+    case edit::ToolParam::CircleOneRadius:
+        return tools.shape.circleOneRadius;
     case edit::ToolParam::CircleFlatten:
         return tools.shape.circleFlatten;
     case edit::ToolParam::CircleEven:
@@ -456,6 +470,12 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
         break;
     case edit::ToolParam::StraightenEven:
         tools.shape.straightenEven = value;
+        break;
+    case edit::ToolParam::CircleOneAxis:
+        tools.shape.circleOneAxis = value;
+        break;
+    case edit::ToolParam::CircleOneRadius:
+        tools.shape.circleOneRadius = value;
         break;
     case edit::ToolParam::CircleFlatten:
         tools.shape.circleFlatten = value;

@@ -498,8 +498,9 @@ const char* StepKey(const MeshDraft& draft) {
         case ToolId::Chamfer:
             return "edit.mesh.step.chamfer";
         case ToolId::Weld:
-        case ToolId::Circularize:
             return "edit.mesh.step.radius";
+        case ToolId::Circularize:
+            return "edit.mesh.step.circle";
         case ToolId::Relax:
         case ToolId::SetFlow:
             return "edit.mesh.step.strength.passes";

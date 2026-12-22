@@ -85,6 +85,9 @@ struct GizmoState {
     HandleShape shape = HandleShape::Arrow;
     f32 grabValue = 0.0f;
     f32 value = 0.0f;
+    /// Aim: which end is held, and whether it was grabbed on the eye's side.
+    bool farEnd = false;
+    bool facing = true;
     /// Held rather than recomputed when a solve degenerates (§8.3).
     Vector3f translation{0, 0, 0};
     Vector3f rotationAxis{0, 0, 1};
@@ -771,6 +774,12 @@ f32 DistanceToPolyline(ImVec2 p, const ImVec2* pts, i32 count, const bool* ok) {
     return best;
 }
 
+/// The way the eye looks at @p origin.
+Vector3f SightOf(const CameraProjection& camera, const Vector3f& origin) {
+    const Vector3f sight = origin - camera.eye;
+    return camera.orthographic || !(sight.length() > 1e-9f) ? camera.forward : sight.normalized();
+}
+
 /// Into the plan's range, then onto the snap's step. Both ways round matter:
 /// a snapped value outside the range would be a handle that reads one number
 /// and applies another.
@@ -787,6 +796,7 @@ f32 SettleValue(f32 value, const HandleOptions& options) {
 HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const HandleOptions& options) {
     HandleResult result;
     result.value = options.value;
+    const bool aims = options.shape == HandleShape::Aim;
 
     const f32 dpi = std::max(options.dpiScale, 0.1f);
     const f32 pick = kHandlePick * dpi;
@@ -799,6 +809,7 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     if (dir.length_squared() <= 1e-12f)
         dir = Vector3f{0, 0, 1};
     dir = dir.normalized();
+    result.direction = dir;
 
     // Where the handle stands for the value it was handed. Mid-drag this is the
     // solved value, because the caller feeds back what the last frame returned.
@@ -821,6 +832,9 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     case HandleShape::Slide:
         at = options.origin + along * std::clamp(options.value, 0.0f, 1.0f);
         break;
+    case HandleShape::Aim:
+        at = options.origin + dir * options.value;
+        break;
     }
 
     // ---- Geometry, projected once for the hit test and the draw ----
@@ -828,6 +842,9 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     ImVec2 atPx;
     const bool originOk = WorldToScreen(camera, options.origin, &originPx);
     const bool atOk = WorldToScreen(camera, at, &atPx);
+    // Aim's other end.
+    ImVec2 farPx;
+    const bool farOk = aims && WorldToScreen(camera, options.origin - dir * options.value, &farPx);
 
     const i32 segments = static_cast<i32>(kHandleSegments);
     ImVec2 ring[static_cast<i32>(kHandleSegments)];
@@ -847,10 +864,16 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
 
     // ---- Hit test ----
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const bool mine = s_gizmo.active == kHandle && s_gizmo.owner == options.owner;
     bool hot = false;
-    if (options.shape == HandleShape::Ring)
+    bool onFar = false;
+    if (options.shape == HandleShape::Ring) {
         hot = originOk && DistanceToPolyline(mouse, ring, segments, ringOk) <= pick;
+    } else if (aims) {
+        const f32 near = atOk ? std::hypot(mouse.x - atPx.x, mouse.y - atPx.y) : 1e9f;
+        const f32 away = farOk ? std::hypot(mouse.x - farPx.x, mouse.y - farPx.y) : 1e9f;
+        onFar = away < near;
+        hot = std::min(near, away) <= pick * 1.2f;
+    }
     else
         hot = atOk && (std::hypot(mouse.x - atPx.x, mouse.y - atPx.y) <= pick * 1.6f ||
                        (options.wholeArrow && options.shape == HandleShape::Arrow && originOk &&
@@ -858,7 +881,9 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
 
     // ---- Grab ----
     const bool takesInput = options.inputEnabled && !ImGui::GetIO().WantCaptureMouse;
-    if (takesInput && s_gizmo.active == kNone && hot && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    // Nor does one that could not be taken look as if it could.
+    hot = hot && takesInput && s_gizmo.active == kNone;
+    if (hot && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         Vector3f rayO, rayD;
         ScreenToRay(camera, mouse, &rayO, &rayD);
         s_gizmo = GizmoState{};
@@ -884,6 +909,19 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
         case HandleShape::Slide:
             RayAxisClosest(rayO, rayD, options.origin, along, &s_gizmo.grabT);
             break;
+        case HandleShape::Aim: {
+            // The ends turn on a ball, which is dragged by its face as seen
+            // along the sight: an end stays on the side it was grabbed on, and
+            // one square to the sight comes toward the eye.
+            const Vector3f sight = SightOf(camera, options.origin);
+            const Vector3f end = dir * (onFar ? -options.value : options.value);
+            Vector3f hit = options.origin;
+            RayPlane(rayO, rayD, options.origin, sight, &hit);
+            s_gizmo.farEnd = onFar;
+            s_gizmo.facing = end.dot(sight) <= std::abs(options.value) * 1e-2f;
+            s_gizmo.grabPoint = end - sight * end.dot(sight) - (hit - options.origin);
+            break;
+        }
         }
         result.began = true;
     }
@@ -896,6 +934,7 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
                       s_gizmo.shape == options.shape;
     if (owns) {
         const f32 before = s_gizmo.value;
+        const Vector3f wayBefore = s_gizmo.axis[1];
         Vector3f rayO, rayD;
         ScreenToRay(camera, mouse, &rayO, &rayD);
         switch (s_gizmo.shape) {
@@ -918,10 +957,24 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
                 s_gizmo.value = SettleValue(s_gizmo.grabValue + (t - s_gizmo.grabT), options);
             break;
         }
+        case HandleShape::Aim: {
+            const Vector3f sight = SightOf(camera, s_gizmo.origin);
+            Vector3f hit;
+            if (ImGui::IsMousePosValid() && RayPlane(rayO, rayD, s_gizmo.origin, sight, &hit)) {
+                const Vector3f off = hit - s_gizmo.origin + s_gizmo.grabPoint;
+                const f32 inside = s_gizmo.grabValue * s_gizmo.grabValue - off.length_squared();
+                const Vector3f to = off + sight * (std::sqrt(std::max(inside, 0.0f)) * (s_gizmo.facing ? -1.0f : 1.0f));
+                if (to.length() > 1e-9f)
+                    s_gizmo.axis[1] = to.normalized() * (s_gizmo.farEnd ? -1.0f : 1.0f);
+            }
+            result.direction = s_gizmo.axis[1];
+            onFar = s_gizmo.farEnd;
+            break;
+        }
         }
         result.dragging = true;
         result.value = s_gizmo.value;
-        result.changed = result.began || s_gizmo.value != before;
+        result.changed = result.began || s_gizmo.value != before || s_gizmo.axis[1] != wayBefore;
         result.ended = !ImGui::IsMouseDown(ImGuiMouseButton_Left);
         if (result.ended)
             result.dragging = false;
@@ -929,7 +982,8 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     result.hovered = hot || owns;
 
     // ---- Draw ----
-    const ImU32 colour = (hot || owns) ? Hot() : kHandleIdle;
+    const ImU32 idle = options.color != 0 ? options.color : kHandleIdle;
+    const ImU32 colour = (hot || owns) ? Hot() : idle;
     const f32 thick = ((hot || owns) ? 2.5f : 1.8f) * dpi;
     switch (options.shape) {
     case HandleShape::Arrow:
@@ -977,13 +1031,26 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
             dl->AddCircleFilled(atPx, 5.0f * dpi, colour);
         }
         break;
+    case HandleShape::Aim:
+        if (atOk && farOk)
+            dl->AddLine(farPx, atPx, Fade(idle, 0.75f), 1.6f * dpi);
+        for (const bool away : {true, false}) {
+            if (!(away ? farOk : atOk))
+                continue;
+            const ImVec2 end = away ? farPx : atPx;
+            const bool lit = (hot || owns) && away == onFar;
+            dl->AddCircleFilled(end, (lit ? 7.0f : 5.5f) * dpi, lit ? Hot() : idle);
+            dl->AddCircle(end, (lit ? 7.0f : 5.5f) * dpi, IM_COL32(18, 20, 26, 200), 0, 1.2f * dpi);
+        }
+        break;
     }
 
     // The reading, beside the handle and on a plate: the numbers sit over the
     // model, and a textured mesh is the worst background a line of text has.
     if (options.readout && (hot || owns)) {
-        const ImVec2 anchor = options.shape == HandleShape::Ring ? originPx : atPx;
-        if (options.shape == HandleShape::Ring ? originOk : atOk) {
+        const bool ringed = options.shape == HandleShape::Ring;
+        const ImVec2 anchor = ringed ? originPx : aims && onFar ? farPx : atPx;
+        if (ringed ? originOk : aims && onFar ? farOk : atOk) {
             const ImVec2 size = ImGui::CalcTextSize(options.readout);
             const ImVec2 to(anchor.x + 12.0f * dpi, anchor.y + 10.0f * dpi);
             const f32 pad = 3.0f * dpi;
@@ -1031,6 +1098,60 @@ void DrawPlane(ImDrawList* dl, const CameraProjection& camera, const GizmoFrame&
         WorldToScreen(camera, frame.origin + n * (radius * 0.5f * (shadeSides ? side : 1.0f)), &tipPx)) {
         dl->AddLine(originPx, tipPx, IM_COL32(148, 186, 245, 220), 2.0f * dpi);
         dl->AddCircleFilled(tipPx, 3.5f * dpi, IM_COL32(148, 186, 245, 235));
+    }
+}
+
+void DrawCylinder(ImDrawList* dl, const CameraProjection& camera, const Vector3f& origin, const Vector3f& axis,
+                  f32 radius, f32 low, f32 high, f32 dpiScale) {
+    constexpr i32 kRound = 64;
+    constexpr ImU32 kLine = IM_COL32(148, 186, 245, 200);
+    const f32 dpi = std::max(dpiScale, 0.1f);
+    if (!(axis.length() > 1e-6f) || !(radius > 0.0f))
+        return;
+    const Vector3f way = axis.normalized();
+    Vector3f u, v;
+    PlaneAxes(way, &u, &v);
+    ImVec2 cap[2][kRound];
+    for (i32 end = 0; end < 2; ++end)
+        for (i32 i = 0; i < kRound; ++i) {
+            const f32 t = static_cast<f32>(i) / kRound * 2.0f * kPi;
+            if (!WorldToScreen(camera,
+                               origin + way * (end == 0 ? low : high) + u * (std::cos(t) * radius) +
+                                   v * (std::sin(t) * radius),
+                               &cap[end][i]))
+                return; // partly behind the eye: no outline to draw
+        }
+
+    // What it covers on screen is convex: the outline of both caps together.
+    ImVec2 all[2 * kRound], hull[2 * kRound + 1];
+    std::copy(&cap[0][0], &cap[0][0] + 2 * kRound, all);
+    std::sort(std::begin(all), std::end(all),
+              [](ImVec2 a, ImVec2 b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+    const auto turns = [](ImVec2 a, ImVec2 b, ImVec2 c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    };
+    i32 count = 0;
+    for (i32 pass = 0; pass < 2; ++pass) {
+        const i32 base = count;
+        for (i32 i = 0; i < 2 * kRound; ++i) {
+            const ImVec2 p = all[pass == 0 ? i : 2 * kRound - 1 - i];
+            while (count >= base + 2 && turns(hull[count - 2], hull[count - 1], p) <= 0.0f)
+                --count;
+            hull[count++] = p;
+        }
+        --count; // the next pass starts with it
+    }
+    if (count >= 3) {
+        dl->AddConvexPolyFilled(hull, count, IM_COL32(104, 150, 236, 30));
+        dl->AddPolyline(hull, count, kLine, ImDrawFlags_Closed, 1.5f * dpi);
+    }
+    // The cap toward the eye is whole; the other shows through.
+    for (i32 end = 0; end < 2; ++end) {
+        const Vector3f middle = origin + way * (end == 0 ? low : high);
+        const Vector3f out = way * (end == 0 ? -1.0f : 1.0f);
+        const Vector3f sight = camera.orthographic ? camera.forward : middle - camera.eye;
+        dl->AddPolyline(cap[end], kRound, Fade(kLine, sight.dot(out) < 0.0f ? 1.0f : 0.35f), ImDrawFlags_Closed,
+                        1.5f * dpi);
     }
 }
 

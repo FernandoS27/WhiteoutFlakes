@@ -201,6 +201,62 @@ TEST_CASE("a ring handle lets go of its grab too", "[gizmo][handle]") {
     CHECK(r.value == Catch::Approx(dragged));
 }
 
+TEST_CASE("an axis is turned by either of its ends", "[gizmo][handle]") {
+    // The axis stands up, across the eye.
+    for (const bool far : {false, true}) {
+        CAPTURE(far);
+        Handles ui;
+        tools::HandleOptions h;
+        h.owner = tools::GizmoOwner::Elements;
+        h.shape = tools::HandleShape::Aim;
+        h.value = 40.0f;
+        const auto px = [&](const Vector3f& at) {
+            ImVec2 p(0.0f, 0.0f);
+            REQUIRE(tools::WorldToScreen(ui.projection, at, &p));
+            return p;
+        };
+        const f32 side = far ? -1.0f : 1.0f;
+        const auto turn = [&](ImVec2 mouse, bool down) {
+            const tools::HandleResult r = ui.Frame(mouse, down, h);
+            h.direction = r.direction;
+            return r;
+        };
+        // Taken a little off its middle, it does not jump.
+        const ImVec2 end = px(Vector3f{0, 0, 40.0f * side});
+        const ImVec2 taken(end.x + 3.0f, end.y + 2.0f);
+        CHECK(turn(taken, false).hovered);
+        tools::HandleResult r = turn(taken, true);
+        REQUIRE(r.began);
+        CHECK((r.direction - Vector3f{0, 0, 1}).length() < 2e-2f);
+        CHECK(r.value == 40.0f);
+        // An eighth of a turn round, in the plane of the screen.
+        const ImVec2 to = px(Vector3f{0, 28.284f * side, 28.284f * side});
+        r = turn(ImVec2(to.x + 3.0f, to.y + 2.0f), true);
+        CHECK(r.changed);
+        CHECK(r.direction.y == Catch::Approx(0.7071f).margin(2e-2));
+        CHECK(r.direction.z == Catch::Approx(0.7071f).margin(2e-2));
+        CHECK(r.direction.length() == Catch::Approx(1.0f));
+        // Inside the ball the end is on the eye's side of it.
+        r = turn(px(Vector3f{0, 0, 10.0f * side}), true);
+        CHECK(r.direction.dot(ui.projection.forward) * side < -0.8f);
+        const Vector3f left = r.direction;
+        r = turn(px(Vector3f{0, 0, 10.0f * side}), false);
+        CHECK(r.ended);
+        CHECK_FALSE(tools::GizmoIsDragging());
+        r = turn(ImVec2(10.0f, 10.0f), false);
+        CHECK_FALSE(r.changed);
+        CHECK((r.direction - left).length() < 1e-5f);
+    }
+}
+
+TEST_CASE("a handle that cannot be taken does not light up", "[gizmo][handle]") {
+    Handles ui;
+    tools::HandleOptions h = Arrow();
+    h.inputEnabled = false;
+    CHECK_FALSE(ui.Frame(ui.HeadOf(h), false, h).hovered);
+    CHECK_FALSE(ui.Frame(ui.HeadOf(h), true, h).began);
+}
+
 TEST_CASE("a dropped grab leaves the next press free to take it", "[gizmo][handle]") {
     // The other half of the same defect: a grab never dropped is a grab nobody
     // else can take, because one widget holds one drag. A second gesture on the

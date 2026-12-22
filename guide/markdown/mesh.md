@@ -52,7 +52,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 | *Conform* | Lay the selection on the surface of another mesh | <kbd>Shift</kbd>+<kbd>P</kbd> |
 | *Straighten* | Put every selected run of points on the straight line between its ends | <kbd>Shift</kbd>+<kbd>I</kbd> |
 | *Space Evenly* | Space the points of every selected run or loop evenly along it | <kbd>Shift</kbd>+<kbd>V</kbd> |
-| *Circularize* | Turn every selected loop, or the outline of the selected polygons, into a circle | <kbd>Shift</kbd>+<kbd>C</kbd> |
+| *Circularize* | Turn the selected loops, bent rows and outlines into circles and arcs, round an axis you choose | <kbd>Shift</kbd>+<kbd>C</kbd> |
 | *Solidify* | Give an open sheet a thickness: a second layer, and walls round its open borders | <kbd>Shift</kbd>+<kbd>G</kbd> |
 | *Soft Selection* | What is near the selection moves, turns and scales with it, less the further away it is | <kbd>O</kbd> |
 | *Snapping* | A selection you move lands on what is under the pointer | <kbd>,</kbd> |

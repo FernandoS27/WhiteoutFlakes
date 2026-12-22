@@ -3071,6 +3071,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/sc2_effect_fields.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
     tools/editor/edit/retopo_edits.cpp
+    tools/editor/edit/shape_circle.cpp
     tools/editor/edit/shape_tools.cpp
     tools/editor/edit/transform_pivot.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the

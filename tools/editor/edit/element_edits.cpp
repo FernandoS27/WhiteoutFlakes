@@ -562,6 +562,8 @@ const char* RefusalKey(const ToolRefusal& refusal) {
         return "edit.mesh.refused.needs_run";
     if (refusal.viewer == ViewerRefusal::NeedsLoop)
         return "edit.mesh.refused.needs_loop";
+    if (refusal.viewer == ViewerRefusal::AxisAcross)
+        return "edit.mesh.refused.axis_across";
     if (refusal.viewer == ViewerRefusal::NeedsQuadStrip)
         return "edit.mesh.refused.quad_strip";
     return RefusalKey(refusal.model);

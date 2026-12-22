@@ -551,12 +551,15 @@ public:
     /// A gizmo, lattice or amount drag in hand: it writes the document every
     /// frame, so a readout of the whole document waits for its release.
     bool Dragging() const {
-        return moving_ || latticeMoving_ || amountDragging_;
+        return moving_ || latticeMoving_ || amountDragging_ || circleDrag_.on;
     }
     /// The shots' counts, planned on the frame so the picture holds them.
     void CountOnTheFrameForShot() {
         countNow_ = true;
     }
+    /// An open Circularize's axis on to the next: the fit, X, Y, Z and the view,
+    /// past any its selection is edge-on to. False with none open.
+    bool NextCircleAxis();
     /// Run the open gesture's tool again with what its fields now say (§5.4
     /// step 3): what a re-planning field does when it is let go, in the caddy
     /// and in the panel alike. A tool with nothing re-plannable is left as it is.
@@ -751,7 +754,8 @@ private:
     /// there is none: the free drag sets what it names.
     edit::MeshStep ShapeStep(const edit::LiveGesture* open) const;
     void RunShapeStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
-    /// Extrude's direction taken off an edge or a polygon (the caddy's Pick).
+    /// Extrude's direction, or Circularize's axis, taken off an edge or a
+    /// polygon (the caddy's Pick).
     void RunAimPick(edit::EditSession& session, bool blocked);
     /// Remember the edge a Connect or a Loop Cut will slide along, in document
     /// space (UX §7.3). Positions and not indices: the tool renumbers the view
@@ -1052,6 +1056,15 @@ private:
     void StepBack(edit::EditSession& session);
     /// The passes @p open runs in, which the wheel sets; null for a tool without.
     u32* PassesOf(edit::EditSession& session, const edit::LiveGesture* open) const;
+    /// Open @p tool, or plan the open one again. True when it refused, which
+    /// leaves an open Circularize with the settings it stands on.
+    bool PlanShape(edit::EditSession& session, edit::MeshLevel level, edit::LiveTool tool);
+    /// Circularize's cylinder: its outline, a gizmo that moves or turns it, and
+    /// its axis with an end to tilt it by at either side. The radius is the
+    /// ring's, `RunAmountHandle`'s. True while it has the pointer.
+    bool RunCylinder(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender, bool blocked);
+    /// The way View and Placed stand for, taken as the choice is made.
+    void HoldCircleWay(edit::EditSession& session);
     /// The move in flight was started by the gizmo, not by the shot harness:
     /// only that one is ended by the mouse button coming up.
     bool gizmoDrag_ = false;
@@ -1215,6 +1228,18 @@ private:
     /// The Parent space's axes, the bone the selection hangs from, taken as it
     /// opened; the world's when nothing binds it.
     Vector3f latticeParent_[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    /// The drag of Circularize's cylinder, all of it from where it was grabbed.
+    struct CircleDrag {
+        bool on = false;
+        bool ends = false;  ///< By an end of the axis, not by the gizmo.
+        bool turns = false; ///< The gizmo's rings, not its arrows.
+        Vector3f way{0, 0, 1}; ///< The axis: the document's, or as the end in hand has it on screen.
+        Vector3f move{0, 0, 0};
+        f32 rotation = 0.0f;
+        Vector3f axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; ///< The gizmo's.
+        Matrix44f turned = Matrix44f::identity();             ///< How far it has taken them.
+        f32 reach = 0.0f;                                     ///< How far off the ends stand.
+    } circleDrag_;
     u8 shotLattice_ = 0; ///< 1 open, 2 pull once mapped, 0 done.
     u32 shotLatticeDivisions_ = 3;
     Vector3f shotLatticePull_{0, 0, 0};

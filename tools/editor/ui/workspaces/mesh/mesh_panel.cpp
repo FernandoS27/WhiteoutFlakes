@@ -997,10 +997,11 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             // that uses them. Not its amount -- that belongs to a gesture, and
             // there is none yet; a 0.000 Height beside "Click a face" reads
             // like a number you were meant to have set. Nor Conform's "Pick another
-            // mesh": the step before it is that pick.
+            // mesh", which the step before it is, or what works on an open circle.
             std::vector<edit::ToolField> fields = edit::FieldsOf(armedTool, level, tools);
             std::erase_if(fields, [](const edit::ToolField& f) {
-                return f.kind == edit::FieldKind::Amount || f.param == edit::ToolParam::ConformPick;
+                return f.kind == edit::FieldKind::Amount || f.param == edit::ToolParam::ConformPick ||
+                       f.param == edit::ToolParam::CirclePick || f.param == edit::ToolParam::CircleReset;
             });
             elements_.FieldEdited(BuildToolFields(fields, tools, AmountRange{}));
         } else {

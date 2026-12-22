@@ -4,6 +4,7 @@
 // `ElementTools::shape`, which the caddy and the panel write.
 
 #include "whiteout/flakes/types.h"
+#include "whiteout/vector_types.h"
 
 namespace whiteout::flakes::edit {
 
@@ -20,6 +21,14 @@ enum class ConformWay : u8 { Nearest, Normals, X, Y, Z, Count };
 
 /// Which side of a sheet Solidify's thickness goes.
 enum class SolidifySide : u8 { Inward, Both, Outward, Count };
+
+/// What Circularize's circles are round: the way each loop faces by itself, an
+/// axis of the model, the way to the eye when that was chosen, or a way given.
+enum class CircleAxis : u8 { Fit, X, Y, Z, View, Placed, Count };
+
+/// The radius Circularize opens at: through the middle of its points, or by the
+/// nearest or the farthest of them.
+enum class CircleFit : u8 { Average, Inside, Outside, Count };
 
 /// The most passes Relax and Set Flow run.
 inline constexpr u32 kMostShapePasses = 50;
@@ -57,6 +66,15 @@ struct ShapeTools {
     f32 circleStrength = 100.0f;
     bool circleFlatten = true;
     bool circleEven = true; ///< Equal steps round it, or each point its own angle.
+    CircleFit circleFit = CircleFit::Average;
+    bool circleOneAxis = false;   ///< All of them round one line, or each its own.
+    bool circleOneRadius = false; ///< All of them one size, or each its own.
+    // Where the cylinder is: the selection's own, so a fresh one starts without.
+    CircleAxis circleAxis = CircleAxis::Fit;
+    Vector3f circleWay{0, 0, 0};  ///< View's and Placed's.
+    Vector3f circleMove{0, 0, 0}; ///< Its centre, off the one that fits.
+    /// How many the open one makes: one alone has nothing to share.
+    u32 circleCount = 0;
 };
 
 } // namespace whiteout::flakes::edit

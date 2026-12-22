@@ -258,6 +258,25 @@ TEST_CASE("A primitive's size is three numbers, because the shape's own size is"
     CHECK(state.primitiveSize.x > 0.0f);
 }
 
+TEST_CASE("Circularize asks what several circles share only when it makes several") {
+    edit::ElementTools state;
+    const auto asks = [&](ToolParam param) {
+        const std::vector<ToolParam> params = ParamsOf(ToolId::Circularize, MeshLevel::Polygon, state);
+        return std::find(params.begin(), params.end(), param) != params.end();
+    };
+    state.shape.circleCount = 1;
+    CHECK_FALSE(asks(ToolParam::CircleOneAxis));
+    CHECK_FALSE(asks(ToolParam::CircleOneRadius));
+    state.shape.circleCount = 2;
+    CHECK(asks(ToolParam::CircleOneAxis));
+    CHECK(asks(ToolParam::CircleOneRadius));
+    // The axis first: the radius is read along it.
+    const std::vector<edit::ToolField> fields = edit::FieldsOf(ToolId::Circularize, MeshLevel::Edge, state);
+    CHECK(fields.front().param == ToolParam::CircleAxis);
+    CHECK(fields.front().choices.size() == static_cast<usize>(edit::CircleAxis::Count));
+    CHECK(fields.back().param == ToolParam::CircleReset);
+}
+
 TEST_CASE("Connect has a slide where it cuts loops and none where it joins vertices") {
     const edit::ElementTools state;
     // §3.14: at the Edge level Connect cuts loops that slide; at the Vertex

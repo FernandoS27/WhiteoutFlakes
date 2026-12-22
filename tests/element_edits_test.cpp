@@ -2485,15 +2485,312 @@ TEST_CASE("Space Evenly steps along an unequal run", "[elements][shape]") {
     CHECK(Same(before, bench.Mesh(0)));
 }
 
-TEST_CASE("Circularize opens at the radius that fits, one circle a loop", "[elements][shape]") {
+namespace {
+
+/// A bench holding @p lathe alone, @p bent first.
+template <class Bend>
+Bench Turned(const geom::LatheParams& lathe, Bend&& bent) {
+    wem::Document document = Import();
+    std::vector<wem::Mesh>& meshes = document.models[0].meshes;
+    meshes.erase(meshes.begin() + 1, meshes.end());
+    meshes[0] = geom::MakeLathe(lathe);
+    for (Vector3f& p : meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+        bent(p);
+    return Bench(std::move(document));
+}
+
+/// The polygons of @p m whose middle @p where holds for, selected.
+template <class Where>
+u32 SelectPolygonsWhere(Bench& bench, u32 m, Where&& where) {
+    const wem::Mesh& mesh = bench.View(m).View(bench.session.Document().models[0], m);
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    std::vector<u32> faces;
+    for (u32 f = 0; f < mesh.faceCount(); ++f) {
+        Vector3f middle{0, 0, 0};
+        f32 count = 0.0f;
+        for (const geom::VertexId v : mesh.topology().fv(geom::FaceId(f))) {
+            middle = middle + at[v.value()];
+            count += 1.0f;
+        }
+        if (where(middle * (1.0f / count)))
+            faces.push_back(f);
+    }
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.session.ElementPicksToChange().Of(m).polygons.SetAll(faces);
+    return static_cast<u32>(faces.size());
+}
+
+/// The polygons of the selection opened in Circularize.
+edit::ToolRefusal Circle(Bench& bench, const edit::ShapeTools& settings, MeshLevel level = MeshLevel::Polygon) {
+    const edit::ToolRefusal refusal =
+        edit::BeginShape(bench.Scope(), level, edit::LiveTool::Circularize, settings);
+    bench.Refresh();
+    return refusal;
+}
+
+f32 Out(const Vector3f& p) {
+    return std::hypot(p.x, p.y);
+}
+
+/// A tube about Z of three bands, dented on one side.
+Bench DentedTube(f32 taper = 0.0f) {
+    return Turned({.profile = {{2, 0}, {2 - taper, 1}, {2 - 2 * taper, 2}, {2 - 3 * taper, 3}},
+                   .sides = 16,
+                   .caps = false},
+                  [](Vector3f& p) {
+                      if (p.x < -1.5f)
+                          p.x *= 0.8f;
+                  });
+}
+
+} // namespace
+
+TEST_CASE("Circularize bends a band of polygons about its own axis", "[elements][shape][circle]") {
+    // Half of the middle band, so its outline is one loop, there and back.
+    Bench bench = DentedTube(GENERATE(0.0f, 0.2f));
+    const wem::Mesh before = bench.Mesh(0);
+    REQUIRE(SelectPolygonsWhere(bench, 0, [](const Vector3f& p) { return p.x < 0 && p.z > 1 && p.z < 2; }) == 8);
+    REQUIRE_FALSE(Circle(bench, {}).Refused());
+    const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+    CHECK(circle.normal.z == Catch::Approx(1.0f).margin(1e-3));
+    CHECK(circle.count == 2);
+    CHECK(circle.high - circle.low == Catch::Approx(1.0f).margin(1e-3));
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    // Each row is an arc: its points as far from one middle, and as far apart.
+    for (const f32 z : {1.0f, 2.0f}) {
+        std::vector<Vector3f> row;
+        for (const Vector3f& p : bench.View(0).cast.positions)
+            if (p.x < 0.05f && std::abs(p.z - z) < 1e-3f)
+                row.push_back(p);
+        REQUIRE(row.size() >= 9);
+        std::sort(row.begin(), row.end(), [](const Vector3f& a, const Vector3f& b) { return a.y < b.y; });
+        row.erase(std::unique(row.begin(), row.end(),
+                              [](const Vector3f& a, const Vector3f& b) { return (a - b).length() < 1e-4f; }),
+                  row.end());
+        REQUIRE(row.size() == 9);
+        for (usize i = 1; i < 8; ++i)
+            CHECK((row[i + 1] - row[i]).length() == Catch::Approx((row[1] - row[0]).length()).epsilon(1e-3));
+        CHECK(row.back().y - row.front().y > 2.0f);
+    }
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(before, bench.Mesh(0)));
+}
+
+TEST_CASE("Circularize under Live Symmetry rounds the whole ring", "[elements][shape][circle][symmetry]") {
+    // Its middle is in the mirror's plane, which no point of it but two is on.
+    Bench bench = DentedTube(0.1f);
+    SelectPolygonsWhere(bench, 0, [](const Vector3f&) { return true; });
+    REQUIRE_FALSE(
+        edit::BeginSymmetry(bench.Scope(), MeshLevel::Polygon, edit::SymmetryAbout(1, true), true).Refused());
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    SelectPolygonsWhere(bench, 0, [](const Vector3f& p) { return p.y > 0 && p.z > 1 && p.z < 2; });
+    edit::ShapeTools settings;
+    settings.circleAxis = GENERATE(edit::CircleAxis::Fit, edit::CircleAxis::Z);
+    settings.circleOneAxis = GENERATE(false, true);
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+    CHECK(circle.count == 2);
+    CHECK(std::abs(circle.center.y) < 1e-4f);
+    const auto round = [&] {
+        u32 on = 0;
+        for (const Vector3f& p : bench.View(0).cast.positions) {
+            if (std::abs(p.z - 1.0f) > 0.02f)
+                continue;
+            CHECK(Out(p - circle.center) == Catch::Approx(circle.fitted).epsilon(2e-3));
+            on += p.y > 0.1f;
+        }
+        CHECK(on == 7);
+    };
+    round(); // the preview
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    round();
+    CHECK(edit::SymmetryLayoutOf(bench.session, 0));
+}
+
+TEST_CASE("Circularize sees the selection along the axis it is given", "[elements][shape][circle]") {
+    Bench bench = DentedTube();
+    // A loop at a slant, whose own circle is not round from above.
+    for (Vector3f& p : bench.Mesh(0).attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+        p.z += 0.5f * p.x;
+    bench = Bench(bench.session.Document());
+    REQUIRE(SelectPolygonsWhere(bench, 0, [](const Vector3f& p) {
+                const f32 z = p.z - 0.5f * p.x;
+                return z > 1 && z < 2;
+            }) == 16);
+    edit::ShapeTools settings;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(bench.session.State<edit::ShapedCircle>().normal.z < 0.95f);
+    settings.circleAxis = edit::CircleAxis::Z;
+    settings.circleFlatten = false;
+    const f32 fitted = bench.session.State<edit::ShapedCircle>().fitted;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+    CHECK(circle.normal == Vector3f{0, 0, 1});
+    // The radius went with the fit, nobody having set it.
+    CHECK(circle.fitted != fitted);
+    CHECK(bench.session.Live()->amount == Catch::Approx(circle.fitted));
+    f32 low = 100.0f, high = -100.0f;
+    for (const Vector3f& p : bench.View(0).cast.positions) {
+        const f32 z = p.z - 0.5f * p.x;
+        if (z < 0.6f || z > 1.4f)
+            continue;
+        CHECK(Out(p - circle.center) == Catch::Approx(circle.fitted).epsilon(1e-3));
+        low = std::min(low, p.z);
+        high = std::max(high, p.z);
+    }
+    CHECK(high - low > 1.0f); // not flattened, it keeps its rise and fall
+    // One set by hand stays.
+    edit::SetLiveAmount(bench.session, 1.25f);
+    settings.circleAxis = edit::CircleAxis::Fit;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(bench.session.Live()->amount == 1.25f);
+    // Moved, the circles go with the cylinder.
+    settings.circleMove = {3, 0, 0};
+    const Vector3f center = bench.session.State<edit::ShapedCircle>().center;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK((bench.session.State<edit::ShapedCircle>().center - center - settings.circleMove).length() < 1e-4f);
+    bench.session.CancelLive();
+}
+
+TEST_CASE("Circularize refuses an axis it is a line from, and keeps the preview", "[elements][shape][circle]") {
+    Bench bench;
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.SelectAllPolygons(1);
+    edit::ShapeTools settings;
+    settings.circleAxis = edit::CircleAxis::X;
+    CHECK(Circle(bench, settings).viewer == edit::ViewerRefusal::AxisAcross);
+    CHECK_FALSE(bench.session.Live());
+    settings.circleAxis = edit::CircleAxis::Fit;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    settings.circleAxis = edit::CircleAxis::Y;
+    CHECK(Circle(bench, settings).viewer == edit::ViewerRefusal::AxisAcross);
+    REQUIRE(bench.session.Live());
+    CHECK(bench.session.State<edit::ShapedCircle>().settings.circleAxis == edit::CircleAxis::Fit);
+    bench.session.CancelLive();
+}
+
+TEST_CASE("Circularize takes what is inside the polygons along", "[elements][shape][circle]") {
+    // A square of 4 x 4 polygons: its outline, the loop within, and a middle.
+    Bench bench;
+    geom::PrimitiveParams params;
+    params.size = {2, 2, 1};
+    params.segments = 4;
+    const u32 plane = static_cast<u32>(bench.session.Document().models[0].meshes.size());
+    REQUIRE_FALSE(edit::RunPrimitive(bench.Scope(), edit::PrimitiveKind::Plane, params, Vector3f{0, 0, 0}).Refused());
+    bench.Refresh();
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+    REQUIRE(SelectPolygonsWhere(bench, plane, [](const Vector3f&) { return true; }) == 16);
+    REQUIRE_FALSE(Circle(bench, {}).Refused());
+    CHECK(bench.session.State<edit::ShapedCircle>().count == 2);
+    edit::SetLiveAmount(bench.session, 4.0f);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    std::multiset<i32> rings;
+    for (const Vector3f& p : bench.View(plane).cast.positions)
+        rings.insert(static_cast<i32>(std::lround(Out(p) * 100.0f)));
+    CHECK(rings.count(400) == 16);
+    CHECK(rings.count(0) == 1);
+    // The loop within is a circle too, as far in as it was.
+    const i32 within = *rings.upper_bound(0);
+    CHECK(rings.count(within) == 8);
+    CHECK(std::abs(within - 200) < 15);
+}
+
+TEST_CASE("Circularize makes an arc of a bent run, and a ring of loose points", "[elements][shape][circle]") {
+    Bench bench;
+    edit::ShapeTools settings;
+    SECTION("Two edges at a corner are three points of a circle") {
+        bench.session.SetLevel(MeshLevel::Edge);
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll(
+            {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})});
+        REQUIRE_FALSE(Circle(bench, settings, MeshLevel::Edge).Refused());
+        const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+        CHECK((circle.center - Vector3f{0.5f, 0.5f, 0}).length() < 1e-4f);
+        CHECK(circle.fitted == Catch::Approx(std::sqrt(0.5f)));
+        bench.session.CancelLive();
+    }
+    SECTION("Points nothing joins") {
+        bench.session.SetLevel(MeshLevel::Vertex);
+        bench.SelectPoints(0, {{0, 0}, {2, 0}, {2, 2}, {0, 2}});
+        REQUIRE_FALSE(Circle(bench, settings, MeshLevel::Vertex).Refused());
+        CHECK(bench.session.State<edit::ShapedCircle>().fitted == Catch::Approx(std::sqrt(2.0f)));
+        edit::SetLiveAmount(bench.session, 1.0f);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        const f32 near = 1.0f - std::sqrt(0.5f);
+        CHECK(std::any_of(bench.View(0).cast.positions.begin(), bench.View(0).cast.positions.end(),
+                          [&](const Vector3f& p) { return (p - Vector3f{near, near, 0}).length() < 1e-4f; }));
+    }
+    SECTION("Two rings of a tube, joined every way, are its two rings") {
+        bench = DentedTube();
+        bench.session.SetLevel(MeshLevel::Vertex);
+        std::vector<u32> vertices;
+        const auto at = bench.View(0).cast.positions;
+        for (u32 v = 0; v < at.size(); ++v)
+            if (at[v].z > 0.5f && at[v].z < 2.5f)
+                vertices.push_back(v);
+        bench.session.ElementPicksToChange().Of(0).vertices.SetAll(vertices);
+        REQUIRE_FALSE(Circle(bench, settings, MeshLevel::Vertex).Refused());
+        CHECK(bench.session.State<edit::ShapedCircle>().count == 2);
+        bench.session.CancelLive();
+    }
+}
+
+TEST_CASE("Circularize's circles share an axis or a size, and fit within or without", "[elements][shape][circle]") {
+    Bench bench = DentedTube(0.3f);
+    REQUIRE(SelectPolygonsWhere(bench, 0, [](const Vector3f& p) { return p.z > 1 && p.z < 2; }) == 16);
+    edit::ShapeTools settings;
+    const auto outs = [&] {
+        const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+        std::set<i32> found;
+        for (const Vector3f& p : bench.View(0).cast.positions)
+            if (p.z > 0.9f && p.z < 2.1f)
+                found.insert(static_cast<i32>(std::lround(Out(p - circle.center) * 100.0f)));
+        return found;
+    };
+    settings.circleOneAxis = true;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(outs().size() == 2);
+    settings.circleOneRadius = true;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(outs().size() == 1);
+    const f32 average = bench.session.State<edit::ShapedCircle>().fitted;
+    settings.circleFit = edit::CircleFit::Inside;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(bench.session.State<edit::ShapedCircle>().fitted < average);
+    settings.circleFit = edit::CircleFit::Outside;
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK(bench.session.State<edit::ShapedCircle>().fitted > average);
+    bench.session.CancelLive();
+}
+
+TEST_CASE("A cylinder aimed by hand settles on the model's axes", "[elements][shape][circle]") {
+    edit::ShapeTools settings;
+    edit::AimCircle(settings, edit::SettledAxis({0.99f, 0.03f, 0.0f}, 0.0f));
+    CHECK(settings.circleAxis == edit::CircleAxis::X);
+    edit::AimCircle(settings, edit::SettledAxis({0.0f, 0.02f, -3.0f}, 0.0f));
+    CHECK(settings.circleAxis == edit::CircleAxis::Z);
+    edit::AimCircle(settings, edit::SettledAxis({1.0f, 0.5f, 0.0f}, 0.0f));
+    CHECK(settings.circleAxis == edit::CircleAxis::Placed);
+    CHECK(settings.circleWay.y == Catch::Approx(1.0f / std::sqrt(5.0f)));
+    // In whole steps of 15 degrees.
+    const Vector3f stepped = edit::SettledAxis({1.0f, 0.5f, 0.0f}, 15.0f);
+    CHECK(std::atan2(stepped.y, stepped.x) == Catch::Approx(30.0f * 3.14159265f / 180.0f));
+}
+
+TEST_CASE("Circularize opens at the radius that fits, one circle a loop", "[elements][shape][circle]") {
     Bench bench;
     const edit::ShapeTools settings;
-    SECTION("An open run is no circle, nor a loop a line") {
+    SECTION("A straight run is no circle, nor a loop a line") {
         bench.session.SetLevel(MeshLevel::Edge);
-        std::vector<u32> edges = {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})};
+        std::vector<u32> edges = {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0})};
         bench.session.ElementPicksToChange().Of(0).edges.SetAll(edges);
         CHECK(edit::BeginShape(bench.Scope(), MeshLevel::Edge, edit::LiveTool::Circularize, settings).viewer ==
               edit::ViewerRefusal::NeedsLoop);
+        edges = {edges[0], bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})};
         edges.push_back(bench.EdgeAt(0, {1, 1, 0}, {0, 1, 0}));
         edges.push_back(bench.EdgeAt(0, {0, 1, 0}, {0, 0, 0}));
         bench.session.ElementPicksToChange().Of(0).edges.SetAll(edges);

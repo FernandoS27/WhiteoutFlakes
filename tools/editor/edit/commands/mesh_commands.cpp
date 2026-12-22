@@ -1159,6 +1159,25 @@ ToolRefusal OpShape(Args& args, Offer& offer, MeshLevel level, OpRun&) {
                                          {"y", ConformWay::Y},
                                          {"z", ConformWay::Z}},
                                         ConformWay::Nearest);
+    } else if constexpr (Tool == LiveTool::Circularize) {
+        amount = std::max(args.Number("radius", 0.0f), 0.0f); // 0 is the one that fits
+        settings.circleAxis = args.Enum(
+            "axis", {{"fit", CircleAxis::Fit}, {"x", CircleAxis::X}, {"y", CircleAxis::Y}, {"z", CircleAxis::Z}},
+            CircleAxis::Fit);
+        if (const auto way = args.Vec3("direction"); way && way->length() > 1e-6f)
+            AimCircle(settings, *way);
+        settings.circleMove = args.Vec3("move").value_or(Vector3f{0, 0, 0});
+        settings.circleFit = args.Enum("fit",
+                                       {{"average", CircleFit::Average},
+                                        {"inside", CircleFit::Inside},
+                                        {"outside", CircleFit::Outside}},
+                                       CircleFit::Average);
+        settings.circleStrength = strength(1.0f) * 100.0f;
+        settings.circleRotation = args.Number("rotation_deg", 0.0f);
+        settings.circleFlatten = args.Bool("flatten", true);
+        settings.circleEven = args.Bool("even", true);
+        settings.circleOneAxis = args.Bool("one_axis", false);
+        settings.circleOneRadius = args.Bool("one_radius", false);
     } else {
         amount = std::max(args.Number("thickness", 1.0f), 0.0f);
         settings.solidifySide = args.Enum("side",
@@ -1204,6 +1223,14 @@ const OpEntry kOps[] = {
      MeshLevel::Vertex, kVertices | kEdges | kFaces | kBorders,
      R"("target":{"type":"integer","minimum":0},"offset":{"type":"number"},"strength":{"type":"number","minimum":0,"maximum":1},"toward":{"type":"string","enum":["nearest","normals","x","y","z"],"default":"nearest"})",
      OpShape<LiveTool::Conform>, kWrites},
+    {"mesh_circularize",
+     "Turn each selected loop, bent row or outline into a circle or an arc, seen along an axis: its own (fit), the "
+     "model's x, y or z, or direction. radius 0 is the one that fits; with several circles it is the first one's and "
+     "the others keep their size next to it. move takes the centre off the one that fits, one_axis puts every circle "
+     "round one line and one_radius makes them one size.",
+     MeshLevel::Edge, kVertices | kEdges | kBorders | kFaces,
+     R"("radius":{"type":"number","minimum":0,"default":0},"axis":{"type":"string","enum":["fit","x","y","z"],"default":"fit"},"direction":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"move":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"fit":{"type":"string","enum":["average","inside","outside"],"default":"average"},"strength":{"type":"number","minimum":0,"maximum":1,"default":1},"rotation_deg":{"type":"number","default":0},"flatten":{"type":"boolean","default":true},"even":{"type":"boolean","default":true},"one_axis":{"type":"boolean","default":false},"one_radius":{"type":"boolean","default":false})",
+     OpShape<LiveTool::Circularize>, kWrites},
     {"mesh_solidify", "Thicken every open sheet a selected face is on and close its rims. even keeps the thickness "
                       "at bends.",
      MeshLevel::Polygon, kFaces,

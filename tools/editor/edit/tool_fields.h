@@ -233,6 +233,12 @@ enum class ToolParam : u8 {
     ConformWay,
     ConformOffset,
     StraightenEven,
+    CircleAxis,
+    CirclePick,  ///< Starts picking an edge or a polygon for the axis.
+    CircleReset, ///< The axis, the centre and the radius back to what fits.
+    CircleFit,
+    CircleOneAxis,
+    CircleOneRadius,
     CircleStrength,
     CircleRotation,
     CircleFlatten,

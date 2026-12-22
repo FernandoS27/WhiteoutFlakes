@@ -609,6 +609,7 @@ TEST_CASE("Each amount says which amount it is") {
         {ToolId::Inset, MeshLevel::Polygon, "edit.mesh.step.inset"},
         {ToolId::Chamfer, MeshLevel::Edge, "edit.mesh.step.chamfer"},
         {ToolId::Weld, MeshLevel::Vertex, "edit.mesh.step.radius"},
+        {ToolId::Circularize, MeshLevel::Edge, "edit.mesh.step.circle"},
     };
     for (const Row& row : kRows) {
         CAPTURE(static_cast<u32>(row.tool));

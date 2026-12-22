@@ -79,6 +79,9 @@ bool MeshWorkspace::ToolKeys(edit::EditSession& session) {
     const u32 level = 1u << static_cast<u8>(session.Level());
     for (const MeshToolKey& k : MeshToolKeys()) {
         if ((k.levels & level) != 0 && Pressed(k.hotkey)) {
+            // Its key again while it is open is the next axis.
+            if (k.tool == edit::ToolId::Circularize && elementOverlay_.NextCircleAxis())
+                return true;
             elementOverlay_.StartToolById(k.tool);
             return true;
         }
