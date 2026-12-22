@@ -300,17 +300,20 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Connect},
             {"##e.loop_cut", ui::Icon::LoopCut, "edit.mesh.tool.loop_cut", "edit.mesh.tool.loop_cut.tip", false,
              Hotkey::LoopCut},
+            {"##e.swift_loop", ui::Icon::SwiftLoop, "edit.mesh.swift", "edit.mesh.swift.tip"},
             {"##e.insert_vertex", ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex",
              "edit.mesh.tool.insert_vertex.tip", false, Hotkey::InsertVertex},
             {"##e.divide", ui::Icon::Divide, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip", false,
              Hotkey::Divide},
             {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
+            {"##e.stitch", ui::Icon::Stitch, "edit.mesh.tool.stitch", "edit.mesh.tool.stitch.tip"},
         };
         static constexpr LevelCommand kB[] = {
             {"##e.collapse", ui::Icon::Collapse, "edit.mesh.tool.collapse", "edit.mesh.tool.collapse.tip", false,
              Hotkey::Collapse},
             {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
              Hotkey::Remove},
+            {"##e.dissolve_loop", ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop", nullptr},
             {"##e.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete_edge.tip", false,
              Hotkey::Delete},
         };
@@ -330,21 +333,30 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             if (Live(false, kA[1], live, Previewing(session, edit::LiveTool::Connect)) ==
                 ui::RibbonPress::Main)
                 elementOverlay_.Connect();
+            // Swift Loop is Loop Cut's click mode too: only one of the two is lit.
+            const bool swift = elementOverlay_.SwiftArmed();
             if (Live(false, kA[2], live,
-                     elementOverlay_.LoopCutArmed() || Previewing(session, edit::LiveTool::LoopCut)) ==
+                     (elementOverlay_.LoopCutArmed() && !swift) || Previewing(session, edit::LiveTool::LoopCut)) ==
                 ui::RibbonPress::Main)
                 elementOverlay_.ArmLoopCut();
-            if (Live(false, kA[3], live, elementOverlay_.InsertVertexArmed()) == ui::RibbonPress::Main)
+            if (Live(false, kA[3], live, swift) == ui::RibbonPress::Main)
+                elementOverlay_.ArmSwiftLoop();
+            if (Live(false, kA[4], live, elementOverlay_.InsertVertexArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmInsertVertex();
-            if (Live(false, kA[4], live) == ui::RibbonPress::Main)
+            if (Live(false, kA[5], live) == ui::RibbonPress::Main)
                 elementOverlay_.Divide();
-            if (Live(false, kA[5], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
+            if (Live(false, kA[6], live, elementOverlay_.CutArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmCut();
+            if (Live(false, kA[7], live, elementOverlay_.Draft().tool == edit::ToolId::Stitch) ==
+                ui::RibbonPress::Main)
+                elementOverlay_.StartToolById(edit::ToolId::Stitch);
             if (Live(true, kB[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.Collapse();
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Remove();
             if (Live(false, kB[2], live) == ui::RibbonPress::Main)
+                elementOverlay_.ShapeChain(edit::ChainTool::Dissolve);
+            if (Live(false, kB[3], live) == ui::RibbonPress::Main)
                 elementOverlay_.Delete();
             // Turn is a click mode on the drawn diagonals (§3.4), lit while armed.
             ImGui::SameLine(0.0f, ui::RibbonIconGap());

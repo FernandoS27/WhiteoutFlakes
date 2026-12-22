@@ -66,7 +66,7 @@
 
   "h.gable": "5. Un pignon en retrait",
   "gable.p1": "Le mur d'extrémité sous le toit est un pignon. Ici, il est mis en retrait derrière un encadrement, avec les deux outils que remplacent les glissements avec Maj. Employés comme outils, ils montrent leur valeur sous forme de nombre, et ils attendent {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Cliquez sur le polygone supérieur du pignon, puis cliquez avec Maj sur celui du bas. Le panneau compte deux polygones.",
+  "gable.1": "Cliquez sur le polygone supérieur du pignon, puis cliquez avec Ctrl sur celui du bas. Le panneau compte deux polygones.",
   "gable.2": "Appuyez sur {{UI:edit.mesh.tool.inset}} dans la section {{UI:edit.mesh.section.tool}} du panneau, ou sur {{KEY:mesh_inset}}. Un anneau se dessine autour de la sélection. Faites-le glisser vers l'intérieur : « {{UIT:edit.mesh.step.inset}} ».",
   "gable.3": "Appuyez sur {{UI:edit.mesh.tool.extrude}}, ou sur {{KEY:mesh_extrude}}, et faites glisser sa flèche vers l'intérieur de la maison. Une hauteur inférieure à zéro enfonce les polygones au lieu de les soulever.",
   "gable.4": "Terminez chaque outil avec {{UI:edit.mesh.tool.apply}} ou {{KEY:apply}}.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Des angles chanfreinés",
   "corners.p1": "La dalle de sol a quatre angles verticaux vifs. Chanfrein remplace chacun par une bande plate. Il travaille sur des arêtes : le niveau change donc de nouveau.",
   "corners.1": "Clic droit, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}} ; ou {{KEY:level_2}}.",
-  "corners.2": "Cliquez sur une arête d'angle verticale de la dalle. Orbitez, et cliquez avec Maj sur les trois autres. Le panneau compte quatre arêtes.",
+  "corners.2": "Cliquez sur une arête d'angle verticale de la dalle. Orbitez, et cliquez avec Ctrl sur les trois autres. Le panneau compte quatre arêtes.",
   "corners.3": "Appuyez sur {{UI:edit.mesh.tool.chamfer}} dans le panneau, ou sur {{KEY:mesh_chamfer}}. Faites glisser la flèche pour la largeur : « {{UIT:edit.mesh.step.chamfer}} ».",
   "alt.corners": "La maison vue depuis un angle bas : chaque angle de la dalle de sol est coupé par une bande plate.",
   "fig.corners": "Quatre arêtes, un chanfrein. Avec {{UI:edit.mesh.tool.chamfer.segments}} à 1, chaque angle devient une seule face plate.",

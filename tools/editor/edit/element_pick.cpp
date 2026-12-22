@@ -365,6 +365,26 @@ ElementCast SourceCast(const ElementCast& source, const wem::skinning::PointTabl
     return result;
 }
 
+std::vector<u8> Unpickable(const ElementCast& cast, MeshLevel level) {
+    std::vector<u8> barred;
+    if (cast.visiblePoints.empty())
+        return barred;
+    if (level == MeshLevel::Vertex) {
+        for (const u8 visible : cast.visiblePoints)
+            barred.push_back(visible ? 0 : 1);
+    } else if (level == MeshLevel::Polygon) {
+        // A hidden face has no triangle left; a locked one keeps its own.
+        barred.assign(cast.faceEdgeFirst.empty() ? 0 : cast.faceEdgeFirst.size() - 1, 1);
+        for (const u32 f : cast.triangleFace)
+            if (f < barred.size() && !Locked(cast, f))
+                barred[f] = 0;
+    } else {
+        for (usize e = 0; e < cast.edgeBorder.size(); ++e)
+            barred.push_back(cast.edgeVertex[2 * e] == wem::kInvalidIndex ? 1 : 0);
+    }
+    return barred;
+}
+
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view) {
     RefitElementCast(cast, view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex));
 }

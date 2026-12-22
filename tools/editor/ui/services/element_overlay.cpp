@@ -1268,6 +1268,10 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
 
     // A double-click: a loop, a border's loop, a connected part (§4.3).
     if (!blocked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hovered_.Hit()) {
+        // Its first click was a click: a path that one took goes back.
+        if (io.KeyShift && shiftPath_.serial == session.SelectionSerial())
+            session.ElementPicksToChange().Of(shiftPath_.mesh).At(level) = std::move(shiftPath_.before);
+        shiftPath_ = {};
         combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::DoubleClick), hovered_.mesh,
                 elementsOf(hovered_, true), true);
         select_.Cancel();
@@ -1304,9 +1308,40 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
         }
         return;
     }
-    // A click: the element under the pointer, or empty space.
-    combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Click), hovered_.mesh,
-            hovered_.Hit() ? elementsOf(hovered_, false) : std::vector<u32>{}, true);
+    // A click: the element under the pointer, or empty space. With Shift, what
+    // lies on the way to it from the selection as well (§4.3); where there is no
+    // way, or nothing to start from in its mesh, the element alone.
+    const std::vector<u32> clicked = hovered_.Hit() ? elementsOf(hovered_, false) : std::vector<u32>{};
+    std::vector<u32> way;
+    edit::IndexSelection before;
+    if (io.KeyShift && !io.KeyCtrl && !clicked.empty()) {
+        if (const edit::ElementSelection* picks = session.ElementPicks().Find(hovered_.mesh))
+            before = picks->At(level);
+        way = PathTo(session, hovered_.mesh, before.Items(), clicked.front(), false);
+        if (!way.empty())
+            combine(edit::SelectCombine::Add, hovered_.mesh, way, true);
+    }
+    combine(edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::Click), hovered_.mesh, clicked, true);
+    shiftPath_ = {};
+    if (!way.empty())
+        shiftPath_ = {hovered_.mesh, session.SelectionSerial(), std::move(before)};
+}
+
+std::vector<u8> ElementOverlay::Barred(edit::EditSession& session, u32 mesh) const {
+    for (const edit::PickTarget& target : Targets(session))
+        if (target.mesh == mesh)
+            return edit::Unpickable(*target.cast, session.Level());
+    return {};
+}
+
+std::vector<u32> ElementOverlay::PathTo(edit::EditSession& session, u32 mesh, std::span<const u32> from, u32 to,
+                                        bool partialLoop) {
+    const edit::PreparedMesh* view = from.empty() ? nullptr : Views(session).Of(mesh);
+    if (!view)
+        return {};
+    return edit::ShortestPath(session.Level(), from, to,
+                              view->View(session.Document().models[session.ModelIndex()], mesh), view->points,
+                              Barred(session, mesh), partialLoop);
 }
 
 // Selection commands (All, Grow, double-click, etc.) walk the full topology.
@@ -1829,7 +1864,7 @@ void ElementOverlay::Path(bool partialLoop) {
     if (view) {
         edit::ElementSelection joined = *session->ElementPicks().Find(m);
         const std::vector<u32> ends = joined.At(level).Items();
-        if (edit::SelectPath(joined, level, view->View(model, m), view->points, partialLoop) &&
+        if (edit::SelectPath(joined, level, view->View(model, m), view->points, partialLoop, Barred(*session, m)) &&
             joined.At(level).Items() != ends) {
             session->ElementPicksToChange().Of(m) = std::move(joined);
             refusal_ = nullptr;
@@ -2091,7 +2126,7 @@ bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
         refusal_ = "edit.mesh.unchanged";
     }
     if (refusal_)
-        std::printf("[viewer] Mesh: %s\n", i18n::tr(refusal_));
+        std::printf("[viewer] Mesh: %s\n", hotkeys::Expand(i18n::tr(refusal_)).c_str());
     return refusal.Refused();
 }
 
@@ -2620,22 +2655,21 @@ void ElementOverlay::RunPathMode(edit::EditSession& session, bool blocked) {
         pathAhead_ = elementsOf(pathHover_.mesh, pathHover_.element);
         pathRefused_ = false;
         const bool same = pathHover_.mesh == clickMesh_ && pathHover_.element == clickElement_;
-        if (started && pathHover_.Hit() && !same) {
-            const edit::PreparedMesh* view = Views(session).Of(clickMesh_);
-            edit::ElementSelection ends;
-            ends.At(level).AddAll(elementsOf(clickMesh_, clickElement_));
-            ends.At(level).AddAll(pathAhead_);
-            pathRefused_ = pathHover_.mesh != clickMesh_ ||
-                           !edit::SelectPath(ends, level, view->View(model, clickMesh_), view->points, pathLoop_);
+        if (started && !pathAhead_.empty() && !same) {
+            std::vector<u32> way;
+            if (pathHover_.mesh == clickMesh_)
+                way = PathTo(session, clickMesh_, elementsOf(clickMesh_, clickElement_), pathAhead_.front(), pathLoop_);
+            pathRefused_ = way.empty();
             if (!pathRefused_)
-                pathAhead_ = ends.At(level).Items();
+                pathAhead_ = std::move(way);
         }
     }
     if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !pathHover_.Hit() || pathRefused_)
         return;
-    // The first click selects as any click does; the ones after it go on.
+    // The first click selects as any click does, a modifier keeping what was
+    // there; the ones after it go on.
     if (!started) {
-        SelectPick(session, pathHover_, level, ImGui::GetIO().KeyShift);
+        SelectPick(session, pathHover_, level, ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl);
     } else {
         edit::ElementSelections& picks = session.ElementPicksToChange();
         edit::CombineElements(picks.Of(pathHover_.mesh), level, edit::SelectCombine::Add, pathAhead_);
@@ -3865,7 +3899,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
         return;
     if (refusal_ &&
         (clickMode_ == ClickMode::Turn || clickMode_ == ClickMode::TargetWeld || CutArmed() || PolygonArmed())) {
-        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_),
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), hotkeys::Expand(i18n::tr(refusal_)).c_str(),
                             ui::kPointerRefused);
         return;
     }

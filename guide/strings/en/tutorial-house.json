@@ -66,7 +66,7 @@
 
   "h.gable": "5. A recessed gable",
   "gable.p1": "The end wall under the roof is a gable. Here it is set back behind a frame, with the two tools the Shift-drags stand in for. Used as tools they show their amount as a number, and they wait for {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Click the upper polygon of the gable, then Shift-click the lower one. The panel counts two polygons.",
+  "gable.1": "Click the upper polygon of the gable, then Ctrl-click the lower one. The panel counts two polygons.",
   "gable.2": "Press {{UI:edit.mesh.tool.inset}} in the panel's {{UI:edit.mesh.section.tool}} section, or {{KEY:mesh_inset}}. A ring is drawn round the selection. Drag it inward: \"{{UIT:edit.mesh.step.inset}}\".",
   "gable.3": "Press {{UI:edit.mesh.tool.extrude}}, or {{KEY:mesh_extrude}}, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.",
   "gable.4": "Finish each tool with {{UI:edit.mesh.tool.apply}} or {{KEY:apply}}.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Bevelled corners",
   "corners.p1": "The floor slab has four sharp upright corners. Chamfer replaces each with a flat strip. It works on edges, so the level changes again.",
   "corners.1": "Right-click, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}; or {{KEY:level_2}}.",
-  "corners.2": "Click one upright corner edge of the slab. Orbit, and Shift-click the other three. The panel counts four edges.",
+  "corners.2": "Click one upright corner edge of the slab. Orbit, and Ctrl-click the other three. The panel counts four edges.",
   "corners.3": "Press {{UI:edit.mesh.tool.chamfer}} in the panel, or {{KEY:mesh_chamfer}}. Drag the arrow for the width: \"{{UIT:edit.mesh.step.chamfer}}\".",
   "alt.corners": "The house from a low corner: each corner of the floor slab is cut off by a flat strip.",
   "fig.corners": "Four edges, one chamfer. With {{UI:edit.mesh.tool.chamfer.segments}} at 1 each corner becomes a single flat face.",

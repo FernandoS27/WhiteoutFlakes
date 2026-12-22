@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -206,6 +207,78 @@ TEST_CASE(
     selection.polygons.SetAll({0, 7});
     REQUIRE(edit::SelectPath(selection, edit::MeshLevel::Polygon, *view.copy, view.points, false));
     CHECK(selection.polygons.Count() >= 4);
+}
+
+TEST_CASE("A path starts at the nearest selected element and goes round what no pick takes",
+          "[elements][pick][path]") {
+    const auto document = Import(Strip(4));
+    const auto view = edit::PrepareView(document.models[0].meshes[0], {});
+    const auto targets = TargetsOf(view);
+    const auto way = [&](edit::MeshLevel level, std::vector<u32> from, u32 to, std::span<const u8> barred = {}) {
+        return edit::ShortestPath(level, from, to, *view.copy, view.points, barred);
+    };
+    const auto sorted = [](std::vector<u32> items) {
+        std::sort(items.begin(), items.end());
+        return items;
+    };
+    const auto vertexAt = [&](f32 x, f32 y) {
+        return view.points.membersOf(edit::PickVertex(targets, ViewAt(x, y)).element).front();
+    };
+    const auto edgeAt = [&](f32 x) { return edit::PickEdge(targets, ViewAt(x, 0), false).element; };
+    const auto faceAt = [&](f32 x, f32 y) { return edit::PickPolygon(targets, ViewAt(x, y)).element; };
+    using enum edit::MeshLevel;
+
+    CHECK(way(Vertex, {vertexAt(0, 0), vertexAt(2, 0)}, vertexAt(4, 0)) ==
+          sorted({vertexAt(2, 0), vertexAt(3, 0), vertexAt(4, 0)}));
+    CHECK(way(Edge, {edgeAt(0.5f)}, edgeAt(3.5f)) ==
+          sorted({edgeAt(0.5f), edgeAt(1.5f), edgeAt(2.5f), edgeAt(3.5f)}));
+    CHECK(way(Polygon, {faceAt(0.9f, 0.2f)}, faceAt(1.1f, 0.8f)) ==
+          sorted({faceAt(0.9f, 0.2f), faceAt(1.1f, 0.8f)}));
+    // Already selected, it is the whole way; from nothing, or between border
+    // loops, there is none.
+    CHECK(way(Vertex, {vertexAt(0, 0), vertexAt(1, 0)}, vertexAt(1, 0)) == std::vector{vertexAt(1, 0)});
+    CHECK(way(Vertex, {}, vertexAt(1, 0)).empty());
+    CHECK(way(Border, {edgeAt(0.5f)}, edgeAt(1.5f)).empty());
+
+    // The third quad hidden: no face joins the two sides of it any more.
+    CHECK(edit::Unpickable(view.cast, Polygon).empty());
+    std::vector<u8> hidden(view.copy->topology().faceCount(), 0);
+    hidden[faceAt(2.8f, 0.2f)] = hidden[faceAt(2.2f, 0.8f)] = 1;
+    const std::vector<u8> barred = edit::Unpickable(edit::VisibleCast(view.cast, view.points, hidden), Polygon);
+    CHECK(barred == hidden);
+    // Live Symmetry's copies, drawn and not picked, are barred the same way.
+    CHECK(edit::Unpickable(edit::SourceCast(view.cast, view.points, hidden), Polygon) == hidden);
+    CHECK_FALSE(way(Polygon, {faceAt(0.9f, 0.2f)}, faceAt(3.1f, 0.8f)).empty());
+    CHECK(way(Polygon, {faceAt(0.9f, 0.2f)}, faceAt(3.1f, 0.8f), barred).empty());
+    // One point barred: the way leaves the straight row for the other one.
+    std::vector<u8> points(view.points.pointCount, 0);
+    points[view.points.pointOfVertex(vertexAt(2, 0))] = 1;
+    const std::vector<u32> round = way(Vertex, {vertexAt(0, 0)}, vertexAt(4, 0), points);
+    CHECK(std::binary_search(round.begin(), round.end(), vertexAt(4, 0)));
+    CHECK_FALSE(std::binary_search(round.begin(), round.end(), vertexAt(2, 0)));
+}
+
+TEST_CASE("The shortest path is the shortest by length, not the one of fewest elements",
+          "[elements][pick][path]") {
+    // The top row's middle pulled up: over it are three long edges, and along
+    // the bottom four short ones.
+    mdx::Geoset strip = Strip(3);
+    for (Vector3f& v : strip.vertexPositions)
+        if (v.y > 0.5f && v.x > 0.5f && v.x < 2.5f)
+            v.y = 5.0f;
+    const auto document = Import(std::move(strip));
+    const auto view = edit::PrepareView(document.models[0].meshes[0], {});
+    const auto at = [&](f32 x, f32 y) {
+        const auto& all = view.cast.positions;
+        const auto found = std::find(all.begin(), all.end(), Vector3f{x, y, 0});
+        REQUIRE(found != all.end());
+        return static_cast<u32>(found - all.begin());
+    };
+    const std::vector<u32> from{at(0, 1)};
+    const std::vector<u32> path =
+        edit::ShortestPath(edit::MeshLevel::Vertex, from, at(3, 1), *view.copy, view.points);
+    CHECK(std::find(path.begin(), path.end(), at(1, 0)) != path.end());
+    CHECK(std::find(path.begin(), path.end(), at(1, 5)) == path.end());
 }
 
 TEST_CASE("Hidden polygons leave the visible side pickable and retain source ids",

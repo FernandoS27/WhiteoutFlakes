@@ -6,8 +6,12 @@
 #include <whiteout/models/wem/geometry/topology.h>
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
+#include <limits>
+#include <queue>
 #include <span>
+#include <utility>
 
 namespace whiteout::flakes::edit {
 
@@ -135,79 +139,176 @@ std::vector<u32> BorderLoopsOf(const wem::Mesh& view, const skinning::PointTable
 
 } // namespace
 
-bool SelectPath(ElementSelection& selection, MeshLevel level, const wem::Mesh& view,
-                const skinning::PointTable& points, bool partialLoop) {
-    if (!view.hasConnectivity() || level == MeshLevel::Mesh || level == MeshLevel::Border ||
+std::vector<u32> ShortestPath(MeshLevel level, std::span<const u32> from, u32 to, const wem::Mesh& view,
+                              const skinning::PointTable& points, std::span<const u8> barred, bool partialLoop) {
+    if (from.empty() || !view.hasConnectivity() || level == MeshLevel::Mesh || level == MeshLevel::Border ||
         (partialLoop && level != MeshLevel::Edge))
-        return false;
-    const auto& topology = view.topology();
-    auto ends = selection.At(level).Items();
+        return {};
+    const geom::Topology& topology = view.topology();
+    const auto positions = view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    if (positions.size() < topology.vertexCount())
+        return {};
+    // A point, an edge or a face: what the way is made of, by one number.
+    const bool byPoint = level == MeshLevel::Vertex;
+    const u32 count = byPoint                     ? points.pointCount
+                      : level == MeshLevel::Edge ? topology.edgeCount()
+                                                 : topology.faceCount();
+    const auto nodeOf = [&](u32 element) { return byPoint ? points.pointOfVertex(element) : element; };
+    std::vector<u8> loop;
+    if (partialLoop) {
+        loop.resize(count);
+        for (const u32 e : ElementsOfDoubleClick(level, from.front(), view, points))
+            loop[e] = 1;
+    }
+    const auto open = [&](u32 node) {
+        return node < count && (node >= barred.size() || !barred[node]) && (loop.empty() || loop[node]);
+    };
+    const u32 target = nodeOf(to);
+    if (!open(target))
+        return {};
+
+    const auto endsOf = [&](u32 e) {
+        const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        return std::pair{points.pointOfVertex(topology.from(h).value()), points.pointOfVertex(topology.to(h).value())};
+    };
+    const auto placeOf = [&](u32 point) { return positions[points.membersOf(point).front()]; };
+    const auto middleOf = [&](u32 e) {
+        const auto [a, b] = endsOf(e);
+        return (placeOf(a) + placeOf(b)) * 0.5f;
+    };
+    const auto centreOf = [&](u32 node) {
+        if (byPoint)
+            return placeOf(node);
+        if (level == MeshLevel::Edge)
+            return middleOf(node);
+        Vector3f sum{0, 0, 0};
+        u32 corners = 0;
+        for (const geom::HalfedgeId h : topology.fh(geom::FaceId(node))) {
+            sum = sum + positions[topology.to(h).value()];
+            ++corners;
+        }
+        return corners ? sum * (1.0f / static_cast<f32>(corners)) : sum;
+    };
+    // The edges round each point, across the twins a seam keeps apart.
+    std::vector<u32> first, around;
+    if (level != MeshLevel::Polygon) {
+        first.assign(static_cast<usize>(points.pointCount) + 1, 0);
+        const auto eachEdge = [&](auto&& visit) {
+            for (u32 e = 0; e < topology.edgeCount(); ++e)
+                if (!topology.isDeleted(geom::EdgeId(e)))
+                    if (const auto [a, b] = endsOf(e); a != b)
+                        visit(e, a, b);
+        };
+        eachEdge([&](u32, u32 a, u32 b) {
+            ++first[a + 1];
+            ++first[b + 1];
+        });
+        for (u32 p = 0; p < points.pointCount; ++p)
+            first[p + 1] += first[p];
+        around.resize(first.back());
+        std::vector<u32> filled(first.begin(), first.end() - 1);
+        eachEdge([&](u32 e, u32 a, u32 b) {
+            around[filled[a]++] = e;
+            around[filled[b]++] = e;
+        });
+    }
+
+    // Dijkstra's search, from every start at once.
+    constexpr f32 kTie = 1e-4f; // of a way's length: two this close are equal
+    std::vector<f32> length(count, std::numeric_limits<f32>::infinity());
+    std::vector<u32> previous(count, wem::kInvalidIndex);
+    std::vector<u8> settled(count, 0);
+    using Reached = std::pair<f32, u32>;
+    std::priority_queue<Reached, std::vector<Reached>, std::greater<>> queue;
+    for (const u32 element : from)
+        if (const u32 node = nodeOf(element); open(node) && length[node] != 0.0f) {
+            length[node] = 0.0f;
+            queue.push({0.0f, node});
+        }
+    // How little the way turns at @p at on to @p next: 1 straight on. A start
+    // has no way into it to turn from.
+    const auto straight = [&](u32 at, const Vector3f& centre, const Vector3f& next) {
+        if (previous[at] == wem::kInvalidIndex)
+            return 1.0f;
+        const Vector3f in = centre - centreOf(previous[at]);
+        const Vector3f out = next - centre;
+        const f32 size = in.length() * out.length();
+        return size > 0.0f ? in.dot(out) / size : -1.0f;
+    };
+    while (!queue.empty() && !settled[target]) {
+        const u32 at = queue.top().second;
+        queue.pop();
+        if (settled[at])
+            continue;
+        settled[at] = 1;
+        const Vector3f centre = centreOf(at);
+        const auto reach = [&](u32 next, const Vector3f& across) {
+            if (!open(next) || settled[next])
+                return;
+            const Vector3f there = centreOf(next);
+            const f32 whole = length[at] + (across - centre).length() + (there - across).length();
+            const f32 slack = whole * kTie;
+            if (whole > length[next] + slack)
+                return;
+            if (whole >= length[next] - slack &&
+                (previous[next] == wem::kInvalidIndex ||
+                 straight(at, centre, there) <= straight(previous[next], centreOf(previous[next]), there)))
+                return;
+            length[next] = std::min(length[next], whole);
+            previous[next] = at;
+            queue.push({length[next], next});
+        };
+        if (level == MeshLevel::Polygon) {
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(at)))
+                if (const geom::HalfedgeId other = geom::Topology::opposite(h); !topology.isBoundary(other))
+                    reach(topology.face(other).value(), middleOf(geom::Topology::edge(h).value()));
+        } else if (byPoint) {
+            for (u32 i = first[at]; i < first[at + 1]; ++i) {
+                const auto [a, b] = endsOf(around[i]);
+                reach(a == at ? b : a, centre);
+            }
+        } else {
+            const auto [a, b] = endsOf(at);
+            for (const u32 p : {a, b})
+                for (u32 i = first[p]; i < first[p + 1]; ++i)
+                    reach(around[i], placeOf(p));
+        }
+    }
+    if (!settled[target])
+        return {};
+    std::vector<u32> path;
+    for (u32 at = target; at != wem::kInvalidIndex; at = previous[at]) {
+        if (byPoint) {
+            const auto members = points.membersOf(at);
+            path.insert(path.end(), members.begin(), members.end());
+        } else {
+            path.push_back(at);
+        }
+    }
+    std::sort(path.begin(), path.end());
+    return path;
+}
+
+bool SelectPath(ElementSelection& selection, MeshLevel level, const wem::Mesh& view,
+                const skinning::PointTable& points, bool partialLoop, std::span<const u8> barred) {
+    std::vector<u32> ends = selection.At(level).Items();
     if (level == MeshLevel::Vertex) {
+        // One member stands for each point.
         for (u32& v : ends) {
-            if (v >= topology.vertexCount())
+            const u32 point = points.pointOfVertex(v);
+            if (point == wem::kInvalidIndex)
                 return false;
-            v = points.pointOfVertex(v);
+            v = points.membersOf(point).front();
         }
         std::sort(ends.begin(), ends.end());
         ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
     }
-    const u32 count = level == MeshLevel::Vertex ? points.pointCount
-                      : level == MeshLevel::Edge ? topology.edgeCount()
-                                                 : topology.faceCount();
-    if (ends.size() != 2 || ends.back() >= count)
+    if (ends.size() != 2)
         return false;
-
-    // Bipartite edge/point graph avoids building a clique at every high-valence point.
-    std::vector<std::vector<u32>> graph(count + (level == MeshLevel::Edge ? points.pointCount : 0));
-    const auto link = [&](u32 a, u32 b) {
-        graph[a].push_back(b);
-        graph[b].push_back(a);
-    };
-    std::vector<u8> allowed;
-    if (partialLoop) {
-        allowed.resize(count);
-        for (u32 e : ElementsOfDoubleClick(level, ends.front(), view, points))
-            allowed[e] = 1;
-    }
-    for (u32 e = 0; e < topology.edgeCount(); ++e) {
-        const geom::EdgeId edge(e);
-        if (topology.isDeleted(edge) || (partialLoop && !allowed[e]))
-            continue;
-        const auto h = geom::Topology::halfedge(edge, 0);
-        if (level == MeshLevel::Polygon) {
-            if (!topology.isBoundary(edge))
-                link(topology.face(h).value(), topology.face(geom::Topology::opposite(h)).value());
-            continue;
-        }
-        const u32 a = points.pointOfVertex(topology.from(h).value());
-        const u32 b = points.pointOfVertex(topology.to(h).value());
-        if (level == MeshLevel::Vertex)
-            link(a, b);
-        else {
-            link(e, count + a);
-            link(e, count + b);
-        }
-    }
-    std::vector<u32> previous(graph.size(), wem::kInvalidIndex), queue{ends.front()};
-    previous[ends.front()] = ends.front();
-    for (usize i = 0; i < queue.size() && previous[ends.back()] == wem::kInvalidIndex; ++i)
-        for (u32 next : graph[queue[i]])
-            if (previous[next] == wem::kInvalidIndex) {
-                previous[next] = queue[i];
-                queue.push_back(next);
-            }
-    if (previous[ends.back()] == wem::kInvalidIndex)
+    const std::vector<u32> path =
+        ShortestPath(level, std::span(ends).first(1), ends.back(), view, points, barred, partialLoop);
+    if (path.empty())
         return false;
-    std::vector<u32> path;
-    for (u32 at = ends.back();; at = previous[at]) {
-        if (level == MeshLevel::Vertex) {
-            const auto members = points.membersOf(at);
-            path.insert(path.end(), members.begin(), members.end());
-        } else if (at < count)
-            path.push_back(at);
-        if (at == ends.front())
-            break;
-    }
     selection.At(level).SetAll(path);
     return true;
 }

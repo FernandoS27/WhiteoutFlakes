@@ -67,9 +67,10 @@ bool Subsection(const char* titleKey, bool open) {
                              "%s", T(titleKey));
 }
 
-/// The buttons that are no `ToolId`: a variant of a tool, or a press of its own.
+/// The buttons that are no `ToolId`, a variant of a tool or a press of its own:
+/// each stands after the tool it is kin to.
 struct ExtraTool {
-    edit::ToolGroup group;
+    edit::ToolId after;
     MeshLevel level;
     ui::Icon icon;
     const char* nameKey;
@@ -77,13 +78,13 @@ struct ExtraTool {
     void (*run)(ElementOverlay& elements);
 };
 constexpr ExtraTool kExtras[] = {
-    {edit::ToolGroup::Cut, MeshLevel::Edge, ui::Icon::SwiftLoop, "edit.mesh.swift", "edit.mesh.swift.tip",
+    {edit::ToolId::LoopCut, MeshLevel::Edge, ui::Icon::SwiftLoop, "edit.mesh.swift", "edit.mesh.swift.tip",
      [](ElementOverlay& elements) { elements.ArmSwiftLoop(); }},
-    {edit::ToolGroup::Merge, MeshLevel::Edge, ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop", nullptr,
+    {edit::ToolId::Remove, MeshLevel::Edge, ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop", nullptr,
      [](ElementOverlay& elements) { elements.ShapeChain(edit::ChainTool::Dissolve); }},
-    {edit::ToolGroup::Merge, MeshLevel::Vertex, ui::Icon::CollapseFirst, "edit.mesh.first", "edit.mesh.pair.invalid",
+    {edit::ToolId::Collapse, MeshLevel::Vertex, ui::Icon::CollapseFirst, "edit.mesh.first", "edit.mesh.pair.invalid",
      [](ElementOverlay& elements) { elements.CollapsePair(false); }},
-    {edit::ToolGroup::Merge, MeshLevel::Vertex, ui::Icon::CollapseLast, "edit.mesh.last", "edit.mesh.pair.invalid",
+    {edit::ToolId::Collapse, MeshLevel::Vertex, ui::Icon::CollapseLast, "edit.mesh.last", "edit.mesh.pair.invalid",
      [](ElementOverlay& elements) { elements.CollapsePair(true); }},
 };
 
@@ -95,14 +96,15 @@ void MeshPanel::BuildToolSections(edit::EditSession& session) {
         if (!Subsection(edit::ToolGroupKey(section.group), true))
             continue;
         ButtonGrid grid;
-        for (const edit::ToolId tool : section.tools)
+        for (const edit::ToolId tool : section.tools) {
             if (grid.Button(edit::ToolIcon(tool), edit::ToolNameKey(tool), edit::ToolTipKey(tool, level),
                             MeshToolHotkey(tool, level)))
                 elements_.StartToolById(tool);
-        for (const ExtraTool& extra : kExtras)
-            if (extra.group == section.group && extra.level == level &&
-                grid.Button(extra.icon, extra.nameKey, extra.tipKey))
-                extra.run(elements_);
+            for (const ExtraTool& extra : kExtras)
+                if (extra.after == tool && extra.level == level &&
+                    grid.Button(extra.icon, extra.nameKey, extra.tipKey))
+                    extra.run(elements_);
+        }
     }
     BuildShapeTools(session);
     BuildShapeChain(session);

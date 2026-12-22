@@ -38,6 +38,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -858,6 +859,19 @@ private:
     u32 maskActor_ = 0;
     u32 filteredSerial_ = ~0u;
     void FilterHidden(edit::EditSession& session);
+    /// `edit::ShortestPath` in @p mesh at the session's level, round what no
+    /// click takes: hidden components, and Live Symmetry's copies.
+    std::vector<u32> PathTo(edit::EditSession& session, u32 mesh, std::span<const u32> from, u32 to,
+                            bool partialLoop);
+    std::vector<u8> Barred(edit::EditSession& session, u32 mesh) const;
+    /// What a Shift-click's path was added to, until the selection changes: a
+    /// double click, whose first click it was, puts that back.
+    struct ShiftPath {
+        u32 mesh = ::whiteout::models::wem::kInvalidIndex;
+        u32 serial = ~0u;
+        edit::IndexSelection before;
+    };
+    ShiftPath shiftPath_;
     /// A mesh's copies under Live Symmetry: drawn, but with no cage, and never
     /// picked.
     struct CopyMask {

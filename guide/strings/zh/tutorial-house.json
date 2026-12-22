@@ -66,7 +66,7 @@
 
   "h.gable": "5. 内凹的山墙",
   "gable.p1": "屋顶下面的端墙就是山墙。这里要让它退到一个边框的后面，用的是前面按住 Shift 拖动所代替的那两个工具。作为工具使用时，它们把数量显示成数值，并且等你按{{UI:edit.mesh.tool.apply}}。",
-  "gable.1": "单击山墙上面的那个多边形，再按住 Shift 单击下面的那个。面板显示选中了两个多边形。",
+  "gable.1": "单击山墙上面的那个多边形，再按住 Ctrl 单击下面的那个。面板显示选中了两个多边形。",
   "gable.2": "按面板{{UI:edit.mesh.section.tool}}一节里的{{UI:edit.mesh.tool.inset}}，或按 {{KEY:mesh_inset}}。所选内容周围画出一个圆环。把它向内拖：“{{UIT:edit.mesh.step.inset}}”。",
   "gable.3": "按{{UI:edit.mesh.tool.extrude}}，或按 {{KEY:mesh_extrude}}，把它的箭头往房子里面拖。高度小于零时，多边形是被推进去，而不是被抬起来。",
   "gable.4": "每个工具都用{{UI:edit.mesh.tool.apply}}或 {{KEY:apply}} 来完成。",
@@ -77,7 +77,7 @@
   "h.corners": "6. 倒角的转角",
   "corners.p1": "地板有四个尖锐的竖直转角。倒角把每个转角换成一道平的窄条。它作用于边，所以又要换一次层级。",
   "corners.1": "右键单击，{{UI:ribbon.group.level}}，{{UI:edit.mesh.level.edge}}；或按 {{KEY:level_2}}。",
-  "corners.2": "单击地板的一条竖直转角边。环绕视图，按住 Shift 单击另外三条。面板显示选中了四条边。",
+  "corners.2": "单击地板的一条竖直转角边。环绕视图，按住 Ctrl 单击另外三条。面板显示选中了四条边。",
   "corners.3": "按面板里的{{UI:edit.mesh.tool.chamfer}}，或按 {{KEY:mesh_chamfer}}。拖动箭头来定宽度：“{{UIT:edit.mesh.step.chamfer}}”。",
   "alt.corners": "从一个低角度的转角处看房子：地板的每个转角都被一道平的窄条削掉了。",
   "fig.corners": "四条边，一次倒角。{{UI:edit.mesh.tool.chamfer.segments}}为 1 时，每个转角变成单独一个平面。",

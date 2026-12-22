@@ -916,8 +916,11 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     const edit::LiveGesture* live = session.Live();
     const bool previewing = live && live->tool != edit::LiveTool::Move;
     const bool bending = live && live->tool == edit::LiveTool::Lattice;
+    // Between whole border loops there is no path for Shift to take.
+    const bool paths = session.Level() != edit::MeshLevel::Border && session.Level() != edit::MeshLevel::Mesh;
     ui::WrappedText(hotkeys::Expand(T(bending      ? "edit.mesh.hint.lattice"
                                       : previewing ? "edit.mesh.hint.preview"
+                                      : paths      ? "edit.mesh.hint.select.path"
                                                    : "edit.mesh.hint.select"))
                         .c_str());
     // The Tool section (§5.5): the running tool, its parameters and its
@@ -931,7 +934,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     if (ImGui::CollapsingHeader(T("edit.mesh.section.tool"), ImGuiTreeNodeFlags_DefaultOpen)) {
         edit::ElementTools& tools = session.ElementToolState();
         if (const char* refusal = elements_.Refusal())
-            ui::WrappedText(T(refusal));
+            ui::WrappedText(hotkeys::Expand(T(refusal)).c_str());
         const edit::MeshLevel level = session.Level();
         const edit::ToolId running = live ? edit::ToolOf(live->tool, live->level) : edit::ToolId::None;
         // Which step the tool in hand is on, said here as well as at the

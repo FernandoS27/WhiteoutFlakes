@@ -116,7 +116,7 @@ One more extrusion, lengthened along the ridge.
 
 The end wall under the roof is a gable. Here it is set back behind a frame, with the two tools the Shift-drags stand in for. Used as tools they show their amount as a number, and they wait for *Apply*.
 
-1. Click the upper polygon of the gable, then Shift-click the lower one. The panel counts two polygons.
+1. Click the upper polygon of the gable, then Ctrl-click the lower one. The panel counts two polygons.
 2. Press *Inset* in the panel's *Tool* section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · let go or click for the depth · Enter, Keypad Enter finishes".
 3. Press *Extrude*, or <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.
 4. Finish each tool with *Apply* or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.
@@ -133,7 +133,7 @@ A tool that is open has a small window beside the selection with its fields, and
 The floor slab has four sharp upright corners. Chamfer replaces each with a flat strip. It works on edges, so the level changes again.
 
 1. Right-click, *Level*, *Edge*; or <kbd>2</kbd>.
-2. Click one upright corner edge of the slab. Orbit, and Shift-click the other three. The panel counts four edges.
+2. Click one upright corner edge of the slab. Orbit, and Ctrl-click the other three. The panel counts four edges.
 3. Press *Chamfer* in the panel, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".
 
 [![The house from a low corner: each corner of the floor slab is cut off by a flat strip.](../../resources/guide/img/house-corners.webp)](../../resources/guide/img/house-corners-play.webp)

@@ -13,6 +13,7 @@
 
 #include <whiteout/models/wem/profile.h>
 
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -121,10 +122,22 @@ enum class PrimitiveTo : u8 {
     Shell,   ///< Into the selected mesh, as a shell of its own.
 };
 
-/// Replace two endpoints by a shortest path, optionally restricted to their edge loop.
+/// The shortest way over the surface from the nearest of @p from to @p to, by
+/// length, both ends included: what a Shift-click and Shortest Path select.
+/// Between equal ways, the one with fewer turns. Vertices, edges or faces, a
+/// vertex with every member of its point, ascending; empty where nothing joins
+/// them, and at the Mesh and Border levels. It goes round what @p barred flags (`Unpickable`,
+/// empty for nothing), and @p partialLoop keeps it to the edge loop of @p from.
+std::vector<u32> ShortestPath(MeshLevel level, std::span<const u32> from, u32 to,
+                              const ::whiteout::models::wem::Mesh& view,
+                              const ::whiteout::models::wem::skinning::PointTable& points,
+                              std::span<const u8> barred = {}, bool partialLoop = false);
+
+/// Two selected elements, and no others, replaced by the shortest path between them.
 bool SelectPath(ElementSelection& selection, MeshLevel level,
                 const ::whiteout::models::wem::Mesh& view,
-                const ::whiteout::models::wem::skinning::PointTable& points, bool partialLoop);
+                const ::whiteout::models::wem::skinning::PointTable& points, bool partialLoop,
+                std::span<const u8> barred = {});
 
 /// The element levels' options (§4.3, §4.4, §5.3), per document: what a drag
 /// draws, Select Through, where Linked stops, and the tools' settings.

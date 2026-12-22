@@ -66,7 +66,7 @@
 
   "h.gable": "5. 안으로 들어간 박공",
   "gable.p1": "지붕 아래의 끝 벽이 박공입니다. 여기서는 Shift 드래그가 대신하던 두 도구를 직접 써서 박공을 틀 뒤로 물립니다. 도구로 쓰면 양을 숫자로 보여 주고, {{UI:edit.mesh.tool.apply}}을 기다립니다.",
-  "gable.1": "박공의 위쪽 폴리곤을 클릭한 다음 아래쪽 폴리곤을 Shift 클릭합니다. 패널이 폴리곤 두 개로 셉니다.",
+  "gable.1": "박공의 위쪽 폴리곤을 클릭한 다음 아래쪽 폴리곤을 Ctrl 클릭합니다. 패널이 폴리곤 두 개로 셉니다.",
   "gable.2": "패널의 {{UI:edit.mesh.section.tool}} 섹션에서 {{UI:edit.mesh.tool.inset}}을 누르거나 {{KEY:mesh_inset}} 키를 누릅니다. 선택 둘레에 링이 그려집니다. 링을 안쪽으로 드래그합니다: “{{UIT:edit.mesh.step.inset}}”.",
   "gable.3": "{{UI:edit.mesh.tool.extrude}}을 누르거나 {{KEY:mesh_extrude}} 키를 누르고, 화살표를 집 안쪽으로 드래그합니다. 높이가 0보다 작으면 폴리곤을 들어 올리는 대신 안으로 밀어 넣습니다.",
   "gable.4": "각 도구는 {{UI:edit.mesh.tool.apply}}이나 {{KEY:apply}} 키로 마칩니다.",
@@ -77,7 +77,7 @@
   "h.corners": "6. 깎은 모퉁이",
   "corners.p1": "바닥 슬래브에는 날카롭게 선 모퉁이가 네 개 있습니다. 모따기는 그 각각을 평평한 띠로 바꿉니다. 모따기는 모서리에 작용하므로 수준을 다시 바꿉니다.",
   "corners.1": "오른쪽 클릭, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}. 또는 {{KEY:level_2}} 키.",
-  "corners.2": "슬래브의 세로로 선 모퉁이 모서리 하나를 클릭합니다. 궤도 회전하면서 나머지 셋을 Shift 클릭합니다. 패널이 모서리 네 개로 셉니다.",
+  "corners.2": "슬래브의 세로로 선 모퉁이 모서리 하나를 클릭합니다. 궤도 회전하면서 나머지 셋을 Ctrl 클릭합니다. 패널이 모서리 네 개로 셉니다.",
   "corners.3": "패널에서 {{UI:edit.mesh.tool.chamfer}}를 누르거나 {{KEY:mesh_chamfer}} 키를 누릅니다. 화살표를 드래그해 너비를 정합니다: “{{UIT:edit.mesh.step.chamfer}}”.",
   "alt.corners": "낮은 모퉁이에서 본 집: 바닥 슬래브의 모퉁이마다 평평한 띠로 잘려 있습니다.",
   "fig.corners": "모서리 네 개, 모따기 한 번. {{UI:edit.mesh.tool.chamfer.segments}}가 1이면 모퉁이마다 평평한 면 하나가 됩니다.",

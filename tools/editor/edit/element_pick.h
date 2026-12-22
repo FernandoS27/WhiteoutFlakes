@@ -60,6 +60,9 @@ ElementCast VisibleCast(const ElementCast& source, const wem::skinning::PointTab
 /// pick. They still hide what is behind them: Live Symmetry's copies.
 ElementCast SourceCast(const ElementCast& source, const wem::skinning::PointTable& points,
                        std::span<const u8> lockedFaces);
+/// Per point, edge or face of @p level, one no pick over @p cast takes: what a
+/// path may not cross. Empty for a cast nothing was left out of.
+std::vector<u8> Unpickable(const ElementCast& cast, MeshLevel level);
 /// Its positions moved and nothing else: the tree is refit, not rebuilt.
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view);
 /// The same to @p positions, one a vertex: where a pose puts the view.

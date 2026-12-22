@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>,位于 {{UI:edit.mesh.level.mesh}} 层级的 {{UI:ribbon.group.boolean}} 组。选区的主网格是目标;其余选中的网格,或之后点击的网格,是运算对象,结果重新计算时可用变换控件移动它们。不围住任何空间的网格(例如披风或旗帜)只会被修剪,不会长出壁面;用来切割的网格必须是封闭的。用 {{UI:edit.mesh.tool.primitive}} 新建的盒子没有材质,所以它的面会并入目标。",
 
   "w.1": "选择层级：{{KEY:level_1}} 到 {{KEY:level_4}}。",
-  "w.2": "选择。单击；按住 <kbd>Shift</kbd> 添加；双击选一个环。{{KEY:select_linked}} 选取与所选内容相连的一切，{{KEY:select_grow}} 把选择扩大一圈。",
+  "w.2": "选择。单击；按住 <kbd>Ctrl</kbd> 添加一个；双击选一个环。按住 <kbd>Shift</kbd> 单击，选取从当前选择到该处的最短路径。{{KEY:select_linked}} 选取与所选内容相连的一切，{{KEY:select_grow}} 把选择扩大一圈。",
   "w.3": "用操控器移动它，或者启动一个工具：从功能区、从面板的按钮格子、从轮盘，或者用它的按键。",
   "w.4": "调整预览，然后按 {{KEY1:apply}}。{{KEY:undo}} 撤回整个工具的操作。",
   "work.tutorial": "<a href=\"tutorial-house.html\">教程</a>就是用这种方式，从一个长方体开始建起一座房子。",

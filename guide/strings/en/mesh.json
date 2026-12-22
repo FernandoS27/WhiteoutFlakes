@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>, in the {{UI:ribbon.group.boolean}} group at {{UI:edit.mesh.level.mesh}} level. The selection's primary mesh is the target; the other selected meshes, or the ones you click next, are the operands, and the gizmo moves them while the result is worked out again. A mesh that closes round nothing, such as a cape or a banner, is trimmed and gets no walls; a mesh that cuts has to be closed. A new box from {{UI:edit.mesh.tool.primitive}} has no material, so its faces join the target's.",
 
   "w.1": "Pick the level: {{KEY:level_1}} to {{KEY:level_4}}.",
-  "w.2": "Select. A click, <kbd>Shift</kbd> to add, a double click for a loop. {{KEY:select_linked}} takes everything connected to the selection and {{KEY:select_grow}} grows it by a ring.",
+  "w.2": "Select. A click, <kbd>Ctrl</kbd> to add one more, a double click for a loop. <kbd>Shift</kbd> and a click select the shortest path from the selection to where you click. {{KEY:select_linked}} takes everything connected to the selection and {{KEY:select_grow}} grows it by a ring.",
   "w.3": "Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.",
   "w.4": "Adjust the preview, then {{KEY1:apply}}. {{KEY:undo}} takes back the whole tool.",
   "work.tutorial": "The <a href=\"tutorial-house.html\">tutorial</a> builds a house this way, starting from a box.",

@@ -72,7 +72,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 ## How the work goes
 
 1. Pick the level: <kbd>1</kbd> to <kbd>4</kbd>.
-2. Select. A click, <kbd>Shift</kbd> to add, a double click for a loop. <kbd>L</kbd> takes everything connected to the selection and <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> grows it by a ring.
+2. Select. A click, <kbd>Ctrl</kbd> to add one more, a double click for a loop. <kbd>Shift</kbd> and a click select the shortest path from the selection to where you click. <kbd>L</kbd> takes everything connected to the selection and <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> grows it by a ring.
 3. Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.
 4. Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool.
 

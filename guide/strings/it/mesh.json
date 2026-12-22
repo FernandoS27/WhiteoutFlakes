@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>, nel gruppo {{UI:ribbon.group.boolean}} al livello {{UI:edit.mesh.level.mesh}}. La mesh principale della selezione è il bersaglio; le altre mesh selezionate, o quelle che clicchi dopo, sono gli operandi, e il gizmo le sposta mentre il risultato viene ricalcolato. Una mesh che non racchiude nulla, come un mantello o uno stendardo, viene rifilata e non riceve pareti; una mesh che taglia deve essere chiusa. Una nuova scatola da {{UI:edit.mesh.tool.primitive}} non ha materiale, quindi le sue facce si uniscono al bersaglio.",
 
   "w.1": "Scegli il livello: da {{KEY:level_1}} a {{KEY:level_4}}.",
-  "w.2": "Seleziona. Un clic, <kbd>Maiusc</kbd> per aggiungere, un doppio clic per un anello. {{KEY:select_linked}} prende tutto ciò che è connesso alla selezione e {{KEY:select_grow}} la espande di un anello.",
+  "w.2": "Seleziona. Un clic, <kbd>Ctrl</kbd> per aggiungerne uno, un doppio clic per un anello. <kbd>Maiusc</kbd> e un clic selezionano il percorso più breve dalla selezione al punto in cui fai clic. {{KEY:select_linked}} prende tutto ciò che è connesso alla selezione e {{KEY:select_grow}} la espande di un anello.",
   "w.3": "Spostala con il gizmo, oppure avvia uno strumento: dalla barra multifunzione, dalla griglia del pannello, dalla ruota o con il suo tasto.",
   "w.4": "Regola l'anteprima, poi {{KEY1:apply}}. {{KEY:undo}} annulla l'intero strumento.",
   "work.tutorial": "Il <a href=\"tutorial-house.html\">tutorial</a> costruisce una casa in questo modo, partendo da un cubo.",

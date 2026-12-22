@@ -66,7 +66,7 @@
 
   "h.gable": "5. Un timpano rientrato",
   "gable.p1": "La parete di testa sotto il tetto è un timpano. Qui viene arretrato dietro una cornice, con i due strumenti di cui i trascinamenti con Maiusc fanno le veci. Usati come strumenti mostrano la loro quantità come numero, e aspettano {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Fai clic sul poligono superiore del timpano, poi Maiusc+clic su quello inferiore. Il pannello conta due poligoni.",
+  "gable.1": "Fai clic sul poligono superiore del timpano, poi Ctrl+clic su quello inferiore. Il pannello conta due poligoni.",
   "gable.2": "Premi {{UI:edit.mesh.tool.inset}} nella sezione {{UI:edit.mesh.section.tool}} del pannello, oppure {{KEY:mesh_inset}}. Attorno alla selezione viene disegnato un anello. Trascinalo verso l'interno: «{{UIT:edit.mesh.step.inset}}».",
   "gable.3": "Premi {{UI:edit.mesh.tool.extrude}}, oppure {{KEY:mesh_extrude}}, e trascina la sua freccia dentro la casa. Un'altezza sotto zero spinge i poligoni all'interno invece di sollevarli.",
   "gable.4": "Concludi ogni strumento con {{UI:edit.mesh.tool.apply}} o {{KEY:apply}}.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Angoli smussati",
   "corners.p1": "La lastra del pavimento ha quattro angoli verticali vivi. Smusso sostituisce ciascuno con una striscia piatta. Lavora sugli spigoli, quindi il livello cambia di nuovo.",
   "corners.1": "Clic destro, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}; oppure {{KEY:level_2}}.",
-  "corners.2": "Fai clic su uno spigolo d'angolo verticale della lastra. Orbita, e fai Maiusc+clic sugli altri tre. Il pannello conta quattro spigoli.",
+  "corners.2": "Fai clic su uno spigolo d'angolo verticale della lastra. Orbita, e fai Ctrl+clic sugli altri tre. Il pannello conta quattro spigoli.",
   "corners.3": "Premi {{UI:edit.mesh.tool.chamfer}} nel pannello, oppure {{KEY:mesh_chamfer}}. Trascina la freccia per la larghezza: «{{UIT:edit.mesh.step.chamfer}}».",
   "alt.corners": "La casa da un angolo in basso: ogni angolo della lastra del pavimento è tagliato via da una striscia piatta.",
   "fig.corners": "Quattro spigoli, un solo smusso. Con {{UI:edit.mesh.tool.chamfer.segments}} a 1 ogni angolo diventa una singola faccia piatta.",

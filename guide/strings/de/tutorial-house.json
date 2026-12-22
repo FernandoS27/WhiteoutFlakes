@@ -66,7 +66,7 @@
 
   "h.gable": "5. Ein zurückgesetzter Giebel",
   "gable.p1": "Die Stirnwand unter dem Dach ist ein Giebel. Hier wird er hinter einen Rahmen zurückgesetzt, mit den zwei Werkzeugen, für die das Ziehen mit Umschalt steht. Als Werkzeuge verwendet, zeigen sie ihren Betrag als Zahl und warten auf {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Klicke auf das obere Polygon des Giebels, dann mit Umschalt auf das untere. Das Panel zählt zwei Polygone.",
+  "gable.1": "Klicke auf das obere Polygon des Giebels, dann mit Strg auf das untere. Das Panel zählt zwei Polygone.",
   "gable.2": "Drücke {{UI:edit.mesh.tool.inset}} im Abschnitt {{UI:edit.mesh.section.tool}} des Panels, oder {{KEY:mesh_inset}}. Um die Auswahl wird ein Ring gezeichnet. Ziehe ihn nach innen: „{{UIT:edit.mesh.step.inset}}“.",
   "gable.3": "Drücke {{UI:edit.mesh.tool.extrude}} oder {{KEY:mesh_extrude}} und ziehe den Pfeil des Werkzeugs ins Haus hinein. Eine Höhe unter null drückt die Polygone hinein, statt sie anzuheben.",
   "gable.4": "Schließe jedes Werkzeug mit {{UI:edit.mesh.tool.apply}} oder {{KEY:apply}} ab.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Abgefaste Ecken",
   "corners.p1": "Die Bodenplatte hat vier scharfe senkrechte Ecken. Fase ersetzt jede durch einen flachen Streifen. Das Werkzeug arbeitet an Kanten, also wechselt die Ebene noch einmal.",
   "corners.1": "Rechtsklick, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}; oder {{KEY:level_2}}.",
-  "corners.2": "Klicke auf eine senkrechte Eckkante der Platte. Lass die Kamera kreisen und klicke mit Umschalt auf die anderen drei. Das Panel zählt vier Kanten.",
+  "corners.2": "Klicke auf eine senkrechte Eckkante der Platte. Lass die Kamera kreisen und klicke mit Strg auf die anderen drei. Das Panel zählt vier Kanten.",
   "corners.3": "Drücke {{UI:edit.mesh.tool.chamfer}} im Panel, oder {{KEY:mesh_chamfer}}. Ziehe den Pfeil für die Breite: „{{UIT:edit.mesh.step.chamfer}}“.",
   "alt.corners": "Das Haus von einer niedrigen Ecke aus: Jede Ecke der Bodenplatte ist durch einen flachen Streifen abgeschnitten.",
   "fig.corners": "Vier Kanten, eine Fase. Mit {{UI:edit.mesh.tool.chamfer.segments}} auf 1 wird jede Ecke zu einer einzigen flachen Fläche.",

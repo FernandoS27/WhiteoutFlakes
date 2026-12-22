@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>, no grupo {{UI:ribbon.group.boolean}} do nível {{UI:edit.mesh.level.mesh}}. A malha principal da seleção é o alvo; as outras malhas selecionadas, ou as que você clicar em seguida, são os operandos, e o gizmo as move enquanto o resultado é recalculado. Uma malha que não envolve nada, como uma capa ou um estandarte, é aparada e não ganha paredes; uma malha que corta tem de ser fechada. Uma caixa nova de {{UI:edit.mesh.tool.primitive}} não tem material, então as faces dela se juntam ao alvo.",
 
   "w.1": "Escolha o nível: de {{KEY:level_1}} a {{KEY:level_4}}.",
-  "w.2": "Selecione. Um clique, <kbd>Shift</kbd> para adicionar, um clique duplo para um laço. {{KEY:select_linked}} pega tudo o que está conectado à seleção e {{KEY:select_grow}} a expande em um anel.",
+  "w.2": "Selecione. Um clique, <kbd>Ctrl</kbd> para adicionar mais um, um clique duplo para um laço. <kbd>Shift</kbd> e um clique selecionam o caminho mais curto da seleção até onde você clica. {{KEY:select_linked}} pega tudo o que está conectado à seleção e {{KEY:select_grow}} a expande em um anel.",
   "w.3": "Mova a seleção com o gizmo, ou inicie uma ferramenta: pela faixa de opções, pela grade do painel, pela roda ou pela tecla dela.",
   "w.4": "Ajuste a prévia e depois pressione {{KEY1:apply}}. {{KEY:undo}} desfaz a ferramenta inteira.",
   "work.tutorial": "O <a href=\"tutorial-house.html\">tutorial</a> constrói uma casa desse jeito, a partir de uma caixa.",

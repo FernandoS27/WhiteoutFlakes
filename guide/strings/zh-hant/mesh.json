@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>,位於 {{UI:edit.mesh.level.mesh}} 層級的 {{UI:ribbon.group.boolean}} 群組。選取的主網格是目標;其餘選取的網格,或之後點選的網格,是運算對象,結果重新計算時可用變換控制項移動它們。不圍住任何空間的網格(例如披風或旗幟)只會被修剪,不會長出壁面;用來切割的網格必須是封閉的。用 {{UI:edit.mesh.tool.primitive}} 新建的盒子沒有材質,所以它的面會併入目標。",
 
   "w.1": "選擇層級：{{KEY:level_1}} 到 {{KEY:level_4}}。",
-  "w.2": "選取。按一下，按住 <kbd>Shift</kbd> 加選，按兩下選取一個環。{{KEY:select_linked}} 取得與選取範圍相連的一切，{{KEY:select_grow}} 讓它向外擴展一圈。",
+  "w.2": "選取。按一下，按住 <kbd>Ctrl</kbd> 加選一個，按兩下選取一個環。按住 <kbd>Shift</kbd> 按一下，選取從目前選取範圍到該處的最短路徑。{{KEY:select_linked}} 取得與選取範圍相連的一切，{{KEY:select_grow}} 讓它向外擴展一圈。",
   "w.3": "用操控器移動它，或啟動一個工具：從功能區、從面板的按鈕格、從輪盤，或用它的按鍵。",
   "w.4": "調整預覽，然後按 {{KEY1:apply}}。{{KEY:undo}} 會把整個工具的結果收回。",
   "work.tutorial": "<a href=\"tutorial-house.html\">教學</a>就是用這種方式，從一個長方體開始蓋出一棟房子。",

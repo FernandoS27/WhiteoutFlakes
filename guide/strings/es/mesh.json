@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>, en el grupo {{UI:ribbon.group.boolean}} del nivel {{UI:edit.mesh.level.mesh}}. La malla principal de la selección es el objetivo; las demás mallas seleccionadas, o las que pulses después, son los operandos, y el gizmo las mueve mientras el resultado se vuelve a calcular. Una malla que no encierra nada, como una capa o un estandarte, se recorta y no recibe paredes; una malla que corta tiene que estar cerrada. Una caja nueva de {{UI:edit.mesh.tool.primitive}} no tiene material, así que sus caras se unen a las del objetivo.",
 
   "w.1": "Elige el nivel: de {{KEY:level_1}} a {{KEY:level_4}}.",
-  "w.2": "Selecciona. Un clic, <kbd>Mayús</kbd> para añadir, un doble clic para un bucle. {{KEY:select_linked}} toma todo lo que está conectado a la selección y {{KEY:select_grow}} la amplía en un anillo.",
+  "w.2": "Selecciona. Un clic, <kbd>Ctrl</kbd> para añadir uno más, un doble clic para un bucle. <kbd>Mayús</kbd> y un clic seleccionan la ruta más corta desde la selección hasta donde haces clic. {{KEY:select_linked}} toma todo lo que está conectado a la selección y {{KEY:select_grow}} la amplía en un anillo.",
   "w.3": "Muévelo con el gizmo, o inicia una herramienta: desde la cinta de opciones, desde la rejilla del panel, desde la rueda o con su tecla.",
   "w.4": "Ajusta la vista previa y luego {{KEY1:apply}}. {{KEY:undo}} deshace la herramienta entera.",
   "work.tutorial": "El <a href=\"tutorial-house.html\">tutorial</a> construye una casa de esta forma, a partir de una caja.",

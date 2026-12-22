@@ -12,6 +12,10 @@
 //     Drag           replace   add     add      remove
 //     Command        replace   add     add      remove
 //
+// The Mesh workspace's Vertex, Edge and Polygon levels take more on a
+// Shift-click: the shortest path from the selection to what was clicked, with
+// it (EDIT_MODE_MODELLING_DESIGN.md §4.3). Ctrl adds one element alone there.
+//
 // Ctrl toggles on a click and adds on a drag, which is what the Nodes and Mesh
 // workspaces already did; Shift adds everywhere, where Nodes and Mesh used to
 // replace on a drag; Ctrl+Shift removes, because Alt — 3ds Max's remove — is

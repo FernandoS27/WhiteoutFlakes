@@ -66,7 +66,7 @@
 
   "h.gable": "5. Un hastial rehundido",
   "gable.p1": "La pared del extremo que queda bajo el tejado es un hastial. Aquí se retira detrás de un marco, con las dos herramientas a las que sustituyen los arrastres con Mayús. Usadas como herramientas muestran su cantidad en un número, y esperan a {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Haz clic en el polígono superior del hastial, y luego clic con Mayús en el inferior. El panel cuenta dos polígonos.",
+  "gable.1": "Haz clic en el polígono superior del hastial, y luego clic con Ctrl en el inferior. El panel cuenta dos polígonos.",
   "gable.2": "Pulsa {{UI:edit.mesh.tool.inset}} en la sección {{UI:edit.mesh.section.tool}} del panel, o {{KEY:mesh_inset}}. Se dibuja un anillo alrededor de la selección. Arrástralo hacia dentro: «{{UIT:edit.mesh.step.inset}}».",
   "gable.3": "Pulsa {{UI:edit.mesh.tool.extrude}}, o {{KEY:mesh_extrude}}, y arrastra su flecha hacia el interior de la casa. Una altura por debajo de cero empuja los polígonos hacia dentro en lugar de levantarlos.",
   "gable.4": "Termina cada herramienta con {{UI:edit.mesh.tool.apply}} o con {{KEY:apply}}.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Esquinas achaflanadas",
   "corners.p1": "La losa del suelo tiene cuatro esquinas verticales vivas. Chaflán sustituye cada una por una tira plana. Trabaja sobre aristas, así que el nivel cambia otra vez.",
   "corners.1": "Clic derecho, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}; o {{KEY:level_2}}.",
-  "corners.2": "Haz clic en una arista vertical de esquina de la losa. Orbita, y haz clic con Mayús en las otras tres. El panel cuenta cuatro aristas.",
+  "corners.2": "Haz clic en una arista vertical de esquina de la losa. Orbita, y haz clic con Ctrl en las otras tres. El panel cuenta cuatro aristas.",
   "corners.3": "Pulsa {{UI:edit.mesh.tool.chamfer}} en el panel, o {{KEY:mesh_chamfer}}. Arrastra la flecha para el ancho: «{{UIT:edit.mesh.step.chamfer}}».",
   "alt.corners": "La casa desde una esquina baja: cada esquina de la losa del suelo está cortada por una tira plana.",
   "fig.corners": "Cuatro aristas, un chaflán. Con {{UI:edit.mesh.tool.chamfer.segments}} en 1, cada esquina se convierte en una sola cara plana.",

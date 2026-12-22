@@ -33,7 +33,7 @@
   "s.boolean": "<strong>{{UI:edit.mesh.tool.boolean}}</strong>, in der Gruppe {{UI:ribbon.group.boolean}} auf der Ebene {{UI:edit.mesh.level.mesh}}. Das primäre Mesh der Auswahl ist das Ziel; die übrigen ausgewählten Meshes, oder die, die du danach anklickst, sind die Operanden, und der Gizmo verschiebt sie, während das Ergebnis neu berechnet wird. Ein Mesh, das nichts umschließt, etwa ein Umhang oder ein Banner, wird beschnitten und bekommt keine Wände; ein Mesh, das schneidet, muss geschlossen sein. Eine neue Box aus {{UI:edit.mesh.tool.primitive}} hat kein Material, also gehen ihre Flächen ins Ziel.",
 
   "w.1": "Wähle die Ebene: {{KEY:level_1}} bis {{KEY:level_4}}.",
-  "w.2": "Wähle aus. Ein Klick, <kbd>Umschalt</kbd> zum Hinzufügen, ein Doppelklick für eine Schleife. {{KEY:select_linked}} nimmt alles, was mit der Auswahl verbunden ist, und {{KEY:select_grow}} erweitert sie um einen Ring.",
+  "w.2": "Wähle aus. Ein Klick, <kbd>Strg</kbd>, um eines hinzuzufügen, ein Doppelklick für eine Schleife. <kbd>Umschalt</kbd> und ein Klick wählen den kürzesten Pfad von der Auswahl bis zur angeklickten Stelle aus. {{KEY:select_linked}} nimmt alles, was mit der Auswahl verbunden ist, und {{KEY:select_grow}} erweitert sie um einen Ring.",
   "w.3": "Bewege die Auswahl mit dem Gizmo, oder starte ein Werkzeug: aus dem Menüband, aus dem Schaltflächenfeld des Panels, aus dem Rad oder über seine Taste.",
   "w.4": "Passe die Vorschau an, dann {{KEY1:apply}}. {{KEY:undo}} nimmt das ganze Werkzeug zurück.",
   "work.tutorial": "Das <a href=\"tutorial-house.html\">Tutorial</a> baut auf diese Weise ein Haus, ausgehend von einem Quader.",

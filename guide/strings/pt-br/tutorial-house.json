@@ -66,7 +66,7 @@
 
   "h.gable": "5. Uma empena recuada",
   "gable.p1": "A parede da ponta, embaixo do telhado, é uma empena. Aqui ela é recuada para trás de uma moldura, com as duas ferramentas de que os arrastos com Shift fazem as vezes. Usadas como ferramentas, elas mostram a quantidade como um número e esperam por {{UI:edit.mesh.tool.apply}}.",
-  "gable.1": "Clique no polígono de cima da empena e depois, com Shift, no de baixo. O painel conta dois polígonos.",
+  "gable.1": "Clique no polígono de cima da empena e depois, com Ctrl, no de baixo. O painel conta dois polígonos.",
   "gable.2": "Pressione {{UI:edit.mesh.tool.inset}} na seção {{UI:edit.mesh.section.tool}} do painel, ou {{KEY:mesh_inset}}. Um anel é desenhado em volta da seleção. Arraste-o para dentro: “{{UIT:edit.mesh.step.inset}}”.",
   "gable.3": "Pressione {{UI:edit.mesh.tool.extrude}}, ou {{KEY:mesh_extrude}}, e arraste a seta da ferramenta para dentro da casa. Uma altura abaixo de zero empurra os polígonos para dentro em vez de levantá-los.",
   "gable.4": "Conclua cada ferramenta com {{UI:edit.mesh.tool.apply}} ou {{KEY:apply}}.",
@@ -77,7 +77,7 @@
   "h.corners": "6. Cantos chanfrados",
   "corners.p1": "A laje do piso tem quatro cantos verticais vivos. O chanfro troca cada um por uma faixa plana. Ele trabalha em arestas, então o nível muda de novo.",
   "corners.1": "Clique com o botão direito, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.edge}}; ou {{KEY:level_2}}.",
-  "corners.2": "Clique em uma aresta vertical de canto da laje. Orbite e clique com Shift nas outras três. O painel conta quatro arestas.",
+  "corners.2": "Clique em uma aresta vertical de canto da laje. Orbite e clique com Ctrl nas outras três. O painel conta quatro arestas.",
   "corners.3": "Pressione {{UI:edit.mesh.tool.chamfer}} no painel, ou {{KEY:mesh_chamfer}}. Arraste a seta para a largura: “{{UIT:edit.mesh.step.chamfer}}”.",
   "alt.corners": "A casa vista de um canto, de baixo: cada canto da laje do piso está cortado por uma faixa plana.",
   "fig.corners": "Quatro arestas, um chanfro. Com {{UI:edit.mesh.tool.chamfer.segments}} em 1, cada canto vira uma única face plana.",
