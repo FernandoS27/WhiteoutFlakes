@@ -1724,12 +1724,23 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::ge
     return {.viewer = ViewerRefusal::InsetClosed};
 }
 
-ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level) {
+wem::geom::PokeParams PokeParamsOf(const ElementTools& tools) {
+    wem::geom::PokeParams params;
+    params.segments = std::clamp(tools.pokeSegments, 1u, 64u);
+    params.taper = tools.pokeTaper;
+    params.twist = tools.pokeTwist;
+    params.bend = tools.pokeBend;
+    params.bendToward = tools.pokeBendToward;
+    params.offset = tools.pokeOffset;
+    return params;
+}
+
+ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level, const wem::geom::PokeParams& params) {
     if (level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     return OpenAmountTool(scope, level, LiveTool::Poke,
                           [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-                              return geom::PlanPoke(mesh, SelectionSetOf(picks, m, level));
+                              return geom::PlanPoke(mesh, SelectionSetOf(picks, m, level), params);
                           });
 }
 

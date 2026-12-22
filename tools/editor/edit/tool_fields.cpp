@@ -382,9 +382,26 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                  .low = 0.0f,
                  .high = 1.0f,
                  .format = "%.2f"}};
-    // The centre's height above the polygon.
-    case ToolId::Poke:
-        return {Amount("edit.mesh.tool.extrude.height")};
+    // The spike: its height, then Extrude's shape, whose taper and twist need
+    // rows to show; the offset is where the click on the polygon put the tip.
+    case ToolId::Poke: {
+        ToolField taper = Shape(ToolParam::PokeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f");
+        taper.tip = "edit.mesh.tool.poke.taper.tip";
+        return {Amount("edit.mesh.tool.extrude.height"),
+                Int(ToolParam::PokeSegments, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, true),
+                taper,
+                Shape(ToolParam::PokeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
+                Shape(ToolParam::PokeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
+                {.param = ToolParam::PokeOffset,
+                 .kind = FieldKind::Float3,
+                 .label = "edit.panel.offset",
+                 .tip = "edit.mesh.tool.poke.offset.tip",
+                 .low = -100000.0f,
+                 .high = 100000.0f,
+                 .step = 0.01f,
+                 .format = "%.2f",
+                 .replans = true}};
+    }
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:

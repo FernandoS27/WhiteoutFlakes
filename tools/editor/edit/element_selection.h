@@ -185,6 +185,15 @@ struct ElementTools {
     /// Project's axis.
     u32 extrudeWallUv = 4;
     u32 extrudeProjectAxis = 2;
+    /// Poke's spike (`wem::geom::PokeParams`): rows up it, its profile (0 a
+    /// straight cone), its turn and bend in degrees toward `pokeBendToward`,
+    /// and where each tip stands off its polygon's middle, in the document.
+    u32 pokeSegments = 1;
+    f32 pokeTaper = 0.0f;
+    f32 pokeTwist = 0.0f;
+    f32 pokeBend = 0.0f;
+    Vector3f pokeBendToward{1.0f, 0.0f, 0.0f};
+    Vector3f pokeOffset{0.0f, 0.0f, 0.0f};
     /// Inset past its type (Blender's options): the inner faces raised or sunk
     /// by `insetDepth`, and convex corners rounded into `insetCorners` arcs.
     bool insetEven = true;

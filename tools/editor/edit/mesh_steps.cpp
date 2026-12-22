@@ -35,6 +35,10 @@ constexpr MeshStep kTargetOffsetSegments[] = {MeshStep::Target, MeshStep::Offset
 constexpr MeshStep kExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Segments,
                                       MeshStep::Taper,  MeshStep::Twist,  MeshStep::Bend};
 constexpr MeshStep kInsetSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Depth, MeshStep::Segments};
+// Poke's: the polygons, the spot on them its tip stands on (3ds Max's Insert
+// Vertex), then Extrude's shaping of the spike.
+constexpr MeshStep kPokeSteps[] = {MeshStep::Target, MeshStep::Where, MeshStep::Amount, MeshStep::Segments,
+                                   MeshStep::Taper,  MeshStep::Twist, MeshStep::Bend};
 // Create's five, which are the node editor's collision shapes with a plane and
 // a cone added: place it, size its base, raise it. A shape with no height stops
 // at its base, and a round one's base is a radius rather than two extents.
@@ -153,10 +157,11 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
         return kExtrudeSteps;
     case ToolId::Inset:
         return kInsetSteps;
+    case ToolId::Poke:
+        return kPokeSteps;
     case ToolId::ExtrudeBorder:
     case ToolId::Chamfer:
     case ToolId::Weld:
-    case ToolId::Poke:
         return kTargetAmount;
     // A join's angle is a distance in the same sense: move it and watch, close
     // it with a click. Over the whole mesh there is nothing to point at first.
@@ -446,11 +451,10 @@ const char* StepKey(const MeshDraft& draft) {
     }
     case MeshStep::Amount:
         switch (draft.tool) {
+        // A spike's height leads on to its shape, as a horn's does.
         case ToolId::Extrude:
-            return "edit.mesh.step.height";
-        // One height, with nothing after it.
         case ToolId::Poke:
-            return "edit.mesh.step.poke";
+            return "edit.mesh.step.height";
         // Outward in the surface, not up off it (§3.8): a distance, not a height.
         case ToolId::ExtrudeBorder:
             return "edit.mesh.step.distance";
@@ -471,13 +475,14 @@ const char* StepKey(const MeshDraft& draft) {
             return "edit.mesh.step.amount";
         }
     case MeshStep::Segments:
-        if (draft.tool == ToolId::Extrude)
+        if (draft.tool == ToolId::Extrude || draft.tool == ToolId::Poke)
             return "edit.mesh.step.extrude.segments";
         if (draft.tool == ToolId::Inset)
             return "edit.mesh.step.corners";
         return draft.tool == ToolId::GridFill ? "edit.mesh.step.grid_fill" : "edit.mesh.step.segments";
+    // A spike has no top to widen: its taper swells or pinches its sides.
     case MeshStep::Taper:
-        return "edit.mesh.step.taper";
+        return draft.tool == ToolId::Poke ? "edit.mesh.step.poke.taper" : "edit.mesh.step.taper";
     case MeshStep::Twist:
         return "edit.mesh.step.twist";
     case MeshStep::Bend:
@@ -491,6 +496,8 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Offset:
         return "edit.mesh.step.array.offset";
     case MeshStep::Where:
+        if (draft.tool == ToolId::Poke)
+            return "edit.mesh.step.poke.where";
         if (draft.tool == ToolId::Primitive)
             // A box and a plane are drawn corner to corner.
             return draft.shape == PrimitiveKind::Box || draft.shape == PrimitiveKind::Plane

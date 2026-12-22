@@ -304,9 +304,18 @@ ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
 ToolRefusal OpPoke(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     // A flat poke is a fan and nothing more, so 0 is a height like any other.
     run.amount = args.Number("height", 0.0f);
+    wem::geom::PokeParams params;
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
+    params.taper = std::clamp(args.Number("taper", 0.0f), -0.95f, 4.0f);
+    params.twist = std::clamp(args.Number("twist_deg", 0.0f), -720.0f, 720.0f);
+    params.bend = std::clamp(args.Number("bend_deg", 0.0f), -180.0f, 180.0f);
+    if (const std::optional<Vector3f> toward = args.Vec3("bend_toward"))
+        params.bendToward = *toward;
+    if (const std::optional<Vector3f> offset = args.Vec3("offset"))
+        params.offset = *offset;
     if (!args.Ok())
         return {};
-    return BeginPoke(offer.Scope(), level);
+    return BeginPoke(offer.Scope(), level, params);
 }
 
 ToolRefusal OpChamfer(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -1020,9 +1029,13 @@ const OpEntry kOps[] = {
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
      kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",
      OpInset, kWrites},
-    {"mesh_poke", "Poke the selected faces: a vertex in each one's middle, fanned to its corners and raised by "
-                  "height along the face's normal; the new triangles selected.",
-     MeshLevel::Polygon, kFaces, R"("height":{"type":"number","default":0})", OpPoke, kWrites},
+    {"mesh_poke", "Poke the selected faces: a vertex on each, fanned to its corners and raised by height along the "
+                  "face's normal into a spike. segments rings it, which taper (0 a straight cone, above swells, "
+                  "below pinches), twist_deg and bend_deg shape as Extrude's; offset moves each tip off its face's "
+                  "middle, in its plane, held inside. The new faces selected.",
+     MeshLevel::Polygon, kFaces,
+     R"("height":{"type":"number","default":0},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"offset":{"type":"array","items":{"type":"number"}})",
+     OpPoke, kWrites},
     {"mesh_chamfer", "Chamfer the selected edges, each becoming a strip of the given width; or the selected vertices, "
                      "each cut off with a polygon where it was, or with open a hole.",
      MeshLevel::Edge, kEdges | kVertices, R"("amount":{"type":"number","minimum":0},"open":{"type":"boolean","default":false})",

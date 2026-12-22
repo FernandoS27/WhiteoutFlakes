@@ -154,6 +154,8 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.connectSegments);
     case edit::ToolParam::ExtrudeSegments:
         return static_cast<i32>(tools.extrudeSegments);
+    case edit::ToolParam::PokeSegments:
+        return static_cast<i32>(tools.pokeSegments);
     case edit::ToolParam::InsetCorners:
         return static_cast<i32>(tools.insetCorners);
     case edit::ToolParam::DivideSegments:
@@ -186,6 +188,9 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::ExtrudeSegments:
         tools.extrudeSegments = static_cast<u32>(std::clamp(value, 1, 64));
+        break;
+    case edit::ToolParam::PokeSegments:
+        tools.pokeSegments = static_cast<u32>(std::clamp(value, 1, 64));
         break;
     case edit::ToolParam::InsetCorners:
         tools.insetCorners = static_cast<u32>(std::clamp(value, 0, 16));
@@ -331,6 +336,12 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.extrudeTwist;
     case edit::ToolParam::ExtrudeBend:
         return tools.extrudeBend;
+    case edit::ToolParam::PokeTaper:
+        return tools.pokeTaper;
+    case edit::ToolParam::PokeTwist:
+        return tools.pokeTwist;
+    case edit::ToolParam::PokeBend:
+        return tools.pokeBend;
     case edit::ToolParam::InsetDepth:
         return tools.insetDepth;
     case edit::ToolParam::JoinFaceAngle:
@@ -364,6 +375,8 @@ Vector3f ReadFloat3(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.primitiveSize;
     case edit::ToolParam::ArrayOffset:
         return tools.arrayOffset;
+    case edit::ToolParam::PokeOffset:
+        return tools.pokeOffset;
     default:
         return {};
     }
@@ -377,6 +390,9 @@ void WriteFloat3(edit::ToolParam param, edit::ElementTools& tools, const Vector3
         break;
     case edit::ToolParam::ArrayOffset:
         tools.arrayOffset = held;
+        break;
+    case edit::ToolParam::PokeOffset:
+        tools.pokeOffset = held;
         break;
     default:
         break;
@@ -396,6 +412,15 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::ExtrudeBend:
         tools.extrudeBend = std::clamp(value, -180.0f, 180.0f);
+        break;
+    case edit::ToolParam::PokeTaper:
+        tools.pokeTaper = std::clamp(value, -0.95f, 4.0f);
+        break;
+    case edit::ToolParam::PokeTwist:
+        tools.pokeTwist = std::clamp(value, -720.0f, 720.0f);
+        break;
+    case edit::ToolParam::PokeBend:
+        tools.pokeBend = std::clamp(value, -180.0f, 180.0f);
         break;
     case edit::ToolParam::InsetDepth:
         tools.insetDepth = value;
@@ -533,9 +558,9 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
         case edit::FieldKind::Amount: {
             f32 value = amount.value;
             const char* format = field.format ? field.format : "%.3f";
-            moved = Bounded(amount)
-                        ? ImGui::SliderFloat(label, &value, amount.low, amount.high, format)
-                        : ImGui::DragFloat(label, &value, 0.01f, amount.low, amount.high, format);
+            moved = Bounded(amount) ? ImGui::SliderFloat(label, &value, amount.low, amount.high, format)
+                                    : ImGui::DragFloat(label, &value, amount.speed > 0.0f ? amount.speed : 0.01f,
+                                                       amount.low, amount.high, format);
             // Carried whether or not this frame moved it: the release below
             // names the field it deactivated, and a zero left here then read as
             // an amount of zero -- letting go of the slider snapped the gesture

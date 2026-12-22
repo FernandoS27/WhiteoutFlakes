@@ -136,6 +136,29 @@ TEST_CASE("Inset: the depth follows the inset, the corners' rounding comes last"
     CHECK(draft.fromSelection);
 }
 
+TEST_CASE("Poke: where the tip stands, then its height, then Extrude's shape") {
+    CHECK(Shape(ToolId::Poke, MeshLevel::Polygon) ==
+          std::vector{MeshStep::Target, MeshStep::Where, MeshStep::Amount, MeshStep::Segments,
+                      MeshStep::Taper, MeshStep::Twist, MeshStep::Bend});
+    // A selection answers which polygons, never where on them.
+    MeshDraft draft = edit::BeginDraft(ToolId::Poke, MeshLevel::Polygon, true);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Where);
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.poke.where");
+    CHECK(edit::PickOf(ToolId::Poke, MeshStep::Where, MeshLevel::Polygon) == PickKind::None);
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.height");
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(edit::WantsWheel(draft));
+    CHECK_FALSE(edit::Advance(draft));
+    CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.poke.taper");
+    // Back from the height asks where again, with the polygons kept.
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::Back(draft) == MeshBack::Step);
+    CHECK(edit::StepAt(draft) == MeshStep::Where);
+    CHECK(draft.fromSelection);
+}
+
 TEST_CASE("Border Extrude runs at both edge levels and picks each level's own element") {
     // One tool, two levels (§3.8): the Border level hands it whole loops, the
     // Edge level the run picked edge by edge.

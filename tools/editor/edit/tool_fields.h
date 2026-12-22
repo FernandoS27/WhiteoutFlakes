@@ -68,8 +68,8 @@ enum class ToolId : u8 {
     GridFill,
     /// Two open or two closed border chains welded pairwise.
     Stitch,
-    /// A vertex in each polygon's middle, fanned to its corners and lifted
-    /// along the normal (Blender's Poke Faces).
+    /// A vertex on each polygon where it is clicked, fanned to its corners and
+    /// raised into a spike (Blender's Poke Faces, 3ds Max's Insert Vertex).
     Poke,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
@@ -174,6 +174,11 @@ enum class ToolParam : u8 {
     GridSpan,
     GridOffset,
     StitchMeet,
+    PokeSegments,
+    PokeTaper,
+    PokeTwist,
+    PokeBend,
+    PokeOffset, ///< Three numbers: where each tip stands off its polygon's middle.
     Count,
 };
 

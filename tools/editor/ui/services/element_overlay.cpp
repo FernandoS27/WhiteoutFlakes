@@ -198,6 +198,54 @@ bool IsPickStep(edit::MeshStep step) {
            step == edit::MeshStep::Chain;
 }
 
+/// Poke's spot on the polygon, clicked before its gesture opens.
+bool PokeWhere(const edit::MeshDraft& draft) {
+    return draft.tool == edit::ToolId::Poke && !edit::Done(draft) && edit::StepAt(draft) == edit::MeshStep::Where;
+}
+
+/// The most polygons Poke's `Where` draws a fan over, a frame.
+constexpr u32 kPokeFansShown = 4096;
+
+/// @p point, on a polygon whose corners stand at @p from, where the same spot
+/// stands with them at @p to: a posed polygon is its rest one moved, so the
+/// spot keeps its place in the fan about the corners' mean.
+Vector3f CarryOnPolygon(std::span<const Vector3f> from, std::span<const Vector3f> to, const Vector3f& point) {
+    const size_t n = from.size();
+    if (n < 3 || to.size() != n)
+        return point;
+    Vector3f fromMid{0, 0, 0};
+    Vector3f toMid{0, 0, 0};
+    for (size_t i = 0; i < n; ++i) {
+        fromMid = fromMid + from[i];
+        toMid = toMid + to[i];
+    }
+    fromMid = fromMid * (1.0f / static_cast<f32>(n));
+    toMid = toMid * (1.0f / static_cast<f32>(n));
+    // The fan triangle the point is most inside of, by its least weight.
+    f32 best = -std::numeric_limits<f32>::max();
+    Vector3f out = toMid;
+    for (size_t i = 0; i < n; ++i) {
+        const size_t j = (i + 1) % n;
+        const Vector3f a = from[i] - fromMid;
+        const Vector3f b = from[j] - fromMid;
+        const Vector3f p = point - fromMid;
+        const f32 aa = a.dot(a);
+        const f32 ab = a.dot(b);
+        const f32 bb = b.dot(b);
+        const f32 det = aa * bb - ab * ab;
+        if (det <= 1e-12f * aa * bb)
+            continue;
+        const f32 u = (bb * p.dot(a) - ab * p.dot(b)) / det;
+        const f32 v = (aa * p.dot(b) - ab * p.dot(a)) / det;
+        const f32 least = std::min({1.0f - u - v, u, v});
+        if (least > best) {
+            best = least;
+            out = toMid + (to[i] - toMid) * u + (to[j] - toMid) * v;
+        }
+    }
+    return out;
+}
+
 /// The three that are a plane and a side (UX §5.1, §5.2).
 bool PlaneTool(edit::ToolId tool) {
     return tool == edit::ToolId::Slice || tool == edit::ToolId::Symmetrize ||
@@ -2879,7 +2927,10 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
         if (wantsScroll_ && !blocked && io.MouseWheel != 0.0f) {
             edit::ElementTools& tools = session.ElementToolState();
             const bool inset = draft_.tool == edit::ToolId::Inset;
-            u32& count = !rows ? tools.connectSegments : inset ? tools.insetCorners : tools.extrudeSegments;
+            u32& count = !rows                                 ? tools.connectSegments
+                         : inset                               ? tools.insetCorners
+                         : draft_.tool == edit::ToolId::Poke ? tools.pokeSegments
+                                                               : tools.extrudeSegments;
             const i32 next = std::clamp(static_cast<i32>(count) + (io.MouseWheel > 0.0f ? 1 : -1),
                                         !rows ? 1 : inset ? 0 : 1, !rows ? 8 : inset ? 16 : 64);
             if (static_cast<u32>(next) != count) {
@@ -2936,10 +2987,13 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
         // commits. Applying on release made the caddy unreachable: the gesture
         // was over before the hand could arrive, and its Apply, its Height and
         // its Type were controls for a tool that had already run.
-        // Extrude and Inset have steps after their amount, so letting go sets
-        // this one and opens the next, as Bevel's steps do; never past the last.
+        // Extrude, Inset and Poke have steps after their amount, so letting go
+        // sets this one and opens the next, as Bevel's steps do; never past the
+        // last.
         const edit::LiveGesture* now = session.Live();
-        if (!blocked && now && (now->tool == edit::LiveTool::Extrude || now->tool == edit::LiveTool::Inset) &&
+        if (!blocked && now &&
+            (now->tool == edit::LiveTool::Extrude || now->tool == edit::LiveTool::Inset ||
+             now->tool == edit::LiveTool::Poke) &&
             draft_.tool != edit::ToolId::None && !edit::Done(draft_) &&
             draft_.step + 1 < edit::StepsOf(draft_.tool, draft_.level, draft_.shape).size())
             edit::Advance(draft_);
@@ -2947,7 +3001,9 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
 }
 
 edit::MeshStep ElementOverlay::ShapeStep(const edit::LiveGesture* open) const {
-    if (!open || (open->tool != edit::LiveTool::Extrude && open->tool != edit::LiveTool::Inset) ||
+    if (!open ||
+        (open->tool != edit::LiveTool::Extrude && open->tool != edit::LiveTool::Inset &&
+         open->tool != edit::LiveTool::Poke) ||
         draft_.tool == edit::ToolId::None || edit::Done(draft_))
         return edit::MeshStep::Amount;
     const edit::MeshStep step = edit::StepAt(draft_);
@@ -2957,7 +3013,13 @@ edit::MeshStep ElementOverlay::ShapeStep(const edit::LiveGesture* open) const {
 void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {
     edit::ElementTools& tools = session.ElementToolState();
     const bool inset = draft_.tool == edit::ToolId::Inset;
-    u32& count = inset ? tools.insetCorners : tools.extrudeSegments;
+    // Poke's spike is Extrude's shape with a point for a top, set apart.
+    const bool poke = draft_.tool == edit::ToolId::Poke;
+    u32& count = inset ? tools.insetCorners : poke ? tools.pokeSegments : tools.extrudeSegments;
+    f32& taper = poke ? tools.pokeTaper : tools.extrudeTaper;
+    f32& twist = poke ? tools.pokeTwist : tools.extrudeTwist;
+    f32& bend = poke ? tools.pokeBend : tools.extrudeBend;
+    Vector3f& bendToward = poke ? tools.pokeBendToward : tools.extrudeBendToward;
     const ImGuiIO& io = ImGui::GetIO();
     // The Transform group's snaps, Ctrl turning them the other way, as every
     // other drag in the editor.
@@ -2981,9 +3043,9 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
         if (!amountDragging_) {
             amountDragging_ = true;
             shapeAtPress_ = step == edit::MeshStep::Segments ? static_cast<f32>(count)
-                            : step == edit::MeshStep::Taper  ? tools.extrudeTaper
-                            : step == edit::MeshStep::Twist  ? tools.extrudeTwist
-                            : step == edit::MeshStep::Bend   ? tools.extrudeBend
+                            : step == edit::MeshStep::Taper  ? taper
+                            : step == edit::MeshStep::Twist  ? twist
+                            : step == edit::MeshStep::Bend   ? bend
                                                              : tools.insetDepth;
             if (!onPlane(io.MouseClickedPos[ImGuiMouseButton_Left], &shapeFrom_))
                 shapeFrom_ = Vector3f{0, 0, 0};
@@ -3004,21 +3066,21 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
             break;
         }
         case edit::MeshStep::Taper:
-            set(tools.extrudeTaper, std::clamp(shapeAtPress_ - by.y / 200.0f, -0.95f, 4.0f));
+            set(taper, std::clamp(shapeAtPress_ - by.y / 200.0f, -0.95f, 4.0f));
             break;
         case edit::MeshStep::Twist:
-            set(tools.extrudeTwist, std::clamp(snapped(shapeAtPress_ + by.x * 0.5f, degrees), -720.0f, 720.0f));
+            set(twist, std::clamp(snapped(shapeAtPress_ + by.x * 0.5f, degrees), -720.0f, 720.0f));
             break;
         case edit::MeshStep::Bend: {
             // As far as the drag goes, toward where it goes.
             Vector3f at;
             if (onPlane(io.MousePos, &at) && (at - shapeFrom_).length() > 1e-6f) {
                 const Vector3f toward = (at - shapeFrom_).normalized();
-                changed = changed || (toward - tools.extrudeBendToward).length() > 1e-4f;
-                tools.extrudeBendToward = toward;
+                changed = changed || (toward - bendToward).length() > 1e-4f;
+                bendToward = toward;
             }
             const f32 pixels = std::sqrt(by.x * by.x + by.y * by.y);
-            set(tools.extrudeBend, std::min(snapped(pixels * 0.5f, degrees), 180.0f));
+            set(bend, std::min(snapped(pixels * 0.5f, degrees), 180.0f));
             break;
         }
         case edit::MeshStep::Depth:
@@ -3042,15 +3104,15 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
         break;
     case edit::MeshStep::Taper:
         label = "edit.display.taper";
-        std::snprintf(value, sizeof(value), "%+.2f", tools.extrudeTaper);
+        std::snprintf(value, sizeof(value), "%+.2f", taper);
         break;
     case edit::MeshStep::Twist:
         label = "edit.field.twist";
-        std::snprintf(value, sizeof(value), "%+.1f\xC2\xB0", tools.extrudeTwist);
+        std::snprintf(value, sizeof(value), "%+.1f\xC2\xB0", twist);
         break;
     case edit::MeshStep::Bend:
         label = "edit.mesh.tool.extrude.bend";
-        std::snprintf(value, sizeof(value), "%.1f\xC2\xB0", tools.extrudeBend);
+        std::snprintf(value, sizeof(value), "%.1f\xC2\xB0", bend);
         break;
     case edit::MeshStep::Depth:
         label = "edit.mesh.tool.inset.depth";
@@ -3328,7 +3390,7 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     // Cut's chain is open from its first click and never advances, so walking
     // it here would never end.
     if (live && live->tool != edit::LiveTool::Move && live->tool != edit::LiveTool::Cut)
-        while (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_)))
+        while (!edit::Done(draft_) && (IsPickStep(edit::StepAt(draft_)) || PokeWhere(draft_)))
             edit::Advance(draft_);
     if (clickMode_ == ClickMode::TargetWeld && clickElement_ == ~0u &&
         edit::StepAt(draft_) == edit::MeshStep::Second)
@@ -3401,7 +3463,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     if (shape)
         ui::DrawPointerReadout(fg, primitiveReadout_.c_str());
     else if ((Constructs(draft_.tool) || draft_.tool == edit::ToolId::Extrude ||
-              draft_.tool == edit::ToolId::Inset) &&
+              draft_.tool == edit::ToolId::Inset || draft_.tool == edit::ToolId::Poke) &&
              !IsPickStep(edit::StepAt(draft_)) && !measureReadout_.empty())
         ui::DrawPointerReadout(fg, measureReadout_.c_str());
 }
@@ -3733,8 +3795,9 @@ void ElementOverlay::StartTool(edit::ToolId tool) {
         return;
     }
     // With nothing selected the tool asks for what it works on rather than
-    // refusing with "Select something first" (UX §1.2).
-    if (!edit::Done(draft_) && IsPickStep(edit::StepAt(draft_))) {
+    // refusing with "Select something first" (UX §1.2). Poke asks where its
+    // tip stands before its gesture opens.
+    if (!edit::Done(draft_) && (IsPickStep(edit::StepAt(draft_)) || PokeWhere(draft_))) {
         stepping_ = true;
         return;
     }
@@ -3784,7 +3847,7 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
     case edit::ToolId::Inset:
         return Show(edit::BeginInset(Scope(session), level, edit::InsetParamsOf(tools)));
     case edit::ToolId::Poke:
-        return Show(edit::BeginPoke(Scope(session), level));
+        return Show(edit::BeginPoke(Scope(session), level, edit::PokeParamsOf(tools)));
     // The hinge is the draft's second pick, which answered the tool and not
     // the selection (`PickAnswersTool`), in the mesh that pick landed in.
     case edit::ToolId::Hinge:
@@ -4062,6 +4125,8 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
         }
         return true;
     }
+    if (PokeWhere(draft_))
+        return RunPokeWhere(dl, session, blocked);
     // A plane step is answered by where the pointer is, not by what is under it.
     if (step == edit::MeshStep::Where || step == edit::MeshStep::Aim) {
         hovered_ = {};
@@ -4115,6 +4180,93 @@ bool ElementOverlay::RunPickStep(ImDrawList* dl, edit::EditSession& session, boo
     }
     // The pointer belongs to the tool while it waits, so the click that answers
     // a step does not also start a marquee behind it.
+    return true;
+}
+
+bool ElementOverlay::RunPokeWhere(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    hovered_ = {};
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    if (blocked || !actor || !ImGui::IsMousePosValid())
+        return true;
+    const ImVec2 px = ImGui::GetIO().MousePos;
+    Vector3f at{0, 0, 0};
+    const edit::ElementPick pick = edit::PickPolygon(Targets(session), PickViewAt(px), &at);
+    const edit::ElementSelection* picks = pick.Hit() ? session.ElementPicks().Find(pick.mesh) : nullptr;
+    const edit::PreparedMesh* view = picks ? Views(session).Of(pick.mesh) : nullptr;
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    // Only a polygon the tool works on: one of the selection's.
+    if (!view || !picks->polygons.Contains(pick.element) || !view->View(model, pick.mesh).hasConnectivity())
+        return true;
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    const auto onScreen = [&](const Vector3f& p, ImVec2* to) {
+        return tools::WorldToScreen(camera_, ::whiteout::transform_point(p, toRender), to);
+    };
+    // The view shows the cast, which a pose moves, and the tool edits rest: a
+    // spot is carried between the two on its polygon.
+    std::vector<Vector3f> shownCorners;
+    std::vector<Vector3f> restCorners;
+    const auto cornersOf = [&](const edit::PreparedMesh& of, u32 m, u32 f) {
+        const wem::Mesh& mesh = of.View(model, m);
+        const auto rest = mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const std::span<const Vector3f> cast = of.cast.positions;
+        shownCorners.clear();
+        restCorners.clear();
+        for (const wem::geom::HalfedgeId h : mesh.topology().fh(wem::geom::FaceId(f))) {
+            const u32 v = mesh.topology().from(h).value();
+            if (v >= rest.size() || v >= cast.size())
+                return false;
+            shownCorners.push_back(cast[v]);
+            restCorners.push_back(rest[v]);
+        }
+        return true;
+    };
+    if (!cornersOf(*view, pick.mesh, pick.element))
+        return true;
+    const bool posed = view->posedAt != 0;
+    const Vector3f middle = wem::geom::PokeCentre(view->View(model, pick.mesh), wem::geom::FaceId(pick.element));
+    Vector3f offset = (posed ? CarryOnPolygon(shownCorners, restCorners, at) : at) - middle;
+    // Near the middle is the middle: no click lands on it exactly.
+    const f32 dpi = ImGuiDpiScale();
+    ImVec2 middlePx;
+    if (onScreen(posed ? CarryOnPolygon(restCorners, shownCorners, middle) : middle, &middlePx) &&
+        std::hypot(px.x - middlePx.x, px.y - middlePx.y) <= edit::kSnapPixels * dpi)
+        offset = {0, 0, 0};
+    hovered_ = pick;
+    // The fans it would make, in the construction tools' ink: every selected
+    // polygon takes the same offset from its own middle, which a row of studs
+    // wants, and the library holds each tip inside its polygon.
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_PlotLinesHovered);
+    u32 shown = 0;
+    for (const u32 m : edit::SelectedMeshes(Scope(session), edit::MeshLevel::Polygon)) {
+        const edit::PreparedMesh* other = Views(session).Of(m);
+        const edit::ElementSelection* chosen = session.ElementPicks().Find(m);
+        if (!other || !chosen || !other->View(model, m).hasConnectivity())
+            continue;
+        const wem::Mesh& mesh = other->View(model, m);
+        for (const u32 f : chosen->polygons.Items()) {
+            if (shown++ >= kPokeFansShown)
+                break;
+            if (f >= mesh.topology().faceCount() || mesh.topology().isDeleted(wem::geom::FaceId(f)) ||
+                !cornersOf(*other, m, f))
+                continue;
+            const Vector3f tip = wem::geom::PokePoint(mesh, wem::geom::FaceId(f), offset);
+            ImVec2 tipPx;
+            if (!onScreen(other->posedAt != 0 ? CarryOnPolygon(restCorners, shownCorners, tip) : tip, &tipPx))
+                continue;
+            for (const Vector3f& corner : shownCorners) {
+                ImVec2 cornerPx;
+                if (onScreen(corner, &cornerPx))
+                    dl->AddLine(tipPx, cornerPx, ink, 1.5f * dpi);
+            }
+            dl->AddCircleFilled(tipPx, 3.0f * dpi, ink);
+        }
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        session.ElementToolState().pokeOffset = offset;
+        hovered_ = {};
+        CloseStep(session);
+    }
     return true;
 }
 
@@ -5294,6 +5446,11 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
         const auto [low, high] = edit::LiveAmountRange(session);
         amount.low = low;
         amount.high = high;
+        // A pixel of the field's drag is a pixel of the view's, at the
+        // selection's depth: 0.01 a pixel crawled on a model a hundred units
+        // across. A hinge's amount is degrees, and keeps the field's own.
+        if (open->tool != edit::LiveTool::Hinge)
+            amount.speed = WorldPerPixel(session);
     }
     // What the tool would do, where the tool is. Weld's is the one that turns
     // an unreadable distance into a sentence (UX §5.3).
@@ -5460,10 +5617,11 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::Lattice:
         RefitLatticeNow(false);
         break;
-    // A hinge and a poke have no type, and a move and a cut have nothing to
-    // re-plan.
-    case edit::LiveTool::Hinge:
     case edit::LiveTool::Poke:
+        Show(edit::BeginPoke(Scope(*session), open->level, edit::PokeParamsOf(tools)));
+        break;
+    // A hinge has no type, and a move and a cut have nothing to re-plan.
+    case edit::LiveTool::Hinge:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
         break;

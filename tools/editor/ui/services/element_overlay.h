@@ -623,6 +623,11 @@ private:
     /// numbers in the box and the mesh made are one answer. True when the
     /// pointer answered the step.
     bool AimPrimitiveStep(edit::EditSession& session, edit::MeshStep step, bool blocked);
+    /// Poke's `Where` (3ds Max's Insert Vertex on a polygon): the pointer on a
+    /// selected polygon is where its tip goes, every other one's the same
+    /// offset from its own middle, fans drawn; a click sets it and opens the
+    /// height.
+    bool RunPokeWhere(ImDrawList* dl, edit::EditSession& session, bool blocked);
     /// The pointer as `mesh_primitive.h` reads it, in the document's space.
     /// False with no actor to take it into, or no pointer at all.
     bool PrimitiveRayAt(edit::EditSession& session, edit::PrimitiveRay* ray) const;

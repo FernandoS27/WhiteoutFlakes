@@ -55,6 +55,8 @@ struct AmountRange {
     f32 value = 0.0f;
     f32 low = 0.0f;
     f32 high = 0.0f;
+    /// An unbounded amount's drag, a pixel's worth; 0 takes the field's own.
+    f32 speed = 0.0f;
 };
 
 /// Draw @p fields into the current window, reading and writing @p tools.

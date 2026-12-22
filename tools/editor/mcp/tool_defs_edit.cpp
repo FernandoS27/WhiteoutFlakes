@@ -135,7 +135,7 @@ constexpr Router kRouters[] = {
      "One modelling tool over the selected elements, as one press of it: one undo step, its output selected. "
      "Every op takes mesh (handles; all meshes when absent), level (vertices, edges, borders, faces, meshes; each "
      "op has its own default) and where (select's clause, run first at that level), then its own arguments:\n"
-     "- faces: extrude {amount, type?, wall_uvs?}, inset {amount}, poke {height?}, hinge {angle_deg, hinge_near}, "
+     "- faces: extrude {amount, type?, wall_uvs?}, inset {amount}, poke {height?, segments?, taper?, twist_deg?, bend_deg?, offset?}, hinge {angle_deg, hinge_near}, "
      "delete, flip, detach {to?}, duplicate, planar {axis?|origin+normal}, array {count?|spacing?, offset?|to "
      "(from?), angle?, scale?, trim?: {origin, normal}} (a row of copies, cut back to a slope)\n"
      "- edges: chamfer {amount}, bevel {amount, segments?, profile?} (rounded: profile 0.5 round, 0.25 flat), "

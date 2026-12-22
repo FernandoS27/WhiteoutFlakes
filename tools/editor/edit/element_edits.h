@@ -362,9 +362,12 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
 ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::geom::InsetParams& params);
-/// Poke: a vertex in each selected polygon's middle, fanned to its corners;
-/// the amount is its height along the polygon's normal.
-ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level);
+/// Poke: a vertex on each selected polygon, fanned to its corners; the amount
+/// is its height along the polygon's normal, and @p params the spike's shape
+/// and where on the polygon it stands.
+ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level, const wem::geom::PokeParams& params = {});
+/// The caddy's Poke.
+wem::geom::PokeParams PokeParamsOf(const ElementTools& tools);
 
 /// Chamfer (§3.9), opened as a preview like the others: at the Edge level a
 /// strip per selected edge, @p params' segments and profile making it a bevel;
