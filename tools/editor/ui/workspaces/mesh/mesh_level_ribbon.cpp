@@ -47,9 +47,9 @@ using transform_rows::BuildMeshSpaceRows;
 
 } // namespace
 
-void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
+// Selection (§4.3): live from MV1.
+void MeshWorkspace::BuildElementSelectionGroup(edit::MeshLevel level) {
     using L = edit::MeshLevel;
-    // ---- Selection (§4.3): live from MV1 ----
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(i18n::tr("ribbon.group.selection"), ui::Icon::Pointer, [&] {
         edit::ElementTools fallback;
@@ -65,7 +65,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             ui::Tooltip(TipText(text.c_str(), hotkey).c_str());
         };
         // The rows every Selection group has (select_glyphs.h): the set
-        // commands, then what connects, then how a drag picks.
+        // commands, then what connects, then how a drag picks and the tools
+        // that select by their own clicks.
         ui::BeginRibbonRows(3, 0.0f);
         using V = ui::SelectVerb;
         struct Command {
@@ -142,8 +143,20 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             ImGui::EndPopup();
         }
         ui::DragGlyphs(true, tools.lasso, &tools.through, live);
+        if (level != L::Border &&
+            ui::SelectGlyph(false, V::Path, live, elementOverlay_.PathArmed(false)) == Press::Main)
+            elementOverlay_.Path(false);
+        if (level == L::Edge &&
+            ui::SelectGlyph(false, V::PartialLoop, live, elementOverlay_.PathArmed(true)) == Press::Main)
+            elementOverlay_.Path(true);
         ui::EndRibbonRows();
     });
+}
+
+void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
+    using L = edit::MeshLevel;
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    BuildElementSelectionGroup(level);
 
     // ---- Transform (§5.3): the gizmo's tools, space and snaps, live from MV2 ----
     static constexpr LevelCommand kMove[] = {
@@ -289,7 +302,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::LoopCut},
             {"##e.insert_vertex", ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex",
              "edit.mesh.tool.insert_vertex.tip", false, Hotkey::InsertVertex},
-            {"##e.divide", ui::Icon::InsertVertex, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip", false,
+            {"##e.divide", ui::Icon::Divide, "edit.mesh.tool.divide", "edit.mesh.tool.divide.tip", false,
              Hotkey::Divide},
             {"##e.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
         };
@@ -402,7 +415,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Remove},
             {"##p.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip", false, Hotkey::Flip},
             {"##p.cut", ui::Icon::Cut, "edit.mesh.tool.cut", "edit.mesh.tool.cut.tip", false, Hotkey::Cut},
-            {"##p.loop_segment", ui::Icon::LoopCut, "edit.mesh.tool.loop_segment",
+            {"##p.loop_segment", ui::Icon::LoopSegment, "edit.mesh.tool.loop_segment",
              "edit.mesh.tool.loop_segment.tip", false, Hotkey::Count},
             {"##p.slice", ui::Icon::Slice, "edit.mesh.tool.slice", "edit.mesh.tool.slice.tip", false, Hotkey::Slice},
         };
@@ -523,9 +536,9 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::ToQuads},
             {"##p.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip",
              false, Hotkey::ToPolygons},
-            {"##p.edit_triangulation", ui::Icon::Turn, "edit.mesh.tool.edit_triangulation",
+            {"##p.edit_triangulation", ui::Icon::EditTriangulation, "edit.mesh.tool.edit_triangulation",
              "edit.mesh.tool.edit_triangulation.tip", false, Hotkey::EditTriangulation},
-            {"##p.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
+            {"##p.retriangulate", ui::Icon::Retriangulate, "edit.mesh.tool.retriangulate",
              "edit.mesh.tool.retriangulate.tip", false, Hotkey::Retriangulate},
             {"##p.triangulate", ui::Icon::Triangulate, "edit.mesh.tool.triangulate", "edit.mesh.tool.triangulate.tip",
              false, Hotkey::Triangulate},

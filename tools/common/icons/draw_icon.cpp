@@ -317,9 +317,30 @@ constexpr IconRow kIcons[] = {
     {Icon::Switch, "Switch", DrawTimelineTransport},
     {Icon::PopOut, "PopOut", DrawPopOut},
     {Icon::Voice, "Voice", DrawVoice},
+    {Icon::ShortestPath, "ShortestPath", DrawMeshToolGlyph},
+    {Icon::PartialLoop, "PartialLoop", DrawMeshToolGlyph},
+    {Icon::SwiftLoop, "SwiftLoop", DrawMeshToolGlyph},
+    {Icon::DissolveLoop, "DissolveLoop", DrawMeshToolGlyph},
+    {Icon::LoopSegment, "LoopSegment", DrawMeshToolGlyph},
+    {Icon::Divide, "Divide", DrawMeshToolGlyph},
+    {Icon::Bevel, "Bevel", DrawMeshToolGlyph},
+    {Icon::Array, "Array", DrawMeshToolGlyph},
+    {Icon::Poke, "Poke", DrawMeshToolGlyph},
+    {Icon::GridFill, "GridFill", DrawMeshToolGlyph},
+    {Icon::Stitch, "Stitch", DrawMeshToolGlyph},
+    {Icon::CollapseFirst, "CollapseFirst", DrawMeshToolGlyph},
+    {Icon::CollapseLast, "CollapseLast", DrawMeshToolGlyph},
+    {Icon::EditTriangulation, "EditTriangulation", DrawMeshToolGlyph},
+    {Icon::Retriangulate, "Retriangulate", DrawMeshToolGlyph},
+    {Icon::Straighten, "Straighten", DrawMeshToolGlyph},
+    {Icon::SpaceEvenly, "SpaceEvenly", DrawMeshToolGlyph},
+    {Icon::Circularize, "Circularize", DrawMeshToolGlyph},
+    {Icon::Flow, "Flow", DrawMeshToolGlyph},
+    {Icon::Conform, "Conform", DrawMeshToolGlyph},
+    {Icon::Solidify, "Solidify", DrawMeshToolGlyph},
 };
 constexpr usize kIconRows = sizeof(kIcons) / sizeof(kIcons[0]);
-static_assert(kIconRows == static_cast<usize>(Icon::Voice) + 1, "every Icon needs its row in kIcons");
+static_assert(kIconRows == static_cast<usize>(Icon::Solidify) + 1, "every Icon needs its row in kIcons");
 
 constexpr bool InIconOrder() {
     for (usize i = 0; i < kIconRows; ++i)

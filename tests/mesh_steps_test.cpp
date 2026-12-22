@@ -11,12 +11,13 @@
 // order with nothing built around it, as node_create_test does for a node.
 
 #include "edit/mesh_steps.h"
+#include "icon.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
-#include <span>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -33,6 +34,14 @@ namespace {
 
 constexpr MeshLevel kLevels[] = {MeshLevel::Mesh, MeshLevel::Vertex, MeshLevel::Edge,
                                  MeshLevel::Border, MeshLevel::Polygon};
+
+/// Every tool @p level's panel offers, its sections run together.
+std::vector<ToolId> ToolsOffered(MeshLevel level) {
+    std::vector<ToolId> tools;
+    for (const edit::ToolSection& section : edit::ToolSections(level))
+        tools.insert(tools.end(), section.tools.begin(), section.tools.end());
+    return tools;
+}
 
 std::vector<ToolId> EveryTool() {
     std::vector<ToolId> tools;
@@ -180,7 +189,7 @@ TEST_CASE("Border Extrude runs at both edge levels and picks each level's own el
           edit::PickKind::Border);
 
     // And the Edge level offers it, so the panel and the ribbon both name it.
-    const std::span<const ToolId> offered = edit::ToolsOffered(MeshLevel::Edge);
+    const std::vector<ToolId> offered = ToolsOffered(MeshLevel::Edge);
     CHECK(std::find(offered.begin(), offered.end(), ToolId::ExtrudeBorder) != offered.end());
 }
 
@@ -341,7 +350,7 @@ TEST_CASE("Chamfer cuts a vertex off as well as an edge") {
     CHECK(Shape(ToolId::Chamfer, MeshLevel::Vertex) == std::vector{MeshStep::Target, MeshStep::Amount});
     CHECK(edit::PickOf(ToolId::Chamfer, MeshStep::Target, MeshLevel::Vertex) == PickKind::Vertex);
     CHECK(edit::PickOf(ToolId::Chamfer, MeshStep::Target, MeshLevel::Edge) == PickKind::Edge);
-    const std::span<const ToolId> vertex = edit::ToolsOffered(MeshLevel::Vertex);
+    const std::vector<ToolId> vertex = ToolsOffered(MeshLevel::Vertex);
     CHECK(std::find(vertex.begin(), vertex.end(), ToolId::Chamfer) != vertex.end());
     CHECK(std::find(vertex.begin(), vertex.end(), ToolId::MakePlanar) != vertex.end());
 }
@@ -361,13 +370,38 @@ TEST_CASE("The Control Gizmo asks for its polygons, and Mirror is the Mesh level
     CHECK(Shape(ToolId::Mirror, MeshLevel::Mesh).empty());
     // Both are offered where they run.
     const auto offered = [](MeshLevel level, ToolId tool) {
-        const std::span<const ToolId> tools = edit::ToolsOffered(level);
+        const std::vector<ToolId> tools = ToolsOffered(level);
         return std::find(tools.begin(), tools.end(), tool) != tools.end();
     };
     CHECK(offered(MeshLevel::Mesh, ToolId::ControlGizmo));
     CHECK(offered(MeshLevel::Polygon, ToolId::ControlGizmo));
     CHECK(offered(MeshLevel::Mesh, ToolId::Mirror));
     CHECK_FALSE(offered(MeshLevel::Polygon, ToolId::Mirror));
+}
+
+TEST_CASE("The panel's sections hold each tool of a level once, under a glyph of its own") {
+    for (const MeshLevel level : kLevels) {
+        CAPTURE(static_cast<u32>(level));
+        std::set<edit::ToolGroup> groups;
+        std::set<ToolId> tools;
+        std::set<ui::Icon> icons;
+        for (const edit::ToolSection& section : edit::ToolSections(level)) {
+            CHECK(groups.insert(section.group).second);
+            CHECK_FALSE(section.tools.empty());
+            CHECK_FALSE(std::string_view(edit::ToolGroupKey(section.group)).empty());
+            for (const ToolId tool : section.tools) {
+                CAPTURE(static_cast<u32>(tool));
+                CHECK(edit::RunsAt(tool, level));
+                CHECK(tools.insert(tool).second);
+                CHECK(icons.insert(edit::ToolIcon(tool)).second);
+            }
+        }
+        CHECK_FALSE(tools.empty());
+    }
+    for (const ToolId tool : EveryTool()) {
+        CAPTURE(static_cast<u32>(tool));
+        CHECK(edit::ToolIcon(tool) != ui::Icon::None);
+    }
 }
 
 TEST_CASE("A join over the whole mesh has nothing to point at first") {
@@ -497,7 +531,7 @@ TEST_CASE("Hinge asks for its edge after the selection and before the angle") {
     CHECK(edit::StepAt(bare) == MeshStep::Target);
     CHECK(edit::StepCount(bare) == 3);
     // And the panel offers it where Extrude and Inset are.
-    const std::span<const ToolId> offered = edit::ToolsOffered(MeshLevel::Polygon);
+    const std::vector<ToolId> offered = ToolsOffered(MeshLevel::Polygon);
     CHECK(std::find(offered.begin(), offered.end(), ToolId::Hinge) != offered.end());
 }
 

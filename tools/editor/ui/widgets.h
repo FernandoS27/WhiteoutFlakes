@@ -20,6 +20,8 @@
 
 namespace whiteout::flakes::ui {
 
+enum class Icon;
+
 // ---- Forms ----
 
 /// ImGui::Combo over localisation keys, translated each frame.
@@ -47,6 +49,12 @@ struct PathRowSpec {
     f32 reserve;
 };
 bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& resetTo);
+
+/// A panel's button for a tool: @p icon, then @p label, cut short with an
+/// ellipsis where @p width has no room for it (@p cut then set, so the tooltip
+/// can say it whole). @p width 0 is as wide as the two need. @p active: lit.
+bool IconButton(const char* id, Icon icon, const char* label, f32 width = 0.0f, bool active = false,
+                bool* cut = nullptr);
 
 /// "(?)" after the previous item, its tooltip wrapped.
 void HelpMarker(const char* text);

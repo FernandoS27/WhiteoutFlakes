@@ -260,6 +260,7 @@ set(WDX_RIBBON_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/draw_icon.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/general.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/mesh.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/mesh_tools.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/navigation.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/physics.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/profiles.cpp"

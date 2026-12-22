@@ -22,15 +22,18 @@
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/physics/soft.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/deform.h>
 #include <whiteout/models/wem/validate.h>
+#include <whiteout/models/wem/writer.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -146,7 +149,8 @@ struct Bench {
     edit::ElementViews views;
     std::vector<u8> offered;
 
-    explicit Bench(bool splitTip = false) : session(Import(splitTip), wem::ProfileId::Wc3Classic) {
+    explicit Bench(bool splitTip = false) : Bench(Import(splitTip)) {}
+    explicit Bench(wem::Document document) : session(std::move(document), wem::ProfileId::Wc3Classic) {
         Refresh();
     }
     edit::ElementScope Scope() {
@@ -3113,9 +3117,137 @@ TEST_CASE("Live Symmetry goes on, off and back as entries", "[elements][edits][s
     bench.Refresh();
     REQUIRE_FALSE(edit::EndSymmetry(bench.Scope(), MeshLevel::Polygon).Refused());
     CHECK_FALSE(edit::SymmetryOf(bench.session, 0));
-    CHECK(Same(bench.Mesh(0), whole)); // the copies stay, as geometry like any other
+    CHECK_FALSE(bench.Mesh(0).symmetry);
+    wem::Mesh plain = whole;
+    plain.symmetry.reset();
+    CHECK(Same(bench.Mesh(0), plain)); // the copies stay, as geometry like any other
     REQUIRE(bench.session.Undo());
     CHECK(edit::SymmetryOf(bench.session, 0));
+}
+
+namespace {
+
+/// @p document written as a `.wem` and read back.
+wem::Document Reopened(const wem::Document& document) {
+    wem::Writer writer;
+    const std::vector<u8> bytes = writer.write(document);
+    wem::Parser parser;
+    std::optional<wem::Document> read = parser.parse(bytes);
+    REQUIRE(read);
+    return std::move(*read);
+}
+
+} // namespace
+
+TEST_CASE("Live Symmetry is on again when the file is opened again", "[elements][edits][symmetry]") {
+    edit::SymmetrySetting planes = edit::SymmetryAbout(1, true, {0, 1, 0});
+    planes.form.uvs = geom::CopyUvs::FlipU;
+    planes.weld = 0.01f;
+    edit::SymmetrySetting two;
+    two.form.planes = {{{1.5f, 1, 0}, {1, 0, 0}}, {{1.5f, 1, 0}, {0, 1, 0}}};
+    two.axes = {0, 1};
+    edit::SymmetrySetting radial;
+    radial.form.turns = geom::SymmetryTurns{{1.5f, 1, 0}, {0, 0, 1}, {1, 0, 0}, 4, true};
+    for (const edit::SymmetrySetting& setting : {planes, two, radial}) {
+        Bench first;
+        REQUIRE_FALSE(MirrorA(first, setting).Refused());
+        const u32 faces = first.Mesh(0).faceCount();
+
+        Bench bench(Reopened(first.session.Document()));
+        REQUIRE(edit::SymmetryOf(bench.session, 0));
+        CHECK(edit::SameSymmetry(*edit::SymmetryOf(bench.session, 0), setting));
+        CHECK_FALSE(edit::SymmetryOf(bench.session, 1));
+        CHECK_FALSE(bench.session.CanUndo());
+        REQUIRE(edit::SymmetryLayoutOf(bench.session, 0));
+        const u32 source = edit::SymmetryLayoutOf(bench.session, 0)->faces;
+        CHECK(source * (setting.form.copies() + 1) == faces);
+
+        // The first edit is mirrored, and the mode stands after it and its undo.
+        bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+        REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+        CHECK(bench.Mesh(0).faceCount() == faces - (setting.form.copies() + 1));
+        CHECK(edit::SymmetryOf(bench.session, 0));
+        CHECK_FALSE(bench.session.State<edit::LiveSymmetry>().lost);
+        REQUIRE(bench.session.Undo());
+        CHECK(bench.Mesh(0).faceCount() == faces);
+        CHECK(bench.Mesh(0).symmetry);
+    }
+}
+
+TEST_CASE("The file says Live Symmetry is on for the meshes it is on for, at every step",
+          "[elements][edits][symmetry]") {
+    Bench bench;
+    const auto recorded = [&] {
+        for (u32 m = 0; m < bench.session.Document().models[0].meshes.size(); ++m) {
+            INFO(m);
+            const std::shared_ptr<const edit::SymmetrySetting> on = edit::SymmetryOf(bench.session, m);
+            CHECK(bench.Mesh(m).symmetry.has_value() == (on != nullptr));
+            if (on && bench.Mesh(m).symmetry)
+                CHECK(edit::SameSymmetry(*bench.Mesh(m).symmetry, *on));
+        }
+    };
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    CHECK(bench.Mesh(0).symmetry);
+    recorded();
+    bench.SelectPoints(0, {{0, 2}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    recorded();
+    // A mesh made of a part of it starts with the mode off.
+    bench.Refresh();
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::RunDetach(bench.Scope(), MeshLevel::Polygon, edit::DetachTo::Clone).Refused());
+    REQUIRE(bench.session.Document().models[0].meshes.size() == 3);
+    CHECK_FALSE(bench.Mesh(2).symmetry);
+    recorded();
+    bench.Refresh();
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    REQUIRE_FALSE(edit::EndSymmetry(bench.Scope(), MeshLevel::Polygon).Refused());
+    CHECK_FALSE(bench.Mesh(0).symmetry);
+    recorded();
+    // An edit of nothing is still none, the mesh's snapshot being of the mode on.
+    const usize steps = bench.session.JournalSize();
+    bench.Refresh();
+    bench.SelectPoints(0, {{1, 2}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 0}).Refused());
+    CHECK(bench.session.JournalSize() == steps);
+    while (bench.session.Undo())
+        recorded();
+    CHECK_FALSE(bench.Mesh(0).symmetry);
+    while (bench.session.Redo())
+        recorded();
+    CHECK_FALSE(bench.Mesh(0).symmetry);
+}
+
+TEST_CASE("Live Symmetry stays off for a file whose copies are gone", "[elements][edits][symmetry]") {
+    Bench first;
+    REQUIRE_FALSE(MirrorA(first).Refused());
+    wem::Document document = first.session.Document();
+    SECTION("one side was moved") {
+        // The last vertex is a copy's own: one on the seam moves in the plane and stays symmetric.
+        document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex).back().z +=
+            3.0f;
+    }
+    SECTION("a seam point moved in the plane leaves it symmetric, so it is on") {
+        const auto at = document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto seam = std::find_if(at.begin(), at.end(), [](const Vector3f& p) { return p.y == 1.0f; });
+        REQUIRE(seam != at.end());
+        seam->z += 3.0f;
+        Bench again(Reopened(document));
+        CHECK(edit::AnySymmetry(again.session));
+        return;
+    }
+    SECTION("its record says nothing that can be made") {
+        document.models[0].meshes[0].symmetry->form.planes[0].normal = {0, 0, 0};
+    }
+    SECTION("its wedges are past counting") {
+        document.models[0].meshes[0].symmetry->form.turns =
+            geom::SymmetryTurns{{0, 1, 0}, {0, 0, 1}, {1, 0, 0}, 0x80000000u, true};
+    }
+    Bench bench(Reopened(document));
+    CHECK_FALSE(edit::AnySymmetry(bench.session));
+    CHECK_FALSE(bench.Mesh(0).symmetry);
+    CHECK_FALSE(bench.session.CanUndo());
 }
 
 TEST_CASE("Live Symmetry is on for every mesh its plane reaches, whatever is selected",
@@ -3315,4 +3447,228 @@ TEST_CASE("Live Symmetry in two planes, and round a line, takes every copy along
         CHECK(bench.Mesh(0).faceCount() == before - parts);
         CHECK(edit::SymmetryLayoutOf(bench.session, 0));
     }
+}
+
+namespace {
+
+/// A's top border, y = 2, given a tooth on its middle cell by a Shift-drag, and
+/// the whole stepped rim then selected at the Edge level.
+void GrowTooth(Bench& bench) {
+    const u32 middle = bench.EdgeAt(0, {1, 2, 0}, {2, 2, 0});
+    REQUIRE(middle != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({middle});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 1, 0}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    std::vector<u32> rim;
+    for (const auto& [a, b] : std::initializer_list<std::pair<Vector3f, Vector3f>>{{{0, 2, 0}, {1, 2, 0}},
+                                                                                 {{1, 2, 0}, {1, 3, 0}},
+                                                                                 {{1, 3, 0}, {2, 3, 0}},
+                                                                                 {{2, 3, 0}, {2, 2, 0}},
+                                                                                 {{2, 2, 0}, {3, 2, 0}}}) {
+        rim.push_back(bench.EdgeAt(0, a, b));
+        REQUIRE(rim.back() != wem::kInvalidIndex);
+    }
+    std::sort(rim.begin(), rim.end());
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll(rim);
+}
+
+/// Every drawn corner of mesh @p m, its place and normal, to a thousandth.
+std::vector<std::array<i32, 6>> ShadedCorners(Bench& bench, u32 m) {
+    const wem::Mesh& mesh = bench.Mesh(m);
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const auto normal = mesh.attributes.get<const Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    std::vector<std::array<i32, 6>> out;
+    const auto part = [](f32 v) { return static_cast<i32>(std::lround(v * 1000.0f)); };
+    for (u32 f = 0; f < mesh.topology().faceCount(); ++f)
+        for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(f))) {
+            const Vector3f p = at[mesh.topology().from(h).value()];
+            const Vector3f n = normal[h.index()];
+            out.push_back({part(p.x), part(p.y), part(p.z), part(n.x), part(n.y), part(n.z)});
+        }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+/// The smallest z of mesh @p m's faces' area vectors: below 0, one is folded.
+f32 LeastFacing(Bench& bench, u32 m) {
+    const wem::Mesh& mesh = bench.Mesh(m);
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    f32 least = 1e30f;
+    for (u32 f = 0; f < mesh.topology().faceCount(); ++f) {
+        f32 z = 0;
+        for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(f)))
+            z += ::whiteout::cross(at[mesh.topology().from(h).value()], at[mesh.topology().to(h).value()]).z;
+        least = std::min(least, z * 0.5f);
+    }
+    return least;
+}
+
+} // namespace
+
+TEST_CASE("A Shift-dragged border slides along a tooth, and lands as it was shown", "[elements][edits][slide]") {
+    Bench bench;
+    GrowTooth(bench);
+    const wem::Mesh before = bench.Mesh(0);
+    const std::vector<u32> chosen = bench.session.ElementPicks().Find(0)->edges.Items();
+    const usize entries = bench.session.JournalSize();
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    const auto to = [&](Vector3f by) {
+        edit::MoveTo(bench.session, drag, Matrix44f::translation(by), std::nullopt, true);
+        bench.Refresh(); // the view draws every shape the drag goes through
+        return bench.Mesh(0).faceCount() - before.faceCount();
+    };
+    // Past the tooth, short of it, level with it, back over the faces and past
+    // it again: each frame is the drag's own, whatever came before.
+    CHECK(to({0, 3, 0}) == 2u + 2u); // two recesses, the tooth's top in two
+    const auto past = ShadedCorners(bench, 0);
+    CHECK(to({0, 0.5f, 0}) == 3u);
+    CHECK(to({0, 1, 0}) == 3u);
+    CHECK(to({0, -0.25f, 0}) == 5u); // the strip as the drag makes it
+    CHECK(to({0, 3, 0}) == 4u);
+    CHECK(ShadedCorners(bench, 0) == past);
+    CHECK(LeastFacing(bench, 0) > 0.1f);
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 5);
+
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(ShadedCorners(bench, 0) == past);
+    CHECK(bench.session.JournalSize() == entries + 1);
+    const std::vector<u32>& after = bench.session.ElementPicks().Find(0)->edges.Items();
+    CHECK(after.size() == 5);
+    for (const u32 e : after)
+        CHECK(bench.View(0).cast.edgeBorder[e] != 0);
+    // The corners' copies went up the flanks and on, past the tooth's own.
+    CHECK(bench.PointAt(0, 1, 5) != wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 1, 6) != wem::kInvalidIndex);
+    CHECK(bench.EdgeAt(0, {0, 5, 0}, {1, 5, 0}) != wem::kInvalidIndex);
+
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), before));
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items() == chosen);
+    REQUIRE(bench.session.Redo());
+    bench.Refresh();
+    CHECK(ShadedCorners(bench, 0) == past);
+}
+
+TEST_CASE("A slide a drag takes back, or cancels, leaves nothing", "[elements][edits][slide]") {
+    Bench bench;
+    GrowTooth(bench);
+    const wem::Mesh before = bench.Mesh(0);
+    const usize entries = bench.session.JournalSize();
+    for (const bool cancel : {false, true}) {
+        edit::MoveDrag drag;
+        REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                             wem::kInvalidIndex)
+                          .Refused());
+        edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0.5f, 0}), std::nullopt, true);
+        if (cancel)
+            bench.session.CancelLive();
+        else {
+            edit::MoveTo(bench.session, drag, Matrix44f::identity(), std::nullopt, true);
+            REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+        }
+        bench.Refresh();
+        CHECK(Same(bench.Mesh(0), before));
+        CHECK(bench.session.JournalSize() == entries);
+        CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 5);
+    }
+}
+
+TEST_CASE("A snapped corner lands on its target and does not slide", "[elements][edits][slide]") {
+    Bench bench;
+    GrowTooth(bench);
+    const u32 corner = bench.View(0).points.membersOf(bench.PointAt(0, 1, 2)).front();
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, 0, corner).Refused());
+    REQUIRE(drag.primaryBase == Vector3f{1, 2, 0});
+    const Vector3f target{1.1f, 5, 0};
+    edit::MoveTo(bench.session, drag, Matrix44f::translation(target - drag.primarySeen), target, true);
+    CHECK(PositionOf(bench.Mesh(0), drag.primaryVertex) == target);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(0, 1.1f, 5) != wem::kInvalidIndex);
+}
+
+TEST_CASE("Auto texture gives a slid strip's every wall its own tile", "[elements][edits][slide]") {
+    Bench bench;
+    GrowTooth(bench);
+    bench.session.ElementToolState().mapWalls = true;
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    const u32 old = bench.Mesh(0).faceCount() - 5; // the strip's five walls, at no height yet
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 3, 0}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    const wem::Mesh& mesh = bench.Mesh(0);
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+    REQUIRE(mesh.faceCount() == old + 4);
+    std::set<std::pair<i32, i32>> tiles;
+    u32 pentagons = 0;
+    for (u32 f = old; f < mesh.faceCount(); ++f) {
+        f32 twice = 0;
+        Vector2f middle{0, 0};
+        const u32 corners = mesh.topology().valence(geom::FaceId(f));
+        pentagons += corners == 5;
+        for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(f))) {
+            const Vector2f a = uv[h.index()];
+            const Vector2f b = uv[mesh.topology().next(h).index()];
+            twice += a.x * b.y - a.y * b.x;
+            middle = {middle.x + a.x / corners, middle.y + a.y / corners};
+            CHECK(a.x >= -1e-5f);
+            CHECK(a.x <= 1 + 1e-5f);
+            CHECK(a.y >= -1e-5f);
+            CHECK(a.y <= 1 + 1e-5f);
+        }
+        CHECK(twice > 0.01f);
+        tiles.insert({static_cast<i32>(middle.x * 2), static_cast<i32>(middle.y * 2)});
+    }
+    CHECK(pentagons == 2);
+    CHECK(tiles.size() == 4);
+}
+
+TEST_CASE("Live Symmetry's copies slide with the source", "[elements][edits][symmetry][slide]") {
+    Bench bench;
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    GrowTooth(bench);
+    REQUIRE(edit::SymmetryLayoutOf(bench.session, 0));
+    REQUIRE(Unmirrored(bench) == 0);
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Edge, drag, wem::kInvalidIndex,
+                                         wem::kInvalidIndex)
+                      .Refused());
+    const auto onSource = [&] {
+        const wem::Mesh& mesh = bench.Mesh(0);
+        const std::vector<u32>& edges = bench.session.ElementPicks().Find(0)->edges.Items();
+        return std::all_of(edges.begin(), edges.end(), [&](u32 e) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            return PositionOf(mesh, mesh.topology().from(h).value()).y > 1.0f &&
+                   PositionOf(mesh, mesh.topology().to(h).value()).y > 1.0f;
+        });
+    };
+    for (const f32 by : {0.5f, 1.0f, 3.0f}) {
+        INFO("by " << by);
+        edit::MoveTo(bench.session, drag, Matrix44f::translation({0, by, 0}), std::nullopt, true);
+        CHECK(LeastFacing(bench, 0) > 0.1f);
+        CHECK(onSource());
+        // Short of the tooth the flanks' upper halves are the far side too.
+        CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == (by == 0.5f ? 7u : 5u));
+    }
+    REQUIRE_FALSE(edit::EndMove(bench.Scope(), drag, false).Refused());
+    bench.Refresh();
+    CHECK(Unmirrored(bench) == 0);
+    const geom::SymmetryLayout* layout = edit::SymmetryLayoutOf(bench.session, 0);
+    REQUIRE(layout);
+    CHECK(layout->faces * 2 == bench.Mesh(0).faceCount());
+    CHECK(onSource());
+    CHECK(bench.PointAt(0, 1, 5) != wem::kInvalidIndex);
+    CHECK(bench.PointAt(0, 1, -3) != wem::kInvalidIndex);
 }

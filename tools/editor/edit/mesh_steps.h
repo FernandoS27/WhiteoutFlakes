@@ -202,9 +202,30 @@ const char* RightClickKey(const MeshDraft& draft);
 u32 StepNumber(const MeshDraft& draft);
 u32 StepCount(const MeshDraft& draft);
 
-/// The tools @p level offers, in the order the panel lists them as buttons.
-/// Every one of them runs at that level; it is `RunsAt` made into an order.
-std::span<const ToolId> ToolsOffered(MeshLevel level);
+/// What a tool is reached for: the panel's subsections.
+enum class ToolGroup : u8 {
+    Build,    ///< New surface out of what is there.
+    Cut,      ///< More edges across it.
+    Merge,    ///< Fewer elements.
+    Parts,    ///< Pieces and meshes of their own.
+    Shape,    ///< The points moved as a whole, or mirrored.
+    Shading,  ///< Hard and smooth edges.
+    Topology, ///< The same surface, its polygons drawn otherwise.
+    Count,
+};
+
+struct ToolSection {
+    ToolGroup group = ToolGroup::Count;
+    std::span<const ToolId> tools;
+};
+
+/// The tools @p level offers, as the panel lists them: its sections most used
+/// first, and each one's tools the same way. Every one of them runs at that
+/// level, and is in one section.
+std::span<const ToolSection> ToolSections(MeshLevel level);
+
+/// The catalog key of @p group's title.
+const char* ToolGroupKey(ToolGroup group);
 
 /// Whether the wheel belongs to @p draft this frame rather than to the camera's
 /// zoom (§7.3) — true on a `Segments` step and nowhere else.

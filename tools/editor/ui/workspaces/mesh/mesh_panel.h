@@ -85,6 +85,13 @@ private:
     /// (EDIT_MODE_MODELLING_DESIGN.md §5.5): Tool, Topology at the Polygon
     /// level, Shading and Statistics, each filled by its phase.
     void BuildLevelForm(edit::EditSession& session);
+    /// The Tool section while nothing runs (mesh_tools.cpp): the level's tools
+    /// by what they are for (`edit::ToolSections`), then the settings the shape
+    /// tools share and the inspector, closed until they are asked for.
+    void BuildToolSections(edit::EditSession& session);
+    void BuildShapeTools(edit::EditSession& session);
+    void BuildShapeChain(edit::EditSession& session);
+    void BuildInspector(edit::EditSession& session);
     void BuildMergePopup(edit::EditSession& session);
     void BuildDeletePopup(edit::EditSession& session);
 

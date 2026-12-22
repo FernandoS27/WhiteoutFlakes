@@ -10,6 +10,9 @@
 // alike, so the preview is of both halves; and each geometry entry is made
 // symmetric from the source as it is committed (`KeepSymmetric`), so the halves
 // never part, whatever a tool did.
+//
+// The session's rows say which meshes have it on. Each mesh's own record,
+// `Mesh::symmetry`, follows them, and is what a `.wem` saves and opens with.
 // ============================================================================
 
 #include "edit/element_selection.h"
@@ -95,5 +98,14 @@ bool Resymmetrize(EditSession& session, u32 mesh, wem::Mesh& made, const wem::ge
 bool KeepSymmetric(EditSession& session, MeshGeometryEdit& edit);
 /// The settings @p edit turned on, off or moved, stepped @p forward.
 void FollowSymmetry(EditSession& session, const MeshGeometryEdit& edit, bool forward);
+
+/// The mode turned on for each mesh the document says has it, as a session
+/// opens on it. Off, and the record dropped, for one whose copies are not where
+/// that has them: another program edited it.
+void OpenSymmetry(EditSession& session);
+/// Each mesh's record made its row's, and none where the mode is off: a step
+/// puts back a mesh as it was held, and adds copies of others, whose records
+/// are of another time or mesh. The meshes whose record changed.
+std::vector<u32> RecordSymmetry(EditSession& session);
 
 } // namespace whiteout::flakes::edit

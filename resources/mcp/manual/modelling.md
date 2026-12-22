@@ -36,7 +36,7 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 - `normals {outside: true}` turns every part to face out and re-shades it. Run it after building from arrays when a render looks dark or inside-out.
 - `bevel {amount, segments, profile}` is a rounded chamfer. Each edge becomes `segments` strips across a curve: `profile` 0.5 is round, 0.25 flat and near 1 square. A corner where three bevelled edges meet closes with a fan of triangles. `chamfer` is the one-segment, flat form.
 
-- `symmetrize` and `symmetry` mirror in one plane (`axis`, or `origin` and `normal`), in several (`axes: ["x", "-y"]`, "-" for the negative side as the source) or round an axis (`radial: {axis, count}`). `uvs` flips or shifts the copies' UVs. With `symmetry` on, edit the source side alone: each op mirrors to the copies when it lands, and a selection wholly on a copy is refused. `symmetry {on: false}` ends it and keeps the mesh. The mode is not saved in the file.
+- `symmetrize` and `symmetry` mirror in one plane (`axis`, or `origin` and `normal`), in several (`axes: ["x", "-y"]`, "-" for the negative side as the source) or round an axis (`radial: {axis, count}`). `uvs` flips or shifts the copies' UVs. With `symmetry` on, edit the source side alone: each op mirrors to the copies when it lands, and a selection wholly on a copy is refused. `symmetry {on: false}` ends it and keeps the mesh. A `.wem` saves the mode and opens with it on; no other format carries it.
 - `lattice {moves: [{point: [i, j, k], by: [x, y, z]}], divisions?}` bends meshes or faces with a lattice boxed round them on the model's axes: `divisions` + 1 control points along each axis, `[0, 0, 0]` the lowest corner. One undo step.
 
 ## The scene

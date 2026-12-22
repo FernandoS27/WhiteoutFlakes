@@ -26,18 +26,11 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+class EditSession;
+
 /// What Symmetrize makes a mesh of, and Live Symmetry (edit/live_symmetry.h)
 /// keeps it: mirrored in planes, or turned round a line.
-struct SymmetrySetting {
-    wem::geom::SymmetryForm form;
-    /// Per plane, the model axis whose bone map its copies' skin goes through
-    /// (`skinning::MirrorAxis`). None for wedges, which keep their bones.
-    std::vector<u32> axes;
-    /// Whether the copies' skin crosses to the other side's bones.
-    bool bones = true;
-    /// The seam's weld, as `geom::SymmetrizeParams::weld`.
-    f32 weld = 0.005f;
-};
+using SymmetrySetting = wem::geom::SymmetrySetting;
 
 /// A mesh's setting before and after an entry, null where it had none.
 struct SymmetryChange {
@@ -188,6 +181,10 @@ struct LiveGesture {
     /// ended any way, it is taken back, and the tool's Apply runs the edit.
     bool picture = false;
 };
+
+/// The angle @p gesture finishes at: its `creaseAngle`, or 0 for an edge chamfer
+/// asked to be hard. What its preview shows the hard edges by, too.
+f32 FinishAngle(const EditSession& session, const LiveGesture& gesture);
 
 /// What the last `ApplyLive` came to, in `EditSession::State`: what its finish
 /// refused -- a Chamfer at 0 changes nothing (Q3) -- and whether it journalled.

@@ -940,6 +940,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         const edit::ToolId armedTool = running == edit::ToolId::None ? draft.tool : edit::ToolId::None;
         if (elements_.SwiftArmed())
             ui::WrappedText(T("edit.mesh.swift.tip"));
+        else if (const char* step = elements_.PathStepKey())
+            ui::WrappedText(T(step));
         else if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
             char step[192];
             i18n::Format(step, sizeof(step), "edit.mesh.step.of",
@@ -1006,153 +1008,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             // -- a Type combo for an Extrude with no way to extrude, an axis
             // for a Slice with nothing to slice. A tool's parameters belong to
             // the tool while it runs (UX §3); what belongs here is the way in.
-            const f32 wide = ImGui::GetContentRegionAvail().x;
-            const f32 half = (wide - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-            bool second = false;
-            if (level != edit::MeshLevel::Border && level != edit::MeshLevel::Mesh) {
-                if (ImGui::Button(T("edit.mesh.path"), ImVec2(half, 0)))
-                    elements_.Path(false);
-                if (level == edit::MeshLevel::Edge) {
-                    ImGui::SameLine();
-                    if (ImGui::Button(T("edit.mesh.partial"), ImVec2(half, 0)))
-                        elements_.Path(true);
-                }
-                if (level == edit::MeshLevel::Vertex) {
-                    if (ImGui::Button(T("edit.mesh.first"), ImVec2(half, 0)))
-                        elements_.CollapsePair(false);
-                    ImGui::SameLine();
-                    if (ImGui::Button(T("edit.mesh.last"), ImVec2(half, 0)))
-                        elements_.CollapsePair(true);
-                }
-            }
-            if (level == edit::MeshLevel::Edge) {
-                if (ImGui::Button(T("edit.mesh.swift"), ImVec2(half, 0)))
-                    elements_.ArmSwiftLoop();
-                ImGui::SameLine();
-                if (ImGui::Button(T("edit.mesh.dissolve_loop"), ImVec2(half, 0)))
-                    elements_.ShapeChain(edit::ChainTool::Dissolve);
-            }
-            // What is wrong with the mesh, selected at the level it is wrong at.
-            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.build.inspect"))) {
-                using Level = edit::MeshLevel;
-                struct Result {
-                    int count = -1;
-                };
-                auto& result = session.State<Result>();
-                ImGui::PushID("Inspect");
-                ImGui::TextUnformatted(T("edit.list.select"));
-                auto issue = [&](const char* key, Level at, auto field) {
-                    if (ImGui::Button(T(key), ImVec2(-1, 0)))
-                        result.count = elements_.SelectIssues(at, field);
-                };
-                issue("edit.mesh.level.border", Level::Edge, &edit::MeshIssues::borders);
-                issue("edit.mesh.build.loose", Level::Vertex, &edit::MeshIssues::loose);
-                issue("edit.mesh.build.flat", Level::Polygon, &edit::MeshIssues::degenerate);
-                issue("edit.mesh.build.duplicate", Level::Polygon, &edit::MeshIssues::duplicates);
-                issue("edit.mesh.build.nonmanifold", Level::Edge, &edit::MeshIssues::nonManifold);
-                if (result.count >= 0)
-                    ImGui::TextUnformatted(i18n::Formatted("app.label_value", T("viewport.weights.count"),
-                                                           std::to_string(result.count))
-                                               .c_str());
-                ImGui::PopID();
-                ImGui::TreePop();
-            }
-            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.shape.title"))) {
-                auto& shape = session.State<edit::ShapeSettings>();
-                ImGui::PushID("Shape");
-                ImGui::Checkbox(T("edit.mesh.shape.soft"), &shape.soft);
-                if (shape.soft) {
-                    ImGui::DragFloat(T("edit.panel.radius"), &shape.radius, 0.1f, 0.001f, 100000.f,
-                                     "%.3f", ImGuiSliderFlags_AlwaysClamp);
-                    const char* curves[] = {T("skin.brush.falloff.smooth"), T("skin.brush.falloff.linear"),
-                                            T("edit.mesh.shape.sharp")};
-                    ImGui::Combo(T("edit.panel.falloff"), &shape.falloff, curves, 3);
-                }
-                if (ImGui::Checkbox(T("edit.mesh.shape.individual"), &shape.individual) && shape.individual)
-                    shape.customPivot = false;
-                if (ImGui::Checkbox(T("edit.mesh.shape.pivot"), &shape.customPivot) && shape.customPivot)
-                    shape.individual = false;
-                if (shape.customPivot)
-                    ImGui::DragFloat3("##Pivot", &shape.pivot.x, 0.1f);
-                if (ImGui::Button(T("edit.mesh.shape.pick")))
-                    elements_.PickPivot();
-                if (shape.pickPivot)
-                    ui::WrappedText(T("edit.mesh.shape.pick_tip"));
-                const char* modes[] = {T("edit.mesh.level.vertex"), T("edit.mesh.level.edge"),
-                                       T("edit.mesh.shape.midpoint"), T("edit.mesh.shape.center"),
-                                       T("edit.mesh.shape.surface")};
-                ImGui::Checkbox(T("edit.snap"), &tools.snapVertex);
-                if (ImGui::Combo(T("edit.mesh.shape.feature"), &shape.snap, modes, 5))
-                    tools.snapVertex = true;
-                ImGui::Separator();
-                ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &shape.strength, 0.01f, 1.f);
-                ImGui::SliderInt(T("edit.mesh.shape.iterations"), &shape.iterations, 1, 50);
-                ImGui::Checkbox(T("edit.mesh.shape.pin"), &shape.pinBorders);
-                if (ImGui::Button(T("uv.tool.relax")))
-                    elements_.ApplyShape(edit::ShapeAction::Relax);
-                if (level == edit::MeshLevel::Vertex || level == edit::MeshLevel::Edge) {
-                    ImGui::SameLine();
-                    if (ImGui::Button(T("edit.mesh.shape.flow")))
-                        elements_.ApplyShape(edit::ShapeAction::Flow);
-                }
-                const auto& meshes = session.Document().models[session.ModelIndex()].meshes;
-                if (!meshes.empty()) {
-                    ImGui::InputInt(T("edit.mesh.shape.target"), &shape.target);
-                    shape.target = std::clamp(shape.target, 0, static_cast<i32>(meshes.size()) - 1);
-                    if (ImGui::Button(T("edit.mesh.shape.pick_target"))) {
-                        shape.pickPivot = false;
-                        shape.pickSurface = !shape.pickSurface;
-                    }
-                    if (shape.pickSurface)
-                        ui::WrappedText(T("edit.mesh.shape.pick_tip"));
-                    else
-                        ui::WrappedText(meshes[shape.target].name.c_str());
-                    ImGui::DragFloat(T("edit.panel.offset"), &shape.offset, 0.01f);
-                    if (ImGui::Button(T("edit.mesh.shape.conform")))
-                        elements_.ApplyShape(edit::ShapeAction::Conform);
-                }
-                if (level == edit::MeshLevel::Polygon) {
-                    ImGui::DragFloat(T("fracture.thickness"), &shape.thickness, 0.01f, 0.001f, 100000.f,
-                                     "%.3f", ImGuiSliderFlags_AlwaysClamp);
-                    if (ImGui::Button(T("edit.mesh.shape.solidify")))
-                        elements_.ApplyShape(edit::ShapeAction::Solidify);
-                    ui::WrappedText(T("edit.mesh.shape.sheet_error"));
-                }
-                ImGui::PopID();
-                ImGui::TreePop();
-            }
-            if (level != edit::MeshLevel::Mesh && ImGui::TreeNode(T("edit.mesh.chain"))) {
-                ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &tools.shapeStrength, 0.01f, 1.f);
-                if (level == edit::MeshLevel::Edge || level == edit::MeshLevel::Vertex) {
-                    if (ImGui::Button(T("edit.mesh.straighten")))
-                        elements_.ShapeChain(edit::ChainTool::Straighten);
-                    ImGui::SameLine();
-                }
-                if (ImGui::Button(T("edit.mesh.space_evenly")))
-                    elements_.ShapeChain(edit::ChainTool::Space);
-                ImGui::DragFloat(T("edit.panel.radius"), &tools.circleRadius, 0.05f, 0.f, 100000.f,
-                                 "%.3f", ImGuiSliderFlags_AlwaysClamp);
-                ImGui::SliderFloat(T("edit.panel.rotation"), &tools.circleRotation, -180.f, 180.f);
-                ImGui::Checkbox(T("edit.mesh.flatten"), &tools.circleFlatten);
-                if (ImGui::Button(T("edit.mesh.circularize")))
-                    elements_.ShapeChain(edit::ChainTool::Circle);
-                ui::WrappedText(T("edit.mesh.closed_chain"));
-                ImGui::TreePop();
-            }
-            for (const edit::ToolId tool : edit::ToolsOffered(level)) {
-                if (second)
-                    ImGui::SameLine();
-                second = !second;
-                if (ImGui::Button(T(edit::ToolNameKey(tool)), ImVec2(half, 0.0f)))
-                    elements_.StartToolById(tool);
-                // What the ribbon's glyph for the same tool says: the word
-                // alone names the tool, not what it does or its key.
-                const char* tip = edit::ToolTipKey(tool, level);
-                const hotkeys::Hotkey hotkey = MeshToolHotkey(tool, level);
-                if ((tip || hotkey != hotkeys::Hotkey::Count) && ImGui::IsItemHovered())
-                    ui::Tooltip((tip ? hotkeys::WithKeys(hotkeys::Expand(T(tip)).c_str(), hotkey)
-                                     : hotkeys::KeysLine(hotkey)).c_str());
-            }
+            BuildToolSections(session);
         }
         if (previewing) {
             if (ImGui::Button(T("edit.mesh.tool.apply")))

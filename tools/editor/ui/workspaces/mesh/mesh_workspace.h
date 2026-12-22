@@ -66,6 +66,7 @@ private:
     void BuildMeshLevelExtras();
     /// An element level's Selection, Transform and own groups.
     void BuildElementLevelGroups(edit::MeshLevel level);
+    void BuildElementSelectionGroup(edit::MeshLevel level);
 
     UiContext& ctx_;
     ElementOverlay& elementOverlay_;

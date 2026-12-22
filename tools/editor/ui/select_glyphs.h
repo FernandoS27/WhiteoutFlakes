@@ -9,7 +9,8 @@
 // A Selection group reads the same in every workspace: what a click picks
 // first where the workspace keeps it there, then All, None and Invert (with
 // Grow and Shrink where a selection has neighbours), the workspace's own
-// select-by commands, and last how a drag picks: Box, Lasso, Select Through.
+// select-by commands, and last how a drag picks: Box, Lasso, Select Through,
+// with the tools that select by clicks of their own (Shortest Path) after them.
 
 #include "imgui_ribbon.h"
 #include "ui/hotkeys.h"
@@ -34,6 +35,8 @@ enum class SelectVerb : u8 {
     Box,
     Lasso,
     Through,
+    Path,
+    PartialLoop,
     Count,
 };
 

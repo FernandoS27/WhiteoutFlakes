@@ -23,7 +23,7 @@
   "c.delete": "刪除選取的多邊形，或選取的頂點或邊所在的所有多邊形，並留下一個洞；{{UI:edit.mesh.tool.remove}}則會在它拿掉的地方把表面補合起來。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。關閉時，按一下或框選只會取到朝向你的部分。",
-  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面出現時，檢視中已顯示鏡像後的模型；{{UI:edit.mesh.tool.symmetry.radial}}則改為繞一條軸重複一個楔形。開啟後，只有你編輯的一側顯示點和線，另一側跟隨每次移動，平面上的點始終留在平面上。面板中的{{UI:edit.mesh.symmetry.off}}會讓模型保持當時的樣子。此模式不會儲存到檔案中。",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面出現時，檢視中已顯示鏡像後的模型；{{UI:edit.mesh.tool.symmetry.radial}}則改為繞一條軸重複一個楔形。開啟後，只有你編輯的一側顯示點和線，另一側跟隨每次移動，平面上的點始終留在平面上。面板中的{{UI:edit.mesh.symmetry.off}}會讓模型保持當時的樣子。<code>.wem</code> 檔案會儲存此模式，下次開啟時它仍處於開啟狀態；其他格式只包含完整的模型，不含此模式。",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",
   "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>與<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.transform.snap_vertex.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",

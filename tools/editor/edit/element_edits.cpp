@@ -891,6 +891,66 @@ void PlaceTwins(const MoveDrag::Part& part, std::span<Vector3f> positions) {
         positions[twin.vertex] = geom::MirroredPlace(*part.form, twin.copy, positions[part.vertices[twin.of]]);
 }
 
+/// The clone of @p part picked at @p level: what @p plan selects of @p document,
+/// less what is a copy's under Live Symmetry, which is drawn and not picked.
+void PickClone(EditSession& session, MeshLevel level, const wem::Mesh& document, const geom::ModelPlan& plan,
+               const MoveDrag::Part& part) {
+    std::vector<u32> clones = level == MeshLevel::Polygon ? plan.selection.faces : plan.selection.edges;
+    if (!part.twins.empty()) {
+        std::set<u32> copies;
+        for (const MoveDrag::Part::Twin& twin : part.twins)
+            copies.insert(twin.vertex);
+        const geom::Topology& topology = document.topology();
+        const auto at = document.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const f32 tolerance = geom::CoincidenceTolerance(document);
+        std::erase_if(clones, [&](u32 id) {
+            if (level != MeshLevel::Polygon) {
+                const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(id), 0);
+                const u32 a = topology.from(h).value();
+                const u32 b = topology.to(h).value();
+                // A strip that slid ends on vertices the mesh had, too: those
+                // are told by the side they stand on.
+                return copies.contains(a) || copies.contains(b) ||
+                       geom::ToSource(*part.form, (at[a] + at[b]) * 0.5f, tolerance).copy != 0;
+            }
+            for (const geom::VertexId v : topology.fv(geom::FaceId(id)))
+                if (copies.contains(v.value()))
+                    return true;
+            return false;
+        });
+    }
+    ElementSelection& selection = session.ElementPicksToChange().Of(part.mesh);
+    selection.Clear();
+    selection.At(level).SetAll(clones);
+}
+
+/// A clone's strip slid along the faces its concave corners meet, @p mesh's
+/// movers standing where the drag has them. The mesh is made again from the
+/// strip when a corner starts or stops sliding, or passes a vertex; between two
+/// of those only places change.
+void SlideCorners(EditSession& session, MeshLevel level, MoveDrag::Part& part, geom::ModelPlan& plan,
+                  wem::Mesh& mesh, const std::vector<u32>& pinned) {
+    if (!part.strip || !part.stripPlan)
+        return;
+    const auto at = std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const geom::StripSlides slides = geom::SlidesOf(*part.strip, *part.stripPlan, at, pinned);
+    if (slides.shape != part.shape) {
+        wem::Mesh next = *part.strip;
+        const auto places = next.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        std::copy(at.begin(), at.end(), places.begin());
+        geom::ModelPlan made = *part.stripPlan;
+        part.slid = geom::SlideStrip(next, made, slides);
+        part.shape = slides.shape;
+        mesh = std::move(next);
+        plan = std::move(made);
+        part.faces = FacesAround(mesh, part.vertices);
+        PickClone(session, level, mesh, plan, part);
+        session.NoteLiveReshape(part.mesh);
+    }
+    if (part.slid)
+        geom::PlaceSlides(mesh, plan, slides);
+}
+
 } // namespace
 
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
@@ -996,14 +1056,15 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
     // An Undo or a settle that ended the move under a held button leaves its
     // drag nothing to write into: a frame after it would change the document
     // outside any entry (UND-2). The drag is let go, so no later move is its.
-    const LiveGesture* open = session.Live();
+    LiveGesture* open = session.LiveToChange();
     if (!open || open->tool != LiveTool::Move) {
         drag = {};
         return;
     }
     wem::Model& model = ModelOf(session);
     drag.snapped = snapTo.has_value();
-    for (const MoveDrag::Part& part : drag.parts) {
+    for (usize p = 0; p < drag.parts.size(); ++p) {
+        MoveDrag::Part& part = drag.parts[p];
         if (part.mesh >= model.meshes.size())
             continue;
         wem::Mesh& mesh = model.meshes[part.mesh];
@@ -1015,16 +1076,21 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
         const bool posed =
             part.toPosed.size() == part.vertices.size() && part.toRest.size() == part.vertices.size();
         const bool still = Still(delta);
+        std::vector<u32> landed; // the primary's members: a slide leaves them there
         for (usize i = 0; i < part.vertices.size(); ++i) {
             if (part.vertices[i] >= positions.size())
                 continue;
             // The primary lands exactly: its point's members share its base,
             // since the prepare snapped a point to one position (§2.2).
             const bool primary = snapTo && part.mesh == drag.primaryMesh && part.base[i] == drag.primaryBase;
-            if (primary)
+            if (primary) {
                 positions[part.vertices[i]] =
                     posed ? ::whiteout::transform_point(*snapTo, part.toRest[i]) : *snapTo;
-            else if (!still && !part.influence.empty()) {
+                landed.push_back(part.vertices[i]);
+                for (const MoveDrag::Part::Twin& twin : part.twins)
+                    if (twin.of == i)
+                        landed.push_back(twin.vertex);
+            } else if (!still && !part.influence.empty()) {
                 const auto from = posed ? ::whiteout::transform_point(part.base[i], part.toPosed[i]) : part.base[i];
                 const auto offset = part.pivotOffset.empty() ? Vector3f{0, 0, 0} : part.pivotOffset[i];
                 const auto to = ::whiteout::transform_point(from - offset, delta) + offset;
@@ -1043,6 +1109,8 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
                                                  : nullptr;
         const bool held = layout && geom::PlaceCopies(mesh, *layout);
         PlaceTwins(part, positions);
+        if (p < open->plans.size())
+            SlideCorners(session, open->level, part, open->plans[p], mesh, landed);
         if (reshade) {
             // A move that keeps every shape turns the frames it carries whole
             // and shades its rim; anything else, or a hand-set normal to keep,
@@ -1055,6 +1123,8 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
                 TurnFrames(mesh, part, delta, *scale);
             else
                 Reshade(mesh, part.faces, part.vertices, part.base, part.held);
+            if (drag.kind == DragKind::Clone && p < open->plans.size())
+                geom::PreviewCreases(mesh, open->plans[p], open->creaseAngle);
             if (layout)
                 geom::ShadeCopies(mesh, *layout);
         }
@@ -2053,6 +2123,10 @@ ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
         // The clone's vertices carry their sources' skin, so they leave for
         // the pose and come back as those did.
         PosePart(part, document, scope.pose);
+        if (kind == DragKind::Clone && level != MeshLevel::Polygon) {
+            part.strip = std::make_shared<const wem::Mesh>(document);
+            part.stripPlan = std::make_shared<const geom::ModelPlan>(made);
+        }
         gesture.plans.push_back(std::move(made));
         drag.parts.push_back(std::move(part));
     }
@@ -2090,31 +2164,8 @@ ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
     // own numbering, which the mesh keeps until Apply canonicalises it and
     // selects from the finished plan; Cancel puts `selectionBefore` back. For
     // faces these are the same ids, moved; for edges, the strip's far edges.
-    ElementSelections& picks = session.ElementPicksToChange();
-    for (usize i = 0; i < gesture.captured.size() && i < gesture.plans.size(); ++i) {
-        ElementSelection& selection = picks.Of(gesture.captured[i].mesh);
-        selection.Clear();
-        std::vector<u32> clones = level == MeshLevel::Polygon ? gesture.plans[i].selection.faces
-                                                              : gesture.plans[i].selection.edges;
-        if (i < drag.parts.size() && !drag.parts[i].twins.empty()) {
-            // The copies' clones are drawn, not picked.
-            std::set<u32> copies;
-            for (const MoveDrag::Part::Twin& twin : drag.parts[i].twins)
-                copies.insert(twin.vertex);
-            const geom::Topology& topology = std::as_const(model.meshes[gesture.captured[i].mesh]).topology();
-            std::erase_if(clones, [&](u32 id) {
-                if (level != MeshLevel::Polygon) {
-                    const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(id), 0);
-                    return copies.contains(topology.from(h).value()) || copies.contains(topology.to(h).value());
-                }
-                for (const geom::VertexId v : topology.fv(geom::FaceId(id)))
-                    if (copies.contains(v.value()))
-                        return true;
-                return false;
-            });
-        }
-        selection.At(level).SetAll(clones);
-    }
+    for (usize i = 0; i < drag.parts.size() && i < gesture.plans.size(); ++i)
+        PickClone(session, level, model.meshes[drag.parts[i].mesh], gesture.plans[i], drag.parts[i]);
     session.BeginLive(std::move(gesture), /*reshaped=*/true);
     return {};
 }
@@ -2258,6 +2309,8 @@ f32 SetLiveAmount(EditSession& session, f32 amount) {
         // Every amount is placed from the plan's own bases, so setting one is
         // the same whatever came before it.
         geom::ApplyAmount(model.meshes[mesh], open->plans[i], clamped);
+        if (!open->finished)
+            geom::PreviewCreases(model.meshes[mesh], open->plans[i], FinishAngle(session, *open));
         session.NoteLiveWrite(mesh);
     }
     open->amount = clamped;

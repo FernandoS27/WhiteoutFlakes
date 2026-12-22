@@ -324,7 +324,7 @@ void MeshWorkspace::BuildMeshLevelExtras() {
          Hotkey::ToQuads},
         {"##mesh.to_polygons", ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", "edit.mesh.tool.to_polygons.tip",
          false, Hotkey::ToPolygons},
-        {"##mesh.retriangulate", ui::Icon::Triangulate, "edit.mesh.tool.retriangulate",
+        {"##mesh.retriangulate", ui::Icon::Retriangulate, "edit.mesh.tool.retriangulate",
          "edit.mesh.tool.retriangulate.tip", false, Hotkey::Retriangulate},
         {"##mesh.retopologize", ui::Icon::Retopology, "edit.mesh.tool.retopologize",
          "edit.mesh.tool.retopologize.tip", false, Hotkey::Retopologize},

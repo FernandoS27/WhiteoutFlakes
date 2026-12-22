@@ -167,7 +167,16 @@ public:
 
     // ---- The Selection group's commands and keys (§4.3) ----
     void Run(edit::ElementCommand command);
+    /// Shortest Path, and with @p partialLoop Partial Loop. Two elements already
+    /// selected are joined at once; otherwise it is in hand until put down: a
+    /// click sets where the path starts, and each one after it where it goes on
+    /// to (3ds Max's Point-to-Point Selection). Pressed again, it is put down.
     void Path(bool partialLoop);
+    bool PathArmed(bool partialLoop) const {
+        return clickMode_ == ClickMode::Path && pathLoop_ == partialLoop;
+    }
+    /// What the next click does, a catalog key; null with no path in hand.
+    const char* PathStepKey() const;
     void ShapeChain(edit::ChainTool tool);
     void ApplyShape(edit::ShapeAction action);
     int SelectIssues(edit::MeshLevel level, std::vector<u32> edit::MeshIssues::* field);
@@ -563,7 +572,17 @@ public:
 private:
     bool swift_ = false;
     bool swiftDragging_ = false;
-    enum class ClickMode : u8 { None, TargetWeld, Turn, EditTriangulation, InsertVertex, LoopCut, Cut, CreatePolygon };
+    enum class ClickMode : u8 {
+        None,
+        TargetWeld,
+        Turn,
+        EditTriangulation,
+        InsertVertex,
+        LoopCut,
+        Cut,
+        CreatePolygon,
+        Path,
+    };
     /// The Mesh level has no views of its own: the Topology section's
     /// commands prepare them here, over the meshes the level would offer.
     edit::ElementScope MeshLevelScope(edit::EditSession& session);
@@ -790,6 +809,10 @@ private:
     /// The dragged meshes' geosets handed to the renderer (§6.1); false while
     /// one refuses (the rebuilt actor has not uploaded yet).
     bool LiveWrite(edit::EditSession& session);
+    /// Whether @p mesh's drawn maps were made from it as it is numbered now. A
+    /// frame that reshapes it, under a drag, holds the ones made before it
+    /// until the redraw it asked for: their corners and edges are other ones.
+    bool MapsStand(const edit::EditSession& session, u32 mesh) const;
     /// How much of the world one pixel covers at the selection's own depth, so
     /// a drag moves the amount a pixel at a time.
     f32 WorldPerPixel(edit::EditSession& session);
@@ -802,6 +825,8 @@ private:
     /// would close, and Enter, a right click or its first corner closing it.
     void RunPolygonMode(ImDrawList* dl, edit::EditSession& session, bool blocked);
     void ClosePolygon(edit::EditSession& session);
+    /// Shortest Path's clicks, and the path to the pointer before each.
+    void RunPathMode(edit::EditSession& session, bool blocked);
     edit::ElementScope Scope(edit::EditSession& session);
     /// What a plane is placed over: at an element level Symmetry's is whole
     /// meshes too, picked or not, so none may be left out for its view.
@@ -973,6 +998,13 @@ private:
     u32 polygonMesh_ = ::whiteout::models::wem::kInvalidIndex;
     u32 polygonGeneration_ = ~0u;
     const char* polygonRefusal_ = nullptr;
+    /// Shortest Path in hand: whether it keeps to a loop, what is under the
+    /// pointer, the elements a click there selects, and whether nothing joins it
+    /// to the start (`clickMesh_`, `clickElement_`).
+    bool pathLoop_ = false;
+    edit::ElementPick pathHover_;
+    std::vector<u32> pathAhead_;
+    bool pathRefused_ = false;
     /// Loop Cut's ring, repainted as Hovered while the pointer is on an edge.
     std::vector<u32> ringed_;
     /// The tool's own controls, at the tool (UX §3). It follows the open

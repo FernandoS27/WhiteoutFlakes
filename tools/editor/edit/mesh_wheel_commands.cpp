@@ -101,7 +101,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         // Whole meshes: the Topology verbs, what makes a mesh, and Merge.
         r.Command(ui::Icon::ToQuads, "edit.mesh.tool.to_quads", C::ToQuads);
         r.Command(ui::Icon::ToPolygons, "edit.mesh.tool.to_polygons", C::ToPolygons);
-        r.Command(ui::Icon::Triangulate, "edit.mesh.tool.retriangulate", C::Retriangulate);
+        r.Command(ui::Icon::Retriangulate, "edit.mesh.tool.retriangulate", C::Retriangulate);
         r.Opens(ui::Icon::Primitive, "edit.wheel.create", MeshSubmenu::Create);
         r.Opens(ui::Icon::MeshLevel, "ribbon.group.level", MeshSubmenu::Level);
         r.Opens(ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", MeshSubmenu::Symmetry);
@@ -147,7 +147,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
         r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.insert_vertex", C::InsertVertex);
-        r.Command(ui::Icon::InsertVertex, "edit.mesh.tool.divide", C::Divide);
+        r.Command(ui::Icon::Divide, "edit.mesh.tool.divide", C::Divide);
         r.Command(ui::Icon::Turn, "edit.mesh.tool.turn", C::Turn);
         r.Command(ui::Icon::Hard, "edit.mesh.tool.hard", C::Sharpen, 1);
         r.Command(ui::Icon::Soft, "edit.mesh.tool.soft", C::Sharpen, 0);
@@ -188,7 +188,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         r.Opens(ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", MeshSubmenu::Symmetry);
         r.Command(ui::Icon::ToQuads, "edit.mesh.tool.to_quads", C::ToQuads);
-        r.Command(ui::Icon::Turn, "edit.mesh.tool.edit_triangulation", C::EditTriangulation);
+        r.Command(ui::Icon::EditTriangulation, "edit.mesh.tool.edit_triangulation", C::EditTriangulation);
         break;
     }
     return std::move(r.out);

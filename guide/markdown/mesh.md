@@ -59,7 +59,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 ## Setting it up
 
 - ***Select Through*.** Pick elements behind the surface too. With it off, a click or a box takes only what faces you.
-- ***Symmetry*.** Keep the mesh mirrored while you edit one side of it. Press again to turn it off. Its plane comes up with the mirrored model already on show; *Radial* repeats a wedge round an axis instead. Once it is on, only the side you edit shows its points and lines, the other side follows every move, and points on the plane stay on it. *Turn Off*, in the panel, keeps the model as it then stands. The mode is not saved in the file.
+- ***Symmetry*.** Keep the mesh mirrored while you edit one side of it. Press again to turn it off. Its plane comes up with the mirrored model already on show; *Radial* repeats a wedge round an axis instead. Once it is on, only the side you edit shows its points and lines, the other side follows every move, and points on the plane stay on it. *Turn Off*, in the panel, keeps the model as it then stands. A `.wem` keeps the mode, so it is on again when you next open it; the other formats hold the whole model without it.
 - ***Preserve UVs*.** Moved vertices slide under the texture instead of dragging it.
 - ***Recompute normals*.** Re-shade the faces around what moved; off keeps the file's normals.
 - ***Snap to Vertex*** and ***Weld on Snap*.** While moving, the primary point snaps onto the point under the pointer. On release, every moved point that landed on another is welded to it.

@@ -87,6 +87,9 @@ void DrawTransport(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
 void Arrow(ImDrawList* dl, ImVec2 a, ImVec2 b, f32 th, f32 head, ImU32 col);
 void DrawModellingGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
 
+// mesh_tools.cpp
+void DrawMeshToolGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
+
 // physics.cpp
 void DrawPhysicsGlyph(ImDrawList* dl, Icon icon, ImVec2 c, f32 s, ImU32 col);
 

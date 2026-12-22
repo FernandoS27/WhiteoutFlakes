@@ -3,6 +3,7 @@
 #include "ui/widgets.h"
 
 #include "imgui_palette.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/ui_metrics.h"
 
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace whiteout::flakes::ui {
@@ -61,6 +63,46 @@ bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& rese
     ImGui::SameLine();
     ImGui::TextUnformatted(spec.label);
     return commit;
+}
+
+bool IconButton(const char* id, Icon icon, const char* label, f32 width, bool active, bool* cut) {
+    static constexpr const char* kEllipsis = "\xE2\x80\xA6";
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    // The box a ribbon's glyph button draws in, its air the room round the ink.
+    const f32 glyph = ImGui::GetFrameHeight();
+    const f32 before = glyph + pad.x * 0.5f; // the label's left edge
+    const f32 wide = ImGui::CalcTextSize(label).x;
+    if (active)
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    ImGui::PushID(id);
+    const bool pressed = ImGui::Button("##icon_button", ImVec2(width > 0.0f ? width : before + wide + pad.x, 0.0f));
+    ImGui::PopID();
+    if (active)
+        ImGui::PopStyleColor();
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    DrawIcon(dl, icon, ImVec2(std::floor(lo.x + glyph * 0.5f), std::floor((lo.y + hi.y) * 0.5f)),
+             std::floor(glyph * 0.95f), ink);
+    const ImVec2 at(lo.x + before, lo.y + pad.y);
+    const f32 room = hi.x - pad.x - at.x;
+    const bool fits = wide <= room + 0.5f;
+    if (cut)
+        *cut = !fits;
+    if (fits) {
+        dl->AddText(at, ink, label);
+        return pressed;
+    }
+    const f32 dots = ImGui::CalcTextSize(kEllipsis).x;
+    const char* end = label + std::strlen(label);
+    const char* stop = label;
+    const f32 kept = ImGui::GetFont()
+                         ->CalcTextSizeA(ImGui::GetFontSize(), std::max(room - dots, 0.0f), 0.0f, label, end, &stop)
+                         .x;
+    dl->AddText(at, ink, label, stop);
+    dl->AddText(ImVec2(at.x + kept, at.y), ink, kEllipsis);
+    return pressed;
 }
 
 void HelpMarker(const char* text) {

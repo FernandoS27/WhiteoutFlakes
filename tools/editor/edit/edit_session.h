@@ -659,6 +659,9 @@ private:
     /// of a mesh whose elements it renumbered, and the rebuild request. Any
     /// other step drops the shared snapshots, which it may have written.
     void FollowGeometry(const EditStep& step, bool forward);
+    /// After every step: Live Symmetry's records follow its rows
+    /// (`RecordSymmetry`), and no snapshot of a mesh it wrote is shared.
+    void FollowSymmetryRecords();
     /// After a step's revision moved: the actor it kept is built at it.
     void SettleKept();
     /// What reads @p step outside the editor, the actor and its rigid stage, at

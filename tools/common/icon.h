@@ -266,6 +266,29 @@ enum class Icon {
     PopOut, ///< A frame open at a corner, an arrow leaving through it: shown in a window of its own.
     // The Face group's voice, likewise.
     Voice, ///< A speaker, two waves leaving it.
+    // The mesh tools that borrowed a neighbour's, likewise: the panel sets every
+    // tool's glyph beside its name, so no two tools of a level may share one.
+    ShortestPath,      ///< Two points, and the way between them along the edges.
+    PartialLoop,       ///< A loop, solid between two of its points.
+    SwiftLoop,         ///< A strip of quads, a loop across it under the pointer.
+    DissolveLoop,      ///< A strip of quads, its loop dashed away, and a minus.
+    LoopSegment,       ///< A strip of quads, the segment between two cuts solid.
+    Divide,            ///< An edge parted evenly by two points.
+    Bevel,             ///< A face raised and drawn in, its walls sloping.
+    Array,             ///< A square and the copies it steps off into.
+    Poke,              ///< A face fanned from a point in its middle.
+    GridFill,          ///< A rim filled with quads.
+    Stitch,            ///< Two edges and the thread between them.
+    CollapseFirst,     ///< Two points, the right one drawn onto the left.
+    CollapseLast,      ///< Two points, the left one drawn onto the right.
+    EditTriangulation, ///< A polygon, one diagonal between two marked corners.
+    Retriangulate,     ///< A quad's diagonal, an arrow running round it.
+    Straighten,        ///< A crooked run, and the straight one it becomes.
+    SpaceEvenly,       ///< Points at even steps, the steps measured off.
+    Circularize,       ///< A square run, and the circle it becomes.
+    Flow,              ///< A curve running between two others.
+    Conform,           ///< Points dropped onto a surface's curve.
+    Solidify,          ///< A bent surface with its thickness.
 };
 
 } // namespace whiteout::flakes::ui

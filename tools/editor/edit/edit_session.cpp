@@ -137,6 +137,7 @@ EditSession::EditSession(wem::Document document, wem::ProfileId profile)
         // the skin once, here for the same reason.
         EnsureDisplay(document_.models[m]);
     }
+    OpenSymmetry(*this);
 }
 
 EditSession::EditSession(EditSession&&) noexcept = default;
@@ -278,6 +279,7 @@ bool EditSession::Commit(EditStep edit) {
     FollowMeshes(edit, true);
     FollowProfile(edit, true);
     FollowGeometry(edit, true);
+    FollowSymmetryRecords();
     NoteWhole(edit);
     // The journal holds no prepared copy.
     if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
@@ -440,6 +442,12 @@ void EditSession::NoteLiveReshape(u32 mesh) {
     RequestReshape();
 }
 
+f32 FinishAngle(const EditSession& session, const LiveGesture& gesture) {
+    const bool hard = gesture.tool == LiveTool::Chamfer && gesture.level == MeshLevel::Edge &&
+                      session.ElementToolState().chamferHard;
+    return hard ? 0.0f : gesture.creaseAngle;
+}
+
 bool EditSession::ApplyLive() {
     if (!impl_->live)
         return false;
@@ -466,12 +474,10 @@ bool EditSession::ApplyLive() {
             // A finish can refuse -- a Chamfer at 0 -- and put the mesh back
             // as it began: its output names nothing then.
             if (!gesture.finished) {
-                const bool hard = gesture.tool == LiveTool::Chamfer && gesture.level == MeshLevel::Edge &&
-                                  ElementToolState().chamferHard;
                 const auto& change = gesture.captured[i];
                 if (gesture.mapWalls && change.before)
                     MapWalls(target, gesture.plans[i], (change.prepared ? change.prepared : change.before)->faceCount());
-                geom::FinishTool(target, gesture.plans[i], hard ? 0.f : gesture.creaseAngle);
+                geom::FinishTool(target, gesture.plans[i], FinishAngle(*this, gesture));
                 refused = refused || gesture.plans[i].refused();
             }
             edit.renumbers = edit.renumbers || gesture.plans[i].renumbers;
@@ -688,6 +694,12 @@ void EditSession::StampRevisions(const EditStep& step, u32 revision) {
     State<DrawnRevision>().at = revision;
     if (!PhysicsDrawsNothing(step))
         State<BodiesRevision>().at = revision;
+}
+
+void EditSession::FollowSymmetryRecords() {
+    for (const u32 mesh : RecordSymmetry(*this))
+        if (mesh < shared_.size())
+            shared_[mesh].reset();
 }
 
 void EditSession::FollowGeometry(const EditStep& step, bool forward) {
@@ -1455,6 +1467,7 @@ bool EditSession::UndoOne() {
     FollowMeshes(*entry, false);
     FollowProfile(*entry, false);
     FollowGeometry(*entry, false);
+    FollowSymmetryRecords();
     NoteWhole(*entry);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     steppedReshapes_ = ReshapesMeshes(*entry);
@@ -1495,6 +1508,7 @@ bool EditSession::RedoOne() {
     FollowMeshes(*entry, true);
     FollowProfile(*entry, true);
     FollowGeometry(*entry, true);
+    FollowSymmetryRecords();
     NoteWhole(*entry);
     steppedSkinMeshes_ = SkinMeshesOf(*entry);
     steppedReshapes_ = ReshapesMeshes(*entry);

@@ -5,6 +5,7 @@
 
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/geometry/prepare.h>
 #include <whiteout/models/wem/geometry/topology.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 
@@ -47,6 +48,11 @@ bool SameForm(const geom::SymmetryForm& a, const geom::SymmetryForm& b) {
 /// Where @p mesh's copies lie by @p setting, its form read again where the
 /// whole mesh was moved.
 std::optional<geom::SymmetryLayout> LayoutBy(const SymmetrySetting& setting, const wem::Mesh& mesh) {
+    // One read from a file has no connectivity until a tool asks for it.
+    if (!mesh.hasConnectivity()) {
+        wem::Mesh built = mesh;
+        return built.ensureConnectivity().ok() ? LayoutBy(setting, built) : std::nullopt;
+    }
     std::optional<geom::SymmetryLayout> layout = geom::FindCopies(mesh, setting.form);
     if (layout && !geom::StandsMirrored(mesh, *layout) && !geom::RefitForm(mesh, *layout))
         layout.reset();
@@ -272,6 +278,37 @@ void FollowSymmetry(EditSession& session, const MeshGeometryEdit& edit, bool for
         rows[change.mesh] = {};
         rows[change.mesh].setting = forward ? change.after : change.before;
     }
+}
+
+void OpenSymmetry(EditSession& session) {
+    const std::vector<wem::Model>& models = std::as_const(session).Document().models;
+    if (session.ModelIndex() >= models.size())
+        return;
+    const std::vector<wem::Mesh>& meshes = models[session.ModelIndex()].meshes;
+    std::vector<LiveSymmetry::Row>& rows = session.State<LiveSymmetry>().meshes;
+    rows.assign(meshes.size(), {});
+    for (u32 m = 0; m < meshes.size(); ++m)
+        if (const std::optional<SymmetrySetting>& record = meshes[m].symmetry;
+            record && geom::IsModelled(meshes[m]) && LayoutBy(*record, meshes[m]))
+            rows[m].setting = std::make_shared<const SymmetrySetting>(*record);
+    RecordSymmetry(session);
+}
+
+std::vector<u32> RecordSymmetry(EditSession& session) {
+    std::vector<wem::Model>& models = session.Document().models;
+    std::vector<u32> changed;
+    if (session.ModelIndex() >= models.size())
+        return changed;
+    std::vector<wem::Mesh>& meshes = models[session.ModelIndex()].meshes;
+    for (u32 m = 0; m < meshes.size(); ++m) {
+        const LiveSymmetry::Row* row = RowOf(session, m);
+        std::optional<SymmetrySetting>& record = meshes[m].symmetry;
+        if (row ? record && SameSymmetry(*record, *row->setting) : !record)
+            continue;
+        record = row ? std::optional(*row->setting) : std::nullopt;
+        changed.push_back(m);
+    }
+    return changed;
 }
 
 } // namespace whiteout::flakes::edit

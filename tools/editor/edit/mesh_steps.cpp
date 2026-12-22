@@ -543,50 +543,98 @@ u32 StepNumber(const MeshDraft& draft) {
     return Done(draft) ? 0u : draft.step + 1u;
 }
 
-std::span<const ToolId> ToolsOffered(MeshLevel level) {
-    // The ribbon's own order, group by group, so the panel and the ribbon name
-    // the level's tools in the same sequence.
-    static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons,   ToolId::Retriangulate,
-                                       ToolId::Triangulate, ToolId::Slice,        ToolId::Symmetrize,
-                                       ToolId::Symmetry,
-                                       ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror,
-                                       ToolId::Boolean};
-    static constexpr ToolId kVertex[] = {ToolId::Weld,    ToolId::TargetWeld,    ToolId::Connect,
-                                         ToolId::Cut,     ToolId::Collapse,      ToolId::Remove,
-                                         ToolId::Delete,  ToolId::CreatePolygon, ToolId::Chamfer,
-                                         ToolId::MakePlanar, ToolId::Symmetry};
-    static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
-                                       ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
-                                       ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
-                                       ToolId::Delete,   ToolId::Hard,     ToolId::Soft,
-                                       ToolId::ExtrudeBorder, ToolId::MakePlanar, ToolId::Stitch,
-                                       ToolId::Symmetry};
-    static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::GridFill,
-                                         ToolId::Bridge,        ToolId::Stitch,     ToolId::CreatePolygon,
-                                         ToolId::TargetWeld,    ToolId::Weld,       ToolId::Delete,
-                                         ToolId::Symmetry};
-    static constexpr ToolId kPolygon[] = {
-        ToolId::Extrude,    ToolId::Inset,     ToolId::Bevel,      ToolId::Poke,       ToolId::Hinge,
-        ToolId::Slice,
-        ToolId::Bridge,     ToolId::Detach,    ToolId::Duplicate,  ToolId::Array,      ToolId::Symmetrize,
-        ToolId::Symmetry,   ToolId::MakePlanar,
-        ToolId::ControlGizmo, ToolId::Primitive, ToolId::CreatePolygon, ToolId::Cut, ToolId::LoopSegment,
-        ToolId::ToQuads, ToolId::ToPolygons,
-        ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
-        ToolId::Collapse,   ToolId::Delete,    ToolId::Flip};
+namespace {
+
+// Each level's sections and what is in them, both most used first: what makes
+// new surface before what cuts it, what cuts it before what tidies it. Vertex
+// opens on merging, which is what that level is for.
+constexpr ToolId kMeshParts[] = {ToolId::Primitive, ToolId::Boolean};
+constexpr ToolId kMeshShape[] = {ToolId::Symmetry, ToolId::Symmetrize, ToolId::Mirror, ToolId::ControlGizmo};
+constexpr ToolId kMeshCut[] = {ToolId::Slice};
+constexpr ToolId kMeshTopology[] = {ToolId::ToQuads, ToolId::ToPolygons, ToolId::Retriangulate, ToolId::Triangulate};
+constexpr ToolSection kMeshSections[] = {{ToolGroup::Parts, kMeshParts},
+                                         {ToolGroup::Shape, kMeshShape},
+                                         {ToolGroup::Cut, kMeshCut},
+                                         {ToolGroup::Topology, kMeshTopology}};
+
+constexpr ToolId kVertexMerge[] = {ToolId::Weld, ToolId::TargetWeld, ToolId::Collapse, ToolId::Remove,
+                                   ToolId::Delete};
+constexpr ToolId kVertexCut[] = {ToolId::Connect, ToolId::Cut};
+constexpr ToolId kVertexBuild[] = {ToolId::Chamfer, ToolId::CreatePolygon};
+constexpr ToolId kVertexShape[] = {ToolId::MakePlanar, ToolId::Symmetry};
+constexpr ToolSection kVertexSections[] = {{ToolGroup::Merge, kVertexMerge},
+                                           {ToolGroup::Cut, kVertexCut},
+                                           {ToolGroup::Build, kVertexBuild},
+                                           {ToolGroup::Shape, kVertexShape}};
+
+constexpr ToolId kEdgeBuild[] = {ToolId::Chamfer, ToolId::ExtrudeBorder};
+constexpr ToolId kEdgeCut[] = {ToolId::LoopCut, ToolId::Connect, ToolId::Cut, ToolId::InsertVertex, ToolId::Divide};
+constexpr ToolId kEdgeMerge[] = {ToolId::Collapse, ToolId::Remove, ToolId::Delete, ToolId::Stitch};
+constexpr ToolId kEdgeShading[] = {ToolId::Hard, ToolId::Soft};
+constexpr ToolId kEdgeShape[] = {ToolId::MakePlanar, ToolId::Symmetry};
+constexpr ToolId kEdgeTopology[] = {ToolId::Turn};
+constexpr ToolSection kEdgeSections[] = {{ToolGroup::Build, kEdgeBuild},     {ToolGroup::Cut, kEdgeCut},
+                                         {ToolGroup::Merge, kEdgeMerge},     {ToolGroup::Shading, kEdgeShading},
+                                         {ToolGroup::Shape, kEdgeShape},     {ToolGroup::Topology, kEdgeTopology}};
+
+constexpr ToolId kBorderBuild[] = {ToolId::ExtrudeBorder, ToolId::Cap, ToolId::Bridge, ToolId::GridFill,
+                                   ToolId::CreatePolygon};
+constexpr ToolId kBorderMerge[] = {ToolId::Weld, ToolId::TargetWeld, ToolId::Stitch, ToolId::Delete};
+constexpr ToolId kBorderShape[] = {ToolId::Symmetry};
+constexpr ToolSection kBorderSections[] = {{ToolGroup::Build, kBorderBuild},
+                                           {ToolGroup::Merge, kBorderMerge},
+                                           {ToolGroup::Shape, kBorderShape}};
+
+constexpr ToolId kPolygonBuild[] = {ToolId::Extrude, ToolId::Inset, ToolId::Bevel,        ToolId::Bridge,
+                                    ToolId::Poke,    ToolId::Hinge, ToolId::CreatePolygon};
+constexpr ToolId kPolygonCut[] = {ToolId::Cut, ToolId::LoopSegment, ToolId::Slice};
+constexpr ToolId kPolygonMerge[] = {ToolId::Delete, ToolId::Collapse};
+constexpr ToolId kPolygonParts[] = {ToolId::Duplicate, ToolId::Detach, ToolId::Array, ToolId::Primitive};
+constexpr ToolId kPolygonShape[] = {ToolId::Symmetry, ToolId::Symmetrize, ToolId::MakePlanar, ToolId::ControlGizmo};
+constexpr ToolId kPolygonTopology[] = {ToolId::ToQuads,     ToolId::ToPolygons,        ToolId::Retriangulate,
+                                       ToolId::Triangulate, ToolId::EditTriangulation, ToolId::Flip};
+constexpr ToolSection kPolygonSections[] = {{ToolGroup::Build, kPolygonBuild}, {ToolGroup::Cut, kPolygonCut},
+                                            {ToolGroup::Merge, kPolygonMerge}, {ToolGroup::Parts, kPolygonParts},
+                                            {ToolGroup::Shape, kPolygonShape}, {ToolGroup::Topology, kPolygonTopology}};
+
+} // namespace
+
+std::span<const ToolSection> ToolSections(MeshLevel level) {
     switch (level) {
     case MeshLevel::Mesh:
-        return kMesh;
+        return kMeshSections;
     case MeshLevel::Vertex:
-        return kVertex;
+        return kVertexSections;
     case MeshLevel::Edge:
-        return kEdge;
+        return kEdgeSections;
     case MeshLevel::Border:
-        return kBorder;
+        return kBorderSections;
     case MeshLevel::Polygon:
-        return kPolygon;
+        return kPolygonSections;
     }
     return {};
+}
+
+const char* ToolGroupKey(ToolGroup group) {
+    switch (group) {
+    case ToolGroup::Build:
+        return "edit.mesh.group.build";
+    case ToolGroup::Cut:
+        return "edit.mesh.group.cut";
+    case ToolGroup::Merge:
+        return "edit.mesh.group.merge";
+    case ToolGroup::Parts:
+        return "ribbon.group.parts";
+    case ToolGroup::Shape:
+        return "edit.mesh.group.shape";
+    case ToolGroup::Shading:
+        return "edit.mesh.group.shading";
+    case ToolGroup::Topology:
+        return "edit.mesh.section.topology";
+    case ToolGroup::Count:
+        break;
+    }
+    return "";
 }
 
 bool WantsWheel(const MeshDraft& draft) {

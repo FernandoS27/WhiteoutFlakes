@@ -792,6 +792,8 @@ void ElementOverlay::Build() {
     Interact(*session, blocked || (taken && !select_.Pressing()));
     if (pickingAim_)
         hovered_ = aimHover_;
+    if (clickMode_ == ClickMode::Path)
+        hovered_ = pathHover_;
     FilterHidden(*session);
     wantsMouse_ = wantsMouse_ || taken;
     // EVERY live write, not only a move's: an amount is a live write too, and
@@ -1618,8 +1620,12 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     }
 
     // The selection, only when it or the maps moved, and until every geoset
-    // has taken it.
-    if (flags_.Needs(session.SelectionSerial(), mapsSerial_, level)) {
+    // has taken it. One in a numbering the maps are not of yet waits for them,
+    // or it would mark other elements for a frame.
+    bool stands = true;
+    for (u32 m = 0; m < views.drawn.size(); ++m)
+        stands = stands && (views.drawn[m].empty() || MapsStand(session, m));
+    if (stands && flags_.Needs(session.SelectionSerial(), mapsSerial_, level)) {
         service.ClearMeshElementFlags(handle, core::kMeshElementSelected);
         bool landed = true;
         for (u32 m = 0; m < views.drawn.size(); ++m) {
@@ -1685,7 +1691,9 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     if (hovered_.Hit() && hovered_.mesh < views.drawn.size()) {
         const edit::PreparedMesh* view = views.Of(hovered_.mesh);
         std::vector<u32> elements;
-        if (hoverLevel == edit::MeshLevel::Polygon)
+        if (clickMode_ == ClickMode::Path)
+            elements = pathAhead_; // the whole way there
+        else if (hoverLevel == edit::MeshLevel::Polygon)
             elements = {hovered_.element};
         else if (view)
             elements = edit::ElementsOfPick(hoverLevel, hovered_.element,
@@ -1804,19 +1812,55 @@ void ElementOverlay::ShapeChain(edit::ChainTool tool) {
 
 void ElementOverlay::Path(bool partialLoop) {
     auto* session = ctx_.app.Edit().Session();
-    if (!session || session->HasLive())
+    if (!session || session->Level() == edit::MeshLevel::Mesh || session->Level() == edit::MeshLevel::Border)
         return;
+    if (SettleForSelection(*session, [this, partialLoop] { Path(partialLoop); }))
+        return;
+    if (PathArmed(partialLoop)) {
+        PutDownTool();
+        return;
+    }
     const auto level = session->Level();
+    const auto& model = session->Document().models[session->ModelIndex()];
     const auto selected = edit::SelectedMeshes(Scope(*session), level);
-    refusal_ = "edit.mesh.path.invalid";
-    if (selected.size() != 1)
-        return;
-    const u32 m = selected.front();
-    const auto* view = Views(*session).Of(m);
-    if (view && edit::SelectPath(session->ElementPicksToChange().Of(m), level,
-                                 view->View(session->Document().models[session->ModelIndex()], m),
-                                 view->points, partialLoop))
-        refusal_ = nullptr;
+    const u32 m = selected.size() == 1 ? selected.front() : wem::kInvalidIndex;
+    const auto* view = m != wem::kInvalidIndex ? Views(*session).Of(m) : nullptr;
+    // Two elements already selected are the two ends.
+    if (view) {
+        edit::ElementSelection joined = *session->ElementPicks().Find(m);
+        const std::vector<u32> ends = joined.At(level).Items();
+        if (edit::SelectPath(joined, level, view->View(model, m), view->points, partialLoop) &&
+            joined.At(level).Items() != ends) {
+            session->ElementPicksToChange().Of(m) = std::move(joined);
+            refusal_ = nullptr;
+            return;
+        }
+    }
+    if (clickMode_ == ClickMode::Path)
+        clickMode_ = ClickMode::None; // the other of the two is in hand
+    ArmClickMode(ClickMode::Path);
+    pathLoop_ = partialLoop;
+    pathHover_ = {};
+    pathAhead_.clear();
+    pathRefused_ = false;
+    // One already selected is where it starts.
+    if (view) {
+        const std::vector<u32>& items = session->ElementPicks().Find(m)->At(level).Items();
+        const auto elementOf = [&](u32 e) {
+            return level == edit::MeshLevel::Vertex ? view->points.pointOfVertex(e) : e;
+        };
+        const u32 first = elementOf(items.front());
+        if (std::all_of(items.begin(), items.end(), [&](u32 e) { return elementOf(e) == first; })) {
+            clickMesh_ = m;
+            clickElement_ = first;
+        }
+    }
+}
+
+const char* ElementOverlay::PathStepKey() const {
+    if (clickMode_ != ClickMode::Path)
+        return nullptr;
+    return clickElement_ == ~0u ? "edit.mesh.step.path.from" : "edit.mesh.step.path.to";
 }
 
 void ElementOverlay::CollapsePair(bool last) {
@@ -2491,6 +2535,11 @@ void ElementOverlay::TypeIn(const Matrix44f& delta) {
     Show(edit::EndMove(Scope(*session), drag, false));
 }
 
+bool ElementOverlay::MapsStand(const edit::EditSession& session, u32 mesh) const {
+    const std::vector<u32>& mapped = ctx_.app.Documents().ActiveState().drawn->ElementsTopology();
+    return mesh < mapped.size() && mapped[mesh] == session.TopologyNumbering(mesh);
+}
+
 bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     const model::Actor* actor = app.Playback().FocusActor();
@@ -2503,7 +2552,7 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     const auto write = [&](u32 mesh) {
         // Only through a map of the actor on screen: until a first edit's
         // rebuild lands, there is none, and nothing is written (§6.1).
-        if (mesh >= views.drawn.size() || views.drawn[mesh].empty()) {
+        if (mesh >= views.drawn.size() || views.drawn[mesh].empty() || !MapsStand(session, mesh)) {
             landed = false;
             return;
         }
@@ -2530,7 +2579,78 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     return landed;
 }
 
+void ElementOverlay::RunPathMode(edit::EditSession& session, bool blocked) {
+    const edit::MeshLevel level = session.Level();
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const auto elementsOf = [&](u32 mesh, u32 element) {
+        const edit::PreparedMesh* view = mesh != wem::kInvalidIndex ? Views(session).Of(mesh) : nullptr;
+        return view ? edit::ElementsOfPick(level, element, view->View(model, mesh), view->points)
+                    : std::vector<u32>{};
+    };
+    // The start is a selected element: deselected, or taken away by an Undo, it
+    // is none any more.
+    if (clickElement_ != ~0u) {
+        const edit::ElementSelection* picks = session.ElementPicks().Find(clickMesh_);
+        const std::vector<u32> start = elementsOf(clickMesh_, clickElement_);
+        if (!picks || start.empty() || !std::all_of(start.begin(), start.end(), [&](u32 e) {
+                return picks->At(level).Contains(e);
+            }))
+            clickElement_ = ~0u;
+    }
+    const bool started = clickElement_ != ~0u;
+    // A right click lets go of the start, and with none ends the tool.
+    const bool right = RightClicked(blocked);
+    if (right || (!blocked && hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
+        if (!right || !started)
+            clickMode_ = ClickMode::None;
+        clickElement_ = ~0u;
+        pathHover_ = {};
+        pathRefused_ = false;
+        return;
+    }
+    const edit::PickView at = PickViewAt(ImGui::GetIO().MousePos);
+    pathHover_ = blocked                            ? edit::ElementPick{}
+                 : level == edit::MeshLevel::Vertex ? edit::PickVertex(Targets(session), at)
+                 : level == edit::MeshLevel::Edge   ? edit::PickEdge(Targets(session), at, false)
+                                                    : edit::PickPolygon(Targets(session), at);
+    const std::array<u32, 5> key{session.Generation(), pathHover_.mesh, pathHover_.element, clickMesh_,
+                                 clickElement_};
+    if (key != previewKey_) {
+        previewKey_ = key;
+        pathAhead_ = elementsOf(pathHover_.mesh, pathHover_.element);
+        pathRefused_ = false;
+        const bool same = pathHover_.mesh == clickMesh_ && pathHover_.element == clickElement_;
+        if (started && pathHover_.Hit() && !same) {
+            const edit::PreparedMesh* view = Views(session).Of(clickMesh_);
+            edit::ElementSelection ends;
+            ends.At(level).AddAll(elementsOf(clickMesh_, clickElement_));
+            ends.At(level).AddAll(pathAhead_);
+            pathRefused_ = pathHover_.mesh != clickMesh_ ||
+                           !edit::SelectPath(ends, level, view->View(model, clickMesh_), view->points, pathLoop_);
+            if (!pathRefused_)
+                pathAhead_ = ends.At(level).Items();
+        }
+    }
+    if (blocked || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !pathHover_.Hit() || pathRefused_)
+        return;
+    // The first click selects as any click does; the ones after it go on.
+    if (!started) {
+        SelectPick(session, pathHover_, level, ImGui::GetIO().KeyShift);
+    } else {
+        edit::ElementSelections& picks = session.ElementPicksToChange();
+        edit::CombineElements(picks.Of(pathHover_.mesh), level, edit::SelectCombine::Add, pathAhead_);
+        picks.primaryMesh = pathHover_.mesh;
+        picks.primaryElement = elementsOf(pathHover_.mesh, pathHover_.element).front();
+    }
+    clickMesh_ = pathHover_.mesh;
+    clickElement_ = pathHover_.element;
+}
+
 void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bool blocked) {
+    if (clickMode_ == ClickMode::Path) {
+        RunPathMode(session, blocked);
+        return;
+    }
     if (clickMode_ == ClickMode::CreatePolygon) {
         RunPolygonMode(dl, session, blocked);
         return;
@@ -3659,6 +3779,8 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
         case ClickMode::CreatePolygon:
             running = edit::ToolId::CreatePolygon;
             break;
+        // A selection tool, with its own steps (`PathStepKey`).
+        case ClickMode::Path:
         case ClickMode::None:
             break;
         }
@@ -3696,6 +3818,12 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     if (SwiftArmed()) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_ ? refusal_ : "edit.mesh.swift"),
                             refusal_ ? ui::kPointerRefused : ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
+    if (const char* step = PathStepKey()) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(pathRefused_ ? "edit.mesh.path.invalid" : step),
+                            pathRefused_ ? ui::kPointerRefused : ui::PointerWaiting(),
+                            i18n::tr(clickElement_ == ~0u ? "edit.mesh.right.exit" : "edit.mesh.right.repick"));
         return;
     }
     // The lattice has no steps: its points are picked and moved until Apply.

@@ -24,6 +24,7 @@
 #include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/refine.h>
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -196,6 +197,14 @@ struct MoveDrag {
         std::optional<wem::geom::SymmetryForm> form;
         std::vector<u32> seams;
         std::vector<Twin> twins;
+        /// A Border or Edge clone's strip and its plan as they were made, and
+        /// the `StripSlides::shape` the mesh now has of it: at a concave corner
+        /// the drag slides the strip along the faces it meets
+        /// (EDIT_MODE_MODELLING_DESIGN.md §3.8). Null for any other drag.
+        std::shared_ptr<const wem::Mesh> strip;
+        std::shared_ptr<const wem::geom::ModelPlan> stripPlan;
+        std::vector<u32> shape;
+        bool slid = false;
     };
     std::vector<Part> parts;
     /// Snap's primary point (§5.3): a vertex of it, and where it was.
@@ -227,7 +236,10 @@ ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag
                       u32 primaryVertex);
 /// One frame: every point at its `began` position through @p delta (document
 /// space, row vectors); with @p snapTo, the primary point written as it, bit
-/// for bit. The faces around re-shaded when @p reshade. Live writes.
+/// for bit. The faces around re-shaded when @p reshade, a clone's walls with the
+/// hard edges its release will leave. A Border or Edge clone slides along the
+/// faces it meets at its concave corners, which may give the mesh other faces
+/// (`NoteLiveReshape`), never other vertices. Live writes.
 void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const std::optional<Vector3f>& snapTo,
             bool reshade);
 /// `ended`: with @p weld, every moved point that landed on an unmoved one is

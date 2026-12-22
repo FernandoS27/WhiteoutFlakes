@@ -414,9 +414,32 @@ void MapWalls(wem::Mesh& mesh, const wem::geom::ModelPlan& plan, u32 oldFaces) {
     const auto side = static_cast<u32>(std::ceil(std::sqrt(t.faceCount() - oldFaces)));
     const float tile = 1.f / side;
     for (u32 f = oldFaces; f < t.faceCount(); ++f) {
-        if (t.valence(FaceId(f)) != 4)
+        const auto corners = t.valence(FaceId(f));
+        if (corners < 3)
             continue;
         auto h = t.halfedge(FaceId(f));
+        if (corners != 4) {
+            // A strip that slid round a concave corner: the wall laid flat on
+            // its base edge, at one scale both ways.
+            const auto from = pos[t.from(h).value()];
+            const auto across = (pos[t.to(h).value()] - from).normalized();
+            const auto up = ::whiteout::cross(AreaVector(mesh, FaceId(f)), across).normalized();
+            Vector2f low{0, 0}, high{0, 0};
+            for (auto c : t.fh(FaceId(f))) {
+                const auto at = pos[t.from(c).value()] - from;
+                const Vector2f flat{at.dot(across), at.dot(up)};
+                uv[c.index()] = flat;
+                low = {std::min(low.x, flat.x), std::min(low.y, flat.y)};
+                high = {std::max(high.x, flat.x), std::max(high.y, flat.y)};
+            }
+            const float to = tile / std::max({high.x - low.x, high.y - low.y, 1e-12f});
+            const float x = ((f - oldFaces) % side) * tile, y = ((f - oldFaces) / side) * tile;
+            for (auto c : t.fh(FaceId(f))) {
+                auto& at = uv[c.index()];
+                at = {x + (at.x - low.x) * to, y + (at.y - low.y) * to};
+            }
+            continue;
+        }
         auto length = [&](auto e) {
             return (pos[t.from(e).value()] - pos[t.to(e).value()]).length();
         };

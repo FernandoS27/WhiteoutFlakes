@@ -3362,6 +3362,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/select_glyphs.cpp
     tools/editor/ui/services/element_overlay.cpp
     tools/editor/ui/workspaces/mesh/mesh_panel.cpp
+    tools/editor/ui/workspaces/mesh/mesh_tools.cpp
     tools/editor/ui/workspaces/mesh/mesh_workspace.cpp
     tools/editor/ui/workspaces/mesh/mesh_ribbon.cpp
     tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp
@@ -3512,6 +3513,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/common/icons/draw_icon.cpp
     tools/common/icons/general.cpp
     tools/common/icons/mesh.cpp
+    tools/common/icons/mesh_tools.cpp
     tools/common/icons/navigation.cpp
     tools/common/icons/physics.cpp
     tools/common/icons/profiles.cpp

@@ -37,6 +37,8 @@ constexpr std::array<Verb, static_cast<usize>(SelectVerb::Count)> kVerbs = {{
     {"through",
      {Icon::Through, "edit.mesh.select.through", "edit.mesh.select.through", "edit.mesh.select.through.tip",
       Hotkey::Count}},
+    {"path", {Icon::ShortestPath, "edit.mesh.path", "edit.mesh.path", "edit.mesh.path.tip", Hotkey::Count}},
+    {"partial", {Icon::PartialLoop, "edit.mesh.partial", "edit.mesh.partial", "edit.mesh.partial.tip", Hotkey::Count}},
 }};
 
 const Verb& Of(SelectVerb verb) {

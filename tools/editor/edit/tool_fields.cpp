@@ -2,6 +2,7 @@
 
 #include "edit/geometry_edits.h"
 #include "edit/symmetry_tool.h"
+#include "icon.h"
 
 namespace whiteout::flakes::edit {
 
@@ -589,6 +590,100 @@ const char* ToolNameKey(ToolId tool) {
         break;
     }
     return "edit.mesh.section.tool";
+}
+
+ui::Icon ToolIcon(ToolId tool) {
+    switch (tool) {
+    case ToolId::Extrude:
+    case ToolId::ExtrudeBorder:
+        return ui::Icon::Extrude;
+    case ToolId::Inset:
+        return ui::Icon::Inset;
+    case ToolId::Hinge:
+        return ui::Icon::Hinge;
+    case ToolId::Chamfer:
+        return ui::Icon::Chamfer;
+    case ToolId::Connect:
+        return ui::Icon::Connect;
+    case ToolId::LoopCut:
+        return ui::Icon::LoopCut;
+    case ToolId::ToQuads:
+        return ui::Icon::ToQuads;
+    case ToolId::Weld:
+        return ui::Icon::Weld;
+    case ToolId::Remove:
+        return ui::Icon::Remove;
+    case ToolId::Divide:
+        return ui::Icon::Divide;
+    case ToolId::Slice:
+        return ui::Icon::Slice;
+    case ToolId::Symmetrize:
+        return ui::Icon::Symmetrize;
+    case ToolId::Symmetry:
+        return ui::Icon::Symmetry;
+    case ToolId::MakePlanar:
+        return ui::Icon::MakePlanar;
+    case ToolId::ToPolygons:
+        return ui::Icon::ToPolygons;
+    case ToolId::Detach:
+        return ui::Icon::Detach;
+    case ToolId::Primitive:
+        return ui::Icon::Primitive;
+    case ToolId::ControlGizmo:
+        return ui::Icon::Lattice;
+    case ToolId::Mirror:
+        return ui::Icon::Mirror;
+    case ToolId::Boolean:
+        return ui::Icon::BooleanSubtract;
+    case ToolId::Bridge:
+        return ui::Icon::Bridge;
+    case ToolId::Bevel:
+        return ui::Icon::Bevel;
+    case ToolId::Array:
+        return ui::Icon::Array;
+    case ToolId::GridFill:
+        return ui::Icon::GridFill;
+    case ToolId::Stitch:
+        return ui::Icon::Stitch;
+    case ToolId::Poke:
+        return ui::Icon::Poke;
+    case ToolId::Cut:
+        return ui::Icon::Cut;
+    case ToolId::TargetWeld:
+        return ui::Icon::TargetWeld;
+    case ToolId::Turn:
+        return ui::Icon::Turn;
+    case ToolId::EditTriangulation:
+        return ui::Icon::EditTriangulation;
+    case ToolId::InsertVertex:
+        return ui::Icon::InsertVertex;
+    case ToolId::Cap:
+        return ui::Icon::Cap;
+    case ToolId::Flip:
+        return ui::Icon::Flip;
+    case ToolId::Delete:
+        return ui::Icon::Delete;
+    case ToolId::Collapse:
+        return ui::Icon::Collapse;
+    case ToolId::Duplicate:
+        return ui::Icon::Copy;
+    case ToolId::CreatePolygon:
+        return ui::Icon::CreatePolygon;
+    case ToolId::Retriangulate:
+        return ui::Icon::Retriangulate;
+    case ToolId::Triangulate:
+        return ui::Icon::Triangulate;
+    case ToolId::Hard:
+        return ui::Icon::Hard;
+    case ToolId::Soft:
+        return ui::Icon::Soft;
+    case ToolId::LoopSegment:
+        return ui::Icon::LoopSegment;
+    case ToolId::None:
+    case ToolId::Count:
+        break;
+    }
+    return ui::Icon::None;
 }
 
 const char* ToolTipKey(ToolId tool, MeshLevel level) {

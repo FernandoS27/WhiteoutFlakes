@@ -22,6 +22,10 @@
 #include <span>
 #include <vector>
 
+namespace whiteout::flakes::ui {
+enum class Icon;
+}
+
 namespace whiteout::flakes::edit {
 
 /// `geometry_edits.h`'s, named here so this header needs neither it nor the
@@ -251,6 +255,9 @@ std::span<const ToolId> ToolsAt(MeshLevel level);
 
 /// The catalog key of @p tool's name, which is the caddy's title.
 const char* ToolNameKey(ToolId tool);
+/// @p tool's glyph: the panel's, beside its name. No two tools of one level
+/// share one.
+ui::Icon ToolIcon(ToolId tool);
 /// The catalog key of the sentence saying what @p tool does at @p level, or
 /// null for one whose name says it all.
 const char* ToolTipKey(ToolId tool, MeshLevel level);
