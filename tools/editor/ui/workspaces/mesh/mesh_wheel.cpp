@@ -269,6 +269,9 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
     case C::Merge:
         panel_.RequestMerge();
         break;
+    case C::Shape:
+        elements_.StartToolById(static_cast<edit::ToolId>(arg));
+        break;
     case C::SoftSelection:
         elements_.SwitchSoft();
         break;

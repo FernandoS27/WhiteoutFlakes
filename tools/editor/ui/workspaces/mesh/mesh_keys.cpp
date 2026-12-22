@@ -32,12 +32,21 @@ bool MeshWorkspace::HeldKeys(const DocumentState& state, const ImGuiIO& io) {
         return true;
     }
     edit::EditSession* session = ctx_.app.Edit().Session();
-    return session && SoftKeys(*session);
+    return session && DragKeys(*session);
 }
 
-bool MeshWorkspace::SoftKeys(edit::EditSession& session) {
+bool MeshWorkspace::DragKeys(edit::EditSession& session) {
     if (Pressed(Hotkey::MeshSoftSelection)) {
         elementOverlay_.SwitchSoft();
+        return true;
+    }
+    // A move may start snapping, or stop, or snap to something else, half-way.
+    if (Pressed(Hotkey::MeshSnap)) {
+        elementOverlay_.SwitchSnap();
+        return true;
+    }
+    if (Pressed(Hotkey::MeshSnapNext)) {
+        elementOverlay_.NextSnapTarget();
         return true;
     }
     if (!session.State<edit::SoftSelection>().on)
@@ -136,8 +145,16 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
         }
         if (Pressed(Hotkey::Cancel) && elementOverlay_.Escape())
             return true;
-        if (SoftKeys(*session))
+        if (DragKeys(*session))
             return true;
+        if (Pressed(Hotkey::MeshPivotNext)) {
+            elementOverlay_.NextPivot();
+            return true;
+        }
+        if (Pressed(Hotkey::MeshPivotPlace)) {
+            elementOverlay_.PlacePivot();
+            return true;
+        }
     }
     // The tools' own keys, at every level including Mesh (To Quads there).
     // After the gizmo and the preview keys above, which are the ones a hand

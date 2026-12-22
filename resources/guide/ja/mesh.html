@@ -377,20 +377,29 @@
       <tr><td><span class="ui">レベル</span></td><td><span class="ui">頂点</span>、<span class="ui">エッジ</span>、<span class="ui">境界</span>、<span class="ui">ポリゴン</span>の順です。今いるレベルのキー、または 5 で、<span class="ui">メッシュ</span>に戻ります。</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>ギズモで <kbd>Shift</kbd></td><td><span class="ui">ポリゴン</span>、<span class="ui">境界</span>、<span class="ui">エッジ</span>の各レベルでは、ドラッグの開始時に <kbd>Shift</kbd> を押していると、選択ではなく新しいジオメトリに対して動作します。<span class="ui">移動</span>は押し出し、<span class="ui">スケール</span>はインセット、<span class="ui">回転</span>はヒンジになります。ボタンを離した時点で完了し、確定のためのボックスは出ません。</td><td></td></tr>
       <tr><td><span class="ui">押し出し</span></td><td>選択したポリゴンを周りの壁ごと持ち上げます。壁の UV の付け方は「側面の UV」で選びます</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
-      <tr><td><span class="ui">インセット</span></td><td>選択の内側にポリゴンのリングを作ります。テクスチャはそのままです</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">インセット</span></td><td>選択の内側にポリゴンのリングを作ります。テクスチャはそのままです。 選択した辺に沿って、片側または両側にポリゴンの縁を作ります。表面とテクスチャはそのままです</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">面取り</span></td><td>選択した各エッジを帯に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">ループカット</span></td><td>エッジを指すとリングが表示され、クリックで横切るループを切ります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">カット</span></td><td>表面をクリックして新しいエッジを切り込みます</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">接続</span></td><td>選択した頂点をポリゴンを横切って結ぶか、選択したエッジの間にエッジを追加します</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">溶接</span></td><td>しきい値より近い選択点をまとめて結合します</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">ターゲット溶接</span></td><td>頂点をクリックし、次に溶接先の頂点をクリックします</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">ブリッジ</span></td><td>2 つの境界ループをポリゴンの帯で結びます</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">ブリッジ</span></td><td>2 つの境界ループをポリゴンの帯で結びます。 2 本の境界辺、または 2 本の辺のチェーンをポリゴンで結びます</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">除去</span></td><td>溶解: 表面は閉じたままです</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">削除</span></td><td>選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して<span class="ui">除去</span>は、取り除いた部分の上で表面を閉じます。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">切り離し</span></td><td>選択したポリゴンをメッシュから取り出します</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">リラックス</span></td><td>選択をならします。でこぼこが落ち着き、点の間隔がそろいます</td><td class="keys"><kbd>Shift</kbd>+<kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">曲率を合わせる</span></td><td>両側の表面になめらかに続くように選択を曲げます</td><td class="keys"><kbd>Shift</kbd>+<kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">表面に沿わせる</span></td><td>選択を別のメッシュの表面に沿わせます</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">直線化</span></td><td>選択した点の列を、両端を結ぶ直線上に並べます</td><td class="keys"><kbd>Shift</kbd>+<kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">等間隔に配置</span></td><td>選択した列やループの点を、その線に沿って等間隔に並べます</td><td class="keys"><kbd>Shift</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">円形化</span></td><td>選択したループ、または選択したポリゴンの輪郭を円にします</td><td class="keys"><kbd>Shift</kbd>+<kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">厚み付け</span></td><td>開いた面に厚みを付けます。二枚目の層と、開いた境界に沿った壁ができます</td><td class="keys"><kbd>Shift</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">ソフト選択</span></td><td>選択の近くにある部分が一緒に移動、回転、拡縮します。離れるほど弱くなります</td><td class="keys"><kbd>O</kbd></td></tr>
+      <tr><td><span class="ui">スナップ</span></td><td>動かした選択が、ポインターの下にあるものに乗ります</td><td class="keys"><kbd>,</kbd></td></tr>
+      <tr><td><span class="ui">ピボット</span></td><td>選択が回転、拡縮するときの中心です</td><td class="keys"><kbd>.</kbd></td></tr>
       <tr><td><span class="ui">対称化</span></td><td>メッシュの片側をもう片側の鏡像に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります。 選択範囲をコントロールポイントの格子で囲みます。点を動かすと選択した頂点が曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">作成</span></td><td>形状を選び、ビューでクリックして配置し、底面の大きさを決めて立ち上げます。新しいメッシュになります。</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
       <tr><td><span class="ui">四角形化</span></td><td>三角形の組を四角形にまとめます。ファイルの三角形は保たれます</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">リトポロジー</span></td><td>メッシュを形状に沿ったきれいな四角形で作り直し、UV・スキン・ハードエッジを引き継ぎます。バックグラウンドで実行します。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
@@ -407,7 +416,8 @@
   <li><strong><span class="ui">対称</span>。</strong>メッシュの片側を編集する間、もう片側を鏡像に保ちます。もう一度押すとオフになります。平面が現れると、鏡像にしたモデルがすでに表示されています。<span class="ui">放射状</span>は代わりに、くさび形を軸のまわりに繰り返します。オンの間は編集する側だけに点と線が表示され、反対側はすべての移動に追従し、平面上の点は平面上に留まります。パネルの<span class="ui">オフにする</span>で、モデルはその時点の形のまま残ります。<code>.wem</code> にはこのモードも保存され、次に開いたときもオンになっています。ほかの形式に入るのは、モードを除いたモデル全体です。</li>
   <li><strong><span class="ui">UV を保持</span>。</strong>移動した頂点はテクスチャを引きずらず、その下を滑ります。</li>
   <li><strong><span class="ui">法線を再計算</span>。</strong>動かした部分の周りの面をシェーディングし直します。オフでファイルの法線を保ちます。</li>
-  <li><strong><span class="ui">頂点にスナップ</span></strong>と<strong><span class="ui">スナップで溶接</span>。</strong>移動中、主点がポインターの下の点にスナップします。離したとき、別の点に重なった移動点はその点に溶接されます。</li>
+  <li><strong><span class="ui">スナップ</span></strong>と<strong><span class="ui">スナップで溶接</span>。</strong>動かした選択が、ポインターの下にあるものに乗ります。離したとき、別の点に重なった移動点はその点に溶接されます。</li>
+  <li><strong><span class="ui">ピボット</span>。</strong> 選択が回転、拡縮するときの中心です。 選択のうち、つながった部分ごとに自分の中心で回転、拡縮します。</li>
   <li><strong><span class="ui">座標系</span>。</strong>メッシュでは、4 つの意味は次のとおりです：ワールド: モデルの軸 · ローカル: 選択範囲自身の軸(平均法線と最長エッジ) · 親: 選択範囲がバインドされたボーン · ビュー: 画面の軸。</li>
   <li><strong>何を描くか。</strong>パネルにあるメッシュの目のアイコンは、メッシュをビューから隠すだけです。<a href="navigation.html#menu-modes">ビューバー</a>の 3 つ目のプレートにある<span class="ui">ジオセット</span>には、同じチェックがジオセットごとに並び、<span class="ui">すべて表示</span>と<span class="ui">すべて非表示</span>もあります。その下の<span class="ui">非表示のメッシュ</span>は、モデル自身が静止時に非表示にしている各メッシュのゴーストを描きます。</li>
   <li><strong><span class="ui">詳細レベルを生成</span></strong>。<span class="ui">メッシュ</span>レベルの <span class="ui">LOD</span> グループにあります。.mdx のエクスポートは LOD 0 から作った LOD 1-3 を、すべての LOD 0 のジオセットの後に書き出します。オフのときは LOD 0 だけを書き出し、ゲームはどの設定でもそれを描画します。オンのときは、ビューバーの 2 つ目のプレートにある <span class="ui">LOD</span> で、それらのレベルの 1 つを選んで見ることができます。パネルの<span class="ui">プレビューするレベル</span>も、同じ選択です：選択したレベルをエクスポートが書き出すとおりに表示します。その間、要素レベルは使えません。</li>

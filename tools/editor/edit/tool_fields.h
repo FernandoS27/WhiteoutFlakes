@@ -77,6 +77,14 @@ enum class ToolId : u8 {
     /// A vertex on each polygon where it is clicked, fanned to its corners and
     /// raised into a spike (Blender's Poke Faces, 3ds Max's Insert Vertex).
     Poke,
+    /// The shaping tools (shape_tools.h).
+    Relax,
+    SetFlow,
+    Conform,
+    Straighten,
+    SpaceEvenly,
+    Circularize,
+    Solidify,
     // ---- No fields of their own: steps and a name, and never a caddy. ----
     Cut,
     TargetWeld,
@@ -124,6 +132,10 @@ enum class ToolParam : u8 {
     InsetKeepBorders,
     InsetClamp,
     InsetCorners,
+    // The Edge and Border levels' Inset.
+    InsetSide,
+    InsetRows,
+    InsetEdgeDepth,
     WeldThreshold,
     CleanVertices,
     ConnectSegments,
@@ -211,6 +223,22 @@ enum class ToolParam : u8 {
     EdgeEnd,
     EdgeWallUv,
     EdgeProjectAxis,
+    // The shaping tools' (`ShapeTools`).
+    RelaxKind,
+    RelaxPasses,
+    RelaxHold,
+    FlowPasses,
+    FlowHold,
+    ConformPick, ///< Starts picking the mesh laid on.
+    ConformWay,
+    ConformOffset,
+    StraightenEven,
+    CircleStrength,
+    CircleRotation,
+    CircleFlatten,
+    CircleEven,
+    SolidifySide,
+    SolidifyEven,
     Count,
 };
 

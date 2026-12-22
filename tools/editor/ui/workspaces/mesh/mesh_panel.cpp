@@ -923,11 +923,9 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                                       : paths      ? "edit.mesh.hint.select.path"
                                                    : "edit.mesh.hint.select"))
                         .c_str());
-    // What a move of the selection takes with it, beside what is selected.
-    BuildSoftSection(session);
-    // The Tool section (§5.5): the running tool, its parameters and its
-    // Apply and Cancel, and a refused command's sentence until the next one
-    // (§5.6).
+    // The sections stand by how much of the work goes through them (§5.5): the
+    // tools, then what a move of the selection takes with it, lands on and
+    // turns about, then how the result is shaded, then what it adds up to.
     // The Tool section (§5.5, UX §3): the tool that is running, its fields and
     // its Apply and Cancel, and a refused command's sentence until the next one
     // (§5.6). The rows themselves are `BuildToolFields`, which the caddy also
@@ -964,12 +962,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             amount.low = low;
             amount.high = high;
             const ToolFieldEdit changed = BuildToolFields(edit::FieldsOf(running, level, tools), tools, amount);
-            if (changed.param == edit::ToolParam::Amount)
-                elements_.SetAmount(changed.amount);
-            else if (changed.param == edit::ToolParam::LatticeReset)
-                elements_.FieldPressed(changed.param);
-            else if (changed.replans && changed.released)
-                elements_.ReplanLive();
+            elements_.FieldEdited(changed);
             if (running == edit::ToolId::LoopSegment || running == edit::ToolId::LoopCut ||
                 running == edit::ToolId::Connect) {
                 bool adjust = false;
@@ -1003,11 +996,13 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             // slice's mode or the primitive's size can be set before the click
             // that uses them. Not its amount -- that belongs to a gesture, and
             // there is none yet; a 0.000 Height beside "Click a face" reads
-            // like a number you were meant to have set.
+            // like a number you were meant to have set. Nor Conform's "Pick another
+            // mesh": the step before it is that pick.
             std::vector<edit::ToolField> fields = edit::FieldsOf(armedTool, level, tools);
-            std::erase_if(fields,
-                          [](const edit::ToolField& f) { return f.kind == edit::FieldKind::Amount; });
-            BuildToolFields(fields, tools, AmountRange{});
+            std::erase_if(fields, [](const edit::ToolField& f) {
+                return f.kind == edit::FieldKind::Amount || f.param == edit::ToolParam::ConformPick;
+            });
+            elements_.FieldEdited(BuildToolFields(fields, tools, AmountRange{}));
         } else {
             // Nothing running: the level's tools as BUTTONS. This section used
             // to be a wall of parameters for tools you could not start from it
@@ -1037,6 +1032,9 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     // and Triangulate are buttons in the Tool section above, and their
     // parameters belong to whichever of them is running (UX §3). The Mesh level
     // keeps its own, because it has no Tool section to start them from.
+    BuildSoftSection(session);
+    BuildSnapSection(session);
+    BuildPivotSection(session);
     // The Shading section (§5.5): whether what moves is re-shaded, and the
     // angle a tool's new edges harden at (§3.12).
     if (ImGui::CollapsingHeader(T("edit.mesh.section.shading"), ImGuiTreeNodeFlags_DefaultOpen)) {

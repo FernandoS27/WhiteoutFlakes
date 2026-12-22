@@ -152,6 +152,9 @@ enum class HandleShape : u8 {
 struct HandleOptions {
     GizmoOwner owner = GizmoOwner::Elements;
     HandleShape shape = HandleShape::Arrow;
+    /// Arrow: a press anywhere along it takes it, not on its head alone. For an
+    /// arrow that may point down the screen, against the free drag behind it.
+    bool wholeArrow = false;
     Vector3f origin{0, 0, 0};
     /// Arrow: the way it goes. Ring: the plane's normal. Slide: unused.
     Vector3f direction{0, 0, 1};

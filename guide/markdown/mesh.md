@@ -36,20 +36,29 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 | *Level* | *Vertex*, *Edge*, *Border* and *Polygon*, in that order. The key of the level you are on, or 5, goes back to *Mesh*. | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> |
 | <kbd>Shift</kbd> on the gizmo | At *Polygon*, *Border* and *Edge* level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: *Move* extrudes, *Scale* insets and *Rotate* hinges. It is done when the button is let go, with no box to confirm. |  |
 | *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
-| *Inset* | A ring of polygons inside the selection; the texture stays where it was | <kbd>I</kbd> |
+| *Inset* | A ring of polygons inside the selection; the texture stays where it was. Lay a rim of polygons along the selected edges, on one side of them or both; the surface and its texture stay where they are | <kbd>I</kbd> |
 | *Chamfer* | Replace each selected edge with a strip | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
 | *Loop Cut* | Point at an edge to see its ring, click to cut a loop across it | <kbd>Ctrl</kbd>+<kbd>R</kbd> |
 | *Cut* | Click across the surface to cut new edges | <kbd>K</kbd> |
 | *Connect* | Join the selected vertices across their polygons, or add edges between the selected edges | <kbd>J</kbd> |
 | *Weld* | Merge selected points closer than the threshold, all at once | <kbd>M</kbd> |
 | *Target Weld* | Click a vertex, then the vertex to weld it onto | <kbd>Shift</kbd>+<kbd>M</kbd> |
-| *Bridge* | Join two border loops with a band of polygons | <kbd>Shift</kbd>+<kbd>B</kbd> |
+| *Bridge* | Join two border loops with a band of polygons. Join two border edges, or two runs of them, with polygons | <kbd>Shift</kbd>+<kbd>B</kbd> |
 | *Remove* | Dissolve: the surface stays closed | <kbd>X</kbd>, <kbd>Backspace</kbd> |
 | *Delete* | Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where *Remove* closes the surface over what it takes out. | <kbd>Del</kbd> |
 | *Detach* | Move the selected polygons out of their mesh | <kbd>P</kbd> |
+| *Relax* | Even out the selection: bumps settle and the points spread themselves out | <kbd>Shift</kbd>+<kbd>U</kbd> |
+| *Set Flow* | Curve the selection to run on with the surface on either side of it | <kbd>Shift</kbd>+<kbd>W</kbd> |
+| *Conform* | Lay the selection on the surface of another mesh | <kbd>Shift</kbd>+<kbd>P</kbd> |
+| *Straighten* | Put every selected run of points on the straight line between its ends | <kbd>Shift</kbd>+<kbd>I</kbd> |
+| *Space Evenly* | Space the points of every selected run or loop evenly along it | <kbd>Shift</kbd>+<kbd>V</kbd> |
+| *Circularize* | Turn every selected loop, or the outline of the selected polygons, into a circle | <kbd>Shift</kbd>+<kbd>C</kbd> |
+| *Solidify* | Give an open sheet a thickness: a second layer, and walls round its open borders | <kbd>Shift</kbd>+<kbd>G</kbd> |
 | *Soft Selection* | What is near the selection moves, turns and scales with it, less the further away it is | <kbd>O</kbd> |
+| *Snapping* | A selection you move lands on what is under the pointer | <kbd>,</kbd> |
+| *Pivot* | The point the selection turns and scales about | <kbd>.</kbd> |
 | *Symmetrize* | Replace one side of the mesh with a mirror of the other | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
-| *Control Gizmo* | Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| *Control Gizmo* | Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it. Put a lattice of control points round the selection: moving its points bends the selected vertices | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 | *Create* | Pick a shape, then click in the view to place it, size its base and raise it. It becomes a new mesh. | <kbd>Shift</kbd>+<kbd>A</kbd> |
 | *To Quads* | Join pairs of triangles into quads, keeping the triangles the file had | <kbd>Q</kbd> |
 | *Retopologize* | Rebuild the meshes as clean quads that follow their shape, carrying UVs, skin and hard edges across. Runs in the background. | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> |
@@ -64,7 +73,8 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 - ***Symmetry*.** Keep the mesh mirrored while you edit one side of it. Press again to turn it off. Its plane comes up with the mirrored model already on show; *Radial* repeats a wedge round an axis instead. Once it is on, only the side you edit shows its points and lines, the other side follows every move, and points on the plane stay on it. *Turn Off*, in the panel, keeps the model as it then stands. A `.wem` keeps the mode, so it is on again when you next open it; the other formats hold the whole model without it.
 - ***Preserve UVs*.** Moved vertices slide under the texture instead of dragging it.
 - ***Recompute normals*.** Re-shade the faces around what moved; off keeps the file's normals.
-- ***Snap to Vertex*** and ***Weld on Snap*.** While moving, the primary point snaps onto the point under the pointer. On release, every moved point that landed on another is welded to it.
+- ***Snapping*** and ***Weld on Snap*.** A selection you move lands on what is under the pointer. On release, every moved point that landed on another is welded to it.
+- ***Pivot*.** The point the selection turns and scales about. Every connected part of the selection turns and scales about its own centre.
 - ***Space*.** For a mesh the four mean: World: the model's axes · Local: the selection's own, its mean normal and longest edge · Parent: the bone the selection is bound to · View: the screen's.
 - **What is drawn.** A mesh's eye in the panel hides it from the view only. *Geosets*, on the third plate of the [view bar](navigation.md#menu-modes), has the same ticks geoset by geoset, with *Show All* and *Hide All*. *Hidden Meshes*, under it, draws a ghost of each mesh the model itself hides at rest.
 - ***Generate levels of detail***, in the *LODs* group at *Mesh* level. The .mdx export writes LOD 1-3, made from LOD 0, after every LOD 0 geoset. Off, it writes LOD 0 alone, which the game draws at every setting. With it on, *LOD* on the view bar's second plate picks one of those levels to look at, and *Preview level* in the panel is the same pick: Show the chosen level as the export will write it; the element levels are off meanwhile.

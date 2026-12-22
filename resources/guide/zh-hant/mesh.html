@@ -377,20 +377,29 @@
       <tr><td><span class="ui">層級</span></td><td>依序是<span class="ui">頂點</span>、<span class="ui">邊</span>、<span class="ui">邊界</span>與<span class="ui">多邊形</span>。按目前所在層級的按鍵，或按 5，就回到<span class="ui">網格</span>。</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>在操控器上按住 <kbd>Shift</kbd></td><td>在<span class="ui">多邊形</span>、<span class="ui">邊界</span>和<span class="ui">邊</span>層級，開始拖曳時按住 <kbd>Shift</kbd>，作用的對象就是新的幾何，而不是選取範圍：<span class="ui">移動</span>會擠出，<span class="ui">縮放</span>會內插，<span class="ui">旋轉</span>會做鉸鏈翻轉。放開按鍵就完成了，沒有需要確認的小框。</td><td></td></tr>
       <tr><td><span class="ui">擠出</span></td><td>抬起選取的多邊形並在四周產生側壁。側壁 UV 決定側壁如何鋪設 UV</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
-      <tr><td><span class="ui">內插</span></td><td>在所選內容內部產生一圈多邊形；紋理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">內插</span></td><td>在所選內容內部產生一圈多邊形；紋理保持原位。 沿選取的邊鋪設一圈多邊形邊框，可在一側或兩側；表面和紋理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">倒角</span></td><td>將每條選取的邊替換為一條帶</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">環切</span></td><td>指向一條邊以檢視其環帶，按一下以橫切出一個環</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">切割</span></td><td>在表面上按一下以切出新邊</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">連接</span></td><td>跨多邊形連接選取的頂點，或在選取的邊之間加入邊</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">焊接</span></td><td>一次合併距離小於閾值的選取點</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">目標焊接</span></td><td>按一下一個頂點，再按一下要焊接到的頂點</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">橋接</span></td><td>用一圈多邊形連接兩個邊界環</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">橋接</span></td><td>用一圈多邊形連接兩個邊界環。 用多邊形連接兩條邊界邊，或兩串相連的邊界邊</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">移除</span></td><td>溶解：表面保持封閉</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">刪除</span></td><td>刪除選取的多邊形，或選取的頂點或邊所在的所有多邊形，並留下一個洞；<span class="ui">移除</span>則會在它拿掉的地方把表面補合起來。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">分離</span></td><td>將選取的多邊形移出其網格</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">鬆弛</span></td><td>使選取變得均勻：凸起變平，點分布更均勻</td><td class="keys"><kbd>Shift</kbd>+<kbd>U</kbd></td></tr>
+      <tr><td><span class="ui">調整佈線曲率</span></td><td>讓選取彎曲，與兩側的表面順滑相接</td><td class="keys"><kbd>Shift</kbd>+<kbd>W</kbd></td></tr>
+      <tr><td><span class="ui">貼合</span></td><td>把選取貼到另一個網格的表面上</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">拉直</span></td><td>把每一串選取的點放到兩端之間的直線上</td><td class="keys"><kbd>Shift</kbd>+<kbd>I</kbd></td></tr>
+      <tr><td><span class="ui">均勻分布</span></td><td>讓每一串或每一環選取的點沿自身均勻分布</td><td class="keys"><kbd>Shift</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">圓形化</span></td><td>把每個選取的環，或選取多邊形的輪廓，變成圓形</td><td class="keys"><kbd>Shift</kbd>+<kbd>C</kbd></td></tr>
+      <tr><td><span class="ui">實體化</span></td><td>給開放的薄片加上厚度：增加第二層，並沿開放邊界加上側壁</td><td class="keys"><kbd>Shift</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">軟選取</span></td><td>選取附近的部分會隨它一起移動、旋轉和縮放，離得越遠影響越小</td><td class="keys"><kbd>O</kbd></td></tr>
+      <tr><td><span class="ui">吸附</span></td><td>移動的選取會落到指標下的位置上</td><td class="keys"><kbd>,</kbd></td></tr>
+      <tr><td><span class="ui">軸心</span></td><td>選取繞其旋轉和縮放的點</td><td class="keys"><kbd>.</kbd></td></tr>
       <tr><td><span class="ui">對稱化</span></td><td>用另一側的鏡像取代網格的一側</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">控制操控器</span></td><td>用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">控制操控器</span></td><td>用控制點晶格包圍所選網格:移動其控制點即可彎曲其中的網格。 用控制點晶格包圍所選內容：移動其控制點即可彎曲選取的頂點</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
       <tr><td><span class="ui">建立</span></td><td>選擇一種形狀，然後在檢視中點擊以放置、拉出底面並升起。它會成為一個新網格。</td><td class="keys"><kbd>Shift</kbd>+<kbd>A</kbd></td></tr>
       <tr><td><span class="ui">轉為四邊形</span></td><td>將成對的三角形合併為四邊形，保留檔案原有的三角形</td><td class="keys"><kbd>Q</kbd></td></tr>
       <tr><td><span class="ui">重新拓撲</span></td><td>將網格重建為貼合其形狀的整潔四邊形，並保留 UV、蒙皮和硬邊。在背景執行。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td></tr>
@@ -407,7 +416,8 @@
   <li><strong><span class="ui">對稱</span>。</strong>編輯網格的一側時保持兩側鏡像。再按一次關閉。平面出現時，檢視中已顯示鏡像後的模型；<span class="ui">徑向</span>則改為繞一條軸重複一個楔形。開啟後，只有你編輯的一側顯示點和線，另一側跟隨每次移動，平面上的點始終留在平面上。面板中的<span class="ui">關閉</span>會讓模型保持當時的樣子。<code>.wem</code> 檔案會儲存此模式，下次開啟時它仍處於開啟狀態；其他格式只包含完整的模型，不含此模式。</li>
   <li><strong><span class="ui">保留 UV</span>。</strong>移動的頂點在紋理下滑動，而不是拖動紋理。</li>
   <li><strong><span class="ui">重新計算法線</span>。</strong>重新著色移動部分周圍的面；關閉則保留檔案的法線。</li>
-  <li><strong><span class="ui">貼齊頂點</span></strong>與<strong><span class="ui">貼齊時焊接</span>。</strong>移動時，主要點貼齊指標下的點。放開時，每個落在另一點上的移動點都會與之焊接。</li>
+  <li><strong><span class="ui">吸附</span></strong>與<strong><span class="ui">貼齊時焊接</span>。</strong>移動的選取會落到指標下的位置上。放開時，每個落在另一點上的移動點都會與之焊接。</li>
+  <li><strong><span class="ui">軸心</span>。</strong> 選取繞其旋轉和縮放的點。 選取中每個相連的部分都繞自己的中心旋轉和縮放。</li>
   <li><strong><span class="ui">座標系</span>。</strong>對網格來說，四個選項的意思是：世界:模型的軸 · 本地:選取範圍自身的軸(平均法線與最長邊) · 父階層:選取範圍所綁定的骨骼 · 檢視:螢幕的軸。</li>
   <li><strong>繪製什麼。</strong>面板裡網格的眼睛只是把它從檢視中隱藏。<a href="navigation.html#menu-modes">檢視列</a>第三塊標牌上的<span class="ui">幾何體</span>，有逐個幾何體對應的同一批勾選項，另有<span class="ui">全部顯示</span>和<span class="ui">全部隱藏</span>。它下方的<span class="ui">隱藏的網格</span>，會把模型自己在靜止時隱藏的每個網格畫成幽靈。</li>
   <li><strong><span class="ui">產生細節層次</span></strong>，位於<span class="ui">網格</span>層級的 <span class="ui">LOD</span> 群組。.mdx 匯出會在所有 LOD 0 幾何體之後寫入由 LOD 0 產生的 LOD 1-3。關閉時只寫入 LOD 0，遊戲在任何設定下都會繪製它。開啟後，檢視列第二塊標牌上的<span class="ui">細節層次</span>可以挑其中一個層次來看，面板裡的<span class="ui">預覽等級</span>是同一個選擇：按匯出時寫入的樣子顯示所選等級；期間元素等級無法使用。</li>

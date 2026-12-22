@@ -13,6 +13,7 @@
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "ui/form_kit.h"
+#include "ui/services/mesh_wire.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/wheel_popup.h"
@@ -33,10 +34,8 @@ using form_kit::T;
 
 /// What cuts, drawn as wire so the result it made stays visible through it.
 constexpr ImU32 kOperand = IM_COL32(120, 190, 255, 190);
-constexpr ImU32 kOperandHover = IM_COL32(190, 225, 255, 230);
 /// Where it cuts.
 constexpr ImU32 kCut = IM_COL32(255, 210, 90, 235);
-constexpr std::size_t kMostEdges = 4000;
 
 geom::BooleanOp OpOf(u32 value) {
     return value == 0 ? geom::BooleanOp::Union
@@ -369,29 +368,7 @@ void BooleanTool::Draw(edit::EditSession& session, const Matrix44f& toRender) {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const f32 dpi = ImGuiDpiScale();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    std::size_t drawn = 0;
-    const auto wire = [&](const wem::Mesh& mesh, const Matrix44f& move, ImU32 colour) {
-        const geom::FaceSet& faces = mesh.faceSet();
-        const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        u32 base = 0;
-        for (u32 f = 0; f < faces.faceCount() && drawn < kMostEdges; ++f) {
-            const u32 n = faces.faceValence[f];
-            for (u32 k = 0; k < n; ++k) {
-                const u32 a = faces.cornerVertex[base + k];
-                const u32 b = faces.cornerVertex[base + (k + 1) % n];
-                if (a >= positions.size() || b >= positions.size() || a > b)
-                    continue;
-                ImVec2 p;
-                ImVec2 q;
-                if (tools::WorldToScreen(camera_, ::whiteout::transform_point(::whiteout::transform_point(positions[a], move), toRender), &p) &&
-                    tools::WorldToScreen(camera_, ::whiteout::transform_point(::whiteout::transform_point(positions[b], move), toRender), &q)) {
-                    dl->AddLine(p, q, colour, 1.0f * dpi);
-                    ++drawn;
-                }
-            }
-            base += n;
-        }
-    };
+    usize drawn = 0;
     // What cuts, where it now stands.
     for (const u32 o : setup_.operands) {
         const wem::Mesh* mesh = nullptr;
@@ -403,14 +380,14 @@ void BooleanTool::Draw(edit::EditSession& session, const Matrix44f& toRender) {
             mesh = &model.meshes[o];
         }
         if (mesh)
-            wire(*mesh, setup_.move, kOperand);
+            DrawMeshWire(dl, camera_, *mesh, setup_.move * toRender, kOperand, drawn);
     }
     if (hovered_ != ~0u && hovered_ < model.meshes.size())
-        wire(model.meshes[hovered_], Matrix44f::identity(), kOperandHover);
+        DrawMeshWire(dl, camera_, model.meshes[hovered_], toRender, kWireHover, drawn);
     // Where it cuts.
     if (state_ && state_->shown && state_->shown->ok()) {
         const std::vector<Vector3f>& lines = state_->shown->cutLines;
-        for (std::size_t i = 0; i + 1 < lines.size() && drawn < kMostEdges * 2; i += 2) {
+        for (std::size_t i = 0; i + 1 < lines.size() && drawn < kMostWireEdges * 2; i += 2) {
             ImVec2 p;
             ImVec2 q;
             if (tools::WorldToScreen(camera_, ::whiteout::transform_point(lines[i], toRender), &p) &&

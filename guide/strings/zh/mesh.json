@@ -27,7 +27,7 @@
   "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面出现时，视图中已显示镜像后的模型；{{UI:edit.mesh.tool.symmetry.radial}}则改为绕一条轴重复一个楔形。开启后，只有你编辑的一侧显示点和线，另一侧跟随每次移动，平面上的点始终留在平面上。面板中的{{UI:edit.mesh.symmetry.off}}会让模型保持当时的样子。<code>.wem</code> 文件会保存此模式，下次打开时它仍处于开启状态；其他格式只包含完整的模型，不含此模式。",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",
-  "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>和<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.transform.snap_vertex.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",
+  "s.snap": "<strong>{{UI:edit.mesh.section.snap}}</strong>和<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.section.snap.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",
   "s.space": "<strong>{{UI:edit.space}}。</strong>对网格来说，这四种的含义是：{{UIT:edit.space.mesh.tip}}。",
   "s.hidden": "<strong>绘制什么。</strong>面板里网格的眼睛只是在视图中隐藏它。<a href=\"navigation.html#menu-modes\">视图栏</a>第三块标牌上的{{UI:viewport.geosets}}逐个几何体地列出同样的勾选项，另有{{UI:viewport.geosets.show_all}}和{{UI:viewport.geosets.hide_all}}。它下面的{{UI:viewport.show.hidden_meshes}}为模型自身在静止时隐藏的每个网格绘制一个虚影。",
   "s.lods": "<strong>{{UI:edit.mesh.lods.generate}}</strong>，位于{{UI:edit.mesh.level.mesh}}层级的 {{UI:ribbon.group.lods}} 组。{{UIT:edit.mesh.lods.generate.tip}}。打开它之后，视图栏第二块标牌上的{{UI:menu.debug.lod}}可以选其中一个层次来查看，面板里的{{UI:edit.mesh.lods.preview}}也是同一个选择：{{UIT:edit.mesh.lods.preview.tip}}。",

@@ -277,7 +277,18 @@ constexpr const char* kShippedDefaults =
     "mesh_soft_selection=O\n"
     "mesh_soft_falloff=Shift+O\n"
     "mesh_soft_radius_down=LeftBracket\n"
-    "mesh_soft_radius_up=RightBracket\n";
+    "mesh_soft_radius_up=RightBracket\n"
+    "mesh_relax=Shift+U\n"
+    "mesh_set_flow=Shift+W\n"
+    "mesh_conform=Shift+P\n"
+    "mesh_solidify=Shift+G\n"
+    "mesh_straighten=Shift+I\n"
+    "mesh_space_evenly=Shift+V\n"
+    "mesh_circularize=Shift+C\n"
+    "mesh_pivot_next=Period\n"
+    "mesh_pivot_place=Shift+Period\n"
+    "mesh_snap=Comma\n"
+    "mesh_snap_next=Shift+Comma\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

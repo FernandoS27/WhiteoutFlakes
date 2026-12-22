@@ -155,6 +155,10 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
         {"box", "mesh_extrude",
          "{" + topEdges + R"(,"amount":2,"type":"by_edge","end":"point","angle_deg":30,"wall_uvs":"automatic"})"},
         {"box", "mesh_inset", "{" + top + R"(,"amount":2})"},
+        {"box", "mesh_inset", "{" + topEdges + R"(,"amount":2})"},
+        {"box", "mesh_inset", "{" + topEdges + R"(,"amount":1,"side":"both","segments":2,"depth":0.5})"},
+        {"plane", "mesh_inset", R"({"level":"borders","where":{"border":true},"amount":1})"},
+        {"box", "mesh_lattice", "{" + topEdges + R"(,"moves":[{"point":[0,0,0],"by":[0,0,2]}]})"},
         {"box", "mesh_poke", "{" + top + R"(,"height":3})"},
         {"box", "mesh_poke",
          "{" + top + R"(,"height":3,"segments":3,"taper":0.5,"twist_deg":45,"bend_deg":30,"offset":[2,0,0]})"},
@@ -171,6 +175,10 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
         {"box", "mesh_triangulate", "{}"},
         {"box", "mesh_relax", R"({"level":"vertices","where":{"position":{"axis":"z","above":9}},"strength":0.2})"},
         {"plane", "mesh_solidify", R"({"where":{"position":{"axis":"z","above":-1}},"thickness":1})"},
+        {"plane", "mesh_solidify",
+         R"({"where":{"position":{"axis":"z","above":-1}},"thickness":1,"side":"both","even":false})"},
+        {"box", "mesh_relax",
+         R"({"level":"vertices","where":{"position":{"axis":"z","above":9}},"kind":"keep_volume","iterations":3})"},
         {"box", "mesh_detach", "{" + top + R"(,"to":"new_mesh"})"},
         {"box", "mesh_duplicate", "{" + top + "}"},
         {"box", "mesh_collapse", R"({"level":"vertices","where":{"position":{"axis":"z","above":9}}})"},
@@ -346,9 +354,19 @@ TEST_CASE("A refusal reads in the editor's English and changes nothing", "[mcp][
     REQUIRE_FALSE(cap.ok);
     CHECK(Bytes(session) == before);
     // A level the op does not run on is named.
-    const commands::CommandResult level = Call(session, "mesh_inset", R"({"mesh":"Box","level":"edges"})");
+    const commands::CommandResult level = Call(session, "mesh_poke", R"({"mesh":"Box","level":"edges"})");
     REQUIRE_FALSE(level.ok);
     CHECK(level.error.find("faces") != std::string::npos);
+    // Inset's choices for polygons mean nothing along edges, nor the other way.
+    const commands::CommandResult outset = Call(
+        session, "mesh_inset",
+        R"({"mesh":"Box","level":"edges","where":{"position":{"axis":"z","above":4}},"amount":1,"outset":true})");
+    REQUIRE_FALSE(outset.ok);
+    CHECK(outset.error.find("outset") != std::string::npos);
+    const commands::CommandResult side = Call(
+        session, "mesh_inset", R"({"mesh":"Box","where":{"normal":{"dir":[0,0,1]}},"amount":1,"side":"both"})");
+    REQUIRE_FALSE(side.ok);
+    CHECK(side.error.find("side") != std::string::npos);
     i18n::Localizer::instance().load(WDX_LANG_DIR);
 }
 

@@ -29,20 +29,29 @@
       <tr><td>{{UI:ribbon.group.level}}</td><td>{{T:c.level}}</td><td class="keys">{{KEY:level_1}} {{KEY:level_2}} {{KEY:level_3}} {{KEY:level_4}}</td></tr>
       <tr><td>{{T:c.shift.name}}</td><td>{{T:c.shift}}</td><td></td></tr>
       <tr><td>{{UI:edit.mesh.tool.extrude}}</td><td>{{UIT:edit.mesh.tool.extrude.tip}}</td><td class="keys">{{KEY:mesh_extrude}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.inset}}</td><td>{{UIT:edit.mesh.tool.inset.tip}}</td><td class="keys">{{KEY:mesh_inset}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.inset}}</td><td>{{UIT:edit.mesh.tool.inset.tip}}{{T:sep.stop}} {{UIT:edit.mesh.tool.inset_edge.tip}}</td><td class="keys">{{KEY:mesh_inset}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.chamfer}}</td><td>{{UIT:edit.mesh.tool.chamfer.tip}}</td><td class="keys">{{KEY:mesh_chamfer}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.loop_cut}}</td><td>{{UIT:edit.mesh.tool.loop_cut.tip}}</td><td class="keys">{{KEY:mesh_loop_cut}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.cut}}</td><td>{{UIT:edit.mesh.tool.cut.tip}}</td><td class="keys">{{KEY:mesh_cut}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.connect}}</td><td>{{UIT:edit.mesh.tool.connect.tip}}</td><td class="keys">{{KEY:mesh_connect}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.weld}}</td><td>{{UIT:edit.mesh.tool.weld.tip}}</td><td class="keys">{{KEY:mesh_weld}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.target_weld}}</td><td>{{UIT:edit.mesh.tool.target_weld.tip}}</td><td class="keys">{{KEY:mesh_target_weld}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.bridge}}</td><td>{{UIT:edit.mesh.tool.bridge.tip}}</td><td class="keys">{{KEY:mesh_bridge}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.bridge}}</td><td>{{UIT:edit.mesh.tool.bridge.tip}}{{T:sep.stop}} {{UIT:edit.mesh.tool.bridge_edge.tip}}</td><td class="keys">{{KEY:mesh_bridge}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.remove}}</td><td>{{UIT:edit.mesh.tool.remove.tip}}</td><td class="keys">{{KEY:mesh_remove}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.delete}}</td><td>{{T:c.delete}}</td><td class="keys">{{KEY:delete}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.detach}}</td><td>{{UIT:edit.mesh.tool.detach.tip}}</td><td class="keys">{{KEY:mesh_detach}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.relax}}</td><td>{{UIT:edit.mesh.tool.relax.tip}}</td><td class="keys">{{KEY:mesh_relax}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.flow}}</td><td>{{UIT:edit.mesh.tool.flow.tip}}</td><td class="keys">{{KEY:mesh_set_flow}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.conform}}</td><td>{{UIT:edit.mesh.tool.conform.tip}}</td><td class="keys">{{KEY:mesh_conform}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.straighten}}</td><td>{{UIT:edit.mesh.tool.straighten.tip}}</td><td class="keys">{{KEY:mesh_straighten}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.space_evenly}}</td><td>{{UIT:edit.mesh.tool.space_evenly.tip}}</td><td class="keys">{{KEY:mesh_space_evenly}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.circularize}}</td><td>{{UIT:edit.mesh.tool.circularize.tip}}</td><td class="keys">{{KEY:mesh_circularize}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.solidify}}</td><td>{{UIT:edit.mesh.tool.solidify.tip}}</td><td class="keys">{{KEY:mesh_solidify}}</td></tr>
       <tr><td>{{UI:edit.mesh.section.soft}}</td><td>{{UIT:edit.mesh.section.soft.tip}}</td><td class="keys">{{KEY:mesh_soft_selection}}</td></tr>
+      <tr><td>{{UI:edit.mesh.section.snap}}</td><td>{{UIT:edit.mesh.section.snap.tip}}</td><td class="keys">{{KEY:mesh_snap}}</td></tr>
+      <tr><td>{{UI:edit.mesh.section.pivot}}</td><td>{{UIT:edit.mesh.section.pivot.tip}}</td><td class="keys">{{KEY:mesh_pivot_next}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.symmetrize}}</td><td>{{UIT:edit.mesh.tool.symmetrize.tip}}</td><td class="keys">{{KEY:mesh_symmetrize}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{UIT:edit.mesh.tool.lattice.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{UIT:edit.mesh.tool.lattice.tip}}{{T:sep.stop}} {{UIT:edit.mesh.tool.lattice.elements.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.primitive}}</td><td>{{UIT:edit.mesh.panel.create.where}}</td><td class="keys">{{KEY:mesh_primitive}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.to_quads}}</td><td>{{UIT:edit.mesh.tool.to_quads.tip}}</td><td class="keys">{{KEY:mesh_to_quads}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.retopologize}}</td><td>{{UIT:edit.mesh.tool.retopologize.tip}}</td><td class="keys">{{KEY:mesh_retopologize}}</td></tr>
@@ -60,6 +69,7 @@
   <li>{{T:s.uvs}}</li>
   <li>{{T:s.normals}}</li>
   <li>{{T:s.snap}}</li>
+  <li><strong>{{UI:edit.mesh.section.pivot}}{{T:sep.stop}}</strong> {{UIT:edit.mesh.section.pivot.tip}}{{T:sep.stop}} {{UIT:edit.mesh.pivot.each_part.tip}}{{T:sep.stop}}</li>
   <li>{{T:s.space}}</li>
   <li>{{T:s.hidden}}</li>
   <li>{{T:s.lods}}</li>

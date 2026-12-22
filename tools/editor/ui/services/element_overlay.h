@@ -26,6 +26,7 @@
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "edit/retopo_edits.h"
+#include "edit/transform_pivot.h"
 #include "ui/drag_select.h"
 #include "ui/hotkeys.h"
 #include "ui/services/boolean_tool.h"
@@ -52,6 +53,11 @@ namespace edit {
 class EditSession;
 struct LiveGesture;
 }
+
+/// Whether a right click on @p tool's preview asks its last step again.
+bool StepsAskAgain(edit::ToolId tool);
+/// "Onto: " and the mesh Conform lays on, for its caddy and its pick.
+std::string ConformOnto(const edit::EditSession& session, u32 mesh);
 
 /// The key that starts a mesh tool, at the levels where it does.
 struct MeshToolKey {
@@ -105,7 +111,8 @@ public:
         return wantsScroll_;
     }
 
-    // ---- Soft selection (EDIT_MODE_MODELLING_DESIGN.md §5.8) ----
+    // ---- Soft selection, snapping and the pivot (EDIT_MODE_MODELLING_DESIGN.md
+    // §5.8, §5.10; element_transform.cpp) ----
     /// What the setting's keys and buttons do, a drag in flight weighed again
     /// as it changes: on or off, the falloff after this one, and the reach
     /// @p steps longer or shorter. Each says beside the pointer what it left.
@@ -113,6 +120,16 @@ public:
     bool SoftOn() const;
     void NextSoftFalloff();
     void StepSoft(i32 steps);
+    /// Snapping on or off, and what it snaps to: the one after this, or with
+    /// snapping off this one, turned on.
+    void SwitchSnap();
+    void NextSnapTarget();
+    /// What turns work about: @p mode, or the one after the mode it has. The
+    /// placed point asks for its click the first time.
+    void SetPivot(edit::PivotMode mode);
+    void NextPivot();
+    /// The next click in the view puts the pivot there; pressed again, none does.
+    void PlacePivot();
     const ui::SoftSelectionPreview& Soft() const {
         return soft_;
     }
@@ -191,10 +208,9 @@ public:
     }
     /// What the next click does, a catalog key; null with no path in hand.
     const char* PathStepKey() const;
-    void ShapeChain(edit::ChainTool tool);
-    void ApplyShape(edit::ShapeAction action);
+    /// The loops through the selected edges, removed as Remove takes edges.
+    void DissolveLoop();
     int SelectIssues(edit::MeshLevel level, std::vector<u32> edit::MeshIssues::* field);
-    void PickPivot();
     void ArmSwiftLoop();
     bool SwiftArmed() const { return swift_ && LoopCutArmed(); }
     bool HideComponents(bool isolate);
@@ -436,8 +452,9 @@ public:
     /// All, None and Invert over the lattice's points while one is open. False,
     /// with nothing done, when none is.
     bool LatticeSelect(edit::ElementCommand command);
-    /// A field that is a button, pressed in the caddy or the panel: Reset.
-    void FieldPressed(edit::ToolParam param);
+    /// What the rows of the tool in hand changed this frame, in the caddy or the
+    /// panel: its amount set, a press run, or the tool planned again.
+    void FieldEdited(const ToolFieldEdit& change);
     /// The shot's Control Gizmo: opened over the selection with @p divisions,
     /// and the lattice's top far corner pulled by @p pull (document space) once
     /// the first edit's rebuild has landed, so the bend is on screen.
@@ -1014,11 +1031,27 @@ private:
     edit::MoveDrag drag_;
     bool moving_ = false;
     ui::SoftSelectionPreview soft_;
-    bool softReady_ = false;   ///< This frame's hand would transform the selection.
-    bool softChanged_ = false; ///< A setting moved, which a drag in flight has yet to take.
-    std::string softSaid_;     ///< The pointer's readout, until `softSaidUntil_`.
-    f64 softSaidUntil_ = 0;
-    void SaySoft(const char* captionKey, const std::string& value);
+    bool softReady_ = false;  ///< This frame's hand would transform the selection.
+    bool moveStale_ = false;  ///< A setting moved, which a drag in flight has yet to take.
+    std::string settingSaid_; ///< The pointer's readout, until `settingSaidUntil_`.
+    f64 settingSaidUntil_ = 0;
+    /// Beside the pointer for a moment: what a key or the wheel left a setting at.
+    void SaySetting(const char* captionKey, const std::string& value);
+    bool PlacingPivot() const;
+    void RunPivotPick(ImDrawList* dl, edit::EditSession& session, bool blocked);
+
+    // ---- The shaping tools (§5.9, element_shaping.cpp) ----
+    /// The meshes Conform can lay its selection on.
+    std::vector<u8> ConformMeshes(edit::EditSession& session);
+    /// Conform's second step where there is nothing to choose: the one other
+    /// mesh is it. False with none at all, said, the tool put down.
+    bool AnswerConformMesh(edit::EditSession& session);
+    /// Its click, on a whole mesh.
+    bool RunMeshPick(ImDrawList* dl, edit::EditSession& session, bool blocked);
+    /// The open preview dropped, and the step before it asked again.
+    void StepBack(edit::EditSession& session);
+    /// The passes @p open runs in, which the wheel sets; null for a tool without.
+    u32* PassesOf(edit::EditSession& session, const edit::LiveGesture* open) const;
     /// The move in flight was started by the gizmo, not by the shot harness:
     /// only that one is ended by the mouse button coming up.
     bool gizmoDrag_ = false;

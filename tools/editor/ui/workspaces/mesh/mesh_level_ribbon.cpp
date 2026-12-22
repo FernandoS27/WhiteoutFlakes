@@ -10,6 +10,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/soft_selection.h"
+#include "edit/transform_pivot.h"
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -17,6 +18,7 @@
 #include "ui/select_glyphs.h"
 #include "ui/services/element_overlay.h"
 #include "ui/services/transform_rows.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
 
@@ -27,6 +29,7 @@
 #include <string>
 #include "ui/workspaces/mesh/mesh_ribbon_shared.h"
 #include "ui/workspaces/mesh/mesh_soft_section.h"
+#include "ui/workspaces/mesh/mesh_transform_section.h"
 
 namespace whiteout::flakes {
 
@@ -181,14 +184,14 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         {"##xf.move", ui::Icon::Move, "edit.move", nullptr, false, Hotkey::Move},
         {"##xf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
         {"##xf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
-        {"##xf.snap_vertex", ui::Icon::SnapVertex, "edit.mesh.transform.snap_vertex",
-         "edit.mesh.transform.snap_vertex.tip"},
+        // Its caret picks what it snaps to (§5.10).
+        {"##xf.snap", ui::Icon::SnapVertex, "edit.mesh.section.snap", "edit.mesh.section.snap.tip", true,
+         Hotkey::MeshSnap},
     };
-    static constexpr LevelCommand kLattice = {"##xf.lattice", ui::Icon::Lattice, "edit.mesh.tool.lattice",
-                                              "edit.mesh.tool.lattice.polygon.tip", false, Hotkey::ControlGizmo};
-    static constexpr LevelCommand kWeldOnSnap = {"##xf.weld_on_snap", ui::Icon::Weld,
-                                                 "edit.mesh.transform.weld_on_snap",
-                                                 "edit.mesh.transform.weld_on_snap.tip"};
+    static constexpr LevelCommand kLattice[] = {{"##xf.lattice", ui::Icon::Lattice, "edit.mesh.tool.lattice",
+                                                 "edit.mesh.tool.lattice.elements.tip", false, Hotkey::ControlGizmo},
+                                                {"##xf.lattice", ui::Icon::Lattice, "edit.mesh.tool.lattice",
+                                                 "edit.mesh.tool.lattice.polygon.tip", false, Hotkey::ControlGizmo}};
     static constexpr LevelCommand kShape[] = {
         // No caret: it declared one that was never read, and the tool behind it
         // is not built either (§3.17).
@@ -213,13 +216,28 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
                 gizmo.tool = kTools[i];
-        const bool vertexSnap = live && session->State<edit::ShapeSettings>().snap == 0;
-        if (Live(false, kMove[3], live, tools.snapVertex && vertexSnap) == Press::Main && session) {
-            tools.snapVertex = !tools.snapVertex || !vertexSnap;
-            session->State<edit::ShapeSettings>().snap = 0;
+        // Snapping ▾: the glyph switches it, the arrow picks what it lands on,
+        // which is also asking for it.
+        edit::ElementSnap off;
+        edit::ElementSnap& snap = session ? session->State<edit::ElementSnap>() : off;
+        const Press snapping = Live(false, kMove[3], live, snap.on);
+        const ui::PopupAnchor snapAnchor = ui::RibbonIconAnchor();
+        if (snapping == Press::Main)
+            elementOverlay_.SwitchSnap();
+        if (snapping == Press::Menu)
+            ImGui::OpenPopup("##xf.snapmenu");
+        ui::SetNextPopupUnder(snapAnchor);
+        if (ImGui::BeginPopup("##xf.snapmenu")) {
+            if (mesh_transform::SnapRows(snap.to) && !snap.on)
+                elementOverlay_.SwitchSnap();
+            ImGui::Separator();
+            ImGui::BeginDisabled(snap.to != edit::SnapFeature::Vertex);
+            ImGui::MenuItem(i18n::tr("edit.mesh.transform.weld_on_snap"), nullptr, &snap.weld);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(i18n::tr("edit.mesh.transform.weld_on_snap.tip"));
+            ImGui::EndDisabled();
+            ImGui::EndPopup();
         }
-        if (Live(false, kWeldOnSnap, vertexSnap && tools.snapVertex, tools.weldOnSnap && vertexSnap) == Press::Main)
-            tools.weldOnSnap = !tools.weldOnSnap;
         LevelRow({&kShape[1], 2});
         if (Live(false, kNormals, live, tools.recomputeNormals) == Press::Main)
             tools.recomputeNormals = !tools.recomputeNormals;
@@ -251,10 +269,9 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 }
             ImGui::EndPopup();
         }
-        // The Control Gizmo bends the selected polygons, so it is the Polygon
-        // level's alone; after the popup, so its anchor is Make Planar's.
-        if (level == L::Polygon &&
-            Live(false, kLattice, live, Previewing(session, edit::LiveTool::Lattice)) == Press::Main)
+        // After the popup, so its anchor is Make Planar's.
+        if (Live(false, kLattice[level == L::Polygon ? 1 : 0], live,
+                 Previewing(session, edit::LiveTool::Lattice)) == Press::Main)
             elementOverlay_.ControlGizmo();
         ui::EndRibbonRows();
         BuildMeshSpaceRows(gizmo, live);
@@ -368,7 +385,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
              Hotkey::Collapse},
             {"##e.remove", ui::Icon::Remove, "edit.mesh.tool.remove", "edit.mesh.tool.remove.tip", false,
              Hotkey::Remove},
-            {"##e.dissolve_loop", ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop", nullptr},
+            {"##e.dissolve_loop", ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop",
+             "edit.mesh.dissolve_loop.tip"},
             {"##e.delete", ui::Icon::Delete, "edit.mesh.tool.delete", "edit.mesh.tool.delete_edge.tip", false,
              Hotkey::Delete},
         };
@@ -379,6 +397,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr, false, Hotkey::Soft},
             {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip", true,
              Hotkey::Extrude},
+            {"##e.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset_edge.tip", true,
+             Hotkey::Inset},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.edge"), ui::Icon::Edge, [&] {
             ui::BeginRibbonRows(2, 0.0f);
@@ -413,7 +433,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             if (Live(false, kB[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Remove();
             if (Live(false, kB[2], live) == ui::RibbonPress::Main)
-                elementOverlay_.ShapeChain(edit::ChainTool::Dissolve);
+                elementOverlay_.DissolveLoop();
             if (Live(false, kB[3], live) == ui::RibbonPress::Main)
                 elementOverlay_.Delete();
             // Turn is a click mode on the drawn diagonals (§3.4), lit while armed.
@@ -426,6 +446,23 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             if (Live(false, kC[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Sharpen(false);
             stripExtrude(false, kC[2]);
+            // Inset, its caret the side it goes to.
+            static constexpr const char* kSides[] = {"edit.mesh.tool.inset.side.inside",
+                                                     "edit.mesh.tool.inset.side.outside",
+                                                     "edit.mesh.tool.inset.side.both"};
+            const bool insetting = Previewing(session, edit::LiveTool::Inset);
+            const ui::RibbonPress inset = Live(false, kC[3], live, insetting);
+            const ui::PopupAnchor insetAnchor = ui::RibbonIconAnchor();
+            if (inset == ui::RibbonPress::Main)
+                elementOverlay_.Inset();
+            if (inset == ui::RibbonPress::Menu)
+                ImGui::OpenPopup("##e.insetside");
+            ui::SetNextPopupUnder(insetAnchor);
+            typeMenu("##e.insetside", kSides, tools.insetSide, [&](u32 i) {
+                tools.insetSide = i;
+                if (insetting)
+                    elementOverlay_.Inset();
+            });
             ui::EndRibbonRows();
         });
     } else if (level == L::Border) {
@@ -439,6 +476,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         static constexpr LevelCommand kB[] = {
             {"##b.create_polygon", ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon",
              "edit.mesh.tool.create_polygon.tip"},
+            {"##b.inset", ui::Icon::Inset, "edit.mesh.tool.inset", "edit.mesh.tool.inset_border.tip", false,
+             Hotkey::Inset},
         };
         static constexpr LevelCommand kWelds[] = {
             {"##b.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld",
@@ -458,6 +497,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Delete();
             if (Live(true, kB[0], live, elementOverlay_.PolygonArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.CreatePolygon();
+            if (Live(false, kB[1], live, Previewing(session, edit::LiveTool::Inset)) == ui::RibbonPress::Main)
+                elementOverlay_.Inset();
             ImGui::SameLine(0.0f, ui::RibbonIconGap());
             if (Live(false, kWelds[0], live, elementOverlay_.TargetWeldArmed()) == ui::RibbonPress::Main)
                 elementOverlay_.ArmTargetWeld();

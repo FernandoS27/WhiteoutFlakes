@@ -103,6 +103,8 @@ enum class PickKind : u8 {
     VertexOrEdge,
     /// An edge, shown and taken as the whole ring across it: Loop Cut's.
     Ring,
+    /// A mesh with nothing selected in it: what Conform lays on.
+    Mesh,
 };
 
 /// One tool being run, step by step. It holds the ANSWERS, not the geometry.
@@ -168,7 +170,8 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level);
 /// Whether the pick @p tool's @p step takes answers the TOOL rather than the
 /// selection: Hinge's edge (§3.8) is a parameter of the swing, picked at the
 /// Polygon level where an edge is no element of the selection at all, and the
-/// polygons stay exactly as they were. Every other pick selects.
+/// polygons stay exactly as they were. So is the mesh Conform lays on, which is
+/// never the one worked on. Every other pick selects.
 bool PickAnswersTool(ToolId tool, MeshStep step);
 
 /// A draft of @p tool at @p level. @p haveSelection closes the first step when
@@ -212,6 +215,7 @@ enum class ToolGroup : u8 {
     Cut,      ///< More edges across it.
     Merge,    ///< Fewer elements.
     Parts,    ///< Pieces and meshes of their own.
+    Align,    ///< The same surface, its points evened out or put in line.
     Shape,    ///< The points moved as a whole, or mirrored.
     Shading,  ///< Hard and smooth edges.
     Topology, ///< The same surface, its polygons drawn otherwise.
@@ -232,7 +236,11 @@ std::span<const ToolSection> ToolSections(MeshLevel level);
 const char* ToolGroupKey(ToolGroup group);
 
 /// Whether the wheel belongs to @p draft this frame rather than to the camera's
-/// zoom (§7.3) — true on a `Segments` step and nowhere else.
+/// zoom (§7.3) — true on a `Segments` step, and while a tool that runs in passes
+/// is set.
 bool WantsWheel(const MeshDraft& draft);
+/// Whether @p tool runs in passes, which the wheel then counts: Relax and Set
+/// Flow (shape_tools.h).
+bool RunsInPasses(ToolId tool);
 
 } // namespace whiteout::flakes::edit

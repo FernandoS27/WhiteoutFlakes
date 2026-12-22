@@ -36,7 +36,7 @@
 namespace whiteout::flakes::edit {
 
 /// A second ring, in `WheelPopup`'s numbering: 0 is none.
-enum class MeshSubmenu : u8 { None = 0, Level, View, Select, Create, Detach, Planar, Symmetry };
+enum class MeshSubmenu : u8 { None = 0, Level, View, Select, Create, Detach, Planar, Symmetry, Align };
 
 /// What an entry runs. One id space over every ring, so the dispatch can be
 /// checked against all of it; the rows that name something -- a level, an axis,
@@ -80,6 +80,7 @@ enum class MeshWheelCommand : u8 {
     ControlGizmo,
     Mirror,
     Merge,
+    Shape, ///< A shaping tool (edit/shape_tools.h), its `ToolId`.
     // Select >.
     SelectAll,
     SelectNone,

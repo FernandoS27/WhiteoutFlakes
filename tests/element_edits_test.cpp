@@ -17,7 +17,9 @@
 #include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
+#include "edit/shape_tools.h"
 #include "edit/soft_selection.h"
+#include "edit/transform_pivot.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
@@ -1051,6 +1053,84 @@ TEST_CASE("A border extrude grows a strip and is the Border level's own", "[elem
     edit::SetLiveAmount(bench.session, 0.3f);
     REQUIRE(bench.session.ApplyLive());
     CHECK(bench.session.JournalSize() == 1);
+}
+
+TEST_CASE("An inset along a border lays a rim inside it and keeps the border selected", "[elements][edits]") {
+    Bench bench;
+    std::vector<u32> border;
+    for (u32 e = 0; e < bench.View(1).cast.edgeBorder.size(); ++e)
+        if (bench.View(1).cast.edgeBorder[e] != 0)
+            border.push_back(e);
+    REQUIRE(border.size() == 8); // two quads, a crack between them
+    const wem::Mesh file = bench.Mesh(1);
+    bench.session.SetLevel(MeshLevel::Border);
+    bench.session.ElementPicksToChange().Of(1).borders.SetAll(border);
+    CHECK(edit::BeginInsetEdges(bench.Scope(), MeshLevel::Polygon).Refused());
+    const u32 faces = bench.View(1).View(bench.session.Document().models[0], 1).faceCount();
+    REQUIRE_FALSE(edit::BeginInsetEdges(bench.Scope(), MeshLevel::Border).Refused());
+    CHECK(bench.session.Live()->tool == edit::LiveTool::Inset);
+    CHECK(bench.Mesh(1).faceCount() == faces + border.size());
+    edit::SetLiveAmount(bench.session, 0.2f);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.JournalSize() == 1);
+    bench.Refresh();
+    // In the surface, and the outline where it was: the rim is inside the quads.
+    const wem::Mesh& rimmed = bench.Mesh(1);
+    const auto where = rimmed.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    bool inner = false;
+    for (u32 v = 0; v < rimmed.vertexCount(); ++v) {
+        CHECK(where[v].z == Catch::Approx(0.0f).margin(1e-5));
+        CHECK(where[v].y >= -1e-5f);
+        CHECK(where[v].y <= 1.0f + 1e-5f);
+        inner = inner || (where[v] - Vector3f{0.2f, 0.2f, 0}).length() < 1e-4f;
+    }
+    CHECK(inner);
+    const edit::ElementSelection* after = bench.session.ElementPicks().Find(1);
+    REQUIRE(after != nullptr);
+    CHECK(after->borders.Count() == border.size());
+    for (const u32 e : after->borders.Items())
+        CHECK(bench.View(1).cast.edgeBorder[e] != 0);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(1), file));
+}
+
+TEST_CASE("An inset along edges leaves its new line selected, on the side asked for", "[elements][edits]") {
+    // Mesh A's y = 1 line runs through the middle of its 3 x 2 grid.
+    const auto inset = [](Bench& bench, wem::geom::InsetSide side) {
+        std::vector<u32> line;
+        for (u32 x = 0; x < 3; ++x) {
+            const f32 at = static_cast<f32>(x);
+            line.push_back(bench.EdgeAt(0, {at, 1, 0}, {at + 1, 1, 0}));
+            REQUIRE(line.back() != wem::kInvalidIndex);
+        }
+        std::sort(line.begin(), line.end());
+        bench.session.SetLevel(MeshLevel::Edge);
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll(line);
+        wem::geom::EdgeInsetParams params;
+        params.side = side;
+        REQUIRE_FALSE(edit::BeginInsetEdges(bench.Scope(), MeshLevel::Edge, params).Refused());
+        edit::SetLiveAmount(bench.session, 0.25f);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        std::set<f32> rows;
+        const edit::ElementSelection* picks = bench.session.ElementPicks().Find(0);
+        REQUIRE(picks != nullptr);
+        CHECK_FALSE(picks->edges.Empty());
+        for (const u32 e : picks->edges.Items())
+            for (u32 end = 0; end < 2; ++end) {
+                const auto& cast = bench.View(0).cast;
+                rows.insert(std::round(cast.positions[cast.edgeVertex[e * 2 + end]].y * 100.0f) / 100.0f);
+            }
+        return rows;
+    };
+    Bench one, other, both;
+    const std::set<f32> inside = inset(one, wem::geom::InsetSide::Inside);
+    const std::set<f32> outside = inset(other, wem::geom::InsetSide::Outside);
+    REQUIRE(inside.size() == 1);
+    REQUIRE(outside.size() == 1);
+    CHECK(*inside.begin() + *outside.begin() == Catch::Approx(2.0f)); // 0.75 and 1.25, whichever is which
+    CHECK(std::abs(*inside.begin() - 1.0f) == Catch::Approx(0.25f));
+    CHECK(inset(both, wem::geom::InsetSide::Both) == std::set<f32>{0.75f, 1.25f});
 }
 
 TEST_CASE("An edge extrude grows one quad per selected border edge", "[elements][edits]") {
@@ -2202,10 +2282,10 @@ TEST_CASE("Soft selection opens at a radius of the model's size", "[elements][so
     CHECK(soft.radius == 3.0f);
 }
 
-TEST_CASE("Individual origins scale disconnected islands around their own centers", "[elements][phase3]") {
+TEST_CASE("Each part turns and scales about its own centre", "[elements][pivot]") {
     Bench bench;
     bench.SelectAll(1, MeshLevel::Vertex);
-    bench.session.State<edit::ShapeSettings>().individual = true;
+    bench.session.State<edit::TransformPivot>().mode = edit::PivotMode::EachPart;
     const auto center = edit::FrameOfSelection(bench.Scope(), MeshLevel::Vertex, false).origin;
     edit::MoveDrag drag;
     REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, ~0u, ~0u).Refused());
@@ -2218,97 +2298,266 @@ TEST_CASE("Individual origins scale disconnected islands around their own center
         CHECK(std::min(std::abs(std::abs(v.x - 0.5f) - 1.f), std::abs(std::abs(v.x - 1.6f) - 1.f)) < 1e-5f);
 }
 
-TEST_CASE("Shape actions use shared geometry undo", "[elements][phase3]") {
+TEST_CASE("The pivot stands where its mode says", "[elements][pivot]") {
     Bench bench;
-    edit::ShapeSettings settings;
-    const auto before = bench.Mesh(0);
-    SECTION("Relax pins open borders") {
-        bench.SelectPoints(0, {{0, 0}});
-        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Relax, settings).Refused());
-        settings.pinBorders = false;
-        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Relax, settings).Refused());
-        bench.Refresh();
-        CHECK(bench.PointAt(0, 0, 0) == wem::kInvalidIndex);
-    }
-    SECTION("Conform projects to another mesh with a signed normal offset") {
-        bench.SelectPoints(0, {{0, 0}});
-        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Conform, settings).Refused());
-        settings.target = 1;
-        settings.strength = 1.f;
-        settings.offset = 0.25f;
-        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Conform, settings).Refused());
-        bench.Refresh();
-        CHECK(bench.PointAt(0, 0, 0, 0.25f) != wem::kInvalidIndex);
-    }
-    SECTION("Set Flow brings a raised middle point back onto a flat grid") {
-        bench.SelectPoints(0, {{1, 1}});
-        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 0.2f}).Refused());
-        settings.strength = 1.f;
-        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::ShapeAction::Flow, settings).Refused());
-        bench.Refresh();
-        CHECK(bench.PointAt(0, 1, 1, 0) != wem::kInvalidIndex);
-        REQUIRE(bench.session.Undo());
-    }
-    SECTION("Solidify requires the whole mesh and closes its borders") {
-        bench.session.SetLevel(MeshLevel::Polygon);
-        bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
-        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Polygon, edit::ShapeAction::Solidify, settings).Refused());
-        bench.SelectAllPolygons(0);
-        REQUIRE_FALSE(edit::RunShape(bench.Scope(), MeshLevel::Polygon, edit::ShapeAction::Solidify, settings).Refused());
-        bench.Refresh();
-        CHECK(bench.Mesh(0).faceCount() > before.faceCount());
-        CHECK(std::count(bench.View(0).cast.edgeBorder.begin(), bench.View(0).cast.edgeBorder.end(), 1) == 0);
-    }
-    REQUIRE(bench.session.Undo());
-    CHECK(Same(bench.Mesh(0), before));
+    bench.SelectPoints(0, {{0, 0}, {1, 0}, {3, 2}});
+    const edit::ElementScope scope = bench.Scope();
+    const edit::SelectionFrame frame = edit::FrameOfSelection(scope, MeshLevel::Vertex, false);
+    edit::TransformPivot pivot;
+    const auto at = [&](edit::PivotMode mode) {
+        pivot.mode = mode;
+        return edit::PivotPoint(scope, MeshLevel::Vertex, frame, pivot);
+    };
+    CHECK(at(edit::PivotMode::Selection) == frame.origin);
+    CHECK(at(edit::PivotMode::EachPart) == frame.origin);
+    CHECK(at(edit::PivotMode::Bounds) == Vector3f{1.5f, 1, 0});
+    CHECK(at(edit::PivotMode::Origin) == Vector3f{0, 0, 0});
+    pivot.placed = {4, 5, 6};
+    CHECK(at(edit::PivotMode::Placed) == Vector3f{4, 5, 6});
+    // Nothing was clicked last: the selection's own centre stands in.
+    CHECK(at(edit::PivotMode::LastSelected) == frame.origin);
+    edit::ElementSelections& picks = bench.session.ElementPicksToChange();
+    picks.primaryMesh = 0;
+    picks.primaryElement = bench.View(0).points.membersOf(bench.PointAt(0, 3, 2)).front();
+    CHECK(at(edit::PivotMode::LastSelected) == Vector3f{3, 2, 0});
+
+    // Round once, every mode has a turn.
+    edit::PivotMode mode = edit::PivotMode::Selection;
+    for (u32 i = 0; i < static_cast<u32>(edit::PivotMode::Count); ++i)
+        mode = edit::NextPivot(mode);
+    CHECK(mode == edit::PivotMode::Selection);
 }
 
-TEST_CASE("Chain tools follow selected edges and preserve undo", "[elements][edits][phase2]") {
+TEST_CASE("Snapping welds what lands on a vertex alone", "[elements][pivot]") {
+    edit::ElementSnap snap{.on = true, .to = edit::SnapFeature::Vertex, .weld = true};
+    CHECK(snap.Welds());
+    snap.to = edit::NextSnap(snap.to);
+    CHECK_FALSE(snap.Welds());
+    snap = {.on = false, .to = edit::SnapFeature::Vertex, .weld = true};
+    CHECK_FALSE(snap.Welds());
+}
+
+TEST_CASE("Relax smooths, keeps the volume or stays on the surface", "[elements][shape]") {
     Bench bench;
+    edit::ShapeTools settings;
+    settings.relaxPasses = 4;
+    const auto height = [&](edit::RelaxKind kind) {
+        settings.relaxKind = kind;
+        bench.SelectAll(0, MeshLevel::Vertex);
+        REQUIRE_FALSE(
+            edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::LiveTool::Relax, settings, 100.0f).Refused());
+        bench.Refresh();
+        f32 top = 0.0f;
+        for (const Vector3f& p : bench.View(0).cast.positions)
+            top = std::max(top, p.z);
+        REQUIRE(bench.session.Undo());
+        bench.Refresh();
+        return top;
+    };
+    SECTION("Open borders are held until told otherwise") {
+        const wem::Mesh before = bench.Mesh(0);
+        bench.SelectPoints(0, {{0, 0}});
+        CHECK(edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::LiveTool::Relax, settings, 100.0f).Refused());
+        CHECK(Same(before, bench.Mesh(0)));
+        settings.relaxHoldBorders = false;
+        REQUIRE_FALSE(
+            edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::LiveTool::Relax, settings, 100.0f).Refused());
+        bench.Refresh();
+        CHECK(bench.PointAt(0, 0, 0) == wem::kInvalidIndex);
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(before, bench.Mesh(0)));
+    }
+    SECTION("A bump settles, less where the volume is kept") {
+        bench.SelectPoints(0, {{1, 1}, {2, 1}});
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+        const f32 smooth = height(edit::RelaxKind::Smooth), kept = height(edit::RelaxKind::KeepVolume);
+        CHECK(smooth > 0.0f);
+        CHECK(smooth < kept);
+        CHECK(kept < 1.0f);
+    }
+    SECTION("Along the surface, a flat sheet stays flat and its points spread") {
+        bench.SelectPoints(0, {{1, 1}});
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0.4f, 0, 0}).Refused());
+        CHECK(height(edit::RelaxKind::AlongSurface) < 1e-5f);
+    }
+}
+
+TEST_CASE("A shaping tool opens as a preview of how far it goes", "[elements][shape]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
     bench.session.SetLevel(MeshLevel::Edge);
-    const auto before = bench.Mesh(0);
-    auto& edges = bench.session.ElementPicksToChange().Of(0).edges;
-    const u32 a = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0});
-    const u32 b = bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0});
-    const u32 c = bench.EdgeAt(0, {1, 1, 0}, {0, 1, 0});
-    const u32 d = bench.EdgeAt(0, {0, 1, 0}, {0, 0, 0});
-    REQUIRE(std::max({a, b, c, d}) != wem::kInvalidIndex);
-    SECTION("Straighten holds both ends") {
-        edges.SetAll({a, b});
-        bench.session.ElementToolState().shapeStrength = 0.5f;
-        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Straighten).Refused());
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll(
+        {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})});
+    edit::ShapeTools settings;
+    const auto begin = [&] {
+        return edit::BeginShape(bench.Scope(), MeshLevel::Edge, edit::LiveTool::Straighten, settings);
+    };
+    REQUIRE_FALSE(begin().Refused());
+    REQUIRE(bench.session.Live());
+    CHECK(bench.session.Live()->amount == 100.0f);
+    CHECK(edit::LiveAmountRange(bench.session) == std::pair{0.0f, 100.0f});
+    edit::SetLiveAmount(bench.session, 50.0f);
+    SECTION("Cancelled, nothing has happened") {
+        bench.session.CancelLive();
+        CHECK(Same(before, bench.Mesh(0)));
+    }
+    SECTION("Applied, the ends are held and one undo takes it back") {
+        REQUIRE(bench.session.ApplyLive());
         bench.Refresh();
         CHECK(bench.PointAt(0, 0.75f, 0.25f) != wem::kInvalidIndex);
         CHECK(bench.PointAt(0, 0, 0) != wem::kInvalidIndex);
         CHECK(bench.PointAt(0, 1, 1) != wem::kInvalidIndex);
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(before, bench.Mesh(0)));
     }
-    SECTION("Space by arc length along an unequal chain") {
-        const auto diagonal = bench.EdgeAt(0, {0, 0, 0}, {1, 1, 0});
-        REQUIRE(diagonal != wem::kInvalidIndex);
-        edges.SetAll({diagonal, b});
-        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Space).Refused());
+    SECTION("A setting changed keeps the amount, and the next one opens at it") {
+        settings.straightenEven = true;
         bench.Refresh();
-        const f32 mid = (1.f + std::sqrt(0.5f)) * 0.5f;
-        bool found = false;
-        for (auto v : bench.View(0).cast.positions)
-            found |= (v - Vector3f{mid, mid, 0}).length() < 1e-5f;
-        CHECK(found);
-    }
-    SECTION("Circularize requires a closed chain") {
-        edges.SetAll({a, b});
-        REQUIRE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Circle).Refused());
-        bench.session.ElementPicksToChange().Of(0).edges.SetAll({a, b, c, d});
-        bench.session.ElementToolState().circleRadius = 0.4f;
-        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Circle).Refused());
+        REQUIRE_FALSE(begin().Refused());
+        CHECK(bench.session.Live()->amount == 50.0f);
+        edit::KeepShapeAmount(settings, edit::LiveTool::Straighten, 50.0f);
+        bench.session.CancelLive();
         bench.Refresh();
-        u32 found = 0;
-        for (auto v : bench.View(0).cast.positions)
-            if (std::abs((v - Vector3f{0.5f, 0.5f, 0}).length() - 0.4f) < 1e-5f)
-                ++found;
-        CHECK(found == 4);
+        REQUIRE_FALSE(begin().Refused());
+        CHECK(bench.session.Live()->amount == 50.0f);
+        bench.session.CancelLive();
     }
+}
+
+TEST_CASE("Conform lays points on another mesh, off it and along a direction", "[elements][shape]") {
+    Bench bench;
+    edit::ShapeTools settings;
+    const auto run = [&] {
+        const edit::ToolRefusal refusal =
+            edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::LiveTool::Conform, settings, 100.0f);
+        bench.Refresh();
+        return refusal;
+    };
+    bench.SelectPoints(0, {{0, 0}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+    const wem::Mesh raised = bench.Mesh(0);
+    // Nothing to lay it on yet, and a mesh is no surface for itself.
+    CHECK(run().viewer == edit::ViewerRefusal::NeedsSurface);
+    settings.conformTarget = 0;
+    CHECK(run().viewer == edit::ViewerRefusal::NeedsSurface);
+    settings.conformTarget = 1;
+    settings.conformOffset = 0.25f;
+    settings.conformWay = GENERATE(edit::ConformWay::Nearest, edit::ConformWay::Z);
+    REQUIRE_FALSE(run().Refused());
+    CHECK(bench.PointAt(0, 0, 0, 0.25f) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    // Sideways it passes over the sheet.
+    settings.conformWay = edit::ConformWay::X;
+    CHECK(run().viewer == edit::ViewerRefusal::MissedSurface);
+    CHECK(Same(raised, bench.Mesh(0)));
+}
+
+TEST_CASE("Set Flow brings a raised middle point back onto a flat grid", "[elements][shape]") {
+    Bench bench;
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 0.2f}).Refused());
+    const wem::Mesh raised = bench.Mesh(0);
+    REQUIRE_FALSE(
+        edit::RunShape(bench.Scope(), MeshLevel::Vertex, edit::LiveTool::SetFlow, {}, 100.0f).Refused());
+    bench.Refresh();
+    CHECK(bench.PointAt(0, 1, 1, 0) != wem::kInvalidIndex);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(raised, bench.Mesh(0)));
+}
+
+TEST_CASE("Space Evenly steps along an unequal run", "[elements][shape]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(0);
+    bench.session.SetLevel(MeshLevel::Edge);
+    const u32 diagonal = bench.EdgeAt(0, {0, 0, 0}, {1, 1, 0});
+    REQUIRE(diagonal != wem::kInvalidIndex);
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll({diagonal, bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})});
+    REQUIRE_FALSE(
+        edit::RunShape(bench.Scope(), MeshLevel::Edge, edit::LiveTool::SpaceEvenly, {}, 100.0f).Refused());
+    bench.Refresh();
+    const f32 mid = (1.f + std::sqrt(0.5f)) * 0.5f;
+    bool found = false;
+    for (const Vector3f& v : bench.View(0).cast.positions)
+        found |= (v - Vector3f{mid, mid, 0}).length() < 1e-5f;
+    CHECK(found);
     REQUIRE(bench.session.Undo());
     CHECK(Same(before, bench.Mesh(0)));
+}
+
+TEST_CASE("Circularize opens at the radius that fits, one circle a loop", "[elements][shape]") {
+    Bench bench;
+    const edit::ShapeTools settings;
+    SECTION("An open run is no circle, nor a loop a line") {
+        bench.session.SetLevel(MeshLevel::Edge);
+        std::vector<u32> edges = {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {1, 1, 0})};
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll(edges);
+        CHECK(edit::BeginShape(bench.Scope(), MeshLevel::Edge, edit::LiveTool::Circularize, settings).viewer ==
+              edit::ViewerRefusal::NeedsLoop);
+        edges.push_back(bench.EdgeAt(0, {1, 1, 0}, {0, 1, 0}));
+        edges.push_back(bench.EdgeAt(0, {0, 1, 0}, {0, 0, 0}));
+        bench.session.ElementPicksToChange().Of(0).edges.SetAll(edges);
+        CHECK(edit::BeginShape(bench.Scope(), MeshLevel::Edge, edit::LiveTool::Straighten, settings).viewer ==
+              edit::ViewerRefusal::NeedsChain);
+    }
+    SECTION("The outlines of two quads, each about its own middle") {
+        const wem::Mesh before = bench.Mesh(1);
+        bench.session.SetLevel(MeshLevel::Polygon);
+        bench.SelectAllPolygons(1);
+        REQUIRE_FALSE(
+            edit::BeginShape(bench.Scope(), MeshLevel::Polygon, edit::LiveTool::Circularize, settings).Refused());
+        CHECK(bench.session.Live()->amount == Catch::Approx(std::sqrt(0.5f)));
+        const edit::ShapedCircle circle = bench.session.State<edit::ShapedCircle>();
+        CHECK(circle.center.y == Catch::Approx(0.5f));
+        CHECK(std::abs(circle.normal.z) == Catch::Approx(1.0f));
+        edit::SetLiveAmount(bench.session, 0.3f);
+        REQUIRE(bench.session.ApplyLive());
+        bench.Refresh();
+        for (const Vector3f& v : bench.View(1).cast.positions) {
+            const f32 left = (v - Vector3f{0.5f, 0.5f, 0}).length(), right = (v - Vector3f{1.6f, 0.5f, 0}).length();
+            CHECK(std::min(std::abs(left - 0.3f), std::abs(right - 0.3f)) < 1e-5f);
+        }
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(before, bench.Mesh(1)));
+    }
+}
+
+TEST_CASE("Solidify thickens the open part a polygon is on", "[elements][shape]") {
+    Bench bench;
+    const wem::Mesh before = bench.Mesh(1);
+    bench.session.SetLevel(MeshLevel::Polygon);
+    bench.session.ElementPicksToChange().Of(1).polygons.SetAll({0});
+    edit::ShapeTools settings;
+    settings.solidifySide = GENERATE(edit::SolidifySide::Inward, edit::SolidifySide::Both, edit::SolidifySide::Outward);
+    const auto begin = [&] {
+        return edit::BeginShape(bench.Scope(), MeshLevel::Polygon, edit::LiveTool::Solidify, settings);
+    };
+    REQUIRE_FALSE(begin().Refused());
+    // A thickness for its size to begin with, in two figures.
+    CHECK(bench.session.Live()->amount == Catch::Approx(0.035f));
+    edit::SetLiveAmount(bench.session, 0.5f);
+    const edit::ThicknessArrow arrow = edit::ThicknessArrowOf(*bench.session.Live(), {0, 0, 0});
+    CHECK(arrow.origin == Vector3f{0, 0, 0});
+    CHECK(std::abs(arrow.direction.z) == Catch::Approx(1.0f));
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    // One of the two quads: the other keeps its four open edges.
+    CHECK(std::count(bench.View(1).cast.edgeBorder.begin(), bench.View(1).cast.edgeBorder.end(), 1) == 4);
+    f32 low = 0, high = 0;
+    for (const Vector3f& v : bench.View(1).cast.positions) {
+        low = std::min(low, v.z);
+        high = std::max(high, v.z);
+    }
+    const f32 outward = settings.solidifySide == edit::SolidifySide::Inward ? 0.0f
+                        : settings.solidifySide == edit::SolidifySide::Both ? 0.25f
+                                                                            : 0.5f;
+    CHECK(high == Catch::Approx(outward));
+    CHECK(low == Catch::Approx(outward - 0.5f));
+    // Closed now, it has nothing left to thicken.
+    REQUIRE_FALSE(bench.session.ElementPicks().Find(1)->polygons.Empty());
+    CHECK(begin().viewer == edit::ViewerRefusal::NeedsSheet);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(before, bench.Mesh(1)));
 }
 
 TEST_CASE("A border chamfer adds strips inside a quad", "[elements][edits][phase2]") {
@@ -2418,7 +2667,7 @@ TEST_CASE("Loop distribution and dissolve on a closed belt", "[elements][edits][
         REQUIRE_FALSE(edit::BeginLoopCut(bench.Scope(), box, edge, {}).Refused());
         REQUIRE(bench.session.ApplyLive());
         bench.Refresh();
-        REQUIRE_FALSE(edit::RunChainTool(bench.Scope(), MeshLevel::Edge, edit::ChainTool::Dissolve).Refused());
+        REQUIRE_FALSE(edit::RunDissolveLoop(bench.Scope()).Refused());
         CHECK(bench.Mesh(box).faceCount() == 6);
         CHECK(bench.Mesh(box).vertexCount() == 8);
     }
@@ -3200,10 +3449,49 @@ TEST_CASE("The Control Gizmo cancels to the file's mesh and refits at rest", "[e
     bench.Refresh();
     CHECK(bench.session.JournalSize() == 0);
     CHECK(Same(bench.Mesh(0), before));
-    // It is the Mesh and Polygon levels' only.
-    bench.session.SetLevel(MeshLevel::Vertex);
-    bench.SelectPoints(0, {{0, 0}});
-    CHECK(edit::BeginLattice(bench.Scope(), MeshLevel::Vertex, drag, kWorld, kFour).Refused());
+}
+
+TEST_CASE("The Control Gizmo bends what vertices, edges and borders select", "[elements][edits][lattice]") {
+    for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Border}) {
+        CAPTURE(static_cast<u32>(level));
+        Bench bench;
+        const wem::Mesh file = bench.Mesh(0);
+        bench.session.SetLevel(level);
+        edit::LatticeDrag drag;
+        // Nothing selected is nothing to bend.
+        CHECK(edit::BeginLattice(bench.Scope(), level, drag, kWorld, kFour).Refused());
+        // The bottom row, y = 0, whichever way it is named; at the Border level
+        // the whole outline, which every vertex but the middle row's two is on.
+        const u32 a = bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), b = bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0});
+        if (level == MeshLevel::Vertex) {
+            bench.SelectPoints(0, {{0, 0}, {1, 0}, {2, 0}});
+        } else if (level == MeshLevel::Edge) {
+            bench.session.ElementPicksToChange().Of(0).edges.SetAll({std::min(a, b), std::max(a, b)});
+        } else {
+            std::vector<u32> border;
+            for (u32 e = 0; e < bench.View(0).cast.edgeBorder.size(); ++e)
+                if (bench.View(0).cast.edgeBorder[e] != 0)
+                    border.push_back(e);
+            bench.session.ElementPicksToChange().Of(0).borders.SetAll(border);
+        }
+        REQUIRE_FALSE(edit::BeginLattice(bench.Scope(), level, drag, kWorld, kFour).Refused());
+        REQUIRE(drag.parts.size() == 1);
+        for (Vector3f& control : drag.lattice.controls)
+            control = control + Vector3f{0, 0, 1};
+        edit::DeformLattice(bench.session, drag, false);
+        REQUIRE(bench.session.ApplyLive());
+        CHECK(bench.session.JournalSize() == 1);
+        bench.Refresh();
+        for (u32 v = 0; v < bench.Mesh(0).vertexCount(); ++v) {
+            const Vector3f at = PositionOf(bench.Mesh(0), v);
+            const bool chosen = level == MeshLevel::Border ? at.x == 0 || at.x == 3 || at.y == 0 || at.y == 2
+                                                           : at.y == 0 && at.x < 2.5f;
+            CAPTURE(at.x, at.y);
+            CHECK(at.z == Catch::Approx(chosen ? 1.0f : 0.0f).margin(1e-5));
+        }
+        REQUIRE(bench.session.Undo());
+        CHECK(Same(bench.Mesh(0), file));
+    }
 }
 
 TEST_CASE("The Control Gizmo at the Mesh level bends the selected meshes whole", "[elements][edits][lattice]") {

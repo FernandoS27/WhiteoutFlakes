@@ -38,6 +38,7 @@ constexpr MeshStep kExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshSt
 constexpr MeshStep kEdgeExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Angle, MeshStep::Segments,
                                           MeshStep::Curl,   MeshStep::Taper,  MeshStep::Twist, MeshStep::Bend};
 constexpr MeshStep kInsetSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Depth, MeshStep::Segments};
+// Along edges it is the rim's rows that are counted, for its corners are square.
 // Poke's: the polygons, the spot on them its tip stands on (3ds Max's Insert
 // Vertex), then Extrude's shaping of the spike.
 constexpr MeshStep kPokeSteps[] = {MeshStep::Target, MeshStep::Where, MeshStep::Amount, MeshStep::Segments,
@@ -74,7 +75,6 @@ constexpr PickKind OfLevel(MeshLevel level) {
 u8 LevelsOf(ToolId tool) {
     switch (tool) {
     case ToolId::Extrude:
-    case ToolId::Inset:
     case ToolId::Hinge:
     case ToolId::EditTriangulation:
     case ToolId::LoopSegment:
@@ -84,11 +84,22 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Bevel:
     case ToolId::Array:
     case ToolId::Poke:
+    case ToolId::Solidify:
         return kPolygon;
     case ToolId::GridFill:
         return kBorder;
     case ToolId::Stitch:
         return static_cast<u8>(kEdge | kBorder);
+    // A border is a closed loop with nothing beyond it: it has no two ends, and
+    // no surface to run on into.
+    case ToolId::SetFlow:
+    case ToolId::Straighten:
+        return static_cast<u8>(kVertex | kEdge);
+    case ToolId::Relax:
+    case ToolId::Conform:
+    case ToolId::SpaceEvenly:
+    case ToolId::Circularize:
+        return static_cast<u8>(kVertex | kEdge | kBorder | kPolygon);
     // 3ds Max's Delete: a polygon, or every polygon a vertex or an edge is in.
     case ToolId::Delete:
         return static_cast<u8>(kVertex | kEdge | kBorder | kPolygon);
@@ -121,6 +132,8 @@ u8 LevelsOf(ToolId tool) {
         return static_cast<u8>(kVertex | kEdge | kPolygon);
     case ToolId::Cut:
         return static_cast<u8>(kVertex | kEdge | kPolygon);
+    // An inset goes round polygons, or along edges: one side of them, or both.
+    case ToolId::Inset:
     case ToolId::Bridge:
         return static_cast<u8>(kEdge | kBorder | kPolygon);
     // The whole-mesh ones, which the Mesh level runs over every offered mesh
@@ -132,14 +145,14 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Retriangulate:
     case ToolId::Triangulate:
     case ToolId::Primitive:
-    // The Control Gizmo bends whole meshes up there and the selected polygons
-    // down here, and nothing else in between.
-    case ToolId::ControlGizmo:
         return static_cast<u8>(kMesh | kPolygon);
     case ToolId::Mirror:
     case ToolId::Boolean:
         return kMesh;
     case ToolId::Symmetry:
+    // The Control Gizmo bends whole meshes up there, and down here the vertices
+    // the selection has, whatever kind it is.
+    case ToolId::ControlGizmo:
         return static_cast<u8>(kMesh | kVertex | kEdge | kBorder | kPolygon);
     case ToolId::None:
     case ToolId::Count:
@@ -168,6 +181,12 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
         return kEdgeExtrudeSteps;
     case ToolId::Chamfer:
     case ToolId::Weld:
+    case ToolId::Relax:
+    case ToolId::SetFlow:
+    case ToolId::Straighten:
+    case ToolId::SpaceEvenly:
+    case ToolId::Circularize:
+    case ToolId::Solidify:
         return kTargetAmount;
     // A join's angle is a distance in the same sense: move it and watch, close
     // it with a click. Over the whole mesh there is nothing to point at first.
@@ -177,7 +196,9 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
                      : std::span<const MeshStep>(kTargetAmount);
     // The polygons, then the edge they swing on, then how far (§3.8): the one
     // amount tool with a pick of its own between its target and its amount.
+    // Conform's is the mesh it lays on.
     case ToolId::Hinge:
+    case ToolId::Conform:
         return kTargetSecondAmount;
 
     // ---- A count, and where the loops sit (§7.3) ----
@@ -343,9 +364,11 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     // EDGE of them, picked at the Polygon level (§3.8).
     case ToolId::Hinge:
         return step == MeshStep::Second ? PickKind::Edge : PickKind::Polygon;
+    case ToolId::Conform:
+        return step == MeshStep::Second ? PickKind::Mesh : OfLevel(level);
     case ToolId::Extrude:
-    case ToolId::Inset:
     case ToolId::Poke:
+    case ToolId::Solidify:
     case ToolId::LoopSegment:
     case ToolId::Detach:
     case ToolId::Flip:
@@ -354,18 +377,17 @@ PickKind PickOf(ToolId tool, MeshStep step, MeshLevel level) {
     case ToolId::ToPolygons:
     case ToolId::Retriangulate:
     case ToolId::Triangulate:
-    case ToolId::ControlGizmo:
         return PickKind::Polygon;
     default:
-        // Weld, Target Weld, Bridge, Connect, Remove, Collapse, Delete, Create
-        // Polygon, Chamfer, Make Planar: the level's own elements, which is how
-        // each already reads them.
+        // Weld, Target Weld, Bridge, Inset, Connect, Remove, Collapse, Delete,
+        // Create Polygon, Chamfer, Make Planar, Control Gizmo: the level's own
+        // elements, which is how each already reads them.
         return OfLevel(level);
     }
 }
 
 bool PickAnswersTool(ToolId tool, MeshStep step) {
-    return tool == ToolId::Hinge && step == MeshStep::Second;
+    return (tool == ToolId::Hinge || tool == ToolId::Conform) && step == MeshStep::Second;
 }
 
 MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection, PrimitiveKind shape) {
@@ -455,6 +477,8 @@ const char* StepKey(const MeshDraft& draft) {
             return "edit.mesh.step.pick.ring";
         case PickKind::VertexOrEdge:
             return "edit.mesh.step.pick.point";
+        case PickKind::Mesh:
+            return "edit.mesh.step.conform.to";
         case PickKind::None:
             break;
         }
@@ -470,11 +494,21 @@ const char* StepKey(const MeshDraft& draft) {
         case ToolId::ExtrudeBorder:
             return "edit.mesh.step.distance";
         case ToolId::Inset:
-            return "edit.mesh.step.inset";
+            return draft.level == MeshLevel::Polygon ? "edit.mesh.step.inset" : "edit.mesh.step.inset_edge";
         case ToolId::Chamfer:
             return "edit.mesh.step.chamfer";
         case ToolId::Weld:
+        case ToolId::Circularize:
             return "edit.mesh.step.radius";
+        case ToolId::Relax:
+        case ToolId::SetFlow:
+            return "edit.mesh.step.strength.passes";
+        case ToolId::Conform:
+        case ToolId::Straighten:
+        case ToolId::SpaceEvenly:
+            return "edit.mesh.step.strength";
+        case ToolId::Solidify:
+            return "edit.mesh.step.thickness";
         case ToolId::ToQuads:
         case ToolId::ToPolygons:
         case ToolId::Hinge:
@@ -491,7 +525,7 @@ const char* StepKey(const MeshDraft& draft) {
         if (draft.tool == ToolId::ExtrudeBorder)
             return "edit.mesh.step.edge.segments";
         if (draft.tool == ToolId::Inset)
-            return "edit.mesh.step.corners";
+            return draft.level == MeshLevel::Polygon ? "edit.mesh.step.corners" : "edit.mesh.step.inset_edge.rows";
         return draft.tool == ToolId::GridFill ? "edit.mesh.step.grid_fill" : "edit.mesh.step.segments";
     // A spike has no top to widen: its taper swells or pinches its sides. A
     // strip has a far side rather than a top.
@@ -508,7 +542,7 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Bend:
         return "edit.mesh.step.bend";
     case MeshStep::Depth:
-        return "edit.mesh.step.depth";
+        return draft.level == MeshLevel::Polygon ? "edit.mesh.step.depth" : "edit.mesh.step.inset_edge.depth";
     case MeshStep::Slide:
         return draft.tool == ToolId::Stitch ? "edit.mesh.step.stitch.meet" : "edit.mesh.step.slide";
     case MeshStep::Outline:
@@ -576,41 +610,52 @@ constexpr ToolId kVertexMerge[] = {ToolId::Weld, ToolId::TargetWeld, ToolId::Col
                                    ToolId::Delete};
 constexpr ToolId kVertexCut[] = {ToolId::Connect, ToolId::Cut};
 constexpr ToolId kVertexBuild[] = {ToolId::Chamfer, ToolId::CreatePolygon};
-constexpr ToolId kVertexShape[] = {ToolId::MakePlanar, ToolId::Symmetry};
+constexpr ToolId kVertexAlign[] = {ToolId::Relax,       ToolId::MakePlanar,  ToolId::SetFlow, ToolId::Straighten,
+                                   ToolId::SpaceEvenly, ToolId::Circularize, ToolId::Conform};
+constexpr ToolId kVertexShape[] = {ToolId::Symmetry, ToolId::ControlGizmo};
 constexpr ToolSection kVertexSections[] = {{ToolGroup::Merge, kVertexMerge},
                                            {ToolGroup::Cut, kVertexCut},
                                            {ToolGroup::Build, kVertexBuild},
+                                           {ToolGroup::Align, kVertexAlign},
                                            {ToolGroup::Shape, kVertexShape}};
 
-constexpr ToolId kEdgeBuild[] = {ToolId::Chamfer, ToolId::ExtrudeBorder, ToolId::Bridge};
+constexpr ToolId kEdgeBuild[] = {ToolId::Chamfer, ToolId::ExtrudeBorder, ToolId::Inset, ToolId::Bridge};
 constexpr ToolId kEdgeCut[] = {ToolId::LoopCut, ToolId::Connect, ToolId::Cut, ToolId::InsertVertex, ToolId::Divide};
 constexpr ToolId kEdgeMerge[] = {ToolId::Collapse, ToolId::Remove, ToolId::Delete, ToolId::Stitch};
 constexpr ToolId kEdgeShading[] = {ToolId::Hard, ToolId::Soft};
-constexpr ToolId kEdgeShape[] = {ToolId::MakePlanar, ToolId::Symmetry};
+constexpr ToolId kEdgeAlign[] = {ToolId::Relax,       ToolId::SetFlow,    ToolId::Straighten, ToolId::Circularize,
+                                 ToolId::SpaceEvenly, ToolId::MakePlanar, ToolId::Conform};
+constexpr ToolId kEdgeShape[] = {ToolId::Symmetry, ToolId::ControlGizmo};
 constexpr ToolId kEdgeTopology[] = {ToolId::Turn};
-constexpr ToolSection kEdgeSections[] = {{ToolGroup::Build, kEdgeBuild},     {ToolGroup::Cut, kEdgeCut},
-                                         {ToolGroup::Merge, kEdgeMerge},     {ToolGroup::Shading, kEdgeShading},
-                                         {ToolGroup::Shape, kEdgeShape},     {ToolGroup::Topology, kEdgeTopology}};
+constexpr ToolSection kEdgeSections[] = {{ToolGroup::Build, kEdgeBuild},      {ToolGroup::Cut, kEdgeCut},
+                                         {ToolGroup::Merge, kEdgeMerge},      {ToolGroup::Align, kEdgeAlign},
+                                         {ToolGroup::Shading, kEdgeShading},  {ToolGroup::Shape, kEdgeShape},
+                                         {ToolGroup::Topology, kEdgeTopology}};
 
-constexpr ToolId kBorderBuild[] = {ToolId::ExtrudeBorder, ToolId::Cap, ToolId::Bridge, ToolId::GridFill,
-                                   ToolId::CreatePolygon};
+constexpr ToolId kBorderBuild[] = {ToolId::ExtrudeBorder, ToolId::Inset,    ToolId::Cap,
+                                   ToolId::Bridge,        ToolId::GridFill, ToolId::CreatePolygon};
 constexpr ToolId kBorderMerge[] = {ToolId::Weld, ToolId::TargetWeld, ToolId::Stitch, ToolId::Delete};
-constexpr ToolId kBorderShape[] = {ToolId::Symmetry};
+constexpr ToolId kBorderAlign[] = {ToolId::Relax, ToolId::Circularize, ToolId::SpaceEvenly, ToolId::Conform};
+constexpr ToolId kBorderShape[] = {ToolId::Symmetry, ToolId::ControlGizmo};
 constexpr ToolSection kBorderSections[] = {{ToolGroup::Build, kBorderBuild},
                                            {ToolGroup::Merge, kBorderMerge},
+                                           {ToolGroup::Align, kBorderAlign},
                                            {ToolGroup::Shape, kBorderShape}};
 
-constexpr ToolId kPolygonBuild[] = {ToolId::Extrude, ToolId::Inset, ToolId::Bevel,        ToolId::Bridge,
-                                    ToolId::Poke,    ToolId::Hinge, ToolId::CreatePolygon};
+constexpr ToolId kPolygonBuild[] = {ToolId::Extrude, ToolId::Inset, ToolId::Bevel,    ToolId::Bridge,
+                                    ToolId::Poke,    ToolId::Hinge, ToolId::Solidify, ToolId::CreatePolygon};
 constexpr ToolId kPolygonCut[] = {ToolId::Cut, ToolId::LoopSegment, ToolId::Slice};
 constexpr ToolId kPolygonMerge[] = {ToolId::Delete, ToolId::Collapse};
 constexpr ToolId kPolygonParts[] = {ToolId::Duplicate, ToolId::Detach, ToolId::Array, ToolId::Primitive};
-constexpr ToolId kPolygonShape[] = {ToolId::Symmetry, ToolId::Symmetrize, ToolId::MakePlanar, ToolId::ControlGizmo};
+constexpr ToolId kPolygonAlign[] = {ToolId::Relax, ToolId::MakePlanar, ToolId::Circularize, ToolId::SpaceEvenly,
+                                    ToolId::Conform};
+constexpr ToolId kPolygonShape[] = {ToolId::Symmetry, ToolId::Symmetrize, ToolId::ControlGizmo};
 constexpr ToolId kPolygonTopology[] = {ToolId::ToQuads,     ToolId::ToPolygons,        ToolId::Retriangulate,
                                        ToolId::Triangulate, ToolId::EditTriangulation, ToolId::Flip};
 constexpr ToolSection kPolygonSections[] = {{ToolGroup::Build, kPolygonBuild}, {ToolGroup::Cut, kPolygonCut},
                                             {ToolGroup::Merge, kPolygonMerge}, {ToolGroup::Parts, kPolygonParts},
-                                            {ToolGroup::Shape, kPolygonShape}, {ToolGroup::Topology, kPolygonTopology}};
+                                            {ToolGroup::Align, kPolygonAlign}, {ToolGroup::Shape, kPolygonShape},
+                                            {ToolGroup::Topology, kPolygonTopology}};
 
 } // namespace
 
@@ -640,6 +685,8 @@ const char* ToolGroupKey(ToolGroup group) {
         return "edit.mesh.group.merge";
     case ToolGroup::Parts:
         return "ribbon.group.parts";
+    case ToolGroup::Align:
+        return "edit.mesh.group.align";
     case ToolGroup::Shape:
         return "edit.mesh.group.shape";
     case ToolGroup::Shading:
@@ -653,7 +700,14 @@ const char* ToolGroupKey(ToolGroup group) {
 }
 
 bool WantsWheel(const MeshDraft& draft) {
-    return draft.tool != ToolId::None && !Done(draft) && StepAt(draft) == MeshStep::Segments;
+    if (draft.tool == ToolId::None || Done(draft))
+        return false;
+    const MeshStep step = StepAt(draft);
+    return step == MeshStep::Segments || (step == MeshStep::Amount && RunsInPasses(draft.tool));
+}
+
+bool RunsInPasses(ToolId tool) {
+    return tool == ToolId::Relax || tool == ToolId::SetFlow;
 }
 
 } // namespace whiteout::flakes::edit

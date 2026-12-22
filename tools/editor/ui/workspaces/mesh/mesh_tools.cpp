@@ -80,8 +80,9 @@ struct ExtraTool {
 constexpr ExtraTool kExtras[] = {
     {edit::ToolId::LoopCut, MeshLevel::Edge, ui::Icon::SwiftLoop, "edit.mesh.swift", "edit.mesh.swift.tip",
      [](ElementOverlay& elements) { elements.ArmSwiftLoop(); }},
-    {edit::ToolId::Remove, MeshLevel::Edge, ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop", nullptr,
-     [](ElementOverlay& elements) { elements.ShapeChain(edit::ChainTool::Dissolve); }},
+    {edit::ToolId::Remove, MeshLevel::Edge, ui::Icon::DissolveLoop, "edit.mesh.dissolve_loop",
+     "edit.mesh.dissolve_loop.tip",
+     [](ElementOverlay& elements) { elements.DissolveLoop(); }},
     {edit::ToolId::Collapse, MeshLevel::Vertex, ui::Icon::CollapseFirst, "edit.mesh.first", "edit.mesh.pair.invalid",
      [](ElementOverlay& elements) { elements.CollapsePair(false); }},
     {edit::ToolId::Collapse, MeshLevel::Vertex, ui::Icon::CollapseLast, "edit.mesh.last", "edit.mesh.pair.invalid",
@@ -106,91 +107,7 @@ void MeshPanel::BuildToolSections(edit::EditSession& session) {
                     extra.run(elements_);
         }
     }
-    BuildShapeTools(session);
-    BuildShapeChain(session);
     BuildInspector(session);
-}
-
-void MeshPanel::BuildShapeTools(edit::EditSession& session) {
-    if (!Subsection("edit.mesh.shape.title", false))
-        return;
-    const MeshLevel level = session.Level();
-    edit::ElementTools& tools = session.ElementToolState();
-    auto& shape = session.State<edit::ShapeSettings>();
-    ImGui::PushID("Shape");
-    if (ImGui::Checkbox(T("edit.mesh.shape.individual"), &shape.individual) && shape.individual)
-        shape.customPivot = false;
-    if (ImGui::Checkbox(T("edit.mesh.shape.pivot"), &shape.customPivot) && shape.customPivot)
-        shape.individual = false;
-    if (shape.customPivot)
-        ImGui::DragFloat3("##Pivot", &shape.pivot.x, 0.1f);
-    if (ui::IconButton("pick", ui::Icon::Pointer, T("edit.mesh.shape.pick"), 0.0f, shape.pickPivot))
-        elements_.PickPivot();
-    if (shape.pickPivot)
-        ui::WrappedText(T("edit.mesh.shape.pick_tip"));
-    const char* modes[] = {T("edit.mesh.level.vertex"), T("edit.mesh.level.edge"), T("edit.mesh.shape.midpoint"),
-                           T("edit.mesh.shape.center"), T("edit.mesh.shape.surface")};
-    ImGui::Checkbox(T("edit.snap"), &tools.snapVertex);
-    if (ImGui::Combo(T("edit.mesh.shape.feature"), &shape.snap, modes, 5))
-        tools.snapVertex = true;
-    ImGui::Separator();
-    ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &shape.strength, 0.01f, 1.f);
-    ImGui::SliderInt(T("edit.mesh.shape.iterations"), &shape.iterations, 1, 50);
-    ImGui::Checkbox(T("edit.mesh.shape.pin"), &shape.pinBorders);
-    ButtonGrid smoothing;
-    if (smoothing.Button(ui::Icon::Smooth, "uv.tool.relax"))
-        elements_.ApplyShape(edit::ShapeAction::Relax);
-    if ((level == MeshLevel::Vertex || level == MeshLevel::Edge) &&
-        smoothing.Button(ui::Icon::Flow, "edit.mesh.shape.flow"))
-        elements_.ApplyShape(edit::ShapeAction::Flow);
-    const auto& meshes = session.Document().models[session.ModelIndex()].meshes;
-    if (!meshes.empty()) {
-        ImGui::InputInt(T("edit.mesh.shape.target"), &shape.target);
-        shape.target = std::clamp(shape.target, 0, static_cast<i32>(meshes.size()) - 1);
-        if (ui::IconButton("pick_target", ui::Icon::Pointer, T("edit.mesh.shape.pick_target"), 0.0f,
-                           shape.pickSurface)) {
-            shape.pickPivot = false;
-            shape.pickSurface = !shape.pickSurface;
-        }
-        if (shape.pickSurface)
-            ui::WrappedText(T("edit.mesh.shape.pick_tip"));
-        else
-            ui::WrappedText(meshes[shape.target].name.c_str());
-        ImGui::DragFloat(T("edit.panel.offset"), &shape.offset, 0.01f);
-        if (ButtonGrid().Button(ui::Icon::Conform, "edit.mesh.shape.conform"))
-            elements_.ApplyShape(edit::ShapeAction::Conform);
-    }
-    if (level == MeshLevel::Polygon) {
-        ImGui::DragFloat(T("fracture.thickness"), &shape.thickness, 0.01f, 0.001f, 100000.f, "%.3f",
-                         ImGuiSliderFlags_AlwaysClamp);
-        if (ButtonGrid().Button(ui::Icon::Solidify, "edit.mesh.shape.solidify"))
-            elements_.ApplyShape(edit::ShapeAction::Solidify);
-        ui::WrappedText(T("edit.mesh.shape.sheet_error"));
-    }
-    ImGui::PopID();
-}
-
-void MeshPanel::BuildShapeChain(edit::EditSession& session) {
-    if (!Subsection("edit.mesh.chain", false))
-        return;
-    const MeshLevel level = session.Level();
-    edit::ElementTools& tools = session.ElementToolState();
-    ImGui::PushID("Chain");
-    ImGui::SliderFloat(T("edit.mesh.tool.planar.strength"), &tools.shapeStrength, 0.01f, 1.f);
-    ButtonGrid along;
-    if ((level == MeshLevel::Edge || level == MeshLevel::Vertex) &&
-        along.Button(ui::Icon::Straighten, "edit.mesh.straighten"))
-        elements_.ShapeChain(edit::ChainTool::Straighten);
-    if (along.Button(ui::Icon::SpaceEvenly, "edit.mesh.space_evenly"))
-        elements_.ShapeChain(edit::ChainTool::Space);
-    ImGui::DragFloat(T("edit.panel.radius"), &tools.circleRadius, 0.05f, 0.f, 100000.f, "%.3f",
-                     ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat(T("edit.panel.rotation"), &tools.circleRotation, -180.f, 180.f);
-    ImGui::Checkbox(T("edit.mesh.flatten"), &tools.circleFlatten);
-    if (ButtonGrid().Button(ui::Icon::Circularize, "edit.mesh.circularize"))
-        elements_.ShapeChain(edit::ChainTool::Circle);
-    ui::WrappedText(T("edit.mesh.closed_chain"));
-    ImGui::PopID();
 }
 
 // What is wrong with the mesh, selected at the level it is wrong at.

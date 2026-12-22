@@ -37,6 +37,8 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<u32>(tools.extrudeType);
     case edit::ToolParam::InsetType:
         return static_cast<u32>(tools.insetType);
+    case edit::ToolParam::InsetSide:
+        return std::min<u32>(tools.insetSide, 2);
     case edit::ToolParam::ExtrudeAim:
         return std::min<u32>(tools.extrudeAim, 4);
     case edit::ToolParam::ExtrudeWallUv:
@@ -85,6 +87,12 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.booleanFaces, 2);
     case edit::ToolParam::ArrayPivot:
         return std::min<u32>(tools.arrayPivot, 1);
+    case edit::ToolParam::RelaxKind:
+        return static_cast<u32>(tools.shape.relaxKind);
+    case edit::ToolParam::ConformWay:
+        return static_cast<u32>(tools.shape.conformWay);
+    case edit::ToolParam::SolidifySide:
+        return static_cast<u32>(tools.shape.solidifySide);
     default:
         return 0;
     }
@@ -97,6 +105,9 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         break;
     case edit::ToolParam::InsetType:
         tools.insetType = static_cast<edit::InsetKind>(value);
+        break;
+    case edit::ToolParam::InsetSide:
+        tools.insetSide = value;
         break;
     case edit::ToolParam::ExtrudeAim:
         tools.extrudeAim = value;
@@ -170,6 +181,15 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
     case edit::ToolParam::ArrayPivot:
         tools.arrayPivot = value;
         break;
+    case edit::ToolParam::RelaxKind:
+        tools.shape.relaxKind = static_cast<edit::RelaxKind>(value);
+        break;
+    case edit::ToolParam::ConformWay:
+        tools.shape.conformWay = static_cast<edit::ConformWay>(value);
+        break;
+    case edit::ToolParam::SolidifySide:
+        tools.shape.solidifySide = static_cast<edit::SolidifySide>(value);
+        break;
     default:
         break;
     }
@@ -200,6 +220,8 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.pokeSegments);
     case edit::ToolParam::InsetCorners:
         return static_cast<i32>(tools.insetCorners);
+    case edit::ToolParam::InsetRows:
+        return static_cast<i32>(tools.insetRows);
     case edit::ToolParam::DivideSegments:
         return static_cast<i32>(tools.divideSegments);
     case edit::ToolParam::PrimitiveSides:
@@ -220,6 +242,10 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.gridSpan);
     case edit::ToolParam::GridOffset:
         return tools.gridOffset;
+    case edit::ToolParam::RelaxPasses:
+        return static_cast<i32>(tools.shape.relaxPasses);
+    case edit::ToolParam::FlowPasses:
+        return static_cast<i32>(tools.shape.flowPasses);
     default:
         return 0;
     }
@@ -241,6 +267,9 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::InsetCorners:
         tools.insetCorners = static_cast<u32>(std::clamp(value, 0, 16));
+        break;
+    case edit::ToolParam::InsetRows:
+        tools.insetRows = static_cast<u32>(std::clamp(value, 1, 64));
         break;
     case edit::ToolParam::DivideSegments:
         tools.divideSegments = static_cast<u32>(std::max(2, value));
@@ -271,6 +300,12 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::GridOffset:
         tools.gridOffset = value;
+        break;
+    case edit::ToolParam::RelaxPasses:
+        tools.shape.relaxPasses = static_cast<u32>(std::clamp(value, 1, static_cast<i32>(edit::kMostShapePasses)));
+        break;
+    case edit::ToolParam::FlowPasses:
+        tools.shape.flowPasses = static_cast<u32>(std::clamp(value, 1, static_cast<i32>(edit::kMostShapePasses)));
         break;
     default:
         break;
@@ -325,6 +360,18 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.booleanCloseCut;
     case edit::ToolParam::BooleanKeepOperands:
         return tools.booleanKeepOperands;
+    case edit::ToolParam::RelaxHold:
+        return tools.shape.relaxHoldBorders;
+    case edit::ToolParam::FlowHold:
+        return tools.shape.flowHoldBorders;
+    case edit::ToolParam::StraightenEven:
+        return tools.shape.straightenEven;
+    case edit::ToolParam::CircleFlatten:
+        return tools.shape.circleFlatten;
+    case edit::ToolParam::CircleEven:
+        return tools.shape.circleEven;
+    case edit::ToolParam::SolidifyEven:
+        return tools.shape.solidifyEven;
     default:
         return false;
     }
@@ -401,6 +448,24 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
     case edit::ToolParam::BooleanKeepOperands:
         tools.booleanKeepOperands = value;
         break;
+    case edit::ToolParam::RelaxHold:
+        tools.shape.relaxHoldBorders = value;
+        break;
+    case edit::ToolParam::FlowHold:
+        tools.shape.flowHoldBorders = value;
+        break;
+    case edit::ToolParam::StraightenEven:
+        tools.shape.straightenEven = value;
+        break;
+    case edit::ToolParam::CircleFlatten:
+        tools.shape.circleFlatten = value;
+        break;
+    case edit::ToolParam::CircleEven:
+        tools.shape.circleEven = value;
+        break;
+    case edit::ToolParam::SolidifyEven:
+        tools.shape.solidifyEven = value;
+        break;
     default:
         break;
     }
@@ -434,6 +499,8 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.pokeBend;
     case edit::ToolParam::InsetDepth:
         return tools.insetDepth;
+    case edit::ToolParam::InsetEdgeDepth:
+        return tools.insetEdgeDepth;
     case edit::ToolParam::JoinFaceAngle:
         return tools.joinFaceAngle;
     case edit::ToolParam::JoinShapeAngle:
@@ -456,6 +523,12 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.arrayScale;
     case edit::ToolParam::StitchMeet:
         return tools.stitchMeet;
+    case edit::ToolParam::ConformOffset:
+        return tools.shape.conformOffset;
+    case edit::ToolParam::CircleStrength:
+        return tools.shape.circleStrength;
+    case edit::ToolParam::CircleRotation:
+        return tools.shape.circleRotation;
     default:
         return 0.0f;
     }
@@ -532,6 +605,9 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
     case edit::ToolParam::InsetDepth:
         tools.insetDepth = value;
         break;
+    case edit::ToolParam::InsetEdgeDepth:
+        tools.insetEdgeDepth = value;
+        break;
     case edit::ToolParam::JoinFaceAngle:
         tools.joinFaceAngle = value;
         break;
@@ -564,6 +640,15 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::StitchMeet:
         tools.stitchMeet = std::clamp(value, 0.0f, 1.0f);
+        break;
+    case edit::ToolParam::ConformOffset:
+        tools.shape.conformOffset = value;
+        break;
+    case edit::ToolParam::CircleStrength:
+        tools.shape.circleStrength = std::clamp(value, 0.0f, 100.0f);
+        break;
+    case edit::ToolParam::CircleRotation:
+        tools.shape.circleRotation = std::clamp(value, -180.0f, 180.0f);
         break;
     default:
         break;

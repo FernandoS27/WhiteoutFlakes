@@ -25,13 +25,16 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 | Level | Ops |
 |---|---|
 | faces | extrude, inset, hinge, delete, flip, detach, duplicate, planar |
-| edges | chamfer, bevel, extrude, bridge, loop_cut, connect, dissolve, hard, soft, divide |
-| borders | cap, bridge, extrude |
+| edges | chamfer, bevel, extrude, inset, bridge, loop_cut, connect, dissolve, hard, soft, divide |
+| borders | cap, bridge, extrude, inset |
 | vertices | weld, collapse, polygon |
+| any level | lattice |
 | whole meshes | slice, symmetrize, symmetry (Live Symmetry on or off), mirror, triangulate, retriangulate, to_quads, to_polygons, subdivide, smooth, normals |
 
 - Each op is one press of the editor's own tool: one undo step, with its output selected. An extrude's new faces are selected, ready for the next extrude.
 - `extrude` on edges or borders grows a strip from them. A border's carries on the surface; an interior edge's stands along the normal. `angle_deg` turns the strip about its edge (90 stands a border's up, -90 folds it under), and `curl_deg` with some `segments` rolls it into a lip or a cuff. `even_thickness` keeps its width round corners, `flat_end` brings the far side onto one plane, and `end` closes it: `cap` puts a face across a closed run, `point` narrows each run to one vertex, which with `type: "by_edge"` is a row of teeth. `taper`, `twist_deg`, `bend_deg`, `direction` and `wall_uvs` work as they do on faces.
+- `inset` on edges or borders lays a rim of faces beside them, `amount` wide, and the surface and its UVs stay where they are. `side` says where an interior edge's rim goes: `inside` (into a closed loop, into the bend of an open line, away from the mesh's border), `outside`, or `both`. A border has one side, and edges that branch get a rim on every side. `segments` cuts the rim into rows and `depth` lifts or sinks its new line, which is selected afterwards at level `edges`. `even`, `relative` and `clamp` work as they do on faces.
+- To smooth or align points there are commands of their own, run with `command_run` or in a batch: `mesh_relax` (`kind` smooth, keep_volume or along_surface), `mesh_set_flow`, `mesh_conform {target, toward, offset}` onto another mesh, and `mesh_solidify {thickness, side, even}`, which gives every open sheet a selected face is on a second layer and a rim.
 - `bridge` joins two border loops (level `borders`), two polygons (`faces`), or at level `edges` two border edges or two runs of touching ones. Single edges get one quad, or a triangle where they share a vertex; runs of different lengths get triangles between. `segments` cuts the band into rows, `twist` slides one side along by corners, and `taper` narrows or widens the middle rows.
 - A refusal is the editor's own sentence, such as "Select something first." or "That would join surfaces at a single vertex", and nothing changes.
 - `subdivide` rounds with Catmull-Clark. Sharp edges hold their line unless `creases` is false; a primitive box's edges are sharp, so run `soft` on them first for a rounded box.
@@ -39,7 +42,7 @@ How to build and change meshes with `mesh_create`, `select`, `mesh_op` and `tran
 - `bevel {amount, segments, profile}` is a rounded chamfer. Each edge becomes `segments` strips across a curve: `profile` 0.5 is round, 0.25 flat and near 1 square. A corner where three bevelled edges meet closes with a fan of triangles. `chamfer` is the one-segment, flat form.
 
 - `symmetrize` and `symmetry` mirror in one plane (`axis`, or `origin` and `normal`), in several (`axes: ["x", "-y"]`, "-" for the negative side as the source) or round an axis (`radial: {axis, count}`). `uvs` flips or shifts the copies' UVs. With `symmetry` on, edit the source side alone: each op mirrors to the copies when it lands, and a selection wholly on a copy is refused. `symmetry {on: false}` ends it and keeps the mesh. A `.wem` saves the mode and opens with it on; no other format carries it.
-- `lattice {moves: [{point: [i, j, k], by: [x, y, z]}], divisions?}` bends meshes or faces with a lattice boxed round them on the model's axes: `divisions` + 1 control points along each axis, `[0, 0, 0]` the lowest corner. One undo step.
+- `lattice {moves: [{point: [i, j, k], by: [x, y, z]}], divisions?}` bends whole meshes, or the selected vertices, edges, borders or faces, with a lattice boxed round them on the model's axes: `divisions` + 1 control points along each axis, `[0, 0, 0]` the lowest corner. One undo step.
 
 ## The scene
 

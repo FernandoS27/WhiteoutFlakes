@@ -66,8 +66,18 @@ enum class ViewerRefusal : u8 {
     /// level two polygons.
     NeedsTwoLoops,
     NeedsQuadStrip,
+    /// Conform with no other mesh to lay on.
     NeedsSurface,
+    /// Solidify of a part already closed.
     NeedsSheet,
+    /// A shaping tool whose selection stands where it would put it, or meets
+    /// nothing the way Conform goes.
+    AlreadyShaped,
+    MissedSurface,
+    /// What Straighten, Space Evenly and Circularize run on (shape_tools.h).
+    NeedsChain,
+    NeedsRun,
+    NeedsLoop,
 };
 
 /// Why a command did not run, one sentence each (§5.6); or, not refused, what
@@ -149,19 +159,6 @@ SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool
 /// rigid section's node. False, and @p frame left as it was, when nothing binds
 /// it.
 bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& frame);
-
-/// Per-session options for component transforms and surface edits.
-struct ShapeSettings {
-    bool individual = false, customPivot = false, pickPivot = false;
-    Vector3f pivot{0, 0, 0};
-    i32 snap = 0;
-    i32 target = 0, iterations = 1;
-    f32 strength = 0.5f, thickness = 1.f, offset = 0;
-    bool pinBorders = true, pickSurface = false;
-};
-
-enum class ShapeAction { Relax, Flow, Conform, Solidify };
-ToolRefusal RunShape(const ElementScope& scope, MeshLevel level, ShapeAction action, const ShapeSettings& settings);
 
 /// One drag's points, captured at `began`.
 struct MoveDrag {
@@ -312,11 +309,11 @@ struct LatticeDrag {
 };
 
 /// The Control Gizmo opened over the selection: every vertex of the selected
-/// meshes at the Mesh level, of the selected polygons at the Polygon level. The
-/// lattice is fitted round them on @p axes (document space, unit and square)
-/// with `divisions + 1` points along each, and the tool is an open gesture
-/// (`LiveTool::Lattice`): Apply journals one entry, Cancel puts every vertex
-/// back. Refused at every other level.
+/// meshes at the Mesh level, and below it the selected vertices, or those of the
+/// selected edges, borders or polygons. The lattice is fitted round them on
+/// @p axes (document space, unit and square) with `divisions + 1` points along
+/// each, and the tool is an open gesture (`LiveTool::Lattice`): Apply journals
+/// one entry, Cancel puts every vertex back.
 ToolRefusal BeginLattice(const ElementScope& scope, MeshLevel level, LatticeDrag& drag, const Vector3f (&axes)[3],
                          const u32 (&divisions)[3]);
 /// Every vertex inside @p drag's lattice placed where its controls now bend it,
@@ -361,9 +358,10 @@ wem::geom::ModelPlan PlanPointWeld(wem::Mesh& mesh, const wem::skinning::PointTa
 ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level);
 /// Remove: the selected edges dissolved and the selected vertices' rings
 /// closed, with the panel's Clean vertices.
-enum class ChainTool { Space, Straighten, Circle, Dissolve };
-ToolRefusal RunChainTool(const ElementScope& scope, MeshLevel level, ChainTool tool);
 ToolRefusal RunRemove(const ElementScope& scope, MeshLevel level);
+/// The selected edges removed, and the vertices left on a straight edge with
+/// them; one alone takes its loop.
+ToolRefusal RunDissolveLoop(const ElementScope& scope);
 /// Delete, 3ds Max's: the selected polygons, or every polygon using a selected
 /// vertex or edge, leaving a hole.
 ToolRefusal RunDelete(const ElementScope& scope, MeshLevel level);
@@ -383,11 +381,12 @@ wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
 wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools);
 wem::geom::EdgeExtrudeParams EdgeExtrudeParamsOf(const ElementTools& tools);
 wem::geom::InsetParams InsetParamsOf(const ElementTools& tools);
+wem::geom::EdgeInsetParams EdgeInsetParamsOf(const ElementTools& tools);
 
-/// Extrude and Inset at the Polygon level, Border Extrude at the Border and
-/// Edge levels: each opens a preview the caller then gives an amount. Called
-/// again with another type while one is open, it re-plans that one from what it
-/// captured (§5.4 step 3).
+/// Extrude and Inset at the Polygon level, Border Extrude and the edges' Inset
+/// at the Border and Edge levels: each opens a preview the caller then gives an
+/// amount. Called again with another type while one is open, it re-plans that
+/// one from what it captured (§5.4 step 3).
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type);
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::geom::ExtrudeParams& params);
 /// Border runs extend outward. Interior edges grow along their face normals.
@@ -403,6 +402,11 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level,
 ToolRefusal BeginHinge(const ElementScope& scope, MeshLevel level, u32 hingeMesh, u32 hingeEdge);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type);
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::geom::InsetParams& params);
+/// Inset along the selected edges: a rim beside them, in the surface. The Edge
+/// level comes out with the rim's new line selected, for another press to go on
+/// from; the Border level, which that line is no part of, with its borders.
+ToolRefusal BeginInsetEdges(const ElementScope& scope, MeshLevel level,
+                            const wem::geom::EdgeInsetParams& params = {});
 /// Poke: a vertex on each selected polygon, fanned to its corners; the amount
 /// is its height along the polygon's normal, and @p params the spike's shape
 /// and where on the polygon it stands.

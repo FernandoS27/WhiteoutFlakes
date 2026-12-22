@@ -49,6 +49,8 @@ constexpr ToolId kWithFields[] = {
     ToolId::Symmetry, ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
     ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean, ToolId::Bridge,
     ToolId::Bevel, ToolId::Array, ToolId::GridFill, ToolId::Stitch, ToolId::Poke,
+    ToolId::Relax, ToolId::SetFlow, ToolId::Conform, ToolId::Straighten, ToolId::SpaceEvenly,
+    ToolId::Circularize, ToolId::Solidify,
 };
 
 bool HasFieldsSomewhere(ToolId tool, const edit::ElementTools& state) {
@@ -161,6 +163,15 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
           std::vector<ToolParam>{ToolParam::InsetType, ToolParam::Amount, ToolParam::InsetDepth,
                                  ToolParam::InsetEven, ToolParam::InsetRelative, ToolParam::InsetOutset,
                                  ToolParam::InsetKeepBorders, ToolParam::InsetClamp, ToolParam::InsetCorners});
+    // Along edges it is a rim beside them: a side, where an edge has two, and
+    // rows; none of the polygons' own choices.
+    CHECK(ParamsOf(ToolId::Inset, MeshLevel::Edge, state) ==
+          std::vector<ToolParam>{ToolParam::InsetSide, ToolParam::Amount, ToolParam::InsetRows,
+                                 ToolParam::InsetEdgeDepth, ToolParam::InsetEven, ToolParam::InsetRelative,
+                                 ToolParam::InsetClamp});
+    CHECK(ParamsOf(ToolId::Inset, MeshLevel::Border, state) ==
+          std::vector<ToolParam>{ToolParam::Amount, ToolParam::InsetRows, ToolParam::InsetEdgeDepth,
+                                 ToolParam::InsetEven, ToolParam::InsetRelative, ToolParam::InsetClamp});
     CHECK(ParamsOf(ToolId::Weld, MeshLevel::Vertex, state) ==
           std::vector<ToolParam>{ToolParam::WeldThreshold});
     CHECK(ParamsOf(ToolId::Remove, MeshLevel::Vertex, state) ==
@@ -206,9 +217,9 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
     CHECK(ParamsOf(ToolId::Primitive, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::PrimitiveSize, ToolParam::PrimitiveSides,
                                  ToolParam::PrimitiveSegments, ToolParam::PrimitiveTo});
-    // The Control Gizmo's subdivisions and its Reset, at both its levels; a
-    // new count re-plans, which is what refits the lattice.
-    for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Polygon}) {
+    // The Control Gizmo's subdivisions and its Reset, at every level; a new
+    // count re-plans, which is what refits the lattice.
+    for (const MeshLevel level : kLevels) {
         CHECK(ParamsOf(ToolId::ControlGizmo, level, state) ==
               std::vector<ToolParam>{ToolParam::LatticeDivisions, ToolParam::LatticeReset});
         const std::vector<edit::ToolField> fields = edit::FieldsOf(ToolId::ControlGizmo, level, state);
@@ -315,7 +326,9 @@ TEST_CASE("Only a gesture with an amount has an amount field") {
     // Amount row would be a slider for a gesture that never opened.
     const std::set<ToolId> withAmount = {ToolId::Extrude, ToolId::ExtrudeBorder, ToolId::Inset,   ToolId::Hinge,
                                          ToolId::Chamfer, ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment,
-                                         ToolId::Poke};
+                                         ToolId::Poke, ToolId::Relax, ToolId::SetFlow, ToolId::Conform,
+                                         ToolId::Straighten, ToolId::SpaceEvenly, ToolId::Circularize,
+                                         ToolId::Solidify};
     for (const ToolId tool : EveryTool())
         for (const MeshLevel level : kLevels) {
             const std::vector<ToolParam> params = ParamsOf(tool, level, state);

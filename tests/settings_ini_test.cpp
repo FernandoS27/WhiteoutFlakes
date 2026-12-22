@@ -348,6 +348,7 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.soft.backfacing = false;
     saved.soft.on = true;
     saved.soft.radius = 12.0f;
+    saved.snap = {.on = true, .to = edit::SnapFeature::Surface, .weld = true};
     edit::SaveEditDefaults(saved);
 
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
@@ -391,6 +392,9 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     // Whether it is on, and its reach, are the document's.
     CHECK_FALSE(loaded.soft.on);
     CHECK(loaded.soft.radius == 0.0f);
+    CHECK(loaded.snap.to == edit::SnapFeature::Surface);
+    CHECK(loaded.snap.weld);
+    CHECK_FALSE(loaded.snap.on);
 }
 
 TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") {
@@ -399,7 +403,7 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     {
         std::ofstream f(ini.path);
         f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\nPhysicsPickFilter=0\n"
-             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\nSoftFalloff=9\nSoftBubble=40\n";
+             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\nSoftFalloff=9\nSoftBubble=40\nMeshSnapTo=5\n";
     }
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
     CHECK(loaded.gizmo.space == edit::TransformSpace::World);
@@ -413,6 +417,7 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     CHECK(loaded.physics.jointKind == whiteout::models::wem::JointKind::Count);
     CHECK(loaded.soft.falloff == edit::SoftFalloff::Smooth);
     CHECK(loaded.soft.bubble == edit::kSoftShapeLimit);
+    CHECK(loaded.snap.to == edit::SnapFeature::Vertex);
 }
 
 TEST_CASE("Solid bones start on, whatever the key they had before saved", "[settings]") {

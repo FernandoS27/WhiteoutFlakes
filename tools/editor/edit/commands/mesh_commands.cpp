@@ -12,6 +12,7 @@
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_clipboard.h"
+#include "edit/shape_tools.h"
 #include "edit/skin_edits.h"
 #include "edit/soft_selection.h"
 
@@ -331,8 +332,36 @@ ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     return BeginExtrude(offer.Scope(), level, params);
 }
 
+/// Inset along edges and borders: a rim beside them.
+ToolRefusal InsetRims(Args& args, Offer& offer, MeshLevel level) {
+    for (const char* key : {"type", "outset", "keep_borders", "corner_segments"})
+        if (args.Has(key))
+            args.Fail(std::string(key) + " shapes an inset of polygons: it is for level faces.");
+    wem::geom::EdgeInsetParams params;
+    params.side = args.Enum("side",
+                            {{"inside", wem::geom::InsetSide::Inside},
+                             {"outside", wem::geom::InsetSide::Outside},
+                             {"both", wem::geom::InsetSide::Both}},
+                            wem::geom::InsetSide::Inside);
+    params.even = args.Bool("even", true);
+    params.relative = args.Bool("relative", false);
+    params.clamp = args.Bool("clamp", true);
+    params.depth = args.Number("depth", 0.0f);
+    params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
+    if (!args.Ok())
+        return {};
+    return BeginInsetEdges(offer.Scope(), level, params);
+}
+
 ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
     run.amount = AmountArg(args, "amount", "how far the new rim moves in, in model units", true);
+    if (!args.Ok())
+        return {};
+    if (level != MeshLevel::Polygon)
+        return InsetRims(args, offer, level);
+    for (const char* key : {"side", "segments"})
+        if (args.Has(key))
+            args.Fail(std::string(key) + " shapes a rim along edges: it is for level edges or borders.");
     const wem::geom::InsetType type = args.Enum(
         "type", {{"group", wem::geom::InsetType::Group}, {"by_polygon", wem::geom::InsetType::ByPolygon}},
         wem::geom::InsetType::Group);
@@ -1098,27 +1127,56 @@ struct OpEntry {
 constexpr CommandHints kWrites{};
 constexpr CommandHints kRemoves{false, true, false, false};
 
-template <ShapeAction Action>
+template <LiveTool Tool>
 ToolRefusal OpShape(Args& args, Offer& offer, MeshLevel level, OpRun&) {
-    ShapeSettings settings;
-    if constexpr (Action == ShapeAction::Solidify) {
-        settings.thickness = args.Number("thickness", 1.f);
+    ShapeTools settings;
+    f32 amount = 100.0f;
+    const auto strength = [&](f32 usual) { return std::clamp(args.Number("strength", usual), 0.0f, 1.0f); };
+    const auto passes = [&] { return static_cast<u32>(std::clamp(args.Number("iterations", 1.0f), 1.0f, 50.0f)); };
+    if constexpr (Tool == LiveTool::Relax) {
+        settings.relaxStep = strength(0.5f);
+        settings.relaxPasses = passes();
+        settings.relaxHoldBorders = args.Bool("pin_borders", true);
+        settings.relaxKind = args.Enum("kind",
+                                       {{"smooth", RelaxKind::Smooth},
+                                        {"keep_volume", RelaxKind::KeepVolume},
+                                        {"along_surface", RelaxKind::AlongSurface}},
+                                       RelaxKind::Smooth);
+    } else if constexpr (Tool == LiveTool::SetFlow) {
+        settings.flowStep = strength(1.0f);
+        settings.flowPasses = passes();
+        settings.flowHoldBorders = args.Bool("pin_borders", true);
+    } else if constexpr (Tool == LiveTool::Conform) {
+        amount *= strength(1.0f);
+        const f32 target = args.Number("target", -1.0f);
+        if (target >= 0.0f)
+            settings.conformTarget = static_cast<u32>(std::min(target, 1000000.0f));
+        settings.conformOffset = args.Number("offset", 0.0f);
+        settings.conformWay = args.Enum("toward",
+                                        {{"nearest", ConformWay::Nearest},
+                                         {"normals", ConformWay::Normals},
+                                         {"x", ConformWay::X},
+                                         {"y", ConformWay::Y},
+                                         {"z", ConformWay::Z}},
+                                        ConformWay::Nearest);
     } else {
-        settings.strength = args.Number("strength", Action == ShapeAction::Relax ? 0.5f : 1.f);
-        if constexpr (Action == ShapeAction::Conform) {
-            settings.target = static_cast<i32>(std::clamp(args.Number("target", -1.f), -1.f, 1000000.f));
-            settings.offset = args.Number("offset", 0.f);
-        } else {
-            settings.iterations = static_cast<i32>(std::clamp(args.Number("iterations", 1.f), 1.f, 50.f));
-            settings.pinBorders = args.Bool("pin_borders", true);
-        }
+        amount = std::max(args.Number("thickness", 1.0f), 0.0f);
+        settings.solidifySide = args.Enum("side",
+                                          {{"inward", SolidifySide::Inward},
+                                           {"both", SolidifySide::Both},
+                                           {"outward", SolidifySide::Outward}},
+                                          SolidifySide::Inward);
+        settings.solidifyEven = args.Bool("even", true);
     }
     if (!args.Ok())
         return {};
-    return RunShape(offer.Scope(), level, Action, settings);
+    return RunShape(offer.Scope(), level, Tool, settings, amount);
 }
 
-constexpr auto kSmoothFields = R"("strength":{"type":"number","minimum":0,"maximum":1},"iterations":{"type":"integer","minimum":1,"maximum":50},"pin_borders":{"type":"boolean","default":true})";
+constexpr auto kRelaxFields =
+    R"("strength":{"type":"number","minimum":0,"maximum":1},"iterations":{"type":"integer","minimum":1,"maximum":50},"pin_borders":{"type":"boolean","default":true},"kind":{"type":"string","enum":["smooth","keep_volume","along_surface"],"default":"smooth"})";
+constexpr auto kFlowFields =
+    R"("strength":{"type":"number","minimum":0,"maximum":1},"iterations":{"type":"integer","minimum":1,"maximum":50},"pin_borders":{"type":"boolean","default":true})";
 
 const OpEntry kOps[] = {
     {"mesh_grid_fill", "Fill one even border with quads. Span zero balances the grid.", MeshLevel::Border, kBorders,
@@ -1136,16 +1194,21 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces,
      R"("count":{"type":"integer","minimum":2,"maximum":128},"angle":{"type":"number"},"scale":{"type":"number"},"offset":{"type":"array","items":{"type":"number"}},"pivot":{"type":"array","items":{"type":"number"}},"from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"to":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"spacing":{"type":"number","minimum":0},"trim":{"type":"object","properties":{"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"keep_positive":{"type":"boolean","default":true}},"required":["origin","normal"],"additionalProperties":false})",
      OpConstruct<Construction::Array>, kWrites},
-    {"mesh_relax", "Average neighbouring point positions across the selection.",
-     MeshLevel::Vertex, kVertices | kEdges | kFaces, kSmoothFields, OpShape<ShapeAction::Relax>, kWrites},
+    {"mesh_relax", "Average neighbouring point positions across the selection. kind keep_volume gives back what that "
+                   "shrinks, along_surface evens the spacing alone.",
+     MeshLevel::Vertex, kVertices | kEdges | kBorders | kFaces, kRelaxFields, OpShape<LiveTool::Relax>, kWrites},
     {"mesh_set_flow", "Fit selected points to the curvature across a loop.",
-     MeshLevel::Edge, kVertices | kEdges, kSmoothFields, OpShape<ShapeAction::Flow>, kWrites},
-    {"mesh_conform", "Project selected points onto the nearest surface of another mesh by index.",
+     MeshLevel::Edge, kVertices | kEdges, kFlowFields, OpShape<LiveTool::SetFlow>, kWrites},
+    {"mesh_conform", "Project selected points onto the surface of another mesh by index: the nearest place on it, or "
+                     "along their normals or an axis.",
      MeshLevel::Vertex, kVertices | kEdges | kFaces | kBorders,
-     R"("target":{"type":"integer","minimum":0},"offset":{"type":"number"},"strength":{"type":"number","minimum":0,"maximum":1})",
-     OpShape<ShapeAction::Conform>, kWrites},
-    {"mesh_solidify", "Thicken the open sheets of a fully selected mesh inward and close their rims.",
-     MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
+     R"("target":{"type":"integer","minimum":0},"offset":{"type":"number"},"strength":{"type":"number","minimum":0,"maximum":1},"toward":{"type":"string","enum":["nearest","normals","x","y","z"],"default":"nearest"})",
+     OpShape<LiveTool::Conform>, kWrites},
+    {"mesh_solidify", "Thicken every open sheet a selected face is on and close its rims. even keeps the thickness "
+                      "at bends.",
+     MeshLevel::Polygon, kFaces,
+     R"("thickness":{"type":"number","minimum":0},"side":{"type":"string","enum":["inward","both","outward"],"default":"inward"},"even":{"type":"boolean","default":true})",
+     OpShape<LiveTool::Solidify>, kWrites},
     {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges. Faces: type "
                      "group (the default), local_normal or by_polygon. Edges and borders grow a strip, a border's "
                      "on along the surface: type local_normal (the default), group or by_edge; angle_deg turns it "
@@ -1156,8 +1219,10 @@ const OpEntry kOps[] = {
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
      R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon","by_edge"]},"angle_deg":{"type":"number","minimum":-180,"maximum":180},"curl_deg":{"type":"number","minimum":-360,"maximum":360},"flat_end":{"type":"boolean"},"end":{"type":"string","enum":["open","cap","point"]},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false},"wall_uvs":{"type":"string","enum":["preserve","extend","strip","project","automatic"],"default":"preserve"},"project_axis":{"type":"string","enum":["x","y","z"],"default":"z"})",
      OpExtrude, kWrites},
-    {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
-     kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",
+    {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected. Edges and borders get a rim "
+                   "beside them, in the surface: side says which (inside a loop or a bend, outside it, or both; a "
+                   "border has one side), segments cuts it into rows, and an edges inset leaves its new line selected.",
+     MeshLevel::Polygon, kFaces | kEdges | kBorders, R"("amount":{"type":"number","minimum":0},"side":{"type":"string","enum":["inside","outside","both"],"default":"inside"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",
      OpInset, kWrites},
     {"mesh_poke", "Poke the selected faces: a vertex on each, fanned to its corners and raised by height along the "
                   "face's normal into a spike. segments rings it, which taper (0 a straight cone, above swells, "
@@ -1287,9 +1352,10 @@ const OpEntry kOps[] = {
      MeshLevel::Mesh, kMeshes | kFaces,
      R"("outside":{"type":"boolean","default":true},"angle_deg":{"type":"number","minimum":0,"maximum":180,"default":60})",
      OpNormals, kWrites},
-    {"mesh_lattice", "Bend the meshes (or the selected faces) with a lattice boxed round them on the model's axes: "
-                     "divisions+1 control points along each, the named ones moved by an offset.",
-     MeshLevel::Mesh, kMeshes | kFaces,
+    {"mesh_lattice", "Bend the meshes (or the selected vertices, edges, borders or faces) with a lattice boxed round "
+                     "them on the model's axes: divisions+1 control points along each, the named ones moved by an "
+                     "offset.",
+     MeshLevel::Mesh, kMeshes | kVertices | kEdges | kBorders | kFaces,
      R"("divisions":{"type":"array","items":{"type":"integer","minimum":1,"maximum":15},"minItems":3,"maxItems":3},"moves":{"type":"array","items":{"type":"object"},"description":"[{point: [i,j,k], by: [x,y,z]}]: (0,0,0) is the box's lowest corner."})",
      OpLattice, kWrites},
 };

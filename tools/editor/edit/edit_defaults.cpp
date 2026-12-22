@@ -19,7 +19,7 @@ namespace {
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
 template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class Normals,
-          class KeyReduce, class CurveFit, class Physics, class Effects, class Soft>
+          class KeyReduce, class CurveFit, class Physics, class Effects, class Soft, class Snap>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
@@ -33,6 +33,7 @@ struct Refs {
     Physics& physics;
     Effects& effects;
     Soft& soft;
+    Snap& snap;
 };
 
 /// The Normals workspace's options, which live in a session slot: made on
@@ -56,6 +57,12 @@ auto& SoftOf(S& session) {
 }
 
 template <class S>
+auto& SnapOf(S& session) {
+    ElementSnap& held = const_cast<EditSession&>(session).template State<ElementSnap>();
+    return static_cast<std::conditional_t<std::is_const_v<S>, const ElementSnap&, ElementSnap&>>(held);
+}
+
+template <class S>
 auto RefsOf(S& session) {
     auto& brush = session.SkinTools().brush;
     return Refs<std::remove_reference_t<decltype(session.Gizmo())>,
@@ -69,10 +76,12 @@ auto RefsOf(S& session) {
                 std::remove_reference_t<decltype(CurveFitOf(session))>,
                 std::remove_reference_t<decltype(session.PhysicsView())>,
                 std::remove_reference_t<decltype(session.EffectView())>,
-                std::remove_reference_t<decltype(SoftOf(session))>>{
+                std::remove_reference_t<decltype(SoftOf(session))>,
+                std::remove_reference_t<decltype(SnapOf(session))>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
         brush,           session.UvView(), NormalsOf(session),  session.KeyReduce(),
-        CurveFitOf(session), session.PhysicsView(), session.EffectView(), SoftOf(session)};
+        CurveFitOf(session), session.PhysicsView(), session.EffectView(), SoftOf(session),
+        SnapOf(session)};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -248,6 +257,9 @@ void Visit(A& a, B& b, F&& f) {
     f("SoftConnected", a.soft.connected, b.soft.connected, 0u);
     f("SoftAcrossMeshes", a.soft.acrossMeshes, b.soft.acrossMeshes, 0u);
     f("SoftBackfacing", a.soft.backfacing, b.soft.backfacing, 0u);
+
+    f("MeshSnapTo", a.snap.to, b.snap.to, kSnapFeatures);
+    f("MeshWeldOnSnap", a.snap.weld, b.snap.weld, 0u);
 }
 
 template <class T>

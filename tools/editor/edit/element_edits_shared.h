@@ -193,4 +193,76 @@ ToolRefusal PressOverSelection(const ElementScope& scope, MeshLevel level, bool 
         std::forward<Plan>(plan), twins);
 }
 
+/// A tool with an amount, opened as a preview over the meshes with a selection
+/// at @p level (§5.4 step 1), or re-planned when one of the same tool is
+/// already open (step 3). A refusal writes nothing and cancels neither.
+/// @p plan is handed the mesh, its index and the level's selection of it, which
+/// is with its twins under Live Symmetry.
+template <class Plan>
+ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool tool, Plan&& plan,
+                           Twins twins = Twins::Both) {
+    EditSession& session = scope.session;
+    wem::Model& model = ModelOf(session);
+    const auto planned = [&](wem::Mesh& document, u32 mesh, const ElementSelections& picks) {
+        return PlanWithTwins(session, mesh, document, SelectionSetOf(picks, mesh, level), twins,
+                             [&](wem::Mesh& target, const geom::ElementSet& set) { return plan(target, mesh, set); });
+    };
+    if (LiveGesture* open = session.LiveToChange(); open && open->tool == tool) {
+        // Planned over the captured meshes; a refusal puts back what the
+        // preview showed, and the preview stays open at its amount (AMT-1).
+        const f32 amount = open->amount;
+        std::vector<wem::Mesh> shown;
+        std::vector<wem::geom::ModelPlan> plans;
+        for (const MeshGeometryEdit::Change& change : open->captured) {
+            wem::Mesh& document = model.meshes[change.mesh];
+            shown.push_back(document);
+            document = *change.before;
+            if (!geom::IsModelled(document))
+                geom::PrepareForModelling(document);
+            document.ensureConnectivity();
+            wem::geom::ModelPlan made = planned(document, change.mesh, open->selectionBefore);
+            if (made.refused()) {
+                for (usize i = 0; i < shown.size(); ++i)
+                    model.meshes[open->captured[i].mesh] = std::move(shown[i]);
+                return {.model = made.refusal};
+            }
+            plans.push_back(std::move(made));
+        }
+        open->plans = std::move(plans);
+        for (const MeshGeometryEdit::Change& change : open->captured)
+            session.NoteLiveReshape(change.mesh);
+        SetLiveAmount(session, amount);
+        return {};
+    }
+    session.Settle();
+    const std::vector<u32> meshes = SelectedMeshes(scope, level);
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    LiveGesture gesture;
+    gesture.tool = tool;
+    gesture.level = level;
+    gesture.selectionBefore = session.ElementPicks();
+    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
+    if (written.Refused())
+        return written;
+    Tally tally;
+    for (usize i = 0; i < gesture.captured.size();) {
+        const u32 mesh = gesture.captured[i].mesh;
+        wem::geom::ModelPlan made = planned(model.meshes[mesh], mesh, gesture.selectionBefore);
+        if (made.refused()) {
+            tally.Leave(session, gesture.captured, i, made.refusal);
+            continue;
+        }
+        tally.Done(made);
+        gesture.plans.push_back(std::move(made));
+        ++i;
+    }
+    if (gesture.plans.empty()) {
+        session.ElementPicksToChange() = gesture.selectionBefore;
+        return {.model = tally.first};
+    }
+    session.BeginLive(std::move(gesture), /*reshaped=*/true);
+    return tally.said;
+}
+
 } // namespace whiteout::flakes::edit::element_detail

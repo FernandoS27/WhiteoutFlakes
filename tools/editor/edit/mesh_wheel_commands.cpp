@@ -1,5 +1,8 @@
 #include "edit/mesh_wheel_commands.h"
 
+#include "edit/mesh_steps.h"
+#include "edit/tool_fields.h"
+
 #include <array>
 #include <utility>
 
@@ -127,7 +130,9 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
         r.Command(ui::Icon::CreatePolygon, "edit.mesh.tool.create_polygon", C::CreatePolygon);
         r.Command(ui::Icon::Chamfer, "edit.mesh.tool.chamfer", C::Chamfer);
+        r.Opens(ui::Icon::Smooth, "edit.mesh.group.align", MeshSubmenu::Align);
         r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
+        r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         break;
     case MeshLevel::Edge:
         r.Command(ui::Icon::Chamfer, "edit.mesh.tool.chamfer", C::Chamfer);
@@ -144,6 +149,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Pointer, "ribbon.group.selection", MeshSubmenu::Select);
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
+        r.Command(ui::Icon::Inset, "edit.mesh.tool.inset", C::Inset);
         r.Command(ui::Icon::Bridge, "edit.mesh.tool.bridge", C::Bridge);
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Remove, "edit.mesh.tool.remove", C::Remove);
@@ -153,7 +159,9 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Turn, "edit.mesh.tool.turn", C::Turn);
         r.Command(ui::Icon::Hard, "edit.mesh.tool.hard", C::Sharpen, 1);
         r.Command(ui::Icon::Soft, "edit.mesh.tool.soft", C::Sharpen, 0);
+        r.Opens(ui::Icon::Smooth, "edit.mesh.group.align", MeshSubmenu::Align);
         r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
+        r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         break;
     case MeshLevel::Border:
         r.Command(ui::Icon::Extrude, "edit.mesh.tool.extrude", C::Extrude);
@@ -165,8 +173,11 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Opens(ui::Icon::Pointer, "ribbon.group.selection", MeshSubmenu::Select);
         r.Opens(ui::Icon::Visible, "viewport.section.view", MeshSubmenu::View);
         r.EndSectors();
+        r.Command(ui::Icon::Inset, "edit.mesh.tool.inset", C::Inset);
         r.Command(ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", C::TargetWeld);
         r.Command(ui::Icon::Delete, "edit.mesh.tool.delete", C::Delete);
+        r.Opens(ui::Icon::Smooth, "edit.mesh.group.align", MeshSubmenu::Align);
+        r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         break;
     case MeshLevel::Polygon:
         r.Command(ui::Icon::Extrude, "edit.mesh.tool.extrude", C::Extrude);
@@ -181,11 +192,13 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         // First of the list, under Extrude and Inset's sectors: the third of
         // the Polygon group's amount tools (§3.8), and Shift+Rotate's.
         r.Command(ui::Icon::Hinge, "edit.mesh.tool.hinge", C::Hinge);
+        r.Command(ui::Icon::Solidify, "edit.mesh.tool.solidify", C::Shape, static_cast<u32>(ToolId::Solidify));
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Flip, "edit.mesh.tool.flip", C::Flip);
         r.Command(ui::Icon::Slice, "edit.mesh.tool.slice", C::Slice);
         r.Command(ui::Icon::Duplicate, "edit.mesh.tool.duplicate", C::Duplicate);
         r.Opens(ui::Icon::Detach, "edit.mesh.tool.detach", MeshSubmenu::Detach);
+        r.Opens(ui::Icon::Smooth, "edit.mesh.group.align", MeshSubmenu::Align);
         r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
         r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
         r.Opens(ui::Icon::Symmetrize, "edit.mesh.tool.symmetrize", MeshSubmenu::Symmetry);
@@ -304,6 +317,16 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.EndSectors();
         r.Toggle(ui::Icon::Symmetry, "edit.mesh.tool.symmetry", C::Symmetry, state.symmetryOn);
         r.Toggle(ui::Icon::Symmetrize, "edit.mesh.wheel.mirror_side", C::MirrorFlip, state.mirrorFromPositive);
+        break;
+    case MeshSubmenu::Align:
+        // The panel's section of that name, but for Make Planar, whose ring
+        // stands beside this one.
+        for (const ToolSection& section : ToolSections(state.level))
+            if (section.group == ToolGroup::Align)
+                for (const ToolId tool : section.tools)
+                    if (tool != ToolId::MakePlanar)
+                        r.Command(ToolIcon(tool), ToolNameKey(tool), C::Shape, static_cast<u32>(tool));
+        r.EndSectors();
         break;
     case MeshSubmenu::None:
         break;

@@ -87,12 +87,13 @@ private:
     void BuildLevelForm(edit::EditSession& session);
     /// The Soft Selection section (§5.8, mesh_soft_section.cpp).
     void BuildSoftSection(edit::EditSession& session);
+    /// Snapping and Pivot (§5.10, mesh_transform_section.cpp).
+    void BuildSnapSection(edit::EditSession& session);
+    void BuildPivotSection(edit::EditSession& session);
     /// The Tool section while nothing runs (mesh_tools.cpp): the level's tools
-    /// by what they are for (`edit::ToolSections`), then the settings the shape
-    /// tools share and the inspector, closed until they are asked for.
+    /// by what they are for (`edit::ToolSections`), then the inspector, closed
+    /// until it is asked for.
     void BuildToolSections(edit::EditSession& session);
-    void BuildShapeTools(edit::EditSession& session);
-    void BuildShapeChain(edit::EditSession& session);
     void BuildInspector(edit::EditSession& session);
     void BuildMergePopup(edit::EditSession& session);
     void BuildDeletePopup(edit::EditSession& session);
@@ -126,8 +127,11 @@ private:
     std::optional<MaskRequest> maskRequest_;
 
     /// Soft selection was on when the section was last drawn: it opens itself
-    /// when it is turned on, and stays as the user leaves it after.
+    /// when it is turned on, and stays as the user leaves it after. Snapping
+    /// the same, and Pivot once it is off its default.
     bool softOpened_ = false;
+    bool snapOpened_ = false;
+    bool pivotOpened_ = false;
 
     u32 anchor_ = ~0u;
     std::string nameBuffer_;

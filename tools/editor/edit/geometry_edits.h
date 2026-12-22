@@ -141,6 +141,14 @@ enum class LiveTool : u8 {
     Symmetrize,
     /// Mirror's plane being placed: a picture (`LiveGesture::picture`).
     Mirror,
+    /// The shaping tools (shape_tools.h).
+    Relax,
+    SetFlow,
+    Conform,
+    Straighten,
+    SpaceEvenly,
+    Circularize,
+    Solidify,
 };
 
 /// A tool's preview, open across frames with the mouse up (§5.4), held by the

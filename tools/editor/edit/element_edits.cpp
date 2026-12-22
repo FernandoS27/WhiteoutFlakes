@@ -7,6 +7,7 @@
 #include "edit/mesh_pose.h"
 #include "edit/normal_edits.h"
 #include "edit/soft_selection.h"
+#include "edit/transform_pivot.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/vector_types.h"
 
@@ -14,7 +15,6 @@
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/element_set.h>
 #include <whiteout/models/wem/geometry/ids.h>
-#include <whiteout/models/wem/geometry/fracture/cut.h>
 #include <whiteout/models/wem/geometry/kernel.h>
 #include <whiteout/models/wem/geometry/lattice.h>
 #include <whiteout/models/wem/geometry/modelling.h>
@@ -47,7 +47,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include <queue>
 
 namespace whiteout::flakes::edit {
 
@@ -64,6 +63,7 @@ using element_detail::Press;
 using element_detail::SelectionSetOf;
 using element_detail::PressOver;
 using element_detail::PressOverSelection;
+using element_detail::OpenAmountTool;
 using element_detail::PlanWithTwins;
 using element_detail::Twins;
 using element_detail::PlacesOf;
@@ -549,9 +549,19 @@ const char* RefusalKey(const ToolRefusal& refusal) {
     if (refusal.viewer == ViewerRefusal::NeedsTwoLoops)
         return "edit.mesh.refused.needs_two_loops";
     if (refusal.viewer == ViewerRefusal::NeedsSurface)
-        return "edit.mesh.shape.surface_error";
+        return "edit.mesh.refused.needs_surface";
     if (refusal.viewer == ViewerRefusal::NeedsSheet)
-        return "edit.mesh.shape.sheet_error";
+        return "edit.mesh.refused.needs_sheet";
+    if (refusal.viewer == ViewerRefusal::AlreadyShaped)
+        return "edit.mesh.refused.already_shaped";
+    if (refusal.viewer == ViewerRefusal::MissedSurface)
+        return "edit.mesh.refused.missed_surface";
+    if (refusal.viewer == ViewerRefusal::NeedsChain)
+        return "edit.mesh.refused.needs_chain";
+    if (refusal.viewer == ViewerRefusal::NeedsRun)
+        return "edit.mesh.refused.needs_run";
+    if (refusal.viewer == ViewerRefusal::NeedsLoop)
+        return "edit.mesh.refused.needs_loop";
     if (refusal.viewer == ViewerRefusal::NeedsQuadStrip)
         return "edit.mesh.refused.quad_strip";
     return RefusalKey(refusal.model);
@@ -727,36 +737,6 @@ bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& fra
 }
 
 namespace {
-
-// Geometric points keep coincident UV copies together during deformation.
-struct ShapeGraph {
-    skinning::PointTable points;
-    std::vector<std::vector<u32>> adjacent;
-    std::vector<Vector3f> pos;
-    std::vector<bool> border;
-
-    explicit ShapeGraph(const wem::Mesh& mesh) : points(skinning::BuildPointTable(mesh)),
-        adjacent(points.pointCount), pos(points.pointCount), border(points.pointCount) {
-        const auto vertices = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        for (u32 p = 0; p < points.pointCount; ++p)
-            pos[p] = vertices[points.membersOf(p).front()];
-        const auto& top = mesh.topology();
-        for (u32 e = 0; e < top.edgeCount(); ++e) {
-            if (top.isDeleted(geom::EdgeId(e)))
-                continue;
-            const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            const auto a = points.pointOfVertex(top.from(h).value()), b = points.pointOfVertex(top.to(h).value());
-            if (a == b)
-                continue;
-            adjacent[a].push_back(b);
-            adjacent[b].push_back(a);
-            if (top.isBoundary(geom::EdgeId(e)))
-                border[a] = border[b] = true;
-        }
-        for (auto& row : adjacent)
-            row = SortedUnique(std::move(row));
-    }
-};
 
 /// What a move is weighed by: null and empty for one the whole selection takes
 /// alike.
@@ -1006,7 +986,7 @@ void JoinMove(const ElementScope& scope, LiveGesture& live, MoveDrag& drag, cons
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
                       u32 primaryVertex) {
     return BeginMove(scope, level, drag, primaryMesh, primaryVertex, scope.session.State<SoftSelection>(),
-                     scope.session.State<ShapeSettings>().individual);
+                     scope.session.State<TransformPivot>().mode == PivotMode::EachPart);
 }
 
 ToolRefusal BeginMove(const ElementScope& scope, MeshLevel level, MoveDrag& drag, u32 primaryMesh,
@@ -1078,7 +1058,7 @@ void ResizeInfluence(const ElementScope& scope, MoveDrag& drag, const Vector3f& 
     // Everything back at its start first, what the new reach leaves out too.
     MoveTo(session, drag, Matrix44f::identity(), std::nullopt, session.ElementToolState().recomputeNormals);
     MoveWeights move{drag.field, WeighSoft(*drag.field, session.State<SoftSelection>()),
-                     session.State<ShapeSettings>().individual};
+                     session.State<TransformPivot>().mode == PivotMode::EachPart};
     JoinMove(scope, *live, drag, ReachedMeshes({}, move));
     for (usize i = 0; i < drag.parts.size(); ++i) {
         const u32 m = drag.parts[i].mesh;
@@ -1322,8 +1302,6 @@ ToolRefusal BeginLattice(const ElementScope& scope, MeshLevel level, LatticeDrag
     EditSession& session = scope.session;
     session.Settle();
     drag = {};
-    if (level != MeshLevel::Mesh && level != MeshLevel::Polygon)
-        return {.model = wem::geom::ModelRefusal::EmptySelection};
     const std::vector<u32> meshes = MovedMeshes(scope, level);
     if (meshes.empty())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
@@ -1766,78 +1744,6 @@ bool EveryEdgeIsBorder(const ElementScope& scope, MeshLevel level) {
     return true;
 }
 
-/// A tool with an amount, opened as a preview over the meshes with a selection
-/// at @p level (§5.4 step 1), or re-planned when one of the same tool is
-/// already open (step 3). A refusal writes nothing and cancels neither.
-/// @p plan is handed the mesh, its index and the level's selection of it, which
-/// is with its twins under Live Symmetry.
-template <class Plan>
-ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool tool, Plan&& plan,
-                           Twins twins = Twins::Both) {
-    EditSession& session = scope.session;
-    wem::Model& model = ModelOf(session);
-    const auto planned = [&](wem::Mesh& document, u32 mesh, const ElementSelections& picks) {
-        return PlanWithTwins(session, mesh, document, SelectionSetOf(picks, mesh, level), twins,
-                             [&](wem::Mesh& target, const geom::ElementSet& set) { return plan(target, mesh, set); });
-    };
-    if (LiveGesture* open = session.LiveToChange(); open && open->tool == tool) {
-        // Planned over the captured meshes; a refusal puts back what the
-        // preview showed, and the preview stays open at its amount (AMT-1).
-        const f32 amount = open->amount;
-        std::vector<wem::Mesh> shown;
-        std::vector<wem::geom::ModelPlan> plans;
-        for (const MeshGeometryEdit::Change& change : open->captured) {
-            wem::Mesh& document = model.meshes[change.mesh];
-            shown.push_back(document);
-            document = *change.before;
-            if (!geom::IsModelled(document))
-                geom::PrepareForModelling(document);
-            document.ensureConnectivity();
-            wem::geom::ModelPlan made = planned(document, change.mesh, open->selectionBefore);
-            if (made.refused()) {
-                for (usize i = 0; i < shown.size(); ++i)
-                    model.meshes[open->captured[i].mesh] = std::move(shown[i]);
-                return {.model = made.refusal};
-            }
-            plans.push_back(std::move(made));
-        }
-        open->plans = std::move(plans);
-        for (const MeshGeometryEdit::Change& change : open->captured)
-            session.NoteLiveReshape(change.mesh);
-        SetLiveAmount(session, amount);
-        return {};
-    }
-    session.Settle();
-    const std::vector<u32> meshes = SelectedMeshes(scope, level);
-    if (meshes.empty())
-        return {.model = wem::geom::ModelRefusal::EmptySelection};
-    LiveGesture gesture;
-    gesture.tool = tool;
-    gesture.level = level;
-    gesture.selectionBefore = session.ElementPicks();
-    const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
-    if (written.Refused())
-        return written;
-    Tally tally;
-    for (usize i = 0; i < gesture.captured.size();) {
-        const u32 mesh = gesture.captured[i].mesh;
-        wem::geom::ModelPlan made = planned(model.meshes[mesh], mesh, gesture.selectionBefore);
-        if (made.refused()) {
-            tally.Leave(session, gesture.captured, i, made.refusal);
-            continue;
-        }
-        tally.Done(made);
-        gesture.plans.push_back(std::move(made));
-        ++i;
-    }
-    if (gesture.plans.empty()) {
-        session.ElementPicksToChange() = gesture.selectionBefore;
-        return {.model = tally.first};
-    }
-    session.BeginLive(std::move(gesture), /*reshaped=*/true);
-    return tally.said;
-}
-
 } // namespace
 
 wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools) {
@@ -1905,6 +1811,17 @@ wem::geom::InsetParams InsetParamsOf(const ElementTools& tools) {
     return params;
 }
 
+wem::geom::EdgeInsetParams EdgeInsetParamsOf(const ElementTools& tools) {
+    wem::geom::EdgeInsetParams params;
+    params.side = static_cast<wem::geom::InsetSide>(std::min(tools.insetSide, 2u));
+    params.even = tools.insetEven;
+    params.relative = tools.insetRelative;
+    params.clamp = tools.insetClamp;
+    params.depth = tools.insetEdgeDepth;
+    params.segments = std::clamp(tools.insetRows, 1u, 64u);
+    return params;
+}
+
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type) {
     wem::geom::ExtrudeParams params;
     params.type = type;
@@ -1920,12 +1837,12 @@ ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::
                           });
 }
 
-/// The open strip's far side picked, in the preview's own numbering, as Apply
-/// leaves it: its edges or, of a strip that ends in a point, those that meet
-/// there. A cap leaves the Border level none.
-static void PickStrip(EditSession& session, MeshLevel level) {
+/// What the open strip or edge inset leaves selected, picked in the preview's
+/// own numbering, as Apply leaves it: its edges or, of a strip that ends in a
+/// point, those that meet there. A cap leaves the Border level none.
+static void PickStrip(EditSession& session, MeshLevel level, LiveTool tool) {
     const LiveGesture* open = session.Live();
-    if (!open || open->tool != LiveTool::ExtrudeBorder)
+    if (!open || open->tool != tool)
         return;
     ElementSelections& picks = session.ElementPicksToChange();
     for (usize i = 0; i < open->plans.size(); ++i) {
@@ -1959,7 +1876,7 @@ ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level,
                                               [&](wem::Mesh& mesh, u32, const geom::ElementSet& set) {
                                                   return extrude(mesh, skinning::BuildPointTable(mesh), set, params);
                                               });
-    PickStrip(scope.session, level);
+    PickStrip(scope.session, level, LiveTool::ExtrudeBorder);
     return opened;
 }
 
@@ -1987,6 +1904,45 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::ge
             return opened;
     scope.session.CancelLive();
     return {.viewer = ViewerRefusal::InsetClosed};
+}
+
+/// The edges of @p mesh between the vertices each of @p ends names, ascending.
+static std::vector<u32> EdgesBetween(const wem::Mesh& mesh, const std::vector<std::array<u32, 2>>& ends) {
+    const geom::Topology& topology = mesh.topology();
+    std::vector<u32> edges;
+    for (const auto& [a, b] : ends) {
+        geom::HalfedgeId h = topology.findHalfedge(geom::VertexId(a), geom::VertexId(b));
+        if (!h.valid())
+            h = topology.findHalfedge(geom::VertexId(b), geom::VertexId(a));
+        if (h.valid())
+            edges.push_back(geom::Topology::edge(h).value());
+    }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    return edges;
+}
+
+ToolRefusal BeginInsetEdges(const ElementScope& scope, MeshLevel level, const wem::geom::EdgeInsetParams& params) {
+    if (level != MeshLevel::Border && level != MeshLevel::Edge)
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    const ToolRefusal opened =
+        OpenAmountTool(scope, level, LiveTool::Inset, [&](wem::Mesh& mesh, u32, const geom::ElementSet& set) {
+            // A rim renumbers the edges and never the vertices they run between.
+            std::vector<std::array<u32, 2>> ends;
+            if (level == MeshLevel::Border) {
+                const geom::Topology& topology = std::as_const(mesh).topology();
+                for (const u32 e : set.edges) {
+                    const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+                    ends.push_back({topology.from(h).value(), topology.to(h).value()});
+                }
+            }
+            wem::geom::ModelPlan plan = geom::PlanInsetEdges(mesh, skinning::BuildPointTable(mesh), set, params);
+            if (level == MeshLevel::Border && !plan.refused())
+                plan.selection.edges = EdgesBetween(std::as_const(mesh), ends);
+            return plan;
+        });
+    PickStrip(scope.session, level, LiveTool::Inset);
+    return opened;
 }
 
 wem::geom::PokeParams PokeParamsOf(const ElementTools& tools) {
@@ -2448,329 +2404,13 @@ ToolRefusal RunCollapse(const ElementScope& scope, MeshLevel level) {
     });
 }
 
-namespace {
-
-// Walk geometric points so UV splits never pull a chain apart.
-geom::ModelPlan ShapePoints(wem::Mesh& mesh, const geom::ElementSet& set, ChainTool tool,
-                            const ElementTools& settings) {
-    geom::ModelPlan plan;
-    plan.renumbers = false;
-    plan.refusal = geom::ModelRefusal::NotAdjacent;
-    const auto points = skinning::BuildPointTable(mesh);
-    const auto& topology = std::as_const(mesh).topology();
-    std::map<u32, std::set<u32>> links;
-    for (u32 v : set.vertices)
-        links[points.pointOfVertex(v)];
-    auto link = [&](u32 e, bool induced) {
-        const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-        const u32 a = points.pointOfVertex(topology.from(h).value());
-        const u32 b = points.pointOfVertex(topology.to(h).value());
-        if (a == b || (induced && (!links.contains(a) || !links.contains(b))))
-            return;
-        links[a].insert(b);
-        links[b].insert(a);
-    };
-    if (!set.faces.empty()) {
-        std::map<u32, u32> incidence;
-        for (u32 face : set.faces)
-            for (auto h : topology.fh(geom::FaceId(face)))
-                ++incidence[geom::Topology::edge(h).value()];
-        for (auto [edge, count] : incidence)
-            if (count == 1)
-                link(edge, false);
-    } else if (!set.edges.empty()) {
-        for (u32 edge : set.edges)
-            link(edge, false);
-    } else {
-        for (u32 e = 0; e < topology.edgeCount(); ++e)
-            if (!topology.isDeleted(geom::EdgeId(e)))
-                link(e, true);
-    }
-    if (links.size() < 3)
-        return plan;
-    u32 start = links.begin()->first, ends = 0;
-    for (const auto& [id, neighbours] : links) {
-        if (neighbours.size() == 1) {
-            start = id;
-            ++ends;
-        } else if (neighbours.size() != 2)
-            return plan;
-    }
-    const bool closed = ends == 0;
-    if ((!closed && ends != 2) || (closed && tool == ChainTool::Straighten) ||
-        (!closed && tool == ChainTool::Circle))
-        return plan;
-    std::vector<u32> order;
-    std::vector<Vector3f> path;
-    const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    u32 previous = ~0u, current = start;
-    do {
-        order.push_back(current);
-        path.push_back(pos[points.membersOf(current).front()]);
-        const auto& neighbours = links.at(current);
-        const u32 next = *neighbours.begin() == previous ? *neighbours.rbegin() : *neighbours.begin();
-        if (next == previous)
-            break;
-        previous = current;
-        current = next;
-    } while (current != start);
-    if (order.size() != links.size())
-        return plan;
-
-    const usize n = order.size();
-    auto target = path;
-    if (tool == ChainTool::Circle) {
-        Vector3f center, normal;
-        if (!geom::FitPlane(path, &center, &normal))
-            return plan;
-        Vector3f x = path.front() - center;
-        x = x - normal * x.dot(normal);
-        if (x.length() < 1e-8f)
-            return plan;
-        x = x * (1.f / x.length());
-        Vector3f y = cross(normal, x);
-        f32 winding = 0, radius = 0;
-        for (usize i = 0; i < n; ++i) {
-            const auto d = path[i] - center;
-            radius += (d - normal * d.dot(normal)).length();
-            winding += cross(d, path[(i + 1) % n] - center).dot(normal);
-        }
-        if (winding < 0)
-            y = y * -1.f;
-        radius = settings.circleRadius > 0 ? settings.circleRadius : radius / static_cast<f32>(n);
-        for (usize i = 0; i < n; ++i) {
-            const f32 angle = 6.2831853f * (static_cast<f32>(i) / n + settings.circleRotation / 360.f);
-            target[i] = center + (x * std::cos(angle) + y * std::sin(angle)) * radius;
-            if (!settings.circleFlatten)
-                target[i] = target[i] + normal * (path[i] - center).dot(normal);
-        }
-    } else {
-        if (closed)
-            path.push_back(path.front());
-        std::vector<f32> distance(path.size());
-        for (usize i = 1; i < path.size(); ++i)
-            distance[i] = distance[i - 1] + (path[i] - path[i - 1]).length();
-        if (distance.back() < 1e-8f)
-            return plan;
-        usize j = 1;
-        for (usize i = 1; i + 1 < path.size(); ++i) {
-            if (tool == ChainTool::Straighten) {
-                target[i] = path.front() + (path.back() - path.front()) * (distance[i] / distance.back());
-                continue;
-            }
-            const f32 at = distance.back() * static_cast<f32>(i) / (path.size() - 1);
-            while (j + 1 < path.size() && distance[j] < at)
-                ++j;
-            const f32 t = (at - distance[j - 1]) / std::max(1e-12f, distance[j] - distance[j - 1]);
-            target[i] = path[j - 1] + (path[j] - path[j - 1]) * t;
-        }
-    }
-    plan.selection = set;
-    for (usize i = 0; i < n; ++i) {
-        const auto delta = target[i] - path[i];
-        if (delta.length() < 1e-7f)
-            continue;
-        for (u32 v : points.membersOf(order[i])) {
-            geom::VertexMotion motion;
-            motion.vertex = v;
-            motion.base = pos[v];
-            motion.direction = delta;
-            plan.motions.push_back(motion);
-            for (auto h : topology.voh(geom::VertexId(v)))
-                if (topology.face(h).valid())
-                    plan.changedFaces.push_back(topology.face(h).value());
-        }
-    }
-    plan.changedFaces = SortedUnique(std::move(plan.changedFaces));
-    plan.changed = static_cast<u32>(plan.motions.size());
-    plan.refusal = plan.changed ? geom::ModelRefusal::None : geom::ModelRefusal::ZeroAmount;
-    geom::ApplyAmount(mesh, plan, settings.shapeStrength);
-    return plan;
-}
-
-} // namespace
-
-ToolRefusal RunChainTool(const ElementScope& scope, MeshLevel level, ChainTool tool) {
-    const bool dissolve = tool == ChainTool::Dissolve;
-    return PressOverSelection(scope, level, dissolve, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
-        if (!dissolve)
-            return ShapePoints(mesh, set, tool, scope.session.ElementToolState());
+ToolRefusal RunDissolveLoop(const ElementScope& scope) {
+    return PressOverSelection(scope, MeshLevel::Edge, true, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
         auto loop = set;
         const auto points = skinning::BuildPointTable(mesh);
         if (loop.edges.size() == 1)
             loop.edges = ElementsOfDoubleClick(MeshLevel::Edge, loop.edges.front(), mesh, points);
         return geom::PlanRemove(mesh, points, loop, {.cleanVertices = true});
-    });
-}
-
-namespace {
-
-// Reconstruct the across-loop curve from the flanking edges. A perfectly
-// straight continuation reduces to the midpoint of the two neighbours.
-Vector3f FlowTarget(const ShapeGraph& graph, const std::vector<bool>& selected, u32 p) {
-    const auto& pos = graph.pos;
-    std::vector<u32> sides;
-    for (u32 q : graph.adjacent[p])
-        if (!selected[q])
-            sides.push_back(q);
-    if (sides.size() < 2)
-        return pos[p];
-    u32 a = sides.front(), b = sides.back();
-    f32 best = 0;
-    for (u32 i : sides)
-        for (u32 j : sides) {
-            const auto x = pos[i] - pos[p], y = pos[j] - pos[p];
-            const f32 score = -x.dot(y) / std::max(1e-12f, x.length() * y.length());
-            if (score > best) {
-                best = score;
-                a = i;
-                b = j;
-            }
-        }
-    if (best == 0)
-        return pos[p];
-    const auto continuation = [&](u32 q, u32 other) {
-        const auto out = pos[q] - pos[other];
-        Vector3f tangent = out * 0.5f;
-        f32 alignment = 0;
-        for (u32 r : graph.adjacent[q]) {
-            if (selected[r])
-                continue;
-            const auto d = pos[r] - pos[q];
-            const f32 score = d.dot(out) / std::max(1e-12f, d.length());
-            if (score > alignment) {
-                alignment = score;
-                tangent = d * (0.5f * out.length() / d.length());
-            }
-        }
-        return tangent;
-    };
-    const auto fitted = (pos[a] + pos[b]) * 0.5f - (continuation(a, b) + continuation(b, a)) * 0.125f;
-    // A triangulation diagonal can bias the tangent sideways. Keep the
-    // original spacing along the surface when its local plane is known.
-    std::vector<Vector3f> neighbours;
-    for (u32 q : graph.adjacent[p])
-        neighbours.push_back(pos[q]);
-    Vector3f center, normal;
-    if (geom::FitPlane(neighbours, &center, &normal))
-        return pos[p] + normal * (fitted - pos[p]).dot(normal);
-    return fitted;
-}
-
-} // namespace
-
-ToolRefusal RunShape(const ElementScope& scope, MeshLevel level, ShapeAction action, const ShapeSettings& settings) {
-    auto& session = scope.session;
-    session.Settle();
-    if (scope.pose && !scope.pose->Rest())
-        return {.viewer = ViewerRefusal::Posed};
-    const auto meshes = SelectedMeshes(scope, level);
-    if (meshes.empty())
-        return {.model = geom::ModelRefusal::EmptySelection};
-    auto& model = ModelOf(session);
-    if (action == ShapeAction::Solidify) {
-        for (u32 m : meshes) {
-            // Under Live Symmetry the source's side is all there is to select.
-            const geom::SymmetryLayout* layout = SymmetryLayoutOf(session, m);
-            const u32 faces = layout ? layout->faces : scope.views.Of(m)->View(model, m).faceCount();
-            if (level != MeshLevel::Polygon || session.ElementPicks().Find(m)->polygons.Items().size() != faces)
-                return {.viewer = ViewerRefusal::NeedsSheet};
-        }
-        auto result = PressOverSelection(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet&) {
-            geom::ModelPlan plan;
-            plan.changed = geom::fracture::ThickenOpen(mesh, settings.thickness);
-            if (!plan.changed)
-                plan.refusal = geom::ModelRefusal::ZeroAmount;
-            else
-                for (u32 f = 0; f < mesh.faceCount(); ++f)
-                    plan.selection.faces.push_back(f);
-            return plan;
-        });
-        if (result.model == geom::ModelRefusal::ZeroAmount)
-            return {.viewer = ViewerRefusal::NeedsSheet};
-        return result;
-    }
-    PreparedMesh copy;
-    const PreparedMesh* target = nullptr;
-    if (action == ShapeAction::Conform) {
-        const u32 id = static_cast<u32>(settings.target);
-        if (id >= model.meshes.size() || std::find(meshes.begin(), meshes.end(), id) != meshes.end())
-            return {.viewer = ViewerRefusal::NeedsSurface};
-        target = scope.views.Of(id);
-        if (!target) {
-            copy = geom::IsModelled(model.meshes[id]) ? ModelledView(model.meshes[id], {}) : PrepareView(model.meshes[id], {});
-            target = &copy;
-        }
-        if (target->cast.bvh.empty())
-            return {.viewer = ViewerRefusal::NeedsSurface};
-    }
-    std::map<u32, std::vector<u32>> chosen;
-    for (u32 m : meshes)
-        chosen[m] = VerticesOf(scope, m, level);
-    return PressOver(scope, level, meshes, false, [&](const ElementSelections&, u32 m, wem::Mesh&) {
-        geom::ElementSet set;
-        set.vertices = chosen.at(m);
-        return set;
-    }, [&](wem::Mesh& mesh, const geom::ElementSet& set) {
-        ShapeGraph graph(mesh);
-        std::vector<bool> selected(graph.pos.size());
-        for (u32 v : set.vertices)
-            selected[graph.points.pointOfVertex(v)] = true;
-        const f32 strength = std::clamp(settings.strength, 0.f, 1.f);
-        const i32 passes = target ? 1 : std::clamp(settings.iterations, 1, 50);
-        for (i32 pass = 0; pass < passes; ++pass) {
-            auto next = graph.pos;
-            for (u32 p = 0; p < graph.pos.size(); ++p) {
-                if (!selected[p] || (!target && settings.pinBorders && graph.border[p]))
-                    continue;
-                Vector3f to{0, 0, 0};
-                if (target) {
-                    const auto& cast = target->cast;
-                    const auto hit = cast.bvh.closestPoint(graph.pos[p]);
-                    if (!hit.hit())
-                        continue;
-                    const auto* ids = &cast.triangleVertex[3 * hit.triangle];
-                    const auto a = cast.positions[ids[0]];
-                    const auto normal = cross(cast.positions[ids[1]] - a, cast.positions[ids[2]] - a);
-                    to = hit.position + normal * (settings.offset / std::max(normal.length(), 1e-12f));
-                } else if (action == ShapeAction::Flow) {
-                    to = FlowTarget(graph, selected, p);
-                } else {
-                    if (graph.adjacent[p].empty())
-                        continue;
-                    for (u32 q : graph.adjacent[p])
-                        to = to + graph.pos[q];
-                    to = to * (1.f / static_cast<f32>(graph.adjacent[p].size()));
-                }
-                next[p] = graph.pos[p] + (to - graph.pos[p]) * strength;
-            }
-            graph.pos.swap(next);
-        }
-        geom::ModelPlan plan;
-        plan.renumbers = false;
-        const auto pos = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        std::vector<u32> moved;
-        for (u32 p = 0; p < selected.size(); ++p)
-            if (selected[p])
-                for (u32 v : graph.points.membersOf(p)) {
-                    const auto delta = graph.pos[p] - pos[v];
-                    if (delta.length() < 1e-7f)
-                        continue;
-                    geom::VertexMotion motion;
-                    motion.vertex = v;
-                    motion.base = pos[v];
-                    motion.direction = delta;
-                    plan.motions.push_back(motion);
-                    moved.push_back(v);
-                }
-        plan.changed = static_cast<u32>(moved.size());
-        if (!plan.changed)
-            plan.refusal = geom::ModelRefusal::ZeroAmount;
-        else {
-            plan.changedFaces = FacesAround(mesh, moved);
-            geom::ApplyAmount(mesh, plan, 1.f);
-        }
-        return plan;
     });
 }
 

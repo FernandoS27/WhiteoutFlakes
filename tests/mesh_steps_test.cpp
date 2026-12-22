@@ -145,6 +145,39 @@ TEST_CASE("Inset: the depth follows the inset, the corners' rounding comes last"
     CHECK(draft.fromSelection);
 }
 
+TEST_CASE("Inset along edges asks for the width, the depth and the rows, in its own words") {
+    for (const MeshLevel level : {MeshLevel::Edge, MeshLevel::Border}) {
+        CHECK(Shape(ToolId::Inset, level) == Shape(ToolId::Inset, MeshLevel::Polygon));
+        CHECK(edit::PickOf(ToolId::Inset, MeshStep::Target, level) ==
+              (level == MeshLevel::Edge ? PickKind::Edge : PickKind::Border));
+        MeshDraft draft = edit::BeginDraft(ToolId::Inset, level, true);
+        REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+        CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.inset_edge");
+        CHECK_FALSE(edit::Advance(draft));
+        CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.inset_edge.depth");
+        CHECK_FALSE(edit::Advance(draft));
+        CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.inset_edge.rows");
+        CHECK(edit::WantsWheel(draft));
+        CHECK(edit::Advance(draft));
+    }
+}
+
+TEST_CASE("The Control Gizmo runs at every level, on the level's own elements") {
+    const std::pair<MeshLevel, PickKind> levels[] = {{MeshLevel::Vertex, PickKind::Vertex},
+                                                     {MeshLevel::Edge, PickKind::Edge},
+                                                     {MeshLevel::Border, PickKind::Border},
+                                                     {MeshLevel::Polygon, PickKind::Polygon}};
+    CHECK(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Mesh));
+    for (const auto& [level, kind] : levels) {
+        CAPTURE(static_cast<u32>(level));
+        CHECK(edit::RunsAt(ToolId::ControlGizmo, level));
+        CHECK(Shape(ToolId::ControlGizmo, level) == std::vector{MeshStep::Target});
+        CHECK(edit::PickOf(ToolId::ControlGizmo, MeshStep::Target, level) == kind);
+        const std::vector<ToolId> tools = ToolsOffered(level);
+        CHECK(std::find(tools.begin(), tools.end(), ToolId::ControlGizmo) != tools.end());
+    }
+}
+
 TEST_CASE("Poke: where the tip stands, then its height, then Extrude's shape") {
     CHECK(Shape(ToolId::Poke, MeshLevel::Polygon) ==
           std::vector{MeshStep::Target, MeshStep::Where, MeshStep::Amount, MeshStep::Segments,
@@ -380,9 +413,6 @@ TEST_CASE("Chamfer cuts a vertex off as well as an edge") {
 
 TEST_CASE("The Control Gizmo asks for its polygons, and Mirror is the Mesh level's plane") {
     // Whole meshes up there, what is selected down here: the target only.
-    CHECK(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Mesh));
-    CHECK(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Polygon));
-    CHECK_FALSE(edit::RunsAt(ToolId::ControlGizmo, MeshLevel::Vertex));
     CHECK(Shape(ToolId::ControlGizmo, MeshLevel::Mesh).empty());
     CHECK(Shape(ToolId::ControlGizmo, MeshLevel::Polygon) == std::vector{MeshStep::Target});
     CHECK(edit::PickOf(ToolId::ControlGizmo, MeshStep::Target, MeshLevel::Polygon) == PickKind::Polygon);

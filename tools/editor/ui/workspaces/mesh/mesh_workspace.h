@@ -50,8 +50,9 @@ private:
     /// The modelling tools' keys (EDIT_MODE_MODELLING_DESIGN.md §5.2), true when
     /// one of them ran.
     bool ToolKeys(edit::EditSession& session);
-    /// Soft selection's keys (§5.8): its falloff and reach answer mid-drag too.
-    bool SoftKeys(edit::EditSession& session);
+    /// Soft selection's and snapping's keys (§5.8, §5.10), which answer mid-drag
+    /// too.
+    bool DragKeys(edit::EditSession& session);
 
     // ---- The Mesh level (EDIT_MODE_MESH_DESIGN.md §2.3) ----
     /// All, None, Invert and By Material, over meshes.

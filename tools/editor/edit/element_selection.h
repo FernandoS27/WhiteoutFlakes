@@ -9,6 +9,7 @@
 
 #include "edit/index_selection.h"
 #include "edit/opaque_cache.h"
+#include "edit/shape_settings.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
@@ -147,9 +148,6 @@ struct ElementTools {
     /// back of the mesh too.
     bool through = true;
     LinkStops linkStops = 0;
-    /// Snap to Vertex, and Weld on Snap beside it (§5.3).
-    bool snapVertex = false;
-    bool weldOnSnap = false;
     /// Re-shade the faces around what moved; off keeps the file's normals.
     bool recomputeNormals = true;
     /// Weld's threshold in the model's units; 0 is the mesh's own default
@@ -237,6 +235,12 @@ struct ElementTools {
     bool insetClamp = true;
     f32 insetDepth = 0.0f;
     u32 insetCorners = 0;
+    /// The Edge and Border levels' Inset (`wem::geom::EdgeInsetParams`), which
+    /// shares the three switches above and keeps the rest apart: which side of
+    /// the edges it goes to (`InsetSide`), its rows, and its depth.
+    u32 insetSide = 0;
+    u32 insetRows = 1;
+    f32 insetEdgeDepth = 0.0f;
     /// Symmetrize and Live Symmetry (§3.15, edit/symmetry_tool.h). The planes
     /// (0-2 square to one axis, 3 X and Y, 4 Y and Z, 5 X and Z, 6 all three)
     /// and per axis whether its + side is the source; or, radial, the axis
@@ -271,8 +275,9 @@ struct ElementTools {
     f32 chamferProfile = 0.5f;
     bool chamferWidth = false, chamferHard = false;
     f32 loopPinch = 0, loopBias = 0, loopCurve = 0;
-    f32 shapeStrength = 1, circleRadius = 0, circleRotation = 0;
-    bool circleFlatten = true;
+    /// Relax, Set Flow, Conform, Straighten, Space Evenly, Circularize and
+    /// Solidify (§5.9).
+    ShapeTools shape;
     /// What Create builds (§3.16): how big, how round and how finely cut, and
     /// whether it becomes a mesh or a shell in the selected one.
     ///

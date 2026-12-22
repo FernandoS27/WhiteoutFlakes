@@ -8,10 +8,13 @@
 // offered somewhere, so none is unreachable.
 
 #include "edit/mesh_wheel_commands.h"
+#include "edit/shape_tools.h"
+#include "edit/tool_fields.h"
 #include "edit/viewport_profile.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -118,6 +121,14 @@ TEST_CASE("each level's ring is the design's table") {
           std::vector<Does>{Fire(C::Extrude), Fire(C::Inset), Fire(C::Bridge), Fire(C::Cut),
                             Open(MeshSubmenu::Level), Fire(C::Delete), Open(MeshSubmenu::Select),
                             Open(MeshSubmenu::View)});
+}
+
+TEST_CASE("Inset is offered where it runs, and the Control Gizmo at every element level") {
+    for (const MeshLevel level : kElementLevels) {
+        const edit::MeshWheelRing ring = edit::BuildMeshRing(At(level));
+        CHECK(Find(ring, C::ControlGizmo) != nullptr);
+        CHECK((Find(ring, C::Inset) != nullptr) == (level != MeshLevel::Vertex));
+    }
 }
 
 TEST_CASE("nothing selected refuses the tools that need one and says so") {
@@ -279,6 +290,32 @@ TEST_CASE("Select offers Loop, Ring and Sharp only where the level has them") {
                                 Fire(C::Grow), Fire(C::Shrink), Fire(C::Linked)});
 }
 
+TEST_CASE("the shaping ring is the panel's section, Make Planar beside it") {
+    const auto tools = [](MeshLevel level) {
+        std::set<edit::ToolId> out;
+        const edit::MeshWheelRing ring = edit::BuildMeshSubmenu(MeshSubmenu::Align, At(level));
+        for (const MeshWheelItem& item : ring.items)
+            out.insert(static_cast<edit::ToolId>(edit::MeshWheelArgOf(item.id)));
+        CHECK(static_cast<usize>(ring.sectors) == out.size());
+        return out;
+    };
+    using T = edit::ToolId;
+    CHECK(tools(MeshLevel::Edge) ==
+          std::set{T::Relax, T::SetFlow, T::Conform, T::Straighten, T::SpaceEvenly, T::Circularize});
+    CHECK(tools(MeshLevel::Vertex) == tools(MeshLevel::Edge));
+    CHECK(tools(MeshLevel::Border) == std::set{T::Relax, T::Conform, T::SpaceEvenly, T::Circularize});
+    CHECK(tools(MeshLevel::Polygon) == tools(MeshLevel::Border));
+    CHECK(tools(MeshLevel::Mesh).empty());
+    // Solidify builds, so the panel has it beside Extrude, and the ring in its list.
+    CHECK(Find(edit::BuildMeshRing(At(MeshLevel::Polygon)), C::Shape)->id ==
+          edit::PackMeshWheel(C::Shape, static_cast<u32>(T::Solidify)));
+    for (const MeshLevel level : kElementLevels) {
+        const edit::MeshWheelRing ring = edit::BuildMeshRing(At(level));
+        CHECK(std::count_if(ring.items.begin(), ring.items.end(),
+                            [](const MeshWheelItem& item) { return item.opens == MeshSubmenu::Align; }) == 1);
+    }
+}
+
 TEST_CASE("every command the enum names is offered somewhere") {
     std::set<u8> offered;
     const auto sweep = [&offered](const edit::MeshWheelRing& ring) {
@@ -288,7 +325,7 @@ TEST_CASE("every command the enum names is offered somewhere") {
     };
     constexpr MeshSubmenu kSubmenus[] = {MeshSubmenu::Level,  MeshSubmenu::View,   MeshSubmenu::Select,
                                         MeshSubmenu::Create, MeshSubmenu::Detach, MeshSubmenu::Planar,
-                                        MeshSubmenu::Symmetry};
+                                        MeshSubmenu::Symmetry, MeshSubmenu::Align};
     for (const MeshLevel level : kAllLevels) {
         sweep(edit::BuildMeshRing(At(level)));
         for (const MeshSubmenu submenu : kSubmenus)
@@ -302,7 +339,7 @@ TEST_CASE("no ring hands back a command with an argument out of its range") {
     // A sector whose argument the dispatch would cast past the end of its enum.
     constexpr MeshSubmenu kSubmenus[] = {MeshSubmenu::Level,  MeshSubmenu::View,   MeshSubmenu::Select,
                                         MeshSubmenu::Create, MeshSubmenu::Detach, MeshSubmenu::Planar,
-                                        MeshSubmenu::Symmetry};
+                                        MeshSubmenu::Symmetry, MeshSubmenu::Align};
     const auto check = [](const edit::MeshWheelRing& ring) {
         for (const MeshWheelItem& item : ring.items) {
             if (item.opens != MeshSubmenu::None)
@@ -326,6 +363,9 @@ TEST_CASE("no ring hands back a command with an argument out of its range") {
                 break;
             case C::Sharpen:
                 CHECK(arg <= 1);
+                break;
+            case C::Shape:
+                CHECK(edit::ShapeOf(static_cast<edit::ToolId>(arg)).has_value());
                 break;
             default:
                 CHECK(arg == 0);

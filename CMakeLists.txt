@@ -3071,6 +3071,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/sc2_effect_fields.cpp
     # Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): the job a task runs.
     tools/editor/edit/retopo_edits.cpp
+    tools/editor/edit/shape_tools.cpp
+    tools/editor/edit/transform_pivot.cpp
     # The Skin workspace (EDIT_MODE_SKIN_DESIGN.md): the posed cast over the
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
@@ -3362,10 +3364,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/drag_select.cpp
     tools/editor/ui/select_glyphs.cpp
     tools/editor/ui/services/element_overlay.cpp
+    tools/editor/ui/services/element_shaping.cpp
+    tools/editor/ui/services/element_transform.cpp
+    tools/editor/ui/services/mesh_wire.cpp
     tools/editor/ui/services/soft_selection_preview.cpp
     tools/editor/ui/workspaces/mesh/mesh_panel.cpp
     tools/editor/ui/workspaces/mesh/mesh_tools.cpp
     tools/editor/ui/workspaces/mesh/mesh_soft_section.cpp
+    tools/editor/ui/workspaces/mesh/mesh_transform_section.cpp
     tools/editor/ui/workspaces/mesh/mesh_workspace.cpp
     tools/editor/ui/workspaces/mesh/mesh_ribbon.cpp
     tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp

@@ -22,6 +22,7 @@
 #include "edit/soft_selection.h"
 #include "edit/timeline_state.h"
 #include "edit/transform_options.h"
+#include "edit/transform_pivot.h"
 #include "edit/uv_state.h"
 
 namespace whiteout::flakes::edit {
@@ -45,6 +46,8 @@ struct EditDefaults {
     /// How it falls off and what it reaches; whether it is on, and how far, is
     /// the document's.
     SoftSelection soft;
+    /// What a move snaps to and whether it welds, the same way.
+    ElementSnap snap;
 };
 
 /// The ini's, over the built-in ones where a key is missing or unreadable.

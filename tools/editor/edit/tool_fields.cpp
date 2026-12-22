@@ -13,6 +13,9 @@ namespace {
 constexpr const char* kExtrudeTypes[] = {"edit.mesh.tool.extrude.group", "edit.mesh.tool.extrude.local",
                                          "edit.mesh.tool.extrude.polygon"};
 constexpr const char* kInsetTypes[] = {"edit.mesh.tool.inset.group", "edit.mesh.tool.inset.polygon"};
+/// The side of its edges Inset goes to, as `ElementTools::insetSide`.
+constexpr const char* kInsetSides[] = {"edit.mesh.tool.inset.side.inside", "edit.mesh.tool.inset.side.outside",
+                                       "edit.mesh.tool.inset.side.both"};
 /// Where Extrude goes, as `ElementTools::extrudeAim`.
 constexpr const char* kExtrudeAims[] = {"edit.mesh.tool.extrude.aim.normal", "edit.mesh.tool.extrude.aim.x",
                                         "edit.mesh.tool.extrude.aim.y", "edit.mesh.tool.extrude.aim.z",
@@ -72,8 +75,29 @@ constexpr const char* kBooleanOps[] = {"edit.mesh.tool.boolean.union", "edit.mes
 constexpr const char* kBooleanFaces[] = {"edit.mesh.tool.boolean.faces.auto", "edit.mesh.tool.boolean.faces.join",
                                          "edit.mesh.tool.boolean.faces.own"};
 
+/// `ShapeTools`' choices.
+constexpr const char* kRelaxKinds[] = {"edit.mesh.relax.smooth", "edit.mesh.relax.keep_volume",
+                                       "edit.mesh.relax.along"};
+constexpr const char* kConformWays[] = {"edit.mesh.conform.nearest", "edit.mesh.conform.normals",
+                                        "edit.mesh.tool.extrude.aim.x", "edit.mesh.tool.extrude.aim.y",
+                                        "edit.mesh.tool.extrude.aim.z"};
+constexpr const char* kSolidifySides[] = {"edit.mesh.solidify.inward", "edit.mesh.solidify.both",
+                                          "edit.mesh.solidify.outward"};
+static_assert(std::size(kRelaxKinds) == static_cast<usize>(RelaxKind::Count));
+static_assert(std::size(kConformWays) == static_cast<usize>(ConformWay::Count));
+static_assert(std::size(kSolidifySides) == static_cast<usize>(SolidifySide::Count));
+
 ToolField Amount(const char* label) {
     return {.param = ToolParam::Amount, .kind = FieldKind::Amount, .label = label};
+}
+
+/// The amount of a tool whose points go a share of the way (`ShapesByShare`).
+ToolField Strength() {
+    return {.param = ToolParam::Amount,
+            .kind = FieldKind::Amount,
+            .label = "edit.mesh.tool.planar.strength",
+            .tip = "edit.mesh.shape.strength.tip",
+            .format = "%.0f%%"};
 }
 
 ToolField Choice(ToolParam param, const char* label, std::span<const char* const> choices, bool replans) {
@@ -96,6 +120,18 @@ ToolField Shape(ToolParam param, const char* label, f32 low, f32 high, const cha
             .format = format, .replans = true};
 }
 
+/// How far an Inset raises or sinks what it leaves inside.
+ToolField InsetDepth(ToolParam param, const char* tip) {
+    return {.param = param,
+            .kind = FieldKind::Float,
+            .label = "edit.mesh.tool.inset.depth",
+            .tip = tip,
+            .low = -100000.0f,
+            .high = 100000.0f,
+            .step = 0.01f,
+            .replans = true};
+}
+
 /// The button both Extrudes pick their direction with.
 ToolField PickDirection() {
     return {.param = ToolParam::ExtrudePick,
@@ -108,6 +144,14 @@ ToolField WallUvs(ToolParam param) {
     ToolField walls = Choice(param, "edit.mesh.tool.extrude.wall_uv", kWallUvs, true);
     walls.tip = "edit.mesh.tool.extrude.wall_uv.tip";
     return walls;
+}
+
+ToolField Passes(ToolParam param) {
+    return Int(param, "edit.mesh.shape.passes", 1.0f, static_cast<f32>(kMostShapePasses), true, "edit.mesh.shape.passes.tip");
+}
+
+ToolField HoldBorders(ToolParam param) {
+    return Bool(param, "edit.mesh.shape.hold", "edit.mesh.shape.hold.tip", true);
 }
 
 /// The segment count Connect and Loop Cut cut with: one field, two tools, so
@@ -179,20 +223,29 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         return fields;
     }
     case ToolId::Inset: {
-        std::vector<ToolField> fields = {
-            Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
-            Amount("edit.mesh.tool.inset.amount"),
-            {.param = ToolParam::InsetDepth,
-             .kind = FieldKind::Float,
-             .label = "edit.mesh.tool.inset.depth",
-             .tip = "edit.mesh.tool.inset.depth.tip",
-             .low = -100000.0f,
-             .high = 100000.0f,
-             .step = 0.01f,
-             .replans = true},
-            Bool(ToolParam::InsetEven, "edit.mesh.tool.inset.even", "edit.mesh.tool.inset.even.tip", true),
-            Bool(ToolParam::InsetRelative, "edit.mesh.tool.inset.relative", "edit.mesh.tool.inset.relative.tip",
-                 true)};
+        const ToolField even =
+            Bool(ToolParam::InsetEven, "edit.mesh.tool.inset.even", "edit.mesh.tool.inset.even.tip", true);
+        const ToolField relative = Bool(ToolParam::InsetRelative, "edit.mesh.tool.inset.relative",
+                                        "edit.mesh.tool.inset.relative.tip", true);
+        const ToolField clamp =
+            Bool(ToolParam::InsetClamp, "edit.mesh.tool.inset.clamp", "edit.mesh.tool.inset.clamp.tip", true);
+        if (level != MeshLevel::Polygon) {
+            std::vector<ToolField> fields = {
+                Amount("edit.mesh.tool.inset.amount"),
+                Int(ToolParam::InsetRows, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, true),
+                InsetDepth(ToolParam::InsetEdgeDepth, "edit.mesh.tool.inset.edge_depth.tip"), even, relative, clamp};
+            // A border has polygons on one side alone.
+            if (level == MeshLevel::Edge) {
+                ToolField side = Choice(ToolParam::InsetSide, "edit.mesh.tool.inset.side", kInsetSides, true);
+                side.tip = "edit.mesh.tool.inset.side.tip";
+                fields.insert(fields.begin(), side);
+            }
+            return fields;
+        }
+        std::vector<ToolField> fields = {Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
+                                         Amount("edit.mesh.tool.inset.amount"),
+                                         InsetDepth(ToolParam::InsetDepth, "edit.mesh.tool.inset.depth.tip"), even,
+                                         relative};
         // An outset is one ring round the group: a polygon on its own has none.
         const bool outset = tools.insetOutset && tools.insetType == InsetKind::Group;
         if (tools.insetType == InsetKind::Group)
@@ -202,8 +255,7 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         if (!outset)
             fields.push_back(Bool(ToolParam::InsetKeepBorders, "edit.mesh.tool.inset.keep_borders",
                                   "edit.mesh.tool.inset.keep_borders.tip", true));
-        fields.push_back(
-            Bool(ToolParam::InsetClamp, "edit.mesh.tool.inset.clamp", "edit.mesh.tool.inset.clamp.tip", true));
+        fields.push_back(clamp);
         if (!outset)
             fields.push_back(Int(ToolParam::InsetCorners, "edit.mesh.tool.inset.corners", 0.0f, 16.0f, true,
                                  "edit.mesh.tool.inset.corners.tip"));
@@ -494,6 +546,59 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                  .format = "%.2f",
                  .replans = true}};
     }
+    case ToolId::Relax: {
+        ToolField kind = Choice(ToolParam::RelaxKind, "edit.mesh.relax.kind", kRelaxKinds, true);
+        kind.tip = "edit.mesh.relax.kind.tip";
+        std::vector<ToolField> fields = {Strength(), Passes(ToolParam::RelaxPasses), kind};
+        // The Border level's own points are all on one.
+        if (level != MeshLevel::Border)
+            fields.push_back(HoldBorders(ToolParam::RelaxHold));
+        return fields;
+    }
+    case ToolId::SetFlow:
+        return {Strength(), Passes(ToolParam::FlowPasses), HoldBorders(ToolParam::FlowHold)};
+    case ToolId::Conform: {
+        ToolField way = Choice(ToolParam::ConformWay, "edit.mesh.conform.way", kConformWays, true);
+        way.tip = "edit.mesh.conform.way.tip";
+        return {Strength(),
+                way,
+                {.param = ToolParam::ConformOffset,
+                 .kind = FieldKind::Float,
+                 .label = "edit.panel.offset",
+                 .tip = "edit.mesh.conform.offset.tip",
+                 .low = -100000.0f,
+                 .high = 100000.0f,
+                 .step = 0.01f,
+                 .replans = true},
+                {.param = ToolParam::ConformPick,
+                 .kind = FieldKind::Press,
+                 .label = "edit.mesh.conform.pick",
+                 .tip = "edit.mesh.conform.pick.tip"}};
+    }
+    case ToolId::Straighten:
+        return {Strength(),
+                Bool(ToolParam::StraightenEven, "edit.mesh.straighten.even", "edit.mesh.straighten.even.tip", true)};
+    case ToolId::SpaceEvenly:
+        return {Strength()};
+    case ToolId::Circularize: {
+        ToolField radius = Amount("edit.panel.radius");
+        radius.tip = "edit.mesh.circle.radius.tip";
+        return {radius,
+                Shape(ToolParam::CircleStrength, "edit.mesh.tool.planar.strength", 0.0f, 100.0f, "%.0f%%",
+                      "edit.mesh.shape.strength.tip"),
+                Shape(ToolParam::CircleRotation, "edit.panel.rotation", -180.0f, 180.0f, "%.0f\xC2\xB0",
+                      "edit.mesh.circle.rotation.tip"),
+                Bool(ToolParam::CircleFlatten, "edit.mesh.flatten", "edit.mesh.circle.flatten.tip", true),
+                Bool(ToolParam::CircleEven, "edit.mesh.circle.even", "edit.mesh.circle.even.tip", true)};
+    }
+    case ToolId::Solidify: {
+        ToolField thickness = Amount("fracture.thickness");
+        thickness.tip = "edit.mesh.solidify.thickness.tip";
+        ToolField side = Choice(ToolParam::SolidifySide, "edit.mesh.tool.inset.side", kSolidifySides, true);
+        side.tip = "edit.mesh.solidify.side.tip";
+        return {thickness, side,
+                Bool(ToolParam::SolidifyEven, "edit.mesh.solidify.even", "edit.mesh.solidify.even.tip", true)};
+    }
     // Nothing to set: a press, or a tool whose whole answer is where it was
     // clicked. These have steps and a name and never a caddy (§3).
     case ToolId::Cut:
@@ -613,6 +718,20 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.stitch";
     case ToolId::Poke:
         return "edit.mesh.tool.poke";
+    case ToolId::Relax:
+        return "edit.mesh.tool.relax";
+    case ToolId::SetFlow:
+        return "edit.mesh.tool.flow";
+    case ToolId::Conform:
+        return "edit.mesh.tool.conform";
+    case ToolId::Straighten:
+        return "edit.mesh.tool.straighten";
+    case ToolId::SpaceEvenly:
+        return "edit.mesh.tool.space_evenly";
+    case ToolId::Circularize:
+        return "edit.mesh.tool.circularize";
+    case ToolId::Solidify:
+        return "edit.mesh.tool.solidify";
     case ToolId::Cap:
         return "edit.mesh.tool.cap";
     case ToolId::Flip:
@@ -695,6 +814,20 @@ ui::Icon ToolIcon(ToolId tool) {
         return ui::Icon::Stitch;
     case ToolId::Poke:
         return ui::Icon::Poke;
+    case ToolId::Relax:
+        return ui::Icon::Smooth;
+    case ToolId::SetFlow:
+        return ui::Icon::Flow;
+    case ToolId::Conform:
+        return ui::Icon::Conform;
+    case ToolId::Straighten:
+        return ui::Icon::Straighten;
+    case ToolId::SpaceEvenly:
+        return ui::Icon::SpaceEvenly;
+    case ToolId::Circularize:
+        return ui::Icon::Circularize;
+    case ToolId::Solidify:
+        return ui::Icon::Solidify;
     case ToolId::Cut:
         return ui::Icon::Cut;
     case ToolId::TargetWeld:
@@ -743,7 +876,9 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
     case ToolId::Extrude:
         return "edit.mesh.tool.extrude.tip";
     case ToolId::Inset:
-        return "edit.mesh.tool.inset.tip";
+        return level == MeshLevel::Polygon ? "edit.mesh.tool.inset.tip"
+               : level == MeshLevel::Border ? "edit.mesh.tool.inset_border.tip"
+                                            : "edit.mesh.tool.inset_edge.tip";
     case ToolId::Hinge:
         return "edit.mesh.tool.hinge.tip";
     case ToolId::Chamfer:
@@ -775,7 +910,9 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
     case ToolId::Detach:
         return "edit.mesh.tool.detach.tip";
     case ToolId::ControlGizmo:
-        return level == MeshLevel::Mesh ? "edit.mesh.tool.lattice.tip" : "edit.mesh.tool.lattice.polygon.tip";
+        return level == MeshLevel::Mesh      ? "edit.mesh.tool.lattice.tip"
+               : level == MeshLevel::Polygon ? "edit.mesh.tool.lattice.polygon.tip"
+                                             : "edit.mesh.tool.lattice.elements.tip";
     case ToolId::Mirror:
         return "edit.mesh.tool.mirror.tip";
     case ToolId::Boolean:
@@ -800,6 +937,20 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return "edit.mesh.tool.stitch.tip";
     case ToolId::Poke:
         return "edit.mesh.tool.poke.tip";
+    case ToolId::Relax:
+        return "edit.mesh.tool.relax.tip";
+    case ToolId::SetFlow:
+        return "edit.mesh.tool.flow.tip";
+    case ToolId::Conform:
+        return "edit.mesh.tool.conform.tip";
+    case ToolId::Straighten:
+        return "edit.mesh.tool.straighten.tip";
+    case ToolId::SpaceEvenly:
+        return "edit.mesh.tool.space_evenly.tip";
+    case ToolId::Circularize:
+        return "edit.mesh.tool.circularize.tip";
+    case ToolId::Solidify:
+        return "edit.mesh.tool.solidify.tip";
     case ToolId::Cap:
         return "edit.mesh.tool.cap.tip";
     case ToolId::Flip:
@@ -859,6 +1010,20 @@ ToolId ToolOf(LiveTool tool) {
         return ToolId::ControlGizmo;
     case LiveTool::Poke:
         return ToolId::Poke;
+    case LiveTool::Relax:
+        return ToolId::Relax;
+    case LiveTool::SetFlow:
+        return ToolId::SetFlow;
+    case LiveTool::Conform:
+        return ToolId::Conform;
+    case LiveTool::Straighten:
+        return ToolId::Straighten;
+    case LiveTool::SpaceEvenly:
+        return ToolId::SpaceEvenly;
+    case LiveTool::Circularize:
+        return ToolId::Circularize;
+    case LiveTool::Solidify:
+        return ToolId::Solidify;
     case LiveTool::Symmetry:
         return ToolId::Symmetry;
     case LiveTool::Symmetrize:

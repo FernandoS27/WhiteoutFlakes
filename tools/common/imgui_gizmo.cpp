@@ -852,7 +852,9 @@ HandleResult DrawHandle(ImDrawList* dl, const CameraProjection& camera, const Ha
     if (options.shape == HandleShape::Ring)
         hot = originOk && DistanceToPolyline(mouse, ring, segments, ringOk) <= pick;
     else
-        hot = atOk && std::hypot(mouse.x - atPx.x, mouse.y - atPx.y) <= pick * 1.6f;
+        hot = atOk && (std::hypot(mouse.x - atPx.x, mouse.y - atPx.y) <= pick * 1.6f ||
+                       (options.wholeArrow && options.shape == HandleShape::Arrow && originOk &&
+                        DistanceToSegment(mouse, originPx, atPx) <= pick));
 
     // ---- Grab ----
     const bool takesInput = options.inputEnabled && !ImGui::GetIO().WantCaptureMouse;

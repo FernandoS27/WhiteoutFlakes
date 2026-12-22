@@ -259,6 +259,19 @@ enum class Hotkey : u16 {
     MeshSoftFalloff,
     MeshSoftRadiusDown,
     MeshSoftRadiusUp,
+    // Its shaping tools, what turns work about and what moves snap to (§5.9,
+    // §5.10), appended likewise.
+    MeshRelax,
+    MeshSetFlow,
+    MeshConform,
+    MeshSolidify,
+    MeshStraighten,
+    MeshSpaceEvenly,
+    MeshCircularize,
+    MeshPivotNext,
+    MeshPivotPlace,
+    MeshSnap,
+    MeshSnapNext,
     Count,
 };
 

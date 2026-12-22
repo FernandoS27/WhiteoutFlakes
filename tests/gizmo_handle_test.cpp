@@ -100,6 +100,26 @@ tools::HandleOptions Arrow() {
 
 } // namespace
 
+TEST_CASE("an arrow's shaft takes a press only where the whole arrow is the handle", "[gizmo][handle]") {
+    for (const bool whole : {false, true}) {
+        CAPTURE(whole);
+        Handles ui;
+        tools::HandleOptions h = Arrow();
+        h.wholeArrow = whole;
+        ImVec2 foot(0.0f, 0.0f);
+        REQUIRE(tools::WorldToScreen(ui.projection, h.origin, &foot));
+        const ImVec2 head = ui.HeadOf(h);
+        const ImVec2 shaft((foot.x + head.x) * 0.5f, (foot.y + head.y) * 0.5f);
+        ui.Frame(shaft, false, h);
+        CHECK(ui.Frame(shaft, true, h).began == whole);
+        // The value follows from where it was taken, with no jump to the head.
+        const tools::HandleResult r = ui.Frame(ImVec2(shaft.x, shaft.y - 1.0f), true, h);
+        CHECK(r.dragging == whole);
+        CHECK(std::abs(r.value) < 1.0f);
+        ui.Frame(shaft, false, h);
+    }
+}
+
 TEST_CASE("a handle let go stands where it was let go", "[gizmo][handle]") {
     // The whole gesture: the head grabbed, dragged up the arrow, released --
     // and then the pointer moved AWAY, which is what the hand does next when it

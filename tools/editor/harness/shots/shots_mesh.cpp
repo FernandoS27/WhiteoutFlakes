@@ -211,6 +211,7 @@ bool shots::MeshShots::Open(const ShotHost& host, std::string_view panel) {
         {"edit-mesh-wheel-level", edit::MeshSubmenu::Level},
         {"edit-mesh-wheel-select", edit::MeshSubmenu::Select},
         {"edit-mesh-wheel-planar", edit::MeshSubmenu::Planar},
+        {"edit-mesh-wheel-align", edit::MeshSubmenu::Align},
         {"edit-mesh-wheel-view", edit::MeshSubmenu::View},
     };
     for (const auto& [name, submenu] : kWheelShots) {
@@ -855,6 +856,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-mesh-wheel-level"},
     {.name = "edit-mesh-wheel-select"},
     {.name = "edit-mesh-wheel-planar"},
+    {.name = "edit-mesh-wheel-align"},
 
     // The Mesh workspace's (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3): an extrude
     // applied and a move made twice, each as redrawn in place and as the whole

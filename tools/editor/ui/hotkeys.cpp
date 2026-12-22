@@ -334,6 +334,19 @@ constexpr Command kCommands[] = {
     {H::MeshSoftFalloff, "mesh_soft_falloff", G::Mesh, kMesh, {K(kShift | ImGuiKey_O)}},
     {H::MeshSoftRadiusDown, "mesh_soft_radius_down", G::Mesh, kMesh, {K(ImGuiKey_LeftBracket)}},
     {H::MeshSoftRadiusUp, "mesh_soft_radius_up", G::Mesh, kMesh, {K(ImGuiKey_RightBracket)}},
+    // The UV workspace's key for its own Relax; the rest are the letters free.
+    {H::MeshRelax, "mesh_relax", G::Mesh, kMesh, {K(kShift | ImGuiKey_U)}},
+    {H::MeshSetFlow, "mesh_set_flow", G::Mesh, kMesh, {K(kShift | ImGuiKey_W)}},
+    {H::MeshConform, "mesh_conform", G::Mesh, kMesh, {K(kShift | ImGuiKey_P)}},
+    {H::MeshSolidify, "mesh_solidify", G::Mesh, kMesh, {K(kShift | ImGuiKey_G)}},
+    {H::MeshStraighten, "mesh_straighten", G::Mesh, kMesh, {K(kShift | ImGuiKey_I)}},
+    {H::MeshSpaceEvenly, "mesh_space_evenly", G::Mesh, kMesh, {K(kShift | ImGuiKey_V)}},
+    {H::MeshCircularize, "mesh_circularize", G::Mesh, kMesh, {K(kShift | ImGuiKey_C)}},
+    // Blender's period for the pivot; the comma beside it for the snap.
+    {H::MeshPivotNext, "mesh_pivot_next", G::Mesh, kMesh, {K(ImGuiKey_Period)}},
+    {H::MeshPivotPlace, "mesh_pivot_place", G::Mesh, kMesh, {K(kShift | ImGuiKey_Period)}},
+    {H::MeshSnap, "mesh_snap", G::Mesh, kMesh, {K(ImGuiKey_Comma)}},
+    {H::MeshSnapNext, "mesh_snap_next", G::Mesh, kMesh, {K(kShift | ImGuiKey_Comma)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);
