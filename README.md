@@ -236,10 +236,10 @@ can also [read it here](guide/markdown/edit-mode.md).
 ## Web viewer
 
 The web viewer is the library compiled to WebAssembly, drawing through WebGPU
-in Chromium 113+ or a recent Firefox or Safari. It opens Warcraft III,
-StarCraft II, Heroes of the Storm and World of Warcraft models, and Reforged
-PopcornFX effects on their own. Assets come from a local folder or from Hive
-Workshop's CASC mirror.
+in Chromium 113+ or a recent Firefox or Safari. It opens Warcraft III and
+StarCraft II, Heroes of the Storm and World of Warcraft models, and standalone
+Reforged PopcornFX effects. FrostFaceLib plays facial animations. Assets come
+from a local folder or from Hive Workshop's CASC mirror.
 
 - [`whiteout-js-viewer`](packages/whiteout-js-viewer/) is the npm package for
   your own pages: a viewer API and an optional ready-made UI.
@@ -303,6 +303,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_D2R` | `ON` | Diablo II: Resurrected support. |
 | `WDX_ENABLE_D4` | `ON` | Diablo IV support. |
 | `WDX_ENABLE_PHYSICS` | `ON` | Rigid-body and cloth simulation (needs M2 or M3). |
+| `WDX_ENABLE_FACE` | `ON` | Facial animation in the desktop and web viewers when FrostFaceLib supports the toolchain. |
 | `WDX_ENABLE_METAL` | `ON` on macOS | Native Metal backend (macOS only). |
 | `WDX_ENABLE_WEBGPU` | `OFF` | WebGPU backend in native builds (fetches Dawn). |
 | `WDX_USE_PREBUILT_SHADERS` | auto | Use the committed `prebuilt/shaders/` pack. |

@@ -29,3 +29,4 @@ tools/facefx_oracle
 tools/wmo_detail_oracle
 .claude
 d3_render_audit/
+specs/

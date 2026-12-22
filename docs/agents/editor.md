@@ -8,7 +8,7 @@ holds the rules most tasks need and says when to read this file.
 - **A new edit verb registers a command** in `tools/editor/edit/commands/`
   (a schema, a summary, one undo step). The MCP server reaches it through the
   registry (`command_run`, `edit_batch`, `?ext=all`); only a curated tool needs
-  MCP code. See [`MCP.md`](../../MCP.md).
+  MCP code. See [`MCP.md`](../../specs/MCP.md).
 
 ## Viewport options
 
@@ -18,11 +18,11 @@ holds the rules most tasks need and says when to read this file.
   or a panel checkbox, and a row a workspace has no use for is absent from its
   list, not greyed. Each workspace remembers its own view, and
   `ViewerApp::ApplyViewport` alone tells the renderer what the main view
-  draws. See [`VIEWPORT_MENU_REDESIGN.md`](../../VIEWPORT_MENU_REDESIGN.md).
+  draws. See [`VIEWPORT_MENU_REDESIGN.md`](../../specs/VIEWPORT_MENU_REDESIGN.md).
 
 ## Headers and the precompiled header
 
-- **Headers stay narrow** ([`COMPILE_TIME_PLAN.md`](../../COMPILE_TIME_PLAN.md)). A
+- **Headers stay narrow** ([`COMPILE_TIME_PLAN.md`](../../specs/COMPILE_TIME_PLAN.md)). A
   header includes what it holds by value and forward-declares the rest.
   `edit_session.h`, `documents/document.h`, `edit_document.h` and
   `app/viewer_app.h` name their parts and include none of them: a file that
@@ -68,7 +68,7 @@ A new one:
 ## Corn fitter
 
 - **The corn fitter is a pipeline of stages** (`tools/editor/export/corn_fit/`,
-  [`CORN_FIT_REDESIGN.md`](../../CORN_FIT_REDESIGN.md)). A new step of the fit is a
+  [`CORN_FIT_REDESIGN.md`](../../specs/CORN_FIT_REDESIGN.md)). A new step of the fit is a
   function over a draft in a file of its own, and a row in its table
   (`corn_fit.cpp` for an effect, `fit_layer.cpp` for a layer, `layer_looks.cpp`
   for a renderer, `host_cross.cpp` for a host's node); what it hands on is a
