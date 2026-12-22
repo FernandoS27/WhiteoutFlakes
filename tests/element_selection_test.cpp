@@ -549,7 +549,7 @@ TEST_CASE("On the HD footman a loop stops at poles and lengthens once joined", "
     for (u32 f = 0; f < view.topology().faceCount(); ++f)
         if (!view.topology().isDeleted(geom::FaceId(f)))
             all.faces.push_back(f);
-    geom::ModelPlan plan = geom::PlanJoinTriangles(view, prepared.points, all);
+    geom::ModelPlan plan = geom::PlanJoinTriangles(view, all);
     REQUIRE_FALSE(plan.refused());
     geom::FinishTool(view, plan);
     REQUIRE(view.ensureConnectivity().ok());

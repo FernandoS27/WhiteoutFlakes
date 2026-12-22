@@ -642,7 +642,6 @@ struct CountInput {
     struct Mesh {
         u32 mesh = wem::kInvalidIndex;
         wem::Mesh copy;
-        wem::skinning::PointTable points;
         wem::geom::ElementSet faces;
     };
     std::vector<Mesh> meshes;

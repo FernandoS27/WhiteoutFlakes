@@ -325,8 +325,7 @@ ToolRefusal RunCreatePolygon(const ElementScope& scope, MeshLevel level) {
     if (captured.Refused())
         return captured;
     wem::Mesh& document = ModelOf(session).meshes[mesh];
-    wem::geom::ModelPlan plan =
-        geom::PlanCreatePolygon(document, skinning::BuildPointTable(document), loop);
+    wem::geom::ModelPlan plan = geom::PlanCreatePolygon(document, loop);
     if (plan.refused()) {
         Restore(session, written);
         return {.model = plan.refusal};
@@ -366,8 +365,7 @@ ToolRefusal RunCreatePolygonAt(const ElementScope& scope, MeshLevel level, u32 m
     if (captured.Refused())
         return captured;
     wem::Mesh& document = ModelOf(session).meshes[mesh];
-    wem::geom::ModelPlan plan =
-        geom::PlanCreatePolygon(document, skinning::BuildPointTable(document), chosen, facing);
+    wem::geom::ModelPlan plan = geom::PlanCreatePolygon(document, chosen, facing);
     if (plan.refused()) {
         Restore(session, written);
         return {.model = plan.refusal};
@@ -484,7 +482,7 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
     const auto none = [](const ElementSelections&, u32, wem::Mesh&) { return geom::ElementSet{}; };
     return PressOver(scope, level, MovedMeshes(scope, level), true, none,
                      [&](wem::Mesh& mesh, const geom::ElementSet&) {
-                         return geom::PlanSymmetrize(mesh, skinning::BuildPointTable(mesh), params, boneMirror);
+                         return geom::PlanSymmetrize(mesh, params, boneMirror);
                      });
 }
 

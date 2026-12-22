@@ -252,7 +252,7 @@ ModelPlan TrimRow(Mesh& mesh, const ElementSet& original, ModelPlan row, SlicePa
         return plan;
     };
     trim.mode = SliceMode::Remove;
-    ModelPlan cut = PlanSlice(mesh, BuildPointTable(mesh), faces, trim);
+    ModelPlan cut = PlanSlice(mesh, faces, trim);
     if (cut.refusal == ModelRefusal::NothingToSlice) {
         // The plane crosses none of it: the copies wholly past it go.
         const auto pos = mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
@@ -303,7 +303,7 @@ Vector3f AreaVector(const Mesh& mesh, FaceId f) {
 
 ModelPlan Bevel(Mesh& mesh, const ElementSet& set, const ConstructionSettings& s) {
     auto old = mesh.faceCount();
-    auto plan = PlanInset(mesh, BuildPointTable(mesh), set, InsetType::ByPolygon);
+    auto plan = PlanInset(mesh, BuildPointTable(mesh), set, {.type = InsetType::ByPolygon});
     if (plan.refused())
         return plan;
     // No inset leaves walls straight up, as Extrude's, so only no height too refuses.

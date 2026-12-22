@@ -32,19 +32,20 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <limits>
 #include <map>
-#include <set>
 #include <memory>
 #include <optional>
-#include <queue>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <queue>
 
 namespace whiteout::flakes::edit {
 
@@ -510,6 +511,8 @@ const char* RefusalKey(wem::geom::ModelRefusal refusal) {
         return "edit.mesh.refused.no_plane";
     case R::PinnedBorders:
         return "edit.mesh.refused.pinned_borders";
+    case R::NoConnectivity:
+        return "edit.mesh.refused.no_connectivity";
     }
     return nullptr;
 }
@@ -1065,9 +1068,8 @@ ToolRefusal EndMove(const ElementScope& scope, MoveDrag& drag, bool weld) {
             for (u32 v = 0; v < mesh.vertexCount(); ++v)
                 if (!std::binary_search(sources.vertices.begin(), sources.vertices.end(), v))
                     targets.vertices.push_back(v);
-            const skinning::PointTable points = skinning::BuildPointTable(mesh);
             wem::geom::ModelPlan plan =
-                geom::PlanWeld(mesh, points, sources, targets, geom::CoincidenceTolerance(mesh));
+                geom::PlanWeld(mesh, sources, targets, geom::CoincidenceTolerance(mesh));
             if (plan.refused()) {
                 refusal.model = plan.refusal;
                 continue;
@@ -1356,7 +1358,7 @@ ToolRefusal RunTargetWeld(const ElementScope& scope, MeshLevel level, u32 mesh, 
     wem::geom::ModelPlan plan =
         level == MeshLevel::Vertex
             ? PlanPointWeld(document, points, from, onto)
-            : geom::PlanTargetWeldEdges(document, points, geom::EdgeId(from), geom::EdgeId(onto));
+            : geom::PlanTargetWeldEdges(document, geom::EdgeId(from), geom::EdgeId(onto));
     if (plan.refused()) {
         Restore(session, gesture.captured);
         return {.model = plan.refusal};
@@ -1410,9 +1412,8 @@ u32 TrianglesAmong(const wem::Mesh& mesh, const std::vector<u32>& faces) {
 ToolRefusal JoinOne(EditSession& session, u32 mesh, wem::Mesh& document, const geom::ElementSet& faces,
                     const wem::geom::JoinTrianglesParams& params, wem::geom::ModelPlan& plan) {
     if (!document.hasConnectivity() && !document.ensureConnectivity().ok())
-        return {.model = wem::geom::ModelRefusal::NotBuiltYet};
-    const skinning::PointTable points = skinning::BuildPointTable(document);
-    plan = geom::PlanJoinTriangles(document, points, faces, params);
+        return {.model = wem::geom::ModelRefusal::NoConnectivity};
+    plan = geom::PlanJoinTriangles(document, faces, params);
     if (plan.refused())
         return {.model = plan.refusal};
     // Nothing joined: the mesh and its selection stand as they were, so an
@@ -1438,7 +1439,7 @@ CountInput TakeCountInput(const ElementScope& scope, MeshLevel level) {
         if (!copy.hasConnectivity() && !copy.ensureConnectivity().ok())
             continue;
         geom::ElementSet faces = JoinFaces(scope.session.ElementPicks(), m, level, copy);
-        input.meshes.push_back({m, std::move(copy), view.points, std::move(faces)});
+        input.meshes.push_back({m, std::move(copy), std::move(faces)});
     }
     return input;
 }
@@ -1447,7 +1448,7 @@ JoinCount CountToQuads(CountInput input, const wem::geom::JoinTrianglesParams& p
     JoinCount count;
     for (CountInput::Mesh& mesh : input.meshes) {
         count.of += TrianglesAmong(mesh.copy, mesh.faces.faces);
-        wem::geom::ModelPlan plan = geom::PlanJoinTriangles(mesh.copy, mesh.points, mesh.faces, params);
+        wem::geom::ModelPlan plan = geom::PlanJoinTriangles(mesh.copy, mesh.faces, params);
         if (!plan.refused()) {
             count.joined += plan.changed * 2; // two triangles per quad
             // And WHICH edges it joined over, in the copy's numbering -- which is
@@ -1726,9 +1727,10 @@ ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, const wem::ge
 ToolRefusal BeginPoke(const ElementScope& scope, MeshLevel level) {
     if (level != MeshLevel::Polygon)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    return OpenAmountTool(scope, level, LiveTool::Poke, [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
-        return geom::PlanPoke(mesh, skinning::BuildPointTable(mesh), SelectionSetOf(picks, m, level));
-    });
+    return OpenAmountTool(scope, level, LiveTool::Poke,
+                          [&](wem::Mesh& mesh, u32 m, const ElementSelections& picks) {
+                              return geom::PlanPoke(mesh, SelectionSetOf(picks, m, level));
+                          });
 }
 
 wem::geom::ChamferParams ChamferParamsOf(const ElementTools& tools, MeshLevel level) {
@@ -1767,10 +1769,17 @@ static geom::ModelPlan ChamferBorder(wem::Mesh& mesh, const skinning::PointTable
         if (rim.contains(top.from(h).value()) == rim.contains(top.to(h).value()))
             return invalid;
     }
+    // Connect cuts a rail's crack twins too (Q5), each in a run of its own that
+    // starts at the rim's point on its side of the crack.
+    std::set<u32> rimPoints;
+    for (u32 v : rim)
+        rimPoints.insert(points.pointOfVertex(v));
+    const auto onRim = [&](u32 v) { return rimPoints.contains(points.pointOfVertex(v)); };
     const auto before = std::make_shared<wem::Mesh>(mesh);
     const u32 count = std::clamp(segments, 1u, 64u);
     auto plan = geom::PlanConnectEdges(mesh, points, rails, {.segments = count});
-    if (plan.refused() || plan.changed != count * set.edges.size() || plan.motions.size() != count * rails.edges.size()) {
+    if (plan.refused() || plan.changed != count * set.edges.size() ||
+        plan.motions.size() < count * rails.edges.size() || plan.motions.size() % count != 0) {
         mesh = *before;
         return invalid;
     }
@@ -1784,7 +1793,7 @@ static geom::ModelPlan ChamferBorder(wem::Mesh& mesh, const skinning::PointTable
         u32 start = ~0u;
         for (u32 k : {0u, count - 1})
             for (auto h : built.voh(geom::VertexId(run[k].vertex)))
-                if (rim.contains(built.to(h).value()))
+                if (onRim(built.to(h).value()))
                     start = built.to(h).value();
         const f32 length = run->direction.length() * (count + 1);
         if (start == ~0u || length < 1e-7f) {
@@ -1986,8 +1995,9 @@ ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDra
     return BeginCloneDrag(scope, level, drag, DragKind::Clone, primaryMesh, primaryVertex,
                           [&](wem::Mesh& mesh, u32, const geom::ElementSet& chosen) {
                               return level == MeshLevel::Polygon
-                                         ? geom::PlanExtrudeFaces(mesh, skinning::BuildPointTable(mesh), chosen,
-                                                                  wem::geom::ExtrudeType::Group)
+                                         ? geom::PlanExtrudeFaces(
+                                               mesh, skinning::BuildPointTable(mesh), chosen,
+                                               {.type = wem::geom::ExtrudeType::Group})
                                          : extrude(mesh, skinning::BuildPointTable(mesh), chosen);
                           });
 }
@@ -2092,7 +2102,7 @@ ToolRefusal BeginInsetDrag(const ElementScope& scope, MeshLevel level, MoveDrag&
     return BeginCloneDrag(scope, level, drag, DragKind::Inset, primaryMesh, primaryVertex,
                           [&](wem::Mesh& mesh, u32, const geom::ElementSet& chosen) {
                               return geom::PlanInset(mesh, skinning::BuildPointTable(mesh), chosen,
-                                                     wem::geom::InsetType::Group);
+                                                     {.type = wem::geom::InsetType::Group});
                           });
 }
 
@@ -2645,9 +2655,30 @@ geom::ModelPlan Distribute(wem::Mesh& mesh, geom::ModelPlan plan, u32 count, con
         }
         return result;
     };
+    // A crack's twin rails (Q5) run over the same places: the later one takes
+    // the earlier one's rows, so a curve read from neighbours on one side of the
+    // crack cannot open it.
+    using Ends = std::array<f32, 6>;
+    const auto endsOf = [&](const geom::VertexMotion* run) {
+        const Vector3f& a = run->base;
+        const Vector3f& b = run[count - 1].base;
+        return std::min(Ends{a.x, a.y, a.z, b.x, b.y, b.z}, Ends{b.x, b.y, b.z, a.x, a.y, a.z});
+    };
+    std::map<Ends, usize> runAt;
     const f32 steps = static_cast<f32>(count + 1);
     for (usize first = 0; first < plan.motions.size(); first += count) {
         auto* run = plan.motions.data() + first;
+        if (const auto [seen, added] = runAt.try_emplace(endsOf(run), first); !added) {
+            const auto* twin = plan.motions.data() + seen->second;
+            const bool same =
+                (twin[count - 1].base - twin->base).dot(run[count - 1].base - run->base) >= 0;
+            for (u32 i = 0; i < count; ++i) {
+                const auto& from = twin[same ? i : count - 1 - i];
+                run[i].base = from.base;
+                run[i].direction = from.direction;
+            }
+            continue;
+        }
         const auto rail = run->direction * steps;
         const bool reversed = (run[count - 1].base - run->base).dot(rail) < 0;
         auto at = [&](u32 i) -> auto& { return run[reversed ? count - 1 - i : i]; };
@@ -2677,8 +2708,10 @@ geom::ModelPlan Distribute(wem::Mesh& mesh, geom::ModelPlan plan, u32 count, con
 // across the opposite side of the last quad, without extending the ring.
 geom::ModelPlan SegmentStrip(wem::Mesh& mesh, const geom::ElementSet& strip, const geom::ConnectParams& params) {
     const geom::ModelPlan invalid{.refusal = geom::ModelRefusal::NotAdjacent};
-    if (strip.faces.size() < 2 || (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()))
+    if (strip.faces.size() < 2)
         return invalid;
+    if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok())
+        return {.refusal = geom::ModelRefusal::NoConnectivity};
     const auto& topology = std::as_const(mesh).topology();
     std::vector<u8> selected(topology.faceCount());
     for (const u32 f : strip.faces) {
@@ -2820,7 +2853,7 @@ ToolRefusal BeginLoopCut(const ElementScope& scope, u32 mesh, u32 edge,
 
 ToolRefusal RunSlice(const ElementScope& scope, MeshLevel level, const wem::geom::SliceParams& params, bool fill) {
     return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
-        wem::geom::ModelPlan plan = geom::PlanSlice(mesh, skinning::BuildPointTable(mesh), faces, params);
+        wem::geom::ModelPlan plan = geom::PlanSlice(mesh, faces, params);
         if (!fill || params.mode != geom::SliceMode::Remove || plan.refused() || plan.touchedEdges.empty())
             return plan;
         wem::geom::ModelPlan caps = element_detail::CapLoops(mesh, plan.touchedEdges, true);
@@ -2870,8 +2903,7 @@ ToolRefusal ReplayCut(EditSession& session, u32 mesh, std::span<const CutStep> s
     auto trial = *base;
     trial.ensureConnectivity();
     for (const auto& step : steps) {
-        auto plan =
-            geom::PlanCut(trial, skinning::BuildPointTable(trial), step.from, step.to, step.plane);
+        auto plan = geom::PlanCut(trial, step.from, step.to, step.plane);
         if (plan.refused())
             return {.model = plan.refusal};
         geom::FinishTool(trial, plan, session.ElementToolState().creaseAngle * kDegrees);
@@ -2890,7 +2922,7 @@ ToolRefusal RunCutSegment(const ElementScope& scope, u32 mesh, const wem::geom::
     // On a copy: a cut can split the clicked edges before it finds it has
     // nothing to cut, and a refusal must leave the chain's mesh as it was.
     wem::Mesh cut = document;
-    wem::geom::ModelPlan plan = geom::PlanCut(cut, skinning::BuildPointTable(cut), from, to, plane);
+    wem::geom::ModelPlan plan = geom::PlanCut(cut, from, to, plane);
     if (plan.refused())
         return {.model = plan.refusal};
     document = std::move(cut);
@@ -2925,7 +2957,7 @@ JoinCount CountToPolygons(CountInput input, const wem::geom::LimitedDissolvePara
             if (std::binary_search(faces.begin(), faces.end(), a) && std::binary_search(faces.begin(), faces.end(), b))
                 ++count.of;
         }
-        wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(mesh.copy, mesh.points, mesh.faces, params);
+        wem::geom::ModelPlan plan = geom::PlanLimitedDissolve(mesh.copy, mesh.faces, params);
         if (!plan.refused()) {
             count.joined += plan.changed;
             if (!plan.dissolvedEdges.empty())
@@ -2941,7 +2973,7 @@ JoinCount CountToPolygons(const ElementScope& scope, MeshLevel level, const wem:
 
 ToolRefusal RunToPolygons(const ElementScope& scope, MeshLevel level, const wem::geom::LimitedDissolveParams& params) {
     return PressOverMeshes(scope, level, true, [&](wem::Mesh& mesh, const geom::ElementSet& faces) {
-        return geom::PlanLimitedDissolve(mesh, skinning::BuildPointTable(mesh), faces, params);
+        return geom::PlanLimitedDissolve(mesh, faces, params);
     });
 }
 

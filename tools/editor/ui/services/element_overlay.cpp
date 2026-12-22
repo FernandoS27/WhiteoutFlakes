@@ -2630,8 +2630,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
                     vertex ? edit::PlanPointWeld(trial, view->points,
                                                  view->points.membersOf(clickElement_).front(), a)
                                  .refusal
-                           : geom::PlanTargetWeldEdges(trial, view->points,
-                                                       geom::EdgeId(clickElement_),
+                           : geom::PlanTargetWeldEdges(trial, geom::EdgeId(clickElement_),
                                                        geom::EdgeId(target))
                                  .refusal;
             }
@@ -5640,8 +5639,7 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
             refusal_ = nullptr;
         } else if (!clicked && cutCheckAt_ > 0 && ImGui::GetTime() >= cutCheckAt_) {
             auto trial = session.Document().models[session.ModelIndex()].meshes[hit.mesh];
-            refusal_ = edit::RefusalKey(
-                wem::geom::PlanCut(trial, view->points, cutFrom_, point, plane).refusal);
+            refusal_ = edit::RefusalKey(wem::geom::PlanCut(trial, cutFrom_, point, plane).refusal);
             cutCheckAt_ = 0;
         }
         dl->AddLine(fromPx, snap, rim, 4 * dpi);
