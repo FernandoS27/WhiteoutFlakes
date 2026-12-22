@@ -467,6 +467,10 @@ private:
     // Diablo IV's route B: the view's opaque D4 surfaces through the game's own
     // programs into their @p width x @p height targets. False when it did not run.
     bool RenderD4GameGBuffer(i32 width, i32 height);
+    // Diablo IV's motion blur and distortion: the transparent scene's surfaces
+    // and emitters of those layers into their targets over @p depth, then
+    // @p color moved by them.
+    void RenderD4ScreenVectors(gfx::TextureHandle color, gfx::TextureHandle depth, i32 width, i32 height);
     // StarCraft II's REF_ mirrors for @p vp, whose target is @p width x
     // @p height: each visible reflective actor's scene seen through its plane,
     // rendered as a viewport of its own ahead of @p vp's (sc2/sc2_mirror.h),

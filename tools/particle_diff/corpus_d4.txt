@@ -127,12 +127,10 @@ base:meta\Appearance\Frac_Foliage_Tree_Beech_Large_01.app frames=30 dist=300 z=2
 #   * a shrine's fire, turned with the world, at three sort priorities
 #   * a mace's sparks, drawn opaque before anything blended (layer 0)
 #   * a town portal's flames at sort priorities 30, 10, 1 and -1
-#   * lanterns whose glow frames are `_polar`, a family not yet ported: the
-#     colour-map sprite fallback draws each as a rectangle
-#   * a bone spear whose G-buffer particles are skipped
+#   * lanterns whose glow frames are `_polar`
+#   * a bone spear with G-buffer particles
 #   * a ground AoE, its embers on layer 0
-#   * the Sorcerer's familiar: layer 0, a `_polar` glow (a rectangle, as
-#     above), distortion not drawn, two trails
+#   * the Sorcerer's familiar: layer 0, a `_polar` glow, distortion, two trails
 #   * a snake caster's eyeball buff
 base:meta\Actor\NPC_QST_Tyrael_TWB_Switch.acr frames=30 dist=250 z=110
 base:meta\Actor\NPC_QST_Tyrael_TWB_Switch.acr frames=90 dist=250 z=110
@@ -146,3 +144,14 @@ base:meta\Actor\S02_bloodseeker_boneSpear_Projectile.acr frames=10 dist=250 z=0
 base:meta\Actor\war_apocalypse_aoe_emitter.acr frames=30 dist=600 z=0
 base:meta\Actor\Sorcerer_Familiar.acr frames=30 dist=150 z=0
 base:meta\Actor\snake_caster_eyeball_buff.acr frames=30 dist=150 z=0
+
+# The effects that move the finished scene (D4_VFX_PLAN.md V6). They show on what
+# lies behind them, here the grid:
+#   * a spirit portal: a `_polar` and a plain distortion particle (layer 4)
+#   * a thrown mace: the blur of its spin, a particle (layer 23)
+#   * a spider host's shock: a distortion sphere, a model
+#   * a raid's teleport ring: a blurring rim, a model, about models of layer 1
+base:meta\Actor\Frac_Portal_to_Naha.acr frames=60 dist=500 z=80
+base:meta\Actor\Barb_WeaponThrow_Projectile_2HBludgeon_Meshes.acr frames=20 dist=250 z=40
+base:meta\Appearance\spiderHost_aoe_distSphere.app frames=30 dist=300 z=30
+base:meta\Appearance\x1_raid_teleportation_charge_perimeter.app frames=30 dist=900 z=60

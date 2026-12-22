@@ -123,7 +123,7 @@ const gfx::InputElement kModuleElements[] = {
     {.semantic = "BLENDWEIGHT", .format = gfx::Format::R8G8B8A8_UNORM, .offset = 4, .inputSlot = 1},
 };
 constexpr u32 kRecordElements = 6;
-static_assert(D4GameGBuffer::kPsTextures == gfx::NativeDxilLimits::kTextures);
+static_assert(D4GameGBuffer::kPsTextures == kD4RetailTextureRegisters);
 
 // A SpeedTree's instance rows (speedtree_vs.slang): 8 its LOD and fade bytes,
 // the near LOD unfaded; 9 and 10 its up and forward axes, the world's z and x;
@@ -226,8 +226,8 @@ bool D4GameGBuffer::Init() {
     auto* dev = device_();
     cbStatic_ = dev->CreateBuffer({.size = sizeof(D4CbStatic),
                                    .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
-    cbBlendStatic_ = dev->CreateBuffer({.size = sizeof(D4CbStatic),
-                                        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
+    cbGameStatic_ = dev->CreateBuffer({.size = sizeof(D4CbStatic),
+                                       .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
     cbCommon_ = RingCb(*dev, sizeof(D4CbCommon));
     cbAppearance_ = RingCb(*dev, sizeof(D4CbAppearance));
     cbActor_ = RingCb(*dev, sizeof(D4CbActor));
@@ -339,7 +339,7 @@ void D4GameGBuffer::ReleaseGpu() {
     for (auto& [format, pso] : viewPsos_)
         dev->Destroy(pso);
     viewPsos_.clear();
-    for (gfx::BufferHandle* b : {&cbStatic_, &cbBlendStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbOther_, &cbBones_, &cbMatTex_,
+    for (gfx::BufferHandle* b : {&cbStatic_, &cbGameStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbOther_, &cbBones_, &cbMatTex_,
                                  &identityBones_, &rigidBones_, &viewCb_, &cbDraw_, &cbPose_, &identityPose_,
                                  &rigidStream_}) {
         dev->Destroy(*b);
@@ -381,7 +381,11 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
     frame_ = frame;
     step_ = lastTime_ >= 0.0f ? std::max(frame.time - lastTime_, 0.0f) : 0.0f;
     lastTime_ = frame.time;
-    if (!WriteStatic(cbStatic_, frame.view, frame.projection))
+    gameView_ = frame.view;
+    gameProjection_ = frame.projection;
+    D4ToGameUnits(gameView_, gameProjection_, frame.units);
+    if (!WriteStatic(cbStatic_, frame.view, frame.projection) ||
+        !WriteStatic(cbGameStatic_, gameView_, gameProjection_))
         return false;
     if (frame.exposure != exposureValue_) {
         dev->Destroy(exposure_);
@@ -524,9 +528,9 @@ bool D4GameGBuffer::WriteStatic(gfx::BufferHandle cb, const Matrix44f& view, con
 }
 
 D4GameGBuffer::DrawFrame D4GameGBuffer::FrameFor(const Surface& s) const {
-    if (!blending_)
+    if (!blending_ && !s.inGameUnits)
         return {s.world, frame_.view, frame_.projection, cbStatic_};
-    return {D4WorldInGameUnits(s.world, frame_.units), blendView_, blendProjection_, cbBlendStatic_};
+    return {D4WorldInGameUnits(s.world, frame_.units), gameView_, gameProjection_, cbGameStatic_};
 }
 
 void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items,
@@ -545,9 +549,12 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
         const D4Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
         if (!surf || !surf->game || surf->game->family != D4Family::GBufferBlend)
             continue;
-        const Matrix44f& w = item.view->worldTransform;
-        const Vector3f d{w.data[3][0] - cameraToWorld.data[3][0], w.data[3][1] - cameraToWorld.data[3][1],
-                         w.data[3][2] - cameraToWorld.data[3][2]};
+        const usize geo = static_cast<usize>(item.geoIdx);
+        const Vector3f at = surf->fromActor || !item.view->geosets || geo >= item.view->geosets->size()
+                                ? transform_point(Vector3f{}, item.view->worldTransform)
+                                : render_detail::GeosetCentroidWS(*item.view, (*item.view->geosets)[geo]);
+        const Vector3f d{at.x - cameraToWorld.data[3][0], at.y - cameraToWorld.data[3][1],
+                         at.z - cameraToWorld.data[3][2]};
         blends.push_back({&item, surf->game->layer, surf->plane, d.length()});
     }
     if (blends.empty() && !softParticles)
@@ -555,33 +562,31 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
     auto* cmd = device_()->GetImmediateContext();
     if (!cmd->SupportsMrtLoad() || !MakeCopies()) {
         if (!cannotPause_)
-            std::fprintf(stderr, "[d4] the G-buffer pass cannot pause for its copies: layers 22 and 18 draw nothing\n");
+            std::fprintf(stderr,
+                         "[d4] the G-buffer pass cannot pause for its copies: layers 22, 18 and 17 draw nothing\n");
         cannotPause_ = true;
         return;
     }
     std::stable_sort(blends.begin(), blends.end(), [](const Blend& a, const Blend& b) {
         if (a.layer != b.layer)
-            return a.layer == 22;
+            return a.layer > b.layer; // 22, 18, 17
         if (a.priority != b.priority)
             return a.priority < b.priority;
         return a.distance > b.distance;
     });
-    blendView_ = frame_.view;
-    blendProjection_ = frame_.projection;
-    D4ToGameUnits(blendView_, blendProjection_, frame_.units);
-    if (!WriteStatic(cbBlendStatic_, blendView_, blendProjection_))
-        return;
     blending_ = true;
-    for (const i32 layer : {22, 18}) {
+    for (const i32 layer : {22, 18, 17}) {
         const auto first = std::find_if(blends.begin(), blends.end(), [&](const Blend& b) { return b.layer == layer; });
         const bool particles = layer == 22 && softParticles;
         if (first == blends.end() && !particles)
             continue;
-        End();
-        CopyDepth();
-        if (layer == 18)
-            CopyRefraction();
-        Resume();
+        if (layer != 17) {
+            End();
+            CopyDepth();
+            if (layer == 18)
+                CopyRefraction();
+            Resume();
+        }
         for (auto it = first; it != blends.end() && it->layer == layer; ++it)
             Lay(*it->item, true);
         // After the surfaces [inferred: the game's order within the layer is not traced].
@@ -607,7 +612,7 @@ gfx::TextureHandle D4GameGBuffer::EngineTexture(const D4GameTexture* t, gfx::Tex
 }
 
 gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mirrored, bool twoSided) {
-    const auto key = std::make_tuple(m.shaderSno, m.perm, mirrored, twoSided);
+    const PipelineKey key{m.shaderSno, m.pass, m.perm, mirrored, twoSided};
     if (const auto it = pipelines_.find(key); it != pipelines_.end())
         return it->second.pso;
     auto* dev = device_();
@@ -621,7 +626,7 @@ gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mir
     desc.vs = p.vs;
     desc.ps = p.ps;
     desc.inputLayout = elements;
-    FillDepthStencil(desc, m, mirrored, twoSided);
+    FillGBufferStates(desc, m, mirrored, twoSided);
     p.pso = dev->NativeDxil()->CreateNativeGraphicsPipeline(desc);
     if (p.pso == gfx::PipelineHandle::Invalid)
         std::fprintf(stderr, "[d4] route B: no pipeline for shader %d permutation %u\n", m.shaderSno, m.perm);
@@ -631,13 +636,13 @@ gfx::PipelineHandle D4GameGBuffer::PipelineFor(const D4GameMaterial& m, bool mir
 gfx::PipelineHandle D4GameGBuffer::ModulePipelineFor(const D4GameMaterial& m, gfx::ShaderHandle vs,
                                                      gfx::ShaderHandle ps, u8 vsFlags, bool mirrored,
                                                      bool twoSided) {
-    const auto key = std::make_tuple(m.shaderSno, m.pass, m.perm, mirrored, twoSided);
+    const PipelineKey key{m.shaderSno, m.pass, m.perm, mirrored, twoSided};
     if (const auto it = modulePipelines_.find(key); it != modulePipelines_.end())
         return it->second;
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = vs;
     desc.ps = ps;
-    FillDepthStencil(desc, m, mirrored, twoSided);
+    FillGBufferStates(desc, m, mirrored, twoSided);
     const std::vector<gfx::InputElement> elements = ModelInput(vsFlags, desc);
     desc.inputLayout = elements;
     const gfx::PipelineHandle pso = device_()->CreateGraphicsPipeline(desc);
@@ -675,14 +680,11 @@ std::vector<gfx::InputElement> D4GameGBuffer::ModelInput(u8 vsFlags, gfx::Graphi
     return elements;
 }
 
-void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
-                                     bool twoSided) {
-    desc.inputSlotStrides[0] = kD4VertexStride;
-    desc.inputSlotStrides[1] = 8;
+void D4GameGBuffer::FillPassStates(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                                   bool twoSided) {
     desc.depthStencil.depthTest = true;
     desc.depthStencil.depthWrite = m.depthWrite;
-    // A pass after a depth pre-pass draws where that pass's depth is.
-    desc.depthStencil.depthCompare = m.prePass ? gfx::CompareOp::Equal : gfx::CompareOp::LessEqual;
+    desc.depthStencil.depthCompare = CompareOf(m.depthFunc);
     desc.depthStencil.stencilTest = m.stencil.enable;
     desc.depthStencil.stencilReadMask = m.stencil.readMask;
     desc.depthStencil.stencilWriteMask = m.stencil.writeMask;
@@ -690,20 +692,36 @@ void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4Ga
     desc.depthStencil.stencilFail = StencilOpOf(m.stencil.fail);
     desc.depthStencil.stencilDepthFail = StencilOpOf(m.stencil.depthFail);
     desc.depthStencil.stencilPass = StencilOpOf(m.stencil.pass);
-    // Route A's winding: counter-clockwise is the front. A two-sided look
-    // entry turns culling off whatever the pass says (DrawItem_DrawMesh_q).
-    desc.rasterizer.cull = m.cull == 1 || twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
+    // Route A's winding: counter-clockwise is the front; the game's fan winds
+    // so toward the eye.
+    desc.rasterizer.cull = m.cull == 1 || twoSided ? gfx::CullMode::None
+                           : m.cull == 3           ? gfx::CullMode::Front
+                                                   : gfx::CullMode::Back;
     desc.rasterizer.frontCCW = !mirrored;
+    desc.rasterizer.depthBias = m.depthBias;
+    desc.rasterizer.slopeScaledDepthBias = m.slopeBias;
+}
+
+void D4GameGBuffer::FillGBufferStates(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                                      bool twoSided) {
+    desc.inputSlotStrides[0] = kD4VertexStride;
+    desc.inputSlotStrides[1] = 8;
+    FillPassStates(desc, m, mirrored, twoSided);
     desc.rtvFormat = kFormats[0];
     for (u32 i = 1; i < kTargets; ++i)
         desc.extraRtvFormats[i - 1] = kFormats[i];
     desc.extraRtvCount = kTargets - 1;
-    if (m.blended) {
-        // Layers 22 and 18 lay each target by its own blend and channels.
+    if (m.blended || m.family == D4Family::GBufferBlend) {
+        // Layers 22, 18 and 17 lay each target their program writes by its own
+        // blend and channels; the game binds layer 17 the first alone.
+        const u32 targets = m.layer == 17 ? 1 : m.targets;
         desc.blend = D4PassBlend(m.blends[0]);
         desc.independentBlend = true;
-        for (u32 i = 1; i < kTargets; ++i)
+        for (u32 i = 1; i < kTargets; ++i) {
             desc.extraBlend[i - 1] = D4PassBlend(m.blends[i]);
+            if (i >= targets)
+                desc.extraBlend[i - 1].colorWrite = desc.extraBlend[i - 1].alphaWrite = false;
+        }
     } else {
         desc.blend.colorWrite = desc.blend.alphaWrite = desc.extraColorWrite = m.colorWrite;
     }
@@ -713,15 +731,7 @@ void D4GameGBuffer::FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4Ga
 gfx::SamplerHandle D4GameGBuffer::SamplerFor(i32 engineId) {
     if (const auto it = samplers_.find(engineId); it != samplers_.end())
         return it->second;
-    const D4EngineSampler s = D4EngineSamplerOf(engineId);
-    gfx::SamplerDesc desc{};
-    // The device has no point-mip filter: those samplers filter their mips linearly.
-    desc.minFilter = desc.magFilter = s.point ? gfx::Filter::Point : gfx::Filter::Linear;
-    desc.addressU = s.clampU ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressV = s.clampV ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressW = gfx::AddressMode::Clamp;
-    desc.maxAnisotropy = s.anisotropic ? std::max<u32>(1, frame_.anisotropy) : 1;
-    return samplers_[engineId] = device_()->CreateSampler(desc);
+    return samplers_[engineId] = device_()->CreateSampler(D4SamplerDesc(engineId, frame_.anisotropy));
 }
 
 gfx::BufferHandle D4GameGBuffer::BonesFor(const std::shared_ptr<const D4GameSkin>& skin) {
@@ -841,6 +851,7 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
     s.effect = table->EffectValues();
     s.effectFade = table->EffectFade();
     s.lookTwoSided = surf->lookTwoSided;
+    s.inGameUnits = surf->inGameUnits;
     s.mirrored = view.mirrored;
     s.world = view.worldTransform;
     s.vb = geo.Stream(core::StreamId::Base);
@@ -881,7 +892,7 @@ bool D4GameGBuffer::Lay(const render_detail::DrawItem& item, bool blend) {
     // Where nothing can light the targets, route A keeps the surface.
     if (!CanLight())
         return true;
-    drawn_.insert({item.view->handle, item.geoIdx});
+    drawn_.insert({item.view->handle, item.key.surface});
     TakeLights(item.view->surfaceTable);
     return true;
 }
@@ -1033,8 +1044,7 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     D4CbCommon common = m.rows.common;
     FillD4GameObject(common, f.world, f.world, {f.view, f.projection, f.view, f.projection});
     D4CbAppearance appearance = m.rows.appearance;
-    appearance[5].x = frame_.time;
-    FillD4GameTwoSided(appearance, s.lookTwoSided);
+    FillD4GameLook(appearance, frame_.time, s.lookTwoSided);
     D4CbActor actor = m.rows.actor;
     FillD4GameActor(actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     D4CbOther other{};
@@ -1117,10 +1127,7 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     draw.common = m.rows.common;
     FillD4GameObject(draw.common, f.world, f.world, {f.view, f.projection, f.view, f.projection});
     draw.appearance = m.rows.appearance;
-    // CBAppearance 5.x, the time since the look was applied
-    // (AppearanceInstance_InitLook_q): a viewer's actors take theirs as its scene starts.
-    draw.appearance[5].x = frame_.time;
-    FillD4GameTwoSided(draw.appearance, s.lookTwoSided);
+    FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
     draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     FillD4GameOther(draw.other, f.view, frame_.time);
@@ -1153,7 +1160,7 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     }
     const auto bindStage = [&](gfx::ShaderStage stage, const D4RetailSlot& slot, std::span<const gfx::TextureHandle> bound,
                                const std::vector<D4GameTexture>& kinds, const std::vector<i32>& samplers) {
-        for (u32 t = 0; t < 32; ++t) {
+        for (u32 t = 0; t < kD4RetailTextureRegisters; ++t) {
             if ((slot.textures >> t & 1u) == 0)
                 continue;
             const gfx::TextureHandle h = EngineTexture(t < kinds.size() ? &kinds[t] : nullptr,

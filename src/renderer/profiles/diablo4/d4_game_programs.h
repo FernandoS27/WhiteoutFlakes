@@ -1,6 +1,6 @@
 #pragma once
 
-// D4GamePrograms — a material's pass-0 programs as the game ships them (route
+// D4GamePrograms — a material pass's programs as the game ships them (route
 // B, D4_ROUTE_B_PLAN.md P12).
 //
 // The shader's `pShaderData` holds them per permutation; the material picks
@@ -142,21 +142,24 @@ struct D4GameMaterial {
     /// signature has one texture table for both stages.
     std::vector<D4GameTexture> vsTextures;
     std::vector<i32> vsSamplers;
-    i32 cull = 0; ///< `eCullMode`: 1 none, 2 back
+    i32 cull = 0; ///< `eCullMode`: 1 none, 2 back, 3 front
     bool depthWrite = true;
+    i32 depthFunc = 4; ///< `eZBufferCompareFunc`, D3D12's enum
+    i32 depthBias = 0; ///< as D3D12 takes the pass's float: truncated
+    f32 slopeBias = 0.0f;
     /// Some target's write mask is not 0 (a depth pre-pass writes none).
     bool colorWrite = true;
     /// Each target's blend, and whether any blends: a GBufferBlend pass lays
     /// each G-buffer target by its own.
     std::array<D4Blend, 4> blends{};
     bool blended = false;
-    /// Pass 0 tests depth EQUAL and writes none: it draws only where an
-    /// earlier depth pass did (SpeedTree 8's leaves, alpha-tested in pass 1).
+    /// The pass draws only where the shader's depth pre-pass did
+    /// (D4DrawsAtPrePassDepth: SpeedTree 8's leaves, alpha-tested there).
     bool prePass = false;
-    /// That depth pass, pass 1, as a material of its own; null where the
+    /// That pre-pass (D4DepthPassOf), as a material of its own; null where the
     /// shader has none or it cannot run.
     std::shared_ptr<const D4GameMaterial> depthPass;
-    /// Pass 0's front-face stencil, D3D12's enums. The reference is before the
+    /// The pass's front-face stencil, D3D12's enums. The reference is before the
     /// draw's own bits (§10.1 §7): 0x40 for the actor shaders, 0 for props'.
     struct Stencil {
         bool enable = false;
@@ -232,6 +235,13 @@ struct D4GameLightPrograms {
     D4GameScreenProgram point, spot, capsule;
     D4GameComputeProgram clut;     ///< `PostFX Build CLUT BT709`
     D4GameScreenProgram display;   ///< `PostFX ToneMap DisplayMap`
+    /// The passes that move the scene (D4GameScreenVectors). Unlike the rest,
+    /// an install without them only leaves the scene unmoved: their bytes are
+    /// empty then.
+    D4GameScreenProgram distortion;       ///< `v15 PostFX Distortion`
+    D4GameScreenProgram distortionCopy;   ///< `PostFX Distortion Copy`
+    D4GameScreenProgram motionBlur;       ///< `PostFX Object Motion Blur`
+    D4GameScreenProgram motionBlurDilate; ///< `PostFX Motion Blur Dilate`
     /// `postfx_identity_lut`, the grading tables' stand-in: 64³ RGBA16F, x fastest.
     std::vector<u8> identityLut;
 };
@@ -253,22 +263,24 @@ inline constexpr u32 kD4NoShaderMapState = 0xFFFFFFFFu;
 i32 D4MediumShader(const sno::d4::Game& game, const sno::d4::ShaderMap& map, u32 state,
                    std::span<const sno::d4::ShaderMapOverrideDef> states);
 
-/// @brief Whether @p family's pass 0 draws forward, after the lights, rather
+/// @brief Whether a pass of @p family draws forward, after the lights, rather
 ///        than into the G-buffer.
 inline bool D4DrawsForward(D4Family family) {
     return family == D4Family::Vfx || family == D4Family::VfxParticle || family == D4Family::VfxTrail ||
            family == D4Family::ModuleParticle || family == D4Family::ModuleTrail;
 }
 
-/// @brief Route B's draw of @p material, under pass 0 of @p shaderId (its map's
-///        medium shader, as @ref D4MediumShader picks it), into the G-buffer or
-///        forward (@ref D4DrawsForward). Null for a family drawn nowhere, @p why
+/// @brief Route B's draw of @p material, under pass @p pass of @p shaderId (its
+///        map's medium shader, as @ref D4MediumShader picks it), into the
+///        G-buffer or forward (@ref D4DrawsForward), with the depth pre-pass it
+///        draws at (@ref D4DepthPassOf). Null for a family drawn nowhere, @p why
 ///        left alone; null with the reason
 ///        in @p why when it cannot run: no program, or an input the adapter's
 ///        streams lack. A scene shader's instance rows are kept, `instanced`:
 ///        the module draws it, route B does not.
 std::shared_ptr<const D4GameMaterial> BuildD4GameMaterial(const sno::d4::Game& game, const sno::d4::Material& material,
-                                                          i32 shaderId, D4Family family, const Vector3f& boundsMin,
-                                                          const Vector3f& boundsMax, std::string* why = nullptr);
+                                                          i32 shaderId, u32 pass, D4Family family,
+                                                          const Vector3f& boundsMin, const Vector3f& boundsMax,
+                                                          std::string* why = nullptr);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

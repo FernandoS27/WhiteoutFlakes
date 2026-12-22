@@ -66,6 +66,14 @@ public:
                            TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
                            0,
                            TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::SceneColor})});
+        // The effects that move the finished scene (D4GameScreenVectors), on the
+        // unexposed colour the bloom and the tone map then read. The module alone
+        // draws them.
+        passes_.push_back({PassSlot::Distortion,
+                           [this] { return settings_.D4Module() && settings_.D3DistortionEnabled(); },
+                           TargetBits({TargetSlot::SceneColor, TargetSlot::Depth}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         passes_.push_back({PassSlot::Bloom,
                            [this] { return settings_.BloomEnabled(); },
                            TargetBit(TargetSlot::SceneColor),

@@ -1,6 +1,7 @@
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
 
 #include "renderer/bls/bls_shader_cache.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,6 +30,10 @@ bool D4RetailReadsMeshUvs(u64 vsProgram) {
 bool D4RetailReadsTree(u64 vsProgram) {
     const D4RetailProgram* vs = FindProgram(kD4RetailVsPrograms, vsProgram);
     return vs && (kD4RetailSlots[vs->slot].flags & kD4RetailReadsTree) != 0;
+}
+
+bool D4RetailCarries(u64 vsProgram, u64 psProgram) {
+    return FindProgram(kD4RetailVsPrograms, vsProgram) && FindProgram(kD4RetailPsPrograms, psProgram);
 }
 
 const char* D4RetailMissName(D4RetailMiss miss) {
@@ -143,6 +148,19 @@ D4RetailMiss D4RetailPrograms::Find(u64 vsProgram, u64 psProgram, Pair& out) {
     out.vsIndex = vs->slot;
     out.psIndex = ps->slot;
     return D4RetailMiss::None;
+}
+
+gfx::SamplerDesc D4SamplerDesc(i32 engineId, u32 anisotropy) {
+    const D4EngineSampler s = D4EngineSamplerOf(engineId);
+    gfx::SamplerDesc desc{};
+    desc.minFilter = desc.magFilter = s.point ? gfx::Filter::Point : gfx::Filter::Linear;
+    desc.addressU = s.clampU ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
+    desc.addressV = s.clampV ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
+    desc.addressW = gfx::AddressMode::Clamp;
+    desc.maxAnisotropy = s.anisotropic ? std::max<u32>(1, anisotropy) : 1;
+    desc.comparison = s.comparison;
+    desc.comparisonFunc = gfx::CompareOp::LessEqual;
+    return desc;
 }
 
 gfx::ShaderHandle D4CreateFlakesShader(gfx::IGFXDevice& dev, gfx::ShaderStage stage, const D4FlakesBlobs& blobs) {

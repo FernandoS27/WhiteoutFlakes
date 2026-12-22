@@ -350,6 +350,8 @@ constexpr std::string_view kModuleParticleShaders[] = {
     "igc_environmentvfx_particle_blend_lit_noshadow_nodof",
     "igc_particle_blend_uber_unlit_alphapower",
     "igc_vfx_particle_blend_uber_lit_fakereflection_nodof_noaa",
+    "igc_vfx_particle_post_distortion",
+    "igc_vfx_particle_sightlesseye_post_distortion",
     "particle_blend_flipbookblend_lit",
     "particle_blend_flipbookblend_unlit",
     "particle_blend_flipbookblend_unlit_alphasofterode",
@@ -381,12 +383,21 @@ constexpr std::string_view kModuleParticleShaders[] = {
     "vfx_particle_blend_unique_simplecandle",
     "vfx_particle_blend_unique_unlit_nodof_spiritrealm_chromaticaberration",
     "vfx_particle_blend_unique_unlit_spiritrealm_chromaticaberration",
+    "vfx_particle_post_blur",
+    "vfx_particle_post_distortion",
+    "vfx_particle_post_distortion_fullscreen",
+    "vfx_particle_post_distortion_polar",
+    "vfx_particle_post_motionblur",
+    "vfx_particle_post_motionblur_uvdist",
+    "vfx_particle_post_motionblur_uvdist_fullscreen",
+    "vfx_particle_post_motionblur_uvdist_twosided",
     "vfx_particle_transparent_lit_noshadows_environment",
     "vfx_particle_unique_blend_lightning_noaa",
     "vfx_particle_unique_blend_lightning_noaa_nodof",
     "vfx_particle_unique_blend_lightning_noaa_twosided",
 };
 constexpr std::string_view kModuleTrailShaders[] = {
+    "trail_blend_postd",
     "vfx_ropeortrail_blend_uber_lit_pbr",
     "vfx_ropeortrail_blend_uber_lit_pbr_alpha2add",
     "vfx_ropeortrail_blend_uber_lit_pbr_motionblur",
@@ -399,6 +410,8 @@ constexpr std::string_view kModuleTrailShaders[] = {
     "vfx_ropeortrail_blend_uber_unlit_nodof",
     "vfx_ropeortrail_blend_uber_unlit_pbr_motionblur",
     "vfx_ropeortrail_blend_unique_unlit_nodof_spiritrealm_chromaticaberration",
+    "vfx_ropeortrail_motionblur",
+    "vfx_ropeortrail_postdistortion",
     "vfx_ropeortrail_uber_worldspace_lit_pbr_pbrtex",
     "vfx_ropeortrail_uber_worldspace_lit_pbr_pbrtex_flowmap",
 };
@@ -673,17 +686,18 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::GBufferParticle;
     if (listed(kGBufferTrailShaders) && pass.layer == 14)
         return D4Family::GBufferTrail;
-    if (listed(kModuleParticleShaders) && (pass.layer == 1 || pass.layer == 27))
+    const bool vectors = D4VectorLayerOf(pass.layer) != D4VectorLayer::None;
+    if (listed(kModuleParticleShaders) && (pass.layer == 1 || pass.layer == 27 || vectors))
         return D4Family::ModuleParticle;
-    if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27))
+    if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27 || vectors))
         return D4Family::ModuleTrail;
     // Every model surface of a forward layer, the sky's (2) among them; on all
     // but 1 the module draws it or nothing does (D4Surface::moduleOnly).
-    if (pass.layer == 0 || pass.layer == 1 || pass.layer == 2 || pass.layer == 27)
+    if (pass.layer == 0 || pass.layer == 1 || pass.layer == 2 || pass.layer == 27 || vectors)
         return D4Family::Vfx;
-    // Layers 22 and 18's model surfaces; another particle or trail program
+    // Layers 22, 18 and 17's model surfaces; another particle or trail program
     // there reads a record no family builds for them.
-    if (pass.layer == 22 || pass.layer == 18) {
+    if (pass.layer == 22 || pass.layer == 18 || pass.layer == 17) {
         const bool record = listed(kParticleShaders) || listed(kGBufferParticleShaders) ||
                             listed(kGBufferTrailShaders) || listed(kModuleParticleShaders) ||
                             listed(kModuleTrailShaders) || name == "vfx_ropeortrail_blend_uber_unlit" ||
@@ -711,13 +725,26 @@ D4Blend D4BlendOf(const d4::BlendTarget& t) {
             t.writeMask};
 }
 
+D4VectorLayer D4VectorLayerOf(i32 layer) {
+    return layer == 4 ? D4VectorLayer::Distortion : layer == 23 ? D4VectorLayer::MotionBlur : D4VectorLayer::None;
+}
+
 i32 D4TransparentPlane(const D4MaterialBlock& block) {
     const i32 rank = block.layer == 0 ? -2 : block.layer == 2 ? -1 : block.layer == 27 ? 1 : 0;
     return rank * (1 << 25) + block.sortPriority;
 }
 
 bool D4DrawsAtPrePassDepth(const d4::ShaderPass& pass) {
-    return !pass.state.depthWrite && pass.state.depthFunc == 3; // D3D12_COMPARISON_FUNC_EQUAL
+    return pass.layer == 14 && !pass.state.depthWrite && pass.state.depthFunc == 3; // D3D12_COMPARISON_FUNC_EQUAL
+}
+
+i32 D4DepthPassOf(const d4::Shader& shader, u32 pass) {
+    if (pass >= shader.passes.size() || !D4DrawsAtPrePassDepth(shader.passes[pass]))
+        return -1;
+    for (usize p = 0; p < shader.passes.size(); ++p)
+        if (shader.passes[p].layer == 20 && shader.passes[p].shaderEffect < 0)
+            return static_cast<i32>(p);
+    return -1;
 }
 
 D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& material, const d4::ShaderPass& pass,
@@ -731,6 +758,7 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
                                          static_cast<u32>(pass.state.sortPriorityOffset))
                                         << 7) >>
                        7;
+    out.fromActor = (pass.flags & 0x800) != 0;
     out.cull = pass.state.cull;
     out.depthWrite = pass.state.depthWrite;
     if (!pass.state.blend.empty())

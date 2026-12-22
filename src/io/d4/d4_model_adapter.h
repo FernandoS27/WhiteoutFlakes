@@ -52,6 +52,7 @@ struct Dye;
 struct Material;
 struct ParticleSystem;
 struct Physics;
+struct Shader;
 struct ShaderMapOverrideDef;
 struct SubObject;
 } // namespace whiteout::sno::d4
@@ -114,15 +115,9 @@ public:
         std::shared_ptr<const sno::d4::Dye> dye;
     };
 
-    /// @brief A material the look draws, read once however many sub-objects
-    ///        share it.
-    struct MaterialEntry {
-        i32 snoId = -1;
-        std::string name;
-        std::string shaderMap;
-        std::string shader; ///< The medium shader's name, which names the family
-        i32 shaderId = -1;  ///< That shader: its map's, or the base state's swap
-        std::shared_ptr<const sno::d4::Material> material;
+    /// @brief A material under one pass of its shader.
+    struct PassEntry {
+        u32 pass = 0; ///< Into Shader::passes
         /// What route A draws it with: NotDrawn when the material or its
         /// shader does not read.
         renderer::profiles::diablo4::D4MaterialBlock block;
@@ -138,6 +133,22 @@ public:
         std::vector<i32> gameVsTextures;
         std::vector<i32> gameDepthTextures;
         std::vector<i32> gameDepthVsTextures;
+    };
+    /// @brief A material the look draws, read once however many sub-objects
+    ///        share it: under its shader's pass 0, and in @ref later under the
+    ///        others the game always draws.
+    struct MaterialEntry : PassEntry {
+        i32 snoId = -1;
+        std::string name;
+        std::string shaderMap;
+        std::string shader; ///< The medium shader's name, which names the family
+        i32 shaderId = -1;  ///< That shader: its map's, or the base state's swap
+        std::shared_ptr<const sno::d4::Material> material;
+        /// The passes after the first that no ShaderFX asks for, in pass order:
+        /// the game draws each in its own layer. A mesh's alone [an effect's
+        /// have none but motion blur's], those the module has the programs of,
+        /// and none without D4AssetCache::GamePrograms.
+        std::vector<PassEntry> later;
     };
 
     /// @brief A particle system the source draws: a `.prt` opened alone.
@@ -441,8 +452,14 @@ private:
     i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider);
     /// Read @p entry's shader and build its block.
     void BuildBlock(const sno::d4::Game& game, MaterialEntry& entry, IContentProvider* provider);
-    /// Route B's programs for every material, and each geoset's segments.
-    void BuildGamePrograms(const sno::d4::Game& game, const std::string& what);
+    /// @p out's block: @p entry's material under pass @p out.pass of @p shader.
+    void BuildPassBlock(const sno::d4::Game& game, const MaterialEntry& entry, const sno::d4::Shader& shader,
+                        renderer::profiles::diablo4::D4Family family, IContentProvider* provider, PassEntry& out);
+    /// The texture indices of @p entry's programs.
+    void ResolveGameTextures(const sno::d4::Game& game, PassEntry& entry);
+    /// Route B's programs for every material, its later passes, and each
+    /// geoset's segments.
+    void BuildGamePrograms(const sno::d4::Game& game, IContentProvider* provider, const std::string& what);
     /// Up to four nodes and weights for vertex @p v of a segment whose palette
     /// is @p palette, read from @p indices / @p weights (empty for a rigid one).
     void InfluenceOf(u32 part, const sno::d4::SubObject& so, const std::vector<i32>& palette,

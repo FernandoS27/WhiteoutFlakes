@@ -139,9 +139,9 @@ void FillLights(D4CbLights& cb, const Matrix44f& view, const D4LightRig& rig,
 
 bool D4GameForward::PsoKey::operator<(const PsoKey& o) const {
     const auto tie = [](const PsoKey& k) {
-        return std::tie(k.vs, k.ps, k.record, k.targets.rtv, k.targets.dsv, k.targets.extraCount, k.targets.extra[0],
-                        k.targets.extra[1], k.targets.extra[2], k.blend, k.depthWrite, k.twoSided, k.mirrored,
-                        k.gbufferShader);
+        return std::tie(k.vs, k.ps, k.shader, k.pass, k.record, k.targets.rtv, k.targets.dsv, k.targets.extraCount,
+                        k.targets.extra[0], k.targets.extra[1], k.targets.extra[2], k.gbuffer, k.twoSided,
+                        k.mirrored);
     };
     static_assert(gfx::GraphicsPipelineDesc::kMaxExtraColorAttachments == 3);
     return tie(*this) < tie(o);
@@ -281,25 +281,18 @@ void D4GameForward::BeginFrame(Pass pass, std::span<const D4GameParticleVertex> 
     records.ready = true;
 }
 
-gfx::PipelineHandle D4GameForward::PipelineFor(const PsoKey& key, gfx::ShaderHandle vs, gfx::ShaderHandle ps,
-                                               u8 vsFlags, const D4GameMaterial* gbuffer) {
+gfx::PipelineHandle D4GameForward::PipelineFor(const PsoKey& key, const D4GameMaterial& m, gfx::ShaderHandle vs,
+                                               gfx::ShaderHandle ps, u8 vsFlags) {
     if (const auto it = pipelines_.find(key); it != pipelines_.end())
         return it->second;
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = vs;
     desc.ps = ps;
-    if (gbuffer) {
-        // The G-buffer pass's states, as its meshes' (the fan winds as below).
-        D4GameGBuffer::FillDepthStencil(desc, *gbuffer, false, false);
+    if (key.gbuffer) {
+        D4GameGBuffer::FillGBufferStates(desc, m, key.mirrored, key.twoSided);
     } else {
-        desc.blend = D4PassBlend(key.blend);
-        desc.depthStencil.depthTest = true;
-        desc.depthStencil.depthWrite = key.depthWrite;
-        desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
-        // The game's fan winds counter-clockwise toward the eye, as route A's quads
-        // and a model's unmirrored triangles do.
-        desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
-        desc.rasterizer.frontCCW = !key.mirrored;
+        D4GameGBuffer::FillPassStates(desc, m, key.mirrored, key.twoSided);
+        desc.blend = D4PassBlend(m.blends[0]);
         desc.rtvFormat = key.targets.rtv;
         desc.dsvFormat = key.targets.dsv;
         for (u32 i = 0; i < gfx::GraphicsPipelineDesc::kMaxExtraColorAttachments; ++i)
@@ -329,17 +322,7 @@ gfx::PipelineHandle D4GameForward::PipelineFor(const PsoKey& key, gfx::ShaderHan
 gfx::SamplerHandle D4GameForward::SamplerFor(i32 engineId) {
     if (const auto it = samplers_.find(engineId); it != samplers_.end())
         return it->second;
-    const D4EngineSampler s = D4EngineSamplerOf(engineId);
-    gfx::SamplerDesc desc{};
-    // The device has no point-mip filter: those samplers filter their mips linearly.
-    desc.minFilter = desc.magFilter = s.point ? gfx::Filter::Point : gfx::Filter::Linear;
-    desc.addressU = s.clampU ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressV = s.clampV ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressW = gfx::AddressMode::Clamp;
-    desc.maxAnisotropy = s.anisotropic ? std::max<u32>(1, frame_.anisotropy) : 1;
-    desc.comparison = s.comparison;
-    desc.comparisonFunc = gfx::CompareOp::LessEqual;
-    return samplers_[engineId] = device_()->CreateSampler(desc);
+    return samplers_[engineId] = device_()->CreateSampler(D4SamplerDesc(engineId, frame_.anisotropy));
 }
 
 bool D4GameForward::Refuse(const void* key, const char* why, const char* shader) {
@@ -409,11 +392,9 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
     if (const D4RetailMiss miss = module_.Find(m.vsProgram, m.psProgram, pair); miss != D4RetailMiss::None)
         return Refuse(pm, D4RetailMissName(miss));
     const bool trail = dl.d4Game == D4GameRecord::Trail;
-    // A G-buffer draw's states are its shader's pass's, its targets the G-buffer's.
-    const PsoKey key = gbuffer ? PsoKey{pair.vsIndex, pair.psIndex, dl.d4Game, {}, {}, false, false, false, m.shaderSno}
-                               : PsoKey{pair.vsIndex, pair.psIndex, dl.d4Game, targets, pm->block.blend,
-                                        pm->block.depthWrite, pm->block.cull == 1};
-    const gfx::PipelineHandle pso = PipelineFor(key, pair.vsShader, pair.psShader, 0, gbuffer ? &m : nullptr);
+    const PsoKey key{pair.vsIndex, pair.psIndex, m.shaderSno, m.pass, dl.d4Game,
+                     gbuffer ? D4ParticleTargets{} : targets, gbuffer};
+    const gfx::PipelineHandle pso = PipelineFor(key, m, pair.vsShader, pair.psShader);
     if (pso == gfx::PipelineHandle::Invalid)
         return Refuse(pm, "its pipeline failed");
 
@@ -462,8 +443,7 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
     resolve(pm->gameVsTextures, vs);
     BindStage(cmd, gfx::ShaderStage::Pixel, *pair.ps, m.textures, ps, m.samplers, sceneDepth);
     BindStage(cmd, gfx::ShaderStage::Vertex, *pair.vs, m.vsTextures, vs, m.vsSamplers, sceneDepth);
-    if (gbuffer)
-        cmd->SetStencilRef(static_cast<u32>(m.stencil.ref));
+    cmd->SetStencilRef(m.stencil.ref);
     if (trail)
         cmd->BindVertexBuffer(0, records.trails.Handle(), sizeof(D4GameTrailVertex));
     else
@@ -485,8 +465,6 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     const D4GameMaterial& m = *s.game;
     const D4Surface& surf = *s.surface;
     const auto refuse = [&](const char* reason) { return Refuse(s.surface, reason, surf.shader.c_str()); };
-    if (m.prePass)
-        return refuse("it draws only where a depth pre-pass did");
     D4RetailPrograms::Pair pair;
     if (const D4RetailMiss miss = module_.Find(m.vsProgram, m.psProgram, pair); miss != D4RetailMiss::None)
         return refuse(D4RetailMissName(miss));
@@ -495,9 +473,9 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
         return refuse("its vertex program reads a particle's or a tree's streams");
     if (const char* lacks = D4GameGBuffer::StreamsMissing(s, flags))
         return refuse(lacks);
-    const PsoKey key{pair.vsIndex, pair.psIndex, D4GameRecord::None, targets, surf.passBlend, surf.depthWrite,
-                     surf.twoSided, s.mirrored};
-    const gfx::PipelineHandle pso = PipelineFor(key, pair.vsShader, pair.psShader, flags);
+    const PsoKey key{pair.vsIndex, pair.psIndex, m.shaderSno,    m.pass, D4GameRecord::None,
+                     targets,      false,        s.lookTwoSided, s.mirrored};
+    const gfx::PipelineHandle pso = PipelineFor(key, m, pair.vsShader, pair.psShader, flags);
     if (pso == gfx::PipelineHandle::Invalid)
         return refuse("its pipeline failed");
 
@@ -509,8 +487,7 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     FillD4GameObject(draw.common, world, world, gameView_);
     FillD4GameAmbientSh(draw.common, frame_.rig);
     draw.appearance = m.rows.appearance;
-    draw.appearance[5].x = frame_.time;
-    FillD4GameTwoSided(draw.appearance, s.lookTwoSided);
+    FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
     draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     FillD4GameOther(draw.other, gameView_.view, frame_.time);
@@ -531,6 +508,7 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 2, cbLights_);
     BindStage(cmd, gfx::ShaderStage::Pixel, *pair.ps, m.textures, s.textures, m.samplers, sceneDepth);
     BindStage(cmd, gfx::ShaderStage::Vertex, *pair.vs, m.vsTextures, s.vsTextures, m.vsSamplers, sceneDepth);
+    cmd->SetStencilRef(m.stencil.ref);
     return gbuffer.BindModelStreams(cmd, s, flags) && gbuffer.DrawPosed(cmd, s);
 }
 

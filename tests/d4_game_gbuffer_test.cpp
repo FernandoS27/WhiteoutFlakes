@@ -584,3 +584,77 @@ TEST_CASE("Route A cuts SpeedTree 8's cards where its depth pre-pass does", "[d4
     }
     CHECK(cards > 0);
 }
+
+// The game draws every pass no ShaderFX asks for (`sub_140C87E50`). A geoset's
+// own surface keeps its place, its later passes' follow every geoset's.
+TEST_CASE("A Diablo IV geoset draws every pass its shader always does", "[d4][install]") {
+    io::FileContentProvider reader;
+    const std::string root = reader.GamePath(ProductId::D4);
+    if (root.empty())
+        SKIP("no Diablo IV install found");
+    reader.SetGame(ProductId::D4);
+    reader.SetInstallPath(root);
+    io::D4AssetCache cache(&reader);
+    cache.SetGamePrograms(true);
+    REQUIRE(cache.Game());
+
+    struct Later {
+        u32 pass;
+        i32 layer;
+        d4p::D4Family family;
+        bool fromActor;
+        bool depthPass; ///< it draws at its shader's pre-pass
+    };
+    const auto check = [&](const char* path, const char* shader, d4p::D4Family own, const std::vector<Later>& want) {
+        CAPTURE(path);
+        const auto adapter = io::D4ModelAdapter::Load(ContentRef::FromPath(path), cache);
+        REQUIRE(adapter);
+        const auto table = d4p::BuildD4SurfaceTable(*adapter);
+        REQUIRE(table);
+        const usize geosets = adapter->Geosets().size();
+        usize seen = 0, later = 0;
+        std::string shaders;
+        for (u32 g = 0; g < geosets; ++g) {
+            const d4p::D4Surface* s = table->Surface(g);
+            shaders += s->shader + " ";
+            CHECK_FALSE(s->later);
+            later += s->laterCount;
+            if (s->shader != shader)
+                continue;
+            ++seen;
+            CHECK(s->family == own);
+            REQUIRE(s->laterCount == want.size());
+            i16 order = s->order;
+            for (u32 k = 0; k < s->laterCount; ++k) {
+                const d4p::D4Surface* l = table->Surface(s->laterBegin + k);
+                REQUIRE((l && l->game));
+                CHECK(l->later);
+                CHECK(l->game->pass == want[k].pass);
+                CHECK(l->game->layer == want[k].layer);
+                CHECK(l->family == want[k].family);
+                CHECK(l->fromActor == want[k].fromActor);
+                CHECK((s->inGameUnits && l->inGameUnits));
+                CHECK((l->game->depthPass != nullptr) == want[k].depthPass);
+                CHECK(l->gameTextures.size() == l->game->textures.size());
+                CHECK(l->gameTextures.size() <= d4p::D4GameGBuffer::kPsTextures);
+                // An actor's flagged passes sort in pass order at its one distance.
+                if (s->fromActor && l->fromActor)
+                    CHECK(l->order > order);
+                order = l->order;
+            }
+        }
+        INFO("its shaders: " << shaders);
+        CHECK(seen > 0);
+        CHECK(table->Count() == geosets + later);
+    };
+    using F = d4p::D4Family;
+    // Its depth, then its colour EQUAL to it.
+    check("base:meta\\Appearance\\ghost_melee_male.app", "monster_ghost2", F::Vfx, {{1, 1, F::Vfx, true, false}});
+    // The cards' lit colour over the cut ones.
+    check("base:meta\\Appearance\\druM_H01.app", "hero_hair_high", F::Actor, {{1, 1, F::Vfx, false, false}});
+    // The body, which the pre-pass laid; the smear before it is the scene's.
+    check("base:meta\\Appearance\\s08_Hollow_Caster_apparition_temp.app", "monster_opaque_apparitions", F::Vfx,
+          {{2, 14, F::Actor, true, true}});
+    // SpeedTree 8's pre-pass is no draw of its own.
+    check("base:meta\\Appearance\\Frac_Foliage_Tree_Beech_Large_01.app", "speed_tree_8_alpha_pbr", F::Environment, {});
+}

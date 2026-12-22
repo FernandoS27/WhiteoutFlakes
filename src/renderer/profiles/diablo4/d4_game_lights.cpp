@@ -238,15 +238,7 @@ void D4GameLights::ReleaseGpu() {
 gfx::SamplerHandle D4GameLights::SamplerFor(i32 engineId) {
     if (const auto it = samplers_.find(engineId); it != samplers_.end())
         return it->second;
-    const D4EngineSampler s = D4EngineSamplerOf(engineId);
-    gfx::SamplerDesc desc{};
-    desc.minFilter = desc.magFilter = s.point ? gfx::Filter::Point : gfx::Filter::Linear;
-    desc.addressU = s.clampU ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressV = s.clampV ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressW = gfx::AddressMode::Clamp;
-    desc.comparison = s.comparison;
-    desc.comparisonFunc = gfx::CompareOp::LessEqual;
-    return samplers_[engineId] = device_()->CreateSampler(desc);
+    return samplers_[engineId] = device_()->CreateSampler(D4SamplerDesc(engineId));
 }
 
 gfx::PipelineHandle D4GameLights::PipelineFor(Program which, const D4GameScreenProgram& p) {

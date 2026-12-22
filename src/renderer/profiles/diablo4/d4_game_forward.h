@@ -11,8 +11,8 @@
 // system's CBOther 23 and 24, a trail's or rope's 25) and the effects' lights
 // listed in CBLights.
 //
-// A model's VFX surfaces too (layer 1's, and a `vfx_actor_` shader's in 0 and
-// 27): the adapter's record and streams as the G-buffer pass binds them, its
+// A model's VFX surfaces too (layer 1's, and a `vfx_actor_` shader's in 0, 27
+// and the vector layers): the adapter's record and streams as the G-buffer pass binds them, its
 // world in the game's units, posed segment by segment.
 //
 // The G-buffer's particles, trails and ropes (V4) draw the same way inside the
@@ -62,12 +62,14 @@ class D4GameGBuffer;
 class D4GameDisplay;
 class D4GameLights;
 class D4RetailPrograms;
+struct D4GameMaterial;
 struct D4GameTexture;
 struct D4RetailSlot;
 
 class D4GameForward {
 public:
-    /// The passes it draws effects in.
+    /// The passes it draws effects in: Forward's are the scene's and the
+    /// vector layers' (D4GameScreenVectors).
     enum class Pass : u8 { GBuffer, Forward };
 
     /// What a frame gives the pass besides the device.
@@ -125,15 +127,13 @@ public:
 private:
     struct PsoKey {
         u16 vs = 0, ps = 0; ///< the slots, D4RetailPrograms::Pair's indices
+        i32 shader = -1;    ///< whose pass states the depth, stencil, culling and blends
+        u32 pass = 0;
         particle::D4GameRecord record{}; ///< None: a model's record, which the vertex slot lays out
         D4ParticleTargets targets;
-        D4Blend blend;
-        bool depthWrite = false;
-        bool twoSided = false;
+        bool gbuffer = false; ///< the G-buffer's targets, whatever `targets` says
+        bool twoSided = false; ///< the look entry's
         bool mirrored = false;
-        /// A G-buffer draw's shader, whose pass 0 states its depth, stencil
-        /// and writes; -1 for a forward draw.
-        i32 gbufferShader = -1;
 
         bool operator<(const PsoKey& o) const;
     };
@@ -144,10 +144,10 @@ private:
     };
 
     bool Init();
-    /// @p vsFlags: the vertex slot's kD4Retail*, which lay a model's record
-    /// out; @p gbuffer: a G-buffer draw's material, whose pass states it.
-    gfx::PipelineHandle PipelineFor(const PsoKey& key, gfx::ShaderHandle vs, gfx::ShaderHandle ps, u8 vsFlags = 0,
-                                    const D4GameMaterial* gbuffer = nullptr);
+    /// @p m: `key.shader`'s; @p vsFlags: the vertex slot's kD4Retail*, which
+    /// lay a model's record out.
+    gfx::PipelineHandle PipelineFor(const PsoKey& key, const D4GameMaterial& m, gfx::ShaderHandle vs,
+                                    gfx::ShaderHandle ps, u8 vsFlags = 0);
     Records& RecordsOf(Pass pass) {
         return records_[static_cast<usize>(pass)];
     }

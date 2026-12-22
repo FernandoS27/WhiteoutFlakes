@@ -158,13 +158,7 @@ void D4GameDisplay::ReleaseGpu() {
 gfx::SamplerHandle D4GameDisplay::SamplerFor(i32 engineId) {
     if (const auto it = samplers_.find(engineId); it != samplers_.end())
         return it->second;
-    const D4EngineSampler s = D4EngineSamplerOf(engineId);
-    gfx::SamplerDesc desc{};
-    desc.minFilter = desc.magFilter = s.point ? gfx::Filter::Point : gfx::Filter::Linear;
-    desc.addressU = s.clampU ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressV = s.clampV ? gfx::AddressMode::Clamp : gfx::AddressMode::Wrap;
-    desc.addressW = gfx::AddressMode::Clamp;
-    return samplers_[engineId] = device_()->CreateSampler(desc);
+    return samplers_[engineId] = device_()->CreateSampler(D4SamplerDesc(engineId));
 }
 
 bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailPrograms* module) {

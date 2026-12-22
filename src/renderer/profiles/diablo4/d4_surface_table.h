@@ -2,9 +2,10 @@
 
 // D4SurfaceTable — what each Diablo IV geoset draws with (P5.3).
 //
-// One surface per geoset (a LOD-0 sub-object): the block of the material its
-// look draws (d4_material_block.h), which the adapter builds, with the block's
-// bindings as texture indices.
+// One surface per geoset (a LOD-0 sub-object), its index the geoset's: the
+// block of the material its look draws (d4_material_block.h), which the adapter
+// builds, with the block's bindings as texture indices. After them all, one for
+// each later pass the game draws a geoset's material with, in pass order.
 
 #include "core/surface_table.h"
 #include "core/surface_vocabulary.h"
@@ -34,14 +35,29 @@ struct D4Surface {
     /// Each binding's texture as an index into the adapter's GetTextures(); -1 for none.
     std::array<i32, kD4Bindings> textures{};
     core::BlendClass blend = core::BlendClass::Opaque;
-    /// The VFX family's own blend and depth write (pass 0's).
+    /// This surface is a geoset's material under a later pass of its shader.
+    bool later = false;
+    /// A geoset's own surface: those of its later passes, as a run of the table.
+    u32 laterBegin = 0, laterCount = 0;
+    /// The VFX family's own blend and depth write.
     D4Blend passBlend;
     bool depthWrite = true;
-    /// Its place in the transparent queue (D4TransparentPlane).
+    /// Its place in the transparent queue (D4TransparentPlane), and for one
+    /// that sorts from its actor's place (D4MaterialBlock::fromActor), its order
+    /// among the actor's: by shader, then by pass.
     i32 plane = 0;
-    /// A VFX pass in layer 0, 2 or 27, or a GBufferBlend one: the module (or, for
-    /// GBufferBlend, the game's programs) draws it or nothing does.
+    bool fromActor = false;
+    i16 order = 0;
+    /// The vectors its pass draws instead of a colour; None for a surface of the scene.
+    D4VectorLayer vectors = D4VectorLayer::None;
+    /// A VFX pass in layer 0, 2, 27 or a vector layer, a later VFX one, or a GBufferBlend one: the
+    /// module (or, for GBufferBlend, the game's programs) draws it or nothing does.
     bool moduleOnly = false;
+    /// Another pass of its geoset draws in the game's units (forward, or in a
+    /// blend layer) and tests against its depth: LESS under the hair, EQUAL or
+    /// LESS_EQUAL over a body. The G-buffer pass then lays it in them too, since
+    /// the viewer's round to another depth.
+    bool inGameUnits = false;
     /// Its shader casts (D4MaterialBlock::castsShadow): a GBufferBlend surface
     /// enters the shadow maps only then.
     bool castsShadow = false;
@@ -145,7 +161,7 @@ private:
     std::shared_ptr<const D4GameLightPrograms> gameLights_;
 };
 
-/// @brief One surface per geoset of @p adapter, in geoset order.
+/// @brief One surface per geoset of @p adapter, in geoset order, then their later passes'.
 std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& adapter);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

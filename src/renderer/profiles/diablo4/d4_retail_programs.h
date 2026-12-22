@@ -96,6 +96,10 @@ bool D4RetailReadsMeshUvs(u64 vsProgram);
 /// The same for SpeedTree's packed streams (kD4RetailReadsTree).
 bool D4RetailReadsTree(u64 vsProgram);
 
+/// Whether the module has both programs, on some backend: a pass that nothing
+/// else draws is left out by the adapter when it has not.
+bool D4RetailCarries(u64 vsProgram, u64 psProgram);
+
 /// The engine target's constant buffers (d4_shaders types/cbuffers.slang), in
 /// 16-byte rows: b0 the frame's, b1 the draw's, b2 the pose's.
 inline constexpr u32 kD4CbWind8Rows = 27, kD4CbWind9Rows = 25, kD4InstanceRows = 18;
@@ -153,6 +157,11 @@ private:
     bool available_ = false;
     std::vector<bls::BlsShader*> bundles_;
 };
+
+/// @brief The engine's sampler @p engineId (D4EngineSamplerOf) as the device
+///        makes it, an anisotropic one at @p anisotropy. The device has no
+///        point-mip filter: those samplers filter their mips linearly.
+gfx::SamplerDesc D4SamplerDesc(i32 engineId, u32 anisotropy = 1);
 
 /// One of Flakes' own helper programs, a blob per API (compiled_shaders.h):
 /// WDX_D4_FLAKES_BLOBS(D4GameScreenVS).

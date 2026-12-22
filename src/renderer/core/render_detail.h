@@ -80,6 +80,11 @@ struct RenderableView {
 inline Vector3f GeosetCentroidWS(const RenderableView& view, const model::GPUGeoset& geo) {
     return whiteout::transform_point(geo.localCentroid, view.worldTransform);
 }
+// Where a surface's transparent draw sorts from: its geoset's centroid, or its
+// actor's origin (SurfaceKey::fromActor).
+inline Vector3f SortPointWS(const RenderableView& view, const model::GPUGeoset& geo, const core::SurfaceKey& key) {
+    return key.fromActor ? whiteout::transform_point(Vector3f{}, view.worldTransform) : GeosetCentroidWS(view, geo);
+}
 
 // Owns the per-actor views the draw items point into (kept stable for the
 // frame), plus the classified + sorted opaque/transparent lists. Replaces the

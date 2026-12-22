@@ -245,7 +245,8 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
     return out;
 }
 
-void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided) {
+void FillD4GameLook(D4CbAppearance& cb, f32 time, bool lookTwoSided) {
+    cb[5].x = cb[5].y = time;
     // [not traced] Its 4 bit, from the draw item's own state (+36 & 1).
     const u32 flags = lookTwoSided ? 2u : 0u;
     cb[10] = {};

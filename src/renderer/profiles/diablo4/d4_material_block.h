@@ -22,6 +22,7 @@ class SnoReader;
 namespace whiteout::sno::d4 {
 struct BlendTarget;
 struct Material;
+struct Shader;
 struct ShaderPass;
 struct ShaderPerm;
 } // namespace whiteout::sno::d4
@@ -44,7 +45,8 @@ enum class D4Family : u8 {
     Environment,
     /// Slots 47 and 48, or 13 and 108.
     Layered,
-    /// A model surface's pass 0 in layer 0, 1 (transparent), 2 (the sky) or 27.
+    /// A model surface's pass 0 in layer 0, 1 (transparent), 2 (the sky), 27, or
+    /// a vector layer (D4VectorLayer).
     Vfx,
     /// Pass 0 of `vfx_particle_blend_uber_unlit`, `_lit` or a variant that
     /// runs their programs: d4_vfx_particle.slang. A particle's alone; its
@@ -67,11 +69,20 @@ enum class D4Family : u8 {
     /// Pass 0 of a forward rope or trail shader that only the module carries
     /// (the lit ones), as ModuleParticle is.
     ModuleTrail,
-    /// Pass 0 in layer 22 (`*_gsoft_*`) or 18 (the water): laid over the
-    /// G-buffer after its meshes, each target by the pass's own blend, by the
-    /// module or the game's programs alone.
+    /// Pass 0 in layer 22 (`*_gsoft_*`), 18 (the water) or 17 (the velocity
+    /// alone): laid over the G-buffer after its meshes, each target by the
+    /// pass's own blend, by the module or the game's programs alone.
     GBufferBlend,
 };
+
+/// The layers that move the finished scene instead of covering it, each drawn
+/// into a target of its own (D4GameScreenVectors).
+enum class D4VectorLayer : u8 {
+    None,
+    MotionBlur, ///< layer 23: the scene smeared along the surface's motion
+    Distortion, ///< layer 4: the scene read where the surface points
+};
+D4VectorLayer D4VectorLayerOf(i32 layer);
 
 /// @brief Whether @p family's vertex is the record the CPU builds for a
 ///        particle, trail or rope, which no mesh has.
@@ -176,6 +187,9 @@ struct D4MaterialBlock {
     /// The material's `nSortPri` plus the pass's `nSortPriorityOffset`, as the
     /// draw item keeps it (25 bits, read back signed).
     i32 sortPriority = 0;
+    /// The pass sorts from its actor's place, not its sub-object's (dwFlags
+    /// 0x800, `sub_140C87E50`): a ghost's depth, every piece of it, then its colour.
+    bool fromActor = false;
     i32 cull = 0;        ///< `eCullMode`: 1 none
     bool depthWrite = true;
     /// The shader has a pass on layer 34, the shadow maps' [inferred: every
@@ -199,24 +213,29 @@ D4Family D4FamilyOf(std::string_view shaderName, const sno::d4::ShaderPass& pass
 /// A texture's colour when it is one colour throughout, else nullopt.
 using D4SolidFn = std::function<std::optional<Vector4f>(i32 texture)>;
 
-/// @brief The block for @p material under @p pass (the medium shader's pass 0)
+/// @brief The block for @p material under @p pass (one of the medium shader's)
 ///        and @p perm (its permutation; null reads no UV transforms and binds
 ///        every map). @p boundsMin / @p boundsMax: the appearance's box.
 ///        @p solid is asked only when the material needs more textures than
 ///        there are bindings: a texture of one colour then reads as that
 ///        constant. In 3.3.0, 32 actor materials need 17 textures, and every
 ///        one fits once its solid ones are (most bind `solid_black`).
-///        @p depthPass: pass 1, when @p pass draws at its depth
-///        (D4DrawsAtPrePassDepth); the cut is then pass 1's.
+///        @p depthPass: the pre-pass whose depth @p pass draws at
+///        (D4DepthPassOf); the cut is then that pass's.
 D4MaterialBlock BuildD4MaterialBlock(D4Family family, const sno::d4::Material& material,
                                      const sno::d4::ShaderPass& pass, const sno::d4::ShaderPerm* perm,
                                      const Vector3f& boundsMin, const Vector3f& boundsMax,
                                      const D4SolidFn& solid = {},
                                      const sno::d4::ShaderPass* depthPass = nullptr);
 
-/// @brief Whether @p pass draws at the depth a pre-pass wrote: it tests EQUAL
-///        and writes none (SpeedTree 8's leaves, whose pass 1 is the pre-pass).
+/// @brief Whether @p pass draws into the G-buffer at the depth the shader's
+///        pre-pass wrote: it tests EQUAL and writes none (SpeedTree 8's leaves).
+///        A ghost's colour does so too, in layer 1, where its depth is a pass
+///        that draws before it.
 bool D4DrawsAtPrePassDepth(const sno::d4::ShaderPass& pass);
+/// @brief The pass of @p shader (layer 20) that lays the depth pass @p pass
+///        draws at; -1 where it draws at none, or the shader has no pre-pass.
+i32 D4DepthPassOf(const sno::d4::Shader& shader, u32 pass);
 
 /// @brief The particle filter closest to @p blend, for a particle drawn
 ///        through the shared billboard program.

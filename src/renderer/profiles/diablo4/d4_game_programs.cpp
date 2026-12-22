@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
@@ -242,13 +243,13 @@ D4EngineSampler D4EngineSamplerOf(i32 id) {
 
 std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d4::Game& game, std::string* why) {
     auto out = std::make_shared<D4GameLightPrograms>();
+    std::string reason;
     const auto read = [&](const char* name, D4GameScreenProgram& p) {
         const sno::TocEntry* e = game.find(sno::SnoGroup::Shader, name);
         const auto shader = e ? game.shader(e->snoId) : std::nullopt;
         auto file = e ? game.parse(e->snoId) : nullptr;
         if (!shader || shader->passes.empty() || shader->passes[0].perms.empty() || !file) {
-            if (why)
-                *why = std::string("no shader ") + name;
+            reason = std::string("no shader ") + name;
             return false;
         }
         p.vs = sno::d4::shaderProgram(*file, 0, 0, 0);
@@ -257,8 +258,7 @@ std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d
         p.samplers = shader->passes[0].perms[0].programs[1].samplers;
         out->files.push_back(std::move(file));
         if (p.vs.empty() || p.ps.empty()) {
-            if (why)
-                *why = std::string("no program in ") + name;
+            reason = std::string("no program in ") + name;
             return false;
         }
         return true;
@@ -267,8 +267,15 @@ std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d
         !read("gbuffer_light_ibl_env_sh", out->iblEnvSh) || !read("gbuffer_light_dir_shadow_cascade", out->sun) ||
         !read("gbuffer_light_monster_cyl", out->character) || !read("gbuffer_light_point", out->point) ||
         !read("gbuffer_light_spot", out->spot) || !read("gbuffer_light_capsule", out->capsule) ||
-        !read("PostFX ToneMap DisplayMap", out->display))
+        !read("PostFX ToneMap DisplayMap", out->display)) {
+        if (why)
+            *why = reason;
         return nullptr;
+    }
+    if (!read("v15 PostFX Distortion", out->distortion) || !read("PostFX Distortion Copy", out->distortionCopy) ||
+        !read("PostFX Object Motion Blur", out->motionBlur) ||
+        !read("PostFX Motion Blur Dilate", out->motionBlurDilate))
+        std::fprintf(stderr, "[d4] no distortion or motion blur: %s\n", reason.c_str());
     {
         constexpr const char* kClut = "PostFX Build CLUT BT709";
         const sno::TocEntry* e = game.find(sno::SnoGroup::Shader, kClut);
@@ -359,6 +366,9 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
     out->vsSamplers = perm->programs[0].samplers;
     out->cull = pass.state.cull;
     out->depthWrite = pass.state.depthWrite;
+    out->depthFunc = pass.state.depthFunc;
+    out->depthBias = static_cast<i32>(pass.state.depthBias);
+    out->slopeBias = pass.state.slopeBias;
     out->colorWrite = pass.state.blend.empty() ||
         std::any_of(pass.state.blend.begin(), pass.state.blend.end(),
                     [](const sno::d4::BlendTarget& b) { return b.writeMask != 0; });
@@ -403,20 +413,21 @@ i32 D4MediumShader(const sno::d4::Game& game, const sno::d4::ShaderMap& map, u32
 }
 
 std::shared_ptr<const D4GameMaterial> BuildD4GameMaterial(const sno::d4::Game& game, const sno::d4::Material& material,
-                                                          i32 shaderId, D4Family family, const Vector3f& boundsMin,
-                                                          const Vector3f& boundsMax, std::string* why) {
+                                                          i32 shaderId, u32 pass, D4Family family,
+                                                          const Vector3f& boundsMin, const Vector3f& boundsMax,
+                                                          std::string* why) {
     if (family == D4Family::NotDrawn)
         return nullptr;
     const auto shader = game.shader(shaderId);
-    if (!shader || shader->passes.empty()) {
+    if (!shader || pass >= shader->passes.size()) {
         if (why)
             *why = "no shader";
         return nullptr;
     }
-    auto out = BuildPass(game, material, *shader, 0, family, boundsMin, boundsMax, why);
-    // SpeedTree 8's leaves: pass 1 writes the depth pass 0 draws at.
-    if (out && out->prePass && shader->passes.size() > 1)
-        out->depthPass = BuildPass(game, material, *shader, 1, family, boundsMin, boundsMax, nullptr);
+    auto out = BuildPass(game, material, *shader, pass, family, boundsMin, boundsMax, why);
+    if (const i32 depth = D4DepthPassOf(*shader, pass); out && depth >= 0)
+        out->depthPass =
+            BuildPass(game, material, *shader, static_cast<u32>(depth), family, boundsMin, boundsMax, nullptr);
     return out;
 }
 

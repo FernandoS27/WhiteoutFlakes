@@ -10,6 +10,7 @@
 #include "renderer/particle/d4/d4_rope.h"
 #include "renderer/particle/d4/d4_trail.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/profiles/diablo4/d4_retail_programs.h"
 #include "renderer/profiles/diablo4/d4_tree_wind.h"
 #include "whiteout/flakes/content_provider.h"
 #if WDX_HAS_PHYSICS
@@ -179,7 +180,7 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         adapter->particlesAlone_ = true;
         // Its material's programs too, as an actor's systems: the module draws by them.
         if (cache.GamePrograms()) {
-            adapter->BuildGamePrograms(game, what);
+            adapter->BuildGamePrograms(game, cache.Provider(), what);
             adapter->gameLights_ = cache.GameLights();
         }
         return adapter;
@@ -266,7 +267,7 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const d4::Game& game, 
         adapter->animation_ = D4Animation::ForClip(game, entry.snoId, skeleton);
     adapter->ResolvePhysics(game, actor ? &*actor : nullptr, what);
     if (cache.GamePrograms()) {
-        adapter->BuildGamePrograms(game, what);
+        adapter->BuildGamePrograms(game, cache.Provider(), what);
         adapter->gameLights_ = cache.GameLights();
     }
     return adapter;
@@ -729,10 +730,17 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
         return;
     if (const sno::TocEntry* toc = game.find(shader->snoId))
         entry.shader = toc->name;
-    const d4::ShaderPass& pass = shader->passes[0];
-    const d4p::D4Family family = d4p::D4FamilyOf(entry.shader, pass, *entry.material, static_cast<u8>(form_));
-    if (family == d4p::D4Family::NotDrawn)
-        return;
+    const d4p::D4Family family =
+        d4p::D4FamilyOf(entry.shader, shader->passes[0], *entry.material, static_cast<u8>(form_));
+    if (family != d4p::D4Family::NotDrawn)
+        BuildPassBlock(game, entry, *shader, family, provider, entry);
+}
+
+void D4ModelAdapter::BuildPassBlock(const d4::Game& game, const MaterialEntry& entry, const d4::Shader& shader,
+                                    renderer::profiles::diablo4::D4Family family, IContentProvider* provider,
+                                    PassEntry& out) {
+    namespace d4p = renderer::profiles::diablo4;
+    const d4::ShaderPass& pass = shader.passes[out.pass];
     const d4::Aabb& box = appearance_->bounds;
     const Vector3f lo{box.center.x - box.extent.x, box.center.y - box.extent.y, box.center.z - box.extent.z};
     const Vector3f hi{box.center.x + box.extent.x, box.center.y + box.extent.y, box.center.z + box.extent.z};
@@ -751,18 +759,32 @@ void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, ICon
         const auto decoded = bundle ? D4DecodeTexture(*bundle) : std::nullopt;
         return decoded ? d4p::D4SolidColor(*decoded) : std::nullopt;
     };
-    const d4::ShaderPass* depth =
-        d4p::D4DrawsAtPrePassDepth(pass) && shader->passes.size() > 1 ? &shader->passes[1] : nullptr;
-    entry.block = d4p::BuildD4MaterialBlock(family, *entry.material, pass,
-                                            pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid,
-                                            depth);
-    entry.block.castsShadow = std::any_of(shader->passes.begin(), shader->passes.end(),
-                                          [](const d4::ShaderPass& p) { return p.layer == 34; });
+    const i32 depth = d4p::D4DepthPassOf(shader, out.pass);
+    out.block = d4p::BuildD4MaterialBlock(family, *entry.material, pass,
+                                          pass.perm(d4::permutationFlags(*entry.material, pass)), lo, hi, solid,
+                                          depth >= 0 ? &shader.passes[static_cast<usize>(depth)] : nullptr);
+    out.block.castsShadow = std::any_of(shader.passes.begin(), shader.passes.end(),
+                                        [](const d4::ShaderPass& p) { return p.layer == 34; });
     for (u32 b = 0; b < d4p::kD4Bindings; ++b)
-        entry.textures[b] = TextureFor(game, entry.block.textures[b]);
+        out.textures[b] = TextureFor(game, out.block.textures[b]);
 }
 
-void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, const std::string& what) {
+void D4ModelAdapter::ResolveGameTextures(const d4::Game& game, PassEntry& entry) {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto resolve = [&](const std::vector<d4p::D4GameTexture>& kinds, std::vector<i32>& out) {
+        out.clear();
+        for (const d4p::D4GameTexture& t : kinds)
+            out.push_back(t.kind == d4p::D4GameTexture::Kind::Sno ? TextureFor(game, t.sno) : -1);
+    };
+    resolve(entry.game->textures, entry.gameTextures);
+    resolve(entry.game->vsTextures, entry.gameVsTextures);
+    if (const auto& depth = entry.game->depthPass) {
+        resolve(depth->textures, entry.gameDepthTextures);
+        resolve(depth->vsTextures, entry.gameDepthVsTextures);
+    }
+}
+
+void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, IContentProvider* provider, const std::string& what) {
     namespace d4p = renderer::profiles::diablo4;
     const d4::Aabb& box = appearance_->bounds;
     const Vector3f lo{box.center.x - box.extent.x, box.center.y - box.extent.y, box.center.z - box.extent.z};
@@ -786,28 +808,38 @@ void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, const std::string& 
         if (!entry.material || !drawn[m])
             continue;
         std::string why;
-        entry.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.shaderId, entry.block.family, lo, hi, &why);
+        entry.game =
+            d4p::BuildD4GameMaterial(game, *entry.material, entry.shaderId, 0, entry.block.family, lo, hi, &why);
         if (!why.empty())
             std::fprintf(stderr, "[d4] '%s': route B leaves material '%s' to route A: %s\n", what.c_str(),
                          entry.name.c_str(), why.c_str());
-        entry.gameTextures.clear();
-        entry.gameVsTextures.clear();
-        entry.gameDepthTextures.clear();
-        entry.gameDepthVsTextures.clear();
-        const auto indexOf = [&](const d4p::D4GameTexture& t) {
-            return t.kind == d4p::D4GameTexture::Kind::Sno ? TextureFor(game, t.sno) : -1;
-        };
-        if (entry.game) {
-            for (const d4p::D4GameTexture& t : entry.game->textures)
-                entry.gameTextures.push_back(indexOf(t));
-            for (const d4p::D4GameTexture& t : entry.game->vsTextures)
-                entry.gameVsTextures.push_back(indexOf(t));
-            if (const auto& depth = entry.game->depthPass) {
-                for (const d4p::D4GameTexture& t : depth->textures)
-                    entry.gameDepthTextures.push_back(indexOf(t));
-                for (const d4p::D4GameTexture& t : depth->vsTextures)
-                    entry.gameDepthVsTextures.push_back(indexOf(t));
-            }
+        if (entry.game)
+            ResolveGameTextures(game, entry);
+    }
+    // The other passes the game always draws, read after every first one, whose
+    // textures so keep their places in the list.
+    std::vector<bool> meshes(materials_.size());
+    for (const Geoset& g : geosets_)
+        if (g.material >= 0 && static_cast<usize>(g.material) < meshes.size())
+            meshes[static_cast<usize>(g.material)] = true;
+    for (usize m = 0; m < materials_.size(); ++m) {
+        MaterialEntry& entry = materials_[m];
+        const auto shader = entry.material && meshes[m] ? game.shader(entry.shaderId) : std::nullopt;
+        for (u32 p = 1; shader && p < shader->passes.size(); ++p) {
+            const d4::ShaderPass& pass = shader->passes[p];
+            const d4p::D4Family family =
+                pass.shaderEffect >= 0
+                    ? d4p::D4Family::NotDrawn
+                    : d4p::D4FamilyOf(entry.shader, pass, *entry.material, static_cast<u8>(form_));
+            PassEntry later;
+            later.pass = p;
+            later.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.shaderId, p, family, lo, hi);
+            if (!later.game || d4p::D4ReadsEffectRecord(family) ||
+                !d4p::D4RetailCarries(later.game->vsProgram, later.game->psProgram))
+                continue;
+            BuildPassBlock(game, entry, *shader, family, provider, later);
+            ResolveGameTextures(game, later);
+            entry.later.push_back(std::move(later));
         }
     }
 
@@ -826,12 +858,16 @@ void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, const std::string& 
         const d4::IndexBuffer* ib = IndexBufferOf(chunk, so);
         const i32 bones = static_cast<i32>(PartAppearance(geoset.part).skeleton.bones.size());
         const auto nodeOf = [&](i32 bone) { return bone >= 0 && bone < bones ? NodeOf(geoset.part, bone) : 0; };
-        const d4p::D4GameMaterial* gameMaterial =
-            geoset.material >= 0 && static_cast<usize>(geoset.material) < materials_.size()
-                ? materials_[static_cast<usize>(geoset.material)].game.get()
-                : nullptr;
-        const bool meshUvs = gameMaterial && gameMaterial->meshUvs;
-        const bool tree = gameMaterial && gameMaterial->tree;
+        // What any of its material's passes reads.
+        bool meshUvs = false, tree = false;
+        const auto reads = [&](const PassEntry& p) {
+            meshUvs = meshUvs || (p.game && p.game->meshUvs);
+            tree = tree || (p.game && p.game->tree);
+        };
+        if (const MaterialEntry* entry = MaterialOf(gi)) {
+            reads(*entry);
+            std::for_each(entry->later.begin(), entry->later.end(), reads);
+        }
         auto skin = std::make_shared<d4p::D4GameSkin>();
         if (tree) {
             // One wind per part, as the game keeps one per appearance.

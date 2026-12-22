@@ -2259,7 +2259,7 @@ void BuildD2rSurfaces(Actor& actor) {
 
 #if WDX_ENABLE_D4
 namespace {
-// One surface per geoset, in geoset order (BuildD4SurfaceTable).
+// Each geoset's own surface, then those of its later passes (BuildD4SurfaceTable).
 void BuildD4Surfaces(Actor& actor) {
     const auto* table =
         static_cast<const profiles::diablo4::D4SurfaceTable*>(actor.render.surfaceTable.get());
@@ -2268,18 +2268,27 @@ void BuildD4Surfaces(Actor& actor) {
     auto& surfaces = actor.render.surfaces;
     surfaces.clear();
     surfaces.reserve(table->Count());
-    for (u32 g = 0; g < table->Count(); ++g) {
+    const auto push = [&](u32 s) {
+        const profiles::diablo4::D4Surface& surface = *table->Surface(s);
         core::SurfaceKey key;
         key.model = core::ShadingModelId::D4Standard;
-        key.surface = g;
-        key.blend = table->Surface(g)->blend;
-        key.priorityPlane = table->Surface(g)->plane;
+        key.surface = s;
+        key.blend = surface.blend;
+        key.priorityPlane = surface.plane;
+        key.fromActor = surface.fromActor;
+        key.sortOrder = surface.order;
+        surfaces.push_back(key);
+    };
+    for (u32 g = 0; g < table->Count() && !table->Surface(g)->later; ++g) {
+        const profiles::diablo4::D4Surface& surface = *table->Surface(g);
         auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
         if (it != actor.render.stagedGeosets.end()) {
             it->second.surfaceBegin = static_cast<u32>(surfaces.size());
-            it->second.surfaceCount = 1;
+            it->second.surfaceCount = 1 + surface.laterCount;
         }
-        surfaces.push_back(key);
+        push(g);
+        for (u32 s = 0; s < surface.laterCount; ++s)
+            push(surface.laterBegin + s);
     }
 }
 } // namespace

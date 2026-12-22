@@ -1,51 +1,98 @@
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 
 #include "io/d4/d4_model_adapter.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
+
+#include <algorithm>
+#include <utility>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+namespace {
+
+// What geoset @p g draws with, under @p m's pass @p p.
+void FillSurface(D4Surface& s, const io::D4ModelAdapter& adapter, usize g, const io::D4ModelAdapter::MaterialEntry& m,
+                 const io::D4ModelAdapter::PassEntry& p) {
+    // The particle and trail programs read the effect's record, which a mesh has not.
+    s.family = D4ReadsEffectRecord(p.block.family) ? D4Family::NotDrawn : p.block.family;
+    s.data = p.block.data;
+    s.textures = p.textures;
+    s.shader = m.shader;
+    // DrawItem_DrawMesh_q: the look entry's bit turns culling off
+    // whatever the pass says, and [my call] route A's back faces then
+    // flip their normal, as a two-sided pass's do.
+    s.lookTwoSided = adapter.Geosets()[g].twoSided;
+    s.twoSided = p.block.cull == 1 || s.lookTwoSided;
+    if (s.lookTwoSided)
+        s.data.family.z = 1.0f;
+    s.passBlend = p.block.blend;
+    s.depthWrite = p.block.depthWrite;
+    s.plane = D4TransparentPlane(p.block);
+    s.fromActor = p.block.fromActor;
+    if (s.family == D4Family::Vfx)
+        s.vectors = D4VectorLayerOf(p.block.layer);
+    s.later = p.pass > 0;
+    s.moduleOnly =
+        (s.family == D4Family::Vfx && (s.later || p.block.layer != 1)) || s.family == D4Family::GBufferBlend;
+    s.castsShadow = p.block.castsShadow;
+    if (s.family == D4Family::Vfx)
+        s.blend = core::BlendClass::Transparent;
+    else if (s.data.family.y >= 0.0f)
+        s.blend = core::BlendClass::AlphaKey;
+    s.game = p.game;
+    s.gameTextures = p.gameTextures;
+    s.gameVsTextures = p.gameVsTextures;
+    s.gameDepthTextures = p.gameDepthTextures;
+    s.gameDepthVsTextures = p.gameDepthVsTextures;
+    s.gameSkin = adapter.GameSkin(g);
+}
+
+// `sub_140C97940` after the depth: by shader, then an actor's passes in order.
+void OrderFromActor(std::vector<D4Surface>& surfaces) {
+    std::vector<std::pair<i32, u32>> passes;
+    const auto keyOf = [](const D4Surface& s) { return std::pair(s.game->shaderSno, s.game->pass); };
+    for (const D4Surface& s : surfaces)
+        if (s.fromActor && s.game)
+            passes.push_back(keyOf(s));
+    std::sort(passes.begin(), passes.end());
+    passes.erase(std::unique(passes.begin(), passes.end()), passes.end());
+    for (D4Surface& s : surfaces)
+        if (s.fromActor && s.game)
+            s.order = static_cast<i16>(std::lower_bound(passes.begin(), passes.end(), keyOf(s)) - passes.begin());
+}
+
+} // namespace
+
 std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& adapter) {
     auto table = std::make_unique<D4SurfaceTable>();
+    std::vector<D4Surface>& surfaces = table->Surfaces();
     const usize count = adapter.Geosets().size();
-    table->Surfaces().reserve(count);
+    surfaces.resize(count);
     for (usize g = 0; g < count; ++g) {
-        D4Surface s;
-        s.textures.fill(-1);
+        D4Surface own;
+        own.textures.fill(-1);
+        if (const sno::d4::Dye* dye = adapter.DyeOf(g))
+            own.dye = D4ActorAppearance::FromDye(*dye);
         // Held back by the look when there is no material.
         if (const io::D4ModelAdapter::MaterialEntry* m = adapter.MaterialOf(g)) {
-            // The particle and trail programs read the effect's record, which a mesh has not.
-            s.family = D4ReadsEffectRecord(m->block.family) ? D4Family::NotDrawn : m->block.family;
-            s.data = m->block.data;
-            s.textures = m->textures;
-            s.shader = m->shader;
-            // DrawItem_DrawMesh_q: the look entry's bit turns culling off
-            // whatever the pass says, and [my call] route A's back faces then
-            // flip their normal, as a two-sided pass's do.
-            s.lookTwoSided = adapter.Geosets()[g].twoSided;
-            s.twoSided = m->block.cull == 1 || s.lookTwoSided;
-            if (s.lookTwoSided)
-                s.data.family.z = 1.0f;
-            s.passBlend = m->block.blend;
-            s.depthWrite = m->block.depthWrite;
-            s.plane = D4TransparentPlane(m->block);
-            s.moduleOnly =
-                (s.family == D4Family::Vfx && m->block.layer != 1) || s.family == D4Family::GBufferBlend;
-            s.castsShadow = m->block.castsShadow;
-            if (s.family == D4Family::Vfx)
-                s.blend = core::BlendClass::Transparent;
-            else if (s.data.family.y >= 0.0f)
-                s.blend = core::BlendClass::AlphaKey;
-            s.game = m->game;
-            s.gameTextures = m->gameTextures;
-            s.gameVsTextures = m->gameVsTextures;
-            s.gameDepthTextures = m->gameDepthTextures;
-            s.gameDepthVsTextures = m->gameDepthVsTextures;
-            s.gameSkin = adapter.GameSkin(g);
+            own.laterBegin = static_cast<u32>(surfaces.size());
+            own.laterCount = static_cast<u32>(m->later.size());
+            FillSurface(own, adapter, g, *m, *m);
+            const auto gameUnits = [](const io::D4ModelAdapter::PassEntry& p) {
+                return D4DrawsForward(p.block.family) || p.block.family == D4Family::GBufferBlend;
+            };
+            own.inGameUnits = gameUnits(*m) || std::any_of(m->later.begin(), m->later.end(), gameUnits);
+            for (const io::D4ModelAdapter::PassEntry& p : m->later) {
+                D4Surface later;
+                later.dye = own.dye;
+                later.inGameUnits = own.inGameUnits;
+                FillSurface(later, adapter, g, *m, p);
+                surfaces.push_back(std::move(later));
+            }
         }
-        if (const sno::d4::Dye* dye = adapter.DyeOf(g))
-            s.dye = D4ActorAppearance::FromDye(*dye);
-        table->Surfaces().push_back(std::move(s));
+        surfaces[g] = std::move(own);
     }
+    OrderFromActor(surfaces);
     // The game lights only the pixels `stencil_actor` marked (0x20) with its
     // hero lights, and monsters (0x80) with weather's monster lights, which
     // weather_default leaves at zero. A player, an item as worn and a part

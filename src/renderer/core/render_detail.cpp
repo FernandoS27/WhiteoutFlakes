@@ -213,7 +213,7 @@ CollectedDrawLists BuildDrawLists(
                             t.m2.key2 = FLT_MAX;
                         t.sqDist = t.m2.key1; // what the draw trace records
                     } else {
-                        const Vector3f wc = GeosetCentroidWS(view, geo);
+                        const Vector3f wc = SortPointWS(view, geo, key);
                         const Vector3f d = {wc.x - cameraPos.x, wc.y - cameraPos.y,
                                             wc.z - cameraPos.z};
                         t.sqDist = d.x * d.x + d.y * d.y + d.z * d.z;
@@ -249,7 +249,7 @@ CollectedDrawLists BuildDrawLists(
                 d.view = &view;
                 d.geoIdx = i;
                 d.key = key;
-                const Vector3f wc = GeosetCentroidWS(view, geo);
+                const Vector3f wc = SortPointWS(view, geo, key);
                 const Vector3f v = {wc.x - cameraPos.x, wc.y - cameraPos.y, wc.z - cameraPos.z};
                 d.sqDist = v.x * v.x + v.y * v.y + v.z * v.z;
                 d.priorityPlane = key.priorityPlane ? key.priorityPlane : geo.priorityPlane;

@@ -101,8 +101,8 @@ struct D4GameMaterialRows {
     /// 70.w and the alpha reference at 71.w.
     D4CbCommon common{};
     /// The box's radius at 6 and centre at 7, the box at 8 and 9, no virtual
-    /// texture at 11 and the detail maps at 14 and 15; a draw sets 10
-    /// (FillD4GameTwoSided).
+    /// texture at 11 and the detail maps at 14 and 15; a draw sets 5 and 10
+    /// (FillD4GameLook).
     D4CbAppearance appearance{};
     /// UV slot k's transform at rows 4k and 4k + 1.
     D4CbMatTex matTex{};
@@ -118,9 +118,13 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
                                            const Vector3f& boundsMax,
                                            const std::map<std::string, f32>& scalars = {});
 
-/// @brief CBAppearance 10 as DrawItem_DrawMesh_q sets it (param 88): .y 2
-///        when the look entry draws the sub-object two-sided (SOA dwFlags 0x2).
-void FillD4GameTwoSided(D4CbAppearance& cb, bool lookTwoSided);
+/// @brief CBAppearance's rows of a draw's look. 5 (param 83), its times: .x
+///        since the look was applied and .y since the actor froze, which
+///        AppearanceInstance_InitLook_q starts together; @p time is both, a
+///        viewer's actors taking their look as its scene starts. 10 (param 88,
+///        DrawItem_DrawMesh_q): .y 2 when the look entry draws the sub-object
+///        two-sided (SOA dwFlags 0x2).
+void FillD4GameLook(D4CbAppearance& cb, f32 time, bool lookTwoSided);
 
 /// @brief CBActor: @p look's dyes at 26..57 and an actor at rest
 ///        (CBActor_WriteActorParams' defaults, §10.1), a druid in form

@@ -1552,7 +1552,7 @@ struct Session {
 
 // A game program against itself: the harness feeds what it declares, and
 // twice the same inputs give the same bits.
-Check SelfCheck(Warp& w, const sd4::Game& game, const Slot& s, std::string* why) {
+Check SelfCheck(Warp& w, const sd4::Game& game, const Slot& s, std::string* why, u64 seed = 1) {
     const auto g = Fetch(game, s.shader, s.perm, s.stage, s.pass);
     if (!g || g->bytes.empty()) {
         *why = "no program for " + s.shader;
@@ -1562,7 +1562,7 @@ Check SelfCheck(Warp& w, const sd4::Game& game, const Slot& s, std::string* why)
         *why = s.shader + "'s program is not the manifest's: the install is another build";
         return {};
     }
-    return Against(w, g->bytes, g->bytes, s.stage, g->samplers, 1, s.shader);
+    return Against(w, g->bytes, g->bytes, s.stage, g->samplers, seed, s.shader);
 }
 
 // ---- A fixture for the check's own check ----------------------------------------------
@@ -1667,7 +1667,13 @@ TEST_CASE("Each root's game programs run exactly on the retail check", "[d4][ins
         if (!frame && covered[root])
             continue;
         std::string why;
-        const Check c = SelfCheck(w, *session.game, s, &why);
+        Check c = SelfCheck(w, *session.game, s, &why);
+        // A depth pre-pass may write nothing: it then varies by what it keeps, on
+        // the first seed that keeps some.
+        const bool depth = s.bundle == "ps_prepass";
+        const auto cuts = [&] { return c.keptShare > 0.01 && c.keptShare < 0.99; };
+        for (u64 seed = 2; depth && c.ran && !cuts() && seed <= 4; ++seed)
+            c = SelfCheck(w, *session.game, s, &why, seed);
         if (!c.ran) {
             WARN(root << " " << s.shader << " perm " << s.perm << ": " << why << c.why);
             continue;
@@ -1679,7 +1685,7 @@ TEST_CASE("Each root's game programs run exactly on the retail check", "[d4][ins
         // A flat run proves little: another root takes its next slot (a dithered form keeps
         // nothing here), and a frame pixel slot fails. The screen vertex programs' outputs
         // follow SV_VertexID alone.
-        if (!frame && c.variety <= 0.01)
+        if (!frame && c.variety <= 0.01 && !(depth && cuts()))
             continue;
         if (frame && s.stage != 0)
             CHECK(c.variety > 0.01);

@@ -37,6 +37,8 @@ class D4GameDisplay;
 class D4GameForward;
 class D4GameGBuffer;
 class D4GameLights;
+class D4GameScreenVectors;
+struct D4Surface;
 class D4SurfaceTable;
 
 /// @brief A pass's blend target as the device takes it.
@@ -89,6 +91,13 @@ public:
     D4GameForward& GameForward() {
         return *gameForward_;
     }
+    /// @brief The targets of the effects that move the scene, which the
+    ///        Distortion pass draws them into.
+    D4GameScreenVectors& ScreenVectors() {
+        return *screenVectors_;
+    }
+    /// @brief The surface @p item draws; null when its actor has none.
+    static const D4Surface* SurfaceOf(const render_detail::DrawItem& item);
     /// @brief The effects' lights a pass shades with: the first kLocalLights
     ///        by actor and start order, each with a radius and a colour.
     std::vector<effects::D4WorldLight> LocalLights() const;
@@ -211,6 +220,7 @@ private:
     std::unique_ptr<D4GameLights> gameLights_;
     std::unique_ptr<D4GameDisplay> gameDisplay_;
     std::unique_ptr<D4GameForward> gameForward_;
+    std::unique_ptr<D4GameScreenVectors> screenVectors_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

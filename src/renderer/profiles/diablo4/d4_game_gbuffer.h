@@ -55,9 +55,10 @@ class D4RetailPrograms;
 class D4GameGBuffer {
 public:
     static constexpr u32 kTargets = 4;
-    /// The texture registers a surface's programs bind: the pixel stage's
-    /// (NativeDxilLimits::kTextures), the vertex stage's in the engine's layout.
-    static constexpr usize kPsTextures = 32, kVsTextures = 16;
+    /// The texture registers a surface's programs read: the pixel stage's (a
+    /// lit forward program's reach t39, past what route B binds), the vertex
+    /// stage's.
+    static constexpr usize kPsTextures = 48, kVsTextures = 16;
     /// The targets' formats, RT0..RT3: velocity, view normal, roughness /
     /// metal / AO, albedo (§10.1).
     static constexpr std::array<gfx::Format, kTargets> kFormats = {
@@ -106,6 +107,7 @@ public:
         bool mirrored = false;
         /// The look entry draws it two-sided (D4Surface::lookTwoSided).
         bool lookTwoSided = false;
+        bool inGameUnits = false; ///< D4Surface::inGameUnits
         Matrix44f world = Matrix44f::identity();
         /// The adapter's baked record (60 bytes) and its R32 indices.
         gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
@@ -170,9 +172,10 @@ public:
     bool Draw(const render_detail::DrawItem& item);
     /// @brief Lay the GBufferBlend surfaces of @p items over the open pass after
     ///        its meshes, as sub_1408138E0 does: layer 22 behind a fresh copy of
-    ///        the depth (slot 39), then 18 behind another and the refraction
-    ///        copy (slots 9, 131). Each layer by sort priority, then far to near
-    ///        [inferred]. None where the device cannot resume a pass.
+    ///        the depth (slot 39), 18 behind another and the refraction copy
+    ///        (slots 9, 131), then 17, whose passes draw the velocity alone.
+    ///        Each layer by sort priority, then far to near (sub_140C97940).
+    ///        None where the device cannot resume a pass.
     /// @param softParticles When set, draws layer 22's particles (the gSoft
     ///        particle's) after its surfaces, given that layer's depth copy.
     void DrawBlends(const std::vector<render_detail::DrawItem>& items,
@@ -200,10 +203,13 @@ public:
     /// @brief The module's model input for a vertex slot of @p vsFlags: the
     ///        record, then the streams it reads; their strides set in @p desc.
     static std::vector<gfx::InputElement> ModelInput(u8 vsFlags, gfx::GraphicsPipelineDesc& desc);
-    /// @brief The pass's states for @p m (its depth, stencil, culling and
-    ///        writes) and the G-buffer's targets, into @p desc.
-    static void FillDepthStencil(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
-                                 bool twoSided);
+    /// @brief The depth, stencil and culling of @p m's pass, into @p desc.
+    ///        @p twoSided: its look entry's, which turns culling off whatever
+    ///        the pass says (DrawItem_DrawMesh_q).
+    static void FillPassStates(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored, bool twoSided);
+    /// @brief FillPassStates, with the pass's writes and the G-buffer's targets.
+    static void FillGBufferStates(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
+                                  bool twoSided);
     /// @brief A draw's instance rows (instanced_vs.slang) for @p world, at
     ///        least 18 of them.
     static void FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Vector4f& effect,
@@ -219,9 +225,10 @@ public:
     void ForgetFrame() {
         drawn_.clear();
     }
-    /// @brief Whether this frame's pass drew geoset @p geoIdx of actor @p handle.
-    bool Drew(u32 handle, i32 geoIdx) const {
-        return drawn_.count({handle, geoIdx}) > 0;
+    /// @brief Whether this frame's pass drew surface @p surface (its place in
+    ///        the table) of actor @p handle.
+    bool Drew(u32 handle, u32 surface) const {
+        return drawn_.count({handle, surface}) > 0;
     }
 
     gfx::TextureHandle Target(u32 i) const {
@@ -272,7 +279,8 @@ private:
     bool Init();
     /// b0 for the pass's frame seen through @p view and @p projection.
     bool WriteStatic(gfx::BufferHandle cb, const Matrix44f& view, const Matrix44f& projection);
-    /// The pass's frame for @p s, or the blend layers' in the game's units.
+    /// The pass's frame for @p s, in the game's units for the blend layers and
+    /// for a surface that shares its depth with one drawn in them.
     DrawFrame FrameFor(const Surface& s) const;
     /// Draw: @p item when its family is GBufferBlend's under @p blend.
     bool Lay(const render_detail::DrawItem& item, bool blend);
@@ -291,7 +299,7 @@ private:
     bool ModuleFirst() const {
         return moduleOn_ && (!GamePrograms() || preferModule_);
     }
-    /// (shader SNO, permutation, mirrored winding, two-sided look) -> its
+    /// (shader SNO, pass, permutation, mirrored winding, two-sided look) -> its
     /// pipeline, made on first use.
     gfx::PipelineHandle PipelineFor(const D4GameMaterial& m, bool mirrored, bool twoSided);
     /// The same for the module's slots, whose shaders the bundles own; the
@@ -353,16 +361,16 @@ private:
     gfx::TextureHandle noise_ = gfx::TextureHandle::Invalid;
     /// What a texture register with nothing shipped reads: zero.
     gfx::TextureHandle zero_ = gfx::TextureHandle::Invalid;
-    std::map<std::tuple<i32, u32, bool, bool>, Pipeline> pipelines_;
-    /// (shader SNO, pass, permutation, mirrored winding, two-sided look).
-    std::map<std::tuple<i32, u32, u32, bool, bool>, gfx::PipelineHandle> modulePipelines_;
+    using PipelineKey = std::tuple<i32, u32, u32, bool, bool>;
+    std::map<PipelineKey, Pipeline> pipelines_;
+    std::map<PipelineKey, gfx::PipelineHandle> modulePipelines_;
     std::map<i32, gfx::SamplerHandle> samplers_;
     u32 samplerAnisotropy_ = 0;
     std::map<const D4GameSkin*, BoneStream> bones_;
     std::map<const D4GameSkin*, BoneStream> meshUvs_;
     std::map<const D4GameSkin*, BoneStream> trees_;
     std::unique_ptr<TreeWinds> winds_;
-    std::set<std::pair<u32, i32>> drawn_;
+    std::set<std::pair<u32, u32>> drawn_;
     /// The surfaces whose lasting refusal was logged.
     std::set<const void*> refused_;
     std::shared_ptr<const D4GameLightPrograms> lights_;
@@ -370,11 +378,11 @@ private:
     // The blend layers' copies: the device depth (R32F), and at half size the
     // albedo and the decoded normal. Layer 22 reads the last frame's refraction.
     bool blending_ = false;
-    // They draw in the game's units, as the forward pass does, so their
-    // material's distances (a soft edge's, the water's depths) are the game's.
-    gfx::BufferHandle cbBlendStatic_ = gfx::BufferHandle::Invalid;
-    Matrix44f blendView_ = Matrix44f::identity();
-    Matrix44f blendProjection_ = Matrix44f::identity();
+    // The frame in the game's units, as the forward pass draws. The blend layers
+    // take it for their material's distances (a soft edge's, the water's depths).
+    gfx::BufferHandle cbGameStatic_ = gfx::BufferHandle::Invalid;
+    Matrix44f gameView_ = Matrix44f::identity();
+    Matrix44f gameProjection_ = Matrix44f::identity();
     bool copiesTried_ = false;
     bool cannotPause_ = false; ///< said once
     bool refractionMade_ = false;

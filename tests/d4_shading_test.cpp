@@ -1,10 +1,13 @@
 // Diablo IV's shading pieces that need no device and no install: the display
 // transform (core/d4_display.h), the split-sum table, the actor's dye block,
-// the solid-texture read and the sun map's fit.
+// the solid-texture read, the draw order and the sun map's fit.
 
 #include "renderer/core/d4_display.h"
+#include "renderer/core/draw_list.h"
 #include "renderer/core/tonemap_math.h"
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
+#include "renderer/profiles/diablo4/d4_game_gbuffer.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 
@@ -13,9 +16,11 @@
 #include <whiteout/sno/d4/shader.h>
 #include <whiteout/textures/texture.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -131,9 +136,9 @@ TEST_CASE("A Diablo IV draw's transparent plane is its layer, then its sort prio
     CHECK(plane(14, 7, 0).second == 7);
 }
 
-// Any shader's model surface on a forward layer is a VFX mesh; the emissive
-// layer 9 waits for its target.
-TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1, 2 and 27", "[d4-sort]") {
+// Any shader's model surface on a forward layer, or on one that moves the
+// scene, is a VFX mesh; the emissive layer 9 waits for its target.
+TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1, 2, 27, 4 and 23", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
         sno::d4::ShaderPass pass;
@@ -146,6 +151,8 @@ TEST_CASE("A Diablo IV VFX mesh is any shader's on layers 0, 1, 2 and 27", "[d4-
     CHECK(family("igc_atmo_gradient", 27) == d4p::D4Family::Vfx);
     CHECK(family("ui_model_blend", 1) == d4p::D4Family::Vfx);
     CHECK(family("sky_dome", 2) == d4p::D4Family::Vfx);
+    CHECK(family("vfx_actor_distortionSphere", 4) == d4p::D4Family::Vfx);
+    CHECK(family("monster_opaque_apparitions", 23) == d4p::D4Family::Vfx);
     CHECK(family("IGC_POP_VAT_fire", 9) == d4p::D4Family::NotDrawn);
 }
 
@@ -168,9 +175,9 @@ TEST_CASE("A Diablo IV G-buffer particle or trail is its shader's in layer 14", 
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferTrail));
 }
 
-// Layer 22's (gsoft) and 18's (the water) model surfaces lay over the G-buffer;
-// the gSoft particle is a G-buffer particle laid in 22.
-TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22 and 18", "[d4-sort]") {
+// Layer 22's (gsoft), 18's (the water) and 17's (the velocity's) model surfaces
+// lay over the G-buffer; the gSoft particle is a G-buffer particle laid in 22.
+TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22, 18 and 17", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
         sno::d4::ShaderPass pass;
@@ -180,14 +187,102 @@ TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22 and 18", "
     CHECK(family("item_gsoft", 22) == d4p::D4Family::GBufferBlend);
     CHECK(family("scene_def_gsoft_basic", 22) == d4p::D4Family::GBufferBlend);
     CHECK(family("procgen_water_golem", 18) == d4p::D4Family::GBufferBlend);
+    CHECK(family("death_damageType_firePseudo_hell", 17) == d4p::D4Family::GBufferBlend);
     CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 22) == d4p::D4Family::GBufferParticle);
     CHECK(family("vfx_particle_gSoft_uber_lit_dithered", 18) == d4p::D4Family::NotDrawn);
     CHECK_FALSE(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferBlend));
 }
 
+// monster_opaque_apparitions: a blur, the depth pre-pass, then the body at that
+// depth. monster_ghost2: its depth, then its colour EQUAL to it, both in layer 1,
+// where no pre-pass of another layer is asked for.
+TEST_CASE("A Diablo IV G-buffer pass at EQUAL depth draws at its shader's pre-pass", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    constexpr i32 kEqual = 3, kLessEqual = 4;
+    const auto pass = [](i32 layer, bool depthWrite, i32 depthFunc, i32 effect = -1) {
+        sno::d4::ShaderPass p;
+        p.layer = layer;
+        p.shaderEffect = effect;
+        p.state.depthWrite = depthWrite;
+        p.state.depthFunc = depthFunc;
+        return p;
+    };
+    sno::d4::Shader apparition;
+    apparition.passes = {pass(23, false, kLessEqual), pass(20, true, kLessEqual), pass(14, false, kEqual)};
+    CHECK(d4p::D4DepthPassOf(apparition, 0) == -1);
+    CHECK(d4p::D4DepthPassOf(apparition, 2) == 1);
+    CHECK(d4p::D4DepthPassOf(apparition, 3) == -1);
+    // A ShaderFX's pre-pass is not the shader's own.
+    apparition.passes[1].shaderEffect = 7;
+    CHECK(d4p::D4DepthPassOf(apparition, 2) == -1);
+
+    sno::d4::Shader ghost;
+    ghost.passes = {pass(1, true, kLessEqual), pass(1, false, kEqual)};
+    CHECK(d4p::D4DepthPassOf(ghost, 1) == -1);
+}
+
+// `sub_140C97940`: far to near, from its actor's place for a pass that says so
+// (dwFlags 0x800), then by shader and pass. Two pieces of a ghost so lay both
+// depths before either colour, whatever their centres' distances.
+TEST_CASE("A Diablo IV ghost lays every piece's depth before any colour", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    sno::d4::ShaderPass pass;
+    pass.layer = 1;
+    pass.flags = 0xA00;
+    CHECK(d4p::BuildD4MaterialBlock(d4p::D4Family::Vfx, {}, pass, nullptr, {}, {}).fromActor);
+    pass.flags = 0x200;
+    CHECK_FALSE(d4p::BuildD4MaterialBlock(d4p::D4Family::Vfx, {}, pass, nullptr, {}, {}).fromActor);
+
+    const auto item = [](i32 geoset, u32 surface, f32 sqDist, bool fromActor, i16 order) {
+        render_detail::DrawItem d;
+        d.geoIdx = geoset;
+        d.sqDist = sqDist;
+        d.key.surface = surface;
+        d.key.fromActor = fromActor;
+        d.key.sortOrder = order;
+        return d;
+    };
+    // Geosets 0 and 1 are the ghost's, their colour passes surfaces 3 and 4;
+    // geoset 2 stands nearer and geoset 5 farther than its actor.
+    std::vector<render_detail::DrawItem> items = {item(1, 4, 10.0f, true, 1), item(2, 2, 5.0f, false, 0),
+                                                  item(0, 3, 10.0f, true, 1), item(1, 1, 10.0f, true, 0),
+                                                  item(5, 5, 20.0f, false, 0), item(0, 0, 10.0f, true, 0)};
+    std::sort(items.begin(), items.end(), render_detail::TransparentOrder);
+    std::vector<u32> order;
+    for (const render_detail::DrawItem& d : items)
+        order.push_back(d.key.surface);
+    CHECK(order == std::vector<u32>{5, 0, 1, 3, 4, 2});
+}
+
+// `eCullMode` 3 keeps the back faces: a two-sided cylinder draws its inside,
+// then its outside. The look entry's bit draws both whatever the pass says.
+TEST_CASE("A Diablo IV pass culls the side it names", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto cull = [](i32 mode, bool twoSided) {
+        d4p::D4GameMaterial m;
+        m.cull = mode;
+        gfx::GraphicsPipelineDesc desc{};
+        d4p::D4GameGBuffer::FillPassStates(desc, m, false, twoSided);
+        return desc.rasterizer.cull;
+    };
+    CHECK(cull(1, false) == gfx::CullMode::None);
+    CHECK(cull(2, false) == gfx::CullMode::Back);
+    CHECK(cull(3, false) == gfx::CullMode::Front);
+    CHECK(cull(3, true) == gfx::CullMode::None);
+}
+
+// Layers 4 and 23 alone move the finished scene.
+TEST_CASE("A Diablo IV vector layer is the distortion's or the motion blur's", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    CHECK(d4p::D4VectorLayerOf(4) == d4p::D4VectorLayer::Distortion);
+    CHECK(d4p::D4VectorLayerOf(23) == d4p::D4VectorLayer::MotionBlur);
+    for (const i32 layer : {0, 1, 2, 9, 14, 18, 22, 27, 34})
+        CHECK(d4p::D4VectorLayerOf(layer) == d4p::D4VectorLayer::None);
+}
+
 // The forward particle and trail shaders only the module carries draw off the
-// effects' records on layers 1 and 27, as route A's own do.
-TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1 and 27", "[d4-sort]") {
+// effects' records on layers 1, 27, 4 and 23, as route A's own do on 1 and 27.
+TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1, 27, 4 and 23", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
         sno::d4::ShaderPass pass;
@@ -197,6 +292,10 @@ TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1 and 
     CHECK(family("vfx_particle_blend_uber_unlit_polar", 1) == d4p::D4Family::ModuleParticle);
     CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr", 1) == d4p::D4Family::ModuleTrail);
     CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr_pbrTex_noDOF", 27) == d4p::D4Family::ModuleTrail);
+    CHECK(family("vfx_particle_post_distortion", 4) == d4p::D4Family::ModuleParticle);
+    CHECK(family("vfx_particle_post_motionBlur", 23) == d4p::D4Family::ModuleParticle);
+    CHECK(family("vfx_ropeOrTrail_postDistortion", 4) == d4p::D4Family::ModuleTrail);
+    CHECK(family("vfx_ropeOrTrail_motionblur", 23) == d4p::D4Family::ModuleTrail);
     CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr", 22) == d4p::D4Family::NotDrawn);
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleParticle));
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleTrail));

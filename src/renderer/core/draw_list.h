@@ -150,6 +150,13 @@ inline bool TransparentOrder(const DrawItem& a, const DrawItem& b) {
         return static_cast<u8>(a.depthFill) > static_cast<u8>(b.depthFill);
     if (a.view != b.view)
         return a.view < b.view;
+    // One actor's draws that sort from its own place tie on distance: Diablo IV
+    // then goes by shader and pass, so a ghost lays the depth of every geoset
+    // before the colour of any.
+    if (a.key.fromActor != b.key.fromActor)
+        return a.key.fromActor;
+    if (a.key.fromActor && a.key.sortOrder != b.key.sortOrder)
+        return a.key.sortOrder < b.key.sortOrder;
     if (a.geoIdx != b.geoIdx)
         return a.geoIdx < b.geoIdx;
     return a.key.surface < b.key.surface;

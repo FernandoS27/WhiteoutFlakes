@@ -9,7 +9,9 @@
 // skips.
 //
 // Our own frame programs (D4_EXACT_SHADERS_PLAN.md P21), from prebuilt/'s
-// bundles, light the same G-buffer as the game's and map the same ramp.
+// bundles, light the same G-buffer as the game's and map the same ramp. The
+// passes that move the scene (D4GameScreenVectors, D4_VFX_PLAN.md V6) read a
+// known picture where known vectors say.
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -30,6 +32,7 @@
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
@@ -898,4 +901,184 @@ TEST_CASE("Route B's tone map agrees with route A's on a ramp", "[d4][install][d
 
     display.ReleaseGpu();
     device->Destroy(scene);
+}
+
+// Layer 4's vectors move the scene's read by 0.03 of a screen each where the
+// stencil is marked, and layer 23's smear it over a sixtieth of a second each
+// way, the distorted scene where both drew: checked against the same sums made
+// here, over a ramp and a step.
+TEST_CASE("The scene moves by the vectors its layers draw", "[d4][install][d3d12]") {
+    auto device = Device();
+    if (!device)
+        SKIP("no D3D12 device");
+    io::FileContentProvider reader;
+    const std::string root = reader.GamePath(ProductId::D4);
+    if (root.empty())
+        SKIP("no Diablo IV install found");
+    reader.SetGame(ProductId::D4);
+    reader.SetInstallPath(root);
+    io::D4AssetCache cache(&reader);
+    cache.SetGamePrograms(true);
+    REQUIRE(cache.Game());
+    const auto programs = cache.GameLights();
+    REQUIRE(programs);
+
+    FolderProvider prebuilt(std::filesystem::path(WDX_SOURCE_DIR) / "prebuilt");
+    renderer::bls::BlsShaderCache shaders(device.get(), &prebuilt, gfx::GfxApi::D3D12);
+    GBuffer gb([&] { return device.get(); }, [&] { return &shaders; });
+    REQUIRE(gb.Available());
+    using Vectors = d4p::D4GameScreenVectors;
+    using Layer = d4p::D4VectorLayer;
+    Vectors vectors([&] { return device.get(); }, gb.Module());
+    CHECK(vectors.Carries(Layer::Distortion, *programs));
+    CHECK(vectors.Carries(Layer::MotionBlur, *programs));
+    CHECK_FALSE(vectors.Carries(Layer::None, *programs));
+
+    Vectors::Scene scene;
+    scene.width = scene.height = kSize;
+    scene.colorFormat = gfx::Format::R32G32B32A32_FLOAT;
+    scene.depthFormat = device->PreferredDepthStencilFormat();
+    scene.color = device->CreateColorTarget(kSize, kSize, scene.colorFormat);
+    scene.depth = device->CreateDepthTarget(kSize, kSize, scene.depthFormat);
+
+    // The picture: x across, y down, and a step in the middle.
+    constexpr f32 kPush[2] = {64.0f / 127.0f, 32.0f / 127.0f}; // what R8G8_SNORM keeps exactly
+    constexpr f32 kMotion = 3.0f;
+    const std::vector<u8> vs = Compile(kVs, "vs_5_0");
+    const std::vector<u8> picture = Compile("float4 main(float4 p : SV_Position) : SV_Target {\n"
+                                            "    return float4(p.xy / 256.0, p.x > 128.0 ? 1.0 : 0.0, 1.0);\n}\n",
+                                            "ps_5_0");
+    const std::vector<u8> push = Compile("float4 main(float4 p : SV_Position) : SV_Target {\n"
+                                         "    clip(128.0 - p.x);\n    return float4(64.0, 32.0, 0.0, 127.0) / 127.0;\n}\n",
+                                         "ps_5_0");
+    const std::vector<u8> motion = Compile("float4 main(float4 p : SV_Position) : SV_Target {\n"
+                                           "    return float4(3.0, 0.0, 0.0, 1.0);\n}\n",
+                                           "ps_5_0");
+    std::vector<gfx::ShaderHandle> handles;
+    std::vector<gfx::PipelineHandle> pipelines;
+    const auto shader = [&](gfx::ShaderStage stage, const std::vector<u8>& code) {
+        REQUIRE(!code.empty());
+        return handles.emplace_back(device->CreateShader(stage, code.data(), code.size()));
+    };
+    const gfx::ShaderHandle fullscreen = shader(gfx::ShaderStage::Vertex, vs);
+    const auto pipeline = [&](const std::vector<u8>& ps, gfx::Format color, bool marks) {
+        gfx::GraphicsPipelineDesc desc{};
+        desc.vs = fullscreen;
+        desc.ps = shader(gfx::ShaderStage::Pixel, ps);
+        desc.depthStencil.depthTest = desc.depthStencil.depthWrite = false;
+        desc.depthStencil.stencilTest = marks;
+        desc.depthStencil.stencilPass = gfx::StencilOp::Replace;
+        desc.rasterizer.cull = gfx::CullMode::None;
+        desc.rtvFormat = color;
+        desc.dsvFormat = scene.depthFormat;
+        const auto pso = pipelines.emplace_back(device->NativeDxil()->CreateNativeGraphicsPipeline(desc));
+        REQUIRE(pso != gfx::PipelineHandle::Invalid);
+        return pso;
+    };
+    auto* cmd = device->GetImmediateContext();
+    const auto fill = [&](gfx::PipelineHandle pso) {
+        cmd->SetViewport({0, 0, static_cast<f32>(kSize), static_cast<f32>(kSize), 0, 1});
+        cmd->SetScissor({0, 0, kSize, kSize});
+        cmd->BindPipeline(pso);
+        cmd->SetStencilRef(1);
+        cmd->Draw(3);
+    };
+    const gfx::PipelineHandle paint = pipeline(picture, scene.colorFormat, false);
+
+    using Picture = std::vector<Vector3f>;
+    const auto texel = [](const Picture& p, i32 x, i32 y) {
+        return p[static_cast<usize>(std::clamp(y, 0, kSize - 1)) * kSize + std::clamp(x, 0, kSize - 1)];
+    };
+    // The hardware's bilinear read, clamped.
+    const auto sample = [&](const Picture& p, f32 u, f32 v) {
+        const f32 x = u * kSize - 0.5f, y = v * kSize - 0.5f;
+        const f32 fx = std::floor(x), fy = std::floor(y), tx = x - fx, ty = y - fy;
+        const i32 ix = static_cast<i32>(fx), iy = static_cast<i32>(fy);
+        Vector3f out{};
+        for (const auto& [dx, dy, w] : {std::tuple{0, 0, (1 - tx) * (1 - ty)}, std::tuple{1, 0, tx * (1 - ty)},
+                                        std::tuple{0, 1, (1 - tx) * ty}, std::tuple{1, 1, tx * ty}}) {
+            const Vector3f c = texel(p, ix + dx, iy + dy);
+            out = {out.x + w * c.x, out.y + w * c.y, out.z + w * c.z};
+        }
+        return out;
+    };
+    const auto moved = [&](const Picture& p, const auto& at) {
+        Picture out(kPixels);
+        for (i32 y = 0; y < kSize; ++y)
+            for (i32 x = 0; x < kSize; ++x)
+                out[static_cast<usize>(y) * kSize + x] =
+                    at(p, x, (static_cast<f32>(x) + 0.5f) / kSize, (static_cast<f32>(y) + 0.5f) / kSize);
+        return out;
+    };
+    const auto distorted = [&](const Picture& p, i32 x, f32 u, f32 v) {
+        // The pass reads the scene through the game's PointClamp, unlike the blur's.
+        const auto nearest = [](f32 c) { return static_cast<i32>(std::floor(c * kSize)); };
+        return x < kSize / 2 ? texel(p, nearest(u + 0.03f * kPush[0]), nearest(v + 0.03f * kPush[1])) : sample(p, u, v);
+    };
+    const auto smeared = [&](const Picture& p, i32, f32 u, f32 v) {
+        Vector3f sum = sample(p, u, v);
+        f32 weight = 1.0f;
+        for (i32 k = 0; k < 11; ++k) {
+            const f32 t = static_cast<f32>(k) / 11.0f, fade = 1.0f - t * t;
+            for (const f32 way : {-1.0f, 1.0f}) {
+                const Vector3f c = sample(p, u + way * t * kMotion / 60.0f, v);
+                sum = {sum.x + fade * c.x, sum.y + fade * c.y, sum.z + fade * c.z};
+                weight += fade;
+            }
+        }
+        return Vector3f{sum.x / weight, sum.y / weight, sum.z / weight};
+    };
+
+    ChannelReader channels(*device);
+    for (const auto& [name, distorts, blurs] : {std::tuple{"distortion", true, false}, std::tuple{"motion blur", false, true},
+                                                std::tuple{"both", true, true}, std::tuple{"neither", false, false}}) {
+        INFO(name);
+        const f32 clear[4] = {0, 0, 0, 0};
+        cmd->BeginRenderPass(scene.color, scene.depth, clear, 1.0f, 0);
+        fill(paint);
+        cmd->EndRenderPass();
+        const Picture before = channels.Rgb(scene.color);
+        CHECK_FALSE(vectors.Begin(Layer::None, scene));
+        for (const auto& [layer, on, ps] : {std::tuple{Layer::MotionBlur, blurs, &motion},
+                                            std::tuple{Layer::Distortion, distorts, &push}}) {
+            if (!on)
+                continue;
+            REQUIRE(vectors.Begin(layer, scene));
+            fill(pipeline(*ps, vectors.Targets().rtv, layer == Layer::Distortion));
+            vectors.End();
+        }
+        vectors.Apply(*programs, scene);
+        const Picture got = channels.Rgb(scene.color);
+        Picture want = before;
+        if (distorts)
+            want = moved(want, distorted);
+        if (blurs)
+            want = moved(want, smeared);
+        f32 worst = 0.0f, change = 0.0f;
+        usize at = 0;
+        for (usize i = 0; i < kPixels; ++i) {
+            const f32 e = std::max({std::abs(got[i].x - want[i].x), std::abs(got[i].y - want[i].y),
+                                    std::abs(got[i].z - want[i].z)});
+            if (e > worst)
+                worst = e, at = i;
+            change = std::max(change, std::abs(got[i].z - before[i].z));
+        }
+        std::printf("[d4] %s: worst %.2e at (%zu, %zu), the step moved %.2f\n", name, worst, at % kSize, at / kSize, change);
+        // The sampler's weights are 1/256 of a texel.
+        CHECK(worst <= 5e-3f);
+        CHECK((change > 0.3f) == (distorts || blurs));
+        // Drawn vectors move the scene once.
+        vectors.Apply(*programs, scene);
+        const Picture again = channels.Rgb(scene.color);
+        CHECK(std::equal(again.begin(), again.end(), got.begin(),
+                         [](const Vector3f& a, const Vector3f& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }));
+    }
+    for (const auto pso : pipelines)
+        device->Destroy(pso);
+    for (const auto h : handles)
+        device->Destroy(h);
+    device->Destroy(scene.color);
+    device->Destroy(scene.depth);
+    vectors.ReleaseGpu();
+    gb.ReleaseGpu();
 }

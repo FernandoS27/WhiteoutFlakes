@@ -52,7 +52,9 @@
 #include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
+#include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
 #endif
 #include "renderer/profiles/wc3/wc3_shading.h"
@@ -4576,8 +4578,15 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 runRefractionPass();
             break;
         case core::PassSlot::Distortion:
-            if (dbg.distortion)
-                runDistortionPass();
+            if (!dbg.distortion)
+                break;
+#if WDX_ENABLE_D4
+            if (profile.Tonemap() == core::TonemapRule::D4) {
+                RenderD4ScreenVectors(sceneTarget, target.depth, target.width, target.height);
+                break;
+            }
+#endif
+            runDistortionPass();
             break;
         case core::PassSlot::Bloom:
             if (dbg.bloom)
@@ -5640,6 +5649,102 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
 #endif
 }
 
+void RenderPipeline::RenderD4ScreenVectors(gfx::TextureHandle color, gfx::TextureHandle depth, i32 width, i32 height) {
+#if WDX_ENABLE_D4
+    using namespace profiles::diablo4;
+    auto* d4 = impl_->d4Shading_.get();
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    const std::vector<render_detail::DrawItem>& items = impl_->transparentLists_.lists.distortion;
+    const std::vector<particle::EmitterDrawList>& emitters = impl_->distortionParticles_;
+    if (!d4 || !cmd || (items.empty() && emitters.empty()))
+        return;
+    WDX_CPU_ZONE("D4ScreenVectors");
+    WDX_GPU_ZONE(cmd, "D4ScreenVectors");
+
+    // The install's programs: the G-buffer's, or, where nothing drew there, any
+    // actor's here (one more taken by the G-buffer would switch the tone map).
+    std::shared_ptr<const D4GameLightPrograms> programs = d4->Game().LightPrograms();
+    const auto take = [&](const core::ISurfaceTable* table) {
+        if (const auto* t = programs ? nullptr : core::SurfaceTableCast<D4SurfaceTable>(table))
+            programs = t->GameLights();
+    };
+    for (const render_detail::DrawItem& item : items)
+        take(item.view->surfaceTable);
+    const auto ownerOf = [&](const particle::EmitterDrawList& dl) { return rs_.Scene().Actors().Find(dl.model); };
+    for (const particle::EmitterDrawList& dl : emitters)
+        if (const model::Actor* owner = ownerOf(dl))
+            take(owner->render.surfaceTable.get());
+    if (!programs)
+        return;
+
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::Distortion;
+    ctx.profile = &ActiveProfile();
+    ctx.viewportWidth = width;
+    ctx.viewportHeight = height;
+    ctx.cameraPos = FrameCamera().GetSource();
+    ctx.view = FrameCamera().GetViewMatrix();
+    ctx.projection =
+        FrameCamera().ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
+    ctx.debug = impl_->frameDebug_;
+    ctx.softDepth = impl_->frameSoftDepth_;
+
+    D4GameScreenVectors& vectors = d4->ScreenVectors();
+    const D4GameScreenVectors::Scene scene{.color = color,
+                                           .depth = depth,
+                                           .colorFormat = SceneTargetFormat(),
+                                           .depthFormat = impl_->depthStencilFormat_,
+                                           .width = width,
+                                           .height = height};
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    for (const D4VectorLayer layer : {D4VectorLayer::MotionBlur, D4VectorLayer::Distortion}) {
+        // [inferred] In the transparent queue's order, as the layer's draws go
+        // through the same sort.
+        std::vector<render_detail::TransparentDraw> draws;
+        for (u32 i = 0; i < items.size(); ++i)
+            if (const D4Surface* s = D4StandardShading::SurfaceOf(items[i]); s && s->vectors == layer)
+                draws.push_back({items[i].sqDist, items[i].priorityPlane, render_detail::TransparentKind::Geoset, i});
+        for (u32 i = 0; i < emitters.size(); ++i) {
+            if (!emitters[i].material.d4 || D4VectorLayerOf(emitters[i].material.d4->block.layer) != layer)
+                continue;
+            const Vector3f& o = emitters[i].worldOrigin;
+            const Vector3f d = {o.x - ctx.cameraPos.x, o.y - ctx.cameraPos.y, o.z - ctx.cameraPos.z};
+            draws.push_back({d.x * d.x + d.y * d.y + d.z * d.z, emitters[i].priorityPlane,
+                             render_detail::TransparentKind::Particle, i});
+        }
+        if (draws.empty() || !vectors.Carries(layer, *programs) || !vectors.Begin(layer, scene))
+            continue;
+        std::sort(draws.begin(), draws.end(), render_detail::TransparentDrawOrder);
+        shading::SurfacePass pass(impl_->shadingModels_);
+        for (usize i = 0; i < draws.size(); ++i) {
+            const bool geoset = draws[i].kind == render_detail::TransparentKind::Geoset;
+            traceCtx = {.pass = debug::TracePassSlot::Distortion,
+                        .producer = geoset ? debug::TraceProducer::Geoset : debug::TraceProducer::Particle,
+                        .sortOrder = static_cast<i32>(i),
+                        .sqDist = draws[i].sqDist,
+                        .priorityPlane = draws[i].priorityPlane};
+            if (geoset) {
+                pass.Submit(items[draws[i].unit], ctx, impl_->transparentLists_);
+                continue;
+            }
+            const particle::EmitterDrawList& dl = emitters[draws[i].unit];
+            if (d4->GameForward().Draw(cmd, dl, vectors.Targets(), ownerOf(dl), impl_->frameSoftDepth_) &&
+                debug::DrawTraceEnabled())
+                TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
+        }
+        pass.Finish(ctx);
+        traceCtx = {};
+        vectors.End();
+    }
+    vectors.Apply(*programs, scene);
+#else
+    (void)color;
+    (void)depth;
+    (void)width;
+    (void)height;
+#endif
+}
+
 bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
                                             bool& drawn) {
     drawn = false;
@@ -6239,6 +6344,14 @@ void RenderPipeline::RenderTransparentScene() {
                 impl_->distortionParticles_.push_back(partDraws[i]);
                 continue;
             }
+#if WDX_ENABLE_D4
+            // And a Diablo IV one of the layers that move the scene (RenderD4ScreenVectors).
+            if (partDraws[i].material.d4 && profiles::diablo4::D4VectorLayerOf(partDraws[i].material.d4->block.layer) !=
+                                                profiles::diablo4::D4VectorLayer::None) {
+                impl_->distortionParticles_.push_back(partDraws[i]);
+                continue;
+            }
+#endif
 #if WDX_ENABLE_D3
             if (phase15Apart &&
                 render_detail::D3RankOfPlane(partDraws[i].priorityPlane) == rank15) {

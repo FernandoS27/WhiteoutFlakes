@@ -15,6 +15,7 @@
 #include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/render_pipeline.h"
@@ -116,7 +117,8 @@ D4StandardShading::D4StandardShading(RenderService& rs)
       gameLights_(std::make_unique<D4GameLights>([&rs] { return rs.Pipeline().Gfx(); })),
       gameDisplay_(std::make_unique<D4GameDisplay>([&rs] { return rs.Pipeline().Gfx(); })),
       gameForward_(std::make_unique<D4GameForward>([&rs] { return rs.Pipeline().Gfx(); }, game_->Module(),
-                                                   *gameLights_, *gameDisplay_)) {}
+                                                   *gameLights_, *gameDisplay_)),
+      screenVectors_(std::make_unique<D4GameScreenVectors>([&rs] { return rs.Pipeline().Gfx(); }, game_->Module())) {}
 
 std::vector<effects::D4WorldLight> D4StandardShading::LocalLights() const {
     std::vector<const model::Actor*> order;
@@ -212,6 +214,7 @@ gfx::TextureHandle D4StandardShading::ShadowMap() {
 }
 
 void D4StandardShading::ReleaseGpu() {
+    screenVectors_->ReleaseGpu();
     gameForward_->ReleaseGpu();
     gameDisplay_->ReleaseGpu();
     gameLights_->ReleaseGpu();
@@ -248,6 +251,11 @@ bool D4StandardShading::IsAvailable() const {
 
 const D4SurfaceTable* D4StandardShading::TableOf(const render_detail::RenderableView& view) {
     return core::SurfaceTableCast<D4SurfaceTable>(view.surfaceTable);
+}
+
+const D4Surface* D4StandardShading::SurfaceOf(const render_detail::DrawItem& item) {
+    const D4SurfaceTable* table = item.view ? TableOf(*item.view) : nullptr;
+    return table ? table->Surface(item.key.surface) : nullptr;
 }
 
 gfx::PipelineHandle D4StandardShading::GetOrBuildPso(const PsoKey& key) {
@@ -408,14 +416,15 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     if (!item.view || item.geoIdx < 0 || !item.view->geosets)
         return;
     if (ctx.pass != core::PassSlot::OpaqueColor && ctx.pass != core::PassSlot::GBuffer &&
-        ctx.pass != core::PassSlot::TransparentScene && ctx.pass != core::PassSlot::ShadowMap)
+        ctx.pass != core::PassSlot::TransparentScene && ctx.pass != core::PassSlot::ShadowMap &&
+        ctx.pass != core::PassSlot::Distortion)
         return;
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
     // A view that leaves the surfaces to the overlay draws none here.
     if (!passDrawsSurfaces_)
         return;
     // Route B laid it this frame; its shadow is still route A's.
-    if (!caster && game_->Drew(item.view->handle, item.geoIdx))
+    if (!caster && game_->Drew(item.view->handle, item.key.surface))
         return;
     const auto& geosets = *item.view->geosets;
     if (static_cast<usize>(item.geoIdx) >= geosets.size())
@@ -498,14 +507,19 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         debug::RecordUnlitDraw(d, *item.view, geo, ctx);
     };
     // A VFX mesh through the module's forward slots, as the game draws it; one
-    // in layer 0 or 27 so or not at all.
+    // off layer 1 so or not at all.
     if (key.vfx) {
-        if (ctx.pass == core::PassSlot::TransparentScene && rs_.Settings().D4Module()) {
+        const bool vectors = ctx.pass == core::PassSlot::Distortion;
+        if ((vectors || ctx.pass == core::PassSlot::TransparentScene) && rs_.Settings().D4Module()) {
             D4ParticleTargets t;
-            t.rtv = key.rtv;
-            t.dsv = key.dsv;
-            t.extraCount = key.extraRtvCount;
-            std::copy(std::begin(extra), std::end(extra), t.extra);
+            if (vectors) {
+                t = screenVectors_->Targets();
+            } else {
+                t.rtv = key.rtv;
+                t.dsv = key.dsv;
+                t.extraCount = key.extraRtvCount;
+                std::copy(std::begin(extra), std::end(extra), t.extra);
+            }
             if (gameForward_->DrawModel(cmd, *game_, item, t, ctx.softDepth)) {
                 trace();
                 return;
@@ -603,6 +617,9 @@ core::SurfaceClass D4StandardShading::ClassifySurface(const render_detail::Rende
     const f32 alpha = geo.geosetAlpha * view.parentVisibility;
     if (alpha <= 0.0f)
         return {.visible = false};
+    // It moves the scene once that is finished, and draws nothing in it.
+    if (s->vectors != D4VectorLayer::None)
+        return {.visible = false, .needsDistortion = true};
     // A fade blends whatever the material is.
     return {.visible = true, .blend = alpha < 1.0f ? core::BlendClass::Transparent : s->blend};
 }

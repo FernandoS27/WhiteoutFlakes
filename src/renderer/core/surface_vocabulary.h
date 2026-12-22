@@ -261,6 +261,10 @@ struct SurfaceKey {
     BlendClass blend = BlendClass::Opaque;
     i32 priorityPlane = 0;
     i16 sortOrder = 0;
+    // Diablo IV's: a transparent draw sorted by its actor's distance instead of
+    // its geoset's, `sortOrder` then ordering the actor's among themselves
+    // (TransparentOrder).
+    bool fromActor = false;
     PassMask passes = PassMask::Default;
 };
 
