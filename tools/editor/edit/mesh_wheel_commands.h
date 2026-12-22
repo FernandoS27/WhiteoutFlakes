@@ -69,6 +69,7 @@ enum class MeshWheelCommand : u8 {
     Detach,    ///< A `DetachTo`.
     Primitive, ///< A `PrimitiveKind`.
     Symmetrize,
+    Symmetry,      ///< Live Symmetry, a toggle.
     MakePlanar,    ///< Which way its plane faces, as `ElementTools::planarAxis`.
     MirrorFlip,    ///< Which side Symmetrize keeps, a toggle.
     ToQuads,
@@ -139,6 +140,8 @@ struct MeshWheelState {
     bool canMerge = false;
     /// Symmetrize's side, the only control there has ever been for it.
     bool mirrorFromPositive = true;
+    /// Live Symmetry is on for what the command would act on.
+    bool symmetryOn = false;
 };
 
 /// One sector or row, finished: labels and notes already looked up.

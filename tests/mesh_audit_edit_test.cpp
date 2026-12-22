@@ -20,6 +20,7 @@
 #include "edit/element_refresh.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/live_symmetry.h"
 #include "edit/model_create.h"
 #include "localization.h"
 #include "mcp/command_batch.h"
@@ -588,9 +589,9 @@ TEST_CASE("audit SYM-3: a Mesh-level Symmetrize runs on the mesh with a source s
     Bench bench(MakeDoc({a, Grid(1, 1, {-5, 0, 0})}));
     // Both picked: the Mesh level acts on the selected meshes (SYM-9).
     bench.session.MeshPicks().SetAll({0, 1});
-    ControlOnA(bench, true, [&] { edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, 0, true); });
+    ControlOnA(bench, true, [&] { edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, edit::SymmetryAbout(0, true)); });
     const Snap before = Take(bench);
-    const edit::ToolRefusal r = edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, 0, true);
+    const edit::ToolRefusal r = edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, edit::SymmetryAbout(0, true));
     CHECK_FALSE(r.Refused());
     CHECK(Lowest(bench.Mesh(0)).x == -2.0f);
     CHECK(wem::SameReflected(bench.Mesh(1), before.meshes[1]));
@@ -1385,7 +1386,7 @@ TEST_CASE("audit SYM-9: a Mesh-level Symmetrize acts on the picked meshes alone,
     Bench bench(MakeDoc({a, b}));
     bench.session.MeshPicks().SetAll({0});
     const Snap before = Take(bench);
-    REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, 0, true).Refused());
+    REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, edit::SymmetryAbout(0, true)).Refused());
     CHECK(Lowest(bench.Mesh(0)).x == -2.0f);
     CHECK(wem::SameReflected(bench.Mesh(1), before.meshes[1]));
     // And with no mesh picked it refuses, as Mirror does.
@@ -1393,7 +1394,7 @@ TEST_CASE("audit SYM-9: a Mesh-level Symmetrize acts on the picked meshes alone,
     bench.Refresh();
     bench.session.MeshPicks().SetAll({});
     CHECK(edit::RunMirror(bench.Scope(), {0, 0, 0}, {1, 0, 0}, 0, false, false).Refused());
-    CHECK(edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, 0, true).Refused());
+    CHECK(edit::RunSymmetrize(bench.Scope(), MeshLevel::Mesh, edit::SymmetryAbout(0, true)).Refused());
 }
 
 TEST_CASE("audit PLN-4: mesh_planar each_part with a normal along Y flattens along Y", "[mesh-audit-edit]") {

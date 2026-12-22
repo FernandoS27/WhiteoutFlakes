@@ -47,8 +47,14 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.sliceAxis, 2);
     case edit::ToolParam::SliceMode:
         return std::min<u32>(tools.sliceMode, 2);
-    case edit::ToolParam::SymmetryAxis:
-        return std::min<u32>(tools.symmetryAxis, 2);
+    case edit::ToolParam::SymmetryRadial:
+        return tools.symmetryRadial ? 1u : 0u;
+    case edit::ToolParam::SymmetryPlanes:
+        return std::min<u32>(tools.symmetryPlanes, 6);
+    case edit::ToolParam::SymmetryAround:
+        return std::min<u32>(tools.symmetryAround, 2);
+    case edit::ToolParam::SymmetryUvs:
+        return std::min<u32>(tools.symmetryUvs, 3);
     case edit::ToolParam::SymmetryPivot:
         return std::min<u32>(tools.symmetryPivot, 1);
     case edit::ToolParam::PlanarAxis:
@@ -97,8 +103,17 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
     case edit::ToolParam::SliceMode:
         tools.sliceMode = static_cast<u8>(value);
         break;
-    case edit::ToolParam::SymmetryAxis:
-        tools.symmetryAxis = value;
+    case edit::ToolParam::SymmetryRadial:
+        tools.symmetryRadial = value != 0;
+        break;
+    case edit::ToolParam::SymmetryPlanes:
+        tools.symmetryPlanes = value;
+        break;
+    case edit::ToolParam::SymmetryAround:
+        tools.symmetryAround = value;
+        break;
+    case edit::ToolParam::SymmetryUvs:
+        tools.symmetryUvs = value;
         break;
     case edit::ToolParam::SymmetryPivot:
         tools.symmetryPivot = value;
@@ -172,6 +187,8 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.bridgeTwist;
     case edit::ToolParam::ArrayCount:
         return static_cast<i32>(tools.arrayCount);
+    case edit::ToolParam::SymmetryCount:
+        return static_cast<i32>(tools.symmetryCount);
     case edit::ToolParam::GridSpan:
         return static_cast<i32>(tools.gridSpan);
     case edit::ToolParam::GridOffset:
@@ -216,6 +233,9 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
     case edit::ToolParam::ArrayCount:
         tools.arrayCount = static_cast<u32>(std::clamp(value, 2, 128));
         break;
+    case edit::ToolParam::SymmetryCount:
+        tools.symmetryCount = static_cast<u32>(std::clamp(value, 2, 64));
+        break;
     case edit::ToolParam::GridSpan:
         tools.gridSpan = static_cast<u32>(std::max(1, value));
         break;
@@ -243,8 +263,16 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.insetKeepBorders;
     case edit::ToolParam::InsetClamp:
         return tools.insetClamp;
-    case edit::ToolParam::SymmetrySide:
-        return tools.symmetryFromPositive;
+    case edit::ToolParam::SymmetryFromX:
+        return tools.symmetryFrom[0];
+    case edit::ToolParam::SymmetryFromY:
+        return tools.symmetryFrom[1];
+    case edit::ToolParam::SymmetryFromZ:
+        return tools.symmetryFrom[2];
+    case edit::ToolParam::SymmetryWedges:
+        return tools.symmetryWedges;
+    case edit::ToolParam::SymmetryBones:
+        return tools.symmetryBones;
     case edit::ToolParam::JoinFlagged:
         return tools.joinFlagged;
     case edit::ToolParam::DissolveFlagged:
@@ -291,8 +319,20 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
     case edit::ToolParam::InsetClamp:
         tools.insetClamp = value;
         break;
-    case edit::ToolParam::SymmetrySide:
-        tools.symmetryFromPositive = value;
+    case edit::ToolParam::SymmetryFromX:
+        tools.symmetryFrom[0] = value;
+        break;
+    case edit::ToolParam::SymmetryFromY:
+        tools.symmetryFrom[1] = value;
+        break;
+    case edit::ToolParam::SymmetryFromZ:
+        tools.symmetryFrom[2] = value;
+        break;
+    case edit::ToolParam::SymmetryWedges:
+        tools.symmetryWedges = value;
+        break;
+    case edit::ToolParam::SymmetryBones:
+        tools.symmetryBones = value;
         break;
     case edit::ToolParam::JoinFlagged:
         tools.joinFlagged = value;
@@ -352,6 +392,8 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.dissolveAngle;
     case edit::ToolParam::PlanarStrength:
         return tools.planarStrength;
+    case edit::ToolParam::SymmetryWeld:
+        return tools.symmetryWeld;
     case edit::ToolParam::BridgeTaper:
         return tools.bridgeTaper;
     case edit::ToolParam::BevelHeight:
@@ -436,6 +478,9 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::PlanarStrength:
         tools.planarStrength = std::clamp(value, 1.0f, 100.0f);
+        break;
+    case edit::ToolParam::SymmetryWeld:
+        tools.symmetryWeld = std::clamp(value, 0.0f, 5.0f);
         break;
     case edit::ToolParam::BridgeTaper:
         tools.bridgeTaper = std::clamp(value, -0.95f, 2.0f);

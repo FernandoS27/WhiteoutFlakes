@@ -3024,6 +3024,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/tpose_edits.cpp
     tools/editor/edit/repose_edits.cpp
     tools/editor/edit/geometry_edits.cpp
+    tools/editor/edit/live_symmetry.cpp
+    tools/editor/edit/symmetry_tool.cpp
     tools/editor/edit/material_edits.cpp
     tools/editor/edit/material_sc2.cpp
     tools/editor/edit/texture_sets.cpp

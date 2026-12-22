@@ -21,6 +21,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
+#include "edit/geometry_edits.h"
 #include "edit/mesh_pose.h"
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
@@ -34,9 +35,11 @@
 #include <imgui.h>
 
 #include <array>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -245,6 +248,13 @@ public:
     void DivideForShot(u32 parts) {
         shotDivide_ = parts;
     }
+    /// Live Symmetry placed over the meshes it reaches, on the caddy's @p planes
+    /// or, past them, radial; with @p on the mode is turned on, before the shot
+    /// selects or moves anything.
+    void SymmetryForShot(u32 planes, bool on) {
+        shotSymmetry_ = static_cast<i32>(planes);
+        shotSymmetryOn_ = on;
+    }
     /// The shot's symmetrize: every polygon selected and the plane armed on
     /// @p axis, so the plane, its shaded source side and the mirrored half are
     /// what the picture shows.
@@ -369,6 +379,16 @@ public:
     /// (UX §5.2): the plane they act on goes on screen first, and Apply is
     /// what commits. A second press of the same button applies it too.
     void Symmetrize();
+    /// Live Symmetry (EDIT_MODE_SYMMETRY_DESIGN.md §5): off where it is on, else
+    /// its plane placed as Symmetrize's is, and Apply turns it on.
+    void Symmetry();
+    /// Its plane placed again, on or off.
+    void PlaceSymmetry();
+    /// On for what the switch would act on.
+    bool SymmetryOn() const;
+    bool SymmetryArmed() const {
+        return armed_ == edit::ToolId::Symmetry;
+    }
     void MakePlanar();
     /// The Control Gizmo: a lattice fitted round the selected meshes (Mesh
     /// level) or polygons (Polygon level), whose points the gizmo moves to bend
@@ -710,19 +730,27 @@ private:
     /// counts line says how many, and this says which, which is the question a
     /// hand on the angle is asking.
     void DrawDissolveEdges(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
-    /// Symmetrize's mirrored half, as the source side's edges reflected in the
-    /// plane as it now stands (UX §5.2): what the press would add, before it
-    /// adds it.
-    void DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
+    /// Symmetrize, Live Symmetry and Mirror, while their plane is placed: the
+    /// meshes as they will stand, planned again when anything that decides them
+    /// moved (@p now for a last time before Apply).
+    void PreviewPlaced(edit::EditSession& session, bool now);
+    /// The planes or the line where the caddy's choices put them.
+    edit::SelectionFrame SymmetryStart(const edit::ElementTools& tools) const;
+    /// Mirror's plane, likewise.
+    edit::SelectionFrame MirrorStart(const edit::ElementTools& tools) const;
+    /// The open gesture that runs as one: null for what `PreviewPlaced` shows,
+    /// which is the armed tool's picture and ends with it.
+    const edit::LiveGesture* OpenTool(const edit::EditSession& session) const;
+    /// Says once that an edit turned Live Symmetry off.
+    void SaySymmetryLost(edit::EditSession& session);
+    /// The planes of the meshes with Live Symmetry on, as outlines.
+    void DrawSymmetryPlanes(ImDrawList* dl, edit::EditSession& session);
     /// Make Planar's result: every selected point where it lands, with the way
     /// it travels drawn from where it is now (UX §5.2) -- and with Each part,
     /// each part's own plane.
     void DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
     /// Make Planar's rule from the caddy, facing the view as it is now.
     edit::PlanarRule PlanarRuleNow(edit::EditSession& session) const;
-    /// Mirror's result: every edge of the selected meshes reflected in the
-    /// plane as it now stands.
-    void DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender);
 
     // ---- The Control Gizmo ----
     /// The lattice put round the selection, on the axes the Space row names.
@@ -775,6 +803,9 @@ private:
     void RunPolygonMode(ImDrawList* dl, edit::EditSession& session, bool blocked);
     void ClosePolygon(edit::EditSession& session);
     edit::ElementScope Scope(edit::EditSession& session);
+    /// What a plane is placed over: at an element level Symmetry's is whole
+    /// meshes too, picked or not, so none may be left out for its view.
+    edit::ElementScope PlacedScope(edit::EditSession& session, edit::ToolId tool);
     /// The Mesh workspace's pose (mesh_pose.h) as the views are to see it this
     /// frame, its matrices sampled again only when the time or the document
     /// moved; rest anywhere else.
@@ -802,6 +833,26 @@ private:
     u32 maskActor_ = 0;
     u32 filteredSerial_ = ~0u;
     void FilterHidden(edit::EditSession& session);
+    /// A mesh's copies under Live Symmetry: drawn, but with no cage, and never
+    /// picked.
+    struct CopyMask {
+        std::vector<u8> faces;
+        edit::ElementCast cast;
+        edit::ViewKey key;
+        u64 pose = 0;
+        u32 masked = 0; ///< `maskSerial_` its cast was made at.
+    };
+    std::vector<CopyMask> copies_;
+    u32 maskSerial_ = 0;   ///< Moves when Hide, Isolate or Show All changes `masks_`.
+    u32 copiesSerial_ = 0; ///< Moves when `copies_` names other faces.
+    /// What the actor holds of them: `copiesSerial_` and `mapsSerial_` as sent.
+    std::pair<u32, u32> copiesSent_{~0u, ~0u};
+    bool copyFlags_ = false;
+    void UpdateCopies(edit::EditSession& session);
+    /// `masks_` onto the actor. False, with all of them shown, when it refuses.
+    bool SendHidden();
+    void PublishCopies(u32 actor);
+    void ClearCopyFlags();
     edit::ElementViews& Views(edit::EditSession& session);
     std::vector<edit::PickTarget> Targets(edit::EditSession& session) const;
     edit::PickView PickViewAt(ImVec2 pointer) const;
@@ -849,6 +900,24 @@ private:
     bool shotChamferVertex_ = false;
     u32 shotConnect_ = 0; ///< The segment count, or 0 for no connect.
     i32 shotMirror_ = -1;  ///< Symmetrize's axis, or -1.
+    i32 shotSymmetry_ = -1; ///< Live Symmetry's planes, and whether it is turned on.
+    bool shotSymmetryOn_ = false;
+    /// The symmetry or the mirror being placed: what is shown, and what it was
+    /// planned from.
+    struct PlacedPreview {
+        bool asked = false; ///< `planned` has been asked for, shown or refused.
+        bool shown = false; ///< Its gesture is open.
+        edit::SymmetrySetting planned;
+        bool copy = false; ///< Mirror's.
+        /// The selection as the plane went up, and how far the meshes reach:
+        /// the preview moves both.
+        edit::SelectionFrame frame;
+        f32 radius = 0.0f;
+        Vector3f low{0, 0, 0}, high{0, 0, 0};
+        /// No plan before this: a drag over a mesh slow to plan skips frames.
+        std::chrono::steady_clock::time_point next;
+    };
+    PlacedPreview placing_;
     i32 shotPlanar_ = -1;  ///< Make Planar's plane, or -1.
     i32 shotShell_ = -1;   ///< The shell's `PrimitiveKind`, or -1.
     i32 shotArmCreate_ = -1; ///< Create armed and left on its first step.

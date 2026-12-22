@@ -44,6 +44,8 @@ struct ElementCast {
     std::vector<u32> faceEdgeFirst;
     std::vector<u32> faceEdges;
     std::vector<u8> visiblePoints; ///< Empty for an unfiltered cast.
+    /// Per face slot, one a ray stops at and no pick takes (`SourceCast`).
+    std::vector<u8> lockedFaces;
 
     bool Empty() const {
         return triangleFace.empty();
@@ -54,6 +56,10 @@ struct ElementCast {
 ElementCast BuildElementCast(const wem::Mesh& view);
 ElementCast VisibleCast(const ElementCast& source, const wem::skinning::PointTable& points,
                         std::span<const u8> hiddenFaces);
+/// @p source with @p lockedFaces, and what only they touch, left out of every
+/// pick. They still hide what is behind them: Live Symmetry's copies.
+ElementCast SourceCast(const ElementCast& source, const wem::skinning::PointTable& points,
+                       std::span<const u8> lockedFaces);
 /// Its positions moved and nothing else: the tree is refit, not rebuilt.
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view);
 /// The same to @p positions, one a vertex: where a pose puts the view.

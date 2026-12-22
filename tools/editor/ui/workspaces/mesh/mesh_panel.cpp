@@ -9,6 +9,7 @@
 #include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/live_symmetry.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_stats.h"
 #include "edit/mesh_steps.h"
@@ -39,6 +40,7 @@
 #include <cstdio>
 #include <iterator>
 #include <set>
+#include <string>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -161,8 +163,44 @@ void MeshPanel::Build() {
     BuildDeletePopup(*session);
 }
 
+void MeshPanel::BuildSymmetryLine(edit::EditSession& session) {
+    if (!elements_.SymmetryOn() || elements_.SymmetryArmed())
+        return;
+    const u32 meshes = static_cast<u32>(std::as_const(session).Document().models[session.ModelIndex()].meshes.size());
+    for (u32 m = 0; m < meshes; ++m) {
+        const wem::geom::SymmetryForm* form = edit::SymmetryFormOf(session, m);
+        if (!form)
+            continue;
+        char line[256];
+        if (form->turns) {
+            std::snprintf(line, sizeof(line), T("edit.mesh.symmetry.on.radial"), static_cast<i32>(form->turns->count));
+        } else {
+            // Each side as its nearest axis, which is how the caddy names it.
+            std::string sides;
+            for (const wem::geom::SymmetryPlane& plane : form->planes) {
+                const f32 at[3] = {plane.normal.x, plane.normal.y, plane.normal.z};
+                const f32 far[3] = {std::abs(at[0]), std::abs(at[1]), std::abs(at[2])};
+                const usize axis = static_cast<usize>(std::max_element(far, far + 3) - far);
+                sides += sides.empty() ? "" : " ";
+                sides += at[axis] < 0.0f ? '-' : '+';
+                sides += static_cast<char>('X' + axis);
+            }
+            std::snprintf(line, sizeof(line), T("edit.mesh.symmetry.on"), sides.c_str());
+        }
+        ImGui::Spacing();
+        ui::WrappedText(line);
+        break;
+    }
+    if (ImGui::Button(T("edit.mesh.symmetry.place")))
+        elements_.PlaceSymmetry();
+    ImGui::SameLine();
+    if (ImGui::Button(T("edit.mesh.symmetry.off")))
+        elements_.Symmetry();
+}
+
 void MeshPanel::BuildOverviewTab(edit::EditSession& session) {
     BuildList(session);
+    BuildSymmetryLine(session);
     if (session.Level() == edit::MeshLevel::Mesh)
         BuildForm(session);
     else

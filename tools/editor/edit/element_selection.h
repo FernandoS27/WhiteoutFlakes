@@ -203,13 +203,24 @@ struct ElementTools {
     bool insetClamp = true;
     f32 insetDepth = 0.0f;
     u32 insetCorners = 0;
-    /// Symmetry (§3.15): the plane, which side is the source, where Symmetrize's
-    /// plane starts (0 the selection's centre, 1 the model's origin) and
-    /// whether editing is mirrored.
-    u32 symmetryAxis = 1;
-    bool symmetryFromPositive = true;
+    /// Symmetrize and Live Symmetry (§3.15, edit/symmetry_tool.h). The planes
+    /// (0-2 square to one axis, 3 X and Y, 4 Y and Z, 5 X and Z, 6 all three)
+    /// and per axis whether its + side is the source; or, radial, the axis
+    /// turned round, how many wedges, and whether each is mirrored too. Then
+    /// where they start (0 the selection's centre, 1 the model's origin), the
+    /// seam's weld in percent of the mesh's size, the copies' UVs
+    /// (`wem::geom::CopyUvs`), and whether their skin crosses to the other
+    /// side's bones.
+    u32 symmetryPlanes = 1;
+    bool symmetryFrom[3] = {true, true, true};
+    bool symmetryRadial = false;
+    u32 symmetryAround = 2;
+    u32 symmetryCount = 6;
+    bool symmetryWedges = true;
     u32 symmetryPivot = 1;
-    bool symmetry = false;
+    f32 symmetryWeld = 0.5f;
+    u32 symmetryUvs = 0;
+    bool symmetryBones = true;
     /// Make Planar (§3.17): which way its plane faces (0-2 square to an axis, 3
     /// the fit, 4 the faces' mean normal, 5 the view), where it stands along
     /// that (0 the centre, 1 the lowest point, 2 the highest, 3 the model's

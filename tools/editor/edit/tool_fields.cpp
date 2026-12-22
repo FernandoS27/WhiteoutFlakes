@@ -1,6 +1,7 @@
 #include "edit/tool_fields.h"
 
 #include "edit/geometry_edits.h"
+#include "edit/symmetry_tool.h"
 
 namespace whiteout::flakes::edit {
 
@@ -28,6 +29,17 @@ constexpr const char* kSliceModes[] = {"edit.mesh.tool.slice.cut", "edit.mesh.to
                                        "edit.mesh.tool.slice.remove"};
 constexpr const char* kPlanes[] = {"edit.mesh.wheel.plane_x", "edit.mesh.wheel.plane_y",
                                    "edit.mesh.wheel.plane_z"};
+/// Symmetrize's, as `ElementTools::symmetryRadial`, `symmetryPlanes` and
+/// `symmetryUvs`.
+constexpr const char* kSymmetryKinds[] = {"edit.mesh.tool.mirror", "edit.mesh.tool.symmetry.radial"};
+constexpr const char* kSymmetryPlanes[] = {"edit.mesh.wheel.plane_x",          "edit.mesh.wheel.plane_y",
+                                           "edit.mesh.wheel.plane_z",          "edit.mesh.tool.symmetry.planes.xy",
+                                           "edit.mesh.tool.symmetry.planes.yz", "edit.mesh.tool.symmetry.planes.xz",
+                                           "edit.mesh.tool.symmetry.planes.all"};
+constexpr const char* kSymmetryFrom[] = {"edit.mesh.tool.symmetry.from_x", "edit.mesh.tool.symmetry.from_y",
+                                         "edit.mesh.tool.symmetry.from_z"};
+constexpr const char* kCopyUvs[] = {"edit.mesh.tool.symmetry.uvs.same", "edit.mesh.tool.symmetry.uvs.flip_u",
+                                    "edit.mesh.tool.symmetry.uvs.flip_v", "edit.mesh.tool.symmetry.uvs.offset"};
 /// Make Planar's, as `ElementTools::planarAxis`: the three axes, the plane
 /// fitted to the selection, its faces' mean normal and the view (§3.17).
 constexpr const char* kPlanarPlanes[] = {"edit.mesh.wheel.plane_x",   "edit.mesh.wheel.plane_y",
@@ -236,11 +248,42 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         return fields;
     }
     case ToolId::Symmetrize:
-        // The axis and the pivot place the plane, as Mirror's do; the gizmo
+    case ToolId::Symmetry: {
+        // What it is made of and the pivot place it, as Mirror's do; the gizmo
         // moves it from there.
-        return {Choice(ToolParam::SymmetryAxis, "edit.mesh.tool.plane", kPlanes, true),
-                Choice(ToolParam::SymmetryPivot, "edit.mesh.tool.mirror.pivot", kMirrorPivots, true),
-                Bool(ToolParam::SymmetrySide, "edit.mesh.wheel.mirror_side", nullptr, true)};
+        std::vector<ToolField> fields = {
+            Choice(ToolParam::SymmetryRadial, "edit.mesh.tool.type", kSymmetryKinds, true)};
+        const ToolField pivot = Choice(ToolParam::SymmetryPivot, "edit.mesh.tool.mirror.pivot", kMirrorPivots, true);
+        if (tools.symmetryRadial) {
+            fields.push_back(Choice(ToolParam::SymmetryAround, "edit.mesh.tool.symmetry.around", kProjectAxes, true));
+            fields.push_back(pivot);
+            fields.push_back(Int(ToolParam::SymmetryCount, "edit.mesh.tool.symmetry.count", 2.0f, 64.0f, true,
+                                 "edit.mesh.tool.symmetry.count.tip"));
+            // Live Symmetry's always are (`SymmetryAt`).
+            if (tool == ToolId::Symmetrize)
+                fields.push_back(Bool(ToolParam::SymmetryWedges, "edit.mesh.tool.symmetry.wedges",
+                                      "edit.mesh.tool.symmetry.wedges.tip", true));
+        } else {
+            fields.push_back(Choice(ToolParam::SymmetryPlanes, "edit.mesh.tool.plane", kSymmetryPlanes, true));
+            fields.push_back(pivot);
+            const std::vector<u32> axes = SymmetryAxes(tools);
+            for (const u32 axis : axes)
+                fields.push_back(Bool(static_cast<ToolParam>(static_cast<u32>(ToolParam::SymmetryFromX) + axis),
+                                      axes.size() == 1 ? "edit.mesh.wheel.mirror_side" : kSymmetryFrom[axis], nullptr,
+                                      true));
+        }
+        ToolField weld = Shape(ToolParam::SymmetryWeld, "edit.mesh.tool.symmetry.weld", 0.0f, 5.0f, "%.2f%%");
+        weld.tip = "edit.mesh.tool.symmetry.weld.tip";
+        fields.push_back(weld);
+        ToolField uvs = Choice(ToolParam::SymmetryUvs, "edit.mesh.tool.symmetry.uvs", kCopyUvs, true);
+        uvs.tip = "edit.mesh.tool.symmetry.uvs.tip";
+        fields.push_back(uvs);
+        // A wedge turned round stays on its own bones.
+        if (!tools.symmetryRadial)
+            fields.push_back(Bool(ToolParam::SymmetryBones, "edit.mesh.tool.mirror.bones",
+                                  "edit.mesh.tool.symmetry.bones.tip", true));
+        return fields;
+    }
     case ToolId::MakePlanar: {
         // Which way the plane faces and where it stands place it; the gizmo
         // moves it from there. The strength is read at Apply.
@@ -483,6 +526,8 @@ const char* ToolNameKey(ToolId tool) {
         return "edit.mesh.tool.slice";
     case ToolId::Symmetrize:
         return "edit.mesh.tool.symmetrize";
+    case ToolId::Symmetry:
+        return "edit.mesh.tool.symmetry";
     case ToolId::MakePlanar:
         return "edit.mesh.tool.make_planar";
     case ToolId::ToPolygons:
@@ -578,6 +623,8 @@ const char* ToolTipKey(ToolId tool, MeshLevel level) {
         return "edit.mesh.tool.slice.tip";
     case ToolId::Symmetrize:
         return "edit.mesh.tool.symmetrize.tip";
+    case ToolId::Symmetry:
+        return "edit.mesh.tool.symmetry.tip";
     case ToolId::MakePlanar:
         return "edit.mesh.tool.make_planar.tip";
     case ToolId::ToPolygons:
@@ -669,6 +716,12 @@ ToolId ToolOf(LiveTool tool) {
         return ToolId::ControlGizmo;
     case LiveTool::Poke:
         return ToolId::Poke;
+    case LiveTool::Symmetry:
+        return ToolId::Symmetry;
+    case LiveTool::Symmetrize:
+        return ToolId::Symmetrize;
+    case LiveTool::Mirror:
+        return ToolId::Mirror;
     // A move has a gizmo rather than a caddy.
     case LiveTool::Move:
         break;

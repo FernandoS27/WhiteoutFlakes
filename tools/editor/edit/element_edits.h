@@ -185,6 +185,17 @@ struct MoveDrag {
         std::vector<Vector3f> turnedNormals;
         std::vector<Vector4f> turnedTangents;
         std::vector<u32> rim;
+        /// A clone's under Live Symmetry: `vertices` holds the source's movers
+        /// alone, each with a bit per side whose seam it began on, and `twins`
+        /// the copies' movers, each written as the image of one of them.
+        struct Twin {
+            u32 vertex = 0;
+            u32 of = 0;     ///< An index of `vertices`.
+            u32 copy = 0;   ///< Of `form`.
+        };
+        std::optional<wem::geom::SymmetryForm> form;
+        std::vector<u32> seams;
+        std::vector<Twin> twins;
     };
     std::vector<Part> parts;
     /// Snap's primary point (§5.3): a vertex of it, and where it was.
@@ -458,14 +469,23 @@ struct MeshIssues {
 };
 MeshIssues InspectMesh(const wem::Mesh& mesh);
 
-/// Symmetrize (§3.15) over the selected meshes, or every offered one at the
-/// Mesh level: one press, with the bone map the document's own nodes give.
-///
-/// @p origin and @p normal are the plane the widget was left on (UX §5.2); a
-/// zero @p normal means @p axis's plane through the model's origin, which is
-/// where the widget starts and what the Mesh level's press uses.
-ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive,
-                          const Vector3f& origin = {}, const Vector3f& normal = {});
+/// Symmetrize (§3.15) by @p setting as one press: over the selected meshes at the
+/// Mesh level, and below it the ones the level has a selection in.
+ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, const SymmetrySetting& setting);
+
+/// The meshes Symmetrize is about: the selected ones, or with nothing selected
+/// at an element level every offered one. @p live is Live Symmetry's switch,
+/// which at an element level is about them all, whatever is selected.
+std::vector<u32> SymmetryMeshes(const ElementScope& scope, MeshLevel level, bool live);
+/// Symmetrize over those by @p setting, held open (EDIT_MODE_SYMMETRY_DESIGN.md
+/// §5.3): the meshes shown are the ones that will stand, and each call plans
+/// them again from where they began. With @p live its Apply turns Live Symmetry
+/// on for them. A mesh with nothing on the source's side is left as it was;
+/// with every one so, nothing is shown.
+ToolRefusal BeginSymmetry(const ElementScope& scope, MeshLevel level, const SymmetrySetting& setting, bool live);
+/// Live Symmetry turned off for those of them that have it on: both halves
+/// stay, and are edited each on its own from then on.
+ToolRefusal EndSymmetry(const ElementScope& scope, MeshLevel level);
 
 /// Mirror (the Mesh level's): the selected meshes reflected in the plane
 /// (@p origin, @p normal), in place -- or, with @p copy, a reflected copy of
@@ -474,6 +494,10 @@ ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, 
 /// Skin's own map for @p axis (Left and Right, by name). One entry.
 ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
                       bool bones);
+/// What `RunMirror` would make, shown: a picture, each call planned again from
+/// where the meshes began. A copy is shown in the mesh it is of.
+ToolRefusal BeginMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
+                        bool bones);
 
 /// Make Planar's rule for its plane (§3.17), as `ElementTools` holds it.
 struct PlanarRule {

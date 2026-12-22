@@ -85,7 +85,8 @@ struct Body {
 };
 
 /// The one path every command takes (the header's words).
-NormalsSaid Run(const ElementScope& scope, MeshLevel level, const std::function<NormalsSaid(const Body&)>& body) {
+NormalsSaid Run(const ElementScope& scope, MeshLevel level, const std::function<NormalsSaid(const Body&)>& body,
+                bool mirrors = false) {
     EditSession& session = scope.session;
     session.Settle();
     const std::vector<u32> meshes = NormalsMeshes(scope);
@@ -95,6 +96,7 @@ NormalsSaid Run(const ElementScope& scope, MeshLevel level, const std::function<
     edit.level = level;
     edit.selectionBefore = session.ElementPicks();
     edit.renumbers = false;
+    edit.mirrors = mirrors;
     const ToolRefusal written = CaptureMeshes(scope, meshes, edit.changes);
     if (written.Refused())
         return Refuse(RefusalKey(written));
@@ -234,8 +236,8 @@ std::vector<u32> NormalsMeshes(const ElementScope& scope) {
 
 // ---- Smoothing --------------------------------------------------------------------
 
-NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard) {
-    return Run(scope, level, [&](const Body& body) {
+NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard, bool mirrors) {
+    const auto body = [&](const Body& body) {
         if (body.level != shading::Level::Mesh && !AnyPicked(body.picked))
             return Refuse("edit.normals.refused.empty");
         const shading::ShadingChange change = shading::Sharpen(body.surface, body.picked, body.level, hard);
@@ -243,7 +245,8 @@ NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard) {
             return Refuse(hard ? "edit.normals.refused.already_hard" : "edit.normals.refused.already_soft");
         shading::FinishShading(body.surface, change.corners);
         return Said(hard ? "edit.normals.notice.hardened" : "edit.normals.notice.softened", change.edges);
-    });
+    };
+    return Run(scope, level, body, mirrors);
 }
 
 NormalsSaid RunGroup(const ElementScope& scope, MeshLevel level) {

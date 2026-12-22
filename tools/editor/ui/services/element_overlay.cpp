@@ -12,6 +12,8 @@
 #include "edit/edit_space.h"
 #include "edit/edit_units.h"
 #include "edit/element_refresh.h"
+#include "edit/live_symmetry.h"
+#include "edit/symmetry_tool.h"
 #include "edit/mesh_pick.h"
 #include "edit/mesh_pose.h"
 #include "edit/mesh_view.h"
@@ -77,6 +79,7 @@ bool PlacesInSpace(edit::ToolId tool) {
     switch (tool) {
     case edit::ToolId::Primitive:
     case edit::ToolId::Symmetrize:
+    case edit::ToolId::Symmetry:
     case edit::ToolId::MakePlanar:
     case edit::ToolId::Slice:
     case edit::ToolId::ControlGizmo:
@@ -246,10 +249,19 @@ Vector3f CarryOnPolygon(std::span<const Vector3f> from, std::span<const Vector3f
     return out;
 }
 
-/// The three that are a plane and a side (UX §5.1, §5.2).
+/// The two that make a mesh symmetric.
+bool Symmetric(edit::ToolId tool) {
+    return tool == edit::ToolId::Symmetrize || tool == edit::ToolId::Symmetry;
+}
+
+/// The ones that show the meshes as they will stand while their plane is placed.
+bool ShowsResult(edit::ToolId tool) {
+    return Symmetric(tool) || tool == edit::ToolId::Mirror;
+}
+
+/// The ones that are a plane and a side (UX §5.1, §5.2).
 bool PlaneTool(edit::ToolId tool) {
-    return tool == edit::ToolId::Slice || tool == edit::ToolId::Symmetrize ||
-           tool == edit::ToolId::MakePlanar;
+    return tool == edit::ToolId::Slice || Symmetric(tool) || tool == edit::ToolId::MakePlanar;
 }
 
 /// Built from what is picked, then set by hand: armed from their first value
@@ -379,6 +391,9 @@ void ElementOverlay::Build() {
         PutDownTool();
         place_ = here;
     }
+    // The copies' cage is hidden at this workspace's levels alone.
+    if (copyFlags_ && !(AtLevel(state, session) && actor))
+        ClearCopyFlags();
     // The UV workspace drives this overlay's views and publishing itself
     // (`UvScope`, `PublishUv`): standing down here would take its flags off
     // the actor every frame.
@@ -444,6 +459,8 @@ void ElementOverlay::Build() {
             }
         }
     }
+    UpdateCopies(*session);
+    SaySymmetryLost(*session);
     FilterHidden(*session);
     // A selection key that applied a preview runs once the views are of what
     // the preview left (SEL-2).
@@ -460,7 +477,21 @@ void ElementOverlay::Build() {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
-    if (shotLoop_)
+    // Before the loop, which is then taken on the source's side.
+    if (shotSymmetry_ >= 0) {
+        if (!Targets(*session).empty()) {
+            edit::ElementTools& tools = session->ElementToolState();
+            tools.symmetryRadial = shotSymmetry_ > 6;
+            if (!tools.symmetryRadial)
+                tools.symmetryPlanes = static_cast<u32>(shotSymmetry_);
+            shotSymmetry_ = -1;
+            PlaceSymmetry();
+            if (shotSymmetryOn_) {
+                ApplyArmed();
+                StopSteps();
+            }
+        }
+    } else if (shotLoop_)
         MakeShotLoop(*session);
     if (!shotLoop_ && shotMove_.stage != 0)
         RunShotMove(*session);
@@ -483,7 +514,7 @@ void ElementOverlay::Build() {
         Slice();
     }
     if (!shotLoop_ && shotMirror_ >= 0) {
-        session->ElementToolState().symmetryAxis = static_cast<u32>(shotMirror_);
+        session->ElementToolState().symmetryPlanes = static_cast<u32>(shotMirror_);
         shotMirror_ = -1;
         Run(edit::ElementCommand::All);
         Symmetrize();
@@ -689,8 +720,9 @@ void ElementOverlay::Build() {
     // Alt+left falls through to the camera, which pans with it (§7.1).
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const edit::LiveGesture* live = session->Live();
+    const edit::LiveGesture* live = OpenTool(*session);
     bool taken = false;
+    DrawSymmetryPlanes(dl, *session);
     // Claimed per frame and only by `RunPreview`, so it falls away the moment
     // the preview does: a claim that outlived its tool would be a camera that
     // never zoomed again.
@@ -794,6 +826,7 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     offeredBefore_ = offered_;
     UpdateViews(session, offered_);
     UpdateDrawn(session);
+    SaySymmetryLost(session);
     if (latticeOpen_ && !LatticeAlive(session))
         CloseLattice();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -836,6 +869,7 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || wheelBlocked;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     bool taken = false;
+    DrawSymmetryPlanes(dl, session);
     if (boolean_.IsOpen()) {
         // Boolean picks its operands and moves them itself, and never the
         // selection: the Mesh overlay lets the button alone while it is up.
@@ -855,7 +889,7 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
         // has to be drawn and still has its caddy. Mirror's and Symmetrize's
         // planes have a gizmo, which a mesh picked from under it must not steal.
         taken = RunArmed(dl, session, blocked);
-        gizmoHot_ = taken && (armed_ == edit::ToolId::Mirror || armed_ == edit::ToolId::Symmetrize);
+        gizmoHot_ = taken && ShowsResult(armed_);
     } else {
         // Nothing in hand: the transform gizmo, standing on the selected
         // MESHES and moving every vertex of them (§7.5). It is the only other
@@ -1141,7 +1175,9 @@ std::vector<edit::PickTarget> ElementOverlay::Targets(edit::EditSession& session
         if (view && offered_[m])
             targets.push_back(
                 {m, &view->points,
-                 m < masks_.size() && !masks_[m].faces.empty() ? &masks_[m].cast : &view->cast});
+                 m < copies_.size() && !copies_[m].faces.empty() ? &copies_[m].cast
+                 : m < masks_.size() && !masks_[m].faces.empty() ? &masks_[m].cast
+                                                                 : &view->cast});
     }
     return targets;
 }
@@ -1274,8 +1310,28 @@ void ElementOverlay::Interact(edit::EditSession& session, bool blocked) {
 // Selection commands (All, Grow, double-click, etc.) walk the full topology.
 // Remove invisible results before a subsequent transform can take them along.
 void ElementOverlay::FilterHidden(edit::EditSession& session) {
-    if (masks_.empty() || session.HasLive() || filteredSerial_ == session.SelectionSerial())
+    const bool copies = edit::AnySymmetry(session);
+    if ((masks_.empty() && !copies) || session.HasLive() || filteredSerial_ == session.SelectionSerial())
         return;
+    // Live Symmetry's copies follow the source, and are never selected.
+    if (copies) {
+        const std::vector<wem::Mesh>& meshes =
+            std::as_const(session).Document().models[session.ModelIndex()].meshes;
+        for (u32 m = 0; m < meshes.size(); ++m) {
+            const edit::ElementSelection* picks = session.ElementPicks().Find(m);
+            const wem::geom::SymmetryLayout* layout = picks ? edit::SymmetryLayoutOf(session, m) : nullptr;
+            if (!layout)
+                continue;
+            edit::ElementSelection kept = *picks;
+            edit::KeepSource(kept, meshes[m], *layout);
+            for (const auto level : {edit::MeshLevel::Vertex, edit::MeshLevel::Edge, edit::MeshLevel::Border,
+                                     edit::MeshLevel::Polygon})
+                if (kept.At(level).Items().size() != picks->At(level).Items().size()) {
+                    session.ElementPicksToChange().Of(m) = std::move(kept);
+                    break;
+                }
+        }
+    }
     for (u32 m = 0; m < masks_.size(); ++m) {
         const auto& mask = masks_[m];
         const auto* picks = session.ElementPicks().Find(m);
@@ -1310,7 +1366,119 @@ bool ElementOverlay::ShowComponents() {
     maskedGeosets_.clear();
     masks_.clear();
     castKey_ = 0;
+    ++maskSerial_;
+    copiesSent_ = {~0u, ~0u}; // the hidden triangles' flags are the copies' too
     return true;
+}
+
+void ElementOverlay::UpdateCopies(edit::EditSession& session) {
+    if (copies_.empty() && !placing_.shown && !edit::AnySymmetry(session))
+        return;
+    const edit::ElementViews& views = Views(session);
+    const wem::Model& model = std::as_const(session).Document().models[session.ModelIndex()];
+    copies_.resize(views.views.size());
+    bool any = false;
+    for (u32 m = 0; m < copies_.size(); ++m) {
+        CopyMask& mask = copies_[m];
+        const edit::PreparedMesh* view = m < offered_.size() && offered_[m] ? views.Of(m) : nullptr;
+        if (!view || !(placing_.shown || edit::SymmetryOf(session, m))) {
+            if (!mask.faces.empty()) {
+                mask = {};
+                ++copiesSerial_;
+            }
+            continue;
+        }
+        any = true;
+        const edit::ElementCast& seen = m < masks_.size() && !masks_[m].faces.empty() ? masks_[m].cast : view->cast;
+        // By the layout, which names the document's elements: a view still
+        // behind it keeps what it had until its own lands.
+        const bool same = !mask.faces.empty() && mask.key.topology == view->key.topology &&
+                          mask.key.meshNumbering == view->key.meshNumbering && mask.masked == maskSerial_ &&
+                          mask.cast.positions.size() == seen.positions.size();
+        if (!same) {
+            if (view->key.topology != session.TopologyNumbering(m))
+                continue;
+            const wem::Mesh& mesh = view->View(model, m);
+            std::vector<u8> faces;
+            // While the plane is placed, the cage says which side is kept.
+            if (!placing_.shown)
+                faces = edit::CopyFaces(session, m, mesh);
+            else if (const auto layout = wem::geom::FindSymmetry(mesh, placing_.planned.form)) {
+                faces.assign(mesh.faceCount(), 1);
+                std::fill_n(faces.begin(), std::min<usize>(layout->faces, faces.size()), u8{0});
+            }
+            mask.cast = edit::SourceCast(seen, view->points, faces);
+            mask.masked = maskSerial_;
+            if (faces != mask.faces) {
+                mask.faces = std::move(faces);
+                ++copiesSerial_;
+            }
+        } else if (view->key.positions != mask.key.positions || view->posedAt != mask.pose || session.HasLive()) {
+            edit::RefitElementCast(mask.cast, view->cast.positions);
+        } else {
+            continue;
+        }
+        mask.key = view->key;
+        mask.pose = view->posedAt;
+        castKey_ = 0;
+    }
+    if (!any)
+        copies_.clear();
+}
+
+void ElementOverlay::PublishCopies(u32 actor) {
+    const std::pair<u32, u32> now{copiesSerial_, mapsSerial_};
+    if (copiesSent_ == now || (copies_.empty() && !copyFlags_))
+        return;
+    renderer::RenderService& service = ctx_.app.Service();
+    // One flag hides these and what H hid.
+    if (copyFlags_) {
+        service.ClearMeshElementFlags(actor, core::kMeshElementHidden);
+        SendHidden();
+    }
+    copyFlags_ = false;
+    bool landed = true;
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const edit::ElementViews* views = session ? session->ElementCache().Get<edit::ElementViews>() : nullptr;
+    for (u32 m = 0; views && m < copies_.size() && m < views->drawn.size(); ++m) {
+        const CopyMask& mask = copies_[m];
+        const edit::PreparedMesh* view = views->Of(m);
+        if (mask.faces.empty() || !view)
+            continue;
+        std::vector<u32> faces;
+        for (u32 f = 0; f < mask.faces.size(); ++f)
+            if (mask.faces[f])
+                faces.push_back(f);
+        // A point the source shares keeps its dot: a hidden one would take
+        // every edge at it, the source's own too.
+        std::vector<u32> vertices;
+        for (u32 v = 0; v < mask.cast.positions.size(); ++v) {
+            const u32 point = view->points.pointOfVertex(v);
+            if (point < mask.cast.visiblePoints.size() && !mask.cast.visiblePoints[point])
+                vertices.push_back(v);
+        }
+        for (const edit::DrawnMap& map : views->drawn[m])
+            for (const auto& [level, ids] : {std::pair{edit::MeshLevel::Polygon, &faces},
+                                             std::pair{edit::MeshLevel::Vertex, &vertices}}) {
+                const std::vector<u32> drawn = DrawnIds(map, level, *ids);
+                if (drawn.empty())
+                    continue;
+                copyFlags_ = true;
+                landed = service.SetMeshElementFlags(actor, static_cast<i32>(map.geoset), KindOf(level), drawn,
+                                                     core::kMeshElementHidden, core::kMeshElementHidden) &&
+                         landed;
+            }
+    }
+    copiesSent_ = landed ? now : std::pair<u32, u32>{~0u, ~0u};
+}
+
+void ElementOverlay::ClearCopyFlags() {
+    if (copyFlags_ && publishedActor_ != 0) {
+        ctx_.app.Service().ClearMeshElementFlags(publishedActor_, core::kMeshElementHidden);
+        ShowComponents();
+    }
+    copyFlags_ = false;
+    copiesSent_ = {~0u, ~0u};
 }
 
 bool ElementOverlay::HideComponents(bool isolate) {
@@ -1344,33 +1512,49 @@ bool ElementOverlay::HideComponents(bool isolate) {
             if (selected.polygons.Contains(f) != isolate)
                 mask.faces[f] = 1;
         mask.cast = edit::VisibleCast(view->cast, view->points, mask.faces);
-        for (const auto& map : views.drawn[m]) {
-            std::vector<u32> hidden;
-            for (u32 t = 0; t < map.faceOf.size(); ++t)
-                if (map.faceOf[t] < mask.faces.size() && mask.faces[map.faceOf[t]])
-                    hidden.push_back(t);
-            if (hidden.empty())
-                continue;
-            const i32 g = static_cast<i32>(map.geoset);
-            if (!ctx_.app.Service().SetHiddenTriangles(maskActor_, g, hidden)) {
-                ShowComponents();
-                refusal_ = "edit.mesh.refused.mesh_changed";
-                return true;
-            }
-            if (std::find(maskedGeosets_.begin(), maskedGeosets_.end(), g) == maskedGeosets_.end())
-                maskedGeosets_.push_back(g);
-        }
+    }
+    if (!SendHidden()) {
+        refusal_ = "edit.mesh.refused.mesh_changed";
+        return true;
     }
     if (!isolate)
         s->ElementPicksToChange().ClearAt(s->Level());
+    ++maskSerial_;
+    copiesSent_ = {~0u, ~0u};
+    UpdateCopies(*s);
     filteredSerial_ = ~0u;
     FilterHidden(*s);
     castKey_ = 0;
     return true;
 }
 
+bool ElementOverlay::SendHidden() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    const edit::ElementViews* views = session ? session->ElementCache().Get<edit::ElementViews>() : nullptr;
+    for (u32 m = 0; views && m < masks_.size() && m < views->drawn.size(); ++m) {
+        const std::vector<u8>& faces = masks_[m].faces;
+        for (const edit::DrawnMap& map : views->drawn[m]) {
+            std::vector<u32> hidden;
+            for (u32 t = 0; t < map.faceOf.size(); ++t)
+                if (map.faceOf[t] < faces.size() && faces[map.faceOf[t]])
+                    hidden.push_back(t);
+            if (hidden.empty())
+                continue;
+            const i32 g = static_cast<i32>(map.geoset);
+            if (!ctx_.app.Service().SetHiddenTriangles(maskActor_, g, hidden)) {
+                ShowComponents();
+                return false;
+            }
+            if (std::find(maskedGeosets_.begin(), maskedGeosets_.end(), g) == maskedGeosets_.end())
+                maskedGeosets_.push_back(g);
+        }
+    }
+    return true;
+}
+
 void ElementOverlay::Unpublish() {
     ShowComponents();
+    ClearCopyFlags();
     if (publishedActor_ == 0)
         return;
     renderer::RenderService& service = ctx_.app.Service();
@@ -1396,9 +1580,14 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         flags_ = {};
         facesFor_ = ~0u;
     }
+    if (publishedActor_ != handle) {
+        copyFlags_ = false; // the new actor holds none
+        copiesSent_ = {~0u, ~0u};
+    }
     publishedActor_ = handle;
     if (!handle)
         return;
+    PublishCopies(handle);
     const edit::MeshLevel level = session.Level();
     const edit::ElementViews& views = Views(session);
 
@@ -1840,6 +2029,10 @@ void ElementOverlay::MakeShotLoop(edit::EditSession& session) {
 
 edit::ElementScope ElementOverlay::Scope(edit::EditSession& session) {
     return {session, Views(session), offered_, PoseOrRest()};
+}
+
+edit::ElementScope ElementOverlay::PlacedScope(edit::EditSession& session, edit::ToolId tool) {
+    return session.Level() == edit::MeshLevel::Mesh || Symmetric(tool) ? MeshLevelScope(session) : Scope(session);
 }
 
 bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
@@ -3202,7 +3395,8 @@ u32 PlacementKey(edit::ToolId tool, const edit::ElementTools& tools) {
     case edit::ToolId::Slice:
         return tools.sliceAxis;
     case edit::ToolId::Symmetrize:
-        return tools.symmetryAxis + 4u * tools.symmetryPivot;
+    case edit::ToolId::Symmetry:
+        return (tools.symmetryRadial ? 8u + tools.symmetryAround : tools.symmetryPlanes) + 16u * tools.symmetryPivot;
     case edit::ToolId::Mirror:
         return tools.mirrorAxis + 4u * tools.mirrorPivot;
     case edit::ToolId::MakePlanar:
@@ -3226,6 +3420,100 @@ tools::GizmoFrame RenderFrame(const edit::SelectionFrame& plane, const Matrix44f
         g.axis[a] = length > 1e-9f ? mapped * (1.0f / length) : g.axis[a];
     }
     return g;
+}
+
+/// How far the box from @p low to @p high reaches along each of @p place's
+/// axes, a little over.
+struct PlacedSpan {
+    f32 low[3], high[3];
+};
+PlacedSpan SpanOf(const edit::SelectionFrame& place, const Vector3f& low, const Vector3f& high) {
+    PlacedSpan span;
+    f32 most = 0.0f;
+    for (u32 a = 0; a < 3; ++a) {
+        const Vector3f& n = place.axis[a];
+        const f32 middle = ((low + high) * 0.5f - place.origin).dot(n);
+        const Vector3f half = (high - low) * 0.5f;
+        const f32 reach = std::abs(half.x * n.x) + std::abs(half.y * n.y) + std::abs(half.z * n.z);
+        span.low[a] = middle - reach;
+        span.high[a] = middle + reach;
+        most = std::max(most, reach);
+    }
+    for (u32 a = 0; a < 3; ++a) {
+        span.low[a] -= 0.08f * most;
+        span.high[a] += 0.08f * most;
+    }
+    return span;
+}
+
+/// Symmetrize's planes, each with the side it keeps; or its wedges round the
+/// line, the source's own between two half planes and the other seams as spokes.
+/// @p span is in render units.
+void DrawSymmetryForm(ImDrawList* dl, const tools::CameraProjection& camera, const tools::GizmoFrame& g,
+                      PlacedSpan span, const edit::ElementTools& tools, bool live) {
+    const f32 dpi = ImGuiDpiScale();
+    const auto line = [&](const Vector3f& a, const Vector3f& b, ImU32 colour, f32 width) {
+        ImVec2 from, to;
+        if (tools::WorldToScreen(camera, a, &from) && tools::WorldToScreen(camera, b, &to))
+            dl->AddLine(from, to, colour, width * dpi);
+    };
+    // Faint: what is read through it is the result.
+    const auto sheet = [&](const Vector3f& a, const Vector3f& b, const Vector3f& c, const Vector3f& d) {
+        ImVec2 quad[4];
+        const Vector3f* corners[4] = {&a, &b, &c, &d};
+        for (i32 i = 0; i < 4; ++i)
+            if (!tools::WorldToScreen(camera, *corners[i], &quad[i]))
+                return;
+        dl->AddQuadFilled(quad[0], quad[1], quad[2], quad[3], IM_COL32(104, 150, 236, 22));
+        dl->AddQuad(quad[0], quad[1], quad[2], quad[3], IM_COL32(148, 186, 245, 200), 1.5f * dpi);
+    };
+    if (!tools.symmetryRadial) {
+        const std::vector<u32> axes = edit::SymmetryAxes(tools);
+        // The copies reach as far from each plane as the source does.
+        for (const u32 axis : axes) {
+            const u32 slot = edit::SymmetrySlot(tools, axis);
+            const f32 kept = tools.symmetryFrom[axis] ? span.high[slot] : -span.low[slot];
+            if (kept > 0.0f) {
+                span.low[slot] = -kept;
+                span.high[slot] = kept;
+            }
+        }
+        for (const u32 axis : axes) {
+            const u32 slot = edit::SymmetrySlot(tools, axis);
+            const u32 u = (slot + 1) % 3;
+            const u32 v = (slot + 2) % 3;
+            const auto at = [&](f32 a, f32 b) { return g.origin + g.axis[u] * a + g.axis[v] * b; };
+            sheet(at(span.low[u], span.low[v]), at(span.high[u], span.low[v]), at(span.high[u], span.high[v]),
+                  at(span.low[u], span.high[v]));
+            // The side it keeps.
+            const Vector3f tip = g.origin + g.axis[slot] * (0.6f * (tools.symmetryFrom[axis] ? span.high[slot]
+                                                                                             : span.low[slot]));
+            line(g.origin, tip, IM_COL32(148, 186, 245, 220), 2.0f);
+            if (ImVec2 px; tools::WorldToScreen(camera, tip, &px))
+                dl->AddCircleFilled(px, 3.5f * dpi, IM_COL32(148, 186, 245, 235));
+        }
+        return;
+    }
+    const Vector3f foot = g.origin + g.axis[2] * span.low[2];
+    const Vector3f head = g.origin + g.axis[2] * span.high[2];
+    const f32 radius = std::max({-span.low[0], span.high[0], -span.low[1], span.high[1]});
+    const u32 parts = tools.symmetryCount * (live || tools.symmetryWedges ? 2u : 1u);
+    const f32 part = 6.2831853f / static_cast<f32>(std::max(parts, 2u));
+    const auto out = [&](f32 turn) {
+        return g.origin + (g.axis[0] * std::cos(turn) + g.axis[1] * std::sin(turn)) * radius;
+    };
+    for (u32 i = 0; i < parts; ++i)
+        line(g.origin, out(part * static_cast<f32>(i)), IM_COL32(148, 186, 245, 110), 1.0f);
+    for (const f32 turn : {0.0f, part}) {
+        const Vector3f away = out(turn) - g.origin;
+        sheet(foot, foot + away, head + away, head);
+    }
+    // The source, marked at the rim.
+    const i32 steps = std::max(1, static_cast<i32>(std::ceil(part / 0.1f)));
+    for (i32 i = 0; i < steps; ++i)
+        line(out(part * static_cast<f32>(i) / static_cast<f32>(steps)),
+             out(part * static_cast<f32>(i + 1) / static_cast<f32>(steps)), IM_COL32(148, 186, 245, 235), 3.0f);
+    line(foot, head, IM_COL32(148, 186, 245, 220), 2.0f);
 }
 
 } // namespace
@@ -3342,7 +3630,7 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
     }
     // Which tool is actually in hand. A preview outranks an armed tool, which
     // outranks a click mode, because that is the order `Build` runs them in.
-    const edit::LiveGesture* live = session.Live();
+    const edit::LiveGesture* live = OpenTool(session);
     edit::ToolId running = edit::ToolId::None;
     if (live && live->tool != edit::LiveTool::Move)
         running = edit::ToolOf(live->tool, live->level);
@@ -3420,6 +3708,11 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     // mirrors; Make Planar too, once it has what it flattens.
     if (armed_ == edit::ToolId::MakePlanar && !stepping_) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.planar"),
+                            ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
+        return;
+    }
+    if (armed_ == edit::ToolId::Symmetry) {
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr("edit.mesh.step.symmetry"),
                             ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
     }
@@ -3523,6 +3816,7 @@ std::span<const MeshToolKey> MeshToolKeys() {
         {Hotkey::Soft, kEdge, T::Soft},
         {Hotkey::Slice, static_cast<u8>(kMesh | kPolygon), T::Slice},
         {Hotkey::Symmetrize, static_cast<u8>(kMesh | kPolygon), T::Symmetrize},
+        {Hotkey::Symmetry, static_cast<u8>(kMesh | kVertex | kEdge | kBorder | kPolygon), T::Symmetry},
         {Hotkey::MakePlanar, static_cast<u8>(kVertex | kEdge | kPolygon), T::MakePlanar},
         {Hotkey::Primitive, static_cast<u8>(kMesh | kPolygon), T::Primitive},
         {Hotkey::ToPolygons, static_cast<u8>(kMesh | kPolygon), T::ToPolygons},
@@ -3593,6 +3887,9 @@ void ElementOverlay::StartToolById(edit::ToolId tool) {
         break;
     case edit::ToolId::Symmetrize:
         Symmetrize();
+        break;
+    case edit::ToolId::Symmetry:
+        Symmetry();
         break;
     case edit::ToolId::MakePlanar:
         MakePlanar();
@@ -4292,7 +4589,7 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     armed_ = tool;
     const edit::ElementTools& tools = session->ElementToolState();
     const edit::MeshLevel level = session->Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
+    const edit::ElementScope scope = PlacedScope(*session, tool);
     const edit::SelectionFrame frame = edit::FrameOfSelection(scope, level, false);
     armedPlane_ = frame;
     armedPlane_.any = true;
@@ -4306,22 +4603,16 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
         if (!frame.any)
             armedPlane_.origin = Vector3f{0, 0, 0};
         break;
-    case edit::ToolId::Symmetrize: {
+    case edit::ToolId::Symmetrize:
+    case edit::ToolId::Symmetry: {
         // Square to the axis the caddy names, through the model's origin --
         // where a mirrored model's own plane is -- or the selection's centre;
-        // the gizmo moves and turns it from there, and `SymmetrizeParams`
-        // carries wherever it ends up. `PlaneAbout` is handed an empty frame,
-        // whose `any` is false, so `any` is set after it.
-        armedPlane_ = PlaneAbout(edit::SelectionFrame{}, tools.symmetryAxis);
-        armedPlane_.origin = tools.symmetryPivot == 1 || !frame.any ? Vector3f{0, 0, 0} : frame.origin;
-        armedPlane_.any = true;
+        // the gizmo moves and turns it from there.
+        placing_ = {};
+        placing_.frame = frame;
         // Sized to what it mirrors, which is whole meshes at either level: the
         // selected polygons only say which. With none, every mesh on offer.
-        std::vector<u32> meshes = edit::TopologyMeshes(scope, level);
-        if (meshes.empty())
-            for (u32 m = 0; m < scope.offered.size(); ++m)
-                if (scope.offered[m])
-                    meshes.push_back(m);
+        const std::vector<u32> meshes = edit::SymmetryMeshes(scope, level, tool == edit::ToolId::Symmetry);
         Vector3f low{FLT_MAX, FLT_MAX, FLT_MAX};
         Vector3f high{-FLT_MAX, -FLT_MAX, -FLT_MAX};
         for (const u32 m : meshes)
@@ -4330,7 +4621,27 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
                     low = Vector3f{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
                     high = Vector3f{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
                 }
-        armedPlane_.radius = high.x >= low.x ? (high - low).length() * 0.6f : 0.0f;
+        if (high.x >= low.x) {
+            placing_.radius = (high - low).length() * 0.6f;
+            placing_.low = low;
+            placing_.high = high;
+        }
+        edit::ElementTools& state = session->ElementToolState();
+        std::shared_ptr<const edit::SymmetrySetting> on;
+        u32 of = 0;
+        for (const u32 m : meshes)
+            if (tool == edit::ToolId::Symmetry && !on && (on = edit::SymmetryOf(*session, m)))
+                of = m;
+        if (on) {
+            // Already on: up where it stands, to be moved from there.
+            armedPlane_ = edit::ReadSymmetry(state, *on, *edit::SymmetryFormOf(*session, of));
+            armedPlane_.radius = placing_.radius;
+        } else {
+            armedPlane_ = SymmetryStart(state);
+            // The side being worked on is the side to keep.
+            if (tool == edit::ToolId::Symmetry && level != edit::MeshLevel::Mesh && frame.any)
+                edit::KeepWhere(state, armedPlane_, frame.origin, placing_.radius * 0.01f);
+        }
         break;
     }
     case edit::ToolId::MakePlanar:
@@ -4350,10 +4661,10 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     case edit::ToolId::Mirror:
         // Square to the axis the caddy names, through the selected meshes'
         // centre or the model's origin; the gizmo moves and turns it from there.
-        armedPlane_ = PlaneAbout(edit::SelectionFrame{}, tools.mirrorAxis);
-        armedPlane_.origin = tools.mirrorPivot == 1 || !frame.any ? Vector3f{0, 0, 0} : frame.origin;
-        armedPlane_.radius = frame.radius > 0.0f ? frame.radius * 1.5f : 0.0f;
-        armedPlane_.any = true;
+        placing_ = {};
+        placing_.frame = frame;
+        placing_.radius = frame.radius * 1.5f;
+        armedPlane_ = MirrorStart(tools);
         break;
     case edit::ToolId::Primitive:
         // Where the shape starts out, which is where the gizmo stands (§3.16),
@@ -4388,14 +4699,167 @@ void ElementOverlay::ArmTool(edit::ToolId tool) {
     // path open up there: a shape is measured out by hand wherever it is made.
     // Mirror and Symmetrize are the others: their plane is placed by its
     // gizmo, and over whole meshes is where both are mostly used.
-    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive && tool != edit::ToolId::Mirror &&
-        tool != edit::ToolId::Symmetrize)
+    if (level == edit::MeshLevel::Mesh && tool != edit::ToolId::Primitive && !ShowsResult(tool))
         ApplyArmed();
+    if (ShowsResult(tool))
+        PreviewPlaced(*session, true);
+}
+
+edit::SelectionFrame ElementOverlay::MirrorStart(const edit::ElementTools& tools) const {
+    edit::SelectionFrame plane = PlaneAbout(edit::SelectionFrame{}, tools.mirrorAxis);
+    plane.origin = tools.mirrorPivot == 1 || !placing_.frame.any ? Vector3f{0, 0, 0} : placing_.frame.origin;
+    plane.radius = placing_.radius;
+    plane.any = true;
+    return plane;
+}
+
+edit::SelectionFrame ElementOverlay::SymmetryStart(const edit::ElementTools& tools) const {
+    edit::SelectionFrame plane = edit::SymmetryStart(
+        tools, tools.symmetryPivot == 1 || !placing_.frame.any ? Vector3f{0, 0, 0} : placing_.frame.origin);
+    plane.radius = placing_.radius;
+    return plane;
+}
+
+const edit::LiveGesture* ElementOverlay::OpenTool(const edit::EditSession& session) const {
+    const edit::LiveGesture* open = session.Live();
+    return open && ShowsResult(edit::ToolOf(open->tool)) ? nullptr : open;
+}
+
+void ElementOverlay::PreviewPlaced(edit::EditSession& session, bool now) {
+    const bool open = session.HasLive() && !OpenTool(session);
+    if (placing_.shown && !open) {
+        // Applied or taken back from elsewhere, as a level change applies it.
+        placing_ = {};
+        StopSteps();
+        Disarm();
+        return;
+    }
+    const edit::ElementTools& tools = session.ElementToolState();
+    const bool mirror = armed_ == edit::ToolId::Mirror;
+    edit::SymmetrySetting setting;
+    if (mirror) {
+        setting = edit::SymmetryAbout(tools.mirrorAxis, true, armedPlane_.origin, armedPlane_.axis[2]);
+        setting.bones = tools.mirrorBones;
+    } else {
+        setting = edit::SymmetryAt(tools, armedPlane_, armed_ == edit::ToolId::Symmetry);
+    }
+    const bool copy = mirror && tools.mirrorCopy;
+    if (placing_.asked && edit::SameSymmetry(setting, placing_.planned) && copy == placing_.copy)
+        return;
+    const auto began = std::chrono::steady_clock::now();
+    if (!now && began < placing_.next)
+        return;
+    const edit::MeshLevel level = session.Level();
+    // Once open it plans from what it captured, and asks for no view.
+    const edit::ElementScope scope = open ? Scope(session) : PlacedScope(session, armed_);
+    refusal_ = nullptr;
+    Show(mirror ? edit::BeginMirror(scope, armedPlane_.origin, armedPlane_.axis[2], tools.mirrorAxis, copy,
+                                    tools.mirrorBones)
+                : edit::BeginSymmetry(scope, level, setting, armed_ == edit::ToolId::Symmetry));
+    placing_.asked = true;
+    placing_.copy = copy;
+    placing_.shown = session.HasLive() && !OpenTool(session);
+    placing_.planned = std::move(setting);
+    // Redrawing it costs about as much again as planning it.
+    const auto ended = std::chrono::steady_clock::now();
+    placing_.next = ended + 2 * (ended - began);
+}
+
+void ElementOverlay::SaySymmetryLost(edit::EditSession& session) {
+    if (bool& lost = session.State<edit::LiveSymmetry>().lost; std::exchange(lost, false))
+        refusal_ = "edit.mesh.symmetry.lost";
+}
+
+void ElementOverlay::DrawSymmetryPlanes(ImDrawList* dl, edit::EditSession& session) {
+    const model::Actor* actor = ctx_.app.Playback().FocusActor();
+    // The plane being placed is drawn by its own tool, and a posed view has
+    // no place for one.
+    if (!actor || Symmetric(armed_) || !pose_.Rest() || !edit::AnySymmetry(session))
+        return;
+    const Matrix44f toRender =
+        edit::DocumentToRender(actor->worldTransform, actor->worldScale, session.Document().space);
+    // One rectangle per plane, over all the meshes mirrored in it.
+    struct Shown {
+        wem::geom::SymmetryPlane plane;
+        Vector3f u, v;
+        f32 low[2] = {FLT_MAX, FLT_MAX}, high[2] = {-FLT_MAX, -FLT_MAX};
+    };
+    std::vector<Shown> planes;
+    const auto outline = [&](const Vector3f (&corners)[4]) {
+        ImVec2 quad[4];
+        for (i32 i = 0; i < 4; ++i)
+            if (!tools::WorldToScreen(camera_, ::whiteout::transform_point(corners[i], toRender), &quad[i]))
+                return;
+        dl->AddQuad(quad[0], quad[1], quad[2], quad[3], IM_COL32(148, 186, 245, 110), 1.0f * ImGuiDpiScale());
+    };
+    const edit::ElementViews& views = Views(session);
+    for (u32 m = 0; m < views.views.size() && m < offered_.size(); ++m) {
+        const edit::PreparedMesh* view = offered_[m] ? views.Of(m) : nullptr;
+        if (!view || view->cast.positions.empty())
+            continue;
+        const wem::geom::SymmetryForm* form = edit::SymmetryFormOf(session, m);
+        if (!form)
+            continue;
+        if (form->turns) {
+            // The two sides of the wedge that is edited, out from the line.
+            const Vector3f origin = form->turns->origin;
+            const Vector3f line = form->turns->axis.normalized();
+            f32 low = FLT_MAX, high = -FLT_MAX, out = 0.0f;
+            for (const Vector3f& p : view->cast.positions) {
+                const Vector3f from = p - origin;
+                const f32 along = from.dot(line);
+                low = std::min(low, along);
+                high = std::max(high, along);
+                out = std::max(out, (from - line * along).length());
+            }
+            const f32 margin = 0.04f * std::max(high - low, out);
+            const std::vector<wem::geom::SymmetryPlane> sides = wem::geom::SymmetrySides(*form);
+            for (usize i = 0; i < sides.size(); ++i) {
+                const Vector3f away = cross(sides[i].normal, line).normalized() * (i == 0 ? out + margin : -out - margin);
+                const Vector3f foot = origin + line * (low - margin);
+                const Vector3f head = origin + line * (high + margin);
+                outline({foot, foot + away, head + away, head});
+            }
+            continue;
+        }
+        for (const wem::geom::SymmetryPlane& plane : form->planes) {
+            const Vector3f n = plane.normal;
+            auto at = std::find_if(planes.begin(), planes.end(), [&](const Shown& one) {
+                return std::abs(one.plane.normal.dot(n)) > 0.9999f &&
+                       std::abs((plane.origin - one.plane.origin).dot(n)) <=
+                           1e-3f * std::max(one.high[0] - one.low[0], one.high[1] - one.low[1]);
+            });
+            if (at == planes.end()) {
+                const Vector3f u =
+                    cross(n, std::abs(n.z) < 0.9f ? Vector3f{0, 0, 1} : Vector3f{1, 0, 0}).normalized();
+                at = planes.insert(planes.end(), {plane, u, cross(n, u)});
+            }
+            for (const Vector3f& p : view->cast.positions) {
+                const f32 on[2] = {(p - at->plane.origin).dot(at->u), (p - at->plane.origin).dot(at->v)};
+                for (i32 a = 0; a < 2; ++a) {
+                    at->low[a] = std::min(at->low[a], on[a]);
+                    at->high[a] = std::max(at->high[a], on[a]);
+                }
+            }
+        }
+    }
+    for (const Shown& one : planes) {
+        const f32 margin = 0.04f * std::max(one.high[0] - one.low[0], one.high[1] - one.low[1]);
+        const auto at = [&](f32 a, f32 b) { return one.plane.origin + one.u * a + one.v * b; };
+        const f32 a[2] = {one.low[0] - margin, one.high[0] + margin};
+        const f32 b[2] = {one.low[1] - margin, one.high[1] + margin};
+        outline({at(a[0], b[0]), at(a[1], b[0]), at(a[1], b[1]), at(a[0], b[1])});
+    }
 }
 
 void ElementOverlay::Disarm() {
     if (armed_ != edit::ToolId::None)
         tools::ResetGizmo(tools::GizmoOwner::Elements);
+    // Put down unapplied, a symmetry goes back.
+    if (edit::EditSession* session = ctx_.app.Edit().Session();
+        placing_.shown && session && session->HasLive() && !OpenTool(*session))
+        session->CancelLive();
+    placing_ = {};
     armed_ = edit::ToolId::None;
     armedPlane_ = {};
     planarPieces_.clear();
@@ -4407,6 +4871,11 @@ void ElementOverlay::ApplyArmed() {
     if (!session || tool == edit::ToolId::None)
         return;
     refusal_ = nullptr;
+    if (tool == edit::ToolId::Mirror && placing_.shown) {
+        // The picture goes back first: the edit begins from views of what was there.
+        session->CancelLive();
+        placing_ = {};
+    }
     const edit::ElementTools& tools = session->ElementToolState();
     const edit::MeshLevel level = session->Level();
     const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
@@ -4425,10 +4894,12 @@ void ElementOverlay::ApplyArmed() {
         break;
     }
     case edit::ToolId::Symmetrize:
-        // The plane as it now stands, which is the one the mirrored half was
-        // drawn about: the picture and the edit are the same plane.
-        Show(edit::RunSymmetrize(scope, level, tools.symmetryAxis, tools.symmetryFromPositive,
-                                 armedPlane_.origin, armedPlane_.axis[2]));
+    case edit::ToolId::Symmetry:
+        // What is on screen is what stands, once it is of the plane's last move.
+        PreviewPlaced(*session, true);
+        if (placing_.shown)
+            session->ApplyLive();
+        placing_ = {};
         break;
     case edit::ToolId::MakePlanar: {
         // Likewise the plane the preview landed the points on, and the rule
@@ -4455,8 +4926,7 @@ void ElementOverlay::ApplyArmed() {
         Show(edit::RunDetach(scope, level, static_cast<edit::DetachTo>(std::min<u32>(tools.detachTo, 2))));
         break;
     case edit::ToolId::Mirror:
-        // The plane as it now stands, which is the one the reflection was drawn
-        // in: the picture and the edit are the same plane.
+        // The plane as it now stands, which is the one the picture was made in.
         Show(edit::RunMirror(scope, armedPlane_.origin, armedPlane_.axis[2], tools.mirrorAxis, tools.mirrorCopy,
                              tools.mirrorBones));
         break;
@@ -4700,51 +5170,6 @@ void ElementOverlay::DrawDivideTicks(ImDrawList* dl, edit::EditSession& session,
     }
 }
 
-void ElementOverlay::DrawMirrorPreview(ImDrawList* dl, edit::EditSession& session,
-                                       const Matrix44f& toRender) {
-    // The mirrored half, before it is made: the source side's edges reflected in
-    // the plane as it now stands (UX §5.2). Edges and not faces, because a line
-    // is what reads over a surface, and the source side is the side the plane's
-    // normal points at, which is what `PlanSymmetrize` keeps.
-    const edit::MeshLevel level = session.Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
-    const Vector3f normal = armedPlane_.axis[2];
-    const Vector3f origin = armedPlane_.origin;
-    const bool positive = session.ElementToolState().symmetryFromPositive;
-    const Vector3f facing = positive ? normal : normal * -1.0f;
-    constexpr ImU32 kMirror = IM_COL32(126, 214, 168, 200);
-    const f32 dpi = ImGuiDpiScale();
-    usize drawn = 0;
-    constexpr usize kMostEdges = 3000;
-    const auto reflect = [&](const Vector3f& p) { return p - facing * (2.0f * (p - origin).dot(facing)); };
-    for (const u32 m : edit::TopologyMeshes(scope, level)) {
-        const edit::PreparedMesh* view = scope.views.Of(m);
-        if (!view)
-            continue;
-        const std::vector<Vector3f>& at = view->cast.positions;
-        const std::vector<u32>& ends = view->cast.edgeVertex;
-        for (usize e = 0; e + 1 < ends.size(); e += 2) {
-            if (drawn >= kMostEdges)
-                return;
-            if (ends[e] >= at.size() || ends[e + 1] >= at.size())
-                continue;
-            const Vector3f a = at[ends[e]];
-            const Vector3f b = at[ends[e + 1]];
-            // Only what is being copied: an edge on the far side is going away,
-            // and drawing its reflection would be drawing the half that stays.
-            if ((a - origin).dot(facing) < 0.0f || (b - origin).dot(facing) < 0.0f)
-                continue;
-            ImVec2 first;
-            ImVec2 second;
-            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(a), toRender), &first) &&
-                tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(b), toRender), &second)) {
-                dl->AddLine(first, second, kMirror, 1.0f * dpi);
-                ++drawn;
-            }
-        }
-    }
-}
-
 void ElementOverlay::DrawPlanarPreview(ImDrawList* dl, edit::EditSession& session,
                                        const Matrix44f& toRender) {
     // Where each selected point lands, and the way it travels to get there (UX
@@ -4810,42 +5235,6 @@ edit::PlanarRule ElementOverlay::PlanarRuleNow(edit::EditSession& session) const
     if (CameraInDocument(session, ahead, up))
         rule.view = ahead.normalized();
     return rule;
-}
-
-void ElementOverlay::DrawMirroredMeshes(ImDrawList* dl, edit::EditSession& session,
-                                        const Matrix44f& toRender) {
-    // Where the selected meshes will land: every edge of each reflected in the
-    // plane as it now stands. The views the Mesh level already keeps for its
-    // selected meshes, so a preview never prepares one.
-    const edit::ElementViews& views = Views(session);
-    const Vector3f normal = armedPlane_.axis[2];
-    const Vector3f origin = armedPlane_.origin;
-    constexpr ImU32 kMirror = IM_COL32(126, 214, 168, 200);
-    const f32 dpi = ImGuiDpiScale();
-    usize drawn = 0;
-    constexpr usize kMostEdges = 6000;
-    const auto reflect = [&](const Vector3f& p) { return p - normal * (2.0f * (p - origin).dot(normal)); };
-    for (const u32 m : session.MeshPicks().Items()) {
-        const edit::PreparedMesh* view = views.Of(m);
-        if (!view)
-            continue;
-        const std::vector<Vector3f>& at = view->cast.positions;
-        const std::vector<u32>& ends = view->cast.edgeVertex;
-        for (usize e = 0; e + 1 < ends.size(); e += 2) {
-            if (drawn >= kMostEdges)
-                return;
-            if (ends[e] >= at.size() || ends[e + 1] >= at.size())
-                continue;
-            ImVec2 first;
-            ImVec2 second;
-            if (tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(at[ends[e]]), toRender), &first) &&
-                tools::WorldToScreen(camera_, ::whiteout::transform_point(reflect(at[ends[e + 1]]), toRender),
-                                     &second)) {
-                dl->AddLine(first, second, kMirror, 1.0f * dpi);
-                ++drawn;
-            }
-        }
-    }
 }
 
 void ElementOverlay::DrawDissolveEdges(ImDrawList* dl, edit::EditSession& session,
@@ -5300,7 +5689,11 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     // Make Planar's plane is the selection's own, so another selection is
     // another plane.
     const u32 key = PlacementKey(armed_, tools);
-    if (key != armedAxis_ || (armed_ == edit::ToolId::MakePlanar && session.SelectionSerial() != armedSerial_)) {
+    if (key != armedAxis_ && ShowsResult(armed_)) {
+        // Not armed again: that would apply the preview.
+        armedPlane_ = armed_ == edit::ToolId::Mirror ? MirrorStart(tools) : SymmetryStart(tools);
+        armedAxis_ = key;
+    } else if (key != armedAxis_ || (armed_ == edit::ToolId::MakePlanar && session.SelectionSerial() != armedSerial_)) {
         const edit::ToolId tool = armed_;
         armed_ = edit::ToolId::None; // so ArmTool re-places rather than applying
         ArmTool(tool);
@@ -5318,21 +5711,22 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
     // The plane itself, and which half a Remove -- or a Symmetrize -- keeps.
     // With Each part there is a plane per part, drawn by the preview; the
     // gizmo still stands here and moves them all.
-    const bool shades = (armed_ == edit::ToolId::Slice && tools.sliceMode == 2) ||
-                        armed_ == edit::ToolId::Symmetrize;
-    const bool keeps = armed_ == edit::ToolId::Symmetrize ? tools.symmetryFromPositive
-                                                          : tools.sliceKeepPositive;
-    if (!(armed_ == edit::ToolId::MakePlanar && tools.planarEachPart))
-        tools::DrawPlane(dl, camera_, g, radius, ImGuiDpiScale(), shades, keeps);
+    if (Symmetric(armed_)) {
+        PlacedSpan span = SpanOf(armedPlane_, placing_.low, placing_.high);
+        for (u32 a = 0; a < 3; ++a) {
+            span.low[a] *= scale;
+            span.high[a] *= scale;
+        }
+        DrawSymmetryForm(dl, camera_, g, span, tools, armed_ == edit::ToolId::Symmetry);
+    } else if (!(armed_ == edit::ToolId::MakePlanar && tools.planarEachPart)) {
+        tools::DrawPlane(dl, camera_, g, radius, ImGuiDpiScale(),
+                         armed_ == edit::ToolId::Slice && tools.sliceMode == 2, tools.sliceKeepPositive);
+    }
     // What each one will do with it, drawn where it will happen.
     if (armed_ == edit::ToolId::Slice)
         DrawCutLine(dl, session, toRender);
-    else if (armed_ == edit::ToolId::Symmetrize)
-        DrawMirrorPreview(dl, session, toRender);
     else if (armed_ == edit::ToolId::MakePlanar)
         DrawPlanarPreview(dl, session, toRender);
-    else if (armed_ == edit::ToolId::Mirror)
-        DrawMirroredMeshes(dl, session, toRender);
 
     // Every plane is placed the same way: the same gizmo, the same delta, the
     // same plane read back by the same Apply. Slice at the Mesh level stays a
@@ -5363,6 +5757,12 @@ bool ElementOverlay::RunArmed(ImDrawList* dl, edit::EditSession& session, bool b
             if (moved.length() > 1e-9f)
                 armedPlane_.axis[a] = moved.normalized();
         }
+    }
+    if (ShowsResult(armed_)) {
+        // The last one is at the hand's rest: the gizmo's, or a slider's.
+        PreviewPlaced(session, !result.dragging && !ImGui::IsAnyItemActive());
+        // A preview is up, and a click on it selects nothing.
+        return placing_.shown || result.hovered || result.dragging;
     }
     return result.hovered || result.dragging;
 }
@@ -5425,7 +5825,7 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
     // its own: it appears with the tool and goes with it, whether the ribbon,
     // a key or the wheel started it. That is the whole of UX §1.3's fix -- no
     // call site had to learn about it.
-    const edit::LiveGesture* open = session.Live();
+    const edit::LiveGesture* open = OpenTool(session);
     // An open gesture, else a press waiting with its plane up (§5). Both are a
     // tool in flight with something to set, which is all the box needs to know.
     const edit::ToolId tool = open ? edit::ToolOf(open->tool, open->level) : armed_;
@@ -5620,7 +6020,11 @@ void ElementOverlay::ReplanLive() {
     case edit::LiveTool::Poke:
         Show(edit::BeginPoke(Scope(*session), open->level, edit::PokeParamsOf(tools)));
         break;
-    // A hinge has no type, and a move and a cut have nothing to re-plan.
+    // A hinge has no type, and a move and a cut have nothing to re-plan. A
+    // symmetry is planned again by the frame that sees its settings differ.
+    case edit::LiveTool::Symmetry:
+    case edit::LiveTool::Symmetrize:
+    case edit::LiveTool::Mirror:
     case edit::LiveTool::Hinge:
     case edit::LiveTool::Cut:
     case edit::LiveTool::Move:
@@ -6370,6 +6774,43 @@ void ElementOverlay::Symmetrize() {
     StartTool(edit::ToolId::Symmetrize);
 }
 
+bool ElementOverlay::SymmetryOn() const {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !edit::AnySymmetry(*session))
+        return false;
+    // Its own test and not `SymmetryMeshes`, which wants the views: a button
+    // asks this every frame.
+    const bool whole = session->Level() == edit::MeshLevel::Mesh;
+    for (u32 m = 0; m < offered_.size(); ++m)
+        if (offered_[m] && (!whole || session->MeshPicks().Contains(m)) && edit::SymmetryOf(*session, m))
+            return true;
+    return false;
+}
+
+void ElementOverlay::Symmetry() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    // Its plane is up: the same button is Apply.
+    if (armed_ != edit::ToolId::Symmetry && SymmetryOn()) {
+        PutDownTool();
+        refusal_ = nullptr;
+        const edit::MeshLevel level = session->Level();
+        Show(edit::EndSymmetry(PlacedScope(*session, edit::ToolId::Symmetry), level));
+        return;
+    }
+    PlaceSymmetry();
+}
+
+void ElementOverlay::PlaceSymmetry() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (session && session->Level() == edit::MeshLevel::Mesh && session->MeshPicks().Empty()) {
+        Show({.model = wem::geom::ModelRefusal::EmptySelection});
+        return;
+    }
+    StartTool(edit::ToolId::Symmetry);
+}
+
 void ElementOverlay::MakePlanar() {
     StartTool(edit::ToolId::MakePlanar);
 }
@@ -6419,6 +6860,10 @@ void ElementOverlay::ApplyAndRepeat() {
     const edit::LiveGesture* open = session ? session->Live() : nullptr;
     if (!open)
         return;
+    if (!OpenTool(*session)) { // a symmetry leaves nothing to start again on
+        ApplyGesture();
+        return;
+    }
     const edit::LiveTool tool = open->tool;
     const f32 amount = open->amount;
     ApplyGesture();
@@ -6467,6 +6912,9 @@ void ElementOverlay::ApplyAndRepeat() {
     case edit::LiveTool::Lattice:
         ControlGizmo();
         break;
+    case edit::LiveTool::Symmetry:
+    case edit::LiveTool::Symmetrize:
+    case edit::LiveTool::Mirror:
     case edit::LiveTool::Move:
         break;
     }
@@ -6632,6 +7080,11 @@ edit::JoinCount ElementOverlay::JoinCounts() {
 }
 
 void ElementOverlay::ApplyGesture() {
+    if (ShowsResult(armed_)) {
+        ApplyArmed();
+        StopSteps();
+        return;
+    }
     if (CutArmed() && cutting_ && !cutHasSegments_) {
         CancelGesture(); // A lone anchor should leave no Undo entry.
         return;
@@ -6656,6 +7109,11 @@ void ElementOverlay::ApplyGesture() {
 }
 
 void ElementOverlay::CancelGesture() {
+    if (ShowsResult(armed_)) {
+        StopSteps();
+        Disarm();
+        return;
+    }
     if (CutArmed())
         PutDownTool();
     if (edit::EditSession* session = ctx_.app.Edit().Session())

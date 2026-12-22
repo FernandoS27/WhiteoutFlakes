@@ -6,11 +6,13 @@
 // session, no document.
 
 #include "edit/geometry_edits.h"
+#include "edit/symmetry_tool.h"
 #include "edit/tool_fields.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <set>
 #include <string_view>
@@ -44,7 +46,7 @@ constexpr ToolId kWithFields[] = {
     ToolId::Extrude, ToolId::ExtrudeBorder, ToolId::Inset,      ToolId::Hinge,      ToolId::Chamfer,
     ToolId::Connect, ToolId::LoopCut, ToolId::LoopSegment,       ToolId::ToQuads,    ToolId::Weld,
     ToolId::Remove,  ToolId::Divide,        ToolId::Slice,      ToolId::Symmetrize,
-    ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
+    ToolId::Symmetry, ToolId::MakePlanar, ToolId::ToPolygons, ToolId::Detach,     ToolId::Primitive,
     ToolId::ControlGizmo, ToolId::Mirror, ToolId::Boolean, ToolId::Bridge,
     ToolId::Bevel, ToolId::Array, ToolId::GridFill, ToolId::Stitch, ToolId::Poke,
 };
@@ -144,7 +146,25 @@ TEST_CASE("Each tool's fields are the ones the design lists") {
     CHECK(ParamsOf(ToolId::ToPolygons, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::DissolveAngle, ToolParam::DissolveFlagged});
     CHECK(ParamsOf(ToolId::Symmetrize, MeshLevel::Mesh, state) ==
-          std::vector<ToolParam>{ToolParam::SymmetryAxis, ToolParam::SymmetryPivot, ToolParam::SymmetrySide});
+          std::vector<ToolParam>{ToolParam::SymmetryRadial, ToolParam::SymmetryPlanes, ToolParam::SymmetryPivot,
+                                 ToolParam::SymmetryFromY, ToolParam::SymmetryWeld, ToolParam::SymmetryUvs,
+                                 ToolParam::SymmetryBones});
+    CHECK(ParamsOf(ToolId::Symmetry, MeshLevel::Vertex, state) == ParamsOf(ToolId::Symmetrize, MeshLevel::Mesh, state));
+    {
+        edit::ElementTools other = state;
+        other.symmetryPlanes = 5;
+        CHECK(ParamsOf(ToolId::Symmetry, MeshLevel::Vertex, other) ==
+              std::vector<ToolParam>{ToolParam::SymmetryRadial, ToolParam::SymmetryPlanes, ToolParam::SymmetryPivot,
+                                     ToolParam::SymmetryFromX, ToolParam::SymmetryFromZ, ToolParam::SymmetryWeld,
+                                     ToolParam::SymmetryUvs, ToolParam::SymmetryBones});
+        other.symmetryRadial = true;
+        CHECK(ParamsOf(ToolId::Symmetrize, MeshLevel::Mesh, other) ==
+              std::vector<ToolParam>{ToolParam::SymmetryRadial, ToolParam::SymmetryAround, ToolParam::SymmetryPivot,
+                                     ToolParam::SymmetryCount, ToolParam::SymmetryWedges, ToolParam::SymmetryWeld,
+                                     ToolParam::SymmetryUvs});
+        // Live, the wedges are always mirrored, so there is nothing to ask.
+        CHECK(ParamsOf(ToolId::Symmetry, MeshLevel::Mesh, other).size() == 6);
+    }
     CHECK(ParamsOf(ToolId::MakePlanar, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::PlanarAxis, ToolParam::PlanarThrough, ToolParam::PlanarEachPart,
                                  ToolParam::PlanarStrength});
@@ -346,4 +366,71 @@ TEST_CASE("A running gesture maps to the tool whose controls it is") {
         CHECK_FALSE(edit::ToolHasFields(ToolId::Cut, level, state));
     // A move has the gizmo instead of a tool.
     CHECK(edit::ToolOf(edit::LiveTool::Move) == ToolId::None);
+}
+
+TEST_CASE("Symmetrize's choices and the place its gizmo is at make a setting, and are read back from it") {
+    // Somewhere no default is: moved, and turned off every axis.
+    const auto turned = [](edit::SelectionFrame place) {
+        place.origin = {1, 2, 3};
+        for (Vector3f& axis : place.axis)
+            axis = Vector3f{0.8f * axis.x - 0.6f * axis.y, 0.6f * axis.x + 0.8f * axis.y, axis.z};
+        return place;
+    };
+    const auto near = [](const Vector3f& a, const Vector3f& b) { return (a - b).length() < 1e-5f; };
+    for (u32 choice = 0; choice < 10; ++choice) {
+        INFO("choice " << choice);
+        edit::ElementTools tools;
+        tools.symmetryRadial = choice > 6;
+        tools.symmetryPlanes = tools.symmetryRadial ? 1 : choice;
+        tools.symmetryAround = tools.symmetryRadial ? choice - 7 : 2;
+        tools.symmetryFrom[choice % 3] = false;
+        tools.symmetryCount = 5;
+        tools.symmetryWeld = 1.5f;
+        tools.symmetryUvs = 3;
+        tools.symmetryBones = false;
+        const edit::SelectionFrame place = turned(edit::SymmetryStart(tools, {}));
+        const edit::SymmetrySetting setting = edit::SymmetryAt(tools, place, true);
+        CHECK(setting.form.turns.has_value() == tools.symmetryRadial);
+        CHECK(setting.axes == (tools.symmetryRadial ? std::vector<u32>{} : edit::SymmetryAxes(tools)));
+        CHECK(setting.form.planes.size() == setting.axes.size());
+        edit::ElementTools read;
+        const edit::SelectionFrame at = edit::ReadSymmetry(read, setting, setting.form);
+        CHECK(near(at.origin, place.origin));
+        // How one plane is turned in itself is nothing it holds.
+        for (u32 a = choice > 2 ? 0 : 2; a < 3; ++a)
+            CHECK(near(at.axis[a], place.axis[a]));
+        const edit::SymmetrySetting again = edit::SymmetryAt(read, at, true);
+        CHECK(again.axes == setting.axes);
+        CHECK(again.form.uvs == setting.form.uvs);
+        CHECK(again.bones == setting.bones);
+        CHECK(std::abs(again.weld - setting.weld) < 1e-6f);
+        for (usize i = 0; i < setting.form.planes.size(); ++i)
+            CHECK(near(again.form.planes[i].normal, setting.form.planes[i].normal));
+        if (tools.symmetryRadial) {
+            CHECK(again.form.turns->count == 5);
+            CHECK(near(again.form.turns->axis, setting.form.turns->axis));
+            CHECK(near(again.form.turns->start, setting.form.turns->start));
+        }
+    }
+}
+
+TEST_CASE("Live Symmetry keeps the side, or the wedge, that is being worked on") {
+    edit::ElementTools tools;
+    tools.symmetryPlanes = 3; // X and Y
+    edit::SelectionFrame place = edit::SymmetryStart(tools, {});
+    edit::KeepWhere(tools, place, {-3, 0.001f, 5}, 0.01f);
+    CHECK_FALSE(tools.symmetryFrom[0]);
+    CHECK(tools.symmetryFrom[1]); // on the plane: no side of it
+    tools.symmetryRadial = true;
+    tools.symmetryCount = 3;
+    for (const Vector3f at : {Vector3f{1, 0.2f, 0}, Vector3f{-1, 0.3f, 2}, Vector3f{-0.1f, -2, 0}, Vector3f{1, -0.1f, 0}}) {
+        place = edit::SymmetryStart(tools, {});
+        edit::KeepWhere(tools, place, at, 0.01f);
+        const edit::SymmetrySetting setting = edit::SymmetryAt(tools, place, true);
+        for (const auto& side : edit::wem::geom::SymmetrySides(setting.form))
+            CHECK((at - side.origin).dot(side.normal) > 0.0f);
+        // Turned by whole parts: the seams are where they were.
+        const f32 parts = std::atan2(place.axis[0].y, place.axis[0].x) / (3.14159265f / 3.0f);
+        CHECK(std::abs(parts - std::round(parts)) < 1e-3f);
+    }
 }

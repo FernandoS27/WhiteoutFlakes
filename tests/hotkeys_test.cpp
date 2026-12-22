@@ -144,6 +144,7 @@ constexpr const char* kShippedDefaults =
     "mesh_soft=S\n"
     "mesh_slice=Shift+K\n"
     "mesh_symmetrize=Ctrl+M\n"
+    "mesh_symmetry=Shift+X\n"
     "mesh_make_planar=Shift+F\n"
     "mesh_primitive=Shift+A\n"
     "mesh_to_polygons=Shift+Q\n"

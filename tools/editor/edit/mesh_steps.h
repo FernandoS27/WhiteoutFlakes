@@ -28,7 +28,7 @@
 // It is a sequencer, not a second implementation. Turning an answered step into
 // an edit is the overlay's, through the `Begin…`/`Run…` entries of
 // `element_edits.h` it already calls: Extrude's Amount step still runs
-// `BeginExtrude`, Symmetrize's Aim step still ends in `RunSymmetrize`.
+// `BeginExtrude`, Symmetrize's plane still ends in `BeginSymmetry`.
 // ============================================================================
 
 #include "edit/element_selection.h"

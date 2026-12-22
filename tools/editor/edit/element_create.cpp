@@ -265,7 +265,7 @@ ToolRefusal RunMakePlanar(const ElementScope& scope, MeshLevel level, PlanarRun 
         if (!made.refused())
             geom::ApplyAmount(mesh, made, strength);
         return made;
-    });
+    }, element_detail::Twins::None);
     // The kernel's "nothing moves" is about a tool with a size; here it means
     // every point is already on its plane.
     if (done.model == wem::geom::ModelRefusal::ZeroAmount)

@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "edit/mesh_edits.h"
 #include "edit/mesh_view.h"
+#include "edit/symmetry_tool.h"
 #include "localization.h"
 #include "ui/services/element_overlay.h"
 #include "ui/services/mesh_overlay.h"
@@ -66,7 +67,9 @@ edit::MeshWheelState MeshWheel::State(const edit::EditSession& session) const {
     // about it: starting another would settle this one.
     state.previewing = session.HasLive() || elements_.ToolArmed();
     state.canMerge = panel_.CheckMerge().refusal == edit::MergeRefusal::None;
-    state.mirrorFromPositive = session.ElementToolState().symmetryFromPositive;
+    const edit::ElementTools& tools = session.ElementToolState();
+    state.mirrorFromPositive = tools.symmetryFrom[edit::SymmetryAxes(tools).front()];
+    state.symmetryOn = elements_.SymmetryOn();
     return state;
 }
 
@@ -225,15 +228,21 @@ void MeshWheel::Run(edit::EditSession& session, u32 id) {
     // The axis rings start either one facing that way: the tool state carries
     // it, and the caddy the tool puts up holds the rest.
     case C::Symmetrize:
-        tools.symmetryAxis = arg;
+        tools.symmetryRadial = arg > 2;
+        if (arg <= 2)
+            tools.symmetryPlanes = arg;
         elements_.Symmetrize();
+        break;
+    case C::Symmetry:
+        elements_.Symmetry();
         break;
     case C::MakePlanar:
         tools.planarAxis = arg;
         elements_.MakePlanar();
         break;
     case C::MirrorFlip:
-        tools.symmetryFromPositive = !tools.symmetryFromPositive;
+        for (const u32 axis : edit::SymmetryAxes(tools))
+            tools.symmetryFrom[axis] = !tools.symmetryFrom[axis];
         break;
     case C::ToQuads:
         elements_.ToQuads();

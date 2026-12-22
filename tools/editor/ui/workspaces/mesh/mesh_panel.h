@@ -75,6 +75,8 @@ private:
     /// The Topology section (§5.5, MV3): To Quads and To Polygons with their
     /// counts lines, Retriangulate and, at the Polygon level, Triangulate.
     void BuildTopologySection(edit::EditSession& session);
+    /// Which side is edited while Live Symmetry is on, and its two buttons.
+    void BuildSymmetryLine(edit::EditSession& session);
     /// Retopologize's fields, Run and the last run's line; @p joining greys
     /// the button while a To Quads preview is open.
     void BuildRetopology(edit::ElementTools& tools, bool joining);

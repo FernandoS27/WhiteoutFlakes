@@ -374,6 +374,26 @@ bool shots::MeshShots::Open(const ShotHost& host, std::string_view panel) {
         ws.elementOverlay_.MirrorForShot(0); // across X, which halves a body
         return true;
     }
+    if (panel == "edit-mesh-symmetry-planes" || panel == "edit-mesh-symmetry-radial") {
+        // Mirrored in two planes at once, and in wedges round the vertical.
+        session->SetLevel(edit::MeshLevel::Polygon);
+        picks.Clear();
+        ws.elementOverlay_.SymmetryForShot(panel == "edit-mesh-symmetry-radial" ? 7 : 3, false);
+        return true;
+    }
+    if (panel == "edit-mesh-symmetry" || panel == "edit-mesh-symmetry-move") {
+        // Live Symmetry: its plane being placed, the model already showing what
+        // it makes; and on, a patch of the source moved with its copy following.
+        const bool move = panel == "edit-mesh-symmetry-move";
+        session->SetLevel(move ? edit::MeshLevel::Vertex : edit::MeshLevel::Polygon);
+        picks.Clear();
+        ws.elementOverlay_.SymmetryForShot(1, move);
+        if (move) {
+            ws.elementOverlay_.SelectLoopForShot();
+            ws.elementOverlay_.MoveForShot(Vector3f{0.0f, 25.0f, 0.0f}, false, false);
+        }
+        return true;
+    }
     if (panel == "edit-mesh-planar") {
         // Make Planar's own plane -- the FITTED one, which nothing could draw
         // before `FitPlane` -- and the way each point travels onto it (UX §5.2).
@@ -784,6 +804,10 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-mesh-divide"},
     {.name = "edit-mesh-slice"},
     {.name = "edit-mesh-mirror"},
+    {.name = "edit-mesh-symmetry"},
+    {.name = "edit-mesh-symmetry-move"},
+    {.name = "edit-mesh-symmetry-planes"},
+    {.name = "edit-mesh-symmetry-radial"},
     {.name = "edit-mesh-planar"},
     {.name = "edit-mesh-bridge"},
     {.name = "edit-mesh-shell"},

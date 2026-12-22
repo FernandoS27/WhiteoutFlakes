@@ -185,8 +185,8 @@ TEST_CASE("Make Planar hands back the six ways its plane can face") {
 TEST_CASE("Symmetry hands back an axis and a side that stays up") {
     const MeshWheelState state = At(MeshLevel::Polygon);
     const edit::MeshWheelRing ring = edit::BuildMeshSubmenu(MeshSubmenu::Symmetry, state);
-    REQUIRE(ring.sectors == 3);
-    for (i32 i = 0; i < 3; ++i) {
+    REQUIRE(ring.sectors == 4); // the axes, and round a line
+    for (i32 i = 0; i < 4; ++i) {
         const MeshWheelItem& item = ring.items[static_cast<usize>(i)];
         CHECK(edit::MeshWheelCommandOf(item.id) == C::Symmetrize);
         CHECK(edit::MeshWheelArgOf(item.id) == static_cast<u32>(i));
@@ -322,7 +322,7 @@ TEST_CASE("no ring hands back a command with an argument out of its range") {
                 CHECK(arg <= 5); // the view
                 break;
             case C::Symmetrize:
-                CHECK(arg <= 2);
+                CHECK(arg <= 3); // round a line
                 break;
             case C::Sharpen:
                 CHECK(arg <= 1);

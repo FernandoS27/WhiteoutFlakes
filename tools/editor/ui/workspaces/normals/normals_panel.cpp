@@ -5,6 +5,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/live_symmetry.h"
 #include "edit/normal_edits.h"
 #include "imgui_palette.h"
 #include "localization.h"
@@ -84,6 +85,8 @@ void NormalsPanel::Build() {
         if (status.normalMaps && status.adopted != 0) {
             ui::WrappedTextDisabled(T("edit.normals.notice.normal_map"));
         }
+        if (edit::AnySymmetry(*session))
+            form_kit::Note("edit.mesh.symmetry.note");
         ImGui::Separator();
 
         // What is wrong: the rows above zero, warnings first and notes grey.

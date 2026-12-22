@@ -197,6 +197,43 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
     }
 }
 
+TEST_CASE("mesh_symmetrize takes several planes, or wedges round an axis", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"segments":2,"name":"Box"})");
+    const auto count = [&] { return MeshNamed(session, "Box").faceCount(); };
+    Ok(session, "mesh_symmetrize", R"({"mesh":"Box","axes":["x","-y"]})");
+    CHECK(count() % 4 == 0);
+    Ok(session, "mesh_symmetrize", R"({"mesh":"Box","radial":{"axis":"z","count":3},"uvs":"offset","weld":0.01})");
+    CHECK(count() % 6 == 0);
+    CHECK_FALSE(Call(session, "mesh_symmetrize", R"({"mesh":"Box","axes":["x","-x"]})").ok);
+    CHECK_FALSE(Call(session, "mesh_symmetrize", R"({"mesh":"Box","radial":{"count":1}})").ok);
+    CHECK_FALSE(Call(session, "mesh_symmetrize", R"({"mesh":"Box","radial":{"start":[0,0,1]}})").ok);
+    Ok(session, "mesh_symmetry", R"({"mesh":"Box","radial":{"count":4}})");
+    Ok(session, "mesh_symmetry", R"({"mesh":"Box","on":false})");
+}
+
+TEST_CASE("mesh_symmetry: an edit after it lands on both sides, until it is off", "[mcp][mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"segments":2,"name":"Box"})");
+    const std::vector<u8> before = Bytes(session);
+    Ok(session, "mesh_symmetry", R"({"mesh":"Box","axis":"x"})");
+    const std::string right = R"({"mesh":"Box","where":{"normal":{"dir":[1,0,0]}},"amount":5})";
+    Ok(session, "mesh_extrude", right);
+    CHECK(MeshNamed(session, "Box").bounds.maximum.x == 15.0f); // from 10, half the box each way
+    CHECK(MeshNamed(session, "Box").bounds.minimum.x == -15.0f);
+    // The mirrored side follows: it is not edited itself.
+    const commands::CommandResult copy =
+        Call(session, "mesh_extrude", R"({"mesh":"Box","where":{"normal":{"dir":[-1,0,0]}},"amount":5})");
+    CHECK_FALSE(copy.ok);
+    CHECK(copy.error.find("Live Symmetry") != std::string::npos);
+    Ok(session, "mesh_symmetry", R"({"mesh":"Box","on":false})");
+    Ok(session, "mesh_extrude", right);
+    CHECK(MeshNamed(session, "Box").bounds.maximum.x == 20.0f);
+    CHECK(MeshNamed(session, "Box").bounds.minimum.x == -15.0f);
+    while (Bytes(session) != before)
+        REQUIRE(session.Undo());
+}
+
 TEST_CASE("An extrude grows the box by its walls and selects the new top", "[mcp][mesh]") {
     edit::EditSession session = NewSession();
     Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");

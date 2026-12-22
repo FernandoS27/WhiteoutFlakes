@@ -59,6 +59,9 @@ bool BlendsOnly(const EditStep& edit) {
 }
 
 bool ReadsNothing(const EditStep& edit) {
+    // Live Symmetry turned on or off alone.
+    if (const auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
+        return geometry->changes.empty();
     return std::holds_alternative<PoseLibraryEdit>(edit.kind) || std::holds_alternative<NodeGroupEdit>(edit.kind);
 }
 

@@ -63,6 +63,7 @@ constexpr RouterOp kMeshOps[] = {
     {"slice", "mesh_slice"},         {"detach", "mesh_detach"},         {"duplicate", "mesh_duplicate"},
     {"array", "mesh_array"},
     {"polygon", "mesh_polygon"},     {"bridge", "mesh_bridge"},         {"symmetrize", "mesh_symmetrize"},
+    {"symmetry", "mesh_symmetry"},
     {"mirror", "mesh_mirror"},       {"planar", "mesh_planar"},         {"triangulate", "mesh_triangulate"},
     {"retriangulate", "mesh_retriangulate"}, {"to_quads", "mesh_to_quads"}, {"to_polygons", "mesh_to_polygons"},
     {"subdivide", "mesh_subdivide"}, {"smooth", "mesh_smooth"},           {"normals", "mesh_normals"},
@@ -142,7 +143,9 @@ constexpr Router kRouters[] = {
      "loop_cut {near, segments?, slide?}, connect {segments?}, dissolve, hard, soft, "
      "divide {segments?}; borders: cap, bridge, extrude {amount}\n"
      "- vertices: weld {threshold?}, collapse, polygon\n"
-     "- whole meshes: slice {origin, normal|axis, mode?, fill?}, symmetrize {axis?}, mirror {axis?, copy?, bones?}, "
+     "- whole meshes: slice {origin, normal|axis, mode?, fill?}, symmetrize {axis?|axes?: [x, -y]|radial?: "
+     "{axis?, count?, mirrored?}, from_positive?, origin?, normal?, uvs?, weld?, bones?}, symmetry {on?, and "
+     "symmetrize's} (Live Symmetry: every edit after it mirrored), mirror {axis?, copy?, bones?}, "
      "triangulate, retriangulate, to_quads, to_polygons, subdivide {levels?, scheme?, creases?}, smooth "
      "{iterations?, factor?, scheme?}, normals {outside?, angle_deg?}, lattice {divisions?, moves: [{point: "
      "[i,j,k], by: [x,y,z]}]} (meshes or faces)\n"

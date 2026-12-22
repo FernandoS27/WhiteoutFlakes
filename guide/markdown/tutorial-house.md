@@ -147,7 +147,7 @@ Only one end has the recessed gable. Rather than build the other by hand, copy o
 
 1. Go back to whole meshes: right-click, *Level*, *Mesh*; or <kbd>5</kbd>. Click the house.
 2. Look at it from the side and drag it along its length until the model's origin, where the grid's two axis lines cross, is under the middle of the house.
-3. Right-click, *Symmetrize*, *Mirror Y*. The plane comes up through the model's origin with a gizmo on it, and the half that will be copied is drawn in green. Apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to mirror".
+3. Right-click, *Symmetrize*, *Mirror Y*. The plane comes up through the model's origin with a gizmo on it, and the view already shows the house as it will be. The line with a dot points at the half that is kept. Apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to mirror".
 
 [![The house seen from the front, selected as a whole mesh, the same at both ends.](../../resources/guide/img/house-mirror.webp)](../../resources/guide/img/house-mirror-play.webp)
 

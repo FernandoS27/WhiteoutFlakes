@@ -86,7 +86,7 @@
   "mirror.p1": "奥まった妻壁があるのは、片方の端だけです。もう一方を手作業で作る代わりに、家の半分を、もう半分の上にコピーします。それを行うのが{{UI:edit.mesh.tool.symmetrize}}です：「{{UIT:edit.mesh.tool.symmetrize.tip}}」。",
   "mirror.1": "メッシュ全体のレベルに戻ります。右クリック、{{UI:ribbon.group.level}}、{{UI:edit.mesh.level.mesh}}の順に選ぶか、{{KEY:level_none}} を押します。家をクリックします。",
   "mirror.2": "家を横から見て、モデルの原点、つまりグリッドの 2 本の軸の線が交わる点が家の中央の下に来るまで、家を長さの方向にドラッグします。",
-  "mirror.3": "右クリック、{{UI:edit.mesh.tool.symmetrize}}、{{UI:edit.wheel.copy.mirror_y}}の順に選びます。モデルの原点を通る平面がギズモ付きで現れ、コピーされる半分が緑で描かれます。適用します：「{{UIT:edit.mesh.step.mirror}}」。",
+  "mirror.3": "右クリック、{{UI:edit.mesh.tool.symmetrize}}、{{UI:edit.wheel.copy.mirror_y}}の順に選びます。モデルの原点を通る平面がギズモ付きで現れ、ビューにはすでに仕上がりの家が表示されます。点の付いた線は、残る側の半分を指します。適用します：「{{UIT:edit.mesh.step.mirror}}」。",
   "alt.mirror": "正面から見た家。メッシュ全体として選択されていて、両端が同じ形になっている。",
   "fig.mirror": "メッシュを原点の上までずらし、それから長さの方向にミラーします。",
   "mirror.note": "<strong>「対称化」の平面は、モデルの原点から始まります</strong>。メッシュの中央からではありません。先に家を動かしたのは、そのためです。ホイールの下にある {{UI:edit.mesh.wheel.mirror_side}}が、どちらの半分を残すかを決めます。オンのときは、軸の正の側にある半分が、もう一方を置き換えます。もう一方の半分にあったものは、すべてなくなります。",

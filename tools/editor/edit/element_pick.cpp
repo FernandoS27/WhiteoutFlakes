@@ -86,10 +86,18 @@ bool Visible(std::span<const PickTarget> targets, const Frame& f, u32 mesh, cons
     return true;
 }
 
+bool Locked(const ElementCast& cast, u32 face) {
+    return face < cast.lockedFaces.size() && cast.lockedFaces[face] != 0;
+}
+
 /// The nearest triangle under the pointer, over every target.
 struct SurfaceHit {
     const PickTarget* target = nullptr;
     geom::RayHit hit;
+
+    bool Locked() const {
+        return target && edit::Locked(*target->cast, target->cast->triangleFace[hit.triangle]);
+    }
 };
 SurfaceHit CastSurface(std::span<const PickTarget> targets, const Frame& f) {
     SurfaceHit best;
@@ -329,6 +337,34 @@ ElementCast VisibleCast(const ElementCast& source, const wem::skinning::PointTab
     return result;
 }
 
+ElementCast SourceCast(const ElementCast& source, const wem::skinning::PointTable& points,
+                       std::span<const u8> lockedFaces) {
+    ElementCast result = source;
+    result.lockedFaces.assign(lockedFaces.begin(), lockedFaces.end());
+    if (result.visiblePoints.empty())
+        result.visiblePoints.assign(points.pointCount, 1);
+    // A point or an edge the source shares, on a seam, is the source's.
+    std::vector<u8> locked(points.pointCount, 0);
+    std::vector<u8> free(points.pointCount, 0);
+    for (usize k = 0; k < source.triangleVertex.size(); ++k)
+        (Locked(result, source.triangleFace[k / 3]) ? locked : free)[points.pointOfVertex(source.triangleVertex[k])] = 1;
+    for (u32 p = 0; p < points.pointCount; ++p)
+        if (locked[p] && !free[p])
+            result.visiblePoints[p] = 0;
+    std::vector<u8> edges(source.edgeBorder.size(), 0);
+    for (u32 f = 0; f + 1 < source.faceEdgeFirst.size(); ++f)
+        if (!Locked(result, f))
+            for (u32 i = source.faceEdgeFirst[f]; i < source.faceEdgeFirst[f + 1]; ++i)
+                edges[source.faceEdges[i]] = 1;
+    for (usize e = 0; e < edges.size(); ++e)
+        if (!edges[e])
+            result.edgeVertex[2 * e] = result.edgeVertex[2 * e + 1] = wem::kInvalidIndex;
+    for (usize d = 0; d < source.diagonalFace.size(); ++d)
+        if (Locked(result, source.diagonalFace[d]))
+            result.diagonalVertex[2 * d] = result.diagonalVertex[2 * d + 1] = wem::kInvalidIndex;
+    return result;
+}
+
 void RefitElementCast(ElementCast& cast, const wem::Mesh& view) {
     RefitElementCast(cast, view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex));
 }
@@ -369,7 +405,7 @@ ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view
     }
     // Else the corner of the face under the pointer nearest it on screen.
     const SurfaceHit s = CastSurface(targets, f);
-    if (s.target && s.target->points) {
+    if (s.target && s.target->points && !s.Locked()) {
         const ElementCast& c = *s.target->cast;
         const auto [first, end] = FaceRun(c, s.hit.triangle);
         f32 nearest = std::numeric_limits<f32>::max();
@@ -512,7 +548,7 @@ ElementPick PickEdge(std::span<const PickTarget> targets, const PickView& view, 
     // Else the edge of the face under the pointer nearest it on screen.
     const SurfaceHit s = CastSurface(targets, f);
     const u32 face = s.target ? s.target->cast->triangleFace[s.hit.triangle] : wem::kInvalidIndex;
-    if (s.target && face + 1 < s.target->cast->faceEdgeFirst.size()) {
+    if (s.target && !s.Locked() && face + 1 < s.target->cast->faceEdgeFirst.size()) {
         const ElementCast& c = *s.target->cast;
         f32 nearest = std::numeric_limits<f32>::max();
         for (u32 k = c.faceEdgeFirst[face]; k < c.faceEdgeFirst[face + 1]; ++k) {
@@ -606,7 +642,7 @@ ElementPick PickPolygon(std::span<const PickTarget> targets, const PickView& vie
     if (!f.ok)
         return {};
     const SurfaceHit s = CastSurface(targets, f);
-    if (!s.target)
+    if (!s.target || s.Locked())
         return {};
     if (at)
         *at = f.origin + f.direction * s.hit.distance;
@@ -688,7 +724,7 @@ std::vector<ElementRegion> PickElementsInPolygon(std::span<const PickTarget> tar
                     ++end;
                 const std::span<const u32> own(c.triangleVertex.data() + first * 3, (end - first) * 3);
                 first = end;
-                if (std::any_of(own.begin(), own.end(), [&](u32 v) { return v >= clip.size(); }))
+                if (Locked(c, face) || std::any_of(own.begin(), own.end(), [&](u32 v) { return v >= clip.size(); }))
                     continue;
                 bool meets = false;
                 for (usize k = 0; k < own.size() && !meets; k += 3) {

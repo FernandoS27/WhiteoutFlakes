@@ -23,7 +23,7 @@
   "c.delete": "選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して{{UI:edit.mesh.tool.remove}}は、取り除いた部分の上で表面を閉じます。",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}。</strong>{{UIT:edit.mesh.select.through.tip}}。オフのときは、クリックでも矩形でも、手前を向いているものだけが選ばれます。",
-  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}。</strong>{{UIT:edit.mesh.tool.symmetry.tip}}。平面が現れると、鏡像にしたモデルがすでに表示されています。{{UI:edit.mesh.tool.symmetry.radial}}は代わりに、くさび形を軸のまわりに繰り返します。オンの間は編集する側だけに点と線が表示され、反対側はすべての移動に追従し、平面上の点は平面上に留まります。パネルの{{UI:edit.mesh.symmetry.off}}で、モデルはその時点の形のまま残ります。このモードはファイルに保存されません。",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}。</strong>{{UIT:edit.mesh.tool.preserve_uvs.tip}}。",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}。</strong>{{UIT:edit.mesh.transform.recompute_normals.tip}}。",
   "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong>と<strong>{{UI:edit.mesh.transform.weld_on_snap}}。</strong>{{UIT:edit.mesh.transform.snap_vertex.tip}}。{{UIT:edit.mesh.transform.weld_on_snap.tip}}。",

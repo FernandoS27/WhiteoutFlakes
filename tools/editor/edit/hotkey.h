@@ -93,6 +93,7 @@ enum class Hotkey : u16 {
     Soft,
     Slice,
     Symmetrize,
+    Symmetry,
     MakePlanar,
     Primitive,
     ToPolygons,

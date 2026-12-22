@@ -4,6 +4,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_edits_shared.h"
 #include "edit/construction_preview.h"
+#include "edit/edit_step.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -225,9 +227,11 @@ ToolRefusal RunDetach(const ElementScope& scope, MeshLevel level, DetachTo to) {
     // (DET-2); the detached faces themselves go with the faces.
     const SelectionPlaces places = PlacesOf(*session.ElementPicks().Find(mesh), document);
     wem::Mesh made;
-    wem::geom::ModelPlan plan =
-        geom::PlanDetach(document, SelectionSetOf(session.ElementPicks(), mesh, level), made,
-                         to == DetachTo::Clone);
+    geom::ElementSet set = SelectionSetOf(session.ElementPicks(), mesh, level);
+    // The new object is the piece as it shows, both halves of it.
+    if (const std::optional<geom::SymmetryLayout> layout = SymmetryIn(session, mesh, document))
+        set = geom::WithCopies(document, *layout, set);
+    wem::geom::ModelPlan plan = geom::PlanDetach(document, set, made, to == DetachTo::Clone);
     if (plan.refused()) {
         Restore(session, written);
         return {.model = plan.refusal};
@@ -455,35 +459,200 @@ ToolRefusal RunBridge(const ElementScope& scope, MeshLevel level, const Construc
     return Press(session, std::move(gesture));
 }
 
-ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, u32 axis, bool fromPositive,
-                          const Vector3f& origin, const Vector3f& normal) {
+ToolRefusal RunSymmetrize(const ElementScope& scope, MeshLevel level, const SymmetrySetting& setting) {
     EditSession& session = scope.session;
-    // Skin's own bone map, so the Mesh levels and Skin agree on what mirrors
-    // what (§3.15's single chokepoint).
-    std::vector<u32> boneMirror;
-    {
-        const std::vector<wem::skinning::BoneMirror> mirrors = wem::skinning::BuildBoneMirror(
-            ModelOf(session).nodes, static_cast<wem::skinning::MirrorAxis>(std::min(2u, axis)));
-        boneMirror.reserve(mirrors.size());
-        for (const wem::skinning::BoneMirror& one : mirrors)
-            boneMirror.push_back(one.node == wem::kInvalidNode ? wem::geom::kInvalidId : one.node);
-    }
-    wem::geom::SymmetrizeParams params;
-    params.axis = std::min(2u, axis);
-    params.fromPositive = fromPositive;
-    // A zero normal leaves the kernel on the axis plane through the origin,
-    // which is what the Mesh level's press and every caller before the widget
-    // mean; anything else is the plane a hand put there.
-    params.origin = origin;
-    params.normal = normal;
+    const std::vector<std::vector<u32>> bones = BoneMirrorsOf(ModelOf(session), setting);
     // Whole meshes, as Mirror's: the selected ones at the Mesh level (SYM-9),
     // and below it the ones the level has a selection in (SYM-6).
     session.Settle();
     const auto none = [](const ElementSelections&, u32, wem::Mesh&) { return geom::ElementSet{}; };
     return PressOver(scope, level, MovedMeshes(scope, level), true, none,
                      [&](wem::Mesh& mesh, const geom::ElementSet&) {
-                         return geom::PlanSymmetrize(mesh, params, boneMirror);
+                         return geom::PlanSymmetrize(mesh, setting.form, setting.weld, bones);
                      });
+}
+
+/// Whether @p mesh meets every plane of @p form, or stands all round its line:
+/// a point off each side of the source.
+static bool Reaches(const wem::Mesh& mesh, const geom::SymmetryForm& form) {
+    const auto places = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const f32 slack = geom::CoincidenceTolerance(mesh);
+    const std::vector<geom::SymmetryPlane> sides = geom::SymmetrySides(form);
+    return std::all_of(sides.begin(), sides.end(), [&](const geom::SymmetryPlane& side) {
+        return std::any_of(places.begin(), places.end(),
+                           [&](const Vector3f& p) { return (p - side.origin).dot(side.normal) <= slack; });
+    });
+}
+
+std::vector<u32> SymmetryMeshes(const ElementScope& scope, MeshLevel level, bool live) {
+    std::vector<u32> meshes;
+    if (level == MeshLevel::Mesh || !live)
+        meshes = MovedMeshes(scope, level);
+    if (meshes.empty() && level != MeshLevel::Mesh)
+        for (u32 m = 0; m < scope.offered.size(); ++m)
+            if (scope.offered[m] != 0 && scope.views.Of(m))
+                meshes.push_back(m);
+    return meshes;
+}
+
+/// @p opening made the gesture a placed plane's result is shown by, over
+/// @p meshes as they stand.
+static ToolRefusal OpenPlaced(const ElementScope& scope, MeshLevel level, LiveTool tool, const std::vector<u32>& meshes,
+                              LiveGesture& opening) {
+    if (meshes.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    opening.tool = tool;
+    opening.level = level;
+    opening.finished = true;
+    opening.planSelects = false;
+    opening.selectionBefore = scope.session.ElementPicks();
+    return CaptureAndWrite(scope, meshes, opening.captured);
+}
+
+/// The mesh of @p change as its gesture began, prepared for a plan.
+static wem::Mesh BeganAs(const MeshGeometryEdit::Change& change) {
+    wem::Mesh began = change.prepared ? *change.prepared : *change.before;
+    if (!geom::IsModelled(began))
+        geom::PrepareForModelling(began);
+    began.ensureConnectivity();
+    return began;
+}
+
+/// What a placed plane's plans wrote, drawn: @p opening opened, or the gesture
+/// that was @p open already written again.
+static void ShowPlaced(EditSession& session, bool open, LiveGesture& opening) {
+    if (!open)
+        session.BeginLive(std::move(opening), /*reshaped=*/true);
+    else
+        for (const MeshGeometryEdit::Change& change : session.Live()->captured)
+            session.NoteLiveReshape(change.mesh);
+}
+
+ToolRefusal BeginSymmetry(const ElementScope& scope, MeshLevel level, const SymmetrySetting& setting, bool live) {
+    EditSession& session = scope.session;
+    wem::Model& model = ModelOf(session);
+    const LiveTool tool = live ? LiveTool::Symmetry : LiveTool::Symmetrize;
+    LiveGesture opening;
+    LiveGesture* gesture = session.LiveToChange();
+    const bool open = gesture && gesture->tool == tool;
+    if (!open) {
+        session.Settle();
+        gesture = &opening;
+        if (const ToolRefusal opened = OpenPlaced(scope, level, tool, SymmetryMeshes(scope, level, live), opening);
+            opened.Refused())
+            return opened;
+    }
+    const std::vector<std::vector<u32>> bones = BoneMirrorsOf(model, setting);
+    const auto kept = std::make_shared<const SymmetrySetting>(setting);
+    const f32 crease = session.ElementToolState().creaseAngle * kDegrees;
+    ElementSelections picks = gesture->selectionBefore;
+    // Where every offered mesh is asked, one that stands clear of the plane, a
+    // weapon or a loose pad, would only be doubled -- unless it was picked.
+    const bool every = level != MeshLevel::Mesh && (live || picks.EmptyAt(level));
+    element_detail::Tally tally;
+    usize made = 0;
+    gesture->symmetry.clear();
+    for (const MeshGeometryEdit::Change& change : gesture->captured) {
+        wem::Mesh began = BeganAs(change);
+        wem::Mesh whole = began;
+        geom::ModelPlan plan;
+        const ElementSelection* picked = gesture->selectionBefore.Find(change.mesh);
+        const bool asked = !every || (picked && !picked->At(level).Empty());
+        if (!asked && !Reaches(began, setting.form))
+            plan.refusal = wem::geom::ModelRefusal::NoSourceSide;
+        else
+            plan = geom::PlanSymmetrize(whole, setting.form, setting.weld, bones);
+        if (plan.refused()) {
+            // One the form does not reach, left out of a run over them all, is
+            // nothing to report.
+            if (asked || plan.refusal != wem::geom::ModelRefusal::NoSourceSide)
+                tally.Count(1, plan.refusal);
+            if (tally.first == wem::geom::ModelRefusal::None)
+                tally.first = plan.refusal;
+            model.meshes[change.mesh] = std::move(began);
+            continue;
+        }
+        geom::FinishTool(whole, plan, crease);
+        // The selection where it stood, on the source's side of it.
+        if (const ElementSelection* had = gesture->selectionBefore.Find(change.mesh)) {
+            ElementSelection& now = picks.Of(change.mesh);
+            SelectAt(now, PlacesOf(*had, began), whole);
+            if (const auto layout = geom::FindSymmetry(whole, setting.form))
+                KeepSource(now, whole, *layout);
+        }
+        if (level != MeshLevel::Mesh && picks.primaryMesh == change.mesh &&
+            !picks.Of(change.mesh).At(level).Contains(picks.primaryElement)) {
+            const std::vector<u32>& left = picks.Of(change.mesh).At(level).Items();
+            picks.primaryElement = left.empty() ? wem::kInvalidIndex : left.front();
+        }
+        if (live)
+            gesture->symmetry.push_back({change.mesh, SymmetryOf(session, change.mesh), kept});
+        model.meshes[change.mesh] = std::move(whole);
+        ++made;
+    }
+    if (made == 0 && !open) {
+        Restore(session, opening.captured);
+        return {.model = tally.first};
+    }
+    session.ElementPicksToChange() = std::move(picks);
+    ShowPlaced(session, open, opening);
+    return made == 0 ? ToolRefusal{.model = tally.first} : tally.said;
+}
+
+ToolRefusal EndSymmetry(const ElementScope& scope, MeshLevel level) {
+    EditSession& session = scope.session;
+    session.Settle();
+    MeshGeometryEdit edit;
+    edit.level = level;
+    edit.renumbers = false;
+    for (const u32 m : SymmetryMeshes(scope, level, true))
+        if (std::shared_ptr<const SymmetrySetting> setting = SymmetryOf(session, m))
+            edit.symmetry.push_back({m, std::move(setting), nullptr});
+    if (edit.symmetry.empty())
+        return {.model = wem::geom::ModelRefusal::EmptySelection};
+    edit.selectionBefore = session.ElementPicks();
+    edit.selectionAfter = edit.selectionBefore;
+    session.Commit(EditStep(std::move(edit)));
+    return {};
+}
+
+/// Mirror's bone map; empty when the skin stays.
+static std::vector<u32> MirrorBonesOf(EditSession& session, u32 axis, bool bones) {
+    SymmetrySetting setting = SymmetryAbout(axis, true);
+    setting.bones = bones;
+    std::vector<std::vector<u32>> maps = BoneMirrorsOf(ModelOf(session), setting);
+    return maps.empty() ? std::vector<u32>{} : std::move(maps.front());
+}
+
+ToolRefusal BeginMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
+                        bool bones) {
+    EditSession& session = scope.session;
+    LiveGesture opening;
+    opening.picture = true;
+    const bool open = session.Live() && session.Live()->tool == LiveTool::Mirror;
+    if (!open) {
+        session.Settle();
+        if (const ToolRefusal opened = OpenPlaced(scope, MeshLevel::Mesh, LiveTool::Mirror,
+                                                  MovedMeshes(scope, MeshLevel::Mesh), opening);
+            opened.Refused())
+            return opened;
+    }
+    const wem::geom::MirrorParams params{.origin = origin, .normal = normal, .copy = copy};
+    const std::vector<u32> boneMirror = MirrorBonesOf(session, axis, bones);
+    ToolRefusal refused;
+    for (const MeshGeometryEdit::Change& change : open ? session.Live()->captured : opening.captured) {
+        wem::Mesh shown = BeganAs(change);
+        wem::geom::ModelPlan plan = geom::PlanMirror(shown, params, boneMirror);
+        if (plan.refused()) {
+            refused.model = plan.refusal;
+            shown = BeganAs(change);
+        } else {
+            geom::FinishTool(shown, plan, session.ElementToolState().creaseAngle * kDegrees);
+        }
+        ModelOf(session).meshes[change.mesh] = std::move(shown);
+    }
+    ShowPlaced(session, open, opening);
+    return refused;
 }
 
 ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const Vector3f& normal, u32 axis, bool copy,
@@ -493,15 +662,7 @@ ToolRefusal RunMirror(const ElementScope& scope, const Vector3f& origin, const V
     const std::vector<u32> meshes = MovedMeshes(scope, MeshLevel::Mesh);
     if (meshes.empty())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
-    // Skin's own bone map, as Symmetrize takes it: the two agree on what
-    // mirrors what.
-    std::vector<u32> boneMirror;
-    if (bones) {
-        const std::vector<wem::skinning::BoneMirror> mirrors = wem::skinning::BuildBoneMirror(
-            ModelOf(session).nodes, static_cast<wem::skinning::MirrorAxis>(std::min(2u, axis)));
-        for (const wem::skinning::BoneMirror& one : mirrors)
-            boneMirror.push_back(one.node == wem::kInvalidNode ? wem::geom::kInvalidId : one.node);
-    }
+    const std::vector<u32> boneMirror = MirrorBonesOf(session, axis, bones);
     wem::geom::MirrorParams params;
     params.origin = origin;
     params.normal = normal;

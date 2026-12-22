@@ -23,7 +23,7 @@
   "c.delete": "Löscht die ausgewählten Polygone oder jedes Polygon, zu dem ein ausgewählter Vertex oder eine ausgewählte Kante gehört, und hinterlässt ein Loch, während {{UI:edit.mesh.tool.remove}} die Oberfläche über dem schließt, was es herausnimmt.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Ist es aus, nimmt ein Klick oder ein Rahmen nur, was dir zugewandt ist.",
-  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}. Ihre Ebene erscheint, und das gespiegelte Modell ist schon zu sehen; {{UI:edit.mesh.tool.symmetry.radial}} wiederholt stattdessen einen Keil um eine Achse. Ist sie an, zeigt nur die bearbeitete Seite ihre Punkte und Linien, die andere folgt jeder Bewegung, und Punkte auf der Ebene bleiben auf ihr. {{UI:edit.mesh.symmetry.off}} im Bedienfeld lässt das Modell so, wie es dann ist. Der Modus wird nicht in der Datei gespeichert.",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
   "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> und <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",

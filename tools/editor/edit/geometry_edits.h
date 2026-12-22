@@ -26,6 +26,26 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+/// What Symmetrize makes a mesh of, and Live Symmetry (edit/live_symmetry.h)
+/// keeps it: mirrored in planes, or turned round a line.
+struct SymmetrySetting {
+    wem::geom::SymmetryForm form;
+    /// Per plane, the model axis whose bone map its copies' skin goes through
+    /// (`skinning::MirrorAxis`). None for wedges, which keep their bones.
+    std::vector<u32> axes;
+    /// Whether the copies' skin crosses to the other side's bones.
+    bool bones = true;
+    /// The seam's weld, as `geom::SymmetrizeParams::weld`.
+    f32 weld = 0.005f;
+};
+
+/// A mesh's setting before and after an entry, null where it had none.
+struct SymmetryChange {
+    u32 mesh = wem::kInvalidIndex;
+    std::shared_ptr<const SymmetrySetting> before;
+    std::shared_ptr<const SymmetrySetting> after;
+};
+
 /// One or more meshes' geometry, as one entry. A change whose `before` is null
 /// ADDS a mesh (§3.16): it is always the model's last, so no other index moves,
 /// and its undo removes it again.
@@ -63,9 +83,15 @@ struct MeshGeometryEdit {
         std::vector<Track> tracks;
     };
     std::vector<AddedChannel> addedChannels;
+    /// Live Symmetry turned on, turned off or moved with the entry. One that
+    /// changes nothing else still journals.
+    std::vector<SymmetryChange> symmetry;
+    /// Whether a mesh with Live Symmetry on is made symmetric again as the
+    /// entry is committed. False for another workspace's edit.
+    bool mirrors = true;
 
     bool empty() const {
-        return changes.empty();
+        return changes.empty() && symmetry.empty();
     }
 };
 
@@ -117,6 +143,11 @@ enum class LiveTool : u8 {
     LoopCut,
     Lattice,
     Poke,
+    /// Live Symmetry's plane being placed, and Symmetrize's.
+    Symmetry,
+    Symmetrize,
+    /// Mirror's plane being placed: a picture (`LiveGesture::picture`).
+    Mirror,
 };
 
 /// A tool's preview, open across frames with the mouse up (§5.4), held by the
@@ -151,6 +182,11 @@ struct LiveGesture {
     /// selection stood before its plan renumbered it. Apply finds it there
     /// again (`SelectAt`) instead of selecting the plan's output.
     std::vector<SelectionPlaces> places;
+    /// What Apply sets Live Symmetry to: the entry's `symmetry`.
+    std::vector<SymmetryChange> symmetry;
+    /// Only shows what an edit would make, in meshes it does not make itself:
+    /// ended any way, it is taken back, and the tool's Apply runs the edit.
+    bool picture = false;
 };
 
 /// What the last `ApplyLive` came to, in `EditSession::State`: what its finish

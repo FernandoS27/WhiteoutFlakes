@@ -23,7 +23,7 @@
   "c.delete": "Elimina i poligoni selezionati, o ogni poligono di cui fa parte un vertice o uno spigolo selezionato, e lascia un buco, mentre {{UI:edit.mesh.tool.remove}} chiude la superficie sopra ciò che toglie.",
 
   "s.through": "<strong>{{UI:edit.mesh.select.through}}.</strong> {{UIT:edit.mesh.select.through.tip}}. Quando è disattivato, un clic o un riquadro prende solo ciò che è rivolto verso di te.",
-  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}.",
+  "s.symmetry": "<strong>{{UI:edit.mesh.tool.symmetry}}.</strong> {{UIT:edit.mesh.tool.symmetry.tip}}. Il suo piano compare con il modello riflesso già in vista; {{UI:edit.mesh.tool.symmetry.radial}} ripete invece uno spicchio attorno a un asse. Una volta attiva, solo il lato che modifichi mostra i suoi punti e le sue linee, l'altro segue ogni spostamento e i punti sul piano vi restano. {{UI:edit.mesh.symmetry.off}}, nel pannello, lascia il modello com'è in quel momento. La modalità non viene salvata nel file.",
   "s.uvs": "<strong>{{UI:edit.mesh.tool.preserve_uvs}}.</strong> {{UIT:edit.mesh.tool.preserve_uvs.tip}}.",
   "s.normals": "<strong>{{UI:edit.mesh.transform.recompute_normals}}.</strong> {{UIT:edit.mesh.transform.recompute_normals.tip}}.",
   "s.snap": "<strong>{{UI:edit.mesh.transform.snap_vertex}}</strong> e <strong>{{UI:edit.mesh.transform.weld_on_snap}}.</strong> {{UIT:edit.mesh.transform.snap_vertex.tip}}. {{UIT:edit.mesh.transform.weld_on_snap.tip}}.",

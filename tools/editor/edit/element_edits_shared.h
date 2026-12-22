@@ -6,6 +6,7 @@
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/geometry_edits.h"
+#include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
 #include "whiteout/flakes/types.h"
 
@@ -17,6 +18,7 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -112,12 +114,42 @@ struct Tally {
     }
 };
 
+/// The copies a tool runs on beside the source's selection under Live
+/// Symmetry. The entry is mirrored as it is committed whatever a tool did; what
+/// it does to the copies is what shows until then.
+enum class Twins : u8 {
+    None,
+    /// Where the selection meets a seam: a region that crosses it is one region,
+    /// with no side of its own there.
+    AtSeam,
+    Both, ///< Always: a preview.
+};
+
+/// @p plan run on @p document, which is @p mesh, over @p set and its @p twins,
+/// their motions mirrored; over @p set alone where that refuses.
+template <class Plan>
+geom::ModelPlan PlanWithTwins(EditSession& session, u32 mesh, wem::Mesh& document, const geom::ElementSet& set,
+                              Twins twins, Plan&& plan) {
+    const std::optional<geom::SymmetryLayout> layout =
+        twins == Twins::None ? std::nullopt : SymmetryIn(session, mesh, document);
+    if (!layout || (twins == Twins::AtSeam && !MeetsSeam(document, *layout, set)))
+        return plan(document, set);
+    const wem::Mesh was = document;
+    geom::ModelPlan made = plan(document, geom::WithCopies(document, *layout, set));
+    if (made.refused() || (twins == Twins::AtSeam && made.changed == 0)) {
+        document = was;
+        return plan(document, set);
+    }
+    MirrorPlan(session, mesh, document, made);
+    return made;
+}
+
 /// A press over @p meshes: each captured and written, @p set taken from it and
 /// @p plan run on that, and all of it one entry. A mesh that refuses is left
 /// as it was (Q2); every one refusing, nothing is written.
 template <class Set, class Plan>
 ToolRefusal PressOver(const ElementScope& scope, MeshLevel level, const std::vector<u32>& meshes, bool renumbers,
-                      Set&& set, Plan&& plan) {
+                      Set&& set, Plan&& plan, Twins twins = Twins::AtSeam) {
     EditSession& session = scope.session;
     if (meshes.empty())
         return {.model = wem::geom::ModelRefusal::EmptySelection};
@@ -134,7 +166,7 @@ ToolRefusal PressOver(const ElementScope& scope, MeshLevel level, const std::vec
         const u32 mesh = gesture.captured[i].mesh;
         wem::Mesh& document = model.meshes[mesh];
         const geom::ElementSet elements = set(gesture.selectionBefore, mesh, document);
-        wem::geom::ModelPlan made = plan(document, elements);
+        wem::geom::ModelPlan made = PlanWithTwins(session, mesh, document, elements, twins, plan);
         if (made.refused()) {
             tally.Leave(session, gesture.captured, i, made.refusal);
             continue;
@@ -150,14 +182,15 @@ ToolRefusal PressOver(const ElementScope& scope, MeshLevel level, const std::vec
 
 /// An element press over `SelectedMeshes`: the level's own selection of each.
 template <class Plan>
-ToolRefusal PressOverSelection(const ElementScope& scope, MeshLevel level, bool renumbers, Plan&& plan) {
+ToolRefusal PressOverSelection(const ElementScope& scope, MeshLevel level, bool renumbers, Plan&& plan,
+                               Twins twins = Twins::AtSeam) {
     scope.session.Settle();
     return PressOver(
         scope, level, SelectedMeshes(scope, level), renumbers,
         [&](const ElementSelections& picks, u32 mesh, wem::Mesh&) {
             return SelectionSetOf(picks, mesh, level);
         },
-        std::forward<Plan>(plan));
+        std::forward<Plan>(plan), twins);
 }
 
 } // namespace whiteout::flakes::edit::element_detail

@@ -7,6 +7,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/live_symmetry.h"
 #include "edit/skin_pose.h"
 #include "edit/skin_view.h"
 #include "imgui_palette.h"
@@ -102,6 +103,8 @@ void SkinPanel::Build() {
         // section under the bone it works with, the selection's weights, and
         // then what is wrong. Mirror and Transfer are ribbon menus now.
         BuildViewStrip();
+        if (edit::AnySymmetry(*session))
+            form_kit::Note("edit.mesh.symmetry.note");
         BuildBones();
         BuildBrush();
         BuildEnvelope();

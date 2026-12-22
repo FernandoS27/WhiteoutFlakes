@@ -85,7 +85,9 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
         }
         // Unmodelled: the view's numbering is the weld's, so a selection in it
         // survives only an unmoved key (§4.3).
-        if (views.preparing[m] && views.pending[m] == key) {
+        // A command does not wait for a task's: it makes its own, and the
+        // task's is dropped when it lands.
+        if (views.preparing[m] && views.pending[m] == key && !options.prepareNow) {
             outcome.preparing = true;
             continue;
         }
@@ -93,6 +95,8 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
             std::unique_ptr<PreparedMesh> had = std::move(have);
             have = std::make_unique<PreparedMesh>(PrepareView(document, key));
             made(m, had.get(), key, false);
+            views.preparing[m] = 0;
+            views.pending[m] = {};
             ++outcome.prepared;
             continue;
         }

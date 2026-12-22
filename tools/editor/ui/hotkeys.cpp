@@ -145,6 +145,8 @@ constexpr Command kCommands[] = {
     // Slice is Cut's plane, Make Planar flattens what Make Face made.
     {H::Slice, "mesh_slice", G::Mesh, kMesh, {K(kShift | ImGuiKey_K)}},
     {H::Symmetrize, "mesh_symmetrize", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_M)}},
+    // By Remove's X: Blender's mirror editing is an X switch too.
+    {H::Symmetry, "mesh_symmetry", G::Mesh, kMesh, {K(kShift | ImGuiKey_X)}},
     {H::MakePlanar, "mesh_make_planar", G::Mesh, kMesh, {K(kShift | ImGuiKey_F)}},
     // Blender's Add; the key makes the last shape made.
     {H::Primitive, "mesh_primitive", G::Mesh, kMesh, {K(kShift | ImGuiKey_A)}},

@@ -7,6 +7,7 @@
 #include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
+#include "edit/live_symmetry.h"
 #include "edit/profile_edits.h"
 #include "edit/uv_edits.h"
 #include "edit/uv_sets.h"
@@ -100,6 +101,8 @@ void UvPanel::Build() {
             std::fill(std::begin(open_), std::end(open_), true);
         BuildHeader(*session);
         overlay_.DrawNoticeRow();
+        if (edit::AnySymmetry(*session))
+            form_kit::Note("edit.mesh.symmetry.note");
         ImGui::Separator();
         BuildProblems(*session);
         ImGui::Separator();

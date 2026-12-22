@@ -8,6 +8,7 @@
 #include "edit/commands/element_offer.h"
 #include "edit/commands/selection_query.h"
 #include "edit/element_edits.h"
+#include "edit/live_symmetry.h"
 #include "edit/material_edits.h"
 #include "edit/mesh_edits.h"
 #include "edit/node_clipboard.h"
@@ -83,6 +84,24 @@ std::optional<usize> SelectWhere(EditSession& session, Offer& offer, MeshLevel l
     return count;
 }
 
+/// The selection at @p level without Live Symmetry's copies, which follow the
+/// source and are never edited themselves. False when that leaves nothing of it.
+bool KeepToSource(EditSession& session, const Offer& offer, MeshLevel level) {
+    if (level == MeshLevel::Mesh || !AnySymmetry(session) || session.ElementPicks().EmptyAt(level))
+        return true;
+    ElementSelections kept = session.ElementPicks();
+    for (const u32 m : offer.Meshes())
+        if (const wem::geom::SymmetryLayout* layout = kept.Find(m) ? SymmetryLayoutOf(session, m) : nullptr)
+            KeepSource(kept.Of(m), std::as_const(session).Document().models[session.ModelIndex()].meshes[m], *layout);
+    if (kept.CountAt(level) != session.ElementPicks().CountAt(level))
+        session.SetSelectionAsStep([&] { session.ElementPicksToChange() = kept; });
+    return !kept.EmptyAt(level);
+}
+
+constexpr std::string_view kOnTheCopies =
+    "Live Symmetry is on, and what is selected is on its mirrored side, which follows the other: select the source's "
+    "side, or turn the mode off with mesh_symmetry {on: false}.";
+
 /// Every op's frame: its meshes and level, `where` selecting first, the tool
 /// options at their defaults, the body, then an opened gesture applied at its
 /// amount -- one press, one entry, as the panel's button is.
@@ -121,6 +140,8 @@ CommandResult RunOp(CommandContext& context, const json::Value& json, std::strin
             return CommandResult::Fail("where matched no " + std::string(LevelName(level)) + "; " + std::string(name) +
                                        " did not run. Read the mesh with mesh_info, or loosen the clause.");
     }
+    if (!KeepToSource(session, offer, level))
+        return CommandResult::Fail(std::string(kOnTheCopies));
     OpRun run;
     const ToolRefusal refused = body(args, offer, level, run);
     if (!args.Ok() || refused.Refused()) {
@@ -793,31 +814,106 @@ ToolRefusal OpConstruct(Args& args, Offer& offer, MeshLevel level, OpRun&) {
     return args.Ok() ? RunConstruction(offer.Scope(), level, Action, s) : ToolRefusal{};
 }
 
-ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+/// What mesh_symmetrize and mesh_symmetry (@p live) are given: a plane, several
+/// by their axes, or `radial`'s wedges; and what the copies are made with.
+/// @p noPlane when "fit" was asked of points that fit none.
+SymmetrySetting SymmetryArgs(Args& args, Offer& offer, MeshLevel level, bool live, bool& noPlane) {
     // Y by default: a WC3 model's left and right.
     u32 axis = AxisIndex(args, "axis", 1, true);
-    const bool fromPositive = args.Bool("from_positive", true);
-    Vector3f origin = args.Vec3("origin").value_or(Vector3f{0, 0, 0});
+    std::optional<Vector3f> origin = args.Vec3("origin");
     std::optional<Vector3f> normal = args.Vec3("normal");
+    const bool fromPositive = args.Bool("from_positive", true);
+    SymmetrySetting setting;
+    const json::Value* radial = args.Raw("radial");
+    const json::Value* axes = args.Raw("axes");
+    if (radial && !radial->isNull()) {
+        Args turns(*radial, offer.Scope().session);
+        const u32 around = AxisIndex(turns, "axis", 2, false);
+        wem::geom::SymmetryTurns form;
+        form.origin = origin.value_or(form.origin);
+        form.axis = turns.Vec3("direction").value_or(AxisVector(around));
+        form.start = turns.Vec3("start").value_or(AxisVector((around + 1) % 3));
+        const f32 count = turns.Number("count", 6);
+        form.count = static_cast<u32>(std::clamp(count, 2.f, 64.f));
+        form.mirrored = live || turns.Bool("mirrored", true);
+        if (!turns.Ok())
+            args.Fail("radial: " + turns.Error());
+        else if (count < 2 || count > 64)
+            args.Fail("radial.count is from 2 to 64.");
+        else if (cross(form.axis, form.start).length() < 1e-6f)
+            args.Fail("radial.start must point away from the line it turns round.");
+        setting.form.turns = form;
+    } else if (axes && !axes->isNull()) {
+        for (usize i = 0; i < axes->size(); ++i) {
+            const std::string name = axes->at(i).asString();
+            const bool far = name.starts_with('-');
+            const std::string letter = far ? name.substr(1) : name;
+            const u32 at = letter == "x" ? 0u : letter == "y" ? 1u : letter == "z" ? 2u : 3u;
+            if (at == 3 || std::find(setting.axes.begin(), setting.axes.end(), at) != setting.axes.end()) {
+                args.Fail("axes holds each of x, y and z once at most, with a - for a source on the negative side.");
+                break;
+            }
+            setting.axes.push_back(at);
+            setting.form.planes.push_back(
+                {origin.value_or(Vector3f{0, 0, 0}), AxisVector(at) * (far ? -1.0f : 1.0f)});
+        }
+        if (args.Ok() && setting.axes.empty())
+            args.Fail("axes names no plane.");
+    } else {
+        if (axis == 3 && args.Ok()) {
+            const SelectionFrame fit = FittedPlane(offer, level);
+            noPlane = !fit.any;
+            origin = origin.value_or(fit.origin);
+            normal = normal.value_or(fit.axis[2]);
+            axis = NearestAxis(*normal);
+        }
+        // A plane turned off the axis is the gizmo's; the axis still picks the bones.
+        setting = SymmetryAbout(axis, fromPositive, origin.value_or(Vector3f{0, 0, 0}),
+                                normal ? normal->normalized() : AxisVector(axis));
+    }
+    using wem::geom::CopyUvs;
+    setting.form.uvs = args.Enum("uvs",
+                                 {{"same", CopyUvs::Same},
+                                  {"flip_u", CopyUvs::FlipU},
+                                  {"flip_v", CopyUvs::FlipV},
+                                  {"offset", CopyUvs::Offset}},
+                                 CopyUvs::Same);
+    setting.bones = args.Bool("bones", true);
+    setting.weld = std::clamp(args.Number("weld", 0.005f), 0.f, 0.05f);
+    return setting;
+}
+
+ToolRefusal OpSymmetrize(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    bool noPlane = false;
+    const SymmetrySetting setting = SymmetryArgs(args, offer, level, false, noPlane);
+    if (!args.Ok())
+        return {};
+    if (noPlane)
+        return {.viewer = ViewerRefusal::NoPlane};
+    // At the meshes level Symmetrize acts on the selected meshes: these.
+    EditSession& session = offer.Scope().session;
+    if (level == MeshLevel::Mesh)
+        session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
+    return RunSymmetrize(offer.Scope(), level, setting);
+}
+
+ToolRefusal OpSymmetry(Args& args, Offer& offer, MeshLevel level, OpRun&) {
+    const bool on = args.Bool("on", true);
+    bool noPlane = false;
+    const SymmetrySetting setting = SymmetryArgs(args, offer, level, true, noPlane);
     if (!args.Ok())
         return {};
     EditSession& session = offer.Scope().session;
-    // At the meshes level Symmetrize acts on the selected meshes: these.
     if (level == MeshLevel::Mesh)
         session.SetSelectionAsStep([&] { session.MeshPicks().SetAll(offer.Meshes()); });
-    if (axis == 3) {
-        const SelectionFrame fit = FittedPlane(offer, level);
-        if (!fit.any)
-            return {.viewer = ViewerRefusal::NoPlane};
-        origin = args.Vec3("origin").value_or(fit.origin);
-        normal = normal.value_or(fit.axis[2]);
-        axis = NearestAxis(*normal);
-    }
-    // A plane turned off the axis is the gizmo's; the axis still picks the bones.
-    return RunSymmetrize(offer.Scope(), level, axis, fromPositive, origin,
-                         normal                ? normal->normalized()
-                         : args.Has("origin") ? AxisVector(axis)
-                                              : Vector3f{0, 0, 0});
+    if (!on)
+        return EndSymmetry(offer.Scope(), level);
+    if (noPlane)
+        return {.viewer = ViewerRefusal::NoPlane};
+    const ToolRefusal began = BeginSymmetry(offer.Scope(), level, setting, /*live=*/true);
+    if (!began.Refused())
+        session.ApplyLive();
+    return began;
 }
 
 ToolRefusal OpMirror(Args& args, Offer& offer, MeshLevel, OpRun&) {
@@ -1107,10 +1203,19 @@ const OpEntry kOps[] = {
      kFaces | kEdges | kVertices, R"("near":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpTurn, kWrites},
     {"mesh_edit_triangulation", "Draw a polygon's diagonal between the corners nearest from and to.",
      MeshLevel::Polygon, kFaces | kEdges | kVertices, R"("from":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"to":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})", OpEditTriangulation, kWrites},
-    {"mesh_symmetrize", "Make one side the mirror of the other across an axis plane (y: left and right).",
+    {"mesh_symmetrize", "Make one side the mirror of the other across an axis plane (y: left and right); axes mirrors "
+                        "in two or three planes at once (\"-x\": from the negative side); radial repeats a wedge round "
+                        "an axis, each mirrored in its own middle unless mirrored is false. weld is the seam's, as a "
+                        "share of the mesh's size; uvs flips or shifts the copies' by a tile each.",
      MeshLevel::Mesh, kMeshes | kVertices | kEdges | kFaces,
-     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3})",
+     R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"axes":{"type":"array","items":{"type":"string","enum":["x","y","z","-x","-y","-z"]},"minItems":1,"maxItems":3},"radial":{"type":"object","properties":{"axis":{"type":"string","enum":["x","y","z"],"default":"z"},"count":{"type":"integer","minimum":2,"maximum":64,"default":6},"mirrored":{"type":"boolean","default":true},"direction":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"start":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}},"additionalProperties":false},"uvs":{"type":"string","enum":["same","flip_u","flip_v","offset"],"default":"same"},"bones":{"type":"boolean","default":true},"weld":{"type":"number","minimum":0,"maximum":0.05,"default":0.005})",
      OpSymmetrize, kWrites},
+    {"mesh_symmetry", "Live Symmetry on or off: the side the plane's normal points at (from_positive false: the "
+                      "other) is the source, and every mesh edit after it is mirrored to the other side. Takes "
+                      "mesh_symmetrize's axes, radial (its wedges always mirrored), uvs, bones and weld.",
+     MeshLevel::Mesh, kMeshes | kVertices | kEdges | kFaces,
+     R"("on":{"type":"boolean","default":true},"axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"from_positive":{"type":"boolean","default":true},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"normal":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"axes":{"type":"array","items":{"type":"string","enum":["x","y","z","-x","-y","-z"]},"minItems":1,"maxItems":3},"radial":{"type":"object","properties":{"axis":{"type":"string","enum":["x","y","z"],"default":"z"},"count":{"type":"integer","minimum":2,"maximum":64,"default":6},"mirrored":{"type":"boolean","default":true},"direction":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"start":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}},"additionalProperties":false},"uvs":{"type":"string","enum":["same","flip_u","flip_v","offset"],"default":"same"},"bones":{"type":"boolean","default":true},"weld":{"type":"number","minimum":0,"maximum":0.05,"default":0.005})",
+     OpSymmetry, kWrites},
     {"mesh_mirror", "Reflect whole meshes in an axis plane, in place or as copies; bones crosses the skin over.",
      MeshLevel::Mesh, kMeshes,
      R"("axis":{"type":"string","enum":["x","y","z","fit"],"default":"y"},"origin":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"copy":{"type":"boolean","default":false},"bones":{"type":"boolean","default":false})",
@@ -1234,6 +1339,8 @@ CommandResult TransformElements(CommandContext& context, const json::Value& json
         if (*chosen == 0)
             return CommandResult::Fail("where matched no " + std::string(LevelName(level)) + "; nothing moved.");
     }
+    if (!KeepToSource(session, offer, level))
+        return CommandResult::Fail(std::string(kOnTheCopies));
     const ElementScope scope = offer.Scope();
     const SelectionFrame frame = FrameOfSelection(scope, level, false);
     if (!frame.any)

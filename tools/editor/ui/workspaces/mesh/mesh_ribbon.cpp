@@ -393,6 +393,8 @@ void MeshWorkspace::BuildMeshTransformGroup() {
          Hotkey::ControlGizmo},
         {"##mxf.mirror", ui::Icon::Mirror, "edit.mesh.tool.mirror", "edit.mesh.tool.mirror.tip", false,
          Hotkey::Mirror},
+        {"##mxf.symmetry", ui::Icon::Symmetry, "edit.mesh.tool.symmetry", "edit.mesh.tool.symmetry.tip", false,
+         Hotkey::Symmetry},
     };
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
         const bool live = session != nullptr;
@@ -413,6 +415,9 @@ void MeshWorkspace::BuildMeshTransformGroup() {
             elementOverlay_.ControlGizmo();
         if (Live(false, kShape[1], live, elementOverlay_.MirrorArmed()) == Press::Main)
             elementOverlay_.Mirror();
+        if (Live(false, kShape[2], live, elementOverlay_.SymmetryArmed() || elementOverlay_.SymmetryOn()) ==
+            Press::Main)
+            elementOverlay_.Symmetry();
         ui::EndRibbonRows();
         BuildMeshSpaceRows(gizmo, live);
     });

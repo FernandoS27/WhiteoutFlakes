@@ -41,7 +41,8 @@ std::vector<u32> NormalsMeshes(const ElementScope& scope);
 
 /// Hard or Soft on the selection at @p level, partners with their twins. This
 /// is `mesh_hard` and `mesh_soft` at every level.
-NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard);
+/// @p mirrors: the Mesh workspace's, which Live Symmetry mirrors.
+NormalsSaid RunHardSoft(const ElementScope& scope, MeshLevel level, bool hard, bool mirrors = false);
 /// One smooth group of the selected polygons, or of the selected meshes.
 NormalsSaid RunGroup(const ElementScope& scope, MeshLevel level);
 

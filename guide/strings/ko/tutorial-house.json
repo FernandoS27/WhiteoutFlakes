@@ -86,7 +86,7 @@
   "mirror.p1": "안으로 들어간 박공은 한쪽 끝에만 있습니다. 반대쪽을 손으로 만드는 대신 집의 절반을 나머지 절반 위에 복사합니다. {{UI:edit.mesh.tool.symmetrize}}가 그 일을 합니다: “{{UIT:edit.mesh.tool.symmetrize.tip}}”.",
   "mirror.1": "메시 전체로 돌아갑니다. 오른쪽 클릭, {{UI:ribbon.group.level}}, {{UI:edit.mesh.level.mesh}}. 또는 {{KEY:level_none}} 키. 집을 클릭합니다.",
   "mirror.2": "옆에서 보면서, 모델의 원점, 곧 격자의 두 축선이 만나는 곳이 집의 한가운데 아래에 올 때까지 집을 길이 방향으로 드래그합니다.",
-  "mirror.3": "오른쪽 클릭, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. 모델 원점을 지나는 평면이 기즈모와 함께 나타나고, 복사될 절반은 초록색으로 그려집니다. 적용합니다: “{{UIT:edit.mesh.step.mirror}}”.",
+  "mirror.3": "오른쪽 클릭, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.wheel.copy.mirror_y}}. 모델 원점을 지나는 평면이 기즈모와 함께 나타나고, 뷰에는 이미 완성될 집의 모습이 표시됩니다. 점이 달린 선은 유지되는 절반을 가리킵니다. 적용합니다: “{{UIT:edit.mesh.step.mirror}}”.",
   "alt.mirror": "정면에서 본 집. 메시 전체로 선택되어 있고 양 끝이 똑같습니다.",
   "fig.mirror": "메시를 원점 위로 밀어 옮긴 다음 길이 방향으로 대칭시켰습니다.",
   "mirror.note": "<strong>대칭화의 평면은 모델의 원점에서 시작하며</strong>, 메시의 한가운데에서 시작하지 않습니다. 집을 먼저 옮기는 것은 그 때문입니다. 휠 아래의 {{UI:edit.mesh.wheel.mirror_side}}이 어느 절반을 남길지 정합니다. 켜져 있으면 축의 양(+)의 쪽에 있는 절반이 다른 절반을 대체합니다. 다른 절반에 있던 것은 무엇이든 사라집니다.",

@@ -14,6 +14,7 @@
 #include "edit/element_view.h"
 #include "edit/extent_edits.h"
 #include "edit/geometry_edits.h"
+#include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
 
@@ -979,7 +980,7 @@ TEST_CASE("Every tool that copies a vertex and moves it apart gives it its own p
     {
         Bench bench;
         bench.SelectAllPolygons(0);
-        REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, 0, true).Refused());
+        REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, edit::SymmetryAbout(0, true)).Refused());
         bench.Refresh();
         CHECK(WeldedApart(bench, 0) == 0);
     }
@@ -2344,7 +2345,7 @@ TEST_CASE("Symmetrize and Make Planar run as one entry each", "[elements][edits]
     bench.session.SetLevel(MeshLevel::Polygon);
     bench.SelectAllPolygons(0);
     const u32 faces = bench.Mesh(0).faceCount();
-    REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, 1, true).Refused());
+    REQUIRE_FALSE(edit::RunSymmetrize(bench.Scope(), MeshLevel::Polygon, edit::SymmetryAbout(1, true)).Refused());
     bench.Refresh();
     CHECK(bench.Mesh(0).faceCount() == faces * 2);
     CHECK(bench.session.JournalSize() == 1);
@@ -3052,4 +3053,266 @@ TEST_CASE("A soft body's place follows its spot through a delete, and the undo p
     REQUIRE(bench.session.Redo());
     CHECK(wem::ReflectBytes(bench.session.Document()) == after);
     CHECK((stands() - stood).length() < 1e-4f);
+}
+
+namespace {
+
+/// Live Symmetry on for A, the 3 x 2 grid, over y = 1 with y > 1 its source.
+edit::ToolRefusal MirrorA(Bench& bench, const edit::SymmetrySetting& setting = edit::SymmetryAbout(1, true, {0, 1, 0})) {
+    bench.session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    const edit::ToolRefusal began = edit::BeginSymmetry(bench.Scope(), MeshLevel::Polygon, setting, true);
+    if (!began.Refused())
+        bench.session.ApplyLive();
+    bench.Refresh();
+    return began;
+}
+
+/// The vertices of A with none at their place across y = 1.
+u32 Unmirrored(Bench& bench) {
+    const auto at = bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    return static_cast<u32>(std::count_if(at.begin(), at.end(), [&](const Vector3f& p) {
+        return std::none_of(at.begin(), at.end(), [&](const Vector3f& q) {
+            return (q - Vector3f{p.x, 2.0f - p.y, p.z}).length() < 1e-4f;
+        });
+    }));
+}
+
+/// The places of A above the grid.
+std::set<std::pair<f32, f32>> Raised(Bench& bench) {
+    std::set<std::pair<f32, f32>> out;
+    for (const Vector3f& p : bench.Mesh(0).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+        if (p.z > 0.5f)
+            out.insert({p.x, p.y});
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Live Symmetry goes on, off and back as entries", "[elements][edits][symmetry]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    // B ends on the plane, so nothing of it is mirrored; A alone is selected,
+    // which says nothing of which meshes the mode is on for.
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(edit::SymmetryOf(bench.session, 0));
+    CHECK_FALSE(edit::SymmetryOf(bench.session, 1));
+    REQUIRE(edit::SymmetryLayoutOf(bench.session, 0));
+    CHECK(edit::SymmetryLayoutOf(bench.session, 0)->faces * 2 == bench.Mesh(0).faceCount());
+    CHECK(Unmirrored(bench) == 0);
+    const wem::Mesh whole = bench.Mesh(0);
+
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK_FALSE(edit::SymmetryOf(bench.session, 0));
+    REQUIRE(bench.session.Redo());
+    CHECK(Same(bench.Mesh(0), whole));
+    CHECK(edit::SymmetryOf(bench.session, 0));
+
+    bench.Refresh();
+    REQUIRE_FALSE(edit::EndSymmetry(bench.Scope(), MeshLevel::Polygon).Refused());
+    CHECK_FALSE(edit::SymmetryOf(bench.session, 0));
+    CHECK(Same(bench.Mesh(0), whole)); // the copies stay, as geometry like any other
+    REQUIRE(bench.session.Undo());
+    CHECK(edit::SymmetryOf(bench.session, 0));
+}
+
+TEST_CASE("Live Symmetry is on for every mesh its plane reaches, whatever is selected",
+          "[elements][edits][symmetry]") {
+    Bench bench;
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    const edit::SymmetrySetting setting = edit::SymmetryAbout(1, true, {0, 0.5f, 0}); // through both
+    REQUIRE_FALSE(edit::BeginSymmetry(bench.Scope(), MeshLevel::Polygon, setting, true).Refused());
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(edit::SymmetryOf(bench.session, 0));
+    CHECK(edit::SymmetryOf(bench.session, 1));
+    bench.Refresh();
+    REQUIRE_FALSE(edit::EndSymmetry(bench.Scope(), MeshLevel::Polygon).Refused());
+    CHECK_FALSE(edit::AnySymmetry(bench.session));
+}
+
+TEST_CASE("Live Symmetry shown before it is applied leaves nothing behind when cancelled",
+          "[elements][edits][symmetry]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+    edit::SymmetrySetting setting = edit::SymmetryAbout(1, false, {0, 2, 0});
+    REQUIRE_FALSE(edit::BeginSymmetry(bench.Scope(), MeshLevel::Polygon, setting, true).Refused());
+    const u32 twice = bench.Mesh(0).faceCount();
+    // The plane carried to the middle re-plans from the mesh as it was.
+    setting.form.planes[0].origin = {0, 1, 0};
+    REQUIRE_FALSE(edit::BeginSymmetry(bench.Scope(), MeshLevel::Polygon, setting, true).Refused());
+    CHECK(bench.Mesh(0).faceCount() * 2 == twice);
+    CHECK(bench.session.JournalSize() == 0);
+    CHECK_FALSE(edit::SymmetryOf(bench.session, 0));
+    REQUIRE(bench.session.CancelLive());
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK_FALSE(edit::SymmetryOf(bench.session, 0));
+}
+
+TEST_CASE("A move under Live Symmetry moves the other side with it, and a seam point stays on the seam",
+          "[elements][edits][symmetry]") {
+    Bench bench;
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    const wem::Mesh whole = bench.Mesh(0);
+    bench.SelectPoints(0, {{0, 2}});
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({-0.5f, 0.5f, 1}), std::nullopt, true);
+    CHECK(Unmirrored(bench) == 0); // while it is dragged, not only once let go
+    CHECK(Raised(bench) == std::set<std::pair<f32, f32>>{{-0.5f, 2.5f}, {-0.5f, -0.5f}});
+    edit::EndMove(bench.Scope(), drag, false);
+    bench.Refresh();
+    CHECK(Unmirrored(bench) == 0);
+    CHECK(Raised(bench).size() == 2);
+    CHECK(bench.session.JournalSize() == 2);
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+    CHECK(Same(bench.Mesh(0), whole));
+    CHECK(edit::SymmetryOf(bench.session, 0));
+
+    bench.SelectPoints(0, {{1, 1}});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0.25f, 1}).Refused());
+    CHECK(Unmirrored(bench) == 0);
+    CHECK(Raised(bench) == std::set<std::pair<f32, f32>>{{1.0f, 1.0f}});
+}
+
+TEST_CASE("The tools under Live Symmetry work on both sides", "[elements][edits][symmetry]") {
+    Bench bench;
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    const u32 faces = bench.Mesh(0).faceCount();
+    // The source's triangle over x 0..1 and y 1..2 with a side on the seam.
+    const auto triangle = [&] {
+        const wem::Mesh& mesh = bench.Mesh(0);
+        const geom::Topology& topology = mesh.topology();
+        for (u32 f = 0; f < topology.faceCount(); ++f) {
+            Vector3f low{9, 9, 9}, high{-9, -9, -9};
+            for (const geom::VertexId v : topology.fv(geom::FaceId(f))) {
+                const Vector3f p = PositionOf(mesh, v.value());
+                low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+                high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            }
+            if (low == Vector3f{0, 1, 0} && high == Vector3f{1, 2, 0})
+                return f;
+        }
+        return wem::kInvalidIndex;
+    }();
+    REQUIRE(triangle != wem::kInvalidIndex);
+    const auto select = [&] { bench.session.ElementPicksToChange().Of(0).polygons.SetAll({triangle}); };
+
+    select();
+    REQUIRE_FALSE(
+        edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, wem::geom::ExtrudeType::Group).Refused());
+    bench.Refresh();
+    edit::SetLiveAmount(bench.session, 1.0f);
+    CHECK(Unmirrored(bench) == 0);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Refresh();
+    CHECK(Unmirrored(bench) == 0);
+    CHECK(WeldedApart(bench, 0) == 0);
+    // One block over the seam, with no wall on it.
+    CHECK(Raised(bench) ==
+          std::set<std::pair<f32, f32>>{{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 2.0f}, {1.0f, 0.0f}});
+    CHECK(bench.Mesh(0).faceCount() == faces + 4);
+    // What stays selected is the source's side alone.
+    REQUIRE(edit::SymmetryLayoutOf(bench.session, 0));
+    for (const u32 f : bench.session.ElementPicks().Find(0)->polygons.Items())
+        CHECK(f < edit::SymmetryLayoutOf(bench.session, 0)->faces);
+    REQUIRE(bench.session.Undo());
+    bench.Refresh();
+
+    select();
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Refresh();
+    CHECK(bench.Mesh(0).faceCount() == faces - 2);
+    CHECK(Unmirrored(bench) == 0);
+    CHECK(edit::SymmetryOf(bench.session, 0));
+}
+
+TEST_CASE("A command makes the view a task is still making", "[elements][edits][view]") {
+    Bench bench;
+    edit::ElementViews views;
+    // A frame leaves a large one to a task, and the next frame waits for it.
+    const edit::RefreshOutcome frame = edit::RefreshElementViews(bench.session, views, bench.offered, {false, 1});
+    REQUIRE(frame.deferred.size() == bench.offered.size());
+    CHECK(edit::RefreshElementViews(bench.session, views, bench.offered, {false, 1}).preparing);
+    CHECK(views.Of(0) == nullptr);
+    const edit::RefreshOutcome command = edit::RefreshElementViews(bench.session, views, bench.offered, {true, 1});
+    CHECK(command.prepared == bench.offered.size());
+    CHECK_FALSE(command.preparing);
+    const edit::PreparedMesh* made = views.Of(0);
+    REQUIRE(made);
+    // The task's own is late.
+    const auto& [mesh, key] = frame.deferred.front();
+    CHECK_FALSE(edit::AdoptPreparedView(bench.session, views, mesh, key, edit::PrepareView(bench.Mesh(mesh), key)));
+    CHECK(views.Of(0) == made);
+}
+
+TEST_CASE("Mirror's picture is taken back however it ends", "[elements][edits][mirror]") {
+    Bench bench;
+    bench.session.MeshPicks().SetAll({0});
+    const wem::Mesh file = bench.Mesh(0);
+    REQUIRE_FALSE(edit::BeginMirror(bench.Scope(), {0, 0, 0}, {0, 1, 0}, 1, true, false).Refused());
+    CHECK(bench.Mesh(0).faceCount() == 2 * file.faceCount()); // with its copy
+    REQUIRE_FALSE(edit::BeginMirror(bench.Scope(), {0, 0, 0}, {0, 1, 0}, 1, false, false).Refused());
+    CHECK(bench.Mesh(0).faceCount() == file.faceCount());
+    CHECK(bench.Mesh(0).bounds.minimum.y == -2.0f); // from 0 to 2
+    CHECK(bench.session.ApplyLive()); // as a level change settles it
+    CHECK(Same(bench.Mesh(0), file));
+    CHECK(bench.session.JournalSize() == 0);
+}
+
+TEST_CASE("Live Symmetry's planes go with a move of the whole mesh", "[elements][edits][symmetry]") {
+    Bench bench;
+    REQUIRE_FALSE(MirrorA(bench).Refused());
+    bench.session.MeshPicks().SetAll({0});
+    REQUIRE_FALSE(bench.Move(MeshLevel::Mesh, {0, 3, 0}).Refused());
+    REQUIRE(edit::SymmetryOf(bench.session, 0));
+    REQUIRE(edit::SymmetryFormOf(bench.session, 0));
+    REQUIRE(edit::SymmetryFormOf(bench.session, 0)->planes.size() == 1);
+    CHECK(std::abs(edit::SymmetryFormOf(bench.session, 0)->planes[0].origin.y - 4.0f) < 1e-3f);
+    REQUIRE(bench.session.Undo());
+    CHECK(std::abs(edit::SymmetryFormOf(bench.session, 0)->planes[0].origin.y - 1.0f) < 1e-3f);
+}
+
+TEST_CASE("Live Symmetry in two planes, and round a line, takes every copy along",
+          "[elements][edits][symmetry]") {
+    edit::SymmetrySetting planes;
+    planes.form.planes = {{{1.5f, 1, 0}, {1, 0, 0}}, {{1.5f, 1, 0}, {0, 1, 0}}};
+    planes.axes = {0, 1};
+    const auto wedges = [](u32 count) {
+        edit::SymmetrySetting setting;
+        setting.form.turns = geom::SymmetryTurns{.origin = {1.5f, 1, 0}, .count = count};
+        return setting;
+    };
+    for (const edit::SymmetrySetting& setting : {planes, wedges(2), wedges(3), wedges(6)}) {
+        Bench bench;
+        const u32 parts = setting.form.copies() + 1;
+        INFO("parts " << parts);
+        REQUIRE_FALSE(MirrorA(bench, setting).Refused());
+        const geom::SymmetryLayout* layout = edit::SymmetryLayoutOf(bench.session, 0);
+        REQUIRE(layout);
+        CHECK(layout->faces * parts == bench.Mesh(0).faceCount());
+        // A point of the source that is on no seam.
+        u32 inner = wem::kInvalidIndex;
+        for (u32 v = 0; v < layout->vertices && inner == wem::kInvalidIndex; ++v)
+            if (!layout->onSeam(v, 0) && !layout->onSeam(v, 1))
+                inner = v;
+        if (inner == wem::kInvalidIndex)
+            continue; // a wedge thinner than the grid holds none
+        bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+        bench.session.ElementPicksToChange().Of(0).vertices.SetAll({inner});
+        REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0, 0, 1}).Refused());
+        CHECK(Raised(bench).size() == parts);
+        CHECK(edit::SymmetryLayoutOf(bench.session, 0));
+        bench.Refresh();
+        // And so does a tool that changes the faces.
+        bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0});
+        const u32 before = bench.Mesh(0).faceCount();
+        REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+        CHECK(bench.Mesh(0).faceCount() == before - parts);
+        CHECK(edit::SymmetryLayoutOf(bench.session, 0));
+    }
 }

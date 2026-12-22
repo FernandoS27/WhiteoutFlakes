@@ -161,7 +161,8 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
     static constexpr LevelCommand kShape[] = {
         // No caret: it declared one that was never read, and the tool behind it
         // is not built either (§3.17).
-        {"##xf.symmetry", ui::Icon::Symmetry, "edit.mesh.tool.symmetry", "edit.mesh.tool.symmetry.tip"},
+        {"##xf.symmetry", ui::Icon::Symmetry, "edit.mesh.tool.symmetry", "edit.mesh.tool.symmetry.tip", false,
+         Hotkey::Symmetry},
         {"##xf.preserve_uvs", ui::Icon::PreserveUvs, "edit.mesh.tool.preserve_uvs", "edit.mesh.tool.preserve_uvs.tip"},
         {"##xf.edge_slide", ui::Icon::EdgeSlide, "edit.mesh.tool.edge_slide", "edit.mesh.tool.edge_slide.tip"},
         {"##xf.make_planar", ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", "edit.mesh.tool.make_planar.tip", true},
@@ -191,10 +192,10 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         LevelRow({&kShape[1], 2});
         if (Live(false, kNormals, live, tools.recomputeNormals) == Press::Main)
             tools.recomputeNormals = !tools.recomputeNormals;
-        // Symmetry (§3.17) is not built: nothing reads `tools.symmetry`, so the
-        // button is drawn disabled with the others that wait, rather than
-        // lighting up over a flag with no reader.
-        LevelNext(kShape[0]);
+        // Live Symmetry: lit while it is on, and while its plane is placed.
+        if (Live(false, kShape[0], live, elementOverlay_.SymmetryArmed() || elementOverlay_.SymmetryOn()) ==
+            Press::Main)
+            elementOverlay_.Symmetry();
         // Make Planar puts its plane up, and its caret picks which way the plane
         // faces (`ElementTools::planarAxis`); the caddy holds the rest.
         LevelCommand planarCommand = kShape[3];

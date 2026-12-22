@@ -47,6 +47,8 @@ enum class ToolId : u8 {
     Divide,
     Slice,
     Symmetrize,
+    /// Live Symmetry's plane: Symmetrize, and the mode from then on.
+    Symmetry,
     MakePlanar,
     ToPolygons,
     Detach,
@@ -127,10 +129,21 @@ enum class ToolParam : u8 {
     SliceAxis,
     SliceMode,
     SliceKeep,
-    SymmetryAxis,
-    SymmetrySide,
-    /// Where Symmetrize's plane starts: the selection's centre, or the model's origin.
+    /// Planes, or wedges round a line.
+    SymmetryRadial,
+    SymmetryPlanes,
+    /// Per axis, whether its plane's + side is the source.
+    SymmetryFromX,
+    SymmetryFromY,
+    SymmetryFromZ,
+    SymmetryAround,
+    SymmetryCount,
+    SymmetryWedges,
+    /// Where they start: the selection's centre, or the model's origin.
     SymmetryPivot,
+    SymmetryWeld,
+    SymmetryUvs,
+    SymmetryBones,
     PlanarAxis,
     /// Where Make Planar's plane stands along its normal.
     PlanarThrough,

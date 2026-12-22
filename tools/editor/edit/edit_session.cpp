@@ -10,6 +10,7 @@
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
+#include "edit/live_symmetry.h"
 #include "edit/element_edits.h"
 #include "edit/handle_table.h"
 #include "edit/key_reduce_tool.h"
@@ -248,6 +249,8 @@ bool EditSession::Commit(EditStep edit) {
     ++selectionFollowed_;
     if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind)) {
         DropUnchanged(*geometry);
+        if (KeepSymmetric(*this, *geometry))
+            DropUnchanged(*geometry);
         // A soft body's places name faces by number: they follow the renumbering.
         FollowSoftPlaces(document_, model_, *geometry);
     }
@@ -440,6 +443,8 @@ void EditSession::NoteLiveReshape(u32 mesh) {
 bool EditSession::ApplyLive() {
     if (!impl_->live)
         return false;
+    if (impl_->live->picture)
+        return CancelLive();
     // Taken out first: the commit below must not settle it again.
     LiveGesture gesture = std::move(*impl_->live);
     impl_->live.reset();
@@ -447,6 +452,7 @@ bool EditSession::ApplyLive() {
     edit.level = gesture.level;
     edit.renumbers = gesture.renumbers;
     edit.selectionBefore = std::move(gesture.selectionBefore);
+    edit.symmetry = std::move(gesture.symmetry);
     ElementSelections after = impl_->elementPicks;
     std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
     bool refused = false;
@@ -588,7 +594,12 @@ void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
         const bool same = change.prepared
                               ? wem::SameReflected(*change.prepared, *change.after)
                               : wem::SameReflected(UntouchedMesh(*change.before), *change.after);
-        if (!same)
+        // Live Symmetry keeps the numbering its copies are found by, which the
+        // file's own mesh does not have.
+        const bool kept = std::any_of(edit.symmetry.begin(), edit.symmetry.end(), [&](const SymmetryChange& one) {
+            return one.mesh == change.mesh && one.after;
+        });
+        if (!same || kept)
             return false;
         meshes[change.mesh] = *change.before;
         MoveCounters(change.mesh, true);
@@ -688,6 +699,14 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     const auto* geometry = std::get_if<MeshGeometryEdit>(&step.kind);
     const auto* uv = std::get_if<UvEdit>(&step.kind);
     const auto* sets = std::get_if<UvSetEdit>(&step.kind);
+    if (geometry) {
+        FollowSymmetry(*this, *geometry, forward);
+        if (geometry->changes.empty()) {
+            impl_->elementPicks = forward ? geometry->selectionAfter : geometry->selectionBefore;
+            ++selectionSerial_;
+            return;
+        }
+    }
     std::vector<MeshGeometryEdit::Change> setChanges;
     const std::vector<MeshGeometryEdit::Change>* changes = nullptr;
     if (geometry) {
@@ -1153,6 +1172,10 @@ void EditSession::FollowMeshList(const std::vector<u32>& through, u32 count, u32
     carry(meshTopology_, none);
     carry(meshPositions_, none);
     carry(selectionStamps_, [](std::pair<u32, u32>& stamp) { stamp = {~0u, ~0u}; });
+    std::vector<LiveSymmetry::Row>& mirrored = State<LiveSymmetry>().meshes;
+    carry(mirrored, none);
+    if (changed < mirrored.size())
+        mirrored[changed] = {};
     // The prepared views, when they are of the numbering the step started from:
     // a mesh it did not touch is the same mesh at another index, and its view
     // and selection stand. A task still preparing one is dropped and asked

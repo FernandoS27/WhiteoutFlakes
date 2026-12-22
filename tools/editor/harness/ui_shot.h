@@ -178,6 +178,9 @@
 // -lattice-mesh (the Control Gizmo round a patch of polygons and round a whole
 // mesh, one corner pulled out), edit-mesh-mirror-tool and -mirrored (Mirror
 // armed over a mesh with its reflection drawn, and applied as a copy),
+// edit-mesh-symmetry and -symmetry-move (Live Symmetry's plane being placed, and
+// a patch moved with its copy following), edit-mesh-symmetry-planes and -radial
+// (the same being placed as two planes, and as wedges round the vertical),
 // edit-mesh-vertex, -edge, -border and -polygon (the element levels, every drawn
 // mesh offered and a loop selected), edit-mesh-move and -moved (a loop moved,
 // left open and journalled), edit-mesh-weld (a point snapped onto its neighbour

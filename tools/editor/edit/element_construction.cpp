@@ -387,7 +387,9 @@ ToolRefusal RunConstruction(const ElementScope& scope, MeshLevel level, Construc
             if (action == Construction::Bevel && level == MeshLevel::Polygon)
                 return Bevel(mesh, set, s);
             return Reject(wem::geom::ModelRefusal::EmptySelection);
-        });
+        },
+        // A row goes one way: the copies' would run into the source.
+        action == Construction::Array ? element_detail::Twins::None : element_detail::Twins::AtSeam);
 }
 
 void MapWalls(wem::Mesh& mesh, const wem::geom::ModelPlan& plan, u32 oldFaces) {
@@ -566,10 +568,10 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
         refusal = {.model = wem::geom::ModelRefusal::DifferentMeshes};
         return;
     }
-    for (auto m : meshes) {
+    const auto draw = [&](u32 m) {
         auto* view = scope.views.Of(m);
         if (!view)
-            continue;
+            return true;
         auto set = element_detail::SelectionSetOf(session.ElementPicks(), m, level);
         const auto& source = view->View(element_detail::ModelOf(session), m);
         using namespace wem::geom;
@@ -581,7 +583,7 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
         if (mode == ConstructionPreview::Array && level == MeshLevel::Polygon) {
             if (s.offset.length() == 0 && s.angle == 0 && s.scale == 1) {
                 refusal = {.model = ModelRefusal::ZeroAmount};
-                return;
+                return false;
             }
             const auto& t = source.topology();
             auto pos = source.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
@@ -596,26 +598,26 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
                     auto a = transform(pos[t.from(h).value()]);
                     auto b = transform(pos[t.to(h).value()]);
                     if (!std::isfinite(a.length()) || !std::isfinite(b.length()) || !line(a, b))
-                        return;
+                        return false;
                 }
             }
-            continue;
+            return true;
         }
         if (mode == ConstructionPreview::Stitch) {
             // Each pair's way to where the two meet.
             std::vector<u32> a, b;
             if (auto why = StitchRuns(source, set, a, b); why != ModelRefusal::None) {
                 refusal = {.model = why};
-                continue;
+                return true;
             }
             auto pos = source.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
             const float meet = std::clamp(s.meet, 0.f, 1.f);
             for (usize i = 0; i < a.size(); ++i) {
                 const auto p = pos[a[i]], q = pos[b[i]], at = p + (q - p) * meet;
                 if (!line(p, at) || !line(q, at))
-                    return;
+                    return false;
             }
-            continue;
+            return true;
         }
         auto copy = source;
         ModelPlan plan;
@@ -624,7 +626,7 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
             u32 a = 0, b = 0;
             if (auto ends = BridgeEnds(scope, level, m, a, b); ends.Refused()) {
                 refusal = ends;
-                continue;
+                return true;
             }
             plan = BridgePlan(copy, level, a, b, s);
         } else if (mode == ConstructionPreview::Grid && level == MeshLevel::Border)
@@ -632,10 +634,10 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
         else if (mode == ConstructionPreview::Bevel && level == MeshLevel::Polygon)
             plan = Bevel(copy, set, s);
         else
-            continue;
+            return true;
         if (plan.refused()) {
             refusal = {.model = plan.refusal};
-            continue;
+            return true;
         }
         const auto& t = std::as_const(copy).topology();
         auto pos = copy.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
@@ -645,8 +647,21 @@ void ConstructionWire::Update(const ElementScope& scope, ConstructionPreview mod
                 if (!drawn.insert(t.edge(h).value()).second)
                     continue;
                 if (!line(pos[t.from(h).value()], pos[t.to(h).value()]))
-                    return;
+                    return false;
             }
+        return true;
+    };
+    for (const u32 m : meshes) {
+        const usize from = lines.size();
+        const bool more = draw(m);
+        // What Live Symmetry makes of them on its other sides.
+        const wem::geom::SymmetryForm* form = SymmetryFormOf(session, m);
+        const usize to = lines.size();
+        for (u32 copy = 1; form && copy <= form->copies(); ++copy)
+            for (usize i = from; i < to; ++i)
+                lines.push_back(wem::geom::MirroredPlace(*form, copy, lines[i]));
+        if (!more)
+            return;
     }
 }
 } // namespace whiteout::flakes::edit

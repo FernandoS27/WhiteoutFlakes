@@ -308,6 +308,14 @@ TEST_CASE("The plane tools put their plane up for the gizmo") {
     CHECK(Shape(ToolId::Symmetrize, MeshLevel::Mesh).empty());
     CHECK(Shape(ToolId::Symmetrize, MeshLevel::Polygon) == std::vector{MeshStep::Target});
     CHECK_FALSE(edit::Done(edit::BeginDraft(ToolId::Symmetrize, MeshLevel::Polygon, false)));
+    // Live Symmetry takes every mesh its plane reaches when nothing is selected,
+    // so it has nothing to ask for.
+    for (const MeshLevel level : {MeshLevel::Mesh, MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Border,
+                                  MeshLevel::Polygon}) {
+        CHECK(edit::RunsAt(ToolId::Symmetry, level));
+        CHECK(Shape(ToolId::Symmetry, level).empty());
+        CHECK(edit::Done(edit::BeginDraft(ToolId::Symmetry, level, false)));
+    }
     // Make Planar flattens what is selected, and asks for it when nothing is,
     // at every level that has a surface to flatten.
     for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon}) {

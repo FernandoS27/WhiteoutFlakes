@@ -68,6 +68,7 @@ bool MeshWheelNeedsSelection(MeshWheelCommand command) {
     case C::Merge:
     case C::Primitive:
     case C::Symmetrize:
+    case C::Symmetry:
     case C::MirrorFlip:
     case C::SetLevel:
     case C::ShowAll:
@@ -291,12 +292,14 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.EndSectors();
         break;
     case MeshSubmenu::Symmetry:
-        // Likewise Symmetrize's axis, and which side of it is kept.
+        // Likewise Symmetrize's axis, or its wedges, and which side is kept.
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_x", C::Symmetrize, 0);
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_y", C::Symmetrize, 1);
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_z", C::Symmetrize, 2);
+        r.Command(ui::Icon::Rotate, "edit.mesh.tool.symmetry.radial", C::Symmetrize, 3);
         r.EndSectors();
-        r.Toggle(ui::Icon::Symmetry, "edit.mesh.wheel.mirror_side", C::MirrorFlip, state.mirrorFromPositive);
+        r.Toggle(ui::Icon::Symmetry, "edit.mesh.tool.symmetry", C::Symmetry, state.symmetryOn);
+        r.Toggle(ui::Icon::Symmetrize, "edit.mesh.wheel.mirror_side", C::MirrorFlip, state.mirrorFromPositive);
         break;
     case MeshSubmenu::None:
         break;

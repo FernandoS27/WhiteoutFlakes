@@ -136,6 +136,8 @@ u8 LevelsOf(ToolId tool) {
     case ToolId::Mirror:
     case ToolId::Boolean:
         return kMesh;
+    case ToolId::Symmetry:
+        return static_cast<u8>(kMesh | kVertex | kEdge | kBorder | kPolygon);
     case ToolId::None:
     case ToolId::Count:
         break;
@@ -193,6 +195,9 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     // the gizmo to move and turn; Apply or Enter runs it. Make Planar asks for
     // what it flattens first, when nothing is selected.
     case ToolId::Slice:
+        return {};
+    // Live Symmetry takes every mesh the plane crosses when nothing is selected.
+    case ToolId::Symmetry:
         return {};
     // Symmetrize mirrors whole meshes, the ones the selection is in: below the
     // Mesh level it asks for one when nothing is selected (SYM-7).
@@ -543,25 +548,28 @@ std::span<const ToolId> ToolsOffered(MeshLevel level) {
     // the level's tools in the same sequence.
     static constexpr ToolId kMesh[] = {ToolId::ToQuads,     ToolId::ToPolygons,   ToolId::Retriangulate,
                                        ToolId::Triangulate, ToolId::Slice,        ToolId::Symmetrize,
+                                       ToolId::Symmetry,
                                        ToolId::Primitive,   ToolId::ControlGizmo, ToolId::Mirror,
                                        ToolId::Boolean};
     static constexpr ToolId kVertex[] = {ToolId::Weld,    ToolId::TargetWeld,    ToolId::Connect,
                                          ToolId::Cut,     ToolId::Collapse,      ToolId::Remove,
                                          ToolId::Delete,  ToolId::CreatePolygon, ToolId::Chamfer,
-                                         ToolId::MakePlanar};
+                                         ToolId::MakePlanar, ToolId::Symmetry};
     static constexpr ToolId kEdge[] = {ToolId::Chamfer,  ToolId::Connect,  ToolId::LoopCut,
                                        ToolId::InsertVertex, ToolId::Divide, ToolId::Cut,
                                        ToolId::Turn,     ToolId::Collapse, ToolId::Remove,
                                        ToolId::Delete,   ToolId::Hard,     ToolId::Soft,
-                                       ToolId::ExtrudeBorder, ToolId::MakePlanar, ToolId::Stitch};
+                                       ToolId::ExtrudeBorder, ToolId::MakePlanar, ToolId::Stitch,
+                                       ToolId::Symmetry};
     static constexpr ToolId kBorder[] = {ToolId::ExtrudeBorder, ToolId::Cap,        ToolId::GridFill,
                                          ToolId::Bridge,        ToolId::Stitch,     ToolId::CreatePolygon,
-                                         ToolId::TargetWeld,    ToolId::Weld,       ToolId::Delete};
+                                         ToolId::TargetWeld,    ToolId::Weld,       ToolId::Delete,
+                                         ToolId::Symmetry};
     static constexpr ToolId kPolygon[] = {
         ToolId::Extrude,    ToolId::Inset,     ToolId::Bevel,      ToolId::Poke,       ToolId::Hinge,
         ToolId::Slice,
         ToolId::Bridge,     ToolId::Detach,    ToolId::Duplicate,  ToolId::Array,      ToolId::Symmetrize,
-        ToolId::MakePlanar,
+        ToolId::Symmetry,   ToolId::MakePlanar,
         ToolId::ControlGizmo, ToolId::Primitive, ToolId::CreatePolygon, ToolId::Cut, ToolId::LoopSegment,
         ToolId::ToQuads, ToolId::ToPolygons,
         ToolId::EditTriangulation, ToolId::Retriangulate, ToolId::Triangulate,
