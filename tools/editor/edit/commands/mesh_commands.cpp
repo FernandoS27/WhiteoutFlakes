@@ -261,18 +261,10 @@ std::optional<f32> AmountArg(Args& args, std::string_view key, std::string_view 
 
 // ---- The ops -------------------------------------------------------------------
 
-ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
-    run.amount = AmountArg(args, "amount", "the distance in model units, negative pushes in", false);
-    const wem::geom::ExtrudeType type = args.Enum("type",
-                                                  {{"group", wem::geom::ExtrudeType::Group},
-                                                   {"local_normal", wem::geom::ExtrudeType::LocalNormal},
-                                                   {"by_polygon", wem::geom::ExtrudeType::ByPolygon}},
-                                                  wem::geom::ExtrudeType::Group);
-    if (!args.Ok())
-        return {};
-    const bool autoUV = args.Bool("auto_uv", false);
-    wem::geom::ExtrudeParams params;
-    params.type = type;
+/// What Extrude takes alike on faces and on edges. auto_uv was the walls' own
+/// tiling; it is now the plan's Strip.
+template <class Params>
+void ReadExtrudeShape(Args& args, Params& params) {
     params.segments = static_cast<u32>(std::clamp(args.Number("segments", 1.0f), 1.0f, 64.0f));
     params.taper = std::clamp(args.Number("taper", 0.0f), -0.95f, 4.0f);
     params.twist = std::clamp(args.Number("twist_deg", 0.0f), -720.0f, 720.0f);
@@ -281,26 +273,61 @@ ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
         params.bendToward = *toward;
     if (const std::optional<Vector3f> direction = args.Vec3("direction"))
         params.direction = *direction;
-    params.evenThickness = args.Bool("even_thickness", false);
-    // auto_uv was the walls' own tiling; at polygons it is now the plan's Strip.
     params.wallUv = args.Enum("wall_uvs",
                               {{"preserve", wem::geom::WallUv::Preserve},
                                {"extend", wem::geom::WallUv::Extend},
                                {"strip", wem::geom::WallUv::Strip},
                                {"project", wem::geom::WallUv::Project},
                                {"automatic", wem::geom::WallUv::Automatic}},
-                              autoUV ? wem::geom::WallUv::Strip : wem::geom::WallUv::Preserve);
+                              args.Bool("auto_uv", false) ? wem::geom::WallUv::Strip : wem::geom::WallUv::Preserve);
     params.projectAxis = args.Enum("project_axis", {{"x", 0u}, {"y", 1u}, {"z", 2u}}, 2u);
+}
+
+/// Extrude on edges and borders: a strip, with what only a strip has.
+ToolRefusal ExtrudeStrips(Args& args, Offer& offer, MeshLevel level) {
+    wem::geom::EdgeExtrudeParams params;
+    params.type = args.Enum("type",
+                            {{"local_normal", wem::geom::EdgeExtrudeType::Local},
+                             {"group", wem::geom::EdgeExtrudeType::Group},
+                             {"by_edge", wem::geom::EdgeExtrudeType::ByEdge}},
+                            wem::geom::EdgeExtrudeType::Local);
+    ReadExtrudeShape(args, params);
+    if (args.Has("angle_deg") && args.Has("direction"))
+        args.Fail("angle_deg turns a strip off its own way; with direction there is none. Pass one of the two.");
+    params.angle = std::clamp(args.Number("angle_deg", 0.0f), -180.0f, 180.0f);
+    params.curl = std::clamp(args.Number("curl_deg", 0.0f), -360.0f, 360.0f);
+    params.evenWidth = args.Bool("even_thickness", false);
+    params.levelEnd = args.Bool("flat_end", false);
+    params.end = args.Enum("end",
+                           {{"open", wem::geom::EdgeExtrudeEnd::Open},
+                            {"cap", wem::geom::EdgeExtrudeEnd::Cap},
+                            {"point", wem::geom::EdgeExtrudeEnd::Point}},
+                           wem::geom::EdgeExtrudeEnd::Open);
     if (!args.Ok())
         return {};
-    auto scope = offer.Scope();
-    if (level == MeshLevel::Polygon)
-        return BeginExtrude(scope, level, params);
-    auto result = BeginExtrudeBorder(scope, level);
-    if (!result.Refused())
-        if (auto* live = scope.session.LiveToChange())
-            live->mapWalls = autoUV;
-    return result;
+    return BeginExtrudeBorder(offer.Scope(), level, params);
+}
+
+ToolRefusal OpExtrude(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
+    run.amount = AmountArg(args, "amount", "the distance in model units, negative pushes in", false);
+    if (!args.Ok())
+        return {};
+    if (level != MeshLevel::Polygon)
+        return ExtrudeStrips(args, offer, level);
+    for (const char* key : {"angle_deg", "curl_deg", "flat_end", "end"})
+        if (args.Has(key))
+            args.Fail(std::string(key) + " shapes a strip: it is for level edges or borders.");
+    wem::geom::ExtrudeParams params;
+    params.type = args.Enum("type",
+                            {{"group", wem::geom::ExtrudeType::Group},
+                             {"local_normal", wem::geom::ExtrudeType::LocalNormal},
+                             {"by_polygon", wem::geom::ExtrudeType::ByPolygon}},
+                            wem::geom::ExtrudeType::Group);
+    ReadExtrudeShape(args, params);
+    params.evenThickness = args.Bool("even_thickness", false);
+    if (!args.Ok())
+        return {};
+    return BeginExtrude(offer.Scope(), level, params);
 }
 
 ToolRefusal OpInset(Args& args, Offer& offer, MeshLevel level, OpRun& run) {
@@ -1118,9 +1145,15 @@ const OpEntry kOps[] = {
      OpShape<ShapeAction::Conform>, kWrites},
     {"mesh_solidify", "Thicken the open sheets of a fully selected mesh inward and close their rims.",
      MeshLevel::Polygon, kFaces, R"("thickness":{"type":"number","minimum":0})", OpShape<ShapeAction::Solidify>, kWrites},
-    {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges.",
+    {"mesh_extrude", "Extrude selected faces or edges by a distance and select the new faces or far edges. Faces: type "
+                     "group (the default), local_normal or by_polygon. Edges and borders grow a strip, a border's "
+                     "on along the surface: type local_normal (the default), group or by_edge; angle_deg turns it "
+                     "about its edge (90 stands it up, -90 folds it under), curl_deg rolls it over its segments, "
+                     "even_thickness keeps its width round corners, flat_end brings the far side onto one plane, and "
+                     "end closes that: cap a face across a closed run, point one vertex a run (by_edge: teeth). "
+                     "direction replaces the way and the angle.",
      MeshLevel::Polygon, kFaces | kBorders | kEdges,
-     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon"],"default":"group"},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false},"wall_uvs":{"type":"string","enum":["preserve","extend","strip","project","automatic"],"default":"preserve"},"project_axis":{"type":"string","enum":["x","y","z"],"default":"z"})",
+     R"("amount":{"type":"number"},"type":{"type":"string","enum":["group","local_normal","by_polygon","by_edge"]},"angle_deg":{"type":"number","minimum":-180,"maximum":180},"curl_deg":{"type":"number","minimum":-360,"maximum":360},"flat_end":{"type":"boolean"},"end":{"type":"string","enum":["open","cap","point"]},"auto_uv":{"type":"boolean"},"segments":{"type":"integer","minimum":1,"maximum":64,"default":1},"taper":{"type":"number","minimum":-0.95,"maximum":4,"default":0},"twist_deg":{"type":"number","default":0},"bend_deg":{"type":"number","minimum":-180,"maximum":180,"default":0},"bend_toward":{"type":"array","items":{"type":"number"}},"direction":{"type":"array","items":{"type":"number"}},"even_thickness":{"type":"boolean","default":false},"wall_uvs":{"type":"string","enum":["preserve","extend","strip","project","automatic"],"default":"preserve"},"project_axis":{"type":"string","enum":["x","y","z"],"default":"z"})",
      OpExtrude, kWrites},
     {"mesh_inset", "Inset the selected faces: a rim of new faces, the inner ones selected.", MeshLevel::Polygon,
      kFaces, R"("amount":{"type":"number","minimum":0},"type":{"type":"string","enum":["group","by_polygon"],"default":"group"},"even":{"type":"boolean","default":true},"relative":{"type":"boolean","default":false},"outset":{"type":"boolean","default":false},"keep_borders":{"type":"boolean","default":false},"clamp":{"type":"boolean","default":true},"depth":{"type":"number","default":0},"corner_segments":{"type":"integer","minimum":0,"maximum":16,"default":0})",

@@ -444,11 +444,11 @@ void ViewerUI::SaveUndoKeys(const ShortcutFrame& keys) {
     }
 }
 
-// Every glyph at the size a glyph-only ribbon button draws it, on that button's
-// ground, and at twice that, with its enumerator under it: the whole set as one
-// picture, so a glyph that reads as another is caught before it is wired. On
-// the foreground list, over every window, since it is the only thing the shot
-// is of.
+// Every icon at its two sizes, with its mark and then in ink alone, its
+// enumerator under it: the whole set as one picture, so an icon that reads as
+// another, or that only its colour tells from another, is caught before it is
+// wired. On the foreground list, over every window, since it is the only thing
+// the shot is of.
 void ViewerUI::BuildIconSheet() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -456,7 +456,7 @@ void ViewerUI::BuildIconSheet() {
                       ImGui::GetColorU32(ImGuiCol_WindowBg));
     const f32 fh = ImGui::GetFrameHeight();
     const f32 cellW = std::floor(fh * 5.5f);
-    const f32 cellH = std::floor(fh * 2.0f + ImGui::GetTextLineHeight() + 3.0f);
+    const f32 cellH = std::floor(fh * 1.5f + ImGui::GetTextLineHeight() + 3.0f);
     const i32 columns = std::max(1, static_cast<i32>((vp->Size.x - 16.0f) / cellW));
     const i32 rows = std::max(1, static_cast<i32>((vp->Size.y - 16.0f) / cellH));
     // `icons-2` starts where the first page ran out of rows.
@@ -467,11 +467,22 @@ void ViewerUI::BuildIconSheet() {
         const i32 cell = i - first;
         const ImVec2 at(vp->Pos.x + 8.0f + static_cast<f32>(cell % columns) * cellW,
                         vp->Pos.y + 8.0f + static_cast<f32>(cell / columns) * cellH);
-        dl->AddRectFilled(at, ImVec2(at.x + fh, at.y + fh), ImGui::GetColorU32(ImGuiCol_MenuBarBg));
-        ui::DrawIcon(dl, icon, ImVec2(std::floor(at.x + fh * 0.5f), std::floor(at.y + fh * 0.5f)),
-                     std::floor(fh * 0.95f), ink);
-        ui::DrawIcon(dl, icon, ImVec2(at.x + fh * 2.2f, at.y + fh), std::floor(fh * 1.9f), ink);
-        dl->AddText(ImVec2(at.x, at.y + fh * 1.95f), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+        // The small ones on the button they are for.
+        const ImU32 button = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
+        const ImU32 window = ImGui::GetColorU32(ImGuiCol_WindowBg);
+        const f32 step = std::floor(fh * 1.2f);
+        const f32 midY = at.y + fh * 0.75f;
+        const auto draw = [&](f32 x, f32 size, ImU32 ground, bool marks) {
+            if (ground == button)
+                dl->AddRectFilled(ImVec2(x, midY - fh * 0.5f), ImVec2(x + fh, midY + fh * 0.5f), ground);
+            ui::DrawIcon(dl, icon, ImVec2(x + fh * 0.5f, midY), size,
+                         marks ? ui::IconPaint::On(ground, ink) : ui::IconPaint::InkOn(ground, ink));
+        };
+        draw(at.x, ui::IconSmall(), button, true);
+        draw(at.x + step, ui::IconSmall(), button, false);
+        draw(at.x + step * 2.1f, ui::IconLarge(), window, true);
+        draw(at.x + step * 3.4f, ui::IconLarge(), window, false);
+        dl->AddText(ImVec2(at.x, at.y + fh * 1.45f), ImGui::GetColorU32(ImGuiCol_TextDisabled),
                     ui::IconDebugName(icon));
     }
 }

@@ -430,14 +430,13 @@ void NodeListWindow::BuildStateMarks(u32 node) {
         return;
     // On the row the name is on, not under it.
     ImGui::SameLine();
-    const f32 side = ImGui::GetTextLineHeight();
-    const f32 marks = side * (static_cast<f32>(hidden) + static_cast<f32>(frozen) + static_cast<f32>(seeThrough));
+    // A line high, so no row grows, and as wide as the icon and a gap.
+    const ImVec2 cell(ui::IconSmall() + 2.0f, ImGui::GetTextLineHeight());
+    const f32 marks = cell.x * (static_cast<f32>(hidden) + static_cast<f32>(frozen) + static_cast<f32>(seeThrough));
     const f32 right = ImGui::GetWindowContentRegionMax().x - marks;
     if (right > ImGui::GetCursorPosX())
         ImGui::SetCursorPosX(right);
-    // Brighter than `TextDisabled`, and drawn past the row's own height: the
-    // ribbon's glyphs put their ink in the middle 60 % of the box they are
-    // given, which at one text line is a smudge.
+    // Brighter than `TextDisabled`: a mark is a state, not a hint.
     const ImU32 col = ImGui::GetColorU32(ImGuiCol_Text, 0.75f);
     // `SameLine` BEFORE each mark but never after the last: a row left open
     // would take the next node onto it, off the right of the list.
@@ -447,10 +446,10 @@ void NodeListWindow::BuildStateMarks(u32 node) {
             ImGui::SameLine(0.0f, 0.0f);
         first = false;
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton(id, ImVec2(side, side)))
+        if (ImGui::InvisibleButton(id, cell))
             on = true;
-        ui::DrawIcon(ImGui::GetWindowDrawList(), icon,
-                     ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side * 1.6f, col);
+        ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(at.x + cell.x * 0.5f, at.y + cell.y * 0.5f),
+                     ui::IconSmall(), col);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", i18n::tr(tip));
     };

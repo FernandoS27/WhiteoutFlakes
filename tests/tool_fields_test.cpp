@@ -109,6 +109,28 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
     CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeProjectAxis));
     state.extrudeWallUv = 3;
     CHECK(has(ToolId::Extrude, ToolParam::ExtrudeProjectAxis));
+    // A strip given a direction has no angle left to turn, a point no far edge
+    // to keep even or to level, and an even width is Local Normal's.
+    const auto strip = [&](ToolParam param) {
+        const std::vector<ToolParam> params = ParamsOf(ToolId::ExtrudeBorder, MeshLevel::Edge, state);
+        return std::find(params.begin(), params.end(), param) != params.end();
+    };
+    state.edgeAim = 3;
+    CHECK_FALSE(strip(ToolParam::EdgeAngle));
+    CHECK_FALSE(strip(ToolParam::EdgeEven));
+    CHECK(strip(ToolParam::EdgeLevel));
+    state.edgeAim = 0;
+    state.edgeEnd = 2;
+    CHECK(strip(ToolParam::EdgeAngle));
+    CHECK_FALSE(strip(ToolParam::EdgeEven));
+    CHECK_FALSE(strip(ToolParam::EdgeLevel));
+    state.edgeEnd = 1;
+    CHECK(strip(ToolParam::EdgeEven));
+    state.edgeType = 2;
+    CHECK_FALSE(strip(ToolParam::EdgeEven));
+    CHECK_FALSE(strip(ToolParam::EdgeProjectAxis));
+    state.edgeWallUv = 3;
+    CHECK(strip(ToolParam::EdgeProjectAxis));
     // An outset is the group's; it keeps no boundary and rounds no corner.
     state.insetOutset = true;
     CHECK(has(ToolId::Inset, ToolParam::InsetOutset));
@@ -122,14 +144,19 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
 
 TEST_CASE("Each tool's fields are the ones the design lists") {
     const edit::ElementTools state;
-    // §6's table, tool by tool. Extrude aims and then goes; a border has only
-    // one way to go, so it has no type to pick.
+    // §6's table, tool by tool. Extrude aims and then goes; an edge's strip has
+    // Extrude's shape and what only a strip has, at both its levels.
     CHECK(ParamsOf(ToolId::Extrude, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::ExtrudeType, ToolParam::Amount, ToolParam::ExtrudeSegments,
                                  ToolParam::ExtrudeTaper, ToolParam::ExtrudeTwist, ToolParam::ExtrudeBend,
                                  ToolParam::ExtrudeAim, ToolParam::ExtrudePick, ToolParam::ExtrudeWallUv});
-    CHECK(ParamsOf(ToolId::ExtrudeBorder, MeshLevel::Border, state) ==
-          std::vector<ToolParam>{ToolParam::Amount});
+    for (const MeshLevel level : {MeshLevel::Edge, MeshLevel::Border})
+        CHECK(ParamsOf(ToolId::ExtrudeBorder, level, state) ==
+              std::vector<ToolParam>{ToolParam::EdgeType, ToolParam::Amount, ToolParam::EdgeAngle,
+                                     ToolParam::EdgeSegments, ToolParam::EdgeCurl, ToolParam::EdgeTaper,
+                                     ToolParam::EdgeTwist, ToolParam::EdgeBend, ToolParam::EdgeAim,
+                                     ToolParam::ExtrudePick, ToolParam::EdgeEven, ToolParam::EdgeLevel,
+                                     ToolParam::EdgeEnd, ToolParam::EdgeWallUv});
     CHECK(ParamsOf(ToolId::Inset, MeshLevel::Polygon, state) ==
           std::vector<ToolParam>{ToolParam::InsetType, ToolParam::Amount, ToolParam::InsetDepth,
                                  ToolParam::InsetEven, ToolParam::InsetRelative, ToolParam::InsetOutset,

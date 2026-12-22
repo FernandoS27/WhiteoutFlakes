@@ -140,7 +140,7 @@ void MaterialsWorkspace::BuildLibraryGroup() {
 
         const f32 w = ColumnWidth(copyKeys, 2);
         ui::BeginRibbonRows(2, 0.0f);
-        if (ui::RibbonSmallButton("##libcopy", ui::Icon::Copy, i18n::tr(copyKeys[0]),
+        if (ui::RibbonSmallButton("##libcopy", ui::Icon::Duplicate, i18n::tr(copyKeys[0]),
                                   library.canCopy, false, w))
             panel_.Copy();
         Tip(textures ? "tex.copy.tip" : "mat.copy.tip");

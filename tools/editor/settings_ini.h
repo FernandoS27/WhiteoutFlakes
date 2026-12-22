@@ -248,6 +248,11 @@ void SaveColorThemeKey(const std::string& key);
 bool LoadLightInterface();
 void SaveLightInterface(bool light);
 
+// `[Viewer] ColouredIcons=`: Preferences ▸ Themes, whether icons wear the
+// theme's colours (icon_paint.h). They do when unset.
+bool LoadColouredIcons();
+void SaveColouredIcons(bool on);
+
 // `[Mcp] Enabled= Port= Allowed= Roots=`: Preferences ▸ General ▸ MCP server
 // (MCP_SERVER_PLAN.md M0.7). `Allowed` lists the clients the user chose to
 // always allow, and `Roots` the folders saves may write into, `|`-separated.

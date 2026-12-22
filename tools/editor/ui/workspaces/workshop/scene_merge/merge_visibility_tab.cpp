@@ -219,7 +219,7 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                     if (row.key.mesh) {
                         const ImVec2 icon = ImGui::GetCursorScreenPos();
                         ui::DrawIcon(ImGui::GetWindowDrawList(), ui::Icon::Mesh,
-                                     ImVec2(icon.x + side * 0.5f, icon.y + side * 0.5f), side,
+                                     ImVec2(icon.x + side * 0.5f, icon.y + side * 0.5f), ui::IconSmall(),
                                      ImGui::GetColorU32(ImGuiCol_Text));
                         ImGui::Dummy(ImVec2(side, side));
                         ImGui::SameLine();

@@ -170,7 +170,7 @@ void UvRibbon::BuildSelect() {
             session)
             session->UvView().tool = edit::UvTool::Select;
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-        if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::Unlink, Tip("uv.tool.cut_brush.tip", Hotkey::UvCutTool).c_str(),
+        if (ui::RibbonIconButton("##uvtool.cut", ui::Icon::SeamBrush, Tip("uv.tool.cut_brush.tip", Hotkey::UvCutTool).c_str(),
                                  session != nullptr, !select && session) == ui::RibbonPress::Main &&
             session)
             edit::ToggleCutBrush(session->UvView());
@@ -217,8 +217,8 @@ void UvRibbon::BuildSelect() {
 
 void UvRibbon::BuildCut() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.uv_cut"), ui::Icon::Unlink, [&] {
-        if (ui::RibbonButton("##uv.mark", ui::Icon::Unlink, T("uv.tool.mark_seam"), session != nullptr) && session)
+    ui::RibbonGroup(T("ribbon.group.uv_cut"), ui::Icon::SeamMark, [&] {
+        if (ui::RibbonButton("##uv.mark", ui::Icon::SeamMark, T("uv.tool.mark_seam"), session != nullptr) && session)
             Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); }, "uv.tool.mark_seam", true);
         if (ImGui::IsItemHovered())
             ui::Tooltip(Tip("uv.tool.mark_seam.tip", Hotkey::UvMarkSeam).c_str());
@@ -227,7 +227,7 @@ void UvRibbon::BuildCut() {
         bool autoSeams = false;
         Columns(
             {
-                {"##uv.clear", ui::Icon::Link, "uv.tool.clear_seam", "uv.tool.clear_seam.tip",
+                {"##uv.clear", ui::Icon::SeamClear, "uv.tool.clear_seam", "uv.tool.clear_seam.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); }, "uv.tool.clear_seam",
                          true);
@@ -236,7 +236,7 @@ void UvRibbon::BuildCut() {
                 {"##uv.around", ui::Icon::PickFace, "uv.tool.around", "uv.tool.around.tip",
                  [this] { Run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); }, "uv.tool.around", true); },
                  false, Hotkey::UvMarkAround},
-                {"##uv.autoseams", ui::Icon::Symmetry, "uv.tool.auto_seams", "uv.tool.auto_seams.tip",
+                {"##uv.autoseams", ui::Icon::AutoSeams, "uv.tool.auto_seams", "uv.tool.auto_seams.tip",
                  [&autoSeams] { autoSeams = true; }},
                 {"##uv.mirror", ui::Icon::Symmetry, "uv.tool.mirror", "uv.tool.mirror.tip",
                  [session] {
@@ -244,7 +244,7 @@ void UvRibbon::BuildCut() {
                          session->UvView().mirror = !session->UvView().mirror;
                  },
                  options.mirror},
-                {"##uv.brush", ui::Icon::Unlink, "uv.tool.cut_brush", "uv.tool.cut_brush.tip",
+                {"##uv.brush", ui::Icon::SeamBrush, "uv.tool.cut_brush", "uv.tool.cut_brush.tip",
                  [session] {
                      if (session)
                          edit::ToggleCutBrush(session->UvView());
@@ -277,8 +277,8 @@ void UvRibbon::BuildCut() {
 
 void UvRibbon::BuildUnwrap() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.uv_unwrap"), ui::Icon::Islands, [&] {
-        if (ui::RibbonButton("##uv.unwrap", ui::Icon::Islands, T("uv.tool.unwrap"), session != nullptr) && session)
+    ui::RibbonGroup(T("ribbon.group.uv_unwrap"), ui::Icon::Unwrap, [&] {
+        if (ui::RibbonButton("##uv.unwrap", ui::Icon::Unwrap, T("uv.tool.unwrap"), session != nullptr) && session)
             overlay_.RunAdjustable(UvOverlay::Adjust::Unwrap);
         if (ImGui::IsItemHovered())
             ui::Tooltip(Tip("uv.tool.unwrap.tip", Hotkey::UvUnwrap).c_str());
@@ -287,10 +287,10 @@ void UvRibbon::BuildUnwrap() {
         bool quick = false;
         Columns(
             {
-                {"##uv.project", ui::Icon::Cube, "uv.tool.project", "uv.tool.project.tip", [&project] { project = true; }},
+                {"##uv.project", ui::Icon::Project, "uv.tool.project", "uv.tool.project.tip", [&project] { project = true; }},
                 {"##uv.quick", ui::Icon::Auto, "uv.tool.quick_unwrap", "uv.tool.quick_unwrap.tip",
                  [&quick] { quick = true; }},
-                {"##uv.live", ui::Icon::Auto, "uv.window.live", "uv.window.live.tip",
+                {"##uv.live", ui::Icon::Loop, "uv.window.live", "uv.window.live.tip",
                  [session] {
                      if (session)
                          session->UvView().live = !session->UvView().live;
@@ -320,23 +320,23 @@ void UvRibbon::BuildUnwrap() {
 
 void UvRibbon::BuildPack() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.uv_pack"), ui::Icon::Sets, [&] {
+    ui::RibbonGroup(T("ribbon.group.uv_pack"), ui::Icon::Pack, [&] {
         const edit::UvViewOptions options = session ? session->UvView() : edit::UvViewOptions{};
-        if (ui::RibbonButton("##uv.pack", ui::Icon::Sets, T("uv.tool.pack"), session != nullptr) && session)
+        if (ui::RibbonButton("##uv.pack", ui::Icon::Pack, T("uv.tool.pack"), session != nullptr) && session)
             overlay_.RunAdjustable(UvOverlay::Adjust::Pack);
         if (ImGui::IsItemHovered())
             ui::Tooltip(Tip("uv.tool.pack.tip", Hotkey::UvPack).c_str());
         ImGui::SameLine();
         Columns(
             {
-                {"##uv.density", ui::Icon::Scale, "uv.tool.density", "uv.tool.density.tip",
+                {"##uv.density", ui::Icon::DensityMatch, "uv.tool.density", "uv.tool.density.tip",
                  [this, options] {
                      const u32 r = options.packResolution;
                      Run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); }, "uv.tool.density",
                          true);
                  },
                  false, Hotkey::UvMatchDensity},
-                {"##uv.setdensity", ui::Icon::Scale, "uv.tool.set_density", "uv.tool.set_density.tip",
+                {"##uv.setdensity", ui::Icon::DensitySet, "uv.tool.set_density", "uv.tool.set_density.tip",
                  [this, session, options] {
                      if (!session)
                          return;
@@ -356,7 +356,7 @@ void UvRibbon::BuildPack() {
 
 void UvRibbon::BuildCheck() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.uv_check"), ui::Icon::Heat, [&] {
+    ui::RibbonGroup(T("ribbon.group.uv_check"), ui::Icon::ViewProblems, [&] {
         const u32 problems = session ? edit::CachedProblems(overlay_.Scope(*session)).Problems() : 0u;
         // The count is the large button: what to do next, at a glance.
         char label[64];
@@ -364,7 +364,7 @@ void UvRibbon::BuildCheck() {
             std::snprintf(label, sizeof(label), "%s", T("uv.panel.no_problems"));
         else
             std::snprintf(label, sizeof(label), T("uv.ribbon.problems"), static_cast<int>(problems));
-        if (ui::RibbonButton("##uv.check", ui::Icon::Heat, label, session != nullptr, problems != 0) && session &&
+        if (ui::RibbonButton("##uv.check", ui::Icon::ViewProblems, label, session != nullptr, problems != 0) && session &&
             problems != 0) {
             // The first row with a count, selected.
             const edit::UvProblems& rows = edit::CachedProblems(overlay_.Scope(*session));
@@ -421,17 +421,17 @@ void UvRibbon::BuildStraighten() {
                          true);
                  },
                  false, Hotkey::UvRelax},
-                {"##uv.straighten", ui::Icon::Move, "uv.tool.straighten", "uv.tool.straighten.tip",
+                {"##uv.straighten", ui::Icon::Straighten, "uv.tool.straighten", "uv.tool.straighten.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); }, "uv.tool.straighten", true);
                  },
                  false, Hotkey::UvStraighten},
-                {"##uv.rectangle", ui::Icon::Extents, "uv.tool.rectangle", "uv.tool.rectangle.tip",
+                {"##uv.rectangle", ui::Icon::Rectify, "uv.tool.rectangle", "uv.tool.rectangle.tip",
                  [this] {
                      Run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); }, "uv.tool.rectangle", true);
                  },
                  false, Hotkey::UvRectangle},
-                {"##uv.pin", ui::Icon::PickPoint, "uv.tool.pin", "uv.tool.pin.tip",
+                {"##uv.pin", ui::Icon::Pin, "uv.tool.pin", "uv.tool.pin.tip",
                  [this] { Run([](const edit::ElementScope& s) { return edit::Pin(s); }, "uv.tool.pin", true); },
                  false, Hotkey::UvPin},
             },
@@ -441,13 +441,13 @@ void UvRibbon::BuildStraighten() {
 
 void UvRibbon::BuildArrange() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    ui::RibbonGroup(T("ribbon.group.uv_arrange"), ui::Icon::Move, [&] {
+    ui::RibbonGroup(T("ribbon.group.uv_arrange"), ui::Icon::Align, [&] {
         bool flip = false;
         bool turn = false;
         bool align = false;
         Columns(
             {
-                {"##uv.orient", ui::Icon::Rotate, "uv.tool.orient", "uv.tool.orient.tip",
+                {"##uv.orient", ui::Icon::Orient, "uv.tool.orient", "uv.tool.orient.tip",
                  [this] { Run([](const edit::ElementScope& s) { return edit::OrientCmd(s); }, "uv.tool.orient", true); },
                  false, Hotkey::UvOrient},
                 {"##uv.stackmirrored", ui::Icon::Copy, "uv.tool.stack_mirrored", "uv.tool.stack_mirrored.tip",
@@ -456,9 +456,9 @@ void UvRibbon::BuildArrange() {
                          true);
                  },
                  false, Hotkey::UvStackMirrored},
-                {"##uv.flip", ui::Icon::Symmetry, "uv.tool.flip", nullptr, [&flip] { flip = true; }},
+                {"##uv.flip", ui::Icon::FlipIsland, "uv.tool.flip", nullptr, [&flip] { flip = true; }},
                 {"##uv.turn", ui::Icon::Rotate, "uv.tool.rotate", "uv.tool.rotate.tip", [&turn] { turn = true; }},
-                {"##uv.align", ui::Icon::Extents, "uv.tool.align", nullptr, [&align] { align = true; }},
+                {"##uv.align", ui::Icon::Align, "uv.tool.align", nullptr, [&align] { align = true; }},
             },
             session != nullptr);
         const auto command = [this](const char* key, auto body) {

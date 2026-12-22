@@ -36,7 +36,7 @@
 //     ui::EndRibbon();
 // ============================================================================
 
-#include "icon.h"
+#include "icon_paint.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -47,14 +47,29 @@ namespace whiteout::flakes::ui {
 
 // ---- Icons ----
 
-/// @p size is the box the glyph is drawn to fit, centred on @p centre.
-void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, ImU32 col);
+// DrawIcon itself, and what an icon is drawn in, are icon_paint.h's.
 
 /// How many `Icon` values there are, and each one's enumerator as text — for
 /// the `icons` capture, which draws every glyph under its name so the set is
 /// reviewed as one picture. Debug text: ASCII, and never translated.
 i32 IconCount();
 const char* IconDebugName(Icon icon);
+
+// ---- A button's face ----
+
+/// The face of the button just submitted, for one drawn by hand: @p rest, or
+/// the accent whole while @p on. Under the pointer it takes a part of the accent
+/// and an edge of more, faded in, where Dear ImGui's own hover is a slab of the
+/// accent at full strength, on which an icon's colour would be lost. @p bare
+/// draws nothing at rest, for a button standing on the very ground it would
+/// paint. Returns how far the pointer has lit it, 0-1.
+f32 ButtonFace(ImU32 rest, bool on = false, bool bare = false);
+
+/// ImGui::Button with that face: for a panel's button that wears an icon.
+bool SoftButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f), bool on = false);
+/// What the icon on the SoftButton just submitted is drawn in: ink alone while
+/// it is @p on or disabled. Asked for before anything else is submitted.
+IconPaint SoftButtonPaint(bool on = false);
 
 // ---- Popups hung off a ribbon item ----
 
@@ -168,8 +183,10 @@ void HoldGroupOpen(const char* caption);
 const char* RibbonCollapsedFrom();
 
 /// A large button: the icon over the label, the group's full height. @p active
-/// holds it in its pressed colour (a button that toggles a window).
-bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled = true, bool active = false);
+/// holds it in its pressed colour (a button that toggles a window). @p marks
+/// false draws the icon in ink alone: the button names a place, not a command.
+bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled = true, bool active = false,
+                  bool marks = true);
 
 /// A one-row button: the glyph, then the label beside it. What a group is built
 /// from when its commands are worth a word each but not a third of the strip —

@@ -130,9 +130,9 @@ bool ViewNavigation::Square(const char* id, i32 icon, bool on, bool enabled) {
                                           : ui::WellInk();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(at, ImVec2(at.x + s, at.y + s), ground, ImGui::GetStyle().FrameRounding);
-    // As a ribbon icon button draws it: the grid keeps the ink to its middle.
-    ui::DrawIcon(dl, static_cast<ui::Icon>(icon), ImVec2(std::floor(at.x + s * 0.5f), std::floor(at.y + s * 0.5f)),
-                 std::floor(s * 0.95f), ink);
+    // No mark: every one of these is about the view, and none about the model.
+    ui::DrawIcon(dl, static_cast<ui::Icon>(icon), ImVec2(at.x + s * 0.5f, at.y + s * 0.5f), ui::IconSmall(),
+                 ui::IconPaint::InkOn(ground, ink));
     return clicked && enabled;
 }
 

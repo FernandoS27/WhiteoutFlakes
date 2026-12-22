@@ -256,22 +256,34 @@ wdx_add_edit_test(node_clipboard_test node_clipboard_test.cpp)
 # The ribbon and its icons, for the tests that draw a ring or a field.
 set(WDX_RIBBON_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/curves.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icon_paint.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/bodies.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/brush.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/document.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/draw_icon.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/general.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/mesh.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/mesh_tools.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/navigation.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/physics.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/profiles.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/skin.cpp"
-    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/spaces.cpp")
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/edges.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/forces.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/joints.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/keys.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/modelling.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/pen.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/playback.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/select.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/states.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/transform.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/uv.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/view.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/weights.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/workspaces.cpp")
 # G-W3 — the ring's geometry: which sector a pointer is in. Header-only apart
 # from ImGui, and it needs no ImGui context.
 wdx_add_test(wheel_geometry_test wheel_geometry_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_wheel.cpp"
              ${WDX_RIBBON_SOURCES})
 target_include_directories(wheel_geometry_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+# The icons the pen draws, held to the rules they are drawn by, on the CPU.
+wdx_add_test(icon_rules_test icon_rules_test.cpp ${WDX_RIBBON_SOURCES})
+target_include_directories(icon_rules_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_pick.cpp"
@@ -756,8 +768,11 @@ target_include_directories(color_theme_test PRIVATE
 # under both. imgui_theme.cpp also bakes the fonts, hence the embedded Roboto
 # header WhiteoutFlakesEmbedded generates.
 wdx_add_test(interface_theme_test interface_theme_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/color_theme.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_theme.cpp")
 target_include_directories(interface_theme_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${EMBED_OUT_DIR}")
 add_dependencies(interface_theme_test WhiteoutFlakesEmbedded)

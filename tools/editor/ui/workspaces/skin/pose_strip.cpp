@@ -35,17 +35,17 @@ bool SwitchButton(const char* id, const char* label, bool on) {
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 h = ImGui::GetFrameHeight();
     const f32 pad = style.FramePadding.x;
-    const f32 glyph = std::floor(h * 0.8f);
+    const f32 glyph = ui::IconSmall();
     const ImVec2 text = ImGui::CalcTextSize(label);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(pad * 3.0f + glyph + text.x, h));
     const ImVec2 p0 = ImGui::GetItemRectMin();
     const ImVec2 p1 = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImGuiCol fill = on ? ImGuiCol_ButtonActive : ImGui::IsItemHovered() ? ImGuiCol_ButtonHovered : ImGuiCol_Button;
-    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(fill), style.FrameRounding);
+    ui::ButtonFace(ImGui::GetColorU32(ImGuiCol_Button), on);
     const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
     const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
-    ui::DrawIcon(dl, ui::Icon::Pose, ImVec2(std::floor(p0.x + pad + glyph * 0.5f), cy), h, ink);
+    ui::DrawIcon(dl, ui::Icon::Pose, ImVec2(p0.x + pad + glyph * 0.5f, cy), glyph,
+                 ui::IconPaint::InkOn(ImGui::GetColorU32(on ? ImGuiCol_ButtonActive : ImGuiCol_Button), ink));
     dl->AddText(ImVec2(std::floor(p0.x + pad * 2.0f + glyph), std::floor(cy - text.y * 0.5f)), ink, label);
     return pressed;
 }

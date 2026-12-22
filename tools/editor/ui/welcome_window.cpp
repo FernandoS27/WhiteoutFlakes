@@ -666,7 +666,7 @@ void WelcomeWindow::BuildStart(f32 width) {
         return ui::MeasureWrapped(text.c_str(), textW).y;
     };
     const f32 words = std::max(tall(storageText) + style.ItemSpacing.y + tall(storageFound), tall(fileText));
-    const f32 icon = line * 1.6f;
+    const f32 icon = ui::IconLarge();
     const f32 height = pad * 2.0f + icon + style.ItemSpacing.y * 3.0f + words + ImGui::GetFrameHeight();
 
     struct Card {

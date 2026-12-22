@@ -136,7 +136,7 @@ void NormalsRibbon::BuildSelect() {
         static constexpr std::array<Tool, 3> kTools = {{
             {"##ntool.select", ui::Icon::Pointer, "edit.normals.tool.select", NormalsTool::Select,
              Hotkey::NormalsSelectTool},
-            {"##ntool.aim", ui::Icon::Move, "edit.normals.aim.tip", NormalsTool::Aim, Hotkey::NormalsAim},
+            {"##ntool.aim", ui::Icon::Aim, "edit.normals.aim.tip", NormalsTool::Aim, Hotkey::NormalsAim},
             {"##ntool.rotate", ui::Icon::Rotate, "edit.normals.rotate.tip", NormalsTool::Rotate,
              Hotkey::NormalsRotate},
         }};
@@ -176,14 +176,14 @@ void NormalsRibbon::BuildSelect() {
             overlay_.Select(edit::ElementCommand::Loop);
         // A smooth group shades soft and a hard edge is where it breaks.
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-        if (ui::RibbonIconButton("##nsel.group", ui::Icon::Soft,
+        if (ui::RibbonIconButton("##nsel.group", ui::Icon::SelectSmooth,
                                  (std::string(T("edit.normals.select.group")) + "\n" + Tip("edit.normals.select.group.tip"))
                                      .c_str(),
                                  live) == Press::Main &&
             live)
             overlay_.SelectGroups();
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-        if (ui::RibbonIconButton("##nsel.hard", ui::Icon::Hard,
+        if (ui::RibbonIconButton("##nsel.hard", ui::Icon::SelectSharp,
                                  (std::string(T("edit.normals.select.hard")) + "\n" + Tip("edit.normals.select.hard.tip"))
                                      .c_str(),
                                  live) == Press::Main &&

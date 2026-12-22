@@ -25,8 +25,8 @@ constexpr std::array<Verb, static_cast<usize>(SelectVerb::Count)> kVerbs = {{
     {"grow", {Icon::Grow, "edit.mesh.select.grow", "skin.tip.grow", nullptr, Hotkey::SelectGrow}},
     {"shrink", {Icon::Shrink, "edit.mesh.select.shrink", "skin.tip.shrink", nullptr, Hotkey::SelectShrink}},
     {"linked", {Icon::Islands, "edit.mesh.select.linked", "edit.mesh.select.linked", nullptr, Hotkey::SelectLinked}},
-    {"loop", {Icon::LoopCut, "edit.mesh.select.loop", "edit.mesh.select.loop", nullptr, Hotkey::SelectLoop}},
-    {"ring", {Icon::Connect, "edit.mesh.select.ring", "edit.mesh.select.ring", nullptr, Hotkey::SelectRing}},
+    {"loop", {Icon::SelectLoop, "edit.mesh.select.loop", "edit.mesh.select.loop", nullptr, Hotkey::SelectLoop}},
+    {"ring", {Icon::SelectRing, "edit.mesh.select.ring", "edit.mesh.select.ring", nullptr, Hotkey::SelectRing}},
     {"subtree",
      {Icon::Nodes, "edit.select_subtree", "edit.wheel.select_subtree", "edit.select_subtree.tip", Hotkey::Count}},
     {"bymaterial",
@@ -88,26 +88,23 @@ void DragGlyphs(bool first, bool& lasso, bool* through, bool enabled) {
 bool SelectButton(SelectVerb verb, const SelectButtonOptions& options) {
     const SelectLook& look = LookOf(verb);
     const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 glyph = ImGui::GetFontSize();
+    // No taller than a compact button, which is one line high.
+    const f32 glyph = options.compact ? ImGui::GetFontSize() - 1.0f : IconSmall();
     const std::string text =
         std::string(options.label ? options.label : i18n::tr(look.wordKey)) + "##selb." + Of(verb).id;
     // The glyph sits in the room a wider left padding leaves before the word.
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x * 2.0f + glyph,
                                                            options.compact ? 0.0f : style.FramePadding.y));
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
-    if (options.active)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     ImGui::BeginDisabled(!options.enabled);
-    const bool pressed = ImGui::Button(text.c_str(), options.size);
+    const bool pressed = SoftButton(text.c_str(), options.size, options.active);
     ImGui::EndDisabled();
-    if (options.active)
-        ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     DrawIcon(ImGui::GetWindowDrawList(), look.icon,
              ImVec2(lo.x + style.FramePadding.x + glyph * 0.5f, (lo.y + hi.y) * 0.5f), glyph,
-             ImGui::GetColorU32(options.enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+             SoftButtonPaint(options.active));
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         // A button in its tool's own words says only what it adds to them.
         if (options.label) {

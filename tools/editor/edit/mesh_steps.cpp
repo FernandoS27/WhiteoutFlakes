@@ -34,6 +34,9 @@ constexpr MeshStep kTargetOffsetSegments[] = {MeshStep::Target, MeshStep::Offset
 // its rounded corners. Apply finishes at any of them.
 constexpr MeshStep kExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Segments,
                                       MeshStep::Taper,  MeshStep::Twist,  MeshStep::Bend};
+// An edge's strip is turned about the edge first, and rolls once it has rows.
+constexpr MeshStep kEdgeExtrudeSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Angle, MeshStep::Segments,
+                                          MeshStep::Curl,   MeshStep::Taper,  MeshStep::Twist, MeshStep::Bend};
 constexpr MeshStep kInsetSteps[] = {MeshStep::Target, MeshStep::Amount, MeshStep::Depth, MeshStep::Segments};
 // Poke's: the polygons, the spot on them its tip stands on (3ds Max's Insert
 // Vertex), then Extrude's shaping of the spike.
@@ -162,6 +165,7 @@ std::span<const MeshStep> StepsOf(ToolId tool, MeshLevel level, PrimitiveKind sh
     case ToolId::Poke:
         return kPokeSteps;
     case ToolId::ExtrudeBorder:
+        return kEdgeExtrudeSteps;
     case ToolId::Chamfer:
     case ToolId::Weld:
         return kTargetAmount;
@@ -482,12 +486,21 @@ const char* StepKey(const MeshDraft& draft) {
     case MeshStep::Segments:
         if (draft.tool == ToolId::Extrude || draft.tool == ToolId::Poke)
             return "edit.mesh.step.extrude.segments";
+        if (draft.tool == ToolId::ExtrudeBorder)
+            return "edit.mesh.step.edge.segments";
         if (draft.tool == ToolId::Inset)
             return "edit.mesh.step.corners";
         return draft.tool == ToolId::GridFill ? "edit.mesh.step.grid_fill" : "edit.mesh.step.segments";
-    // A spike has no top to widen: its taper swells or pinches its sides.
+    // A spike has no top to widen: its taper swells or pinches its sides. A
+    // strip has a far side rather than a top.
     case MeshStep::Taper:
-        return draft.tool == ToolId::Poke ? "edit.mesh.step.poke.taper" : "edit.mesh.step.taper";
+        return draft.tool == ToolId::Poke            ? "edit.mesh.step.poke.taper"
+               : draft.tool == ToolId::ExtrudeBorder ? "edit.mesh.step.edge.taper"
+                                                     : "edit.mesh.step.taper";
+    case MeshStep::Angle:
+        return "edit.mesh.step.edge.angle";
+    case MeshStep::Curl:
+        return "edit.mesh.step.edge.curl";
     case MeshStep::Twist:
         return "edit.mesh.step.twist";
     case MeshStep::Bend:

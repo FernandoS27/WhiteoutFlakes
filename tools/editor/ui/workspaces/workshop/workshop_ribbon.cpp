@@ -30,7 +30,9 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
     ui::RibbonGroup(i18n::tr("ribbon.group.workshop"), ui::Icon::Merge, [&] {
         // Which tool, by category, as the panel's picker lists them.
         const WorkshopToolInfo& current = WorkshopToolOf(tool);
-        const bool openTools = ui::RibbonButton("##workshop.tool", current.icon, i18n::tr(current.key), true, false);
+        // Ink alone: the button names the tool that is open, and runs nothing.
+        const bool openTools =
+            ui::RibbonButton("##workshop.tool", current.icon, i18n::tr(current.key), true, false, false);
         const ui::PopupAnchor toolsAnchor = ui::ItemPopupAnchor();
         if (openTools)
             ImGui::OpenPopup("##workshoptools");
@@ -50,7 +52,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
                 PortraitOverlay::NewCamera(app);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("portrait.camera.new.tip"));
-            if (ui::RibbonButton("##workshop.portrait.frame", ui::Icon::FrameKeys, i18n::tr("portrait.frame"), true,
+            if (ui::RibbonButton("##workshop.portrait.frame", ui::Icon::FrameSelected, i18n::tr("portrait.frame"), true,
                                  false))
                 PortraitOverlay::FrameSubject(app);
             if (ImGui::IsItemHovered())
@@ -72,7 +74,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
             if (ImGui::IsItemHovered())
                 ui::Tooltip(hotkeys::WithKeys(i18n::tr("fracture.pick.pieces.tip"), hotkeys::Hotkey::FracturePickPieces)
                                 .c_str());
-            if (ui::RibbonButton("##workshop.fracture.frame", ui::Icon::FrameKeys, i18n::tr("fracture.frame"),
+            if (ui::RibbonButton("##workshop.fracture.frame", ui::Icon::FrameSelected, i18n::tr("fracture.frame"),
                                  !fracture.settings.targets.empty(), false))
                 FractureOverlay::FrameTargets(app);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

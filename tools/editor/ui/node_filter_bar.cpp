@@ -138,9 +138,8 @@ void NodeRowLabel(wem::NodeKind kind, ImU32 ink, std::string_view name, std::str
 }
 
 void PartRowLabel(Icon icon, ImU32 ink, std::string_view name, std::string_view found, bool dim) {
-    // A ribbon glyph inks the middle 60 % of its box: grown to a kind's size.
-    const auto draw = [icon](ImDrawList* dl, ImVec2 centre, f32 side, ImU32 col) {
-        DrawIcon(dl, icon, centre, side * 1.6f, col);
+    const auto draw = [icon](ImDrawList* dl, ImVec2 centre, f32, ImU32 col) {
+        DrawIcon(dl, icon, centre, IconSmall(), col);
     };
     RowLabel(draw, ink, name, found, dim);
 }

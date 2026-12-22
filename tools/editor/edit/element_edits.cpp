@@ -1776,8 +1776,6 @@ ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool 
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     LiveGesture gesture;
     gesture.tool = tool;
-    // A polygon Extrude lays its walls' UVs in the plan (`ExtrudeParams::wallUv`).
-    gesture.mapWalls = tool == LiveTool::ExtrudeBorder && session.ElementToolState().mapWalls;
     gesture.level = level;
     gesture.selectionBefore = session.ElementPicks();
     const ToolRefusal written = CaptureAndWrite(scope, meshes, gesture.captured);
@@ -1816,6 +1814,13 @@ wem::geom::InsetType InsetTypeOf(const ElementTools& tools) {
                                                    : wem::geom::InsetType::Group;
 }
 
+/// The direction an Extrude's aim stands for (0 its own normals, 1-3 an axis, 4
+/// the picked one), zero for its own.
+static Vector3f AimDirection(u32 aim, const Vector3f& picked) {
+    const Vector3f kAxes[] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    return aim >= 1 && aim <= 3 ? kAxes[aim - 1] : aim == 4 ? picked : Vector3f{0.0f, 0.0f, 0.0f};
+}
+
 wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
     wem::geom::ExtrudeParams params;
     params.type = ExtrudeTypeOf(tools);
@@ -1824,14 +1829,29 @@ wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
     params.twist = tools.extrudeTwist;
     params.bend = tools.extrudeBend;
     params.bendToward = tools.extrudeBendToward;
-    const Vector3f kAxes[] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
-    if (tools.extrudeAim >= 1 && tools.extrudeAim <= 3)
-        params.direction = kAxes[tools.extrudeAim - 1];
-    else if (tools.extrudeAim == 4)
-        params.direction = tools.extrudePicked;
+    params.direction = AimDirection(tools.extrudeAim, tools.extrudePicked);
     params.evenThickness = tools.extrudeEven;
     params.wallUv = static_cast<wem::geom::WallUv>(std::min(tools.extrudeWallUv, 4u));
     params.projectAxis = std::min(tools.extrudeProjectAxis, 2u);
+    return params;
+}
+
+wem::geom::EdgeExtrudeParams EdgeExtrudeParamsOf(const ElementTools& tools) {
+    wem::geom::EdgeExtrudeParams params;
+    params.type = static_cast<wem::geom::EdgeExtrudeType>(std::min(tools.edgeType, 2u));
+    params.segments = std::clamp(tools.edgeSegments, 1u, 64u);
+    params.direction = AimDirection(tools.edgeAim, tools.edgePicked);
+    params.angle = tools.edgeAim == 0 ? tools.edgeAngle : 0.0f;
+    params.curl = tools.edgeCurl;
+    params.taper = tools.edgeTaper;
+    params.twist = tools.edgeTwist;
+    params.bend = tools.edgeBend;
+    params.bendToward = tools.edgeBendToward;
+    params.evenWidth = tools.edgeEven;
+    params.levelEnd = tools.edgeLevel;
+    params.end = static_cast<wem::geom::EdgeExtrudeEnd>(std::min(tools.edgeEnd, 2u));
+    params.wallUv = static_cast<wem::geom::WallUv>(std::min(tools.edgeWallUv, 4u));
+    params.projectAxis = std::min(tools.edgeProjectAxis, 2u);
     return params;
 }
 
@@ -1863,14 +1883,47 @@ ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::
                           });
 }
 
-ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level) {
+/// The open strip's far side picked, in the preview's own numbering, as Apply
+/// leaves it: its edges or, of a strip that ends in a point, those that meet
+/// there. A cap leaves the Border level none.
+static void PickStrip(EditSession& session, MeshLevel level) {
+    const LiveGesture* open = session.Live();
+    if (!open || open->tool != LiveTool::ExtrudeBorder)
+        return;
+    ElementSelections& picks = session.ElementPicksToChange();
+    for (usize i = 0; i < open->plans.size(); ++i) {
+        const u32 mesh = open->captured[i].mesh;
+        const geom::Topology& topology = ModelOf(session).meshes[mesh].topology();
+        const geom::ElementSet& output = open->plans[i].selection;
+        std::vector<u32> edges = output.edges;
+        if (edges.empty() && !output.vertices.empty()) {
+            const std::set<u32> tips(output.vertices.begin(), output.vertices.end());
+            for (u32 e = 0; e < topology.edgeCount(); ++e) {
+                const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+                if (!topology.isDeleted(geom::EdgeId(e)) &&
+                    (tips.contains(topology.from(h).value()) || tips.contains(topology.to(h).value())))
+                    edges.push_back(e);
+            }
+        }
+        if (level == MeshLevel::Border)
+            std::erase_if(edges, [&](u32 e) { return !topology.isBoundary(geom::EdgeId(e)); });
+        ElementSelection& selection = picks.Of(mesh);
+        selection.Clear();
+        selection.At(level).SetAll(edges);
+    }
+}
+
+ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level,
+                               const wem::geom::EdgeExtrudeParams& params) {
     if (level != MeshLevel::Border && level != MeshLevel::Edge)
         return {.model = wem::geom::ModelRefusal::EmptySelection};
     const auto extrude = level == MeshLevel::Edge ? geom::PlanExtrudeEdges : geom::PlanExtrudeBorder;
-    return OpenAmountTool(scope, level, LiveTool::ExtrudeBorder,
-                          [&](wem::Mesh& mesh, u32, const geom::ElementSet& set) {
-                              return extrude(mesh, skinning::BuildPointTable(mesh), set);
-                          });
+    const ToolRefusal opened = OpenAmountTool(scope, level, LiveTool::ExtrudeBorder,
+                                              [&](wem::Mesh& mesh, u32, const geom::ElementSet& set) {
+                                                  return extrude(mesh, skinning::BuildPointTable(mesh), set, params);
+                                              });
+    PickStrip(scope.session, level);
+    return opened;
 }
 
 ToolRefusal BeginInset(const ElementScope& scope, MeshLevel level, wem::geom::InsetType type) {
@@ -2187,7 +2240,7 @@ ToolRefusal BeginExtrudeDrag(const ElementScope& scope, MeshLevel level, MoveDra
                                          ? geom::PlanExtrudeFaces(
                                                mesh, skinning::BuildPointTable(mesh), chosen,
                                                {.type = wem::geom::ExtrudeType::Group})
-                                         : extrude(mesh, skinning::BuildPointTable(mesh), chosen);
+                                         : extrude(mesh, skinning::BuildPointTable(mesh), chosen, {});
                           });
 }
 

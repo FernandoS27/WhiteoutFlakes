@@ -4,6 +4,7 @@
 #include "app/platform_window.h"
 #include "app/viewer_app.h"
 #include "edit/node_shapes.h"
+#include "icon_paint.h"
 #include "imgui_gizmo.h"
 #include "imgui_theme.h"
 #include "imgui_window_chrome.h"
@@ -37,6 +38,7 @@ u32 NodeInk(const ui::Rgba& c, i32 alpha = 235) {
 ThemesWindow::ThemesWindow(UiContext& ctx) : ctx_(ctx) {
     if (const std::optional<ui::ColorTheme> saved = ui::ColorThemeFromKey(LoadColorThemeKey()))
         ui::SetColorTheme(*saved);
+    ui::SetColouredIcons(LoadColouredIcons());
 }
 
 void ThemesWindow::Wear(ui::ColorTheme theme) {
@@ -54,6 +56,19 @@ void ThemesWindow::Wear(ui::ColorTheme theme) {
         gizmo.axis[a] = ui::Ink(colors.axis[a]);
     gizmo.hot = ui::Ink(colors.active);
     tools::SetGizmoColors(gizmo);
+
+    ui::IconMarks marks{};
+    const auto mark = [&marks, &colors](ui::IconRole role, ui::Rgba ui::MarkColors::*colour) {
+        marks.dark[static_cast<usize>(role)] = ui::Ink(colors.marksOnDark.*colour);
+        marks.light[static_cast<usize>(role)] = ui::Ink(colors.marksOnPale.*colour);
+    };
+    mark(ui::IconRole::Add, &ui::MarkColors::add);
+    mark(ui::IconRole::Adjust, &ui::MarkColors::adjust);
+    mark(ui::IconRole::Remove, &ui::MarkColors::remove);
+    mark(ui::IconRole::Move, colors.transformMark[0]);
+    mark(ui::IconRole::Rotate, colors.transformMark[1]);
+    mark(ui::IconRole::Scale, colors.transformMark[2]);
+    ui::SetIconMarks(marks);
 
     const ui::NodeColors& n = colors.nodes;
     edit::NodeInks inks;
@@ -102,6 +117,13 @@ void ThemesWindow::Build() {
     const f32 width = ImGui::GetFontSize() * 42.0f;
     ui::WrappedText(T("themes.intro"), ImGui::GetCursorPosX() + width);
     BuildCards(width);
+    ImGui::Spacing();
+    bool coloured = ui::ColouredIcons();
+    if (ImGui::Checkbox(T("themes.icons"), &coloured)) {
+        ui::SetColouredIcons(coloured);
+        SaveColouredIcons(coloured);
+    }
+    ui::WrappedTextDisabled(T("themes.icons.tip"), ImGui::GetCursorPosX() + width);
     ImGui::End();
 }
 

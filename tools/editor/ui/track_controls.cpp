@@ -226,13 +226,12 @@ std::string KeyRefusal(const edit::EditSession& session, const edit::TrackRow& r
 bool IconButton(const char* id, ui::Icon icon, bool enabled) {
     const f32 side = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::Button(id, ImVec2(side, side));
+    const bool pressed = ui::SoftButton(id, ImVec2(side, side));
     ImGui::EndDisabled();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
-    const ImU32 col = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
-                 side * 0.8f, col);
+                 ui::IconSmall(), ui::SoftButtonPaint());
     return pressed && enabled;
 }
 
@@ -248,17 +247,13 @@ bool CurveButton(const char* id, bool keyed, const char* tip) {
 
 bool ToolButton(const char* id, ui::Icon icon, bool on, const char* name, const char* tip, bool enabled) {
     const f32 side = ImGui::GetFrameHeight();
-    if (on)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_ButtonActive));
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::Button(id, ImVec2(side, side));
+    const bool pressed = ui::SoftButton(id, ImVec2(side, side), on);
     ImGui::EndDisabled();
-    if (on)
-        ImGui::PopStyleColor();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
-                 side * 1.1f, ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+                 ui::IconSmall(), ui::SoftButtonPaint(on));
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(name);

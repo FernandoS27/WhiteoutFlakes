@@ -347,6 +347,9 @@ void SelectOutput(ElementSelections& picks, u32 mesh, MeshLevel level, const geo
         whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
         list = std::move(whole);
     }
+    // A strip a cap closed has a far side still, but no border there.
+    if (level == MeshLevel::Border)
+        std::erase_if(list, [&](u32 e) { return !after.topology().isBoundary(geom::EdgeId(e)); });
     selection.At(level).SetAll(list);
 }
 

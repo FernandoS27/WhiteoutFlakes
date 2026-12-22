@@ -211,8 +211,8 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         ImGui::PushID(static_cast<int>(row.index) + 1000000);
         const f32 side = ImGui::GetTextLineHeight();
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        ui::DrawIcon(ImGui::GetWindowDrawList(), ui::Icon::Mesh, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
-                     ImGui::GetColorU32(ImGuiCol_Text));
+        ui::DrawIcon(ImGui::GetWindowDrawList(), ui::Icon::Mesh, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f),
+                     ui::IconSmall(), ImGui::GetColorU32(ImGuiCol_Text));
         ImGui::Dummy(ImVec2(side, side));
         ImGui::SameLine();
         const bool picked = picks_.rows.count(row) != 0;

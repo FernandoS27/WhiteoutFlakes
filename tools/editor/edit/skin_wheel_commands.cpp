@@ -146,7 +146,7 @@ void SelectionRing(Ring& r) {
     paste(ui::Icon::Paste, "skin.generate.paste", C::PasteWeights);
     paste(ui::Icon::PasteNearest, "skin.generate.pastenearest", C::PasteNearest);
     r.Command(ui::Icon::Hidden, "edit.wheel.hide", C::Hide);
-    r.Command(ui::Icon::Cube, "edit.wheel.isolate", C::Isolate);
+    r.Command(ui::Icon::Isolate, "edit.wheel.isolate", C::Isolate);
     r.Command(ui::Icon::Extents, "edit.wheel.frame", C::Frame);
     r.Command(ui::Icon::LockPoints, "skin.wheel.lock_points", C::LockPoints);
     r.Command(ui::Icon::UnlockPoints, "skin.wheel.unlock_points", C::UnlockPoints);

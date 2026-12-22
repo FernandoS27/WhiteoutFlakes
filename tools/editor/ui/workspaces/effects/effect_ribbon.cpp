@@ -87,7 +87,7 @@ void EffectRibbon::BuildGizmo() {
     static constexpr Tool kRibbonTools[] = {
         {0, "##effects.tool.span", ui::Icon::Extents, "effects.tool.span", "effects.tool.span.tip"},
         {1, "##effects.tool.length", ui::Icon::Curve, "effects.tool.length", "effects.tool.length.tip"},
-        {2, "##effects.tool.fall", ui::Icon::Move, "effects.tool.fall", "effects.tool.fall.tip"},
+        {2, "##effects.tool.fall", ui::Icon::Drop, "effects.tool.fall", "effects.tool.fall.tip"},
     };
     // A PREM's spread and flight keep PRE2's keys (§5.6); a PopcornFX effect has its Scale.
     static constexpr Tool kPremTools[] = {
@@ -101,16 +101,16 @@ void EffectRibbon::BuildGizmo() {
         {0, "##effects.tool.shape", ui::Icon::Extents, "effects.tool.shape", "effects.tool.shape.tip"},
         {1, "##effects.tool.direction", ui::Icon::Cone, "effects.tool.direction", "effects.tool.direction.tip"},
         {2, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.sc2.tip"},
-        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.par.tip"},
-        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.par.tip"},
+        {4, "##effects.tool.look", ui::Icon::Taper, "effects.tool.look", "effects.tool.look.par.tip"},
+        {5, "##effects.tool.field", ui::Icon::ForceField, "effects.tool.field", "effects.tool.field.par.tip"},
     };
     // A spline ribbon's (X8c): its Curve, the cones its Waves sweep, Look and
     // Field along it.
     static constexpr Tool kSc2RibbonTools[] = {
         {0, "##effects.tool.curve", ui::Icon::Curve, "effects.tool.curve", "effects.tool.curve.tip"},
         {2, "##effects.tool.waves", ui::Icon::Normalize, "effects.tool.waves", "effects.tool.waves.spline.tip"},
-        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.spline.tip"},
-        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.spline.tip"},
+        {4, "##effects.tool.look", ui::Icon::Taper, "effects.tool.look", "effects.tool.look.spline.tip"},
+        {5, "##effects.tool.field", ui::Icon::ForceField, "effects.tool.field", "effects.tool.field.spline.tip"},
     };
     // A trail's (EDIT_MODE_SC2_EFFECTS_PLAN.md X8): its forecast's Shape, the
     // segments' Flight, and Look, slot 5.
@@ -118,13 +118,13 @@ void EffectRibbon::BuildGizmo() {
         {0, "##effects.tool.shape", ui::Icon::Extents, "effects.tool.shape", "effects.tool.shape.trail.tip"},
         {1, "##effects.tool.flight", ui::Icon::Curve, "effects.tool.flight", "effects.tool.flight.trail.tip"},
         {2, "##effects.tool.waves", ui::Icon::Normalize, "effects.tool.waves", "effects.tool.waves.tip"},
-        {4, "##effects.tool.look", ui::Icon::Scale, "effects.tool.look", "effects.tool.look.tip"},
-        {5, "##effects.tool.field", ui::Icon::Stress, "effects.tool.field", "effects.tool.field.tip"},
+        {4, "##effects.tool.look", ui::Icon::Taper, "effects.tool.look", "effects.tool.look.tip"},
+        {5, "##effects.tool.field", ui::Icon::ForceField, "effects.tool.field", "effects.tool.field.tip"},
     };
     static constexpr Tool kCornTools[] = {
         {0, "##effects.tool.scale", ui::Icon::Scale, "effects.tool.scale", "effects.tool.scale.tip"},
     };
-    static constexpr Tool kAim = {3, "##effects.tool.aim", ui::Icon::Rotate, "effects.tool.aim", "effects.tool.aim.tip"};
+    static constexpr Tool kAim = {3, "##effects.tool.aim", ui::Icon::Aim, "effects.tool.aim", "effects.tool.aim.tip"};
     static constexpr Hotkey kKeys[] = {Hotkey::EffectsTool1, Hotkey::EffectsTool2, Hotkey::EffectsTool3,
                                        Hotkey::EffectsTool4, Hotkey::EffectsTool5, Hotkey::EffectsTool6};
     std::span<const Tool> tools;
@@ -199,7 +199,7 @@ void EffectRibbon::BuildEffect() {
         const char* labels[] = {T(kLabels[0]), T(kLabels[1]), T(kLabels[2])};
         const f32 width = ui::RibbonSmallButtonWidth(labels, 3);
         ui::BeginRibbonRows(3, 0.0f);
-        if (ui::RibbonSmallButton("##effects.duplicate", ui::Icon::Copy, labels[0], selected, false, width) && selected) {
+        if (ui::RibbonSmallButton("##effects.duplicate", ui::Icon::Duplicate, labels[0], selected, false, width) && selected) {
             session->Selection().Set(effect);
             session->CopySelected(std::nullopt);
         }

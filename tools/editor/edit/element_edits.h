@@ -366,6 +366,7 @@ wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools);
 wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
 /// The caddy's whole Extrude and Inset, type and shape both.
 wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools);
+wem::geom::EdgeExtrudeParams EdgeExtrudeParamsOf(const ElementTools& tools);
 wem::geom::InsetParams InsetParamsOf(const ElementTools& tools);
 
 /// Extrude and Inset at the Polygon level, Border Extrude at the Border and
@@ -375,7 +376,9 @@ wem::geom::InsetParams InsetParamsOf(const ElementTools& tools);
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, wem::geom::ExtrudeType type);
 ToolRefusal BeginExtrude(const ElementScope& scope, MeshLevel level, const wem::geom::ExtrudeParams& params);
 /// Border runs extend outward. Interior edges grow along their face normals.
-ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level);
+/// @p params shape the strip; the defaults are the plain one.
+ToolRefusal BeginExtrudeBorder(const ElementScope& scope, MeshLevel level,
+                               const wem::geom::EdgeExtrudeParams& params = {});
 /// Hinge (§3.8, 3ds Max's Hinge From Edge; Polygon level): the selected
 /// polygons swung about @p hingeEdge of @p hingeMesh's view, which must be a
 /// boundary edge of the selection (`HingeNotOnBoundary`). One mesh only: a

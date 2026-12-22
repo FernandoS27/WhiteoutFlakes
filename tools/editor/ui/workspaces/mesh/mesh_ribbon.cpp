@@ -137,7 +137,7 @@ void MeshWorkspace::BuildMeshGroup() {
         // which is why it takes Del and Duplicate takes no key: a question
         // opened by accident is worse than a button nobody found.
         const bool picked = session != nullptr && !session->MeshPicks().Empty();
-        if (ui::RibbonButton("##meshduplicate", ui::Icon::Copy, i18n::tr("edit.mesh.duplicate"),
+        if (ui::RibbonButton("##meshduplicate", ui::Icon::Duplicate, i18n::tr("edit.mesh.duplicate"),
                              picked, false))
             elementOverlay_.Duplicate();
         Tip("edit.mesh.duplicate.tip", Hotkey::Duplicate);
@@ -385,7 +385,7 @@ void MeshWorkspace::BuildMeshTransformGroup() {
         {"##mxf.rotate", ui::Icon::Rotate, "edit.rotate", nullptr, false, Hotkey::Rotate},
         {"##mxf.scale", ui::Icon::Scale, "edit.scale", nullptr, false, Hotkey::Scale},
     };
-    static constexpr LevelCommand kNormals = {"##mxf.normals", ui::Icon::Soft,
+    static constexpr LevelCommand kNormals = {"##mxf.normals", ui::Icon::RecomputeNormals,
                                               "edit.mesh.transform.recompute_normals",
                                               "edit.mesh.transform.recompute_normals.tip"};
     static constexpr LevelCommand kShape[] = {

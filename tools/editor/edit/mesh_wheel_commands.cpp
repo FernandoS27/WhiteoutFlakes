@@ -182,7 +182,7 @@ MeshWheelRing BuildMeshRing(const MeshWheelState& state) {
         r.Command(ui::Icon::Collapse, "edit.mesh.tool.collapse", C::Collapse);
         r.Command(ui::Icon::Flip, "edit.mesh.tool.flip", C::Flip);
         r.Command(ui::Icon::Slice, "edit.mesh.tool.slice", C::Slice);
-        r.Command(ui::Icon::Copy, "edit.mesh.tool.duplicate", C::Duplicate);
+        r.Command(ui::Icon::Duplicate, "edit.mesh.tool.duplicate", C::Duplicate);
         r.Opens(ui::Icon::Detach, "edit.mesh.tool.detach", MeshSubmenu::Detach);
         r.Opens(ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", MeshSubmenu::Planar);
         r.Command(ui::Icon::Lattice, "edit.mesh.tool.lattice", C::ControlGizmo);
@@ -228,7 +228,7 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.Command(ui::Icon::Frozen, "edit.wheel.freeze", C::Freeze);
         MeshWheelItem& through = r.Command(ui::Icon::SeeThrough, "edit.wheel.see_through", C::SeeThrough);
         through.check = state.selectionSeeThrough ? WheelCheck::On : WheelCheck::Off;
-        r.Command(ui::Icon::Cube, "edit.wheel.isolate", C::Isolate);
+        r.Command(ui::Icon::Isolate, "edit.wheel.isolate", C::Isolate);
         r.Add(ui::Icon::Visible, "edit.wheel.unhide_all", PackMeshWheel(C::ShowAll), state.anyHidden);
         r.Add(ui::Icon::Frozen, "edit.wheel.unfreeze_all", PackMeshWheel(C::UnfreezeAll), state.anyFrozen);
         r.Add(ui::Icon::SeeThrough, "edit.wheel.clear_see_through", PackMeshWheel(C::ClearSeeThrough),
@@ -250,10 +250,10 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         // Loop, Ring and Sharp belong to an edge and a face, so they are in the
         // list where a level has them and absent where it does not.
         if (state.level == MeshLevel::Edge || state.level == MeshLevel::Polygon)
-            r.Command(ui::Icon::LoopCut, "edit.mesh.select.loop", C::Loop);
+            r.Command(ui::Icon::SelectLoop, "edit.mesh.select.loop", C::Loop);
         if (state.level == MeshLevel::Edge) {
-            r.Command(ui::Icon::Connect, "edit.mesh.select.ring", C::Ring);
-            r.Command(ui::Icon::Hard, "edit.mesh.select.sharp", C::Sharp);
+            r.Command(ui::Icon::SelectRing, "edit.mesh.select.ring", C::Ring);
+            r.Command(ui::Icon::SelectSharp, "edit.mesh.select.sharp", C::Sharp);
         }
         break;
     case MeshSubmenu::Create: {
@@ -275,7 +275,7 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
     case MeshSubmenu::Detach:
         // In `DetachTo`'s own order.
         r.Command(ui::Icon::Detach, "edit.mesh.tool.detach.new", C::Detach, 0);
-        r.Command(ui::Icon::Copy, "edit.mesh.tool.detach.clone", C::Detach, 1);
+        r.Command(ui::Icon::Duplicate, "edit.mesh.tool.detach.clone", C::Detach, 1);
         r.Command(ui::Icon::Islands, "edit.mesh.tool.detach.element", C::Detach, 2);
         r.EndSectors();
         break;
@@ -296,7 +296,7 @@ MeshWheelRing BuildMeshSubmenu(MeshSubmenu submenu, const MeshWheelState& state)
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_x", C::Symmetrize, 0);
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_y", C::Symmetrize, 1);
         r.Command(ui::Icon::Symmetrize, "edit.wheel.copy.mirror_z", C::Symmetrize, 2);
-        r.Command(ui::Icon::Rotate, "edit.mesh.tool.symmetry.radial", C::Symmetrize, 3);
+        r.Command(ui::Icon::Radial, "edit.mesh.tool.symmetry.radial", C::Symmetrize, 3);
         r.EndSectors();
         r.Toggle(ui::Icon::Symmetry, "edit.mesh.tool.symmetry", C::Symmetry, state.symmetryOn);
         r.Toggle(ui::Icon::Symmetrize, "edit.mesh.wheel.mirror_side", C::MirrorFlip, state.mirrorFromPositive);

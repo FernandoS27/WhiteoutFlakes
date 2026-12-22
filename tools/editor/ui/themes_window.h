@@ -9,9 +9,9 @@
 // other; a click wears the choice and saves it.
 //
 // It also keeps told whoever holds colours of its own: a mesh's selection and
-// the ground's lines are the renderer's to draw, the gizmo is a shared widget
-// and the nodes' inks are the edit layer's, so the theme is handed to each
-// whenever it is another (`Wear`).
+// the ground's lines are the renderer's to draw, the gizmo and the icons are
+// shared widgets and the nodes' inks are the edit layer's, so the theme is
+// handed to each whenever it is another (`Wear`).
 //
 // The cards are ui/theme_cards.h's, which the welcome wizard shows too; a
 // click on either window's comes here (`Pick`).
@@ -28,7 +28,8 @@ struct UiContext;
 
 class ThemesWindow {
 public:
-    /// Wears the theme the settings name, or the default.
+    /// Wears the theme the settings name, or the default, and icons with or
+    /// without their colours as they say.
     explicit ThemesWindow(UiContext& ctx);
 
     void Open() {
@@ -50,7 +51,8 @@ public:
 
 private:
     /// Hands @p theme to everything that holds colours of its own: the
-    /// renderer's marks and ground lines, the gizmo and the nodes' inks.
+    /// renderer's marks and ground lines, the gizmo, the icons and the nodes'
+    /// inks.
     void Wear(ui::ColorTheme theme);
 
     UiContext& ctx_;

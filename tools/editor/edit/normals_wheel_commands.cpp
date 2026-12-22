@@ -136,7 +136,7 @@ NormalsWheelRing BuildNormalsSubmenu(NormalsSubmenu submenu, const NormalsWheelS
         r.Command(ui::Icon::SelectAll, "edit.select_all", C::SelectAll);
         r.Command(ui::Icon::SelectInvert, "edit.select_invert", C::SelectInvert);
         r.Command(ui::Icon::SelectNone, "edit.select_none", C::SelectNone);
-        r.Command(ui::Icon::Hard, "edit.normals.select.hard", C::SelectHard);
+        r.Command(ui::Icon::SelectSharp, "edit.normals.select.hard", C::SelectHard);
         r.EndSectors();
         if (AtElements(state.level)) {
             r.Command(ui::Icon::Grow, "edit.mesh.select.grow", C::Grow);
@@ -144,9 +144,9 @@ NormalsWheelRing BuildNormalsSubmenu(NormalsSubmenu submenu, const NormalsWheelS
             r.Command(ui::Icon::Islands, "edit.mesh.select.linked", C::Linked);
         }
         if (state.level == MeshLevel::Edge || state.level == MeshLevel::Polygon)
-            r.Command(ui::Icon::LoopCut, "edit.mesh.select.loop", C::Loop);
+            r.Command(ui::Icon::SelectLoop, "edit.mesh.select.loop", C::Loop);
         if (state.level == MeshLevel::Polygon)
-            r.Command(ui::Icon::Soft, "edit.normals.select.group", C::SelectGroup);
+            r.Command(ui::Icon::SelectSmooth, "edit.normals.select.group", C::SelectGroup);
         break;
     case NormalsSubmenu::View:
         r.Toggle(ui::Icon::Material, "edit.normals.view.clay", C::Clay, state.clay);
@@ -159,7 +159,7 @@ NormalsWheelRing BuildNormalsSubmenu(NormalsSubmenu submenu, const NormalsWheelS
         for (u32 show = 0; show < 3; ++show) {
             constexpr const char* kShows[] = {"edit.normals.tangents.show.off", "edit.normals.tangents.show.lines",
                                               "edit.normals.tangents.show.mirrored"};
-            constexpr ui::Icon kIcons[] = {ui::Icon::Hidden, ui::Icon::Curve, ui::Icon::Mirror};
+            constexpr ui::Icon kIcons[] = {ui::Icon::Hidden, ui::Icon::Curve, ui::Icon::Symmetry};
             NormalsWheelItem& item = r.Add(kIcons[show], kShows[show], PackNormalsWheel(C::Tangents, show));
             item.label = std::string(r.T("ribbon.group.normals_tangents")) + ": " + r.T(kShows[show]);
             item.check = state.tangents == show ? WheelCheck::On : WheelCheck::Off;

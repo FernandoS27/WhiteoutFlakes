@@ -68,23 +68,20 @@ bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& rese
 bool IconButton(const char* id, Icon icon, const char* label, f32 width, bool active, bool* cut) {
     static constexpr const char* kEllipsis = "\xE2\x80\xA6";
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
-    // The box a ribbon's glyph button draws in, its air the room round the ink.
+    // The square a ribbon's glyph button is, its air the room round the ink.
     const f32 glyph = ImGui::GetFrameHeight();
     const f32 before = glyph + pad.x * 0.5f; // the label's left edge
     const f32 wide = ImGui::CalcTextSize(label).x;
-    if (active)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     ImGui::PushID(id);
-    const bool pressed = ImGui::Button("##icon_button", ImVec2(width > 0.0f ? width : before + wide + pad.x, 0.0f));
+    const bool pressed =
+        SoftButton("##icon_button", ImVec2(width > 0.0f ? width : before + wide + pad.x, 0.0f), active);
     ImGui::PopID();
-    if (active)
-        ImGui::PopStyleColor();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
-    DrawIcon(dl, icon, ImVec2(std::floor(lo.x + glyph * 0.5f), std::floor((lo.y + hi.y) * 0.5f)),
-             std::floor(glyph * 0.95f), ink);
+    const IconPaint paint = SoftButtonPaint(active);
+    const ImU32 ink = paint.ink;
+    DrawIcon(dl, icon, ImVec2(lo.x + glyph * 0.5f, (lo.y + hi.y) * 0.5f), IconSmall(), paint);
     const ImVec2 at(lo.x + before, lo.y + pad.y);
     const f32 room = hi.x - pad.x - at.x;
     const bool fits = wide <= room + 0.5f;

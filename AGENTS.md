@@ -123,7 +123,7 @@ Each of these files holds the rules of one area, and none of them is repeated
 here. Read the file before you start work in its area.
 
 - [`docs/agents/editor.md`](docs/agents/editor.md) — a new edit verb or
-  command; a workspace's display option; `edit_session.h`,
+  command; an icon; a workspace's display option; `edit_session.h`,
   `documents/document.h`, `edit_document.h`, `app/viewer_app.h`, a new edit
   kind or the precompiled header; a new panel, or a view drawn in a colour
   theme's colours; the corn fitter (`tools/editor/export/corn_fit/`); the

@@ -47,6 +47,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const bool welcomed = LoadWelcomed();
     const std::string theme = LoadColorThemeKey();
     const bool light = LoadLightInterface();
+    const bool colouredIcons = LoadColouredIcons();
     const McpSettings mcp = LoadMcpSettings();
     const UpdateSettings update = LoadUpdateSettings();
     const UiLayoutSettings layout = LoadUiLayout();
@@ -83,6 +84,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
         SaveWelcomed();
     SaveColorThemeKey(theme);
     SaveLightInterface(light);
+    SaveColouredIcons(colouredIcons);
     SaveMcpSettings(mcp);
     SaveUpdateSettings(update);
     SaveUiLayout(layout);

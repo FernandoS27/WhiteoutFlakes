@@ -183,12 +183,8 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     const bool live = !style.dimmed && ImGui::IsMousePosValid();
     const f32 outer = style.radius + style.reach;
     const f32 row = style.rowHeight > 0.0f ? style.rowHeight : ImGui::GetFrameHeight();
-    // The glyph's BOX is generous — the ribbon's icons put their ink in the
-    // middle 60 % of it, and at one line high that reads as a smudge — while
-    // the label's offsets stay in font sizes, so a bigger box does not push the
-    // sectors apart.
     const f32 line = ImGui::GetFontSize();
-    const f32 iconSize = line * 1.7f;
+    const f32 iconSize = ui::IconLarge();
     // Off the ring's own size rather than a constant of its own, so a wheel
     // styled larger carries its pips up with it.
     const f32 pip = style.radius * 0.05f;
@@ -227,6 +223,15 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
     // light, where a wash comes out several times as strong as it is written.
     const ImU32 wedge = Mixed(solid, accent, 0.46f);
     const ImU32 ice = Mixed(accent, IM_COL32_WHITE, 0.55f);
+    // An icon's mark goes as its sector lights: on the accent it would be one
+    // colour on another.
+    const auto paintOf = [&](const WheelItem& item, f32 glow, f32 fade) {
+        const ui::IconPaint paint =
+            item.enabled ? ui::IconPaint::Between(ui::IconPaint::On(solid, plain),
+                                                  ui::IconPaint::InkOn(wedge, IM_COL32_WHITE), glow)
+                         : ui::IconPaint::InkOn(solid, grey);
+        return paint.Faded(fade);
+    };
 
     // Where the overflow list will go, needed before the ring is drawn: a
     // pointer on a ROW fires that row, so the ring must not also light a wedge
@@ -337,10 +342,11 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
             const f32 chord = 2.0f * style.radius * std::sin(std::min(step, kPi) * 0.5f) - 8.0f;
             const f32 room = chord + (std::max(chord, style.reach * 2.0f - 12.0f) - chord) * std::abs(dir.x);
             const char* cut = BreakOf(item.label, std::max(room, line * 3.0f));
-            const f32 iconY = at.y - line * (cut ? 1.15f : 0.7f);
-            const f32 labelY = at.y + line * (cut ? 0.05f : 0.55f);
+            // Icon and label are one block, the sector's middle at its own.
+            const f32 labelY = at.y + (cut ? line * 0.15f : line * 0.65f) + 2.0f;
+            const f32 iconY = labelY - line * 0.5f - 3.0f - iconSize * 0.5f;
             if (item.icon != ui::Icon::None)
-                ui::DrawIcon(dl, item.icon, ImVec2(at.x, iconY), iconSize * (1.0f + 0.10f * glow), col);
+                ui::DrawIcon(dl, item.icon, ImVec2(at.x, iconY), iconSize, paintOf(item, glow, fade));
             if (!style.dimmed || kept) {
                 CentredText(dl, ImVec2(at.x, labelY), item.label, cut, col);
                 if (cut)
@@ -397,7 +403,7 @@ i32 DrawWheel(ImDrawList* dl, ImVec2 centre, std::span<const WheelItem> items, i
             if (item.check != WheelCheck::None)
                 CheckPip(dl, slot, pip, item.check, Faded(ice, show), Faded(grey, show));
             else if (item.icon != ui::Icon::None)
-                ui::DrawIcon(dl, item.icon, slot, line * 1.6f, col);
+                ui::DrawIcon(dl, item.icon, slot, ui::IconSmall(), paintOf(item, glow, show));
             else if (item.swatch != 0)
                 dl->AddCircleFilled(slot, pip * 1.3f, Faded(item.swatch, show), 12);
             dl->AddText(ImVec2(lo.x + 30.0f, textY), col, item.label);

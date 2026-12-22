@@ -994,7 +994,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 ui::WrappedText(T("edit.mesh.clamped"));
             }
             if (live && !live->plans.empty() && live->plans.front().fellBack)
-                ui::WrappedText(T("edit.mesh.tool.extrude.fell_back"));
+                ui::WrappedText(T(live->tool == edit::LiveTool::ExtrudeBorder ? "edit.mesh.tool.extrude.strip_fell_back"
+                                                                              : "edit.mesh.tool.extrude.fell_back"));
         } else if (armedTool != edit::ToolId::None) {
             // A tool in hand, waiting on a step of its own: its fields, so the
             // slice's mode or the primitive's size can be set before the click
@@ -1042,8 +1043,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         Tip("edit.mesh.transform.recompute_normals.tip");
         ImGui::SliderFloat(T("edit.mesh.tool.crease_angle"), &tools.creaseAngle, 0.0f, 180.0f, "%.0f");
         Tip("edit.mesh.tool.crease_angle.tip");
-        // The walls a border's Extrude and Bevel stand up, given UVs of their
-        // own; a polygon Extrude has its Wall UVs.
+        // The walls Bevel and a Shift-drag stand up, given UVs of their own;
+        // Extrude has its Wall UVs.
         if (session.Level() != edit::MeshLevel::Mesh && session.Level() != edit::MeshLevel::Vertex) {
             ImGui::Checkbox(T("edit.mesh.tool.map_walls"), &tools.mapWalls);
             Tip("edit.mesh.tool.map_walls.tip");

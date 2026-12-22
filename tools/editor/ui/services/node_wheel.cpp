@@ -177,7 +177,7 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
         // N: Copy in Nodes, Pose in Animations — the slot Nodes alone used,
         // so no Nodes user loses a learnt direction (§11.2).
         out.push_back(structural
-                          ? Command{Opens(ui::Icon::Copy, "edit.wheel.copy", true), Submenu::Copy, 0}
+                          ? Command{Opens(ui::Icon::Duplicate, "edit.wheel.copy", true), Submenu::Copy, 0}
                           : Command{Opens(ui::Icon::Pose, "edit.wheel.pose", true), Submenu::Pose,
                                     0});
         out.push_back({Sector(ui::Icon::Link, "edit.wheel.expand_chain", true), Submenu::None,
@@ -188,7 +188,7 @@ void NodeWheel::BuildRing(Ring ring, std::vector<Command>& out, i32& sectors) co
                        kSelectInverse});
         out.push_back({Sector(ui::Icon::Hidden, "edit.wheel.hide", true), Submenu::None, kHide});
         out.push_back({Sector(ui::Icon::Frozen, "edit.wheel.freeze", true), Submenu::None, kFreeze});
-        out.push_back({Sector(ui::Icon::Cube, "edit.wheel.isolate", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::Isolate, "edit.wheel.isolate", true), Submenu::None,
                        kIsolate});
         out.push_back({Sector(ui::Icon::Extents, "edit.wheel.frame", true), Submenu::None,
                        kFrameSelection});
@@ -292,13 +292,13 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         // mirror is Y (`skinning/mirror.h`); X and Z are offered because a
         // model is not always a character. The copies take their sources'
         // animation, mirrored with them (EDIT_MODE_WHEEL_PLAN.md W6).
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.plain"), true, false},
+        out.push_back({WheelItem{ui::Icon::Duplicate, T("edit.wheel.copy.plain"), true, false},
                        Submenu::None, kCopyPlain});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_y"), true, false},
+        out.push_back({WheelItem{ui::Icon::Duplicate, T("edit.wheel.copy.mirror_y"), true, false},
                        Submenu::None, kCopyMirrorY});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_x"), true, false},
+        out.push_back({WheelItem{ui::Icon::Duplicate, T("edit.wheel.copy.mirror_x"), true, false},
                        Submenu::None, kCopyMirrorX});
-        out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.mirror_z"), true, false},
+        out.push_back({WheelItem{ui::Icon::Duplicate, T("edit.wheel.copy.mirror_z"), true, false},
                        Submenu::None, kCopyMirrorZ});
         // The clipboard's, for a paste here or in another model.
         out.push_back({WheelItem{ui::Icon::Copy, T("edit.wheel.copy.clipboard"), true, false,
@@ -380,7 +380,7 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
                        Submenu::None, kPoseSetKey});
         // Copy Key opens a window (§10.7): the one sector here that never
         // previews, and closes the ring because a dialog is taking over.
-        out.push_back({Sector(ui::Icon::CopyKey, "edit.wheel.pose.create_key", true), Submenu::None,
+        out.push_back({Sector(ui::Icon::AddKey, "edit.wheel.pose.create_key", true), Submenu::None,
                        kPoseCreateKey});
         out.push_back({Sector(ui::Icon::Copy, "edit.wheel.pose.copy", true), Submenu::None,
                        kPoseCopy});
@@ -408,7 +408,7 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         out.push_back({Sector(ui::Icon::Curve, "edit.wheel.pose.tween", keyable,
                               setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
                        Submenu::None, kPoseTween});
-        out.push_back({Sector(ui::Icon::Mirror, "edit.wheel.pose.mirror", keyable,
+        out.push_back({Sector(ui::Icon::Symmetry, "edit.wheel.pose.mirror", keyable,
                               setKeyNote_.empty() ? nullptr : setKeyNote_.c_str()),
                        Submenu::None, kPoseMirror});
         // A foot or a hand held over the timeline's range (K4): a window.
@@ -452,11 +452,11 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
             const bool limbs = !edit::TPoseLimbJoints(model, session->Selection().Nodes()).empty();
             const char* note = limbs ? nullptr : T("edit.wheel.repose.no_limb");
             out.push_back({Sector(ui::Icon::Link, "edit.wheel.repose.match", limbs, note), Submenu::None, kReposeMatch});
-            out.push_back({Sector(ui::Icon::Copy, "edit.wheel.repose.mirror", limbs, note), Submenu::None, kReposeMirror});
-            out.push_back({Sector(ui::Icon::Move, "edit.wheel.repose.straighten", limbs, note), Submenu::None,
+            out.push_back({Sector(ui::Icon::Symmetry, "edit.wheel.repose.mirror", limbs, note), Submenu::None, kReposeMirror});
+            out.push_back({Sector(ui::Icon::Straighten, "edit.wheel.repose.straighten", limbs, note), Submenu::None,
                            kReposeStraighten});
         }
-        out.push_back({Sector(ui::Icon::Delete, "edit.wheel.repose.zero", !session->Selection().Empty()),
+        out.push_back({Sector(ui::Icon::Restart, "edit.wheel.repose.zero", !session->Selection().Empty()),
                        Submenu::None, kReposeZero});
         sectors = static_cast<i32>(out.size());
         return;

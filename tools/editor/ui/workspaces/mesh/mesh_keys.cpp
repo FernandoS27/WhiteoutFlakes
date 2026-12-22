@@ -122,7 +122,7 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
         elementOverlay_.ApplyAndRepeat();
         return true;
     }
-    if (meshes && !session->HasLive() && session->Level() == edit::MeshLevel::Polygon &&
+    if (meshes && !session->HasLive() && session->Level() >= edit::MeshLevel::Edge &&
         Pressed(Hotkey::RepeatExtrude)) {
         elementOverlay_.RepeatExtrude();
         return true;

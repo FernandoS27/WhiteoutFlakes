@@ -1,5 +1,4 @@
 #include "imgui_ribbon.h"
-#include "icons/glyphs.h"
 #include "imgui_palette.h"
 
 #include <imgui_internal.h>
@@ -14,8 +13,13 @@ namespace whiteout::flakes::ui {
 
 namespace {
 
-using glyphs::Fade;
-using glyphs::kPi;
+constexpr f32 kPi = 3.14159265358979323846f;
+
+ImU32 Fade(ImU32 col, f32 alpha) {
+    const u32 a = static_cast<u32>(static_cast<f32>((col >> IM_COL32_A_SHIFT) & 0xFFu) *
+                                   std::clamp(alpha, 0.0f, 1.0f));
+    return (col & ~(0xFFu << IM_COL32_A_SHIFT)) | (a << IM_COL32_A_SHIFT);
+}
 
 // One ribbon per frame, so the geometry the groups share lives here rather than
 // being threaded through every call. BeginRibbon resets it.
@@ -161,6 +165,18 @@ f32 Ease(ImGuiID id, bool on, f32 seconds = kEase) {
     f32* v = ImGui::GetStateStorage()->GetFloatRef(ImHashStr("##ease", 0, id), 0.0f);
     *v = Approach(*v, on ? 1.0f : 0.0f, seconds);
     return Smooth(*v);
+}
+
+/// A button's face at rest or on, taken towards the accent by @p lit. Over the
+/// accent itself the accent would not show, so there it is white.
+ImU32 FaceColour(ImU32 rest, bool on, bool held, f32 lit) {
+    return on ? Mix(ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive)), IM_COL32_WHITE,
+                    lit * 0.14f)
+              : Mix(rest, ImGui::GetColorU32(ImGuiCol_ButtonHovered), lit * (held ? 0.36f : 0.22f));
+}
+ImU32 FaceEdge(ImU32 rest, bool on, f32 lit) {
+    return on ? Mix(ImGui::GetColorU32(ImGuiCol_ButtonActive), IM_COL32_WHITE, lit * 0.40f)
+              : Mix(rest, ImGui::GetColorU32(ImGuiCol_ButtonHovered), lit * 0.58f);
 }
 
 // ---- The application tile's own drawing ----
@@ -328,38 +344,80 @@ bool RailCell(const char* id, Icon icon, const char* label, ImVec2 size, bool se
         s_rail.barSeen = true;
     }
     if (lit > 0.0f && on < 1.0f) {
-        // What a ribbon button takes under the pointer (ButtonGround), on the
-        // rail's ground, and gone by the time the tab is the selected one.
+        // What any button takes under the pointer (ButtonFace), on the rail's
+        // ground, and gone by the time the tab is the selected one.
         const ImU32 ground = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
-        const ImU32 wash = ImGui::GetColorU32(ImGuiCol_ButtonHovered);
         const f32 show = lit * (1.0f - on);
         const ImVec2 pillLo(p.x + inset, p.y + inset);
         const ImVec2 pillHi(hi.x - inset, hi.y - inset);
         const f32 round = std::floor(size.x * 0.10f);
-        dl->AddRectFilled(pillLo, pillHi, Fade(Mix(ground, wash, held ? 0.36f : 0.22f), show), round);
-        dl->AddRect(pillLo, pillHi, Fade(Mix(ground, wash, 0.58f), show), round);
+        dl->AddRectFilled(pillLo, pillHi, Fade(FaceColour(ground, false, held, 1.0f), show), round);
+        dl->AddRect(pillLo, pillHi, Fade(FaceEdge(ground, false, 1.0f), show), round);
     }
     const ImU32 fg =
         Mix(ImGui::GetColorU32(ImGuiCol_TextDisabled), ImGui::GetColorU32(ImGuiCol_Text), std::max(lit, on));
     // Selected, the icon is in the accent and the label in plain text: two
     // levels, so the tab still says which mode it is with the rail glanced at
-    // rather than read.
-    const ImU32 iconCol = Mix(fg, ImGui::GetColorU32(ImGuiCol_ButtonActive), on);
+    // rather than read. No mark: a tab is a place, not a command.
+    const IconPaint paint = IconPaint::InkOn(
+        Mix(ImGui::GetColorU32(ImGuiCol_MenuBarBg), ImGui::GetColorU32(ImGuiCol_WindowBg), on),
+        Mix(fg, ImGui::GetColorU32(ImGuiCol_ButtonActive), on));
 
     // Icon and label are one block, centred in the cell. Hung off the bottom edge
     // instead, the glyph drifts with whatever height the cell happens to have.
     const f32 textH = ImGui::GetTextLineHeight();
-    const f32 iconS = std::floor(std::min(size.x, size.y - textH) * 0.60f);
+    const f32 iconS = IconLarge();
     const f32 gap = std::floor(textH * 0.35f);
     const f32 top = p.y + std::floor((size.y - iconS - gap - textH) * 0.5f);
-    const f32 cx = std::floor((p.x + hi.x - iconS) * 0.5f);
-    DrawIcon(dl, icon, ImVec2(cx + iconS * 0.5f, top + iconS * 0.5f), iconS, iconCol);
+    DrawIcon(dl, icon, ImVec2((p.x + hi.x) * 0.5f, top + iconS * 0.5f), iconS, paint);
     const f32 textW = ImGui::CalcTextSize(label).x;
     dl->AddText(ImVec2(std::floor((p.x + hi.x - textW) * 0.5f), top + iconS + gap), fg, label);
     return clicked;
 }
 
 } // namespace
+
+f32 ButtonFace(ImU32 rest, bool on, bool bare) {
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    const bool held = ImGui::IsItemActive();
+    const f32 lit = Ease(ImGui::GetItemID(), ImGui::IsItemHovered() || held);
+    const f32 round = ImGui::GetStyle().FrameRounding;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (lit > 0.0f || on || !bare)
+        dl->AddRectFilled(lo, hi, FaceColour(rest, on, held, lit), round);
+    if (lit > 0.0f)
+        dl->AddRect(lo, hi, FaceEdge(rest, on, lit), round);
+    return lit;
+}
+
+bool SoftButton(const char* label, ImVec2 size, bool on) {
+    // ImGui draws the face under its own label, so the face has to be known
+    // before the button is: it is lit by what the last frame saw.
+    const ImGuiID id = ImGui::GetID(label);
+    const f32 was = Smooth(ImGui::GetStateStorage()->GetFloat(ImHashStr("##ease", 0, id), 0.0f));
+    const ImU32 rest = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Button));
+    const ImU32 face = FaceColour(rest, on, ImGui::GetActiveID() == id, was);
+    ImGui::PushStyleColor(ImGuiCol_Button, face);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, face);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, face);
+    const bool clicked = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    const f32 lit = Ease(id, ImGui::IsItemHovered() || ImGui::IsItemActive());
+    if (lit > 0.0f)
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), FaceEdge(rest, on, lit),
+                                            ImGui::GetStyle().FrameRounding);
+    return clicked;
+}
+
+IconPaint SoftButtonPaint(bool on) {
+    const ImU32 ground = ImGui::GetColorU32(on ? ImGuiCol_ButtonActive : ImGuiCol_Button);
+    if (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)
+        return IconPaint::InkOn(ground,
+                                ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)));
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    return on ? IconPaint::InkOn(ground, ink) : IconPaint::On(ground, ink);
+}
 
 PopupAnchor ItemPopupAnchor() {
     return PopupAnchor{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
@@ -738,7 +796,7 @@ void CollapsedGroup(const char* caption, Icon icon, const std::function<void()>&
     const f32 left = ImGui::GetCursorScreenPos().x;
     const f32 lit = GroupCard(ImGui::GetID("##card"), left, left + LargeButtonWidth(caption));
     s_ribbon.onCard = true;
-    const bool clicked = RibbonButton("##drop", icon, caption);
+    const bool clicked = RibbonButton("##drop", icon, caption, true, false, false);
     s_ribbon.onCard = false;
     const PopupAnchor anchor = ItemPopupAnchor();
     const f32 right = anchor.max.x;
@@ -918,43 +976,40 @@ bool BareButton(const char* id, ImVec2 size) {
     return clicked;
 }
 
-/// The ground under the button just submitted, and how far the pointer has lit
-/// it, 0-1. At rest it is the surface the button is on, so a row of them reads
-/// as one surface; lit, it takes a part of the accent and an edge of more,
-/// faded in, where ImGui's own hover is a slab of the accent at full strength.
-/// @p active is a button held on, which keeps the accent whole.
-f32 ButtonGround(bool active) {
-    const ImVec2 lo = ImGui::GetItemRectMin();
-    const ImVec2 hi = ImGui::GetItemRectMax();
-    const bool held = ImGui::IsItemActive();
-    const f32 lit = Ease(ImGui::GetItemID(), ImGui::IsItemHovered() || held);
-    const f32 round = ImGui::GetStyle().FrameRounding;
-    const ImU32 rest = active             ? ImGui::GetColorU32(ImGuiCol_ButtonActive)
-                       : s_ribbon.onCard ? CardColour()
-                                         : ImGui::GetColorU32(ImGuiCol_MenuBarBg);
-    // Over the accent itself the accent would not show.
-    const ImU32 wash = active ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (lit > 0.0f || active || !s_ribbon.onCard)
-        dl->AddRectFilled(lo, hi, Mix(rest, wash, lit * (active ? 0.14f : held ? 0.36f : 0.22f)), round);
-    if (lit > 0.0f)
-        dl->AddRect(lo, hi, Mix(rest, wash, lit * (active ? 0.40f : 0.58f)), round);
-    return lit;
+/// What a button of the ribbon's stands on at rest: the surface it is on, so a
+/// row of them reads as one surface.
+ImU32 RestGround() {
+    return s_ribbon.onCard ? CardColour() : ImGui::GetColorU32(ImGuiCol_MenuBarBg);
 }
 
-/// A glyph's colour on such a button: the text colour, towards ice as it lights.
-/// BeginDisabled dims items through style.Alpha, which the draw list does not
-/// honour, so a disabled glyph's colour carries that instead.
-ImU32 GlyphColour(bool enabled, bool active, f32 lit) {
+/// The face of the button just submitted. On a card nothing is drawn at rest.
+f32 ButtonGround(bool active) {
+    return ButtonFace(RestGround(), active, s_ribbon.onCard);
+}
+
+/// What a glyph on such a button is drawn in: the text colour, towards ice as
+/// it lights, and a mark if it is neither lit nor disabled. BeginDisabled dims
+/// items through style.Alpha, which the draw list does not honour, so a
+/// disabled glyph's colour carries that instead.
+IconPaint GlyphPaint(bool enabled, bool active, f32 lit, bool marks = true) {
+    const ImU32 ground = active ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : RestGround();
     if (!enabled)
-        return ImGui::GetColorU32(ImGuiCol_TextDisabled);
+        return IconPaint::InkOn(ground, ImGui::GetColorU32(ImGuiCol_TextDisabled));
     const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
-    return active ? text : Mix(text, AccentInk(0.62f), lit);
+    if (active)
+        return IconPaint::InkOn(ground, text);
+    const ImU32 ink = Mix(text, AccentInk(0.62f), lit);
+    return marks ? IconPaint::On(ground, ink) : IconPaint::InkOn(ground, ink);
+}
+
+/// Between a large button's icon and the label under it.
+f32 LargeIconGap() {
+    return std::floor(ImGui::GetFrameHeight() * 0.24f);
 }
 
 } // namespace
 
-bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bool active) {
+bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bool active, bool marks) {
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 h = s_ribbon.layout.contentH;
     const f32 textW = ImGui::CalcTextSize(label).x;
@@ -972,18 +1027,16 @@ bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bo
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const f32 textH = ImGui::GetTextLineHeight();
-    // Capped rather than proportional: a group three rows tall would otherwise
-    // give the glyph half the button, which reads as an illustration.
-    const f32 iconS = std::floor(std::min((h - textH) * 0.70f, ImGui::GetFrameHeight() * 1.38f));
+    const f32 iconS = IconLarge();
     // Icon and label are one block, centred in the button. Pinning the label to
     // the bottom edge leaves the glyph adrift in whatever space is left over, and
     // presses the label into the group caption underneath.
-    const f32 gap = std::floor(style.ItemInnerSpacing.y * 0.5f);
+    const f32 gap = LargeIconGap();
     const f32 top = p.y + std::floor((h - iconS - gap - textH) * 0.5f);
     // The glyph rises a pixel off its label as the button lights.
     const f32 rise = lit * std::floor(std::max(1.0f, ImGui::GetFrameHeight() * 0.05f));
     DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f - rise), iconS,
-             GlyphColour(enabled, active, lit));
+             GlyphPaint(enabled, active, lit, marks));
     dl->AddText(ImVec2(std::floor(p.x + (w - textW) * 0.5f), top + iconS + gap), fg, label);
     ImGui::SameLine();
     return clicked;
@@ -991,9 +1044,10 @@ bool RibbonButton(const char* id, Icon icon, const char* label, bool enabled, bo
 
 namespace {
 
-/// The glyph's box inside a one-row button, and the gap after it.
-f32 SmallIconSize() {
-    return std::floor(ImGui::GetFrameHeight() * 0.62f);
+/// From a one-row button's left edge to its label. The icon has the square an
+/// icon button is, so it stands in line with the ones above and below it.
+f32 SmallLabelX() {
+    return ImGui::GetFrameHeight() + std::floor(ImGui::GetStyle().FramePadding.x * 0.5f);
 }
 
 } // namespace
@@ -1002,16 +1056,12 @@ f32 RibbonSmallButtonWidth(const char* const* labels, i32 count) {
     f32 text = 0.0f;
     for (i32 i = 0; i < count; ++i)
         text = std::max(text, ImGui::CalcTextSize(labels[i]).x);
-    const ImGuiStyle& style = ImGui::GetStyle();
-    return std::floor(SmallIconSize() + style.ItemInnerSpacing.x + text +
-                      style.FramePadding.x * 3.0f);
+    return std::floor(SmallLabelX() + text + ImGui::GetStyle().FramePadding.x);
 }
 
 bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enabled, bool active,
                        f32 width) {
-    const ImGuiStyle& style = ImGui::GetStyle();
     const f32 h = ImGui::GetFrameHeight();
-    const f32 iconS = SmallIconSize();
     const f32 w = width > 0.0f ? width : RibbonSmallButtonWidth(&label, 1);
     const ImVec2 p = ImGui::GetCursorScreenPos();
 
@@ -1022,9 +1072,8 @@ bool RibbonSmallButton(const char* id, Icon icon, const char* label, bool enable
 
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const f32 x = p.x + style.FramePadding.x;
-    DrawIcon(dl, icon, ImVec2(x + iconS * 0.5f, p.y + h * 0.5f), iconS, GlyphColour(enabled, active, lit));
-    dl->AddText(ImVec2(std::floor(x + iconS + style.ItemInnerSpacing.x),
+    DrawIcon(dl, icon, ImVec2(p.x + h * 0.5f, p.y + h * 0.5f), IconSmall(), GlyphPaint(enabled, active, lit));
+    dl->AddText(ImVec2(std::floor(p.x + SmallLabelX()),
                        std::floor(p.y + (h - ImGui::GetTextLineHeight()) * 0.5f)),
                 fg, label);
     return clicked;
@@ -1089,17 +1138,15 @@ RibbonPress RibbonIconButton(const char* id, Icon icon, const char* tip, bool en
     ImGui::EndDisabled();
     s_iconAnchor = ItemPopupAnchor();
     // Before the tooltip, which becomes the last item.
-    const ImU32 fg = GlyphColour(enabled, active, ButtonGround(active));
+    const IconPaint paint = GlyphPaint(enabled, active, ButtonGround(active));
     if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         Tooltip(tip);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    // Nearly the whole square: there is no label to leave room for, and the
-    // glyph grid keeps the ink inside the middle three fifths of it anyway.
-    DrawIcon(dl, icon, ImVec2(std::floor(p.x + h * 0.5f), std::floor(p.y + h * 0.5f)), std::floor(h * 0.95f), fg);
+    DrawIcon(dl, icon, ImVec2(p.x + h * 0.5f, p.y + h * 0.5f), IconSmall(), paint);
     if (menu)
         DrawCaret(dl, ImVec2(std::floor(p.x + h + caretW * 0.4f), std::floor(p.y + h * 0.55f)),
-                  std::max(2.0f, caretW * 0.28f), fg);
+                  std::max(2.0f, caretW * 0.28f), paint.ink);
 
     if (rightClicked)
         return RibbonPress::Menu;
@@ -1131,12 +1178,12 @@ RibbonPress RibbonSplitButton(const char* id, Icon icon, const char* label, bool
     // RibbonButton's block, with the label and its ▾ centred together.
     const ImU32 fg = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const f32 iconS = std::floor(std::min((h - textH) * 0.70f, ImGui::GetFrameHeight() * 1.38f));
-    const f32 gap = std::floor(style.ItemInnerSpacing.y * 0.5f);
+    const f32 iconS = IconLarge();
+    const f32 gap = LargeIconGap();
     const f32 top = p.y + std::floor((h - iconS - gap - textH) * 0.5f);
     const f32 rise = lit * std::floor(std::max(1.0f, ImGui::GetFrameHeight() * 0.05f));
     DrawIcon(dl, icon, ImVec2(std::floor(p.x + w * 0.5f), top + iconS * 0.5f - rise), iconS,
-             GlyphColour(enabled, false, lit));
+             GlyphPaint(enabled, false, lit));
     const f32 labelX = std::floor(p.x + (w - textW - caretW) * 0.5f);
     dl->AddText(ImVec2(labelX, top + iconS + gap), fg, label);
     DrawCaret(dl, ImVec2(labelX + textW + caretW * 0.6f, top + iconS + gap + textH * 0.5f),

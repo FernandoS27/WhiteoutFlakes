@@ -868,7 +868,7 @@ void PhysicsRibbon::BuildTune() {
             view.symmetric = !view.symmetric;
         if (Glyph(true, "##physics.tune.balance", ui::Icon::Normalize, "physics.wheel.balance", noRagdoll) == Press::Main)
             Balance();
-        if (Glyph(false, "##physics.tune.overlaps", ui::Icon::Collapse, "physics.wheel.clear_overlaps", noRagdoll) ==
+        if (Glyph(false, "##physics.tune.overlaps", ui::Icon::Separate, "physics.wheel.clear_overlaps", noRagdoll) ==
             Press::Main)
             ClearOverlaps();
         if (Glyph(false, "##physics.tune.lock", ui::Icon::Padlock, locked ? "physics.menu.unlock" : "physics.menu.lock",

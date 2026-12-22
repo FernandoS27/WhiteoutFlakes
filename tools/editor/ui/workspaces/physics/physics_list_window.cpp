@@ -289,7 +289,7 @@ void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<
             const bool hovered = ImGui::IsItemHovered();
             if (row.locked || hovered)
                 ui::DrawIcon(ImGui::GetWindowDrawList(), ui::Icon::Padlock, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f),
-                             side * 1.6f, ImGui::GetColorU32(ImGuiCol_Text, row.locked ? 0.85f : 0.35f));
+                             ui::IconSmall(), ImGui::GetColorU32(ImGuiCol_Text, row.locked ? 0.85f : 0.35f));
             if (hovered)
                 ImGui::SetTooltip("%s", T(row.locked ? "physics.list.unlock.tip" : "physics.list.lock.tip"));
             if (toggle) {

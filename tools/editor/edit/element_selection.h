@@ -198,6 +198,27 @@ struct ElementTools {
     /// Project's axis.
     u32 extrudeWallUv = 4;
     u32 extrudeProjectAxis = 2;
+    /// The Border and Edge levels' Extrude, set apart from the polygons'
+    /// (`wem::geom::EdgeExtrudeParams`): its type, Extrude's shape and aim, and
+    /// what only a strip has -- the angle it leaves its edge at, the curl it
+    /// rolls into, an even width, a level end, and what closes that end
+    /// (`EdgeExtrudeEnd`).
+    u32 edgeType = 0;
+    u32 edgeSegments = 1;
+    f32 edgeAngle = 0.0f;
+    f32 edgeCurl = 0.0f;
+    f32 edgeTaper = 0.0f;
+    f32 edgeTwist = 0.0f;
+    f32 edgeBend = 0.0f;
+    Vector3f edgeBendToward{1.0f, 0.0f, 0.0f};
+    u32 edgeAim = 0;
+    Vector3f edgePicked{0.0f, 0.0f, 1.0f};
+    bool edgeEven = false;
+    bool edgeLevel = false;
+    u32 edgeEnd = 0;
+    u32 edgeWallUv = 4;
+    u32 edgeProjectAxis = 2;
+    f32 edgeLast = 0.0f;
     /// Poke's spike (`wem::geom::PokeParams`): rows up it, its profile (0 a
     /// straight cone), its turn and bend in degrees toward `pokeBendToward`,
     /// and where each tip stands off its polygon's middle, in the document.
@@ -315,7 +336,8 @@ struct ElementTools {
     i32 gridOffset = 0;
     /// Stitch: where the two chains meet, 0 at the first and 1 at the second.
     f32 stitchMeet = 0.5f;
-    /// UV0 tiles on the walls Extrude, Bevel and a Shift-drag build.
+    /// UV0 tiles on the walls Bevel and a Shift-drag build. Extrude has its
+    /// own wall UVs.
     bool mapWalls = false;
 };
 

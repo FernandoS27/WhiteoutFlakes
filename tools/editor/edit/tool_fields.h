@@ -196,6 +196,21 @@ enum class ToolParam : u8 {
     PokeTwist,
     PokeBend,
     PokeOffset, ///< Three numbers: where each tip stands off its polygon's middle.
+    // The Border and Edge levels' Extrude. `EdgeAngle` is the way a strip
+    // leaves its edge, `EdgeEnd` what closes its far side.
+    EdgeType,
+    EdgeSegments,
+    EdgeAngle,
+    EdgeCurl,
+    EdgeTaper,
+    EdgeTwist,
+    EdgeBend,
+    EdgeAim,
+    EdgeEven,
+    EdgeLevel,
+    EdgeEnd,
+    EdgeWallUv,
+    EdgeProjectAxis,
     Count,
 };
 

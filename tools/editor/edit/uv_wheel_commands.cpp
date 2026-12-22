@@ -62,7 +62,7 @@ struct Ring {
 /// are; @p ne, @p e and @p se fill the ring's own.
 template <class Ne, class E, class Se>
 void Sectors(Ring& r, Ne ne, E e, Se se) {
-    UvWheelItem& unwrap = r.Command(ui::Icon::Islands, "uv.tool.unwrap", C::Unwrap);
+    UvWheelItem& unwrap = r.Command(ui::Icon::Unwrap, "uv.tool.unwrap", C::Unwrap);
     if (r.state.kind == UvRingKind::Nothing && !r.state.pending) {
         unwrap.enabled = false;
         unwrap.note = r.T("uv.wheel.unwrap.nothing");
@@ -71,7 +71,7 @@ void Sectors(Ring& r, Ne ne, E e, Se se) {
     e();
     se();
     r.Opens(ui::Icon::PickIsland, "ribbon.group.level", UvSubmenu::Level);
-    r.Command(ui::Icon::Sets, "uv.tool.pack", C::Pack);
+    r.Command(ui::Icon::Pack, "uv.tool.pack", C::Pack);
     r.Opens(ui::Icon::Pointer, "ribbon.group.selection", UvSubmenu::Select);
     r.Opens(ui::Icon::Visible, "viewport.section.view", UvSubmenu::View);
     r.EndSectors();
@@ -156,8 +156,8 @@ UvWheelRing BuildUvRing(const UvWheelState& state) {
     switch (state.kind) {
     case UvRingKind::Edges:
         Sectors(
-            r, [&] { r.Command(ui::Icon::Unlink, "uv.tool.mark_seam", C::Cut); },
-            [&] { r.Command(ui::Icon::Link, "uv.tool.clear_seam", C::ClearSeam); },
+            r, [&] { r.Command(ui::Icon::SeamMark, "uv.tool.mark_seam", C::Cut); },
+            [&] { r.Command(ui::Icon::SeamClear, "uv.tool.clear_seam", C::ClearSeam); },
             [&] {
                 UvWheelItem& path = r.Command(ui::Icon::Curve, "uv.tool.path_to_here", C::PathToHere);
                 if (!state.edgeAtPointer) {
@@ -165,48 +165,48 @@ UvWheelRing BuildUvRing(const UvWheelState& state) {
                     path.note = r.T("uv.wheel.path.no_edge");
                 }
             });
-        r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
-        r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
+        r.Command(ui::Icon::Straighten, "uv.tool.straighten", C::Straighten);
+        r.Opens(ui::Icon::AutoSeams, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
         r.Toggle(ui::Icon::Symmetry, "uv.tool.mirror", C::Mirror, state.mirror);
         r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax);
-        r.Command(ui::Icon::Unlink, "uv.tool.cut_brush", C::CutBrush);
+        r.Command(ui::Icon::SeamBrush, "uv.tool.cut_brush", C::CutBrush);
         break;
     case UvRingKind::Faces:
         Sectors(
-            r, [&] { r.Command(ui::Icon::Unlink, "uv.tool.mark_seam", C::Cut); },
-            [&] { r.Opens(ui::Icon::Cube, "uv.tool.project", UvSubmenu::Project); },
+            r, [&] { r.Command(ui::Icon::SeamMark, "uv.tool.mark_seam", C::Cut); },
+            [&] { r.Opens(ui::Icon::Project, "uv.tool.project", UvSubmenu::Project); },
             [&] { r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax).sticky = true; });
         {
-            UvWheelItem& straighten = r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
+            UvWheelItem& straighten = r.Command(ui::Icon::Straighten, "uv.tool.straighten", C::Straighten);
             straighten.enabled = false;
             straighten.note = r.T("edit.uv.refused.needs_edges");
         }
-        r.Command(ui::Icon::Extents, "uv.tool.rectangle", C::Rectangle);
-        r.Command(ui::Icon::Rotate, "uv.tool.orient", C::Orient);
+        r.Command(ui::Icon::Rectify, "uv.tool.rectangle", C::Rectangle);
+        r.Command(ui::Icon::Orient, "uv.tool.orient", C::Orient);
         r.Command(ui::Icon::Copy, "uv.tool.stack_mirrored", C::StackMirrored);
         r.Command(ui::Icon::Rotate, "uv.tool.rotate", C::Rotate, 0).sticky = true;
-        r.Opens(ui::Icon::Symmetry, "uv.tool.flip", UvSubmenu::Flip);
-        r.Opens(ui::Icon::Extents, "uv.tool.align", UvSubmenu::Align);
-        r.Command(ui::Icon::Scale, "uv.tool.density", C::MatchDensity);
+        r.Opens(ui::Icon::FlipIsland, "uv.tool.flip", UvSubmenu::Flip);
+        r.Opens(ui::Icon::Align, "uv.tool.align", UvSubmenu::Align);
+        r.Command(ui::Icon::DensityMatch, "uv.tool.density", C::MatchDensity);
         r.Command(ui::Icon::Frozen, "uv.tool.lock", C::Lock);
-        r.Command(ui::Icon::Link, "uv.tool.clear_inside", C::ClearInside);
+        r.Command(ui::Icon::SeamClear, "uv.tool.clear_inside", C::ClearInside);
         r.Opens(ui::Icon::Auto, "uv.tool.quick_unwrap", UvSubmenu::QuickUnwrap);
-        r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
+        r.Opens(ui::Icon::AutoSeams, "uv.tool.auto_seams", UvSubmenu::AutoSeams);
         break;
     case UvRingKind::Vertices:
         Sectors(
-            r, [&] { r.Empty(); }, [&] { r.Command(ui::Icon::PickPoint, "uv.tool.pin", C::Pin); },
+            r, [&] { r.Empty(); }, [&] { r.Command(ui::Icon::Pin, "uv.tool.pin", C::Pin); },
             [&] { r.Command(ui::Icon::Smooth, "uv.tool.relax", C::Relax).sticky = true; });
         r.Command(ui::Icon::UnlockPoints, "uv.tool.unpin_all", C::UnpinAll);
-        r.Command(ui::Icon::Move, "uv.tool.straighten", C::Straighten);
+        r.Command(ui::Icon::Straighten, "uv.tool.straighten", C::Straighten);
         break;
     case UvRingKind::Nothing:
         Sectors(
             r, [&] { r.Opens(ui::Icon::Auto, "uv.tool.quick_unwrap", UvSubmenu::QuickUnwrap); },
-            [&] { r.Opens(ui::Icon::Heat, "uv.tool.problems", UvSubmenu::Problems); },
-            [&] { r.Opens(ui::Icon::Symmetry, "uv.tool.auto_seams", UvSubmenu::AutoSeams); });
-        r.Command(ui::Icon::Delete, "uv.tool.start_over", C::StartOver);
-        r.Toggle(ui::Icon::Auto, "uv.window.live", C::Live, state.live);
+            [&] { r.Opens(ui::Icon::ViewProblems, "uv.tool.problems", UvSubmenu::Problems); },
+            [&] { r.Opens(ui::Icon::AutoSeams, "uv.tool.auto_seams", UvSubmenu::AutoSeams); });
+        r.Command(ui::Icon::Restart, "uv.tool.start_over", C::StartOver);
+        r.Toggle(ui::Icon::Loop, "uv.window.live", C::Live, state.live);
         r.Toggle(ui::Icon::Symmetry, "uv.tool.mirror", C::Mirror, state.mirror);
         r.Opens(ui::Icon::Texture, "ribbon.group.uv_sets", UvSubmenu::Sets);
         break;
@@ -251,19 +251,19 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         r.Command(ui::Icon::SelectInvert, "edit.select_invert", C::SelectInvert);
         r.EndSectors();
         if (state.kind == UvRingKind::Edges) {
-            r.Command(ui::Icon::LoopCut, "edit.mesh.select.loop", C::Loop);
-            r.Command(ui::Icon::Connect, "edit.mesh.select.ring", C::Ring);
+            r.Command(ui::Icon::SelectLoop, "edit.mesh.select.loop", C::Loop);
+            r.Command(ui::Icon::SelectRing, "edit.mesh.select.ring", C::Ring);
         }
-        r.Opens(ui::Icon::Heat, "uv.wheel.select_problem", UvSubmenu::Problems);
+        r.Opens(ui::Icon::ViewProblems, "uv.wheel.select_problem", UvSubmenu::Problems);
         break;
     case UvSubmenu::View:
-        r.Command(ui::Icon::FrameKeys, "uv.window.frame", C::Frame);
+        r.Command(ui::Icon::FrameSelected, "uv.window.frame", C::Frame);
         r.Toggle(ui::Icon::Frames, "uv.window.backdrop.checker", C::Checker, state.checker);
-        r.Toggle(ui::Icon::Heat, "uv.window.stretch", C::Stretch, state.stretch);
-        r.Toggle(ui::Icon::Auto, "uv.window.live", C::Live, state.live);
+        r.Toggle(ui::Icon::ViewStretch, "uv.window.stretch", C::Stretch, state.stretch);
+        r.Toggle(ui::Icon::Loop, "uv.window.live", C::Live, state.live);
         if (state.window) {
-            r.Toggle(ui::Icon::Sets, "uv.window.overlaps", C::Overlaps, state.overlaps);
-            r.Toggle(ui::Icon::Extents, "uv.window.snap", C::Snap, state.snap);
+            r.Toggle(ui::Icon::Overlaps, "uv.window.overlaps", C::Overlaps, state.overlaps);
+            r.Toggle(ui::Icon::Magnet, "uv.window.snap", C::Snap, state.snap);
         }
         r.EndSectors();
         break;
@@ -276,7 +276,7 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         };
         static constexpr Shape kShapes[] = {
             {3, ui::Icon::Cube, "uv.panel.project.box"},         {0, ui::Icon::PickFace, "uv.panel.project.planar"},
-            {1, ui::Icon::Rotate, "uv.panel.project.cylinder"},  {2, ui::Icon::Cube, "uv.panel.project.sphere"},
+            {1, ui::Icon::Cylinder, "uv.panel.project.cylinder"},  {2, ui::Icon::Sphere, "uv.panel.project.sphere"},
             {kProjectView, ui::Icon::Visible, "uv.panel.project.view"},
         };
         for (const Shape& s : kShapes)
@@ -324,7 +324,7 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
             char label[128];
             std::snprintf(label, sizeof(label), "%s  %u", r.T(kCheckRowKeys[row]), state.problems[row]);
             UvWheelItem item;
-            item.icon = ui::Icon::Heat;
+            item.icon = ui::Icon::ViewProblems;
             item.label = label;
             item.id = PackUvWheel(C::SelectProblem, row);
             r.out.items.push_back(std::move(item));
@@ -356,8 +356,8 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
         break;
     }
     case UvSubmenu::Flip:
-        r.Command(ui::Icon::Symmetry, "uv.tool.flip_u", C::Flip, 0);
-        r.Command(ui::Icon::Symmetry, "uv.tool.flip_v", C::Flip, 1);
+        r.Command(ui::Icon::FlipIsland, "uv.tool.flip_u", C::Flip, 0);
+        r.Command(ui::Icon::FlipIsland, "uv.tool.flip_v", C::Flip, 1);
         r.EndSectors();
         break;
     case UvSubmenu::Align: {
@@ -365,7 +365,7 @@ UvWheelRing BuildUvSubmenu(UvSubmenu submenu, const UvWheelState& state) {
                                                  "uv.tool.align.top",      "uv.tool.align.bottom",
                                                  "uv.tool.align.centre_u", "uv.tool.align.centre_v"};
         for (u32 a = 0; a < 6; ++a)
-            r.Command(ui::Icon::Extents, kAlign[a], C::Align, a);
+            r.Command(ui::Icon::Align, kAlign[a], C::Align, a);
         r.EndSectors();
         break;
     }

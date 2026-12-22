@@ -471,7 +471,8 @@ public:
     /// caddy "+" (Ctrl+Enter).
     void ApplyAndRepeat();
     /// Extrude again by the last applied height, the steps' shape with it, on
-    /// what is selected now: Blender's Shift+R. The Polygon level's.
+    /// what is selected now: Blender's Shift+R. The Polygon, Border and Edge
+    /// levels', the last two by their own last distance.
     void RepeatExtrude();
     /// The open preview's amount, and what setting it landed on.
     f32 Amount() const;
@@ -817,6 +818,10 @@ private:
     /// How much of the world one pixel covers at the selection's own depth, so
     /// a drag moves the amount a pixel at a time.
     f32 WorldPerPixel(edit::EditSession& session);
+    /// The selection's frame, for what an open tool measures or stands by: an
+    /// edge Extrude's stays at the feet of its strips, as the far edges it has
+    /// picked move with its amount.
+    edit::SelectionFrame ToolFrame(edit::EditSession& session, bool local);
     /// Where along the hovered edge the pointer is, in [0, 1] from its first
     /// end: what Insert Vertex splits at.
     f32 EdgeParameterAt(edit::EditSession& session, const edit::ElementPick& pick, ImVec2 at);

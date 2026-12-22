@@ -352,26 +352,26 @@ void UvWindow::BuildToolbar(edit::EditSession& session) {
         }
     }
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
-    if (track_ui::ToolButton("##uv.stretch", ui::Icon::Heat, options.stretch, T("uv.window.stretch"),
+    if (track_ui::ToolButton("##uv.stretch", ui::Icon::ViewStretch, options.stretch, T("uv.window.stretch"),
                              T("uv.window.stretch.tip")))
         options.stretch = !options.stretch;
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.overlaps", ui::Icon::Sets, options.overlaps, T("uv.window.overlaps"),
+    if (track_ui::ToolButton("##uv.overlaps", ui::Icon::Overlaps, options.overlaps, T("uv.window.overlaps"),
                              T("uv.window.overlaps.tip")))
         options.overlaps = !options.overlaps;
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.snap", ui::Icon::PickPoint, options.snap, T("uv.window.snap"),
+    if (track_ui::ToolButton("##uv.snap", ui::Icon::Magnet, options.snap, T("uv.window.snap"),
                              T("uv.window.snap.tip")))
         options.snap = !options.snap;
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.live", ui::Icon::Auto, options.live, T("uv.window.live"), T("uv.window.live.tip")))
+    if (track_ui::ToolButton("##uv.live", ui::Icon::Loop, options.live, T("uv.window.live"), T("uv.window.live.tip")))
         options.live = !options.live;
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.frame", ui::Icon::FrameKeys, false, T("uv.window.frame"),
+    if (track_ui::ToolButton("##uv.frame", ui::Icon::FrameSelected, false, T("uv.window.frame"),
                              hotkeys::WithKeys(T("uv.window.frame.tip"), hotkeys::Hotkey::FrameWindow).c_str()))
         Frame();
     ImGui::SameLine(0.0f, track_ui::ToolGap());
-    if (track_ui::ToolButton("##uv.isolate", ui::Icon::Islands, isolate_, T("uv.window.isolate"),
+    if (track_ui::ToolButton("##uv.isolate", ui::Icon::Isolate, isolate_, T("uv.window.isolate"),
                              T("uv.window.isolate.tip")))
         ToggleIsolate(session, overlay_.Scope(session));
 }
@@ -449,7 +449,7 @@ void UvWindow::BuildToolStrip(edit::EditSession& session) {
             gizmo_ = tool.gizmo;
         }
     }
-    if (track_ui::ToolButton("##uv.tool.cut", ui::Icon::Unlink, !select, T("uv.tool.cut_brush"),
+    if (track_ui::ToolButton("##uv.tool.cut", ui::Icon::SeamBrush, !select, T("uv.tool.cut_brush"),
                              T("uv.window.tool.cut")))
         edit::ToggleCutBrush(options);
     // What Move, Rotate and Scale work about (W3), a gap under the tools.

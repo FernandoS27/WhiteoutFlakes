@@ -46,6 +46,25 @@ holds the rules most tasks need and says when to read this file.
   ground is a well from the same header, which stays dark under both. Shoot a
   new panel with `--ui-shot-interface light` as well.
 
+## Icons
+
+`ICON_ART_DIRECTION.md` says what an icon looks like and when it has a colour.
+A new one:
+
+- Its enumerator goes at the end of `Icon` (`tools/common/icon.h`), with a
+  comment that says what it shows; its row at the end of `kIcons`
+  (`tools/common/icons/draw_icon.cpp`), with its `IconRole`; its drawing in the
+  family's file beside it, declared in `drawings.h`.
+- It is drawn with the pen (`icons/pen.h`) and nothing else, in the pen's three
+  tones. Ink is a thin outline; the mark, one at most, is solid and is the part
+  the command acts on. No part to point at means no mark and `IconRole::None`.
+- `icon_rules_test` holds the size, the room, the weight, the gap round the mark
+  and that no two are alike. It cannot see what a shape reads as: look at it at
+  16, 20 and 30 px, in ink alone, beside the icons it will stand next to
+  (`--ui-shot-panel icons` draws them all).
+- A command shares another's icon only when both have the same role and they
+  never stand in the same ribbon group or panel section.
+
 ## Corn fitter
 
 - **The corn fitter is a pipeline of stages** (`tools/editor/export/corn_fit/`,

@@ -585,6 +585,21 @@ void SaveLightInterface(bool light) {
     ini.Save(file);
 }
 
+bool LoadColouredIcons() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Viewer.ColouredIcons");
+    return s == nullptr || *s != "0";
+}
+
+void SaveColouredIcons(bool on) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.ColouredIcons", on ? "1" : "0");
+    ini.Save(file);
+}
+
 namespace {
 
 std::vector<std::string> SplitBars(const std::string& text) {

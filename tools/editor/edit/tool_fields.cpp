@@ -21,6 +21,12 @@ constexpr const char* kExtrudeAims[] = {"edit.mesh.tool.extrude.aim.normal", "ed
 constexpr const char* kWallUvs[] = {"edit.mesh.tool.extrude.wall_uv.preserve", "edit.mesh.tool.extrude.wall_uv.extend",
                                     "edit.mesh.tool.extrude.wall_uv.strip", "edit.mesh.tool.extrude.wall_uv.project",
                                     "edit.mesh.tool.extrude.wall_uv.automatic"};
+/// The Border and Edge levels' Extrude, as `ElementTools::edgeType` and
+/// `edgeEnd`.
+constexpr const char* kEdgeTypes[] = {"edit.mesh.tool.extrude.local", "edit.mesh.tool.extrude.group",
+                                      "edit.mesh.tool.extrude.edge"};
+constexpr const char* kEdgeEnds[] = {"edit.mesh.tool.extrude.end.open", "edit.mesh.tool.extrude.end.cap",
+                                     "edit.mesh.tool.extrude.end.point"};
 /// Project's axis, as `ElementTools::extrudeProjectAxis`.
 constexpr const char* kProjectAxes[] = {"edit.mesh.tool.extrude.aim.x", "edit.mesh.tool.extrude.aim.y",
                                         "edit.mesh.tool.extrude.aim.z"};
@@ -84,9 +90,24 @@ ToolField Bool(ToolParam param, const char* label, const char* tip, bool replans
 }
 
 /// A slider that re-plans the open gesture when it is let go.
-ToolField Shape(ToolParam param, const char* label, f32 low, f32 high, const char* format) {
-    return {.param = param, .kind = FieldKind::Float, .label = label, .low = low, .high = high, .format = format,
-            .replans = true};
+ToolField Shape(ToolParam param, const char* label, f32 low, f32 high, const char* format,
+                const char* tip = nullptr) {
+    return {.param = param, .kind = FieldKind::Float, .label = label, .tip = tip, .low = low, .high = high,
+            .format = format, .replans = true};
+}
+
+/// The button both Extrudes pick their direction with.
+ToolField PickDirection() {
+    return {.param = ToolParam::ExtrudePick,
+            .kind = FieldKind::Press,
+            .label = "edit.mesh.tool.extrude.pick",
+            .tip = "edit.mesh.tool.extrude.pick.tip"};
+}
+
+ToolField WallUvs(ToolParam param) {
+    ToolField walls = Choice(param, "edit.mesh.tool.extrude.wall_uv", kWallUvs, true);
+    walls.tip = "edit.mesh.tool.extrude.wall_uv.tip";
+    return walls;
 }
 
 /// The segment count Connect and Loop Cut cut with: one field, two tools, so
@@ -108,29 +129,55 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
             Shape(ToolParam::ExtrudeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f"),
             Shape(ToolParam::ExtrudeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
             Shape(ToolParam::ExtrudeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
-            Choice(ToolParam::ExtrudeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true),
-            {.param = ToolParam::ExtrudePick,
-             .kind = FieldKind::Press,
-             .label = "edit.mesh.tool.extrude.pick",
-             .tip = "edit.mesh.tool.extrude.pick.tip"}};
+            Choice(ToolParam::ExtrudeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true), PickDirection()};
         // One direction has no corners to keep a thickness round.
         if (tools.extrudeType == ExtrudeKind::LocalNormal && tools.extrudeAim == 0)
             fields.push_back(Bool(ToolParam::ExtrudeEven, "edit.mesh.tool.extrude.even",
                                   "edit.mesh.tool.extrude.even.tip", true));
-        ToolField walls = Choice(ToolParam::ExtrudeWallUv, "edit.mesh.tool.extrude.wall_uv", kWallUvs, true);
-        walls.tip = "edit.mesh.tool.extrude.wall_uv.tip";
-        fields.push_back(walls);
+        fields.push_back(WallUvs(ToolParam::ExtrudeWallUv));
         if (tools.extrudeWallUv == 3)
             fields.push_back(
                 Choice(ToolParam::ExtrudeProjectAxis, "edit.mesh.tool.extrude.project_axis", kProjectAxes, true));
         return fields;
     }
-    case ToolId::ExtrudeBorder:
-        // A border has one way to go, so there is no type to pick -- and that
-        // way is outward IN the surface (§3.8), so what the amount sets is a
-        // distance across it, never a height above it. The Polygon level's
-        // extrude does lift along the normal, and keeps the word.
-        return {Amount("edit.mesh.tool.extrude.distance")};
+    case ToolId::ExtrudeBorder: {
+        // A strip goes outward IN the surface unless it is turned out of it
+        // (§3.8), so what the amount sets is a distance, never a height above
+        // it. The Polygon level's extrude does lift along the normal, and keeps
+        // the word.
+        const bool ownWay = tools.edgeAim == 0;
+        const bool point = tools.edgeEnd == 2;
+        std::vector<ToolField> fields = {Choice(ToolParam::EdgeType, "edit.mesh.tool.type", kEdgeTypes, true),
+                                         Amount("edit.mesh.tool.extrude.distance")};
+        // A given direction is the way already: nothing is left to turn.
+        if (ownWay)
+            fields.push_back(Shape(ToolParam::EdgeAngle, "edit.mesh.tool.angle", -180.0f, 180.0f, "%.0f\xC2\xB0",
+                                   "edit.mesh.tool.extrude.angle.tip"));
+        fields.insert(fields.end(),
+                      {Int(ToolParam::EdgeSegments, "edit.mesh.tool.connect.segments", 1.0f, 64.0f, true),
+                       Shape(ToolParam::EdgeCurl, "edit.mesh.tool.extrude.curl", -360.0f, 360.0f, "%.0f\xC2\xB0",
+                             "edit.mesh.tool.extrude.curl.tip"),
+                       Shape(ToolParam::EdgeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f"),
+                       Shape(ToolParam::EdgeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
+                       Shape(ToolParam::EdgeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
+                       Choice(ToolParam::EdgeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true),
+                       PickDirection()});
+        // A point has neither a far edge to keep even nor one to level.
+        if (tools.edgeType == 0 && ownWay && !point)
+            fields.push_back(Bool(ToolParam::EdgeEven, "edit.mesh.tool.extrude.even_width",
+                                  "edit.mesh.tool.extrude.even_width.tip", true));
+        if (!point)
+            fields.push_back(Bool(ToolParam::EdgeLevel, "edit.mesh.tool.extrude.level",
+                                  "edit.mesh.tool.extrude.level.tip", true));
+        ToolField end = Choice(ToolParam::EdgeEnd, "edit.mesh.tool.extrude.end", kEdgeEnds, true);
+        end.tip = "edit.mesh.tool.extrude.end.tip";
+        fields.push_back(end);
+        fields.push_back(WallUvs(ToolParam::EdgeWallUv));
+        if (tools.edgeWallUv == 3)
+            fields.push_back(
+                Choice(ToolParam::EdgeProjectAxis, "edit.mesh.tool.extrude.project_axis", kProjectAxes, true));
+        return fields;
+    }
     case ToolId::Inset: {
         std::vector<ToolField> fields = {
             Choice(ToolParam::InsetType, "edit.mesh.tool.type", kInsetTypes, true),
@@ -666,7 +713,7 @@ ui::Icon ToolIcon(ToolId tool) {
     case ToolId::Collapse:
         return ui::Icon::Collapse;
     case ToolId::Duplicate:
-        return ui::Icon::Copy;
+        return ui::Icon::Duplicate;
     case ToolId::CreatePolygon:
         return ui::Icon::CreatePolygon;
     case ToolId::Retriangulate:

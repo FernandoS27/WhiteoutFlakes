@@ -408,9 +408,11 @@ void SwitchBar::Build(UiFrame& frame) {
         const ImVec2 hi(at.x + side + grow, at.y + side + grow + drop);
         dl->AddRectFilled(lo, hi, Faded(ui::Toward(kSquare, litFill, glow), show), font * 0.35f);
         dl->AddRect(lo, hi, Faded(kRim, show), font * 0.35f);
-        const ImU32 ink = Faded(ui::Toward(plain, IM_COL32_WHITE, glow), show);
+        // Its mark goes as the square lights, as a wheel's does.
+        const ui::IconPaint paint = ui::IconPaint::Between(ui::IconPaint::On(kSquare, plain),
+                                                           ui::IconPaint::InkOn(litFill, IM_COL32_WHITE), glow);
         ui::DrawIcon(dl, squares[static_cast<usize>(i)].icon,
-                     ImVec2(at.x + side * 0.5f, at.y + side * 0.5f + drop), side * (0.78f + 0.06f * glow), ink);
+                     ImVec2(at.x + side * 0.5f, at.y + side * 0.5f + drop), ui::IconLarge(), paint.Faded(show));
         // The one in use, marked under its square whichever is lit.
         if (i == current)
             dl->AddRectFilled(ImVec2(at.x + side * 0.3f, hi.y + 3.0f), ImVec2(at.x + side * 0.7f, hi.y + 6.0f),

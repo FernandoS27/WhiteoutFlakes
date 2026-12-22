@@ -1132,6 +1132,96 @@ TEST_CASE("An edge extrude grows one quad per selected border edge", "[elements]
     CHECK(Same(bench.Mesh(0), file));
 }
 
+TEST_CASE("An edge extrude takes its shape from the tool and is planned again on a change", "[elements][edits]") {
+    Bench bench;
+    const wem::Mesh file = bench.Mesh(0);
+    // The bottom border of the 3 x 2 grid at z = 0, whose surface looks up.
+    bench.session.ElementPicksToChange().Of(0).edges.SetAll(
+        {bench.EdgeAt(0, {0, 0, 0}, {1, 0, 0}), bench.EdgeAt(0, {1, 0, 0}, {2, 0, 0})});
+    edit::ElementTools& tools = bench.session.ElementToolState();
+    // Nothing set is the plain strip, and the polygons' settings are not its.
+    tools.extrudeSegments = 5;
+    tools.extrudeAim = 3;
+    const wem::geom::EdgeExtrudeParams plain = edit::EdgeExtrudeParamsOf(tools);
+    CHECK(plain.segments == 1);
+    CHECK(plain.direction.length() == 0.0f);
+    CHECK(plain.wallUv == wem::geom::WallUv::Automatic);
+
+    const u32 faces = bench.View(0).View(bench.session.Document().models[0], 0).faceCount();
+    const auto plan = [&] {
+        const edit::ToolRefusal said =
+            edit::BeginExtrudeBorder(bench.Scope(), MeshLevel::Edge, edit::EdgeExtrudeParamsOf(tools));
+        REQUIRE_FALSE(said.Refused());
+        bench.Refresh();
+    };
+    const auto reach = [&] {
+        Vector3f low{1e9f, 1e9f, 1e9f};
+        Vector3f high{-1e9f, -1e9f, -1e9f};
+        const wem::Mesh& mesh = bench.Mesh(0);
+        const auto where = mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        for (u32 v = 0; v < where.size(); ++v)
+            if (!mesh.topology().isDeleted(geom::VertexId(v))) {
+                low = Vector3f{std::min(low.x, where[v].x), std::min(low.y, where[v].y), std::min(low.z, where[v].z)};
+                high = Vector3f{std::max(high.x, where[v].x), std::max(high.y, where[v].y),
+                                std::max(high.z, where[v].z)};
+            }
+        return std::pair{low, high};
+    };
+    tools.edgeSegments = 3;
+    plan();
+    edit::SetLiveAmount(bench.session, 0.6f);
+    CHECK(bench.Mesh(0).faceCount() == faces + 6);
+    CHECK(reach().first.y == Catch::Approx(-0.6f).margin(1e-5));
+    // The far edges are the ones picked while it is open, in its own numbering.
+    bench.Refresh();
+    const std::vector<u32> far = {bench.EdgeAt(0, {0, -0.6f, 0}, {1, -0.6f, 0}),
+                                  bench.EdgeAt(0, {1, -0.6f, 0}, {2, -0.6f, 0})};
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 2);
+    for (const u32 e : far) {
+        REQUIRE(e != wem::kInvalidIndex);
+        CHECK(bench.session.ElementPicks().Find(0)->edges.Contains(e));
+    }
+
+    // The same preview stood up its normal: the amount stays, the way changes.
+    tools.edgeAngle = 90.0f;
+    plan();
+    CHECK(bench.session.Live()->amount == 0.6f);
+    CHECK(reach().first.y == Catch::Approx(0.0f).margin(1e-5));
+    CHECK(reach().second.z == Catch::Approx(0.6f).margin(1e-5));
+
+    // A direction is the whole way: the angle no longer turns it.
+    tools.edgeAim = 1;
+    CHECK(edit::EdgeExtrudeParamsOf(tools).angle == 0.0f);
+    tools.edgeAim = 2;
+    plan();
+    CHECK(reach().second.y == Catch::Approx(2.0f).margin(1e-5));
+    CHECK(reach().second.z == Catch::Approx(0.0f).margin(1e-5));
+
+    // Teeth: each edge to one tip, which leaves no far edge to select.
+    tools.edgeAim = 0;
+    tools.edgeAngle = 0.0f;
+    tools.edgeSegments = 1;
+    tools.edgeType = 2;
+    tools.edgeEnd = 2;
+    plan();
+    CHECK(bench.Mesh(0).faceCount() == faces + 2);
+    // What is picked is what Apply leaves: the two edges up to each tip.
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 4);
+    REQUIRE(bench.session.ApplyLive());
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items().size() == 4);
+    CHECK(bench.session.JournalSize() == 1);
+    REQUIRE(bench.session.Undo());
+    CHECK(Same(bench.Mesh(0), file));
+
+    // Cancelled, the edges it began on are picked again.
+    bench.Refresh();
+    const std::vector<u32> began = bench.session.ElementPicks().Find(0)->edges.Items();
+    plan();
+    REQUIRE(bench.session.CancelLive());
+    CHECK(bench.session.ElementPicks().Find(0)->edges.Items() == began);
+    CHECK(Same(bench.Mesh(0), file));
+}
+
 TEST_CASE("A fast extrude is a move that clones first and journals once", "[elements][edits]") {
     // Shift held as a gizmo drag begins (§5.3): the selected polygon is cloned
     // out of its base, the drag moves the clone, the release journals ONE

@@ -114,7 +114,7 @@ void MeshWorkspace::BuildElementSelectionGroup(edit::MeshLevel level) {
             if (ui::SelectGlyph(false, V::Ring, live) == Press::Main)
                 elementOverlay_.Run(edit::ElementCommand::Ring);
             static constexpr LevelCommand kSharp[] = {
-                {"##sel.sharp", ui::Icon::Hard, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
+                {"##sel.sharp", ui::Icon::SelectSharp, "edit.mesh.select.sharp", "edit.mesh.select.sharp.tip"}};
             ImGui::SameLine(0.0f, ui::RibbonIconGap());
             if (Live(true, kSharp[0], live) == ui::RibbonPress::Main)
                 elementOverlay_.Run(edit::ElementCommand::Sharp);
@@ -180,7 +180,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         {"##xf.edge_slide", ui::Icon::EdgeSlide, "edit.mesh.tool.edge_slide", "edit.mesh.tool.edge_slide.tip"},
         {"##xf.make_planar", ui::Icon::MakePlanar, "edit.mesh.tool.make_planar", "edit.mesh.tool.make_planar.tip", true},
     };
-    static constexpr LevelCommand kNormals = {"##xf.normals", ui::Icon::Soft, "edit.mesh.transform.recompute_normals",
+    static constexpr LevelCommand kNormals = {"##xf.normals", ui::Icon::RecomputeNormals, "edit.mesh.transform.recompute_normals",
                                               "edit.mesh.transform.recompute_normals.tip"};
     ui::RibbonGroup(i18n::tr("ribbon.group.transform"), ui::Icon::Move, [&] {
         const bool live = session != nullptr;
@@ -244,6 +244,41 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
 
     // ---- The level's own group ----
     const bool live = session != nullptr;
+    edit::ElementTools fallbackTools;
+    edit::ElementTools& tools = session ? session->ElementToolState() : fallbackTools;
+    // A glyph runs its tool and its caret picks the type, which until now only
+    // the panel had: the one parameter the commonest tool in the workspace
+    // needed, and the only thing in its flow that made the pointer cross the
+    // window. A change re-plans an open preview, as the panel's combo does, and
+    // both write the same field so they cannot disagree.
+    // The caller sets the anchor: `RibbonIconAnchor` answers for the item drawn
+    // last, which by the time two popups are built is not this one's button.
+    const auto typeMenu = [](const char* id, std::span<const char* const> keys, u32 kind, const auto& set) {
+        if (!ImGui::BeginPopup(id))
+            return;
+        for (u32 i = 0; i < keys.size(); ++i)
+            if (ImGui::MenuItem(i18n::tr(keys[i]), nullptr, i == kind) && i != kind)
+                set(i);
+        ImGui::EndPopup();
+    };
+    // Extrude at the Edge and Border levels.
+    const auto stripExtrude = [&](bool first, const LevelCommand& command) {
+        static constexpr const char* kKeys[] = {"edit.mesh.tool.extrude.local", "edit.mesh.tool.extrude.group",
+                                                "edit.mesh.tool.extrude.edge"};
+        const ui::RibbonPress press =
+            Live(first, command, live, Previewing(session, edit::LiveTool::ExtrudeBorder));
+        const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
+        if (press == ui::RibbonPress::Main)
+            elementOverlay_.Extrude();
+        if (press == ui::RibbonPress::Menu)
+            ImGui::OpenPopup("##strip.extrudetype");
+        ui::SetNextPopupUnder(anchor);
+        typeMenu("##strip.extrudetype", kKeys, tools.edgeType, [&](u32 i) {
+            tools.edgeType = i;
+            if (Previewing(session, edit::LiveTool::ExtrudeBorder))
+                elementOverlay_.Extrude();
+        });
+    };
     if (level == L::Vertex) {
         static constexpr LevelCommand kWelds[] = {
             {"##v.target_weld", ui::Icon::TargetWeld, "edit.mesh.tool.target_weld", "edit.mesh.tool.target_weld.tip",
@@ -322,7 +357,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         static constexpr LevelCommand kC[] = {
             {"##e.hard", ui::Icon::Hard, "edit.mesh.tool.hard", nullptr, false, Hotkey::Hard},
             {"##e.soft", ui::Icon::Soft, "edit.mesh.tool.soft", nullptr, false, Hotkey::Soft},
-            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip", false,
+            {"##e.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_edge.tip", true,
              Hotkey::Extrude},
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.edge"), ui::Icon::Edge, [&] {
@@ -367,14 +402,12 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                 elementOverlay_.Sharpen(true);
             if (Live(false, kC[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Sharpen(false);
-            if (Live(false, kC[2], live, Previewing(session, edit::LiveTool::ExtrudeBorder)) ==
-                ui::RibbonPress::Main)
-                elementOverlay_.Extrude();
+            stripExtrude(false, kC[2]);
             ui::EndRibbonRows();
         });
     } else if (level == L::Border) {
         static constexpr LevelCommand kA[] = {
-            {"##b.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip", false,
+            {"##b.extrude", ui::Icon::Extrude, "edit.mesh.tool.extrude", "edit.mesh.tool.extrude_border.tip", true,
              Hotkey::Extrude},
             {"##b.cap", ui::Icon::Cap, "edit.mesh.tool.cap", "edit.mesh.tool.cap.tip", false, Hotkey::MakeFace},
             {"##b.bridge", ui::Icon::Bridge, "edit.mesh.tool.bridge", "edit.mesh.tool.bridge.tip", false,
@@ -393,9 +426,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                                                  "edit.mesh.tool.delete_edge.tip", false, Hotkey::Delete};
         ui::RibbonGroup(i18n::tr("ribbon.group.border"), ui::Icon::Border, [&] {
             ui::BeginRibbonRows(2, 0.0f);
-            if (Live(true, kA[0], live, Previewing(session, edit::LiveTool::ExtrudeBorder)) ==
-                ui::RibbonPress::Main)
-                elementOverlay_.Extrude();
+            stripExtrude(true, kA[0]);
             if (Live(false, kA[1], live) == ui::RibbonPress::Main)
                 elementOverlay_.Cap();
             if (Live(false, kA[2], live) == ui::RibbonPress::Main)
@@ -433,26 +464,6 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         };
         ui::RibbonGroup(i18n::tr("ribbon.group.polygon"), ui::Icon::Polygon, [&] {
             ui::BeginRibbonRows(2, 0.0f);
-            edit::ElementTools fallbackTools;
-            edit::ElementTools& tools = session ? session->ElementToolState() : fallbackTools;
-            // The glyph runs the tool and the caret picks its type, which until
-            // now only the panel had: the one parameter the commonest tool in
-            // the workspace needed, and the only thing in its flow that made the
-            // pointer cross the window. A change re-plans an open preview, as
-            // the panel's combo does, and both write the same field so they
-            // cannot disagree.
-            // The caller sets the anchor: `RibbonIconAnchor` answers for the item
-            // drawn last, which by the time both popups are built is not this
-            // one's button.
-            const auto typeMenu = [&](const char* id, std::span<const char* const> keys, u32 kind,
-                                      const auto& set) {
-                if (!ImGui::BeginPopup(id))
-                    return;
-                for (u32 i = 0; i < keys.size(); ++i)
-                    if (ImGui::MenuItem(i18n::tr(keys[i]), nullptr, i == kind) && i != kind)
-                        set(i);
-                ImGui::EndPopup();
-            };
             static constexpr const char* kExtrudeKeys[] = {"edit.mesh.tool.extrude.group",
                                                            "edit.mesh.tool.extrude.local",
                                                            "edit.mesh.tool.extrude.polygon"};
@@ -508,7 +519,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
         static constexpr LevelCommand kParts[] = {
             {"##p.detach", ui::Icon::Detach, "edit.mesh.tool.detach", "edit.mesh.tool.detach.tip", true,
              Hotkey::Detach},
-            {"##p.duplicate", ui::Icon::Copy, "edit.mesh.tool.duplicate", "edit.mesh.tool.duplicate.tip", false,
+            {"##p.duplicate", ui::Icon::Duplicate, "edit.mesh.tool.duplicate", "edit.mesh.tool.duplicate.tip", false,
              Hotkey::Duplicate},
         };
         static constexpr LevelCommand kParts2[] = {

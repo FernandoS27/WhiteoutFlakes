@@ -433,7 +433,7 @@ PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state) {
         r.Verb(ui::Icon::Mirror, "physics.menu.mirror", PackPhysicsWheel(C::Mirror), state.records);
         r.Verb(ui::Icon::Link, "physics.create.join", PackPhysicsWheel(C::Join), state.bodies);
         r.Verb(ui::Icon::Physics, "physics.wheel.balance", PackPhysicsWheel(C::Balance), state.bodies);
-        r.Verb(ui::Icon::Auto, "physics.wheel.clear_overlaps", PackPhysicsWheel(C::ClearOverlaps), state.bodies);
+        r.Verb(ui::Icon::Separate, "physics.wheel.clear_overlaps", PackPhysicsWheel(C::ClearOverlaps), state.bodies);
         r.Verb(ui::Icon::Padlock, state.locked ? "physics.menu.unlock" : "physics.menu.lock",
                PackPhysicsWheel(C::Lock, state.locked ? 0u : 1u), state.records);
         r.Verb(ui::Icon::Delete, "physics.menu.delete", PackPhysicsWheel(C::Delete), state.records);
@@ -442,7 +442,7 @@ PhysicsWheelRing BuildPhysicsRing(const PhysicsWheelState& state) {
     case PhysicsRing::Joint: {
         r.Opens(JointKindIcon(state.kind), "physics.menu.kind", PhysicsSubmenu::Kind, state.joints.applied != 0);
         r.Opens(ui::Icon::ConeTwist, "physics.inspector.range", PhysicsSubmenu::Range, state.joints.applied != 0);
-        r.Opens(ui::Icon::Rotate, "physics.inspector.pivot_axes", PhysicsSubmenu::PivotAxes,
+        r.Opens(ui::Icon::Aim, "physics.inspector.pivot_axes", PhysicsSubmenu::PivotAxes,
                 state.joints.applied != 0);
         PhysicsWheelItem& collide =
             r.Toggle(ui::Icon::Link, "physics.create.collide", PackPhysicsWheel(C::Collide, state.collide ? 0u : 1u),
@@ -668,7 +668,7 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
     case PhysicsSubmenu::View:
         r.Verb(ui::Icon::Hidden, "edit.wheel.hide", PackPhysicsWheel(C::View, static_cast<u32>(PhysicsViewVerb::Hide)),
                state.records);
-        r.Verb(ui::Icon::Cube, "edit.wheel.isolate",
+        r.Verb(ui::Icon::Isolate, "edit.wheel.isolate",
                PackPhysicsWheel(C::View, static_cast<u32>(PhysicsViewVerb::Isolate)), state.records);
         r.Add(ui::Icon::Visible, "edit.wheel.unhide_all",
               PackPhysicsWheel(C::View, static_cast<u32>(PhysicsViewVerb::ShowAll)), state.anyHidden);
@@ -677,7 +677,7 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
         r.Toggle(ui::Icon::Link, "physics.show_joints", PackPhysicsWheel(C::ShowJoints), state.showJoints);
         r.Toggle(ui::Icon::Cloth, "physics.show_cloth", PackPhysicsWheel(C::ShowCloth), state.showCloth);
         r.Toggle(ui::Icon::PickPoint, "physics.show_drivers", PackPhysicsWheel(C::ShowDrivers), state.showDrivers);
-        r.Toggle(ui::Icon::Mirror, "physics.symmetric", PackPhysicsWheel(C::Symmetric), state.symmetric);
+        r.Toggle(ui::Icon::Symmetry, "physics.symmetric", PackPhysicsWheel(C::Symmetric), state.symmetric);
         // The four modes, the lit one the mode: a row here, as a ring opened
         // from a ring's ring would not open.
         for (u32 m = 0; m < static_cast<u32>(PhysicsMode::Count); ++m) {
@@ -885,16 +885,16 @@ PhysicsWheelRing BuildPhysicsSubmenu(PhysicsSubmenu submenu, const PhysicsWheelS
             {Op::PivotOnChild, ui::Icon::PickJoints, "physics.pivot.child"},
             {Op::PivotOnParent, ui::Icon::PickJoints, "physics.pivot.parent"},
             {Op::PivotAtContact, ui::Icon::PickJoints, "physics.pivot.contact"},
-            {Op::AxisAlongBone, ui::Icon::Rotate, "physics.axis.along"},
+            {Op::AxisAlongBone, ui::Icon::Aim, "physics.axis.along"},
             {Op::AxisAcrossBend, ui::Icon::JointHinge, "physics.axis.across"},
-            {Op::AxisOfHolder, ui::Icon::Rotate, "physics.axis.holder"},
-            {Op::AxisOfHeld, ui::Icon::Rotate, "physics.axis.held"},
+            {Op::AxisOfHolder, ui::Icon::Aim, "physics.axis.holder"},
+            {Op::AxisOfHeld, ui::Icon::Aim, "physics.axis.held"},
             {Op::ResetToRig, ui::Icon::GoStart, "physics.axis.reset"},
         };
         static constexpr Row kRows[] = {
             {Op::TurnAboutBone, ui::Icon::Rotate, "physics.axis.turn_bone"},
             {Op::TurnAboutUp, ui::Icon::Rotate, "physics.axis.turn_up"},
-            {Op::Flip, ui::Icon::Mirror, "physics.axis.flip"},
+            {Op::Flip, ui::Icon::Flip, "physics.axis.flip"},
         };
         const auto add = [&](const Row& row) {
             r.Verb(row.icon, row.key, PackPhysicsWheel(C::Reframe, static_cast<u32>(row.op)), state.joints,

@@ -5,8 +5,8 @@
 // in are painted with. A key's kind on the timeline, which a curve's X, Y and
 // Z wear in the Curve Editor; the gizmo's axes and the handle in hand; a
 // selection and what the pointer is on, on a mesh and on a node; the nodes'
-// own inks; and what the wheel lights. The chrome's own colours are no
-// theme's to change.
+// own inks; the one part of an icon that wears a colour; and what the wheel
+// lights. The chrome's own colours are no theme's to change.
 //
 // Aurora is the default and the others are measured against it: Traditional is
 // the red, green and blue the viewer had, and three are for the three kinds of
@@ -60,6 +60,14 @@ struct NodeColors {
     Rgba selectedHovered;
 };
 
+/// What the coloured part of an icon wears (tools/common/icon_paint.h), by what
+/// its command leaves behind it: more, as much or less.
+struct MarkColors {
+    Rgba add;
+    Rgba adjust;
+    Rgba remove;
+};
+
 struct ThemeColors {
     /// The three kinds a transform is keyed in (EDIT_MODE_ANIMATIONS_DESIGN.md
     /// §6.3), and a curve's first three components.
@@ -77,6 +85,13 @@ struct ThemeColors {
     /// What the wheel lights a sector with. No alpha leaves the chrome's own.
     Rgba accent;
     NodeColors nodes;
+    /// The key colours, or near them, as a shape a few pixels wide needs them
+    /// on a dark button and on a pale one.
+    MarkColors marksOnDark;
+    MarkColors marksOnPale;
+    /// Move, Rotate and Scale wear their key's colour, which is one of the
+    /// three: this one.
+    Rgba MarkColors::*transformMark[3];
 };
 
 const ThemeColors& ColorsOf(ColorTheme theme);

@@ -52,6 +52,7 @@
 #include <memory>
 #include <span>
 #include <unordered_map>
+#include <tuple>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -3108,6 +3109,87 @@ void ElementOverlay::HoldSlideRailFromSelection(edit::EditSession& session) {
     }
 }
 
+namespace {
+
+/// The way an edge Extrude's strips go, as one: the mean of what its plans
+/// move, or @p normal where they cancel, as round a whole sheet's border.
+Vector3f StripsWay(const edit::LiveGesture& open, const Vector3f& normal) {
+    Vector3f sum{0, 0, 0};
+    f32 all = 0.0f;
+    for (const wem::geom::ModelPlan& plan : open.plans)
+        for (const wem::geom::VertexMotion& motion : plan.motions) {
+            sum = sum + motion.direction;
+            all += motion.direction.length();
+        }
+    return sum.length() > 0.25f * all && all > 1e-6f ? sum.normalized() : normal;
+}
+
+/// Where an edge Extrude's arrow stands and points: at @p centre along its
+/// strips or, where those leave every way round, at one of their feet along it.
+std::pair<Vector3f, Vector3f> StripsArrow(const edit::LiveGesture& open, const Vector3f& centre) {
+    const Vector3f way = StripsWay(open, Vector3f{0, 0, 0});
+    if (way.length() > 0.0f)
+        return {centre, way};
+    f32 most = 0.0f;
+    for (const wem::geom::ModelPlan& plan : open.plans)
+        for (const wem::geom::VertexMotion& motion : plan.motions)
+            most = std::max(most, motion.direction.length());
+    for (const wem::geom::ModelPlan& plan : open.plans)
+        for (const wem::geom::VertexMotion& motion : plan.motions)
+            if (most > 1e-6f && motion.direction.length() > 0.99f * most)
+                return {motion.base, motion.direction.normalized()};
+    return {centre, Vector3f{0, 0, 1}};
+}
+
+/// The settings a shape step sets: an Extrude's, an edge's strip's, or Poke's
+/// spike's, which each tool keeps apart.
+struct ShapeState {
+    u32& count;
+    f32& taper;
+    f32& twist;
+    f32& bend;
+    Vector3f& bendToward;
+    u32 fewest;
+    u32 most;
+};
+
+ShapeState ShapeOf(edit::ToolId tool, edit::ElementTools& tools) {
+    switch (tool) {
+    case edit::ToolId::ExtrudeBorder:
+        return {tools.edgeSegments, tools.edgeTaper, tools.edgeTwist, tools.edgeBend, tools.edgeBendToward, 1, 64};
+    case edit::ToolId::Poke:
+        return {tools.pokeSegments, tools.pokeTaper, tools.pokeTwist, tools.pokeBend, tools.pokeBendToward, 1, 64};
+    // Inset has a count alone: its corners' arcs.
+    case edit::ToolId::Inset:
+        return {tools.insetCorners, tools.extrudeTaper,      tools.extrudeTwist, tools.extrudeBend,
+                tools.extrudeBendToward, 0, 16};
+    default:
+        return {tools.extrudeSegments, tools.extrudeTaper,      tools.extrudeTwist, tools.extrudeBend,
+                tools.extrudeBendToward, 1, 64};
+    }
+}
+
+/// The amount tools whose amount is not their last step.
+bool ShapesPastAmount(edit::LiveTool tool) {
+    return tool == edit::LiveTool::Extrude || tool == edit::LiveTool::ExtrudeBorder ||
+           tool == edit::LiveTool::Inset || tool == edit::LiveTool::Poke;
+}
+
+/// The direction the open tool's strips or faces are given, which Pick
+/// direction sets.
+bool PicksDirection(const edit::LiveGesture* open) {
+    return open && (open->tool == edit::LiveTool::Extrude || open->tool == edit::LiveTool::ExtrudeBorder);
+}
+
+/// Whether @p draft stands on a step its settings leave nothing to set in: a
+/// strip along a given direction has no angle left.
+bool StepIsIdle(const edit::MeshDraft& draft, const edit::ElementTools& tools) {
+    return draft.tool == edit::ToolId::ExtrudeBorder && tools.edgeAim != 0 && !edit::Done(draft) &&
+           edit::StepAt(draft) == edit::MeshStep::Angle;
+}
+
+} // namespace
+
 bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session, bool blocked) {
     // The tool's own handle, at the geometry (UX §1.1, §4). Before this, the
     // whole of an open Extrude on screen was one line of grey text beside the
@@ -3145,7 +3227,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
         return r.hovered || r.dragging;
     }
     // The selection's own frame, so the third axis is the mean normal (§5.3).
-    const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), open->level, true);
+    const edit::SelectionFrame frame = ToolFrame(session, true);
     if (!frame.any)
         return false;
 
@@ -3153,14 +3235,20 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     h.owner = tools::GizmoOwner::Elements;
     h.dpiScale = ImGuiDpiScale();
     h.inputEnabled = !blocked;
+    Vector3f origin = frame.origin;
     switch (open->tool) {
     case edit::LiveTool::Extrude:
-    case edit::LiveTool::ExtrudeBorder:
         // Where the faces go: one arrow on the mean normal, whatever the type.
         // An arrow per polygon would be a thicket on a 200-face selection, and
         // the preview itself is what shows By Polygon splitting them (UX §7.1).
         h.shape = tools::HandleShape::Arrow;
         h.direction = frame.axis[2];
+        break;
+    case edit::LiveTool::ExtrudeBorder:
+        // Along the strips themselves, which leave their edges in the surface
+        // unless an angle or a direction turns them out of it.
+        h.shape = tools::HandleShape::Arrow;
+        std::tie(origin, h.direction) = StripsArrow(*open, frame.origin);
         break;
     case edit::LiveTool::Chamfer:
         // Off the edge, in the surface: axis[0] is the longest selected edge,
@@ -3203,7 +3291,7 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     const f32 scale = mapped.length() * unitsPerAmount;
     if (!(scale > 1e-9f))
         return false;
-    h.origin = ::whiteout::transform_point(frame.origin, toRender);
+    h.origin = ::whiteout::transform_point(origin, toRender);
     h.direction = mapped * (1.0f / mapped.length());
     h.radius = frame.radius * mapped.length();
 
@@ -3247,8 +3335,7 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
     // Extrude's direction being picked: the pointer is the pick's until it
     // lands, and the handle stands still meanwhile.
     if (pickingAim_) {
-        const edit::LiveGesture* open = session.Live();
-        if (open && open->tool == edit::LiveTool::Extrude) {
+        if (PicksDirection(session.Live())) {
             wantsScroll_ = false;
             RunAmountHandle(dl, session, true);
             RunAimPick(session, blocked);
@@ -3259,6 +3346,8 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
     // The handle is drawn first and answers first: a press that landed on it is
     // its drag, and the free drag behind it must not also take the frame.
     const bool onHandle = RunAmountHandle(dl, session, blocked);
+    if (session.HasLive() && StepIsIdle(draft_, session.ElementToolState()))
+        edit::Advance(draft_);
     // Extrude's and Inset's steps past the amount, which the free drag sets.
     const edit::MeshStep shaping = ShapeStep(session.Live());
     // Connect and Loop Cut take the WHEEL as their segment count while they are
@@ -3273,13 +3362,11 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
                                          open->tool == edit::LiveTool::LoopCut));
         if (wantsScroll_ && !blocked && io.MouseWheel != 0.0f) {
             edit::ElementTools& tools = session.ElementToolState();
-            const bool inset = draft_.tool == edit::ToolId::Inset;
-            u32& count = !rows                                 ? tools.connectSegments
-                         : inset                               ? tools.insetCorners
-                         : draft_.tool == edit::ToolId::Poke ? tools.pokeSegments
-                                                               : tools.extrudeSegments;
+            const ShapeState shape = ShapeOf(draft_.tool, tools);
+            u32& count = rows ? shape.count : tools.connectSegments;
             const i32 next = std::clamp(static_cast<i32>(count) + (io.MouseWheel > 0.0f ? 1 : -1),
-                                        !rows ? 1 : inset ? 0 : 1, !rows ? 8 : inset ? 16 : 64);
+                                        rows ? static_cast<i32>(shape.fewest) : 1,
+                                        rows ? static_cast<i32>(shape.most) : 8);
             if (static_cast<u32>(next) != count) {
                 count = static_cast<u32>(next);
                 ReplanLive();
@@ -3291,6 +3378,8 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
         // own step goes back to the pick.
         if (shaping != edit::MeshStep::Amount) {
             edit::Back(draft_);
+            if (StepIsIdle(draft_, session.ElementToolState()))
+                edit::Back(draft_);
             previewPress_ = false;
             amountDragging_ = false;
             return;
@@ -3334,24 +3423,18 @@ void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool
         // commits. Applying on release made the caddy unreachable: the gesture
         // was over before the hand could arrive, and its Apply, its Height and
         // its Type were controls for a tool that had already run.
-        // Extrude, Inset and Poke have steps after their amount, so letting go
-        // sets this one and opens the next, as Bevel's steps do; never past the
-        // last.
+        // Both Extrudes, Inset and Poke have steps after their amount, so
+        // letting go sets this one and opens the next, as Bevel's steps do;
+        // never past the last.
         const edit::LiveGesture* now = session.Live();
-        if (!blocked && now &&
-            (now->tool == edit::LiveTool::Extrude || now->tool == edit::LiveTool::Inset ||
-             now->tool == edit::LiveTool::Poke) &&
-            draft_.tool != edit::ToolId::None && !edit::Done(draft_) &&
+        if (!blocked && now && ShapesPastAmount(now->tool) && draft_.tool != edit::ToolId::None && !edit::Done(draft_) &&
             draft_.step + 1 < edit::StepsOf(draft_.tool, draft_.level, draft_.shape).size())
             edit::Advance(draft_);
     }
 }
 
 edit::MeshStep ElementOverlay::ShapeStep(const edit::LiveGesture* open) const {
-    if (!open ||
-        (open->tool != edit::LiveTool::Extrude && open->tool != edit::LiveTool::Inset &&
-         open->tool != edit::LiveTool::Poke) ||
-        draft_.tool == edit::ToolId::None || edit::Done(draft_))
+    if (!open || !ShapesPastAmount(open->tool) || draft_.tool == edit::ToolId::None || edit::Done(draft_))
         return edit::MeshStep::Amount;
     const edit::MeshStep step = edit::StepAt(draft_);
     return IsPickStep(step) ? edit::MeshStep::Amount : step;
@@ -3360,13 +3443,7 @@ edit::MeshStep ElementOverlay::ShapeStep(const edit::LiveGesture* open) const {
 void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep step, bool blocked) {
     edit::ElementTools& tools = session.ElementToolState();
     const bool inset = draft_.tool == edit::ToolId::Inset;
-    // Poke's spike is Extrude's shape with a point for a top, set apart.
-    const bool poke = draft_.tool == edit::ToolId::Poke;
-    u32& count = inset ? tools.insetCorners : poke ? tools.pokeSegments : tools.extrudeSegments;
-    f32& taper = poke ? tools.pokeTaper : tools.extrudeTaper;
-    f32& twist = poke ? tools.pokeTwist : tools.extrudeTwist;
-    f32& bend = poke ? tools.pokeBend : tools.extrudeBend;
-    Vector3f& bendToward = poke ? tools.pokeBendToward : tools.extrudeBendToward;
+    const auto [count, taper, twist, bend, bendToward, fewest, most] = ShapeOf(draft_.tool, tools);
     const ImGuiIO& io = ImGui::GetIO();
     // The Transform group's snaps, Ctrl turning them the other way, as every
     // other drag in the editor.
@@ -3382,7 +3459,7 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
     const auto onPlane = [&](ImVec2 px, Vector3f* at) {
         Vector3f ahead;
         Vector3f up;
-        const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        const edit::SelectionFrame frame = ToolFrame(session, false);
         return frame.any && CameraInDocument(session, ahead, up) &&
                RayMeetsPlane(camera_, px, toDoc, frame.origin, ahead.normalized(), at);
     };
@@ -3393,6 +3470,8 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
                             : step == edit::MeshStep::Taper  ? taper
                             : step == edit::MeshStep::Twist  ? twist
                             : step == edit::MeshStep::Bend   ? bend
+                            : step == edit::MeshStep::Angle  ? tools.edgeAngle
+                            : step == edit::MeshStep::Curl   ? tools.edgeCurl
                                                              : tools.insetDepth;
             if (!onPlane(io.MouseClickedPos[ImGuiMouseButton_Left], &shapeFrom_))
                 shapeFrom_ = Vector3f{0, 0, 0};
@@ -3407,7 +3486,7 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
         case edit::MeshStep::Segments: {
             // Upwards for more, for a hand without a wheel.
             const i32 next = std::clamp(static_cast<i32>(std::lround(shapeAtPress_ - by.y / 16.0f)),
-                                        inset ? 0 : 1, inset ? 16 : 64);
+                                        static_cast<i32>(fewest), static_cast<i32>(most));
             changed = static_cast<u32>(next) != count;
             count = static_cast<u32>(next);
             break;
@@ -3430,6 +3509,13 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
             set(bend, std::min(snapped(pixels * 0.5f, degrees), 180.0f));
             break;
         }
+        // Up turns the strip up off the surface, and rolls it that way.
+        case edit::MeshStep::Angle:
+            set(tools.edgeAngle, std::clamp(snapped(shapeAtPress_ - by.y * 0.5f, degrees), -180.0f, 180.0f));
+            break;
+        case edit::MeshStep::Curl:
+            set(tools.edgeCurl, std::clamp(snapped(shapeAtPress_ - by.y, degrees), -360.0f, 360.0f));
+            break;
         case edit::MeshStep::Depth:
             // Downwards sinks it, as the amount's drag raises it upwards.
             set(tools.insetDepth, snapped(shapeAtPress_ - by.y * WorldPerPixel(session), units));
@@ -3460,6 +3546,14 @@ void ElementOverlay::RunShapeStep(edit::EditSession& session, edit::MeshStep ste
     case edit::MeshStep::Bend:
         label = "edit.mesh.tool.extrude.bend";
         std::snprintf(value, sizeof(value), "%.1f\xC2\xB0", bend);
+        break;
+    case edit::MeshStep::Angle:
+        label = "edit.mesh.tool.angle";
+        std::snprintf(value, sizeof(value), "%+.1f\xC2\xB0", tools.edgeAngle);
+        break;
+    case edit::MeshStep::Curl:
+        label = "edit.mesh.tool.extrude.curl";
+        std::snprintf(value, sizeof(value), "%+.1f\xC2\xB0", tools.edgeCurl);
         break;
     case edit::MeshStep::Depth:
         label = "edit.mesh.tool.inset.depth";
@@ -3509,13 +3603,17 @@ void ElementOverlay::RunAimPick(edit::EditSession& session, bool blocked) {
     if (!(aim.length() > 1e-9f))
         return;
     aim = aim.normalized();
-    // Out of the selection rather than into it, whichever end was clicked.
-    const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), edit::MeshLevel::Polygon, true);
-    if (frame.any && aim.dot(frame.axis[2]) < 0.0f)
+    // Out of the selection rather than into it, whichever end was clicked: a
+    // strip's way out is the one it was going.
+    const edit::LiveGesture* open = session.Live();
+    const bool strips = open && open->tool == edit::LiveTool::ExtrudeBorder;
+    const edit::SelectionFrame frame =
+        edit::FrameOfSelection(Scope(session), strips ? open->level : edit::MeshLevel::Polygon, true);
+    if ((frame.any || strips) && aim.dot(strips ? StripsWay(*open, frame.axis[2]) : frame.axis[2]) < 0.0f)
         aim = aim * -1.0f;
     edit::ElementTools& tools = session.ElementToolState();
-    tools.extrudePicked = aim;
-    tools.extrudeAim = 4;
+    (strips ? tools.edgePicked : tools.extrudePicked) = aim;
+    (strips ? tools.edgeAim : tools.extrudeAim) = 4;
     pickingAim_ = false;
     aimHover_ = {};
     ReplanLive();
@@ -3918,7 +4016,8 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     if (shape)
         ui::DrawPointerReadout(fg, primitiveReadout_.c_str());
     else if ((Constructs(draft_.tool) || draft_.tool == edit::ToolId::Extrude ||
-              draft_.tool == edit::ToolId::Inset || draft_.tool == edit::ToolId::Poke) &&
+              draft_.tool == edit::ToolId::ExtrudeBorder || draft_.tool == edit::ToolId::Inset ||
+              draft_.tool == edit::ToolId::Poke) &&
              !IsPickStep(edit::StepAt(draft_)) && !measureReadout_.empty())
         ui::DrawPointerReadout(fg, measureReadout_.c_str());
 }
@@ -4302,7 +4401,7 @@ bool ElementOverlay::BeginDraftTool(edit::EditSession& session, edit::ToolId too
     case edit::ToolId::Extrude:
         return Show(edit::BeginExtrude(Scope(session), level, edit::ExtrudeParamsOf(tools)));
     case edit::ToolId::ExtrudeBorder:
-        return Show(edit::BeginExtrudeBorder(Scope(session), level));
+        return Show(edit::BeginExtrudeBorder(Scope(session), level, edit::EdgeExtrudeParamsOf(tools)));
     case edit::ToolId::Inset:
         return Show(edit::BeginInset(Scope(session), level, edit::InsetParamsOf(tools)));
     case edit::ToolId::Poke:
@@ -6100,7 +6199,7 @@ ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
     // fallback and not the rule: started from the ribbon it would be on a
     // button, and at the Mesh level there is no element frame to stand on.
     if (const model::Actor* actor = ctx_.app.Playback().FocusActor()) {
-        edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+        edit::SelectionFrame frame = ToolFrame(session, false);
         // Nothing selected to stand on -- the Mesh level, or a tool started on
         // an empty selection -- and an armed tool has a place of its own: the
         // plane it put up, or the shape it is measuring out. That is still
@@ -6153,7 +6252,7 @@ void ElementOverlay::ReplanLive() {
         Show(edit::BeginExtrude(Scope(*session), open->level, edit::ExtrudeParamsOf(tools)));
         break;
     case edit::LiveTool::ExtrudeBorder:
-        Show(edit::BeginExtrudeBorder(Scope(*session), open->level));
+        Show(edit::BeginExtrudeBorder(Scope(*session), open->level, edit::EdgeExtrudeParamsOf(tools)));
         break;
     case edit::LiveTool::Inset:
         Show(edit::BeginInset(Scope(*session), open->level, edit::InsetParamsOf(tools)));
@@ -7084,10 +7183,16 @@ void ElementOverlay::ApplyAndRepeat() {
 
 void ElementOverlay::RepeatExtrude() {
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session || session->HasLive() || session->Level() != edit::MeshLevel::Polygon)
+    if (!session || session->HasLive())
+        return;
+    // The level's own Extrude, by its own last amount.
+    const bool polygons = session->Level() == edit::MeshLevel::Polygon;
+    const edit::ToolId tool = polygons ? edit::ToolId::Extrude : edit::ToolId::ExtrudeBorder;
+    if (!edit::RunsAt(tool, session->Level()))
         return;
     refusal_ = nullptr;
-    const f32 last = session->ElementToolState().extrudeLast;
+    const edit::ElementTools& tools = session->ElementToolState();
+    const f32 last = polygons ? tools.extrudeLast : tools.edgeLast;
     if (last == 0.0f)
         return;
     // On what is selected, never a pick: the key repeats, it does not ask.
@@ -7095,16 +7200,40 @@ void ElementOverlay::RepeatExtrude() {
         Show({.model = wem::geom::ModelRefusal::EmptySelection});
         return;
     }
-    StartTool(edit::ToolId::Extrude);
+    StartTool(tool);
     const edit::LiveGesture* open = session->Live();
-    if (!open || open->tool != edit::LiveTool::Extrude)
+    if (!open || edit::ToolOf(open->tool) != tool)
         return;
     SetAmount(last);
     ApplyGesture();
 }
 
+edit::SelectionFrame ElementOverlay::ToolFrame(edit::EditSession& session, bool local) {
+    edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), local);
+    const edit::LiveGesture* open = session.Live();
+    if (!open || open->tool != edit::LiveTool::ExtrudeBorder)
+        return frame;
+    Vector3f sum{0, 0, 0};
+    f32 count = 0.0f;
+    for (const wem::geom::ModelPlan& plan : open->plans)
+        for (const wem::geom::VertexMotion& motion : plan.motions) {
+            sum = sum + motion.base;
+            count += 1.0f;
+        }
+    if (count == 0.0f)
+        return frame;
+    frame.any = true;
+    frame.origin = sum * (1.0f / count);
+    f32 reach = 0.0f;
+    for (const wem::geom::ModelPlan& plan : open->plans)
+        for (const wem::geom::VertexMotion& motion : plan.motions)
+            reach += (motion.base - frame.origin).length();
+    frame.radius = reach / count;
+    return frame;
+}
+
 f32 ElementOverlay::WorldPerPixel(edit::EditSession& session) {
-    const edit::SelectionFrame frame = edit::FrameOfSelection(Scope(session), session.Level(), false);
+    const edit::SelectionFrame frame = ToolFrame(session, false);
     ImVec2 here;
     ImVec2 up;
     if (!frame.any || !tools::WorldToScreen(camera_, frame.origin, &here) ||
@@ -7259,12 +7388,14 @@ void ElementOverlay::ApplyGesture() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     pickingAim_ = false;
     const edit::LiveGesture* open = session ? session->Live() : nullptr;
-    const bool extrude = open && open->tool == edit::LiveTool::Extrude;
+    const edit::LiveTool tool = open ? open->tool : edit::LiveTool::Move;
     const f32 amount = open ? open->amount : 0.0f;
     if (!session || !session->ApplyLive())
         return;
-    if (extrude)
+    if (tool == edit::LiveTool::Extrude)
         session->ElementToolState().extrudeLast = amount;
+    else if (tool == edit::LiveTool::ExtrudeBorder)
+        session->ElementToolState().edgeLast = amount;
     // A finish that refused put the mesh back: a Chamfer at 0 says so (Q3).
     if (const edit::ToolRefusal applied = edit::AppliedOutcome(*session); applied.Refused())
         Show(applied);

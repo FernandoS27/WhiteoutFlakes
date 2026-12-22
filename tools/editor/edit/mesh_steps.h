@@ -77,6 +77,10 @@ enum class MeshStep : u8 {
     Taper,
     Twist,
     Bend,
+    /// An edge's strip alone: the angle it leaves its edge at, and how far it
+    /// has rolled by its far side.
+    Angle,
+    Curl,
     /// How far Inset raises or sinks what it ringed.
     Depth,
     /// Repeats until a right click: Cut's chain of points.

@@ -151,6 +151,8 @@ TEST_CASE("Each mesh_op on a primitive undoes in one step", "[mcp][mesh]") {
         {"box", "mesh_polygon_bevel", "{" + top + R"(,"height":2,"inset":1})"},
         {"box", "mesh_array", "{" + top + R"(,"count":3,"offset":[12,0,0]})"},
         {"box", "mesh_extrude", "{" + topEdges + R"(,"amount":2})"},
+        {"box", "mesh_extrude",
+         "{" + topEdges + R"(,"amount":2,"type":"by_edge","end":"point","angle_deg":30,"wall_uvs":"automatic"})"},
         {"box", "mesh_inset", "{" + top + R"(,"amount":2})"},
         {"box", "mesh_poke", "{" + top + R"(,"height":3})"},
         {"box", "mesh_poke",
@@ -243,6 +245,49 @@ TEST_CASE("An extrude grows the box by its walls and selects the new top", "[mcp
     CHECK(MeshNamed(session, "Box").bounds.maximum.z == 15.0f);
     CHECK(session.ElementPicks().CountAt(edit::MeshLevel::Polygon).first == 1);
     CHECK(r.text.find("6 -> 10 faces") != std::string::npos);
+}
+
+TEST_CASE("Extrude on a border rolls, closes and stands up as it is told", "[mcp][mesh]") {
+    // A box without its top: a rim of four edges, upright walls under it.
+    const auto opened = [] {
+        edit::EditSession session = NewSession();
+        Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+        Ok(session, "mesh_delete", std::string(R"({"mesh":"Box","where":)") + kTop + "}");
+        return session;
+    };
+    const std::string rim = R"("mesh":"Box","level":"borders","where":{"border":true},"amount":4)";
+    {
+        edit::EditSession session = opened();
+        const Vector3f top = MeshNamed(session, "Box").bounds.maximum;
+        // The rim runs on up the walls, and a cap closes it.
+        Ok(session, "mesh_extrude", "{" + rim + R"(,"end":"cap","segments":2})");
+        CHECK(MeshNamed(session, "Box").faceCount() == 5 + 8 + 1);
+        CHECK(MeshNamed(session, "Box").bounds.maximum.z == Approx(top.z + 4.0f));
+        // No border is left there to hold.
+        CHECK(session.ElementPicks().CountAt(edit::MeshLevel::Border).first == 0);
+    }
+    {
+        edit::EditSession session = opened();
+        const Vector3f top = MeshNamed(session, "Box").bounds.maximum;
+        // Turned a right angle off the walls, up their own normals: a brim.
+        Ok(session, "mesh_extrude", "{" + rim + R"(,"angle_deg":90,"even_thickness":true})");
+        CHECK(MeshNamed(session, "Box").bounds.maximum.z == Approx(top.z));
+        CHECK(MeshNamed(session, "Box").bounds.maximum.x == Approx(top.x + 4.0f));
+    }
+    edit::EditSession session = opened();
+    const std::vector<u8> before = Bytes(session);
+    // What shapes a strip is refused on faces, by name, and changes nothing.
+    const commands::CommandResult faces =
+        Call(session, "mesh_extrude", R"({"mesh":"Box","where":{"normal":{"dir":[1,0,0]}},"amount":2,"curl_deg":90})");
+    REQUIRE_FALSE(faces.ok);
+    CHECK(faces.error.find("curl_deg") != std::string::npos);
+    const commands::CommandResult both =
+        Call(session, "mesh_extrude", "{" + rim + R"(,"angle_deg":90,"direction":[0,0,1]})");
+    REQUIRE_FALSE(both.ok);
+    CHECK(both.error.find("direction") != std::string::npos);
+    const commands::CommandResult type = Call(session, "mesh_extrude", "{" + rim + R"(,"type":"by_polygon"})");
+    REQUIRE_FALSE(type.ok);
+    CHECK(type.error.find("by_edge") != std::string::npos);
 }
 
 TEST_CASE("Loop on a cut 12-sided cylinder selects its 12 edges", "[mcp][mesh]") {

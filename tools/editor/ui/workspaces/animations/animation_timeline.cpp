@@ -141,29 +141,19 @@ f32 ItemLit() {
 }
 
 /// A square button wearing a ribbon glyph, one frame high; its caller owes it
-/// a tooltip. Bare at rest on @p ground, whatever it stands on; under the
-/// pointer it takes a part of the accent and an edge of more, and held @p on
-/// it keeps the accent whole.
+/// a tooltip. Bare at rest on @p ground, whatever it stands on.
 bool IconButton(const char* id, ui::Icon icon, ImU32 ground, bool enabled = true, bool on = false) {
     const f32 h = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(h, h));
-    const bool held = ImGui::IsItemActive();
-    const f32 lit = ItemLit();
     ImGui::EndDisabled();
+    ui::ButtonFace(ground, on, true);
     const ImVec2 p0 = ImGui::GetItemRectMin();
     const ImVec2 p1 = ImGui::GetItemRectMax();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const f32 round = ImGui::GetStyle().FrameRounding;
-    const ImU32 rest = on ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : ground;
-    // Over the accent itself the accent would not show.
-    const ImU32 wash = on ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
-    if (on || lit > 0.0f) {
-        dl->AddRectFilled(p0, p1, Mixed(rest, wash, lit * (on ? 0.14f : held ? 0.36f : 0.22f)), round);
-        dl->AddRect(p0, p1, Mixed(rest, wash, lit * (on ? 0.40f : 0.58f)), round);
-    }
-    ui::DrawIcon(dl, icon, ImVec2(std::floor((p0.x + p1.x) * 0.5f), std::floor((p0.y + p1.y) * 0.5f)),
-                 std::floor(h * 0.95f), ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    const ImU32 face = on ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : ground;
+    const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f), ui::IconSmall(),
+                 enabled && !on ? ui::IconPaint::On(face, ink) : ui::IconPaint::InkOn(face, ink));
     return pressed && enabled;
 }
 
@@ -184,8 +174,9 @@ bool PlayButton(const char* id, bool playing, bool enabled) {
     dl->AddCircleFilled(centre, radius, enabled ? Mixed(accent, IM_COL32_WHITE, lit * 0.16f) : PlateColour(), 32);
     if (lit > 0.0f)
         dl->AddCircle(centre, radius, Mixed(accent, IM_COL32_WHITE, lit * 0.6f), 32, 1.5f);
-    ui::DrawIcon(dl, playing ? ui::Icon::Stop : ui::Icon::Play, centre, std::floor(h * 0.95f),
-                 ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    ui::DrawIcon(dl, playing ? ui::Icon::Stop : ui::Icon::Play, centre, ui::IconSmall(),
+                 ui::IconPaint::InkOn(enabled ? accent : PlateColour(),
+                                      ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled)));
     return pressed && enabled;
 }
 
@@ -225,22 +216,12 @@ f32 TransportWidth() {
 bool SpeedChip(const char* id, f32 speed, ImU32 ground) {
     const f32 h = ImGui::GetFrameHeight();
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(SpeedChipWidth(), h));
-    const bool held = ImGui::IsItemActive();
-    const f32 lit = ItemLit();
+    ui::ButtonFace(ground, speed != 1.0f, true);
     const ImVec2 p0 = ImGui::GetItemRectMin();
     const ImVec2 p1 = ImGui::GetItemRectMax();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const f32 round = ImGui::GetStyle().FrameRounding;
-    const bool on = speed != 1.0f;
-    const ImU32 rest = on ? ImGui::GetColorU32(ImGuiCol_ButtonActive) : ground;
-    const ImU32 wash = on ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_ButtonHovered);
-    if (on || lit > 0.0f) {
-        dl->AddRectFilled(p0, p1, Mixed(rest, wash, lit * (on ? 0.14f : held ? 0.36f : 0.22f)), round);
-        dl->AddRect(p0, p1, Mixed(rest, wash, lit * (on ? 0.40f : 0.58f)), round);
-    }
     const char* label = SpeedLabel(speed);
     const ImVec2 size = ImGui::CalcTextSize(label);
-    dl->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
+    ImGui::GetWindowDrawList()->AddText(ImVec2(std::floor((p0.x + p1.x - size.x) * 0.5f), std::floor((p0.y + p1.y - size.y) * 0.5f)),
                 ImGui::GetColorU32(ImGuiCol_Text), label);
     return pressed;
 }
@@ -249,12 +230,12 @@ bool SpeedChip(const char* id, f32 speed, ImU32 ground) {
 /// so it is the one that looks like a command.
 f32 KeyButtonWidth(const char* label) {
     const f32 pad = ImGui::GetStyle().FramePadding.x;
-    return pad * 2.5f + std::floor(ImGui::GetFrameHeight() * 0.6f) + ImGui::CalcTextSize(label).x;
+    return pad * 2.5f + ui::IconSmall() + ImGui::CalcTextSize(label).x;
 }
 bool KeyButton(const char* id, const char* label, bool enabled) {
     const f32 h = ImGui::GetFrameHeight();
     const f32 pad = ImGui::GetStyle().FramePadding.x;
-    const f32 glyph = std::floor(h * 0.6f);
+    const f32 glyph = ui::IconSmall();
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(KeyButtonWidth(label), h));
     const bool held = ImGui::IsItemActive();
@@ -271,8 +252,8 @@ bool KeyButton(const char* id, const char* label, bool enabled) {
         dl->AddRect(p0, p1, Mixed(rest, accent, lit * 0.7f), round);
     const ImU32 ink = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
-    ui::DrawIcon(dl, ui::Icon::KeyedOnly, ImVec2(std::floor(p0.x + pad + glyph * 0.5f), cy), h,
-                 enabled ? ui::AccentInk(0.55f) : ink);
+    ui::DrawIcon(dl, ui::Icon::KeyedOnly, ImVec2(p0.x + pad + glyph * 0.5f, cy), glyph,
+                 ui::IconPaint::InkOn(rest, enabled ? ui::AccentInk(0.55f) : ink));
     dl->AddText(ImVec2(std::floor(p0.x + pad * 1.5f + glyph), std::floor(cy - ImGui::GetTextLineHeight() * 0.5f)), ink,
                 label);
     return pressed && enabled;

@@ -41,26 +41,24 @@ std::string TrackName(const edit::TrackRow& row) {
 bool SwitchButton(ImVec2 at, f32 width, f32 height) {
     const char* title = i18n::tr("dope.title");
     const f32 pad = 6.0f;
-    const f32 glyph = std::floor(height);
+    const f32 glyph = ui::IconSmall() + 4.0f;
     const ImVec2 p0(at.x + 2.0f, at.y + 1.0f);
     const f32 wide = pad + ImGui::CalcTextSize(title).x + pad * 0.5f + glyph;
     const ImVec2 p1(std::max(p0.x + 1.0f, std::min(p0.x + wide, at.x + width - 2.0f)),
                     std::max(p0.y + 1.0f, at.y + height - 1.0f));
     ImGui::SetCursorScreenPos(p0);
     const bool pressed = ImGui::InvisibleButton("##dopeswitch", ImVec2(p1.x - p0.x, p1.y - p0.y));
-    const ImGuiCol fill = ImGui::IsItemActive()    ? ImGuiCol_ButtonActive
-                          : ImGui::IsItemHovered() ? ImGuiCol_ButtonHovered
-                                                   : ImGuiCol_Button;
+    const ImU32 ground = ImGui::GetColorU32(ImGuiCol_Button);
+    ui::ButtonFace(ground);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(fill), ImGui::GetStyle().FrameRounding);
     const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
     const f32 cy = std::floor((p0.y + p1.y) * 0.5f);
     const f32 glyphX = std::floor(p1.x - glyph * 0.5f);
     // A narrow column cuts the title short, never the glyph.
-    dl->PushClipRect(p0, ImVec2(std::max(p0.x, glyphX - glyph * 0.4f), p1.y), true);
+    dl->PushClipRect(p0, ImVec2(std::max(p0.x, glyphX - glyph * 0.5f), p1.y), true);
     dl->AddText(ImVec2(p0.x + pad, std::floor(cy - ImGui::GetTextLineHeight() * 0.5f)), ink, title);
     dl->PopClipRect();
-    ui::DrawIcon(dl, ui::Icon::Switch, ImVec2(glyphX, cy), glyph, ink);
+    ui::DrawIcon(dl, ui::Icon::Switch, ImVec2(glyphX, cy), ui::IconSmall(), ui::IconPaint::InkOn(ground, ink));
     return pressed;
 }
 

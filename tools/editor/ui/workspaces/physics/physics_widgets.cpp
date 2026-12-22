@@ -130,17 +130,17 @@ bool BoneChecklist(const char* key, const wem::NodeTree& tree, std::vector<u32>&
 /// A lit button with @p icon before its word.
 bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size) {
     const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 glyph = ImGui::GetFontSize();
+    const f32 glyph = ui::IconSmall();
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                         ImVec2(style.FramePadding.x * 2.0f + glyph, style.FramePadding.y));
-    const bool pressed = LitButton(label, lit, size);
+    const bool pressed = ui::SoftButton(label, size, lit);
     ImGui::PopStyleVar(2);
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
-    ui::DrawIcon(ImGui::GetWindowDrawList(), icon,
-                 ImVec2(lo.x + style.FramePadding.x + glyph * 0.5f, (lo.y + hi.y) * 0.5f), glyph,
-                 ImGui::GetColorU32(ImGuiCol_Text));
+    // In the middle of a button too narrow for a word.
+    const f32 x = std::min(lo.x + style.FramePadding.x + glyph * 0.5f, (lo.x + hi.x) * 0.5f);
+    ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(x, (lo.y + hi.y) * 0.5f), glyph, ui::SoftButtonPaint(lit));
     return pressed;
 }
 

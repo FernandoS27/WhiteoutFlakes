@@ -268,7 +268,7 @@ bool ViewportMenu::PlateButton(const char* id, int icon, const char* text, bool 
     const ImGuiStyle& style = ImGui::GetStyle();
     const f32 h = ImGui::GetFrameHeight();
     const f32 pad = style.FramePadding.x;
-    const f32 glyph = h * 0.62f;
+    const f32 glyph = ui::IconSmall();
     const f32 caret = h * 0.26f;
     const bool hasIcon = static_cast<ui::Icon>(icon) != ui::Icon::None;
     const ImVec2 textSize = text ? ImGui::CalcTextSize(text) : ImVec2(0.0f, 0.0f);

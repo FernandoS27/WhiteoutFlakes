@@ -3508,17 +3508,27 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The ribbon widget: generic ImGui, no viewer types, so a second host can
     # take it without taking the viewer with it.
     tools/common/imgui_ribbon.cpp
-    # Its icons, a file a family (icons/glyphs.h).
-    tools/common/icons/curves.cpp
+    # Its icons: what they are drawn in, the pen, and a file a family
+    # (icons/drawings.h).
+    tools/common/icon_paint.cpp
+    tools/common/icons/bodies.cpp
+    tools/common/icons/brush.cpp
+    tools/common/icons/document.cpp
     tools/common/icons/draw_icon.cpp
-    tools/common/icons/general.cpp
-    tools/common/icons/mesh.cpp
-    tools/common/icons/mesh_tools.cpp
-    tools/common/icons/navigation.cpp
-    tools/common/icons/physics.cpp
-    tools/common/icons/profiles.cpp
-    tools/common/icons/skin.cpp
-    tools/common/icons/spaces.cpp
+    tools/common/icons/edges.cpp
+    tools/common/icons/forces.cpp
+    tools/common/icons/joints.cpp
+    tools/common/icons/keys.cpp
+    tools/common/icons/modelling.cpp
+    tools/common/icons/pen.cpp
+    tools/common/icons/playback.cpp
+    tools/common/icons/select.cpp
+    tools/common/icons/states.cpp
+    tools/common/icons/transform.cpp
+    tools/common/icons/uv.cpp
+    tools/common/icons/view.cpp
+    tools/common/icons/weights.cpp
+    tools/common/icons/workspaces.cpp
     # The same for the move / rotate gizmos, beside the view cube, and for the
     # timeline's slider and track bar.
     tools/common/imgui_gizmo.cpp

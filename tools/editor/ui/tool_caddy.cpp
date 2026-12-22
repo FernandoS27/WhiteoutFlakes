@@ -43,6 +43,16 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
         return std::min<u32>(tools.extrudeWallUv, 4);
     case edit::ToolParam::ExtrudeProjectAxis:
         return std::min<u32>(tools.extrudeProjectAxis, 2);
+    case edit::ToolParam::EdgeType:
+        return std::min<u32>(tools.edgeType, 2);
+    case edit::ToolParam::EdgeAim:
+        return std::min<u32>(tools.edgeAim, 4);
+    case edit::ToolParam::EdgeEnd:
+        return std::min<u32>(tools.edgeEnd, 2);
+    case edit::ToolParam::EdgeWallUv:
+        return std::min<u32>(tools.edgeWallUv, 4);
+    case edit::ToolParam::EdgeProjectAxis:
+        return std::min<u32>(tools.edgeProjectAxis, 2);
     case edit::ToolParam::SliceAxis:
         return std::min<u32>(tools.sliceAxis, 2);
     case edit::ToolParam::SliceMode:
@@ -96,6 +106,21 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         break;
     case edit::ToolParam::ExtrudeProjectAxis:
         tools.extrudeProjectAxis = value;
+        break;
+    case edit::ToolParam::EdgeType:
+        tools.edgeType = value;
+        break;
+    case edit::ToolParam::EdgeAim:
+        tools.edgeAim = value;
+        break;
+    case edit::ToolParam::EdgeEnd:
+        tools.edgeEnd = value;
+        break;
+    case edit::ToolParam::EdgeWallUv:
+        tools.edgeWallUv = value;
+        break;
+    case edit::ToolParam::EdgeProjectAxis:
+        tools.edgeProjectAxis = value;
         break;
     case edit::ToolParam::SliceAxis:
         tools.sliceAxis = value;
@@ -169,6 +194,8 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
         return static_cast<i32>(tools.connectSegments);
     case edit::ToolParam::ExtrudeSegments:
         return static_cast<i32>(tools.extrudeSegments);
+    case edit::ToolParam::EdgeSegments:
+        return static_cast<i32>(tools.edgeSegments);
     case edit::ToolParam::PokeSegments:
         return static_cast<i32>(tools.pokeSegments);
     case edit::ToolParam::InsetCorners:
@@ -205,6 +232,9 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         break;
     case edit::ToolParam::ExtrudeSegments:
         tools.extrudeSegments = static_cast<u32>(std::clamp(value, 1, 64));
+        break;
+    case edit::ToolParam::EdgeSegments:
+        tools.edgeSegments = static_cast<u32>(std::clamp(value, 1, 64));
         break;
     case edit::ToolParam::PokeSegments:
         tools.pokeSegments = static_cast<u32>(std::clamp(value, 1, 64));
@@ -253,6 +283,10 @@ bool ReadBool(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.sliceKeepPositive;
     case edit::ToolParam::ExtrudeEven:
         return tools.extrudeEven;
+    case edit::ToolParam::EdgeEven:
+        return tools.edgeEven;
+    case edit::ToolParam::EdgeLevel:
+        return tools.edgeLevel;
     case edit::ToolParam::InsetEven:
         return tools.insetEven;
     case edit::ToolParam::InsetRelative:
@@ -303,6 +337,12 @@ void WriteBool(edit::ToolParam param, edit::ElementTools& tools, bool value) {
         break;
     case edit::ToolParam::ExtrudeEven:
         tools.extrudeEven = value;
+        break;
+    case edit::ToolParam::EdgeEven:
+        tools.edgeEven = value;
+        break;
+    case edit::ToolParam::EdgeLevel:
+        tools.edgeLevel = value;
         break;
     case edit::ToolParam::InsetEven:
         tools.insetEven = value;
@@ -376,6 +416,16 @@ f32 ReadFloat(edit::ToolParam param, const edit::ElementTools& tools) {
         return tools.extrudeTwist;
     case edit::ToolParam::ExtrudeBend:
         return tools.extrudeBend;
+    case edit::ToolParam::EdgeAngle:
+        return tools.edgeAngle;
+    case edit::ToolParam::EdgeCurl:
+        return tools.edgeCurl;
+    case edit::ToolParam::EdgeTaper:
+        return tools.edgeTaper;
+    case edit::ToolParam::EdgeTwist:
+        return tools.edgeTwist;
+    case edit::ToolParam::EdgeBend:
+        return tools.edgeBend;
     case edit::ToolParam::PokeTaper:
         return tools.pokeTaper;
     case edit::ToolParam::PokeTwist:
@@ -454,6 +504,21 @@ void WriteFloat(edit::ToolParam param, edit::ElementTools& tools, f32 value) {
         break;
     case edit::ToolParam::ExtrudeBend:
         tools.extrudeBend = std::clamp(value, -180.0f, 180.0f);
+        break;
+    case edit::ToolParam::EdgeAngle:
+        tools.edgeAngle = std::clamp(value, -180.0f, 180.0f);
+        break;
+    case edit::ToolParam::EdgeCurl:
+        tools.edgeCurl = std::clamp(value, -360.0f, 360.0f);
+        break;
+    case edit::ToolParam::EdgeTaper:
+        tools.edgeTaper = std::clamp(value, -0.95f, 4.0f);
+        break;
+    case edit::ToolParam::EdgeTwist:
+        tools.edgeTwist = std::clamp(value, -720.0f, 720.0f);
+        break;
+    case edit::ToolParam::EdgeBend:
+        tools.edgeBend = std::clamp(value, -180.0f, 180.0f);
         break;
     case edit::ToolParam::PokeTaper:
         tools.pokeTaper = std::clamp(value, -0.95f, 4.0f);
@@ -571,12 +636,12 @@ void ResetToDefault(const edit::ToolField& field, edit::ElementTools& tools) {
 bool ResetButton(bool atDefault) {
     const f32 side = ImGui::GetFrameHeight();
     ImGui::BeginDisabled(atDefault);
-    const bool pressed = ImGui::Button("##reset", ImVec2(side, side));
+    const bool pressed = ui::SoftButton("##reset", ImVec2(side, side));
     ImGui::EndDisabled();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     ui::DrawIcon(ImGui::GetWindowDrawList(), ui::Icon::Undo, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
-                 side * 0.7f, ImGui::GetColorU32(atDefault ? ImGuiCol_TextDisabled : ImGuiCol_Text));
+                 ui::IconSmall(), ui::SoftButtonPaint());
     return pressed && !atDefault;
 }
 

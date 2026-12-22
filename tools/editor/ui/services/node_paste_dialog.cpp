@@ -194,7 +194,7 @@ void NodePasteDialog::BuildNote() {
         const f32 size = ImGui::GetFrameHeight();
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ui::DrawIcon(ImGui::GetWindowDrawList(), notePaste_ ? ui::Icon::Paste : ui::Icon::Copy,
-                     ImVec2(std::floor(at.x + size * 0.5f), std::floor(at.y + size * 0.5f)), std::floor(size * 0.9f),
+                     ImVec2(at.x + size * 0.5f, at.y + size * 0.5f), ui::IconSmall(),
                      ImGui::GetColorU32(ImGuiCol_Text));
         ImGui::Dummy(ImVec2(size, size));
         ImGui::SameLine(0.0f, style.ItemSpacing.x);

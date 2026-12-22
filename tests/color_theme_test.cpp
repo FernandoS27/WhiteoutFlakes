@@ -23,6 +23,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <string>
+#include <utility>
 
 using namespace whiteout;
 using namespace whiteout::flakes;
@@ -233,6 +234,29 @@ TEST_CASE("the gizmo's axes part for the eye the theme is for and the handle in 
     // Red against green again, on the gizmo the viewer had.
     const ui::ThemeColors& old = ui::ColorsOf(ColorTheme::Traditional);
     CHECK(Closest({&old.axis[0], &old.axis[1], &old.axis[2]}, Eye::Deutan) < 20.0);
+}
+
+TEST_CASE("an icon's three marks part from each other and from the ink beside them", "[theme]") {
+    // The interface's text, dark and light: what the rest of an icon is.
+    constexpr Rgba kPaleInk = {242.0f / 255.0f, 244.0f / 255.0f, 249.0f / 255.0f, 1.0f};
+    constexpr Rgba kDarkInk = {31.0f / 255.0f, 42.0f / 255.0f, 51.0f / 255.0f, 1.0f};
+    for (const For& f : kFor) {
+        CAPTURE(ui::ColorThemeKey(f.theme));
+        const ui::ThemeColors& c = ui::ColorsOf(f.theme);
+        for (const auto& [marks, ink] : {std::pair{&c.marksOnDark, &kPaleInk}, std::pair{&c.marksOnPale, &kDarkInk}}) {
+            CAPTURE(ink == &kDarkInk);
+            const auto all = {&marks->add, &marks->adjust, &marks->remove};
+            // On a pale ground the three made for colour blindness give up some
+            // of what parts their marks, for a third colour that is not so dark
+            // it looks like the ink.
+            const bool brighter = ink == &kDarkInk && f.eye != Eye::Full;
+            CHECK(Closest(all, f.eye) >= (brighter ? 17.0 : 24.5));
+            CHECK(ClosestTo(*ink, all, f.eye) >= 19.5);
+        }
+        // Move, Rotate and Scale are three commands beside each other.
+        const auto& t = c.transformMark;
+        CHECK((t[0] != t[1] && t[1] != t[2] && t[0] != t[2]));
+    }
 }
 
 TEST_CASE("a node's states part from the rig's three kinds", "[theme]") {

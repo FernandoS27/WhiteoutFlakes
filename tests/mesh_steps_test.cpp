@@ -168,6 +168,29 @@ TEST_CASE("Poke: where the tip stands, then its height, then Extrude's shape") {
     CHECK(draft.fromSelection);
 }
 
+TEST_CASE("Border Extrude turns the strip first, then rolls it over its rows") {
+    MeshDraft draft = edit::BeginDraft(ToolId::ExtrudeBorder, MeshLevel::Border, true);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Amount);
+    struct Row {
+        MeshStep step;
+        std::string_view key;
+    };
+    for (const Row& row : {Row{MeshStep::Angle, "edit.mesh.step.edge.angle"},
+                           Row{MeshStep::Segments, "edit.mesh.step.edge.segments"},
+                           Row{MeshStep::Curl, "edit.mesh.step.edge.curl"},
+                           Row{MeshStep::Taper, "edit.mesh.step.edge.taper"},
+                           Row{MeshStep::Twist, "edit.mesh.step.twist"},
+                           Row{MeshStep::Bend, "edit.mesh.step.bend"}}) {
+        CHECK_FALSE(edit::Advance(draft));
+        CHECK(edit::StepAt(draft) == row.step);
+        CHECK(std::string_view(edit::StepKey(draft)) == row.key);
+        CHECK(edit::WantsWheel(draft) == (row.step == MeshStep::Segments));
+        CHECK(edit::PickOf(ToolId::ExtrudeBorder, row.step, MeshLevel::Border) == PickKind::None);
+    }
+    CHECK(edit::Advance(draft)); // the bend is the last, as Extrude's
+    CHECK(edit::Done(draft));
+}
+
 TEST_CASE("Border Extrude runs at both edge levels and picks each level's own element") {
     // One tool, two levels (§3.8): the Border level hands it whole loops, the
     // Edge level the run picked edge by edge.
@@ -177,12 +200,12 @@ TEST_CASE("Border Extrude runs at both edge levels and picks each level's own el
     CHECK_FALSE(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Vertex));
     CHECK_FALSE(edit::RunsAt(ToolId::ExtrudeBorder, MeshLevel::Mesh));
 
-    // Both ask the same two things, and each asks for its OWN element: picking
-    // a whole loop at the Edge level would leave the level nothing of its own.
-    CHECK(Shape(ToolId::ExtrudeBorder, MeshLevel::Edge) ==
-          std::vector{MeshStep::Target, MeshStep::Amount});
-    CHECK(Shape(ToolId::ExtrudeBorder, MeshLevel::Border) ==
-          std::vector{MeshStep::Target, MeshStep::Amount});
+    // Both ask the same things, and each asks for its OWN element: picking a
+    // whole loop at the Edge level would leave the level nothing of its own.
+    for (const MeshLevel level : {MeshLevel::Edge, MeshLevel::Border})
+        CHECK(Shape(ToolId::ExtrudeBorder, level) ==
+              std::vector{MeshStep::Target, MeshStep::Amount, MeshStep::Angle, MeshStep::Segments, MeshStep::Curl,
+                          MeshStep::Taper, MeshStep::Twist, MeshStep::Bend});
     CHECK(edit::PickOf(ToolId::ExtrudeBorder, MeshStep::Target, MeshLevel::Edge) ==
           edit::PickKind::Edge);
     CHECK(edit::PickOf(ToolId::ExtrudeBorder, MeshStep::Target, MeshLevel::Border) ==
@@ -272,8 +295,8 @@ TEST_CASE("The tools that must be pointed at are never answered by a selection")
     // Nothing else is ever on the table.
     for (const ToolId tool : EveryTool())
         for (const MeshStep step : {MeshStep::Second, MeshStep::Amount, MeshStep::Segments,
-                                    MeshStep::Taper, MeshStep::Twist, MeshStep::Bend, MeshStep::Depth,
-                                    MeshStep::Slide, MeshStep::Where, MeshStep::Aim,
+                                    MeshStep::Taper, MeshStep::Twist, MeshStep::Bend, MeshStep::Angle,
+                                    MeshStep::Curl, MeshStep::Depth, MeshStep::Slide, MeshStep::Where, MeshStep::Aim,
                                     MeshStep::Rise, MeshStep::Chain})
             CHECK_FALSE(edit::AnsweredBySelection(tool, step));
 }

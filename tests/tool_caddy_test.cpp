@@ -92,11 +92,14 @@ std::vector<edit::ToolField> HeightOnly(const edit::ElementTools& tools) {
     return fields;
 }
 
-/// One of Extrude's rows alone, for the same reason.
-std::vector<edit::ToolField> ExtrudeRow(const edit::ElementTools& tools, edit::ToolParam param) {
+/// One of Extrude's rows alone, for the same reason; or, at an edge level, one
+/// of the strip's.
+std::vector<edit::ToolField> ExtrudeRow(const edit::ElementTools& tools, edit::ToolParam param,
+                                        edit::MeshLevel level = edit::MeshLevel::Polygon) {
     std::vector<edit::ToolField> fields;
-    for (const edit::ToolField& field :
-         edit::FieldsOf(edit::ToolId::Extrude, edit::MeshLevel::Polygon, tools))
+    const edit::ToolId tool =
+        level == edit::MeshLevel::Polygon ? edit::ToolId::Extrude : edit::ToolId::ExtrudeBorder;
+    for (const edit::ToolField& field : edit::FieldsOf(tool, level, tools))
         if (field.param == param)
             fields.push_back(field);
     return fields;
@@ -225,4 +228,39 @@ TEST_CASE("a number's reset puts it back, and is inert while it is there", "[cad
     CHECK(reset.released);
     CHECK(reset.replans);
     CHECK(ui.tools.extrudeTwist == edit::ElementTools{}.extrudeTwist);
+}
+
+TEST_CASE("each number of an edge's strip is read, dragged and put back on its own", "[caddy][fields]") {
+    using P = edit::ToolParam;
+    struct Row {
+        P param;
+        f32 edit::ElementTools::* field;
+    };
+    for (const Row& row : {Row{P::EdgeAngle, &edit::ElementTools::edgeAngle},
+                           Row{P::EdgeCurl, &edit::ElementTools::edgeCurl},
+                           Row{P::EdgeTaper, &edit::ElementTools::edgeTaper},
+                           Row{P::EdgeTwist, &edit::ElementTools::edgeTwist},
+                           Row{P::EdgeBend, &edit::ElementTools::edgeBend}}) {
+        CAPTURE(static_cast<u32>(row.param));
+        Rows ui;
+        const std::vector<edit::ToolField> fields = ExtrudeRow(ui.tools, row.param, edit::MeshLevel::Edge);
+        REQUIRE(fields.size() == 1u);
+        const ImVec2 away(600.0f, 600.0f);
+        ui.Frame(fields, AmountRange{}, away, false);
+        // Pressed near the slider's right end, which is well over the default.
+        ui.Frame(fields, AmountRange{}, ui.On(0.7f), false);
+        const ToolFieldEdit moved = ui.Frame(fields, AmountRange{}, ui.On(0.7f), true);
+        CHECK(moved.param == row.param);
+        CHECK(ui.tools.*row.field > 0.0f);
+        // The polygons' Extrude keeps its own.
+        CHECK(ui.tools.extrudeTaper == 0.0f);
+        CHECK(ui.tools.extrudeTwist == 0.0f);
+        CHECK(ui.tools.extrudeBend == 0.0f);
+        CHECK(ui.Frame(fields, AmountRange{}, ui.On(0.7f), false).replans);
+        ui.Frame(fields, AmountRange{}, away, false);
+        const ImVec2 button(kItemWidth - ui.frameHeight * 0.5f, ui.frameHeight * 0.5f);
+        for (const bool down : {false, true, false})
+            ui.Frame(fields, AmountRange{}, button, down);
+        CHECK(ui.tools.*row.field == 0.0f);
+    }
 }

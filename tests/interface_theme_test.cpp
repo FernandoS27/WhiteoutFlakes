@@ -13,6 +13,7 @@
 
 #include "imgui_palette.h"
 #include "imgui_theme.h"
+#include "ui/color_theme.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -100,6 +101,36 @@ TEST_CASE("the dark interface's text reads on its grounds as well", "[interface]
                                   ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBgActive}) {
         CAPTURE(ImGui::GetStyleColorName(ground));
         CHECK(ContrastOf(dark, ImGuiCol_Text, ground) >= 7.0f);
+    }
+}
+
+TEST_CASE("an icon's mark stands off every button it is on", "[interface]") {
+    const Context context;
+    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+        ApplyInterfaceTheme(theme);
+        const ImU32 bar = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
+        const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonHovered);
+        // A panel's button, the ribbon, a group's card on it and the window.
+        const ImU32 grounds[] = {ImGui::GetColorU32(ImGuiCol_Button), bar,
+                                 ui::Toward(bar, ImGui::GetColorU32(ImGuiCol_Text), 0.035f),
+                                 ImGui::GetColorU32(ImGuiCol_WindowBg)};
+        for (const ui::ColorTheme colours : ui::kColorThemes) {
+            CAPTURE(theme == InterfaceTheme::Light, ui::ColorThemeKey(colours));
+            const ui::ThemeColors& c = ui::ColorsOf(colours);
+            const ui::MarkColors& marks = theme == InterfaceTheme::Light ? c.marksOnPale : c.marksOnDark;
+            for (const ui::Rgba* mark : {&marks.add, &marks.adjust, &marks.remove}) {
+                const float has = ui::Luminance(ImVec4(mark->r, mark->g, mark->b, 1.0f));
+                const auto off = [has](ImU32 ground) {
+                    return ui::Contrast(has, ui::Luminance(ImGui::ColorConvertU32ToFloat4(ground)));
+                };
+                for (const ImU32 ground : grounds) {
+                    CAPTURE(ground);
+                    CHECK(off(ground) >= 2.95f);
+                    // As the pointer lights it (imgui_ribbon.h's ButtonFace).
+                    CHECK(off(ui::Toward(ground, accent, 0.22f)) >= 2.35f);
+                }
+            }
+        }
     }
 }
 

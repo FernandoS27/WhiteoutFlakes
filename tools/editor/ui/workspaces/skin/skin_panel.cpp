@@ -74,7 +74,7 @@ bool RowGlyph(const char* id, ui::Icon icon, bool shown, bool enabled, ImU32 col
     ImGui::EndDisabled();
     const bool hovered = ImGui::IsItemHovered();
     if (shown || hovered)
-        ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side,
+        ui::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), ui::IconSmall(),
                      hovered ? ImGui::GetColorU32(ImGuiCol_Text) : colour);
     return clicked && enabled;
 }
