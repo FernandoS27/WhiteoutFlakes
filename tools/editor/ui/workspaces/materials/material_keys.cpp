@@ -12,13 +12,13 @@ using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
 bool MaterialsWorkspace::Keys(const ShortcutFrame& keys) {
-    const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Materials && Pressed(Hotkey::Rename)) {
+    if (!keys.In(Workspace::Materials))
+        return false;
+    if (Pressed(Hotkey::Rename)) {
         panel_.BeginRename();
         return true;
     }
-    if (editing && state.workspace == Workspace::Materials && !keys.asking) {
+    if (!keys.asking) {
         if (Pressed(Hotkey::LayerCopy)) {
             panel_.CopyLayers();
             return true;

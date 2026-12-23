@@ -13,6 +13,7 @@
 #include "edit/anim_mirror.h"
 #include "edit/anim_transfer.h"
 #include "edit/merge_plan.h"
+#include "edit/scene_edits.h"
 #include "edit/workshop_donor.h"
 #include "scene_fixtures.h"
 

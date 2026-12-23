@@ -1,5 +1,6 @@
 // The Materials workspace's shot scenarios: a friend of its module and its panel.
 
+#include "edit/texture_sets.h"
 #include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
 

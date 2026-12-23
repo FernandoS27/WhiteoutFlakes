@@ -1,7 +1,6 @@
 #include "ui/workspaces/uv/uv_wheel.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/uv_edits.h"

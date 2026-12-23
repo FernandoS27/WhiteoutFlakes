@@ -77,11 +77,11 @@ public:
     ActorWants Wants(const HostFrame& frame) const override {
         const DocumentState& state = frame.state;
         const WorkshopState::Tool tool = state.workshop->tool;
+        const bool fracture = tool == WorkshopState::Tool::Fracture;
         ActorWants wants = WorkspaceHost::Wants(frame);
-        wants.restPose = SoftToolRests(state) || (state.mode == ViewerMode::Edit && tool == WorkshopState::Tool::Fracture);
+        wants.restPose = SoftToolRests(state) || (state.mode == ViewerMode::Edit && fracture);
         wants.holdBodies = state.edit && state.mode == ViewerMode::Edit && state.drawn->Arm() == edit::DrawnArm::M3 &&
-                           ((tool == WorkshopState::Tool::Fracture && state.workshop->builtPreview != 0) ||
-                            tool == WorkshopState::Tool::SoftBody);
+                           ((fracture && state.workshop->builtPreview != 0) || tool == WorkshopState::Tool::SoftBody);
         // Anim Layers' preview reads the node map.
         wants.nodes = tool == WorkshopState::Tool::AnimLayers;
         return wants;

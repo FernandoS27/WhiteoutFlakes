@@ -1,5 +1,6 @@
 // The Materials workspace's layer form (material_panel.h).
 
+#include "edit/texture_set_view.h"
 #include "ui/pick_lists.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
@@ -10,7 +11,6 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
-#include "edit/texture_sets.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
@@ -115,6 +115,96 @@ std::string RowTextureName(const wem::Document& document, u32 texture, f32 room,
 
 } // namespace
 
+bool MaterialPanel::BuildLayerMaps(edit::EditSession& session, u32 slot, u32 material,
+                                   native::MdxMaterial& block, bool flipbook) {
+    const wem::Document& document = session.Document();
+    const u32 index = formLayer_;
+    native::MdxLayer& layer = block.layers[index];
+    const bool hd = layer.isHd;
+    // A looping set plays its frames, and the map's own texture is the first
+    // of them (§7.6): picked here, it is picked there.
+    const auto mapPicked = [&](u32 map, u32 texture) {
+        const edit::TextureSetView set =
+            edit::TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, index, map);
+        if (set.kind == edit::TextureSetKind::Loop && !set.frames.empty()) {
+            std::vector<edit::LoopFrame> frames = set.frames;
+            frames.front().texture = texture;
+            CommitLoop(session, slot, map, frames);
+            return;
+        }
+        edit::SetMapOfLayer(layer, map, texture);
+        DiscreteWrite(session, material, block);
+    };
+    if (!hd) {
+        u32 texture = edit::ColourMapOfLayer(layer);
+        const u32& held = layer.subTextures.empty() ? layer.textureId : layer.subTextures.front().textureId;
+        if (TexturePicker(T("mat.field.colour_map"), document, texture, spread_.Ask(block, held) != 0)) {
+            mapPicked(0, texture);
+            return true;
+        }
+        MaterialCurves(session, slot, index, wem::Channel::TextureIndex, flipbook);
+    } else {
+        const f32 side = ImGui::GetFrameHeight();
+        const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
+        const form_kit::LabelRoom room({"mat.slot.diffuse", "mat.slot.normal", "mat.slot.orm", "mat.slot.emissive",
+                                        "mat.slot.team", "mat.slot.environment"},
+                                       side + inner);
+        for (u32 s = 0; s < std::size(kSlotKeys) && s < layer.subTextures.size(); ++s) {
+            ImGui::PushID(static_cast<int>(s));
+            // Every slot has a texture set of its own (§7.6). Its button leads
+            // the row, where the narrowest panel still shows it: it puts this
+            // slot's set under the rows, and wears a dot while the slot is
+            // more than a single texture.
+            if (s == kEnvironmentSlot) {
+                ImGui::Dummy(ImVec2(side, side));
+            } else {
+                const edit::TextureSetKind kind = SetKindShown(session, slot, index, s);
+                char name[160];
+                std::snprintf(name, sizeof(name), T("texset.label.of"), T(kSlotKeys[s]));
+                if (track_ui::ToolButton("##set", ui::Icon::Frames, formMap_ == s, name,
+                                         T(kSetKinds[static_cast<usize>(kind)].key)))
+                    formMap_ = s;
+                if (kind != edit::TextureSetKind::Single) {
+                    const ImVec2 corner(ImGui::GetItemRectMax().x - 4.0f, ImGui::GetItemRectMin().y + 4.0f);
+                    ImGui::GetWindowDrawList()->AddCircleFilled(corner, 3.0f, ImGui::GetColorU32(ImGuiCol_CheckMark));
+                }
+            }
+            ImGui::SameLine(0.0f, inner);
+            // The engine substitutes the map's own reflection for whatever is
+            // bound, so the row is shown and not offered (§7.4).
+            ImGui::BeginDisabled(s == kEnvironmentSlot);
+            u32 texture = layer.subTextures[s].textureId;
+            if (TexturePicker(T(kSlotKeys[s]), document, texture,
+                              spread_.Ask(block, layer.subTextures[s].textureId) != 0)) {
+                mapPicked(s, texture);
+                ImGui::EndDisabled();
+                ImGui::PopID();
+                return true;
+            }
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - side);
+            if (track_ui::ToolButton("##stock", ui::Icon::Purge, false, T("mat.slot.stock"),
+                                     T("mat.slot.stock.tip"))) {
+                std::vector<edit::MaterialValueEdit> edits;
+                const auto stock = [&](u32 one) {
+                    edits.push_back(edit::SetSlotToStock(session.Document(), session.ModelIndex(), session.Profile(),
+                                                         one, index, s));
+                };
+                stock(material);
+                std::for_each(spread_.Others().begin(), spread_.Others().end(), stock);
+                CommitTogether(session, std::move(edits));
+                ImGui::EndDisabled();
+                ImGui::PopID();
+                return true;
+            }
+            ImGui::EndDisabled();
+            if (s == kEnvironmentSlot)
+                ImGui::SetItemTooltip("%s", T("mat.slot.environment.tip"));
+            ImGui::PopID();
+        }
+    }
+    return false;
+}
+
 void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
                                    native::MdxMaterial block) {
     const wem::Document& document = session.Document();
@@ -156,90 +246,9 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         ImGui::SetItemTooltip("%s", T("mat.field.filter_mode.tip"));
     }
 
-    // ---- Maps: one colour map for a classic layer, six fixed rows for HD ----
-    // A looping set plays its frames, and the map's own texture is the first
-    // of them (§7.6): picked here, it is picked there.
-    const auto mapPicked = [&](u32 map, u32 texture) {
-        const edit::TextureSetView set =
-            edit::TextureSetOf(document, session.ModelIndex(), session.Profile(), slot, index, map);
-        if (set.kind == edit::TextureSetKind::Loop && !set.frames.empty()) {
-            std::vector<edit::LoopFrame> frames = set.frames;
-            frames.front().texture = texture;
-            CommitLoop(session, slot, map, frames);
-            return;
-        }
-        edit::SetMapOfLayer(layer, map, texture);
-        DiscreteWrite(session, material, block);
-    };
-    if (!hd) {
-        u32 texture = edit::ColourMapOfLayer(layer);
-        const u32& held = layer.subTextures.empty() ? layer.textureId : layer.subTextures.front().textureId;
-        if (TexturePicker(T("mat.field.colour_map"), document, texture, spread_.Ask(block, held) != 0)) {
-            mapPicked(0, texture);
-            return;
-        }
-        MaterialCurves(session, slot, index, wem::Channel::TextureIndex, keyed.flipbook != 0);
-    } else {
-        const f32 side = ImGui::GetFrameHeight();
-        const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
-        const form_kit::LabelRoom room({"mat.slot.diffuse", "mat.slot.normal", "mat.slot.orm", "mat.slot.emissive",
-                                        "mat.slot.team", "mat.slot.environment"},
-                                       side + inner);
-        for (u32 s = 0; s < std::size(kSlotKeys) && s < layer.subTextures.size(); ++s) {
-            ImGui::PushID(static_cast<int>(s));
-            // Every slot has a texture set of its own (§7.6). Its button leads
-            // the row, where the narrowest panel still shows it: it puts this
-            // slot's set under the rows, and wears a dot while the slot is
-            // more than a single texture.
-            if (s == kEnvironmentSlot) {
-                ImGui::Dummy(ImVec2(side, side));
-            } else {
-                const edit::TextureSetKind kind = SetKindShown(session, slot, index, s);
-                char name[160];
-                std::snprintf(name, sizeof(name), T("texset.label.of"), T(kSlotKeys[s]));
-                if (track_ui::ToolButton("##set", ui::Icon::Frames, formMap_ == s, name,
-                                         T(kSetKinds[static_cast<usize>(kind)].key)))
-                    formMap_ = s;
-                if (kind != edit::TextureSetKind::Single) {
-                    const ImVec2 corner(ImGui::GetItemRectMax().x - 4.0f, ImGui::GetItemRectMin().y + 4.0f);
-                    ImGui::GetWindowDrawList()->AddCircleFilled(corner, 3.0f, ImGui::GetColorU32(ImGuiCol_CheckMark));
-                }
-            }
-            ImGui::SameLine(0.0f, inner);
-            // The engine substitutes the map's own reflection for whatever is
-            // bound, so the row is shown and not offered (§7.4).
-            ImGui::BeginDisabled(s == kEnvironmentSlot);
-            u32 texture = layer.subTextures[s].textureId;
-            if (TexturePicker(T(kSlotKeys[s]), document, texture,
-                              spread_.Ask(block, layer.subTextures[s].textureId) != 0)) {
-                mapPicked(s, texture);
-                ImGui::EndDisabled();
-                ImGui::PopID();
-                return;
-            }
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - side);
-            if (track_ui::ToolButton("##stock", ui::Icon::Purge, false, T("mat.slot.stock"),
-                                     T("mat.slot.stock.tip"))) {
-                std::vector<edit::MaterialValueEdit> edits;
-                const auto stock = [&](u32 one) {
-                    edits.push_back(edit::SetSlotToStock(session.Document(), session.ModelIndex(), session.Profile(),
-                                                         one, index, s));
-                };
-                stock(material);
-                std::for_each(spread_.Others().begin(), spread_.Others().end(), stock);
-                CommitTogether(session, std::move(edits));
-                ImGui::EndDisabled();
-                ImGui::PopID();
-                return;
-            }
-            ImGui::EndDisabled();
-            if (s == kEnvironmentSlot)
-                ImGui::SetItemTooltip("%s", T("mat.slot.environment.tip"));
-            ImGui::PopID();
-        }
-    }
-
-    // ---- The texture set: one of the maps over time (§7.6) ----
+    // ---- Maps, and the texture set: one of them over time (§7.6) ----
+    if (BuildLayerMaps(session, slot, material, block, keyed.flipbook != 0))
+        return;
     if (BuildTextureSet(session, slot, material, block))
         return;
 

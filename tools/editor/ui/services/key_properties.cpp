@@ -1,6 +1,6 @@
 #include "ui/services/key_properties.h"
 
-#include "edit/texture_sets.h"
+#include "edit/texture_set_view.h"
 #include "edit/timeline_state.h"
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"

@@ -4,7 +4,6 @@
 #include "ui/workspaces/physics/physics_timeline.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_shapes.h"

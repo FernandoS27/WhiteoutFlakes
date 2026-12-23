@@ -29,6 +29,15 @@ namespace whiteout::flakes {
 using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
+namespace {
+
+/// Whether the Workshop's @p tool is up.
+bool Up(const ShortcutFrame& keys, WorkshopState::Tool tool) {
+    return keys.In(Workspace::Workshop) && keys.state.workshop->tool == tool;
+}
+
+} // namespace
+
 // In the order the shell called them. Each runs in its own tool alone, and
 // none takes the frame's keys from the sections after it.
 bool WorkshopWorkspace::Keys(const ShortcutFrame& keys) {
@@ -72,9 +81,7 @@ void WorkshopWorkspace::AnimationKeys(const ShortcutFrame& keys) {
 
 // The Scene Merger's gizmo, its group's framing, and letting the group go.
 void WorkshopWorkspace::SceneMergeToolKeys(const ShortcutFrame& keys) {
-    const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::SceneMerge) {
+    if (Up(keys, WorkshopState::Tool::SceneMerge)) {
         WorkshopState& ws = ctx_.app.Edit().Workshop();
         if (Pressed(Hotkey::Move))
             ws.mergeTool = edit::TransformTool::Move;
@@ -91,18 +98,14 @@ void WorkshopWorkspace::SceneMergeToolKeys(const ShortcutFrame& keys) {
 
 // The Portrait Maker's camera, aimed at the subject again.
 void WorkshopWorkspace::PortraitToolKeys(const ShortcutFrame& keys) {
-    const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Portrait &&
-        Pressed(Hotkey::Frame))
+    if (Up(keys, WorkshopState::Tool::Portrait) && Pressed(Hotkey::Frame))
         PortraitOverlay::FrameSubject(ctx_.app);
 }
 
 // Soft Body: its region framed, its tools taken up and put down.
 void WorkshopWorkspace::SoftBodyToolKeys(const ShortcutFrame& keys) {
     const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::SoftBody) {
+    if (Up(keys, WorkshopState::Tool::SoftBody)) {
         WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
         if (Pressed(Hotkey::Frame))
             softOverlay_.FrameRegion();
@@ -146,9 +149,7 @@ void WorkshopWorkspace::SoftBodyToolKeys(const ShortcutFrame& keys) {
 
 // The Fracture's targets framed, and its picked pieces let go.
 void WorkshopWorkspace::FractureToolKeys(const ShortcutFrame& keys) {
-    const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture) {
+    if (Up(keys, WorkshopState::Tool::Fracture)) {
         if (Pressed(Hotkey::Frame))
             FractureOverlay::FrameTargets(ctx_.app);
         else if (Pressed(Hotkey::Cancel))
@@ -198,9 +199,7 @@ void WorkshopWorkspace::FractureToolKeys(const ShortcutFrame& keys) {
 
 // The same transport keys drive Anim Layers' strip, while it is up.
 void WorkshopWorkspace::AnimLayersToolKeys(const ShortcutFrame& keys) {
-    const DocumentState& state = keys.state;
-    const bool editing = keys.editing;
-    if (editing && state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::AnimLayers) {
+    if (Up(keys, WorkshopState::Tool::AnimLayers)) {
         if (Pressed(Hotkey::Cancel))
             workshopPanel_.StepBack();
         if (Pressed(Hotkey::GoToStart))

@@ -383,24 +383,8 @@ bool ViewerUI::DeleteKey(const ShortcutFrame& keys, CurveWindow* curves) {
         bool ran = true;
         if (curves)
             curves->EraseSelected(*session);
-        else if (state.workspace == Workspace::Nodes)
-            ran = Module(Workspace::Nodes).Delete(*session);
-        else if (state.workspace == Workspace::Materials)
-            ran = Module(Workspace::Materials).Delete(*session);
-        else if (state.workspace == Workspace::Animations)
-            ran = Module(Workspace::Animations).Delete(*session);
-        else if (state.workspace == Workspace::Profiles)
-            ran = Module(Workspace::Profiles).Delete(*session);
-        else if (state.workspace == Workspace::Workshop)
-            ran = Module(Workspace::Workshop).Delete(*session);
-        else if (state.workspace == Workspace::Mesh)
-            ran = Module(Workspace::Mesh).Delete(*session);
-        else if (state.workspace == Workspace::Physics)
-            ran = Module(Workspace::Physics).Delete(*session);
-        else if (state.workspace == Workspace::Effects)
-            ran = Module(Workspace::Effects).Delete(*session);
         else
-            ran = false;
+            ran = Module(state.workspace).Delete(*session);
         if (ran)
             return true;
     }

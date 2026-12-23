@@ -60,6 +60,9 @@ private:
     /// A bone with no body: what can be made on it (§11.5).
     void BuildBone(edit::EditSession& session, u32 bone);
     void BuildJoint(edit::EditSession& session, bool& editing);
+    /// The joint's pivot and axes as numbers, and what to do when an imported
+    /// joint's two frames disagree at rest (§11.3).
+    void BuildJointFrame(edit::EditSession& session, bool& editing);
     void BuildCollider(edit::EditSession& session, bool& editing);
     void BuildCloth(edit::EditSession& session, bool& editing);
     void BuildRig(edit::EditSession& session, bool& editing);

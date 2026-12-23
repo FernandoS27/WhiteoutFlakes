@@ -3,6 +3,7 @@
 #include "edit/anim_channels.h"
 #include "edit/effect_gizmo_math.h"
 #include "edit/effect_stage_doc.h"
+#include "edit/scene_edits.h"
 
 #include <whiteout/models/wem/scene_ops.h>
 

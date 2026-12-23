@@ -10,7 +10,6 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/texture_sets.h"
 #include "export/texture_io.h"

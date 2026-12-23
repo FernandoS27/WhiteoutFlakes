@@ -1,22 +1,21 @@
 // The Animations workspace's shot scenarios, with its tools': the TVAnim Editor
 // and the Curve Editor. A friend of its module and of the timeline.
 
+#include "edit/texture_set_view.h"
 #include "harness/shots/shot_host.h"
 #include "edit/auto_ik.h"
 #include "edit/transform_options.h"
 #include "harness/shots/shot_table.h"
+#include "harness/shots/shots_animations.h"
 #include "harness/shots/shots_common.h"
 
 #include "app/viewer_app.h"
 #include "edit/anim_channels.h"
-#include "edit/anim_edits.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
-#include "edit/ik_goals.h"
 #include "edit/material_edits.h"
 #include "edit/node_commands.h"
 #include "edit/node_filter.h"
-#include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "edit/tvanim_state.h"
 #include "imgui_ribbon.h"
@@ -47,27 +46,6 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 using shots::ConstrainForShot;
-
-namespace shots {
-
-/// What AnimationsWorkspace and its timeline name a friend.
-struct AnimationsShots {
-    static bool Open(const ShotHost& host, std::string_view panel);
-
-private:
-    /// The workspace's own, with the Curve Editor's on it.
-    static bool Animations(const ShotHost& host, std::string_view panel);
-    /// The TVAnim Editor's (EDIT_MODE_TVANIM_PLAN.md TV2).
-    static bool TvAnim(const ShotHost& host, std::string_view panel);
-    /// The `edit-curves*` shots: @p stand is the clip on the timeline and @p best
-    /// the node with the most transform keys in it.
-    static bool Curves(const ShotHost& host, std::string_view panel, u32 stand, u32 best);
-    /// The `edit-anim-keys` shot (§14, A7): the first half's columns selected,
-    /// and the timeline's context menu held open on the first of them.
-    static void OpenKeys(AnimationTimeline& bar);
-};
-
-} // namespace shots
 
 namespace {
 
@@ -113,16 +91,14 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
                         panel == "edit-curves-visibility" || panel == "edit-curves-visibility-multi" ||
                         panel == "edit-curves-default" || panel == "edit-curves-clear" ||
                         panel == "edit-curves-texture";
-    if (panel == "edit-anim" || panel == "edit-anim-move" || panel == "edit-anim-start" || panel == "edit-anim-dialog" ||
-        panel == "edit-anim-dialog-multi" ||
-        panel == "edit-anim-empty" || panel == "edit-anim-keys" || panel == "edit-anim-keyprops" ||
-        panel == "edit-anim-panel" || panel == "edit-anim-trail" || panel == "edit-anim-frames" ||
-        panel == "edit-anim-fold" ||
+    if (panel == "edit-anim" || panel == "edit-anim-move" || panel == "edit-anim-start" ||
+        panel == "edit-anim-dialog" || panel == "edit-anim-dialog-multi" || panel == "edit-anim-empty" ||
+        panel == "edit-anim-keys" || panel == "edit-anim-keyprops" || panel == "edit-anim-panel" ||
+        panel == "edit-anim-trail" || panel == "edit-anim-frames" || panel == "edit-anim-fold" ||
         panel == "edit-anim-wheel-pose" || panel.rfind("edit-anim-auto-ik", 0) == 0 ||
-        panel == "edit-anim-ik-panel" || panel == "edit-anim-ik-spline" || panel == "edit-anim-ik-aim" ||
-        panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" || panel == "edit-anim-new" ||
-        panel == "edit-anim-constraint" || panel == "edit-anim-event" || panel == "edit-curves-event" ||
-        panel == "edit-preview-constraint" || curves) {
+        panel.rfind("edit-anim-ik-", 0) == 0 || panel == "edit-anim-createkey" || panel == "edit-anim-multicopy" ||
+        panel == "edit-anim-new" || panel == "edit-anim-constraint" || panel == "edit-anim-event" ||
+        panel == "edit-curves-event" || panel == "edit-preview-constraint" || curves) {
         if (!app.Edit().Enter())
             return false;
         app.Edit().SetWorkspace(Workspace::Animations);
@@ -179,67 +155,8 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
             return ConstrainForShot(*session);
         }
-        // The IK section (EDIT_MODE_LIMB_IK_DESIGN.md §3.2) on the first leg's
-        // End the rig names, IK put on there and fitted in Stand, 40 % in.
-        if (panel == "edit-anim-ik-panel") {
-            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
-            wem::Document& owner = session->Document();
-            const wem::NodeTree& tree = owner.models[model].nodes;
-            for (u32 n = 0; n < tree.size(); ++n) {
-                const wem::NodeRig& rig = tree.nodes[n].rig;
-                if (rig.limb != wem::RigLimb::Leg || rig.role != wem::RigRole::End || !edit::LimbOf(tree, n))
-                    continue;
-                if (!session->Commit(
-                        edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
-                    return false;
-                const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
-                if (made.empty())
-                    return false;
-                session->Commit(edit::FitIkGoals(owner, model, std::span<const u32>(&made.back(), 1),
-                                                 std::span<const u32>(&stand, 1), {}));
-                session->Selection().Set(n);
-                return true;
-            }
-            return false;
-        }
-        // The same section on a chain held along its length
-        // (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.5): the first tip *Add IK* makes
-        // a Spline stage for, a tail's or a cape's; and on the head, made to
-        // look at a target (§6.3). Each fitted in Stand, 40 % in.
-        if (panel == "edit-anim-ik-spline" || panel == "edit-anim-ik-aim") {
-            app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);
-            wem::Document& owner = session->Document();
-            const bool aim = panel == "edit-anim-ik-aim";
-            const u32 count = owner.models[model].nodes.size();
-            for (u32 n = 0; n < count; ++n) {
-                if (aim) {
-                    if (owner.models[model].nodes.nodes[n].rig.role != wem::RigRole::Head ||
-                        !session->Commit(edit::AddAim(owner, model, n, i18n::tr("ik.aim.target_name"))))
-                        continue;
-                } else {
-                    // On a copy first: only a run long enough gets a Spline.
-                    if (!edit::CanAddIk(owner, model, n))
-                        continue;
-                    wem::Document scratch = owner;
-                    if (edit::AddIkForLimb(scratch, model, n, "goal", "pole").empty())
-                        continue;
-                    const std::vector<u32> tried = edit::IkStagesOf(scratch, model, n);
-                    if (tried.empty() || scratch.models[model].poseStages[tried.back()].kind != wem::StageKind::SplineIk)
-                        continue;
-                    if (!session->Commit(
-                            edit::AddIkForLimb(owner, model, n, i18n::tr("stages.goal"), i18n::tr("ik.pole_name"))))
-                        return false;
-                }
-                const std::vector<u32> made = edit::IkStagesOf(owner, model, n);
-                if (made.empty())
-                    return false;
-                session->Commit(edit::FitIkGoals(owner, model, std::span<const u32>(&made.back(), 1),
-                                                 std::span<const u32>(&stand, 1), {}));
-                session->Selection().Set(n);
-                return true;
-            }
-            return false;
-        }
+        if (panel.rfind("edit-anim-ik-", 0) == 0)
+            return Ik(host.app, panel, stand);
         if (panel == "edit-preview-constraint") {
             // Played by the actor alone, the stages baked into its tracks.
             if (!ConstrainForShot(*session))
@@ -270,8 +187,7 @@ bool shots::AnimationsShots::Animations(const ShotHost& host, std::string_view p
             const char* at = std::getenv("WDX_ANIM_MS");
             app.Edit().SeekTimeline(at && *at ? static_cast<u32>(std::max(std::atoi(at), 0))
                                               : edit::ClipMs(document.clips[stand]) * 2 / 5);
-            session->Gizmo().tool =
-                panel == "edit-anim-move" ? edit::TransformTool::Move : edit::TransformTool::Rotate;
+            session->Gizmo().tool = panel == "edit-anim-move" ? edit::TransformTool::Move : edit::TransformTool::Rotate;
         }
         if (panel == "edit-anim-panel") {
             app.Edit().SeekTimeline(edit::ClipMs(document.clips[stand]) * 2 / 5);

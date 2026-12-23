@@ -1,7 +1,6 @@
 #include "ui/workspaces/workshop/soft_body/soft_strip.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "documents/workshop_state.h"
 #include "edit/anim_clip_read.h"
 #include "edit/edit_document.h"

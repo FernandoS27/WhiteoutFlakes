@@ -3,9 +3,8 @@
 
 #include "ui/services/curve_window.h"
 
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
-#include "edit/texture_sets.h"
+#include "edit/texture_set_view.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
 #include "ui/color_theme.h"

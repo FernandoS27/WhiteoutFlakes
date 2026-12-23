@@ -18,8 +18,10 @@
 #include "edit/element_selection.h"
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/wem/converters.h>
-#include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/fwd.h>
+#include <whiteout/models/wem/geometry/mesh.h>
+#include <whiteout/models/wem/geometry/prepare.h>
+#include <whiteout/models/wem/model.h>
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <memory>

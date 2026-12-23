@@ -7,6 +7,7 @@
 #include "edit/anim_events.h"
 #include "edit/commands/reflect_json.h"
 #include "edit/key_clipboard.h"
+#include "edit/texture_set_view.h"
 
 #include "edit/anim_channels.h"
 #include "edit/anim_curves.h"
@@ -15,7 +16,6 @@
 #include "edit/anim_pose.h"
 #include "edit/anim_sample.h"
 #include "edit/key_reduce_tool.h"
-#include "edit/texture_sets.h"
 
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/anim/transition.h>

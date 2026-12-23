@@ -1,7 +1,6 @@
 #include "ui/workspaces/uv/uv_panel.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/live_symmetry.h"

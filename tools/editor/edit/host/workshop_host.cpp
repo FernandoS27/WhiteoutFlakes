@@ -68,12 +68,15 @@ const WorkshopState& EditService::Workshop() const {
 
 namespace {
 
+/// Whether the Workshop's tool is up on @p state.
+bool ToolUp(const DocumentState& state) {
+    return state.edit && state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop;
+}
+
 /// The document the Workshop's tool is up on, or null.
 DocumentState* WorkshopUp(DocumentManager& documents) {
     Document* doc = documents.Active();
-    return doc && doc->state.edit && doc->state.mode == ViewerMode::Edit && doc->state.workspace == Workspace::Workshop
-               ? &doc->state
-               : nullptr;
+    return doc && ToolUp(doc->state) ? &doc->state : nullptr;
 }
 
 /// @p state's tool's own history, asked whose the next step is.
@@ -388,7 +391,7 @@ void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Acto
 
 u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     const WorkshopState& ws = *state.workshop;
-    if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !state.edit)
+    if (!ToolUp(state))
         return 0;
     if (ws.tool == WorkshopState::Tool::Fracture) {
         // The draft's pieces in the meshes' place, once there is one; drawn
@@ -839,8 +842,8 @@ bool EditService::FeedSceneDrag(DocumentState& state, renderer::model::Actor& ac
         return false;
     const edit::EditSession& session = *state.edit;
     // Held past the release until the actor is built from the committed group.
-    const bool wanted = state.mode == ViewerMode::Edit && state.workspace == Workspace::Workshop &&
-                        ws.tool == WorkshopState::Tool::SceneMerge && (ws.mergeDragging || session.Stale());
+    const bool wanted =
+        ToolUp(state) && ws.tool == WorkshopState::Tool::SceneMerge && (ws.mergeDragging || session.Stale());
     const edit::SceneGroup group =
         wanted ? edit::FindGroup(session.Document().models[session.ModelIndex()], ws.group) : edit::SceneGroup{};
     if (group.root == wem::kInvalidNode) {

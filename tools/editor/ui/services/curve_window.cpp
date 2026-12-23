@@ -1,3 +1,4 @@
+#include "edit/texture_set_view.h"
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "ui/hotkeys.h"
@@ -6,7 +7,6 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
-#include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"

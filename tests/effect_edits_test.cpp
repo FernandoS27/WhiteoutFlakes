@@ -10,6 +10,7 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_field_edit.h"
 #include "edit/model_create.h"
+#include "edit/scene_edits.h"
 
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/scene_ops.h>

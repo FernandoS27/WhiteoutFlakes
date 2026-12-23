@@ -15,7 +15,6 @@
 // ============================================================================
 
 #include "edit/anim_transfer.h"
-#include "edit/scene_edits.h"
 #include "edit/workshop_donor.h"
 #include "whiteout/flakes/types.h"
 
@@ -30,6 +29,8 @@
 #include <vector>
 
 namespace whiteout::flakes::edit {
+
+struct SceneImageEdit; // scene_edits.h
 
 /// What the merge brings, as a whole (§9.2): the defaults it governs.
 enum class MergeIntent : u8 {

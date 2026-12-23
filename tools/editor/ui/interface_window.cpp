@@ -1,6 +1,5 @@
 #include "ui/interface_window.h"
 
-#include "documents/document.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
 #include "ui/form_kit.h"

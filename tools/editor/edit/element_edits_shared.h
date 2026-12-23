@@ -1,6 +1,6 @@
 #pragma once
 
-// What element_edits.cpp, element_parts.cpp and element_create.cpp share.
+// What the element_*.cpp files of the edits share, element_edits.cpp first.
 // Private to them.
 
 #include "edit/element_edits.h"
@@ -18,6 +18,7 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -31,6 +32,13 @@ namespace skinning = ::whiteout::models::wem::skinning;
 inline constexpr f32 kDegrees = 3.14159265358979f / 180.0f;
 
 wem::Model& ModelOf(EditSession& session);
+
+/// @p list sorted, each once.
+std::vector<u32> SortedUnique(std::vector<u32> list);
+
+/// The faces a Topology tool runs over in @p mesh: at the Mesh level all of
+/// @p view's, else the selected polygons.
+geom::ElementSet JoinFaces(const ElementSelections& picks, u32 mesh, MeshLevel level, const wem::Mesh& view);
 
 /// Every vertex of @p mesh's selection at @p level, whole points: what a move
 /// takes and a weld merges.
@@ -264,5 +272,18 @@ ToolRefusal OpenAmountTool(const ElementScope& scope, MeshLevel level, LiveTool 
     session.BeginLive(std::move(gesture), /*reshaped=*/true);
     return tally.said;
 }
+
+/// What a Shift-transform makes of a mesh: the mesh, its index, and the
+/// level's selection of it.
+using ClonePlan = std::function<geom::ModelPlan(wem::Mesh&, u32, const geom::ElementSet&)>;
+
+/// The Shift-transforms' one start (§5.3): a MOVE gesture whose plans are
+/// @p plan's -- everything that treats a move as the gizmo's rather than a
+/// caddy's is then already right for it, and its Apply finishes the plans and
+/// selects their output as any tool's -- with @p drag holding the plans' movers
+/// as its points and @p kind saying how the frames drive them.
+ToolRefusal BeginCloneDrag(const ElementScope& scope, MeshLevel level, MoveDrag& drag, DragKind kind,
+                           u32 primaryMesh, u32 primaryVertex, const ClonePlan& plan,
+                           Twins twins = Twins::Both);
 
 } // namespace whiteout::flakes::edit::element_detail

@@ -5,9 +5,7 @@
 
 #include "ui/workspaces/workshop/scene_merge/scene_merge_window.h"
 
-#include "app/viewer_app.h"
 #include "documents/workshop_state.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/node_filter.h"
 #include "imgui_palette.h"
@@ -70,13 +68,13 @@ const char* AxisName(wem::skinning::MirrorAxis axis) {
 
 } // namespace
 
-void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState& ws) {
+bool SceneMergeWindow::Listed(std::string_view name) const {
+    return useFind_[0] == '\0' || edit::FindName(name, useFind_) != std::string_view::npos;
+}
+
+void SceneMergeWindow::BuildClipPresets(const wem::Document& ours, u32 model, WorkshopState& ws) {
     edit::MergePlan& plan = ws.mergeOptions.plan;
     const wem::Document& donor = *ws.mergeOptions.donor.document;
-    const wem::Document& ours = session.Document();
-    const u32 model = session.ModelIndex();
-    const f32 dpi = ImGuiDpiScale();
-
     // The presets: a click sets every row, and the one marked is the next
     // merge's default. Parts only leaves every animation behind.
     ImGui::BeginDisabled(plan.intent == edit::MergeIntent::PartsOnly);
@@ -114,20 +112,92 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
     if (ImGui::Checkbox(T("merge.anims.clear_unfed"), &plan.clearUnfed))
         Touched(ws);
     Tip("merge.anims.clear_unfed.tip");
+}
+
+void SceneMergeWindow::BuildLoopRows(WorkshopState& ws) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    const wem::Document& donor = *ws.mergeOptions.donor.document;
+    bool header = false;
+    for (u32 c = 0; c < donor.clips.size() && c < plan.loops.size(); ++c) {
+        const wem::Clip& clip = donor.clips[c];
+        if (clip.model != ws.mergeOptions.donor.model || !wem::IsGlobalLoop(clip) || !Listed(clip.name))
+            continue;
+        if (!header) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("%s", T("merge.anims.loops"));
+            header = true;
+        }
+        ImGui::PushID(static_cast<int>(c) + 100000);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(clip.name.c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%.2f s", static_cast<double>(clip.duration));
+        ImGui::TableNextColumn();
+        bool bring = plan.loops[c] != 0;
+        if (ImGui::Checkbox(T("merge.anims.bring_loop"), &bring)) {
+            plan.loops[c] = bring ? 1 : 0;
+            Touched(ws);
+        }
+        Tip("merge.anims.bring_loop.tip");
+        ImGui::PopID();
+    }
+}
+
+void SceneMergeWindow::DuplicateUses(const wem::Document& ours, u32 model, WorkshopState& ws) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    const wem::Document& donor = *ws.mergeOptions.donor.document;
+    // Each beside its own row, and picked.
+    std::vector<u32> made;
+    u32 past = 0;
+    for (const u32 u : std::vector<u32>(usePicks_.Rows())) {
+        edit::MergeClipUse copy = plan.clips[u + past];
+        copy.becomes = edit::ClipBecomes::New;
+        copy.byDefault = false;
+        copy.name = FreeName(ours, model, plan, ~0u, copy.name.empty() ? donor.clips[copy.donorClip].name : copy.name);
+        ++past;
+        plan.clips.insert(plan.clips.begin() + u + past, copy);
+        made.push_back(u + past);
+    }
+    usePicks_.Made(made, plan.clips.size());
+    use_ = static_cast<i32>(usePicks_.Primary());
+    strip_ = {};
+    Touched(ws);
+}
+
+void SceneMergeWindow::RemoveUses(WorkshopState& ws) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    const std::vector<u32> rows = usePicks_.Rows();
+    for (auto u = rows.rbegin(); u != rows.rend(); ++u) {
+        const u32 clip = plan.clips[*u].donorClip;
+        if (std::count_if(plan.clips.begin(), plan.clips.end(),
+                          [&](const edit::MergeClipUse& use) { return use.donorClip == clip; }) > 1)
+            plan.clips.erase(plan.clips.begin() + *u);
+    }
+    use_ = -1;
+    Touched(ws);
+}
+
+void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState& ws) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    const wem::Document& donor = *ws.mergeOptions.donor.document;
+    const wem::Document& ours = session.Document();
+    const u32 model = session.ModelIndex();
+    const f32 dpi = ImGuiDpiScale();
+
+    BuildClipPresets(ours, model, ws);
 
     // The rows the filter lists, by either animation's name; the picks beside
     // the one the strip is about.
     ImGui::SetNextItemWidth(160.0f * dpi);
     ImGui::InputTextWithHint("##usefind", T("workshop.equivalence.filter"), useFind_, sizeof(useFind_));
-    const auto listed = [&](std::string_view name) {
-        return useFind_[0] == '\0' || edit::FindName(name, useFind_) != std::string_view::npos;
-    };
     std::vector<u32> shown;
     for (u32 u = 0; u < plan.clips.size(); ++u) {
         const edit::MergeClipUse& use = plan.clips[u];
         if (use.donorClip < donor.clips.size() &&
-            (listed(donor.clips[use.donorClip].name) || (use.becomes == edit::ClipBecomes::New && listed(use.name)) ||
-             (use.becomes == edit::ClipBecomes::Into && listed(use.into))))
+            (Listed(donor.clips[use.donorClip].name) || (use.becomes == edit::ClipBecomes::New && Listed(use.name)) ||
+             (use.becomes == edit::ClipBecomes::Into && Listed(use.into))))
             shown.push_back(u);
     }
     usePicks_.Follow(use_ >= 0 ? static_cast<u32>(use_) : wem::kInvalidIndex, plan.clips.size(),
@@ -348,64 +418,13 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
             ImGui::PopID();
         }
 
-        // The global loops: brought as loops of ours, or left.
-        bool header = false;
-        for (u32 c = 0; c < donor.clips.size() && c < plan.loops.size(); ++c) {
-            const wem::Clip& clip = donor.clips[c];
-            if (clip.model != ws.mergeOptions.donor.model || !wem::IsGlobalLoop(clip) || !listed(clip.name))
-                continue;
-            if (!header) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextDisabled("%s", T("merge.anims.loops"));
-                header = true;
-            }
-            ImGui::PushID(static_cast<int>(c) + 100000);
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(clip.name.c_str());
-            ImGui::TableNextColumn();
-            ImGui::Text("%.2f s", static_cast<double>(clip.duration));
-            ImGui::TableNextColumn();
-            bool bring = plan.loops[c] != 0;
-            if (ImGui::Checkbox(T("merge.anims.bring_loop"), &bring)) {
-                plan.loops[c] = bring ? 1 : 0;
-                Touched(ws);
-            }
-            Tip("merge.anims.bring_loop.tip");
-            ImGui::PopID();
-        }
+        BuildLoopRows(ws);
         ImGui::EndTable();
     }
-    if (duplicate) {
-        // Each beside its own row, and picked.
-        std::vector<u32> made;
-        u32 past = 0;
-        for (const u32 u : std::vector<u32>(usePicks_.Rows())) {
-            edit::MergeClipUse copy = plan.clips[u + past];
-            copy.becomes = edit::ClipBecomes::New;
-            copy.byDefault = false;
-            copy.name = FreeName(ours, model, plan, ~0u, copy.name.empty() ? donor.clips[copy.donorClip].name : copy.name);
-            ++past;
-            plan.clips.insert(plan.clips.begin() + u + past, copy);
-            made.push_back(u + past);
-        }
-        usePicks_.Made(made, plan.clips.size());
-        use_ = static_cast<i32>(usePicks_.Primary());
-        strip_ = {};
-        Touched(ws);
-    }
-    if (remove) {
-        const std::vector<u32> rows = usePicks_.Rows();
-        for (auto u = rows.rbegin(); u != rows.rend(); ++u) {
-            const u32 clip = plan.clips[*u].donorClip;
-            if (std::count_if(plan.clips.begin(), plan.clips.end(),
-                              [&](const edit::MergeClipUse& use) { return use.donorClip == clip; }) > 1)
-                plan.clips.erase(plan.clips.begin() + *u);
-        }
-        use_ = -1;
-        Touched(ws);
-    }
+    if (duplicate)
+        DuplicateUses(ours, model, ws);
+    if (remove)
+        RemoveUses(ws);
     BuildClipStrip(session, ws);
 }
 

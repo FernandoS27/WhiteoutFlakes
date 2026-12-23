@@ -7,7 +7,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/sc2_events.h"
-#include "edit/texture_sets.h"
+#include "edit/texture_set_view.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "ui/color_theme.h"

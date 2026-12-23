@@ -16,6 +16,19 @@
 #   S  the pose stages reading IK goals: edit/commands/pose_stage_commands.cpp,
 #      ui/workspaces/workshop/pose_stages/pose_stage_editor.cpp, ui/workspaces/animations/animation_panel.cpp, ui/services/node_overlay.cpp
 
+# ---- Re-measured 2026-12-23 ------------------------------------------------------
+# A line whose reason is C or T was set on 2026-12-23, past its ceiling by what came since 2026-12-11:
+#   C  the files that were over their line ceilings, cut: edit/edit_session_state, element_extrude, element_topology,
+#      skin_test_poses, host/choices_host; harness/shots/shots_animations_ik, _mesh_tools, _workshop_soft; ui/services/node_fields
+#      and the panels' and overlays' second files under ui/workspaces/ (_kinds, _rebake, _corn, _sc2, _sections, _cloth, _envelopes,
+#      _checks, _adjust, _gizmo, _filling, _blast, _effects, _choose, _dope_sheet). A source each that includes what its half names.
+#   T  the Mesh tools, soft selection, symmetry and shape tools, and the Workshop's shared scope, foot and clip:
+#      edit/element_construction, shape_circle, shape_tools, soft_selection, symmetry_tool, transform_pivot, live_symmetry, node_spread,
+#      index_follower, fracture_steps, host/anim_transfer_host; ui/services/element_shaping, element_transform, soft_selection_preview;
+#      ui/workspaces/mesh/mesh_soft_section, mesh_tools, mesh_transform_section; ui/workspaces/workshop/playing_clip, tool_foot,
+#      tool_scope_form; ui/node_rows, features/face_files (MODELLING_REFACTOR_PLAN.md, EDIT_MODE_REFINEMENT_PLAN.md).
+# The same day 53 hub includes that nothing used went, and eight headers stopped including what they only name.
+
 # ---- What the four hubs may include ---------------------------------------------
 # Each names what it hands on and includes only what it holds by value. A new
 # line here should be rare: a feature's state goes in the feature's own header.
@@ -78,7 +91,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 293: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
 # 294: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 295: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
-reach tools/editor/edit/edit_session.h    295
+# 341 (295): C, T.
+reach tools/editor/edit/edit_session.h    341
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -109,7 +123,8 @@ reach tools/editor/edit/edit_step.h        54
 # 197: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
 # 198: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 199: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
-reach tools/editor/documents/document.h   199
+# 222 (199): C, T.
+reach tools/editor/documents/document.h   222
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -133,7 +148,8 @@ reach tools/editor/documents/document.h   199
 # 156: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
 # 157: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 158: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
-reach tools/editor/edit/edit_document.h     158
+# 165 (158): C, T.
+reach tools/editor/edit/edit_document.h     165
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -158,7 +174,8 @@ reach tools/editor/edit/edit_document.h     158
 # 164: ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp, the Workshop's Fit Curves panel (SC2_CURVE_LIFT_DESIGN.md section 8.1).
 # 165: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 166: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
-reach tools/editor/app/viewer_app.h        166
+# 191 (166): C, T.
+reach tools/editor/app/viewer_app.h        191
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -265,7 +282,8 @@ reach tools/editor/edit/mesh_edits.h          64
 # 151: edit/ik_control_rests.cpp, where IK controls rest, out of pose_stage_edits.cpp at its line ceiling; and ui/services/ik_curve_overlay.cpp, which includes ui/services/node_overlay.h (EDIT_MODE_IK_SOLVERS_DESIGN.md section 14).
 # 152: ui/services/node_group_tab.cpp, a NodeInspector member, which includes ui/services/node_panel.h (EDIT_MODE_NODE_GROUPS_DESIGN.md).
 # 153: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
-reach tools/editor/edit/node_edits.h          153
+# 154 (153): C, T.
+reach tools/editor/edit/node_edits.h          154
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
@@ -393,7 +411,8 @@ reach tools/editor/edit/node_view.h           66
 # 41: W1's workspace hosts, edit/host/hosts/*.cpp, which include what their hooks name (MAINTAINABILITY_REDESIGN_PLAN.md section 5.1).
 # 42: ui/services/ik_section.cpp: the IK section, out of the Animations panel, which the Nodes Edit tab draws too.
 # 43: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, whose title gives the track bar back.
-reach tools/editor/edit/timeline_state.h      43
+# 46 (43): C, T.
+reach tools/editor/edit/timeline_state.h      46
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
 # 54 (51): R, A.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -429,7 +448,8 @@ reach tools/editor/documents/workshop_state.h  63
 # 144: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 145: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 146: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           146
+# 150 (146): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           150
 # 109: the Soft Body's sources, by scene_edits.h.
 # 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
@@ -564,7 +584,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 309: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 310: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 311: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         311
+# 321 (311): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         321
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -575,7 +596,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         31
 # 164: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 165: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 166: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           166
+# 175 (166): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           175
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
@@ -588,7 +610,8 @@ reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           16
 # 153: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 154: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 155: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           155
+# 158 (155): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           158
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 114 (112): P, R.
 # 115: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -599,7 +622,8 @@ reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           15
 # 147: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 148: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 149: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          149
+# 153 (149): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          153
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112 (110): P, R.
@@ -611,7 +635,8 @@ reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          14
 # 145: M6's splits: a source a family of commands and edits, each including what it names (MAINTAINABILITY_REDESIGN_PLAN.md section 4.6).
 # 146: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 147: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               147
+# 151 (147): C, T.
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               151
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.
@@ -624,4 +649,5 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               14
 # 32: headers under ui/viewer_ui.h, which M3's ten key files include (ui/*_keys.cpp, MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 34: M5's headers that the panels' new files include (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 35: edit/anim_keys.h reaches 100 with edit/ik_end_turn.cpp, which keys the goal's turn (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15.1).
-wide 100 35
+# 45 (35): C, T: forty-five more sources, so more headers pass 100.
+wide 100 45

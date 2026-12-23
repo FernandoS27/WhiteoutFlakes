@@ -21,7 +21,6 @@
 #include "edit/merge_plan.h"
 #include "edit/tool_history.h"
 #include "edit/tool_message.h"
-#include "edit/transform_options.h"
 #include "edit/workshop_steps.h"
 #include "whiteout/flakes/types.h"
 
@@ -40,6 +39,7 @@ namespace whiteout::flakes {
 namespace edit {
 class FractureWorker;
 struct FractureDraft;
+enum class TransformTool : u8; // transform_options.h
 } // namespace edit
 
 /// The Workshop workspace (merging from other models): its tool, the donor
@@ -164,7 +164,7 @@ struct WorkshopState {
     std::vector<std::string> groups;
     std::string group;
     bool mergeMatchUnits = true;
-    edit::TransformTool mergeTool = edit::TransformTool::Move;
+    edit::TransformTool mergeTool{}; ///< Move at first.
     edit::ToolMessage mergeStatus;
     /// A gizmo drag on the group, in document space (row vectors): its helper
     /// is drawn by it while the drag runs and until the rebuild after the

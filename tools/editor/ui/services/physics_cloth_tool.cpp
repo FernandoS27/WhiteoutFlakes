@@ -1,6 +1,5 @@
 #include "ui/services/physics_cloth_tool.h"
 
-#include "app/viewer_app.h"
 #include "edit/edit_session.h"
 #include "edit/element_pick.h"
 #include "edit/element_view.h"

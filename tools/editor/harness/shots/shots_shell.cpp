@@ -35,8 +35,6 @@ using hotkeys::Hotkey;
 using shots::ShotPlate;
 namespace wem = ::whiteout::models::wem;
 using hotkeys::Hotkey;
-using shots::AddSiblingProfileForShot;
-using shots::ConstrainForShot;
 using shots::ShotPlate;
 using shots::ShotShape;
 

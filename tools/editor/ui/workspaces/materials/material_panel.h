@@ -16,11 +16,11 @@
 // ============================================================================
 
 #include "edit/list_picks.h"
+#include "edit/texture_set_view.h"
 #include "edit/uv_transfer.h"
 #include "edit/anim_channels.h"
 #include "edit/material_edits.h"
 #include "edit/material_spread.h"
-#include "edit/texture_sets.h"
 #include "ui/row_names.h"
 #include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
@@ -200,6 +200,8 @@ private:
     void BuildM3StandardForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// Every kind's header but the Standard's and the Composite's, then its layers.
     void BuildM3KindForm(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
+    /// A Lens flare's Dirty Lens: whether its mask slot holds a texture.
+    void BuildM3DirtyLens(edit::EditSession& session, u32 material, edit::wem::native::M3Material& edited);
     /// A Lens flare's eight sprite rollups, as the Art Tools show them.
     void BuildM3FlareSprites(edit::EditSession& session, u32 material, const edit::wem::native::M3Material& block);
     /// A material's layer slots as rows, and the picked one's source (texture,
@@ -224,6 +226,11 @@ private:
                          const edit::wem::native::MdxMaterial& block);
     void BuildLayerForm(edit::EditSession& session, u32 slot, u32 material,
                         edit::wem::native::MdxMaterial block);
+    /// The form's maps: one colour map for a classic layer, six fixed rows for
+    /// a Reforged one. @p flipbook is whether an animation keys the colour map.
+    /// True when it wrote the document, whose block the caller then holds stale.
+    bool BuildLayerMaps(edit::EditSession& session, u32 slot, u32 material, edit::wem::native::MdxMaterial& block,
+                        bool flipbook);
     void BuildAnimation(edit::EditSession& session, u32 slot);
     /// The texture set of the form's layer and map (§7.6): which kind it is,
     /// and that kind's editor. True when it wrote the document, whose block the

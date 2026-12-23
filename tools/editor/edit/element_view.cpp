@@ -2,6 +2,7 @@
 
 #include "core/mesh_overlay.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/topology.h>
 
 #include <numeric>

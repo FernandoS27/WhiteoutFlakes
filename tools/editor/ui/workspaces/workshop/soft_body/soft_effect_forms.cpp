@@ -9,6 +9,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_simulate.h"
+#include "edit/scene_edits.h"
 #include "edit/soft_edits.h"
 #include "edit/soft_state.h"
 #include "ui/form_kit.h"

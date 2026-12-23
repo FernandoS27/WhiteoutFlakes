@@ -12,6 +12,7 @@
 #include "edit/sc2_effect_fields.h"
 #include "edit/effect_field_edit.h"
 #include "edit/model_create.h"
+#include "edit/scene_edits.h"
 #include "mcp/command_batch.h"
 
 #include <whiteout/models/m3/structures.h>

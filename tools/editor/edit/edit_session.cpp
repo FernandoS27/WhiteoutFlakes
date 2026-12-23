@@ -4,29 +4,15 @@
 #include "edit/anim_key_ops.h"
 #include "edit/anim_sample.h"
 #include "edit/bone_display.h"
-#include "edit/edit_journal.h"
+#include "edit/edit_session_impl.h"
 #include "edit/edit_step.h"
-#include "edit/effect_view.h"
-#include "edit/element_selection.h"
 #include "edit/element_view.h"
-#include "edit/geometry_edits.h"
 #include "edit/live_symmetry.h"
 #include "edit/element_edits.h"
-#include "edit/handle_table.h"
-#include "edit/key_reduce_tool.h"
 #include "edit/list_click.h"
-#include "edit/material_preview.h"
-#include "edit/mesh_view.h"
 #include "edit/node_edits.h"
-#include "edit/node_view.h"
 #include "edit/pose_stage_edits.h"
-#include "edit/skin_pose.h"
-#include "edit/skin_state.h"
-#include "edit/texture_set_staging.h"
-#include "edit/timeline_state.h"
-#include "edit/transform_options.h"
 #include "edit/tvanim.h"
-#include "edit/uv_state.h"
 
 #include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/skinning/points.h>
@@ -35,7 +21,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <type_traits>
 #include <utility>
 
 namespace whiteout::flakes::edit {
@@ -55,71 +40,6 @@ u32 ListClick(NodeSelection& picks, u32 anchor, u32 node, bool ctrl, bool shift,
 }
 
 // ---- EditSession ------------------------------------------------------------
-
-/// What the header names without defining: each workspace's state, the caches,
-/// the journal, and the selection as the journal last saw it.
-struct EditSession::Impl {
-    NodeViewOptions view;
-    MeshViewOptions meshView;
-    UvViewOptions uvView;
-    PhysicsViewOptions physicsView;
-    EffectViewOptions effectView;
-    PhysicsSelection physicsPicks;
-    KeyReduceSettings keyReduce;
-    ElementSelections elementPicks;
-    UvSelections uvPicks;
-    std::optional<LiveGesture> live;
-    OpaqueCache elementCache;
-    OpaqueCache uvCache;
-    ElementTools elementTools;
-    SkinSelection skinPicks;
-    SkinViewOptions skinView;
-    SkinToolState skinTool;
-    PoseStripState poseStrip;
-    /// The point tables and the mesh numbering they were built at. A cache of
-    /// what the document already says.
-    std::vector<::whiteout::models::wem::skinning::PointTable> points;
-    u32 pointsNumbering = ~0u;
-    /// Per mesh, the (topology, positions) counters its table was built at.
-    std::vector<std::pair<u32, u32>> pointsKeys;
-    TransformOptions transform;
-    /// A cache of what the document says, minted on the first read.
-    HandleTable handles;
-    MaterialPreviewOptions preview;
-    TextureSetStaging textureSets;
-    MaterialSelection materialPicks;
-    TimelineState timeline;
-    /// `State<T>`'s objects, by their type's key.
-    std::vector<std::pair<const void*, OpaqueCache>> slots;
-
-    EditJournal journal;
-    /// The selection as the journal last saw it, and the change a held button
-    /// is still making (`RecordSelection`).
-    SelectionState recordedSelection;
-    std::optional<SelectionState> heldSelection;
-    /// A host records the selection: only then is there a click for a gesture's
-    /// start to journal first (UND-3).
-    bool recording = false;
-    /// The tab's geoset view sets as the host last handed them over, and
-    /// whether a step has put others in their place since (`KeepGeosetView`).
-    std::vector<i32> hiddenGeosets;
-    std::vector<i32> frozenGeosets;
-    std::vector<i32> seeThroughGeosets;
-    bool geosetsStepped = false;
-    /// The journal's cursor when the open group began, and the next group id.
-    usize groupStart = 0;
-    u32 nextGroup = 1;
-    /// Live geometry's tiers (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3): the
-    /// host's answer, the meshes owed a write, and whether the step being
-    /// followed kept the actor.
-    EditSession::DrawnStands drawnStands;
-    std::vector<u32> keptWrites;
-    bool keptStep = false;
-    /// Since the last build: the meshes whose topology moved, and whether
-    /// anything else the actor draws did (`ReshapedSinceBuild`).
-    std::vector<u32> reshaped;
-    bool wholeSinceBuild = false;
-};
 
 EditSession::EditSession(wem::Document document, wem::ProfileId profile)
     : document_(std::move(document)), profile_(profile), builtProfile_(profile), impl_(std::make_unique<Impl>()) {
@@ -1526,267 +1446,6 @@ bool EditSession::RedoOne() {
     return true;
 }
 
-// ---- Each workspace's state, as the header's callers ask for it -----------------
-
-NodeViewOptions& EditSession::View() {
-    return impl_->view;
-}
-
-const NodeViewOptions& EditSession::View() const {
-    return impl_->view;
-}
-
-MeshViewOptions& EditSession::MeshView() {
-    return impl_->meshView;
-}
-
-const MeshViewOptions& EditSession::MeshView() const {
-    return impl_->meshView;
-}
-
-UvViewOptions& EditSession::UvView() {
-    return impl_->uvView;
-}
-
-const UvViewOptions& EditSession::UvView() const {
-    return impl_->uvView;
-}
-
-KeyReduceSettings& EditSession::KeyReduce() {
-    return impl_->keyReduce;
-}
-
-const KeyReduceSettings& EditSession::KeyReduce() const {
-    return impl_->keyReduce;
-}
-
-const ElementSelections& EditSession::ElementPicks() const {
-    return impl_->elementPicks;
-}
-
-ElementSelections& EditSession::ElementPicksToChange() {
-    ++selectionSerial_;
-    return impl_->elementPicks;
-}
-
-const UvSelections& EditSession::UvPicks() const {
-    return impl_->uvPicks;
-}
-
-UvSelections& EditSession::UvPicksToChange() {
-    ++selectionSerial_;
-    return impl_->uvPicks;
-}
-
-OpaqueCache& EditSession::UvCache() {
-    return impl_->uvCache;
-}
-
-OpaqueCache& EditSession::ElementCache() {
-    return impl_->elementCache;
-}
-
-ElementTools& EditSession::ElementToolState() {
-    return impl_->elementTools;
-}
-
-const ElementTools& EditSession::ElementToolState() const {
-    return impl_->elementTools;
-}
-
-TransformOptions& EditSession::Gizmo() {
-    return impl_->transform;
-}
-
-const TransformOptions& EditSession::Gizmo() const {
-    return impl_->transform;
-}
-
-PoseStripState& EditSession::PoseStrip() {
-    return impl_->poseStrip;
-}
-
-const PoseStripState& EditSession::PoseStrip() const {
-    return impl_->poseStrip;
-}
-
-SkinSelection& EditSession::SkinPicks() {
-    return impl_->skinPicks;
-}
-
-const SkinSelection& EditSession::SkinPicks() const {
-    return impl_->skinPicks;
-}
-
-SkinViewOptions& EditSession::SkinView() {
-    return impl_->skinView;
-}
-
-const SkinViewOptions& EditSession::SkinView() const {
-    return impl_->skinView;
-}
-
-PhysicsSelection& EditSession::PhysicsPicks() {
-    return impl_->physicsPicks;
-}
-
-const PhysicsSelection& EditSession::PhysicsPicks() const {
-    return impl_->physicsPicks;
-}
-
-PhysicsViewOptions& EditSession::PhysicsView() {
-    return impl_->physicsView;
-}
-
-const PhysicsViewOptions& EditSession::PhysicsView() const {
-    return impl_->physicsView;
-}
-
-EffectViewOptions& EditSession::EffectView() {
-    return impl_->effectView;
-}
-
-const EffectViewOptions& EditSession::EffectView() const {
-    return impl_->effectView;
-}
-
-SkinToolState& EditSession::SkinTools() {
-    return impl_->skinTool;
-}
-
-const SkinToolState& EditSession::SkinTools() const {
-    return impl_->skinTool;
-}
-
-MaterialSelection& EditSession::MaterialPicks() {
-    return impl_->materialPicks;
-}
-
-const MaterialSelection& EditSession::MaterialPicks() const {
-    return impl_->materialPicks;
-}
-
-MaterialPreviewOptions& EditSession::PreviewOptions() {
-    return impl_->preview;
-}
-
-const MaterialPreviewOptions& EditSession::PreviewOptions() const {
-    return impl_->preview;
-}
-
-TextureSetStaging& EditSession::TextureSets() {
-    return impl_->textureSets;
-}
-
-const TextureSetStaging& EditSession::TextureSets() const {
-    return impl_->textureSets;
-}
-
-TimelineState& EditSession::Timeline() {
-    return impl_->timeline;
-}
-
-const TimelineState& EditSession::Timeline() const {
-    return impl_->timeline;
-}
-
-bool EditSession::HasLive() const {
-    return impl_->live.has_value();
-}
-
-const LiveGesture* EditSession::Live() const {
-    return impl_->live ? &*impl_->live : nullptr;
-}
-
-LiveGesture* EditSession::LiveToChange() {
-    return impl_->live ? &*impl_->live : nullptr;
-}
-
-OpaqueCache& EditSession::Slot(const void* key) {
-    for (auto& [held, slot] : impl_->slots)
-        if (held == key)
-            return slot;
-    return impl_->slots.emplace_back(key, OpaqueCache{}).second;
-}
-
-// ---- The journal, as the header's callers ask about it ---------------------------
-
-bool EditSession::CanUndo() const {
-    return impl_->journal.CanUndo() || HasLive() || host_.has_value();
-}
-
-bool EditSession::CanRedo() const {
-    return impl_->journal.CanRedo();
-}
-
-bool EditSession::GroupOpen() const {
-    return impl_->journal.OpenGroupId() != 0;
-}
-
-usize EditSession::GroupSize() const {
-    return GroupOpen() ? impl_->journal.Cursor() - impl_->groupStart : 0;
-}
-
-const std::string& EditSession::JournalLabelAt(usize index) const {
-    return impl_->journal.LabelOf(impl_->journal.GroupAt(index));
-}
-
-u32 EditSession::JournalGroupAt(usize index) const {
-    return impl_->journal.GroupAt(index);
-}
-
-bool EditSession::JournalSelectionAt(usize index) const {
-    return impl_->journal.SelectionAt(index);
-}
-
-u64 EditSession::UserPushes() const {
-    return impl_->journal.UserPushes();
-}
-
-u64 EditSession::UserSelections() const {
-    return impl_->journal.UserSelections();
-}
-
-const std::string& EditSession::UndoLabel() const {
-    return impl_->journal.LabelOf(impl_->journal.UndoGroup());
-}
-
-const std::string& EditSession::RedoLabel() const {
-    return impl_->journal.LabelOf(impl_->journal.RedoGroup());
-}
-
-bool EditSession::HoldsSelection() const {
-    return impl_->heldSelection.has_value();
-}
-
-JournalClock EditSession::Clock() const {
-    JournalClock clock = impl_->journal.Clock();
-    clock.gesture = HasLive() || host_.has_value();
-    return clock;
-}
-
-usize EditSession::JournalSize() const {
-    return impl_->journal.Size();
-}
-
-usize EditSession::JournalCursor() const {
-    return impl_->journal.Cursor();
-}
-
-bool EditSession::Unsaved() const {
-    // A preview is an edit the file lacks (C47), a host's open projector too.
-    return !impl_->journal.AtSavePoint() || HasLive() || host_.has_value();
-}
-
-void EditSession::MarkSaved(std::filesystem::path path) {
-    savePath_ = std::move(path);
-    impl_->journal.MarkSavePoint();
-}
-
-const EditJournal& EditSession::Journal() const {
-    return impl_->journal;
-}
-
 // ---- The selection's journal -------------------------------------------------
 
 namespace {
@@ -2016,6 +1675,5 @@ template bool EditSession::Commit<ProfileMaskEdit>(ProfileMaskEdit);
 template bool EditSession::Commit<EffectValueEdit>(EffectValueEdit);
 template bool EditSession::Commit<PoseLibraryEdit>(PoseLibraryEdit);
 template bool EditSession::Commit<NodeGroupEdit>(NodeGroupEdit);
-
 
 } // namespace whiteout::flakes::edit

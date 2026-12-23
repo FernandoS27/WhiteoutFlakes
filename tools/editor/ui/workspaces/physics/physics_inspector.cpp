@@ -1,6 +1,5 @@
 #include "ui/workspaces/physics/physics_inspector.h"
 
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_death.h"
 #include "edit/physics_edits.h"

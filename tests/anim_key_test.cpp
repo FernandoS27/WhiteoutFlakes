@@ -40,6 +40,7 @@
 #include "edit/twist_shares.h"
 
 #include <whiteout/models/mdx/structures.h>
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/pose_stage.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/reflect_bytes.h>

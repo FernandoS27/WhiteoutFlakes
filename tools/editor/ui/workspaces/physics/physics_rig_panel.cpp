@@ -4,7 +4,6 @@
 #include "ui/workspaces/physics/physics_rig_panel.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "edit/anim_curves.h"
 #include "edit/bake_status.h"
 #include "edit/edit_document.h"

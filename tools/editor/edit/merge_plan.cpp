@@ -3,6 +3,7 @@
 #include "edit/anim_edits.h"
 #include "edit/anim_mirror.h"
 #include "edit/material_edits.h"
+#include "edit/scene_edits.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/detach.h>

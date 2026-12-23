@@ -4,7 +4,6 @@
 #include "edit/anim_clip_read.h"
 #include "edit/anim_entries.h"
 #include "edit/curve_fit_tool.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/game_stage_preview.h"

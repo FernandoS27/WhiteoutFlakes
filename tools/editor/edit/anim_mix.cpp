@@ -2,7 +2,6 @@
 
 #include "edit/anim_channels.h"
 #include "edit/anim_clip_read.h"
-#include "edit/edit_session.h"
 #include "edit/timeline_state.h"
 
 #include <whiteout/models/wem/anim/crossing.h>

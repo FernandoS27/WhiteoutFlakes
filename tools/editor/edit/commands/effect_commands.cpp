@@ -5,6 +5,7 @@
 
 #include "edit/commands/command_args.h"
 #include "edit/commands/reflect_json.h"
+#include "edit/scene_edits.h"
 
 #include "edit/anim_channels.h"
 #include "edit/effect_edits.h"

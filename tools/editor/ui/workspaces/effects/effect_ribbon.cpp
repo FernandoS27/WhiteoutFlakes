@@ -1,7 +1,6 @@
 #include "ui/workspaces/effects/effect_ribbon.h"
 
 #include "app/viewer_app.h"
-#include "documents/document_manager.h"
 #include "edit/create_commit.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"

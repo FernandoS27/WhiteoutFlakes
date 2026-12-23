@@ -21,6 +21,7 @@
 #include "renderer/render_settings.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_layout.h"
+#include "ui/workspaces/effects/effect_backdrop.h"
 
 #include "gfx/gfx.h"
 
@@ -37,7 +38,6 @@ namespace whiteout::flakes {
 namespace {
 
 namespace wem = ::whiteout::models::wem;
-namespace native = ::whiteout::models::wem::native;
 
 /// §3.11: past this, a catching-up rebuild follows edits on release only.
 constexpr f32 kBudgetMs = 8.0f;
@@ -63,69 +63,6 @@ f32 Reach(const wem::Document& document, const wem::Node& node) {
 /// an explicit one, whose pivots are zero.
 Vector3f RestPoint(const wem::NodeTree& tree, u32 node) {
     return tree.rig == wem::RigConvention::PivotRelative ? tree.nodes[node].pivot : tree.worldBind(node).translation;
-}
-
-/// What a StarCraft material's blend does to the pixels under it.
-edit::EffectBackdrop M3Backdrop(const wem::Document& document, u32 model, wem::ProfileId profile, u32 slot) {
-    const wem::Material* material =
-        slot != wem::kInvalidIndex ? wem::Resolve(document.models[model], slot, profile) : nullptr;
-    const auto* block = material ? std::get_if<native::M3Material>(&material->Native()) : nullptr;
-    const auto* standard = block ? std::get_if<native::M3Standard>(&block->body) : nullptr;
-    if (!standard)
-        return edit::EffectBackdrop::Dark;
-    switch (standard->blendMode) {
-    case native::M3BlendMode::Opaque:
-    case native::M3BlendMode::AlphaBlend:
-        return edit::EffectBackdrop::Checker;
-    case native::M3BlendMode::Mod:
-    case native::M3BlendMode::Mod2x:
-        return edit::EffectBackdrop::Grey;
-    default:
-        return edit::EffectBackdrop::Dark;
-    }
-}
-
-/// The backdrop Auto picks for what an effect's particles do to the pixels
-/// under them (§3.7): light added wants dark, a darkening wants grey, an
-/// opacity wants something to be judged against.
-edit::EffectBackdrop AutoBackdrop(const wem::Document& document, u32 model, wem::ProfileId profile, const wem::Node& node) {
-    if (const auto* sc2 = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload))
-        return M3Backdrop(document, model, profile, sc2->materialSlot);
-    if (const auto* sc2 = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
-        return M3Backdrop(document, model, profile, sc2->materialSlot);
-    if (const auto* pre2 = std::get_if<wem::Wc3ParticleEmitter2Payload>(&node.payload)) {
-        switch (pre2->filter) {
-        case wem::Wc3ParticleFilter::Blend:
-        case wem::Wc3ParticleFilter::AlphaKey:
-            return edit::EffectBackdrop::Checker;
-        case wem::Wc3ParticleFilter::Modulate:
-            return edit::EffectBackdrop::Grey;
-        default:
-            return edit::EffectBackdrop::Dark;
-        }
-    }
-    if (const auto* ribbon = std::get_if<wem::Wc3RibbonEmitterPayload>(&node.payload)) {
-        const wem::Material* material =
-            ribbon->materialSlot != wem::kInvalidIndex ? wem::Resolve(document.models[model], ribbon->materialSlot, profile)
-                                                       : nullptr;
-        const auto* block = material ? std::get_if<native::MdxMaterial>(&material->Native()) : nullptr;
-        if (block && !block->layers.empty()) {
-            switch (block->layers.front().filterMode) {
-            case native::MdxFilterMode::None:
-            case native::MdxFilterMode::Transparent:
-            case native::MdxFilterMode::Blend:
-                return edit::EffectBackdrop::Checker;
-            case native::MdxFilterMode::Modulate:
-                return edit::EffectBackdrop::Grey;
-            default:
-                return edit::EffectBackdrop::Dark;
-            }
-        }
-        return edit::EffectBackdrop::Dark;
-    }
-    if (std::holds_alternative<wem::Wc3ParticleEmitter1Payload>(node.payload))
-        return edit::EffectBackdrop::Grey;
-    return edit::EffectBackdrop::Dark;
 }
 
 } // namespace

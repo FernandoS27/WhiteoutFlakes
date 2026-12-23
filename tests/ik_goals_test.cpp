@@ -952,11 +952,9 @@ TEST_CASE("a limb held a degree past straight keeps its elbow on that side", "[i
     // side it bends to elsewhere (the Ghost's shin in Stand Left Cover, 1 % of
     // the model's height off).
     Reacher rig;
-    // The arm rests bent: the turn of its elbow that brings it straight.
-    const edit::NodePose rest = edit::PoseNodes(rig.document, 0, At(rig.wave, 0));
-    const Vector3f upper = (Origin(rest.frame[rig.elbow]) - Origin(rest.frame[rig.shoulder])).normalized();
-    const Vector3f lower = (Origin(rest.frame[rig.hand]) - Origin(rest.frame[rig.elbow])).normalized();
-    const f32 straight = std::acos(std::min(1.0f, upper.dot(lower))) * 180.0f / kPi;
+    // The arm rests bent, its elbow 1 unit off a line 20 long: the turn of the
+    // elbow that brings it straight.
+    const f32 straight = 2.0f * std::atan(0.1f) * 180.0f / kPi;
     for (wem::SubTrack& track : rig.document.clips[rig.wave].containers[0].subTracks) {
         const bool elbow = rig.document.models[0].animChannels.find(track.channel)->target.node == rig.elbow;
         track.times = {0.0f, 0.4f, 0.6f, 1.0f};
@@ -981,7 +979,7 @@ TEST_CASE("a limb held a degree past straight keeps its elbow on that side", "[i
         turn = std::max(turn, d);
     }
     WARN("Past straight: within " << held << " while held, " << turn << " deg throughout");
-    // On the other side it stood 0.31 off.
+    // On the other side it stood 0.26 off.
     CHECK(held < 0.001f * 24.0f * 1.5f);
     CHECK(turn < 1.5f);
 }

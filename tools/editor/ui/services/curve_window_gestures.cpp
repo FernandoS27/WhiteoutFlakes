@@ -8,7 +8,7 @@
 #include "edit/edit_session.h"
 #include "edit/key_clipboard.h"
 #include "edit/select_combine.h"
-#include "edit/texture_sets.h"
+#include "edit/texture_set_view.h"
 #include "edit/timeline_state.h"
 #include "imgui_timeline.h"
 #include "ui/game_names_ui.h"

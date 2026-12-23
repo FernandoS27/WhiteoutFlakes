@@ -6,7 +6,6 @@
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_cloth.h"
 #include "edit/physics_create.h"
@@ -122,6 +121,34 @@ const char* ReframeKey(edit::JointFrameOp op) {
     default:
         return "physics.axis.reset";
     }
+}
+
+/// The mass of @p body, and against what holds it: red past 10 : 1, or heavier
+/// than its holder (§11.2, §15).
+void MassLine(const wem::Model& model, const wem::PhysicsBody& body) {
+    const wem::PhysicsSet& physics = model.physics;
+    const f32 mass = edit::fit::MassOf(model.nodes, body);
+    char text[192];
+    std::snprintf(text, sizeof text, T("physics.inspector.mass"), edit::MassWords(mass).c_str());
+    std::string line = text;
+    bool warn = false;
+    const std::vector<u32> above = edit::JointsAbove(physics, body.id);
+    if (!above.empty())
+        if (const wem::PhysicsBody* holder = physics.body(physics.joint(above.front())->bodyA)) {
+            const f32 held = edit::fit::MassOf(model.nodes, *holder);
+            i18n::Format(text, sizeof text, "physics.inspector.holder_mass",
+                         NodeName(model.nodes, holder->node).c_str(),
+                         edit::MassWords(held).c_str(),
+                         static_cast<double>(mass > 0.0f ? held / mass : 0.0f));
+            line += "   ";
+            line += text;
+            warn = mass > held || (mass > 0.0f && held / mass > 10.0f);
+        }
+    if (warn)
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
+    ui::WrappedText(line.c_str());
+    if (warn)
+        ImGui::PopStyleColor();
 }
 
 } // namespace
@@ -270,30 +297,7 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
                [](const wem::PhysicsBody& b) { return b.angularDamping; },
                [](wem::PhysicsBody& b, f32 v) { b.angularDamping = v; });
         ImGui::EndDisabled();
-        // The mass, and against what holds it: red past 10 : 1, or heavier
-        // than its holder (§11.2, §15).
-        const f32 mass = edit::fit::MassOf(model.nodes, body);
-        char text[192];
-        std::snprintf(text, sizeof text, T("physics.inspector.mass"), edit::MassWords(mass).c_str());
-        std::string line = text;
-        bool warn = false;
-        const std::vector<u32> above = edit::JointsAbove(physics, body.id);
-        if (!above.empty())
-            if (const wem::PhysicsBody* holder = physics.body(physics.joint(above.front())->bodyA)) {
-                const f32 held = edit::fit::MassOf(model.nodes, *holder);
-                i18n::Format(text, sizeof text, "physics.inspector.holder_mass",
-                             NodeName(model.nodes, holder->node).c_str(),
-                             edit::MassWords(held).c_str(),
-                             static_cast<double>(mass > 0.0f ? held / mass : 0.0f));
-                line += "   ";
-                line += text;
-                warn = mass > held || (mass > 0.0f && held / mass > 10.0f);
-            }
-        if (warn)
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
-        ui::WrappedText(line.c_str());
-        if (warn)
-            ImGui::PopStyleColor();
+        MassLine(model, body);
         // Under StarCraft II the material's id ships, and the game picks the
         // impact sound by it (§5.7).
         if (wem::IsStarCraft(document.defaultProfile))

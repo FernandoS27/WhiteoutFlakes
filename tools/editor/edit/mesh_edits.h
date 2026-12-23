@@ -15,8 +15,8 @@
 
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/native/mdx_bag.h>
 
 #include <string>
 #include <utility>

@@ -2,6 +2,7 @@
 
 #include "edit/anim_edits.h"
 #include "edit/anim_sample.h"
+#include "edit/node_poser.h"
 #include "io/mdx_eval_math.h"
 
 #include <whiteout/models/wem/anim/key_reduce.h>

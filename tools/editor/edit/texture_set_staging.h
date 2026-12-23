@@ -17,12 +17,15 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/profile.h>
 
 #include <span>
 #include <string>
 #include <vector>
 
 namespace whiteout::flakes::edit {
+
+namespace wem = ::whiteout::models::wem;
 
 class TextureSetStaging {
 public:

@@ -18,11 +18,11 @@
 #include "edit/skin_motion.h"
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/fwd.h>
 #include <whiteout/models/wem/rigging/detect.h>
 
 #include <span>
@@ -150,20 +150,6 @@ bool Constrained(const wem::Document& document, u32 model);
 NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
                    std::span<const NodeDelta> deltas = {}, bool constrain = true);
 
-/// `PoseNodes` for a caller that poses one model at many moments: what a pose
-/// has to look up in the document is looked up once. A cursor like the
-/// `Animator` it holds: an edit of what it reads outdates it.
-class NodePoser {
-public:
-    NodePoser(const wem::Document& document, u32 model);
-    NodePose At(const PoseTime& when) const;
-
-private:
-    const wem::Document& document_;
-    u32 model_;
-    wem::Animator animator_;
-};
-
 /// @p track turned further by @p delta, both about the node's pivot in the
 /// parent's space: how a hand-moved bone is posed (EDIT_MODE_SKIN_DESIGN.md
 /// §11.2). It lives here, with the composition it is part of, because the
@@ -214,9 +200,6 @@ std::vector<Matrix44f> PoseAt(const wem::Document& document, u32 model, const Po
 /// so detection measures the pose the editor draws. It holds @p document by
 /// reference, so it is used while the document stands still.
 wem::RigPoses RigPosesOf(const wem::Document& document, u32 model);
-
-/// @p node's `mdx::Node::NodeFlag` bits, as `toMdx` writes them.
-using wem::MdxNodeFlags;
 
 /// Whether the renderer turns @p node or one of its ancestors toward the camera,
 /// which a pose that leaves billboarding out cannot follow.

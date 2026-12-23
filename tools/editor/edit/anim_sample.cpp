@@ -1,6 +1,7 @@
 #include "edit/anim_sample.h"
 
 #include "edit/anim_edits.h"
+#include "edit/node_poser.h"
 #include "io/mdx_eval_math.h"
 
 #include <whiteout/models/mdx/structures.h>
@@ -22,6 +23,7 @@ namespace whiteout::flakes::edit {
 namespace {
 
 using NF = ::whiteout::mdx::Node::NodeFlag;
+using wem::MdxNodeFlags;
 
 template <class T>
 T Load(const u8* at) {

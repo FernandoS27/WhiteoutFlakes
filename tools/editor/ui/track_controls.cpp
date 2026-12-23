@@ -1,3 +1,4 @@
+#include "edit/texture_set_view.h"
 #include "ui/hotkeys.h"
 #include "ui/pick_lists.h"
 #include "ui/text_layout.h"
@@ -7,7 +8,6 @@
 #include "edit/edit_session.h"
 #include "edit/edit_scope.h"
 #include "edit/material_edits.h"
-#include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
 #include "ui/form_kit.h"

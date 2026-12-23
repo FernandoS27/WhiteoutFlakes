@@ -3,7 +3,7 @@
 // What the Warcraft III material forms' files share: material_forms.cpp and its
 // parts (material_panel.h).
 
-#include "edit/texture_sets.h"
+#include "edit/texture_set_view.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/materials/native.h>

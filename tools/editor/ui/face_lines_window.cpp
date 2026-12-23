@@ -1,7 +1,6 @@
 #include "ui/face_lines_window.h"
 
 #include "app/viewer_app.h"
-#include "documents/document.h"
 #include "documents/document_manager.h"
 #include "face/face_library.h"
 #include "features/face_preview.h"

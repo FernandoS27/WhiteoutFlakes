@@ -4,7 +4,6 @@
 
 #include "edit/anim_clip_read.h"
 #include "edit/corn_guide.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/facefx_edit.h"
 #include "edit/sc2_effect_fields.h"

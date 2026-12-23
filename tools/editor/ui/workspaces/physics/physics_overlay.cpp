@@ -34,8 +34,8 @@
 #include "ui/ui_metrics.h"
 #include "ui/wheel_popup.h"
 #include "ui/widgets.h"
+#include "ui/workspaces/physics/physics_overlay_shared.h"
 
-#include <whiteout/models/m3/physics_cook.h>
 #include <whiteout/models/wem/physics/cloth_bake.h>
 #include <whiteout/models/wem/physics/physics.h>
 
@@ -50,6 +50,9 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 namespace geom = wem::geom;
+
+using physics_view::kDotPick;
+using physics_view::Hidden;
 
 /// The handles and the gizmo are Rig's and Cloth's
 /// (EDIT_MODE_PHYSICS_MODES_REDESIGN.md §4).
@@ -92,8 +95,6 @@ constexpr u32 kCircleSteps = 20;
 /// A joint's diamond, corner to corner (R§12.2), and how near it a pick lands.
 constexpr f32 kDiamondPixels = 9.0f;
 constexpr f32 kDiamondPick = 6.0f;
-/// How near a bone's dot, and a limit handle, a pick lands.
-constexpr f32 kDotPick = 7.0f;
 /// Dots this near each other under the pointer stand on one spot.
 constexpr f32 kSameSpot = 2.0f;
 /// A second click this near the first cycles (R§5.2).
@@ -163,10 +164,6 @@ Vector3f MiddleOf(const wem::PhysicsShape& shape, const Matrix44f& node) {
         return (a + b) * 0.5f;
     }
     return Origin(shape.transform * node);
-}
-
-bool Hidden(const edit::PhysicsViewOptions& view, u32 id) {
-    return std::find(view.hidden.begin(), view.hidden.end(), id) != view.hidden.end();
 }
 
 /// The cage of @p cloth where the Test has it, by vertex of @p mesh, or empty
@@ -1558,161 +1555,6 @@ void PhysicsOverlay::RunChooseFaces(edit::EditSession& session, bool blocked) {
         else
             dl->AddCircleFilled(at, dot * 1.3f, kPinned, 8);
     }
-}
-
-void PhysicsOverlay::RefreshSkin(const edit::EditSession& session) {
-    if (skinGeneration_ == session.Generation() && skinSession_ == session.Serial())
-        return;
-    skin_.Build(session.Document().models[session.ModelIndex()]);
-    skinGeneration_ = session.Generation();
-    skinSession_ = session.Serial();
-}
-
-void PhysicsOverlay::RefreshClouds(const edit::EditSession& session) {
-    const f32 influence = session.PhysicsView().influence;
-    if (cloudGeneration_ == session.Generation() && cloudSession_ == session.Serial() && cloudInfluence_ == influence)
-        return;
-    clouds_ = edit::fit::CloudSizes(session.Document().models[session.ModelIndex()], influence);
-    cloudGeneration_ = session.Generation();
-    cloudSession_ = session.Serial();
-    cloudInfluence_ = influence;
-}
-
-bool PhysicsOverlay::FitsBoneVertices(const edit::EditSession& session) const {
-    const edit::PhysicsViewOptions& view = session.PhysicsView();
-    return view.mode == edit::PhysicsMode::Rig && create_.ArmedMode() == PhysicsCreateTool::Mode::Body &&
-           view.placing == edit::PhysicsPlacing::BoneVertices && !points_;
-}
-
-bool PhysicsOverlay::DotTakes(const edit::EditSession& session) const {
-    const edit::PhysicsViewOptions& view = session.PhysicsView();
-    const ImGuiIO& io = ImGui::GetIO();
-    // A drag in flight keeps the button; Shift and Ctrl pick, and never make.
-    if (moving_ || limiting_ || shaping_ || io.KeyShift || io.KeyCtrl || !ImGui::IsMousePosValid())
-        return false;
-    const bool rig = view.mode == edit::PhysicsMode::Rig && create_.Armed();
-    const bool fit = view.mode == edit::PhysicsMode::Cloth && view.clothStep == edit::ClothStep::Collide &&
-                     view.fitOnClick && !create_.Armed();
-    if (!rig && !fit)
-        return false;
-    const wem::PhysicsSet& physics = session.Document().models[session.ModelIndex()].physics;
-    for (const NodeDot& dot : nodeDots_)
-        if (std::hypot(dot.at.x - io.MousePos.x, dot.at.y - io.MousePos.y) <= kDotPick * ImGuiDpiScale() &&
-            (fit || physics.firstBodyOn(dot.node) == nullptr))
-            return true;
-    return false;
-}
-
-u32 PhysicsOverlay::BoneAt(edit::EditSession& session, ImVec2 mouse) {
-    f32 best = kDotPick * ImGuiDpiScale();
-    u32 bone = wem::kInvalidNode;
-    for (const NodeDot& dot : nodeDots_)
-        if (const f32 d = std::hypot(dot.at.x - mouse.x, dot.at.y - mouse.y); d <= best) {
-            best = d;
-            bone = dot.node;
-        }
-    if (bone != wem::kInvalidNode)
-        return bone;
-    RefreshSkin(session);
-    return skin_.BoneAt(RayAt(mouse));
-}
-
-bool PhysicsOverlay::RunFacesByBone(edit::EditSession& session, bool blocked) {
-    const edit::PhysicsViewOptions& view = session.PhysicsView();
-    const ImGuiIO& io = ImGui::GetIO();
-    if (!(io.KeyAlt || view.byBone) || blocked || !ImGui::IsMousePosValid()) {
-        bonePress_ = false;
-        return false;
-    }
-    const wem::Model& model = session.Document().models[session.ModelIndex()];
-    const u32 bone = BoneAt(session, io.MousePos);
-    if (bone < model.nodes.size()) {
-        hovered_ = edit::PhysicsPick{Kind::Bone, bone};
-        const wem::Node& node = model.nodes.nodes[bone];
-        ui::DrawPointerHint(ImGui::GetBackgroundDrawList(),
-                            node.name.empty() ? wem::ToString(node.kind) : node.name.c_str(), ui::PointerWaiting(),
-                            i18n::tr("physics.cloth.hint.by_bone"));
-    }
-    if (!bonePress_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && bone < model.nodes.size()) {
-        bonePress_ = true;
-        bonePressAt_ = io.MousePos;
-        bonePressed_ = bone;
-        boneTwice_ = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-    }
-    if (!bonePress_)
-        return false;
-    if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
-        return true;
-    bonePress_ = false;
-    // A press that travelled was the camera's, which Alt still is.
-    if (std::hypot(io.MousePos.x - bonePressAt_.x, io.MousePos.y - bonePressAt_.y) <= ui::kMarqueeThreshold)
-        faces_.ByBone(session, edit::BonesOfClick(model, bonePressed_, boneTwice_), io.KeyShift);
-    return true;
-}
-
-bool PhysicsOverlay::RunClothCollide(edit::EditSession& session, bool blocked) {
-    const edit::PhysicsViewOptions& view = session.PhysicsView();
-    if (view.mode != edit::PhysicsMode::Cloth || view.clothStep != edit::ClothStep::Collide ||
-        !(view.fitOnClick || view.fromBodies) || create_.Armed() || blocked || !ImGui::IsMousePosValid())
-        return false;
-    wem::Document& document = session.Document();
-    const u32 m = session.ModelIndex();
-    const wem::Model& model = document.models[m];
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const std::vector<edit::PhysicsHit> hits =
-        edit::HitsAlong(model, frames_, RayAt(mouse), edit::kPickEverything, view.hidden);
-    const auto nearest = [&](Kind kind) -> const edit::PhysicsHit* {
-        for (const edit::PhysicsHit& hit : hits)
-            if (hit.pick.kind == kind)
-                return &hit;
-        return nullptr;
-    };
-    const edit::PhysicsHit* collider = nearest(Kind::Collider);
-    const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-    if (view.fromBodies) {
-        // The body's shape under the pointer, when it is a capsule or a sphere
-        // and no collider stands in front of it.
-        const edit::PhysicsHit* hit = nearest(Kind::Body);
-        const wem::PhysicsBody* body = hit ? model.physics.body(hit->pick.id) : nullptr;
-        if (body == nullptr || hit->shape >= body->shapes.size() || !wem::CollidesCloth(body->shapes[hit->shape]) ||
-            (collider != nullptr && collider->t <= hit->t))
-            return false;
-        hovered_ = hit->pick;
-        if (clicked) {
-            const u32 id = body->id, shape = hit->shape;
-            if (session.Commit(edit::SetShapeCollider(document, m, id, shape, true)))
-                if (const wem::ClothCollider* made = wem::ShapeCollider(document.models[m].physics, id, shape))
-                    session.PhysicsPicks().Set({Kind::Collider, made->id});
-        }
-        return true;
-    }
-    // *Fit on click*: the bone under the pointer gets a capsule fitted to the
-    // vertices it moves (`AddColliders`), offered to every cloth.
-    if (collider != nullptr)
-        return false;
-    const u32 bone = BoneAt(session, mouse);
-    if (bone >= model.nodes.size())
-        return false;
-    // A bone with its fitted collider already: the click picks that one, as a
-    // second fitted to the same vertices would only lie on it.
-    for (const wem::ClothCollider& own : model.physics.colliders)
-        if (own.node == bone && own.body == 0 && !Hidden(view, own.id)) {
-            hovered_ = edit::PhysicsPick{Kind::Collider, own.id};
-            if (clicked)
-                session.PhysicsPicks().Set(*hovered_);
-            return true;
-        }
-    hovered_ = edit::PhysicsPick{Kind::Bone, bone};
-    const wem::Node& node = model.nodes.nodes[bone];
-    ui::DrawPointerHint(ImGui::GetBackgroundDrawList(), node.name.empty() ? wem::ToString(node.kind) : node.name.c_str(),
-                        ui::PointerWaiting(), i18n::tr("physics.cloth.hint.fit_on_click"));
-    if (clicked) {
-        std::vector<u32> made;
-        const u32 nodes[1] = {bone};
-        if (session.Commit(edit::AddColliders(document, m, nodes, &made)) && !made.empty())
-            session.PhysicsPicks().Set({Kind::Collider, made.front()});
-    }
-    return true;
 }
 
 void PhysicsOverlay::DeletePicked() {

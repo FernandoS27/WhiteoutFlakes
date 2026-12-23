@@ -10,6 +10,7 @@
 // lets go (§6.2).
 
 #include "edit/layer_clipboard.h"
+#include "edit/texture_set_view.h"
 #include "ui/button_grid.h"
 #include "ui/hotkeys.h"
 #include "ui/mixed_fields.h"
@@ -23,10 +24,8 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
-#include "edit/texture_sets.h"
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"

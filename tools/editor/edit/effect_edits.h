@@ -11,7 +11,6 @@
 #include "edit/effect_value_edit.h"
 #include "edit/node_create.h"
 #include "edit/node_edits.h"
-#include "edit/scene_edits.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -25,6 +24,8 @@
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
+
+struct ScenePlaceEdit; // scene_edits.h
 
 /// The Create tool that makes effects of @p kind; `CreateTool::Count` for a
 /// kind that is not one of the four.

@@ -16,7 +16,8 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
-#include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/geometry/modelling/plan.h>
+#include <whiteout/models/wem/geometry/symmetry_form.h>
 
 #include <memory>
 #include <utility>

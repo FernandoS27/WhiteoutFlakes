@@ -85,6 +85,16 @@ private:
                       const char* none);
     // merge_animations_tab.cpp
     void BuildAnimations(edit::EditSession& session, WorkshopState& ws);
+    /// The presets over the rows, *All new* and *Clear*.
+    void BuildClipPresets(const ::whiteout::models::wem::Document& ours, u32 model, WorkshopState& ws);
+    /// The donor's global loops under the rows: brought as loops of ours, or left.
+    void BuildLoopRows(WorkshopState& ws);
+    /// The rows picked, each again beside itself; and each away, but a donor
+    /// animation's last.
+    void DuplicateUses(const ::whiteout::models::wem::Document& ours, u32 model, WorkshopState& ws);
+    void RemoveUses(WorkshopState& ws);
+    /// Whether the filter over the rows lets @p name through.
+    bool Listed(std::string_view name) const;
     void BuildClipStrip(edit::EditSession& session, WorkshopState& ws);
     // merge_visibility_tab.cpp
     void BuildVisibility(edit::EditSession& session, WorkshopState& ws);

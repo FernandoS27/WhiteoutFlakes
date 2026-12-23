@@ -8,6 +8,7 @@
 #include "imgui_ribbon.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_aids.h"
+#include "ui/workspaces/effects/effect_aids_shared.h"
 
 #include "edit/edit_session.h"
 #include "edit/effect_edits.h"
@@ -27,7 +28,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -40,17 +40,14 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace native = ::whiteout::models::wem::native;
 
+using effect_ui::Id;
+using effect_ui::kWarn;
 using form_kit::T;
 
 ImU32 Hot() {
     return ui::Ink(ui::Colors().active);
 }
 
-ImTextureID Id(gfx::TextureHandle texture) {
-    return static_cast<ImTextureID>(static_cast<std::uint64_t>(texture));
-}
-
-const ImVec4 kWarn(0.95f, 0.65f, 0.35f, 1.0f);
 constexpr f32 kStopPixels = 6.0f;
 constexpr u32 kRandomFlipbookStart = 0x10000u; // m3::ParticleFlag::RandomFlipbookStart
 
@@ -74,6 +71,34 @@ std::pair<f32, f32> RangeOf(const std::vector<edit::Sc2LifePoint>& life, const s
             hi = std::max(hi, value(q));
         }
     return {lo * 1.15f, hi * 1.15f};
+}
+
+/// The cells one particle walks through, each over the part of its life it shows.
+void CellStrip(const std::vector<edit::Sc2LifePoint>& life, f32 width) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 ink = ui::WellInk();
+    const ImU32 quiet = ui::WellInkQuiet();
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const ImVec2 b(a.x + width, a.y + ImGui::GetFrameHeight());
+    ImGui::Dummy(ImVec2(width, b.y - a.y));
+    dl->AddRectFilled(a, b, ui::WellColor());
+    i32 last = life.empty() ? -1 : life[0].cell;
+    f32 from = a.x;
+    for (usize i = 1; i <= life.size(); ++i) {
+        if (i < life.size() && life[i].cell == last)
+            continue;
+        const f32 x = i == life.size() ? b.x : a.x + life[i].age * width;
+        if (x - from > 16.0f) {
+            char cell[16];
+            std::snprintf(cell, sizeof(cell), "%d", last + 1);
+            dl->AddText(ImVec2(from + 3.0f, a.y + 2.0f), ink, cell);
+        }
+        if (i < life.size()) {
+            dl->AddLine(ImVec2(x, a.y), ImVec2(x, b.y), quiet);
+            last = life[i].cell;
+        }
+        from = x;
+    }
 }
 
 } // namespace
@@ -378,27 +403,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
     ImGui::TextUnformatted(T("effects.life.cells"));
     ImGui::SameLine(kLabel);
     if (flipbook.Plays()) {
-        const ImVec2 a = ImGui::GetCursorScreenPos();
-        const ImVec2 b(a.x + width, a.y + ImGui::GetFrameHeight());
-        ImGui::Dummy(ImVec2(width, b.y - a.y));
-        dl->AddRectFilled(a, b, ui::WellColor());
-        i32 last = life.empty() ? -1 : life[0].cell;
-        f32 from = a.x;
-        for (usize i = 1; i <= life.size(); ++i) {
-            if (i < life.size() && life[i].cell == last)
-                continue;
-            const f32 x = i == life.size() ? b.x : a.x + life[i].age * width;
-            if (x - from > 16.0f) {
-                char cell[16];
-                std::snprintf(cell, sizeof(cell), "%d", last + 1);
-                dl->AddText(ImVec2(from + 3.0f, a.y + 2.0f), ink, cell);
-            }
-            if (i < life.size()) {
-                dl->AddLine(ImVec2(x, a.y), ImVec2(x, b.y), quiet);
-                last = life[i].cell;
-            }
-            from = x;
-        }
+        CellStrip(life, width);
     } else {
         ImGui::TextDisabled("%s", T(flipbook.grid ? "effects.life.cells.unmapped" : "effects.life.cells.none"));
     }

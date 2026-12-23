@@ -1,7 +1,8 @@
 #include "edit/mesh_edits.h"
 
-#include "edit/edit_session.h"
+#include "edit/index_selection.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/meshes/remove.h>
 #include <whiteout/models/wem/nodes/emitters.h>
 #include <whiteout/models/wem/reflect_bytes.h>

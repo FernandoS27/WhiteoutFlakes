@@ -5,7 +5,6 @@
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
-#include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/physics_death.h"
 #include "edit/physics_edits.h"
@@ -70,6 +69,65 @@ const char* MotorKey(wem::JointMotorMode mode) {
 }
 
 } // namespace
+
+void PhysicsInspector::BuildJointFrame(edit::EditSession& session, bool& editing) {
+    wem::Document& document = session.Document();
+    const u32 m = session.ModelIndex();
+    const wem::Model& model = document.models[m];
+    const wem::PhysicsSet& physics = model.physics;
+    wem::PhysicsJoint& joint = joint_;
+    const auto settled = [&] {
+        editing |= ImGui::IsItemActive();
+        return ImGui::IsItemDeactivatedAfterEdit();
+    };
+    // Numbers: the pivot and its axes in the holding bone's frame, the
+    // held frame restated to meet it (§11.3).
+    if (const wem::PhysicsBody* holder = physics.body(joint.bodyA)) {
+        char title[160];
+        std::snprintf(title, sizeof title, T("physics.inspector.numbers"), NodeName(model.nodes, holder->node).c_str());
+        ImGui::TextDisabled("%s", title);
+        const wem::Transform place = wem::FromMatrix(joint.frameA);
+        Vector3f at = place.translation;
+        if (ImGui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, 0.05f, 0.0f, 0.0f, "%.3f")) {
+            joint.frameA.data[3][0] = at.x;
+            joint.frameA.data[3][1] = at.y;
+            joint.frameA.data[3][2] = at.z;
+        }
+        if (settled())
+            session.Commit(edit::SetJointFrame(document, m, joint.id, joint.frameA));
+        if (!draftEditing_)
+            jointRotation_ = edit::EulerOf(place.rotation) * kDegrees;
+        if (ImGui::DragFloat3(Id("physics.shape.rotation").c_str(), &jointRotation_.x, 0.5f, -360.0f, 360.0f,
+                              "%.1f\xC2\xB0")) {
+            wem::Transform turned = place;
+            turned.rotation = edit::QuatOfEuler(jointRotation_ * (1.0f / kDegrees));
+            joint.frameA = wem::ToMatrix(turned);
+        }
+        if (settled())
+            session.Commit(edit::SetJointFrame(document, m, joint.id, joint.frameA));
+    }
+    // When an imported joint's two frames disagree at rest (§11.3).
+    const auto [angle, gap] = edit::FramesDisagree(model, joint);
+    if (angle > 0.1f || gap > 1e-3f) {
+        char text[160];
+        i18n::Format(text, sizeof text, "physics.inspector.frames_disagree",
+                     static_cast<double>(angle), static_cast<double>(gap));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
+        ui::WrappedText(text);
+        ImGui::PopStyleColor();
+        for (const bool holder : {true, false}) {
+            if (!holder)
+                ImGui::SameLine();
+            const char* snap = holder ? "physics.inspector.snap_holder" : "physics.inspector.snap_held";
+            if (ImGui::SmallButton(Id(snap).c_str())) {
+                wem::PhysicsJoint snapped = *physics.joint(joint.id);
+                edit::SnapFrames(model, snapped, holder);
+                snapped.locked = true;
+                session.Commit(edit::SetJoint(document, m, snapped));
+            }
+        }
+    }
+}
 
 void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
     wem::Document& document = session.Document();
@@ -327,53 +385,7 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
             session.Commit(edit::ReframeJoints(document, m, ids, Op::ResetToRig));
         if (ImGui::IsItemHovered())
             ui::Tooltip(T(ReframeTip(Op::ResetToRig)));
-        // Numbers: the pivot and its axes in the holding bone's frame, the
-        // held frame restated to meet it (§11.3).
-        if (const wem::PhysicsBody* holder = physics.body(joint.bodyA)) {
-            char title[160];
-            std::snprintf(title, sizeof title, T("physics.inspector.numbers"), NodeName(model.nodes, holder->node).c_str());
-            ImGui::TextDisabled("%s", title);
-            const wem::Transform place = wem::FromMatrix(joint.frameA);
-            Vector3f at = place.translation;
-            if (ImGui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, 0.05f, 0.0f, 0.0f, "%.3f")) {
-                joint.frameA.data[3][0] = at.x;
-                joint.frameA.data[3][1] = at.y;
-                joint.frameA.data[3][2] = at.z;
-            }
-            if (settled())
-                session.Commit(edit::SetJointFrame(document, m, joint.id, joint.frameA));
-            if (!draftEditing_)
-                jointRotation_ = edit::EulerOf(place.rotation) * kDegrees;
-            if (ImGui::DragFloat3(Id("physics.shape.rotation").c_str(), &jointRotation_.x, 0.5f, -360.0f, 360.0f,
-                                  "%.1f\xC2\xB0")) {
-                wem::Transform turned = place;
-                turned.rotation = edit::QuatOfEuler(jointRotation_ * (1.0f / kDegrees));
-                joint.frameA = wem::ToMatrix(turned);
-            }
-            if (settled())
-                session.Commit(edit::SetJointFrame(document, m, joint.id, joint.frameA));
-        }
-        // When an imported joint's two frames disagree at rest (§11.3).
-        const auto [angle, gap] = edit::FramesDisagree(model, joint);
-        if (angle > 0.1f || gap > 1e-3f) {
-            char text[160];
-            i18n::Format(text, sizeof text, "physics.inspector.frames_disagree",
-                         static_cast<double>(angle), static_cast<double>(gap));
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(IM_COL32(235, 90, 80, 255)));
-            ui::WrappedText(text);
-            ImGui::PopStyleColor();
-            for (const bool holder : {true, false}) {
-                if (!holder)
-                    ImGui::SameLine();
-                const char* snap = holder ? "physics.inspector.snap_holder" : "physics.inspector.snap_held";
-                if (ImGui::SmallButton(Id(snap).c_str())) {
-                    wem::PhysicsJoint snapped = *physics.joint(joint.id);
-                    edit::SnapFrames(model, snapped, holder);
-                    snapped.locked = true;
-                    session.Commit(edit::SetJoint(document, m, snapped));
-                }
-            }
-        }
+        BuildJointFrame(session, editing);
     }
 
     // How it holds: collision, friction, and for a joint that moves one way,

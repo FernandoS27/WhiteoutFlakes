@@ -2992,6 +2992,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/event_objects.cpp
     tools/editor/edit/sc2_events.cpp
     tools/editor/edit/edit_session.cpp
+    tools/editor/edit/edit_session_state.cpp
     tools/editor/edit/edit_journal.cpp
     tools/editor/edit/skin_state.cpp
     tools/editor/edit/edit_step.cpp
@@ -3051,6 +3052,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
+    tools/editor/edit/element_extrude.cpp
+    tools/editor/edit/element_topology.cpp
     tools/editor/edit/soft_selection.cpp
     tools/editor/edit/element_parts.cpp
     tools/editor/edit/element_construction.cpp
@@ -3092,6 +3095,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
     tools/editor/edit/skin_edits.cpp
+    tools/editor/edit/skin_test_poses.cpp
     tools/editor/edit/skin_setup_edit.cpp
     tools/editor/edit/uv_edit.cpp
     tools/editor/edit/uv_sets.cpp
@@ -3204,6 +3208,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/profile_edits.cpp
     tools/editor/edit/profile_mask.cpp
     tools/editor/edit/host/edit_document.cpp
+    tools/editor/edit/host/choices_host.cpp
     tools/editor/edit/host/feed_host.cpp
     tools/editor/edit/host/physics_host.cpp
     tools/editor/edit/host/timeline_host.cpp
@@ -3304,6 +3309,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/node_create_tool.cpp
     tools/editor/ui/services/node_panel.cpp
     tools/editor/ui/services/node_payload_forms.cpp
+    tools/editor/ui/services/node_fields.cpp
     tools/editor/ui/services/node_facefx_form.cpp
     tools/editor/ui/services/node_event_form.cpp
     tools/editor/ui/services/node_visibility_guide.cpp
@@ -3316,11 +3322,13 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Nodes view's size handles, beside the transform gizmo.
     tools/editor/ui/services/shape_handles_tool.cpp
     tools/editor/ui/workspaces/materials/material_panel.cpp
+    tools/editor/ui/workspaces/materials/material_panel_rebake.cpp
     tools/editor/ui/workspaces/materials/material_forms.cpp
     tools/editor/ui/workspaces/materials/material_forms_layer.cpp
     tools/editor/ui/workspaces/materials/material_forms_sets.cpp
     tools/editor/ui/workspaces/materials/material_forms_texture.cpp
     tools/editor/ui/workspaces/materials/material_forms_sc2.cpp
+    tools/editor/ui/workspaces/materials/material_forms_sc2_kinds.cpp
     tools/editor/ui/workspaces/materials/material_forms_sc2_layer.cpp
     tools/editor/ui/workspaces/materials/materials_workspace.cpp
     tools/editor/ui/workspaces/materials/material_ribbon.cpp
@@ -3328,7 +3336,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Effects workspace (EDIT_MODE_EFFECTS_DESIGN.md): the stage, its panel,
     # its ribbon groups and its playback strip.
     tools/editor/ui/workspaces/effects/effect_stage.cpp
+    tools/editor/ui/workspaces/effects/effect_backdrop.cpp
     tools/editor/ui/workspaces/effects/effect_overlay.cpp
+    tools/editor/ui/workspaces/effects/effect_overlay_corn.cpp
     tools/editor/ui/workspaces/effects/effect_overlay_sc2.cpp
     tools/editor/ui/workspaces/effects/effect_overlay_ribbon_sc2.cpp
     tools/editor/ui/workspaces/effects/effect_overlay_spline_sc2.cpp
@@ -3337,6 +3347,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/effect_wave_popover.cpp
     tools/editor/ui/game_names_ui.cpp
     tools/editor/ui/workspaces/effects/effect_aids.cpp
+    tools/editor/ui/workspaces/effects/effect_aids_sc2.cpp
     tools/editor/ui/workspaces/effects/effect_life_panel.cpp
     tools/editor/ui/sc2_forces_form.cpp
     tools/editor/ui/force_channels.cpp
@@ -3370,6 +3381,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Animations workspace: the timeline under the view, its (empty)
     # right-edge panel, and Sequences.
     tools/editor/ui/workspaces/animations/animation_timeline.cpp
+    tools/editor/ui/workspaces/animations/animation_dope_sheet.cpp
     tools/editor/ui/workspaces/animations/animation_dope_names.cpp
     tools/editor/ui/services/key_properties.cpp
     tools/editor/ui/track_controls.cpp
@@ -3393,6 +3405,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/services/mesh_wire.cpp
     tools/editor/ui/services/soft_selection_preview.cpp
     tools/editor/ui/workspaces/mesh/mesh_panel.cpp
+    tools/editor/ui/workspaces/mesh/mesh_level_sections.cpp
     tools/editor/ui/workspaces/mesh/mesh_tools.cpp
     tools/editor/ui/workspaces/mesh/mesh_soft_section.cpp
     tools/editor/ui/workspaces/mesh/mesh_transform_section.cpp
@@ -3400,7 +3413,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/mesh/mesh_ribbon.cpp
     tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp
     tools/editor/ui/workspaces/skin/skin_panel.cpp
+    tools/editor/ui/workspaces/skin/skin_panel_checks.cpp
     tools/editor/ui/workspaces/skin/skin_overlay.cpp
+    tools/editor/ui/workspaces/skin/skin_overlay_envelopes.cpp
     tools/editor/ui/workspaces/skin/bone_picker.cpp
     tools/editor/ui/workspaces/skin/skin_wheel.cpp
     tools/editor/ui/workspaces/skin/pose_strip.cpp
@@ -3431,10 +3446,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/workshop/portrait/portrait_editor.cpp
     tools/editor/ui/workspaces/workshop/portrait/portrait_overlay.cpp
     tools/editor/ui/workspaces/workshop/fracture/fracture_editor.cpp
+    tools/editor/ui/workspaces/workshop/fracture/fracture_editor_filling.cpp
     tools/editor/ui/workspaces/workshop/fracture/fracture_overlay.cpp
+    tools/editor/ui/workspaces/workshop/fracture/fracture_overlay_blast.cpp
     tools/editor/ui/workspaces/workshop/soft_body/soft_editor.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_editor_effects.cpp
     tools/editor/ui/workspaces/workshop/soft_body/soft_effect_forms.cpp
     tools/editor/ui/workspaces/workshop/soft_body/soft_overlay.cpp
+    tools/editor/ui/workspaces/workshop/soft_body/soft_overlay_choose.cpp
     tools/editor/ui/workspaces/workshop/soft_body/soft_strip.cpp
     tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_editor.cpp
     tools/editor/ui/workspaces/workshop/scene_merge/scene_merge_overlay.cpp
@@ -3454,8 +3473,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/normals/normals_wheel.cpp
     tools/editor/ui/workspaces/normals/normals_workspace.cpp
     tools/editor/ui/workspaces/uv/uv_overlay.cpp
+    tools/editor/ui/workspaces/uv/uv_overlay_adjust.cpp
     tools/editor/ui/workspaces/uv/uv_projector_tool.cpp
     tools/editor/ui/workspaces/uv/uv_window.cpp
+    tools/editor/ui/workspaces/uv/uv_window_gizmo.cpp
     tools/editor/ui/uv_canvas.cpp
     # The Animations workspace's TVAnim Editor, and the view following its drags.
     tools/editor/ui/workspaces/animations/tvanim_window.cpp
@@ -3479,6 +3500,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/physics/physics_inspector_cloth.cpp
     tools/editor/ui/workspaces/physics/physics_inspector_game.cpp
     tools/editor/ui/workspaces/physics/physics_overlay.cpp
+    tools/editor/ui/workspaces/physics/physics_overlay_cloth.cpp
     tools/editor/ui/workspaces/physics/physics_panel.cpp
     tools/editor/ui/workspaces/physics/physics_ribbon.cpp
     tools/editor/ui/workspaces/physics/physics_rig_panel.cpp
@@ -3511,9 +3533,11 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/harness/shots/shots_common.cpp
     tools/editor/harness/shots/shots_shell.cpp
     tools/editor/harness/shots/shots_animations.cpp
+    tools/editor/harness/shots/shots_animations_ik.cpp
     tools/editor/harness/shots/shots_effects.cpp
     tools/editor/harness/shots/shots_materials.cpp
     tools/editor/harness/shots/shots_mesh.cpp
+    tools/editor/harness/shots/shots_mesh_tools.cpp
     tools/editor/harness/shots/shots_nodes.cpp
     tools/editor/harness/shots/shots_normals.cpp
     tools/editor/harness/shots/shots_physics.cpp
@@ -3522,6 +3546,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/harness/shots/shots_skin.cpp
     tools/editor/harness/shots/shots_uv.cpp
     tools/editor/harness/shots/shots_workshop.cpp
+    tools/editor/harness/shots/shots_workshop_soft.cpp
     tools/editor/harness/shots/shots_fit_curves.cpp
     # `--key-map`, `--workspace-tour`, `--settings-round-trip`: the refactor's
     # gates (MAINTAINABILITY_REDESIGN_PLAN.md §3.3).
@@ -3545,6 +3570,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The ribbon widget: generic ImGui, no viewer types, so a second host can
     # take it without taking the viewer with it.
     tools/common/imgui_ribbon.cpp
+    tools/common/ribbon_tile_art.cpp
     # Its icons: what they are drawn in, the pen, and a file a family
     # (icons/drawings.h).
     tools/common/icon_paint.cpp

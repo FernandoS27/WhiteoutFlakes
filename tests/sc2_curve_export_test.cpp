@@ -21,6 +21,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -206,11 +207,54 @@ TEST_CASE("A lifted StarCraft II model is staged for Warcraft III within the tol
     CHECK(measured.maxError <= bound);
 }
 
+// @p document with the turn between two keys far apart keyed every 5 degrees, each
+// key of unit length: the motion the lift is fitted to (§4.1), without the raw
+// lerp's shrink between them.
+Document WithoutShrink(Document document) {
+    for (Clip& clip : document.clips)
+        for (SubTrackContainer& container : clip.containers)
+            for (SubTrack& track : container.subTracks) {
+                const AnimChannel* channel = document.models[0].animChannels.find(track.channel);
+                if (!channel || channel->valueType != geom::AttrType::Quat ||
+                    (track.interp != Interpolation::Linear && track.interp != Interpolation::Slerp))
+                    continue;
+                std::vector<Quaternion> keys(track.times.size());
+                std::memcpy(keys.data(), track.values.data(), keys.size() * sizeof(Quaternion));
+                SubTrack out = track;
+                out.times.clear();
+                out.values.clear();
+                const auto push = [&](f32 time, const Quaternion& turn) {
+                    out.times.push_back(time);
+                    const auto* bytes = reinterpret_cast<const u8*>(&turn);
+                    out.values.insert(out.values.end(), bytes, bytes + sizeof(turn));
+                };
+                for (std::size_t k = 0; k < keys.size(); ++k) {
+                    push(track.times[k], keys[k]);
+                    if (k + 1 == keys.size())
+                        break;
+                    const Quaternion &from = keys[k], &to = keys[k + 1];
+                    const f32 degrees = std::acos(std::clamp(from.dot(to), -1.0f, 1.0f)) * 360.0f / 3.14159265f;
+                    const f32 ms0 = track.times[k] * 1000.0f, span = track.times[k + 1] * 1000.0f - ms0;
+                    const f32 step = std::max(1.0f, span * 5.0f / std::max(degrees, 5.0f));
+                    for (f32 ms = std::round(ms0 + step); ms < ms0 + span - 0.5f; ms = std::round(ms + step)) {
+                        const f32 f = (ms - ms0) / span;
+                        push(ms * 1e-3f, Quaternion{from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f,
+                                                    from.z + (to.z - from.z) * f, from.w + (to.w - from.w) * f}
+                                             .normalized());
+                    }
+                }
+                track = std::move(out);
+            }
+    return document;
+}
+
 // §11, the sample, hidden for the quarter minute its fit takes: the zergling
 // lifted at the default and written back as an .m3, with at most a tenth more
 // keys than it held before the lift, and within the lift's tolerance and the
 // bake's 0.1% of the file. One animation alone can write more (Stand 01, where
 // only position tracks lift, writes 28% more); the model as a whole does not.
+// Both are measured without the raw lerp's shrink between far keys, which the
+// lift sets aside, and an IK stage keeps where it finds it.
 TEST_CASE("The lifted zergling is written with about the keys it had", "[.zergling-export]") {
     std::optional<Document> original = LinearZergling();
     REQUIRE(original);
@@ -237,7 +281,13 @@ TEST_CASE("The lifted zergling is written with about the keys it had", "[.zergli
     const std::size_t before = keys(*was.document);
     const std::size_t after = keys(*now.document);
     const f32 height = ModelHeight(original->models[0]);
-    const KeyReduceReport measured = MeasureKeyError(*was.document, *now.document, 0);
+    const Document wholeOriginal = WithoutShrink(*original), wholeLifted = WithoutShrink(lifted);
+    Document asWhole, asWholeLifted;
+    const flakes::io::WemStagingResult a = flakes::io::PrepareWemExport(wholeOriginal, ProfileId::Sc2, asWhole, staging);
+    const flakes::io::WemStagingResult b = flakes::io::PrepareWemExport(wholeLifted, ProfileId::Sc2, asWholeLifted, staging);
+    REQUIRE(a.ok());
+    REQUIRE(b.ok());
+    const KeyReduceReport measured = MeasureKeyError(*a.document, *b.document, 0, {}, true);
     WARN("zergling written with " << before << " keys before the lift, " << after << " after it; "
                                   << 100.0f * measured.maxError / (height * now.rescaled)
                                   << "% of its height from the file");

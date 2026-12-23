@@ -19,6 +19,7 @@
 #include "edit/effect_inspect.h"
 #include "edit/node_edits.h"
 #include "edit/ribbon_forecast_view.h"
+#include "edit/scene_edits.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>

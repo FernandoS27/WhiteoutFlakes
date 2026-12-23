@@ -2,14 +2,18 @@
 
 // What the Soft Body panel's files share (soft_editor.h).
 
+#include "edit/edit_session.h"
 #include "edit/hotkey.h"
 #include "imgui_ribbon.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "whiteout/flakes/types.h"
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::soft_ui {
 
@@ -40,6 +44,17 @@ inline bool Toggle(const char* key, bool on) {
     if (on)
         ImGui::PopStyleColor();
     return pressed;
+}
+
+/// Whether another of @p all than @p id, bodies or a body's effects, is @p name.
+template <class T_>
+inline bool NameTaken(const std::vector<T_>& all, u32 id, const std::string& name) {
+    return std::any_of(all.begin(), all.end(), [&](const T_& other) { return other.id != id && other.name == name; });
+}
+
+/// What a value read off @p session is kept against, with @p salt.
+inline u64 KeyOf(const edit::EditSession& session, u32 salt) {
+    return (session.Serial() << 40) ^ (static_cast<u64>(session.Generation()) << 12) ^ salt;
 }
 
 } // namespace whiteout::flakes::soft_ui
