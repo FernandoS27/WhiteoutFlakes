@@ -14,6 +14,7 @@
 #include "renderer/model/model_instance.h"
 #include "ui/form_kit.h"
 #include "ui/services/mesh_wire.h"
+#include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/wheel_popup.h"
@@ -226,7 +227,7 @@ bool BooleanTool::Build(edit::EditSession& session, const tools::CameraProjectio
     if (setup_.operands.empty() && !blocked && ImGui::IsMousePosValid()) {
         const ImVec2 at = ImGui::GetIO().MousePos;
         ImGui::GetForegroundDrawList()->AddText(ImVec2(at.x + 18.0f, at.y + 18.0f), IM_COL32(255, 255, 255, 230),
-                                                T("edit.mesh.step.boolean_operands"));
+                                                hotkeys::Expand(T("edit.mesh.step.boolean_operands")).c_str());
     }
     if (open_)
         RunCaddy(session);

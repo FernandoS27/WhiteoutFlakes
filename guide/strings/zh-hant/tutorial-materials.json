@@ -140,7 +140,7 @@
   "normals.1": "在側邊欄上選擇{{UI:ribbon.mode.normals}}。檢視變成{{UI:viewport.shading.clay}}，這個工作區一開啟就是這樣；面板最上面有三行。第一行是計數：「1 個網格，306 個檔案頂點」。第二行是灰色的：「{{UIT:edit.normals.notice.normal_map}}」第三行是橘色的：{{UI:edit.normals.check.tangents_missing}}，計數為 1，旁邊有一顆{{UI:edit.normals.tangents.build}}按鈕。功能區的{{UI:ribbon.group.normals_check}}按鈕上也顯示同樣的 1。",
   "normals.2": "按一下房子。它會染上選取的色調。",
   "normals.3": "把{{UI:edit.normals.auto_smooth}}旁邊的角度從 60° 往下拖到 34°。一放開，{{UI:edit.normals.auto_smooth}}就會執行：「{{UIT:edit.normals.auto_smooth.tip}}」。它會回應什麼，取決於{{UI:edit.normals.card.smooth}}底下的一個勾選項，{{UI:edit.normals.auto_smooth.keep_hard}}：「{{UIT:edit.normals.auto_smooth.keep_hard.tip}}」。它一開始是沒有勾選的，這時會有兩條邊變成軟邊，面板以綠色寫著「已變更 2 條邊：122 條硬邊，角度 34 度」。錄影裡它是勾選的，那是程式從先前某一天記下來的，所以在 34° 時它找不到可以加入的邊，並以橘色回應：「{{UIT:edit.normals.refused.already_smooth}}」",
-  "normals.4": "按{{UI:edit.normals.start_over}}這幾個字旁邊的{{UI:edit.normals.reshade_all}}。「{{UIT:edit.normals.reshade_all.tip}}」。它不看那個勾選項：每一條邊都只由角度決定。面板以綠色回應：「已重新著色 428 條法線：122 條硬邊，角度 34 度」。房子原本有 124 條硬邊。面的夾角小於 34° 的那兩條現在是軟邊了，{{UI:edit.normals.card.smooth}}的計數是 20 個群組和 122 條硬邊。",
+  "normals.4": "按{{UI:edit.normals.reshade_all}}。「{{UIT:edit.normals.reshade_all.tip}}」。它不看那個勾選項：每一條邊都只由角度決定。面板以綠色回應：「已重新著色 428 條法線：122 條硬邊，角度 34 度」。房子原本有 124 條硬邊。面的夾角小於 34° 的那兩條現在是軟邊了，{{UI:edit.normals.card.smooth}}的計數是 20 個群組和 122 條硬邊。",
   "normals.5": "開啟寫著{{UI:edit.normals.tangents.missing}}的{{UI:edit.normals.card.tangents}}卡片，按{{UI:edit.normals.tangents.build}}。又是綠色：「已為 1 個網格產生切線」。橘色那一行換成了{{UI:edit.normals.check.none}}，卡片寫著{{UI:edit.normals.tangents.up_to_date}}，功能區的{{UI:ribbon.group.normals_check}}按鈕上的 1 也不見了。檢視也變了：原本凹凸糊成一團，現在清晰分明。",
   "normals.6": "在檢視的空白處按一下以放開選取。",
   "alt.normals": "「法線」工作區：在選取的色調底下以「素模」繪製的房子，右側的「法線」面板上有一行橘色的「缺少切線 1」。",

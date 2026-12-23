@@ -30,7 +30,7 @@
   "w.2": "Escolha uma animação em que o efeito emite: as marcadas com * na caixa {{UI:effects.animation}}.",
   "w.3": "Dê forma a ele na vista com as ferramentas do gizmo, de {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
   "w.4": "Defina a aparência dele no painel: a textura e quais das células dela são reproduzidas, depois a cor, a opacidade e o tamanho no início, no meio e no fim da vida de uma partícula.",
-  "w.5": "Leia {{UI:effects.numbers}}. Essa seção conta as partículas vivas no palco em comparação com o que o jogo reserva para o emissor, e o formulário mostra um aviso em laranja onde um ajuste tende a dar errado.",
+  "w.5": "Leia {{UI:effects.numbers}}. Essa seção conta as partículas vivas no palco em comparação com o que o jogo reserva para o emissor, e o formulário mostra um aviso em laranja onde um ajuste tende a dar errado. A seta ao lado de um aviso leva ao campo de que ele trata.",
   "note": "<strong>Uma fita precisa se mover.</strong> Uma fita é um rastro, então parada ela não desenha nada. Dê ao palco um {{UI:effects.motion}} que não seja {{UI:effects.motion.still}}.",
 
   "h.sc2": "Os sistemas e as fitas de StarCraft II",

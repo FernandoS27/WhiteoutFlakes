@@ -10,6 +10,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "ui/pick_lists.h"
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -333,23 +334,7 @@ void CreateKeyDialog::Build() {
 
     // ---- Where the pose comes from, and where it goes ----
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    if (ImGui::BeginCombo(i18n::tr("createkey.source"), document.clips[source_].name.c_str())) {
-        const auto item = [&](u32 clip) {
-            ImGui::PushID(static_cast<int>(clip));
-            if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == source_))
-                source_ = clip;
-            ImGui::PopID();
-        };
-        // The timeline's own list: the global loops under their header.
-        for (const u32 clip : clips.animations)
-            item(clip);
-        if (!clips.globalLoops.empty()) {
-            ImGui::SeparatorText(i18n::tr("timeline.global_loops"));
-            for (const u32 clip : clips.globalLoops)
-                item(clip);
-        }
-        ImGui::EndCombo();
-    }
+    ui::AnimationCombo(i18n::tr("createkey.source"), document.clips[source_].name.c_str(), document, clips, source_);
     sourceName_ = document.clips[source_].name;
     // A time in the timeline's scale: milliseconds, or whole frames of it,
     // held as the millisecond each frame lands on.

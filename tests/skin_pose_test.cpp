@@ -627,3 +627,35 @@ TEST_CASE("S6 Soften blends a band from one bone across to the other",
     // per-point strength (§9.4), which `wem_skin_ops_test` gates; what is new
     // here is finding the second bone.
 }
+
+TEST_CASE("Soften's spread is how much of the band blends", "[skin_pose]") {
+    // Corner 0 a quarter of the way from corner 3, on bone 0, to corner 1, on
+    // bone 2, and on neither wholly itself.
+    const auto softened = [](f32 spread) {
+        Fixture f;
+        wem::Mesh& mesh = f.Model().meshes[0];
+        const std::span<Vector3f> positions =
+            mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        positions[1] = {3.0f, 0.0f, 0.0f};
+        const std::vector<wem::geom::Influence> far{{kBone2, 1.0f}};
+        edit::WriteVertexInfluences(mesh, 1, far);
+        const std::vector<wem::geom::Influence> between{{kBone1, 1.0f}};
+        edit::WriteVertexInfluences(mesh, 0, between);
+        f.Rebuild();
+        f.session.SkinPicks().Of(0).SetAll({0u});
+        edit::Soften(f.Model(), f.session.SkinPicks(), f.Points(), kBone0, kBone2, spread);
+        f32 onFar = 0.0f;
+        for (const wem::geom::Influence& influence : f.Model().meshes[0].skin.forVertex(0))
+            if (influence.bone == kBone2)
+                onFar = influence.weight;
+        return onFar;
+    };
+    const f32 whole = softened(1.0f);
+    CHECK(whole > 0.0f);
+    CHECK(whole < 0.5f);
+    // Half the band: less of the far bone this near the near one.
+    const f32 half = softened(0.75f);
+    CHECK(half < whole);
+    // None of it: each side whole up to the middle.
+    CHECK(softened(0.0f) == 0.0f);
+}

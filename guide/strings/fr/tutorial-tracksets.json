@@ -22,7 +22,7 @@
   "th.tool": "Outil",
   "th.where": "Où",
   "th.says": "Ce que le programme en dit",
-  "where.tool": "La liste déroulante {{UI:workshop.tool}} en haut du panneau, dans l'{{UI:ribbon.mode.workshop}}",
+  "where.tool": "Les icônes en haut du panneau, dans l'{{UI:ribbon.mode.workshop}}",
   "where.sets": "Le panneau {{UI:workshop.tool.track_sets}}",
   "where.layer": "Le panneau {{UI:workshop.tool.anim_layers}}, parmi les lignes d'un calque",
   "where.foot": "Le pied du panneau {{UI:workshop.tool.anim_layers}}",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, puis {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. L'outil Jeux de pistes, et un jeu",
-  "set.1": "Sur le rail, choisissez {{UI:ribbon.mode.workshop}}. Son panneau s'ouvre sur le premier outil de sa liste déroulante {{UI:workshop.tool}}, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Ouvrez la liste déroulante {{UI:workshop.tool}} et choisissez {{UI:workshop.tool.track_sets}}. Le panneau montre trois boutons et une note en gris : « {{UIT:trackset.none}} »",
+  "set.1": "Sur le rail, choisissez {{UI:ribbon.mode.workshop}}. Son panneau s'ouvre sur le premier de ses outils, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Cliquez sur l'icône de {{UI:workshop.tool.track_sets}}, en haut du panneau. Le panneau montre trois boutons et une note en gris : « {{UIT:trackset.none}} »",
   "set.3": "Appuyez sur {{UI:trackset.add}} : « {{UIT:trackset.add.tip}} » Un jeu nommé <code>TrackSet</code> est listé, avec « 0 pistes, 0 anims » à côté, et le reste du panneau se remplit. Le nom de l'onglet reçoit un point : un jeu de pistes fait partie du modèle, et le modèle a changé.",
   "alt.tool": "L'Atelier sur Jeux de pistes, avec le marine dans la vue, vu depuis son avant gauche. Le panneau liste un seul jeu, TrackSet, au-dessus d'un tableau d'animations et d'un arbre de nœuds.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. Le clip commence dans {{UI:ribbon.mode.animations}} : l'enregistrement passe par cet espace de travail en chemin et y regarde le squelette. Il n'y change rien.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Calques d'animation, et une animation principale",
   "main.p1": "Le jeu de pistes est fait. {{UI:workshop.tool.anim_layers}} est l'outil qui s'en sert : « {{UIT:layers.intro}} »",
-  "main.1": "Ouvrez la liste déroulante {{UI:workshop.tool}} et choisissez {{UI:workshop.tool.anim_layers}}. Le panneau propose une seule liste déroulante, {{UI:layers.main}}, et une bande avec une règle de temps s'ouvre sous la vue.",
+  "main.1": "Cliquez sur l'icône de {{UI:workshop.tool.anim_layers}}, en haut du panneau. Le panneau propose une seule liste déroulante, {{UI:layers.main}}, et une bande avec une règle de temps s'ouvre sous la vue.",
   "main.2": "Ouvrez cette liste déroulante, qui affiche {{UI:layers.main.none}}, et choisissez <code>Attack</code>. L'infobulle de la liste déroulante : « {{UIT:layers.main.tip}} ».",
   "main.3": "Le panneau se remplit : une {{UI:layers.length}} de 867 ms, une liste de calques sans rien dedans, et au pied, sous {{UI:layers.bake}}, le nom que recevra le résultat, <code>Attack Calques</code>. La bande a deux barres, la nouvelle animation en rouge au-dessus de la principale en violet. Le marine tire sans bouger de place, encore et encore.",
   "alt.main": "Calques d'animation avec une animation principale : le marine vu de face, qui tire, les deux pieds posés au sol, le panneau qui indique Attack, une durée de 867 ms et Pas encore de calque, et sous la vue une bande avec une barre rouge nommée Attack Calques au-dessus d'une violette nommée Attack.",

@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>法線の 1 つ 1 つに対して行う操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、コピーと貼り付け、{{UI:edit.mesh.tool.flip}}。",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}。法線と UV から、タンジェントを作り直します。",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}。</strong>問題の数。パネルに、その一覧があります。",
-  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}パネル。</strong>種類別の問題、スムージングのコマンドとその角度、そしてリボンのグループごとのカード。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}パネル。</strong>種類別の問題、スムージングのコマンドとその角度、そしてリボンのグループごとのセクション。",
   "leg.hint": "<strong>ヒント。</strong>オンになっているレベルで、クリックが何をするか。",
   "leg.bar": "<strong>ビューバー。</strong>法線の作業中にモデルをどう描くかは、リボンではなく、ここで選びます。2 つ目のプレートに{{UI:viewport.shading.clay}}があり、3 つ目のプレートにスムージンググループ、ハードエッジ、法線のラインがあります。",
 

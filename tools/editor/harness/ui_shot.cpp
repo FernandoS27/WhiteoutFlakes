@@ -102,6 +102,10 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
         {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
         {"f1", ImGuiKey_F1}, {"f2", ImGuiKey_F2},
         {"slash", ImGuiKey_Slash}, {"home", ImGuiKey_Home},
+        {"pageup", ImGuiKey_PageUp}, {"pagedown", ImGuiKey_PageDown},
+        {"up", ImGuiKey_UpArrow}, {"down", ImGuiKey_DownArrow},
+        {"left", ImGuiKey_LeftArrow}, {"right", ImGuiKey_RightArrow},
+        {"[", ImGuiKey_LeftBracket}, {"]", ImGuiKey_RightBracket},
     };
     for (const auto& [name, named] : kNamed)
         if (spec == name) {
@@ -446,11 +450,16 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 tick(3);
                 button(false);
                 hold(step.args, 2, false);
-            } else if (step.verb == "hover" && step.args.size() == 1) {
+            } else if (step.verb == "hover" && !step.args.empty()) {
                 if (!at(step.args[0], &from))
                     return refuse("no such point");
+                if (!hold(step.args, 1, true))
+                    return refuse("a modifier this harness does not spell");
                 pointer = from;
                 tick(2);
+                // The walk's last one is still held in its picture.
+                if (s + 1 < steps.size())
+                    hold(step.args, 1, false);
             } else if (step.verb == "wheel" && step.args.size() == 2) {
                 if (!at(step.args[0], &from))
                     return refuse("no such point");

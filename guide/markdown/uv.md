@@ -15,14 +15,14 @@ UV decides how each mesh is laid flat over its texture. Seams cut the surface in
 3. ***Unwrap*, *Pack*, *Check*, *Straighten* and *Arrange***, each folded to one button at this width. A click opens the group.
 4. **The *UV Editor*.** The islands over the texture, with a toolbar, tools and a gizmo of its own. It docks against the left of the view.
 5. **The view.** The same selection, on the model. Picking works in both.
-6. **The *UV* panel.** The problems found, the three main commands, *Quick unwrap*, then the steps of the work as numbered cards.
+6. **The *UV* panel.** The problems found, *Quick unwrap*, then a section for each step of the work.
 
 <a id="for"></a>
 ## What it is for
 
 Everything here happens in two places at once: on the model in the view, and on the flat layout in the *UV Editor*. A selection made in one shows in the other. So a seam can be picked on the model, where it is easy to see where it runs, and the island it makes can be moved in the window, where it is easy to see what it covers.
 
-The panel is laid out in the order of the work: *Cut*, *Unwrap*, *Straighten*, *Arrange*, *Pack*, *Check*. Above the cards, *Quick unwrap* runs the whole sequence for one kind of model: *Character* (people, creatures, anything with limbs), *Prop* (weapons, doodads, organic shapes) or *Hard surface* (buildings, machines, structures).
+The panel is laid out in the order of the work: *Cut*, *Unwrap*, *Straighten* and *Pack*, under *Check*, which lists the problems found. Above them, *Quick unwrap* runs the whole sequence for one kind of model: *Character* (people, creatures, anything with limbs), *Prop* (weapons, doodads, organic shapes) or *Hard surface* (buildings, machines, structures).
 
 <a id="controls"></a>
 ## The controls that matter most
@@ -51,9 +51,10 @@ The panel is laid out in the order of the work: *Cut*, *Unwrap*, *Straighten*, *
 - **Which meshes.** At *Mesh* level a click in the view picks the meshes to work on, and the box at the top of the *UV Editor* does the same by name. The other levels then work inside them.
 - **Which set.** A mesh can carry more than one set of coordinates. The number beside the mesh box is The UV set being worked on, and the panel's *Sets* section adds and deletes sets.
 - **What the layout lies over**, from the window's toolbar: the mesh's *Texture*, a *Checker*, or *No backdrop*. The arrow beside *Texture* picks the image: *Material's texture*, or any of the model's textures, so a mesh can be laid out over its picture before its material is set up. *Stretch* adds Heat on the faces stretched most, and *Show overlaps* tints texels that two islands cover. The model in the view has its own: the [view bar](navigation.md#menu-modes)'s second plate puts the checker on it, and its third the stretch.
+- ***Stretched over*.** A face stretched more than this against its own island counts as stretched, in the heat and in Check. 1 is not stretched at all.
 - ***Live unwrap*.** Re-solve free islands as marks and pins change.
 - ***Mirror*.** Every cut and clear is made on the other side of the figure too.
-- **How islands are packed**, in the *Pack* card: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that *Set density* scales to.
+- **How islands are packed**, in the *Pack* section: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that *Set density* scales to.
 
 <a id="work"></a>
 ## How the work goes
@@ -63,7 +64,7 @@ The panel is laid out in the order of the work: *Cut*, *Unwrap*, *Straighten*, *
 3. To build one by hand, mark seams where the texture is allowed to break (<kbd>C</kbd>), then *Unwrap* (<kbd>U</kbd>).
 4. *Relax* what is stretched, straighten what should be straight, and stack mirrored halves that are to share one patch of texture.
 5. *Lock* the islands that must stay where they are, then *Pack* (<kbd>Shift</kbd>+<kbd>P</kbd>).
-6. Read the *Check* card. Each kind of problem has *Select*, which shows where it is, and *Fix*.
+6. Read the *Check* section. Each kind of problem has *Select*, which shows where it is, and *Fix*.
 
 > **The texture was painted for the layout the model came with.** Move an island and the picture no longer falls where it should. The program asks before a preset replaces a shipped layout, and *Undo* puts it back. To keep the painting and change the layout, add a second set here, unwrap that, and use *Re-bake through UV set* in [Materials](materials.md), on its *Textures* tab, to redraw the textures through the new set.
 

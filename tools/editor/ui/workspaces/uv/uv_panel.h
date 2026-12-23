@@ -1,15 +1,16 @@
 #pragma once
 
 // The UV workspace's panel (EDIT_MODE_UV_REDESIGN.md §6.2), top-down in order of
-// use: what just happened, what is wrong, the three verbs, a whole-model start,
-// then the steps as one row each -- Cut, Unwrap, Straighten, Arrange, Pack,
-// Check -- with their options folded, and the UV sets last. Every button runs
-// the same command its ribbon button, its key and its wheel sector do, through
-// the overlay, so a notice reads the same wherever it came from.
+// use: what just happened, what is wrong, a whole-model start, then a section a
+// step -- Cut, Unwrap, Straighten, Pack -- each verb beside the amounts it goes
+// by, and the UV sets last. What has no amount -- Orient, Flip, Align -- is the
+// ribbon's alone. Every button runs the same command its ribbon button, its key
+// and its wheel sector do, through the overlay, so a notice reads the same
+// wherever it came from.
 
 #include "edit/uv_edits.h"
+#include "icon.h"
 
-#include <functional>
 #include <optional>
 #include <string>
 
@@ -46,16 +47,16 @@ private:
     friend struct shots::UvShots;
 
     void BuildHeader(edit::EditSession& session);
-    void BuildProblems(edit::EditSession& session);
-    void BuildVerbs(edit::EditSession& session);
-    void BuildQuickUnwrap(edit::EditSession& session);
-    void BuildCards(edit::EditSession& session);
+    void BuildCheck(edit::EditSession& session);
+    void BuildQuickUnwrap();
+    void BuildCut(edit::EditSession& session);
+    void BuildUnwrap(edit::EditSession& session);
+    void BuildStraighten(edit::EditSession& session);
+    void BuildPack(edit::EditSession& session);
     void BuildSets(edit::EditSession& session);
     void BuildQuestions(edit::EditSession& session);
-    /// One step's row: its number and name, then @p body's buttons, then its
-    /// status at the right and a `>` that unfolds @p options.
-    void Card(u32 step, const char* key, bool warn, const std::string& status, bool& open,
-              const std::function<void()>& body, const std::function<void()>& options);
+    /// A step's section, @p status after its name when it has one to give.
+    bool Step(const char* key, ui::Icon icon, const std::string& status = {}, bool open = true);
 
     /// What the rows' statuses read, made again only when the document, the
     /// selection or the set moved.
@@ -76,15 +77,14 @@ private:
     UvOverlay& overlay_;
     Stats stats_;
     std::string report_;
-    bool open_[6] = {};
     f32 setDensity_ = 0.0f;
     // What the questions ask, answered in the panel's own window.
     std::optional<edit::UvPreset> askPreset_;
     bool askStartOver_ = false;
     bool askShipped_ = false;
     u32 askCount_ = 0;
-    /// `edit-uv-layout`'s (harness/shots/shots_uv.cpp): every card unfolded,
-    /// the panel scrolled to its end.
+    /// `edit-uv-layout`'s (harness/shots/shots_uv.cpp): every section open, the
+    /// panel scrolled to its end.
     bool scrollEnd_ = false;
 };
 

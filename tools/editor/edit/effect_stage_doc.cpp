@@ -358,6 +358,13 @@ f32 LargestRate(const wem::Document& document, u32 model, u32 node) {
     return *rest;
 }
 
+bool HangApart(const wem::NodeTree& tree, std::span<const u32> picked) {
+    return std::any_of(picked.begin(), picked.end(), [&](u32 n) {
+        return n < tree.size() && picked.front() < tree.size() &&
+               tree.nodes[n].parent != tree.nodes[picked.front()].parent;
+    });
+}
+
 std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& source, u32 model,
                                                       wem::ProfileId profile, u32 effect,
                                                       const StageOptions& options) {
@@ -373,11 +380,13 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     std::vector<u32> shown;
     for (const u32 n : all) {
         const bool sibling = tree.nodes[n].parent == tree.nodes[effect].parent;
-        if (n == effect || options.show == EffectShow::All || (options.show == EffectShow::Siblings && sibling))
+        if (n == effect || options.show == EffectShow::All || (options.show == EffectShow::Siblings && sibling) ||
+            (options.show == EffectShow::Selected && Member(options.picked, n)))
             shown.push_back(n);
     }
     // One carrier cannot place effects that hang from different bones (§3.6).
-    const bool chained = options.motion == EffectMotion::Model || options.show == EffectShow::All;
+    const bool chained = options.motion == EffectMotion::Model || options.show == EffectShow::All ||
+                         (options.show == EffectShow::Selected && HangApart(tree, options.picked));
 
     // The nodes copied, in the model's order: the shown ones, and every node
     // one names -- a PARC's source, a trail or spawned emitter, a spline's

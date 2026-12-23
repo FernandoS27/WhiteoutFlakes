@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> O que se faz com as normais uma a uma: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copiar e colar, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, que as refaz a partir das normais e das UVs.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> A contagem de problemas. O painel os lista.",
-  "leg.panel": "<strong>O painel {{UI:ribbon.mode.normals}}.</strong> Os problemas por tipo, os comandos de suavização com o ângulo deles e, depois, um cartão para cada grupo da faixa de opções.",
+  "leg.panel": "<strong>O painel {{UI:ribbon.mode.normals}}.</strong> Os problemas por tipo, os comandos de suavização com o ângulo deles e, depois, uma seção para cada grupo da faixa de opções.",
   "leg.hint": "<strong>A linha de ajuda.</strong> O que um clique faz no nível que está ativo.",
   "leg.bar": "<strong>A barra da vista.</strong> Como o modelo é desenhado enquanto se trabalha nas normais dele é escolhido aqui, e não na faixa de opções: {{UI:viewport.shading.clay}} na segunda placa, e os grupos de suavização, as arestas duras e as linhas das normais na terceira.",
 

@@ -22,7 +22,7 @@
   "th.tool": "Herramienta",
   "th.where": "Dónde",
   "th.says": "Qué dice de ella el programa",
-  "where.tool": "El cuadro {{UI:workshop.tool}} de lo alto del panel, en el {{UI:ribbon.mode.workshop}}",
+  "where.tool": "Los iconos de lo alto del panel, en el {{UI:ribbon.mode.workshop}}",
   "where.sets": "El panel de {{UI:workshop.tool.track_sets}}",
   "where.layer": "El panel de {{UI:workshop.tool.anim_layers}}, entre las filas de una capa",
   "where.foot": "El pie del panel de {{UI:workshop.tool.anim_layers}}",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, y luego {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. La herramienta Conjuntos de pistas, y un conjunto",
-  "set.1": "En la barra lateral, elige {{UI:ribbon.mode.workshop}}. Su panel se abre con la primera herramienta de su cuadro {{UI:workshop.tool}}, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Abre el cuadro {{UI:workshop.tool}} y elige {{UI:workshop.tool.track_sets}}. El panel muestra tres botones y una nota en gris: «{{UIT:trackset.none}}»",
+  "set.1": "En la barra lateral, elige {{UI:ribbon.mode.workshop}}. Su panel se abre con la primera de sus herramientas, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Haz clic en el icono de {{UI:workshop.tool.track_sets}}, en lo alto del panel. El panel muestra tres botones y una nota en gris: «{{UIT:trackset.none}}»",
   "set.3": "Pulsa {{UI:trackset.add}}: «{{UIT:trackset.add.tip}}» En la lista aparece un conjunto llamado <code>TrackSet</code>, con «0 pistas, 0 anims» al lado, y el resto del panel se rellena. El nombre de la pestaña gana un punto: un conjunto forma parte del modelo, y el modelo ha cambiado.",
   "alt.tool": "El Taller en Conjuntos de pistas, con el marine en la vista, visto por delante y a su izquierda. El panel lista un conjunto, TrackSet, encima de una tabla de animaciones y de un árbol de nodos.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. El clip empieza en {{UI:ribbon.mode.animations}}: la grabación pasa por ese espacio de trabajo de camino y mira el esqueleto. Allí no cambia nada.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Capas de animación, y una animación principal",
   "main.p1": "El conjunto está hecho. {{UI:workshop.tool.anim_layers}} es la herramienta que lo usa: «{{UIT:layers.intro}}»",
-  "main.1": "Abre el cuadro {{UI:workshop.tool}} y elige {{UI:workshop.tool.anim_layers}}. El panel ofrece un solo cuadro, {{UI:layers.main}}, y bajo la vista se abre una tira con una regla de tiempo.",
+  "main.1": "Haz clic en el icono de {{UI:workshop.tool.anim_layers}}, en lo alto del panel. El panel ofrece un solo cuadro, {{UI:layers.main}}, y bajo la vista se abre una tira con una regla de tiempo.",
   "main.2": "Abre ese cuadro, en el que se lee {{UI:layers.main.none}}, y elige <code>Attack</code>. La descripción emergente del cuadro: «{{UIT:layers.main.tip}}».",
   "main.3": "El panel se rellena: una {{UI:layers.length}} de 867 ms, una lista de capas sin nada dentro, y al pie, bajo {{UI:layers.bake}}, el nombre que recibirá el resultado, <code>Attack En capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El marine dispara sin moverse del sitio, una y otra vez.",
   "alt.main": "Capas de animación con una animación principal: el marine de frente, disparando con los dos pies apoyados en el suelo, el panel, en el que se lee Attack, una duración de 867 ms y Aún no hay capas, y bajo la vista una tira con una barra roja llamada Attack En capas sobre una morada llamada Attack.",

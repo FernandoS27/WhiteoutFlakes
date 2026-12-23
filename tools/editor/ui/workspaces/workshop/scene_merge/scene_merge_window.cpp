@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 namespace whiteout::flakes {
@@ -98,6 +99,8 @@ SceneMergeWindow::Tab TabOf(const edit::MergeWarning& warning) {
     case edit::MergeWarningKind::Conflict:
     case edit::MergeWarningKind::Cut:
         return SceneMergeWindow::Tab::Animations;
+    case edit::MergeWarningKind::Stale:
+        return warning.use ? SceneMergeWindow::Tab::Animations : SceneMergeWindow::Tab::Objects;
     case edit::MergeWarningKind::LoopDriven:
         return SceneMergeWindow::Tab::Visibility;
     case edit::MergeWarningKind::Refused:
@@ -213,6 +216,8 @@ void SceneMergeWindow::Build() {
             picks_ = {};
             use_ = -1;
             cells_.clear();
+            visRow_ = -1;
+            reveal_ = false;
         }
         preview_.Reframe();
         resultKey_ = 0;
@@ -292,6 +297,8 @@ void SceneMergeWindow::Build() {
             app.Edit().ApplyMergeOptions();
         else if (keys && hotkeys::Pressed(hotkeys::Hotkey::Cancel))
             app.Edit().CancelMergeOptions();
+        // After the keys: the Esc that answers it is not the window's too.
+        BuildNextDonor(ws);
     }
     ImGui::End();
     if (!open)
@@ -383,7 +390,7 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
     if (ImGui::Button(T("merge.options.cancel"), ImVec2(cancel, 0.0f)))
         app.Edit().CancelMergeOptions();
     if (ImGui::IsItemHovered())
-        ui::Tooltip(hotkeys::KeysLine(hotkeys::Hotkey::Cancel).c_str());
+        ui::Tooltip(hotkeys::WithKeys(T("merge.options.cancel.tip"), hotkeys::Hotkey::Cancel).c_str());
     ImGui::SameLine();
     ImGui::BeginDisabled(r.refused);
     if (ImGui::Button(T("merge.options.merge"), ImVec2(merge, 0.0f)))
@@ -392,6 +399,60 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(r.refused ? T("merge.warn.refused")
                               : hotkeys::WithKeys(T("merge.options.merge.tip"), hotkeys::Hotkey::Apply).c_str());
+}
+
+void SceneMergeWindow::BuildNextDonor(WorkshopState& ws) {
+    WorkshopState::MergeOptions& options = ws.mergeOptions;
+    if (!options.nextDonor.ok())
+        return;
+    if (!ImGui::IsPopupOpen("##nextdonor"))
+        ImGui::OpenPopup("##nextdonor");
+    if (!ImGui::BeginPopupModal("##nextdonor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    char line[512];
+    i18n::Format(line, sizeof(line), "merge.next.prompt", options.nextDonor.name.c_str(), options.donor.name.c_str());
+    ui::WrappedText(line, 420.0f * ImGuiDpiScale());
+    ImGui::Separator();
+    const char* take = T("merge.next.take");
+    const char* keep = T("merge.next.keep");
+    const f32 width = std::max({ui::kDialogButtonWidth * ImGuiDpiScale(), ImGui::CalcTextSize(take).x + 24.0f,
+                                ImGui::CalcTextSize(keep).x + 24.0f});
+    std::optional<bool> answer;
+    if (ImGui::Button(take, ImVec2(width, 0.0f)))
+        answer = true;
+    ImGui::SameLine();
+    if (ImGui::Button(keep, ImVec2(width, 0.0f)) || hotkeys::Pressed(hotkeys::Hotkey::Cancel))
+        answer = false;
+    if (answer)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (!answer)
+        return;
+    ctx_.app.Edit().AnswerNextMergeDonor(*answer);
+    if (*answer)
+        wasOpen_ = false; // Another donor's rows: the window starts over.
+}
+
+void SceneMergeWindow::GoTo(const edit::MergeWarning& warning) {
+    tab_ = TabOf(warning);
+    forceTab_ = true;
+    reveal_ = true;
+    // Nothing the tab is filtered by may hide the row.
+    if (tab_ == Tab::Animations) {
+        use_ = static_cast<i32>(warning.row);
+        useFind_[0] = '\0';
+    } else if (tab_ == Tab::Objects) {
+        picks_.Set(ObjectRow{false, warning.row});
+        anchor_ = picks_.primary;
+        filter_ = {};
+        changedOnly_ = false;
+    } else if (warning.row < grid_.rows.size()) {
+        cells_.clear();
+        visRow_ = static_cast<i32>(warning.row);
+        visFind_[0] = '\0';
+        overridesOnly_ = false;
+        (grid_.rows[warning.row].key.donor ? showDonor_ : showOurs_) = true;
+    }
 }
 
 // ---- Summary (§9.6) -------------------------------------------------------------------
@@ -432,19 +493,15 @@ void SceneMergeWindow::BuildSummary(edit::EditSession& session, WorkshopState& w
         const bool refusal = warning.kind == edit::MergeWarningKind::Refused ||
                              warning.kind == edit::MergeWarningKind::RigMismatch;
         ImGui::PushStyleColor(ImGuiCol_Text, refusal ? ui::ErrorInk() : ui::CautionInk());
-        // A click takes the row's tab, the row selected.
-        if (ImGui::Selectable(Said(warning).c_str())) {
-            const Tab to = TabOf(warning);
-            const bool node = warning.kind == edit::MergeWarningKind::PairBind ||
-                              warning.kind == edit::MergeWarningKind::ByName ||
-                              (warning.kind == edit::MergeWarningKind::Stale && warning.row != wem::kInvalidIndex);
-            ShowForShot(to, -1);
-            if (to == Tab::Animations)
-                use_ = static_cast<i32>(warning.row);
-            else if (to == Tab::Objects && node)
-                picks_.Set(ObjectRow{false, warning.row});
-        }
+        // A click goes to the row it is about; one about no row is only said.
+        const bool leads = TabOf(warning) != Tab::Summary && warning.row != wem::kInvalidIndex;
+        if (!leads)
+            ui::WrappedText(Said(warning).c_str());
+        else if (ImGui::Selectable(Said(warning).c_str()))
+            GoTo(warning);
         ImGui::PopStyleColor();
+        if (leads)
+            Tip("merge.summary.go.tip");
         ImGui::PopID();
     }
 }
@@ -612,6 +669,10 @@ void SceneMergeWindow::BuildPreview(edit::EditSession& session, WorkshopState& w
         caption = donor.models[from].nodes.nodes[node].name;
     else if (!meshes.empty() && meshes.front() < donor.models[from].meshes.size())
         caption = donor.models[from].meshes[meshes.front()].name;
+    else if (use >= 0 && previewResult_)
+        caption = options.plan.clips[static_cast<u32>(use)].becomes == edit::ClipBecomes::Into
+                      ? options.plan.clips[static_cast<u32>(use)].into
+                      : options.plan.clips[static_cast<u32>(use)].name;
     else if (clip < donor.clips.size() && !previewResult_)
         caption = donor.clips[clip].name;
     else

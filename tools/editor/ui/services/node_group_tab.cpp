@@ -10,6 +10,7 @@
 #include "edit/node_group_edits.h"
 #include "localization.h"
 #include "ui/form_kit.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 // The mixed state of a checkbox: ImGuiItemFlags_MixedValue lives here.
@@ -128,7 +129,7 @@ void NodeInspector::BuildGroupsTab(edit::EditSession& session, wem::NodeTree& tr
                 char label[256];
                 std::snprintf(label, sizeof(label), "%s (%zu)###row", tree.groups[group].name.c_str(), in.size());
                 const bool all = !in.empty() && edit::ShareOf(selection, in) == edit::GroupShare::All;
-                if (ImGui::Selectable(label, all))
+                if (ui::PickRow(label, all))
                     edit::SelectGroup(tree, view, group, selection);
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                     renameGroup_ = group;

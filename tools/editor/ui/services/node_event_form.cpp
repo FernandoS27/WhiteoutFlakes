@@ -67,9 +67,14 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
     // By value: a pick replaces the payload these were read from.
     const wem::EventCategory category = event.category;
     const std::string code = event.code;
+    const bool playsMixed = spread_.Mixed(&event.category, sizeof(event.category));
+    const bool codeMixed = spread_.Mixed(&event.code, sizeof(event.code));
     const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
     const auto set = [&](wem::EventCategory to, std::string which) {
-        panel_.CommitProps(session_, tree_, node_, edit::WithEvent(tree_, node_, to, std::move(which)));
+        edit::NodePropsEdit edit =
+            edit::SetNodeProps(tree_, node_, edit::WithEvent(tree_, node_, to, std::move(which)));
+        spread_.Touch(&event.category, sizeof(event.category));
+        panel_.CommitForm(session_, tree_, std::move(edit));
     };
 
     static constexpr wem::EventCategory kOffered[] = {
@@ -77,10 +82,11 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
         wem::EventCategory::UberSplat,  wem::EventCategory::SpawnModel, wem::EventCategory::MorphShow,
         wem::EventCategory::MorphHide,  wem::EventCategory::None,
     };
-    if (ImGui::BeginCombo(T("edit.event.plays"), T(edit::EventCategoryKey(category)))) {
+    if (ImGui::BeginCombo(T("edit.event.plays"), playsMixed ? ui::kMixed : T(edit::EventCategoryKey(category)))) {
         for (const wem::EventCategory offered : kOffered) {
             const std::string tip = std::string(edit::EventCategoryKey(offered)) + ".tip";
-            if (ImGui::Selectable(T(edit::EventCategoryKey(offered)), offered == category) && offered != category) {
+            const bool now = offered == category && !playsMixed;
+            if (ImGui::Selectable(T(edit::EventCategoryKey(offered)), now) && !now) {
                 // The code stays where the new category's table has it too:
                 // blood is a splat and a spawned model under one code.
                 const std::optional<io::EventTable> to = edit::EventTableOf(offered);
@@ -95,21 +101,30 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
         }
         ImGui::EndCombo();
     }
+    // Which one is a question of what they play.
+    if (playsMixed) {
+        ImGui::PopID();
+        return;
+    }
 
     const std::optional<io::EventTable> table = edit::EventTableOf(category);
     const std::vector<io::EventRow>* rows = table ? &edit::EventRows(*table) : nullptr;
     const io::EventRow* row = rows ? edit::FindEventRow(*rows, code) : nullptr;
-    if (rows)
-        EventPicker(PickerLook{}, *rows, row, category, code, set);
+    if (rows) {
+        PickerLook look;
+        look.mixed = codeMixed;
+        EventPicker(look, *rows, row, category, code, set);
+    }
 
     if (category != wem::EventCategory::None) {
         // The code as it is written, for one no table lists.
-        if (panel_.eventCodeNode_ != node_ || (!ImGui::IsAnyItemActive() && panel_.eventCode_ != code)) {
+        const std::string held = codeMixed ? std::string() : code;
+        if (panel_.eventCodeNode_ != node_ || (!ImGui::IsAnyItemActive() && panel_.eventCode_ != held)) {
             panel_.eventCodeNode_ = node_;
-            panel_.eventCode_ = code;
+            panel_.eventCode_ = held;
         }
-        ImGui::InputText(T("edit.event.code"), &panel_.eventCode_);
-        if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != code)
+        ImGui::InputTextWithHint(T("edit.event.code"), codeMixed ? ui::kMixed : "", &panel_.eventCode_);
+        if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != held)
             set(category, panel_.eventCode_);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", T(table ? "edit.event.code.tip" : "edit.event.code.morph.tip"));
@@ -120,6 +135,8 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ui::WrappedText(T("edit.event.category.none.tip"));
         ImGui::PopStyleColor();
+    } else if (codeMixed) {
+        // Each its own.
     } else if (rows && rows->empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ui::WrappedText(T("edit.event.no_tables"));
@@ -135,7 +152,7 @@ void NodeInspector::Fields::Event(const wem::EventPayload& event) {
         ui::WrappedText(row->asset.c_str());
         ImGui::PopStyleColor();
     }
-    if (category != wem::EventCategory::None && !code.empty()) {
+    if (category != wem::EventCategory::None && !code.empty() && !spread_.Several()) {
         char line[160];
         std::snprintf(line, sizeof(line), T("edit.event.written"),
                       wem::EventObjectName(tree_.nodes[node_]).c_str());
@@ -153,21 +170,29 @@ void NodeInspector::Fields::Sc2Event(wem::EventPayload& event) {
     // By value: a pick replaces the payload these were read from.
     const std::string fired = event.sc2Event;
     const std::string option = event.sc2Option;
+    const bool firedMixed = spread_.Mixed(&event.sc2Event, sizeof(event.sc2Event));
+    const bool optionMixed = spread_.Mixed(&event.sc2Option, sizeof(event.sc2Option));
     const auto set = [&](std::string to, std::string withOption) {
-        panel_.CommitProps(session_, tree_, node_,
-                           edit::WithSc2Event(tree_, node_, std::move(to), std::move(withOption)));
+        edit::NodePropsEdit edit = edit::SetNodeProps(
+            tree_, node_, edit::WithSc2Event(tree_, node_, std::move(to), std::move(withOption)));
+        spread_.Touch(&event.sc2Event, sizeof(event.sc2Event));
+        panel_.CommitForm(session_, tree_, std::move(edit));
     };
     const std::vector<std::string_view> offered = edit::Sc2OfferedEvents(session_.DrawnProfile());
-    if (ImGui::BeginCombo(T("edit.sc2event.fires"), fired.empty() ? T("edit.sc2event.none") : fired.c_str(),
+    if (ImGui::BeginCombo(T("edit.sc2event.fires"),
+                          firedMixed      ? ui::kMixed
+                          : fired.empty() ? T("edit.sc2event.none")
+                                          : fired.c_str(),
                           ImGuiComboFlags_HeightLarge)) {
         for (const std::string_view name : offered) {
             const std::string text(name);
-            if (ImGui::Selectable(text.c_str(), text == fired) && text != fired) {
+            const bool lit = text == fired && !firedMixed;
+            if (ImGui::Selectable(text.c_str(), lit) && !lit) {
                 // An option says something to one kind of event alone: kept
                 // from a footprint to the other, a movie to a movie.
                 const char* was = edit::Sc2EventTipKey(fired);
                 const char* now = edit::Sc2EventTipKey(name);
-                const bool kept = was && now && std::strcmp(was, now) == 0;
+                const bool kept = !firedMixed && !optionMixed && was && now && std::strcmp(was, now) == 0;
                 set(text, kept ? option : std::string());
                 // What the game lists, offered straight away.
                 const edit::Sc2OptionKind kind = edit::Sc2OptionKindOf(name);
@@ -180,22 +205,35 @@ void NodeInspector::Fields::Sc2Event(wem::EventPayload& event) {
         }
         ImGui::EndCombo();
     }
+    // Its option is a question of which it fires.
+    if (firedMixed) {
+        ImGui::PopID();
+        return;
+    }
     if (const char* tip = edit::Sc2EventTipKey(fired); tip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", T(tip));
 
     // The option as typed, over an example of how the game's files spell
     // it; while the fields below drag it, it follows them.
     const ImGuiID typing = ImGui::GetID(T("edit.sc2event.option"));
-    if (panel_.eventCodeNode_ != node_ || (ImGui::GetActiveID() != typing && panel_.eventCode_ != option)) {
+    const std::string held = optionMixed ? std::string() : option;
+    if (panel_.eventCodeNode_ != node_ || (ImGui::GetActiveID() != typing && panel_.eventCode_ != held)) {
         panel_.eventCodeNode_ = node_;
-        panel_.eventCode_ = option;
+        panel_.eventCode_ = held;
     }
     const std::string example(edit::Sc2EventOptionExample(fired));
-    ImGui::InputTextWithHint(T("edit.sc2event.option"), example.c_str(), &panel_.eventCode_);
-    if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != option)
+    ImGui::InputTextWithHint(T("edit.sc2event.option"), optionMixed ? ui::kMixed : example.c_str(),
+                             &panel_.eventCode_);
+    if (ImGui::IsItemDeactivatedAfterEdit() && panel_.eventCode_ != held)
         set(fired, panel_.eventCode_);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", T("edit.sc2event.option.tip"));
+    // What an option says is read off one: over several that differ, the text
+    // above sets them alike first.
+    if (optionMixed) {
+        ImGui::PopID();
+        return;
+    }
     Sc2Option(event, fired, option, set);
 
     const ImVec4 warn = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
@@ -211,7 +249,7 @@ void NodeInspector::Fields::Sc2Event(wem::EventPayload& event) {
     }
     // The bone the game finds it on.
     const std::string bone = wem::Sc2EventBoneName(tree_.nodes[node_].name, event);
-    if (!fired.empty() && bone != tree_.nodes[node_].name) {
+    if (!fired.empty() && bone != tree_.nodes[node_].name && !spread_.Several()) {
         char line[160];
         std::snprintf(line, sizeof(line), T("edit.event.written"), bone.c_str());
         ImGui::TextDisabled("%s", line);
@@ -501,6 +539,9 @@ const io::Sc2EventLists* NodeInspector::Fields::Sc2Lists(bool& reading) {
 }
 
 void NodeInspector::Fields::FiresIn() {
+    // One event's own: when each fires is read on its row of the timeline.
+    if (spread_.Several())
+        return;
     const wem::Document& document = session_.Document();
     std::string firesIn;
     for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -527,8 +568,10 @@ void NodeInspector::Fields::FiresIn() {
 template <class Set>
 void NodeInspector::Fields::EventPicker(const PickerLook& look, const std::vector<io::EventRow>& rows, const io::EventRow* row,
                  wem::EventCategory category, const std::string& code, Set&& set) {
-    std::string preview = code.empty() ? std::string(T("edit.event.which.pick")) : code;
-    if (row && !row->label.empty())
+    std::string preview = look.mixed     ? std::string(ui::kMixed)
+                          : code.empty() ? std::string(T("edit.event.which.pick"))
+                                         : code;
+    if (row && !row->label.empty() && !look.mixed)
         preview += "  " + edit::EventRowTitle(*row);
     // Wide enough for a code, a name and a file whatever the panel is.
     const f32 em = ImGui::GetFontSize();
@@ -590,7 +633,7 @@ void NodeInspector::Fields::EventPicker(const PickerLook& look, const std::vecto
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 const io::EventRow& item = rows[found[static_cast<usize>(i)]];
                 ImGui::PushID(i);
-                if (ImGui::Selectable("##row", &item == row, ImGuiSelectableFlags_SpanAllColumns))
+                if (ImGui::Selectable("##row", &item == row && !look.mixed, ImGuiSelectableFlags_SpanAllColumns))
                     picked = item.code;
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && !item.asset.empty())
                     ImGui::SetTooltip("%s", item.asset.c_str());
@@ -617,7 +660,7 @@ void NodeInspector::Fields::EventPicker(const PickerLook& look, const std::vecto
     ImGui::EndChild();
     if (picked) {
         ImGui::CloseCurrentPopup();
-        if (*picked != code)
+        if (*picked != code || look.mixed)
             set(category, std::move(*picked));
     }
     ImGui::EndCombo();

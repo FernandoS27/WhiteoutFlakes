@@ -378,10 +378,10 @@
       <tr><td><span class="ui">Posar</span></td><td>Entra na pose de teste e move ossos à mão para ver como a pele acompanha. Pressionado de novo, volta ao repouso.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Gerar pesos para a seleção ou para o modelo inteiro. A seta dele escolhe como. <span class="ui">Calor</span>: Pesos que se espalham pela superfície a partir do osso que cada ponto consegue ver. Executa como uma tarefa que pode ser cancelada. <span class="ui">Geodésico</span>: Pesos pela distância através do volume do modelo; alcança armaduras, correias e peças sobrepostas. Executa como uma tarefa que pode ser cancelada. Os outros dois são <span class="ui">Envelopes</span> e <span class="ui">Rígido por ilha</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rígido</span></td><td>Atribuir cada ponto selecionado inteiramente ao osso principal</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mistura cada ponto selecionado com os vizinhos, uma passada por clique</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mistura cada ponto selecionado com os vizinhos, com a força e as passadas do painel</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Espelhar pesos</span></td><td>Espelhar: a seleção sobre sua imagem espelhada; sem seleção, o modelo inteiro (a seta define o eixo)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Normalizar</span></td><td>Normalizar: faz os pesos de cada ponto selecionado somarem 1</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">Podar</span></td><td>Podar: descarta pesos abaixo de 0,01 e normaliza</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Podar</span></td><td>Podar: descarta pesos abaixo do valor do painel e normaliza</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">Copiar pesos</span><br><span class="ui">Colar pesos</span></td><td>Copiar os pesos dos pontos selecionados. Colar os pesos copiados na seleção.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>O tamanho do pincel</td><td>Menor e maior. Com <kbd>Shift</kbd>, as mesmas duas teclas ajustam a força dele.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>Espelhe um lado no outro (<kbd>M</kbd>). A seta do botão define o eixo.</li>
   <li>Zere a seção <span class="ui">Problemas</span>: cada tipo de problema que ela conta tem um <span class="ui">Corrigir</span>.</li>
 </ol>
-<div class="note"><p><strong>Um ponto segue no máximo quatro ossos.</strong> Mais do que isso é listado em <span class="ui">Problemas</span>, e o grupo <span class="ui">Pesos</span> tem um comando para isso. Limitar: mantém os quatro ossos mais pesados de cada ponto.</p></div>
+<div class="note"><p><strong>Um ponto segue no máximo quatro ossos.</strong> Mais do que isso é listado em <span class="ui">Problemas</span>, e o grupo <span class="ui">Pesos</span> tem um comando para isso. Limitar: mantém os ossos mais pesados de cada ponto, tantos quanto o painel indica.</p></div>
 
 <p class="next"><a href="physics.html">A seguir: Física</a></p>
 

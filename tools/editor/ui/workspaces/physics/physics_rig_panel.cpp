@@ -1,3 +1,5 @@
+#include "ui/button_grid.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_rig_panel.h"
 
@@ -46,6 +48,7 @@
 #include <whiteout/models/wem/skinning/mirror.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -144,6 +147,23 @@ void PhysicsRigPanel::LightAuto(bool on) {
     if (on)
         overlay_.Create().Disarm();
     autoLit_ = on;
+}
+
+void PhysicsRigPanel::Press(edit::EditSession& session, edit::PhysicsTool which) {
+    PhysicsCreateTool& create = overlay_.Create();
+    if (Lit() == which) {
+        LightAuto(false);
+        create.Disarm();
+        return;
+    }
+    LightAuto(which == edit::PhysicsTool::Auto);
+    edit::PhysicsViewOptions& view = session.PhysicsView();
+    if (which == edit::PhysicsTool::Body)
+        create.ArmBody(view.bodyKind, view);
+    else if (which == edit::PhysicsTool::Joint)
+        create.ArmJoin(view.jointKind, view);
+    else if (which == edit::PhysicsTool::Field)
+        create.ArmForce(view.forceKind, view.forceVolume, view);
 }
 
 void PhysicsRigPanel::Leave() {
@@ -279,45 +299,24 @@ void PhysicsRigPanel::BuildNoneLines(edit::EditSession& session) {
 }
 
 void PhysicsRigPanel::BuildShelf(edit::EditSession& session) {
-    PhysicsCreateTool& create = overlay_.Create();
-    edit::PhysicsViewOptions& view = session.PhysicsView();
     struct Tool {
         edit::PhysicsTool tool;
         ui::Icon icon;
         const char* key;
+        const char* tip;
     };
     static constexpr Tool kTools[] = {
-        {edit::PhysicsTool::Body, ui::Icon::Capsule, "physics.tool.body"},
-        {edit::PhysicsTool::Joint, ui::Icon::ConeTwist, "physics.tool.joint"},
-        {edit::PhysicsTool::Field, ui::Icon::ForceField, "physics.tool.field"},
-        {edit::PhysicsTool::Auto, ui::Icon::Ragdoll, "physics.tool.auto"},
+        {edit::PhysicsTool::Body, ui::Icon::Capsule, "physics.tool.body", "physics.tool.body.tip"},
+        {edit::PhysicsTool::Joint, ui::Icon::ConeTwist, "physics.tool.joint", "physics.tool.joint.tip"},
+        {edit::PhysicsTool::Field, ui::Icon::ForceField, "physics.tool.field", "physics.tool.field.tip"},
+        {edit::PhysicsTool::Auto, ui::Icon::Ragdoll, "physics.tool.auto", "physics.tool.auto.tip"},
     };
     // Each a toggle: a click on the lit one puts it down (§5.2).
     const edit::PhysicsTool lit = Lit();
-    const f32 quarter = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 3.0f) / 4.0f;
-    for (u32 i = 0; i < std::size(kTools); ++i) {
-        const Tool& tool = kTools[i];
-        if (i > 0)
-            ImGui::SameLine();
-        ImGui::PushID(static_cast<int>(i));
-        if (GlyphButton(Id(tool.key).c_str(), tool.icon, lit == tool.tool, ImVec2(quarter, 0.0f))) {
-            if (lit == tool.tool) {
-                LightAuto(false);
-                create.Disarm();
-            } else {
-                LightAuto(tool.tool == edit::PhysicsTool::Auto);
-                if (tool.tool == edit::PhysicsTool::Body)
-                    create.ArmBody(view.bodyKind, view);
-                else if (tool.tool == edit::PhysicsTool::Joint)
-                    create.ArmJoin(view.jointKind, view);
-                else if (tool.tool == edit::PhysicsTool::Field)
-                    create.ArmForce(view.forceKind, view.forceVolume, view);
-            }
-        }
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T((std::string(tool.key) + ".tip").c_str()));
-        ImGui::PopID();
-    }
+    ui::ButtonGrid grid;
+    for (const Tool& tool : kTools)
+        if (grid(tool.key, tool.icon, tool.tip, hotkeys::Hotkey::Count, lit == tool.tool))
+            Press(session, tool.tool);
     // The lit tool's rows, as tall as the tallest yet, so the fields below
     // do not jump when the tool changes.
     const edit::PhysicsTool now = Lit();
@@ -357,17 +356,15 @@ void PhysicsRigPanel::BuildBodyMore(edit::EditSession& session) {
     const wem::NodeTree& tree = document.models[model].nodes;
     ImGui::PushItemWidth(ui::kPhysicsTargetComboWidth);
     const std::string bone = fit::Live(tree, form.bone) ? NodeName(tree, form.bone) : T("physics.create.no_bone");
-    if (ImGui::BeginCombo(Id("physics.create.on_bone").c_str(), bone.c_str())) {
+    if (ui::SearchCombo combo(Id("physics.create.on_bone").c_str(), bone.c_str(), tree.size()); combo)
         for (u32 i = 0; i < tree.size(); ++i) {
             if (!fit::Live(tree, i))
                 continue;
             ImGui::PushID(static_cast<i32>(i));
-            if (ImGui::Selectable(NodeName(tree, i).c_str(), form.bone == i))
+            if (combo.Row(NodeName(tree, i).c_str(), form.bone == i))
                 form.bone = i;
             ImGui::PopID();
         }
-        ImGui::EndCombo();
-    }
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.create.on_bone.tip"));
     if (ImGui::BeginCombo(Id("physics.create.material").c_str(), T(edit::MaterialKey(form.material).c_str()))) {
@@ -469,12 +466,14 @@ void PhysicsRigPanel::BuildBodyForm(edit::EditSession& session) {
         {edit::PhysicsPlacing::Skin, ui::Icon::Auto, "physics.create.fit_skin"},
         {edit::PhysicsPlacing::Free, ui::Icon::Paint, "physics.create.draw"},
     };
-    const f32 third = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+    const std::vector<f32> widths =
+        physics_ui::RowWidths(std::array{kPlacings[0].key, kPlacings[1].key, kPlacings[2].key}, true);
+    static_assert(std::size(kPlacings) == 3);
     for (u32 i = 0; i < std::size(kPlacings); ++i) {
         if (i > 0)
-            ImGui::SameLine();
+            ui::SameLineIfRoom(widths[i]);
         const Placing& each = kPlacings[i];
-        if (GlyphButton(Id(each.key).c_str(), each.icon, view.placing == each.placing, ImVec2(third, 0.0f)))
+        if (GlyphButton(Id(each.key).c_str(), each.icon, view.placing == each.placing, ImVec2(widths[i], 0.0f)))
             view.placing = each.placing;
         if (ImGui::IsItemHovered())
             ui::Tooltip(T((std::string(each.key) + ".tip").c_str()));
@@ -486,12 +485,15 @@ void PhysicsRigPanel::BuildBodyForm(edit::EditSession& session) {
     if (wem::IsStarCraft(session.Profile()) && target.kind == edit::PhysicsJoinTarget::Kind::None) {
         static constexpr edit::BodyState kStates[] = {edit::BodyState::Dynamic, edit::BodyState::Follows,
                                                       edit::BodyState::Inherit, edit::BodyState::Static};
-        const f32 quarter = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 3.0f) / 4.0f;
+        std::array<const char*, std::size(kStates)> stateKeys;
+        std::transform(std::begin(kStates), std::end(kStates), stateKeys.begin(),
+                       [](edit::BodyState state) { return edit::BodyStateKey(state); });
+        const std::vector<f32> stateWidths = physics_ui::RowWidths(stateKeys, false);
         for (u32 i = 0; i < std::size(kStates); ++i) {
             if (i > 0)
-                ImGui::SameLine();
+                ui::SameLineIfRoom(stateWidths[i]);
             ImGui::PushID(300 + static_cast<i32>(i));
-            if (LitButton(Id(edit::BodyStateKey(kStates[i])).c_str(), form.state == kStates[i], ImVec2(quarter, 0.0f)))
+            if (LitButton(Id(edit::BodyStateKey(kStates[i])).c_str(), form.state == kStates[i], ImVec2(stateWidths[i], 0.0f)))
                 form.state = kStates[i];
             ImGui::PopID();
         }

@@ -1,3 +1,4 @@
+#include "ui/hotkeys.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_widgets.h"
 
@@ -7,8 +8,11 @@
 #include "localization.h"
 #include "ui/force_channels.h"
 
+#include <imgui_internal.h> // ImGuiItemFlags_MixedValue
+
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -144,10 +148,30 @@ bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size) {
     return pressed;
 }
 
+std::vector<f32> RowWidths(std::span<const char* const> keys, bool icons) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 around = icons ? style.FramePadding.x * 3.0f + ui::IconSmall() : style.FramePadding.x * 2.0f;
+    std::vector<f32> widths;
+    f32 left = ImGui::GetContentRegionAvail().x - style.ItemSpacing.x * static_cast<f32>(keys.size() - 1);
+    for (const char* key : keys) {
+        widths.push_back(std::ceil(ImGui::CalcTextSize(T(key)).x + around));
+        left -= widths.back();
+    }
+    const f32 share = std::floor(std::max(left, 0.0f) / static_cast<f32>(keys.size()));
+    for (f32& width : widths)
+        width += share;
+    return widths;
+}
+
 /// The tooltip of the item just drawn: @p refusal when it cannot run, else @p tip.
 void TipOrRefusal(const char* tip, const char* refusal) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(T(refusal != nullptr ? refusal : tip));
+}
+
+void KeyTip(const char* key) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(hotkeys::Expand(T((std::string(key) + ".tip").c_str())).c_str());
 }
 
 const char* JointKey(wem::JointKind kind) {

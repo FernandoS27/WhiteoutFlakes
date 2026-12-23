@@ -378,10 +378,10 @@
       <tr><td><span class="ui">擺姿</span></td><td>進入測試姿勢，手動移動骨骼，查看蒙皮如何跟隨。再按一次即回到靜止。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">自動</span></td><td>為選取範圍或整個模型產生權重。它的箭頭用來選擇方法。<span class="ui">熱度</span>：從每個點可見的骨骼沿表面擴散的權重。以可取消的工作執行。<span class="ui">測地線</span>：依穿過模型體積的距離計算的權重，可觸及盔甲、綁帶與重疊的部件。以可取消的工作執行。另外兩種是<span class="ui">包絡</span>和<span class="ui">依島剛性</span>。</td><td></td></tr>
       <tr><td><span class="ui">剛性</span></td><td>將每個選取的點整體指定給主骨骼</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">平滑權重</span></td><td>平滑：將每個選取的點向鄰點混合，每按一次一輪</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">平滑權重</span></td><td>平滑：將每個選取的點向鄰點混合，強度和次數在面板中設定</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">鏡像權重</span></td><td>鏡像：選取到其鏡像；未選取時為整個模型（箭頭設定軸）</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">正規化</span></td><td>正規化：讓每個選取點的權重總和為 1</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">精簡</span></td><td>精簡：捨去低於 0.01 的權重後正規化</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">精簡</span></td><td>精簡：捨去低於面板中所設數值的權重後正規化</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">複製權重</span><br><span class="ui">貼上權重</span></td><td>複製選取點的權重。 把複製的權重貼上到選取。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>筆刷大小</td><td>縮小與放大。按住 <kbd>Shift</kbd> 時，同樣的兩個按鍵改為設定筆刷強度。</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>把一側鏡像到另一側（<kbd>M</kbd>）。按鈕上的箭頭用來設定軸。</li>
   <li>把<span class="ui">問題</span>區段清空：它統計的每一類問題都有一顆<span class="ui">修正</span>按鈕。</li>
 </ol>
-<div class="note"><p><strong>一個點最多跟隨四根骨骼。</strong>超過的會列在<span class="ui">問題</span>底下，<span class="ui">權重</span>群組裡有一個處理它的命令。限制：保留每個點最重的四根骨骼。</p></div>
+<div class="note"><p><strong>一個點最多跟隨四根骨骼。</strong>超過的會列在<span class="ui">問題</span>底下，<span class="ui">權重</span>群組裡有一個處理它的命令。限制：保留每個點最重的骨骼，數量在面板中設定。</p></div>
 
 <p class="next"><a href="physics.html">接下來：物理</a></p>
 

@@ -43,6 +43,9 @@ public:
 private:
     void BuildList(edit::EditSession& session);
     void BuildDetails(edit::EditSession& session);
+    /// What the selected profile leaves out: each mesh and node with the arrow
+    /// that shows it and the button that adds it.
+    void BuildLeftOut(edit::EditSession& session);
     void BuildCrossPopup(edit::EditSession& session);
 
     UiContext& ctx_;

@@ -52,8 +52,9 @@ std::optional<System> SystemOf(const wem::Node& node) {
     return std::nullopt;
 }
 
-/// @p mask back into the payload's two words, as one entry.
-void SetMask(edit::EditSession& session, u32 node, u32 mask) {
+/// @p mask back into the payload's two words, as one entry @p commit takes with
+/// the channels @p bits it is about.
+void SetMask(edit::EditSession& session, u32 node, u32 mask, u32 bits, const Sc2ForcesCommit& commit) {
     wem::NodeTree& tree = *session.Nodes();
     edit::NodeProps props = edit::CaptureNodeProps(tree, node);
     const u16 local = static_cast<u16>(mask & 0xFFFFu);
@@ -65,7 +66,10 @@ void SetMask(edit::EditSession& session, u32 node, u32 mask) {
         r->localForces = local;
         r->worldForces = world;
     }
-    if (edit::NodePropsEdit e = edit::SetNodeProps(tree, node, std::move(props)); !e.empty())
+    edit::NodePropsEdit e = edit::SetNodeProps(tree, node, std::move(props));
+    if (commit)
+        commit(std::move(e), bits);
+    else if (!e.empty())
         session.Commit(std::move(e));
 }
 
@@ -119,7 +123,7 @@ void Wrapped(const char* text, const ImVec4* colour = nullptr) {
 
 } // namespace
 
-u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
+u32 BuildSc2Forces(edit::EditSession& session, u32 node, u32 mixed, const Sc2ForcesCommit& commit) {
     wem::Document& document = session.Document();
     const u32 m = session.ModelIndex();
     if (m >= document.models.size() || node >= document.models[m].nodes.size())
@@ -152,6 +156,7 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
     look.localKey = "effects.forces.local";
     look.worldKey = "effects.forces.world";
     look.quiet = ~own & 0xFFFFu;
+    look.mixed = mixed;
     look.tip = [&](u32 bit) {
         const std::string on = namesOn(1u << bit);
         char text[512];
@@ -171,8 +176,11 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
         }
         return tip;
     };
-    if (const i32 bit = ChannelGrid(mask, look); bit >= 0)
-        SetMask(session, node, mask ^ (1u << bit));
+    if (const i32 bit = ChannelGrid(mask, look); bit >= 0) {
+        // From a mark, on for all of them.
+        const u32 one = 1u << bit;
+        SetMask(session, node, (mixed & one) != 0 ? mask | one : mask ^ one, one, commit);
+    }
 
     // ---- Pushed by: each field of the model, and why one does not push ----
     ImGui::SeparatorText(T("effects.fields.pane"));
@@ -197,7 +205,7 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node) {
         const u32 next = pushes ? mask & ~field.channels : mask | first;
         ImGui::BeginDisabled(field.channels == 0);
         if (ImGui::Checkbox("##pushes", &pushes))
-            SetMask(session, node, next);
+            SetMask(session, node, next, mask ^ next, commit);
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
             char text[512];

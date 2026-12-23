@@ -5,6 +5,8 @@
 #include "edit/anim_key_ops.h"
 #include "edit/anim_layers_cache.h"
 #include "edit/anim_mirror.h"
+#include "edit/edit_session.h"
+#include "edit/index_follower.h"
 #include "edit/node_edits.h"
 
 #include <whiteout/models/wem/anim/crossing.h>
@@ -167,6 +169,57 @@ void ResolveLayering(const wem::Document& document, u32 model, AnimLayering& lay
     layering.main.clip = LayerClipOf(document, model, layering.main.clip, layering.main.name);
     for (AnimLayer& layer : layering.layers)
         layer.clip = LayerClipOf(document, model, layer.clip, layer.name);
+}
+
+void FollowLayering(IndexFollower& follower, const EditSession& session, AnimLayering& layering) {
+    std::vector<IndexRef> refs{{HandleKind::Clip, &layering.main.clip}};
+    for (AnimLayer& layer : layering.layers)
+        refs.push_back({HandleKind::Clip, &layer.clip});
+    follower.Follow(session, refs);
+    const wem::Document& document = session.Document();
+    const auto rename = [&](AnimLayer& layer) {
+        if (IsModelClip(document, session.ModelIndex(), layer.clip))
+            layer.name = document.clips[layer.clip].name;
+    };
+    rename(layering.main);
+    for (AnimLayer& layer : layering.layers)
+        rename(layer);
+    ResolveLayering(document, session.ModelIndex(), layering);
+}
+
+void RemoveLayer(AnimLayering& layering, i32& selected, usize at) {
+    if (at >= layering.layers.size())
+        return;
+    layering.layers.erase(layering.layers.begin() + static_cast<std::ptrdiff_t>(at));
+    if (selected > static_cast<i32>(at))
+        --selected;
+    selected = std::min(selected, static_cast<i32>(layering.layers.size()) - 1);
+}
+
+void DuplicateLayer(AnimLayering& layering, i32& selected, usize at) {
+    if (at >= layering.layers.size())
+        return;
+    const AnimLayer copy = layering.layers[at];
+    layering.layers.insert(layering.layers.begin() + static_cast<std::ptrdiff_t>(at) + 1, copy);
+    selected = static_cast<i32>(at) + 1;
+}
+
+bool MoveLayer(AnimLayering& layering, i32& selected, usize at, i32 by) {
+    const i64 to = static_cast<i64>(at) + by;
+    if (at >= layering.layers.size() || to < 0 || to >= static_cast<i64>(layering.layers.size()) || by == 0)
+        return false;
+    std::swap(layering.layers[at], layering.layers[static_cast<usize>(to)]);
+    if (selected == static_cast<i32>(at))
+        selected = static_cast<i32>(to);
+    else if (selected == static_cast<i32>(to))
+        selected = static_cast<i32>(at);
+    return true;
+}
+
+bool LayersUse(const AnimLayering& layering, u32 clip) {
+    return clip != wem::kInvalidIndex &&
+           (layering.main.clip == clip || std::any_of(layering.layers.begin(), layering.layers.end(),
+                                                      [&](const AnimLayer& layer) { return layer.clip == clip; }));
 }
 
 bool IsLayerSource(const wem::Document& document, u32 model, u32 clip) {

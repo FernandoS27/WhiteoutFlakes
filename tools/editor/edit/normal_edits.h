@@ -54,6 +54,11 @@ struct AutoSmoothParams {
 /// Every edge the selection names, or every edge when it names none: hard
 /// where its faces meet at more than the angle, soft elsewhere.
 NormalsSaid RunAutoSmooth(const ElementScope& scope, MeshLevel level, const AutoSmoothParams& params);
+/// What @ref RunAutoSmooth would leave hard, per offered mesh, without writing
+/// it: what the view draws while the angle is dragged. False, with @p hard as
+/// it was, where the meshes are too many faces to work out again every degree.
+bool PreviewAutoSmooth(const ElementScope& scope, MeshLevel level, const AutoSmoothParams& params,
+                       std::vector<std::vector<u32>>& hard);
 /// Auto smooth over everything at @p angleDeg, every normal back to automatic
 /// and every tangent rebuilt: one entry.
 NormalsSaid RunReshadeAll(const ElementScope& scope, f32 angleDeg);

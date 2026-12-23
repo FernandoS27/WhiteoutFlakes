@@ -757,7 +757,6 @@ void PhysicsRibbon::BuildTool() {
     if (!session || rig_ == nullptr)
         return;
     edit::PhysicsViewOptions& view = session->PhysicsView();
-    PhysicsCreateTool& create = overlay_.Create();
     const edit::PhysicsTool lit = rig_->Lit();
     const bool hasRagdoll =
         edit::ChosenRagdoll(session->Document().models[session->ModelIndex()].physics, view.ragdoll) != 0;
@@ -766,49 +765,33 @@ void PhysicsRibbon::BuildTool() {
         // Each a toggle, lit while it is the tool in hand; its ▾ is the
         // wheel's ring of the same name (§5.1).
         const auto tool = [&](bool first, const char* id, ui::Icon icon, const char* name, const char* tip,
-                              edit::PhysicsTool which, const char* popup, const std::function<void()>& light) {
+                              edit::PhysicsTool which, const char* popup) {
             if (!first)
                 ImGui::SameLine(0.0f, ui::RibbonIconGap());
             const std::string text = std::string(T(name)) + "\n" + hotkeys::Expand(T(tip));
             const Press press = ui::RibbonIconButton(id, icon, text.c_str(), true, lit == which, true);
             const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
-            if (press == Press::Main) {
-                if (lit == which) {
-                    rig_->LightAuto(false);
-                    create.Disarm();
-                } else {
-                    light();
-                }
-            } else if (press == Press::Menu) {
+            if (press == Press::Main)
+                rig_->Press(*session, which);
+            else if (press == Press::Menu)
                 ImGui::OpenPopup(popup);
-            }
             return anchor;
         };
         ui::BeginRibbonRows(2, 0.0f);
-        const ui::PopupAnchor bodyAt =
-            tool(true, "##physics.tool.body", edit::ShapeKindIcon(view.bodyKind), "physics.tool.body",
-                 "physics.tool.body.tip", edit::PhysicsTool::Body, "##physics.body.menu", [&] {
-                     rig_->LightAuto(false);
-                     create.ArmBody(view.bodyKind, view);
-                 });
+        const ui::PopupAnchor bodyAt = tool(true, "##physics.tool.body", edit::ShapeKindIcon(view.bodyKind),
+                                            "physics.tool.body", "physics.tool.body.tip", edit::PhysicsTool::Body,
+                                            "##physics.body.menu");
         Menu("##physics.body.menu", bodyAt, edit::PhysicsSubmenu::Body);
-        const ui::PopupAnchor jointAt =
-            tool(false, "##physics.tool.joint", edit::JointKindIcon(view.jointKind), "physics.tool.joint",
-                 "physics.tool.joint.tip", edit::PhysicsTool::Joint, "##physics.joint.menu", [&] {
-                     rig_->LightAuto(false);
-                     create.ArmJoin(view.jointKind, view);
-                 });
+        const ui::PopupAnchor jointAt = tool(false, "##physics.tool.joint", edit::JointKindIcon(view.jointKind),
+                                             "physics.tool.joint", "physics.tool.joint.tip", edit::PhysicsTool::Joint,
+                                             "##physics.joint.menu");
         Menu("##physics.joint.menu", jointAt, edit::PhysicsSubmenu::Joint);
-        const ui::PopupAnchor fieldAt =
-            tool(true, "##physics.tool.field", edit::ForceKindIcon(view.forceKind), "physics.tool.field",
-                 "physics.tool.field.tip", edit::PhysicsTool::Field, "##physics.force.menu", [&] {
-                     rig_->LightAuto(false);
-                     create.ArmForce(view.forceKind, view.forceVolume, view);
-                 });
+        const ui::PopupAnchor fieldAt = tool(true, "##physics.tool.field", edit::ForceKindIcon(view.forceKind),
+                                             "physics.tool.field", "physics.tool.field.tip", edit::PhysicsTool::Field,
+                                             "##physics.force.menu");
         Menu("##physics.force.menu", fieldAt, edit::PhysicsSubmenu::Force);
-        const ui::PopupAnchor autoAt =
-            tool(false, "##physics.tool.auto", ui::Icon::Ragdoll, "physics.tool.auto", "physics.tool.auto.tip",
-                 edit::PhysicsTool::Auto, "##physics.ragdoll.menu", [&] { rig_->LightAuto(true); });
+        const ui::PopupAnchor autoAt = tool(false, "##physics.tool.auto", ui::Icon::Ragdoll, "physics.tool.auto",
+                                            "physics.tool.auto.tip", edit::PhysicsTool::Auto, "##physics.ragdoll.menu");
         ui::SetNextPopupUnder(autoAt);
         if (ImGui::BeginPopup("##physics.ragdoll.menu")) {
             if (wheel_) {

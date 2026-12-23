@@ -4,6 +4,7 @@
 // (material_forms.cpp, material_forms_sc2.cpp).
 
 #include "localization.h"
+#include "ui/mixed_fields.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
@@ -17,21 +18,24 @@ struct Bit {
     const char* tip = nullptr;
 };
 
-inline bool BitCheckbox(const Bit& bit, u32& word) {
+/// @p bit of @p word. A bit of @p mixed, which the picked materials do not
+/// share, is marked; one pressed is put in @p pressed.
+inline bool BitCheckbox(const Bit& bit, u32& word, u32 mixed = 0, u32* pressed = nullptr) {
     bool on = (word & bit.mask) != 0;
-    const bool pressed = ImGui::Checkbox(i18n::tr(bit.key), &on);
+    const bool clicked = ui::MixedCheckbox(i18n::tr(bit.key), on, (mixed & bit.mask) != 0);
     if (bit.tip)
         ImGui::SetItemTooltip("%s", i18n::tr(bit.tip));
-    if (!pressed)
+    if (!clicked)
         return false;
     word = on ? (word | bit.mask) : (word & ~bit.mask);
+    if (pressed)
+        *pressed |= bit.mask;
     return true;
 }
 
 /// The word itself, so a bit no checkbox names still round-trips.
-inline bool HexWord(const char* label, u32& word) {
-    return ImGui::InputScalar(label, ImGuiDataType_U32, &word, nullptr, nullptr, "%08X",
-                              ImGuiInputTextFlags_CharsHexadecimal);
+inline bool HexWord(const char* label, u32& word, bool mixed = false) {
+    return ui::MixedInput(label, word, "%08X", ImGuiInputTextFlags_CharsHexadecimal, mixed);
 }
 
 /// "keyed": a static value under a channel still plays outside the keys, so the

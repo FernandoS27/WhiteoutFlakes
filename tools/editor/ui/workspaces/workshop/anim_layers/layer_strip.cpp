@@ -15,11 +15,11 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <optional>
 #include <string>
 
 namespace whiteout::flakes {
@@ -213,6 +213,31 @@ void LayerStrip::BuildControls(u32 length) {
     ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + rowHeight));
 }
 
+bool LayerRowMenu(edit::AnimLayering& layering, i32& selected, usize at) {
+    if (!ImGui::BeginPopupContextItem("##rowmenu"))
+        return false;
+    // The one pointed at is the one it acts on, and what the panel shows.
+    selected = static_cast<i32>(at);
+    bool changed = false;
+    if (ImGui::MenuItem(T("layers.duplicate"))) {
+        edit::DuplicateLayer(layering, selected, at);
+        changed = true;
+    }
+    ImGui::MenuItem(T("layers.enabled"), nullptr, &layering.layers[at].enabled);
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("layers.earlier"), nullptr, false, at > 0))
+        changed |= edit::MoveLayer(layering, selected, at, -1);
+    if (ImGui::MenuItem(T("layers.later"), nullptr, false, at + 1 < layering.layers.size()))
+        changed |= edit::MoveLayer(layering, selected, at, 1);
+    ImGui::Separator();
+    if (ImGui::MenuItem(T("layers.remove"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str())) {
+        edit::RemoveLayer(layering, selected, at);
+        changed = true;
+    }
+    ImGui::EndPopup();
+    return changed;
+}
+
 void LayerStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
     const wem::Document& document = session.Document();
     WorkshopState& ws = ctx_.app.Edit().Workshop();
@@ -225,7 +250,6 @@ void LayerStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
     const f32 frame = ImGui::GetFrameHeight();
     const f32 pad = ImGui::GetStyle().ItemSpacing.x;
     const i32 rows = 2 + static_cast<i32>(layers.size());
-    std::optional<usize> removed;
     for (i32 r = 0; r < rows; ++r) {
         const f32 y = at.y + rulerHeight_ + static_cast<f32>(r) * rowHeight_;
         if (y >= bottom)
@@ -261,23 +285,18 @@ void LayerStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
             const bool known = edit::IsLayerSource(document, session.ModelIndex(), layer.clip);
             std::string label = main ? std::string(T("layers.strip.main")) + ": " + layer.name : layer.name;
             if (!known)
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(ws.layersSelected == index));
             const f32 w = std::max(at.x + width - pad - ImGui::GetCursorScreenPos().x, 10.0f);
-            if (ImGui::Selectable((label + "##row").c_str(), ws.layersSelected == index, 0, ImVec2(w, frame)))
+            if (ui::PickRow((label + "##row").c_str(), ws.layersSelected == index, 0, ImVec2(w, frame)))
                 ws.layersSelected = index;
             if (!known)
                 ImGui::PopStyleColor();
-            if (!main && ImGui::BeginPopupContextItem("##rowmenu")) {
-                if (ImGui::MenuItem(T("layers.remove")))
-                    removed = static_cast<usize>(r - 2);
-                ImGui::EndPopup();
+            if (!main && LayerRowMenu(ws.layering, ws.layersSelected, static_cast<usize>(r - 2))) {
+                ImGui::PopID();
+                return;
             }
         }
         ImGui::PopID();
-    }
-    if (removed) {
-        layers.erase(layers.begin() + static_cast<std::ptrdiff_t>(*removed));
-        ws.layersSelected = std::min<i32>(ws.layersSelected, static_cast<i32>(layers.size()) - 1);
     }
 }
 
@@ -534,8 +553,7 @@ void LayerStrip::BuildMenus(edit::EditSession& session) {
                 ImGui::Separator();
                 ImGui::MenuItem(T("layers.bar.enabled"), nullptr, &layer->enabled);
                 if (ImGui::MenuItem(T("layers.remove"))) {
-                    ws.layering.layers.erase(ws.layering.layers.begin() + (menuRow_ - 2));
-                    ws.layersSelected = std::min<i32>(ws.layersSelected, static_cast<i32>(ws.layering.layers.size()) - 1);
+                    edit::RemoveLayer(ws.layering, ws.layersSelected, static_cast<usize>(menuRow_ - 2));
                     ImGui::CloseCurrentPopup();
                 }
             }

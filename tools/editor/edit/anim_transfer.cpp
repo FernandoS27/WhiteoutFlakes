@@ -508,6 +508,14 @@ u32 SameNamed(const wem::Document& document, u32 model, const std::string& name)
 
 } // namespace
 
+u32 AlreadyNamed(const wem::Document& target, u32 model, const wem::Document& source, std::span<const u32> clips) {
+    u32 count = 0;
+    for (const u32 c : clips)
+        if (c < source.clips.size() && SameNamed(target, model, source.clips[c].name) != wem::kInvalidIndex)
+            ++count;
+    return count;
+}
+
 // ---- The equivalence -----------------------------------------------------------------
 
 u32 NodeEquivalence::matched() const {
@@ -791,6 +799,38 @@ NodeEquivalence EquivalenceWithManual(const wem::Model& target, const wem::Model
         }
     }
     return map;
+}
+
+std::vector<std::pair<std::string, u32>> CarryManual(const wem::Model& target, const wem::Model& before,
+                                                     const wem::Model& after,
+                                                     std::span<const std::pair<std::string, u32>> manual) {
+    std::vector<std::pair<std::string, u32>> kept;
+    if (manual.empty())
+        return kept;
+    const NodeEquivalence own = MatchNodes(target, before);
+    const auto named = [&](u32 node) {
+        if (node >= before.nodes.size() || before.nodes.nodes[node].name.empty())
+            return wem::kInvalidNode;
+        for (u32 n = 0; n < after.nodes.size(); ++n)
+            if (TransfersNode(after.nodes.nodes[n]) && after.nodes.nodes[n].name == before.nodes.nodes[node].name)
+                return n;
+        return wem::kInvalidNode;
+    };
+    for (const auto& [name, picked] : manual) {
+        if (picked < before.nodes.size()) {
+            if (const u32 there = named(picked); there != wem::kInvalidNode)
+                kept.emplace_back(name, there);
+            continue;
+        }
+        for (u32 n = 0; n < target.nodes.size(); ++n) {
+            if (target.nodes.nodes[n].name != name)
+                continue;
+            if (named(own.source[n]) != wem::kInvalidNode)
+                kept.emplace_back(name, wem::kInvalidNode);
+            break;
+        }
+    }
+    return kept;
 }
 
 // ---- The transfer --------------------------------------------------------------------

@@ -22,7 +22,7 @@
   "th.tool": "Tool",
   "th.where": "Where",
   "th.says": "What the program says of it",
-  "where.tool": "The {{UI:workshop.tool}} box at the top of the panel, in the {{UI:ribbon.mode.workshop}}",
+  "where.tool": "The icons at the top of the panel, in the {{UI:ribbon.mode.workshop}}",
   "where.sets": "The {{UI:workshop.tool.track_sets}} panel",
   "where.layer": "The {{UI:workshop.tool.anim_layers}} panel, among the rows of a layer",
   "where.foot": "The foot of the {{UI:workshop.tool.anim_layers}} panel",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, then {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. The Track Sets tool, and a set",
-  "set.1": "On the rail, choose {{UI:ribbon.mode.workshop}}. Its panel opens on the first tool of its {{UI:workshop.tool}} box, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Open the {{UI:workshop.tool}} box and choose {{UI:workshop.tool.track_sets}}. The panel shows three buttons and a note in grey: \"{{UIT:trackset.none}}\"",
+  "set.1": "On the rail, choose {{UI:ribbon.mode.workshop}}. Its panel opens on the first of its tools, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Click {{UI:workshop.tool.track_sets}}'s icon at the top of the panel. The panel shows three buttons and a note in grey: \"{{UIT:trackset.none}}\"",
   "set.3": "Press {{UI:trackset.add}}: \"{{UIT:trackset.add.tip}}\" A set named <code>TrackSet</code> is listed, with \"0 tracks, 0 anims\" beside it, and the rest of the panel fills in. The tab's name gains a dot: a set is part of the model, and the model has changed.",
   "alt.tool": "The Workshop on Track Sets, with the marine in the view from its front left. The panel lists one set, TrackSet, over a table of animations and a tree of nodes.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. The clip starts in {{UI:ribbon.mode.animations}}: the recording passes through that workspace on its way and looks at the skeleton. It changes nothing there.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Anim Layers, and a main animation",
   "main.p1": "The set is made. {{UI:workshop.tool.anim_layers}} is the tool that uses it: \"{{UIT:layers.intro}}\"",
-  "main.1": "Open the {{UI:workshop.tool}} box and choose {{UI:workshop.tool.anim_layers}}. The panel offers one box, {{UI:layers.main}}, and a strip with a time ruler opens under the view.",
+  "main.1": "Click {{UI:workshop.tool.anim_layers}}'s icon at the top of the panel. The panel offers one box, {{UI:layers.main}}, and a strip with a time ruler opens under the view.",
   "main.2": "Open that box, which reads {{UI:layers.main.none}}, and choose <code>Attack</code>. The box's tooltip: \"{{UIT:layers.main.tip}}\"",
   "main.3": "The panel fills in: a {{UI:layers.length}} of 867 ms, a list of layers with nothing in it, and at the foot, under {{UI:layers.bake}}, the name the result will get, <code>Attack Layered</code>. The strip has two bars, the new animation in red over the main one in purple. The marine fires where it stands, over and over.",
   "alt.main": "Anim Layers with a main animation: the marine from the front, firing with both feet planted, the panel reading Attack, a length of 867 ms and No layers yet, and under the view a strip with a red bar named Attack Layered over a purple one named Attack.",

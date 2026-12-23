@@ -12,7 +12,10 @@
 #include "edit/ik_rebuild.h"
 #include "localization.h"
 #include "ui/form_kit.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/profile.h>
@@ -23,6 +26,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <span>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,6 +74,11 @@ const char* KindKey(wem::StageKind kind) {
     }
 }
 
+/// The stage a document's list last had picked, by id: 0 for none yet.
+struct PickedStage {
+    u32 id = 0;
+};
+
 /// @p nodes' names, joined.
 std::string NamesOf(const wem::NodeTree& tree, const std::vector<u32>& nodes) {
     std::string out;
@@ -94,8 +103,27 @@ u32 AddedStage(const std::vector<wem::PoseStage>& before, const std::vector<wem:
 
 PoseStageEditor::PoseStageEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void PoseStageEditor::Build(edit::EditSession& session) {
-    Note("stages.intro");
+u32 PoseStageEditor::HomeOf(const wem::PoseStage& stage) {
+    if (stage.driven.empty() || !(wem::IsConstraint(stage.kind) || wem::IsIkStage(stage.kind)))
+        return wem::kInvalidNode;
+    return wem::IsConstraint(stage.kind) ? stage.driven.front() : stage.driven.back();
+}
+
+void PoseStageEditor::Build(edit::EditSession& session, ToolFoot& foot) {
+    foot.message = &said_;
+    PickedStage& picked = session.State<PickedStage>();
+    if (session.ModelIndex() < session.Document().models.size()) {
+        const std::vector<wem::PoseStage>& stages = session.Document().models[session.ModelIndex()].poseStages;
+        const auto at = std::find_if(stages.begin(), stages.end(),
+                                     [&](const wem::PoseStage& stage) { return stage.id == picked.id; });
+        if (at != stages.end())
+            selected_ = static_cast<u32>(at - stages.begin());
+        else if (picked.id == 0 || selected_ >= stages.size())
+            selected_ = 0;
+    }
+    if (const wem::Document& document = session.Document();
+        session.ModelIndex() < document.models.size() && document.models[session.ModelIndex()].poseStages.empty())
+        Note("stages.intro");
     BuildList(session);
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -103,6 +131,8 @@ void PoseStageEditor::Build(edit::EditSession& session) {
         BuildStage(session, selected_);
     if (wem::IsStarCraft(session.DrawnProfile()))
         BuildPreview(session);
+    if (model < document.models.size() && selected_ < document.models[model].poseStages.size())
+        picked.id = document.models[model].poseStages[selected_].id;
 }
 
 void PoseStageEditor::BuildPreview(edit::EditSession& session) {
@@ -115,7 +145,9 @@ void PoseStageEditor::BuildPreview(edit::EditSession& session) {
     Tip("stages.test_ground.tip");
     ImGui::BeginDisabled(!preview.ground);
     ImGui::DragFloat(T("stages.ground_height"), &preview.groundHeight, 0.01f, -10.0f, 10.0f, "%.2f");
+    Tip("stages.ground_height.tip");
     ImGui::SliderFloat(T("stages.ground_tilt"), &preview.groundTilt, -45.0f, 45.0f, "%.0f°");
+    Tip("stages.ground_tilt.tip");
     ImGui::EndDisabled();
     ImGui::Checkbox(T("stages.aim_at"), &preview.aim);
     Tip("stages.aim_at.tip");
@@ -125,6 +157,7 @@ void PoseStageEditor::BuildPreview(edit::EditSession& session) {
     if (ImGui::Button(T("stages.aim_reset")))
         preview.aimPlaced = false;
     ImGui::EndDisabled();
+    Tip("stages.aim_reset.tip");
 }
 
 void PoseStageEditor::BuildList(edit::EditSession& session) {
@@ -137,14 +170,61 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     if (stages.empty())
         Note("stages.none");
     // As they run, which puts a stage after the ones that move what it reads.
+    names_.Begin();
+    std::optional<u32> removed;
+    std::optional<u32> toggled;
     for (const std::size_t at : wem::StageRunOrder(document.models[model])) {
         const u32 i = static_cast<u32>(at);
+        if (names_.Renaming(i)) {
+            ImGui::PushID(static_cast<int>(i));
+            if (const std::optional<std::string> name = names_.Field()) {
+                wem::PoseStage stage = stages[i];
+                stage.name = *name;
+                session.Commit(edit::SetStage(document, model, i, stage));
+            }
+            ImGui::PopID();
+            continue;
+        }
         char label[256];
         std::snprintf(label, sizeof(label), "%s  (%s)##stage%u", stages[i].name.c_str(), T(KindKey(stages[i].kind)),
                       stages[i].id);
-        if (ImGui::Selectable(label, selected_ == i))
+        ImGui::PushID(static_cast<int>(i));
+        // A stage the game runs itself has no switch here.
+        bool on = stages[i].enabled || wem::IsGameStage(stages[i].kind);
+        ImGui::BeginDisabled(wem::IsGameStage(stages[i].kind));
+        if (ImGui::Checkbox("##on", &on))
+            toggled = i;
+        ImGui::EndDisabled();
+        Tip(wem::IsGameStage(stages[i].kind) ? "stages.sc2.runs_in_game" : "stages.enabled.tip");
+        ImGui::SameLine();
+        if (ui::PickRow(label, selected_ == i)) {
             selected_ = i;
+            names_.Pick();
+        }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            names_.Rename(i, stages[i].name);
+        if (const ui::RowNames::Asked asked = names_.Menu("stages.remove"); asked.open) {
+            selected_ = i;
+            if (asked.rename)
+                names_.Rename(i, stages[i].name);
+            if (asked.remove)
+                removed = i;
+            if (const u32 home = HomeOf(stages[i]); home < document.models[model].nodes.size()) {
+                ImGui::Separator();
+                if (ImGui::MenuItem(T("ik.setup_in_nodes")))
+                    ctx_.GoTo(UiContext::GoToRequest::Kind::Node, home);
+            }
+            ui::RowNames::EndMenu();
+        }
+        ImGui::PopID();
     }
+    if (toggled) {
+        wem::PoseStage stage = stages[*toggled];
+        stage.enabled = !stage.enabled;
+        session.Commit(edit::SetStage(document, model, *toggled, stage));
+    }
+    if (removed)
+        Remove(session, *removed);
 
     // A new stage drives the selected nodes, in the order they were picked. A
     // constraint is added on its node, in the Nodes workspace's Edit tab, and
@@ -176,12 +256,14 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
         for (const wem::PoseStage& stage : document.models[model].poseStages)
             had.push_back(stage.id);
         session.BeginGroup(T("stages.ik_from_rig"));
-        if (session.Commit(edit::AddIkFromRig(document, model, T("stages.goal"), T("ik.pole_name"))) && fitOnAdd_) {
-            std::vector<u32> made;
-            const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
-            for (u32 s = 0; s < stages.size(); ++s)
-                if (std::find(had.begin(), had.end(), stages[s].id) == had.end())
-                    made.push_back(s);
+        const bool added =
+            session.Commit(edit::AddIkFromRig(document, model, T("stages.goal"), T("ik.pole_name")));
+        std::vector<u32> made;
+        const std::vector<wem::PoseStage>& now = document.models[model].poseStages;
+        for (u32 s = 0; s < now.size(); ++s)
+            if (std::find(had.begin(), had.end(), now[s].id) == had.end())
+                made.push_back(s);
+        if (added && fitOnAdd_) {
             std::vector<u32> clips;
             for (u32 c = 0; c < document.clips.size(); ++c)
                 if (edit::IsModelClip(document, model, c) && !edit::IsGlobalLoop(document.clips[c]))
@@ -190,13 +272,40 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
                 session.Commit(edit::FitIkGoals(document, model, made, clips, {}));
         }
         session.EndGroup();
+        if (made.empty()) {
+            said_.Note(T("stages.ik_from_rig.none"));
+        } else {
+            char said[160];
+            std::snprintf(said, sizeof(said), T("stages.ik_from_rig.done"), static_cast<unsigned>(made.size()));
+            said_.Done(said);
+        }
     }
     Tip("stages.ik_from_rig.tip");
-    ImGui::SameLine();
+    ui::SameLineForCheckbox(T("stages.ik_from_rig.fit"));
     ImGui::Checkbox(T("stages.ik_from_rig.fit"), &fitOnAdd_);
     Tip("stages.ik_from_rig.fit.tip");
     if (wem::IsStarCraft(session.Profile()))
         BuildMaxLimbs(session);
+}
+
+void PoseStageEditor::Remove(edit::EditSession& session, u32 index) {
+    session.Commit(edit::RemoveStage(session.Document(), session.ModelIndex(), index));
+    selected_ = index > 0 ? index - 1 : 0;
+    const std::vector<wem::PoseStage>& left = session.Document().models[session.ModelIndex()].poseStages;
+    session.State<PickedStage>().id = selected_ < left.size() ? left[selected_].id : 0;
+    names_.Stop();
+}
+
+bool PoseStageEditor::Erase(edit::EditSession& session) {
+    if (!names_.Held() || selected_ >= session.Document().models[session.ModelIndex()].poseStages.size())
+        return false;
+    Remove(session, selected_);
+    return true;
+}
+
+void PoseStageEditor::BeginRename(edit::EditSession& session) {
+    if (const auto& stages = session.Document().models[session.ModelIndex()].poseStages; selected_ < stages.size())
+        names_.Rename(selected_, stages[selected_].name);
 }
 
 void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
@@ -205,11 +314,27 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
     const wem::NodeTree& tree = document.models[model].nodes;
     ImGui::SeparatorText(T("stages.max_limbs"));
     Note("stages.max_limbs.note");
-    // A list found before an edit names nodes by the numbers they had then.
     if (maxFound_ && maxFoundAt_ != session.Serial()) {
         maxLimbs_.clear();
         maxTicked_.clear();
         maxFound_ = false;
+    }
+    // A list found before an edit names its nodes and animations by the numbers
+    // they had then: followed, and a limb that lost either end goes.
+    std::vector<edit::IndexRef> held;
+    for (wem::IkJoint& joint : maxLimbs_) {
+        for (u32* node : {&joint.node, &joint.host, &joint.part})
+            held.push_back({edit::HandleKind::Node, node});
+        for (u32& clip : joint.clips)
+            held.push_back({edit::HandleKind::Clip, &clip});
+    }
+    maxFollow_.Follow(session, held);
+    for (usize i = maxLimbs_.size(); i-- > 0;) {
+        std::erase(maxLimbs_[i].clips, wem::kInvalidIndex);
+        if (maxLimbs_[i].node < tree.size() && maxLimbs_[i].host < tree.size())
+            continue;
+        maxLimbs_.erase(maxLimbs_.begin() + static_cast<std::ptrdiff_t>(i));
+        maxTicked_.erase(maxTicked_.begin() + static_cast<std::ptrdiff_t>(i));
     }
     if (ImGui::Button(T("stages.max_find"))) {
         maxLimbs_ = edit::OfferedIkJoints(document, model);
@@ -268,7 +393,7 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     Tip("stages.max_rebuild.tip");
-    ImGui::SameLine();
+    ui::SameLineForCheckbox(T("stages.max_fit_curves"));
     ImGui::Checkbox(T("stages.max_fit_curves"), &fitCurvesOnRebuild_);
     Tip("stages.max_fit_curves.tip");
     for (const std::string& line : maxReport_)
@@ -289,19 +414,15 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     bool editing = false;
     const auto commit = [&] { session.Commit(edit::SetStage(document, model, index, stage)); };
     ImGui::SeparatorText(T(KindKey(stage.kind)));
-    if (wem::IsConstraint(stage.kind)) {
-        Note("stages.constraint_on_node");
-        draftEditing_ = false;
-        return;
-    }
-    if (wem::IsIkStage(stage.kind)) {
-        Note("stages.ik_on_node");
-        const u32 end = stage.driven.empty() ? wem::kInvalidNode : stage.driven.back();
-        ImGui::BeginDisabled(end >= tree.size());
+    if (wem::IsConstraint(stage.kind) || wem::IsIkStage(stage.kind)) {
+        const bool constraint = wem::IsConstraint(stage.kind);
+        Note(constraint ? "stages.constraint_on_node" : "stages.ik_on_node");
+        const u32 home = HomeOf(stage);
+        ImGui::BeginDisabled(home >= tree.size());
         if (ImGui::Button(T("ik.setup_in_nodes")))
-            ctx_.GoTo(UiContext::GoToRequest::Kind::Node, end);
+            ctx_.GoTo(UiContext::GoToRequest::Kind::Node, home);
         ImGui::EndDisabled();
-        Tip("stages.ik_in_nodes.tip");
+        Tip(constraint ? "stages.constraint_in_nodes.tip" : "stages.ik_in_nodes.tip");
         draftEditing_ = false;
         return;
     }
@@ -317,6 +438,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         commit();
     if (ImGui::Checkbox(T("stages.enabled"), &stage.enabled))
         commit();
+    Tip("stages.enabled.tip");
 
     // What it writes and what it reads, both from the selection.
     const std::vector<u32>& picked = session.Selection().Items();
@@ -344,14 +466,17 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     switch (stage.kind) {
     case wem::StageKind::Spring:
         ImGui::SliderFloat(T("stages.stiffness"), &stage.stiffness, 0.0f, 1.0f, "%.2f");
+        Tip("stages.stiffness.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
         ImGui::SliderFloat(T("stages.damping"), &stage.damping, 0.0f, 1.0f, "%.2f");
+        Tip("stages.damping.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
         ImGui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
+        Tip("stages.gravity.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
@@ -359,6 +484,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     case wem::StageKind::Ragdoll:
     case wem::StageKind::Cloth:
         ImGui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
+        Tip("stages.gravity.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
@@ -369,8 +495,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
     }
     Note("stages.weight_note");
     if (ImGui::Button(T("stages.remove"))) {
-        session.Commit(edit::RemoveStage(document, model, index));
-        selected_ = index > 0 ? index - 1 : 0;
+        Remove(session, index);
     }
     ImGui::PopID();
     draftEditing_ = editing;
@@ -432,7 +557,9 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
         number("stages.sc2.probe_down", leg.probeDown, "%.2f");
         Tip("stages.sc2.probe.tip");
         number("stages.sc2.max_speed", leg.maxSpeed, "%.3f");
+        Tip("stages.sc2.max_speed.tip");
         number("stages.sc2.goal_threshold", leg.goalThreshold, "%.3f");
+        Tip("stages.sc2.goal_threshold.tip");
     } else {
         wem::Sc2TurretParams& turret = stage.turret ? *stage.turret : stage.turret.emplace();
         if (ImGui::Checkbox(T("stages.sc2.main_turret"), &turret.mainTurret))
@@ -471,8 +598,7 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
                             turret.rotationB.y, turret.rotationB.z, turret.rotationB.w);
     }
     if (ImGui::Button(T("stages.remove"))) {
-        session.Commit(edit::RemoveStage(document, model, index));
-        selected_ = index > 0 ? index - 1 : 0;
+        Remove(session, index);
     }
     ImGui::PopID();
     draftEditing_ = editing;

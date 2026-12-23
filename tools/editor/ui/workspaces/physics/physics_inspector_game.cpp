@@ -2,6 +2,7 @@
 // (physics_inspector.h).
 
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "app/viewer_app.h"
@@ -172,7 +173,7 @@ void PhysicsInspector::BuildProblems(edit::EditSession& session, std::optional<e
         std::erase_if(problems, [&](const edit::PhysicsProblem& row) { return edit::AreaOf(row.kind) != *area; });
     char title[96];
     std::snprintf(title, sizeof title, T("physics.problems.title"), static_cast<int>(problems.size()));
-    if (!ImGui::CollapsingHeader((std::string(title) + "##problems").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("physics.problems.title", ui::Icon::ViewProblems, true, title))
         return;
     if (problems.empty()) {
         Note("physics.problems.none");

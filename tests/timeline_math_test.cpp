@@ -168,6 +168,60 @@ TEST_CASE("a time goes to a pixel and back", "[anim][a5]") {
     CHECK(tl::XToMs(empty, 50.0f) == 0.0f);
 }
 
+TEST_CASE("a bar shows a stretch of its clip", "[anim][zoom]") {
+    constexpr u32 kClip = 10000;
+    // The whole of it to begin with, whatever the clip.
+    CHECK(tl::TimeView{}.Whole());
+    const tl::TimeAxis whole{100.0f, 1100.0f, kClip};
+    // Zoomed in about a time, that time keeps its pixel.
+    tl::TimeView view = tl::ZoomView({}, kClip, 3000.0f, 0.5f);
+    CHECK_FALSE(view.Whole());
+    CHECK(std::abs((view.toMs - view.fromMs) - 5000.0f) < 0.01f);
+    const tl::TimeAxis half{100.0f, 1100.0f, kClip, view};
+    CHECK(std::abs(tl::MsToX(half, 3000.0f) - tl::MsToX(whole, 3000.0f)) < 0.01f);
+    CHECK(std::abs(tl::XToMs(half, tl::MsToX(half, 4321.0f)) - 4321.0f) < 0.05f);
+    // The clip's own ends still bound a time read past the bar.
+    CHECK(tl::XToMs(half, -9000.0f) == 0.0f);
+    CHECK(tl::XToMs(half, 90000.0f) == static_cast<f32>(kClip));
+    // And back out: the whole clip again, not a stretch as long.
+    CHECK(tl::ZoomView(view, kClip, 3000.0f, 2.0f).Whole());
+    // Never past an end, and never narrower than a twentieth of a second.
+    view = tl::ZoomView({}, kClip, static_cast<f32>(kClip), 0.1f);
+    CHECK(view.toMs == static_cast<f32>(kClip));
+    for (i32 i = 0; i < 100; ++i)
+        view = tl::ZoomView(view, kClip, 9990.0f, 0.7f);
+    CHECK(std::abs((view.toMs - view.fromMs) - 50.0f) < 0.01f);
+    CHECK(tl::ZoomView({}, 0, 0.0f, 0.5f).Whole());
+    CHECK(tl::ZoomView({}, 30, 10.0f, 0.5f).Whole());
+
+    // Moved along, it stops at either end with its length.
+    view = {2000.0f, 4000.0f};
+    CHECK(tl::PanView(view, kClip, 500.0f) == tl::TimeView{2500.0f, 4500.0f});
+    CHECK(tl::PanView(view, kClip, -9000.0f) == tl::TimeView{0.0f, 2000.0f});
+    CHECK(tl::PanView(view, kClip, 90000.0f) == tl::TimeView{8000.0f, 10000.0f});
+    CHECK(tl::PanView({}, kClip, 500.0f).Whole());
+    // A clip an edit made shorter: what fits of it, or all.
+    CHECK(tl::PanView(view, 3000, 0.0f) == tl::TimeView{1000.0f, 3000.0f});
+    CHECK(tl::PanView(view, 1500, 0.0f).Whole());
+
+    // Brought to a time only when that is outside.
+    CHECK(tl::ShowInView(view, kClip, 2000.0f) == view);
+    CHECK(tl::ShowInView({}, kClip, 2000.0f).Whole());
+    const tl::TimeView later = tl::ShowInView(view, kClip, 6000.0f);
+    CHECK(later.toMs > 6000.0f);
+    CHECK(later.toMs < 6200.0f);
+    CHECK(tl::ShowInView(view, kClip, 0.0f) == tl::TimeView{0.0f, 2000.0f});
+
+    // Fitted to two times, both are inside with room.
+    view = tl::FitView(4000.0f, 5000.0f, kClip);
+    CHECK(view.fromMs < 4000.0f);
+    CHECK(view.toMs > 5000.0f);
+    CHECK(view == tl::FitView(5000.0f, 4000.0f, kClip));
+    CHECK(tl::FitView(0.0f, static_cast<f32>(kClip), kClip).Whole());
+    // The ruler's steps are the stretch's, not the clip's.
+    CHECK(tl::MajorStepMs({100.0f, 1100.0f, kClip, {4000.0f, 4500.0f}}, 60.0f) == 50);
+}
+
 TEST_CASE("the ruler labels a tenth of a second to a minute without crowding", "[anim][a5]") {
     const u32 steps[] = {10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000};
     for (const u32 duration : {100u, 300u, 1000u, 2667u, 20000u, 60000u}) {

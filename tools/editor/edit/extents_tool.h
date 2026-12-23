@@ -11,6 +11,7 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/tool_message.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/bounds.h>
@@ -39,14 +40,15 @@ struct ExtentsMeasure {
 /// The tool's per-document state: which boxes the viewport draws, and the
 /// last measure.
 struct ExtentsToolState {
-    bool showModel = true;
+    /// The model's own box; drawn unticked too where no animation plays.
+    bool showModel = false;
     /// The box of the animation the viewport plays.
     bool showAnimation = true;
     bool showGeosets = false;
     /// The measured box beside a stated one it differs from.
     bool showMeasured = true;
     /// The sphere each box states, about the box's centre.
-    bool showSpheres = true;
+    bool showSpheres = false;
     /// Moves with every change of the session's options: a measure is of one.
     u32 serial = 1;
     /// The mesh the panel's list points at this frame, which the view marks;
@@ -56,7 +58,7 @@ struct ExtentsToolState {
     bool openIgnored = false;
     ExtentsMeasure measure;
     /// What the last Recompute said.
-    std::string status;
+    ToolMessage status;
 };
 
 /// Whether @p measure is of @p session at @p revision with options @p serial.
@@ -64,9 +66,8 @@ bool CurrentMeasure(const ExtentsMeasure& measure, u64 session, u32 revision, u3
 
 /// How @p session measures its extents (extent_edits.h): the tool's panel
 /// edits it, and Recompute, Save As, every export and the `model_extents`
-/// command read it. The tab's own, and no file's. A mesh or a clip picked
-/// before a renumbering names another one after it, so those picks are let go
-/// when the numbering they were made at has moved.
+/// command read it. The tab's own, and no file's. Its meshes and clips stay
+/// the ones picked through every renumbering, and one deleted leaves them.
 ExtentOptions& SessionExtentOptions(EditSession& session);
 
 /// How far @p stated is from @p measured: the furthest any of its six sides

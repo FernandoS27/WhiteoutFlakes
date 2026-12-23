@@ -360,12 +360,12 @@
   <li><strong><span class="ui">Deplier</span>, <span class="ui">Ranger</span>, <span class="ui">Verifier</span>, <span class="ui">Redresser</span> et <span class="ui">Disposer</span></strong>, chacun replié en un seul bouton à cette largeur. Un clic ouvre le groupe.</li>
   <li><strong>L'<span class="ui">Éditeur UV</span>.</strong> Les îlots sur la texture, avec une barre d'outils, des outils et un gizmo à lui. Il s'ancre contre la gauche de la vue.</li>
   <li><strong>La vue.</strong> La même sélection, sur le modèle. On peut choisir dans l'une comme dans l'autre.</li>
-  <li><strong>Le panneau <span class="ui">UV</span>.</strong> Les problèmes trouvés, les trois commandes principales, <span class="ui">Dépliage rapide</span>, puis les étapes du travail sous forme de fiches numérotées.</li>
+  <li><strong>Le panneau <span class="ui">UV</span>.</strong> Les problèmes trouvés, <span class="ui">Dépliage rapide</span>, puis une section pour chaque étape du travail.</li>
 </ol>
 
 <h2 id="for">À quoi il sert</h2>
 <p>Tout ici se passe à deux endroits à la fois : sur le modèle dans la vue, et sur la disposition à plat dans l'<span class="ui">Éditeur UV</span>. Une sélection faite dans l'un se voit dans l'autre. Une couture peut donc être choisie sur le modèle, où il est facile de voir par où elle passe, et l'îlot qu'elle forme peut être déplacé dans la fenêtre, où il est facile de voir ce qu'il couvre.</p>
-<p>Le panneau est organisé dans l'ordre du travail : <span class="ui">Couper</span>, <span class="ui">Déplier</span>, <span class="ui">Redresser</span>, <span class="ui">Disposer</span>, <span class="ui">Ranger</span>, <span class="ui">Vérifier</span>. Au-dessus des fiches, <span class="ui">Dépliage rapide</span> lance toute la séquence pour un type de modèle : <span class="ui">Personnage</span> (personnages, créatures, tout ce qui a des membres), <span class="ui">Accessoire</span> (armes, décors, formes organiques) ou <span class="ui">Surface dure</span> (bâtiments, machines, structures).</p>
+<p>Le panneau est organisé dans l'ordre du travail : <span class="ui">Couper</span>, <span class="ui">Déplier</span>, <span class="ui">Redresser</span> et <span class="ui">Ranger</span>, sous <span class="ui">Vérifier</span>, qui liste les problèmes trouvés. Au-dessus, <span class="ui">Dépliage rapide</span> lance toute la séquence pour un type de modèle : <span class="ui">Personnage</span> (personnages, créatures, tout ce qui a des membres), <span class="ui">Accessoire</span> (armes, décors, formes organiques) ou <span class="ui">Surface dure</span> (bâtiments, machines, structures).</p>
 
 <h2 id="controls">Les contrôles qui comptent le plus</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>Quels maillages.</strong> Au niveau <span class="ui">Maillage</span>, un clic dans la vue choisit les maillages sur lesquels travailler, et la liste déroulante en haut de l'<span class="ui">Éditeur UV</span> fait la même chose par leur nom. Les autres niveaux travaillent ensuite à l'intérieur de ces maillages.</li>
   <li><strong>Quel jeu.</strong> Un maillage peut porter plus d'un jeu de coordonnées. Le nombre à côté de la liste des maillages est « Le jeu UV en cours », et la section <span class="ui">Jeux</span> du panneau ajoute et supprime des jeux.</li>
   <li><strong>Ce sur quoi repose la disposition</strong>, depuis la barre d'outils de la fenêtre : la <span class="ui">Texture</span> du maillage, un <span class="ui">Damier</span>, ou <span class="ui">Sans fond</span>. La flèche à côté de <span class="ui">Texture</span> choisit l'image : <span class="ui">Texture du matériau</span>, ou n'importe quelle texture du modèle, pour faire la disposition d'un maillage sur son image avant de configurer son matériau. <span class="ui">Étirement</span> ajoute « Chaleur sur les faces les plus étirées », et <span class="ui">Montrer les chevauchements</span> teinte les texels que deux îlots couvrent. Le modèle dans la vue a les siens : la deuxième plaque de la <a href="navigation.html#menu-modes">barre de vue</a> y met le damier, et la troisième l'étirement.</li>
+  <li><strong><span class="ui">Étirée au-delà de</span>.</strong> Une face plus étirée que cela par rapport à son île compte comme étirée, dans la chaleur et dans la vérification. 1 : aucun étirement.</li>
   <li><strong><span class="ui">Dépliage en direct</span>.</strong> Résoudre de nouveau les îlots libres quand les marques et épingles changent.</li>
   <li><strong><span class="ui">Miroir</span>.</strong> Chaque coupe et chaque effacement se font aussi de l&#x27;autre côté de la figure.</li>
-  <li><strong>Comment les îlots sont rangés</strong>, dans la fiche <span class="ui">Ranger</span> : la marge entre les îlots, s'ils peuvent être tournés pour tenir, lesquels d'entre eux bougent, et les texels par unité sur lesquels <span class="ui">Fixer la densité</span> règle l'échelle.</li>
+  <li><strong>Comment les îlots sont rangés</strong>, dans la section <span class="ui">Ranger</span> : la marge entre les îlots, s'ils peuvent être tournés pour tenir, lesquels d'entre eux bougent, et les texels par unité sur lesquels <span class="ui">Fixer la densité</span> règle l'échelle.</li>
 </ul>
 
 <h2 id="work">Comment se déroule le travail</h2>
@@ -408,7 +409,7 @@
   <li>Pour en construire une à la main, marquez des coutures là où la texture a le droit de se rompre (<kbd>C</kbd>), puis lancez <span class="ui">Déplier</span> (<kbd>U</kbd>).</li>
   <li>Avec <span class="ui">Détendre</span>, détendez ce qui est étiré, redressez ce qui doit être droit, et empilez les moitiés symétriques qui doivent partager un même morceau de texture.</li>
   <li>Appliquez <span class="ui">Verrouiller</span> aux îlots qui doivent rester où ils sont, puis lancez <span class="ui">Empaqueter</span> (<kbd>Maj</kbd>+<kbd>P</kbd>).</li>
-  <li>Lisez la fiche <span class="ui">Vérifier</span>. Chaque type de problème a <span class="ui">Sélectionner</span>, qui montre où il se trouve, et <span class="ui">Corriger</span>.</li>
+  <li>Lisez la section <span class="ui">Vérifier</span>. Chaque type de problème a <span class="ui">Sélectionner</span>, qui montre où il se trouve, et <span class="ui">Corriger</span>.</li>
 </ol>
 <div class="note"><p><strong>La texture a été peinte pour la disposition avec laquelle le modèle est arrivé.</strong> Déplacez un îlot et l'image ne tombe plus là où elle devrait. Le programme demande avant qu'un préréglage ne remplace une disposition d'origine, et <span class="ui">Annuler</span> la rétablit. Pour garder la peinture et changer la disposition, ajoutez ici un second jeu, dépliez-le, et utilisez <span class="ui">Recuire via un jeu UV</span> dans <a href="materials.html">Matériaux</a>, sur son onglet <span class="ui">Textures</span>, pour redessiner les textures à travers le nouveau jeu.</p></div>
 

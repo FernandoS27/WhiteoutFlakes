@@ -58,6 +58,7 @@ struct PoseTime;                   //
 enum class PhysicsMode : u8;       // physics_mode.h
 struct SkinSetupEdit;              // skin_edits.h
 enum class StayRule : u8;          // fracture_settings.h
+enum class StepOwner : u8;         // tool_history.h
 struct TestMeasure;                // physics_test.h
 struct GameLine;                   // physics_game_line.h
 namespace wheel {
@@ -392,7 +393,8 @@ public:
     bool RunWorkshopTransfer();
     /// Anim Layers' output as a new animation (`edit::BakeLayers`), one
     /// journal entry; the reason in the state's `layersStatus` when refused.
-    bool BakeWorkshopLayers();
+    /// With @p replace, in place of what the last bake made, in the one step.
+    bool BakeWorkshopLayers(bool replace = false);
     /// Reduce Keys' last run written into the buffer, one journal entry
     /// (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1). Refused, the reason in the
     /// tool's status, when the run is not for the buffer as it stands.
@@ -405,6 +407,29 @@ public:
     bool BakeCurvesToLinear();
     /// Anim Layers' playhead to @p ms, the actor pinned there again.
     void SeekWorkshopLayers(u32 ms);
+
+    // ---- Undo and redo (EDIT_MODE_REFINEMENT_PLAN.md §4.3) ----
+    /// One step back or forward, as Ctrl+Z, Ctrl+Y and the ribbon's buttons
+    /// take it: the Workshop tool's own settings or the model, whichever was
+    /// done last. The only way in; nothing in the UI steps the session itself.
+    bool UndoStep();
+    bool RedoStep();
+    /// One step back (@p undo) or forward: what the two above are.
+    bool TakeStep(bool undo);
+    /// Whose the next step is.
+    edit::StepOwner NextStep(bool undo) const;
+    /// What the next step is called, or empty: the tool for its settings, the
+    /// journal's label for the model.
+    std::string StepLabel(bool undo) const;
+    /// Every number the active document's Workshop tools hold, brought to the
+    /// model as it stands (index_follower.h), and the settings that belong to
+    /// a step of the journal brought after it. Once a frame, and by the panel
+    /// before it draws.
+    void FollowWorkshop();
+    /// What the frame did to the settings of Anim Transfer and Anim Layers,
+    /// which their panels write where they stand, as a step of the tool's own.
+    /// Once a frame, after the panel and the strip.
+    void WatchWorkshop();
 
     // ---- The Workshop's scene tools (scene_edits.h) ----
     /// Scene Rescaler: every length of the document at @p factor, its
@@ -435,7 +460,14 @@ public:
     // ---- Merge Options (EDIT_MODE_SCENE_MERGER_DESIGN.md §9) ----
     /// The window's plan merged, as one journal entry; the window closes.
     bool ApplyMergeOptions();
+    /// The window closed; its donor and plan are kept for Reopen.
     void CancelMergeOptions();
+    /// Whether options closed without merging can be opened again, and that.
+    bool CanResumeMergeOptions() const;
+    bool ResumeMergeOptions();
+    /// The donor picked while the window held changed options: opened in their
+    /// place, or let go.
+    void AnswerNextMergeDonor(bool take);
     /// The plan changed: the review and the Result preview follow.
     void TouchMergeOptions();
     /// Whether the last merge can go back into the window: it is the newest
@@ -450,8 +482,9 @@ public:
     /// @p settings as the draft's: the ones before kept in its history, and a
     /// new draft asked of the worker. Nothing is journalled.
     void SetFractureSettings(const edit::FractureSettings& settings);
-    /// The draft's last change taken back (§7.2); false when none is left.
-    bool UndoFractureSettings();
+    /// A new draft: the opened fracture stays as it is, and the settings keep
+    /// how it breaks but not its name, its meshes or what it holds still.
+    void NewFracture();
     /// Blocks until the draft asked for has landed: the shots'.
     void WaitFracture();
     /// The draft's pieces static (1) or dynamic (0) by @p statics, one per
@@ -632,6 +665,12 @@ private:
     void RunFracture(DocumentState& state, f32 dt);
     /// A Create's bake collected, and the draft committed with it.
     void PollFractureBake(DocumentState& state);
+    /// Fracture's own step back or forward, and its share of `FollowWorkshop`.
+    bool StepFracture(DocumentState& state, bool undo);
+    void FollowFracture(DocumentState& state);
+    /// The press a change of a tool's settings is part of, for its history: a
+    /// number of the button held or just let go, or 0.
+    static u64 ToolPress();
     /// @p draft's document @p after committed over the session's, one entry.
     void FinishFracture(DocumentState& state, const edit::FractureDraft& draft, wem::Document after);
     /// Its share of `FeedPose`: the draft's pieces posed through the staged

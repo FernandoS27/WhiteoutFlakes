@@ -165,6 +165,21 @@ std::vector<u32> OutlineIds(const edit::DrawnMap& map, const edit::ElementCast& 
     return DrawnIds(map, edit::MeshLevel::Edge, edges);
 }
 
+/// The edges only one of @p faces has: the line round them all.
+std::vector<u32> BorderOf(const edit::ElementCast& cast, std::span<const u32> faces) {
+    std::vector<u32> edges;
+    for (const u32 f : faces)
+        if (f + 1 < cast.faceEdgeFirst.size())
+            edges.insert(edges.end(), cast.faceEdges.begin() + cast.faceEdgeFirst[f],
+                         cast.faceEdges.begin() + cast.faceEdgeFirst[f + 1]);
+    std::sort(edges.begin(), edges.end());
+    std::vector<u32> border;
+    for (usize i = 0; i < edges.size(); ++i)
+        if ((i == 0 || edges[i - 1] != edges[i]) && (i + 1 == edges.size() || edges[i + 1] != edges[i]))
+            border.push_back(edges[i]);
+    return border;
+}
+
 } // namespace
 
 namespace {
@@ -991,6 +1006,7 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
         service.SetGeosetElementDisplay(publishedActor_, {});
         service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
         flags_ = {};
+        hoverKey_ = 0;
         facesFor_ = ~0u;
     }
     publishedActor_ = handle;
@@ -1038,22 +1054,74 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
         send(marks.flagged, edit::MeshLevel::Polygon, core::kMeshElementFlagged);
         flags_.Sent(serial, mapsSerial_, level, landed);
     }
-    i32 hoverGeoset = -1;
-    std::vector<u32> hoverIds;
+    PublishHover(handle, views, hoverMesh, hoverLevel, hover);
+}
+
+void ElementOverlay::PublishHover(u32 actor, const edit::ElementViews& views, u32 mesh, edit::MeshLevel level,
+                                  const std::vector<u32>& elements) {
+    renderer::RenderService& service = ctx_.app.Service();
+    const bool drawn = mesh < views.drawn.size() && !elements.empty();
+    // More than the overlay's constant holds, an island or a long way, is marked
+    // on the mesh as a selection is. That packs its buffer again, so only when
+    // the hover moves to something else.
+    const bool many = drawn && elements.size() > core::kMeshHoverMax;
+    u64 key = 0;
+    if (many) {
+        key = 14695981039346656037ull;
+        const auto mix = [&key](u64 v) { key = (key ^ v) * 1099511628211ull; };
+        mix(actor);
+        mix(mesh);
+        mix(static_cast<u64>(level));
+        mix(mapsSerial_);
+        for (const u32 e : elements)
+            mix(e);
+    }
+    if (key != hoverKey_) {
+        if (hoverKey_ != 0)
+            service.ClearMeshElementFlags(actor, core::kMeshElementHovered);
+        hoverKey_ = key;
+        bool landed = true;
+        const auto send = [&](const edit::DrawnMap& map, edit::MeshLevel at, const std::vector<u32>& of) {
+            const std::vector<u32> ids = DrawnIds(map, at, of);
+            if (!ids.empty())
+                landed = service.SetMeshElementFlags(actor, static_cast<i32>(map.geoset), KindOf(at), ids,
+                                                     core::kMeshElementHovered, core::kMeshElementHovered) &&
+                         landed;
+        };
+        if (many) {
+            std::vector<u32> sorted = elements;
+            std::sort(sorted.begin(), sorted.end());
+            const edit::PreparedMesh* view = views.Of(mesh);
+            const std::vector<u32> border = level == edit::MeshLevel::Polygon && view
+                                                ? BorderOf(view->cast, sorted)
+                                                : std::vector<u32>{};
+            for (const edit::DrawnMap& map : views.drawn[mesh]) {
+                send(map, level, sorted);
+                send(map, edit::MeshLevel::Edge, border);
+            }
+        }
+        // A geoset not up yet takes it on a later frame.
+        if (!landed)
+            hoverKey_ = 1;
+    }
+    i32 geoset = -1;
+    std::vector<u32> ids;
     std::vector<u32> outline;
-    if (hoverMesh < views.drawn.size() && !hover.empty()) {
-        const edit::PreparedMesh* view = views.Of(hoverMesh);
-        for (const edit::DrawnMap& map : views.drawn[hoverMesh]) {
-            hoverIds = HoverIds(map, hoverLevel, hover);
-            if (!hoverIds.empty()) {
-                hoverGeoset = static_cast<i32>(map.geoset);
-                if (hoverLevel == edit::MeshLevel::Polygon && view)
-                    outline = OutlineIds(map, view->cast, hoverIds);
+    if (drawn && !many) {
+        const edit::PreparedMesh* view = views.Of(mesh);
+        // In the one geoset that draws it first; a face is named by its face
+        // id, which is the prepared face.
+        for (const edit::DrawnMap& map : views.drawn[mesh]) {
+            ids = HoverIds(map, level, elements);
+            if (!ids.empty()) {
+                geoset = static_cast<i32>(map.geoset);
+                if (level == edit::MeshLevel::Polygon && view)
+                    outline = OutlineIds(map, view->cast, ids);
                 break;
             }
         }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds, outline);
+    service.SetMeshHover(actor, geoset, KindOf(level), ids, outline);
 }
 
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
@@ -1613,6 +1681,7 @@ void ElementOverlay::Unpublish() {
     soft_.Unpublish(service, publishedActor_);
     publishedActor_ = 0;
     flags_ = {};
+    hoverKey_ = 0;
     facesFor_ = ~0u;
 }
 
@@ -1629,6 +1698,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         service.SetMeshHover(publishedActor_, -1, core::MeshElementKind::Vertex, {});
         soft_.Unpublish(service, publishedActor_);
         flags_ = {};
+        hoverKey_ = 0;
         facesFor_ = ~0u;
     }
     if (publishedActor_ != handle) {
@@ -1701,25 +1771,17 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         flags_.Sent(session.SelectionSerial(), mapsSerial_, level, landed);
     }
 
-    // The hover, in the one geoset that draws it first; a face is named by its
-    // face id, which is the prepared face.
-    i32 hoverGeoset = -1;
-    std::vector<u32> hoverIds;
+    // The hover.
     if (clickMode_ == ClickMode::LoopCut) {
         // The ring the cut would cross, every edge of it at once (§3.14).
-        if (!ringed_.empty() && hovered_.Hit() && hovered_.mesh < views.drawn.size()) {
-            for (const edit::DrawnMap& map : views.drawn[hovered_.mesh]) {
-                hoverIds = DrawnIds(map, edit::MeshLevel::Edge, ringed_);
-                if (!hoverIds.empty()) {
-                    hoverGeoset = static_cast<i32>(map.geoset);
-                    break;
-                }
-            }
-        }
-        service.SetMeshHover(handle, hoverGeoset, core::MeshElementKind::Edge, hoverIds);
+        PublishHover(handle, views, hovered_.Hit() ? hovered_.mesh : wem::kInvalidIndex, edit::MeshLevel::Edge,
+                     ringed_);
         return;
     }
     if (clickMode_ == ClickMode::Turn) {
+        PublishHover(handle, views, wem::kInvalidIndex, edit::MeshLevel::Edge, {});
+        i32 hoverGeoset = -1;
+        std::vector<u32> hoverIds;
         // A diagonal has no edge id: its drawn edge is found by its two ends.
         const edit::PreparedMesh* view = hovered_.Hit() ? views.Of(hovered_.mesh) : nullptr;
         if (view && hovered_.element < view->cast.diagonalFace.size() && hovered_.mesh < views.drawn.size()) {
@@ -1743,10 +1805,9 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     // The kind the hover actually IS, which a tool taking its own picks can
     // change without the level changing under it.
     const edit::MeshLevel hoverLevel = HoverLevel(level);
-    std::vector<u32> outline;
+    std::vector<u32> elements;
     if (hovered_.Hit() && hovered_.mesh < views.drawn.size()) {
         const edit::PreparedMesh* view = views.Of(hovered_.mesh);
-        std::vector<u32> elements;
         if (clickMode_ == ClickMode::Path)
             elements = pathAhead_; // the whole way there
         else if (hoverLevel == edit::MeshLevel::Polygon)
@@ -1755,17 +1816,8 @@ void ElementOverlay::Publish(edit::EditSession& session) {
             elements = edit::ElementsOfPick(hoverLevel, hovered_.element,
                                             view->View(session.Document().models[session.ModelIndex()], hovered_.mesh),
                                             view->points);
-        for (const edit::DrawnMap& map : views.drawn[hovered_.mesh]) {
-            hoverIds = HoverIds(map, hoverLevel, elements);
-            if (!hoverIds.empty()) {
-                hoverGeoset = static_cast<i32>(map.geoset);
-                if (hoverLevel == edit::MeshLevel::Polygon && view)
-                    outline = OutlineIds(map, view->cast, hoverIds);
-                break;
-            }
-        }
     }
-    service.SetMeshHover(handle, hoverGeoset, KindOf(hoverLevel), hoverIds, outline);
+    PublishHover(handle, views, hovered_.mesh, hoverLevel, elements);
 }
 
 bool ElementOverlay::SettleForSelection(edit::EditSession& session, std::function<void()> then) {

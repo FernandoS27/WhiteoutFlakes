@@ -360,12 +360,12 @@
   <li><strong><span class="ui">Abwickeln</span>, <span class="ui">Packen</span>, <span class="ui">Pruefen</span>, <span class="ui">Glaetten</span> und <span class="ui">Anordnen</span></strong>, bei dieser Breite jeweils zu einer Schaltfläche eingeklappt. Ein Klick öffnet die Gruppe.</li>
   <li><strong>Der <span class="ui">UV-Editor</span>.</strong> Die Inseln über der Textur, mit einer eigenen Werkzeugleiste, eigenen Werkzeugen und einem eigenen Gizmo. Er dockt links an der Ansicht an.</li>
   <li><strong>Die Ansicht.</strong> Dieselbe Auswahl, am Modell. Auswählen geht in beiden.</li>
-  <li><strong>Das Panel <span class="ui">UV</span>.</strong> Die gefundenen Probleme, die drei Hauptbefehle, <span class="ui">Schnell abwickeln</span>, dann die Schritte der Arbeit als nummerierte Karten.</li>
+  <li><strong>Das Panel <span class="ui">UV</span>.</strong> Die gefundenen Probleme, <span class="ui">Schnell abwickeln</span>, dann ein Abschnitt für jeden Schritt der Arbeit.</li>
 </ol>
 
 <h2 id="for">Wofür er da ist</h2>
 <p>Alles hier geschieht an zwei Orten zugleich: am Modell in der Ansicht und am flachen Layout im <span class="ui">UV-Editor</span>. Eine Auswahl, die an einem Ort gemacht wird, zeigt sich am anderen. So lässt sich eine Naht am Modell wählen, wo leicht zu sehen ist, wo sie verläuft, und die Insel, die sie ergibt, im Fenster bewegen, wo leicht zu sehen ist, was sie bedeckt.</p>
-<p>Das Panel ist in der Reihenfolge der Arbeit aufgebaut: <span class="ui">Schneiden</span>, <span class="ui">Abwickeln</span>, <span class="ui">Glätten</span>, <span class="ui">Anordnen</span>, <span class="ui">Packen</span>, <span class="ui">Prüfen</span>. Über den Karten führt <span class="ui">Schnell abwickeln</span> die ganze Abfolge für eine Art von Modell aus: <span class="ui">Figur</span> (Menschen, Kreaturen, alles mit Gliedmaßen), <span class="ui">Requisit</span> (Waffen, Doodads, organische Formen) oder <span class="ui">Harte Oberfläche</span> (Gebäude, Maschinen, Bauwerke).</p>
+<p>Das Panel ist in der Reihenfolge der Arbeit aufgebaut: <span class="ui">Schneiden</span>, <span class="ui">Abwickeln</span>, <span class="ui">Glätten</span> und <span class="ui">Packen</span>, unter <span class="ui">Prüfen</span>, wo die gefundenen Probleme stehen. Darüber führt <span class="ui">Schnell abwickeln</span> die ganze Abfolge für eine Art von Modell aus: <span class="ui">Figur</span> (Menschen, Kreaturen, alles mit Gliedmaßen), <span class="ui">Requisit</span> (Waffen, Doodads, organische Formen) oder <span class="ui">Harte Oberfläche</span> (Gebäude, Maschinen, Bauwerke).</p>
 
 <h2 id="controls">Die wichtigsten Bedienelemente</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>Welche Meshes.</strong> Auf der Ebene <span class="ui">Mesh</span> wählt ein Klick in die Ansicht die Meshes, an denen gearbeitet wird, und das Auswahlfeld oben im <span class="ui">UV-Editor</span> tut dasselbe über den Namen. Die anderen Ebenen arbeiten dann innerhalb dieser Meshes.</li>
   <li><strong>Welcher Satz.</strong> Ein Mesh kann mehr als einen Satz von Koordinaten tragen. Die Zahl neben dem Auswahlfeld der Meshes bedeutet: Der bearbeitete UV-Satz. Der Abschnitt <span class="ui">Sätze</span> des Panels fügt Sätze hinzu und löscht sie.</li>
   <li><strong>Worüber das Layout liegt</strong>, aus der Werkzeugleiste des Fensters: die <span class="ui">Textur</span> des Meshes, ein <span class="ui">Schachbrett</span> oder <span class="ui">Kein Hintergrund</span>. Der Pfeil neben <span class="ui">Textur</span> wählt das Bild: <span class="ui">Textur des Materials</span> oder eine beliebige Textur des Modells, sodass ein Mesh über seinem Bild ausgelegt werden kann, bevor sein Material eingerichtet ist. <span class="ui">Dehnung</span> fügt Wärme auf den am stärksten gedehnten Flächen hinzu, und <span class="ui">Überlappungen zeigen</span> färbt Texel, die zwei Inseln bedecken. Das Modell in der Ansicht hat seine eigenen Schalter: Die zweite Plakette der <a href="navigation.html#menu-modes">Ansichtsleiste</a> legt das Schachbrett darauf, und ihre dritte die Dehnung.</li>
+  <li><strong><span class="ui">Gedehnt ab</span>.</strong> Eine Fläche, die gegenüber ihrer eigenen Insel stärker gedehnt ist als dies, gilt als gedehnt, in der Wärme und in der Prüfung. 1 ist gar nicht gedehnt.</li>
   <li><strong><span class="ui">Live-Abwicklung</span>.</strong> Freie Inseln neu lösen, wenn sich Markierungen und Fixierungen ändern.</li>
   <li><strong><span class="ui">Spiegeln</span>.</strong> Jeder Schnitt und jedes Löschen geschieht auch auf der anderen Seite der Figur.</li>
-  <li><strong>Wie Inseln gepackt werden</strong>, in der Karte <span class="ui">Packen</span>: der Abstand zwischen den Inseln, ob sie zum Einpassen gedreht werden dürfen, welche von ihnen sich bewegen, und die Texel pro Einheit, auf die <span class="ui">Dichte setzen</span> skaliert.</li>
+  <li><strong>Wie Inseln gepackt werden</strong>, im Abschnitt <span class="ui">Packen</span>: der Abstand zwischen den Inseln, ob sie zum Einpassen gedreht werden dürfen, welche von ihnen sich bewegen, und die Texel pro Einheit, auf die <span class="ui">Dichte setzen</span> skaliert.</li>
 </ul>
 
 <h2 id="work">So läuft die Arbeit</h2>
@@ -408,7 +409,7 @@
   <li>Um eines von Hand zu bauen, markiere Nähte dort, wo die Textur brechen darf (<kbd>C</kbd>), dann <span class="ui">Abwickeln</span> (<kbd>U</kbd>).</li>
   <li>Wende <span class="ui">Entspannen</span> auf das an, was gedehnt ist, begradige, was gerade sein soll, und staple gespiegelte Hälften, die sich ein Stück Textur teilen sollen.</li>
   <li>Wende <span class="ui">Sperren</span> auf die Inseln an, die bleiben müssen, wo sie sind, dann <span class="ui">Packen</span> (<kbd>Umschalt</kbd>+<kbd>P</kbd>).</li>
-  <li>Lies die Karte <span class="ui">Prüfen</span>. Jede Art von Problem hat <span class="ui">Wählen</span>, das zeigt, wo es liegt, und <span class="ui">Beheben</span>.</li>
+  <li>Lies den Abschnitt <span class="ui">Prüfen</span>. Jede Art von Problem hat <span class="ui">Wählen</span>, das zeigt, wo es liegt, und <span class="ui">Beheben</span>.</li>
 </ol>
 <div class="note"><p><strong>Die Textur wurde für das Layout gemalt, mit dem das Modell kam.</strong> Verschiebe eine Insel, und das Bild fällt nicht mehr dorthin, wo es hingehört. Das Programm fragt nach, bevor eine Vorgabe ein mitgeliefertes Layout ersetzt, und <span class="ui">Rückgängig</span> stellt es wieder her. Um die Bemalung zu behalten und das Layout zu ändern, füge hier einen zweiten Satz hinzu, wickle diesen ab und nimm <span class="ui">Ueber UV-Satz neu backen</span> in <a href="materials.html">Materialien</a>, dort im Tab <span class="ui">Texturen</span>, um die Texturen durch den neuen Satz neu zu zeichnen.</p></div>
 

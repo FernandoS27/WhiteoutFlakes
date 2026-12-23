@@ -15,13 +15,14 @@
   "for.p3": "Materialien gehören zu einem Profil. Ein Dokument, das sowohl das Reforged- als auch das Classic-Profil trägt, hat zwei Sätze von Materialien über einer Geometrie, und dieser Arbeitsbereich bearbeitet den Satz des aktiven Profils: siehe <a href=\"profiles.html\">Profile</a>.",
 
   "c.purge": "Löscht jedes Material, das kein Mesh und kein Emitter verwendet.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} und {{UI:mat.layer.down}} bauen den Stapel. {{UIT:mat.layer.last}}",
+  "c.layers": "Die Schaltflächen neben der Liste sind {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} und {{UI:mat.layer.down}}. Eine Zeile lässt sich auch an ihren Platz ziehen. {{UI:mat.layer.copy}} und {{UI:mat.layer.paste}} bringen Ebenen in ein anderes Material oder ein anderes Modell. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} oder {{UI:edit.filter.modulate2x}}.",
   "c.shading": "Je ein Häkchen, darunter {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} und {{UI:mat.bit.ambient_occlusion}}.",
   "c.shader": "Welcher der Shader des Spiels die Schicht zeichnet: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} oder {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}} gibt der Schicht eine. Der {{UI:tvanim.open}} verschiebt, dreht und skaliert dann die UVs der Schicht über die Zeit.",
   "c.tex.new": "Im Tab {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
   "c.tex.relink": "Im Tab {{UI:mat.panel.tab.textures}}, wo {{UI:mat.rename}} zu {{UI:tex.rename}} wird. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "Auf dem Tab {{UI:mat.panel.tab.textures}}. Die Materialien, Textursets und Emitter, die die ausgewählte Textur verwenden. Der Pfeil neben einem Eintrag führt dorthin.",
   "c.rebake": "Im Tab {{UI:mat.panel.tab.textures}}. Zeichnet die Texturen aus einem der UV-Sätze des Modells neu in einen anderen, damit ein neues Layout die alte Bemalung behält.",
 
   "s.shape": "<strong>{{UI:preview.shape}} und {{UI:preview.backdrop}}.</strong> Das Vorschauobjekt ist eine {{UI:preview.shape.sphere}}, ein {{UI:preview.shape.box}}, ein {{UI:preview.shape.cylinder}} oder eine {{UI:preview.shape.plane}}, vor einem {{UI:preview.backdrop.checker}}, der {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} oder {{UI:preview.backdrop.white}}. Ein Schachbrett scheint durch alles hindurch, was transparent ist.",

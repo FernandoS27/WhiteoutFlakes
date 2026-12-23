@@ -286,7 +286,8 @@ void ViewerUI::BuildViews(ViewFrame& viewFrame) {
     // last frame stands the node overlay down too (D§16.2). The handles are
     // Effects' overlay's, asked of its module by name until W2e.
     EffectsWorkspace& effects = static_cast<EffectsWorkspace&>(uiFrame.Module(Workspace::Effects));
-    if (nodeWheel_.IsOpen() || effects.ClaimsNodes())
+    // And so does what a Workshop tool draws over its rig: Pose Stages' aim point.
+    if (nodeWheel_.IsOpen() || effects.ClaimsNodes() || uiFrame.Module(Workspace::Workshop).WantsMouse())
         nodeOverlay_.BlockForFrame();
     nodeOverlay_.Build();
     ViewOf(Workspace::Effects, viewFrame);

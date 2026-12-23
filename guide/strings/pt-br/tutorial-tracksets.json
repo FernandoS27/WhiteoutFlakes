@@ -22,7 +22,7 @@
   "th.tool": "Ferramenta",
   "th.where": "Onde",
   "th.says": "O que o programa diz dela",
-  "where.tool": "A caixa {{UI:workshop.tool}} no topo do painel, na {{UI:ribbon.mode.workshop}}",
+  "where.tool": "Os ícones no topo do painel, na {{UI:ribbon.mode.workshop}}",
   "where.sets": "O painel de {{UI:workshop.tool.track_sets}}",
   "where.layer": "O painel de {{UI:workshop.tool.anim_layers}}, entre as linhas de uma camada",
   "where.foot": "O pé do painel de {{UI:workshop.tool.anim_layers}}",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, depois {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. A ferramenta Conjuntos de trilhas, e um conjunto",
-  "set.1": "Na barra lateral, escolha {{UI:ribbon.mode.workshop}}. O painel dela abre na primeira ferramenta da caixa {{UI:workshop.tool}}, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Abra a caixa {{UI:workshop.tool}} e escolha {{UI:workshop.tool.track_sets}}. O painel mostra três botões e uma nota em cinza: “{{UIT:trackset.none}}”",
+  "set.1": "Na barra lateral, escolha {{UI:ribbon.mode.workshop}}. O painel dela abre na primeira das ferramentas, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Clique no ícone de {{UI:workshop.tool.track_sets}}, no topo do painel. O painel mostra três botões e uma nota em cinza: “{{UIT:trackset.none}}”",
   "set.3": "Pressione {{UI:trackset.add}}: “{{UIT:trackset.add.tip}}” Um conjunto chamado <code>TrackSet</code> entra na lista, com “0 trilhas, 0 anims” ao lado, e o resto do painel é preenchido. O nome da aba ganha um ponto: um conjunto faz parte do modelo, e o modelo mudou.",
   "alt.tool": "A Oficina em Conjuntos de trilhas, com o Marine na vista, visto pela frente e pela esquerda dele. O painel lista um conjunto, TrackSet, acima de uma tabela de animações e de uma árvore de nós.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. O clipe começa em {{UI:ribbon.mode.animations}}: a gravação passa por esse espaço de trabalho no caminho e olha o esqueleto. Ela não muda nada ali.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Camadas de animação, e uma animação principal",
   "main.p1": "O conjunto está feito. {{UI:workshop.tool.anim_layers}} é a ferramenta que o usa: “{{UIT:layers.intro}}”",
-  "main.1": "Abra a caixa {{UI:workshop.tool}} e escolha {{UI:workshop.tool.anim_layers}}. O painel oferece uma caixa, {{UI:layers.main}}, e uma faixa com uma régua de tempo se abre abaixo da vista.",
+  "main.1": "Clique no ícone de {{UI:workshop.tool.anim_layers}}, no topo do painel. O painel oferece uma caixa, {{UI:layers.main}}, e uma faixa com uma régua de tempo se abre abaixo da vista.",
   "main.2": "Abra essa caixa, que mostra {{UI:layers.main.none}}, e escolha <code>Attack</code>. A dica da caixa: “{{UIT:layers.main.tip}}”.",
   "main.3": "O painel é preenchido: uma {{UI:layers.length}} de 867 ms, uma lista de camadas sem nada dentro e, no pé, em {{UI:layers.bake}}, o nome que o resultado vai receber, <code>Attack Em camadas</code>. A faixa tem duas barras, a nova animação em vermelho acima da principal em roxo. O Marine atira parado, de novo e de novo.",
   "alt.main": "Camadas de animação com uma animação principal: o Marine de frente, atirando com os dois pés apoiados no chão, o painel mostrando Attack, uma duração de 867 ms e Ainda não há camadas, e abaixo da vista uma faixa com uma barra vermelha chamada Attack Em camadas acima de uma roxa chamada Attack.",

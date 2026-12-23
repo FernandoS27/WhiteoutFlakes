@@ -378,10 +378,10 @@
       <tr><td><span class="ui">Poser</span></td><td>Entrer en pose de test et déplacer les os à la main pour voir comment la peau suit. Une nouvelle pression ramène au repos.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Générer les poids pour la sélection ou pour tout le modèle. Sa flèche choisit comment. <span class="ui">Chaleur</span> : Des poids qui se répandent sur la surface depuis l&#x27;os que chaque point peut voir. S&#x27;exécute comme une tâche annulable. <span class="ui">Géodésique</span> : Des poids selon la distance à travers le volume du modèle ; atteint armures, sangles et pièces qui se chevauchent. S&#x27;exécute comme une tâche annulable. Les deux autres sont <span class="ui">Enveloppes</span> et <span class="ui">Rigide par île</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rigide</span></td><td>Attribuer chaque point sélectionné entièrement à l&#x27;os principal</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">Lisser les poids</span></td><td>Lisser : mélange chaque point sélectionné avec ses voisins, une passe par clic</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Lisser les poids</span></td><td>Lisser : mélange chaque point sélectionné avec ses voisins, selon la force et les passes du panneau</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Symétriser les poids</span></td><td>Miroir : la sélection sur son image miroir ; sans sélection, tout le modèle (la flèche règle l&#x27;axe)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Normaliser</span></td><td>Normaliser : que les poids de chaque point sélectionné fassent 1</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">Élaguer</span></td><td>Élaguer : supprimer les poids sous 0,01, puis normaliser</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Élaguer</span></td><td>Élaguer : supprimer les poids sous la valeur du panneau, puis normaliser</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">Copier les poids</span><br><span class="ui">Coller les poids</span></td><td>Copier les poids des points sélectionnés. Coller les poids copiés sur la sélection.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>La taille du pinceau</td><td>Plus petit et plus grand. Avec <kbd>Maj</kbd>, les deux mêmes touches règlent sa force.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>Reflétez un côté sur l'autre (<kbd>M</kbd>). La flèche du bouton règle l'axe.</li>
   <li>Videz la section <span class="ui">Problèmes</span> : chaque type de problème qu'elle compte a son bouton <span class="ui">Corriger</span>.</li>
 </ol>
-<div class="note"><p><strong>Un point suit quatre os au plus.</strong> Au-delà, il est listé sous <span class="ui">Problèmes</span>, et le groupe <span class="ui">Poids</span> a une commande pour cela. Limiter : garder les quatre os les plus lourds de chaque point.</p></div>
+<div class="note"><p><strong>Un point suit quatre os au plus.</strong> Au-delà, il est listé sous <span class="ui">Problèmes</span>, et le groupe <span class="ui">Poids</span> a une commande pour cela. Limiter : garder les os les plus lourds de chaque point, autant que l&#x27;indique le panneau.</p></div>
 
 <p class="next"><a href="physics.html">Suite : Physique</a></p>
 

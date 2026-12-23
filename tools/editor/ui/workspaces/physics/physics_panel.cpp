@@ -1,3 +1,4 @@
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_panel.h"
 
@@ -447,28 +448,29 @@ bool PhysicsPanel::BuildClipPlays(const ClipTabFrame& tab) {
                                   : clip_.comesFrom == wem::BakeFrom::Itself     ? std::string(T("physics.clip.from.itself"))
                                   : clip_.comesFrom == wem::BakeFrom::FirstFrame ? std::string(T("physics.clip.first_frame"))
                                                                                   : clip_.comesFromClip;
-    if (ImGui::BeginCombo(Id("physics.clip.comes_from").c_str(), fromLabel.c_str())) {
-        if (ImGui::Selectable(T("physics.clip.auto"), clip_.comesFrom == wem::BakeFrom::Auto)) {
+    const std::vector<u32> animations = edit::ListTimelineClips(document, model).animations;
+    if (ui::SearchCombo combo(Id("physics.clip.comes_from").c_str(), fromLabel.c_str(), animations.size()); combo) {
+        if (combo.Row(T("physics.clip.auto"), clip_.comesFrom == wem::BakeFrom::Auto)) {
             clip_.comesFrom = wem::BakeFrom::Auto;
             tab.Commit();
         }
-        if (ImGui::Selectable(T("physics.clip.from.itself"), clip_.comesFrom == wem::BakeFrom::Itself)) {
+        if (combo.Row(T("physics.clip.from.itself"), clip_.comesFrom == wem::BakeFrom::Itself)) {
             clip_.comesFrom = wem::BakeFrom::Itself;
             tab.Commit();
         }
-        if (ImGui::Selectable(T("physics.clip.first_frame"), clip_.comesFrom == wem::BakeFrom::FirstFrame)) {
+        if (combo.Row(T("physics.clip.first_frame"), clip_.comesFrom == wem::BakeFrom::FirstFrame)) {
             clip_.comesFrom = wem::BakeFrom::FirstFrame;
             tab.Commit();
         }
         ImGui::Separator();
-        for (const u32 other : edit::ListTimelineClips(document, model).animations)
-            if (other != c && ImGui::Selectable((tab.Name(other) + "##from" + std::to_string(other)).c_str(),
-                                                clip_.comesFrom == wem::BakeFrom::Clip && clip_.comesFromClip == tab.Name(other))) {
+        for (const u32 other : animations)
+            if (other != c &&
+                combo.Row((tab.Name(other) + "##from" + std::to_string(other)).c_str(),
+                          clip_.comesFrom == wem::BakeFrom::Clip && clip_.comesFromClip == tab.Name(other))) {
                 clip_.comesFrom = wem::BakeFrom::Clip;
                 clip_.comesFromClip = tab.Name(other);
                 tab.Commit();
             }
-        ImGui::EndCombo();
     }
     i32 preheat = clip_.preheat;
     if (ImGui::SliderInt(Id("physics.clip.preheat").c_str(), &preheat, 0, 20)) {
@@ -486,24 +488,23 @@ bool PhysicsPanel::BuildClipPlays(const ClipTabFrame& tab) {
                       (to != wem::kInvalidIndex ? tab.Name(to) : std::string(T("physics.clip.to.nothing"))) + ")"
             : clip_.goesTo == wem::BakeTo::Nothing ? std::string(T("physics.clip.to.nothing"))
                                                    : clip_.goesToClip;
-        if (ImGui::BeginCombo(Id("physics.clip.goes_to").c_str(), toLabel.c_str())) {
-            if (ImGui::Selectable(T("physics.clip.auto"), clip_.goesTo == wem::BakeTo::Auto)) {
+        if (ui::SearchCombo combo(Id("physics.clip.goes_to").c_str(), toLabel.c_str(), animations.size()); combo) {
+            if (combo.Row(T("physics.clip.auto"), clip_.goesTo == wem::BakeTo::Auto)) {
                 clip_.goesTo = wem::BakeTo::Auto;
                 tab.Commit();
             }
-            if (ImGui::Selectable(T("physics.clip.to.nothing"), clip_.goesTo == wem::BakeTo::Nothing)) {
+            if (combo.Row(T("physics.clip.to.nothing"), clip_.goesTo == wem::BakeTo::Nothing)) {
                 clip_.goesTo = wem::BakeTo::Nothing;
                 tab.Commit();
             }
             ImGui::Separator();
-            for (const u32 other : edit::ListTimelineClips(document, model).animations)
-                if (other != c && ImGui::Selectable((tab.Name(other) + "##to" + std::to_string(other)).c_str(),
-                                                    clip_.goesTo == wem::BakeTo::Clip && clip_.goesToClip == tab.Name(other))) {
+            for (const u32 other : animations)
+                if (other != c && combo.Row((tab.Name(other) + "##to" + std::to_string(other)).c_str(),
+                                            clip_.goesTo == wem::BakeTo::Clip && clip_.goesToClip == tab.Name(other))) {
                     clip_.goesTo = wem::BakeTo::Clip;
                     clip_.goesToClip = tab.Name(other);
                     tab.Commit();
                 }
-            ImGui::EndCombo();
         }
     }
     return loops;

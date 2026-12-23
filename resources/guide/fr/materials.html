@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Supprimer</span></td><td>Supprimer le matériau sélectionné. Ses geosets et émetteurs prennent le matériau que vous choisissez.</td><td class="keys"><kbd>Suppr</kbd></td></tr>
       <tr><td><span class="ui">Renommer</span></td><td>Renommer le matériau sélectionné.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Purger</span></td><td>Supprime tous les matériaux qu'aucun maillage ni aucun émetteur n'utilise.</td><td></td></tr>
-      <tr><td><span class="ui">Couches</span></td><td><span class="ui">Ajouter</span>, <span class="ui">Dupliquer</span>, <span class="ui">Retirer</span>, <span class="ui">Monter</span> et <span class="ui">Descendre</span> construisent la pile. Un matériau garde au moins une couche. Mettez son alpha à 0 pour la masquer.</td><td></td></tr>
+      <tr><td><span class="ui">Couches</span></td><td>Les boutons à côté de la liste sont <span class="ui">Ajouter</span>, <span class="ui">Dupliquer</span>, <span class="ui">Retirer</span>, <span class="ui">Monter</span> et <span class="ui">Descendre</span>. Une ligne peut aussi être glissée à sa place. <span class="ui">Copier</span> et <span class="ui">Coller</span> portent des calques vers un autre matériau ou un autre modèle. Un matériau garde au moins une couche. Mettez son alpha à 0 pour la masquer.</td><td></td></tr>
+      <tr><td><span class="ui">Copier</span><br><span class="ui">Coller</span></td><td>Copie les couches sélectionnées, avec leurs textures, pour les coller dans un autre matériau ou un autre modèle. Ce qui les anime reste ici. Colle les couches copiées après celle qui est sélectionnée. Sur un matériau StarCraft II, la couche copiée prend la place de celle-ci.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Mode de fusion</span></td><td><span class="ui">Opaque</span>, <span class="ui">Clé alpha</span>, <span class="ui">Fondu</span>, <span class="ui">Additif</span>, <span class="ui">Additif (alpha)</span>, <span class="ui">Moduler</span> ou <span class="ui">Moduler 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Ombrage</span></td><td>Une coche pour chacun : <span class="ui">Non ombré</span>, <span class="ui">Double face</span>, <span class="ui">Sans brouillard</span>, <span class="ui">Sans test de profondeur</span>, <span class="ui">Sans écriture de profondeur</span>, <span class="ui">Faces arrière pour les ombres</span> et <span class="ui">Occlusion ambiante</span>, entre autres.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Lequel des shaders du jeu dessine la couche : <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> ou <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Animation de texture</span></td><td><span class="ui">Ajouter une animation de texture</span> en donne une à la couche. L'<span class="ui">Éditeur TVAnim</span> déplace, tourne et met alors à l'échelle les UV de la couche dans le temps.</td><td></td></tr>
       <tr><td><span class="ui">Nouvelle</span></td><td>Sur l'onglet <span class="ui">Textures</span>. Ajouter des textures : depuis le stockage ou depuis le disque, plusieurs à la fois, ou une texture remplaçable.</td><td></td></tr>
       <tr><td><span class="ui">Relier</span></td><td>Sur l'onglet <span class="ui">Textures</span>, où <span class="ui">Renommer</span> devient <span class="ui">Relier</span>. Faire pointer la texture sélectionnée vers un autre fichier. Tout ce qui l&#x27;utilise suit.</td><td></td></tr>
+      <tr><td><span class="ui">Utilisé par</span></td><td>Dans l'onglet <span class="ui">Textures</span>. Les matériaux, jeux de textures et émetteurs qui utilisent la texture sélectionnée. La flèche à côté de l'un d'eux y mène.</td><td></td></tr>
       <tr><td><span class="ui">Recuire via un jeu UV</span></td><td>Sur l'onglet <span class="ui">Textures</span>. Redessine les textures depuis l'un des jeux UV du modèle vers un autre, pour qu'une nouvelle disposition garde l'ancienne peinture.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Animer</span>.</strong> Jouer la séquence en cours du modèle sur l&#x27;échantillon.</li>
   <li><strong><span class="ui">Fenêtre</span>.</strong> Afficher l&#x27;échantillon dans sa propre fenêtre, aussi grande que vous la faites glisser. Tant que la fenêtre est ouverte, le panneau lui laisse l&#x27;échantillon.</li>
   <li><strong><span class="ui">Jeu d&#x27;UV</span></strong>, sur chaque couche : lequel des jeux UV du maillage la couche lit.</li>
+  <li><strong>Plusieurs à la fois.</strong> Ce que vous changez ici vaut pour tous les matériaux choisis de ce type. Un tiret marque une valeur qu&#x27;ils ne partagent pas.</li>
 </ul>
 
 <h2 id="work">Comment se déroule le travail</h2>

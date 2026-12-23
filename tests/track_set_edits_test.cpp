@@ -127,6 +127,20 @@ TEST_CASE("a clip plays a set at its priority and the default at container 0's",
     CHECK(document.clips[0].trackSets.empty());
 }
 
+TEST_CASE("Opaque alone is an edit, and undoes", "[workshop][trackset]") {
+    wem::Document document = TwoBones();
+    edit::AddTrackSet(document, 0, "Arms");
+    edit::SetClipTrackSet(document, 0, 0, 0, true, 3);
+    const edit::TrackSetState before = edit::CaptureTrackSets(document, 0);
+    edit::SetClipTrackSetConcurrent(document, 0, 0, false);
+    const edit::TrackSetEdit step = edit::FinishTrackSets(document, 0, before);
+    REQUIRE_FALSE(step.empty());
+    edit::Undo(document, step, 0);
+    CHECK(document.clips[0].trackSets[0].concurrent);
+    edit::Redo(document, step, 0);
+    CHECK_FALSE(document.clips[0].trackSets[0].concurrent);
+}
+
 TEST_CASE("an edit that changed nothing is empty", "[workshop][trackset]") {
     wem::Document document = TwoBones();
     const edit::TrackSetState before = edit::CaptureTrackSets(document, 0);

@@ -82,13 +82,40 @@ bool NormalsWorkspace::Keys(const ShortcutFrame& keys) {
             overlay_.Flip();
             return true;
         }
+        if (Pressed(Hotkey::NormalsCopy)) {
+            overlay_.Copy();
+            return true;
+        }
+        if (Pressed(Hotkey::NormalsPaste)) {
+            overlay_.Paste();
+            return true;
+        }
+        if (Pressed(Hotkey::RepeatCommand)) {
+            overlay_.RunLast();
+            return true;
+        }
         if (Pressed(Hotkey::Frame)) {
             if (!overlay_.FrameSelection())
                 meshes_.FrameSelection();
             return true;
         }
+        // Hide, Isolate and Unhide All, over the meshes that hold what is
+        // selected: the view's hidden set, as in Mesh.
+        if (Pressed(Hotkey::Hide)) {
+            meshes_.HideMeshes(overlay_.MeshesInHand());
+            return true;
+        }
+        if (Pressed(Hotkey::Isolate)) {
+            meshes_.IsolateMeshes(overlay_.MeshesInHand());
+            return true;
+        }
+        if (Pressed(Hotkey::ShowAll)) {
+            meshes_.ShowAll();
+            return true;
+        }
         constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {
             {Hotkey::SelectLinked, edit::ElementCommand::Linked}, {Hotkey::SelectLoop, edit::ElementCommand::Loop},
+            {Hotkey::SelectRing, edit::ElementCommand::Ring},
             {Hotkey::SelectAll, edit::ElementCommand::All},       {Hotkey::SelectNone, edit::ElementCommand::None},
             {Hotkey::SelectInvert, edit::ElementCommand::Invert}, {Hotkey::SelectGrow, edit::ElementCommand::Grow},
             {Hotkey::SelectShrink, edit::ElementCommand::Shrink},

@@ -20,6 +20,7 @@
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -229,12 +230,7 @@ void NodeListWindow::Build() {
     const f32 footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
     rows_.clear();
     clicked_ = wem::kInvalidNode;
-    // The theme's selected-row grey is a shade off the list behind it, which is
-    // fine for one choice in a combo and not for a dozen picks to count: the
-    // accent the hover already wears, at half strength.
-    ImVec4 picked = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-    picked.w = 0.45f;
-    ImGui::PushStyleColor(ImGuiCol_Header, picked);
+    ui::PushPickedRows();
     // A Warcraft III skeleton runs fifteen levels deep, and at the default
     // indent its hands start past the window's edge: a tighter step, and a
     // horizontal scroll for what still does not fit.

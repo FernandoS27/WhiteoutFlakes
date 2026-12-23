@@ -32,6 +32,7 @@ class ViewerApp;
 namespace edit {
 class EditSession;
 struct FractureDraft;
+enum class ElementCommand : u8;
 }
 
 class FractureOverlay {
@@ -44,6 +45,10 @@ public:
         return wantsMouse_;
     }
 
+    /// All, None or Invert, over the meshes or the pieces: whichever a click
+    /// picks now.
+    void Take(edit::ElementCommand command);
+
     /// Z: the camera to the targets' rest bounds.
     static void FrameTargets(ViewerApp& app);
     /// Esc (§3.3): a Create's bake cancelled, else the picked pieces let go,
@@ -51,11 +56,13 @@ public:
     static void StepBack(ViewerApp& app);
     /// The camera to the blast's sphere.
     static void FrameBlast(ViewerApp& app);
-    /// Delete: the picked plane taken out. False when none is picked.
-    static bool DeletePlane(ViewerApp& app);
+    /// Delete: the picked planes taken out. False when none is picked.
+    static bool DeletePlanes(ViewerApp& app);
 
 private:
     void Publish(bool shown);
+    /// The meshes to break; one already among them keeps its share.
+    void SetTargets(const edit::EditSession& session, const std::vector<u32>& meshes);
     void DrawCracks(const edit::FractureDraft& draft, f32 exploded, std::span<const Matrix44f> posed,
                     const Matrix44f& toRender);
     /// The blast's sphere, arrows, gizmo and radius handle; true while one of
@@ -76,6 +83,9 @@ private:
     /// The mesh under the pointer: the session's while picking meshes, the
     /// draft's display copy's otherwise.
     u32 hovered_ = ~0u;
+    /// What a click could pick as of the last Build, once each: the session's
+    /// meshes, or the draft's pieces.
+    std::vector<u32> offered_;
     /// A click, or a marquee or a lasso over the meshes.
     ui::DragSelect region_;
     bool wantsMouse_ = false;

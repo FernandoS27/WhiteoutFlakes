@@ -71,8 +71,8 @@ Until an animation is baked, the model plays it as it did. What the view shows i
 
 The tool box: eleven tools in three groups.
 
-4. Open the box at the top of the panel, beside the word *Tool*, and choose *Soft Body*: the last tool under *Animation*. The first button of the ribbon's *Workshop* group opens the same list.
-5. The ribbon's group now holds the tool's own buttons: *Choose points*, *Paint softness*, *Add effect*, *Play* and *Bake*. All but the first are dimmed until there is a soft body. The panel says what to do, "Choose the points that go soft. A lump is made for every bone they ride. Until something is baked, the model plays as it did.", lists the model's two meshes under *Meshes* with 2379 and 670 points, and ends: "No points are chosen yet."
+4. At the top of the panel, click *Soft Body*'s icon: the last one in the *Animation* row. The first button of the ribbon's *Workshop* group lists the same tools by name.
+5. The ribbon's group now holds the tool's own buttons: *Choose points*, *Paint softness*, *Add effect*, *Play Effects* and *Bake*. All but the first are dimmed until there is a soft body. The panel says what to do, "Choose the points that go soft. A lump is made for every bone they ride. Until something is baked, the model plays as it did.", lists the model's two meshes under *Meshes* with 2379 and 670 points, and ends: "No points are chosen yet."
 
 [![The Workshop with the Soft Body tool chosen: the elemental in the view, the ribbon reading Soft Body, Choose points, Paint softness, Add effect, Play and Bake, and the panel listing two meshes.](../../resources/guide/img/soft-edit.webp)](../../resources/guide/img/soft-edit-play.webp)
 
@@ -117,7 +117,7 @@ What the tool proposes.
 
 *Make soft body*. The strip under the view is where the effects will be placed.
 
-> **What the marks are.** The panel's *Show* section turns them on and off. *Lumps*: "Each lump by its kind: a diamond for a bone used as it is, a square for a copy, a dot on the surface." *Softness*: "Each point by how soft it is: teal where it is soft, yellow halfway, red where it is stiff." This body is soft all over, so its points are all teal.
+> **What the marks are.** They are turned on and off on the third plate of the [view bar](navigation.md#menu-modes). *Lumps*: "Each lump by its kind: a diamond for a bone used as it is, a square for a copy, a dot on the surface." *Softness*: "Each point by how soft it is: teal where it is soft, yellow halfway, red where it is stiff." This body is soft all over, so its points are all teal.
 
 > **Nine bones are used as they are.** They are ends of the skeleton that nothing else rides: the eight bones of the splash the elemental stands in, and the head. A bake writes its keys on those bones themselves, in place of the animation's own, and *Unbake* gives the old keys back. From the first effect on, the panel says so in grey, in its list of problems and under the bake buttons. It is information, and there is nothing to put right. *Copy every bone* would leave those keys alone, for nine bones more.
 

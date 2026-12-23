@@ -7,9 +7,11 @@
 // ============================================================================
 
 #include "edit/commands/command_registry.h"
+#include "edit/commands/element_offer.h"
 #include "edit/element_selection.h"
 #include "edit/mesh_stats.h"
 #include "edit/model_create.h"
+#include "edit/normal_edits.h"
 #include "edit/normals_wheel_commands.h"
 #include "localization.h"
 #include "mcp/command_batch.h"
@@ -169,6 +171,24 @@ TEST_CASE("W1: a faceted model smooths at the angle, and a first write is one Un
     REQUIRE(session.Undo());
     REQUIRE(session.Undo());
     CHECK(Bytes(session) == faceted);
+}
+
+TEST_CASE("The angle's preview names the edges Auto smooth would leave hard, and writes nothing",
+          "[normals][commands]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"cylinder","size":10,"sides":12,"name":"Can"})");
+    Ok(session, "mesh_hard", R"({"mesh":"Can","level":"meshes"})");
+    const std::vector<u8> before = Bytes(session);
+    edit::ElementViews views;
+    commands::CommandContext context{session, &views};
+    commands::Offer offer(context, {0});
+    std::vector<std::vector<u32>> hard;
+    REQUIRE(edit::PreviewAutoSmooth(offer.Scope(), edit::MeshLevel::Mesh, {.angleDeg = 60.0f}, hard));
+    REQUIRE(hard.size() == 1);
+    CHECK(hard[0].size() == 24); // the two rims, as W1 has it
+    REQUIRE(edit::PreviewAutoSmooth(offer.Scope(), edit::MeshLevel::Mesh, {.angleDeg = 20.0f}, hard));
+    CHECK(hard[0].size() == 36);
+    CHECK(Bytes(session) == before);
 }
 
 TEST_CASE("W3: Group makes the selected polygons one smooth group", "[normals][commands]") {

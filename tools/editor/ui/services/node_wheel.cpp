@@ -21,6 +21,7 @@
 #include "ui/form_kit.h"
 #include "ui/services/node_list_window.h"
 #include "ui/services/node_overlay.h"
+#include "ui/services/rig_words.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/workspaces/animations/animation_timeline.h"
@@ -43,9 +44,7 @@ using tools::WheelItem;
 // beside the half of the commands that may preview (§11.4).
 using namespace edit::wheel;
 
-/// `Rig ▸`'s twist rows, in order: what each writes to `NodeRig::twistShare`.
-constexpr f32 kTwistShareOf[] = {0.0f, -1.0f, 0.25f, 0.5f, 0.75f, 1.0f};
-static_assert(std::size(kTwistShareOf) == kRigCommandCount - kRigTwist0);
+static_assert(std::size(rig_words::kTwistShareOf) == kRigCommandCount - kRigTwist0);
 
 using form_kit::T;
 
@@ -479,22 +478,8 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         // Rows, sticky and pipped like Show ▸'s: "Role: Body" rather than a
         // bare "Body", because the list is one column and a bare value would
         // not say what it is a value of.
-        static constexpr const char* kSides[] = {"rig.side.left", "rig.side.centre", "rig.side.right"};
-        static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
-                                                   wem::RigSide::Right};
-        // In the enum's order: Goal and Pole, an IK stage's controls which no
-        // file is written with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2), then Digit,
-        // appended after them (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
-        static constexpr const char* kRoles[] = {"rig.role.none",  "rig.role.body",  "rig.role.spine",
-                                                 "rig.role.neck",  "rig.role.head",  "rig.role.clavicle",
-                                                 "rig.role.upper", "rig.role.lower", "rig.role.hock",
-                                                 "rig.role.end",   "rig.role.toe",   "rig.role.twist",
-                                                 "rig.role.pad",   "rig.role.prop",  "rig.role.goal",
-                                                 "rig.role.pole",  "rig.role.digit"};
+        using namespace rig_words;
         static_assert(std::size(kRoles) == kRigLimb0 - kRigRole0);
-        static constexpr const char* kLimbs[] = {"rig.limb.other", "rig.limb.arm", "rig.limb.leg"};
-        static constexpr const char* kPlants[] = {"rig.plant.by_role", "rig.plant.on_ground",
-                                                  "rig.plant.always", "rig.plant.free"};
         rigLabels_.clear();
         rigLabels_.reserve(3 + std::size(kRoles) + 3 + 4 + 6);
         struct Row {
@@ -515,8 +500,6 @@ void NodeWheel::BuildSubmenu(Submenu submenu, std::vector<Command>& out, i32& se
         for (u32 i = 0; i < 4; ++i)
             named("edit.wheel.rig.plant", kPlants[i], kRigPlant0 + i, static_cast<u32>(rig.plant) == i);
         if (rig.role == wem::RigRole::Twist) {
-            static constexpr const char* kTwists[] = {"rig.twist.animations", "rig.twist.none", "rig.twist.25",
-                                                      "rig.twist.50", "rig.twist.75", "rig.twist.100"};
             for (u32 i = 0; i < std::size(kTwists); ++i)
                 named("edit.wheel.rig.twist", kTwists[i], kRigTwist0 + i, rig.twistShare == kTwistShareOf[i]);
         }
@@ -566,10 +549,8 @@ void NodeWheel::Run(Submenu from, u32 id) {
         } else if (id == kRigNotRiding) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::RidesWith, wem::kInvalidNode));
         } else if (id < kRigRole0) {
-            static constexpr wem::RigSide kSideOf[] = {wem::RigSide::Left, wem::RigSide::Centre,
-                                                       wem::RigSide::Right};
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Side,
-                                         static_cast<u32>(kSideOf[id - kRigSide0])));
+                                         static_cast<u32>(rig_words::kSideOf[id - kRigSide0])));
         } else if (id < kRigLimb0) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Role, id - kRigRole0));
         } else if (id < kRigPlant0) {
@@ -577,7 +558,7 @@ void NodeWheel::Run(Submenu from, u32 id) {
         } else if (id < kRigTwist0) {
             session->Commit(edit::SetRig(model, nodes, edit::RigField::Plant, id - kRigPlant0));
         } else if (id < kRigCommandCount) {
-            session->Commit(edit::SetTwistShare(model, nodes, kTwistShareOf[id - kRigTwist0]));
+            session->Commit(edit::SetTwistShare(model, nodes, rig_words::kTwistShareOf[id - kRigTwist0]));
         }
         return;
     }

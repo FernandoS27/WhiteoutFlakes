@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>Herramienta</th><th>Dónde</th><th>Qué dice de ella el programa</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Conjuntos de pistas</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Aún no hay conjuntos de pistas. Un conjunto agrupa pistas que una animación reproduce en una capa propia, sobre el resto de la animación: la animación de cuerpo dividido de StarCraft II. La exportación de StarCraft II (.m3) los escribe; los demás formatos reproducen todas las pistas juntas.</td></tr>
+      <tr><td><span class="ui">Conjuntos de pistas</span></td><td>Los iconos de lo alto del panel, en el <span class="ui">Taller</span></td><td>Aún no hay conjuntos de pistas.</td></tr>
       <tr><td><span class="ui">Añadir</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Añade un conjunto de pistas nuevo y vacío.</td></tr>
       <tr><td><span class="ui">Pistas</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Marca las pistas que contiene este conjunto. La casilla de un nodo toma todas sus pistas; abre un nodo para elegirlas una a una.</td></tr>
       <tr><td><span class="ui">Usado por animaciones</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>Una animación marcada reproduce las pistas de este conjunto en una capa propia con la prioridad del conjunto, y las demás pistas con su prioridad por defecto. Cuando dos animaciones se reproducen a la vez, cada pista reproduce aquella en la que tiene más prioridad.</td></tr>
       <tr><td><span class="ui">Nombre</span></td><td>El panel de <span class="ui">Conjuntos de pistas</span></td><td>El nombre del conjunto. La exportación nombra su capa por la animación y el conjunto, como Walk_LowerBody.</td></tr>
-      <tr><td><span class="ui">Capas de animación</span></td><td>El cuadro <span class="ui">Herramienta</span> de lo alto del panel, en el <span class="ui">Taller</span></td><td>Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.</td></tr>
+      <tr><td><span class="ui">Capas de animación</span></td><td>Los iconos de lo alto del panel, en el <span class="ui">Taller</span></td><td>Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.</td></tr>
       <tr><td><span class="ui">Pistas</span></td><td>El panel de <span class="ui">Capas de animación</span>, entre las filas de una capa</td><td>Qué pistas de la animación aplica la capa: todas, las de un conjunto de pistas (creado con la herramienta Conjuntos de pistas) o una de las subpistas propias de la animación. Una pista que no tiene claves queda para las capas de debajo</td></tr>
       <tr><td><span class="ui">Hornear como animación nueva</span></td><td>El pie del panel de <span class="ui">Capas de animación</span></td><td>Escribir lo que muestra la vista en toda la duración en una animación nueva, como un solo paso de deshacer. Las capas se conservan para volver a hornear</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. La herramienta Conjuntos de pistas, y un conjunto</h2>
 <ol>
-  <li>En la barra lateral, elige <span class="ui">Taller</span>. Su panel se abre con la primera herramienta de su cuadro <span class="ui">Herramienta</span>, <span class="ui">Transferir animaciones</span>.</li>
-  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Conjuntos de pistas</span>. El panel muestra tres botones y una nota en gris: «Aún no hay conjuntos de pistas. Un conjunto agrupa pistas que una animación reproduce en una capa propia, sobre el resto de la animación: la animación de cuerpo dividido de StarCraft II. La exportación de StarCraft II (.m3) los escribe; los demás formatos reproducen todas las pistas juntas.»</li>
+  <li>En la barra lateral, elige <span class="ui">Taller</span>. Su panel se abre con la primera de sus herramientas, <span class="ui">Transferir animaciones</span>.</li>
+  <li>Haz clic en el icono de <span class="ui">Conjuntos de pistas</span>, en lo alto del panel. El panel muestra tres botones y una nota en gris: «Aún no hay conjuntos de pistas.»</li>
   <li>Pulsa <span class="ui">Añadir</span>: «Añade un conjunto de pistas nuevo y vacío.» En la lista aparece un conjunto llamado <code>TrackSet</code>, con «0 pistas, 0 anims» al lado, y el resto del panel se rellena. El nombre de la pestaña gana un punto: un conjunto forma parte del modelo, y el modelo ha cambiado.</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. Capas de animación, y una animación principal</h2>
 <p>El conjunto está hecho. <span class="ui">Capas de animación</span> es la herramienta que lo usa: «Superpón otras animaciones sobre una principal, cada una sobre parte de sus pistas y con un peso que se anima con claves en el tiempo, y hornea lo que muestra la vista en una animación nueva.»</p>
 <ol>
-  <li>Abre el cuadro <span class="ui">Herramienta</span> y elige <span class="ui">Capas de animación</span>. El panel ofrece un solo cuadro, <span class="ui">Animación principal</span>, y bajo la vista se abre una tira con una regla de tiempo.</li>
+  <li>Haz clic en el icono de <span class="ui">Capas de animación</span>, en lo alto del panel. El panel ofrece un solo cuadro, <span class="ui">Animación principal</span>, y bajo la vista se abre una tira con una regla de tiempo.</li>
   <li>Abre ese cuadro, en el que se lee <span class="ui">Elige una animación</span>, y elige <code>Attack</code>. La descripción emergente del cuadro: «La animación sobre la que se superponen las capas: todas las pistas con peso completo dentro de su barra y la pose de reposo fuera de ella».</li>
   <li>El panel se rellena: una <span class="ui">Duración</span> de 867 ms, una lista de capas sin nada dentro, y al pie, bajo <span class="ui">Hornear</span>, el nombre que recibirá el resultado, <code>Attack En capas</code>. La tira tiene dos barras, la animación nueva en rojo sobre la principal en morado. El marine dispara sin moverse del sitio, una y otra vez.</li>
 </ol>

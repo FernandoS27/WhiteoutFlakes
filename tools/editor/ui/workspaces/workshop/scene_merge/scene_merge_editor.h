@@ -9,11 +9,14 @@
 // Each merge and each placement is one undo step.
 // ============================================================================
 
+#include "edit/list_picks.h"
 #include "edit/scene_edits.h"
+#include "ui/row_names.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 class ViewerApp;
 
@@ -25,7 +28,13 @@ class SceneMergeEditor {
 public:
     explicit SceneMergeEditor(UiContext& ctx);
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
+
+    /// Delete, while the list of groups was the last thing clicked: the picked
+    /// ones forgotten, their nodes and meshes kept. False when it is not the
+    /// list's.
+    bool Erase();
+    void BeginRename(edit::EditSession& session);
 
     /// The file dialog, then the merge: the panel's button and the ribbon's.
     static void PickModel(ViewerApp& app, bool quick = false);
@@ -40,6 +49,10 @@ private:
 
     UiContext& ctx_;
     edit::SceneGroupCache groups_;
+    /// The groups picked beside the one being placed, by their place in the
+    /// Workshop's list.
+    edit::ListPicks picks_;
+    ui::RowNames names_;
     /// The typed turn, in degrees, and the typed scale, kept between presses.
     f32 turn_[3] = {0.0f, 0.0f, 90.0f};
     f32 scaleBy_ = 2.0f;

@@ -372,9 +372,9 @@
   <table>
     <thead><tr><th>Tool</th><th>Where</th><th>What the program says of it</th><th>Key</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Anim Transfer</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>Bring things over from other models. Anim Transfer plays another model&#x27;s animations on this model&#x27;s skeleton: pick the model, choose what comes over, and check which node drives which below.</td><td></td></tr>
-      <tr><td><span class="ui">Anim Layers</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td><td></td></tr>
-      <tr><td><span class="ui">Reduce Keys</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply.</td><td></td></tr>
+      <tr><td><span class="ui">Anim Transfer</span></td><td>The icons at the top of the panel, in the <span class="ui">Workshop</span></td><td>Bring things over from other models. Anim Transfer plays another model&#x27;s animations on this model&#x27;s skeleton: pick the model, choose what comes over, and check which node drives which below.</td><td></td></tr>
+      <tr><td><span class="ui">Anim Layers</span></td><td>The icons at the top of the panel, in the <span class="ui">Workshop</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td><td></td></tr>
+      <tr><td><span class="ui">Reduce Keys</span></td><td>The icons at the top of the panel, in the <span class="ui">Workshop</span></td><td>Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply.</td><td></td></tr>
       <tr><td><span class="ui">List</span></td><td>The ribbon's <span class="ui">Selection</span> group, in <span class="ui">Animations</span></td><td>Select from a list of every node in the model: pick rows in the tree (Ctrl and Shift add), then Select.</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">Set Key</span></td><td>The timeline under the view, in <span class="ui">Animations</span></td><td>Key the selected nodes where they are now, on the channels the filter shows</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Copy Key</span></td><td>The timeline under the view, in <span class="ui">Animations</span></td><td>Copy the selected nodes&#x27; pose from another time or animation to a key at the playhead. The window opens on the last source it copied from.</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -420,7 +420,7 @@
 <h2 id="donor">2. Pick the donor</h2>
 <p>The animations come from another model, the donor. Here it is the Blademaster, the orc hero. Its skeleton is of the same family as the knight's: most of their bones carry the same names.</p>
 <ol>
-  <li>On the rail, choose <span class="ui">Workshop</span>. Its panel opens on the first tool of its <span class="ui">Tool</span> box, <span class="ui">Anim Transfer</span>, and says "No model picked." If the panel is on another tool, one that was used earlier, choose <span class="ui">Anim Transfer</span> in that box.</li>
+  <li>On the rail, choose <span class="ui">Workshop</span>. Its panel opens on the first of its tools, <span class="ui">Anim Transfer</span>, and says "No model picked." If the panel is on another tool, one that was used earlier, click <span class="ui">Anim Transfer</span>'s icon at the top of the panel.</li>
   <li>Press <span class="ui">From storage</span>: "Open the Storage Explorer and double-click a model there (.mdx, .mdl, .m2 or .m3) to take its animations. Its textures and animation files are read from the same storage." The <span class="ui">Storage Explorer</span> opens over the view, and a line in the panel says what it waits for: "Double-click a model in the Storage Explorer to use it as the donor."</li>
   <li>Find the Blademaster's file. In the recording the explorer opens where it was last used, on the file itself. To get there from the top, choose Warcraft III in the box labelled Game and type <code>heroblademaster</code> in the box that reads Filter. The tree keeps only the folders that hold a match. Unfold <code>_de.w3mod</code>, then <code>units</code>, <code>orc</code> and <code>heroblademaster</code>, and click <code>heroblademaster.mdx</code>: the right side of the explorer shows the path and the model.</li>
 </ol>
@@ -468,7 +468,7 @@
       <li><strong>"66 of 82 matched"</strong>, above the <span class="ui">Equivalence</span> table, is how many of the knight's bones found a bone of the donor to follow. The table says which: a green dot and a name where a pair was made, <span class="ui">(none)</span> where the donor has nothing to offer, as in the rows of the helmet and its plume. The recording takes the pairs as the tool made them.</li>
       <li><strong>The sword.</strong> The transfer gives the sword's bone no keys of the donor's. What a transfer leaves without keys in a new animation, it fills in from this model's own <code>Stand 1</code>: here, the link to the left hand and the key of the grip, as the last tutorial left them. So the sword rides the hand through both attacks without a press.</li>
     </ul>
-    <div class="note"><p><strong><span class="ui">Track Sets</span>, in passing.</strong> On its way to the next tool the recording opens the <span class="ui">Tool</span> box, looks in at <span class="ui">Track Sets</span> and presses nothing there. The file has one set, <code>LowerBody</code>, and a layer of the next part could be limited to its tracks. This page lays every track.</p></div>
+    <div class="note"><p><strong><span class="ui">Track Sets</span>, in passing.</strong> On its way to the next tool the recording looks in at <span class="ui">Track Sets</span> and presses nothing there. The file has one set, <code>LowerBody</code>, and a layer of the next part could be limited to its tracks. This page lays every track.</p></div>
   </div>
 </div>
 
@@ -487,7 +487,7 @@
 </div>
 <p><span class="ui">Anim Layers</span> mends that. It plays one animation, the main one, and lays others over it, each by a weight: at 1 the layer shows and what is under it does not, at 0 it is the other way round. Here the attack is the main animation and the stance is the layer, and not the other way round, because the new animation is given the main one's settings: whether it loops, for one, and an attack does not.</p>
 <ol>
-  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Anim Layers</span>. The panel says what the tool is for and offers one box, <span class="ui">Main animation</span>. A strip with a time ruler opens under the view.</li>
+  <li>Click <span class="ui">Anim Layers</span>'s icon at the top of the panel. The panel says what the tool is for and offers one box, <span class="ui">Main animation</span>. A strip with a time ruler opens under the view.</li>
   <li>Open the box, which reads <span class="ui">Pick an animation</span>, turn the mouse wheel to the end of its list, and choose <code>Attack 1</code>.</li>
   <li>The panel fills in: a <span class="ui">Length</span> of 1167 ms, a list of layers with nothing in it, and at the foot, under <span class="ui">Bake</span>, the name the result will get, <code>Attack 1 Layered</code>. The strip has two bars, the new animation in red over the main one in purple. The knight plays the attack alone, over and over.</li>
 </ol>
@@ -611,7 +611,7 @@
 <h2 id="reduce">10. <span class="ui">Reduce Keys</span></h2>
 <p>A bake writes its keys densely: 6444 and 6155 of them, for a little over a second of motion each. That many cannot be worked on by hand, and most of them say nothing that their neighbours do not say.</p>
 <ol>
-  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Reduce Keys</span>. Nothing has to be pressed for it to start. The panel says "Reducing keys", a bar fills beside the menus at the top of the window, and a few seconds later the result is there.</li>
+  <li>Click <span class="ui">Reduce Keys</span>'s icon at the top of the panel. Nothing has to be pressed for it to start. The panel says "Reducing keys", a bar fills beside the menus at the top of the window, and a few seconds later the result is there.</li>
   <li>Read it: "Keys: 40186 -&gt; 26202 (34.8% fewer)", and under that "Largest move 0.5065 units (0.407% of height), RMS 0.0490". The count is of every animation in the model, not of the two new ones alone, because <span class="ui">Scope</span> is on <span class="ui">All animations</span>. The knight in the view is the reduced one, and the small rings all over it mark the points that move by more than half the tolerance.</li>
   <li>Press <span class="ui">Apply</span>: "Writes the reduction into the model as one step, which Undo takes back." A line under the button says "Reduced 40186 keys to 26202; nothing moves further than 0.5065 units."</li>
   <li>The tool then measures again, on the model as it now is, and offers a little more: 26202 keys to 25170. The recording presses <span class="ui">Apply</span> for that as well, and for the next offer, 25170 to 24757. It leaves the fourth, 24757 to 24592, where it is.</li>

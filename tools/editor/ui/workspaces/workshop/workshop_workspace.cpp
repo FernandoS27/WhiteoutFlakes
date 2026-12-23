@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/workshop_state.h"
+#include "edit/edit_document.h"
 
 namespace whiteout::flakes {
 
@@ -26,11 +27,13 @@ void WorkshopWorkspace::Shutdown() {
 
 bool WorkshopWorkspace::Delete(edit::EditSession&) {
     const WorkshopState::Tool tool = ctx_.app.Documents().ActiveState().workshop->tool;
+    // The panel's list first, while it was the last thing clicked; else what is
+    // picked in the view.
+    if (workshopPanel_.EraseSelected())
+        return true;
     if (tool == WorkshopState::Tool::Fracture)
-        return FractureOverlay::DeletePlane(ctx_.app); // the picked plane
-    if (tool == WorkshopState::Tool::SoftBody)
-        return softOverlay_.DeleteSite(); // the picked site of a Drip
-    return workshopPanel_.EraseSelected();
+        return FractureOverlay::DeletePlanes(ctx_.app);
+    return tool == WorkshopState::Tool::SoftBody && softOverlay_.DeleteSite(); // the picked site of a Drip
 }
 
 void WorkshopWorkspace::Panels(UiFrame&) {
@@ -42,6 +45,8 @@ void WorkshopWorkspace::Panels(UiFrame&) {
 void WorkshopWorkspace::Windows(UiFrame&) {
     // The Scene Merger's options float over the view, which stays usable.
     sceneMergeWindow_.Build();
+    // The panel and the strip are drawn by now.
+    ctx_.app.Edit().WatchWorkshop();
 }
 
 void WorkshopWorkspace::View(ViewFrame&) {

@@ -16,6 +16,7 @@
 #include "documents/workshop_state.h"
 #include "edit/node_filter.h"
 #include "imgui_ribbon.h"
+#include "ui/pick_lists.h"
 #include "ui/workspaces/workshop/anim_layers/anim_layers_editor.h"
 #include "ui/workspaces/workshop/extents/extents_editor.h"
 #include "ui/workspaces/workshop/fit_curves/curve_fit_editor.h"
@@ -27,6 +28,7 @@
 #include "ui/workspaces/workshop/scene_merge/scene_merge_editor.h"
 #include "ui/workspaces/workshop/scene_rescale/scene_rescale_editor.h"
 #include "ui/workspaces/workshop/soft_body/soft_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 #include "ui/workspaces/workshop/track_sets/track_set_editor.h"
 #include "whiteout/flakes/types.h"
 
@@ -48,6 +50,7 @@ struct WorkshopToolInfo {
     const char* category; ///< Its category's name key.
     const char* key;      ///< Its own.
     ui::Icon icon;
+    const char* intro;    ///< What it does, for the "?" beside its name.
 };
 std::span<const WorkshopToolInfo> WorkshopTools();
 const WorkshopToolInfo& WorkshopToolOf(WorkshopState::Tool tool);
@@ -66,17 +69,30 @@ public:
     /// the donor rather than a new tab.
     static void PickDonorFromStorage(ViewerApp& app);
 
-    /// Delete in the Workshop: Anim Layers' selected weight keys, while that
-    /// tool is up. False when there was nothing to delete.
+    /// Delete in the Workshop: Anim Layers' selected weight keys, or the rows
+    /// picked in the tool's own list while that was the last thing clicked.
+    /// False when there was nothing to delete.
     bool EraseSelected();
+    /// F2: the name of what the tool's list has picked, typed where it stands.
+    void BeginRename();
+    /// Esc, for what the tool's panel holds in hand.
+    void StepBack();
+
+    /// Enter: the tool's main button.
+    void PressMain() {
+        foot_.PressMain();
+    }
 
     /// Switch the Workshop to @p tool: the panel's picker and the ribbon's menu.
     static void PickTool(ViewerApp& app, WorkshopState::Tool tool);
-    /// The tools under their categories' headings, as Selectables (a combo) or
-    /// as menu items (a popup).
-    static void BuildToolList(ViewerApp& app, bool menu);
+    /// The tools under their categories' headings, as a menu's items.
+    static void BuildToolList(ViewerApp& app);
 
 private:
+    /// The tools as icons, a run of them a category, and the picked one's name.
+    void BuildPicker(ViewerApp& app, const edit::EditSession& session);
+    void BuildTool(edit::EditSession& session, ToolFoot& foot);
+    void BuildTransfer(edit::EditSession& session, ToolFoot& foot);
     void BuildDonor(edit::EditSession& session);
     void BuildClips(edit::EditSession& session);
     void BuildOptions(edit::EditSession& session);
@@ -86,6 +102,7 @@ private:
     void BuildDonorPicker(edit::EditSession& session);
 
     UiContext& ctx_;
+    ToolFootBar foot_;
     /// Our rows narrowed by name, ours or the donor's, and by kind: the node
     /// trees' filter (edit/node_filter.h), as Select from List narrows.
     edit::NodeFilter filter_;
@@ -96,6 +113,11 @@ private:
     char pickFilter_[64] = {};
     /// Every node, not only the bones and helpers a transfer drives.
     bool allNodes_ = false;
+    /// Only the nodes a transfer drives that no donor node is matched to.
+    bool unmatched_ = false;
+    /// This frame's nodes with a row, before the filter.
+    std::vector<u8> listed_;
+    ui::AnimationChecklist clipList_;
     /// The row whose donor the picker is choosing.
     u32 pickFor_ = ~0u;
     TrackSetEditor trackSets_;

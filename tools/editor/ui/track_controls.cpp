@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/track_controls.h"
 
@@ -446,10 +447,13 @@ bool TextureField(const char* label, const edit::EditSession& session, const edi
         edit::TextureSetOf(document, model, material.profile, material.slot, row.target.sub, map),
         session.TextureSets().Offered(document, model, material.profile, material.slot, row.target.sub, map));
     bool picked = false;
-    if (ImGui::BeginCombo(label, ui::TextureLabel(document, current).c_str())) {
+    if (ui::SearchCombo combo(label, ui::TextureLabel(document, current).c_str(), document.textures.size()); combo) {
+        const u32 was = current;
         const auto item = [&](u32 texture) {
-            if (ImGui::Selectable(ui::TextureLabel(document, texture).c_str(), texture == current) &&
-                texture != current) {
+            const std::string name = ui::TextureLabel(document, texture);
+            if (!combo.Shows(name.c_str()))
+                return;
+            if (combo.Row(name.c_str(), texture == was) && texture != was) {
                 current = texture;
                 picked = true;
             }
@@ -468,7 +472,6 @@ bool TextureField(const char* label, const edit::EditSession& session, const edi
                 ImGui::SeparatorText(T("texset.other_textures"));
             item(texture);
         }
-        ImGui::EndCombo();
     }
     if (picked)
         std::memcpy(value.data(), &current, sizeof(current));

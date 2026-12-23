@@ -144,6 +144,13 @@ std::vector<u32> LoopOf(const ElementScope& scope, u32 mesh, u32 edge);
 /// (§5.2): the Shift+click preview and what it marks. Empty when none.
 std::vector<u32> PreviewPath(const ElementScope& scope, u32 mesh, u32 from, u32 to,
                              const Vector3f& visible);
+/// What a Shift-click at @p to -- a pick's primary at @p level -- adds in
+/// @p mesh, the click's own element with it, spelled as the selection spells
+/// them (EDIT_MODE_REFINEMENT_PLAN.md §7.1). Edges take `PreviewPath` from the
+/// primary, as `J` does; vertices and faces the shortest way from the nearest
+/// selected, a vertex as its corners in the two ends' islands. Empty at the
+/// Island level and where nothing joins the two.
+std::vector<u32> UvPathTo(const ElementScope& scope, UvLevel level, u32 mesh, u32 to, const Vector3f& visible);
 /// Sew (§7.3): clears the selected edges' marks and brings the smaller side of
 /// each join to the larger.
 UvRefusal Sew(const ElementScope& scope);
@@ -238,6 +245,10 @@ void UvRestack(wem::Model& model, std::span<const UvHeldStack> held, u32 set);
 /// more than @p degrees, over the selected faces or the whole mesh. Adds, never
 /// clears.
 UvRefusal SeamsByAngleCmd(const ElementScope& scope, f32 degrees);
+/// The edges it would mark, per offered mesh in the views' numbering, with
+/// nothing written: what the view shows while the angle is dragged. False, and
+/// nothing, on a model too large to look through every frame.
+bool PreviewSeamsByAngle(const ElementScope& scope, f32 degrees, std::vector<std::vector<u32>>& edges);
 UvRefusal StraightenCmd(const ElementScope& scope);
 UvRefusal RectangleCmd(const ElementScope& scope);
 /// Pin (`P`): toggles the pin on the selected UV vertices.

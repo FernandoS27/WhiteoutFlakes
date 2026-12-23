@@ -378,10 +378,10 @@
       <tr><td><span class="ui">포즈</span></td><td>테스트 포즈로 들어가 본을 직접 움직여 스킨이 따라오는지 봅니다. 다시 누르면 레스트로 돌아갑니다.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">자동</span></td><td>선택 영역 또는 모델 전체의 가중치를 생성합니다. 버튼의 화살표로 방식을 고릅니다. <span class="ui">히트</span>: 각 점에서 보이는 본으로부터 표면을 따라 퍼지는 웨이트입니다. 취소할 수 있는 작업으로 실행됩니다. <span class="ui">측지</span>: 모델 내부를 통과하는 거리에 따른 웨이트로, 갑옷, 끈, 겹친 부품까지 닿습니다. 취소할 수 있는 작업으로 실행됩니다. 나머지 둘은 <span class="ui">엔벨로프</span>와 <span class="ui">아일랜드별 강체</span>입니다.</td><td></td></tr>
       <tr><td><span class="ui">리지드</span></td><td>선택한 점을 모두 기본 본에 할당합니다</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">가중치 부드럽게</span></td><td>부드럽게: 선택한 점을 이웃 쪽으로 섞습니다. 클릭마다 한 번</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">가중치 부드럽게</span></td><td>부드럽게: 선택한 점을 이웃 쪽으로 섞습니다. 세기와 횟수는 패널에서 정합니다</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">가중치 미러</span></td><td>미러: 선택을 거울상으로. 선택이 없으면 모델 전체 (화살표로 축 설정)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">정규화</span></td><td>정규화: 선택한 각 점의 가중치 합을 1로</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">정리</span></td><td>정리: 0.01 미만 가중치를 버리고 정규화</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">정리</span></td><td>정리: 패널에서 정한 값보다 작은 가중치를 버리고 정규화</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">가중치 복사</span><br><span class="ui">가중치 붙여넣기</span></td><td>선택한 점의 가중치 복사. 복사한 가중치를 선택에 붙여넣기.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>브러시 크기</td><td>더 작게, 더 크게. <kbd>Shift</kbd>와 함께 누르면 같은 두 키가 브러시의 강도를 정합니다.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>한쪽을 다른 쪽으로 미러합니다(<kbd>M</kbd>). 버튼의 화살표로 축을 정합니다.</li>
   <li><span class="ui">문제</span> 섹션을 비웁니다. 섹션이 세는 문제의 종류마다 <span class="ui">수정</span> 버튼이 있습니다.</li>
 </ol>
-<div class="note"><p><strong>점 하나는 본을 최대 네 개까지 따릅니다.</strong> 그보다 많으면 <span class="ui">문제</span> 아래에 나열되며, <span class="ui">가중치</span> 그룹에 이를 위한 명령이 있습니다. 제한: 각 점의 가장 무거운 본 4개만 유지.</p></div>
+<div class="note"><p><strong>점 하나는 본을 최대 네 개까지 따릅니다.</strong> 그보다 많으면 <span class="ui">문제</span> 아래에 나열되며, <span class="ui">가중치</span> 그룹에 이를 위한 명령이 있습니다. 제한: 각 점의 가장 무거운 본을 패널에서 정한 수만큼 유지.</p></div>
 
 <p class="next"><a href="physics.html">다음: 물리</a></p>
 

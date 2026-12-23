@@ -76,6 +76,11 @@ public:
     virtual bool Cancel() {
         return false;
     }
+    /// Whether Frame All is this workspace's own where the pointer is, over a
+    /// strip that frames itself; the view's, which every workspace has, if not.
+    virtual bool OwnsFrameAll() const {
+        return false;
+    }
     /// Before Undo, Redo or a save: a live edit lands first.
     virtual void SettleLive() {}
     /// Last frame's go-to: show the object in its panel.

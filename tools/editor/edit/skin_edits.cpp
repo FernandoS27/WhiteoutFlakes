@@ -295,7 +295,8 @@ skinning::SkinResult RunOne(wem::Mesh& mesh, const wem::NodeTree& nodes,
     case SkinOp::Unify:
         return skinning::Unify(mesh, nodes, table, span);
     case SkinOp::Smooth:
-        return skinning::Smooth(mesh, nodes, table, span, request.value > 0.0f ? request.value : 0.5f, 1);
+        return skinning::Smooth(mesh, nodes, table, span, request.value > 0.0f ? request.value : 0.5f,
+                                std::max(request.passes, 1u));
     case SkinOp::Lock:
     case SkinOp::Unlock:
         break;
@@ -623,7 +624,7 @@ u32 SoftenPartner(const wem::Model& model, const SkinSelection& picks,
 }
 
 SkinRun Soften(wem::Model& model, const SkinSelection& picks,
-               std::span<const skinning::PointTable> points, u32 boneA, u32 boneB) {
+               std::span<const skinning::PointTable> points, u32 boneA, u32 boneB, f32 spread) {
     SkinRun run;
     if (boneA == wem::kInvalidNode || boneB == wem::kInvalidNode || boneA == boneB)
         return run;
@@ -659,7 +660,7 @@ SkinRun Soften(wem::Model& model, const SkinSelection& picks,
             f32 t = 0.5f;
             if (dA < std::numeric_limits<f32>::max() && dB < std::numeric_limits<f32>::max() &&
                 dA + dB > 1e-9f) {
-                const f32 x = std::clamp(dA / (dA + dB), 0.0f, 1.0f);
+                const f32 x = std::clamp((dA / (dA + dB) - 0.5f) / std::max(spread, 1e-3f) + 0.5f, 0.0f, 1.0f);
                 t = x * x * (3.0f - 2.0f * x); // smoothstep(0, 1, x)
             }
             strength.push_back(t);
@@ -771,6 +772,22 @@ SkinRefusal CheckSkinBone(const wem::Model& model, const SkinOpRequest& request)
             return SkinRefusal::BoneLocked;
     }
     return SkinRefusal::None;
+}
+
+SkinOpRequest SkinRequest(SkinOp op, u32 bone, const SkinAmounts& amounts) {
+    SkinOpRequest request;
+    request.op = op;
+    request.bone = bone;
+    request.width = std::clamp(amounts.limit, 1u, skinning::kToolInfluenceLimit);
+    if (op == SkinOp::Smooth) {
+        request.value = std::max(amounts.smooth, 0.01f);
+        request.passes = std::clamp(amounts.smoothPasses, 1u, kMaxSmoothPasses);
+    } else if (op == SkinOp::Prune) {
+        request.value = amounts.prune;
+    } else if (op == SkinOp::Scale) {
+        request.value = amounts.scale;
+    }
+    return request;
 }
 
 u32 WritableSkinPoints(const wem::Model& model, const SkinSelection& picks,

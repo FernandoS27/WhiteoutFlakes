@@ -62,6 +62,7 @@ private:
     /// Its shot scenarios (harness/shots/shots_workshop.cpp).
     friend struct shots::WorkshopShots;
 
+    void AnimationKeys(const ShortcutFrame& keys);
     void SceneMergeToolKeys(const ShortcutFrame& keys);
     void PortraitToolKeys(const ShortcutFrame& keys);
     void SoftBodyToolKeys(const ShortcutFrame& keys);

@@ -22,7 +22,7 @@
   "th.tool": "工具",
   "th.where": "位置",
   "th.says": "程式對它的說明",
-  "where.tool": "{{UI:ribbon.mode.workshop}}中，面板頂端的{{UI:workshop.tool}}選擇框",
+  "where.tool": "{{UI:ribbon.mode.workshop}}中，面板頂端的圖示",
   "where.sets": "{{UI:workshop.tool.track_sets}}面板",
   "where.layer": "{{UI:workshop.tool.anim_layers}}面板，圖層的那幾列當中",
   "where.foot": "{{UI:workshop.tool.anim_layers}}面板的底部",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}，然後{{UI:ribbon.edit.enter}}。",
 
   "h.set": "3. 「軌道集」工具，以及一個軌道集",
-  "set.1": "在側邊欄上選擇{{UI:ribbon.mode.workshop}}。它的面板一開啟，顯示的是{{UI:workshop.tool}}選擇框裡的第一個工具，{{UI:workshop.tool.anim_transfer}}。",
-  "set.2": "開啟{{UI:workshop.tool}}選擇框，選擇{{UI:workshop.tool.track_sets}}。面板顯示三顆按鈕和一段灰色的字：「{{UIT:trackset.none}}」",
+  "set.1": "在側邊欄上選擇{{UI:ribbon.mode.workshop}}。它的面板一開啟，顯示的是第一個工具，{{UI:workshop.tool.anim_transfer}}。",
+  "set.2": "點一下面板頂端的{{UI:workshop.tool.track_sets}}圖示。面板顯示三顆按鈕和一段灰色的字：「{{UIT:trackset.none}}」",
   "set.3": "按{{UI:trackset.add}}：「{{UIT:trackset.add.tip}}」清單裡列出了一個名為 <code>TrackSet</code> 的軌道集，旁邊寫著「0 條軌道，0 個動畫」，面板的其餘部分也填上了內容。分頁名稱上多了一個圓點：軌道集是模型的一部分，而模型已經改變了。",
   "alt.tool": "停在「軌道集」上的「工坊」，檢視中是從左前方看到的陸戰隊員。面板列出一個軌道集 TrackSet，下方是一張動畫表格和一棵節點樹。",
   "fig.tool": "{{UI:ribbon.mode.workshop}}、{{UI:workshop.tool.track_sets}}、{{UI:trackset.add}}。短片是從{{UI:ribbon.mode.animations}}開始的：錄影在途中經過那個工作區，看了看骨架。它在那裡什麼都沒改。",
@@ -88,7 +88,7 @@
 
   "h.main": "7. 「動畫圖層」，以及一個主動畫",
   "main.p1": "軌道集做好了。要用到它的工具是{{UI:workshop.tool.anim_layers}}：「{{UIT:layers.intro}}」",
-  "main.1": "開啟{{UI:workshop.tool}}選擇框，選擇{{UI:workshop.tool.anim_layers}}。面板提供一個選擇框，{{UI:layers.main}}，檢視下方也開啟了一道帶時間尺規的橫條。",
+  "main.1": "點一下面板頂端的{{UI:workshop.tool.anim_layers}}圖示。面板提供一個選擇框，{{UI:layers.main}}，檢視下方也開啟了一道帶時間尺規的橫條。",
   "main.2": "開啟這個寫著{{UI:layers.main.none}}的選擇框，選擇 <code>Attack</code>。這個選擇框的工具提示是：「{{UIT:layers.main.tip}}」。",
   "main.3": "面板填上了內容：{{UI:layers.length}}為 867 ms，一份空的圖層清單，底部的{{UI:layers.bake}}底下則是結果將得到的名稱，<code>Attack 分層</code>。橫條上有兩道長條，紅色的新動畫在上，紫色的主動畫在下。陸戰隊員站在原地開火，一遍又一遍。",
   "alt.main": "選好主動畫的「動畫圖層」：從正面看到的陸戰隊員，雙腳著地開著火，面板寫著 Attack、長度 867 ms 和「還沒有圖層」，檢視下方的橫條上，一道名為 Attack 分層的紅色長條位於名為 Attack 的紫色長條之上。",

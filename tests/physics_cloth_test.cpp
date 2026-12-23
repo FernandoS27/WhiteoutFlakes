@@ -2058,3 +2058,73 @@ TEST_CASE("G-M3b by bone takes a bone's faces and a double-click its chain's; th
                              flakes::edit::OffFrom(flakes::edit::KeyedSpans(keyed, 0, clip, row), 500, 250));
     CHECK(flakes::edit::ClipsKeyingActive(keyed, 0, id) == std::vector<u32>{clip});
 }
+
+TEST_CASE("a field changed on one of two picked cloths goes to both, and only it", "[cloth][pick]") {
+    wem::Document document = CapeFigure(false);
+    wem::PhysicsSet& physics = document.models[0].physics;
+    wem::Cloth first, second;
+    first.id = 1;
+    second.id = 2;
+    first.density = 1.0f;
+    second.density = 2.0f;
+    first.damping = 0.1f;
+    second.damping = 0.4f;
+    first.wind = {1, 2, 3};
+    second.wind = {4, 5, 6};
+    first.colliders = {10, 11};
+    second.colliders = {11, 12};
+    first.sc2 = wem::Sc2ClothParams{};
+    first.recipe = wem::ClothRecipe{};
+    second.recipe = wem::ClothRecipe{};
+    first.recipe->bones = {3, 4};
+    second.recipe->bones = {4, 5};
+    second.recipe->threshold = 0.6f;
+    physics.cloths = {first, second};
+
+    wem::Cloth edited = first;
+    edited.density = 5.0f;
+    edited.wind.y = 9.0f;
+    edited.colliders = {11, 13};
+    edited.sc2->liftFactor = 0.9f;
+    edited.recipe->bones = {4};
+    const std::vector<u32> both{1, 2};
+    const wem::Document before = document;
+    edit::PhysicsEdit step = edit::SetCloths(document, 0, edit::SpreadCloth(document, 0, both, edited));
+    REQUIRE_FALSE(step.empty());
+    const wem::Cloth& one = *document.models[0].physics.cloth(1);
+    const wem::Cloth& two = *document.models[0].physics.cloth(2);
+    CHECK(one.density == 5.0f);
+    CHECK(two.density == 5.0f);
+    CHECK(two.damping == 0.4f); // Not touched, and not the first's.
+    CHECK(two.wind.x == 4.0f);
+    CHECK(two.wind.y == 9.0f);
+    CHECK(two.colliders == std::vector<u32>{11, 12, 13}); // 10 was never its.
+    CHECK(two.recipe->bones == std::vector<u32>{4, 5});
+    CHECK(two.recipe->threshold == 0.6f);
+    CHECK_FALSE(two.sc2.has_value());
+    // One entry: undone, both are as they were.
+    edit::WritePhysics(document, step.before, 0);
+    CHECK(document.models[0].physics.cloth(2)->density == 2.0f);
+    CHECK(document.models[0].physics.cloth(1)->density == 1.0f);
+}
+
+TEST_CASE("a field changed on one of the picked colliders leaves one that follows a shape", "[cloth][pick]") {
+    wem::Document document = CapeFigure(false);
+    wem::PhysicsSet& physics = document.models[0].physics;
+    wem::ClothCollider first, second, shaped;
+    first.id = 1;
+    second.id = 2;
+    shaped.id = 3;
+    shaped.body = 7;
+    first.radius = second.radius = shaped.radius = 1.0f;
+    first.length = 3.0f;
+    second.length = 8.0f;
+    physics.colliders = {first, second, shaped};
+    wem::ClothCollider edited = first;
+    edited.radius = 2.5f;
+    const std::vector<wem::ClothCollider> now = edit::SpreadCollider(document, 0, std::vector<u32>{1, 2, 3}, edited);
+    REQUIRE(now.size() == 2);
+    CHECK(now[1].id == 2);
+    CHECK(now[1].radius == 2.5f);
+    CHECK(now[1].length == 8.0f);
+}

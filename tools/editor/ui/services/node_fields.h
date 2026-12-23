@@ -15,6 +15,7 @@
 #include "edit/node_create.h"
 #include "io/sc2/sc2_event_data.h"
 #include "ui/form_kit.h"
+#include "ui/mixed_fields.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
@@ -24,6 +25,7 @@
 #include <imgui_stdlib.h>
 
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -43,6 +45,12 @@ struct BitName {
     const char* key;
 };
 
+/// A form's tooltip for the field keyed @p field.
+struct FieldTip {
+    const char* field;
+    const char* tip;
+};
+
 /// The helpers every payload form is written in.
 ///
 /// Two shapes, by §11.2:
@@ -53,10 +61,14 @@ struct BitName {
 ///   the first change, still before the write), the value is written every
 ///   frame it changes, and the gesture closes when the widget lets go.
 /// - **Discrete** — a checkbox, a combo. One change, one entry, now.
+///
+/// With several nodes picked (`edit::NodeSpread`) a field shows a dash where
+/// they differ, a vector's number by number and a word's bit by bit, and what
+/// either shape writes goes to every one of them in the same entry.
 class NodeInspector::Fields {
 public:
     Fields(NodeInspector& panel, edit::EditSession& session, wem::NodeTree& tree, u32 node)
-        : panel_(panel), session_(session), tree_(tree), node_(node) {}
+        : panel_(panel), session_(session), tree_(tree), node_(node), spread_(panel.spread_) {}
 
     // ---- Sections ----
 
@@ -66,6 +78,14 @@ public:
     bool Begin(const char* key, bool open = false);
     void End() {
         ImGui::PopID();
+    }
+    /// The tooltips of the fields drawn from here on.
+    void Tips(std::span<const FieldTip> tips) {
+        tips_ = tips;
+    }
+    /// Drawn in the Effects panel, under the aids that show parts of it.
+    bool Embedded() const {
+        return panel_.embedded_;
     }
 
     // ---- Live ----
@@ -88,21 +108,24 @@ public:
     /// frame every other value on the form is in.
     void Offset(const char* key, Vector3f& point, f32 speed);
     void Color3(const char* key, Vector3f& rgb) {
-        Live(key, rgb, [&](Vector3f& v) { return ImGui::ColorEdit3(form_kit::T(key), v.data.data()); });
+        Live(key, rgb, [&](Vector3f& v) { return Colour(key, v.data.data(), 3); });
     }
     void Color4(const char* key, Vector4f& rgba);
     void UInt(const char* key, u32& value, u32 lo = 0, u32 hi = 0xFFFFFFFFu, f32 speed = 0.2f);
     void U16(const char* key, u16& value);
     void U8(const char* key, u8& value);
     void Int(const char* key, i32& value) {
-        Live(key, value, [&](i32& v) { return ImGui::DragInt(form_kit::T(key), &v, 0.2f); });
+        Live(key, value, [&](i32& v) {
+            constexpr std::numeric_limits<i32> kAny;
+            return ui::MixedDragInt<i32>(form_kit::T(key), &v, 1, 0.2f, kAny.lowest(), kAny.max(), Marks());
+        });
     }
     /// A force-channel mask: sixteen channels, so it reads as hex.
     void Mask16(const char* key, u16& value);
     /// A `u32` id the file keeps -1 in for "none", shown signed so it reads so.
     void Id(const char* key, u32& value);
     void Text(const char* key, std::string& text) {
-        Live(key, text, [&](std::string& v) { return ImGui::InputText(form_kit::T(key), &v); });
+        Live(key, text, [&](std::string& v) { return ui::MixedText(form_kit::T(key), v, mixed_); });
     }
     /// A `PRE2` flipbook run — first cell, last cell, repeats — on one row.
     void Interval(const char* key, wem::Wc3ParticleInterval& value);
@@ -136,7 +159,7 @@ public:
         ImGui::PushID(id);
         edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
         change(tree_.nodes[node_]);
-        session_.Commit(edit::MakePropsEdit(tree_, node_, std::move(before)));
+        panel_.CommitForm(session_, tree_, edit::MakePropsEdit(tree_, node_, std::move(before)));
         ImGui::PopID();
     }
     /// The node's billboards (`BBSC`): type, aim, and the two pre-rotations.
@@ -188,7 +211,7 @@ public:
     // ---- Discrete ----
 
     void Check(const char* key, bool& value) {
-        Discrete(key, value, [&](bool& v) { return ImGui::Checkbox(form_kit::T(key), &v); });
+        Discrete(key, value, [&](bool& v) { return ui::MixedCheckbox(form_kit::T(key), v, mixed_); });
     }
     /// A StarCraft II lane's mid (§8.2): a toggle, and its time while it is on,
     /// which a drag keeps short of reading as off. @p lane names it in the
@@ -199,7 +222,8 @@ public:
     void FlagBit(const char* key, E& word, u32 bit) {
         Discrete(key, word, [&](E& v) {
             bool on = (static_cast<u32>(v) & bit) != 0;
-            if (!ImGui::Checkbox(form_kit::T(key), &on))
+            bits_ = bit;
+            if (!ui::MixedCheckbox(form_kit::T(key), on, (spread_.MixedBits(&word, sizeof(E)) & bit) != 0))
                 return false;
             v = static_cast<E>(on ? (static_cast<u32>(v) | bit) : (static_cast<u32>(v) & ~bit));
             return true;
@@ -211,7 +235,7 @@ public:
     void Enum(const char* key, E& value, std::span<const char* const> keys, i32 first = 0) {
         Discrete(key, value, [&](E& v) {
             i32 index = static_cast<i32>(v) - first;
-            if (!ui::KeyCombo(form_kit::T(key), index, keys))
+            if (!ui::MixedKeyCombo(form_kit::T(key), index, keys, mixed_))
                 return false;
             v = static_cast<E>(index + first);
             return true;
@@ -223,7 +247,7 @@ public:
     void EnumOf(const char* key, E& value, std::span<const E> values, std::span<const char* const> keys) {
         Discrete(key, value, [&](E& v) {
             i32 index = static_cast<i32>(std::find(values.begin(), values.end(), v) - values.begin());
-            if (!ui::KeyCombo(form_kit::T(key), index, keys))
+            if (!ui::MixedKeyCombo(form_kit::T(key), index, keys, mixed_))
                 return false;
             v = values[static_cast<usize>(index)];
             return true;
@@ -242,6 +266,7 @@ public:
               const char* note = nullptr, u32 locked = 0, const char* lockNote = nullptr) {
         ImGui::PushID(key);
         ImGui::SeparatorText(form_kit::T(key));
+        const u32 differ = spread_.MixedBits(&word, sizeof(W));
         for (const BitName& name : names) {
             const bool never = (name.bit & (unread | noted)) != 0;
             if (never && !ShowingAdvanced())
@@ -253,7 +278,8 @@ public:
             Discrete(name.key, word, [&](W& v) {
                 const u32 bits = static_cast<u32>(v);
                 bool on = (bits & name.bit) != 0;
-                if (!ImGui::Checkbox(form_kit::T(name.key), &on))
+                bits_ = name.bit;
+                if (!ui::MixedCheckbox(form_kit::T(name.key), on, (differ & name.bit) != 0))
                     return false;
                 v = static_cast<W>(on ? (bits | name.bit) : (bits & ~name.bit));
                 return true;
@@ -269,8 +295,8 @@ public:
         }
         Live("edit.field.flag_word", word, [&](W& v) {
             u32 bits = static_cast<u32>(v);
-            if (!ImGui::InputScalar(form_kit::T("edit.field.flag_word"), ImGuiDataType_U32, &bits, nullptr, nullptr, "%08X",
-                                    ImGuiInputTextFlags_CharsHexadecimal))
+            if (!ui::MixedInput(form_kit::T("edit.field.flag_word"), bits, "%08X", ImGuiInputTextFlags_CharsHexadecimal,
+                                mixed_))
                 return false;
             v = static_cast<W>(bits);
             return true;
@@ -420,6 +446,34 @@ public:
     void PickedPart();
 
 private:
+    /// What is compared over the picked nodes for the field drawn next, and
+    /// the numbers of it that differ.
+    void Compare(const void* at, usize size, bool floats) {
+        mixed_ = spread_.Several() && spread_.Mixed(at, size);
+        marks_ = wrote_ = bits_ = 0;
+        for (usize i = 0; mixed_ && floats && i < size / sizeof(f32); ++i)
+            if (spread_.Mixed(static_cast<const f32*>(at) + i, sizeof(f32)))
+                marks_ |= 1u << i;
+    }
+    /// The widget set @p field: what it wrote, though it may be what was there.
+    void Wrote(const void* at, usize size) {
+        if (wrote_ == 0 || bits_ != 0) {
+            spread_.Touch(at, size, bits_);
+            return;
+        }
+        for (u32 i = 0; i * sizeof(f32) < size; ++i)
+            if ((wrote_ >> i & 1u) != 0)
+                spread_.Touch(static_cast<const f32*>(at) + i, sizeof(f32));
+    }
+    /// The one number of a field that is one, marked or not.
+    u32 Marks() const {
+        return mixed_ ? 1u : 0u;
+    }
+    bool Colour(const char* key, f32* parts, i32 count);
+    template <class V>
+    static constexpr bool kFloats = std::is_same_v<V, f32> || std::is_same_v<V, Vector2f> ||
+                                    std::is_same_v<V, Vector3f> || std::is_same_v<V, Vector4f>;
+
     /// @p row, a property's null, under its rest value while Advanced is on.
     template <class Row>
     void Null(const char* key, Row&& row) {
@@ -438,6 +492,7 @@ private:
     void Live(const char* id, V& field, Widget&& widget) {
         ImGui::PushID(id);
         V value = field;
+        Compare(&field, sizeof(V), kFloats<V>);
         const bool changed = widget(value);
         if (ImGui::IsItemActivated())
             panel_.BeginGesture(tree_, node_, Gesture::Payload);
@@ -447,13 +502,21 @@ private:
             // gesture that is already open.
             panel_.BeginGesture(tree_, node_, Gesture::Payload);
             field = std::move(value);
+            Wrote(&field, sizeof(V));
+            spread_.Write(tree_);
             session_.MarkWritten();
         }
         if (ImGui::IsItemDeactivated())
             panel_.EndGesture(session_, tree_);
         CurveButton(id, field);
+        FieldDrawn(id);
         ImGui::PopID();
     }
+
+    /// @p key's tooltip over the item just drawn.
+    void TipOf(const char* key);
+    /// After a field: its tooltip, and what `NodeInspector::Reveal` asked of it.
+    void FieldDrawn(const char* key);
 
     /// A field's track, keyed or not, by the form's key: `TrackRow::nameKey`
     /// names the same field (§7.4), within the wave (`ofKey`) and list element
@@ -515,6 +578,8 @@ private:
         const char* none = "edit.event.no_tables";
         const char* custom = "edit.event.search.custom";
         const char* codeWidth = "WWWWWW";
+        /// The nodes picked play different ones.
+        bool mixed = false;
     };
 
     /// "Which": @p rows behind a combo whose list narrows to what is typed
@@ -526,13 +591,22 @@ private:
 
     template <class V, class Widget>
     void Discrete(const char* id, V& field, Widget&& widget) {
+        Discrete(id, field, widget, field);
+    }
+    /// The same for a widget that sets one value, @p said, of the @p field it
+    /// is handed, and has the rest of it follow.
+    template <class V, class Widget, class Said>
+    void Discrete(const char* id, V& field, Widget&& widget, const Said& said) {
         ImGui::PushID(id);
         V value = field;
+        Compare(&said, sizeof(Said), false);
         if (widget(value)) {
             edit::NodeProps before = edit::CaptureNodeProps(tree_, node_);
             field = std::move(value);
-            session_.Commit(edit::MakePropsEdit(tree_, node_, std::move(before)));
+            Wrote(&said, sizeof(Said));
+            panel_.CommitForm(session_, tree_, edit::MakePropsEdit(tree_, node_, std::move(before)));
         }
+        FieldDrawn(id);
         ImGui::PopID();
     }
 
@@ -542,26 +616,30 @@ private:
     void Index(const char* key, u32& index, u32 count, Label&& label, GoTo go = GoTo::None) {
         Discrete(key, index, [&](u32& v) {
             bool changed = false;
-            const std::string preview = v < count ? label(v) : std::string(form_kit::T("edit.panel.none"));
+            const std::string preview = mixed_      ? std::string(ui::kMixed)
+                                        : v < count ? label(v)
+                                                    : std::string(form_kit::T("edit.panel.none"));
             if (go != GoTo::None)
                 ImGui::SetNextItemWidth(ui::GoToFieldWidth());
             if (ImGui::BeginCombo(go != GoTo::None ? "##value" : form_kit::T(key), preview.c_str())) {
-                if (ImGui::Selectable(form_kit::T("edit.panel.none"), v == wem::kInvalidIndex)) {
+                if (ImGui::Selectable(form_kit::T("edit.panel.none"), !mixed_ && v == wem::kInvalidIndex)) {
                     v = wem::kInvalidIndex;
                     changed = true;
                 }
                 for (u32 i = 0; i < count; ++i) {
                     ImGui::PushID(static_cast<i32>(i));
-                    if (ImGui::Selectable(label(i).c_str(), v == i)) {
+                    if (ImGui::Selectable(label(i).c_str(), !mixed_ && v == i)) {
                         v = i;
                         changed = true;
                     }
                     ImGui::PopID();
                 }
                 ImGui::EndCombo();
+            } else {
+                TipOf(key);
             }
             if (go != GoTo::None)
-                ui::GoToThenLabel(panel_.ctx_, form_kit::T(key), go, v, v < count);
+                ui::GoToThenLabel(panel_.ctx_, form_kit::T(key), go, v, v < count && !mixed_);
             return changed;
         });
     }
@@ -570,10 +648,19 @@ private:
     edit::EditSession& session_;
     wem::NodeTree& tree_;
     u32 node_;
+    /// The nodes picked with it, and of the field being drawn: whether they
+    /// differ on it, in which of its numbers, and which its widget wrote. A
+    /// widget that sets some bits of a word alone names them in `bits_`.
+    edit::NodeSpread& spread_;
+    bool mixed_ = false;
+    u32 marks_ = 0;
+    u32 wrote_ = 0;
+    u32 bits_ = 0;
     std::vector<Track> tracks_;
     bool tracksRead_ = false;
     const char* keyedOf_ = "";
     u32 keyedElement_ = 0;
+    std::span<const FieldTip> tips_;
 };
 
 } // namespace whiteout::flakes

@@ -1,5 +1,6 @@
 #include "ui/text_layout.h"
 #include "ui/workspaces/workshop/soft_body/soft_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/workshop_state.h"
@@ -20,6 +21,7 @@
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/soft_body/soft_overlay.h"
 #include "ui/workspaces/workshop/soft_body/soft_widgets.h"
 
@@ -31,8 +33,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -47,6 +51,7 @@ using form_kit::Id;
 using form_kit::NoteText;
 using form_kit::Tip;
 using soft_ui::KeyTip;
+using soft_ui::StepTip;
 using soft_ui::Toggle;
 
 /// A row of buttons, the one that is @p value lit: a switch between @p keys.
@@ -87,6 +92,16 @@ const char* NameOf(const wem::Mesh& mesh, u32 index, std::string& scratch) {
     return scratch.c_str();
 }
 
+/// @p index's name in @p model, with its number where another mesh has the same.
+std::string TellingName(const wem::Model& model, u32 index) {
+    std::string scratch;
+    std::string name = NameOf(model.meshes[index], index, scratch);
+    for (u32 m = 0; m < model.meshes.size(); ++m)
+        if (m != index && !model.meshes[m].name.empty() && model.meshes[m].name == name)
+            return name + "  #" + std::to_string(index);
+    return name;
+}
+
 /// The saved selections any mesh of @p model holds, each once.
 std::vector<std::string> SavedSelections(const wem::Model& model) {
     std::vector<std::string> sets;
@@ -98,6 +113,12 @@ std::vector<std::string> SavedSelections(const wem::Model& model) {
         }
     std::sort(sets.begin(), sets.end());
     return sets;
+}
+
+/// Whether another of @p all than @p id, bodies or a body's effects, is @p name.
+template <class T_>
+bool NameTaken(const std::vector<T_>& all, u32 id, const std::string& name) {
+    return std::any_of(all.begin(), all.end(), [&](const T_& other) { return other.id != id && other.name == name; });
 }
 
 u64 KeyOf(const edit::EditSession& session, u32 salt) {
@@ -117,7 +138,7 @@ SoftEditor::SoftEditor(UiContext& ctx, SoftOverlay& overlay) : ctx_(ctx), overla
 
 SoftEditor::~SoftEditor() = default;
 
-void SoftEditor::Build(edit::EditSession& session) {
+void SoftEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Soft& soft = app.Edit().Workshop().soft;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
@@ -139,7 +160,7 @@ void SoftEditor::Build(edit::EditSession& session) {
         if (MakeBones(session))
             return;
     }
-    ImGui::SeparatorText(T("soft.title"));
+    foot.message = &soft.status;
     BuildPicker(session);
     // A step that commits stops the panel there for the frame: what it was
     // drawing from is the document as it was. The rest is kept as tall as it
@@ -147,7 +168,7 @@ void SoftEditor::Build(edit::EditSession& session) {
     const u64 stood = (session.Serial() << 32) ^ session.Generation();
     const f32 top = ImGui::GetCursorPosY();
     if (soft.body == 0)
-        BuildChoosing(session);
+        BuildChoosing(session, foot);
     else
         BuildBody(session);
     const f32 drawn = ImGui::GetCursorPosY() - top;
@@ -155,8 +176,6 @@ void SoftEditor::Build(edit::EditSession& session) {
         ImGui::Dummy(ImVec2(0.0f, height_ - drawn));
     else
         height_ = drawn;
-    if (!soft.status.empty())
-        NoteText(soft.status.c_str());
     BuildFold(session);
 }
 
@@ -189,7 +208,7 @@ bool SoftEditor::MakeBones(edit::EditSession& session) {
     // A bake stopped or refused wrote nothing, and the bodies stay: made
     // bones now, those animations would lose their effects.
     if (!edit::SoftClipsToBake(session.Document(), modelIndex).empty()) {
-        soft.status = T("soft.to_bones.stopped");
+        soft.status.Refuse(T("soft.to_bones.stopped"));
         return false;
     }
     edit::SoftBonesReport report;
@@ -197,7 +216,7 @@ bool SoftEditor::MakeBones(edit::EditSession& session) {
         return false;
     char line[256];
     i18n::Format(line, sizeof line, "soft.to_bones.done", report.bones, report.keys);
-    soft.status = line;
+    soft.status.Done(line);
     soft.PickBody(0);
     return true;
 }
@@ -208,9 +227,7 @@ void SoftEditor::SayUnbaked(u32 unbaked) {
     WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
     char line[160];
     std::snprintf(line, sizeof line, T("soft.remade.unbaked"), unbaked);
-    if (!soft.status.empty())
-        soft.status += " ";
-    soft.status += line;
+    soft.status.Add(line);
 }
 
 void SoftEditor::BuildPicker(edit::EditSession& session) {
@@ -229,7 +246,22 @@ void SoftEditor::BuildPicker(edit::EditSession& session) {
         soft.choosing = true;
     }
     Tip("soft.body.new.tip");
+    bodyNames_.Begin();
+    std::optional<u32> removed;
+    std::optional<std::string> renamed;
+    u32 renamedId = 0;
     for (const wem::SoftBody& each : model.physics.soft) {
+        if (bodyNames_.Renaming(each.id)) {
+            ImGui::PushID(static_cast<int>(each.id));
+            renamed = bodyNames_.Field(0.0f, [&](const std::string& name) {
+                return NameTaken(model.physics.soft, each.id, name) ? "field.name.taken" : nullptr;
+            });
+            renamedId = each.id;
+            ImGui::PopID();
+            if (renamed)
+                break;
+            continue;
+        }
         // Its meshes, its Drip's strands aside: what the row lights in the view.
         std::vector<u32> meshes = each.meshes;
         std::erase(meshes, each.drips);
@@ -238,21 +270,105 @@ void SoftEditor::BuildPicker(edit::EditSession& session) {
                      static_cast<unsigned>(each.effects.size()));
         ImGui::PushID(static_cast<int>(each.id));
         const f32 right = ImGui::GetContentRegionAvail().x;
-        if (ImGui::Selectable(each.name.c_str(), each.id == soft.body, 0,
-                              ImVec2(std::max(right - ImGui::CalcTextSize(summary).x - ImGui::GetStyle().ItemSpacing.x,
-                                              ImGui::GetFontSize() * 4.0f),
-                                     0.0f)) &&
-            each.id != soft.body) {
+        const bool shown = each.id == soft.body;
+        const auto pick = [&] {
+            if (shown)
+                return;
             soft.PickBody(each.id);
             soft.choosing = false;
+        };
+        if (ui::PickRow(each.name.c_str(), shown, 0,
+                        ImVec2(std::max(right - ImGui::CalcTextSize(summary).x - ImGui::GetStyle().ItemSpacing.x,
+                                        ImGui::GetFontSize() * 4.0f),
+                               0.0f))) {
+            bodyNames_.Pick();
+            pick();
         }
-        if (ImGui::IsItemHovered())
+        if (ImGui::IsItemHovered()) {
             overlay_.LightFromList(meshes);
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                bodyNames_.Rename(each.id, each.name);
+        }
+        if (const ui::RowNames::Asked asked = bodyNames_.Menu("soft.remove"); asked.open) {
+            pick();
+            if (asked.rename)
+                bodyNames_.Rename(each.id, each.name);
+            if (asked.remove)
+                removed = each.id;
+            ui::RowNames::EndMenu();
+        }
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", summary);
+        ui::RowQuiet(shown, summary);
         ImGui::PopID();
     }
+    if (renamed)
+        RenameBody(session, renamedId, *renamed);
+    if (removed)
+        RemoveBody(session, *removed);
     ImGui::Spacing();
+}
+
+void SoftEditor::RenameBody(edit::EditSession& session, u32 id, const std::string& name) {
+    const wem::SoftBody* body = session.Document().models[session.ModelIndex()].physics.softBody(id);
+    if (body == nullptr)
+        return;
+    wem::SoftBody renamed = *body;
+    renamed.name = name;
+    session.Settle();
+    session.Commit(edit::SetSoft(session.Document(), session.ModelIndex(), renamed));
+}
+
+void SoftEditor::RemoveBody(edit::EditSession& session, u32 id) {
+    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    const u32 modelIndex = session.ModelIndex();
+    session.Settle();
+    overlay_.EndStroke(session, false);
+    edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
+    const wem::SoftBody* body = session.Document().models[modelIndex].physics.softBody(id);
+    if (body == nullptr)
+        return;
+    const std::string name = body->name;
+    // A Drip's strands are bones and a mesh: they go first, in the one step.
+    session.BeginGroup(T("soft.remove"));
+    if (const wem::SoftEffect* drip = edit::SoftDripOf(*body))
+        session.Commit(edit::RemoveSoftDrip(session.Document(), modelIndex, session.Profile(), id, drip->id));
+    session.Commit(edit::RemoveSoft(session.Document(), modelIndex, id));
+    session.EndGroup();
+    // Gone with its strands where its own mesh was deleted and it held theirs alone.
+    if (session.Document().models[modelIndex].physics.softBody(id) != nullptr)
+        return;
+    char line[256];
+    std::snprintf(line, sizeof line, T("soft.removed"), name.c_str());
+    soft.status.Done(line);
+    bodyNames_.Stop();
+    if (soft.body == id)
+        soft.PickBody(0);
+}
+
+bool SoftEditor::Erase(edit::EditSession& session) {
+    const WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    const wem::SoftBody* body = session.Document().models[session.ModelIndex()].physics.softBody(soft.body);
+    if (body == nullptr)
+        return false;
+    if (effectNames_.Held() && soft.effect != 0) {
+        RemoveEffects(session, PickedEffects(*body));
+        return true;
+    }
+    if (!bodyNames_.Held())
+        return false;
+    RemoveBody(session, soft.body);
+    return true;
+}
+
+void SoftEditor::BeginRename(edit::EditSession& session) {
+    const WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    const wem::SoftBody* body = session.Document().models[session.ModelIndex()].physics.softBody(soft.body);
+    if (body == nullptr)
+        return;
+    if (const wem::SoftEffect* effect = body->effect(soft.effect); effect != nullptr && !bodyNames_.Held())
+        effectNames_.Rename(effect->id, effect->name);
+    else
+        bodyNames_.Rename(body->id, body->name);
 }
 
 bool SoftEditor::BuildMeshes(edit::EditSession& session) {
@@ -267,6 +383,10 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
         rowOffered_.assign(model.meshes.size(), 1);
         rowWhole_.assign(model.meshes.size(), 0);
         rowChosen_.assign(model.meshes.size(), 0);
+        rowNames_.clear();
+        for (u32 m = 0; m < model.meshes.size(); ++m)
+            rowNames_.push_back(TellingName(model, m));
+        meshesWhy_ = nullptr;
         if (body == nullptr) {
             // The choice is the Mesh workspace's selection, picked among the
             // meshes the view shows: whole where every point of a mesh is in it.
@@ -288,13 +408,12 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
     // Past eight rows the list scrolls: a building has dozens of meshes.
     const usize shown = std::min<usize>(rows_.size(), 8);
     const f32 height = static_cast<f32>(shown) * ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().CellPadding.y;
-    u32 pressed = wem::kInvalidIndex;
-    bool tick = false;
+    std::optional<ui::TickList::Change> change;
     if (ImGui::BeginTable("##softmeshes", 2,
                           ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg |
                               (rows_.size() > shown ? ImGuiTableFlags_ScrollY : 0),
                           ImVec2(0.0f, rows_.size() > shown ? height : 0.0f))) {
-        std::string scratch;
+        meshTicks_.Begin();
         for (const edit::SoftMeshRow& row : rows_) {
             if (row.mesh >= model.meshes.size())
                 continue;
@@ -302,7 +421,7 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
             // What the row is: the body's or chosen, and whether a tick can change that.
             const bool whole = body != nullptr ? row.held == row.points : rowWhole_[m] != 0;
             const u32 has = body != nullptr ? row.held : rowChosen_[m];
-            bool ticked = body != nullptr ? row.held > 0 : whole;
+            const bool ticked = body != nullptr ? row.held > 0 : whole;
             const char* why = nullptr;
             if (!ticked && row.refusal != nullptr)
                 why = row.refusal;
@@ -312,12 +431,7 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
             ImGui::PushID(static_cast<int>(m));
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::BeginDisabled(!offered);
-            if (ImGui::Checkbox(NameOf(model.meshes[m], m, scratch), &ticked)) {
-                pressed = m;
-                tick = ticked;
-            }
-            ImGui::EndDisabled();
+            meshTicks_.Tick(rowNames_[m].c_str(), m, ticked, false, offered);
             bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
             if (hovered && why != nullptr)
                 ImGui::SetTooltip("%s", T(why));
@@ -341,34 +455,46 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
             }
             ImGui::PopID();
         }
+        change = meshTicks_.End();
         ImGui::EndTable();
     }
-    if (pressed == wem::kInvalidIndex)
+    ui::RefusedUnder(meshesWhy_);
+    if (!change)
         return false;
-    const u32 one[] = {pressed};
+    meshesWhy_ = nullptr;
+    const bool tick = change->on;
     if (body == nullptr) {
         // Taken whole or let go, and the view armed so the choice shows.
         if (tick)
-            overlay_.ChooseMeshes(session, one, true);
+            overlay_.ChooseMeshes(session, change->rows, true);
         else
-            overlay_.LetMeshesGo(session, one);
+            overlay_.LetMeshesGo(session, change->rows);
         soft.choosing = true;
         return false;
     }
     // In or out of the body, its effects and where they act kept. Another
     // body's points of the mesh are not this one's to take.
-    wem::SoftMeshPoints part = wem::SoftPointsOfMesh(model, pressed);
-    const std::span<const u32> bodyOf =
-        model.meshes[pressed].attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
     const u32 id = body->id;
-    std::erase_if(part.vertices,
-                  [&](u32 v) { return tick && v < bodyOf.size() && bodyOf[v] != 0 && bodyOf[v] != id; });
-    const std::span<const wem::SoftMeshPoints> named(&part, 1);
+    std::vector<wem::SoftMeshPoints> parts;
+    for (const u32 m : change->rows) {
+        const auto row = std::find_if(rows_.begin(), rows_.end(), [&](const auto& r) { return r.mesh == m; });
+        if (row == rows_.end() || (row->held > 0) == tick)
+            continue;
+        wem::SoftMeshPoints part = wem::SoftPointsOfMesh(model, m);
+        const std::span<const u32> bodyOf =
+            model.meshes[m].attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
+        std::erase_if(part.vertices,
+                      [&](u32 v) { return tick && v < bodyOf.size() && bodyOf[v] != 0 && bodyOf[v] != id; });
+        parts.push_back(std::move(part));
+    }
+    if (parts.empty())
+        return false;
+    const std::span<const wem::SoftMeshPoints> named = parts;
     const std::span<const wem::SoftMeshPoints> none;
     // Its last mesh does not leave it, and the panel says what does instead.
     if (const char* refusal = edit::CanChangeSoftRegion(session.Document(), modelIndex, id, tick ? named : none,
                                                         tick ? none : named)) {
-        soft.status = T(refusal);
+        meshesWhy_ = refusal;
         return false;
     }
     const wem::SoftEffect* drip = edit::SoftDripOf(*body);
@@ -394,7 +520,7 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
         char line[256];
         i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
                      report.surface.made);
-        soft.status = line;
+        soft.status.Done(line);
         SayUnbaked(unbaked);
         soft.lump = ~0u;
     }
@@ -444,7 +570,7 @@ void SoftEditor::BuildLumpLines(const edit::SoftReadout& read, bool made) {
     Tip("soft.lumps.added.tip");
 }
 
-void SoftEditor::BuildChoosing(edit::EditSession& session) {
+void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Soft& soft = app.Edit().Workshop().soft;
     edit::SoftState& st = session.State<edit::SoftState>();
@@ -489,16 +615,22 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         ImGui::OpenPopup("##softmaterials");
     Tip("soft.choose.material.tip");
     if (ImGui::BeginPopup("##softmaterials")) {
-        for (u32 s = 0; s < model.materialSlots.size(); ++s) {
-            ImGui::PushID(static_cast<int>(s));
+        const RowsKey key{session.Serial(), session.Generation(), session.SelectionSerial(), soft.body};
+        if (!(materialsFor_ == key)) {
+            materialsFor_ = key;
+            materials_ = overlay_.MaterialsChosen(session);
+        }
+        // Boxes, so several are taken before it closes.
+        materialTicks_.Begin();
+        for (u32 s = 0; s < model.materialSlots.size() && s < materials_.size(); ++s) {
             const std::string label =
-                model.materialSlots[s].empty() ? "#" + std::to_string(s) : model.materialSlots[s];
-            if (ImGui::Selectable(label.c_str())) {
-                const u32 one[] = {s};
-                overlay_.ChooseMaterials(session, one, add);
-                soft.choosing = true;
-            }
-            ImGui::PopID();
+                (model.materialSlots[s].empty() ? "#" + std::to_string(s) : model.materialSlots[s]) + "##" +
+                std::to_string(s);
+            materialTicks_.Tick(label.c_str(), s, materials_[s] == 2, materials_[s] == 1);
+        }
+        if (const auto change = materialTicks_.End()) {
+            overlay_.ChooseMaterials(session, change->rows, change->on);
+            soft.choosing = true;
         }
         ImGui::EndPopup();
     }
@@ -552,8 +684,9 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
     BuildMeshes(session);
 
     const std::vector<wem::SoftMeshPoints>& region = overlay_.Chosen(session);
+    foot.main = {"soft.make", "soft.make.tip", nullptr, false, [this, &session] { Make(session); }};
     if (region.empty()) {
-        NoteText(T("soft.region.none"));
+        foot.main.refusal = "soft.region.none";
         return;
     }
     // Counted, and proposed (§6.2), once a choice.
@@ -575,7 +708,7 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         st.form.blend = std::clamp(blend / 100.0f, 0.0f, 0.5f);
     Tip("soft.blend.tip");
 
-    if (ImGui::CollapsingHeader(Id("soft.lumps").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("soft.lumps", ui::Icon::SoftBody)) {
         BuildLumpLines(st.chosen, false);
         ImGui::Checkbox(Id("soft.copy_all").c_str(), &st.form.copyAll);
         Tip("soft.copy_all.tip");
@@ -601,35 +734,35 @@ void SoftEditor::BuildChoosing(edit::EditSession& session) {
         refusalFor_ = key();
         refusal_ = edit::CanMakeSoft(session.Document(), session.ModelIndex(), region);
     }
-    const char* refusal = refusal_;
-    ImGui::BeginDisabled(refusal != nullptr);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool make = ImGui::Button(Id("soft.make").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, 0.0f));
-    ImGui::PopStyleColor();
-    ImGui::EndDisabled();
-    Tip(refusal != nullptr ? refusal : "soft.make.tip");
-    if (make) {
-        session.Settle();
-        edit::SoftMakeOptions options = st.form;
-        options.insideFound = true;
-        u32 made = 0;
-        wem::SoftMakeReport report;
-        if (session.Commit(edit::MakeSoft(session.Document(), session.ModelIndex(), session.Profile(), region,
-                                          options, &made, &report))) {
-            // The points the Region line counts, not the welded ones the lanes were solved over.
-            const u32 points =
-                edit::ReadSoftBody(session.Document(), session.ModelIndex(), session.Profile(), made).count.points;
-            char line[256];
-            i18n::Format(line, sizeof line, "soft.made", points, report.asTheyAre, report.copies,
-                         report.surface.made);
-            soft.status = line;
-            soft.PickBody(made);
-            soft.choosing = false;
-            st.form.name.clear();
-            st.detailByHand = false;
-            // The points are the body's now: the selection that chose them is let go.
-            overlay_.Command(session, edit::ElementCommand::None);
-        }
+    foot.main.refusal = refusal_;
+}
+
+void SoftEditor::Make(edit::EditSession& session) {
+    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    edit::SoftState& st = session.State<edit::SoftState>();
+    const std::vector<wem::SoftMeshPoints>& region = overlay_.Chosen(session);
+    if (region.empty())
+        return;
+    session.Settle();
+    edit::SoftMakeOptions options = st.form;
+    options.insideFound = true;
+    u32 made = 0;
+    wem::SoftMakeReport report;
+    if (session.Commit(edit::MakeSoft(session.Document(), session.ModelIndex(), session.Profile(), region,
+                                      options, &made, &report))) {
+        // The points the Region line counts, not the welded ones the lanes were solved over.
+        const u32 points =
+            edit::ReadSoftBody(session.Document(), session.ModelIndex(), session.Profile(), made).count.points;
+        char line[256];
+        i18n::Format(line, sizeof line, "soft.made", points, report.asTheyAre, report.copies,
+                     report.surface.made);
+        soft.status.Done(line);
+        soft.PickBody(made);
+        soft.choosing = false;
+        st.form.name.clear();
+        st.detailByHand = false;
+        // The points are the body's now: the selection that chose them is let go.
+        overlay_.Command(session, edit::ElementCommand::None);
     }
 }
 
@@ -654,7 +787,7 @@ void SoftEditor::RemakeAs(edit::EditSession& session, const wem::SoftBody& setti
         char line[256];
         i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
                      report.surface.made);
-        soft.status = line;
+        soft.status.Done(line);
         // The lumps are numbered again, so their baked tracks went (§11.4).
         SayUnbaked(unbaked);
         soft.lump = ~0u;
@@ -669,6 +802,8 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[modelIndex];
     const wem::SoftBody& body = *model.physics.softBody(soft.body);
     // The fields follow the document while none is held.
+    if (editingFor_ != body.id)
+        nameWhy_ = nullptr;
     if (!held_ || editingFor_ != body.id) {
         editingFor_ = body.id;
         name_ = body.name;
@@ -687,21 +822,21 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     ImGui::InputText(Id("soft.name").c_str(), &name_);
     if (ImGui::IsItemActive())
         held_ = true;
+    if (ImGui::IsItemActivated())
+        nameWhy_ = nullptr;
     if (ImGui::IsItemDeactivated()) {
         held_ = false;
-        const bool taken = std::any_of(model.physics.soft.begin(), model.physics.soft.end(),
-                                       [&](const wem::SoftBody& other) { return other.id != body.id && other.name == name_; });
+        const bool taken = NameTaken(model.physics.soft, body.id, name_);
+        nameWhy_ = name_.empty() ? "field.name.empty" : taken ? "field.name.taken" : nullptr;
         if (!name_.empty() && !taken && name_ != body.name) {
-            wem::SoftBody renamed = body;
-            renamed.name = name_;
-            session.Settle();
-            session.Commit(edit::SetSoft(session.Document(), modelIndex, renamed));
+            RenameBody(session, body.id, name_);
             return;
         }
     }
     Tip("soft.name.tip");
+    ui::RefusedUnder(nameWhy_);
 
-    if (ImGui::CollapsingHeader(Id("soft.region").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("soft.region", ui::Icon::PickFace)) {
         BuildCount(read);
         if (read.allOrNone > 0) {
             char line[200];
@@ -736,7 +871,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             BuildBrush(session);
     }
 
-    if (ImGui::CollapsingHeader(Id("soft.lumps").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("soft.lumps", ui::Icon::SoftBody)) {
         BuildLumpLines(read, true);
         bool copyAll = body.copyAll;
         bool chains = body.chainsAsTheyAre;
@@ -793,14 +928,14 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             session.BeginGroup(T("soft.kind.drip"));
         u32 unbaked = 0;
         if (session.Commit(edit::FinishSoftEffect(session.Document(), modelIndex, st.hold, &unbaked)) && unbaked > 0) {
-            soft.status.clear();
+            soft.status.Clear();
             SayUnbaked(unbaked);
         }
         if (strands) {
             edit::SoftDripReport built;
             if (session.Commit(edit::RemakeSoftDrip(session.Document(), modelIndex, session.Profile(), held, &built)) &&
                 built.unbaked > unbaked) {
-                soft.status.clear();
+                soft.status.Clear();
                 SayUnbaked(built.unbaked);
             }
             session.EndGroup();
@@ -810,36 +945,18 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     if (BuildClip(session))
         return;
 
-    if (ImGui::CollapsingHeader(Id("soft.show").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-        static constexpr struct {
-            const char* key;
-            u8 bit;
-        } kShows[] = {{"soft.show.lumps", WorkshopState::Soft::Lumps},
-                      {"soft.show.softness", WorkshopState::Soft::Softness},
-                      {"soft.show.lanes", WorkshopState::Soft::Lanes},
-                      {"soft.show.inside", WorkshopState::Soft::Inside},
-                      {"soft.show.goal", WorkshopState::Soft::Goal}};
-        for (usize i = 0; i < std::size(kShows); ++i) {
-            if (i > 0)
-                Flow((std::string("[] ") + T(kShows[i].key)).c_str());
-            bool on = (soft.show & kShows[i].bit) != 0;
-            if (ImGui::Checkbox(Id(kShows[i].key).c_str(), &on))
-                soft.show = static_cast<u8>(on ? soft.show | kShows[i].bit : soft.show & ~kShows[i].bit);
-            Tip((std::string(kShows[i].key) + ".tip").c_str());
-        }
-        if (soft.lump < body.lumps.size()) {
-            const wem::SoftLump& lump = body.lumps[soft.lump];
-            const u32 family = lump.family();
-            char line[256];
-            i18n::Format(line, sizeof line,
-                         lump.kind == wem::SoftLumpKind::Bone   ? "soft.lump.bone"
-                         : lump.kind == wem::SoftLumpKind::Copy ? "soft.lump.copy"
-                                                                : "soft.lump.surface",
-                         soft.lump + 1,
-                         family < model.nodes.size() ? model.nodes.nodes[family].name.c_str()
-                                                     : "?");
-            NoteText(line);
-        }
+    if (soft.lump < body.lumps.size()) {
+        const wem::SoftLump& lump = body.lumps[soft.lump];
+        const u32 family = lump.family();
+        char line[256];
+        i18n::Format(line, sizeof line,
+                     lump.kind == wem::SoftLumpKind::Bone   ? "soft.lump.bone"
+                     : lump.kind == wem::SoftLumpKind::Copy ? "soft.lump.copy"
+                                                            : "soft.lump.surface",
+                     soft.lump + 1,
+                     family < model.nodes.size() ? model.nodes.nodes[family].name.c_str()
+                                                 : "?");
+        NoteText(line);
     }
 
     BuildProblems(session);
@@ -874,24 +991,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     }
     ImGui::SameLine();
     if (ImGui::Button(Id("soft.remove").c_str())) {
-        const std::string name = body.name;
-        session.Settle();
-        overlay_.EndStroke(session, false);
-        edit::CancelSoftEffect(session.Document(), modelIndex, st.hold);
-        // A Drip's strands are bones and a mesh: they go first, in the one step.
-        session.BeginGroup(T("soft.remove"));
-        if (const wem::SoftEffect* drip = edit::SoftDripOf(body))
-            session.Commit(
-                edit::RemoveSoftDrip(session.Document(), modelIndex, session.Profile(), soft.body, drip->id));
-        session.Commit(edit::RemoveSoft(session.Document(), modelIndex, soft.body));
-        session.EndGroup();
-        // Gone with its strands where its own mesh was deleted and it held theirs alone.
-        if (session.Document().models[modelIndex].physics.softBody(soft.body) == nullptr) {
-            char line[256];
-            std::snprintf(line, sizeof line, T("soft.removed"), name.c_str());
-            soft.status = line;
-            soft.PickBody(0);
-        }
+        RemoveBody(session, soft.body);
         return;
     }
     Tip("soft.remove.tip");
@@ -995,7 +1095,7 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
     // The ribbon's *Add effect* opens its menu here: folded, the header opens for it.
     if (soft.adding)
         ImGui::SetNextItemOpen(true);
-    if (!ImGui::CollapsingHeader((std::string(title) + "###softeffects").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("soft.effects.title", ui::Icon::Effects, true, title))
         return false;
     const bool clipped = edit::IsModelClip(document, modelIndex, soft.clip);
 
@@ -1024,7 +1124,7 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
             char line[256];
             i18n::Format(line, sizeof line, "soft.quick.done", T(edit::SoftQuickStartKey(quick)),
                          report.effects, report.clips);
-            soft.status = line;
+            soft.status.Done(line);
             SayUnbaked(report.unbaked);
             // Where it placed them, played.
             if (const u32 clip = edit::SoftClipToShow(session.Document(), modelIndex, soft.body, soft.clip);
@@ -1072,7 +1172,7 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
         if (added && add == wem::SoftEffectKind::Drip) {
             char line[160];
             i18n::Format(line, sizeof line, "soft.drip.count", strands.strands, strands.bones);
-            soft.status = line;
+            soft.status.Done(line);
             SayUnbaked(strands.unbaked);
         }
         // A Jiggle is on in every animation as it is added: it needs no span.
@@ -1103,21 +1203,40 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
                 if (!wem::SoftSpansOf(document, modelIndex, clip, body.id, body.effects[e].id).empty())
                     ++placedIn_[e];
     }
-    for (usize e = 0; e < body.effects.size(); ++e) {
+    const auto placeOf = [&](u32 id) {
+        const auto at = std::find_if(body.effects.begin(), body.effects.end(),
+                                     [id](const wem::SoftEffect& effect) { return effect.id == id; });
+        return at == body.effects.end() ? wem::kInvalidIndex : static_cast<u32>(at - body.effects.begin());
+    };
+    effectPicks_.Follow(placeOf(soft.effect), body.effects.size(), (session.Serial() << 32) | body.id);
+    const auto follow = [&] {
+        const u32 primary = effectPicks_.Primary();
+        soft.effect = primary < body.effects.size() ? body.effects[primary].id : 0;
+        soft.placing = false;
+    };
+    std::vector<u32> removed;
+    std::optional<std::string> renamed;
+    u32 renamedId = 0;
+    // The row moved in the order, and the place it takes.
+    std::optional<std::pair<u32, u32>> moved;
+    effectTicks_.Begin();
+    effectNames_.Begin();
+    for (u32 e = 0; e < body.effects.size(); ++e) {
         const wem::SoftEffect& effect = body.effects[e];
         ImGui::PushID(static_cast<int>(effect.id));
-        bool on = effect.enabled;
-        const bool toggled = ImGui::Checkbox("##on", &on);
+        effectTicks_.Tick("##on", effect.id, effect.enabled);
         Tip("soft.effect.on.tip");
-        if (toggled) {
-            wem::SoftEffect value = effect;
-            value.enabled = on;
-            ImGui::PopID();
-            session.Settle();
-            session.Commit(edit::SetSoftEffect(session.Document(), modelIndex, soft.body, value));
-            return true;
-        }
         ImGui::SameLine();
+        if (effectNames_.Renaming(effect.id)) {
+            if (std::optional<std::string> name = effectNames_.Field(0.0f, [&](const std::string& typed) {
+                    return NameTaken(body.effects, effect.id, typed) ? "field.name.taken" : nullptr;
+                })) {
+                renamed = std::move(name);
+                renamedId = effect.id;
+            }
+            ImGui::PopID();
+            continue;
+        }
         // Its name, then where it acts.
         char where[96];
         if (placedIn_[e] > 0)
@@ -1126,21 +1245,134 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
             std::snprintf(where, sizeof where, "%s",
                           T(effect.everywhere ? "soft.effect.where.every" : "soft.effect.where.none"));
         const f32 right = ImGui::GetContentRegionAvail().x;
-        if (ImGui::Selectable(effect.name.c_str(), soft.effect == effect.id, 0,
-                              ImVec2(std::max(right - ImGui::CalcTextSize(where).x - ImGui::GetStyle().ItemSpacing.x,
-                                              ImGui::GetFontSize() * 4.0f),
-                                     0.0f))) {
-            soft.effect = soft.effect == effect.id ? 0 : effect.id;
-            soft.placing = false;
+        const bool shown = effectPicks_.Has(e);
+        if (ui::PickRow(effect.name.c_str(), shown, 0,
+                        ImVec2(std::max(right - ImGui::CalcTextSize(where).x - ImGui::GetStyle().ItemSpacing.x,
+                                        ImGui::GetFontSize() * 4.0f),
+                               0.0f))) {
+            effectNames_.Pick();
+            const ImGuiIO& io = ImGui::GetIO();
+            // The one the panel is on, clicked again, is let go.
+            if (shown && effectPicks_.Count() == 1 && !io.KeyShift) {
+                soft.effect = 0;
+                soft.placing = false;
+            } else {
+                effectPicks_.Click(e, io.KeyCtrl, io.KeyShift);
+                follow();
+            }
+        }
+        if (const ui::RowNames::Asked asked = effectNames_.Menu("soft.effect.remove"); asked.open) {
+            if (!shown || soft.effect != effect.id) {
+                effectPicks_.Menu(e);
+                follow();
+            }
+            if (asked.rename)
+                effectNames_.Rename(effect.id, effect.name);
+            if (asked.remove)
+                removed = PickedEffects(body);
+            ImGui::Separator();
+            if (ImGui::MenuItem(T("soft.effect.earlier"), nullptr, false, e > 0))
+                moved = std::pair{effect.id, e - 1};
+            Tip("soft.effect.earlier.tip");
+            if (ImGui::MenuItem(T("soft.effect.later"), nullptr, false, e + 1 < body.effects.size()))
+                moved = std::pair{effect.id, e + 2};
+            Tip("soft.effect.later.tip");
+            ui::RowNames::EndMenu();
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", where);
+        ui::RowQuiet(shown, where);
         ImGui::PopID();
+    }
+    if (const std::optional<ui::TickList::Change> change = effectTicks_.End()) {
+        session.Settle();
+        edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
+        session.BeginGroup(T("soft.effects.switch"));
+        for (const u32 id : change->rows) {
+            const wem::SoftBody* now = session.Document().models[modelIndex].physics.softBody(soft.body);
+            const wem::SoftEffect* effect = now != nullptr ? now->effect(id) : nullptr;
+            if (effect == nullptr || effect->enabled == change->on)
+                continue;
+            wem::SoftEffect value = *effect;
+            value.enabled = change->on;
+            session.Commit(edit::SetSoftEffect(session.Document(), modelIndex, soft.body, value));
+        }
+        session.EndGroup();
+        return true;
+    }
+    if (renamed) {
+        RenameEffect(session, renamedId, *renamed);
+        return true;
+    }
+    if (moved) {
+        session.Settle();
+        edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
+        session.Commit(edit::MoveSoftEffect(session.Document(), modelIndex, soft.body, moved->first, moved->second));
+        return true;
+    }
+    if (!removed.empty()) {
+        RemoveEffects(session, removed);
+        return true;
     }
     const wem::SoftEffect* picked = soft.effect != 0 ? body.effect(soft.effect) : nullptr;
     if (picked == nullptr)
         shownEffect_ = 0;
+    else
+        ui::SeveralPicked(effectPicks_.Count(), picked->name.c_str());
     return picked != nullptr && BuildEffect(session, body, *picked);
+}
+
+std::vector<u32> SoftEditor::PickedEffects(const wem::SoftBody& body) const {
+    std::vector<u32> ids;
+    for (const u32 place : effectPicks_.Rows())
+        if (place < body.effects.size())
+            ids.push_back(body.effects[place].id);
+    return ids;
+}
+
+void SoftEditor::RenameEffect(edit::EditSession& session, u32 id, const std::string& name) {
+    const u32 modelIndex = session.ModelIndex();
+    const u32 bodyId = ctx_.app.Edit().Workshop().soft.body;
+    session.Settle();
+    edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
+    const wem::SoftBody* body = session.Document().models[modelIndex].physics.softBody(bodyId);
+    const wem::SoftEffect* effect = body != nullptr ? body->effect(id) : nullptr;
+    if (effect == nullptr)
+        return;
+    wem::SoftEffect value = *effect;
+    value.name = name;
+    session.Commit(edit::SetSoftEffect(session.Document(), modelIndex, bodyId, value));
+}
+
+void SoftEditor::RemoveEffects(edit::EditSession& session, const std::vector<u32>& ids) {
+    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    const u32 modelIndex = session.ModelIndex();
+    session.Settle();
+    edit::CancelSoftEffect(session.Document(), modelIndex, session.State<edit::SoftState>().hold);
+    u32 unbaked = 0;
+    session.BeginGroup(T("soft.effect.remove"));
+    for (const u32 id : ids) {
+        const wem::SoftBody* body = session.Document().models[modelIndex].physics.softBody(soft.body);
+        const wem::SoftEffect* effect = body != nullptr ? body->effect(id) : nullptr;
+        if (effect == nullptr)
+            continue;
+        // A Drip goes with its strands: their bones and their mesh. An
+        // animation is unbaked once, by the first that needs it.
+        u32 back = 0;
+        if (effect->kind == wem::SoftEffectKind::Drip)
+            session.Commit(
+                edit::RemoveSoftDrip(session.Document(), modelIndex, session.Profile(), soft.body, id, &back));
+        else
+            session.Commit(edit::RemoveSoftEffect(session.Document(), modelIndex, soft.body, id, &back));
+        unbaked += back;
+    }
+    session.EndGroup();
+    if (unbaked > 0) {
+        soft.status.Clear();
+        SayUnbaked(unbaked);
+    }
+    effectNames_.Stop();
+    soft.effect = 0;
+    soft.placing = false;
 }
 
 bool SoftEditor::BuildEffect(edit::EditSession& session, const wem::SoftBody& body, const wem::SoftEffect& effect) {
@@ -1159,6 +1391,8 @@ bool SoftEditor::BuildEffect(edit::EditSession& session, const wem::SoftBody& bo
     }
 
     // The name follows the document while its field is not held.
+    if (effectNameFor_ != effect.id)
+        effectNameWhy_ = nullptr;
     if (effectNameFor_ != effect.id || !effectNameHeld_) {
         effectNameFor_ = effect.id;
         effectName_ = effect.name;
@@ -1166,15 +1400,17 @@ bool SoftEditor::BuildEffect(edit::EditSession& session, const wem::SoftBody& bo
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
     ImGui::InputText(Id("soft.effect.name").c_str(), &effectName_);
     effectNameHeld_ = ImGui::IsItemActive();
+    if (ImGui::IsItemActivated())
+        effectNameWhy_ = nullptr;
     if (ImGui::IsItemDeactivatedAfterEdit()) {
-        const bool taken = std::any_of(body.effects.begin(), body.effects.end(), [&](const wem::SoftEffect& other) {
-            return other.id != effect.id && other.name == effectName_;
-        });
+        const bool taken = NameTaken(body.effects, effect.id, effectName_);
+        effectNameWhy_ = effectName_.empty() ? "field.name.empty" : taken ? "field.name.taken" : nullptr;
         if (!effectName_.empty() && !taken && effectName_ != effect.name) {
             value.name = effectName_;
             held.changed = true;
         }
     }
+    ui::RefusedUnder(effectNameWhy_);
 
     switch (effect.kind) {
     case wem::SoftEffectKind::Inflate:
@@ -1250,27 +1486,15 @@ bool SoftEditor::BuildEffect(edit::EditSession& session, const wem::SoftBody& bo
 
     effectActive_ = held.active;
     const u32 id = effect.id;
-    if (earlier || later || remove) {
+    if (remove) {
+        RemoveEffects(session, PickedEffects(body));
+        return true;
+    }
+    if (earlier || later) {
         session.Settle();
         edit::CancelSoftEffect(session.Document(), modelIndex, st.hold);
-        if (remove) {
-            // A Drip goes with its strands: their bones and their mesh.
-            u32 unbaked = 0;
-            const bool removed =
-                effect.kind == wem::SoftEffectKind::Drip
-                    ? session.Commit(edit::RemoveSoftDrip(session.Document(), modelIndex, session.Profile(), soft.body,
-                                                          id, &unbaked))
-                    : session.Commit(edit::RemoveSoftEffect(session.Document(), modelIndex, soft.body, id, &unbaked));
-            if (removed && unbaked > 0) {
-                soft.status.clear();
-                SayUnbaked(unbaked);
-            }
-            soft.effect = 0;
-            soft.placing = false;
-        } else {
-            session.Commit(edit::MoveSoftEffect(session.Document(), modelIndex, soft.body, id,
-                                                static_cast<u32>(earlier ? index - 1 : index + 2)));
-        }
+        session.Commit(edit::MoveSoftEffect(session.Document(), modelIndex, soft.body, id,
+                                            static_cast<u32>(earlier ? index - 1 : index + 2)));
         return true;
     }
     if (held.changed)
@@ -1328,7 +1552,7 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
     const wem::SoftBody& body = *document.models[model].physics.softBody(soft.body);
     if (body.effects.empty())
         return false;
-    if (!ImGui::CollapsingHeader(Id("soft.clip").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("soft.clip", ui::Icon::Animation))
         return false;
     const bool clipped = edit::IsModelClip(document, model, soft.clip);
     const bool baking = app.Edit().BakingIn(session.Serial());
@@ -1398,6 +1622,7 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
         ImGui::SameLine();
         if (ImGui::SmallButton(Id("soft.clip.cancel").c_str()))
             app.Edit().CancelBake();
+        KeyTip("soft.clip.cancel.tip", hotkeys::Hotkey::Cancel);
     }
     // What the last bake did, or why it did not.
     const EditService::BakeStatus& last = app.Edit().LastBake();
@@ -1445,15 +1670,18 @@ void SoftEditor::BuildBrush(edit::EditSession& session) {
     const f32 width = ImGui::GetContentRegionAvail().x * 0.5f;
     ImGui::SetNextItemWidth(width);
     ImGui::SliderFloat(Id("soft.brush.radius").c_str(), &st.brushPixels, 4.0f, 200.0f, "%.0f px");
+    StepTip("soft.brush.radius.tip", hotkeys::Hotkey::SoftRadiusDown, hotkeys::Hotkey::SoftRadiusUp);
     f32 strength = st.brushStrength * 100.0f;
     ImGui::SetNextItemWidth(width);
     if (ImGui::SliderFloat(Id("soft.brush.strength").c_str(), &strength, 1.0f, 100.0f, "%.0f %%"))
         st.brushStrength = std::clamp(strength / 100.0f, 0.01f, 1.0f);
+    StepTip("soft.brush.strength.tip", hotkeys::Hotkey::SoftStrengthDown, hotkeys::Hotkey::SoftStrengthUp);
     if (st.brushMode == edit::SoftBrushMode::Set) {
         f32 value = st.brushValue * 100.0f;
         ImGui::SetNextItemWidth(width);
         if (ImGui::SliderFloat(Id("soft.brush.value").c_str(), &value, 0.0f, 100.0f, "%.0f %%"))
             st.brushValue = std::clamp(value / 100.0f, 0.0f, 1.0f);
+        Tip("soft.brush.value.tip");
     }
 }
 
@@ -1465,8 +1693,8 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[modelIndex];
     const wem::SoftBody& body = *model.physics.softBody(soft.body);
     const auto labelOf = [&](const wem::SoftPart& part, u32 points, char* label, usize size) {
-        std::string scratch;
-        const char* mesh = NameOf(model.meshes[part.mesh], part.mesh, scratch);
+        const std::string named = TellingName(model, part.mesh);
+        const char* mesh = named.c_str();
         if (part.material < model.materialSlots.size())
             i18n::Format(label, size, "soft.inside.part_material", mesh,
                          model.materialSlots[part.material].c_str(), points);
@@ -1494,6 +1722,8 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         const bool ride = ImGui::SmallButton(Id("soft.riders.take").c_str());
         Tip("soft.riders.take.tip");
         ImGui::PopID();
+        if (rideRefusedAt_ == KeyOf(session, body.id) && same(rideRefused_))
+            ui::RefusedUnder("soft.riders.refused");
         if (!changed && !ride)
             continue;
         wem::SoftBody settings = body;
@@ -1510,10 +1740,15 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         if (ride) {
             const wem::SoftBody* now = session.Document().models[modelIndex].physics.softBody(soft.body);
             const bool rides = done && now != nullptr && std::any_of(now->riders.begin(), now->riders.end(), same);
-            soft.status = T(rides ? "soft.riders.taken" : "soft.riders.refused");
+            if (rides) {
+                soft.status.Done(T("soft.riders.taken"));
+            } else {
+                rideRefused_ = found.part;
+                rideRefusedAt_ = KeyOf(session, soft.body);
+            }
             soft.lump = ~0u;
         } else if (done && unbaked > 0) {
-            soft.status.clear();
+            soft.status.Clear();
         }
         if (done)
             SayUnbaked(unbaked);
@@ -1571,7 +1806,7 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         u32 unbaked = 0;
         if (session.Commit(
                 edit::RemakeSoft(session.Document(), modelIndex, session.Profile(), settings, nullptr, &unbaked))) {
-            soft.status = T(rides ? "soft.riders.taken" : "soft.riders.let_go");
+            soft.status.Done(T(rides ? "soft.riders.taken" : "soft.riders.let_go"));
             SayUnbaked(unbaked);
             soft.lump = ~0u;
         }
@@ -1596,7 +1831,7 @@ void SoftEditor::BuildProblems(edit::EditSession& session) {
         return;
     char title[96];
     std::snprintf(title, sizeof title, T("physics.problems.title"), static_cast<int>(rows.size()));
-    if (!ImGui::CollapsingHeader((std::string(title) + "###softproblems").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("physics.problems.title", ui::Icon::ViewProblems, true, title))
         return;
     for (usize i = 0; i < rows.size(); ++i) {
         const edit::PhysicsProblem& row = rows[i];
@@ -1642,7 +1877,7 @@ void SoftEditor::BuildProblems(edit::EditSession& session) {
                     std::snprintf(line, sizeof line, T("soft.linked"),
                                   static_cast<unsigned>(
                                       session.Document().models[session.ModelIndex()].poseStages.size() - before));
-                    ctx_.app.Edit().Workshop().soft.status = line;
+                    ctx_.app.Edit().Workshop().soft.status.Done(line);
                 }
                 return;
             }
@@ -1724,7 +1959,7 @@ void SoftEditor::BuildFold(edit::EditSession& session) {
         if (session.Commit(edit::FoldSoftWeights(session.Document(), modelIndex, session.Profile(), soft.body,
                                                  st.foldUnder, &done, &unbaked))) {
             std::snprintf(line, sizeof line, T("soft.folded"), static_cast<unsigned>(done.changes.size()));
-            soft.status = line;
+            soft.status.Done(line);
             SayUnbaked(unbaked);
             soft.lump = ~0u;
         }

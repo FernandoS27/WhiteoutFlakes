@@ -360,12 +360,12 @@
   <li><strong><span class="ui">펼치기</span>, <span class="ui">패킹</span>, <span class="ui">점검</span>, <span class="ui">펴기</span>, <span class="ui">배치</span></strong> 그룹. 이 너비에서는 각각 버튼 하나로 접혀 있습니다. 클릭하면 그룹이 열립니다.</li>
   <li><strong><span class="ui">UV 편집기</span>.</strong> 텍스처 위에 놓인 아일랜드들이 보이며, 자체 툴바와 도구, 기즈모가 있습니다. 뷰의 왼쪽에 도킹됩니다.</li>
   <li><strong>뷰.</strong> 같은 선택을 모델 위에 보여 줍니다. 선택은 양쪽 어디서나 할 수 있습니다.</li>
-  <li><strong><span class="ui">UV</span> 패널.</strong> 발견된 문제, 주요 명령 세 개, <span class="ui">빠른 펼치기</span>, 그다음 작업의 단계들이 번호가 붙은 카드로 있습니다.</li>
+  <li><strong><span class="ui">UV</span> 패널.</strong> 발견된 문제, <span class="ui">빠른 펼치기</span>, 그다음 작업의 단계마다 섹션이 하나씩 있습니다.</li>
 </ol>
 
 <h2 id="for">용도</h2>
 <p>여기서는 모든 일이 두 곳에서 동시에 일어납니다. 뷰의 모델 위, 그리고 <span class="ui">UV 편집기</span>의 평평한 레이아웃 위입니다. 한쪽에서 한 선택은 다른 쪽에도 나타납니다. 그래서 심은 어디로 지나가는지 보기 쉬운 모델 위에서 고르고, 그 심이 만드는 아일랜드는 무엇을 덮는지 보기 쉬운 창에서 옮길 수 있습니다.</p>
-<p>패널은 작업 순서대로 놓여 있습니다: <span class="ui">자르기</span>, <span class="ui">펼치기</span>, <span class="ui">펴기</span>, <span class="ui">배치</span>, <span class="ui">패킹</span>, <span class="ui">점검</span>. 카드 위의 <span class="ui">빠른 펼치기</span>는 한 종류의 모델에 맞춰 이 순서 전체를 실행합니다: <span class="ui">캐릭터</span>(사람, 생물, 팔다리가 있는 모든 것), <span class="ui">소품</span>(무기, 장식물, 유기적 형태) 또는 <span class="ui">하드 서피스</span>(건물, 기계, 구조물).</p>
+<p>패널은 작업 순서대로 놓여 있습니다: <span class="ui">자르기</span>, <span class="ui">펼치기</span>, <span class="ui">펴기</span>, <span class="ui">패킹</span>. 발견된 문제를 나열하는 <span class="ui">점검</span>는 맨 위에 있습니다. 단계들 위의 <span class="ui">빠른 펼치기</span>는 한 종류의 모델에 맞춰 이 순서 전체를 실행합니다: <span class="ui">캐릭터</span>(사람, 생물, 팔다리가 있는 모든 것), <span class="ui">소품</span>(무기, 장식물, 유기적 형태) 또는 <span class="ui">하드 서피스</span>(건물, 기계, 구조물).</p>
 
 <h2 id="controls">가장 중요한 컨트롤</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>어느 메시인지.</strong> <span class="ui">메시</span> 수준에서는 뷰에서 클릭해 작업할 메시를 고르며, <span class="ui">UV 편집기</span> 맨 위의 상자에서 이름으로도 고를 수 있습니다. 그러면 다른 수준들은 그 메시들 안에서 동작합니다.</li>
   <li><strong>어느 세트인지.</strong> 메시는 좌표 세트를 둘 이상 가질 수 있습니다. 메시 상자 옆의 숫자가 작업 중인 UV 세트입니다. 패널의 <span class="ui">세트</span> 섹션에서 세트를 추가하고 삭제합니다.</li>
   <li><strong>레이아웃 밑에 깔리는 것</strong>은 창의 툴바에서 고릅니다. 메시의 <span class="ui">텍스처</span>, <span class="ui">체커</span>, 또는 <span class="ui">배경 없음</span>입니다. <span class="ui">텍스처</span> 옆의 화살표로 이미지를 고릅니다. <span class="ui">머티리얼 텍스처</span> 또는 모델의 아무 텍스처나 고를 수 있어, 머티리얼을 설정하기 전에도 메시의 이미지 위에서 레이아웃을 잡을 수 있습니다. <span class="ui">늘어남</span>은 가장 늘어난 면에 열 표시를 더하고, <span class="ui">겹침 표시</span>는 두 아일랜드가 함께 덮는 텍셀에 색을 입힙니다. 뷰의 모델에는 따로 있습니다. <a href="navigation.html#menu-modes">뷰 바</a>의 두 번째 플레이트가 모델에 체커를 입히고, 세 번째 플레이트가 늘어남을 표시합니다.</li>
+  <li><strong><span class="ui">늘어남 기준</span>.</strong> 자기 아일랜드에 비해 이보다 많이 늘어난 면을 열 표시와 검사에서 늘어난 것으로 봅니다. 1은 전혀 늘어나지 않은 상태입니다.</li>
   <li><strong><span class="ui">실시간 펼치기</span>.</strong> 표시와 고정이 바뀌면 해제된 아일랜드를 다시 풉니다.</li>
   <li><strong><span class="ui">미러</span>.</strong> 모든 자르기와 지우기가 반대편에도 적용됩니다.</li>
-  <li><strong>아일랜드를 패킹하는 방식</strong>은 <span class="ui">패킹</span> 카드에 있습니다. 아일랜드 사이의 여백, 자리에 맞추려고 돌려도 되는지, 어느 아일랜드가 움직이는지, 그리고 <span class="ui">밀도 설정</span>이 크기를 맞추는 단위당 텍셀 수입니다.</li>
+  <li><strong>아일랜드를 패킹하는 방식</strong>은 <span class="ui">패킹</span> 섹션에 있습니다. 아일랜드 사이의 여백, 자리에 맞추려고 돌려도 되는지, 어느 아일랜드가 움직이는지, 그리고 <span class="ui">밀도 설정</span>이 크기를 맞추는 단위당 텍셀 수입니다.</li>
 </ul>
 
 <h2 id="work">작업 순서</h2>
@@ -408,7 +409,7 @@
   <li>손으로 만들려면 텍스처가 끊겨도 되는 곳에 심을 표시하고(<kbd>C</kbd>), 그다음 <span class="ui">펼치기</span>(<kbd>U</kbd>)를 실행합니다.</li>
   <li>늘어난 곳은 <span class="ui">완화</span>로 풀고, 곧아야 할 것은 곧게 펴고, 텍스처 한 조각을 함께 쓸 대칭 절반들은 겹칩니다.</li>
   <li>제자리에 있어야 하는 아일랜드는 <span class="ui">잠금</span>으로 잠근 다음 <span class="ui">패킹</span>(<kbd>Shift</kbd>+<kbd>P</kbd>)을 실행합니다.</li>
-  <li><span class="ui">점검</span> 카드를 읽습니다. 문제의 종류마다 어디에 있는지 보여 주는 <span class="ui">선택</span>과, <span class="ui">고치기</span>가 있습니다.</li>
+  <li><span class="ui">점검</span> 섹션를 읽습니다. 문제의 종류마다 어디에 있는지 보여 주는 <span class="ui">선택</span>과, <span class="ui">고치기</span>가 있습니다.</li>
 </ol>
 <div class="note"><p><strong>텍스처는 모델이 처음 가지고 온 레이아웃에 맞춰 그려졌습니다.</strong> 아일랜드를 옮기면 그림이 더는 제자리에 놓이지 않습니다. 프리셋이 원래 들어 있던 레이아웃을 바꾸기 전에는 프로그램이 먼저 묻고, <span class="ui">실행 취소</span>로 되돌릴 수 있습니다. 그림은 지키고 레이아웃만 바꾸려면 여기서 두 번째 세트를 추가해 그것을 펼친 다음, <a href="materials.html">머티리얼</a>의 <span class="ui">텍스처</span> 탭에 있는 <span class="ui">UV 세트로 다시 굽기</span>로 새 세트를 통해 텍스처를 다시 그립니다.</p></div>
 

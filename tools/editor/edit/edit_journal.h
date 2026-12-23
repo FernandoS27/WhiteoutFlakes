@@ -13,6 +13,7 @@
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/element_selection.h"
+#include "edit/journal_clock.h"
 #include "edit/physics_select.h"
 #include "edit/skin_pose.h"
 #include "edit/skin_state.h"
@@ -151,6 +152,8 @@ public:
     u64 UserSelections() const {
         return userSelections_;
     }
+    /// Where it stands, in serials that never repeat (journal_clock.h).
+    JournalClock Clock() const;
     /// Drop every entry from @p size on: what an aborted group leaves behind,
     /// with no redo branch.
     void Truncate(usize size);
@@ -165,6 +168,9 @@ private:
     std::vector<JournalEntry> entries_;
     /// Parallel to `entries_`: each one's group, 0 for none.
     std::vector<u32> groups_;
+    /// Parallel to `entries_`: each one's serial, rising.
+    std::vector<u64> serials_;
+    u64 issued_ = 0;
     std::vector<std::pair<u32, std::string>> labels_;
     u32 openGroup_ = 0;
     usize cursor_ = 0;

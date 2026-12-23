@@ -34,13 +34,15 @@ Materials belong to a profile. A document that carries both the Reforged and the
 | *Delete* | Delete the selected material. Its geosets and emitters take a material you pick. | <kbd>Del</kbd> |
 | *Rename* | Rename the selected material. | <kbd>F2</kbd> |
 | *Purge* | Deletes every material that no mesh and no emitter uses. |  |
-| *Layers* | *Add*, *Duplicate*, *Remove*, *Up* and *Down* build the stack. A material keeps at least one layer. Set its alpha to 0 to hide it. |  |
+| *Layers* | *Add*, *Duplicate*, *Remove*, *Up* and *Down*, the buttons beside the list, build the stack. A row can also be dragged to its place. *Copy* and *Paste* carry layers to another material, or to another model. A material keeps at least one layer. Set its alpha to 0 to hide it. |  |
+| *Copy* *Paste* | Copy the selected layers, with their textures, to paste into another material or another model. What animates them stays here. Paste the copied layers after the selected one. On a StarCraft II material the copied layer takes the place of the selected one. | <kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>Ctrl</kbd>+<kbd>V</kbd> |
 | *Blend mode* | *Opaque*, *Alpha key*, *Blend*, *Additive*, *Additive (alpha)*, *Modulate* or *Modulate 2x*. |  |
 | *Shading* | A tick for each: *Unshaded*, *Two-sided*, *Unfogged*, *No depth test*, *No depth write*, *Back faces for shadows* and *Ambient occlusion* among them. |  |
 | *Shader* | Which of the game's shaders draws the layer: *HD*, *Crystal*, *SD on HD* or *SD*. |  |
 | *Texture animation* | *Add Texture Animation* gives the layer one. The *TVAnim Editor* then moves, turns and scales the layer's UVs over time. |  |
 | *New* | On the *Textures* tab. Add textures: from storage or from disk, several at once, or a replaceable one. |  |
 | *Relink* | On the *Textures* tab, where *Rename* becomes *Relink*. Point the selected texture at another file. Everything that uses it follows. |  |
+| *Used by* | On the *Textures* tab. The materials, texture sets and emitters that use the selected texture. The arrow beside one goes to it. |  |
 | *Re-bake through UV set* | On the *Textures* tab. Redraws the textures from one of the model's UV sets into another, so that a new layout keeps the old painting. |  |
 
 <a id="setup"></a>
@@ -52,6 +54,7 @@ Materials belong to a profile. A document that carries both the Reforged and the
 - ***Animate*.** Play the model's current sequence on the sample.
 - ***Window*.** Show the sample in a window of its own, as large as you drag it. While the window is open, the panel leaves the sample to it.
 - ***UV set***, on each layer: which of the mesh's sets of UVs the layer reads.
+- **Several at once.** What you change here goes to every picked material of this kind. A dash marks a value they do not share.
 
 <a id="work"></a>
 ## How the work goes

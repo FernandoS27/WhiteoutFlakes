@@ -18,6 +18,16 @@ bool MaterialsWorkspace::Keys(const ShortcutFrame& keys) {
         panel_.BeginRename();
         return true;
     }
+    if (editing && state.workspace == Workspace::Materials && !keys.asking) {
+        if (Pressed(Hotkey::LayerCopy)) {
+            panel_.CopyLayers();
+            return true;
+        }
+        if (Pressed(Hotkey::LayerPaste)) {
+            panel_.PasteLayers();
+            return true;
+        }
+    }
     return false;
 }
 

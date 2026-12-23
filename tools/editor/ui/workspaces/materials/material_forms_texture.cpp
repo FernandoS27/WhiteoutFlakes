@@ -2,6 +2,7 @@
 // thumbnails, and the new ones picked from disk or storage (material_panel.h).
 
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
 
@@ -63,10 +64,14 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         pathBuffer_ = current.path;
     }
 
-    ImGui::SeparatorText(T("mat.section.texture"));
+    if (focusPath_)
+        ImGui::SetNextItemOpen(true);
+    if (!ui::Section("mat.section.texture", ui::Icon::Texture))
+        return;
     // The renderer takes the replaceable branch before it reads the path, and
     // the radio is that order made visible.
     const bool replaceable = current.replaceableId != 0;
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(T("tex.field.source"));
     ImGui::SameLine();
     if (ImGui::RadioButton(T("tex.field.file"), !replaceable) && replaceable) {
@@ -75,6 +80,7 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         CommitTexture(session, texture, value);
         return;
     }
+    ImGui::SetItemTooltip("%s", T("tex.field.file.tip"));
     ImGui::SameLine();
     if (ImGui::RadioButton(T("tex.field.replaceable"), replaceable) && !replaceable) {
         // The path is cleared, and the undo puts it back.
@@ -84,6 +90,7 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         CommitTexture(session, texture, value);
         return;
     }
+    ImGui::SetItemTooltip("%s", T("tex.field.replaceable.tip"));
 
     if (!replaceable) {
         if (std::exchange(focusPath_, false))
@@ -95,6 +102,9 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
             CommitTexture(session, texture, value);
             return;
         }
+        // The end of a long path is what the field has no room for.
+        if (!pathBuffer_.empty())
+            ImGui::SetItemTooltip("%s", pathBuffer_.c_str());
         if (ImGui::Button(T("tex.field.browse_storage"))) {
             pickPurpose_ = PickPurpose::Relink;
             pickTexture_ = texture;
@@ -143,6 +153,7 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
             CommitTexture(session, texture, value);
             return;
         }
+        ImGui::SetItemTooltip("%s", T("tex.field.replaceable_id.tip"));
     }
 
     // Unticked is clamp, and the tooltip says it in those words (§8.1).

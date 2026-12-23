@@ -19,6 +19,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/ui_context.h"
+#include "ui/workspaces/workshop/playing_clip.h"
 
 #include <imgui.h>
 
@@ -109,18 +110,6 @@ struct Pen {
 
 ExtentsOverlay::ExtentsOverlay(UiContext& ctx) : ctx_(ctx) {}
 
-u32 ExtentsOverlay::PlayingClip(ViewerApp& app) {
-    const edit::EditSession* session = app.Edit().Session();
-    if (!session || !app.Playback().FocusActor())
-        return wem::kInvalidIndex;
-    // A sequence is one of the model's animations, in the document's order.
-    const std::vector<u32> animations =
-        edit::ListTimelineClips(session->Document(), session->ModelIndex()).animations;
-    const i32 sequence = app.Playback().ActiveSequence();
-    return sequence >= 0 && static_cast<usize>(sequence) < animations.size() ? animations[static_cast<usize>(sequence)]
-                                                                             : wem::kInvalidIndex;
-}
-
 void ExtentsOverlay::Build() {
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
@@ -177,9 +166,14 @@ void ExtentsOverlay::Build() {
             pen.Sphere(*fresh, kExtentsMeasuredRgba);
     };
 
+    if (!app.OverlaysShown())
+        return;
+
     // The mesh the panel points at, whether the geosets' boxes are up or not.
     if (tool.hoveredMesh < mdl.meshes.size() && edit::HasVolume(mdl.meshes[tool.hoveredMesh].bounds))
         pen.Box(mdl.meshes[tool.hoveredMesh].bounds, kExtentsGeosetRgba, true);
+    const u32 clip = PlayingClip(app);
+    const bool playing = tool.showAnimation && clip < document.clips.size();
     if (tool.showGeosets)
         for (u32 m = 0; m < mdl.meshes.size(); ++m) {
             const wem::Mesh& mesh = mdl.meshes[m];
@@ -192,10 +186,10 @@ void ExtentsOverlay::Build() {
                      kExtentsGeosetRgba, nullptr, 0);
         }
     // Named at opposite corners: an animation's box often shares the model's.
-    if (tool.showModel)
+    if (tool.showModel || clip >= document.clips.size())
         pair(mdl.bounds, measured ? &measured->model : nullptr, kExtentsModelRgba, i18n::tr("extents.model"),
              7);
-    if (const u32 clip = PlayingClip(app); tool.showAnimation && clip < document.clips.size())
+    if (playing)
         pair(document.clips[clip].bounds, measured && clip < measured->clips.size() ? &measured->clips[clip] : nullptr,
              kExtentsAnimationRgba, document.clips[clip].name.c_str(), 4);
 }

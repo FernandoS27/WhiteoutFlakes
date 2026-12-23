@@ -15,13 +15,14 @@
   "for.p3": "Materials belong to a profile. A document that carries both the Reforged and the Classic profile has two sets of materials over one geometry, and this workspace edits the set of the active profile: see <a href=\"profiles.html\">Profiles</a>.",
 
   "c.purge": "Deletes every material that no mesh and no emitter uses.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} and {{UI:mat.layer.down}} build the stack. {{UIT:mat.layer.last}}",
+  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} and {{UI:mat.layer.down}}, the buttons beside the list, build the stack. A row can also be dragged to its place. {{UI:mat.layer.copy}} and {{UI:mat.layer.paste}} carry layers to another material, or to another model. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} or {{UI:edit.filter.modulate2x}}.",
   "c.shading": "A tick for each: {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} and {{UI:mat.bit.ambient_occlusion}} among them.",
   "c.shader": "Which of the game's shaders draws the layer: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} or {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}} gives the layer one. The {{UI:tvanim.open}} then moves, turns and scales the layer's UVs over time.",
   "c.tex.new": "On the {{UI:mat.panel.tab.textures}} tab. {{UIT:tex.new.tip}}",
   "c.tex.relink": "On the {{UI:mat.panel.tab.textures}} tab, where {{UI:mat.rename}} becomes {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "On the {{UI:mat.panel.tab.textures}} tab. The materials, texture sets and emitters that use the selected texture. The arrow beside one goes to it.",
   "c.rebake": "On the {{UI:mat.panel.tab.textures}} tab. Redraws the textures from one of the model's UV sets into another, so that a new layout keeps the old painting.",
 
   "s.shape": "<strong>{{UI:preview.shape}} and {{UI:preview.backdrop}}.</strong> The sample is a {{UI:preview.shape.sphere}}, a {{UI:preview.shape.box}}, a {{UI:preview.shape.cylinder}} or a {{UI:preview.shape.plane}}, over a {{UI:preview.backdrop.checker}}, the {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} or {{UI:preview.backdrop.white}}. A checker shows through whatever is transparent.",

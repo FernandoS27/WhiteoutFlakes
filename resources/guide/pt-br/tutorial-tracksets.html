@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>Ferramenta</th><th>Onde</th><th>O que o programa diz dela</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Conjuntos de trilhas</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Ainda não há conjuntos de trilhas. Um conjunto agrupa trilhas que uma animação reproduz numa camada própria, sobre o resto da animação: a animação de corpo dividido do StarCraft II. A exportação do StarCraft II (.m3) os grava; os outros formatos reproduzem todas as trilhas juntas.</td></tr>
+      <tr><td><span class="ui">Conjuntos de trilhas</span></td><td>Os ícones no topo do painel, na <span class="ui">Oficina</span></td><td>Ainda não há conjuntos de trilhas.</td></tr>
       <tr><td><span class="ui">Adicionar</span></td><td>O painel de <span class="ui">Conjuntos de trilhas</span></td><td>Adiciona um conjunto de trilhas novo e vazio.</td></tr>
       <tr><td><span class="ui">Trilhas</span></td><td>O painel de <span class="ui">Conjuntos de trilhas</span></td><td>Marque as trilhas que este conjunto contém. A caixa de um nó pega todas as trilhas dele; abra um nó para escolhê-las uma a uma.</td></tr>
       <tr><td><span class="ui">Usado por animações</span></td><td>O painel de <span class="ui">Conjuntos de trilhas</span></td><td>Uma animação marcada reproduz as trilhas deste conjunto numa camada própria com a prioridade do conjunto, e as demais trilhas com a sua prioridade padrão. Quando duas animações são reproduzidas ao mesmo tempo, cada trilha reproduz aquela em que tem a prioridade mais alta.</td></tr>
       <tr><td><span class="ui">Nome</span></td><td>O painel de <span class="ui">Conjuntos de trilhas</span></td><td>O nome do conjunto. A exportação nomeia a camada pela animação e pelo conjunto, como Walk_LowerBody.</td></tr>
-      <tr><td><span class="ui">Camadas de animação</span></td><td>A caixa <span class="ui">Ferramenta</span> no topo do painel, na <span class="ui">Oficina</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois asse o que a vista mostra em uma nova animação.</td></tr>
+      <tr><td><span class="ui">Camadas de animação</span></td><td>Os ícones no topo do painel, na <span class="ui">Oficina</span></td><td>Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois asse o que a vista mostra em uma nova animação.</td></tr>
       <tr><td><span class="ui">Trilhas</span></td><td>O painel de <span class="ui">Camadas de animação</span>, entre as linhas de uma camada</td><td>Quais trilhas da animação a camada aplica: todas, as de um conjunto de trilhas (criado com a ferramenta Conjuntos de trilhas) ou uma das subtrilhas da própria animação. Uma trilha sem chaves fica para as camadas de baixo</td></tr>
       <tr><td><span class="ui">Assar como nova animação</span></td><td>O pé do painel de <span class="ui">Camadas de animação</span></td><td>Gravar o que a vista mostra em toda a duração em uma nova animação, como um único passo de desfazer. As camadas continuam, para assar de novo</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. A ferramenta Conjuntos de trilhas, e um conjunto</h2>
 <ol>
-  <li>Na barra lateral, escolha <span class="ui">Oficina</span>. O painel dela abre na primeira ferramenta da caixa <span class="ui">Ferramenta</span>, <span class="ui">Transferir animações</span>.</li>
-  <li>Abra a caixa <span class="ui">Ferramenta</span> e escolha <span class="ui">Conjuntos de trilhas</span>. O painel mostra três botões e uma nota em cinza: “Ainda não há conjuntos de trilhas. Um conjunto agrupa trilhas que uma animação reproduz numa camada própria, sobre o resto da animação: a animação de corpo dividido do StarCraft II. A exportação do StarCraft II (.m3) os grava; os outros formatos reproduzem todas as trilhas juntas.”</li>
+  <li>Na barra lateral, escolha <span class="ui">Oficina</span>. O painel dela abre na primeira das ferramentas, <span class="ui">Transferir animações</span>.</li>
+  <li>Clique no ícone de <span class="ui">Conjuntos de trilhas</span>, no topo do painel. O painel mostra três botões e uma nota em cinza: “Ainda não há conjuntos de trilhas.”</li>
   <li>Pressione <span class="ui">Adicionar</span>: “Adiciona um conjunto de trilhas novo e vazio.” Um conjunto chamado <code>TrackSet</code> entra na lista, com “0 trilhas, 0 anims” ao lado, e o resto do painel é preenchido. O nome da aba ganha um ponto: um conjunto faz parte do modelo, e o modelo mudou.</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. Camadas de animação, e uma animação principal</h2>
 <p>O conjunto está feito. <span class="ui">Camadas de animação</span> é a ferramenta que o usa: “Sobreponha outras animações a uma principal, cada uma sobre parte de suas trilhas e com um peso animado por chaves ao longo do tempo, e depois asse o que a vista mostra em uma nova animação.”</p>
 <ol>
-  <li>Abra a caixa <span class="ui">Ferramenta</span> e escolha <span class="ui">Camadas de animação</span>. O painel oferece uma caixa, <span class="ui">Animação principal</span>, e uma faixa com uma régua de tempo se abre abaixo da vista.</li>
+  <li>Clique no ícone de <span class="ui">Camadas de animação</span>, no topo do painel. O painel oferece uma caixa, <span class="ui">Animação principal</span>, e uma faixa com uma régua de tempo se abre abaixo da vista.</li>
   <li>Abra essa caixa, que mostra <span class="ui">Escolha uma animação</span>, e escolha <code>Attack</code>. A dica da caixa: “A animação sobre a qual as camadas são aplicadas: todas as trilhas com peso total dentro da barra, a pose de repouso fora dela”.</li>
   <li>O painel é preenchido: uma <span class="ui">Duração</span> de 867 ms, uma lista de camadas sem nada dentro e, no pé, em <span class="ui">Assar</span>, o nome que o resultado vai receber, <code>Attack Em camadas</code>. A faixa tem duas barras, a nova animação em vermelho acima da principal em roxo. O Marine atira parado, de novo e de novo.</li>
 </ol>

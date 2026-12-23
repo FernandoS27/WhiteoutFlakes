@@ -1,4 +1,5 @@
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/workshop_panel.h"
 
 #include "app/storage_explorer_host.h"
@@ -87,19 +88,32 @@ bool Listed(const wem::Node& node, bool all) {
 }
 
 constexpr WorkshopToolInfo kTools[] = {
-    {WorkshopState::Tool::AnimTransfer, "workshop.category.animation", "workshop.tool.anim_transfer", ui::Icon::Transfer},
-    {WorkshopState::Tool::TrackSets, "workshop.category.animation", "workshop.tool.track_sets", ui::Icon::Tracks},
-    {WorkshopState::Tool::PoseStages, "workshop.category.animation", "workshop.tool.pose_stages", ui::Icon::Pose},
-    {WorkshopState::Tool::AnimLayers, "workshop.category.animation", "workshop.tool.anim_layers", ui::Icon::Profiles},
-    {WorkshopState::Tool::ReduceKeys, "workshop.category.animation", "workshop.tool.reduce_keys", ui::Icon::Prune},
-    {WorkshopState::Tool::FitCurves, "workshop.category.animation", "workshop.tool.fit_curves", ui::Icon::TangentSmooth},
-    {WorkshopState::Tool::SoftBody, "workshop.category.animation", "workshop.tool.soft_body", ui::Icon::SoftBody},
-    {WorkshopState::Tool::SceneRescale, "workshop.category.scene", "workshop.tool.scene_rescale", ui::Icon::Scale},
-    {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge},
-    {WorkshopState::Tool::Fracture, "workshop.category.scene", "workshop.tool.fracture", ui::Icon::Fracture},
-    {WorkshopState::Tool::Extents, "workshop.category.scene", "workshop.tool.extents", ui::Icon::Extents},
-    {WorkshopState::Tool::ReduceBones, "workshop.category.scene", "workshop.tool.reduce_bones", ui::Icon::RemoveBone},
-    {WorkshopState::Tool::Portrait, "workshop.category.camera", "workshop.tool.portrait", ui::Icon::Person},
+    {WorkshopState::Tool::AnimTransfer, "workshop.category.animation", "workshop.tool.anim_transfer", ui::Icon::Transfer,
+     "workshop.panel.intro"},
+    {WorkshopState::Tool::TrackSets, "workshop.category.animation", "workshop.tool.track_sets", ui::Icon::Tracks,
+     "trackset.intro"},
+    {WorkshopState::Tool::PoseStages, "workshop.category.animation", "workshop.tool.pose_stages", ui::Icon::Pose,
+     "stages.intro"},
+    {WorkshopState::Tool::AnimLayers, "workshop.category.animation", "workshop.tool.anim_layers", ui::Icon::Profiles,
+     "layers.intro"},
+    {WorkshopState::Tool::ReduceKeys, "workshop.category.animation", "workshop.tool.reduce_keys", ui::Icon::Prune,
+     "keyreduce.intro"},
+    {WorkshopState::Tool::FitCurves, "workshop.category.animation", "workshop.tool.fit_curves", ui::Icon::TangentSmooth,
+     "curvefit.intro"},
+    {WorkshopState::Tool::SoftBody, "workshop.category.animation", "workshop.tool.soft_body", ui::Icon::SoftBody,
+     "soft.intro"},
+    {WorkshopState::Tool::SceneRescale, "workshop.category.scene", "workshop.tool.scene_rescale", ui::Icon::Scale,
+     "rescale.intro"},
+    {WorkshopState::Tool::SceneMerge, "workshop.category.scene", "workshop.tool.scene_merge", ui::Icon::Merge,
+     "merge.intro"},
+    {WorkshopState::Tool::Fracture, "workshop.category.scene", "workshop.tool.fracture", ui::Icon::Fracture,
+     "fracture.intro"},
+    {WorkshopState::Tool::Extents, "workshop.category.scene", "workshop.tool.extents", ui::Icon::Extents,
+     "extents.intro"},
+    {WorkshopState::Tool::ReduceBones, "workshop.category.scene", "workshop.tool.reduce_bones", ui::Icon::RemoveBone,
+     "bonereduce.intro"},
+    {WorkshopState::Tool::Portrait, "workshop.category.camera", "workshop.tool.portrait", ui::Icon::Person,
+     "portrait.intro"},
 };
 
 } // namespace
@@ -126,7 +140,7 @@ void WorkshopPanel::PickTool(ViewerApp& app, WorkshopState::Tool tool) {
     app.Edit().TouchWorkshop();
 }
 
-void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
+void WorkshopPanel::BuildToolList(ViewerApp& app) {
     const WorkshopState::Tool current = app.Edit().Workshop().tool;
     const edit::EditSession* session = app.Edit().Session();
     const char* category = nullptr;
@@ -138,8 +152,7 @@ void WorkshopPanel::BuildToolList(ViewerApp& app, bool menu) {
             ImGui::SeparatorText(T(category));
         }
         ImGui::PushID(static_cast<int>(info.tool));
-        const bool picked = menu ? ImGui::MenuItem(T(info.key), nullptr, info.tool == current)
-                                 : ImGui::Selectable(T(info.key), info.tool == current);
+        const bool picked = ImGui::MenuItem(T(info.key), nullptr, info.tool == current);
         ImGui::PopID();
         if (picked)
             PickTool(app, info.tool);
@@ -151,7 +164,58 @@ WorkshopPanel::WorkshopPanel(UiContext& ctx, SoftOverlay& soft)
       portrait_(ctx), fracture_(ctx), extents_(ctx), soft_(ctx, soft) {}
 
 bool WorkshopPanel::EraseSelected() {
-    return ctx_.app.Edit().Workshop().tool == WorkshopState::Tool::AnimLayers && layers_.EraseSelectedKeys();
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return false;
+    switch (ctx_.app.Edit().Workshop().tool) {
+    case WorkshopState::Tool::AnimLayers:
+        return layers_.Erase();
+    case WorkshopState::Tool::TrackSets:
+        return trackSets_.Erase(*session);
+    case WorkshopState::Tool::PoseStages:
+        return stages_.Erase(*session);
+    case WorkshopState::Tool::SceneMerge:
+        return merge_.Erase();
+    case WorkshopState::Tool::Fracture:
+        return fracture_.Erase();
+    case WorkshopState::Tool::SoftBody:
+        return soft_.Erase(*session);
+    default:
+        return false;
+    }
+}
+
+void WorkshopPanel::BeginRename() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    switch (ctx_.app.Edit().Workshop().tool) {
+    case WorkshopState::Tool::TrackSets:
+        trackSets_.BeginRename(*session);
+        break;
+    case WorkshopState::Tool::PoseStages:
+        stages_.BeginRename(*session);
+        break;
+    case WorkshopState::Tool::SceneMerge:
+        merge_.BeginRename(*session);
+        break;
+    case WorkshopState::Tool::SoftBody:
+        soft_.BeginRename(*session);
+        break;
+    case WorkshopState::Tool::Fracture:
+        fracture_.BeginRename();
+        break;
+    case WorkshopState::Tool::Portrait:
+        portrait_.BeginRename();
+        break;
+    default:
+        break;
+    }
+}
+
+void WorkshopPanel::StepBack() {
+    if (ctx_.app.Edit().Workshop().tool == WorkshopState::Tool::AnimLayers)
+        layers_.StepBack();
 }
 
 void WorkshopPanel::PickDonor(ViewerApp& app) {
@@ -172,55 +236,122 @@ void WorkshopPanel::Build() {
     if (state.mode != ViewerMode::Edit || state.workspace != Workspace::Workshop || !session)
         return;
 
-    // The other panels' frame, wider by default: the equivalence is two names a row.
-    if (ui::BeginSidePanel(app, Workspace::Workshop, T("ribbon.mode.workshop"))) {
-        WorkshopState& ws = app.Edit().Workshop();
-        // "Animation: Anim Transfer": the tool, under its category.
-        const WorkshopToolInfo& shown = WorkshopToolOf(ws.tool);
-        const std::string preview =
-            i18n::Formatted("app.label_value", T(shown.category), T(shown.key));
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
-        if (ImGui::BeginCombo(T("workshop.tool"), preview.c_str(), ImGuiComboFlags_HeightLarge)) {
-            BuildToolList(app, false);
-            ImGui::EndCombo();
-        }
-        if (ws.tool == WorkshopState::Tool::TrackSets) {
-            trackSets_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::PoseStages) {
-            stages_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::AnimLayers) {
-            layers_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::ReduceKeys) {
-            reduce_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::FitCurves) {
-            fit_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::SceneRescale) {
-            rescale_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::SceneMerge) {
-            merge_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::Portrait) {
-            portrait_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::Fracture) {
-            fracture_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::Extents) {
-            extents_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::SoftBody) {
-            soft_.Build(*session);
-        } else if (ws.tool == WorkshopState::Tool::ReduceBones) {
-            bones_.Build(*session);
-        } else {
-            // Said until there is a donor; after that the tree wants the room.
-            if (!ws.donor)
-                Note("workshop.panel.intro");
-            BuildDonor(*session);
-            if (ws.donor) {
-                BuildClips(*session);
-                BuildOptions(*session);
-                BuildEquivalence(*session);
-            }
-        }
+    // The other panels' frame, wider by default: the equivalence is two names a
+    // row. The picker and the foot stay put; the tool scrolls between them.
+    if (ui::BeginSidePanel(app, Workspace::Workshop, T("ribbon.mode.workshop"),
+                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        // Before anything below reads a number the model may have moved.
+        app.Edit().FollowWorkshop();
+        BuildPicker(app, *session);
+        ToolFoot foot;
+        const f32 spacing = ImGui::GetStyle().ItemSpacing.y;
+        const f32 left = ImGui::GetContentRegionAvail().y - (foot_.Height() > 0.0f ? foot_.Height() + spacing : 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
+        const bool shown =
+            ImGui::BeginChild("##tool", ImVec2(0.0f, std::max(left, ImGui::GetFrameHeightWithSpacing() * 4.0f)));
+        ImGui::PopStyleColor();
+        // Built even when none of it shows: it follows the model as it draws.
+        (void)shown;
+        ImGui::PushID(static_cast<int>(app.Edit().Workshop().tool));
+        BuildTool(*session, foot);
+        ImGui::PopID();
+        ImGui::EndChild();
+        foot_.Build(foot, *session);
     }
     ImGui::End();
+}
+
+void WorkshopPanel::BuildPicker(ViewerApp& app, const edit::EditSession& session) {
+    const WorkshopState::Tool current = app.Edit().Workshop().tool;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const f32 side = ImGui::GetFrameHeight() * 1.2f;
+    const f32 gap = style.ItemInnerSpacing.x;
+    const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const std::span<const WorkshopToolInfo> tools = WorkshopTools();
+    bool first = true;
+    for (usize i = 0; i < tools.size();) {
+        // A category's run: its name, then its tools, on the row it fits on.
+        const char* category = tools[i].category;
+        std::vector<const WorkshopToolInfo*> run;
+        for (; i < tools.size() && std::string_view(tools[i].category) == category; ++i)
+            if (WorkshopToolOffered(session.Profile(), tools[i].tool))
+                run.push_back(&tools[i]);
+        if (run.empty())
+            continue;
+        const f32 wide = ImGui::CalcTextSize(T(category)).x + static_cast<f32>(run.size()) * (side + gap);
+        if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x * 2.0f + wide <= right)
+            ImGui::SameLine(0.0f, style.ItemSpacing.x * 2.0f);
+        first = false;
+        // In the middle of the buttons' height.
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddText(ImVec2(at.x, at.y + (side - ImGui::GetTextLineHeight()) * 0.5f),
+                                            ImGui::GetColorU32(ImGuiCol_TextDisabled), T(category));
+        ImGui::Dummy(ImVec2(ImGui::CalcTextSize(T(category)).x, side));
+        for (const WorkshopToolInfo* info : run) {
+            ImGui::SameLine(0.0f, gap);
+            // The panel is narrower than the run: the rest of it goes under.
+            if (ImGui::GetCursorScreenPos().x + side > right)
+                ImGui::NewLine();
+            const bool on = info->tool == current;
+            ImGui::PushID(static_cast<int>(info->tool));
+            if (ui::SoftButton("##tool", ImVec2(side, side), on))
+                PickTool(app, info->tool);
+            const ui::IconPaint paint = ui::SoftButtonPaint(on);
+            const ImVec2 lo = ImGui::GetItemRectMin();
+            const ImVec2 hi = ImGui::GetItemRectMax();
+            ui::DrawIcon(ImGui::GetWindowDrawList(), info->icon, ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f),
+                         ui::IconSmall(), paint);
+            ImGui::PopID();
+            Tip(info->key);
+        }
+    }
+    // The picked one's name, and what it is for behind its "?".
+    const WorkshopToolInfo& picked = WorkshopToolOf(current);
+    ImGui::Separator();
+    ImGui::TextUnformatted(T(picked.key));
+    // A StarCraft II model has no PopcornFX emitter; it has records that rescale.
+    const bool sc2 = current == WorkshopState::Tool::SceneRescale && wem::IsStarCraft(session.DrawnProfile());
+    ui::HelpMarker(T(sc2 ? "rescale.intro.sc2" : picked.intro));
+}
+
+void WorkshopPanel::BuildTool(edit::EditSession& session, ToolFoot& foot) {
+    using Tool = WorkshopState::Tool;
+    switch (ctx_.app.Edit().Workshop().tool) {
+    case Tool::TrackSets: return trackSets_.Build(session, foot);
+    case Tool::PoseStages: return stages_.Build(session, foot);
+    case Tool::AnimLayers: return layers_.Build(session, foot);
+    case Tool::ReduceKeys: return reduce_.Build(session, foot);
+    case Tool::FitCurves: return fit_.Build(session, foot);
+    case Tool::SceneRescale: return rescale_.Build(session, foot);
+    case Tool::SceneMerge: return merge_.Build(session, foot);
+    case Tool::Portrait: return portrait_.Build(session, foot);
+    case Tool::Fracture: return fracture_.Build(session, foot);
+    case Tool::Extents: return extents_.Build(session, foot);
+    case Tool::SoftBody: return soft_.Build(session, foot);
+    case Tool::ReduceBones: return bones_.Build(session, foot);
+    case Tool::AnimTransfer:
+    case Tool::Count: return BuildTransfer(session, foot);
+    }
+}
+
+void WorkshopPanel::BuildTransfer(edit::EditSession& session, ToolFoot& foot) {
+    ViewerApp& app = ctx_.app;
+    WorkshopState& ws = app.Edit().Workshop();
+    foot.message = &ws.status;
+    foot.main = {"workshop.transfer", "workshop.transfer.tip",
+                 !ws.donor                               ? "workshop.refused.no_donor"
+                 : !ws.allClips && ws.picked.empty() ? "workshop.refused.no_clips"
+                                                         : nullptr,
+                 false, [&app] { app.Edit().RunWorkshopTransfer(); }};
+    // Said until there is a donor; after that the tree wants the room.
+    if (!ws.donor)
+        Note("workshop.panel.intro");
+    BuildDonor(session);
+    if (!ws.donor)
+        return;
+    BuildClips(session);
+    BuildOptions(session);
+    BuildEquivalence(session);
 }
 
 void WorkshopPanel::BuildDonor(edit::EditSession& session) {
@@ -250,8 +381,6 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
     }
     if (!ws.donor) {
         Note("workshop.donor.none");
-        if (!ws.status.empty())
-            ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.6f, 0.35f, 1.0f)), "%s", ws.status.c_str());
         return;
     }
     ImGui::TextUnformatted(ws.donorName.c_str());
@@ -274,7 +403,6 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
 }
 
 void WorkshopPanel::BuildClips(edit::EditSession& session) {
-    (void)session;
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     ImGui::SeparatorText(T("workshop.clips"));
@@ -291,41 +419,32 @@ void WorkshopPanel::BuildClips(edit::EditSession& session) {
     Tip("workshop.clips.selected.tip");
 
     const std::vector<u32> clips = edit::TransferableClips(*ws.donor, ws.donorModel);
-    const f32 rows = static_cast<f32>(std::clamp<usize>(clips.size(), 3, 5));
-    if (ImGui::BeginChild("##clips", ImVec2(0.0f, rows * ImGui::GetFrameHeightWithSpacing()),
-                          ImGuiChildFlags_Borders)) {
-        for (const u32 c : clips) {
-            const wem::Clip& clip = ws.donor->clips[c];
-            ImGui::PushID(static_cast<int>(c));
-            const auto at = std::find(ws.picked.begin(), ws.picked.end(), c);
-            bool on = ws.allClips || at != ws.picked.end();
-            ImGui::BeginDisabled(ws.allClips);
-            if (ImGui::Checkbox("##pick", &on)) {
-                if (on)
-                    ws.picked.push_back(c);
-                else
-                    ws.picked.erase(at);
-            }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            // Picking a row previews it; the check says whether it goes over.
-            char seconds[32];
-            std::snprintf(seconds, sizeof(seconds), "%.2fs", static_cast<double>(clip.duration));
-            const f32 secondsWidth = ImGui::CalcTextSize(seconds).x;
-            if (ImGui::Selectable(clip.name.empty() ? "-" : clip.name.c_str(), ws.previewClip == c,
-                                  ImGuiSelectableFlags_None,
-                                  ImVec2(ImGui::GetContentRegionAvail().x - secondsWidth - 8.0f, 0.0f))) {
-                ws.previewClip = c;
-                ws.preview = true;
-                app.Edit().TouchWorkshop();
-            }
-            Tip("workshop.preview.clip.tip");
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", seconds);
-            ImGui::PopID();
-        }
+    std::vector<ui::AnimationRow> rows;
+    for (const u32 c : clips)
+        rows.push_back({c, ws.donor->clips[c].name, ws.donor->clips[c].duration});
+    // Every row it has room for: two fifths of the panel, whatever is scrolled.
+    const auto tall = [](usize count) {
+        return static_cast<f32>(count) * ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y * 2.0f;
+    };
+    const f32 height = std::clamp(tall(rows.size()), tall(3), std::max(tall(3), ImGui::GetWindowHeight() * 0.4f));
+    // The box says whether it goes over; its name previews it.
+    const ui::AnimationChecklist::Result did =
+        clipList_.Build("##donor", rows, ws.picked, &ws.allClips, ws.previewClip, height, "workshop.preview.clip.tip");
+    if (did.clicked) {
+        ws.previewClip = *did.clicked;
+        ws.preview = true;
     }
-    ImGui::EndChild();
+    if (did.changed || did.clicked)
+        app.Edit().TouchWorkshop();
+    if (ws.options.mode != edit::TransferMode::Add)
+        return;
+    const u32 twice = edit::AlreadyNamed(session.Document(), session.ModelIndex(), *ws.donor,
+                                         ws.allClips ? clips : ws.picked);
+    if (twice == 0)
+        return;
+    char line[256];
+    std::snprintf(line, sizeof(line), T("workshop.clips.twice"), static_cast<unsigned>(twice));
+    ui::Warn(ui::kWarnAmber, line);
 }
 
 void WorkshopPanel::BuildOptions(edit::EditSession& session) {
@@ -361,19 +480,6 @@ void WorkshopPanel::BuildOptions(edit::EditSession& session) {
     Tip("workshop.preview.tip");
     if (touched)
         app.Edit().TouchWorkshop();
-
-    ImGui::SameLine();
-    const f32 width = ImGui::GetContentRegionAvail().x;
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (ImGui::Button(T("workshop.transfer"), ImVec2(width, 0.0f)))
-        app.Edit().RunWorkshopTransfer();
-    ImGui::PopStyleColor();
-    Tip("workshop.transfer.tip");
-    if (!ws.status.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ui::WrappedText(ws.status.c_str());
-        ImGui::PopStyleColor();
-    }
 }
 
 void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
@@ -398,27 +504,33 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
         driven += edit::TransfersNode(tree.nodes[n]) ? 1u : 0u;
     char line[96];
     i18n::Format(line, sizeof(line), "workshop.equivalence.matched", map.matched(), driven);
+    ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s", line);
+    ui::SameLineForCheckbox(T("workshop.equivalence.unmatched"));
+    ImGui::Checkbox(T("workshop.equivalence.unmatched"), &unmatched_);
+    Tip("workshop.equivalence.unmatched.tip");
 
     // The node trees' filter: a row is found by our name or the donor's.
     const WorkshopState& ws = app.Edit().Workshop();
-    std::vector<u8> listed(tree.size(), 0);
+    listed_.assign(tree.size(), 0);
     std::vector<u8> donorNamed(tree.size(), 0);
     const wem::NodeTree* theirs = ws.donor ? &ws.donor->models[ws.donorModel].nodes : nullptr;
     for (u32 n = 0; n < tree.size(); ++n) {
-        listed[n] = Listed(tree.nodes[n], allNodes_) ? 1 : 0;
         const u32 source = n < ws.map.source.size() ? ws.map.source[n] : wem::kInvalidNode;
+        const bool lacks = edit::TransfersNode(tree.nodes[n]) && source == wem::kInvalidNode;
+        listed_[n] = Listed(tree.nodes[n], allNodes_) && (!unmatched_ || lacks) ? 1 : 0;
         if (!filter_.text.empty() && theirs && source < theirs->size())
             donorNamed[n] = Contains(theirs->nodes[source].name, filter_.text) ? 1 : 0;
     }
-    const edit::NodeFilterInput input{listed, {}, donorNamed};
+    const edit::NodeFilterInput input{listed_, {}, donorNamed};
     if (ui::NodeFilterBar("##filter", filter_, edit::FamilyCounts(tree, input)))
         openMatches_ = true;
     filtered_ = edit::FilterNodeTree(tree, filter_, input);
 
     constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                                        ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
-    if (ImGui::BeginTable("##equivalence", 2, kTable, ImVec2(0.0f, ImGui::GetContentRegionAvail().y))) {
+    if (ImGui::BeginTable("##equivalence", 2, kTable, ImVec2(0.0f, std::max(ImGui::GetContentRegionAvail().y,
+                                               ImGui::GetTextLineHeightWithSpacing() * 10.0f)))) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn(T("workshop.col.ours"), ImGuiTableColumnFlags_WidthStretch, 1.1f);
         ImGui::TableSetupColumn(T("workshop.col.donor"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -427,6 +539,11 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
             const u32 parent = tree.nodes[n].parent;
             if (parent >= tree.size() || parent == n)
                 BuildRow(session, n);
+        }
+        if (unmatched_ && std::find(listed_.begin(), listed_.end(), u8{1}) == listed_.end()) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("%s", T("workshop.equivalence.unmatched.none"));
         }
         ImGui::EndTable();
     }
@@ -437,7 +554,7 @@ void WorkshopPanel::BuildRow(edit::EditSession& session, u32 node) {
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
     const wem::Node& self = tree.nodes[node];
     const wem::NodeRange children = tree.children(node);
-    if (!Listed(self, allNodes_)) {
+    if (listed_[node] == 0) {
         // An unlisted node's children hang from the row above it.
         for (const u32 child : children)
             BuildRow(session, child);

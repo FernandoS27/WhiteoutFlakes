@@ -26,6 +26,7 @@
 #include "edit/mesh_primitive.h"
 #include "edit/mesh_steps.h"
 #include "edit/retopo_edits.h"
+#include "edit/shift_path.h"
 #include "edit/transform_pivot.h"
 #include "ui/drag_select.h"
 #include "ui/hotkeys.h"
@@ -183,6 +184,11 @@ public:
     std::vector<edit::PickTarget> UvTargets(edit::EditSession& session) const {
         return Targets(session);
     }
+    /// `edit::ShortestPath` in @p mesh at the session's level, round what no
+    /// click takes: hidden components, and Live Symmetry's copies. A
+    /// Shift-click's, here and in Normals.
+    std::vector<u32> PathTo(edit::EditSession& session, u32 mesh, std::span<const u32> from, u32 to,
+                            bool partialLoop);
     edit::PickView UvPickViewAt(ImVec2 pointer) const {
         return PickViewAt(pointer);
     }
@@ -898,19 +904,8 @@ private:
     u32 maskActor_ = 0;
     u32 filteredSerial_ = ~0u;
     void FilterHidden(edit::EditSession& session);
-    /// `edit::ShortestPath` in @p mesh at the session's level, round what no
-    /// click takes: hidden components, and Live Symmetry's copies.
-    std::vector<u32> PathTo(edit::EditSession& session, u32 mesh, std::span<const u32> from, u32 to,
-                            bool partialLoop);
     std::vector<u8> Barred(edit::EditSession& session, u32 mesh) const;
-    /// What a Shift-click's path was added to, until the selection changes: a
-    /// double click, whose first click it was, puts that back.
-    struct ShiftPath {
-        u32 mesh = ::whiteout::models::wem::kInvalidIndex;
-        u32 serial = ~0u;
-        edit::IndexSelection before;
-    };
-    ShiftPath shiftPath_;
+    edit::ShiftPath shiftPath_;
     /// A mesh's copies under Live Symmetry: drawn, but with no cage, and never
     /// picked.
     struct CopyMask {
@@ -956,6 +951,10 @@ private:
     ui::DragSelect select_;
     // The renderer's side, re-sent when it moved.
     edit::FlagPublisher flags_;
+    /// Lights @p elements of @p mesh as hovered, however many there are.
+    void PublishHover(u32 actor, const edit::ElementViews& views, u32 mesh, edit::MeshLevel level,
+                      const std::vector<u32>& elements);
+    u64 hoverKey_ = 0; ///< The hover marked on the mesh, hashed; 0 while none is.
     u32 mapsSerial_ = 0;
     u32 publishedActor_ = 0;
     u32 facesFor_ = ~0u; ///< The maps' serial the face ids were sent for.

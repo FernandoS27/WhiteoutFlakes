@@ -5,6 +5,7 @@
 
 #include "ui/hotkeys.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
@@ -555,7 +556,8 @@ bool MaterialPanel::BuildKeyedSet(edit::EditSession& session, u32 slot, u32 mate
             staging.Offer(document, model, profile, slot, layer, map, view.texture);
             native::MdxMaterial edited = block;
             edit::SetMapOfLayer(edited.layers[layer], map, texture);
-            DiscreteWrite(session, material, edited);
+            // The set is the one material's, and so is its default.
+            session.Commit(edit::SetMaterialBlock(session.Document(), model, profile, material, edited));
             wrote = true;
         } else if (replaced && member) {
             // Another texture in its place: every key naming it follows, and
@@ -641,7 +643,7 @@ bool MaterialPanel::BuildKeyedSet(edit::EditSession& session, u32 slot, u32 mate
 }
 
 void MaterialPanel::BuildAnimation(edit::EditSession& session, u32 slot) {
-    if (!ImGui::CollapsingHeader(T("mat.section.animation")))
+    if (!ui::Section("mat.section.animation", ui::Icon::Animation, false))
         return;
     const std::vector<edit::LayerAnimation> layers =
         edit::AnimationOfSlot(session.Document(), session.ModelIndex(), session.Profile(), slot);

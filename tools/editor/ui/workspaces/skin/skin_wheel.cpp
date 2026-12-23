@@ -207,10 +207,9 @@ void SkinWheel::Run(edit::EditSession& session, u32 id) {
     edit::SkinViewOptions& view = session.SkinView();
     // A weight command, exactly as the ribbon builds it.
     const auto op = [&](edit::SkinOp kind, f32 value = 0.0f, u32 target = wem::kInvalidNode) {
-        edit::SkinOpRequest request;
-        request.op = kind;
-        request.bone = primary;
-        request.value = value;
+        edit::SkinOpRequest request = edit::SkinRequest(kind, primary, session.SkinTools().amounts);
+        if (kind == edit::SkinOp::Set || kind == edit::SkinOp::Add)
+            request.value = value;
         request.target = target;
         overlay_.RunCommand(request);
     };
@@ -231,8 +230,7 @@ void SkinWheel::Run(edit::EditSession& session, u32 id) {
         op(edit::SkinOp::Normalize);
         return;
     case C::Prune:
-        // §8.1's prune threshold, which the ribbon's Prune uses too.
-        op(edit::SkinOp::Prune, 0.01f);
+        op(edit::SkinOp::Prune);
         return;
     case C::Limit:
         op(edit::SkinOp::Limit);
@@ -298,6 +296,12 @@ void SkinWheel::Run(edit::EditSession& session, u32 id) {
         return;
     case C::Islands:
         overlay_.GrowToIslands();
+        return;
+    case C::Loop:
+        overlay_.SelectLoops(false);
+        return;
+    case C::Ring:
+        overlay_.SelectLoops(true);
         return;
     case C::SelectByBone:
         overlay_.SelectByBone();

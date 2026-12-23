@@ -35,6 +35,8 @@ constexpr Binding C(char character) {
 
 constexpr u16 kEditing = kNodes | kAnimations | kMesh | kUv | kSkin | kPhysics;
 constexpr u16 kRig = kNodes | kAnimations;
+// Wherever there is a selection to take: in the Workshop, Fracture's.
+constexpr u16 kSelecting = kEditing | kNormals | kWorkshop;
 // Where Shading has Edges, which with See-Through are the wireframe: not UV,
 // whose cage is always up, nor Normals, nor the Effects stage, which draws no
 // model.
@@ -54,7 +56,7 @@ constexpr Command kCommands[] = {
     {H::Redo, "redo", G::General, kEverywhere, {K(kCtrl | ImGuiKey_Y), K(kCtrl | kShift | ImGuiKey_Z)}},
     {H::Delete, "delete", G::General,
      kNodes | kAnimations | kMesh | kMaterials | kProfiles | kWorkshop | kPhysics | kEffects, {K(ImGuiKey_Delete)}},
-    {H::Rename, "rename", G::General, kMaterials | kEffects, {K(ImGuiKey_F2)}},
+    {H::Rename, "rename", G::General, kMaterials | kEffects | kNodes | kWorkshop, {K(ImGuiKey_F2)}},
     {H::Apply, "apply", G::General, kMesh | kSkin | kUv | kPhysics | kWorkshop,
      {K(ImGuiKey_Enter), K(ImGuiKey_KeypadEnter)}},
     {H::ApplyRepeat, "apply_repeat", G::General, kMesh,
@@ -69,9 +71,9 @@ constexpr Command kCommands[] = {
     // Bone Edit, 3ds Max's name for the same move (EDIT_MODE_RIGGING_DESIGN.md §1).
     {H::Rigging, "rigging", G::Transform, kNodes, {K(ImGuiKey_B)}},
 
-    {H::Hide, "hide", G::View, kRig | kMesh | kSkin | kPhysics, {K(ImGuiKey_H)}},
-    {H::Isolate, "isolate", G::View, kRig | kMesh | kSkin | kPhysics, {K(kShift | ImGuiKey_H)}},
-    {H::ShowAll, "show_all", G::View, kRig | kMesh | kSkin | kPhysics, {K(kCtrl | ImGuiKey_H)}},
+    {H::Hide, "hide", G::View, kRig | kMesh | kUv | kSkin | kPhysics | kNormals, {K(ImGuiKey_H)}},
+    {H::Isolate, "isolate", G::View, kRig | kMesh | kUv | kSkin | kPhysics | kNormals, {K(kShift | ImGuiKey_H)}},
+    {H::ShowAll, "show_all", G::View, kRig | kMesh | kUv | kSkin | kPhysics | kNormals, {K(kCtrl | ImGuiKey_H)}},
     {H::Frame, "frame", G::View, kPreview | kEditing | kWorkshop | kEffects | kNormals, {K(ImGuiKey_Z)}},
     {H::FrameAll, "frame_all", G::View, kPreview | kEditing | kWorkshop | kEffects | kNormals, {K(kShift | ImGuiKey_Z)}},
     {H::FrameWindow, "frame_window", G::View, kAnimations | kUv, {K(ImGuiKey_F)}},
@@ -80,17 +82,17 @@ constexpr Command kCommands[] = {
     {H::ReposeCompare, "repose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
 
     // Wherever there is a selection to take them (select_glyphs.h).
-    {H::SelectAll, "select_all", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
+    {H::SelectAll, "select_all", G::Selection, kSelecting,
      {K(kCtrl | ImGuiKey_A)}},
-    {H::SelectNone, "select_none", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
+    {H::SelectNone, "select_none", G::Selection, kSelecting,
      {K(kCtrl | ImGuiKey_D)}},
-    {H::SelectInvert, "select_invert", G::Selection, kRig | kMesh | kUv | kSkin | kPhysics | kNormals,
+    {H::SelectInvert, "select_invert", G::Selection, kSelecting,
      {K(kCtrl | ImGuiKey_I)}},
     {H::SelectGrow, "select_grow", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageUp)}},
     {H::SelectShrink, "select_shrink", G::Selection, kMesh | kUv | kSkin | kNormals, {K(kCtrl | ImGuiKey_PageDown)}},
     {H::SelectLinked, "select_linked", G::Selection, kMesh | kUv | kNormals, {K(ImGuiKey_L)}},
     {H::SelectLoop, "select_loop", G::Selection, kMesh | kUv | kNormals, {K(kShift | ImGuiKey_L)}},
-    {H::SelectRing, "select_ring", G::Selection, kMesh | kUv, {K(kCtrl | kShift | ImGuiKey_L)}},
+    {H::SelectRing, "select_ring", G::Selection, kMesh | kUv | kNormals, {K(kCtrl | kShift | ImGuiKey_L)}},
     // Ctrl adds the hop to the selection instead of replacing it (Nodes).
     {H::WalkParent, "walk_parent", G::Selection, kRig | kSkin | kPhysics, {K(ImGuiKey_UpArrow)}, kCtrl},
     {H::WalkChild, "walk_child", G::Selection, kRig | kSkin | kPhysics, {K(ImGuiKey_DownArrow)}, kCtrl},
@@ -238,6 +240,11 @@ constexpr Command kCommands[] = {
     {H::EffectsNext, "effects_next", G::Effects, kEffects, {K(ImGuiKey_PageDown)}},
     {H::EffectsSlower, "effects_slower", G::Effects, kEffects, {C('[')}},
     {H::EffectsFaster, "effects_faster", G::Effects, kEffects, {C(']')}},
+    {H::WorkshopPrevious, "workshop_previous", G::Workshop, kWorkshop, {K(ImGuiKey_PageUp)}},
+    {H::WorkshopNext, "workshop_next", G::Workshop, kWorkshop, {K(ImGuiKey_PageDown)}},
+    // No key of their own: L is the lasso's here.
+    {H::SkinSelectLoop, "skin_select_loop", G::Skin, kSkin, {}},
+    {H::SkinSelectRing, "skin_select_ring", G::Skin, kSkin, {}},
     {H::FractureStatic, "fracture_static", G::Workshop, kWorkshop, {K(ImGuiKey_S)}},
     {H::FractureDynamic, "fracture_dynamic", G::Workshop, kWorkshop, {K(ImGuiKey_D)}},
     // What a click in the Fracture's view picks, as Mesh's levels are keyed.
@@ -347,6 +354,21 @@ constexpr Command kCommands[] = {
     {H::MeshPivotPlace, "mesh_pivot_place", G::Mesh, kMesh, {K(kShift | ImGuiKey_Period)}},
     {H::MeshSnap, "mesh_snap", G::Mesh, kMesh, {K(ImGuiKey_Comma)}},
     {H::MeshSnapNext, "mesh_snap_next", G::Mesh, kMesh, {K(kShift | ImGuiKey_Comma)}},
+
+    // Soft Body's brush, as Skin's.
+    {H::SoftRadiusDown, "soft_radius_down", G::Workshop, kWorkshop, {K(ImGuiKey_LeftBracket)}},
+    {H::SoftRadiusUp, "soft_radius_up", G::Workshop, kWorkshop, {K(ImGuiKey_RightBracket)}},
+    {H::SoftStrengthDown, "soft_strength_down", G::Workshop, kWorkshop, {K(kShift | ImGuiKey_LeftBracket)}},
+    {H::SoftStrengthUp, "soft_strength_up", G::Workshop, kWorkshop, {K(kShift | ImGuiKey_RightBracket)}},
+
+    {H::NormalsCopy, "normals_copy", G::Normals, kNormals, {K(kCtrl | ImGuiKey_C)}},
+    {H::NormalsPaste, "normals_paste", G::Normals, kNormals, {K(kCtrl | ImGuiKey_V)}},
+    // Mesh's own key for the last extrude again.
+    {H::RepeatCommand, "repeat_command", G::General, kUv | kNormals | kSkin, {K(kShift | ImGuiKey_R)}},
+    {H::KeysCopy, "keys_copy", G::Animation, kAnimations, {K(kCtrl | ImGuiKey_C)}},
+    {H::KeysPaste, "keys_paste", G::Animation, kAnimations, {K(kCtrl | ImGuiKey_V)}},
+    {H::LayerCopy, "layer_copy", G::General, kMaterials, {K(kCtrl | ImGuiKey_C)}},
+    {H::LayerPaste, "layer_paste", G::General, kMaterials, {K(kCtrl | ImGuiKey_V)}},
 };
 
 constexpr usize kCount = static_cast<usize>(Hotkey::Count);

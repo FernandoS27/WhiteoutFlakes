@@ -9,6 +9,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
@@ -146,23 +147,8 @@ void PoseStrip::Build() {
         const bool named = edit::IsModelClip(document, session->ModelIndex(), pose.clip);
         const char* preview = named ? document.clips[pose.clip].name.c_str() : "";
         ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.6f);
-        if (ImGui::BeginCombo("##skin.pose.clip", preview)) {
-            const auto row = [&](u32 clip) {
-                if (clip >= document.clips.size())
-                    return;
-                ImGui::PushID(static_cast<int>(clip));
-                if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == pose.clip)) {
-                    pose.clip = clip;
-                    pose.ms = 0;
-                }
-                ImGui::PopID();
-            };
-            for (const u32 clip : clips.animations)
-                row(clip);
-            for (const u32 clip : clips.globalLoops)
-                row(clip);
-            ImGui::EndCombo();
-        }
+        if (ui::AnimationCombo("##skin.pose.clip", preview, document, clips, pose.clip))
+            pose.ms = 0;
 
         // The scrub, in seconds, as the Animations timeline reads them. It takes
         // what the fixed tail leaves, measured first, so no control can be

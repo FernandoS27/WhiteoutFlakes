@@ -35,10 +35,10 @@ There are three ways to set weights, and they are best used in this order. Gener
 | *Pose* | Go into Test Pose and move bones by hand to see how the skin follows. Pressed again, it goes back to rest. | <kbd>T</kbd> |
 | *Auto* | Generate weights for the selection, or for the whole model. Its arrow chooses how. *Heat*: Weights that spread over the surface from the bone each point can see. Runs as a task you can cancel. *Geodesic*: Weights by distance through the model's volume, which reaches armour, straps and overlapping parts. Runs as a task you can cancel. The other two are *Envelopes* and *Rigid per Island*. |  |
 | *Rigid* | Send every selected point wholly to the primary bone | <kbd>R</kbd> |
-| *Smooth weights* | Smooth: blend each selected point toward its neighbours, one pass per click | <kbd>S</kbd> |
+| *Smooth weights* | Smooth: blend each selected point toward its neighbours, by the strength and passes set in the panel | <kbd>S</kbd> |
 | *Mirror weights* | Mirror: the selection onto its mirror image; with nothing selected, the whole model (the arrow sets the axis) | <kbd>M</kbd> |
 | *Normalize* | Normalize: make each selected point's weights sum to 1 | <kbd>N</kbd> |
-| *Prune* | Prune: drop weights under 0.01, then normalize | <kbd>P</kbd> |
+| *Prune* | Prune: drop weights under the amount set in the panel, then normalize | <kbd>P</kbd> |
 | *Copy weights* *Paste weights* | Copy the selected points' weights. Paste the copied weights onto the selection. | <kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>Ctrl</kbd>+<kbd>V</kbd> |
 | The brush's size | Smaller and larger. With <kbd>Shift</kbd> the same two keys set its strength. | <kbd>[</kbd> <kbd>]</kbd> |
 
@@ -62,6 +62,6 @@ There are three ways to set weights, and they are best used in this order. Gener
 5. Mirror one side onto the other (<kbd>M</kbd>). The arrow on the button sets the axis.
 6. Clear the *Problems* section: each kind of problem it counts has a *Fix*.
 
-> **A point follows four bones at most.** More than that is listed under *Problems*, and the *Weights* group has a command for it. Limit: keep each point's four heaviest bones.
+> **A point follows four bones at most.** More than that is listed under *Problems*, and the *Weights* group has a command for it. Limit: keep each point's heaviest bones, as many as the panel says.
 
 [Next: Physics](physics.md)

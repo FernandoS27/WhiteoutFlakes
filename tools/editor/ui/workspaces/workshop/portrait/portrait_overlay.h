@@ -79,6 +79,8 @@ public:
     /// The tool's camera aimed again at the subject's head from where it looks
     /// now, the subject filling the frame; a new camera when there is none.
     static void FrameSubject(ViewerApp& app);
+    /// Whether the model has a camera for the tool to work on.
+    static bool HasCamera(ViewerApp& app);
 
 private:
     struct Frame {
@@ -96,7 +98,9 @@ private:
     /// portrait and menu rig (`LightingMode::Glue`).
     void HoldLighting(bool wanted, bool warcraft);
     void Navigate(edit::EditSession& session, WorkshopState& ws, u32 camera);
-    void Draw(const Frame& frame, const edit::PortraitFrame& game, bool hasCamera, const char* warning) const;
+    /// @p movable: the mouse moves this camera, and the view says how.
+    void Draw(const Frame& frame, const edit::PortraitFrame& game, bool hasCamera, bool movable,
+              const char* warning) const;
 
     UiContext& ctx_;
     bool wantsMouse_ = false;

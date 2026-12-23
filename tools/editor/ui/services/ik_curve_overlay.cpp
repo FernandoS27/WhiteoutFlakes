@@ -16,7 +16,7 @@ namespace wem = ::whiteout::models::wem;
 void NodeOverlay::DrawIkCurves(ImDrawList* dl, const wem::NodeTree& tree, const edit::EditSession& session) {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    if (skinning_ || model >= document.models.size())
+    if (bonesOnly_ || model >= document.models.size())
         return;
     const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
     // Whether each is on at the playhead, read once a pose: a weight costs an

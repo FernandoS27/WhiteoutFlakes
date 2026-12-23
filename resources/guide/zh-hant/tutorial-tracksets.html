@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">軌道集</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>還沒有軌道集。軌道集把一些軌道歸為一組，動畫在單獨的圖層上播放它們，覆蓋在動畫的其餘部分之上：即 StarCraft II 的分身體動畫。StarCraft II (.m3) 匯出會寫入它們；其他格式會一起播放所有軌道。</td></tr>
+      <tr><td><span class="ui">軌道集</span></td><td><span class="ui">工坊</span>中，面板頂端的圖示</td><td>還沒有軌道集。</td></tr>
       <tr><td><span class="ui">新增</span></td><td><span class="ui">軌道集</span>面板</td><td>新增一個新的空軌道集。</td></tr>
       <tr><td><span class="ui">軌道</span></td><td><span class="ui">軌道集</span>面板</td><td>勾選此集包含的軌道。節點的勾選框會選取它的所有軌道；展開節點可逐一選擇。</td></tr>
       <tr><td><span class="ui">使用它的動畫</span></td><td><span class="ui">軌道集</span>面板</td><td>勾選的動畫會在單獨的圖層上以軌道集的優先級播放此集的軌道，並以其預設優先級播放其他所有軌道。兩個動畫同時播放時，每條軌道播放它優先級較高的那一個。</td></tr>
       <tr><td><span class="ui">名稱</span></td><td><span class="ui">軌道集</span>面板</td><td>軌道集的名稱。匯出時其圖層以動畫和軌道集命名，例如 Walk_LowerBody。</td></tr>
-      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td></tr>
+      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的圖示</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td></tr>
       <tr><td><span class="ui">軌道</span></td><td><span class="ui">動畫圖層</span>面板，圖層的那幾列當中</td><td>該圖層疊加動畫的哪些軌道：全部、某個軌道集的軌道（由軌道集工具建立），或動畫本身的某個子軌道。沒有關鍵影格的軌道交給下方的圖層</td></tr>
       <tr><td><span class="ui">烘焙為新動畫</span></td><td><span class="ui">動畫圖層</span>面板的底部</td><td>將檢視在整個長度內顯示的內容寫入新動畫，只佔一步復原。各圖層保留，可再次烘焙</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. 「軌道集」工具，以及一個軌道集</h2>
 <ol>
-  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是<span class="ui">工具</span>選擇框裡的第一個工具，<span class="ui">動畫移轉</span>。</li>
-  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">軌道集</span>。面板顯示三顆按鈕和一段灰色的字：「還沒有軌道集。軌道集把一些軌道歸為一組，動畫在單獨的圖層上播放它們，覆蓋在動畫的其餘部分之上：即 StarCraft II 的分身體動畫。StarCraft II (.m3) 匯出會寫入它們；其他格式會一起播放所有軌道。」</li>
+  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是第一個工具，<span class="ui">動畫移轉</span>。</li>
+  <li>點一下面板頂端的<span class="ui">軌道集</span>圖示。面板顯示三顆按鈕和一段灰色的字：「還沒有軌道集。」</li>
   <li>按<span class="ui">新增</span>：「新增一個新的空軌道集。」清單裡列出了一個名為 <code>TrackSet</code> 的軌道集，旁邊寫著「0 條軌道，0 個動畫」，面板的其餘部分也填上了內容。分頁名稱上多了一個圓點：軌道集是模型的一部分，而模型已經改變了。</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. 「動畫圖層」，以及一個主動畫</h2>
 <p>軌道集做好了。要用到它的工具是<span class="ui">動畫圖層</span>：「將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。」</p>
 <ol>
-  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">動畫圖層</span>。面板提供一個選擇框，<span class="ui">主動畫</span>，檢視下方也開啟了一道帶時間尺規的橫條。</li>
+  <li>點一下面板頂端的<span class="ui">動畫圖層</span>圖示。面板提供一個選擇框，<span class="ui">主動畫</span>，檢視下方也開啟了一道帶時間尺規的橫條。</li>
   <li>開啟這個寫著<span class="ui">選擇動畫</span>的選擇框，選擇 <code>Attack</code>。這個選擇框的工具提示是：「各圖層疊加所依據的動畫：長條內每條軌道為滿權重，長條外為靜止姿勢」。</li>
   <li>面板填上了內容：<span class="ui">長度</span>為 867 ms，一份空的圖層清單，底部的<span class="ui">烘焙</span>底下則是結果將得到的名稱，<code>Attack 分層</code>。橫條上有兩道長條，紅色的新動畫在上，紫色的主動畫在下。陸戰隊員站在原地開火，一遍又一遍。</li>
 </ol>

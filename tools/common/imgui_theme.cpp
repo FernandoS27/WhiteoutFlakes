@@ -65,7 +65,7 @@ InterfaceTheme s_interface = InterfaceTheme::Dark;
 
 void DarkColors(ImVec4* c) {
     c[ImGuiCol_Text] = ImVec4(0.9490196f, 0.95686275f, 0.9764706f, 1.0f);
-    c[ImGuiCol_TextDisabled] = ImVec4(0.35686275f, 0.41960785f, 0.46666667f, 1.0f);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.58f, 0.65f, 0.70f, 1.0f);
     c[ImGuiCol_WindowBg] = ImVec4(0.10980392f, 0.14901961f, 0.16862746f, 1.0f);
     c[ImGuiCol_ChildBg] = ImVec4(0.14901961f, 0.1764706f, 0.21960784f, 1.0f);
     c[ImGuiCol_PopupBg] = ImVec4(0.078431375f, 0.078431375f, 0.078431375f, 0.94f);
@@ -110,7 +110,9 @@ void DarkColors(ImVec4* c) {
     c[ImGuiCol_TableBorderStrong] = ImVec4(0.30980393f, 0.30980393f, 0.34901962f, 1.0f);
     c[ImGuiCol_TableBorderLight] = ImVec4(0.22745098f, 0.22745098f, 0.24705882f, 1.0f);
     c[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.06f);
+    // The hosts blend in linear light, where white is several times as strong
+    // over a dark ground: this is the 6% a stripe is meant to look like.
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.016f);
     c[ImGuiCol_TextSelectedBg] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 0.35f);
     c[ImGuiCol_DragDropTarget] = ImVec4(1.0f, 1.0f, 0.0f, 0.9f);
     c[ImGuiCol_NavHighlight] = ImVec4(0.25882354f, 0.5882353f, 0.9764706f, 1.0f);
@@ -124,7 +126,7 @@ void DarkColors(ImVec4* c) {
 // not the saturated blue the dark interface puts white text on.
 void LightColors(ImVec4* c) {
     c[ImGuiCol_Text] = ImVec4(0.102f, 0.125f, 0.157f, 1.0f);
-    c[ImGuiCol_TextDisabled] = ImVec4(0.45f, 0.49f, 0.54f, 1.0f);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.35f, 0.39f, 0.44f, 1.0f);
     c[ImGuiCol_WindowBg] = ImVec4(0.925f, 0.933f, 0.945f, 1.0f);
     c[ImGuiCol_ChildBg] = ImVec4(0.957f, 0.961f, 0.969f, 1.0f);
     c[ImGuiCol_PopupBg] = ImVec4(0.98f, 0.98f, 0.985f, 0.98f);

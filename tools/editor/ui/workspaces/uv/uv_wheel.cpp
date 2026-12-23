@@ -146,8 +146,7 @@ void UvWheel::Build() {
     // The click that closed the ring picks nothing.
     overlay_.BlockForFrame();
     if (outcome.fired == tools::kCentre) {
-        const UvOverlay::Repeat again = repeat;
-        overlay_.Run(again.command, again.label, again.needsSelection);
+        overlay_.RunLast();
     } else if (outcome.fired != tools::kNoSector) {
         const std::vector<WheelEntry>& from = outcome.ring == 0 ? firstEntries : childEntries;
         const WheelEntry& entry = from[static_cast<usize>(outcome.fired)];

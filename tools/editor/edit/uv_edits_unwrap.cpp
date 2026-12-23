@@ -582,32 +582,59 @@ uv::ProjectFrame ProjectFrameOfFaces(const ElementScope& scope, std::span<const 
     return uv::PoleFrame(centre, n, up, front);
 }
 
+namespace {
+
+/// The edges of @p mesh whose faces meet at more than @p degrees; with
+/// @p selected, those of a selected face alone.
+std::vector<u32> EdgesByAngle(const ElementScope& scope, u32 m, const wem::Mesh& mesh, f32 degrees, bool selected) {
+    const geom::ElementSet sharp = geom::SharpEdges(mesh, degrees * 0.01745329252f);
+    if (!selected)
+        return Sorted(sharp.edges);
+    std::vector<u32> edges;
+    const std::vector<u32> faces = SelectedFaces(scope, m, mesh);
+    const geom::Topology& topology = mesh.topology();
+    for (const u32 e : sharp.edges)
+        for (u32 side = 0; side < 2; ++side) {
+            const geom::FaceId f = topology.face(geom::Topology::halfedge(geom::EdgeId(e), side));
+            if (f.valid() && std::binary_search(faces.begin(), faces.end(), f.value())) {
+                edges.push_back(e);
+                break;
+            }
+        }
+    return Sorted(std::move(edges));
+}
+
+/// As many faces as the angle's preview looks through while it is dragged.
+constexpr u64 kMostPreviewFaces = 150000;
+
+} // namespace
+
+bool PreviewSeamsByAngle(const ElementScope& scope, f32 degrees, std::vector<std::vector<u32>>& edges) {
+    edges.assign(scope.offered.size(), {});
+    const bool selected = !ActiveUvPicks(scope.session).EmptyAt(LevelOf(scope));
+    const std::vector<u32> meshes = selected ? uv_detail::SelectedMeshes(scope) : UvMeshes(scope);
+    u64 faces = 0;
+    for (const u32 m : meshes)
+        if (const wem::Mesh* view = ViewMesh(scope, m); view && view->hasConnectivity())
+            faces += view->topology().faceCount();
+    if (faces > kMostPreviewFaces)
+        return false;
+    for (const u32 m : meshes)
+        if (const wem::Mesh* view = ViewMesh(scope, m); view && view->hasConnectivity() && m < edges.size())
+            edges[m] = uv_detail::MarkedWith(scope, *view, EdgesByAngle(scope, m, *view, degrees, selected));
+    return true;
+}
+
 UvRefusal SeamsByAngleCmd(const ElementScope& scope, f32 degrees) {
     const bool selected = !ActiveUvPicks(scope.session).EmptyAt(LevelOf(scope));
     UvRefusal said;
     const UvRefusal refused = OverSelection(
         scope,
         [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
-            const geom::ElementSet sharp = geom::SharpEdges(mesh, degrees * 0.01745329252f);
-            std::vector<u32> edges;
-            if (selected) {
-                // Only among the selected faces: an edge with a selected face.
-                const std::vector<u32> faces = SelectedFaces(scope, m, mesh);
-                const geom::Topology& topology = mesh.topology();
-                for (const u32 e : sharp.edges)
-                    for (u32 side = 0; side < 2; ++side) {
-                        const geom::FaceId f = topology.face(geom::Topology::halfedge(geom::EdgeId(e), side));
-                        if (f.valid() && std::binary_search(faces.begin(), faces.end(), f.value())) {
-                            edges.push_back(e);
-                            break;
-                        }
-                    }
-            } else {
-                edges = sharp.edges;
-            }
+            const std::vector<u32> edges = EdgesByAngle(scope, m, mesh, degrees, selected);
             if (edges.empty())
                 return {};
-            UvRefusal one = ApplySeams(scope, m, mesh, Sorted(std::move(edges)), true);
+            UvRefusal one = ApplySeams(scope, m, mesh, edges, true);
             if (!said.Refused())
                 said = std::move(one);
             return {};

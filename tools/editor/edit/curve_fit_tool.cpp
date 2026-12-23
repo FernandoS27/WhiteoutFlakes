@@ -26,6 +26,10 @@ std::vector<u32> CurveFitClips(const CurveFitState& state, const wem::Document& 
     return out;
 }
 
+bool ShownRun(const CurveFitRun& run, u64 session, u32 revision) {
+    return run.fitted != nullptr && run.session == session && run.revision == revision;
+}
+
 bool LiftsEveryClip(const wem::Document& document, u32 model) {
     return std::any_of(document.clips.begin(), document.clips.end(), [model](const wem::Clip& clip) {
         return clip.model == model && clip.readRule == wem::ReadRule::Wc3;

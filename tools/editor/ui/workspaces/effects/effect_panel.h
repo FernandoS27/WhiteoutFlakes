@@ -7,6 +7,8 @@
 // the same code (NodeInspector::BuildEmbeddedForm), not a copy.
 // ============================================================================
 
+#include "ui/node_rows.h"
+#include "ui/row_names.h"
 #include "ui/workspaces/effects/effect_aids.h"
 #include "whiteout/flakes/types.h"
 
@@ -39,6 +41,12 @@ public:
     void BeginRename();
     /// Page Up / Page Down: the previous or next effect in the list.
     void SelectAdjacent(i32 step);
+    /// The effects picked, the one on the stage always among them, in the
+    /// list's order: what Duplicate, Delete and *Show Selected* are over.
+    std::vector<u32> Picked() const;
+    void Duplicate();
+    /// False with no effect to delete.
+    bool Delete();
 
     /// After the frame: the images the aids asked for decode.
     bool RenderOffscreen(f32 dt) {
@@ -68,9 +76,8 @@ private:
     const edit::TrailReport& report_;
     EffectAids aids_;
     std::string filter_;
-    u32 renaming_ = ~0u;
-    std::string renameBuffer_;
-    bool focusRename_ = false;
+    ui::NodeRows rows_;
+    ui::RowNames names_;
     // Which effects emit in the stage's animation, by the session's generation.
     u64 emitsSession_ = 0;
     u32 emitsGeneration_ = ~0u;

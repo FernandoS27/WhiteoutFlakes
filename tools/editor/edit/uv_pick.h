@@ -174,6 +174,9 @@ f32 UvAutoEdgeReach(std::span<const UvPickTarget* const> targets, const Vector2f
 UvPickResult PickUvInView(std::span<const PickTarget> targets, const PickView& view,
                           std::span<const UvViewMesh> meshes, UvLevel level, bool doubleClick);
 
+/// The same in a 3D view, over @p face of @p view as @p target's cast stands:
+/// Normals' Auto takes its edges by it too.
+f32 FaceEdgeReach(const PickTarget& target, const wem::Mesh& view, u32 face, const PickView& at, f32 maxPx);
 /// ...and in the 3D view, over the face the pointer's ray hits.
 f32 ViewAutoEdgeReach(std::span<const PickTarget> targets, const PickView& view, std::span<const UvViewMesh> meshes,
                       f32 maxPx);

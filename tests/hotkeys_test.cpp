@@ -223,6 +223,10 @@ constexpr const char* kShippedDefaults =
     "effects_next=PageDown\n"
     "effects_slower='['\n"
     "effects_faster=']'\n"
+    "workshop_previous=PageUp\n"
+    "workshop_next=PageDown\n"
+    "skin_select_loop=\n"
+    "skin_select_ring=\n"
     "fracture_static=S\n"
     "fracture_dynamic=D\n"
     "fracture_pick_meshes=1\n"
@@ -288,7 +292,18 @@ constexpr const char* kShippedDefaults =
     "mesh_pivot_next=Period\n"
     "mesh_pivot_place=Shift+Period\n"
     "mesh_snap=Comma\n"
-    "mesh_snap_next=Shift+Comma\n";
+    "mesh_snap_next=Shift+Comma\n"
+    "soft_radius_down=LeftBracket\n"
+    "soft_radius_up=RightBracket\n"
+    "soft_strength_down=Shift+LeftBracket\n"
+    "soft_strength_up=Shift+RightBracket\n"
+    "normals_copy=Ctrl+C\n"
+    "normals_paste=Ctrl+V\n"
+    "repeat_command=Shift+R\n"
+    "keys_copy=Ctrl+C\n"
+    "keys_paste=Ctrl+V\n"
+    "layer_copy=Ctrl+C\n"
+    "layer_paste=Ctrl+V\n";
 
 // The keys every platform but the Mac ships, as the ini spells them: a default
 // that moves is seen here, whichever table it was meant for.

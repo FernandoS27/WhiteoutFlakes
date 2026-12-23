@@ -1,22 +1,37 @@
 #include "ui/hotkeys.h"
+#include "ui/node_glyphs.h"
 #include "ui/text_layout.h"
 #include "ui/widgets.h"
 
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "imgui_saved_sizes.h"
 #include "localization.h"
 #include "ui/ui_metrics.h"
 
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 #include <nfd.hpp>
+#include <whiteout/models/wem/document.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
 namespace whiteout::flakes::ui {
+
+std::string MeshLabel(const ::whiteout::models::wem::Model& model, u32 mesh) {
+    if (mesh >= model.meshes.size())
+        return "?";
+    if (!model.meshes[mesh].name.empty())
+        return model.meshes[mesh].name;
+    char line[64];
+    std::snprintf(line, sizeof(line), i18n::tr("uv.window.mesh.unnamed"), mesh);
+    return line;
+}
 
 bool KeyCombo(const char* label, i32& index, std::span<const char* const> keys) {
     std::vector<const char*> items;
@@ -102,6 +117,80 @@ bool IconButton(const char* id, Icon icon, const char* label, f32 width, bool ac
     return pressed;
 }
 
+void SameLineIfRoom(f32 width) {
+    const f32 right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right)
+        ImGui::SameLine();
+}
+
+void SameLineForCheckbox(const char* label) {
+    SameLineIfRoom(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x);
+}
+
+bool PickInViewButton(const char* id, bool waiting) {
+    const f32 side = ImGui::GetFrameHeight();
+    ImGui::PushID(id);
+    const bool pressed = SoftButton("##pick", ImVec2(side, side), waiting);
+    ImGui::PopID();
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    DrawIcon(ImGui::GetWindowDrawList(), Icon::Pointer, ImVec2(lo.x + side * 0.5f, lo.y + side * 0.5f), IconSmall(),
+             SoftButtonPaint(waiting));
+    if (ImGui::IsItemHovered())
+        Tooltip(hotkeys::Expand(i18n::tr("edit.pick.view.tip")).c_str());
+    return pressed;
+}
+
+namespace {
+
+/// A section's header, @p draw painting its icon at a centre, a side and the
+/// ground it stands on; none where @p iconed is off.
+template <class Draw>
+bool SectionHeader(const char* key, bool iconed, bool openByDefault, const char* label, Draw&& draw) {
+    const bool steered =
+        (ImGui::GetCurrentContext()->NextItemData.HasFlags & ImGuiNextItemDataFlags_HasOpen) != 0;
+    if (!steered)
+        ImGui::SetNextItemOpen(SavedOpen(key, openByDefault),
+                               LayoutJustCleared() ? ImGuiCond_Always : ImGuiCond_Once);
+    // Its own words start where ImGui puts them: the icon stands on spaces.
+    const f32 glyph = IconSmall();
+    std::string text;
+    if (iconed)
+        text.append(static_cast<usize>(std::ceil((glyph + ImGui::GetStyle().ItemInnerSpacing.x * 2.0f) /
+                                                 std::max(ImGui::CalcTextSize(" ").x, 1.0f))),
+                    ' ');
+    text += label != nullptr ? label : i18n::tr(key);
+    text += "###";
+    text += key;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool open = ImGui::CollapsingHeader(text.c_str());
+    if (!steered && ImGui::IsItemToggledOpen())
+        SetSavedOpen(key, open, openByDefault);
+    if (iconed && ImGui::IsItemVisible()) {
+        const f32 x = at.x + ImGui::GetFontSize() + ImGui::GetStyle().FramePadding.x * 3.0f;
+        const f32 y = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+        const ImU32 ground = ImGui::GetColorU32(ImGui::IsItemActive()    ? ImGuiCol_HeaderActive
+                                                : ImGui::IsItemHovered() ? ImGuiCol_HeaderHovered
+                                                                         : ImGuiCol_Header);
+        draw(ImVec2(x + glyph * 0.5f, y), glyph, ground);
+    }
+    return open;
+}
+
+} // namespace
+
+bool Section(const char* key, Icon icon, bool openByDefault, const char* label) {
+    return SectionHeader(key, icon != Icon::None, openByDefault, label, [icon](ImVec2 centre, f32 side, ImU32 ground) {
+        DrawIcon(ImGui::GetWindowDrawList(), icon, centre, side,
+                 IconPaint::InkOn(ground, ImGui::GetColorU32(ImGuiCol_Text)));
+    });
+}
+
+bool KindSection(const char* key, ::whiteout::models::wem::NodeKind kind, bool openByDefault, const char* label) {
+    return SectionHeader(key, true, openByDefault, label, [kind](ImVec2 centre, f32 side, ImU32) {
+        DrawNodeIcon(ImGui::GetWindowDrawList(), kind, centre, side, ImGui::GetColorU32(ImGuiCol_Text));
+    });
+}
+
 void HelpMarker(const char* text) {
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
@@ -116,6 +205,23 @@ void Warn(ImU32 colour, const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(colour));
     ui::WrappedText(text);
     ImGui::PopStyleColor();
+}
+
+void InkDash(ImU32 ink) {
+    const f32 size = ImGui::GetFontSize();
+    // Level with the words of what follows: a framed control's, or a line's.
+    const f32 line = std::max(ImGui::GetCurrentWindow()->DC.CurrLineSize.y, size);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const f32 middle = at.y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset + size * 0.5f;
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, middle - size * 0.1f),
+                                              ImVec2(at.x + size * 0.8f, middle + size * 0.1f), ink);
+    ImGui::Dummy(ImVec2(size * 0.8f, line));
+    ImGui::SameLine();
+}
+
+void RefusedUnder(const char* key) {
+    if (key != nullptr)
+        Warn(kWarnAmber, i18n::tr(key));
 }
 
 void ErrorText(const char* caption, const char* detail) {
@@ -169,6 +275,77 @@ LastHint& Hint() {
 const char* PointerHintThisFrame() {
     const LastHint& hint = Hint();
     return hint.frame == ImGui::GetFrameCount() ? hint.text.c_str() : nullptr;
+}
+
+void PushPickedRows() {
+    ImGui::PushStyleColor(ImGuiCol_Header, PickedRowColor());
+}
+
+std::string FitName(std::string_view name, f32 room) {
+    static constexpr const char* kEllipsis = "\xE2\x80\xA6";
+    const auto wide = [](std::string_view text) {
+        return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x;
+    };
+    if (wide(name) <= room)
+        return std::string(name);
+    // Where each character starts: never half a UTF-8 sequence.
+    std::vector<usize> starts;
+    for (usize i = 0; i < name.size(); ++i)
+        if ((static_cast<u8>(name[i]) & 0xC0) != 0x80)
+            starts.push_back(i);
+    const auto cut = [&](usize kept) {
+        const usize tail = kept / 2;
+        std::string text(name.substr(0, starts[kept - tail]));
+        text += kEllipsis;
+        if (tail > 0)
+            text += name.substr(starts[starts.size() - tail]);
+        return text;
+    };
+    // The most characters that fit, never fewer than tell something.
+    usize least = std::min<usize>(4, starts.size() - 1);
+    usize most = starts.size() - 1;
+    if (most == 0)
+        return std::string(name);
+    while (least < most) {
+        const usize half = (least + most + 1) / 2;
+        if (wide(cut(half)) <= room)
+            least = half;
+        else
+            most = half - 1;
+    }
+    return cut(least);
+}
+
+void NameText(std::string_view name) {
+    const std::string fitted = FitName(name, ImGui::GetContentRegionAvail().x);
+    ImGui::TextUnformatted(fitted.c_str(), fitted.c_str() + fitted.size());
+    if (fitted.size() != name.size() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%.*s", static_cast<int>(name.size()), name.data());
+}
+
+bool PickRow(const char* label, bool picked, ImGuiSelectableFlags flags, const ImVec2& size) {
+    const std::string_view whole(label);
+    const std::string_view name = whole.substr(0, whole.find("##"));
+    const f32 room = size.x > 0.0f ? size.x : ImGui::GetContentRegionAvail().x + std::min(size.x, 0.0f);
+    std::string fitted = name.empty() ? std::string() : FitName(name, room);
+    const bool cut = fitted.size() != name.size();
+    if (cut) {
+        fitted += "###";
+        fitted += whole;
+    }
+    PushPickedRows();
+    const bool pressed = ImGui::Selectable(cut ? fitted.c_str() : label, picked, flags, size);
+    ImGui::PopStyleColor();
+    // A tooltip of the row's own, said after this one, takes its place.
+    if (cut && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%.*s", static_cast<int>(name.size()), name.data());
+    return pressed;
+}
+
+void RowQuiet(bool picked, const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, RowQuietInk(picked));
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
 }
 
 void DrawPointerHint(ImDrawList* dl, const char* rawText, ImU32 colour, const char* rawSecond) {

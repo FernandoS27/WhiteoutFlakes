@@ -11,6 +11,7 @@
 // -- a selection, a clip, a UV set, hidden nodes -- stays with that document.
 // ============================================================================
 
+#include "edit/bone_reduce_tool.h"
 #include "edit/curve_fit_tool.h"
 #include "edit/edit_session.h"
 #include "edit/effect_view.h"
@@ -37,10 +38,12 @@ struct EditDefaults {
     TimelineState timeline;
     SkinViewOptions skinView;
     BrushState brush;
+    SkinAmounts skinAmounts;
     UvViewOptions uv;
     NormalsViewOptions normals;
     KeyReduceSettings keyReduce;
     CurveFitSettings curveFit;
+    BoneReduceSettings boneReduce;
     PhysicsViewOptions physics;
     EffectViewOptions effects;
     /// How it falls off and what it reaches; whether it is on, and how far, is
@@ -48,6 +51,9 @@ struct EditDefaults {
     SoftSelection soft;
     /// What a move snaps to and whether it welds, the same way.
     ElementSnap snap;
+    /// The Workshop's tool, by its number (`WorkshopState::Tool`): the host's to
+    /// give and take, the tool being the tab's and not its session's.
+    u32 workshopTool = 0;
 };
 
 /// The ini's, over the built-in ones where a key is missing or unreadable.

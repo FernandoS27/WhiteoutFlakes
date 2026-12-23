@@ -244,7 +244,8 @@ void HandleTable::Remap(HandleKind which, const std::vector<u32>& remap, std::st
     std::vector<std::string> names(size);
     for (usize from = 0; from < list.size(); ++from) {
         if (remap[from] == wem::kInvalidIndex) {
-            kind.removed.push_back({list[from], kind.names[from], std::string(by)});
+            if (!list[from].empty())
+                kind.removed.push_back({list[from], kind.names[from], std::string(by)});
             continue;
         }
         handles[remap[from]] = std::move(list[from]);
@@ -252,6 +253,49 @@ void HandleTable::Remap(HandleKind which, const std::vector<u32>& remap, std::st
     }
     list = std::move(handles);
     kind.names = std::move(names);
+}
+
+void HandleTable::FollowMoved(HandleKind which, const std::vector<std::string>& names, std::string_view by) {
+    const std::vector<std::string>& old = kinds_[static_cast<usize>(which)].names;
+    const auto stands = [&](usize i) { return i < names.size() && names[i] == old[i]; };
+    usize first = 0;
+    while (first < old.size() && stands(first))
+        ++first;
+    if (first == old.size())
+        return;
+    // Name -> its one index, or `kInvalidIndex` where several have it.
+    const auto places = [](const std::vector<std::string>& list) {
+        std::unordered_map<std::string_view, u32> out;
+        for (u32 i = 0; i < list.size(); ++i)
+            if (!list[i].empty())
+                if (const auto [at, fresh] = out.emplace(list[i], i); !fresh)
+                    at->second = wem::kInvalidIndex;
+        return out;
+    };
+    const std::unordered_map<std::string_view, u32> was = places(old);
+    const std::unordered_map<std::string_view, u32> now = places(names);
+    std::vector<u32> remap(old.size(), wem::kInvalidIndex);
+    std::vector<u8> taken(names.size(), 0);
+    bool moved = false;
+    for (u32 i = 0; i < old.size(); ++i) {
+        if (stands(i)) {
+            remap[i] = i;
+        } else if (const auto at = now.find(old[i]); at != now.end() && at->second != wem::kInvalidIndex &&
+                                                     was.at(old[i]) == i) {
+            remap[i] = at->second;
+            moved = true;
+        } else {
+            continue;
+        }
+        taken[remap[i]] = 1;
+    }
+    if (!moved)
+        return;
+    // One whose place nothing took was renamed there; the rest are gone.
+    for (u32 i = 0; i < old.size(); ++i)
+        if (remap[i] == wem::kInvalidIndex && i < names.size() && !taken[i])
+            remap[i] = i;
+    Remap(which, remap, by);
 }
 
 void HandleTable::Sync(const wem::Document& document, u32 model, std::string_view by) {
@@ -265,6 +309,7 @@ void HandleTable::Sync(const wem::Document& document, u32 model, std::string_vie
             kind.names = names;
             continue;
         }
+        FollowMoved(which, names, by);
         // A shorter list: the tail went (an undone add, a merge's undo).
         while (list.size() > names.size()) {
             kind.removed.push_back({list.back(), kind.names.back(), std::string(by)});

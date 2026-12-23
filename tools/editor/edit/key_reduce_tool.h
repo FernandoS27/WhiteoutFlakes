@@ -8,6 +8,8 @@
 // the buffer changes only on Apply, as one undo step.
 // ============================================================================
 
+#include "edit/tool_message.h"
+#include "edit/tool_scope.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/key_reduce.h>
@@ -36,23 +38,18 @@ struct KeyReduceRun {
 
 /// The tool's per-document state: its scope, whether the viewport shows the
 /// reduction, and the last run.
-struct KeyReduceState {
-    bool allClips = true;
-    std::vector<u32> picked; ///< Document clip indices, when not all.
-    /// Only the selected nodes' channels; the rest keep every key.
-    bool selectedNodes = false;
+struct KeyReduceState : ToolScope {
     bool showReduced = true;
-    /// Moves with every option and scope change; a run is for one.
-    u32 serial = 1;
-    /// The selection the scope was last read from, when it follows it.
-    u32 selectionSerial = ~0u;
-    bool running = false;
     KeyReduceRun result;
-    std::string status;
+    ToolMessage status;
 };
 
 /// Whether @p run is for @p session at @p revision with options @p serial.
 bool CurrentRun(const KeyReduceRun& run, u64 session, u32 revision, u32 serial);
+
+/// Whether @p run can still be shown: its clips are @p session's as they stand
+/// at @p revision, whatever the options are now.
+bool ShownRun(const KeyReduceRun& run, u64 session, u32 revision);
 
 /// The library's options for @p settings over @p state's scope: @p clips of
 /// @p model, and @p nodes' channels when the scope is the selection.

@@ -351,17 +351,17 @@
 <p class="standfirst">工坊里放着作用于整个模型的工具，或从另一个模型引入内容的工具。每个工具都是一个自成一体的小工作区：选中一个，功能区的<span class="ui">工坊</span>组、面板以及视图显示的内容都会随之改变。</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：它的工具菜单在功能区下方打开，动画下列出六个工具，场景下五个，摄像机下一个，其中场景缩放被勾选，右侧面板里是这个工具的表单。两个带编号的标记。">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="工坊：功能区下方打开了工具菜单，“动画”下有七个工具，“场景”下有五个，“摄像机”下有一个，缩放场景的那个打着勾。右侧面板里，同样的工具以图标排在所选工具的表单上方。两个编号标记。">
   <figcaption><span class="ui">工坊</span>，它的工具菜单已打开，选中的是<span class="ui">场景缩放</span>。</figcaption>
 </figure>
 <ol class="legend">
   <li><strong>工具按钮</strong>，<span class="ui">工坊</span>组里的第一个，它的菜单已打开。它的工具提示是：按类别选择工坊工具。组里的其余东西都属于当前选中的工具。</li>
-  <li><strong><span class="ui">工坊</span>面板。</strong><span class="ui">工具</span>下面的下拉框里是同样的选择，然后是工具的表单。</li>
+  <li><strong><span class="ui">工坊</span>面板。</strong>同样的工具，按组排成图标，然后是所选工具的表单。</li>
 </ol>
 
 <h2 id="for">它的用途</h2>
 <p>其他工作区各自编辑模型的一个部分，一次改一样东西。工坊的工具则是一整件活：改变模型的大小，把另一个模型的动画搬过来，把一堵墙打成碎石。它要你做几个选择，显示将会发生什么，然后按一下就全部做完。</p>
-<p>共有十二个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
+<p>共有十三个，分为三组：<span class="ui">动画</span>、<span class="ui">场景</span>和<span class="ui">摄像机</span>。</p>
 
 <h2 id="tools">工具</h2>
 <div class="tw">
@@ -385,13 +385,14 @@
 </div>
 <p>它们大多有一个共同的习惯，各自的说明里也一再提到：填写表单时视图预览结果，只有按下工具的主按钮，模型才会改变。这一按对<span class="ui">撤销</span>来说算一步。</p>
 <p>下面每个工具各有一节，按菜单里的顺序排列：它的用途、一张它工作时的图片、最重要的控件，以及工作流程。表里的名称通向各节。</p>
-<div class="note"><p><strong>选中的节点。</strong><span class="ui">轨道集</span>、<span class="ui">姿势阶段</span>、<span class="ui">精简关键帧</span>和<span class="ui">软体</span>可以作用于选中的节点，而工坊的视图里不绘制可供单击的节点。先在<a href="nodes.html">节点</a>里选好：等你回来时，选择还在。</p></div>
+<p>在播放模型自身动画的工具里，播放哪一个在功能区里选，<kbd>PgUp</kbd> 和 <kbd>PgDn</kbd> 逐个切换。打开<span class="ui">动画迁移</span>、<span class="ui">动画层</span>或<span class="ui">破碎</span>时，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 先一步一步撤销在工具里做的设置，然后才轮到对模型的编辑。</p>
+<div class="note"><p><strong>选中的节点。</strong><span class="ui">轨道集</span>、<span class="ui">姿势阶段</span>、<span class="ui">精简关键帧</span>、<span class="ui">拟合曲线</span>和<span class="ui">精简骨骼</span>会在模型上画出骨架，在视图中点击就能选中一根骨骼。<span class="ui">软体</span>也能作用于选中的节点，但不会画出可供点击的节点：先在<a href="nodes.html">节点</a>里选中它们，回来时选择仍然在。</p></div>
 
 <h2 id="anim-transfer">动画迁移</h2>
 <p><span class="ui">动画迁移</span>从另一个模型，也就是<strong>源模型</strong>那里取来动画，在本模型的骨架上播放。没有哪个关键帧是原样照搬的。每个动画都先在源模型上播放，它的骨骼所做的动作，再重新写成本模型中与之配对的骨骼的关键帧。所以，大小不同、骨骼名称不同，或者建模时用了另一种静止姿势的源模型，照样可以用。</p>
 <figure class="shot">
-  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="已选好源模型的动画迁移。视图里的英雄摆着取自源模型的行走姿势。面板写出源模型的名称，列出它的动画，每个都已勾选，然后是各个选项和“迁移”按钮，它们下面是“对应关系”表：左边是本模型的骨骼，右边是源模型的骨骼。">
-  <figcaption>已选好源模型。视图在本模型上播放源模型的 <code>Walk</code>。在<span class="ui">对应关系</span>表里，本模型的每根骨骼旁边都是驱动它的那根源模型骨骼；表上方的一行写着“已匹配 93 / 163”。</figcaption>
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="已选好源模型的动画迁移。视图里的英雄摆着取自源模型的骑乘姿势。面板写出源模型的名称，列出它的动画，每个都已勾选，然后是各个选项和“迁移”按钮，它们下面是“对应关系”表：左边是本模型的骨骼，右边是源模型的骨骼。">
+  <figcaption>已选好源模型。视图在本模型上播放源模型的 <code>Stand Ride</code>。在<span class="ui">对应关系</span>表里，本模型的每根骨骼旁边都是驱动它的那根源模型骨骼；表上方的一行写着“已匹配 93 / 163”。</figcaption>
 </figure>
 <p>源模型可以是磁盘上的一个文件、游戏归档文件里的一个模型，或者在另一个选项卡中打开的模型。功能区的<span class="ui">工坊</span>组里重复了前两种和<span class="ui">迁移</span>。</p>
 <h3>最重要的控件</h3>
@@ -412,6 +413,7 @@
       <tr><td><span class="ui">以 Stand 为准</span></td><td>当两个 Stand 比两个绑定姿势更相似时，以两个模型 Stand 动画的第一帧而非绑定姿势为基准测量动作。绑定姿势取决于骨架建模时的姿态，而 Stand 总是站立的。</td></tr>
       <tr><td><span class="ui">对应关系</span></td><td>源模型的哪个节点驱动本模型的每个节点。点击源节点可更改；右键可清除。</td></tr>
       <tr><td><span class="ui">自动匹配</span></td><td>按名称以及骨架对每根骨骼的识别重新匹配所有节点，丢弃手动所做的更改。</td></tr>
+      <tr><td><span class="ui">未匹配</span></td><td>只列出还没有供体节点驱动的骨骼和辅助节点。</td></tr>
       <tr><td><span class="ui">所有节点</span></td><td>同时列出挂点、发射器以及迁移从不驱动的其他节点。</td></tr>
       <tr><td><span class="ui">预览</span></td><td>在本模型上播放高亮的动画，按这些设置迁移，不修改模型。</td></tr>
       <tr><td><span class="ui">迁移</span></td><td>迁移动画，作为一步撤销。</td></tr>
@@ -423,7 +425,7 @@
   <li>选择源模型：文件用<span class="ui">选择模型</span>，游戏归档文件里的模型用<span class="ui">从存储中选择</span>，在另一个选项卡中打开的模型用<span class="ui">从已打开的选项卡</span>。面板写出它的名称，并数出它的节点和动画。</li>
   <li>在列表里单击一个动画。视图按当前的设置迁移它，并在本模型上播放。模型里还什么都没有改变。</li>
   <li>选择迁移哪些：<span class="ui">全部动画</span>，或者<span class="ui">选中的动画</span>，并勾选想要的每一个。然后选择它们怎样落到本模型自己的动画当中：<span class="ui">添加</span>、<span class="ui">合并</span>或<span class="ui">替换</span>。</li>
-  <li>把<span class="ui">对应关系</span>表从上到下看一遍。它上方的一行数出配上对的骨骼。写着<span class="ui">（无）</span>的行得不到动作：单击它的源模型单元格给它配一根源模型骨骼，右键单击一个单元格则清除配错的一对。<span class="ui">自动匹配</span>让配对从头再来。</li>
+  <li>把<span class="ui">对应关系</span>表从上到下看一遍。它上方的一行数出配上对的骨骼。写着<span class="ui">（无）</span>的行得不到动作：单击它的源模型单元格给它配一根源模型骨骼，右键单击一个单元格则清除配错的一对。<span class="ui">自动匹配</span>让配对从头再来。勾选<span class="ui">未匹配</span>，就只显示没有源骨骼的那些。</li>
   <li>勾选<span class="ui">预览</span>，播放一个动画（<kbd>/</kbd>），看起来没问题了就按<span class="ui">迁移</span>。</li>
 </ol>
 <div class="note"><p><strong>迁移留在原处的东西。</strong>它只带动骨骼和辅助体，别的一概不动。源模型的网格、材质、特效和全局序列都留在原处：要把它们带过来，得用<a href="#scene-merge">场景合并</a>这个工具。工具打开时，<span class="ui">以 Stand 为准</span>是未勾选的。如果结果歪斜或扭曲，而两个模型建模时用的静止姿势又不一样，就勾选它，并在预览里判断效果。</p></div>
@@ -464,7 +466,7 @@
 <h2 id="pose-stages">姿势阶段</h2>
 <p><strong>姿势阶段</strong>在动画生成姿势之后再改动它：把一个节点固定到另一个节点上的约束，把肢体弯到末端够着目标为止的反向运动学，让节点滞后的弹簧，布娃娃，布料。这个工具按运行顺序列出模型的各个阶段，添加其中不是约束的那些，并对它们进行设置。</p>
 <figure class="shot">
-  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="按过“从骨架添加 IK”之后的姿势阶段：列表里有四个阶段，每条腿和每条手臂各一个，都标着“肢体 IK”。列表下面是第一个阶段的表单：它的名称、一个“启用”勾选项、它驱动的三根骨骼、它读取的目标辅助体，以及“驱动所选”“读取所选”和“移除阶段”三个按钮。">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="从骨架添加 IK 之后的姿势阶段：列表里有四个阶段，每条腿和每只手臂各一个，都是肢体 IK，每个都有一个勾选项来开关它。列表下面，选中的阶段说明 IK 在节点工作区里设置，并有一个通向那里的按钮。">
   <figcaption><span class="ui">从骨架添加 IK</span> 找到了两条腿和两条手臂。第一个阶段驱动大腿、小腿和脚，并读取这个按钮在脚上生成的目标辅助体。</figcaption>
 </figure>
 <p>这些阶段在程序内部运行，程序每绘制一帧就运行一次。给游戏用的文件里只有关键帧，别的什么都没有，所以导出时会把各阶段所做的事烘焙成关键帧。一个阶段起多大作用，可以随时间变化。其权重在曲线编辑器中、它驱动的第一个节点下设置关键帧。</p>
@@ -523,6 +525,7 @@
       <tr><td><span class="ui">关键帧</span></td><td>在播放头处以当前值为所选层的权重设置关键帧</td></tr>
       <tr><td><span class="ui">添加</span></td><td>单击所选层的权重线以在该处设置关键帧，拖动以放置它</td></tr>
       <tr><td><span class="ui">烘焙为新动画</span></td><td>将视图在整个长度内显示的内容写入新动画，只占一步撤销。各层保留，可再次烘焙</td></tr>
+      <tr><td><span class="ui">替换上次烘焙</span></td><td>写到上次烘焙生成的动画上，作为一个撤销步骤。</td></tr>
     </tbody>
   </table>
 </div>
@@ -554,7 +557,8 @@
       <tr><td><span class="ui">让关键帧对齐到共同姿势</span></td><td>先在同一时刻从所有骨骼一起删除关键帧，使保留的关键帧排成姿势。更易编辑，占用更大。</td></tr>
       <tr><td><span class="ui">重新拟合曲线切线</span></td><td>在 Hermite 或 Bezier 轨道上，重新拟合被删关键帧两侧的切线，使曲线保持形状。</td></tr>
       <tr><td><span class="ui">全部动画</span><br><span class="ui">选定的动画</span></td><td>精简哪些动画：全部，或者在随之打开的列表里勾选的那些。</td></tr>
-      <tr><td><span class="ui">仅选中的节点</span></td><td>只有选中节点的轨道会删减关键帧；其余轨道保留全部关键帧。</td></tr>
+      <tr><td><span class="ui">仅这些节点</span></td><td>只有勾选此项时选中的节点会减少关键帧；其他轨道保留全部关键帧。之后选择其他节点不会改变它。</td></tr>
+      <tr><td><span class="ui">使用当前选择</span></td><td>用现在选中的节点替换上面的节点。</td></tr>
       <tr><td><span class="ui">精简后</span><br><span class="ui">原始</span></td><td>视图播放什么：精简后的副本，或者原样的模型，用来比较两者。</td></tr>
       <tr><td><span class="ui">应用</span></td><td>将精简结果作为一步写入模型，可用撤销恢复。</td></tr>
     </tbody>
@@ -587,7 +591,8 @@
       <tr><td><span class="ui">比例</span></td><td>转换后的轨道最多可存储的数字，以其作为线段时关键帧数的比例表示。曲线关键帧存储两到三个数字，线段关键帧只存储一个。</td></tr>
       <tr><td><span class="ui">精修</span></td><td>在曲线略微超出容差的地方，再做三轮计算以压低其最大误差。关键帧会再少一些，但运行更慢。</td></tr>
       <tr><td><span class="ui">全部动画</span><br><span class="ui">选定的动画</span></td><td>拟合哪些动画：全部，或者在随之打开的列表里勾选的那些。</td></tr>
-      <tr><td><span class="ui">仅选中的节点</span></td><td>只拟合选中节点的轨道；其余轨道保持不变。</td></tr>
+      <tr><td><span class="ui">仅这些节点</span></td><td>只拟合勾选此项时选中的节点；其他轨道保持不变。之后选择其他节点不会改变它。</td></tr>
+      <tr><td><span class="ui">使用当前选择</span></td><td>用现在选中的节点替换上面的节点。</td></tr>
       <tr><td><span class="ui">拟合后</span><br><span class="ui">原始</span></td><td>视图播放什么：拟合后的副本，或者原样的模型，用来比较两者。</td></tr>
       <tr><td><span class="ui">应用</span></td><td>将曲线作为一步写入模型，可用撤销恢复。</td></tr>
       <tr><td><span class="ui">烘焙为线性关键帧</span></td><td>反向操作：范围内的每条曲线按帧网格切成线段并精简，作为一步完成。</td></tr>
@@ -606,7 +611,7 @@
 <h2 id="soft-body">软体</h2>
 <p><span class="ui">软体</span>让模型的一部分变软：晃动的肚子，泛起波纹的水，融化成一片水滩的身体。游戏里的模型只有骨骼，所以这个工具用骨骼来做出柔软。你选中的部分得到一组<strong>团块</strong>，让表皮依附；你添加<strong>效果</strong>，把它们放置到动画里；<strong>烘焙</strong>则把每个团块所做的事写成关键帧。</p>
 <figure class="shot">
-  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="用在水元素上的软体工具：身体绘制成蓝色，每个团块处有一个标记。视图下方是时间条，选的动画是 Stand 1，放置在其中的每个效果各有一个条。面板显示“抖动”效果的设置、“片段”一节和其中的“烘焙”按钮、“显示”的各个勾选项，以及一份问题列表。">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="用在水元素上的软体工具：身体绘制成蓝色，每个团块处有一个标记。视图下方是时间条，选的动画是 Stand 1，放置在其中的每个效果各有一个条。面板显示“抖动”效果的设置、“片段”一节和其中的“烘焙”按钮，以及一份问题列表。">
   <figcaption>一个有五个效果的软体，显示的是 <code>Stand 1</code>。时间条上的每个条，就是一个效果在动画里起作用的那一段。面板停在<span class="ui">抖动</span>上；它下面的<span class="ui">片段</span>一节说明这个动画还没有烘焙。</figcaption>
 </figure>
 <p>模型是 <code>samples</code> 文件夹里的 <code>WaterElementalDE.wem</code>，按了一下<span class="ui">水元素</span>这个快速开始之后的样子。教程<a href="tutorial-soft.html">水元素的软体</a>手动搭出同样的东西，一次一个效果。这一节是简短的版本。</p>
@@ -642,7 +647,7 @@
       <tr><td><span class="ui">快速开始</span></td><td>一次点击即可设置软体的效果及其作用位置。每一项都只是起点。</td><td></td></tr>
       <tr><td><span class="ui">放置</span></td><td>把效果放置在整个动画上。</td><td></td></tr>
       <tr><td><span class="ui">用于所有动画</span></td><td>在没有放置其区段的每个动画中都生效。在某个动画中放置的区段在该动画中优先。</td><td></td></tr>
-      <tr><td><span class="ui">播放</span></td><td>在视图中播放软体的效果。</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">播放效果</span></td><td>在视图中播放软体的效果。</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">烘焙</span></td><td>把软体的运动以关键帧写入动画。</td><td></td></tr>
       <tr><td><span class="ui">取消烘焙</span></td><td>将动画的关键帧恢复到烘焙之前的状态。</td><td></td></tr>
       <tr><td><span class="ui">将团块转为真实骨骼</span></td><td>把副本和表面团块作为骨骼加入模型：通道变为蒙皮权重，烘焙轨道变为关键帧。这是在蒙皮或动画中手动编辑它们的途径。之后软体不复存在。</td><td></td></tr>
@@ -656,7 +661,7 @@
   <li>按<span class="ui">创建软体</span>。模型的动作这时还没有任何不同。</li>
   <li>用<span class="ui">添加效果</span>加上效果，或者按<span class="ui">快速开始</span>，得到一整套已经放置好的效果。</li>
   <li>在时间条左端的下拉框里选一个动画。拖动效果的条可以移动它，拖动一端可以改变它的长度，拖动上角可以让它缓入或缓出。效果那一行上的<span class="ui">放置</span>把它铺满整个动画。</li>
-  <li>按<span class="ui">播放</span>，调整设置，直到软体动得合乎要求。视图里显示的是预览：还没有写入任何东西。</li>
+  <li>按<span class="ui">播放效果</span>，调整设置，直到软体动得合乎要求。视图里显示的是预览：还没有写入任何东西。</li>
   <li>要烘焙时间条上的那个动画，就按<span class="ui">烘焙</span>；要把需要烘焙的动画全部烘焙，就按它下面的那个按钮。动画在烘焙之前，文件播放它时不带软体。</li>
 </ol>
 <div class="note"><p><strong>读一读面板底部的问题列表。</strong>它说明的事情当中，就有哪些动画有效果却还没有烘焙。另外，按<span class="ui">将团块转为真实骨骼</span>之前要三思。这是手动编辑团块的途径，而只有<span class="ui">撤销</span>能把它收回：在这之后，软体、它的效果和效果的条都不复存在。</p></div>
@@ -683,7 +688,7 @@
 <h3>工作流程</h3>
 <ol>
   <li>输入一个<span class="ui">系数</span>，或者模型应有的<span class="ui">高度</span>。设定其中一个，另一个随之确定。</li>
-  <li>勾选<span class="ui">预览</span>，在视图里看到新尺寸下的模型。</li>
+  <li>视图显示新尺寸下的模型。取消勾选<span class="ui">预览</span>，就能看到它原来的样子。</li>
   <li>按<span class="ui">缩放</span>。系数为 1 时，这个按钮变灰。</li>
 </ol>
 <div class="note"><p><strong>StarCraft II 或 Heroes of the Storm 模型</strong>会连同游戏在网格旁读取的记录一起变化：灯光的范围、摄像机的裁剪面、点击检测和阴影盒。视野、角度和颜色不是长度，保持不变。</p></div>
@@ -715,6 +720,7 @@
       <tr><td><span class="ui">摘要</span></td><td>以计数列出合并将要做的事，以及它的警告。按<span class="ui">合并</span>之前先读一读。</td></tr>
       <tr><td><span class="ui">源模型</span><br><span class="ui">结果</span></td><td>源模型原样，并标出所选行。 合并后的模型，播放该行的动画</td></tr>
       <tr><td><span class="ui">默认</span></td><td>将每项选择恢复为合并自行会做的设置</td></tr>
+      <tr><td><span class="ui">取消</span></td><td>关闭而不合并。“重新打开选项”可恢复每项选择。</td></tr>
       <tr><td><span class="ui">合并</span></td><td>按各选项卡的设置合并，作为可撤销的一步</td></tr>
     </tbody>
   </table>
@@ -733,8 +739,8 @@
       <tr><td><span class="ui">移出列表</span></td><td>将该组从此列表中移除；模型仍保留它</td></tr>
       <tr><td><span class="ui">移动</span><br><span class="ui">旋转</span><br><span class="ui">缩放</span></td><td>选中的组在视图里带着的操控器，用来移动、旋转或缩放它（<kbd>W</kbd>、<kbd>E</kbd>、<kbd>R</kbd>）。组在每根轴上的缩放都相同。</td></tr>
       <tr><td><span class="ui">位置</span></td><td>该组辅助体所在的位置；输入一个位置即可将该组移到那里</td></tr>
-      <tr><td><span class="ui">旋转</span></td><td>将该组绕辅助体旋转这些角度，单位为度，分别绕 X、Y、Z 轴</td></tr>
-      <tr><td><span class="ui">缩放</span></td><td>将该组绕辅助体按此系数缩放，包括其发射器</td></tr>
+      <tr><td><span class="ui">旋转</span></td><td>输入绕 X、Y 或 Z 轴的角度（度），该组便绕辅助体旋转这一角度</td></tr>
+      <tr><td><span class="ui">缩放</span></td><td>输入一个系数，该组便绕辅助体按此缩放，包括其发射器</td></tr>
       <tr><td><span class="ui">框显</span></td><td>将摄像机移到该组</td></tr>
       <tr><td><span class="ui">落到地面</span></td><td>移动该组，使其最低点落在地面上</td></tr>
     </tbody>
@@ -744,7 +750,7 @@
 <ol>
   <li>按<span class="ui">合并模型</span>、<span class="ui">从存储中选择</span>或<span class="ui">从已打开的选项卡</span>，选择模型。合并选项随之打开。</li>
   <li>在最上面一行，把<span class="ui">并入内容</span>设为要带过来的东西，把<span class="ui">附加到</span>设为这个组所挂的本模型节点：武器就选一只手。</li>
-  <li>把各个选项卡过一遍。选中一行，就能在预览里看到它，并可以让预览在<span class="ui">源模型</span>和<span class="ui">结果</span>之间切换。</li>
+  <li>把各个选项卡过一遍。选中一行，就能在预览里看到它，并可以让预览在<span class="ui">源模型</span>和<span class="ui">结果</span>之间切换。在<span class="ui">对象</span>里，<kbd>Shift</kbd> 和 <kbd>Ctrl</kbd> 可以选中多行，在其中一行做的选择对它们全部生效。</li>
   <li>读一读<span class="ui">摘要</span>里的警告，然后按<span class="ui">合并</span>。</li>
   <li>回到面板，这个组已经列出并处于选中状态。用操控器或<span class="ui">放置</span>下面的数值摆放它；<span class="ui">落到地面</span>让它站到地面上。<span class="ui">重新打开选项</span>撤回这次合并，并重新打开窗口，每项选择都保持原样。</li>
 </ol>
@@ -765,9 +771,11 @@
     <tbody>
       <tr><td><span class="ui">网格</span></td><td>哪些网格破碎，各碎成多少块。一个网格可以保持<span class="ui">完整</span>，也可以单独给它一个数目。</td></tr>
       <tr><td><span class="ui">时机</span></td><td>破碎在哪个动画里、哪个时刻发生，碎块释放后飞得多快，以及在那之前画的是什么。</td></tr>
-      <tr><td><span class="ui">破碎</span></td><td>它们怎样破碎。<span class="ui">破碎</span>随机散布单元，得到碎片。<span class="ui">切片</span>沿你在视图里放置的平面切开。它们下面是：断面用什么材质，以及带孔的网格怎样处理。</td></tr>
+      <tr><td><span class="ui">破碎</span></td><td>它们怎样破碎。<span class="ui">破碎</span>随机散布单元，得到碎片。<span class="ui">切片</span>沿你在视图里放置的平面切开。它们下面是：带孔的网格怎样处理。</td></tr>
       <tr><td><span class="ui">固定</span></td><td>哪些碎块飞出去，哪些留在原地不动，可以在视图里选取，也可以按规则决定。</td></tr>
-      <tr><td><span class="ui">起始</span></td><td>冲击怎样发生：推力及其强度，碎块释放的顺序，以及碎块是什么做的。</td></tr>
+      <tr><td><span class="ui">起始</span></td><td>冲击怎样发生：推力及其强度，以及碎块释放的顺序。</td></tr>
+      <tr><td><span class="ui">填充</span></td><td>断面用什么材质：外侧的材质，或它们自己的材质。</td></tr>
+      <tr><td><span class="ui">物理</span></td><td>碎块是什么做的，这决定它们有多重、怎样滑动、怎样弹起。</td></tr>
       <tr><td><span class="ui">模拟</span></td><td>在草稿上播放冲击，并说明到动画结束时碎块是否已经静止下来。</td></tr>
     </tbody>
   </table>
@@ -777,7 +785,7 @@
   <table>
     <thead><tr><th>控件</th><th>作用</th><th>按键</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">点击选取</span><br><span class="ui">网格</span></td><td>在视图中点击选取要破碎的网格。Shift 添加，Ctrl 移除，拖动可框选多个。碎块代表它所属的网格。</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">点击选取</span><br><span class="ui">网格</span></td><td>在视图中点击选取要破碎的网格。Shift 添加，Ctrl 添加或移除，Ctrl+Shift 移除，拖动可框选多个。点击空白处不会改变任何内容。碎块代表它所属的网格。</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">点击选取</span><br><span class="ui">碎块</span></td><td>在视图中点击选取草稿的碎块，以设为静态或动态。</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">来自网格</span></td><td>破碎在网格工作区中选取的网格</td><td></td></tr>
       <tr><td><span class="ui">片段</span></td><td>冲击发生所在的片段</td><td></td></tr>
@@ -826,8 +834,8 @@
 </div>
 <h3>工作流程</h3>
 <ol>
-  <li>打开<span class="ui">网格</span>（<kbd>1</kbd>），在视图里单击要破碎的网格。按住 <kbd>Shift</kbd> 再添加一个，拖动则一次框住好几个。<span class="ui">来自网格</span>则改为采用在网格工作区里选取的那些。</li>
-  <li>设置它们怎样破碎：<span class="ui">碎块数</span>决定碎成多少块，<span class="ui">中心附近更小</span>决定它们在哪里更小，或者用<span class="ui">切片</span>及其平面。每次改动之后，视图都会重新绘制草稿。<span class="ui">爆炸视图</span>把它拉开，好看到里面。</li>
+  <li>打开<span class="ui">网格</span>（<kbd>1</kbd>），在视图里单击要破碎的网格。按住 <kbd>Shift</kbd> 再添加一个，拖动则一次框住好几个。<span class="ui">来自网格</span>则改为采用在网格工作区里选取的那些。点击空白处，列表保持不变；<span class="ui">清空</span>或 <kbd>Esc</kbd> 才会清空它。</li>
+  <li>设置它们怎样破碎：<span class="ui">碎块数</span>决定碎成多少块，<span class="ui">中心附近更小</span>决定它们在哪里更小，或者用<span class="ui">切片</span>及其平面。每次改动之后，视图都会重新绘制草稿。<span class="ui">爆炸视图</span>把它拉开，好看到里面。它在<a href="navigation.html#menu-modes">视图栏</a>的第三块标牌上开关。</li>
   <li>决定哪些留下。切换到<span class="ui">碎块</span>（<kbd>2</kbd>），选取碎块并按<span class="ui">静态</span>（<kbd>S</kbd>），或者使用<span class="ui">低于某高度</span>这样的规则。</li>
   <li>在<span class="ui">时机</span>下面选择它在哪个动画里、哪个时刻发生；要慢动作，就把<span class="ui">速度</span>设到 1 以下。如果模型没有 Death 动画，工具会添加一个三秒长的。然后在<span class="ui">起始</span>下面按一个快速开始。</li>
   <li>按<span class="ui">模拟</span>并观察。在视图里移动中心（<kbd>W</kbd>），拖动它边缘上的手柄设置它的范围，改变强度，然后再模拟一次。如果结束时还有碎块在动，面板会提出延长动画。</li>
@@ -838,7 +846,7 @@
 <h2 id="extents">范围</h2>
 <p>每个模型都声明了围绕自身的包围盒：模型一个，每个动画一个，每个几何体一个。游戏读取它们，来判断模型是否在屏幕上，以及一次单击是否点中了它。包围盒太小，模型就会在屏幕边缘消失，或者很难选中；而编辑之前留下来的包围盒已经不再合身。<span class="ui">范围</span>在模型播放时把声明的包围盒绘制在它周围，旁边是重新测量得出的包围盒。</p>
 <figure class="shot">
-  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="范围工具，用在一个正在播放第二个动画的英雄身上：人形周围是彩色的包围盒和球，蓝色是模型的，绿色是动画的，灰色是几何体的，橙色是测量得出的。面板里有“显示”的各个勾选项、“测量方式”的各个选项、模型的“声明值”和“测量值”尺寸、一张动画表（每个动画有一个尺寸、一个“偏差”数值和一个“计入模型”勾选项），以及“重新计算范围”按钮。">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="范围工具，用在一个正在播放第二个动画的英雄身上：人形周围是彩色的包围盒和球，蓝色是模型的，绿色是动画的，灰色是几何体的，橙色是测量得出的。面板里有模型的“声明值”和“测量值”尺寸、一张动画表（每个动画有一个尺寸、一个“偏差”数值和一个“计入模型”勾选项），以及“重新计算范围”按钮。">
   <figcaption>声明值与测量值的对照。模型声明的包围盒是蓝色的，为 162 × 237 × 323 个单位。在所有动画上测量得出的是橙色的，为 534 × 513 × 528。<span class="ui">偏差</span>一列说明每个动画声明的包围盒与测量的包围盒相差多远。</figcaption>
 </figure>
 <p>保存和导出时会自动重新测量包围盒，所以从这里保存出去的模型不会带着过时的包围盒。这个工具多给你的，是让你看见它们，并在怎样测量上有发言权：发射器抛出的东西算不算，留多少余量，哪些几何体和哪些动画不计入。此选项卡打开期间，保存和导出也会按此方式测量。</p>
@@ -865,7 +873,7 @@
 </div>
 <h3>工作流程</h3>
 <ol>
-  <li>打开工具。它立刻进行测量，凡是声明的包围盒与测量的不一致的地方，测量的包围盒就绘制在它旁边。</li>
+  <li>打开工具。它立刻进行测量，凡是声明的包围盒与测量的不一致的地方，测量的包围盒就绘制在它旁边。画出哪些包围盒，在<a href="navigation.html#menu-modes">视图栏</a>的第三块标牌上选择。</li>
   <li>单击一个动画的行来播放它，看模型处在这个动画的包围盒里的样子。<span class="ui">偏差</span>一列显示出哪些声明的包围盒与测量结果相差最远。</li>
   <li>在<span class="ui">测量方式</span>下面设置怎样测量：模型的特效伸到网格之外时，勾选<span class="ui">粒子</span>和<span class="ui">条带</span>；加一点<span class="ui">边距</span>；在忽略的几何体列表里勾选地面或光晕，把它排除在外。</li>
   <li>按<span class="ui">重新计算范围</span>。声明的包围盒已经准确无误时，这个按钮变灰。</li>
@@ -875,10 +883,10 @@
 <h2 id="reduce-bones">精简骨骼</h2>
 <p><span class="ui">精简骨骼</span>会移除模型可以不要的骨骼。它只看没有子级的骨骼。当剩下的骨骼能足够贴近地带动这样一根骨骼的顶点时（在所有动画中测量），这根骨骼就会被移除，它的顶点随之改由那些骨骼加权。保留的骨骼保留各自的关键帧；一根父骨骼在它的子级都被移除之后，也可以被移除。骨骼少了，文件更小，轨道也更少。</p>
 <figure class="shot">
-  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="在一个英雄身上使用精简骨骼：面板中质量为中，停止于未勾选、旁边是 32 根骨骼，一行写着“可以移除 27 根骨骼（共 159 根）：顶点平均移动 0.007，最多 1.302。”，以及应用按钮。">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="在一个英雄身上使用精简骨骼：面板中质量为中，停止于未勾选、旁边是 32 根骨骼，一行写着“可以移除 27 根骨骼（共 159 根）：顶点平均移动 0.007，最多 1.302。”，一份列出这些骨骼名称的列表，以及应用按钮。">
   <figcaption>默认质量下的一个英雄：他的 159 根骨骼中有 27 根可以移除，没有哪个顶点移动超过 1.3 个单位，不到他身高的百分之零点五。</figcaption>
 </figure>
-<p>工具一打开就开始查找，每当某项设置或模型改变，又会重新查找。在此期间，程序的其他部分照常可用。查找完后，它的那一行会说明有多少根骨骼可以移除，以及顶点平均和最多移动多远，以模型的单位计。视图显示的是模型现在的样子：在按<span class="ui">应用</span>之前，什么都不会改变。</p>
+<p>工具一打开就开始查找，每当某项设置或模型改变，又会重新查找。在此期间，程序的其他部分照常可用。查找完后，它的那一行会说明有多少根骨骼可以移除，以及顶点平均和最多移动多远，以模型的单位计。它们按名称列在<span class="ui">将移除的骨骼</span>下面，视图里用红色标出。在按<span class="ui">应用</span>之前，什么都不会改变。</p>
 <p>有些骨骼总会保留：游戏按名称查找的骨骼、公告板骨骼、带有 StarCraft II 阴影盒的骨骼、除了自身的权重和关键帧之外还被别的东西使用的骨骼（刚性部件、姿势阶段、物理刚体、布料、事件），以及挂着一个会保留的节点（例如挂点）的骨骼。</p>
 <h3>最重要的控件</h3>
 <div class="tw">
@@ -903,10 +911,10 @@
 <h2 id="portrait">头像制作</h2>
 <p>Warcraft III 单位的头像，也就是屏幕底部控制台里的那张脸，是通过模型的第一台摄像机看到的模型。<span class="ui">头像制作</span>把视图变成这台摄像机的取景器。它按游戏自己的形状绘制头像的边框，把落在边框之外的部分压暗，并像游戏照亮头像那样照亮模型。移动视图就是移动摄像机。</p>
 <figure class="shot">
-  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="头像制作：英雄的头和肩在一个明亮的边框里，视图的其余部分被压暗，边框下面有一行“头像 0.08 × 0.0856，1080p 下 144 × 154 像素”。面板里有“摄像机”“镜头”“摆放”“姿势”和“影棚”几节。">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="头像制作：英雄的头和肩在一个明亮的边框里，视图的其余部分被压暗，边框下面有一行“头像 0.08 × 0.0856，1080p 下 144 × 154 像素”。面板里有“摄像机”“镜头”“摆放”和“姿势”几节。">
   <figcaption>对着英雄的一台新的头像摄像机。边框是头像在游戏里的形状，它下面的一行给出头像在 1080p 屏幕上的大小。功能区的组里有<span class="ui">新建摄像机</span>和<span class="ui">取景主体</span>。</figcaption>
 </figure>
-<p>鼠标直接操纵摄像机。在视图中：右键拖动绕目标旋转摄像机，左键或中键拖动平移摄像机，滚轮让它靠近或远离，按住 Shift 滚动滚轮可缩放镜头。<span class="ui">撤销</span>可以撤回一次移动。</p>
+<p>鼠标直接操纵摄像机。右键拖动绕目标旋转摄像机，左键或中键拖动平移摄像机，滚轮让它靠近或远离，按住 Shift 滚动滚轮可缩放镜头。<span class="ui">撤销</span>可以撤回一次移动。周围的压暗、三分线和游戏的光照，都在<a href="navigation.html#menu-modes">视图栏</a>的第三块标牌上开关。</p>
 <h3>最重要的控件</h3>
 <div class="tw">
   <table>

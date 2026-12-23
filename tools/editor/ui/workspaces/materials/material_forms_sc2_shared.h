@@ -4,6 +4,7 @@
 // material_forms_sc2.cpp and material_forms_sc2_layer.cpp (material_panel.h).
 
 #include "localization.h"
+#include "ui/mixed_fields.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/native/m3_native.h>
@@ -23,19 +24,24 @@ inline constexpr f32 kRadians = 3.14159265358979f / 180.0f;
 /// A combo over an enum's values, named by @p keys in value order and each
 /// explained by @p tips where given; the combo itself by @p tip. A value past
 /// them, which a newer file may hold, shows as its number. True on a pick.
+/// @p mixed: the picked materials do not share it, and any is a pick.
 template <class E>
 bool EnumCombo(const char* label, E& value, std::span<const char* const> keys, std::span<const char* const> tips = {},
-               const char* tip = nullptr) {
+               const char* tip = nullptr, bool mixed = false) {
     const u32 current = static_cast<u32>(value);
     char raw[16];
     std::snprintf(raw, sizeof(raw), "%u", current);
     bool picked = false;
-    const bool open = ImGui::BeginCombo(label, current < keys.size() ? i18n::tr(keys[current]) : raw);
+    const char* const shown = mixed                   ? ui::kMixed
+                              : current < keys.size() ? i18n::tr(keys[current])
+                                                      : raw;
+    const bool open = ImGui::BeginCombo(label, shown);
     if (!open && tip)
         ImGui::SetItemTooltip("%s", i18n::tr(tip));
     if (open) {
         for (u32 i = 0; i < keys.size(); ++i) {
-            if (ImGui::Selectable(i18n::tr(keys[i]), i == current) && i != current) {
+            const bool held = i == current && !mixed;
+            if (ImGui::Selectable(i18n::tr(keys[i]), held) && !held) {
                 value = static_cast<E>(i);
                 picked = true;
             }

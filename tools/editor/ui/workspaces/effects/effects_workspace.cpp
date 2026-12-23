@@ -1,7 +1,5 @@
 #include "ui/workspaces/effects/effects_workspace.h"
 
-#include "edit/edit_session.h"
-
 namespace whiteout::flakes {
 
 EffectsWorkspace::EffectsWorkspace(UiContext& ctx, NodeInspector& inspector)
@@ -43,14 +41,9 @@ void EffectsWorkspace::Shutdown() {
     stage_.Shutdown();
 }
 
-bool EffectsWorkspace::Delete(edit::EditSession& session) {
-    // The effect on the stage, as Nodes deletes a node.
-    const u32 effect = stage_.Effect();
-    if (effect >= session.Nodes()->size())
-        return false;
-    session.Selection().Set(effect);
-    session.RemoveSelected();
-    return true;
+bool EffectsWorkspace::Delete(edit::EditSession&) {
+    // The effects picked, as Nodes deletes nodes.
+    return panel_.Delete();
 }
 
 } // namespace whiteout::flakes

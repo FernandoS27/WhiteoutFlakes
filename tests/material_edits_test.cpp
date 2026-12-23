@@ -485,6 +485,12 @@ TEST_CASE("Textures: New finds a duplicate, Copy adds one, Delete repoints and u
     CHECK(users.materialLayers >= 1u);
     CHECK(users.payloadLinks == 1u);
     CHECK(users.flipbookKeys >= 1u);
+    // The same, as what they are: each once.
+    const edit::TextureUsers named = edit::UsersOfTexture(f.Doc(), 0, 6);
+    CHECK(std::find(named.slots.begin(), named.slots.end(), 2u) != named.slots.end());
+    CHECK(named.nodes.size() == 1u);
+    CHECK(named.sets.size() == 1u);
+    CHECK(edit::UsersOfTexture(f.Doc(), 0, 7).empty());
     CHECK(edit::RemoveTextures(f.Doc(), {6}, wem::kInvalidIndex).empty());
     const mdx::Model before = f.Export(wem::ProfileId::Wc3Classic);
     REQUIRE(f.session.Commit(edit::RemoveTextures(f.Doc(), {6}, 5)));
@@ -692,6 +698,84 @@ TEST_CASE("The stack: a swap moves the alpha track, a removal invalidates it, th
     while (s.session.CanUndo())
         REQUIRE(s.session.Undo());
     CHECK(wem::SameReflected(s.Doc(), original));
+}
+
+TEST_CASE("The stack: several layers copied and taken out are one edit", "[material_edits][stack]") {
+    mdx::Material material;
+    material.layers.push_back(V800Layer(0));
+    material.layers.push_back(V800Layer(1, mdx::Layer::FilterMode::Additive));
+    material.layers.push_back(V800Layer(2, mdx::Layer::FilterMode::Blend));
+    material.layers[2].alphaTracks = MakeTrack<f32>({0, 1000}, {1.0f, 0.4f});
+    Small s(OneMaterial(800, material), wem::ProfileId::Wc3Classic);
+    const wem::Document original = s.Doc();
+    const auto textures = [&] {
+        const mdx::Model model = s.Export(800);
+        std::vector<u32> ids;
+        for (const mdx::Layer& layer : model.materials[0].layers)
+            ids.push_back(layer.textureId);
+        return ids;
+    };
+
+    const u32 outer[] = {0, 2};
+    const edit::LayerEdit copies = edit::DuplicateLayers(s.Block(), outer);
+    REQUIRE(copies.ok);
+    REQUIRE(s.Write(copies.block, copies.remap));
+    CHECK(textures() == std::vector<u32>{0, 0, 1, 2, 2});
+    // The keys stay with the layer that had them.
+    CHECK(s.Alpha()->target.sub == 3u);
+
+    const u32 most[] = {0, 1, 4};
+    const edit::LayerEdit remove = edit::RemoveLayers(s.Block(), most);
+    REQUIRE(remove.ok);
+    REQUIRE(s.Write(remove.block, remove.remap));
+    CHECK(textures() == std::vector<u32>{1, 2});
+    CHECK(s.Alpha()->target.sub == 1u);
+
+    // Refused when none would be left, as the last one is.
+    const u32 all[] = {0, 1};
+    CHECK_FALSE(edit::RemoveLayers(s.Block(), all).ok);
+
+    while (s.session.CanUndo())
+        REQUIRE(s.session.Undo());
+    CHECK(wem::SameReflected(s.Doc(), original));
+}
+
+TEST_CASE("The stack: layers dragged to another place keep their order and their keys", "[material_edits][stack]") {
+    mdx::Material material;
+    for (u32 i = 0; i < 4; ++i)
+        material.layers.push_back(V800Layer(i));
+    material.layers[2].alphaTracks = MakeTrack<f32>({0, 1000}, {1.0f, 0.4f});
+    Small s(OneMaterial(800, material), wem::ProfileId::Wc3Classic);
+    const auto textures = [&] {
+        const mdx::Model model = s.Export(800);
+        std::vector<u32> ids;
+        for (const mdx::Layer& layer : model.materials[0].layers)
+            ids.push_back(layer.textureId);
+        return ids;
+    };
+
+    const u32 pair[] = {0, 2};
+    const edit::LayerEdit last = edit::MoveLayers(s.Block(), pair, 4);
+    REQUIRE(last.ok);
+    CHECK(last.remap == std::vector<u32>{2, 0, 3, 1});
+    REQUIRE(s.Write(last.block, last.remap));
+    CHECK(textures() == std::vector<u32>{1, 3, 0, 2});
+    CHECK(s.Alpha()->target.sub == 3u);
+
+    // Between two others, and back before the first.
+    const u32 end[] = {3};
+    const edit::LayerEdit middle = edit::MoveLayers(s.Block(), end, 1);
+    REQUIRE(middle.ok);
+    REQUIRE(s.Write(middle.block, middle.remap));
+    CHECK(textures() == std::vector<u32>{1, 2, 3, 0});
+    CHECK(s.Alpha()->target.sub == 1u);
+
+    // Dropped where they are, past the end, or none at all: nothing to write.
+    const u32 one[] = {1};
+    CHECK_FALSE(edit::MoveLayers(s.Block(), one, 1).ok);
+    CHECK_FALSE(edit::MoveLayers(s.Block(), one, 2).ok);
+    CHECK_FALSE(edit::MoveLayers(s.Block(), one, 9).ok);
+    CHECK_FALSE(edit::MoveLayers(s.Block(), {}, 0).ok);
 }
 
 TEST_CASE("The stack: a keyed HD layer duplicated and moved second keeps its track",

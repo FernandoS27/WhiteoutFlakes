@@ -34,6 +34,7 @@ namespace whiteout::flakes {
 
 namespace edit {
 class EditSession;
+enum class SelectCombine : u8;
 }
 struct UiContext;
 enum class Workspace : u8;
@@ -88,6 +89,9 @@ public:
     // ---- The keys a focused window takes (§10) ----
     /// Del: the keys whose dots are selected, erased whole, as one entry (§5.6).
     void EraseSelected(edit::EditSession& session);
+    /// The selected dots' keys, whole, and events onto the program's clipboard
+    /// (edit/key_clipboard.h).
+    void CopySelected(const edit::EditSession& session);
     /// Ctrl+A: every dot of the shown curves.
     void SelectAll(edit::EditSession& session);
     /// F: fit the selected keys, or every shown curve when none is.
@@ -223,11 +227,11 @@ private:
 
     // ---- Gestures (§5) ----
     void HandleResult(edit::EditSession& session, const tools::CurveGraphResult& result);
-    void SelectDot(const DotRef& dot, bool ctrl, bool shift);
+    void SelectDot(const DotRef& dot, edit::SelectCombine combine);
     bool DotSelected(const DotRef& dot) const;
     /// The event mark @p mark stands for, and its selection as a dot's.
     edit::EventRef EventOf(u32 mark) const;
-    void SelectMark(u32 mark, bool ctrl, bool shift);
+    void SelectMark(u32 mark, edit::SelectCombine combine);
     bool MarkSelected(const edit::EventRef& event) const;
     /// An Add click on a lane: an event there, and a drag of it in time.
     void BeginAddEvent(edit::EditSession& session, const tools::CurveGraphResult& result);

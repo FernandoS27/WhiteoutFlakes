@@ -1,5 +1,9 @@
+#include "icon.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/fit_curves/curve_fit_editor.h"
+#include "ui/workspaces/workshop/playing_clip.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/workshop_state.h"
@@ -12,6 +16,7 @@
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/workshop/reduce_keys/key_reduce_editor.h"
+#include "ui/workspaces/workshop/tool_scope_form.h"
 
 #include <whiteout/models/wem/converters.h>
 
@@ -19,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,28 +52,26 @@ u64 Saved(const wem::CurveFitRow& row) {
 
 } // namespace
 
-CurveFitEditor::CurveFitEditor(UiContext& ctx) : ctx_(ctx) {}
+CurveFitEditor::CurveFitEditor(UiContext& ctx) : ctx_(ctx), run_(ctx) {}
 
-void CurveFitEditor::Build(edit::EditSession& session) {
+void CurveFitEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     edit::CurveFitState& state = ctx_.app.Edit().Workshop().fit;
-    Note("curvefit.intro");
+    foot.message = &state.status;
+    foot.main = {"keyreduce.apply", "curvefit.apply.tip", nullptr, false, [this] { ctx_.app.Edit().ApplyCurveFit(); }};
     if (state.allClips && edit::CurveFitClips(state, session.Document(), session.ModelIndex()).empty()) {
-        Note("curvefit.none");
+        foot.main.refusal = "curvefit.none";
         return;
     }
-    // The scope follows the selection while it is the selection's.
-    if (state.selectedNodes && state.selectionSerial != session.SelectionSerial()) {
-        state.selectionSerial = session.SelectionSerial();
-        ++state.serial;
-    }
+    ImGui::BeginGroup();
     BuildOptions(session);
-    BuildScope(session);
-    if (!running_ && !edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial))
-        StartRun(session);
-    BuildResult(session);
+    ImGui::EndGroup();
+    held_ = ImGui::IsItemActive();
+    BuildToolScope(ctx_, session, state, clipList_, edit::LiftsEveryClip(session.Document(), session.ModelIndex()),
+                   "curvefit.scope.every.tip", "curvefit.scope.nodes.tip");
+    BuildResult(session, foot);
     const WorkshopState& ws = ctx_.app.Edit().Workshop();
     if (state.showFitted && ws.builtPreview != 0 &&
-        edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial))
+        edit::ShownRun(state.result, session.Serial(), session.Revision()))
         MarkVertexErrors(ctx_, session, state.result.report.vertexError, 0.5f * state.result.report.tolerance,
                          (static_cast<u64>(state.result.revision) << 16) ^ state.result.serial, markedKey_);
 }
@@ -107,92 +111,52 @@ void CurveFitEditor::BuildOptions(edit::EditSession& session) {
         ImGui::EndDisabled();
         changed |= ImGui::Checkbox(T("curvefit.refine"), &settings.refine);
         Tip("curvefit.refine.tip");
+        if (ImGui::Button(T("curvefit.bake")))
+            ctx_.app.Edit().BakeCurvesToLinear();
+        Tip("curvefit.bake.tip");
         ImGui::TreePop();
     }
     if (changed)
         ++state.serial;
 }
 
-void CurveFitEditor::BuildScope(edit::EditSession& session) {
+void CurveFitEditor::BuildResult(edit::EditSession& session, ToolFoot& foot) {
     edit::CurveFitState& state = ctx_.app.Edit().Workshop().fit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    bool changed = false;
 
-    ImGui::SeparatorText(T("keyreduce.scope"));
-    const bool every = edit::LiftsEveryClip(document, model);
-    ImGui::BeginDisabled(every);
-    if (ImGui::RadioButton(T("keyreduce.scope.all"), state.allClips || every)) {
-        changed = !state.allClips;
-        state.allClips = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("keyreduce.scope.picked"), !state.allClips && !every)) {
-        changed = state.allClips;
-        state.allClips = false;
-    }
-    ImGui::EndDisabled();
-    if (every)
-        ImGui::SetItemTooltip("%s", T("curvefit.scope.every.tip"));
-    if (!state.allClips && !every) {
-        const f32 rows = std::min<f32>(8.0f, static_cast<f32>(document.clips.size()));
-        if (ImGui::BeginChild("##clips", ImVec2(0, ImGui::GetFrameHeightWithSpacing() * rows + 4.0f),
-                              ImGuiChildFlags_Borders)) {
-            for (u32 c = 0; c < document.clips.size(); ++c) {
-                if (document.clips[c].model != model)
-                    continue;
-                const auto at = std::find(state.picked.begin(), state.picked.end(), c);
-                bool on = at != state.picked.end();
-                ImGui::PushID(static_cast<int>(c));
-                if (ImGui::Checkbox(document.clips[c].name.c_str(), &on)) {
-                    if (on)
-                        state.picked.push_back(c);
-                    else
-                        state.picked.erase(at);
-                    changed = true;
-                }
-                ImGui::PopID();
-            }
+    if (const char* empty = EmptyScopeKey(state, edit::CurveFitClips(state, document, model).size())) {
+        // Nothing ticked is nothing to measure, not everything.
+        run_.Stop();
+        if (state.result.fitted) {
+            state.result = {};
+            ctx_.app.Edit().TouchWorkshop();
         }
-        ImGui::EndChild();
-    }
-    char label[128];
-    std::snprintf(label, sizeof(label), T("keyreduce.scope.nodes"),
-                  static_cast<unsigned>(session.Selection().Count()));
-    if (ImGui::Checkbox(label, &state.selectedNodes)) {
-        state.selectionSerial = session.SelectionSerial();
-        changed = true;
-    }
-    Tip("curvefit.scope.nodes.tip");
-    if (changed)
-        ++state.serial;
-}
-
-void CurveFitEditor::BuildResult(edit::EditSession& session) {
-    edit::CurveFitState& state = ctx_.app.Edit().Workshop().fit;
-    const wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    const bool current = edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial);
-
-    ImGui::SeparatorText(T("keyreduce.result"));
-    if (!current) {
-        Note(running_ ? "curvefit.running" : "curvefit.stale");
-        if (!state.status.empty())
-            ui::WrappedText(state.status.c_str());
+        foot.main.refusal = empty;
         return;
     }
+    const edit::RunKey now{session.Serial(), session.Revision(), state.serial};
+    const bool current = edit::CurrentRun(state.result, now.session, now.revision, now.serial);
+    if (run_.Wants(now, current, state.rest, held_))
+        StartRun(session);
+    const bool shown = edit::ShownRun(state.result, now.session, now.revision);
+    foot.main.refusal = run_.Refusal(now, current, state.rest);
+    foot.main.refusalSaid = foot.main.refusal != nullptr;
+    foot.rows = [this, &state, now, current, shown] {
+        if (run_.Row(now, current, state.rest))
+            state.status.Note(T("tool.run.stopped"));
+        if (shown)
+            BuildShown(current);
+    };
+    if (!shown)
+        return;
+    // The last result stays, dimmed, while the next is worked out.
+    ImGui::BeginDisabled(!current);
     const wem::CurveFitReport& report = state.result.report;
+    if (current && report.tracksLifted == 0)
+        foot.main.refusal = "curvefit.refused.nothing";
     const f32 height = std::max(state.result.height, 1e-6f);
     char line[256];
-    const f64 fewer =
-        report.keysBefore > 0
-            ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
-                  static_cast<f64>(report.keysBefore)
-            : 0.0;
-    i18n::Format(line, sizeof(line), "keyreduce.keys",
-                 static_cast<unsigned long long>(report.keysBefore),
-                 static_cast<unsigned long long>(report.keysAfter), fewer);
-    ImGui::TextUnformatted(line);
     i18n::Format(line, sizeof(line), "curvefit.tracks", static_cast<unsigned>(report.tracksLifted),
                  static_cast<unsigned>(report.tracksLeft),
                  static_cast<unsigned long long>(report.splitKeys));
@@ -215,30 +179,8 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
         ui::WrappedText(line);
     }
 
-    ImGui::TextUnformatted(T("keyreduce.show"));
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("curvefit.show.fitted"), state.showFitted) && !state.showFitted) {
-        state.showFitted = true;
-        ctx_.app.Edit().TouchWorkshop();
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("keyreduce.show.original"), !state.showFitted) && state.showFitted) {
-        state.showFitted = false;
-        ctx_.app.Edit().TouchWorkshop();
-    }
-    ImGui::BeginDisabled(report.tracksLifted == 0);
-    if (ImGui::Button(T("keyreduce.apply")))
-        ctx_.app.Edit().ApplyCurveFit();
-    ImGui::EndDisabled();
-    Tip("curvefit.apply.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("curvefit.bake")))
-        ctx_.app.Edit().BakeCurvesToLinear();
-    Tip("curvefit.bake.tip");
-    if (!state.status.empty())
-        ui::WrappedText(state.status.c_str());
-
     const auto table = [&](const char* id, const std::vector<wem::CurveFitRow>& rows, bool nodes) {
+        const u32 playing = PlayingClip(ctx_.app);
         std::vector<const wem::CurveFitRow*> sorted;
         for (const wem::CurveFitRow& row : rows)
             sorted.push_back(&row);
@@ -255,6 +197,8 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
         ImGui::TableSetupColumn(T("curvefit.col.lifted"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableSetupColumn(T("keyreduce.col.max"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableHeadersRow();
+        if (nodes)
+            nodeRows_.Begin(session);
         for (const wem::CurveFitRow* row : sorted) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -264,9 +208,11 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
             else if (!nodes && row->index < document.clips.size())
                 name = &document.clips[row->index].name;
             ImGui::PushID(static_cast<int>(row->index));
-            const bool picked = nodes && session.Selection().Contains(row->index);
-            if (ImGui::Selectable(name ? name->c_str() : "?", picked, ImGuiSelectableFlags_SpanAllColumns) && nodes)
-                session.Selection().Set(row->index);
+            const char* const shownName = name ? name->c_str() : "?";
+            if (nodes)
+                nodeRows_.Row(session, shownName, row->index, ImGuiSelectableFlags_SpanAllColumns);
+            else if (ui::PickRow(shownName, row->index == playing, ImGuiSelectableFlags_SpanAllColumns))
+                PlayClip(ctx_.app, row->index);
             ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::Text("%llu > %llu", static_cast<unsigned long long>(row->keysBefore),
@@ -274,14 +220,48 @@ void CurveFitEditor::BuildResult(edit::EditSession& session) {
             ImGui::TableNextColumn();
             ImGui::Text("%u / %u", row->tracksLifted, row->tracksLifted + row->tracksLeft);
             ImGui::TableNextColumn();
-            ImGui::Text("%.4f", row->maxError);
+            ImGui::Text("%.3f%%", 100.0f * row->maxError / height);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(T("keyreduce.units.exact"), row->maxError);
         }
+        if (nodes)
+            nodeRows_.End(session);
         ImGui::EndTable();
     };
-    if (ImGui::CollapsingHeader(T("keyreduce.clips")))
+    if (ui::Section("keyreduce.clips", ui::Icon::Sequences, false))
         table("##clipFits", report.clips, false);
-    if (ImGui::CollapsingHeader(T("curvefit.nodes"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ui::Section("curvefit.nodes", ui::Icon::Nodes))
         table("##nodeFits", report.nodes, true);
+    ImGui::EndDisabled();
+}
+
+void CurveFitEditor::BuildShown(bool current) {
+    edit::CurveFitState& state = ctx_.app.Edit().Workshop().fit;
+    const wem::CurveFitReport& report = state.result.report;
+    // The last result stays, dimmed, while the next is worked out.
+    ImGui::BeginDisabled(!current);
+    char line[256];
+    const f64 fewer =
+        report.keysBefore > 0
+            ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
+                  static_cast<f64>(report.keysBefore)
+            : 0.0;
+    i18n::Format(line, sizeof(line), "keyreduce.keys",
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), fewer);
+    ImGui::TextUnformatted(line);
+    ImGui::TextUnformatted(T("keyreduce.show"));
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("curvefit.show.fitted"), state.showFitted) && !state.showFitted) {
+        state.showFitted = true;
+        ctx_.app.Edit().TouchWorkshop();
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("keyreduce.show.original"), !state.showFitted) && state.showFitted) {
+        state.showFitted = false;
+        ctx_.app.Edit().TouchWorkshop();
+    }
+    ImGui::EndDisabled();
 }
 
 void CurveFitEditor::StartRun(edit::EditSession& session) {
@@ -290,44 +270,44 @@ void CurveFitEditor::StartRun(edit::EditSession& session) {
     job->document = session.Document();
     job->model = session.ModelIndex();
     job->options = edit::CurveFitOptionsOf(session.State<edit::CurveFitSettings>(), state, job->document,
-                                           job->model, session.Selection().Nodes());
+                                           job->model, state.nodes);
     job->run.clips = job->options.clips;
     job->run.height = wem::ModelHeight(job->document.models[job->model]);
     job->run.session = session.Serial();
     job->run.revision = session.Revision();
     job->run.serial = state.serial;
-    running_ = true;
-    state.status.clear();
+    state.status.Clear();
     const std::string title = T("curvefit.running");
-    ctx_.app.Tasks().Run(
-        title,
-        [job, title](io::ProgressMonitor& monitor) {
+    run_.Start(
+        {job->run.session, job->run.revision, job->run.serial}, "curvefit.running",
+        [job, title](io::ProgressMonitor& monitor, const std::function<bool()>& stopped) {
             monitor.Begin(title, job->run.clips.size());
             job->run.thinned = wem::ThinnedAt(job->document, job->model, job->options);
-            job->options.cancelled = [&monitor] { return monitor.Cancelled(); };
+            job->options.cancelled = stopped;
             job->options.progress = [&monitor](u32 done, u32 total) {
                 monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
             };
             job->run.report = wem::FitCurves(job->document, job->model, job->options);
             job->options.cancelled = nullptr;
             job->options.progress = nullptr;
-            return io::TaskResult::Ok();
         },
-        [this, job](const io::TaskOutcome& outcome) {
-            running_ = false;
+        [this, job](bool finished) {
             edit::EditSession* session = ctx_.app.Edit().Session();
-            if (!outcome.ok || outcome.cancelled || !session || session->Serial() != job->run.session)
+            if (!session || session->Serial() != job->run.session)
                 return;
-            job->run.fitted = std::make_shared<const wem::Document>(std::move(job->document));
             WorkshopState& ws = ctx_.app.Edit().Workshop();
+            if (!finished) {
+                ws.fit.rest = {job->run.session, job->run.revision, job->run.serial};
+                return;
+            }
+            job->run.fitted = std::make_shared<const wem::Document>(std::move(job->document));
             ws.fit.result = std::move(job->run);
             const wem::CurveFitReport& report = ws.fit.result.report;
             std::printf("[viewer] Workshop: curves fitted to %u tracks, keys %llu -> %llu, largest move %.4f\n",
                         report.tracksLifted, static_cast<unsigned long long>(report.keysBefore),
                         static_cast<unsigned long long>(report.keysAfter), report.maxError);
             ctx_.app.Edit().TouchWorkshop();
-        },
-        /*cancellable=*/true, /*modal=*/false);
+        });
 }
 
 } // namespace whiteout::flakes

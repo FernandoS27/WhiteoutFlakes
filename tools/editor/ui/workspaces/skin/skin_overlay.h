@@ -18,7 +18,9 @@
 
 #include "camera_project.h"
 #include "edit/anim_sample.h"
+#include "edit/shift_path.h"
 #include "edit/skin_edits.h"
+#include "edit/skin_path.h"
 #include "edit/skin_pick.h"
 #include "edit/skin_state.h"
 #include "edit/skin_view.h"
@@ -73,6 +75,9 @@ public:
     void SelectInvert();
     /// Ctrl+PgUp and Ctrl+PgDn: one ring of the welded adjacency, across seams.
     void Grow();
+    /// The loops, or the rings, through every edge both of whose points are
+    /// selected, added to the selection.
+    void SelectLoops(bool ring);
     void Shrink();
     /// Every point of every island the selection touches (UX §3.3).
     void GrowToIslands();
@@ -131,6 +136,10 @@ public:
     /// Run @p request, journal it as one entry, and show it before the rebuild.
     /// Does nothing when `CanRun` refuses, so a caller may simply call it.
     void RunCommand(const edit::SkinOpRequest& request);
+    /// The last weight command again, on what is selected now: Rigid, Smooth and
+    /// the rest, Soften, Mirror and the two pastes. One that worked on the
+    /// primary bone works on the bone that is primary now.
+    void RunLast();
     /// Rigid per Island over the selection, or the whole model with none
     /// (§8.3). One entry, and the result line the status bar prints.
     void RigidPerIsland(bool splitIslands);
@@ -437,14 +446,32 @@ private:
     /// every frame, unlike the element states above it.
     void PublishView(const edit::EditSession& session, u32 handle);
     void DrawHover();
+    /// What a click would take, again when the pointer, the keys, the pick
+    /// mode, the selection or the view moved.
+    void RefreshHover(const edit::EditSession& session);
+    /// The way a Shift-click takes to @p hit from the selection, at Point; none
+    /// under other keys and modes.
+    std::vector<u32> WayTo(const edit::EditSession& session, const edit::SkinHit& hit) const;
     /// The + or - beside the pointer while Shift or Ctrl is held in the Select
     /// tool: what the next click or drag will do (UX §5.1).
     void DrawSelectBadge(bool blocked) const;
     /// One line in the view's bottom-left corner: what the mouse does with
     /// @p tool (UX §10).
-    void DrawToolHint(edit::SkinTool tool) const;
+    void DrawToolHint(edit::SkinTool tool);
+    std::function<void()> last_; ///< What @ref RunLast runs.
+    /// Says @p key at the view's foot, by the hint, until the model, the
+    /// selection or the bone changes: why a command wrote nothing.
+    void Say(const char* key);
+    /// The same for a command that ran: silent when it wrote all it was asked,
+    /// @p wrote whether it wrote anything.
+    void SayResult(bool wrote);
+    /// What a notice was said of; it goes when this moves.
+    u64 NoticeKey() const;
     /// The camera's eye in document space, for the visibility test.
     Vector3f EyeInDocument() const;
+    /// The way an orthographic camera looks, in document space, or zero: then
+    /// a sight line runs along it and not to the eye.
+    Vector3f SightInDocument() const;
     /// The renderer hierarchy node a DOCUMENT node is, through the drawn file
     /// (§4.1). -1 for a node the file does not write, or one renumbered since
     /// the build — the weight view then shows no bone, which is the truth.
@@ -529,6 +556,15 @@ private:
     /// The hovered point, and the mesh it is in.
     u32 hoverMesh_ = ~0u;
     u32 hoverPoint_ = ~0u;
+    /// The cast's whole answer, and what a click there would take: the way at
+    /// Point, else the shape and its outline from where the view stands.
+    edit::SkinHit hover_;
+    u64 hoverKey_ = 0;
+    std::vector<u32> hoverWay_;
+    edit::SkinShape hoverShape_;
+    std::vector<std::array<Vector3f, 2>> hoverOutline_;
+    u64 outlineKey_ = 0;
+    edit::ShiftPath shiftPath_;
     u32 shotMesh_ = ~0u;
     u32 shotPoint_ = ~0u;
     bool frameWanted_ = false;
@@ -562,6 +598,9 @@ private:
     u64 statesKey_ = ~0ull;
     /// What the last command did, for the status line.
     wem::skinning::SkinResult lastResult_;
+    /// The view foot's notice (`Say`), and what it was said of.
+    std::string notice_;
+    u64 noticeKey_ = 0;
     edit::SkinOp lastOp_ = edit::SkinOp::Rigid;
     /// The heavy run that is out, and how the last one ended (§8.1).
     bool generating_ = false;

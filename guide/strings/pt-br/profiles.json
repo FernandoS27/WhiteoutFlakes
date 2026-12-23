@@ -3,12 +3,12 @@
   "title": "Perfis",
   "standfirst": "Perfis decide para quais jogos o documento é escrito. Uma geometria, um esqueleto e um conjunto de animações podem carregar um conjunto de materiais para cada perfil, e o perfil ativo é aquele que todos os outros espaços de trabalho editam e que a vista desenha.",
 
-  "alt.shot": "O espaço de trabalho Perfis: o herói em reprodução na vista, e o painel Perfis à direita com uma tabela de quatro perfis, Warcraft III (Reforged) marcado como Ativo e os outros três como Ausente, os detalhes do perfil ativo embaixo, e duas marcas numeradas.",
+  "alt.shot": "O espaço de trabalho Perfis: o herói sendo reproduzido na vista e, à direita, o painel Perfis com uma tabela de seis perfis, um ativo e os outros cinco ausentes, os detalhes do ativo abaixo, e duas marcas numeradas.",
   "fig.shot": "{{UI:ribbon.mode.profiles}}, em um modelo Reforged que ainda não carrega nenhum outro perfil.",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} e {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} vem em seguida, porque um conjunto é julgado pelo modo como é desenhado.",
   "leg.panel": "<strong>O painel {{UI:ribbon.mode.profiles}}.</strong> Uma linha para cada perfil, com o estado dele, depois os detalhes do perfil selecionado e os mesmos três comandos.",
 
-  "for.p1": "Um perfil é um alvo para o qual o documento é escrito, com o seu próprio jeito de desenhar uma superfície. Há quatro: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} e {{UI:profiles.name.generic}}. O painel diz isso em uma linha: {{UIT:profiles.panel.intro}} Cada perfil está em um de três estados.",
+  "for.p1": "Um perfil é um alvo para o qual o documento é escrito, com o seu próprio jeito de desenhar uma superfície. Há seis: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}}, {{UI:profiles.name.generic}}, {{UI:profiles.name.sc2}} e {{UI:profiles.name.heroes}}. O painel diz isso em uma linha: {{UIT:profiles.panel.intro}} Cada perfil está em um de três estados.",
   "th.state": "Estado",
   "th.means": "O perfil",
   "st.active": "É o que está sendo editado e desenhado. Sempre há exatamente um.",
@@ -19,7 +19,7 @@
 
   "c.derive": "No painel, ao lado de {{UI:profiles.add}}: de qual perfil presente o novo conjunto é derivado.",
 
-  "s.masks": "<strong>O que cada perfil inclui.</strong> Um perfil não precisa conter todas as partes do modelo. Os painéis de <a href=\"nodes.html\">Nós</a> e de <a href=\"mesh.html\">Malha</a> têm, cada um, uma seção {{UI:edit.mask.section}}, com uma marca para cada perfil para o qual o nó ou a malha é gravado.",
+  "s.masks": "<strong>O que cada perfil inclui.</strong> Um perfil não precisa conter todas as partes do modelo. Os painéis de <a href=\"nodes.html\">Nós</a> e de <a href=\"mesh.html\">Malha</a> têm, cada um, uma seção {{UI:edit.mask.section}}, com uma marca para cada perfil para o qual o nó ou a malha é gravado. Aqui, abaixo dos detalhes do perfil selecionado, uma lista dá o nome do que ele deixa de fora, e o <strong>+</strong> de uma linha inclui aquele nó ou aquela malha.",
   "s.materials": "<strong>Os materiais dele</strong> são editados em <a href=\"materials.html\">Materiais</a>, que sempre mostra o conjunto do perfil ativo.",
   "s.effects": "<strong>O que ele pode conter.</strong> O perfil ativo decide quais tipos de nó podem ser criados e, com isso, se a barra lateral tem {{UI:ribbon.mode.effects}}.",
 

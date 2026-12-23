@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}。</strong>对法线逐条进行的操作：{{UI:edit.normals.favor}}、{{UI:edit.normals.keep}}、{{UI:edit.normals.reset}}、复制和粘贴、{{UI:edit.mesh.tool.flip}}。",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}。</strong>{{UI:edit.normals.tangents.rebuild}}，根据法线和 UV 重新生成切线。",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}。</strong>问题的数量。面板里列出了这些问题。",
-  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}面板。</strong>按种类列出的问题、平滑命令及其角度，然后是功能区的每个组各一张卡片。",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}}面板。</strong>按种类列出的问题、平滑命令及其角度，然后是功能区的每个组各一节。",
   "leg.hint": "<strong>提示行。</strong>在当前层级上，单击会做什么。",
   "leg.bar": "<strong>视图栏。</strong>处理法线时模型怎样绘制，是在这里选的，而不是在功能区上：{{UI:viewport.shading.clay}}在第二块标牌上，平滑组、硬边和法线线条在第三块上。",
 

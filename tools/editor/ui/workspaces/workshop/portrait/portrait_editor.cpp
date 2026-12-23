@@ -1,5 +1,7 @@
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/workshop/portrait/portrait_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -25,6 +27,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <utility>
 #include <variant>
 
 namespace whiteout::flakes {
@@ -80,22 +83,25 @@ void Live(ViewerApp& app, u32 camera, wem::Node value) {
 
 PortraitEditor::PortraitEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void PortraitEditor::Build(edit::EditSession& session) {
+void PortraitEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
-    Note("portrait.intro");
+    foot.message = &ws.portraitStatus;
     const wem::NodeTree& tree = session.Document().models[session.ModelIndex()].nodes;
     const u32 camera = PortraitOverlay::CameraOf(tree, ws, session.DrawnProfile());
     // A field let go of on another camera, or one undone away.
     if (ws.portraitLive && (camera == wem::kInvalidNode || !ImGui::IsAnyItemActive()))
         ws.portraitLive.reset();
     BuildCamera(session, camera);
+    // Deleted, there is no node of that number to go on with.
+    if (camera != PortraitOverlay::CameraOf(session.Document().models[session.ModelIndex()].nodes, ws,
+                                            session.DrawnProfile()))
+        return;
     if (camera != wem::kInvalidNode) {
         BuildLens(session, camera);
         BuildPlace(session, camera);
     }
     BuildPose(session.DrawnProfile());
-    BuildStudio(session.DrawnProfile());
 }
 
 void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
@@ -107,6 +113,7 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
 
     ImGui::SeparatorText(T("portrait.camera"));
     if (cameras.empty()) {
+        Note("portrait.intro");
         Note("portrait.camera.none");
         if (ImGui::Button(T("portrait.camera.new")))
             PortraitOverlay::NewCamera(app);
@@ -120,7 +127,7 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
             text += std::string("  ") + T("portrait.camera.first");
         return text;
     };
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::BeginCombo("##camera", label(camera).c_str())) {
         for (const u32 node : cameras) {
             ImGui::PushID(static_cast<int>(node));
@@ -134,10 +141,25 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
         ImGui::EndCombo();
     }
     Tip("portrait.camera.pick.tip");
-    ImGui::SameLine();
     if (ImGui::Button(T("portrait.camera.new")))
         PortraitOverlay::NewCamera(app);
     Tip("portrait.camera.new.tip");
+    ImGui::SameLine();
+    if (ImGui::Button(T("portrait.camera.delete"))) {
+        ws.portraitPending.reset();
+        ws.portraitLive.reset();
+        char said[256];
+        std::snprintf(said, sizeof(said), T("portrait.camera.deleted"), tree.nodes[camera].name.c_str());
+        if (session.RemoveNodeSet({camera})) {
+            // The view goes on through the first of the ones left.
+            ws.portraitCameraName.clear();
+            ws.portraitStatus.Done(said);
+            app.Edit().SyncIfStale();
+        }
+        // Nothing read from the model above holds.
+        return;
+    }
+    Tip("portrait.camera.delete.tip");
 
     if (camera != cameras.front()) {
         Note("portrait.camera.not_first");
@@ -166,22 +188,29 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
 
     // The name, typed: the game looks a portrait's camera up by place, not
     // name, so any name nothing else has will do.
-    if (nameOf_ != camera || (!ImGui::IsAnyItemActive() && !nameRefused_)) {
+    if (nameOf_ != camera)
+        nameWhy_ = nullptr;
+    if (nameOf_ != camera || (!ImGui::IsAnyItemActive() && nameWhy_ == nullptr)) {
         name_ = tree.nodes[camera].name;
         nameOf_ = camera;
     }
-    if (nameRefused_)
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(120, 30, 30, 255));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
+    if (std::exchange(focusName_, false))
+        ImGui::SetKeyboardFocusHere();
     ImGui::InputText(T("portrait.camera.name"), &name_);
-    if (nameRefused_)
-        ImGui::PopStyleColor();
     Tip("portrait.camera.name.tip");
-    if (ImGui::IsItemDeactivatedAfterEdit()) {
+    if (ImGui::IsItemEdited())
+        nameWhy_ = nullptr;
+    const bool typed = ImGui::IsItemDeactivatedAfterEdit();
+    ui::RefusedUnder(nameWhy_);
+    if (typed) {
         const bool same = name_ == tree.nodes[camera].name;
-        nameRefused_ = !same && (name_.empty() || name_.size() > edit::kMaxNodeNameBytes ||
-                                 edit::NodeNameTaken(tree, name_));
-        if (!same && !nameRefused_) {
+        nameWhy_ = same                                       ? nullptr
+                   : name_.empty()                            ? "field.name.empty"
+                   : name_.size() > edit::kMaxNodeNameBytes   ? "field.name.long"
+                   : edit::NodeNameTaken(tree, name_)         ? "field.name.taken"
+                                                              : nullptr;
+        if (!same && nameWhy_ == nullptr) {
             wem::Node value = Shown(ws, tree, camera);
             value.name = name_;
             PortraitOverlay::CommitCamera(app, camera, std::move(value));
@@ -239,22 +268,34 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
         Tip("portrait.lens.preset.tip");
     }
 
+    if (lensOf_ != camera) {
+        lensOf_ = camera;
+        nearWhy_ = farWhy_ = nullptr;
+    }
     f32 nearClip = lens.nearClip;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
     ImGui::InputFloat(T("portrait.near"), &nearClip, 0.0f, 0.0f, "%.6g");
-    if (ImGui::IsItemDeactivatedAfterEdit() && nearClip > 0.0f && nearClip < lens.farClip) {
-        lens.nearClip = nearClip;
-        PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        nearWhy_ = nearClip > 0.0f && nearClip < lens.farClip ? nullptr : "portrait.near.refused";
+        if (nearWhy_ == nullptr) {
+            lens.nearClip = nearClip;
+            PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
+        }
     }
     Tip("portrait.near.tip");
+    ui::RefusedUnder(nearWhy_);
     f32 farClip = lens.farClip;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
     ImGui::InputFloat(T("portrait.far"), &farClip, 0.0f, 0.0f, "%.6g");
-    if (ImGui::IsItemDeactivatedAfterEdit() && farClip > lens.nearClip) {
-        lens.farClip = farClip;
-        PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        farWhy_ = farClip > lens.nearClip ? nullptr : "portrait.far.refused";
+        if (farWhy_ == nullptr) {
+            lens.farClip = farClip;
+            PortraitOverlay::CommitCamera(app, camera, WithLens(node, lens));
+        }
     }
     Tip("portrait.far.tip");
+    ui::RefusedUnder(farWhy_);
     ImGui::EndDisabled();
 }
 
@@ -334,7 +375,6 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
 
     if (edit::CameraAnimated(model, camera))
         Note(wem::IsStarCraft(profile) ? "portrait.animated_sc2" : "portrait.animated");
-    Note("portrait.navigate");
 }
 
 void PortraitEditor::BuildPose(wem::ProfileId profile) {
@@ -348,15 +388,13 @@ void PortraitEditor::BuildPose(wem::ProfileId profile) {
     }
     const i32 active = std::clamp(playback.ActiveSequence(), 0, static_cast<i32>(names.size()) - 1);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    if (ImGui::BeginCombo(T("portrait.sequence"), names[static_cast<usize>(active)].c_str())) {
+    if (ui::SearchCombo combo(T("portrait.sequence"), names[static_cast<usize>(active)].c_str(), names.size()); combo)
         for (i32 i = 0; i < static_cast<i32>(names.size()); ++i) {
             ImGui::PushID(i);
-            if (ImGui::Selectable(names[static_cast<usize>(i)].c_str(), i == active))
+            if (combo.Row(names[static_cast<usize>(i)].c_str(), i == active))
                 playback.SelectSequence(i);
             ImGui::PopID();
         }
-        ImGui::EndCombo();
-    }
     Tip("portrait.sequence.tip");
 
     const bool starcraft = wem::IsStarCraft(profile);
@@ -365,14 +403,21 @@ void PortraitEditor::BuildPose(wem::ProfileId profile) {
     if (ImGui::Button(T("portrait.pose.game")))
         playback.SelectSequence(pick);
     ImGui::EndDisabled();
-    Tip(starcraft ? "portrait.pose.game.tip_sc2" : "portrait.pose.game.tip");
+    // Greyed, it says why.
+    Tip(pick < 0           ? "portrait.pose.game.none"
+        : pick == active   ? "portrait.pose.playing"
+        : starcraft        ? "portrait.pose.game.tip_sc2"
+                           : "portrait.pose.game.tip");
     ImGui::SameLine();
     const i32 talk = edit::PortraitTalkSequenceOf(names, profile);
     ImGui::BeginDisabled(talk < 0 || talk == active);
     if (ImGui::Button(T("portrait.pose.talk")))
         playback.SelectSequence(talk);
     ImGui::EndDisabled();
-    Tip(starcraft ? "portrait.pose.talk.tip_sc2" : "portrait.pose.talk.tip");
+    Tip(talk < 0           ? "portrait.pose.talk.none"
+        : talk == active   ? "portrait.pose.playing"
+        : starcraft        ? "portrait.pose.talk.tip_sc2"
+                           : "portrait.pose.talk.tip");
     ImGui::SameLine();
     const bool paused = playback.IsPaused();
     if (ImGui::Button(T(paused ? "portrait.pose.play" : "portrait.pose.pause"))) {
@@ -380,23 +425,6 @@ void PortraitEditor::BuildPose(wem::ProfileId profile) {
         playback.SetPaused(!paused);
     }
     KeyTip(paused ? "portrait.pose.play" : "portrait.pose.pause", hotkeys::Hotkey::PlayPause);
-}
-
-void PortraitEditor::BuildStudio(wem::ProfileId profile) {
-    WorkshopState& ws = ctx_.app.Edit().Workshop();
-    ImGui::SeparatorText(T("portrait.studio"));
-    ImGui::Checkbox(T("portrait.lighting"), &ws.portraitLighting);
-    Tip(wem::IsStarCraft(profile) ? "portrait.lighting.tip_sc2" : "portrait.lighting.tip");
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::SliderFloat(T("portrait.mask"), &ws.portraitMask, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    Tip("portrait.mask.tip");
-    ImGui::Checkbox(T("portrait.thirds"), &ws.portraitThirds);
-    Tip("portrait.thirds.tip");
-    if (!ws.portraitStatus.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ui::WrappedText(ws.portraitStatus.c_str());
-        ImGui::PopStyleColor();
-    }
 }
 
 } // namespace whiteout::flakes

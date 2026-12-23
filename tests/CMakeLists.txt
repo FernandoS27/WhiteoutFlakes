@@ -253,6 +253,13 @@ wdx_add_edit_test(node_copy_test node_copy_test.cpp)
 # Don't Copy linking by name, a paste back home, and every undo whole; a mesh
 # with its bones copied, swapped for the target's, or on a new one (Create's).
 wdx_add_edit_test(node_clipboard_test node_clipboard_test.cpp)
+# The keys' and the material layers' clipboards (EDIT_MODE_REFINEMENT_PLAN.md 11.2).
+wdx_add_edit_test(key_clipboard_test key_clipboard_test.cpp)
+# Several nodes of a kind edited through one's form (EDIT_MODE_REFINEMENT_PLAN.md 11.2).
+wdx_add_edit_test(node_spread_test node_spread_test.cpp)
+# A force field's shape is the bake's law (export/pose_stage_physics).
+target_link_libraries(node_spread_test PRIVATE WhiteoutFlakesConvert)
+wdx_add_edit_test(material_spread_test material_spread_test.cpp)
 # The ribbon and its icons, for the tests that draw a ring or a field.
 set(WDX_RIBBON_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp"
@@ -412,6 +419,9 @@ wdx_add_edit_test(skin_pick_test skin_pick_test.cpp)
 # S6 - the journal: one gesture is one entry, every setup kind undone to a
 # byte-identical reflection, a mixed history, and the primary bone past a removal.
 wdx_add_edit_test(skin_edits_test skin_edits_test.cpp)
+# ---- Edit Mode: what a click does in a list of picks, and in one of boxes ----
+wdx_add_edit_test(list_picks_test list_picks_test.cpp)
+
 # ---- Edit Mode: the Skin workspace made quick to use (EDIT_MODE_SKIN_UX_PLAN.md) ----
 # G-U1 - the editor's one selection rule: what Shift, Ctrl and both do for every
 # gesture, and how a gesture over several meshes replaces once.
@@ -615,6 +625,10 @@ wdx_add_edit_test(profile_mask_test profile_mask_test.cpp)
 target_link_libraries(profile_mask_test PRIVATE WhiteoutFlakesConvert)
 # The Workshop's Track Sets: the sets, their tracks, the clips that play them.
 wdx_add_edit_test(track_set_edits_test track_set_edits_test.cpp)
+# What a Workshop tool holds of the model, across every renumbering, and its
+# own undo in one order with the model's (EDIT_MODE_REFINEMENT_PLAN.md §4).
+wdx_add_edit_test(index_follower_test index_follower_test.cpp)
+wdx_add_edit_test(tool_history_test tool_history_test.cpp)
 # A6 — animations: New, Duplicate, Delete and each field through the journal,
 # and the numbering a delete moves.
 wdx_add_edit_test(anim_clip_test anim_clip_test.cpp)
@@ -856,7 +870,7 @@ wdx_add_edit_test(ghost_outline_test ghost_outline_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_group_test node_copy_test node_clipboard_test facefx_edit_test
+                   node_commands_test node_group_test node_copy_test node_clipboard_test key_clipboard_test node_spread_test material_spread_test facefx_edit_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test shape_handles_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

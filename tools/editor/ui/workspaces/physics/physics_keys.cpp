@@ -18,6 +18,7 @@
 #include "ui/workspaces/physics/physics_overlay.h"
 #include "ui/workspaces/physics/physics_panel.h"
 #include "ui/workspaces/physics/physics_ribbon.h"
+#include "ui/workspaces/physics/physics_rig_panel.h"
 #include "ui/workspaces/physics/physics_timeline.h"
 
 #include <imgui.h>
@@ -193,6 +194,13 @@ bool PhysicsWorkspace::Keys(const ShortcutFrame& keys) {
             ribbon_.TogglePreview();
         else if (Pressed(Hotkey::GoToStart))
             ribbon_.ResetPreview();
+        // With nothing picked to make it of, a tool's key lights the tool.
+        else if (rig && session->PhysicsPicks().Empty() && Pressed(Hotkey::PhysicsAddBody))
+            panel_.Rig().Press(*session, edit::PhysicsTool::Body);
+        else if (rig && session->PhysicsPicks().Empty() && Pressed(Hotkey::PhysicsConnect))
+            panel_.Rig().Press(*session, edit::PhysicsTool::Joint);
+        else if (rig && session->PhysicsPicks().Empty() && Pressed(Hotkey::PhysicsRagdoll))
+            panel_.Rig().Press(*session, edit::PhysicsTool::Auto);
         else if (rig && Pressed(Hotkey::PhysicsAddBody))
             ribbon_.AddBodies();
         else if (rig && Pressed(Hotkey::PhysicsRagdoll))

@@ -236,6 +236,11 @@ void CurveWindow::RunTangents(edit::EditSession& session, Tangents to) {
 bool CurveWindow::TakeKeys(edit::EditSession& session) {
     using hotkeys::Hotkey;
     using hotkeys::Pressed;
+    // Its own dots, where Copy is the timeline's keys': Paste is the timeline's.
+    if (!(selection_.empty() && eventSelection_.empty()) && Pressed(Hotkey::KeysCopy)) {
+        CopySelected(session);
+        return true;
+    }
     if (Pressed(Hotkey::CurveMove)) {
         // Again on the tool it already is: Move's next way.
         const bool again = toolMode_ == Tool::Move && !addMode_;

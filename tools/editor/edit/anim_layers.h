@@ -42,6 +42,9 @@
 
 namespace whiteout::flakes::edit {
 
+class EditSession;   // edit_session.h
+class IndexFollower; // index_follower.h
+
 /// Which of a layer's clip's tracks it lays.
 struct LayerTracks {
     enum class Kind : u8 { All, TrackSet, Container };
@@ -107,6 +110,24 @@ u32 LayerClipOf(const wem::Document& document, u32 model, u32 index, const std::
 
 /// The main's and every layer's clip found again by name (`LayerClipOf`).
 void ResolveLayering(const wem::Document& document, u32 model, AnimLayering& layering);
+
+/// The same after the model moved: each clip's number followed through a
+/// removal, a reordering, a rename and the undo of any, and its name taken from
+/// the clip as it is now. A clip that is gone keeps its name, which finds it
+/// again if it comes back.
+void FollowLayering(IndexFollower& follower, const EditSession& session, AnimLayering& layering);
+
+/// Layer @p at taken out, with the picked row @p selected (-1 the main) left on
+/// the layer it was on, or on the next one down when that is the one that went.
+void RemoveLayer(AnimLayering& layering, i32& selected, usize at);
+/// A copy of layer @p at laid right over it, and picked.
+void DuplicateLayer(AnimLayering& layering, i32& selected, usize at);
+/// Layer @p at a place earlier (@p by -1) or later (1), its row still picked if
+/// it was. False at either end.
+bool MoveLayer(AnimLayering& layering, i32& selected, usize at, i32 by);
+
+/// Whether the main or a layer plays @p clip.
+bool LayersUse(const AnimLayering& layering, u32 clip);
 
 /// Whether @p clip can be laid or be the main: one of @p model's animations.
 /// A global loop runs on the world clock under whatever plays, as it will

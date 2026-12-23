@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Come in Nodi, senza {{UI:edit.delete}}: qui {{KEY:delete}} cancella le chiavi.",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} e {{UI:edit.auto_ik}}, e {{UI:edit.blend}} sotto lo spazio e lo scatto del gizmo.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> Le finestre: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} e {{UI:ribbon.reduce_keys}}.",
-  "leg.panel": "<strong>Il pannello {{UI:animations.panel.title}}.</strong> Le tracce del nodo selezionato, ognuna con il suo numero di chiavi, come interpola e il suo valore alla testina, e sotto di esse il {{UI:mix.title}}.",
+  "leg.panel": "<strong>Il pannello {{UI:animations.panel.title}}.</strong> Le tracce del nodo selezionato, ognuna con il suo numero di chiavi, come interpola e il suo valore alla testina, e sotto di esse {{UI:poses.title}} e {{UI:mix.title}}.",
   "leg.timeline": "<strong>La timeline.</strong> Un cursore di scorrimento, un righello, le chiavi dei nodi selezionati, e una riga con il nome dell'animazione, i controlli di riproduzione, {{UI:timeline.set_key}}, {{UI:createkey.title}} e i filtri.",
 
   "for.p1": "Il movimento di un modello è un elenco di animazioni con un nome, ognuna un tratto di tempo, e al suo interno, per ogni nodo, fino a tre tracce di chiavi: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} e {{UI:timeline.channel.scale}}. La timeline mostra un'animazione alla volta, e le chiavi di ciò che è selezionato.",
@@ -21,7 +21,7 @@
   "c.ends": "Al primo e all'ultimo istante dell'animazione.",
   "c.menu.name": "Un clic destro sulle chiavi",
   "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} e {{UI:timeline.filter}}. Le chiavi si selezionano sulla traccia e si trascinano lungo di essa per spostarle nel tempo.",
-  "c.mirror": "Nell'anello {{UI:edit.wheel.animate}} della ruota. Finché è attivo, un trascinamento nella vista si fa anche sull'altro lato del rig, specchiato: sposta il piede sinistro con {{UI:edit.auto_ik}} e il piede destro va al punto speculare; ruota un osso e il suo gemello sull'altro lato ruota in modo speculare.",
+  "c.mirror": "Nella barra multifunzione, accanto a {{UI:edit.blend}}, e nell'anello {{UI:edit.wheel.animate}} della ruota. Finché è attivo, un trascinamento nella vista si fa anche sull'altro lato del rig, specchiato: sposta il piede sinistro con {{UI:edit.auto_ik}} e il piede destro va al punto speculare; ruota un osso e il suo gemello sull'altro lato ruota in modo speculare.",
   "c.roll.name": "I tre punti di un piede",
   "c.roll": "Con {{UI:edit.auto_ik}} attiva e {{UI:edit.rotate}} in mano, un piede selezionato mostra tre punti sotto la pianta: il tallone, l'avampiede e la punta delle dita. Fai clic su uno e da lì in poi ruotare il piede lo fa rotolare su quel punto, con la gamba che segue; sull'avampiede, le dita mantengono la propria rotazione. Fai di nuovo clic sul punto scelto per ruotare sulla caviglia.",
   "c.swivel.name": "Il punto accanto a un ginocchio o a un gomito",

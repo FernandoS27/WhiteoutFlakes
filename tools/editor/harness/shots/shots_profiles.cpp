@@ -2,13 +2,18 @@
 
 #include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
+#include "harness/shots/shots_common.h"
 
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
+#include "edit/profile_mask.h"
 #include "ui/workspaces/profiles/profile_panel.h"
 #include "ui/workspaces/profiles/profiles_workspace.h"
+
+#include <algorithm>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -89,6 +94,35 @@ bool shots::ProfilesShots::Open(const ShotHost& host, std::string_view panel) {
         profilePanel.Select(other);
         return app.Edit().ActivateProfile(other);
     }
+    // What the profile beside the active one leaves out: a mesh, a node that
+    // stays as a helper and one that does not; and the helper is out of the
+    // active one too, so its arrow has nowhere to go.
+    if (panel == "edit-profiles-left-out") {
+        if (!AddSiblingProfileForShot(*session))
+            return false;
+        const wem::Model& model = session->Document().models[session->ModelIndex()];
+        const wem::NodeTree& tree = model.nodes;
+        std::vector<u32> nodes;
+        for (u32 i = 0; i < tree.size() && nodes.empty(); ++i)
+            if (tree.nodes[i].parent < tree.size() && !tree.children(i).empty())
+                nodes.push_back(i);
+        for (u32 i = tree.size(); i-- > 0 && nodes.size() < 3;)
+            if (tree.children(i).empty())
+                nodes.push_back(i);
+        const auto beside = std::find_if(edit::kWorkspaceProfiles.begin(), edit::kWorkspaceProfiles.end(),
+                                         [&](wem::ProfileId p) { return p != active && session->Document().carries(p); });
+        if (nodes.empty() || model.meshes.empty() || beside == edit::kWorkspaceProfiles.end())
+            return false;
+        profilePanel.Select(*beside);
+        const wem::ProfileMask bits = edit::ProfileMaskBits(session->Document(), *beside);
+        const std::vector<u32> mesh = {0};
+        const std::vector<u32> helper = {nodes.front()};
+        return session->Commit(edit::SetMeshProfiles(session->Document(), session->ModelIndex(), mesh, bits, false)) &&
+               session->Commit(edit::SetNodeProfiles(session->Document(), session->ModelIndex(), nodes, bits, false)) &&
+               session->Commit(edit::SetNodeProfiles(session->Document(), session->ModelIndex(), helper,
+                                                     wem::ProfileBit(session->DrawnProfile()), false)) &&
+               app.Edit().Apply();
+    }
     if (panel == "edit-profiles-deleted") {
         profilePanel.Select(other);
         return app.Edit().RemoveProfile(other);
@@ -113,6 +147,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-profiles-switch"},
     {.name = "edit-profiles-deleted", .model = "$SAMPLES/SimpleHousePainted.wem"},
     {.name = "edit-profiles-definitive"},
+    {.name = "edit-profiles-left-out"},
 
     // The Add across games, both ways: StarCraft II's from Warcraft III, and
     // Reforged's from StarCraft.

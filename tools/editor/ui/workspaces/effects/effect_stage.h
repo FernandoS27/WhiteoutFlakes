@@ -69,6 +69,9 @@ public:
     /// The effect travels on the stage (any Motion but Still): its handles are
     /// offered only while it is held (§5.1).
     bool Travelling() const;
+    /// What is shown hangs from different bones, so nothing but *As in the
+    /// model* places it (§3.6).
+    bool AsInTheModel() const;
     void PlayPause();
     void Step();
     void StepBack();

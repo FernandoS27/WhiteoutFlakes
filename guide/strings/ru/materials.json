@@ -15,13 +15,14 @@
   "for.p3": "Материалы принадлежат профилю. У документа, который несёт и профиль Reforged, и профиль Classic, два набора материалов поверх одной геометрии, и эта рабочая область правит набор активного профиля: см. <a href=\"profiles.html\">Профили</a>.",
 
   "c.purge": "Удаляет все материалы, которые не использует ни один меш и ни один эмиттер.",
-  "c.layers": "Кнопки {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} и {{UI:mat.layer.down}} строят стопку. {{UIT:mat.layer.last}}",
+  "c.layers": "Кнопки у списка: {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} и {{UI:mat.layer.down}}. Строку можно и перетащить на место. {{UI:mat.layer.copy}} и {{UI:mat.layer.paste}} переносят слои в другой материал или в другую модель. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} или {{UI:edit.filter.modulate2x}}.",
   "c.shading": "По флажку на каждый переключатель, среди них {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} и {{UI:mat.bit.ambient_occlusion}}.",
   "c.shader": "Какой из шейдеров игры рисует слой: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} или {{UI:mat.shader.sd}}.",
   "c.tvanim": "Команда {{UI:curves.add_texture_animation}} даёт её слою. После этого {{UI:tvanim.open}} двигает, поворачивает и масштабирует UV слоя во времени.",
   "c.tex.new": "На вкладке {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
   "c.tex.relink": "На вкладке {{UI:mat.panel.tab.textures}}, где кнопка {{UI:mat.rename}} становится кнопкой {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "На вкладке {{UI:mat.panel.tab.textures}}. Материалы, наборы текстур и эмиттеры, которые используют выбранную текстуру. Стрелка рядом с каждым ведёт к нему.",
   "c.rebake": "На вкладке {{UI:mat.panel.tab.textures}}. Перерисовывает текстуры из одного набора UV модели в другой, чтобы новая раскладка сохранила старый рисунок.",
 
   "s.shape": "<strong>{{UI:preview.shape}} и {{UI:preview.backdrop}}.</strong> Образец — это {{UI:preview.shape.sphere}}, {{UI:preview.shape.box}}, {{UI:preview.shape.cylinder}} или {{UI:preview.shape.plane}} на одном из фонов: {{UI:preview.backdrop.checker}}, {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} или {{UI:preview.backdrop.white}}. Шахматка видна сквозь всё, что прозрачно.",

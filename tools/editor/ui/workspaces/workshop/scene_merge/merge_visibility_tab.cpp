@@ -13,8 +13,10 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
+#include "ui/hotkeys.h"
 #include "ui/node_filter_bar.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/merge_window_common.h"
 
 #include <imgui.h>
@@ -111,7 +113,7 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
         Tip("merge.vis.ours_policy.tip");
     }
     ImGui::SetNextItemWidth(160.0f * dpi);
-    ImGui::InputTextWithHint("##visfind", T("workshop.equivalence.filter"), find_, sizeof(find_));
+    ImGui::InputTextWithHint("##visfind", T("workshop.equivalence.filter"), visFind_, sizeof(visFind_));
     ImGui::SameLine();
     ImGui::Checkbox(T("merge.vis.show_donor"), &showDonor_);
     ImGui::SameLine();
@@ -126,13 +128,15 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
         Note("merge.vis.empty");
         return;
     }
+    // What the cells picked are set to: the right click's menu, in view.
+    BuildCellButtons(ws);
     // The rows this filter keeps.
     std::vector<u32> rows;
     for (u32 r = 0; r < grid.rows.size(); ++r) {
         const edit::VisRow& row = grid.rows[r];
         if ((row.key.donor && !showDonor_) || (!row.key.donor && !showOurs_))
             continue;
-        if (find_[0] != '\0' && edit::FindName(row.name, find_) == std::string_view::npos)
+        if (visFind_[0] != '\0' && edit::FindName(row.name, visFind_) == std::string_view::npos)
             continue;
         if (overridesOnly_) {
             bool any = false;
@@ -166,18 +170,31 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
             ImGui::TableSetupColumn((name + "##c" + std::to_string(at)).c_str(), ImGuiTableColumnFlags_WidthFixed,
                                     std::max(cell, ImGui::CalcTextSize(name.c_str()).x) + 4.0f * dpi);
         }
-        // The header: a click on a column takes the whole column.
+        // Every cell from the anchor's to @p to, which a Shift-click takes.
+        const auto takeTo = [&](Cell to) {
+            const u32 r0 = std::min(cellAnchor_.row, to.row), r1 = std::max(cellAnchor_.row, to.row);
+            const u32 c0 = std::min(cellAnchor_.column, to.column), c1 = std::max(cellAnchor_.column, to.column);
+            if (!ImGui::GetIO().KeyCtrl)
+                cells_.clear();
+            for (const u32 r : rows)
+                if (r >= r0 && r <= r1 && !grid.rows[r].disabled)
+                    for (u32 c = c0; c <= c1; ++c)
+                        cells_.insert(Cell{r, c});
+        };
+        const u32 lastColumn = static_cast<u32>(columns) - 2;
+        // The header: a click on a column takes the whole column, and a
+        // Shift-click every column from the last one clicked.
         ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
         for (i32 c = 0; c < columns; ++c) {
             ImGui::TableSetColumnIndex(c);
             ImGui::PushID(c);
             ImGui::TableHeader(ImGui::TableGetColumnName(c));
-            if (c > 0 && ImGui::IsItemClicked()) {
-                if (!ImGui::GetIO().KeyCtrl)
-                    cells_.clear();
-                for (const u32 r : rows)
-                    if (!grid.rows[r].disabled)
-                        cells_.insert(Cell{r, static_cast<u32>(c - 1)});
+            if (c > 0 && !rows.empty() && ImGui::IsItemClicked()) {
+                const u32 column = static_cast<u32>(c - 1);
+                if (!ImGui::GetIO().KeyShift || cells_.empty())
+                    cellAnchor_.column = column;
+                cellAnchor_.row = rows.front();
+                takeTo(Cell{rows.back(), column});
             }
             if (c > 0 && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", T(grid.columns[static_cast<u32>(c - 1)].isNew ? "merge.vis.col.new.tip"
@@ -187,6 +204,9 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
         }
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(rows.size()));
+        if (reveal_)
+            if (const auto at = std::find(rows.begin(), rows.end(), static_cast<u32>(visRow_)); at != rows.end())
+                clipper.IncludeItemByIndex(static_cast<int>(at - rows.begin()));
         while (clipper.Step()) {
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 const u32 r = rows[static_cast<u32>(i)];
@@ -197,12 +217,18 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                 // The object: whose it is (a dot, the donor's warm), its kind's
                 // icon, its name; a click takes the whole row.
                 const f32 x = ImGui::GetCursorPosX();
-                if (ImGui::Selectable("##rowsel", false, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, cell)) &&
+                const bool led = visRow_ == static_cast<i32>(r);
+                if (led && reveal_) {
+                    ImGui::SetScrollHereY(0.5f);
+                    reveal_ = false;
+                }
+                if (ui::PickRow("##rowsel", led, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, cell)) &&
                     !row.disabled) {
-                    if (!ImGui::GetIO().KeyCtrl)
-                        cells_.clear();
-                    for (u32 c = 0; c < grid.columns.size(); ++c)
-                        cells_.insert(Cell{r, c});
+                    visRow_ = -1;
+                    if (!ImGui::GetIO().KeyShift || cells_.empty())
+                        cellAnchor_.row = r;
+                    cellAnchor_.column = 0;
+                    takeTo(Cell{r, lastColumn});
                 }
                 const bool hovered = ImGui::IsItemHovered();
                 ImGui::SameLine();
@@ -230,7 +256,7 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                     } else {
                         wem::Node shape;
                         shape.kind = row.kind;
-                        ui::NodeRowLabel(row.kind, edit::NodeKindColorRgba(shape), row.name, find_,
+                        ui::NodeRowLabel(row.kind, edit::NodeKindColorRgba(shape), row.name, visFind_,
                                          row.disabled != nullptr);
                     }
                 }
@@ -258,17 +284,7 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
                         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
                             const ImGuiIO& io = ImGui::GetIO();
                             if (io.KeyShift && !cells_.empty()) {
-                                // The rectangle from the anchor to here.
-                                const u32 r0 = std::min(cellAnchor_.row, r);
-                                const u32 r1 = std::max(cellAnchor_.row, r);
-                                const u32 c0 = std::min(cellAnchor_.column, c);
-                                const u32 c1 = std::max(cellAnchor_.column, c);
-                                if (!io.KeyCtrl)
-                                    cells_.clear();
-                                for (const u32 rr : rows)
-                                    if (rr >= r0 && rr <= r1 && !grid.rows[rr].disabled)
-                                        for (u32 cc = c0; cc <= c1; ++cc)
-                                            cells_.insert(Cell{rr, cc});
+                                takeTo(here);
                             } else {
                                 if (!io.KeyCtrl)
                                     cells_.clear();
@@ -303,47 +319,81 @@ void SceneMergeWindow::BuildVisibility(edit::EditSession& session, WorkshopState
     BuildCellMenu(session, ws);
 }
 
+void SceneMergeWindow::SetCells(WorkshopState& ws, edit::VisState state, edit::VisKey follow) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    for (const Cell& cell : cells_) {
+        if (cell.row >= grid_.rows.size() || cell.column >= grid_.columns.size() || grid_.rows[cell.row].disabled)
+            continue;
+        const auto key = std::make_pair(grid_.rows[cell.row].key, grid_.columns[cell.column]);
+        if (state == edit::VisState::Policy)
+            plan.overrides.erase(key);
+        else
+            plan.overrides[key] = edit::VisOverride{state, follow};
+    }
+    Touched(ws);
+}
+
+void SceneMergeWindow::BuildFollowRows(WorkshopState& ws) {
+    for (u32 r = 0; r < grid_.rows.size(); ++r) {
+        const edit::VisRow& row = grid_.rows[r];
+        ImGui::PushID(static_cast<int>(r));
+        char label[160];
+        std::snprintf(label, sizeof(label), "%s (%s)", row.name.c_str(),
+                      T(row.key.donor ? "merge.vis.whose.donor" : "merge.vis.whose.ours"));
+        if (ImGui::MenuItem(label))
+            SetCells(ws, edit::VisState::Follow, row.key);
+        ImGui::PopID();
+    }
+}
+
+void SceneMergeWindow::BuildCellButtons(WorkshopState& ws) {
+    char line[96];
+    std::snprintf(line, sizeof(line), T("merge.objects.selected"), static_cast<u32>(cells_.size()));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(line);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(hotkeys::Expand(T("merge.vis.cells.tip")).c_str());
+    ImGui::BeginDisabled(cells_.empty());
+    const auto button = [&](const char* key, const char* tip) {
+        ui::SameLineIfRoom(ImGui::CalcTextSize(T(key)).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+        const bool pressed = ImGui::Button(T(key));
+        Tip(tip);
+        return pressed;
+    };
+    if (button("merge.vis.own", "merge.vis.own.tip"))
+        SetCells(ws, edit::VisState::Own, {});
+    if (button("merge.vis.shown", "merge.vis.shown.tip"))
+        SetCells(ws, edit::VisState::Shown, {});
+    if (button("merge.vis.hidden", "merge.vis.hidden.tip"))
+        SetCells(ws, edit::VisState::Hidden, {});
+    if (button("merge.vis.follow", "merge.vis.follow.tip"))
+        ImGui::OpenPopup("##follow");
+    if (button("merge.vis.reset", "merge.vis.reset.tip"))
+        SetCells(ws, edit::VisState::Policy, {});
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("##follow")) {
+        BuildFollowRows(ws);
+        ImGui::EndPopup();
+    }
+}
+
 void SceneMergeWindow::BuildCellMenu(edit::EditSession& session, WorkshopState& ws) {
     (void)session;
     if (!ImGui::BeginPopup("##cellmenu"))
         return;
-    edit::MergePlan& plan = ws.mergeOptions.plan;
-    const edit::VisibilityGrid& grid = grid_;
-    const auto set = [&](edit::VisState state, edit::VisKey follow) {
-        for (const Cell& cell : cells_) {
-            if (cell.row >= grid.rows.size() || cell.column >= grid.columns.size())
-                continue;
-            const auto key = std::make_pair(grid.rows[cell.row].key, grid.columns[cell.column]);
-            if (state == edit::VisState::Policy)
-                plan.overrides.erase(key);
-            else
-                plan.overrides[key] = edit::VisOverride{state, follow};
-        }
-        Touched(ws);
-        ImGui::CloseCurrentPopup();
-    };
     if (ImGui::MenuItem(T("merge.vis.own")))
-        set(edit::VisState::Own, {});
+        SetCells(ws, edit::VisState::Own, {});
     if (ImGui::MenuItem(T("merge.vis.shown")))
-        set(edit::VisState::Shown, {});
+        SetCells(ws, edit::VisState::Shown, {});
     if (ImGui::MenuItem(T("merge.vis.hidden")))
-        set(edit::VisState::Hidden, {});
+        SetCells(ws, edit::VisState::Hidden, {});
     if (ImGui::BeginMenu(T("merge.vis.follow"))) {
-        for (u32 r = 0; r < grid.rows.size(); ++r) {
-            const edit::VisRow& row = grid.rows[r];
-            ImGui::PushID(static_cast<int>(r));
-            char label[160];
-            std::snprintf(label, sizeof(label), "%s (%s)", row.name.c_str(),
-                          T(row.key.donor ? "merge.vis.whose.donor" : "merge.vis.whose.ours"));
-            if (ImGui::MenuItem(label))
-                set(edit::VisState::Follow, row.key);
-            ImGui::PopID();
-        }
+        BuildFollowRows(ws);
         ImGui::EndMenu();
     }
     ImGui::Separator();
     if (ImGui::MenuItem(T("merge.vis.reset")))
-        set(edit::VisState::Policy, {});
+        SetCells(ws, edit::VisState::Policy, {});
     ImGui::EndPopup();
 }
 

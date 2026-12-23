@@ -1,4 +1,6 @@
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_timeline.h"
 
 #include "app/viewer_app.h"
@@ -253,11 +255,7 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
     const f32 pad = ImGui::GetStyle().ItemSpacing.x;
     const f32 indent = rowHeight_;
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
-    // The theme's selected grey is a shade off the column behind it: the
-    // accent at half strength, as the Physics and Nodes lists paint a pick.
-    ImVec4 chosen = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-    chosen.w = 0.45f;
-    ImGui::PushStyleColor(ImGuiCol_Header, chosen);
+    ui::PushPickedRows();
     ImGui::PushClipRect(at, end, true);
     const std::vector<u32> bodies = PickedBodies(session);
     const auto pick = [&](const Pick& target) {
@@ -286,7 +284,7 @@ void PhysicsTimeline::BuildNames(edit::EditSession& session, ImVec2 at, f32 widt
             const ImVec2 size = ImGui::CalcTextSize(badge);
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             dl->AddText(ImVec2(hi.x - size.x - pad * 0.5f, (lo.y + hi.y - size.y) * 0.5f),
-                        ImGui::GetColorU32(ImGuiCol_TextDisabled), badge);
+                        ImGui::GetColorU32(ui::RowQuietInk(picked)), badge);
         }
     };
     const auto header = [&](const char* title, bool* folded) {
@@ -1384,17 +1382,11 @@ void PhysicsTimeline::BuildControls(edit::EditSession& session, f32 height) {
     const edit::TimelineClips clips = edit::ListTimelineClips(document, model);
     const bool valid = edit::IsModelClip(document, model, timeline.clip);
     ImGui::SetNextItemWidth(ui::kTimelineClipComboWidth);
-    if (ImGui::BeginCombo("##simclip", valid ? document.clips[timeline.clip].name.c_str() : "")) {
-        for (const u32 c : clips.animations) {
-            char label[256];
-            std::snprintf(label, sizeof(label), "%s##clip%u", document.clips[c].name.c_str(), c);
-            if (ImGui::Selectable(label, c == timeline.clip))
-                editor.SetSimulateClip(c);
-            if (c == timeline.clip)
-                ImGui::SetItemDefaultFocus();
-        }
-        ImGui::EndCombo();
-    }
+    u32 picked = timeline.clip;
+    if (ui::SearchCombo combo("##simclip", valid ? document.clips[timeline.clip].name.c_str() : "",
+                              clips.animations.size());
+        combo && ui::AnimationRows(combo, document, clips.animations, picked))
+        editor.SetSimulateClip(picked);
     if (!valid) {
         ImGui::PopStyleVar();
         return;

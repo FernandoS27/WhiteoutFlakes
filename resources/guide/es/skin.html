@@ -378,10 +378,10 @@
       <tr><td><span class="ui">Posar</span></td><td>Entra en Pose de prueba y mueve huesos a mano para ver cómo sigue la piel. Al pulsarlo otra vez, vuelve al reposo.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Generar pesos para la selección o para todo el modelo. Su flecha elige cómo. <span class="ui">Calor</span>: Pesos que se extienden por la superficie desde el hueso que cada punto puede ver. Se ejecuta como una tarea que puedes cancelar. <span class="ui">Geodésico</span>: Pesos según la distancia a través del volumen del modelo; alcanza armaduras, correas y piezas superpuestas. Se ejecuta como una tarea que puedes cancelar. Los otros dos son <span class="ui">Envolventes</span> y <span class="ui">Rígido por isla</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rígido</span></td><td>Asignar cada punto seleccionado por completo al hueso principal</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mezcla cada punto seleccionado con sus vecinos, una pasada por clic</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Suavizar pesos</span></td><td>Suavizar: mezcla cada punto seleccionado con sus vecinos, con la fuerza y las pasadas del panel</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Reflejar pesos</span></td><td>Reflejar: la selección sobre su imagen reflejada; sin selección, todo el modelo (la flecha fija el eje)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Normalizar</span></td><td>Normalizar: que los pesos de cada punto seleccionado sumen 1</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">Podar</span></td><td>Podar: quitar pesos menores de 0,01 y normalizar</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Podar</span></td><td>Podar: quita los pesos menores que el valor del panel y normaliza</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">Copiar pesos</span><br><span class="ui">Pegar pesos</span></td><td>Copiar los pesos de los puntos seleccionados. Pegar los pesos copiados en la selección.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>El tamaño del pincel</td><td>Más pequeño y más grande. Con <kbd>Mayús</kbd>, las mismas dos teclas ajustan su fuerza.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>Refleja un lado sobre el otro (<kbd>M</kbd>). La flecha del botón fija el eje.</li>
   <li>Vacía la sección <span class="ui">Problemas</span>: cada tipo de problema que cuenta tiene un <span class="ui">Arreglar</span>.</li>
 </ol>
-<div class="note"><p><strong>Un punto sigue a cuatro huesos como mucho.</strong> Lo que pase de ahí se lista bajo <span class="ui">Problemas</span>, y el grupo <span class="ui">Pesos</span> tiene un comando para ello. Limitar: conservar los cuatro huesos más pesados de cada punto.</p></div>
+<div class="note"><p><strong>Un punto sigue a cuatro huesos como mucho.</strong> Lo que pase de ahí se lista bajo <span class="ui">Problemas</span>, y el grupo <span class="ui">Pesos</span> tiene un comando para ello. Limitar: conserva los huesos más pesados de cada punto, tantos como indica el panel.</p></div>
 
 <p class="next"><a href="physics.html">Siguiente: Física</a></p>
 

@@ -36,7 +36,6 @@ using physics_ui::StartKey;
 using physics_ui::NodeName;
 using physics_ui::GlyphButton;
 using physics_ui::EnumCombo;
-using physics_ui::kLabelWidth;
 
 using Kind = edit::PhysicsPick::Kind;
 
@@ -93,24 +92,27 @@ void PhysicsInspector::BuildInspector(edit::EditSession& session) {
     bool editing = false;
     ImGui::PushID("physics.inspector");
     BuildHeader(session, id);
-    ImGui::PushItemWidth(-kLabelWidth);
-    if (physics.body(id))
-        BuildBody(session, editing);
-    else if (physics.joint(id))
-        BuildJoint(session, editing);
-    else if (physics.collider(id))
-        BuildCollider(session, editing);
-    else if (physics.cloth(id))
-        BuildCloth(session, editing);
-    else if (physics.rig(id))
-        BuildRig(session, editing);
-    ImGui::PopItemWidth();
-    ImGui::Spacing();
-    if (ImGui::Button(Id("physics.delete").c_str())) {
-        const std::vector<u32> ids{id};
-        if (session.Commit(edit::RemoveRecords(session.Document(), session.ModelIndex(), ids)))
-            session.PhysicsPicks().Clear();
+    {
+        const form_kit::LabelRoom room({"physics.body.angular_damping", "physics.body.gravity_scale",
+                                        "physics.inspector.frequency", "physics.inspector.damping_ratio",
+                                        "physics.joint.upper_distance", "physics.joint.break_force"});
+        if (physics.body(id))
+            BuildBody(session, editing);
+        else if (physics.joint(id))
+            BuildJoint(session, editing);
+        else if (physics.collider(id))
+            BuildCollider(session, editing);
+        else if (physics.cloth(id))
+            BuildCloth(session, editing);
+        else if (physics.rig(id))
+            BuildRig(session, editing);
     }
+    ImGui::Spacing();
+    // All that is picked, as the Delete key and the ribbon do.
+    if (ImGui::Button(Id("physics.delete").c_str()))
+        ribbon_.Delete();
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(hotkeys::WithKeys(T("physics.delete.tip"), hotkeys::Hotkey::Delete).c_str());
     ImGui::PopID();
     draftEditing_ = editing;
 }
@@ -154,10 +156,16 @@ void PhysicsInspector::BuildHeader(edit::EditSession& session, u32 id) {
     }
     // How many of that kind the edits reach (§11.6).
     const std::vector<u32> records = edit::Resolve(model, picks, edit::PhysicsNeed::Records).ids;
-    const u32 same = static_cast<u32>(std::count_if(records.begin(), records.end(), [&](u32 record) {
-        return (physics.body(id) != nullptr) == (physics.body(record) != nullptr) &&
-               (physics.joint(id) != nullptr) == (physics.joint(record) != nullptr);
-    }));
+    const auto kindOf = [&](u32 record) {
+        return physics.body(record)       ? 1
+               : physics.joint(record)    ? 2
+               : physics.collider(record) ? 3
+               : physics.cloth(record)    ? 4
+               : physics.rig(record)      ? 5
+                                          : 0;
+    };
+    const u32 same = static_cast<u32>(std::count_if(records.begin(), records.end(),
+                                                    [&](u32 record) { return kindOf(record) == kindOf(id); }));
     std::string label = std::string("\xC2\xB7 ") + T(kind);
     if (same > 1) {
         char count[64];

@@ -93,6 +93,10 @@ public:
     bool Busy() const noexcept;
     /// Tasks waiting behind the running one.
     usize Queued() const noexcept;
+    /// The title of the first modal task that waits behind one that is not: the
+    /// screen is not blocked yet, so the host says what is to come. Empty when
+    /// there is none.
+    std::string Waiting() const;
 
     /// State of the running task. Host thread, once per frame.
     ProgressSnapshot Poll() const;

@@ -46,8 +46,6 @@ bool NormalsShots::Open(const ShotHost& host, std::string_view panel) {
         options.groups = true;
     else if (panel == "edit-normals-lines")
         options.lines = true;
-    else if (panel == "edit-normals-check")
-        normals.panel_.open_[3] = true; // the Check card, so its rows are in the picture
     else if (panel == "edit-normals-aim") {
         options.autoLevel = false;
         session->SetLevel(edit::MeshLevel::Mesh);
@@ -79,7 +77,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-normals"},
     {.name = "edit-normals-groups"},
     {.name = "edit-normals-lines"},
-    {.name = "edit-normals-check"},
+    {.name = "edit-normals-check"}, // as edit-normals: Check starts open
     {.name = "edit-normals-aim"},
     {.name = "edit-normals-wheel"},
     {.name = "edit-normals-wheel-level"},

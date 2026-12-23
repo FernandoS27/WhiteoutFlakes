@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Delete</span></td><td>Delete the selected material. Its geosets and emitters take a material you pick.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Rename</span></td><td>Rename the selected material.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Purge</span></td><td>Deletes every material that no mesh and no emitter uses.</td><td></td></tr>
-      <tr><td><span class="ui">Layers</span></td><td><span class="ui">Add</span>, <span class="ui">Duplicate</span>, <span class="ui">Remove</span>, <span class="ui">Up</span> and <span class="ui">Down</span> build the stack. A material keeps at least one layer. Set its alpha to 0 to hide it.</td><td></td></tr>
+      <tr><td><span class="ui">Layers</span></td><td><span class="ui">Add</span>, <span class="ui">Duplicate</span>, <span class="ui">Remove</span>, <span class="ui">Up</span> and <span class="ui">Down</span>, the buttons beside the list, build the stack. A row can also be dragged to its place. <span class="ui">Copy</span> and <span class="ui">Paste</span> carry layers to another material, or to another model. A material keeps at least one layer. Set its alpha to 0 to hide it.</td><td></td></tr>
+      <tr><td><span class="ui">Copy</span><br><span class="ui">Paste</span></td><td>Copy the selected layers, with their textures, to paste into another material or another model. What animates them stays here. Paste the copied layers after the selected one. On a StarCraft II material the copied layer takes the place of the selected one.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Blend mode</span></td><td><span class="ui">Opaque</span>, <span class="ui">Alpha key</span>, <span class="ui">Blend</span>, <span class="ui">Additive</span>, <span class="ui">Additive (alpha)</span>, <span class="ui">Modulate</span> or <span class="ui">Modulate 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Shading</span></td><td>A tick for each: <span class="ui">Unshaded</span>, <span class="ui">Two-sided</span>, <span class="ui">Unfogged</span>, <span class="ui">No depth test</span>, <span class="ui">No depth write</span>, <span class="ui">Back faces for shadows</span> and <span class="ui">Ambient occlusion</span> among them.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Which of the game's shaders draws the layer: <span class="ui">HD</span>, <span class="ui">Crystal</span>, <span class="ui">SD on HD</span> or <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Texture animation</span></td><td><span class="ui">Add Texture Animation</span> gives the layer one. The <span class="ui">TVAnim Editor</span> then moves, turns and scales the layer's UVs over time.</td><td></td></tr>
       <tr><td><span class="ui">New</span></td><td>On the <span class="ui">Textures</span> tab. Add textures: from storage or from disk, several at once, or a replaceable one.</td><td></td></tr>
       <tr><td><span class="ui">Relink</span></td><td>On the <span class="ui">Textures</span> tab, where <span class="ui">Rename</span> becomes <span class="ui">Relink</span>. Point the selected texture at another file. Everything that uses it follows.</td><td></td></tr>
+      <tr><td><span class="ui">Used by</span></td><td>On the <span class="ui">Textures</span> tab. The materials, texture sets and emitters that use the selected texture. The arrow beside one goes to it.</td><td></td></tr>
       <tr><td><span class="ui">Re-bake through UV set</span></td><td>On the <span class="ui">Textures</span> tab. Redraws the textures from one of the model's UV sets into another, so that a new layout keeps the old painting.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Animate</span>.</strong> Play the model&#x27;s current sequence on the sample.</li>
   <li><strong><span class="ui">Window</span>.</strong> Show the sample in a window of its own, as large as you drag it. While the window is open, the panel leaves the sample to it.</li>
   <li><strong><span class="ui">UV set</span></strong>, on each layer: which of the mesh's sets of UVs the layer reads.</li>
+  <li><strong>Several at once.</strong> What you change here goes to every picked material of this kind. A dash marks a value they do not share.</li>
 </ul>
 
 <h2 id="work">How the work goes</h2>

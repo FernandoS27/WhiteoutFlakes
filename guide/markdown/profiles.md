@@ -6,7 +6,7 @@ Edit Mode · Workspace
 
 Profiles decides which games the document is written for. One geometry, one skeleton and one set of animations can carry a set of materials for each profile, and the active profile is the one every other workspace edits and the view draws.
 
-![The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of four profiles, Warcraft III Reforged marked Active and the other three Not carried, the active one's details under it, and two numbered marks.](../../resources/guide/img/ws-profiles.webp)
+![The Profiles workspace: the hero playing in the view, and the Profiles panel on the right with a table of six profiles, Warcraft III Reforged marked Active and the other five Not carried, the active one's details under it, and two numbered marks.](../../resources/guide/img/ws-profiles.webp)
 
 *Profiles*, on a Reforged model that carries no other profile yet.
 
@@ -16,7 +16,7 @@ Profiles decides which games the document is written for. One geometry, one skel
 <a id="for"></a>
 ## What it is for
 
-A profile is a target the document is written for, with its own way of drawing a surface. There are four: *Warcraft III (Reforged)*, *Warcraft III (Definitive Edition)*, *Warcraft III (Classic)* and *Generic*. The panel says it in one line: One geometry carries a material set per profile. The active profile is the one every workspace edits and the view draws. Each profile is in one of three states.
+A profile is a target the document is written for, with its own way of drawing a surface. There are six: *Warcraft III (Reforged)*, *Warcraft III (Definitive Edition)*, *Warcraft III (Classic)*, *Generic*, *StarCraft II* and *Heroes of the Storm*. The panel says it in one line: One geometry carries a material set per profile. The active profile is the one every workspace edits and the view draws. Each profile is in one of three states.
 
 | State | The profile |
 |---|---|
@@ -41,7 +41,7 @@ Sets are independent: editing one profile's materials leaves the others as they 
 <a id="setup"></a>
 ## Setting it up
 
-- **What each profile includes.** A profile need not hold every part of the model. The [Nodes](nodes.md) and [Mesh](mesh.md) panels each have a *Profiles* section, with a tick for each profile the node or the mesh is written for.
+- **What each profile includes.** A profile need not hold every part of the model. The [Nodes](nodes.md) and [Mesh](mesh.md) panels each have a *Profiles* section, with a tick for each profile the node or the mesh is written for. Here, under the selected profile's details, a list names what it leaves out, and the **+** on a row puts that node or mesh in.
 - **Its materials** are edited in [Materials](materials.md), which always shows the active profile's set.
 - **What it can hold.** The active profile decides which kinds of node can be made, and so whether the rail has *Effects*.
 

@@ -15,6 +15,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -370,11 +371,7 @@ void AnimationManager::BuildTable(edit::EditSession& session) {
                 Tip("animations.col.blend.tip");
         }
 
-        // The theme's selected-row grey is a shade off the rows behind it, too
-        // faint to count several picks by: the accent, at half strength.
-        ImVec4 pickedInk = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-        pickedInk.w = 0.45f;
-        ImGui::PushStyleColor(ImGuiCol_Header, pickedInk);
+        ui::PushPickedRows();
         const u32 current = session.Timeline().clip;
         const auto section = [](const char* key) {
             ImGui::TableNextRow();
@@ -659,15 +656,9 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
     if (basedOn_ != 0 && basedSource_ != wem::kInvalidIndex) {
         ImGui::Indent();
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        if (ImGui::BeginCombo("##basedsource", document.clips[basedSource_].name.c_str())) {
-            for (const u32 clip : clips.animations) {
-                ImGui::PushID(static_cast<int>(clip));
-                if (ImGui::Selectable(document.clips[clip].name.c_str(), clip == basedSource_))
-                    basedSource_ = clip;
-                ImGui::PopID();
-            }
-            ImGui::EndCombo();
-        }
+        if (ui::SearchCombo combo("##basedsource", document.clips[basedSource_].name.c_str(), clips.animations.size());
+            combo)
+            ui::AnimationRows(combo, document, clips.animations, basedSource_);
         if (basedOn_ == 2) {
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
             ImGui::InputInt(i18n::tr("animations.based_on.ms"), &basedMs_, 1, 33);

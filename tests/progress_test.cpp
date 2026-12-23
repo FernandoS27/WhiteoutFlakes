@@ -199,6 +199,38 @@ TEST_CASE("Task outcomes are delivered once, on the pumping thread", "[progress]
     REQUIRE_FALSE(runner.Busy());
 }
 
+TEST_CASE("A modal task behind one that is not is named while it waits", "[progress][task]") {
+    io::LoadTaskRunner runner;
+    std::atomic<bool> entered{false};
+    std::atomic<bool> go{false};
+    const auto held = [&](io::ProgressMonitor&) {
+        entered = true;
+        while (!go.load())
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return io::TaskResult::Ok();
+    };
+    const auto wait = [&] {
+        while (!entered.load())
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    SECTION("behind a fit nobody blocks the screen for") {
+        runner.Run("fit", held, {}, true, /*modal=*/false);
+        wait();
+        CHECK(runner.Waiting().empty());
+        runner.Run("prewarm", [](io::ProgressMonitor&) { return io::TaskResult::Ok(); }, {}, true, false);
+        CHECK(runner.Waiting().empty());
+        runner.Run("export", [](io::ProgressMonitor&) { return io::TaskResult::Ok(); });
+        CHECK(runner.Waiting() == "export");
+    }
+    SECTION("behind one that already has the screen") {
+        runner.Run("load", held);
+        wait();
+        runner.Run("export", [](io::ProgressMonitor&) { return io::TaskResult::Ok(); });
+        CHECK(runner.Waiting().empty());
+    }
+    go = true;
+}
+
 TEST_CASE("A failing body reports its error, and cancellation outranks it", "[progress][task]") {
     SECTION("failure") {
         io::LoadTaskRunner runner;

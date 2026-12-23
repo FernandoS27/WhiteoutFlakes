@@ -42,7 +42,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
             ImGui::SetTooltip("%s", i18n::tr("workshop.tool.tip"));
         ui::SetNextPopupUnder(toolsAnchor);
         if (ImGui::BeginPopup("##workshoptools")) {
-            WorkshopPanel::BuildToolList(app, true);
+            WorkshopPanel::BuildToolList(app);
             ImGui::EndPopup();
         }
         // The Portrait Maker takes nothing in: its camera is the model's own.
@@ -52,11 +52,14 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
                 PortraitOverlay::NewCamera(app);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", i18n::tr("portrait.camera.new.tip"));
-            if (ui::RibbonButton("##workshop.portrait.frame", ui::Icon::FrameSelected, i18n::tr("portrait.frame"), true,
-                                 false))
+            const bool camera = PortraitOverlay::HasCamera(app);
+            if (ui::RibbonButton("##workshop.portrait.frame", ui::Icon::FrameSelected, i18n::tr("portrait.frame"),
+                                 camera, false))
                 PortraitOverlay::FrameSubject(app);
-            if (ImGui::IsItemHovered())
-                ui::Tooltip(hotkeys::WithKeys(i18n::tr("portrait.frame.tip"), hotkeys::Hotkey::Frame).c_str());
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(hotkeys::WithKeys(i18n::tr(camera ? "portrait.frame.tip" : "portrait.frame.none"),
+                                              hotkeys::Hotkey::Frame)
+                                .c_str());
             return;
         }
         // The Fracture's view picks meshes, or the draft's pieces.
@@ -113,7 +116,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
             const bool clipped = softSession != nullptr && soft.body != 0 &&
                                  edit::IsModelClip(softSession->Document(), softSession->ModelIndex(), soft.clip);
             if (ui::RibbonButton("##workshop.soft.play", soft.playing ? ui::Icon::Pause : ui::Icon::Play,
-                                 i18n::tr(soft.playing ? "layers.pause" : "soft.play"), clipped, soft.playing))
+                                 i18n::tr(soft.playing ? "soft.pause" : "soft.play"), clipped, soft.playing))
                 soft.TogglePlay(edit::ClipMs(softSession->Document().clips[soft.clip]));
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ui::Tooltip(hotkeys::WithKeys(i18n::tr(clipped ? "soft.play.tip" : "soft.play.rest"),

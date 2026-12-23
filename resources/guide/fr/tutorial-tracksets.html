@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>Outil</th><th>Où</th><th>Ce que le programme en dit</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Jeux de pistes</span></td><td>La liste déroulante <span class="ui">Outil</span> en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Aucun jeu de pistes pour l&#x27;instant. Un jeu de pistes regroupe des pistes qu&#x27;une animation joue sur un calque à part, par-dessus le reste de l&#x27;animation : l&#x27;animation à corps scindé de StarCraft II. L&#x27;export StarCraft II (.m3) les écrit ; les autres formats jouent toutes les pistes ensemble.</td></tr>
+      <tr><td><span class="ui">Jeux de pistes</span></td><td>Les icônes en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Aucun jeu de pistes pour l&#x27;instant.</td></tr>
       <tr><td><span class="ui">Ajouter</span></td><td>Le panneau <span class="ui">Jeux de pistes</span></td><td>Ajouter un jeu de pistes neuf et vide.</td></tr>
       <tr><td><span class="ui">Pistes</span></td><td>Le panneau <span class="ui">Jeux de pistes</span></td><td>Cochez les pistes que contient ce jeu. La case d&#x27;un nœud prend toutes ses pistes ; ouvrez un nœud pour les choisir une à une.</td></tr>
       <tr><td><span class="ui">Utilisé par les animations</span></td><td>Le panneau <span class="ui">Jeux de pistes</span></td><td>Une animation cochée joue les pistes de ce jeu sur un calque à part à la priorité du jeu, et toutes les autres pistes à sa priorité par défaut. Quand deux animations jouent en même temps, chaque piste joue celle où sa priorité est la plus haute.</td></tr>
       <tr><td><span class="ui">Nom</span></td><td>Le panneau <span class="ui">Jeux de pistes</span></td><td>Le nom du jeu. L&#x27;export nomme son calque d&#x27;après l&#x27;animation et le jeu, comme Walk_LowerBody.</td></tr>
-      <tr><td><span class="ui">Calques d&#x27;animation</span></td><td>La liste déroulante <span class="ui">Outil</span> en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation.</td></tr>
+      <tr><td><span class="ui">Calques d&#x27;animation</span></td><td>Les icônes en haut du panneau, dans l'<span class="ui">Atelier</span></td><td>Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation.</td></tr>
       <tr><td><span class="ui">Pistes</span></td><td>Le panneau <span class="ui">Calques d&#x27;animation</span>, parmi les lignes d'un calque</td><td>Les pistes de l&#x27;animation que le calque pose : toutes, celles d&#x27;un jeu de pistes (créé avec l&#x27;outil Jeux de pistes) ou une des sous-pistes propres à l&#x27;animation. Une piste sans clé est laissée aux calques du dessous</td></tr>
       <tr><td><span class="ui">Cuire en nouvelle animation</span></td><td>Le pied du panneau <span class="ui">Calques d&#x27;animation</span></td><td>Écrire ce que montre la vue sur toute la durée dans une nouvelle animation, en une seule étape d&#x27;annulation. Les calques restent, pour cuire à nouveau</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. L'outil Jeux de pistes, et un jeu</h2>
 <ol>
-  <li>Sur le rail, choisissez <span class="ui">Atelier</span>. Son panneau s'ouvre sur le premier outil de sa liste déroulante <span class="ui">Outil</span>, <span class="ui">Transfert d&#x27;animations</span>.</li>
-  <li>Ouvrez la liste déroulante <span class="ui">Outil</span> et choisissez <span class="ui">Jeux de pistes</span>. Le panneau montre trois boutons et une note en gris : « Aucun jeu de pistes pour l&#x27;instant. Un jeu de pistes regroupe des pistes qu&#x27;une animation joue sur un calque à part, par-dessus le reste de l&#x27;animation : l&#x27;animation à corps scindé de StarCraft II. L&#x27;export StarCraft II (.m3) les écrit ; les autres formats jouent toutes les pistes ensemble. »</li>
+  <li>Sur le rail, choisissez <span class="ui">Atelier</span>. Son panneau s'ouvre sur le premier de ses outils, <span class="ui">Transfert d&#x27;animations</span>.</li>
+  <li>Cliquez sur l'icône de <span class="ui">Jeux de pistes</span>, en haut du panneau. Le panneau montre trois boutons et une note en gris : « Aucun jeu de pistes pour l&#x27;instant. »</li>
   <li>Appuyez sur <span class="ui">Ajouter</span> : « Ajouter un jeu de pistes neuf et vide. » Un jeu nommé <code>TrackSet</code> est listé, avec « 0 pistes, 0 anims » à côté, et le reste du panneau se remplit. Le nom de l'onglet reçoit un point : un jeu de pistes fait partie du modèle, et le modèle a changé.</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. Calques d'animation, et une animation principale</h2>
 <p>Le jeu de pistes est fait. <span class="ui">Calques d&#x27;animation</span> est l'outil qui s'en sert : « Superposez d&#x27;autres animations à une animation principale, chacune sur une partie de ses pistes et avec un poids animé par clés dans le temps, puis cuisez ce que montre la vue en une nouvelle animation. »</p>
 <ol>
-  <li>Ouvrez la liste déroulante <span class="ui">Outil</span> et choisissez <span class="ui">Calques d&#x27;animation</span>. Le panneau propose une seule liste déroulante, <span class="ui">Animation principale</span>, et une bande avec une règle de temps s'ouvre sous la vue.</li>
+  <li>Cliquez sur l'icône de <span class="ui">Calques d&#x27;animation</span>, en haut du panneau. Le panneau propose une seule liste déroulante, <span class="ui">Animation principale</span>, et une bande avec une règle de temps s'ouvre sous la vue.</li>
   <li>Ouvrez cette liste déroulante, qui affiche <span class="ui">Choisir une animation</span>, et choisissez <code>Attack</code>. L'infobulle de la liste déroulante : « L&#x27;animation sur laquelle les calques sont posés : chaque piste à plein poids dans sa barre, la pose de repos en dehors ».</li>
   <li>Le panneau se remplit : une <span class="ui">Durée</span> de 867 ms, une liste de calques sans rien dedans, et au pied, sous <span class="ui">Cuire</span>, le nom que recevra le résultat, <code>Attack Calques</code>. La bande a deux barres, la nouvelle animation en rouge au-dessus de la principale en violet. Le marine tire sans bouger de place, encore et encore.</li>
 </ol>

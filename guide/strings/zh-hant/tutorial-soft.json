@@ -43,7 +43,7 @@
   "edit.1": "按{{UI:ribbon.edit}}：「{{UIT:ribbon.edit.tip}}」。它的下方會落下一份清單，列出轉換時可以整理的項目。",
   "edit.2": "讓它的勾選項維持原樣，按{{UI:ribbon.edit.enter}}。側邊欄的工作區可以使用了，視窗右上角也寫出整理了什麼：「已最佳化：合併 0 個網格，捨棄 0 個，移除 11 個節點，合併或刪除 0 個材質，移除 1046 個關鍵影格。」",
   "edit.3": "在側邊欄上選擇{{UI:ribbon.mode.workshop}}，也就是最後一個工作區。它一開啟顯示的是它的第一個工具，{{UI:workshop.tool.anim_transfer}}。",
-  "edit.4": "開啟面板頂端、{{UI:workshop.tool}}這個詞旁邊的選擇框，選擇{{UI:workshop.tool.soft_body}}：它是{{UI:workshop.category.animation}}底下的最後一個工具。功能區{{UI:ribbon.group.workshop}}群組的第一顆按鈕開啟的也是同一份清單。",
+  "edit.4": "在面板頂端點一下{{UI:workshop.tool.soft_body}}的圖示：它是{{UI:workshop.category.animation}}那一列的最後一個。功能區{{UI:ribbon.group.workshop}}群組的第一顆按鈕依名稱列出同樣的工具。",
   "edit.5": "功能區的這個群組現在放的是這個工具自己的按鈕：{{UI:soft.choose}}、{{UI:soft.paint}}、{{UI:soft.effect.add}}、{{UI:soft.play}}和{{UI:soft.bake}}。在有軟體之前，除了第一顆以外全都呈灰色。面板先說明該做什麼：「{{UIT:soft.intro}}」接著在{{UI:soft.meshes}}底下列出模型的兩個網格，分別有 2379 和 670 個點，最後一行是：「{{UIT:soft.region.none}}」",
   "alt.optimize": "「編輯模型」下方的清單，標題為「轉換時最佳化」：六個已勾選的選項、一個未勾選的選項「包括半透明網格」，以及「編輯」和「取消」按鈕，指標停在「編輯」上。",
   "alt.toolbox": "面板的工具選擇框已展開：「動畫」底下是「動畫移轉」、「軌道集」、「姿勢階段」、「動畫圖層」、「精簡關鍵影格」和「軟體」；「場景」底下是「場景縮放」、「場景合併」、「破碎」和「範圍」；「攝影機」底下是「頭像製作」。指標停在「軟體」上。",
@@ -75,7 +75,7 @@
   "lumps.5": "模型回到它自己的顏色，上面多了一些標記。功能區的{{UI:soft.paint}}和{{UI:soft.effect.add}}亮了起來。檢視下方開啟了一道時間條，寫著{{UI:soft.strip.rest}}。面板現在則是這個軟體自己的：它的名稱、它的區域、它的團塊、一份空的效果清單，底部還有一行說明建立了什麼：「已在 3049 個點上建立：9 根骨骼直接使用，17 根複製，16 個表面團塊。」",
   "alt.make": "水元素又是藍色的了，身上佈滿青綠色的小圓點和小方塊，檢視下方有一道寫著「靜止」的時間條，面板列出一個軟體 Soft，2 個網格，0 個效果。",
   "fig.make": "{{UI:soft.make}}。檢視下方的時間條就是之後放置效果的地方。",
-  "lumps.note": "<strong>那些標記是什麼。</strong>面板的{{UI:soft.show}}區塊可以開關它們。{{UI:soft.show.lumps}}：「{{UIT:soft.show.lumps.tip}}」{{UI:soft.show.softness}}：「{{UIT:soft.show.softness.tip}}」這個軟體處處柔軟，所以它的點全是青綠色。",
+  "lumps.note": "<strong>那些標記是什麼。</strong>在<a href=\"navigation.html#menu-modes\">檢視列</a>的第三塊標牌上可以開關它們。{{UI:soft.show.lumps}}：「{{UIT:soft.show.lumps.tip}}」{{UI:soft.show.softness}}：「{{UIT:soft.show.softness.tip}}」這個軟體處處柔軟，所以它的點全是青綠色。",
   "lumps.asis": "<strong>有九根骨骼直接使用。</strong>它們是骨架的末端，沒有別的東西依附：水元素腳下那灘水花的八根骨骼，還有頭。烘焙會把關鍵影格寫在這些骨骼本身上，取代動畫原有的關鍵影格，而{{UI:soft.clip.unbake}}會把舊的關鍵影格還回來。從第一個效果開始，面板就用灰色的字這麼說，在它的問題清單裡，也在烘焙按鈕的下方。這是資訊，沒有什麼需要修正。{{UI:soft.copy_all}}則不會動這些關鍵影格，代價是多九根骨骼。",
 
   "h.ripple": "5. 波紋，用於所有動畫",

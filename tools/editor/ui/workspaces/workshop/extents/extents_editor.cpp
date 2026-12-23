@@ -1,5 +1,9 @@
+#include "icon.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/extents/extents_editor.h"
+#include "ui/workspaces/workshop/playing_clip.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/playback_controller.h"
@@ -18,11 +22,14 @@
 #include "ui/workspaces/workshop/extents/extents_overlay.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // ScrollToItem
 
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -34,16 +41,6 @@ namespace wem = ::whiteout::models::wem;
 using form_kit::T;
 using form_kit::Note;
 using form_kit::Tip;
-
-/// A dash of the ink a box is drawn in, ahead of the box's check.
-void Swatch(u32 rgba) {
-    const f32 side = ImGui::GetFrameHeight();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, at.y + side * 0.42f),
-                                              ImVec2(at.x + side * 0.6f, at.y + side * 0.58f), rgba);
-    ImGui::Dummy(ImVec2(side * 0.6f, side));
-    ImGui::SameLine();
-}
 
 /// @p extent as its three sides, or "None" for one that bounds nothing.
 std::string SizeOf(const wem::Extent& extent) {
@@ -90,15 +87,6 @@ void RadiusOf(const wem::Extent& extent) {
     ImGui::TextDisabled("%s %.2f", T("extents.radius"), static_cast<double>(extent.sphereRadius));
 }
 
-/// @p index put into @p list or taken out of it.
-void Toggle(std::vector<u32>& list, u32 index, bool in) {
-    const auto at = std::find(list.begin(), list.end(), index);
-    if (in && at == list.end())
-        list.push_back(index);
-    else if (!in && at != list.end())
-        list.erase(at);
-}
-
 /// What one measure takes to its thread and brings back.
 struct Job {
     wem::Document document;
@@ -112,70 +100,40 @@ struct Job {
 
 ExtentsEditor::ExtentsEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void ExtentsEditor::Build(edit::EditSession& session) {
+void ExtentsEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     edit::ExtentsToolState& tool = app.Edit().Workshop().extents;
     edit::ExtentOptions& options = edit::SessionExtentOptions(session);
     tool.hoveredMesh = ~0u;
-    Note("extents.intro");
-    BuildShow();
-    // Ahead of the measure's check, so a changed option reads as measuring in
-    // the frame it changed.
-    if (BuildOptions(session, options))
-        ++tool.serial;
     const bool current = edit::CurrentMeasure(tool.measure, session.Serial(), session.Revision(), tool.serial);
     if (!running_ && !current)
         StartMeasure(session, options);
     const edit::ModelExtents* measured = current ? tool.measure.extents.get() : nullptr;
     BuildModel(session, measured);
-    // The list takes the room that is left above Recompute and what it said.
-    const f32 footer = ImGui::GetFrameHeightWithSpacing() +
-                       (tool.status.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing() * 2.0f);
-    if (BuildAnimations(session, options, measured, footer))
+    // Either list's ticks make the measure one of other options: the next is
+    // started in the next frame.
+    if (BuildOptions(session, options))
+        ++tool.serial;
+    if (BuildAnimations(session, options, measured))
         ++tool.serial;
 
     // Nothing to write once a measure has found the stated boxes exact.
-    const bool exact = measured && !tool.measure.differs;
-    ImGui::BeginDisabled(exact);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (ImGui::Button(T("extents.recompute"), ImVec2(ImGui::GetContentRegionAvail().x, 0.0f))) {
-        app.Edit().RecomputeExtents();
-        tool.status = app.Edit().Status();
-    }
-    ImGui::PopStyleColor();
-    ImGui::EndDisabled();
-    Tip(exact ? "edit.extents.current" : "extents.recompute.tip");
-    if (!tool.status.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ui::WrappedText(tool.status.c_str());
-        ImGui::PopStyleColor();
-    }
-}
-
-void ExtentsEditor::BuildShow() {
-    edit::ExtentsToolState& tool = ctx_.app.Edit().Workshop().extents;
-    ImGui::SeparatorText(T("extents.show"));
-    const f32 half = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x * 0.5f;
-    const auto toggle = [](const char* key, const char* tip, u32 rgba, bool& on) {
-        Swatch(rgba);
-        ImGui::Checkbox(T(key), &on);
-        Tip(tip);
-    };
-    toggle("extents.model", "extents.model.tip", kExtentsModelRgba, tool.showModel);
-    ImGui::SameLine(half);
-    toggle("extents.animation", "extents.animation.tip", kExtentsAnimationRgba, tool.showAnimation);
-    toggle("extents.geosets", "extents.geosets.tip", kExtentsGeosetRgba, tool.showGeosets);
-    ImGui::SameLine(half);
-    toggle("extents.measured", "extents.measured.tip", kExtentsMeasuredRgba, tool.showMeasured);
-    ImGui::Checkbox(T("extents.spheres"), &tool.showSpheres);
-    Tip("extents.spheres.tip");
+    foot.message = &tool.status;
+    foot.main = {"extents.recompute", "extents.recompute.tip",
+                 measured && !tool.measure.differs ? "edit.extents.current" : nullptr, false, [&app, &tool] {
+                     app.Edit().RecomputeExtents();
+                     tool.status.Done(app.Edit().Status());
+                 }};
 }
 
 bool ExtentsEditor::BuildOptions(const edit::EditSession& session, edit::ExtentOptions& options) {
     edit::ExtentsToolState& tool = ctx_.app.Edit().Workshop().extents;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     bool changed = false;
-    ImGui::SeparatorText(T("extents.options"));
+    if (tool.openIgnored)
+        ImGui::SetNextItemOpen(true);
+    if (!ui::Section("extents.options", ui::Icon::Settings, false))
+        return changed;
     const f32 half = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x * 0.5f;
     changed |= ImGui::Checkbox(T("extents.particles"), &options.particles);
     Tip("extents.particles.tip");
@@ -195,30 +153,32 @@ bool ExtentsEditor::BuildOptions(const edit::EditSession& session, edit::ExtentO
     if (tool.openIgnored)
         ImGui::SetNextItemOpen(true);
     tool.openIgnored = false;
-    const bool open = ImGui::CollapsingHeader((std::string(header) + "###extents.ignored").c_str());
+    const bool open = ui::Section("extents.ignored", ui::Icon::Hidden, false, header);
     Tip("extents.ignored.tip");
     if (open) {
         const f32 rows = static_cast<f32>(std::clamp<usize>(model.meshes.size(), 1, 8));
         if (ImGui::BeginChild("##ignored", ImVec2(0.0f, rows * ImGui::GetFrameHeightWithSpacing() + 4.0f),
                               ImGuiChildFlags_Borders)) {
+            ignoredTicks_.Begin();
             for (u32 m = 0; m < model.meshes.size(); ++m) {
                 const wem::Mesh& mesh = model.meshes[m];
-                bool ignored = std::find(options.ignoredMeshes.begin(), options.ignoredMeshes.end(), m) !=
-                               options.ignoredMeshes.end();
                 char label[160];
                 if (mesh.name.empty())
                     std::snprintf(label, sizeof(label), "#%u##%u", m, m);
                 else
                     std::snprintf(label, sizeof(label), "%s##%u", mesh.name.c_str(), m);
-                if (ImGui::Checkbox(label, &ignored)) {
-                    Toggle(options.ignoredMeshes, m, ignored);
-                    changed = true;
-                }
+                ignoredTicks_.Tick(label, m,
+                                   std::find(options.ignoredMeshes.begin(), options.ignoredMeshes.end(), m) !=
+                                       options.ignoredMeshes.end());
                 // The view marks the one pointed at: a name alone says little.
                 if (ImGui::IsItemHovered())
                     tool.hoveredMesh = m;
                 ImGui::SameLine();
                 ImGui::TextDisabled("%u", mesh.vertexCount());
+            }
+            if (const auto change = ignoredTicks_.End()) {
+                ui::ApplyTicks(*change, options.ignoredMeshes);
+                changed = true;
             }
         }
         ImGui::EndChild();
@@ -232,12 +192,15 @@ void ExtentsEditor::BuildModel(const edit::EditSession& session, const edit::Mod
     ImGui::SeparatorText(T("extents.model"));
     const f32 label = ImGui::GetCursorPosX() +
                       std::max(ImGui::CalcTextSize(T("extents.stated")).x, ImGui::CalcTextSize(T("extents.measured")).x) +
-                      ImGui::GetStyle().ItemSpacing.x * 2.0f;
+                      ImGui::GetStyle().ItemSpacing.x * 3.0f + ImGui::GetFontSize() * 0.8f;
+    // In the inks the view draws the two in.
+    ui::InkDash(kExtentsModelRgba);
     ImGui::TextDisabled("%s", T("extents.stated"));
     ImGui::SameLine(label);
     ImGui::TextUnformatted(SizeOf(stated).c_str());
     CornersTip(stated, measured ? &measured->model : nullptr);
     RadiusOf(stated);
+    ui::InkDash(kExtentsMeasuredRgba);
     ImGui::TextDisabled("%s", T("extents.measured"));
     ImGui::SameLine(label);
     if (!measured) {
@@ -256,34 +219,47 @@ void ExtentsEditor::BuildModel(const edit::EditSession& session, const edit::Mod
 }
 
 bool ExtentsEditor::BuildAnimations(const edit::EditSession& session, edit::ExtentOptions& options,
-                                    const edit::ModelExtents* measured, f32 footer) {
+                                    const edit::ModelExtents* measured) {
     ViewerApp& app = ctx_.app;
     const wem::Document& document = session.Document();
     bool changed = false;
     ImGui::SeparatorText(T("extents.animations"));
-    const std::vector<u32> animations = edit::ListTimelineClips(document, session.ModelIndex()).animations;
+    std::vector<u32> animations = edit::ListTimelineClips(document, session.ModelIndex()).animations;
     if (animations.empty()) {
         Note("extents.animations.none");
         return changed;
     }
-    const u32 playing = ExtentsOverlay::PlayingClip(app);
+    const u32 playing = PlayingClip(app);
     const f32 size = measured ? edit::LongestSide(measured->model) : 0.0f;
     constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
-                                       ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+                                       ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp |
+                                       ImGuiTableFlags_Sortable | ImGuiTableFlags_SortTristate;
     // Every row when the panel has the room, five at the least.
     const f32 row = ImGui::GetFrameHeightWithSpacing();
     const f32 whole = row * (static_cast<f32>(animations.size()) + 1.0f) + 6.0f;
-    const f32 height = std::min(whole, std::max(ImGui::GetContentRegionAvail().y - footer, row * 5.0f));
+    const f32 height = std::min(whole, std::max(ImGui::GetContentRegionAvail().y, row * 5.0f));
     if (!ImGui::BeginTable("##extents", 4, kFlags, ImVec2(0, height)))
         return changed;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn(T("extents.animation"), ImGuiTableColumnFlags_WidthStretch, 3.0f);
-    ImGui::TableSetupColumn(T("extents.col.size"), ImGuiTableColumnFlags_WidthStretch, 3.5f);
-    ImGui::TableSetupColumn(T("extents.col.gap"), ImGuiTableColumnFlags_WidthStretch, 1.3f);
-    ImGui::TableSetupColumn(T("extents.col.model"), ImGuiTableColumnFlags_WidthStretch, 1.4f);
+    constexpr ImGuiTableColumnFlags kPlain = ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort;
+    ImGui::TableSetupColumn(T("extents.animation"), kPlain, 3.0f);
+    ImGui::TableSetupColumn(T("extents.col.size"), kPlain, 3.5f);
+    ImGui::TableSetupColumn(T("extents.col.gap"),
+                            ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_PreferSortDescending, 1.6f);
+    ImGui::TableSetupColumn(T("extents.col.model"), kPlain, 1.4f);
     ImGui::TableHeadersRow();
-    for (u32 i = 0; i < animations.size(); ++i) {
-        const u32 c = animations[i];
+    // The furthest off first, or last; else the model's own order, which a
+    // measure under way keeps too.
+    const auto gapOf = [&](u32 c) {
+        return c < measured->clips.size() ? edit::ExtentGap(document.clips[c].bounds, measured->clips[c]) : 0.0f;
+    };
+    if (const ImGuiTableSortSpecs* sort = ImGui::TableGetSortSpecs(); sort && sort->SpecsCount > 0 && measured) {
+        const bool down = sort->Specs[0].SortDirection == ImGuiSortDirection_Descending;
+        std::stable_sort(animations.begin(), animations.end(),
+                         [&](u32 a, u32 b) { return down ? gapOf(a) > gapOf(b) : gapOf(a) < gapOf(b); });
+    }
+    countedTicks_.Begin();
+    for (const u32 c : animations) {
         const wem::Clip& clip = document.clips[c];
         const wem::Extent* fresh = measured && c < measured->clips.size() ? &measured->clips[c] : nullptr;
         ImGui::TableNextRow();
@@ -292,31 +268,40 @@ bool ExtentsEditor::BuildAnimations(const edit::EditSession& session, edit::Exte
         // A row plays its animation: the view then draws the model in it,
         // inside its box. The row's check is laid over it, so it lets one be.
         ImGui::AlignTextToFramePadding();
-        if (ImGui::Selectable(clip.name.empty() ? "-" : clip.name.c_str(), c == playing,
-                              ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
-                              ImVec2(0.0f, ImGui::GetFrameHeight())))
-            app.Playback().SelectSequence(static_cast<i32>(i));
+        if (ui::PickRow(clip.name.empty() ? "-" : clip.name.c_str(), c == playing,
+                        ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                        ImVec2(0.0f, ImGui::GetFrameHeight())))
+            PlayClip(app, c);
+        // Played from elsewhere, the ribbon or a key: its row comes into view.
+        if (c == playing && std::exchange(followed_, c) != c)
+            ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
         CornersTip(clip.bounds, fresh);
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(SizeOf(clip.bounds).c_str());
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
+        char apart[32];
         if (!fresh)
-            ImGui::TextDisabled("-");
+            ui::RowQuiet(c == playing, "-");
         else if (const f32 gap = edit::ExtentGap(clip.bounds, *fresh); edit::GapMatters(gap, size))
             ImGui::TextColored(ui::ChromeInk(MeasuredInk()), "%.2f", static_cast<double>(gap));
-        else
-            ImGui::TextDisabled("%.2f", static_cast<double>(gap));
-        ImGui::TableNextColumn();
-        bool counted = std::find(options.excludedClips.begin(), options.excludedClips.end(), c) ==
-                       options.excludedClips.end();
-        if (ImGui::Checkbox("##counted", &counted)) {
-            Toggle(options.excludedClips, c, !counted);
-            changed = true;
+        else {
+            std::snprintf(apart, sizeof(apart), "%.2f", static_cast<double>(gap));
+            ui::RowQuiet(c == playing, apart);
         }
+        ImGui::TableNextColumn();
+        countedTicks_.Tick("##counted", c,
+                           std::find(options.excludedClips.begin(), options.excludedClips.end(), c) ==
+                               options.excludedClips.end());
         Tip("extents.col.model.tip");
         ImGui::PopID();
+    }
+    // What is ticked counts; the options hold the ones that do not.
+    if (std::optional<ui::TickList::Change> change = countedTicks_.End()) {
+        change->on = !change->on;
+        ui::ApplyTicks(*change, options.excludedClips);
+        changed = true;
     }
     ImGui::EndTable();
     return changed;

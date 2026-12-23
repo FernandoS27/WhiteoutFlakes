@@ -11,6 +11,8 @@
 #include "edit/physics_wheel_commands.h"
 #include "imgui_ribbon.h"
 #include "ui/force_channels.h"
+#include "ui/hotkeys.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_list_window.h"
 #include "ui/workspaces/physics/physics_overlay.h"
@@ -38,6 +40,9 @@ using physics_ui::Note;
 using physics_ui::NodeName;
 using physics_ui::GlyphButton;
 using physics_ui::EnumCombo;
+using physics_ui::KeyTip;
+using physics_ui::MixedCheckbox;
+using physics_ui::ShownAs;
 using physics_ui::kLabelWidth;
 using physics_ui::ChannelGridOf;
 using physics_ui::kDegrees;
@@ -77,6 +82,13 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
         }
         session.Commit(edit::SetForceFields(document, m, changed));
     };
+    // Whether the picked fields disagree on what @p of reads: shown as —, but
+    // while one of these is being edited.
+    const auto differ = [&](auto of) {
+        return !forceEditing_ && std::any_of(nodes.begin(), nodes.end(), [&](u32 n) {
+            return of(*edit::ForceFieldOf(model, n)) != of(field);
+        });
+    };
     const f32 g = edit::OneG(document);
 
     ImGui::PushID("physics.force");
@@ -97,25 +109,27 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
             ui::Tooltip(T("edit.unlink.tip"));
     }
     const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    const bool kindsDiffer = differ([](const wem::ForceFieldPayload& f) { return f.kind; });
     for (u32 i = 0; i < edit::kCreateForceKinds.size(); ++i) {
         const wem::ForceKind kind = edit::kCreateForceKinds[i];
+        const bool lit = !kindsDiffer && field.kind == kind;
         if (i % 2 != 0)
             ImGui::SameLine();
         ImGui::PushID(static_cast<i32>(i));
-        if (GlyphButton(Id(edit::ForceKindKey(kind)).c_str(), edit::ForceKindIcon(kind), field.kind == kind,
+        if (GlyphButton(Id(edit::ForceKindKey(kind)).c_str(), edit::ForceKindIcon(kind), lit,
                         ImVec2(half, 0.0f)) &&
-            field.kind != kind)
+            !lit)
             changeAll([kind](wem::ForceFieldPayload& each) { each.kind = kind; });
         if (ImGui::IsItemHovered())
             ui::Tooltip(T((std::string(edit::ForceKindKey(kind)) + ".tip").c_str()));
         ImGui::PopID();
     }
-    if (!edit::PushesBodies(field.kind, field.volume))
+    if (!kindsDiffer && !edit::PushesBodies(field.kind, field.volume))
         Note("physics.force.particles_only");
     ImGui::PushItemWidth(-kLabelWidth);
     wem::ForceVolume volume = field.volume;
     if (EnumCombo(Id("physics.force.volume").c_str(), volume, static_cast<u32>(wem::ForceVolume::Count),
-                  &edit::ForceVolumeKey))
+                  &edit::ForceVolumeKey, differ([](const wem::ForceFieldPayload& f) { return f.volume; })))
         changeAll([volume](wem::ForceFieldPayload& each) {
             // A cone's height is an angle's cosine; anything else's a length.
             if ((volume == wem::ForceVolume::Cone) != (each.volume == wem::ForceVolume::Cone)) {
@@ -126,15 +140,17 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
             }
             each.volume = volume;
         });
+    KeyTip("physics.force.volume");
+    const bool strengthsDiffer = differ([](const wem::ForceFieldPayload& f) { return f.strength; });
     ImGui::DragFloat(Id("physics.force.strength").c_str(), &field.strength, std::max(g * 0.01f, 0.01f), -1.0e9f,
-                     1.0e9f, "%.4g");
+                     1.0e9f, ShownAs("%.4g", strengthsDiffer));
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.force.strength.tip"));
     if (settled()) {
         const f32 now = field.strength;
         changeAll([now](wem::ForceFieldPayload& each) { each.strength = now; });
     }
-    if (g > 0.0f) {
+    if (g > 0.0f && !strengthsDiffer) {
         char text[96];
         std::snprintf(text, sizeof text, T("physics.force.in_g"), static_cast<double>(field.strength / g));
         ImGui::TextDisabled("%s", text);
@@ -143,7 +159,8 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     // record keeps half of each.
     const auto size = [&](const char* key, f32 wem::ForceFieldPayload::* member, f32 shown = 1.0f) {
         f32 whole = field.*member * shown;
-        if (ImGui::DragFloat(Id(key).c_str(), &whole, std::max(whole * 0.01f, 0.01f), 0.0f, 1.0e9f, "%.4g"))
+        if (ImGui::DragFloat(Id(key).c_str(), &whole, std::max(whole * 0.01f, 0.01f), 0.0f, 1.0e9f,
+                             ShownAs("%.4g", differ([member](const wem::ForceFieldPayload& f) { return f.*member; }))))
             field.*member = whole / shown;
         if (settled()) {
             const f32 now = field.*member;
@@ -165,7 +182,9 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     case wem::ForceVolume::Cone: {
         size("physics.force.radius", &wem::ForceFieldPayload::width);
         f32 degrees = edit::ConeAngle(field) * kDegrees;
-        if (ImGui::DragFloat(Id("physics.force.angle").c_str(), &degrees, 0.5f, 1.0f, 179.0f, "%.0f\xC2\xB0"))
+        if (ImGui::DragFloat(Id("physics.force.angle").c_str(), &degrees, 0.5f, 1.0f, 179.0f,
+                             ShownAs("%.0f\xC2\xB0",
+                                     differ([](const wem::ForceFieldPayload& f) { return edit::ConeAngle(f); }))))
             edit::SetConeAngle(field, degrees / kDegrees);
         if (settled()) {
             const f32 now = degrees / kDegrees;
@@ -179,10 +198,9 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     }
     const auto flag = [&](const char* key, bool wem::ForceFieldPayload::* member) {
         bool on = field.*member;
-        if (ImGui::Checkbox(Id(key).c_str(), &on))
+        if (MixedCheckbox(Id(key).c_str(), on, differ([member](const wem::ForceFieldPayload& f) { return f.*member; })))
             changeAll([member, on](wem::ForceFieldPayload& each) { each.*member = on; });
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T((std::string(key) + ".tip").c_str()));
+        KeyTip(key);
     };
     flag("physics.force.falloff", &wem::ForceFieldPayload::falloff);
     flag("physics.force.height_gradient", &wem::ForceFieldPayload::heightGradient);
@@ -224,10 +242,11 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button(Id("physics.delete").c_str())) {
-        if (session.Commit(edit::RemoveNodes(document, m, nodes)))
-            session.PhysicsPicks().Clear();
-    }
+    // All that is picked, as the Delete key and the ribbon do.
+    if (ImGui::Button(Id("physics.delete").c_str()))
+        ribbon_.Delete();
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(hotkeys::WithKeys(T("physics.delete.tip"), hotkeys::Hotkey::Delete).c_str());
     ImGui::PopID();
     forceEditing_ = editing;
 }

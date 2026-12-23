@@ -29,10 +29,6 @@ public:
 
     void Build();
 
-    /// The clip the viewport plays: the active sequence's, or `kInvalidIndex`
-    /// for a model with no animation. The panel's list marks it.
-    static u32 PlayingClip(ViewerApp& app);
-
 private:
     /// The marks on the actor: the geosets of the mesh the panel points at.
     void Mark(u32 mesh);

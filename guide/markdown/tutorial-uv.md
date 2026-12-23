@@ -91,7 +91,7 @@ The checker shows stretch and hides the cuts. The second plate of the [view bar]
 
 A seam is marked on edges, so the level changes first. The workspace opens on *Auto*, where a click takes an edge if one is within reach and the face if not. The recording picks *Edge*, so that a click can only be an edge.
 
-1. In the ribbon's *Selection* group, press the level button whose tooltip reads "UV edges", or press <kbd>2</kbd>. The status bar under the view now begins *Edge* and lists what a click does: "Click: edge · Double-click: loop · Drag: marquee · J: path · C: mark seam · Shift+C: clear".
+1. In the ribbon's *Selection* group, press the level button whose tooltip reads "UV edges", or press <kbd>2</kbd>. The status bar under the view now begins *Edge* and lists what a click does: "Click: edge · Double-click: loop · Drag: marquee · Shift or J: path to it · C: mark seam · Shift+C: clear".
 2. Click one edge of the rim where the top of the base meets its side. It takes the selection's colour, and a box is drawn round it in the *UV Editor*.
 3. Press *Loop* (<kbd>Shift</kbd>+<kbd>L</kbd>). The selection runs on from edge to edge until it has gone round the base. A double-click on the edge does the same.
 4. Press *Mark seam* (<kbd>C</kbd>): "Cut the selected edges; on faces, their border, so they come out as their own island". The loop turns red.
@@ -148,7 +148,7 @@ The far gable in the recording's last minute. Its cut is still there.
 
 > **Select the two faces, not the island.** On its way the recording changes to the *Island* level, which widens the selection from the gable to everything joined to it: the frame as well. The clear then takes all that lies inside that: the five seams marked a minute earlier in step 5, so the card drops from 68 to 63, and the breaks the file had across the frame itself. With nothing left to cross it, that frame comes out as a ring in step 9.
 
-> **What does not work, from the forty seconds before the clip.** With only the cut's own edge selected, the recording goes to *Clear seam* in the ribbon, and the line stays. It also tries *Around selection*, which is the opposite of what is wanted: "Cut the border of the faces the selection covers, from any level". The wheel's centre still names it as the last command. With faces selected, the status bar spells out which key does which: "Click: face · Double-click: part · Drag: marquee · C: cut the border · Shift+C: clear the seams inside · U: unwrap exactly these".
+> **What does not work, from the forty seconds before the clip.** With only the cut's own edge selected, the recording goes to *Clear seam* in the ribbon, and the line stays. It also tries *Around selection*, which is the opposite of what is wanted: "Cut the border of the faces the selection covers, from any level". The wheel's centre still names it as the last command. With faces selected, the status bar spells out which key does which: "Click: face · Shift: path to it · Double-click: part · Drag: marquee · C: cut the border · Shift+C: clear the seams inside · U: unwrap exactly these".
 
 <a id="roof"></a>
 ## 7. The roof, and the short edges

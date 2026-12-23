@@ -351,17 +351,17 @@
 <p class="standfirst">L'Atelier contient les outils qui travaillent sur le modèle entier, ou qui font venir quelque chose d'un autre modèle. Chacun est un petit espace de travail à lui seul : en choisir un change le groupe <span class="ui">Atelier</span> du ruban, le panneau et ce que montre la vue.</p>
 
 <figure class="shot">
-  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : son menu d'outils ouvert sous le ruban, qui liste six outils sous Animation, cinq sous Scène et un sous Caméra, avec Remise à l'échelle de la scène coché, et le formulaire de cet outil dans le panneau à droite. Deux repères numérotés.">
+  <img src="../img/ws-workshop.webp" width="1600" height="900" loading="lazy" alt="L'Atelier : le menu des outils ouvert sous le ruban, avec sept outils sous Animation, cinq sous Scène et un sous Caméra, celui qui change l'échelle de la scène étant coché. Dans le panneau de droite, les mêmes outils sont des icônes au-dessus du formulaire de l'outil choisi. Deux repères numérotés.">
   <figcaption>L'<span class="ui">Atelier</span>, avec son menu d'outils ouvert et l'outil <span class="ui">Remise à l&#x27;échelle de la scène</span> choisi.</figcaption>
 </figure>
 <ol class="legend">
   <li><strong>Le bouton d'outil</strong>, le premier du groupe <span class="ui">Atelier</span>, avec son menu ouvert. Son infobulle : « Choisir l&#x27;outil de l&#x27;Atelier, par catégorie ». Tout ce qu'il y a d'autre dans le groupe appartient à l'outil choisi.</li>
-  <li><strong>Le panneau <span class="ui">Atelier</span>.</strong> Le même choix dans une liste déroulante sous <span class="ui">Outil</span>, puis le formulaire de l'outil.</li>
+  <li><strong>Le panneau <span class="ui">Atelier</span>.</strong> Les mêmes outils sous forme d'icônes, par groupe, puis le formulaire de l'outil choisi.</li>
 </ol>
 
 <h2 id="for">À quoi il sert</h2>
 <p>Les autres espaces de travail modifient chacun une partie d'un modèle, une chose à la fois. Un outil de l'Atelier est un travail entier : changer la taille du modèle, faire venir les animations d'un autre modèle, briser un mur en gravats. Il demande quelques choix, montre ce qui se passerait, et le fait en un seul appui.</p>
-<p>Il y en a douze, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
+<p>Il y en a treize, en trois groupes : <span class="ui">Animation</span>, <span class="ui">Scène</span> et <span class="ui">Caméra</span>.</p>
 
 <h2 id="tools">Les outils</h2>
 <div class="tw">
@@ -385,13 +385,14 @@
 </div>
 <p>La plupart partagent une habitude, que leurs propres descriptions répètent : la vue donne un aperçu du résultat pendant que le formulaire se remplit, et le modèle ne change que lorsque le bouton principal de l'outil est pressé. Cet appui est une seule étape pour <span class="ui">Annuler</span>.</p>
 <p>Chaque outil a ci-dessous une section à lui, dans l'ordre du menu : à quoi il sert, une image de l'outil au travail, les contrôles qui comptent le plus, et comment se déroule le travail. Les noms du tableau y mènent.</p>
-<div class="note"><p><strong>Les nœuds sélectionnés.</strong> <span class="ui">Jeux de pistes</span>, <span class="ui">Étapes de pose</span>, <span class="ui">Réduire les clés</span> et <span class="ui">Corps mou</span> peuvent agir sur les nœuds sélectionnés, et la vue de l'Atelier ne dessine aucun nœud sur lequel cliquer. Sélectionnez-les d'abord dans <a href="nodes.html">Nœuds</a> : la sélection est toujours là à votre retour.</p></div>
+<p>Dans un outil qui joue les animations du modèle lui-même, le ruban choisit laquelle, et <kbd>Pg. préc.</kbd> et <kbd>Pg. suiv.</kbd> les parcourent. Tant que <span class="ui">Transfert d&#x27;animations</span>, <span class="ui">Calques d&#x27;animation</span> ou <span class="ui">Fracture</span> est ouvert, <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule un à un les réglages faits dans l'outil avant de passer aux modifications du modèle.</p>
+<div class="note"><p><strong>Nœuds sélectionnés.</strong> <span class="ui">Jeux de pistes</span>, <span class="ui">Étapes de pose</span>, <span class="ui">Réduire les clés</span>, <span class="ui">Ajuster les courbes</span> et <span class="ui">Réduire les os</span> dessinent le squelette sur le modèle, et un clic dans la vue sélectionne un os. <span class="ui">Corps mou</span> peut aussi agir sur les nœuds sélectionnés, mais n'en dessine aucun à cliquer : sélectionnez-les d'abord dans <a href="nodes.html">Nœuds</a>, et la sélection est encore là quand vous revenez.</p></div>
 
 <h2 id="anim-transfer">Transfert d&#x27;animations</h2>
 <p><span class="ui">Transfert d&#x27;animations</span> prend des animations dans un autre modèle, le <strong>donneur</strong>, et les joue sur le squelette de ce modèle. Rien n'est copié clé pour clé. Chaque animation est jouée sur le donneur, et ce que font ses os est réécrit sous forme de clés pour les os de ce modèle auxquels ils sont appariés. Un donneur d'une autre taille, dont les os portent d'autres noms, ou modélisé dans une autre pose de repos peut donc tout de même servir.</p>
 <figure class="shot">
-  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="Transfert d'animations avec un donneur choisi. Dans la vue, le héros est dans une pose de marche prise au donneur. Le panneau nomme le donneur et liste ses animations avec une coche sur chacune, puis les options et le bouton Transférer, et en dessous le tableau Équivalence : les os de ce modèle à gauche, ceux du donneur à droite.">
-  <figcaption>Un donneur choisi. La vue joue la <code>Walk</code> du donneur sur ce modèle. Dans le tableau <span class="ui">Équivalence</span>, chaque os de ce modèle a, à côté de lui, l'os du donneur qui l'anime ; la ligne au-dessus du tableau indique 93 sur 163 associés.</figcaption>
+  <img src="../img/workshop-anim-transfer.webp" width="1600" height="900" loading="lazy" alt="Transfert d'animations avec un donneur choisi. Dans la vue, le héros est dans une pose de cavalier prise au donneur. Le panneau nomme le donneur et liste ses animations avec une coche sur chacune, puis les options et le bouton Transférer, et en dessous le tableau Équivalence : les os de ce modèle à gauche, ceux du donneur à droite.">
+  <figcaption>Un donneur choisi. La vue joue la <code>Stand Ride</code> du donneur sur ce modèle. Dans le tableau <span class="ui">Équivalence</span>, chaque os de ce modèle a, à côté de lui, l'os du donneur qui l'anime ; la ligne au-dessus du tableau indique 93 sur 163 associés.</figcaption>
 </figure>
 <p>Le donneur peut être un fichier sur le disque, un modèle sorti des archives d'un jeu, ou un modèle ouvert dans un autre onglet. Le groupe <span class="ui">Atelier</span> du ruban reprend les deux premiers et <span class="ui">Transférer</span>.</p>
 <h3>Les contrôles qui comptent le plus</h3>
@@ -412,6 +413,7 @@
       <tr><td><span class="ui">Depuis Stand</span></td><td>Mesure le mouvement depuis la première image de l&#x27;animation Stand des deux modèles plutôt que depuis leurs poses de liaison, quand les deux Stand se ressemblent plus que les deux poses de liaison. Une pose de liaison est celle où le squelette a été modélisé ; un Stand est toujours debout.</td></tr>
       <tr><td><span class="ui">Équivalence</span></td><td>Quel nœud du donneur anime chaque nœud de ce modèle. Cliquez sur un donneur pour le changer ; clic droit pour le retirer.</td></tr>
       <tr><td><span class="ui">Associer auto</span></td><td>Associe à nouveau chaque nœud par son nom et par ce que le rig dit de chaque os, en abandonnant les changements faits à la main.</td></tr>
+      <tr><td><span class="ui">Sans correspondance</span></td><td>N&#x27;afficher que les os et les assistants qu&#x27;aucun nœud du donneur ne pilote encore.</td></tr>
       <tr><td><span class="ui">Tous les nœuds</span></td><td>Liste aussi les attaches, émetteurs et autres nœuds qu&#x27;un transfert n&#x27;anime jamais.</td></tr>
       <tr><td><span class="ui">Aperçu</span></td><td>Joue l&#x27;animation en surbrillance sur ce modèle, transférée avec ces réglages, sans modifier le modèle.</td></tr>
       <tr><td><span class="ui">Transférer</span></td><td>Reprend les animations, en une seule étape d&#x27;annulation.</td></tr>
@@ -423,7 +425,7 @@
   <li>Choisissez le donneur : un fichier avec <span class="ui">Choisir un modèle</span>, un modèle sorti des archives d'un jeu avec <span class="ui">Depuis le stockage</span>, ou un modèle ouvert dans un autre onglet avec <span class="ui">Depuis un onglet ouvert</span>. Le panneau le nomme et compte ses nœuds et ses animations.</li>
   <li>Cliquez sur une animation dans la liste. La vue la joue sur ce modèle, transférée avec les réglages tels qu'ils sont. Rien n'a encore changé dans le modèle.</li>
   <li>Choisissez ce qui vient : <span class="ui">Toutes</span>, ou <span class="ui">Sélectionnées</span> et une coche sur chacune de celles que vous voulez. Choisissez ensuite comment elles arrivent parmi celles de ce modèle : <span class="ui">Ajouter</span>, <span class="ui">Union</span> ou <span class="ui">Remplacer</span>.</li>
-  <li>Parcourez le tableau <span class="ui">Équivalence</span>. La ligne au-dessus compte les os qui ont été appariés. Une ligne qui affiche <span class="ui">(aucun)</span> ne reçoit aucun mouvement : cliquez sur sa cellule du donneur pour lui donner un donneur, et faites un clic droit sur une cellule pour défaire une paire qui est fausse. <span class="ui">Associer auto</span> recommence l'appariement.</li>
+  <li>Parcourez le tableau <span class="ui">Équivalence</span>. La ligne au-dessus compte les os qui ont été appariés. Une ligne qui affiche <span class="ui">(aucun)</span> ne reçoit aucun mouvement : cliquez sur sa cellule du donneur pour lui donner un donneur, et faites un clic droit sur une cellule pour défaire une paire qui est fausse. <span class="ui">Associer auto</span> recommence l'appariement. Cochez <span class="ui">Sans correspondance</span> pour ne voir que ceux qui n'ont pas de donneur.</li>
   <li>Cochez <span class="ui">Aperçu</span>, lisez une animation (<kbd>/</kbd>), et quand le résultat paraît bon appuyez sur <span class="ui">Transférer</span>.</li>
 </ol>
 <div class="note"><p><strong>Ce qu'un transfert laisse de côté.</strong> Il fait bouger des os et des auxiliaires, et rien d'autre. Les maillages, les matériaux, les effets et les séquences globales du donneur restent où ils sont : c'est l'outil <a href="#scene-merge">Fusion de scène</a> qui les apporte. <span class="ui">Depuis Stand</span> est décoché à l'ouverture de l'outil. Cochez-le quand le résultat penche ou se tord et que les deux modèles ont été modélisés dans des poses de repos différentes, et jugez-en dans l'aperçu.</p></div>
@@ -464,7 +466,7 @@
 <h2 id="pose-stages">Étapes de pose</h2>
 <p>Une <strong>étape de pose</strong> change la pose après que l'animation l'a faite : une contrainte qui tient un nœud à un autre, une cinématique inverse qui plie un membre jusqu'à ce que son extrémité atteigne une cible, un ressort qui laisse des nœuds traîner en arrière, un ragdoll, un tissu. Cet outil liste les étapes d'un modèle dans l'ordre où elles s'exécutent, ajoute celles qui ne sont pas des contraintes, et les règle.</p>
 <figure class="shot">
-  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Étapes de pose après Ajouter l'IK depuis le rig : quatre étapes dans la liste, une pour chaque jambe et chaque bras, toutes marquées IK de membre. Sous la liste, le formulaire de la première étape : son nom, une coche Activée, les trois os qu'elle pilote, l'auxiliaire cible qu'elle lit, et les boutons Piloter la sélection, Lire la sélection et Retirer l'étape.">
+  <img src="../img/workshop-pose-stages.webp" width="1600" height="900" loading="lazy" alt="Les étapes de pose après l'ajout de l'IK depuis le rig : quatre étapes dans la liste, une pour chaque jambe et chaque bras, toutes d'IK de membre et chacune avec une coche qui l'active ou la désactive. Sous la liste, l'étape sélectionnée dit que l'IK se règle dans Nœuds et présente le bouton qui y mène.">
   <figcaption><span class="ui">Ajouter l&#x27;IK depuis le rig</span> a trouvé deux jambes et deux bras. La première étape pilote une cuisse, un mollet et un pied, et lit l'auxiliaire cible que le bouton a créé au pied.</figcaption>
 </figure>
 <p>Les étapes s'exécutent dans le programme, à chaque image qu'il dessine. Un fichier pour un jeu contient des clés et rien d'autre : un export cuit donc en clés ce que font les étapes. La part d'une étape qui est appliquée peut changer au fil du temps. Son poids s&#x27;anime par clés dans l&#x27;Éditeur de courbes, sous le premier nœud qu&#x27;elle pilote.</p>
@@ -523,6 +525,7 @@
       <tr><td><span class="ui">Clé</span></td><td>Poser une clé de poids du calque sélectionné à la tête de lecture, à la valeur qu&#x27;il y a</td></tr>
       <tr><td><span class="ui">Ajouter</span></td><td>Cliquez sur la ligne de poids du calque sélectionné pour y poser une clé, et faites glisser pour la placer</td></tr>
       <tr><td><span class="ui">Cuire en nouvelle animation</span></td><td>Écrire ce que montre la vue sur toute la durée dans une nouvelle animation, en une seule étape d&#x27;annulation. Les calques restent, pour cuire à nouveau</td></tr>
+      <tr><td><span class="ui">Remplacer la dernière cuisson</span></td><td>L&#x27;écrit par-dessus l&#x27;animation de la dernière cuisson, en une seule étape d&#x27;annulation.</td></tr>
     </tbody>
   </table>
 </div>
@@ -554,7 +557,8 @@
       <tr><td><span class="ui">Garder les clés sur des poses communes</span></td><td>Retire d&#x27;abord un instant de tous les os à la fois, pour que les clés restantes s&#x27;alignent en poses. Plus simple à éditer, plus lourd à stocker.</td></tr>
       <tr><td><span class="ui">Réajuster les tangentes des courbes</span></td><td>Sur une piste Hermite ou Bézier, réajuste les tangentes autour d&#x27;une clé retirée pour que la courbe garde sa forme.</td></tr>
       <tr><td><span class="ui">Toutes les animations</span><br><span class="ui">Animations choisies</span></td><td>Quelles animations sont réduites : toutes, ou celles cochées dans la liste qui s'ouvre.</td></tr>
-      <tr><td><span class="ui">Seulement les nœuds sélectionnés</span></td><td>Seules les pistes des nœuds sélectionnés perdent des clés ; toutes les autres les gardent.</td></tr>
+      <tr><td><span class="ui">Seulement ces nœuds</span></td><td>Seuls les nœuds sélectionnés quand vous cochez perdent des clés ; toute autre piste garde les siennes. Sélectionner d’autres nœuds ensuite n’y change rien.</td></tr>
+      <tr><td><span class="ui">Utiliser la sélection actuelle</span></td><td>Prend les nœuds sélectionnés maintenant à la place de ceux du dessus.</td></tr>
       <tr><td><span class="ui">Réduit</span><br><span class="ui">Original</span></td><td>Ce que joue la vue : la copie réduite, ou le modèle tel qu'il est, pour comparer les deux.</td></tr>
       <tr><td><span class="ui">Appliquer</span></td><td>Écrit la réduction dans le modèle en une seule étape, qu&#x27;Annuler reprend.</td></tr>
     </tbody>
@@ -587,7 +591,8 @@
       <tr><td><span class="ui">Part</span></td><td>Les nombres qu&#x27;une piste convertie peut stocker, en part des clés qu&#x27;elle a en lignes. Une clé de courbe stocke deux ou trois nombres là où une clé de ligne en stocke un.</td></tr>
       <tr><td><span class="ui">Affiner</span></td><td>Là où une courbe dépasse un peu la tolérance, trois tours de plus abaissent sa pire erreur. Un peu moins de clés, pour un calcul plus lent.</td></tr>
       <tr><td><span class="ui">Toutes les animations</span><br><span class="ui">Animations choisies</span></td><td>Quelles animations sont ajustées : toutes, ou celles cochées dans la liste qui s'ouvre.</td></tr>
-      <tr><td><span class="ui">Seulement les nœuds sélectionnés</span></td><td>Seules les pistes des nœuds sélectionnés sont ajustées ; toutes les autres restent telles quelles.</td></tr>
+      <tr><td><span class="ui">Seulement ces nœuds</span></td><td>Seuls les nœuds sélectionnés quand vous cochez sont ajustés ; toute autre piste reste telle quelle. Sélectionner d’autres nœuds ensuite n’y change rien.</td></tr>
+      <tr><td><span class="ui">Utiliser la sélection actuelle</span></td><td>Prend les nœuds sélectionnés maintenant à la place de ceux du dessus.</td></tr>
       <tr><td><span class="ui">Ajusté</span><br><span class="ui">Original</span></td><td>Ce que joue la vue : la copie ajustée, ou le modèle tel qu'il est, pour comparer les deux.</td></tr>
       <tr><td><span class="ui">Appliquer</span></td><td>Écrit les courbes dans le modèle en une seule étape, qu&#x27;Annuler reprend.</td></tr>
       <tr><td><span class="ui">Cuire en clés linéaires</span></td><td>Le chemin inverse : chaque courbe de la portée est découpée en lignes sur la grille des images puis allégée, en une seule étape.</td></tr>
@@ -606,7 +611,7 @@
 <h2 id="soft-body">Corps mou</h2>
 <p><span class="ui">Corps mou</span> rend molle une partie d'un modèle : un ventre qui se balance, de l'eau qui ondule, un corps qui fond en flaque. Un modèle dans un jeu n'a que des os : l'outil fabrique donc la mollesse avec des os. La partie que vous choisissez reçoit des <strong>blocs</strong> que sa peau suivra, vous ajoutez des <strong>effets</strong> et les placez dans les animations, et une <strong>cuisson</strong> écrit ce que fait chaque bloc sous forme de clés.</p>
 <figure class="shot">
-  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="Corps mou sur l'élémentaire d'eau : le corps dessiné en bleu avec un repère à chaque bloc. Sous la vue, une bande avec l'animation Stand 1 choisie et une barre pour chaque effet qui y est placé. Le panneau montre les réglages de l'effet Tremblement, la section Clip avec son bouton Cuire, les coches Afficher et une liste de problèmes.">
+  <img src="../img/workshop-soft-body.webp" width="1600" height="1000" loading="lazy" alt="Corps mou sur l'élémentaire d'eau : le corps dessiné en bleu avec un repère à chaque bloc. Sous la vue, une bande avec l'animation Stand 1 choisie et une barre pour chaque effet qui y est placé. Le panneau montre les réglages de l'effet Tremblement, la section Clip avec son bouton Cuire et une liste de problèmes.">
   <figcaption>Un corps mou avec cinq effets, montré dans <code>Stand 1</code>. Chaque barre de la bande est la plage de l'animation dans laquelle un effet agit. Le panneau est sur le <span class="ui">Tremblement</span> ; en dessous, la section <span class="ui">Clip</span> dit que cette animation n'est pas encore cuite.</figcaption>
 </figure>
 <p>Le modèle est <code>WaterElementalDE.wem</code>, du dossier <code>samples</code>, après un seul appui sur le démarrage rapide <span class="ui">Élémentaire d&#x27;eau</span>. Le tutoriel <a href="tutorial-soft.html">Un corps mou pour l'élémentaire d'eau</a> construit la même chose à la main, un effet à la fois. Cette section en est la version courte.</p>
@@ -642,7 +647,7 @@
       <tr><td><span class="ui">Démarrage rapide</span></td><td>Un clic règle les effets du corps et où ils agissent. Chacun n&#x27;est qu&#x27;un point de départ.</td><td></td></tr>
       <tr><td><span class="ui">Placer</span></td><td>Place l&#x27;effet sur toute cette animation.</td><td></td></tr>
       <tr><td><span class="ui">Dans toutes les animations</span></td><td>Actif dans toute animation qui n&#x27;en place aucune plage. Une plage placée dans une animation y prend le dessus.</td><td></td></tr>
-      <tr><td><span class="ui">Lire</span></td><td>Joue les effets du corps mou dans la vue.</td><td class="keys"><kbd>/</kbd></td></tr>
+      <tr><td><span class="ui">Lire les effets</span></td><td>Joue les effets du corps mou dans la vue.</td><td class="keys"><kbd>/</kbd></td></tr>
       <tr><td><span class="ui">Cuire</span></td><td>Écrit le mouvement du corps mou dans l&#x27;animation sous forme de clés.</td><td></td></tr>
       <tr><td><span class="ui">Annuler la cuisson</span></td><td>Rétablit les clés de l&#x27;animation telles qu&#x27;elles étaient avant la cuisson.</td><td></td></tr>
       <tr><td><span class="ui">Faire des blocs de vrais os</span></td><td>Ajoute les copies et les blocs de surface au modèle comme os : les couloirs deviennent des poids de peau et les pistes cuites des clés. C&#x27;est le moyen de les modifier à la main dans Peau ou Animations. Le corps mou disparaît ensuite.</td><td></td></tr>
@@ -656,7 +661,7 @@
   <li>Appuyez sur <span class="ui">Créer le corps mou</span>. Le modèle ne bouge pas encore autrement.</li>
   <li>Ajoutez des effets avec <span class="ui">Ajouter un effet</span>, ou appuyez sur <span class="ui">Démarrage rapide</span> pour un jeu d'effets déjà placés.</li>
   <li>Choisissez une animation dans la liste déroulante à gauche de la bande. Faites glisser la barre d'un effet pour la déplacer, une extrémité pour la redimensionner, un coin supérieur pour régler son amorti d'entrée ou de sortie. <span class="ui">Placer</span>, sur la ligne d'un effet, le pose sur toute l'animation.</li>
-  <li>Appuyez sur <span class="ui">Lire</span> et changez les réglages jusqu'à ce que le corps bouge comme il faut. La vue est un aperçu : rien n'est encore écrit.</li>
+  <li>Appuyez sur <span class="ui">Lire les effets</span> et changez les réglages jusqu'à ce que le corps bouge comme il faut. La vue est un aperçu : rien n'est encore écrit.</li>
   <li>Appuyez sur <span class="ui">Cuire</span> pour l'animation de la bande, ou sur le bouton en dessous, qui cuit toutes les animations qui en ont besoin. Tant qu'une animation n'est pas cuite, un fichier la joue sans son corps mou.</li>
 </ol>
 <div class="note"><p><strong>Lisez la liste des problèmes au pied du panneau.</strong> Elle dit, entre autres, quelles animations ont des effets et pas encore de cuisson. Et réfléchissez à deux fois avant d'appuyer sur <span class="ui">Faire des blocs de vrais os</span>. C'est le moyen de modifier les blocs à la main, et seul <span class="ui">Annuler</span> revient dessus : le corps mou, ses effets et leurs barres disparaissent ensuite.</p></div>
@@ -683,7 +688,7 @@
 <h3>Comment se déroule le travail</h3>
 <ol>
   <li>Saisissez un <span class="ui">Facteur</span>, ou la <span class="ui">Hauteur</span> que le modèle doit avoir. L'un règle l'autre.</li>
-  <li>Cochez <span class="ui">Aperçu</span> pour voir le modèle à sa nouvelle taille dans la vue.</li>
+  <li>La vue montre le modèle à sa nouvelle taille. Décochez <span class="ui">Aperçu</span> pour le voir tel qu'il est.</li>
   <li>Appuyez sur <span class="ui">Remettre à l&#x27;échelle</span>. Le bouton est grisé tant que le facteur vaut 1.</li>
 </ol>
 <div class="note"><p><strong>Un modèle StarCraft II ou Heroes of the Storm</strong> emporte avec lui les enregistrements que le jeu lit à côté de ses maillages : la portée de ses lumières, les plans de découpe de ses caméras, ses tests d'impact et sa boîte d'ombre. Un champ de vision, un angle ou une couleur n'est pas une longueur et reste tel quel.</p></div>
@@ -715,6 +720,7 @@
       <tr><td><span class="ui">Résumé</span></td><td>Ce que fera la fusion, en chiffres, et ses avertissements. Lisez-les avant d'appuyer sur <span class="ui">Fusionner</span>.</td></tr>
       <tr><td><span class="ui">Donneur</span><br><span class="ui">Résultat</span></td><td>Le donneur tel quel, la ligne sélectionnée mise en évidence. Le modèle tel que la fusion le laisserait, jouant l&#x27;animation de la ligne</td></tr>
       <tr><td><span class="ui">Par défaut</span></td><td>Ramener chaque choix à ce que la fusion ferait d&#x27;elle-même</td></tr>
+      <tr><td><span class="ui">Annuler</span></td><td>Fermer sans fusionner. Rouvrir les options ramène chaque choix.</td></tr>
       <tr><td><span class="ui">Fusionner</span></td><td>Fusionner comme l&#x27;indiquent les onglets, en une seule étape qu&#x27;Annuler défait</td></tr>
     </tbody>
   </table>
@@ -733,8 +739,8 @@
       <tr><td><span class="ui">Oublier</span></td><td>Retirer le groupe de cette liste ; le modèle le conserve</td></tr>
       <tr><td><span class="ui">Déplacer</span><br><span class="ui">Pivoter</span><br><span class="ui">Échelle</span></td><td>Le gizmo que porte le groupe sélectionné dans la vue, pour le déplacer, le faire pivoter ou le mettre à l'échelle (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>). Un groupe est mis à l'échelle de la même façon sur chaque axe.</td></tr>
       <tr><td><span class="ui">Position</span></td><td>Où se trouve l&#x27;auxiliaire du groupe ; tapez un emplacement pour y déplacer le groupe</td></tr>
-      <tr><td><span class="ui">Pivoter</span></td><td>Faire pivoter le groupe autour de son auxiliaire de ces angles, en degrés autour de X, Y et Z</td></tr>
-      <tr><td><span class="ui">Mettre à l&#x27;échelle</span></td><td>Mettre le groupe à l&#x27;échelle de ce facteur autour de son auxiliaire, émetteurs compris</td></tr>
+      <tr><td><span class="ui">Pivoter</span></td><td>Saisissez un angle autour de X, Y ou Z, en degrés : le groupe pivote d&#x27;autant autour de son auxiliaire</td></tr>
+      <tr><td><span class="ui">Mettre à l&#x27;échelle</span></td><td>Saisissez un facteur : le groupe est mis à l&#x27;échelle d&#x27;autant autour de son auxiliaire, émetteurs compris</td></tr>
       <tr><td><span class="ui">Cadrer</span></td><td>Amener la caméra sur le groupe</td></tr>
       <tr><td><span class="ui">Poser au sol</span></td><td>Déplacer le groupe pour que son point le plus bas repose sur le sol</td></tr>
     </tbody>
@@ -744,7 +750,7 @@
 <ol>
   <li>Appuyez sur <span class="ui">Fusionner un modèle</span>, <span class="ui">Depuis le stockage</span> ou <span class="ui">Depuis un onglet ouvert</span> et choisissez le modèle. Les Options de fusion s'ouvrent.</li>
   <li>Dans la rangée du haut, réglez <span class="ui">Apporter</span> sur ce qui doit venir, et <span class="ui">Attacher à</span> sur le nœud de ce modèle auquel le groupe est accroché : une main pour une arme.</li>
-  <li>Parcourez les onglets. Sélectionnez une ligne pour la voir dans l'aperçu, et faites passer l'aperçu de <span class="ui">Donneur</span> à <span class="ui">Résultat</span>.</li>
+  <li>Parcourez les onglets. Sélectionnez une ligne pour la voir dans l'aperçu, et faites passer l'aperçu de <span class="ui">Donneur</span> à <span class="ui">Résultat</span>. Dans <span class="ui">Objets</span>, <kbd>Maj</kbd> et <kbd>Ctrl</kbd> prennent plusieurs lignes, et un choix fait dans l'une vaut pour toutes.</li>
   <li>Lisez les avertissements dans <span class="ui">Résumé</span> et appuyez sur <span class="ui">Fusionner</span>.</li>
   <li>De retour dans le panneau, le groupe est listé et sélectionné. Placez-le avec le gizmo ou avec les nombres sous <span class="ui">Placer</span> ; <span class="ui">Poser au sol</span> le pose sur le sol. <span class="ui">Rouvrir les options</span> annule la fusion et rouvre la fenêtre avec chaque choix tel qu'il était.</li>
 </ol>
@@ -765,9 +771,11 @@
     <tbody>
       <tr><td><span class="ui">Maillages</span></td><td>Quels maillages se brisent, et en combien de morceaux chacun. Un maillage peut être gardé <span class="ui">Entier</span>, ou recevoir un nombre à lui.</td></tr>
       <tr><td><span class="ui">Quand</span></td><td>L'animation dans laquelle la fracture part, le moment dans celle-ci, la vitesse des morceaux une fois lâchés, et ce qui est dessiné avant.</td></tr>
-      <tr><td><span class="ui">Bris</span></td><td>Comment ils se brisent. <span class="ui">Fracture</span> disperse des cellules au hasard, pour des éclats. <span class="ui">Tranches</span> coupe selon des plans que vous placez dans la vue. En dessous : ce que portent les faces brisées, et ce qui est fait d'un maillage troué.</td></tr>
+      <tr><td><span class="ui">Bris</span></td><td>Comment ils se brisent. <span class="ui">Fracture</span> disperse des cellules au hasard, pour des éclats. <span class="ui">Tranches</span> coupe selon des plans que vous placez dans la vue. En dessous : ce qui est fait d'un maillage troué.</td></tr>
       <tr><td><span class="ui">Fixes</span></td><td>Quels morceaux volent et lesquels restent debout, choisis dans la vue ou par une règle.</td></tr>
-      <tr><td><span class="ui">Départ</span></td><td>Comment le souffle part : la poussée et sa force, l'ordre dans lequel les morceaux lâchent, et ce dont les morceaux sont faits.</td></tr>
+      <tr><td><span class="ui">Départ</span></td><td>Comment le souffle part : la poussée et sa force et l'ordre dans lequel les morceaux lâchent.</td></tr>
+      <tr><td><span class="ui">Remplissage</span></td><td>Ce que portent les faces brisées : le matériau de l'extérieur, ou un matériau à elles.</td></tr>
+      <tr><td><span class="ui">Physique</span></td><td>Ce dont les morceaux sont faits, ce qui règle leur poids, leur glissement et leur rebond.</td></tr>
       <tr><td><span class="ui">Simuler</span></td><td>Joue le souffle sur le brouillon, et dit si les morceaux sont au repos à la fin de l'animation.</td></tr>
     </tbody>
   </table>
@@ -777,7 +785,7 @@
   <table>
     <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th><th>Touche</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Le clic choisit</span><br><span class="ui">Maillages</span></td><td>Un clic dans la vue choisit les maillages à briser. Maj ajoute, Ctrl retire, un glissement en attrape plusieurs. Un morceau vaut pour son maillage.</td><td class="keys"><kbd>1</kbd></td></tr>
+      <tr><td><span class="ui">Le clic choisit</span><br><span class="ui">Maillages</span></td><td>Un clic dans la vue choisit les maillages à briser. Maj ajoute, Ctrl ajoute ou retire, Ctrl+Maj retire, un glissement en attrape plusieurs. Un clic dans le vide ne change rien. Un morceau vaut pour son maillage.</td><td class="keys"><kbd>1</kbd></td></tr>
       <tr><td><span class="ui">Le clic choisit</span><br><span class="ui">Morceaux</span></td><td>Un clic dans la vue choisit les morceaux du brouillon, pour les rendre fixes ou dynamiques.</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Depuis Maillage</span></td><td>Briser les maillages choisis dans l&#x27;espace Maillage</td><td></td></tr>
       <tr><td><span class="ui">Clip</span></td><td>Le clip dans lequel le souffle part</td><td></td></tr>
@@ -826,8 +834,8 @@
 </div>
 <h3>Comment se déroule le travail</h3>
 <ol>
-  <li>Avec <span class="ui">Maillages</span> activé (<kbd>1</kbd>), cliquez dans la vue sur les maillages à briser. <kbd>Maj</kbd> en ajoute un, et un glissement en attrape plusieurs. <span class="ui">Depuis Maillage</span> prend à la place ceux choisis dans l'espace de travail Maillage.</li>
-  <li>Réglez comment ils se brisent : <span class="ui">Morceaux</span> pour leur nombre et <span class="ui">Plus petits près du centre</span> pour l'endroit où ils sont plus petits, ou <span class="ui">Tranches</span> et ses plans. La vue redessine le brouillon après chaque changement. <span class="ui">Vue éclatée</span> en écarte les morceaux pour regarder à l'intérieur.</li>
+  <li>Avec <span class="ui">Maillages</span> activé (<kbd>1</kbd>), cliquez dans la vue sur les maillages à briser. <kbd>Maj</kbd> en ajoute un, et un glissement en attrape plusieurs. <span class="ui">Depuis Maillage</span> prend à la place ceux choisis dans l'espace de travail Maillage. Un clic dans le vide laisse la liste telle quelle ; <span class="ui">Vider</span> ou <kbd>Échap</kbd> la vide.</li>
+  <li>Réglez comment ils se brisent : <span class="ui">Morceaux</span> pour leur nombre et <span class="ui">Plus petits près du centre</span> pour l'endroit où ils sont plus petits, ou <span class="ui">Tranches</span> et ses plans. La vue redessine le brouillon après chaque changement. <span class="ui">Vue éclatée</span> en écarte les morceaux pour regarder à l'intérieur. Elle s'active sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a>.</li>
   <li>Décidez de ce qui reste. Passez à <span class="ui">Morceaux</span> (<kbd>2</kbd>), choisissez des morceaux et appuyez sur <span class="ui">Fixe</span> (<kbd>S</kbd>), ou utilisez une règle comme <span class="ui">Sous une hauteur</span>.</li>
   <li>Sous <span class="ui">Quand</span>, choisissez l'animation et le moment où cela part, et une <span class="ui">Vitesse</span> inférieure à 1 pour un ralenti. Si le modèle n'a pas d'animation Death, l'outil en ajoute une de trois secondes. Sous <span class="ui">Départ</span>, appuyez sur un démarrage rapide.</li>
   <li>Appuyez sur <span class="ui">Simuler</span> et regardez. Déplacez le centre dans la vue (<kbd>W</kbd>), faites glisser la poignée sur son bord pour régler sa portée, changez la force, et simulez de nouveau. Si des morceaux bougent encore à la fin, le panneau propose d'allonger l'animation.</li>
@@ -838,7 +846,7 @@
 <h2 id="extents">Étendue</h2>
 <p>Tout modèle déclare des boîtes autour de lui-même : une pour le modèle, une pour chaque animation, une pour chaque geoset. Un jeu les lit pour décider si le modèle est à l'écran et si un clic l'a touché. Une boîte trop petite fait disparaître un modèle au bord de l'écran ou le rend difficile à sélectionner, et une boîte restée d'avant une modification ne convient plus. <span class="ui">Étendue</span> dessine les boîtes déclarées autour du modèle pendant qu'il joue, à côté de celles que donne une nouvelle mesure.</p>
 <figure class="shot">
-  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="Étendue sur un héros qui joue sa deuxième animation : des boîtes et des sphères colorées autour de la silhouette, bleues pour le modèle, vertes pour l'animation, grises pour les geosets et orange pour celles qui sont mesurées. Le panneau contient les coches Afficher, les options Mesure, les tailles déclarée et mesurée du modèle, un tableau des animations avec pour chacune une taille, un chiffre Écart et une coche Dans le modèle, et le bouton Recalculer l'étendue.">
+  <img src="../img/workshop-extents.webp" width="1600" height="900" loading="lazy" alt="Étendue sur un héros qui joue sa deuxième animation : des boîtes et des sphères colorées autour de la silhouette, bleues pour le modèle, vertes pour l'animation, grises pour les geosets et orange pour celles qui sont mesurées. Le panneau contient les tailles déclarée et mesurée du modèle, un tableau des animations avec pour chacune une taille, un chiffre Écart et une coche Dans le modèle, et le bouton Recalculer l'étendue.">
   <figcaption>Déclarée contre mesurée. La boîte déclarée du modèle, en bleu, fait 162 sur 237 sur 323 unités. Mesurée sur toutes les animations, en orange, elle atteint 534 sur 513 sur 528. La colonne <span class="ui">Écart</span> dit de combien la boîte déclarée de chaque animation s'écarte de sa boîte mesurée.</figcaption>
 </figure>
 <p>L'enregistrement et l'exportation mesurent de nouveau les boîtes d'eux-mêmes : un modèle enregistré d'ici ne part donc pas avec des boîtes périmées. Ce que l'outil ajoute, c'est de les voir et d'avoir son mot à dire sur la façon dont elles sont mesurées : si ce que projettent les émetteurs compte, quelle marge laisser, quels geosets et quelles animations laisser de côté. Tant que cet onglet est ouvert, l&#x27;enregistrement et l&#x27;exportation mesurent aussi de cette façon.</p>
@@ -865,7 +873,7 @@
 </div>
 <h3>Comment se déroule le travail</h3>
 <ol>
-  <li>Ouvrez l'outil. Il mesure aussitôt, et partout où une boîte déclarée diffère de sa boîte mesurée, la boîte mesurée est dessinée à côté.</li>
+  <li>Ouvrez l'outil. Il mesure aussitôt, et partout où une boîte déclarée diffère de sa boîte mesurée, la boîte mesurée est dessinée à côté. Les boîtes à dessiner se choisissent sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a>.</li>
   <li>Cliquez sur la ligne d'une animation pour la jouer, et voyez le modèle dans la boîte de cette animation. La colonne <span class="ui">Écart</span> montre quelles boîtes déclarées sont les plus éloignées de ce qui a été mesuré.</li>
   <li>Réglez la façon de mesurer, sous <span class="ui">Mesure</span> : cochez <span class="ui">Particules</span> et <span class="ui">Rubans</span> pour un modèle dont les effets dépassent ses maillages, ajoutez un peu de <span class="ui">Marge</span>, et cochez un sol ou une lueur dans la liste des geosets ignorés pour l'exclure.</li>
   <li>Appuyez sur <span class="ui">Recalculer l&#x27;étendue</span>. Quand les boîtes déclarées sont déjà exactes, le bouton est grisé.</li>
@@ -875,10 +883,10 @@
 <h2 id="reduce-bones">Réduire les os</h2>
 <p><span class="ui">Réduire les os</span> retire les os dont le modèle peut se passer. Il ne regarde que les os sans enfants. Un tel os part quand les os restants peuvent porter ses sommets d'assez près, mesuré sur toutes les animations, et les poids de ses sommets passent alors à ces os. Les os gardés gardent leurs clés, et un parent peut partir une fois ses enfants partis. Moins d'os, c'est un fichier plus petit, avec moins de pistes.</p>
 <figure class="shot">
-  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Réduire les os sur un héros : le panneau avec Qualité sur Moyenne, S'arrêter à décoché à côté de 32 os, la ligne « 27 os sur 159 peuvent partir : les sommets bougent de 0.007 en moyenne, 1.302 au plus. » et le bouton Appliquer.">
+  <img src="../img/workshop-reduce-bones.webp" width="1600" height="900" loading="lazy" alt="Réduire les os sur un héros : le panneau avec Qualité sur Moyenne, S'arrêter à décoché à côté de 32 os, la ligne « 27 os sur 159 peuvent partir : les sommets bougent de 0.007 en moyenne, 1.302 au plus. », une liste de ces os par leur nom et le bouton Appliquer.">
   <figcaption>La qualité telle qu'elle vient, sur un héros : 27 de ses 159 os peuvent partir, et aucun sommet ne bouge de plus de 1,3 unité, moins d'un demi pour cent de sa hauteur.</figcaption>
 </figure>
-<p>L'outil se met à chercher dès qu'il s'ouvre, et de nouveau chaque fois qu'un réglage ou le modèle change. Le reste du programme reste utilisable pendant ce temps. Sa ligne dit alors combien d'os peuvent partir, et de combien les sommets bougent, en moyenne et au plus, dans les unités du modèle. La vue montre le modèle tel qu'il est : rien ne change avant <span class="ui">Appliquer</span>.</p>
+<p>L'outil se met à chercher dès qu'il s'ouvre, et de nouveau chaque fois qu'un réglage ou le modèle change. Le reste du programme reste utilisable pendant ce temps. Sa ligne dit alors combien d'os peuvent partir, et de combien les sommets bougent, en moyenne et au plus, dans les unités du modèle. Sous <span class="ui">Os retirés</span>, ils sont listés par leur nom, et la vue les marque en rouge. Rien ne change avant <span class="ui">Appliquer</span>.</p>
 <p>Certains os restent toujours : un os que le jeu trouve par son nom, un os en panneau, un os qui porte une boîte d'ombre de StarCraft II, un os qu'utilise autre chose que ses propres poids et clés (une partie rigide, une étape de pose, un corps physique, un tissu, un événement), et un os qui porte un nœud qui reste, comme un point d'attache.</p>
 <h3>Les contrôles qui comptent le plus</h3>
 <div class="tw">
@@ -903,10 +911,10 @@
 <h2 id="portrait">Créateur de portrait</h2>
 <p>Le portrait d'une unité de Warcraft III, le visage dans la console en bas de l'écran, est le modèle vu à travers sa première caméra. Le <span class="ui">Créateur de portrait</span> fait de la vue le viseur de cette caméra. Il dessine le cadre du portrait dans la forme même que lui donne le jeu, assombrit ce qui tombe en dehors, et éclaire le modèle comme le jeu éclaire un portrait. Déplacer la vue déplace la caméra.</p>
 <figure class="shot">
-  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="Le Créateur de portrait : la tête et les épaules du héros dans un cadre clair, le reste de la vue assombri, et sous le cadre la ligne Portrait 0.08 sur 0.0856, 144 sur 154 px en 1080p. Le panneau contient les sections Caméra, Objectif, Placement, Pose et Studio.">
+  <img src="../img/workshop-portrait.webp" width="1600" height="900" loading="lazy" alt="Le Créateur de portrait : la tête et les épaules du héros dans un cadre clair, le reste de la vue assombri, et sous le cadre la ligne Portrait 0.08 sur 0.0856, 144 sur 154 px en 1080p. Le panneau contient les sections Caméra, Objectif, Placement et Pose.">
   <figcaption>Une nouvelle caméra de portrait sur le héros. Le cadre est la forme du portrait dans le jeu, et la ligne en dessous donne sa taille sur un écran 1080p. Le groupe du ruban contient <span class="ui">Nouvelle caméra</span> et <span class="ui">Cadrer le sujet</span>.</figcaption>
 </figure>
-<p>La souris manie directement la caméra. Dans la vue : glisser avec le bouton droit fait tourner la caméra autour de la cible, avec le gauche ou celui du milieu la fait glisser, la molette la rapproche ou l&#x27;éloigne, et Maj avec la molette zoome l&#x27;objectif. <span class="ui">Annuler</span> défait un déplacement.</p>
+<p>La souris manie directement la caméra. Glisser avec le bouton droit fait tourner la caméra autour de la cible, avec le gauche ou celui du milieu la fait glisser, la molette la rapproche ou l&#x27;éloigne, et Maj avec la molette zoome l&#x27;objectif. <span class="ui">Annuler</span> défait un déplacement. L'assombrissement autour, les tiers et l'éclairage du jeu s'activent sur la troisième plaque de la <a href="navigation.html#menu-modes">barre de vue</a>.</p>
 <h3>Les contrôles qui comptent le plus</h3>
 <div class="tw">
   <table>

@@ -21,6 +21,7 @@
 
 #include <imgui.h>
 
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -74,6 +75,10 @@ public:
     void HideSelected();
     /// Shift+H: every other mesh's geosets do.
     void IsolateSelected();
+    /// The same two over @p meshes: what the element views hide, whose
+    /// selection is elements and not meshes. One hidden is let go of.
+    void HideMeshes(std::span<const u32> meshes);
+    void IsolateMeshes(std::span<const u32> meshes);
     /// Ctrl+H: the hidden set empties.
     void ShowAll();
     /// The selection frozen: drawn dim and never picked in the view, and so

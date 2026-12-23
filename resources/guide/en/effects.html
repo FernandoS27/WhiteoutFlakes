@@ -398,6 +398,7 @@
   <li><strong><span class="ui">Emit</span>.</strong> As animated plays the effect&#x27;s own rate and visibility; Always shows it at the largest rate it reaches, visible throughout.</li>
   <li><strong><span class="ui">Warm start</span>.</strong> Open on the effect&#x27;s steady state instead of an empty frame filling up.</li>
   <li><strong><span class="ui">Tick</span>.</strong> Steps a second. A ribbon lays one edge per step, so this is how a player at that frame rate sees its trail.</li>
+  <li><strong>Several at once.</strong> What you change here goes to every picked node of this kind. A dash marks a value they do not share.</li>
 </ul>
 
 <h2 id="work">How the work goes</h2>
@@ -406,7 +407,7 @@
   <li>Pick an animation the effect emits in: the ones marked * in the <span class="ui">Animation</span> box.</li>
   <li>Shape it in the view with the gizmo's tools, <kbd>1</kbd> to <kbd>4</kbd>.</li>
   <li>Set its look in the panel: the texture and which of its cells play, then colour, opacity and size at the start, the middle and the end of a particle's life.</li>
-  <li>Read <span class="ui">Numbers</span>. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.</li>
+  <li>Read <span class="ui">Numbers</span>. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong. The arrow beside a warning goes to the field it is about.</li>
 </ol>
 <div class="note"><p><strong>A ribbon has to move.</strong> A ribbon is a trail, so standing still it draws nothing. Give the stage a <span class="ui">Motion</span> other than <span class="ui">Still</span>.</p></div>
 

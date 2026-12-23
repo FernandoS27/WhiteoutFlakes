@@ -12,6 +12,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -199,15 +200,11 @@ void EffectRibbon::BuildEffect() {
         const char* labels[] = {T(kLabels[0]), T(kLabels[1]), T(kLabels[2])};
         const f32 width = ui::RibbonSmallButtonWidth(labels, 3);
         ui::BeginRibbonRows(3, 0.0f);
-        if (ui::RibbonSmallButton("##effects.duplicate", ui::Icon::Duplicate, labels[0], selected, false, width) && selected) {
-            session->Selection().Set(effect);
-            session->CopySelected(std::nullopt);
-        }
+        if (ui::RibbonSmallButton("##effects.duplicate", ui::Icon::Duplicate, labels[0], selected, false, width) && selected)
+            panel_.Duplicate();
         Tip("effects.duplicate.tip");
-        if (ui::RibbonSmallButton("##effects.delete", ui::Icon::Delete, labels[1], selected, false, width) && selected) {
-            session->Selection().Set(effect);
-            session->RemoveSelected();
-        }
+        if (ui::RibbonSmallButton("##effects.delete", ui::Icon::Delete, labels[1], selected, false, width) && selected)
+            panel_.Delete();
         Tip("effects.delete.tip", Hotkey::Delete);
         if (ui::RibbonSmallButton("##effects.rename", ui::Icon::Edit, labels[2], selected, false, width) && selected)
             panel_.BeginRename();
@@ -245,7 +242,7 @@ void EffectRibbon::BuildStage() {
                                        picked->kind == wem::NodeKind::Sc2RibbonEmitter);
         const auto* sc2Trail = picked ? std::get_if<wem::Sc2RibbonEmitterPayload>(&picked->payload) : nullptr;
         // All effects plays As in the model (§3.6): the combo says so, and waits.
-        const bool all = view.show == edit::EffectShow::All;
+        const bool all = stage_.AsInTheModel();
         i32 motion = static_cast<i32>(all ? edit::EffectMotion::Model : view.motionSet ? view.motion : stage_.Motion());
         ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth);
         ImGui::BeginDisabled(all);
@@ -464,15 +461,13 @@ void EffectRibbon::BuildPlayback() {
             }
         }
         ImGui::SetNextItemWidth(ui::kEditSpaceComboWidth * 1.5f);
-        if (ImGui::BeginCombo("##effects.animation", current.c_str())) {
+        if (ui::SearchCombo combo("##effects.animation", current.c_str(), sequences.size()); combo)
             for (const auto& [sequence, name] : sequences) {
                 ImGui::PushID(sequence);
-                if (ImGui::Selectable(name.c_str(), sequence == stage_.Sequence()))
+                if (combo.Row(name.c_str(), sequence == stage_.Sequence()))
                     stage_.SetSequence(sequence);
                 ImGui::PopID();
             }
-            ImGui::EndCombo();
-        }
         Tip("effects.animation.tip");
         ui::EndRibbonRows();
     });

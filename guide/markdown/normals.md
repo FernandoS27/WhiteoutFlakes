@@ -15,7 +15,7 @@ Normals decides how the surface catches the light: which edges shade smooth and 
 3. ***Normals*.** What is done to normals one by one: *Favor*, *Keep*, *Reset*, copy and paste, *Flip*.
 4. ***Tangents*.** *Rebuild*, which makes them again from the normals and the UVs.
 5. ***Check*.** The count of problems. The panel lists them.
-6. **The *Normals* panel.** The problems by kind, the smoothing commands with their angle, then a card for each of the ribbon's groups.
+6. **The *Normals* panel.** The problems by kind, the smoothing commands with their angle, then a section for each of the ribbon's groups.
 7. **The hint.** What a click does at the level that is on.
 8. **The view bar.** How the model is drawn while its normals are worked on is chosen here, not on the ribbon: *Clay* on the second plate, and the smooth groups, hard edges and normal lines on the third.
 

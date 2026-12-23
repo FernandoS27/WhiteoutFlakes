@@ -278,8 +278,8 @@ void PhysicsClothPanel::BuildLists(edit::EditSession& session) {
             keyed.empty() ? 0.0f : ImGui::CalcTextSize(keyedText.c_str()).x + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
         const f32 width = ImGui::GetContentRegionAvail().x - more - style.ItemSpacing.x - keyedWidth;
         const bool picked = primary != nullptr && primary->kind == Kind::Cloth && primary->id == id;
-        if (ImGui::Selectable(label.c_str(), picked || current_ == id, ImGuiSelectableFlags_AllowOverlap,
-                              ImVec2(width, 0.0f)))
+        if (ui::PickRow(label.c_str(), picked || current_ == id, ImGuiSelectableFlags_AllowOverlap,
+                        ImVec2(width, 0.0f)))
             picks.Set({Kind::Cloth, id});
         if (!cloth.recipe && ImGui::IsItemHovered())
             ui::Tooltip(T("physics.cloth.imported_note"));
@@ -566,7 +566,7 @@ void PhysicsClothPanel::BuildFaces(edit::EditSession& session) {
         Note("physics.cloth.particles.as_modelled");
 
     // The rest of a new cloth's recipe, folded: Auto is right for most (§6.3).
-    if (ImGui::CollapsingHeader(Id("physics.cloth.options").c_str())) {
+    if (ui::Section("physics.cloth.options", ui::Icon::More, false)) {
         ImGui::SetNextItemWidth(full * 0.6f);
         ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &form.threshold, 0.01f, 1.0f, "%.2f");
         Tip("physics.cloth.threshold.tip");

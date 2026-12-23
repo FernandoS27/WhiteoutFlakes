@@ -15,13 +15,14 @@
   "for.p3": "Los materiales pertenecen a un perfil. Un documento que lleva tanto el perfil Reforged como el perfil Classic tiene dos conjuntos de materiales sobre una sola geometría, y este espacio de trabajo edita el conjunto del perfil activo: véase <a href=\"profiles.html\">Perfiles</a>.",
 
   "c.purge": "Elimina todos los materiales que no usa ninguna malla ni ningún emisor.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} y {{UI:mat.layer.down}} construyen la pila. {{UIT:mat.layer.last}}",
+  "c.layers": "Los botones junto a la lista son {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} y {{UI:mat.layer.down}}. Una fila también se puede arrastrar a su sitio. {{UI:mat.layer.copy}} y {{UI:mat.layer.paste}} llevan capas a otro material o a otro modelo. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} o {{UI:edit.filter.modulate2x}}.",
   "c.shading": "Una casilla para cada uno; entre ellos, {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} y {{UI:mat.bit.ambient_occlusion}}.",
   "c.shader": "Cuál de los sombreadores del juego dibuja la capa: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} o {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}} le da una a la capa. El {{UI:tvanim.open}} mueve, gira y escala entonces las UV de la capa a lo largo del tiempo.",
   "c.tex.new": "En la pestaña {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
   "c.tex.relink": "En la pestaña {{UI:mat.panel.tab.textures}}, donde {{UI:mat.rename}} pasa a ser {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "En la pestaña {{UI:mat.panel.tab.textures}}. Los materiales, conjuntos de texturas y emisores que usan la textura seleccionada. La flecha junto a cada uno lleva a él.",
   "c.rebake": "En la pestaña {{UI:mat.panel.tab.textures}}. Redibuja las texturas de uno de los conjuntos UV del modelo en otro, para que un diseño nuevo conserve la pintura antigua.",
 
   "s.shape": "<strong>{{UI:preview.shape}} y {{UI:preview.backdrop}}.</strong> La muestra es una {{UI:preview.shape.sphere}}, una {{UI:preview.shape.box}}, un {{UI:preview.shape.cylinder}} o un {{UI:preview.shape.plane}}, sobre un fondo de {{UI:preview.backdrop.checker}}, la {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} o {{UI:preview.backdrop.white}}. Un fondo de cuadros se ve a través de todo lo que es transparente.",

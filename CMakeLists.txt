@@ -2943,6 +2943,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
     tools/editor/edit/edit_units.cpp
     tools/editor/edit/node_edits.cpp
+    tools/editor/edit/field_spread.cpp
+    tools/editor/edit/node_spread.cpp
+    tools/editor/edit/material_spread.cpp
     # Copy and Paste in Nodes, into this model or another.
     tools/editor/edit/node_clipboard.cpp
     tools/editor/edit/corn_guide.cpp
@@ -2991,6 +2994,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/skin_state.cpp
     tools/editor/edit/edit_step.cpp
     tools/editor/edit/handle_table.cpp
+    tools/editor/edit/index_follower.cpp
     tools/editor/edit/commands/anim_commands.cpp
     tools/editor/edit/commands/curve_commands.cpp
     tools/editor/edit/commands/check_commands.cpp
@@ -3034,6 +3038,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/live_symmetry.cpp
     tools/editor/edit/symmetry_tool.cpp
     tools/editor/edit/material_edits.cpp
+    tools/editor/edit/layer_clipboard.cpp
     tools/editor/edit/material_sc2.cpp
     tools/editor/edit/texture_sets.cpp
     tools/editor/edit/boolean_edits.cpp
@@ -3102,6 +3107,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/uv_pick.cpp
     tools/editor/edit/uv_wheel_commands.cpp
     tools/editor/edit/uv_transfer.cpp
+    tools/editor/edit/skin_path.cpp
     tools/editor/edit/skin_pick.cpp
     tools/editor/edit/skin_motion.cpp
     tools/editor/edit/skin_brush.cpp
@@ -3133,6 +3139,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/soft_problems.cpp
     tools/editor/edit/soft_preview.cpp
     tools/editor/edit/fracture_draft.cpp
+    tools/editor/edit/fracture_steps.cpp
     tools/editor/edit/physics_ragdoll.cpp
     tools/editor/edit/physics_problems.cpp
     # Physics ▸ Simulate: the clip's switches and its recording (EDIT_MODE_PHYSICS_BAKE_DESIGN.md).
@@ -3162,6 +3169,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/anim_clips.cpp
     tools/editor/edit/anim_key_write.cpp
     tools/editor/edit/anim_key_ops.cpp
+    tools/editor/edit/key_clipboard.cpp
     tools/editor/edit/anim_curve_keys.cpp
     tools/editor/edit/anim_events.cpp
     tools/editor/edit/tvanim.cpp
@@ -3172,6 +3180,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/workshop_donor.cpp
     tools/editor/edit/bone_reduce_tool.cpp
     tools/editor/edit/key_reduce_tool.cpp
+    tools/editor/edit/tool_scope.cpp
     tools/editor/edit/curve_fit_tool.cpp
     tools/editor/edit/portrait.cpp
     tools/editor/edit/scene_edits.cpp
@@ -3278,6 +3287,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/open_dialog.cpp
     tools/editor/ui/new_model_dialog.cpp
     tools/editor/ui/widgets.cpp
+    tools/editor/ui/mixed_fields.cpp
     # Wrapped text, right-to-left lines broken in reading order (LANGUAGE_PACKS_DESIGN.md D20).
     tools/editor/ui/text_layout.cpp
     tools/editor/ui/setting_rows.cpp
@@ -3336,6 +3346,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/node_glyphs.cpp
     tools/editor/ui/services/node_list_window.cpp
     tools/editor/ui/node_filter_bar.cpp
+    tools/editor/ui/node_rows.cpp
+    tools/editor/ui/pick_lists.cpp
+    tools/editor/ui/row_names.cpp
     # The node wheel (EDIT_MODE_WHEEL_PLAN.md): the quick right click, its two
     # rings, and the commands they run.
     tools/editor/ui/services/node_wheel.cpp
@@ -3403,6 +3416,10 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/workshop/anim_layers/anim_layers_editor.cpp
     tools/editor/ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp
     tools/editor/ui/workspaces/workshop/reduce_keys/key_reduce_editor.cpp
+    tools/editor/ui/workspaces/workshop/playing_clip.cpp
+    tools/editor/ui/workspaces/workshop/tool_foot.cpp
+    tools/editor/ui/workspaces/workshop/tool_run.cpp
+    tools/editor/ui/workspaces/workshop/tool_scope_form.cpp
     tools/editor/ui/workspaces/workshop/fit_curves/curve_fit_editor.cpp
     tools/editor/ui/workspaces/workshop/scene_rescale/scene_rescale_editor.cpp
     tools/editor/ui/workspaces/workshop/extents/extents_editor.cpp

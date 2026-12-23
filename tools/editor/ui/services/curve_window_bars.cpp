@@ -14,6 +14,7 @@
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/curve_tree.h"
 #include "ui/services/curve_window_shared.h"
@@ -76,18 +77,8 @@ void CurveWindow::BuildToolbar(edit::EditSession& session) {
     ImGui::SetNextItemWidth(ui::kTimelineClipComboWidth * 0.8f);
     const char* current =
         edit::IsModelClip(document, model, timeline.clip) ? document.clips[timeline.clip].name.c_str() : "";
-    if (ImGui::BeginCombo("##curveclip", current)) {
-        for (const std::vector<u32>* list : {&clips.animations, &clips.globalLoops}) {
-            for (const u32 c : *list) {
-                ImGui::PushID(static_cast<int>(c));
-                if (ImGui::Selectable(document.clips[c].name.c_str(), c == timeline.clip) && c != timeline.clip)
-                    editor.SetTimelineClip(c);
-                ImGui::PopID();
-            }
-        }
-        ImGui::EndCombo();
-    }
-
+    if (u32 clip = timeline.clip; ui::AnimationCombo("##curveclip", current, document, clips, clip))
+        editor.SetTimelineClip(clip);
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("curves.clip.tip"));
 

@@ -17,6 +17,7 @@
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/anim/stages.h>
@@ -229,7 +230,8 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
     const std::vector<u32> stages = edit::IkStagesOf(document, model, node);
     if (stages.empty() && !edit::BestIkSetup(document, model, node))
         return false;
-    ImGui::SeparatorText(T("ik.title"));
+    if (!ui::Section("ik.title", ui::Icon::BodyChain))
+        return false;
     ImGui::PushID("ik");
     // IK is set up in Nodes alone (EDIT_MODE_IK_SOLVERS_DESIGN.md §18);
     // Animations keys what each animation plays, which Nodes has no playhead

@@ -13,10 +13,12 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/track_controls.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui_internal.h> // ScrollbarEx
 
@@ -56,6 +58,26 @@ u32 LengthOf(const edit::EditSession& session, const WorkshopState::Soft& soft) 
 } // namespace
 
 SoftStrip::SoftStrip(UiContext& ctx) : ctx_(ctx) {}
+
+void SoftStrip::ShowClip(u32 clip) {
+    WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
+    soft.clip = clip;
+    soft.ms = 0;
+    bars_.fitted = false;
+    if (clip == ~0u)
+        soft.playing = false;
+}
+
+void SoftStrip::StepClip(i32 step) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session)
+        return;
+    const auto clips = edit::SoftClips(session->Document(), session->ModelIndex());
+    const auto at = std::find(clips.begin(), clips.end(), ctx_.app.Edit().Workshop().soft.clip);
+    const i32 next = (at == clips.end() ? -1 : static_cast<i32>(at - clips.begin())) + step;
+    if (next >= -1 && next < static_cast<i32>(clips.size()))
+        ShowClip(next < 0 ? ~0u : clips[static_cast<usize>(next)]);
+}
 
 void SoftStrip::GoToStart() {
     WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
@@ -146,20 +168,20 @@ void SoftStrip::BuildControls(edit::EditSession& session) {
     const bool clipped = edit::IsModelClip(document, model, soft.clip);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, popupPadding_);
-    if (ImGui::BeginCombo("##softclip", clipped ? document.clips[soft.clip].name.c_str() : T("soft.strip.rest"),
-                          ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::Selectable(T("soft.strip.rest"), !clipped)) {
-            soft.clip = ~0u;
-            soft.ms = 0;
-            soft.playing = false;
-        }
-        for (const u32 c : edit::SoftClips(document, model)) {
+    const std::vector<u32> clips = edit::SoftClips(document, model);
+    if (ui::SearchCombo combo("##softclip", clipped ? document.clips[soft.clip].name.c_str() : T("soft.strip.rest"),
+                              clips.size(), ImGuiComboFlags_HeightLarge);
+        combo) {
+        const u32 was = clipped ? soft.clip : ~0u;
+        if (combo.Row(T("soft.strip.rest"), !clipped))
+            ShowClip(~0u);
+        for (const u32 c : clips) {
+            const char* name = document.clips[c].name.empty() ? "-" : document.clips[c].name.c_str();
+            if (!combo.Shows(name))
+                continue;
             ImGui::PushID(static_cast<int>(c));
-            if (ImGui::Selectable(document.clips[c].name.empty() ? "-" : document.clips[c].name.c_str(), soft.clip == c)) {
-                soft.clip = c;
-                soft.ms = 0;
-                bars_.fitted = false;
-            }
+            if (combo.Row(name, was == c))
+                ShowClip(c);
             // The chip (§11.4): an effect acts here, and whether a bake holds it.
             if (edit::SoftActsIn(document, model, c)) {
                 const bool baked = document.clips[c].physics && document.clips[c].physics->baked;
@@ -168,7 +190,6 @@ void SoftStrip::BuildControls(edit::EditSession& session) {
             }
             ImGui::PopID();
         }
-        ImGui::EndCombo();
     }
     ImGui::PopStyleVar();
     if (ImGui::IsItemHovered())
@@ -314,8 +335,8 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
                                               : 0.0f;
         const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
         if (!effect.enabled)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        if (ImGui::Selectable((effect.name + "##row").c_str(), soft.effect == effect.id, 0, ImVec2(w, frame)))
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(soft.effect == effect.id));
+        if (ui::PickRow((effect.name + "##row").c_str(), soft.effect == effect.id, 0, ImVec2(w, frame)))
             soft.effect = effect.id;
         if (!effect.enabled)
             ImGui::PopStyleColor();
@@ -363,7 +384,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         const char* here = T("soft.kick.here");
         const f32 button = clipped ? ImGui::CalcTextSize(here).x + ImGui::GetStyle().FramePadding.x * 2.0f + pad : 0.0f;
         const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
-        if (ImGui::Selectable((std::string(name) + "##row").c_str(), soft.kick == id, 0, ImVec2(w, frame))) {
+        if (ui::PickRow((std::string(name) + "##row").c_str(), soft.kick == id, 0, ImVec2(w, frame))) {
             soft.kick = id;
             soft.effect = jiggle->id;
         }

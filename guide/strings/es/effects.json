@@ -30,7 +30,7 @@
   "w.2": "Elige una animación en la que el efecto emita: las marcadas con * en el cuadro {{UI:effects.animation}}.",
   "w.3": "Dale forma en la vista con las herramientas del gizmo, de {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
   "w.4": "Fija su aspecto en el panel: la textura y cuáles de sus celdas se reproducen, y luego el color, la opacidad y el tamaño al principio, a la mitad y al final de la vida de una partícula.",
-  "w.5": "Lee {{UI:effects.numbers}}. Cuenta las partículas vivas en el escenario frente a las que el juego reserva para el emisor, y el formulario imprime un aviso en naranja donde es probable que un ajuste salga mal.",
+  "w.5": "Lee {{UI:effects.numbers}}. Cuenta las partículas vivas en el escenario frente a las que el juego reserva para el emisor, y el formulario imprime un aviso en naranja donde es probable que un ajuste salga mal. La flecha junto a un aviso lleva al campo del que trata.",
   "note": "<strong>Una cinta tiene que moverse.</strong> Una cinta es una estela, así que quieta no dibuja nada. Dale al escenario un {{UI:effects.motion}} que no sea {{UI:effects.motion.still}}.",
 
   "h.sc2": "Los sistemas y las cintas de StarCraft II",

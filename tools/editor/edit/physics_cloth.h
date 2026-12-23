@@ -58,6 +58,21 @@ PhysicsEdit MakeClothFrom(wem::Document& document, u32 model, const ChosenFaces&
                           const wem::ClothRecipe& recipe, std::vector<u32>* made,
                           std::span<const u32> cageFaces = {});
 
+/// What was changed on one of several picked cloths, given to them all: each
+/// field of @p edited that is not what its own record in @p document holds goes
+/// onto each of @p ids, and a collider or cloth bone added to it or taken from
+/// it likewise. A field one of them has none of -- a recipe, StarCraft II's own
+/// -- is left there. The records as they become, @p edited's among them.
+std::vector<wem::Cloth> SpreadCloth(const wem::Document& document, u32 model, std::span<const u32> ids,
+                                    const wem::Cloth& edited);
+/// The same for a cloth collider; one that follows a body's shape stays as its
+/// shape makes it.
+std::vector<wem::ClothCollider> SpreadCollider(const wem::Document& document, u32 model, std::span<const u32> ids,
+                                               const wem::ClothCollider& edited);
+/// @p cloths, or @p colliders, put in place by id, as one entry.
+PhysicsEdit SetCloths(wem::Document& document, u32 model, std::span<const wem::Cloth> cloths);
+PhysicsEdit SetColliders(wem::Document& document, u32 model, std::span<const wem::ClothCollider> colliders);
+
 /// *Remake* (§6.2): cloth @p cloth made again from its own faces with
 /// @p recipe; or, with @p faces, *Update cloth* onto those.
 PhysicsEdit RemakeCloth(wem::Document& document, u32 model, u32 cloth, const wem::ClothRecipe& recipe,

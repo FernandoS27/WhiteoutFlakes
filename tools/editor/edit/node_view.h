@@ -60,6 +60,8 @@ struct NodeViewOptions {
     /// its joint filled, with their edges over them (EDIT_MODE_RIGGING_DESIGN.md
     /// §9). Every other kind keeps its gizmo. On unless the user turns it off.
     bool solidBones = true;
+    /// The Workshop's Bones row: its tools that act on nodes draw the rig.
+    bool workshopBones = true;
     /// What the scene's depth buffer is allowed to do to the rig
     /// (EDIT_MODE_READABILITY_DESIGN.md §2).
     ///

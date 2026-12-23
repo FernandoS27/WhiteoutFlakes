@@ -3,12 +3,12 @@
   "title": "Profils",
   "standfirst": "Profils décide pour quels jeux le document est écrit. Une géométrie, un squelette et un jeu d'animations peuvent porter un jeu de matériaux pour chaque profil, et le profil actif est celui que modifient tous les autres espaces de travail et que la vue dessine.",
 
-  "alt.shot": "L'espace de travail Profils : le héros en lecture dans la vue, et le panneau Profils à droite avec un tableau de quatre profils, Warcraft III (Reforged) marqué Actif et les trois autres Absent, les détails du profil actif en dessous, et deux repères numérotés.",
+  "alt.shot": "L'espace de travail Profils : le héros joue dans la vue et, à droite, le panneau Profils contient un tableau de six profils, l'un actif et les cinq autres absents, les détails du profil actif en dessous, et deux repères numérotés.",
   "fig.shot": "{{UI:ribbon.mode.profiles}}, sur un modèle Reforged qui ne porte encore aucun autre profil.",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} et {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} vient ensuite, parce qu'un jeu de matériaux se juge à la façon dont il se dessine.",
   "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.profiles}}.</strong> Une ligne pour chaque profil avec son état, puis les détails de celui qui est sélectionné et les trois mêmes commandes.",
 
-  "for.p1": "Un profil est une cible pour laquelle le document est écrit, avec sa propre façon de dessiner une surface. Il y en a quatre : {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} et {{UI:profiles.name.generic}}. Le panneau le dit en une ligne : « {{UIT:profiles.panel.intro}} » Chaque profil est dans l'un de trois états.",
+  "for.p1": "Un profil est une cible pour laquelle le document est écrit, avec sa propre façon de dessiner une surface. Il y en a six : {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}}, {{UI:profiles.name.generic}}, {{UI:profiles.name.sc2}} et {{UI:profiles.name.heroes}}. Le panneau le dit en une ligne : « {{UIT:profiles.panel.intro}} » Chaque profil est dans l'un de trois états.",
   "th.state": "État",
   "th.means": "Le profil",
   "st.active": "Est celui qui est modifié et dessiné. Il y en a toujours exactement un.",
@@ -19,7 +19,7 @@
 
   "c.derive": "Dans le panneau, à côté d'{{UI:profiles.add}} : de quel profil présent le nouveau jeu est dérivé.",
 
-  "s.masks": "<strong>Ce que chaque profil inclut.</strong> Un profil n'a pas à contenir toutes les parties du modèle. Les panneaux <a href=\"nodes.html\">Nœuds</a> et <a href=\"mesh.html\">Maillage</a> ont chacun une section {{UI:edit.mask.section}}, avec une coche pour chaque profil pour lequel le nœud ou le maillage est écrit.",
+  "s.masks": "<strong>Ce que chaque profil inclut.</strong> Un profil n'a pas à contenir toutes les parties du modèle. Les panneaux <a href=\"nodes.html\">Nœuds</a> et <a href=\"mesh.html\">Maillage</a> ont chacun une section {{UI:edit.mask.section}}, avec une coche pour chaque profil pour lequel le nœud ou le maillage est écrit. Ici, sous les détails du profil sélectionné, une liste nomme ce qu'il laisse de côté, et le <strong>+</strong> d'une ligne y ajoute ce nœud ou ce maillage.",
   "s.materials": "<strong>Ses matériaux</strong> se modifient dans <a href=\"materials.html\">Matériaux</a>, qui montre toujours le jeu du profil actif.",
   "s.effects": "<strong>Ce qu'il peut contenir.</strong> Le profil actif décide quels types de nœud peuvent être créés, et donc si le rail a {{UI:ribbon.mode.effects}}.",
 

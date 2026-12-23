@@ -2,6 +2,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/extent_edits.h"
+#include "edit/index_follower.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,11 +11,11 @@ namespace whiteout::flakes::edit {
 
 namespace {
 
-/// A session's options, and the numberings its picks were made at.
+/// A session's options, and what keeps its picks on their meshes and clips.
 struct ExtentSetup {
     ExtentOptions options;
-    u32 meshNumbering = 0;
-    u32 clipNumbering = 0;
+    IndexFollower meshes;
+    IndexFollower clips;
 };
 
 } // namespace
@@ -26,12 +27,8 @@ bool CurrentMeasure(const ExtentsMeasure& measure, u64 session, u32 revision, u3
 
 ExtentOptions& SessionExtentOptions(EditSession& session) {
     ExtentSetup& setup = session.State<ExtentSetup>();
-    if (setup.meshNumbering != session.MeshNumbering())
-        setup.options.ignoredMeshes.clear();
-    if (setup.clipNumbering != session.ClipNumbering())
-        setup.options.excludedClips.clear();
-    setup.meshNumbering = session.MeshNumbering();
-    setup.clipNumbering = session.ClipNumbering();
+    FollowList(setup.meshes, session, HandleKind::Mesh, setup.options.ignoredMeshes);
+    FollowList(setup.clips, session, HandleKind::Clip, setup.options.excludedClips);
     return setup.options;
 }
 

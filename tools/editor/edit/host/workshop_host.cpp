@@ -7,6 +7,7 @@
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
 #include "documents/workshop_state.h"
+#include "edit/anim_clips.h"
 #include "edit/anim_entries.h"
 #include "edit/anim_layers.h"
 #include "edit/bone_reduce_tool.h"
@@ -18,6 +19,7 @@
 #include "edit/profile_edits.h"
 #include "edit/scene_edits.h"
 #include "edit/skin_pose.h"
+#include "edit/tool_history.h"
 #include "edit/workshop_donor.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
@@ -27,10 +29,14 @@
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
+#include <imgui.h>
+
 #include <whiteout/models/wem/anim/m3_math.h>
 #include <whiteout/models/wem/profile.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -69,6 +75,12 @@ const edit::NodeEquivalence& EnsureMap(WorkshopState& ws, const edit::EditSessio
     return ws.map;
 }
 
+/// Why @p donor could not be read, with what its reader said.
+std::string DonorRefused(const edit::DonorModel& donor) {
+    const char* why = i18n::tr(donor.refusal ? donor.refusal : "merge.refused.failed");
+    return donor.detail.empty() ? std::string(why) : i18n::Formatted("app.label_value", why, donor.detail.c_str());
+}
+
 /// The donor animation a fresh donor previews: its Stand when it has one, its
 /// first animation otherwise.
 u32 FirstPreview(const wem::Document& donor, u32 model) {
@@ -101,6 +113,189 @@ const WorkshopState& EditService::Workshop() const {
     return *noWorkshop_;
 }
 
+// ---- Undo and redo (EDIT_MODE_REFINEMENT_PLAN.md §4.3) ------------------------------
+
+namespace {
+
+/// The document the Workshop's tool is up on, or null.
+DocumentState* WorkshopUp(DocumentManager& documents) {
+    Document* doc = documents.Active();
+    return doc && doc->state.edit && doc->state.mode == ViewerMode::Edit && doc->state.workspace == Workspace::Workshop
+               ? &doc->state
+               : nullptr;
+}
+
+/// @p state's tool's own history, asked whose the next step is.
+edit::StepOwner OwnerOf(const DocumentState& state, bool undo) {
+    const edit::JournalClock clock = state.edit->Clock();
+    const auto next = [&](const auto& history) { return undo ? history.NextUndo(clock) : history.NextRedo(clock); };
+    switch (state.workshop->tool) {
+    case WorkshopState::Tool::Fracture:
+        return next(state.workshop->fracture.history);
+    case WorkshopState::Tool::AnimTransfer:
+        return next(state.workshop->transferSteps);
+    case WorkshopState::Tool::AnimLayers:
+        return next(state.workshop->layersSteps);
+    default:
+        return next(edit::ToolHistory<int>{});
+    }
+}
+
+edit::TransferStep TransferOf(const WorkshopState& ws) {
+    return {ws.donor,    ws.donorModel, ws.donorName, ws.donorPath,  ws.manual,
+            ws.allClips, ws.picked,     ws.options,   ws.previewClip};
+}
+
+void PutTransfer(WorkshopState& ws, edit::TransferStep step) {
+    ws.donor = std::move(step.donor);
+    ws.donorModel = step.donorModel;
+    ws.donorName = std::move(step.donorName);
+    ws.donorPath = std::move(step.donorPath);
+    ws.manual = std::move(step.manual);
+    ws.allClips = step.allClips;
+    ws.picked = std::move(step.picked);
+    ws.options = std::move(step.options);
+    ws.previewClip = step.previewClip;
+    ws.mapSession = 0;
+    ws.status.Clear();
+}
+
+edit::LayersStep LayersOf(const WorkshopState& ws) {
+    return {ws.layering, ws.layersFollow, ws.layersSelected, ws.layersName};
+}
+
+void PutLayers(WorkshopState& ws, edit::LayersStep step) {
+    ws.layering = std::move(step.layering);
+    ws.layersFollow = std::move(step.follow);
+    ws.layersSelected = step.selected;
+    ws.layersName = std::move(step.name);
+}
+
+/// Anim Layers' animations brought to the model as it stands, with what was
+/// done to the layers before that a step, and the renumbering none.
+void FollowLayers(WorkshopState& ws, const edit::EditSession& session, u64 press) {
+    ws.layersSteps.Look(LayersOf(ws), session.Clock(), press);
+    edit::FollowLayering(ws.layersFollow, session, ws.layering);
+    ws.layersSteps.Moved(LayersOf(ws));
+}
+
+/// A tool's name in the catalog: what its settings' step is called.
+const char* StepToolKey(WorkshopState::Tool tool) {
+    switch (tool) {
+    case WorkshopState::Tool::Fracture:
+        return "workshop.tool.fracture";
+    case WorkshopState::Tool::AnimTransfer:
+        return "workshop.tool.anim_transfer";
+    default:
+        return "workshop.tool.anim_layers";
+    }
+}
+
+} // namespace
+
+u64 EditService::ToolPress() {
+    if (ImGui::GetCurrentContext() == nullptr)
+        return 0;
+    const ImGuiIO& io = ImGui::GetIO();
+    for (int b = 0; b < ImGuiMouseButton_COUNT; ++b)
+        if (io.MouseDown[b] || io.MouseReleased[b])
+            return std::bit_cast<u64>(io.MouseClickedTime[b]);
+    return 0;
+}
+
+edit::StepOwner EditService::NextStep(bool undo) const {
+    if (const DocumentState* up = WorkshopUp(documents_))
+        return OwnerOf(*up, undo);
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return edit::StepOwner::None;
+    const edit::EditSession& session = *doc->state.edit;
+    return (undo ? session.CanUndo() : session.CanRedo()) ? edit::StepOwner::Model : edit::StepOwner::None;
+}
+
+std::string EditService::StepLabel(bool undo) const {
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return {};
+    if (NextStep(undo) == edit::StepOwner::Tool)
+        return i18n::Formatted("edit.step.settings", i18n::tr(StepToolKey(doc->state.workshop->tool)));
+    return undo ? doc->state.edit->UndoLabel() : doc->state.edit->RedoLabel();
+}
+
+bool EditService::UndoStep() {
+    return TakeStep(true);
+}
+
+bool EditService::RedoStep() {
+    return TakeStep(false);
+}
+
+bool EditService::TakeStep(bool undo) {
+    Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    FollowWorkshop();
+    if (NextStep(undo) == edit::StepOwner::Tool) {
+        switch (doc->state.workshop->tool) {
+        case WorkshopState::Tool::Fracture:
+            return StepFracture(doc->state, undo);
+        case WorkshopState::Tool::AnimTransfer: {
+            WorkshopState& ws = *doc->state.workshop;
+            edit::TransferStep step = TransferOf(ws);
+            if (!ws.transferSteps.Step(step, doc->state.edit->Clock(), undo))
+                return false;
+            PutTransfer(ws, std::move(step));
+            TouchWorkshop();
+            return true;
+        }
+        case WorkshopState::Tool::AnimLayers: {
+            WorkshopState& ws = *doc->state.workshop;
+            edit::LayersStep step = LayersOf(ws);
+            if (!ws.layersSteps.Step(step, doc->state.edit->Clock(), undo))
+                return false;
+            PutLayers(ws, std::move(step));
+            FollowLayers(ws, *doc->state.edit, 0);
+            TouchWorkshop();
+            return true;
+        }
+        default:
+            return false;
+        }
+    }
+    const bool stepped = undo ? doc->state.edit->Undo() : doc->state.edit->Redo();
+    // What the step's own edit did to the tool's settings goes with it.
+    FollowWorkshop();
+    return stepped;
+}
+
+void EditService::FollowWorkshop() {
+    DocumentState* up = WorkshopUp(documents_);
+    if (!up)
+        return;
+    WorkshopState& ws = *up->workshop;
+    const edit::EditSession& session = *up->edit;
+    FollowFracture(*up);
+    edit::FollowScope(ws.reduce, session);
+    edit::FollowScope(ws.fit, session);
+    FollowLayers(ws, session, ToolPress());
+    const edit::IndexRef baked[] = {{edit::HandleKind::Clip, &ws.layersBaked}};
+    ws.layersBakedFollow.Follow(session, baked);
+    if (ws.tool == WorkshopState::Tool::AnimTransfer)
+        ws.transferSteps.Look(TransferOf(ws), session.Clock(), ToolPress());
+}
+
+void EditService::WatchWorkshop() {
+    DocumentState* up = WorkshopUp(documents_);
+    if (!up)
+        return;
+    WorkshopState& ws = *up->workshop;
+    const edit::JournalClock clock = up->edit->Clock();
+    if (ws.tool == WorkshopState::Tool::AnimTransfer)
+        ws.transferSteps.Look(TransferOf(ws), clock, ToolPress());
+    else if (ws.tool == WorkshopState::Tool::AnimLayers)
+        ws.layersSteps.Look(LayersOf(ws), clock, ToolPress());
+}
+
 bool EditService::PickWorkshopDonor(const std::filesystem::path& file) {
     return AdoptWorkshopDonor(
         edit::LoadDonorModel(file, service_.Scene().ActiveContentProvider(), true, DonorRig(Session())),
@@ -122,23 +317,32 @@ bool EditService::AdoptWorkshopDonor(edit::DonorModel donor, const std::string& 
         return false;
     WorkshopState& ws = *doc->state.workshop;
     if (!donor.ok()) {
-        ws.status = i18n::tr(donor.refusal);
-        if (!donor.detail.empty())
-            ws.status += ": " + donor.detail;
-        SetStatus(ws.status);
-        std::fprintf(stderr, "[viewer] Workshop: %s refused: %s\n", from.c_str(), ws.status.c_str());
+        ws.status.Refuse(DonorRefused(donor));
+        SetStatus(ws.status.text());
+        std::fprintf(stderr, "[viewer] Workshop: %s refused: %s\n", from.c_str(), ws.status.text().c_str());
         return false;
     }
+    // The pairs made by hand stay where the new one has the nodes they name.
+    const edit::EditSession& session = *doc->state.edit;
+    if (ws.donor && ws.donorModel < ws.donor->models.size() && donor.model < donor.document->models.size())
+        ws.manual = edit::CarryManual(session.Document().models[session.ModelIndex()],
+                                      ws.donor->models[ws.donorModel], donor.document->models[donor.model], ws.manual);
+    else
+        ws.manual.clear();
     ws.donor = std::move(donor.document);
     ws.donorModel = donor.model;
     ws.donorName = std::move(donor.name);
     ws.donorPath = from;
-    ws.manual.clear();
     ws.picked.clear();
     ws.mapSession = 0;
     ws.previewClip = FirstPreview(*ws.donor, ws.donorModel);
-    ws.status.clear();
-    const edit::NodeEquivalence& map = EnsureMap(ws, *doc->state.edit);
+    ws.status.Clear();
+    if (!ws.manual.empty()) {
+        char line[160];
+        std::snprintf(line, sizeof(line), i18n::tr("workshop.donor.kept"), static_cast<unsigned>(ws.manual.size()));
+        ws.status.Done(line);
+    }
+    const edit::NodeEquivalence& map = EnsureMap(ws, session);
     std::printf("[viewer] Workshop: donor %s, %u of %zu nodes matched\n", ws.donorName.c_str(), map.matched(),
                 map.source.size());
     TouchWorkshop();
@@ -155,7 +359,7 @@ void EditService::ClearWorkshopDonor() {
     ws.map = {};
     ws.mapSession = 0;
     ws.previewClip = ~0u;
-    ws.status.clear();
+    ws.status.Clear();
     TouchWorkshop();
 }
 
@@ -227,11 +431,11 @@ bool EditService::RunWorkshopTransfer() {
     edit::EditSession& session = *doc->state.edit;
     WorkshopState& ws = *doc->state.workshop;
     if (!ws.donor) {
-        ws.status = i18n::tr("workshop.refused.no_donor");
+        ws.status.Refuse(i18n::tr("workshop.refused.no_donor"));
         return false;
     }
     if (!ws.allClips && ws.picked.empty()) {
-        ws.status = i18n::tr("workshop.refused.no_clips");
+        ws.status.Refuse(i18n::tr("workshop.refused.no_clips"));
         return false;
     }
     session.Settle();
@@ -242,26 +446,25 @@ bool EditService::RunWorkshopTransfer() {
     edit::AnimTransferEdit step = edit::TransferAnimationsEdit(session.Document(), session.ModelIndex(), *ws.donor,
                                                                ws.donorModel, map, options, &report);
     if (!report.ok()) {
-        ws.status = i18n::tr(report.refusal);
+        ws.status.Refuse(i18n::tr(report.refusal));
         return false;
     }
     session.Commit(std::move(step));
     char line[256];
     i18n::Format(line, sizeof(line), "workshop.transferred", report.added, report.replaced,
                  report.removed, report.keys);
-    ws.status = line;
+    ws.status.Done(line);
     if (std::abs(report.facingDegrees) > 0.5f || std::abs(report.heightRatio - 1.0f) > 0.005f) {
         const f32 facing = std::abs(report.facingDegrees) < 0.5f ? 0.0f : report.facingDegrees;
         i18n::Format(line, sizeof(line), "workshop.fitted", facing, report.heightRatio);
-        ws.status += ' ';
-        ws.status += line;
+        ws.status.Add(line);
     }
-    std::printf("[viewer] Workshop: %s\n", ws.status.c_str());
+    std::printf("[viewer] Workshop: %s\n", ws.status.text().c_str());
     TouchWorkshop();
     return true;
 }
 
-bool EditService::BakeWorkshopLayers() {
+bool EditService::BakeWorkshopLayers(bool replace) {
     Document* doc = documents_.Active();
     if (!doc || !doc->state.edit)
         return false;
@@ -269,9 +472,13 @@ bool EditService::BakeWorkshopLayers() {
     WorkshopState& ws = *doc->state.workshop;
     session.Settle();
     const u32 model = session.ModelIndex();
-    edit::ResolveLayering(session.Document(), model, ws.layering);
+    FollowLayers(ws, session, ToolPress());
     if (const char* refusal = edit::LayerBakeRefusal(session.Document(), model, ws.layering, ws.layersName)) {
-        ws.layersStatus = i18n::tr(refusal);
+        ws.layersStatus.Refuse(i18n::tr(refusal));
+        return false;
+    }
+    if (replace && edit::LayersUse(ws.layering, ws.layersBaked)) {
+        ws.layersStatus.Refuse(i18n::tr("layers.rebake.source"));
         return false;
     }
     edit::ClipAddEdit made = edit::BakeLayers(session.Document(), model, ws.layering, ws.layersName);
@@ -283,9 +490,18 @@ bool EditService::BakeWorkshopLayers() {
     char line[256];
     i18n::Format(line, sizeof(line), "layers.baked", made.clip.name.c_str(),
                  static_cast<unsigned>(made.clip.containers.front().subTracks.size()), static_cast<unsigned>(keys));
-    ws.layersStatus = line;
-    std::printf("[viewer] Workshop: %s\n", ws.layersStatus.c_str());
+    replace = replace && ws.layersBaked < session.Document().clips.size();
+    if (replace) {
+        session.BeginGroup(i18n::tr("layers.rebake"));
+        session.Commit(edit::RemoveClip(session.Document(), model, ws.layersBaked));
+    }
     session.Commit(std::move(made));
+    if (replace)
+        session.EndGroup();
+    ws.layersBaked = static_cast<u32>(session.Document().clips.size()) - 1;
+    FollowLayers(ws, session, 0);
+    ws.layersStatus.Done(line);
+    std::printf("[viewer] Workshop: %s\n", ws.layersStatus.text().c_str());
     return true;
 }
 
@@ -297,12 +513,12 @@ bool EditService::ApplyKeyReduce() {
     edit::KeyReduceState& reduce = doc->state.workshop->reduce;
     session.Settle();
     if (!edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial)) {
-        reduce.status = i18n::tr("keyreduce.refused.stale");
+        reduce.status.Refuse(i18n::tr("keyreduce.refused.stale"));
         return false;
     }
     const wem::KeyReduceReport& report = reduce.result.report;
     if (report.keysAfter >= report.keysBefore) {
-        reduce.status = i18n::tr("keyreduce.refused.nothing");
+        reduce.status.Refuse(i18n::tr("keyreduce.refused.nothing"));
         return false;
     }
     edit::AnimEdit step = edit::ApplyKeyReduction(session.Document(), session.ModelIndex(), reduce.result);
@@ -311,8 +527,9 @@ bool EditService::ApplyKeyReduce() {
     i18n::Format(line, sizeof(line), "keyreduce.applied",
                  static_cast<unsigned long long>(report.keysBefore),
                  static_cast<unsigned long long>(report.keysAfter), report.maxError);
-    reduce.status = line;
-    std::printf("[viewer] Workshop: %s\n", reduce.status.c_str());
+    reduce.status.Done(line);
+    reduce.rest = {session.Serial(), session.Revision(), reduce.serial};
+    std::printf("[viewer] Workshop: %s\n", reduce.status.text().c_str());
     TouchWorkshop();
     return true;
 }
@@ -329,7 +546,7 @@ void EditService::TickWorkshopLayers(DocumentState& state, renderer::model::Acto
     const edit::EditSession& session = *state.edit;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    edit::ResolveLayering(document, model, ws.layering);
+    FollowLayers(ws, session, ToolPress());
     const u32 length = edit::LayeringMs(document, ws.layering);
     const bool playing = !playback_.IsPaused();
     if (playing && length > 0) {
@@ -396,8 +613,7 @@ u32 EditService::WantedWorkshopPreview(const DocumentState& state) const {
     if (ws.tool == WorkshopState::Tool::ReduceKeys) {
         const edit::KeyReduceState& reduce = ws.reduce;
         const edit::EditSession& session = *state.edit;
-        return reduce.showReduced &&
-                       edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial)
+        return reduce.showReduced && edit::ShownRun(reduce.result, session.Serial(), session.Revision())
                    ? ws.serial
                    : 0;
     }
@@ -476,14 +692,14 @@ bool EditService::RescaleScene(f32 factor) {
     edit::EditSession& session = *doc->state.edit;
     WorkshopState& ws = *doc->state.workshop;
     if (!std::isfinite(factor) || factor <= 0.0f || factor == 1.0f) {
-        ws.rescaleStatus = i18n::tr("rescale.refused.factor");
+        ws.rescaleStatus.Refuse(i18n::tr("rescale.refused.factor"));
         return false;
     }
     session.Settle();
     wem::SceneRescaleResult result;
     edit::SceneImageEdit step = edit::RescaleSceneEdit(session.Document(), session.ModelIndex(), factor, &result);
     if (step.empty()) {
-        ws.rescaleStatus = i18n::tr("rescale.refused.factor");
+        ws.rescaleStatus.Refuse(i18n::tr("rescale.refused.factor"));
         return false;
     }
     session.Commit(std::move(step));
@@ -494,10 +710,10 @@ bool EditService::RescaleScene(f32 factor) {
     else
         i18n::Format(line, sizeof(line), "rescale.done", static_cast<double>(factor),
                      result.rescale.verticesScaled, result.rescale.nodesScaled, result.framesScaled);
-    ws.rescaleStatus = line;
+    ws.rescaleStatus.Done(line);
     // The next press starts from the model as it now is.
     ws.rescaleFactor = 1.0f;
-    std::printf("[viewer] Workshop: %s\n", ws.rescaleStatus.c_str());
+    std::printf("[viewer] Workshop: %s\n", ws.rescaleStatus.text().c_str());
     TouchWorkshop();
     return true;
 }
@@ -510,13 +726,13 @@ bool EditService::ApplyBoneReduce() {
     edit::BoneReduceState& bones = doc->state.workshop->bones;
     session.Settle();
     if (!edit::CurrentRun(bones.result, session.Serial(), session.Revision(), bones.serial)) {
-        bones.status = i18n::tr("bonereduce.refused.stale");
+        bones.status.Refuse(i18n::tr("bonereduce.refused.stale"));
         return false;
     }
     const wem::skinning::BoneReducePlan& plan = *bones.result.plan;
     edit::SceneImageEdit step = edit::ReduceBonesEdit(session.Document(), session.ModelIndex(), plan);
     if (step.empty()) {
-        bones.status = i18n::tr("bonereduce.none");
+        bones.status.Refuse(i18n::tr("bonereduce.none"));
         return false;
     }
     // Every node past the first dropped one moved down.
@@ -526,8 +742,9 @@ bool EditService::ApplyBoneReduce() {
     char line[256];
     i18n::Format(line, sizeof(line), "bonereduce.applied", static_cast<unsigned>(plan.dropped.size()),
                  static_cast<unsigned>(plan.bonesAfter));
-    bones.status = line;
-    std::printf("[viewer] Workshop: %s\n", bones.status.c_str());
+    bones.status.Done(line);
+    bones.rest = {session.Serial(), session.Revision(), bones.serial};
+    std::printf("[viewer] Workshop: %s\n", bones.status.text().c_str());
     TouchWorkshop();
     return true;
 }
@@ -609,6 +826,12 @@ edit::MergePlan PlanFor(const edit::EditSession& session, const WorkshopState& w
     return plan;
 }
 
+/// How many nodes, meshes and clips the model @p session edits is among.
+std::array<usize, 3> CountsOf(const edit::EditSession& session) {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    return {model.nodes.size(), model.meshes.size(), session.Document().clips.size()};
+}
+
 } // namespace
 
 bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& from, bool quick) {
@@ -618,22 +841,26 @@ bool EditService::MergeSceneDonor(edit::DonorModel donor, const std::string& fro
     edit::EditSession& session = *doc->state.edit;
     WorkshopState& ws = *doc->state.workshop;
     if (!donor.ok()) {
-        ws.mergeStatus = i18n::tr(donor.refusal ? donor.refusal : "merge.refused.failed");
-        if (!donor.detail.empty())
-            ws.mergeStatus += ": " + donor.detail;
-        std::fprintf(stderr, "[viewer] Workshop: merging %s refused: %s\n", from.c_str(), ws.mergeStatus.c_str());
+        ws.mergeStatus.Refuse(DonorRefused(donor));
+        std::fprintf(stderr, "[viewer] Workshop: merging %s refused: %s\n", from.c_str(), ws.mergeStatus.text().c_str());
         return false;
     }
     edit::MergePlan plan = PlanFor(session, ws, donor);
     if (quick)
         return CommitMergePlan(donor, plan, from);
     WorkshopState::MergeOptions& options = ws.mergeOptions;
+    if (options.open && options.touched) {
+        options.nextDonor = std::move(donor);
+        options.nextFrom = from;
+        return true;
+    }
+    options.touched = false;
     options.donor = std::move(donor);
     options.from = from;
     options.plan = std::move(plan);
     options.open = true;
     ++options.revision;
-    ws.mergeStatus.clear();
+    ws.mergeStatus.Clear();
     std::printf("[viewer] Workshop: Merge Options open on %s\n", from.c_str());
     return true;
 }
@@ -648,7 +875,7 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
     edit::MergeOutcome outcome;
     edit::SceneImageEdit step = edit::ApplyMergePlan(session.Document(), session.ModelIndex(), donor, plan, &outcome);
     if (step.empty()) {
-        ws.mergeStatus = i18n::tr(outcome.refusal ? outcome.refusal : "merge.refused.failed");
+        ws.mergeStatus.Refuse(i18n::tr(outcome.refusal ? outcome.refusal : "merge.refused.failed"));
         std::fprintf(stderr, "[viewer] Workshop: merging %s failed\n", from.c_str());
         return false;
     }
@@ -670,16 +897,14 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
     char line[320];
     i18n::Format(line, sizeof(line), "merge.done", group.c_str(), result.nodes, result.meshes, added,
                  into, result.loops);
-    ws.mergeStatus = line;
+    ws.mergeStatus.Done(line);
     if (result.unitScale != 1.0f) {
         std::snprintf(line, sizeof(line), i18n::tr("merge.units"), static_cast<double>(result.unitScale));
-        ws.mergeStatus += ' ';
-        ws.mergeStatus += line;
+        ws.mergeStatus.Add(line);
     }
     if (result.nodesDemoted != 0) {
         std::snprintf(line, sizeof(line), i18n::tr("merge.demoted"), result.nodesDemoted);
-        ws.mergeStatus += ' ';
-        ws.mergeStatus += line;
+        ws.mergeStatus.Add(line);
     }
     // Reopen takes it back into the window while it is the newest step.
     WorkshopState::MergeOptions& options = ws.mergeOptions;
@@ -689,7 +914,8 @@ bool EditService::CommitMergePlan(const edit::DonorModel& donor, const edit::Mer
     options.lastSession = session.Serial();
     options.lastCursor = session.JournalCursor();
     options.lastGeneration = session.Generation();
-    std::printf("[viewer] Workshop: merged %s: %s\n", from.c_str(), ws.mergeStatus.c_str());
+    options.keptDonor = {};
+    std::printf("[viewer] Workshop: merged %s: %s\n", from.c_str(), ws.mergeStatus.text().c_str());
     TouchWorkshop();
     return true;
 }
@@ -713,13 +939,68 @@ bool EditService::ApplyMergeOptions() {
 }
 
 void EditService::CancelMergeOptions() {
-    WorkshopState::MergeOptions& options = Workshop().mergeOptions;
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return;
+    const edit::EditSession& session = *doc->state.edit;
+    WorkshopState::MergeOptions& options = doc->state.workshop->mergeOptions;
+    if (options.open && options.donor.ok()) {
+        options.keptDonor = std::move(options.donor);
+        options.keptFrom = std::move(options.from);
+        options.keptPlan = std::move(options.plan);
+        options.keptSession = session.Serial();
+        options.keptOver = CountsOf(session);
+    }
     options.open = false;
     options.donor = {};
+    options.nextDonor = {};
+}
+
+bool EditService::CanResumeMergeOptions() const {
+    const Document* doc = documents_.Active();
+    if (!doc || !doc->state.edit)
+        return false;
+    const WorkshopState::MergeOptions& options = doc->state.workshop->mergeOptions;
+    return !options.open && options.keptDonor.ok() && options.keptSession == doc->state.edit->Serial();
+}
+
+bool EditService::ResumeMergeOptions() {
+    if (!CanResumeMergeOptions())
+        return false;
+    Document* doc = documents_.Active();
+    WorkshopState::MergeOptions& options = doc->state.workshop->mergeOptions;
+    options.donor = std::move(options.keptDonor);
+    options.plan = std::move(options.keptPlan);
+    options.from = std::move(options.keptFrom);
+    options.keptDonor = {};
+    // Everything of ours is named but the visibility cells, which are by index.
+    if (options.keptOver != CountsOf(*doc->state.edit))
+        std::erase_if(options.plan.overrides, [](const auto& cell) {
+            const auto& [at, set] = cell;
+            return !at.first.donor || !at.second.isNew ||
+                   (set.state == edit::VisState::Follow && !set.follow.donor);
+        });
+    options.open = true;
+    options.touched = true;
+    ++options.revision;
+    doc->state.workshop->mergeStatus.Clear();
+    return true;
+}
+
+void EditService::AnswerNextMergeDonor(bool take) {
+    WorkshopState::MergeOptions& options = Workshop().mergeOptions;
+    const edit::DonorModel donor = std::move(options.nextDonor);
+    options.nextDonor = {};
+    if (!take || !donor.ok())
+        return;
+    options.touched = false;
+    const std::string from = std::move(options.nextFrom);
+    MergeSceneDonor(donor, from, /*quick=*/false);
 }
 
 void EditService::TouchMergeOptions() {
     ++Workshop().mergeOptions.revision;
+    Workshop().mergeOptions.touched = true;
 }
 
 bool EditService::CanReopenMergeOptions() const {
@@ -750,8 +1031,9 @@ bool EditService::ReopenMergeOptions() {
     options.lastDonor = {};
     options.lastSession = 0;
     options.open = true;
+    options.touched = true;
     ++options.revision;
-    ws.mergeStatus.clear();
+    ws.mergeStatus.Clear();
     TouchWorkshop();
     return true;
 }
@@ -772,10 +1054,12 @@ bool EditService::PlaceSceneGroup(const wem::Placement& placement) {
     if (step.empty())
         return false;
     session.Commit(std::move(step));
+    // What the last merge said is over; a placement speaks for itself.
+    ws.mergeStatus.Clear();
     if (result.approximated != 0) {
         char line[160];
         std::snprintf(line, sizeof(line), i18n::tr("merge.approximated"), result.approximated);
-        ws.mergeStatus = line;
+        ws.mergeStatus.Note(line);
     }
     return true;
 }

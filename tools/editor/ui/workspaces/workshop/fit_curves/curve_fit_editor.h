@@ -10,10 +10,14 @@
 // the way back.
 // ============================================================================
 
+#include "ui/node_rows.h"
+#include "ui/pick_lists.h"
+#include "ui/workspaces/workshop/tool_run.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 
 namespace edit {
@@ -24,17 +28,21 @@ class CurveFitEditor {
 public:
     explicit CurveFitEditor(UiContext& ctx);
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
 
 private:
     void BuildOptions(edit::EditSession& session);
-    void BuildScope(edit::EditSession& session);
-    void BuildResult(edit::EditSession& session);
+    void BuildResult(edit::EditSession& session, ToolFoot& foot);
+    /// In the foot: how many keys go, and which of the two the view shows.
+    void BuildShown(bool current);
     void StartRun(edit::EditSession& session);
 
     UiContext& ctx_;
-    /// One run at a time across every document, as Reduce Keys'.
-    bool running_ = false;
+    ToolRun run_;
+    ui::NodeRows nodeRows_;
+    ui::AnimationChecklist clipList_;
+    /// A setting is held: the run waits for it to be let go.
+    bool held_ = false;
     u64 markedKey_ = ~0ull;
 };
 

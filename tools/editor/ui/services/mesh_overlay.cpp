@@ -281,11 +281,16 @@ void MeshOverlay::Publish(bool shown, bool atMeshLevel) {
 // ---- The view commands --------------------------------------------------------
 
 void MeshOverlay::HideSelected() {
+    if (const edit::EditSession* session = ctx_.app.Edit().Session())
+        HideMeshes(std::vector<u32>(session->MeshPicks().Items()));
+}
+
+void MeshOverlay::HideMeshes(std::span<const u32> meshes) {
     DocumentState& state = ctx_.app.Documents().ActiveState();
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    for (const u32 m : session->MeshPicks().Items())
+    for (const u32 m : meshes)
         for (const u32 g : GeosetsOf(state, m))
             state.hiddenGeosets.push_back(static_cast<i32>(g));
     std::sort(state.hiddenGeosets.begin(), state.hiddenGeosets.end());
@@ -294,17 +299,22 @@ void MeshOverlay::HideSelected() {
     // What is hidden is out of the selection, as in Max and Blender, and as
     // Freeze leaves it: Delete, Merge and a material never reach a mesh that
     // cannot be seen (MSH-1). One view step takes both back.
-    session->MeshPicks().Clear();
+    for (const u32 m : meshes)
+        session->MeshPicks().Remove(m);
 }
 
 void MeshOverlay::IsolateSelected() {
+    if (const edit::EditSession* session = ctx_.app.Edit().Session())
+        IsolateMeshes(session->MeshPicks().Items());
+}
+
+void MeshOverlay::IsolateMeshes(std::span<const u32> meshes) {
     DocumentState& state = ctx_.app.Documents().ActiveState();
-    const edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session || session->MeshPicks().Empty())
+    if (!ctx_.app.Edit().Session() || meshes.empty())
         return;
     std::vector<i32> hidden;
     for (u32 m = 0; m < state.drawn->Parts().size(); ++m) {
-        if (session->MeshPicks().Contains(m))
+        if (std::find(meshes.begin(), meshes.end(), m) != meshes.end())
             continue;
         for (const u32 g : state.drawn->Parts()[m])
             hidden.push_back(static_cast<i32>(g));

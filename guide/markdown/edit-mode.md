@@ -68,7 +68,9 @@ In Edit Mode the *Edit* group holds three commands about the document itself. *U
 <a id="select"></a>
 ## Selecting
 
-A click in the view selects what is under the pointer and lets go of everything else. A drag draws a box and selects everything it touches, even what lies only partly inside. <kbd>Shift</kbd> adds to what is selected. <kbd>Ctrl</kbd> toggles or takes away, and exactly how differs a little from one workspace to the next. Each workspace spells its own rule out in a hint line, at the top of its panel or along the bottom of the view.
+A click in the view selects what is under the pointer and lets go of everything else. A drag draws a box and selects everything it touches, even what lies only partly inside, and a double-click selects the whole of what was clicked: the loop, the island, the branch of the skeleton. <kbd>Ctrl</kbd> with a click adds one thing, or lets it go again; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> with a drag adds what the box touches; <kbd>Ctrl</kbd> and <kbd>Shift</kbd> together take away. <kbd>Shift</kbd> with a click also takes what lies between: in *Mesh*, *UV*, *Normals* and *Skin* the shortest path from what is selected, and in *Nodes* and *Animations* the chain of bones. Where there is no such path, it adds the one thing clicked.
+
+In a list, <kbd>Shift</kbd> takes every row between, and <kbd>Ctrl</kbd> one row more. A hint line says what a click does at the moment, at the top of the workspace's panel or along the bottom of the view.
 
 When several things are selected, one of them is the **primary**, as a rule the one picked last. A command that needs a single target uses it: the mesh the others are merged into, the bone a weight is given to.
 
@@ -118,13 +120,16 @@ Each workspace has keys of its own, given on its page. The ones below mean the s
 |---|---|---|
 | Undo, and redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> <kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Everywhere. |
 | Move, Rotate, Scale | <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> | *Nodes*, *Mesh*, *UV*, *Skin*, *Physics*, *Animations* and the *Workshop*; Scale where the workspace has it. In *Normals* the first two keys aim and turn normals instead. |
-| Select all, none, the inverse | <kbd>Ctrl</kbd>+<kbd>A</kbd> <kbd>Ctrl</kbd>+<kbd>D</kbd> <kbd>Ctrl</kbd>+<kbd>I</kbd> | *Mesh*, *UV*, *Normals*, *Skin* and *Physics*. Elsewhere they are buttons in the *Selection* group. |
+| Select all, none, the inverse | <kbd>Ctrl</kbd>+<kbd>A</kbd> <kbd>Ctrl</kbd>+<kbd>D</kbd> <kbd>Ctrl</kbd>+<kbd>I</kbd> | *Mesh*, *UV*, *Normals*, *Skin* and *Physics*. Elsewhere they are buttons in the *Selection* group. They work in the *Workshop*'s *Fracture* too. |
 | Grow or shrink the selection | <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> <kbd>Ctrl</kbd>+<kbd>PgDn</kbd> | *Mesh*, *UV*, *Normals* and *Skin*. |
 | Switch level | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> | *Mesh*, *UV*, *Normals*, *Skin* and *Physics*. |
-| Hide the selection, show it alone, show everything | <kbd>H</kbd> <kbd>Shift</kbd>+<kbd>H</kbd> <kbd>Ctrl</kbd>+<kbd>H</kbd> | *Nodes*, *Animations*, *Mesh*, *Skin* and *Physics*. Hiding changes the view, never the model. |
+| Hide the selection, show it alone, show everything | <kbd>H</kbd> <kbd>Shift</kbd>+<kbd>H</kbd> <kbd>Ctrl</kbd>+<kbd>H</kbd> | *Nodes*, *Animations*, *Mesh*, *UV*, *Normals*, *Skin* and *Physics*. Hiding changes the view, never the model. |
 | Frame the selection | <kbd>Z</kbd> | Everywhere but *Materials* and *Profiles*. With nothing selected it frames everything the workspace edits. |
 | Finish a waiting tool, or abandon it | <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd> <kbd>Esc</kbd> | *Mesh*, *UV*, *Skin*, *Physics* and the *Workshop*. Esc also closes a menu or a wheel anywhere. |
 | Delete what is selected | <kbd>Del</kbd> | Nodes, meshes, keys, materials, effects, bodies: whatever the workspace selects. |
+| Rename | <kbd>F2</kbd> | *Nodes*, *Materials*, *Effects* and the *Workshop*. |
+| Copy, and paste | <kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>Ctrl</kbd>+<kbd>V</kbd> | Nodes in *Nodes*, meshes in *Mesh*, keys in *Animations*, layers in *Materials*, one normal in *Normals*, one point's weights in *Skin*. |
+| Run the last command again | <kbd>Shift</kbd>+<kbd>R</kbd> | *UV*, *Normals* and *Skin*. |
 | Open this guide at the workspace's page | <kbd>F1</kbd> | Everywhere. |
 
 [Next: Nodes](nodes.md)

@@ -11,6 +11,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/element_edits.h"
+#include "edit/shift_path.h"
 #include "edit/uv_edits.h"
 #include "ui/drag_select.h"
 #include "ui/workspaces/uv/uv_projector_tool.h"
@@ -64,6 +65,12 @@ public:
     const Repeat& LastRepeat() const {
         return repeat_;
     }
+    /// That command again, on the selection as it is; with none run yet, the
+    /// notice says so.
+    void RunLast();
+    /// By angle's amount is held: this frame the view shows the seams it would
+    /// cut.
+    void PreviewAngle();
     /// The camera, for Project From view.
     edit::UvProjectView ProjectView(edit::EditSession& session) const;
     /// The commands Adjust last can run again (EDIT_MODE_UV_AUDIT.md §4.3).
@@ -90,6 +97,9 @@ public:
     /// Z (EDIT_MODE_UV_AUDIT.md S1): the 3D camera to the UV selection, which
     /// is this workspace's and not the Mesh workspace's. False with none.
     bool FrameSelection();
+    /// The meshes a selected element is on, else the ones picked whole: what
+    /// Hide and Isolate take.
+    std::vector<u32> MeshesInHand();
     /// All, None and Invert over the meshes at the Mesh level, else the UV
     /// selection command.
     void Select(edit::ElementCommand command);
@@ -128,6 +138,25 @@ public:
     /// window's gizmo says what the handle under the pointer does.
     void StatusRow(edit::EditSession& session, f32 wrap = 0.0f, const char* gizmoKind = nullptr,
                    const char* gizmoHint = nullptr);
+
+    // ---- What a click takes, in either view (EDIT_MODE_REFINEMENT_PLAN.md §7.1) ----
+    /// With Shift alone, @p pick widened by the way to it from what is
+    /// selected at @p level, @p visible toward the camera or zero in the
+    /// window. True when there was one.
+    bool AddWay(const edit::ElementScope& scope, edit::UvLevel level, edit::UvPickResult& pick,
+                const Vector3f& visible);
+    /// @p pick into the selection at @p level by the editor's one rule; @p way
+    /// as `AddWay` said, which a double-click after it puts back. Empty space
+    /// clears, and the notice goes with it.
+    void Take(edit::EditSession& session, edit::UvLevel level, const edit::UvPickResult& pick, bool way,
+              bool doubleClick);
+    /// The Cut brush's Shift+click in either view: the path from the last edge
+    /// marked in one of them to @p edge, or that edge alone.
+    std::vector<u32> CutPathTo(const edit::ElementScope& scope, u32 mesh, u32 edge, const Vector3f& visible) const;
+    void SetLastCut(u32 mesh, u32 edge) {
+        lastMesh_ = mesh;
+        lastEdge_ = edge;
+    }
 
     /// The hover each view repaints for the other (R§6.3): an island, named by
     /// a face of it, and with @ref stack every island of its stack -- what a
@@ -231,18 +260,38 @@ private:
     /// publishing, and what it was made at.
     u32 hoverMesh_ = ~0u;
     std::vector<u32> hoverElements_;
+    u32 hoverPrimary_ = ~0u; ///< The one under the pointer, of the way to it.
     edit::UvLevel hoverLevel_ = edit::UvLevel::Face;
     ImVec2 hoverAt_{-1.0f, -1.0f};
     SharedHover windowHover_;
     UvWindowFrame window_;
     u32 hoverSerial_ = ~0u;
-    bool hoverModifier_ = false;
+    i32 hoverKeys_ = 0; ///< Shift and Ctrl, as the hover was made with them.
+    /// The last way `AddWay` found, and what between: the window asks every
+    /// frame.
+    struct Way {
+        edit::UvLevel level = edit::UvLevel::Face;
+        u32 mesh = ~0u;
+        u32 to = ~0u;
+        u32 serial = 0;
+        u32 generation = 0;
+        Vector3f visible{0, 0, 0};
+        std::vector<u32> elements;
+    };
+    Way way_;
+    edit::ShiftPath shiftPath_;
     /// The cuts, marks and stretched faces, and what they were made from.
     std::vector<u64> marksKey_;
     std::vector<std::vector<u32>> cuts_;
     std::vector<std::vector<u32>> marks_;
     std::vector<std::vector<u32>> flagged_;
     u32 marksSerial_ = 0;
+    /// What By angle would cut while its amount is held, and what it was made
+    /// at.
+    i32 angleFrame_ = -2;
+    bool previewMade_ = false;
+    u32 previewKey_ = 0;
+    std::vector<std::vector<u32>> previewSeams_;
     UvProjectorTool projector_;
     /// What Adjust last runs again, and the step it made: the box is up only
     /// while that step is still the last one.

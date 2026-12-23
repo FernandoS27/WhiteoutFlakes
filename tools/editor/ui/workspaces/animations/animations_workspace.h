@@ -44,6 +44,7 @@ public:
     }
 
     bool Keys(const ShortcutFrame& keys) override;
+    bool OwnsFrameAll() const override;
     bool SelectionBounds(ui::WorldBox& box) override;
     /// Nodes' Selection group without Delete, and Transform (services). Its
     /// Animation group is the shell's Tools' pair (ui/ribbon.cpp).

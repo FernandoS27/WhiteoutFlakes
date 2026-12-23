@@ -31,9 +31,9 @@ Eight things, in the program's own words. The steps below say when each is press
 
 | Tool | Where | What the program says of it | Key |
 |---|---|---|---|
-| *Anim Transfer* | The *Tool* box at the top of the panel, in the *Workshop* | Bring things over from other models. Anim Transfer plays another model's animations on this model's skeleton: pick the model, choose what comes over, and check which node drives which below. |  |
-| *Anim Layers* | The *Tool* box at the top of the panel, in the *Workshop* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |  |
-| *Reduce Keys* | The *Tool* box at the top of the panel, in the *Workshop* | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |  |
+| *Anim Transfer* | The icons at the top of the panel, in the *Workshop* | Bring things over from other models. Anim Transfer plays another model's animations on this model's skeleton: pick the model, choose what comes over, and check which node drives which below. |  |
+| *Anim Layers* | The icons at the top of the panel, in the *Workshop* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |  |
+| *Reduce Keys* | The icons at the top of the panel, in the *Workshop* | Removes the keys whose absence moves nothing the model draws further than the tolerance, in any frame. The viewport shows the result; the model changes only on Apply. |  |
 | *List* | The ribbon's *Selection* group, in *Animations* | Select from a list of every node in the model: pick rows in the tree (Ctrl and Shift add), then Select. | <kbd>L</kbd> |
 | *Set Key* | The timeline under the view, in *Animations* | Key the selected nodes where they are now, on the channels the filter shows | <kbd>K</kbd> |
 | *Copy Key* | The timeline under the view, in *Animations* | Copy the selected nodes' pose from another time or animation to a key at the playhead. The window opens on the last source it copied from. | <kbd>Shift</kbd>+<kbd>K</kbd> |
@@ -76,7 +76,7 @@ The question, as it comes.
 
 The animations come from another model, the donor. Here it is the Blademaster, the orc hero. Its skeleton is of the same family as the knight's: most of their bones carry the same names.
 
-1. On the rail, choose *Workshop*. Its panel opens on the first tool of its *Tool* box, *Anim Transfer*, and says "No model picked." If the panel is on another tool, one that was used earlier, choose *Anim Transfer* in that box.
+1. On the rail, choose *Workshop*. Its panel opens on the first of its tools, *Anim Transfer*, and says "No model picked." If the panel is on another tool, one that was used earlier, click *Anim Transfer*'s icon at the top of the panel.
 2. Press *From storage*: "Open the Storage Explorer and double-click a model there (.mdx, .mdl, .m2 or .m3) to take its animations. Its textures and animation files are read from the same storage." The *Storage Explorer* opens over the view, and a line in the panel says what it waits for: "Double-click a model in the Storage Explorer to use it as the donor."
 3. Find the Blademaster's file. In the recording the explorer opens where it was last used, on the file itself. To get there from the top, choose Warcraft III in the box labelled Game and type `heroblademaster` in the box that reads Filter. The tree keeps only the folders that hold a match. Unfold `_de.w3mod`, then `units`, `orc` and `heroblademaster`, and click `heroblademaster.mdx`: the right side of the explorer shows the path and the model.
 
@@ -120,7 +120,7 @@ The panel when it is done.
 - **"66 of 82 matched"**, above the *Equivalence* table, is how many of the knight's bones found a bone of the donor to follow. The table says which: a green dot and a name where a pair was made, *(none)* where the donor has nothing to offer, as in the rows of the helmet and its plume. The recording takes the pairs as the tool made them.
 - **The sword.** The transfer gives the sword's bone no keys of the donor's. What a transfer leaves without keys in a new animation, it fills in from this model's own `Stand 1`: here, the link to the left hand and the key of the grip, as the last tutorial left them. So the sword rides the hand through both attacks without a press.
 
-> ***Track Sets*, in passing.** On its way to the next tool the recording opens the *Tool* box, looks in at *Track Sets* and presses nothing there. The file has one set, `LowerBody`, and a layer of the next part could be limited to its tracks. This page lays every track.
+> ***Track Sets*, in passing.** On its way to the next tool the recording looks in at *Track Sets* and presses nothing there. The file has one set, `LowerBody`, and a layer of the next part could be limited to its tracks. This page lays every track.
 
 Part 2 · Blend
 
@@ -139,7 +139,7 @@ The first frame of the borrowed `Attack 1`.
 
 *Anim Layers* mends that. It plays one animation, the main one, and lays others over it, each by a weight: at 1 the layer shows and what is under it does not, at 0 it is the other way round. Here the attack is the main animation and the stance is the layer, and not the other way round, because the new animation is given the main one's settings: whether it loops, for one, and an attack does not.
 
-1. Open the *Tool* box and choose *Anim Layers*. The panel says what the tool is for and offers one box, *Main animation*. A strip with a time ruler opens under the view.
+1. Click *Anim Layers*'s icon at the top of the panel. The panel says what the tool is for and offers one box, *Main animation*. A strip with a time ruler opens under the view.
 2. Open the box, which reads *Pick an animation*, turn the mouse wheel to the end of its list, and choose `Attack 1`.
 3. The panel fills in: a *Length* of 1167 ms, a list of layers with nothing in it, and at the foot, under *Bake*, the name the result will get, `Attack 1 Layered`. The strip has two bars, the new animation in red over the main one in purple. The knight plays the attack alone, over and over.
 
@@ -261,7 +261,7 @@ Part 3 · Thin
 
 A bake writes its keys densely: 6444 and 6155 of them, for a little over a second of motion each. That many cannot be worked on by hand, and most of them say nothing that their neighbours do not say.
 
-1. Open the *Tool* box and choose *Reduce Keys*. Nothing has to be pressed for it to start. The panel says "Reducing keys", a bar fills beside the menus at the top of the window, and a few seconds later the result is there.
+1. Click *Reduce Keys*'s icon at the top of the panel. Nothing has to be pressed for it to start. The panel says "Reducing keys", a bar fills beside the menus at the top of the window, and a few seconds later the result is there.
 2. Read it: "Keys: 40186 -> 26202 (34.8% fewer)", and under that "Largest move 0.5065 units (0.407% of height), RMS 0.0490". The count is of every animation in the model, not of the two new ones alone, because *Scope* is on *All animations*. The knight in the view is the reduced one, and the small rings all over it mark the points that move by more than half the tolerance.
 3. Press *Apply*: "Writes the reduction into the model as one step, which Undo takes back." A line under the button says "Reduced 40186 keys to 26202; nothing moves further than 0.5065 units."
 4. The tool then measures again, on the model as it now is, and offers a little more: 26202 keys to 25170. The recording presses *Apply* for that as well, and for the next offer, 25170 to 24757. It leaves the fourth, 24757 to 24592, where it is.

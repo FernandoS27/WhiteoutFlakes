@@ -128,6 +128,9 @@ std::vector<u32> CornersOfIslands(const wem::Mesh& mesh, const uv::UvIslands& is
 std::vector<u32> MovedCorners(const ElementScope& scope, u32 m, const wem::Mesh& mesh,
                               const uv::UvIslands& islands);
 
+/// @p edges as a mark takes them: with Mirror on, each one's mirror too.
+std::vector<u32> MarkedWith(const ElementScope& scope, const wem::Mesh& mesh, std::span<const u32> edges);
+
 /// Every mark and clear, one body: @p edges and their mirrors marked or
 /// cleared on @p document, then Live's answer to it (R§4.5).
 UvRefusal ApplySeams(const ElementScope& scope, u32 m, wem::Mesh& document, std::span<const u32> edges, bool mark);

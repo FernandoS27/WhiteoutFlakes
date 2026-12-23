@@ -16,7 +16,7 @@ bool Same(const wem::TrackSet& a, const wem::TrackSet& b) {
 
 bool Same(const std::vector<wem::ClipTrackSet>& a, const std::vector<wem::ClipTrackSet>& b) {
     return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const wem::ClipTrackSet& x, const wem::ClipTrackSet& y) {
-        return x.set == y.set && x.priority == y.priority;
+        return x.set == y.set && x.priority == y.priority && x.concurrent == y.concurrent;
     });
 }
 

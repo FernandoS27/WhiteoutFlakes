@@ -1,4 +1,7 @@
+#include "edit/key_clipboard.h"
+#include "edit/select_combine.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/animations/animation_timeline.h"
 
@@ -374,6 +377,15 @@ std::string SubjectName(const edit::EditSession& session) {
     return name;
 }
 
+/// The stretch of its clip @p timeline shows, as the widget takes it.
+tools::timeline::TimeView ViewOf(const edit::TimelineState& timeline) {
+    return {timeline.viewFrom, timeline.viewTo};
+}
+void SetView(edit::TimelineState& timeline, const tools::timeline::TimeView& view) {
+    timeline.viewFrom = view.fromMs;
+    timeline.viewTo = view.toMs;
+}
+
 /// "T R": the kinds of @p mask, as a column's tooltip lists them.
 std::string KindsText(u8 mask) {
     std::string kinds;
@@ -404,6 +416,7 @@ AnimationTimeline::AnimationTimeline(UiContext& ctx, AnimationManager& manager, 
     : ctx_(ctx), manager_(manager), keyProperties_(keyProperties) {}
 
 void AnimationTimeline::Build() {
+    hovered_ = false;
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
     edit::EditSession* session = app.Edit().Session();
@@ -476,12 +489,23 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
         i18n::Format(label, sizeof(label), "timeline.slider",
                      static_cast<double>(timeline.ms) / 1000.0,
                      static_cast<double>(duration) / 1000.0);
-    const tools::TimeSliderResult slider =
-        tools::TimeSlider("##timeslider", timeline.ms, duration, label, ImVec2(width, rows.slider), ui::Motion());
+    // Kept to a clip an edit made shorter.
+    const tools::timeline::TimeView view = tools::timeline::PanView(ViewOf(timeline), duration, 0.0f);
+    SetView(timeline, view);
+    const tools::TimeSliderResult slider = tools::TimeSlider("##timeslider", timeline.ms, duration, label,
+                                                             ImVec2(width, rows.slider), ui::Motion(), view);
+    hovered_ = slider.hovered;
     if (slider.step != 0)
         Step(slider.step);
     else if (slider.seek)
         editor.SeekTimeline(Snapped(session, slider.ms));
+    // Zoomed in, the strip follows a playhead put outside what it shows: by a key,
+    // the slider or a typed time. Not one that plays, which would have it turn
+    // page after page under the user's eyes.
+    if (timeline.ms != followedMs_ && !editor.TimelinePlaying() && (slider.seek || !tools::TrackBarIsDragging())) {
+        followedMs_ = timeline.ms;
+        SetView(timeline, tools::timeline::ShowInView(view, duration, static_cast<f32>(timeline.ms)));
+    }
 
     // ---- The track bar ----
     FollowNodeSelection(session);
@@ -548,6 +572,7 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     style.ranged = edit::HasRange(timeline);
     style.rangeFromMs = timeline.rangeFrom;
     style.rangeToMs = timeline.rangeTo;
+    style.view = ViewOf(timeline);
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + rows.slider));
     if (dope.rows > 0 && !onLayer) {
         // A layer's three tracks stay the bar's: the sheet's rows are nodes.
@@ -560,8 +585,9 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     // The bar draws no events, so none stays selected under it.
     if (!keyMoving_)
         dopeEvents_.clear();
-    // The subject's name stands on the bar's left end, and takes its own clicks.
-    if (onLayer)
+    // The subject's name stands on the bar's left end and Fit on its right, and
+    // each takes its own clicks.
+    if (onLayer || !style.view.Whole())
         ImGui::SetNextItemAllowOverlap();
     const tools::TrackBarResult bar =
         tools::TrackBar("##trackbar", timeline.ms, duration, marks, style, ImVec2(width, band));
@@ -570,6 +596,8 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
     barDurationMs_ = duration;
     ApplyRuler(session, bar, duration);
     HandleTrackBar(session, bar, duration);
+    BuildFit(session, rows.ruler);
+    BuildSaid(session, rows.ruler);
     if (onLayer) {
         // On a plate over the ruler, where no key is: a click hands the bar
         // back to the nodes.
@@ -608,6 +636,79 @@ void AnimationTimeline::BuildBody(edit::EditSession& session, f32 width) {
 
     ImGui::SetCursorScreenPos(controlsAt);
     BuildControls(session);
+}
+
+void AnimationTimeline::BuildFit(edit::EditSession& session, f32 rulerHeight) {
+    if (ViewOf(session.Timeline()).Whole())
+        return;
+    const char* label = i18n::tr("timeline.fit");
+    const f32 textH = ImGui::GetTextLineHeight();
+    const ImVec2 size(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f, textH);
+    const ImVec2 at(barMax_.x - size.x - 2.0f, barMin_.y + std::floor((rulerHeight - textH) * 0.5f));
+    ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y),
+                                              ImGui::GetColorU32(ImGuiCol_WindowBg), 3.0f);
+    ImGui::SetCursorScreenPos(at);
+    if (ImGui::SmallButton((std::string(label) + "##timelinefit").c_str()))
+        ShowWhole();
+    if (ImGui::IsItemHovered())
+        ui::Tooltip(hotkeys::WithKeys(hotkeys::Expand(i18n::tr("timeline.fit.tip")).c_str(), hotkeys::Hotkey::FrameAll)
+                        .c_str());
+}
+
+void AnimationTimeline::Say(std::string text) {
+    constexpr f64 kSeconds = 6.0;
+    said_ = std::move(text);
+    saidUntil_ = ImGui::GetTime() + kSeconds;
+}
+
+void AnimationTimeline::BuildSaid(edit::EditSession& session, f32 rulerHeight) {
+    if (said_.empty() || ImGui::GetTime() > saidUntil_)
+        return;
+    // Left of the fit button while that is up.
+    f32 right = barMax_.x - 2.0f;
+    const f32 pad = ImGui::GetStyle().FramePadding.x;
+    if (!ViewOf(session.Timeline()).Whole())
+        right -= ImGui::CalcTextSize(i18n::tr("timeline.fit")).x + pad * 3.0f;
+    const f32 textH = ImGui::GetTextLineHeight();
+    const ImVec2 size(ImGui::CalcTextSize(said_.c_str()).x + pad * 2.0f, textH);
+    const ImVec2 at(std::max(barMin_.x, right - size.x), barMin_.y + std::floor((rulerHeight - textH) * 0.5f));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImGuiCol_WindowBg), 3.0f);
+    dl->AddText(ImVec2(at.x + pad, at.y), ImGui::GetColorU32(ImGuiCol_Text), said_.c_str());
+}
+
+void AnimationTimeline::ShowWhole() {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        SetView(session->Timeline(), {});
+}
+
+void AnimationTimeline::FrameKeys() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !edit::IsModelClip(session->Document(), session->ModelIndex(), session->Timeline().clip))
+        return;
+    edit::TimelineState& timeline = session->Timeline();
+    const u32 duration = edit::ClipMs(session->Document().clips[timeline.clip]);
+    std::vector<u32> times;
+    for (const edit::KeyRef& key : timeline.keys)
+        times.push_back(key.ms);
+    for (const edit::EventRef& event : dopeEvents_)
+        times.push_back(event.ms);
+    const auto fit = [&](u32 from, u32 to) {
+        const tools::timeline::TimeView view =
+            tools::timeline::FitView(static_cast<f32>(from), static_cast<f32>(to), duration);
+        if (from >= to || view == ViewOf(timeline))
+            return false;
+        SetView(timeline, view);
+        return true;
+    };
+    if (!times.empty()) {
+        const auto [from, to] = std::minmax_element(times.begin(), times.end());
+        if (fit(*from, *to))
+            return;
+    } else if (edit::HasRange(timeline) && fit(timeline.rangeFrom, timeline.rangeTo)) {
+        return;
+    }
+    SetView(timeline, {});
 }
 
 void AnimationTimeline::BuildEmpty(f32 width, f32 height) {
@@ -699,24 +800,9 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     // The animation: animations first, then the global loops under their own
     // header (§6.1).
     ImGui::SetNextItemWidth(clipWidth);
-    if (ImGui::BeginCombo("##timelineclip", valid ? document.clips[timeline.clip].name.c_str() : "")) {
-        const auto item = [&](u32 c) {
-            char label[256];
-            std::snprintf(label, sizeof(label), "%s##clip%u", document.clips[c].name.c_str(), c);
-            if (ImGui::Selectable(label, c == timeline.clip))
-                editor.SetTimelineClip(c);
-            if (c == timeline.clip)
-                ImGui::SetItemDefaultFocus();
-        };
-        for (const u32 c : clips.animations)
-            item(c);
-        if (!clips.globalLoops.empty()) {
-            ImGui::SeparatorText(i18n::tr("timeline.global_loops"));
-            for (const u32 c : clips.globalLoops)
-                item(c);
-        }
-        ImGui::EndCombo();
-    }
+    if (u32 clip = timeline.clip; ui::AnimationCombo(
+            "##timelineclip", valid ? document.clips[timeline.clip].name.c_str() : "", document, clips, clip))
+        editor.SetTimelineClip(clip);
     if (!valid)
         return;
 
@@ -1070,12 +1156,13 @@ void AnimationTimeline::FollowNodeSelection(edit::EditSession& session) {
     if (keyMoving_)
         return;
     if (watchedNodes_ != nodes) {
-        // The columns it named are no longer on the bar (§6.4), and the bar
-        // is the nodes' again.
-        timeline.keys.clear();
+        // The bar is the nodes' again, and the keys still on it stay picked:
+        // with a node added, the ones picked on the others are.
         edit::GiveTrackBarBack(timeline);
+        edit::PruneKeys(session.Document(), session.ModelIndex(), timeline.clip, BarNodes(session), timeline.filter,
+                        timeline.keys);
         watchedNodes_ = nodes;
-        hasAnchor_ = false;
+        hasAnchor_ = hasAnchor_ && !timeline.keys.empty();
     }
     // A layer whose texture animation went away hands the bar back too.
     const std::vector<edit::TrackLane> lanes = LanesOf(session);
@@ -1098,46 +1185,34 @@ void AnimationTimeline::HandleTrackBar(edit::EditSession& session, const tools::
                                        u32 durationMs) {
     edit::TimelineState& timeline = session.Timeline();
     const auto columnMs = [&](i32 column) { return columns_[static_cast<usize>(column)].ms; };
-    const auto add = [&](const std::vector<edit::KeyRef>& keys) {
-        timeline.keys.insert(timeline.keys.end(), keys.begin(), keys.end());
-        std::sort(timeline.keys.begin(), timeline.keys.end());
-        timeline.keys.erase(std::unique(timeline.keys.begin(), timeline.keys.end()), timeline.keys.end());
-    };
     const auto selected = [&](const edit::KeyRef& key) {
         return std::find(timeline.keys.begin(), timeline.keys.end(), key) != timeline.keys.end();
     };
 
-    // A click selects a column's keys; Ctrl toggles it; Shift adds every
+    // One rule for a click and a box (select_combine.h); Shift+click adds every
     // column from the last click to this one (§6.4).
     if (bar.clickedColumn >= 0 && static_cast<usize>(bar.clickedColumn) < columns_.size()) {
         const u32 ms = columnMs(bar.clickedColumn);
-        const std::vector<edit::KeyRef> keys = KeysIn(session, std::span<const u32>(&ms, 1));
-        if (bar.ctrl) {
-            if (!keys.empty() && std::all_of(keys.begin(), keys.end(), selected))
-                std::erase_if(timeline.keys, [&](const edit::KeyRef& key) {
-                    return std::find(keys.begin(), keys.end(), key) != keys.end();
-                });
-            else
-                add(keys);
-        } else if (bar.shift && hasAnchor_) {
-            std::vector<u32> range;
+        const edit::SelectCombine combine = edit::CombineOf(bar.ctrl, bar.shift, edit::SelectGesture::Click);
+        const bool run = combine == edit::SelectCombine::Add && hasAnchor_;
+        std::vector<u32> times{ms};
+        if (run) {
+            times.clear();
             for (const edit::TrackColumn& column : columns_)
                 if (column.ms >= std::min(anchorMs_, ms) && column.ms <= std::max(anchorMs_, ms))
-                    range.push_back(column.ms);
-            add(KeysIn(session, range));
-        } else {
-            timeline.keys = keys;
+                    times.push_back(column.ms);
         }
-        if (!bar.shift) {
+        edit::CombineKeys(timeline.keys, combine, KeysIn(session, times));
+        if (!run) {
             anchorMs_ = ms;
             hasAnchor_ = true;
         }
     }
-    if (bar.clickedEmpty) {
+    if (bar.clickedEmpty && !bar.ctrl && !bar.shift) {
         timeline.keys.clear();
         hasAnchor_ = false;
     }
-    // The marquee: every column in the dragged range, added with Ctrl.
+    // The marquee: every column in the dragged range.
     if (bar.marqueeEnded) {
         std::vector<u32> times;
         for (const edit::TrackColumn& column : columns_)
@@ -1146,11 +1221,8 @@ void AnimationTimeline::HandleTrackBar(edit::EditSession& session, const tools::
             tools::timeline::ColumnsInRange(times, bar.marqueeFromMs, bar.marqueeToMs);
         const std::vector<u32> inside(times.begin() + static_cast<std::ptrdiff_t>(range.first),
                                       times.begin() + static_cast<std::ptrdiff_t>(range.end));
-        const std::vector<edit::KeyRef> keys = KeysIn(session, inside);
-        if (bar.ctrl)
-            add(keys);
-        else
-            timeline.keys = keys;
+        edit::CombineKeys(timeline.keys, edit::CombineOf(bar.ctrl, bar.shift, edit::SelectGesture::Drag),
+                          KeysIn(session, inside));
     }
     // Double-click: Key Properties on the column's first key.
     if (bar.doubleClickedColumn >= 0 && static_cast<usize>(bar.doubleClickedColumn) < columns_.size()) {
@@ -1295,6 +1367,9 @@ void AnimationTimeline::ApplyRuler(edit::EditSession& session, const tools::Trac
     }
     if (bar.rangeCleared)
         timeline.ranged = false;
+    if (bar.viewChanged)
+        SetView(timeline, bar.view);
+    hovered_ = hovered_ || bar.hovered;
 }
 
 // ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ----------------------
@@ -1453,6 +1528,8 @@ void AnimationTimeline::BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 
 
     BuildDopeNames(session, at, ImVec2(names, size.y), ruler, rowHeight);
     ImGui::SetCursorScreenPos(ImVec2(at.x + names, at.y));
+    if (!style.bar.view.Whole())
+        ImGui::SetNextItemAllowOverlap();
     const tools::KeyRowsResult sheet =
         tools::KeyRows("##dopesheet", timeline.ms, durationMs, spans, style, ImVec2(size.x - names, size.y));
     barMin_ = ImGui::GetItemRectMin();
@@ -1460,6 +1537,8 @@ void AnimationTimeline::BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 
     barDurationMs_ = durationMs;
     ApplyRuler(session, sheet.bar, durationMs);
     HandleDope(session, sheet, durationMs);
+    BuildFit(session, ruler);
+    BuildSaid(session, ruler);
     if (sheet.scrollRows != 0)
         dopeFirst_ = std::clamp(dopeFirst_ + sheet.scrollRows, 0, std::max(0, count - shown));
 
@@ -1514,68 +1593,49 @@ void AnimationTimeline::HandleDope(edit::EditSession& session, const tools::KeyR
         return {edit::KeysInBox(document, timeline.clip, dopeRows_, first, last, fromMs, toMs),
                 edit::EventsInBox(document, timeline.clip, dopeRows_, first, last, fromMs, toMs)};
     };
-    const auto add = [&](const Picked& picked) {
-        timeline.keys.insert(timeline.keys.end(), picked.keys.begin(), picked.keys.end());
-        std::sort(timeline.keys.begin(), timeline.keys.end());
-        timeline.keys.erase(std::unique(timeline.keys.begin(), timeline.keys.end()), timeline.keys.end());
-        dopeEvents_.insert(dopeEvents_.end(), picked.events.begin(), picked.events.end());
-        std::sort(dopeEvents_.begin(), dopeEvents_.end());
-        dopeEvents_.erase(std::unique(dopeEvents_.begin(), dopeEvents_.end()), dopeEvents_.end());
-    };
-    const auto set = [&](const Picked& picked) {
-        timeline.keys = picked.keys;
-        dopeEvents_ = picked.events;
-    };
     const auto selected = [&](const edit::KeyRef& key) {
         return std::binary_search(timeline.keys.begin(), timeline.keys.end(), key);
     };
     const auto eventSelected = [&](const edit::EventRef& event) {
         return std::binary_search(dopeEvents_.begin(), dopeEvents_.end(), event);
     };
+    // The keys and the events are one catch: a toggle takes them out only when
+    // it holds all of both.
+    const auto take = [&](edit::SelectCombine combine, const Picked& picked) {
+        combine = edit::SettledCombine(combine, !picked.Empty() &&
+                                                    std::all_of(picked.keys.begin(), picked.keys.end(), selected) &&
+                                                    std::all_of(picked.events.begin(), picked.events.end(), eventSelected));
+        edit::CombineKeys(timeline.keys, combine, picked.keys);
+        edit::CombineKeys(dopeEvents_, combine, picked.events);
+    };
     std::sort(timeline.keys.begin(), timeline.keys.end());
     std::sort(dopeEvents_.begin(), dopeEvents_.end());
 
-    // A click takes a row's keys at a time; Ctrl toggles them; Shift adds the
-    // row's keys from the last click's time to this one's.
+    // A click takes a row's keys at a time; Shift adds the row's keys from the
+    // last click's time to this one's.
     if (bar.clickedColumn >= 0 && sheet.clickedRow >= 0 && static_cast<usize>(sheet.clickedRow) < dopeTimes_.size() &&
         static_cast<usize>(bar.clickedColumn) < dopeTimes_[static_cast<usize>(sheet.clickedRow)].size()) {
-        const Picked picked = pickedAt(sheet.clickedRow, bar.clickedColumn);
         const u32 ms = dopeTimes_[static_cast<usize>(sheet.clickedRow)][static_cast<usize>(bar.clickedColumn)];
-        if (bar.ctrl) {
-            if (!picked.Empty() && std::all_of(picked.keys.begin(), picked.keys.end(), selected) &&
-                std::all_of(picked.events.begin(), picked.events.end(), eventSelected)) {
-                std::erase_if(timeline.keys, [&](const edit::KeyRef& key) {
-                    return std::find(picked.keys.begin(), picked.keys.end(), key) != picked.keys.end();
-                });
-                std::erase_if(dopeEvents_, [&](const edit::EventRef& event) {
-                    return std::find(picked.events.begin(), picked.events.end(), event) != picked.events.end();
-                });
-            } else {
-                add(picked);
-            }
-        } else if (bar.shift && hasAnchor_) {
-            add(boxed(static_cast<u32>(sheet.clickedRow), static_cast<u32>(sheet.clickedRow),
-                      static_cast<f32>(std::min(anchorMs_, ms)), static_cast<f32>(std::max(anchorMs_, ms))));
-        } else {
-            set(picked);
-        }
-        if (!bar.shift) {
+        const edit::SelectCombine combine = edit::CombineOf(bar.ctrl, bar.shift, edit::SelectGesture::Click);
+        const bool run = combine == edit::SelectCombine::Add && hasAnchor_;
+        const u32 row = static_cast<u32>(sheet.clickedRow);
+        take(combine, run ? boxed(row, row, static_cast<f32>(std::min(anchorMs_, ms)),
+                                  static_cast<f32>(std::max(anchorMs_, ms)))
+                          : pickedAt(sheet.clickedRow, bar.clickedColumn));
+        if (!run) {
             anchorMs_ = ms;
             hasAnchor_ = true;
         }
     }
-    if (bar.clickedEmpty) {
-        set({});
+    if (bar.clickedEmpty && !bar.ctrl && !bar.shift) {
+        take(edit::SelectCombine::Replace, {});
         hasAnchor_ = false;
     }
     // The marquee: the keys of every row it crosses, in its time.
     if (bar.marqueeEnded && sheet.marqueeRows.first <= sheet.marqueeRows.last) {
-        const Picked picked = boxed(static_cast<u32>(sheet.marqueeRows.first),
-                                    static_cast<u32>(sheet.marqueeRows.last), bar.marqueeFromMs, bar.marqueeToMs);
-        if (bar.ctrl)
-            add(picked);
-        else
-            set(picked);
+        take(edit::CombineOf(bar.ctrl, bar.shift, edit::SelectGesture::Drag),
+             boxed(static_cast<u32>(sheet.marqueeRows.first), static_cast<u32>(sheet.marqueeRows.last),
+                   bar.marqueeFromMs, bar.marqueeToMs));
     }
     if (bar.doubleClickedColumn >= 0)
         if (const Picked picked = pickedAt(sheet.doubleClickedRow, bar.doubleClickedColumn); !picked.keys.empty())
@@ -1592,7 +1652,7 @@ void AnimationTimeline::HandleDope(edit::EditSession& session, const tools::KeyR
             menuMs_ = !picked.keys.empty() ? picked.keys.front().ms : picked.events.front().ms;
             if (std::none_of(picked.keys.begin(), picked.keys.end(), selected) &&
                 std::none_of(picked.events.begin(), picked.events.end(), eventSelected)) {
-                set(picked);
+                take(edit::SelectCombine::Replace, picked);
                 anchorMs_ = menuMs_;
                 hasAnchor_ = true;
             }
@@ -1686,7 +1746,87 @@ void AnimationTimeline::EraseSelectedKeys() {
     dopeEvents_.clear();
 }
 
+void AnimationTimeline::CopyKeys() {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || keyMoving_ || keyScaling_)
+        return;
+    const edit::TimelineState& timeline = session->Timeline();
+    edit::KeyClipboard copied = edit::CopyKeysToClipboard(session->Document(), session->ModelIndex(), timeline.clip,
+                                                          timeline.keys, dopeEvents_, session->Serial());
+    if (copied.empty()) {
+        Say(i18n::tr("timeline.copy.none"));
+        return;
+    }
+    char text[128];
+    std::snprintf(text, sizeof(text), i18n::tr("timeline.copied"), copied.Count());
+    edit::SharedKeyClipboard() = std::move(copied);
+    Say(text);
+}
+
+void AnimationTimeline::PasteKeys() {
+    EditService& editor = ctx_.app.Edit();
+    edit::EditSession* session = editor.Session();
+    if (!session || keyMoving_ || keyScaling_ || editor.TimelinePlaying())
+        return;
+    edit::TimelineState& timeline = session->Timeline();
+    const std::vector<edit::TrackLane> lanes = LanesOf(*session);
+    const std::vector<u32> nodes = session->Selection().Nodes();
+    edit::KeyPasteOutcome pasted =
+        edit::PasteKeys(session->Document(), session->ModelIndex(), timeline.clip, timeline.ms,
+                        edit::SharedKeyClipboard(), {session->Serial(), nodes, lanes, timeline.container});
+    using enum edit::KeyPasteRefusal;
+    switch (pasted.refusal) {
+    case None:
+        break;
+    case Empty:
+        Say(i18n::tr("timeline.paste.empty"));
+        return;
+    case NoClip:
+        return;
+    case Rig: {
+        char text[512];
+        std::snprintf(text, sizeof(text), i18n::tr("timeline.paste.rig"), i18n::tr("workshop.tool.anim_transfer"));
+        Say(text);
+        return;
+    }
+    case NoTrack:
+        Say(i18n::tr("timeline.paste.no_track"));
+        return;
+    case Clock:
+        Say(i18n::tr("timeline.paste.clock"));
+        return;
+    case Past:
+        Say(i18n::tr("timeline.paste.all_past"));
+        return;
+    }
+    session->Commit(std::move(pasted.edit));
+    // On nodes the bar does not show, it shows them: keys nobody sees are not
+    // left picked under Delete.
+    const std::vector<u32> shown = BarNodes(*session);
+    if (lanes.empty() && std::any_of(pasted.nodes.begin(), pasted.nodes.end(), [&](u32 node) {
+            return std::find(shown.begin(), shown.end(), node) == shown.end();
+        }))
+        session->Selection().SetAll(pasted.nodes);
+    timeline.keys = std::move(pasted.keys);
+    if (lanes.empty())
+        edit::PruneKeys(session->Document(), session->ModelIndex(), timeline.clip, BarNodes(*session), timeline.filter,
+                        timeline.keys);
+    else
+        edit::PruneLaneKeys(session->Document(), session->ModelIndex(), timeline.clip, lanes, timeline.filter,
+                            timeline.keys);
+    dopeEvents_ = timeline.rows != 0 ? std::move(pasted.events) : std::vector<edit::EventRef>{};
+    char text[256];
+    if (pasted.past != 0)
+        std::snprintf(text, sizeof(text), i18n::tr("timeline.paste.past"), pasted.past);
+    else if (pasted.unplaced != 0)
+        std::snprintf(text, sizeof(text), i18n::tr("timeline.paste.unplaced"), pasted.unplaced);
+    else
+        return said_.clear();
+    Say(text);
+}
+
 void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
+    track_ui::BuildNoneConfirm(session, noneConfirm_);
     if (openMenu_) {
         ImGui::OpenPopup("##keymenu");
         openMenu_ = false;
@@ -1695,7 +1835,7 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
         // Every frame: a window appearing takes focus and closes popups. And
         // the harness has no pointer, so the menu stands over its column.
         ImGui::OpenPopup("##keymenu", ImGuiPopupFlags_NoReopen);
-        const tools::timeline::TimeAxis axis{barMin_.x, barMax_.x, barDurationMs_};
+        const tools::timeline::TimeAxis axis{barMin_.x, barMax_.x, barDurationMs_, ViewOf(session.Timeline())};
         ImGui::SetNextWindowPos(ImVec2(tools::timeline::MsToX(axis, static_cast<f32>(menuMs_)), barMin_.y),
                                 ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     }
@@ -1711,6 +1851,17 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
     if (ImGui::MenuItem(i18n::tr("timeline.delete_keys"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false,
                         !timeline.keys.empty() || !dopeEvents_.empty()))
         EraseSelectedKeys();
+    if (ImGui::MenuItem(i18n::tr("timeline.copy_keys"), hotkeys::Label(hotkeys::Hotkey::KeysCopy).c_str(), false,
+                        !timeline.keys.empty() || !dopeEvents_.empty()))
+        CopyKeys();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(i18n::tr("timeline.copy_keys.tip"));
+    if (ImGui::MenuItem(i18n::tr("timeline.paste_keys"), hotkeys::Label(hotkeys::Hotkey::KeysPaste).c_str(), false,
+                        !edit::SharedKeyClipboard().empty() && !ctx_.app.Edit().TimelinePlaying()))
+        PasteKeys();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ui::Tooltip(i18n::tr("timeline.paste_keys.tip"));
+    ImGui::Separator();
     // §10.7: a pose from anywhere to here, from the strip it lands on.
     if (ImGui::MenuItem(i18n::tr("timeline.create_key"), hotkeys::Label(hotkeys::Hotkey::CopyKey).c_str(), false,
                         !session.Selection().Empty()))
@@ -1784,8 +1935,13 @@ void AnimationTimeline::BuildContextMenu(edit::EditSession& session) {
                     const char* refused = ControllerRefusalKey(controller, channel);
                     if (ImGui::MenuItem(i18n::tr(ControllerNameKey(controller)), nullptr, controller == current,
                                         refused == nullptr) &&
-                        controller != current)
-                        session.Commit(edit::PickController(document, model, channel.id, timeline.clip, controller));
+                        controller != current) {
+                        if (controller == edit::Controller::None)
+                            track_ui::AskNone(noneConfirm_, document, model, channel.id, timeline.clip,
+                                              KeyLabel(document, model, tree, key, lanes, subjectName));
+                        else
+                            session.Commit(edit::PickController(document, model, channel.id, timeline.clip, controller));
+                    }
                     track_ui::ControllerItemTip(controller, refused, wem::GameOf(document.defaultProfile));
                 }
                 ImGui::EndMenu();

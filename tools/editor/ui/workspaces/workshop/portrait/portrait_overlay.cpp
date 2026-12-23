@@ -1,3 +1,4 @@
+#include "ui/hotkeys.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/workshop/portrait/portrait_overlay.h"
 
@@ -95,6 +96,12 @@ u32 PortraitOverlay::CameraOf(const wem::NodeTree& tree, const WorkshopState& ws
     return cameras.empty() ? wem::kInvalidNode : cameras.front();
 }
 
+bool PortraitOverlay::HasCamera(ViewerApp& app) {
+    edit::EditSession* session = app.Edit().Session();
+    const wem::NodeTree* tree = session ? session->Nodes() : nullptr;
+    return tree && CameraOf(*tree, app.Edit().Workshop(), session->DrawnProfile()) != wem::kInvalidNode;
+}
+
 const wem::Node& PortraitOverlay::ShownCamera(const wem::NodeTree& tree, const WorkshopState& ws, u32 camera) {
     if (ws.portraitLive)
         return *ws.portraitLive;
@@ -167,7 +174,7 @@ void PortraitOverlay::NewCamera(ViewerApp& app) {
     }
     WorkshopState& ws = app.Edit().Workshop();
     ws.portraitCameraName = name;
-    ws.portraitStatus.clear();
+    ws.portraitStatus.Clear();
     // The drawn model lists the camera, and so animates it, once rebuilt.
     app.Edit().SyncIfStale();
 }
@@ -179,7 +186,7 @@ void PortraitOverlay::FrameSubject(ViewerApp& app) {
         return;
     const u32 camera = CameraOf(*tree, app.Edit().Workshop(), session->DrawnProfile());
     if (camera == wem::kInvalidNode) {
-        NewCamera(app);
+        app.Edit().Workshop().portraitStatus.Refuse(i18n::tr("portrait.frame.none"));
         return;
     }
     if (!edit::PlaceableCamera(*tree, camera))
@@ -273,7 +280,7 @@ void PortraitOverlay::Build() {
             view.SetOrbitalMode();
             view.SetFovDiagonal(renderer::Camera::kDefaultFovDiagonal);
         }
-        Draw(frame, game, false, nullptr);
+        Draw(frame, game, false, false, nullptr);
         return;
     }
 
@@ -318,7 +325,7 @@ void PortraitOverlay::Build() {
     if (!cameras.empty() && camera != cameras.front())
         std::snprintf(warning, sizeof(warning), i18n::tr("portrait.frame.not_first"),
                       tree.nodes[cameras.front()].name.c_str());
-    Draw(frame, game, true, warning[0] != '\0' ? warning : nullptr);
+    Draw(frame, game, true, edit::PlaceableCamera(tree, camera), warning[0] != '\0' ? warning : nullptr);
 }
 
 void PortraitOverlay::Navigate(edit::EditSession& session, WorkshopState& ws, u32 camera) {
@@ -336,10 +343,18 @@ void PortraitOverlay::Navigate(edit::EditSession& session, WorkshopState& ws, u3
              {ImGuiMouseButton_Right, ImGuiMouseButton_Left, ImGuiMouseButton_Middle}) {
             if (!ImGui::IsMouseClicked(button))
                 continue;
+            // The wheel's move is a step of its own: a drag taken back leaves it.
+            CommitPending(app);
             drag_ = button == ImGuiMouseButton_Right ? Drag::Orbit : Drag::Pan;
             dragButton_ = button;
             break;
         }
+    }
+    // Esc puts a camera in hand back where the drag took it up.
+    if (drag_ != Drag::None && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
+        drag_ = Drag::None;
+        ws.portraitPending.reset();
+        return;
     }
     const bool dragging = drag_ != Drag::None && ImGui::IsMouseDown(dragButton_);
     const bool wheel = !blocked && drag_ == Drag::None && io.MouseWheel != 0.0f;
@@ -406,7 +421,7 @@ void PortraitOverlay::Navigate(edit::EditSession& session, WorkshopState& ws, u3
     }
 }
 
-void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, bool hasCamera,
+void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, bool hasCamera, bool movable,
                            const char* warning) const {
     const WorkshopState& ws = ctx_.app.Edit().Workshop();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -415,7 +430,8 @@ void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, 
     const ImVec2 hi(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
     // The target is sRGB, so the blend is linear: the slider is how dark the
     // mask LOOKS, which takes more coverage than that.
-    const f32 dark = 1.0f - std::pow(1.0f - std::clamp(ws.portraitMask, 0.0f, 1.0f), 2.2f);
+    const f32 masked = ctx_.app.OverlaysShown() ? std::clamp(ws.portraitMask, 0.0f, 1.0f) : 0.0f;
+    const f32 dark = 1.0f - std::pow(1.0f - masked, 2.2f);
     const ImU32 mask = IM_COL32(0, 0, 0, static_cast<int>(dark * 255.0f));
     dl->AddRectFilled(lo, ImVec2(hi.x, frame.min.y), mask);
     dl->AddRectFilled(ImVec2(lo.x, frame.max.y), hi, mask);
@@ -423,7 +439,7 @@ void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, 
     dl->AddRectFilled(ImVec2(frame.max.x, frame.min.y), ImVec2(hi.x, frame.max.y), mask);
     const f32 dpi = ImGuiDpiScale();
     dl->AddRect(frame.min, frame.max, IM_COL32(255, 255, 255, 200), 0.0f, 0, 1.5f * dpi);
-    if (ws.portraitThirds) {
+    if (ws.portraitThirds && ctx_.app.OverlaysShown()) {
         const ImU32 line = IM_COL32(255, 255, 255, 70);
         for (const f32 t : {1.0f / 3.0f, 2.0f / 3.0f}) {
             const f32 x = frame.min.x + (frame.max.x - frame.min.x) * t;
@@ -447,6 +463,17 @@ void PortraitOverlay::Draw(const Frame& frame, const edit::PortraitFrame& game, 
     const ImVec2 size = ImGui::CalcTextSize(caption);
     const ImVec2 at((frame.min.x + frame.max.x - size.x) * 0.5f, frame.max.y + 6.0f * dpi);
     dl->AddText(at, IM_COL32(255, 255, 255, 190), caption);
+    // What the mouse does here, under it: nothing else says the view is the
+    // camera's.
+    if (movable) {
+        const char* help = i18n::tr("portrait.navigate");
+        const f32 wrap = std::max(frame.max.x - frame.min.x - 16.0f * dpi, 40.0f);
+        const ImVec2 hs = ui::MeasureWrapped(help, wrap);
+        const ImVec2 helpAt((frame.min.x + frame.max.x - hs.x) * 0.5f, at.y + size.y + 4.0f * dpi);
+        dl->AddRectFilled(ImVec2(helpAt.x - 4.0f * dpi, helpAt.y - 2.0f * dpi),
+                          ImVec2(helpAt.x + hs.x + 4.0f * dpi, helpAt.y + hs.y + 2.0f * dpi), IM_COL32(0, 0, 0, 150));
+        ui::AddWrappedText(dl, helpAt, IM_COL32(255, 255, 255, 200), help, wrap);
+    }
     if (!hasCamera || warning) {
         // Wrapped to the frame: a sentence is wider than a small portrait.
         const char* hint = warning ? warning : i18n::tr("portrait.frame.no_camera");

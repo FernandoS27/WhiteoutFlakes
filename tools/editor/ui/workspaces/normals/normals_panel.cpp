@@ -1,4 +1,3 @@
-#include "ui/text_layout.h"
 #include "ui/workspaces/normals/normals_panel.h"
 
 #include "app/viewer_app.h"
@@ -8,9 +7,12 @@
 #include "edit/live_symmetry.h"
 #include "edit/normal_edits.h"
 #include "imgui_palette.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
 #include "ui/workspace_layout.h"
@@ -18,7 +20,8 @@
 
 #include <imgui.h>
 
-#include <cstdio>
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace whiteout::flakes {
@@ -39,13 +42,6 @@ std::string Say(const char* key, u32 a, u32 b = 0) {
     return i18n::Formatted(key, a, b);
 }
 
-void TipOf(const char* key, Hotkey hotkey = Hotkey::Count) {
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        return;
-    const std::string words = hotkeys::Expand(T(key));
-    ui::Tooltip(hotkey == Hotkey::Count ? words.c_str() : hotkeys::WithKeys(words.c_str(), hotkey).c_str());
-}
-
 constexpr ImVec4 kWarn{0.95f, 0.6f, 0.35f, 1.0f};
 
 /// What a row's fix is called: Fix, but Soften for a faint edge and Build for
@@ -54,6 +50,15 @@ const char* FixKey(NormalsRow row) {
     return row == NormalsRow::FaintHard         ? "edit.normals.check.soften"
            : row == NormalsRow::TangentsMissing ? "edit.normals.tangents.build"
                                                 : "edit.normals.check.fix";
+}
+
+/// A section's name, and what it says beside it.
+std::string Titled(const char* key, const std::string& says) {
+    return i18n::Formatted("app.label_value", T(key), says.c_str());
+}
+
+f32 FieldWidth() {
+    return ImGui::GetFontSize() * 7.0f;
 }
 
 } // namespace
@@ -71,228 +76,217 @@ void NormalsPanel::Build() {
     if (ui::BeginSidePanel(app, Workspace::Normals, T("ribbon.mode.normals")) && overlay_.Active()) {
         edit::NormalsViewOptions& options = overlay_.Options(*session);
         const edit::NormalsStatus& status = overlay_.Status(*session);
+        // A copy: a fix moves the session, and the rows with it.
         const std::vector<edit::NormalsProblem> rows = edit::NormalsProblems(overlay_.Scope(*session));
+        BuildHeader(*session, status);
+        BuildCheck(options, rows);
+        BuildSmooth(options, status);
+        BuildNormals(options, status);
+        BuildTangents(status, rows);
+    }
+    ImGui::End();
+}
 
-        // What it is, and what just happened.
-        ImGui::TextUnformatted(Say("edit.normals.status.header", status.meshes, status.fileVertices).c_str());
-        if (!overlay_.Notice().empty()) {
-            ui::WrappedTextColored(
-                ui::ChromeInk(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)),
-                overlay_.Notice().c_str());
-        }
-        // A normal map is baked against the normals its mesh had; Clay hides
-        // it, so the mismatch only shows outside this workspace.
-        if (status.normalMaps && status.adopted != 0) {
-            ui::WrappedTextDisabled(T("edit.normals.notice.normal_map"));
-        }
-        if (edit::AnySymmetry(*session))
-            form_kit::Note("edit.mesh.symmetry.note");
-        ImGui::Separator();
+void NormalsPanel::BuildHeader(edit::EditSession& session, const edit::NormalsStatus& status) {
+    // What it is, and what just happened.
+    ImGui::TextUnformatted(Say("edit.normals.status.header", status.meshes, status.fileVertices).c_str());
+    if (!overlay_.Notice().empty())
+        ui::WrappedTextColored(ui::ChromeInk(overlay_.NoticeRefused() ? kWarn : ImVec4(0.55f, 0.85f, 0.6f, 1.0f)),
+                               overlay_.Notice().c_str());
+    // A normal map is baked against the normals its mesh had; Clay hides
+    // it, so the mismatch only shows outside this workspace.
+    if (status.normalMaps && status.adopted != 0)
+        ui::WrappedTextDisabled(T("edit.normals.notice.normal_map"));
+    if (edit::AnySymmetry(session))
+        form_kit::Note("edit.mesh.symmetry.note");
+}
 
-        // What is wrong: the rows above zero, warnings first and notes grey.
-        const auto row = [&](const edit::NormalsProblem& problem) {
+void NormalsPanel::BuildCheck(edit::NormalsViewOptions& options, const std::vector<edit::NormalsProblem>& rows) {
+    u32 problems = 0;
+    for (const edit::NormalsProblem& problem : rows)
+        problems += problem.note ? 0u : problem.count;
+    const std::string title = Titled("edit.normals.card.check", problems == 0 ? std::string(T("edit.normals.check.none"))
+                                                                              : std::to_string(problems));
+    if (!ui::Section("edit.normals.card.check", ui::Icon::ViewProblems, true, title.c_str()))
+        return;
+    // The rows above zero: what is wrong first, then what is only worth
+    // knowing, which shipped models show too, in grey.
+    for (const bool notes : {false, true})
+        for (const edit::NormalsProblem& problem : rows) {
+            if (problem.note != notes || problem.count == 0)
+                continue;
             ImGui::PushID(static_cast<int>(problem.row));
-            const std::string text = std::string(T(edit::NormalsRowKey(problem.row))) + "  " + std::to_string(problem.count);
+            ImGui::AlignTextToFramePadding();
+            const std::string text = Titled(edit::NormalsRowKey(problem.row), std::to_string(problem.count));
             if (problem.note)
                 ImGui::TextDisabled("%s", text.c_str());
             else
                 ImGui::TextColored(ui::ChromeInk(kWarn), "%s", text.c_str());
+            if (problem.row == NormalsRow::Custom)
+                ui::VerbTip("edit.normals.check.custom.mdx");
             if (problem.level != edit::MeshLevel::Mesh) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Id("edit.normals.check.select").c_str()))
                     overlay_.SelectProblem(problem.row);
+                ui::VerbTip("edit.normals.check.select.tip");
             }
             if (problem.row != NormalsRow::Custom) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton(Id(FixKey(problem.row)).c_str()))
                     overlay_.FixProblem(problem.row);
-            } else if (ImGui::IsItemHovered()) {
-                ui::Tooltip(T("edit.normals.check.custom.mdx"));
+                ui::VerbTip("edit.normals.check.fix.tip");
             }
             ImGui::PopID();
-        };
-        u32 shown = 0;
-        for (const bool notes : {false, true})
-            for (const edit::NormalsProblem& problem : rows)
-                if (problem.note == notes && problem.count != 0 && problem.row != NormalsRow::Custom) {
-                    row(problem);
-                    ++shown;
-                }
-        if (shown == 0)
-            ImGui::TextDisabled("%s", T("edit.normals.check.none"));
-        ImGui::Separator();
-
-        // The verbs.
-        if (ImGui::Button(Id("edit.normals.auto_smooth").c_str()))
-            overlay_.AutoSmooth();
-        TipOf("edit.normals.auto_smooth.tip", Hotkey::NormalsAutoSmooth);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        ImGui::SliderFloat("##normals.angle", &options.angle, 0.0f, 180.0f, "%.0f\xC2\xB0");
-        // The slider sets the angle; the model follows when it is let go.
-        if (ImGui::IsItemDeactivatedAfterEdit())
-            overlay_.AutoSmooth();
-        if (ImGui::Button(Id("edit.mesh.tool.hard").c_str()))
-            overlay_.Hard(true);
-        TipOf("edit.normals.hard.tip", Hotkey::Hard);
-        ImGui::SameLine();
-        if (ImGui::Button(Id("edit.mesh.tool.soft").c_str()))
-            overlay_.Hard(false);
-        TipOf("edit.normals.soft.tip", Hotkey::Soft);
-        ImGui::SameLine();
-        if (ImGui::Button(Id("edit.normals.group").c_str()))
-            overlay_.Group();
-        TipOf("edit.normals.group.tip", Hotkey::NormalsGroup);
-        ImGui::Separator();
-
-        // The whole model, started over.
-        ImGui::TextDisabled("%s", T("edit.normals.start_over"));
-        ImGui::SameLine();
-        if (ImGui::Button(Id("edit.normals.reshade_all").c_str()))
-            overlay_.ReshadeAll();
-        TipOf("edit.normals.reshade_all.tip");
-        ImGui::Separator();
-
-        // The four jobs: a row each, its status on it, its options under it.
-        const auto card = [&](u32 index, const char* key, const std::string& statusText) {
-            ImGui::SetNextItemOpen(open_[index], ImGuiCond_Always);
-            const std::string label = std::string(T(key)) + "   " + statusText + "###" + key;
-            open_[index] = ImGui::CollapsingHeader(label.c_str());
-            return open_[index];
-        };
-
-        static constexpr const char* kWeightings[] = {"edit.normals.weighting.even", "edit.normals.weighting.angle",
-                                                      "edit.normals.weighting.area",
-                                                      "edit.normals.weighting.area_angle"};
-        i32 weighting = -1;
-        u32 kinds = 0;
-        for (u32 w = 0; w < shading::kWeightingCount; ++w)
-            if (status.weightings[w] != 0) {
-                weighting = static_cast<i32>(w);
-                ++kinds;
-            }
-        const char* weightingName = kinds == 1 ? T(kWeightings[weighting]) : T("edit.normals.weighting.mixed");
-        if (card(0, "edit.normals.card.smooth",
-                 Say("edit.normals.status.groups", status.groups, status.hardEdges) + ", " + weightingName)) {
-            ImGui::Checkbox(Id("edit.normals.auto_smooth.keep_hard").c_str(), &options.keepHard);
-            TipOf("edit.normals.auto_smooth.keep_hard.tip");
-            ImGui::Checkbox(Id("edit.normals.auto_smooth.uv_seams").c_str(), &options.hardAtUvSeams);
-            TipOf("edit.normals.auto_smooth.uv_seams.tip");
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
-            if (ImGui::BeginCombo(Id("edit.normals.weighting").c_str(), weightingName)) {
-                for (u32 w = 0; w < shading::kWeightingCount; ++w)
-                    if (ImGui::Selectable(T(kWeightings[w]), kinds == 1 && weighting == static_cast<i32>(w)))
-                        overlay_.Weighting(static_cast<shading::Weighting>(w));
-                ImGui::EndCombo();
-            }
-            TipOf("edit.normals.weighting.tip");
-            if (ImGui::SmallButton(Id("edit.normals.select.hard").c_str()))
-                overlay_.SelectHardEdges();
-            TipOf("edit.normals.select.hard.tip");
-            ImGui::SameLine();
-            if (ImGui::SmallButton(Id("edit.normals.select.group").c_str()))
-                overlay_.SelectGroups();
-            TipOf("edit.normals.select.group.tip");
         }
-
-        if (card(1, "edit.normals.card.normals", Say("edit.normals.status.custom", status.custom))) {
-            const auto tool = [&](const char* key, const char* tip, NormalsTool which, Hotkey hotkey) {
-                const bool on = options.tool == which;
-                if (on)
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-                if (ImGui::Button(Id(key).c_str()))
-                    overlay_.SetTool(on ? NormalsTool::Select : which);
-                if (on)
-                    ImGui::PopStyleColor();
-                TipOf(tip, hotkey);
-            };
-            tool("edit.normals.aim", "edit.normals.aim.tip", NormalsTool::Aim, Hotkey::NormalsAim);
-            ImGui::SameLine();
-            tool("edit.normals.rotate", "edit.normals.rotate.tip", NormalsTool::Rotate, Hotkey::NormalsRotate);
-            ImGui::Checkbox(Id("edit.normals.aim.toward").c_str(), &options.aimToward);
-            TipOf("edit.normals.aim.toward.tip");
-            ImGui::SameLine();
-            ImGui::Checkbox(Id("edit.normals.aim.parallel").c_str(), &options.aimParallel);
-            TipOf("edit.normals.aim.parallel.tip");
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-            f32 blend = options.aimBlend * 100.0f;
-            if (ImGui::SliderFloat(Id("edit.normals.aim.blend").c_str(), &blend, 0.0f, 100.0f, "%.0f%%"))
-                options.aimBlend = blend / 100.0f;
-            if (ImGui::Button(Id("edit.normals.favor").c_str()))
-                overlay_.Favor();
-            TipOf("edit.normals.favor.tip", Hotkey::NormalsFavor);
-            ImGui::SameLine();
-            if (ImGui::Button(Id("edit.normals.keep").c_str()))
-                overlay_.Keep();
-            TipOf("edit.normals.keep.tip");
-            ImGui::SameLine();
-            if (ImGui::Button(Id("edit.normals.reset").c_str()))
-                overlay_.Reset();
-            TipOf("edit.normals.reset.tip", Hotkey::NormalsReset);
-            if (ImGui::Button(Id("edit.normals.copy").c_str()))
-                overlay_.Copy();
-            TipOf("edit.normals.copy.tip");
-            ImGui::SameLine();
-            if (ImGui::Button(Id("edit.normals.paste").c_str()))
-                overlay_.Paste();
-            TipOf("edit.normals.paste.tip");
-            if (status.custom != 0)
-                ImGui::TextDisabled("%s", T("edit.normals.check.custom.mdx"));
-        }
-
-        static constexpr const char* kTangents[] = {"edit.normals.tangents.up_to_date", "edit.normals.tangents.missing",
-                                                    "edit.normals.tangents.no_uvs", "edit.normals.tangents.classic"};
-        // Present is not sound: what Check found wrong with them says so here too.
-        u32 badTangents = 0;
-        for (const edit::NormalsProblem& problem : rows)
-            if (problem.row == NormalsRow::TangentsBroken || problem.row == NormalsRow::TangentsMirrored)
-                badTangents += problem.count;
-        const std::string tangentsSay =
-            status.tangents == edit::TangentState::UpToDate && badTangents != 0
-                ? Say("edit.normals.tangents.broken", badTangents)
-                : std::string(T(kTangents[static_cast<u32>(status.tangents)]));
-        if (card(2, "edit.normals.card.tangents", tangentsSay)) {
-            // One button: Build while a mesh has none, Rebuild once every one has.
-            const bool build = status.tangentsUnbuilt != 0;
-            const std::string label =
-                std::string(T(build ? "edit.normals.tangents.build" : "edit.normals.tangents.rebuild")) +
-                "###edit.normals.tangents";
-            if (ImGui::Button(label.c_str()))
-                overlay_.Tangents();
-            TipOf(build ? "edit.normals.tangents.build.tip" : "edit.normals.tangents.rebuild.tip");
-        }
-
-        u32 problems = 0;
-        for (const edit::NormalsProblem& problem : rows)
-            problems += problem.note ? 0u : problem.count;
-        if (card(3, "edit.normals.card.check",
-                 problems == 0 ? std::string(T("edit.normals.check.none")) : std::to_string(problems))) {
-            // Every row, the clean ones too, so what was looked for is in sight.
-            // The rows above zero are drawn at the top as well: a scope apart.
-            ImGui::PushID("check");
-            for (const edit::NormalsProblem& problem : rows) {
-                if (problem.count != 0) {
-                    row(problem);
-                } else {
-                    ImGui::TextDisabled("%s  0", T(edit::NormalsRowKey(problem.row)));
-                }
-            }
-            ImGui::PopID();
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-            ImGui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
-                               "%.0f\xC2\xB0");
-            // How long a line is drawn; whether lines are drawn at all is the
-            // viewport bar's Show.
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-            f32 length = options.lineLength * 100.0f;
-            if (ImGui::SliderFloat(Id("edit.normals.view.line_length").c_str(), &length, 0.5f, 20.0f, "%.1f%%"))
-                options.lineLength = length / 100.0f;
-            if (overlay_.LinesCapped() && options.lines) {
-                ui::WrappedTextDisabled(T("edit.normals.view.lines_capped"));
-            }
-        }
+    // The clean ones by name, so what was looked for is in sight.
+    bool first = true;
+    for (const edit::NormalsProblem& problem : rows) {
+        if (problem.count != 0)
+            continue;
+        const char* name = T(edit::NormalsRowKey(problem.row));
+        if (first)
+            ImGui::TextDisabled("%s", T("edit.normals.check.clean"));
+        ui::SameLineIfRoom(ImGui::CalcTextSize(name).x);
+        ImGui::TextDisabled("%s", name);
+        first = false;
     }
-    ImGui::End();
+    ImGui::SetNextItemWidth(FieldWidth());
+    ImGui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
+                       "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+    ui::VerbTip("edit.normals.check.faint_angle.tip");
+}
+
+void NormalsPanel::BuildSmooth(edit::NormalsViewOptions& options, const edit::NormalsStatus& status) {
+    const std::string title =
+        Titled("edit.normals.card.smooth", Say("edit.normals.status.groups", status.groups, status.hardEdges));
+    if (!ui::Section("edit.normals.card.smooth", ui::Icon::Smooth, true, title.c_str()))
+        return;
+    // Auto smooth, the angle it goes by and its two switches.
+    const f32 field = FieldWidth();
+    const f32 gap = ImGui::GetStyle().ItemSpacing.x;
+    bool cut = false;
+    if (ui::IconButton("##nauto", ui::Icon::Smooth, T("edit.normals.auto_smooth"),
+                       std::max(ImGui::GetContentRegionAvail().x - field - gap, field), false, &cut))
+        overlay_.AutoSmooth();
+    ui::VerbTip("edit.normals.auto_smooth.tip", Hotkey::NormalsAutoSmooth);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ImGui::SliderFloat("##normals.angle", &options.angle, 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+    // Held, the view draws the edges it would leave hard; let go, they are.
+    if (ImGui::IsItemActive())
+        overlay_.PreviewAngle();
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        overlay_.AutoSmooth();
+    ui::VerbTip("edit.normals.auto_smooth.angle.tip");
+    ImGui::Checkbox(Id("edit.normals.auto_smooth.keep_hard").c_str(), &options.keepHard);
+    ui::VerbTip("edit.normals.auto_smooth.keep_hard.tip");
+    ui::SameLineForCheckbox(T("edit.normals.auto_smooth.uv_seams"));
+    ImGui::Checkbox(Id("edit.normals.auto_smooth.uv_seams").c_str(), &options.hardAtUvSeams);
+    ui::VerbTip("edit.normals.auto_smooth.uv_seams.tip");
+    ImGui::Spacing();
+
+    ui::ButtonGrid button;
+    if (button("edit.mesh.tool.hard", ui::Icon::Hard, "edit.normals.hard.tip", Hotkey::Hard))
+        overlay_.Hard(true);
+    if (button("edit.mesh.tool.soft", ui::Icon::Soft, "edit.normals.soft.tip", Hotkey::Soft))
+        overlay_.Hard(false);
+    if (button("edit.normals.group", ui::Icon::Islands, "edit.normals.group.tip", Hotkey::NormalsGroup))
+        overlay_.Group();
+    // The whole model, started over.
+    if (button("edit.normals.reshade_all", ui::Icon::Restart, "edit.normals.reshade_all.tip"))
+        overlay_.ReshadeAll();
+    if (button("edit.normals.select.group", ui::Icon::SelectSmooth, "edit.normals.select.group.tip"))
+        overlay_.SelectGroups();
+    if (button("edit.normals.select.hard", ui::Icon::SelectSharp, "edit.normals.select.hard.tip"))
+        overlay_.SelectHardEdges();
+
+    static constexpr const char* kWeightings[] = {"edit.normals.weighting.even", "edit.normals.weighting.angle",
+                                                  "edit.normals.weighting.area", "edit.normals.weighting.area_angle"};
+    i32 weighting = -1;
+    u32 kinds = 0;
+    for (u32 w = 0; w < shading::kWeightingCount; ++w)
+        if (status.weightings[w] != 0) {
+            weighting = static_cast<i32>(w);
+            ++kinds;
+        }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
+    if (ImGui::BeginCombo(Id("edit.normals.weighting").c_str(),
+                          kinds == 1 ? T(kWeightings[weighting]) : T("edit.normals.weighting.mixed"))) {
+        for (u32 w = 0; w < shading::kWeightingCount; ++w)
+            if (ImGui::Selectable(T(kWeightings[w]), kinds == 1 && weighting == static_cast<i32>(w)))
+                overlay_.Weighting(static_cast<shading::Weighting>(w));
+        ImGui::EndCombo();
+    }
+    ui::VerbTip("edit.normals.weighting.tip");
+}
+
+void NormalsPanel::BuildNormals(edit::NormalsViewOptions& options, const edit::NormalsStatus& status) {
+    const std::string title = Titled("edit.normals.card.normals", Say("edit.normals.status.custom", status.custom));
+    if (!ui::Section("edit.normals.card.normals", ui::Icon::Aim, true, title.c_str()))
+        return;
+    ui::ButtonGrid button;
+    const auto tool = [&](const char* key, ui::Icon icon, const char* tip, NormalsTool which, Hotkey hotkey) {
+        const bool on = options.tool == which;
+        if (button(key, icon, tip, hotkey, on))
+            overlay_.SetTool(on ? NormalsTool::Select : which);
+    };
+    tool("edit.normals.aim", ui::Icon::Aim, "edit.normals.aim.tip", NormalsTool::Aim, Hotkey::NormalsAim);
+    tool("edit.normals.rotate", ui::Icon::Rotate, "edit.normals.rotate.tip", NormalsTool::Rotate,
+         Hotkey::NormalsRotate);
+    // Aim's own, dim while it is not up.
+    ImGui::BeginDisabled(options.tool != NormalsTool::Aim);
+    ImGui::Checkbox(Id("edit.normals.aim.toward").c_str(), &options.aimToward);
+    ui::VerbTip("edit.normals.aim.toward.tip");
+    ui::SameLineForCheckbox(T("edit.normals.aim.parallel"));
+    ImGui::Checkbox(Id("edit.normals.aim.parallel").c_str(), &options.aimParallel);
+    ui::VerbTip("edit.normals.aim.parallel.tip");
+    ImGui::SetNextItemWidth(FieldWidth());
+    f32 blend = options.aimBlend * 100.0f;
+    if (ImGui::SliderFloat(Id("edit.normals.aim.blend").c_str(), &blend, 0.0f, 100.0f, "%.0f%%",
+                           ImGuiSliderFlags_AlwaysClamp))
+        options.aimBlend = blend / 100.0f;
+    ui::VerbTip("edit.normals.aim.blend.tip");
+    ImGui::EndDisabled();
+    ImGui::Spacing();
+
+    ui::ButtonGrid verb;
+    if (verb("edit.normals.favor", ui::Icon::PickFace, "edit.normals.favor.tip", Hotkey::NormalsFavor))
+        overlay_.Favor();
+    if (verb("edit.normals.keep", ui::Icon::LockPoints, "edit.normals.keep.tip"))
+        overlay_.Keep();
+    if (verb("edit.normals.copy", ui::Icon::Copy, "edit.normals.copy.tip", Hotkey::NormalsCopy))
+        overlay_.Copy();
+    ImGui::BeginDisabled(!options.copied);
+    if (verb("edit.normals.paste", ui::Icon::Paste,
+             options.copied ? "edit.normals.paste.tip" : "edit.normals.refused.nothing_copied", Hotkey::NormalsPaste))
+        overlay_.Paste();
+    ImGui::EndDisabled();
+    if (verb("edit.normals.reset", ui::Icon::Undo, "edit.normals.reset.tip", Hotkey::NormalsReset))
+        overlay_.Reset();
+    if (verb("edit.mesh.tool.flip", ui::Icon::Flip, "edit.mesh.tool.flip.tip", Hotkey::Flip))
+        overlay_.Flip();
+}
+
+void NormalsPanel::BuildTangents(const edit::NormalsStatus& status, const std::vector<edit::NormalsProblem>& rows) {
+    static constexpr const char* kTangents[] = {"edit.normals.tangents.up_to_date", "edit.normals.tangents.missing",
+                                                "edit.normals.tangents.no_uvs", "edit.normals.tangents.classic"};
+    // Present is not sound: what Check found wrong with them says so here too.
+    u32 bad = 0;
+    for (const edit::NormalsProblem& problem : rows)
+        if (problem.row == NormalsRow::TangentsBroken || problem.row == NormalsRow::TangentsMirrored)
+            bad += problem.count;
+    const std::string title =
+        Titled("edit.normals.card.tangents", status.tangents == edit::TangentState::UpToDate && bad != 0
+                                                 ? Say("edit.normals.tangents.broken", bad)
+                                                 : std::string(T(kTangents[static_cast<u32>(status.tangents)])));
+    if (!ui::Section("edit.normals.card.tangents", ui::Icon::Curve, true, title.c_str()))
+        return;
+    // One button: Build while a mesh has none, Rebuild once every one has.
+    const bool build = status.tangentsUnbuilt != 0;
+    if (ui::IconButton("##ntangents", ui::Icon::Restart,
+                       T(build ? "edit.normals.tangents.build" : "edit.normals.tangents.rebuild")))
+        overlay_.Tangents();
+    ui::VerbTip(build ? "edit.normals.tangents.build.tip" : "edit.normals.tangents.rebuild.tip");
 }
 
 } // namespace whiteout::flakes

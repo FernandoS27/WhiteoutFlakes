@@ -44,9 +44,16 @@ bool IsEffectKind(wem::NodeKind kind);
 /// @p model's effects the drawn profile @p profile holds, in tree order.
 std::vector<u32> EffectNodes(const wem::Document& document, u32 model, wem::ProfileId profile);
 
+/// Whether effects @p picked hang from different nodes of @p tree: one carrier
+/// cannot place them, so they stand as in the model (§3.6).
+bool HangApart(const wem::NodeTree& tree, std::span<const u32> picked);
+
 struct StageOptions {
     EffectMotion motion = EffectMotion::Still;
     EffectShow show = EffectShow::Selected;
+    /// *Selected* with several picked: all of them, ascending, the one the
+    /// stage is on among them. Empty for the one alone.
+    std::vector<u32> picked;
     EffectEmit emit = EffectEmit::Animated;
     /// The checker backdrop (§3.7), an inward box of this half-side about the
     /// stage's origin; none at 0.

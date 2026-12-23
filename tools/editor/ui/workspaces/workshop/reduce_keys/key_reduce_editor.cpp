@@ -1,5 +1,9 @@
+#include "icon.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
+#include "ui/workspaces/workshop/playing_clip.h"
 #include "ui/workspaces/workshop/reduce_keys/key_reduce_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -18,6 +22,7 @@
 #include "renderer/render_service.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
+#include "ui/workspaces/workshop/tool_scope_form.h"
 
 #include <whiteout/models/wem/converters.h>
 
@@ -25,6 +30,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -39,16 +45,6 @@ using form_kit::T;
 using form_kit::Note;
 using form_kit::Tip;
 
-std::vector<u32> SelectedNodes(const edit::EditSession& session) {
-    std::vector<u32> out;
-    const u32 count = session.Document().models[session.ModelIndex()].nodes.size();
-    for (u32 n = 0; n < count; ++n) {
-        if (session.Selection().Contains(n))
-            out.push_back(n);
-    }
-    return out;
-}
-
 /// What one run takes to its thread and brings back.
 struct Job {
     wem::Document document;
@@ -59,28 +55,25 @@ struct Job {
 
 } // namespace
 
-KeyReduceEditor::KeyReduceEditor(UiContext& ctx) : ctx_(ctx) {}
+KeyReduceEditor::KeyReduceEditor(UiContext& ctx) : ctx_(ctx), run_(ctx) {}
 
-void KeyReduceEditor::Build(edit::EditSession& session) {
+void KeyReduceEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     edit::KeyReduceState& state = ws.reduce;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    Note("keyreduce.intro");
+    foot.message = &state.status;
+    foot.main = {"keyreduce.apply", "keyreduce.apply.tip", nullptr, false, [this] { ctx_.app.Edit().ApplyKeyReduce(); }};
     if (edit::KeyReduceClips(state, document, model).empty() && state.allClips) {
-        Note("keyreduce.none");
+        foot.main.refusal = "keyreduce.none";
         return;
     }
-    // The scope follows the selection while it is the selection's.
-    if (state.selectedNodes && state.selectionSerial != session.SelectionSerial()) {
-        state.selectionSerial = session.SelectionSerial();
-        ++state.serial;
-    }
+    ImGui::BeginGroup();
     BuildOptions(session);
-    BuildScope(session);
-    if (!running_ && !edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial))
-        StartRun(session);
-    BuildResult(session);
+    ImGui::EndGroup();
+    held_ = ImGui::IsItemActive();
+    BuildToolScope(ctx_, session, state, clipList_, false, "", "keyreduce.scope.nodes.tip");
+    BuildResult(session, foot);
     MarkVertices(session);
 }
 
@@ -126,82 +119,44 @@ void KeyReduceEditor::BuildOptions(edit::EditSession& session) {
         ++state.serial;
 }
 
-void KeyReduceEditor::BuildScope(edit::EditSession& session) {
+void KeyReduceEditor::BuildResult(edit::EditSession& session, ToolFoot& foot) {
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     edit::KeyReduceState& state = ws.reduce;
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    bool changed = false;
 
-    ImGui::SeparatorText(T("keyreduce.scope"));
-    if (ImGui::RadioButton(T("keyreduce.scope.all"), state.allClips)) {
-        changed = !state.allClips;
-        state.allClips = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("keyreduce.scope.picked"), !state.allClips)) {
-        changed = state.allClips;
-        state.allClips = false;
-    }
-    if (!state.allClips) {
-        const f32 rows = std::min<f32>(8.0f, static_cast<f32>(document.clips.size()));
-        if (ImGui::BeginChild("##clips", ImVec2(0, ImGui::GetFrameHeightWithSpacing() * rows + 4.0f),
-                              ImGuiChildFlags_Borders)) {
-            for (u32 c = 0; c < document.clips.size(); ++c) {
-                if (document.clips[c].model != model)
-                    continue;
-                const auto at = std::find(state.picked.begin(), state.picked.end(), c);
-                bool on = at != state.picked.end();
-                ImGui::PushID(static_cast<int>(c));
-                if (ImGui::Checkbox(document.clips[c].name.c_str(), &on)) {
-                    if (on)
-                        state.picked.push_back(c);
-                    else
-                        state.picked.erase(at);
-                    changed = true;
-                }
-                ImGui::PopID();
-            }
+    if (const char* empty = EmptyScopeKey(state, edit::KeyReduceClips(state, document, model).size())) {
+        // Nothing ticked is nothing to measure, not everything.
+        run_.Stop();
+        if (state.result.reduced) {
+            state.result = {};
+            ctx_.app.Edit().TouchWorkshop();
         }
-        ImGui::EndChild();
-    }
-    char label[128];
-    std::snprintf(label, sizeof(label), T("keyreduce.scope.nodes"),
-                  static_cast<unsigned>(SelectedNodes(session).size()));
-    if (ImGui::Checkbox(label, &state.selectedNodes)) {
-        state.selectionSerial = session.SelectionSerial();
-        changed = true;
-    }
-    Tip("keyreduce.scope.nodes.tip");
-    if (changed)
-        ++state.serial;
-}
-
-void KeyReduceEditor::BuildResult(edit::EditSession& session) {
-    WorkshopState& ws = ctx_.app.Edit().Workshop();
-    edit::KeyReduceState& state = ws.reduce;
-    const wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    const bool current = edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial);
-
-    ImGui::SeparatorText(T("keyreduce.result"));
-    if (!current) {
-        Note(running_ ? "keyreduce.running" : "keyreduce.stale");
-        if (!state.status.empty())
-            ui::WrappedText(state.status.c_str());
+        foot.main.refusal = empty;
         return;
     }
+    const edit::RunKey now{session.Serial(), session.Revision(), state.serial};
+    const bool current = edit::CurrentRun(state.result, now.session, now.revision, now.serial);
+    if (run_.Wants(now, current, state.rest, held_))
+        StartRun(session);
+    const bool shown = edit::ShownRun(state.result, now.session, now.revision);
+    foot.main.refusal = run_.Refusal(now, current, state.rest);
+    foot.main.refusalSaid = foot.main.refusal != nullptr;
+    foot.rows = [this, &state, now, current, shown] {
+        if (run_.Row(now, current, state.rest))
+            state.status.Note(T("tool.run.stopped"));
+        if (shown)
+            BuildShown(current);
+    };
+    if (!shown)
+        return;
+    // The last result stays, dimmed, while the next is worked out.
+    ImGui::BeginDisabled(!current);
     const wem::KeyReduceReport& report = state.result.report;
+    if (current && report.keysAfter >= report.keysBefore)
+        foot.main.refusal = "keyreduce.refused.nothing";
     const f32 height = std::max(state.result.height, 1e-6f);
     char line[256];
-    const f64 fewer = report.keysBefore > 0
-                          ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
-                                static_cast<f64>(report.keysBefore)
-                          : 0.0;
-    i18n::Format(line, sizeof(line), "keyreduce.keys",
-                 static_cast<unsigned long long>(report.keysBefore),
-                 static_cast<unsigned long long>(report.keysAfter), fewer);
-    ImGui::TextUnformatted(line);
     i18n::Format(line, sizeof(line), "keyreduce.error", report.maxError,
                  100.0f * report.maxError / height, report.rmsError);
     ImGui::TextUnformatted(line);
@@ -214,26 +169,8 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
         ui::WrappedText(line);
     }
 
-    ImGui::TextUnformatted(T("keyreduce.show"));
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("keyreduce.show.reduced"), state.showReduced) && !state.showReduced) {
-        state.showReduced = true;
-        ctx_.app.Edit().TouchWorkshop();
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton(T("keyreduce.show.original"), !state.showReduced) && state.showReduced) {
-        state.showReduced = false;
-        ctx_.app.Edit().TouchWorkshop();
-    }
-    ImGui::BeginDisabled(report.keysAfter >= report.keysBefore);
-    if (ImGui::Button(T("keyreduce.apply")))
-        ctx_.app.Edit().ApplyKeyReduce();
-    ImGui::EndDisabled();
-    Tip("keyreduce.apply.tip");
-    if (!state.status.empty())
-        ui::WrappedText(state.status.c_str());
-
     const auto table = [&](const char* id, const std::vector<wem::KeyErrorRow>& rows, bool nodes) {
+        const u32 playing = PlayingClip(ctx_.app);
         std::vector<const wem::KeyErrorRow*> sorted;
         for (const wem::KeyErrorRow& row : rows)
             sorted.push_back(&row);
@@ -250,6 +187,8 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
         ImGui::TableSetupColumn(T("keyreduce.col.max"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableSetupColumn(T("keyreduce.col.rms"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableHeadersRow();
+        if (nodes)
+            nodeRows_.Begin(session);
         for (const wem::KeyErrorRow* row : sorted) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -259,24 +198,61 @@ void KeyReduceEditor::BuildResult(edit::EditSession& session) {
             else if (!nodes && row->index < document.clips.size())
                 name = &document.clips[row->index].name;
             ImGui::PushID(static_cast<int>(row->index));
-            const bool picked = nodes && session.Selection().Contains(row->index);
-            if (ImGui::Selectable(name ? name->c_str() : "?", picked, ImGuiSelectableFlags_SpanAllColumns) && nodes)
-                session.Selection().Set(row->index);
+            const char* const shownName = name ? name->c_str() : "?";
+            if (nodes)
+                nodeRows_.Row(session, shownName, row->index, ImGuiSelectableFlags_SpanAllColumns);
+            else if (ui::PickRow(shownName, row->index == playing, ImGuiSelectableFlags_SpanAllColumns))
+                PlayClip(ctx_.app, row->index);
             ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::Text("%llu > %llu", static_cast<unsigned long long>(row->keysBefore),
                         static_cast<unsigned long long>(row->keysAfter));
             ImGui::TableNextColumn();
-            ImGui::Text("%.4f", row->maxError);
+            ImGui::Text("%.3f%%", 100.0f * row->maxError / height);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(T("keyreduce.units.exact"), row->maxError);
             ImGui::TableNextColumn();
-            ImGui::Text("%.4f", row->rmsError);
+            ImGui::Text("%.3f%%", 100.0f * row->rmsError / height);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(T("keyreduce.units.exact"), row->rmsError);
         }
+        if (nodes)
+            nodeRows_.End(session);
         ImGui::EndTable();
     };
-    if (ImGui::CollapsingHeader(T("keyreduce.clips")))
+    if (ui::Section("keyreduce.clips", ui::Icon::Sequences, false))
         table("##clipErrors", report.clips, false);
-    if (ImGui::CollapsingHeader(T("keyreduce.bones"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ui::Section("keyreduce.bones", ui::Icon::Nodes))
         table("##nodeErrors", report.nodes, true);
+    ImGui::EndDisabled();
+}
+
+void KeyReduceEditor::BuildShown(bool current) {
+    edit::KeyReduceState& state = ctx_.app.Edit().Workshop().reduce;
+    const wem::KeyReduceReport& report = state.result.report;
+    // The last result stays, dimmed, while the next is worked out.
+    ImGui::BeginDisabled(!current);
+    char line[256];
+    const f64 fewer = report.keysBefore > 0
+                          ? 100.0 * static_cast<f64>(report.keysBefore - std::min(report.keysAfter, report.keysBefore)) /
+                                static_cast<f64>(report.keysBefore)
+                          : 0.0;
+    i18n::Format(line, sizeof(line), "keyreduce.keys",
+                 static_cast<unsigned long long>(report.keysBefore),
+                 static_cast<unsigned long long>(report.keysAfter), fewer);
+    ImGui::TextUnformatted(line);
+    ImGui::TextUnformatted(T("keyreduce.show"));
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("keyreduce.show.reduced"), state.showReduced) && !state.showReduced) {
+        state.showReduced = true;
+        ctx_.app.Edit().TouchWorkshop();
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton(T("keyreduce.show.original"), !state.showReduced) && state.showReduced) {
+        state.showReduced = false;
+        ctx_.app.Edit().TouchWorkshop();
+    }
+    ImGui::EndDisabled();
 }
 
 void KeyReduceEditor::StartRun(edit::EditSession& session) {
@@ -286,49 +262,49 @@ void KeyReduceEditor::StartRun(edit::EditSession& session) {
     job->document = session.Document();
     job->model = session.ModelIndex();
     job->options = edit::KeyReduceOptionsOf(session.KeyReduce(), state, job->document, job->model,
-                                            SelectedNodes(session));
+                                            state.nodes);
     job->run.clips = job->options.clips;
     job->run.height = wem::ModelHeight(job->document.models[job->model]);
     job->run.session = session.Serial();
     job->run.revision = session.Revision();
     job->run.serial = state.serial;
-    running_ = true;
-    state.status.clear();
+    state.status.Clear();
     const std::string title = T("keyreduce.running");
-    ctx_.app.Tasks().Run(
-        title,
-        [job, title](io::ProgressMonitor& monitor) {
+    run_.Start(
+        {job->run.session, job->run.revision, job->run.serial}, "keyreduce.running",
+        [job, title](io::ProgressMonitor& monitor, const std::function<bool()>& stopped) {
             monitor.Begin(title, job->run.clips.size());
-            job->options.cancelled = [&monitor] { return monitor.Cancelled(); };
+            job->options.cancelled = stopped;
             job->options.progress = [&monitor](u32 done, u32 total) {
                 monitor.SetProgress(static_cast<f64>(done), static_cast<f64>(total));
             };
             job->run.report = wem::ReduceKeys(job->document, job->model, job->options);
             job->options.cancelled = nullptr;
             job->options.progress = nullptr;
-            return io::TaskResult::Ok();
         },
-        [this, job](const io::TaskOutcome& outcome) {
-            running_ = false;
+        [this, job](bool finished) {
             edit::EditSession* session = ctx_.app.Edit().Session();
-            if (!outcome.ok || outcome.cancelled || !session || session->Serial() != job->run.session)
+            if (!session || session->Serial() != job->run.session)
                 return;
-            job->run.reduced = std::make_shared<const wem::Document>(std::move(job->document));
             WorkshopState& ws = ctx_.app.Edit().Workshop();
+            if (!finished) {
+                ws.reduce.rest = {job->run.session, job->run.revision, job->run.serial};
+                return;
+            }
+            job->run.reduced = std::make_shared<const wem::Document>(std::move(job->document));
             ws.reduce.result = std::move(job->run);
             std::printf("[viewer] Workshop: keys reduced %llu -> %llu, largest move %.4f\n",
                         static_cast<unsigned long long>(ws.reduce.result.report.keysBefore),
                         static_cast<unsigned long long>(ws.reduce.result.report.keysAfter),
                         ws.reduce.result.report.maxError);
             ctx_.app.Edit().TouchWorkshop();
-        },
-        /*cancellable=*/true, /*modal=*/false);
+        });
 }
 
 void KeyReduceEditor::MarkVertices(edit::EditSession& session) {
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     const edit::KeyReduceState& state = ws.reduce;
-    if (!state.showReduced || !edit::CurrentRun(state.result, session.Serial(), session.Revision(), state.serial) ||
+    if (!state.showReduced || !edit::ShownRun(state.result, session.Serial(), session.Revision()) ||
         ws.builtPreview == 0)
         return;
     MarkVertexErrors(ctx_, session, state.result.report.vertexError, 0.5f * state.result.report.tolerance,

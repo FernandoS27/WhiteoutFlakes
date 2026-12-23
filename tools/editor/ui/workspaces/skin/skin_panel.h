@@ -51,6 +51,7 @@ private:
     void BuildBoneMenu(edit::EditSession& session, u32 node);
     void BuildWeights();
     /// What the last command did: written, locked and refused (§5.4, §6.1).
+    void BuildAmounts(edit::EditSession& session);
     void BuildStatus();
     /// The brush (§7.1), while the Paint tool is up: its mode, radius,
     /// strength, falloff and options as glyphs (UX §7).

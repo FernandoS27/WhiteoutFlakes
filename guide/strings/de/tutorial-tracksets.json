@@ -22,7 +22,7 @@
   "th.tool": "Werkzeug",
   "th.where": "Wo",
   "th.says": "Was das Programm dazu sagt",
-  "where.tool": "Das Auswahlfeld {{UI:workshop.tool}} oben im Panel, in der {{UI:ribbon.mode.workshop}}",
+  "where.tool": "Die Symbole oben im Panel, in der {{UI:ribbon.mode.workshop}}",
   "where.sets": "Das Panel {{UI:workshop.tool.track_sets}}",
   "where.layer": "Das Panel {{UI:workshop.tool.anim_layers}}, in den Zeilen einer Ebene",
   "where.foot": "Der Fuß des Panels {{UI:workshop.tool.anim_layers}}",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, dann {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. Das Werkzeug Spursets, und ein Set",
-  "set.1": "Wähle in der Seitenleiste {{UI:ribbon.mode.workshop}}. Ihr Panel öffnet sich mit dem ersten Werkzeug seines Auswahlfelds {{UI:workshop.tool}}, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Öffne das Auswahlfeld {{UI:workshop.tool}} und wähle {{UI:workshop.tool.track_sets}}. Das Panel zeigt drei Schaltflächen und einen Hinweis in Grau: „{{UIT:trackset.none}}“",
+  "set.1": "Wähle in der Seitenleiste {{UI:ribbon.mode.workshop}}. Ihr Panel öffnet sich mit dem ersten seiner Werkzeuge, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Klicke oben im Panel auf das Symbol von {{UI:workshop.tool.track_sets}}. Das Panel zeigt drei Schaltflächen und einen Hinweis in Grau: „{{UIT:trackset.none}}“",
   "set.3": "Drücke {{UI:trackset.add}}: „{{UIT:trackset.add.tip}}“ Ein Set namens <code>TrackSet</code> wird aufgelistet, mit „0 Spuren, 0 Anims“ daneben, und der Rest des Panels füllt sich. Der Name des Tabs bekommt einen Punkt: Ein Set ist Teil des Modells, und das Modell hat sich geändert.",
   "alt.tool": "Die Werkstatt auf Spursets, mit dem Marine in der Ansicht, von links vorn gesehen. Das Panel listet ein Set auf, TrackSet, über einer Tabelle von Animationen und einem Baum von Knoten.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. Der Clip beginnt in {{UI:ribbon.mode.animations}}: Die Aufnahme kommt unterwegs durch diesen Arbeitsbereich und sieht sich das Skelett an. Sie ändert dort nichts.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Animationsebenen, und eine Hauptanimation",
   "main.p1": "Das Set ist fertig. {{UI:workshop.tool.anim_layers}} ist das Werkzeug, das es verwendet: „{{UIT:layers.intro}}“",
-  "main.1": "Öffne das Auswahlfeld {{UI:workshop.tool}} und wähle {{UI:workshop.tool.anim_layers}}. Das Panel bietet ein Auswahlfeld an, {{UI:layers.main}}, und unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.",
+  "main.1": "Klicke oben im Panel auf das Symbol von {{UI:workshop.tool.anim_layers}}. Das Panel bietet ein Auswahlfeld an, {{UI:layers.main}}, und unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.",
   "main.2": "Öffne dieses Auswahlfeld, in dem {{UI:layers.main.none}} steht, und wähle <code>Attack</code>. Der Tooltip des Auswahlfelds: „{{UIT:layers.main.tip}}“.",
   "main.3": "Das Panel füllt sich: eine {{UI:layers.length}} von 867 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter {{UI:layers.bake}}, der Name, den das Ergebnis bekommen wird, <code>Attack Überlagert</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Marine feuert im Stehen, immer wieder.",
   "alt.main": "Animationsebenen mit einer Hauptanimation: der Marine von vorn, feuernd, beide Füße aufgesetzt, im Panel stehen Attack, eine Länge von 867 ms und Noch keine Ebenen, und unter der Ansicht eine Leiste mit einem roten Balken namens Attack Überlagert über einem violetten namens Attack.",

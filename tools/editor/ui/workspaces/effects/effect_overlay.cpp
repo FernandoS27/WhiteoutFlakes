@@ -13,6 +13,7 @@
 #include "edit/effect_view.h"
 #include "edit/physics_wire.h"
 #include "edit/sc2_effect_fields.h"
+#include "edit/select_combine.h"
 #include "edit/transform_options.h"
 #include "imgui_gizmo.h"
 #include "imgui_ribbon.h"
@@ -887,7 +888,9 @@ bool EffectOverlay::BuildBeacons(edit::EditSession& session, u32 effect, const e
     wantsMouse_ = true;
     ImGui::SetTooltip("%s", session.Nodes()->nodes[hot].name.c_str());
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        session.Selection().Set(hot);
+        edit::CombineInto(session.Selection(),
+                          edit::CombineOf(ImGui::GetIO().KeyCtrl, ImGui::GetIO().KeyShift, edit::SelectGesture::Click),
+                          {hot});
     return true;
 }
 

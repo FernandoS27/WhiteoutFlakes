@@ -165,7 +165,7 @@ bool shots::WorkshopShots::Open(const ShotHost& host, std::string_view panel) {
         }
         if (panel == "edit-workshop-extents-recomputed") {
             app.Edit().RecomputeExtents();
-            ws.extents.status = app.Edit().Status();
+            ws.extents.status.Done(app.Edit().Status());
         }
         return true;
     }

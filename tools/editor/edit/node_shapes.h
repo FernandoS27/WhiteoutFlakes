@@ -48,6 +48,9 @@ struct NodeShapeFrame {
     /// The view sees through this node (EDIT_MODE_NODE_GROUPS_DESIGN.md): lines
     /// alone and fainter unless it is in a state, so what is behind it reads.
     bool seeThrough = false;
+    /// What a Shift-click under the pointer would take: in the hover's colour,
+    /// as the hovered node is.
+    bool lit = false;
     /// How loudly this node is drawn (`node_emphasis.h`). Computed once per
     /// frame by the caller, never worked out again here.
     NodeEmphasis emphasis = NodeEmphasis::Near;

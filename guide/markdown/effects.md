@@ -53,6 +53,7 @@ Warcraft III's kinds are the ones *New*'s tooltip names: Make an effect beside t
 - ***Emit*.** As animated plays the effect's own rate and visibility; Always shows it at the largest rate it reaches, visible throughout.
 - ***Warm start*.** Open on the effect's steady state instead of an empty frame filling up.
 - ***Tick*.** Steps a second. A ribbon lays one edge per step, so this is how a player at that frame rate sees its trail.
+- **Several at once.** What you change here goes to every picked node of this kind. A dash marks a value they do not share.
 
 <a id="work"></a>
 ## How the work goes
@@ -61,7 +62,7 @@ Warcraft III's kinds are the ones *New*'s tooltip names: Make an effect beside t
 2. Pick an animation the effect emits in: the ones marked * in the *Animation* box.
 3. Shape it in the view with the gizmo's tools, <kbd>1</kbd> to <kbd>4</kbd>.
 4. Set its look in the panel: the texture and which of its cells play, then colour, opacity and size at the start, the middle and the end of a particle's life.
-5. Read *Numbers*. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.
+5. Read *Numbers*. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong. The arrow beside a warning goes to the field it is about.
 
 > **A ribbon has to move.** A ribbon is a trail, so standing still it draws nothing. Give the stage a *Motion* other than *Still*.
 

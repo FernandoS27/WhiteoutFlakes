@@ -1,5 +1,12 @@
+#include "app/orbit_camera_input.h"
+#include "documents/playback_controller.h"
+#include "imgui_ribbon.h"
+#include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/scene_rescale/scene_rescale_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/workshop_state.h"
@@ -54,13 +61,10 @@ Vector3f RestSize(const wem::Model& model) {
 
 SceneRescaleEditor::SceneRescaleEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void SceneRescaleEditor::Build(edit::EditSession& session) {
+void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    // A StarCraft II model has no PopcornFX emitter; it has records that rescale.
-    Note(wem::IsStarCraft(session.DrawnProfile()) ? "rescale.intro.sc2" : "rescale.intro");
-
     const Vector3f size = RestSize(model);
     ImGui::SeparatorText(T("rescale.size"));
     char line[160];
@@ -125,12 +129,17 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
             ws.rescaleFactor *= step;
             touched = true;
         }
+        if (ImGui::IsItemHovered()) {
+            std::snprintf(line, sizeof(line), T("rescale.factor.step.tip"), static_cast<double>(step));
+            ui::Tooltip(line);
+        }
         first = false;
     }
     if (stepButton(T("rescale.factor.reset"), false)) {
         ws.rescaleFactor = 1.0f;
         touched = true;
     }
+    Tip("rescale.factor.reset.tip");
     const f32 after = shown();
     i18n::Format(line, sizeof(line), "rescale.size.after", static_cast<double>(size.x * after),
                  static_cast<double>(size.y * after), static_cast<double>(size.z * after));
@@ -141,19 +150,20 @@ void SceneRescaleEditor::Build(edit::EditSession& session) {
     if (touched)
         app.Edit().TouchWorkshop();
 
-    const bool ready = ws.rescaleFactor > 0.0f && ws.rescaleFactor != 1.0f;
-    ImGui::BeginDisabled(!ready);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (ImGui::Button(T("rescale.apply"), ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
-        app.Edit().RescaleScene(ws.rescaleFactor);
-    ImGui::PopStyleColor();
-    ImGui::EndDisabled();
-    Tip("rescale.apply.tip");
-    if (!ws.rescaleStatus.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ui::WrappedText(ws.rescaleStatus.c_str());
-        ImGui::PopStyleColor();
-    }
+    foot.message = &ws.rescaleStatus;
+    foot.main = {"rescale.apply", "rescale.apply.tip",
+                 ws.rescaleFactor > 0.0f && ws.rescaleFactor != 1.0f ? nullptr : "rescale.factor.set", false,
+                 [&app, &ws] {
+                     if (!app.Edit().RescaleScene(ws.rescaleFactor))
+                         return;
+                     // Ten times the size, the model is out of the view, or
+                     // the view inside it.
+                     app.Edit().SyncIfStale();
+                     renderer::Camera& camera = app.Service().Scene().Camera();
+                     const renderer::Camera before = camera;
+                     app.Playback().FrameFocusActor();
+                     app.CameraInput().GlideFrom(camera, before);
+                 }};
 }
 
 } // namespace whiteout::flakes

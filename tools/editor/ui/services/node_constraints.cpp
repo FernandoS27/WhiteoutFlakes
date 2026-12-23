@@ -6,6 +6,9 @@
 // (pose_stage_edits.h), so they pose the node wherever it animates and every
 // export bakes them.
 
+#include "imgui_ribbon.h"
+#include "ui/pick_lists.h"
+#include "ui/services/node_overlay.h"
 #include "ui/services/node_panel.h"
 #include "ui/text_layout.h"
 #include "ui/widgets.h"
@@ -80,29 +83,35 @@ std::string SourceLabel(const wem::NodeTree& tree, const wem::StageSource& sourc
     return source.node == wem::kInvalidNode ? T("edit.constraints.world") : NodeInspector::NodeLabel(tree, source.node);
 }
 
+/// Whether a constraint on @p driven may read @p node, @p taken its sources now.
+bool CanDrive(const wem::NodeTree& tree, u32 node, u32 driven, const std::vector<u32>& taken) {
+    return !tree.nodes[node].removed && !Under(tree, node, driven) &&
+           std::find(taken.begin(), taken.end(), node) == taken.end();
+}
+
 /// A combo of the nodes a constraint on @p driven may read, @p taken left
 /// out, and the world first when @p world. True with @p picked on a choice.
 bool NodeCombo(const char* id, const char* preview, const wem::NodeTree& tree, u32 driven,
                const std::vector<u32>& taken, bool world, u32& picked) {
-    if (!ImGui::BeginCombo(id, preview, ImGuiComboFlags_HeightLarge))
+    ui::SearchCombo combo(id, preview, tree.size(), ImGuiComboFlags_HeightLarge);
+    if (!combo)
         return false;
     bool chose = false;
     if (world && std::find(taken.begin(), taken.end(), wem::kInvalidNode) == taken.end() &&
-        ImGui::Selectable(T("edit.constraints.world"))) {
+        combo.Row(T("edit.constraints.world"), false)) {
         picked = wem::kInvalidNode;
         chose = true;
     }
     for (u32 n = 0; n < tree.size(); ++n) {
-        if (tree.nodes[n].removed || Under(tree, n, driven) || std::find(taken.begin(), taken.end(), n) != taken.end())
+        if (!CanDrive(tree, n, driven, taken))
             continue;
         ImGui::PushID(static_cast<int>(n));
-        if (ImGui::Selectable(NodeInspector::NodeLabel(tree, n).c_str())) {
+        if (combo.Row(NodeInspector::NodeLabel(tree, n).c_str(), false)) {
             picked = n;
             chose = true;
         }
         ImGui::PopID();
     }
-    ImGui::EndCombo();
     return chose;
 }
 
@@ -113,7 +122,23 @@ void NodeInspector::BuildConstraints(edit::EditSession& session, wem::NodeTree& 
     const u32 model = session.ModelIndex();
     if (model >= document.models.size())
         return;
-    ImGui::SeparatorText(T("edit.constraints.section"));
+    std::vector<u32> constraints;
+    for (u32 i = 0; i < document.models[model].poseStages.size(); ++i) {
+        const wem::PoseStage& stage = document.models[model].poseStages[i];
+        if (wem::IsConstraint(stage.kind) && !stage.driven.empty() && stage.driven.front() == node)
+            constraints.push_back(i);
+    }
+    // How many drive it in the title. With none it starts closed, and is
+    // remembered apart from one that has some, which starts open.
+    const std::string title = constraints.empty()
+                                  ? std::string(T("edit.constraints.section"))
+                                  : i18n::Formatted("edit.panel.counted", T("edit.constraints.section"),
+                                                    static_cast<int>(constraints.size()));
+    if (!ui::Section(constraints.empty() ? "edit.constraints.none" : "edit.constraints.section", ui::Icon::Link,
+                     !constraints.empty(), title.c_str())) {
+        constraintEditing_ = false;
+        return;
+    }
     ImGui::PushID("constraints");
 
     if (ImGui::BeginCombo("##constraintadd", T("edit.constraints.add"))) {
@@ -124,12 +149,6 @@ void NodeInspector::BuildConstraints(edit::EditSession& session, wem::NodeTree& 
     }
     Tip("edit.constraints.add.tip");
 
-    std::vector<u32> constraints;
-    for (u32 i = 0; i < document.models[model].poseStages.size(); ++i) {
-        const wem::PoseStage& stage = document.models[model].poseStages[i];
-        if (wem::IsConstraint(stage.kind) && !stage.driven.empty() && stage.driven.front() == node)
-            constraints.push_back(i);
-    }
     if (constraints.empty()) {
         ImGui::TextDisabled("%s", T("edit.constraints.none"));
         ImGui::PopID();
@@ -213,10 +232,33 @@ bool NodeInspector::BuildConstraint(edit::EditSession& session, wem::NodeTree& t
         ImGui::PopID();
     }
     u32 picked = wem::kInvalidNode;
+    ImGui::SetNextItemWidth(ui::GoToFieldWidth());
     if (NodeCombo("##addsource", T("edit.constraints.add_source"), tree, node, taken, link, picked)) {
         session.Commit(edit::AddSource(document, model, index, picked));
         ImGui::PopID();
         return true;
+    }
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    const std::string ask = "constraint." + std::to_string(stage.id);
+    if (const bool asking = overlay_.Asking(ask); ui::PickInViewButton("source", asking)) {
+        if (asking)
+            overlay_.CancelLinkPick();
+        else
+            overlay_.BeginNodeAsk(
+                {.id = ask,
+                 .label = "edit.constraints.source",
+                 .refused = "edit.constraints.source.refused",
+                 .fits = [node, taken](const wem::NodeTree& nodes,
+                                       u32 under) { return node < nodes.size() && CanDrive(nodes, under, node, taken); },
+                 .take = [id = stage.id](edit::EditSession& into, u32 source) {
+                     const std::vector<wem::PoseStage>& stages =
+                         into.Document().models[into.ModelIndex()].poseStages;
+                     const auto at = std::find_if(stages.begin(), stages.end(),
+                                                  [id](const wem::PoseStage& each) { return each.id == id; });
+                     if (at != stages.end())
+                         into.Commit(edit::AddSource(into.Document(), into.ModelIndex(),
+                                                     static_cast<u32>(at - stages.begin()), source));
+                 }});
     }
 
     switch (stage.kind) {

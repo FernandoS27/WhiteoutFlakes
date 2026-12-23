@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ce qui se fait aux normales une par une : {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copier et coller, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, qui les refait à partir des normales et des UV.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Le nombre de problèmes. Le panneau les liste.",
-  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.normals}}.</strong> Les problèmes par type, les commandes de lissage avec leur angle, puis une fiche pour chacun des groupes du ruban.",
+  "leg.panel": "<strong>Le panneau {{UI:ribbon.mode.normals}}.</strong> Les problèmes par type, les commandes de lissage avec leur angle, puis une section pour chacun des groupes du ruban.",
   "leg.hint": "<strong>La ligne d'aide.</strong> Ce que fait un clic au niveau qui est actif.",
   "leg.bar": "<strong>La barre de vue.</strong> La façon dont le modèle est dessiné pendant que l'on travaille ses normales se choisit ici, pas sur le ruban : {{UI:viewport.shading.clay}} sur la deuxième plaque, et les groupes de lissage, les arêtes vives et les lignes de normales sur la troisième.",
 

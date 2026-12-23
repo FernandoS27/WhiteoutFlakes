@@ -184,6 +184,40 @@ TEST_CASE("MatchNodes pairs a biped with other names by name then by rig", "[wor
     }
 }
 
+TEST_CASE("A new donor keeps the pairs made by hand whose nodes it also has", "[workshop]") {
+    const wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), false, {0, 0, 1}));
+    const wem::Document first = Document(Model(Figure(kBiped, true, 1.0f), true, {0, 0, 1}));
+    // The next donor holds the same names in another order, and calls one hand
+    // something else.
+    std::vector<std::string> names = kBiped;
+    std::swap(names[2], names[5]);
+    std::swap(names[3], names[6]);
+    std::swap(names[4], names[7]);
+    names[4] = "Claw";
+    const wem::Document second = Document(Model(Figure(names, true, 1.0f), true, {0, 0, 1}));
+    const auto numbered = [](const wem::Document& document, const std::string& name) {
+        const wem::NodeTree& tree = document.models[0].nodes;
+        for (u32 n = 0; n < tree.size(); ++n)
+            if (tree.nodes[n].name == name)
+                return n;
+        return wem::kInvalidNode;
+    };
+
+    using Pairs = std::vector<std::pair<std::string, u32>>;
+    const Pairs manual = {{"Bone_Chest", numbered(first, "Bip01 L UpperArm")},
+                          {"Bone_Hand_L", numbered(first, "Bip01 R Hand")},
+                          {"Bone_Arm_Upper_R", wem::kInvalidNode},
+                          {"Gone", wem::kInvalidNode}};
+    const Pairs kept = edit::CarryManual(ours.models[0], first.models[0], second.models[0], manual);
+    // The picked node by its name, the cleared row where its match would come
+    // back, and nothing for a name the new donor or our model has not.
+    const Pairs expected = {{"Bone_Chest", numbered(second, "Bip01 L UpperArm")},
+                            {"Bone_Arm_Upper_R", wem::kInvalidNode}};
+    CHECK(kept == expected);
+    CHECK(kept[0].second != manual[0].second);
+    CHECK(edit::CarryManual(ours.models[0], first.models[0], first.models[0], manual).size() == 3);
+}
+
 TEST_CASE("MatchNodes finds an HD pelvis and thighs in a StarCraft-shaped rig", "[workshop]") {
     // HD: turret and pelvis two roots on one point, the foot a bare
     // `bone_leg_left`. The donor: one root `Main` over `Bone Root`, whose

@@ -233,6 +233,8 @@ void SelectRing(Ring& r) {
     r.NeedsPrimary(r.Command(ui::Icon::ByBone, "skin.select.bybone", C::SelectByBone));
     r.Command(ui::Icon::MirrorSelect, "skin.mirror.select", C::SelectMirror);
     r.EndSectors();
+    r.Command(ui::Icon::SelectLoop, "edit.mesh.select.loop", C::Loop);
+    r.Command(ui::Icon::SelectRing, "edit.mesh.select.ring", C::Ring);
     for (u32 i = 0; i < r.state.sets.size(); ++i)
         r.Add(ui::Icon::Sets, r.state.sets[i], PackSkinWheel(C::RecallSet, i));
 }

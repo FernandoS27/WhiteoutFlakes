@@ -42,9 +42,11 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -84,11 +86,36 @@ public:
     /// Rig ▸ Rides With… (EDIT_MODE_AUTO_IK_PLAN.md A3): Link's pick, where the
     /// click sets what the selection rides rather than its parent.
     void BeginRidePick();
+    /// A node a field of a form asks for, picked as Link's is.
+    struct NodeAsk {
+        /// The field's: its button is lit while this waits.
+        std::string id;
+        /// What the pick is, before the name of the node it would take, and
+        /// why a node cannot be it. Catalog keys.
+        const char* label = "";
+        const char* refused = "";
+        std::function<bool(const edit::wem::NodeTree&, u32)> fits;
+        std::function<void(edit::EditSession&, u32)> take;
+    };
+    /// A Create waiting for its clicks waits on, under it.
+    void BeginNodeAsk(NodeAsk ask);
+    bool Asking(std::string_view id) const {
+        return linkPick_ && ask_ && ask_->id == id;
+    }
     void CancelLinkPick() {
         linkPick_ = false;
     }
+    /// Any of the three waits for its click.
     bool LinkPicking() const {
         return linkPick_;
+    }
+    /// Rides With's does.
+    bool PickingRide() const {
+        return linkPick_ && ridePick_;
+    }
+    /// Link's own does.
+    bool Linking() const {
+        return linkPick_ && !ask_ && !ridePick_;
     }
 
     /// The node under the pointer this frame, or `kInvalidNode`. The wheel
@@ -431,6 +458,8 @@ private:
     bool linkPick_ = false;
     /// The pick is Rides With…'s rather than Link's.
     bool ridePick_ = false;
+    /// The pick is a form's.
+    std::optional<NodeAsk> ask_;
     /// The buffer the pick was begun on, so one begun on one document tab
     /// cannot land on the next one's tree.
     const edit::EditSession* linkSession_ = nullptr;
@@ -443,6 +472,16 @@ private:
     /// bone rather than a node selection the user never made
     /// (EDIT_MODE_READABILITY_DESIGN.md §4).
     bool skinning_ = false;
+    /// The Workshop draws it to pick nodes on, where the model plays: a click,
+    /// a double-click and a drag select, and nothing moves.
+    bool picking_ = false;
+    /// Either: another workspace's bones, through `skinView_`.
+    bool bonesOnly_ = false;
+    /// What a Shift-click under the pointer would take, found last frame.
+    std::vector<u32> way_;
+    /// The selection as the last click found it, which a double-click starts
+    /// from again.
+    edit::NodeSelection beforeClick_;
     /// The rig as Skin draws it this frame (`edit::SkinRigView`), or any
     /// workspace's with every kind put away while the viewport bar's eye is off.
     edit::NodeViewOptions skinView_;

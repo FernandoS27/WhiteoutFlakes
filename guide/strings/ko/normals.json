@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> 노멀 하나하나에 하는 일: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, 복사와 붙여넣기, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}: 노멀과 UV로부터 탄젠트를 다시 만듭니다.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> 문제의 개수. 패널이 문제를 나열합니다.",
-  "leg.panel": "<strong>{{UI:ribbon.mode.normals}} 패널.</strong> 종류별 문제, 각도가 딸린 스무딩 명령, 그다음 리본의 그룹마다 카드 하나.",
+  "leg.panel": "<strong>{{UI:ribbon.mode.normals}} 패널.</strong> 종류별 문제, 각도가 딸린 스무딩 명령, 그다음 리본의 그룹마다 섹션 하나.",
   "leg.hint": "<strong>힌트.</strong> 켜져 있는 수준에서 클릭이 하는 일.",
   "leg.bar": "<strong>뷰 바.</strong> 노멀을 작업하는 동안 모델을 어떻게 그릴지는 리본이 아니라 여기서 고릅니다. 두 번째 플레이트에 {{UI:viewport.shading.clay}}가, 세 번째 플레이트에 스무딩 그룹, 하드 모서리, 노멀 선이 있습니다.",
 

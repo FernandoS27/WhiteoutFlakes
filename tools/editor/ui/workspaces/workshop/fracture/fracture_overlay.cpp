@@ -24,11 +24,13 @@
 #include "renderer/scene_overlay.h"
 #include "ui/drag_select.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace whiteout::flakes {
@@ -195,6 +197,18 @@ void FractureOverlay::Build() {
     } else {
         pickable = Breakable(model, session->Profile());
     }
+    // Another fracture's mesh opens that fracture and is no target of this one.
+    const auto anothers = [&](u32 mesh) {
+        const u32 made = edit::FractureOfMesh(sessionModel, mesh);
+        return made != wem::kInvalidIndex && sessionModel.physics.rigs[made].id != f.madeRig;
+    };
+    offered_.clear();
+    for (u32 m = 0; m < pickable.size(); ++m)
+        if (const u32 one = pickable[m] == 0 ? kNone : pieces ? f.draft->pieceOfMesh[m] : sourceOf(m);
+            one != kNone && (pieces || (one < sessionModel.meshes.size() && !anothers(one))))
+            offered_.push_back(one);
+    std::sort(offered_.begin(), offered_.end());
+    offered_.erase(std::unique(offered_.begin(), offered_.end()), offered_.end());
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
@@ -255,40 +269,68 @@ void FractureOverlay::Build() {
                     std::find(sources.begin(), sources.end(), source) == sources.end())
                     sources.push_back(source);
             }
-            // Another fracture's mesh, not the opened one's own.
-            const u32 made = gesture == edit::SelectGesture::Click && sources.size() == 1
-                                 ? edit::FractureOfMesh(sessionModel, sources.front())
-                                 : wem::kInvalidIndex;
             if (pieces) {
                 std::vector<u32> picked;
                 for (const u32 m : caught)
                     if (f.draft->pieceOfMesh[m] != kNone)
                         picked.push_back(f.draft->pieceOfMesh[m]);
                 Combine(f.pieces, combine, picked);
-            } else if (made != wem::kInvalidIndex && sessionModel.physics.rigs[made].id != f.madeRig) {
+            } else if (gesture == edit::SelectGesture::Click && sources.size() == 1 && anothers(sources.front())) {
                 // A mesh a fracture made opens that fracture (§11.2).
-                app.Edit().OpenFracture(made);
+                app.Edit().OpenFracture(edit::FractureOfMesh(sessionModel, sources.front()));
+            } else if (combine == edit::SelectCombine::Replace && sources.empty()) {
+                // The list stays when nothing is caught: Clear and Esc empty it.
             } else {
                 // The meshes picked are the targets; a new one takes its share.
                 std::vector<u32> meshes;
                 for (const edit::FractureTargetRow& row : f.settings.targets)
                     meshes.push_back(row.mesh);
                 Combine(meshes, combine, sources);
-                edit::FractureSettings settings = f.settings;
-                std::vector<edit::FractureTargetRow> rows;
-                for (const u32 m : meshes) {
-                    const auto was = std::find_if(settings.targets.begin(), settings.targets.end(),
-                                                  [&](const edit::FractureTargetRow& r) { return r.mesh == m; });
-                    rows.push_back(was != settings.targets.end() ? *was : edit::FractureTargetRow{m});
-                }
-                settings.targets = std::move(rows);
-                if (settings.name.empty() && !settings.targets.empty())
-                    settings.name = sessionModel.meshes[settings.targets.front().mesh].name;
-                app.Edit().SetFractureSettings(settings);
+                SetTargets(*session, meshes);
             }
         }
     }
     Publish(true);
+}
+
+void FractureOverlay::SetTargets(const edit::EditSession& session, const std::vector<u32>& meshes) {
+    edit::FractureSettings settings = ctx_.app.Edit().Workshop().fracture.settings;
+    std::vector<edit::FractureTargetRow> rows;
+    for (const u32 m : meshes) {
+        const auto was = std::find_if(settings.targets.begin(), settings.targets.end(),
+                                      [&](const edit::FractureTargetRow& r) { return r.mesh == m; });
+        rows.push_back(was != settings.targets.end() ? *was : edit::FractureTargetRow{m});
+    }
+    settings.targets = std::move(rows);
+    if (settings.name.empty() && !settings.targets.empty())
+        settings.name =
+            ui::MeshLabel(session.Document().models[session.ModelIndex()], settings.targets.front().mesh);
+    ctx_.app.Edit().SetFractureSettings(settings);
+}
+
+void FractureOverlay::Take(edit::ElementCommand command) {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!InFracture(state) || !session)
+        return;
+    WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
+    const bool pieces = ShowsDraft(state) && !f.picking;
+    std::vector<u32> held;
+    if (pieces)
+        held = f.pieces;
+    else
+        for (const edit::FractureTargetRow& row : f.settings.targets)
+            held.push_back(row.mesh);
+    std::vector<u32> taken;
+    if (command == edit::ElementCommand::All)
+        taken = offered_;
+    else if (command == edit::ElementCommand::Invert)
+        std::copy_if(offered_.begin(), offered_.end(), std::back_inserter(taken),
+                     [&](u32 one) { return std::find(held.begin(), held.end(), one) == held.end(); });
+    if (pieces)
+        f.pieces = std::move(taken);
+    else
+        SetTargets(*session, taken);
 }
 
 void FractureOverlay::DrawCracks(const edit::FractureDraft& draft, f32 exploded, std::span<const Matrix44f> posed,
@@ -817,22 +859,32 @@ void FractureOverlay::StepBack(ViewerApp& app) {
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     if (app.Edit().FractureBaking())
         app.Edit().CancelFractureBake();
+    else if (f.simulate)
+        f.simulate = f.playing = false;
     else if (!f.pieces.empty())
         f.pieces.clear();
     else if (f.heightArmed)
         f.heightArmed = false;
     else if (f.settings.method != 0 && f.plane < f.settings.planes.size())
         f.plane = kNone;
-    else
+    else if (f.blastShown)
         f.blastShown = false;
+    else if (!f.settings.targets.empty()) {
+        edit::FractureSettings settings = f.settings;
+        settings.targets.clear();
+        app.Edit().SetFractureSettings(settings);
+    }
 }
 
-bool FractureOverlay::DeletePlane(ViewerApp& app) {
+bool FractureOverlay::DeletePlanes(ViewerApp& app) {
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     if (f.settings.method == 0 || f.plane >= f.settings.planes.size())
         return false;
     edit::FractureSettings settings = f.settings;
-    settings.planes.erase(settings.planes.begin() + f.plane);
+    f.planes.Follow(f.plane, settings.planes.size(), f.session);
+    const std::vector<u32>& rows = f.planes.Rows();
+    for (auto row = rows.rbegin(); row != rows.rend(); ++row)
+        settings.planes.erase(settings.planes.begin() + *row);
     f.plane = kNone;
     app.Edit().SetFractureSettings(settings);
     return true;

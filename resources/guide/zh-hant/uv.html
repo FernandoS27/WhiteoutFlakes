@@ -360,12 +360,12 @@
   <li><strong><span class="ui">展開</span>、<span class="ui">排布</span>、<span class="ui">檢查</span>、<span class="ui">拉直</span>與<span class="ui">整理</span></strong>，在這個寬度下各自摺疊成一顆按鈕。按一下就展開該群組。</li>
   <li><strong><span class="ui">UV 編輯器</span>。</strong>鋪在紋理上的島，有自己的工具列、工具和操控器。它停靠在檢視的左側。</li>
   <li><strong>檢視。</strong>同一個選取範圍，顯示在模型上。兩邊都可以選取。</li>
-  <li><strong><span class="ui">UV</span> 面板。</strong>找到的問題、三個主要命令、<span class="ui">快速展開</span>，然後是以編號卡片呈現的工作步驟。</li>
+  <li><strong><span class="ui">UV</span> 面板。</strong>找到的問題、<span class="ui">快速展開</span>，然後是工作的每個步驟各一個區段。</li>
 </ol>
 
 <h2 id="for">用途</h2>
 <p>這裡的一切都同時發生在兩個地方：檢視中的模型上，以及 <span class="ui">UV 編輯器</span>裡的平面配置上。在其中一處做的選取，會顯示在另一處。所以接縫可以在模型上選，因為在那裡容易看出它的走向；它切出來的島則可以在視窗裡移動，因為在那裡容易看出它蓋住了什麼。</p>
-<p>面板依工作的順序排列：<span class="ui">切開</span>、<span class="ui">展開</span>、<span class="ui">拉直</span>、<span class="ui">整理</span>、<span class="ui">排布</span>、<span class="ui">檢查</span>。卡片上方的<span class="ui">快速展開</span>會針對某一類模型執行整套流程：<span class="ui">角色</span>（人物、生物、任何有肢體的）、<span class="ui">道具</span>（武器、裝飾物、有機形狀）或<span class="ui">硬表面</span>（建築、機械、結構）。</p>
+<p>面板依工作的順序排列：<span class="ui">切開</span>、<span class="ui">展開</span>、<span class="ui">拉直</span>和<span class="ui">排布</span>；列出所發現問題的<span class="ui">檢查</span>在最上面。這些步驟上方的<span class="ui">快速展開</span>會針對某一類模型執行整套流程：<span class="ui">角色</span>（人物、生物、任何有肢體的）、<span class="ui">道具</span>（武器、裝飾物、有機形狀）或<span class="ui">硬表面</span>（建築、機械、結構）。</p>
 
 <h2 id="controls">最重要的控制項</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>哪些網格。</strong>在<span class="ui">網格</span>層級，在檢視中按一下可選擇要處理的網格，<span class="ui">UV 編輯器</span>頂端的選擇框則依名稱做同樣的事。其他層級接著就在這些網格之內作用。</li>
   <li><strong>哪一個 UV 集。</strong>一個網格可以帶有不只一組座標。網格選擇框旁邊的數字是正在編輯的 UV 集，面板的 <span class="ui">UV 集</span>區段則用來新增和刪除 UV 集。</li>
   <li><strong>配置鋪在什麼上面</strong>，由視窗的工具列決定：網格的<span class="ui">貼圖</span>、<span class="ui">棋盤格</span>，或<span class="ui">無背景</span>。<span class="ui">貼圖</span>旁邊的箭頭用來選影像：<span class="ui">材質貼圖</span>，或模型的任意一張紋理，這樣在材質設定好之前，也能對著網格的影像做配置。<span class="ui">拉伸</span>會在拉伸最嚴重的面上顯示熱度，<span class="ui">顯示重疊</span>則為兩個島共同覆蓋的紋素著色。檢視中的模型有它自己的一套：<a href="navigation.html#menu-modes">檢視列</a>的第二塊標牌把棋盤格套到模型上，第三塊則套上拉伸顯示。</li>
+  <li><strong><span class="ui">拉伸超過</span>.</strong> 相對自身所在島拉伸超過此值的面算作拉伸，熱度和檢查都以此為準。1 表示完全沒有拉伸。</li>
   <li><strong><span class="ui">即時展開</span>。</strong>標記和固定變化時重新求解釋放的島。</li>
   <li><strong><span class="ui">鏡像</span>。</strong>每次切開與清除也會在模型另一側進行。</li>
-  <li><strong>島如何排布</strong>，在<span class="ui">排布</span>卡片中設定：島與島之間的間距、是否可以旋轉它們以便放得下、哪些島會移動，以及<span class="ui">設定密度</span>縮放時所依據的每單位紋素數。</li>
+  <li><strong>島如何排布</strong>，在<span class="ui">排布</span>區段中設定：島與島之間的間距、是否可以旋轉它們以便放得下、哪些島會移動，以及<span class="ui">設定密度</span>縮放時所依據的每單位紋素數。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>
@@ -408,7 +409,7 @@
   <li>想手動做一份，就在允許紋理斷開的地方標記接縫（<kbd>C</kbd>），然後<span class="ui">展開</span>（<kbd>U</kbd>）。</li>
   <li>對拉伸的部分使用<span class="ui">鬆弛</span>，把該直的拉直，並把要共用同一塊紋理的鏡像兩半疊放在一起。</li>
   <li>對必須留在原處的島使用<span class="ui">鎖定</span>，然後<span class="ui">打包</span>（<kbd>Shift</kbd>+<kbd>P</kbd>）。</li>
-  <li>看看<span class="ui">檢查</span>卡片。每一類問題都有<span class="ui">選取</span>（顯示問題在哪裡）和<span class="ui">修復</span>。</li>
+  <li>看看<span class="ui">檢查</span>區段。每一類問題都有<span class="ui">選取</span>（顯示問題在哪裡）和<span class="ui">修復</span>。</li>
 </ol>
 <div class="note"><p><strong>紋理是針對模型原本的配置繪製的。</strong>移動一個島，畫面就不再落在該落的位置。預設集要取代模型原有的配置之前，程式會先詢問，而<span class="ui">復原</span>可以把它還原。若要保留彩繪而改變配置，就在這裡新增第二個 UV 集，展開它，然後到<a href="materials.html">材質</a>的<span class="ui">貼圖</span>分頁，用<span class="ui">透過 UV 組重新烘焙</span>透過新的 UV 集重新繪製紋理。</p></div>
 

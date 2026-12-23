@@ -151,6 +151,16 @@ usize LoadTaskRunner::Queued() const noexcept {
     return impl_->queue.size();
 }
 
+std::string LoadTaskRunner::Waiting() const {
+    std::lock_guard lk(impl_->mu);
+    if (!impl_->running || impl_->state.Poll().modal)
+        return {};
+    for (const QueuedTask& task : impl_->queue)
+        if (task.modal)
+            return task.title;
+    return {};
+}
+
 ProgressSnapshot LoadTaskRunner::Poll() const {
     return impl_->state.Poll();
 }

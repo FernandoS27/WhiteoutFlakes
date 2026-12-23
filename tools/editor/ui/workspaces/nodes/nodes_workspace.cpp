@@ -7,6 +7,7 @@
 #include "ui/hotkeys.h"
 #include "ui/services/node_keys.h"
 #include "ui/services/node_overlay.h"
+#include "ui/services/node_panel.h"
 #include "ui/shortcut_frame.h"
 #include "ui/ui_layout.h"
 
@@ -40,6 +41,10 @@ bool NodesWorkspace::Keys(const ShortcutFrame& keys) {
     if (!keys.In(Workspace::Nodes))
         return false;
     node_keys::ToolKeys(keys, ctx_);
+    if (keys.session->Selection().Count() == 1 && hotkeys::Pressed(Hotkey::Rename)) {
+        nodeInspector_.BeginRename();
+        return true;
+    }
     return node_keys::ViewKeys(keys, ctx_, nodeOverlay_, nodeList_);
 }
 

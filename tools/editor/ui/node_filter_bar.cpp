@@ -5,6 +5,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/node_glyphs.h"
+#include "ui/widgets.h"
 
 #include <imgui_stdlib.h>
 
@@ -33,6 +34,8 @@ void RowLabel(const DrawRowIcon& icon, ImU32 ink, std::string_view name, std::st
     icon(dl, ImVec2(at.x + side * 0.5f, at.y + side * 0.5f), side, dim ? Faded(ink, 0.45f) : ink);
     ImGui::SameLine();
     const ImVec2 text = ImGui::GetCursorScreenPos();
+    // Cut to the room it has, but for a search's row, whose letters are marked.
+    const std::string fitted = found.empty() ? FitName(name, ImGui::GetContentRegionAvail().x) : std::string(name);
     // What the search found, under the letters that found it.
     if (const usize hit = edit::FindName(name, found); !found.empty() && hit != std::string_view::npos) {
         const f32 x0 = ImGui::CalcTextSize(name.data(), name.data() + hit).x;
@@ -42,9 +45,11 @@ void RowLabel(const DrawRowIcon& icon, ImU32 ink, std::string_view name, std::st
     }
     if (dim)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextUnformatted(name.data(), name.data() + name.size());
+    ImGui::TextUnformatted(fitted.c_str(), fitted.c_str() + fitted.size());
     if (dim)
         ImGui::PopStyleColor();
+    if (fitted.size() != name.size() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%.*s", static_cast<int>(name.size()), name.data());
 }
 
 } // namespace

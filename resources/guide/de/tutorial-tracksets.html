@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>Werkzeug</th><th>Wo</th><th>Was das Programm dazu sagt</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Spursets</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Noch keine Spursets. Ein Spurset fasst Spuren zusammen, die eine Animation auf einer eigenen Ebene über dem Rest der Animation abspielt: die Split-Body-Animation von StarCraft II. Der StarCraft-II-Export (.m3) schreibt sie; andere Formate spielen alle Spuren zusammen ab.</td></tr>
+      <tr><td><span class="ui">Spursets</span></td><td>Die Symbole oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Noch keine Spursets.</td></tr>
       <tr><td><span class="ui">Hinzufügen</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Ein neues, leeres Spurset hinzufügen.</td></tr>
       <tr><td><span class="ui">Spuren</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Die Spuren anhaken, die dieses Set enthält. Das Kästchen eines Knotens nimmt alle seine Spuren; einen Knoten öffnen, um sie einzeln zu wählen.</td></tr>
       <tr><td><span class="ui">Von Animationen verwendet</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Eine angehakte Animation spielt die Spuren dieses Sets auf einer eigenen Ebene mit der Priorität des Sets ab und alle anderen Spuren mit ihrer Standardpriorität. Laufen zwei Animationen gleichzeitig, spielt jede Spur die, in der sie die höhere Priorität hat.</td></tr>
       <tr><td><span class="ui">Name</span></td><td>Das Panel <span class="ui">Spursets</span></td><td>Der Name des Sets. Der Export benennt seine Ebene nach Animation und Set, etwa Walk_LowerBody.</td></tr>
-      <tr><td><span class="ui">Animationsebenen</span></td><td>Das Auswahlfeld <span class="ui">Werkzeug</span> oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
+      <tr><td><span class="ui">Animationsebenen</span></td><td>Die Symbole oben im Panel, in der <span class="ui">Werkstatt</span></td><td>Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.</td></tr>
       <tr><td><span class="ui">Spuren</span></td><td>Das Panel <span class="ui">Animationsebenen</span>, in den Zeilen einer Ebene</td><td>Welche Spuren der Animation die Ebene legt: alle, die eines Spursets (im Werkzeug Spursets angelegt) oder eine der eigenen Teilspuren der Animation. Eine Spur, die sie nicht keyt, bleibt den Ebenen darunter</td></tr>
       <tr><td><span class="ui">Als neue Animation backen</span></td><td>Der Fuß des Panels <span class="ui">Animationsebenen</span></td><td>Das, was das Ansichtsfenster über die ganze Länge zeigt, in eine neue Animation schreiben, in einem Rückgängig-Schritt. Die Ebenen bleiben, um erneut zu backen</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. Das Werkzeug Spursets, und ein Set</h2>
 <ol>
-  <li>Wähle in der Seitenleiste <span class="ui">Werkstatt</span>. Ihr Panel öffnet sich mit dem ersten Werkzeug seines Auswahlfelds <span class="ui">Werkzeug</span>, <span class="ui">Animationsübertragung</span>.</li>
-  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Spursets</span>. Das Panel zeigt drei Schaltflächen und einen Hinweis in Grau: „Noch keine Spursets. Ein Spurset fasst Spuren zusammen, die eine Animation auf einer eigenen Ebene über dem Rest der Animation abspielt: die Split-Body-Animation von StarCraft II. Der StarCraft-II-Export (.m3) schreibt sie; andere Formate spielen alle Spuren zusammen ab.“</li>
+  <li>Wähle in der Seitenleiste <span class="ui">Werkstatt</span>. Ihr Panel öffnet sich mit dem ersten seiner Werkzeuge, <span class="ui">Animationsübertragung</span>.</li>
+  <li>Klicke oben im Panel auf das Symbol von <span class="ui">Spursets</span>. Das Panel zeigt drei Schaltflächen und einen Hinweis in Grau: „Noch keine Spursets.“</li>
   <li>Drücke <span class="ui">Hinzufügen</span>: „Ein neues, leeres Spurset hinzufügen.“ Ein Set namens <code>TrackSet</code> wird aufgelistet, mit „0 Spuren, 0 Anims“ daneben, und der Rest des Panels füllt sich. Der Name des Tabs bekommt einen Punkt: Ein Set ist Teil des Modells, und das Modell hat sich geändert.</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. Animationsebenen, und eine Hauptanimation</h2>
 <p>Das Set ist fertig. <span class="ui">Animationsebenen</span> ist das Werkzeug, das es verwendet: „Andere Animationen über eine Hauptanimation legen, jede über einen Teil ihrer Spuren und mit einem Gewicht, das über die Zeit gekeyt wird, und dann das, was das Ansichtsfenster zeigt, in eine neue Animation backen.“</p>
 <ol>
-  <li>Öffne das Auswahlfeld <span class="ui">Werkzeug</span> und wähle <span class="ui">Animationsebenen</span>. Das Panel bietet ein Auswahlfeld an, <span class="ui">Hauptanimation</span>, und unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.</li>
+  <li>Klicke oben im Panel auf das Symbol von <span class="ui">Animationsebenen</span>. Das Panel bietet ein Auswahlfeld an, <span class="ui">Hauptanimation</span>, und unter der Ansicht öffnet sich eine Leiste mit einem Zeitlineal.</li>
   <li>Öffne dieses Auswahlfeld, in dem <span class="ui">Animation wählen</span> steht, und wähle <code>Attack</code>. Der Tooltip des Auswahlfelds: „Die Animation, über die die Ebenen gelegt werden: jede Spur mit vollem Gewicht innerhalb ihres Balkens, außerhalb die Ruhehaltung“.</li>
   <li>Das Panel füllt sich: eine <span class="ui">Länge</span> von 867 ms, eine Liste von Ebenen, in der nichts steht, und am Fuß, unter <span class="ui">Backen</span>, der Name, den das Ergebnis bekommen wird, <code>Attack Überlagert</code>. Die Leiste hat zwei Balken, die neue Animation in Rot über der Hauptanimation in Violett. Der Marine feuert im Stehen, immer wieder.</li>
 </ol>

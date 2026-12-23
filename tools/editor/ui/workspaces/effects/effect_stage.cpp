@@ -475,6 +475,12 @@ bool EffectStage::RenderOffscreen(f32 dt) {
         sc2Ribbon && sc2Ribbon->splinePoints.empty() && sc2Ribbon->initialSpeed.initValue != 0.0f;
     edit::StageOptions options;
     options.show = view.show;
+    if (view.show == edit::EffectShow::Selected && session->Selection().Count() > 1)
+        for (const u32 n : effects)
+            if (n == effect || session->Selection().Contains(n))
+                options.picked.push_back(n);
+    if (options.picked.size() < 2)
+        options.picked.clear();
     options.emit = view.emit;
     options.radius = view.radius;
     options.period = view.period;
@@ -492,7 +498,8 @@ bool EffectStage::RenderOffscreen(f32 dt) {
     // Selecting another effect the stage shows (a beacon) moves the gizmos
     // there and keeps the stage: the document does not depend on which (§3.6).
     if (effect != state->effect && session->Serial() == state->session && state->actor &&
-        state->options.show != edit::EffectShow::Selected)
+        (state->options.show != edit::EffectShow::Selected || !options.picked.empty()) &&
+        state->options.picked == options.picked)
         for (const edit::StageDocument::Emitter& e : state->stage.emitters)
             if (e.source == effect) {
                 state->effect = effect;
@@ -539,7 +546,8 @@ bool EffectStage::RenderOffscreen(f32 dt) {
                                                                                    : edit::EffectMotion::Line)
                                     : edit::EffectMotion::Orbit;
     // One carrier cannot place effects that hang from different bones.
-    if (options.show == edit::EffectShow::All)
+    if (options.show == edit::EffectShow::All ||
+        edit::HangApart(source.models[model].nodes, options.picked))
         options.motion = edit::EffectMotion::Model;
     state->forcedAlways = sequence < 0;
     if (state->forcedAlways) {
@@ -562,6 +570,7 @@ bool EffectStage::RenderOffscreen(f32 dt) {
         state->options.stroke = options.stroke;
     const bool restart = state->restartNext || effectChanged || !state->actor || sequence != state->sequence ||
                          options.motion != state->options.motion || options.show != state->options.show ||
+                         options.picked != state->options.picked ||
                          options.emit != state->options.emit || options.checker != state->options.checker ||
                          options.radius != state->options.radius || options.period != state->options.period ||
                          options.fullTurn != state->options.fullTurn || options.turn != state->options.turn ||
@@ -685,6 +694,16 @@ void EffectStage::EndMainView() {
 u32 EffectStage::Effect() const {
     const State* state = Active();
     return state ? state->effect : wem::kInvalidNode;
+}
+
+bool EffectStage::AsInTheModel() const {
+    const edit::EditSession* session = app_.Edit().Session();
+    if (!session)
+        return false;
+    if (session->EffectView().show == edit::EffectShow::All)
+        return true;
+    const State* state = Active();
+    return state && session->Nodes() && edit::HangApart(*session->Nodes(), state->options.picked);
 }
 
 bool EffectStage::Playing() const {

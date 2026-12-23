@@ -17,6 +17,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <vector>
 
 using namespace whiteout;
@@ -760,4 +761,48 @@ TEST_CASE("Show's list holds every row the viewport bar gives the node wheel", "
     edit::NodeSelection selection;
     REQUIRE(edit::ApplyViewCommand(tree, Menu::Show, kShowNames, named, selection));
     CHECK(named.showLabels);
+}
+
+TEST_CASE("a Shift-click takes the chain from the nearest selected node", "[node-commands]") {
+    const wem::NodeTree tree = BuildTree();
+    edit::NodeViewOptions view;
+    edit::NodeSelection picks;
+    // Nothing selected: the one clicked.
+    CHECK(edit::NodeChain(tree, view, picks, 4) == std::vector<u32>{4});
+    // Down one limb, and back up it.
+    picks.Set(1);
+    CHECK(edit::NodeChain(tree, view, picks, 4) == std::vector<u32>{1, 2, 3, 4});
+    picks.Set(4);
+    CHECK(edit::NodeChain(tree, view, picks, 1) == std::vector<u32>{4, 3, 2, 1});
+    // Across, through the parent the two share.
+    CHECK(edit::NodeChain(tree, view, picks, 7) == std::vector<u32>{4, 3, 2, 1, 0, 6, 7});
+    // From the nearest, and from the primary where two are as near.
+    picks.Set(4);
+    picks.Add(6);
+    CHECK(edit::NodeChain(tree, view, picks, 7) == std::vector<u32>{6, 7});
+    picks.Set(2);
+    picks.Add(5);
+    CHECK(edit::NodeChain(tree, view, picks, 1) == std::vector<u32>{5, 1});
+    picks.Add(2);
+    CHECK(edit::NodeChain(tree, view, picks, 1) == std::vector<u32>{2, 1});
+    // One already selected is itself.
+    CHECK(edit::NodeChain(tree, view, picks, 2) == std::vector<u32>{2});
+}
+
+TEST_CASE("the chain passes over what the view hides, and stops at another root", "[node-commands]") {
+    wem::NodeTree tree = BuildTree();
+    tree.add(MakeNode("apart", wem::kInvalidNode));
+    const u32 apart = tree.size() - 1;
+    edit::NodeViewOptions view;
+    edit::NodeSelection picks;
+    picks.Set(1);
+    view.hidden.Add(3);
+    view.frozen.Add(2);
+    CHECK(edit::NodeChain(tree, view, picks, 4) == std::vector<u32>{1, 4});
+    CHECK(edit::NodeChain(tree, view, picks, apart) == std::vector<u32>{apart});
+    CHECK(edit::NodeChain(tree, view, picks, apart + 5).empty());
+    // The branch under a node, less what a click could not reach.
+    std::vector<u32> branch = edit::NodeBranch(tree, view, 1);
+    std::sort(branch.begin(), branch.end());
+    CHECK(branch == std::vector<u32>{1, 4, 5});
 }

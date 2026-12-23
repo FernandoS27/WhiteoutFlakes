@@ -6,6 +6,8 @@
 #include "app/viewer_app.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/key_clipboard.h"
+#include "edit/select_combine.h"
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
 #include "imgui_timeline.h"
@@ -55,20 +57,23 @@ bool CurveWindow::DotSelected(const DotRef& dot) const {
     return false;
 }
 
-void CurveWindow::SelectDot(const DotRef& dot, bool ctrl, bool shift) {
+void CurveWindow::SelectDot(const DotRef& dot, edit::SelectCombine combine) {
     const Shown& shown = shown_[dot.track];
     const edit::KeyRef key{shown.row.channel, shown.keyMs[dot.key]};
     const u8 bit = static_cast<u8>(1u << dot.component);
-    if (!ctrl && !shift)
+    combine = edit::SettledCombine(combine, DotSelected(dot));
+    if (combine == edit::SelectCombine::Replace)
         ClearSelection();
+    const bool remove = combine == edit::SelectCombine::Remove;
     for (edit::CurveKeyRef& ref : selection_) {
         if (ref.key != key)
             continue;
-        ref.components = ctrl ? static_cast<u8>(ref.components ^ bit) : static_cast<u8>(ref.components | bit);
+        ref.components = static_cast<u8>(remove ? ref.components & ~bit : ref.components | bit);
         std::erase_if(selection_, [](const edit::CurveKeyRef& r) { return r.components == 0; });
         return;
     }
-    selection_.push_back({key, bit});
+    if (!remove)
+        selection_.push_back({key, bit});
 }
 
 edit::EventRef CurveWindow::EventOf(u32 mark) const {
@@ -80,15 +85,11 @@ bool CurveWindow::MarkSelected(const edit::EventRef& event) const {
     return std::find(eventSelection_.begin(), eventSelection_.end(), event) != eventSelection_.end();
 }
 
-void CurveWindow::SelectMark(u32 mark, bool ctrl, bool shift) {
+void CurveWindow::SelectMark(u32 mark, edit::SelectCombine combine) {
     const edit::EventRef event = EventOf(mark);
-    if (!ctrl && !shift)
+    if (combine == edit::SelectCombine::Replace)
         ClearSelection();
-    const auto at = std::find(eventSelection_.begin(), eventSelection_.end(), event);
-    if (at == eventSelection_.end())
-        eventSelection_.push_back(event);
-    else if (ctrl)
-        eventSelection_.erase(at);
+    edit::CombineKeys(eventSelection_, combine, {event});
 }
 
 void CurveWindow::PruneSelection(const edit::EditSession& session) {
@@ -168,23 +169,28 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
     const auto markOf = [&](i32 index) {
         return index >= 0 && static_cast<usize>(index) < markRefs_.size() ? index : -1;
     };
+    // One rule for a click and a box (select_combine.h).
+    const edit::SelectCombine click = edit::CombineOf(result.ctrl, result.shift, edit::SelectGesture::Click);
     if (const DotRef* dot = dotOf(result.clickedDot))
-        SelectDot(*dot, result.ctrl, result.shift);
+        SelectDot(*dot, click);
     if (const i32 mark = markOf(result.clickedMark); mark >= 0)
-        SelectMark(static_cast<u32>(mark), result.ctrl, result.shift);
-    if (result.clickedEmpty && !result.ctrl)
+        SelectMark(static_cast<u32>(mark), click);
+    if (result.clickedEmpty && click == edit::SelectCombine::Replace)
         ClearSelection();
     if (result.marqueeEnded) {
-        if (!result.ctrl)
+        edit::SelectCombine box = edit::CombineOf(result.ctrl, result.shift, edit::SelectGesture::Drag);
+        if (box == edit::SelectCombine::Replace) {
             ClearSelection();
+            box = edit::SelectCombine::Add;
+        }
         if (result.marqueeLane0 >= 0) {
             const f32 m0 = std::min(result.marqueeMs0, result.marqueeMs1);
             const f32 m1 = std::max(result.marqueeMs0, result.marqueeMs1);
             for (usize m = 0; m < marks_.size(); ++m) {
                 const i32 lane = static_cast<i32>(marks_[m].lane);
                 if (!marks_[m].dimmed && marks_[m].ms >= m0 && marks_[m].ms <= m1 && lane >= result.marqueeLane0 &&
-                    lane <= result.marqueeLane1 && !MarkSelected(EventOf(static_cast<u32>(m))))
-                    eventSelection_.push_back(EventOf(static_cast<u32>(m)));
+                    lane <= result.marqueeLane1)
+                    SelectMark(static_cast<u32>(m), box);
             }
         }
         const f32 m0 = std::min(result.marqueeMs0, result.marqueeMs1);
@@ -193,8 +199,8 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
         const f32 v1 = std::max(result.marqueeValue0, result.marqueeValue1);
         for (usize d = 0; d < dots_.size(); ++d)
             if (!dots_[d].dimmed && dots_[d].ms >= m0 && dots_[d].ms <= m1 && dots_[d].value >= v0 &&
-                dots_[d].value <= v1 && !DotSelected(dotRefs_[d]))
-                SelectDot(dotRefs_[d], false, true);
+                dots_[d].value <= v1)
+                SelectDot(dotRefs_[d], box);
     }
     if (const DotRef* dot = dotOf(result.doubleClickedDot)) {
         const Shown& shown = shown_[dot->track];
@@ -202,9 +208,9 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
     }
     if (result.rightClicked) {
         if (const DotRef* dot = dotOf(result.rightClickedDot); dot && !DotSelected(*dot))
-            SelectDot(*dot, false, false);
+            SelectDot(*dot, edit::SelectCombine::Replace);
         if (const i32 mark = markOf(result.rightClickedMark); mark >= 0 && !MarkSelected(EventOf(static_cast<u32>(mark))))
-            SelectMark(static_cast<u32>(mark), false, false);
+            SelectMark(static_cast<u32>(mark), edit::SelectCombine::Replace);
         openMenu_ = true;
     }
 
@@ -226,9 +232,9 @@ void CurveWindow::HandleResult(edit::EditSession& session, const CurveGraphResul
     if (result.moveBegan) {
         // A press on a dot or a mark outside the selection moves it alone.
         if (const DotRef* dot = dotOf(result.moveDot); dot && !DotSelected(*dot))
-            SelectDot(*dot, false, false);
+            SelectDot(*dot, edit::SelectCombine::Replace);
         if (const i32 mark = markOf(result.moveMark); mark >= 0 && !MarkSelected(EventOf(static_cast<u32>(mark))))
-            SelectMark(static_cast<u32>(mark), false, false);
+            SelectMark(static_cast<u32>(mark), edit::SelectCombine::Replace);
         BeginMove(session, result.copy);
     }
     if ((gesture_ == Gesture::Move || gesture_ == Gesture::Add) && result.moving)
@@ -654,6 +660,14 @@ void CurveWindow::EraseSelected(edit::EditSession& session) {
         session.Commit(edit::DiffClips(document, model, capture));
     }
     ClearSelection();
+}
+
+void CurveWindow::CopySelected(const edit::EditSession& session) {
+    edit::KeyClipboard copied =
+        edit::CopyKeysToClipboard(session.Document(), session.ModelIndex(), session.Timeline().clip,
+                                  edit::KeysOf(selection_), eventSelection_, session.Serial());
+    if (!copied.empty())
+        edit::SharedKeyClipboard() = std::move(copied);
 }
 
 void CurveWindow::BeginField(edit::EditSession& session) {

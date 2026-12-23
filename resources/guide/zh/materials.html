@@ -376,13 +376,15 @@
       <tr><td><span class="ui">删除</span></td><td>删除选中的材质。其几何体和发射器改用你选择的材质。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">重命名</span></td><td>重命名选中的材质。</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">清理</span></td><td>删除所有既没有网格也没有发射器使用的材质。</td><td></td></tr>
-      <tr><td><span class="ui">图层</span></td><td><span class="ui">添加</span>、<span class="ui">复制</span>、<span class="ui">移除</span>、<span class="ui">上移</span>和<span class="ui">下移</span>用来搭建这一叠图层。材质至少保留一个图层。将其 Alpha 设为 0 即可隐藏。</td><td></td></tr>
+      <tr><td><span class="ui">图层</span></td><td>列表旁边的按钮是<span class="ui">添加</span>、<span class="ui">复制</span>、<span class="ui">移除</span>、<span class="ui">上移</span>和<span class="ui">下移</span>。也可以把一行拖到它的位置。<span class="ui">复制到剪贴板</span>和<span class="ui">粘贴</span>能把层带到另一个材质或另一个模型。材质至少保留一个图层。将其 Alpha 设为 0 即可隐藏。</td><td></td></tr>
+      <tr><td><span class="ui">复制到剪贴板</span><br><span class="ui">粘贴</span></td><td>复制所选图层及其纹理，以便粘贴到其他材质或其他模型。图层的动画保留在原处。 把复制的图层粘贴到所选图层之后。在 StarCraft II 材质上，复制的图层会取代所选图层。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">混合模式</span></td><td><span class="ui">不透明</span>、<span class="ui">Alpha 键</span>、<span class="ui">混合</span>、<span class="ui">加法</span>、<span class="ui">加法（Alpha）</span>、<span class="ui">调制</span>或<span class="ui">调制 2x</span>。</td><td></td></tr>
       <tr><td><span class="ui">着色</span></td><td>每项一个勾选项，其中有<span class="ui">无着色</span>、<span class="ui">双面</span>、<span class="ui">无雾</span>、<span class="ui">无深度测试</span>、<span class="ui">无深度写入</span>、<span class="ui">阴影使用背面</span>和<span class="ui">环境光遮蔽</span>。</td><td></td></tr>
       <tr><td><span class="ui">着色器</span></td><td>由游戏的哪个着色器绘制这个图层：<span class="ui">HD</span>、<span class="ui">水晶</span>、<span class="ui">SD on HD</span> 或 <span class="ui">SD</span>。</td><td></td></tr>
       <tr><td><span class="ui">纹理动画</span></td><td><span class="ui">添加纹理动画</span>给图层加上一个纹理动画。之后 <span class="ui">TVAnim 编辑器</span>可以让图层的 UV 随时间移动、旋转和缩放。</td><td></td></tr>
       <tr><td><span class="ui">新建</span></td><td>在<span class="ui">纹理</span>选项卡上。添加纹理：来自存储或磁盘，可一次添加多个，或可替换纹理。</td><td></td></tr>
       <tr><td><span class="ui">重新链接</span></td><td>在<span class="ui">纹理</span>选项卡上，这时<span class="ui">重命名</span>变成<span class="ui">重新链接</span>。将选中的纹理指向另一个文件。所有使用它的对象随之更新。</td><td></td></tr>
+      <tr><td><span class="ui">使用情况</span></td><td>在<span class="ui">纹理</span>选项卡上。列出使用所选纹理的材质、纹理集和发射器。旁边的箭头会转到它那里。</td><td></td></tr>
       <tr><td><span class="ui">通过 UV 组重新烘焙</span></td><td>在<span class="ui">纹理</span>选项卡上。把纹理从模型的一个 UV 集重新绘制到另一个 UV 集，让新的布局保留原来画好的内容。</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">播放动画</span>。</strong>在样本上播放模型的当前序列。</li>
   <li><strong><span class="ui">窗口</span>。</strong>在独立窗口中显示样本，可拖动到任意大小。窗口打开时，面板把样本交给它。</li>
   <li><strong><span class="ui">UV 集</span></strong>，每个图层上都有：图层读取网格的哪一个 UV 集。</li>
+  <li><strong>一次多个。</strong> 这里的更改会应用到所有选中的同类材质。短横线表示它们的值不同。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>

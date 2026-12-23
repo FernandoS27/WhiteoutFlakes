@@ -410,7 +410,8 @@
 <p><span class="ui">应用</span>关乎画面。视图绘制的是程序根据文档构建出来的一份模型副本，每次编辑之后片刻，程序就构建一份新的。在很重的模型上，一次重建花的时间可能长到让指针卡住，于是程序不再自动重建。从这时起，只要视图落后于文档，<span class="ui">应用</span>就会亮起，按一下就显示那些等待中的编辑。等待期间什么都不会丢：它们已经在文档里了。</p>
 
 <h2 id="select">选择</h2>
-<p>在视图中单击，选中指针下的东西，并放开其他一切。拖动会画出一个框，选中框碰到的所有东西，只有一部分落在框内的也算。<kbd>Shift</kbd> 把东西加入已选内容。<kbd>Ctrl</kbd> 切换或移除，具体怎样，各工作区之间略有不同。每个工作区都把自己的规则写在一条提示行里，位于面板顶部或视图底边。</p>
+<p>在视图中点击，会选中指针下的东西，并放开其他一切。拖动会画出一个框，选中它碰到的一切，哪怕只有一部分在框内；双击会选中所点之物的整体：一圈边、一个岛、骨架的一支。按住 <kbd>Ctrl</kbd> 点击，会加选一样东西，或再把它放开；按住 <kbd>Ctrl</kbd> 或 <kbd>Shift</kbd> 拖动，会加选框碰到的东西；<kbd>Ctrl</kbd> 和 <kbd>Shift</kbd> 一起按则是减选。按住 <kbd>Shift</kbd> 点击，还会带上两者之间的东西：在<span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>和<span class="ui">蒙皮</span>里是从所选之物出发的最短路径，在<span class="ui">节点</span>和<span class="ui">动画</span>里是一条骨骼链。没有这种路径的地方，只加选点到的那一样。</p>
+<p>在列表里，<kbd>Shift</kbd> 选中两行之间的所有行，<kbd>Ctrl</kbd> 多选一行。提示行会说明此刻点击会做什么，它在工作区面板的顶部，或在视图的底边。</p>
 <p>选中多个东西时，其中一个是<strong>主对象</strong>，通常是最后选的那个。需要单一目标的命令就用它：其他网格合并进去的那个网格，得到权重的那根骨骼。</p>
 <p><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>可以在不止一个层级上选择：整个网格，或网格的顶点、边和多边形；一根骨骼，或骨骼上的刚体。数字键 <kbd>1</kbd> 到 <kbd>4</kbd> 切换层级，功能区的第一个组显示当前是哪一个。在<span class="ui">物理</span>中，当模式为<span class="ui">布料</span>时，同样的键改为展开它的四个步骤。</p>
 
@@ -453,13 +454,16 @@
     <tbody>
       <tr><td>撤销和重做</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd><br><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>所有地方。</td></tr>
       <tr><td>移动、旋转、缩放</td><td class="keys"><kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td><span class="ui">节点</span>、<span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">蒙皮</span>、<span class="ui">物理</span>、<span class="ui">动画</span>和<span class="ui">工坊</span>；缩放只在有它的工作区里。在<span class="ui">法线</span>中，前两个键改为给法线定朝向和旋转法线。</td></tr>
-      <tr><td>全选、全不选、反选</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>A</kbd><br><kbd>Ctrl</kbd>+<kbd>D</kbd><br><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>。在别处，它们是<span class="ui">选择</span>组里的按钮。</td></tr>
+      <tr><td>全选、全不选、反选</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>A</kbd><br><kbd>Ctrl</kbd>+<kbd>D</kbd><br><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>。在别处，它们是<span class="ui">选择</span>组里的按钮。它们在<span class="ui">工坊</span>的<span class="ui">破碎</span>里也有效。</td></tr>
       <tr><td>扩大或缩小选择</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>PgUp</kbd><br><kbd>Ctrl</kbd>+<kbd>PgDn</kbd></td><td><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>和<span class="ui">蒙皮</span>。</td></tr>
       <tr><td>切换层级</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>。</td></tr>
-      <tr><td>隐藏所选、单独显示所选、显示全部</td><td class="keys"><kbd>H</kbd><br><kbd>Shift</kbd>+<kbd>H</kbd><br><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td><span class="ui">节点</span>、<span class="ui">动画</span>、<span class="ui">网格</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>。隐藏改变的是视图，绝不改变模型。</td></tr>
+      <tr><td>隐藏所选、单独显示所选、显示全部</td><td class="keys"><kbd>H</kbd><br><kbd>Shift</kbd>+<kbd>H</kbd><br><kbd>Ctrl</kbd>+<kbd>H</kbd></td><td><span class="ui">节点</span>、<span class="ui">动画</span>、<span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">法线</span>、<span class="ui">蒙皮</span>和<span class="ui">物理</span>。隐藏改变的是视图，绝不改变模型。</td></tr>
       <tr><td>框显所选</td><td class="keys"><kbd>Z</kbd></td><td>除<span class="ui">材质</span>和<span class="ui">配置</span>以外的所有地方。什么都没选时，它框显该工作区编辑的全部内容。</td></tr>
       <tr><td>完成一个等待中的工具，或放弃它</td><td class="keys"><kbd>Enter</kbd>, <kbd>小键盘 Enter</kbd><br><kbd>Esc</kbd></td><td><span class="ui">网格</span>、<span class="ui">UV</span>、<span class="ui">蒙皮</span>、<span class="ui">物理</span>和<span class="ui">工坊</span>。Esc 在任何地方还能关闭菜单或轮盘。</td></tr>
       <tr><td>删除选中的东西</td><td class="keys"><kbd>Del</kbd></td><td>节点、网格、关键帧、材质、特效、刚体：工作区选中的是什么，就删什么。</td></tr>
+      <tr><td>重命名</td><td class="keys"><kbd>F2</kbd></td><td><span class="ui">节点</span>、<span class="ui">材质</span>、<span class="ui">特效</span>和<span class="ui">工坊</span>。</td></tr>
+      <tr><td>复制和粘贴</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td><span class="ui">节点</span>里的节点、<span class="ui">网格</span>里的网格、<span class="ui">动画</span>里的关键帧、<span class="ui">材质</span>里的层、<span class="ui">法线</span>里的一条法线、<span class="ui">蒙皮</span>里一个点的权重。</td></tr>
+      <tr><td>再次运行上一个命令</td><td class="keys"><kbd>Shift</kbd>+<kbd>R</kbd></td><td><span class="ui">UV</span>、<span class="ui">法线</span>和<span class="ui">蒙皮</span>。</td></tr>
       <tr><td>把本指南打开到该工作区的那一页</td><td class="keys"><kbd>F1</kbd></td><td>所有地方。</td></tr>
     </tbody>
   </table>

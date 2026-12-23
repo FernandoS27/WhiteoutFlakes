@@ -1,4 +1,11 @@
+#include "edit/node_filter.h"
+#include "edit/node_shapes.h"
+#include "edit/profile_mask.h"
+#include "imgui_ribbon.h"
+#include "ui/node_filter_bar.h"
 #include "ui/text_layout.h"
+#include "ui/track_controls.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/profiles/profile_panel.h"
 
 #include "app/viewer_app.h"
@@ -151,6 +158,8 @@ void ProfilePanel::Build() {
         BuildList(*session);
         ImGui::Spacing();
         BuildDetails(*session);
+        ImGui::Spacing();
+        BuildLeftOut(*session);
         ImGui::Spacing();
         ImGui::Separator();
         Note("profiles.panel.independent");
@@ -314,19 +323,20 @@ void ProfilePanel::BuildList(edit::EditSession& session) {
         ImGui::TableNextRow();
         ImGui::PushID(static_cast<int>(row.profile));
         if (!row.carried)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(row.profile == selected));
         ImGui::TableNextColumn();
-        if (ImGui::Selectable(T(edit::ProfileNameKey(row.profile)), row.profile == selected,
-                              ImGuiSelectableFlags_SpanAllColumns |
-                                  ImGuiSelectableFlags_AllowDoubleClick)) {
+        if (ui::PickRow(T(edit::ProfileNameKey(row.profile)), row.profile == selected,
+                        ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
             selected_ = row.profile;
             // A double click is Make Active, where Make Active would be taken.
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                 activate = row.profile;
         }
         ImGui::TableNextColumn();
+        // On the picked row's accent the accent's own ink would not be read.
         if (row.active) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(row.profile == selected ? ImGuiCol_Text
+                                                                                                  : ImGuiCol_CheckMark));
             ImGui::TextUnformatted(T("profiles.state.active"));
             ImGui::PopStyleColor();
         } else {
@@ -346,6 +356,89 @@ void ProfilePanel::BuildList(edit::EditSession& session) {
         edit::CanActivateProfile(session.Document(), activate, session.Profile()) ==
             edit::ProfileRefusal::None)
         app.Edit().ActivateProfile(activate);
+}
+
+void ProfilePanel::BuildLeftOut(edit::EditSession& session) {
+    const wem::Document& document = session.Document();
+    const wem::ProfileId profile = Selected(session);
+    if (!document.carries(profile))
+        return;
+    const u32 m = session.ModelIndex();
+    const edit::LeftOutOfProfile left = edit::LeftOutOf(document, m, profile);
+    char label[96];
+    std::snprintf(label, sizeof(label), T("profiles.left_out"), static_cast<u32>(left.count()));
+    if (!ui::Section("profiles.left_out", ui::Icon::Hidden, true, label))
+        return;
+    if (left.count() == 0) {
+        Note("profiles.left_out.none");
+        return;
+    }
+    const wem::Model& model = document.models[m];
+    std::snprintf(label, sizeof(label), T("edit.list.hold"), T(edit::ProfileNameKey(profile)));
+
+    // As tall as its rows, up to a dozen: a profile added from another game
+    // leaves out every effect of the other's.
+    constexpr f32 kMostRows = 12.0f;
+    const f32 rowHeight = ImGui::GetFrameHeightWithSpacing();
+    const f32 rows = std::min(static_cast<f32>(left.count()), kMostRows);
+    ImGui::BeginChild("##leftout", ImVec2(0.0f, rows * rowHeight + ImGui::GetStyle().ItemSpacing.y));
+    std::vector<u32> addNodes;
+    std::vector<u32> addMeshes;
+    using Kind = UiContext::GoToRequest::Kind;
+    // The arrow and the button before a row's name.
+    const auto lead = [&](Kind kind, u32 index, bool shown) {
+        if (shown) {
+            ui::GoToButton(ctx_, "##goto", kind, index);
+        } else {
+            // Out of the profile being edited too: no workspace has it to show.
+            ImGui::BeginDisabled();
+            ImGui::ArrowButton("##goto", ImGuiDir_Right);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ui::Tooltip(i18n::Formatted("profiles.left_out.unseen", T(edit::ProfileNameKey(session.Profile())))
+                                .c_str());
+        }
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        const bool add = track_ui::ToolButton("##add", ui::Icon::Add, false, label, T("profiles.left_out.add.tip"));
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        return add;
+    };
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(left.count()), rowHeight);
+    while (clipper.Step()) {
+        for (int at = clipper.DisplayStart; at < clipper.DisplayEnd; ++at) {
+            const usize i = static_cast<usize>(at);
+            ImGui::PushID(at);
+            if (i < left.meshes.size()) {
+                const u32 mesh = left.meshes[i];
+                if (lead(Kind::Mesh, mesh, edit::MeshDrawnIn(model.meshes[mesh], session.DrawnProfile())))
+                    addMeshes.push_back(mesh);
+                ui::PartRowLabel(ui::Icon::Mesh, ImGui::GetColorU32(ImGuiCol_Text), ui::MeshLabel(model, mesh), {},
+                                 false);
+            } else {
+                const auto& [node, helper] = left.nodes[i - left.meshes.size()];
+                const wem::Node& self = model.nodes.nodes[node];
+                if (lead(Kind::Node, node, session.PresenceOf(node) != wem::NodePresence::Absent))
+                    addNodes.push_back(node);
+                ui::NodeRowLabel(self.kind, edit::NodeStateColorRgba(self, edit::NodeEmphasis::Near),
+                                 edit::RowName(self), {}, false);
+                if (helper) {
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s", T("profiles.left_out.helper"));
+                    if (ImGui::IsItemHovered())
+                        ui::Tooltip(T("profiles.left_out.helper.tip"));
+                }
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    const wem::ProfileMask bits = edit::ProfileMaskBits(document, profile);
+    if (!addMeshes.empty())
+        session.Commit(edit::SetMeshProfiles(session.Document(), m, addMeshes, bits, true));
+    if (!addNodes.empty())
+        session.Commit(edit::SetNodeProfiles(session.Document(), m, addNodes, bits, true));
 }
 
 void ProfilePanel::BuildDetails(edit::EditSession& session) {

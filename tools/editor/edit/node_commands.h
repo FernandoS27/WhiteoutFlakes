@@ -70,6 +70,15 @@ void SelectSubtree(const wem::NodeTree& tree, const NodeViewOptions& view,
 /// Replace the selection with every selectable node of @p group.
 void SelectByKind(const wem::NodeTree& tree, const NodeViewOptions& view, NodeKindGroup group,
                   NodeSelection& selection);
+/// What a Shift-click on @p clicked takes (EDIT_MODE_REFINEMENT_PLAN.md §7.2):
+/// the nodes from the nearest selected one to it, through the parent they
+/// share, @p clicked last. A tie goes to the primary. Those that are not
+/// selectable are passed over. @p clicked alone with nothing selected, or
+/// nothing it shares a root with.
+std::vector<u32> NodeChain(const wem::NodeTree& tree, const NodeViewOptions& view, const NodeSelection& selection,
+                           u32 clicked);
+/// What a double-click on @p clicked takes: it, and all selectable under it.
+std::vector<u32> NodeBranch(const wem::NodeTree& tree, const NodeViewOptions& view, u32 clicked);
 /// §3.4: from each selected node walk UP while the step is unambiguous — the
 /// node is its parent's only child. Stops at a parent that branches, at the
 /// root, at one already selected and at one that is not selectable, so running

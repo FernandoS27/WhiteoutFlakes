@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>与节点工作区相同，只是没有{{UI:edit.delete}}：在这里 {{KEY:delete}} 擦除的是关键帧。",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}和{{UI:edit.auto_ik}}，操控器的坐标系和吸附下面还有{{UI:edit.blend}}。",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各个窗口：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}和{{UI:ribbon.reduce_keys}}。",
-  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是{{UI:mix.title}}。",
+  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>选中节点的各条轨道，每条都有它的关键帧数、插值方式和播放头处的值，它们下面是{{UI:poses.title}}和{{UI:mix.title}}。",
   "leg.timeline": "<strong>时间轴。</strong>一个时间滑块、一把标尺、选中节点的关键帧，以及一行控件：动画的名称、播放控制、{{UI:timeline.set_key}}、{{UI:createkey.title}}和各个过滤器。",
 
   "for.p1": "模型的运动是一份有名称的动画列表，每个动画是一段时间，每个节点在其中最多有三条关键帧轨道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}和{{UI:timeline.channel.scale}}。时间轴一次显示一个动画，以及所选对象的关键帧。",
@@ -21,7 +21,7 @@
   "c.ends": "跳到动画的第一刻和最后一刻。",
   "c.menu.name": "在关键帧上右键单击",
   "c.menu": "{{UI:timeline.delete_keys}}、{{UI:timeline.create_key}}、{{UI:timeline.key_properties}}、{{UI:timeline.controller}}和{{UI:timeline.filter}}。关键帧在轨道上选中，再沿轨道拖动，就能在时间上移动它们。",
-  "c.mirror": "位于轮盘的{{UI:edit.wheel.animate}}一圈。开启时，在视图中的拖动也会镜像地作用到骨架的另一侧：用{{UI:edit.auto_ik}}移动左脚，右脚就会走到镜像的位置；旋转一根骨骼，另一侧与之成对的骨骼会按镜像方向旋转。",
+  "c.mirror": "位于功能区的{{UI:edit.blend}}旁边，以及轮盘的{{UI:edit.wheel.animate}}一圈。开启时，在视图中的拖动也会镜像地作用到骨架的另一侧：用{{UI:edit.auto_ik}}移动左脚，右脚就会走到镜像的位置；旋转一根骨骼，另一侧与之成对的骨骼会按镜像方向旋转。",
   "c.roll.name": "脚上的三个点",
   "c.roll": "开启{{UI:edit.auto_ik}}并使用{{UI:edit.rotate}}时，选中的脚会在脚底显示三个点：脚跟、脚掌和脚尖。单击其中一个，之后旋转这只脚就会绕该点滚动，腿随之跟上；绕脚掌滚动时，脚趾保持自己的转向。再次单击已选的点，就恢复绕脚踝转动。",
   "c.swivel.name": "膝盖或肘部旁的点",

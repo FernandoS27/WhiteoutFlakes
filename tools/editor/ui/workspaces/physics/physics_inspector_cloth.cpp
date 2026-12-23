@@ -9,6 +9,7 @@
 #include "edit/physics_death.h"
 #include "edit/physics_edits.h"
 #include "imgui_ribbon.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_list_window.h"
 #include "ui/workspaces/physics/physics_overlay.h"
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,20 +56,41 @@ std::string SectionName(u32 mesh, u32 section) {
 }
 
 /// A cloth's fields, a few rows each, for the pick's fields and Cloth's steps
-/// alike: an edit commits @p cloth, a field held marks @p editing. Each
-/// tooltip is Blizzard's sentence for the field (D§8).
+/// alike: an edit commits @p cloth and gives what it changed to every cloth of
+/// @p ids (§11.6), a field held marks @p editing. Each tooltip is Blizzard's
+/// sentence for the field (D§8).
 struct ClothFields {
     edit::EditSession& session;
     wem::Cloth& cloth;
     bool& editing;
+    std::vector<u32> ids;
 
     void Commit() const {
-        session.Commit(edit::SetCloth(session.Document(), session.ModelIndex(), cloth));
+        const u32 model = session.ModelIndex();
+        session.Commit(
+            edit::SetCloths(session.Document(), model, edit::SpreadCloth(session.Document(), model, ids, cloth)));
     }
     /// The cloth made again with the draft's recipe: a change to its cage shows
     /// at once, with no *Remake* to press.
     void Remake() const {
-        session.Commit(edit::RemakeCloth(session.Document(), session.ModelIndex(), cloth.id, *cloth.recipe));
+        const u32 model = session.ModelIndex();
+        session.BeginGroup(T("physics.cloth.remake"));
+        for (const wem::Cloth& each : edit::SpreadCloth(session.Document(), model, ids, cloth))
+            if (each.recipe)
+                session.Commit(edit::RemakeCloth(session.Document(), model, each.id, *each.recipe));
+        session.EndGroup();
+    }
+    /// Whether the picked cloths disagree on what @p get reads: shown as —.
+    template <class Get>
+    bool Mixed(Get get) const {
+        if (editing || ids.size() < 2)
+            return false;
+        const std::optional<f32> mine = get(cloth);
+        return std::any_of(ids.begin(), ids.end(), [&](u32 id) {
+            const wem::Cloth* other = Owner().physics.cloth(id);
+            const std::optional<f32> theirs = other ? get(*other) : std::nullopt;
+            return theirs && theirs != mine;
+        });
     }
     bool Settled() const {
         editing |= ImGui::IsItemActive();
@@ -77,8 +100,18 @@ struct ClothFields {
         if (ImGui::IsItemHovered())
             ui::Tooltip(T((std::string(key) + ".tip").c_str()));
     }
-    void Amount(const char* key, f32& value, f32 high) const {
-        ImGui::DragFloat(Id(key).c_str(), &value, 0.01f, 0.0f, high, "%.3f");
+    void Amount(const char* key, f32 wem::Cloth::*field, f32 high) const {
+        const bool mixed = Mixed([&](const wem::Cloth& c) { return std::optional<f32>(c.*field); });
+        ImGui::DragFloat(Id(key).c_str(), &(cloth.*field), 0.01f, 0.0f, high, mixed ? "\xE2\x80\x94" : "%.3f");
+        Tip(key);
+        if (Settled())
+            Commit();
+    }
+    void Amount(const char* key, f32 wem::Sc2ClothParams::*field, f32 high) const {
+        const bool mixed =
+            Mixed([&](const wem::Cloth& c) { return c.sc2 ? std::optional<f32>((*c.sc2).*field) : std::nullopt; });
+        ImGui::DragFloat(Id(key).c_str(), &((*cloth.sc2).*field), 0.01f, 0.0f, high,
+                         mixed ? "\xE2\x80\x94" : "%.3f");
         Tip(key);
         if (Settled())
             Commit();
@@ -175,11 +208,11 @@ struct ClothFields {
         Tip("physics.cloth.active");
     }
     void Tuning() const {
-        Amount("physics.cloth.density", cloth.density, 1000.0f);
-        Amount("physics.cloth.damping", cloth.damping, 100.0f);
-        Amount("physics.cloth.friction", cloth.friction, 10.0f);
-        Amount("physics.cloth.stretch", cloth.stretchStiffness, 1.0f);
-        Amount("physics.cloth.bend", cloth.bendStiffness, 1.0f);
+        Amount("physics.cloth.density", &wem::Cloth::density, 1000.0f);
+        Amount("physics.cloth.damping", &wem::Cloth::damping, 100.0f);
+        Amount("physics.cloth.friction", &wem::Cloth::friction, 10.0f);
+        Amount("physics.cloth.stretch", &wem::Cloth::stretchStiffness, 1.0f);
+        Amount("physics.cloth.bend", &wem::Cloth::bendStiffness, 1.0f);
         ImGui::DragFloat(Id("physics.body.gravity_scale").c_str(), &cloth.gravityScale, 0.01f, -10.0f, 10.0f, "%.2f");
         Tip("physics.cloth.gravity");
         if (Settled())
@@ -191,15 +224,15 @@ struct ClothFields {
     }
     /// StarCraft II's eight.
     void Sc2() const {
-        wem::Sc2ClothParams& sc2 = *cloth.sc2;
-        Amount("physics.cloth.tracking", sc2.tracking, 1.0f);
-        Amount("physics.cloth.horizontal", sc2.horizontalStiffness, 1.0f);
-        Amount("physics.cloth.shear", sc2.shearStiffness, 1.0f);
-        Amount("physics.cloth.explosion", sc2.explosionScale, 10.0f);
-        Amount("physics.cloth.wind_scale", sc2.windScale, 10.0f);
-        Amount("physics.cloth.drag", sc2.dragFactor, 10.0f);
-        Amount("physics.cloth.lift", sc2.liftFactor, 10.0f);
-        Amount("physics.cloth.sphere", sc2.sphereStiffness, 1.0f);
+        using P = wem::Sc2ClothParams;
+        Amount("physics.cloth.tracking", &P::tracking, 1.0f);
+        Amount("physics.cloth.horizontal", &P::horizontalStiffness, 1.0f);
+        Amount("physics.cloth.shear", &P::shearStiffness, 1.0f);
+        Amount("physics.cloth.explosion", &P::explosionScale, 10.0f);
+        Amount("physics.cloth.wind_scale", &P::windScale, 10.0f);
+        Amount("physics.cloth.drag", &P::dragFactor, 10.0f);
+        Amount("physics.cloth.lift", &P::liftFactor, 10.0f);
+        Amount("physics.cloth.sphere", &P::sphereStiffness, 1.0f);
     }
     /// A checkbox per collider of the model: whether this cloth uses it.
     void Colliders() const {
@@ -225,7 +258,12 @@ void PhysicsInspector::BuildCollider(edit::EditSession& session, bool& editing) 
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     wem::ClothCollider& collider = collider_;
-    const auto commit = [&] { session.Commit(edit::SetCollider(document, model, collider)); };
+    // What changed goes to every picked collider (§11.6).
+    const std::vector<u32> picked =
+        edit::Resolve(document.models[model], session.PhysicsPicks(), edit::PhysicsNeed::Records).ids;
+    const auto commit = [&] {
+        session.Commit(edit::SetColliders(document, model, edit::SpreadCollider(document, model, picked, collider)));
+    };
     const auto settled = [&] {
         editing |= ImGui::IsItemActive();
         return ImGui::IsItemDeactivatedAfterEdit();
@@ -259,7 +297,8 @@ void PhysicsInspector::BuildCollider(edit::EditSession& session, bool& editing) 
 void PhysicsInspector::BuildCloth(edit::EditSession& session, bool& editing) {
     const wem::Model& owner = session.Document().models[session.ModelIndex()];
     wem::Cloth& cloth = cloth_;
-    const ClothFields fields{session, cloth, editing};
+    const ClothFields fields{session, cloth, editing,
+                             edit::Resolve(owner, session.PhysicsPicks(), edit::PhysicsNeed::Records).ids};
     ImGui::TextUnformatted(cloth.recipe ? cloth.recipe->name.c_str()
                                         : SectionName(cloth.cage.mesh, cloth.cage.section).c_str());
     // How many particles hold on, of how many.
@@ -298,7 +337,7 @@ void PhysicsInspector::BuildCloth(edit::EditSession& session, bool& editing) {
     fields.Preset();
     fields.Active();
     fields.Tuning();
-    if (cloth.sc2 && ImGui::CollapsingHeader(Id("physics.cloth.sc2").c_str()))
+    if (cloth.sc2 && ui::Section("physics.cloth.sc2", ui::Icon::Gamepad, false))
         fields.Sc2();
     if (!owner.physics.colliders.empty()) {
         ImGui::SeparatorText(T("physics.cloth.colliders"));
@@ -323,7 +362,7 @@ void PhysicsInspector::BuildClothPart(edit::EditSession& session, u32 id, ClothP
         partEditing_ = false;
     }
     bool editing = false;
-    const ClothFields fields{session, part_, editing};
+    const ClothFields fields{session, part_, editing, {id}};
     const edit::ClothRows rows = edit::ClothRowsOf(*stored);
     const bool sc2 = !wem::IsWc3(session.Profile());
     ImGui::PushID("physics.cloth.part");
@@ -364,7 +403,7 @@ void PhysicsInspector::BuildClothPart(edit::EditSession& session, u32 id, ClothP
         if (part_.sc2) {
             if (sc2)
                 ImGui::SeparatorText(T("physics.cloth.sc2"));
-            if (sc2 || ImGui::CollapsingHeader(Id("physics.cloth.sc2").c_str()))
+            if (sc2 || ui::Section("physics.cloth.sc2", ui::Icon::Gamepad, false))
                 fields.Sc2();
         }
         break;

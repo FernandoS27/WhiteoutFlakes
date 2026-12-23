@@ -15,6 +15,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -149,7 +150,7 @@ void FaceLinesWindow::BuildSets(FacePreview& face, f32 height) {
             ImGui::PushID(index);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            if (ImGui::Selectable("##set", index == current, ImGuiSelectableFlags_SpanAllColumns))
+            if (ui::PickRow("##set", index == current, ImGuiSelectableFlags_SpanAllColumns))
                 picked = index;
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", set.path.c_str());
@@ -160,10 +161,10 @@ void FaceLinesWindow::BuildSets(FacePreview& face, f32 height) {
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::TextUnformatted(set.name.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextDisabled("%s", set.place.c_str());
+            ui::RowQuiet(index == current, set.place.c_str());
             if (every_) {
                 ImGui::TableNextColumn();
-                ImGui::TextDisabled("%s", set.rig.c_str());
+                ui::RowQuiet(index == current, set.rig.c_str());
             }
             ImGui::TableNextColumn();
             ImGui::Text("%d", static_cast<i32>(set.lines.size()));
@@ -209,9 +210,9 @@ void FaceLinesWindow::BuildLines(FacePreview& face, f32 height) {
             const bool silent = set->lines[static_cast<usize>(index)].voice.empty();
             ImGui::PushID(index);
             if (silent)
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            const bool clicked = ImGui::Selectable(labels[static_cast<usize>(index)].c_str(), index == face.Selected(),
-                                                   ImGuiSelectableFlags_AllowDoubleClick);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(index == face.Selected()));
+            const bool clicked = ui::PickRow(labels[static_cast<usize>(index)].c_str(), index == face.Selected(),
+                                             ImGuiSelectableFlags_AllowDoubleClick);
             if (silent) {
                 ImGui::PopStyleColor();
                 TipOnHover("face.browse.no_voice");

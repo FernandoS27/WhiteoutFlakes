@@ -22,6 +22,7 @@
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 
 namespace edit {
@@ -32,11 +33,13 @@ class AnimLayersEditor {
 public:
     explicit AnimLayersEditor(UiContext& ctx);
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
 
-    /// Delete on the panel: the selected layer's selected weight keys. False
-    /// when none is selected, so the key goes on to whatever else takes it.
-    bool EraseSelectedKeys();
+    /// Delete: the selected layer's selected weight keys, else the layer. False
+    /// with neither, so the key goes on to whatever else takes it.
+    bool Erase();
+    /// Esc: the graph's Add put down.
+    void StepBack();
 
 private:
     void BuildMain(edit::EditSession& session);
@@ -45,6 +48,7 @@ private:
     void BuildWeights(edit::EditSession& session);
     void BuildBake(edit::EditSession& session);
     void HandleGraph(const tools::CurveGraphResult& result, u32 length);
+    bool EraseSelectedKeys();
     /// The selected LAYER, or null: the main has no weight.
     edit::AnimLayer* Selected();
 

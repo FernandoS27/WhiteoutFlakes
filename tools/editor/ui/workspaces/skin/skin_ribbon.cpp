@@ -65,12 +65,20 @@ namespace {
 
 /// One glyph of a grid row, beside the one before it unless it starts the row
 /// (EDIT_MODE_SKIN_UX_DESIGN.md §3.2). @p tipKey is the name, with @p hotkey's
-/// keys under it; null leaves the tooltip to the caller.
+/// keys under it; null leaves the tooltip to the caller. @p whyKey says why it
+/// is dim while it is.
 ui::RibbonPress Glyph(bool first, const char* id, ui::Icon icon, const char* tipKey, bool enabled = true,
-                      bool active = false, bool menu = false, Hotkey hotkey = Hotkey::Count) {
+                      bool active = false, bool menu = false, Hotkey hotkey = Hotkey::Count,
+                      const char* whyKey = nullptr) {
     if (!first)
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
-    const std::string tip = tipKey ? TipText(i18n::tr(tipKey), hotkey) : std::string();
+    std::string tip;
+    if (tipKey) {
+        tip = i18n::tr(tipKey);
+        if (!enabled && whyKey)
+            tip = tip + "\n" + i18n::tr(whyKey);
+        tip = TipText(tip.c_str(), hotkey);
+    }
     return ui::RibbonIconButton(id, icon, tipKey ? tip.c_str() : nullptr, enabled, active, menu);
 }
 
@@ -161,6 +169,8 @@ void SkinWorkspace::BuildSkinSelectionGroup() {
         const bool live = session != nullptr;
         const bool any = session && !session->SkinPicks().Empty();
         const bool bone = session && session->PrimaryBone() != wem::kInvalidNode;
+        // Why the ones that need points are dim.
+        const char* why = any ? nullptr : "skin.refuse.selection";
         using Press = ui::RibbonPress;
         using V = ui::SelectVerb;
 
@@ -223,21 +233,28 @@ void SkinWorkspace::BuildSkinSelectionGroup() {
         ui::BeginRibbonRows(3, 0.0f);
         if (ui::SelectGlyph(true, V::All, live) == Press::Main)
             overlay_.SelectAll();
-        if (ui::SelectGlyph(false, V::None, any) == Press::Main)
+        if (ui::SelectGlyphWith(false, V::None, ui::SelectTip(V::None, nullptr, why), any) == Press::Main)
             overlay_.SelectNone();
         if (ui::SelectGlyph(false, V::Invert, live) == Press::Main)
             overlay_.SelectInvert();
-        if (ui::SelectGlyph(true, V::Grow, any) == Press::Main)
+        if (ui::SelectGlyphWith(true, V::Grow, ui::SelectTip(V::Grow, nullptr, why), any) == Press::Main)
             overlay_.Grow();
-        if (ui::SelectGlyph(false, V::Shrink, any) == Press::Main)
+        if (ui::SelectGlyphWith(false, V::Shrink, ui::SelectTip(V::Shrink, nullptr, why), any) == Press::Main)
             overlay_.Shrink();
         // Linked is whole islands here; L is the lasso's, so it names no key.
-        if (ui::SelectGlyphWith(false, V::Linked, ui::SelectTip(V::Linked, "skin.tip.islands", nullptr, Hotkey::Count),
+        if (ui::SelectGlyphWith(false, V::Linked, ui::SelectTip(V::Linked, "skin.tip.islands", why, Hotkey::Count),
                                 any) == Press::Main)
             overlay_.GrowToIslands();
+        if (ui::SelectGlyphWith(false, V::Loop, ui::SelectTip(V::Loop, "skin.tip.loop", why, Hotkey::SkinSelectLoop),
+                                any) == Press::Main)
+            overlay_.SelectLoops(false);
+        if (ui::SelectGlyphWith(false, V::Ring, ui::SelectTip(V::Ring, "skin.tip.ring", why, Hotkey::SkinSelectRing),
+                                any) == Press::Main)
+            overlay_.SelectLoops(true);
         // By Bone ▾: the glyph selects, the arrow holds the least weight that
         // counts, which had no control at all before.
-        const Press byBone = Glyph(true, "##skin.bybone", ui::Icon::ByBone, "skin.tip.bybone", bone, false, true);
+        const Press byBone = Glyph(true, "##skin.bybone", ui::Icon::ByBone, "skin.tip.bybone", bone, false, true,
+                                   Hotkey::Count, "skin.refuse.bone");
         const ui::PopupAnchor byBoneAnchor = ui::RibbonIconAnchor();
         if (byBone == Press::Main)
             overlay_.SelectByBone();
@@ -254,7 +271,7 @@ void SkinWorkspace::BuildSkinSelectionGroup() {
             ImGui::EndPopup();
         }
         if (Glyph(false, "##skin.mirrorselect", ui::Icon::MirrorSelect, "skin.tip.mirrorselect", any, false, false,
-                  Hotkey::SkinSelectMirror) == Press::Main)
+                  Hotkey::SkinSelectMirror, why) == Press::Main)
             overlay_.SelectMirror();
         const Press sets = Glyph(false, "##skin.sets", ui::Icon::Sets, "skin.tip.sets", live);
         const ui::PopupAnchor setsAnchor = ui::RibbonIconAnchor();
@@ -272,14 +289,9 @@ void SkinWorkspace::BuildSkinWeightsGroup() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     const u32 primary = session ? session->PrimaryBone() : wem::kInvalidNode;
     ui::RibbonGroup(i18n::tr("ribbon.group.skin.assign"), ui::Icon::Rigid, [&] {
-        const auto of = [&](edit::SkinOp op, f32 value = 0.0f) {
-            edit::SkinOpRequest request;
-            request.op = op;
-            request.bone = primary;
-            request.value = value;
-            request.width = skinning::kToolInfluenceLimit;
-            return request;
-        };
+        // With the amounts the panel sets.
+        const edit::SkinAmounts amounts = session ? session->SkinTools().amounts : edit::SkinAmounts{};
+        const auto of = [&](edit::SkinOp op) { return edit::SkinRequest(op, primary, amounts); };
         using Press = ui::RibbonPress;
 
         const edit::SkinOpRequest rigid = of(edit::SkinOp::Rigid);
@@ -294,7 +306,7 @@ void SkinWorkspace::BuildSkinWeightsGroup() {
 
         ui::BeginRibbonRows(3, 0.0f);
         // Row 1: Smooth, Remove, Mirror.
-        SkinOpGlyph(true, "##skin.smooth", ui::Icon::Smooth, "skin.tip.smooth", of(edit::SkinOp::Smooth, 0.5f),
+        SkinOpGlyph(true, "##skin.smooth", ui::Icon::Smooth, "skin.tip.smooth", of(edit::SkinOp::Smooth),
                     overlay_, Hotkey::SkinSmooth);
         SkinOpGlyph(false, "##skin.remove", ui::Icon::RemoveBone, "skin.tip.remove", of(edit::SkinOp::Remove),
                     overlay_);
@@ -333,8 +345,7 @@ void SkinWorkspace::BuildSkinWeightsGroup() {
         }
 
         // Row 3: Prune, Limit, Unify.
-        // §8.1's prune threshold, which the generators use as well.
-        SkinOpGlyph(true, "##skin.prune", ui::Icon::Prune, "skin.tip.prune", of(edit::SkinOp::Prune, 0.01f),
+        SkinOpGlyph(true, "##skin.prune", ui::Icon::Prune, "skin.tip.prune", of(edit::SkinOp::Prune),
                     overlay_, Hotkey::SkinPrune);
         SkinOpGlyph(false, "##skin.limit", ui::Icon::Limit, "skin.tip.limit", of(edit::SkinOp::Limit),
                     overlay_);
@@ -398,7 +409,8 @@ void SkinWorkspace::BuildSkinReplace() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     const bool enabled = session && session->PrimaryBone() != wem::kInvalidNode && !session->SkinPicks().Empty();
     const ui::RibbonPress press =
-        Glyph(false, "##skin.replace", ui::Icon::ReplaceBone, "skin.tip.replace", enabled, false, true);
+        Glyph(false, "##skin.replace", ui::Icon::ReplaceBone, "skin.tip.replace", enabled, false, true, Hotkey::Count,
+              session && session->PrimaryBone() == wem::kInvalidNode ? "skin.refuse.bone" : "skin.refuse.selection");
     const ui::PopupAnchor anchor = ui::RibbonIconAnchor();
     if (press != ui::RibbonPress::None)
         ImGui::OpenPopup("##skin.replace.to");
@@ -527,8 +539,10 @@ void SkinWorkspace::BuildSkinGenerateGroup() {
 
         const bool picked = session && !session->SkinPicks().Empty();
         const bool copied = overlay_.HasClipboard();
+        const char* noPaste = copied ? "skin.refuse.selection" : "skin.refuse.nothing_copied";
         ui::BeginRibbonRows(3, 0.0f);
-        if (Glyph(true, "##skin.copy", ui::Icon::Copy, "skin.tip.copy", picked, false, false, Hotkey::SkinCopy) ==
+        if (Glyph(true, "##skin.copy", ui::Icon::Copy, "skin.tip.copy", picked, false, false, Hotkey::SkinCopy,
+                  "skin.refuse.selection") ==
             Press::Main)
             overlay_.CopyWeights();
         const Press transfer =
@@ -546,10 +560,10 @@ void SkinWorkspace::BuildSkinGenerateGroup() {
             ImGui::EndPopup();
         }
         if (Glyph(true, "##skin.paste", ui::Icon::Paste, "skin.tip.paste", picked && copied, false, false,
-                  Hotkey::SkinPaste) == Press::Main)
+                  Hotkey::SkinPaste, noPaste) == Press::Main)
             overlay_.PasteWeights();
-        if (Glyph(true, "##skin.pastenearest", ui::Icon::PasteNearest, "skin.tip.pastenearest", picked && copied) ==
-            Press::Main)
+        if (Glyph(true, "##skin.pastenearest", ui::Icon::PasteNearest, "skin.tip.pastenearest", picked && copied,
+                  false, false, Hotkey::Count, noPaste) == Press::Main)
             overlay_.PasteNearestWeights();
         // New Part makes a bone and binds the selection to it. It arms the next
         // click rather than running now, and stays lit while it waits (§9.2).
@@ -562,7 +576,9 @@ void SkinWorkspace::BuildSkinGenerateGroup() {
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s",
-                              TipText(i18n::tr(armed ? "skin.generate.newpart.armed" : "skin.generate.newpart.tip"))
+                              TipText(i18n::tr(armed    ? "skin.generate.newpart.armed"
+                                               : picked ? "skin.generate.newpart.tip"
+                                                        : "skin.refuse.selection"))
                                   .c_str());
         ui::EndRibbonRows();
     });

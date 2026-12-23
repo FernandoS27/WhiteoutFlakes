@@ -8,6 +8,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -19,6 +20,7 @@ namespace {
 
 constexpr const char* kTypeName = "Flakes";
 constexpr const char* kEntryName = "Sizes";
+constexpr const char* kSectionsName = "Sections";
 
 /// What the section holds under a key: a window's size, or a pane's length in
 /// `size.x`. An axis at 0 holds nothing.
@@ -38,6 +40,8 @@ struct Seen {
 };
 
 std::unordered_map<std::string, Saved> s_saved;
+/// The sections open or closed against the way they come.
+std::map<std::string, bool> s_sections;
 std::unordered_map<ImGuiID, Seen> s_seen;
 /// When the layout was last cleared: the windows up then go back to their
 /// first sizes at once, as ImGui's own do.
@@ -62,17 +66,25 @@ f32 FitAxis(f32 v, f32 lo, f32 room) {
 
 void ClearAll(ImGuiContext*, ImGuiSettingsHandler*) {
     s_saved.clear();
+    s_sections.clear();
     s_clearedFrame = ImGui::GetFrameCount();
 }
 
 void* ReadOpen(ImGuiContext*, ImGuiSettingsHandler*, const char* name) {
+    if (std::strcmp(name, kSectionsName) == 0)
+        return &s_sections;
     return std::strcmp(name, kEntryName) == 0 ? &s_saved : nullptr;
 }
 
-void ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line) {
+void ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
     const char* eq = std::strchr(line, '=');
     if (eq == nullptr || eq == line)
         return;
+    if (entry == &s_sections) {
+        if (eq[1] == '0' || eq[1] == '1')
+            s_sections[std::string(line, eq)] = eq[1] == '1';
+        return;
+    }
     const char* end = eq + std::strlen(eq);
     int x = 0;
     int y = 0;
@@ -93,6 +105,12 @@ void WriteAll(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* out
     for (const auto& row : s_saved)
         if (row.second.size.x > 0.0f || row.second.size.y > 0.0f)
             rows.push_back(&row);
+    if (!s_sections.empty()) {
+        out->appendf("[%s][%s]\n", handler->TypeName, kSectionsName);
+        for (const auto& [key, open] : s_sections)
+            out->appendf("%s=%d\n", key.c_str(), open ? 1 : 0);
+        out->append("\n");
+    }
     if (rows.empty())
         return;
     // In key order, so an unchanged layout writes the same text.
@@ -189,6 +207,25 @@ void SetSavedLength(const char* key, f32 length) {
     saved.window = false;
     saved.size = ImVec2(length, 0.0f);
     ImGui::MarkIniSettingsDirty();
+}
+
+bool SavedOpen(const char* key, bool fallback) {
+    const auto it = s_sections.find(key);
+    return it != s_sections.end() ? it->second : fallback;
+}
+
+void SetSavedOpen(const char* key, bool open, bool fallback) {
+    if (SavedOpen(key, fallback) == open)
+        return;
+    if (open == fallback)
+        s_sections.erase(key);
+    else
+        s_sections[key] = open;
+    ImGui::MarkIniSettingsDirty();
+}
+
+bool LayoutJustCleared() {
+    return JustCleared();
 }
 
 bool FitSavedWindows() {

@@ -4,11 +4,13 @@
 // inspector, and the panels each mode draws.
 
 #include "ui/form_kit.h"
+#include "ui/mixed_fields.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
 #include <whiteout/models/wem/physics/physics.h>
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -63,17 +65,31 @@ bool BoneChecklist(const char* key, const ::whiteout::models::wem::NodeTree& tre
                    const char* none);
 /// A lit button with @p icon before its word.
 bool GlyphButton(const char* label, ui::Icon icon, bool lit, ImVec2 size);
+/// The widths of a row of buttons named by @p keys, which wear an icon each when
+/// @p icons: what each word needs, and an even share of the room left over. Draw
+/// every one after the first behind `ui::SameLineIfRoom`: where the words are too
+/// long for one line, the row goes on in the next.
+std::vector<f32> RowWidths(std::span<const char* const> keys, bool icons);
 /// The tooltip of the item just drawn: @p refusal when it cannot run, else @p tip.
 void TipOrRefusal(const char* tip, const char* refusal);
 
+/// The tooltip of the item just drawn: @p key's own, `<key>.tip`.
+void KeyTip(const char* key);
+
+using ui::kMixed;
+using ui::MixedCheckbox;
+using ui::ShownAs;
+
 /// A combo over @p count values of @p E, each named by @p key. True on a pick.
+/// @p mixed: the picks disagree, so any of them is one.
 template <class E>
-bool EnumCombo(const char* label, E& value, u32 count, const char* (*key)(E)) {
+bool EnumCombo(const char* label, E& value, u32 count, const char* (*key)(E), bool mixed = false) {
     bool picked = false;
-    if (ImGui::BeginCombo(label, T(key(value)))) {
+    if (ImGui::BeginCombo(label, mixed ? kMixed : T(key(value)))) {
         for (u32 k = 0; k < count; ++k) {
             const E option = static_cast<E>(k);
-            if (ImGui::Selectable(Id(key(option)).c_str(), option == value) && option != value) {
+            const bool now = option == value && !mixed;
+            if (ImGui::Selectable(Id(key(option)).c_str(), now) && !now) {
                 value = option;
                 picked = true;
             }

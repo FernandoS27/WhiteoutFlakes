@@ -1,5 +1,9 @@
+#include "edit/select_combine.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
+#include "ui/track_controls.h"
 #include "ui/workspaces/workshop/anim_layers/anim_layers_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/playback_controller.h"
@@ -72,22 +76,12 @@ std::string TracksLabel(const wem::Document& document, u32 model, u32 clip, cons
 }
 
 /// A combo of @p model's animations; true when one was picked into @p clip.
-bool AnimationCombo(const char* id, const wem::Document& document, u32 model, u32& clip, const char* none) {
+bool SourceCombo(const char* id, const wem::Document& document, u32 model, u32& clip, const char* none) {
     const bool known = edit::IsLayerSource(document, model, clip);
-    bool picked = false;
+    const std::vector<u32> animations = edit::ListTimelineClips(document, model).animations;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::BeginCombo(id, known ? document.clips[clip].name.c_str() : none)) {
-        for (const u32 c : edit::ListTimelineClips(document, model).animations) {
-            char label[256];
-            std::snprintf(label, sizeof(label), "%s##layerclip%u", document.clips[c].name.c_str(), c);
-            if (ImGui::Selectable(label, c == clip)) {
-                clip = c;
-                picked = true;
-            }
-        }
-        ImGui::EndCombo();
-    }
-    return picked;
+    ui::SearchCombo combo(id, known ? document.clips[clip].name.c_str() : none, animations.size());
+    return combo && ui::AnimationRows(combo, document, animations, clip);
 }
 
 } // namespace
@@ -102,11 +96,10 @@ edit::AnimLayer* AnimLayersEditor::Selected() {
                : nullptr;
 }
 
-void AnimLayersEditor::Build(edit::EditSession& session) {
+void AnimLayersEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     WorkshopState& ws = ctx_.app.Edit().Workshop();
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
-    edit::ResolveLayering(document, model, ws.layering);
     ws.layering.mirrorAxis = static_cast<wem::skinning::MirrorAxis>(session.SkinTools().mirrorAxis);
     if (ws.layersSelected >= static_cast<i32>(ws.layering.layers.size()))
         ws.layersSelected = static_cast<i32>(ws.layering.layers.size()) - 1;
@@ -117,6 +110,16 @@ void AnimLayersEditor::Build(edit::EditSession& session) {
         dragging_ = false;
     }
     const bool haveMain = edit::IsLayerSource(document, model, ws.layering.main.clip);
+    foot.message = &ws.layersStatus;
+    foot.main = {"layers.bake.button", "layers.bake.tip",
+                 edit::LayerBakeRefusal(document, model, ws.layering, ws.layersName), false,
+                 [this] { ctx_.app.Edit().BakeWorkshopLayers(); }};
+    if (ws.layersBaked < document.clips.size())
+        foot.other = {"layers.rebake", "layers.rebake.tip",
+                      foot.main.refusal                              ? foot.main.refusal
+                      : edit::LayersUse(ws.layering, ws.layersBaked) ? "layers.rebake.source"
+                                                                     : nullptr,
+                      false, [this] { ctx_.app.Edit().BakeWorkshopLayers(/*replace=*/true); }};
     if (!haveMain)
         Note("layers.intro");
     BuildMain(session);
@@ -140,7 +143,7 @@ void AnimLayersEditor::BuildMain(edit::EditSession& session) {
     ImGui::SeparatorText(T("layers.main"));
     const std::string before = layering.main.name;
     u32 picked = layering.main.clip;
-    if (AnimationCombo("##layersmain", document, model, picked, T("layers.main.none"))) {
+    if (SourceCombo("##layersmain", document, model, picked, T("layers.main.none"))) {
         layering.main = edit::NewLayer(document, picked);
         ws.layersSelected = -1;
         // The name follows the main until the hand types its own.
@@ -176,9 +179,8 @@ void AnimLayersEditor::BuildLayers(edit::EditSession& session) {
     Note(layers.empty() ? "layers.none" : "layers.list.note");
 
     std::optional<usize> removed;
-    std::optional<std::pair<usize, usize>> swapped;
-    const f32 buttons = ImGui::GetFrameHeight() * 2.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f +
-                        ImGui::CalcTextSize(T("layers.remove")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    std::optional<std::pair<usize, i32>> moved;
+    const f32 buttons = (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) * 3.0f;
     for (usize i = 0; i < layers.size(); ++i) {
         edit::AnimLayer& layer = layers[i];
         ImGui::PushID(static_cast<int>(i));
@@ -194,48 +196,55 @@ void AnimLayersEditor::BuildLayers(edit::EditSession& session) {
         ImGui::SameLine();
         const bool known = edit::IsLayerSource(document, model, layer.clip);
         std::string label = layer.name + "  \xC2\xB7  " + TracksLabel(document, model, layer.clip, layer.tracks);
-        ImGui::BeginDisabled(!layer.enabled);
-        if (!known)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        const bool picked = ws.layersSelected == static_cast<i32>(i);
+        // One that is off reads quieter, and is picked and set like the rest.
+        const bool quiet = !known || !layer.enabled;
+        if (quiet)
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(picked));
         const f32 width = std::max(ImGui::GetContentRegionAvail().x - buttons, 40.0f);
-        if (ImGui::Selectable((label + "##layer").c_str(), ws.layersSelected == static_cast<i32>(i),
-                              ImGuiSelectableFlags_AllowOverlap, ImVec2(width, ImGui::GetFrameHeight())))
+        if (ui::PickRow((label + "##layer").c_str(), picked, ImGuiSelectableFlags_AllowOverlap,
+                        ImVec2(width, ImGui::GetFrameHeight())))
             ws.layersSelected = static_cast<i32>(i);
-        if (!known)
+        if (quiet)
             ImGui::PopStyleColor();
-        ImGui::EndDisabled();
+        const bool turned = LayerRowMenu(ws.layering, ws.layersSelected, i);
+        if (turned) {
+            ImGui::PopID();
+            break;
+        }
         ImGui::SameLine();
         ImGui::BeginDisabled(i == 0);
         if (ImGui::ArrowButton("##earlier", ImGuiDir_Up))
-            swapped = std::pair{i, i - 1};
+            moved = std::pair{i, -1};
         ImGui::EndDisabled();
         Tip("layers.earlier.tip");
         ImGui::SameLine();
         ImGui::BeginDisabled(i + 1 >= layers.size());
         if (ImGui::ArrowButton("##later", ImGuiDir_Down))
-            swapped = std::pair{i, i + 1};
+            moved = std::pair{i, 1};
         ImGui::EndDisabled();
         Tip("layers.later.tip");
         ImGui::SameLine();
-        if (ImGui::Button(T("layers.remove")))
+        if (track_ui::IconButton("##remove", ui::Icon::Delete))
             removed = i;
+        if (ImGui::IsItemHovered())
+            ui::Tooltip(hotkeys::WithKeys(T("layers.remove"), hotkeys::Hotkey::Delete).c_str());
         ImGui::PopID();
     }
-    if (swapped) {
-        std::swap(layers[swapped->first], layers[swapped->second]);
-        if (ws.layersSelected == static_cast<i32>(swapped->first))
-            ws.layersSelected = static_cast<i32>(swapped->second);
-        else if (ws.layersSelected == static_cast<i32>(swapped->second))
-            ws.layersSelected = static_cast<i32>(swapped->first);
+    if (moved) {
+        edit::MoveLayer(ws.layering, ws.layersSelected, moved->first, moved->second);
         keysFor_ = ws.layersSelected;
     }
     if (removed) {
-        layers.erase(layers.begin() + static_cast<std::ptrdiff_t>(*removed));
-        ws.layersSelected = std::min<i32>(ws.layersSelected, static_cast<i32>(layers.size()) - 1);
+        const bool picked = ws.layersSelected == static_cast<i32>(*removed);
+        edit::RemoveLayer(ws.layering, ws.layersSelected, *removed);
+        // The layer the keys were picked on is still the one shown.
+        if (!picked)
+            keysFor_ = ws.layersSelected;
     }
 
     u32 added = wem::kInvalidIndex;
-    if (AnimationCombo("##layersadd", document, model, added, T("layers.add"))) {
+    if (SourceCombo("##layersadd", document, model, added, T("layers.add"))) {
         layers.push_back(edit::NewLayer(document, added));
         ws.layersSelected = static_cast<i32>(layers.size()) - 1;
     }
@@ -251,7 +260,7 @@ void AnimLayersEditor::BuildSelected(edit::EditSession& session, edit::AnimLayer
     if (!main) {
         Label("layers.animation", "layers.add.tip");
         u32 clip = layer.clip;
-        if (AnimationCombo("##clip", document, model, clip, layer.name.c_str())) {
+        if (SourceCombo("##clip", document, model, clip, layer.name.c_str())) {
             layer.clip = clip;
             layer.name = document.clips[clip].name;
             // A container of the old clip names nothing in the new one.
@@ -460,19 +469,6 @@ void AnimLayersEditor::HandleGraph(const CurveGraphResult& result, u32 length) {
     const std::vector<edit::WeightKey> keys = edit::WeightKeys(layer->weight);
     const edit::WeightCurve curve = edit::WeightCurveOf(layer->weight);
     const auto selected = [&](u32 ms) { return std::find(keys_.begin(), keys_.end(), ms) != keys_.end(); };
-    const auto toggle = [&](u32 ms, bool ctrl, bool shift) {
-        if (ctrl) {
-            if (selected(ms))
-                std::erase(keys_, ms);
-            else
-                keys_.push_back(ms);
-        } else if (shift) {
-            if (!selected(ms))
-                keys_.push_back(ms);
-        } else {
-            keys_ = {ms};
-        }
-    };
     const auto dotMs = [&](i32 dot) -> std::optional<u32> {
         if (dot < 0 || static_cast<usize>(dot) >= keys.size())
             return std::nullopt;
@@ -480,20 +476,20 @@ void AnimLayersEditor::HandleGraph(const CurveGraphResult& result, u32 length) {
     };
 
     if (const auto ms = dotMs(result.clickedDot))
-        toggle(*ms, result.ctrl, result.shift);
-    if (result.clickedEmpty && !result.ctrl)
+        edit::CombineKeys(keys_, edit::CombineOf(result.ctrl, result.shift, edit::SelectGesture::Click), {*ms});
+    if (result.clickedEmpty && !result.ctrl && !result.shift)
         keys_.clear();
     if (result.marqueeEnded) {
-        if (!result.ctrl)
-            keys_.clear();
+        std::vector<u32> boxed;
         const f32 m0 = std::min(result.marqueeMs0, result.marqueeMs1);
         const f32 m1 = std::max(result.marqueeMs0, result.marqueeMs1);
         const f32 v0 = std::min(result.marqueeValue0, result.marqueeValue1);
         const f32 v1 = std::max(result.marqueeValue0, result.marqueeValue1);
         for (const edit::WeightKey& key : keys)
             if (static_cast<f32>(key.ms) >= m0 && static_cast<f32>(key.ms) <= m1 && key.value >= v0 &&
-                key.value <= v1 && !selected(key.ms))
-                keys_.push_back(key.ms);
+                key.value <= v1)
+                boxed.push_back(key.ms);
+        edit::CombineKeys(keys_, edit::CombineOf(result.ctrl, result.shift, edit::SelectGesture::Drag), boxed);
     }
 
     if (result.cancelled && dragging_) {
@@ -548,6 +544,20 @@ void AnimLayersEditor::HandleGraph(const CurveGraphResult& result, u32 length) {
         ImGui::SetTooltip("%s", T("layers.graph.other"));
 }
 
+bool AnimLayersEditor::Erase() {
+    if (EraseSelectedKeys())
+        return true;
+    if (!Selected())
+        return false;
+    WorkshopState& ws = ctx_.app.Edit().Workshop();
+    edit::RemoveLayer(ws.layering, ws.layersSelected, static_cast<usize>(ws.layersSelected));
+    return true;
+}
+
+void AnimLayersEditor::StepBack() {
+    addMode_ = false;
+}
+
 bool AnimLayersEditor::EraseSelectedKeys() {
     edit::AnimLayer* layer = Selected();
     if (!layer || keys_.empty())
@@ -569,16 +579,9 @@ void AnimLayersEditor::BuildBake(edit::EditSession& session) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     ImGui::InputTextWithHint("##layersname", T("layers.name"), &ws.layersName);
     Tip("layers.name.tip");
-    if (edit::ClipNameTaken(document, model, wem::kInvalidIndex, ws.layersName))
+    // The last bake's own name is not one taken: that is the one to replace.
+    if (edit::ClipNameTaken(document, model, ws.layersBaked, ws.layersName))
         ui::Warn(ui::kWarnAmber, T("animations.name.duplicate"));
-    const char* refusal = edit::LayerBakeRefusal(document, model, ws.layering, ws.layersName);
-    ImGui::BeginDisabled(refusal != nullptr);
-    if (ImGui::Button(T("layers.bake.button")))
-        ctx_.app.Edit().BakeWorkshopLayers();
-    ImGui::EndDisabled();
-    Tip(refusal ? refusal : "layers.bake.tip");
-    if (!ws.layersStatus.empty())
-        ui::WrappedText(ws.layersStatus.c_str());
 }
 
 } // namespace whiteout::flakes

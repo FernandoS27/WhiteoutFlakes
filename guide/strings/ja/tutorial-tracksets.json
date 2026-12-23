@@ -22,7 +22,7 @@
   "th.tool": "ツール",
   "th.where": "場所",
   "th.says": "プログラムの説明",
-  "where.tool": "{{UI:ribbon.mode.workshop}}の、パネル上部にある{{UI:workshop.tool}}ボックス",
+  "where.tool": "{{UI:ribbon.mode.workshop}}の、パネル上部にあるアイコン",
   "where.sets": "{{UI:workshop.tool.track_sets}}パネル",
   "where.layer": "{{UI:workshop.tool.anim_layers}}パネルの、レイヤーの設定の行の中",
   "where.foot": "{{UI:workshop.tool.anim_layers}}パネルの最下部",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}、次に{{UI:ribbon.edit.enter}}。",
 
   "h.set": "3. 「トラックセット」ツールと、セット 1 つ",
-  "set.1": "レールで{{UI:ribbon.mode.workshop}}を選びます。そのパネルは、{{UI:workshop.tool}}ボックスの最初のツールである{{UI:workshop.tool.anim_transfer}}を選んだ状態で開きます。",
-  "set.2": "{{UI:workshop.tool}}ボックスを開き、{{UI:workshop.tool.track_sets}}を選びます。パネルには、3 つのボタンと、グレーの説明文が表示されます：「{{UIT:trackset.none}}」",
+  "set.1": "レールで{{UI:ribbon.mode.workshop}}を選びます。そのパネルは、最初のツールである{{UI:workshop.tool.anim_transfer}}を選んだ状態で開きます。",
+  "set.2": "パネル上部にある{{UI:workshop.tool.track_sets}}のアイコンをクリックします。パネルには、3 つのボタンと、グレーの説明文が表示されます：「{{UIT:trackset.none}}」",
   "set.3": "{{UI:trackset.add}}を押します：「{{UIT:trackset.add.tip}}」<code>TrackSet</code> という名前のセットがリストに入り、その横に「0 トラック、0 アニメ」と表示され、パネルの残りの部分にも内容が入ります。タブの名前に点が付きます。セットはモデルの一部で、そのモデルが変わったからです。",
   "alt.tool": "「トラックセット」を選んだワークショップ。ビューには、左前から見たマリーンがいる。パネルには TrackSet というセットが 1 つ並び、その下に、アニメーションの表とノードのツリーがある。",
   "fig.tool": "{{UI:ribbon.mode.workshop}}、{{UI:workshop.tool.track_sets}}、{{UI:trackset.add}}。クリップは{{UI:ribbon.mode.animations}}から始まります。録画は、途中でこのワークスペースを通り、スケルトンを見ています。そこでは、何も変えていません。",
@@ -88,7 +88,7 @@
 
   "h.main": "7. 「アニメーションレイヤー」と、メインアニメーション",
   "main.p1": "セットができました。それを使うツールが、{{UI:workshop.tool.anim_layers}}です：「{{UIT:layers.intro}}」",
-  "main.1": "{{UI:workshop.tool}}ボックスを開き、{{UI:workshop.tool.anim_layers}}を選びます。パネルには、{{UI:layers.main}}というボックスが 1 つあり、ビューの下には、時間のルーラーが付いたストリップが開きます。",
+  "main.1": "パネル上部にある{{UI:workshop.tool.anim_layers}}のアイコンをクリックします。パネルには、{{UI:layers.main}}というボックスが 1 つあり、ビューの下には、時間のルーラーが付いたストリップが開きます。",
   "main.2": "{{UI:layers.main.none}}と表示されているそのボックスを開き、<code>Attack</code> を選びます。このボックスのツールチップ：「{{UIT:layers.main.tip}}」。",
   "main.3": "パネルに、内容が入ります。{{UI:layers.length}}は 867 ms で、レイヤーのリストには何もなく、最下部の{{UI:layers.bake}}の下には、結果に付けられる名前 <code>Attack レイヤー合成</code> があります。ストリップには、バーが 2 本あります。赤い新しいアニメーションが上で、紫のメインアニメーションが下です。マリーンは、その場に立ったまま、何度も繰り返し撃ちます。",
   "alt.main": "メインアニメーションを選んだ「アニメーションレイヤー」。正面から見たマリーンは、両足を接地させたまま撃っている。パネルには Attack、867 ms の長さ、「レイヤーはまだありません」と表示され、ビューの下のストリップには、Attack レイヤー合成という名前の赤いバーが、Attack という名前の紫のバーの上にある。",

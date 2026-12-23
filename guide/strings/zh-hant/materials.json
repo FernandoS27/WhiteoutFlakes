@@ -15,13 +15,14 @@
   "for.p3": "材質屬於設定檔。同時帶有 Reforged 和 Classic 設定檔的文件，在同一份幾何上有兩套材質，而這個工作區編輯的是作用中設定檔的那一套：參見<a href=\"profiles.html\">設定檔</a>。",
 
   "c.purge": "刪除所有沒有任何網格、也沒有任何發射器使用的材質。",
-  "c.layers": "{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}與{{UI:mat.layer.down}}用來建立這一疊圖層。{{UIT:mat.layer.last}}",
+  "c.layers": "清單旁邊的按鈕是{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}與{{UI:mat.layer.down}}。也可以把一列拖到它的位置。{{UI:mat.layer.copy}}和{{UI:mat.layer.paste}}能把圖層帶到另一個材質或另一個模型。{{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}、{{UI:edit.filter.alpha_key}}、{{UI:edit.filter.blend}}、{{UI:edit.filter.additive}}、{{UI:edit.filter.add_alpha}}、{{UI:edit.filter.modulate}}或{{UI:edit.filter.modulate2x}}。",
   "c.shading": "每一項一個勾選項，其中包括{{UI:mat.bit.unshaded}}、{{UI:mat.bit.two_sided}}、{{UI:mat.bit.unfogged}}、{{UI:mat.bit.no_depth_test}}、{{UI:mat.bit.no_depth_set}}、{{UI:mat.bit.back_faces_shadows}}和{{UI:mat.bit.ambient_occlusion}}。",
   "c.shader": "由遊戲的哪一個著色器繪製這個圖層：{{UI:mat.shader.hd}}、{{UI:mat.shader.crystal}}、{{UI:mat.shader.sd_on_hd}} 或 {{UI:mat.shader.sd}}。",
   "c.tvanim": "{{UI:curves.add_texture_animation}}為圖層加上一個紋理動畫。之後就可以用 {{UI:tvanim.open}}隨時間移動、轉動和縮放圖層的 UV。",
   "c.tex.new": "位於{{UI:mat.panel.tab.textures}}分頁。{{UIT:tex.new.tip}}",
   "c.tex.relink": "位於{{UI:mat.panel.tab.textures}}分頁，在那裡{{UI:mat.rename}}會變成{{UI:tex.rename}}。{{UIT:tex.rename.tip}}",
+  "c.tex.used": "在{{UI:mat.panel.tab.textures}}分頁上。列出使用所選貼圖的材質、貼圖集和發射器。旁邊的箭頭會轉到它那裡。",
   "c.rebake": "位於{{UI:mat.panel.tab.textures}}分頁。把紋理從模型的一個 UV 集重新繪製到另一個 UV 集，讓新的配置保留原來的彩繪。",
 
   "s.shape": "<strong>{{UI:preview.shape}}與{{UI:preview.backdrop}}。</strong>樣本可以是{{UI:preview.shape.sphere}}、{{UI:preview.shape.box}}、{{UI:preview.shape.cylinder}}或{{UI:preview.shape.plane}}，背後是{{UI:preview.backdrop.checker}}、{{UI:preview.backdrop.scene}}、{{UI:preview.backdrop.black}}或{{UI:preview.backdrop.white}}。透明的地方都會透出棋盤格。",

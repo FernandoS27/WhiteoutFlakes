@@ -1159,6 +1159,33 @@ TEST_CASE("U3 Smooth writes the selection only, and never a locked point", "[ski
 
     f.session.Undo();
     CHECK(wem::SameReflected(f.Doc(), locked));
+
+    // More passes go further, in the one entry.
+    const usize entries = f.session.JournalSize();
+    smooth.passes = 4;
+    f.Run(smooth);
+    CHECK(f.session.JournalSize() == entries);
+    CHECK(WeightOn(f.Model().meshes[0], 1, kBone2) != blended);
+}
+
+TEST_CASE("The amounts beside Skin's buttons reach the request each runs", "[skin_edits]") {
+    edit::SkinAmounts amounts;
+    amounts.smooth = 0.25f;
+    amounts.smoothPasses = 3;
+    amounts.prune = 0.05f;
+    amounts.limit = 2;
+    amounts.scale = 1.5f;
+    const edit::SkinOpRequest smooth = edit::SkinRequest(edit::SkinOp::Smooth, kBone1, amounts);
+    CHECK(smooth.op == edit::SkinOp::Smooth);
+    CHECK(smooth.bone == kBone1);
+    CHECK(smooth.value == 0.25f);
+    CHECK(smooth.passes == 3u);
+    CHECK(edit::SkinRequest(edit::SkinOp::Prune, kBone1, amounts).value == 0.05f);
+    CHECK(edit::SkinRequest(edit::SkinOp::Limit, kBone1, amounts).width == 2u);
+    CHECK(edit::SkinRequest(edit::SkinOp::Scale, kBone1, amounts).value == 1.5f);
+    // Past its end, an amount is the nearest one the command takes.
+    amounts.smoothPasses = 500;
+    CHECK(edit::SkinRequest(edit::SkinOp::Smooth, kBone1, amounts).passes == edit::kMaxSmoothPasses);
 }
 
 namespace {

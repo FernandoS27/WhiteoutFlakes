@@ -13,6 +13,10 @@ bool CurrentRun(const KeyReduceRun& run, u64 session, u32 revision, u32 serial) 
            run.serial == serial;
 }
 
+bool ShownRun(const KeyReduceRun& run, u64 session, u32 revision) {
+    return run.reduced != nullptr && run.session == session && run.revision == revision;
+}
+
 std::vector<u32> KeyReduceClips(const KeyReduceState& state, const wem::Document& document, u32 model) {
     std::vector<u32> out;
     for (u32 c = 0; c < document.clips.size(); ++c) {

@@ -9,6 +9,7 @@
 #include "edit/facefx_edit.h"
 #include "edit/sc2_effect_fields.h"
 #include "ui/form_kit.h"
+#include "ui/pick_lists.h"
 #include "ui/sc2_forces_form.h"
 #include "ui/services/node_overlay.h"
 
@@ -31,6 +32,9 @@ using form_kit::T;
 void NodeInspector::Fields::VisibilityGuide(std::string& guide) {
     ImGui::PushID("guide");
     ImGui::SeparatorText(T("edit.guide.title"));
+    // One text, so it is set whole: which part of it differs is not said.
+    if (spread_.Mixed(&guide, sizeof(guide)))
+        ui::WrappedTextDisabled(T("edit.guide.mixed"));
     const edit::CornGuide decoded = edit::DecodeCornGuide(guide);
     const auto write = [&](const edit::CornGuide& next) {
         Discrete("##guide", guide, [&](std::string& v) {
@@ -92,19 +96,18 @@ void NodeInspector::Fields::VisibilityGuide(std::string& guide) {
                 return true;
         return false;
     };
-    if (ImGui::BeginCombo(T("edit.guide.add"), T("edit.guide.add.preview"))) {
+    if (ui::SearchCombo combo(T("edit.guide.add"), T("edit.guide.add.preview"), animations.size()); combo) {
         for (u32 i = 0; i < animations.size(); ++i) {
             if (listed(animations[i]))
                 continue;
             ImGui::PushID(static_cast<i32>(i));
-            if (ImGui::Selectable(animations[i].c_str())) {
+            if (combo.Row(animations[i].c_str(), false)) {
                 edit::CornGuide next = decoded;
                 next.exceptions.push_back(animations[i]);
                 write(next);
             }
             ImGui::PopID();
         }
-        ImGui::EndCombo();
     }
     ImGui::InputTextWithHint("##name", T("edit.guide.name_hint"), &panel_.guideName_);
     // A comma or an equals sign would split the name when the game reads it.

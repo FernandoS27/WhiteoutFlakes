@@ -30,7 +30,7 @@
   "w.2": "Pick an animation the effect emits in: the ones marked * in the {{UI:effects.animation}} box.",
   "w.3": "Shape it in the view with the gizmo's tools, {{KEY:effects_tool_1}} to {{KEY:effects_tool_4}}.",
   "w.4": "Set its look in the panel: the texture and which of its cells play, then colour, opacity and size at the start, the middle and the end of a particle's life.",
-  "w.5": "Read {{UI:effects.numbers}}. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong.",
+  "w.5": "Read {{UI:effects.numbers}}. It counts the particles alive on the stage against what the game reserves for the emitter, and the form prints a warning in orange where a setting is likely to go wrong. The arrow beside a warning goes to the field it is about.",
   "note": "<strong>A ribbon has to move.</strong> A ribbon is a trail, so standing still it draws nothing. Give the stage a {{UI:effects.motion}} other than {{UI:effects.motion.still}}.",
 
   "h.sc2": "StarCraft II's systems and ribbons",

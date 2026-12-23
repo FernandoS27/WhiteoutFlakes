@@ -2,6 +2,8 @@
 
 #include "edit/edit_scope.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes::edit {
 
 namespace {
@@ -59,6 +61,26 @@ ProfileMaskEdit SetMeshProfiles(wem::Document& document, u32 model, std::span<co
         }
     }
     return edit;
+}
+
+LeftOutOfProfile LeftOutOf(const wem::Document& document, u32 model, wem::ProfileId profile) {
+    LeftOutOfProfile out;
+    if (model >= document.models.size())
+        return out;
+    const wem::Model& owner = document.models[model];
+    const wem::ProfileMask bits = ProfileMaskBits(document, profile);
+    const auto left = [bits](wem::ProfileMask mask) { return (mask & bits) != bits; };
+    for (u32 m = 0; m < owner.meshes.size(); ++m)
+        if (std::any_of(owner.meshes[m].sections.begin(), owner.meshes[m].sections.end(),
+                        [&](const wem::MeshSection& section) { return left(section.profiles); }))
+            out.meshes.push_back(m);
+    const std::vector<wem::NodePresence> presence = wem::NodePresenceIn(owner.nodes, profile);
+    for (u32 n = 0; n < owner.nodes.size(); ++n) {
+        const wem::Node& node = owner.nodes.nodes[n];
+        if (!node.removed && !wem::IsAuthoringNode(node) && left(node.profiles))
+            out.nodes.push_back({n, presence[n] == wem::NodePresence::Placement});
+    }
+    return out;
 }
 
 MaskShare ShareOf(std::span<const wem::ProfileMask> masks, wem::ProfileMask bits) {

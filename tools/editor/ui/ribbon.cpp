@@ -13,6 +13,7 @@
 #include "features/d4_actor.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
+#include "ui/pick_lists.h"
 #if WDX_HAVE_MCP
 #include "ui/mcp_approval.h"
 #endif
@@ -20,6 +21,7 @@
 #include "edit/drawn_file.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "edit/tool_history.h"
 #include "edit/tvanim.h"
 #include "imgui_ribbon.h"
 #include "io/load_task.h"
@@ -44,6 +46,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 #include "ui/workspaces/mesh/mesh_panel.h"
@@ -188,6 +191,15 @@ void Ribbon::Build(UiFrame& frame) {
             // Background work nobody asked for — the client-database prewarm —
             // reports here instead of taking the screen.
             tools::DrawProgressStatus(ctx_.app.Tasks());
+            // An export asked for while it runs starts after it.
+            if (const std::string waiting = ctx_.app.Tasks().Waiting(); !waiting.empty()) {
+                char line[560];
+                std::snprintf(line, sizeof(line), i18n::tr("progress.waiting"), waiting.c_str());
+                ImGui::SameLine();
+                ImGui::TextColored(ui::CautionInk(), "%s", line);
+                if (ImGui::IsItemHovered())
+                    ui::Tooltip(i18n::tr("progress.waiting.tip"));
+            }
 #if WDX_HAVE_MCP
             // An agent connected says so here, and the click opens its log.
             if (ui::DrawMcpIndicator(ctx_.app))
@@ -528,17 +540,17 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
         // because a command with no button is a command the user has to be told
         // about, and because the pair is where the journal's state shows.
         if (ui::RibbonSmallButton("##undo", ui::Icon::Undo, i18n::tr("edit.undo"),
-                                  session && session->CanUndo(), false, w)) {
+                                  app.Edit().NextStep(true) != edit::StepOwner::None, false, w)) {
             frame.Module(Workspace::Skin).SettleLive();
-            session->Undo();
+            app.Edit().UndoStep();
         }
-        StepTip("edit.undo.tip", "edit.undo.labelled", session ? session->UndoLabel() : std::string{}, Hotkey::Undo);
+        StepTip("edit.undo.tip", "edit.undo.labelled", app.Edit().StepLabel(true), Hotkey::Undo);
         if (ui::RibbonSmallButton("##redo", ui::Icon::Redo, i18n::tr("edit.redo"),
-                                  session && session->CanRedo(), false, w)) {
+                                  app.Edit().NextStep(false) != edit::StepOwner::None, false, w)) {
             frame.Module(Workspace::Skin).SettleLive();
-            session->Redo();
+            app.Edit().RedoStep();
         }
-        StepTip("edit.redo.tip", "edit.redo.labelled", session ? session->RedoLabel() : std::string{}, Hotkey::Redo);
+        StepTip("edit.redo.tip", "edit.redo.labelled", app.Edit().StepLabel(false), Hotkey::Redo);
 
         ui::EndRibbonRows();
     });
@@ -634,22 +646,24 @@ void Ribbon::BuildSceneRows() {
     const i32 sel = playback.ActiveSequence();
     ui::RibbonRow(i18n::tr("toolbar.animation"));
     ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
-    if (ImGui::BeginCombo("##animation", seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str())) {
+    if (ui::SearchCombo combo("##animation", seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str(),
+                              seqs.size());
+        combo) {
         for (i32 i = 0; i < static_cast<i32>(seqs.size()); ++i) {
-            const bool isSel = (i == sel);
+            if (!combo.Shows(seqs[i].c_str()))
+                continue;
             ImGui::PushID(i);
-            if (ImGui::Selectable(seqs[i].c_str(), isSel))
+            if (combo.Row(seqs[i].c_str(), i == sel))
                 playback.SelectSequence(i);
             // A Diablo IV clip is listed by its power; the animation it plays shows here.
             if (const D4Actor* d4 = ctx_.app.Features().D4(); d4 && ImGui::IsItemHovered())
                 if (const std::string clip = d4->ClipName(i); !clip.empty() && clip != seqs[i])
                     ImGui::SetTooltip("%s", clip.c_str());
             ImGui::PopID();
-            if (isSel)
-                ImGui::SetItemDefaultFocus();
         }
-        ImGui::EndCombo();
     }
+    if (ActiveWorkspace() == Workspace::Workshop && ImGui::IsItemHovered())
+        ui::Tooltip(hotkeys::Expand(i18n::tr("workshop.animation.tip")).c_str());
     ui::EndRibbonRows();
 }
 
@@ -816,9 +830,12 @@ void Ribbon::BuildToolsGroup() {
         ui::RibbonGroupPair(
             i18n::tr("ribbon.group.animation"), ui::Icon::Animation, [this] { BuildAnimationTools(); },
             i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);
-    // Materials plays the model (§2.2), and the animation it plays is chosen
-    // as Preview chooses it; paired the same way, so it folds nothing before it.
-    else if (ActiveWorkspace() == Workspace::Materials && !ctx_.app.Playback().SequenceNames().empty())
+    // Materials and the Workshop play the model (§2.2), and the animation it
+    // plays is chosen as Preview chooses it; paired the same way, so it folds
+    // nothing before it.
+    else if (!ctx_.app.Playback().SequenceNames().empty() &&
+             (ActiveWorkspace() == Workspace::Materials ||
+              (ActiveWorkspace() == Workspace::Workshop && WorkshopState::PlaysTheModel(ctx_.app.Edit().Workshop().tool))))
         ui::RibbonGroupPair(
             i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [this] { BuildSceneRows(); },
             i18n::tr("ribbon.group.tools"), ui::Icon::Settings, tools);

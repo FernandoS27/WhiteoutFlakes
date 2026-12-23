@@ -15,13 +15,14 @@
   "for.p3": "머티리얼은 프로필에 속합니다. Reforged 프로필과 Classic 프로필을 모두 가진 문서는 지오메트리 하나 위에 머티리얼 세트가 둘이며, 이 작업 공간은 활성 프로필의 세트를 편집합니다. <a href=\"profiles.html\">프로필</a>을 보세요.",
 
   "c.purge": "어떤 메시도, 어떤 이미터도 쓰지 않는 머티리얼을 모두 삭제합니다.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}}, {{UI:mat.layer.down}} 버튼으로 스택을 쌓습니다. {{UIT:mat.layer.last}}",
+  "c.layers": "목록 옆의 버튼은 {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}}, {{UI:mat.layer.down}}입니다. 행을 제자리로 끌어다 놓을 수도 있습니다. {{UI:mat.layer.copy}}와 {{UI:mat.layer.paste}}로 레이어를 다른 머티리얼이나 다른 모델로 옮깁니다. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} 또는 {{UI:edit.filter.modulate2x}}.",
   "c.shading": "항목마다 체크가 하나씩 있습니다. 그 가운데 {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}}, {{UI:mat.bit.ambient_occlusion}} 등이 있습니다.",
   "c.shader": "게임의 셰이더 가운데 어느 것이 레이어를 그릴지 정합니다: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} 또는 {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}}로 레이어에 텍스처 애니메이션을 하나 줍니다. 그러면 {{UI:tvanim.open}}가 레이어의 UV를 시간에 따라 옮기고, 돌리고, 크기를 바꿉니다.",
   "c.tex.new": "{{UI:mat.panel.tab.textures}} 탭에 있습니다. {{UIT:tex.new.tip}}",
   "c.tex.relink": "{{UI:mat.panel.tab.textures}} 탭에 있으며, 거기서는 {{UI:mat.rename}}가 {{UI:tex.rename}}이 됩니다. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "{{UI:mat.panel.tab.textures}} 탭에 있습니다. 선택한 텍스처를 쓰는 머티리얼, 텍스처 세트, 이미터입니다. 옆의 화살표를 누르면 그곳으로 갑니다.",
   "c.rebake": "{{UI:mat.panel.tab.textures}} 탭에 있습니다. 모델의 UV 세트 하나에서 다른 세트로 텍스처를 다시 그려, 새 레이아웃이 예전 그림을 그대로 유지하게 합니다.",
 
   "s.shape": "<strong>{{UI:preview.shape}}과 {{UI:preview.backdrop}}.</strong> 샘플은 {{UI:preview.shape.sphere}}, {{UI:preview.shape.box}}, {{UI:preview.shape.cylinder}} 또는 {{UI:preview.shape.plane}}이고, 그 밑에는 {{UI:preview.backdrop.checker}}, {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} 또는 {{UI:preview.backdrop.white}}이 깔립니다. 체커는 투명한 곳이면 어디든 비쳐 보입니다.",

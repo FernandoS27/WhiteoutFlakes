@@ -32,6 +32,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <set>
 #include <source_location>
 #include <string>
 #include <vector>
@@ -582,6 +583,42 @@ TEST_CASE("uv edits: a notice's button runs on what it names, as one step", "[ed
     CHECK_FALSE(uv::IslandIsPinned(bench.View(), islands, 0, 0));
 }
 
+TEST_CASE("uv edits: By angle's preview is what the command marks, and writes nothing", "[edit][uv]") {
+    // The sheet folded up at its third column.
+    Bench bench;
+    const std::vector<u32> fold = bench.Column(3);
+    for (Vector3f& p : bench.Mesh().attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+        if (p.x > 3.0f)
+            p = {3.0f, p.y, p.x - 3.0f};
+    bench.views.views.clear();
+    const std::vector<u8> before = wem::ReflectBytes(bench.session.Document());
+    std::vector<std::vector<u32>> edges;
+    REQUIRE(edit::PreviewSeamsByAngle(bench.Scope(), 60.0f, edges));
+    REQUIRE(edges.size() == 1);
+    std::vector<u32> want;
+    for (const u32 h : fold)
+        want.push_back(geom::Topology::edge(geom::HalfedgeId(h)).value());
+    std::sort(want.begin(), want.end());
+    CHECK(edges[0] == want);
+    // Flatter than the angle asks, and only among the faces selected.
+    REQUIRE(edit::PreviewSeamsByAngle(bench.Scope(), 100.0f, edges));
+    CHECK(edges[0].empty());
+    bench.SelectFaces({0});
+    REQUIRE(edit::PreviewSeamsByAngle(bench.Scope(), 60.0f, edges));
+    CHECK(edges[0].empty());
+    CHECK(wem::ReflectBytes(bench.session.Document()) == before);
+
+    bench.SelectFaces({});
+    REQUIRE_FALSE(edit::SeamsByAngleCmd(bench.Scope(), 60.0f).Refused());
+    const wem::Mesh& view = bench.View();
+    const std::span<const u8> marks = view.attributes.get<const u8>(geom::names::uvSeam(0), geom::Domain::Edge);
+    std::vector<u32> marked;
+    for (u32 e = 0; e < marks.size(); ++e)
+        if (marks[e] != 0)
+            marked.push_back(e);
+    CHECK(marked == want);
+}
+
 TEST_CASE("uv edits: Sew brings the smaller side to the larger", "[edit][uv]") {
     Bench bench;
     bench.session.UvView().live = true;
@@ -766,6 +803,60 @@ TEST_CASE("uv edits: selection commands in wedges", "[edit][uv]") {
     bench.SelectFaces({0});
     REQUIRE_FALSE(edit::UvSelect(bench.Scope(), edit::ElementCommand::Grow).Refused());
     CHECK(bench.session.UvPicks().Find(0)->faces.Count() > 1u);
+}
+
+TEST_CASE("uv edits: a Shift-click takes the way to it, at each level", "[edit][uv]") {
+    // EDIT_MODE_REFINEMENT_PLAN.md §7.1: the way joins what is selected, the
+    // click's own element with it, and nothing where there is nothing to start.
+    Bench bench;
+    const Vector3f none{0, 0, 0};
+    bench.SelectFaces({});
+    CHECK(edit::UvPathTo(bench.Scope(), edit::UvLevel::Face, 0, 3, none).empty());
+    bench.SelectFaces({0});
+    std::vector<u32> faces = edit::UvPathTo(bench.Scope(), edit::UvLevel::Face, 0, 3, none);
+    std::sort(faces.begin(), faces.end());
+    CHECK(faces == std::vector<u32>{0, 1, 2, 3});
+    CHECK(edit::UvPathTo(bench.Scope(), edit::UvLevel::Island, 0, 3, none).empty());
+
+    // Edges: up a column from its first to its last, as `J` walks it.
+    const std::vector<u32> column = bench.Column(1);
+    bench.SelectEdges({bench.SideAt(1, 0, 1, 1)});
+    const u32 last = bench.SideAt(1, kRows - 1, 1, kRows);
+    std::vector<u32> sides = edit::UvPathTo(bench.Scope(), edit::UvLevel::Edge, 0, last, none);
+    sides.push_back(bench.SideAt(1, 0, 1, 1));
+    std::sort(sides.begin(), sides.end());
+    sides.erase(std::unique(sides.begin(), sides.end()), sides.end());
+    for (const u32 side : column)
+        CHECK(std::binary_search(sides.begin(), sides.end(), side));
+
+    // Vertices, with column 2 cut: the way along the cut stays in the island it
+    // was picked in, so no corner of the other side comes with it.
+    bench.SelectEdges(bench.Column(2));
+    REQUIRE_FALSE(edit::MarkSelection(bench.Scope(), true).Refused());
+    REQUIRE(bench.Islands(0) == 2u);
+    const uv::UvIslands islands = uv::BuildUvIslands(bench.View(), 0);
+    const auto wedge = [&](u32 corner) {
+        const std::span<const u32> of = islands.cornersOf(islands.wedgeOf(geom::HalfedgeId(corner)));
+        return std::vector<u32>(of.begin(), of.end());
+    };
+    const geom::Topology& topology = bench.View().topology();
+    // The side whose face is on the left of the cut runs up it.
+    const u32 up = topology.findHalfedge(geom::VertexId(bench.VertexAt(2, 0)), geom::VertexId(bench.VertexAt(2, 1))).value();
+    const u32 top =
+        topology.findHalfedge(geom::VertexId(bench.VertexAt(2, kRows)), geom::VertexId(bench.VertexAt(1, kRows))).value();
+    const u32 island = islands.islandOf(topology.face(geom::HalfedgeId(up)).value());
+    REQUIRE(islands.islandOf(topology.face(geom::HalfedgeId(top)).value()) == island);
+    bench.session.UvView().level = edit::UvLevel::Vertex;
+    bench.session.UvPicksToChange().ClearAt(edit::UvLevel::Vertex);
+    bench.session.UvPicksToChange().Of(0).corners.SetAll(wedge(up));
+    const std::vector<u32> corners = edit::UvPathTo(bench.Scope(), edit::UvLevel::Vertex, 0, top, none);
+    REQUIRE_FALSE(corners.empty());
+    std::set<u32> wedges;
+    for (const u32 corner : corners) {
+        wedges.insert(islands.wedgeOf(geom::HalfedgeId(corner)));
+        CHECK(islands.islandOf(topology.face(geom::HalfedgeId(corner)).value()) == island);
+    }
+    CHECK(wedges.size() == kRows + 1);
 }
 
 TEST_CASE("uv edits: one selection, converted on every change of level", "[edit][uv]") {

@@ -358,7 +358,7 @@
   <li><strong><span class="ui">선택</span>.</strong> 노드에서와 같지만 <span class="ui">삭제</span>가 없습니다. 여기서 <kbd>Del</kbd> 키는 키를 지웁니다.</li>
   <li><strong><span class="ui">변환</span>.</strong> <span class="ui">이동</span>, <span class="ui">회전</span>, <span class="ui">스케일</span>, <span class="ui">자동 IK</span>, 그리고 기즈모의 좌표계와 스냅 아래에 <span class="ui">블렌드</span>.</li>
   <li><strong><span class="ui">애니메이션</span>.</strong> 창들: <span class="ui">시퀀스</span>, <span class="ui">커브 편집기</span>, <span class="ui">TVAnim 편집기</span>, <span class="ui">키 줄이기</span>.</li>
-  <li><strong><span class="ui">애니메이션</span> 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 <span class="ui">믹스</span>가 있습니다.</li>
+  <li><strong><span class="ui">애니메이션</span> 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 <span class="ui">포즈</span>와 <span class="ui">믹스</span>가 있습니다.</li>
   <li><strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, <span class="ui">키 설정</span>, <span class="ui">키 복사</span>, 필터가 있는 줄.</li>
 </ol>
 
@@ -379,7 +379,7 @@
       <tr><td><span class="ui">블렌드</span></td><td>블렌드 ± ms: 키 드래그가 재생 헤드 앞뒤로 이만큼 떨어진 키까지 서서히 퍼집니다. 0이면 재생 헤드에만 키를 넣습니다.</td><td></td></tr>
       <tr><td><span class="ui">애니메이션 전체</span></td><td>애니메이션 전체에 블렌드: 놓을 때 드래그의 변경이 움직인 본의 모든 키에 적용되고, 디딘 발은 각 키에서 유지됩니다. 필드를 아래로 드래그하면 ms 단위 범위가 됩니다.</td><td></td></tr>
       <tr><td><span class="ui">중간 포즈</span></td><td>중간 포즈: 재생 헤드에서 선택 항목에 이전 키와 다음 키 사이의 일정 비율로 키를 설정합니다. 단축키로는 포인터에서 유지하며 좌우로 움직여 비율을 정합니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
-      <tr><td><span class="ui">미러 드래그</span></td><td>휠의 <span class="ui">애니메이트</span> 고리에 있습니다. 켜져 있는 동안에는 뷰에서의 드래그가 리그의 반대쪽에도 대칭으로 적용됩니다. <span class="ui">자동 IK</span>로 왼발을 옮기면 오른발이 대칭 위치로 가고, 본을 돌리면 반대쪽의 짝 본이 대칭 방향으로 돕니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">미러 드래그</span></td><td>리본의 <span class="ui">블렌드</span> 옆과 휠의 <span class="ui">애니메이트</span> 고리에 있습니다. 켜져 있는 동안에는 뷰에서의 드래그가 리그의 반대쪽에도 대칭으로 적용됩니다. <span class="ui">자동 IK</span>로 왼발을 옮기면 오른발이 대칭 위치로 가고, 본을 돌리면 반대쪽의 짝 본이 대칭 방향으로 돕니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
       <tr><td>발의 점 세 개</td><td><span class="ui">자동 IK</span>를 켜고 <span class="ui">회전</span>을 쓰는 동안, 선택한 발의 바닥에 점 세 개가 나타납니다. 뒤꿈치, 발볼, 발끝입니다. 하나를 클릭하면 그 뒤로 발을 돌릴 때 발이 그 점을 축으로 구르고, 다리가 따라옵니다. 발볼을 축으로 할 때는 발가락이 자신의 회전을 유지합니다. 고른 점을 다시 클릭하면 발목을 축으로 돌리는 상태로 돌아갑니다.</td><td></td></tr>
       <tr><td>무릎이나 팔꿈치 옆의 점</td><td><span class="ui">자동 IK</span>를 켜고 <span class="ui">이동</span>을 쓰는 동안, 선택한 손이나 발에는 무릎이나 팔꿈치가 굽는 쪽으로 점이 하나 나타납니다. 점을 드래그하면 엉덩이나 어깨에서 손이나 발까지 이은 선을 축으로 관절이 돌고, 손이나 발은 제자리에 있습니다. IK 단계에 폴이 있는 팔다리에는 점이 없습니다. 대신 폴을 움직이세요.</td><td></td></tr>
       <tr><td><span class="ui">재생</span></td><td>애니메이션을 재생하고, 멈춥니다.</td><td class="keys"><kbd>/</kbd></td></tr>
@@ -390,6 +390,8 @@
       <tr><td><span class="ui">선택한 키로 범위 설정</span><br><span class="ui">범위 지우기</span></td><td>재생이 범위 안에서 반복되고, 제자리 유지·맞추기·굽기가 이 범위를 읽습니다. 눈금자에서 Alt 드래그로 새 범위를 만들고, 손잡이를 드래그해 끝을 옮기고, 띠를 더블클릭해 지웁니다.</td><td></td></tr>
       <tr><td><span class="ui">계단식</span></td><td>포즈 투 포즈: 뷰가 각 키의 포즈를 다음 키까지 유지하며 그 사이는 없습니다. 화면만 바뀌고 커브와 내보내는 모든 파일은 그대로입니다.</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
       <tr><td>키를 오른쪽 클릭</td><td><span class="ui">키 삭제</span>, <span class="ui">키 복사</span>, <span class="ui">키 속성</span>, <span class="ui">컨트롤러</span>, <span class="ui">필터</span>. 키는 트랙에서 선택하고, 트랙을 따라 드래그해 시간을 옮깁니다.</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">키 복사</span><br><span class="ui">키 붙여넣기</span></td><td>선택한 키를 탄젠트와 함께 복사합니다. 붙여넣으면 이 애니메이션이든 다른 애니메이션이든 재생 헤드 위치에 놓입니다. 복사한 키를 붙여넣고 첫 키를 재생 헤드에 놓습니다. 같은 위치의 키는 바뀝니다. 한 노드의 키는 선택한 모든 노드에, 여러 노드의 키는 각자의 노드에 들어갑니다.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">애니메이션 전체</span></td><td>애니메이션 전체를 다시 표시합니다. 휠로 타임라인을 확대/축소하고(도프 시트의 행 위에서는 Ctrl와 함께), 가운데 버튼으로 끌어 이동합니다. 키를 선택했다면 타임라인 위에서 Z를 눌러 그 키를 표시합니다.</td><td class="keys"></td></tr>
       <tr><td><span class="ui">제자리 유지</span></td><td>손이나 발을 선택하고, 눈금자에서 범위를 정하거나 키를 선택합니다. 키를 선택하면 그 첫 키와 마지막 키가 범위의 양 끝이 됩니다. 범위 전체에서 손이나 발은 재생 헤드에서 있던 자리에 머뭅니다. 그 위의 팔다리는 범위 안의 키 시간마다 키를 받고, 양 끝에서는 부드럽게 들어가고 나옵니다. 키의 오른쪽 클릭 메뉴와 휠의 <span class="ui">포즈</span> 고리에서 엽니다.</td><td></td></tr>
       <tr><td><span class="ui">도프 시트</span></td><td>위로 끌면 도프 시트: 노드마다 한 행, 각 행은 트랙으로 펼쳐집니다. 두 번 클릭하면 트랙 바로 돌아갑니다. 시트에서 노드 이름을 클릭하면 그 노드가 선택되고, 화살표를 클릭하면 트랙마다 한 행씩 펼쳐집니다. 맨 위의 <span class="ui">모든 키</span> 행에는 모든 키가 있습니다. 행들 위로 상자를 드래그하면 키가 선택되고, 키를 옆으로 드래그하면 옮겨집니다. 눈금자에서 선택한 첫 키와 마지막 키에 있는 괄호를 드래그하면 다른 괄호를 기준으로 타이밍이 늘거나 줄어듭니다. 트랙의 오른쪽 클릭 메뉴는 그 트랙을 <span class="ui">커브 편집기</span>에서 엽니다. 이름 위의 <span class="ui">도프 시트</span> 버튼을 누르면 트랙 바로 돌아갑니다.</td><td></td></tr>
       <tr><td><span class="ui">노드에서 설정</span></td><td>IK는 노드 작업 공간에서 설정합니다. 그곳에서 추가하고, 종류, 체인, 컨트롤과 설정을 바꾸거나 제거합니다. 이 노드에서 노드 작업 공간을 엽니다.</td><td></td></tr>

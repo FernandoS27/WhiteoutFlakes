@@ -30,7 +30,7 @@
   "w.2": "Wähle eine Animation, in der der Effekt ausstößt: die mit * markierten im Auswahlfeld {{UI:effects.animation}}.",
   "w.3": "Forme ihn in der Ansicht mit den Werkzeugen des Gizmos, {{KEY:effects_tool_1}} bis {{KEY:effects_tool_4}}.",
   "w.4": "Lege sein Aussehen im Panel fest: die Textur und welche ihrer Zellen spielen, dann Farbe, Deckkraft und Größe am Anfang, in der Mitte und am Ende des Lebens eines Partikels.",
-  "w.5": "Lies {{UI:effects.numbers}}. Dort werden die Partikel, die auf der Bühne leben, gegen das gezählt, was das Spiel für den Emitter reserviert, und das Formular druckt eine Warnung in Orange, wo eine Einstellung wahrscheinlich schiefgeht.",
+  "w.5": "Lies {{UI:effects.numbers}}. Dort werden die Partikel, die auf der Bühne leben, gegen das gezählt, was das Spiel für den Emitter reserviert, und das Formular druckt eine Warnung in Orange, wo eine Einstellung wahrscheinlich schiefgeht. Der Pfeil neben einer Warnung führt zu dem Feld, um das es geht.",
   "note": "<strong>Ein Band muss sich bewegen.</strong> Ein Band ist eine Spur, im Stillstand zeichnet es also nichts. Gib der Bühne eine andere {{UI:effects.motion}} als {{UI:effects.motion.still}}.",
 
   "h.sc2": "Die Systeme und Bänder von StarCraft II",

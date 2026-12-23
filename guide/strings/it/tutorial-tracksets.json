@@ -22,7 +22,7 @@
   "th.tool": "Strumento",
   "th.where": "Dove",
   "th.says": "Che cosa ne dice il programma",
-  "where.tool": "La casella {{UI:workshop.tool}} in cima al pannello, nell'{{UI:ribbon.mode.workshop}}",
+  "where.tool": "Le icone in cima al pannello, nell'{{UI:ribbon.mode.workshop}}",
   "where.sets": "Il pannello {{UI:workshop.tool.track_sets}}",
   "where.layer": "Il pannello {{UI:workshop.tool.anim_layers}}, tra le righe di un livello",
   "where.foot": "In fondo al pannello {{UI:workshop.tool.anim_layers}}",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}, poi {{UI:ribbon.edit.enter}}.",
 
   "h.set": "3. Lo strumento Set di tracce, e un set",
-  "set.1": "Sulla barra laterale, scegli {{UI:ribbon.mode.workshop}}. Il suo pannello si apre sul primo strumento della sua casella {{UI:workshop.tool}}, {{UI:workshop.tool.anim_transfer}}.",
-  "set.2": "Apri la casella {{UI:workshop.tool}} e scegli {{UI:workshop.tool.track_sets}}. Il pannello mostra tre pulsanti e una nota in grigio: «{{UIT:trackset.none}}»",
+  "set.1": "Sulla barra laterale, scegli {{UI:ribbon.mode.workshop}}. Il suo pannello si apre sul primo dei suoi strumenti, {{UI:workshop.tool.anim_transfer}}.",
+  "set.2": "Fai clic sull'icona di {{UI:workshop.tool.track_sets}}, in cima al pannello. Il pannello mostra tre pulsanti e una nota in grigio: «{{UIT:trackset.none}}»",
   "set.3": "Premi {{UI:trackset.add}}: «{{UIT:trackset.add.tip}}» Nell'elenco compare un set chiamato <code>TrackSet</code>, con accanto «0 tracce, 0 anim», e il resto del pannello si riempie. Il nome della scheda acquista un punto: un set fa parte del modello, e il modello è cambiato.",
   "alt.tool": "L'Officina su Set di tracce, con il marine nella vista, visto dal suo lato anteriore sinistro. Il pannello elenca un solo set, TrackSet, sopra una tabella di animazioni e un albero di nodi.",
   "fig.tool": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.tool.track_sets}}, {{UI:trackset.add}}. La clip comincia in {{UI:ribbon.mode.animations}}: strada facendo la registrazione passa per quell'area di lavoro e guarda lo scheletro. Lì non cambia nulla.",
@@ -88,7 +88,7 @@
 
   "h.main": "7. Livelli di animazione, e un'animazione principale",
   "main.p1": "Il set è fatto. {{UI:workshop.tool.anim_layers}} è lo strumento che lo usa: «{{UIT:layers.intro}}»",
-  "main.1": "Apri la casella {{UI:workshop.tool}} e scegli {{UI:workshop.tool.anim_layers}}. Il pannello offre una sola casella, {{UI:layers.main}}, e sotto la vista si apre una striscia con un righello del tempo.",
+  "main.1": "Fai clic sull'icona di {{UI:workshop.tool.anim_layers}}, in cima al pannello. Il pannello offre una sola casella, {{UI:layers.main}}, e sotto la vista si apre una striscia con un righello del tempo.",
   "main.2": "Apri quella casella, che dice {{UI:layers.main.none}}, e scegli <code>Attack</code>. Il suggerimento della casella: «{{UIT:layers.main.tip}}».",
   "main.3": "Il pannello si riempie: una {{UI:layers.length}} di 867 ms, un elenco di livelli senza nulla dentro, e in fondo, sotto {{UI:layers.bake}}, il nome che avrà il risultato, <code>Attack a livelli</code>. La striscia ha due barre, la nuova animazione in rosso sopra la principale in viola. Il marine spara da fermo, a ripetizione.",
   "alt.main": "Livelli di animazione con un'animazione principale: il marine visto di fronte, mentre spara con entrambi i piedi appoggiati al suolo, il pannello che indica Attack, una durata di 867 ms e Ancora nessun livello, e sotto la vista una striscia con una barra rossa chiamata Attack a livelli sopra una viola chiamata Attack.",

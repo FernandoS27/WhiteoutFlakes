@@ -10,6 +10,7 @@
 
 #include "edit/normal_edits.h"
 #include "edit/normals_state.h"
+#include "edit/shift_path.h"
 #include "ui/drag_select.h"
 
 #include <imgui.h>
@@ -48,8 +49,14 @@ public:
 
     using Command = std::function<edit::NormalsSaid(const edit::ElementScope&, edit::MeshLevel)>;
     /// Runs @p command over the scope at the level and keeps what it says as
-    /// the notice. True when it changed something.
+    /// the notice. True when it changed something. The last one is what
+    /// @ref RunLast runs again.
     bool Run(const Command& command);
+    /// The last command, on what is selected now.
+    void RunLast();
+    /// The panel's, while Auto smooth's angle is held: the edges it would leave
+    /// hard are drawn in place of the ones that are.
+    void PreviewAngle();
 
     // ---- The verbs, as the ribbon, the panel and the keys press them ----
     void Hard(bool hard);
@@ -80,6 +87,9 @@ public:
     void FixProblem(edit::NormalsRow row);
     /// Z: the camera to the selection. False with none.
     bool FrameSelection();
+    /// The meshes a selected element is on, else the ones picked whole: what
+    /// Hide and Isolate take.
+    std::vector<u32> MeshesInHand();
 
     /// The numbers the panel and the ribbon show, as of this generation.
     const edit::NormalsStatus& Status(edit::EditSession& session);
@@ -110,6 +120,10 @@ public:
 
 private:
     void Interact(edit::EditSession& session, const edit::ElementScope& scope, bool blocked);
+    /// What a Shift-click takes on its way to @p clicked, the hover's elements,
+    /// from what is selected (EDIT_MODE_REFINEMENT_PLAN.md §7.1): Mesh's rule.
+    /// Empty without Shift, or with Ctrl, which adds one alone.
+    std::vector<u32> WayTo(edit::EditSession& session, const std::vector<u32>& clicked) const;
     /// What a click at @p pointer would take: the level, and the pick.
     edit::MeshLevel LevelAt(edit::EditSession& session, ImVec2 pointer, edit::ElementPick& pick) const;
     void Hover(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer);
@@ -137,7 +151,8 @@ private:
     std::vector<u32> hoverElements_;
     ImVec2 hoverAt_{-1.0f, -1.0f};
     u32 hoverSerial_ = ~0u;
-    bool hoverModifier_ = false;
+    i32 hoverKeys_ = 0; ///< Shift and Ctrl, as the hover was made with them.
+    edit::ShiftPath shiftPath_;
 
     // The gizmos. Aim's handle stays where it was dragged to, until the
     // selection it was aiming changes.
@@ -154,6 +169,13 @@ private:
     edit::NormalsStatus status_;
     u32 hardGeneration_ = ~0u;
     std::vector<std::vector<u32>> hard_;
+    // The angle's preview: the frame its slider was last held, the hard edges
+    // it was made for, and what they were made from.
+    i32 angleFrame_ = -2;
+    u32 previewKey_ = 0;
+    bool previewMade_ = false;
+    std::vector<std::vector<u32>> previewHard_;
+    Command last_;
     u32 groupsSent_ = ~0u;
     u32 linesGeneration_ = ~0u;
     u32 linesSerial_ = ~0u;

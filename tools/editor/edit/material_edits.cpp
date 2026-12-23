@@ -487,6 +487,35 @@ std::vector<u32> UnusedTextures(const wem::Document& document) {
     return unused;
 }
 
+TextureUsers UsersOfTexture(const wem::Document& document, u32 model, u32 texture) {
+    TextureUsers users;
+    if (model >= document.models.size())
+        return users;
+    const wem::Model& target = document.models[model];
+    for (const wem::TextureUser& user : wem::FindTextureUsers(document, texture)) {
+        if (user.model != model)
+            continue;
+        if (user.kind == wem::TextureUser::Kind::Node) {
+            users.nodes.push_back(user.index);
+        } else if (user.kind == wem::TextureUser::Kind::Flipbook) {
+            for (const wem::AnimChannel& channel : target.animChannels.channels)
+                if (channel.id == user.index)
+                    users.sets.push_back(channel.target.material.slot);
+        } else if (const wem::ProfileMaterialSet* set = target.setFor(user.profile)) {
+            for (u32 slot = 0; slot < set->slotBindings.size(); ++slot) {
+                const std::vector<u32>& looks = set->slotBindings[slot].byLook;
+                if (std::find(looks.begin(), looks.end(), user.index) != looks.end())
+                    users.slots.push_back(slot);
+            }
+        }
+    }
+    for (std::vector<u32>* rows : {&users.slots, &users.sets, &users.nodes}) {
+        std::sort(rows->begin(), rows->end());
+        rows->erase(std::unique(rows->begin(), rows->end()), rows->end());
+    }
+    return users;
+}
+
 u32 ColourMapOf(const wem::Material& material) {
     if (const auto* block = std::get_if<wem::native::MdxMaterial>(&material.Native())) {
         if (block->layers.empty())
@@ -621,19 +650,67 @@ LayerEdit RemoveLayer(const wem::native::MdxMaterial& block, u32 layer) {
 }
 
 LayerEdit MoveLayer(const wem::native::MdxMaterial& block, u32 layer, bool up) {
+    if (up && layer == 0)
+        return {};
+    return MoveLayers(block, std::span<const u32>(&layer, 1), up ? layer - 1 : layer + 2);
+}
+
+LayerEdit MoveLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers, u32 before) {
     LayerEdit edit;
-    if (layer >= block.layers.size())
+    const u32 count = static_cast<u32>(block.layers.size());
+    if (layers.empty() || before > count || layers.back() >= count)
         return edit;
-    const u32 other = up ? layer - 1 : layer + 1;
-    if ((up && layer == 0) || other >= block.layers.size())
+    // The new order, as the layers' old numbers.
+    std::vector<u32> order;
+    order.reserve(count);
+    for (u32 at = 0; at <= count; ++at) {
+        if (at == before)
+            order.insert(order.end(), layers.begin(), layers.end());
+        if (at < count && std::find(layers.begin(), layers.end(), at) == layers.end())
+            order.push_back(at);
+    }
+    if (std::is_sorted(order.begin(), order.end()))
         return edit;
     edit.block = block;
-    std::swap(edit.block.layers[layer], edit.block.layers[other]);
-    edit.remap.resize(block.layers.size());
-    std::iota(edit.remap.begin(), edit.remap.end(), 0u);
-    std::swap(edit.remap[layer], edit.remap[other]);
+    edit.remap.resize(count);
+    for (u32 at = 0; at < count; ++at) {
+        edit.block.layers[at] = block.layers[order[at]];
+        edit.remap[order[at]] = at;
+    }
     edit.ok = true;
     return edit;
+}
+
+namespace {
+
+/// @p one after another over @p layers, from the last so the rest keep their
+/// numbers, their maps made one.
+LayerEdit EachLayer(const wem::native::MdxMaterial& block, std::span<const u32> layers,
+                    LayerEdit (*one)(const wem::native::MdxMaterial&, u32)) {
+    LayerEdit all;
+    all.block = block;
+    all.remap.resize(block.layers.size());
+    std::iota(all.remap.begin(), all.remap.end(), 0u);
+    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        LayerEdit step = one(all.block, *layer);
+        if (!step.ok)
+            return {};
+        all.block = std::move(step.block);
+        for (u32& to : all.remap)
+            to = to < step.remap.size() ? step.remap[to] : kInvalidIndex;
+    }
+    all.ok = !layers.empty();
+    return all;
+}
+
+} // namespace
+
+LayerEdit DuplicateLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers) {
+    return EachLayer(block, layers, &DuplicateLayer);
+}
+
+LayerEdit RemoveLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers) {
+    return EachLayer(block, layers, &RemoveLayer);
 }
 
 std::vector<LayerAnimation> AnimationOfSlot(const wem::Document& document, u32 model,

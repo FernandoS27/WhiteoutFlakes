@@ -372,9 +372,9 @@
   <table>
     <thead><tr><th>工具</th><th>位置</th><th>程式對它的說明</th><th>按鍵</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">動畫移轉</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>從其他模型引入內容。動畫移轉會在本模型的骨架上播放另一個模型的動畫：選擇模型和要移轉的內容，並在下方檢查哪個節點驅動哪個節點。</td><td></td></tr>
-      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td><td></td></tr>
-      <tr><td><span class="ui">精簡關鍵影格</span></td><td><span class="ui">工坊</span>中，面板頂端的<span class="ui">工具</span>選擇框</td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。檢視顯示結果；只有按下套用後模型才會改變。</td><td></td></tr>
+      <tr><td><span class="ui">動畫移轉</span></td><td><span class="ui">工坊</span>中，面板頂端的圖示</td><td>從其他模型引入內容。動畫移轉會在本模型的骨架上播放另一個模型的動畫：選擇模型和要移轉的內容，並在下方檢查哪個節點驅動哪個節點。</td><td></td></tr>
+      <tr><td><span class="ui">動畫圖層</span></td><td><span class="ui">工坊</span>中，面板頂端的圖示</td><td>將其他動畫疊加到一個主動畫上，每個只作用於部分軌道，並以隨時間設定關鍵影格的權重疊加，然後把檢視顯示的結果烘焙為新動畫。</td><td></td></tr>
+      <tr><td><span class="ui">精簡關鍵影格</span></td><td><span class="ui">工坊</span>中，面板頂端的圖示</td><td>刪除那些即使去掉，也不會讓模型所畫的任何東西在任何一格中移動超過容差的關鍵影格。檢視顯示結果；只有按下套用後模型才會改變。</td><td></td></tr>
       <tr><td><span class="ui">清單</span></td><td><span class="ui">動畫</span>中，功能區的<span class="ui">選取</span>群組</td><td>從模型所有節點的清單中選取：在樹狀結構中挑選列（Ctrl 與 Shift 可加選），再按「選取」。</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">設定關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>在所選節點目前的位置為其設定關鍵影格，作用於篩選器顯示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">複製關鍵影格</span></td><td><span class="ui">動畫</span>中，檢視下方的時間軸</td><td>把所選節點在另一時間或另一動畫中的姿勢複製為播放頭處的關鍵影格。視窗會以上次複製所用的來源開啟。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -420,7 +420,7 @@
 <h2 id="donor">2. 選擇來源模型</h2>
 <p>動畫來自另一個模型，也就是來源模型。這裡用的是劍聖，獸人的英雄。它的骨架和騎士的骨架屬於同一個家族：兩者的骨骼大多同名。</p>
 <ol>
-  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是<span class="ui">工具</span>選擇框裡的第一個工具，<span class="ui">動畫移轉</span>，並寫著：「尚未選擇模型。」如果面板停在另一個工具上，也就是先前用過的那個，就在那個選擇框裡選擇<span class="ui">動畫移轉</span>。</li>
+  <li>在側邊欄上選擇<span class="ui">工坊</span>。它的面板一開啟，顯示的是第一個工具，<span class="ui">動畫移轉</span>，並寫著：「尚未選擇模型。」如果面板停在另一個工具上，也就是先前用過的那個，就點一下面板頂端的<span class="ui">動畫移轉</span>圖示。</li>
   <li>按<span class="ui">從儲存空間選擇</span>：「開啟儲存空間瀏覽器，按兩下其中的模型（.mdx、.mdl、.m2 或 .m3）以取得其動畫。其貼圖和動畫檔案從同一儲存空間讀取。」<span class="ui">儲存空間瀏覽器</span>會在檢視上方開啟，面板裡也有一行說明它在等什麼：「在儲存空間瀏覽器中按兩下一個模型，將其用作來源模型。」</li>
   <li>找到劍聖的檔案。錄影中，瀏覽器開啟時就在上次使用的位置，也就是這個檔案上。要從頭走到那裡，就在標著「Game」的選擇框裡選擇 Warcraft III，並在寫著「Filter」的輸入框裡輸入 <code>heroblademaster</code>。樹狀結構只留下含有相符項目的資料夾。展開 <code>_de.w3mod</code>，再依序展開 <code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，然後按一下 <code>heroblademaster.mdx</code>：瀏覽器的右側會顯示路徑和模型。</li>
 </ol>
@@ -468,7 +468,7 @@
       <li><strong>「已匹配 66 / 82」</strong>，在<span class="ui">對應關係</span>表格的上方，說的是騎士有多少根骨骼找到了可以跟隨的來源模型骨骼。表格說明是哪些：配成對的地方是一個綠點和一個名稱，來源模型沒有東西可給的地方則是<span class="ui">（無）</span>，例如頭盔和羽飾的那幾列。錄影就照工具配好的對來用。</li>
       <li><strong>劍。</strong>移轉不會給劍的骨骼任何來自來源模型的關鍵影格。新動畫裡移轉沒有給關鍵影格的東西，它會用這個模型自己的 <code>Stand 1</code> 來填補：在這裡，就是通往左手的連結和握法的關鍵影格，都是上一篇教學留下的樣子。所以不必按任何東西，劍在兩個攻擊動畫裡都跟著手走。</li>
     </ul>
-    <div class="note"><p><strong><span class="ui">軌道集</span>，順道一提。</strong>前往下一個工具的途中，錄影開啟了<span class="ui">工具</span>選擇框，進<span class="ui">軌道集</span>看了一眼，什麼都沒按。這個檔案有一個軌道集，<code>LowerBody</code>，下一部分的圖層可以只限於它的軌道。這一頁則是每條軌道都疊。</p></div>
+    <div class="note"><p><strong><span class="ui">軌道集</span>，順道一提。</strong>前往下一個工具的途中，錄影進<span class="ui">軌道集</span>看了一眼，什麼都沒按。這個檔案有一個軌道集，<code>LowerBody</code>，下一部分的圖層可以只限於它的軌道。這一頁則是每條軌道都疊。</p></div>
   </div>
 </div>
 
@@ -487,7 +487,7 @@
 </div>
 <p><span class="ui">動畫圖層</span>能補救這一點。它播放一個動畫，也就是主動畫，再把其他動畫疊在上面，各依一個權重：權重為 1 時，顯現的是圖層，底下的東西看不到；為 0 時則相反。這裡以攻擊動畫為主動畫、以架勢為圖層，而不是反過來，因為新動畫會沿用主動畫的設定：是否循環就是其中之一，而攻擊動畫是不循環的。</p>
 <ol>
-  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">動畫圖層</span>。面板說明這個工具的用途，並提供一個選擇框，<span class="ui">主動畫</span>。檢視下方會開啟一道帶時間尺規的橫條。</li>
+  <li>點一下面板頂端的<span class="ui">動畫圖層</span>圖示。面板說明這個工具的用途，並提供一個選擇框，<span class="ui">主動畫</span>。檢視下方會開啟一道帶時間尺規的橫條。</li>
   <li>開啟這個寫著<span class="ui">選擇動畫</span>的選擇框，把滑鼠滾輪滾到清單的結尾，選擇 <code>Attack 1</code>。</li>
   <li>面板填上了內容：<span class="ui">長度</span>為 1167 ms，一份空的圖層清單，底部的<span class="ui">烘焙</span>底下則是結果將得到的名稱，<code>Attack 1 分層</code>。橫條上有兩道長條，紅色的新動畫在上，紫色的主動畫在下。騎士只播放攻擊動畫，一遍又一遍。</li>
 </ol>
@@ -611,7 +611,7 @@
 <h2 id="reduce">10. <span class="ui">精簡關鍵影格</span></h2>
 <p>烘焙寫出的關鍵影格很密：分別是 6444 個和 6155 個，各自只是一秒多一點的動作。這麼多沒辦法手動處理，而且其中大多數說的，旁邊的關鍵影格都已經說過了。</p>
 <ol>
-  <li>開啟<span class="ui">工具</span>選擇框，選擇<span class="ui">精簡關鍵影格</span>。不必按任何東西，它就會開始。面板寫著「正在精簡關鍵影格」，視窗頂端的選單旁邊有一道進度條逐漸填滿，幾秒鐘之後結果就出來了。</li>
+  <li>點一下面板頂端的<span class="ui">精簡關鍵影格</span>圖示。不必按任何東西，它就會開始。面板寫著「正在精簡關鍵影格」，視窗頂端的選單旁邊有一道進度條逐漸填滿，幾秒鐘之後結果就出來了。</li>
   <li>讀一讀：「關鍵影格: 40186 -&gt; 26202 (減少 34.8%)」，下方是「最大位移 0.5065 單位（高度的 0.407%），RMS 0.0490」。算的是模型裡的每一個動畫，而不只是那兩個新動畫，因為<span class="ui">範圍</span>設為<span class="ui">全部動畫</span>。檢視中的騎士是精簡後的，它身上到處都是的小圓圈，標出的是移動超過容差一半的點。</li>
   <li>按<span class="ui">套用</span>：「將精簡結果作為一步寫入模型，可用復原還原。」按鈕下方有一行寫著：「已將 40186 個關鍵影格精簡為 26202 個；沒有東西移動超過 0.5065 單位。」</li>
   <li>接著工具會依模型現在的樣子重新測量，並提議再減一點：從 26202 個關鍵影格減到 25170 個。錄影對這個提議也按了<span class="ui">套用</span>，下一個提議也按了，從 25170 減到 24757。第四個，從 24757 減到 24592，它就擱著不動了。</li>

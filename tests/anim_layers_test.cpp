@@ -11,9 +11,14 @@
 // a visibility, Walk's upright and seen, Attack's turned a quarter and hidden.
 // ============================================================================
 
+#include "edit/anim_clips.h"
 #include "edit/anim_layers.h"
 #include "edit/anim_layers_cache.h"
 #include "edit/anim_mirror.h"
+#include "edit/edit_session.h"
+#include "edit/index_follower.h"
+#include "edit/tool_history.h"
+#include "edit/workshop_steps.h"
 #include "imgui_clip_bars.h"
 
 #include <whiteout/models/wem/anim/animator.h>
@@ -761,4 +766,140 @@ TEST_CASE("the layer strip maps time to the screen and snaps to edges", "[worksh
     CHECK(bars::Magnet(flat, 470.0, edges, 8.0f).px < 0.0f);
     // The ruler's step leaves room for its labels.
     CHECK(bars::MajorStepMs(flat, 60.0f) == Catch::Approx(100.0));
+}
+
+TEST_CASE("removing a layer leaves the picked one picked", "[workshop][layers]") {
+    edit::AnimLayering layering;
+    for (const char* name : {"a", "b", "c", "d"}) {
+        edit::AnimLayer layer;
+        layer.name = name;
+        layering.layers.push_back(layer);
+    }
+    const auto picked = [&](i32 at) { return layering.layers[static_cast<usize>(at)].name; };
+    i32 selected = 2;
+    // One above it goes: the same layer, one place up.
+    edit::RemoveLayer(layering, selected, 0);
+    REQUIRE(selected == 1);
+    CHECK(picked(selected) == "c");
+    // One below it goes: nothing moves.
+    edit::RemoveLayer(layering, selected, 2);
+    REQUIRE(selected == 1);
+    CHECK(picked(selected) == "c");
+    // Itself, and it was the last: the one over it. Then the main.
+    edit::RemoveLayer(layering, selected, 1);
+    REQUIRE(selected == 0);
+    CHECK(picked(selected) == "b");
+    // A copy lies right over the one it is of, and is the one picked.
+    edit::DuplicateLayer(layering, selected, 0);
+    REQUIRE(layering.layers.size() == 2);
+    REQUIRE(selected == 1);
+    CHECK(picked(0) == "b");
+    CHECK(picked(1) == "b");
+    // Moved, a layer keeps its pick; so does the one it changed places with.
+    layering.layers[1].name = "copy";
+    CHECK(edit::MoveLayer(layering, selected, 1, -1));
+    CHECK(selected == 0);
+    CHECK(picked(0) == "copy");
+    CHECK(edit::MoveLayer(layering, selected, 1, -1));
+    CHECK(selected == 1);
+    CHECK_FALSE(edit::MoveLayer(layering, selected, 1, 1));
+    CHECK_FALSE(edit::MoveLayer(layering, selected, 0, -1));
+    edit::RemoveLayer(layering, selected, 1);
+    edit::RemoveLayer(layering, selected, 0);
+    CHECK(selected == -1);
+    edit::RemoveLayer(layering, selected, 0);
+    CHECK(layering.layers.empty());
+}
+
+TEST_CASE("a layering follows its animations through a rename, a deletion and their undo", "[workshop][layers]") {
+    const Thrower made = MakeThrower();
+    edit::EditSession session(made.document, wem::ProfileId::Wc3Reforged);
+    edit::AnimLayering layering;
+    layering.main = edit::NewLayer(session.Document(), made.walk);
+    layering.layers.push_back(edit::NewLayer(session.Document(), made.throwing));
+    edit::IndexFollower follower;
+    edit::FollowLayering(follower, session, layering);
+    CHECK(layering.main.clip == made.walk);
+
+    // Renamed, the main is still the main, under its new name.
+    const std::string was = layering.main.name;
+    REQUIRE(session.Commit(edit::SetClipName(session.Document(), 0, made.walk, "Walk Fast")));
+    edit::FollowLayering(follower, session, layering);
+    CHECK(layering.main.clip == made.walk);
+    CHECK(layering.main.name == "Walk Fast");
+    REQUIRE(session.Undo());
+    edit::FollowLayering(follower, session, layering);
+    CHECK(layering.main.name == was);
+
+    // Deleted, a layer keeps its name and nothing else takes its place; undone,
+    // it is found again.
+    const std::string layer = layering.layers[0].name;
+    REQUIRE(session.Commit(edit::RemoveClip(session.Document(), 0, made.throwing)));
+    edit::FollowLayering(follower, session, layering);
+    CHECK(layering.layers[0].clip == wem::kInvalidIndex);
+    CHECK(layering.layers[0].name == layer);
+    REQUIRE(session.Undo());
+    edit::FollowLayering(follower, session, layering);
+    CHECK(layering.layers[0].clip == made.throwing);
+}
+
+TEST_CASE("the layers and the bakes step back in one order", "[workshop][layers]") {
+    Thrower t = MakeThrower();
+    edit::EditSession session(t.document, wem::ProfileId::Wc3Reforged);
+    edit::LayersStep now;
+    edit::WatchedHistory<edit::LayersStep> steps;
+    const auto look = [&](u64 press = 0) { steps.Look(now, session.Clock(), press); };
+    const auto follow = [&] {
+        look();
+        edit::FollowLayering(now.follow, session, now.layering);
+        steps.Moved(now);
+    };
+    const auto undo = [&] {
+        follow();
+        if (steps.NextUndo(session.Clock()) != edit::StepOwner::Tool)
+            return session.Undo();
+        const bool stepped = steps.Step(now, session.Clock(), true);
+        follow();
+        return stepped;
+    };
+    const auto redo = [&] {
+        follow();
+        if (steps.NextRedo(session.Clock()) != edit::StepOwner::Tool)
+            return session.Redo();
+        const bool stepped = steps.Step(now, session.Clock(), false);
+        follow();
+        return stepped;
+    };
+
+    now.layering.main = edit::NewLayer(session.Document(), t.walk);
+    now.layering.layers.push_back(edit::NewLayer(session.Document(), t.throwing));
+    follow();
+    const usize clips = session.Document().clips.size();
+    REQUIRE(session.Commit(edit::BakeLayers(session.Document(), 0, now.layering, "Walk Throw")));
+    follow();
+    REQUIRE(session.Document().clips.size() == clips + 1);
+
+    // One drag of the bar, over several frames.
+    for (const u32 ms : {40u, 90u, 150u}) {
+        now.layering.layers[0].bar.startMs = ms;
+        look(5);
+    }
+    REQUIRE(undo());
+    CHECK(now.layering.layers[0].bar.startMs == 0);
+    CHECK(session.Document().clips.size() == clips + 1);
+    REQUIRE(undo());
+    CHECK(session.Document().clips.size() == clips);
+    CHECK(now.layering.layers.size() == 1);
+    REQUIRE(redo());
+    CHECK(session.Document().clips.size() == clips + 1);
+    CHECK(now.layering.layers[0].bar.startMs == 0);
+    REQUIRE(redo());
+    CHECK(now.layering.layers[0].bar.startMs == 150);
+    CHECK_FALSE(redo());
+
+    // The mirror's axis is Skin's: turning it is no step of the layers.
+    now.layering.mirrorAxis = wem::skinning::MirrorAxis::X;
+    look();
+    REQUIRE(undo());
+    CHECK(now.layering.layers[0].bar.startMs == 0);
 }

@@ -4,7 +4,9 @@
 
 #include "edit/commands/command_args.h"
 
+#include "edit/anim_events.h"
 #include "edit/commands/reflect_json.h"
+#include "edit/key_clipboard.h"
 
 #include "edit/anim_channels.h"
 #include "edit/anim_curves.h"
@@ -893,6 +895,86 @@ CommandResult KeysMove(CommandContext& context, const json::Value& json) {
                      "Nothing moved: the keys are at the clip's edge.");
 }
 
+CommandResult KeysCopy(CommandContext& context, const json::Value& json) {
+    const EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    std::vector<KeyRef> keys;
+    std::vector<EventRef> events;
+    if (args.Ok() && args.Has("nodes")) {
+        const bool withEvents = args.Bool("events", false);
+        for (const u32 node : args.Handles(HandleKind::Node, "nodes")) {
+            const std::vector<KeyRef> own = NamedKeys(args, session, clip, node);
+            keys.insert(keys.end(), own.begin(), own.end());
+            if (withEvents)
+                for (const u32 ms : EventTimes(session.Document(), clip, node))
+                    events.push_back({node, ms});
+        }
+    } else if (args.Ok()) {
+        keys = KeysArg(args, session, clip);
+    }
+    if (!args.Ok())
+        return args.Failed();
+    KeyClipboard copied = CopyKeysToClipboard(session.Document(), session.ModelIndex(), clip, keys, events,
+                                              session.Serial());
+    if (copied.empty())
+        return CommandResult::Fail("Nothing was copied: no key of those matches in that clip. scene_query {kind: "
+                                   "tracks, clip, fields: [node, channel, times_ms]} lists them.");
+    CommandResult result;
+    result.text = "Copied " + std::to_string(copied.Count()) + " key(s) of " + std::to_string(copied.tracks.size()) +
+                  " track(s). keys_paste puts them in this document or another one.";
+    result.data.set("keys", Num(copied.Count()));
+    result.data.set("tracks", Num(copied.tracks.size()));
+    SharedKeyClipboard() = std::move(copied);
+    return result;
+}
+
+CommandResult KeysPaste(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 clip = ModelClip(args, session);
+    const u32 ms = static_cast<u32>(args.Number("ms", 0.0f));
+    const std::vector<u32> nodes = args.Has("nodes") ? args.Handles(HandleKind::Node, "nodes") : std::vector<u32>{};
+    if (!args.Ok())
+        return args.Failed();
+    KeyPasteOutcome pasted = PasteKeys(session.Document(), session.ModelIndex(), clip, ms, SharedKeyClipboard(),
+                                       {session.Serial(), nodes, {}, 0});
+    switch (pasted.refusal) {
+    case KeyPasteRefusal::None:
+        break;
+    case KeyPasteRefusal::Empty:
+        return CommandResult::Fail("Nothing to paste: keys_copy puts keys on the clipboard first.");
+    case KeyPasteRefusal::NoClip:
+        return CommandResult::Fail("There is no such clip in this model.");
+    case KeyPasteRefusal::Rig:
+        return CommandResult::Fail("Not pasted: the clipboard's model and this one store their bones another way. "
+                                   "The Workshop's Anim Transfer carries motion between such models.");
+    case KeyPasteRefusal::NoTrack:
+        return CommandResult::Fail("Not pasted: no node here has the name of the one copied, or it is of another "
+                                   "kind. Name the nodes to paste one node's keys onto.");
+    case KeyPasteRefusal::Clock:
+        return CommandResult::Fail("Not pasted: a track plays either in a global loop or in the animations, and these "
+                                   "play in the other one.");
+    case KeyPasteRefusal::Past:
+        return CommandResult::Fail("Not pasted: every key lands past the clip's end; paste earlier, or lengthen it "
+                                   "with clip_edit.");
+    }
+    const u32 count = pasted.Count();
+    std::string done = "Pasted " + std::to_string(count) + " key(s) from " + std::to_string(ms) + " ms.";
+    if (pasted.past != 0)
+        done += " " + std::to_string(pasted.past) + " fell past the clip's end and were left out.";
+    if (pasted.unplaced != 0)
+        done += " " + std::to_string(pasted.unplaced) + " had no track here to go on.";
+    CommandResult result = Committed(session, std::move(pasted.edit), std::move(done),
+                                     "Nothing changed: those keys are there already.");
+    if (result.ok) {
+        result.data.set("keys", Num(count));
+        result.data.set("past_end", Num(pasted.past));
+        result.data.set("unplaced", Num(pasted.unplaced));
+    }
+    return result;
+}
+
 CommandResult KeysScale(CommandContext& context, const json::Value& json) {
     EditSession& session = context.session;
     Args args(json, session);
@@ -1313,6 +1395,20 @@ void RegisterAnimCommands(CommandRegistry& r) {
           R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
               R"(,"by_ms":{"type":"integer"},"copy":{"type":"boolean","default":false}},"required":["clip","by_ms"],"additionalProperties":false})",
           {}, KeysMove);
+    r.Add("keys_copy", "Copy keys onto the keys' clipboard, with their tangents: those of nodes, of one node, or of one "
+                       "track (target), all of them or those at ms. The model does not change.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
+              R"(,"nodes":{"description":"Node handles, in place of node."},
+              "events":{"type":"boolean","default":false,"description":"With nodes: their events too."}},
+              "required":["clip"],"additionalProperties":false})",
+          {true, false, true, false}, KeysCopy);
+    r.Add("keys_paste", "Paste the clipboard's keys into a clip, the earliest at ms, in this document or another one. A "
+                        "key they land on is replaced and the ones between stay. One node's keys go on each of nodes; "
+                        "those of several go on their own nodes, found by name in another model.",
+          R"({"type":"object","properties":{"clip":{"type":"string"},"ms":{"type":"integer","minimum":0,"default":0},
+              "nodes":{"description":"Node handles to put one node's keys on; the copied node when absent."}},
+              "required":["clip"],"additionalProperties":false})",
+          {}, KeysPaste);
     r.Add("keys_scale", "Scale keys' times about pivot_ms (what: time) or their values (what: value) by a factor.",
           R"({"type":"object","properties":{"clip":{"type":"string"},)" + pick +
               R"(,"what":{"type":"string","enum":["time","value"],"default":"time"},"factor":{"type":"number"},

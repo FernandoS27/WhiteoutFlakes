@@ -18,6 +18,11 @@
 #include <span>
 #include <string>
 
+namespace whiteout::models::wem {
+enum class NodeKind : u8;
+struct Model;
+}
+
 namespace whiteout::flakes::ui {
 
 enum class Icon;
@@ -56,12 +61,41 @@ bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& rese
 bool IconButton(const char* id, Icon icon, const char* label, f32 width = 0.0f, bool active = false,
                 bool* cut = nullptr);
 
+/// The next control beside the last one where @p width is left for it, or on
+/// a line of its own where it would be cut.
+void SameLineIfRoom(f32 width);
+/// The same for a checkbox with @p label.
+void SameLineForCheckbox(const char* label);
+
+/// A square button beside a field that names something in the view: the next
+/// click there picks it. @p waiting: it is lit while that click is waited for.
+bool PickInViewButton(const char* id, bool waiting);
+
+/// A panel's section: a collapsing header with @p icon before its name, or no
+/// icon for `Icon::None`. @p key is its name's catalog key, and what its being
+/// open is remembered under with the window layout; @p label its words in place
+/// of the name, for one that counts what it holds. Open or closed as the user
+/// left it, @p openByDefault until then. An ImGui::SetNextItemOpen before it
+/// wins, and is not remembered.
+bool Section(const char* key, Icon icon, bool openByDefault = true, const char* label = nullptr);
+/// The same with @p kind's icon, the one its nodes wear in the view and in
+/// every list of them.
+bool KindSection(const char* key, ::whiteout::models::wem::NodeKind kind, bool openByDefault = true,
+                 const char* label = nullptr);
+
 /// "(?)" after the previous item, its tooltip wrapped.
 void HelpMarker(const char* text);
 /// A wrapped line in @p colour: a warning the user can act on.
 void Warn(ImU32 colour, const char* text);
+/// A dash of the ink something is drawn in, ahead of the words that name it.
+void InkDash(ImU32 ink);
+/// Why the field above did not take what it was given, said under it; nothing
+/// while @p key, a catalog key, is null.
+void RefusedUnder(const char* key);
 inline constexpr ImU32 kWarnAmber = IM_COL32(230, 170, 60, 255);
 inline constexpr ImU32 kWarnRed = IM_COL32(230, 90, 80, 255);
+/// What a press just did, for `Warn`.
+inline constexpr ImU32 kDoneGreen = IM_COL32(128, 208, 128, 255);
 /// `kErrorText` and `kCautionText` (ui_metrics.h) as the interface in use
 /// needs them: themselves under the dark one, darkened under the light.
 inline ImVec4 ErrorInk() {
@@ -86,6 +120,25 @@ bool GoToButton(UiContext& ctx, const char* id, UiContext::GoToRequest::Kind kin
 void GoToThenLabel(UiContext& ctx, const char* label, UiContext::GoToRequest::Kind kind, u32 index, bool enabled);
 f32 GoToFieldWidth();
 
+// ---- Lists ----
+
+/// @p name in @p room pixels: whole where it fits, else its start and its end
+/// round an ellipsis, since what tells two names apart stands at either.
+std::string FitName(std::string_view name, f32 room);
+/// A name in the room its line or its cell has left, cut as `FitName` cuts it
+/// and then whole in its tooltip.
+void NameText(std::string_view name);
+
+/// ImGui::Selectable for a row of a list the user picks from: a picked row
+/// wears the accent (`PickedRowColor`), and a label too long for it is cut as
+/// `FitName` cuts it, whole in its tooltip. A drop-down's one choice stays
+/// with ImGui::Selectable and the style's grey.
+bool PickRow(const char* label, bool picked, ImGuiSelectableFlags flags = 0, const ImVec2& size = ImVec2(0.0f, 0.0f));
+/// The same ground for rows that are tree nodes; ImGui::PopStyleColor after.
+void PushPickedRows();
+/// A row's quieter words, in the ink that reads on it (`RowQuietInk`).
+void RowQuiet(bool picked, const char* text);
+
 // ---- The pointer's own words ----
 
 /// The vocabulary a tool uses beside the pointer. `PointerWaiting` is the
@@ -98,6 +151,10 @@ inline constexpr ImU32 kPointerQuiet = IM_COL32(226, 228, 236, 235);
 inline constexpr ImU32 kPointerRefused = IM_COL32(255, 115, 90, 255);
 inline constexpr ImU32 kPointerPlate = IM_COL32(18, 22, 28, 215);
 
+/// What a line of help in a corner of the view stands on, as the alpha of its
+/// window's ground: the pointer's plate in the interface's own colours.
+inline constexpr f32 kViewPlateAlpha = 0.84f;
+
 /// Words on a plate beside the pointer: what the tool in hand is waiting for.
 /// @p second, when given, is a quieter line under the first — what a right
 /// click would do.
@@ -105,6 +162,9 @@ inline constexpr ImU32 kPointerPlate = IM_COL32(18, 22, 28, 215);
 /// Both workspaces draw it, because a tool that cannot say what the next click
 /// does is a tool nobody finds (EDIT_MODE_MODELLING_UX_DESIGN.md §7.7).
 void DrawPointerHint(ImDrawList* dl, const char* text, ImU32 colour, const char* second = nullptr);
+/// @p model's mesh @p mesh by its name, or by its number when it has none; "?"
+/// past the last one.
+std::string MeshLabel(const ::whiteout::models::wem::Model& model, u32 mesh);
 /// A size the tool in hand is setting -- Create's width, radius or height --
 /// on a plate just above the pointer, where the eye already is. Nothing for
 /// empty @p text.

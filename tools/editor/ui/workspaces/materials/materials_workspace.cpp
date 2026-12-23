@@ -23,7 +23,7 @@ void MaterialsWorkspace::Shutdown() {
 }
 
 bool MaterialsWorkspace::Delete(edit::EditSession&) {
-    panel_.RequestDelete();
+    panel_.DeletePressed();
     return true;
 }
 

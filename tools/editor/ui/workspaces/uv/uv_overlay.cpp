@@ -1,5 +1,6 @@
 #include "ui/hotkeys.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/uv/uv_overlay.h"
 
 #include "app/viewer_app.h"
@@ -27,6 +28,7 @@
 #include "renderer/render_service.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string_view>
 #include <vector>
@@ -366,6 +368,20 @@ bool UvOverlay::Run(const Command& command, std::string label, bool needsSelecti
     return ran;
 }
 
+void UvOverlay::RunLast() {
+    if (!repeat_.command) {
+        Run([](const edit::ElementScope&) { return edit::UvRefusal{"edit.repeat.nothing"}; });
+        return;
+    }
+    // A copy: running it writes over the one kept.
+    const Repeat again = repeat_;
+    Run(again.command, again.label, again.needsSelection);
+}
+
+void UvOverlay::PreviewAngle() {
+    angleFrame_ = ImGui::GetFrameCount();
+}
+
 edit::UvProjectView UvOverlay::ProjectView(edit::EditSession& session) const {
     edit::UvProjectView view;
     Vector3f ahead, up;
@@ -400,6 +416,22 @@ bool UvOverlay::FrameSelection() {
             selected[m] = MeshElementsOf(*at, level, picks->At(level).Items());
     }
     return elements_.FrameElements(*session, PublishLevel(level), selected);
+}
+
+std::vector<u32> UvOverlay::MeshesInHand() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active())
+        return {};
+    std::vector<u32> out;
+    if (!session->UvView().meshLevel) {
+        const edit::ElementScope scope = Scope(*session);
+        const edit::UvLevel level = session->UvView().level;
+        for (u32 m = 0; m < scope.offered.size(); ++m)
+            if (const edit::UvSelection* picks = edit::ActiveUvPicks(*session).Find(m);
+                picks && scope.offered[m] && !picks->At(level).Items().empty())
+                out.push_back(m);
+    }
+    return out.empty() ? session->MeshPicks().Items() : out;
 }
 
 void UvOverlay::Select(edit::ElementCommand command) {
@@ -693,24 +725,66 @@ void UvOverlay::SelectAt(edit::EditSession& session, const edit::ElementScope& s
     const std::vector<edit::UvViewMesh> meshes = ViewMeshes(session, scope);
     const bool edgeInReach = options.autoLevel && !modifier && EdgeInReach(targets, view, meshes);
     const edit::UvLevel level = edit::ClickLevel(options.level, options.autoLevel, modifier, edgeInReach);
-    const edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, level, doubleClick);
+    edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, level, doubleClick);
+    const bool way = !doubleClick && AddWay(scope, level, pick, view.direction * -1.0f);
+    Take(session, level, pick, way, doubleClick);
+}
+
+bool UvOverlay::AddWay(const edit::ElementScope& scope, edit::UvLevel level, edit::UvPickResult& pick,
+                       const Vector3f& visible) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (!io.KeyShift || io.KeyCtrl || pick.empty())
+        return false;
+    const u32 serial = scope.session.SelectionSerial();
+    const u32 generation = scope.session.Generation();
+    if (way_.level != level || way_.mesh != pick.mesh || way_.to != pick.primary || way_.serial != serial ||
+        way_.generation != generation || !(way_.visible == visible))
+        way_ = {level, pick.mesh, pick.primary, serial, generation, visible,
+                edit::UvPathTo(scope, level, pick.mesh, pick.primary, visible)};
+    if (way_.elements.empty())
+        return false;
+    pick.elements.insert(pick.elements.end(), way_.elements.begin(), way_.elements.end());
+    std::sort(pick.elements.begin(), pick.elements.end());
+    pick.elements.erase(std::unique(pick.elements.begin(), pick.elements.end()), pick.elements.end());
+    return true;
+}
+
+void UvOverlay::Take(edit::EditSession& session, edit::UvLevel level, const edit::UvPickResult& pick, bool way,
+                     bool doubleClick) {
+    const ImGuiIO& io = ImGui::GetIO();
     const edit::SelectCombine combine =
         edit::CombineOf(io.KeyCtrl, io.KeyShift, doubleClick ? edit::SelectGesture::DoubleClick : edit::SelectGesture::Click);
+    const bool back = doubleClick && io.KeyShift && shiftPath_.Current(session.SelectionSerial());
     edit::UvSelections& picks = session.UvPicksToChange();
+    // A double-click's first click was a click: the way that one took goes back.
+    if (back)
+        picks.Of(shiftPath_.mesh).At(level) = std::move(shiftPath_.before);
+    shiftPath_ = {};
     if (pick.empty()) {
         // Empty space: the selection goes, and the notice with it.
         if (combine == edit::SelectCombine::Replace) {
-            picks.ClearAt(options.level);
+            picks.ClearAt(session.UvView().level);
             ClearNotice();
         }
         return;
     }
-    options.level = level;
+    session.UvView().level = level;
     if (combine == edit::SelectCombine::Replace)
         picks.ClearAt(level);
-    edit::CombineInto(picks.Of(pick.mesh).At(level), edit::PerMeshCombine(combine), pick.elements);
+    edit::IndexSelection& held = picks.Of(pick.mesh).At(level);
+    edit::IndexSelection before = held;
+    edit::CombineInto(held, edit::PerMeshCombine(combine), pick.elements);
     picks.primaryMesh = pick.mesh;
     picks.primaryElement = pick.primary;
+    if (way)
+        shiftPath_ = {pick.mesh, session.SelectionSerial(), std::move(before)};
+}
+
+std::vector<u32> UvOverlay::CutPathTo(const edit::ElementScope& scope, u32 mesh, u32 edge,
+                                      const Vector3f& visible) const {
+    if (lastMesh_ == mesh && lastEdge_ != ~0u)
+        return edit::PreviewPath(scope, mesh, lastEdge_, edge, visible);
+    return {edge};
 }
 
 void UvOverlay::SelectIn(edit::EditSession& session, const edit::ElementScope& scope, std::span<const ImVec2> polygon,
@@ -738,21 +812,25 @@ void UvOverlay::SelectIn(edit::EditSession& session, const edit::ElementScope& s
 void UvOverlay::HoverAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool modifier = io.KeyCtrl || io.KeyShift;
+    const i32 modifiers = (io.KeyCtrl ? 1 : 0) | (io.KeyShift ? 2 : 0);
     const u32 serial = session.SelectionSerial() * 2654435761u ^ session.Generation();
-    if (pointer.x == hoverAt_.x && pointer.y == hoverAt_.y && serial == hoverSerial_ && modifier == hoverModifier_)
+    if (pointer.x == hoverAt_.x && pointer.y == hoverAt_.y && serial == hoverSerial_ && modifiers == hoverKeys_)
         return;
     hoverAt_ = pointer;
     hoverSerial_ = serial;
-    hoverModifier_ = modifier;
+    hoverKeys_ = modifiers;
     const std::vector<edit::PickTarget> targets = elements_.UvTargets(session);
     const edit::PickView view = elements_.UvPickViewAt(pointer);
     const edit::UvViewOptions& options = session.UvView();
     const std::vector<edit::UvViewMesh> meshes = ViewMeshes(session, scope);
     const bool edgeInReach = options.autoLevel && !modifier && EdgeInReach(targets, view, meshes);
     hoverLevel_ = edit::ClickLevel(options.level, options.autoLevel, modifier, edgeInReach);
-    const edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, hoverLevel_, false);
+    edit::UvPickResult pick = edit::PickUvInView(targets, view, meshes, hoverLevel_, false);
+    // With Shift, the way a click would take there lights with it.
+    AddWay(scope, hoverLevel_, pick, view.direction * -1.0f);
     hoverMesh_ = pick.empty() ? ~0u : pick.mesh;
-    hoverElements_ = pick.elements;
+    hoverPrimary_ = pick.primary;
+    hoverElements_ = std::move(pick.elements);
 }
 
 bool UvOverlay::PathAt(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer) {
@@ -817,13 +895,9 @@ void UvOverlay::SeamAt(edit::EditSession& session, const edit::ElementScope& sco
     if (edge.Hit()) {
         hover_.mesh = edge.mesh;
         hover_.edge = edge.element;
-        if (io.KeyShift && lastMesh_ == edge.mesh && lastEdge_ != ~0u) {
-            // Round the back of what the camera looks at (§5.2).
-            const Vector3f toward = view.direction * -1.0f;
-            hover_.edges = edit::PreviewPath(scope, edge.mesh, lastEdge_, edge.element, toward);
-        } else {
-            hover_.edges = {edge.element};
-        }
+        // A path goes round the back of what the camera looks at (§5.2).
+        hover_.edges = io.KeyShift ? CutPathTo(scope, edge.mesh, edge.element, view.direction * -1.0f)
+                                   : std::vector<u32>{edge.element};
     }
 
     if (doubleClick && edge.Hit()) {
@@ -970,7 +1044,28 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
             }
         }
     }
+    // While By angle's amount is held, what it would cut beside what is cut.
+    if (angleFrame_ >= ImGui::GetFrameCount() - 1) {
+        const u32 made = (session.Generation() * 2654435761u) ^ (session.SelectionSerial() * 40503u) ^
+                         (static_cast<u32>(std::lround(options.seamAngle)) << 8) ^ (options.mirror ? 1u : 0u) ^
+                         (static_cast<u32>(options.level) << 2);
+        if (made != previewKey_ || !previewMade_) {
+            previewKey_ = made;
+            previewMade_ = edit::PreviewSeamsByAngle(scope, std::round(options.seamAngle), previewSeams_);
+            ++marksSerial_;
+        }
+    } else if (previewMade_) {
+        previewMade_ = false;
+        previewSeams_.clear();
+        ++marksSerial_;
+    }
     ElementOverlay::UvMarks decor{cuts_, marks_, flagged_};
+    for (u32 m = 0; m < previewSeams_.size() && m < decor.cuts.size(); ++m) {
+        std::vector<u32>& cuts = decor.cuts[m];
+        cuts.insert(cuts.end(), previewSeams_[m].begin(), previewSeams_[m].end());
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+    }
     // Either serial moving sends everything again.
     const u32 serial = session.SelectionSerial() * 2654435761u ^ marksSerial_;
     elements_.PublishUv(session, PublishLevel(level), selected, decor, serial, hoverMesh, hover,
@@ -997,9 +1092,9 @@ UvOverlay::SharedHover UvOverlay::ViewHover(edit::EditSession& session) {
     if (hover_.mesh != ~0u && hover_.edge < topology.edgeCount())
         face = faceOfSide(geom::Topology::halfedge(geom::EdgeId(hover_.edge), 0));
     else if (!hoverElements_.empty() && (hoverLevel_ == edit::UvLevel::Face || hoverLevel_ == edit::UvLevel::Island))
-        face = hoverElements_.front();
-    else if (!hoverElements_.empty() && hoverElements_.front() < topology.halfedgeCount())
-        face = faceOfSide(geom::HalfedgeId(hoverElements_.front()));
+        face = hoverPrimary_;
+    else if (!hoverElements_.empty() && hoverPrimary_ < topology.halfedgeCount())
+        face = faceOfSide(geom::HalfedgeId(hoverPrimary_));
     if (face != ~0u)
         out = {mesh, face};
     return out;
@@ -1020,7 +1115,7 @@ void UvOverlay::DrawStatus(edit::EditSession& session) {
     if (room < ImGui::GetFontSize() * 14.0f)
         return;
     ImGui::SetNextWindowPos(ImVec2(from + pad * 2.0f, view.max.y - pad * 1.5f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.55f);
+    ImGui::SetNextWindowBgAlpha(ui::kViewPlateAlpha);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;

@@ -15,13 +15,14 @@
   "for.p3": "Os materiais pertencem a um perfil. Um documento que carrega tanto o perfil Reforged quanto o Classic tem dois conjuntos de materiais sobre uma só geometria, e este espaço de trabalho edita o conjunto do perfil ativo: veja <a href=\"profiles.html\">Perfis</a>.",
 
   "c.purge": "Exclui todos os materiais que nenhuma malha e nenhum emissor usa.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} e {{UI:mat.layer.down}} montam a pilha. {{UIT:mat.layer.last}}",
+  "c.layers": "Os botões ao lado da lista são {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} e {{UI:mat.layer.down}}. Uma linha também pode ser arrastada para o lugar dela. {{UI:mat.layer.copy}} e {{UI:mat.layer.paste}} levam camadas para outro material ou outro modelo. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} ou {{UI:edit.filter.modulate2x}}.",
   "c.shading": "Uma marca para cada um, entre eles {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} e {{UI:mat.bit.ambient_occlusion}}.",
   "c.shader": "Qual dos sombreadores do jogo desenha a camada: {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} ou {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}} dá uma à camada. O {{UI:tvanim.open}} então move, gira e escala as UVs da camada ao longo do tempo.",
   "c.tex.new": "Na aba {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
   "c.tex.relink": "Na aba {{UI:mat.panel.tab.textures}}, onde {{UI:mat.rename}} vira {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "Na aba {{UI:mat.panel.tab.textures}}. Os materiais, conjuntos de texturas e emissores que usam a textura selecionada. A seta ao lado de cada um leva até ele.",
   "c.rebake": "Na aba {{UI:mat.panel.tab.textures}}. Redesenha as texturas de um dos conjuntos UV do modelo em outro, para que um layout novo mantenha a pintura antiga.",
 
   "s.shape": "<strong>{{UI:preview.shape}} e {{UI:preview.backdrop}}.</strong> A amostra é uma {{UI:preview.shape.sphere}}, uma {{UI:preview.shape.box}}, um {{UI:preview.shape.cylinder}} ou um {{UI:preview.shape.plane}}, sobre um {{UI:preview.backdrop.checker}}, a {{UI:preview.backdrop.scene}}, {{UI:preview.backdrop.black}} ou {{UI:preview.backdrop.white}}. Um xadrez aparece através de tudo o que é transparente.",

@@ -277,7 +277,7 @@ bool ReferencePlanesWindow::BuildList() {
             changed |= ImGui::Checkbox("##shown", &plane.shown);
             Tip("refplane.shown.tip");
             ImGui::SameLine();
-            if (ImGui::Selectable(PlaneName(plane).c_str(), selected_ == static_cast<i32>(i)))
+            if (ui::PickRow(PlaneName(plane).c_str(), selected_ == static_cast<i32>(i)))
                 selected_ = static_cast<i32>(i);
             ImGui::PopID();
         }

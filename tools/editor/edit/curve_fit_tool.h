@@ -8,6 +8,8 @@
 // stand. The viewport shows the copy; the buffer changes only on Apply.
 // ============================================================================
 
+#include "edit/tool_message.h"
+#include "edit/tool_scope.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/curve_fit.h>
@@ -40,23 +42,18 @@ struct CurveFitRun {
 
 /// The tool's per-document state: its scope, whether the viewport shows the
 /// fit, and the last run.
-struct CurveFitState {
-    bool allClips = true;
-    std::vector<u32> picked; ///< Document clip indices, when not all.
-    /// Only the selected nodes' channels; the rest stay as they are.
-    bool selectedNodes = false;
+struct CurveFitState : ToolScope {
     bool showFitted = true;
-    /// Moves with every option and scope change; a run is for one.
-    u32 serial = 1;
-    /// The selection the scope was last read from, when it follows it.
-    u32 selectionSerial = ~0u;
-    bool running = false;
     CurveFitRun result;
-    std::string status;
+    ToolMessage status;
 };
 
 /// Whether @p run is for @p session at @p revision with options @p serial.
 bool CurrentRun(const CurveFitRun& run, u64 session, u32 revision, u32 serial);
+
+/// Whether @p run can still be shown: its clips are @p session's as they stand
+/// at @p revision, whatever the options are now.
+bool ShownRun(const CurveFitRun& run, u64 session, u32 revision);
 
 /// Whether @p model's clips read by Warcraft III's rule, where a channel holds
 /// one controller: a lift or a bake covers every clip (§5.10).

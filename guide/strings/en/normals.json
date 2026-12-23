@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> What is done to normals one by one: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copy and paste, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, which makes them again from the normals and the UVs.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> The count of problems. The panel lists them.",
-  "leg.panel": "<strong>The {{UI:ribbon.mode.normals}} panel.</strong> The problems by kind, the smoothing commands with their angle, then a card for each of the ribbon's groups.",
+  "leg.panel": "<strong>The {{UI:ribbon.mode.normals}} panel.</strong> The problems by kind, the smoothing commands with their angle, then a section for each of the ribbon's groups.",
   "leg.hint": "<strong>The hint.</strong> What a click does at the level that is on.",
   "leg.bar": "<strong>The view bar.</strong> How the model is drawn while its normals are worked on is chosen here, not on the ribbon: {{UI:viewport.shading.clay}} on the second plate, and the smooth groups, hard edges and normal lines on the third.",
 

@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -39,6 +40,19 @@ Item ListClick(Picks& picks, const Item& anchor, const Item& clicked, bool ctrl,
         picks.SetAll(run);
     picks.Add(clicked); // the row clicked is the primary, whichever end it is
     return anchor;
+}
+
+/// The rows one tick on @p ticked's box sets: it alone, or with Shift every row
+/// of @p rows from the last one ticked to it. @p last becomes this one.
+template <class Item>
+std::vector<Item> ListTick(std::optional<Item>& last, const Item& ticked, bool shift, const std::vector<Item>& rows) {
+    std::vector<Item> run{ticked};
+    const auto to = std::find(rows.begin(), rows.end(), ticked);
+    const auto from = last ? std::find(rows.begin(), rows.end(), *last) : rows.end();
+    if (shift && from != rows.end() && to != rows.end())
+        run.assign(std::min(from, to), std::max(from, to) + 1);
+    last = ticked;
+    return run;
 }
 
 } // namespace whiteout::flakes::edit

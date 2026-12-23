@@ -369,6 +369,51 @@ TEST_CASE("a mask edit is one entry, undone to the byte", "[profile-mask]") {
     CHECK(edit::ProfileMaskBits(generic, wem::ProfileId::Generic) == wem::ProfileBit(wem::ProfileId::Generic));
 }
 
+TEST_CASE("what a profile leaves out is listed, and put back it is not", "[profile-mask]") {
+    wem::Document document = Masked();
+    const u32 body = MeshNamed(document.models.front(), "body");
+    // Every mask set by hand, so the case does not lean on the fixture's own.
+    for (wem::Node& node : document.models.front().nodes.nodes)
+        node.profiles = wem::kAllProfiles;
+    for (wem::Mesh& mesh : document.models.front().meshes)
+        for (wem::MeshSection& section : mesh.sections)
+            section.profiles = wem::kAllProfiles;
+    CHECK(edit::LeftOutOf(document, 0, kClassic).count() == 0);
+
+    const u32 root = NodeNamed(document.models.front(), "Root");
+    const u32 arm = NodeNamed(document.models.front(), "Arm");
+    Exclude(document.models.front().nodes.nodes[root].profiles, kClassic);
+    Exclude(document.models.front().meshes[body].sections.front().profiles, kClassic);
+    edit::LeftOutOfProfile out = edit::LeftOutOf(document, 0, kClassic);
+    REQUIRE(out.meshes == std::vector<u32>{body});
+    REQUIRE(out.nodes.size() == 1);
+    // What hangs under it is held, so its place is kept as a helper.
+    CHECK(out.nodes.front().node == root);
+    CHECK(out.nodes.front().helper);
+    CHECK(edit::LeftOutOf(document, 0, kReforged).count() == 0);
+
+    // With nothing held under it, it is not written at all.
+    const wem::NodeRange under = document.models.front().nodes.subtree(arm);
+    for (const u32 node : std::vector<u32>(under.begin(), under.end()))
+        Exclude(document.models.front().nodes.nodes[node].profiles, kClassic);
+    out = edit::LeftOutOf(document, 0, kClassic);
+    REQUIRE(out.nodes.size() > 1);
+    const auto row = std::find_if(out.nodes.begin(), out.nodes.end(), [&](const auto& left) { return left.node == arm; });
+    REQUIRE(row != out.nodes.end());
+    CHECK_FALSE(row->helper);
+    document.models.front().nodes.nodes[arm].removed = true;
+    CHECK(edit::LeftOutOf(document, 0, kClassic).nodes.size() == out.nodes.size() - 1);
+
+    // Added back, neither is listed.
+    const wem::ProfileMask bits = edit::ProfileMaskBits(document, kClassic);
+    edit::SetMeshProfiles(document, 0, std::vector<u32>{body}, bits, true);
+    edit::SetNodeProfiles(document, 0, std::vector<u32>{root}, bits, true);
+    out = edit::LeftOutOf(document, 0, kClassic);
+    CHECK(out.meshes.empty());
+    CHECK(std::none_of(out.nodes.begin(), out.nodes.end(), [&](const auto& left) { return left.node == root; }));
+    CHECK(edit::LeftOutOf(document, 7, kClassic).count() == 0);
+}
+
 TEST_CASE("the session drops what the drawn profile stops holding", "[profile-mask]") {
     edit::EditSession session(Masked(), kClassic);
     wem::Model& model = session.Document().models.front();

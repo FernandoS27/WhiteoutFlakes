@@ -101,6 +101,18 @@ enum class SkinTool : u8 { Select = 0, Paint, Envelopes, Pose };
 /// the press still makes that one drag a lasso, whatever this says.
 enum class SkinRegion : u8 { Box = 0, Lasso, Brush };
 
+/// What the weight commands are given: the ribbon, the keys, the wheel and the
+/// panel's rows, where they are set, all run on these. Kept between sessions.
+struct SkinAmounts {
+    f32 smooth = 0.5f;     ///< How far each pass moves a point toward its neighbours.
+    u32 smoothPasses = 1;
+    f32 soften = 1.0f;     ///< How much of the band blends: 0 is a hard edge in its middle.
+    f32 prune = 0.01f;     ///< Weights under it go.
+    u32 limit = 4;         ///< Bones a point keeps, `skinning::kToolInfluenceLimit` at most.
+    f32 scale = 0.9f;      ///< What the primary bone's weights are multiplied by.
+};
+inline constexpr u32 kMaxSmoothPasses = 20;
+
 /// The tool, and the one thing the Pose tool has to remember (§11.2). Session
 /// state, per document, and not a view option: it decides what a DRAG does,
 /// not what is drawn.
@@ -127,6 +139,7 @@ struct SkinToolState {
     f32 transferDistance = 0.0f;
     /// The Select tool's drag shape (EDIT_MODE_SKIN_UX_DESIGN.md §5.2).
     SkinRegion region = SkinRegion::Box;
+    SkinAmounts amounts;
 };
 
 } // namespace whiteout::flakes::edit

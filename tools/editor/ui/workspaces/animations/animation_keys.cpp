@@ -47,6 +47,10 @@ void AnimationsWorkspace::TimelineKeys(const ShortcutFrame& keys) {
             ctx_.createKeyRequested = true;
         if (Pressed(Hotkey::MulticopyKeys) && !session->Selection().Empty())
             ctx_.multicopyKeysRequested = true;
+        if (!keys.asking && Pressed(Hotkey::KeysCopy))
+            timeline_.CopyKeys();
+        else if (!keys.asking && Pressed(Hotkey::KeysPaste))
+            timeline_.PasteKeys();
         if (Pressed(Hotkey::Tween) && !session->Selection().Empty())
             ctx_.tweenRequested = true;
         if (Pressed(Hotkey::MirrorDrag))
@@ -82,11 +86,24 @@ bool AnimationsWorkspace::Keys(const ShortcutFrame& keys) {
     // its canvas (EDIT_MODE_TVANIM_DESIGN.md §2.2), as the UV window's is.
     if (tvAnim_.Hovered() && tvAnim_.HandleKeys())
         return true;
+    // Over the timeline the view's two frame keys are its own: what is picked on
+    // it, and the whole animation.
+    if (timeline_.Hovered()) {
+        const bool framed = Pressed(Hotkey::Frame);
+        if (framed || Pressed(Hotkey::FrameAll)) {
+            framed ? timeline_.FrameKeys() : timeline_.ShowWhole();
+            return true;
+        }
+    }
     if (Pressed(Hotkey::TvAnimOpen))
         ctx_.ToggleTvAnim();
     node_keys::ToolKeys(keys, ctx_);
     TimelineKeys(keys);
     return node_keys::ViewKeys(keys, ctx_, nodeOverlay_, nodeList_);
+}
+
+bool AnimationsWorkspace::OwnsFrameAll() const {
+    return timeline_.Hovered();
 }
 
 bool AnimationsWorkspace::SelectionBounds(ui::WorldBox& box) {

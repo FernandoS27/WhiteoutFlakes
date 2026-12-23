@@ -14,6 +14,7 @@
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/hotkeys.h"
 #include "ui/ribbon_kit.h"
 #include "ui/select_glyphs.h"
 #include "ui/services/node_list_window.h"
@@ -209,6 +210,16 @@ void BuildTransformGroup(UiContext& ctx, Workspace shown) {
                     ctx.app.Edit().SetBlendMs(edit::kBlendWhole);
                 ImGui::EndPopup();
             }
+            // A drag on one side keys the other too (K7), off by default. At
+            // the end of this row: a button of its own folds the ribbon's last
+            // group at 1280.
+            ImGui::SameLine();
+            const std::string mirror =
+                std::string(i18n::tr("edit.wheel.animate.mirror")) + "\n" + i18n::tr("edit.mirror_drag.tip");
+            if (ui::RibbonIconButton("##mirrordrag", ui::Icon::Symmetry,
+                                     hotkeys::WithKeys(mirror.c_str(), Hotkey::MirrorDrag).c_str(), true,
+                                     opts.mirrorDrag) == ui::RibbonPress::Main)
+                opts.mirrorDrag = !opts.mirrorDrag;
         }
         if (reposing) {
             if (ui::RibbonSmallButton("##autoik", ui::Icon::Link, i18n::tr("edit.auto_ik"), true,

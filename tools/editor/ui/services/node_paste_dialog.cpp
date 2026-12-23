@@ -10,6 +10,7 @@
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/services/element_overlay.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
@@ -282,17 +283,15 @@ bool NodePasteDialog::BuildMeshQuestion() {
             const bool valid = picked < tree->size();
             complete = complete && valid;
             ImGui::SetNextItemWidth(comboWidth);
-            if (ImGui::BeginCombo("##ours", valid ? tree->nodes[picked].name.c_str() : "",
-                                  ImGuiComboFlags_HeightLarge)) {
+            if (ui::SearchCombo combo("##ours", valid ? tree->nodes[picked].name.c_str() : "", ours_.size(),
+                                      ImGuiComboFlags_HeightLarge);
+                combo)
                 for (const u32 bone : ours_) {
-                    const bool selected = bone == picked;
-                    if (ImGui::Selectable(tree->nodes[bone].name.c_str(), selected))
+                    ImGui::PushID(static_cast<int>(bone));
+                    if (combo.Row(tree->nodes[bone].name.c_str(), bone == picked))
                         assigned_[row] = bone;
-                    if (selected)
-                        ImGui::SetItemDefaultFocus();
+                    ImGui::PopID();
                 }
-                ImGui::EndCombo();
-            }
             ImGui::PopID();
         }
         ImGui::EndTable();

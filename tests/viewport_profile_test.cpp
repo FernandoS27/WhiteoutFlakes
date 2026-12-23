@@ -135,20 +135,26 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // style of three, pips, ring); since the user's ask of 2026-12-03 Camera
     // Sensitivity's four sliders and Reset everywhere; since the user's ask of
     // 2026-12-07 Solid Bones in Nodes and Animations; since the user's ask of
-    // 2026-12-21 References (its tick and Set Up) wherever a model is drawn.
+    // 2026-12-21 References (its tick and Set Up) wherever a model is drawn;
+    // since EDIT_MODE_REFINEMENT_PLAN.md 6.0 the display options of four
+    // Workshop tools, which the menu lists only for the tool that is up:
+    // Extents' five, Soft Body's five, Fracture's three, Portrait Maker's three.
+    // Since its phase 3 the Workshop's Bones and how they are drawn, four rows;
+    // since its phase 7 how long Normals draws its lines and how stretched a face
+    // is before UV says so, both sliders.
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
     CHECK(rows(Workspace::Preview) == 44);
     CHECK(rows(Workspace::Nodes) == 33);
     CHECK(rows(Workspace::Mesh) == 26);
-    CHECK(rows(Workspace::Uv) == 20);
-    CHECK(rows(Workspace::Normals) == 25);
+    CHECK(rows(Workspace::Uv) == 21);
+    CHECK(rows(Workspace::Normals) == 26);
     CHECK(rows(Workspace::Skin) == 37);
     CHECK(rows(Workspace::Physics) == 23);
     CHECK(rows(Workspace::Materials) == 35);
     CHECK(rows(Workspace::Effects) == 31);
     CHECK(rows(Workspace::Animations) == 51);
     CHECK(rows(Workspace::Profiles) == 35);
-    CHECK(rows(Workspace::Workshop) == 22);
+    CHECK(rows(Workspace::Workshop) == 26 + 5 + 5 + 3 + 3);
     // A legacy model's Debug View is one row shorter (§5.4).
     CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 43);
 }
@@ -673,12 +679,13 @@ TEST_CASE("the eye takes the overlays away and leaves every tick where it was", 
     CHECK(edit::ResolveViewport(Workspace::Preview, states, nullptr) == on);
 
     // What it hides is every Show row but the model's own: its effects, its
-    // geosets and the ghosts of its hidden meshes.
+    // geosets, the ghosts of its hidden meshes and how a tool draws it.
     for (u32 r = 0; r < static_cast<u32>(edit::ViewRow::Count); ++r) {
         const edit::ViewRow row = static_cast<edit::ViewRow>(r);
         const bool effects = row == edit::ViewRow::Particles || row == edit::ViewRow::Ribbons ||
                              row == edit::ViewRow::Events || row == edit::ViewRow::Geosets ||
-                             row == edit::ViewRow::HiddenMeshes;
+                             row == edit::ViewRow::HiddenMeshes || row == edit::ViewRow::ExplodedView ||
+                             row == edit::ViewRow::PieceLook || row == edit::ViewRow::PortraitLighting;
         INFO(edit::InfoOf(row).key);
         CHECK(edit::EyeHides(row) == (edit::InfoOf(row).menu == edit::ViewMenu::Show && !effects));
     }

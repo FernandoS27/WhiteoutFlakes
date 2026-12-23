@@ -2,6 +2,7 @@
 // shapes, and a bone with none (physics_inspector.h).
 
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
@@ -50,6 +51,9 @@ using physics_ui::LitButton;
 using physics_ui::GlyphButton;
 using physics_ui::TipOrRefusal;
 using physics_ui::EnumCombo;
+using physics_ui::KeyTip;
+using physics_ui::MixedCheckbox;
+using physics_ui::ShownAs;
 using physics_ui::kRangeKeys;
 using physics_ui::JointKey;
 using physics_ui::ChannelGridOf;
@@ -133,9 +137,10 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
         editing |= ImGui::IsItemActive();
         return ImGui::IsItemDeactivatedAfterEdit();
     };
-    // Whether the picked bodies disagree on what @p get reads: shown as —.
+    // Whether the picked bodies disagree on what @p get reads: shown as —, but
+    // while one of the fields is being edited.
     const auto differ = [&](auto get) {
-        return std::any_of(ids.begin(), ids.end(), [&](u32 other) {
+        return !draftEditing_ && std::any_of(ids.begin(), ids.end(), [&](u32 other) {
             const wem::PhysicsBody* found = physics.body(other);
             return found != nullptr && get(*found) != get(body);
         });
@@ -153,7 +158,8 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
     const auto number = [&](const char* key, f32& value, f32 speed, f32 low, f32 high, const char* format, auto get,
                             auto set) {
         ImGui::DragFloat(Id(key).c_str(), &value, speed, low, high,
-                         differ(get) && !draftEditing_ ? "\xE2\x80\x94" : format);
+                         ShownAs(format, differ(get)));
+        KeyTip(key);
         if (settled()) {
             const f32 now = value;
             changeAll([&](wem::PhysicsBody& each) { set(each, now); });
@@ -161,7 +167,7 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
     };
 
     // State (§11.2): one control, the four fields together.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.state").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.state", ui::Icon::Physics)) {
         const wem::Game game = wem::GameOf(document.defaultProfile);
         const edit::BodyState state = edit::BodyStateOf(physics, body, game);
         const bool mixed = differ([&](const wem::PhysicsBody& b) { return edit::BodyStateOf(physics, b, game); });
@@ -204,7 +210,8 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
             }
         }
         bool exempt = body.exemptFromRagdoll;
-        if (ImGui::Checkbox(Id("physics.body.exempt").c_str(), &exempt))
+        if (MixedCheckbox(Id("physics.body.exempt").c_str(), exempt,
+                          differ([](const wem::PhysicsBody& b) { return b.exemptFromRagdoll; })))
             changeAll([exempt](wem::PhysicsBody& each) { each.exemptFromRagdoll = exempt; });
         // Under StarCraft II it is Evt_Simulate's drop it stays out of (§5.7).
         if (ImGui::IsItemHovered())
@@ -215,7 +222,7 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
         BuildHeldBy(session, body);
 
     // Material: a preset, its values, and the mass against the holder's.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.material").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.material", ui::Icon::Material)) {
         const bool mixedShapes = std::any_of(body.shapes.begin(), body.shapes.end(), [&](const wem::PhysicsShape& s) {
             return wem::ReflectBytes(s.material) != wem::ReflectBytes(body.shapes.front().material);
         });
@@ -236,6 +243,7 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
             ImGui::EndCombo();
         }
         ImGui::Checkbox(Id("physics.material.custom_values").c_str(), &customMaterial_);
+        KeyTip("physics.material.custom_values");
         ImGui::BeginDisabled(!customMaterial_ && !mixedShapes && preset.has_value());
         if (!body.shapes.empty() && !mixedShapes) {
             wem::PhysicsMaterial& material = body.shapes.front().material;
@@ -293,10 +301,10 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
     }
 
     // Shapes: one tab each, and +.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.shapes").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ui::Section("physics.inspector.shapes", ui::Icon::Primitive))
         BuildShape(session, editing);
 
-    if (ImGui::CollapsingHeader(Id("physics.inspector.more").c_str())) {
+    if (ui::Section("physics.inspector.more", ui::Icon::More, false)) {
         number("physics.body.gravity_scale", body.gravityScale, 0.01f, -10.0f, 10.0f, "%.2f",
                [](const wem::PhysicsBody& b) { return b.gravityScale; },
                [](wem::PhysicsBody& b, f32 v) { b.gravityScale = v; });
@@ -305,19 +313,25 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
                [](wem::PhysicsBody& b, f32 v) { b.inertiaScale = v; });
         // The four raw fields, for a body none of the States names.
         wem::BodyMotion motion = body.motion;
-        if (EnumCombo(Id("physics.body.motion").c_str(), motion, static_cast<u32>(wem::BodyMotion::Count), &MotionKey))
+        if (EnumCombo(Id("physics.body.motion").c_str(), motion, static_cast<u32>(wem::BodyMotion::Count), &MotionKey,
+                      differ([](const wem::PhysicsBody& b) { return b.motion; })))
             changeAll([motion](wem::PhysicsBody& each) { each.motion = motion; });
+        KeyTip("physics.body.motion");
         bool simulates = body.simulates, inherit = body.inheritDynamic;
-        if (ImGui::Checkbox(Id("physics.body.simulates").c_str(), &simulates))
+        if (MixedCheckbox(Id("physics.body.simulates").c_str(), simulates,
+                          differ([](const wem::PhysicsBody& b) { return b.simulates; })))
             changeAll([simulates](wem::PhysicsBody& each) { each.simulates = simulates; });
-        if (ImGui::Checkbox(Id("physics.body.inherit").c_str(), &inherit))
+        KeyTip("physics.body.simulates");
+        if (MixedCheckbox(Id("physics.body.inherit").c_str(), inherit,
+                          differ([](const wem::PhysicsBody& b) { return b.inheritDynamic; })))
             changeAll([inherit](wem::PhysicsBody& each) { each.inheritDynamic = inherit; });
+        KeyTip("physics.body.inherit");
     }
 
     // The channels the model's fields and the world's push it on (R§25.2),
     // `localForces | worldForces << 16` in StarCraft II and read by every game's
     // Test and bake.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.forces").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.forces", ui::Icon::ForceField)) {
         u32 mixed = 0;
         for (const u32 other : ids)
             if (const wem::PhysicsBody* found = physics.body(other))
@@ -342,25 +356,25 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
 
     // StarCraft II's own: the collision filter and the bone bit.
     // Open under StarCraft II, where these fields ship (§5.7).
-    if (ImGui::CollapsingHeader(Id("physics.inspector.sc2").c_str(), wem::IsStarCraft(document.defaultProfile)
-                                                                        ? ImGuiTreeNodeFlags_DefaultOpen
-                                                                        : ImGuiTreeNodeFlags_None)) {
+    if (ui::Section("physics.inspector.sc2", ui::Icon::Gamepad, wem::IsStarCraft(document.defaultProfile))) {
         const wem::Sc2BodyExtension sc2 = body.sc2.value_or(wem::Sc2BodyExtension{});
         const auto flag = [&](const char* key, bool value, auto field) {
             bool on = value;
-            if (ImGui::Checkbox(Id(key).c_str(), &on))
+            const bool mixed = differ([field](const wem::PhysicsBody& b) {
+                return b.sc2.value_or(wem::Sc2BodyExtension{}).*field;
+            });
+            if (MixedCheckbox(Id(key).c_str(), on, mixed))
                 changeAll([&](wem::PhysicsBody& each) {
                     if (!each.sc2)
                         each.sc2 = wem::Sc2BodyExtension{};
                     (*each.sc2).*field = on;
                 });
+            KeyTip(key);
         };
         flag("physics.sc2.collidable", sc2.collidable, &wem::Sc2BodyExtension::collidable);
         flag("physics.sc2.stackable", sc2.stackable, &wem::Sc2BodyExtension::stackable);
         flag("physics.sc2.walkable", sc2.walkable, &wem::Sc2BodyExtension::walkable);
         flag("physics.sc2.bone_driven", sc2.keepsBoneDriven, &wem::Sc2BodyExtension::keepsBoneDriven);
-        if (ImGui::IsItemHovered())
-            ui::Tooltip(T("physics.sc2.bone_driven.tip"));
     }
 }
 
@@ -377,7 +391,7 @@ void PhysicsInspector::BuildHeldBy(edit::EditSession& session, const wem::Physic
         std::snprintf(title, sizeof title, T("physics.held_by.title"), NodeName(model.nodes, holder->node).c_str());
     else
         std::snprintf(title, sizeof title, "%s", T("physics.held_by.nothing"));
-    if (!ImGui::CollapsingHeader((std::string(title) + "###physics.held_by").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("physics.held_by.title", ui::Icon::Link, true, title))
         return;
     edit::PhysicsViewOptions& view = session.PhysicsView();
     if (joint == nullptr) {
@@ -411,9 +425,11 @@ void PhysicsInspector::BuildHeldBy(edit::EditSession& session, const wem::Physic
                 session.Commit(edit::RetypeJoints(document, m, ids, kind));
         ImGui::EndCombo();
     }
+    KeyTip("physics.joint.kind");
     ImGui::SameLine();
     if (ImGui::SmallButton(Id("physics.held_by.pick").c_str()))
         session.PhysicsPicks().Set({Kind::Joint, joint->id});
+    KeyTip("physics.held_by.pick");
     // The range as chips, the angles under them.
     const f32 fifth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 4.0f) / 5.0f;
     for (u32 r = 0; r < static_cast<u32>(edit::RangePreset::Count); ++r) {
@@ -422,6 +438,7 @@ void PhysicsInspector::BuildHeldBy(edit::EditSession& session, const wem::Physic
         ImGui::PushID(static_cast<int>(r));
         if (ImGui::Button(Id(kRangeKeys[r]).c_str(), ImVec2(fifth, 0.0f)))
             session.Commit(edit::ApplyRangeTo(document, m, ids, static_cast<edit::RangePreset>(r)));
+        KeyTip("physics.create.range");
         ImGui::PopID();
     }
     if (joint->limitEnabled) {
@@ -448,6 +465,7 @@ void PhysicsInspector::BuildHeldBy(edit::EditSession& session, const wem::Physic
     bool collide = joint->collideConnected;
     if (ImGui::Checkbox(Id("physics.create.collide").c_str(), &collide))
         session.Commit(edit::SetCollide(document, m, ids, collide));
+    KeyTip("physics.create.collide");
     ImGui::PopID();
 }
 

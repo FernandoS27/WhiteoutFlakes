@@ -49,6 +49,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+struct SkinAmounts;
+
 struct SkinSelection;
 
 // ---- The weights (§13.1) -----------------------------------------------------
@@ -227,7 +229,7 @@ enum class SkinOp : u8 {
     Lock,   ///< A vertex lock over the selection (§6.2).
     Unlock,
     /// One pass of `skinning::Smooth` over the selection at `value` strength
-    /// (0.5 when unset): the brush's Smooth as a command, reading the ring
+    /// (0.5 when unset), `passes` times: the brush's Smooth as a command, reading the ring
     /// outside the selection and writing only inside it
     /// (EDIT_MODE_SKIN_UX_DESIGN.md §3.4).
     Smooth,
@@ -270,7 +272,11 @@ struct SkinOpRequest {
     /// Set's value, Add's delta, Scale's factor, Prune's epsilon.
     f32 value = 0.0f;
     u32 width = 4; ///< Limit's lanes; `skinning::kToolInfluenceLimit`.
+    u32 passes = 1; ///< Smooth's.
 };
+
+/// @p op over @p bone with the amounts the user set for it.
+SkinOpRequest SkinRequest(SkinOp op, u32 bone, const SkinAmounts& amounts);
 
 /// Whether @p request can run over @p picks, asked before anything is written.
 SkinCommandCheck CanRunSkin(const wem::Model& model, const SkinSelection& picks,
@@ -322,9 +328,10 @@ u32 SoftenPartner(const wem::Model& model, const SkinSelection& picks,
                   std::span<const wem::skinning::PointTable> points, u32 bone);
 /// Write it: `t = smoothstep(0, 1, dA / (dA + dB))`, then `Set(A, 1 - t)` and
 /// `Set(B, t)` on each point, with both distances measured over the welded
-/// adjacency within the selection plus one ring.
+/// adjacency within the selection plus one ring. @p spread is how much of the
+/// band blends: 1 all of it, 0 none, each side whole up to the middle.
 SkinRun Soften(wem::Model& model, const SkinSelection& picks,
-               std::span<const wem::skinning::PointTable> points, u32 boneA, u32 boneB);
+               std::span<const wem::skinning::PointTable> points, u32 boneA, u32 boneB, f32 spread = 1.0f);
 
 /// The vertices a command over @p picks would write: every MEMBER of every
 /// point in scope, not only the vertices that were clicked (§3.2). What a live

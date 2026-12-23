@@ -1005,7 +1005,7 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
         // §5.6's sentence, and the counts line, where the tool is rather than
         // across the screen.
         if (refusalKey)
-            ui::WrappedText(T(refusalKey));
+            ui::WrappedText(hotkeys::Expand(T(refusalKey)).c_str());
         if (note)
             ImGui::TextDisabled("%s", note);
         ImGui::Separator();

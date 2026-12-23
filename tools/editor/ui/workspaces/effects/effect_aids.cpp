@@ -1,3 +1,4 @@
+#include "imgui_ribbon.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_aids.h"
 
@@ -29,6 +30,7 @@
 #include "ui/texture_view.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/effects/effect_stage.h"
 
 #include <whiteout/models/wem/native/m3_native.h>
@@ -42,6 +44,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -237,7 +240,7 @@ void EffectAids::BuildPre2(edit::EditSession& session, u32 node) {
 // ---- The texture pane (§7.2) -------------------------------------------------------
 
 void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
-    if (!ImGui::CollapsingHeader(T("effects.texture"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.texture", ui::Icon::Texture))
         return;
     ImGui::PushID("texture");
     wem::NodeTree& tree = *session.Nodes();
@@ -406,7 +409,7 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
 // ---- The Life strip (§7.3) ---------------------------------------------------------
 
 void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
-    if (!ImGui::CollapsingHeader(T("effects.life"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.life", ui::Icon::Curve))
         return;
     ImGui::PushID("life");
     wem::NodeTree& tree = *session.Nodes();
@@ -575,10 +578,22 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
 
 // ---- Numbers and warnings (§7.5) ---------------------------------------------------
 
+void EffectAids::BuildWarnings(std::span<const Warning> warnings) {
+    for (const Warning& warning : warnings) {
+        ImGui::PushID(warning.text);
+        if (ImGui::ArrowButton("##show", ImGuiDir_Right))
+            show_ = {warning.section, warning.field};
+        ImGui::SetItemTooltip("%s", T("effects.warn.show.tip"));
+        ImGui::SameLine();
+        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(warning.text));
+        ImGui::PopID();
+    }
+}
+
 void EffectAids::BuildNumbers(edit::EditSession& session, u32 node) {
     if (scrollToNumbers_)
         ImGui::SetScrollHereY(0.0f);
-    if (!ImGui::CollapsingHeader(T("effects.numbers"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.numbers", ui::Icon::ViewCount))
         return;
     ImGui::PushID("numbers");
     const wem::Document& document = session.Document();
@@ -627,35 +642,42 @@ void EffectAids::BuildNumbers(edit::EditSession& session, u32 node) {
         const std::vector<u8> emits = edit::EmitsIn(document, model, node);
         neverEmits_ = !emits.empty() && std::none_of(emits.begin(), emits.end(), [](u8 e) { return e != 0; });
     }
-    std::vector<const char*> warnings;
+    constexpr const char* kEmission = "edit.section.emission";
+    std::vector<Warning> warnings;
     if (p.emissionRate < 0.0f || p.lifespan < 0.0f)
-        warnings.push_back("effects.warn.negative");
+        warnings.push_back({"effects.warn.negative", kEmission,
+                            p.emissionRate < 0.0f ? "edit.field.emission_rate" : "edit.field.lifespan"});
     if (std::abs(p.latitude) > 180.0f)
-        warnings.push_back("effects.warn.latitude");
+        warnings.push_back({"effects.warn.latitude", kEmission, "edit.field.latitude"});
     bool missing = textureMissing_ || p.texture >= document.textures.size();
     if (!missing && !ui::IsTeamReplaceable(document.textures[p.texture].replaceableId))
         missing = ui::ImageKey(document.textures[p.texture]).empty();
     if (missing)
-        warnings.push_back("effects.warn.missing_texture");
+        warnings.push_back({"effects.warn.missing_texture", "edit.section.appearance", "edit.field.texture"});
     if (p.squirt) {
         const u32 channel =
             edit::PropertyChannel(document.models[model], node, static_cast<u32>(wem::Wc3Particle2Property::EmissionRate));
         if (channel == edit::kNoChannel || !edit::ClipsKeying(document, model, channel).Keyed())
-            warnings.push_back("effects.warn.squirt_unkeyed");
+            warnings.push_back({"effects.warn.squirt_unkeyed", kEmission, "edit.field.squirt"});
     }
     // An interval past the grid, of those the particle plays.
     const u32 cells = std::max(p.rows, 1u) * std::max(p.columns, 1u);
     const bool head = p.headOrTail != wem::Wc3ParticleHeadOrTail::Tail;
     const bool tail = p.headOrTail != wem::Wc3ParticleHeadOrTail::Head;
-    for (const wem::Wc3ParticleInterval* iv : {&p.headLife, &p.headDecay, &p.tailLife, &p.tailDecay})
-        if (((iv == &p.headLife || iv == &p.headDecay) ? head : tail) && (iv->start >= cells || iv->end >= cells)) {
-            warnings.push_back("effects.warn.interval");
+    const std::tuple<const wem::Wc3ParticleInterval&, bool, const char*> played[] = {
+        {p.headLife, head, "edit.field.head_life"},
+        {p.headDecay, head, "edit.field.head_decay"},
+        {p.tailLife, tail, "edit.field.tail_life"},
+        {p.tailDecay, tail, "edit.field.tail_decay"},
+    };
+    for (const auto& [iv, plays, field] : played)
+        if (plays && (iv.start >= cells || iv.end >= cells)) {
+            warnings.push_back({"effects.warn.interval", "edit.section.flipbook", field});
             break;
         }
     if (neverEmits_)
-        warnings.push_back("effects.warn.never_emits");
-    for (const char* key : warnings)
-        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(key));
+        warnings.push_back({"effects.warn.never_emits", kEmission, "edit.field.emission_rate"});
+    BuildWarnings(warnings);
     ImGui::PopID();
 }
 
@@ -668,7 +690,7 @@ void EffectAids::BuildSc2Shape(edit::EditSession& session, u32 node) {
     const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[node].payload);
     const bool mesh = p && p->emitterShape == wem::Sc2EmitterShape::Mesh;
     if (!p || p->isCopy() || !(edit::Sc2ShapeReadsInner(p->emitterShape) || mesh) ||
-        !ImGui::CollapsingHeader(T("effects.shape.pane"), ImGuiTreeNodeFlags_DefaultOpen))
+        !ui::Section("effects.shape.pane", ui::Icon::Primitive))
         return;
     ImGui::PushID("sc2-shape");
     // One edit of the node's properties: what a button or a box does.
@@ -739,7 +761,7 @@ void EffectAids::BuildSc2Direction(edit::EditSession& session, u32 node) {
     if (node >= tree.size())
         return;
     const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&tree.nodes[node].payload);
-    if (!p || p->isCopy() || !ImGui::CollapsingHeader(T("effects.direction.pane"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!p || p->isCopy() || !ui::Section("effects.direction.pane", ui::Icon::ForceDirectional))
         return;
     ImGui::PushID("sc2-direction");
     const auto write = [&](auto&& apply) {
@@ -791,7 +813,7 @@ void EffectAids::BuildSc2Models(edit::EditSession& session, u32 node) {
     if (!p || p->isCopy())
         return;
     const bool on = (p->flags & edit::kSc2ModelParticles) != 0;
-    if (!ImGui::CollapsingHeader(T("effects.models.pane"), on ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+    if (!ui::Section("effects.models.pane", ui::Icon::Mesh, on))
         return;
     ImGui::PushID("sc2-models");
     const auto apply = [&](const edit::Sc2ModelsRequest& request) {
@@ -995,7 +1017,7 @@ void EffectAids::BuildSc2MeshSources(edit::EditSession& session, u32 node) {
 }
 
 void EffectAids::BuildSc2Trail(edit::EditSession& session, u32 node, std::span<const edit::TrailFinding> findings) {
-    if (findings.empty() || !ImGui::CollapsingHeader(T("effects.warnings"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (findings.empty() || !ui::Section("effects.warnings", ui::Icon::ViewProblems))
         return;
     ImGui::PushID("sc2-trail-warnings");
     static constexpr const char* kChannels[] = {"edit.field.yaw", "edit.field.pitch", "edit.field.speed",
@@ -1118,7 +1140,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     noMaterial_ = layer.block == nullptr;
     extraLayers_ = layer.block && layer.block->layers.size() > 1;
     textureAnimation_ = layer.animated;
-    if (!ImGui::CollapsingHeader(T("effects.ribbon.material"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.ribbon.material", ui::Icon::Material))
         return;
     ImGui::PushID("material");
     if (noMaterial_) {
@@ -1214,7 +1236,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
 }
 
 void EffectAids::BuildTrail(edit::EditSession& session, u32 node) {
-    if (!ImGui::CollapsingHeader(T("effects.ribbon.unrolled"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::KindSection("effects.ribbon.unrolled", wem::NodeKind::Wc3RibbonEmitter))
         return;
     ImGui::PushID("trail");
     wem::NodeTree& tree = *session.Nodes();
@@ -1328,7 +1350,7 @@ void EffectAids::BuildTrail(edit::EditSession& session, u32 node) {
 void EffectAids::BuildRibbonNumbers(edit::EditSession& session, u32 node) {
     if (scrollToNumbers_)
         ImGui::SetScrollHereY(0.0f);
-    if (!ImGui::CollapsingHeader(T("effects.numbers"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.numbers", ui::Icon::ViewCount))
         return;
     ImGui::PushID("numbers");
     const wem::Document& document = session.Document();
@@ -1360,30 +1382,32 @@ void EffectAids::BuildRibbonNumbers(edit::EditSession& session, u32 node) {
     ImGui::Text("%s \xC2\xB7 %s \xC2\xB7 %s", a, b, c);
 
     // The warnings: what will happen, and where (§7.6).
-    std::vector<const char*> warnings;
+    constexpr const char* kEmission = "edit.section.emission";
+    constexpr const char* kLook = "edit.section.appearance";
+    constexpr const char* kMaterial = "edit.field.material";
+    std::vector<Warning> warnings;
     if (noMaterial_)
-        warnings.push_back("effects.warn.no_material");
+        warnings.push_back({"effects.warn.no_material", kLook, kMaterial});
     if (p.emissionRate == 0)
-        warnings.push_back("effects.warn.rate_zero");
+        warnings.push_back({"effects.warn.rate_zero", kEmission, "edit.field.emission_rate"});
     const auto keyed = [&](wem::Wc3RibbonProperty property) {
         const u32 channel = edit::PropertyChannel(document.models[model], node, static_cast<u32>(property));
         return channel != edit::kNoChannel && edit::ClipsKeying(document, model, channel).Keyed();
     };
     if (p.heightAbove + p.heightBelow <= 0.0f && !keyed(wem::Wc3RibbonProperty::HeightAbove) &&
         !keyed(wem::Wc3RibbonProperty::HeightBelow))
-        warnings.push_back("effects.warn.no_span");
+        warnings.push_back({"effects.warn.no_span", kEmission, "edit.field.height_above"});
     if (p.lifespan < 0.25f)
-        warnings.push_back("effects.warn.floor");
+        warnings.push_back({"effects.warn.floor", kEmission, "edit.field.lifespan"});
     if (extraLayers_)
-        warnings.push_back("effects.warn.extra_layers");
+        warnings.push_back({"effects.warn.extra_layers", kLook, kMaterial});
     if (textureAnimation_)
-        warnings.push_back("effects.warn.texture_animation");
+        warnings.push_back({"effects.warn.texture_animation", kLook, kMaterial});
     if (p.textureSlot >= std::max(p.rows, 1u) * std::max(p.columns, 1u))
-        warnings.push_back("effects.warn.cell");
+        warnings.push_back({"effects.warn.cell", kLook, "edit.field.texture_slot"});
     if (textureMissing_)
-        warnings.push_back("effects.warn.missing_texture");
-    for (const char* key : warnings)
-        ui::WrappedTextColored(ui::ChromeInk(kWarn), T(key));
+        warnings.push_back({"effects.warn.missing_texture", kLook, kMaterial});
+    BuildWarnings(warnings);
     ImGui::PopID();
 }
 
@@ -1398,7 +1422,7 @@ void EffectAids::BuildCorn(edit::EditSession& session, u32 node) {
                                                         id, Matrix44f::identity(), renderer::kInspectLayers, inspect) &&
                       inspect.instance != 0;
     // The layers as the runtime loaded them: the Points lens's legend.
-    if (ImGui::CollapsingHeader(T("effects.corn.layers"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("effects.corn.layers", ui::Icon::Frames)) {
         if (!live) {
             ui::WrappedTextDisabled(T("effects.corn.not_loaded"));
         }
@@ -1438,7 +1462,7 @@ void EffectAids::BuildCorn(edit::EditSession& session, u32 node) {
         }
     }
     // The lanes the node sends: each says whether this effect reads it.
-    if (ImGui::CollapsingHeader(T("effects.corn.lanes"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("effects.corn.lanes", ui::Icon::Sequences)) {
         struct Lane {
             u32 bit;
             const char* key;
@@ -1462,7 +1486,7 @@ void EffectAids::BuildCorn(edit::EditSession& session, u32 node) {
             }
         }
     }
-    if (ImGui::CollapsingHeader(T("effects.numbers"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("effects.numbers", ui::Icon::ViewCount)) {
         char line[96];
         i18n::Format(line, sizeof(line), "effects.corn.counts", inspect.alive,
                      static_cast<unsigned long long>(inspect.spawned));

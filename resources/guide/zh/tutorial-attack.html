@@ -372,9 +372,9 @@
   <table>
     <thead><tr><th>工具</th><th>位置</th><th>程序对它的说法</th><th>按键</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">动画迁移</span></td><td>面板顶部的<span class="ui">工具</span>下拉框，在<span class="ui">工坊</span>里</td><td>从其他模型引入内容。动画迁移会在本模型的骨架上播放另一个模型的动画：选择模型和要迁移的内容，并在下方检查哪个节点驱动哪个节点。</td><td></td></tr>
-      <tr><td><span class="ui">动画层</span></td><td>面板顶部的<span class="ui">工具</span>下拉框，在<span class="ui">工坊</span>里</td><td>将其他动画叠加到一个主动画上，每个只作用于部分轨道，并以随时间设置关键帧的权重叠加，然后把视图显示的结果烘焙为新动画。</td><td></td></tr>
-      <tr><td><span class="ui">精简关键帧</span></td><td>面板顶部的<span class="ui">工具</span>下拉框，在<span class="ui">工坊</span>里</td><td>删除那些即使去掉，也不会让模型所画的任何东西在任何一帧中移动超过容差的关键帧。视图显示结果；只有点击应用后模型才会改变。</td><td></td></tr>
+      <tr><td><span class="ui">动画迁移</span></td><td>面板顶部的图标，在<span class="ui">工坊</span>里</td><td>从其他模型引入内容。动画迁移会在本模型的骨架上播放另一个模型的动画：选择模型和要迁移的内容，并在下方检查哪个节点驱动哪个节点。</td><td></td></tr>
+      <tr><td><span class="ui">动画层</span></td><td>面板顶部的图标，在<span class="ui">工坊</span>里</td><td>将其他动画叠加到一个主动画上，每个只作用于部分轨道，并以随时间设置关键帧的权重叠加，然后把视图显示的结果烘焙为新动画。</td><td></td></tr>
+      <tr><td><span class="ui">精简关键帧</span></td><td>面板顶部的图标，在<span class="ui">工坊</span>里</td><td>删除那些即使去掉，也不会让模型所画的任何东西在任何一帧中移动超过容差的关键帧。视图显示结果；只有点击应用后模型才会改变。</td><td></td></tr>
       <tr><td><span class="ui">列表</span></td><td>功能区的<span class="ui">选择</span>组，在<span class="ui">动画</span>里</td><td>从模型所有节点的列表中选择：在树中挑选行（Ctrl 和 Shift 可加选），再点“选择”。</td><td class="keys"><kbd>L</kbd></td></tr>
       <tr><td><span class="ui">设置关键帧</span></td><td>视图下方的时间轴，在<span class="ui">动画</span>里</td><td>在所选节点当前的位置为其设置关键帧，作用于过滤器显示的通道</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">复制关键帧</span></td><td>视图下方的时间轴，在<span class="ui">动画</span>里</td><td>把所选节点在另一时间或另一动画中的姿势复制为播放头处的关键帧。窗口会以上次复制所用的来源打开。</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
@@ -420,7 +420,7 @@
 <h2 id="donor">2. 选择源模型</h2>
 <p>动画来自另一个模型，也就是源模型。在这里它是剑圣，那个兽人英雄。它的骨架和骑士的属于同一个家族：两者的骨骼大多同名。</p>
 <ol>
-  <li>在侧栏上选<span class="ui">工坊</span>。它的面板打开时，显示的是<span class="ui">工具</span>下拉框里的第一个工具，<span class="ui">动画迁移</span>，并写着“尚未选择模型。”如果面板停在另一个工具上，也就是以前用过的某一个，就在这个下拉框里选<span class="ui">动画迁移</span>。</li>
+  <li>在侧栏上选<span class="ui">工坊</span>。它的面板打开时，显示的是第一个工具，<span class="ui">动画迁移</span>，并写着“尚未选择模型。”如果面板停在另一个工具上，也就是以前用过的某一个，就点击面板顶部的<span class="ui">动画迁移</span>图标。</li>
   <li>按<span class="ui">从存储中选择</span>：“打开存储浏览器，双击其中的模型（.mdx、.mdl、.m2 或 .m3）以获取其动画。其纹理和动画文件从同一存储中读取。”<span class="ui">存储浏览器</span>在视图上方打开，面板里的一行说明它在等什么：“在存储浏览器中双击一个模型，将其用作源模型。”</li>
   <li>找到剑圣的文件。录像里存储浏览器打开时就在上次用到的位置，正停在这个文件上。要从头找到那里，就在标着“Game”的下拉框里选 Warcraft III，在写着“Filter”的输入框里输入 <code>heroblademaster</code>。树里只留下含有匹配项的文件夹。依次展开 <code>_de.w3mod</code>、<code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，再单击 <code>heroblademaster.mdx</code>：存储浏览器的右侧显示出路径和模型。</li>
 </ol>
@@ -468,7 +468,7 @@
       <li><strong>“已匹配 66 / 82”</strong>，在<span class="ui">对应关系</span>表的上方，说的是骑士的骨骼里有多少根找到了可以跟随的源模型骨骼。表里写明是哪些：配上对的地方是一个绿点和一个名称，源模型拿不出东西的地方是<span class="ui">（无）</span>，比如头盔和盔缨的那几行。录像里就照工具配好的对来用。</li>
       <li><strong>剑。</strong>迁移不给剑的骨骼任何来自源模型的关键帧。新动画里迁移没有设关键帧的东西，它会用本模型自己的 <code>Stand 1</code> 来补上：在这里就是与左手的链接和握法的那个关键帧，都是上一个教程留下的样子。所以不用按任何东西，剑在两个攻击里都跟着手走。</li>
     </ul>
-    <div class="note"><p><strong>顺便说说<span class="ui">轨道集</span>。</strong>去下一个工具的路上，录像里打开了<span class="ui">工具</span>下拉框，进<span class="ui">轨道集</span>看了一眼，在那里什么都没按。文件里有一个轨道集，<code>LowerBody</code>，下一部分的层可以只限于它的轨道。这一页叠加的是全部轨道。</p></div>
+    <div class="note"><p><strong>顺便说说<span class="ui">轨道集</span>。</strong>去下一个工具的路上，录像里进<span class="ui">轨道集</span>看了一眼，在那里什么都没按。文件里有一个轨道集，<code>LowerBody</code>，下一部分的层可以只限于它的轨道。这一页叠加的是全部轨道。</p></div>
   </div>
 </div>
 
@@ -487,7 +487,7 @@
 </div>
 <p><span class="ui">动画层</span>能修好这一点。它播放一个动画，也就是主动画，再把别的动画叠加在它上面，各按一个权重：权重为 1 时，显现的是这一层，它下面的不显现；为 0 时则反过来。这里攻击是主动画，架势是层，而不是反过来，因为新动画沿用主动画的设置：比如是否循环，而攻击是不循环的。</p>
 <ol>
-  <li>打开<span class="ui">工具</span>下拉框，选<span class="ui">动画层</span>。面板说明这个工具的用途，并给出一个下拉框，<span class="ui">主动画</span>。视图下方打开一道带时间标尺的横条。</li>
+  <li>点击面板顶部的<span class="ui">动画层</span>图标。面板说明这个工具的用途，并给出一个下拉框，<span class="ui">主动画</span>。视图下方打开一道带时间标尺的横条。</li>
   <li>打开这个下拉框，它上面写着<span class="ui">选择动画</span>，转动滚轮滚到列表的末尾，选 <code>Attack 1</code>。</li>
   <li>面板填上了内容：<span class="ui">长度</span>为 1167 ms，一份空的层列表，底部的<span class="ui">烘焙</span>下面是结果将要得到的名称，<code>Attack 1 分层</code>。横条上有两个条，红色的新动画在上，紫色的主动画在下。骑士只播放攻击，一遍又一遍。</li>
 </ol>
@@ -611,7 +611,7 @@
 <h2 id="reduce">10. <span class="ui">精简关键帧</span></h2>
 <p>烘焙写出的关键帧很密：6444 个和 6155 个，各自只对应一秒多一点的动作。这么多关键帧没法手动处理，而其中大多数说的，旁边的关键帧都已经说过了。</p>
 <ol>
-  <li>打开<span class="ui">工具</span>下拉框，选<span class="ui">精简关键帧</span>。不用按任何东西，它自己就开始。面板写着“正在精简关键帧”，窗口顶部菜单旁边的一个进度条逐渐填满，几秒钟后结果就出来了。</li>
+  <li>点击面板顶部的<span class="ui">精简关键帧</span>图标。不用按任何东西，它自己就开始。面板写着“正在精简关键帧”，窗口顶部菜单旁边的一个进度条逐渐填满，几秒钟后结果就出来了。</li>
   <li>读一读：“关键帧: 40186 -&gt; 26202 (减少 34.8%)”，它下面是“最大位移 0.5065 单位（高度的 0.407%），RMS 0.0490”。数的是模型里的每一个动画，而不只是那两个新的，因为<span class="ui">范围</span>设的是<span class="ui">全部动画</span>。视图里的骑士是精简后的，它身上到处都是的小圆环，标出的是移动超过容差一半的那些点。</li>
   <li>按<span class="ui">应用</span>：“将精简结果作为一步写入模型，可用撤销恢复。”按钮下面的一行写着“已将 40186 个关键帧精简为 26202 个；没有东西移动超过 0.5065 单位。”</li>
   <li>接着工具在现在的模型上重新测量，又提议再精简一点：26202 个关键帧到 25170 个。录像里对这一次也按了<span class="ui">应用</span>，对下一次提议，25170 到 24757，也按了。第四次，24757 到 24592，就留着没动。</li>

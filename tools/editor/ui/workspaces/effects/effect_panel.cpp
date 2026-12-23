@@ -1,4 +1,6 @@
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/effects/effect_panel.h"
 
 #include "app/viewer_app.h"
@@ -8,8 +10,10 @@
 #include "edit/effect_edits.h"
 #include "edit/effect_stage_doc.h"
 #include "edit/node_edits.h"
+#include "edit/node_spread.h"
 #include "edit/ribbon_forecast_view.h"
 #include "imgui_palette.h"
+#include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/effect_inspect.h"
 #include "renderer/render_service.h"
@@ -89,9 +93,7 @@ void EffectPanel::BeginRename() {
     const u32 effect = stage_.Effect();
     if (!session || !session->Nodes() || effect >= session->Nodes()->size())
         return;
-    renaming_ = effect;
-    renameBuffer_ = session->Nodes()->nodes[effect].name;
-    focusRename_ = true;
+    names_.Rename(effect, session->Nodes()->nodes[effect].name);
 }
 
 void EffectPanel::SelectAdjacent(i32 step) {
@@ -148,8 +150,13 @@ void EffectPanel::BuildList(const std::vector<u32>& effects) {
     if (!ImGui::BeginChild("##effects.list", ImVec2(0.0f, listHeight), ImGuiChildFlags_Borders))
         return ImGui::EndChild();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    // The one on the stage is always among the picked: Nodes' selection may
+    // hold no effect at all.
     const u32 shown = stage_.Effect();
-    std::optional<u32> remove;
+    if (shown < tree.size() && !session.Selection().Contains(shown))
+        session.Selection().Set(shown);
+    bool remove = false;
+    rows_.Begin(session);
     for (usize i = 0; i < effects.size(); ++i) {
         const u32 n = effects[i];
         const wem::Node& node = tree.nodes[n];
@@ -162,54 +169,37 @@ void EffectPanel::BuildList(const std::vector<u32>& effects) {
         ui::DrawNodeIcon(dl, node.kind, ImVec2(at.x + icon * 0.5f, at.y + rowHeight * 0.5f), icon * 0.7f,
                      ImGui::GetColorU32(ImGuiCol_Text));
         ImGui::SameLine();
-        if (renaming_ == n) {
-            if (focusRename_) {
-                ImGui::SetKeyboardFocusHere();
-                focusRename_ = false;
-            }
-            ImGui::SetNextItemWidth(-1.0f);
-            const bool enter = ImGui::InputText("##rename", &renameBuffer_, ImGuiInputTextFlags_EnterReturnsTrue);
-            if (enter && !renameBuffer_.empty()) {
+        if (names_.Renaming(n)) {
+            if (const std::optional<std::string> name = names_.Field()) {
                 edit::NodeProps props = edit::CaptureNodeProps(tree, n);
-                props.name = renameBuffer_;
+                props.name = *name;
                 edit::NodePropsEdit rename = edit::SetNodeProps(tree, n, std::move(props));
                 if (!rename.empty())
                     session.Commit(std::move(rename));
             }
-            if (enter || (!ImGui::IsItemActive() && !ImGui::IsItemFocused()) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-                renaming_ = ~0u;
         } else {
             std::string label = node.name.empty() ? T(NodeKindKey(node.kind)) : node.name;
             if (node.parent != wem::kInvalidNode && node.parent < tree.size())
                 label += std::string("   ") + T("effects.list.on") + " " + tree.nodes[node.parent].name;
             const bool hidden = node.removed;
             if (hidden)
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            if (ImGui::Selectable(label.c_str(), n == shown, ImGuiSelectableFlags_AllowDoubleClick,
-                                  ImVec2(ImGui::GetContentRegionAvail().x - rowHeight, rowHeight))) {
-                session.Selection().Set(n);
-                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                    renaming_ = n;
-                    renameBuffer_ = node.name;
-                    focusRename_ = true;
-                }
-            }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(session.Selection().Contains(n)));
+            if (rows_.Row(session, label.c_str(), n, ImGuiSelectableFlags_AllowDoubleClick,
+                          ImGui::GetContentRegionAvail().x - rowHeight, rowHeight) &&
+                ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                names_.Rename(n, node.name);
             if (hidden)
                 ImGui::PopStyleColor();
-            if (ImGui::BeginPopupContextItem("##effect.menu")) {
-                session.Selection().Set(n);
-                if (ImGui::MenuItem(T("effects.rename"))) {
-                    renaming_ = n;
-                    renameBuffer_ = node.name;
-                    focusRename_ = true;
-                }
+            if (const ui::RowNames::Asked asked = names_.Menu("effects.delete"); asked.open) {
+                ui::NodeRows::Menu(session, n);
+                if (asked.rename)
+                    names_.Rename(n, node.name);
+                remove = remove || asked.remove;
                 if (ImGui::MenuItem(T("effects.duplicate")))
-                    session.CopySelected(std::nullopt);
-                if (ImGui::MenuItem(T("effects.delete")))
-                    remove = n;
+                    Duplicate();
                 if (ImGui::MenuItem(T("effects.show_in_nodes")))
                     ctx_.app.Edit().SetWorkspace(Workspace::Nodes);
-                ImGui::EndPopup();
+                ui::RowNames::EndMenu();
             }
             // The emit dot: this effect emits in the stage's animation.
             ImGui::SameLine();
@@ -222,11 +212,43 @@ void EffectPanel::BuildList(const std::vector<u32>& effects) {
         BuildFamily(n, effects);
         ImGui::PopID();
     }
+    rows_.End(session);
     ImGui::EndChild();
-    if (remove) {
-        session.Selection().Set(*remove);
-        session.RemoveSelected();
-    }
+    // Over several of its kind the form is every one's, and its title counts them.
+    if (const u32 of = stage_.Effect(); of < tree.size() && edit::NodesLike(session, of).empty())
+        ui::SeveralPicked(Picked().size(), tree.nodes[of].name.c_str());
+    if (remove)
+        Delete();
+}
+
+std::vector<u32> EffectPanel::Picked() const {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !session->Nodes())
+        return {};
+    std::vector<u32> effects =
+        edit::EffectNodes(session->Document(), session->ModelIndex(), session->DrawnProfile());
+    const u32 shown = stage_.Effect();
+    std::erase_if(effects, [&](u32 n) { return n != shown && !session->Selection().Contains(n); });
+    return effects;
+}
+
+void EffectPanel::Duplicate() {
+    const std::vector<u32> picked = Picked();
+    if (picked.empty())
+        return;
+    edit::EditSession& session = *ctx_.app.Edit().Session();
+    session.Selection().SetAll(picked);
+    session.CopySelected(std::nullopt);
+}
+
+bool EffectPanel::Delete() {
+    const std::vector<u32> picked = Picked();
+    if (picked.empty())
+        return false;
+    edit::EditSession& session = *ctx_.app.Edit().Session();
+    session.Selection().SetAll(picked);
+    session.RemoveSelected();
+    return true;
 }
 
 usize EffectPanel::FamilyRows(u32 node, const std::vector<u32>& effects) const {
@@ -378,7 +400,15 @@ void EffectPanel::Build() {
                 if (effect < session->Nodes()->size()) {
                     ImGui::Spacing();
                     const wem::NodeKind kind = session->Nodes()->nodes[effect].kind;
-                    ImGui::SeparatorText(T(NodeKindKey(kind)));
+                    // The form edits every picked effect of the kind; the
+                    // aids, one's pictures, stay the shown one's.
+                    const usize several = edit::NodesLike(*session, effect).size() + 1;
+                    ImGui::SeparatorText(
+                        several > 1 ? i18n::Formatted("edit.panel.counted", T(NodeKindKey(kind)), static_cast<i32>(several))
+                                          .c_str()
+                                    : T(NodeKindKey(kind)));
+                    if (several > 1 && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                        ui::Tooltip(T("edit.panel.several.tip"));
                     // The aids, then the form they are a second face of (§7).
                     if (kind == wem::NodeKind::Wc3ParticleEmitter2)
                         aids_.BuildPre2(*session, effect);
@@ -396,6 +426,8 @@ void EffectPanel::Build() {
                         aids_.BuildSc2Life(*session, effect);
                         aids_.BuildSc2Models(*session, effect);
                     }
+                    if (const EffectAids::Shown shown = aids_.TakeShown(); shown.field)
+                        inspector_.Reveal(shown.section, shown.field);
                     WaveClock(effect, kind);
                     inspector_.BuildEmbeddedForm(effect);
                     inspector_.ClearWaveClock();

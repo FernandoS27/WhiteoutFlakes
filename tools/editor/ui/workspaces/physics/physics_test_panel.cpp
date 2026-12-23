@@ -1,3 +1,4 @@
+#include "imgui_ribbon.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/physics/physics_test_panel.h"
 
@@ -162,7 +163,7 @@ void PhysicsTestPanel::Build(edit::EditSession& session) {
     ImGui::PopItemWidth();
     // The pick's own fields, folded: an edit starts the run again.
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader(Id("physics.tab.edit").c_str()))
+    if (ui::Section("physics.tab.edit", ui::Icon::Edit, false))
         inspector_.BuildInspector(session);
     inspector_.BuildGameLine(session);
 }

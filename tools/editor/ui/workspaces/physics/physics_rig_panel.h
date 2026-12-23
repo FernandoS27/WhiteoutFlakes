@@ -37,6 +37,8 @@ public:
     /// Auto ragdoll lit, or put down: its section, where the points are the
     /// plan (R§8.1).
     void LightAuto(bool on);
+    /// @p which's button or key pressed: lit, or put down when it is already.
+    void Press(edit::EditSession& session, edit::PhysicsTool which);
     /// Whether Auto ragdoll's section showed last frame, where a right click
     /// leaves the points be (R§9.1).
     bool RagdollShowing() const {

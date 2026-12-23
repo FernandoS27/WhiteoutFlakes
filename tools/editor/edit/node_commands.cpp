@@ -165,6 +165,57 @@ void SelectSubtree(const wem::NodeTree& tree, const NodeViewOptions& view,
     KeepPrimary(selection, primary);
 }
 
+std::vector<u32> NodeBranch(const wem::NodeTree& tree, const NodeViewOptions& view, u32 clicked) {
+    std::vector<u32> branch;
+    if (clicked < tree.size())
+        for (const u32 node : tree.subtree(clicked))
+            if (Selectable(tree, view, node))
+                branch.push_back(node);
+    return branch;
+}
+
+std::vector<u32> NodeChain(const wem::NodeTree& tree, const NodeViewOptions& view, const NodeSelection& selection,
+                           u32 clicked) {
+    if (clicked >= tree.size())
+        return {};
+    // How far above the clicked node each of its ancestors is.
+    std::vector<u32> above(tree.size(), wem::kInvalidNode);
+    u32 steps = 0;
+    for (u32 node = clicked; node < tree.size() && above[node] == wem::kInvalidNode; node = tree.nodes[node].parent)
+        above[node] = steps++;
+    u32 start = wem::kInvalidNode;
+    u32 shared = wem::kInvalidNode;
+    u32 best = wem::kInvalidNode;
+    for (const u32 from : selection.Nodes()) {
+        u32 climbed = 0;
+        u32 node = from;
+        while (node < tree.size() && above[node] == wem::kInvalidNode && climbed <= tree.size()) {
+            node = tree.nodes[node].parent;
+            ++climbed;
+        }
+        if (node >= tree.size() || above[node] == wem::kInvalidNode)
+            continue;
+        const u32 length = climbed + above[node];
+        if (length < best || (length == best && from == selection.Primary())) {
+            best = length;
+            start = from;
+            shared = node;
+        }
+    }
+    if (start == wem::kInvalidNode)
+        return {clicked};
+    std::vector<u32> chain;
+    for (u32 node = start; node != shared; node = tree.nodes[node].parent)
+        chain.push_back(node);
+    std::vector<u32> down;
+    for (u32 node = clicked; node != shared; node = tree.nodes[node].parent)
+        down.push_back(node);
+    chain.push_back(shared);
+    chain.insert(chain.end(), down.rbegin(), down.rend());
+    std::erase_if(chain, [&](u32 node) { return node != clicked && !Selectable(tree, view, node); });
+    return chain;
+}
+
 void SelectByKind(const wem::NodeTree& tree, const NodeViewOptions& view, NodeKindGroup group,
                   NodeSelection& selection) {
     std::vector<u32> nodes;

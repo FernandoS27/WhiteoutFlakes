@@ -1008,18 +1008,22 @@ f32 ViewAutoEdgeReach(std::span<const PickTarget> targets, const PickView& view,
     for (const PickTarget& t : targets)
         if (t.mesh == face.mesh)
             target = &t;
-    if (!m || !target || !target->cast)
+    return m && target ? FaceEdgeReach(*target, *m->view, face.element, view, maxPx) : maxPx;
+}
+
+f32 FaceEdgeReach(const PickTarget& target, const wem::Mesh& mesh, u32 face, const PickView& view, f32 maxPx) {
+    if (!target.cast || !mesh.hasConnectivity() || face >= mesh.topology().faceCount())
         return maxPx;
     // Its outline in pixels, projected as the pick projects.
     const Matrix44f toClip = view.documentToRender * view.viewProjection;
     const auto& c = toClip.data;
-    const geom::Topology& topology = m->view->topology();
+    const geom::Topology& topology = mesh.topology();
     std::vector<Vector2f> ring;
-    for (const geom::HalfedgeId h : topology.fh(geom::FaceId(face.element))) {
+    for (const geom::HalfedgeId h : topology.fh(geom::FaceId(face))) {
         const u32 v = topology.from(h).value();
-        if (v >= target->cast->positions.size())
+        if (v >= target.cast->positions.size())
             return maxPx;
-        const Vector3f& p = target->cast->positions[v];
+        const Vector3f& p = target.cast->positions[v];
         const f32 x = p.x * c[0][0] + p.y * c[1][0] + p.z * c[2][0] + c[3][0];
         const f32 y = p.x * c[0][1] + p.y * c[1][1] + p.z * c[2][1] + c[3][1];
         const f32 w = p.x * c[0][3] + p.y * c[1][3] + p.z * c[2][3] + c[3][3];

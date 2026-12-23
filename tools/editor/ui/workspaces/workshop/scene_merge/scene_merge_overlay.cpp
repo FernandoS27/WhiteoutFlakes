@@ -110,7 +110,7 @@ void SceneMergeOverlay::Build() {
 
     // The gizmo first: a press on a handle is the drag's, never a pick.
     bool onGizmo = false;
-    if (selected != kNone) {
+    if (selected != kNone && (ws.mergeDragging || edit::GroupPlacesAnything(model, groups[selected]))) {
         const edit::SceneGroup& group = groups[selected];
         const edit::TransformOptions& opts = session->Gizmo();
         tools::GizmoFrame frame;

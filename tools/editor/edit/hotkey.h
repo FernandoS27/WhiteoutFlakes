@@ -178,6 +178,12 @@ enum class Hotkey : u16 {
     EffectsNext,
     EffectsSlower,
     EffectsFaster,
+    // The Workshop's animation, stepped.
+    WorkshopPrevious,
+    WorkshopNext,
+    // Skin's Loop and Ring, whose usual keys are its lasso's.
+    SkinSelectLoop,
+    SkinSelectRing,
     // The Workshop's Fracture, appended likewise.
     FractureStatic,
     FractureDynamic,
@@ -272,6 +278,21 @@ enum class Hotkey : u16 {
     MeshPivotPlace,
     MeshSnap,
     MeshSnapNext,
+    // Soft Body's brush, on Skin's own keys (EDIT_MODE_REFINEMENT_PLAN.md §10), appended likewise.
+    SoftRadiusDown,
+    SoftRadiusUp,
+    SoftStrengthDown,
+    SoftStrengthUp,
+    // Normals' clipboard, and the last command again in UV, Normals and Skin
+    // (EDIT_MODE_REFINEMENT_PLAN.md §11.1), appended likewise.
+    NormalsCopy,
+    NormalsPaste,
+    RepeatCommand,
+    // The timeline's keys and a material's layers (§11.2), appended likewise.
+    KeysCopy,
+    KeysPaste,
+    LayerCopy,
+    LayerPaste,
     Count,
 };
 

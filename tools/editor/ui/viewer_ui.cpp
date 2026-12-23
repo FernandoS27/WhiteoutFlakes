@@ -1,3 +1,4 @@
+#include "documents/workshop_state.h"
 #include "ui/viewer_ui.h"
 #include "edit/effect_edits.h"
 
@@ -348,11 +349,21 @@ bool ViewerUI::ShellFileKeys(const ImGuiIO& io, bool asking) {
         // a held button or Alt, which are the camera's.
         const DocumentState& viewed = ctx_.app.Documents().ActiveState();
         const bool preview = viewed.mode != ViewerMode::Edit || viewed.workspace == Workspace::Preview;
-        if (preview && !io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::Frame)) {
-            navigation_.FrameAll(Effects());
+        // Nor have most of the Workshop's tools, but where the rig is drawn to
+        // pick nodes on.
+        const WorkshopState::Tool tool = viewed.workshop->tool;
+        const bool workshop = viewed.mode == ViewerMode::Edit && viewed.workspace == Workspace::Workshop &&
+                              !WorkshopState::FramesItsOwn(tool);
+        if ((preview || workshop) && !io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::Frame)) {
+            const edit::EditSession* session = ctx_.app.Edit().Session();
+            if (workshop && WorkshopState::ShowsRig(tool) && session && !session->Selection().Empty())
+                nodeOverlay_.FrameSelection();
+            else
+                navigation_.FrameAll(Effects());
             return true;
         }
-        if (!io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::FrameAll)) {
+        const bool ownFrame = viewed.mode == ViewerMode::Edit && Module(viewed.workspace).OwnsFrameAll();
+        if (!ownFrame && !io.KeyAlt && !ImGui::IsAnyMouseDown() && Pressed(Hotkey::FrameAll)) {
             navigation_.FrameAll(Effects());
             return true;
         }
@@ -421,8 +432,6 @@ bool ViewerUI::CurveKeys(const ShortcutFrame& keys, CurveWindow* curves) {
 
 // The shell again, after every workspace.
 void ViewerUI::SaveUndoKeys(const ShortcutFrame& keys) {
-    edit::EditSession* session = keys.session;
-    const DocumentState& state = keys.state;
     const bool asking = keys.asking;
     // Save, in every workspace; never while a modal is asking something.
     if (!asking && Pressed(Hotkey::Save)) {
@@ -433,14 +442,10 @@ void ViewerUI::SaveUndoKeys(const ShortcutFrame& keys) {
     // undo would restore over what the undo put back.
     if (Pressed(Hotkey::Undo)) {
         Module(Workspace::Skin).SettleLive();
-        // The Fracture's draft steps back through its own history first (§7.2).
-        const bool fracture =
-            state.workspace == Workspace::Workshop && state.workshop->tool == WorkshopState::Tool::Fracture;
-        if (!fracture || !ctx_.app.Edit().UndoFractureSettings())
-            session->Undo();
+        ctx_.app.Edit().UndoStep();
     } else if (Pressed(Hotkey::Redo)) {
         Module(Workspace::Skin).SettleLive();
-        session->Redo();
+        ctx_.app.Edit().RedoStep();
     }
 }
 

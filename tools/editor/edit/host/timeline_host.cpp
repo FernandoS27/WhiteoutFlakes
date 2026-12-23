@@ -120,8 +120,9 @@ void EditService::SetTimelineClip(u32 clip) {
     if (timeline.clip != clip) {
         timeline.keys.clear();
         timeline.container = 0;
-        // A range is a stretch of one animation.
+        // A range is a stretch of one animation, and so is what is zoomed in on.
         timeline.ranged = false;
+        timeline.viewFrom = timeline.viewTo = 0.0f;
     }
     timeline.clip = clip;
     timeline.ms = 0;

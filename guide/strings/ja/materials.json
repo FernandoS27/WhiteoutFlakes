@@ -15,13 +15,14 @@
   "for.p3": "マテリアルは、プロファイルに属します。Reforged と Classic の両方のプロファイルを持つドキュメントには、1 つのジオメトリに対して 2 組のマテリアルがあり、このワークスペースは、アクティブなプロファイルの組を編集します。<a href=\"profiles.html\">プロファイル</a>を参照してください。",
 
   "c.purge": "どのメッシュにも、どのエミッターにも使われていないマテリアルを、すべて削除します。",
-  "c.layers": "{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}、{{UI:mat.layer.down}}で、レイヤーの重なりを組み立てます。{{UIT:mat.layer.last}}",
+  "c.layers": "リストの横にあるボタンは、{{UI:mat.layer.add}}、{{UI:mat.layer.duplicate}}、{{UI:mat.layer.remove}}、{{UI:mat.layer.up}}、{{UI:mat.layer.down}}です。行をドラッグして動かすこともできます。{{UI:mat.layer.copy}}と{{UI:mat.layer.paste}}で、レイヤーを別のマテリアルや別のモデルへ持っていけます。{{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}、{{UI:edit.filter.alpha_key}}、{{UI:edit.filter.blend}}、{{UI:edit.filter.additive}}、{{UI:edit.filter.add_alpha}}、{{UI:edit.filter.modulate}}、{{UI:edit.filter.modulate2x}} のいずれか。",
   "c.shading": "それぞれにチェックがあります。{{UI:mat.bit.unshaded}}、{{UI:mat.bit.two_sided}}、{{UI:mat.bit.unfogged}}、{{UI:mat.bit.no_depth_test}}、{{UI:mat.bit.no_depth_set}}、{{UI:mat.bit.back_faces_shadows}}、{{UI:mat.bit.ambient_occlusion}}などです。",
   "c.shader": "ゲームのどのシェーダーでレイヤーを描くか。{{UI:mat.shader.hd}}、{{UI:mat.shader.crystal}}、{{UI:mat.shader.sd_on_hd}}、{{UI:mat.shader.sd}} のいずれかです。",
   "c.tvanim": "{{UI:curves.add_texture_animation}}で、レイヤーにテクスチャアニメーションを与えます。そのあと {{UI:tvanim.open}}で、レイヤーの UV を時間に沿って移動、回転、スケールします。",
   "c.tex.new": "{{UI:mat.panel.tab.textures}}タブにあります。{{UIT:tex.new.tip}}",
   "c.tex.relink": "{{UI:mat.panel.tab.textures}}タブにあります。このタブでは、{{UI:mat.rename}}が{{UI:tex.rename}}に変わります。{{UIT:tex.rename.tip}}",
+  "c.tex.used": "{{UI:mat.panel.tab.textures}}タブにあります。選択したテクスチャを使っているマテリアル、テクスチャセット、エミッターです。横にある矢印で、そこへ移ります。",
   "c.rebake": "{{UI:mat.panel.tab.textures}}タブにあります。モデルの UV セットの 1 つから別のセットへ、テクスチャを描き直します。これで、新しいレイアウトでも元の絵が保たれます。",
 
   "s.shape": "<strong>{{UI:preview.shape}}と{{UI:preview.backdrop}}。</strong>サンプルは{{UI:preview.shape.sphere}}、{{UI:preview.shape.box}}、{{UI:preview.shape.cylinder}}、{{UI:preview.shape.plane}}のいずれかで、その背景は{{UI:preview.backdrop.checker}}、{{UI:preview.backdrop.scene}}、{{UI:preview.backdrop.black}}、{{UI:preview.backdrop.white}}のいずれかです。チェッカーは、透明な部分を通して見えます。",

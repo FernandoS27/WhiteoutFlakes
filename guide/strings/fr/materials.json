@@ -15,13 +15,14 @@
   "for.p3": "Les matériaux appartiennent à un profil. Un document qui porte à la fois le profil Reforged et le profil Classic a deux jeux de matériaux sur une même géométrie, et cet espace de travail modifie le jeu du profil actif : voir <a href=\"profiles.html\">Profils</a>.",
 
   "c.purge": "Supprime tous les matériaux qu'aucun maillage ni aucun émetteur n'utilise.",
-  "c.layers": "{{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} et {{UI:mat.layer.down}} construisent la pile. {{UIT:mat.layer.last}}",
+  "c.layers": "Les boutons à côté de la liste sont {{UI:mat.layer.add}}, {{UI:mat.layer.duplicate}}, {{UI:mat.layer.remove}}, {{UI:mat.layer.up}} et {{UI:mat.layer.down}}. Une ligne peut aussi être glissée à sa place. {{UI:mat.layer.copy}} et {{UI:mat.layer.paste}} portent des calques vers un autre matériau ou un autre modèle. {{UIT:mat.layer.last}}",
   "c.blend": "{{UI:edit.filter.none}}, {{UI:edit.filter.alpha_key}}, {{UI:edit.filter.blend}}, {{UI:edit.filter.additive}}, {{UI:edit.filter.add_alpha}}, {{UI:edit.filter.modulate}} ou {{UI:edit.filter.modulate2x}}.",
   "c.shading": "Une coche pour chacun : {{UI:mat.bit.unshaded}}, {{UI:mat.bit.two_sided}}, {{UI:mat.bit.unfogged}}, {{UI:mat.bit.no_depth_test}}, {{UI:mat.bit.no_depth_set}}, {{UI:mat.bit.back_faces_shadows}} et {{UI:mat.bit.ambient_occlusion}}, entre autres.",
   "c.shader": "Lequel des shaders du jeu dessine la couche : {{UI:mat.shader.hd}}, {{UI:mat.shader.crystal}}, {{UI:mat.shader.sd_on_hd}} ou {{UI:mat.shader.sd}}.",
   "c.tvanim": "{{UI:curves.add_texture_animation}} en donne une à la couche. L'{{UI:tvanim.open}} déplace, tourne et met alors à l'échelle les UV de la couche dans le temps.",
   "c.tex.new": "Sur l'onglet {{UI:mat.panel.tab.textures}}. {{UIT:tex.new.tip}}",
   "c.tex.relink": "Sur l'onglet {{UI:mat.panel.tab.textures}}, où {{UI:mat.rename}} devient {{UI:tex.rename}}. {{UIT:tex.rename.tip}}",
+  "c.tex.used": "Dans l'onglet {{UI:mat.panel.tab.textures}}. Les matériaux, jeux de textures et émetteurs qui utilisent la texture sélectionnée. La flèche à côté de l'un d'eux y mène.",
   "c.rebake": "Sur l'onglet {{UI:mat.panel.tab.textures}}. Redessine les textures depuis l'un des jeux UV du modèle vers un autre, pour qu'une nouvelle disposition garde l'ancienne peinture.",
 
   "s.shape": "<strong>{{UI:preview.shape}} et {{UI:preview.backdrop}}.</strong> L'échantillon est une {{UI:preview.shape.sphere}}, une {{UI:preview.shape.box}}, un {{UI:preview.shape.cylinder}} ou un {{UI:preview.shape.plane}}, sur un {{UI:preview.backdrop.checker}}, la {{UI:preview.backdrop.scene}}, du {{UI:preview.backdrop.black}} ou du {{UI:preview.backdrop.white}}. Un damier se voit à travers tout ce qui est transparent.",

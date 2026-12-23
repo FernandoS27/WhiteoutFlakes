@@ -67,6 +67,7 @@ struct ElementSelections;      // element_selection.h
 struct ElementTools;           //
 enum class MeshLevel : u8;     //
 class HandleTable;             // handle_table.h
+struct JournalClock;           // journal_clock.h
 struct KeyReduceSettings;      // key_reduce_tool.h
 struct LiveGesture;            // geometry_edits.h
 struct MaterialPreviewOptions; // material_preview.h
@@ -605,6 +606,9 @@ public:
     /// change of the user's.
     void FollowGeosetView(const std::vector<i32>& hidden, const std::vector<i32>& frozen,
                           const std::vector<i32>& seeThrough);
+    /// Where the journal stands for a tool with an undo of its own
+    /// (tool_history.h), an open gesture included.
+    JournalClock Clock() const;
     /// Whether anything has been committed at all.
     usize JournalSize() const;
     usize JournalCursor() const;

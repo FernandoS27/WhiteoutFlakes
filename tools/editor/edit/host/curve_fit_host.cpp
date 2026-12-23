@@ -24,9 +24,7 @@ namespace wem = ::whiteout::models::wem;
 
 u32 WantedCurveFitPreview(const WorkshopState& ws, const edit::EditSession& session) {
     const edit::CurveFitState& fit = ws.fit;
-    return fit.showFitted && edit::CurrentRun(fit.result, session.Serial(), session.Revision(), fit.serial)
-               ? ws.serial
-               : 0;
+    return fit.showFitted && edit::ShownRun(fit.result, session.Serial(), session.Revision()) ? ws.serial : 0;
 }
 
 void StageCurveFitPreview(const WorkshopState& ws, wem::Document& staged) {
@@ -46,12 +44,12 @@ bool EditService::ApplyCurveFit() {
     edit::CurveFitState& fit = doc->state.workshop->fit;
     session.Settle();
     if (!edit::CurrentRun(fit.result, session.Serial(), session.Revision(), fit.serial)) {
-        fit.status = i18n::tr("curvefit.refused.stale");
+        fit.status.Refuse(i18n::tr("curvefit.refused.stale"));
         return false;
     }
     const wem::CurveFitReport& report = fit.result.report;
     if (report.tracksLifted == 0) {
-        fit.status = i18n::tr("curvefit.refused.nothing");
+        fit.status.Refuse(i18n::tr("curvefit.refused.nothing"));
         return false;
     }
     session.Commit(edit::ApplyCurveFit(session.Document(), session.ModelIndex(), fit.result));
@@ -59,8 +57,9 @@ bool EditService::ApplyCurveFit() {
     i18n::Format(line, sizeof(line), "curvefit.applied", static_cast<unsigned>(report.tracksLifted),
                  static_cast<unsigned long long>(report.keysBefore),
                  static_cast<unsigned long long>(report.keysAfter), report.maxError);
-    fit.status = line;
-    std::printf("[viewer] Workshop: %s\n", fit.status.c_str());
+    fit.status.Done(line);
+    fit.rest = {session.Serial(), session.Revision(), fit.serial};
+    std::printf("[viewer] Workshop: %s\n", fit.status.text().c_str());
     TouchWorkshop();
     return true;
 }
@@ -141,19 +140,20 @@ bool EditService::BakeCurvesToLinear() {
     const u32 model = session.ModelIndex();
     const std::vector<u32> clips = edit::CurveFitClips(fit, document, model);
     const std::vector<u32> channels =
-        fit.selectedNodes ? edit::NodeChannels(document, model, session.Selection().Nodes()) : std::vector<u32>{};
+        fit.selectedNodes ? edit::NodeChannels(document, model, fit.nodes) : std::vector<u32>{};
     std::pair<u64, u64> keys;
     edit::AnimEdit step = edit::BakeToLinear(document, model, clips, channels, &keys);
     if (step.empty()) {
-        fit.status = i18n::tr("curvefit.bake.nothing");
+        fit.status.Refuse(i18n::tr("curvefit.bake.nothing"));
         return false;
     }
     session.Commit(std::move(step));
     char line[256];
     i18n::Format(line, sizeof(line), "curvefit.baked", static_cast<unsigned long long>(keys.first),
                  static_cast<unsigned long long>(keys.second));
-    fit.status = line;
-    std::printf("[viewer] Workshop: %s\n", fit.status.c_str());
+    fit.status.Done(line);
+    fit.rest = {session.Serial(), session.Revision(), fit.serial};
+    std::printf("[viewer] Workshop: %s\n", fit.status.text().c_str());
     TouchWorkshop();
     return true;
 }

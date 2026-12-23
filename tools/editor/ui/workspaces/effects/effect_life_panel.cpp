@@ -5,6 +5,7 @@
 // *Play as a flipbook*. Members of `EffectAids` kept apart; each gesture is
 // one journal entry.
 
+#include "imgui_ribbon.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/effects/effect_aids.h"
 
@@ -22,6 +23,7 @@
 #include "ui/texture_view.h"
 #include "ui/theme_ink.h"
 #include "ui/track_controls.h"
+#include "ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,7 +87,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
         return;
     if (shotPane_ == 2)
         ImGui::SetScrollHereY(0.0f);
-    if (!ImGui::CollapsingHeader(T("effects.life"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.life", ui::Icon::Curve))
         return;
     wem::Sc2ParticleEmitterPayload& p = *found;
     ImGui::PushID("sc2-life");
@@ -439,7 +441,7 @@ void EffectAids::BuildSc2Flipbook(edit::EditSession& session, u32 node) {
         return;
     if (shotPane_ == 1)
         ImGui::SetScrollHereY(0.0f);
-    if (!ImGui::CollapsingHeader(T("effects.flipbook.pane"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("effects.flipbook.pane", ui::Icon::Frames))
         return;
     ImGui::PushID("sc2-flipbook");
     BeginFrame();

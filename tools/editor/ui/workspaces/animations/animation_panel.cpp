@@ -140,8 +140,8 @@ void AnimationPanel::Build() {
         } else {
             BuildNode(*session, selection.Primary());
         }
-        BuildMix(*session);
         BuildPoses(*session);
+        BuildMix(*session);
         track_ui::BuildNoneConfirm(*session, noneConfirm_);
         ik_.BuildWindow(*session);
         BuildHoldWindow(*session);
@@ -165,7 +165,8 @@ void AnimationPanel::BuildPoses(edit::EditSession& session) {
     const std::vector<u32>& selected = session.Selection().Nodes();
     const bool animation =
         edit::IsModelClip(document, model, timeline.clip) && !edit::IsGlobalLoop(document.clips[timeline.clip]);
-    ImGui::SeparatorText(T("poses.title"));
+    if (!ui::Section("poses.title", ui::Icon::Pose))
+        return;
     ImGui::PushID("poses");
 
     // Save: the selection's pose at the playhead, or the whole rig's.
@@ -369,7 +370,8 @@ void AnimationPanel::BuildMix(edit::EditSession& session) {
     edit::TimelineState& timeline = session.Timeline();
     if (!edit::IsModelClip(document, model, timeline.clip))
         return;
-    ImGui::SeparatorText(T("mix.title"));
+    if (!ui::Section("mix.title", ui::Icon::Merge))
+        return;
     ImGui::PushID("mix");
     // Warcraft III plays one sequence at a time (WEM_ANIMATION_RUNTIME_DESIGN.md
     // §7.4): nothing mixed reaches it unless it is baked into one clip.
@@ -492,28 +494,30 @@ void AnimationPanel::BuildNode(edit::EditSession& session, u32 node) {
     };
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
     const char* section = nullptr;
+    bool open = true;
     bool noted = false;
     for (const edit::TrackRow& row : edit::NodeTracks(document, model, node)) {
         if (!section || std::string(section) != row.sectionKey) {
-            if (section && !noted) {
+            if (section && !noted && open) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 note();
                 ImGui::PopStyleColor();
-                noted = true;
             }
+            noted = noted || section;
             section = row.sectionKey;
-            ImGui::SeparatorText(T(section));
+            open = ui::Section(section, IsTransform(row.target) ? ui::Icon::Transform : ui::Icon::Tracks);
         }
-        BuildRow(session, row);
+        if (open)
+            BuildRow(session, row);
     }
-    if (!noted) {
+    if (!noted && open) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         note();
         ImGui::PopStyleColor();
     }
     if (const std::optional<edit::TrackRow> events = edit::EventTrack(document, model, node)) {
-        ImGui::SeparatorText(T(events->sectionKey));
-        BuildEvents(session, *events);
+        if (ui::Section(events->sectionKey, ui::Icon::Tracks))
+            BuildEvents(session, *events);
     }
     ImGui::PopStyleColor();
     ik_.Build(session, node);

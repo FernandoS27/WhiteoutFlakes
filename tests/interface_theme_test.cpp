@@ -20,19 +20,27 @@
 
 #include <imgui.h>
 
+#include <cmath>
 #include <initializer_list>
 
 using namespace whiteout::flakes;
 
 namespace {
 
+/// @p c laid over @p under as the hosts blend, in linear light.
+ImVec4 Over(const ImVec4& c, const ImVec4& under) {
+    const auto mixed = [&c](float over, float below) {
+        const auto linear = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+        const float v = linear(below) + (linear(over) - linear(below)) * c.w;
+        return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+    };
+    return ImVec4(mixed(c.x, under.x), mixed(c.y, under.y), mixed(c.z, under.z), 1.0f);
+}
+
 /// @p slot of @p theme as it lands on its window: a slot with alpha is laid
 /// over the window's ground first.
 ImVec4 Laid(InterfaceTheme theme, ImGuiCol slot) {
-    const ImVec4 c = InterfaceColor(theme, slot);
-    const ImVec4 under = InterfaceColor(theme, ImGuiCol_WindowBg);
-    return ImVec4(under.x + (c.x - under.x) * c.w, under.y + (c.y - under.y) * c.w, under.z + (c.z - under.z) * c.w,
-                  1.0f);
+    return Over(InterfaceColor(theme, slot), InterfaceColor(theme, ImGuiCol_WindowBg));
 }
 
 float ContrastOf(InterfaceTheme theme, ImGuiCol ink, ImGuiCol ground) {
@@ -68,7 +76,7 @@ TEST_CASE("the dark interface is the colours the viewer had", "[interface]") {
         return ImGui::ColorConvertFloat4ToU32(InterfaceColor(InterfaceTheme::Dark, slot));
     };
     CHECK(bytes(ImGuiCol_Text) == IM_COL32(242, 244, 249, 255));
-    CHECK(bytes(ImGuiCol_TextDisabled) == IM_COL32(91, 107, 119, 255));
+    CHECK(bytes(ImGuiCol_TextDisabled) == IM_COL32(148, 166, 179, 255));
     CHECK(bytes(ImGuiCol_WindowBg) == IM_COL32(28, 38, 43, 255));
     CHECK(bytes(ImGuiCol_FrameBg) == IM_COL32(51, 63, 73, 255));
     CHECK(bytes(ImGuiCol_MenuBarBg) == IM_COL32(38, 45, 56, 255));
@@ -86,8 +94,7 @@ TEST_CASE("the light interface's text reads on every ground a widget fills", "[i
         CAPTURE(ImGui::GetStyleColorName(ground));
         CHECK(ContrastOf(light, ImGuiCol_Text, ground) >= 4.5f);
     }
-    // The quiet ink, and what marks a field: these are read, if not at length.
-    CHECK(ContrastOf(light, ImGuiCol_TextDisabled, ImGuiCol_WindowBg) >= 3.0f);
+    // What marks a field: seen, not read.
     CHECK(ContrastOf(light, ImGuiCol_CheckMark, ImGuiCol_FrameBg) >= 3.0f);
     CHECK(ContrastOf(light, ImGuiCol_SliderGrab, ImGuiCol_FrameBg) >= 3.0f);
     CHECK(ContrastOf(light, ImGuiCol_InputTextCursor, ImGuiCol_FrameBg) >= 4.5f);
@@ -101,6 +108,28 @@ TEST_CASE("the dark interface's text reads on its grounds as well", "[interface]
                                   ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBgActive}) {
         CAPTURE(ImGui::GetStyleColorName(ground));
         CHECK(ContrastOf(dark, ImGuiCol_Text, ground) >= 7.0f);
+    }
+}
+
+TEST_CASE("quiet text reads on a window, a panel and a striped row, and on a picked row", "[interface]") {
+    const Context context;
+    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+        ApplyInterfaceTheme(theme);
+        const float quiet = ui::Luminance(InterfaceColor(theme, ImGuiCol_TextDisabled));
+        const float text = ui::Luminance(InterfaceColor(theme, ImGuiCol_Text));
+        for (const ImGuiCol slot : {ImGuiCol_WindowBg, ImGuiCol_ChildBg}) {
+            CAPTURE(theme == InterfaceTheme::Light, ImGui::GetStyleColorName(slot));
+            const ImVec4 ground = InterfaceColor(theme, slot);
+            const ImVec4 stripe = Over(InterfaceColor(theme, ImGuiCol_TableRowBgAlt), ground);
+            CHECK(ui::Contrast(quiet, ui::Luminance(ground)) >= 4.5f);
+            CHECK(ui::Contrast(quiet, ui::Luminance(stripe)) >= 4.5f);
+            // The row is told from the list, and its words from the row.
+            const float picked = ui::Luminance(Over(ui::PickedRowColor(), ground));
+            CHECK(ui::Contrast(picked, ui::Luminance(ground)) >= 1.7f);
+            CHECK(ui::Contrast(text, picked) >= 4.5f);
+            CHECK(ui::Contrast(ui::Luminance(ui::RowQuietInk(true)), picked) >= 4.5f);
+        }
+        CHECK(ui::Luminance(ui::RowQuietInk(false)) == quiet);
     }
 }
 

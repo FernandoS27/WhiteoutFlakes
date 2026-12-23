@@ -43,7 +43,7 @@
   "edit.1": "按{{UI:ribbon.edit}}：“{{UIT:ribbon.edit.tip}}”。它下面落下一份列表，列出转换时可以整理的内容。",
   "edit.2": "勾选项都保持原样，按{{UI:ribbon.edit.enter}}。侧栏上的工作区随之开放，窗口右上角写明整理了什么：“已优化：合并 0 个网格，丢弃 0 个，移除 11 个节点，合并或删除 0 个材质，移除 1046 个关键帧。”",
   "edit.3": "在侧栏上选{{UI:ribbon.mode.workshop}}，它是最后一个工作区。它打开时是它的第一个工具，{{UI:workshop.tool.anim_transfer}}。",
-  "edit.4": "打开面板顶部{{UI:workshop.tool}}字样旁边的下拉框，选{{UI:workshop.tool.soft_body}}：它是{{UI:workshop.category.animation}}下面的最后一个工具。功能区{{UI:ribbon.group.workshop}}组的第一个按钮打开的是同一份列表。",
+  "edit.4": "在面板顶部点击{{UI:workshop.tool.soft_body}}的图标：它是{{UI:workshop.category.animation}}一行里的最后一个。功能区{{UI:ribbon.group.workshop}}组的第一个按钮按名称列出同样的工具。",
   "edit.5": "功能区的这个组现在放的是这个工具自己的按钮：{{UI:soft.choose}}、{{UI:soft.paint}}、{{UI:soft.effect.add}}、{{UI:soft.play}}和{{UI:soft.bake}}。除了第一个，其余都是灰的，要等有了软体才可用。面板先说明该做什么：“{{UIT:soft.intro}}”然后在{{UI:soft.meshes}}下面列出模型的两个网格，分别有 2379 个和 670 个点，最后一行是：“{{UIT:soft.region.none}}”",
   "alt.optimize": "编辑模型下面的列表，标题是“转换时优化”：六个勾选的选项，一个未勾选的“包括半透明网格”，以及编辑和取消按钮，指针停在编辑上。",
   "alt.toolbox": "面板的工具下拉框已打开：动画下是动画迁移、轨道集、姿势阶段、动画层、精简关键帧和软体；场景下是场景缩放、场景合并、破碎和范围；摄像机下是头像制作。指针停在软体上。",
@@ -75,7 +75,7 @@
   "lumps.5": "模型恢复了它自己的颜色，身上多了一些标记。功能区的{{UI:soft.paint}}和{{UI:soft.effect.add}}亮了起来。视图下方打开了一个时间条，上面写着{{UI:soft.strip.rest}}。面板现在是这个软体自己的了：它的名称、区域、团块，一份空的效果列表，底部还有一行说明做出了什么：“已在 3049 个点上创建：9 根骨骼直接使用，17 根复制，16 个表面团块。”",
   "alt.make": "水元素又是蓝色的了，身上布满青绿色的小圆点和小方块，视图下方的时间条上写着静止，面板列出一个软体 Soft，2 个网格，0 个效果。",
   "fig.make": "{{UI:soft.make}}。效果将放置在视图下方的时间条上。",
-  "lumps.note": "<strong>这些标记是什么。</strong>面板的{{UI:soft.show}}一节可以打开和关闭它们。{{UI:soft.show.lumps}}：“{{UIT:soft.show.lumps.tip}}”{{UI:soft.show.softness}}：“{{UIT:soft.show.softness.tip}}”这个软体处处柔软，所以它的点全是青绿色。",
+  "lumps.note": "<strong>这些标记是什么。</strong>在<a href=\"navigation.html#menu-modes\">视图栏</a>的第三块标牌上可以打开和关闭它们。{{UI:soft.show.lumps}}：“{{UIT:soft.show.lumps.tip}}”{{UI:soft.show.softness}}：“{{UIT:soft.show.softness.tip}}”这个软体处处柔软，所以它的点全是青绿色。",
   "lumps.asis": "<strong>有九根骨骼是直接使用的。</strong>它们是骨架的末端，上面没有别的东西依附：水元素站在其中的那片水花的八根骨骼，还有头。烘焙会把它的关键帧写在这些骨骼本身上，取代动画自己的关键帧，而{{UI:soft.clip.unbake}}会把原来的关键帧还回来。从第一个效果起，面板就用灰字这么说，在它的问题列表里，也在烘焙按钮下面。这只是信息，没有什么需要纠正的。{{UI:soft.copy_all}}则不会去动这些关键帧，代价是多出九根骨骼。",
 
   "h.ripple": "5. 波纹，用于所有动画",

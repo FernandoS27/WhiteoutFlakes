@@ -194,6 +194,15 @@ SceneGroup FindGroup(const wem::Model& model, const std::string& name) {
     return group;
 }
 
+bool GroupPlacesAnything(const wem::Model& model, const SceneGroup& group) {
+    if (!group.meshes.empty())
+        return true;
+    return std::any_of(group.nodes.begin(), group.nodes.end(), [&](u32 n) {
+        const wem::NodeKind kind = model.nodes.nodes[n].kind;
+        return kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper && kind != wem::NodeKind::Attachment;
+    });
+}
+
 const std::vector<SceneGroup>& SceneGroupCache::Of(const wem::Model& model, u64 session, u32 generation,
                                                    const std::vector<std::string>& names) {
     if (session == session_ && generation == generation_ && names == names_)

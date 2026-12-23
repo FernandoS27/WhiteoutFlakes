@@ -14,14 +14,21 @@
 #include "edit/drawn_file.h"
 #include "edit/extents_tool.h"
 #include "edit/fracture_settings.h"
+#include "edit/fracture_steps.h"
+#include "edit/index_follower.h"
 #include "edit/key_reduce_tool.h"
+#include "edit/list_picks.h"
 #include "edit/merge_plan.h"
+#include "edit/tool_history.h"
+#include "edit/tool_message.h"
 #include "edit/transform_options.h"
+#include "edit/workshop_steps.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/physics/bake.h>
 #include <whiteout/models/wem/profile.h>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -54,9 +61,25 @@ struct WorkshopState {
         Extents,
         SoftBody,
         ReduceBones,
-        FitCurves
+        FitCurves,
+        // Kept in the settings by its number (`[Edit] WorkshopTool=`): append.
+        Count
     };
     Tool tool = Tool::AnimTransfer;
+    /// Whether @p tool has something of its own for Frame to take in.
+    static constexpr bool FramesItsOwn(Tool tool) {
+        return tool == Tool::SceneMerge || tool == Tool::Portrait || tool == Tool::Fracture || tool == Tool::SoftBody;
+    }
+    /// Whether the view plays the model's own animation under @p tool: the rest
+    /// show a clip that their strip or their draft names.
+    static constexpr bool PlaysTheModel(Tool tool) {
+        return tool != Tool::AnimLayers && tool != Tool::SoftBody && tool != Tool::Fracture;
+    }
+    /// Whether @p tool acts on nodes, and so has the rig drawn to pick them on.
+    static constexpr bool ShowsRig(Tool tool) {
+        return tool == Tool::TrackSets || tool == Tool::PoseStages || tool == Tool::ReduceKeys ||
+               tool == Tool::ReduceBones || tool == Tool::FitCurves;
+    }
     /// The Track Sets tool's set being edited: an index into the model's.
     u32 trackSet = 0;
     /// The donor, read once when picked; never drawn and never edited.
@@ -87,12 +110,17 @@ struct WorkshopState {
     /// The renderer sequence the previewed clip plays as, or -1.
     i32 previewSequence = -1;
     /// What the last Transfer or pick said.
-    std::string status;
+    edit::ToolMessage status;
+    /// Its settings' own steps, in one order with the model's, and Anim Layers'.
+    edit::WatchedHistory<edit::TransferStep> transferSteps;
+    edit::WatchedHistory<edit::LayersStep> layersSteps;
 
     /// Anim Layers (edit/anim_layers.h): the main animation and the layers
     /// over it, and the output's playhead, which the viewport previews. It
     /// plays while the scene does.
     edit::AnimLayering layering;
+    /// What finds its animations again after a rename or a renumbering.
+    edit::IndexFollower layersFollow;
     /// The row the strip and the panel show: -1 the main, else a layer.
     i32 layersSelected = -1;
     u32 layersMs = 0;
@@ -106,7 +134,11 @@ struct WorkshopState {
     u32 layersPinnedMs = ~0u;
     /// The bake's name, and what the last bake said.
     std::string layersName;
-    std::string layersStatus;
+    edit::ToolMessage layersStatus;
+    /// The animation the last bake made, while the model has it: what Replace
+    /// Last Bake writes over.
+    u32 layersBaked = ~0u;
+    edit::IndexFollower layersBakedFollow;
 
     /// Reduce Keys (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §5.1).
     edit::KeyReduceState reduce;
@@ -124,8 +156,8 @@ struct WorkshopState {
     /// Scene Rescaler (edit/scene_edits.h): the factor the next press applies,
     /// and whether the viewport shows it first, on a copy.
     f32 rescaleFactor = 1.0f;
-    bool rescalePreview = false;
-    std::string rescaleStatus;
+    bool rescalePreview = true;
+    edit::ToolMessage rescaleStatus;
 
     /// Scene Merger: the groups merged in this tab, by their helper's name so
     /// a renumbering never loses one, and the one the gizmo is on.
@@ -133,7 +165,7 @@ struct WorkshopState {
     std::string group;
     bool mergeMatchUnits = true;
     edit::TransformTool mergeTool = edit::TransformTool::Move;
-    std::string mergeStatus;
+    edit::ToolMessage mergeStatus;
     /// A gizmo drag on the group, in document space (row vectors): its helper
     /// is drawn by it while the drag runs and until the rebuild after the
     /// commit lands, so the group never jumps back between the two.
@@ -160,6 +192,19 @@ struct WorkshopState {
         u64 lastSession = 0;
         usize lastCursor = 0;
         u32 lastGeneration = 0;
+        /// The options as the window was closed on without merging, for Reopen;
+        /// the visibility cells are by index, so how many nodes, meshes and
+        /// animations of ours they were set over.
+        edit::DonorModel keptDonor;
+        std::string keptFrom;
+        edit::MergePlan keptPlan;
+        u64 keptSession = 0;
+        std::array<usize, 3> keptOver{};
+        /// The hand changed the plan since the window opened on it, so another
+        /// donor asks before it takes its place: the one waiting for the answer.
+        bool touched = false;
+        edit::DonorModel nextDonor;
+        std::string nextFrom;
     } mergeOptions;
 
     /// Portrait Maker (edit/portrait.h): the camera the viewfinder looks
@@ -171,7 +216,7 @@ struct WorkshopState {
     f32 portraitMask = 0.7f;
     bool portraitThirds = false;
     bool portraitLighting = true;
-    std::string portraitStatus;
+    edit::ToolMessage portraitStatus;
     /// The camera as a panel field being dragged has it, shown by the
     /// viewfinder until the field lets go and journals it.
     std::optional<::whiteout::models::wem::Node> portraitLive;
@@ -207,6 +252,8 @@ struct WorkshopState {
         /// it: moves it, turns it or sizes it.
         u32 plane = ~0u;
         u8 planeTool = 0;
+        /// The planes picked beside it, for Delete.
+        edit::ListPicks planes;
         std::vector<u32> pieces;
         u32 hovered = ~0u;
         f32 exploded = 0.0f;
@@ -241,11 +288,15 @@ struct WorkshopState {
         /// The draft a bake is running for, before it is committed (§11.4).
         std::shared_ptr<const edit::FractureDraft> baking;
         /// What the last Create, Update or Remove did.
-        std::string outcome;
+        edit::ToolMessage outcome;
         /// *Show*: 0 the pieces' colours, 1 the model's look.
         u8 show = 0;
-        /// The draft's history of settings, 64 deep (§7.2): Ctrl+Z steps it back.
-        std::vector<edit::FractureSettings> history;
+        /// The settings' own steps (§7.2), in one order with the model's.
+        edit::ToolHistory<edit::FractureStep> history;
+        /// What finds the settings' meshes again after a renumbering, and what
+        /// it last let go of, said until the settings change.
+        edit::IndexFollower follow;
+        std::string notice;
         std::string status;
     } fracture;
 
@@ -304,7 +355,7 @@ struct WorkshopState {
         std::string clipName;
         u32 clipNumbering = 0;
         /// What the last Make, Remake, fold or Remove said.
-        std::string status;
+        edit::ToolMessage status;
 
         /// Another body picked, or none (0): what named the last one's lump,
         /// effect, kick and site is put down, with the tools that place them.
@@ -314,11 +365,20 @@ struct WorkshopState {
             effect = kick = 0;
             painting = placing = kicking = siting = lining = false;
         }
-        /// *Paint softness* pressed, from the panel, the ribbon or its key.
-        /// Every other tool of the view is put down: a click means one thing.
+        /// @p tool of the view, one of the flags above, taken up, and every
+        /// other put down: a click means one thing.
+        void TakeUp(bool Soft::*tool) {
+            choosing = painting = placing = kicking = siting = lining = false;
+            this->*tool = true;
+        }
+        /// Its button or key pressed: taken up, or put down when it was up.
+        void Toggle(bool Soft::*tool) {
+            const bool up = this->*tool;
+            TakeUp(tool);
+            this->*tool = !up;
+        }
         void TogglePaint() {
-            painting = !painting;
-            choosing = placing = kicking = siting = lining = false;
+            Toggle(&Soft::painting);
         }
         /// Play pressed, on a clip @p length milliseconds long. Played from
         /// its end, a clip played once starts over.

@@ -3,12 +3,12 @@
   "title": "プロファイル",
   "standfirst": "「プロファイル」は、ドキュメントをどのゲーム向けに書くかを決めます。1 つのジオメトリ、1 つのスケルトン、1 組のアニメーションが、プロファイルごとに 1 組のマテリアルを持つことができます。アクティブなプロファイルは、ほかのすべてのワークスペースが編集し、ビューが描くプロファイルです。",
 
-  "alt.shot": "「プロファイル」ワークスペース。ビューではヒーローが再生され、右側の「プロファイル」パネルには 4 つのプロファイルの表がある。Warcraft III (Reforged) が「アクティブ」、ほかの 3 つが「なし」になっていて、その下にアクティブなプロファイルの詳細がある。2 つの番号付きマークがある。",
+  "alt.shot": "プロファイルのワークスペース。ビューではヒーローが再生され、右のプロファイルパネルには 6 つのプロファイルの表があり、1 つがアクティブで、残りの 5 つは含まれていない。その下にアクティブなプロファイルの詳細があり、番号付きのマークが 2 つある。",
   "fig.shot": "{{UI:ribbon.mode.profiles}}。まだほかのプロファイルを持たない Reforged モデルを開いています。",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}。</strong>{{UI:profiles.add}}、{{UI:profiles.activate}}、{{UI:profiles.delete}}。その次に{{UI:ribbon.group.playback}}が続きます。セットの良し悪しは、どう描かれるかで判断するからです。",
   "leg.panel": "<strong>{{UI:ribbon.mode.profiles}}パネル。</strong>プロファイルごとの行とその状態、その下に、選択したプロファイルの詳細と、同じ 3 つのコマンド。",
 
-  "for.p1": "プロファイルとは、ドキュメントが対象とするターゲットで、それぞれが表面を描く独自の方法を持ちます。プロファイルは 4 つあります。{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}}、{{UI:profiles.name.generic}}です。パネルは、これを 1 行で説明しています：{{UIT:profiles.panel.intro}}各プロファイルは、3 つの状態のいずれかにあります。",
+  "for.p1": "プロファイルとは、ドキュメントが対象とするターゲットで、それぞれが表面を描く独自の方法を持ちます。プロファイルは 6 つあります。{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}}、{{UI:profiles.name.generic}}、{{UI:profiles.name.sc2}}、{{UI:profiles.name.heroes}}です。パネルは、これを 1 行で説明しています：{{UIT:profiles.panel.intro}}各プロファイルは、3 つの状態のいずれかにあります。",
   "th.state": "状態",
   "th.means": "プロファイル",
   "st.active": "編集され、描かれているプロファイルです。常に、ちょうど 1 つあります。",
@@ -19,7 +19,7 @@
 
   "c.derive": "パネルの{{UI:profiles.add}}の横にあります。新しいセットを、ドキュメントが持つどのプロファイルから導き出すかを選びます。",
 
-  "s.masks": "<strong>各プロファイルに何を含めるか。</strong>プロファイルは、モデルのすべての部分を保持する必要はありません。<a href=\"nodes.html\">ノード</a>パネルと<a href=\"mesh.html\">メッシュ</a>パネルには、それぞれ{{UI:edit.mask.section}}セクションがあり、そのノードやメッシュを書き込むプロファイルごとにチェックがあります。",
+  "s.masks": "<strong>各プロファイルに何を含めるか。</strong>プロファイルは、モデルのすべての部分を保持する必要はありません。<a href=\"nodes.html\">ノード</a>パネルと<a href=\"mesh.html\">メッシュ</a>パネルには、それぞれ{{UI:edit.mask.section}}セクションがあり、そのノードやメッシュを書き込むプロファイルごとにチェックがあります。ここでは、選択したプロファイルの詳細の下のリストに、含まれていないものが並びます。行の <strong>+</strong> を押すと、そのノードやメッシュが加わります。",
   "s.materials": "<strong>プロファイルのマテリアル</strong>は、<a href=\"materials.html\">マテリアル</a>で編集します。そこには常に、アクティブなプロファイルのセットが表示されます。",
   "s.effects": "<strong>何を保持できるか。</strong>アクティブなプロファイルによって、どの種類のノードを作れるかが決まり、したがって、レールに{{UI:ribbon.mode.effects}}があるかどうかも決まります。",
 

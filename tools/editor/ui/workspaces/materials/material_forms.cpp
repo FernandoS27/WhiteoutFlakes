@@ -9,6 +9,11 @@
 // `MdxConverter::setMaterialBlock` — and a held widget journals once, when it
 // lets go (§6.2).
 
+#include "edit/layer_clipboard.h"
+#include "ui/button_grid.h"
+#include "ui/hotkeys.h"
+#include "ui/mixed_fields.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
@@ -35,9 +40,11 @@
 #include "ui/ui_layout.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // IsDragDropActive
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -68,6 +75,9 @@ constexpr Bit kMaterialBits[] = {
     {0x10, "mat.bit.sort_primitives_far_z"}, {0x20, "mat.bit.full_resolution"},
 };
 
+/// The layer rows' drag; the rows themselves are the picked ones.
+constexpr const char* kLayersPayload = "WDX_MATERIAL_LAYERS";
+
 using ui::TextureLabel;
 
 u32 BoundMaterial(const wem::Model& model, wem::ProfileId profile, u32 slot) {
@@ -97,33 +107,75 @@ std::string TextureStem(const wem::Document& document, u32 texture) {
 
 // ---- Writing ---------------------------------------------------------------------
 
+void MaterialPanel::CommitTogether(edit::EditSession& session, std::vector<edit::MaterialValueEdit> edits) {
+    std::erase_if(edits, [](const edit::MaterialValueEdit& one) { return one.empty(); });
+    const bool several = edits.size() > 1;
+    if (several)
+        session.BeginGroup(
+            i18n::Formatted("edit.panel.counted", T("mat.section.material"), static_cast<i32>(edits.size())));
+    for (edit::MaterialValueEdit& one : edits)
+        session.Commit(std::move(one));
+    if (several)
+        session.EndGroup();
+}
+
+void MaterialPanel::BeginGesture(const edit::EditSession& session, u32 material) {
+    if (gestureActive_)
+        return;
+    const auto capture = [&](u32 one) {
+        gestureCaptures_.push_back(
+            edit::CaptureMaterial(session.Document(), session.ModelIndex(), session.Profile(), one));
+    };
+    gestureCaptures_.clear();
+    capture(material);
+    std::for_each(spread_.Others().begin(), spread_.Others().end(), capture);
+    gestureActive_ = true;
+}
+
+void MaterialPanel::EndGesture(edit::EditSession& session) {
+    if (!gestureActive_)
+        return;
+    gestureActive_ = false;
+    std::vector<edit::MaterialValueEdit> edits;
+    for (edit::MaterialCapture& before : std::exchange(gestureCaptures_, {}))
+        edits.push_back(edit::MakeMaterialValueEdit(session.Document(), session.ModelIndex(), std::move(before)));
+    CommitTogether(session, std::move(edits));
+}
+
 void MaterialPanel::ContinuousWrite(edit::EditSession& session, u32 material, bool changed,
                                     const native::MdxMaterial& block) {
     wem::Document& document = session.Document();
     // Captured on activation, BEFORE this frame's write: a slider clicked
     // somewhere along its track has already moved on the frame it activates.
-    if (ImGui::IsItemActivated() && !gestureActive_) {
-        gestureCapture_ = edit::CaptureMaterial(document, session.ModelIndex(), session.Profile(), material);
-        gestureActive_ = true;
-    }
-    if (changed)
+    if (ImGui::IsItemActivated())
+        BeginGesture(session, material);
+    if (changed) {
         edit::ApplyMaterialBlock(document, session.ModelIndex(), session.Profile(), material, block);
-    if (ImGui::IsItemDeactivated() && gestureActive_) {
-        gestureActive_ = false;
-        session.Commit(edit::MakeMaterialValueEdit(document, session.ModelIndex(),
-                                                   std::move(gestureCapture_)));
-        gestureCapture_ = {};
+        for (const auto& [other, theirs] : spread_.After(block))
+            edit::ApplyMaterialBlock(document, session.ModelIndex(), session.Profile(), other, theirs);
     }
+    if (ImGui::IsItemDeactivated())
+        EndGesture(session);
 }
 
 void MaterialPanel::DiscreteWrite(edit::EditSession& session, u32 material,
                                   const native::MdxMaterial& block, const std::vector<u32>& remap) {
-    std::string why;
-    edit::MaterialValueEdit edit = edit::SetMaterialBlock(
-        session.Document(), session.ModelIndex(), session.Profile(), material, block, remap, &why);
-    if (!why.empty())
-        notice_ = why;
-    session.Commit(std::move(edit));
+    const auto* was = std::get_if<native::MdxMaterial>(
+        &session.Document().models[session.ModelIndex()].setFor(session.Profile())->materials[material].Native());
+    const bool stack = !remap.empty() || !was || was->layers.size() != block.layers.size();
+    std::vector<edit::MaterialValueEdit> edits;
+    const auto set = [&](u32 one, const native::MdxMaterial& to, const std::vector<u32>& layers) {
+        std::string why;
+        edits.push_back(edit::SetMaterialBlock(session.Document(), session.ModelIndex(), session.Profile(), one, to,
+                                               layers, &why));
+        if (!why.empty())
+            notice_ = why;
+    };
+    set(material, block, remap);
+    if (!stack)
+        for (const auto& [other, theirs] : spread_.After(block))
+            set(other, theirs, {});
+    CommitTogether(session, std::move(edits));
 }
 
 void MaterialPanel::CommitTexture(edit::EditSession& session, u32 texture,
@@ -131,23 +183,47 @@ void MaterialPanel::CommitTexture(edit::EditSession& session, u32 texture,
     session.Commit(edit::SetTexture(session.Document(), texture, value));
 }
 
-bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document, u32& texture, f32 narrower) {
+bool MaterialPanel::FieldColour(const char* label, f32* colour, i32 parts, bool mixed) {
+    // Under one ID mixed or not while several are picked: the first change
+    // makes them agree.
+    if (spread_.Several())
+        return ui::MixedColor(label, colour, parts, 0, mixed);
+    return parts == 4 ? ImGui::ColorEdit4(label, colour) : ImGui::ColorEdit3(label, colour);
+}
+
+bool MaterialPanel::FieldInt(const char* label, i32& value, bool mixed) {
+    return spread_.Several() ? ui::MixedInput(label, value, "%d", 0, mixed) : ImGui::InputInt(label, &value);
+}
+
+bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document, u32& texture, bool mixed) {
     bool picked = false;
     ImGui::PushID(id);
     // The arrow opens the texture on the Textures tab.
-    ImGui::SetNextItemWidth(std::max(ui::GoToFieldWidth() - narrower, 1.0f));
-    if (ImGui::BeginCombo("##texture", TextureLabel(document, texture).c_str())) {
+    const f32 width = ui::GoToFieldWidth();
+    const f32 room = width - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SetNextItemWidth(width);
+    const std::string shown =
+        mixed ? std::string(ui::kMixed) : ui::FitName(TextureLabel(document, texture), std::max(room, 1.0f));
+    if (ui::SearchCombo combo("##texture", shown.c_str(), document.textures.size()); combo) {
+        const u32 was = texture;
         for (u32 t = 0; t < document.textures.size(); ++t) {
-            if (ImGui::Selectable(TextureLabel(document, t).c_str(), t == texture)) {
-                picked = t != texture;
+            const std::string name = TextureLabel(document, t);
+            if (!combo.Shows(name.c_str()))
+                continue;
+            const bool held = t == was && !mixed;
+            if (combo.Row(name.c_str(), held)) {
+                picked = !held;
                 texture = t;
             }
             if (!document.textures[t].path.empty() && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", document.textures[t].path.c_str());
         }
-        ImGui::EndCombo();
+    } else if (!mixed && texture < document.textures.size() && !document.textures[texture].path.empty() &&
+               ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", document.textures[texture].path.c_str());
     }
-    ui::GoToThenLabel(ctx_, id, UiContext::GoToRequest::Kind::Texture, texture, texture < document.textures.size());
+    ui::GoToThenLabel(ctx_, id, UiContext::GoToRequest::Kind::Texture, texture,
+                      texture < document.textures.size() && !mixed);
     ImGui::PopID();
     return picked;
 }
@@ -167,6 +243,17 @@ void MaterialPanel::BuildMaterialName(edit::EditSession& session, u32 slot) {
         session.Commit(edit::RenameMaterial(session.Document(), session.ModelIndex(), slot, nameBuffer_));
 }
 
+bool MaterialPanel::MaterialSection() {
+    const usize several = spread_.Others().size() + 1;
+    const std::string title =
+        several > 1 ? i18n::Formatted("edit.panel.counted", T("mat.section.material"), static_cast<i32>(several))
+                    : std::string(T("mat.section.material"));
+    const bool open = ui::Section("mat.section.material", ui::Icon::Material, true, title.c_str());
+    if (several > 1)
+        ImGui::SetItemTooltip("%s", T("mat.several.tip"));
+    return open;
+}
+
 void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
     wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
@@ -174,6 +261,12 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
     const wem::ProfileMaterialSet* set = model.setFor(session.Profile());
     if (!set || material >= set->materials.size())
         return;
+    const std::vector<u32> picked = slotPicks_.Rows();
+    spread_.Open(document, session.ModelIndex(), session.Profile(), material,
+                 edit::MaterialsLike(document, session.ModelIndex(), session.Profile(), material, picked));
+    // Of another game's block or another kind: the form is of the one alone.
+    if (!spread_.Several())
+        ui::SeveralPicked(slotPicks_.Count(), model.materialSlots[slot].c_str());
     // A StarCraft II or Heroes block has its own forms (material_forms_sc2.cpp).
     if (const auto* m3 = std::get_if<native::M3Material>(&set->materials[material].Native())) {
         const native::M3Material block = *m3;
@@ -188,6 +281,7 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
         formSlot_ = slot;
         formLayer_ = 0;
         formMap_ = 0;
+        layersActive_ = false;
         nameBuffer_ = model.materialSlots[slot];
     }
     if (shotLayer_ != wem::kInvalidIndex)
@@ -198,28 +292,57 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
     if (!ImGui::IsAnyItemActive() && nameBuffer_ != model.materialSlots[slot])
         nameBuffer_ = model.materialSlots[slot];
 
-    // ---- The header (§7.1) ----
-    ImGui::SeparatorText(T("mat.section.material"));
+    // The longest of the labels, a curve button after them.
+    const form_kit::LabelRoom room({"mat.field.priority_plane", "mat.field.filter_mode", "mat.field.source_version",
+                                    "mat.field.emissive_gain", "mat.field.fresnel_colour",
+                                    "mat.field.fresnel_opacity", "mat.field.fresnel_team"},
+                                   ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
+    if (MaterialSection())
+        BuildMaterialHeader(session, slot, material, block);
+    if (ui::Section("mat.section.layers", ui::Icon::Frames)) {
+        BuildLayerStack(session, slot, material, block);
+        // The stack may have just been rewritten; the form reads the block afresh.
+        const auto* current = std::get_if<native::MdxMaterial>(
+            &session.Document().models[session.ModelIndex()].setFor(session.Profile())->materials[material].Native());
+        if (current && formLayer_ < current->layers.size())
+            BuildLayerForm(session, slot, material, *current);
+    }
+    ForgetLayerRequests();
+    BuildAnimation(session, slot);
+}
+
+// ---- The header (§7.1) -----------------------------------------------------------
+
+void MaterialPanel::BuildMaterialHeader(edit::EditSession& session, u32 slot, u32 material,
+                                        const native::MdxMaterial& block) {
     BuildMaterialName(session, slot);
 
     {
         native::MdxMaterial edited = block;
         int priority = edited.priorityPlane;
-        const bool changed = ImGui::DragInt(T("mat.field.priority_plane"), &priority, 0.2f);
+        const bool changed = ui::MixedDragInt<i32>(T("mat.field.priority_plane"), &priority, 1, 0.2f, INT_MIN, INT_MAX,
+                                                   spread_.Ask(edited, edited.priorityPlane));
         edited.priorityPlane = priority;
         ContinuousWrite(session, material, changed, edited);
+        ImGui::SetItemTooltip("%s", T("mat.field.priority_plane.tip"));
     }
     if (ImGui::TreeNode(T("mat.field.legacy_flags"))) {
         ImGui::SetItemTooltip("%s", T("mat.field.legacy_flags.tip"));
         native::MdxMaterial edited = block;
         u32 word = static_cast<u32>(edited.flags);
+        const u32 differ = spread_.AskBits(edited, edited.flags);
+        u32 pressed = 0;
         bool changed = false;
         for (const Bit& bit : kMaterialBits)
-            changed |= BitCheckbox(bit, word);
+            changed |= BitCheckbox(bit, word, differ, &pressed);
         // The word itself, so an unnamed bit round-trips.
-        if (HexWord(T("mat.field.raw_flags"), word))
+        if (HexWord(T("mat.field.raw_flags"), word, differ != 0)) {
+            pressed = ~0u;
             changed = true;
+        }
+        ImGui::SetItemTooltip("%s", T("mat.m3.raw_flags.tip"));
         if (changed) {
+            spread_.Set(pressed);
             edited.flags = static_cast<native::MdxMaterialFlag>(word);
             DiscreteWrite(session, material, edited);
         }
@@ -228,37 +351,133 @@ void MaterialPanel::BuildMaterialForm(edit::EditSession& session, u32 slot) {
         ImGui::SetItemTooltip("%s", T("mat.field.legacy_flags.tip"));
     }
     ImGui::LabelText(T("mat.field.source_version"), "%u", block.sourceVersion);
+    ImGui::SetItemTooltip("%s", T("mat.field.source_version.tip"));
+}
 
-    BuildLayerStack(session, slot, material, block);
-    // The stack may have just been rewritten; the form reads the block afresh.
-    const auto* current = std::get_if<native::MdxMaterial>(
-        &session.Document().models[session.ModelIndex()].setFor(session.Profile())->materials[material].Native());
-    if (current && formLayer_ < current->layers.size())
-        BuildLayerForm(session, slot, material, *current);
-    BuildAnimation(session, slot);
+void MaterialPanel::SayPasteRefused(const edit::LayerPasteOutcome& outcome) {
+    using enum edit::LayerPasteRefusal;
+    switch (outcome.refusal) {
+    case None:
+        return;
+    case Empty:
+        notice_ = T("mat.layer.paste.empty");
+        return;
+    case Game:
+        notice_ = T("mat.layer.paste.game");
+        return;
+    case Shader:
+        notice_ = T("mat.layer.paste.shader");
+        return;
+    case Slot:
+        notice_ = T("mat.layer.paste.slot");
+        return;
+    case Block:
+        notice_ = outcome.why.empty() ? std::string(T("mat.layer.paste.shader")) : outcome.why;
+        return;
+    }
+}
+
+void MaterialPanel::LayerClipButtons(bool canCopy) {
+    using hotkeys::Hotkey;
+    if (track_ui::IconButton("##copylayer", ui::Icon::Copy, canCopy))
+        layerCopyRequested_ = true;
+    ui::VerbTip("mat.layer.copy.tip", Hotkey::LayerCopy);
+    ImGui::SameLine();
+    const bool held = !edit::SharedLayerClipboard().empty();
+    if (track_ui::IconButton("##pastelayer", ui::Icon::Paste, held))
+        layerPasteRequested_ = true;
+    ui::VerbTip(held ? "mat.layer.paste.tip" : "mat.layer.paste.empty", Hotkey::LayerPaste);
+}
+
+void MaterialPanel::LayerClipMenu() {
+    using hotkeys::Hotkey;
+    if (ImGui::MenuItem(T("mat.layer.copy"), hotkeys::Label(Hotkey::LayerCopy).c_str()))
+        layerCopyRequested_ = true;
+    if (ImGui::MenuItem(T("mat.layer.paste"), hotkeys::Label(Hotkey::LayerPaste).c_str(), false,
+                        !edit::SharedLayerClipboard().empty()))
+        layerPasteRequested_ = true;
 }
 
 void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 material,
                                     const native::MdxMaterial& block) {
     const wem::Document& document = session.Document();
-    ImGui::SeparatorText(T("mat.section.layers"));
     // Each row: its index, its colour map's thumbnail, its filter mode and its
     // alpha. The first is marked base: its filter mode is how the whole stack
     // meets the scene, so moving a layer into first place changes the
     // material's blend (§7.2).
     constexpr f32 kLayerThumb = 20.0f;
-    for (u32 i = 0; i < block.layers.size(); ++i) {
+    layerPicks_.Follow(formLayer_, block.layers.size(), (session.Serial() << 20) ^ material);
+    const ImGuiIO& io = ImGui::GetIO();
+    const u32 count = static_cast<u32>(block.layers.size());
+    // Asked for by the buttons, the rows' menu, a drag or the Delete key.
+    enum class Ask : u8 { None, Add, Duplicate, Remove, Up, Down, Drop };
+    Ask ask = layerDeleteRequested_ ? Ask::Remove : Ask::None;
+    u32 dropAt = 0;
+    for (u32 i = 0; i < count; ++i) {
         const native::MdxLayer& layer = block.layers[i];
         const u32 filter = std::min<u32>(static_cast<u32>(layer.filterMode),
                                          static_cast<u32>(std::size(kFilterKeys)) - 1u);
         char row[256];
         std::snprintf(row, sizeof(row), "##layer%u", i);
-        if (ImGui::Selectable(row, formLayer_ == i, ImGuiSelectableFlags_AllowOverlap,
-                              ImVec2(0.0f, kLayerThumb)))
-            formLayer_ = i;
+        const bool picked = layerPicks_.Has(i);
+        if (ui::PickRow(row, picked, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, kLayerThumb))) {
+            layerPicks_.Click(i, io.KeyCtrl, io.KeyShift);
+            formLayer_ = layerPicks_.Primary();
+            layersActive_ = true;
+            notice_.clear();
+        }
         const ImVec2 at = ImGui::GetItemRectMin();
+        const ImVec2 to = ImGui::GetItemRectMax();
+        // A row drags to another place, with the others picked when it is one
+        // of them.
+        if (count > 1 && ImGui::BeginDragDropSource()) {
+            layerPicks_.Menu(i);
+            formLayer_ = layerPicks_.Primary();
+            layersActive_ = true;
+            ImGui::SetDragDropPayload(kLayersPayload, nullptr, 0);
+            char dragged[64];
+            std::snprintf(dragged, sizeof(dragged), T("mat.layer.row"), static_cast<int>(i));
+            ui::SeveralPicked(layerPicks_.Count(), dragged);
+            if (layerPicks_.Count() == 1)
+                ImGui::TextUnformatted(dragged);
+            ImGui::EndDragDropSource();
+        }
+        if (ImGui::BeginDragDropTarget()) {
+            const bool below = io.MousePos.y > (at.y + to.y) * 0.5f;
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
+                    kLayersPayload, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                const f32 y = below ? to.y : at.y;
+                ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x, y), ImVec2(to.x, y),
+                                                    ImGui::GetColorU32(ImGuiCol_DragDropTarget), 2.0f);
+                if (payload->IsDelivery()) {
+                    ask = Ask::Drop;
+                    dropAt = below ? i + 1 : i;
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
+        char menu[32];
+        std::snprintf(menu, sizeof(menu), "##layermenu%u", i);
+        if (ImGui::BeginPopupContextItem(menu)) {
+            if (ImGui::IsWindowAppearing()) {
+                layerPicks_.Menu(i);
+                formLayer_ = layerPicks_.Primary();
+                layersActive_ = true;
+            }
+            LayerClipMenu();
+            if (ImGui::MenuItem(T("mat.layer.duplicate")))
+                ask = Ask::Duplicate;
+            if (ImGui::MenuItem(T("mat.layer.up"), nullptr, false, layerPicks_.Rows().front() > 0))
+                ask = Ask::Up;
+            if (ImGui::MenuItem(T("mat.layer.down"), nullptr, false, layerPicks_.Rows().back() + 1 < count))
+                ask = Ask::Down;
+            if (ImGui::MenuItem(T("mat.layer.remove"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false,
+                                layerPicks_.Count() < count))
+                ask = Ask::Remove;
+            ImGui::EndPopup();
+        }
         const u32 map = edit::ColourMapOfLayer(layer);
-        if (ImGui::IsItemHovered())
+        if (ImGui::IsItemHovered() && !ImGui::IsDragDropActive())
             ImGui::SetTooltip("%s%s%s", TextureLabel(document, map).c_str(), i == 0 ? "\n" : "",
                               i == 0 ? T("mat.layer.base.tip") : "");
         ImGui::SameLine(0.0f, 0.0f);
@@ -272,42 +491,101 @@ void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 ma
         ImGui::Text("%s  %.2f", T(kFilterKeys[filter]), static_cast<double>(layer.alpha));
         if (i == 0) {
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", T("mat.layer.base"));
+            ui::RowQuiet(picked, T("mat.layer.base"));
         }
     }
+    const std::vector<u32> picked = layerPicks_.Rows();
+    char name[64];
+    std::snprintf(name, sizeof(name), T("mat.layer.row"), static_cast<int>(formLayer_));
+    ui::SeveralPicked(picked.size(), name);
 
+    const bool last = picked.size() >= count;
+    if (ui::IconButton("##addlayer", ui::Icon::Add, T("mat.layer.add")))
+        ask = Ask::Add;
+    ui::VerbTip("mat.layer.add.tip");
+    ImGui::SameLine();
+    if (track_ui::IconButton("##duplicatelayer", ui::Icon::Duplicate))
+        ask = Ask::Duplicate;
+    ui::VerbTip("mat.layer.duplicate.tip");
+    ImGui::SameLine();
+    LayerClipButtons(!picked.empty());
+    ImGui::SameLine();
+    if (track_ui::IconButton("##removelayer", ui::Icon::Delete, !last))
+        ask = Ask::Remove;
+    if (last)
+        ui::VerbTip("mat.layer.last");
+    else
+        ui::VerbTip("mat.layer.remove.tip", hotkeys::Hotkey::Delete);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(picked.empty() || picked.front() == 0);
+    if (ImGui::ArrowButton("##layerup", ImGuiDir_Up))
+        ask = Ask::Up;
+    ImGui::EndDisabled();
+    ui::VerbTip("mat.layer.up.tip");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(picked.empty() || picked.back() + 1 >= count);
+    if (ImGui::ArrowButton("##layerdown", ImGuiDir_Down))
+        ask = Ask::Down;
+    ImGui::EndDisabled();
+    ui::VerbTip("mat.layer.down.tip");
+
+    // What the menu or a drag picked this frame counts.
+    const std::vector<u32> rows = layerPicks_.Rows();
+    if (layerCopyRequested_ && !rows.empty()) {
+        edit::SharedLayerClipboard() = edit::CopyLayersToClipboard(document, block, rows);
+        char text[128];
+        std::snprintf(text, sizeof(text), T("mat.layer.copied"), static_cast<u32>(rows.size()));
+        notice_ = text;
+    }
+    if (layerPasteRequested_) {
+        // After the last of the picked ones, as Add and Duplicate put theirs.
+        edit::LayerPasteOutcome pasted =
+            edit::PasteLayers(session.Document(), session.ModelIndex(), session.Profile(), material,
+                              rows.empty() ? count - 1u : rows.back(), edit::SharedLayerClipboard());
+        notice_.clear();
+        SayPasteRefused(pasted);
+        if (session.Commit(std::move(pasted.edit))) {
+            session.TextureSets().Remap(document.models[session.ModelIndex()], session.Profile(), slot, pasted.remap);
+            layerPicks_.Made(pasted.made, count + pasted.made.size());
+            formLayer_ = layerPicks_.Primary();
+            layersActive_ = true;
+        }
+        return;
+    }
     edit::LayerEdit op;
-    u32 selectAfter = formLayer_;
-    if (ImGui::SmallButton(T("mat.layer.add"))) {
+    std::vector<u32> made;
+    switch (ask) {
+    case Ask::None:
+        break;
+    case Ask::Add:
         op = edit::AddLayer(block, formLayer_);
-        selectAfter = formLayer_ + 1;
+        made = {formLayer_ + 1};
+        break;
+    case Ask::Duplicate:
+        op = edit::DuplicateLayers(block, rows);
+        for (u32 k = 0; k < rows.size(); ++k)
+            made.push_back(rows[k] + k + 1);
+        break;
+    case Ask::Remove:
+        op = edit::RemoveLayers(block, rows);
+        if (op.ok)
+            made = {std::min<u32>(rows.front(), static_cast<u32>(op.block.layers.size()) - 1u)};
+        else
+            notice_ = T("mat.layer.last");
+        break;
+    case Ask::Up:
+        op = edit::MoveLayers(block, rows, rows.front() - 1);
+        break;
+    case Ask::Down:
+        op = edit::MoveLayers(block, rows, rows.back() + 2);
+        break;
+    case Ask::Drop:
+        op = edit::MoveLayers(block, rows, dropAt);
+        break;
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton(T("mat.layer.duplicate"))) {
-        op = edit::DuplicateLayer(block, formLayer_);
-        selectAfter = formLayer_ + 1;
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(block.layers.size() <= 1);
-    if (ImGui::SmallButton(T("mat.layer.remove")))
-        op = edit::RemoveLayer(block, formLayer_);
-    ImGui::EndDisabled();
-    if (block.layers.size() <= 1)
-        ImGui::SetItemTooltip("%s", T("mat.layer.last"));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(formLayer_ == 0);
-    if (ImGui::SmallButton(T("mat.layer.up"))) {
-        op = edit::MoveLayer(block, formLayer_, true);
-        selectAfter = formLayer_ - 1;
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(formLayer_ + 1 >= block.layers.size());
-    if (ImGui::SmallButton(T("mat.layer.down"))) {
-        op = edit::MoveLayer(block, formLayer_, false);
-        selectAfter = formLayer_ + 1;
-    }
-    ImGui::EndDisabled();
+    if (op.ok && made.empty())
+        for (const u32 row : rows)
+            made.push_back(op.remap[row]);
     if (op.ok) {
         // One entry, the layer map carrying every track and feature with its
         // layer (§6.1 steps 3 and 4), and what a keyed set was offered (§7.6).
@@ -315,7 +593,8 @@ void MaterialPanel::BuildLayerStack(edit::EditSession& session, u32 slot, u32 ma
         DiscreteWrite(session, material, op.block, op.remap);
         if (session.Revision() != revision)
             session.TextureSets().Remap(document.models[session.ModelIndex()], session.Profile(), slot, op.remap);
-        formLayer_ = std::min<u32>(selectAfter, static_cast<u32>(op.block.layers.size()) - 1u);
+        layerPicks_.Made(made, op.block.layers.size());
+        formLayer_ = layerPicks_.Primary();
     }
 }
 

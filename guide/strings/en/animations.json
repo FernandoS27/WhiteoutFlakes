@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> As in Nodes, without {{UI:edit.delete}}: here {{KEY:delete}} erases keys.",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} and {{UI:edit.auto_ik}}, and {{UI:edit.blend}} under the gizmo's space and snap.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> The windows: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} and {{UI:ribbon.reduce_keys}}.",
-  "leg.panel": "<strong>The {{UI:animations.panel.title}} panel.</strong> The selected node's tracks, each with its count of keys, how it interpolates and its value at the playhead, and under them the {{UI:mix.title}}.",
+  "leg.panel": "<strong>The {{UI:animations.panel.title}} panel.</strong> The selected node's tracks, each with its count of keys, how it interpolates and its value at the playhead, and under them {{UI:poses.title}} and {{UI:mix.title}}.",
   "leg.timeline": "<strong>The timeline.</strong> A scrubber, a ruler, the keys of the selected nodes, and a row with the animation's name, the transport, {{UI:timeline.set_key}}, {{UI:createkey.title}} and the filters.",
 
   "for.p1": "A model's motion is a list of named animations, each a stretch of time, and for each node up to three tracks of keys in it: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} and {{UI:timeline.channel.scale}}. The timeline shows one animation at a time, and the keys of whatever is selected.",
@@ -21,7 +21,7 @@
   "c.ends": "To the first and the last moment of the animation.",
   "c.menu.name": "A right click on the keys",
   "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} and {{UI:timeline.filter}}. Keys are selected on the track and dragged along it to move them in time.",
-  "c.mirror": "On the wheel's {{UI:edit.wheel.animate}} ring. While it is on, a drag in the view is made on the other side of the rig as well, reflected: move the left foot with {{UI:edit.auto_ik}} and the right foot goes to the mirrored place, turn a bone and its pair on the other side turns the mirrored way.",
+  "c.mirror": "In the ribbon, beside {{UI:edit.blend}}, and on the wheel's {{UI:edit.wheel.animate}} ring. While it is on, a drag in the view is made on the other side of the rig as well, reflected: move the left foot with {{UI:edit.auto_ik}} and the right foot goes to the mirrored place, turn a bone and its pair on the other side turns the mirrored way.",
   "c.roll.name": "A foot's three dots",
   "c.roll": "With {{UI:edit.auto_ik}} on and {{UI:edit.rotate}} in hand, a selected foot shows three dots on its sole: the heel, the ball and the tip of the toes. Click one, and turning the foot then rolls it about that dot, the leg following; about the ball, the toes keep their own turn. Click the picked dot again to turn about the ankle.",
   "c.swivel.name": "The dot by a knee or an elbow",

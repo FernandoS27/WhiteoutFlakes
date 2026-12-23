@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Eliminar</span></td><td>Eliminar el material seleccionado. Sus geosets y emisores pasan a usar el material que elijas.</td><td class="keys"><kbd>Supr</kbd></td></tr>
       <tr><td><span class="ui">Renombrar</span></td><td>Renombrar el material seleccionado.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Purgar</span></td><td>Elimina todos los materiales que no usa ninguna malla ni ningún emisor.</td><td></td></tr>
-      <tr><td><span class="ui">Capas</span></td><td><span class="ui">Añadir</span>, <span class="ui">Duplicar</span>, <span class="ui">Quitar</span>, <span class="ui">Subir</span> y <span class="ui">Bajar</span> construyen la pila. Un material conserva al menos una capa. Pon su alfa a 0 para ocultarla.</td><td></td></tr>
+      <tr><td><span class="ui">Capas</span></td><td>Los botones junto a la lista son <span class="ui">Añadir</span>, <span class="ui">Duplicar</span>, <span class="ui">Quitar</span>, <span class="ui">Subir</span> y <span class="ui">Bajar</span>. Una fila también se puede arrastrar a su sitio. <span class="ui">Copiar</span> y <span class="ui">Pegar</span> llevan capas a otro material o a otro modelo. Un material conserva al menos una capa. Pon su alfa a 0 para ocultarla.</td><td></td></tr>
+      <tr><td><span class="ui">Copiar</span><br><span class="ui">Pegar</span></td><td>Copia las capas seleccionadas, con sus texturas, para pegarlas en otro material u otro modelo. Lo que las anima se queda aquí. Pega las capas copiadas después de la seleccionada. En un material de StarCraft II la copiada ocupa el lugar de la seleccionada.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Modo de fusión</span></td><td><span class="ui">Opaco</span>, <span class="ui">Clave alfa</span>, <span class="ui">Mezcla</span>, <span class="ui">Aditivo</span>, <span class="ui">Aditivo (alfa)</span>, <span class="ui">Modular</span> o <span class="ui">Modular 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Sombreado</span></td><td>Una casilla para cada uno; entre ellos, <span class="ui">Sin sombreado</span>, <span class="ui">Dos caras</span>, <span class="ui">Sin niebla</span>, <span class="ui">Sin prueba de profundidad</span>, <span class="ui">Sin escritura de profundidad</span>, <span class="ui">Caras traseras para sombras</span> y <span class="ui">Oclusión ambiental</span>.</td><td></td></tr>
       <tr><td><span class="ui">Sombreador</span></td><td>Cuál de los sombreadores del juego dibuja la capa: <span class="ui">HD</span>, <span class="ui">Cristal</span>, <span class="ui">SD on HD</span> o <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Animación de textura</span></td><td><span class="ui">Añadir animación de textura</span> le da una a la capa. El <span class="ui">Editor TVAnim</span> mueve, gira y escala entonces las UV de la capa a lo largo del tiempo.</td><td></td></tr>
       <tr><td><span class="ui">Nueva</span></td><td>En la pestaña <span class="ui">Texturas</span>. Añadir texturas: desde el almacenamiento o desde el disco, varias a la vez, o una reemplazable.</td><td></td></tr>
       <tr><td><span class="ui">Revincular</span></td><td>En la pestaña <span class="ui">Texturas</span>, donde <span class="ui">Renombrar</span> pasa a ser <span class="ui">Revincular</span>. Apuntar la textura seleccionada a otro archivo. Todo lo que la usa la sigue.</td><td></td></tr>
+      <tr><td><span class="ui">Usado por</span></td><td>En la pestaña <span class="ui">Texturas</span>. Los materiales, conjuntos de texturas y emisores que usan la textura seleccionada. La flecha junto a cada uno lleva a él.</td><td></td></tr>
       <tr><td><span class="ui">Rehornear por conjunto UV</span></td><td>En la pestaña <span class="ui">Texturas</span>. Redibuja las texturas de uno de los conjuntos UV del modelo en otro, para que un diseño nuevo conserve la pintura antigua.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Animar</span>.</strong> Reproducir la secuencia actual del modelo sobre la muestra.</li>
   <li><strong><span class="ui">Ventana</span>.</strong> Mostrar la muestra en una ventana propia, tan grande como la arrastres. Mientras la ventana está abierta, el panel le deja la muestra.</li>
   <li><strong><span class="ui">Conjunto UV</span></strong>, en cada capa: cuál de los conjuntos UV de la malla lee la capa.</li>
+  <li><strong>Varios a la vez.</strong> Lo que cambies aquí se aplica a todos los materiales elegidos de este tipo. Un guion marca un valor que no comparten.</li>
 </ul>
 
 <h2 id="work">Cómo se trabaja</h2>

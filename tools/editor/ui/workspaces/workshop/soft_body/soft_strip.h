@@ -40,8 +40,13 @@ public:
     void GoToEnd();
     void TogglePlay();
     void Step(i32 direction);
+    /// The clip the strip's box lists @p step after the one it shows: at rest
+    /// before the first.
+    void StepClip(i32 step);
 
 private:
+    /// @p clip on the strip from its start, ~0 the model at rest.
+    void ShowClip(u32 clip);
     void BuildControls(edit::EditSession& session);
     void BuildNames(edit::EditSession& session, ImVec2 at, f32 width);
     void BuildBars(edit::EditSession& session, ImVec2 size);

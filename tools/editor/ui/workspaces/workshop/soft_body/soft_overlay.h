@@ -82,7 +82,11 @@ public:
     void LightFromList(std::span<const u32> meshes) {
         listed_.assign(meshes.begin(), meshes.end());
     }
-    void ChooseMaterials(edit::EditSession& session, std::span<const u32> slots, bool add);
+    /// @p slots' faces into the choice, or with @p on false out of it.
+    void ChooseMaterials(edit::EditSession& session, std::span<const u32> slots, bool on);
+    /// Per material slot, how much of what it draws is chosen: 0 none, 1 some
+    /// of it, 2 all of it.
+    std::vector<u8> MaterialsChosen(edit::EditSession& session) const;
     /// The faces whose points take at least half their weight from @p bones.
     void ChooseBones(edit::EditSession& session, std::span<const u32> bones, bool add);
     /// A saved selection's faces, or the faces its points enclose.

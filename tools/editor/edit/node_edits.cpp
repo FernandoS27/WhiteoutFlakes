@@ -629,8 +629,11 @@ NodePropsEdit WriteNodeProps(NodeTree& tree, u32 node, NodeProps props, bool kee
     // flipping one moves this node's world bind without touching a single
     // `local`, and the pose rows and the pivots have to follow it. Kept in
     // place, the node's own local is what moves instead, so it is `edited`.
+    // With the bits as they were it stands where it does: worked out again it
+    // would come back rounded.
+    const bool relocal = keepWorld && before.flags != props.flags;
     const Matrix44f world = wem::ToMatrix(tree.worldBind(node));
-    const std::vector<u32> edited = keepWorld ? std::vector<u32>{node} : std::vector<u32>{};
+    const std::vector<u32> edited = relocal ? std::vector<u32>{node} : std::vector<u32>{};
     edit.rest = ApplyToSubtrees(tree, {node}, edited, [&] {
         Node& target = tree.nodes[node];
         target.name = props.name;
@@ -639,7 +642,7 @@ NodePropsEdit WriteNodeProps(NodeTree& tree, u32 node, NodeProps props, bool kee
         target.payload = props.payload;
         target.sc2Billboards = props.billboards;
         target.sc2ShadowBox = props.shadowBox;
-        if (keepWorld)
+        if (relocal)
             target.local = wem::FromMatrix(
                 world * Matrix44f::inverse(wem::ToMatrix(EffectiveParentBind(tree, node))));
     });

@@ -266,13 +266,60 @@ NormalsSaid RunGroup(const ElementScope& scope, MeshLevel level) {
     });
 }
 
+namespace {
+
+shading::AutoSmoothOptions OptionsOf(const AutoSmoothParams& params) {
+    shading::AutoSmoothOptions options;
+    options.angle = std::clamp(params.angleDeg, 0.0f, 180.0f) * kDegrees;
+    options.keepHard = params.keepHard;
+    options.hardAtUvSeams = params.hardAtUvSeams;
+    return options;
+}
+
+/// Past this many faces a degree of the drag is no longer worked out at once.
+constexpr u32 kMostPreviewFaces = 150000;
+
+std::vector<u32> SharpEdges(const wem::Mesh& mesh) {
+    std::vector<u32> out;
+    const auto sharp = mesh.attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge);
+    const geom::Topology& topology = mesh.topology();
+    for (u32 e = 0; e < sharp.size() && e < topology.edgeCount(); ++e)
+        if (sharp[e] != 0 && !topology.isDeleted(geom::EdgeId(e)))
+            out.push_back(e);
+    return out;
+}
+
+} // namespace
+
+bool PreviewAutoSmooth(const ElementScope& scope, MeshLevel level, const AutoSmoothParams& params,
+                       std::vector<std::vector<u32>>& hard) {
+    const Views views = ViewsOf(scope);
+    u64 faces = 0;
+    for (const wem::Mesh* mesh : views.meshes)
+        faces += mesh->topology().faceCount();
+    if (views.meshes.empty() || faces > kMostPreviewFaces)
+        return false;
+    // The command itself, on copies.
+    std::vector<wem::Mesh> copies;
+    copies.reserve(views.meshes.size());
+    for (const wem::Mesh* mesh : views.meshes)
+        copies.push_back(*mesh);
+    std::vector<wem::Mesh*> targets;
+    for (wem::Mesh& mesh : copies)
+        targets.push_back(&mesh);
+    shading::Surface surface(targets);
+    shading::Adopt(surface);
+    shading::AutoSmooth(surface, PickedOf(scope.session, views.ids, level), LevelOf(level), OptionsOf(params));
+    hard.assign(scope.offered.size(), {});
+    for (usize i = 0; i < copies.size(); ++i)
+        hard[views.ids[i]] = SharpEdges(copies[i]);
+    return true;
+}
+
 NormalsSaid RunAutoSmooth(const ElementScope& scope, MeshLevel level, const AutoSmoothParams& params) {
     return Run(scope, level, [&](const Body& body) {
-        shading::AutoSmoothOptions options;
-        options.angle = std::clamp(params.angleDeg, 0.0f, 180.0f) * kDegrees;
-        options.keepHard = params.keepHard;
-        options.hardAtUvSeams = params.hardAtUvSeams;
-        const shading::ShadingChange change = shading::AutoSmooth(body.surface, body.picked, body.level, options);
+        const shading::ShadingChange change =
+            shading::AutoSmooth(body.surface, body.picked, body.level, OptionsOf(params));
         if (change.empty())
             return Refuse("edit.normals.refused.already_smooth");
         shading::FinishShading(body.surface, change.corners);
@@ -489,13 +536,8 @@ NormalsSaid RunBuildTangents(const ElementScope& scope) {
 std::vector<std::vector<u32>> HardEdges(const ElementScope& scope) {
     std::vector<std::vector<u32>> out(scope.offered.size());
     const Views views = ViewsOf(scope);
-    for (usize i = 0; i < views.meshes.size(); ++i) {
-        const auto sharp = views.meshes[i]->attributes.get<const u8>(geom::names::kSharp, geom::Domain::Edge);
-        const geom::Topology& topology = views.meshes[i]->topology();
-        for (u32 e = 0; e < sharp.size() && e < topology.edgeCount(); ++e)
-            if (sharp[e] != 0 && !topology.isDeleted(geom::EdgeId(e)))
-                out[views.ids[i]].push_back(e);
-    }
+    for (usize i = 0; i < views.meshes.size(); ++i)
+        out[views.ids[i]] = SharpEdges(*views.meshes[i]);
     return out;
 }
 

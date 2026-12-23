@@ -22,7 +22,7 @@
   "th.tool": "工具",
   "th.where": "位置",
   "th.says": "程序对它的说法",
-  "where.tool": "面板顶部的{{UI:workshop.tool}}下拉框，在{{UI:ribbon.mode.workshop}}里",
+  "where.tool": "面板顶部的图标，在{{UI:ribbon.mode.workshop}}里",
   "where.sets": "{{UI:workshop.tool.track_sets}}面板",
   "where.layer": "{{UI:workshop.tool.anim_layers}}面板，在层的各行当中",
   "where.foot": "{{UI:workshop.tool.anim_layers}}面板的底部",
@@ -47,8 +47,8 @@
   "fig.edit": "{{UI:ribbon.edit}}，然后是{{UI:ribbon.edit.enter}}。",
 
   "h.set": "3. 轨道集工具，以及一个轨道集",
-  "set.1": "在侧栏上选{{UI:ribbon.mode.workshop}}。它的面板打开时，显示的是{{UI:workshop.tool}}下拉框里的第一个工具，{{UI:workshop.tool.anim_transfer}}。",
-  "set.2": "打开{{UI:workshop.tool}}下拉框，选{{UI:workshop.tool.track_sets}}。面板显示三个按钮和一段灰色的说明：“{{UIT:trackset.none}}”",
+  "set.1": "在侧栏上选{{UI:ribbon.mode.workshop}}。它的面板打开时，显示的是第一个工具，{{UI:workshop.tool.anim_transfer}}。",
+  "set.2": "点击面板顶部的{{UI:workshop.tool.track_sets}}图标。面板显示三个按钮和一段灰色的说明：“{{UIT:trackset.none}}”",
   "set.3": "按{{UI:trackset.add}}：“{{UIT:trackset.add.tip}}”列表里出现一个名为 <code>TrackSet</code> 的轨道集，旁边写着“0 条轨道，0 个动画”，面板的其余部分也填上了内容。选项卡的名称上多了一个圆点：轨道集是模型的一部分，而模型已经改变了。",
   "alt.tool": "停在轨道集工具上的工坊，视图里是从左前方看的陆战队员。面板列出一个轨道集 TrackSet，它下面是一张动画表和一棵节点树。",
   "fig.tool": "{{UI:ribbon.mode.workshop}}，{{UI:workshop.tool.track_sets}}，{{UI:trackset.add}}。片段从{{UI:ribbon.mode.animations}}开始：录像在半路上经过这个工作区，看了看骨架。它在那里什么都没改。",
@@ -88,7 +88,7 @@
 
   "h.main": "7. 动画层，以及一个主动画",
   "main.p1": "轨道集做好了。用它的工具是{{UI:workshop.tool.anim_layers}}：“{{UIT:layers.intro}}”",
-  "main.1": "打开{{UI:workshop.tool}}下拉框，选{{UI:workshop.tool.anim_layers}}。面板给出一个下拉框，{{UI:layers.main}}，视图下方打开一道带时间标尺的横条。",
+  "main.1": "点击面板顶部的{{UI:workshop.tool.anim_layers}}图标。面板给出一个下拉框，{{UI:layers.main}}，视图下方打开一道带时间标尺的横条。",
   "main.2": "打开这个下拉框，它上面写着{{UI:layers.main.none}}，选 <code>Attack</code>。这个下拉框的工具提示是：“{{UIT:layers.main.tip}}”。",
   "main.3": "面板填上了内容：{{UI:layers.length}}为 867 ms，一份空的层列表，底部的{{UI:layers.bake}}下面是结果将要得到的名称，<code>Attack 分层</code>。横条上有两个条，红色的新动画在上，紫色的主动画在下。陆战队员站在原地开火，一遍又一遍。",
   "alt.main": "选好主动画的动画层：从正面看的陆战队员，双脚着地站定开火，面板上写着 Attack、长度 867 ms 和“还没有层”，视图下方的横条上，一个名为“Attack 分层”的红色的条在上，一个名为 Attack 的紫色的条在下。",

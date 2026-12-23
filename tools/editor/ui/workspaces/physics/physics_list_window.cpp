@@ -15,6 +15,7 @@
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_overlay.h"
 
@@ -215,11 +216,7 @@ void PhysicsListWindow::Build() {
 void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<Row>& rows) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const edit::PhysicsSelection& picks = Picks(session);
-    // The theme's selected-row grey is a shade off the list behind it: the
-    // accent the hover wears, at half strength, as the Nodes list does.
-    ImVec4 picked = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-    picked.w = 0.45f;
-    ImGui::PushStyleColor(ImGuiCol_Header, picked);
+    ui::PushPickedRows();
     const f32 indent = ImGui::GetFontSize() * 0.8f;
     // Out of the header's scope, which pushes each column's index: row 5's
     // lock would be the lock column's header.
@@ -231,8 +228,8 @@ void PhysicsListWindow::BuildRows(edit::EditSession& session, const std::vector<
         ImGui::PushID(static_cast<int>(i));
         if (row.kind == Row::Kind::Heading) {
             const std::string label = row.detail.empty() ? row.name : row.name + "    " + row.detail;
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             const bool chosen = row.pick && picks.Contains(*row.pick);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(chosen));
             if (ImGui::Selectable(label.c_str(), chosen, ImGuiSelectableFlags_SpanAllColumns) && row.pick)
                 clicked_ = Click{*row.pick, false};
             ImGui::PopStyleColor();

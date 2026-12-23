@@ -15,6 +15,7 @@
 // Device-free, like the rest of edit/.
 // ============================================================================
 
+#include "edit/handle_kind.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -28,8 +29,6 @@
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
-
-enum class HandleKind : u8 { Node, Mesh, Material, Texture, Clip, Count };
 
 /// `node`, `mesh`, ... as the tools spell a kind.
 const char* HandleKindName(HandleKind kind);
@@ -91,6 +90,10 @@ private:
         std::vector<Removed> removed;
     };
 
+    /// A step that laid a kind out afresh with no remap (a scene image: Reduce
+    /// Bones, a fracture): each object whose name is one of a kind in both
+    /// lists keeps its handle at its new index.
+    void FollowMoved(HandleKind which, const std::vector<std::string>& names, std::string_view by);
     bool InUse(const Kind& kind, HandleKind which, std::string_view handle) const;
     std::string Mint(HandleKind which, const std::string& name, u32 index);
 

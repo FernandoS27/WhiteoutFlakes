@@ -92,6 +92,23 @@ inline bool MeshDrawnIn(const wem::Mesh& mesh, wem::ProfileId profile) {
     return false;
 }
 
+/// What @p profile leaves out of @p model: every mesh with a section it does not
+/// draw, and every node it does not hold, in the tree's order. A removed node and
+/// an IK goal or pole, which no file holds, are neither.
+struct LeftOutOfProfile {
+    struct LeftNode {
+        u32 node = wem::kInvalidNode;
+        bool helper = false; ///< Written as one, for a node under it that is held.
+    };
+    std::vector<u32> meshes;
+    std::vector<LeftNode> nodes;
+
+    usize count() const {
+        return meshes.size() + nodes.size();
+    }
+};
+LeftOutOfProfile LeftOutOf(const wem::Document& document, u32 model, wem::ProfileId profile);
+
 /// How many of @p profile's bits @p masks hold: all, some or none, for a
 /// checkbox standing for several elements at once.
 enum class MaskShare : u8 { None, Some, All };

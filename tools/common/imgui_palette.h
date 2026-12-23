@@ -69,6 +69,28 @@ inline ImU32 Toward(ImU32 a, ImU32 b, float t) {
                                                  from.z + (to.z - from.z) * t, from.w + (to.w - from.w) * t));
 }
 
+// ---- A list's picked rows ---------------------------------------------------
+
+/// The ground of a row the user picked. The style's own selected-row grey is a
+/// shade off the list behind it, which does for one choice in a drop-down and
+/// not for a dozen picks to count: this is the accent the hover wears, thinned.
+inline ImVec4 PickedRowColor() {
+    ImVec4 ground = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
+    ground.w = LightInterface() ? 0.8f : 0.36f;
+    return ground;
+}
+
+/// The ink of a row's quieter words. The style's does not stand off a picked
+/// row's ground, so there it goes most of the way to the text's.
+inline ImVec4 RowQuietInk(bool picked) {
+    const ImVec4 quiet = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+    if (!picked)
+        return quiet;
+    const ImVec4 text = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    const auto toward = [](float a, float b) { return a + (b - a) * 0.75f; };
+    return ImVec4(toward(quiet.x, text.x), toward(quiet.y, text.y), toward(quiet.z, text.z), 1.0f);
+}
+
 // ---- A view's grounds -------------------------------------------------------
 // Where a view draws in a colour theme's colours (the timeline's keys, a curve,
 // a strip of bars), its ground is dark under either interface: those colours
@@ -87,7 +109,7 @@ inline ImU32 WellInk() {
     return LightInterface() ? IM_COL32(242, 244, 249, 255) : ImGui::GetColorU32(ImGuiCol_Text);
 }
 inline ImU32 WellInkQuiet() {
-    return LightInterface() ? IM_COL32(91, 107, 119, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    return LightInterface() ? IM_COL32(148, 166, 179, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled);
 }
 
 /// The ground of a canvas a view plots on (a curve graph), and the plate of a

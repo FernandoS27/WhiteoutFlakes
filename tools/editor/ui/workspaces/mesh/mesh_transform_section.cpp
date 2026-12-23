@@ -69,7 +69,7 @@ void MeshPanel::BuildSnapSection(edit::EditSession& session) {
     if (snap.on && !snapOpened_)
         ImGui::SetNextItemOpen(true);
     snapOpened_ = snap.on;
-    const bool open = ImGui::CollapsingHeader(form_kit::Id("edit.mesh.section.snap").c_str());
+    const bool open = ui::Section("edit.mesh.section.snap", ui::Icon::Magnet, false);
     Tip("edit.mesh.section.snap.tip", Hotkey::MeshSnap);
     if (!open)
         return;
@@ -99,7 +99,7 @@ void MeshPanel::BuildPivotSection(edit::EditSession& session) {
     if (moved && !pivotOpened_)
         ImGui::SetNextItemOpen(true);
     pivotOpened_ = moved;
-    const bool open = ImGui::CollapsingHeader(form_kit::Id("edit.mesh.section.pivot").c_str());
+    const bool open = ui::Section("edit.mesh.section.pivot", ui::Icon::Aim, false);
     Tip("edit.mesh.section.pivot.tip", Hotkey::MeshPivotNext);
     if (!open)
         return;

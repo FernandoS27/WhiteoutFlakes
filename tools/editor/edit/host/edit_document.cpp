@@ -450,8 +450,11 @@ void EditService::SetSc2Entry(const Sc2EntryChoices& choices, bool save) {
 void EditService::KeepDefaults(bool settled) {
     if (!keepDefaults_)
         return;
-    if (const edit::EditSession* session = Session())
+    if (const edit::EditSession* session = Session()) {
         defaultsUnsaved_ |= edit::TakeFromSession(*defaults_, *session);
+        const u32 tool = static_cast<u32>(Workshop().tool);
+        defaultsUnsaved_ |= std::exchange(defaults_->workshopTool, tool) != tool;
+    }
     if (defaultsUnsaved_ && settled) {
         edit::SaveEditDefaults(*defaults_);
         defaultsUnsaved_ = false;
@@ -668,6 +671,12 @@ bool EditService::Enter() {
     }
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
     edit::SeedSession(*state.edit, *defaults_);
+    // The Workshop opens on the tool it was left on, where this game has it.
+    const auto tool = static_cast<WorkshopState::Tool>(defaults_->workshopTool);
+    state.workshop->tool = defaults_->workshopTool < static_cast<u32>(WorkshopState::Tool::Count) &&
+                                   WorkshopToolOffered(profile, tool)
+                               ? tool
+                               : WorkshopState::Tool::AnimTransfer;
     // A shape the Mesh tools make starts at its size in the document's units
     // (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
     edit::ElementTools& tools = state.edit->ElementToolState();
@@ -973,6 +982,7 @@ void EditService::Tick(f32 dt) {
     DocumentState& state = doc->state;
     if (!state.edit)
         return;
+    FollowWorkshop();
     // What a step kept the actor for, onto it before anything below reads it
     // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3); the rebuild, where it cannot be.
     if (const std::vector<u32> kept = state.edit->TakeKeptWrites(); !kept.empty())

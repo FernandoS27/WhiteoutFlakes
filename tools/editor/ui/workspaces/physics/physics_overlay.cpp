@@ -1726,9 +1726,11 @@ void PhysicsOverlay::DeletePicked() {
     for (const edit::PhysicsPick& pick : session->PhysicsPicks().items)
         if (pick.kind == Kind::Force && edit::ForceFieldOf(model, pick.id) != nullptr)
             fields.push_back(pick.id);
+    session->BeginGroup(i18n::tr("physics.delete"));
     bool removed = session->Commit(edit::RemoveRecords(session->Document(), session->ModelIndex(), ids));
     if (!fields.empty())
         removed = session->Commit(edit::RemoveNodes(session->Document(), session->ModelIndex(), fields)) || removed;
+    session->EndGroup();
     if (removed)
         session->PhysicsPicks().Clear();
 }

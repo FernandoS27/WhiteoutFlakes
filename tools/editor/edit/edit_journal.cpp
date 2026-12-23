@@ -7,6 +7,7 @@ namespace whiteout::flakes::edit {
 void EditJournal::Clear() {
     entries_.clear();
     groups_.clear();
+    serials_.clear();
     labels_.clear();
     openGroup_ = 0;
     cursor_ = 0;
@@ -22,13 +23,24 @@ void EditJournal::Push(JournalEntry entry) {
         savePoint_ = savePoint_ <= entries_.size() && OnlySelections(cursor_, savePoint_) ? cursor_ : kLostSavePoint;
     entries_.resize(cursor_);
     groups_.resize(cursor_);
+    serials_.resize(cursor_);
     if (openGroup_ == 0) {
         ++userPushes_;
         userSelections_ += std::holds_alternative<SelectionStep>(entry) ? 1u : 0u;
     }
     entries_.push_back(std::move(entry));
     groups_.push_back(openGroup_);
+    serials_.push_back(++issued_);
     cursor_ = entries_.size();
+}
+
+JournalClock EditJournal::Clock() const {
+    JournalClock clock;
+    clock.undo = cursor_ != 0 ? serials_[cursor_ - 1] : 0u;
+    clock.redo = cursor_ < serials_.size() ? serials_[cursor_] : 0u;
+    clock.issued = issued_;
+    clock.applied = std::span<const u64>(serials_).first(cursor_);
+    return clock;
 }
 
 void EditJournal::OpenGroup(u32 group, std::string label) {
@@ -52,6 +64,7 @@ void EditJournal::Truncate(usize size) {
         return;
     entries_.resize(size);
     groups_.resize(size);
+    serials_.resize(size);
     cursor_ = std::min(cursor_, size);
     if (savePoint_ != kLostSavePoint && savePoint_ > size)
         savePoint_ = kLostSavePoint;

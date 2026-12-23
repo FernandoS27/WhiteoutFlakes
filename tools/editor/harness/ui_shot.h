@@ -453,7 +453,8 @@
 //   [K|C|T] click <at> [mods]          a press and release at <at>
 //   [K|C|T] dclick <at> [mods]         two of them
 //   [K|C|T] drag <at> <at> [mods]      pressed at the first, released at the second
-//   hover <at>                         the pointer stands there
+//   hover <at> [mods]                  the pointer stands there; the last
+//                                      step's modifiers are held in the picture
 //   wheel <at> <notches>               the wheel turned there, down below 0
 //   run <seconds>                      the Physics Test plays on that long
 //   [K|C|T] command <name>             the command its hotkeys name runs

@@ -55,7 +55,7 @@ void NodesWorkspace::BuildHierarchyGroup() {
 
         const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
         ui::BeginRibbonRows(3, 0.0f);
-        const bool picking = nodeOverlay_.LinkPicking();
+        const bool picking = nodeOverlay_.Linking();
         if (ui::RibbonSmallButton("##link", ui::Icon::Link, i18n::tr("edit.link"), any, picking, w)) {
             if (picking)
                 nodeOverlay_.CancelLinkPick();

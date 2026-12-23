@@ -1,6 +1,7 @@
 // The Physics inspector's joint form (physics_inspector.h).
 
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_inspector.h"
 
 #include "edit/anim_curves.h"
@@ -38,6 +39,9 @@ using physics_ui::NodeName;
 using physics_ui::LitButton;
 using physics_ui::TipOrRefusal;
 using physics_ui::EnumCombo;
+using physics_ui::KeyTip;
+using physics_ui::MixedCheckbox;
+using physics_ui::ShownAs;
 using physics_ui::kRangeKeys;
 using physics_ui::JointKey;
 using physics_ui::ReframeTip;
@@ -90,21 +94,53 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
             }
         session.Commit(edit::SetRecords(document, m, {}, changed));
     };
-    const auto degrees = [&](const char* key, f32& radians, f32 low, f32 high, auto set) {
-        f32 value = radians * kDegrees;
-        if (ImGui::DragFloat(Id(key).c_str(), &value, 0.5f, low, high, "%.1f\xC2\xB0"))
-            radians = value / kDegrees;
+    const bool kindsDiffer = std::any_of(ids.begin(), ids.end(), [&](u32 other) {
+        const wem::PhysicsJoint* found = physics.joint(other);
+        return found != nullptr && found->kind != joint.kind;
+    });
+    // Whether the picked joints a change reaches disagree on what @p of names:
+    // shown as —, but while one of the fields is being edited.
+    const auto differ = [&](auto of) {
+        return !draftEditing_ && std::any_of(ids.begin(), ids.end(), [&](u32 other) {
+            const wem::PhysicsJoint* found = physics.joint(other);
+            return found != nullptr && found->kind == joint.kind && of(*found) != of(joint);
+        });
+    };
+    // A number each joint has, @p of its member; @p tip where it is not @p key's.
+    const auto number = [&](const char* key, auto of, f32 speed, f32 low, f32 high, const char* format, bool lock,
+                            const char* tip = nullptr) {
+        ImGui::DragFloat(Id(key).c_str(), &of(joint), speed, low, high, ShownAs(format, differ(of)));
+        KeyTip(tip != nullptr ? tip : key);
         if (settled()) {
-            const f32 now = radians;
-            changeAll([&](wem::PhysicsJoint& each) { set(each, now); }, true);
+            const f32 now = of(joint);
+            changeAll([&](wem::PhysicsJoint& each) { of(each) = now; }, lock);
         }
     };
+    const auto degrees = [&](const char* key, auto of, f32 low, f32 high, const char* tip, auto also) {
+        f32 value = of(joint) * kDegrees;
+        if (ImGui::DragFloat(Id(key).c_str(), &value, 0.5f, low, high, ShownAs("%.1f\xC2\xB0", differ(of))))
+            of(joint) = value / kDegrees;
+        KeyTip(tip);
+        if (settled()) {
+            const f32 now = of(joint);
+            changeAll(
+                [&](wem::PhysicsJoint& each) {
+                    of(each) = now;
+                    also(each, now);
+                },
+                true);
+        }
+    };
+    const auto alone = [](wem::PhysicsJoint&, f32) {};
 
     // Kind: the four StarCraft II keeps, and More for World of Warcraft's two,
     // of what the profile carries (K7).
     const edit::PhysicsOffers offers = edit::OffersFor(session.Profile());
     const wem::JointKind main[] = {wem::JointKind::ConeTwist, wem::JointKind::Revolute, wem::JointKind::Spherical,
                                    wem::JointKind::Weld};
+    static constexpr const char* kKindTips[] = {"physics.create.cone_twist", "physics.create.hinge",
+                                                "physics.create.ball", "physics.create.weld"};
+    static_assert(std::size(kKindTips) == std::size(main));
     const f32 third = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
     u32 drawn = 0;
     for (u32 k = 0; k < std::size(main); ++k) {
@@ -113,34 +149,36 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
         if (drawn++ % 3 != 0)
             ImGui::SameLine();
         ImGui::PushID(static_cast<i32>(k));
-        if (LitButton(Id(JointKey(main[k])).c_str(), joint.kind == main[k], ImVec2(third, 0.0f)) &&
-            joint.kind != main[k])
+        const bool lit = !kindsDiffer && joint.kind == main[k];
+        if (LitButton(Id(JointKey(main[k])).c_str(), lit, ImVec2(third, 0.0f)) && !lit)
             session.Commit(edit::RetypeJoints(document, m, ids, main[k]));
+        KeyTip(kKindTips[k]);
         ImGui::PopID();
     }
     const bool more = joint.kind == wem::JointKind::Prismatic || joint.kind == wem::JointKind::Distance;
     if (offers.Joint(wem::JointKind::Prismatic) || offers.Joint(wem::JointKind::Distance)) {
         if (drawn % 3 != 0)
             ImGui::SameLine();
-        if (LitButton(Id("physics.inspector.more_kinds").c_str(), more, ImVec2(third, 0.0f)))
+        if (LitButton(Id("physics.inspector.more_kinds").c_str(), more && !kindsDiffer, ImVec2(third, 0.0f)))
             ImGui::OpenPopup("##morekinds");
     }
     if (ImGui::BeginPopup("##morekinds")) {
         for (const wem::JointKind kind : {wem::JointKind::Prismatic, wem::JointKind::Distance})
-            if (offers.Joint(kind) && ImGui::MenuItem(Id(JointKey(kind)).c_str(), nullptr, joint.kind == kind) &&
-                joint.kind != kind)
+            if (const bool lit = !kindsDiffer && joint.kind == kind;
+                offers.Joint(kind) && ImGui::MenuItem(Id(JointKey(kind)).c_str(), nullptr, lit) && !lit)
                 session.Commit(edit::RetypeJoints(document, m, ids, kind));
         ImGui::EndPopup();
     }
 
     // Range: the presets, then the kind's own fields.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.range").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.range", ui::Icon::ConeTwist)) {
         for (u32 r = 0; r < static_cast<u32>(edit::RangePreset::Count); ++r) {
             if (r > 0)
                 ImGui::SameLine();
             ImGui::PushID(static_cast<i32>(r));
             if (ImGui::SmallButton(Id(kRangeKeys[r]).c_str()))
                 session.Commit(edit::ApplyRangeTo(document, m, ids, static_cast<edit::RangePreset>(r)));
+            KeyTip("physics.create.range");
             ImGui::PopID();
         }
         // From animation (§13.10): the clips to sample, and the margin.
@@ -173,27 +211,30 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
             }
             ImGui::EndPopup();
         }
+        const auto lower = [](auto& j) -> auto& { return j.lower; };
+        const auto upper = [](auto& j) -> auto& { return j.upper; };
         const auto limits = [&] {
             bool on = joint.limitEnabled;
-            if (ImGui::Checkbox(Id("physics.joint.limits").c_str(), &on))
+            if (MixedCheckbox(Id("physics.joint.limits").c_str(), on, differ([](auto& j) { return j.limitEnabled; })))
                 changeAll([on](wem::PhysicsJoint& each) { each.limitEnabled = on; }, true);
+            KeyTip("physics.joint.limits");
         };
         switch (joint.kind) {
         case wem::JointKind::ConeTwist:
-            degrees("physics.joint.cone", joint.cone, edit::kMinCone * kDegrees, edit::kMaxCone * kDegrees,
-                    [](wem::PhysicsJoint& j, f32 v) { j.cone = v; });
+            degrees(
+                "physics.joint.cone", [](auto& j) -> auto& { return j.cone; }, edit::kMinCone * kDegrees,
+                edit::kMaxCone * kDegrees, "physics.joint.cone", alone);
             limits();
             if (joint.limitEnabled) {
                 ImGui::Checkbox(Id("physics.inspector.symmetric").c_str(), &symmetric_);
-                degrees("physics.joint.twist_lower", joint.lower, -180.0f, 0.0f,
+                KeyTip("physics.inspector.symmetric");
+                degrees("physics.joint.twist_lower", lower, -180.0f, 0.0f, "physics.joint.twist",
                         [this](wem::PhysicsJoint& j, f32 v) {
-                            j.lower = v;
                             if (symmetric_)
                                 j.upper = -v;
                         });
-                degrees("physics.joint.twist_upper", joint.upper, 0.0f, 180.0f,
+                degrees("physics.joint.twist_upper", upper, 0.0f, 180.0f, "physics.joint.twist",
                         [this](wem::PhysicsJoint& j, f32 v) {
-                            j.upper = v;
                             if (symmetric_)
                                 j.lower = -v;
                         });
@@ -202,10 +243,10 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
         case wem::JointKind::Revolute: {
             limits();
             if (joint.limitEnabled) {
-                degrees("physics.inspector.opens_to", joint.lower, -180.0f, joint.upper * kDegrees,
-                        [](wem::PhysicsJoint& j, f32 v) { j.lower = v; });
-                degrees("physics.inspector.closes_to", joint.upper, joint.lower * kDegrees, 180.0f,
-                        [](wem::PhysicsJoint& j, f32 v) { j.upper = v; });
+                degrees("physics.inspector.opens_to", lower, -180.0f, joint.upper * kDegrees,
+                        "physics.inspector.opens_to", alone);
+                degrees("physics.inspector.closes_to", upper, joint.lower * kDegrees, 180.0f,
+                        "physics.inspector.closes_to", alone);
             }
             // The presets count from straight; the stored range from rest.
             const wem::PhysicsBody* a = physics.body(joint.bodyA);
@@ -228,43 +269,24 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
         case wem::JointKind::Weld:
         case wem::JointKind::Distance: {
             const bool weld = joint.kind == wem::JointKind::Weld;
-            wem::JointSpring& spring = weld ? joint.angularSpring : joint.linearSpring;
-            if (!weld) {
-                ImGui::DragFloat(Id("physics.inspector.rest_length").c_str(), &joint.restLength, 0.1f, 0.0f, 1.0e6f,
-                                 "%.2f");
-                if (settled()) {
-                    const f32 now = joint.restLength;
-                    changeAll([now](wem::PhysicsJoint& j) { j.restLength = now; }, true);
-                }
-            }
-            ImGui::DragFloat(Id("physics.inspector.frequency").c_str(), &spring.hz, 0.05f, 0.0f, 1000.0f, "%.2f");
-            if (settled()) {
-                const f32 now = spring.hz;
-                changeAll([weld, now](wem::PhysicsJoint& j) { (weld ? j.angularSpring : j.linearSpring).hz = now; },
-                          true);
-            }
-            ImGui::DragFloat(Id("physics.inspector.damping_ratio").c_str(), &spring.damping, 0.01f, 0.0f, 10.0f,
-                             "%.2f");
-            if (settled()) {
-                const f32 now = spring.damping;
-                changeAll([weld, now](wem::PhysicsJoint& j) { (weld ? j.angularSpring : j.linearSpring).damping = now; },
-                          true);
-            }
+            if (!weld)
+                number(
+                    "physics.inspector.rest_length", [](auto& j) -> auto& { return j.restLength; }, 0.1f, 0.0f, 1.0e6f,
+                    "%.2f", true);
+            const auto spring = [weld](auto& j) -> auto& { return weld ? j.angularSpring : j.linearSpring; };
+            number(
+                "physics.inspector.frequency", [spring](auto& j) -> auto& { return spring(j).hz; }, 0.05f, 0.0f,
+                1000.0f, "%.2f", true);
+            number(
+                "physics.inspector.damping_ratio", [spring](auto& j) -> auto& { return spring(j).damping; }, 0.01f,
+                0.0f, 10.0f, "%.2f", true);
             break;
         }
         case wem::JointKind::Prismatic:
             limits();
             if (joint.limitEnabled) {
-                ImGui::DragFloat(Id("physics.joint.lower_distance").c_str(), &joint.lower, 0.1f);
-                if (settled()) {
-                    const f32 now = joint.lower;
-                    changeAll([now](wem::PhysicsJoint& j) { j.lower = now; }, true);
-                }
-                ImGui::DragFloat(Id("physics.joint.upper_distance").c_str(), &joint.upper, 0.1f);
-                if (settled()) {
-                    const f32 now = joint.upper;
-                    changeAll([now](wem::PhysicsJoint& j) { j.upper = now; }, true);
-                }
+                number("physics.joint.lower_distance", lower, 0.1f, 0.0f, 0.0f, "%.3f", true, "physics.joint.slide");
+                number("physics.joint.upper_distance", upper, 0.1f, 0.0f, 0.0f, "%.3f", true, "physics.joint.slide");
             }
             break;
         default:
@@ -273,7 +295,7 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
     }
 
     // Pivot & axes (§13.6): each writes both frames from one.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.pivot_axes").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.pivot_axes", ui::Icon::Transform)) {
         const auto row = [&](const char* key, std::initializer_list<std::pair<edit::JointFrameOp, const char*>> ops) {
             ImGui::TextUnformatted(T(key));
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -356,44 +378,41 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
 
     // How it holds: collision, friction, and for a joint that moves one way,
     // a motor.
-    if (ImGui::CollapsingHeader(Id("physics.inspector.behaviour").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("physics.inspector.behaviour", ui::Icon::JointBall)) {
         bool collide = joint.collideConnected;
-        if (ImGui::Checkbox(Id("physics.joint.collide").c_str(), &collide))
+        if (MixedCheckbox(Id("physics.joint.collide").c_str(), collide,
+                          differ([](auto& j) { return j.collideConnected; })))
             session.Commit(edit::SetCollide(document, m, ids, collide));
+        KeyTip("physics.create.collide");
         if (EnumCombo(Id("physics.joint.friction").c_str(), joint.friction, static_cast<u32>(wem::JointFriction::Count),
-                      &FrictionKey)) {
+                      &FrictionKey, differ([](auto& j) { return j.friction; }))) {
             const wem::JointFriction now = joint.friction;
             changeAll([now](wem::PhysicsJoint& j) { j.friction = now; }, false);
         }
-        if (joint.friction != wem::JointFriction::None) {
-            ImGui::DragFloat(Id("physics.joint.friction_amount").c_str(), &joint.frictionAmount,
-                             std::max(joint.frictionAmount * 0.01f, 0.01f), 0.0f, 1.0e12f, "%.3g");
-            if (settled()) {
-                const f32 now = joint.frictionAmount;
-                changeAll([now](wem::PhysicsJoint& j) { j.frictionAmount = now; }, false);
-            }
-        }
+        KeyTip("physics.joint.friction");
+        if (joint.friction != wem::JointFriction::None)
+            number(
+                "physics.joint.friction_amount", [](auto& j) -> auto& { return j.frictionAmount; },
+                std::max(joint.frictionAmount * 0.01f, 0.01f), 0.0f, 1.0e12f, "%.3g", false);
         const bool turns = joint.kind == wem::JointKind::ConeTwist || joint.kind == wem::JointKind::Revolute;
         if (offers.motors && (turns || joint.kind == wem::JointKind::Prismatic)) {
             if (EnumCombo(Id("physics.joint.motor").c_str(), joint.motor, static_cast<u32>(wem::JointMotorMode::Count),
-                          &MotorKey)) {
+                          &MotorKey, differ([](auto& j) { return j.motor; }))) {
                 const wem::JointMotorMode now = joint.motor;
                 changeAll([now](wem::PhysicsJoint& j) { j.motor = now; }, false);
             }
             if (ImGui::IsItemHovered())
                 ui::Tooltip(T("physics.joint.motor.tip"));
-            if (joint.motor != wem::JointMotorMode::Off) {
-                ImGui::DragFloat(Id("physics.joint.strength").c_str(), &joint.maxMotorForce,
-                                 std::max(joint.maxMotorForce * 0.01f, 0.01f), 0.0f, 1.0e12f, "%.3g");
-                if (settled()) {
-                    const f32 now = joint.maxMotorForce;
-                    changeAll([now](wem::PhysicsJoint& j) { j.maxMotorForce = now; }, false);
-                }
-            }
+            if (joint.motor != wem::JointMotorMode::Off)
+                number(
+                    "physics.joint.strength", [](auto& j) -> auto& { return j.maxMotorForce; },
+                    std::max(joint.maxMotorForce * 0.01f, 0.01f), 0.0f, 1.0e12f, "%.3g", false);
             if (joint.motor == wem::JointMotorMode::Velocity) {
                 f32 speed = joint.kind == wem::JointKind::Prismatic ? joint.motorSpeed : joint.motorSpeed * kDegrees;
-                if (ImGui::DragFloat(Id("physics.joint.speed").c_str(), &speed, 1.0f))
+                if (ImGui::DragFloat(Id("physics.joint.speed").c_str(), &speed, 1.0f, 0.0f, 0.0f,
+                                     ShownAs("%.3f", differ([](auto& j) { return j.motorSpeed; }))))
                     joint.motorSpeed = joint.kind == wem::JointKind::Prismatic ? speed : speed / kDegrees;
+                KeyTip("physics.joint.speed");
                 if (settled()) {
                     const f32 now = joint.motorSpeed;
                     changeAll([now](wem::PhysicsJoint& j) { j.motorSpeed = now; }, false);
@@ -401,17 +420,13 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
             }
         }
     }
-    if (offers.jointBreaking && ImGui::CollapsingHeader(Id("physics.inspector.more").c_str())) {
-        ImGui::DragFloat(Id("physics.joint.break_force").c_str(), &joint.breakForce, 1.0f, 0.0f, 1.0e12f, "%.1f");
-        if (settled()) {
-            const f32 now = joint.breakForce;
-            changeAll([now](wem::PhysicsJoint& j) { j.breakForce = now; }, false);
-        }
-        ImGui::DragFloat(Id("physics.inspector.break_torque").c_str(), &joint.breakTorque, 1.0f, 0.0f, 1.0e12f, "%.1f");
-        if (settled()) {
-            const f32 now = joint.breakTorque;
-            changeAll([now](wem::PhysicsJoint& j) { j.breakTorque = now; }, false);
-        }
+    if (offers.jointBreaking && ui::Section("physics.inspector.more", ui::Icon::More, false)) {
+        number(
+            "physics.joint.break_force", [](auto& j) -> auto& { return j.breakForce; }, 1.0f, 0.0f, 1.0e12f, "%.1f",
+            false);
+        number(
+            "physics.inspector.break_torque", [](auto& j) -> auto& { return j.breakTorque; }, 1.0f, 0.0f, 1.0e12f,
+            "%.1f", false);
         Note("physics.joint.break_note");
     }
 }

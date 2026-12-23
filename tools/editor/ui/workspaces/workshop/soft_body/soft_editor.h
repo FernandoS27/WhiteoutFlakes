@@ -17,7 +17,10 @@
 // moves and is one undo step when it is let go (`edit::SoftEffectHold`).
 // ============================================================================
 
+#include "edit/list_picks.h"
 #include "edit/soft_edits.h"
+#include "ui/pick_lists.h"
+#include "ui/row_names.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/physics/soft.h>
@@ -27,6 +30,7 @@
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 class SoftOverlay;
 
@@ -41,11 +45,18 @@ public:
     SoftEditor(UiContext& ctx, SoftOverlay& overlay);
     ~SoftEditor();
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
+    /// Delete: the picked effects, or the body, whichever list was the last
+    /// thing clicked. False when neither was.
+    bool Erase(edit::EditSession& session);
+    /// F2: the name of the picked effect, or the body's, typed where it stands.
+    void BeginRename(edit::EditSession& session);
 
 private:
     void BuildPicker(edit::EditSession& session);
-    void BuildChoosing(edit::EditSession& session);
+    void BuildChoosing(edit::EditSession& session, ToolFoot& foot);
+    /// The points chosen made soft: the main button.
+    void Make(edit::EditSession& session);
     /// *Meshes*: every mesh a body may hold, ticked while it is chosen or the
     /// body's. A tick chooses it, or with a body takes it in or out of the
     /// body as one edit. True when that edit was committed.
@@ -97,6 +108,13 @@ private:
     void BuildAxisBone(edit::EditSession& session, u32& bone, Held& held);
     /// The body made again with what the panel's fields hold.
     void Remake(edit::EditSession& session);
+    void RemoveBody(edit::EditSession& session, u32 id);
+    void RenameBody(edit::EditSession& session, u32 id, const std::string& name);
+    /// @p ids out of the panel's body, as one step.
+    void RemoveEffects(edit::EditSession& session, const std::vector<u32>& ids);
+    void RenameEffect(edit::EditSession& session, u32 id, const std::string& name);
+    /// The picked effects' ids, in the order they run.
+    std::vector<u32> PickedEffects(const ::whiteout::models::wem::SoftBody& body) const;
     /// The body made again as @p settings, and the status line saying what was
     /// made and what lost its bake to it.
     void RemakeAs(edit::EditSession& session, const ::whiteout::models::wem::SoftBody& settings);
@@ -134,10 +152,13 @@ private:
     u64 refusalFor_ = ~0ull;
     const char* refusal_ = nullptr;
     std::string name_;
+    /// Why the name last typed was not taken, a catalog key, or null.
+    const char* nameWhy_ = nullptr;
     f32 blend_ = 0.15f;
     int detail_ = 0;
     /// The picked effect's name as its field holds it.
     u32 effectNameFor_ = 0;
+    const char* effectNameWhy_ = nullptr;
     u32 shownEffect_ = 0; ///< The effect whose section was last brought into view.
     /// A Melt's end, read for `meltFor_`: how deep it is over the body's height.
     f32 meltDepth_ = -1.0f;
@@ -159,6 +180,9 @@ private:
     /// The body's own parts (§5.4's *Rides rigidly*), found when the document moves.
     u64 partsFor_ = ~0ull;
     std::vector<edit::SoftOwnPart> parts_;
+    /// The part *Rides* was refused of, and where the document stood then.
+    ::whiteout::models::wem::SoftPart rideRefused_;
+    u64 rideRefusedAt_ = ~0ull;
     /// Per effect of the body shown, the animations that place a span of it.
     u64 placedFor_ = ~0ull;
     std::vector<u32> placedIn_;
@@ -175,7 +199,21 @@ private:
     RowsKey rowsFor_;
     std::vector<edit::SoftMeshRow> rows_;
     std::vector<u8> rowOffered_, rowWhole_;
+    std::vector<std::string> rowNames_;
+    /// Why the last tick of *Meshes* was not taken, a catalog key, and the
+    /// rows it was about.
+    const char* meshesWhy_ = nullptr;
     std::vector<u32> rowChosen_;
+    ui::TickList meshTicks_;
+    /// The two lists of names, by id, and the effects picked beside the one
+    /// the panel is on, by place in the list.
+    ui::RowNames bodyNames_, effectNames_;
+    edit::ListPicks effectPicks_;
+    ui::TickList effectTicks_;
+    /// *By material*'s boxes, and how much of each material is chosen.
+    ui::TickList materialTicks_;
+    RowsKey materialsFor_;
+    std::vector<u8> materials_;
 };
 
 } // namespace whiteout::flakes

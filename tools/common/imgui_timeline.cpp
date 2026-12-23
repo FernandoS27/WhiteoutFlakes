@@ -1,6 +1,7 @@
 #include "imgui_timeline.h"
 
 #include "imgui_palette.h"
+#include "imgui_zoom_wheel.h"
 
 #include <algorithm>
 #include <array>
@@ -16,10 +17,20 @@ namespace timeline {
 
 namespace {
 
-/// The axis's length in milliseconds, never zero.
+/// How much of its clip the axis shows, in milliseconds, never zero.
 f32 Span(const TimeAxis& axis) {
-    return std::max(1.0f, static_cast<f32>(axis.durationMs));
+    return std::max(1.0f, axis.view.Whole() ? static_cast<f32>(axis.durationMs) : axis.view.toMs - axis.view.fromMs);
 }
+f32 From(const TimeAxis& axis) {
+    return axis.view.Whole() ? 0.0f : axis.view.fromMs;
+}
+
+/// The least a bar is zoomed in to, in milliseconds.
+constexpr f32 kNarrowestView = 50.0f;
+/// The room FitView leaves at either end and ShowInView in from it, as parts of
+/// what is shown.
+constexpr f32 kFitRoom = 0.08f;
+constexpr f32 kEdgeRoom = 0.04f;
 
 constexpr std::array<u32, 13> kMajorSteps = {10,   25,   50,    100,   250,   500,  1000,
                                              2000, 5000, 10000, 15000, 30000, 60000};
@@ -41,15 +52,56 @@ f32 PxPerFrame(const TimeAxis& axis, u32 fps) {
 } // namespace
 
 f32 MsToX(const TimeAxis& axis, f32 ms) {
-    return axis.x0 + (axis.x1 - axis.x0) * (ms / Span(axis));
+    return axis.x0 + (axis.x1 - axis.x0) * ((ms - From(axis)) / Span(axis));
 }
 
 f32 XToMs(const TimeAxis& axis, f32 x) {
     const f32 width = axis.x1 - axis.x0;
     if (width <= 0.0f)
         return 0.0f;
-    const f32 ms = (x - axis.x0) / width * Span(axis);
+    const f32 ms = From(axis) + (x - axis.x0) / width * Span(axis);
     return std::clamp(ms, 0.0f, static_cast<f32>(axis.durationMs));
+}
+
+TimeView ZoomView(const TimeView& view, u32 durationMs, f32 pivotMs, f32 factor) {
+    const f32 whole = static_cast<f32>(durationMs);
+    const f32 from = view.Whole() ? 0.0f : view.fromMs;
+    const f32 span = view.Whole() ? whole : view.toMs - view.fromMs;
+    if (span <= 0.0f || factor <= 0.0f)
+        return view;
+    const f32 wanted = std::max(span * factor, std::min(kNarrowestView, whole));
+    if (wanted >= whole)
+        return {};
+    const f32 at = std::clamp((pivotMs - from) / span, 0.0f, 1.0f);
+    const f32 start = std::clamp(pivotMs - at * wanted, 0.0f, whole - wanted);
+    return {start, start + wanted};
+}
+
+TimeView PanView(const TimeView& view, u32 durationMs, f32 byMs) {
+    const f32 whole = static_cast<f32>(durationMs);
+    const f32 span = view.toMs - view.fromMs;
+    if (view.Whole() || span >= whole)
+        return {};
+    const f32 start = std::clamp(view.fromMs + byMs, 0.0f, whole - span);
+    return {start, start + span};
+}
+
+TimeView ShowInView(const TimeView& view, u32 durationMs, f32 ms) {
+    if (view.Whole() || (ms >= view.fromMs && ms <= view.toMs))
+        return view;
+    const f32 room = (view.toMs - view.fromMs) * kEdgeRoom;
+    return PanView(view, durationMs, ms < view.fromMs ? ms - room - view.fromMs : ms + room - view.toMs);
+}
+
+TimeView FitView(f32 fromMs, f32 toMs, u32 durationMs) {
+    const f32 whole = static_cast<f32>(durationMs);
+    const f32 lo = std::min(fromMs, toMs);
+    const f32 hi = std::max(fromMs, toMs);
+    const f32 span = std::max((hi - lo) * (1.0f + 2.0f * kFitRoom), std::min(kNarrowestView, whole));
+    if (span >= whole)
+        return {};
+    const f32 start = std::clamp((lo + hi - span) * 0.5f, 0.0f, whole - span);
+    return {start, start + span};
 }
 
 u32 MajorStepMs(const TimeAxis& axis, f32 minLabelPx) {
@@ -244,7 +296,7 @@ namespace {
 
 using timeline::TimeAxis;
 
-enum class Gesture : u8 { None, SliderScrub, RulerScrub, Pending, Marquee, Move, RangeGrip, RangeSweep, ScaleGrip };
+enum class Gesture : u8 { None, SliderScrub, RulerScrub, Pending, Marquee, Move, RangeGrip, RangeSweep, ScaleGrip, Pan };
 
 struct GestureState {
     ImGuiID owner = 0;
@@ -252,6 +304,8 @@ struct GestureState {
     f32 pressX = 0.0f;
     f32 pressY = 0.0f;
     f32 pressMs = 0.0f;
+    /// The same, past the clip's ends too (`FreeMs`): where a move began.
+    f32 pressFreeMs = 0.0f;
     i32 pressColumn = -1;
     /// The dope sheet's row the press was on.
     i32 pressRow = -1;
@@ -323,6 +377,54 @@ f32 Lit(ImGuiID key, bool on, bool motion) {
     return value * value * (3.0f - 2.0f * value);
 }
 
+/// The time under @p x, past either end of the clip too: what a drag has
+/// travelled, whatever the bar has been moved along by meanwhile.
+f32 FreeMs(const TimeAxis& axis, f32 x) {
+    const f32 at0 = timeline::MsToX(axis, 0.0f);
+    const f32 perMs = timeline::MsToX(axis, 1000.0f) - at0;
+    return (x - at0) * 1000.0f / std::max(1e-6f, perMs);
+}
+
+/// What the pointer asks of the stretch shown, into @p result: the wheel (when it
+/// @p zooms where the pointer is), a middle drag, and any other drag in hand
+/// taken past either end, which brings on what lies there.
+void SteerView(const TimeAxis& axis, ImGuiID self, bool zooms, TrackBarResult& result) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const f32 mouseX = io.MousePos.x;
+    const f32 msPerPx = FreeMs(axis, axis.x0 + 1.0f) - FreeMs(axis, axis.x0);
+    const f32 shown = msPerPx * (axis.x1 - axis.x0);
+    timeline::TimeView view = axis.view;
+    if (result.hovered) {
+        // Shift lays the wheel on its side, as ImGui's own scrolling has it.
+        const f32 along = io.MouseWheelRequestAxisSwap ? io.MouseWheel : io.MouseWheelH;
+        if (along != 0.0f)
+            view = timeline::PanView(view, axis.durationMs, -along * 0.12f * shown);
+        else if (zooms && io.MouseWheel != 0.0f)
+            view = timeline::ZoomView(view, axis.durationMs, timeline::XToMs(axis, mouseX),
+                                      std::pow(0.85f, ui::ZoomWheel()));
+        if (s_gesture.gesture == Gesture::None && ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) {
+            s_gesture = {};
+            s_gesture.owner = self;
+            s_gesture.gesture = Gesture::Pan;
+        }
+    }
+    if (s_gesture.owner == self && s_gesture.gesture == Gesture::Pan) {
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+            view = timeline::PanView(view, axis.durationMs, -io.MouseDelta.x * msPerPx);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        } else {
+            s_gesture = {};
+        }
+    } else if (s_gesture.owner == self && s_gesture.gesture != Gesture::None && s_gesture.gesture != Gesture::Pending) {
+        const f32 past = mouseX < axis.x0 ? mouseX - axis.x0 : std::max(0.0f, mouseX - axis.x1);
+        if (past != 0.0f)
+            view = timeline::PanView(view, axis.durationMs,
+                                     std::clamp(past, -80.0f, 80.0f) * msPerPx * std::min(io.DeltaTime * 6.0f, 1.0f));
+    }
+    result.viewChanged = !(view == axis.view);
+    result.view = view;
+}
+
 /// @p ms as the ruler labels it: seconds, with no trailing zeros.
 void FormatSeconds(char* out, usize size, u32 ms) {
     std::snprintf(out, size, "%g", static_cast<double>(ms) / 1000.0);
@@ -352,7 +454,9 @@ void DrawRuler(ImDrawList* dl, const TimeAxis& axis, ImVec2 p0, f32 rulerBottom,
     const ImU32 labelInk = Mixed(rulerGround, ink, 0.78f);
     const ImU32 rule = Mixed(well, wellInk, 0.13f);
     const f32 rulerH = rulerBottom - p0.y;
-    const u32 durationMs = axis.durationMs;
+    // What the axis shows, from the major tick before it: its label may reach in.
+    const u32 first = static_cast<u32>(timeline::XToMs(axis, p0.x));
+    const u32 last = static_cast<u32>(std::ceil(timeline::XToMs(axis, axis.x1 + (axis.x0 - p0.x))));
     const auto drawTick = [&](f32 ms, const char* label) {
         const f32 x = std::floor(timeline::MsToX(axis, ms)) + 0.5f;
         dl->AddLine(ImVec2(x, rulerBottom - (label ? rulerH * 0.5f : rulerH * 0.25f)),
@@ -366,8 +470,8 @@ void DrawRuler(ImDrawList* dl, const TimeAxis& axis, ImVec2 p0, f32 rulerBottom,
     if (style.fps > 0) {
         const u32 major = timeline::MajorStepFrames(axis, style.fps, style.minLabelSpacing);
         const u32 minor = timeline::MinorStepFrames(axis, style.fps, major, kMinTickSpacing);
-        const u64 frames = static_cast<u64>(durationMs) * style.fps / 1000;
-        for (u64 f = 0; f <= frames; f += minor) {
+        const u64 frames = static_cast<u64>(last) * style.fps / 1000;
+        for (u64 f = static_cast<u64>(first) * style.fps / 1000 / major * major; f <= frames; f += minor) {
             const bool isMajor = f % major == 0;
             if (isMajor)
                 std::snprintf(text, sizeof(text), "%llu", static_cast<unsigned long long>(f));
@@ -376,12 +480,12 @@ void DrawRuler(ImDrawList* dl, const TimeAxis& axis, ImVec2 p0, f32 rulerBottom,
     } else {
         const u32 major = timeline::MajorStepMs(axis, style.minLabelSpacing);
         const u32 minor = std::max(1u, major / timeline::MinorDivisions(major));
-        for (u32 t = 0; t <= durationMs; t += minor) {
+        for (u32 t = first / major * major; t <= last; t += minor) {
             const bool isMajor = t % major == 0;
             if (isMajor)
                 FormatSeconds(text, sizeof(text), t);
             drawTick(static_cast<f32>(t), isMajor ? text : nullptr);
-            if (durationMs - t < minor)
+            if (last - t < minor)
                 break;
         }
     }
@@ -399,7 +503,7 @@ void DrawPlayhead(ImDrawList* dl, const TimeAxis& axis, ImVec2 p0, f32 rulerBott
     const u32 durationMs = axis.durationMs;
     const f32 rulerH = rulerBottom - p0.y;
     const f32 px = std::floor(timeline::MsToX(axis, static_cast<f32>(std::min(playheadMs, durationMs)))) + 0.5f;
-    if (style.playing) {
+    if (style.playing && px > p0.x) {
         const f32 from = std::max(p0.x, px - kWake);
         const ImU32 clear = Faded(accent, 0.0f);
         const ImU32 full = Faded(accent, 0.38f);
@@ -439,7 +543,7 @@ void DrawPlayhead(ImDrawList* dl, const TimeAxis& axis, ImVec2 p0, f32 rulerBott
 } // namespace
 
 TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, const char* label,
-                            ImVec2 size, bool motion) {
+                            ImVec2 size, bool motion, timeline::TimeView view) {
     TimeSliderResult result;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p1 = Add(p0, size);
@@ -501,6 +605,11 @@ TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, cons
     if (hx > g0.x + grooveRound)
         dl->AddRectFilled(g0, ImVec2(hx, g1.y), Mixed(well, accent, 0.30f), grooveRound, ImDrawFlags_RoundCornersLeft);
 
+    // What the bar under it shows of the clip, while that is a part.
+    if (!view.Whole())
+        dl->AddRectFilled(ImVec2(std::floor(timeline::MsToX(axis, view.fromMs)), p1.y - 2.0f),
+                          ImVec2(std::ceil(timeline::MsToX(axis, view.toMs)), p1.y), Mixed(ground, accent, 0.75f), 1.0f);
+
     // The arrows at either end, which step the playhead.
     const auto arrow = [&](f32 x, f32 dir, f32 lit) {
         if (lit > 0.0f)
@@ -541,7 +650,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
 
     // The keys at either end are drawn whole, so the axis stops short of them.
     const f32 keyHalf = std::clamp(size.y * 0.09f, 3.0f, 6.0f);
-    const TimeAxis axis{p0.x + keyHalf + 2.0f, p1.x - keyHalf - 2.0f, durationMs};
+    const TimeAxis axis{p0.x + keyHalf + 2.0f, p1.x - keyHalf - 2.0f, durationMs, style.view};
     const f32 rulerBottom = p0.y + std::min(style.rulerHeight, size.y);
     std::vector<u32> times;
     times.reserve(columns.size());
@@ -558,6 +667,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
         s_gesture.owner = self;
         s_gesture.pressX = mouse.x;
         s_gesture.pressMs = timeline::XToMs(axis, mouse.x);
+        s_gesture.pressFreeMs = FreeMs(axis, mouse.x);
         s_gesture.ctrl = io.KeyCtrl;
         s_gesture.shift = io.KeyShift;
         const u32 grip = style.ranged && mouse.y < rulerBottom
@@ -598,8 +708,6 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
 
     const bool held = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (s_gesture.owner == self) {
-        const f32 msPerPx =
-            std::max(1.0f, static_cast<f32>(durationMs)) / std::max(1.0f, axis.x1 - axis.x0);
         switch (s_gesture.gesture) {
         case Gesture::RulerScrub:
             if (held) {
@@ -651,7 +759,7 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
             result.moving = true;
             result.copy = s_gesture.shift;
             result.invertSnap = io.KeyCtrl;
-            result.moveMs = (mouse.x - s_gesture.pressX) * msPerPx;
+            result.moveMs = FreeMs(axis, mouse.x) - s_gesture.pressFreeMs;
             if (!held) {
                 result.moveEnded = true;
                 s_gesture = {};
@@ -668,6 +776,8 @@ TrackBarResult TrackBar(const char* id, u32 playheadMs, u32 durationMs,
             }
         }
     }
+
+    SteerView(axis, self, true, result);
 
     // ---- Drawing ----
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -841,7 +951,7 @@ KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
 
     const f32 rowH = std::max(sheet.rowHeight, 6.0f);
     const f32 keyHalf = std::clamp(std::floor(rowH * 0.30f), 3.0f, 6.0f);
-    const TimeAxis axis{p0.x + keyHalf + 2.0f, p1.x - keyHalf - 2.0f, durationMs};
+    const TimeAxis axis{p0.x + keyHalf + 2.0f, p1.x - keyHalf - 2.0f, durationMs, style.view};
     const f32 rulerBottom = p0.y + std::min(style.rulerHeight, size.y);
     const i32 rowCount = static_cast<i32>(rows.size());
     const i32 firstRow = std::clamp(sheet.firstRow, 0, std::max(0, rowCount - 1));
@@ -868,6 +978,7 @@ KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
         s_gesture.pressX = mouse.x;
         s_gesture.pressY = mouse.y;
         s_gesture.pressMs = timeline::XToMs(axis, mouse.x);
+        s_gesture.pressFreeMs = FreeMs(axis, mouse.x);
         s_gesture.ctrl = io.KeyCtrl;
         s_gesture.shift = io.KeyShift;
         const bool onRuler = mouse.y < rulerBottom;
@@ -918,13 +1029,13 @@ KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
         result.rangeCleared = true;
         s_gesture = {};
     }
-    // A notch of the wheel is a row.
-    if (inRows && io.MouseWheel != 0.0f)
+    // A notch of the wheel is a row; over the ruler, and with Ctrl, it zooms.
+    const bool wheelZooms = !inRows || io.KeyCtrl;
+    if (!wheelZooms && !io.MouseWheelRequestAxisSwap && io.MouseWheel != 0.0f)
         out.scrollRows = -static_cast<i32>(std::lround(io.MouseWheel));
 
     const bool held = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (s_gesture.owner == self) {
-        const f32 msPerPx = std::max(1.0f, static_cast<f32>(durationMs)) / std::max(1.0f, axis.x1 - axis.x0);
         switch (s_gesture.gesture) {
         case Gesture::RulerScrub:
             if (held) {
@@ -987,7 +1098,7 @@ KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
             result.moving = true;
             result.copy = s_gesture.shift;
             result.invertSnap = io.KeyCtrl;
-            result.moveMs = (mouse.x - s_gesture.pressX) * msPerPx;
+            result.moveMs = FreeMs(axis, mouse.x) - s_gesture.pressFreeMs;
             if (!held) {
                 result.moveEnded = true;
                 s_gesture = {};
@@ -1005,6 +1116,8 @@ KeyRowsResult KeyRows(const char* id, u32 playheadMs, u32 durationMs,
             }
         }
     }
+
+    SteerView(axis, self, wheelZooms, result);
 
     // ---- Drawing ----
     ImDrawList* dl = ImGui::GetWindowDrawList();

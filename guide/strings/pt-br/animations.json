@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Como em Nós, sem {{UI:edit.delete}}: aqui {{KEY:delete}} apaga chaves.",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} e {{UI:edit.auto_ik}}, e {{UI:edit.blend}} abaixo do espaço e do encaixe do gizmo.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> As janelas: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} e {{UI:ribbon.reduce_keys}}.",
-  "leg.panel": "<strong>O painel {{UI:animations.panel.title}}.</strong> As trilhas do nó selecionado, cada uma com a contagem de chaves, o modo como interpola e o valor dela no cursor de reprodução e, abaixo delas, a {{UI:mix.title}}.",
+  "leg.panel": "<strong>O painel {{UI:animations.panel.title}}.</strong> As trilhas do nó selecionado, cada uma com a contagem de chaves, o modo como interpola e o valor dela no cursor de reprodução e, abaixo delas, {{UI:poses.title}} e {{UI:mix.title}}.",
   "leg.timeline": "<strong>A linha do tempo.</strong> Uma barra de tempo para percorrer a animação, uma régua, as chaves dos nós selecionados e uma linha com o nome da animação, os controles de reprodução, {{UI:timeline.set_key}}, {{UI:createkey.title}} e os filtros.",
 
   "for.p1": "O movimento de um modelo é uma lista de animações com nome, cada uma um trecho de tempo, e, para cada nó, até três trilhas de chaves dentro dela: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} e {{UI:timeline.channel.scale}}. A linha do tempo mostra uma animação por vez, e as chaves do que estiver selecionado.",
@@ -21,7 +21,7 @@
   "c.ends": "Para o primeiro e para o último instante da animação.",
   "c.menu.name": "Um clique com o botão direito nas chaves",
   "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} e {{UI:timeline.filter}}. As chaves são selecionadas na trilha e arrastadas ao longo dela para movê-las no tempo.",
-  "c.mirror": "No anel {{UI:edit.wheel.animate}} da roda. Enquanto está ligado, um arrasto na vista é feito também do outro lado do rig, espelhado: mova o pé esquerdo com {{UI:edit.auto_ik}} e o pé direito vai para o lugar espelhado; gire um osso e o par dele do outro lado gira no sentido espelhado.",
+  "c.mirror": "Na faixa de opções, ao lado de {{UI:edit.blend}}, e no anel {{UI:edit.wheel.animate}} da roda. Enquanto está ligado, um arrasto na vista é feito também do outro lado do rig, espelhado: mova o pé esquerdo com {{UI:edit.auto_ik}} e o pé direito vai para o lugar espelhado; gire um osso e o par dele do outro lado gira no sentido espelhado.",
   "c.roll.name": "Os três pontos de um pé",
   "c.roll": "Com {{UI:edit.auto_ik}} ligada e {{UI:edit.rotate}} em mãos, um pé selecionado mostra três pontos na sola: o calcanhar, a planta e a ponta dos dedos. Clique em um deles, e girar o pé passa a rolá-lo sobre esse ponto, com a perna acompanhando; sobre a planta, os dedos mantêm o próprio giro. Clique de novo no ponto escolhido para girar sobre o tornozelo.",
   "c.swivel.name": "O ponto junto a um joelho ou cotovelo",

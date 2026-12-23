@@ -52,8 +52,16 @@ namespace wem = ::whiteout::models::wem;
 
 namespace {
 
-/// The draft's history holds this many settings (§7.2).
-constexpr std::size_t kFractureHistory = 64;
+/// @p fr's settings as its history steps them, and one of its steps back.
+edit::FractureStep StepOf(const WorkshopState::Fracture& fr) {
+    return {fr.settings, fr.madeRig, fr.follow};
+}
+
+void PutStep(WorkshopState::Fracture& fr, edit::FractureStep step) {
+    fr.settings = std::move(step.settings);
+    fr.madeRig = step.madeRig;
+    fr.follow = std::move(step.follow);
+}
 
 /// A refusal's catalog key's tail.
 const char* FractureRefusalKey(wem::geom::fracture::Refusal refusal) {
@@ -84,21 +92,77 @@ void EditService::SetFractureSettings(const edit::FractureSettings& settings) {
     WorkshopState::Fracture& fr = Workshop().fracture;
     if (settings == fr.settings)
         return;
-    fr.history.push_back(fr.settings);
-    if (fr.history.size() > kFractureHistory)
-        fr.history.erase(fr.history.begin());
+    if (const edit::EditSession* session = Session())
+        fr.history.Push(StepOf(fr), session->Clock(), ToolPress());
     fr.settings = settings;
+    fr.notice.clear();
     ++fr.generation;
 }
 
-bool EditService::UndoFractureSettings() {
+void EditService::NewFracture() {
     WorkshopState::Fracture& fr = Workshop().fracture;
-    if (fr.history.empty())
-        return false;
-    fr.settings = std::move(fr.history.back());
-    fr.history.pop_back();
+    const edit::EditSession* session = Session();
+    if (!session)
+        return;
+    fr.history.Push(StepOf(fr), session->Clock());
+    edit::FractureSettings& settings = fr.settings;
+    settings.name.clear();
+    settings.targets.clear();
+    settings.planes.clear();
+    settings.staticPlaces.clear();
+    settings.freePlaces.clear();
+    settings.blastSet = false;
+    // The opened one's own material goes with it, not with the next.
+    if (settings.insideMade) {
+        settings.insideMade = false;
+        settings.inside = wem::kInvalidIndex;
+        settings.filling = 1;
+    }
+    fr.madeRig = ~0u;
+    fr.pieces.clear();
+    fr.outcome.Clear();
+    fr.notice.clear();
     ++fr.generation;
+    TouchWorkshop();
+}
+
+bool EditService::StepFracture(DocumentState& state, bool undo) {
+    WorkshopState::Fracture& fr = state.workshop->fracture;
+    edit::FractureStep step = StepOf(fr);
+    const edit::JournalClock clock = state.edit->Clock();
+    if (!(undo ? fr.history.Undo(step, clock) : fr.history.Redo(step, clock)))
+        return false;
+    PutStep(fr, std::move(step));
+    fr.notice.clear();
+    ++fr.generation;
+    TouchWorkshop();
     return true;
+}
+
+void EditService::FollowFracture(DocumentState& state) {
+    WorkshopState::Fracture& fr = state.workshop->fracture;
+    const edit::EditSession& session = *state.edit;
+    // Another session's settings are dropped by the tick.
+    if (fr.session != session.Serial())
+        return;
+    edit::FractureStep step = StepOf(fr);
+    // A Create, an Update or a Remove undone or redone, here or elsewhere.
+    const bool stepped = fr.history.Follow(step, session.Clock());
+    const std::vector<std::string> gone = edit::FollowFracture(session, step);
+    const bool moved = !(step.settings == fr.settings);
+    PutStep(fr, std::move(step));
+    if (stepped)
+        fr.outcome.Clear();
+    if (stepped || moved)
+        ++fr.generation;
+    if (gone.empty())
+        return;
+    std::string names;
+    for (const std::string& name : gone)
+        names += (names.empty() ? "" : ", ") + name;
+    char line[320];
+    std::snprintf(line, sizeof(line), i18n::tr("fracture.gone"), names.c_str());
+    fr.notice = line;
 }
 
 void EditService::WaitFracture() {
@@ -220,6 +284,16 @@ void EditService::SetFractureBlast(const Vector3f& centre, f32 radius) {
 
 namespace {
 
+/// What the entry @p session just committed did to @p fr's settings, which
+/// were @p was: undone and redone with it.
+void StepWithCommit(WorkshopState::Fracture& fr, const edit::FractureStep& was, const edit::EditSession& session) {
+    fr.history.PushWith(was, session.Clock());
+    edit::FractureStep now = StepOf(fr);
+    edit::AnchorFracture(session, now);
+    PutStep(fr, std::move(now));
+    fr.notice.clear();
+}
+
 /// The index of the rig whose id is @p id, or `kInvalidIndex`.
 u32 RigIndexOf(const wem::Model& model, u32 id) {
     for (u32 r = 0; r < model.physics.rigs.size(); ++r)
@@ -247,7 +321,7 @@ void EditService::CommitFracture() {
         impl_->fracture->fractureBaker.Start(draft.document, draft.model,
                              edit::FractureBakeClips(draft.document, draft.model, draft.made.clip), session->Serial(),
                              fr.recording);
-        fr.outcome = i18n::tr("fracture.baking");
+        fr.outcome.Note(i18n::tr("fracture.baking"));
         return;
     }
     FinishFracture(doc->state, *fr.draft, fr.draft->document);
@@ -262,12 +336,12 @@ void EditService::PollFractureBake(DocumentState& state) {
     wem::Document after = draft->document;
     const edit::BakeWorker::Outcome outcome = impl_->fracture->fractureBaker.Poll(after);
     if (outcome.refused != nullptr) {
-        fr.outcome = i18n::tr(outcome.refused);
+        fr.outcome.Refuse(i18n::tr(outcome.refused));
         return;
     }
     // The model moved while it baked: the draft is of what it was.
     if (outcome.session != state.edit->Serial() || draft->revision != state.edit->Revision()) {
-        fr.outcome = i18n::tr("fracture.refused.moved");
+        fr.outcome.Refuse(i18n::tr("fracture.refused.moved"));
         return;
     }
     FinishFracture(state, *draft, std::move(after));
@@ -278,6 +352,7 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
     WorkshopState::Fracture& fr = state.workshop->fracture;
     const bool update = fr.madeRig != ~0u;
     session.Settle();
+    const edit::FractureStep before = StepOf(fr);
     // An Update that no longer wears the material the fracture made lets it go.
     if (update) {
         const wem::Model& was = session.Document().models[session.ModelIndex()];
@@ -313,18 +388,18 @@ void EditService::FinishFracture(DocumentState& state, const edit::FractureDraft
             fr.settings.insideMade = true;
         }
     }
+    StepWithCommit(fr, before, session);
     fr.pieces.clear();
     char line[200];
     std::snprintf(line, sizeof(line), i18n::tr(update ? "fracture.status.updated" : "fracture.status.created"),
                   draft.result.pieces.size());
-    fr.outcome = line;
+    fr.outcome.Done(line);
     // Said where the game has no physics of its own: StarCraft runs the clip.
     if (!fr.bake && draft.made.clip < draft.document.clips.size() &&
         wem::GameOf(draft.document.defaultProfile) != wem::Game::StarCraft) {
         std::snprintf(line, sizeof(line), i18n::tr("fracture.status.unbaked"),
                       draft.document.clips[draft.made.clip].name.c_str());
-        fr.outcome += "\n";
-        fr.outcome += line;
+        fr.outcome.Add(line);
     }
     TouchWorkshop();
 }
@@ -340,6 +415,7 @@ void EditService::RemoveFracture() {
     if (rig == wem::kInvalidIndex)
         return;
     session->Settle();
+    const edit::FractureStep was = StepOf(fr);
     wem::Document after = session->Document();
     if (!edit::Unfracture(after, model, rig))
         return;
@@ -366,8 +442,9 @@ void EditService::RemoveFracture() {
         ++fr.generation;
     }
     fr.madeRig = ~0u;
+    StepWithCommit(fr, was, *session);
     fr.pieces.clear();
-    fr.outcome = i18n::tr("fracture.status.removed");
+    fr.outcome.Done(i18n::tr("fracture.status.removed"));
     TouchWorkshop();
 }
 
@@ -380,12 +457,15 @@ void EditService::OpenFracture(u32 rig) {
     if (rig >= model.physics.rigs.size() || !model.physics.rigs[rig].fracture)
         return;
     WorkshopState::Fracture& fr = doc->state.workshop->fracture;
-    fr.settings = edit::SettingsOfFracture(session->Document(), session->ModelIndex(), rig);
-    fr.madeRig = model.physics.rigs[rig].id;
-    // Another fracture's history is not this one's.
-    fr.history.clear();
+    // A draft in hand is a step back, not lost.
+    fr.history.Push(StepOf(fr), session->Clock());
+    edit::FractureStep opened{edit::SettingsOfFracture(session->Document(), session->ModelIndex(), rig),
+                              model.physics.rigs[rig].id, {}};
+    edit::AnchorFracture(*session, opened);
+    PutStep(fr, std::move(opened));
     fr.pieces.clear();
-    fr.outcome.clear();
+    fr.outcome.Clear();
+    fr.notice.clear();
     ++fr.generation;
     TouchWorkshop();
 }
@@ -428,9 +508,16 @@ void EditService::TickFracture(DocumentState& state, f32 dt) {
     if (!fr.worker)
         fr.worker = std::make_shared<edit::FractureWorker>();
     if (fr.worker->Poll()) {
+        // The same break under other physics is the same pieces: what is
+        // picked of them stays picked.
+        const std::shared_ptr<const edit::FractureDraft> before = std::move(fr.draft);
         fr.draft = fr.worker->Draft();
-        fr.pieces.clear();
-        fr.hovered = ~0u;
+        const bool same = before && fr.draft && before->result.ok() && fr.draft->result.ok() &&
+                          before->revision == fr.draft->revision && before->settings.SameBreak(fr.draft->settings);
+        if (!same) {
+            fr.pieces.clear();
+            fr.hovered = ~0u;
+        }
         if (fr.draft && fr.draft->result.ok()) {
             char line[200];
             i18n::Format(line, sizeof(line), "fracture.status.draft", fr.draft->result.pieces.size(),

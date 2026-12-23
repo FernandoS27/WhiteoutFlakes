@@ -18,18 +18,20 @@ namespace {
 
 /// The session's options by reference, in `EditDefaults`' shape, so one list
 /// of fields walks both.
-template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Uv, class Normals,
-          class KeyReduce, class CurveFit, class Physics, class Effects, class Soft, class Snap>
+template <class Gizmo, class Nodes, class Timeline, class SkinView, class Brush, class Amounts, class Uv, class Normals,
+          class KeyReduce, class CurveFit, class BoneReduce, class Physics, class Effects, class Soft, class Snap>
 struct Refs {
     Gizmo& gizmo;
     Nodes& nodes;
     Timeline& timeline;
     SkinView& skinView;
     Brush& brush;
+    Amounts& skinAmounts;
     Uv& uv;
     Normals& normals;
     KeyReduce& keyReduce;
     CurveFit& curveFit;
+    BoneReduce& boneReduce;
     Physics& physics;
     Effects& effects;
     Soft& soft;
@@ -51,6 +53,12 @@ auto& CurveFitOf(S& session) {
 }
 
 template <class S>
+auto& BoneReduceOf(S& session) {
+    BoneReduceSettings& held = const_cast<EditSession&>(session).template State<BoneReduceSettings>();
+    return static_cast<std::conditional_t<std::is_const_v<S>, const BoneReduceSettings&, BoneReduceSettings&>>(held);
+}
+
+template <class S>
 auto& SoftOf(S& session) {
     SoftSelection& held = const_cast<EditSession&>(session).template State<SoftSelection>();
     return static_cast<std::conditional_t<std::is_const_v<S>, const SoftSelection&, SoftSelection&>>(held);
@@ -65,23 +73,26 @@ auto& SnapOf(S& session) {
 template <class S>
 auto RefsOf(S& session) {
     auto& brush = session.SkinTools().brush;
+    auto& amounts = session.SkinTools().amounts;
     return Refs<std::remove_reference_t<decltype(session.Gizmo())>,
                 std::remove_reference_t<decltype(session.View())>,
                 std::remove_reference_t<decltype(session.Timeline())>,
                 std::remove_reference_t<decltype(session.SkinView())>,
                 std::remove_reference_t<decltype(brush)>,
+                std::remove_reference_t<decltype(amounts)>,
                 std::remove_reference_t<decltype(session.UvView())>,
                 std::remove_reference_t<decltype(NormalsOf(session))>,
                 std::remove_reference_t<decltype(session.KeyReduce())>,
                 std::remove_reference_t<decltype(CurveFitOf(session))>,
+                std::remove_reference_t<decltype(BoneReduceOf(session))>,
                 std::remove_reference_t<decltype(session.PhysicsView())>,
                 std::remove_reference_t<decltype(session.EffectView())>,
                 std::remove_reference_t<decltype(SoftOf(session))>,
                 std::remove_reference_t<decltype(SnapOf(session))>>{
         session.Gizmo(), session.View(),   session.Timeline(),  session.SkinView(),
-        brush,           session.UvView(), NormalsOf(session),  session.KeyReduce(),
-        CurveFitOf(session), session.PhysicsView(), session.EffectView(), SoftOf(session),
-        SnapOf(session)};
+        brush,           amounts,          session.UvView(),    NormalsOf(session), session.KeyReduce(),
+        CurveFitOf(session), BoneReduceOf(session), session.PhysicsView(), session.EffectView(),
+        SoftOf(session), SnapOf(session)};
 }
 
 /// Every saved field, once: its key, and the same field of @p a and @p b. An
@@ -110,6 +121,7 @@ void Visit(A& a, B& b, F&& f) {
     f("ShowBindPose", a.nodes.showBind, b.nodes.showBind, 0u);
     // Renamed when the default turned on: every saved ini held the old "0".
     f("BonesAsSolids", a.nodes.solidBones, b.nodes.solidBones, 0u);
+    f("WorkshopBones", a.nodes.workshopBones, b.nodes.workshopBones, 0u);
     f("SkeletonDepth", a.nodes.depth, b.nodes.depth, 3u);
     f("HierarchyRadius", a.nodes.hierarchyRadius, b.nodes.hierarchyRadius, kMaxHierarchyRadius + 1u);
     f("NodeDetail", a.nodes.detail, b.nodes.detail, 2u);
@@ -142,12 +154,19 @@ void Visit(A& a, B& b, F&& f) {
     f("BrushFrontFaces", a.brush.frontFacesOnly, b.brush.frontFacesOnly, 0u);
     f("BrushSymmetry", a.brush.symmetry, b.brush.symmetry, 0u);
     f("BrushLimit", a.brush.limit, b.brush.limit, 0u);
+    f("SkinSmooth", a.skinAmounts.smooth, b.skinAmounts.smooth, 0u);
+    f("SkinSmoothPasses", a.skinAmounts.smoothPasses, b.skinAmounts.smoothPasses, kMaxSmoothPasses + 1u);
+    f("SkinSoften", a.skinAmounts.soften, b.skinAmounts.soften, 0u);
+    f("SkinPrune", a.skinAmounts.prune, b.skinAmounts.prune, 0u);
+    f("SkinLimit", a.skinAmounts.limit, b.skinAmounts.limit, 5u);
+    f("SkinScale", a.skinAmounts.scale, b.skinAmounts.scale, 0u);
 
     f("UvBackdrop", a.uv.backdrop, b.uv.backdrop, 3u);
     f("UvLive", a.uv.live, b.uv.live, 0u);
     f("UvMirror", a.uv.mirror, b.uv.mirror, 0u);
     f("UvSnap", a.uv.snap, b.uv.snap, 0u);
     f("UvStretch", a.uv.stretch, b.uv.stretch, 0u);
+    f("UvStretchOver", a.uv.stretchThreshold, b.uv.stretchThreshold, 0u);
     f("UvOverlaps", a.uv.overlaps, b.uv.overlaps, 0u);
     f("UvRelaxPasses", a.uv.relaxPasses, b.uv.relaxPasses, 0u);
     f("UvPadding", a.uv.padding, b.uv.padding, 0u);
@@ -182,6 +201,10 @@ void Visit(A& a, B& b, F&& f) {
     f("CurveFitOnlyWherePays", a.curveFit.onlyWherePays, b.curveFit.onlyWherePays, 0u);
     f("CurveFitWorthPercent", a.curveFit.worthPercent, b.curveFit.worthPercent, 0u);
     f("CurveFitRefine", a.curveFit.refine, b.curveFit.refine, 0u);
+
+    f("BoneReduceQuality", a.boneReduce.quality, b.boneReduce.quality, 4u);
+    f("BoneReduceCapped", a.boneReduce.capped, b.boneReduce.capped, 0u);
+    f("BoneReduceKeep", a.boneReduce.keep, b.boneReduce.keep, 0u);
 
     f("PhysicsPickFilter", a.physics.filter, b.physics.filter, 8u);
     f("PhysicsListView", a.physics.listView, b.physics.listView, 3u);
@@ -301,16 +324,26 @@ EditDefaults LoadEditDefaults() {
     });
     if (const std::string* text = file.Get("Edit.MoveStepStarCraft"))
         Read(*text, defaults.starCraftMoveStep, 0u);
+    if (const std::string* text = file.Get("Edit.WorkshopTool"))
+        Read(*text, defaults.workshopTool, 0u);
     // The fields whose zero means nothing rather than something.
     defaults.gizmo.chainLength = std::max<u32>(defaults.gizmo.chainLength, 1);
     defaults.skinView.opacity = std::clamp(defaults.skinView.opacity, 0.0f, 1.0f);
     defaults.brush.radiusPixels = std::max(defaults.brush.radiusPixels, 1.0f);
     defaults.brush.strength = std::clamp(defaults.brush.strength, 0.0f, 1.0f);
     defaults.brush.target = std::clamp(defaults.brush.target, 0.0f, 1.0f);
+    defaults.skinAmounts.smooth = std::clamp(defaults.skinAmounts.smooth, 0.05f, 1.0f);
+    defaults.skinAmounts.smoothPasses = std::max(defaults.skinAmounts.smoothPasses, 1u);
+    defaults.skinAmounts.soften = std::clamp(defaults.skinAmounts.soften, 0.0f, 1.0f);
+    defaults.skinAmounts.prune = std::clamp(defaults.skinAmounts.prune, 0.0f, 0.5f);
+    defaults.skinAmounts.limit = std::max(defaults.skinAmounts.limit, 1u);
+    defaults.skinAmounts.scale = std::clamp(defaults.skinAmounts.scale, 0.0f, 2.0f);
     defaults.timeline.snapStep = std::max(defaults.timeline.snapStep, 0.001f);
     defaults.keyReduce.percent = std::clamp(defaults.keyReduce.percent, 0.001f, 10.0f);
     defaults.curveFit.percent = std::clamp(defaults.curveFit.percent, 0.01f, 10.0f);
     defaults.curveFit.worthPercent = std::clamp(defaults.curveFit.worthPercent, 10.0f, 150.0f);
+    defaults.boneReduce.keep = std::clamp(defaults.boneReduce.keep, 1, 4096);
+    defaults.uv.stretchThreshold = std::clamp(defaults.uv.stretchThreshold, 1.05f, 4.0f);
     defaults.normals.angle = std::clamp(defaults.normals.angle, 0.0f, 180.0f);
     defaults.normals.lineLength = std::clamp(defaults.normals.lineLength, 0.002f, 0.5f);
     defaults.normals.faintAngle = std::clamp(defaults.normals.faintAngle, 0.0f, 90.0f);
@@ -332,6 +365,7 @@ void SaveEditDefaults(const EditDefaults& defaults) {
         file.Set(std::string("Edit.") + key, Write(field));
     });
     file.Set("Edit.MoveStepStarCraft", Write(defaults.starCraftMoveStep));
+    file.Set("Edit.WorkshopTool", Write(defaults.workshopTool));
     file.Save(path);
 }
 

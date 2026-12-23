@@ -1759,6 +1759,12 @@ bool EditSession::HoldsSelection() const {
     return impl_->heldSelection.has_value();
 }
 
+JournalClock EditSession::Clock() const {
+    JournalClock clock = impl_->journal.Clock();
+    clock.gesture = HasLive() || host_.has_value();
+    return clock;
+}
+
 usize EditSession::JournalSize() const {
     return impl_->journal.Size();
 }

@@ -378,10 +378,10 @@
       <tr><td><span class="ui">ポーズ</span></td><td>テストポーズに入り、ボーンを手で動かしてスキンの追従を見ます。もう一度押すとレストに戻ります。</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">自動</span></td><td>選択範囲、または モデル全体のウェイトを生成します。その矢印で、方法を選びます。<span class="ui">ヒート</span>：各点から見えるボーンを起点に、表面に沿って広がるウェイト。キャンセル可能なタスクとして実行します。<span class="ui">測地線</span>：モデルの内部を通る距離によるウェイト。鎧、ストラップ、重なり合うパーツにも届きます。キャンセル可能なタスクとして実行します。残りの 2 つは、<span class="ui">エンベロープ</span>と<span class="ui">アイランドごとに剛体</span>です。</td><td></td></tr>
       <tr><td><span class="ui">リジッド</span></td><td>選択した点をすべて主ボーンに割り当てます</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">ウェイトをスムーズ</span></td><td>スムーズ: 選択した各ポイントを近傍に寄せる。1 クリックで 1 パス</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">ウェイトをスムーズ</span></td><td>スムーズ: 選択した各ポイントを近傍に寄せる。強さとパス数はパネルで設定</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">ウェイトをミラー</span></td><td>ミラー: 選択をその鏡像へ。何も選択していなければモデル全体 (矢印で軸)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">正規化</span></td><td>正規化: 選択した各ポイントのウェイト合計を 1 に</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">整理</span></td><td>整理: 0.01 未満のウェイトを削除して正規化</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">整理</span></td><td>整理: パネルで設定した値未満のウェイトを削除して正規化</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">ウェイトをコピー</span><br><span class="ui">ウェイトを貼り付け</span></td><td>選択したポイントのウェイトをコピー。 コピーしたウェイトを選択に貼り付け。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>ブラシのサイズ</td><td>小さく、大きく。<kbd>Shift</kbd> を押していると、同じ 2 つのキーでブラシの強さを設定します。</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>片側をもう片側にミラーします（<kbd>M</kbd>）。ボタンの矢印で、軸を設定します。</li>
   <li><span class="ui">問題</span>セクションを空にします。そこに数えられている問題の種類ごとに、<span class="ui">修正</span>があります。</li>
 </ol>
-<div class="note"><p><strong>1 つの点が従うボーンは、最大 4 本です。</strong>それより多い場合は<span class="ui">問題</span>の下に表示され、<span class="ui">ウェイト</span>グループに、そのためのコマンドがあります。制限: 各ポイントの重い 4 ボーンを残す。</p></div>
+<div class="note"><p><strong>1 つの点が従うボーンは、最大 4 本です。</strong>それより多い場合は<span class="ui">問題</span>の下に表示され、<span class="ui">ウェイト</span>グループに、そのためのコマンドがあります。制限: 各ポイントの重いボーンをパネルで設定した数だけ残す。</p></div>
 
 <p class="next"><a href="physics.html">次へ：物理</a></p>
 

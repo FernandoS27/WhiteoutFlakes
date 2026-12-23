@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> То, что делается с нормалями по одной: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, копирование и вставка, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> Команда {{UI:edit.normals.tangents.rebuild}}, которая строит их заново по нормалям и UV.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Число проблем. Перечисляет их панель.",
-  "leg.panel": "<strong>Панель {{UI:ribbon.mode.normals}}.</strong> Проблемы по видам, команды сглаживания с их углом, затем по карточке на каждую группу ленты.",
+  "leg.panel": "<strong>Панель {{UI:ribbon.mode.normals}}.</strong> Проблемы по видам, команды сглаживания с их углом, затем по разделу на каждую группу ленты.",
   "leg.hint": "<strong>Подсказка.</strong> Что делает щелчок на том уровне, который включён.",
   "leg.bar": "<strong>Панель вида.</strong> То, как рисуется модель, пока идёт работа над её нормалями, выбирается здесь, а не на ленте: {{UI:viewport.shading.clay}} — на второй плашке, а группы сглаживания, жёсткие рёбра и линии нормалей — на третьей.",
 

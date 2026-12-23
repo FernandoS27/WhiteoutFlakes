@@ -10,6 +10,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -123,8 +124,8 @@ void AnimationTimeline::BuildDopeNames(edit::EditSession& session, ImVec2 at, Im
         }
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         const bool selected = row.kind == edit::DopeRow::Kind::Node && session.Selection().Contains(row.node);
-        if (ImGui::Selectable((label + "##name").c_str(), selected, ImGuiSelectableFlags_None,
-                              ImVec2(std::max(1.0f, end.x - x - 2.0f), rowHeight)) &&
+        if (ui::PickRow((label + "##name").c_str(), selected, ImGuiSelectableFlags_None,
+                        ImVec2(std::max(1.0f, end.x - x - 2.0f), rowHeight)) &&
             row.kind != edit::DopeRow::Kind::Summary) {
             // The rows stay as they stand: the click picks a node, it does not
             // close the list up on it.

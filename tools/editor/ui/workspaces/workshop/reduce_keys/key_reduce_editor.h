@@ -10,6 +10,9 @@
 // writes it as one undo step.
 // ============================================================================
 
+#include "ui/node_rows.h"
+#include "ui/pick_lists.h"
+#include "ui/workspaces/workshop/tool_run.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -17,6 +20,7 @@
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 
 namespace edit {
@@ -27,19 +31,24 @@ class KeyReduceEditor {
 public:
     explicit KeyReduceEditor(UiContext& ctx);
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
 
 private:
     void BuildOptions(edit::EditSession& session);
-    void BuildScope(edit::EditSession& session);
-    void BuildResult(edit::EditSession& session);
+    void BuildResult(edit::EditSession& session, ToolFoot& foot);
+    /// In the foot: how many keys go, and which of the two the view shows.
+    void BuildShown(bool current);
     void StartRun(edit::EditSession& session);
     void MarkVertices(edit::EditSession& session);
 
     UiContext& ctx_;
-    /// One run at a time across every document: its result lands in the one
-    /// whose session it was made from, if that is still the one up.
-    bool running_ = false;
+    /// Its result lands in the document whose session it was made from, if
+    /// that is still the one up.
+    ToolRun run_;
+    ui::NodeRows nodeRows_;
+    ui::AnimationChecklist clipList_;
+    /// A setting is held: the run waits for it to be let go.
+    bool held_ = false;
     /// What the vertex marks were last written for: the actor and the run.
     u64 markedKey_ = ~0ull;
 };

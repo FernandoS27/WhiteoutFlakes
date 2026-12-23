@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}。</strong>與「節點」中相同，只是沒有{{UI:edit.delete}}：在這裡 {{KEY:delete}} 清除的是關鍵影格。",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}。</strong>{{UI:edit.move}}、{{UI:edit.rotate}}、{{UI:edit.scale}}與{{UI:edit.auto_ik}}，以及位於操控器的座標系和吸附下方的{{UI:edit.blend}}。",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}。</strong>各個視窗：{{UI:ribbon.sequences}}、{{UI:ribbon.curve_editor}}、{{UI:ribbon.tvanim}}與{{UI:ribbon.reduce_keys}}。",
-  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是{{UI:mix.title}}。",
+  "leg.panel": "<strong>{{UI:animations.panel.title}}面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是{{UI:poses.title}}與{{UI:mix.title}}。",
   "leg.timeline": "<strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、{{UI:timeline.set_key}}、{{UI:createkey.title}}和篩選器的一列。",
 
   "for.p1": "模型的動作是一份具名動畫的清單，每個動畫是一段時間，而每個節點在其中最多有三條關鍵影格軌道：{{UI:timeline.channel.translation}}、{{UI:timeline.channel.rotation}}與{{UI:timeline.channel.scale}}。時間軸一次顯示一個動畫，以及所選對象的關鍵影格。",
@@ -21,7 +21,7 @@
   "c.ends": "移到動畫的第一個時刻和最後一個時刻。",
   "c.menu.name": "在關鍵影格上按右鍵",
   "c.menu": "{{UI:timeline.delete_keys}}、{{UI:timeline.create_key}}、{{UI:timeline.key_properties}}、{{UI:timeline.controller}}與{{UI:timeline.filter}}。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。",
-  "c.mirror": "位於輪盤的{{UI:edit.wheel.animate}}圈。開啟時，在檢視中的拖曳也會以鏡像方式套用到骨架的另一側：用{{UI:edit.auto_ik}}移動左腳，右腳就會移到鏡像的位置；旋轉一根骨骼，另一側與它成對的骨骼就會往鏡像方向旋轉。",
+  "c.mirror": "位於功能區的{{UI:edit.blend}}旁邊，以及輪盤的{{UI:edit.wheel.animate}}圈。開啟時，在檢視中的拖曳也會以鏡像方式套用到骨架的另一側：用{{UI:edit.auto_ik}}移動左腳，右腳就會移到鏡像的位置；旋轉一根骨骼，另一側與它成對的骨骼就會往鏡像方向旋轉。",
   "c.roll.name": "腳上的三個點",
   "c.roll": "開啟{{UI:edit.auto_ik}}並使用{{UI:edit.rotate}}時，所選的腳會在腳底顯示三個點：腳跟、腳掌與腳尖。按一下其中一個，之後旋轉這隻腳就會繞著那個點滾動，腿也隨之跟上；繞腳掌滾動時，腳趾會保持自己的轉向。再按一下已選的點，就恢復繞腳踝轉動。",
   "c.swivel.name": "膝蓋或手肘旁的點",

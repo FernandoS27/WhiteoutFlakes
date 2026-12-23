@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -87,6 +88,11 @@ std::vector<u32> WithMirrors(const ElementScope& scope, const wem::Mesh& documen
 } // namespace
 
 namespace uv_detail {
+
+std::vector<u32> MarkedWith(const ElementScope& scope, const wem::Mesh& mesh, std::span<const u32> edges) {
+    u32 missing = 0;
+    return WithMirrors(scope, mesh, edges, missing);
+}
 
 /// Every mark and clear, one body: @p edges and their mirrors marked or
 /// cleared on @p document, then Live's answer to it (R§4.5).
@@ -295,6 +301,62 @@ std::vector<u32> PreviewPath(const ElementScope& scope, u32 mesh, u32 from, u32 
     if (std::find(out.begin(), out.end(), to) == out.end())
         out.push_back(to);
     return out;
+}
+
+std::vector<u32> UvPathTo(const ElementScope& scope, UvLevel level, u32 mesh, u32 to, const Vector3f& visible) {
+    const UvSelections& picks = scope.session.UvPicks();
+    const UvSelection* held = picks.Find(mesh);
+    const PreparedMesh* prepared = scope.views.Of(mesh);
+    const wem::Mesh* view = ViewMesh(scope, mesh);
+    const UvPickTarget* target = held ? CachedUvTarget(scope, mesh) : nullptr;
+    if (!target || !prepared || !view || !view->hasConnectivity() || held->At(level).Items().empty())
+        return {};
+    const geom::Topology& topology = view->topology();
+    if (level == UvLevel::Face)
+        return to < topology.faceCount()
+                   ? ShortestPath(MeshLevel::Polygon, held->faces.Items(), to, *view, prepared->points)
+                   : std::vector<u32>{};
+    if (level == UvLevel::Island || to >= topology.halfedgeCount())
+        return {};
+    if (level == UvLevel::Edge) {
+        const std::vector<u32>& sides = held->edges.Items();
+        const bool primary = picks.primaryMesh == mesh && held->edges.Contains(picks.primaryElement);
+        const u32 from = primary ? picks.primaryElement : sides.back();
+        if (from >= topology.halfedgeCount())
+            return {};
+        const std::vector<u32> path = PreviewPath(scope, mesh, geom::Topology::edge(geom::HalfedgeId(from)).value(),
+                                                  geom::Topology::edge(geom::HalfedgeId(to)).value(), visible);
+        return UvSidesOfEdges(*view, target->islands, path);
+    }
+    // Vertices: over the mesh's own, and back as corners of the islands the
+    // two ends are in, so a path along a seam stays on the side it was picked.
+    const auto islandOf = [&](u32 corner) {
+        const geom::FaceId face = topology.face(geom::HalfedgeId(corner));
+        return face.valid() ? target->islands.islandOf(face.value()) : wem::kInvalidIndex;
+    };
+    std::vector<u32> from;
+    std::set<u32> ends{islandOf(to)};
+    for (const u32 corner : held->corners.Items())
+        if (corner < topology.halfedgeCount()) {
+            from.push_back(topology.from(geom::HalfedgeId(corner)).value());
+            ends.insert(islandOf(corner));
+        }
+    std::vector<u32> out;
+    for (const u32 v : ShortestPath(MeshLevel::Vertex, from, topology.from(geom::HalfedgeId(to)).value(), *view,
+                                    prepared->points)) {
+        std::vector<u32> here;
+        std::vector<u32> every;
+        for (const geom::HalfedgeId h : topology.voh(geom::VertexId(v))) {
+            if (!topology.face(h).valid())
+                continue;
+            every.push_back(h.value());
+            if (ends.count(islandOf(h.value())))
+                here.push_back(h.value());
+        }
+        const std::vector<u32>& taken = here.empty() ? every : here;
+        out.insert(out.end(), taken.begin(), taken.end());
+    }
+    return Sorted(std::move(out));
 }
 
 UvRefusal Sew(const ElementScope& scope) {

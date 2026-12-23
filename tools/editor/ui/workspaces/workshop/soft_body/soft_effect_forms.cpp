@@ -14,6 +14,7 @@
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/soft_body/soft_overlay.h"
 #include "ui/workspaces/workshop/soft_body/soft_widgets.h"
 
@@ -161,8 +162,7 @@ void SoftEditor::BuildPlace(edit::EditSession& session, wem::SoftEffect& value, 
     overlay_.EnsurePoints(session, soft.body);
     const f32 size = std::max(session.State<edit::SoftState>().points.size, 1e-9f);
     if (Toggle("soft.place.set", soft.placing)) {
-        soft.placing = !soft.placing;
-        soft.painting = false;
+        soft.Toggle(&WorkshopState::Soft::placing);
     }
     Tip("soft.place.set.tip");
     if (soft.placing)
@@ -368,9 +368,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
         Tip("soft.drip.by_hand.tip");
         ImGui::SameLine();
         if (Toggle("soft.drip.place", soft.siting)) {
-            soft.siting = !soft.siting;
-            soft.painting = false;
-            soft.placing = false;
+            soft.Toggle(&WorkshopState::Soft::siting);
         }
         Tip("soft.drip.place.tip");
         if (soft.siting)
@@ -410,7 +408,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
                                                   &report))) {
                 char built[160];
                 i18n::Format(built, sizeof built, "soft.drip.count", report.strands, report.bones);
-                soft.status = built;
+                soft.status.Done(built);
                 SayUnbaked(report.unbaked);
             }
             if (letGo) {
@@ -478,7 +476,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
     edit::SoftDripReport report;
     if (session.Commit(edit::RemakeSoftDrip(session.Document(), modelIndex, session.Profile(), body.id, &report))) {
         i18n::Format(line, sizeof line, "soft.drip.count", report.strands, report.bones);
-        soft.status = line;
+        soft.status.Done(line);
         SayUnbaked(report.unbaked);
     }
     return true;
@@ -575,9 +573,7 @@ void SoftEditor::BuildBulge(edit::EditSession& session, wem::SoftEffect& value, 
         ImGui::EndDisabled();
         Tip(selected.size() < 2 ? "soft.bulge.chain.need" : "soft.bulge.chain.tip");
         if (Toggle("soft.bulge.line.draw", soft.lining)) {
-            soft.lining = !soft.lining;
-            soft.placing = false;
-            soft.painting = false;
+            soft.Toggle(&WorkshopState::Soft::lining);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", hotkeys::Expand(T("soft.bulge.line.draw.tip")).c_str());
@@ -773,9 +769,7 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         session.EndGroup();
         if (added) {
             soft.kick = made;
-            soft.kicking = true;
-            soft.placing = false;
-            soft.painting = false;
+            soft.TakeUp(&WorkshopState::Soft::kicking);
             Play(session);
         }
         return true;
@@ -792,7 +786,7 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         ImGui::PushID(static_cast<int>(kick.id));
         char name[64];
         std::snprintf(name, sizeof name, T("soft.kick.name"), static_cast<unsigned>(k + 1));
-        if (ImGui::Selectable(name, soft.kick == kick.id)) {
+        if (ui::PickRow(name, soft.kick == kick.id)) {
             soft.kick = soft.kick == kick.id ? 0 : kick.id;
             soft.kicking = false;
         }
@@ -833,9 +827,7 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         }
         Tip("soft.kick.direction.tip");
         if (Toggle("soft.place.set", soft.kicking)) {
-            soft.kicking = !soft.kicking;
-            soft.placing = false;
-            soft.painting = false;
+            soft.Toggle(&WorkshopState::Soft::kicking);
         }
         Tip("soft.kick.place.tip");
         const bool clipped = edit::IsModelClip(session.Document(), modelIndex, soft.clip);

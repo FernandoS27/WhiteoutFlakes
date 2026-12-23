@@ -1,5 +1,7 @@
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/workspaces/workshop/fracture/fracture_editor.h"
+#include "ui/workspaces/workshop/tool_foot.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -9,6 +11,7 @@
 #include "edit/element_selection.h"
 #include "edit/fracture_draft.h"
 #include "edit/fracture_edits.h"
+#include "edit/list_click.h"
 #include "edit/mesh_stats.h"
 #include "edit/physics_list.h"
 #include "imgui_palette.h"
@@ -32,8 +35,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <numeric>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -115,7 +120,7 @@ std::string TextureLabel(const wem::TextureRef& texture) {
 
 FractureEditor::FractureEditor(UiContext& ctx) : ctx_(ctx) {}
 
-void FractureEditor::Build(edit::EditSession& session) {
+void FractureEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     // The fields edit a copy; it follows the draft's settings while no field
@@ -124,9 +129,10 @@ void FractureEditor::Build(edit::EditSession& session) {
         editing_ = f.settings;
 
     // The header: nothing here is in the model until Create.
-    ImGui::SeparatorText(T("fracture.title"));
     BuildOpened(session);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
+    if (std::exchange(focusName_, false))
+        ImGui::SetKeyboardFocusHere();
     if (ImGui::InputText(Id("fracture.name").c_str(), &editing_.name))
         dirty_ = true;
     Tip("fracture.name.tip");
@@ -136,6 +142,8 @@ void FractureEditor::Build(edit::EditSession& session) {
     BuildBreak(session);
     BuildStays();
     BuildStart(session);
+    BuildFilling(session);
+    BuildBodies();
     BuildSimulate();
 
     ImGui::Separator();
@@ -149,7 +157,7 @@ void FractureEditor::Build(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     Tip(needed ? "fracture.keep_whole.needed" : "fracture.keep_whole.tip");
-    BuildCommit(keep);
+    BuildCommit(keep, foot);
 
     // Given back once no field is held.
     if (dirty_ && !ImGui::IsAnyItemActive()) {
@@ -183,40 +191,44 @@ void FractureEditor::BuildOpened(edit::EditSession& session) {
         const wem::PhysicsRig& rig = model.physics.rigs[r];
         if (!rig.fracture)
             continue;
-        ImGui::SameLine();
         ImGui::PushID(static_cast<int>(r));
-        ImGui::BeginDisabled(rig.id == f.madeRig);
-        if (ImGui::SmallButton(rig.name.c_str())) {
+        const bool shown = rig.id == f.madeRig;
+        if (ui::PickRow(rig.name.c_str(), shown) && !shown) {
             dirty_ = false;
             app.Edit().OpenFracture(r);
         }
-        ImGui::EndDisabled();
-        ImGui::PopID();
         Tip("fracture.open.tip");
+        ImGui::PopID();
     }
-    if (!opened.empty()) {
-        ImGui::SameLine();
-        if (ImGui::SmallButton(Id("fracture.new").c_str())) {
-            // The opened one stays as it is; the settings start a new draft.
-            f.madeRig = ~0u;
-            f.history.clear();
-            editing_.targets.clear();
-            dirty_ = true;
-        }
-        Tip("fracture.new.tip");
+    ImGui::BeginDisabled(opened.empty());
+    if (ImGui::Button(Id("fracture.new").c_str())) {
+        // The opened one stays as it is; the settings start a new draft.
+        dirty_ = false;
+        app.Edit().NewFracture();
+        editing_ = f.settings;
     }
+    ImGui::EndDisabled();
+    Tip(opened.empty() ? "fracture.new.none" : "fracture.new.tip");
+    ImGui::Separator();
 }
 
-void FractureEditor::BuildCommit(bool keepsWhole) {
+void FractureEditor::BuildCommit(bool keepsWhole, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
+    foot.message = &f.outcome;
     if (app.Edit().FractureBaking()) {
-        ImGui::ProgressBar(app.Edit().FractureBakeProgress(), ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0.0f),
-                           T("fracture.baking"));
-        ImGui::SameLine();
-        if (ImGui::Button(Id("app.cancel").c_str()))
-            app.Edit().CancelFractureBake();
-        KeyTip("fracture.bake.cancel.tip", hotkeys::Hotkey::Cancel);
+        foot.message = nullptr;
+        foot.rows = [&app] {
+            const f32 button =
+                ImGui::CalcTextSize(T("app.cancel")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            ImGui::ProgressBar(app.Edit().FractureBakeProgress(),
+                               ImVec2(-(button + ImGui::GetStyle().ItemSpacing.x), ImGui::GetFrameHeight()),
+                               T("fracture.baking"));
+            ImGui::SameLine();
+            if (ImGui::Button(Id("app.cancel").c_str(), ImVec2(button, 0.0f)))
+                app.Edit().CancelFractureBake();
+            KeyTip("fracture.bake.cancel.tip", hotkeys::Hotkey::Cancel);
+        };
         return;
     }
     // Only the draft of these settings, of the model as it stands.
@@ -233,46 +245,55 @@ void FractureEditor::BuildCommit(bool keepsWhole) {
         ImGui::Checkbox((std::string(label) + "###fracture.bake").c_str(), &f.bake);
         Tip("fracture.bake.tip");
     }
+    // Why there is no draft to make: nothing to break, the worker at it, or
+    // what it said of these settings, which the Break section says in full.
+    const char* refusal = ready                    ? nullptr
+                          : editing_.targets.empty() ? "fracture.refused.no_mesh"
+                          : f.draft && !f.draft->result.ok() && f.draft->generation == f.generation && !dirty_
+                              ? "fracture.refused.no_pieces"
+                              : "fracture.refused.breaking";
+    // The draft's line says the last two; with nothing to break there is none.
+    const bool said = !editing_.targets.empty();
+    if (said)
+        foot.rows = [&f] {
+            // As tall while it breaks as when it says what came of it.
+            const f32 top = ImGui::GetCursorPosY();
+            NoteText(f.worker && f.worker->Running() ? T("fracture.status.working") : f.status.c_str());
+            const f32 left = ImGui::GetTextLineHeight() * 2.0f + ImGui::GetStyle().ItemSpacing.y -
+                             (ImGui::GetCursorPosY() - top);
+            if (left > ImGui::GetStyle().ItemSpacing.y)
+                ImGui::Dummy(ImVec2(1.0f, left - ImGui::GetStyle().ItemSpacing.y));
+        };
     if (f.madeRig == ~0u) {
-        ImGui::BeginDisabled(!ready);
-        if (ImGui::Button(Id("fracture.create").c_str()))
-            app.Edit().CommitFracture();
-        ImGui::EndDisabled();
-        Tip("fracture.create.tip");
-    } else {
-        ImGui::BeginDisabled(!ready);
-        if (ImGui::Button(Id("fracture.update").c_str()))
-            ImGui::OpenPopup("##fracture.update");
-        ImGui::EndDisabled();
-        Tip("fracture.update.tip");
-        ImGui::SameLine();
-        if (ImGui::Button(Id("fracture.remove").c_str()))
-            app.Edit().RemoveFracture();
-        Tip("fracture.remove.tip");
-        // What Update loses, said before it does (§11.2).
-        if (ImGui::BeginPopup("##fracture.update")) {
-            ui::WrappedText(
-                T(keepsWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"),
-                ImGui::GetFontSize() * 24.0f);
-            if (ImGui::Button(Id("fracture.update").c_str())) {
-                app.Edit().CommitFracture();
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(Id("app.cancel").c_str()))
-                ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
+        foot.main = {"fracture.create", "fracture.create.tip", refusal, said, [&app] { app.Edit().CommitFracture(); }};
+        return;
     }
-    if (!f.outcome.empty())
-        NoteText(f.outcome.c_str());
+    foot.main = {"fracture.update", "fracture.update.tip", refusal, said,
+                 [] { ImGui::OpenPopup("##fracture.update"); }};
+    foot.other = {"fracture.remove", "fracture.remove.tip", nullptr, false,
+                  [&app] { app.Edit().RemoveFracture(); }};
+    // What Update loses, said before it does (§11.2).
+    foot.popups = [&app, keepsWhole] {
+        if (!ImGui::BeginPopup("##fracture.update"))
+            return;
+        ui::WrappedText(T(keepsWhole ? "fracture.update.confirm.kept" : "fracture.update.confirm.rejoined"),
+                        ImGui::GetFontSize() * 24.0f);
+        if (ImGui::Button(Id("fracture.update").c_str())) {
+            app.Edit().CommitFracture();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(Id("app.cancel").c_str()))
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    };
 }
 
 void FractureEditor::BuildMeshes(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    if (!ImGui::CollapsingHeader(Id("fracture.meshes").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("fracture.meshes", ui::Icon::Mesh))
         return;
     // What a click in the view picks; only the user moves it.
     ImGui::AlignTextToFramePadding();
@@ -290,18 +311,42 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
     ImGui::BeginDisabled(picks.Count() == 0);
     if (ImGui::Button(Id("fracture.from_mesh").c_str())) {
         editing_.targets.clear();
-        for (const u32 m : picks.Items())
-            if (fr::RefuseTarget(model, m) == fr::Refusal::None)
+        leftOut_.clear();
+        for (const u32 m : picks.Items()) {
+            const fr::Refusal refusal = fr::RefuseTarget(model, m);
+            if (refusal == fr::Refusal::None) {
                 editing_.targets.push_back({m});
+                continue;
+            }
+            if (!leftOut_.empty())
+                leftOut_ += '\n';
+            leftOut_ += i18n::Formatted("fracture.from_mesh.left", ui::MeshLabel(model, m).c_str(), T(RefusalKey(refusal)));
+        }
+        leftOutFor_ = editing_.targets;
         if (editing_.name.empty() && !editing_.targets.empty())
-            editing_.name = model.meshes[editing_.targets.front().mesh].name;
+            editing_.name = ui::MeshLabel(model, editing_.targets.front().mesh);
         dirty_ = true;
     }
     ImGui::EndDisabled();
     Tip("fracture.from_mesh.tip");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(editing_.targets.empty());
+    if (ImGui::Button(Id("fracture.meshes.clear").c_str())) {
+        editing_.targets.clear();
+        dirty_ = true;
+    }
+    ImGui::EndDisabled();
+    KeyTip("fracture.meshes.clear.tip", hotkeys::Hotkey::Cancel);
+    if (!f.notice.empty())
+        ui::Warn(ui::kWarnAmber, f.notice.c_str());
+    if (!leftOut_.empty() && leftOutFor_ != editing_.targets)
+        leftOut_.clear();
+    if (!leftOut_.empty())
+        ui::Warn(ui::kWarnAmber, leftOut_.c_str());
 
     if (editing_.targets.empty()) {
         NoteText(T("fracture.meshes.none"));
+        NoteText(T("fracture.intro"));
         return;
     }
     // Each target's triangles and open share, once a generation.
@@ -310,7 +355,19 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
         countedGeneration_ = session.Generation();
         countedSession_ = session.Serial();
     }
-    i32 removed = -1;
+    bool remove = false;
+    targets_.Prune(static_cast<u32>(editing_.targets.size()));
+    targetRows_.Begin();
+    std::vector<u32> rows(editing_.targets.size());
+    std::iota(rows.begin(), rows.end(), 0u);
+    // What is set in one of the picked rows is every one's.
+    const auto each = [&](u32 row, u16 pieces) {
+        if (targets_.Contains(row))
+            for (const u32 other : targets_.Items())
+                editing_.targets[other].pieces = pieces;
+        editing_.targets[row].pieces = pieces;
+        dirty_ = true;
+    };
     // The shares of the draft, while it is of these targets.
     const bool shared = f.draft && f.draft->result.ok() && f.draft->settings.targets == editing_.targets;
     if (ImGui::BeginTable("##fracture.targets", 5, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
@@ -320,7 +377,22 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             const bool exists = row.mesh < model.meshes.size();
-            ImGui::TextUnformatted(exists ? model.meshes[row.mesh].name.c_str() : "?");
+            const ImGuiIO& io = ImGui::GetIO();
+            ImGui::AlignTextToFramePadding();
+            if (ui::PickRow(ui::MeshLabel(model, row.mesh).c_str(), targets_.Contains(i))) {
+                if (!io.KeyCtrl && !io.KeyShift && targets_.Count() == 1 && targets_.Contains(i))
+                    targets_.Clear(); // the one picked, clicked again, is let go
+                else
+                    targetAnchor_ = edit::ListClick(targets_, targetAnchor_, i, io.KeyCtrl, io.KeyShift, rows);
+                targetRows_.Pick();
+            }
+            ImGui::SetItemTooltip("%s", hotkeys::Expand(T("fracture.mesh.row.tip")).c_str());
+            if (const ui::RowNames::Asked asked = targetRows_.Menu("fracture.mesh.remove", false); asked.open) {
+                if (!targets_.Contains(i))
+                    targets_.Set(i);
+                remove = remove || asked.remove;
+                ui::RowNames::EndMenu();
+            }
             ImGui::TableNextColumn();
             if (exists) {
                 auto found = counts_.find(row.mesh);
@@ -353,10 +425,8 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
             if (editing_.method != 0) {
                 // Slices cut every mesh by the same planes, or leave it whole.
                 bool whole = row.pieces == 1;
-                if (ImGui::Checkbox(Id("fracture.whole").c_str(), &whole)) {
-                    row.pieces = whole ? 1 : 0;
-                    dirty_ = true;
-                }
+                if (ImGui::Checkbox(Id("fracture.whole").c_str(), &whole))
+                    each(i, whole ? 1 : 0);
                 Tip("fracture.whole.tip");
                 ImGui::TableNextColumn();
             } else {
@@ -370,38 +440,51 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
                                                     pieces == 1 ? T("fracture.whole") : pieces == 0 ? "-" : "%d");
                 if (!pinned)
                     ImGui::PopStyleColor();
-                if (changed) {
-                    row.pieces = static_cast<u16>(std::clamp(pieces, 1, 250));
-                    dirty_ = true;
-                }
+                if (changed)
+                    each(i, static_cast<u16>(std::clamp(pieces, 1, 250)));
                 Tip("fracture.pieces.row.tip");
                 ImGui::TableNextColumn();
                 if (pinned) {
-                    if (ImGui::SmallButton(Id("fracture.pieces.auto").c_str())) {
-                        row.pieces = 0;
-                        dirty_ = true;
-                    }
+                    if (ImGui::SmallButton(Id("fracture.pieces.auto").c_str()))
+                        each(i, 0);
                     Tip("fracture.pieces.auto.tip");
                 }
             }
             ImGui::TableNextColumn();
-            if (ImGui::SmallButton("x"))
-                removed = static_cast<i32>(i);
+            if (ImGui::SmallButton("x")) {
+                if (!targets_.Contains(i))
+                    targets_.Set(i);
+                remove = true;
+            }
             Tip("fracture.mesh.remove.tip");
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
-    if (removed >= 0) {
-        editing_.targets.erase(editing_.targets.begin() + removed);
-        dirty_ = true;
-    }
+    if (remove)
+        RemoveTargets();
+}
+
+void FractureEditor::RemoveTargets() {
+    const std::vector<u32>& rows = targets_.Items();
+    for (auto row = rows.rbegin(); row != rows.rend(); ++row)
+        if (*row < editing_.targets.size())
+            editing_.targets.erase(editing_.targets.begin() + *row);
+    targets_.Clear();
+    dirty_ = true;
+}
+
+bool FractureEditor::Erase() {
+    if (!targetRows_.Held() || targets_.Empty())
+        return false;
+    RemoveTargets();
+    return true;
 }
 
 void FractureEditor::BuildBreak(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState::Fracture& f = app.Edit().Workshop().fracture;
-    if (!ImGui::CollapsingHeader(Id("fracture.break").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("fracture.break", ui::Icon::Fracture))
         return;
     // How the meshes break: along drawn cells, or along planes.
     static constexpr const char* kMethods[] = {"fracture.method.fracture", "fracture.method.slices"};
@@ -489,14 +572,6 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
             dirty_ = true;
         Tip("fracture.thickness.tip");
     }
-    BuildFilling(session);
-    // The exploded view is a view: it moves no setting and makes no draft.
-    Percent("fracture.exploded", f.exploded);
-    Tip("fracture.exploded.tip");
-    if (f.worker && f.worker->Running())
-        NoteText(T("fracture.status.working"));
-    else if (!f.status.empty())
-        NoteText(f.status.c_str());
 }
 
 void FractureEditor::BuildPlanes(edit::EditSession& session) {
@@ -505,6 +580,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
     NoteText(hotkeys::Expand(T("fracture.slices.note")).c_str());
     if (f.plane >= editing_.planes.size())
         f.plane = ~0u;
+    f.planes.Follow(f.plane, editing_.planes.size(), f.session);
     // What the gizmo does to the picked plane.
     static constexpr const char* kTools[] = {"fracture.slices.move", "fracture.slices.rotate", "fracture.slices.scale"};
     int tool = std::min<int>(f.planeTool, 2);
@@ -517,7 +593,7 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
 
     // The draft of these planes says which of them parted something.
     const bool drafted = f.draft && f.draft->result.ok() && f.draft->settings.planes == editing_.planes;
-    i32 removed = -1;
+    bool remove = false;
     if (editing_.planes.empty()) {
         NoteText(T("fracture.slices.none"));
     } else if (ImGui::BeginTable("##fracture.slices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
@@ -538,11 +614,26 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
             const bool idle = drafted && i < f.draft->result.planeParts.size() && f.draft->result.planeParts[i] == 0;
             if (idle)
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::ChromeInk(ui::kWarnAmber));
-            if (ImGui::RadioButton(name, f.plane == i))
-                f.plane = f.plane == i ? ~0u : i;
+            const ImGuiIO& io = ImGui::GetIO();
+            ImGui::AlignTextToFramePadding();
+            if (ui::PickRow(name, f.planes.Has(i))) {
+                if (!io.KeyCtrl && !io.KeyShift && f.plane == i && f.planes.Count() == 1) {
+                    f.plane = ~0u; // the one picked, clicked again, is let go
+                } else {
+                    f.planes.Click(i, io.KeyCtrl, io.KeyShift);
+                    f.plane = f.planes.Primary();
+                }
+            }
             if (idle)
                 ImGui::PopStyleColor();
             Tip(idle ? "fracture.slices.idle.tip" : "fracture.slices.pick.tip");
+            if (ImGui::BeginPopupContextItem("##planemenu")) {
+                f.planes.Menu(i);
+                f.plane = i;
+                if (ImGui::MenuItem(T("fracture.slices.remove"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str()))
+                    remove = true;
+                ImGui::EndPopup();
+            }
             // Its two sides, whole: the plane reaches half of each from its middle.
             const auto side = [&](const char* id, const char* tip, f32& half) {
                 ImGui::TableNextColumn();
@@ -558,15 +649,20 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
             side("##width", "fracture.slices.width.tip", plane.width);
             side("##height", "fracture.slices.height.tip", plane.height);
             ImGui::TableNextColumn();
-            if (ImGui::SmallButton("x"))
-                removed = static_cast<i32>(i);
+            if (ImGui::SmallButton("x")) {
+                if (!f.planes.Has(i))
+                    f.planes.Click(i, false, false);
+                remove = true;
+            }
             Tip("fracture.slices.remove.tip");
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
-    if (removed >= 0) {
-        editing_.planes.erase(editing_.planes.begin() + removed);
+    if (remove) {
+        const std::vector<u32>& rows = f.planes.Rows();
+        for (auto row = rows.rbegin(); row != rows.rend(); ++row)
+            editing_.planes.erase(editing_.planes.begin() + *row);
         f.plane = ~0u;
         dirty_ = true;
     }
@@ -662,6 +758,8 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
 }
 
 void FractureEditor::BuildFilling(edit::EditSession& session) {
+    if (!ui::Section("fracture.filling", ui::Icon::Material, false))
+        return;
     const WorkshopState::Fracture& f = ctx_.app.Edit().Workshop().fracture;
     const wem::Document& document = session.Document();
     const wem::Model& model = document.models[session.ModelIndex()];
@@ -786,9 +884,8 @@ void FractureEditor::BuildStays() {
                      static_cast<unsigned>(f.draft->statics.size()) - fixed, fixed);
         label = label + "   " + count;
     }
-    label += "###fracture.stays";
     ImGui::BeginDisabled(!ready);
-    const bool open = ImGui::CollapsingHeader(label.c_str());
+    const bool open = ui::Section("fracture.stays", ui::Icon::Pin, false, label.c_str());
     ImGui::EndDisabled();
     if (!open || !ready)
         return;
@@ -848,7 +945,7 @@ void FractureEditor::BuildStays() {
 void FractureEditor::BuildWhen(edit::EditSession& session) {
     const wem::Document& document = session.Document();
     const u32 owner = session.ModelIndex();
-    if (!ImGui::CollapsingHeader(Id("fracture.when").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("fracture.when", ui::Icon::Animation))
         return;
     // The clip, and the time in it.
     u32 death = wem::kInvalidIndex;
@@ -858,23 +955,18 @@ void FractureEditor::BuildWhen(edit::EditSession& session) {
     const bool chosen = editing_.clip < document.clips.size() && document.clips[editing_.clip].model == owner;
     const std::string automatic = T("fracture.blast.clip.auto");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-    if (ImGui::BeginCombo(Id("fracture.blast.clip").c_str(),
-                          chosen ? document.clips[editing_.clip].name.c_str() : automatic.c_str())) {
-        if (ImGui::Selectable(automatic.c_str(), !chosen)) {
+    std::vector<u32> clips;
+    for (u32 c = 0; c < document.clips.size(); ++c)
+        if (document.clips[c].model == owner)
+            clips.push_back(c);
+    if (ui::SearchCombo combo(Id("fracture.blast.clip").c_str(),
+                              chosen ? document.clips[editing_.clip].name.c_str() : automatic.c_str(), clips.size());
+        combo) {
+        if (combo.Row(automatic.c_str(), !chosen)) {
             editing_.clip = wem::kInvalidIndex;
             dirty_ = true;
         }
-        for (u32 c = 0; c < document.clips.size(); ++c) {
-            if (document.clips[c].model != owner)
-                continue;
-            ImGui::PushID(static_cast<int>(c));
-            if (ImGui::Selectable(document.clips[c].name.c_str(), editing_.clip == c)) {
-                editing_.clip = c;
-                dirty_ = true;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
+        dirty_ |= ui::AnimationRows(combo, document, clips, editing_.clip);
     }
     Tip("fracture.blast.clip.tip");
     const u32 clip = chosen ? editing_.clip : death;
@@ -937,7 +1029,7 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
     const u32 owner = session.ModelIndex();
     // Open is shown: the view draws the start while the section is open.
     ImGui::SetNextItemOpen(f.blastShown);
-    f.blastShown = ImGui::CollapsingHeader(Id("fracture.start").c_str());
+    f.blastShown = ui::Section("fracture.start", ui::Icon::Blast, false);
     if (!f.blastShown)
         return;
     using edit::FracturePush;
@@ -1073,7 +1165,16 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
         Tip("fracture.blast.reset.tip");
     }
 
-    // The pieces' bodies (§9).
+    if (decay) {
+        if (ImGui::Checkbox(Id("fracture.decay_follows").c_str(), &editing_.decayFollows))
+            dirty_ = true;
+        Tip("fracture.decay_follows.tip");
+    }
+}
+
+void FractureEditor::BuildBodies() {
+    if (!ui::Section("fracture.physics", ui::Icon::Physics, false))
+        return;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     if (ImGui::BeginCombo(Id("fracture.material").c_str(), T(edit::MaterialKey(editing_.material).c_str()))) {
         for (const wem::PhysicsMaterialPreset& preset : wem::Sc2PhysicsMaterials())
@@ -1098,11 +1199,6 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
     if (Percent("fracture.loosen", editing_.loosen, 0.4f))
         dirty_ = true;
     Tip("fracture.loosen.tip");
-    if (decay) {
-        if (ImGui::Checkbox(Id("fracture.decay_follows").c_str(), &editing_.decayFollows))
-            dirty_ = true;
-        Tip("fracture.decay_follows.tip");
-    }
 }
 
 void FractureEditor::BuildSimulate() {
@@ -1112,7 +1208,7 @@ void FractureEditor::BuildSimulate() {
     // Open is simulating: the view plays the recording while it is.
     ImGui::BeginDisabled(!ready);
     ImGui::SetNextItemOpen(f.simulate && ready);
-    const bool open = ImGui::CollapsingHeader(Id("fracture.simulate").c_str());
+    const bool open = ui::Section("fracture.simulate", ui::Icon::Play, false);
     ImGui::EndDisabled();
     if (ready && open != f.simulate) {
         f.simulate = open;
@@ -1167,14 +1263,6 @@ void FractureEditor::BuildSimulate() {
                 NoteText(line);
             }
         }
-        const char* shows[] = {T("fracture.show.colours"), T("fracture.show.textures")};
-        int show = f.show;
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-        if (ImGui::Combo(Id("fracture.show").c_str(), &show, shows, 2)) {
-            f.show = static_cast<u8>(show);
-            app.Edit().TouchWorkshop();
-        }
-        Tip("fracture.show.tip");
     }
 }
 

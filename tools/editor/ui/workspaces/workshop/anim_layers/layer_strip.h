@@ -32,6 +32,11 @@ class EditSession;
 /// graph: by its place in the stack.
 ImU32 LayerColour(usize index);
 
+/// The menu of layer @p at's row, which the panel's list and the strip share,
+/// on the last item. True when it changed the list: the rows after it are not
+/// the ones that were counted.
+bool LayerRowMenu(edit::AnimLayering& layering, i32& selected, usize at);
+
 class LayerStrip {
 public:
     explicit LayerStrip(UiContext& ctx);

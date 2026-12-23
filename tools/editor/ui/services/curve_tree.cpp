@@ -10,6 +10,7 @@
 #include "ui/node_filter_bar.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/curve_window.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -572,9 +573,7 @@ void CurveTree::Build(edit::EditSession& session, CurveEditor& editor, CurveWind
     char most[16];
     std::snprintf(most, sizeof(most), "%u", mostKeys_);
     countColumn_ = mostKeys_ > 0 ? KeyMarkWidth() + ImGui::CalcTextSize(most).x : 0.0f;
-    ImVec4 picked = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
-    picked.w = 0.45f;
-    ImGui::PushStyleColor(ImGuiCol_Header, picked);
+    ui::PushPickedRows();
     ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, ImGui::GetFontSize() * 0.8f);
     if (ImGui::BeginChild("##curvetreerows", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,
                           ImGuiWindowFlags_HorizontalScrollbar)) {

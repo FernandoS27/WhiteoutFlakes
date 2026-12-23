@@ -12,6 +12,7 @@
 
 namespace whiteout::flakes {
 
+struct ToolFoot;
 struct UiContext;
 
 namespace edit {
@@ -22,7 +23,7 @@ class SceneRescaleEditor {
 public:
     explicit SceneRescaleEditor(UiContext& ctx);
 
-    void Build(edit::EditSession& session);
+    void Build(edit::EditSession& session, ToolFoot& foot);
 
 private:
     UiContext& ctx_;

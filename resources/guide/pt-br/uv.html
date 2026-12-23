@@ -360,12 +360,12 @@
   <li><strong><span class="ui">Desdobrar</span>, <span class="ui">Empacotar</span>, <span class="ui">Verificar</span>, <span class="ui">Endireitar</span> e <span class="ui">Organizar</span></strong>, cada um dobrado em um único botão nesta largura. Um clique abre o grupo.</li>
   <li><strong>O <span class="ui">Editor UV</span>.</strong> As ilhas sobre a textura, com barra de ferramentas, ferramentas e gizmo próprios. Ele se encaixa no lado esquerdo da vista.</li>
   <li><strong>A vista.</strong> A mesma seleção, no modelo. Dá para escolher nas duas.</li>
-  <li><strong>O painel <span class="ui">UV</span>.</strong> Os problemas encontrados, os três comandos principais, <span class="ui">Desdobramento rápido</span> e, depois, as etapas do trabalho como cartões numerados.</li>
+  <li><strong>O painel <span class="ui">UV</span>.</strong> Os problemas encontrados, <span class="ui">Desdobramento rápido</span> e, depois, uma seção para cada etapa do trabalho.</li>
 </ol>
 
 <h2 id="for">Para que serve</h2>
 <p>Tudo aqui acontece em dois lugares ao mesmo tempo: no modelo, na vista, e no layout plano, no <span class="ui">Editor UV</span>. Uma seleção feita em um aparece no outro. Assim, uma costura pode ser escolhida no modelo, onde é fácil ver por onde ela passa, e a ilha que ela cria pode ser movida na janela, onde é fácil ver o que ela cobre.</p>
-<p>O painel é organizado na ordem do trabalho: <span class="ui">Cortar</span>, <span class="ui">Desdobrar</span>, <span class="ui">Endireitar</span>, <span class="ui">Organizar</span>, <span class="ui">Empacotar</span>, <span class="ui">Verificar</span>. Acima dos cartões, <span class="ui">Desdobramento rápido</span> executa a sequência inteira para um tipo de modelo: <span class="ui">Personagem</span> (pessoas, criaturas, tudo o que tem membros), <span class="ui">Objeto</span> (armas, doodads, formas orgânicas) ou <span class="ui">Superficie dura</span> (construções, máquinas, estruturas).</p>
+<p>O painel é organizado na ordem do trabalho: <span class="ui">Cortar</span>, <span class="ui">Desdobrar</span>, <span class="ui">Endireitar</span> e <span class="ui">Empacotar</span>, abaixo de <span class="ui">Verificar</span>, que lista os problemas encontrados. Acima delas, <span class="ui">Desdobramento rápido</span> executa a sequência inteira para um tipo de modelo: <span class="ui">Personagem</span> (pessoas, criaturas, tudo o que tem membros), <span class="ui">Objeto</span> (armas, doodads, formas orgânicas) ou <span class="ui">Superficie dura</span> (construções, máquinas, estruturas).</p>
 
 <h2 id="controls">Os controles mais importantes</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>Quais malhas.</strong> No nível <span class="ui">Malha</span>, um clique na vista escolhe as malhas em que trabalhar, e a caixa no topo do <span class="ui">Editor UV</span> faz o mesmo pelo nome. Os outros níveis trabalham então dentro delas.</li>
   <li><strong>Qual conjunto.</strong> Uma malha pode carregar mais de um conjunto de coordenadas. O número ao lado da caixa de malhas é “O conjunto UV em trabalho”, e a seção <span class="ui">Conjuntos</span> do painel adiciona e exclui conjuntos.</li>
   <li><strong>Sobre o que o layout fica</strong>, pela barra de ferramentas da janela: a <span class="ui">Textura</span> da malha, um <span class="ui">Xadrez</span> ou <span class="ui">Sem fundo</span>. A seta ao lado de <span class="ui">Textura</span> escolhe a imagem: <span class="ui">Textura do material</span> ou qualquer textura do modelo, para fazer o layout de uma malha sobre a imagem dela antes de configurar o material. <span class="ui">Estiramento</span> acrescenta “Calor nas faces mais estiradas”, e <span class="ui">Mostrar sobreposições</span> tinge os texels que duas ilhas cobrem. O modelo na vista tem os seus próprios: a segunda placa da <a href="navigation.html#menu-modes">barra da vista</a> põe o xadrez nele, e a terceira, o estiramento.</li>
+  <li><strong><span class="ui">Esticada a partir de</span>.</strong> Uma face mais esticada que isto em relação à própria ilha conta como esticada, no calor e na verificação. 1 é sem nenhum estiramento.</li>
   <li><strong><span class="ui">Desdobrar ao vivo</span>.</strong> Resolver de novo as ilhas livres quando marcas e fixações mudam.</li>
   <li><strong><span class="ui">Espelhar</span>.</strong> Cada corte e cada remoção também é feito do outro lado da figura.</li>
-  <li><strong>Como as ilhas são empacotadas</strong>, no cartão <span class="ui">Empacotar</span>: a margem entre as ilhas, se elas podem ser giradas para caber, quais delas se movem e os texels por unidade para os quais <span class="ui">Definir densidade</span> escala.</li>
+  <li><strong>Como as ilhas são empacotadas</strong>, na seção <span class="ui">Empacotar</span>: a margem entre as ilhas, se elas podem ser giradas para caber, quais delas se movem e os texels por unidade para os quais <span class="ui">Definir densidade</span> escala.</li>
 </ul>
 
 <h2 id="work">Como se trabalha</h2>
@@ -408,7 +409,7 @@
   <li>Para construir um à mão, marque costuras onde a textura pode se romper (<kbd>C</kbd>) e depois use <span class="ui">Desdobrar</span> (<kbd>U</kbd>).</li>
   <li>Use <span class="ui">Relaxar</span> no que está esticado, endireite o que deveria ser reto e empilhe as metades espelhadas que devem dividir um mesmo trecho da textura.</li>
   <li>Use <span class="ui">Travar</span> nas ilhas que precisam ficar onde estão e depois <span class="ui">Empacotar</span> (<kbd>Shift</kbd>+<kbd>P</kbd>).</li>
-  <li>Leia o cartão <span class="ui">Verificar</span>. Cada tipo de problema tem <span class="ui">Selecionar</span>, que mostra onde ele está, e <span class="ui">Corrigir</span>.</li>
+  <li>Leia a seção <span class="ui">Verificar</span>. Cada tipo de problema tem <span class="ui">Selecionar</span>, que mostra onde ele está, e <span class="ui">Corrigir</span>.</li>
 </ol>
 <div class="note"><p><strong>A textura foi pintada para o layout com que o modelo veio.</strong> Mova uma ilha e a imagem deixa de cair onde deveria. O programa pergunta antes que uma predefinição substitua um layout original, e <span class="ui">Desfazer</span> o traz de volta. Para manter a pintura e mudar o layout, adicione aqui um segundo conjunto, desdobre-o e use <span class="ui">Refazer por conjunto UV</span> em <a href="materials.html">Materiais</a>, na aba <span class="ui">Texturas</span>, para redesenhar as texturas através do novo conjunto.</p></div>
 

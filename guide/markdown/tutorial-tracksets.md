@@ -35,12 +35,12 @@ Two tools of the *Workshop* and six of their controls, in the program's own word
 
 | Tool | Where | What the program says of it |
 |---|---|---|
-| *Track Sets* | The *Tool* box at the top of the panel, in the *Workshop* | No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II's split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together. |
+| *Track Sets* | The icons at the top of the panel, in the *Workshop* | No track sets yet. |
 | *Add* | The *Track Sets* panel | Add a new, empty track set. |
 | *Tracks* | The *Track Sets* panel | Check the tracks this set holds. A node's box takes all of its tracks; open a node to pick them one by one. |
 | *Used by animations* | The *Track Sets* panel | A checked animation plays this set's tracks on a layer of its own at the set's priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in. |
 | *Name* | The *Track Sets* panel | The set's name. The export names its layer after the animation and the set, as in Walk_LowerBody. |
-| *Anim Layers* | The *Tool* box at the top of the panel, in the *Workshop* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
+| *Anim Layers* | The icons at the top of the panel, in the *Workshop* | Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation. |
 | *Tracks* | The *Anim Layers* panel, among the rows of a layer | Which of the animation's tracks the layer lays: all of them, a track set's (made with the Track Sets tool), or one of the animation's own sub-tracks. A track it does not key is left to the layers below |
 | *Bake as new animation* | The foot of the *Anim Layers* panel | Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again |
 
@@ -79,8 +79,8 @@ The *Storage Explorer* on the marine's file.
 <a id="set"></a>
 ## 3. The Track Sets tool, and a set
 
-1. On the rail, choose *Workshop*. Its panel opens on the first tool of its *Tool* box, *Anim Transfer*.
-2. Open the *Tool* box and choose *Track Sets*. The panel shows three buttons and a note in grey: "No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II's split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together."
+1. On the rail, choose *Workshop*. Its panel opens on the first of its tools, *Anim Transfer*.
+2. Click *Track Sets*'s icon at the top of the panel. The panel shows three buttons and a note in grey: "No track sets yet."
 3. Press *Add*: "Add a new, empty track set." A set named `TrackSet` is listed, with "0 tracks, 0 anims" beside it, and the rest of the panel fills in. The tab's name gains a dot: a set is part of the model, and the model has changed.
 
 [![The Workshop on Track Sets, with the marine in the view from its front left. The panel lists one set, TrackSet, over a table of animations and a tree of nodes.](../../resources/guide/img/tracksets-tool.webp)](../../resources/guide/img/tracksets-tool-play.webp)
@@ -147,7 +147,7 @@ The field's tooltip says what the name is for in a file: "The set's name. The ex
 
 The set is made. *Anim Layers* is the tool that uses it: "Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation."
 
-1. Open the *Tool* box and choose *Anim Layers*. The panel offers one box, *Main animation*, and a strip with a time ruler opens under the view.
+1. Click *Anim Layers*'s icon at the top of the panel. The panel offers one box, *Main animation*, and a strip with a time ruler opens under the view.
 2. Open that box, which reads *Pick an animation*, and choose `Attack`. The box's tooltip: "The animation the layers are laid over: every track at full weight inside its bar, the rest pose outside it"
 3. The panel fills in: a *Length* of 867 ms, a list of layers with nothing in it, and at the foot, under *Bake*, the name the result will get, `Attack Layered`. The strip has two bars, the new animation in red over the main one in purple. The marine fires where it stands, over and over.
 

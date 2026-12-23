@@ -18,11 +18,13 @@
 #include "edit/anim_entries.h"
 #include "edit/anim_key_write.h"
 #include "edit/dope_rows.h"
+#include "ui/track_controls.h"
 #include "whiteout/flakes/types.h"
 
 #include <imgui.h>
 
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -70,6 +72,21 @@ public:
     bool CanSetKey() const;
     /// Del (§6.6): the selected keys erased, as one entry.
     void EraseSelectedKeys();
+    /// The picked keys and events onto the program's clipboard, and back off it
+    /// at the playhead (edit/key_clipboard.h). What could not be done is said on
+    /// the ruler.
+    void CopyKeys();
+    void PasteKeys();
+    /// Whether the pointer is over the slider, the bar or the sheet: the view's
+    /// two frame keys are the timeline's there.
+    bool Hovered() const {
+        return hovered_;
+    }
+    /// The picked keys shown as wide as the strip; with none at two times, or
+    /// shown so already, the play range, and then the whole animation.
+    void FrameKeys();
+    /// The whole animation shown again.
+    void ShowWhole();
 
 private:
     /// Its shot scenarios (harness/shots/shots_animations.cpp), which hold its
@@ -107,7 +124,13 @@ private:
     /// While a move is in flight: where the grabbed key stands and how far it
     /// has come, and what it would replace there.
     void MoveTip(u32 fps) const;
-    /// A seek or a play range asked of the ruler, the bar's or the sheet's.
+    /// The button on the ruler's right end that shows the whole animation again,
+    /// while a part of it is shown.
+    void BuildFit(edit::EditSession& session, f32 rulerHeight);
+    /// What Copy or Paste had to say, on a plate on the ruler for a while.
+    void BuildSaid(edit::EditSession& session, f32 rulerHeight);
+    void Say(std::string text);
+    /// A seek, a play range or a zoom asked of the ruler, the bar's or the sheet's.
     void ApplyRuler(edit::EditSession& session, const tools::TrackBarResult& bar, u32 durationMs);
 
     // ---- The dope sheet (EDIT_MODE_ANIMATION_NEXT_PLAN.md T3) ----
@@ -136,6 +159,8 @@ private:
     UiContext& ctx_;
     AnimationManager& manager_;
     KeyProperties& keyProperties_;
+    /// The key menu's *Controller* ▸ *None*, which drops keys: asked first.
+    track_ui::NoneConfirm noneConfirm_;
     /// This frame's columns: what the track bar draws and the key buttons walk.
     std::vector<edit::TrackColumn> columns_;
 
@@ -149,6 +174,13 @@ private:
     bool keyMoveCopy_ = false;
     /// Where the move lands on keys it does not carry: the red outlines.
     std::vector<u32> overwritten_;
+
+    /// The pointer over the strip as it was last drawn, and the playhead the
+    /// stretch shown was last brought to.
+    bool hovered_ = false;
+    u32 followedMs_ = 0;
+    std::string said_;
+    f64 saidUntil_ = 0.0;
 
     /// Shift+click's other end: the last column clicked.
     bool hasAnchor_ = false;

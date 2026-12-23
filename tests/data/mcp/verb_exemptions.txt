@@ -14,6 +14,9 @@ SetNodePropsInPlace: a field's live edit while it is dragged; record_set node is
 FinishTrackEdit: the Effects workspace's journal wrapper around a track write.
 FinishTracksEdit: the same around a spline shape's point tracks, which effect_spline_point moves through SplinePointsDrag.
 FinishStages: the stage verbs' journal wrapper.
+FinishGroups: the node group verbs' journal wrapper.
+SetCloths: a field of the cloth form written to every picked cloth; record_set physics writes them one by one.
+SetColliders: the same for the picked cloth colliders.
 FinishTrackSets: the Track Sets panel's journal wrapper.
 MakeMaterialValueEdit: the material form's journal wrapper around a live write.
 MakePropsEdit: the node panel's journal wrapper around a live write.
@@ -30,6 +33,9 @@ SetCamera: a camera's aim and clips are record_set node's; scene_edit portrait m
 NewEffect: node_add's effect kinds seed the same medians.
 MakeMainProfile: profile_activate runs it through ActivateProfile, which gates it.
 AddBodies: physics_body add runs AddBodiesAs, its successor.
+DuplicateLayer: material_layer_duplicate runs DuplicateLayers over one or more.
+MoveLayer: material_layer_move runs MoveLayers over one or more.
+RemoveLayer: material_layer_remove runs RemoveLayers over one or more.
 ConnectBodies: physics_joint chain runs JoinSelected, its successor.
 RetypeJoint: physics_joint retype runs RetypeJoints over one or more.
 SetRecords: record_set physics writes one record through SetBody, SetJoint, SetCollider, SetCloth and SetRig.

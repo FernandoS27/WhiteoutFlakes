@@ -360,12 +360,12 @@
   <li><strong><span class="ui">展开</span>、<span class="ui">排布</span>、<span class="ui">检查</span>、<span class="ui">拉直</span>和<span class="ui">整理</span></strong>，在这个宽度下各自折叠成了一个按钮。单击即可打开对应的组。</li>
   <li><strong><span class="ui">UV 编辑器</span>。</strong>铺在纹理上的各个岛，它有自己的工具栏、工具和操控器。它停靠在视图的左侧。</li>
   <li><strong>视图。</strong>同一个选择，显示在模型上。两边都可以选取。</li>
-  <li><strong><span class="ui">UV</span> 面板。</strong>找到的问题、三个主要命令、<span class="ui">快速展开</span>，然后是做成带编号卡片的各个工作步骤。</li>
+  <li><strong><span class="ui">UV</span> 面板。</strong>找到的问题、<span class="ui">快速展开</span>，然后是工作的每个步骤各一节。</li>
 </ol>
 
 <h2 id="for">它的用途</h2>
 <p>这里的一切都同时发生在两个地方：视图中的模型上，以及 <span class="ui">UV 编辑器</span>里的平面布局上。在一处做的选择会在另一处显示出来。所以接缝可以在模型上选，在那里容易看清它的走向；它切出的岛可以在窗口里移动，在那里容易看清它覆盖了什么。</p>
-<p>面板按工作的顺序排列：<span class="ui">切开</span>、<span class="ui">展开</span>、<span class="ui">拉直</span>、<span class="ui">整理</span>、<span class="ui">排布</span>、<span class="ui">检查</span>。卡片上方的<span class="ui">快速展开</span>针对某一类模型把整套流程跑一遍：<span class="ui">角色</span>（人物、生物、任何有肢体的）、<span class="ui">道具</span>（武器、装饰物、有机形状）或<span class="ui">硬表面</span>（建筑、机械、结构）。</p>
+<p>面板按工作的顺序排列：<span class="ui">切开</span>、<span class="ui">展开</span>、<span class="ui">拉直</span>和<span class="ui">排布</span>；列出所发现问题的<span class="ui">检查</span>在最上面。这些步骤上方的<span class="ui">快速展开</span>针对某一类模型把整套流程跑一遍：<span class="ui">角色</span>（人物、生物、任何有肢体的）、<span class="ui">道具</span>（武器、装饰物、有机形状）或<span class="ui">硬表面</span>（建筑、机械、结构）。</p>
 
 <h2 id="controls">最重要的控件</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>哪些网格。</strong>在<span class="ui">网格</span>层级，在视图中单击可以选出要处理的网格，<span class="ui">UV 编辑器</span>顶部的下拉框按名称做同样的事。其他层级随后就在这些网格之内工作。</li>
   <li><strong>哪个 UV 集。</strong>一个网格可以带有不止一组坐标。网格下拉框旁边的数字就是正在编辑的 UV 集，面板的 <span class="ui">UV 集</span>一节用来添加和删除 UV 集。</li>
   <li><strong>布局铺在什么之上</strong>，在窗口的工具栏里选：网格的<span class="ui">贴图</span>、<span class="ui">棋盘格</span>，或<span class="ui">无背景</span>。<span class="ui">贴图</span>旁边的箭头用来选图像：<span class="ui">材质贴图</span>，或模型的任意一张纹理，这样在材质设置好之前，也能对着网格的图像做布局。<span class="ui">拉伸</span>会在拉伸最严重的面上显示热度，<span class="ui">显示重叠</span>则给两个岛共同覆盖的纹素着色。视图中的模型有它自己的一套：<a href="navigation.html#menu-modes">视图栏</a>的第二块标牌给它铺上棋盘格，第三块标牌给它加上拉伸显示。</li>
+  <li><strong><span class="ui">拉伸超过</span>.</strong> 相对自身所在岛拉伸超过此值的面算作拉伸，热度和检查都以此为准。1 表示完全没有拉伸。</li>
   <li><strong><span class="ui">实时展开</span>。</strong>标记和固定变化时重新求解释放的岛。</li>
   <li><strong><span class="ui">镜像</span>。</strong>每次切开与清除也会在模型另一侧进行。</li>
-  <li><strong>岛怎样排布</strong>，在<span class="ui">排布</span>卡片里设置：岛与岛之间的间距，是否允许为了放得下而旋转它们，其中哪些可以移动，以及<span class="ui">设定密度</span>缩放时所依据的每单位纹素数。</li>
+  <li><strong>岛怎样排布</strong>，在<span class="ui">排布</span>节里设置：岛与岛之间的间距，是否允许为了放得下而旋转它们，其中哪些可以移动，以及<span class="ui">设定密度</span>缩放时所依据的每单位纹素数。</li>
 </ul>
 
 <h2 id="work">工作流程</h2>
@@ -408,7 +409,7 @@
   <li>想手动做一个，就在纹理允许断开的地方标记接缝（<kbd>C</kbd>），然后<span class="ui">展开</span>（<kbd>U</kbd>）。</li>
   <li>对拉伸的部分用<span class="ui">松弛</span>，把该直的地方拉直，把要共用同一块纹理的镜像两半叠放在一起。</li>
   <li>对必须留在原处的岛用<span class="ui">锁定</span>，然后<span class="ui">打包</span>（<kbd>Shift</kbd>+<kbd>P</kbd>）。</li>
-  <li>查看<span class="ui">检查</span>卡片。每种问题都有一个<span class="ui">选择</span>，用来显示问题在哪里，还有一个<span class="ui">修复</span>。</li>
+  <li>查看<span class="ui">检查</span>一节。每种问题都有一个<span class="ui">选择</span>，用来显示问题在哪里，还有一个<span class="ui">修复</span>。</li>
 </ol>
 <div class="note"><p><strong>纹理是按模型自带的布局绘制的。</strong>移动一个岛，画面就不再落在它该在的地方。预设要替换模型自带的布局之前，程序会先询问，<span class="ui">撤销</span>可以把它恢复。想保留画好的内容而又更改布局，就在这里添加第二个 UV 集，把它展开，然后到<a href="materials.html">材质</a>的<span class="ui">纹理</span>选项卡上用<span class="ui">通过 UV 组重新烘焙</span>，通过新的 UV 集把纹理重新绘制一遍。</p></div>
 

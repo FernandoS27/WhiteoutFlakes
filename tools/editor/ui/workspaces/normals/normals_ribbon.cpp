@@ -174,6 +174,8 @@ void NormalsRibbon::BuildSelect() {
             overlay_.Select(edit::ElementCommand::Linked);
         if (ui::SelectGlyph(false, V::Loop, live) == Press::Main && live)
             overlay_.Select(edit::ElementCommand::Loop);
+        if (ui::SelectGlyph(false, V::Ring, live) == Press::Main && live)
+            overlay_.Select(edit::ElementCommand::Ring);
         // A smooth group shades soft and a hard edge is where it breaks.
         ImGui::SameLine(0.0f, ui::RibbonIconGap());
         if (ui::RibbonIconButton("##nsel.group", ui::Icon::SelectSmooth,
@@ -230,9 +232,9 @@ void NormalsRibbon::BuildNormals() {
                 {"##nedit.reset", ui::Icon::Undo, "edit.normals.reset", "edit.normals.reset.tip",
                  [this] { overlay_.Reset(); }, false, Hotkey::NormalsReset},
                 {"##nedit.copy", ui::Icon::Copy, "edit.normals.copy", "edit.normals.copy.tip",
-                 [this] { overlay_.Copy(); }},
+                 [this] { overlay_.Copy(); }, false, Hotkey::NormalsCopy},
                 {"##nedit.paste", ui::Icon::Paste, "edit.normals.paste", "edit.normals.paste.tip",
-                 [this] { overlay_.Paste(); }},
+                 [this] { overlay_.Paste(); }, false, Hotkey::NormalsPaste},
                 {"##nedit.flip", ui::Icon::Flip, "edit.mesh.tool.flip", "edit.mesh.tool.flip.tip",
                  [this] { overlay_.Flip(); }, false, Hotkey::Flip},
             },
@@ -260,17 +262,32 @@ void NormalsRibbon::BuildTangents() {
 void NormalsRibbon::BuildCheck() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.normals_check"), ui::Icon::ViewProblems, [&] {
-        // The count of what is wrong, notes aside.
+        // The count of what is wrong, notes aside, and the first of it: a mesh
+        // with no tangents has nothing to select, and is named only.
         u32 problems = 0;
+        edit::NormalsRow first = edit::NormalsRow::Count;
+        bool selects = false;
         if (session && overlay_.Active())
-            for (const edit::NormalsProblem& row : edit::NormalsProblems(overlay_.Scope(*session)))
-                problems += row.note ? 0u : row.count;
+            for (const edit::NormalsProblem& row : edit::NormalsProblems(overlay_.Scope(*session))) {
+                if (row.note || row.count == 0)
+                    continue;
+                problems += row.count;
+                const bool elements = row.level != MeshLevel::Mesh;
+                if (first == edit::NormalsRow::Count || (elements && !selects))
+                    first = row.row;
+                selects = selects || elements;
+            }
         const std::string label = problems == 0 ? std::string(T("edit.normals.check.none"))
                                                 : std::to_string(problems);
         // The count alone: Clay, Groups, Lines and Hard edges are the
         // viewport bar's rows (VIEWPORT_MENU_REDESIGN.md §9.2), and the
         // wheel's View ring repeats them at the pointer.
-        ui::RibbonButton("##ncheck.count", ui::Icon::ViewProblems, label.c_str(), session != nullptr, problems != 0);
+        if (ui::RibbonButton("##ncheck.count", ui::Icon::ViewProblems, label.c_str(), session != nullptr,
+                             problems != 0) &&
+            selects)
+            overlay_.SelectProblem(first);
+        if (problems != 0 && ImGui::IsItemHovered())
+            ui::Tooltip(T(selects ? "edit.normals.check.count.tip" : edit::NormalsRowKey(first)));
     });
 }
 

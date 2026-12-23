@@ -1,5 +1,7 @@
 #include "ui/viewport_menu.h"
 #include "ui/hotkeys.h"
+#include "ui/widgets.h"
+#include "ui/workspaces/workshop/extents/extents_overlay.h"
 
 #include "app/orbit_camera_input.h"
 #include "app/reference_images.h"
@@ -178,6 +180,52 @@ void ItemTip(const char* key) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T(key));
 }
+
+/// The Workshop tool @p row belongs to: another tool's is absent.
+std::optional<WorkshopState::Tool> ToolOf(ViewRow row) {
+    switch (row) {
+    case ViewRow::ExtentsBoxes:
+        return WorkshopState::Tool::Extents;
+    case ViewRow::SoftMarks:
+        return WorkshopState::Tool::SoftBody;
+    case ViewRow::ExplodedView:
+    case ViewRow::PieceLook:
+        return WorkshopState::Tool::Fracture;
+    case ViewRow::PortraitMask:
+    case ViewRow::Thirds:
+    case ViewRow::PortraitLighting:
+        return WorkshopState::Tool::Portrait;
+    default:
+        return std::nullopt;
+    }
+}
+
+struct ExtentsBox {
+    const char* key;
+    const char* tip;
+    u32 rgba; ///< The ink it is drawn in; 0 for the spheres, each in its box's.
+    bool edit::ExtentsToolState::*shown;
+};
+constexpr ExtentsBox kExtentsBoxes[] = {
+    {"extents.animation", "extents.animation.tip", kExtentsAnimationRgba, &edit::ExtentsToolState::showAnimation},
+    {"extents.model", "extents.model.tip", kExtentsModelRgba, &edit::ExtentsToolState::showModel},
+    {"extents.geosets", "extents.geosets.tip", kExtentsGeosetRgba, &edit::ExtentsToolState::showGeosets},
+    {"extents.measured", "extents.measured.tip", kExtentsMeasuredRgba, &edit::ExtentsToolState::showMeasured},
+    {"extents.spheres", "extents.spheres.tip", 0, &edit::ExtentsToolState::showSpheres},
+};
+
+struct SoftMark {
+    const char* key;
+    const char* tip;
+    u8 bit;
+};
+constexpr SoftMark kSoftMarks[] = {
+    {"soft.show.lumps", "soft.show.lumps.tip", WorkshopState::Soft::Lumps},
+    {"soft.show.softness", "soft.show.softness.tip", WorkshopState::Soft::Softness},
+    {"soft.show.lanes", "soft.show.lanes.tip", WorkshopState::Soft::Lanes},
+    {"soft.show.inside", "soft.show.inside.tip", WorkshopState::Soft::Inside},
+    {"soft.show.goal", "soft.show.goal.tip", WorkshopState::Soft::Goal},
+};
 
 } // namespace
 
@@ -411,6 +459,9 @@ void ViewportMenu::BuildMenu(ViewMenu menu, const Frame& frame) {
         // carries the profile.
         if (row == ViewRow::WrittenAs &&
             !(frame.session && frame.session->Document().carries(edit::wem::ProfileId::Wc3Classic)))
+            continue;
+        if (const std::optional<WorkshopState::Tool> tool = ToolOf(row);
+            tool && !(frame.session && ctx_.app.Edit().Workshop().tool == *tool))
             continue;
         // An `.m3` export writes no ladder, so there is no level to preview.
         if (row == ViewRow::Lod && frame.session && !edit::WritesLevelLadder(frame.session->DrawnProfile()))
@@ -664,7 +715,8 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         break;
     case ViewRow::Bones:
         if (session)
-            ImGui::MenuItem(label, nullptr, &session->SkinView().bones);
+            ImGui::MenuItem(label, nullptr, frame.workspace == Workspace::Skin ? &session->SkinView().bones
+                                                                               : &session->View().workshopBones);
         break;
     case ViewRow::SolidBones:
         if (session) {
@@ -715,6 +767,15 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
             ItemTip("uv.window.stretch.tip");
         }
         break;
+    case ViewRow::StretchOver:
+        // Never dim: Check's Stretched row goes by it with the heat off too.
+        if (session) {
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+            ImGui::SliderFloat(label, &session->UvView().stretchThreshold, 1.05f, 4.0f, "%.2f",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ItemTip("uv.window.stretch_over.tip");
+        }
+        break;
     case ViewRow::HardEdges:
     case ViewRow::Groups:
     case ViewRow::Lines: {
@@ -728,6 +789,20 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         ItemTip(row == ViewRow::HardEdges ? "edit.normals.view.hard.tip"
                 : row == ViewRow::Groups  ? "edit.normals.view.groups.tip"
                                           : "edit.normals.view.lines.tip");
+        break;
+    }
+    case ViewRow::LineLength: {
+        if (!session)
+            break;
+        // The tangents' lines are drawn by it too.
+        edit::NormalsViewOptions& options = session->State<edit::NormalsViewOptions>();
+        ImGui::BeginDisabled(!options.lines && options.tangents != edit::TangentShow::Lines);
+        f32 length = options.lineLength * 100.0f;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        if (ImGui::SliderFloat(label, &length, 0.5f, 20.0f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp))
+            options.lineLength = length / 100.0f;
+        ImGui::EndDisabled();
+        ItemTip("edit.normals.view.line_length.tip");
         break;
     }
     case ViewRow::Tangents: {
@@ -844,6 +919,75 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         ItemTip("viewport.show.ghost_style.tip");
         break;
     }
+
+    // ---- The Workshop's, for the tool that is up ------------------------------
+    case ViewRow::ExtentsBoxes: {
+        if (!session)
+            break;
+        edit::ExtentsToolState& tool = app.Edit().Workshop().extents;
+        ImGui::TextDisabled("%s", label);
+        for (const ExtentsBox& box : kExtentsBoxes) {
+            ImGui::AlignTextToFramePadding();
+            if (box.rgba != 0)
+                ui::InkDash(box.rgba);
+            else
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 0.8f +
+                                     ImGui::GetStyle().ItemSpacing.x);
+            ImGui::Checkbox(T(box.key), &(tool.*box.shown));
+            ItemTip(box.tip);
+        }
+        break;
+    }
+    case ViewRow::SoftMarks: {
+        if (!session)
+            break;
+        u8& show = app.Edit().Workshop().soft.show;
+        ImGui::TextDisabled("%s", label);
+        for (const SoftMark& mark : kSoftMarks) {
+            bool on = (show & mark.bit) != 0;
+            if (ImGui::Checkbox(T(mark.key), &on))
+                show = static_cast<u8>(on ? show | mark.bit : show & ~mark.bit);
+            ItemTip(mark.tip);
+        }
+        break;
+    }
+    case ViewRow::ExplodedView:
+    case ViewRow::PortraitMask: {
+        if (!session)
+            break;
+        WorkshopState& ws = app.Edit().Workshop();
+        f32& share = row == ViewRow::ExplodedView ? ws.fracture.exploded : ws.portraitMask;
+        f32 percent = share * 100.0f;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        if (ImGui::SliderFloat(label, &percent, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
+            share = percent / 100.0f;
+        ItemTip(row == ViewRow::ExplodedView ? "fracture.exploded.tip" : "portrait.mask.tip");
+        break;
+    }
+    case ViewRow::PieceLook: {
+        if (!session)
+            break;
+        u8& look = app.Edit().Workshop().fracture.show;
+        const char* choices[] = {T("fracture.show.colours"), T("fracture.show.textures")};
+        if (const i32 picked = PickLine(label, choices, look); picked >= 0 && picked != look) {
+            look = static_cast<u8>(picked);
+            app.Edit().TouchWorkshop();
+        }
+        ItemTip("fracture.show.tip");
+        break;
+    }
+    case ViewRow::Thirds:
+        if (session)
+            ImGui::MenuItem(label, nullptr, &app.Edit().Workshop().portraitThirds);
+        ItemTip("portrait.thirds.tip");
+        break;
+    case ViewRow::PortraitLighting:
+        if (session) {
+            ImGui::MenuItem(label, nullptr, &app.Edit().Workshop().portraitLighting);
+            ItemTip(edit::wem::IsStarCraft(session->DrawnProfile()) ? "portrait.lighting.tip_sc2"
+                                                                    : "portrait.lighting.tip");
+        }
+        break;
 
     // ---- The wheel's alone (§8.3) ---------------------------------------------
     case ViewRow::Detail:

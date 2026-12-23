@@ -349,6 +349,9 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     saved.soft.on = true;
     saved.soft.radius = 12.0f;
     saved.snap = {.on = true, .to = edit::SnapFeature::Surface, .weld = true};
+    saved.boneReduce = {.quality = 3, .capped = true, .keep = 40};
+    saved.skinAmounts = {.smooth = 0.25f, .smoothPasses = 3, .soften = 0.5f, .prune = 0.05f, .limit = 2, .scale = 1.5f};
+    saved.uv.stretchThreshold = 2.25f;
     edit::SaveEditDefaults(saved);
 
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
@@ -395,6 +398,16 @@ TEST_CASE("The editor's options come back as they were left", "[settings]") {
     CHECK(loaded.snap.to == edit::SnapFeature::Surface);
     CHECK(loaded.snap.weld);
     CHECK_FALSE(loaded.snap.on);
+    CHECK(loaded.boneReduce.quality == 3);
+    CHECK(loaded.boneReduce.capped);
+    CHECK(loaded.boneReduce.keep == 40);
+    CHECK(loaded.skinAmounts.smooth == 0.25f);
+    CHECK(loaded.skinAmounts.smoothPasses == 3u);
+    CHECK(loaded.skinAmounts.soften == 0.5f);
+    CHECK(loaded.skinAmounts.prune == 0.05f);
+    CHECK(loaded.skinAmounts.limit == 2u);
+    CHECK(loaded.skinAmounts.scale == 1.5f);
+    CHECK(loaded.uv.stretchThreshold == 2.25f);
 }
 
 TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") {
@@ -403,7 +416,8 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     {
         std::ofstream f(ini.path);
         f << "[Edit]\nTransformSpace=9\nChainLength=0\nWeightOpacity=4\nGhostPoses=-1\nPhysicsPickFilter=0\n"
-             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\nSoftFalloff=9\nSoftBubble=40\nMeshSnapTo=5\n";
+             "PhysicsListView=7\nPhysicsBodyKind=6\nPhysicsJointKind=8\nSoftFalloff=9\nSoftBubble=40\nMeshSnapTo=5\n"
+             "SkinSmooth=0\nSkinSmoothPasses=99\nSkinPrune=3\nSkinLimit=0\nUvStretchOver=0\n";
     }
     const edit::EditDefaults loaded = edit::LoadEditDefaults();
     CHECK(loaded.gizmo.space == edit::TransformSpace::World);
@@ -418,6 +432,12 @@ TEST_CASE("An editor option past its end keeps the built-in one", "[settings]") 
     CHECK(loaded.soft.falloff == edit::SoftFalloff::Smooth);
     CHECK(loaded.soft.bubble == edit::kSoftShapeLimit);
     CHECK(loaded.snap.to == edit::SnapFeature::Vertex);
+    // A weight tool's amount never so small it does nothing, nor past its end.
+    CHECK(loaded.skinAmounts.smooth == 0.05f);
+    CHECK(loaded.skinAmounts.smoothPasses == edit::SkinAmounts{}.smoothPasses);
+    CHECK(loaded.skinAmounts.prune == 0.5f);
+    CHECK(loaded.skinAmounts.limit >= 1u);
+    CHECK(loaded.uv.stretchThreshold == 1.05f);
 }
 
 TEST_CASE("Solid bones start on, whatever the key they had before saved", "[settings]") {
@@ -582,6 +602,33 @@ TEST_CASE("A dragged pane's length comes back with the layout, within its bounds
     // Preferences > Interface > Restore All clears the layout, and them with it.
     ui::ResetWindowPlacements();
     CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 300.0f) == 100.0f);
+    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes]") == std::string::npos);
+    ImGui::DestroyContext(context);
+}
+
+TEST_CASE("A panel's sections come back as they were left, and only those moved are saved", "[settings]") {
+    namespace ui = whiteout::flakes::ui;
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ui::RegisterSavedSizes();
+    ImGui::LoadIniSettingsFromMemory("[Flakes][Sections]\nmesh.lods=1\nmesh.flags=0\nbroken=yes\n");
+    CHECK(ui::SavedOpen("mesh.lods", false));
+    CHECK_FALSE(ui::SavedOpen("mesh.flags", true));
+    CHECK(ui::SavedOpen("broken", true));
+    CHECK(ui::SavedOpen("never", true));
+    CHECK_FALSE(ui::SavedOpen("never", false));
+
+    // Back the way it comes, it is not kept; the way it stands, nothing is.
+    ui::SetSavedOpen("mesh.lods", false, false);
+    ui::SetSavedOpen("never", true, true);
+    ui::SetSavedOpen("mesh.tool", false, true);
+    const std::string saved = ImGui::SaveIniSettingsToMemory();
+    CHECK(saved.find("[Flakes][Sections]\nmesh.flags=0\nmesh.tool=0\n") != std::string::npos);
+    CHECK(saved.find("mesh.lods") == std::string::npos);
+    CHECK(saved.find("never") == std::string::npos);
+
+    ui::ResetWindowPlacements();
+    CHECK(ui::SavedOpen("mesh.tool", true));
     CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes]") == std::string::npos);
     ImGui::DestroyContext(context);
 }

@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> Wie in Knoten, ohne {{UI:edit.delete}}: Hier löscht {{KEY:delete}} Keys.",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}} und {{UI:edit.auto_ik}}, dazu {{UI:edit.blend}} unter Raum und Raster des Gizmos.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> Die Fenster: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}} und {{UI:ribbon.reduce_keys}}.",
-  "leg.panel": "<strong>Das Panel {{UI:animations.panel.title}}.</strong> Die Spuren des ausgewählten Knotens, jede mit der Zahl ihrer Keys, ihrer Interpolation und ihrem Wert am Abspielkopf, und darunter die {{UI:mix.title}}.",
+  "leg.panel": "<strong>Das Panel {{UI:animations.panel.title}}.</strong> Die Spuren des ausgewählten Knotens, jede mit der Zahl ihrer Keys, ihrer Interpolation und ihrem Wert am Abspielkopf, und darunter {{UI:poses.title}} und {{UI:mix.title}}.",
   "leg.timeline": "<strong>Die Zeitleiste.</strong> Ein Scrubber, ein Lineal, die Keys der ausgewählten Knoten und eine Zeile mit dem Namen der Animation, der Wiedergabesteuerung, {{UI:timeline.set_key}}, {{UI:createkey.title}} und den Filtern.",
 
   "for.p1": "Die Bewegung eines Modells ist eine Liste benannter Animationen, jede ein Abschnitt der Zeit, und darin für jeden Knoten bis zu drei Spuren mit Keys: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}} und {{UI:timeline.channel.scale}}. Die Zeitleiste zeigt jeweils eine Animation und die Keys dessen, was gerade ausgewählt ist.",
@@ -21,7 +21,7 @@
   "c.ends": "Zum ersten und zum letzten Moment der Animation.",
   "c.menu.name": "Ein Rechtsklick auf die Keys",
   "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}} und {{UI:timeline.filter}}. Keys werden auf der Spur ausgewählt und an ihr entlanggezogen, um sie in der Zeit zu verschieben.",
-  "c.mirror": "Im Ring {{UI:edit.wheel.animate}} des Rads. Solange es an ist, wird ein Ziehen in der Ansicht auch auf der anderen Seite des Rigs ausgeführt, gespiegelt: Verschiebe den linken Fuß mit {{UI:edit.auto_ik}}, und der rechte Fuß geht an die gespiegelte Stelle; drehe einen Knochen, und sein Gegenstück auf der anderen Seite dreht sich gespiegelt mit.",
+  "c.mirror": "Im Menüband neben {{UI:edit.blend}} und im Ring {{UI:edit.wheel.animate}} des Rads. Solange es an ist, wird ein Ziehen in der Ansicht auch auf der anderen Seite des Rigs ausgeführt, gespiegelt: Verschiebe den linken Fuß mit {{UI:edit.auto_ik}}, und der rechte Fuß geht an die gespiegelte Stelle; drehe einen Knochen, und sein Gegenstück auf der anderen Seite dreht sich gespiegelt mit.",
   "c.roll.name": "Die drei Punkte eines Fußes",
   "c.roll": "Mit {{UI:edit.auto_ik}} an und {{UI:edit.rotate}} in der Hand zeigt ein ausgewählter Fuß drei Punkte an seiner Sohle: die Ferse, den Ballen und die Zehenspitze. Klicke einen an, und das Drehen des Fußes rollt ihn dann über diesen Punkt ab, das Bein folgt; über den Ballen behalten die Zehen ihre eigene Drehung. Klicke den gewählten Punkt noch einmal an, um wieder um das Fußgelenk zu drehen.",
   "c.swivel.name": "Der Punkt an einem Knie oder Ellbogen",

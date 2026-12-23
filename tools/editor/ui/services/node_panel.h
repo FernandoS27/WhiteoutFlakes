@@ -35,6 +35,7 @@
 
 #include "edit/bone_display.h"
 #include "edit/node_edits.h"
+#include "edit/node_spread.h"
 #include "face/face_fit.h"
 #include "whiteout/flakes/types.h"
 
@@ -87,6 +88,10 @@ public:
     void ShowEditTab() {
         showEdit_ = true;
     }
+    /// F2: the Edit tab, with the picked node's name in hand.
+    void BeginRename() {
+        showEdit_ = focusName_ = true;
+    }
     /// `--ui-shot` only: open ▸ From a clip, whose header is ImGui state too.
     void OpenReposeClipForShot() {
         shotClipOpen_ = true;
@@ -118,6 +123,12 @@ public:
     /// window: the Effects panel hosts the same form (EDIT_MODE_EFFECTS_PLAN.md
     /// C11). Never drawn in the frame `Build` draws, so one gesture serves both.
     void BuildEmbeddedForm(u32 node);
+    /// The next form drawn opens its section @p section, scrolls to its field
+    /// @p field and marks it, once: catalog keys both, as the form names them.
+    void Reveal(const char* section, const char* field) {
+        revealSection_ = section;
+        revealField_ = field;
+    }
     /// What its curve buttons open: the host's own aids open it too.
     CurveEditor& Curves() {
         return curves_;
@@ -164,7 +175,12 @@ private:
 
     void BuildIdentity(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     void BuildTransform(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
-    void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// What the selected nodes are to the rig (edit/rig_edits.h): role, side,
+    /// limb, plant, a twist bone's share and what each rides, a field they do
+    /// not share read as mixed and written to every one of them.
+    void BuildRig(edit::EditSession& session, edit::wem::NodeTree& tree);
+    /// The selected nodes' flags, one step however many they are.
+    void BuildFlags(edit::EditSession& session, edit::wem::NodeTree& tree);
     /// How the selected nodes of @p kind, bones or helpers, are drawn
     /// (EDIT_MODE_RIGGING_DESIGN.md §6, §8): @p node's record shown, or the
     /// first's, a field the others do not share read as mixed, and each field
@@ -180,6 +196,8 @@ private:
     /// `BuildPayload`, or the note saying the drawn profile writes @p node as
     /// a helper.
     void BuildKindForm(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
+    /// It under the kind's name, with the count of the picked ones it edits.
+    void BuildKindSection(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node);
     /// The two safety nets every host of the form runs first: a gesture no
     /// widget holds any more ends, and one opened on another node is dropped.
     void GuardGesture(edit::EditSession& session, const edit::wem::NodeTree& tree, u32 node);
@@ -211,6 +229,9 @@ private:
     /// gesture that has nothing to wait for.
     void CommitProps(edit::EditSession& session, edit::wem::NodeTree& tree, u32 node,
                      edit::NodeProps props);
+    /// A change a kind's form made, as one entry with what it makes on the
+    /// other nodes the form is drawn for.
+    void CommitForm(edit::EditSession& session, edit::wem::NodeTree& tree, edit::NodePropsEdit edit);
 
     /// Re-read the scratch a form cannot hold in the document: the rotation in
     /// degrees, and the name being typed. Called when the selection moves, and
@@ -221,15 +242,25 @@ private:
     NodeOverlay& overlay_;
     i32 shotTab_ = -1;
     bool showEdit_ = false;
+    bool focusName_ = false;
     bool shotClipOpen_ = false;
     bool shotTPoseOpen_ = false;
     std::string shotRollout_;
+    /// While `BuildEmbeddedForm` draws.
+    bool embedded_ = false;
+    const char* revealSection_ = nullptr;
+    const char* revealField_ = nullptr;
+    /// The field `Reveal` last marked, and when: the mark fades out from there.
+    const char* markedField_ = nullptr;
+    f64 markedAt_ = 0.0;
     WaveClock waveClock_;
     /// Advanced: a StarCraft II property's `nullValue` under its rest value.
     bool showNulls_ = false;
-    /// Whether the Reposing tab has actually come up since it was asked for.
+    /// Whether the Reposing tab has actually come up since Reposing went on,
+    /// and whether it was the one up the last frame.
     bool sawRepose_ = false;
-    /// The section's open state the last frame, so the tab follows the button.
+    bool posedLast_ = false;
+    /// Reposing's own state the last frame, so the tab follows the button.
     bool wasOpen_ = false;
 
     /// The Create tab's category. The form's own values are the tool's
@@ -248,6 +279,13 @@ private:
     u32 gestureNode_ = edit::wem::kInvalidNode;
     std::vector<edit::NodeRestState> gestureRest_;
     edit::NodeProps gestureProps_;
+    /// The same of each other node the form writes with it.
+    std::vector<std::pair<u32, edit::NodeProps>> gestureOthers_;
+    /// The nodes the kind's form is drawn for, one or several.
+    edit::NodeSpread spread_;
+    /// A bone picked for a new emission point, added once the form is drawn:
+    /// a node added under it would move the ones it is reading.
+    u32 emissionPoint_ = edit::wem::kInvalidNode;
 
     // ---- The Bone display section's gesture ----
     /// The records before the first write, open until nothing is held: a

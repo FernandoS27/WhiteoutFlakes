@@ -74,9 +74,11 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Show, "viewport.show.hidden_meshes", 1, true, 0, false, 3},
     {M::Show, "viewport.weights.points", 3, true, 0, false, 6},
     {M::Show, "uv.window.stretch", 1, true, 0, false, 6},
+    {M::Show, "uv.window.stretch_over", 1, false, 0, false, 6},
     {M::Show, "edit.normals.view.hard", 1, true, 0, false, 6},
     {M::Show, "edit.normals.view.groups", 1, true, 0, false, 6},
     {M::Show, "edit.normals.view.lines", 1, true, 0, false, 6},
+    {M::Show, "edit.normals.view.line_length", 1, false, 0, false, 6},
     {M::Show, "ribbon.group.normals_tangents", 3, true, 0, false, 7},
     {M::Show, "physics.show_joints", 1, true, 0, false, 6},
     {M::Show, "physics.show_cloth", 1, true, 0, false, 6},
@@ -92,6 +94,13 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Show, "viewport.show.ghost_style", 3, true, 0, false, 8},
     {M::Show, "edit.wheel.animate.pips", 1, true, 0, false, 8},
     {M::Show, "edit.wheel.animate.ring", 1, true, 0, false, 8},
+    {M::Show, "workshop.tool.extents", 5, false, 0, false, 9},
+    {M::Show, "workshop.tool.soft_body", 5, false, 0, false, 9},
+    {M::Show, "fracture.exploded", 1, false, 0, false, 9},
+    {M::Show, "fracture.show", 2, false, 0, false, 9},
+    {M::Show, "portrait.mask", 1, false, 0, false, 9},
+    {M::Show, "portrait.thirds", 1, false, 0, false, 9},
+    {M::Show, "portrait.lighting", 1, false, 0, false, 9},
 
     {M::Wheel, "edit.show.detail", 2, true, 0, false, 0},
     {M::Wheel, "edit.show.hierarchy", 0, true, 0, false, 0},
@@ -124,11 +133,11 @@ constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::L
                              R::Geosets,    R::HiddenMeshes};
 // No Edges: the cage is always up here.
 constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Backfaces, R::Grid, R::References,
-                           R::Geosets,    R::Stretch};
+                           R::Geosets,    R::Stretch,   R::StretchOver};
 // Clay first: it is what the workspace opens on.
 constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,     R::Shaded,    R::Unshaded,  R::SeeThrough,
                                 R::NormalMaps, R::Backfaces, R::Grid,     R::References, R::Geosets, R::HardEdges,
-                                R::Groups,     R::Lines,     R::Tangents};
+                                R::Groups,     R::Lines,     R::LineLength, R::Tangents};
 // The weight view is laid over whichever surface is up.
 constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
                              WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::References,     R::Geosets,
@@ -156,8 +165,11 @@ constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras, 
                                    R::MotionTrail, R::Ghosts,       R::GhostEvery,  R::GhostStyle, R::ChannelPips,
                                    R::KeyedRing,
                                    WDX_EMPHASIS_ROWS};
-constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,   R::References, R::Particles,
-                                 R::Ribbons,    R::Events,        R::Geosets};
+// After what every tool has, the rows of the one that is up.
+constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS,   WDX_SURFACE_ROWS, R::Grid,      R::References,  R::Particles,
+                                 R::Ribbons,      R::Events,        R::Geosets,   R::Bones,       R::Depth,
+                                 R::ExtentsBoxes, R::SoftMarks,     R::ExplodedView, R::PieceLook, R::PortraitMask,
+                                 R::Thirds,       R::PortraitLighting};
 
 #undef WDX_VIEW_ROWS
 #undef WDX_FOUR_ROWS
@@ -384,7 +396,8 @@ bool EyeHides(ViewRow row) {
     if (InfoOf(row).menu != ViewMenu::Show)
         return false;
     return row != ViewRow::Particles && row != ViewRow::Ribbons && row != ViewRow::Events &&
-           row != ViewRow::Geosets && row != ViewRow::HiddenMeshes;
+           row != ViewRow::Geosets && row != ViewRow::HiddenMeshes && row != ViewRow::ExplodedView &&
+           row != ViewRow::PieceLook && row != ViewRow::PortraitLighting;
 }
 
 u32 FlagsOffered(Workspace workspace) {
@@ -566,10 +579,13 @@ HiddenNote HiddenCount(Workspace workspace, const EditSession* session, std::spa
     return note;
 }
 
-NodeViewOptions SkinRigView(const EditSession& session) {
+namespace {
+
+/// The session's view with no kind but bones, drawn as lines: a solid rig
+/// would cover what the workspace is looking at.
+NodeViewOptions BonesAlone(const EditSession& session, bool bones) {
     NodeViewOptions view = session.View();
-    const SkinViewOptions& skin = session.SkinView();
-    view.showBones = skin.bones;
+    view.showBones = bones;
     view.showHelpers = false;
     view.showAttachments = false;
     view.showLights = false;
@@ -577,11 +593,21 @@ NodeViewOptions SkinRigView(const EditSession& session) {
     view.showEmitters = false;
     view.showEvents = false;
     view.showCollision = false;
-    view.depth = static_cast<SkeletonDepth>(skin.depth);
-    // Lines: Skin offers no Solid Bones row, and a solid rig would cover the
-    // weights being painted.
     view.solidBones = false;
     return view;
+}
+
+} // namespace
+
+NodeViewOptions SkinRigView(const EditSession& session) {
+    const SkinViewOptions& skin = session.SkinView();
+    NodeViewOptions view = BonesAlone(session, skin.bones);
+    view.depth = static_cast<SkeletonDepth>(skin.depth);
+    return view;
+}
+
+NodeViewOptions WorkshopRigView(const EditSession& session) {
+    return BonesAlone(session, session.View().workshopBones);
 }
 
 } // namespace whiteout::flakes::edit

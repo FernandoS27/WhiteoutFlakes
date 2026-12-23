@@ -374,12 +374,12 @@
   <table>
     <thead><tr><th>Tool</th><th>Where</th><th>What the program says of it</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Track Sets</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II&#x27;s split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together.</td></tr>
+      <tr><td><span class="ui">Track Sets</span></td><td>The icons at the top of the panel, in the <span class="ui">Workshop</span></td><td>No track sets yet.</td></tr>
       <tr><td><span class="ui">Add</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>Add a new, empty track set.</td></tr>
       <tr><td><span class="ui">Tracks</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>Check the tracks this set holds. A node&#x27;s box takes all of its tracks; open a node to pick them one by one.</td></tr>
       <tr><td><span class="ui">Used by animations</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>A checked animation plays this set&#x27;s tracks on a layer of its own at the set&#x27;s priority, and every other track at its default priority. Where two animations play at once, each track plays the one it has the higher priority in.</td></tr>
       <tr><td><span class="ui">Name</span></td><td>The <span class="ui">Track Sets</span> panel</td><td>The set&#x27;s name. The export names its layer after the animation and the set, as in Walk_LowerBody.</td></tr>
-      <tr><td><span class="ui">Anim Layers</span></td><td>The <span class="ui">Tool</span> box at the top of the panel, in the <span class="ui">Workshop</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
+      <tr><td><span class="ui">Anim Layers</span></td><td>The icons at the top of the panel, in the <span class="ui">Workshop</span></td><td>Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation.</td></tr>
       <tr><td><span class="ui">Tracks</span></td><td>The <span class="ui">Anim Layers</span> panel, among the rows of a layer</td><td>Which of the animation&#x27;s tracks the layer lays: all of them, a track set&#x27;s (made with the Track Sets tool), or one of the animation&#x27;s own sub-tracks. A track it does not key is left to the layers below</td></tr>
       <tr><td><span class="ui">Bake as new animation</span></td><td>The foot of the <span class="ui">Anim Layers</span> panel</td><td>Write what the viewport shows over the whole length into a new animation, as one undo step. The layers stay, to bake again</td></tr>
     </tbody>
@@ -421,8 +421,8 @@
 
 <h2 id="set">3. The Track Sets tool, and a set</h2>
 <ol>
-  <li>On the rail, choose <span class="ui">Workshop</span>. Its panel opens on the first tool of its <span class="ui">Tool</span> box, <span class="ui">Anim Transfer</span>.</li>
-  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Track Sets</span>. The panel shows three buttons and a note in grey: "No track sets yet. A track set groups tracks that an animation plays on a layer of its own, over the rest of the animation: StarCraft II&#x27;s split-body animation. The StarCraft II (.m3) export writes them; other formats play every track together."</li>
+  <li>On the rail, choose <span class="ui">Workshop</span>. Its panel opens on the first of its tools, <span class="ui">Anim Transfer</span>.</li>
+  <li>Click <span class="ui">Track Sets</span>'s icon at the top of the panel. The panel shows three buttons and a note in grey: "No track sets yet."</li>
   <li>Press <span class="ui">Add</span>: "Add a new, empty track set." A set named <code>TrackSet</code> is listed, with "0 tracks, 0 anims" beside it, and the rest of the panel fills in. The tab's name gains a dot: a set is part of the model, and the model has changed.</li>
 </ol>
 <figure class="clip">
@@ -498,7 +498,7 @@
 <h2 id="main">7. Anim Layers, and a main animation</h2>
 <p>The set is made. <span class="ui">Anim Layers</span> is the tool that uses it: "Lay other animations over a main one, each over some of its tracks and at a weight you key over time, then bake what the viewport shows into a new animation."</p>
 <ol>
-  <li>Open the <span class="ui">Tool</span> box and choose <span class="ui">Anim Layers</span>. The panel offers one box, <span class="ui">Main animation</span>, and a strip with a time ruler opens under the view.</li>
+  <li>Click <span class="ui">Anim Layers</span>'s icon at the top of the panel. The panel offers one box, <span class="ui">Main animation</span>, and a strip with a time ruler opens under the view.</li>
   <li>Open that box, which reads <span class="ui">Pick an animation</span>, and choose <code>Attack</code>. The box's tooltip: "The animation the layers are laid over: every track at full weight inside its bar, the rest pose outside it"</li>
   <li>The panel fills in: a <span class="ui">Length</span> of 867 ms, a list of layers with nothing in it, and at the foot, under <span class="ui">Bake</span>, the name the result will get, <code>Attack Layered</code>. The strip has two bars, the new animation in red over the main one in purple. The marine fires where it stands, over and over.</li>
 </ol>

@@ -126,3 +126,24 @@ TEST_CASE("U1 one gesture over several meshes replaces once", "[skin][select]") 
     CHECK(Items(removed.Of(1)) == std::vector<u32>{5});
     CHECK(Items(removed.Of(2)) == std::vector<u32>{9});
 }
+
+TEST_CASE("keys keep the same table, in order and once each", "[select][keys]") {
+    using edit::SelectCombine;
+    std::vector<u32> picks{30, 10};
+    edit::CombineKeys(picks, SelectCombine::Add, {20, 10});
+    CHECK(picks == std::vector<u32>{10, 20, 30});
+    // A toggle holding one that is not picked puts them all in, and then out.
+    edit::CombineKeys(picks, SelectCombine::Toggle, {30, 40});
+    CHECK(picks == std::vector<u32>{10, 20, 30, 40});
+    edit::CombineKeys(picks, SelectCombine::Toggle, {30, 40});
+    CHECK(picks == std::vector<u32>{10, 20});
+    edit::CombineKeys(picks, SelectCombine::Remove, {20, 50});
+    CHECK(picks == std::vector<u32>{10});
+    // A box over nothing: alone it clears, with a modifier it does nothing.
+    edit::CombineKeys(picks, SelectCombine::Add, {});
+    edit::CombineKeys(picks, SelectCombine::Toggle, {});
+    edit::CombineKeys(picks, SelectCombine::Remove, {});
+    CHECK(picks == std::vector<u32>{10});
+    edit::CombineKeys(picks, SelectCombine::Replace, {});
+    CHECK(picks.empty());
+}

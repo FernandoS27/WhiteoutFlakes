@@ -71,9 +71,11 @@ enum class ViewRow : u8 {
     HiddenMeshes,
     Points,
     Stretch,
+    StretchOver, ///< UV's: how stretched a face is before that and Check name it.
     HardEdges,
     Groups,
     Lines,
+    LineLength, ///< Normals': how long those lines, and the tangents', are drawn.
     Tangents,
     Joints,
     Cloth,
@@ -90,6 +92,14 @@ enum class ViewRow : u8 {
     GhostStyle, ///< Bones, the mesh's outline, or both.
     ChannelPips,
     KeyedRing,
+    // The Workshop's, each only while its tool is up.
+    ExtentsBoxes, ///< Extents': which of the stated boxes, and their spheres.
+    SoftMarks,    ///< Soft Body's: what its view marks on the body.
+    ExplodedView, ///< Fracture's: how far apart the pieces are drawn.
+    PieceLook,    ///< ... and in a colour each, or in the model's own look.
+    PortraitMask, ///< Portrait Maker's: how dark the view is outside the frame.
+    Thirds,
+    PortraitLighting,
     // ---- On the wheel alone (§8.3): how loudly the rig reads round the selection.
     Detail,
     Hierarchy,
@@ -148,8 +158,9 @@ inline std::span<const ViewRow> RowsOf(Workspace workspace) {
 }
 bool Offers(Workspace workspace, ViewRow row);
 /// Whether the eye (§6.5) takes what @p row shows away while it is off: every
-/// Show row but the model's own effects, its geosets and the ghosts of its
-/// hidden meshes, which are the model rather than something drawn over it.
+/// Show row but the model's own effects, its geosets, the ghosts of its hidden
+/// meshes and how a Workshop tool draws it, which are the model rather than
+/// something drawn over it.
 bool EyeHides(ViewRow row);
 /// The flags @p workspace's Show menu offers.
 u32 FlagsOffered(Workspace workspace);
@@ -257,5 +268,8 @@ HiddenNote HiddenCount(Workspace workspace, const EditSession* session, std::spa
 /// Depth, and no other kind (§8.7). Emphasis, hidden and frozen stay the
 /// shared view's.
 NodeViewOptions SkinRigView(const EditSession& session);
+/// And as the Workshop's tools that act on nodes draw it: bones alone, as
+/// lines, by the Workshop's own Bones row and the shared Depth.
+NodeViewOptions WorkshopRigView(const EditSession& session);
 
 } // namespace whiteout::flakes::edit

@@ -3,7 +3,9 @@
 // ============================================================================
 // The sizes a user drags windows and the panes inside them to, kept with Dear
 // ImGui's own window layout (a `[Flakes][Sizes]` section in it), so they come
-// back the next run and go with it when the layout is cleared.
+// back the next run and go with it when the layout is cleared. Beside them,
+// `[Flakes][Sections]`: the panel sections the user left open or closed against
+// the way they come.
 //
 // Whatever was saved, what comes back fits the display: a layout from a larger
 // monitor, or edited by hand, never opens a window past the display's edge or
@@ -36,6 +38,14 @@ void KeepWindowSize(const char* key);
 /// was saved.
 f32 SavedLength(const char* key, f32 fallback, f32 min, f32 max);
 void SetSavedLength(const char* key, f32 length);
+
+/// Whether the panel section @p key was left open, @p fallback until the user
+/// opened or closed it. Only what differs from @p fallback is saved.
+bool SavedOpen(const char* key, bool fallback);
+void SetSavedOpen(const char* key, bool open, bool fallback);
+/// The layout was cleared a moment ago: what is up goes back to the way it
+/// comes at once.
+bool LayoutJustCleared();
 
 /// @p size within a usable window and the main viewport's work area, and
 /// @p pos moved so all of a window that size is on it.

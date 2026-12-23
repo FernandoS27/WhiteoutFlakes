@@ -360,12 +360,12 @@
   <li><strong><span class="ui">Scarta</span>, <span class="ui">Impacchetta</span>, <span class="ui">Controlla</span>, <span class="ui">Raddrizza</span> e <span class="ui">Disponi</span></strong>, ognuno ripiegato in un solo pulsante a questa larghezza. Un clic apre il gruppo.</li>
   <li><strong>L'<span class="ui">Editor UV</span>.</strong> Le isole sopra la texture, con una barra degli strumenti, strumenti e un gizmo propri. Si aggancia al lato sinistro della vista.</li>
   <li><strong>La vista.</strong> La stessa selezione, sul modello. Si può scegliere in entrambe.</li>
-  <li><strong>Il pannello <span class="ui">UV</span>.</strong> I problemi trovati, i tre comandi principali, <span class="ui">Scarto rapido</span>, poi i passi del lavoro come riquadri numerati.</li>
+  <li><strong>Il pannello <span class="ui">UV</span>.</strong> I problemi trovati, <span class="ui">Scarto rapido</span>, poi una sezione per ogni passo del lavoro.</li>
 </ol>
 
 <h2 id="for">A cosa serve</h2>
 <p>Qui tutto accade in due posti contemporaneamente: sul modello nella vista e sul layout piano nell'<span class="ui">Editor UV</span>. Una selezione fatta in uno si vede nell'altro. Così una cucitura si può scegliere sul modello, dove è facile vedere dove passa, e l'isola che ne risulta si può spostare nella finestra, dove è facile vedere che cosa copre.</p>
-<p>Il pannello è disposto nell'ordine del lavoro: <span class="ui">Taglia</span>, <span class="ui">Scarta</span>, <span class="ui">Raddrizza</span>, <span class="ui">Disponi</span>, <span class="ui">Impacchetta</span>, <span class="ui">Controlla</span>. Sopra i riquadri, <span class="ui">Scarto rapido</span> esegue l'intera sequenza per un tipo di modello: <span class="ui">Personaggio</span> (persone, creature, tutto ciò che ha arti), <span class="ui">Oggetto</span> (armi, doodad, forme organiche) o <span class="ui">Superficie dura</span> (edifici, macchine, strutture).</p>
+<p>Il pannello è disposto nell'ordine del lavoro: <span class="ui">Taglia</span>, <span class="ui">Scarta</span>, <span class="ui">Raddrizza</span> e <span class="ui">Impacchetta</span>, sotto <span class="ui">Controlla</span>, che elenca i problemi trovati. Sopra di esse, <span class="ui">Scarto rapido</span> esegue l'intera sequenza per un tipo di modello: <span class="ui">Personaggio</span> (persone, creature, tutto ciò che ha arti), <span class="ui">Oggetto</span> (armi, doodad, forme organiche) o <span class="ui">Superficie dura</span> (edifici, macchine, strutture).</p>
 
 <h2 id="controls">I controlli che contano di più</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>Quali mesh.</strong> Al livello <span class="ui">Mesh</span> un clic nella vista sceglie le mesh su cui lavorare, e la casella in cima all'<span class="ui">Editor UV</span> fa lo stesso per nome. Gli altri livelli lavorano poi al loro interno.</li>
   <li><strong>Quale set.</strong> Una mesh può portare più di un set di coordinate. Il numero accanto alla casella delle mesh è «Il set UV su cui si lavora», e la sezione <span class="ui">Set</span> del pannello aggiunge ed elimina i set.</li>
   <li><strong>Su che cosa è posato il layout</strong>, dalla barra degli strumenti della finestra: la <span class="ui">Texture</span> della mesh, una <span class="ui">Scacchiera</span> o <span class="ui">Nessuno sfondo</span>. La freccia accanto a <span class="ui">Texture</span> sceglie l'immagine: <span class="ui">Texture del materiale</span> o una qualsiasi texture del modello, così il layout di una mesh si può fare sulla sua immagine prima di impostarne il materiale. <span class="ui">Stiramento</span> aggiunge «Calore sulle facce più stirate», e <span class="ui">Mostra sovrapposizioni</span> colora i texel coperti da due isole. Il modello nella vista ha i propri: la seconda targhetta della <a href="navigation.html#menu-modes">barra della vista</a> vi mette la scacchiera, e la terza lo stiramento.</li>
+  <li><strong><span class="ui">Stirata oltre</span>.</strong> Una faccia stirata più di così rispetto alla propria isola conta come stirata, nel calore e nel controllo. 1 è per nulla stirata.</li>
   <li><strong><span class="ui">Scartamento dal vivo</span>.</strong> Risolvi di nuovo le isole libere al cambiare di segni e fissaggi.</li>
   <li><strong><span class="ui">Specchio</span>.</strong> Ogni taglio e ogni rimozione avviene anche sull&#x27;altro lato della figura.</li>
-  <li><strong>Come vengono impacchettate le isole</strong>, nel riquadro <span class="ui">Impacchetta</span>: il margine tra le isole, se possono essere ruotate per farle entrare, quali di esse si muovono, e i texel per unità a cui scala <span class="ui">Imposta densità</span>.</li>
+  <li><strong>Come vengono impacchettate le isole</strong>, nella sezione <span class="ui">Impacchetta</span>: il margine tra le isole, se possono essere ruotate per farle entrare, quali di esse si muovono, e i texel per unità a cui scala <span class="ui">Imposta densità</span>.</li>
 </ul>
 
 <h2 id="work">Come procede il lavoro</h2>
@@ -408,7 +409,7 @@
   <li>Per costruirne uno a mano, segna le cuciture dove alla texture è permesso interrompersi (<kbd>C</kbd>), poi <span class="ui">Scarta</span> (<kbd>U</kbd>).</li>
   <li><span class="ui">Rilassa</span> ciò che è stirato, raddrizza ciò che dovrebbe essere dritto e impila le metà speculari che devono condividere una stessa porzione di texture.</li>
   <li><span class="ui">Blocca</span> le isole che devono restare dove sono, poi <span class="ui">Impacchetta</span> (<kbd>Maiusc</kbd>+<kbd>P</kbd>).</li>
-  <li>Leggi il riquadro <span class="ui">Controlla</span>. Ogni tipo di problema ha <span class="ui">Seleziona</span>, che mostra dov'è, e <span class="ui">Correggi</span>.</li>
+  <li>Leggi la sezione <span class="ui">Controlla</span>. Ogni tipo di problema ha <span class="ui">Seleziona</span>, che mostra dov'è, e <span class="ui">Correggi</span>.</li>
 </ol>
 <div class="note"><p><strong>La texture è stata dipinta per il layout con cui il modello è arrivato.</strong> Sposta un'isola e l'immagine non cade più dove dovrebbe. Il programma chiede conferma prima che una preimpostazione sostituisca un layout originale, e <span class="ui">Annulla</span> lo ripristina. Per conservare la pittura e cambiare il layout, aggiungi qui un secondo set, svolgi quello e usa <span class="ui">Ricuoci tramite set UV</span> in <a href="materials.html">Materiali</a>, nella sua scheda <span class="ui">Texture</span>, per ridisegnare le texture attraverso il nuovo set.</p></div>
 

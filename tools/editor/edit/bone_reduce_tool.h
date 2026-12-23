@@ -8,6 +8,8 @@
 // one undo step.
 // ============================================================================
 
+#include "edit/run_key.h"
+#include "edit/tool_message.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/skinning/reduce.h>
@@ -27,15 +29,21 @@ struct BoneReduceRun {
     u32 serial = 0;     ///< `BoneReduceState::serial`.
 };
 
-/// The tool's per-document state: its quality, its count, and the last run.
-struct BoneReduceState {
+/// How the tool is used: a way of working, saved as `[Edit] BoneReduce*`.
+struct BoneReduceSettings {
     i32 quality = 1;     ///< Low, Medium, High, Ultra.
     bool capped = false; ///< Also stop at `keep` bones.
     i32 keep = 32;
+};
+
+/// The tool's per-document state: the last run, and what was said of it.
+struct BoneReduceState {
     /// Moves with every option change; a run is for one.
     u32 serial = 1;
+    /// Where no run starts by itself: what an Apply or a Cancel left.
+    RunKey rest;
     BoneReduceRun result;
-    std::string status;
+    ToolMessage status;
 };
 
 /// Whether @p run is for @p session at @p revision with options @p serial.

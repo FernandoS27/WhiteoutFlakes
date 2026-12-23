@@ -3,12 +3,12 @@
   "title": "設定檔",
   "standfirst": "「設定檔」決定文件是為哪些遊戲寫的。一份幾何、一副骨架和一組動畫，可以為每個設定檔各帶一個材質集，而作用中的設定檔就是其他每個工作區所編輯、檢視所繪製的那一個。",
 
-  "alt.shot": "「設定檔」工作區：英雄在檢視中播放；右側的「設定檔」面板有一張列出四個設定檔的表格，Warcraft III (Reforged) 標為「作用中」，另外三個標為「沒有」，下方是作用中設定檔的詳細資料；另有兩個編號標記。",
+  "alt.shot": "設定檔工作區：檢視中英雄正在播放，右側是設定檔面板，其中有一張六個設定檔的表格，一個為使用中，其餘五個未包含，底下是使用中設定檔的詳細資訊，還有兩個編號標記。",
   "fig.shot": "{{UI:ribbon.mode.profiles}}，開啟的是一個還沒有帶其他設定檔的 Reforged 模型。",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}。</strong>{{UI:profiles.add}}、{{UI:profiles.activate}}與{{UI:profiles.delete}}。後面接著{{UI:ribbon.group.playback}}，因為一個材質集好不好，要看它畫出來的樣子。",
   "leg.panel": "<strong>{{UI:ribbon.mode.profiles}}面板。</strong>每個設定檔一列，寫著它的狀態，然後是所選設定檔的詳細資料和同樣的三個命令。",
 
-  "for.p1": "設定檔是文件寫出時所針對的目標，各有自己繪製表面的方式。共有四個：{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}} 與{{UI:profiles.name.generic}}。面板用一行話說明：{{UIT:profiles.panel.intro}}每個設定檔處於三種狀態之一。",
+  "for.p1": "設定檔是文件寫出時所針對的目標，各有自己繪製表面的方式。共有六個：{{UI:profiles.name.wc3_reforged}}、{{UI:profiles.name.wc3_definitive}}、{{UI:profiles.name.wc3_classic}}、{{UI:profiles.name.generic}}、{{UI:profiles.name.sc2}} 與 {{UI:profiles.name.heroes}}。面板用一行話說明：{{UIT:profiles.panel.intro}}每個設定檔處於三種狀態之一。",
   "th.state": "狀態",
   "th.means": "設定檔",
   "st.active": "是正在編輯和繪製的那一個。永遠恰好有一個。",
@@ -19,7 +19,7 @@
 
   "c.derive": "在面板中，位於{{UI:profiles.add}}旁邊：新的材質集要從哪一個已有的設定檔推算出來。",
 
-  "s.masks": "<strong>每個設定檔包含什麼。</strong>設定檔不必容納模型的每個部分。<a href=\"nodes.html\">節點</a>和<a href=\"mesh.html\">網格</a>面板各有一個{{UI:edit.mask.section}}區段，節點或網格可以為哪些設定檔寫入，就各有一個勾選項。",
+  "s.masks": "<strong>每個設定檔包含什麼。</strong>設定檔不必容納模型的每個部分。<a href=\"nodes.html\">節點</a>和<a href=\"mesh.html\">網格</a>面板各有一個{{UI:edit.mask.section}}區段，節點或網格可以為哪些設定檔寫入，就各有一個勾選項。在這裡，所選設定檔的詳細資訊底下有一份清單，寫出它略去了什麼；按一列上的 <strong>+</strong> 就把那個節點或網格放進去。",
   "s.materials": "<strong>它的材質</strong>在<a href=\"materials.html\">材質</a>中編輯，那裡顯示的永遠是作用中設定檔的材質集。",
   "s.effects": "<strong>它能容納什麼。</strong>作用中的設定檔決定可以建立哪些種類的節點，也就決定了側邊欄上有沒有{{UI:ribbon.mode.effects}}。",
 

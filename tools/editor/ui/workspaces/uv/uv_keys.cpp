@@ -7,6 +7,7 @@
 #include "edit/element_selection.h"
 #include "edit/uv_edits.h"
 #include "edit/uv_state.h"
+#include "localization.h"
 #include "ui/hotkeys.h"
 #include "ui/services/mesh_overlay.h"
 #include "ui/shortcut_frame.h"
@@ -32,7 +33,8 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
     const bool editing = keys.editing;
     if (editing && state.workspace == Workspace::Uv && overlay_.Active()) {
         edit::UvViewOptions& uvView = session->UvView();
-        const auto run = [this](auto command) { overlay_.Run(command); };
+        // Named, as the ribbon runs them: the wheel's Again repeats a key's too.
+        const auto run = [this](auto command, const char* key) { overlay_.Run(command, i18n::tr(key), true); };
         // The projector's own (EDIT_MODE_UV_AUDIT.md §4.1): Enter applies, Esc
         // cancels, and W, E, R pick its gizmo over the 3D view.
         if (overlay_.ProjectorOpen()) {
@@ -111,12 +113,18 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
             if (Pressed(Hotkey::FrameWindow))
                 window_.Frame();
         }
+        if (Pressed(Hotkey::RepeatCommand)) {
+            overlay_.RunLast();
+            return true;
+        }
         if (Pressed(Hotkey::UvMarkSeam)) {
-            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); });
+            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, true); },
+                "uv.tool.mark_seam");
             return true;
         }
         if (Pressed(Hotkey::UvClearSeam)) {
-            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); });
+            run([](const edit::ElementScope& s) { return edit::MarkSelection(s, false); },
+                "uv.tool.clear_seam");
             return true;
         }
         if (Pressed(Hotkey::UvUnwrap)) {
@@ -129,11 +137,13 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
         }
         if (Pressed(Hotkey::UvRelax)) {
             const u32 passes = uvView.relaxPasses;
-            run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); });
+            run([passes](const edit::ElementScope& s) { return edit::RelaxCmd(s, passes); },
+                "uv.tool.relax");
             return true;
         }
         if (Pressed(Hotkey::UvPin)) {
-            run([](const edit::ElementScope& s) { return edit::Pin(s); });
+            run([](const edit::ElementScope& s) { return edit::Pin(s); },
+                "uv.tool.pin");
             return true;
         }
         if (Pressed(Hotkey::UvPack)) {
@@ -141,32 +151,39 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
             return true;
         }
         if (Pressed(Hotkey::UvStackMirrored)) {
-            run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::StackMirroredCmd(s); },
+                "uv.tool.stack_mirrored");
             return true;
         }
         if (Pressed(Hotkey::UvLock)) {
-            run([](const edit::ElementScope& s) { return edit::LockCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::LockCmd(s); },
+                "uv.tool.lock");
             return true;
         }
         if (Pressed(Hotkey::UvMarkAround)) {
-            run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::MarkAroundCmd(s); },
+                "uv.tool.around");
             return true;
         }
         if (Pressed(Hotkey::UvStraighten)) {
-            run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::StraightenCmd(s); },
+                "uv.tool.straighten");
             return true;
         }
         if (Pressed(Hotkey::UvRectangle)) {
-            run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::RectangleCmd(s); },
+                "uv.tool.rectangle");
             return true;
         }
         if (Pressed(Hotkey::UvOrient)) {
-            run([](const edit::ElementScope& s) { return edit::OrientCmd(s); });
+            run([](const edit::ElementScope& s) { return edit::OrientCmd(s); },
+                "uv.tool.orient");
             return true;
         }
         if (Pressed(Hotkey::UvMatchDensity)) {
             const u32 r = uvView.packResolution;
-            run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); });
+            run([r](const edit::ElementScope& s) { return edit::MatchDensityCmd(s, r); },
+                "uv.tool.density");
             return true;
         }
         if (Pressed(Hotkey::UvSetDensity)) {
@@ -182,6 +199,20 @@ bool UvWorkspace::Keys(const ShortcutFrame& keys) {
                 window_.Frame();
             else if (uvView.meshLevel || !overlay_.FrameSelection())
                 meshes_.FrameSelection();
+            return true;
+        }
+        // Hide, Isolate and Unhide All, over the meshes that hold what is
+        // selected: the view's hidden set, as in Mesh.
+        if (Pressed(Hotkey::Hide)) {
+            meshes_.HideMeshes(overlay_.MeshesInHand());
+            return true;
+        }
+        if (Pressed(Hotkey::Isolate)) {
+            meshes_.IsolateMeshes(overlay_.MeshesInHand());
+            return true;
+        }
+        if (Pressed(Hotkey::ShowAll)) {
+            meshes_.ShowAll();
             return true;
         }
         constexpr std::pair<Hotkey, edit::ElementCommand> kSelect[] = {

@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Was mit Normalen einzeln gemacht wird: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, Kopieren und Einfügen, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}} erzeugt sie neu aus den Normalen und den UVs.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Die Zahl der Probleme. Das Panel listet sie auf.",
-  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.normals}}.</strong> Die Probleme nach Art, die Glättungsbefehle mit ihrem Winkel, dann eine Karte für jede Gruppe des Menübands.",
+  "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.normals}}.</strong> Die Probleme nach Art, die Glättungsbefehle mit ihrem Winkel, dann ein Abschnitt für jede Gruppe des Menübands.",
   "leg.hint": "<strong>Der Hinweis.</strong> Was ein Klick auf der Ebene tut, die gerade gilt.",
   "leg.bar": "<strong>Die Ansichtsleiste.</strong> Wie das Modell gezeichnet wird, während an seinen Normalen gearbeitet wird, wird hier gewählt, nicht im Menüband: {{UI:viewport.shading.clay}} auf der zweiten Plakette, und die Glättungsgruppen, die harten Kanten und die Normalenlinien auf der dritten.",
 

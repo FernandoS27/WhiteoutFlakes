@@ -3,12 +3,12 @@
   "title": "Profili",
   "standfirst": "Profili decide per quali giochi viene scritto il documento. Una geometria, uno scheletro e un set di animazioni possono portare un set di materiali per ogni profilo, e il profilo attivo è quello che ogni altra area di lavoro modifica e che la vista disegna.",
 
-  "alt.shot": "L'area di lavoro Profili: l'eroe in riproduzione nella vista e, a destra, il pannello Profili con una tabella di quattro profili, Warcraft III (Reforged) segnato Attivo e gli altri tre Assente, sotto di essa i dettagli di quello attivo, e due segni numerati.",
+  "alt.shot": "L'area di lavoro Profili: l'eroe in riproduzione nella vista e, a destra, il pannello Profili con una tabella di sei profili, uno attivo e gli altri cinque non presenti, sotto i dettagli di quello attivo, e due contrassegni numerati.",
   "fig.shot": "{{UI:ribbon.mode.profiles}}, su un modello Reforged che non contiene ancora nessun altro profilo.",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} ed {{UI:profiles.delete}}. Segue {{UI:ribbon.group.playback}}, perché un set si giudica da come viene disegnato.",
   "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.profiles}}.</strong> Una riga per ogni profilo con il suo stato, poi i dettagli di quello selezionato e gli stessi tre comandi.",
 
-  "for.p1": "Un profilo è una destinazione per cui il documento viene scritto, con il proprio modo di disegnare una superficie. Ce ne sono quattro: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} e {{UI:profiles.name.generic}}. Il pannello lo dice in una riga: «{{UIT:profiles.panel.intro}}» Ogni profilo è in uno di tre stati.",
+  "for.p1": "Un profilo è una destinazione per cui il documento viene scritto, con il proprio modo di disegnare una superficie. Ce ne sono sei: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}}, {{UI:profiles.name.generic}}, {{UI:profiles.name.sc2}} e {{UI:profiles.name.heroes}}. Il pannello lo dice in una riga: «{{UIT:profiles.panel.intro}}» Ogni profilo è in uno di tre stati.",
   "th.state": "Stato",
   "th.means": "Il profilo",
   "st.active": "È quello che viene modificato e disegnato. Ce n'è sempre esattamente uno.",
@@ -19,7 +19,7 @@
 
   "c.derive": "Nel pannello, accanto ad {{UI:profiles.add}}: da quale profilo presente viene ricavato il nuovo set.",
 
-  "s.masks": "<strong>Che cosa include ogni profilo.</strong> Un profilo non deve per forza contenere ogni parte del modello. I pannelli <a href=\"nodes.html\">Nodi</a> e <a href=\"mesh.html\">Mesh</a> hanno ciascuno una sezione {{UI:edit.mask.section}}, con una spunta per ogni profilo per cui il nodo o la mesh viene scritto.",
+  "s.masks": "<strong>Che cosa include ogni profilo.</strong> Un profilo non deve per forza contenere ogni parte del modello. I pannelli <a href=\"nodes.html\">Nodi</a> e <a href=\"mesh.html\">Mesh</a> hanno ciascuno una sezione {{UI:edit.mask.section}}, con una spunta per ogni profilo per cui il nodo o la mesh viene scritto. Qui, sotto i dettagli del profilo selezionato, un elenco nomina ciò che lascia fuori, e il <strong>+</strong> di una riga vi inserisce quel nodo o quella mesh.",
   "s.materials": "<strong>I suoi materiali</strong> si modificano in <a href=\"materials.html\">Materiali</a>, che mostra sempre il set del profilo attivo.",
   "s.effects": "<strong>Che cosa può contenere.</strong> Il profilo attivo decide quali tipi di nodo si possono creare, e quindi se la barra laterale ha {{UI:ribbon.mode.effects}}.",
 

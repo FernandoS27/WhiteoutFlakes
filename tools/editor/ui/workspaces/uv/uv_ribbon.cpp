@@ -9,6 +9,7 @@
 #include "export/uv_charts.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -79,16 +80,31 @@ void Columns(const std::vector<Command>& commands, bool enabled) {
     }
 }
 
+/// One of a command's variants; @p why, a catalog key, is why it cannot run here.
+struct Variant {
+    const char* key;
+    std::function<void()> run;
+    const char* why = nullptr;
+};
+
+/// What charting by shape needs that this build may lack.
+const char* NoCharts() {
+    return ShapeChartsAvailable() ? nullptr : "edit.uv.seams.from_shape.unavailable";
+}
+
 /// A popup of @p items opened by the small button that ran @p open: the
 /// ribbon's ▾ for a command with variants.
-void Variants(const char* popup, bool open, const std::vector<std::pair<const char*, std::function<void()>>>& items) {
+void Variants(const char* popup, bool open, const std::vector<Variant>& items) {
     if (open)
         ImGui::OpenPopup(popup);
     if (!ImGui::BeginPopup(popup))
         return;
-    for (const auto& [key, run] : items)
-        if (ImGui::MenuItem(T(key)))
-            run();
+    for (const Variant& item : items) {
+        if (ImGui::MenuItem(T(item.key), nullptr, false, item.why == nullptr))
+            item.run();
+        if (item.why)
+            ui::VerbTip(item.why);
+    }
     ImGui::EndPopup();
 }
 
@@ -265,7 +281,8 @@ void UvRibbon::BuildCut() {
                       [this, detail] {
                           Run([detail](const edit::ElementScope& s) { return edit::SeamsFromShapeCmd(s, detail); },
                               "uv.panel.seams.shape", false);
-                      }},
+                      },
+                      NoCharts()},
                      {"uv.tool.by_angle",
                       [this, angle] {
                           Run([angle](const edit::ElementScope& s) { return edit::SeamsByAngleCmd(s, angle); },
@@ -301,7 +318,7 @@ void UvRibbon::BuildUnwrap() {
         // Each opens the projector (EDIT_MODE_UV_AUDIT.md §4.1), as the panel's
         // and the wheel's do.
         const auto projectOf = [this, session](u32 arg, const char* key) {
-            return std::pair<const char*, std::function<void()>>{key, [this, session, arg] {
+            return Variant{key, [this, session, arg] {
                                                                       if (session)
                                                                           overlay_.OpenProjector(arg);
                                                                   }};
@@ -312,7 +329,7 @@ void UvRibbon::BuildUnwrap() {
                   projectOf(edit::kProjectView, "uv.panel.project.view")});
         Variants("##uv.quick.menu", quick,
                  {{"uv.preset.character", [this] { panel_.AskPreset(edit::UvPreset::Character); }},
-                  {"uv.preset.prop", [this] { panel_.AskPreset(edit::UvPreset::Prop); }},
+                  {"uv.preset.prop", [this] { panel_.AskPreset(edit::UvPreset::Prop); }, NoCharts()},
                   {"uv.preset.hard_surface", [this] { panel_.AskPreset(edit::UvPreset::HardSurface); }},
                   {"uv.tool.start_over", [this] { panel_.AskStartOver(); }}});
     });
@@ -402,8 +419,10 @@ void UvRibbon::BuildCheck() {
                 panel_.AddSet();
             if (ImGui::MenuItem(T("uv.panel.set.delete")))
                 panel_.DeleteSet();
-            if (ImGui::MenuItem(T("uv.panel.occlusion.run"), nullptr, false, ShapeChartsAvailable()))
+            if (ImGui::MenuItem(T("uv.panel.occlusion.run"), nullptr, false, NoCharts() == nullptr))
                 panel_.Occlusion();
+            if (const char* why = NoCharts())
+                ui::VerbTip(why);
             ImGui::EndPopup();
         }
     });
@@ -462,7 +481,7 @@ void UvRibbon::BuildArrange() {
             },
             session != nullptr);
         const auto command = [this](const char* key, auto body) {
-            return std::pair<const char*, std::function<void()>>{key, [this, key, body] { Run(body, key, true); }};
+            return Variant{key, [this, key, body] { Run(body, key, true); }};
         };
         Variants("##uv.flip.menu", flip,
                  {command("uv.tool.flip_u", [](const edit::ElementScope& s) { return edit::Flip(s, edit::UvAxis::U); }),
@@ -475,7 +494,7 @@ void UvRibbon::BuildArrange() {
             {"uv.tool.align.top", edit::UvAlign::Top},         {"uv.tool.align.bottom", edit::UvAlign::Bottom},
             {"uv.tool.align.centre_u", edit::UvAlign::CentreU}, {"uv.tool.align.centre_v", edit::UvAlign::CentreV},
         };
-        std::vector<std::pair<const char*, std::function<void()>>> aligns;
+        std::vector<Variant> aligns;
         for (const auto& [key, to] : kAlign) {
             const edit::UvAlign where = to;
             aligns.push_back(command(key, [where](const edit::ElementScope& s) { return edit::Align(s, where); }));

@@ -15,6 +15,7 @@
 //      Visible Only on, and is with it off.
 
 #include "edit/edit_space.h"
+#include "edit/skin_path.h"
 #include "edit/skin_pick.h"
 
 #include "io/mdx_model_adapter.h"
@@ -622,4 +623,119 @@ TEST_CASE("the skin cast holds the triangles the picture draws", "[skin_pick]") 
     CHECK(drawn == row);
     CHECK(cast.Of(0).triangleVertex == drawn);
     CHECK(cast.Of(0).triangleFace == faceOf);
+}
+
+// ---- What a click takes beyond one point (edit/skin_path.h) ------------------
+
+namespace {
+
+/// A grid of @p nx by @p ny unit quads in the XY plane, each cut in two, and a
+/// seam down its middle: the columns' shared points are there twice.
+mdx::Geoset SeamedGrid(u32 nx, u32 ny) {
+    mdx::Geoset geoset;
+    for (u32 half = 0; half < 2; ++half) {
+        const u32 from = half == 0 ? 0 : nx / 2;
+        const u32 to = half == 0 ? nx / 2 : nx;
+        const u32 base = static_cast<u32>(geoset.vertexPositions.size());
+        const u32 wide = to - from + 1;
+        for (u32 y = 0; y <= ny; ++y)
+            for (u32 x = from; x <= to; ++x)
+                geoset.vertexPositions.push_back(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0});
+        for (u32 y = 0; y < ny; ++y)
+            for (u32 x = 0; x + 1 < wide; ++x) {
+                const u16 a = static_cast<u16>(base + y * wide + x);
+                const u16 b = static_cast<u16>(a + 1);
+                const u16 d = static_cast<u16>(a + wide);
+                const u16 c = static_cast<u16>(d + 1);
+                for (const u16 v : {a, b, c, a, c, d})
+                    geoset.faces.push_back(v);
+            }
+    }
+    const usize count = geoset.vertexPositions.size();
+    geoset.vertexNormals.assign(count, Vector3f{0, 0, 1});
+    geoset.textureCoordinateSets.push_back(std::vector<Vector2f>(count, Vector2f{0, 0}));
+    geoset.materialId = 0;
+    geoset.matrixIndices = {0};
+    geoset.matrixGroups = {1};
+    geoset.vertexGroups.assign(count, 0);
+    return geoset;
+}
+
+std::span<const Vector3f> RestOf(const wem::Mesh& mesh) {
+    return mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+}
+
+/// The point at (@p x, @p y).
+u32 PointAt(const wem::Mesh& mesh, const skinning::PointTable& points, f32 x, f32 y) {
+    const std::span<const Vector3f> at = RestOf(mesh);
+    for (u32 v = 0; v < at.size(); ++v)
+        if ((at[v] - Vector3f{x, y, 0}).length() < kEps)
+            return points.pointOfVertex(v);
+    return wem::kInvalidIndex;
+}
+
+} // namespace
+
+TEST_CASE("the way to a point runs over the welded edges, across a seam", "[skin][path]") {
+    const wem::Document document = MakeDocument({SeamedGrid(6, 4)}, 1, false);
+    const wem::Mesh& mesh = document.models[0].meshes[0];
+    const skinning::PointTable points = skinning::BuildPointTable(mesh);
+    REQUIRE(points.pointCount == 35);
+    REQUIRE(points.vertexCount > points.pointCount);
+    const u32 start = PointAt(mesh, points, 0, 0);
+    const u32 end = PointAt(mesh, points, 6, 0);
+
+    const std::vector<u32> way = edit::PointPath(points, RestOf(mesh), std::vector<u32>{start}, end);
+    REQUIRE(way.size() == 7);
+    for (u32 x = 0; x < 7; ++x)
+        CHECK(way[x] == PointAt(mesh, points, static_cast<f32>(x), 0));
+
+    // From the nearest of several, and nothing from nothing.
+    const std::vector<u32> several{start, PointAt(mesh, points, 5, 0)};
+    CHECK(edit::PointPath(points, RestOf(mesh), several, end).size() == 2);
+    CHECK(edit::PointPath(points, RestOf(mesh), {}, end).empty());
+    CHECK(edit::PointPath(points, RestOf(mesh), std::vector<u32>{start}, points.pointCount).empty());
+}
+
+TEST_CASE("a loop and a ring go through the edge two selected points share", "[skin][path]") {
+    const wem::Document document = MakeDocument({SeamedGrid(6, 4)}, 1, false);
+    const wem::Mesh& mesh = document.models[0].meshes[0];
+    const skinning::PointTable points = skinning::BuildPointTable(mesh);
+    const std::vector<u32> edge{PointAt(mesh, points, 2, 2), PointAt(mesh, points, 3, 2)};
+
+    std::vector<u32> row;
+    std::vector<u32> strip;
+    for (u32 x = 0; x < 7; ++x)
+        row.push_back(PointAt(mesh, points, static_cast<f32>(x), 2));
+    for (u32 y = 0; y < 5; ++y)
+        for (const u32 x : {2u, 3u})
+            strip.push_back(PointAt(mesh, points, static_cast<f32>(x), static_cast<f32>(y)));
+    std::sort(row.begin(), row.end());
+    std::sort(strip.begin(), strip.end());
+    CHECK(edit::PointLoops(mesh, points, edge, false) == row);
+    CHECK(edit::PointLoops(mesh, points, edge, true) == strip);
+    // Two points that share no edge name none.
+    CHECK(edit::PointLoops(mesh, points, std::vector<u32>{edge[0], PointAt(mesh, points, 5, 0)}, false).empty());
+}
+
+TEST_CASE("the outline of what a click takes is its border, not its seam", "[skin][path]") {
+    const wem::Document document = MakeDocument({SeamedGrid(6, 4)}, 1, false);
+    const wem::Model& model = document.models[0];
+    std::vector<skinning::PointTable> points{skinning::BuildPointTable(model.meshes[0])};
+    edit::SkinCast cast;
+    const std::vector<u8> pickable(1, 1);
+    REQUIRE(cast.Update(model, pickable, {}, 1, {}, {}));
+    const edit::SkinHit hit = edit::PickSkin(model, cast, points, Matrix44f::identity(), Vector3f{0.7f, 0.2f, 5},
+                                             Vector3f{0, 0, -1}, pickable);
+    REQUIRE(hit.Hit());
+    const Vector3f eye{3, 2, 10};
+
+    CHECK(edit::ShapeOfHit(cast, points[0], hit, edit::SkinPickMode::Point).Empty());
+    const auto outline = [&](edit::SkinPickMode mode) {
+        return edit::SeenOutline(edit::ShapeOfHit(cast, points[0], hit, mode), cast, 0, eye);
+    };
+    CHECK(outline(edit::SkinPickMode::Island).size() == 20);
+    CHECK(outline(edit::SkinPickMode::Mesh).size() == 20);
+    const usize face = outline(edit::SkinPickMode::Face).size();
+    CHECK((face == 3 || face == 4));
 }

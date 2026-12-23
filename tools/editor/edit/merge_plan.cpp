@@ -558,7 +558,7 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
     f32 height = our.bounds.valid() ? our.bounds.maximum.z - our.bounds.minimum.z : 0.0f;
     if (!(height > 1e-3f))
         height = 100.0f;
-    bool cameraAdded = false;
+    u32 cameraAdded = wem::kInvalidIndex;
     bool oursHasCamera = false;
     for (const wem::Node& node : our.nodes.nodes)
         oursHasCamera = oursHasCamera || (!node.removed && node.kind == wem::NodeKind::Camera);
@@ -569,8 +569,8 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
         switch (choice.action) {
         case wem::MergeNodeAction::Add:
             ++review.nodesAdded;
-            if (node.kind == wem::NodeKind::Camera && !choice.asHelper)
-                cameraAdded = true;
+            if (node.kind == wem::NodeKind::Camera && !choice.asHelper && cameraAdded == wem::kInvalidIndex)
+                cameraAdded = s;
             break;
         case wem::MergeNodeAction::Skip:
             ++review.nodesSkipped;
@@ -600,8 +600,8 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
         }
         }
     }
-    if (cameraAdded && !oursHasCamera)
-        review.warnings.push_back({MergeWarningKind::Portrait});
+    if (cameraAdded != wem::kInvalidIndex && !oursHasCamera)
+        review.warnings.push_back({MergeWarningKind::Portrait, cameraAdded});
     if (!plan.attachTo.empty() && OurNodeNamed(our, plan.attachTo) == wem::kInvalidNode)
         review.warnings.push_back({MergeWarningKind::Stale, wem::kInvalidIndex, plan.attachTo});
     for (u32 m = 0; m < plan.meshes.size(); ++m)
@@ -621,7 +621,7 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
         ++review.clipsInto;
         const u32 target = OurClipNamed(ours, model, use.into);
         if (target == wem::kInvalidIndex) {
-            review.warnings.push_back({MergeWarningKind::Stale, u, use.into});
+            review.warnings.push_back({MergeWarningKind::Stale, u, use.into, 0.0f, /*use=*/true});
             continue;
         }
         if (!moved.empty())
@@ -656,12 +656,16 @@ MergeReview ReviewMergePlan(const wem::Document& ours, u32 model, const DonorMod
     const bool starcraft = wem::IsStarCraft(plan.profile);
     if (starcraft) {
         u32 emitters = 0;
-        for (u32 s = 0; s < their.nodes.size(); ++s)
-            emitters += !their.nodes.nodes[s].removed && Wc3Emitter(their.nodes.nodes[s].kind) &&
-                        (s >= plan.nodes.size() || plan.nodes[s].action == wem::MergeNodeAction::Add);
+        u32 first = wem::kInvalidIndex;
+        for (u32 s = 0; s < their.nodes.size(); ++s) {
+            if (their.nodes.nodes[s].removed || !Wc3Emitter(their.nodes.nodes[s].kind) ||
+                (s < plan.nodes.size() && plan.nodes[s].action != wem::MergeNodeAction::Add))
+                continue;
+            if (emitters++ == 0)
+                first = s;
+        }
         if (emitters != 0)
-            review.warnings.push_back(
-                {MergeWarningKind::EmittersAsHelpers, wem::kInvalidIndex, {}, static_cast<f32>(emitters)});
+            review.warnings.push_back({MergeWarningKind::EmittersAsHelpers, first, {}, static_cast<f32>(emitters)});
         u32 madd = 0;
         if (plan.profile == wem::ProfileId::Sc2)
             for (const wem::ProfileMaterialSet& set : their.profileSets)

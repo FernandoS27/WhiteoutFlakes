@@ -12,9 +12,22 @@
 //     Drag           replace   add     add      remove
 //     Command        replace   add     add      remove
 //
-// The Mesh workspace's Vertex, Edge and Polygon levels take more on a
-// Shift-click: the shortest path from the selection to what was clicked, with
-// it (EDIT_MODE_MODELLING_DESIGN.md §4.3). Ctrl adds one element alone there.
+// Add takes more than what was clicked where there is a way to it from the
+// selection (EDIT_MODE_REFINEMENT_PLAN.md §7.1), and Ctrl adds one alone there:
+//
+//     View                       Shift-click takes, and adds
+//     Mesh, UV, Normals          the shortest path (Mesh, §4.3 of its design)
+//     Skin, at Point             the shortest path between the points
+//     Nodes, Animations          the chain of bones, through the shared parent
+//     Everywhere else            the one clicked
+//
+// A double-click takes back what its first click added that way (shift_path.h),
+// and then takes its own: a loop, a part, or in Nodes and Animations the node
+// with all under it.
+//
+// The timelines keep keys by the same table (`CombineKeys`): a click on the
+// track bar or the dope sheet with Shift adds the run from the last one, as a
+// list's does, and a box over keys adds with Shift and takes out with both.
 //
 // Ctrl toggles on a click and adds on a drag, which is what the Nodes and Mesh
 // workspaces already did; Shift adds everywhere, where Nodes and Mesh used to
@@ -29,6 +42,7 @@
 #include "edit/skin_state.h"
 #include "whiteout/flakes/types.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -82,6 +96,31 @@ inline bool CombineInto(IndexSelection& picks, SelectCombine combine, const std:
         return false;
     }
     return false;
+}
+
+/// What a gesture whose items are ALL picked already does: a toggle takes them
+/// out, and puts them all in when one of them was not.
+constexpr SelectCombine SettledCombine(SelectCombine combine, bool allPicked) {
+    if (combine != SelectCombine::Toggle)
+        return combine;
+    return allPicked ? SelectCombine::Remove : SelectCombine::Add;
+}
+
+/// The same table over keys, kept in order and once each: what a track bar, a
+/// dope sheet and a weight graph pick. @p items need not be sorted.
+template <class Key>
+void CombineKeys(std::vector<Key>& picks, SelectCombine combine, const std::vector<Key>& items) {
+    const auto picked = [&](const Key& key) { return std::find(picks.begin(), picks.end(), key) != picks.end(); };
+    combine = SettledCombine(combine, !items.empty() && std::all_of(items.begin(), items.end(), picked));
+    if (combine == SelectCombine::Remove) {
+        std::erase_if(picks, [&](const Key& key) { return std::find(items.begin(), items.end(), key) != items.end(); });
+        return;
+    }
+    if (combine == SelectCombine::Replace)
+        picks.clear();
+    picks.insert(picks.end(), items.begin(), items.end());
+    std::sort(picks.begin(), picks.end());
+    picks.erase(std::unique(picks.begin(), picks.end()), picks.end());
 }
 
 /// A Skin selection is a set per mesh, and one gesture can catch points in

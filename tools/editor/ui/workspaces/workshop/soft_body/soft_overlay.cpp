@@ -167,7 +167,7 @@ void SayUnbaked(WorkshopState::Soft& soft, u32 unbaked) {
         return;
     char line[160];
     std::snprintf(line, sizeof line, i18n::tr("soft.remade.unbaked"), unbaked);
-    soft.status = line;
+    soft.status.Done(line);
 }
 
 bool HasPlace(const wem::SoftEffect& effect) {
@@ -374,8 +374,9 @@ void SoftOverlay::Draw(edit::EditSession& session) {
         const Vector3f lifted = at + toEye * (half * 2.0f);
         overlay.AddStroke(lifted - camera_.right * half, lifted + camera_.right * half, half, toEye, ink);
     };
-    const bool lanes = (soft.show & WorkshopState::Soft::Lanes) != 0;
-    if (perPixel > 0.0f && (lanes || (soft.show & WorkshopState::Soft::Softness) != 0)) {
+    const u8 show = app.OverlaysShown() ? soft.show : u8{0};
+    const bool lanes = (show & WorkshopState::Soft::Lanes) != 0;
+    if (perPixel > 0.0f && (lanes || (show & WorkshopState::Soft::Softness) != 0)) {
         // The layer as it stands, so a stroke shows as it is painted: found
         // once a mesh, not once a point.
         std::vector<std::span<const f32>> layers(model.meshes.size());
@@ -388,7 +389,7 @@ void SoftOverlay::Draw(edit::EditSession& session) {
                 lanes ? LaneInk(point.skinCount) : SoftInk(value));
         }
     }
-    if (perPixel > 0.0f && (soft.show & WorkshopState::Soft::Goal) != 0) {
+    if (perPixel > 0.0f && (show & WorkshopState::Soft::Goal) != 0) {
         // Where the effects ask each point to be, where the lumps do not reach it.
         const wem::SoftStepResult* shown = st.preview.ResultOf(soft.body);
         if (shown != nullptr && shown->moved && shown->goal.size() == shown->posed.size()) {
@@ -399,7 +400,7 @@ void SoftOverlay::Draw(edit::EditSession& session) {
                     dot(transform_point(shown->goal[p], toRender_), 1.4f, ink);
         }
     }
-    if (perPixel > 0.0f && (soft.show & WorkshopState::Soft::Inside) != 0) {
+    if (perPixel > 0.0f && (show & WorkshopState::Soft::Inside) != 0) {
         // The parts the body keeps clear of, where they are in its solid.
         const Vector4f ink = Linear(0.98f, 0.52f, 0.16f);
         for (usize i = 0; i < st.inside.size() && i < st.insideAt.size(); ++i) {
@@ -412,7 +413,7 @@ void SoftOverlay::Draw(edit::EditSession& session) {
                 dot(transform_point(at, toRender_), 1.6f, ink);
         }
     }
-    if ((soft.show & WorkshopState::Soft::Lumps) == 0)
+    if ((show & WorkshopState::Soft::Lumps) == 0)
         return;
     lumpAt_.assign(body->lumps.size(), ImVec2(0.0f, 0.0f));
     lumpSeen_.assign(body->lumps.size(), 0);
@@ -1334,12 +1335,52 @@ std::vector<u8> SoftOverlay::Pickable(edit::EditSession& session) const {
     return elements_.PickableAt(session);
 }
 
-void SoftOverlay::ChooseMaterials(edit::EditSession& session, std::span<const u32> slots, bool add) {
+void SoftOverlay::ChooseMaterials(edit::EditSession& session, std::span<const u32> slots, bool on) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     std::vector<std::vector<u32>> faces(model.meshes.size());
     for (u32 m = 0; m < model.meshes.size(); ++m)
         faces[m] = geom::FacesOfMaterials(model.meshes[m], slots).faces;
-    ChooseFacesOf(session, faces, add);
+    if (on) {
+        ChooseFacesOf(session, faces, true);
+        return;
+    }
+    elements_.CommandScope(session);
+    const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
+    if (views == nullptr)
+        return;
+    edit::ElementSelections& picks = session.ElementPicksToChange();
+    for (u32 m = 0; m < faces.size() && m < picks.meshes.size(); ++m) {
+        edit::ElementSelections gone;
+        edit::ChooseFaces(gone, *views, m, faces[m]);
+        std::vector<u32> left;
+        std::set_difference(picks.meshes[m].polygons.Items().begin(), picks.meshes[m].polygons.Items().end(),
+                            gone.Of(m).polygons.Items().begin(), gone.Of(m).polygons.Items().end(),
+                            std::back_inserter(left));
+        picks.meshes[m].polygons.SetAll(left);
+    }
+}
+
+std::vector<u8> SoftOverlay::MaterialsChosen(edit::EditSession& session) const {
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    std::vector<u8> chosen(model.materialSlots.size(), 0);
+    const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
+    if (views == nullptr)
+        return chosen;
+    const edit::ElementSelections& picks = session.ElementPicks();
+    for (u32 s = 0; s < chosen.size(); ++s) {
+        usize all = 0, held = 0;
+        const u32 one[] = {s};
+        for (u32 m = 0; m < model.meshes.size(); ++m) {
+            edit::ElementSelections drawn;
+            edit::ChooseFaces(drawn, *views, m, geom::FacesOfMaterials(model.meshes[m], one).faces);
+            for (const u32 face : drawn.Of(m).polygons.Items()) {
+                ++all;
+                held += m < picks.meshes.size() && picks.meshes[m].polygons.Contains(face) ? 1 : 0;
+            }
+        }
+        chosen[s] = held == 0 ? 0 : held < all ? 1 : 2;
+    }
+    return chosen;
 }
 
 void SoftOverlay::ChooseBones(edit::EditSession& session, std::span<const u32> bones, bool add) {

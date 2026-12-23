@@ -139,6 +139,117 @@ PhysicsEdit RemakeCloth(wem::Document& document, u32 model, u32 cloth, const wem
     });
 }
 
+namespace {
+
+/// @p to given @p edited's field where that is not @p was's.
+template <class T, class F>
+void Spread(T& to, const T& was, const T& edited, F T::*field) {
+    if (!(edited.*field == was.*field))
+        to.*field = edited.*field;
+}
+
+/// @p to given what @p edited's list has more and less than @p was's.
+void SpreadList(std::vector<u32>& to, const std::vector<u32>& was, const std::vector<u32>& edited) {
+    const auto in = [](const std::vector<u32>& list, u32 item) {
+        return std::find(list.begin(), list.end(), item) != list.end();
+    };
+    for (const u32 item : edited)
+        if (!in(was, item) && !in(to, item))
+            to.push_back(item);
+    std::erase_if(to, [&](u32 item) { return in(was, item) && !in(edited, item); });
+}
+
+} // namespace
+
+std::vector<wem::Cloth> SpreadCloth(const wem::Document& document, u32 model, std::span<const u32> ids,
+                                    const wem::Cloth& edited) {
+    if (model >= document.models.size())
+        return {};
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    const wem::Cloth* was = physics.cloth(edited.id);
+    if (was == nullptr)
+        return {};
+    std::vector<wem::Cloth> out{edited};
+    for (const u32 id : ids) {
+        const wem::Cloth* other = physics.cloth(id);
+        if (other == nullptr || id == edited.id)
+            continue;
+        wem::Cloth to = *other;
+        using C = wem::Cloth;
+        Spread(to, *was, edited, &C::active);
+        for (f32 C::*field : {&C::density, &C::damping, &C::friction, &C::stretchStiffness, &C::bendStiffness,
+                              &C::gravityScale})
+            Spread(to, *was, edited, field);
+        for (f32 Vector3f::*axis : {&Vector3f::x, &Vector3f::y, &Vector3f::z})
+            Spread(to.wind, was->wind, edited.wind, axis);
+        SpreadList(to.colliders, was->colliders, edited.colliders);
+        if (to.sc2 && was->sc2 && edited.sc2) {
+            using S = wem::Sc2ClothParams;
+            for (f32 S::*field : {&S::tracking, &S::horizontalStiffness, &S::shearStiffness, &S::explosionScale,
+                                  &S::windScale, &S::dragFactor, &S::liftFactor, &S::sphereStiffness, &S::skinOffset,
+                                  &S::skinExponent, &S::skinStiffness})
+                Spread(*to.sc2, *was->sc2, *edited.sc2, field);
+            Spread(*to.sc2, *was->sc2, *edited.sc2, &S::flatten);
+            Spread(*to.sc2, *was->sc2, *edited.sc2, &S::useSkinCollision);
+        }
+        if (to.recipe && was->recipe && edited.recipe) {
+            using R = wem::ClothRecipe;
+            SpreadList(to.recipe->bones, was->recipe->bones, edited.recipe->bones);
+            Spread(*to.recipe, *was->recipe, *edited.recipe, &R::threshold);
+            Spread(*to.recipe, *was->recipe, *edited.recipe, &R::cage);
+            Spread(*to.recipe, *was->recipe, *edited.recipe, &R::particles);
+            Spread(*to.recipe, *was->recipe, *edited.recipe, &R::reach);
+            Spread(*to.recipe, *was->recipe, *edited.recipe, &R::bakeInto);
+        }
+        out.push_back(std::move(to));
+    }
+    return out;
+}
+
+std::vector<wem::ClothCollider> SpreadCollider(const wem::Document& document, u32 model, std::span<const u32> ids,
+                                               const wem::ClothCollider& edited) {
+    if (model >= document.models.size())
+        return {};
+    const wem::PhysicsSet& physics = document.models[model].physics;
+    const wem::ClothCollider* was = physics.collider(edited.id);
+    if (was == nullptr)
+        return {};
+    std::vector<wem::ClothCollider> out{edited};
+    for (const u32 id : ids) {
+        const wem::ClothCollider* other = physics.collider(id);
+        if (other == nullptr || id == edited.id || other->body != 0)
+            continue;
+        wem::ClothCollider to = *other;
+        Spread(to, *was, edited, &wem::ClothCollider::kind);
+        Spread(to, *was, edited, &wem::ClothCollider::radius);
+        Spread(to, *was, edited, &wem::ClothCollider::length);
+        out.push_back(to);
+    }
+    return out;
+}
+
+PhysicsEdit SetCloths(wem::Document& document, u32 model, std::span<const wem::Cloth> cloths) {
+    if (model >= document.models.size())
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    for (const wem::Cloth& value : cloths)
+        for (wem::Cloth& record : document.models[model].physics.cloths)
+            if (record.id == value.id)
+                record = value;
+    return FinishPhysics(document, model, std::move(before));
+}
+
+PhysicsEdit SetColliders(wem::Document& document, u32 model, std::span<const wem::ClothCollider> colliders) {
+    if (model >= document.models.size())
+        return {};
+    PhysicsState before = CapturePhysics(document, model);
+    for (const wem::ClothCollider& value : colliders)
+        for (wem::ClothCollider& record : document.models[model].physics.colliders)
+            if (record.id == value.id)
+                record = value;
+    return FinishPhysics(document, model, std::move(before));
+}
+
 ClothRows ClothRowsOf(const wem::Cloth& cloth) {
     const bool recipe = cloth.recipe.has_value();
     return {recipe, recipe, recipe, recipe, recipe, recipe, recipe, recipe};

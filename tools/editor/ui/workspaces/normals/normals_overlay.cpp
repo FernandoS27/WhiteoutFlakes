@@ -10,6 +10,8 @@
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/select_combine.h"
+#include "edit/transform_options.h"
+#include "edit/uv_pick.h"
 #include "imgui_gizmo.h"
 #include "imgui_palette.h"
 #include "imgui_theme.h"
@@ -23,6 +25,7 @@
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -86,7 +89,26 @@ bool NormalsOverlay::Run(const Command& command) {
     const edit::NormalsSaid said = command(Scope(*session), session->Level());
     Say(said);
     noticeGeneration_ = session->Generation();
+    last_ = command;
     return !said.Refused();
+}
+
+void NormalsOverlay::RunLast() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active())
+        return;
+    if (last_) {
+        // A copy: running it writes over the one kept.
+        const Command again = last_;
+        Run(again);
+        return;
+    }
+    Say({.key = "edit.repeat.nothing", .refused = true});
+    noticeGeneration_ = session->Generation();
+}
+
+void NormalsOverlay::PreviewAngle() {
+    angleFrame_ = ImGui::GetFrameCount();
 }
 
 void NormalsOverlay::Hard(bool hard) {
@@ -281,6 +303,21 @@ bool NormalsOverlay::FrameSelection() {
     return elements_.FrameElements(*session, level, selected);
 }
 
+std::vector<u32> NormalsOverlay::MeshesInHand() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || !Active())
+        return {};
+    std::vector<u32> out;
+    if (AtElements(session->Level())) {
+        const edit::ElementScope scope = Scope(*session);
+        for (u32 m = 0; m < scope.offered.size(); ++m)
+            if (const edit::ElementSelection* picks = session->ElementPicks().Find(m);
+                picks && scope.offered[m] && !picks->At(session->Level()).Items().empty())
+                out.push_back(m);
+    }
+    return out.empty() ? session->MeshPicks().Items() : out;
+}
+
 const edit::NormalsStatus& NormalsOverlay::Status(edit::EditSession& session) {
     const edit::ElementScope scope = Scope(session);
     const u32 stamp = edit::ViewsStamp(scope);
@@ -349,7 +386,14 @@ void NormalsOverlay::Build() {
     const bool blocked = io.WantCaptureMouse || io.KeyAlt || blockFrame_;
     blockFrame_ = false;
     if (!io.WantCaptureKeyboard && hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
-        if (Options(*session).tool != NormalsTool::Select && !dragging_)
+        if (dragging_) {
+            // The handle in hand goes back to where it was, and nothing is
+            // written; the tool stays.
+            tools::ResetGizmo(tools::GizmoOwner::Normals);
+            dragging_ = false;
+            aimPoint_ = aimStart_;
+            preview_.clear();
+        } else if (Options(*session).tool != NormalsTool::Select)
             SetTool(NormalsTool::Select);
         else
             ClearNotice();
@@ -370,10 +414,20 @@ MeshLevel NormalsOverlay::LevelAt(edit::EditSession& session, ImVec2 pointer, ed
     // Auto: the edge within reach, else the polygon; a modifier keeps the kind
     // the selection already is, so a Shift-click never changes what it adds to.
     if (Options(session).autoLevel && !io.KeyCtrl && !io.KeyShift) {
+        const edit::ElementPick face = edit::PickPolygon(targets, view);
         pick = edit::PickEdge(targets, view, false);
-        if (pick.Hit())
+        // The edge's reach is a share of a small face, as UV's is, so a face
+        // of a dense mesh keeps a middle to click.
+        f32 reach = edit::kUvAutoEdgePixels;
+        if (const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>(); face.Hit() && views)
+            for (const edit::PickTarget& target : targets)
+                if (const edit::PreparedMesh* mesh = target.mesh == face.mesh ? views->Of(face.mesh) : nullptr)
+                    reach = edit::FaceEdgeReach(target,
+                                                mesh->View(session.Document().models[session.ModelIndex()], face.mesh),
+                                                face.element, view, reach);
+        if (pick.Hit() && pick.pixels <= reach)
             return MeshLevel::Edge;
-        pick = edit::PickPolygon(targets, view);
+        pick = face;
         return MeshLevel::Polygon;
     }
     pick = level == MeshLevel::Vertex ? edit::PickVertex(targets, view)
@@ -384,13 +438,13 @@ MeshLevel NormalsOverlay::LevelAt(edit::EditSession& session, ImVec2 pointer, ed
 
 void NormalsOverlay::Hover(edit::EditSession& session, const edit::ElementScope& scope, ImVec2 pointer) {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool modifier = io.KeyCtrl || io.KeyShift;
+    const i32 modifiers = (io.KeyCtrl ? 1 : 0) | (io.KeyShift ? 2 : 0);
     const u32 serial = session.SelectionSerial() * 2654435761u ^ session.Generation();
-    if (pointer.x == hoverAt_.x && pointer.y == hoverAt_.y && serial == hoverSerial_ && modifier == hoverModifier_)
+    if (pointer.x == hoverAt_.x && pointer.y == hoverAt_.y && serial == hoverSerial_ && modifiers == hoverKeys_)
         return;
     hoverAt_ = pointer;
     hoverSerial_ = serial;
-    hoverModifier_ = modifier;
+    hoverKeys_ = modifiers;
     hoverLevel_ = LevelAt(session, pointer, hovered_);
     hoverElements_.clear();
     if (!hovered_.Hit())
@@ -399,6 +453,17 @@ void NormalsOverlay::Hover(edit::EditSession& session, const edit::ElementScope&
         hoverElements_ = edit::ElementsOfPick(
             hoverLevel_, hovered_.element, view->View(session.Document().models[session.ModelIndex()], hovered_.mesh),
             view->points);
+    // With Shift, the way a click would take there lights with it.
+    const std::vector<u32> way = WayTo(session, hoverElements_);
+    hoverElements_.insert(hoverElements_.end(), way.begin(), way.end());
+}
+
+std::vector<u32> NormalsOverlay::WayTo(edit::EditSession& session, const std::vector<u32>& clicked) const {
+    const ImGuiIO& io = ImGui::GetIO();
+    const edit::ElementSelection* picks = session.ElementPicks().Find(hovered_.mesh);
+    if (!io.KeyShift || io.KeyCtrl || clicked.empty() || !picks)
+        return {};
+    return elements_.PathTo(session, hovered_.mesh, picks->At(session.Level()).Items(), clicked.front(), false);
 }
 
 void NormalsOverlay::SelectAt(edit::EditSession& session, const edit::ElementScope& scope, bool doubleClick) {
@@ -406,7 +471,12 @@ void NormalsOverlay::SelectAt(edit::EditSession& session, const edit::ElementSco
     const MeshLevel level = hoverLevel_;
     const edit::SelectCombine how = edit::CombineOf(
         io.KeyCtrl, io.KeyShift, doubleClick ? edit::SelectGesture::DoubleClick : edit::SelectGesture::Click);
+    const bool back = doubleClick && io.KeyShift && shiftPath_.Current(session.SelectionSerial());
     edit::ElementSelections& picks = session.ElementPicksToChange();
+    // A double-click's first click was a click: the way that one took goes back.
+    if (back)
+        picks.Of(shiftPath_.mesh).At(level) = std::move(shiftPath_.before);
+    shiftPath_ = {};
     if (!hovered_.Hit()) {
         // Empty space: the selection goes, and the notice with it.
         if (how == edit::SelectCombine::Replace) {
@@ -435,7 +505,13 @@ void NormalsOverlay::SelectAt(edit::EditSession& session, const edit::ElementSco
         const std::vector<u32> elements = doubleClick
                                               ? edit::ElementsOfDoubleClick(level, hovered_.element, mesh, view->points)
                                               : edit::ElementsOfPick(level, hovered_.element, mesh, view->points);
+        const std::vector<u32> way = doubleClick ? std::vector<u32>{} : WayTo(session, elements);
+        edit::IndexSelection before = picks.Of(hovered_.mesh).At(level);
+        if (!way.empty())
+            edit::CombineElements(picks.Of(hovered_.mesh), level, edit::SelectCombine::Add, way);
         edit::CombineElements(picks.Of(hovered_.mesh), level, each, elements);
+        if (!way.empty())
+            shiftPath_ = {hovered_.mesh, session.SelectionSerial(), std::move(before)};
     }
     picks.primaryMesh = hovered_.mesh;
     picks.primaryElement = hovered_.element;
@@ -553,6 +629,13 @@ bool NormalsOverlay::RunGizmo(edit::EditSession& session, const edit::ElementSco
     gizmo.mode = aim ? tools::GizmoMode::Move : tools::GizmoMode::Rotate;
     gizmo.pixelRadius = ui::kGizmoRadius * (aim ? 0.6f : 1.0f);
     gizmo.dpiScale = ImGuiDpiScale();
+    // The gizmos' own steps, and Ctrl the other way round, as everywhere else.
+    const edit::TransformOptions& snap = session.Gizmo();
+    const bool invert = ImGui::GetIO().KeyCtrl;
+    if (aim && snap.snapTranslate != invert)
+        gizmo.translateSnap = std::max(snap.translateStep, 0.001f);
+    if (!aim && snap.snapRotate != invert)
+        gizmo.rotateSnapRad = std::max(snap.rotateStepDeg, 0.1f) * 3.14159265358979f / 180.0f;
     gizmo.inputEnabled = !blocked || dragging_;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const tools::GizmoResult result = tools::DrawGizmo(dl, camera, g, gizmo);
@@ -628,15 +711,32 @@ void NormalsOverlay::Publish(edit::EditSession& session, const edit::ElementScop
         hardGeneration_ = stamp;
         hard_ = edit::HardEdges(scope);
     }
+    // While Auto smooth's angle is held, what it would leave hard, whether hard
+    // edges are shown or not: they are what the drag is about.
+    const bool angle = angleFrame_ >= ImGui::GetFrameCount() - 1;
+    if (angle) {
+        const u32 made = (stamp * 2654435761u) ^ (session.SelectionSerial() * 40503u) ^
+                         static_cast<u32>(std::lround(options.angle)) ^ (options.keepHard ? 0x10000u : 0u) ^
+                         (options.hardAtUvSeams ? 0x20000u : 0u) ^ (static_cast<u32>(level) << 20);
+        if (made != previewKey_ || !previewMade_) {
+            previewKey_ = made;
+            previewMade_ = edit::PreviewAutoSmooth(
+                scope, level, {std::round(options.angle), options.keepHard, options.hardAtUvSeams}, previewHard_);
+        }
+    } else if (previewMade_) {
+        previewMade_ = false;
+        previewHard_.clear();
+    }
+    const bool hardShown = options.hardEdges || previewMade_;
     ElementOverlay::UvMarks marks;
-    if (options.hardEdges)
-        marks.cuts = hard_;
+    if (hardShown)
+        marks.cuts = previewMade_ ? previewHard_ : hard_;
     const bool mirrored = options.tangents == edit::TangentShow::Mirrored;
     const bool tint = options.groups || mirrored;
     const u32 serial = (session.SelectionSerial() * 2654435761u) ^ (stamp * 40503u) ^
-                       (options.hardEdges ? 0x9E3779B9u : 0u) ^ static_cast<u32>(shown);
+                       (hardShown ? 0x9E3779B9u : 0u) ^ (previewMade_ ? previewKey_ : 0u) ^ static_cast<u32>(shown);
     elements_.PublishUv(session, shown, selected, marks, serial, hovered_.Hit() ? hovered_.mesh : ~0u, hoverElements_,
-                        hoverLevel_, {.hardEdges = options.hardEdges, .groups = tint});
+                        hoverLevel_, {.hardEdges = hardShown, .groups = tint});
 
     // The tint: a group a triangle, sent when the groups or the drawn maps move.
     const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();
@@ -728,7 +828,7 @@ void NormalsOverlay::DrawStatus(edit::EditSession& session) {
     const f32 pad = ImGui::GetStyle().FramePadding.x;
     ImGui::SetNextWindowPos(ImVec2(view.min.x + pad * 2.0f, view.max.y - pad * 1.5f), ImGuiCond_Always,
                             ImVec2(0.0f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.55f);
+    ImGui::SetNextWindowBgAlpha(ui::kViewPlateAlpha);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs;

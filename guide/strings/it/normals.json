@@ -10,7 +10,7 @@
   "leg.normals": "<strong>{{UI:ribbon.group.normals_edit}}.</strong> Ciò che si fa alle normali una per una: {{UI:edit.normals.favor}}, {{UI:edit.normals.keep}}, {{UI:edit.normals.reset}}, copia e incolla, {{UI:edit.mesh.tool.flip}}.",
   "leg.tangents": "<strong>{{UI:ribbon.group.normals_tangents}}.</strong> {{UI:edit.normals.tangents.rebuild}}, che le crea di nuovo dalle normali e dalle UV.",
   "leg.check": "<strong>{{UI:ribbon.group.normals_check}}.</strong> Il conteggio dei problemi. Il pannello li elenca.",
-  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.normals}}.</strong> I problemi per tipo, i comandi di levigatura con il loro angolo, poi un riquadro per ognuno dei gruppi della barra multifunzione.",
+  "leg.panel": "<strong>Il pannello {{UI:ribbon.mode.normals}}.</strong> I problemi per tipo, i comandi di levigatura con il loro angolo, poi una sezione per ognuno dei gruppi della barra multifunzione.",
   "leg.hint": "<strong>La riga di aiuto.</strong> Che cosa fa un clic al livello attivo.",
   "leg.bar": "<strong>La barra della vista.</strong> Come viene disegnato il modello mentre si lavora sulle sue normali si sceglie qui, non sulla barra multifunzione: {{UI:viewport.shading.clay}} sulla seconda targhetta, e i gruppi di levigatura, gli spigoli netti e le linee delle normali sulla terza.",
 

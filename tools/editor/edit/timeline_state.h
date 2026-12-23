@@ -93,6 +93,10 @@ struct TimelineState {
     bool ranged = false;
     u32 rangeFrom = 0;
     u32 rangeTo = 0;
+    /// The stretch of the clip the track bar and the dope sheet show, zoomed in;
+    /// the whole of it when the two are one time. Cleared with the clip.
+    f32 viewFrom = 0.0f;
+    f32 viewTo = 0.0f;
     /// Playback speed, the scene's time scale while the timeline plays. Not
     /// saved: a session starts at 1.
     f32 speed = 1.0f;

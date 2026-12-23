@@ -112,6 +112,20 @@ std::vector<u32> UnusedSlots(const wem::Model& model);
 /// Textures nothing in §7.4's table names — what Purge removes.
 std::vector<u32> UnusedTextures(const wem::Document& document);
 
+/// A texture's users in one model, each once, ascending: the slots a material
+/// of which draws it, the slots a texture set of which names it in a key, and
+/// the emitters' nodes.
+struct TextureUsers {
+    std::vector<u32> slots;
+    std::vector<u32> sets;
+    std::vector<u32> nodes;
+
+    bool empty() const {
+        return slots.empty() && sets.empty() && nodes.empty();
+    }
+};
+TextureUsers UsersOfTexture(const wem::Document& document, u32 model, u32 texture);
+
 /// The document texture a material's first layer draws, or `kInvalidIndex`:
 /// the colour map a new material in another profile starts over (§4.5).
 u32 ColourMapOf(const wem::Material& material);
@@ -159,6 +173,13 @@ LayerEdit DuplicateLayer(const wem::native::MdxMaterial& block, u32 layer);
 LayerEdit RemoveLayer(const wem::native::MdxMaterial& block, u32 layer);
 /// @p layer swapped with the one above (@p up) or below it.
 LayerEdit MoveLayer(const wem::native::MdxMaterial& block, u32 layer, bool up);
+/// @p layers, ascending, put together before layer @p before, or last for one
+/// past the end. Refused where that leaves every layer where it is.
+LayerEdit MoveLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers, u32 before);
+/// The same for several @p layers at once, ascending: a copy of each after it,
+/// or all of them taken out, refused when none would be left.
+LayerEdit DuplicateLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers);
+LayerEdit RemoveLayers(const wem::native::MdxMaterial& block, std::span<const u32> layers);
 
 /// What keys one layer of a material, as the number of clips that do (§7.5).
 struct LayerAnimation {

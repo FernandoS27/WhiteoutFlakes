@@ -320,6 +320,39 @@ TEST_CASE("Selecting another effect changes no emitter id", "[effects][g1]") {
     }
 }
 
+TEST_CASE("Selected shows every effect picked", "[effects][g1]") {
+    const std::optional<wem::Document> source = Load(Samples().front());
+    REQUIRE(source);
+    const std::vector<u32> effects = edit::EffectNodes(*source, 0, source->defaultProfile);
+    REQUIRE(effects.size() >= 2);
+    const auto shown = [&](const std::vector<u32>& picked) {
+        edit::StageOptions options;
+        options.picked = picked;
+        const auto built = edit::BuildEffectStageDocument(*source, 0, source->defaultProfile, effects[0], options);
+        REQUIRE(built);
+        std::vector<u32> sources;
+        for (const edit::StageDocument::Emitter& e : built->emitters)
+            sources.push_back(e.source);
+        std::sort(sources.begin(), sources.end());
+        return sources;
+    };
+    CHECK(shown({}) == std::vector<u32>{effects[0]});
+    CHECK(shown({effects[0], effects[1]}) == std::vector<u32>{effects[0], effects[1]});
+}
+
+TEST_CASE("Effects that hang from different nodes cannot share a carrier", "[effects]") {
+    wem::NodeTree tree;
+    for (const u32 parent : {wem::kInvalidNode, 0u, 0u, 1u}) {
+        wem::Node node;
+        node.parent = parent;
+        tree.nodes.push_back(node);
+    }
+    CHECK_FALSE(edit::HangApart(tree, std::vector<u32>{}));
+    CHECK_FALSE(edit::HangApart(tree, std::vector<u32>{3}));
+    CHECK_FALSE(edit::HangApart(tree, std::vector<u32>{1, 2}));
+    CHECK(edit::HangApart(tree, std::vector<u32>{1, 3}));
+}
+
 TEST_CASE("The workspace opens on the primary effect, one under it, or the first", "[effects]") {
     const std::optional<wem::Document> source = Load(Samples().front());
     REQUIRE(source);

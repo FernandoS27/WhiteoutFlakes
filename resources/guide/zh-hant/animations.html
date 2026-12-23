@@ -358,7 +358,7 @@
   <li><strong><span class="ui">選取</span>。</strong>與「節點」中相同，只是沒有<span class="ui">刪除</span>：在這裡 <kbd>Del</kbd> 清除的是關鍵影格。</li>
   <li><strong><span class="ui">變換</span>。</strong><span class="ui">移動</span>、<span class="ui">旋轉</span>、<span class="ui">縮放</span>與<span class="ui">自動 IK</span>，以及位於操控器的座標系和吸附下方的<span class="ui">混合</span>。</li>
   <li><strong><span class="ui">動畫</span>。</strong>各個視窗：<span class="ui">序列</span>、<span class="ui">曲線編輯器</span>、<span class="ui">TVAnim 編輯器</span>與<span class="ui">精簡關鍵影格</span>。</li>
-  <li><strong><span class="ui">動畫</span>面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是<span class="ui">混合</span>。</li>
+  <li><strong><span class="ui">動畫</span>面板。</strong>所選節點的軌道，每條都列出關鍵影格數、插值方式和播放頭處的值，下方則是<span class="ui">姿勢</span>與<span class="ui">混合</span>。</li>
   <li><strong>時間軸。</strong>一個時間滑桿、一把尺規、所選節點的關鍵影格，以及放著動畫名稱、播放控制、<span class="ui">設定關鍵影格</span>、<span class="ui">複製關鍵影格</span>和篩選器的一列。</li>
 </ol>
 
@@ -379,7 +379,7 @@
       <tr><td><span class="ui">混合</span></td><td>混合 ± 毫秒：拖曳關鍵影格會漸變到播放頭前後此範圍內的關鍵影格。0 只設定播放頭處的關鍵影格。</td><td></td></tr>
       <tr><td><span class="ui">整個動畫</span></td><td>在整個動畫上混合：放開時，拖曳的改變會套用到所移動骨骼的每個關鍵影格，且著地的腳在每一格都保持不動。向下拖曳此欄位可改為以毫秒計的範圍。</td><td></td></tr>
       <tr><td><span class="ui">補間</span></td><td>中間姿勢：在播放頭處為所選物件設定關鍵影格，位於其前一關鍵影格到後一關鍵影格之間的某個比例。按其快速鍵可在指標處持續調整，左右移動設定比例。</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
-      <tr><td><span class="ui">鏡像拖曳</span></td><td>位於輪盤的<span class="ui">動畫</span>圈。開啟時，在檢視中的拖曳也會以鏡像方式套用到骨架的另一側：用<span class="ui">自動 IK</span>移動左腳，右腳就會移到鏡像的位置；旋轉一根骨骼，另一側與它成對的骨骼就會往鏡像方向旋轉。</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">鏡像拖曳</span></td><td>位於功能區的<span class="ui">混合</span>旁邊，以及輪盤的<span class="ui">動畫</span>圈。開啟時，在檢視中的拖曳也會以鏡像方式套用到骨架的另一側：用<span class="ui">自動 IK</span>移動左腳，右腳就會移到鏡像的位置；旋轉一根骨骼，另一側與它成對的骨骼就會往鏡像方向旋轉。</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
       <tr><td>腳上的三個點</td><td>開啟<span class="ui">自動 IK</span>並使用<span class="ui">旋轉</span>時，所選的腳會在腳底顯示三個點：腳跟、腳掌與腳尖。按一下其中一個，之後旋轉這隻腳就會繞著那個點滾動，腿也隨之跟上；繞腳掌滾動時，腳趾會保持自己的轉向。再按一下已選的點，就恢復繞腳踝轉動。</td><td></td></tr>
       <tr><td>膝蓋或手肘旁的點</td><td>開啟<span class="ui">自動 IK</span>並使用<span class="ui">移動</span>時，所選的手或腳會在其膝蓋或手肘彎曲的那一側顯示一個點。拖曳這個點，關節就會繞著從髖部或肩膀到手或腳的連線擺動，而手或腳維持在原位。若肢體的 IK 階段帶有極向量，就不會顯示這個點：請改為移動極向量。</td><td></td></tr>
       <tr><td><span class="ui">播放</span></td><td>播放動畫，以及停止播放。</td><td class="keys"><kbd>/</kbd></td></tr>
@@ -390,6 +390,8 @@
       <tr><td><span class="ui">以所選關鍵影格設定範圍</span><br><span class="ui">清除範圍</span></td><td>播放在範圍內循環，「原地保持」「擬合」和「烘焙」都讀取它。在標尺上按住 Alt 拖曳可劃出新範圍，拖曳控點移動一端，雙擊色帶清除。</td><td></td></tr>
       <tr><td><span class="ui">階梯</span></td><td>逐個姿勢：視圖保持每個關鍵影格的姿勢直到下一個關鍵影格，中間沒有過渡。只改變畫面；曲線和所有匯出檔案保持不變。</td><td class="keys"><kbd>Shift</kbd>+<kbd>P</kbd></td></tr>
       <tr><td>在關鍵影格上按右鍵</td><td><span class="ui">刪除關鍵影格</span>、<span class="ui">複製關鍵影格</span>、<span class="ui">關鍵影格屬性</span>、<span class="ui">控制器</span>與<span class="ui">篩選器</span>。關鍵影格在軌道上選取，沿著軌道拖曳就能在時間上移動它們。</td><td class="keys"><kbd>Del</kbd></td></tr>
+      <tr><td><span class="ui">複製關鍵影格</span><br><span class="ui">貼上關鍵影格</span></td><td>複製所選關鍵影格及其切線。貼上時會放到播放頭處，可以在此動畫，也可以在其他動畫。 貼上複製的關鍵影格，第一個放在播放頭處。落在已有關鍵影格上時會取代它。單一節點的關鍵影格會貼到每個所選節點，多個節點的則回到各自的節點。</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+      <tr><td><span class="ui">整個動畫</span></td><td>重新顯示整個動畫。滾輪縮放時間軸（在攝影表的列上需按住 Ctrl），按住中鍵拖曳可沿其移動。選取關鍵影格時，在時間軸上按 Z 會顯示它們。</td><td class="keys"></td></tr>
       <tr><td><span class="ui">原地保持</span></td><td>選取一隻手或一隻腳，然後在標尺上設定範圍，或選取一些關鍵影格：這時其中第一個與最後一個就是範圍的兩端。在整個範圍內，手或腳會停在播放頭處所在的位置：它上方的肢體會在範圍內的每個關鍵影格時間設定關鍵影格，並在兩端緩入緩出。它可從關鍵影格的右鍵選單開啟，也可從輪盤的<span class="ui">姿勢</span>圈開啟。</td><td></td></tr>
       <tr><td><span class="ui">攝影表</span></td><td>向上拖曳以顯示攝影表：每個節點一列，每列可展開為其軌道。按兩下恢復軌道列。 在攝影表中，按一下節點的名稱可選取該節點，按一下它的箭頭可為它的每條軌道展開一列；最上方的<span class="ui">所有關鍵影格</span>這一列包含所有關鍵影格。在各列上拖曳出一個方框可選取關鍵影格，橫向拖曳關鍵影格可移動它們。標尺上位於第一個與最後一個所選關鍵影格的括號，能以另一個括號為基準拉伸它們的時間。軌道的右鍵選單可在<span class="ui">曲線編輯器</span>中開啟它。名稱上方的<span class="ui">攝影表</span>按鈕可切換回軌道列。</td><td></td></tr>
       <tr><td><span class="ui">在節點中設定</span></td><td>IK 在節點工作區中設定：在那裡新增，變更其類型、鏈、控制點和設定，或移除。在此節點上開啟節點工作區。</td><td></td></tr>

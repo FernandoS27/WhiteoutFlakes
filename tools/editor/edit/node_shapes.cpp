@@ -1464,6 +1464,7 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             frame.visible = frame.visible && frame.pickEmphasis.has_value();
             frame.emphasis = frame.pickEmphasis.value_or(frame.emphasis);
             frame.pickEmphasis.reset();
+            frame.lit = false;
         }
         renderer::SceneOverlay nowhere;
         BuildNodeShapes(tree, unlit, selection, wem::kInvalidNode, view, nowhere, edges, cameras);
@@ -1477,8 +1478,9 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
         const bool selected = selection.Contains(i);
         // One ink for the whole node: its kind's, or its state's where it is in
         // one. A frozen node is in neither — it is not pickable.
-        const bool marked = !here.frozen && (selected || hovered == i);
-        u32 ink = NodeStateColorRgba(node, here.emphasis, selected, hovered == i, here.frozen,
+        const bool lit = hovered == i || here.lit;
+        const bool marked = !here.frozen && (selected || lit);
+        u32 ink = NodeStateColorRgba(node, here.emphasis, selected, lit, here.frozen,
                                      here.placement);
         if (here.tint != 0 && !marked && !here.frozen)
             ink = here.emphasis == NodeEmphasis::Rest ? Dim(here.tint, 0.55f) : here.tint;

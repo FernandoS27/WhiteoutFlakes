@@ -8,7 +8,7 @@
   "leg.selection": "<strong>{{UI:ribbon.group.selection}}.</strong> 노드에서와 같지만 {{UI:edit.delete}}가 없습니다. 여기서 {{KEY:delete}} 키는 키를 지웁니다.",
   "leg.transform": "<strong>{{UI:ribbon.group.transform}}.</strong> {{UI:edit.move}}, {{UI:edit.rotate}}, {{UI:edit.scale}}, {{UI:edit.auto_ik}}, 그리고 기즈모의 좌표계와 스냅 아래에 {{UI:edit.blend}}.",
   "leg.animation": "<strong>{{UI:ribbon.group.animation}}.</strong> 창들: {{UI:ribbon.sequences}}, {{UI:ribbon.curve_editor}}, {{UI:ribbon.tvanim}}, {{UI:ribbon.reduce_keys}}.",
-  "leg.panel": "<strong>{{UI:animations.panel.title}} 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 {{UI:mix.title}}가 있습니다.",
+  "leg.panel": "<strong>{{UI:animations.panel.title}} 패널.</strong> 선택한 노드의 트랙들이 각각 키 개수, 보간 방식, 재생 헤드 위치의 값과 함께 나오고, 그 아래에 {{UI:poses.title}}와 {{UI:mix.title}}가 있습니다.",
   "leg.timeline": "<strong>타임라인.</strong> 스크러버, 눈금자, 선택한 노드의 키, 그리고 애니메이션 이름, 재생 컨트롤, {{UI:timeline.set_key}}, {{UI:createkey.title}}, 필터가 있는 줄.",
 
   "for.p1": "모델의 움직임은 이름이 붙은 애니메이션의 목록입니다. 애니메이션은 저마다 한 구간의 시간이며, 그 안에 노드마다 키 트랙이 최대 세 개 있습니다: {{UI:timeline.channel.translation}}, {{UI:timeline.channel.rotation}}, {{UI:timeline.channel.scale}}. 타임라인은 한 번에 애니메이션 하나와, 선택한 것의 키를 보여 줍니다.",
@@ -21,7 +21,7 @@
   "c.ends": "애니메이션의 첫 순간과 마지막 순간으로.",
   "c.menu.name": "키를 오른쪽 클릭",
   "c.menu": "{{UI:timeline.delete_keys}}, {{UI:timeline.create_key}}, {{UI:timeline.key_properties}}, {{UI:timeline.controller}}, {{UI:timeline.filter}}. 키는 트랙에서 선택하고, 트랙을 따라 드래그해 시간을 옮깁니다.",
-  "c.mirror": "휠의 {{UI:edit.wheel.animate}} 고리에 있습니다. 켜져 있는 동안에는 뷰에서의 드래그가 리그의 반대쪽에도 대칭으로 적용됩니다. {{UI:edit.auto_ik}}로 왼발을 옮기면 오른발이 대칭 위치로 가고, 본을 돌리면 반대쪽의 짝 본이 대칭 방향으로 돕니다.",
+  "c.mirror": "리본의 {{UI:edit.blend}} 옆과 휠의 {{UI:edit.wheel.animate}} 고리에 있습니다. 켜져 있는 동안에는 뷰에서의 드래그가 리그의 반대쪽에도 대칭으로 적용됩니다. {{UI:edit.auto_ik}}로 왼발을 옮기면 오른발이 대칭 위치로 가고, 본을 돌리면 반대쪽의 짝 본이 대칭 방향으로 돕니다.",
   "c.roll.name": "발의 점 세 개",
   "c.roll": "{{UI:edit.auto_ik}}를 켜고 {{UI:edit.rotate}}을 쓰는 동안, 선택한 발의 바닥에 점 세 개가 나타납니다. 뒤꿈치, 발볼, 발끝입니다. 하나를 클릭하면 그 뒤로 발을 돌릴 때 발이 그 점을 축으로 구르고, 다리가 따라옵니다. 발볼을 축으로 할 때는 발가락이 자신의 회전을 유지합니다. 고른 점을 다시 클릭하면 발목을 축으로 돌리는 상태로 돌아갑니다.",
   "c.swivel.name": "무릎이나 팔꿈치 옆의 점",

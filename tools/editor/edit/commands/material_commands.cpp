@@ -4,6 +4,7 @@
 
 #include "edit/commands/command_args.h"
 
+#include "edit/layer_clipboard.h"
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
 
@@ -805,7 +806,29 @@ CommandResult MaterialConvertMadd(CommandContext& context, const json::Value& js
                               "is gone.");
 }
 
-/// Add, duplicate, remove or move a layer: the block rewritten with the
+/// The layers a stack command names, ascending: `layers`, `layer` or both.
+/// Empty with @p error for none, or one past the @p count there are.
+std::vector<u32> LayersArg(const Args& args, u32 count, std::string& error) {
+    std::vector<u32> layers;
+    if (const json::Value* list = args.Raw("layers"); list && list->isArray())
+        for (usize i = 0; i < list->size(); ++i)
+            layers.push_back(list->at(i).asU32());
+    if (args.Raw("layer"))
+        layers.push_back(static_cast<u32>(args.Number("layer", 0.0f)));
+    if (layers.empty()) {
+        error = "Name the layer as layer, or several as layers; they count from 0.";
+        return {};
+    }
+    std::sort(layers.begin(), layers.end());
+    layers.erase(std::unique(layers.begin(), layers.end()), layers.end());
+    if (layers.back() < count)
+        return layers;
+    error = "layer " + std::to_string(layers.back()) + " is past the material's " + std::to_string(count) +
+            " layer(s); they count from 0.";
+    return {};
+}
+
+/// Add, duplicate, remove or move layers: the block rewritten with the
 /// layer remap the form passes, so the layers' channels follow them.
 CommandResult LayerStack(CommandContext& context, const json::Value& json, int verb) {
     EditSession& session = context.session;
@@ -818,25 +841,124 @@ CommandResult LayerStack(CommandContext& context, const json::Value& json, int v
     if (!block)
         return CommandResult::Fail(error);
     const u32 count = static_cast<u32>(block->second.layers.size());
-    const u32 layer = static_cast<u32>(args.Number(verb == 0 ? "after" : "layer", static_cast<f32>(count - 1)));
-    if (layer >= count)
-        return CommandResult::Fail("layer " + std::to_string(layer) + " is past the material's " +
-                                   std::to_string(count) + " layer(s); they count from 0.");
+    const u32 after = static_cast<u32>(args.Number("after", static_cast<f32>(count - 1)));
+    const std::vector<u32> layers = verb == 0 ? std::vector<u32>{std::min(after, count - 1)}
+                                              : LayersArg(args, count, error);
+    if (layers.empty())
+        return CommandResult::Fail(error);
     const bool up = args.String("direction", "up") == "up";
-    const LayerEdit op = verb == 0   ? AddLayer(block->second, layer)
-                         : verb == 1 ? DuplicateLayer(block->second, layer)
-                         : verb == 2 ? RemoveLayer(block->second, layer)
-                                     : MoveLayer(block->second, layer, up);
+    // Several move together to before the one above the first of them, or to
+    // after the one below the last; `before` puts them anywhere.
+    const u32 before = args.Raw("before") ? static_cast<u32>(args.Number("before", 0.0f))
+                       : up               ? (layers.front() > 0 ? layers.front() - 1 : 0)
+                                          : layers.back() + 2;
+    const LayerEdit op = verb == 0   ? AddLayer(block->second, layers.front())
+                         : verb == 1 ? DuplicateLayers(block->second, layers)
+                         : verb == 2 ? RemoveLayers(block->second, layers)
+                                     : MoveLayers(block->second, layers, std::min(before, count));
     if (!op.ok)
         return CommandResult::Fail(verb == 2   ? "A material keeps its last layer."
-                                   : verb == 3 ? "That layer is at the end it would move past."
+                                   : verb == 3 ? "That is where the layers are already."
                                                : "The layer could not be made.");
     std::string why;
     MaterialValueEdit edit = SetMaterialBlock(session.Document(), session.ModelIndex(), session.Profile(), block->first,
                                               op.block, op.remap, &why);
     static constexpr const char* kDone[] = {"Added a layer.", "Duplicated the layer.", "Removed the layer.",
                                             "Moved the layer."};
-    return MaterialDone(session, slot, std::move(edit), why, kDone[verb]);
+    static constexpr const char* kSeveral[] = {"Added a layer.", "Duplicated the layers.", "Removed the layers.",
+                                               "Moved the layers."};
+    return MaterialDone(session, slot, std::move(edit), why, (layers.size() > 1 ? kSeveral : kDone)[verb]);
+}
+
+/// Which layer a clipboard command names: a Warcraft III material's by number,
+/// a StarCraft II one's by its slot's name.
+std::optional<u32> M3SlotArg(const Args& args, const native::M3Material& block, std::string& error) {
+    const std::string name = args.String("slot", "diffuse");
+    const std::span<const M3SlotInfo> slots = M3SlotsOf(block);
+    for (u32 i = 0; i < slots.size(); ++i)
+        if (name == slots[i].command)
+            return i;
+    error = "slot '" + name + "' is not one of this material's:";
+    for (const M3SlotInfo& info : slots)
+        error += std::string(" ") + info.command;
+    return std::nullopt;
+}
+
+CommandResult LayerCopy(CommandContext& context, const json::Value& json) {
+    const EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    LayerClipboard copied;
+    if (const auto m3 = M3BlockOf(session, slot, error)) {
+        const std::optional<u32> at = M3SlotArg(args, m3->second, error);
+        if (!at)
+            return CommandResult::Fail(error);
+        copied = CopyM3LayerToClipboard(m3->second, *at);
+    } else if (const auto block = BlockOf(session, slot, error)) {
+        std::vector<u32> layers;
+        if (const json::Value* list = args.Raw("layers"); list && list->isArray())
+            for (usize i = 0; i < list->size(); ++i)
+                layers.push_back(list->at(i).asU32());
+        std::sort(layers.begin(), layers.end());
+        layers.erase(std::unique(layers.begin(), layers.end()), layers.end());
+        if (layers.empty())
+            for (u32 i = 0; i < block->second.layers.size(); ++i)
+                layers.push_back(i);
+        copied = CopyLayersToClipboard(session.Document(), block->second, layers);
+    } else {
+        return CommandResult::Fail(error);
+    }
+    if (!args.Ok())
+        return args.Failed();
+    if (copied.empty())
+        return CommandResult::Fail("Nothing was copied: that slot is empty, or no layer has that number.");
+    const usize count = copied.m3 ? 1u : copied.layers.size();
+    SharedLayerClipboard() = std::move(copied);
+    CommandResult result;
+    result.text = "Copied " + std::to_string(count) + " layer(s). material_layer_paste puts them in another material, "
+                  "of this document or another one.";
+    result.data.set("layers", Num(count));
+    return result;
+}
+
+CommandResult LayerPaste(CommandContext& context, const json::Value& json) {
+    EditSession& session = context.session;
+    Args args(json, session);
+    const u32 slot = args.Handle(HandleKind::Material, "material");
+    if (!args.Ok())
+        return args.Failed();
+    std::string error;
+    LayerPasteOutcome pasted;
+    if (const auto m3 = M3BlockOf(session, slot, error)) {
+        const std::optional<u32> at = M3SlotArg(args, m3->second, error);
+        if (!at)
+            return CommandResult::Fail(error);
+        pasted = PasteM3Layer(session.Document(), session.ModelIndex(), session.Profile(), m3->first, *at,
+                              SharedLayerClipboard());
+    } else if (const auto block = BlockOf(session, slot, error)) {
+        const f32 last = static_cast<f32>(block->second.layers.size()) - 1.0f;
+        pasted = PasteLayers(session.Document(), session.ModelIndex(), session.Profile(), block->first,
+                             static_cast<u32>(args.Number("after", last)), SharedLayerClipboard());
+    } else {
+        return CommandResult::Fail(error);
+    }
+    switch (pasted.refusal) {
+    case LayerPasteRefusal::None:
+    case LayerPasteRefusal::Block:
+        break;
+    case LayerPasteRefusal::Empty:
+        return CommandResult::Fail("Nothing to paste: material_layer_copy puts layers on the clipboard first.");
+    case LayerPasteRefusal::Game:
+        return CommandResult::Fail("Not pasted: the copied layer is another game's.");
+    case LayerPasteRefusal::Shader:
+        return CommandResult::Fail("Not pasted: this material or this profile does not draw that kind of layer.");
+    case LayerPasteRefusal::Slot:
+        return CommandResult::Fail("Not pasted: that slot does not take noise, or takes a texture alone.");
+    }
+    return MaterialDone(session, slot, std::move(pasted.edit), pasted.why, "Pasted the clipboard's layers.");
 }
 
 CommandResult MaterialShader(CommandContext& context, const json::Value& json) {
@@ -1149,21 +1271,39 @@ void RegisterMaterialCommands(CommandRegistry& r) {
     // The layer stack, shaders, copies and profiles (MCP_NEXT_PLAN.md 5.5).
     const std::string material = R"("material":{"type":"string"})";
     const std::string layer = R"("layer":{"type":"integer","minimum":0,"maximum":15})";
+    const std::string layers =
+        layer + R"(,"layers":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"integer","minimum":0,"maximum":15}})";
     r.Add("material_layer_add", "Add a layer after another (the last by default), over the same colour map at Blend.",
           R"({"type":"object","properties":{)" + material +
               R"(,"after":{"type":"integer","minimum":0,"maximum":15}},"required":["material"],"additionalProperties":false})",
           {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 0); });
-    r.Add("material_layer_duplicate", "Duplicate a layer, the copy above it.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
-              R"(},"required":["material","layer"],"additionalProperties":false})",
+    r.Add("material_layer_duplicate", "Duplicate a layer, or each of several, the copy right after it.",
+          R"({"type":"object","properties":{)" + material + "," + layers +
+              R"(},"required":["material"],"additionalProperties":false})",
           {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 1); });
-    r.Add("material_layer_remove", "Remove a layer; a material keeps its last one.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
-              R"(},"required":["material","layer"],"additionalProperties":false})",
+    r.Add("material_layer_copy", "Copy a material's layers onto the layers' clipboard, with the textures they draw but "
+                                 "not what animates them. A Warcraft III material's by number, all of them when absent; "
+                                 "a StarCraft II material's by its slot. The model does not change.",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"layers":{"type":"array","items":{"type":"integer","minimum":0,"maximum":15}},
+              "slot":{"type":"string","default":"diffuse"}},"required":["material"],"additionalProperties":false})",
+          {true, false, true, false}, LayerCopy);
+    r.Add("material_layer_paste", "Paste the clipboard's layers into a material of this document or another one: after "
+                                  "a layer (the last by default) of a Warcraft III material, or in place of a slot's "
+                                  "of a StarCraft II one.",
+          R"({"type":"object","properties":{)" + material +
+              R"(,"after":{"type":"integer","minimum":0,"maximum":15},
+              "slot":{"type":"string","default":"diffuse"}},"required":["material"],"additionalProperties":false})",
+          {}, LayerPaste);
+    r.Add("material_layer_remove", "Remove a layer or several; a material keeps its last one.",
+          R"({"type":"object","properties":{)" + material + "," + layers +
+              R"(},"required":["material"],"additionalProperties":false})",
           {.destructive = true}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 2); });
-    r.Add("material_layer_move", "Move a layer up (drawn earlier) or down; its keys go with it.",
-          R"({"type":"object","properties":{)" + material + "," + layer +
-              R"(,"direction":{"type":"string","enum":["up","down"],"default":"up"}},"required":["material","layer"],"additionalProperties":false})",
+    r.Add("material_layer_move", "Move a layer, or several together, up (drawn earlier) or down, or to before "
+                                 "another; the keys go with them.",
+          R"({"type":"object","properties":{)" + material + "," + layers +
+              R"(,"direction":{"type":"string","enum":["up","down"],"default":"up"},
+              "before":{"type":"integer","minimum":0,"maximum":16}},"required":["material"],"additionalProperties":false})",
           {}, [](CommandContext& c, const json::Value& j) { return LayerStack(c, j, 3); });
     r.Add("material_shader", "Set a layer's shader: sd, hd (six slots), sd_on_hd or crystal (Reforged only).",
           R"({"type":"object","properties":{)" + material + "," + layer +

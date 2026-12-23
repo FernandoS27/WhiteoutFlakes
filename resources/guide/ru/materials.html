@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Удалить</span></td><td>Удалить выбранный материал. Его геосеты и эмиттеры получат материал, который вы выберете.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Переименовать</span></td><td>Переименовать выбранный материал.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Очистить</span></td><td>Удаляет все материалы, которые не использует ни один меш и ни один эмиттер.</td><td></td></tr>
-      <tr><td><span class="ui">Слои</span></td><td>Кнопки <span class="ui">Добавить</span>, <span class="ui">Дублировать</span>, <span class="ui">Удалить</span>, <span class="ui">Вверх</span> и <span class="ui">Вниз</span> строят стопку. У материала остаётся хотя бы один слой. Чтобы скрыть слой, задайте ему альфу 0.</td><td></td></tr>
+      <tr><td><span class="ui">Слои</span></td><td>Кнопки у списка: <span class="ui">Добавить</span>, <span class="ui">Дублировать</span>, <span class="ui">Удалить</span>, <span class="ui">Вверх</span> и <span class="ui">Вниз</span>. Строку можно и перетащить на место. <span class="ui">Копировать</span> и <span class="ui">Вставить</span> переносят слои в другой материал или в другую модель. У материала остаётся хотя бы один слой. Чтобы скрыть слой, задайте ему альфу 0.</td><td></td></tr>
+      <tr><td><span class="ui">Копировать</span><br><span class="ui">Вставить</span></td><td>Копирует выбранные слои вместе с текстурами, чтобы вставить их в другой материал или другую модель. Их анимация остаётся здесь. Вставляет скопированные слои после выбранного. В материале StarCraft II скопированный слой занимает место выбранного.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Режим смешивания</span></td><td><span class="ui">Непрозрачный</span>, <span class="ui">Альфа-ключ</span>, <span class="ui">Смешивание</span>, <span class="ui">Аддитивный</span>, <span class="ui">Аддитивный (альфа)</span>, <span class="ui">Модуляция</span> или <span class="ui">Модуляция 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Затенение</span></td><td>По флажку на каждый переключатель, среди них <span class="ui">Без затенения</span>, <span class="ui">Двусторонний</span>, <span class="ui">Без тумана</span>, <span class="ui">Без теста глубины</span>, <span class="ui">Без записи глубины</span>, <span class="ui">Задние грани для теней</span> и <span class="ui">Ambient occlusion</span>.</td><td></td></tr>
       <tr><td><span class="ui">Шейдер</span></td><td>Какой из шейдеров игры рисует слой: <span class="ui">HD</span>, <span class="ui">Кристалл</span>, <span class="ui">SD on HD</span> или <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Анимация текстуры</span></td><td>Команда <span class="ui">Добавить анимацию текстуры</span> даёт её слою. После этого <span class="ui">Редактор TVAnim</span> двигает, поворачивает и масштабирует UV слоя во времени.</td><td></td></tr>
       <tr><td><span class="ui">Новая</span></td><td>На вкладке <span class="ui">Текстуры</span>. Добавить текстуры: из хранилища или с диска, сразу несколько, или заменяемую.</td><td></td></tr>
       <tr><td><span class="ui">Перепривязать</span></td><td>На вкладке <span class="ui">Текстуры</span>, где кнопка <span class="ui">Переименовать</span> становится кнопкой <span class="ui">Перепривязать</span>. Направить выбранную текстуру на другой файл. Всё, что её использует, последует за ней.</td><td></td></tr>
+      <tr><td><span class="ui">Где используется</span></td><td>На вкладке <span class="ui">Текстуры</span>. Материалы, наборы текстур и эмиттеры, которые используют выбранную текстуру. Стрелка рядом с каждым ведёт к нему.</td><td></td></tr>
       <tr><td><span class="ui">Перезапечь через UV-набор</span></td><td>На вкладке <span class="ui">Текстуры</span>. Перерисовывает текстуры из одного набора UV модели в другой, чтобы новая раскладка сохранила старый рисунок.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Анимировать</span>.</strong> Проигрывать текущую последовательность модели на образце.</li>
   <li><strong><span class="ui">Окно</span>.</strong> Показать образец в отдельном окне такого размера, до какого вы его растянете. Пока окно открыто, панель уступает ему образец.</li>
   <li><strong><span class="ui">Набор UV</span></strong> — у каждого слоя: какой из наборов UV меша читает слой.</li>
+  <li><strong>Несколько сразу.</strong> Изменения здесь применяются ко всем выбранным материалам этого вида. Прочерк отмечает значение, которое у них различается.</li>
 </ul>
 
 <h2 id="work">Как идёт работа</h2>

@@ -196,6 +196,11 @@ struct SceneGroup {
 /// invalid) when no node answers to it.
 SceneGroup FindGroup(const wem::Model& model, const std::string& name);
 
+/// Whether placing @p group moves anything that is seen: a mesh on its bones,
+/// or a light, an emitter or the like. A model merged onto this one's own bones
+/// leaves a group with neither.
+bool GroupPlacesAnything(const wem::Model& model, const SceneGroup& group);
+
 /// The groups @p names name in a model, made again only when the model moved:
 /// the panel and the overlay read them every frame.
 class SceneGroupCache {

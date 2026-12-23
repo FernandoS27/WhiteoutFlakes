@@ -225,6 +225,8 @@ CommandResult SkinOpCommand(CommandContext& context, const json::Value& json) {
         request.target = *target;
     request.value = args.Number("value", found->op == SkinOp::Smooth ? 0.5f : 0.0f);
     request.width = static_cast<u32>(std::clamp(args.Number("width", 4.0f), 1.0f, 8.0f));
+    request.passes =
+        static_cast<u32>(std::clamp(args.Number("passes", 1.0f), 1.0f, static_cast<f32>(kMaxSmoothPasses)));
     if (!args.Ok())
         return args.Failed();
     const SkinCommandCheck check = CanRunSkin(model, picks, points, request);
@@ -303,6 +305,7 @@ CommandResult SkinSoften(CommandContext& context, const json::Value& json) {
     Args args(json, session);
     const u32 bone = args.Handle(HandleKind::Node, "bone");
     const std::optional<u32> partner = args.OptionalHandle(HandleKind::Node, "partner");
+    const f32 spread = std::clamp(args.Number("spread", 1.0f), 0.0f, 1.0f);
     if (!args.Ok())
         return args.Failed();
     std::string error;
@@ -315,7 +318,7 @@ CommandResult SkinSoften(CommandContext& context, const json::Value& json) {
     const u32 other = partner ? *partner : SoftenPartner(model, picks, session.AllPoints(), bone);
     if (other == wem::kInvalidNode)
         return CommandResult::Fail("No partner bone shares those points with the bone: name partner.");
-    SkinRun run = Soften(model, picks, session.AllPoints(), bone, other);
+    SkinRun run = Soften(model, picks, session.AllPoints(), bone, other, spread);
     if (run.edit.empty())
         return CommandResult::Fail("Nothing changed.");
     const std::string text = "Softened the boundary between '" + session.Handles().HandleOf(HandleKind::Node, bone) +
@@ -613,6 +616,7 @@ void RegisterSkinCommands(CommandRegistry& r) {
             "op":{"type":"string","enum":["rigid","set","add","scale","remove","normalize","prune","limit","replace","smooth","lock","unlock","unify","mirror","transfer"]},
             "bone":{"type":"string"},"target":{"type":"string"},
             "value":{"type":"number"},"width":{"type":"integer","minimum":1,"maximum":8},
+            "passes":{"type":"integer","minimum":1,"maximum":20,"description":"smooth only"},
             "axis":{"type":"string","enum":["x","y","z"]},"positive":{"type":"boolean"},
             "sources":{"description":"Mesh handles to transfer from."},"max_distance":{"type":"number","minimum":0},
             "mesh":{"description":"A mesh handle or a list; every mesh when absent."},
@@ -639,7 +643,8 @@ void RegisterSkinCommands(CommandRegistry& r) {
               R"(},"required":["from"],"additionalProperties":false})",
           {}, SkinPaste);
     r.Add("skin_soften", "Soften the boundary between a bone and its partner (found when absent) over the named points.",
-          R"({"type":"object","properties":{"bone":{"type":"string"},"partner":{"type":"string"},)" + scope +
+          R"({"type":"object","properties":{"bone":{"type":"string"},"partner":{"type":"string"},
+            "spread":{"type":"number","minimum":0,"maximum":1,"default":1,"description":"How much of the band blends."},)" + scope +
               R"(},"required":["bone"],"additionalProperties":false})",
           {}, SkinSoften);
     r.Add("skin_mirror_from", "Mirror weights from the side the named points are on onto the other (the whole model "

@@ -13,6 +13,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "ui/form_kit.h"
+#include "ui/pick_lists.h"
 #include "ui/services/element_overlay.h"
 #include "ui/theme_ink.h"
 #include "ui/ui_context.h"
@@ -187,26 +188,15 @@ void TransformBar::BuildPose(edit::EditSession& session) {
     ImGui::TextUnformatted(T("transform_bar.pose"));
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::SetNextItemWidth(ui::RibbonMetrics().railW * 1.6f);
-    if (ImGui::BeginCombo("##transformbar.pose", named ? document.clips[pose.clip].name.c_str() : T("skin.pose.rest"))) {
-        if (ImGui::Selectable(T("skin.pose.rest"), !named))
-            pose.rest = true;
-        const auto row = [&](u32 clip) {
-            if (clip >= document.clips.size())
-                return;
-            ImGui::PushID(static_cast<int>(clip));
-            if (ImGui::Selectable(document.clips[clip].name.c_str(), named && clip == pose.clip)) {
-                pose.rest = false;
-                if (clip != pose.clip)
-                    pose.ms = 0;
-                pose.clip = clip;
-            }
-            ImGui::PopID();
-        };
-        for (const u32 clip : clips.animations)
-            row(clip);
-        for (const u32 clip : clips.globalLoops)
-            row(clip);
-        ImGui::EndCombo();
+    if (u32 clip = named ? pose.clip : wem::kInvalidIndex;
+        ui::AnimationCombo("##transformbar.pose", named ? document.clips[pose.clip].name.c_str() : T("skin.pose.rest"),
+                           document, clips, clip, T("skin.pose.rest"))) {
+        pose.rest = clip == wem::kInvalidIndex;
+        if (!pose.rest) {
+            if (clip != pose.clip)
+                pose.ms = 0;
+            pose.clip = clip;
+        }
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T(open ? "transform_bar.pose.tip" : "transform_bar.pose.none"));

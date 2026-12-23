@@ -326,10 +326,11 @@ enum class MergeWarningKind : u8 {
 
 struct MergeWarning {
     MergeWarningKind kind = MergeWarningKind::Stale;
-    /// The row: a donor node, mesh or use index, as @ref kind says.
+    /// The row: a donor node, a use or a row of the grid, as @ref kind says.
     u32 row = wem::kInvalidIndex;
     std::string name;
     f32 amount = 0.0f;
+    bool use = false; ///< Stale: @ref row is a use's, not a node's.
 };
 
 struct MergeReview {

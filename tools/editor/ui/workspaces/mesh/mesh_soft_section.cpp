@@ -13,6 +13,7 @@
 #include "ui/services/element_overlay.h"
 #include "ui/text_layout.h"
 #include "ui/theme_ink.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/mesh/mesh_panel.h"
 
 #include <imgui.h>
@@ -180,7 +181,7 @@ void MeshPanel::BuildSoftSection(edit::EditSession& session) {
     if (soft.on && !softOpened_)
         ImGui::SetNextItemOpen(true);
     softOpened_ = soft.on;
-    const bool open = ImGui::CollapsingHeader(form_kit::Id("edit.mesh.section.soft").c_str());
+    const bool open = ui::Section("edit.mesh.section.soft", ui::Icon::SoftSelection, false);
     Tip("edit.mesh.section.soft.tip", Hotkey::MeshSoftSelection);
     if (!open)
         return;

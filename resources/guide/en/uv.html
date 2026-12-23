@@ -360,12 +360,12 @@
   <li><strong><span class="ui">Unwrap</span>, <span class="ui">Pack</span>, <span class="ui">Check</span>, <span class="ui">Straighten</span> and <span class="ui">Arrange</span></strong>, each folded to one button at this width. A click opens the group.</li>
   <li><strong>The <span class="ui">UV Editor</span>.</strong> The islands over the texture, with a toolbar, tools and a gizmo of its own. It docks against the left of the view.</li>
   <li><strong>The view.</strong> The same selection, on the model. Picking works in both.</li>
-  <li><strong>The <span class="ui">UV</span> panel.</strong> The problems found, the three main commands, <span class="ui">Quick unwrap</span>, then the steps of the work as numbered cards.</li>
+  <li><strong>The <span class="ui">UV</span> panel.</strong> The problems found, <span class="ui">Quick unwrap</span>, then a section for each step of the work.</li>
 </ol>
 
 <h2 id="for">What it is for</h2>
 <p>Everything here happens in two places at once: on the model in the view, and on the flat layout in the <span class="ui">UV Editor</span>. A selection made in one shows in the other. So a seam can be picked on the model, where it is easy to see where it runs, and the island it makes can be moved in the window, where it is easy to see what it covers.</p>
-<p>The panel is laid out in the order of the work: <span class="ui">Cut</span>, <span class="ui">Unwrap</span>, <span class="ui">Straighten</span>, <span class="ui">Arrange</span>, <span class="ui">Pack</span>, <span class="ui">Check</span>. Above the cards, <span class="ui">Quick unwrap</span> runs the whole sequence for one kind of model: <span class="ui">Character</span> (people, creatures, anything with limbs), <span class="ui">Prop</span> (weapons, doodads, organic shapes) or <span class="ui">Hard surface</span> (buildings, machines, structures).</p>
+<p>The panel is laid out in the order of the work: <span class="ui">Cut</span>, <span class="ui">Unwrap</span>, <span class="ui">Straighten</span> and <span class="ui">Pack</span>, under <span class="ui">Check</span>, which lists the problems found. Above them, <span class="ui">Quick unwrap</span> runs the whole sequence for one kind of model: <span class="ui">Character</span> (people, creatures, anything with limbs), <span class="ui">Prop</span> (weapons, doodads, organic shapes) or <span class="ui">Hard surface</span> (buildings, machines, structures).</p>
 
 <h2 id="controls">The controls that matter most</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>Which meshes.</strong> At <span class="ui">Mesh</span> level a click in the view picks the meshes to work on, and the box at the top of the <span class="ui">UV Editor</span> does the same by name. The other levels then work inside them.</li>
   <li><strong>Which set.</strong> A mesh can carry more than one set of coordinates. The number beside the mesh box is The UV set being worked on, and the panel's <span class="ui">Sets</span> section adds and deletes sets.</li>
   <li><strong>What the layout lies over</strong>, from the window's toolbar: the mesh's <span class="ui">Texture</span>, a <span class="ui">Checker</span>, or <span class="ui">No backdrop</span>. The arrow beside <span class="ui">Texture</span> picks the image: <span class="ui">Material&#x27;s texture</span>, or any of the model's textures, so a mesh can be laid out over its picture before its material is set up. <span class="ui">Stretch</span> adds Heat on the faces stretched most, and <span class="ui">Show overlaps</span> tints texels that two islands cover. The model in the view has its own: the <a href="navigation.html#menu-modes">view bar</a>'s second plate puts the checker on it, and its third the stretch.</li>
+  <li><strong><span class="ui">Stretched over</span>.</strong> A face stretched more than this against its own island counts as stretched, in the heat and in Check. 1 is not stretched at all.</li>
   <li><strong><span class="ui">Live unwrap</span>.</strong> Re-solve free islands as marks and pins change.</li>
   <li><strong><span class="ui">Mirror</span>.</strong> Every cut and clear is made on the other side of the figure too.</li>
-  <li><strong>How islands are packed</strong>, in the <span class="ui">Pack</span> card: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that <span class="ui">Set density</span> scales to.</li>
+  <li><strong>How islands are packed</strong>, in the <span class="ui">Pack</span> section: the padding between islands, whether they may be turned to fit, which of them move, and the texels per unit that <span class="ui">Set density</span> scales to.</li>
 </ul>
 
 <h2 id="work">How the work goes</h2>
@@ -408,7 +409,7 @@
   <li>To build one by hand, mark seams where the texture is allowed to break (<kbd>C</kbd>), then <span class="ui">Unwrap</span> (<kbd>U</kbd>).</li>
   <li><span class="ui">Relax</span> what is stretched, straighten what should be straight, and stack mirrored halves that are to share one patch of texture.</li>
   <li><span class="ui">Lock</span> the islands that must stay where they are, then <span class="ui">Pack</span> (<kbd>Shift</kbd>+<kbd>P</kbd>).</li>
-  <li>Read the <span class="ui">Check</span> card. Each kind of problem has <span class="ui">Select</span>, which shows where it is, and <span class="ui">Fix</span>.</li>
+  <li>Read the <span class="ui">Check</span> section. Each kind of problem has <span class="ui">Select</span>, which shows where it is, and <span class="ui">Fix</span>.</li>
 </ol>
 <div class="note"><p><strong>The texture was painted for the layout the model came with.</strong> Move an island and the picture no longer falls where it should. The program asks before a preset replaces a shipped layout, and <span class="ui">Undo</span> puts it back. To keep the painting and change the layout, add a second set here, unwrap that, and use <span class="ui">Re-bake through UV set</span> in <a href="materials.html">Materials</a>, on its <span class="ui">Textures</span> tab, to redraw the textures through the new set.</p></div>
 

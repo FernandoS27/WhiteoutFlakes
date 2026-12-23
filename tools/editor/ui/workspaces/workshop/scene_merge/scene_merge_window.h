@@ -12,6 +12,7 @@
 // clips are named in the plan and found again every frame.
 // ============================================================================
 
+#include "edit/list_picks.h"
 #include "edit/merge_plan.h"
 #include "edit/node_filter.h"
 #include "imgui_clip_bars.h"
@@ -74,6 +75,12 @@ private:
     void BuildObjects(edit::EditSession& session, WorkshopState& ws);
     void BuildObjectRow(edit::EditSession& session, WorkshopState& ws, const ObjectRow& row, u32 depth);
     void BuildObjectBulk(edit::EditSession& session, WorkshopState& ws);
+    /// @p apply on @p row, or on every row picked with it that the list shows.
+    template <class Apply>
+    void ChangeRows(WorkshopState& ws, const ObjectRow& row, Apply&& apply);
+    /// @p row added, brought into ours, or left; false where it cannot be.
+    bool SetAction(const edit::EditSession& session, WorkshopState& ws, const ObjectRow& row,
+                   ::whiteout::models::wem::MergeNodeAction action, bool asHelper);
     bool OurNodeCombo(const char* id, const edit::EditSession& session, std::string& name, bool rigged,
                       const char* none);
     // merge_animations_tab.cpp
@@ -82,6 +89,15 @@ private:
     // merge_visibility_tab.cpp
     void BuildVisibility(edit::EditSession& session, WorkshopState& ws);
     void BuildCellMenu(edit::EditSession& session, WorkshopState& ws);
+    void BuildCellButtons(WorkshopState& ws);
+    /// The objects a cell can follow, a menu row each.
+    void BuildFollowRows(WorkshopState& ws);
+    /// Every picked cell set to @p state; Policy takes a cell's setting back.
+    void SetCells(WorkshopState& ws, edit::VisState state, edit::VisKey follow);
+    /// Another donor picked while this one's options were changed: which stays?
+    void BuildNextDonor(WorkshopState& ws);
+    /// The row @p warning is about, on its tab: picked, listed and scrolled to.
+    void GoTo(const edit::MergeWarning& warning);
     // The pane.
     void BuildPreview(edit::EditSession& session, WorkshopState& ws, ImVec2 size);
 
@@ -110,13 +126,15 @@ private:
     std::vector<edit::FilterRow> filtered_;
     std::vector<std::vector<u32>> meshesOf_; ///< Per donor node, the meshes riding it.
     std::vector<u32> looseMeshes_;           ///< Meshes riding no node.
-    std::vector<ObjectRow> shownRows_;       ///< This frame's, top to bottom: the Shift run.
+    std::vector<ObjectRow> shownRows_;       ///< This frame's, top to bottom.
+    std::vector<ObjectRow> runRows_;         ///< Last frame's, all of them: what a Shift run or a group edit takes.
     Picks picks_;
     ObjectRow anchor_;
-    char find_[64] = {};
 
-    // Animations.
+    // Animations: the row the strip is about, and the rows picked with it.
     i32 use_ = -1;
+    edit::ListPicks usePicks_;
+    char useFind_[64] = {};
     tools::ClipBarsState strip_;
 
     // Visibility.
@@ -127,10 +145,15 @@ private:
     };
     std::set<Cell> cells_;
     Cell cellAnchor_;
+    i32 visRow_ = -1; ///< The object a warning led to, whose cells take no setting.
+    char visFind_[64] = {};
     /// Ours are not added: the policy holds them unless asked.
     bool showOurs_ = false;
     bool showDonor_ = true;
     bool overridesOnly_ = false;
+
+    /// A warning led to a row its tab has still to scroll to.
+    bool reveal_ = false;
 
     // The preview pane: what it shows, and the cell that draws it.
     MergePreview preview_;

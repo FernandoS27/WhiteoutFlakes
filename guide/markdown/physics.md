@@ -54,10 +54,10 @@ A **body** is a bone given a shape and a mass. A **joint** ties two bodies toget
 | Control | What it does | Key |
 |---|---|---|
 | *Rig* *Cloth* *Test* *Simulate* | The four modes. A change among the first three leaves a test playing; *Simulate* starts and ends a test of its own. | <kbd>Ctrl</kbd>+<kbd>1</kbd> <kbd>Ctrl</kbd>+<kbd>2</kbd> <kbd>Ctrl</kbd>+<kbd>3</kbd> <kbd>Ctrl</kbd>+<kbd>4</kbd> |
-| *Body* | Click a bone that has no body, or its skin, to make one. A click on a body picks it. | <kbd>B</kbd> |
-| *Joint* | Click what holds, then what it holds, to join them. A click on a joint's marker picks it. | <kbd>J</kbd> |
+| *Body* | Click a bone that has no body, or its skin, to make one. A click on a body picks it. B makes one for each picked bone, or lights this tool when nothing is picked. | <kbd>B</kbd> |
+| *Joint* | Click what holds, then what it holds, to join them. A click on a joint's marker picks it. J joins what is picked, or lights this tool when nothing is. | <kbd>J</kbd> |
 | *Field* | Click or drag where a force field goes; it pushes bodies on its channels. A click on a field picks it. |  |
-| *Auto ragdoll* | A ragdoll made from the figure: pick its points, see the plan, and Apply. | <kbd>Shift</kbd>+<kbd>B</kbd> |
+| *Auto ragdoll* | A ragdoll made from the figure: pick its points, see the plan, and Apply. Shift+B makes one of the picked bones, or lights this tool when nothing is picked. | <kbd>Shift</kbd>+<kbd>B</kbd> |
 | *New bodies join* | The ragdoll the bodies you make from here on go into. A body joins the body above it only when that one is in this ragdoll too. |  |
 | *Setups* | A common rig in one click, over the picked bones: a hinged part, a hanging chain, a swinging or welded prop, debris, a static collider. |  |
 | *Fit Shape* | Each picked body's shapes replaced by one capsule fitted to the skin of its bone; each picked joint put back where its lower bone starts, as the rig shapes it. | <kbd>F</kbd> |

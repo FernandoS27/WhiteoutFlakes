@@ -360,12 +360,12 @@
   <li><strong><span class="ui">展開</span>、<span class="ui">パック</span>、<span class="ui">チェック</span>、<span class="ui">整える</span>、<span class="ui">配置</span></strong>。この幅では、それぞれが 1 つのボタンに折りたたまれています。クリックすると、グループが開きます。</li>
   <li><strong><span class="ui">UV エディター</span>。</strong>テクスチャの上のアイランドを表示し、独自のツールバー、ツール、ギズモを持ちます。ビューの左側にドッキングします。</li>
   <li><strong>ビュー。</strong>同じ選択を、モデル上に表示します。選択は、どちらでも行えます。</li>
-  <li><strong><span class="ui">UV</span> パネル。</strong>見つかった問題、3 つの主要なコマンド、<span class="ui">クイック展開</span>、そして番号付きのカードになった作業の手順。</li>
+  <li><strong><span class="ui">UV</span> パネル。</strong>見つかった問題、<span class="ui">クイック展開</span>、そして作業の手順ごとのセクション。</li>
 </ol>
 
 <h2 id="for">用途</h2>
 <p>ここでは、すべてが 2 つの場所で同時に起こります。ビューのモデル上と、<span class="ui">UV エディター</span>の平らなレイアウト上です。一方で行った選択は、もう一方にも表示されます。そのため、シームは、どこを通るかが見やすいモデル上で選び、それによってできるアイランドは、何を覆うかが見やすいウィンドウの中で動かせます。</p>
-<p>パネルは、作業の順に並んでいます。<span class="ui">カット</span>、<span class="ui">展開</span>、<span class="ui">整える</span>、<span class="ui">配置</span>、<span class="ui">パック</span>、<span class="ui">チェック</span>です。カードの上にある<span class="ui">クイック展開</span>は、モデルの種類に合わせて、この一連の手順をすべて実行します。<span class="ui">キャラクター</span>（人物、クリーチャー、手足のあるもの）、<span class="ui">小物</span>（武器、ドゥーダッド、有機的な形）、<span class="ui">ハードサーフェス</span>（建物、機械、構造物）のいずれかです。</p>
+<p>パネルは、作業の順に並んでいます。<span class="ui">カット</span>、<span class="ui">展開</span>、<span class="ui">整える</span>、<span class="ui">パック</span>です。見つかった問題を並べる<span class="ui">チェック</span>は一番上にあります。手順の上にある<span class="ui">クイック展開</span>は、モデルの種類に合わせて、この一連の手順をすべて実行します。<span class="ui">キャラクター</span>（人物、クリーチャー、手足のあるもの）、<span class="ui">小物</span>（武器、ドゥーダッド、有機的な形）、<span class="ui">ハードサーフェス</span>（建物、機械、構造物）のいずれかです。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
 <div class="tw">
@@ -396,9 +396,10 @@
   <li><strong>どのメッシュか。</strong><span class="ui">メッシュ</span>レベルでは、ビューでのクリックで、作業するメッシュを選びます。<span class="ui">UV エディター</span>の上部にあるボックスでも、名前で同じことができます。ほかのレベルは、そのメッシュの中で動作します。</li>
   <li><strong>どのセットか。</strong>メッシュは、複数の座標セットを持つことができます。メッシュのボックスの横にある数値は、作業中の UV セットです。パネルの<span class="ui">セット</span>セクションで、セットの追加と削除ができます。</li>
   <li><strong>レイアウトを何の上に置くか。</strong>ウィンドウのツールバーで選びます。メッシュの<span class="ui">テクスチャ</span>、<span class="ui">チェッカー</span>、または<span class="ui">背景なし</span>です。<span class="ui">テクスチャ</span>の横の矢印で画像を選びます。<span class="ui">マテリアルのテクスチャ</span>か、モデルの任意のテクスチャです。マテリアルを設定する前でも、メッシュの画像に合わせてレイアウトできます。<span class="ui">伸び</span>は「最も伸びた面をヒートで表示」を加え、<span class="ui">重なりを表示</span>は、2 つのアイランドが覆っているテクセルに色を付けます。ビューのモデルにも、それ用の表示があります。<a href="navigation.html#menu-modes">ビューバー</a>の 2 つ目のプレートでモデルにチェッカーを、3 つ目のプレートで伸びを表示します。</li>
+  <li><strong><span class="ui">伸びとみなす値</span>.</strong> 自分のアイランドに比べてこの値より伸びた面を、ヒートとチェックの両方で伸びとみなします。1 はまったく伸びていない状態です。</li>
   <li><strong><span class="ui">ライブ展開</span>。</strong>マークや固定が変わると解放されたアイランドを解き直す。</li>
   <li><strong><span class="ui">ミラー</span>。</strong>切断と解除を体の反対側にも行います。</li>
-  <li><strong>アイランドをどうパックするか。</strong><span class="ui">パック</span>カードで設定します。アイランド間のパディング、収めるために回転してよいかどうか、どのアイランドを動かすか、そして<span class="ui">密度を設定</span>がスケールを合わせる、単位あたりのテクセル数です。</li>
+  <li><strong>アイランドをどうパックするか。</strong><span class="ui">パック</span>セクションで設定します。アイランド間のパディング、収めるために回転してよいかどうか、どのアイランドを動かすか、そして<span class="ui">密度を設定</span>がスケールを合わせる、単位あたりのテクセル数です。</li>
 </ul>
 
 <h2 id="work">作業の流れ</h2>
@@ -408,7 +409,7 @@
   <li>手作業で作るには、テクスチャが途切れてもよい場所にシームをマークし（<kbd>C</kbd>）、それから<span class="ui">展開</span>（<kbd>U</kbd>）を実行します。</li>
   <li>伸びている部分には<span class="ui">リラックス</span>を使い、まっすぐであるべき部分はまっすぐにし、テクスチャの同じ領域を共有させる鏡像の半分どうしを重ねます。</li>
   <li>動かしてはいけないアイランドに<span class="ui">ロック</span>を使い、それから<span class="ui">パック</span>（<kbd>Shift</kbd>+<kbd>P</kbd>）を実行します。</li>
-  <li><span class="ui">チェック</span>カードを読みます。問題の種類ごとに、その場所を示す<span class="ui">選択</span>と、<span class="ui">修正</span>があります。</li>
+  <li><span class="ui">チェック</span>セクションを読みます。問題の種類ごとに、その場所を示す<span class="ui">選択</span>と、<span class="ui">修正</span>があります。</li>
 </ol>
 <div class="note"><p><strong>テクスチャは、モデルに元からあったレイアウトに合わせて描かれています。</strong>アイランドを動かすと、絵はあるべき場所に来なくなります。プリセットが出荷時のレイアウトを置き換える前に、プログラムは確認を求めます。<span class="ui">元に戻す</span>で元に戻せます。絵を保ったままレイアウトを変えるには、ここで 2 つ目のセットを追加してそれを展開し、<a href="materials.html">マテリアル</a>の<span class="ui">テクスチャ</span>タブにある <span class="ui">UV セット経由で焼き直す</span>を使って、新しいセットを通してテクスチャを描き直します。</p></div>
 

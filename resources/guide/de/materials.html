@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Löschen</span></td><td>Ausgewähltes Material löschen. Seine Geosets und Emitter erhalten ein Material deiner Wahl.</td><td class="keys"><kbd>Entf</kbd></td></tr>
       <tr><td><span class="ui">Umbenennen</span></td><td>Ausgewähltes Material umbenennen.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Bereinigen</span></td><td>Löscht jedes Material, das kein Mesh und kein Emitter verwendet.</td><td></td></tr>
-      <tr><td><span class="ui">Schichten</span></td><td><span class="ui">Hinzufügen</span>, <span class="ui">Duplizieren</span>, <span class="ui">Entfernen</span>, <span class="ui">Nach oben</span> und <span class="ui">Nach unten</span> bauen den Stapel. Ein Material behält mindestens eine Schicht. Setze ihr Alpha auf 0, um sie auszublenden.</td><td></td></tr>
+      <tr><td><span class="ui">Schichten</span></td><td>Die Schaltflächen neben der Liste sind <span class="ui">Hinzufügen</span>, <span class="ui">Duplizieren</span>, <span class="ui">Entfernen</span>, <span class="ui">Nach oben</span> und <span class="ui">Nach unten</span>. Eine Zeile lässt sich auch an ihren Platz ziehen. <span class="ui">Kopieren</span> und <span class="ui">Einfügen</span> bringen Ebenen in ein anderes Material oder ein anderes Modell. Ein Material behält mindestens eine Schicht. Setze ihr Alpha auf 0, um sie auszublenden.</td><td></td></tr>
+      <tr><td><span class="ui">Kopieren</span><br><span class="ui">Einfügen</span></td><td>Kopiert die ausgewählten Schichten samt ihren Texturen, um sie in ein anderes Material oder Modell einzufügen. Ihre Animation bleibt hier. Fügt die kopierten Schichten nach der ausgewählten ein. Bei einem StarCraft-II-Material ersetzt die kopierte die ausgewählte.</td><td class="keys"><kbd>Strg</kbd>+<kbd>C</kbd><br><kbd>Strg</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Mischmodus</span></td><td><span class="ui">Deckend</span>, <span class="ui">Alpha-Schlüssel</span>, <span class="ui">Mischen</span>, <span class="ui">Additiv</span>, <span class="ui">Additiv (Alpha)</span>, <span class="ui">Modulieren</span> oder <span class="ui">Modulieren 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Schattierung</span></td><td>Je ein Häkchen, darunter <span class="ui">Unschattiert</span>, <span class="ui">Zweiseitig</span>, <span class="ui">Ohne Nebel</span>, <span class="ui">Kein Tiefentest</span>, <span class="ui">Kein Tiefenschreiben</span>, <span class="ui">Rückseiten für Schatten</span> und <span class="ui">Umgebungsverdeckung</span>.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Welcher der Shader des Spiels die Schicht zeichnet: <span class="ui">HD</span>, <span class="ui">Kristall</span>, <span class="ui">SD on HD</span> oder <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Texturanimation</span></td><td><span class="ui">Texturanimation hinzufügen</span> gibt der Schicht eine. Der <span class="ui">TVAnim-Editor</span> verschiebt, dreht und skaliert dann die UVs der Schicht über die Zeit.</td><td></td></tr>
       <tr><td><span class="ui">Neu</span></td><td>Im Tab <span class="ui">Texturen</span>. Texturen hinzufügen: aus dem Speicher oder vom Datenträger, mehrere auf einmal, oder eine ersetzbare.</td><td></td></tr>
       <tr><td><span class="ui">Neu verknüpfen</span></td><td>Im Tab <span class="ui">Texturen</span>, wo <span class="ui">Umbenennen</span> zu <span class="ui">Neu verknüpfen</span> wird. Die ausgewählte Textur auf eine andere Datei verweisen lassen. Alles, was sie verwendet, folgt.</td><td></td></tr>
+      <tr><td><span class="ui">Verwendet von</span></td><td>Auf dem Tab <span class="ui">Texturen</span>. Die Materialien, Textursets und Emitter, die die ausgewählte Textur verwenden. Der Pfeil neben einem Eintrag führt dorthin.</td><td></td></tr>
       <tr><td><span class="ui">Ueber UV-Satz neu backen</span></td><td>Im Tab <span class="ui">Texturen</span>. Zeichnet die Texturen aus einem der UV-Sätze des Modells neu in einen anderen, damit ein neues Layout die alte Bemalung behält.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Animieren</span>.</strong> Die aktuelle Sequenz des Modells auf dem Vorschauobjekt abspielen.</li>
   <li><strong><span class="ui">Fenster</span>.</strong> Das Vorschauobjekt in einem eigenen Fenster zeigen, so groß, wie du es ziehst. Solange das Fenster offen ist, überlässt das Panel ihm das Vorschauobjekt.</li>
   <li><strong><span class="ui">UV-Satz</span></strong>, an jeder Schicht: welchen der UV-Sätze des Meshes die Schicht liest.</li>
+  <li><strong>Mehrere auf einmal.</strong> Was du hier änderst, gilt für alle gewählten Materialien dieser Art. Ein Strich steht für einen Wert, den sie nicht gemeinsam haben.</li>
 </ul>
 
 <h2 id="work">So läuft die Arbeit</h2>

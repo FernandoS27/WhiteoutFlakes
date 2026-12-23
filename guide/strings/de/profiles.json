@@ -3,12 +3,12 @@
   "title": "Profile",
   "standfirst": "Der Arbeitsbereich Profile entscheidet, für welche Spiele das Dokument geschrieben wird. Eine Geometrie, ein Skelett und ein Satz Animationen können für jedes Profil einen Satz Materialien tragen, und das aktive Profil ist das, das jeder andere Arbeitsbereich bearbeitet und die Ansicht zeichnet.",
 
-  "alt.shot": "Der Arbeitsbereich Profile: in der Ansicht spielt der Held, und rechts das Profile-Panel mit einer Tabelle von vier Profilen, Warcraft III (Reforged) als Aktiv markiert und die anderen drei als Nicht vorhanden, darunter die Details des aktiven, und zwei nummerierte Markierungen.",
+  "alt.shot": "Der Arbeitsbereich Profile: Der Held spielt in der Ansicht, rechts das Panel Profile mit einer Tabelle von sechs Profilen, eines davon aktiv und die anderen fünf nicht enthalten, darunter die Einzelheiten des aktiven, und zwei nummerierte Markierungen.",
   "fig.shot": "{{UI:ribbon.mode.profiles}}, bei einem Reforged-Modell, das noch kein anderes Profil trägt.",
   "leg.group": "<strong>{{UI:ribbon.group.profiles}}.</strong> {{UI:profiles.add}}, {{UI:profiles.activate}} und {{UI:profiles.delete}}. {{UI:ribbon.group.playback}} folgt, weil ein Satz danach beurteilt wird, wie er zeichnet.",
   "leg.panel": "<strong>Das Panel {{UI:ribbon.mode.profiles}}.</strong> Eine Zeile für jedes Profil mit seinem Zustand, dann die Details des ausgewählten und dieselben drei Befehle.",
 
-  "for.p1": "Ein Profil ist ein Ziel, für das das Dokument geschrieben wird, mit seiner eigenen Art, eine Oberfläche zu zeichnen. Es gibt vier: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}} und {{UI:profiles.name.generic}}. Das Panel sagt es in einer Zeile: {{UIT:profiles.panel.intro}} Jedes Profil ist in einem von drei Zuständen.",
+  "for.p1": "Ein Profil ist ein Ziel, für das das Dokument geschrieben wird, mit seiner eigenen Art, eine Oberfläche zu zeichnen. Es gibt sechs: {{UI:profiles.name.wc3_reforged}}, {{UI:profiles.name.wc3_definitive}}, {{UI:profiles.name.wc3_classic}}, {{UI:profiles.name.generic}}, {{UI:profiles.name.sc2}} und {{UI:profiles.name.heroes}}. Das Panel sagt es in einer Zeile: {{UIT:profiles.panel.intro}} Jedes Profil ist in einem von drei Zuständen.",
   "th.state": "Zustand",
   "th.means": "Das Profil",
   "st.active": "Ist das, das bearbeitet und gezeichnet wird. Es gibt immer genau eines.",
@@ -19,7 +19,7 @@
 
   "c.derive": "Im Panel, neben {{UI:profiles.add}}: aus welchem vorhandenen Profil der neue Satz abgeleitet wird.",
 
-  "s.masks": "<strong>Was jedes Profil enthält.</strong> Ein Profil muss nicht jeden Teil des Modells enthalten. Die Panels von <a href=\"nodes.html\">Knoten</a> und <a href=\"mesh.html\">Mesh</a> haben je einen Abschnitt {{UI:edit.mask.section}}, mit einem Häkchen für jedes Profil, für das der Knoten oder das Mesh geschrieben wird.",
+  "s.masks": "<strong>Was jedes Profil enthält.</strong> Ein Profil muss nicht jeden Teil des Modells enthalten. Die Panels von <a href=\"nodes.html\">Knoten</a> und <a href=\"mesh.html\">Mesh</a> haben je einen Abschnitt {{UI:edit.mask.section}}, mit einem Häkchen für jedes Profil, für das der Knoten oder das Mesh geschrieben wird. Hier nennt eine Liste unter den Einzelheiten des ausgewählten Profils, was es weglässt, und das <strong>+</strong> einer Zeile nimmt diesen Knoten oder dieses Mesh auf.",
   "s.materials": "<strong>Seine Materialien</strong> werden in <a href=\"materials.html\">Materialien</a> bearbeitet, wo immer der Satz des aktiven Profils zu sehen ist.",
   "s.effects": "<strong>Was es enthalten kann.</strong> Das aktive Profil entscheidet, welche Arten von Knoten erstellt werden können, und damit, ob die Seitenleiste {{UI:ribbon.mode.effects}} hat.",
 

@@ -376,13 +376,15 @@
       <tr><td><span class="ui">Elimina</span></td><td>Elimina il materiale selezionato. I suoi geoset ed emettitori prendono un materiale a tua scelta.</td><td class="keys"><kbd>Canc</kbd></td></tr>
       <tr><td><span class="ui">Rinomina</span></td><td>Rinomina il materiale selezionato.</td><td class="keys"><kbd>F2</kbd></td></tr>
       <tr><td><span class="ui">Ripulisci</span></td><td>Elimina ogni materiale che nessuna mesh e nessun emettitore usa.</td><td></td></tr>
-      <tr><td><span class="ui">Livelli</span></td><td><span class="ui">Aggiungi</span>, <span class="ui">Duplica</span>, <span class="ui">Rimuovi</span>, <span class="ui">Su</span> e <span class="ui">Giù</span> costruiscono la pila. Un materiale mantiene almeno un livello. Imposta la sua alfa a 0 per nasconderlo.</td><td></td></tr>
+      <tr><td><span class="ui">Livelli</span></td><td>I pulsanti accanto all'elenco sono <span class="ui">Aggiungi</span>, <span class="ui">Duplica</span>, <span class="ui">Rimuovi</span>, <span class="ui">Su</span> e <span class="ui">Giù</span>. Una riga si può anche trascinare al suo posto. <span class="ui">Copia</span> e <span class="ui">Incolla</span> portano livelli in un altro materiale o in un altro modello. Un materiale mantiene almeno un livello. Imposta la sua alfa a 0 per nasconderlo.</td><td></td></tr>
+      <tr><td><span class="ui">Copia</span><br><span class="ui">Incolla</span></td><td>Copia i livelli selezionati, con le loro texture, per incollarli in un altro materiale o in un altro modello. Ciò che li anima resta qui. Incolla i livelli copiati dopo quello selezionato. Su un materiale di StarCraft II quello copiato prende il posto di quello selezionato.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td><span class="ui">Modalità fusione</span></td><td><span class="ui">Opaco</span>, <span class="ui">Chiave alfa</span>, <span class="ui">Miscela</span>, <span class="ui">Additivo</span>, <span class="ui">Additivo (alfa)</span>, <span class="ui">Modula</span> o <span class="ui">Modula 2x</span>.</td><td></td></tr>
       <tr><td><span class="ui">Ombreggiatura</span></td><td>Una spunta per ciascuno: tra gli altri <span class="ui">Non ombreggiato</span>, <span class="ui">Doppia faccia</span>, <span class="ui">Senza nebbia</span>, <span class="ui">Senza test di profondità</span>, <span class="ui">Senza scrittura di profondità</span>, <span class="ui">Facce posteriori per le ombre</span> e <span class="ui">Occlusione ambientale</span>.</td><td></td></tr>
       <tr><td><span class="ui">Shader</span></td><td>Quale degli shader del gioco disegna il livello: <span class="ui">HD</span>, <span class="ui">Cristallo</span>, <span class="ui">SD on HD</span> o <span class="ui">SD</span>.</td><td></td></tr>
       <tr><td><span class="ui">Animazione texture</span></td><td><span class="ui">Aggiungi animazione della texture</span> ne dà una al livello. L'<span class="ui">Editor TVAnim</span> poi sposta, ruota e scala le UV del livello nel tempo.</td><td></td></tr>
       <tr><td><span class="ui">Nuova</span></td><td>Nella scheda <span class="ui">Texture</span>. Aggiungi texture: dall&#x27;archivio o dal disco, anche più d&#x27;una alla volta, o una sostituibile.</td><td></td></tr>
       <tr><td><span class="ui">Ricollega</span></td><td>Nella scheda <span class="ui">Texture</span>, dove <span class="ui">Rinomina</span> diventa <span class="ui">Ricollega</span>. Punta la texture selezionata a un altro file. Tutto ciò che la usa la segue.</td><td></td></tr>
+      <tr><td><span class="ui">Usato da</span></td><td>Nella scheda <span class="ui">Texture</span>. I materiali, i set di texture e gli emettitori che usano la texture selezionata. La freccia accanto a ciascuno porta lì.</td><td></td></tr>
       <tr><td><span class="ui">Ricuoci tramite set UV</span></td><td>Nella scheda <span class="ui">Texture</span>. Ridisegna le texture da uno dei set UV del modello a un altro, così che un nuovo layout conservi la vecchia pittura.</td><td></td></tr>
     </tbody>
   </table>
@@ -396,6 +398,7 @@
   <li><strong><span class="ui">Anima</span>.</strong> Riproduci la sequenza corrente del modello sul campione.</li>
   <li><strong><span class="ui">Finestra</span>.</strong> Mostra il campione in una finestra propria, grande quanto la trascini. Finché la finestra è aperta, il pannello le lascia il campione.</li>
   <li><strong><span class="ui">Set UV</span></strong>, su ogni livello: quale dei set di UV della mesh legge il livello.</li>
+  <li><strong>Più di uno insieme.</strong> Ciò che cambi qui vale per tutti i materiali scelti di questo tipo. Un trattino segna un valore che non condividono.</li>
 </ul>
 
 <h2 id="work">Come procede il lavoro</h2>

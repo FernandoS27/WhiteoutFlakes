@@ -31,17 +31,43 @@ namespace whiteout::flakes::tools {
 // ---- The arithmetic, exposed so it can be tested without an ImGui context ----
 namespace timeline {
 
-/// `[0, durationMs]` across `[x0, x1]` pixels. A zero duration spans one
-/// millisecond, so every function below stays finite.
+/// The stretch of a clip a bar shows, in milliseconds: all of it when the two
+/// are one time, which is what a bar starts as.
+struct TimeView {
+    f32 fromMs = 0.0f;
+    f32 toMs = 0.0f;
+    bool Whole() const {
+        return toMs <= fromMs;
+    }
+    bool operator==(const TimeView&) const = default;
+};
+
+/// `[0, durationMs]`, or the stretch @ref view shows of it, across `[x0, x1]`
+/// pixels. A zero duration spans one millisecond, so every function below stays
+/// finite.
 struct TimeAxis {
     f32 x0 = 0.0f;
     f32 x1 = 1.0f;
     u32 durationMs = 0;
+    TimeView view{};
 };
 
 f32 MsToX(const TimeAxis& axis, f32 ms);
 /// Clamped to `[0, durationMs]`, unrounded.
 f32 XToMs(const TimeAxis& axis, f32 x);
+
+/// @p view narrowed (@p factor under 1) or widened about @p pivotMs, which keeps
+/// its place. The whole clip once it would show that much, and never less than
+/// a twentieth of a second.
+TimeView ZoomView(const TimeView& view, u32 durationMs, f32 pivotMs, f32 factor);
+/// @p view moved on by @p byMs, stopping at either end of the clip. By nothing,
+/// it is the view kept to a clip that got shorter.
+TimeView PanView(const TimeView& view, u32 durationMs, f32 byMs);
+/// @p view moved no further than brings @p ms inside it, a little in from the
+/// edge; as it was when @p ms is inside already.
+TimeView ShowInView(const TimeView& view, u32 durationMs, f32 ms);
+/// The view that shows `[fromMs, toMs]` with a little room at either end.
+TimeView FitView(f32 fromMs, f32 toMs, u32 durationMs);
 
 /// The ruler's major step, in milliseconds: the smallest of 10 ms, 25, 50,
 /// 100, 250, 500 ms, 1 s, 2, 5, 10, 15, 30 and 60 s that leaves at least
@@ -118,9 +144,11 @@ struct TimeSliderResult {
 /// Max's time slider: a groove the width of @p size, filled as far as the
 /// playhead has come, with a handle as wide as @p label standing at
 /// @p playheadMs and an arrow at either end. The handle and the arrows light
-/// under the pointer, eased with @p motion and at once without.
+/// under the pointer, eased with @p motion and at once without. It spans the
+/// whole clip whatever the bar under it shows; @p view, when that is a part, is
+/// marked along its lower edge.
 TimeSliderResult TimeSlider(const char* id, u32 playheadMs, u32 durationMs, const char* label,
-                            ImVec2 size, bool motion = true);
+                            ImVec2 size, bool motion = true, timeline::TimeView view = {});
 
 // ---- The track bar ----
 
@@ -169,6 +197,8 @@ struct TrackBarStyle {
     bool ranged = false;
     u32 rangeFromMs = 0;
     u32 rangeToMs = 0;
+    /// The stretch of the clip the bar shows (`TrackBarResult::view`).
+    timeline::TimeView view;
 };
 
 /// What the pointer did on the track bar this frame. Times are unrounded
@@ -220,6 +250,12 @@ struct TrackBarResult {
     bool rangeCleared = false;
     f32 rangeFromMs = 0.0f;
     f32 rangeToMs = 0.0f;
+
+    /// The stretch shown was asked to change, to @ref view: by the wheel, which
+    /// zooms about the pointer and with Shift moves along; by a middle drag; or by
+    /// another drag taken past either end.
+    bool viewChanged = false;
+    timeline::TimeView view;
 };
 
 /// The ruler and the columns under it, with the playhead through both. Over
@@ -294,7 +330,8 @@ struct KeyRowsResult {
     bool scaleEnded = false;
     f32 scaleFactor = 1.0f;
     u32 scalePivotMs = 0;
-    /// The wheel over the rows: how many to scroll, down positive.
+    /// The wheel over the rows: how many to scroll, down positive. With Ctrl,
+    /// and over the ruler, it zooms instead (`bar.view`).
     i32 scrollRows = 0;
 };
 

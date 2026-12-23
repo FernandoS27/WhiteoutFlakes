@@ -4,6 +4,9 @@
 // an SC2 Color -- and fields, as the Art Tools' map rollups show them. Each
 // writes the native block, as material_forms_sc2.cpp's forms do.
 
+#include "edit/layer_clipboard.h"
+#include "ui/button_grid.h"
+#include "ui/hotkeys.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_sc2_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
@@ -114,16 +117,30 @@ void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, c
     if (slots.empty())
         return;
     native::M3Material edited = block;
-    ImGui::SeparatorText(T("mat.section.layers"));
     m3Slot_ = std::min<u32>(m3Slot_, static_cast<u32>(slots.size()) - 1u);
     for (u32 i = 0; i < slots.size(); ++i) {
         const std::optional<native::M3TextureLayer>& layer = *edit::M3LayerAt(block, i);
         char row[32];
         std::snprintf(row, sizeof(row), "##m3slot%u", i);
-        if (ImGui::Selectable(row, m3Slot_ == i, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, kLayerThumb)))
+        if (ui::PickRow(row, m3Slot_ == i, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, kLayerThumb))) {
             m3Slot_ = i;
+            layersActive_ = true;
+        }
         ImGui::SetItemTooltip("%s", T(slots[i].tip));
         const ImVec2 at = ImGui::GetItemRectMin();
+        char menu[32];
+        std::snprintf(menu, sizeof(menu), "##m3slotmenu%u", i);
+        if (ImGui::BeginPopupContextItem(menu)) {
+            if (ImGui::IsWindowAppearing()) {
+                m3Slot_ = i;
+                layersActive_ = true;
+            }
+            LayerClipMenu();
+            if (ImGui::MenuItem(T("mat.m3.slot.clear"), hotkeys::Label(hotkeys::Hotkey::Delete).c_str(), false,
+                                layer.has_value()))
+                layerDeleteRequested_ = true;
+            ImGui::EndPopup();
+        }
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetCursorScreenPos(at);
         if (layer) {
@@ -146,16 +163,38 @@ void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, c
             ImGui::SameLine();
             if (noise && !edit::M3SlotTakesNoise(block, i))
                 ImGui::TextColored(ui::CautionInk(), "%s", T("mat.m3.layer.source.noise"));
+            else if (colour || noise)
+                ui::RowQuiet(m3Slot_ == i, T(colour ? "mat.m3.layer.source.colour" : "mat.m3.layer.source.noise"));
             else
-                ImGui::TextDisabled("%s", colour  ? T("mat.m3.layer.source.colour")
-                                          : noise ? T("mat.m3.layer.source.noise")
-                                                  : layer->texturePath.c_str());
+                ui::RowQuiet(m3Slot_ == i,
+                             ui::FitName(layer->texturePath.substr(0, layer->texturePath.find('\0')),
+                                         std::max(ImGui::GetContentRegionAvail().x, 1.0f))
+                                 .c_str());
         } else {
             ImGui::Dummy(ImVec2(kLayerThumb, kLayerThumb));
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s  %s", T(slots[i].key), T("mat.m3.slot.empty"));
+            ui::RowQuiet(m3Slot_ == i, (std::string(T(slots[i].key)) + "  " + T("mat.m3.slot.empty")).c_str());
         }
+    }
+
+    LayerClipButtons(edit::M3LayerAt(block, m3Slot_)->has_value());
+    if (layerCopyRequested_) {
+        if (edit::LayerClipboard copied = edit::CopyM3LayerToClipboard(block, m3Slot_); !copied.empty()) {
+            edit::SharedLayerClipboard() = std::move(copied);
+            char text[128];
+            std::snprintf(text, sizeof(text), T("mat.layer.copied"), 1u);
+            notice_ = text;
+        }
+    }
+    if (layerPasteRequested_) {
+        edit::LayerPasteOutcome pasted =
+            edit::PasteM3Layer(session.Document(), session.ModelIndex(), session.Profile(), material, m3Slot_,
+                               edit::SharedLayerClipboard());
+        notice_.clear();
+        SayPasteRefused(pasted);
+        session.Commit(std::move(pasted.edit));
+        return;
     }
 
     // The source: an SC2 Bitmap's texture or the game's noise, or an SC2 Color.
@@ -222,12 +261,12 @@ void MaterialPanel::BuildM3LayerList(edit::EditSession& session, u32 material, c
     if (!picked)
         return;
     ImGui::SameLine();
-    if (ImGui::SmallButton(T("mat.m3.slot.clear"))) {
+    if (ImGui::SmallButton(T("mat.m3.slot.clear")) || layerDeleteRequested_) {
         picked.reset();
         DiscreteWrite(session, material, edited);
         return;
     }
-    ImGui::SetItemTooltip("%s", T("mat.m3.slot.clear.tip"));
+    ui::VerbTip("mat.m3.slot.clear.tip", hotkeys::Hotkey::Delete);
     BuildM3LayerForm(session, material, block);
 }
 
@@ -237,7 +276,11 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     native::M3Material edited = block;
     const auto layerOf = [&]() -> native::M3TextureLayer& { return **edit::M3LayerAt(edited, m3Slot_); };
     const native::M3TextureLayer& layer = **edit::M3LayerAt(block, m3Slot_);
-    const auto reset = [&] { edited = block; };
+    const auto reset = [&] {
+        edited = block;
+        spread_.Forget();
+    };
+    reset();
     // An SC2 Color is its colour, and what any layer does to its sample; the
     // map's own fields are an SC2 Bitmap's, whether a texture or the noise.
     const bool bitmap = !edit::IsM3ColourLayer(layer);
@@ -258,7 +301,7 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
         // The Art Tools' Perlin noise spinners (params 43, 44), 0 to 1.
         const auto field = [&](const char* key, const char* tip, f32 native::M3TextureLayer::*value) {
             reset();
-            const bool changed = ImGui::DragFloat(T(key), &(layerOf().*value), 0.005f, 0.0f, 1.0f, "%.3f");
+            const bool changed = ui::MixedDrag(T(key), &(layerOf().*value), 1, 0.005f, 0.0f, 1.0f, "%.3f", 0, spread_.Ask(edited, (layerOf().*value)));
             ContinuousWrite(session, material, changed, edited);
             ImGui::SetItemTooltip("%s", T(tip));
         };
@@ -268,7 +311,9 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
               &native::M3TextureLayer::noiseFrequency);
     } else if (bitmap) {
         u32 texture = TextureNamed(document, layer.texturePath);
-        if (TexturePicker(T("mat.section.texture"), document, texture) && texture < document.textures.size()) {
+        if (TexturePicker(T("mat.section.texture"), document, texture,
+                          spread_.Ask(edited, layerOf().texturePath) != 0) &&
+            texture < document.textures.size()) {
             edit::SetM3LayerTexture(layerOf(), document.textures[texture].path);
             DiscreteWrite(session, material, edited);
         }
@@ -276,7 +321,8 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     } else {
         f32 rgba[4];
         ToRgba(layer.color.initValue, rgba);
-        const bool changed = ImGui::ColorEdit4(T("mat.m3.layer.colour"), rgba);
+        const bool changed =
+            FieldColour(T("mat.m3.layer.colour"), rgba, 4, spread_.Ask(edited, layerOf().color.initValue) != 0);
         layerOf().color.initValue = FromRgba(rgba);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.colour.tip"));
@@ -290,33 +336,29 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
         ImGui::PopID();
         return;
     }
-    if (bitmap && EnumCombo(T("mat.m3.layer.uv_mapping"), layerOf().uvMapping, kUvKeys, kUvTips,
-                            "mat.m3.layer.uv_mapping.tip"))
+    if (bitmap && EnumCombo(T("mat.m3.layer.uv_mapping"), layerOf().uvMapping, kUvKeys, kUvTips, "mat.m3.layer.uv_mapping.tip", spread_.Ask(edited, layerOf().uvMapping) != 0))
         DiscreteWrite(session, material, edited);
     reset();
-    if (EnumCombo(T("mat.m3.layer.channels"), layerOf().colorType, kChannelKeys, kChannelTips,
-                  "mat.m3.layer.channels.tip"))
+    if (EnumCombo(T("mat.m3.layer.channels"), layerOf().colorType, kChannelKeys, kChannelTips, "mat.m3.layer.channels.tip", spread_.Ask(edited, layerOf().colorType) != 0))
         DiscreteWrite(session, material, edited);
     reset();
     {
         const bool changed =
-            ImGui::DragFloat(T("mat.field.alpha"), &layerOf().mapAlpha.initValue, 0.01f, 0.0f, 1.0f, "%.3f");
+            ui::MixedDrag(T("mat.field.alpha"), &layerOf().mapAlpha.initValue, 1, 0.01f, 0.0f, 1.0f, "%.3f", 0, spread_.Ask(edited, layerOf().mapAlpha.initValue));
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.alpha.tip"));
         curves(wem::Channel::Alpha, Keyed(layer.mapAlpha));
     }
     reset();
     {
-        const bool changed = ImGui::DragFloat(T("mat.m3.layer.rgb_multiply"), &layerOf().rgbMultiply.initValue,
-                                              0.01f, 0.0f, 16.0f, "%.3f");
+        const bool changed = ui::MixedDrag(T("mat.m3.layer.rgb_multiply"), &layerOf().rgbMultiply.initValue, 1, 0.01f, 0.0f, 16.0f, "%.3f", 0, spread_.Ask(edited, layerOf().rgbMultiply.initValue));
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.rgb_multiply.tip"));
         curves(wem::Channel::Weight, Keyed(layer.rgbMultiply));
     }
     reset();
     {
-        const bool changed = ImGui::DragFloat(T("mat.m3.layer.rgb_add"), &layerOf().rgbAdd.initValue, 0.01f,
-                                              -16.0f, 16.0f, "%.3f");
+        const bool changed = ui::MixedDrag(T("mat.m3.layer.rgb_add"), &layerOf().rgbAdd.initValue, 1, 0.01f, -16.0f, 16.0f, "%.3f", 0, spread_.Ask(edited, layerOf().rgbAdd.initValue));
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.rgb_add.tip"));
         curves(wem::Channel::ColorAdd, Keyed(layer.rgbAdd));
@@ -330,12 +372,18 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     reset();
     if (ImGui::TreeNode(T("mat.m3.layer.flags"))) {
         u32 word = static_cast<u32>(layer.flags);
+        const u32 differ = spread_.AskBits(edited, layerOf().flags);
+        u32 pressed = 0;
         bool changed = false;
         for (const Bit& bit : kLayerBits)
-            changed |= BitCheckbox(bit, word);
-        changed |= HexWord(T("mat.field.raw_flags"), word);
+            changed |= BitCheckbox(bit, word, differ, &pressed);
+        if (HexWord(T("mat.field.raw_flags"), word, differ != 0)) {
+            pressed = ~0u;
+            changed = true;
+        }
         ImGui::SetItemTooltip("%s", T("mat.m3.raw_flags.tip"));
         if (changed) {
+            spread_.Set(pressed);
             layerOf().flags = static_cast<native::M3TextureLayerFlag>(word);
             DiscreteWrite(session, material, edited);
         }
@@ -349,7 +397,11 @@ void MaterialPanel::BuildM3LayerUvForm(edit::EditSession& session, u32 material,
     native::M3Material edited = block;
     const auto layerOf = [&]() -> native::M3TextureLayer& { return **edit::M3LayerAt(edited, m3Slot_); };
     const native::M3TextureLayer& layer = **edit::M3LayerAt(block, m3Slot_);
-    const auto reset = [&] { edited = block; };
+    const auto reset = [&] {
+        edited = block;
+        spread_.Forget();
+    };
+    reset();
     const u32 ordinal = edit::M3LayerOrdinal(block, m3Slot_);
     const auto curves = [&](wem::Channel channel, bool fileKeyed) {
         MaterialCurves(session, formSlot_, ordinal, channel, fileKeyed);
@@ -359,7 +411,8 @@ void MaterialPanel::BuildM3LayerUvForm(edit::EditSession& session, u32 material,
     };
     {
         f32 offset[2] = {layer.uvOffset.initValue.x, layer.uvOffset.initValue.y};
-        const bool changed = ImGui::DragFloat2(T("mat.m3.layer.offset"), offset, 0.005f, -64.0f, 64.0f, "%.3f");
+        const bool changed = ui::MixedDrag(T("mat.m3.layer.offset"), offset, 2, 0.005f, -64.0f, 64.0f, "%.3f", 0,
+                                           spread_.Ask(edited, layerOf().uvOffset.initValue), spread_.Wrote());
         layerOf().uvOffset.initValue = Vector2f(offset[0], offset[1]);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.offset.tip"));
@@ -370,7 +423,7 @@ void MaterialPanel::BuildM3LayerUvForm(edit::EditSession& session, u32 material,
     const auto w = [&](const char* key, const char* tip, native::M3AnimRef<f32> native::M3TextureLayer::*field,
                        wem::Channel channel, f32 speed) {
         reset();
-        const bool changed = ImGui::DragFloat(T(key), &(layerOf().*field).initValue, speed, -64.0f, 64.0f, "%.3f");
+        const bool changed = ui::MixedDrag(T(key), &(layerOf().*field).initValue, 1, speed, -64.0f, 64.0f, "%.3f", 0, spread_.Ask(edited, (layerOf().*field).initValue));
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T(tip));
         curves(channel, Keyed(layer.*field));
@@ -384,7 +437,8 @@ void MaterialPanel::BuildM3LayerUvForm(edit::EditSession& session, u32 material,
         const Vector3f& was = layer.uvAngle.initValue;
         const f32 shown[3] = {was.x / kRadians, was.y / kRadians, was.z / kRadians};
         f32 degrees[3] = {shown[0], shown[1], shown[2]};
-        const bool changed = ImGui::DragFloat3(T("mat.m3.layer.angle_uvw"), degrees, 0.5f, -360.0f, 360.0f, "%.1f");
+        const bool changed = ui::MixedDrag(T("mat.m3.layer.angle_uvw"), degrees, 3, 0.5f, -360.0f, 360.0f, "%.1f", 0,
+                                           spread_.Ask(edited, layerOf().uvAngle.initValue), spread_.Wrote());
         Vector3f& angle = layerOf().uvAngle.initValue;
         f32* const axes[3] = {&angle.x, &angle.y, &angle.z};
         for (int i = 0; i < 3; ++i)
@@ -397,7 +451,8 @@ void MaterialPanel::BuildM3LayerUvForm(edit::EditSession& session, u32 material,
     reset();
     {
         f32 tiling[2] = {layer.uvTiling.initValue.x, layer.uvTiling.initValue.y};
-        const bool changed = ImGui::DragFloat2(T("mat.m3.layer.tiling"), tiling, 0.01f, -64.0f, 64.0f, "%.3f");
+        const bool changed = ui::MixedDrag(T("mat.m3.layer.tiling"), tiling, 2, 0.01f, -64.0f, 64.0f, "%.3f", 0,
+                                           spread_.Ask(edited, layerOf().uvTiling.initValue), spread_.Wrote());
         layerOf().uvTiling.initValue = Vector2f(tiling[0], tiling[1]);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.tiling.tip"));
@@ -411,7 +466,11 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
     native::M3Material edited = block;
     const auto layerOf = [&]() -> native::M3TextureLayer& { return **edit::M3LayerAt(edited, m3Slot_); };
     const native::M3TextureLayer& layer = **edit::M3LayerAt(block, m3Slot_);
-    const auto reset = [&] { edited = block; };
+    const auto reset = [&] {
+        edited = block;
+        spread_.Forget();
+    };
+    reset();
     const u32 ordinal = edit::M3LayerOrdinal(block, m3Slot_);
     const auto curves = [&](wem::Channel channel, bool fileKeyed) {
         MaterialCurves(session, formSlot_, ordinal, channel, fileKeyed);
@@ -426,9 +485,17 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
     reset();
     {
         int cells[2] = {static_cast<int>(layer.flipbookRows), static_cast<int>(layer.flipbookColumns)};
-        const bool changed = ImGui::DragInt2(T("mat.m3.layer.flipbook"), cells, 0.1f, 0, 64);
+        const u32 marks = (spread_.Differs(edited, layerOf().flipbookRows) ? 1u : 0u) |
+                          (spread_.Differs(edited, layerOf().flipbookColumns) ? 2u : 0u);
+        u32 wrote = 0;
+        const bool changed =
+            ui::MixedDragInt<i32>(T("mat.m3.layer.flipbook"), cells, 2, 0.1f, 0, 64, marks, &wrote);
         layerOf().flipbookRows = static_cast<u32>(std::max(cells[0], 0));
         layerOf().flipbookColumns = static_cast<u32>(std::max(cells[1], 0));
+        if ((wrote & 1u) != 0)
+            spread_.Touch(layerOf().flipbookRows);
+        if ((wrote & 2u) != 0)
+            spread_.Touch(layerOf().flipbookColumns);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.flipbook.tip"));
     }
@@ -438,7 +505,8 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
         // or the particle's.
         int frame = layer.currentFrame.initValue == kNoFrame ? -1 : static_cast<int>(layer.currentFrame.initValue);
         const int last = std::max(static_cast<int>(layer.flipbookRows * layer.flipbookColumns) - 1, 0);
-        const bool changed = ImGui::DragInt(T("mat.m3.layer.current_frame"), &frame, 0.1f, -1, last);
+        const bool changed = ui::MixedDragInt<i32>(T("mat.m3.layer.current_frame"), &frame, 1, 0.1f, -1, last,
+                                                   spread_.Ask(edited, layerOf().currentFrame.initValue));
         frame = std::clamp(frame, -1, 0xFFFE);
         layerOf().currentFrame.initValue = frame < 0 ? kNoFrame : static_cast<u16>(frame);
         ContinuousWrite(session, material, changed, edited);
@@ -448,7 +516,8 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
     reset();
     {
         int channel = static_cast<i32>(layer.textureSource);
-        const bool changed = ImGui::InputInt(T("mat.m3.layer.rtt"), &channel);
+        const bool changed =
+            FieldInt(T("mat.m3.layer.rtt"), channel, spread_.Ask(edited, layerOf().textureSource) != 0);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.rtt.tip"));
         if (changed) {
             layerOf().textureSource = static_cast<u32>(std::clamp(channel, -1, 15));
@@ -465,7 +534,8 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
             reset();
             const Vector3f& was = (layer.*field).initValue;
             f32 v[3] = {was.x, was.y, was.z};
-            const bool changed = ImGui::DragFloat3(T(key), v, speed, -1000.0f, 1000.0f, "%.3f");
+            const bool changed = ui::MixedDrag(T(key), v, 3, speed, -1000.0f, 1000.0f, "%.3f", 0,
+                                               spread_.Ask(edited, (layerOf().*field).initValue), spread_.Wrote());
             (layerOf().*field).initValue = Vector3f(v[0], v[1], v[2]);
             ContinuousWrite(session, material, changed, edited);
             ImGui::SetItemTooltip("%s", T(tip));
@@ -486,7 +556,7 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
                                 wem::Channel channel) {
             reset();
             bool on = (layer.*field).initValue != 0;
-            if (ImGui::Checkbox(T(key), &on)) {
+            if (ui::MixedCheckbox(T(key), on, spread_.Ask(edited, (layerOf().*field).initValue) != 0)) {
                 (layerOf().*field).initValue = on ? 1u : 0u;
                 DiscreteWrite(session, material, edited);
             }
@@ -498,7 +568,7 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
                wem::Channel::VideoRestart);
         reset();
         bool sync = layer.aviSync != 0;
-        if (ImGui::Checkbox(T("mat.m3.video.sync"), &sync)) {
+        if (ui::MixedCheckbox(T("mat.m3.video.sync"), sync, spread_.Ask(edited, layerOf().aviSync) != 0)) {
             layerOf().aviSync = sync ? 1u : 0u;
             DiscreteWrite(session, material, edited);
         }
@@ -506,7 +576,7 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
         const auto number = [&](const char* key, const char* tip, u32 native::M3TextureLayer::*field, int least) {
             reset();
             int value = static_cast<i32>(layer.*field);
-            if (ImGui::InputInt(T(key), &value)) {
+            if (FieldInt(T(key), value, spread_.Ask(edited, layerOf().*field) != 0)) {
                 layerOf().*field = static_cast<u32>(std::max(value, least));
                 DiscreteWrite(session, material, edited);
             }
@@ -516,7 +586,7 @@ void MaterialPanel::BuildM3LayerMapForm(edit::EditSession& session, u32 material
         number("mat.m3.video.start", "mat.m3.video.start.tip", &native::M3TextureLayer::aviStart, 0);
         number("mat.m3.video.stop", "mat.m3.video.stop.tip", &native::M3TextureLayer::aviStop, -1);
         reset();
-        if (EnumCombo(T("mat.m3.video.loop"), layerOf().aviLoop, kVideoLoopKeys, {}, "mat.m3.video.loop.tip"))
+        if (EnumCombo(T("mat.m3.video.loop"), layerOf().aviLoop, kVideoLoopKeys, {}, "mat.m3.video.loop.tip", spread_.Ask(edited, layerOf().aviLoop) != 0))
             DiscreteWrite(session, material, edited);
         ImGui::TreePop();
     }
@@ -534,65 +604,101 @@ void MaterialPanel::BuildM3FresnelForm(edit::EditSession& session, u32 material,
     native::M3Material edited = block;
     // Every field writes the whole rollup, as the exporter does: the file's
     // terms are derived from all of them together.
-    const auto write = [&](const edit::M3Fresnel& f, bool changed, bool continuous) {
+    const auto write = [&](const edit::M3Fresnel& f, bool changed, bool continuous, const auto& same) {
         edited = block;
         if (changed)
             edit::WriteM3Fresnel(f, **edit::M3LayerAt(edited, m3Slot_));
+        // Another material's from its own terms, but for the one just set.
+        const M3Verb verb = [&](native::M3Material& other) {
+            if (std::optional<native::M3TextureLayer>& theirs = *edit::M3LayerAt(other, m3Slot_)) {
+                edit::M3Fresnel terms = edit::ReadM3Fresnel(*theirs, f.clampPosition);
+                same(terms) = same(f);
+                edit::WriteM3Fresnel(terms, *theirs);
+            }
+        };
         if (continuous)
-            ContinuousWrite(session, material, changed, edited);
+            ContinuousWrite(session, material, changed, edited, verb);
         else if (changed)
-            DiscreteWrite(session, material, edited);
+            DiscreteWrite(session, material, edited, verb);
     };
+    // Whether the picked materials share a term, each read off its own layer.
+    const auto differs = [&](const auto& same) {
+        bool mixed = false;
+        spread_.Each<native::M3Material>([&](const native::M3Material& other) {
+            native::M3Material copy = other;
+            if (const std::optional<native::M3TextureLayer>& theirs = *edit::M3LayerAt(copy, m3Slot_)) {
+                const edit::M3Fresnel terms = edit::ReadM3Fresnel(*theirs, shown.clampPosition);
+                mixed = mixed || !(same(terms) == same(shown));
+            }
+        });
+        return mixed;
+    };
+    const auto mode = [](auto& f) -> auto& { return f.mode; };
+    const auto exponent = [](auto& f) -> auto& { return f.exponent; };
+    const auto least = [](auto& f) -> auto& { return f.min; };
+    const auto most = [](auto& f) -> auto& { return f.max; };
+    const auto clamped = [](auto& f) -> auto& { return f.clampPosition; };
+    const auto mirror = [](auto& f) -> auto& { return f.noMirror; };
+    const auto local = [](auto& f) -> auto& { return f.localSpace; };
+    const auto turned = [](auto& f) -> auto& { return f.rotation; };
+    const auto masked = [](auto& f) -> auto& { return f.mask; };
     using Mode = edit::M3Fresnel::Mode;
     edit::M3Fresnel f = shown;
     {
-        u32 mode = static_cast<u32>(f.mode);
-        const bool picked = EnumCombo(T("mat.m3.fresnel.mode"), mode, kFresnelModeKeys, kFresnelModeTips);
-        f.mode = static_cast<Mode>(mode);
-        write(f, picked, false);
+        u32 at = static_cast<u32>(f.mode);
+        const bool picked = EnumCombo(T("mat.m3.fresnel.mode"), at, kFresnelModeKeys, kFresnelModeTips, nullptr,
+                                      differs(mode));
+        f.mode = static_cast<Mode>(at);
+        write(f, picked, false, mode);
     }
     const bool constant = shown.mode == Mode::ConstantStandard || shown.mode == Mode::ConstantInverted;
     ImGui::BeginDisabled(shown.mode == Mode::None);
+    bool changed = false;
     f = shown;
-    write(f, ImGui::DragFloat(T("mat.m3.fresnel.exponent"), &f.exponent, 0.01f, 0.0f, 64.0f, "%.3f"), true);
+    changed = ui::MixedDrag(T("mat.m3.fresnel.exponent"), &f.exponent, 1, 0.01f, 0.0f, 64.0f, "%.3f", 0, differs(exponent) ? 1u : 0u);
+    write(f, changed, true, exponent);
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.exponent.tip"));
     f = shown;
     // Shipped pairs reach past 0..1 (a max of 4): the drag keeps them.
-    write(f, ImGui::DragFloat(T("mat.m3.fresnel.min"), &f.min, 0.005f, -8.0f, 8.0f, "%.3f"), true);
+    changed = ui::MixedDrag(T("mat.m3.fresnel.min"), &f.min, 1, 0.005f, -8.0f, 8.0f, "%.3f", 0, differs(least) ? 1u : 0u);
+    write(f, changed, true, least);
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.min.tip"));
     f = shown;
-    write(f, ImGui::DragFloat(T("mat.m3.fresnel.max"), &f.max, 0.005f, -8.0f, 8.0f, "%.3f"), true);
+    changed = ui::MixedDrag(T("mat.m3.fresnel.max"), &f.max, 1, 0.005f, -8.0f, 8.0f, "%.3f", 0, differs(most) ? 1u : 0u);
+    write(f, changed, true, most);
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.max.tip"));
     f = shown;
-    if (ImGui::Checkbox(T("mat.m3.fresnel.clamp"), &f.clampPosition)) {
+    if (ui::MixedCheckbox(T("mat.m3.fresnel.clamp"), f.clampPosition, differs(clamped))) {
         fresnelClamp_ = f.clampPosition;
         fresnelClampAt_ = at;
-        write(f, true, false);
+        write(f, true, false, clamped);
     }
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.clamp.tip"));
     f = shown;
-    if (ImGui::Checkbox(T("mat.m3.fresnel.no_mirror"), &f.noMirror))
-        write(f, true, false);
+    if (ui::MixedCheckbox(T("mat.m3.fresnel.no_mirror"), f.noMirror, differs(mirror)))
+        write(f, true, false, mirror);
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.no_mirror.tip"));
     f = shown;
-    if (ImGui::Checkbox(T("mat.m3.fresnel.local"), &f.localSpace))
-        write(f, true, false);
+    if (ui::MixedCheckbox(T("mat.m3.fresnel.local"), f.localSpace, differs(local)))
+        write(f, true, false, local);
     ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.local.tip"));
     f = shown;
     {
         f32 rotation[2] = {f.rotation.x, f.rotation.y};
-        const bool changed = ImGui::DragFloat2(T("mat.m3.fresnel.rotation"), rotation, 0.5f, -180.0f, 180.0f, "%.1f");
+        changed = ui::MixedDrag(T("mat.m3.fresnel.rotation"), rotation, 2, 0.5f, -180.0f, 180.0f, "%.1f", 0,
+                                differs(turned) ? 3u : 0u);
         f.rotation = Vector2f(rotation[0], rotation[1]);
-        write(f, changed, true);
+        write(f, changed, true, turned);
         ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.rotation.tip"));
     }
     // A constant mode looks along its rotation alone; the mask is unused.
     if (!constant) {
         f = shown;
         f32 mask[3] = {f.mask.x, f.mask.y, f.mask.z};
-        const bool changed = ImGui::DragFloat3(T("mat.m3.fresnel.mask"), mask, 0.01f, 0.0f, 1.0f, "%.2f");
+        changed = ui::MixedDrag(T("mat.m3.fresnel.mask"), mask, 3, 0.01f, 0.0f, 1.0f, "%.2f", 0,
+                                differs(masked) ? 7u : 0u);
         f.mask = Vector3f(mask[0], mask[1], mask[2]);
-        write(f, changed, true);
+        write(f, changed, true, masked);
         ImGui::SetItemTooltip("%s", T("mat.m3.fresnel.mask.tip"));
     }
     ImGui::EndDisabled();

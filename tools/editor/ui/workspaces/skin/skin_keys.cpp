@@ -180,33 +180,31 @@ bool SkinWorkspace::Keys(const ShortcutFrame& keys) {
             {Hotkey::SkinPaste, &SkinOverlay::PasteWeights},   {Hotkey::SkinSoften, &SkinOverlay::SoftenJoint},
             {Hotkey::SkinMirror, &SkinOverlay::MirrorWeights}, {Hotkey::SkinSelectMirror, &SkinOverlay::SelectMirror},
         };
+        for (const Hotkey loops : {Hotkey::SkinSelectLoop, Hotkey::SkinSelectRing})
+            if (Pressed(loops)) {
+                overlay_.SelectLoops(loops == Hotkey::SkinSelectRing);
+                return true;
+            }
         for (const auto& [hotkey, run] : kSelect) {
             if (Pressed(hotkey)) {
                 (overlay_.*run)();
                 return true;
             }
         }
-        // The weight commands with the ribbon's values: Smooth's half pass,
-        // Prune's 0.01.
-        struct WeightKey {
-            Hotkey hotkey;
-            edit::SkinOp op;
-            f32 value;
+        if (Pressed(Hotkey::RepeatCommand)) {
+            overlay_.RunLast();
+            return true;
+        }
+        // The weight commands, with the amounts the panel sets.
+        constexpr std::pair<Hotkey, edit::SkinOp> kWeights[] = {
+            {Hotkey::SkinRigid, edit::SkinOp::Rigid},
+            {Hotkey::SkinSmooth, edit::SkinOp::Smooth},
+            {Hotkey::SkinNormalize, edit::SkinOp::Normalize},
+            {Hotkey::SkinPrune, edit::SkinOp::Prune},
         };
-        constexpr WeightKey kWeights[] = {
-            {Hotkey::SkinRigid, edit::SkinOp::Rigid, 0.0f},
-            {Hotkey::SkinSmooth, edit::SkinOp::Smooth, 0.5f},
-            {Hotkey::SkinNormalize, edit::SkinOp::Normalize, 0.0f},
-            {Hotkey::SkinPrune, edit::SkinOp::Prune, 0.01f},
-        };
-        for (const WeightKey& k : kWeights) {
-            if (Pressed(k.hotkey)) {
-                edit::SkinOpRequest request;
-                request.op = k.op;
-                request.bone = session->PrimaryBone();
-                request.value = k.value;
-                request.width = wem::skinning::kToolInfluenceLimit;
-                overlay_.RunCommand(request);
+        for (const auto& [hotkey, op] : kWeights) {
+            if (Pressed(hotkey)) {
+                overlay_.RunCommand(edit::SkinRequest(op, session->PrimaryBone(), session->SkinTools().amounts));
                 return true;
             }
         }

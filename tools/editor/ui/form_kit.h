@@ -10,6 +10,8 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <initializer_list>
 #include <string>
 
 namespace whiteout::flakes::form_kit {
@@ -42,6 +44,25 @@ inline void Tip(const char* key) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", T(key));
 }
+
+/// While it lives, fields leave their labels the room the widest of @p keys
+/// takes, and @p after more for what follows a label (a curve button). Half
+/// the row at the most, so a narrow panel still shows what a field holds.
+class LabelRoom {
+public:
+    explicit LabelRoom(std::initializer_list<const char*> keys, float after = 0.0f) {
+        float widest = 0.0f;
+        for (const char* key : keys)
+            widest = std::max(widest, ImGui::CalcTextSize(T(key)).x);
+        const float room = widest + ImGui::GetStyle().ItemInnerSpacing.x + after;
+        ImGui::PushItemWidth(-std::min(room, ImGui::GetContentRegionAvail().x * 0.5f));
+    }
+    ~LabelRoom() {
+        ImGui::PopItemWidth();
+    }
+    LabelRoom(const LabelRoom&) = delete;
+    LabelRoom& operator=(const LabelRoom&) = delete;
+};
 
 /// A button drawn lit while what it names is on.
 inline bool LitButton(const char* label, bool lit, ImVec2 size) {

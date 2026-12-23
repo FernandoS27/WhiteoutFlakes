@@ -30,7 +30,7 @@
   "w.2": "Scegli un'animazione in cui l'effetto emette: quelle segnate con * nella casella {{UI:effects.animation}}.",
   "w.3": "Dagli forma nella vista con gli strumenti del gizmo, da {{KEY:effects_tool_1}} a {{KEY:effects_tool_4}}.",
   "w.4": "Imposta il suo aspetto nel pannello: la texture e quali delle sue celle vengono riprodotte, poi colore, opacità e dimensione all'inizio, a metà e alla fine della vita di una particella.",
-  "w.5": "Leggi {{UI:effects.numbers}}. Conta le particelle vive sul palco rispetto a ciò che il gioco riserva all'emettitore, e il modulo stampa un avviso in arancione dove un'impostazione rischia di andare storta.",
+  "w.5": "Leggi {{UI:effects.numbers}}. Conta le particelle vive sul palco rispetto a ciò che il gioco riserva all'emettitore, e il modulo stampa un avviso in arancione dove un'impostazione rischia di andare storta. La freccia accanto a un avviso porta al campo di cui parla.",
   "note": "<strong>Un nastro deve muoversi.</strong> Un nastro è una scia, quindi da fermo non disegna nulla. Dai al palco un {{UI:effects.motion}} diverso da {{UI:effects.motion.still}}.",
 
   "h.sc2": "I sistemi e i nastri di StarCraft II",

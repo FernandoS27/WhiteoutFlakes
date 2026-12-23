@@ -14,8 +14,10 @@
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
 #include "ui/node_filter_bar.h"
+#include "ui/pick_lists.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "ui/workspaces/workshop/merge_window_common.h"
 
 #include <imgui.h>
@@ -89,8 +91,47 @@ const char* MotionKey(edit::MergeMotion motion) {
     }
 }
 
+/// Whether a node of @p kind can become one of ours.
+bool CanGoInto(wem::NodeKind kind) {
+    return Rigged(kind) || kind == wem::NodeKind::Attachment || kind == wem::NodeKind::Event;
+}
+
 bool Changed(const edit::MergeNodeChoice& choice) {
     return !choice.byDefault;
+}
+
+using ObjectRow = SceneMergeWindow::ObjectRow;
+
+/// The node of ours @p row hangs from, for a node the merge adds.
+void SetParent(edit::MergePlan& plan, const ObjectRow& row, const std::string& parent) {
+    if (row.mesh || row.index >= plan.nodes.size() || plan.nodes[row.index].action != wem::MergeNodeAction::Add)
+        return;
+    plan.nodes[row.index].parent = parent;
+    plan.nodes[row.index].byDefault = false;
+}
+
+/// What @p row's keys become, for a bone or helper that goes into one of ours.
+void SetMotion(edit::MergePlan& plan, const wem::NodeTree& tree, const ObjectRow& row, edit::MergeMotion motion) {
+    if (row.mesh || row.index >= plan.nodes.size() || !Rigged(tree.nodes[row.index].kind) ||
+        plan.nodes[row.index].action != wem::MergeNodeAction::Into)
+        return;
+    plan.nodes[row.index].motion = motion;
+    plan.nodes[row.index].byDefault = false;
+}
+
+/// Whether @p node is one of @p under's parents.
+bool Above(const wem::NodeTree& tree, u32 node, u32 under) {
+    for (u32 at = under, steps = 0; at < tree.size() && steps < tree.size(); at = tree.nodes[at].parent, ++steps)
+        if (tree.nodes[at].parent == node)
+            return true;
+    return false;
+}
+
+/// How far a row at @p depth sets its children in: less the deeper they are, so
+/// a finger's name is still read in the column.
+f32 RowIndent(u32 depth) {
+    const f32 step = ImGui::GetFontSize() * 0.8f;
+    return depth < 6 ? step : depth < 14 ? step * 0.35f : 0.0f;
 }
 
 /// Whether @p text holds @p needle, any case.
@@ -105,29 +146,20 @@ bool SceneMergeWindow::OurNodeCombo(const char* id, const edit::EditSession& ses
     const wem::Model& ours = session.Document().models[session.ModelIndex()];
     bool changed = false;
     const char* shown = name.empty() ? T(none) : name.c_str();
-    if (ImGui::BeginCombo(id, shown, ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::IsWindowAppearing()) {
-            find_[0] = '\0';
-            ImGui::SetKeyboardFocusHere();
-        }
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::InputTextWithHint("##find", T("workshop.equivalence.filter"), find_, sizeof(find_));
-        if (ImGui::Selectable(T(none), name.empty())) {
-            changed = !name.empty();
+    if (ui::SearchCombo combo(id, shown, ours.nodes.size(), ImGuiComboFlags_HeightLarge); combo) {
+        const std::string was = name;
+        if (combo.Row(T(none), was.empty()))
             name.clear();
-        }
         for (u32 n = 0; n < ours.nodes.size(); ++n) {
             const wem::Node& node = ours.nodes.nodes[n];
-            if (node.removed || (rigged && !Rigged(node.kind)) || !Holds(node.name, find_))
+            if (node.removed || (rigged && !Rigged(node.kind)))
                 continue;
             ImGui::PushID(static_cast<int>(n));
-            if (ImGui::Selectable(node.name.c_str(), node.name == name)) {
-                changed = node.name != name;
+            if (combo.Row(node.name.c_str(), node.name == was))
                 name = node.name;
-            }
             ImGui::PopID();
         }
-        ImGui::EndCombo();
+        changed = name != was;
     }
     return changed;
 }
@@ -164,6 +196,7 @@ void SceneMergeWindow::BuildObjects(edit::EditSession& session, WorkshopState& w
         all(wem::MergeNodeAction::Skip);
     Tip("merge.objects.skip_all.tip");
 
+    runRows_.swap(shownRows_);
     shownRows_.clear();
     const f32 bulk = ImGui::GetFrameHeightWithSpacing() * 2.2f;
     constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
@@ -187,6 +220,43 @@ void SceneMergeWindow::BuildObjects(edit::EditSession& session, WorkshopState& w
         ImGui::EndTable();
     }
     BuildObjectBulk(session, ws);
+}
+
+template <class Apply>
+void SceneMergeWindow::ChangeRows(WorkshopState& ws, const ObjectRow& row, Apply&& apply) {
+    if (!picks_.rows.count(row))
+        apply(row);
+    else
+        for (const ObjectRow& at : runRows_)
+            if (picks_.rows.count(at))
+                apply(at);
+    Touched(ws);
+}
+
+bool SceneMergeWindow::SetAction(const edit::EditSession& session, WorkshopState& ws, const ObjectRow& row,
+                                 wem::MergeNodeAction action, bool asHelper) {
+    edit::MergePlan& plan = ws.mergeOptions.plan;
+    if (row.mesh) {
+        if (row.index >= plan.meshes.size() || action == wem::MergeNodeAction::Into)
+            return false;
+        plan.meshes[row.index] = {action == wem::MergeNodeAction::Add, false};
+        return true;
+    }
+    const wem::NodeTree& tree = ws.mergeOptions.donor.document->models[ws.mergeOptions.donor.model].nodes;
+    if (row.index >= plan.nodes.size() || row.index >= tree.size())
+        return false;
+    const wem::Node& node = tree.nodes[row.index];
+    if (action == wem::MergeNodeAction::Into && !CanGoInto(node.kind))
+        return false;
+    edit::MergeNodeChoice& choice = plan.nodes[row.index];
+    choice.action = action;
+    choice.asHelper = asHelper && node.kind == wem::NodeKind::Camera;
+    choice.byDefault = false;
+    // Into the one of ours by its name, when there is one.
+    if (action == wem::MergeNodeAction::Into && choice.into.empty() &&
+        edit::OurNodeNamed(session.Document().models[session.ModelIndex()], node.name) != wem::kInvalidNode)
+        choice.into = node.name;
+    return true;
 }
 
 void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState& ws, const ObjectRow& row, u32 depth) {
@@ -216,19 +286,18 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         ImGui::Dummy(ImVec2(side, side));
         ImGui::SameLine();
         const bool picked = picks_.rows.count(row) != 0;
-        if (ImGui::Selectable(mesh.name.empty() ? "##mesh" : mesh.name.c_str(), picked)) {
+        if (ui::PickRow(mesh.name.empty() ? "##mesh" : mesh.name.c_str(), picked)) {
             const ImGuiIO& io = ImGui::GetIO();
-            anchor_ = edit::ListClick(picks_, anchor_, row, io.KeyCtrl, io.KeyShift, shownRows_);
+            anchor_ = edit::ListClick(picks_, anchor_, row, io.KeyCtrl, io.KeyShift, runRows_);
         }
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(-1.0f);
         int bring = choice.bring ? 0 : 1;
         const char* items[] = {T("merge.objects.action.add"), T("merge.objects.action.skip")};
-        if (ImGui::Combo("##bring", &bring, items, 2)) {
-            choice.bring = bring == 0;
-            choice.byDefault = false;
-            Touched(ws);
-        }
+        if (ImGui::Combo("##bring", &bring, items, 2))
+            ChangeRows(ws, row, [&](const ObjectRow& at) {
+                SetAction(session, ws, at, bring == 0 ? wem::MergeNodeAction::Add : wem::MergeNodeAction::Skip, false);
+            });
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();
@@ -236,22 +305,27 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         const u32 slot = mesh.sections.empty() ? wem::kInvalidIndex : mesh.sections.front().materialSlot;
         if (slot < plan.slots.size() && choice.bring) {
             const wem::Model& ours = session.Document().models[session.ModelIndex()];
-            std::string& into = plan.slots[slot].into;
-            ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::BeginCombo("##slot", into.empty() ? T("merge.objects.material.own") : into.c_str())) {
-                if (ImGui::Selectable(T("merge.objects.material.own"), into.empty())) {
-                    into.clear();
-                    plan.slots[slot].byDefault = false;
-                    Touched(ws);
-                }
-                for (const std::string& name : ours.materialSlots) {
-                    if (ImGui::Selectable(name.c_str(), name == into)) {
-                        into = name;
-                        plan.slots[slot].byDefault = false;
-                        Touched(ws);
+            const std::string into = plan.slots[slot].into;
+            const auto draw = [&](const std::string& name) {
+                ChangeRows(ws, row, [&](const ObjectRow& at) {
+                    if (!at.mesh || at.index >= their.meshes.size() || their.meshes[at.index].sections.empty())
+                        return;
+                    const u32 its = their.meshes[at.index].sections.front().materialSlot;
+                    if (its < plan.slots.size()) {
+                        plan.slots[its].into = name;
+                        plan.slots[its].byDefault = false;
                     }
-                }
-                ImGui::EndCombo();
+                });
+            };
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ui::SearchCombo combo("##slot", into.empty() ? T("merge.objects.material.own") : into.c_str(),
+                                      ours.materialSlots.size());
+                combo) {
+                if (combo.Row(T("merge.objects.material.own"), into.empty()))
+                    draw({});
+                for (const std::string& name : ours.materialSlots)
+                    if (combo.Row(name.c_str(), name == into))
+                        draw(name);
             }
             Tip("merge.objects.material.tip");
         }
@@ -278,21 +352,37 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::PushID(static_cast<int>(row.index));
+        const f32 right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         ImGuiTreeNodeFlags flags =
             ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
         if (!branch)
             flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
         if (picks_.rows.count(row))
             flags |= ImGuiTreeNodeFlags_Selected;
+        // The way down to a row a warning led to is open.
+        if (reveal_ && !picks_.primary.mesh && Above(tree, row.index, picks_.primary.index))
+            ImGui::SetNextItemOpen(true);
+        ui::PushPickedRows();
+        ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, RowIndent(depth));
         open = ImGui::TreeNodeEx("##node", flags);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        if (reveal_ && row == picks_.primary) {
+            ImGui::SetScrollHereY(0.5f);
+            reveal_ = false;
+        }
+        const bool hovered = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
             const ImGuiIO& io = ImGui::GetIO();
-            anchor_ = edit::ListClick(picks_, anchor_, row, io.KeyCtrl, io.KeyShift, shownRows_);
+            anchor_ = edit::ListClick(picks_, anchor_, row, io.KeyCtrl, io.KeyShift, runRows_);
         }
         ImGui::SameLine();
         const bool context = filtered_[row.index] == edit::FilterRow::Context;
         ui::NodeRowLabel(node.kind, edit::NodeKindColorRgba(node), edit::RowName(node),
                          context ? std::string_view() : std::string_view(filter_.text), context);
+        // A name the column cuts, whole.
+        if (hovered && ImGui::GetItemRectMax().x > right)
+            ui::Tooltip(std::string(edit::RowName(node)).c_str());
         if (Changed(choice)) {
             // A dot: the hand changed it.
             ImGui::SameLine();
@@ -311,17 +401,8 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         if (ImGui::BeginCombo("##action", T(ActionKey(choice, node.kind)))) {
             const auto offer = [&](const char* key, wem::MergeNodeAction action, bool asHelper) {
                 const bool current = choice.action == action && choice.asHelper == asHelper;
-                if (ImGui::Selectable(T(key), current) && !current) {
-                    choice.action = action;
-                    choice.asHelper = asHelper;
-                    choice.byDefault = false;
-                    if (action == wem::MergeNodeAction::Into && choice.into.empty()) {
-                        const wem::Model& ours = session.Document().models[session.ModelIndex()];
-                        if (edit::OurNodeNamed(ours, node.name) != wem::kInvalidNode)
-                            choice.into = node.name;
-                    }
-                    Touched(ws);
-                }
+                if (ImGui::Selectable(T(key), current) && !current)
+                    ChangeRows(ws, row, [&](const ObjectRow& at) { SetAction(session, ws, at, action, asHelper); });
             };
             if (node.kind == wem::NodeKind::Camera) {
                 offer("merge.objects.action.skip", wem::MergeNodeAction::Skip, false);
@@ -329,7 +410,7 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
                 offer("merge.objects.action.as_helper", wem::MergeNodeAction::Add, true);
             } else {
                 offer("merge.objects.action.add", wem::MergeNodeAction::Add, false);
-                if (Rigged(node.kind) || node.kind == wem::NodeKind::Attachment || node.kind == wem::NodeKind::Event)
+                if (CanGoInto(node.kind))
                     offer("merge.objects.action.into", wem::MergeNodeAction::Into, false);
                 offer("merge.objects.action.skip", wem::MergeNodeAction::Skip, false);
             }
@@ -349,17 +430,23 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
                 ImGui::SetTooltip("%s", T(TierKey(choice.tier)));
             ImGui::SameLine();
             ImGui::SetNextItemWidth(-1.0f);
-            if (OurNodeCombo("##into", session, choice.into, Rigged(node.kind), "merge.objects.into.none")) {
-                choice.tier = edit::NodeMatch::Manual;
-                choice.byDefault = false;
-                Touched(ws);
-            }
+            if (std::string into = choice.into;
+                OurNodeCombo("##into", session, into, Rigged(node.kind), "merge.objects.into.none"))
+                ChangeRows(ws, row, [&](const ObjectRow& at) {
+                    // A bone goes into a bone, an attachment into an attachment.
+                    if (at.mesh || at.index >= plan.nodes.size() ||
+                        plan.nodes[at.index].action != wem::MergeNodeAction::Into ||
+                        Rigged(tree.nodes[at.index].kind) != Rigged(node.kind))
+                        return;
+                    plan.nodes[at.index].into = into;
+                    plan.nodes[at.index].tier = edit::NodeMatch::Manual;
+                    plan.nodes[at.index].byDefault = false;
+                });
         } else if (choice.action == wem::MergeNodeAction::Add) {
             ImGui::SetNextItemWidth(-1.0f);
-            if (OurNodeCombo("##parent", session, choice.parent, false, "merge.objects.parent.own")) {
-                choice.byDefault = false;
-                Touched(ws);
-            }
+            if (std::string parent = choice.parent;
+                OurNodeCombo("##parent", session, parent, false, "merge.objects.parent.own"))
+                ChangeRows(ws, row, [&](const ObjectRow& at) { SetParent(plan, at, parent); });
             Tip("merge.objects.parent.tip");
         }
 
@@ -370,11 +457,8 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
             if (ImGui::BeginCombo("##motion", T(MotionKey(choice.motion)))) {
                 for (const edit::MergeMotion motion :
                      {edit::MergeMotion::Transfer, edit::MergeMotion::Pair, edit::MergeMotion::None}) {
-                    if (ImGui::Selectable(T(MotionKey(motion)), choice.motion == motion) && choice.motion != motion) {
-                        choice.motion = motion;
-                        choice.byDefault = false;
-                        Touched(ws);
-                    }
+                    if (ImGui::Selectable(T(MotionKey(motion)), choice.motion == motion) && choice.motion != motion)
+                        ChangeRows(ws, row, [&](const ObjectRow& at) { SetMotion(plan, tree, at, motion); });
                     if (ImGui::IsItemHovered())
                         ImGui::SetTooltip("%s", T(motion == edit::MergeMotion::Transfer ? "merge.objects.motion.transfer.tip"
                                                   : motion == edit::MergeMotion::Pair   ? "merge.objects.motion.pair.tip"
@@ -393,8 +477,11 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
                 BuildObjectRow(session, ws, ObjectRow{true, m}, depth + 1);
         for (const u32 child : tree.children(row.index))
             BuildObjectRow(session, ws, ObjectRow{false, child}, listed ? depth + 1 : depth);
-        if (listed && branch)
+        if (listed && branch) {
+            ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, RowIndent(depth));
             ImGui::TreePop();
+            ImGui::PopStyleVar();
+        }
     }
 }
 
@@ -402,60 +489,52 @@ void SceneMergeWindow::BuildObjectBulk(edit::EditSession& session, WorkshopState
     edit::MergePlan& plan = ws.mergeOptions.plan;
     const wem::Model& their = ws.mergeOptions.donor.document->models[ws.mergeOptions.donor.model];
     const f32 dpi = ImGuiDpiScale();
+    // What is picked and on screen: a row the filter or *Changed only* hides is
+    // not changed unseen.
+    std::vector<ObjectRow> reach;
+    for (const ObjectRow& row : shownRows_)
+        if (picks_.rows.count(row) != 0)
+            reach.push_back(row);
     char line[96];
-    std::snprintf(line, sizeof(line), T("merge.objects.selected"), static_cast<u32>(picks_.rows.size()));
+    std::snprintf(line, sizeof(line), T("merge.objects.selected"), static_cast<u32>(reach.size()));
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(line);
+    if (reach.size() < picks_.rows.size() && ImGui::IsItemHovered()) {
+        std::snprintf(line, sizeof(line), T("merge.objects.hidden"),
+                      static_cast<u32>(picks_.rows.size() - reach.size()));
+        ui::Tooltip(line);
+    }
     ImGui::SameLine();
-    ImGui::BeginDisabled(picks_.rows.empty());
+    ImGui::BeginDisabled(reach.empty());
     const auto each = [&](auto&& apply) {
-        for (const ObjectRow& row : picks_.rows)
+        for (const ObjectRow& row : reach)
             apply(row);
         Touched(ws);
     };
     ImGui::SetNextItemWidth(110.0f * dpi);
     if (ImGui::BeginCombo("##bulkaction", T("merge.objects.col.action"))) {
-        if (ImGui::Selectable(T("merge.objects.action.add")))
-            each([&](const ObjectRow& row) {
-                if (row.mesh && row.index < plan.meshes.size())
-                    plan.meshes[row.index] = {true, false};
-                else if (!row.mesh && row.index < plan.nodes.size()) {
-                    plan.nodes[row.index].action = wem::MergeNodeAction::Add;
-                    plan.nodes[row.index].byDefault = false;
-                }
-            });
-        if (ImGui::Selectable(T("merge.objects.action.skip")))
-            each([&](const ObjectRow& row) {
-                if (row.mesh && row.index < plan.meshes.size())
-                    plan.meshes[row.index] = {false, false};
-                else if (!row.mesh && row.index < plan.nodes.size()) {
-                    plan.nodes[row.index].action = wem::MergeNodeAction::Skip;
-                    plan.nodes[row.index].byDefault = false;
-                }
-            });
+        const auto offer = [&](const char* key, wem::MergeNodeAction action, const char* tip) {
+            if (ImGui::Selectable(T(key)))
+                each([&](const ObjectRow& row) { SetAction(session, ws, row, action, false); });
+            if (tip)
+                Tip(tip);
+        };
+        offer("merge.objects.action.add", wem::MergeNodeAction::Add, nullptr);
+        offer("merge.objects.action.into", wem::MergeNodeAction::Into, "merge.objects.bulk.into.tip");
+        offer("merge.objects.action.skip", wem::MergeNodeAction::Skip, nullptr);
         ImGui::EndCombo();
     }
     ImGui::SameLine();
     std::string parent;
     ImGui::SetNextItemWidth(160.0f * dpi);
     if (OurNodeCombo("##bulkparent", session, parent, false, "merge.objects.col.parent"))
-        each([&](const ObjectRow& row) {
-            if (!row.mesh && row.index < plan.nodes.size() && plan.nodes[row.index].action == wem::MergeNodeAction::Add) {
-                plan.nodes[row.index].parent = parent;
-                plan.nodes[row.index].byDefault = false;
-            }
-        });
+        each([&](const ObjectRow& row) { SetParent(plan, row, parent); });
     ImGui::SameLine();
     ImGui::SetNextItemWidth(110.0f * dpi);
     if (ImGui::BeginCombo("##bulkmotion", T("merge.objects.col.motion"))) {
         for (const edit::MergeMotion motion : {edit::MergeMotion::Transfer, edit::MergeMotion::Pair, edit::MergeMotion::None})
             if (ImGui::Selectable(T(MotionKey(motion))))
-                each([&](const ObjectRow& row) {
-                    if (!row.mesh && row.index < plan.nodes.size()) {
-                        plan.nodes[row.index].motion = motion;
-                        plan.nodes[row.index].byDefault = false;
-                    }
-                });
+                each([&](const ObjectRow& row) { SetMotion(plan, their.nodes, row, motion); });
         ImGui::EndCombo();
     }
     ImGui::EndDisabled();
@@ -492,7 +571,6 @@ void SceneMergeWindow::BuildObjectBulk(edit::EditSession& session, WorkshopState
             Touched(ws);
         ImGui::EndPopup();
     }
-    (void)their;
 }
 
 } // namespace whiteout::flakes

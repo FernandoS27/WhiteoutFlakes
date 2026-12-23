@@ -68,6 +68,13 @@ NodeEquivalence MatchNodes(const wem::Model& target, const wem::Model& source);
 NodeEquivalence EquivalenceWithManual(const wem::Model& target, const wem::Model& source,
                                       std::span<const std::pair<std::string, u32>> manual);
 
+/// The hand's picks @p manual, made against @p before, for the donor @p after:
+/// each stays where @p after has a node of the same name -- as the picked one,
+/// or for a match cleared by hand, as the one it would have had.
+std::vector<std::pair<std::string, u32>> CarryManual(const wem::Model& target, const wem::Model& before,
+                                                     const wem::Model& after,
+                                                     std::span<const std::pair<std::string, u32>> manual);
+
 /// The words a name reads as for matching: split at separators, case changes
 /// and digit edges, lowercased, with the side as `l`/`r` and the wrappers
 /// (`bone`, `bip01`, `jnt`, `mixamorig`...) dropped. Sorted, so word order does
@@ -115,6 +122,8 @@ struct AnimTransferOptions {
     std::vector<u8> carryInto;
     /// Whether visibility, alpha and colour are carried with the rest.
     bool carryVisibility = true;
+
+    bool operator==(const AnimTransferOptions&) const = default;
 };
 
 struct AnimTransferReport {
@@ -142,6 +151,9 @@ struct AnimTransferReport {
 
 /// The donor's animations that can be brought, as document indices.
 std::vector<u32> TransferableClips(const wem::Document& source, u32 sourceModel);
+/// How many of the donor's @p clips have a name @p target's model @p model
+/// already uses: those *Add* would bring a second time.
+u32 AlreadyNamed(const wem::Document& target, u32 model, const wem::Document& source, std::span<const u32> clips);
 
 /// Bring @p options' clips of @p source's model @p sourceModel into
 /// @p target's model @p model, through @p map. Writes @p target.

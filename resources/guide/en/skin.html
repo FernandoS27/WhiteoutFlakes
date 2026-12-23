@@ -378,10 +378,10 @@
       <tr><td><span class="ui">Pose</span></td><td>Go into Test Pose and move bones by hand to see how the skin follows. Pressed again, it goes back to rest.</td><td class="keys"><kbd>T</kbd></td></tr>
       <tr><td><span class="ui">Auto</span></td><td>Generate weights for the selection, or for the whole model. Its arrow chooses how. <span class="ui">Heat</span>: Weights that spread over the surface from the bone each point can see. Runs as a task you can cancel. <span class="ui">Geodesic</span>: Weights by distance through the model&#x27;s volume, which reaches armour, straps and overlapping parts. Runs as a task you can cancel. The other two are <span class="ui">Envelopes</span> and <span class="ui">Rigid per Island</span>.</td><td></td></tr>
       <tr><td><span class="ui">Rigid</span></td><td>Send every selected point wholly to the primary bone</td><td class="keys"><kbd>R</kbd></td></tr>
-      <tr><td><span class="ui">Smooth weights</span></td><td>Smooth: blend each selected point toward its neighbours, one pass per click</td><td class="keys"><kbd>S</kbd></td></tr>
+      <tr><td><span class="ui">Smooth weights</span></td><td>Smooth: blend each selected point toward its neighbours, by the strength and passes set in the panel</td><td class="keys"><kbd>S</kbd></td></tr>
       <tr><td><span class="ui">Mirror weights</span></td><td>Mirror: the selection onto its mirror image; with nothing selected, the whole model (the arrow sets the axis)</td><td class="keys"><kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Normalize</span></td><td>Normalize: make each selected point&#x27;s weights sum to 1</td><td class="keys"><kbd>N</kbd></td></tr>
-      <tr><td><span class="ui">Prune</span></td><td>Prune: drop weights under 0.01, then normalize</td><td class="keys"><kbd>P</kbd></td></tr>
+      <tr><td><span class="ui">Prune</span></td><td>Prune: drop weights under the amount set in the panel, then normalize</td><td class="keys"><kbd>P</kbd></td></tr>
       <tr><td><span class="ui">Copy weights</span><br><span class="ui">Paste weights</span></td><td>Copy the selected points&#x27; weights. Paste the copied weights onto the selection.</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>C</kbd><br><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
       <tr><td>The brush's size</td><td>Smaller and larger. With <kbd>Shift</kbd> the same two keys set its strength.</td><td class="keys"><kbd>[</kbd> <kbd>]</kbd></td></tr>
     </tbody>
@@ -407,7 +407,7 @@
   <li>Mirror one side onto the other (<kbd>M</kbd>). The arrow on the button sets the axis.</li>
   <li>Clear the <span class="ui">Problems</span> section: each kind of problem it counts has a <span class="ui">Fix</span>.</li>
 </ol>
-<div class="note"><p><strong>A point follows four bones at most.</strong> More than that is listed under <span class="ui">Problems</span>, and the <span class="ui">Weights</span> group has a command for it. Limit: keep each point&#x27;s four heaviest bones.</p></div>
+<div class="note"><p><strong>A point follows four bones at most.</strong> More than that is listed under <span class="ui">Problems</span>, and the <span class="ui">Weights</span> group has a command for it. Limit: keep each point&#x27;s heaviest bones, as many as the panel says.</p></div>
 
 <p class="next"><a href="physics.html">Next: Physics</a></p>
 

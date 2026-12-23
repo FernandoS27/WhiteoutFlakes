@@ -71,6 +71,8 @@ enum class SkinWheelCommand : u8 {
     Grow,
     Shrink,
     Islands,
+    Loop,
+    Ring,
     SelectByBone,
     SelectMirror,
     RecallSet,

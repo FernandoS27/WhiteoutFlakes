@@ -1,5 +1,6 @@
 #include "ui/hotkeys.h"
 #include "ui/services/node_overlay.h"
+#include "ui/services/rig_words.h"
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
@@ -7,6 +8,7 @@
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
 #include "edit/anim_tween.h"
+#include "edit/bone_reduce_tool.h"
 #include "edit/camera_animate.h"
 #include "edit/commands/command_registry.h"
 #include "edit/curve_fit_tool.h"
@@ -23,6 +25,7 @@
 #include "edit/node_shapes.h"
 #include "edit/pose_stage_edits.h"
 #include "edit/rig_edits.h"
+#include "edit/select_combine.h"
 #include "edit/skin_edits.h"
 #include "edit/skin_motion.h"
 #include "edit/skin_pose.h"
@@ -295,7 +298,7 @@ NodeOverlay::NodeOverlay(UiContext& ctx) : ctx_(ctx) {}
 // ---- Projection -------------------------------------------------------------
 
 const edit::NodeViewOptions& NodeOverlay::DrawnView(const edit::EditSession& session) const {
-    if (skinning_ || !ctx_.app.OverlaysShown())
+    if (bonesOnly_ || !ctx_.app.OverlaysShown())
         return skinView_;
     return ctx_.wheelPreview ? ctx_.wheelPreview->view : session.View();
 }
@@ -305,7 +308,7 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     const edit::NodeViewOptions& view = DrawnView(*session);
     // The wheel's pointed-at item, as the frame it would make: one frame late,
     // because the wheel is built after this and publishes as it draws (§11.4).
-    const edit::WheelPreview* preview = skinning_ ? nullptr : ctx_.wheelPreview;
+    const edit::WheelPreview* preview = bonesOnly_ ? nullptr : ctx_.wheelPreview;
     const Matrix44f toRender = edit::DocumentToRender(actor.worldTransform, actor.worldScale,
                                                      session->Document().space);
     toRender_ = toRender;
@@ -316,7 +319,8 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // In Nodes the pending repose poses them the same way while armed, so that
     // the markers, the gizmo and the mesh are all in one place; holding the
     // compare key poses the rest instead, constraints on.
-    const edit::NodePose* pose = animating_ ? &PoseAtPlayhead(*session, actor)
+    // In the Workshop the model plays, and the rig with it.
+    const edit::NodePose* pose = animating_ || picking_ ? &PoseAtPlayhead(*session, actor)
                                  : reposePose_ ? &*reposePose_
                                               : nullptr;
 
@@ -337,6 +341,9 @@ void NodeOverlay::Project(const wem::NodeTree& tree, const model::Actor& actor) 
     // answers to the pointer, the hit areas do not.
     edit::ComputeEmphasis(tree, focus, hovered_, view, &emphasisDraw_);
     edit::ComputeEmphasis(tree, focus, kNoNode, view, &emphasisPick_);
+    for (const u32 node : way_)
+        if (node < tree.size())
+            emphasisDraw_[node] = edit::NodeEmphasis::Focus;
 
     points_.clear();
     points_.reserve(tree.size());
@@ -612,8 +619,9 @@ void NodeOverlay::DrawTrails(ImDrawList* dl, const wem::NodeTree& tree,
 }
 
 const edit::NodePose& NodeOverlay::PoseAtPlayhead(const edit::EditSession& session,
-                                                   const model::Actor&) {
-    const edit::PoseTime when = ctx_.app.Edit().PlayheadTime();
+                                                   const model::Actor& actor) {
+    const edit::PoseTime when = picking_ ? ctx_.app.Edit().ActorTime(ctx_.app.Documents().ActiveState(), actor)
+                                         : ctx_.app.Edit().PlayheadTime();
     const PoseKey key{&session, session.Generation(), when.clip, when.ms, when.globalMs, when.holdLoopEnds,
                       when.holdTrackEnds, true, when.held};
     if (!(key == poseKey_)) {
@@ -687,7 +695,7 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
     std::sort(order.begin(), order.end(),
               [&](u32 a, u32 b) { return points_[a].depth > points_[b].depth; });
     // Nodes' bind-pose row: a node's shipped bind, tied to its rest.
-    const bool bindShown = view.showBind && !animating_ && !skinning_ &&
+    const bool bindShown = view.showBind && !animating_ && !bonesOnly_ &&
                            tree.rig == wem::RigConvention::ExplicitBind &&
                            tree.authoritativePose < tree.poseSchema.size();
 
@@ -698,10 +706,11 @@ void NodeOverlay::DrawMarkers(ImDrawList* dl, const wem::NodeTree& tree,
         const bool isFrozen = view.frozen.Contains(point.node);
         // The symbol takes its state's colour where it is in one, exactly as
         // the 3D bodies do, and its kind's where it is not.
-        ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected, hovered_ == point.node,
+        const bool lit = hovered_ == point.node || std::find(way_.begin(), way_.end(), point.node) != way_.end();
+        ImU32 col = edit::NodeStateColorRgba(node, point.emphasis, isSelected, lit,
                                              isFrozen, point.placement);
         // See-through: half its alpha unless it is in a state, as its body is fainter.
-        if (view.seeThrough.Contains(point.node) && !isSelected && hovered_ != point.node)
+        if (view.seeThrough.Contains(point.node) && !isSelected && !lit)
             col = (col & ~IM_COL32_A_MASK) | (((col & IM_COL32_A_MASK) >> 1) & IM_COL32_A_MASK);
         const wem::NodeKind kind = edit::ShownKind(node, point.placement);
 
@@ -792,12 +801,12 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
     const edit::KeyReduceState& reduce = docState.workshop->reduce;
     const bool reducing = docState.workspace == Workspace::Workshop &&
                           docState.workshop->tool == WorkshopState::Tool::ReduceKeys && reduce.showReduced &&
-                          edit::CurrentRun(reduce.result, session.Serial(), session.Revision(), reduce.serial);
+                          edit::ShownRun(reduce.result, session.Serial(), session.Revision());
     // Fit Curves the same, from its own run (SC2_CURVE_LIFT_DESIGN.md §8.1).
     const edit::CurveFitState& fit = docState.workshop->fit;
     const bool fitting = docState.workspace == Workspace::Workshop &&
                          docState.workshop->tool == WorkshopState::Tool::FitCurves && fit.showFitted &&
-                         edit::CurrentRun(fit.result, session.Serial(), session.Revision(), fit.serial);
+                         edit::ShownRun(fit.result, session.Serial(), session.Revision());
     if (reducing && reduce.result.report.tolerance > 0.0f) {
         tints.assign(tree.size(), 0);
         for (const wem::KeyErrorRow& row : reduce.result.report.nodes) {
@@ -810,6 +819,14 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
             if (row.index < tints.size())
                 tints[row.index] = edit::KeyErrorRgba(row.maxError / fit.result.report.tolerance);
         }
+    } else if (const edit::BoneReduceState& bones = docState.workshop->bones;
+               picking_ && docState.workshop->tool == WorkshopState::Tool::ReduceBones && bones.result.plan &&
+               bones.result.session == session.Serial() && bones.result.revision == session.Revision()) {
+        // Reduce Bones marks the ones Apply would take out.
+        tints.assign(tree.size(), 0);
+        for (const u32 node : bones.result.plan->dropped)
+            if (node < tints.size())
+                tints[node] = edit::KeyErrorRgba(1.0f);
     } else if (Reposing(session)) {
         // From the sources, not from the turns: a node that was only moved is
         // yours as much as one that was turned (§0 row 9).
@@ -848,6 +865,9 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
         frame.fov = point.fov;
         shapeFrames_.push_back(frame);
     }
+    for (const u32 node : way_)
+        if (node < byNode_.size() && byNode_[node] < shapeFrames_.size())
+            shapeFrames_[byNode_[node]].lit = true;
     bodyEdges_.clear();
     edit::CameraShapeContext cameras;
     cameras.convention = edit::CameraConventionOf(session.DrawnProfile());
@@ -942,7 +962,7 @@ void NodeOverlay::SubmitShapes(const wem::NodeTree& tree, const edit::EditSessio
 
 void NodeOverlay::CollectTargets(const wem::NodeTree& tree, const edit::EditSession& session) {
     targets_.clear();
-    if (skinning_ || Reposing(session) || ReposeComparing())
+    if (bonesOnly_ || Reposing(session) || ReposeComparing())
         return;
     // The session's own view, as every pick reads: never the wheel's preview.
     const edit::NodeViewOptions& view = session.View();
@@ -1752,13 +1772,13 @@ bool NodeOverlay::Reposing(const edit::EditSession& session) const {
     // Armed means armed (§3): no slot is asked for. The first gesture makes it.
     const ReposeState& repose = ctx_.app.Edit().Repose();
     const wem::Document& document = session.Document();
-    return !animating_ && !skinning_ && repose.open && !repose.comparing &&
+    return !animating_ && !bonesOnly_ && repose.open && !repose.comparing &&
            session.ModelIndex() < document.models.size();
 }
 
 bool NodeOverlay::ReposeComparing() const {
     const ReposeState& repose = ctx_.app.Edit().Repose();
-    return !animating_ && !skinning_ && repose.open && repose.comparing;
+    return !animating_ && !bonesOnly_ && repose.open && repose.comparing;
 }
 
 edit::ReposeDrag NodeOverlay::PlanRepose(const edit::EditSession& session, std::span<const u32> nodes,
@@ -1789,7 +1809,7 @@ bool NodeOverlay::BeginReposeDrag(edit::EditSession& session, std::span<const u3
 }
 
 bool NodeOverlay::Rigging(const edit::EditSession& session) const {
-    return !animating_ && !skinning_ && session.Gizmo().rigging;
+    return !animating_ && !bonesOnly_ && session.Gizmo().rigging;
 }
 
 const char* NodeOverlay::RiggingRefusal(const edit::EditSession& session) const {
@@ -2051,7 +2071,7 @@ void NodeOverlay::RunTween(ImDrawList* dl, edit::EditSession& session) {
     }
     char tag[64];
     std::snprintf(tag, sizeof(tag), i18n::tr("tween.tag"), static_cast<int>(std::lround(amount * 100.0f)));
-    ui::DrawPointerHint(dl, tag, ui::PointerWaiting(), i18n::tr("tween.hint"));
+    ui::DrawPointerHint(dl, tag, ui::PointerWaiting(), hotkeys::Expand(i18n::tr("tween.hint")).c_str());
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.WantCaptureMouse) {
         if (tween_.written)
             session.Commit(edit::DiffClips(session.Document(), model, tween_.keys.before));
@@ -2093,11 +2113,6 @@ std::string RigPart(const wem::NodeRig& rig, const char* word) {
                        : rig.side == wem::RigSide::Right ? "right"
                                                          : "centre";
     return i18n::tr((std::string("rig.part.") + side + "." + word).c_str());
-}
-
-/// What told the rig its parts.
-std::string RigSource(const wem::NodeRig& rig) {
-    return i18n::tr((std::string("rig.source.") + wem::ToString(rig.source)).c_str());
 }
 
 /// The joint a swivel turns.
@@ -2234,7 +2249,7 @@ void NodeOverlay::RunLimbHandles(ImDrawList* dl, edit::EditSession& session) {
     const wem::NodeRig& rig = tree->nodes[handle.node].rig;
     ui::DrawPointerHint(
         dl,
-        i18n::Formatted("edit.auto_ik.swivel", RigPart(rig, SwivelJoint(rig)), RigSource(rig))
+        i18n::Formatted("edit.auto_ik.swivel", RigPart(rig, SwivelJoint(rig)), rig_words::Source(rig.source))
             .c_str(),
         ui::PointerWaiting());
     // The swivel's own drag, on the knee: the selection stays the foot.
@@ -2406,7 +2421,7 @@ std::string NodeOverlay::AutoIkHint(const edit::EditSession& session, u32 node) 
     const u32 acted = plan->tip < tree->size() ? plan->tip : node;
     const wem::NodeRig& rig = tree->nodes[acted].rig;
     const bool leg = rig.limb == wem::RigLimb::Leg;
-    const std::string source = RigSource(rig);
+    const std::string source = rig_words::Source(rig.source);
     char line[256] = {};
     switch (plan->action) {
     case edit::AutoIkAction::Reach:
@@ -2461,7 +2476,7 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     // or a trail key reaches, swivels or moves the Body, and a node with
     // nothing above it to turn is refused rather than moved away from its
     // parent. Under Rotate a marker press only selects: the gizmo turns.
-    const bool live = AutoIkLive(session);
+    const bool live = !picking_ && AutoIkLive(session);
     const bool reaching = live && session.Gizmo().tool == edit::TransformTool::Move;
     // Reposing armed, or held back for a look at the rest: the rest is not what
     // is being edited, so its own marker drag never starts (R§4.3).
@@ -2570,6 +2585,10 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
     } else if (drag_ != Drag::None) {
         hovered_ = kNoNode;
     }
+    // With Shift held, what the click would take, before it does.
+    way_.clear();
+    if (hovered_ != kNoNode && !blocked && io.KeyShift && !io.KeyCtrl)
+        way_ = edit::NodeChain(tree, DrawnView(session), selection, hovered_);
 
     if (blocked) {
         if (drag_ == Drag::Marquee) {
@@ -2654,18 +2673,28 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
         // Shift or Ctrl makes a marquee add, both make it take away.
         pressAdditive_ = io.KeyCtrl || io.KeyShift;
         pressRemove_ = io.KeyCtrl && io.KeyShift;
+        if (hovered_ != kNoNode && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            // The node and all under it, in place of what the first click did.
+            const std::vector<u32> branch = edit::NodeBranch(tree, DrawnView(session), hovered_);
+            selection = beforeClick_;
+            selection.Prune(tree.size());
+            if (edit::CombineInto(selection, edit::CombineOf(io.KeyCtrl, io.KeyShift, edit::SelectGesture::DoubleClick),
+                                  branch))
+                selection.Add(hovered_);
+            partSession_ = &session;
+            partPrimary_ = selection.Primary();
+            return;
+        }
         if (hovered_ != kNoNode) {
-            if (PressBody(session, hovered_, pressAdditive_)) {
+            beforeClick_ = selection;
+            if (!picking_ && PressBody(session, hovered_, pressAdditive_)) {
                 // A selected camera's other part, added or taken back.
             } else if (pressRemove_) {
                 selection.Remove(hovered_);
             } else if (io.KeyCtrl) {
                 selection.Toggle(hovered_);
             } else if (io.KeyShift) {
-                std::vector<u32> under;
-                for (const u32 node : tree.subtree(hovered_))
-                    under.push_back(node);
-                selection.AddAll(under);
+                selection.AddAll(edit::NodeChain(tree, DrawnView(session), selection, hovered_));
                 selection.Add(hovered_);
             } else if (!selection.Contains(hovered_)) {
                 selection.Set(hovered_);
@@ -2675,6 +2704,8 @@ void NodeOverlay::Interact(ImDrawList* dl, wem::NodeTree& tree, edit::EditSessio
             // `PressBody` has said what the press left picked.
             partSession_ = &session;
             partPrimary_ = selection.Primary();
+            if (picking_)
+                return;
             // Armed, a press on a selected marker under Move is a gesture on
             // the pending pose; under Rotate it only selects.
             if (reposeHeld) {
@@ -2896,7 +2927,15 @@ void NodeOverlay::BeginLinkPick() {
     linkSession_ = ctx_.app.Edit().Session();
     linkPick_ = linkSession_ != nullptr;
     ridePick_ = false;
+    ask_.reset();
     create_.Disarm();
+}
+
+void NodeOverlay::BeginNodeAsk(NodeAsk ask) {
+    linkSession_ = ctx_.app.Edit().Session();
+    linkPick_ = linkSession_ != nullptr;
+    ridePick_ = false;
+    ask_ = std::move(ask);
 }
 
 void NodeOverlay::BeginCreate(edit::CreateTool tool) {
@@ -2938,27 +2977,31 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
                     return false;
         return true;
     };
-    const bool fits = pick != kNoNode && (ridePick_ ? canRide()
-                                                    : edit::CanLinkTo(tree, session.Selection().Nodes(), pick));
+    const bool fits = pick != kNoNode && (ask_        ? ask_->fits(tree, pick)
+                                          : ridePick_ ? canRide()
+                                                      : edit::CanLinkTo(tree, session.Selection().Nodes(), pick));
     // Only a node the selection can hang off lights up; the one it cannot is
     // said in words beside the pointer instead.
     if (fits)
         hovered_ = pick;
 
     // The rubber band 3ds Max draws: from the node being linked to the pointer.
-    const u32 primary = session.Selection().Primary();
+    // A node still to be made has no place to band from.
+    const u32 primary = create_.Armed() ? kNoNode : session.Selection().Primary();
     if (primary < tree.size() && points_[byNode_[primary]].onScreen)
         dl->AddLine(points_[byNode_[primary]].screen, mouse, ui::MarqueeLine(), 1.5f);
 
     char hint[192];
-    if (fits && ridePick_) {
+    if (fits && (ask_ || ridePick_)) {
         const wem::Node& target = tree.nodes[pick];
-        i18n::Format(hint, sizeof(hint), "app.label_value", i18n::tr("edit.wheel.rig.rides"),
+        i18n::Format(hint, sizeof(hint), "app.label_value", i18n::tr(ask_ ? ask_->label : "edit.wheel.rig.rides"),
                      target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
     } else if (fits) {
         const wem::Node& target = tree.nodes[pick];
         std::snprintf(hint, sizeof(hint), i18n::tr("edit.link.to"),
                       target.name.empty() ? wem::ToString(target.kind) : target.name.c_str());
+    } else if (ask_) {
+        std::snprintf(hint, sizeof(hint), "%s", i18n::tr(pick != kNoNode ? ask_->refused : "edit.pick.view"));
     } else if (ridePick_) {
         std::snprintf(hint, sizeof(hint), "%s",
                       i18n::tr(pick != kNoNode ? "edit.wheel.rig.pick.refused" : "edit.wheel.rig.pick"));
@@ -2976,7 +3019,9 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     // A refused node keeps the pick up, so the next click can be the right
     // one; empty space is "never mind".
     if (fits) {
-        if (ridePick_) {
+        if (ask_) {
+            ask_->take(session, pick);
+        } else if (ridePick_) {
             const std::vector<u32> riders = session.Selection().Nodes();
             session.Commit(edit::SetRig(session.Document().models[session.ModelIndex()], riders,
                                         edit::RigField::RidesWith, pick));
@@ -3225,7 +3270,9 @@ void NodeOverlay::Build() {
     const bool shown = state.workspace == Workspace::Nodes ||
                        state.workspace == Workspace::Animations ||
                        state.workspace == Workspace::Skin;
-    if (state.mode != ViewerMode::Edit || !shown || !tree || !actor) {
+    // And the Workshop's tools that act on nodes, to pick them on.
+    picking_ = state.workspace == Workspace::Workshop && WorkshopState::ShowsRig(state.workshop->tool);
+    if (state.mode != ViewerMode::Edit || !(shown || picking_) || !tree || !actor) {
         // A key drag has written the document; it goes back to the press.
         if (keyDragging_ && session)
             CancelKeyDrag(*session);
@@ -3254,12 +3301,17 @@ void NodeOverlay::Build() {
         ghosts_.clear();
         animating_ = false;
         blockedByHost_ = false;
+        picking_ = bonesOnly_ = false;
+        way_.clear();
         return;
     }
     // Animations keys instead of editing the rest, and has no Create and no
     // Link (EDIT_MODE_ANIMATIONS_DESIGN.md §2.3). A drag the workspace changed
     // under ends where it is.
     skinning_ = state.workspace == Workspace::Skin;
+    bonesOnly_ = skinning_ || picking_;
+    if (picking_)
+        skinView_ = edit::WorkshopRigView(*session);
     if (skinning_) {
         skinView_ = edit::SkinRigView(*session);
         // Its one hover is the skin overlay's, which is built after this.
@@ -3267,7 +3319,7 @@ void NodeOverlay::Build() {
     }
     // The viewport bar's eye is off: no kind is drawn, and so none is picked.
     if (!ctx_.app.OverlaysShown()) {
-        if (!skinning_)
+        if (!bonesOnly_)
             skinView_ = session->View();
         for (u32 g = 0; g < static_cast<u32>(edit::NodeKindGroup::Count); ++g)
             edit::SetGroupShown(skinView_, static_cast<edit::NodeKindGroup>(g), false);
@@ -3322,7 +3374,8 @@ void NodeOverlay::Build() {
     // where this frame's pointer put it. The frame whose click finished a
     // shape and put the tool down is still Create's, or that click would go
     // on to pick past the new node.
-    const bool creating = create_.Armed();
+    // A form's pick over an armed Create, its parent's, has the clicks first.
+    const bool creating = create_.Armed() && !(linkPick_ && ask_);
     const Matrix44f docToRender =
         edit::DocumentToRender(actor->worldTransform, actor->worldScale, session->Document().space);
     if (creating) {
@@ -3377,6 +3430,17 @@ void NodeOverlay::Build() {
         wantsMouse_ = false;
         return;
     }
+    // The Workshop's is picked on and never moved.
+    if (picking_) {
+        tools::ResetGizmo(tools::GizmoOwner::Nodes);
+        const bool up = ctx_.app.OverlaysShown() && skinView_.showBones;
+        if (up)
+            Interact(dl, *tree, *session, blocked);
+        else
+            hovered_ = kNoNode;
+        wantsMouse_ = up && !blocked;
+        return;
+    }
 
     // A Tween in hand takes the pointer, as Create does: the markers stay, the
     // gizmo and the picks wait.
@@ -3403,7 +3467,7 @@ void NodeOverlay::Build() {
         return;
     }
 
-    if (linkPick_ && session->Selection().Empty())
+    if (linkPick_ && !ask_ && session->Selection().Empty())
         linkPick_ = false;
     if (linkPick_) {
         // Pressed from the ribbon, never mid-drag, so there is nothing to

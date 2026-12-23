@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/pick_lists.h"
 #include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/mesh/mesh_panel.h"
@@ -328,20 +329,19 @@ void MeshPanel::BuildList(edit::EditSession& session) {
         }
         Tip("edit.mesh.row.eye");
 
+        const bool selected = picks.Contains(m);
         const bool dim = absent != MeshOverlay::Absent::None;
         if (dim)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(selected));
         ImGui::TableNextColumn();
         char index[16];
         std::snprintf(index, sizeof(index), "%u", m);
-        const bool selected = picks.Contains(m);
         // Outside the drawn profile: listed, out of reach, and a right-click
         // away from being in it again.
         const bool outside = absent == MeshOverlay::Absent::OutOfProfile;
-        if (ImGui::Selectable(index, selected,
-                              ImGuiSelectableFlags_SpanAllColumns |
-                                  ImGuiSelectableFlags_AllowOverlap |
-                                  ImGuiSelectableFlags_AllowDoubleClick) &&
+        if (ui::PickRow(index, selected,
+                        ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
+                            ImGuiSelectableFlags_AllowDoubleClick) &&
             !outside) {
             const ImGuiIO& io = ImGui::GetIO();
             anchor_ = edit::ListClick(picks, anchor_, m, io.KeyCtrl, io.KeyShift, rows);
@@ -383,7 +383,7 @@ void MeshPanel::BuildList(edit::EditSession& session) {
             ImGui::SetScrollHereY(0.5f);
 
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(mesh.name.c_str());
+        ui::NameText(mesh.name);
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(SlotLabel(model, SlotOf(mesh)).c_str());
         ImGui::TableNextColumn();
@@ -499,7 +499,7 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
 void MeshPanel::BuildMeshSection(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const edit::MeshSelection& picks = session.MeshPicks();
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.mesh"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("edit.mesh.section.mesh", ui::Icon::Mesh))
         return;
 
     // A name belongs to one mesh.
@@ -575,7 +575,7 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     wem::Model& model = session.Document().models[session.ModelIndex()];
     const edit::MeshSelection& picks = session.MeshPicks();
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.material"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("edit.mesh.section.material", ui::Icon::Material))
         return;
     std::set<u32> slots;
     std::vector<edit::SectionRef> sections;
@@ -592,19 +592,16 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
         const std::string preview = shown.size() == 1 ? SlotLabel(model, *shown.begin()) : kMixed;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
                                 ImGui::GetStyle().ItemSpacing.x);
-        if (ImGui::BeginCombo("##material", preview.c_str())) {
+        if (ui::SearchCombo combo("##material", preview.c_str(), model.materialSlots.size()); combo) {
             // First, above every slot: none. A mesh made here starts with none, so
             // the state has to be reachable again once one has been chosen.
-            if (ImGui::Selectable(SlotLabel(model, wem::kInvalidIndex).c_str(),
-                                  shown.size() == 1 && *shown.begin() == wem::kInvalidIndex))
+            if (combo.Row(SlotLabel(model, wem::kInvalidIndex).c_str(),
+                          shown.size() == 1 && *shown.begin() == wem::kInvalidIndex))
                 picked = wem::kInvalidIndex;
-            for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
-                ImGui::BeginDisabled(!usable(slot));
-                if (ImGui::Selectable(SlotLabel(model, slot).c_str(), shown.size() == 1 && *shown.begin() == slot))
+            for (u32 slot = 0; slot < model.materialSlots.size(); ++slot)
+                if (combo.Row(SlotLabel(model, slot).c_str(), shown.size() == 1 && *shown.begin() == slot,
+                              usable(slot)))
                     picked = slot;
-                ImGui::EndDisabled();
-            }
-            ImGui::EndCombo();
         }
         ImGui::SameLine();
         // Nothing to go to when the selection wears no material.
@@ -693,7 +690,7 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
 void MeshPanel::BuildColourSection(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const edit::MeshSelection& picks = session.MeshPicks();
-    const bool open = ImGui::CollapsingHeader(T("edit.mesh.section.colour"), ImGuiTreeNodeFlags_DefaultOpen);
+    const bool open = ui::Section("edit.mesh.section.colour", ui::Icon::Paint);
     Tip("edit.mesh.section.colour.tip");
     if (!open)
         return;
@@ -753,7 +750,7 @@ void MeshPanel::BuildColourSection(edit::EditSession& session) {
 void MeshPanel::BuildFlagsSection(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const edit::MeshSelection& picks = session.MeshPicks();
-    const bool open = ImGui::CollapsingHeader(T("edit.mesh.section.flags"), ImGuiTreeNodeFlags_DefaultOpen);
+    const bool open = ui::Section("edit.mesh.section.flags", ui::Icon::Visible);
     Tip("edit.mesh.section.flags.tip");
     if (!open)
         return;
@@ -827,7 +824,7 @@ void MeshPanel::BuildFlagsSection(edit::EditSession& session) {
 
 void MeshPanel::BuildAnimationSection(edit::EditSession& session) {
     const edit::MeshSelection& picks = session.MeshPicks();
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.animation")))
+    if (!ui::Section("edit.mesh.section.animation", ui::Icon::Animation, false))
         return;
     // What keys these meshes, read-only; the Curve Editor edits it.
     for (const u32 m : picks.Items()) {
@@ -859,7 +856,7 @@ void MeshPanel::BuildAnimationSection(edit::EditSession& session) {
 
 void MeshPanel::BuildStatistics(edit::EditSession& session, const std::vector<u32>& meshes) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.stats")))
+    if (!ui::Section("edit.mesh.section.stats", ui::Icon::List, false))
         return;
     // What the file gets: the document's profile, or the drawn one where it
     // edits Generic, which is no `.mdx` profile (C54).
@@ -931,7 +928,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     // (§5.6). The rows themselves are `BuildToolFields`, which the caddy also
     // calls: one description, two hosts, and a field cannot appear in one and
     // not the other.
-    if (ImGui::CollapsingHeader(T("edit.mesh.section.tool"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("edit.mesh.section.tool", ui::Icon::Edit)) {
         edit::ElementTools& tools = session.ElementToolState();
         if (const char* refusal = elements_.Refusal())
             ui::WrappedText(hotkeys::Expand(T(refusal)).c_str());
@@ -1038,7 +1035,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     BuildPivotSection(session);
     // The Shading section (§5.5): whether what moves is re-shaded, and the
     // angle a tool's new edges harden at (§3.12).
-    if (ImGui::CollapsingHeader(T("edit.mesh.section.shading"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ui::Section("edit.mesh.section.shading", ui::Icon::RecomputeNormals)) {
         edit::ElementTools& tools = session.ElementToolState();
         ImGui::Checkbox(T("edit.mesh.transform.recompute_normals"), &tools.recomputeNormals);
         Tip("edit.mesh.transform.recompute_normals.tip");
@@ -1068,7 +1065,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
 }
 
 void MeshPanel::BuildTopologySection(edit::EditSession& session) {
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.topology"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (!ui::Section("edit.mesh.section.topology", ui::Icon::TriMesh))
         return;
     edit::ElementTools& tools = session.ElementToolState();
     const edit::LiveGesture* live = session.Live();
@@ -1250,7 +1247,7 @@ void MeshPanel::BuildLodSection(edit::EditSession& session) {
         return;
     if (lodsShot_)
         ImGui::SetNextItemOpen(true);
-    if (!ImGui::CollapsingHeader(T("edit.mesh.section.lods")))
+    if (!ui::Section("edit.mesh.section.lods", ui::Icon::Lods, false))
         return;
     wem::Document& document = session.Document();
     const u32 m = session.ModelIndex();

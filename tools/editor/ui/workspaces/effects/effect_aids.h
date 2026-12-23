@@ -74,6 +74,15 @@ public:
     /// Its flipbook (D§8.5): whether the material plays it, the grid and its
     /// walk, *Play as a flipbook* and the random start.
     void BuildSc2Flipbook(edit::EditSession& session, u32 node);
+    /// The field of the form a warning's arrow asked for, once: the section it
+    /// is in and its own key; null while none was asked for.
+    struct Shown {
+        const char* section = nullptr;
+        const char* field = nullptr;
+    };
+    Shown TakeShown() {
+        return std::exchange(show_, {});
+    }
     /// After the frame: what it asked to see is decoded, and the material
     /// still rendered. True when that touched the active scene.
     bool RenderOffscreen(f32 dt);
@@ -91,6 +100,14 @@ private:
     void BuildRibbonMaterial(edit::EditSession& session, u32 node);
     void BuildTrail(edit::EditSession& session, u32 node);
     void BuildRibbonNumbers(edit::EditSession& session, u32 node);
+    /// What is wrong, and the form's field that puts it right.
+    struct Warning {
+        const char* text;
+        const char* section;
+        const char* field;
+    };
+    /// One line each, an arrow before it to that field.
+    void BuildWarnings(std::span<const Warning> warnings);
     /// The frame's caches begun.
     void BeginFrame();
     /// Before a write: the gesture's "before", taken once.
@@ -146,6 +163,7 @@ private:
     bool textureAnimation_ = false;
     bool noMaterial_ = false;
 
+    Shown show_;
     /// What a shot scrolls the panel to: Numbers, or a StarCraft II system's
     /// Flipbook (1) or Life (2).
     bool scrollToNumbers_ = false;

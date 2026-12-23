@@ -1,5 +1,6 @@
 // The Materials workspace's layer form (material_panel.h).
 
+#include "ui/pick_lists.h"
 #include "ui/workspaces/materials/material_form_widgets.h"
 #include "ui/workspaces/materials/material_forms_shared.h"
 #include "ui/workspaces/materials/material_panel.h"
@@ -43,12 +44,15 @@ using ui::TextureLabel;
 /// A layer's shading bits a checkbox can say the effect of (§7.3, §7.4). Wrap
 /// is on the texture and Unlit is unmeasured: both stay in the raw word only.
 constexpr Bit kLayerBits[] = {
-    {0x1, "mat.bit.unshaded"},      {0x10, "mat.bit.two_sided"},   {0x20, "mat.bit.unfogged"},
-    {0x40, "mat.bit.no_depth_test"}, {0x80, "mat.bit.no_depth_set"},
+    {0x1, "mat.bit.unshaded", "mat.bit.unshaded.tip"},
+    {0x10, "mat.bit.two_sided", "mat.bit.two_sided.tip"},
+    {0x20, "mat.bit.unfogged", "mat.bit.unfogged.tip"},
+    {0x40, "mat.bit.no_depth_test", "mat.bit.no_depth_test.tip"},
+    {0x80, "mat.bit.no_depth_set", "mat.bit.no_depth_set.tip"},
 };
 
 /// Read by the shadow pass from any layer Reforged's HD pass draws.
-constexpr Bit kBackFacesShadows{0x200, "mat.bit.back_faces_shadows"};
+constexpr Bit kBackFacesShadows{0x200, "mat.bit.back_faces_shadows", "mat.bit.back_faces_shadows.tip"};
 
 /// Read only with an ORM map, which only the six-slot layers have.
 constexpr Bit kAmbientOcclusion{0x400, "mat.bit.ambient_occlusion", "mat.bit.ambient_occlusion.tip"};
@@ -143,13 +147,13 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     // ---- Blend mode ----
     {
         int filter = static_cast<int>(layer.filterMode);
-        if (ImGui::Combo(T("mat.field.filter_mode"), &filter,
-                         [](void*, int i) { return T(kFilterKeys[i]); }, nullptr,
-                         static_cast<int>(std::size(kFilterKeys)))) {
+        if (ui::MixedKeyCombo(T("mat.field.filter_mode"), filter, kFilterKeys,
+                              spread_.Ask(block, layer.filterMode) != 0)) {
             layer.filterMode = static_cast<native::MdxFilterMode>(filter);
             DiscreteWrite(session, material, block);
             return;
         }
+        ImGui::SetItemTooltip("%s", T("mat.field.filter_mode.tip"));
     }
 
     // ---- Maps: one colour map for a classic layer, six fixed rows for HD ----
@@ -169,7 +173,8 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     };
     if (!hd) {
         u32 texture = edit::ColourMapOfLayer(layer);
-        if (TexturePicker(T("mat.field.colour_map"), document, texture)) {
+        const u32& held = layer.subTextures.empty() ? layer.textureId : layer.subTextures.front().textureId;
+        if (TexturePicker(T("mat.field.colour_map"), document, texture, spread_.Ask(block, held) != 0)) {
             mapPicked(0, texture);
             return;
         }
@@ -177,6 +182,9 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     } else {
         const f32 side = ImGui::GetFrameHeight();
         const f32 inner = ImGui::GetStyle().ItemInnerSpacing.x;
+        const form_kit::LabelRoom room({"mat.slot.diffuse", "mat.slot.normal", "mat.slot.orm", "mat.slot.emissive",
+                                        "mat.slot.team", "mat.slot.environment"},
+                                       side + inner);
         for (u32 s = 0; s < std::size(kSlotKeys) && s < layer.subTextures.size(); ++s) {
             ImGui::PushID(static_cast<int>(s));
             // Every slot has a texture set of its own (§7.6). Its button leads
@@ -202,21 +210,28 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
             // bound, so the row is shown and not offered (§7.4).
             ImGui::BeginDisabled(s == kEnvironmentSlot);
             u32 texture = layer.subTextures[s].textureId;
-            if (TexturePicker(T(kSlotKeys[s]), document, texture, side + inner)) {
+            if (TexturePicker(T(kSlotKeys[s]), document, texture,
+                              spread_.Ask(block, layer.subTextures[s].textureId) != 0)) {
                 mapPicked(s, texture);
                 ImGui::EndDisabled();
                 ImGui::PopID();
                 return;
             }
-            ImGui::SameLine();
-            if (ImGui::SmallButton(T("mat.slot.stock"))) {
-                session.Commit(edit::SetSlotToStock(session.Document(), session.ModelIndex(),
-                                                    session.Profile(), material, index, s));
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - side);
+            if (track_ui::ToolButton("##stock", ui::Icon::Purge, false, T("mat.slot.stock"),
+                                     T("mat.slot.stock.tip"))) {
+                std::vector<edit::MaterialValueEdit> edits;
+                const auto stock = [&](u32 one) {
+                    edits.push_back(edit::SetSlotToStock(session.Document(), session.ModelIndex(), session.Profile(),
+                                                         one, index, s));
+                };
+                stock(material);
+                std::for_each(spread_.Others().begin(), spread_.Others().end(), stock);
+                CommitTogether(session, std::move(edits));
                 ImGui::EndDisabled();
                 ImGui::PopID();
                 return;
             }
-            ImGui::SetItemTooltip("%s", T("mat.slot.stock.tip"));
             ImGui::EndDisabled();
             if (s == kEnvironmentSlot)
                 ImGui::SetItemTooltip("%s", T("mat.slot.environment.tip"));
@@ -230,8 +245,10 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
 
     // ---- Alpha ----
     {
-        const bool changed = ImGui::SliderFloat(T("mat.field.alpha"), &layer.alpha, 0.0f, 1.0f, "%.3f");
+        const bool changed = ui::MixedSlider(T("mat.field.alpha"), &layer.alpha, 0.0f, 1.0f, "%.3f",
+                                             spread_.Ask(block, layer.alpha) != 0);
         ContinuousWrite(session, material, changed, block);
+        ImGui::SetItemTooltip("%s", T("mat.field.alpha.tip"));
         MaterialCurves(session, slot, index, wem::Channel::Alpha, keyed.alpha != 0);
     }
 
@@ -239,20 +256,26 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
     ImGui::TextDisabled("%s", T("mat.field.shading"));
     {
         u32 word = static_cast<u32>(layer.shadingFlags);
+        const u32 differ = spread_.AskBits(block, layer.shadingFlags);
+        u32 pressed = 0;
         bool changed = false;
         for (const Bit& bit : kLayerBits)
-            changed |= BitCheckbox(bit, word);
+            changed |= BitCheckbox(bit, word, differ, &pressed);
         if (reforgedFields)
-            changed |= BitCheckbox(kBackFacesShadows, word);
+            changed |= BitCheckbox(kBackFacesShadows, word, differ, &pressed);
         if (hd) {
-            changed |= BitCheckbox(kAmbientOcclusion, word);
+            changed |= BitCheckbox(kAmbientOcclusion, word, differ, &pressed);
         } else {
-            const Bit sphere{kSphereEnvMap, "mat.bit.sphere_env"};
-            changed |= BitCheckbox(sphere, word);
+            const Bit sphere{kSphereEnvMap, "mat.bit.sphere_env", "mat.bit.sphere_env.tip"};
+            changed |= BitCheckbox(sphere, word, differ, &pressed);
         }
-        if (HexWord(T("mat.field.raw_flags"), word))
+        if (HexWord(T("mat.field.raw_flags"), word, differ != 0)) {
+            pressed = ~0u;
             changed = true;
+        }
+        ImGui::SetItemTooltip("%s", T("mat.m3.raw_flags.tip"));
         if (changed) {
+            spread_.Set(pressed);
             layer.shadingFlags = static_cast<native::MdxShadingFlag>(word);
             DiscreteWrite(session, material, block);
             return;
@@ -269,10 +292,12 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
                                                    edit::ExportedUvSets(session.Profile())));
         int coord = static_cast<int>(layer.coordId);
         ImGui::BeginDisabled(sphere);
-        const bool changed = ImGui::SliderInt(T("mat.field.uv_set"), &coord, 0, std::max(0, sets - 1));
+        const bool changed = ui::MixedSliderInt(T("mat.field.uv_set"), &coord, 0, std::max(0, sets - 1),
+                                                spread_.Ask(block, layer.coordId) != 0);
         layer.coordId = static_cast<u32>(std::clamp(coord, 0, std::max(0, sets - 1)));
         ContinuousWrite(session, material, changed, block);
         ImGui::EndDisabled();
+        form_kit::Tip("mat.field.uv_set.tip");
     }
 
     // ---- Shader: all four in a Reforged model, SD alone in a classic one ----
@@ -284,25 +309,33 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         for (const Shader& shader : kShaders)
             if (shader.type == layer.shaderType)
                 current = T(shader.key);
-        if (ImGui::BeginCombo(T("mat.field.shader"), current)) {
+        const bool shaderMixed = spread_.Ask(block, layer.shaderType) != 0;
+        if (ImGui::BeginCombo(T("mat.field.shader"), shaderMixed ? ui::kMixed : current)) {
             for (const Shader& shader : kShaders) {
                 // A classic model's list is SD alone: the others are not its to use.
                 if (classic && !edit::ShaderAllowed(block, profile, shader.type))
                     continue;
                 const bool allowed = edit::ShaderAllowed(block, profile, shader.type);
                 ImGui::BeginDisabled(!allowed);
-                const bool picked = ImGui::Selectable(T(shader.key), shader.type == layer.shaderType);
+                const bool held = shader.type == layer.shaderType && !shaderMixed;
+                const bool picked = ImGui::Selectable(T(shader.key), held);
                 ImGui::EndDisabled();
                 if (!allowed)
                     ImGui::SetItemTooltip("%s", T("mat.shader.one_hd_layer.tip"));
                 else if (shader.tip)
                     ImGui::SetItemTooltip("%s", T(shader.tip));
-                if (picked && allowed && shader.type != layer.shaderType) {
+                if (picked && allowed && !held) {
                     ImGui::EndCombo();
                     // Reshaped where the renderer reads it, the neutrals an HD
                     // layer needs interned, in one entry.
-                    session.Commit(edit::SetLayerShader(session.Document(), session.ModelIndex(),
-                                                        profile, material, index, shader.type));
+                    std::vector<edit::MaterialValueEdit> edits;
+                    const auto reshade = [&](u32 one) {
+                        edits.push_back(edit::SetLayerShader(session.Document(), session.ModelIndex(), profile, one,
+                                                             index, shader.type));
+                    };
+                    reshade(material);
+                    std::for_each(spread_.Others().begin(), spread_.Others().end(), reshade);
+                    CommitTogether(session, std::move(edits));
                     return;
                 }
             }
@@ -310,34 +343,41 @@ void MaterialPanel::BuildLayerForm(edit::EditSession& session, u32 slot, u32 mat
         }
         if (classic)
             ImGui::SetItemTooltip("%s", T("mat.shader.classic_sd.tip"));
-        else if (materialWide)
-            ImGui::SetItemTooltip("%s", T("mat.shader.material_wide.tip"));
+        else
+            ImGui::SetItemTooltip("%s", T(materialWide ? "mat.shader.material_wide.tip" : "mat.field.shader.tip"));
     }
 
     if (reforgedFields) {
         // ---- Emissive and fresnel (§7.4) ----
         {
-            const bool changed = ImGui::DragFloat(T("mat.field.emissive_gain"), &layer.emissiveGain,
-                                                  0.01f, 0.0f, FLT_MAX, "%.3f");
+            const bool changed = ui::MixedDrag(T("mat.field.emissive_gain"), &layer.emissiveGain, 1, 0.01f, 0.0f,
+                                               FLT_MAX, "%.3f", 0, spread_.Ask(block, layer.emissiveGain));
             layer.emissiveGain = std::max(0.0f, layer.emissiveGain);
             ContinuousWrite(session, material, changed, block);
+            ImGui::SetItemTooltip("%s", T("mat.field.emissive_gain.tip"));
             MaterialCurves(session, slot, index, wem::Channel::Emissive, keyed.emissive != 0);
         }
         {
-            const bool changed = ImGui::ColorEdit3(T("mat.field.fresnel_colour"), layer.fresnelColor.data.data());
+            const bool changed = FieldColour(T("mat.field.fresnel_colour"), layer.fresnelColor.data.data(), 3,
+                                             spread_.Ask(block, layer.fresnelColor) != 0);
             ContinuousWrite(session, material, changed, block);
+            ImGui::SetItemTooltip("%s", T("mat.field.fresnel_colour.tip"));
             FresnelCurves(session, slot, index, wem::Channel::Color, keyed.fresnelColour != 0);
         }
         {
             const bool changed =
-                ImGui::SliderFloat(T("mat.field.fresnel_opacity"), &layer.fresnelOpacity, 0.0f, 1.0f, "%.3f");
+                ui::MixedSlider(T("mat.field.fresnel_opacity"), &layer.fresnelOpacity, 0.0f, 1.0f, "%.3f",
+                                spread_.Ask(block, layer.fresnelOpacity) != 0);
             ContinuousWrite(session, material, changed, block);
+            ImGui::SetItemTooltip("%s", T("mat.field.fresnel_opacity.tip"));
             FresnelCurves(session, slot, index, wem::Channel::Alpha, keyed.fresnelOpacity != 0);
         }
         {
             const bool changed =
-                ImGui::SliderFloat(T("mat.field.fresnel_team"), &layer.fresnelTeamColor, 0.0f, 1.0f, "%.3f");
+                ui::MixedSlider(T("mat.field.fresnel_team"), &layer.fresnelTeamColor, 0.0f, 1.0f, "%.3f",
+                                spread_.Ask(block, layer.fresnelTeamColor) != 0);
             ContinuousWrite(session, material, changed, block);
+            ImGui::SetItemTooltip("%s", T("mat.field.fresnel_team.tip"));
             FresnelCurves(session, slot, index, wem::Channel::Weight, keyed.fresnelTeam != 0);
         }
     }
@@ -388,21 +428,21 @@ bool MaterialPanel::SetTextureCombo(const char* id, const wem::Document& documen
     const u32 shown = texture;
     const f32 room = width - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x * 2.0f;
     ImGui::SetNextItemWidth(width);
-    if (ImGui::BeginCombo(id, RowTextureName(document, texture, room, shared).c_str())) {
+    if (ui::SearchCombo combo(id, RowTextureName(document, texture, room, shared).c_str(), document.textures.size());
+        combo)
         for (u32 t = 0; t < document.textures.size(); ++t) {
+            const std::string name = TextureLabel(document, t);
+            if (!combo.Shows(name.c_str()))
+                continue;
             // One the set holds already is not picked a second time.
-            const bool held = t != texture && std::find(taken.begin(), taken.end(), t) != taken.end();
-            ImGui::BeginDisabled(held);
-            if (ImGui::Selectable(TextureLabel(document, t).c_str(), t == texture) && t != texture) {
+            const bool held = t != shown && std::find(taken.begin(), taken.end(), t) != taken.end();
+            if (combo.Row(name.c_str(), t == shown, !held) && t != shown) {
                 texture = t;
                 picked = true;
             }
-            ImGui::EndDisabled();
             if (!document.textures[t].path.empty() && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", document.textures[t].path.c_str());
         }
-        ImGui::EndCombo();
-    }
     // The row shows a short name: the whole of it is here.
     if (shown < document.textures.size() && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s\n%s", TextureLabel(document, shown).c_str(), document.textures[shown].path.c_str());
