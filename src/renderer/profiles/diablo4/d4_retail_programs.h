@@ -102,7 +102,7 @@ bool D4RetailCarries(u64 vsProgram, u64 psProgram);
 
 /// The engine target's constant buffers (d4_shaders types/cbuffers.slang), in
 /// 16-byte rows: b0 the frame's, b1 the draw's, b2 the pose's.
-inline constexpr u32 kD4CbWind8Rows = 27, kD4CbWind9Rows = 25, kD4InstanceRows = 18;
+inline constexpr u32 kD4CbWind8Rows = 27, kD4CbWind9Rows = 25, kD4InstanceRows = 18, kD4DecalRows = 20;
 struct D4ModuleDrawCb {
     D4CbCommon common;
     D4CbAppearance appearance;

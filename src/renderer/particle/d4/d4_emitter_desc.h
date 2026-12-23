@@ -44,9 +44,11 @@ enum : u32 {
     kCapNormalVelocity = 0x400000,
 };
 
-/// One `ptFrame` entry: a frame's rectangle in its texture.
+/// One `ptFrame` entry: a frame's rectangle in its texture, and the part of
+/// it that is not clear, which a decal's box is cut to.
 struct TexFrame {
     f32 u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+    f32 trimU0 = 0.0f, trimV0 = 0.0f, trimU1 = 1.0f, trimV1 = 1.0f;
 };
 
 enum class TexAnimKind : u8 { None, Scale, FrameByFrame, FrameByFrameCurve, Translation, TranslationCurve };
@@ -108,6 +110,9 @@ struct EmitterDesc {
     f32 blendPercentage = 1.0f;
     i32 alignment = 0;
     Vector3f alignmentOffset{0, 0, 0};
+    /// `unk_a79a409`: how far a decal's box (`eType` 6) reaches from its
+    /// particle, to either side along the facing's Z.
+    f32 decalDepth = 0.0f;
     /// `unk_daaa964` (the draw's cb4[23].x): each corner's normal leans out
     /// along its offset by it.
     f32 normalBend = 0.0f;

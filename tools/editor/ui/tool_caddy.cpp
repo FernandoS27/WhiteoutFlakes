@@ -2,6 +2,7 @@
 #include "ui/text_layout.h"
 #include "ui/tool_caddy.h"
 
+#include "edit/shape_tools.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/form_kit.h"
@@ -192,7 +193,7 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         tools.shape.conformWay = static_cast<edit::ConformWay>(value);
         break;
     case edit::ToolParam::CircleAxis:
-        tools.shape.circleAxis = static_cast<edit::CircleAxis>(value);
+        edit::ChooseCircleAxis(tools.shape, static_cast<edit::CircleAxis>(value));
         break;
     case edit::ToolParam::CircleFit:
         tools.shape.circleFit = static_cast<edit::CircleFit>(value);

@@ -691,7 +691,12 @@ Shaped PlanCircles(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
                    const std::function<bool(const Vector3f&)>& copied, CirclesPlanned& planned) {
     const ShapeGraph graph(mesh);
     const std::optional<Vector3f> given = GivenWay(settings);
-    Reader read(mesh, graph, given);
+    // Turned by hand it goes on having the circles it had.
+    const bool turned = given && !settings.circleHeld.empty();
+    Reader read(mesh, graph,
+                !turned                                ? given
+                : settings.circleRead.length() > 0.5f ? std::optional(settings.circleRead)
+                                                      : std::nullopt);
     read.Read(set);
     if (read.edgeOn)
         planned.left = ViewerRefusal::AxisAcross;
@@ -704,9 +709,22 @@ Shaped PlanCircles(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
         for (const u32 p : run.points)
             mine.push_back(graph.pos[p]);
         run.copy = copied && std::all_of(mine.begin(), mine.end(), copied);
+        if (turned) {
+            run.axis = *given;
+            // Seen as a line from there, it is no circle. A copy goes by its source.
+            if (!run.copy && (run.closed ? !GoesRound(mine, run.axis, Mean(mine)) : !ArcMiddle(mine, run.axis)))
+                return Refused(planned.left = ViewerRefusal::AxisAcross);
+        }
         // Turned alike, whichever way each faces.
         if (run.axis.dot(read.runs.front().axis) < 0.0f)
             run.axis = run.axis * -1.0f;
+        const Vector3f mean = Mean(mine);
+        const u32 point = *std::min_element(run.points.begin(), run.points.end());
+        for (const HeldCircle& held : settings.circleHeld)
+            if (held.point == point && (held.mean - mean).length() <= 1e-5f * (1.0f + mean.length()))
+                run.middle = held.through + run.axis * (mean - held.through).dot(run.axis);
+        if (!run.copy)
+            planned.found.middles.push_back({point, mean, run.middle});
     }
     // One line through the middle of them all, the way they face together.
     if (settings.circleOneAxis && !planned.line) {
@@ -720,7 +738,8 @@ Shaped PlanCircles(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
             count += 1.0f;
         }
         if (count > 0.0f)
-            planned.line = std::pair(middle * (1.0f / count), given.value_or(way.normalized()));
+            planned.line = std::pair(settings.circleHeld.empty() ? middle * (1.0f / count) : settings.circleStand,
+                                     given.value_or(way.normalized()));
     }
     if (settings.circleOneAxis && planned.line)
         for (usize r = 0; r < read.runs.size(); ++r) {
@@ -750,10 +769,10 @@ Shaped PlanCircles(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
             found.normal = run.axis;
             found.fitted = run.radius;
         }
-        // How far along the line the ones on it reach.
+        // How far along the line the ones on it reach, as they will lie.
         const Vector3f away = run.middle + settings.circleMove - found.center;
         if (Across(away, found.normal).length() < found.fitted)
-            for (const Vector3f& p : places[r]) {
+            for (const Vector3f& p : settings.circleFlatten && run.ordered ? Places{Mean(places[r])} : places[r]) {
                 const f32 at = (p + settings.circleMove - found.center).dot(found.normal);
                 found.low = std::min(found.low, at);
                 found.high = std::max(found.high, at);
@@ -765,6 +784,8 @@ Shaped PlanCircles(const wem::Mesh& mesh, const geom::ElementSet& set, const Sha
         found.normal = read.runs.front().axis;
         found.fitted = read.runs.front().radius;
     }
+    found.stand = settings.circleHeld.empty() ? found.center + found.normal * ((found.low + found.high) * 0.5f)
+                                              : settings.circleStand + settings.circleMove;
 
     const f32 share = std::clamp(settings.circleStrength, 0.0f, 100.0f) / 100.0f;
     std::map<u32, Going> going;
@@ -833,8 +854,26 @@ void AimCircle(ShapeTools& settings, const Vector3f& way) {
             settings.circleAxis = static_cast<CircleAxis>(static_cast<u32>(CircleAxis::X) + a);
 }
 
+void HoldCircle(ShapeTools& settings, const ShapedCircle& circle) {
+    if (settings.circleHeld.empty())
+        settings.circleRead = shape_detail::GivenWay(circle.settings).value_or(Vector3f{0, 0, 0});
+    settings.circleStand = circle.stand - settings.circleMove;
+    settings.circleHeld = circle.middles;
+    // The ones along it turn with it, one beside it about its own middle.
+    for (HeldCircle& held : settings.circleHeld) {
+        const Vector3f off = shape_detail::Across(held.through - settings.circleStand, circle.normal);
+        if (off.length() < circle.fitted)
+            held.through = settings.circleStand + off;
+    }
+}
+
+void ChooseCircleAxis(ShapeTools& settings, CircleAxis axis) {
+    settings.circleAxis = axis;
+    settings.circleHeld.clear();
+}
+
 void ReleaseCircle(ShapeTools& settings) {
-    settings.circleAxis = CircleAxis::Fit;
+    ChooseCircleAxis(settings, CircleAxis::Fit);
     settings.circleWay = settings.circleMove = Vector3f{0, 0, 0};
 }
 

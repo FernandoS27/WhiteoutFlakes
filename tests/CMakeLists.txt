@@ -1420,6 +1420,7 @@ if(WDX_ENABLE_D4)
         WDX_D4_TIMING_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/timing_golden.json"
         WDX_D4_UPDATE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/update_golden.json"
         WDX_D4_RECORD_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/record_golden.json"
+        WDX_D4_DECAL_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/decal_golden.json"
         WDX_D4_TRAIL_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/trail_golden.json"
         WDX_D4_ROPE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/rope_golden.json")
     # What actors play on themselves: the resolver over the install, and the

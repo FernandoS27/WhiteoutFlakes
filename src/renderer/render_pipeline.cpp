@@ -53,6 +53,7 @@
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
+#include "renderer/profiles/diablo4/d4_pose_history.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
@@ -169,13 +170,34 @@ void TraceD4Particle(const particle::EmitterDrawList& dl, u32 rootActor) {
     debug::RecordProducerDraw(d);
 }
 
+// Each layer of decals by sort priority, then far to near (`sub_140C97940`).
+void SortD4Decals(std::vector<particle::EmitterDrawList>& draws, const Vector3f& eye) {
+    const auto distance = [&](const particle::EmitterDrawList& dl) {
+        const Vector3f d{dl.worldOrigin.x - eye.x, dl.worldOrigin.y - eye.y, dl.worldOrigin.z - eye.z};
+        return d.x * d.x + d.y * d.y + d.z * d.z;
+    };
+    const auto isDecal = [](const particle::EmitterDrawList& dl) {
+        return dl.material.d4 && (dl.material.d4->block.layer == 15 || dl.material.d4->block.layer == 3);
+    };
+    const auto decals = std::stable_partition(draws.begin(), draws.end(),
+                                              [&](const particle::EmitterDrawList& dl) { return !isDecal(dl); });
+    std::stable_sort(decals, draws.end(),
+                     [&](const particle::EmitterDrawList& a, const particle::EmitterDrawList& b) {
+                         return a.priorityPlane != b.priorityPlane ? a.priorityPlane < b.priorityPlane
+                                                                   : distance(a) > distance(b);
+                     });
+}
+
 // The module's frame for its effect passes, which @p locals outlives.
 profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 width, i32 height, f32 units,
                                                        f32 exposure, f32 time, u32 anisotropy,
-                                                       std::span<const effects::D4WorldLight> locals) {
+                                                       std::span<const effects::D4WorldLight> locals,
+                                                       const profiles::diablo4::D4PoseHistory& history) {
     profiles::diablo4::D4GameForward::Frame f;
     f.view = camera.GetViewMatrix();
     f.projection = camera.ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
+    f.prevView = history.LastCamera().view;
+    f.prevProjection = history.LastCamera().projection;
     f.units = units;
     f.width = width;
     f.height = height;
@@ -3937,6 +3959,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             runM3DeferredLights(sceneTarget);
             impl_->frameM3LightsInScene_ = true;
         }
+#if WDX_ENABLE_D4
+        // Diablo IV's unlit decals, over the lit scene and behind its transparents.
+        if (d4GameLit && impl_->frameSoftDepth_ != gfx::TextureHandle::Invalid)
+            RenderD4SceneDecals(sceneTarget, target.width, target.height);
+#endif
         const gfx::TextureHandle colors[4] = {sceneTarget, target.linearDepth,
                                               target.normalBuffer, target.gbufDiffuse};
         gfx::Format extra[3];
@@ -4471,8 +4498,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
 #if WDX_ENABLE_D4
     impl_->frameD4ShadowOn_ = false;
+    impl_->d4SceneDecals_.clear();
     if (impl_->d4Shading_)
-        impl_->d4Shading_->Game().ForgetFrame();
+        impl_->d4Shading_->Game().StartFrame(KeepD4Poses(target));
 #endif
     // A mirror's view is the scene and what lays it: the game's Reflection pass
     // keeps no local lights, distortion or fog, and its view no post.
@@ -5544,6 +5572,26 @@ bool RenderPipeline::RenderKeyShadowCasters(core::ShadingModelId model, u32 shad
     return true;
 }
 
+#if WDX_ENABLE_D4
+const profiles::diablo4::D4PoseHistory& RenderPipeline::KeepD4Poses(RenderTarget& target) {
+    if (!target.d4Poses)
+        target.d4Poses = std::make_shared<profiles::diablo4::D4PoseHistory>();
+    profiles::diablo4::D4PoseHistory& history = *target.d4Poses;
+    const Camera& camera = FrameCamera();
+    const f32 aspect = target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
+    history.Begin(&rs_.Scene(), {camera.GetViewMatrix(), camera.ProjectionRH(aspect)},
+                  rs_.Scene().GetAnimationTime() * 0.001f);
+    for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
+        if (!core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(actor->render.surfaceTable.get()))
+            continue;
+        const auto& skinning = actor->render.skinning;
+        history.Keep(handle, actor->ScaledWorldTransform(),
+                     {skinning.OffsetMatrices(), static_cast<usize>(skinning.NodeCount())});
+    }
+    return history;
+}
+#endif
+
 bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
 #if WDX_ENABLE_D4
     auto* d4 = impl_->d4Shading_.get();
@@ -5575,30 +5623,43 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     // same depth).
     profiles::diablo4::D4GameForward& module = d4->GameForward();
     std::vector<particle::EmitterDrawList> effectDraws;
+    std::vector<particle::EmitterDrawList>& sceneDecals = impl_->d4SceneDecals_;
     if (impl_->frameDebug_.effects && rs_.Settings().ShowParticles() && rs_.Settings().D4Module() &&
         rs_.Particles().EmitterCount() > 0) {
-        std::vector<Vertex> unused;
-        std::vector<particle::D4GameParticleVertex> billboards;
-        std::vector<particle::D4GameTrailVertex> trails;
-        const auto hidden = [this](particle::ModelId model) {
-            const model::Actor* a = rs_.Scene().Actors().Find(model);
-            return a && a->viewCulled;
+        using Pass = profiles::diablo4::D4GameForward::Pass;
+        const profiles::diablo4::D4GameForward::Frame moduleFrame =
+            D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure, frame.time,
+                          frame.anisotropy, {}, *d4->Game().History());
+        const auto build = [&](particle::D4Stage stage, Pass pass, std::vector<particle::EmitterDrawList>& draws) {
+            std::vector<Vertex> unused;
+            std::vector<particle::D4GameParticleVertex> billboards;
+            std::vector<particle::D4GameTrailVertex> trails;
+            std::vector<particle::D4GameDecal> decals;
+            const auto hidden = [this](particle::ModelId model) {
+                const model::Actor* a = rs_.Scene().Actors().Find(model);
+                return a && a->viewCulled;
+            };
+            particle::ParticleStreams streams{unused, draws, nullptr, nullptr, nullptr, hidden};
+            streams.d4Game = &billboards;
+            streams.d4GameTrail = &trails;
+            streams.d4GameDecals = &decals;
+            streams.d4Module = [&module](const particle::ParticleMaterialDesc& m) {
+                return m.d4 && module.Carries(*m.d4);
+            };
+            streams.d4Stage = stage;
+            streams.viewToClip = &frame.projection;
+            streams.targetWidth = width;
+            streams.targetHeight = height;
+            rs_.Particles().BuildGeometry(frame.view, streams);
+            if (!draws.empty())
+                module.BeginFrame(pass, {billboards, trails, decals}, moduleFrame);
         };
-        particle::ParticleStreams streams{unused, effectDraws, nullptr, nullptr, nullptr, hidden};
-        streams.d4Game = &billboards;
-        streams.d4GameTrail = &trails;
-        streams.d4Module = [&module](const particle::ParticleMaterialDesc& m) {
-            return m.d4 && module.Carries(*m.d4);
-        };
-        streams.d4GBuffer = true;
-        streams.viewToClip = &frame.projection;
-        streams.targetWidth = width;
-        streams.targetHeight = height;
-        rs_.Particles().BuildGeometry(frame.view, streams);
-        if (!effectDraws.empty())
-            module.BeginFrame(profiles::diablo4::D4GameForward::Pass::GBuffer, billboards, trails,
-                              D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure,
-                                            frame.time, frame.anisotropy, {}));
+        // The unlit decals too, which draw on the pass's ground after its
+        // lights (RenderD4SceneDecals). The pass's own frame is written last.
+        build(particle::D4Stage::SceneDecals, Pass::Decals, sceneDecals);
+        build(particle::D4Stage::GBuffer, Pass::GBuffer, effectDraws);
+        SortD4Decals(sceneDecals, camera.GetSource());
+        SortD4Decals(effectDraws, camera.GetSource());
     }
 
     if (!d4->Game().Begin(frame))
@@ -5614,38 +5675,90 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     auto* cmd = impl_->gfx_->GetImmediateContext();
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
     // Layer 14's particles here; layer 22's (the gSoft particle) with that
-    // layer's surfaces, over its depth copy.
-    const auto softLayer = [](const particle::EmitterDrawList& dl) {
-        return dl.material.d4 && dl.material.d4->block.layer == 22;
+    // layer's surfaces, over its depth copy; layer 15's, the decals, last.
+    const auto layerOf = [](const particle::EmitterDrawList& dl) {
+        return dl.material.d4 ? dl.material.d4->block.layer : -1;
     };
-    const auto drawParticles = [&](bool soft, gfx::TextureHandle sceneDepth) {
+    const auto takeLights = [&](const particle::EmitterDrawList& dl) {
+        if (const model::Actor* owner = rs_.Scene().Actors().Find(dl.model))
+            d4->Game().TakeLights(owner->render.surfaceTable.get());
+    };
+    const auto drawParticles = [&](i32 layer, gfx::TextureHandle sceneDepth) {
         for (usize i = 0; i < effectDraws.size(); ++i) {
             const particle::EmitterDrawList& dl = effectDraws[i];
             const model::Actor* owner = rs_.Scene().Actors().Find(dl.model);
-            if (softLayer(dl) != soft || !module.Draw(cmd, dl, {}, owner, sceneDepth))
+            if (layerOf(dl) != layer || !module.Draw(cmd, dl, {}, owner, sceneDepth))
                 continue;
-            if (owner)
-                d4->Game().TakeLights(owner->render.surfaceTable.get());
+            takeLights(dl);
             if (!debug::DrawTraceEnabled())
                 continue;
-            traceCtx = {.pass = debug::TracePassSlot::GBuffer,
+            traceCtx = {.pass = layer == 15 ? debug::TracePassSlot::Decals : debug::TracePassSlot::GBuffer,
                         .producer = debug::TraceProducer::Particle,
                         .sortOrder = static_cast<i32>(i)};
             TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
         }
     };
-    drawParticles(false, gfx::TextureHandle::Invalid);
+    const auto drawsIn = [&](i32 layer) {
+        return std::any_of(effectDraws.begin(), effectDraws.end(),
+                           [&](const particle::EmitterDrawList& dl) { return layerOf(dl) == layer; });
+    };
+    drawParticles(14, gfx::TextureHandle::Invalid);
     // Layers 22 and 18, laid over what the meshes and particles wrote.
-    std::function<void(gfx::TextureHandle)> softParticles;
-    if (std::any_of(effectDraws.begin(), effectDraws.end(), softLayer))
-        softParticles = [&](gfx::TextureHandle sceneDepth) { drawParticles(true, sceneDepth); };
+    std::function<void(gfx::TextureHandle)> softParticles, decals;
+    if (drawsIn(22))
+        softParticles = [&](gfx::TextureHandle sceneDepth) { drawParticles(22, sceneDepth); };
     d4->Game().DrawBlends(collected.lists.opaque, softParticles);
+    // The decals of both layers draw on the scenery and on the viewer's ground,
+    // the grid's plane where it shows.
+    if (drawsIn(15) || !sceneDecals.empty())
+        decals = [&](gfx::TextureHandle sceneDepth) {
+            drawParticles(15, sceneDepth);
+            std::for_each(sceneDecals.begin(), sceneDecals.end(), takeLights);
+        };
+    const f32 groundZ = physics::kGroundZ * ActiveProfile().WorldScale();
+    const bool groundShown = rs_.Settings().ShowGrid() && camera.GetSource().z > groundZ;
+    d4->Game().DrawDecals(collected.lists.opaque, groundShown ? std::optional(groundZ) : std::nullopt, decals);
     d4->Game().End();
     return true;
 #else
     (void)width;
     (void)height;
     return false;
+#endif
+}
+
+void RenderPipeline::RenderD4SceneDecals(gfx::TextureHandle color, i32 width, i32 height) {
+#if WDX_ENABLE_D4
+    auto* d4 = impl_->d4Shading_.get();
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    const gfx::TextureHandle marks = d4 ? d4->Game().DepthStencil() : gfx::TextureHandle::Invalid;
+    if (!cmd || impl_->d4SceneDecals_.empty() || marks == gfx::TextureHandle::Invalid)
+        return;
+    WDX_CPU_ZONE("D4SceneDecals");
+    WDX_GPU_ZONE(cmd, "D4SceneDecals");
+    const profiles::diablo4::D4ParticleTargets targets{.rtv = SceneTargetFormat(),
+                                                       .dsv = profiles::diablo4::D4GameGBuffer::kDepthFormat};
+    cmd->BeginRenderPassLoad(color, marks, 1.0f, 0, /*loadDepth=*/true);
+    cmd->SetViewport({0, 0, static_cast<f32>(width), static_cast<f32>(height), 0, 1});
+    cmd->SetScissor({0, 0, width, height});
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    d4->GameForward().ClearDecalMarks(cmd, targets);
+    for (usize i = 0; i < impl_->d4SceneDecals_.size(); ++i) {
+        const particle::EmitterDrawList& dl = impl_->d4SceneDecals_[i];
+        if (!d4->GameForward().Draw(cmd, dl, targets, rs_.Scene().Actors().Find(dl.model), impl_->frameSoftDepth_) ||
+            !debug::DrawTraceEnabled())
+            continue;
+        traceCtx = {.pass = debug::TracePassSlot::Decals,
+                    .producer = debug::TraceProducer::Particle,
+                    .sortOrder = static_cast<i32>(i)};
+        TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
+    }
+    traceCtx = {};
+    cmd->EndRenderPass();
+#else
+    (void)color;
+    (void)width;
+    (void)height;
 #endif
 }
 
@@ -6206,11 +6319,12 @@ void RenderPipeline::RenderTransparentScene() {
 #if WDX_ENABLE_D4
     if (d4Forward) {
         const std::vector<effects::D4WorldLight> locals = impl_->d4Shading_->LocalLights();
-        d4Forward->BeginFrame(profiles::diablo4::D4GameForward::Pass::Forward, d4GameVerts, d4GameTrailVerts,
+        d4Forward->BeginFrame(profiles::diablo4::D4GameForward::Pass::Forward, {d4GameVerts, d4GameTrailVerts, {}},
                               D4ModuleFrame(FrameCamera(), static_cast<i32>(Width()), static_cast<i32>(Height()),
                                             ActiveProfile().WorldScale(), FrameDisplayCurve().exposure,
                                             rs_.Scene().GetAnimationTime() * 0.001f,
-                                            rs_.Settings().TextureAnisotropy(), locals));
+                                            rs_.Settings().TextureAnisotropy(), locals,
+                                            *impl_->d4Shading_->Game().History()));
     }
 #endif
 
@@ -6345,11 +6459,19 @@ void RenderPipeline::RenderTransparentScene() {
                 continue;
             }
 #if WDX_ENABLE_D4
-            // And a Diablo IV one of the layers that move the scene (RenderD4ScreenVectors).
-            if (partDraws[i].material.d4 && profiles::diablo4::D4VectorLayerOf(partDraws[i].material.d4->block.layer) !=
-                                                profiles::diablo4::D4VectorLayer::None) {
-                impl_->distortionParticles_.push_back(partDraws[i]);
-                continue;
+            // And a Diablo IV one of the layers that move the scene
+            // (RenderD4ScreenVectors), or a trail's later pass there, off the
+            // strip its first one draws.
+            if (const auto& d4 = partDraws[i].material.d4) {
+                for (const auto& pass : d4->later) {
+                    particle::EmitterDrawList& dl = impl_->distortionParticles_.emplace_back(partDraws[i]);
+                    dl.material.d4 = pass;
+                    dl.priorityPlane = profiles::diablo4::D4TransparentPlane(pass->block);
+                }
+                if (profiles::diablo4::D4VectorLayerOf(d4->block.layer) != profiles::diablo4::D4VectorLayer::None) {
+                    impl_->distortionParticles_.push_back(partDraws[i]);
+                    continue;
+                }
             }
 #endif
 #if WDX_ENABLE_D3

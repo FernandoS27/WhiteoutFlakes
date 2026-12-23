@@ -78,14 +78,17 @@ Quat QuatFromBasis(const Mat3& m) {
     return {q.x * k, q.y * k, q.z * k, q.w * k};
 }
 
-// `Quat_ToMatrix3_q` (0x140FE1910).
-Mat3 QuatToBasis(const Quat& q) {
+} // namespace
+
+std::array<f32, 9> QuatToBasis(const Quat& q) {
     const f32 xx = q.x * q.x + q.x * q.x, yy = q.y * q.y + q.y * q.y, zz = q.z * q.z + q.z * q.z;
     const f32 yx = q.y * q.x, wz = q.w * q.z, zx = q.z * q.x, wy = q.w * q.y, wx = q.w * q.x, zy = q.z * q.y;
     return {1.0f - (yy + zz),           (yx + yx) + (wz + wz),     (zx - wy) + (zx - wy),
             (yx - wz) + (yx - wz),       1.0f - (zz + xx),          (wx + wx) + (zy + zy),
             (zx + zx) + (wy + wy),       (zy - wx) + (zy - wx),     1.0f - (yy + xx)};
 }
+
+namespace {
 
 // `Mat3_Multiply_q` (0x1407CF890).
 Mat3 Mul(const Mat3& a, const Mat3& b) {

@@ -49,7 +49,8 @@ enum class TracePassSlot : u8 {
     // and only a model carrying a phase-3 pass records anything here.
     Distortion = 6,
     // World of Warcraft's M2 box decals, between the depth copy and the
-    // transparent lists. Appended like the two above.
+    // transparent lists, and Diablo IV's, over its G-buffer or the lit scene.
+    // Appended like the two above.
     Decals = 7,
     // Diablo III's phase 15, drawn into the projected layer from its top-down
     // camera before the layer goes onto the ground. Appended like the rest.

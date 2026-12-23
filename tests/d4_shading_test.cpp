@@ -1,6 +1,7 @@
 // Diablo IV's shading pieces that need no device and no install: the display
 // transform (core/d4_display.h), the split-sum table, the actor's dye block,
-// the solid-texture read, the draw order and the sun map's fit.
+// the solid-texture read, the draw order, the last frame's poses and the sun
+// map's fit.
 
 #include "renderer/core/d4_display.h"
 #include "renderer/core/draw_list.h"
@@ -10,6 +11,7 @@
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
+#include "renderer/profiles/diablo4/d4_pose_history.h"
 
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/player.h>
@@ -193,6 +195,29 @@ TEST_CASE("A Diablo IV G-buffer blend is a model surface in layers 22, 18 and 17
     CHECK_FALSE(d4p::D4ReadsEffectRecord(d4p::D4Family::GBufferBlend));
 }
 
+// Layers 15 (gdeca) and 3 (sdecal): the effects' boxes, which test the box's mark
+// and a receiver's bit (0x5), their trails and the meshes laid on the ground. The
+// world's own decals (0x9) come with no actor.
+TEST_CASE("A Diablo IV decal is a box, a trail or a grounded mesh by its shader", "[d4-sort]") {
+    namespace d4p = renderer::profiles::diablo4;
+    const auto family = [](std::string_view name, i32 layer, u8 ref) {
+        sno::d4::ShaderPass pass;
+        pass.layer = layer;
+        pass.state.stencil.enable = ref != 0;
+        pass.state.stencil.ref = ref;
+        return d4p::D4FamilyOf(name, pass, sno::d4::Material{});
+    };
+    CHECK(family("vfx_decal_uber_lit", 15, 0x5) == d4p::D4Family::Decal);
+    CHECK(family("vfx_decal_uber_unlit", 3, 0x5) == d4p::D4Family::Decal);
+    CHECK(family("matDecal_blood", 15, 0x9) == d4p::D4Family::NotDrawn);
+    CHECK(family("vfx_ropeOrTrail_uber_decalTrail_mid", 15, 0) == d4p::D4Family::DecalTrail);
+    CHECK(family("accessibility_inWorldNav_trail", 3, 0) == d4p::D4Family::DecalTrail);
+    CHECK(family("scene_def_gdeca_basic", 15, 0) == d4p::D4Family::GBufferBlend);
+    CHECK(family("vfx_actor_weaponTrail_grounded", 15, 0) == d4p::D4Family::GBufferBlend);
+    CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::Decal));
+    CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::DecalTrail));
+}
+
 // monster_opaque_apparitions: a blur, the depth pre-pass, then the body at that
 // depth. monster_ghost2: its depth, then its colour EQUAL to it, both in layer 1,
 // where no pre-pass of another layer is asked for.
@@ -330,6 +355,50 @@ TEST_CASE("A Diablo IV texture of one colour reads as a constant", "[d4-solid]")
     textures::Texture spotted = solid(false);
     spotted.mipData(spotted.mipCount() - 1)[0] = 254;
     CHECK_FALSE(D4SolidColor(spotted).has_value());
+}
+
+TEST_CASE("A Diablo IV target keeps its last frame's camera and poses", "[d4-motion]") {
+    using renderer::profiles::diablo4::D4PoseHistory;
+    const auto at = [](f32 x) { return Matrix44f::translation({x, 0.0f, 0.0f}); };
+    const auto x = [](const Matrix44f& m) { return m.data[3][0]; };
+    D4PoseHistory h;
+    const int scene = 0, other = 0;
+    const auto frame = [&](const void* of, f32 time, f32 place) {
+        h.Begin(of, {at(place), Matrix44f::identity()}, time);
+        const std::vector<Matrix44f> bones{at(place + 1.0f), at(place + 2.0f)};
+        h.Keep(7, at(place), bones);
+    };
+    // A target's first frame, and an actor's, moves from nowhere.
+    frame(&scene, 5.0f, 10.0f);
+    CHECK(x(h.LastCamera().view) == 10.0f);
+    CHECK(h.Last(7) == nullptr);
+
+    frame(&scene, 5.0f + 1.0f / 60.0f, 20.0f);
+    CHECK(x(h.LastCamera().view) == 10.0f);
+    REQUIRE(h.Last(7) != nullptr);
+    CHECK(x(h.Last(7)->world) == 10.0f);
+    REQUIRE(h.Last(7)->offsets.size() == 2);
+    CHECK(x(h.Last(7)->offsets[1]) == 12.0f);
+    CHECK(h.Last(8) == nullptr);
+
+    // Paused, the last frame is as this one.
+    frame(&scene, 5.0f + 1.0f / 60.0f, 20.0f);
+    CHECK(x(h.Last(7)->world) == 20.0f);
+
+    // A seek either way, or another scene, is no movement.
+    for (const auto& [of, time] : {std::pair<const void*, f32>{&scene, 9.0f}, {&scene, 1.0f}, {&other, 1.0f}}) {
+        frame(of, time, 50.0f);
+        CHECK(x(h.LastCamera().view) == 50.0f);
+        CHECK(h.Last(7) == nullptr);
+        frame(of, time, 60.0f);
+        CHECK(x(h.LastCamera().view) == 50.0f);
+    }
+
+    // What one frame left out was not in it.
+    h.Begin(&other, {at(70.0f), Matrix44f::identity()}, 1.0f);
+    CHECK(h.Last(7) != nullptr);
+    h.Begin(&other, {at(70.0f), Matrix44f::identity()}, 1.0f);
+    CHECK(h.Last(7) == nullptr);
 }
 
 // The map covers the sphere and puts its centre mid-depth, snapped to texels.

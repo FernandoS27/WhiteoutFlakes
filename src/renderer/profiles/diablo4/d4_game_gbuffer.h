@@ -19,6 +19,7 @@
 // the G-buffer shows in the channel views alone.
 
 #include "gfx/gfx.h"
+#include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/types.h"
 
@@ -26,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <span>
 #include <tuple>
@@ -50,7 +52,12 @@ struct D4GameMaterial;
 struct D4GameSkin;
 struct D4GameTexture;
 struct D4Surface;
+class D4DecalGround;
+class D4PoseHistory;
 class D4RetailPrograms;
+
+/// The adapter's baked vertex record, in bytes.
+inline constexpr u32 kD4VertexStride = 60;
 
 class D4GameGBuffer {
 public:
@@ -109,6 +116,8 @@ public:
         bool lookTwoSided = false;
         bool inGameUnits = false; ///< D4Surface::inGameUnits
         Matrix44f world = Matrix44f::identity();
+        /// Its world last frame; none where it was not there then.
+        std::optional<Matrix44f> prevWorld;
         /// The adapter's baked record (60 bytes) and its R32 indices.
         gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
         gfx::BufferHandle ib = gfx::BufferHandle::Invalid;
@@ -119,6 +128,7 @@ public:
         /// Null draws it whole through the constant bone stream.
         std::shared_ptr<const D4GameSkin> skin;
         const Matrix44f* offsets = nullptr;
+        const Matrix44f* prevOffsets = nullptr; ///< last frame's, null as prevWorld
         i32 nodeCount = 0;
         /// The geoset whose D4GameSkin::meshUvs its vertex program reads.
         std::shared_ptr<const D4GameSkin> meshUvs;
@@ -180,6 +190,14 @@ public:
     ///        particle's) after its surfaces, given that layer's depth copy.
     void DrawBlends(const std::vector<render_detail::DrawItem>& items,
                     const std::function<void(gfx::TextureHandle sceneDepth)>& softParticles = {});
+    /// @brief End the pass with its decals, layer 15: @p items' GBufferBlend
+    ///        surfaces, then @p particles', each over what is laid and given a
+    ///        copy of its depth (slot 39). With @p groundZ, a height in the
+    ///        world's units, the viewer's ground lies there to take them
+    ///        (D4DecalGround). None, the pass left open, where @p items has
+    ///        none and @p particles is empty, or the device cannot resume a pass.
+    void DrawDecals(const std::vector<render_detail::DrawItem>& items, std::optional<f32> groundZ,
+                    const std::function<void(gfx::TextureHandle sceneDepth)>& particles);
     /// @brief Draw @p s; false when its program cannot run, and why in @p why
     ///        when that lasts.
     bool DrawSurface(const Surface& s, const char** why = nullptr);
@@ -210,10 +228,10 @@ public:
     /// @brief FillPassStates, with the pass's writes and the G-buffer's targets.
     static void FillGBufferStates(gfx::GraphicsPipelineDesc& desc, const D4GameMaterial& m, bool mirrored,
                                   bool twoSided);
-    /// @brief A draw's instance rows (instanced_vs.slang) for @p world, at
-    ///        least 18 of them.
-    static void FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Vector4f& effect,
-                             const Vector4f& fade);
+    /// @brief A draw's instance rows (instanced_vs.slang) for @p world, last
+    ///        frame's @p prevWorld, at least 18 of them.
+    static void FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Matrix44f& prevWorld,
+                             const Vector4f& effect, const Vector4f& fade);
     /// @brief Bind @p s's record, the streams a vertex slot of @p vsFlags
     ///        reads, and its indices.
     bool BindModelStreams(gfx::IGFXCommandList* cmd, const Surface& s, u8 vsFlags);
@@ -221,9 +239,15 @@ public:
     ///        stage's b2, or whole on the identity's.
     bool DrawPosed(gfx::IGFXCommandList* cmd, const Surface& s);
 
-    /// @brief Forget what the last frame drew, at each frame's start.
-    void ForgetFrame() {
+    /// @brief Forget what the last frame drew, at each frame's start, and take
+    ///        its target's @p history, which must outlive the frame.
+    void StartFrame(const D4PoseHistory& history) {
         drawn_.clear();
+        history_ = &history;
+    }
+    /// The frame's, null before the first.
+    const D4PoseHistory* History() const {
+        return history_;
     }
     /// @brief Whether this frame's pass drew surface @p surface (its place in
     ///        the table) of actor @p handle.
@@ -231,9 +255,12 @@ public:
         return drawn_.count({handle, surface}) > 0;
     }
 
-    gfx::TextureHandle Target(u32 i) const {
-        return i < kTargets ? targets_[i] : gfx::TextureHandle::Invalid;
-    }
+    /// RT @p i as the lights read it: the albedo as the decals left it over
+    /// the ground, where one was laid.
+    gfx::TextureHandle Target(u32 i) const;
+    /// Where the pass's ground lies and how much of it the decals cover
+    /// (D4DecalGround::Cover); Invalid when none was laid.
+    gfx::TextureHandle GroundCover() const;
     gfx::TextureHandle DepthStencil() const {
         return depth_;
     }
@@ -272,13 +299,14 @@ private:
     struct TreeWinds;
     /// What a draw's rows are filled in: the world, the view and b0.
     struct DrawFrame {
-        Matrix44f world, view, projection;
+        Matrix44f world, prevWorld;
+        const D4GameView& view;
         gfx::BufferHandle statics;
     };
 
     bool Init();
-    /// b0 for the pass's frame seen through @p view and @p projection.
-    bool WriteStatic(gfx::BufferHandle cb, const Matrix44f& view, const Matrix44f& projection);
+    /// b0 for the pass's frame seen through @p view.
+    bool WriteStatic(gfx::BufferHandle cb, const D4GameView& view);
     /// The pass's frame for @p s, in the game's units for the blend layers and
     /// for a surface that shares its depth with one drawn in them.
     DrawFrame FrameFor(const Surface& s) const;
@@ -288,9 +316,12 @@ private:
     gfx::TextureHandle EngineTexture(const D4GameTexture* t, gfx::TextureHandle bound) const;
     /// What the blend layers read: their copies' targets and programs.
     bool MakeCopies();
+    /// Whether the pass can stop for a copy and go on; said once when not.
+    bool CanPause();
     void CopyDepth();
     void CopyRefraction();
-    void Resume();
+    /// Open the pass again, @p first in RT0's place when set.
+    void Resume(gfx::TextureHandle first = gfx::TextureHandle::Invalid);
     /// The game's programs draw: route B on a device that runs them.
     bool GamePrograms() const {
         return gamePrograms_ && Native();
@@ -332,17 +363,21 @@ private:
     i32 width_ = 0;
     i32 height_ = 0;
     Frame frame_;
+    const D4PoseHistory* history_ = nullptr;
+    /// The pass's camera and the last frame's, in the renderer's units.
+    D4GameView view_;
     /// The last pass's clock, for the step; negative before the first.
     f32 lastTime_ = -1.0f;
     /// The clock's step to this pass (CBStatic 1.y).
     f32 step_ = 0.0f;
-    /// b0 once a pass; b1, b2, b3, b5 and b8 once a draw.
+    /// b0 once a pass; b1, b2, b3, b5, b6 and b8 once a draw.
     gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbCommon_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbAppearance_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbActor_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbOther_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbBones_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbPrevBones_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbMatTex_ = gfx::BufferHandle::Invalid;
     /// Every palette entry the identity, for what draws unskinned.
     gfx::BufferHandle identityBones_ = gfx::BufferHandle::Invalid;
@@ -375,14 +410,15 @@ private:
     std::set<const void*> refused_;
     std::shared_ptr<const D4GameLightPrograms> lights_;
     bool open_ = false;
+    std::unique_ptr<D4DecalGround> ground_;
+    bool groundLaid_ = false;
     // The blend layers' copies: the device depth (R32F), and at half size the
     // albedo and the decoded normal. Layer 22 reads the last frame's refraction.
     bool blending_ = false;
     // The frame in the game's units, as the forward pass draws. The blend layers
     // take it for their material's distances (a soft edge's, the water's depths).
     gfx::BufferHandle cbGameStatic_ = gfx::BufferHandle::Invalid;
-    Matrix44f gameView_ = Matrix44f::identity();
-    Matrix44f gameProjection_ = Matrix44f::identity();
+    D4GameView gameView_;
     bool copiesTried_ = false;
     bool cannotPause_ = false; ///< said once
     bool refractionMade_ = false;

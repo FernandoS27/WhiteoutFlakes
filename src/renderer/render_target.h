@@ -5,10 +5,15 @@
 #include "whiteout/flakes/enums.h"
 #include "whiteout/flakes/types.h"
 
+#include <memory>
+
 namespace whiteout::flakes::renderer {
 
 namespace core {
 class IRenderProfile;
+}
+namespace profiles::diablo4 {
+class D4PoseHistory;
 }
 
 // Public-API value types are re-imported into the renderer-internal namespace
@@ -176,6 +181,9 @@ struct RenderTarget {
             run = 0;
         }
     } d2rSmaa;
+
+    // Diablo IV's last frame here, its velocities' other end. Made on first use.
+    std::shared_ptr<profiles::diablo4::D4PoseHistory> d4Poses;
 
     i32 width = 0;
     i32 height = 0;

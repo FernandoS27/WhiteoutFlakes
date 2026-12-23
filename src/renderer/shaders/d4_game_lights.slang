@@ -8,7 +8,8 @@
 // G-buffer's emission (2 AO albedo 2^(15 RT1.z - 8)); and the composite of
 // the light buffer into the scene, with route B's depth in the scene's
 // projection and, under the G-buffer profile, the linear depth and the view
-// normal route A's opaque draws write.
+// normal route A's opaque draws write; and that of the decals on the viewer's
+// ground, by how much of it they cover.
 // ============================================================================
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -23,6 +24,7 @@ struct D4GameCompositeCB
 {
     float4 routeB; // (P22, P32, P23, P33) of route B's projection
     float4 scene;  // the scene's
+    uint4 ground;  // .x the viewer's ground is laid, its cover at t3
 }
 
 [[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<D4GameCompositeCB> gComposite : register(b0);
@@ -96,16 +98,28 @@ float4 psD4GameAmbient(D4GameScreenOut input) : SV_Target
     return float4(max(gIn0.Load(px).rgb, 0.0) + emission, 1.0);
 }
 
+// @p viewZ, along the scene's view, as its device depth.
+float DeviceDepth(float viewZ)
+{
+    let s = gComposite.scene;
+    return (viewZ * s.x + s.y) / (viewZ * s.z + s.w);
+}
+
 // Route B's device depth as the scene's, or none where it drew nothing.
 bool SceneDepth(int3 px, out float depth, out float viewZ)
 {
     let d = gIn1.Load(px).x;
     let b = gComposite.routeB;
-    let s = gComposite.scene;
     // Route B's view looks down -z; the scene's down +z.
     viewZ = -(b.y - b.w * d) / (b.z * d - b.x);
-    depth = (viewZ * s.x + s.y) / (viewZ * s.z + s.w);
+    depth = DeviceDepth(viewZ);
     return d < 1.0;
+}
+
+// The viewer's ground, which psD4GameCompositeGround lays.
+bool IsGround(int3 px)
+{
+    return gComposite.ground.x != 0 && gIn3.Load(px).r > 0.5;
 }
 
 struct D4GameCompositeOut
@@ -121,9 +135,25 @@ D4GameCompositeOut psD4GameComposite(D4GameScreenOut input)
     let px = Pixel(input);
     D4GameCompositeOut o;
     float viewZ;
-    if (!SceneDepth(px, o.depth, viewZ))
+    if (!SceneDepth(px, o.depth, viewZ) || IsGround(px))
         discard;
     o.color = float4(gIn0.Load(px).rgb, 1.0);
+    return o;
+}
+
+// t3 the ground's cover: its lit decals over what the scene shows there, a
+// thousandth nearer than the ground lies, clear of the grid's lines on it.
+[shader("fragment")]
+D4GameCompositeOut psD4GameCompositeGround(D4GameScreenOut input)
+{
+    let px = Pixel(input);
+    D4GameCompositeOut o;
+    float viewZ;
+    let cover = gIn3.Load(px).a;
+    if (!SceneDepth(px, o.depth, viewZ) || !IsGround(px) || cover <= 0.0)
+        discard;
+    o.depth = DeviceDepth(viewZ * 0.999);
+    o.color = float4(gIn0.Load(px).rgb, cover);
     return o;
 }
 
@@ -142,7 +172,7 @@ D4GameCompositeMrtOut psD4GameCompositeMrt(D4GameScreenOut input)
 {
     let px = Pixel(input);
     D4GameCompositeMrtOut o;
-    if (!SceneDepth(px, o.depth, o.linearDepth))
+    if (!SceneDepth(px, o.depth, o.linearDepth) || IsGround(px))
         discard;
     o.color = float4(gIn0.Load(px).rgb, 1.0);
     let fenc = gIn2.Load(px).xy * 4.0 - 2.0;

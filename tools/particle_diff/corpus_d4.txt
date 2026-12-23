@@ -155,3 +155,26 @@ base:meta\Actor\Frac_Portal_to_Naha.acr frames=60 dist=500 z=80
 base:meta\Actor\Barb_WeaponThrow_Projectile_2HBludgeon_Meshes.acr frames=20 dist=250 z=40
 base:meta\Appearance\spiderHost_aoe_distSphere.app frames=30 dist=300 z=30
 base:meta\Appearance\x1_raid_teleportation_charge_perimeter.app frames=30 dist=900 z=60
+
+# Materials whose colour is a later pass of their shader (D4_VFX_PLAN.md, "The later colour passes"):
+#   * a ghost: its depth first, then its colour over it, EQUAL (monster_ghost2)
+#   * an apparition: its body in the G-buffer, then a G-buffer blend over it
+#   * a demon blade: an extruded glow, its body the later pass
+base:meta\Appearance\ghost_melee_male.app frames=30 dist=250 z=75
+base:meta\Appearance\s08_Hollow_Caster_apparition_temp.app frames=30 dist=450 z=90
+base:meta\Appearance\Hell_Prop_Demon_Blade_01_Dyn.app frames=30 dist=400 z=60
+
+# Decals (D4_VFX_PLAN.md V7), on the viewer's own ground, which has no colour:
+#   * a hell portal: blood and light projected onto the ground, lit (layer 15)
+#   * a dungeon altar: a glowing swirl by polar UVs, lit
+#   * a poison totem: a rune sunk by parallax
+#   * a follower's barrier: two runes over the finished light (layer 3)
+#   * a boss's wing and a brute's charge: trails laid on the ground, behind a mover
+#   * a pile of rubble: the scenery's own, a mesh about its foot
+base:meta\Actor\S05_Hellars_Dungeon_Affix_HellPortal.acr frames=45 dist=450 z=40
+base:meta\Actor\DGNAFX_Artifact_A.acr frames=45 dist=450 z=40
+base:meta\Actor\DRLG_Trap_Totem_Poison.acr frames=45 dist=450 z=40
+base:meta\Actor\NPC_Follower_Vigo_Barrier_Trigger.acr frames=45 dist=2600 z=40
+base:meta\Actor\boss_inarius_attk_flyby_wingRake_wingTip.acr frames=45 dist=450 z=40 fly=200
+base:meta\Actor\X2_Chaos_Brute_BladeCharge_Projectile.acr frames=45 dist=450 z=40 fly=200
+base:meta\Appearance\Crypt_Rubble_Dirt_StyleTestB_Round.app frames=20 dist=500 z=10

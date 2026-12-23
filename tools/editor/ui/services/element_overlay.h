@@ -1233,6 +1233,7 @@ private:
         bool on = false;
         bool ends = false;  ///< By an end of the axis, not by the gizmo.
         bool turns = false; ///< The gizmo's rings, not its arrows.
+        bool held = false;  ///< Turned already, and so about where it stood.
         Vector3f way{0, 0, 1}; ///< The axis: the document's, or as the end in hand has it on screen.
         Vector3f move{0, 0, 0};
         f32 rotation = 0.0f;

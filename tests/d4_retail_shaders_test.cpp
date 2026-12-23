@@ -397,6 +397,38 @@ void FrameRoles(const std::string& shader, f32* banks, u64 seed) {
     }
 }
 
+// A box decal (CBDecalInstance, b11) finds its pixel's place through the scene's depth and
+// fades out at its box's ends: random rows leave it next to no pixel. The view and the box
+// take values with their roles, the box about most of the pixels; so do its colours and the
+// pass's alpha reference, which a random row would put past any alpha.
+void DecalRoles(f32* banks, u64 seed) {
+    Rng r(Mix(seed, "decal"));
+    const auto in = [&](f32 lo, f32 hi) { return lo + (hi - lo) * r.Uniform(); };
+    const auto put = [&](u32 bank, u32 row, const std::array<f32, 4>& v) { Put(banks, bank, row, v[0], v[1], v[2], v[3]); };
+    constexpr u32 kStatic = 0, kCommon = 1, kDecal = 11;
+    const f32 n = in(0.05f, 0.5f), f = in(20.f, 200.f);
+    const f32 p22 = f / (n - f), p32 = n * f / (n - f);
+    put(kStatic, 49, {-p32, -p22, in(0.4f, 1.2f), in(0.4f, 1.2f)});
+    put(kStatic, 50, {-1.f, 0.f, in(-0.1f, 0.1f), in(-0.1f, 0.1f)});
+    const auto turned = [&](u32 row, u32 column) { return (row == column ? 1.f : 0.f) + in(-0.1f, 0.1f); };
+    for (u32 row = 0; row < 3; ++row)
+        put(kStatic, 42 + row, {turned(row, 0), turned(row, 1), turned(row, 2), 0.f});
+    put(kStatic, 45, {0.f, 0.f, 0.f, 1.f});
+    // Most pixels sit one to four near planes away (depth is hyperbolic).
+    const f32 inv = 1.f / (in(2.f, 4.f) * n);
+    for (u32 row = 0; row < 3; ++row)
+        put(kDecal, row, {turned(row, 0) * inv, turned(row, 1) * inv, turned(row, 2) * inv, 0.f});
+    put(kDecal, 3, {in(-0.1f, 0.1f), in(-0.1f, 0.1f), 2.f * n * inv, 1.f});
+    put(kDecal, 4, {in(0.f, 1.f), in(0.f, 1.f), in(0.f, 1.f), in(0.5f, 1.f)});
+    put(kDecal, 5, {in(0.f, 1.f), in(0.f, 1.f), in(0.f, 1.f), in(0.5f, 1.f)});
+    // A particle's values and its maps' transforms: a swipe driven at random is all or nothing,
+    // and a map read from its last mip one value.
+    put(kDecal, 6, {in(0.f, 4.f), in(0.4f, 0.8f), in(0.f, 1.f), r.Value()});
+    for (u32 row = 7; row < 19; ++row)
+        put(kDecal, row, {in(-1.5f, 1.5f), in(-1.5f, 1.5f), in(-1.5f, 1.5f), in(-1.5f, 1.5f)});
+    put(kCommon, 71, {r.Value(), r.Value(), r.Value(), in(0.f, 0.1f)});
+}
+
 // Random rows leave SpeedTree's vertex programs mostly NaN, so their CBWind8
 // (b9) or CBWind9 (b10) take a real tree's wind as the port steps it: a run of
 // frames whose length, strength and direction the seed picks.
@@ -455,6 +487,36 @@ void PassDefaults(const sd4::ShaderPass& pass, f32* banks) {
     }
     common[70 * 4 + 3] = 1.f;
     common[71 * 4 + 3] = pass.state.alphaTest ? f32(pass.state.alphaRef) / 255.f : 0.f;
+}
+
+// A decal's alpha is a product of a dozen factors, cut by thresholds: random rows and the
+// switches' leave it 0 nearly everywhere. These take each scalar about its default, the
+// alpha's own where they keep it, and one arm of each switch a seed.
+sd4::ShaderPass DecalKept(sd4::ShaderPass pass, u64 seed) {
+    Rng r(Mix(seed, "kept"));
+    const auto in = [&](f32 lo, f32 hi) { return lo + (hi - lo) * r.Uniform(); };
+    u32 arm = u32(seed);
+    for (auto& s : pass.scalars) {
+        const std::string& n = s.name;
+        f32& v = s.defaultValue.x;
+        if (n == "Alpha Test Threshold")
+            v = in(0.f, 0.1f);
+        else if (n == "Alpha Swipe Falloff Min")
+            v = in(0.f, 0.3f);
+        else if (n == "Alpha Swipe Falloff Max")
+            v = in(0.5f, 1.f);
+        else if (n == "Low EV Alpha" || n == "High EV Alpha" || n == "Remote Player Alpha Fade Value")
+            v = in(0.6f, 1.f);
+        else if (n == "Alpha Brightness Global" || n == "Alpha Shape-Noise Multiplier")
+            v = in(1.f, 3.f);
+        else if (n == "Noise Uber Blend Mode")
+            v = f32(seed % 4);
+        else if (n.starts_with("Enable ") || n.starts_with("Only ") || n.starts_with("Mask Emissive"))
+            v = f32((arm = arm * 5 + 3) >> 2 & 1);
+        else
+            v = v == 0.f ? in(0.f, 1.f) : v * in(0.5f, 1.5f);
+    }
+    return pass;
 }
 
 // One lane of an attribute, by its semantic: the same for every program that
@@ -639,6 +701,12 @@ struct Inputs {
             f[i] = r.Value();
         FrameRoles(shader, f, seed);
         TreeWindRoles(shader, f, seed);
+        const bool decal = std::any_of(decls.begin(), decls.end(), [](const Decl* d) {
+            return std::any_of(d->bindings.begin(), d->bindings.end(),
+                               [](const Binding& b) { return b.type == 2 && b.lo == 11; });
+        });
+        if (decal)
+            DecalRoles(f, seed);
         if (defaults)
             PassDefaults(*defaults, f);
         if (fixRows)
@@ -1513,7 +1581,8 @@ struct Slot {
 
 constexpr const char* kManifestBundles[] = {"vs_gbuffer", "ps_gbuffer", "vs_frame",   "ps_frame",  "cs_frame",
                                             "vs_prepass", "ps_prepass", "vs_forward", "ps_forward",
-                                            "vs_gbuffer_particle", "ps_gbuffer_particle"};
+                                            "vs_gbuffer_particle", "ps_gbuffer_particle",
+                                            "vs_decal",   "ps_decal"};
 
 // The slots of Wc3Shaders' d4_perms/ bundles.
 std::vector<Slot> ManifestSlots() {
@@ -1976,6 +2045,23 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                               100.0 * swKept / runs);
                 rest += buf;
             }
+        }
+        if (same && s.bundle == "ps_decal") {
+            constexpr u32 kRuns = 6;
+            double decalKept = 0.0;
+            for (u64 seed = 20; seed < 20 + kRuns; ++seed) {
+                const sd4::ShaderPass pass = DecalKept(g->pass, seed);
+                const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &pass);
+                if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
+                    same = false;
+                    text += "seed " + std::to_string(seed) + " (a kept decal): " +
+                            (c.ran ? "points " + c.points.Text() + "\n    quads " + c.quads.Text() : c.why) + "\n";
+                }
+                decalKept += c.keptShare / kRuns;
+            }
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "; as a kept decal %.0f%%", 100.0 * decalKept);
+            rest += buf;
         }
         exact += same;
         std::printf("%-10s slot %4d %-56s perm %2u: %s (%.0f%% kept, %.0f%% NaN%s)\n%s%s%s", s.bundle.c_str(), n,

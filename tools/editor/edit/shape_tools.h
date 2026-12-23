@@ -53,6 +53,8 @@ struct ShapedCircle {
     f32 low = 0.0f, high = 0.0f; ///< How far the points on it reach along it, from the centre.
     f32 fitted = 0.0f;           ///< The radius that fits.
     u32 count = 0;               ///< The circles and arcs made, a Live Symmetry copy's not counted.
+    Vector3f stand{0, 0, 0};     ///< Where on it its gizmo stands, and it turns about.
+    std::vector<HeldCircle> middles; ///< Each circle's, as it is before the move.
     ShapeTools settings;         ///< What it was planned with: the last that could be.
 };
 
@@ -61,6 +63,10 @@ struct ShapedCircle {
 Vector3f SettledAxis(const Vector3f& way, f32 stepDegrees);
 /// The cylinder put along @p way by hand, or on the model's axis it is along.
 void AimCircle(ShapeTools& settings, const Vector3f& way);
+/// Turned from here on, @p circle turns about where it stands.
+void HoldCircle(ShapeTools& settings, const ShapedCircle& circle);
+/// The cylinder along @p axis, where the circles fit along it.
+void ChooseCircleAxis(ShapeTools& settings, CircleAxis axis);
 /// The cylinder back where the circles fit by themselves.
 void ReleaseCircle(ShapeTools& settings);
 

@@ -123,8 +123,10 @@ public:
     };
     /// @brief Lay the last Draw's light buffer into the open scene pass where
     ///        route B drew, its depth in @p sceneProjection's terms (the
-    ///        scene's left-handed view of the same camera). False when there
-    ///        is nothing to lay or the target cannot take it.
+    ///        scene's left-handed view of the same camera); then the decals on
+    ///        its ground (D4GameGBuffer::GroundCover) over what is there, by how
+    ///        much they cover, in colour alone. False when there is nothing to
+    ///        lay or the target cannot take it.
     bool Composite(const D4GameGBuffer& gbuffer, const SceneTarget& target, const Matrix44f& sceneProjection);
 
 private:
@@ -135,6 +137,8 @@ private:
     void DestroyTargets();
     gfx::PipelineHandle PipelineFor(Program which, const D4GameScreenProgram& p);
     gfx::PipelineHandle FlakesPipeline(gfx::ShaderHandle ps, gfx::Format color, u32 variant);
+    /// The composite into @p target, or the ground's.
+    gfx::PipelineHandle CompositePipeline(const SceneTarget& target, bool ground);
     gfx::SamplerHandle SamplerFor(i32 engineId);
     bool MakeSplitSum(const D4GameScreenProgram& p);
     void MakeEnvironment(const D4LightRig& rig);
@@ -176,6 +180,7 @@ private:
     gfx::ShaderHandle psAmbient_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psComposite_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psCompositeMrt_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psCompositeGround_ = gfx::ShaderHandle::Invalid;
     bool drawn_ = false;
 };
 

@@ -41,6 +41,9 @@ class IShadingModel;
 namespace bls {
 class BlsShaderCache;
 }
+namespace profiles::diablo4 {
+class D4PoseHistory;
+}
 namespace profiles::wc3 {
 class Wc3DebugPrograms;
 }
@@ -464,9 +467,14 @@ private:
     // could be drawn.
     bool RenderKeyShadowCasters(core::ShadingModelId model, u32 shadowSlot, i32 resolution,
                                 const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map);
+    // @p target's last Diablo IV frame, this one's camera and poses kept for the next.
+    const profiles::diablo4::D4PoseHistory& KeepD4Poses(RenderTarget& target);
     // Diablo IV's route B: the view's opaque D4 surfaces through the game's own
     // programs into their @p width x @p height targets. False when it did not run.
     bool RenderD4GameGBuffer(i32 width, i32 height);
+    // Diablo IV's unlit decals (d4SceneDecals_), over the lit scene's @p color
+    // where the G-buffer's stencil lets them, in a pass of their own.
+    void RenderD4SceneDecals(gfx::TextureHandle color, i32 width, i32 height);
     // Diablo IV's motion blur and distortion: the transparent scene's surfaces
     // and emitters of those layers into their targets over @p depth, then
     // @p color moved by them.

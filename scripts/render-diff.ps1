@@ -486,13 +486,14 @@ $entries = Get-Content $CorpusFile |
         # are two baselines, and a frozen pose shows as two equal goldens.
         # -D4 reads the same grammar, of which it uses `dist=`, `z=`, `seq=`
         # (a sequence by name: `AnimKey_Walk`) and `frames=`, and adds `dye=`
-        # (the install's Dye by name: `Purple`) and `outfit=` (a player's,
-        # mount's or NPC's, as `--d4-outfit` takes it: `tier:3,sheathed`).
+        # (the install's Dye by name: `Purple`), `outfit=` (a player's,
+        # mount's or NPC's, as `--d4-outfit` takes it: `tier:3,sheathed`) and
+        # `fly=` (`--draw-trace-fly`: a trail shows only behind what moves).
         if (($D2r -or $D4) -and ($line -match '\s')) {
             $tok = $line -split '\s+'
             $e.Path = $tok[0]
             for ($t = 1; $t -lt $tok.Count; $t++) {
-                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames|dye|outfit)=(?<v>.+)$') {
+                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames|dye|outfit|fly)=(?<v>.+)$') {
                     Write-Error "Unknown D2R scenario token '$($tok[$t])' in: $line"
                     exit 2
                 }
@@ -511,6 +512,10 @@ $entries = Get-Content $CorpusFile |
                     'outfit' {
                         if (-not $D4) { Write-Error "outfit= is -D4's, in: $line"; exit 2 }
                         $e.D4Outfit = $v
+                    }
+                    'fly'    {
+                        if (-not $D4) { Write-Error "fly= is -D4's, in: $line"; exit 2 }
+                        $e.Camera[$k] = $v
                     }
                     default  { $e.Camera[$k] = $v }
                 }
@@ -592,6 +597,7 @@ foreach ($entry in $entries) {
     if ($entry.Light) { $key += '_light' + ($entry.Light -replace '[^0-9]', '') }
     if ($entry.Area) { $key += '_area' + ($entry.Area -replace '[^0-9]', '') }
     if ($entry.Camera.Contains('dist')) { $key += '_d' + ($entry.Camera['dist'] -replace '[^0-9]', '') }
+    if ($entry.Camera.Contains('fly')) { $key += '_fly' + ($entry.Camera['fly'] -replace '[^0-9]', '') }
     if ($entry.Camera.Contains('water')) { $key += '_w' + ($entry.Camera['water'] -replace '[^0-9]', '') }
     $trace = Join-Path $BaselineDir "$key.txt"
     $image = Join-Path $BaselineDir "$key.raw"
@@ -676,6 +682,7 @@ foreach ($entry in $entries) {
     if ($D4) {
         $argv += @('--draw-trace-game', 'd4', '--draw-trace-instances', 1)
         if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
+        if ($entry.Camera.Contains('fly')) { $argv += @('--draw-trace-fly', $entry.Camera['fly']) }
         if ($entry.D4Dye) { $argv += @('--d4-dye', $entry.D4Dye) }
         if ($entry.D4Outfit) { $argv += @('--d4-outfit', $entry.D4Outfit) }
         if ($RouteB) { $argv += @('--backend', 'd3d12', '--d4-route', 'b') }

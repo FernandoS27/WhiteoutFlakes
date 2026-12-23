@@ -271,7 +271,7 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
     // material's `multiTexture` bit. M2_PARTICLE_DESIGN.md §11.10.
     auto build = [&](const ParticleEmitter& e, const EmitterDrawHeader& h, ModelId model, i32 id,
                      const Vector3f& origin) {
-        if (h.material->d4Unresolved || h.material->d4GBuffer != out.d4GBuffer)
+        if (h.material->d4Unresolved || h.material->d4Stage != out.d4Stage)
             return;
         if (h.refraction) {
             if (!out.refraction)
@@ -299,6 +299,22 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             }
             return;
         }
+        // A decal draws from its record alone, through the module.
+        if (h.material->d4Decal) {
+            if (!out.d4GameDecals || !out.d4Module || !out.d4Module(*h.material))
+                return;
+            BuildGeometryInput decalIn = in;
+            decalIn.d3 = nullptr;
+            decalIn.d4GameDecals = out.d4GameDecals;
+            std::vector<Vertex> unused;
+            const i32 offset = (i32)out.d4GameDecals->size();
+            const i32 count = e.BuildGeometry(decalIn, unused);
+            if (count > 0) {
+                out.draws.push_back(MakeDraw(h, model, id, offset, count, origin));
+                out.draws.back().d4Game = D4GameRecord::Decal;
+            }
+            return;
+        }
         // One whose material the module draws writes the game's own vertex:
         // a billboard's, or a trail's or rope's.
         if (out.d4Game && out.d4GameTrail && h.material->d4 && out.d4Module && out.d4Module(*h.material)) {
@@ -319,7 +335,7 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
         // Route A has no G-buffer particle program, and a family only the
         // module carries draws its colour map below, or nothing.
         using D4Fallback = ParticleMaterialDesc::D4Fallback;
-        if (h.material->d4GBuffer || h.material->d4Fallback == D4Fallback::Nothing)
+        if (h.material->d4Stage != D4Stage::Transparent || h.material->d4Fallback == D4Fallback::Nothing)
             return;
         // A Diablo IV emitter with its particle program writes that program's
         // vertex into its own stream, as an SC2 surface does.

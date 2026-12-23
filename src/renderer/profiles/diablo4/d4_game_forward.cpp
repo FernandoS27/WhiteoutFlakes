@@ -24,6 +24,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 namespace {
 
+using particle::D4GameDecal;
 using particle::D4GameParticleVertex;
 using particle::D4GameRecord;
 using particle::D4GameTrailVertex;
@@ -70,6 +71,19 @@ const gfx::InputElement kTrailElements[] = {
     {.semantic = "TANGENT", .format = gfx::Format::R8G8B8A8_SNORM, .offset = offsetof(D4GameTrailVertex, tangent)},
 };
 static_assert(offsetof(D4GameTrailVertex, values) == 28 && offsetof(D4GameTrailVertex, tangent) == 44);
+
+// A decal's rows at the pixel stage's b2; the rest of its record is its instance's.
+using DecalRows = std::array<Vector4f, kD4DecalRows>;
+static_assert(sizeof(DecalRows) == offsetof(D4GameDecal, world));
+
+D4ParticleTargets GBufferTargets() {
+    D4ParticleTargets t{.rtv = D4GameGBuffer::kFormats[0],
+                        .extraCount = D4GameGBuffer::kTargets - 1,
+                        .dsv = D4GameGBuffer::kDepthFormat};
+    for (u32 i = 1; i < D4GameGBuffer::kTargets; ++i)
+        t.extra[i - 1] = D4GameGBuffer::kFormats[i];
+    return t;
+}
 
 gfx::TextureHandle Texel(gfx::IGFXDevice& dev, const f32 (&v)[4]) {
     gfx::TextureDesc td{};
@@ -140,8 +154,8 @@ void FillLights(D4CbLights& cb, const Matrix44f& view, const D4LightRig& rig,
 bool D4GameForward::PsoKey::operator<(const PsoKey& o) const {
     const auto tie = [](const PsoKey& k) {
         return std::tie(k.vs, k.ps, k.shader, k.pass, k.record, k.targets.rtv, k.targets.dsv, k.targets.extraCount,
-                        k.targets.extra[0], k.targets.extra[1], k.targets.extra[2], k.gbuffer, k.twoSided,
-                        k.mirrored);
+                        k.targets.extra[0], k.targets.extra[1], k.targets.extra[2], k.gbuffer, k.decalStencil,
+                        k.twoSided, k.mirrored);
     };
     static_assert(gfx::GraphicsPipelineDesc::kMaxExtraColorAttachments == 3);
     return tie(*this) < tie(o);
@@ -149,7 +163,7 @@ bool D4GameForward::PsoKey::operator<(const PsoKey& o) const {
 
 D4GameForward::D4GameForward(std::function<gfx::IGFXDevice*()> device, D4RetailPrograms& module,
                              const D4GameLights& lights, const D4GameDisplay& display)
-    : device_(std::move(device)), module_(module), lights_(lights), display_(display) {}
+    : device_(std::move(device)), module_(module), lights_(lights), display_(display), boxes_(device_) {}
 
 D4GameForward::~D4GameForward() = default;
 
@@ -168,6 +182,7 @@ bool D4GameForward::Init() {
     cbStatic_ = cb(sizeof(D4CbStatic), 0);
     cbLights_ = cb(sizeof(D4CbLights), 0);
     cbDraw_ = cb(sizeof(D4ModuleDrawCb), 2048);
+    cbDecal_ = cb(sizeof(DecalRows), 2048);
     zero_ = Texel(*dev, {0.0f, 0.0f, 0.0f, 0.0f});
     {
         gfx::TextureDesc td{};
@@ -199,7 +214,8 @@ void D4GameForward::ReleaseGpu() {
     for (auto& [id, s] : samplers_)
         dev->Destroy(s);
     samplers_.clear();
-    for (gfx::BufferHandle* b : {&cbStatic_, &cbDraw_, &cbLights_}) {
+    boxes_.ReleaseGpu();
+    for (gfx::BufferHandle* b : {&cbStatic_, &cbDraw_, &cbLights_, &cbDecal_}) {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
@@ -210,6 +226,7 @@ void D4GameForward::ReleaseGpu() {
     for (Records& r : records_) {
         r.billboards.Release(*dev);
         r.trails.Release(*dev);
+        r.decals.clear();
         r.ready = false;
     }
     exposureValue_ = -1.0f;
@@ -219,19 +236,22 @@ void D4GameForward::ReleaseGpu() {
 bool D4GameForward::Carries(const D4ParticleMaterial& m) {
     if (!m.game || !D4ReadsEffectRecord(m.game->family) || !Init())
         return false;
+    // A decal's box is placed by its instance; the others' record is a stream.
+    const u8 reads = m.game->family == D4Family::Decal ? kD4RetailReadsInstance : kD4RetailGameStreams;
     D4RetailPrograms::Pair pair;
     return module_.Find(m.game->vsProgram, m.game->psProgram, pair) == D4RetailMiss::None &&
-           (pair.vs->flags & kD4RetailGameStreams) != 0;
+           (pair.vs->flags & reads) != 0;
 }
 
-void D4GameForward::BeginFrame(Pass pass, std::span<const D4GameParticleVertex> billboards,
-                               std::span<const D4GameTrailVertex> trails, const Frame& frame) {
+void D4GameForward::BeginFrame(Pass pass, const Streams& streams, const Frame& frame) {
+    const auto& [billboards, trails, decals] = streams;
     Records& records = RecordsOf(pass);
     records.ready = false;
     if (!Init())
         return;
     auto* dev = device_();
     frame_ = frame;
+    records.decals.assign(decals.begin(), decals.end());
     if (!billboards.empty() &&
         !records.billboards.Upload<D4GameParticleVertex>(*dev, static_cast<i32>(billboards.size()), 4096,
                                                          [&](D4GameParticleVertex* d) {
@@ -246,8 +266,10 @@ void D4GameForward::BeginFrame(Pass pass, std::span<const D4GameParticleVertex> 
         return;
 
     Matrix44f view = frame.view, projection = frame.projection;
+    Matrix44f prevView = frame.prevView, prevProjection = frame.prevProjection;
     D4ToGameUnits(view, projection, frame.units);
-    gameView_ = {view, projection, view, projection, static_cast<f32>(frame.width),
+    D4ToGameUnits(prevView, prevProjection, frame.units);
+    gameView_ = {view, projection, prevView, prevProjection, static_cast<f32>(frame.width),
                  static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunTint, frame.rig.sunIntensity};
     D4CbStatic statics{};
     FillD4GameLightStatic(statics, gameView_, 1.0f, false);
@@ -310,6 +332,12 @@ gfx::PipelineHandle D4GameForward::PipelineFor(const PsoKey& key, const D4GameMa
         desc.inputLayout = kTrailElements;
         desc.inputSlotStrides[0] = sizeof(D4GameTrailVertex);
         break;
+    case D4GameRecord::Decal:
+        // Its box's inner faces, which a camera inside it still sees.
+        desc.rasterizer.cull = gfx::CullMode::Front;
+        if (key.decalStencil)
+            desc.depthStencil.stencilReadMask = key.decalStencil;
+        [[fallthrough]];
     case D4GameRecord::None:
         model = D4GameGBuffer::ModelInput(vsFlags, desc);
         desc.inputLayout = model;
@@ -383,18 +411,21 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
                          const D4ParticleTargets& targets, const model::Actor* owner, gfx::TextureHandle sceneDepth) {
     const D4ParticleMaterial* pm = dl.material.d4.get();
     auto* dev = device_();
-    const bool gbuffer = dl.material.d4GBuffer;
-    const Records& records = RecordsOf(gbuffer ? Pass::GBuffer : Pass::Forward);
+    const bool gbuffer = dl.material.d4Stage == particle::D4Stage::GBuffer;
+    const Records& records = RecordsOf(gbuffer                                                        ? Pass::GBuffer
+                                       : dl.material.d4Stage == particle::D4Stage::SceneDecals ? Pass::Decals
+                                                                                                      : Pass::Forward);
     if (!pm || !pm->game || !cmd || !dev || !records.ready || dl.vertexCount <= 0)
         return false;
     const D4GameMaterial& m = *pm->game;
     D4RetailPrograms::Pair pair;
     if (const D4RetailMiss miss = module_.Find(m.vsProgram, m.psProgram, pair); miss != D4RetailMiss::None)
         return Refuse(pm, D4RetailMissName(miss));
-    const bool trail = dl.d4Game == D4GameRecord::Trail;
-    const PsoKey key{pair.vsIndex, pair.psIndex, m.shaderSno, m.pass, dl.d4Game,
-                     gbuffer ? D4ParticleTargets{} : targets, gbuffer};
-    const gfx::PipelineHandle pso = PipelineFor(key, m, pair.vsShader, pair.psShader);
+    const bool trail = dl.d4Game == D4GameRecord::Trail, decal = dl.d4Game == D4GameRecord::Decal;
+    PsoKey key{pair.vsIndex, pair.psIndex, m.shaderSno, m.pass, dl.d4Game,
+               gbuffer ? D4ParticleTargets{} : targets, gbuffer};
+    key.decalStencil = pm->decalStencil;
+    const gfx::PipelineHandle pso = PipelineFor(key, m, pair.vsShader, pair.psShader, pair.vs->flags);
     if (pso == gfx::PipelineHandle::Invalid)
         return Refuse(pm, "its pipeline failed");
 
@@ -422,15 +453,30 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
         draw.common[73] = pm->flipbookRows[1];
     }
     draw.matTex = m.rows.matTex;
-    if (!Write(*dev, cbDraw_, draw))
+    if (!decal && !Write(*dev, cbDraw_, draw))
         return false;
 
-    cmd->BindPipeline(pso);
-    for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
-        cmd->BindConstantBuffer(stage, 0, cbStatic_);
-        cmd->BindConstantBuffer(stage, 1, cbDraw_);
-        cmd->BindConstantBuffer(stage, 2, cbLights_);
+    std::span<const D4GameDecal> boxes;
+    const D4ParticleTargets open = gbuffer ? GBufferTargets() : targets;
+    if (decal) {
+        const usize first = static_cast<usize>(dl.vertexOffset), count = static_cast<usize>(dl.vertexCount);
+        if (first + count > records.decals.size())
+            return false;
+        boxes = std::span(records.decals).subspan(first, count);
+        if (!boxes_.Mark(cmd, boxes, gameView_.view * gameView_.projection, open))
+            return Refuse(pm, "its boxes cannot be marked");
     }
+
+    cmd->BindPipeline(pso);
+    const auto bindRows = [&](gfx::BufferHandle b2) {
+        for (const gfx::ShaderStage stage : {gfx::ShaderStage::Vertex, gfx::ShaderStage::Pixel}) {
+            cmd->BindConstantBuffer(stage, 0, cbStatic_);
+            cmd->BindConstantBuffer(stage, 1, cbDraw_);
+            cmd->BindConstantBuffer(stage, 2, b2);
+        }
+    };
+    if (!decal)
+        bindRows(cbLights_);
     using Bound = std::array<gfx::TextureHandle, kD4RetailTextureRegisters>;
     const auto resolve = [&](const std::vector<i32>& ids, Bound& out) {
         out.fill(gfx::TextureHandle::Invalid);
@@ -443,7 +489,24 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
     resolve(pm->gameVsTextures, vs);
     BindStage(cmd, gfx::ShaderStage::Pixel, *pair.ps, m.textures, ps, m.samplers, sceneDepth);
     BindStage(cmd, gfx::ShaderStage::Vertex, *pair.vs, m.vsTextures, vs, m.vsSamplers, sceneDepth);
-    cmd->SetStencilRef(m.stencil.ref);
+    cmd->SetStencilRef(decal && pm->decalStencil ? pm->decalStencil : m.stencil.ref);
+    if (decal) {
+        boxes_.BindBox(cmd);
+        for (const D4GameDecal& box : boxes) {
+            DecalRows rows;
+            std::memcpy(rows.data(), &box, sizeof(rows));
+            for (u32 k = 0; k < 3; ++k) {
+                draw.instance[5 + k] = box.world[k];
+                draw.instance[9 + k] = box.inverse[k];
+            }
+            if (!Write(*dev, cbDraw_, draw) || !Write(*dev, cbDecal_, rows))
+                break;
+            bindRows(cbDecal_);
+            cmd->DrawIndexed(D4DecalBoxes::kIndices);
+        }
+        boxes_.Clear(cmd, open);
+        return true;
+    }
     if (trail)
         cmd->BindVertexBuffer(0, records.trails.Handle(), sizeof(D4GameTrailVertex));
     else
@@ -484,7 +547,8 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     const Matrix44f world = D4WorldInGameUnits(s.world, frame_.units);
     D4ModuleDrawCb draw{};
     draw.common = m.rows.common;
-    FillD4GameObject(draw.common, world, world, gameView_);
+    const Matrix44f prevWorld = D4WorldInGameUnits(s.prevWorld.value_or(s.world), frame_.units);
+    FillD4GameObject(draw.common, world, prevWorld, gameView_);
     FillD4GameAmbientSh(draw.common, frame_.rig);
     draw.appearance = m.rows.appearance;
     FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
@@ -495,7 +559,7 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     draw.other[5] = {gameView_.width, gameView_.height, 0.0f, 0.0f};
     draw.matTex = m.rows.matTex;
     if (flags & kD4RetailReadsInstance)
-        D4GameGBuffer::FillInstance(draw.instance, world, s.effect, s.effectFade);
+        D4GameGBuffer::FillInstance(draw.instance, world, prevWorld, s.effect, s.effectFade);
     if (!Write(*dev, cbDraw_, draw))
         return false;
 

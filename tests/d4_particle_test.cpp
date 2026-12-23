@@ -139,6 +139,52 @@ TEST_CASE("D4 colour lerps bytes in 8.8", "[d4][particle]") {
     CHECK(rgba[2] == 255);
 }
 
+// The box the pixel stage projects through and the rows the box is drawn by are
+// built apart (`sub_140FEDB10`), so each is the other's check.
+TEST_CASE("A D4 decal's box holds what it is projected through", "[d4][particle]") {
+    namespace out = ::whiteout::flakes::renderer::particle;
+    pd4::DecalRecord d;
+    d.pos = {3.0f, -2.0f, 0.5f};
+    d.frame = {0.18257418f, 0.36514837f, 0.54772256f, 0.73029674f};
+    d.roll = 0.7f;
+    d.scale = 2.0f;
+    d.axes = {1.5f, 0.75f};
+    d.aspect = 1.25f;
+    d.depth = 4.0f;
+    // @p corner of the drawn box (down, across, out), then in the box's own space.
+    const auto projected = [](const out::D4GameDecal& r, const Vector3f& corner) {
+        const auto world = [&](const Vector4f& row) {
+            return row.x * corner.x + row.y * corner.y + row.z * corner.z + row.w;
+        };
+        const Vector3f p{world(r.world[0]), world(r.world[1]), world(r.world[2])};
+        const auto& m = r.boxFromWorld.data;
+        const auto at = [&](i32 k) { return p.x * m[0][k] + p.y * m[1][k] + p.z * m[2][k] + m[3][k]; };
+        return Vector3f{at(0), at(1), at(2)};
+    };
+    for (i32 alignment = 0; alignment <= 8; ++alignment) {
+        d.alignment = alignment;
+        const out::D4GameDecal r = pd4::MakeDecal(d);
+        for (i32 i = 0; i < 8; ++i) {
+            const Vector3f corner{i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f};
+            const Vector3f box = projected(r, corner);
+            INFO("alignment " << alignment << ", corner " << i);
+            CHECK_THAT(box.x, WithinAbs(corner.y, 1e-4));
+            CHECK_THAT(box.y, WithinAbs(corner.x, 1e-4));
+            CHECK_THAT(box.z, WithinAbs(corner.z, 1e-3));
+        }
+    }
+
+    // Cut to half its frame's height, the box is half as high.
+    d.alignment = 0;
+    d.trim = {1.0f, 0.5f};
+    const out::D4GameDecal cut = pd4::MakeDecal(d);
+    const auto height = [](const out::D4GameDecal& r) {
+        return std::sqrt(r.world[0].x * r.world[0].x + r.world[1].x * r.world[1].x + r.world[2].x * r.world[2].x);
+    };
+    CHECK_THAT(height(cut), WithinAbs(2.0 * 1.25 * 0.75 * 0.5 * 0.5, 1e-5));
+    CHECK_THAT(projected(cut, {1.0f, 0.0f, 0.0f}).y, WithinAbs(1.0, 1e-4));
+}
+
 TEST_CASE("Diablo IV particle systems run", "[d4][particle][install]") {
     FileContentProvider probe;
     const std::string root = probe.GamePath(ProductId::D4);

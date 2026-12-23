@@ -3659,7 +3659,9 @@ void ElementOverlay::RunAimPick(edit::EditSession& session, bool blocked) {
     if (session.Live() && session.Live()->tool == edit::LiveTool::Circularize) {
         // Either way along it is the same axis: the one it stands nearer.
         const f32 side = aim.dot(session.State<edit::ShapedCircle>().normal) < 0.0f ? -1.0f : 1.0f;
-        edit::AimCircle(session.ElementToolState().shape, aim * side);
+        edit::ShapeTools& shape = session.ElementToolState().shape;
+        edit::AimCircle(shape, aim * side);
+        edit::ChooseCircleAxis(shape, shape.circleAxis);
         pickingAim_ = false;
         aimHover_ = {};
         ReplanLive();
@@ -4013,6 +4015,9 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     (void)dl;
+    // Its degrees are read there while the cylinder is in hand.
+    if (circleDrag_.on)
+        return;
     if (SwiftArmed()) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_ ? refusal_ : "edit.mesh.swift"),
                             refusal_ ? ui::kPointerRefused : ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
@@ -6333,6 +6338,16 @@ ImVec2 ElementOverlay::CaddyAnchor(edit::EditSession& session, f32* clear) {
             frame.radius = 0.0f;
             for (const Vector3f& control : lattice_.lattice.controls)
                 frame.radius = std::max(frame.radius, (control - frame.origin).length());
+            frame.any = true;
+        }
+        // Circularize's cylinder the same, whose far side is off the selection.
+        if (const edit::LiveGesture* open = session.Live(); open && open->tool == edit::LiveTool::Circularize) {
+            const edit::ShapedCircle& circle = session.State<edit::ShapedCircle>();
+            frame.origin = circle.stand;
+            frame.radius = std::hypot(open->amount, std::max((circle.high - circle.low) * 0.5f, circle.fitted * 0.5f));
+            Vector3f ahead, up;
+            if (CameraInDocument(session, ahead, up))
+                frame.axis[0] = cross(ahead, up).normalized();
             frame.any = true;
         }
         if (frame.any) {

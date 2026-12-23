@@ -18,6 +18,7 @@
 namespace whiteout::flakes::renderer::particle {
 struct D4GameParticleVertex;
 struct D4GameTrailVertex;
+struct D4GameDecal;
 }
 
 namespace whiteout::flakes::renderer::particle::d4 {
@@ -30,6 +31,13 @@ struct Quat {
 Quat QuatMul(const Quat& a, const Quat& b);
 Vector3f QuatRotate(const Quat& q, const Vector3f& v);
 Quat QuatNormalize(const Quat& q);
+/// `Quat_ToMatrix3_q` (0x140FE1910): its axes, as rows.
+std::array<f32, 9> QuatToBasis(const Quat& q);
+/// A row-major 4×4 that takes row vectors.
+using Mat4 = std::array<f32, 16>;
+/// `Mat4_Multiply_q` (0x140750D70): a·b, each entry summed
+/// (a3·b3 + a2·b2) + (a0·b0 + a1·b1).
+Mat4 Mul(const Mat4& a, const Mat4& b);
 /// `sub_1407F7480`: the shortest arc taking @p from onto @p to, both
 /// normalised first.
 Quat ArcBetween(const Vector3f& from, const Vector3f& to);
@@ -196,6 +204,35 @@ struct GameUvSets {
 };
 GameUvSets MakeGameUvSets(std::span<const TexAnim> textures, std::span<const i32> uvSlots,
                           std::span<const i32> flipbookSlots);
+
+/// One decal as `sub_140FEDB10` reads it.
+struct DecalRecord {
+    Vector3f pos{0, 0, 0}; ///< the particle's; a decal ignores the camera offset
+    Quat frame;            ///< its facing's, before the roll
+    f32 roll = 0.0f;
+    f32 scale = 1.0f;
+    Vector2f axes{1.0f, 1.0f};
+    f32 depth = 0.0f;
+    i32 alignment = 0;
+    std::array<u8, 4> color{255, 255, 255, 255}; ///< w the alpha's byte
+    u8 aux = 255;                                ///< all four of COLOR1's
+    std::array<f32, 4> values{};                 ///< intensity, distortion, the gradient's V, the random
+    std::array<f32, 2> frames{};
+    /// The primary texture's aspect (`ParticleBillboard_HalfSize`'s), and how
+    /// much of its frame is not clear, across and down, measured from the
+    /// frame's centre.
+    f32 aspect = 1.0f;
+    Vector2f trim{1.0f, 1.0f};
+};
+/// `sub_140FEDB10`'s record of @p d, its UV rows the identity's.
+D4GameDecal MakeDecal(const DecalRecord& d);
+/// `sub_140FEB950`: how much of @p t's current frame is not clear; the whole
+/// of one a layer scales. @p crossFade: the program blends it into the next
+/// frame, so both must fit.
+Vector2f DecalTrim(const TexAnim& t, const TexAnimState& s, bool crossFade);
+/// `TexAnim_Evaluate`'s transform as a decal's UV rows take it.
+std::array<f32, 6> TexAnimRows(const TexAnim& t, const TexAnimState& s, const EvalCtx* c);
+
 /// `sub_140FEC5E0`'s choice: the vertex program turns the quad by the
 /// vertex's own quaternion (cb4[23].y), not the camera's.
 bool BillboardOwnQuat(const EmitterDesc& d);
@@ -466,6 +503,8 @@ private:
     EvalCtx ParticleCtx(const Particle& p) const;
     /// The texture animations' context (P+192).
     EvalCtx TexCtx(const Particle& p) const;
+    /// BuildGeometry for a decal's material: a record a particle.
+    i32 BuildDecals(const Matrix44f& view, std::vector<D4GameDecal>& out) const;
     void StartSystem();
     /// One frame, or one prepump step: the system by @p sysDt, its particles
     /// by @p dt.

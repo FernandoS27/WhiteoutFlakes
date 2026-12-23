@@ -74,6 +74,9 @@ std::string DrawClass(const fio::D4ModelAdapter& a, i32 material, d4p::D4Family 
     if (m.block.family == (program == d4p::D4Family::VfxParticle ? d4p::D4Family::GBufferParticle
                                                                  : d4p::D4Family::GBufferTrail))
         return m.game ? "gbuffer" : "skipped";
+    // The module's alone, over the G-buffer or the lit scene.
+    if (m.block.family == (program == d4p::D4Family::VfxParticle ? d4p::D4Family::Decal : d4p::D4Family::DecalTrail))
+        return m.game ? "decal" : "not-drawn";
     // The module's alone, forward; its colour map in its place on layer 1.
     if (m.block.family == (program == d4p::D4Family::VfxParticle ? d4p::D4Family::ModuleParticle
                                                                  : d4p::D4Family::ModuleTrail)) {

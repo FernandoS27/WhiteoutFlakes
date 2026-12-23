@@ -597,6 +597,10 @@ set(SHADER_ENTRIES
     "d4_game_lights.slang|psD4GameComposite|fragment|kD4GameCompositePS"
     "d4_game_lights.slang|psD4GameCompositeMrt|fragment|kD4GameCompositeMrtPS"
     "d4_game_lights.slang|psD4GameRefractionCopy|fragment|kD4GameRefractionCopyPS"
+    "d4_game_lights.slang|psD4GameCompositeGround|fragment|kD4GameCompositeGroundPS"
+    "d4_game_decals.slang|vsD4DecalBox|vertex|kD4DecalBoxVS"
+    "d4_game_decals.slang|psD4DecalGround|fragment|kD4DecalGroundPS"
+    "d4_game_decals.slang|psD4DecalAlbedo|fragment|kD4DecalAlbedoPS"
     "d4_game_display.slang|vsD4GameDisplay|vertex|kD4GameDisplayVS"
     "d4_game_display.slang|psD4GameDisplay|fragment|kD4GameDisplayPS"
     # Its SMAA (the Anti Aliasing setting), on the scene before bloom.
@@ -1980,6 +1984,7 @@ if(WDX_ENABLE_D4)
         src/renderer/effects/d4_actor_effects.cpp
         src/renderer/effects/d4_effect_light.cpp
         src/renderer/effects/d4_effect_player.cpp
+        src/renderer/particle/d4/d4_decal_build.cpp
         src/renderer/particle/d4/d4_emit_shape.cpp
         src/renderer/particle/d4/d4_emitter.cpp
         src/renderer/particle/d4/d4_facing.cpp
@@ -1994,12 +1999,14 @@ if(WDX_ENABLE_D4)
         src/renderer/profiles/diablo4/d4_game_display.cpp
         src/renderer/profiles/diablo4/d4_game_forward.cpp
         src/renderer/profiles/diablo4/d4_game_gbuffer.cpp
+        src/renderer/profiles/diablo4/d4_game_decals.cpp
         src/renderer/profiles/diablo4/d4_game_lights.cpp
         src/renderer/profiles/diablo4/d4_game_programs.cpp
         src/renderer/profiles/diablo4/d4_game_screen_vectors.cpp
         src/renderer/profiles/diablo4/d4_light_rig.cpp
         src/renderer/profiles/diablo4/d4_material_block.cpp
         src/renderer/profiles/diablo4/d4_particle_shading.cpp
+        src/renderer/profiles/diablo4/d4_pose_history.cpp
         src/renderer/profiles/diablo4/d4_retail_programs.cpp
         src/renderer/profiles/diablo4/d4_standard_shading.cpp
         src/renderer/profiles/diablo4/d4_surface_table.cpp

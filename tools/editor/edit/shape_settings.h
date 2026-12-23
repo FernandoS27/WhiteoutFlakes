@@ -6,6 +6,8 @@
 #include "whiteout/flakes/types.h"
 #include "whiteout/vector_types.h"
 
+#include <vector>
+
 namespace whiteout::flakes::edit {
 
 /// How Relax evens a surface out.
@@ -29,6 +31,14 @@ enum class CircleAxis : u8 { Fit, X, Y, Z, View, Placed, Count };
 /// The radius Circularize opens at: through the middle of its points, or by the
 /// nearest or the farthest of them.
 enum class CircleFit : u8 { Average, Inside, Outside, Count };
+
+/// What a circle's axis goes on going through while the cylinder is turned by
+/// hand, where a fit along each new way would let it slide off.
+struct HeldCircle {
+    u32 point = 0;            ///< The circle is the one with this point
+    Vector3f mean{0, 0, 0};   ///< and its points' mean here.
+    Vector3f through{0, 0, 0};
+};
 
 /// The most passes Relax and Set Flow run.
 inline constexpr u32 kMostShapePasses = 50;
@@ -73,6 +83,9 @@ struct ShapeTools {
     CircleAxis circleAxis = CircleAxis::Fit;
     Vector3f circleWay{0, 0, 0};  ///< View's and Placed's.
     Vector3f circleMove{0, 0, 0}; ///< Its centre, off the one that fits.
+    std::vector<HeldCircle> circleHeld; ///< None and each fits anew.
+    Vector3f circleRead{0, 0, 0};       ///< With them, the way the circles were found along, 0 each its own,
+    Vector3f circleStand{0, 0, 0};      ///< and where its gizmo stands, before the move.
     /// How many the open one makes: one alone has nothing to share.
     u32 circleCount = 0;
 };

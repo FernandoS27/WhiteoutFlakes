@@ -310,10 +310,8 @@ u32 StepScroll(const TexAnim& t, ScrollState& s, f32 dt, f32 clock, const EvalCt
     return 0;
 }
 
-// A row-major 4×4, the game's UV transform (row vectors).
-using Mat4 = std::array<f32, 16>;
+} // namespace
 
-// `sub_140750D70`: a·b, each entry summed (a3·b3 + a2·b2) + (a0·b0 + a1·b1).
 Mat4 Mul(const Mat4& a, const Mat4& b) {
     Mat4 o{};
     for (usize i = 0; i < 4; ++i)
@@ -322,6 +320,8 @@ Mat4 Mul(const Mat4& a, const Mat4& b) {
                            (a[i * 4 + 0] * b[j] + a[i * 4 + 1] * b[4 + j]);
     return o;
 }
+
+namespace {
 
 Mat4 Scroll(f32 su, f32 sv, f32 u, f32 v) {
     return {su, 0, 0, 0, 0, sv, 0, 0, 0, 0, 1, 0, u * su, v * sv, 0, 1};
@@ -400,6 +400,47 @@ u32 TexAnimStep(const TexAnim& t, TexAnimState& s, f32 dt, f32 age, f32 life, co
     if (t.kind == TexAnimKind::Translation || t.kind == TexAnimKind::TranslationCurve)
         return StepScroll(t, s.scroll, dt, clock, c);
     return 0;
+}
+
+std::array<f32, 6> TexAnimRows(const TexAnim& t, const TexAnimState& s, const EvalCtx* c) {
+    Mat4 m;
+    Evaluate(t, s, c, m);
+    return {m[0], m[4], m[12], m[1], m[5], m[13]};
+}
+
+Vector2f DecalTrim(const TexAnim& t, const TexAnimState& s, bool crossFade) {
+    if (t.frames.empty())
+        return {1.0f, 1.0f};
+    TexFrame f;
+    switch (t.kind) {
+    case TexAnimKind::FrameByFrame:
+    case TexAnimKind::FrameByFrameCurve: {
+        // `sub_140FEB760`.
+        f = FrameAt(t, s.frameInt);
+        if (!crossFade || std::fabs(s.rate) < 0.000001f)
+            break;
+        const i32 count = static_cast<i32>(t.frames.size());
+        const i32 after = s.frameInt + 1;
+        const TexFrame& n = FrameAt(t, t.playbackMode == 2 && after >= count ? 0 : after);
+        const TexFrame whole = f;
+        f.trimU0 = std::fmin(n.trimU0 - n.u0, whole.trimU0 - whole.u0) + whole.u0;
+        f.trimU1 = whole.u1 - std::fmin(n.u1 - n.trimU1, whole.u1 - whole.trimU1);
+        f.trimV0 = std::fmin(n.trimV0 - n.v0, whole.trimV0 - whole.v0) + whole.v0;
+        f.trimV1 = whole.v1 - std::fmin(n.v1 - n.trimV1, whole.v1 - whole.trimV1);
+        break;
+    }
+    case TexAnimKind::Scale:
+    case TexAnimKind::Translation:
+    case TexAnimKind::TranslationCurve:
+        if (t.uScale != 1.0f || t.vScale != 1.0f)
+            return {1.0f, 1.0f};
+        f = t.kind == TexAnimKind::Scale ? FrameAt(t, s.frameInt) : t.frames[0];
+        break;
+    default: return {1.0f, 1.0f};
+    }
+    const f32 cu = (f.u1 + f.u0) * 0.5f, cv = (f.v1 + f.v0) * 0.5f;
+    const f32 u = std::fmax(f.trimU1 - cu, cu - f.trimU0), v = std::fmax(f.trimV1 - cv, cv - f.trimV0);
+    return {(u + u) / (f.u1 - f.u0), (v + v) / (f.v1 - f.v0)};
 }
 
 QuadUv TexAnimUv(const TexAnim& t, const TexAnimState& s, const TexFrame& rect, bool flipU, bool flipV,

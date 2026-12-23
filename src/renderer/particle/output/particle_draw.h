@@ -16,6 +16,7 @@
 #include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
+#include <cstddef>
 #include <functional>
 #include <vector>
 
@@ -25,8 +26,9 @@ struct M3WorldVertex;
 
 namespace whiteout::flakes::renderer::particle {
 
-/// Which of Diablo IV's own records a draw's vertices are.
-enum class D4GameRecord : u8 { None, Billboard, Trail };
+/// Which of Diablo IV's own records a draw's vertices are; a Decal's
+/// vertexOffset and vertexCount count its records.
+enum class D4GameRecord : u8 { None, Billboard, Trail, Decal };
 
 struct EmitterDrawList {
     ModelId model;
@@ -46,7 +48,8 @@ struct EmitterDrawList {
         ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer::None;
     ::whiteout::flakes::renderer::sc2::Sc2ScreenItem sc2Screen;
     /// A Diablo IV draw whose vertices are the game's own, in
-    /// @ref ParticleStreams::d4Game or d4GameTrail, for the module's program.
+    /// @ref ParticleStreams::d4Game, d4GameTrail or d4GameDecals, for the
+    /// module's program.
     D4GameRecord d4Game = D4GameRecord::None;
     /// A Diablo IV trail or rope: CBOther row 25 (its length, the V offset).
     Vector2f d4Rope{0.0f, 0.0f};
@@ -186,6 +189,21 @@ struct D4GameTrailVertex {
 };
 static_assert(sizeof(D4GameTrailVertex) == 48);
 
+/// @brief A Diablo IV decal as the game writes it (`sub_140FEDB10`), in game
+///        metres: its constant record (CBDecalInstance, 320 bytes), then the
+///        rows its box is placed by.
+struct D4GameDecal {
+    Matrix44f boxFromWorld; ///< row vectors: xy across the decal, z along it, each -1 to 1
+    Vector4f color;         ///< linear; w the alpha
+    Vector4f colorAux;      ///< COLOR1's, likewise: its w dissolves the decal
+    Vector4f values;        ///< intensity, distortion, the gradient's V source, the birth random
+    /// By UV set: the texture's transform, u = m[0] x + m[1] y + m[2], then v.
+    f32 uv[8][6];
+    Vector4f frames;     ///< .xy: two flipbooks' frames
+    Vector4f world[3];   ///< TEXCOORD5-7: the box's, column vectors, over [-1, 1] cubed
+    Vector4f inverse[3]; ///< TEXCOORD9-11: the rows of its 3 x 3's inverse
+};
+static_assert(offsetof(D4GameDecal, world) == 320);
 
 /// @brief Where one frame's particle build writes: the shared vertex stream and
 ///        its draws, and the side streams a dialect needs.
@@ -215,11 +233,12 @@ struct ParticleStreams {
     std::vector<D4GameParticleVertex>* d4Game = nullptr;
     /// Likewise a trail's or rope's.
     std::vector<D4GameTrailVertex>* d4GameTrail = nullptr;
+    /// Likewise a decal's record; null leaves the decals out.
+    std::vector<D4GameDecal>* d4GameDecals = nullptr;
     std::function<bool(const ParticleMaterialDesc&)> d4Module;
-    /// Diablo IV: build only the emitters whose material draws into the
-    /// G-buffer (ParticleMaterialDesc::d4GBuffer), whose pass is its own;
-    /// false leaves them out.
-    bool d4GBuffer = false;
+    /// Diablo IV: build only the emitters whose material draws in this stage
+    /// of the frame (ParticleMaterialDesc::d4Stage).
+    D4Stage d4Stage = D4Stage::Transparent;
     /// The frame's projection and target size in pixels, which a Diablo IV
     /// system with a pixel size range measures its quads by. Null skips it.
     const Matrix44f* viewToClip = nullptr;

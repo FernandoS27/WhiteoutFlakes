@@ -131,7 +131,7 @@ bool ElementOverlay::NextCircleAxis() {
     constexpr u32 kRound = static_cast<u32>(edit::CircleAxis::Placed);
     const u32 from = std::min(static_cast<u32>(shape.circleAxis), kRound - 1);
     for (u32 by = 1; by < kRound; ++by) {
-        shape.circleAxis = static_cast<edit::CircleAxis>((from + by) % kRound);
+        edit::ChooseCircleAxis(shape, static_cast<edit::CircleAxis>((from + by) % kRound));
         HoldCircleWay(*session);
         if (PlanShape(*session, level, edit::LiveTool::Circularize))
             continue; // seen edge-on
@@ -165,18 +165,23 @@ bool ElementOverlay::RunCylinder(ImDrawList* dl, edit::EditSession& session, con
 
     // From the first circle to the last, and tall enough round one alone.
     const Vector3f axis = mapped * (1.0f / scale);
+    const Vector3f centre = ::whiteout::transform_point(circle.stand, toRender);
+    const Vector3f ring = ::whiteout::transform_point(circle.center, toRender);
     const f32 middle = (circle.low + circle.high) * 0.5f * scale;
     const f32 half = std::max((circle.high - circle.low) * 0.5f, circle.fitted * 0.5f) * scale;
-    const Vector3f centre = ::whiteout::transform_point(circle.center, toRender) + axis * middle;
-    tools::DrawCylinder(dl, camera_, centre, axis, session.Live()->amount * scale, -half, half, dpi);
+    tools::DrawCylinder(dl, camera_, ring, axis, session.Live()->amount * scale, middle - half, middle + half, dpi);
+    const auto hold = [&] {
+        if (!std::exchange(drag.held, true))
+            edit::HoldCircle(shape, circle);
+    };
 
     // The gizmo stands clear of the ring rather than under it.
     const bool turns = drag.on && !drag.ends ? drag.turns : opts.tool == edit::TransformTool::Rotate;
     const f32 pixel = tools::WorldSizeForPixels(camera_, centre, dpi);
-    const f32 ring = circle.fitted * scale / std::max(pixel, 1e-9f);
+    const f32 out = circle.fitted * scale / std::max(pixel, 1e-9f);
     f32 size = ui::kGizmoRadius * 0.75f;
-    if (ring > size * 0.6f && ring < size * 1.33f)
-        size = std::max(ring * 0.72f, size * 0.5f);
+    if (out > size * 0.6f && out < size * 1.33f)
+        size = std::max(out * 0.72f, size * 0.5f);
 
     // Its axis, by either end.
     tools::HandleOptions ends;
@@ -199,6 +204,7 @@ bool ElementOverlay::RunCylinder(ImDrawList* dl, edit::EditSession& session, con
     if (tilt.began) {
         drag = {.on = true, .ends = true, .reach = ends.value};
     } else if (drag.ends && tilt.changed) {
+        hold();
         edit::AimCircle(shape, edit::SettledAxis(across(tilt.direction, toDoc), turnStep));
         ReplanLive();
     }
@@ -234,13 +240,14 @@ bool ElementOverlay::RunCylinder(ImDrawList* dl, edit::EditSession& session, con
         }
         if (drag.on && result.changed) {
             drag.turned = result.delta;
-            const f32 along = result.rotationAxis.dot(across(drag.way, toRender));
+            const f32 own = result.rotationAxis.dot(across(drag.way, toRender));
             if (!turns) {
                 shape.circleMove = drag.move + ::whiteout::transform_normal(result.translation, toDoc);
-            } else if (std::abs(along) > 0.9999f) {
-                const f32 to = drag.rotation + result.rotationAngle / kDegrees * (along < 0.0f ? -1.0f : 1.0f);
+            } else if (std::abs(own) > 0.9999f) {
+                const f32 to = drag.rotation + result.rotationAngle / kDegrees * (own < 0.0f ? -1.0f : 1.0f);
                 shape.circleRotation = to - 360.0f * std::round(to / 360.0f);
             } else {
+                hold();
                 const Vector3f way = across(drag.way, toRender * result.delta * toDoc);
                 edit::AimCircle(shape, turnStep > 0.0f ? way : edit::SettledAxis(way, 0.0f));
             }

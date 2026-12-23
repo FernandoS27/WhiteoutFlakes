@@ -19,6 +19,11 @@
 // G-buffer pass, before the lights, from records of their own (a stream is
 // mapped once a frame), in the pass's states and targets.
 //
+// A decal (V7) is a box: its record the pixel stage's b2, its world the
+// instance's rows. A system's boxes are marked in the stencil together, then
+// drawn one by one where the mark and a receiver's bit meet (D4DecalBoxes):
+// over the G-buffer, or over the lit scene in a pass of their own.
+//
 // The frame runs in the game's units, so the record, the material's distances
 // and the lights' rows are the game's own: the view's translation and the
 // projection's last row over the renderer units per game unit, which keeps
@@ -28,6 +33,7 @@
 
 #include "gfx/gfx.h"
 #include "renderer/profiles/diablo4/d4_game_constants.h"
+#include "renderer/profiles/diablo4/d4_game_decals.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_particle_shading.h"
 #include "renderer/stream_vertex_buffer.h"
@@ -50,6 +56,7 @@ namespace whiteout::flakes::renderer::render_detail {
 struct DrawItem;
 }
 namespace whiteout::flakes::renderer::particle {
+struct D4GameDecal;
 struct D4GameParticleVertex;
 struct D4GameTrailVertex;
 struct EmitterDrawList;
@@ -68,15 +75,26 @@ struct D4RetailSlot;
 
 class D4GameForward {
 public:
-    /// The passes it draws effects in: Forward's are the scene's and the
-    /// vector layers' (D4GameScreenVectors).
-    enum class Pass : u8 { GBuffer, Forward };
+    /// The passes it draws effects in: Decals over the lit scene, behind every
+    /// transparent; Forward's are the scene's and the vector layers'
+    /// (D4GameScreenVectors).
+    enum class Pass : u8 { GBuffer, Decals, Forward };
+
+    /// The records a pass draws from (particle::ParticleStreams).
+    struct Streams {
+        std::span<const particle::D4GameParticleVertex> billboards;
+        std::span<const particle::D4GameTrailVertex> trails;
+        std::span<const particle::D4GameDecal> decals;
+    };
 
     /// What a frame gives the pass besides the device.
     struct Frame {
         /// The camera's, in renderer units: row vectors, the projection's depth 0 to 1.
         Matrix44f view = Matrix44f::identity();
         Matrix44f projection = Matrix44f::identity();
+        /// The last frame's (D4PoseHistory::LastCamera).
+        Matrix44f prevView = Matrix44f::identity();
+        Matrix44f prevProjection = Matrix44f::identity();
         /// Renderer units per game unit.
         f32 units = 1.0f;
         i32 width = 0;
@@ -104,21 +122,25 @@ public:
     /// @brief Destroy every GPU object while the device is alive.
     void ReleaseGpu();
 
-    /// @brief Whether the module draws a particle, trail or rope of @p m:
-    ///        its programs are both slots built for this device.
+    /// @brief Whether the module draws a particle, trail, rope or decal of
+    ///        @p m: its programs are both slots built for this device.
     bool Carries(const D4ParticleMaterial& m);
     /// @brief Upload @p pass's records for this frame and write the frame's
     ///        rows: every frame the module may draw in that pass, whether or
     ///        not it has records.
-    void BeginFrame(Pass pass, std::span<const particle::D4GameParticleVertex> billboards,
-                    std::span<const particle::D4GameTrailVertex> trails, const Frame& frame);
+    void BeginFrame(Pass pass, const Streams& streams, const Frame& frame);
     /// @brief Draw one emitter's records out of this frame's stream of its
-    ///        pass (ParticleMaterialDesc::d4GBuffer) over @p sceneDepth, the
+    ///        pass (ParticleMaterialDesc::d4Stage) over @p sceneDepth, the
     ///        scene's device depth (Invalid: none, the far plane); false when
     ///        it could not, logged once a material. A G-buffer draw takes the
     ///        G-buffer's targets, whatever @p targets says.
     bool Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawList& dl, const D4ParticleTargets& targets,
               const model::Actor* owner, gfx::TextureHandle sceneDepth);
+    /// @brief Clear the stencil bits a decal's mark takes, which the lights
+    ///        leave set, before the first of a pass over the lit scene.
+    void ClearDecalMarks(gfx::IGFXCommandList* cmd, const D4ParticleTargets& targets) {
+        boxes_.Clear(cmd, targets);
+    }
     /// @brief Draw a model's VFX surface through @p gbuffer's surface, streams
     ///        and pose; false when the module cannot, logged once a surface.
     bool DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer, const render_detail::DrawItem& item,
@@ -134,12 +156,14 @@ private:
         bool gbuffer = false; ///< the G-buffer's targets, whatever `targets` says
         bool twoSided = false; ///< the look entry's
         bool mirrored = false;
+        u8 decalStencil = 0; ///< D4ParticleMaterial's
 
         bool operator<(const PsoKey& o) const;
     };
     /// A pass's records for this frame.
     struct Records {
         StreamVertexBuffer billboards, trails;
+        std::vector<particle::D4GameDecal> decals;
         bool ready = false;
     };
 
@@ -168,11 +192,13 @@ private:
     Frame frame_;
     /// The frame in the game's units.
     D4GameView gameView_;
-    std::array<Records, 2> records_;
-    /// b0 and b2 once a pass, b1 once a draw.
+    std::array<Records, 3> records_;
+    D4DecalBoxes boxes_;
+    /// b0 and b2 once a pass, b1 once a draw; b2 once a decal.
     gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbDraw_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbLights_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle cbDecal_ = gfx::BufferHandle::Invalid;
     gfx::TextureHandle exposure_ = gfx::TextureHandle::Invalid;
     f32 exposureValue_ = -1.0f;
     /// What a register with nothing shipped reads: zero, flat or a cube; ones

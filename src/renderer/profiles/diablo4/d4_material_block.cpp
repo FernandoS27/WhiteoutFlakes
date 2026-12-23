@@ -691,6 +691,18 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::ModuleParticle;
     if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27 || vectors))
         return D4Family::ModuleTrail;
+    // The decals' layers: the effects' boxes, which test the box's mark and a
+    // receiver's first bit, their trails, and the meshes laid on the ground. The
+    // world's baked decals (0x9) come with no actor.
+    if (pass.layer == 15 || pass.layer == 3) {
+        if (name.starts_with("vfx_ropeortrail_uber_decaltrail") || name == "accessibility_inworldnav_trail")
+            return D4Family::DecalTrail;
+        if (name == "scene_def_gdeca_basic" || name == "vfx_actor_weapontrail_grounded")
+            return D4Family::GBufferBlend;
+        constexpr u8 kBoxDecal = 0x5;
+        return pass.state.stencil.enable && pass.state.stencil.ref == kBoxDecal ? D4Family::Decal
+                                                                                : D4Family::NotDrawn;
+    }
     // Every model surface of a forward layer, the sky's (2) among them; on all
     // but 1 the module draws it or nothing does (D4Surface::moduleOnly).
     if (pass.layer == 0 || pass.layer == 1 || pass.layer == 2 || pass.layer == 27 || vectors)

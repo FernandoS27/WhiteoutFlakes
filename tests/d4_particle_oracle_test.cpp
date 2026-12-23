@@ -8,7 +8,8 @@
 // motion models, the vector field (its sampler, Euler turn and motion), the
 // two flipbooks, the two scrolls, the quad UVs, the billboard's half size and
 // the vertex's float to half on synthetic inputs; `record_golden.json`
-// (`record_records.py`) the billboard's vertex records. The runtime must give the
+// (`record_records.py`) the billboard's vertex records, `decal_golden.json`
+// (`record_decals.py`) the decal's. The runtime must give the
 // same bits: its sine is the game's own vector one (`sub_1422F0B70`), ported.
 // ============================================================================
 
@@ -1376,6 +1377,74 @@ TEST_CASE("D4 billboard vertex records match the game", "[d4][particle][oracle]"
             if (w != 0x7FBADBADu && w != words[i] && bad.size() < 200)
                 bad += " word " + std::to_string(i) + " " + std::to_string(words[i]) + " want " + std::to_string(w);
         }
+        t.Check(bad.empty(), bad);
+    }
+    CHECK(t.bad == 0);
+}
+
+TEST_CASE("D4 decal records match the game", "[d4][particle][oracle]") {
+    // `tools/d4_oracle/record_decals.py`: `sub_140FEDB10` over a system of one
+    // particle. A word the game leaves unwritten is not compared.
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_DECAL_GOLDEN);
+    Tally t{"decal record"};
+    for (const auto& r : (*doc)["decal"].A()) {
+        const Value& v = *r;
+        pd4::DecalRecord d;
+        d.pos = Vec(v["pos"]);
+        d.frame = {v["quat"][0].F(), v["quat"][1].F(), v["quat"][2].F(), v["quat"][3].F()};
+        d.roll = v["roll"].F();
+        d.scale = v["size"].F();
+        d.axes = {v["axis"][0].F(), v["axis"][1].F()};
+        d.depth = v["depth"].F();
+        d.alignment = v["alignment"].I();
+        for (std::size_t i = 0; i < 3; ++i)
+            d.color[i] = static_cast<u8>(v["color"][i].U());
+        d.color[3] = static_cast<u8>(static_cast<i32>(std::nearbyint(v["alpha"].F() * 255.0f)));
+        d.aux = static_cast<u8>(v["aux"].U());
+        for (std::size_t i = 0; i < 4; ++i)
+            d.values[i] = v["values"][i].F();
+        for (std::size_t i = 0; i < 2; ++i)
+            if (const i32 k = v["flipbook"][i].I(); k >= 0)
+                d.frames[i] = v["frame"][static_cast<std::size_t>(k)].F();
+        if (v["primary"].I() >= 0) {
+            pd4::TexAnim anim;
+            anim.kind = v["kind"].S() == "scale" ? pd4::TexAnimKind::Scale : pd4::TexAnimKind::FrameByFrame;
+            anim.uScale = v["scale"][0].F();
+            anim.vScale = v["scale"][1].F();
+            anim.playbackMode = v["playback"].I();
+            anim.width = v["texture"][0].U();
+            anim.height = v["texture"][1].U();
+            for (const auto& f : v["frames"].A()) {
+                const Value& w = *f;
+                anim.frames.push_back({w[0].F(), w[1].F(), w[2].F(), w[3].F(), w[4].F(), w[5].F(), w[6].F(), w[7].F()});
+            }
+            pd4::TexAnimState s;
+            s.frameInt = v["frameInt"].I();
+            s.rate = v["rate"].F();
+            pd4::TexFrame frame;
+            d.aspect = pd4::BillboardHalfSize(2.0f, 1.0f, 1.0f, &anim, &s, frame).y;
+            if (v["trimmed"].B())
+                d.trim = pd4::DecalTrim(anim, s, v["blended"].I() != 0);
+        }
+        const flakes::renderer::particle::D4GameDecal out = pd4::MakeDecal(d);
+
+        u32 words[80], box[21];
+        std::memcpy(words, &out, sizeof words);
+        std::memcpy(box, out.world, 12 * 4);
+        for (std::size_t i = 0; i < 3; ++i)
+            std::memcpy(box + 12 + 3 * i, &out.inverse[i], 3 * 4);
+        std::string bad;
+        const auto check = [&](const char* what, const u32* have, const Value& want) {
+            for (std::size_t i = 0; i < want.Size(); ++i) {
+                const u32 w = Hex(want[i]);
+                if (w != 0x7FBADBADu && w != have[i] && bad.size() < 200)
+                    bad += std::string(" ") + what + std::to_string(i) + " " + std::to_string(FromBits(have[i])) +
+                           " want " + std::to_string(FromBits(w)) + " (" +
+                           std::to_string(static_cast<i64>(have[i]) - static_cast<i64>(w)) + ")";
+            }
+        };
+        check("word ", words, v["out"]);
+        check("box ", box, v["box"]);
         t.Check(bad.empty(), bad);
     }
     CHECK(t.bad == 0);

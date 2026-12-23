@@ -817,14 +817,22 @@ void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, IContentProvider* p
             ResolveGameTextures(game, entry);
     }
     // The other passes the game always draws, read after every first one, whose
-    // textures so keep their places in the list.
-    std::vector<bool> meshes(materials_.size());
+    // textures so keep their places in the list: a mesh's, and a trail's or
+    // rope's, whose record is the same under each.
+    std::vector<bool> meshes(materials_.size()), strips(materials_.size());
+    const auto mark = [](std::vector<bool>& of, i32 material) {
+        if (material >= 0 && static_cast<usize>(material) < of.size())
+            of[static_cast<usize>(material)] = true;
+    };
     for (const Geoset& g : geosets_)
-        if (g.material >= 0 && static_cast<usize>(g.material) < meshes.size())
-            meshes[static_cast<usize>(g.material)] = true;
+        mark(meshes, g.material);
+    for (const TrailEntry& t : trails_)
+        mark(strips, t.material);
+    for (const RopeEntry& r : ropes_)
+        mark(strips, r.material);
     for (usize m = 0; m < materials_.size(); ++m) {
         MaterialEntry& entry = materials_[m];
-        const auto shader = entry.material && meshes[m] ? game.shader(entry.shaderId) : std::nullopt;
+        const auto shader = entry.material && (meshes[m] || strips[m]) ? game.shader(entry.shaderId) : std::nullopt;
         for (u32 p = 1; shader && p < shader->passes.size(); ++p) {
             const d4::ShaderPass& pass = shader->passes[p];
             const d4p::D4Family family =
@@ -834,8 +842,8 @@ void D4ModelAdapter::BuildGamePrograms(const d4::Game& game, IContentProvider* p
             PassEntry later;
             later.pass = p;
             later.game = d4p::BuildD4GameMaterial(game, *entry.material, entry.shaderId, p, family, lo, hi);
-            if (!later.game || d4p::D4ReadsEffectRecord(family) ||
-                !d4p::D4RetailCarries(later.game->vsProgram, later.game->psProgram))
+            const bool drawnSo = d4p::D4ReadsEffectRecord(family) ? strips[m] : meshes[m];
+            if (!later.game || !drawnSo || !d4p::D4RetailCarries(later.game->vsProgram, later.game->psProgram))
                 continue;
             BuildPassBlock(game, entry, *shader, family, provider, later);
             ResolveGameTextures(game, later);

@@ -42,6 +42,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <set>
@@ -2652,6 +2653,51 @@ TEST_CASE("Circularize sees the selection along the axis it is given", "[element
     const Vector3f center = bench.session.State<edit::ShapedCircle>().center;
     REQUIRE_FALSE(Circle(bench, settings).Refused());
     CHECK((bench.session.State<edit::ShapedCircle>().center - center - settings.circleMove).length() < 1e-4f);
+    bench.session.CancelLive();
+}
+
+TEST_CASE("Circularize's cylinder turns about where it stands", "[elements][shape][circle]") {
+    // Two arcs well short of a half: a fit along each new way would run off.
+    Bench bench = DentedTube();
+    REQUIRE(SelectPolygonsWhere(bench, 0, [](const Vector3f& p) {
+                return p.x > 0.8f && p.z > 1 && p.z < 2;
+            }) == 6);
+    edit::ShapeTools settings;
+    settings.circleOneAxis = GENERATE(false, true);
+    settings.circleMove = GENERATE(Vector3f{0, 0, 0}, Vector3f{0.25f, 0, 0.5f});
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    const edit::ShapedCircle first = bench.session.State<edit::ShapedCircle>();
+    REQUIRE(first.count == 2);
+    REQUIRE(first.middles.size() == 2);
+    edit::HoldCircle(settings, first);
+    for (const f32 degrees : {5.0f, 20.0f, 35.0f, 50.0f, 65.0f}) {
+        const f32 a = degrees * std::numbers::pi_v<f32> / 180.0f;
+        const Vector3f way{std::sin(a), 0, std::cos(a)};
+        edit::AimCircle(settings, way);
+        REQUIRE_FALSE(Circle(bench, settings).Refused());
+        const edit::ShapedCircle turned = bench.session.State<edit::ShapedCircle>();
+        CHECK(turned.count == 2);
+        CHECK((turned.stand - first.stand).length() < 1e-4f);
+        CHECK(turned.normal.dot(way) == Catch::Approx(1.0f));
+        // The circle is on the axis through there, and near the size it had.
+        const Vector3f off = turned.center - turned.stand;
+        CHECK((off - way * off.dot(way)).length() < 1e-3f);
+        CHECK(turned.fitted == Catch::Approx(first.fitted).epsilon(0.6));
+    }
+    // A line from there: refused, with the last one up.
+    edit::ShapeTools across = settings;
+    edit::AimCircle(across, {1, 0, 0});
+    CHECK(Circle(bench, across).viewer == edit::ViewerRefusal::AxisAcross);
+    CHECK(bench.session.State<edit::ShapedCircle>().count == 2);
+    // Back again, nothing has slid; held over again, nothing moves.
+    edit::HoldCircle(settings, bench.session.State<edit::ShapedCircle>());
+    edit::AimCircle(settings, {0, 0, 1});
+    REQUIRE_FALSE(Circle(bench, settings).Refused());
+    CHECK((bench.session.State<edit::ShapedCircle>().center - first.center).length() < 1e-3f);
+    CHECK(bench.session.State<edit::ShapedCircle>().fitted == Catch::Approx(first.fitted).epsilon(1e-3));
+    // An axis chosen fits where it fits.
+    edit::ChooseCircleAxis(settings, edit::CircleAxis::Z);
+    CHECK(settings.circleHeld.empty());
     bench.session.CancelLive();
 }
 

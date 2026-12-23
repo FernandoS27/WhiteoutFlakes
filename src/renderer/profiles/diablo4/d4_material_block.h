@@ -70,9 +70,17 @@ enum class D4Family : u8 {
     /// (the lit ones), as ModuleParticle is.
     ModuleTrail,
     /// Pass 0 in layer 22 (`*_gsoft_*`), 18 (the water) or 17 (the velocity
-    /// alone): laid over the G-buffer after its meshes, each target by the
-    /// pass's own blend, by the module or the game's programs alone.
+    /// alone), or a mesh laid on the ground in 15: laid over the G-buffer after
+    /// its meshes, each target by the pass's own blend, by the module or the
+    /// game's programs alone.
     GBufferBlend,
+    /// Pass 0 of a particle's decal, a box its maps are projected through onto
+    /// the scenery: over the G-buffer in layer 15, over the lit scene in 3. The
+    /// module's alone, off the box and the record of D4GameDecal.
+    Decal,
+    /// Pass 0 of a trail or rope laid on the ground in those layers, off the
+    /// trail's vertex. The module's alone.
+    DecalTrail,
 };
 
 /// The layers that move the finished scene instead of covering it, each drawn
@@ -85,10 +93,11 @@ enum class D4VectorLayer : u8 {
 D4VectorLayer D4VectorLayerOf(i32 layer);
 
 /// @brief Whether @p family's vertex is the record the CPU builds for a
-///        particle, trail or rope, which no mesh has.
+///        particle, trail, rope or decal, which no mesh has.
 inline bool D4ReadsEffectRecord(D4Family family) {
     return family == D4Family::VfxParticle || family == D4Family::VfxTrail || family == D4Family::GBufferParticle ||
-           family == D4Family::GBufferTrail || family == D4Family::ModuleParticle || family == D4Family::ModuleTrail;
+           family == D4Family::GBufferTrail || family == D4Family::ModuleParticle || family == D4Family::ModuleTrail ||
+           family == D4Family::Decal || family == D4Family::DecalTrail;
 }
 
 /// d4_standard.slang's logical maps. The environment family puts its world

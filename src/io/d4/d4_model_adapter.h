@@ -145,9 +145,9 @@ public:
         i32 shaderId = -1;  ///< That shader: its map's, or the base state's swap
         std::shared_ptr<const sno::d4::Material> material;
         /// The passes after the first that no ShaderFX asks for, in pass order:
-        /// the game draws each in its own layer. A mesh's alone [an effect's
-        /// have none but motion blur's], those the module has the programs of,
-        /// and none without D4AssetCache::GamePrograms.
+        /// the game draws each in its own layer. A mesh's, a trail's or a
+        /// rope's (no particle system's shader has one), those the module has
+        /// the programs of, and none without D4AssetCache::GamePrograms.
         std::vector<PassEntry> later;
     };
 

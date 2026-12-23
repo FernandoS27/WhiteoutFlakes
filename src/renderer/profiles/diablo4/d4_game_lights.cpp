@@ -144,7 +144,7 @@ bool D4GameLights::Init(bool module) {
     cbLights_ = ring(sizeof(D4CbLights));
     cbDraw_ = ring(sizeof(D4ModuleDrawCb));
     compositeCb_ =
-        dev->CreateBuffer({.size = 2 * sizeof(Vector4f), .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
+        dev->CreateBuffer({.size = 3 * sizeof(Vector4f), .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
     using namespace whiteout::flakes::Shaders;
     vsScreen_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Vertex, WDX_D4_FLAKES_BLOBS(D4GameScreenVS));
     psMark_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameMarkPS));
@@ -153,6 +153,8 @@ bool D4GameLights::Init(bool module) {
     psComposite_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameCompositePS));
     psCompositeMrt_ =
         D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameCompositeMrtPS));
+    psCompositeGround_ =
+        D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameCompositeGroundPS));
 
     gfx::TextureDesc td{};
     td.width = td.height = 1;
@@ -223,7 +225,8 @@ void D4GameLights::ReleaseGpu() {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
-    for (gfx::ShaderHandle* s : {&vsScreen_, &psMark_, &psDepthCopy_, &psAmbient_, &psComposite_, &psCompositeMrt_}) {
+    for (gfx::ShaderHandle* s : {&vsScreen_, &psMark_, &psDepthCopy_, &psAmbient_, &psComposite_, &psCompositeMrt_,
+                                 &psCompositeGround_}) {
         dev->Destroy(*s);
         *s = gfx::ShaderHandle::Invalid;
     }
@@ -304,7 +307,8 @@ gfx::PipelineHandle D4GameLights::PipelineFor(Program which, const D4GameScreenP
 }
 
 // variant: 0 the depth copy, 1 the stencil mark, 2 the ambient's add, 3 the
-// composite, 4 the composite with route A's MRT.
+// composite, 4 the composite with route A's MRT, 5 and 6 the ground's under
+// each (CompositePipeline).
 gfx::PipelineHandle D4GameLights::FlakesPipeline(gfx::ShaderHandle ps, gfx::Format color, u32 variant) {
     const auto key = std::make_tuple(ps, color, variant);
     if (const auto it = flakesPipelines_.find(key); it != flakesPipelines_.end())
@@ -648,13 +652,10 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
     return true;
 }
 
-bool D4GameLights::Composite(const D4GameGBuffer& gbuffer, const SceneTarget& target,
-                             const Matrix44f& sceneProjection) {
-    if (!drawn_ || light_ == gfx::TextureHandle::Invalid || (target.extraCount != 0 && target.extraCount != 2))
-        return false;
-    auto* dev = device_();
+gfx::PipelineHandle D4GameLights::CompositePipeline(const SceneTarget& target, bool ground) {
     const bool mrt = target.extraCount == 2;
-    const auto key = std::make_tuple(mrt ? psCompositeMrt_ : psComposite_, target.color, mrt ? 4u : 3u);
+    const auto key = std::make_tuple(ground ? psCompositeGround_ : mrt ? psCompositeMrt_ : psComposite_, target.color,
+                                     (ground ? 5u : 3u) + (mrt ? 1u : 0u));
     gfx::PipelineHandle& pso = flakesPipelines_[key];
     if (pso == gfx::PipelineHandle::Invalid) {
         gfx::GraphicsPipelineDesc desc{};
@@ -662,35 +663,58 @@ bool D4GameLights::Composite(const D4GameGBuffer& gbuffer, const SceneTarget& ta
         desc.ps = std::get<0>(key);
         desc.rasterizer.cull = gfx::CullMode::None;
         desc.depthStencil.depthTest = true;
-        desc.depthStencil.depthWrite = true;
+        desc.depthStencil.depthWrite = !ground;
         desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
+        if (ground)
+            desc.blend = {.enable = true, .srcColor = gfx::BlendFactor::SrcAlpha,
+                          .dstColor = gfx::BlendFactor::InvSrcAlpha, .alphaWrite = false};
         desc.rtvFormat = target.color;
         desc.dsvFormat = target.depth;
         if (mrt) {
             desc.extraRtvFormats[0] = target.extra[0];
             desc.extraRtvFormats[1] = target.extra[1];
             desc.extraRtvCount = 2;
-            desc.extraColorWrite = true;
+            desc.extraColorWrite = !ground;
         }
-        pso = dev->CreateGraphicsPipeline(desc);
+        pso = device_()->CreateGraphicsPipeline(desc);
     }
+    return pso;
+}
+
+bool D4GameLights::Composite(const D4GameGBuffer& gbuffer, const SceneTarget& target,
+                             const Matrix44f& sceneProjection) {
+    if (!drawn_ || light_ == gfx::TextureHandle::Invalid || (target.extraCount != 0 && target.extraCount != 2))
+        return false;
+    auto* dev = device_();
+    const gfx::PipelineHandle pso = CompositePipeline(target, false);
     if (pso == gfx::PipelineHandle::Invalid)
         return false;
+    const bool ground = gbuffer.GroundCover() != gfx::TextureHandle::Invalid;
     const Matrix44f& b = gbuffer.CurrentFrame().projection;
     const Matrix44f& s = sceneProjection;
     if (auto* c = static_cast<Vector4f*>(dev->MapBuffer(compositeCb_))) {
         c[0] = {b.data[2][2], b.data[3][2], b.data[2][3], b.data[3][3]};
         c[1] = {s.data[2][2], s.data[3][2], s.data[2][3], s.data[3][3]};
+        c[2] = {AsFloat(ground ? 1u : 0u), 0.0f, 0.0f, 0.0f};
         dev->UnmapBuffer(compositeCb_);
     }
     auto* cmd = dev->GetImmediateContext();
     cmd->BindPipeline(pso);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, compositeCb_);
-    const gfx::TextureHandle in[3] = {light_, depthCopy_, gbuffer.Target(1)};
-    for (u32 i = 0; i < 3; ++i)
+    const gfx::TextureHandle in[4] = {light_, depthCopy_, gbuffer.Target(1),
+                                      ground ? gbuffer.GroundCover() : gbuffer.Target(1)};
+    for (u32 i = 0; i < 4; ++i)
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, in[i]);
     cmd->Draw(3);
-    for (u32 i = 0; i < 3; ++i)
+    if (const gfx::PipelineHandle over = ground ? CompositePipeline(target, true) : gfx::PipelineHandle::Invalid;
+        over != gfx::PipelineHandle::Invalid) {
+        cmd->BindPipeline(over);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, compositeCb_);
+        for (u32 i = 0; i < 4; ++i)
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, in[i]);
+        cmd->Draw(3);
+    }
+    for (u32 i = 0; i < 4; ++i)
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, gfx::TextureHandle::Invalid);
     return true;
 }

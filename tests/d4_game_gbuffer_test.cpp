@@ -39,6 +39,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -553,6 +554,66 @@ TEST_CASE("Our own exact programs draw what the game's draw", "[d4][install][d3d
     CHECK(shared > 0);
     CHECK(own > 0);
 
+    // RT0's velocity: an actor that stood leaves the clear's middle, one that
+    // moved leaves its step, the same by its world as by its bones, and the
+    // same from the game's programs as from ours.
+    {
+        Actor a = Open(*device, reader, cache, "base:meta\\Actor\\fallen_shaman.acr");
+        const GBuffer::Frame frame = FrameOn(a.bounds, {1, 0, 0});
+        const std::vector<Matrix44f> rest(a.adapter->NodeCount(), Matrix44f::identity());
+        // RT0's mean velocity in thousandths of the picture where the pass drew: x and y about
+        // the middle, each by a power of two, whose exponents share z (gbuffer_encode.slang).
+        const auto velocity = [&](bool module, f32 worldStep, f32 boneStep) {
+            const auto shift = [&](f32 step) { return Matrix44f::translation({0, step * a.bounds.max.z, 0}); };
+            const std::vector<Matrix44f> last(rest.size(), shift(-boneStep));
+            gb.SetPreferModule(module);
+            const Images empty = Render(*device, gb, frame, [] {});
+            const Images img = Render(*device, gb, frame, [&] {
+                for (const Piece& p : a.pieces) {
+                    GBuffer::Surface s = SurfaceOf(a, p);
+                    s.skin = p.surface->gameSkin;
+                    s.offsets = rest.data();
+                    s.nodeCount = static_cast<i32>(rest.size());
+                    s.prevWorld = shift(-worldStep);
+                    s.prevOffsets = last.data();
+                    CHECK(gb.DrawSurface(s));
+                }
+            });
+            std::vector<u8> rt0;
+            REQUIRE(device->ReadbackTexture(gb.Target(0), kSize, kSize, rt0));
+            const std::vector<bool> covered = Covered(img, empty);
+            f64 x = 0.0, y = 0.0;
+            for (usize p = 0; p < covered.size(); ++p) {
+                if (!covered[p])
+                    continue;
+                const u8* px = &rt0[4 * p];
+                const auto axis = [](i32 value, i32 exponent) {
+                    return std::ldexp((value / 255.0 - 0.5) * 2000.0, exponent - 15);
+                };
+                x += axis(px[0], px[2] >> 4);
+                y += axis(px[1], px[2] & 15);
+            }
+            const f64 n = static_cast<f64>(std::max<usize>(Count(covered), 1));
+            std::printf("[d4] RT0's velocity (%s, world %+.2f, bones %+.2f): %+.3f %+.3f\n",
+                        module ? "ours" : "the game's", worldStep, boneStep, x / n, y / n);
+            return std::pair{x / n, y / n};
+        };
+        const auto apart = [](const auto& p, const auto& q) {
+            return std::max(std::abs(p.first - q.first), std::abs(p.second - q.second));
+        };
+        const auto stood = velocity(false, 0.0f, 0.0f);
+        const auto right = velocity(false, 0.05f, 0.0f), left = velocity(false, -0.05f, 0.0f);
+        CHECK(apart(stood, std::pair{0.0, 0.0}) < 0.1);
+        // World +Y is the view's right from the actor's front.
+        CHECK(right.first > 5.0);
+        CHECK(left.first < -5.0);
+        CHECK(apart(velocity(false, 0.0f, 0.05f), right) < 0.3);
+        CHECK(apart(velocity(true, 0.0f, 0.0f), stood) < 0.1);
+        CHECK(apart(velocity(true, 0.05f, 0.0f), right) < 0.3);
+        CHECK(apart(velocity(true, 0.0f, 0.05f), right) < 0.3);
+        a.Release(*device);
+    }
+
     ported.ReleaseGpu();
     gb.ReleaseGpu();
 }
@@ -648,13 +709,22 @@ TEST_CASE("A Diablo IV geoset draws every pass its shader always does", "[d4][in
         CHECK(table->Count() == geosets + later);
     };
     using F = d4p::D4Family;
-    // Its depth, then its colour EQUAL to it.
-    check("base:meta\\Appearance\\ghost_melee_male.app", "monster_ghost2", F::Vfx, {{1, 1, F::Vfx, true, false}});
+    // Its depth, then its colour EQUAL to it, then its blur as it moves.
+    check("base:meta\\Appearance\\ghost_melee_male.app", "monster_ghost2", F::Vfx,
+          {{1, 1, F::Vfx, true, false}, {2, 23, F::Vfx, false, false}});
     // The cards' lit colour over the cut ones.
     check("base:meta\\Appearance\\druM_H01.app", "hero_hair_high", F::Actor, {{1, 1, F::Vfx, false, false}});
     // The body, which the pre-pass laid; the smear before it is the scene's.
     check("base:meta\\Appearance\\s08_Hollow_Caster_apparition_temp.app", "monster_opaque_apparitions", F::Vfx,
           {{2, 14, F::Actor, true, true}});
+    // A blur after the colour: a slash's, a flying rock's.
+    check("base:meta\\Appearance\\drowned_brute_weaponTrail.app", "vfx_actor_weaponTrail", F::Vfx,
+          {{1, 23, F::Vfx, false, false}});
+    check("base:meta\\Appearance\\barbarian_leap_largePhysRocks.app",
+          "vfx_actor_gbuffer_simple_lit_pbr_motionBlur_skinEnabled", F::Actor, {{1, 23, F::Vfx, false, false}});
+    // Water over a body: a blur, then a push.
+    check("base:meta\\Appearance\\Khazra_Brute_watergolem.app", "procgen_water_golem", F::GBufferBlend,
+          {{1, 23, F::Vfx, false, false}, {2, 4, F::Vfx, false, false}});
     // SpeedTree 8's pre-pass is no draw of its own.
     check("base:meta\\Appearance\\Frac_Foliage_Tree_Beech_Large_01.app", "speed_tree_8_alpha_pbr", F::Environment, {});
 }

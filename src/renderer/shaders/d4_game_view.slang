@@ -17,7 +17,7 @@ static const int WF_PS_BIND_OFFSET = 16;
 
 struct D4GameViewCB
 {
-    uint4 ctl;              // .x the DebugView
+    uint4 ctl;              // .x the DebugView, .y the viewer's ground is laid
     float4 viewToWorld[3];  // the view's axes in the world
 }
 
@@ -27,6 +27,7 @@ struct D4GameViewCB
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float4> gAlbedo : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float> gDepth : register(t3);
 [[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] Texture2D<float> gSceneDepth : register(t4);
+[[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] Texture2D<float4> gGroundCover : register(t5);
 
 struct D4GameViewVSOut
 {
@@ -55,6 +56,10 @@ float4 psD4GameView(D4GameViewVSOut input) : SV_Target
     let d = gDepth.Load(px);
     // Off D3D12 route A draws the same surfaces too, at a depth a hair apart.
     if (d >= 1.0 || d > gSceneDepth.Load(px) + 1e-5)
+        discard;
+    // The ground shows only through the decals on it.
+    let cover = gGroundCover.Load(px);
+    if (gView.ctl.y != 0 && cover.r > 0.5 && cover.a < 0.5)
         discard;
     float3 c;
     switch (gView.ctl.x)

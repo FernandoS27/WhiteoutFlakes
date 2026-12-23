@@ -247,6 +247,8 @@ i32 Emitter::BuildGeometry(const BuildGeometryInput& in, std::vector<Vertex>& ou
     const EmitterDesc& d = *desc_;
     if (!in.worldToView || particles_.empty() || !d.Billboards())
         return 0;
+    if (in.d4GameDecals)
+        return BuildDecals(*in.worldToView, *in.d4GameDecals);
     const Matrix44f& view = *in.worldToView;
     const Vector3f camRight{view.data[0][0], view.data[1][0], view.data[2][0]};
     const Vector3f camUp{view.data[0][1], view.data[1][1], view.data[2][1]};

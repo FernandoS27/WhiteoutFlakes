@@ -51,6 +51,11 @@ enum class FilterMode : u8 {
 };
 
 /// Which material program shades a particle draw.
+/// The stages of a Diablo IV frame an emitter may draw in: with the
+/// transparents; into the G-buffer, before the lights; and the decals its
+/// layer 3 lays over the lit scene, before the transparents.
+enum class D4Stage : u8 { Transparent, GBuffer, SceneDecals };
+
 enum class ParticleShading : u8 {
     Bls,          ///< The BLS SD program, off `textureId` and `filterMode`.
     MultiTexture, ///< The three-texture combiner; its offsets index its own stream.
@@ -107,10 +112,11 @@ struct ParticleMaterialDesc {
     ///        with no map): it simulates and draws nothing, rather than a
     ///        tinted square.
     bool d4Unresolved = false;
-    /// @brief A Diablo IV emitter whose material draws into the G-buffer,
-    ///        before the lights (ParticleStreams::d4GBuffer), not in the
-    ///        transparent queue.
-    bool d4GBuffer = false;
+    /// @brief The stage of a Diablo IV frame the emitter draws in.
+    D4Stage d4Stage = D4Stage::Transparent;
+    /// @brief A Diablo IV system each of whose particles is a decal: a box
+    ///        its material is projected through, not a billboard.
+    bool d4Decal = false;
     /// @brief What draws a Diablo IV emitter where the module does not: route
     ///        A's program for its family, or for a family whose programs only
     ///        the module carries, its colour map or nothing.

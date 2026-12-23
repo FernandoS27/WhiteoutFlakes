@@ -82,7 +82,9 @@ std::optional<D4TextureFrames> ReadD4TextureFrames(const sno::SnoReader& reader,
             const sno::SnoValue& e = a.asValueData()[i];
             if (e.isObject())
                 out.frames.push_back({MetaF32(e.field("flU0")), MetaF32(e.field("flV0")), MetaF32(e.field("flU1")),
-                                      MetaF32(e.field("flV1"))});
+                                      MetaF32(e.field("flV1")), MetaF32(e.field("flTrimU0")),
+                                      MetaF32(e.field("flTrimV0")), MetaF32(e.field("flTrimU1")),
+                                      MetaF32(e.field("flTrimV1"))});
         }
     }
     return out;
@@ -177,6 +179,7 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
     d->blendPercentage = ps.blendPercentage;
     d->alignment = ps.alignment;
     d->alignmentOffset = {ps.alignmentOffset.x, ps.alignmentOffset.y, ps.alignmentOffset.z};
+    d->decalDepth = ps.decalDepth;
     d->normalBend = ps.normalBend;
     d->meshSno = ps.type == 9 ? ps.appearance : ps.actor;
     d->minSize = ps.minSize;

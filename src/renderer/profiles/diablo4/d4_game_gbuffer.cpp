@@ -8,7 +8,9 @@
 #include "renderer/bls/bls_frame.h"
 #include "renderer/model/render_model.h"
 #include "renderer/profiles/diablo4/d4_game_constants.h"
+#include "renderer/profiles/diablo4/d4_game_decals.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/profiles/diablo4/d4_pose_history.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
@@ -32,9 +34,6 @@ constexpr u32 kCbRingSlots = 2048;
 // The registers the programs read their rows at (§2).
 constexpr u32 kRegStatic = 0, kRegCommon = 1, kRegAppearance = 2, kRegActor = 3, kRegOther = 4, kRegBones = 5,
               kRegPrevBones = 6, kRegMatTex = 8;
-
-// The adapter's baked record, which ElementOf's offsets read.
-constexpr u32 kD4VertexStride = 60;
 
 // EffectRT 3 "Refraction" and 4 "Floor Normal" [inferred: their formats].
 constexpr gfx::Format kRefractionFormats[2] = {gfx::Format::B8G8R8A8_UNORM_SRGB, gfx::Format::R16G16B16A16_FLOAT};
@@ -65,6 +64,7 @@ gfx::StencilOp StencilOpOf(i32 d3d12) {
     }
 }
 
+// Its offsets are the adapter's record's (kD4VertexStride).
 gfx::InputElement ElementOf(const D4GameInput& in) {
     gfx::InputElement e{.semantic = in.semantic.c_str(), .semanticIndex = in.index};
     switch (in.stream) {
@@ -139,6 +139,44 @@ void FillTreeInstance(std::array<Vector4f, kD4InstanceRows>& rows, const Matrix4
     rows[12] = {};
 }
 
+// A surface laid over the G-buffer after its meshes.
+struct Blend {
+    const render_detail::DrawItem* item;
+    i32 layer, priority;
+    f32 distance;
+};
+
+// The GBufferBlend surfaces of @p items in @p layers, in the order given, each
+// layer by sort priority, then far to near from @p view's eye (sub_140C97940).
+std::vector<Blend> BlendsOf(const std::vector<render_detail::DrawItem>& items, const Matrix44f& view,
+                            std::initializer_list<i32> layers) {
+    const Matrix44f cameraToWorld = Matrix44f::inverse(view);
+    const auto rank = [&](i32 layer) { return std::find(layers.begin(), layers.end(), layer) - layers.begin(); };
+    std::vector<Blend> blends;
+    for (const render_detail::DrawItem& item : items) {
+        const D4SurfaceTable* table = item.view ? TableOf(*item.view) : nullptr;
+        const D4Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
+        if (!surf || !surf->game || surf->game->family != D4Family::GBufferBlend ||
+            rank(surf->game->layer) == static_cast<std::ptrdiff_t>(layers.size()))
+            continue;
+        const usize geo = static_cast<usize>(item.geoIdx);
+        const Vector3f at = surf->fromActor || !item.view->geosets || geo >= item.view->geosets->size()
+                                ? transform_point(Vector3f{}, item.view->worldTransform)
+                                : render_detail::GeosetCentroidWS(*item.view, (*item.view->geosets)[geo]);
+        const Vector3f d{at.x - cameraToWorld.data[3][0], at.y - cameraToWorld.data[3][1],
+                         at.z - cameraToWorld.data[3][2]};
+        blends.push_back({&item, surf->game->layer, surf->plane, d.length()});
+    }
+    std::stable_sort(blends.begin(), blends.end(), [&](const Blend& a, const Blend& b) {
+        if (a.layer != b.layer)
+            return rank(a.layer) < rank(b.layer);
+        if (a.priority != b.priority)
+            return a.priority < b.priority;
+        return a.distance > b.distance;
+    });
+    return blends;
+}
+
 struct alignas(16) ViewCb {
     u32 ctl[4];
     Vector4f viewToWorld[3];
@@ -147,16 +185,20 @@ struct alignas(16) ViewCb {
 } // namespace
 
 // A viewer draw's instance rows (instanced_vs.slang): the world's rows at
-// 5..7, a still frame's previous ones at 9..11, the normal matrix at 13..15.
+// 5..7, last frame's at 9..11, the normal matrix at 13..15.
 // sub_140C88720 takes 16 and 17 from the actor as the skinned forms' CBActor
 // 58 and 0 do (FillD4GameActor): 16 ActorGfx_Create_q's (1, 1, 1, r); 17 the
 // fade, none, then ActorGfx_Init_q's 1 (a rigid effect's dissolve value) and 0.
 // A mesh particle's model takes its particle's (D4SurfaceTable::SetEffect).
-void D4GameGBuffer::FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Vector4f& effect,
-                                 const Vector4f& fade) {
+void D4GameGBuffer::FillInstance(std::span<Vector4f> rows, const Matrix44f& world, const Matrix44f& prevWorld,
+                                 const Vector4f& effect, const Vector4f& fade) {
     const Matrix44f inv = Matrix44f::inverse(world);
+    const auto column = [](const Matrix44f& m, u32 r) {
+        return Vector4f{m.data[0][r], m.data[1][r], m.data[2][r], m.data[3][r]};
+    };
     for (u32 r = 0; r < 3; ++r) {
-        rows[5 + r] = rows[9 + r] = {world.data[0][r], world.data[1][r], world.data[2][r], world.data[3][r]};
+        rows[5 + r] = column(world, r);
+        rows[9 + r] = column(prevWorld, r);
         rows[13 + r] = {inv.data[r][0], inv.data[r][1], inv.data[r][2], 0.0f};
     }
     rows[16] = effect;
@@ -195,7 +237,7 @@ struct D4GameGBuffer::TreeWinds {
 
 D4GameGBuffer::D4GameGBuffer(std::function<gfx::IGFXDevice*()> device, std::function<bls::BlsShaderCache*()> cache)
     : device_(std::move(device)), module_(std::make_unique<D4RetailPrograms>(device_, std::move(cache))),
-      winds_(std::make_unique<TreeWinds>()) {
+      winds_(std::make_unique<TreeWinds>()), ground_(std::make_unique<D4DecalGround>(device_)) {
     targets_.fill(gfx::TextureHandle::Invalid);
     const char* env = std::getenv("WDX_D4_MODULE");
     preferModule_ = env && env[0] == '1';
@@ -233,6 +275,7 @@ bool D4GameGBuffer::Init() {
     cbActor_ = RingCb(*dev, sizeof(D4CbActor));
     cbOther_ = RingCb(*dev, sizeof(D4CbOther));
     cbBones_ = RingCb(*dev, kD4CbBonesRows * sizeof(Vector4f));
+    cbPrevBones_ = RingCb(*dev, kD4CbBonesRows * sizeof(Vector4f));
     cbMatTex_ = RingCb(*dev, sizeof(D4CbMatTex));
     std::vector<bls::ShaderBone> identity(kD4PaletteBones);
     for (bls::ShaderBone& b : identity)
@@ -296,6 +339,8 @@ void D4GameGBuffer::DestroyTargets() {
             dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
+    ground_->DestroyTargets();
+    groundLaid_ = false;
     refractionMade_ = false;
     width_ = height_ = 0;
 }
@@ -319,6 +364,7 @@ void D4GameGBuffer::ReleaseGpu() {
     if (!dev || !initTried_)
         return;
     DestroyTargets();
+    ground_->ReleaseGpu();
     for (auto& [key, p] : pipelines_) {
         dev->Destroy(p.pso);
         dev->Destroy(p.vs);
@@ -339,9 +385,9 @@ void D4GameGBuffer::ReleaseGpu() {
     for (auto& [format, pso] : viewPsos_)
         dev->Destroy(pso);
     viewPsos_.clear();
-    for (gfx::BufferHandle* b : {&cbStatic_, &cbGameStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbOther_, &cbBones_, &cbMatTex_,
-                                 &identityBones_, &rigidBones_, &viewCb_, &cbDraw_, &cbPose_, &identityPose_,
-                                 &rigidStream_}) {
+    for (gfx::BufferHandle* b : {&cbStatic_, &cbGameStatic_, &cbCommon_, &cbAppearance_, &cbActor_, &cbOther_,
+                                 &cbBones_, &cbPrevBones_, &cbMatTex_, &identityBones_, &rigidBones_, &viewCb_,
+                                 &cbDraw_, &cbPose_, &identityPose_, &rigidStream_}) {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
@@ -379,13 +425,24 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
     if (depth_ == gfx::TextureHandle::Invalid)
         return false;
     frame_ = frame;
+    groundLaid_ = false;
     step_ = lastTime_ >= 0.0f ? std::max(frame.time - lastTime_, 0.0f) : 0.0f;
     lastTime_ = frame.time;
-    gameView_ = frame.view;
-    gameProjection_ = frame.projection;
-    D4ToGameUnits(gameView_, gameProjection_, frame.units);
-    if (!WriteStatic(cbStatic_, frame.view, frame.projection) ||
-        !WriteStatic(cbGameStatic_, gameView_, gameProjection_))
+    const D4PoseHistory::Camera last =
+        history_ ? history_->LastCamera() : D4PoseHistory::Camera{frame.view, frame.projection};
+    view_ = {frame.view,
+             frame.projection,
+             last.view,
+             last.projection,
+             static_cast<f32>(frame.width),
+             static_cast<f32>(frame.height),
+             frame.sunDir,
+             frame.sunTint,
+             frame.sunIntensity};
+    gameView_ = view_;
+    D4ToGameUnits(gameView_.view, gameView_.projection, frame.units);
+    D4ToGameUnits(gameView_.prevView, gameView_.prevProjection, frame.units);
+    if (!WriteStatic(cbStatic_, view_) || !WriteStatic(cbGameStatic_, gameView_))
         return false;
     if (frame.exposure != exposureValue_) {
         dev->Destroy(exposure_);
@@ -432,9 +489,20 @@ void D4GameGBuffer::End() {
     open_ = false;
 }
 
-void D4GameGBuffer::Resume() {
+gfx::TextureHandle D4GameGBuffer::Target(u32 i) const {
+    return i >= kTargets ? gfx::TextureHandle::Invalid : i == 3 && groundLaid_ ? ground_->Albedo() : targets_[i];
+}
+
+gfx::TextureHandle D4GameGBuffer::GroundCover() const {
+    return groundLaid_ ? ground_->Cover() : gfx::TextureHandle::Invalid;
+}
+
+void D4GameGBuffer::Resume(gfx::TextureHandle first) {
     auto* cmd = device_()->GetImmediateContext();
-    cmd->BeginRenderPassLoadMrt(targets_.data(), kTargets, depth_, true);
+    std::array<gfx::TextureHandle, kTargets> targets = targets_;
+    if (first != gfx::TextureHandle::Invalid)
+        targets[0] = first;
+    cmd->BeginRenderPassLoadMrt(targets.data(), kTargets, depth_, true);
     cmd->SetViewport({0, 0, static_cast<f32>(width_), static_cast<f32>(height_), 0, 1});
     cmd->SetScissor({0, 0, width_, height_});
     if (Native())
@@ -484,6 +552,16 @@ bool D4GameGBuffer::MakeCopies() {
            refractionNormal_ != gfx::TextureHandle::Invalid;
 }
 
+bool D4GameGBuffer::CanPause() {
+    if (device_()->GetImmediateContext()->SupportsMrtLoad() && MakeCopies())
+        return true;
+    if (!cannotPause_)
+        std::fprintf(stderr,
+                     "[d4] the G-buffer pass cannot pause for its copies: layers 22, 18, 17 and 15 draw nothing\n");
+    cannotPause_ = true;
+    return false;
+}
+
 void D4GameGBuffer::CopyDepth() {
     auto* cmd = device_()->GetImmediateContext();
     const f32 far[4] = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -516,64 +594,29 @@ void D4GameGBuffer::CopyRefraction() {
     refractionMade_ = true;
 }
 
-bool D4GameGBuffer::WriteStatic(gfx::BufferHandle cb, const Matrix44f& view, const Matrix44f& projection) {
-    // A still camera: the previous view is this one, so RT0 holds only the
-    // vertex animations' motion.
+bool D4GameGBuffer::WriteStatic(gfx::BufferHandle cb, const D4GameView& view) {
     D4CbStatic statics{};
-    FillD4GameStatic(statics, {view, projection, view, projection, static_cast<f32>(frame_.width),
-                               static_cast<f32>(frame_.height), frame_.sunDir, frame_.sunTint, frame_.sunIntensity});
+    FillD4GameStatic(statics, view);
     // [inferred] CBStatic 1: the clock and its step since the last frame.
     statics[1] = {frame_.time, step_, 0.0f, 0.0f};
     return Write(*device_(), cb, statics);
 }
 
 D4GameGBuffer::DrawFrame D4GameGBuffer::FrameFor(const Surface& s) const {
+    const Matrix44f prevWorld = s.prevWorld.value_or(s.world);
     if (!blending_ && !s.inGameUnits)
-        return {s.world, frame_.view, frame_.projection, cbStatic_};
-    return {D4WorldInGameUnits(s.world, frame_.units), gameView_, gameProjection_, cbGameStatic_};
+        return {s.world, prevWorld, view_, cbStatic_};
+    return {D4WorldInGameUnits(s.world, frame_.units), D4WorldInGameUnits(prevWorld, frame_.units), gameView_,
+            cbGameStatic_};
 }
 
 void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items,
                                const std::function<void(gfx::TextureHandle sceneDepth)>& softParticles) {
     if (!open_)
         return;
-    struct Blend {
-        const render_detail::DrawItem* item;
-        i32 layer, priority;
-        f32 distance;
-    };
-    const Matrix44f cameraToWorld = Matrix44f::inverse(frame_.view);
-    std::vector<Blend> blends;
-    for (const render_detail::DrawItem& item : items) {
-        const D4SurfaceTable* table = item.view ? TableOf(*item.view) : nullptr;
-        const D4Surface* surf = table ? table->Surface(item.key.surface) : nullptr;
-        if (!surf || !surf->game || surf->game->family != D4Family::GBufferBlend)
-            continue;
-        const usize geo = static_cast<usize>(item.geoIdx);
-        const Vector3f at = surf->fromActor || !item.view->geosets || geo >= item.view->geosets->size()
-                                ? transform_point(Vector3f{}, item.view->worldTransform)
-                                : render_detail::GeosetCentroidWS(*item.view, (*item.view->geosets)[geo]);
-        const Vector3f d{at.x - cameraToWorld.data[3][0], at.y - cameraToWorld.data[3][1],
-                         at.z - cameraToWorld.data[3][2]};
-        blends.push_back({&item, surf->game->layer, surf->plane, d.length()});
-    }
-    if (blends.empty() && !softParticles)
+    const std::vector<Blend> blends = BlendsOf(items, frame_.view, {22, 18, 17});
+    if ((blends.empty() && !softParticles) || !CanPause())
         return;
-    auto* cmd = device_()->GetImmediateContext();
-    if (!cmd->SupportsMrtLoad() || !MakeCopies()) {
-        if (!cannotPause_)
-            std::fprintf(stderr,
-                         "[d4] the G-buffer pass cannot pause for its copies: layers 22, 18 and 17 draw nothing\n");
-        cannotPause_ = true;
-        return;
-    }
-    std::stable_sort(blends.begin(), blends.end(), [](const Blend& a, const Blend& b) {
-        if (a.layer != b.layer)
-            return a.layer > b.layer; // 22, 18, 17
-        if (a.priority != b.priority)
-            return a.priority < b.priority;
-        return a.distance > b.distance;
-    });
     blending_ = true;
     for (const i32 layer : {22, 18, 17}) {
         const auto first = std::find_if(blends.begin(), blends.end(), [&](const Blend& b) { return b.layer == layer; });
@@ -594,6 +637,39 @@ void D4GameGBuffer::DrawBlends(const std::vector<render_detail::DrawItem>& items
             softParticles(depthCopy_);
     }
     blending_ = false;
+}
+
+void D4GameGBuffer::DrawDecals(const std::vector<render_detail::DrawItem>& items, std::optional<f32> groundZ,
+                               const std::function<void(gfx::TextureHandle sceneDepth)>& particles) {
+    if (!open_)
+        return;
+    const std::vector<Blend> decals = BlendsOf(items, frame_.view, {15});
+    if ((decals.empty() && !particles) || !CanPause())
+        return;
+    auto* cmd = device_()->GetImmediateContext();
+    End();
+    if (!ground_->Begin(cmd, width_, height_)) {
+        Resume();
+        return;
+    }
+    if (groundZ) {
+        Resume(ground_->Cover());
+        ground_->Lay(cmd, view_.view, view_.projection, *groundZ);
+        End();
+        groundLaid_ = true;
+    }
+    CopyDepth();
+    Resume(ground_->Cover());
+    blending_ = true;
+    for (const Blend& d : decals)
+        Lay(*d.item, true);
+    // After the surfaces, as in layer 22.
+    if (particles)
+        particles(depthCopy_);
+    blending_ = false;
+    End();
+    if (groundLaid_)
+        ground_->Resolve(cmd, targets_[3]);
 }
 
 gfx::TextureHandle D4GameGBuffer::EngineTexture(const D4GameTexture* t, gfx::TextureHandle bound) const {
@@ -712,10 +788,15 @@ void D4GameGBuffer::FillGBufferStates(gfx::GraphicsPipelineDesc& desc, const D4G
         desc.extraRtvFormats[i - 1] = kFormats[i];
     desc.extraRtvCount = kTargets - 1;
     if (m.blended || m.family == D4Family::GBufferBlend) {
-        // Layers 22, 18 and 17 lay each target their program writes by its own
-        // blend and channels; the game binds layer 17 the first alone.
+        // Layers 22, 18, 17 and 15 lay each target their program writes by its
+        // own blend and channels; the game binds layer 17 the first alone.
         const u32 targets = m.layer == 17 ? 1 : m.targets;
         desc.blend = D4PassBlend(m.blends[0]);
+        // A decal masks its velocity off: the ground's cover is bound there
+        // (DrawDecals), and takes the alpha of what lays an albedo.
+        if (m.layer == 15)
+            desc.blend = {.enable = true, .srcAlpha = gfx::BlendFactor::One, .dstAlpha = gfx::BlendFactor::InvSrcAlpha,
+                          .colorWrite = false, .alphaWrite = (m.blends[3].writeMask & 0x7) != 0};
         desc.independentBlend = true;
         for (u32 i = 1; i < kTargets; ++i) {
             desc.extraBlend[i - 1] = D4PassBlend(m.blends[i]);
@@ -853,7 +934,11 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
     s.lookTwoSided = surf->lookTwoSided;
     s.inGameUnits = surf->inGameUnits;
     s.mirrored = view.mirrored;
+    // A deformed geoset's vertices move by its actor's alone.
+    const D4PoseHistory::Pose* last = history_ ? history_->Last(view.handle) : nullptr;
     s.world = view.worldTransform;
+    if (last)
+        s.prevWorld = last->world;
     s.vb = geo.Stream(core::StreamId::Base);
     s.ib = geo.ib;
     s.indexCount = static_cast<u32>(geo.indexCount);
@@ -862,6 +947,8 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
         s.skin = surf->gameSkin;
         s.offsets = view.skinning->OffsetMatrices();
         s.nodeCount = view.skinning->NodeCount();
+        if (last && last->offsets.size() == static_cast<usize>(s.nodeCount))
+            s.prevOffsets = last->offsets.data();
     }
     return true;
 }
@@ -940,6 +1027,20 @@ bool D4GameGBuffer::BindModelStreams(gfx::IGFXCommandList* cmd, const Surface& s
     return true;
 }
 
+namespace {
+using Palette = std::array<bls::ShaderBone, kD4PaletteBones>;
+
+/// @p seg's palette of the @p count nodes' skinning matrices @p offsets.
+Palette PaletteOf(const D4GameSkin::Segment& seg, const Matrix44f* offsets, i32 count) {
+    Palette out;
+    for (usize k = 0; k < out.size(); ++k) {
+        const i32 node = k < seg.nodes.size() ? seg.nodes[k] : -1;
+        bls::PackBone(out[k], offsets && node >= 0 && node < count ? offsets[node] : Matrix44f::identity());
+    }
+    return out;
+}
+} // namespace
+
 bool D4GameGBuffer::DrawPosed(gfx::IGFXCommandList* cmd, const Surface& s) {
     if (!s.skin) {
         cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, identityPose_);
@@ -947,20 +1048,15 @@ bool D4GameGBuffer::DrawPosed(gfx::IGFXCommandList* cmd, const Surface& s) {
         return true;
     }
     auto* dev = device_();
-    std::array<bls::ShaderBone, kD4PaletteBones> palette;
     D4ModulePoseCb pose;
-    static_assert(sizeof(palette) == sizeof(pose.bones));
+    static_assert(sizeof(Palette) == sizeof(pose.bones));
     for (const D4GameSkin::Segment& seg : s.skin->segments) {
         if (seg.indexCount == 0 || seg.firstIndex + seg.indexCount > s.indexCount)
             continue;
-        for (usize k = 0; k < palette.size(); ++k) {
-            const i32 node = k < seg.nodes.size() ? seg.nodes[k] : -1;
-            bls::PackBone(palette[k],
-                          s.offsets && node >= 0 && node < s.nodeCount ? s.offsets[node] : Matrix44f::identity());
-        }
-        // The same rows twice: a still frame's previous pose is this one.
-        std::memcpy(pose.bones.data(), palette.data(), sizeof(palette));
-        pose.temporalBones = pose.bones;
+        const Palette now = PaletteOf(seg, s.offsets, s.nodeCount);
+        const Palette last = PaletteOf(seg, s.prevOffsets ? s.prevOffsets : s.offsets, s.nodeCount);
+        std::memcpy(pose.bones.data(), now.data(), sizeof(now));
+        std::memcpy(pose.temporalBones.data(), last.data(), sizeof(last));
         if (!Write(*dev, cbPose_, pose))
             return false;
         cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 2, cbPose_);
@@ -1042,13 +1138,13 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     auto* dev = device_();
     const DrawFrame f = FrameFor(s);
     D4CbCommon common = m.rows.common;
-    FillD4GameObject(common, f.world, f.world, {f.view, f.projection, f.view, f.projection});
+    FillD4GameObject(common, f.world, f.prevWorld, f.view);
     D4CbAppearance appearance = m.rows.appearance;
     FillD4GameLook(appearance, frame_.time, s.lookTwoSided);
     D4CbActor actor = m.rows.actor;
     FillD4GameActor(actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     D4CbOther other{};
-    FillD4GameOther(other, f.view, frame_.time);
+    FillD4GameOther(other, f.view.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
         !Write(*dev, cbActor_, actor) || !Write(*dev, cbOther_, other) || !Write(*dev, cbMatTex_, m.rows.matTex))
         return false;
@@ -1078,20 +1174,14 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
         cmd->DrawIndexed(s.indexCount);
         return true;
     }
-    std::array<bls::ShaderBone, kD4PaletteBones> palette;
     for (const D4GameSkin::Segment& seg : s.skin->segments) {
         if (seg.indexCount == 0 || seg.firstIndex + seg.indexCount > s.indexCount)
             continue;
-        for (usize k = 0; k < palette.size(); ++k) {
-            const i32 node = k < seg.nodes.size() ? seg.nodes[k] : -1;
-            bls::PackBone(palette[k],
-                          s.offsets && node >= 0 && node < s.nodeCount ? s.offsets[node] : Matrix44f::identity());
-        }
-        if (!Write(*dev, cbBones_, palette))
+        if (!Write(*dev, cbBones_, PaletteOf(seg, s.offsets, s.nodeCount)) ||
+            !Write(*dev, cbPrevBones_, PaletteOf(seg, s.prevOffsets ? s.prevOffsets : s.offsets, s.nodeCount)))
             return false;
-        // The same rows twice: a still frame's previous pose is this one.
         native->SetConstants(kRegBones, cbBones_);
-        native->SetConstants(kRegPrevBones, cbBones_);
+        native->SetConstants(kRegPrevBones, cbPrevBones_);
         cmd->DrawIndexed(seg.indexCount, seg.firstIndex);
     }
     return true;
@@ -1125,12 +1215,12 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     const DrawFrame f = FrameFor(s);
     D4ModuleDrawCb draw{};
     draw.common = m.rows.common;
-    FillD4GameObject(draw.common, f.world, f.world, {f.view, f.projection, f.view, f.projection});
+    FillD4GameObject(draw.common, f.world, f.prevWorld, f.view);
     draw.appearance = m.rows.appearance;
     FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
     draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
-    FillD4GameOther(draw.other, f.view, frame_.time);
+    FillD4GameOther(draw.other, f.view.view, frame_.time);
     draw.matTex = m.rows.matTex;
     if (tree) {
         FillTreeInstance(draw.instance, f.world);
@@ -1146,7 +1236,7 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
         else
             std::copy_n(rows.begin(), kD4CbWind9Rows, draw.wind9.begin());
     } else if (flags & kD4RetailReadsInstance) {
-        FillInstance(draw.instance, f.world, s.effect, s.effectFade);
+        FillInstance(draw.instance, f.world, f.prevWorld, s.effect, s.effectFade);
     }
     if (!Write(*dev, cbDraw_, draw))
         return false;
@@ -1228,7 +1318,7 @@ bool D4GameGBuffer::DrawView(DebugView debugView, gfx::TextureHandle color, gfx:
     // The view's axes in the world: the rows of V⁻¹'s 3 x 3.
     const Matrix44f inv = Matrix44f::inverse(cameraView);
     if (auto* c = static_cast<ViewCb*>(dev->MapBuffer(viewCb_))) {
-        *c = ViewCb{{static_cast<u32>(debugView), 0, 0, 0},
+        *c = ViewCb{{static_cast<u32>(debugView), groundLaid_ ? 1u : 0u, 0, 0},
                     {{inv.data[0][0], inv.data[0][1], inv.data[0][2], 0.0f},
                      {inv.data[1][0], inv.data[1][1], inv.data[1][2], 0.0f},
                      {inv.data[2][0], inv.data[2][1], inv.data[2][2], 0.0f}}};
@@ -1239,12 +1329,13 @@ bool D4GameGBuffer::DrawView(DebugView debugView, gfx::TextureHandle color, gfx:
     cmd->SetViewport({0, 0, static_cast<f32>(width_), static_cast<f32>(height_), 0, 1});
     cmd->BindPipeline(pso);
     cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, viewCb_);
-    const gfx::TextureHandle inputs[5] = {targets_[1], targets_[2], targets_[3], depth_, sceneDepth};
-    for (u32 i = 0; i < 5; ++i)
+    const gfx::TextureHandle inputs[6] = {Target(1), Target(2),  Target(3),
+                                          depth_,    sceneDepth, groundLaid_ ? GroundCover() : Target(3)};
+    for (u32 i = 0; i < 6; ++i)
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, inputs[i]);
     cmd->Draw(3);
     cmd->EndRenderPass();
-    for (u32 i = 0; i < 5; ++i)
+    for (u32 i = 0; i < 6; ++i)
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, i, gfx::TextureHandle::Invalid);
     return true;
 }

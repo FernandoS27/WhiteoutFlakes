@@ -53,6 +53,12 @@ struct D4ParticleMaterial {
     /// The system's lit tag, which its draw rows carry (its programs' reading
     /// of the lights, kD4RetailReadsLights, decides the ambient SH).
     bool lit = false;
+    /// A decal's stencil reference and read mask: its box's mark (0x1) and the
+    /// bit its surface must have. 0: the pass's own.
+    u8 decalStencil = 0;
+    /// The shader's later passes over the same strip, all on a vector layer
+    /// (D4VectorLayer): the module's alone, as the first one's game draw is.
+    std::vector<std::shared_ptr<const D4ParticleMaterial>> later;
 };
 
 /// The particle program's row of the system's draw constants (material.v[18]):

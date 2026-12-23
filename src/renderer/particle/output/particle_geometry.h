@@ -17,6 +17,7 @@ struct D3VertexStream;
 struct D4ParticleVertex;
 struct D4GameParticleVertex;
 struct D4GameTrailVertex;
+struct D4GameDecal;
 
 /// What a builder needs besides the emitter. Particles take their fog in the
 /// shader (`bls::DrawFogMode`), never here.
@@ -60,6 +61,9 @@ struct BuildGeometryInput {
     std::vector<D4GameParticleVertex>* d4Game = nullptr;
     /// @brief A trail's or rope's game vertex, its triangles expanded.
     std::vector<D4GameTrailVertex>* d4GameTrail = nullptr;
+    /// @brief Where a decal's material has it write a record a particle
+    ///        instead, in place of its quads.
+    std::vector<D4GameDecal>* d4GameDecals = nullptr;
     /// See @ref ParticleStreams::viewToClip.
     const Matrix44f* viewToClip = nullptr;
     i32 targetWidth = 0, targetHeight = 0;

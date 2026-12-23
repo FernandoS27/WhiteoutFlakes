@@ -379,6 +379,11 @@ struct RenderPipeline::Impl {
     // transparent queue. Their vertices are already in the shared particle VB,
     // so only the draw list has to survive to the Distortion pass.
     std::vector<particle::EmitterDrawList> distortionParticles_;
+#if WDX_ENABLE_D4
+    // This frame's Diablo IV decals over the lit scene, whose records
+    // RenderD4GameGBuffer wrote.
+    std::vector<particle::EmitterDrawList> d4SceneDecals_;
+#endif
     // The frame inputs those draws were prepared with — the same `partFrame`
     // the transparent queue used, since the geometry is the same geometry.
     bls::FrameInputs distortionParticleFrame_{};
