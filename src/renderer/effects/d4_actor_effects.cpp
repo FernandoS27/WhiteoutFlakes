@@ -107,7 +107,11 @@ std::unique_ptr<particle::d4::Emitter> MakeD4Emitter(const io::D4ModelAdapter& a
         desc->uvSlots = pm->game->uvSlots;
         desc->flipbookSlots = pm->game->flipbookSlots;
     }
-    return particle::EmitterFactory::CreateD4(std::move(desc), seed);
+    const bool onSurface = desc->shape.kind == particle::d4::ShapeKind::SubObject;
+    auto em = particle::EmitterFactory::CreateD4(std::move(desc), seed);
+    if (onSurface)
+        em->SetEmitMesh(adapter.SurfaceMesh());
+    return em;
 }
 
 class D4ActorEffects::Host final : public D4EffectHost {
@@ -146,6 +150,16 @@ public:
         a.detached = s.detached;
         a.scalar = s.scalar;
         a.inputScale = s.inputScale;
+        // The second link, on this actor too [inferred: nothing in a viewer
+        // gives an effect another actor to aim at].
+        if (const u32 to = s.event->links[1].hash; to != 0 && to != io::kD4HardpointDefault) {
+            a.target.linked = true;
+            if (!o_.adapter_->Hardpoint(to, a.target.node, a.target.offset))
+                a.target.node = -1;
+        }
+        a.target.volume = s.event->attractorVolume;
+        a.target.radius = s.event->attractorRadius;
+        a.target.height = s.event->attractorHeight;
         em->SetAttach(a);
         const i32 id = o_.nextEmitterId_++;
         if (o_.allocHandle_)
@@ -217,6 +231,10 @@ public:
             return !r->Finished();
         const auto* em = Find(object);
         return em && !em->Finished();
+    }
+    bool Outlives(u32 object) override {
+        const auto* em = Find(object);
+        return em && em->Outlives();
     }
 
 private:

@@ -1984,8 +1984,10 @@ if(WDX_ENABLE_D4)
         src/renderer/effects/d4_actor_effects.cpp
         src/renderer/effects/d4_effect_light.cpp
         src/renderer/effects/d4_effect_player.cpp
+        src/renderer/particle/d4/d4_chain.cpp
         src/renderer/particle/d4/d4_decal_build.cpp
         src/renderer/particle/d4/d4_emit_shape.cpp
+        src/renderer/particle/d4/d4_emit_surface.cpp
         src/renderer/particle/d4/d4_emitter.cpp
         src/renderer/particle/d4/d4_facing.cpp
         src/renderer/particle/d4/d4_motion.cpp

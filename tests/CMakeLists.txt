@@ -263,6 +263,7 @@ wdx_add_edit_test(material_spread_test material_spread_test.cpp)
 # The ribbon and its icons, for the tests that draw a ring or a field.
 set(WDX_RIBBON_SOURCES
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/imgui_ribbon.cpp"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common/ribbon_tile_art.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icon_paint.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/bodies.cpp"
     "${WhiteoutFlakes_SOURCE_DIR}/tools/common/icons/brush.cpp"
@@ -1433,6 +1434,8 @@ if(WDX_ENABLE_D4)
         WDX_D4_PARTICLE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/particle_golden.json"
         WDX_D4_TIMING_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/timing_golden.json"
         WDX_D4_UPDATE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/update_golden.json"
+        WDX_D4_SYSTEM_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/system_golden.json"
+        WDX_D4_SURFACE_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/surface_golden.json"
         WDX_D4_RECORD_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/record_golden.json"
         WDX_D4_DECAL_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/decal_golden.json"
         WDX_D4_TRAIL_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/trail_golden.json"

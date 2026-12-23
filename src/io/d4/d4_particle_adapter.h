@@ -38,9 +38,10 @@ struct D4LightDesc;
 
 namespace whiteout::flakes::io {
 
-/// The desc, its capability mask computed; the material is left for the
-/// caller, which knows the textures.
-std::shared_ptr<renderer::particle::d4::EmitterDesc> BuildD4EmitterDesc(const sno::d4::ParticleSystem& ps);
+/// The desc, its capability mask computed, with @p physics its `.phy` when it
+/// has one; the material is left for the caller, which knows the textures.
+std::shared_ptr<renderer::particle::d4::EmitterDesc> BuildD4EmitterDesc(const sno::d4::ParticleSystem& ps,
+                                                                        const sno::d4::Physics* physics = nullptr);
 
 /// A `LightDefinition`'s instance data and its tStateA paths, as the light
 /// runtime reads them.

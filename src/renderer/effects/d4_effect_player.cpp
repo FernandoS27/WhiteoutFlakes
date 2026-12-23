@@ -351,8 +351,9 @@ D4EffectPlayer::Instance* D4EffectPlayer::Find(u32 id) {
     return nullptr;
 }
 
-bool D4EffectPlayer::Idle(const Instance& in) {
-    if (!in.pending.empty() || !in.children.empty())
+bool D4EffectPlayer::Idle(const Instance& in, D4EffectHost& host) {
+    if (!in.pending.empty() ||
+        std::any_of(in.children.begin(), in.children.end(), [&](const Child& c) { return !host.Outlives(c.object); }))
         return false;
     for (u32 s : in.subs)
         if (Find(s))
@@ -363,7 +364,9 @@ bool D4EffectPlayer::Idle(const Instance& in) {
 void D4EffectPlayer::Tick(f32 dt, D4EffectHost& host) {
     if (!plan_)
         return;
-    const auto age = [&](std::vector<Child>& list, f32 step) {
+    // What would stand until its owner goes ends with the instance that let it
+    // go: here the owner, the shown actor, never does. [my call]
+    const auto age = [&](std::vector<Child>& list, f32 step, bool owned) {
         for (Child& c : list)
             if (c.remaining > 0.0f) {
                 // `Attach_TickDurations`: at 0 the object gets its outro.
@@ -375,7 +378,7 @@ void D4EffectPlayer::Tick(f32 dt, D4EffectHost& host) {
             }
         list.erase(std::remove_if(list.begin(), list.end(),
                                   [&](const Child& c) {
-                                      if (host.Alive(c.object))
+                                      if (host.Alive(c.object) && (owned || !host.Outlives(c.object)))
                                           return false;
                                       host.Remove(c.object);
                                       return true;
@@ -390,7 +393,7 @@ void D4EffectPlayer::Tick(f32 dt, D4EffectHost& host) {
         const u32 id = in->id;
         FireDue(*in, host);
         in = Find(id);
-        age(in->children, step);
+        age(in->children, step, true);
         if (!in->stopped && in->end >= 0.0f && in->time >= in->end) {
             // SequenceEnded.
             Cleanup(*in, Ending::Sequence, host);
@@ -409,12 +412,15 @@ void D4EffectPlayer::Tick(f32 dt, D4EffectHost& host) {
         // A one-shot in a looping preview starts over once all it made has
         // ended; not sooner than a second, so a play that makes nothing does
         // not spin.
-        if (in->repeat && in->time >= 1.0f && Idle(*in)) {
+        if (in->repeat && in->time >= 1.0f && Idle(*in, host)) {
+            for (const Child& c : in->children)
+                host.Remove(c.object);
+            in->children.clear();
             Start(*in);
             FireDue(*in, host);
         }
     }
-    age(loose_, dt);
+    age(loose_, dt, false);
     instances_.erase(std::remove_if(instances_.begin(), instances_.end(),
                                     [&](const std::unique_ptr<Instance>& in) {
                                         return !in->repeat && in->children.empty() && in->pending.empty() &&

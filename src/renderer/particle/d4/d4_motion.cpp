@@ -1,6 +1,5 @@
 // `Particle_Update`'s motion models, in the game's order of operations
-// (tests/d4_particle_oracle_test.cpp). The surface and attractor models
-// (P6.4) are not run yet.
+// (tests/d4_particle_oracle_test.cpp).
 #include "renderer/particle/d4/d4_emitter.h"
 
 #include <algorithm>
@@ -305,6 +304,100 @@ void MotionVectorField(const MotionSystem& s, const EvalCtx& c, u32 seed, const 
             ((sample.z * mag) * axis.z) * dt + disp.z};
 }
 
+void MotionSurface(const MotionSystem& s, const EvalCtx& c, Particle& p, Vector3f& disp, f32 dt) {
+    const EmitterDesc& d = *s.desc;
+    if (d.shape.kind != ShapeKind::SubObject)
+        return;
+    Vector3f v = DrawVec3(d.surfaceVel, 68, p.seed, c, {0, 0, 0});
+    const Vector3f pos = DrawVec3(d.surfacePos, 69, p.seed, c, {0, 0, 0});
+    // `sub_140829550`: +Z onto the normal, +Y across it and the world's up.
+    const Vector3f& n = p.normal;
+    const auto across = [](const Vector3f& a) { // a x (0, 0, 1)
+        return Vector3f{1.0f * a.y - 0.0f * a.z, 0.0f * a.z - 1.0f * a.x, 0.0f * a.x - 0.0f * a.y};
+    };
+    const Vector3f level = across(n);
+    Quat q{0.0f, 0.0f, 0.0f, 1.0f};
+    if (std::sqrt((level.y * level.y + level.x * level.x) + level.z * level.z) >= kEps) {
+        const auto unit = [](Vector3f a) {
+            const f32 l = std::sqrt((a.x * a.x + a.y * a.y) + a.z * a.z);
+            if (l > kEps) {
+                const f32 k = 1.0f / l;
+                a = {a.x * k, a.y * k, a.z * k};
+            }
+            return a;
+        };
+        const Vector3f u = unit(n);
+        const Vector3f t = unit(across(u));
+        q = FrameToFrame({0, 0, 1}, {0, 1, 0}, {1, 0, 0}, u, t,
+                         {t.y * u.z - t.z * u.y, t.z * u.x - t.x * u.z, t.x * u.y - t.y * u.x});
+    } else if (!(n.z >= 0.0f)) {
+        q = {0.0f, 1.0f, 0.0f, 0.0f};
+    }
+    if (dt > 0.0f) {
+        const f32 k = 1.0f / dt;
+        v = {v.x + (pos.x - p.surfacePrev.x) * k, v.y + (pos.y - p.surfacePrev.y) * k,
+             v.z + (pos.z - p.surfacePrev.z) * k};
+    }
+    const Vector3f r = QuatRotate(q, {v.x * dt, v.y * dt, v.z * dt});
+    const Vector3f m{0.0f + r.x, 0.0f + r.y, 0.0f + r.z};
+    p.surfacePrev = pos;
+    disp = {m.x + disp.x, m.y + disp.y, m.z + disp.z};
+    if ((m.y * m.y + m.x * m.x) + m.z * m.z >= 1.1920929e-7f && d.facing == 19)
+        p.birthQuat = q;
+}
+
+bool MotionAttractor(const MotionSystem& s, const EvalCtx& c, Particle& p, Vector3f& disp, f32 dt) {
+    if (!s.attractor)
+        return false;
+    const EmitterDesc& d = *s.desc;
+    const Attractor& a = *s.attractor;
+    const Vector3f o = QuatRotate(a.quat, p.attractOff);
+    const Vector3f target{o.x + a.pos.x, o.y + a.pos.y, o.z + a.pos.z};
+    f32 dist = 0.0f;
+    const Vector3f dir = Unit({target.x - p.pos.x, target.y - p.pos.y, target.z - p.pos.z}, dist);
+    f32 step = DrawFloat(d.attractorVel, 16, p.seed, c, 0.0f) * dt;
+    if (!(d.flags & 0x800000u)) {
+        // The position path is the share of the way there from where it was
+        // born, as its relative motion has moved that.
+        const Vector3f b = QuatRotate(p.birthQuat, p.relPrev);
+        const f32 y = target.y - (b.y + p.birthSysPos.y), x = target.x - (b.x + p.birthSysPos.x);
+        const f32 z = target.z - (b.z + p.birthSysPos.z);
+        const f32 way = std::sqrt((y * y + x * x) + z * z);
+        const f32 at = DrawFloat(d.attractorPos, 17, p.seed, c, 0.0f);
+        step = (step + (at - p.attractPrev)) * way;
+        p.attractPrev = at;
+    }
+    if (d.facing == 7 || d.facing == 19) {
+        const f32 t = DrawFloat(d.attractorOri, 18, p.seed, c, 0.0f);
+        if (t > 0.0f)
+            p.birthQuat = QuatSlerp(s.quat, a.quat, t);
+    }
+    if (!(dist >= step)) {
+        // There this step.
+        if (d.flags & 0x40u)
+            return true;
+        if (d.flagsEx & 1u) {
+            if (!(d.flagsEx2 & 4u))
+                return false;
+            const Vector3f left{target.x - p.pos.x, target.y - p.pos.y, target.z - p.pos.z};
+            bool land = dist < 0.0001f;
+            if (!land) {
+                f32 l = 0.0f;
+                const Vector3f past = Unit({target.x - (dir.x * step + p.pos.x), target.y - (dir.y * step + p.pos.y),
+                                            target.z - (dir.z * step + p.pos.z)},
+                                           l);
+                land = (past.y * dir.y + past.x * dir.x) + past.z * dir.z < 0.0f;
+            }
+            if (land) {
+                disp = left;
+                return false;
+            }
+        }
+    }
+    disp = {dir.x * step + disp.x, dir.y * step + disp.y, dir.z * step + disp.z};
+    return false;
+}
+
 MotionSystem Emitter::MotionFrame() {
     MotionSystem s;
     s.desc = desc_.get();
@@ -317,10 +410,11 @@ MotionSystem Emitter::MotionFrame() {
     s.noiseLo = noiseLo_;
     s.noiseHi = noiseHi_;
     s.field = hasField_ ? &field_ : nullptr;
+    s.attractor = attracted_ ? &attractor_ : nullptr;
     return s;
 }
 
-void Emitter::Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp) {
+bool Emitter::Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp) {
     const MotionSystem s = MotionFrame();
     f32 zAcc = 0.0f;
     MotionCylinder(s, c, p, disp, dt);
@@ -329,6 +423,8 @@ void Emitter::Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp) {
     MotionRelative(s, c, p, disp, zAcc, dt, false);
     MotionVectorField(s, c, p.seed, p.pos, p.fieldSample, disp, dt);
     MotionNoise(s, c, p.seed, p.noise, disp, dt, false);
+    MotionSurface(s, c, p, disp, dt);
+    return MotionAttractor(s, c, p, disp, dt);
 }
 
 void Emitter::Roll(Particle& p, const EvalCtx& c, f32 dt) {

@@ -595,6 +595,25 @@ void ApplyD4ParticleFrames(Actor& mi, const FrameState& state, particle::Particl
         }
         d4->SetVisible(true);
         const f32 toMetres = units > 0.0f ? 1.0f / units : 0.0f;
+        // Where its attractor stands, detached or not.
+        if (const auto& to = d4->GetAttach().target; to.linked) {
+            const Matrix44f m = onNode(to.node, to.offset);
+            const Quaternion q = RotationOf(m);
+            const Vector3f o = whiteout::transform_point({0, 0, 0}, m);
+            d4->SetTargetPlacement({o.x * toMetres, o.y * toMetres, o.z * toMetres}, {q.x, q.y, q.z, q.w});
+        }
+        // The surface it is born on, as this frame poses it, in metres.
+        if (d4->HasEmitMesh()) {
+            const auto data = mi.render.skinning.SharedData();
+            Matrix44f metres = world;
+            for (auto& row : metres.data)
+                for (int c = 0; c < 3; ++c)
+                    row[c] *= toMetres;
+            d4->SetEmitMeshPose(mi.render.skinning.NodeMatrices(),
+                                data ? std::span<const Matrix44f>(data->inverseBindMatrices)
+                                     : std::span<const Matrix44f>{},
+                                metres);
+        }
         d4->SetCamera({view.data[0][0], view.data[1][0], view.data[2][0]},
                       {view.data[0][1], view.data[1][1], view.data[2][1]},
                       {-view.data[0][2], -view.data[1][2], -view.data[2][2]},

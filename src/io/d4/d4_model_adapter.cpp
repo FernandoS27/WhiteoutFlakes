@@ -7,6 +7,7 @@
 #include "io/d4/d4_player.h"
 #include "io/d4/d4_texture.h"
 #include "renderer/effects/d4_effect_light.h"
+#include "renderer/particle/d4/d4_emitter.h"
 #include "renderer/particle/d4/d4_rope.h"
 #include "renderer/particle/d4/d4_trail.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
@@ -506,7 +507,14 @@ i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentP
         p.name = toc->name;
     if (system->material >= 0)
         p.material = MaterialIndex(game, system->material, provider);
-    auto desc = BuildD4EmitterDesc(*system);
+    std::optional<d4::Physics> physics;
+    if (system->physics > 0) {
+        std::vector<std::string> physicsIssues;
+        physics = game.physics(system->physics, &physicsIssues);
+        for (const std::string& issue : physicsIssues)
+            std::fprintf(stderr, "[d4] '%s': %s\n", what.c_str(), issue.c_str());
+    }
+    auto desc = BuildD4EmitterDesc(*system, physics ? &*physics : nullptr);
     if (system->vectorField >= 0) {
         std::vector<std::string> fieldIssues;
         if (auto field = game.vectorField(system->vectorField, &fieldIssues))
@@ -628,6 +636,75 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
     std::sort(actorPayloads_.begin(), actorPayloads_.end());
     actorPayloads_.erase(std::unique(actorPayloads_.begin(), actorPayloads_.end()), actorPayloads_.end());
     effects_ = std::move(plan);
+    BuildSurfaceMesh();
+}
+
+void D4ModelAdapter::BuildSurfaceMesh() {
+    namespace rp = renderer::particle;
+    if (std::none_of(particles_.begin(), particles_.end(), [](const ParticleEntry& p) {
+            return p.desc->shape.kind == rp::d4::ShapeKind::SubObject;
+        }))
+        return;
+    auto mesh = std::make_shared<rp::EmitMesh>();
+    const bool skinned = !appearance_->skeleton.bones.empty();
+    for (u32 part = 0; part <= parts_.size(); ++part) {
+        const d4::Appearance& app = PartAppearance(part);
+        // `sub_1407DBCC0` finds a name in any chunk, and the sampler
+        // (`ParticleEmitter_SampleSubObjectSurface`) takes its number to the first.
+        for (const d4::Chunk& chunk : app.chunks)
+            if (!chunk.lods.empty())
+                for (usize i = 0; i < chunk.lods[0].subObjects.size(); ++i)
+                    mesh->names.push_back(
+                        {chunk.lods[0].subObjects[i].hash, static_cast<i32>(part), static_cast<i32>(i)});
+        rp::EmitMesh::Part& on = mesh->parts.emplace_back();
+        on.firstSub = static_cast<u32>(mesh->subs.size());
+        if (app.chunks.empty() || app.chunks[0].lods.empty())
+            continue;
+        const d4::Chunk& chunk = app.chunks[0];
+        for (const d4::SubObject& so : chunk.lods[0].subObjects) {
+            rp::EmitMesh::SubMesh& sub = mesh->subs.emplace_back();
+            sub.firstTri = static_cast<u32>(mesh->tris.size() / 3);
+            const d4::VertexBuffer* vb = VertexBufferOf(chunk, so);
+            const d4::IndexBuffer* ib = IndexBufferOf(chunk, so);
+            for (const d4::Segment& seg : so.segments) {
+                const auto v =
+                    vb && ib ? d4::decodeVertices(*vb, seg.firstVertex, seg.vertexCount) : std::nullopt;
+                if (!v)
+                    continue;
+                const u32 base = static_cast<u32>(mesh->rest.size());
+                for (usize at = seg.indexOffset; at + 2 < std::min<usize>(usize{seg.indexOffset} + seg.indexCount,
+                                                                          ib->indices.size());
+                     at += 3) {
+                    const u32 tri[3] = {ib->indices[at], ib->indices[at + 1], ib->indices[at + 2]};
+                    if (std::max({tri[0], tri[1], tri[2]}) < seg.vertexCount)
+                        for (const u32 i : tri)
+                            mesh->tris.push_back(base + i);
+                }
+                mesh->rest.insert(mesh->rest.end(), v->positions.begin(), v->positions.begin() + seg.vertexCount);
+                if (!skinned)
+                    continue;
+                for (u32 i = 0; i < seg.vertexCount; ++i) {
+                    // Raw, as `sub_14134EBD0` reads them; a vertex without any,
+                    // or a segment without a palette, stands on the first bone.
+                    auto& nodes = mesh->bones.emplace_back();
+                    auto& weights = mesh->weights.emplace_back();
+                    const bool blended = i < v->blendIndices.size() && i < v->blendWeights.size();
+                    for (usize lane = 0; lane < rp::kEmitMeshBones; ++lane) {
+                        const usize idx = blended ? v->blendIndices[i][lane] : 0;
+                        nodes[lane] = !blended || seg.boneIds.empty() ? NodeOf(0, 0)
+                                      : idx < seg.boneIds.size() && seg.boneIds[idx] >= 0
+                                          ? NodeOf(part, seg.boneIds[idx])
+                                          : -1;
+                        weights[lane] = blended ? v->blendWeights[i][lane] / 255.0f : 0.0f;
+                    }
+                }
+            }
+            sub.triCount = static_cast<u32>(mesh->tris.size() / 3) - sub.firstTri;
+        }
+        on.subCount = static_cast<u32>(mesh->subs.size()) - on.firstSub;
+    }
+    rp::d4::BuildSurfaceAreas(*mesh);
+    surfaceMesh_ = std::move(mesh);
 }
 
 f32 D4ModelAdapter::OutroSeconds() const {

@@ -33,6 +33,13 @@ Vector3f QuatRotate(const Quat& q, const Vector3f& v);
 Quat QuatNormalize(const Quat& q);
 /// `Quat_ToMatrix3_q` (0x140FE1910): its axes, as rows.
 std::array<f32, 9> QuatToBasis(const Quat& q);
+/// `Quat_FromMatrix3_q` (0x1407CFAB0), its inverse: off the largest of w, x,
+/// y, z, then scaled to unit length.
+Quat QuatFromBasis(const std::array<f32, 9>& m);
+/// `Quat_FrameToFrame_q` (0x1407CFC50): the turn taking the frame of rows
+/// @p a0, @p a1, @p a2 onto @p b0, @p b1, @p b2.
+Quat FrameToFrame(const Vector3f& a0, const Vector3f& a1, const Vector3f& a2, const Vector3f& b0,
+                  const Vector3f& b1, const Vector3f& b2);
 /// A row-major 4×4 that takes row vectors.
 using Mat4 = std::array<f32, 16>;
 /// `Mat4_Multiply_q` (0x140750D70): a·b, each entry summed
@@ -71,14 +78,35 @@ struct EmitterParams {
     bool outer = false;                // +88
     Vector3f boxLo{0, 0, 0};           // +120
     Vector3f boxHi{0, 0, 0};           // +132
+    // A sub-object emitter's: its actor's mesh (+92), the part and sub-object
+    // of it (-1 any), and the triangles in turn: the birth's number, over the
+    // share of them from seqLo to seqHi.
+    const EmitSurface* surface = nullptr;
+    i32 part = -1, sub = -1;         // +96, +100
+    u32 counter = 0;                 // +104
+    bool sequential = false;         // +108
+    f32 seqLo = 0.0f, seqHi = 1.0f;  // +112, +116
 };
 
 /// `ParticleEmitter_SamplePosition` (0x140F5D2F0): particle @p index of the
 /// @p count born this frame, its world position and normal. @p evenPhase is
-/// the even cylinder's phase, drawn at index 0. False when an edge band
-/// leaves nowhere to be born.
+/// the even cylinder's phase, drawn at index 0. @p bone takes the bone under
+/// a surface's sample, -1 for none. False when an edge band leaves nowhere to
+/// be born.
 bool SampleEmitter(MwcRng& rng, const EmitterParams& p, i32 count, i32 index, f32& evenPhase, Vector3f& pos,
-                   Vector3f& normal);
+                   Vector3f& normal, i32* bone = nullptr);
+
+/// `SubObject_BuildAreaTable` (0x1417165D0): each of @p m's sub-objects' running
+/// triangle areas, at rest.
+void BuildSurfaceAreas(EmitMesh& m);
+/// `ParticleEmitter_SampleSubObjectSurface` (0x140F5E610): a place on @p p's
+/// surface as it is posed, in metres. @p bone is the strongest first influence
+/// among its triangle's corners, -1 for none. False when there is nothing there.
+bool SampleSurface(MwcRng& rng, const EmitterParams& p, Vector3f& pos, Vector3f& normal, i32& bone);
+/// `sub_140FE69C0`: the frame a particle stuck to a surface moves in, Z along
+/// @p normal and X across @p ride's X (its Y where that is the normal); @p ride
+/// is the bone's turn, else @p sys, the system's.
+Quat SurfaceFrame(const Quat& sys, const Quat& ride, const Vector3f& normal);
 
 /// The noise model's block at P+504.
 struct NoiseState {
@@ -300,7 +328,7 @@ inline constexpr std::array<i32, 6> kProgramSlots = {105, 97, 98, 11, 12, 94};
 struct Particle {
     u32 seed = 0;      // P+24
     MwcRng rng;        // P+28
-    bool pending = false; // P+332 bit 2: a billboard born, its state not yet set
+    bool pending = false; // P+12 bit 1: a billboard born, its state not yet set
     f32 age = 0.0f;    // P+16
     f32 life = 1.0f;   // P+20
     Vector3f pos{};    // P+204
@@ -329,6 +357,18 @@ struct Particle {
     Vector3f worldPrev{};       // P+228
     Vector3f fieldSample{};     // P+252: the vector field's, eased in
     NoiseState noise;           // P+504
+    PointMass mass;             // P+424: what types 2 and 3 ride
+    Vector3f spin{};            // a type 3 piece's, until it lands (its body's in the game)
+    f32 attractPrev = 0.0f;     // P+160: the attractor's position path, last update
+    Vector3f attractOff{};      // P+444: its own target, off the attractor
+    Vector3f surfacePrev{};     // P+276: the surface's position path, last update
+    // A stuck particle's (def flag 2): where it is on its emitter, and which
+    // birth it was, to be sampled again each update.
+    Vector3f local{};           // P+36
+    i32 birthIndex = 0, birthCount = 0; // P+48, P+52
+    f32 evenPhase = 0.0f;       // P+56
+    u32 counter = 0;            // P+308
+    bool dead = false;          // P+12 bit 2: out at the end of the frame
     f32 roll = 0.0f, rollPrev = 0.0f;
     f32 orientPrev = 0.0f, orientPrev2 = 0.0f;
     // Appearance.
@@ -372,6 +412,19 @@ struct VectorFieldInstance {
 /// when the border mode leaves one outside [0, 1].
 Vector3f SampleVectorField(const VectorFieldGrid& g, Vector3f uvw, i32 mode);
 
+/// What a system's particles are drawn to (`sub_1407D4720`'s record at
+/// sys+1240): where it stands, and the volume about it that each particle has
+/// its own target in. The comments are its offsets.
+struct Attractor {
+    Quat quat;                        // +12
+    Vector3f pos{0, 0, 0};            // +28
+    i32 volume = 0;                   // +40: 0 the point, 1 a ball, 2 a cylinder standing on it
+    f32 radius = 0.0f, height = 0.0f; // +44, +48
+};
+/// `Particle_InitAttractorOffset` (0x1407E22F0): a birth's target in @p a's
+/// volume, in its frame.
+Vector3f AttractorOffset(const Attractor& a, MwcRng& rng);
+
 /// What the motion models read off the system (sys+n).
 struct MotionSystem {
     const EmitterDesc* desc = nullptr;
@@ -381,6 +434,7 @@ struct MotionSystem {
     f32 noiseFreq = 1.0f, noiseSmooth = 1.0f, noiseAmp = 0.0f; // +1116, +1120, +1124
     Vector3f noiseLo{-1, -1, -1}, noiseHi{1, 1, 1};           // +1128, +1140
     const VectorFieldInstance* field = nullptr;               // +1644's pool entry; null for none
+    const Attractor* attractor = nullptr;                     // +1240; null for none
 };
 
 /// `Particle_Update`'s motion models, each adding to @p disp off the
@@ -400,6 +454,12 @@ void MotionNoise(const MotionSystem& s, const EvalCtx& c, u32 seed, NoiseState& 
 /// into @p sample by @p dt, then added scaled by the magnitude and axis paths.
 void MotionVectorField(const MotionSystem& s, const EvalCtx& c, u32 seed, const Vector3f& pos, Vector3f& sample,
                        Vector3f& disp, f32 dt);
+/// `Particle_MotionSurface` (0x140FE4B10): along and off the surface the
+/// particle was born on, by its normal there; facing 19 turns with it.
+void MotionSurface(const MotionSystem& s, const EvalCtx& c, Particle& p, Vector3f& disp, f32 dt);
+/// `Particle_MotionAttractor` (0x140FE4F10): toward the particle's target, last
+/// of the models. True when it got there and ends (def flag 0x40).
+bool MotionAttractor(const MotionSystem& s, const EvalCtx& c, Particle& p, Vector3f& disp, f32 dt);
 /// `sub_1407F2640`: a new noise target once the period has run out.
 void NoiseRegen(const MotionSystem& s, const EvalCtx& c, u32 seed, NoiseState& n);
 
@@ -432,6 +492,11 @@ public:
         view_ = MakeFacingView(right, up, forward);
         eye_ = eye;
     }
+    /// Where its attach's target stands this frame, in metres.
+    void SetTargetPlacement(const Vector3f& pos, const Quat& q) {
+        targetPos_ = pos;
+        targetQuat_ = q;
+    }
     /// Start the system over when it ends: a `.prt` opened alone.
     void SetRestartWhenDone(bool v) {
         restart_ = v;
@@ -442,6 +507,11 @@ public:
     /// Ended, its outro and its particles with it.
     bool Finished() const {
         return started_ && done_ && particles_.empty();
+    }
+    /// Its time is up but its particles do not age out (def flag 0x400 off):
+    /// they stand until what made it is gone.
+    bool Outlives() const {
+        return started_ && done_ && !particles_.empty() && !(desc_->flags & 0x400u);
     }
 
     /// What an effect hangs it on: a node of its actor (-1 the actor's
@@ -463,6 +533,16 @@ public:
         Vector2f scalar{1.0f, 1.0f};
         /// Scale B (sys+452): scalar inputs 13-20 read it; nothing else does.
         Vector3f inputScale{1.0f, 1.0f, 1.0f};
+        /// Its event's second link, which its attractor follows, and the volume
+        /// about it (@ref Attractor). Without a link the attractor stays where
+        /// the system started.
+        struct Target {
+            bool linked = false;
+            i32 node = -1;
+            Matrix44f offset = Matrix44f::identity();
+            i32 volume = 0;
+            f32 radius = 0.0f, height = 0.0f;
+        } target;
     };
     void SetAttach(const Attach& a) {
         attach_ = a;
@@ -508,10 +588,12 @@ private:
     void StartSystem();
     /// One frame, or one prepump step: the system by @p sysDt, its particles
     /// by @p dt.
-    void Frame(f32 sysDt, f32 dt);
+    void Frame(f32 sysDt, f32 dt, bool prepump);
     void UpdateSystem(f32 dt);
     /// The vector field's turn and place off the system's and its rotation path.
     void PlaceField();
+    /// The attractor's place this frame: the camera's, or its target's.
+    void PlaceAttractor(bool prepump);
     i32 SpawnCount(f32 dt);
     void Spawn(f32 dt);
     bool Birth(EmitterParams& params, i32 index, i32 count, f32 dt);
@@ -519,11 +601,25 @@ private:
     EmitterParams BuildParams() const;
     Vector3f InitialVelocity(const Particle& p);
     void InitState(Particle& p, f32 dt);
-    /// `Particle_Update`; false when the particle dies.
+    /// `Particle_Update`; false when it dies.
     bool UpdateParticle(Particle& p, f32 dt, bool first);
-    /// Every live particle's update; the dead leave, ending their models.
-    void StepParticles(f32 dt);
-    void Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp);
+    /// A stuck particle (def flag 2) moved to where its emitter has its birth
+    /// place now. True on a surface, whose particles have no other motion:
+    /// @p disp is then the whole of it.
+    bool Restick(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp);
+    /// The Verlet chain of the particles' point masses.
+    void StepChain(f32 dt);
+    /// `ParticleSystem_UpdateBillboards`: every live particle's state, once
+    /// born, and update. The dead stay, marked, unless @p atOnce.
+    void StepBillboards(f32 dt, bool atOnce);
+    /// `sub_1407DF130`: the marked dead leave.
+    void RemoveDead();
+    /// `sub_1407E1C10`: the last particle takes the place of the one @p at.
+    void Remove(usize at);
+    /// Every model's update; the dead leave, ending theirs.
+    void StepModels(f32 dt);
+    /// The motion models; true when the attractor ends the particle.
+    bool Motion(Particle& p, const EvalCtx& c, f32 dt, Vector3f& disp);
     void Roll(Particle& p, const EvalCtx& c, f32 dt);
     void Orientation(Particle& p, const EvalCtx& c, f32 dt);
     void Appearance(Particle& p, const EvalCtx& c);
@@ -574,6 +670,7 @@ private:
     f32 age_ = 0.0f;   // +868
     bool stopping_ = false;
     bool done_ = false;
+    f32 outroDuration_ = 0.0f; // +892
     f32 outroElapsed_ = 0.0f, outroFraction_ = 0.0f;
     f32 spawnAcc_ = 0.0f;      // +1152
     f32 speedFraction_ = 0.0f; // +1156
@@ -589,9 +686,24 @@ private:
     // The system's noise (+1116..+1148), read in place of a particle's under flagsEx 0x2000000-0x10000000.
     f32 noiseFreq_ = 1.0f, noiseSmooth_ = 1.0f, noiseAmp_ = 0.0f;
     Vector3f noiseLo_{-1, -1, -1}, noiseHi_{1, 1, 1};
+    // The point masses' chain (+480): its flag 1, its working copies, and the
+    // world's wind, which a viewer has none of.
+    bool chainAwake_ = false;
+    std::vector<PointMass> masses_;
+    Vector3f wind_{0, 0, 0};
     // The vector field's pool entry (+1644), when the desc has one.
     VectorFieldInstance field_;
     bool hasField_ = false;
+    // What its particles are drawn to (+1240), when a path of theirs asks for
+    // it, and where its attach's target stands.
+    Attractor attractor_;
+    bool attracted_ = false;
+    Vector3f targetPos_{0, 0, 0};
+    Quat targetQuat_;
+    // The part and sub-object a sub-object emitter names, and its next birth's
+    // number.
+    i32 surfacePart_ = -1, surfaceSub_ = -1; // +1180, +1184
+    u32 birthCounter_ = 0;                   // +1220
     // A mesh system's models: their handles live in the particles; births
     // and deaths queue here until drained.
     ChildOutputChannel children_;

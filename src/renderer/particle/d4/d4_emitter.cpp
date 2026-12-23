@@ -38,16 +38,16 @@ bool AboveEpsilon(const Path& p) {
     return std::fabs(lo) > 0.000001f || std::fabs(hi) > 0.000001f;
 }
 
-// `sub_14182A320`: a direction uniform on the sphere off two draws, the
-// elevation asin(z) built from the game's acos.
-Vector3f RandomUnit(MwcRng& rng) {
+// `sub_14182A320`: uniform on the sphere of @p r off two draws, the elevation
+// asin(z) built from the game's acos.
+Vector3f RandomOnSphere(MwcRng& rng, f32 r) {
     constexpr f32 kHalfPi = 1.5707964f;
     f32 z = static_cast<f32>(rng.Next()) * 2.3283064e-10f;
     z = (z + z) - 1.0f;
     const f32 ac = AcosApprox(std::fabs(z));
     const f32 el = z >= 0.0f ? kHalfPi - ac : Wrap2Pi(ac - kHalfPi);
     const auto sc = SinCos2(static_cast<f32>(rng.Next()) * kTwoPiPerWord, el);
-    return {sc[0] * sc[3], sc[1] * sc[3], sc[2]};
+    return {(sc[0] * r) * sc[3], (sc[1] * r) * sc[3], sc[2] * r};
 }
 
 // sub_1407F7790: @p v tilted by @p spread about its cross with X (else with
@@ -120,6 +120,20 @@ Quat QuatNormalize(const Quat& q) {
     if (n <= 0.000001f)
         return {};
     return {q.x / n, q.y / n, q.z / n, q.w / n};
+}
+
+Vector3f AttractorOffset(const Attractor& a, MwcRng& rng) {
+    if (a.volume == 1) {
+        const f32 r = rng.NextUnit() * a.radius;
+        return r > 1.1920929e-7f ? RandomOnSphere(rng, r) : Vector3f{0, 0, 0};
+    }
+    if (a.volume != 2)
+        return {0, 0, 0};
+    const f32 r = rng.NextUnit() * a.radius;
+    const f32 z = rng.NextUnit() * a.height;
+    f32 s = 0.0f, c = 1.0f;
+    SinCos(static_cast<f32>(rng.Next()) * 1.4629181e-9f - 3.1415927f, s, c); // its own 2π / 2^32
+    return {c * r, s * r, z};
 }
 
 // ---- capabilities ----
@@ -284,8 +298,26 @@ void Emitter::StartSystem() {
     seed_ = rng_.Next();
     age_ = 0.0f;
     stopping_ = done_ = false;
+    outroDuration_ = d.outroDuration;
     outroElapsed_ = outroFraction_ = 0.0f;
     spawnAcc_ = 0.0f;
+    chainAwake_ = d.simulated;
+    birthCounter_ = 0;
+    // `sub_1407DBCC0`: the first sub-object of the emitter's name.
+    surfacePart_ = surfaceSub_ = -1;
+    if (d.shape.kind == ShapeKind::SubObject && d.shape.subObject != 0 && surface_.mesh)
+        for (const EmitMesh::Named& n : surface_.mesh->names)
+            if (n.hash == d.shape.subObject) {
+                surfacePart_ = n.part;
+                surfaceSub_ = n.sub;
+                break;
+            }
+    // `sub_1407D4720`: only a path that moves makes one.
+    attracted_ = AnyNonZero(d.attractorVel, 1) || AnyNonZero(d.attractorPos, 1) || AnyNonZero(d.attractorOri, 1);
+    attractor_ = {.pos = pos_,
+                  .volume = attach_.target.volume,
+                  .radius = attach_.target.radius,
+                  .height = attach_.target.height};
     // The accumulator starts at a random phase (`ParticleSystem_Init`).
     const f32 rate = DrawFloat(d.spawnRate, 41, seed_, SystemCtx(), 0.0f);
     if (rate > 0.000001f && !(d.flagsEx & 0x40000u)) {
@@ -310,9 +342,16 @@ void Emitter::Stop() {
         started_ = done_ = true;
         return;
     }
-    if (!stopping_ && !done_) {
+    // `sub_1407DBB40`: a one-shot's outro fits in the time it has left, and one
+    // whose time is up gets none.
+    const EmitterDesc& d = *desc_;
+    const f32 left = d.duration - age_;
+    if (d.Looped()) {
         stopping_ = true;
-        outroElapsed_ = 0.0f;
+        outroDuration_ = d.outroDuration;
+    } else if (left > 1.1920929e-7f) {
+        stopping_ = true;
+        outroDuration_ = std::fmin(d.outroDuration, left);
     }
 }
 
@@ -328,10 +367,25 @@ void Emitter::PlaceField() {
     field_.pos = pos_;
 }
 
+void Emitter::PlaceAttractor(bool prepump) {
+    if (!attracted_)
+        return;
+    if (desc_->flags & 0x20000u) {
+        attractor_.quat = view_.camera;
+        attractor_.pos = eye_;
+    }
+    // The link's comes after the camera's and holds over it (`sub_1407DB750`).
+    // The main thread's prepump runs before the system is given one.
+    if (attach_.target.linked && (!prepump || desc_->RunsInJob())) {
+        attractor_.quat = targetQuat_;
+        attractor_.pos = targetPos_;
+    }
+}
+
 void Emitter::UpdateSystem(f32 dt) {
     const EmitterDesc& d = *desc_;
     age_ += dt;
-    if (AdvanceSystemTime(age_, d.duration, d.Looped(), stopping_, d.outroDuration, dt, outroElapsed_, outroFraction_))
+    if (AdvanceSystemTime(age_, d.duration, d.Looped(), stopping_, outroDuration_, dt, outroElapsed_, outroFraction_))
         done_ = true;
     // `ParticleSystem_Update`'s system paths.
     const EvalCtx c = SystemCtx();
@@ -415,7 +469,7 @@ void Emitter::Spawn(f32 dt) {
     const i32 floor = DrawInt(d.systemCount, 40, seed_, SystemCtx(), 1);
     // The burst draws from the game's process-wide stream, not the system's.
     i32 burst = 0;
-    if (!d.systemBurst.Empty() && EvalBurst(d.systemBurst, global_, SystemCtx(), dt, d.outroDuration, burst))
+    if (!d.systemBurst.Empty() && EvalBurst(d.systemBurst, global_, SystemCtx(), dt, outroDuration_, burst))
         rate += burst;
     const i32 live = static_cast<i32>(particles_.size());
     const i32 n = std::min(std::max(rate, floor - live), kMaxParticles - live);
@@ -427,8 +481,11 @@ void Emitter::Spawn(f32 dt) {
         speedFraction_ = DrawFloat(d.speedFraction, 43, seed_, c, 0.0f);
     }
     EmitterParams params = BuildParams();
-    for (i32 i = 0; i < n; ++i)
+    for (i32 i = 0; i < n; ++i) {
+        if (params.sequential)
+            params.counter = birthCounter_++;
         Birth(params, i, n, dt);
+    }
 }
 
 Vector3f Emitter::InitialVelocity(const Particle& p) {
@@ -474,9 +531,17 @@ bool Emitter::Birth(EmitterParams& params, i32 index, i32 count, f32 dt) {
     params.quat = quat_;
     if (!SampleEmitter(rng_, params, count, index, params.evenPhase, p.pos, p.normal))
         return false;
-    if (d.type == 2) {
-        // A physics billboard's point mass; its Verlet step is not run yet.
-        p.vel = InitialVelocity(p);
+    if (params.kind != ShapeKind::SubObject)
+        p.local = QuatRotate({-quat_.x, -quat_.y, -quat_.z, quat_.w},
+                             {p.pos.x - base.x, p.pos.y - base.y, p.pos.z - base.z});
+    p.birthIndex = index;
+    p.birthCount = count;
+    p.evenPhase = params.evenPhase;
+    p.counter = params.counter;
+    if (attracted_)
+        p.attractOff = AttractorOffset(attractor_, rng_);
+    if (d.PointMasses()) {
+        p.mass = {.invMass = 1.0f / std::fmax(d.mass, 0.000001f), .pos = p.pos, .prev = p.pos, .vel = InitialVelocity(p)};
     } else if (speedFraction_ > 0.000001f) {
         // A billboard is born with the system's speed alone.
         const f32 k = 1.0f / (dt <= 0.000001f ? 1.0f : dt);
@@ -553,9 +618,9 @@ void Emitter::InitState(Particle& p, f32 dt) {
         p.life = std::fmax((u >= 0.0f ? std::fmin(u, 1.0f) : 0.0f) * p.life, 0.016666668f);
     }
     if (d.caps & kCapOrientation) {
-        p.axis = RandomUnit(p.rng);
+        p.axis = RandomOnSphere(p.rng, 1.0f);
         if (d.flagsEx & 0x800u)
-            p.axis2 = RandomUnit(p.rng);
+            p.axis2 = RandomOnSphere(p.rng, 1.0f);
     }
     if (d.caps & kCapCylinder) {
         f32 s = 0.0f, c = 1.0f;
@@ -586,7 +651,7 @@ void Emitter::Update(f32 elapsed, f32 /*emissionScaler*/) {
         // deferred to it): each step ages the system by the step itself.
         const PrepumpPlan pp = PlanPrepump(d.prepump, d.duration, d.flags);
         for (f32 left = pp.total;;) {
-            Frame(pp.step, ClampStep(pp.step));
+            Frame(pp.step, ClampStep(pp.step), true);
             left = left - pp.step;
             if (!(left > 0.0f) || Finished())
                 break;
@@ -598,28 +663,35 @@ void Emitter::Update(f32 elapsed, f32 /*emissionScaler*/) {
     // field once a frame, before the systems run [inferred], not in a prepump.
     if (hasField_ && field_.mode == 1 && (field_.scrollSpeed < 0.0f || field_.scrollSpeed > 0.0f))
         field_.scroll = field_.scrollSpeed * dt + field_.scroll;
-    // Types 0, 6 and 7 age by the frame's own time (`sub_1407DEF40`); the
-    // rest by the clamped (`sub_1407DEEB0`).
-    const bool rawAge = d.type == 0 || d.type == 6 || d.type == 7;
-    Frame(rawAge ? elapsed : dt, dt);
-    if (done_ && particles_.empty() && restart_)
-        started_ = false;
+    // The job ages its systems by the frame's own time; the main thread
+    // (`sub_1407DEEB0`) the rest by the clamped.
+    Frame(d.RunsInJob() ? elapsed : dt, dt, false);
+    if (restart_ && (Finished() || Outlives()))
+        ResetParticles();
 }
 
-void Emitter::Frame(f32 sysDt, f32 dt) {
+void Emitter::Frame(f32 sysDt, f32 dt, bool prepump) {
     const EmitterDesc& d = *desc_;
     UpdateSystem(sysDt);
+    PlaceAttractor(prepump);
     if (d.Billboards()) {
         // The births wait for the particle pass, which runs after the system's.
         if (!done_)
             Spawn(dt);
-        StepParticles(dt);
+        StepChain(dt);
+        // The job's prepump keeps its dead, which still count against the
+        // system's count, until the first frame ends; the main thread's
+        // (`ParticleSystem_Init`) removes each at once.
+        StepBillboards(dt, prepump && !d.RunsInJob());
+        if (!prepump)
+            RemoveDead();
     } else {
         // `ParticleSystem_Update` steps the models, then births them, each
         // updated at once.
-        StepParticles(dt);
+        StepModels(dt);
         if (!done_ && d.Meshes())
             Spawn(dt);
+        StepChain(dt);
     }
     // Def flag 0x1000000: an ended system goes at once, its particles with it.
     if (done_ && (d.flags & 0x1000000u)) {
@@ -630,28 +702,78 @@ void Emitter::Frame(f32 sysDt, f32 dt) {
     prevPos_ = pos_;
 }
 
-void Emitter::StepParticles(f32 dt) {
+void Emitter::StepChain(f32 dt) {
+    const EmitterDesc& d = *desc_;
+    if (!d.PointMasses() || !chainAwake_)
+        return;
+    masses_.clear();
+    for (const Particle& p : particles_)
+        masses_.push_back(p.mass);
+    const f32 w = d.windFactor;
+    chainAwake_ = ChainStep(masses_, {}, d.physics,
+                            {.wind = {wind_.x * w, wind_.y * w, wind_.z * w},
+                             .collides = d.Collides(),
+                             .radius = d.collisionRadius,
+                             .rng = &global_},
+                            dt);
+    for (usize i = 0; i < masses_.size(); ++i)
+        particles_[i].mass = masses_[i];
+}
+
+void Emitter::StepBillboards(f32 dt, bool atOnce) {
+    for (usize i = 0; i < particles_.size();) {
+        Particle& p = particles_[i];
+        if (!p.dead) {
+            if (p.pending) {
+                p.pending = false;
+                InitState(p, dt);
+                if (p.texLife < 0.0f)
+                    p.texLife = p.life;
+            }
+            p.dead = !UpdateParticle(p, dt, false);
+        }
+        if (p.dead && atOnce)
+            Remove(i);
+        else
+            ++i;
+    }
+}
+
+void Emitter::RemoveDead() {
+    for (usize i = 0; i < particles_.size();) {
+        if (particles_[i].dead)
+            Remove(i);
+        else
+            ++i;
+    }
+}
+
+void Emitter::Remove(usize at) {
+    if (at + 1 != particles_.size())
+        particles_[at] = std::move(particles_.back());
+    particles_.pop_back();
+}
+
+void Emitter::StepModels(f32 dt) {
     // A type 1 model is placed again after its update (`sub_1407F34D0`); a
     // type 3 one only follows the particle. Type 9's instances are taken to
     // follow type 1 [inferred].
     const bool place = desc_->type == 1 || desc_->type == 9;
-    particles_.erase(std::remove_if(particles_.begin(), particles_.end(),
-                                    [&](Particle& p) {
-                                        if (p.pending) {
-                                            p.pending = false;
-                                            InitState(p, dt);
-                                            if (p.texLife < 0.0f)
-                                                p.texLife = p.life;
-                                        }
-                                        if (UpdateParticle(p, dt, false)) {
-                                            if (place)
-                                                PlaceMesh(p);
-                                            return false;
-                                        }
-                                        EndChild(p);
-                                        return true;
-                                    }),
-                     particles_.end());
+    std::erase_if(particles_, [&](Particle& p) {
+        if (UpdateParticle(p, dt, false)) {
+            if (place) {
+                PlaceMesh(p);
+            } else if (p.mass.touching) {
+                p.spin = {0, 0, 0};
+            } else {
+                const f32 h = dt * 0.5f;
+                p.meshQuat = QuatNormalize(QuatMul({p.spin.x * h, p.spin.y * h, p.spin.z * h, 1.0f}, p.meshQuat));
+            }
+            return false;
+        }
+        EndChild(p);
+        return true;
+    });
 }
 
 bool Emitter::UpdateParticle(Particle& p, f32 dt, bool first) {
@@ -667,18 +789,29 @@ bool Emitter::UpdateParticle(Particle& p, f32 dt, bool first) {
     if (d.flags & 0x400u) {
         if (p.life <= p.age)
             return false;
-    } else if (done_ || (stopping_ && outroFraction_ >= 1.0f)) {
+    } else if (stopping_ && outroFraction_ >= 1.0f) {
         return false;
     }
     const EvalCtx c = ParticleCtx(p);
     Vector3f disp{p.vel.x * dt, p.vel.y * dt, p.vel.z * dt};
-    if (d.flagsEx & 4u) {
-        disp = {disp.x + p.explosion.x * dt, disp.y + p.explosion.y * dt, disp.z + p.explosion.z * dt};
-        const f32 k = 1.0f - dt * 59.999996f * d.explosionFriction;
-        p.explosion = {p.explosion.x * k, p.explosion.y * k, p.explosion.z * k};
+    if (!d.PointMasses() && (d.flags & 2u) && Restick(p, c, dt, disp)) {
+        // On a surface, that was its motion.
+    } else if (d.PointMasses()) {
+        // The chain moves these, and only the vector field pushes them, through
+        // the mass's velocity, which stands for the displacement. The place is
+        // still the last frame's; the mass's is taken at the end.
+        MotionVectorField(MotionFrame(), c, p.seed, p.pos, p.fieldSample, p.mass.vel, dt);
+        disp = p.mass.vel;
+    } else {
+        if (d.flagsEx & 4u) {
+            disp = {disp.x + p.explosion.x * dt, disp.y + p.explosion.y * dt, disp.z + p.explosion.z * dt};
+            const f32 k = 1.0f - dt * 59.999996f * d.explosionFriction;
+            p.explosion = {p.explosion.x * k, p.explosion.y * k, p.explosion.z * k};
+        }
+        if (Motion(p, c, dt, disp))
+            return false;
+        p.pos = {p.pos.x + disp.x, p.pos.y + disp.y, p.pos.z + disp.z};
     }
-    Motion(p, c, dt, disp);
-    p.pos = {p.pos.x + disp.x, p.pos.y + disp.y, p.pos.z + disp.z};
     // Flag 0x80 keeps the first update's direction; facing 17's is the
     // system's heading, and leaves the displacement as it was.
     if (!(d.flags & 0x80u) || !p.moved) {
@@ -709,6 +842,8 @@ bool Emitter::UpdateParticle(Particle& p, f32 dt, bool first) {
     } else {
         p.alpha = 0.0f;
     }
+    if (d.PointMasses())
+        p.pos = p.mass.pos;
     // The quad's build (`sub_140FEBEE0`) hands the animations its age.
     p.texAge = p.age;
     return true;
@@ -759,6 +894,8 @@ bool Emitter::MeshBirth(Particle& p, f32 dt) {
         fi.quat = p.birthQuat;
         fi.pos = p.pos;
         p.orient = ApplyFacing(d.facing, fi, view_, p.orient);
+        if (d.type == 3) // `sub_1407E3490`: its body is thrown with this and the mass's velocity
+            p.spin = DrawVec3(d.initialAngularVelocity, 62, p.seed, SystemCtx(), {0, 0, 0});
         // A turn about X on the system stream, after the facing's.
         if (d.flags & 0x1000u) {
             f32 s = 0.0f, c = 1.0f;

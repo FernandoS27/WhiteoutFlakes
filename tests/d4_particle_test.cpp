@@ -3,7 +3,8 @@
 //
 // Without the game: the path runtime's rules as read from 3.3.0 (the time
 // rule's three cases, the node scan, distributions 9 and 10, the easings'
-// ends, the colour's 8.8 lerp).
+// ends, the colour's 8.8 lerp), and a model piece without a `.phy` thrown up,
+// turning as it flies, and at rest on the ground.
 //
 // `[install]`: a desc for every `.prt` the install ships, 200 billboards with
 // their material's flipbooks and vector fields run for 5 s with no NaN and no
@@ -183,6 +184,55 @@ TEST_CASE("A D4 decal's box holds what it is projected through", "[d4][particle]
     };
     CHECK_THAT(height(cut), WithinAbs(2.0 * 1.25 * 0.75 * 0.5 * 0.5, 1e-5));
     CHECK_THAT(projected(cut, {1.0f, 0.0f, 0.0f}).y, WithinAbs(1.0, 1e-4));
+}
+
+TEST_CASE("A D4 model piece is thrown, lands and lies still", "[d4][particle]") {
+    const auto constant = [](f32 x, f32 y, f32 z) {
+        pd4::Path p;
+        p.nodes = {{{x, y, z, 0}, {x, y, z, 0}, 0.0f}};
+        return p;
+    };
+    sno::d4::ParticleSystem ps;
+    ps.type = 3;
+    ps.flags = 0x400;
+    ps.systemDuration = 20.0f;
+    ps.mass = 0.5f;
+    ps.collisionRadius = 0.2f;
+    const auto desc = ::whiteout::flakes::io::BuildD4EmitterDesc(ps);
+    desc->meshSno = 1;
+    desc->particleDuration = constant(20, 0, 0);
+    desc->worldVelocity = constant(1, 0, 5);
+    desc->initialAngularVelocity = constant(0, 0, 3);
+    pd4::Emitter em(desc, 1);
+    u32 next = 1;
+    em.SetChildOwner(7, 0, [&] { return next++; });
+    em.SetVisible(true);
+    em.SetPlacement({0, 0, 1}, {});
+    f32 top = 0.0f;
+    std::vector<Matrix44f> at;
+    for (int i = 0; i < 360; ++i) {
+        em.Update(1.0f / 60.0f, 1.0f);
+        std::vector<::whiteout::flakes::renderer::particle::ChildModelEvent> events;
+        em.CollectOutputEvents(events);
+        for (const auto& ev : events)
+            if (ev.kind == ::whiteout::flakes::renderer::particle::ChildModelEvent::Kind::Transform && ev.childHandle == 1)
+                at.push_back(ev.transform);
+    }
+    REQUIRE(at.size() == 360);
+    for (const Matrix44f& m : at)
+        top = std::max(top, m.data[3][2]);
+    // v^2 / 2g over where it was born, in game metres.
+    CHECK_THAT(top, WithinAbs(1.0 + 25.0 / 19.6, 0.1));
+    // Turned about the world's up while it flew: 3 rad/s for half a second.
+    const auto &from = at[0].data[0], &to = at[30].data[0];
+    CHECK_THAT(std::atan2(from[0] * to[1] - from[1] * to[0], from[0] * to[0] + from[1] * to[1]), WithinAbs(1.5, 0.01));
+    // Down within the ball's radius of the ground, a little forward, and still.
+    const Matrix44f &last = at.back(), &before = at[at.size() - 30];
+    CHECK_THAT(last.data[3][2], WithinAbs(0.0, 0.25));
+    CHECK(last.data[3][0] > 0.8f);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 3; ++c)
+            CHECK_THAT(last.data[r][c], WithinAbs(before.data[r][c], 0.02));
 }
 
 TEST_CASE("Diablo IV particle systems run", "[d4][particle][install]") {

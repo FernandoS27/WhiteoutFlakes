@@ -57,6 +57,9 @@ struct ShaderMapOverrideDef;
 struct SubObject;
 } // namespace whiteout::sno::d4
 
+namespace whiteout::flakes::renderer::particle {
+struct EmitMesh;
+}
 namespace whiteout::flakes::renderer::particle::d4 {
 struct EmitterDesc;
 struct RopeDesc;
@@ -288,6 +291,12 @@ public:
     /// @brief The particle system @p snoId's entry, read with the model; -1
     ///        when it was not.
     i32 ParticleIndex(i32 snoId) const;
+    /// @brief What the systems that emit from a sub-object are born on: every
+    ///        part's first chunk, hidden sub-objects too. Null when no system
+    ///        of its effects does.
+    const std::shared_ptr<const renderer::particle::EmitMesh>& SurfaceMesh() const {
+        return surfaceMesh_;
+    }
     /// @brief Light @p snoId as the plan read it with the model; null when it
     ///        was not.
     std::shared_ptr<const renderer::effects::D4LightDesc> LightDesc(i32 snoId) const;
@@ -443,6 +452,7 @@ private:
     i32 AddParticleSystem(const sno::d4::Game& game, i32 snoId, IContentProvider* provider, const std::string& what);
     void BuildEffects(const sno::d4::Game& game, const sno::d4::Actor& actor, IContentProvider* provider,
                       const std::string& what);
+    void BuildSurfaceMesh();
     /// Read the shown geosets' Cloth SNOs and @p actor's physics definitions.
     void ResolvePhysics(const sno::d4::Game& game, const sno::d4::Actor* actor, const std::string& what);
     const sno::d4::Cloth* ClothDef(i32 snoId) const;
@@ -491,6 +501,7 @@ private:
     std::vector<std::shared_ptr<const renderer::profiles::diablo4::D4GameSkin>> gameSkins_;
     std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> gameLights_;
     std::vector<ParticleEntry> particles_;
+    std::shared_ptr<const renderer::particle::EmitMesh> surfaceMesh_;
     std::vector<std::pair<i32, std::shared_ptr<const renderer::effects::D4LightDesc>>> lights_;
     std::vector<TrailEntry> trails_;
     std::vector<RopeEntry> ropes_;

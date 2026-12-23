@@ -45,6 +45,29 @@ pd4::Path PathOf(const d4::ParticleSystem& ps, std::string_view field) {
     return p ? ToPath(*p) : pd4::Path{};
 }
 
+pd4::ChainPhysics ToChainPhysics(const d4::Physics& p) {
+    return {.flags = p.flags,
+            .maxIterations = p.maxIterations,
+            .friction = p.friction,
+            .rollingResistance = p.rollingResistance,
+            .restitution = p.restitution,
+            .dragCoeff = p.dragCoeff,
+            .airBuoyancy = p.airBuoyancy,
+            .accelerationMax = p.accelerationMax,
+            .speedMax = p.speedMax,
+            .gravityMultiplier = p.gravityMultiplier,
+            .randomAccel = {p.randomAccel.a, p.randomAccel.b}};
+}
+
+// What a model piece falls by when its system has no `.phy`: the world's
+// gravity, no sleep, and a stony landing. [my call]
+constexpr pd4::ChainPhysics kDebris{.flags = 2 | 4,
+                                    .maxIterations = 1,
+                                    .friction = 0.5f,
+                                    .rollingResistance = 0.1f,
+                                    .restitution = 0.2f,
+                                    .gravityMultiplier = 1.0f};
+
 u32 MetaU32(const sno::SnoValue* v) {
     if (!v)
         return 0;
@@ -163,7 +186,7 @@ void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material,
     }
 }
 
-std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& ps) {
+std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& ps, const d4::Physics* physics) {
     auto d = std::make_shared<pd4::EmitterDesc>();
     d->snoId = ps.snoId;
     d->type = ps.type;
@@ -187,6 +210,11 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
     d->explosionFriction = ps.explosionFriction;
     d->boundingRadius = ps.boundingRadius;
     d->distanceFromCamera = ps.distanceFromCamera;
+    d->simulated = physics || ps.type == 3;
+    d->physics = physics ? ToChainPhysics(*physics) : kDebris;
+    d->mass = ps.mass;
+    d->windFactor = ps.windFactor;
+    d->collisionRadius = ps.collisionRadius;
 
     // The definition's field names (ParticleDefinition, 3.3.0) and the
     // channel each is evaluated as.
@@ -205,6 +233,7 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
         {"pathInitialSourceRelativeSpread", &pd4::EmitterDesc::spread},
         {"pathInitialSourceRelativeVelocity", &pd4::EmitterDesc::sourceVelocity},
         {"pathInitialWorldRelativeVelocity", &pd4::EmitterDesc::worldVelocity},
+        {"pathInitialAngularVelocity", &pd4::EmitterDesc::initialAngularVelocity},
         {"pathSystemSpawnRate", &pd4::EmitterDesc::spawnRate},
         {"pathSystemSpeedSpawnRate", &pd4::EmitterDesc::speedSpawnRate},
         {"pathSystemSpeedDurationFactor", &pd4::EmitterDesc::speedDurationFactor},
@@ -243,6 +272,11 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
         {"pathMotionRelativeCartesianPos", &pd4::EmitterDesc::relPos},
         {"pathMotionRelativeCartesianVel", &pd4::EmitterDesc::relVel},
         {"pathMotionRelativeCartesianAcc", &pd4::EmitterDesc::relAcc},
+        {"pathMotionAttractorVel", &pd4::EmitterDesc::attractorVel},
+        {"pathMotionAttractorPos", &pd4::EmitterDesc::attractorPos},
+        {"pathMotionAttractorOri", &pd4::EmitterDesc::attractorOri},
+        {"unk_afccc6", &pd4::EmitterDesc::surfaceVel},
+        {"unk_8dc0a2c", &pd4::EmitterDesc::surfacePos},
         {"pathVectorFieldMagScale", &pd4::EmitterDesc::vectorFieldMagScale},
         {"unk_cddc4fd", &pd4::EmitterDesc::vectorFieldAxisScale},
         {"pathVectorFieldRotation", &pd4::EmitterDesc::vectorFieldRotation},
@@ -279,6 +313,9 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
                     s.radius = ToPath(e.radius);
                 } else if constexpr (std::is_same_v<T, d4::SubObjectEmitter>) {
                     s.kind = pd4::ShapeKind::SubObject;
+                    s.subObject = e.subObjectName;
+                    s.sequential = e.sequential;
+                    s.sequentialRange = ToPath(e.sequentialRange);
                 } else {
                     s.kind = pd4::ShapeKind::Point;
                 }
@@ -410,14 +447,7 @@ std::shared_ptr<pd4::RopeDesc> BuildD4RopeDesc(const d4::Rope& rope, const d4::P
     d->maxSystems = rope.maxSystems;
     if (physics) {
         d->simulated = true;
-        d->physics.flags = physics->flags;
-        d->physics.maxIterations = physics->maxIterations;
-        d->physics.dragCoeff = physics->dragCoeff;
-        d->physics.airBuoyancy = physics->airBuoyancy;
-        d->physics.accelerationMax = physics->accelerationMax;
-        d->physics.speedMax = physics->speedMax;
-        d->physics.gravityMultiplier = physics->gravityMultiplier;
-        d->physics.randomAccel = range(physics->randomAccel);
+        d->physics = ToChainPhysics(*physics);
     }
     const auto path = [&](std::string_view field) {
         const d4::InterpPath* p = rope.paths.get(field);

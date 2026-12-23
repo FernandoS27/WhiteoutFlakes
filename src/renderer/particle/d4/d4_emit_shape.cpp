@@ -184,12 +184,19 @@ bool EvenEdge(MwcRng& rng, f32& angle, f32 wedge, f32 edge, f32 rHi, f32 r, bool
 } // namespace
 
 bool SampleEmitter(MwcRng& rng, const EmitterParams& p, i32 count, i32 index, f32& evenPhase, Vector3f& pos,
-                   Vector3f& normal) {
+                   Vector3f& normal, i32* bone) {
+    // A place on a surface is the world's already.
+    i32 under = -1;
+    const bool surface = p.kind == ShapeKind::SubObject && SampleSurface(rng, p, pos, normal, under);
+    if (bone)
+        *bone = under;
+    if (surface)
+        return true;
     pos = {0, 0, 0};
     normal = {0, 0, 0};
     switch (p.kind) {
     case ShapeKind::Point:
-    case ShapeKind::SubObject: // no mesh to sample: the game's fallback, the origin
+    case ShapeKind::SubObject: // no surface there: the offset
         break;
     case ShapeKind::SphericalCap: {
         const f32 r = DrawDistributed(rng, p.distribution) * p.radiusRange + p.radiusLo;
@@ -277,6 +284,7 @@ EmitterParams Emitter::BuildParams() const {
     EmitterParams p;
     p.kind = s.kind;
     p.quat = quat_;
+    p.offset = pos_;
     p.facing = s.facing;
     // A path's lanes, min clamped at 0; an empty path is 0 with distribution 0.
     const auto lanes = [&](const Path& path, f32& lo, f32& range, i32* dist) {
@@ -312,6 +320,17 @@ EmitterParams Emitter::BuildParams() const {
             p.boxLo = EvalVec3(s.extents, {0, 0, 0}, c);
             p.boxHi = EvalVec3(s.extents, {1, 1, 1}, c);
         }
+        break;
+    case ShapeKind::SubObject:
+        // The surface is in the world already.
+        p.quat = {};
+        p.offset = {0, 0, 0};
+        p.surface = HasEmitMesh() ? &surface_ : nullptr;
+        p.part = surfacePart_;
+        p.sub = surfaceSub_;
+        p.sequential = s.sequential;
+        if (s.sequential && !s.sequentialRange.Empty())
+            EvalLanes(s.sequentialRange, SystemCtx(), p.seqLo, p.seqHi);
         break;
     default: break;
     }

@@ -64,6 +64,10 @@ struct D4EffectEvent {
     u32 flags = 0, flagsEx = 0;
     sno::d4::TriggerCleanup cleanup;
     std::array<sno::d4::HardpointLink, 2> links{};
+    /// The volume about `links[1]` a particle system's attractor draws its
+    /// particles into (`AddObjectEvent`).
+    i32 attractorVolume = 0;
+    f32 attractorRadius = 0.0f, attractorHeight = 0.0f;
     sno::d4::Prs transform;
     f32 scale = 1.0f;
     Vector3f groupScale{1.0f, 1.0f, 1.0f}; ///< AddEffectGroup's `vecScale`

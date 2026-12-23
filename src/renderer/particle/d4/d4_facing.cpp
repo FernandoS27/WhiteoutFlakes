@@ -60,9 +60,9 @@ f32 Atan2(f32 y, f32 x) {
     return Wrap2Pi(a);
 }
 
-// `Quat_FromMatrix3_q` (0x1407CFAB0): off the largest of w, x, y, z, then
-// scaled to unit length.
-Quat QuatFromBasis(const Mat3& m) {
+} // namespace
+
+Quat QuatFromBasis(const std::array<f32, 9>& m) {
     Quat q;
     const f32 t = (m[0] + m[4]) + (m[8] + 1.0f);
     if (t >= 1.0f) {
@@ -77,8 +77,6 @@ Quat QuatFromBasis(const Mat3& m) {
     const f32 k = 1.0f / std::sqrt((q.w * q.w + q.z * q.z) + (q.x * q.x + q.y * q.y));
     return {q.x * k, q.y * k, q.z * k, q.w * k};
 }
-
-} // namespace
 
 std::array<f32, 9> QuatToBasis(const Quat& q) {
     const f32 xx = q.x * q.x + q.x * q.x, yy = q.y * q.y + q.y * q.y, zz = q.z * q.z + q.z * q.z;
@@ -99,8 +97,9 @@ Mat3 Mul(const Mat3& a, const Mat3& b) {
     return o;
 }
 
-// `Quat_FrameToFrame_q` (0x1407CFC50): the turn taking frame A (rows a0..a2)
-// onto B, through A's inverse by cofactors; A taken as the identity when its
+} // namespace
+
+// Through A's inverse by cofactors; A taken as the identity when its
 // determinant is within 1e-6 of 0.
 Quat FrameToFrame(const Vector3f& a0, const Vector3f& a1, const Vector3f& a2, const Vector3f& b0,
                   const Vector3f& b1, const Vector3f& b2) {
@@ -117,6 +116,8 @@ Quat FrameToFrame(const Vector3f& a0, const Vector3f& a1, const Vector3f& a2, co
     }
     return QuatFromBasis(Mul(inv, Rows(b0, b1, b2)));
 }
+
+namespace {
 
 // 0x140FE8F20: @p a normalised if it has a length, else @p b as it is, else +X.
 Vector3f PickDir(const Vector3f& a, const Vector3f& b) {

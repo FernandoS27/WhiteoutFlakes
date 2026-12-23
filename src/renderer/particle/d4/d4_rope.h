@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "renderer/particle/base/particle_emitter.h"
+#include "renderer/particle/d4/d4_chain.h"
 #include "renderer/particle/d4/d4_emitter.h"
 
 #include <array>
@@ -20,16 +21,6 @@
 #include <vector>
 
 namespace whiteout::flakes::renderer::particle::d4 {
-
-/// The `.phy` fields a rope's chain reads.
-struct RopePhysics {
-    u32 flags = 0; ///< 2 never sleeps, 4 gravity, 8 drag against the wind, 0x100/0x200 clamps, 0x4000 random, 0x40000 buoyancy
-    i32 maxIterations = 0;
-    f32 dragCoeff = 0.0f, airBuoyancy = 0.0f;
-    f32 accelerationMax = 0.0f, speedMax = 0.0f;
-    f32 gravityMultiplier = 0.0f;
-    DrawRange randomAccel;
-};
 
 struct RopeDesc {
     std::string name;
@@ -55,7 +46,7 @@ struct RopeDesc {
     i32 noiseFrequency = 0; ///< points per knot when 1-4; above 0 the noise is on
     u32 maxSystems = 0;
     bool simulated = false; ///< it has a `.phy`
-    RopePhysics physics;
+    ChainPhysics physics;
     Path colorOverTime, colorOverLength, alpha, alphaOverLength, alpha2OverTime, alpha2OverLength;
     Path distortionOverTime, distortionOverLength, intensityOverTime, intensityOverLength;
     /// unk_3a6dc3c and unk_5ddd86f: their product is the colour gradient's V.
@@ -157,14 +148,6 @@ public:
     }
 
 private:
-    struct Mass {
-        f32 invMass = 0.0f;
-        Vector3f pos{0, 0, 0}, prev{0, 0, 0}, vel{0, 0, 0};
-    };
-    struct Constraint {
-        i32 a = 0, b = 0;
-        f32 rest = 0.0f;
-    };
     using Poses = std::array<Pose, kMaxLinks>;
 
     void Begin();
@@ -174,9 +157,7 @@ private:
     Poses ResolveLinks(i32 count, bool init);
     void PlaceKnots(Poses& L, bool init);
     void BuildConstraints();
-    void ChainStep(f32 dt);
-    void Integrate(f32 dt);
-    f32 Solve();
+    void StepChain(f32 dt);
     void BuildRenderPoints();
     EvalCtx LengthCtx(i32 idx, i32 cnt) const;
 
@@ -200,8 +181,8 @@ private:
     Poses pending_{}, cur_{};
     Poses raw_{}, smooth_{}, resolved_{}; // +632, +624, +616
     std::vector<i32> knotLink_;    ///< knot+16: the link it is pinned to, or -1
-    std::vector<Mass> pm_;         ///< the chain's points
-    std::vector<Constraint> cons_;
+    std::vector<PointMass> pm_;    ///< the chain's points
+    std::vector<ChainConstraint> cons_;
     std::vector<Point> points_;    ///< +688
     bool awake_ = false;           ///< chain flag 1
     Vector3f centre_{0, 0, 0};     // +656

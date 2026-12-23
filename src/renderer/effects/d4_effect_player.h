@@ -87,6 +87,11 @@ public:
     virtual void Detach(u32 object) = 0;
     /// @brief Still drawing (its outro included).
     virtual bool Alive(u32 object) = 0;
+    /// @brief Past its time, but standing until its owner goes, which it would
+    ///        outlast (@ref particle::d4::Emitter::Outlives).
+    virtual bool Outlives(u32) {
+        return false;
+    }
 };
 
 class D4EffectPlayer {
@@ -181,7 +186,7 @@ private:
     void Cleanup(Instance& in, Ending ending, D4EffectHost& host);
     void EndTree(u32 instance, Ending ending, D4EffectHost& host);
     Instance* Find(u32 id);
-    bool Idle(const Instance& in);
+    bool Idle(const Instance& in, D4EffectHost& host);
 
     std::shared_ptr<const io::D4EffectPlan> plan_;
     particle::d3::MwcRng rng_;

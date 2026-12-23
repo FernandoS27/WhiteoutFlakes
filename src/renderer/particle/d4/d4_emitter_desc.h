@@ -7,6 +7,7 @@
 // io/d4/d4_particle_adapter. See D4_SUPPORT_PLAN.md §9 (P6).
 // ============================================================================
 
+#include "renderer/particle/d4/d4_chain.h"
 #include "renderer/particle/d4/d4_path.h"
 #include "renderer/particle/output/particle_material.h"
 
@@ -26,6 +27,12 @@ struct EmitShape {
     bool edgeWidthEnabled = false;
     bool outerEdge = false;
     Path cone, radius, wedge, edgeWidth, height, extents;
+    /// A sub-object emitter's: the name hash of the one it births on (0 any),
+    /// and whether its births take the triangles in turn, over the part of
+    /// them this path's lanes name.
+    u32 subObject = 0;
+    bool sequential = false;
+    Path sequentialRange;
 };
 
 /// The capability bits at sys+20.
@@ -123,12 +130,21 @@ struct EmitterDesc {
     f32 distanceFromCamera = 0.0f;
     EmitShape shape;
 
+    /// What a physics particle's point mass goes by (@ref PointMasses): its
+    /// `.phy`, without which it stays where it was born (a model piece falls as
+    /// debris does); `flMass`; how much of the world's wind it feels; and the
+    /// sphere it meets the ground as.
+    bool simulated = false;
+    ChainPhysics physics;
+    f32 mass = 0.0f, windFactor = 0.0f, collisionRadius = 0.0f;
+
     // System paths, against the system's clock.
     Path systemScale, systemCount, systemBurst, systemAlpha, systemAlphaAux;
     Path spawnRate, speedSpawnRate, speedDurationFactor, speedFraction;
     Path noiseFrequency, noiseSmoothness, noiseAmplitude, noiseRange;
     // Birth.
     Path particleDuration, initialScale, spread, sourceVelocity, worldVelocity, normalVelocity;
+    Path initialAngularVelocity; ///< a model piece's, radians a second about the world's axes
     // Per particle, against its life.
     Path color, intensity, alpha, alphaAux, distortion, extra6, scale, axisScale;
     Path angularPosition, angularVelocity;
@@ -137,6 +153,8 @@ struct EmitterDesc {
     Path sphereRadialPos, sphereRadialVel;
     Path worldPos, worldVel, worldAcc;
     Path relPos, relVel, relAcc;
+    Path attractorVel, attractorPos, attractorOri;
+    Path surfaceVel, surfacePos; ///< in the birth surface's frame
     Path cameraOffset;
 
     /// The vector field (`snoVectorField`) and its placement; null for none.
@@ -181,6 +199,21 @@ struct EmitterDesc {
     /// Billboards: `eType` 0, 2, 5, 6, 7. Houdini (8) is not drawn yet.
     bool Billboards() const {
         return type == 0 || type == 2 || type == 5 || type == 6 || type == 7;
+    }
+    /// Each particle rides a mass of the system's Verlet chain: `eType` 2, and
+    /// the model pieces of 3. In the game a piece whose model has a collision
+    /// shape is a rigid body; here each is a ball. [my call]
+    bool PointMasses() const {
+        return type == 2 || type == 3;
+    }
+    /// Those masses meet the ground.
+    bool Collides() const {
+        return type == 3 || (type == 2 && (flagsEx & 0x10u) != 0);
+    }
+    /// Run whole by the game's particle job (`sub_1407DEF40`); the other types
+    /// start and age on its main thread.
+    bool RunsInJob() const {
+        return type == 0 || type == 6 || type == 7;
     }
     /// Each particle a model: `eType` 1, 3 and 9.
     bool Meshes() const {

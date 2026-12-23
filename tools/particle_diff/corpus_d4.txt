@@ -178,3 +178,12 @@ base:meta\Actor\NPC_Follower_Vigo_Barrier_Trigger.acr frames=45 dist=2600 z=40
 base:meta\Actor\boss_inarius_attk_flyby_wingRake_wingTip.acr frames=45 dist=450 z=40 fly=200
 base:meta\Actor\X2_Chaos_Brute_BladeCharge_Projectile.acr frames=45 dist=450 z=40 fly=200
 base:meta\Appearance\Crypt_Rubble_Dirt_StyleTestB_Round.app frames=20 dist=500 z=10
+
+# Simulation (D4_VFX_PLAN.md V8):
+#   * a soul light stuck to a ghost, and a serpent and a goatman clothed in what is born on their mesh
+#   * rocks that fall and roll (type 2), and debris that is thrown (type 3)
+base:meta\Actor\PlayerHeadstone.acr frames=90 dist=300 z=60
+base:meta\Actor\sorcerer_inferno_serpent02.acr frames=60 dist=500 z=80
+base:meta\Actor\Goatman_ranged_cold.acr frames=60 dist=300 z=90
+base:meta\Particle\barb_callOfTheAncients_leap_smallPhysRocks.prt frames=25 dist=400 z=30
+base:meta\Particle\duriel_devour_rocks.prt frames=30 dist=600 z=60

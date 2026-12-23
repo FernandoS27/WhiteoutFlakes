@@ -330,13 +330,13 @@ void Rope::InitKnots() {
     // Every knot starts on link 0; a pinned one is massless to the chain.
     const Poses L = ResolveLinks(K, true);
     pm_.assign(static_cast<usize>(K), {});
-    for (Mass& m : pm_) {
+    for (PointMass& m : pm_) {
         m.pos = L[0].p;
         m.prev = m.pos;
     }
     const f32 per = d.mass / static_cast<f32>(K);
     for (i32 i = 0; i < K; ++i) {
-        Mass& m = pm_[static_cast<usize>(i)];
+        PointMass& m = pm_[static_cast<usize>(i)];
         const i32 li = knotLink_[static_cast<usize>(i)];
         if (li != -1 && links_[static_cast<usize>(li)].placed) {
             m.invMass = 0.0f;
@@ -354,7 +354,7 @@ void Rope::InitKnots() {
     if (!awake_ && d.simulated) {
         awake_ = true;
         for (i32 s = 0; s < kPreRoll; ++s)
-            ChainStep(kSixtieth);
+            StepChain(kSixtieth);
     }
     if (!Tick(kSixtieth, true)) {
         dead_ = true;
@@ -566,7 +566,7 @@ void Rope::Step(f32 dt, bool init) {
 
     PlaceKnots(L, init);
     BuildConstraints();
-    ChainStep((d.flags & 0x400u) ? kSixtieth : dt);
+    StepChain((d.flags & 0x400u) ? kSixtieth : dt);
     BuildRenderPoints();
 }
 
@@ -683,119 +683,10 @@ void Rope::BuildConstraints() {
             cons_.push_back({i, i + s, static_cast<f32>(s) * rest});
 }
 
-void Rope::ChainStep(f32 dt) {
-    const RopeDesc& d = *desc_;
-    if (!awake_ || !d.simulated || k_ == 0)
-        return;
-    for (Mass& m : pm_)
-        m.prev = m.pos;
-    Integrate(dt);
-    i32 it = d.physics.maxIterations;
-    f32 err = 0.0f;
-    do {
-        err = Solve();
-        for (Mass& m : pm_)
-            m.pos = {std::clamp(m.pos.x, -100000.0f, 100000.0f), std::clamp(m.pos.y, -100000.0f, 100000.0f),
-                     std::clamp(m.pos.z, -100000.0f, 100000.0f)};
-    } while (--it > 0 && std::fabs(err) > 0.1f);
-    const f32 invDt = 1.0f / dt;
-    f32 sum = 0.0f;
-    for (Mass& m : pm_) {
-        m.vel = {(m.pos.x - m.prev.x) * invDt, (m.pos.y - m.prev.y) * invDt, (m.pos.z - m.prev.z) * invDt};
-        sum = sum + Dot(m.vel, m.vel);
-    }
-    // A still chain sleeps; nothing found wakes it.
-    if (!(d.physics.flags & 2u) && sum <= 9.9999997e-5f)
-        awake_ = false;
-}
-
-void Rope::Integrate(f32 dt) {
-    const RopePhysics& ph = desc_->physics;
-    const Vector3f base = (ph.flags & 0x40000u) ? Vector3f{0, 0, ph.airBuoyancy} : Vector3f{0, 0, 0};
-    f32 az = base.z;
-    if (ph.flags & 4u)
-        az = base.z - (ph.gravityMultiplier * 9.8000002f);
-    const Vector3f wind{0, 0, 0}; // the world's; a viewer has none
-    const auto draw = [&](const DrawRange& r) {
-        return r.delta != 0.0f ? (physicsRng_.NextUnit() * r.delta) + r.min : r.min;
-    };
-    for (Mass& m : pm_) {
-        if (!(m.invMass > 1e-6f))
-            continue;
-        Vector3f a{base.x, base.y, az};
-        if (ph.flags & 0x4000u) {
-            const f32 rx = draw(ph.randomAccel);
-            const f32 ry = draw(ph.randomAccel);
-            a = {a.x + rx, a.y + ry, a.z + draw(ph.randomAccel)};
-        }
-        // The knot weights' force (traversal) is 0 here.
-        if (ph.dragCoeff > 0.0f) {
-            const Vector3f rv = (ph.flags & 8u) ? Vector3f{m.vel.x - wind.x, m.vel.y - wind.y, m.vel.z - wind.z} : m.vel;
-            const f32 lr = Magnitude(rv);
-            if (lr > 1e-6f && lr > 0.00050000002f) {
-                const f32 mag = std::min((m.invMass * ph.dragCoeff) * (lr * lr), lr) / dt;
-                a = {a.x - (rv.x / lr) * mag, a.y - (rv.y / lr) * mag, a.z - (rv.z / lr) * mag};
-            }
-        }
-        if (ph.flags & 0x100u) {
-            const f32 la = Magnitude(a);
-            if (la > ph.accelerationMax && la > 0.0f) {
-                const f32 s = ph.accelerationMax / la;
-                a = {a.x * s, a.y * s, a.z * s};
-            }
-        }
-        m.vel = {a.x * dt + m.vel.x, a.y * dt + m.vel.y, a.z * dt + m.vel.z};
-        if (ph.flags & 0x200u) {
-            const f32 lv = Magnitude(m.vel);
-            if (lv > ph.speedMax && lv > 0.0f) {
-                const f32 s = ph.speedMax / lv;
-                m.vel = {m.vel.x * s, m.vel.y * s, m.vel.z * s};
-            }
-        }
-        const f32 big = 3.4028235e38f;
-        m.pos = {std::clamp(m.vel.x * dt + m.pos.x, -big, big), std::clamp(m.vel.y * dt + m.pos.y, -big, big),
-                 std::clamp(m.vel.z * dt + m.pos.z, -big, big)};
-    }
-}
-
-f32 Rope::Solve() {
-    f32 sum = 0.0f;
-    for (const Constraint& c : cons_) {
-        Mass& a = pm_[static_cast<usize>(c.a)];
-        Mass& b = pm_[static_cast<usize>(c.b)];
-        const f32 wa = a.invMass, wb = b.invMass;
-        if (wa < 1e-6f && wb < 1e-6f)
-            continue;
-        f32 r = 0.0f;
-        const f32 dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z;
-        const f32 ld = std::sqrt((dy * dy + dx * dx) + dz * dz);
-        if (ld >= 1e-6f) {
-            const f32 den = (wa + wb) * ld;
-            if (den > 1e-6f) {
-                r = (ld - c.rest) / den;
-                const f32 mx = dx * r, my = dy * r, mz = dz * r;
-                a.pos = {wa * mx + a.pos.x, my * wa + a.pos.y, mz * wa + a.pos.z};
-                b.pos = {b.pos.x - wb * mx, b.pos.y - my * wb, b.pos.z - mz * wb};
-            }
-        } else {
-            // Stacked: half the rest each way along a's velocity, or up, and
-            // without the masses.
-            r = c.rest * 0.5f;
-            if (c.rest > 1e-6f) {
-                Vector3f dir{0, 0, 0.001f};
-                const f32 lv = std::sqrt((a.vel.x * a.vel.x + a.vel.y * a.vel.y) + a.vel.z * a.vel.z);
-                if (lv > 1e-6f) {
-                    const f32 inv = 1.0f / lv;
-                    dir = {a.vel.x * inv, a.vel.y * inv, a.vel.z * inv};
-                }
-                const Vector3f m{dir.x * r, dir.y * r, dir.z * r};
-                a.pos = {m.x + a.pos.x, m.y + a.pos.y, m.z + a.pos.z};
-                b.pos = {b.pos.x - m.x, b.pos.y - m.y, b.pos.z - m.z};
-            }
-        }
-        sum = sum + r;
-    }
-    return sum;
+void Rope::StepChain(f32 dt) {
+    // Neither the world's wind nor its collision is given to a rope [port].
+    if (awake_ && desc_->simulated && k_ != 0)
+        awake_ = ChainStep(pm_, cons_, desc_->physics, {.rng = &physicsRng_}, dt);
 }
 
 void Rope::BuildRenderPoints() {

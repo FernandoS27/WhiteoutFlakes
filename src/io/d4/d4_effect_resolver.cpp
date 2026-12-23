@@ -127,6 +127,9 @@ public:
             e.flagsEx = o->flagsEx;
             e.cleanup = o->cleanup;
             e.links = o->links;
+            e.attractorVolume = o->attractorVolume;
+            e.attractorRadius = o->attractorRadius;
+            e.attractorHeight = o->attractorHeight;
             e.transform = o->transform;
             e.scale = o->scale;
             e.scalar = o->scalar;

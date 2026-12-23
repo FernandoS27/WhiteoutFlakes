@@ -9,7 +9,10 @@
 // two flipbooks, the two scrolls, the quad UVs, the billboard's half size and
 // the vertex's float to half on synthetic inputs; `record_golden.json`
 // (`record_records.py`) the billboard's vertex records, `decal_golden.json`
-// (`record_decals.py`) the decal's. The runtime must give the
+// (`record_decals.py`) the decal's, `system_golden.json` (`record_system.py`)
+// whole systems stepped frame by frame and the hanging chain,
+// `surface_golden.json` (`record_surface.py`) births on a mesh and the
+// particles stuck to it or drawn to a target. The runtime must give the
 // same bits: its sine is the game's own vector one (`sub_1422F0B70`), ported.
 // ============================================================================
 
@@ -995,12 +998,34 @@ std::string GameAt(const Value& row, i32 off, i32 n) {
     return s + ")";
 }
 
+pd4::EmitShape ReadShape(const Value& v) {
+    pd4::EmitShape s;
+    s.kind = static_cast<pd4::ShapeKind>(v["kind"].I());
+    const auto number = [&](const char* name) { return v.Has(name) ? v[name].I() : 0; };
+    s.facing = number("facing");
+    s.even = number("even") != 0;
+    s.edgeWidthEnabled = number("edge") != 0;
+    s.outerEdge = number("outer") != 0;
+    s.sequential = number("sequential") != 0;
+    const std::pair<const char*, pd4::Path pd4::EmitShape::*> kPaths[] = {
+        {"cone", &pd4::EmitShape::cone},           {"radius", &pd4::EmitShape::radius},
+        {"wedge", &pd4::EmitShape::wedge},         {"edgeWidth", &pd4::EmitShape::edgeWidth},
+        {"height", &pd4::EmitShape::height},       {"extents", &pd4::EmitShape::extents},
+        {"range", &pd4::EmitShape::sequentialRange},
+    };
+    for (const auto& [name, member] : kPaths)
+        if (v.Has(name) && v[name].Has("nodes"))
+            s.*member = ReadPath(v[name]);
+    return s;
+}
+
 std::shared_ptr<pd4::EmitterDesc> UpdateDesc(const Value& row) {
     auto d = std::make_shared<pd4::EmitterDesc>();
     d->type = row["type"].I();
     d->flags = row["flags"].U();
     d->flagsEx = row["flagsEx"].U();
-    d->facing = row["facing"].I();
+    if (row.Has("facing"))
+        d->facing = row["facing"].I();
     if (row.Has("prepump"))
         d->prepump = row["prepump"].F();
     if (row.Has("duration"))
@@ -1035,10 +1060,32 @@ std::shared_ptr<pd4::EmitterDesc> UpdateDesc(const Value& row) {
         {"relPos", &pd4::EmitterDesc::relPos},
         {"relVel", &pd4::EmitterDesc::relVel},
         {"relAcc", &pd4::EmitterDesc::relAcc},
+        {"systemCount", &pd4::EmitterDesc::systemCount},
+        {"systemBurst", &pd4::EmitterDesc::systemBurst},
+        {"systemScale", &pd4::EmitterDesc::systemScale},
+        {"systemAlpha", &pd4::EmitterDesc::systemAlpha},
+        {"spawnRate", &pd4::EmitterDesc::spawnRate},
+        {"speedSpawnRate", &pd4::EmitterDesc::speedSpawnRate},
+        {"speedFraction", &pd4::EmitterDesc::speedFraction},
+        {"sourceVelocity", &pd4::EmitterDesc::sourceVelocity},
+        {"worldVelocity", &pd4::EmitterDesc::worldVelocity},
+        {"spread", &pd4::EmitterDesc::spread},
+        {"noiseFrequency", &pd4::EmitterDesc::noiseFrequency},
+        {"noiseSmoothness", &pd4::EmitterDesc::noiseSmoothness},
+        {"noiseAmplitude", &pd4::EmitterDesc::noiseAmplitude},
+        {"attractorVel", &pd4::EmitterDesc::attractorVel},
+        {"attractorPos", &pd4::EmitterDesc::attractorPos},
+        {"attractorOri", &pd4::EmitterDesc::attractorOri},
+        {"surfaceVel", &pd4::EmitterDesc::surfaceVel},
+        {"surfacePos", &pd4::EmitterDesc::surfacePos},
     };
     for (const auto& [name, member] : kPaths)
         if (row["paths"].Has(name))
             (*d).*member = ReadPath(row["paths"][name]);
+    if (row.Has("flagsEx2"))
+        d->flagsEx2 = row["flagsEx2"].U();
+    if (row.Has("shape"))
+        d->shape = ReadShape(row["shape"]);
     // sys+20 as the row gives it: ParticleSystem_Init's tests are not run here.
     d->caps = row["caps"].U();
     return d;
@@ -1102,6 +1149,48 @@ struct EmitterTestAccess {
     }
     static bool Update(Emitter& e, Particle& p, f32 dt, bool first) {
         return e.UpdateParticle(p, dt, first);
+    }
+    // A whole system, as `ParticleSystem_Init` leaves the row's.
+    static void LaySystem(Emitter& e, const Value& row) {
+        e.started_ = e.placed_ = true;
+        e.rng_ = MwcRng{row["rng"][0].U(), row["rng"][1].U()};
+        e.global_ = MwcRng{row["global"][0].U(), row["global"][1].U()};
+        e.seed_ = row["sysSeed"].U();
+        e.spawnAcc_ = row["spawnAcc"].F();
+        e.prevPos_ = Vec(row["start"]);
+        e.view_.forward = Vec(row["camForward"]);
+        e.wind_ = Vec(row["wind"]);
+        e.chainAwake_ = e.desc_->simulated;
+        e.outroDuration_ = e.desc_->outroDuration;
+    }
+    // One frame of it, placed where the row's is.
+    static void Frame(Emitter& e, const Value& frame) {
+        e.pos_ = Vec(frame["pos"]);
+        e.quat_ = Q4(frame["quat"]);
+        e.stopping_ = e.stopping_ || frame.Has("stop");
+        e.Frame(frame["dt"].F(), frame["dt"].F(), frame["ends"].I() == 0);
+    }
+    // What a row's particle stands on and is drawn to.
+    static void LaySurface(Emitter& e, const Value& row, const EmitSurface& surface) {
+        e.surface_ = surface;
+        if (row.Has("part")) {
+            e.surfacePart_ = row["part"].I();
+            e.surfaceSub_ = row["sub"].I();
+        }
+        e.attracted_ = row.Has("attractor");
+        if (e.attracted_) {
+            e.attractor_.quat = Q4(row["attractor"]["quat"]);
+            e.attractor_.pos = Vec(row["attractor"]["pos"]);
+        }
+    }
+    static MwcRng Stream(const Emitter& e) {
+        return e.rng_;
+    }
+    static MwcRng Global(const Emitter& e) {
+        return e.global_;
+    }
+    static bool Awake(const Emitter& e) {
+        return e.chainAwake_;
     }
 };
 
@@ -1260,6 +1349,421 @@ TEST_CASE("D4 particle update matches the game", "[d4][particle][oracle]") {
     CHECK(alpha.bad == 0);
     CHECK(scale.bad == 0);
     CHECK(orient.bad == 0);
+}
+
+// ---- Surfaces, stuck particles and the attractor ------------------------------
+
+namespace {
+
+// Words of ours against the golden's, naming the ones that differ.
+struct Words {
+    const Value& want;
+    std::size_t at = 0;
+    std::string off;
+    void Is(const char* what, u32 v) {
+        const u32 w = want[at++].U();
+        if (v != w)
+            off += std::string(" ") + what + " " + Hex8(v) + " want " + Hex8(w);
+    }
+    void Is(const char* what, f32 v) {
+        const u32 w = want[at++].U();
+        if (BitsOf(v) == w)
+            return;
+        char b[96];
+        std::snprintf(b, sizeof b, " %s %.9g want %.9g", what, v, FromBits(w));
+        off += b;
+    }
+    void Is(const char* what, const Vector3f& v) {
+        Is(what, v.x);
+        Is(what, v.y);
+        Is(what, v.z);
+    }
+};
+
+using whiteout::flakes::renderer::particle::EmitMesh;
+using whiteout::flakes::renderer::particle::EmitSurface;
+
+const Value& SurfaceGolden() {
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_SURFACE_GOLDEN);
+    return *doc;
+}
+
+// Four rows of three, for row vectors.
+Matrix44f ReadMatrix(const Value& v) {
+    Matrix44f m = Matrix44f::identity();
+    for (std::size_t r = 0; r < 4; ++r)
+        for (std::size_t c = 0; c < 3; ++c)
+            m.data[r][c] = v[r][c].F();
+    return m;
+}
+
+std::vector<std::shared_ptr<const EmitMesh>> SurfaceMeshes() {
+    std::vector<std::shared_ptr<const EmitMesh>> out;
+    for (const auto& v : SurfaceGolden()["meshes"].A()) {
+        auto m = std::make_shared<EmitMesh>();
+        for (const auto& part : (*v)["parts"].A()) {
+            m->parts.push_back({static_cast<u32>(m->subs.size()), static_cast<u32>(part->Size())});
+            for (const auto& sub : part->A()) {
+                const u32 base = static_cast<u32>(m->rest.size());
+                m->subs.push_back({static_cast<u32>(m->tris.size() / 3), static_cast<u32>((*sub)["tris"].Size())});
+                for (const auto& at : (*sub)["verts"].A())
+                    m->rest.push_back(Vec(*at));
+                for (const auto& t : (*sub)["tris"].A())
+                    for (std::size_t k = 0; k < 3; ++k)
+                        m->tris.push_back(base + (*t)[k].U());
+                if (!sub->Has("influences"))
+                    continue;
+                for (const auto& lanes : (*sub)["influences"].A()) {
+                    auto& bones = m->bones.emplace_back();
+                    auto& weights = m->weights.emplace_back();
+                    for (std::size_t k = 0; k < 4; ++k) {
+                        bones[k] = (*lanes)[k][0].I();
+                        weights[k] = (*lanes)[k][1].F();
+                    }
+                }
+            }
+        }
+        pd4::BuildSurfaceAreas(*m);
+        out.push_back(std::move(m));
+    }
+    return out;
+}
+
+// The row's mesh where its actor stands. The game's matrices are bone from
+// rest already.
+struct LaidSurface {
+    std::vector<Matrix44f> pose, invBind;
+    EmitSurface surface;
+    LaidSurface(const Value& row, const std::vector<std::shared_ptr<const EmitMesh>>& meshes) {
+        if (!row.Has("mesh") || row["lost"].I() != 0)
+            return;
+        surface.mesh = meshes[static_cast<std::size_t>(row["mesh"].I())];
+        surface.toWorld = ReadMatrix(row["matrix"]);
+        if (row.Has("pose"))
+            for (const auto& m : row["pose"].A())
+                pose.push_back(ReadMatrix(*m));
+        invBind.assign(pose.size(), Matrix44f::identity());
+        surface.pose = pose;
+        surface.invBind = invBind;
+    }
+};
+
+} // namespace
+
+TEST_CASE("D4 attractor offsets match the game", "[d4][particle][oracle]") {
+    Tally t{"attractor offset"};
+    for (const auto& r : SurfaceGolden()["offset"].A()) {
+        const Value& row = *r;
+        const pd4::Attractor a{
+            .volume = row["volume"].I(), .radius = row["radius"].F(), .height = row["height"].F()};
+        pd4::MwcRng rng{row["rng"][0].U(), row["rng"][1].U()};
+        const Vector3f off = pd4::AttractorOffset(a, rng);
+        Words w{row["after"]};
+        w.Is("offset", off);
+        Words s{row["rngAfter"]};
+        s.Is("lo", rng.lo);
+        s.Is("hi", rng.hi);
+        t.Check(w.off.empty() && s.off.empty(), "volume " + std::to_string(a.volume) + w.off + s.off);
+    }
+    CHECK(t.bad == 0);
+}
+
+TEST_CASE("D4 surface frames match the game", "[d4][particle][oracle]") {
+    Tally t{"surface frame"};
+    for (const auto& r : SurfaceGolden()["frame"].A()) {
+        const Value& row = *r;
+        const pd4::Quat sys = Q4(row["sys"]);
+        const pd4::Quat ride = row["bone"].I() < 0 ? sys : pd4::QuatMul(Q4(row["actor"]), Q4(row["turn"]));
+        const pd4::Quat q = pd4::SurfaceFrame(sys, ride, Vec(row["normal"]));
+        Words w{row["after"]};
+        w.Is("x", q.x);
+        w.Is("y", q.y);
+        w.Is("z", q.z);
+        w.Is("w", q.w);
+        t.Check(w.off.empty(), "bone " + std::to_string(row["bone"].I()) + " normal " + Show(Vec(row["normal"])) + w.off);
+    }
+    CHECK(t.bad == 0);
+}
+
+TEST_CASE("D4 surface births match the game", "[d4][particle][oracle]") {
+    Tally place{"surface place"}, bone{"surface bone"}, stream{"surface stream"};
+    const auto meshes = SurfaceMeshes();
+    for (const auto& r : SurfaceGolden()["surface"].A()) {
+        const Value& row = *r;
+        const LaidSurface laid(row, meshes);
+        const EmitSurface& surface = laid.surface;
+        pd4::EmitterParams p;
+        p.kind = pd4::ShapeKind::SubObject;
+        p.surface = surface.mesh ? &surface : nullptr;
+        p.part = row["part"].I();
+        p.sub = row["sub"].I();
+        p.counter = row["counter"].U();
+        p.sequential = row["sequential"].I() != 0;
+        if (p.sequential) {
+            p.seqLo = row["range"][0].F();
+            p.seqHi = row["range"][1].F();
+        }
+        pd4::MwcRng rng{row["rng"][0].U(), row["rng"][1].U()};
+        Vector3f pos{}, normal{};
+        f32 phase = 0.0f;
+        i32 under = -1;
+        pd4::SampleEmitter(rng, p, 1, 0, phase, pos, normal, &under);
+        const std::string where = "mesh " + std::to_string(row["mesh"].I()) + " part " + std::to_string(p.part) +
+                                  " sub " + std::to_string(p.sub) + (p.sequential ? " in turn" : "");
+        Words w{row["pos"]}, n{row["normal"]}, s{row["rngAfter"]};
+        w.Is("pos", pos);
+        n.Is("normal", normal);
+        s.Is("lo", rng.lo);
+        s.Is("hi", rng.hi);
+        place.Check(w.off.empty() && n.off.empty(), where + w.off + n.off);
+        bone.Check(under == row["bone"].I(),
+                   where + " bone " + std::to_string(under) + " want " + std::to_string(row["bone"].I()));
+        stream.Check(s.off.empty(), where + s.off);
+    }
+    CHECK(place.bad == 0);
+    CHECK(bone.bad == 0);
+    CHECK(stream.bad == 0);
+}
+
+TEST_CASE("D4 stuck and attracted particles match the game", "[d4][particle][oracle]") {
+    Tally death{"stuck death"}, motion{"stuck motion"}, state{"stuck state"}, stream{"stuck stream"};
+    const auto meshes = SurfaceMeshes();
+    Tally::golden = -1;
+    for (const auto& r : SurfaceGolden()["update"].A()) {
+        const Value& row = *r;
+        ++Tally::golden;
+        auto desc = UpdateDesc(row);
+        pd4::Emitter e(desc, 1);
+        pd4::EmitterTestAccess::Lay(e, row);
+        const LaidSurface laid(row, meshes);
+        pd4::EmitterTestAccess::LaySurface(e, row, laid.surface);
+        const Value& q = row["particle"];
+        pd4::Particle p;
+        p.age = q["age"].F();
+        p.life = q["life"].F();
+        p.seed = q["seed"].U();
+        p.rng = pd4::MwcRng{q["rng"][0].U(), q["rng"][1].U()};
+        p.moved = true;
+        p.local = Vec(q["local"]);
+        p.birthIndex = q["index"].I();
+        p.birthCount = q["count"].I();
+        p.evenPhase = q["evenPhase"].F();
+        p.birthSysPos = Vec(q["birthSysPos"]);
+        p.vel = Vec(q["vel"]);
+        const Value& m = q["motion"];
+        p.worldAccVel = {m[0].F(), m[1].F(), m[2].F()};
+        p.relPrev = {m[3].F(), m[4].F(), m[5].F()};
+        p.relAccVel = {m[7].F(), m[8].F(), m[9].F()};
+        p.relTravel = {m[10].F(), m[11].F(), 0.0f};
+        p.attractPrev = q["attractPrev"].F();
+        p.birthQuat = Q4(q["birthQuat"]);
+        p.pos = Vec(q["pos"]);
+        p.worldPrev = Vec(q["worldPrev"]);
+        p.explosion = Vec(q["explosion"]);
+        p.surfacePrev = Vec(q["surfacePrev"]);
+        p.counter = q["counter"].U();
+        p.normal = Vec(q["normal"]);
+        p.attractOff = Vec(q["attractOff"]);
+        const Value& n = q["noise"];
+        p.noise = {.timer = n[0].F(),
+                   .period = n[1].F(),
+                   .target = {n[2].F(), n[3].F(), n[4].F()},
+                   .prev = {n[5].F(), n[6].F(), n[7].F()}};
+        p.dir = {0, 0, 0};
+        const bool live = pd4::EmitterTestAccess::Update(e, p, row["dt"].F(), row["first"].I() != 0);
+        const bool dead = row["dead"].I() != 0;
+        const std::string where = "kind " + std::to_string(row["shape"]["kind"].I()) +
+                                  (desc->flags & 2u ? " stuck" : "") + (row.Has("attractor") ? " drawn" : "") +
+                                  " facing " + std::to_string(desc->facing);
+        death.Check(live != dead, where + (live ? " live" : " dead"));
+        const pd4::MwcRng s = pd4::EmitterTestAccess::Stream(e);
+        stream.Check(s.lo == row["rngAfter"][0].U() && s.hi == row["rngAfter"][1].U(), where);
+        if (!live || dead)
+            continue;
+        const auto against = [&](std::initializer_list<std::pair<i32, Vector3f>> values) {
+            std::string off;
+            for (const auto& [at, v] : values)
+                if (!SameAt(row, at, v))
+                    off += " P+" + std::to_string(at) + " " + Show(v) + " want " + GameAt(row, at, 3);
+            return off;
+        };
+        std::string off = against({{204, p.pos}, {216, p.disp}, {240, p.dir}});
+        if (!SameAt(row, 188, p.birthQuat))
+            off += " quat " + Show(p.birthQuat) + " want " + GameAt(row, 188, 4);
+        motion.Check(off.empty(), where + off);
+        off = against({{36, p.local},
+                       {136, p.worldAccVel},
+                       {148, p.relPrev},
+                       {164, p.relAccVel},
+                       {176, p.relTravel},
+                       {228, p.worldPrev},
+                       {264, p.explosion},
+                       {276, p.surfacePrev},
+                       {444, p.attractOff},
+                       {512, p.noise.target}});
+        if (!SameAt(row, 160, p.attractPrev) || !SameAt(row, 504, p.noise.timer) || !SameAt(row, 56, p.evenPhase))
+            off += " attract " + std::to_string(p.attractPrev) + " want " + GameAt(row, 160, 1);
+        state.Check(off.empty(), where + off);
+    }
+    Tally::golden = -1;
+    CHECK(death.bad == 0);
+    CHECK(motion.bad == 0);
+    CHECK(state.bad == 0);
+    CHECK(stream.bad == 0);
+}
+
+// ---- The Verlet chain, and whole systems frame by frame ----------------------
+
+namespace {
+
+const Value& SystemGolden() {
+    static const wdx_golden::ValuePtr doc = wdx_golden::Load(WDX_D4_SYSTEM_GOLDEN);
+    return *doc;
+}
+
+pd4::ChainPhysics ReadPhysics(const Value& v) {
+    return {.flags = v["flags"].U(),
+            .maxIterations = v["iterations"].I(),
+            .friction = v["friction"].F(),
+            .rollingResistance = v["rolling"].F(),
+            .restitution = v["restitution"].F(),
+            .dragCoeff = v["drag"].F(),
+            .airBuoyancy = v["buoyancy"].F(),
+            .accelerationMax = v["maxAcceleration"].F(),
+            .speedMax = v["maxSpeed"].F(),
+            .gravityMultiplier = v["gravity"].F(),
+            .randomAccel = {v["random"][0].F(), v["random"][1].F()}};
+}
+
+} // namespace
+
+TEST_CASE("D4 Verlet chain matches the game", "[d4][particle][oracle]") {
+    Tally step{"chain step"}, sleep{"chain sleep"}, stream{"chain stream"};
+    Tally::golden = -1;
+    for (const auto& r : SystemGolden()["chain"].A()) {
+        const Value& row = *r;
+        ++Tally::golden;
+        const pd4::ChainPhysics physics = ReadPhysics(row["physics"]);
+        std::vector<pd4::PointMass> masses;
+        for (const auto& m : row["masses"].A())
+            masses.push_back({.invMass = (*m)["invMass"].F(),
+                              .pos = Vec((*m)["pos"]),
+                              .prev = Vec((*m)["pos"]),
+                              .vel = Vec((*m)["vel"]),
+                              .touching = (*m)["touching"].I() != 0});
+        std::vector<pd4::ChainConstraint> constraints;
+        for (const auto& c : row["constraints"].A())
+            constraints.push_back({(*c)[0].I(), (*c)[1].I(), (*c)[2].F()});
+        pd4::MwcRng rng{row["global"][0].U(), row["global"][1].U()};
+        const f32 k = row["windFactor"].F();
+        const Vector3f wind = Vec(row["wind"]);
+        const pd4::ChainWorld world{.wind = {wind.x * k, wind.y * k, wind.z * k},
+                                    .collides = row["collide"].I() != 0,
+                                    .radius = row["radius"].F(),
+                                    .rng = &rng};
+        bool awake = true;
+        for (const auto& s : row["steps"].A()) {
+            if (awake)
+                awake = pd4::ChainStep(masses, constraints, physics, world, (*s)["dt"].F());
+            std::string off;
+            for (std::size_t i = 0; i < masses.size(); ++i) {
+                Words w{(*s)["after"][i]};
+                w.Is("invMass", masses[i].invMass);
+                w.Is("pos", masses[i].pos);
+                w.Is("prev", masses[i].prev);
+                w.Is("vel", masses[i].vel);
+                w.Is("touching", static_cast<u32>(masses[i].touching));
+                off += w.off;
+            }
+            step.Check(off.empty(), off);
+            sleep.Check(awake == ((*s)["awake"].I() != 0), awake ? "awake" : "asleep");
+            stream.Check(rng.lo == (*s)["global"][0].U() && rng.hi == (*s)["global"][1].U(), "stream");
+        }
+    }
+    Tally::golden = -1;
+    CHECK(step.bad == 0);
+    CHECK(sleep.bad == 0);
+    CHECK(stream.bad == 0);
+}
+
+TEST_CASE("D4 systems match the game frame by frame", "[d4][particle][oracle]") {
+    using Access = pd4::EmitterTestAccess;
+    Tally count{"system count"}, particles{"system particles"}, streams{"system streams"}, ends{"system end"},
+        sleep{"system sleep"};
+    Tally::golden = -1;
+    for (const auto& r : SystemGolden()["system"].A()) {
+        const Value& row = *r;
+        ++Tally::golden;
+        auto d = UpdateDesc(row);
+        d->boundingRadius = 0.0f; // "radius" is the masses' here
+        d->collisionRadius = row["radius"].F();
+        d->outroDuration = row["outroDuration"].F();
+        d->mass = row["mass"].F();
+        d->windFactor = row["windFactor"].F();
+        d->simulated = row["physics"].Has("flags");
+        if (d->simulated)
+            d->physics = ReadPhysics(row["physics"]);
+        pd4::Emitter e(d, 1);
+        Access::LaySystem(e, row);
+        int n = -1;
+        for (const auto& f : row["frames"].A()) {
+            const Value& frame = *f;
+            const std::string where = "type " + std::to_string(d->type) + " frame " + std::to_string(++n) + ":";
+            const bool ended = e.Finished();
+            Access::Frame(e, frame);
+            const bool over = frame.Has("over");
+            ends.Check(over ? e.Finished() : !ended, where + (over ? " the game's ended" : " ours ended"));
+            if (over || ended)
+                break;
+            const auto& want = frame["particles"];
+            const auto& got = e.Particles();
+            count.Check(got.size() == want.Size(), where + " " + std::to_string(got.size()) + " live, want " +
+                                                       std::to_string(want.Size()));
+            std::string off;
+            for (std::size_t i = 0; i < std::min<std::size_t>(got.size(), want.Size()) && off.empty(); ++i) {
+                const pd4::Particle& p = got[i];
+                Words w{want[i]};
+                w.Is("flags", static_cast<u32>(p.moved) | (p.dead ? 4u : 0u));
+                w.Is("pos", p.pos);
+                w.Is("seed", p.seed);
+                w.Is("age", p.age);
+                w.Is("life", p.life);
+                w.Is("disp", p.disp);
+                w.Is("dir", p.dir);
+                w.Is("roll", p.roll);
+                if (p.dead) {
+                    w.at += 2; // no appearance yet when its first update killed it; nothing draws it
+                } else {
+                    w.Is("alpha", p.alpha);
+                    w.Is("scale", p.scale);
+                }
+                if (d->PointMasses()) {
+                    w.Is("invMass", p.mass.invMass);
+                    w.Is("mass", p.mass.pos);
+                    w.Is("vel", p.mass.vel);
+                    w.Is("touching", static_cast<u32>(p.mass.touching));
+                }
+                if (!w.off.empty())
+                    off = " particle " + std::to_string(i) + w.off;
+            }
+            particles.Check(off.empty(), where + off);
+            const pd4::MwcRng s = Access::Stream(e), g = Access::Global(e);
+            const bool same = s.lo == frame["rng"][0].U() && s.hi == frame["rng"][1].U() &&
+                              g.lo == frame["global"][0].U() && g.hi == frame["global"][1].U();
+            streams.Check(same, where + " streams");
+            if (d->PointMasses())
+                sleep.Check(Access::Awake(e) == (frame["awake"].I() != 0), where + (Access::Awake(e) ? " awake" : " asleep"));
+            // Past its first difference a row says nothing more.
+            if (!off.empty() || !same || got.size() != want.Size())
+                break;
+        }
+    }
+    Tally::golden = -1;
+    CHECK(count.bad == 0);
+    CHECK(particles.bad == 0);
+    CHECK(streams.bad == 0);
+    CHECK(ends.bad == 0);
+    CHECK(sleep.bad == 0);
 }
 
 // ---- The quad's camera offset and pixel clamp --------------------------------
