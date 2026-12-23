@@ -235,15 +235,14 @@ bool Constrained(const wem::Document& document, u32 model) {
                        [](const wem::PoseStage& stage) { return stage.enabled && wem::IsConstraint(stage.kind); });
 }
 
-NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
-                   std::span<const NodeDelta> deltas, bool constrain) {
+namespace {
+
+NodePose PoseWith(const wem::Animator& animator, const wem::Document& document, u32 model, const PoseTime& when,
+                  std::span<const NodeDelta> deltas, bool constrain) {
     NodePose pose;
-    if (model >= document.models.size())
-        return pose;
     // The mix, each clip read by its own rule and the layers blended
     // (WEM_ANIMATION_RUNTIME_DESIGN.md §7.1): one clip at the playhead reads as
     // it did through the Warcraft III sampler, which `[a1]` holds.
-    const wem::Animator animator(document, model);
     wem::Mix mix = MixOf(when);
     mix.holdLoopEnds = mix.holdLoopEnds || HoldsLoopEnds(document, model, when);
     wem::Pose sampled;
@@ -287,6 +286,26 @@ NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& whe
     pose.skin = std::move(sampled.skinning);
     pose.frame = std::move(sampled.frame);
     return pose;
+}
+
+} // namespace
+
+NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
+                   std::span<const NodeDelta> deltas, bool constrain) {
+    if (model >= document.models.size())
+        return {};
+    return PoseWith(wem::Animator(document, model), document, model, when, deltas, constrain);
+}
+
+NodePoser::NodePoser(const wem::Document& document, u32 model)
+    : document_(document), model_(model), animator_(document, model) {
+    animator_.keepTracksPrepared();
+}
+
+NodePose NodePoser::At(const PoseTime& when) const {
+    if (animator_.empty())
+        return {};
+    return PoseWith(animator_, document_, model_, when, {}, true);
 }
 
 NodeSolveFrame ComposeNodeOf(const wem::NodeTree& tree, const NodePose& pose, u32 node, const Vector3f& t,

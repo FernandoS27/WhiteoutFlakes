@@ -7,6 +7,7 @@
 #include <whiteout/models/wem/anim/key_reduce.h>
 
 #include <algorithm>
+#include <thread>
 
 namespace whiteout::flakes::edit {
 
@@ -61,6 +62,8 @@ wem::CurveFitOptions CurveFitOptionsOf(const CurveFitSettings& settings, const C
     // Off: whatever fits, which never stores more than three values a key.
     options.worthShare = settings.onlyWherePays ? std::clamp(settings.worthPercent, 1.0f, 300.0f) * 0.01f : 3.0f;
     options.clips = CurveFitClips(state, document, model);
+    // It runs behind a window that goes on drawing.
+    options.threads = std::max(3u, std::thread::hardware_concurrency()) - 2;
     if (state.selectedNodes)
         options.channels = NodeChannels(document, model, nodes);
     return options;

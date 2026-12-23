@@ -159,7 +159,9 @@ bool SectionHeader(const char* key, bool iconed, bool openByDefault, const char*
                                                  std::max(ImGui::CalcTextSize(" ").x, 1.0f))),
                     ' ');
     text += label != nullptr ? label : i18n::tr(key);
-    text += "###";
+    // An id no field under it has: a section and the one field in it are often
+    // named by one key.
+    text += "###section:";
     text += key;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool open = ImGui::CollapsingHeader(text.c_str());

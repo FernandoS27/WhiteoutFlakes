@@ -39,7 +39,8 @@ struct FitOptions {
 };
 
 /// What a fit or a bake left in one clip: the worst distance, over a sample
-/// every 33 ms, between where the animation has the End and the Lower and where
+/// every 33 ms (and, for a fit, at every key of the limb and of what is above
+/// it), between where the animation has the End and the Lower and where
 /// they stand once the result plays (the End's counting every node it carries,
 /// the Lower's the rest of the limb's; each one's turn counted as the distance
 /// a point a tenth of its bone's length off it moves, the End's where the goal
@@ -65,6 +66,13 @@ std::vector<u32> IkStagesOf(const wem::Document& document, u32 model, u32 node);
 /// entry.
 AnimEdit FitIkGoals(wem::Document& document, u32 model, std::span<const u32> stages, std::span<const u32> clips,
                     const FitOptions& options, std::vector<IkReport>* report = nullptr);
+
+/// @p stage of an older file made to face its pole one way in every pose
+/// (`PoseStage::steadyFacing`), before a fit over @p fitted keys that pole again.
+/// Empty where it does already, or where IK is on in an animation the fit
+/// leaves alone: its pole, keyed for the other reading, would turn the limb
+/// over there.
+StageEdit FaceSteadily(wem::Document& document, u32 model, u32 stage, std::span<const u32> fitted);
 
 /// Bake: in each of @p clips, every node @p stages write (the chain and the
 /// twist bones it turns) keyed with the turn the stage gives it, at the goal's and the limb's key times and wherever the
@@ -143,8 +151,9 @@ bool RemoveIk(EditSession& session, u32 stage, const char* label, const FitOptio
 /// their own keys. One undo step. False for a stage already resting off.
 bool UseIkSwitch(EditSession& session, u32 stage, const char* label);
 
-/// *Add pole* (§5.1): `AddIkPole`, then the pole (and goal) fitted in every
-/// animation IK is on in, so nothing moves. One undo step.
+/// *Add pole* (§5.1): `AddIkPole`, the limb's keys taking what plays in every
+/// animation IK is on in and the pole (and goal) fitted to them, so nothing
+/// moves, a goal moved by hand included. One undo step.
 bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, const char* label);
 
 /// *Add IK* with *Turn on in every animation* (EDIT_MODE_IK_SOLVERS_DESIGN.md

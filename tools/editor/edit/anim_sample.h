@@ -150,6 +150,20 @@ bool Constrained(const wem::Document& document, u32 model);
 NodePose PoseNodes(const wem::Document& document, u32 model, const PoseTime& when,
                    std::span<const NodeDelta> deltas = {}, bool constrain = true);
 
+/// `PoseNodes` for a caller that poses one model at many moments: what a pose
+/// has to look up in the document is looked up once. A cursor like the
+/// `Animator` it holds: an edit of what it reads outdates it.
+class NodePoser {
+public:
+    NodePoser(const wem::Document& document, u32 model);
+    NodePose At(const PoseTime& when) const;
+
+private:
+    const wem::Document& document_;
+    u32 model_;
+    wem::Animator animator_;
+};
+
 /// @p track turned further by @p delta, both about the node's pivot in the
 /// parent's space: how a hand-moved bone is posed (EDIT_MODE_SKIN_DESIGN.md
 /// §11.2). It lives here, with the composition it is part of, because the

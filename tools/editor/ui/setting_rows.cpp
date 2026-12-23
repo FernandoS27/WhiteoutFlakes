@@ -33,6 +33,9 @@ bool ConversionOptimizeRows(ConversionOptimize& optimize) {
         changed |= ImGui::Checkbox(i18n::tr(label), &value);
         ImGui::SetItemTooltip("%s", i18n::tr(tip));
     };
+    // Its own scope: Settings shows this group and the next at once, and two of
+    // their rows are named alike.
+    ImGui::PushID("conversion");
     row("settings.general.optimize_meshes", "settings.general.optimize_meshes_tip", optimize.meshes);
     ImGui::Indent();
     ImGui::BeginDisabled(!optimize.meshes);
@@ -48,6 +51,7 @@ bool ConversionOptimizeRows(ConversionOptimize& optimize) {
     row("settings.general.optimize_materials", "settings.general.optimize_materials_tip", optimize.materials);
     row("settings.general.optimize_keys", "settings.general.optimize_keys_tip", optimize.keys);
     row("settings.general.optimize_ask", "settings.general.optimize_ask_tip", optimize.ask);
+    ImGui::PopID();
     return changed;
 }
 
@@ -57,12 +61,14 @@ bool Sc2EntryRows(Sc2EntryChoices& choices) {
         changed |= ImGui::Checkbox(i18n::tr(label), &value);
         ImGui::SetItemTooltip("%s", i18n::tr(tip));
     };
+    ImGui::PushID("sc2entry");
     row("settings.general.sc2_drop_helpers", "settings.general.sc2_drop_helpers_tip", choices.dropHelpers);
     row("settings.general.optimize_keys", "settings.general.optimize_keys_tip", choices.exactKeys);
     row("settings.general.sc2_reduce_keys", "settings.general.sc2_reduce_keys_tip", choices.reduceKeys);
     row("settings.general.sc2_rebuild_limbs", "settings.general.sc2_rebuild_limbs_tip", choices.rebuildLimbs);
     row("settings.general.sc2_fit_curves", "settings.general.sc2_fit_curves_tip", choices.fitCurves);
     row("settings.general.optimize_ask", "settings.general.optimize_ask_tip", choices.ask);
+    ImGui::PopID();
     return changed;
 }
 

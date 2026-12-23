@@ -847,7 +847,7 @@ std::vector<u32> TransferableClips(const wem::Document& source, u32 sourceModel)
 
 AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const wem::Document& source,
                                       u32 sourceModel, const NodeEquivalence& map,
-                                      const AnimTransferOptions& options) {
+                                      const AnimTransferOptions& options, const AnimTransferWatch& watch) {
     AnimTransferReport report;
     std::vector<u32> written; // The channels the bake keyed, which the reduction may touch.
     if (model >= target.models.size() || sourceModel >= source.models.size()) {
@@ -1021,8 +1021,18 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
     }
     const f32 still = std::max(theirHeight * 1e-4f, 1e-5f);
 
+    // The bake is one step an animation, and its reduction another.
+    const u32 steps = static_cast<u32>(clips.size()) * 2;
+    const auto stopped = [&] {
+        report.cancelled = report.cancelled || (watch.cancelled && watch.cancelled());
+        return report.cancelled;
+    };
+
     const f32 step = 1000.0f / static_cast<f32>(std::max<u32>(options.fps, 1));
+    const NodePoser theirPoser(source, sourceModel);
     for (u32 n = 0; n < clips.size(); ++n) {
+        if (watch.progress)
+            watch.progress(n, steps);
         const u32 c = clips[n];
         const u32 destination = destinations[n];
         const wem::Clip& from = source.clips[c];
@@ -1046,8 +1056,11 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
 
         std::vector<NodePose> theirPoses;
         theirPoses.reserve(ms.size());
-        for (const u32 at : ms)
-            theirPoses.push_back(PoseNodes(source, sourceModel, PoseTime{c, at, static_cast<i32>(at)}));
+        for (const u32 at : ms) {
+            if (stopped())
+                return report;
+            theirPoses.push_back(theirPoser.At(PoseTime{c, at, static_cast<i32>(at)}));
+        }
 
         u32 landed = wem::kInvalidIndex;
         std::optional<wem::Clip> reference;
@@ -1122,10 +1135,14 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
                     return Carried(theirs, pose, s, theirRefPose.t[s]).length() > still;
                 });
         }
+        // Until the keys are written, below.
+        const NodePoser ourPoser(target, model);
         for (usize k = 0; k < ms.size(); ++k) {
+            if (stopped())
+                return report;
             // Rest and global loops once; the driven values replace theirs as
             // the pass reaches them.
-            NodePose ours = PoseNodes(target, model, PoseTime{landed, ms[k], static_cast<i32>(ms[k])});
+            NodePose ours = ourPoser.At(PoseTime{landed, ms[k], static_cast<i32>(ms[k])});
             const NodePose& theirPose = theirPoses[k];
             for (const u32 t : order) {
                 Recompose(ourModel.nodes, ours, t);
@@ -1209,9 +1226,17 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
         std::sort(written.begin(), written.end());
         written.erase(std::unique(written.begin(), written.end()), written.end());
         reduce.channels = written;
+        reduce.threads = watch.threads;
+        reduce.cancelled = watch.cancelled;
+        if (watch.progress)
+            reduce.progress = [&](u32 done, u32 total) {
+                watch.progress(steps / 2 + static_cast<u32>(u64{done} * (steps / 2) / std::max(total, 1u)), steps);
+            };
         const wem::KeyReduceReport reduced = wem::ReduceKeys(target, model, reduce);
         const u64 gone = reduced.keysBefore - std::min(reduced.keysAfter, reduced.keysBefore);
         report.keys -= static_cast<u32>(std::min<u64>(gone, report.keys));
+        if (stopped())
+            return report;
     }
 
     // Replace: ours the donor brought nothing for go, last first so the
@@ -1233,7 +1258,8 @@ AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const we
 
 AnimTransferEdit TransferAnimationsEdit(wem::Document& target, u32 model, const wem::Document& source,
                                         u32 sourceModel, const NodeEquivalence& map,
-                                        const AnimTransferOptions& options, AnimTransferReport* report) {
+                                        const AnimTransferOptions& options, AnimTransferReport* report,
+                                        const AnimTransferWatch& watch) {
     AnimTransferEdit edit;
     if (model >= target.models.size())
         return edit;
@@ -1247,7 +1273,7 @@ AnimTransferEdit TransferAnimationsEdit(wem::Document& target, u32 model, const 
     };
     std::vector<wem::AnimSet> setsBefore = target.animSets;
     std::vector<std::vector<wem::TestPose>> posesBefore = posesOf();
-    AnimTransferReport made = TransferAnimations(target, model, source, sourceModel, map, options);
+    AnimTransferReport made = TransferAnimations(target, model, source, sourceModel, map, options, watch);
     if (made.ok()) {
         edit.clipsBefore = std::move(clipsBefore);
         edit.channelsBefore = std::move(channelsBefore);

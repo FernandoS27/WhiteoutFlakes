@@ -3208,6 +3208,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/host/workshop_host.cpp
     tools/editor/edit/host/soft_host.cpp
     tools/editor/edit/host/fracture_host.cpp
+    tools/editor/edit/host/anim_transfer_host.cpp
     tools/editor/edit/host/curve_fit_host.cpp
     tools/editor/edit/host/profiles_host.cpp
     tools/editor/edit/host/reposing_host.cpp

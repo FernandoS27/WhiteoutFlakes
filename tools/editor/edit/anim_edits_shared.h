@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -110,30 +111,41 @@ std::vector<u8> Stored(const T& value) {
     return out;
 }
 
-/// Each rotation key at @p touched flipped into the hemisphere of the keys beside
-/// it, in time order, so a run of written keys follows the key before it. q and
-/// -q are one rotation, but StarCraft II lerps the stored components
-/// (`M3LerpQuatRaw`): a span between opposite signs passes near zero, and the
-/// bone shrinks and swings (WEM_ANIMATION_RUNTIME_DESIGN.md §3.1).
+/// The spans either side of each rotation key at @p touched made the short way:
+/// both its ends in one hemisphere. q and -q are one rotation, but StarCraft II
+/// lerps the stored components (`M3LerpQuatRaw`): a span between opposite signs
+/// passes near zero, and the bone shrinks and swings
+/// (WEM_ANIMATION_RUNTIME_DESIGN.md §3.1). Where a written key and the next one
+/// stand apart, every key from there on turns over together, so each later span
+/// plays as it did: a fit fills a long turn from both its ends, and the two runs
+/// would meet on opposite signs. The first key nobody wrote keeps its sign.
 template <class T>
 void KeepHemispheres(std::vector<CurveKey<T>>& keys, std::vector<u32> touched) {
     if constexpr (std::is_same_v<T, Quaternion>) {
         std::sort(touched.begin(), touched.end());
-        const auto written = [&](usize i) { return Holds(touched, Milliseconds(keys[i].time)); };
+        const auto turnOver = [](CurveKey<T>& key) {
+            key.value = -key.value;
+            key.in = -key.in;
+            key.out = -key.out;
+        };
+        bool over = false;
+        bool before = false;
+        std::optional<bool> kept;
         for (usize i = 0; i < keys.size(); ++i) {
-            if (!written(i))
-                continue;
-            f32 side = 0.0f;
-            if (i > 0)
-                side += keys[i].value.dot(keys[i - 1].value);
-            if (i + 1 < keys.size() && !written(i + 1))
-                side += keys[i].value.dot(keys[i + 1].value);
-            if (side < 0.0f) {
-                keys[i].value = -keys[i].value;
-                keys[i].in = -keys[i].in;
-                keys[i].out = -keys[i].out;
+            const bool written = Holds(touched, Milliseconds(keys[i].time));
+            if (over)
+                turnOver(keys[i]);
+            if (i > 0 && (written || before) && keys[i].value.dot(keys[i - 1].value) < 0.0f) {
+                turnOver(keys[i]);
+                over = !over;
             }
+            if (!written && !kept)
+                kept = over;
+            before = written;
         }
+        if (kept.value_or(false))
+            for (CurveKey<T>& key : keys)
+                turnOver(key);
     }
 }
 

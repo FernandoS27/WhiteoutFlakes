@@ -150,9 +150,14 @@ void EditService::FollowFracture(DocumentState& state) {
     const bool stepped = fr.history.Follow(step, session.Clock());
     const std::vector<std::string> gone = edit::FollowFracture(session, step);
     const bool moved = !(step.settings == fr.settings);
+    // What an edit took out of the settings comes back when it is undone.
+    if (const edit::JournalClock clock = session.Clock(); !gone.empty() && !stepped && clock.redo == 0)
+        fr.history.PushWith(StepOf(fr), clock);
     PutStep(fr, std::move(step));
-    if (stepped)
+    if (stepped) {
         fr.outcome.Clear();
+        fr.notice.clear();
+    }
     if (stepped || moved)
         ++fr.generation;
     if (gone.empty())

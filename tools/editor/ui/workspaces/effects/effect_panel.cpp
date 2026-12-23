@@ -151,9 +151,11 @@ void EffectPanel::BuildList(const std::vector<u32>& effects) {
         return ImGui::EndChild();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     // The one on the stage is always among the picked: Nodes' selection may
-    // hold no effect at all.
+    // hold no effect at all. An effect picked since the stage last drew, by a
+    // key, is left: the stage follows it this frame.
     const u32 shown = stage_.Effect();
-    if (shown < tree.size() && !session.Selection().Contains(shown))
+    const bool picked = std::find(effects.begin(), effects.end(), session.Selection().Primary()) != effects.end();
+    if (shown < tree.size() && !picked && !session.Selection().Contains(shown))
         session.Selection().Set(shown);
     bool remove = false;
     rows_.Begin(session);

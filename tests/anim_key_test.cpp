@@ -2647,6 +2647,63 @@ TEST_CASE("a rotation key goes in its neighbours' hemisphere, which the raw lerp
     }
 }
 
+TEST_CASE("a long turn keyed from both its ends has one sign throughout", "[anim][a4][sc2]") {
+    // As a goal's fit keys it: the ends, then the worst sample between. Past a
+    // half turn the two runs of keys meet on opposite signs, and the zergling's
+    // rear feet spun half round for a frame at each such seam.
+    wem::Document document;
+    document.declare(wem::ProfileId::Sc2);
+    document.defaultProfile = wem::ProfileId::Sc2;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    wem::Node bone;
+    bone.name = "goal";
+    bone.kind = wem::NodeKind::Bone;
+    bone.resetPayloadForKind();
+    const u32 goal = model.nodes.add(std::move(bone));
+    wem::AnimChannel turn;
+    turn.id = model.animChannels.nextFreeId();
+    turn.target.kind = wem::TrackTarget::Kind::Node;
+    turn.target.node = goal;
+    turn.target.channel = wem::Channel::Rotation;
+    turn.valueType = wem::geom::AttrType::Quat;
+    model.animChannels.add(turn);
+    wem::Clip clip;
+    clip.name = "Stand";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    clip.readRule = wem::ReadRule::Sc2;
+    wem::SubTrack track;
+    track.channel = turn.id;
+    track.interp = wem::Interpolation::Slerp;
+    // What the file shipped past the turn: a pair on opposite signs, its own.
+    const auto at = [](f32 degrees) {
+        const Quaternion q = Quaternion::from_axis_angle(Vector3f{0, 0, 1}, degrees * 3.14159265f / 180.0f);
+        return q.w < 0.0f ? -q : q;
+    };
+    track.times = {0.9f, 1.0f};
+    for (const Quaternion& q : {at(10.0f), -at(12.0f)}) {
+        const std::vector<u8> bytes = Bytes(q);
+        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+    }
+    clip.containers.emplace_back().subTracks.push_back(track);
+    document.clips.push_back(clip);
+
+    for (const u32 ms : {0u, 800u, 400u, 200u, 600u, 100u, 300u, 500u, 700u})
+        edit::WriteKey(document, 0, 0, goal, edit::kTrsRotation, ms, Bytes(at(0.4f * static_cast<f32>(ms))),
+                       Bytes(at(0.0f)));
+    const std::vector<edit::CurveKey<Quaternion>> keys =
+        edit::DecodeKeys<Quaternion>(*edit::FindSubTrack(document.clips[0], turn.id));
+    REQUIRE(keys.size() == 11);
+    for (usize k = 1; k + 1 < keys.size(); ++k) {
+        INFO("key " << k);
+        CHECK(keys[k].value.dot(keys[k - 1].value) > 0.0f);
+    }
+    CHECK(keys[10].value.dot(keys[9].value) < 0.0f);
+    for (u32 ms = 0; ms <= 800; ms += 10)
+        CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, ms, static_cast<i32>(ms)}).r[goal].length() > 0.95f);
+}
+
 // ---- Tween (EDIT_MODE_ANIMATION_NEXT_PLAN.md P1) -------------------------------------
 
 namespace {

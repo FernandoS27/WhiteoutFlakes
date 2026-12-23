@@ -279,7 +279,10 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     if (still) {
         ui::Warn(ui::kWarnAmber, T("merge.place.no_meshes"));
         if (app.Edit().CanReopenMergeOptions()) {
+            // The same button as the one over the groups, in its own scope.
+            ImGui::PushID("place");
             const bool reopen = ImGui::Button(T("merge.reopen"));
+            ImGui::PopID();
             Tip("merge.reopen.tip");
             if (reopen) {
                 app.Edit().ReopenMergeOptions();

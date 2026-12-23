@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -229,6 +230,47 @@ TEST_CASE("a goal fitted to the animations plays them, and fewest keys hold as w
     CHECK(fewestWalk <= animationWalk);
     CHECK(fewestIdle < animationIdle);
     CHECK(Stray(document, rig.walk, 1000, walk, rig.knee, rig.ankle).first < tolerance * 1.5f);
+}
+
+TEST_CASE("a clip fitted again keeps none of the goal's old keys", "[ik-goals]") {
+    // One left between two of the fit's own pulls the foot aside between the
+    // samples the fit looks at.
+    Walker rig;
+    std::vector<edit::NodePose> own;
+    for (u32 t = 0; t <= 1000; ++t)
+        own.push_back(edit::PoseNodes(rig.document, 0, At(rig.walk, t)));
+    REQUIRE_FALSE(edit::AddIkForLimb(rig.document, 0, rig.ankle, "goal", "pole").empty());
+    const u32 stages[] = {0};
+    const u32 walk[] = {rig.walk};
+    REQUIRE_FALSE(edit::FitIkGoals(rig.document, 0, stages, walk, {}).empty());
+    const u32 goal = rig.document.models[0].poseStages[0].targets[0];
+    const u32 keys = KeyCount(rig.document, rig.walk, goal);
+    for (const u32 stray : {50u, 415u, 780u})
+        edit::KeyGoalAt(rig.document, 0, 0, rig.walk, stray, Vector3f{30, 5, 8}, Quaternion{0, 0, 0, 1});
+    REQUIRE_FALSE(edit::FitIkGoals(rig.document, 0, stages, walk, {}).empty());
+    CHECK(KeyCount(rig.document, rig.walk, goal) == keys);
+    f32 worst = 0.0f;
+    for (u32 t = 0; t <= 1000; ++t)
+        worst = std::max(worst, (Origin(edit::PoseNodes(rig.document, 0, At(rig.walk, t)).frame[rig.ankle]) -
+                                 Origin(own[t].frame[rig.ankle]))
+                                    .length());
+    CHECK(worst < 0.001f * 20.0f * 2.0f);
+}
+
+TEST_CASE("an older stage faces as it rests only once every animation it plays in is fitted", "[ik-goals]") {
+    // EDIT_MODE_LIMB_IK_DESIGN.md §14: its poles were keyed for the other reading.
+    Walker rig;
+    REQUIRE_FALSE(edit::AddIkForLimb(rig.document, 0, rig.ankle, "goal", "pole").empty());
+    CHECK(rig.document.models[0].poseStages[0].steadyFacing);
+    const u32 stages[] = {0};
+    const u32 both[] = {rig.walk, rig.kick};
+    REQUIRE_FALSE(edit::FitIkGoals(rig.document, 0, stages, both, {}).empty());
+    CHECK(edit::FaceSteadily(rig.document, 0, 0, both).empty());
+    rig.document.models[0].poseStages[0].steadyFacing = false;
+    CHECK(edit::FaceSteadily(rig.document, 0, 0, std::span<const u32>(both, 1)).empty());
+    CHECK_FALSE(rig.document.models[0].poseStages[0].steadyFacing);
+    CHECK_FALSE(edit::FaceSteadily(rig.document, 0, 0, both).empty());
+    CHECK(rig.document.models[0].poseStages[0].steadyFacing);
 }
 
 TEST_CASE("a fit baked back gives the clip's own poses, its weight off", "[ik-goals]") {
@@ -831,6 +873,8 @@ TEST_CASE("Use the IK/FK switch keeps what plays where the goal is keyed, and fr
 }
 
 TEST_CASE("Add pole on a stage without one keeps what plays", "[ik-goals][ik-make]") {
+    const bool byHand = GENERATE(false, true);
+    INFO((byHand ? "the goal moved by hand" : "the goal as fitted"));
     Reacher rig;
     REQUIRE_FALSE(edit::AddIkForLimb(rig.document, 0, rig.hand, "goal", "pole").empty());
     // A stage a file holds with no pole: the pole made above is a plain helper.
@@ -842,6 +886,9 @@ TEST_CASE("Add pole on a stage without one keeps what plays", "[ik-goals][ik-mak
     const u32 stages[] = {0};
     const u32 wave[] = {rig.wave};
     REQUIRE(session.Commit(edit::FitIkGoals(document, 0, stages, wave, {})));
+    if (byHand)
+        edit::KeyStep(document, 0, rig.wave, document.models[0].poseStages[0].targets[0], At(rig.wave, 495),
+                      edit::PoseNodes(document, 0, At(rig.wave, 495)), Vector3f{2, 0, 1});
     const std::vector<edit::NodePose> waved = PosesOf(document, rig.wave, 1000);
     const wem::Document before = document;
 
@@ -897,6 +944,86 @@ TEST_CASE("a limb that comes straight and bends on the other way plays its keys 
     // bone off the joint, about 1.4°.
     CHECK(move < 0.001f * 24.0f * 1.5f);
     CHECK(turn < 1.5f);
+}
+
+TEST_CASE("a limb held a degree past straight keeps its elbow on that side", "[ik-goals][ik-make]") {
+    // The elbow opens from 30 degrees to 1.5 past straight, stays, and closes:
+    // the lean, 0.65 % of the line, was taken for noise and the elbow put on the
+    // side it bends to elsewhere (the Ghost's shin in Stand Left Cover, 1 % of
+    // the model's height off).
+    Reacher rig;
+    // The arm rests bent: the turn of its elbow that brings it straight.
+    const edit::NodePose rest = edit::PoseNodes(rig.document, 0, At(rig.wave, 0));
+    const Vector3f upper = (Origin(rest.frame[rig.elbow]) - Origin(rest.frame[rig.shoulder])).normalized();
+    const Vector3f lower = (Origin(rest.frame[rig.hand]) - Origin(rest.frame[rig.elbow])).normalized();
+    const f32 straight = std::acos(std::min(1.0f, upper.dot(lower))) * 180.0f / kPi;
+    for (wem::SubTrack& track : rig.document.clips[rig.wave].containers[0].subTracks) {
+        const bool elbow = rig.document.models[0].animChannels.find(track.channel)->target.node == rig.elbow;
+        track.times = {0.0f, 0.4f, 0.6f, 1.0f};
+        track.values.clear();
+        for (const f32 deg : {30.0f, -1.5f, -1.5f, 30.0f})
+            Append(track.values,
+                   Quaternion::from_axis_angle(Vector3f{0, 1, 0}, (elbow ? straight + deg : 0.0f) * kPi / 180.0f));
+    }
+    std::vector<edit::NodePose> own;
+    for (u32 t = 0; t <= 1000; ++t)
+        own.push_back(edit::PoseNodes(rig.document, 0, At(rig.wave, t)));
+    REQUIRE_FALSE(edit::AddIkForLimb(rig.document, 0, rig.hand, "goal", "pole").empty());
+    const u32 stages[] = {0};
+    const u32 wave[] = {rig.wave};
+    edit::FitIkGoals(rig.document, 0, stages, wave, {});
+    const u32 arm[] = {rig.shoulder, rig.elbow, rig.hand};
+    f32 held = 0.0f, turn = 0.0f;
+    for (u32 t = 0; t <= 1000; ++t) {
+        const auto [m, d] = Apart(edit::PoseNodes(rig.document, 0, At(rig.wave, t)), own[t], arm);
+        if (t >= 400 && t <= 600)
+            held = std::max(held, m);
+        turn = std::max(turn, d);
+    }
+    WARN("Past straight: within " << held << " while held, " << turn << " deg throughout");
+    // On the other side it stood 0.31 off.
+    CHECK(held < 0.001f * 24.0f * 1.5f);
+    CHECK(turn < 1.5f);
+}
+
+TEST_CASE("a limb whose keys fall between the fit's samples plays its corners", "[ik-goals][ik-make]") {
+    // The shoulder swings there and back, a corner every 100 ms: at 900 ms the
+    // nearest sample is 9 ms off, and the zergling's walk cut each such corner
+    // by a sixth of its leg.
+    Reacher rig;
+    for (wem::SubTrack& track : rig.document.clips[rig.wave].containers[0].subTracks) {
+        const bool shoulder = rig.document.models[0].animChannels.find(track.channel)->target.node == rig.shoulder;
+        track.times.clear();
+        track.values.clear();
+        for (int k = 0; k <= 10; ++k) {
+            track.times.push_back(static_cast<f32>(k) / 10.0f);
+            Append(track.values, Quaternion::from_axis_angle(
+                                     Vector3f{0, 1, 0}, (shoulder ? (k % 2 ? 30.0f : 0.0f) : 40.0f) * kPi / 180.0f));
+        }
+    }
+    std::vector<edit::NodePose> own;
+    for (u32 t = 0; t <= 1000; ++t)
+        own.push_back(edit::PoseNodes(rig.document, 0, At(rig.wave, t)));
+    REQUIRE_FALSE(edit::AddIkForLimb(rig.document, 0, rig.hand, "goal", "pole").empty());
+    const u32 stages[] = {0};
+    const u32 wave[] = {rig.wave};
+    std::vector<edit::IkReport> reports;
+    edit::FitIkGoals(rig.document, 0, stages, wave, {}, &reports);
+    const u32 arm[] = {rig.shoulder, rig.elbow, rig.hand};
+    f32 corner = 0.0f, between = 0.0f;
+    for (u32 t = 0; t <= 1000; ++t) {
+        const f32 move = std::get<0>(Apart(edit::PoseNodes(rig.document, 0, At(rig.wave, t)), own[t], arm));
+        between = std::max(between, move);
+        if (t % 100 == 0)
+            corner = std::max(corner, move);
+    }
+    REQUIRE(reports.size() == 1);
+    WARN("Corners off the samples: within " << corner << ", between keys " << between << ", reported "
+                                            << reports[0].endMiss);
+    CHECK(corner < 0.001f * 24.0f * 1.5f);
+    // Between two goal keys, a third of a swing apart at most, the goal runs the
+    // chord of its arc: the hand 0.09 inside it, the elbow some more.
+    CHECK(between < 0.2f);
 }
 
 // ---- Chain length (EDIT_MODE_LIMB_IK_DESIGN.md §5.3, §6.1; L5b) ----------------

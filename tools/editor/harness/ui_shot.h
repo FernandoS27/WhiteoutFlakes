@@ -452,10 +452,20 @@
 //   [K|C|T] key <spec>                 a key, as --ui-shot-key spells it
 //   [K|C|T] click <at> [mods]          a press and release at <at>
 //   [K|C|T] dclick <at> [mods]         two of them
+//   [K|C|T] press <at> <seconds> [mods]  held down there that long
 //   [K|C|T] drag <at> <at> [mods]      pressed at the first, released at the second
+//   [K|C|T] mdrag <at> <at> [mods]     the same with the middle button
+//   hold <at> <at>                     pressed at the first and still down at
+//                                      the second, until `release`
+//   [K|C|T] release                    lets it go
 //   hover <at> [mods]                  the pointer stands there; the last
 //                                      step's modifiers are held in the picture
-//   wheel <at> <notches>               the wheel turned there, down below 0
+//   wheel <at> <notches> [mods]        the wheel turned there, down below 0
+//   type <words>                       typed into the field that has the caret
+//   wait <seconds>                     the clock runs on that long: every other
+//                                      frame of a walk takes no time
+//   now <step>                         that step, the next one not waiting for
+//                                      the work it started
 //   run <seconds>                      the Physics Test plays on that long
 //   [K|C|T] command <name>             the command its hotkeys name runs
 //                                      (ui/hotkeys.h), bound or not

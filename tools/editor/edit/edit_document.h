@@ -389,7 +389,8 @@ public:
     void ClearWorkshopMatch();
     /// Something the preview shows changed: it is rebuilt on the next tick.
     void TouchWorkshop();
-    /// The transfer the panel describes, as one journal entry.
+    /// The transfer the panel describes started as a task, one journal entry
+    /// once it is done; false, with the reason in the status, when it is not.
     bool RunWorkshopTransfer();
     /// Anim Layers' output as a new animation (`edit::BakeLayers`), one
     /// journal entry; the reason in the state's `layersStatus` when refused.
@@ -728,6 +729,10 @@ private:
     /// Both picks' second half: the donor read, or its refusal said; @p from is
     /// what the panel's tooltip names it by.
     bool AdoptWorkshopDonor(edit::DonorModel donor, const std::string& from);
+    /// A finished transfer committed to the session it was made for, unless an
+    /// edit came between.
+    struct TransferJob;
+    void LandTransfer(TransferJob& job);
     /// The Scene Merger's picks' second half: the window opened on the donor,
     /// or with @p quick the model merged on its defaults; or why not.
     bool MergeSceneDonor(edit::DonorModel donor, const std::string& from, bool quick);

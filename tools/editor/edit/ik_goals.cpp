@@ -221,6 +221,19 @@ std::vector<u32> Samples(u32 duration) {
     return Samples(0, duration);
 }
 
+/// The same, and every time @p nodes or a node above them is keyed in between:
+/// a motion turns its corners there, and an animation on another grid (30 fps)
+/// keys them all between two of the samples.
+std::vector<u32> SamplesAndKeys(const wem::Document& document, u32 model, u32 clip, std::span<const u32> nodes,
+                                u32 from, u32 to) {
+    const std::vector<u32> frames = Samples(from, to);
+    std::set<u32> times(frames.begin(), frames.end());
+    std::set<u32> keyed;
+    AddKeyTimesAbove(document, model, clip, nodes, keyed);
+    times.insert(keyed.lower_bound(from), keyed.upper_bound(to));
+    return {times.begin(), times.end()};
+}
+
 /// A limb this far bent, as a share of its top-to-End line, says plainly where
 /// its knee points: the poses a hinge is measured from.
 constexpr f32 kPlainBend = 0.08f;
@@ -241,28 +254,81 @@ f32 BendOf(const NodePose& pose, const wem::PoseStage& stage) {
     return most / line.length();
 }
 
-/// The chain's bend axis in its top joint's frame, from the poses of @p shown
-/// where it is plainly bent: what says where its knee points when it is
-/// straight. A hinge's axis turns with the top joint, so a straight arm keeps
-/// the plane the animation gives it. None when the clip never bends it plainly.
-std::optional<Vector3f> HingeOf(const std::map<u32, NodePose>& shown, const wem::PoseStage& stage) {
-    Vector3f sum{0, 0, 0};
-    for (const auto& [t, pose] : shown) {
-        if (BendOf(pose, stage) < kPlainBend)
-            continue;
-        Vector3f normal{0, 0, 0};
-        for (usize i = 0; i + 2 < stage.driven.size(); ++i) {
-            const Vector3f a = OriginOf(pose.frame[stage.driven[i]]);
-            const Vector3f b = OriginOf(pose.frame[stage.driven[i + 1]]);
-            const Vector3f c = OriginOf(pose.frame[stage.driven[i + 2]]);
-            normal = normal + ::whiteout::cross(b - a, c - b);
-        }
-        if (normal.length() > 1e-9f)
-            sum = sum + TurnOf(pose.frame[stage.driven.front()]).inverse().rotate_vector(normal.normalized());
+/// The axis @p stage's chain bends about in @p pose, in its top joint's frame;
+/// zero for a straight one.
+Vector3f BendAxisIn(const NodePose& pose, const wem::PoseStage& stage) {
+    Vector3f normal{0, 0, 0};
+    for (usize i = 0; i + 2 < stage.driven.size(); ++i) {
+        const Vector3f a = OriginOf(pose.frame[stage.driven[i]]);
+        const Vector3f b = OriginOf(pose.frame[stage.driven[i + 1]]);
+        const Vector3f c = OriginOf(pose.frame[stage.driven[i + 2]]);
+        normal = normal + ::whiteout::cross(b - a, c - b);
     }
+    if (normal.length() <= 1e-9f)
+        return {0, 0, 0};
+    return TurnOf(pose.frame[stage.driven.front()]).inverse().rotate_vector(normal.normalized());
+}
+
+/// Where a chain's knee points while it is all but straight, for its pole.
+struct Hinge {
+    /// The chain's bend axis in its top joint's frame, from the poses where it
+    /// is plainly bent. A hinge's axis turns with the top joint, so a straight
+    /// arm keeps the plane the animation gives it. None when the clip never
+    /// bends it plainly.
+    std::optional<Vector3f> axis;
+    /// How far it bends at each sample, as a share of its line, negative
+    /// against the axis.
+    std::map<u32, f32> leans;
+    /// The least lean that has a side. A stage that faces steadily bends a
+    /// straight limb to its pole's side without turning it over, so a knee a
+    /// degree past straight goes where it was; one that does not turns the limb
+    /// about its line to get there, and no pole pulls it under 1 %
+    /// (`PoleSwingWeight`).
+    f32 sided = 0.01f;
+
+    /// The axis at @p t, turned to the side the chain bends to there. Within
+    /// `sided` that side is noise, and is read off the nearest samples past
+    /// it: the one side where both agree, else the chain comes through
+    /// straight there and its own lean says which side it is on by then.
+    std::optional<Vector3f> at(u32 t) const {
+        if (!axis || leans.empty())
+            return axis;
+        const auto next = leans.lower_bound(t);
+        f32 before = 0.0f, after = 0.0f;
+        for (auto it = next; it != leans.begin() && before == 0.0f;)
+            if (--it; std::fabs(it->second) >= sided)
+                before = it->second;
+        for (auto it = next; it != leans.end() && after == 0.0f; ++it)
+            if (std::fabs(it->second) >= sided)
+                after = it->second;
+        f32 side = before != 0.0f ? before : after;
+        if (before * after < 0.0f) {
+            side = next == leans.end() ? before : next->second;
+            if (next != leans.end() && next->first > t && next != leans.begin()) {
+                const auto prev = std::prev(next);
+                side = std::lerp(prev->second, next->second,
+                                 static_cast<f32>(t - prev->first) / static_cast<f32>(next->first - prev->first));
+            }
+        }
+        return side < 0.0f ? *axis * -1.0f : *axis;
+    }
+};
+
+/// @p stage's hinge over the poses of @p shown.
+Hinge HingeOf(const std::map<u32, NodePose>& shown, const wem::PoseStage& stage) {
+    Hinge out;
+    if (stage.steadyFacing)
+        out.sided = 0.001f;
+    Vector3f sum{0, 0, 0};
+    for (const auto& [t, pose] : shown)
+        if (BendOf(pose, stage) >= kPlainBend)
+            sum = sum + BendAxisIn(pose, stage);
     if (sum.length() < 1e-6f)
-        return std::nullopt;
-    return sum.normalized();
+        return out;
+    out.axis = sum.normalized();
+    for (const auto& [t, pose] : shown)
+        out.leans.emplace(t, std::copysign(BendOf(pose, stage), BendAxisIn(pose, stage).dot(*out.axis)));
+    return out;
 }
 
 /// The IK stages that read @p node as their goal or pole.
@@ -279,9 +345,9 @@ std::vector<u32> ReadingStages(const wem::Document& document, u32 model, u32 nod
 /// @p stage's controls keyed at @p ms where @p shown has the chain: its goal,
 /// its pole, each control on the joint it holds.
 void KeyGoal(wem::Document& document, u32 model, u32 clip, const wem::PoseStage& stage, u32 ms,
-             const NodePose& shown, const std::optional<Vector3f>& hinge) {
+             const NodePose& shown, const Hinge& hinge) {
     const wem::NodeTree& tree = document.models[model].nodes;
-    const wem::IkControls controls = wem::IkControlsFor(tree, shown.frame, stage, hinge);
+    const wem::IkControls controls = wem::IkControlsFor(tree, shown.frame, stage, hinge.at(ms));
     if (!controls.goal)
         return;
     KeyControlAt(document, model, clip, stage.targets[0], ms, *controls.goal, controls.goalTurn);
@@ -487,10 +553,10 @@ bool Fittable(const wem::Document& document, u32 model, u32 clip) {
 
 /// `HingeOf` over @p clip as it plays with @p off's stages off: a snap's or a
 /// switch's pole where the limb is straight at that time.
-std::optional<Vector3f> ClipHinge(wem::Document& document, u32 model, u32 clip, const wem::PoseStage& stage,
-                                  std::span<const u32> off) {
+Hinge ClipHinge(wem::Document& document, u32 model, u32 clip, const wem::PoseStage& stage,
+                std::span<const u32> off) {
     if (!ReadsPole(stage))
-        return std::nullopt;
+        return {};
     std::map<u32, NodePose> shown;
     const StagesOff quiet(document, model, off);
     for (const u32 t : Samples(ClipMs(document.clips[clip])))
@@ -512,7 +578,10 @@ struct FitPart {
 FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 clip, u32 from, u32 to,
                   const FitOptions& options, f32 tolerance) {
     FitPart part;
-    part.samples = Samples(from, to);
+    std::vector<u32> limbs;
+    for (const wem::PoseStage& stage : fitted.stages)
+        limbs.insert(limbs.end(), stage.driven.begin(), stage.driven.end());
+    part.samples = SamplesAndKeys(document, model, clip, limbs, from, to);
     // What the clip shows with the fitted stages off and every other one
     // on: read once, before any key is written.
     {
@@ -528,14 +597,14 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
         }
         return found->second;
     };
-    // Each chain's bend axis, for the poles of its straight moments: the
-    // part's own, else the whole clip's.
-    std::vector<std::optional<Vector3f>> hinges;
+    // Each chain's hinge, for the poles of its straight moments: the part's
+    // own, else the whole clip's.
+    std::vector<Hinge> hinges;
     for (usize i = 0; i < fitted.stages.size(); ++i) {
-        std::optional<Vector3f> hinge = HingeOf(part.shown, fitted.stages[i]);
-        if (!hinge && (from > 0 || to < ClipMs(document.clips[clip])))
+        Hinge hinge = HingeOf(part.shown, fitted.stages[i]);
+        if (!hinge.axis && (from > 0 || to < ClipMs(document.clips[clip])))
             hinge = ClipHinge(document, model, clip, fitted.stages[i], fitted.indices);
-        hinges.push_back(hinge);
+        hinges.push_back(std::move(hinge));
     }
     // The seeds: both ends, and as the animation keys the limb.
     part.keyed.assign(fitted.stages.size(), {});
@@ -594,6 +663,30 @@ FitPart FitWithin(wem::Document& document, u32 model, const Fitted& fitted, u32 
         }
     }
     return part;
+}
+
+/// @p node's own keys of @p clip inside [@p from, @p to] (translation and
+/// rotation).
+std::vector<KeyRef> ControlKeys(const wem::Document& document, u32 model, u32 clip, u32 node, u32 from, u32 to) {
+    std::vector<KeyRef> out;
+    for (const u8 kind : {kTrsTranslation, kTrsRotation})
+        if (const wem::AnimChannel* channel = TrsChannel(document.models[model], node, kind))
+            for (const u32 t : KeyTimes(document, clip, channel->id))
+                if (t >= from && t <= to)
+                    out.push_back(KeyRef{channel->id, t});
+    return out;
+}
+
+/// @p controls' keys of @p clip inside [@p from, @p to] gone, ahead of a fit
+/// there: one left between two of the fit's would pull the goal aside where no
+/// sample of it looks.
+void ClearControls(wem::Document& document, u32 model, u32 clip, std::span<const u32> controls, u32 from, u32 to) {
+    std::vector<KeyRef> stale;
+    for (const u32 control : controls)
+        for (const KeyRef& key : ControlKeys(document, model, clip, control, from, to))
+            stale.push_back(key);
+    if (!stale.empty())
+        (void)EraseKeys(document, model, clip, stale);
 }
 
 /// Whether @p clip keys @p stage's weight anywhere.
@@ -697,7 +790,7 @@ void KeyIkControlsAt(wem::Document& document, u32 model, u32 stage, u32 clip, u3
     if (!found || !IsModelClip(document, model, clip))
         return;
     const wem::PoseStage copy = *found;
-    KeyGoal(document, model, clip, copy, ms, shown, std::nullopt);
+    KeyGoal(document, model, clip, copy, ms, shown, Hinge{});
 }
 
 void KeyGoalAt(wem::Document& document, u32 model, u32 stage, u32 clip, u32 ms, const Vector3f& place,
@@ -724,6 +817,8 @@ AnimEdit FitIkGoals(wem::Document& document, u32 model, std::span<const u32> sta
         if (!Fittable(document, model, clip))
             continue;
         const u32 duration = ClipMs(document.clips[clip]);
+        for (const wem::PoseStage& stage : fitted.stages)
+            ClearControls(document, model, clip, wem::IkControlNodes(document.models[model].nodes, stage), 0, duration);
         const FitPart part = FitWithin(document, model, fitted, clip, 0, duration, options, tolerance);
         // IK on in each animation fitted where nothing there keys it yet
         // (EDIT_MODE_LIMB_IK_DESIGN.md §3.1): one key, which holds throughout.
@@ -907,18 +1002,6 @@ std::vector<f32> WeightsAt(const wem::Document& document, u32 model, const wem::
     return out;
 }
 
-/// @p node's own keys of @p clip inside [@p from, @p to] (translation and
-/// rotation).
-std::vector<KeyRef> ControlKeys(const wem::Document& document, u32 model, u32 clip, u32 node, u32 from, u32 to) {
-    std::vector<KeyRef> out;
-    for (const u8 kind : {kTrsTranslation, kTrsRotation})
-        if (const wem::AnimChannel* channel = TrsChannel(document.models[model], node, kind))
-            for (const u32 t : KeyTimes(document, clip, channel->id))
-                if (t >= from && t <= to)
-                    out.push_back(KeyRef{channel->id, t});
-    return out;
-}
-
 /// @p node's tracks of @p clip keyed at @p ms where they already play,
 /// exactly: a time the curve keeps whatever is written past it.
 void PinControl(wem::Document& document, u32 model, u32 clip, u32 node, u32 ms) {
@@ -985,7 +1068,7 @@ AnimEdit SetIkWeight(wem::Document& document, u32 model, u32 stage, u32 clip, u3
     const std::vector<f32> after = WeightsAt(document, model, copy, clip, times);
     const usize at = static_cast<usize>(std::find(times.begin(), times.end(), ms) - times.begin());
     const std::vector<u32> controls = wem::IkControlNodes(document.models[model].nodes, copy);
-    const std::optional<Vector3f> hinge = ClipHinge(document, model, clip, copy, one);
+    const Hinge hinge = ClipHinge(document, model, clip, copy, one);
 
     // Entering IK refits the goal wherever IK was off (§3.3): each run of the
     // stretch around the time where the weight was 0 before. A goal key left
@@ -1006,12 +1089,7 @@ AnimEdit SetIkWeight(wem::Document& document, u32 model, u32 stage, u32 clip, u3
                 if ((edge < from || edge > to) && IkWeightAt(document, model, stage, clip, edge) > 0.0f)
                     for (const u32 control : controls)
                         PinControl(document, model, clip, control, edge);
-            std::vector<KeyRef> stale;
-            for (const u32 control : controls)
-                for (const KeyRef& key : ControlKeys(document, model, clip, control, from, to))
-                    stale.push_back(key);
-            if (!stale.empty())
-                (void)EraseKeys(document, model, clip, stale);
+            ClearControls(document, model, clip, controls, from, to);
             FitWithin(document, model, fitted, clip, from, std::max(from, to), FitOptions{}, tolerance);
         }
     }
@@ -1144,19 +1222,16 @@ bool UseIkSwitch(EditSession& session, u32 stage, const char* label) {
     return true;
 }
 
-bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, const char* label) {
-    wem::Document& document = session.Document();
-    const u32 model = session.ModelIndex();
-    StageEdit added = AddIkPole(document, model, stage, poleName);
-    if (added.empty())
-        return false;
-    session.BeginGroup(label);
-    session.Commit(std::move(added));
-    const std::vector<u32> clips = IkOnClips(document, model, stage);
-    if (!clips.empty())
-        session.Commit(FitIkGoals(document, model, std::span<const u32>(&stage, 1), clips, FitOptions{}));
-    session.EndGroup();
-    return true;
+StageEdit FaceSteadily(wem::Document& document, u32 model, u32 stage, std::span<const u32> fitted) {
+    const wem::PoseStage* found = IkStage(document, model, stage);
+    if (!found || found->steadyFacing)
+        return {};
+    for (const u32 clip : IkOnClips(document, model, stage))
+        if (std::find(fitted.begin(), fitted.end(), clip) == fitted.end())
+            return {};
+    wem::PoseStage value = *found;
+    value.steadyFacing = true;
+    return SetStage(document, model, stage, value);
 }
 
 std::optional<u32> AddIkFitted(EditSession& session, const IkSetup& setup, std::span<const u32> clips,
@@ -1212,6 +1287,7 @@ void Restage(EditSession& session, u32 stage, wem::PoseStage value, const char* 
     }
     if (traits && traits->maxInner == 0)
         value.holds.clear();
+    value.steadyFacing = true; // Every animation IK is on in is fitted again below.
     // A control that will hold another joint: its keys say where the old one
     // stood, in every animation. A curve's point holds none, so any change
     // here moves where every one of them stands.
@@ -1286,6 +1362,17 @@ void Restage(EditSession& session, u32 stage, wem::PoseStage value, const char* 
 }
 
 } // namespace
+
+bool AddIkPoleFitted(EditSession& session, u32 stage, const char* poleName, const char* label) {
+    const wem::Document& document = session.Document();
+    const u32 model = session.ModelIndex();
+    const wem::PoseStage* found = IkStage(document, model, stage);
+    if (!found || !wem::IkTraitsOf(found->kind)->pole || !wem::IkReady(document.models[model].nodes, *found) ||
+        wem::IkPoleOf(document.models[model].nodes, *found) != wem::kInvalidNode)
+        return false;
+    Restage(session, stage, *found, poleName, nullptr, {}, label, nullptr);
+    return true;
+}
 
 bool SetIkChain(EditSession& session, u32 stage, u32 top, const char* goalName, const char* label,
                 std::vector<IkReport>* report) {

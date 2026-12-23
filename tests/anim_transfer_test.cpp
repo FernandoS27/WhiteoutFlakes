@@ -29,6 +29,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -692,6 +693,51 @@ TEST_CASE("Replace keeps only what was brought, and the journal gives the rest b
     CHECK(session.Document().models[0].testPoses.front().clip == ClipNamed(before, "Stand"));
     REQUIRE(session.Redo());
     CHECK(session.Document().clips.size() == 1);
+}
+
+TEST_CASE("A watched transfer tells its steps, and a cancelled one gives no edit", "[workshop]") {
+    const wem::Document ours = Document(Model(Figure(kOurs, true, 1.0f), true, Vector3f{0, 0, 1}));
+    const wem::Document donor = Document(Model(Figure(kBiped, true, 1.0f), true, Vector3f{1, 0, 0}));
+    const edit::NodeEquivalence map = edit::MatchNodes(ours.models[0], donor.models[0]);
+    edit::AnimTransferOptions options;
+    options.reduceDegrees = 0.5f;
+
+    edit::AnimTransferWatch watch;
+    u32 last = 0;
+    u32 steps = 0;
+    bool forward = true;
+    watch.progress = [&](u32 done, u32 total) {
+        forward = forward && done >= last && done <= total;
+        last = done;
+        steps = total;
+    };
+    std::atomic<u32> asked{0};
+    watch.cancelled = [&] {
+        ++asked;
+        return false;
+    };
+    wem::Document watched = ours;
+    edit::AnimTransferReport report;
+    CHECK_FALSE(edit::TransferAnimationsEdit(watched, 0, donor, 0, map, options, &report, watch).empty());
+    CHECK(report.ok());
+    CHECK(forward);
+    CHECK(steps > 0);
+    CHECK(last == steps);
+
+    // At the first question and in the middle: never an edit.
+    const u32 questions = asked;
+    REQUIRE(questions > 2);
+    watch.progress = nullptr;
+    for (const u32 stop : {1u, questions / 2}) {
+        CAPTURE(stop);
+        asked = 0;
+        watch.cancelled = [&] { return ++asked >= stop; };
+        wem::Document stopped = ours;
+        CHECK(edit::TransferAnimationsEdit(stopped, 0, donor, 0, map, options, &report, watch).empty());
+        CHECK(report.cancelled);
+        CHECK_FALSE(report.ok());
+        CHECK(report.refusal == nullptr);
+    }
 }
 
 TEST_CASE("A transfer with nothing matched is refused and writes nothing", "[workshop]") {

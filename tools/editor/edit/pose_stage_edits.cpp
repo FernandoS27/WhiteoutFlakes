@@ -450,6 +450,7 @@ void AddIkStage(wem::Model& owner, const IkSetup& setup, const char* goalName, c
     stage.jointStiffness = setup.jointStiffness;
     stage.aimLimit = setup.aimLimit;
     stage.give = setup.give;
+    stage.steadyFacing = true;
     const std::vector<Matrix44f> rest = wem::RestFrames(owner.nodes);
     if (!traits.reaches) {
         // The line of sight: the figure's forward, +X, as the End's rest frame

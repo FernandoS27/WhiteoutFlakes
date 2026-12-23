@@ -179,6 +179,11 @@ void SceneMergeWindow::Refresh(const edit::EditSession& session, const WorkshopS
     cachedRevision_ = options.revision;
     review_ = edit::ReviewMergePlan(session.Document(), session.ModelIndex(), options.donor, options.plan);
     grid_ = edit::ResolveVisibility(session.Document(), session.ModelIndex(), options.donor, options.plan);
+    for (edit::VisRow& row : grid_.rows)
+        if (row.key.mesh && row.name.empty())
+            row.name = ui::MeshLabel(row.key.donor ? options.donor.document->models[options.donor.model]
+                                                   : session.Document().models[session.ModelIndex()],
+                                     row.key.index);
     // The meshes each donor node carries: a section's rigid node, else the
     // node most of its vertices ride.
     meshesOf_.clear();
@@ -668,7 +673,7 @@ void SceneMergeWindow::BuildPreview(edit::EditSession& session, WorkshopState& w
     else if (node < donor.models[from].nodes.size())
         caption = donor.models[from].nodes.nodes[node].name;
     else if (!meshes.empty() && meshes.front() < donor.models[from].meshes.size())
-        caption = donor.models[from].meshes[meshes.front()].name;
+        caption = ui::MeshLabel(donor.models[from], meshes.front());
     else if (use >= 0 && previewResult_)
         caption = options.plan.clips[static_cast<u32>(use)].becomes == edit::ClipBecomes::Into
                       ? options.plan.clips[static_cast<u32>(use)].into

@@ -238,6 +238,8 @@ int FilterWithEvery(char* filter, usize size, const char* hintKey) {
     const f32 buttons = ImGui::CalcTextSize(all).x + ImGui::CalcTextSize(none).x + style.FramePadding.x * 4.0f +
                         style.ItemInnerSpacing.x * 2.0f;
     ImGui::SetNextItemWidth(std::max(ImGui::GetContentRegionAvail().x - buttons, ImGui::GetFontSize() * 4.0f));
+    // Two of these may stand in one panel, beside a search of the panel's own.
+    ImGui::PushID(hintKey);
     ImGui::InputTextWithHint("##filter", i18n::tr(hintKey), filter, size);
     int pressed = -1;
     ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
@@ -246,6 +248,7 @@ int FilterWithEvery(char* filter, usize size, const char* hintKey) {
     ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
     if (ImGui::Button(none))
         pressed = 0;
+    ImGui::PopID();
     return pressed;
 }
 

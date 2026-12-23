@@ -271,7 +271,8 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
             return;
         const wem::Mesh& mesh = their.meshes[row.index];
         edit::MergeMeshChoice& choice = plan.meshes[row.index];
-        if (!filter_.text.empty() && !Holds(mesh.name, filter_.text))
+        const std::string name = ui::MeshLabel(their, row.index);
+        if (!filter_.text.empty() && !Holds(name, filter_.text))
             return;
         if (changedOnly_ && choice.byDefault)
             return;
@@ -286,7 +287,7 @@ void SceneMergeWindow::BuildObjectRow(edit::EditSession& session, WorkshopState&
         ImGui::Dummy(ImVec2(side, side));
         ImGui::SameLine();
         const bool picked = picks_.rows.count(row) != 0;
-        if (ui::PickRow(mesh.name.empty() ? "##mesh" : mesh.name.c_str(), picked)) {
+        if (ui::PickRow(name.c_str(), picked)) {
             const ImGuiIO& io = ImGui::GetIO();
             anchor_ = edit::ListClick(picks_, anchor_, row, io.KeyCtrl, io.KeyShift, runRows_);
         }

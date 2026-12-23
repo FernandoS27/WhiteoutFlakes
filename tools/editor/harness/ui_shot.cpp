@@ -102,10 +102,12 @@ bool ParseShotKey(std::string_view spec, ImGuiKey* key, ImGuiKey* mods, usize* m
         {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
         {"f1", ImGuiKey_F1}, {"f2", ImGuiKey_F2},
         {"slash", ImGuiKey_Slash}, {"home", ImGuiKey_Home},
+        {"end", ImGuiKey_End}, {"insert", ImGuiKey_Insert},
         {"pageup", ImGuiKey_PageUp}, {"pagedown", ImGuiKey_PageDown},
         {"up", ImGuiKey_UpArrow}, {"down", ImGuiKey_DownArrow},
         {"left", ImGuiKey_LeftArrow}, {"right", ImGuiKey_RightArrow},
         {"[", ImGuiKey_LeftBracket}, {"]", ImGuiKey_RightBracket},
+        {"=", ImGuiKey_Equal}, {"-", ImGuiKey_Minus},
     };
     for (const auto& [name, named] : kNamed)
         if (spec == name) {
@@ -212,6 +214,7 @@ i32 CaptureTo(ViewerApp& app, const std::function<void()>& place, const std::fil
 /// its verb and the words after it.
 struct ShotStep {
     char cost = 0;
+    bool now = false; // The next one does not wait for what this one set going.
     std::string verb;
     std::vector<std::string> args;
     std::string line;
@@ -234,6 +237,11 @@ bool ReadShotSteps(const std::filesystem::path& path, std::vector<ShotStep>& out
         step.line = line.substr(line.find_first_not_of(" \t"));
         if (word == "K" || word == "C" || word == "T") {
             step.cost = word[0];
+            if (!(words >> word))
+                return false;
+        }
+        if (word == "now") {
+            step.now = true;
             if (!(words >> word))
                 return false;
         }
@@ -370,6 +378,19 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 app.Tick(0.0f);
             }
         };
+        // The only frames of a walk that take time: what waits a moment after an
+        // edit, the model drawn again above all, comes due, and what is held
+        // repeats.
+        const auto run = [&](f32 seconds) {
+            auto last = std::chrono::steady_clock::now();
+            const auto until = last + std::chrono::milliseconds(static_cast<i64>(seconds * 1000.0f));
+            while (last < until) {
+                placePointer();
+                const auto now = std::chrono::steady_clock::now();
+                app.Tick(std::chrono::duration<f32>(now - last).count());
+                last = now;
+            }
+        };
         // `x,y`, `@bone` (its skin) or `^bone` (its dot): where it stands now.
         const auto at = [&](const std::string& spec, ImVec2* out) {
             if (!spec.empty() && (spec[0] == '@' || spec[0] == '^')) {
@@ -396,8 +417,8 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 ImGui::GetIO().AddKeyEvent(mods[i], down);
             return true;
         };
-        const auto button = [&](bool down) {
-            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+        const auto button = [&](bool down, ImGuiMouseButton which = ImGuiMouseButton_Left) {
+            ImGui::GetIO().AddMouseButtonEvent(which, down);
             tick(1);
         };
         u32 counts[3] = {};
@@ -437,18 +458,20 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                     button(false);
                 }
                 hold(step.args, 1, false);
-            } else if (step.verb == "drag" && step.args.size() >= 2) {
+            } else if ((step.verb == "drag" || step.verb == "mdrag") && step.args.size() >= 2) {
+                const ImGuiMouseButton which =
+                    step.verb == "mdrag" ? ImGuiMouseButton_Middle : ImGuiMouseButton_Left;
                 if (!at(step.args[0], &from) || !at(step.args[1], &to))
                     return refuse("no such point");
                 if (!hold(step.args, 2, true))
                     return refuse("a modifier this harness does not spell");
                 pointer = from;
                 tick(2);
-                button(true);
+                button(true, which);
                 tick(1);
                 pointer = to;
                 tick(3);
-                button(false);
+                button(false, which);
                 hold(step.args, 2, false);
             } else if (step.verb == "hover" && !step.args.empty()) {
                 if (!at(step.args[0], &from))
@@ -460,16 +483,46 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
                 // The walk's last one is still held in its picture.
                 if (s + 1 < steps.size())
                     hold(step.args, 1, false);
-            } else if (step.verb == "wheel" && step.args.size() == 2) {
+            } else if (step.verb == "wheel" && step.args.size() >= 2) {
                 if (!at(step.args[0], &from))
                     return refuse("no such point");
+                if (!hold(step.args, 2, true))
+                    return refuse("a modifier this harness does not spell");
                 pointer = from;
                 tick(2);
                 ImGui::GetIO().AddMouseWheelEvent(0.0f, static_cast<f32>(std::atof(step.args[1].c_str())));
                 tick(2);
+                hold(step.args, 2, false);
+            } else if (step.verb == "type" && !step.args.empty()) {
+                ImGui::GetIO().AddInputCharactersUTF8(step.line.c_str() + step.line.find(step.args[0]));
+                tick(2);
             } else if (step.verb == "run" && step.args.size() == 1) {
                 // The Physics Test on by that many seconds, as the clock would run it.
                 app.Edit().AdvancePhysicsPreview(static_cast<f32>(std::atof(step.args[0].c_str())));
+            } else if (step.verb == "wait" && step.args.size() == 1) {
+                run(static_cast<f32>(std::atof(step.args[0].c_str())));
+            } else if (step.verb == "press" && step.args.size() >= 2) {
+                if (!at(step.args[0], &from))
+                    return refuse("no such point");
+                if (!hold(step.args, 2, true))
+                    return refuse("a modifier this harness does not spell");
+                pointer = from;
+                tick(2);
+                button(true);
+                run(static_cast<f32>(std::atof(step.args[1].c_str())));
+                button(false);
+                hold(step.args, 2, false);
+            } else if (step.verb == "hold" && step.args.size() == 2) {
+                if (!at(step.args[0], &from) || !at(step.args[1], &to))
+                    return refuse("no such point");
+                pointer = from;
+                tick(2);
+                button(true);
+                pointer = to;
+                tick(3);
+            } else if (step.verb == "release" && step.args.empty()) {
+                button(false);
+                tick(2);
             } else if (step.verb == "command" && step.args.size() == 1) {
                 const std::optional<hotkeys::Hotkey> command = hotkeys::Find(step.args[0]);
                 if (!command)
@@ -491,7 +544,10 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
             } else {
                 return refuse("not a step this harness takes");
             }
-            settle();
+            if (step.now)
+                tick(3);
+            else
+                settle();
             if (step.cost != 0)
                 ++counts[step.cost == 'K' ? 0 : step.cost == 'C' ? 1 : 2];
             const std::string state = physics ? shots::PhysicsShots::State(app.Ui().Shots()) : std::string();

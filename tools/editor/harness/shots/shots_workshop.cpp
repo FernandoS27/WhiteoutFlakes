@@ -35,11 +35,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <thread>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -771,8 +773,14 @@ bool shots::WorkshopShots::Open(const ShotHost& host, std::string_view panel) {
             app.Edit().Workshop().options.mode = edit::TransferMode::Replace;
         else if (std::getenv("WDX_WORKSHOP_UNION"))
             app.Edit().Workshop().options.mode = edit::TransferMode::Union;
-        if (std::getenv("WDX_WORKSHOP_TWICE") && !app.Edit().RunWorkshopTransfer())
-            return false;
+        if (std::getenv("WDX_WORKSHOP_TWICE")) {
+            if (!app.Edit().RunWorkshopTransfer())
+                return false;
+            while (app.Tasks().Busy()) {
+                app.Tasks().Pump();
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        }
         return app.Edit().RunWorkshopTransfer();
     }
     std::filesystem::path donor;

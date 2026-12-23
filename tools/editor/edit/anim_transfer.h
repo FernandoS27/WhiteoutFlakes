@@ -26,6 +26,7 @@
 
 #include <whiteout/models/wem/document.h>
 
+#include <functional>
 #include <span>
 #include <string>
 #include <utility>
@@ -143,10 +144,24 @@ struct AnimTransferReport {
     bool fromStand = false;
     /// Why nothing was brought; null when something was.
     const char* refusal = nullptr;
+    /// Stopped part way (`AnimTransferWatch::cancelled`).
+    bool cancelled = false;
 
     bool ok() const {
-        return refusal == nullptr;
+        return refusal == nullptr && !cancelled;
     }
+};
+
+/// Who follows a transfer that runs behind a window.
+struct AnimTransferWatch {
+    /// Asked between samples and spans, from several threads: true stops, the
+    /// target then left part way (a caller's copy), its refusal null and
+    /// @ref AnimTransferReport::cancelled set.
+    std::function<bool()> cancelled;
+    /// Steps done of the steps there are, one call at a time.
+    std::function<void(u32 done, u32 total)> progress;
+    /// Threads the reduction may take; 0 picks the hardware's count.
+    u32 threads = 0;
 };
 
 /// The donor's animations that can be brought, as document indices.
@@ -159,7 +174,7 @@ u32 AlreadyNamed(const wem::Document& target, u32 model, const wem::Document& so
 /// @p target's model @p model, through @p map. Writes @p target.
 AnimTransferReport TransferAnimations(wem::Document& target, u32 model, const wem::Document& source,
                                       u32 sourceModel, const NodeEquivalence& map,
-                                      const AnimTransferOptions& options);
+                                      const AnimTransferOptions& options, const AnimTransferWatch& watch = {});
 
 /// The journal's entry: the model's clips and channel table either side, and
 /// what names a clip by index (every model's test poses, per model).
@@ -179,10 +194,11 @@ struct AnimTransferEdit {
 };
 
 /// Capture, transfer, capture: the edit `TransferAnimations` made, empty when
-/// it made none.
+/// it made none. A cancelled one leaves @p target part way: hand it a copy.
 AnimTransferEdit TransferAnimationsEdit(wem::Document& target, u32 model, const wem::Document& source,
                                         u32 sourceModel, const NodeEquivalence& map,
-                                        const AnimTransferOptions& options, AnimTransferReport* report);
+                                        const AnimTransferOptions& options, AnimTransferReport* report,
+                                        const AnimTransferWatch& watch = {});
 
 // Inline, so every target that links the journal need not link the transfer.
 inline void Undo(wem::Document& document, const AnimTransferEdit& edit, u32 model) {

@@ -1692,15 +1692,32 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
     const u32 modelIndex = session.ModelIndex();
     const wem::Model& model = session.Document().models[modelIndex];
     const wem::SoftBody& body = *model.physics.softBody(soft.body);
-    const auto labelOf = [&](const wem::SoftPart& part, u32 points, char* label, usize size) {
-        const std::string named = TellingName(model, part.mesh);
-        const char* mesh = named.c_str();
+    const auto labelOf = [&](const wem::SoftPart& part, u32 points, const std::string& mesh) {
+        char label[224];
         if (part.material < model.materialSlots.size())
-            i18n::Format(label, size, "soft.inside.part_material", mesh,
+            i18n::Format(label, sizeof label, "soft.inside.part_material", mesh.c_str(),
                          model.materialSlots[part.material].c_str(), points);
         else
-            i18n::Format(label, size, "soft.inside.part", mesh, points);
+            i18n::Format(label, sizeof label, "soft.inside.part", mesh.c_str(), points);
+        return std::string(label);
     };
+    // A part's box: its mesh's name cut to leave @p beside pixels of the line,
+    // and whole in the tooltip.
+    const auto partBox = [&](const wem::SoftPart& part, u32 points, bool* on, f32 beside) {
+        const std::string name = TellingName(model, part.mesh);
+        const std::string whole = labelOf(part, points, name);
+        const f32 room = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
+                         ImGui::GetStyle().ItemInnerSpacing.x - beside;
+        const f32 over = ImGui::CalcTextSize(whole.c_str()).x - room;
+        const std::string label =
+            over > 0.0f ? labelOf(part, points, ui::FitName(name, ImGui::CalcTextSize(name.c_str()).x - over)) : whole;
+        const bool changed = ImGui::Checkbox((label + "###part").c_str(), on);
+        if (over > 0.0f)
+            ImGui::SetItemTooltip("%s", whole.c_str());
+        return changed;
+    };
+    const f32 rideWidth = ImGui::CalcTextSize(T("soft.riders.take")).x + ImGui::GetStyle().FramePadding.x * 2.0f +
+                          ImGui::GetStyle().ItemSpacing.x;
     if (!st.inside.empty()) {
         ImGui::TextUnformatted(T("soft.inside"));
         Tip("soft.inside.tip");
@@ -1713,10 +1730,8 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
             return part.mesh == found.part.mesh && part.material == found.part.material;
         };
         bool kept = std::any_of(body.inside.begin(), body.inside.end(), same);
-        char label[224];
-        labelOf(found.part, found.points, label, sizeof label);
         ImGui::PushID(static_cast<int>(i));
-        const bool changed = ImGui::Checkbox(label, &kept);
+        const bool changed = partBox(found.part, found.points, &kept, rideWidth);
         // A part beside the body may ride it instead (§5.4): it joins the body.
         ImGui::SameLine();
         const bool ride = ImGui::SmallButton(Id("soft.riders.take").c_str());
@@ -1786,10 +1801,8 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         if (own.part.mesh >= model.meshes.size())
             continue;
         bool rides = own.rides;
-        char label[224];
-        labelOf(own.part, own.points, label, sizeof label);
         ImGui::PushID(static_cast<int>(1000 + i));
-        const bool changed = ImGui::Checkbox(label, &rides);
+        const bool changed = partBox(own.part, own.points, &rides, 0.0f);
         ImGui::PopID();
         if (!changed)
             continue;

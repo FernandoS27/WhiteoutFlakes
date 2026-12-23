@@ -456,13 +456,25 @@ CommandResult IkGoalFit(CommandContext& context, const json::Value& json) {
     if (!args.Ok())
         return args.Failed();
     std::vector<IkReport> reports;
+    StageEdit faced = FaceSteadily(session.Document(), session.ModelIndex(), *stage, clips);
     AnimEdit edit =
         FitIkGoals(session.Document(), session.ModelIndex(), std::span<const u32>(&*stage, 1), clips, options, &reports);
-    if (edit.empty() && reports.empty())
+    if (edit.empty() && reports.empty()) {
+        if (!faced.empty())
+            Undo(session.Document(), faced, session.ModelIndex());
         return CommandResult::Fail("Nothing to fit: the stage is no limb stage with a goal, or the clips are global "
                                    "loops, which a stage may not drive.");
+    }
+    // The stage with the poles keyed for it, one step.
+    const bool grouped = !faced.empty();
+    if (grouped) {
+        session.BeginGroup("Fit IK goal");
+        session.Commit(std::move(faced));
+    }
     if (!edit.empty())
         session.Commit(std::move(edit));
+    if (grouped)
+        session.EndGroup();
     CommandResult result;
     result.data = StageSummary(session, *stage);
     result.data.set("fits", Misses(session, reports));

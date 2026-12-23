@@ -141,7 +141,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
     const auto smoothing = [&](u32 mid) {
         wem::Sc2Smoothing& mode = edit::Sc2LaneSmoothing(p, mid);
         const int now = std::clamp(static_cast<int>(mode), 0, 4);
-        ImGui::SetNextItemWidth(130.0f);
+        ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x, 60.0f, 130.0f));
         if (ImGui::BeginCombo("##mode", T(kSmoothingKeys[now]))) {
             for (int m = 0; m < 5; ++m)
                 if (ImGui::Selectable(T(kSmoothingKeys[m]), m == now) && m != now) {

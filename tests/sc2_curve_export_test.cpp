@@ -10,6 +10,7 @@
 #include "io/wem/wem_import.h"
 
 #include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/anim/curve_bake.h>
 #include <whiteout/models/wem/anim/curve_fit.h>
 #include <whiteout/models/wem/anim/curves.h>
 #include <whiteout/models/wem/anim/key_exact.h>
@@ -151,15 +152,30 @@ TEST_CASE("A StarCraft II curve is written as thinned lines", "[export][curves]"
     CHECK(worst <= 0.1f * 1.01f);
 }
 
+// The zergling with every track in lines, thinned as *Bake to linear keys* thins
+// them: the sample is saved lifted already, and a fit leaves a curve alone.
+std::optional<Document> LinearZergling() {
+    std::optional<Document> document =
+        Parser().parse(std::string(WDX_SOURCE_DIR) + "/resources/samples/zergling_rigged.wem");
+    if (document) {
+        Diagnostics diagnostics;
+        KeyReduceOptions thin;
+        thin.clipChannels = BakeCurves(*document, 0, CurveBakeOptions{}, diagnostics);
+        for (const ClipChannels& scoped : thin.clipChannels)
+            thin.clips.push_back(scoped.clip);
+        ReduceKeys(*document, 0, thin);
+    }
+    return document;
+}
+
 // §11, a lifted model crosses: one of the zergling's animations lifted, then
 // staged for an .mdx beside the model as it was. The bake runs ahead of the
 // rig's restatement, which draws lines between a track's keys: placed after
-// it, a lifted track would cross as lines through its few keys. Not Stand:
-// staged as it shipped, a shear helper's turn there collapses through zero
-// in its first frames, which its lifted copy does not.
+// it, a lifted track would cross as lines through its few keys. The head is
+// split for its shear: that turn's keys once came with either sign, and the
+// head collapsed between two of them (§15.6).
 TEST_CASE("A lifted StarCraft II model is staged for Warcraft III within the tolerances", "[export][curves]") {
-    std::optional<Document> original =
-        Parser().parse(std::string(WDX_SOURCE_DIR) + "/resources/samples/zergling_rigged.wem");
+    std::optional<Document> original = LinearZergling();
     REQUIRE(original);
     u32 clip = 0;
     while (clip < original->clips.size() && original->clips[clip].name != "Stand 01")
@@ -196,8 +212,7 @@ TEST_CASE("A lifted StarCraft II model is staged for Warcraft III within the tol
 // bake's 0.1% of the file. One animation alone can write more (Stand 01, where
 // only position tracks lift, writes 28% more); the model as a whole does not.
 TEST_CASE("The lifted zergling is written with about the keys it had", "[.zergling-export]") {
-    std::optional<Document> original =
-        Parser().parse(std::string(WDX_SOURCE_DIR) + "/resources/samples/zergling_rigged.wem");
+    std::optional<Document> original = LinearZergling();
     REQUIRE(original);
     Document lifted = *original;
     const CurveFitReport report = FitCurves(lifted, 0, CurveFitOptions{});
