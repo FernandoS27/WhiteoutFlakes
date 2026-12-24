@@ -286,6 +286,27 @@ const std::vector<std::string>& CascSource::AssetPrefixes() const {
     return assetPrefixes_;
 }
 
+bool CascSource::ReadLocale(const std::string& path, std::string_view locale, SourceRead& out) const {
+    namespace L = casc::LocaleMasks;
+    static constexpr std::pair<std::string_view, u32> kMasks[] = {
+        {"enUS", L::enUS}, {"enGB", L::enGB}, {"deDE", L::deDE}, {"frFR", L::frFR}, {"esES", L::esES},
+        {"esMX", L::esMX}, {"ruRU", L::ruRU}, {"ptBR", L::ptBR}, {"ptPT", L::ptPT}, {"itIT", L::itIT},
+        {"plPL", L::plPL}, {"koKR", L::koKR}, {"zhCN", L::zhCN}, {"zhTW", L::zhTW}, {"jaJP", L::jaJP},
+        {"thTH", L::thTH}, {"trTR", L::trTR},
+    };
+    const auto mask = std::find_if(std::begin(kMasks), std::end(kMasks), [&](const auto& m) { return m.first == locale; });
+    if (mask == std::end(kMasks))
+        return false;
+    std::string norm = NormalizeCascPath(path);
+    auto data = storage_().readFile(norm, mask->second);
+    if (!data || data->empty())
+        return false;
+    out.data = std::move(*data);
+    out.actualExt = GetLowerExtension(norm);
+    out.storedPath = std::move(norm);
+    return true;
+}
+
 // The locale walk is not belt-and-braces. A WoW fileDataID resolves to one
 // root entry PER LOCALE — 13 of them for a stock localised file — and only the
 // installed locale's data is actually on disk. `readFile(id)` with no locale

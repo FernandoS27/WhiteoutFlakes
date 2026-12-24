@@ -74,6 +74,11 @@ std::filesystem::path DocumentFolder(ViewerApp& app, const edit::EditSession& se
 bool InsideAllowedFolders(ToolContext& context, const edit::EditSession* session, const std::filesystem::path& full,
                           std::string& error);
 
+// tools_wardrobe.cpp
+/// A Diablo IV player's or mount's outfit: what it wears, a change to it, and
+/// what a slot or the body may have.
+ToolOutcome RunWardrobe(ToolContext& context);
+
 // tools_assets.cpp (M5)
 ToolOutcome RunTextureImport(ToolContext& context);
 /// The open storages' names, listed once per game and install as a job.

@@ -12,6 +12,7 @@
 #include "edit/reference_planes.h"
 #include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
+#include "features/d4_wardrobe.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #include "ini_file.h"
@@ -157,6 +158,19 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     app.ApplyViewport();
 }
 
+// What `--d4-outfit` dresses the model in; null without one.
+std::shared_ptr<const io::D4PlayerDesc> OutfitFor(ViewerApp& app, const CliOptions& options) {
+    const std::string& words = options.drawTraceOptions.anim.d4Outfit;
+    D4Wardrobe* wardrobe = app.Features().D4Outfit();
+    if (words.empty() || !wardrobe)
+        return nullptr;
+    std::vector<std::string> issues;
+    auto outfit = wardrobe->ParseOutfit(io::PathToUtf8(options.model), words, issues);
+    for (const std::string& issue : issues)
+        std::cerr << "--d4-outfit: " << issue << "\n";
+    return outfit;
+}
+
 // The documents the command line names. A scripted run loads them now: its
 // work follows immediately and cannot wait for a load that finishes later.
 // The interactive viewer queues them for the frame loop, which puts a progress
@@ -172,7 +186,7 @@ void OpenDocuments(ViewerApp& app, const CliOptions& options, bool loadNow) {
         // No exists() pre-check for a synchronous load: LoadModel accepts a
         // storage-internal path and says so itself when nothing resolves it.
         if (loadNow) {
-            if (!app.Loader().LoadModel(options.model))
+            if (!app.Loader().LoadModel(options.model, OutfitFor(app, options)))
                 std::cerr << "Failed to load model.\n";
         } else if (!fs::exists(options.model)) {
             std::cerr << "File not found: " << io::PathToUtf8(options.model) << "\n";

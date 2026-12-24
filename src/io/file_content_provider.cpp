@@ -843,6 +843,38 @@ std::string FileContentProvider::GameStoredPath(ProductId game, const std::strin
     return shipped.storedPath;
 }
 
+IContentProvider::StorageView FileContentProvider::ViewStorage(ProductId game) {
+    // Warcraft III's sources read this provider's art tier: none outlives it.
+    if (game == ProductId::Wc3 || game == ProductId::Neutral)
+        return {};
+    Impl::GameSlot& slot = impl_->games[static_cast<usize>(game)];
+    if (slot.state.load(std::memory_order_acquire) != StorageState::Open) {
+        {
+            std::unique_lock sg(impl_->storageMu);
+            impl_->Configure(game);
+        }
+        impl_->EnsureStorage(false, nullptr, game);
+    }
+    std::shared_lock sg(impl_->storageMu);
+    const std::shared_ptr<const IStorageSource> source = slot.storage ? slot.storage->OnlySource() : nullptr;
+    StorageView view;
+    if (!source || !(view.id = source->Identity()))
+        return {};
+    view.read = [source](const std::string& path) -> std::optional<std::vector<u8>> {
+        SourceRead read;
+        if (!source->Read(path, read))
+            return std::nullopt;
+        return std::move(read.data);
+    };
+    view.readLocale = [source](const std::string& path, const std::string& locale) -> std::optional<std::vector<u8>> {
+        SourceRead read;
+        if (!source->ReadLocale(path, locale, read))
+            return std::nullopt;
+        return std::move(read.data);
+    };
+    return view;
+}
+
 std::string FileContentProvider::RootOf(const std::string& path) const {
     if (path.empty())
         return {};

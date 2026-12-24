@@ -20,7 +20,34 @@ constexpr const char* kCodes[kD4Slots] = {"trs", "leg", "glv", "bts", "hlm", "bd
 constexpr i32 kBodySlots[kD4Slots] = {8, 17, 16, 18, 7, 30};
 constexpr i32 kPlayerSlots = 5; // all but the mount's
 constexpr const char* kFormNames[kD4Forms] = {"human", "werebear", "werewolf"};
-constexpr i32 kDruid = 1; // PlayerClass 1
+constexpr const char* kSlotNames[kD4Slots] = {"chest", "legs", "gloves", "boots", "helm", "barding"};
+constexpr const char* kArmNames[kD4Arms] = {"main",      "off",      "bludgeoning", "slashing", "ranged",
+                                            "dual_main", "dual_off", "back",        "trophy"};
+constexpr i32 kArmBodySlots[kD4Arms] = {10, 9, 11, 12, 13, 14, 15, 22, 31};
+constexpr i32 kDruid = 1, kBarbarian = 2, kRogue = 3; // PlayerClass
+
+// Whether it carries more than one set of weapons, one of them in hand.
+bool CarriesSets(const d4::Actor& actor) {
+    return actor.playerClass == kBarbarian || actor.playerClass == kRogue;
+}
+
+// The outfit's entries and the words that name them.
+struct NamedChoice {
+    const char* word;
+    sno::SnoGroup group;
+    i32 D4PlayerDesc::*field;
+};
+constexpr NamedChoice kChoices[] = {
+    {"face:", sno::SnoGroup::Face, &D4PlayerDesc::face},
+    {"hair:", sno::SnoGroup::HairStyle, &D4PlayerDesc::hairStyle},
+    {"beard:", sno::SnoGroup::FacialHair, &D4PlayerDesc::facialHair},
+    {"jewelry:", sno::SnoGroup::Jewelry, &D4PlayerDesc::jewelry},
+    {"hair_color:", sno::SnoGroup::HairColor, &D4PlayerDesc::hairColor},
+    {"eyes:", sno::SnoGroup::EyeColor, &D4PlayerDesc::eyeColor},
+    {"marking:", sno::SnoGroup::MarkingShape, &D4PlayerDesc::marking},
+    {"marking_color:", sno::SnoGroup::MarkingColor, &D4PlayerDesc::markingColor},
+    {"makeup:", sno::SnoGroup::Makeup, &D4PlayerDesc::makeup},
+};
 
 D4Form FormOf(const d4::Actor& actor, const D4PlayerDesc& desc) {
     return IsD4Druid(actor) ? desc.form : D4Form::Human;
@@ -149,57 +176,71 @@ bool VisibleIn(const d4::Appearance& a, const d4::SubObject& so, const d4::LookM
     return soa && (soa->visible() || soa->highQualityCloth != -1) && !persona;
 }
 
-// `Item_GetAttachHardpoint` (0x1416BDF40) for the main (2) or off (3) hand.
-// A sheathed weapon hangs by its type's labels, a drawn one by its class.
-const char* WeaponHardpoint(const d4::ItemType& type, bool offHand, bool sheathed) {
+bool LeftSide(D4Arm arm) {
+    return arm == D4Arm::OffHand || arm == D4Arm::Slashing || arm == D4Arm::DualOff;
+}
+
+// `Item_GetAttachHardpoint` (0x1416BDF40): the hardpoint what is in @p arm
+// rides, 0 for none. A stowed weapon hangs by its type's labels, a drawn one by
+// its class.
+u32 ArmHardpoint(const d4::ItemType& type, const d4::Actor* itemActor, D4Arm arm, bool stowed) {
+    if (arm == D4Arm::Trophy)
+        return itemActor && itemActor->item ? itemActor->item->attachHardpoint.hash : 0u;
     const auto has = [&](i32 label) {
         return std::find(type.labels.begin(), type.labels.end(), label) != type.labels.end();
     };
-    if (sheathed) {
+    const char* name = [&] {
+        if (arm == D4Arm::Back)
+            return "HP_chestBack";
+        const bool left = LeftSide(arm);
+        if (stowed) {
+            if (has(15))
+                return "HP_shieldSheath";
+            if (has(13) || has(62))
+                return "HP_staffSheath";
+            if (has(7) || has(61))
+                return "HP_poleSheath";
+            if (has(46) && has(9))
+                return "HP_2HScytheSheath";
+            if (has(2) && has(9))
+                return "HP_2hSwordSheath";
+            if (has(59))
+                return "HP_leftHipSheath_alt";
+            const bool hip = has(8) && !has(76);
+            if (left)
+                return hip ? "HP_leftHipSheath" : "HP_leftBackSheath";
+            return hip ? "HP_rightHipSheath" : "HP_rightBackSheath";
+        }
+        const bool offHand = arm == D4Arm::OffHand || arm == D4Arm::DualOff;
+        switch (type.weaponClass) {
+        case 0:
+        case 1:
+        case 2:
+        case 5:
+        case 8:
+        case 34:
+            return offHand ? "HP_leftWeapon" : "HP_rightWeapon";
+        case 3:
+        case 4:
+        case 7:
+        case 13:
+        case 20:
+        case 33:
+            return "HP_rightWeapon";
+        case 6:
+            return "HP_leftWeapon";
+        case 12:
+            return offHand ? "HP_leftFist" : "HP_rightFist";
+        default:
+            break;
+        }
         if (has(15))
-            return "HP_shieldSheath";
-        if (has(13) || has(62))
-            return "HP_staffSheath";
-        if (has(7) || has(61))
-            return "HP_poleSheath";
-        if (has(46) && has(9))
-            return "HP_2HScytheSheath";
-        if (has(2) && has(9))
-            return "HP_2hSwordSheath";
-        if (has(59))
-            return "HP_leftHipSheath_alt";
-        const bool hip = has(8) && !has(76);
-        if (offHand)
-            return hip ? "HP_leftHipSheath" : "HP_leftBackSheath";
-        return hip ? "HP_rightHipSheath" : "HP_rightBackSheath";
-    }
-    switch (type.weaponClass) {
-    case 0:
-    case 1:
-    case 2:
-    case 5:
-    case 8:
-    case 34:
-        return offHand ? "HP_leftWeapon" : "HP_rightWeapon";
-    case 3:
-    case 4:
-    case 7:
-    case 13:
-    case 20:
-    case 33:
-        return "HP_rightWeapon";
-    case 6:
-        return "HP_leftWeapon";
-    case 12:
-        return offHand ? "HP_leftFist" : "HP_rightFist";
-    default:
-        break;
-    }
-    if (has(15))
-        return "HP_shield";
-    if (has(23))
-        return "HP_leftWeapon";
-    return offHand ? "HP_shield" : "HP_rightWeapon";
+            return "HP_shield";
+        if (has(23))
+            return "HP_leftWeapon";
+        return offHand ? "HP_shield" : "HP_rightWeapon";
+    }();
+    return d4::hashLowerColon(name);
 }
 
 // `ApplyItemHardpointOffsets` (0x140B27D50): what worn @p itemId adds to the
@@ -231,39 +272,63 @@ void AddHardpointOffsets(const d4::Game& game, const d4::Actor& player, i32 item
         add(type->hardpointOffsets[cls], filter);
 }
 
-// Each hand's weapon (`ActorGfx_EquipWeaponVisual` 0x140B28A80): the item's
-// actor, or under the actor's override its class and gender's visual.
-std::vector<D4Assembly::Attachment> Weapons(const d4::Game& game, const d4::Actor& player, const D4PlayerDesc& desc) {
-    std::vector<D4Assembly::Attachment> out;
-    const usize visualIndex = static_cast<usize>(std::clamp(player.playerClass, 0, 7)) * 2 + (player.gender == 0);
-    for (const bool offHand : {false, true}) {
-        const i32 itemId = (offHand ? desc.offHand : desc.mainHand).item;
-        const auto item = itemId >= 0 ? game.item(itemId) : std::nullopt;
-        const auto type = item ? game.itemType(item->itemType) : std::nullopt;
+// What is in each equipment slot (`ActorGfx_EquipWeaponVisual` 0x140B28A80):
+// the item's actor, or under the actor's override its class and gender's visual.
+std::vector<D4Assembly::Attachment> Attachments(const d4::Game& game, const d4::Actor& wearer,
+                                                const D4PlayerDesc& desc) {
+    struct Held {
+        D4Arm arm;
+        d4::Item item;
+        d4::ItemType type;
+        std::optional<d4::Actor> actor;
+        bool stowed;
+        u32 hardpoint;
+    };
+    const bool mount = wearer.playerClass < 0;
+    const bool sets = CarriesSets(wearer);
+    const D4Arm inHand = desc.InHand(wearer);
+    std::vector<Held> held;
+    for (const D4Arm arm : D4ArmsOf(wearer)) {
+        const i32 id = desc.Arm(arm);
+        auto item = id >= 0 ? game.item(id) : std::nullopt;
+        auto type = item ? game.itemType(item->itemType) : std::nullopt;
         if (!item || !type || item->actor < 0)
             continue;
+        const bool stowed =
+            desc.sheathed || (sets && arm != inHand && !(inHand == D4Arm::DualMain && arm == D4Arm::DualOff));
+        auto actor = game.actor(item->actor);
+        const u32 hardpoint = ArmHardpoint(*type, actor ? &*actor : nullptr, arm, stowed);
+        held.push_back({arm, std::move(*item), std::move(*type), std::move(actor), stowed, hardpoint});
+    }
+    std::vector<D4Assembly::Attachment> out;
+    const usize visualIndex = static_cast<usize>(std::clamp(wearer.playerClass, 0, 7)) * 2 + (wearer.gender == 0);
+    for (const Held& h : held) {
+        if (!h.hardpoint)
+            continue;
         D4Assembly::Attachment a;
-        a.offHand = offHand;
-        a.actor = item->actor;
-        if (const auto itemActor = game.actor(item->actor); itemActor && itemActor->item &&
-                                                           itemActor->item->visualOverride) {
-            const auto& visuals = desc.sheathed ? itemActor->item->sheathed : itemActor->item->drawn;
+        a.arm = h.arm;
+        a.actor = h.item.actor;
+        a.hardpoint = h.hardpoint;
+        if (mount) {
+            // [my call] A trophy moves its own hardpoint alone, by the mount's kind.
+            if (const usize kind = static_cast<usize>(std::max(wearer.mountType, 0)); h.actor && h.actor->item && kind < 4)
+                for (const d4::HardpointOffset& o : h.actor->item->mountOffsets[kind])
+                    if (o.link.hash == a.hardpoint)
+                        a.offsets.push_back({o.rotation, o.offset});
+            out.push_back(std::move(a));
+            continue;
+        }
+        if (h.actor && h.actor->item && h.actor->item->visualOverride) {
+            const auto& visuals = h.stowed ? h.actor->item->sheathed : h.actor->item->drawn;
             if (visualIndex < visuals.size() && visuals[visualIndex] >= 0)
                 a.actor = visuals[visualIndex];
         }
-        a.hardpoint = d4::hashLowerColon(WeaponHardpoint(*type, offHand, desc.sheathed));
         // Every worn item moves the player's hardpoints [inferred order: the
-        // slots, then the hands]; a sheathed weapon's type only its sheath's.
+        // slots, then the equipment]; a stowed weapon's type only its sheath's.
         for (const D4PlayerDesc::Slot& s : desc.slots)
-            AddHardpointOffsets(game, player, s.item, 0, a.hardpoint, a.offsets);
-        for (const D4PlayerDesc::Slot* hand : {&desc.mainHand, &desc.offHand}) {
-            const auto handItem = hand->item >= 0 ? game.item(hand->item) : std::nullopt;
-            const auto handType = handItem ? game.itemType(handItem->itemType) : std::nullopt;
-            const u32 filter = desc.sheathed && handType
-                                   ? d4::hashLowerColon(WeaponHardpoint(*handType, hand == &desc.offHand, true))
-                                   : 0;
-            AddHardpointOffsets(game, player, hand->item, filter, a.hardpoint, a.offsets);
-        }
+            AddHardpointOffsets(game, wearer, s.item, 0, a.hardpoint, a.offsets);
+        for (const Held& o : held)
+            AddHardpointOffsets(game, wearer, o.item.snoId, o.stowed ? o.hardpoint : 0, a.hardpoint, a.offsets);
         out.push_back(std::move(a));
     }
     return out;
@@ -273,13 +338,15 @@ class Dresser {
 public:
     Dresser(const d4::Game& game, const d4::Actor& actor, const D4PlayerDesc& desc)
         : game_(game), actor_(actor), styles_(StylesOf(game, actor, desc)),
-          hair_(HairStateOf(game, actor, desc.slots[static_cast<usize>(D4Slot::Helm)].item)) {
+          hair_(HairStateOf(game, actor, desc.hideHelm ? -1 : desc.slots[static_cast<usize>(D4Slot::Helm)].item)) {
         asm_.form = FormOf(actor, desc);
         for (usize s = 0; s < kD4Slots; ++s) {
             const auto item = desc.slots[s].item >= 0 ? game.item(desc.slots[s].item) : std::nullopt;
             slotStyle_[s] = item ? static_cast<i32>(item->componentStyle) : 0;
             slotDye_[s] = desc.slots[s].dye;
         }
+        if (desc.hideHelm)
+            slotStyle_[static_cast<usize>(D4Slot::Helm)] = 0;
     }
 
     std::optional<D4Assembly> Run(std::vector<std::string>* issues) {
@@ -721,6 +788,32 @@ std::optional<D4Slot> D4SlotOfBodySlot(i32 bodySlot) {
     return std::nullopt;
 }
 
+const char* D4SlotName(D4Slot slot) {
+    return kSlotNames[static_cast<usize>(slot)];
+}
+
+const char* D4ArmName(D4Arm arm) {
+    return kArmNames[static_cast<usize>(arm)];
+}
+
+i32 D4BodySlot(D4Arm arm) {
+    return kArmBodySlots[static_cast<usize>(arm)];
+}
+
+std::span<const D4Arm> D4ArmsOf(const d4::Actor& actor) {
+    // 0x1428A36F0, 0x1428A3708, 0x1428A36C8 and 0x1428A36D8.
+    static constexpr D4Arm kOfBarbarian[] = {D4Arm::Bludgeoning, D4Arm::Slashing, D4Arm::DualMain, D4Arm::DualOff,
+                                             D4Arm::Back};
+    static constexpr D4Arm kOfRogue[] = {D4Arm::Ranged, D4Arm::DualMain, D4Arm::DualOff, D4Arm::Back};
+    static constexpr D4Arm kOfOthers[] = {D4Arm::MainHand, D4Arm::OffHand, D4Arm::Back};
+    static constexpr D4Arm kOfMount[] = {D4Arm::Trophy};
+    if (actor.playerClass < 0)
+        return actor.mountType >= 0 ? std::span<const D4Arm>(kOfMount) : std::span<const D4Arm>{};
+    if (actor.playerClass == kBarbarian)
+        return kOfBarbarian;
+    return actor.playerClass == kRogue ? std::span<const D4Arm>(kOfRogue) : std::span<const D4Arm>(kOfOthers);
+}
+
 bool IsD4Druid(const d4::Actor& actor) {
     return actor.playerClass == kDruid;
 }
@@ -754,6 +847,59 @@ bool D4FormShows(D4Form form, D4Form from, u32 lookFlags, bool notBody) {
     return still;
 }
 
+bool D4PlayerDesc::SameShape(const D4PlayerDesc& o) const {
+    D4PlayerDesc d = o;
+    for (usize s = 0; s < kD4Slots; ++s)
+        d.slots[s].dye = slots[s].dye;
+    d.skin = skin;
+    d.hairColor = hairColor;
+    d.eyeColor = eyeColor;
+    d.marking = marking;
+    d.markingColor = markingColor;
+    d.makeup = makeup;
+    return d == *this;
+}
+
+D4Arm D4PlayerDesc::InHand(const d4::Actor& actor) const {
+    const std::span<const D4Arm> has = D4ArmsOf(actor);
+    const auto weapon = [&](D4Arm a) { return a != D4Arm::Back && a != D4Arm::Trophy && Arm(a) >= 0; };
+    if (std::find(has.begin(), has.end(), drawn) != has.end() && weapon(drawn))
+        return drawn;
+    for (const D4Arm a : has)
+        if (weapon(a))
+            return a == D4Arm::DualOff ? D4Arm::DualMain : a;
+    return has.empty() ? D4Arm::MainHand : has.front();
+}
+
+bool D4PlayerDesc::Wear(const d4::Game& game, const d4::Actor& actor, i32 id, std::optional<D4Arm>* where) {
+    const auto item = id >= 0 ? game.item(id) : std::nullopt;
+    const auto type = item ? game.itemType(item->itemType) : std::nullopt;
+    if (!type)
+        return false;
+    for (const i32 bodySlot : type->bodySlots)
+        if (const auto slot = D4SlotOfBodySlot(bodySlot)) {
+            slots[static_cast<usize>(*slot)].item = id;
+            return true;
+        }
+    if (item->actor < 0)
+        return false;
+    std::vector<D4Arm> fits;
+    for (const D4Arm a : D4ArmsOf(actor))
+        if (std::find(type->bodySlots.begin(), type->bodySlots.end(), D4BodySlot(a)) != type->bodySlots.end())
+            fits.push_back(a);
+    if (fits.empty() && actor.playerClass >= 0)
+        fits = CarriesSets(actor) ? std::vector{D4Arm::DualMain, D4Arm::DualOff}
+                                  : std::vector{D4Arm::MainHand, D4Arm::OffHand};
+    if (fits.empty())
+        return false;
+    const auto empty = std::find_if(fits.begin(), fits.end(), [&](D4Arm a) { return Arm(a) < 0; });
+    const D4Arm arm = empty == fits.end() ? fits.back() : *empty;
+    arms[static_cast<usize>(arm)] = id;
+    if (where)
+        *where = arm;
+    return true;
+}
+
 D4PlayerDesc D4PlayerDesc::Bare(const d4::Game& game, const d4::Actor& actor) {
     D4PlayerDesc d;
     if (actor.playerClass < 0)
@@ -773,21 +919,77 @@ std::optional<d4::PlayerClass> D4ClassOf(const d4::Game& game, const d4::Actor& 
 }
 
 D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, std::string_view spec,
-                                 std::vector<std::string>* issues) {
-    D4PlayerDesc d = Bare(game, actor);
+                                 std::vector<std::string>* issues, const D4PlayerDesc* over) {
+    D4PlayerDesc d = over ? *over : Bare(game, actor);
     const auto issue = [&](const std::string& s) {
         if (issues)
             issues->push_back(s);
     };
     i32 dye = -1;
+    bool drawn = false; // a word said which weapon is in hand
+    const auto hold = [&](D4Arm arm) {
+        if (!drawn && arm != D4Arm::Back && arm != D4Arm::Trophy)
+            d.drawn = arm == D4Arm::DualOff ? D4Arm::DualMain : arm, drawn = true;
+    };
     while (!spec.empty()) {
         const usize comma = spec.find(',');
         const std::string word(spec.substr(0, comma));
         spec = comma == std::string_view::npos ? std::string_view{} : spec.substr(comma + 1);
         if (word.empty())
             continue;
-        if (word == "sheathed") {
-            d.sheathed = true;
+        const usize colon = word.find(':');
+        const std::string value = colon == std::string::npos ? std::string{} : word.substr(colon + 1);
+        const auto choice = std::find_if(std::begin(kChoices), std::end(kChoices), [&](const NamedChoice& c) {
+            return colon != std::string::npos && std::string_view(word).substr(0, colon + 1) == c.word;
+        });
+        const std::string key = colon == std::string::npos ? std::string{} : word.substr(0, colon);
+        const auto arm = std::find(std::begin(kArmNames), std::end(kArmNames), std::string_view(key));
+        const usize dyed = key.ends_with("_dye") ? key.size() - 4 : key.size();
+        const auto body = std::find(std::begin(kSlotNames), std::end(kSlotNames), std::string_view(key).substr(0, dyed));
+        if (word == "bare") {
+            const i32 look = d.npcLook;
+            d = Bare(game, actor);
+            d.npcLook = look;
+        } else if (word == "sheathed" || word == "unsheathed") {
+            d.sheathed = word == "sheathed";
+        } else if (word == "hide_helm" || word == "show_helm") {
+            d.hideHelm = word == "hide_helm";
+        } else if (choice != std::end(kChoices)) {
+            const sno::TocEntry* e = game.find(choice->group, value);
+            if (!e && value != "none")
+                issue("no " + key + " named '" + value + "'");
+            d.*(choice->field) = e ? e->snoId : -1;
+        } else if (body != std::end(kSlotNames)) {
+            Slot& slot = d.slots[static_cast<usize>(body - std::begin(kSlotNames))];
+            const bool item = dyed == key.size();
+            const sno::TocEntry* e = game.find(item ? sno::SnoGroup::Item : sno::SnoGroup::Dye, value);
+            if (!e && value != "none")
+                issue(std::string(item ? "no item" : "no dye") + " named '" + value + "'");
+            (item ? slot.item : slot.dye) = e ? e->snoId : -1;
+        } else if (word == "skin:none") {
+            d.skin = -1;
+        } else if (word.rfind("skin:", 0) == 0) {
+            d.skin = std::atoi(value.c_str());
+            if (d.skin < 0 || static_cast<usize>(d.skin) >= actor.skinColors.size()) {
+                issue("no skin " + value);
+                d.skin = -1;
+            }
+        } else if (word.rfind("draw:", 0) == 0) {
+            const auto it = std::find(std::begin(kArmNames), std::end(kArmNames), std::string_view(value));
+            if (it == std::end(kArmNames))
+                issue("no weapon slot " + word);
+            else
+                d.drawn = static_cast<D4Arm>(it - std::begin(kArmNames)), drawn = true;
+        } else if (arm != std::end(kArmNames)) {
+            const D4Arm slot = static_cast<D4Arm>(arm - std::begin(kArmNames));
+            const auto has = D4ArmsOf(actor);
+            const sno::TocEntry* e = game.find(sno::SnoGroup::Item, value);
+            if (std::find(has.begin(), has.end(), slot) == has.end())
+                issue(std::string("it has no slot ") + *arm);
+            else if (!e && value != "none")
+                issue("no item named '" + value + "'");
+            else if (d.arms[static_cast<usize>(slot)] = e ? e->snoId : -1; e)
+                hold(slot);
         } else if (word.rfind("tier:", 0) == 0) {
             const auto pc = D4ClassOf(game, actor);
             const i32 t = std::atoi(word.c_str() + 5);
@@ -797,8 +999,7 @@ D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, s
             }
             const D4PlayerDesc tier = Tier(game, actor, pc->tiers[static_cast<usize>(t)]);
             d.slots = tier.slots;
-            d.mainHand = tier.mainHand;
-            d.offHand = tier.offHand;
+            d.arms = tier.arms;
         } else if (word.rfind("look:", 0) == 0) {
             d.npcLook = std::atoi(word.c_str() + 5);
         } else if (word.rfind("form:", 0) == 0) {
@@ -815,21 +1016,10 @@ D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, s
             dye = e ? e->snoId : -1;
         } else {
             const sno::TocEntry* e = game.find(sno::SnoGroup::Item, word);
-            const auto item = e ? game.item(e->snoId) : std::nullopt;
-            const auto type = item ? game.itemType(item->itemType) : std::nullopt;
-            bool worn = false;
-            for (const i32 bodySlot : type ? type->bodySlots : std::vector<i32>{}) {
-                if (const auto slot = D4SlotOfBodySlot(bodySlot)) {
-                    d.slots[static_cast<usize>(*slot)].item = e->snoId;
-                    worn = true;
-                    break;
-                }
-            }
-            if (!worn && item && item->actor >= 0) {
-                Slot& hand = d.mainHand.item < 0 ? d.mainHand : d.offHand;
-                hand.item = e->snoId;
-                worn = true;
-            }
+            std::optional<D4Arm> at;
+            const bool worn = e && d.Wear(game, actor, e->snoId, &at);
+            if (at)
+                hold(*at);
             if (!worn)
                 issue("no item named '" + word + "' that a slot or a hand wears");
         }
@@ -839,6 +1029,53 @@ D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, s
             if (s.item >= 0)
                 s.dye = dye;
     return d;
+}
+
+std::string D4PlayerDesc::Words(const d4::Game& game, const d4::Actor& actor) const {
+    std::string out;
+    const auto word = [&](std::string_view key, std::string_view value) {
+        if (!out.empty())
+            out += ',';
+        out.append(key).append(value);
+    };
+    const auto named = [&](const std::string& key, i32 snoId) {
+        const sno::TocEntry* e = snoId >= 0 ? game.find(snoId) : nullptr;
+        word(key, e ? std::string_view(e->name) : std::string_view("none"));
+    };
+    if (actor.npc)
+        word("look:", std::to_string(npcLook));
+    if (!IsD4Dressed(actor))
+        return out;
+    if (actor.playerClass >= 0) {
+        // The face and the hair Bare chooses are said too: another install's
+        // first one may be another.
+        for (const NamedChoice& c : kChoices)
+            if (this->*(c.field) >= 0 || c.field == &D4PlayerDesc::face || c.field == &D4PlayerDesc::hairStyle)
+                named(c.word, this->*(c.field));
+        if (skin >= 0)
+            word("skin:", std::to_string(skin));
+        if (IsD4Druid(actor) && form != D4Form::Human)
+            word("form:", D4FormName(form));
+    }
+    for (usize s = 0; s < kD4Slots; ++s) {
+        if (slots[s].item >= 0)
+            named(std::string(kSlotNames[s]) + ":", slots[s].item);
+        if (slots[s].dye >= 0)
+            named(std::string(kSlotNames[s]) + "_dye:", slots[s].dye);
+    }
+    bool armed = false;
+    for (const D4Arm arm : D4ArmsOf(actor))
+        if (Arm(arm) >= 0) {
+            named(std::string(D4ArmName(arm)) + ":", Arm(arm));
+            armed |= arm != D4Arm::Back && arm != D4Arm::Trophy;
+        }
+    if (armed && CarriesSets(actor))
+        word("draw:", D4ArmName(InHand(actor)));
+    if (sheathed)
+        word("sheathed", {});
+    if (hideHelm)
+        word("hide_helm", {});
+    return out;
 }
 
 D4PlayerDesc D4PlayerDesc::Tier(const d4::Game& game, const d4::Actor& actor, const d4::ItemTier& tier) {
@@ -851,12 +1088,13 @@ D4PlayerDesc D4PlayerDesc::Tier(const d4::Game& game, const d4::Actor& actor, co
     wear(D4Slot::Legs, tier.legs);
     const i32 oneHand = tier.mainHand >= 0 ? tier.mainHand : tier.oneHandMain;
     if (oneHand >= 0) {
-        d.mainHand.item = oneHand;
-        d.offHand.item = tier.offHand >= 0 ? tier.offHand : tier.oneHandOff;
+        d.Wear(game, actor, oneHand);
+        d.arms[static_cast<usize>(CarriesSets(actor) ? D4Arm::DualOff : D4Arm::OffHand)] =
+            tier.offHand >= 0 ? tier.offHand : tier.oneHandOff;
     } else {
         for (const i32 twoHand : {tier.twoHandSlash, tier.twoHandBlunt, tier.twoHandRanged})
-            if (d.mainHand.item < 0)
-                d.mainHand.item = twoHand;
+            if (twoHand >= 0 && d.Wear(game, actor, twoHand))
+                break;
     }
     return d;
 }
@@ -868,9 +1106,9 @@ bool IsD4Dressed(const d4::Actor& actor) {
 std::optional<D4Assembly> AssembleD4Player(const d4::Game& game, const d4::Actor& actor, const D4PlayerDesc& desc,
                                            std::vector<std::string>* issues) {
     auto out = Dresser(game, actor, desc).Run(issues);
-    // [my call] A beast holds no weapon, as a shapeshifted druid shows none.
+    // [my call] A beast wears no equipment, as a shapeshifted druid shows none.
     if (out && out->form == D4Form::Human)
-        out->attachments = Weapons(game, actor, desc);
+        out->attachments = Attachments(game, actor, desc);
     return out;
 }
 

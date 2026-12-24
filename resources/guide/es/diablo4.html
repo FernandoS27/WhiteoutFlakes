@@ -393,45 +393,62 @@
 <p><span class="ui">Efectos</span>, en el mismo grupo, reproduce lo que el actor muestra cuando el juego le envía un mensaje: cuando muere, cuando se resalta o cuando se destruye. Su menú emergente muestra cada mensaje por su número.</p>
 
 <h2 id="equip">Jugadores, PNJ y monturas</h2>
-<p><span class="ui">Equipo</span>, en el mismo grupo, abre un menú emergente que elige lo que lleva puesto un jugador o una montura.</p>
+<p><span class="ui">Guardarropa</span> (<kbd>I</kbd>), en el mismo grupo, viste a un jugador o a una montura. Abre un panel a cada lado de la vista para un jugador, y uno a la derecha para una montura. Lo que se elige se ve al momento, y la cámara y el clip se quedan como están.</p>
+<p><span class="ui">Cuerpo</span>, a la izquierda, es el cuerpo de un jugador:</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Fila</th><th>Qué elige</th></tr></thead>
+    <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Atuendo de clase</span></td><td>Uno de los atuendos que el juego da a la clase, puesto entero.</td></tr>
-      <tr><td><span class="ui">Desvestir</span></td><td>Lo quita todo.</td></tr>
-      <tr><td><span class="ui">Yelmo</span>, <span class="ui">Pecho</span>, <span class="ui">Guantes</span>, <span class="ui">Piernas</span>, <span class="ui">Botas</span></td><td>Una fila por ranura. Cada fila elige un objeto y su tinte. <span class="ui">Sin teñir</span> no lleva tinte.</td></tr>
-      <tr><td><span class="ui">Mano principal</span>, <span class="ui">Mano secundaria</span></td><td>El arma que sostiene cada mano.</td></tr>
-      <tr><td><span class="ui">Envainar armas</span></td><td>Guarda las armas en la espalda o en la cadera, donde las envaina el juego.</td></tr>
+      <tr><td>Clase y género</td><td>Otra clase u otro género, en la misma pestaña. Una clase nueva empieza como uno de sus personajes ya hechos.</td></tr>
+      <tr><td><span class="ui">Personajes ya hechos</span></td><td>Los personajes propios del juego, con cuerpo y atuendo. <span class="ui">Al azar</span> inventa uno con lo que la clase puede tener.</td></tr>
       <tr><td><span class="ui">Cara</span>, <span class="ui">Pelo</span>, <span class="ui">Barba</span>, <span class="ui">Joyas</span></td><td>La cara, el pelo, la barba y las joyas. Siguen las reglas del juego: un yelmo que cubre el pelo lo oculta, y deja la barba y la cara.</td></tr>
-      <tr><td><span class="ui">Cargar atuendo</span></td><td>Un atuendo guardado con un nombre, para volver a ponerlo. Para guardar lo que lleva puesto, escribe un nombre en el cuadro <span class="ui">Nombre del ajuste</span> y pulsa <span class="ui">Guardar</span>.</td></tr>
-      <tr><td><span class="ui">Aspecto</span></td><td>En un PNJ hecho de partes: uno de los aspectos que el juego incluye para él. Los aspectos están numerados, porque el juego no guarda nombres para ellos.</td></tr>
-      <tr><td><span class="ui">Barda</span></td><td>La armadura de una montura.</td></tr>
+      <tr><td><span class="ui">Piel</span>, <span class="ui">Color del pelo</span>, <span class="ui">Ojos</span>, <span class="ui">Marcas</span>, <span class="ui">Maquillaje</span></td><td>Los colores, las marcas corporales y el maquillaje que el juego ofrece a la clase.</td></tr>
+      <tr><td><span class="ui">Forma</span></td><td>Qué forma adopta este druida: el cuerpo que muestra y las animaciones que reproduce</td></tr>
     </tbody>
   </table>
 </div>
-<p>Cuando los datos del juego no tienen pieza para una ranura en el estilo elegido, el menú emergente muestra la ranura bajo <span class="ui">Los datos del juego no tienen pieza para</span>. En su lugar se ve la pieza sencilla del cuerpo, como en el juego.</p>
-<p>Cada cambio vuelve a cargar el modelo.</p>
+<p><span class="ui">Guardarropa</span>, a la derecha, es lo que lleva puesto el personaje:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Atuendos sencillos</span></td><td>Uno de los atuendos que el juego da a la clase, puesto entero.</td></tr>
+      <tr><td><span class="ui">Desvestir</span></td><td>Lo quita todo.</td></tr>
+      <tr><td><span class="ui">Atuendos guardados</span></td><td>Personajes guardados con un nombre, con cuerpo y atuendo, para volver a ponerlos. Un clic derecho cambia el nombre, reemplaza o elimina uno.</td></tr>
+      <tr><td><span class="ui">Yelmo</span>, <span class="ui">Pecho</span>, <span class="ui">Guantes</span>, <span class="ui">Piernas</span>, <span class="ui">Botas</span>, <span class="ui">Mano principal</span>, <span class="ui">Mano secundaria</span>, <span class="ui">Espalda</span></td><td>Una ranura cada uno. Elige una ranura, y todos los aspectos que admite se ven con la imagen del objeto en el juego. Las teclas de flecha los recorren.</td></tr>
+      <tr><td><span class="ui">Origen</span></td><td>De qué parte del juego vienen los aspectos que se muestran. El cuadro de al lado los busca por nombre, conjunto o archivo.</td></tr>
+      <tr><td><span class="ui">Llevar todo el conjunto</span></td><td>Pone todas las piezas del conjunto al que pertenece el aspecto elegido.</td></tr>
+      <tr><td><span class="ui">Pigmento</span></td><td>El pigmento de la pieza elegida. <span class="ui">Aplicar a todo</span> se lo da a todas las piezas de armadura. Las armas no llevan pigmento.</td></tr>
+      <tr><td><span class="ui">Empuñar</span>, <span class="ui">Envainar armas</span></td><td>Qué armas se empuñan. Las demás cuelgan de la espalda o de la cadera, donde las lleva el juego.</td></tr>
+      <tr><td><span class="ui">Ocultar yelmo</span></td><td>Mostrar la cabeza. El yelmo sigue elegido</td></tr>
+      <tr><td><span class="ui">Barda</span>, <span class="ui">Trofeo</span></td><td>La armadura de una montura, y el trofeo que cuelga de ella.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> y <kbd>Ctrl</kbd>+<kbd>Y</kbd> retroceden y avanzan por lo elegido. La vista se acerca a lo que se está eligiendo; un botón en cada panel lo desactiva.</p>
+<p>Un PNJ hecho de partes tiene en su lugar <span class="ui">Aspecto</span>: los aspectos que el juego incluye para él. Están numerados, porque el juego no guarda nombres para ellos.</p>
+<p>Cuando los datos del juego no tienen pieza para una ranura en el estilo elegido, el panel muestra la ranura bajo <span class="ui">Los datos del juego no tienen pieza para</span>. En su lugar se ve la pieza sencilla del cuerpo, como en el juego.</p>
 
 <h2 id="export">Exportar</h2>
 <p><span class="ui">Archivo</span> ▸ <span class="ui">Exportar</span> escribe un modelo de Diablo IV como glTF, FBX, OBJ o WEM (<code>.wem</code>). Escribe lo que se ve en pantalla:</p>
 <ul>
   <li>Las piezas que se ven, en su pose de reposo.</li>
+  <li>Lo que un jugador empuña o lleva a la espalda, y el trofeo de una montura, cada uno en un nodo propio.</li>
   <li>El esqueleto. El juego no incluye nombres de huesos, así que cada hueso lleva por nombre su número, en hexadecimal.</li>
   <li>Todos los clips que reproduce el actor, muestreados 30 veces por segundo, con su clip de reposo primero.</li>
 </ul>
-<p>Los materiales se escriben como PBR: el mapa de color, el mapa de normales y un mapa que reúne oclusión, rugosidad y metalicidad. El tinte de una ranura se hornea en el mapa de color. Un <code>.wem</code>, en cambio, nombra los mapas propios del juego y deja fuera los tintes.</p>
+<p>Los materiales se escriben como PBR: el mapa de color, el mapa de normales y un mapa que reúne oclusión, rugosidad y metalicidad. Los pigmentos y los colores de la piel, el pelo y los ojos se hornean en el mapa de color. Un <code>.wem</code>, en cambio, nombra los mapas propios del juego y guarda los recoloreados como imágenes en una carpeta a su lado.</p>
 <p>No se exporta:</p>
 <ul>
   <li>Los efectos.</li>
-  <li>Las armas y los demás actores adjuntos.</li>
+  <li>Los actores que adjuntan los efectos.</li>
+  <li>El brillo de una marca corporal.</li>
   <li>Las partes móviles de los materiales de efecto, como el desplazamiento, el ruido y la disolución.</li>
   <li>Las capas superiores de los materiales por capas.</li>
 </ul>
 <p>El modo de edición no abre un modelo de Diablo IV, y los modelos de Diablo IV todavía no se convierten a formatos de Warcraft III ni de StarCraft II.</p>
 
 <h2 id="limits">Lo que todavía no hace</h2>
-<p>El color de la piel y del pelo todavía no se aplica, así que el pelo se dibuja blanco. La clase y el género de un jugador no se pueden cambiar: abre en su lugar el actor de la otra clase.</p>
 <p>Los bancos de sonido, el terreno, las escenas y los mundos no se abren.</p>
 <p>Algunos archivos vienen cifrados en el juego, y no se pueden leer hasta que el juego incluya su clave. El programa lo dice y los omite.</p>
 

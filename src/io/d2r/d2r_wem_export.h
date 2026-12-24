@@ -22,7 +22,7 @@
 //   The normal map stays as shipped (x in alpha); an interchange export
 //   restates it (interchange_export.cpp, RestateNormal). The ORM's alpha is
 //   D2R's glow mask, which a reader of Reforged's packing takes for team
-//   colour: the viewer's staging (RestateD2rOrms) and the glTF writer clear
+//   colour: the viewer's staging (RestateOrms) and the glTF writer clear
 //   it, and the glow, the albedo under that mask, has no PBR slot to go to.
 // - Animation: every sequence the adapter lists, its rest state first,
 //   sampled through PoseLocals at kD2rExportFps into the unit's own nodes;

@@ -16,6 +16,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -137,6 +138,13 @@ public:
     /// just spawned into @p state's scene.
     void OnModelLoaded(DocumentState& state, renderer::model::Actor* hero,
                        const std::filesystem::path& path);
+    /// @p hero took the active document's focus actor's place under its handle:
+    /// the same model in another shape (a Diablo IV outfit), its playback carried
+    /// over by the loader. The camera and the walk drift stay. A sequence, a
+    /// track and a silenced loop are found again by name, and the hidden, frozen
+    /// and see-through geosets go by @p geosets: each old geoset's number in the
+    /// new model, or -1.
+    void OnModelRestyled(renderer::model::Actor* hero, std::span<const i32> geosets);
     /// The same for a standalone effect: a placeholder sequence, a provisional
     /// camera and a deferred reframe once its particle cloud has developed.
     void OnEffectLoaded(DocumentState& state, renderer::model::Actor* hero);

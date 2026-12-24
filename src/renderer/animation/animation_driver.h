@@ -15,6 +15,11 @@ namespace whiteout::flakes::renderer::animation {
 class AnimationDriver {
 public:
     void Bind(std::shared_ptr<model::IAnimationSource> source);
+    /// @brief Carry on where @p from stood: this source plays the same actor
+    ///        in another shape. With one sequence list every play goes on;
+    ///        else the clip of the same name does, at its time, or the rest
+    ///        clip starts. @p nowMs is the actor clock.
+    void TakeOver(const AnimationDriver& from, i32 nowMs);
     bool HasSource() const {
         return static_cast<bool>(source_);
     }

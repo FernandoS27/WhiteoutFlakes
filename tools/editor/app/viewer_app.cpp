@@ -440,6 +440,7 @@ void ViewerApp::Tick(f32 dt) {
     // happen under it (§10). A tab close destroys a whole scene, the same way.
     CloseQueuedDocuments();
     impl_->edit.Tick(dt);
+    impl_->features.Update();
 
     if (auto* dnc = service_.GetDncService())
         dnc->Advance(dt);

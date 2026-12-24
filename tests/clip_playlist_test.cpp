@@ -13,6 +13,7 @@
 // it equals itself.
 // ============================================================================
 
+#include "renderer/animation/animation_driver.h"
 #include "renderer/animation/clip_playlist.h"
 
 #include <catch2/catch_approx.hpp>
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -1257,4 +1259,67 @@ TEST_CASE("CutToSequence cuts under a blending policy, once", "[clip_playlist][t
     pl.SetActiveSequence(2);
     pl.Advance(700, seqs, false);
     REQUIRE(pl.Clips().size() == 2);
+}
+
+namespace {
+
+struct ClipList final : IAnimationSource {
+    std::vector<SequenceInfo> seqs;
+    i32 rest = -1;
+    ClipList(std::vector<SequenceInfo> s, i32 r) : seqs(std::move(s)), rest(r) {}
+    FrameState Evaluate(const PoseRequest&) const override {
+        return {};
+    }
+    std::vector<SequenceInfo> GetSequences() const override {
+        return seqs;
+    }
+    i32 RestSequence() const override {
+        return rest;
+    }
+};
+
+// A driver over @p seqs that has played @p clip for @p ms of the actor's clock.
+AnimationDriver Playing(std::vector<SequenceInfo> seqs, i32 clip, i32 ms) {
+    AnimationDriver d;
+    d.Bind(std::make_shared<ClipList>(std::move(seqs), -1));
+    d.SetActiveSequenceIndex(clip);
+    d.Advance(0, false);
+    d.Advance(ms, false);
+    return d;
+}
+
+} // namespace
+
+TEST_CASE("A driver takes over from the model it replaces", "[clip_playlist][driver]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 2000, 3000), Seq("Attack", 4000, 5000)};
+    const AnimationDriver old = Playing(seqs, 1, 300);
+    REQUIRE(old.TimeMs() == 2300);
+
+    SECTION("with the same clips, at the same clip and time, and plays on") {
+        AnimationDriver next;
+        next.Bind(std::make_shared<ClipList>(seqs, 0));
+        next.TakeOver(old, 300);
+        CHECK(next.ActiveSequenceIndex() == 1);
+        CHECK(next.TimeMs() == 2300);
+        next.Advance(400, false);
+        CHECK(next.TimeMs() == 2400);
+    }
+    SECTION("with its clips in another order, by the clip's name") {
+        AnimationDriver next;
+        next.Bind(std::make_shared<ClipList>(
+            std::vector<SequenceInfo>{Seq("Attack", 0, 1000), Seq("Stand", 1500, 2500), Seq("Walk", 7000, 8000)}, 1));
+        next.TakeOver(old, 300);
+        CHECK(next.ActiveSequenceIndex() == 2);
+        CHECK(next.TimeMs() == 7300);
+        next.Advance(400, false);
+        CHECK(next.TimeMs() == 7400);
+    }
+    SECTION("without that clip, at the rest clip") {
+        AnimationDriver next;
+        next.Bind(std::make_shared<ClipList>(
+            std::vector<SequenceInfo>{Seq("Attack", 0, 1000), Seq("Stand", 1500, 2500)}, 1));
+        next.TakeOver(old, 300);
+        CHECK(next.ActiveSequenceIndex() == 1);
+        CHECK(next.TimeMs() == 1500);
+    }
 }

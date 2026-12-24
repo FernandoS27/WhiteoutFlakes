@@ -37,6 +37,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <system_error>
 #include <unordered_map>
 
@@ -671,11 +672,46 @@ struct ScalarMap {
     return dropped;
 }
 
-::whiteout::u32 RestateD2rOrms(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
-                               wem::Diagnostics& diagnostics) {
-#if WDX_ENABLE_D2R
+namespace {
+
+/// What each file on disk was restated to, by its path, size and time: an
+/// edited document stages itself at every rebuild. Empty: it stands as it is.
+struct RestatedFiles {
+    std::mutex mutex;
+    std::unordered_map<std::string, std::string> to;
+
+    /// The key of @p path; empty for one that is no file on disk.
+    static std::string KeyOf(const std::string& path) {
+        std::error_code ec;
+        const std::filesystem::path file = FsPathFromUtf8(path);
+        if (!file.is_absolute())
+            return {};
+        const auto size = std::filesystem::file_size(file, ec);
+        if (ec)
+            return {};
+        const auto time = std::filesystem::last_write_time(file, ec);
+        return ec ? std::string{}
+                  : path + '|' + std::to_string(size) + '|' + std::to_string(time.time_since_epoch().count());
+    }
+    std::optional<std::string> Find(const std::string& key) {
+        const std::lock_guard lock(mutex);
+        const auto found = to.find(key);
+        return key.empty() || found == to.end() ? std::nullopt : std::optional(found->second);
+    }
+    void Keep(const std::string& key, std::string restated) {
+        const std::lock_guard lock(mutex);
+        if (!key.empty())
+            to[key] = std::move(restated);
+    }
+};
+
+} // namespace
+
+::whiteout::u32 RestateOrms(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
+                            wem::Diagnostics& diagnostics) {
     if (provider == nullptr)
         return 0;
+    static RestatedFiles files;
     ::whiteout::u32 restated = 0;
     std::unordered_map<::whiteout::u32, bool> done; // by texture, each read once
     for (wem::Model& model : document.models) {
@@ -686,35 +722,59 @@ struct ScalarMap {
             const wem::PbrDeferredBody* body = material.Common().pbr();
             const wem::TextureInput* orm = body != nullptr ? body->find(wem::PbrSlot::Orm) : nullptr;
             if (orm == nullptr || orm->texture >= document.textures.size() ||
-                !D2rIsCascPath(document.textures[orm->texture].path) || done.count(orm->texture) != 0)
+                !done.emplace(orm->texture, true).second)
                 continue;
             const ::whiteout::u32 texture = orm->texture;
-            done.emplace(texture, true);
-            const std::optional<std::vector<::whiteout::u8>> bytes =
-                provider->ReadFile(ContentRef::FromPath(document.textures[texture].path));
-            std::optional<::whiteout::textures::Texture> image =
-                bytes ? ::whiteout::textures::d2r_texture::Parser().parse(*bytes) : std::nullopt;
+            const std::string path = document.textures[texture].path;
+            const std::string file = RestatedFiles::KeyOf(path);
+            if (const std::optional<std::string> known = files.Find(file);
+                known && (known->empty() || !RestatedFiles::KeyOf(*known).empty())) {
+                if (!known->empty()) {
+                    document.textures[texture].path = *known;
+                    document.textures[texture].key = wem::TexturePath{*known};
+                    ++restated;
+                }
+                continue;
+            }
+            const std::optional<std::vector<::whiteout::u8>> bytes = provider->ReadFile(ContentRef::FromPath(path));
+            std::optional<::whiteout::textures::Texture> image;
+            bool glow = false;
+#if WDX_ENABLE_D2R
+            glow = D2rIsCascPath(path);
+            if (bytes && glow)
+                image = ::whiteout::textures::d2r_texture::Parser().parse(*bytes);
+#endif
+            if (bytes && !glow)
+                image = DecodeImage(*bytes);
             if (!image) {
-                diagnostics.warn(wem::DiagCode::TextureUnresolved,
-                                 material.name + ": '" + document.textures[texture].path +
-                                     "' could not be read; its glow mask stands as team colour");
+                if (glow)
+                    diagnostics.warn(wem::DiagCode::TextureUnresolved,
+                                     material.name + ": '" + path +
+                                         "' could not be read; its glow mask stands as team colour");
                 continue;
             }
             image->format(::whiteout::textures::PixelFormat::RGBA8);
             const std::span<::whiteout::u8> texels = image->mipData(0);
+            const auto opaque = [&] {
+                for (std::size_t i = 3; i < texels.size(); i += 4)
+                    if (texels[i] != 255)
+                        return false;
+                return true;
+            };
+            if (!glow && !opaque()) {
+                files.Keep(file, {});
+                continue;
+            }
             for (std::size_t i = 3; i < texels.size(); i += 4)
                 texels[i] = 0;
             const std::vector<::whiteout::u8> png = ::whiteout::textures::png::Writer().write(*image);
             if (!PlaceEmbedded(document, texture, EmbeddedFolder(*bytes), png, diagnostics))
                 continue;
+            files.Keep(file, document.textures[texture].path);
             ++restated;
         }
     }
     return restated;
-#else
-    (void)document, (void)profile, (void)provider, (void)diagnostics;
-    return 0;
-#endif
 }
 
 ::whiteout::u32 RestateOverwatchMaps(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,

@@ -524,19 +524,20 @@ ToolOutcome RunDocOpen(ToolContext& context) {
     }
     if (path.empty())
         return Done(ErrorResult("doc_open needs path (a file to open) or document (an open tab to bring back)."));
-    // A Diablo IV player opens in the outfit its cache holds, so it goes there first.
+    std::shared_ptr<const io::D4PlayerDesc> d4Outfit;
     std::vector<std::string> outfitIssues;
     if (const std::string& outfit = context.args.stringOf("outfit"); !outfit.empty()) {
         D4Wardrobe* wardrobe = app.Features().D4Outfit();
         if (!wardrobe)
             return Done(ErrorResult("outfit dresses a Diablo IV player, and this build has no Diablo IV support."));
-        if (!wardrobe->DressOnOpen(path, outfit, outfitIssues))
+        d4Outfit = wardrobe->ParseOutfit(path, outfit, outfitIssues);
+        if (!d4Outfit)
             return Done(ErrorResult("Nothing was opened: " +
                                     (outfitIssues.empty() ? std::string("no actor has that name") : outfitIssues.front()) +
                                     ". outfit applies to a Diablo IV actor's path."));
     }
     const i32 before = app.Documents().Count();
-    if (!app.Loader().LoadModel(io::FsPathFromUtf8(path)))
+    if (!app.Loader().LoadModel(io::FsPathFromUtf8(path), std::move(d4Outfit)))
         return Done(ErrorResult("Could not open '" + path + "': no such file, or no opened storage holds it."));
     if (app.Documents().Count() == before)
         return Done(ErrorResult("'" + path + "' did not open a new tab."));

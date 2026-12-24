@@ -17,6 +17,7 @@
 #include "io/d4/d4_player.h"
 #include "io/file_content_provider.h"
 #include "renderer/particle/d4/d4_emitter_desc.h"
+#include "renderer/profiles/diablo4/d4_persona.h"
 
 #include <whiteout/sno/core_toc.h>
 #include <whiteout/sno/d4/actor.h>
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <set>
 #include <string>
@@ -230,7 +232,7 @@ TEST_CASE("Each D4 tier's weapons find their hardpoints, drawn and sheathed", "[
                 desc.sheathed = sheathed;
                 const auto a = fio::AssembleD4Player(game, p.actor, desc);
                 REQUIRE(a);
-                const usize hands = (desc.mainHand.item >= 0) + (desc.offHand.item >= 0);
+                const usize hands = std::count_if(desc.arms.begin(), desc.arms.end(), [](i32 i) { return i >= 0; });
                 INFO(p.name << " tier " << t << (sheathed ? " sheathed" : " drawn"));
                 CHECK(a->attachments.size() == hands);
                 for (const fio::D4Assembly::Attachment& at : a->attachments) {
@@ -312,8 +314,9 @@ TEST_CASE("A dressed D4 player loads through the adapter in its outfit", "[d4][p
     const auto tier = std::find_if(p.playerClass.tiers.begin(), p.playerClass.tiers.end(),
                                    [](const d4::ItemTier& t) { return t.torso >= 0 && t.dye >= 0; });
     REQUIRE(tier != p.playerClass.tiers.end());
-    in->cache->SetOutfit(p.actor.snoId, Outfit(game, p.actor, *tier));
-    const auto model = fio::D4ModelAdapter::LoadBySno(p.actor.snoId, *in->cache);
+    const fio::D4PlayerDesc outfit = Outfit(game, p.actor, *tier);
+    const auto model =
+        fio::D4ModelAdapter::LoadActor(in->cache->SharedGame(), p.actor.snoId, *in->cache, outfit);
     REQUIRE(model);
     CHECK(model->Dressed());
     CHECK(model->PartIds().size() > 1);
@@ -325,13 +328,67 @@ TEST_CASE("A dressed D4 player loads through the adapter in its outfit", "[d4][p
         dyed |= model->DyeOf(g) != nullptr;
     CHECK(dyed);
     // Its weapons ride body nodes.
-    const fio::D4PlayerDesc* outfit = in->cache->OutfitFor(p.actor.snoId);
-    REQUIRE(outfit);
-    CHECK(model->Attachments().size() == usize((outfit->mainHand.item >= 0) + (outfit->offHand.item >= 0)));
+    REQUIRE(model->Outfit());
+    CHECK(*model->Outfit() == outfit);
+    CHECK(model->Attachments().size() ==
+          usize(std::count_if(outfit.arms.begin(), outfit.arms.end(), [](i32 i) { return i >= 0; })));
     for (const auto& at : model->Attachments()) {
         CHECK(at.node > 0);
         CHECK(static_cast<usize>(at.node) < model->NodeCount());
     }
+}
+
+TEST_CASE("A D4 outfit is its model's own, and the install's Game is shared", "[d4][player][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    const d4::Game& game = *in->game;
+    const auto players = Players(game);
+    REQUIRE_FALSE(players.empty());
+    const Player& p = players.front();
+    const auto tier = std::find_if(p.playerClass.tiers.begin(), p.playerClass.tiers.end(),
+                                   [](const d4::ItemTier& t) { return t.torso >= 0; });
+    REQUIRE(tier != p.playerClass.tiers.end());
+    const fio::D4PlayerDesc outfit = Outfit(game, p.actor, *tier);
+    const auto ref = flakes::ContentRef::FromPath("base:meta\\Actor\\" + p.name + ".acr");
+
+    // The first load of a cache wears its outfit; the next, bare, does not.
+    std::shared_ptr<fio::D4ModelAdapter> dressed, bare;
+    {
+        // A tab's own provider: the same Game, which outlives it.
+        flakes::io::FileContentProvider other;
+        other.SetGame(ProductId::D4);
+        other.SetInstallPath(other.GamePath(ProductId::D4));
+        fio::D4AssetCache cache(&other);
+        dressed = fio::D4ModelAdapter::Load(ref, cache, &outfit);
+        bare = fio::D4ModelAdapter::Load(ref, cache);
+        CHECK(cache.SharedGame() == in->cache->SharedGame());
+
+        // Another provider of the same install keeps it.
+        const auto before = cache.SharedGame();
+        cache.SetContentProvider(&in->reader);
+        CHECK_FALSE(cache.Loaded());
+        CHECK(cache.SharedGame() == before);
+        CHECK(cache.Loaded());
+    }
+    REQUIRE((dressed && bare));
+    REQUIRE((dressed->Outfit() && bare->Outfit()));
+    CHECK(*dressed->Outfit() == outfit);
+    CHECK(*bare->Outfit() == fio::D4PlayerDesc::Bare(game, p.actor));
+    CHECK(dressed->Geosets().size() != bare->Geosets().size());
+    CHECK(dressed->SharedGame()->find(p.actor.snoId) != nullptr);
+
+    // A view reads what the provider does, and says the same install.
+    flakes::io::FileContentProvider third;
+    third.SetGame(ProductId::Wc3);
+    third.SetInstallPath("");
+    const auto view = third.ViewStorage(ProductId::D4);
+    REQUIRE(view.id);
+    CHECK(view.id == in->reader.ViewStorage(ProductId::D4).id);
+    CHECK(view.read(ref.path) == in->reader.ReadFile(ref.path));
+    CHECK_FALSE(view.read("base:meta\\Actor\\no_such_actor.acr"));
+    CHECK_FALSE(third.ViewStorage(ProductId::Wc3).id);
 }
 
 TEST_CASE("Every bare D4 class builds and poses as the viewer does", "[d4][player][install]") {
@@ -406,8 +463,8 @@ TEST_CASE("A D4 druid takes each form: its beast, its sets, no weapon", "[d4][pl
             const std::string name = fio::D4FormName(form);
             INFO(name);
             desc.form = form;
-            in->cache->SetOutfit(p.actor.snoId, desc);
-            const auto model = fio::D4ModelAdapter::LoadBySno(p.actor.snoId, *in->cache);
+            const auto model =
+                fio::D4ModelAdapter::LoadActor(in->cache->SharedGame(), p.actor.snoId, *in->cache, desc);
             REQUIRE(model);
             CHECK(model->Form() == form);
             CHECK(model->Attachments().empty());
@@ -424,7 +481,6 @@ TEST_CASE("A D4 druid takes each form: its beast, its sets, no weapon", "[d4][pl
             REQUIRE(model->Animation());
             CHECK(Lower(model->Animation()->ClipName(model->Animation()->Rest())).find(name) != std::string::npos);
         }
-        in->cache->SetOutfit(p.actor.snoId, fio::D4PlayerDesc::Bare(game, p.actor));
     }
     CHECK_FALSE(maleRest.empty());
 }
@@ -526,4 +582,164 @@ TEST_CASE("A D4 mount wears barding in its body slot", "[d4][player][install]") 
         const d4::NameInfo& n = SubObjectOf(*dressed, p).nameInfo;
         return p.slot == static_cast<i32>(fio::D4Slot::MountBody) && n.style == style;
     }));
+}
+
+TEST_CASE("A D4 player's body colours are the entries it chooses", "[d4][player][persona][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    const d4::Game& game = *in->game;
+    const auto paths = [](fio::D4ModelAdapter& m) {
+        std::vector<std::string> out;
+        for (const auto& t : m.GetTextures())
+            out.push_back(t.sharedKey);
+        return out;
+    };
+
+    std::set<i32> bases;
+    const auto players = Players(game);
+    for (usize i = 0; i < players.size(); ++i) {
+        const Player& p = players[i];
+        INFO(p.name);
+        const fio::D4PlayerDesc bare = fio::D4PlayerDesc::Bare(game, p.actor);
+        CHECK_FALSE(rp::BuildD4Persona(game, p.actor, bare));
+        const auto worn = fio::D4ModelAdapter::LoadActor(in->cache->SharedGame(), p.actor.snoId, *in->cache, bare);
+        REQUIRE(worn);
+        const usize own = worn->GetTextures().size();
+        CHECK(worn->SkinTextures().empty());
+
+        // One skin of each base: its own colour for the body and for the face.
+        std::set<i32> seen;
+        for (usize s = 0; s < p.actor.skinColors.size(); ++s) {
+            const d4::SkinColor& skin = p.actor.skinColors[s];
+            if (!seen.insert(skin.base).second)
+                continue;
+            bases.insert(skin.base);
+            fio::D4PlayerDesc d = bare;
+            d.skin = static_cast<i32>(s);
+            CHECK(bare.SameShape(d));
+            const auto preload = worn->BodyTexturePaths(d);
+            worn->SetColours(d);
+            REQUIRE(worn->Persona());
+            const auto& row = worn->Persona()->rows[19 - rp::D4Persona::kFirstRow];
+            CHECK(row.x == skin.hue);
+            CHECK(row.w == skin.darken);
+            INFO("skin " << s << " base " << skin.base);
+            if (skin.base == 0) {
+                CHECK(worn->SkinTextures().empty());
+                continue;
+            }
+            CHECK(worn->SkinTextures().size() >= 2);
+            CHECK(worn->GetTextures().size() == own + preload.size());
+            for (const auto& [from, to] : worn->SkinTextures()) {
+                CHECK(static_cast<usize>(from) < own);
+                CHECK(static_cast<usize>(to) >= own);
+            }
+        }
+        worn->SetColours(bare);
+        CHECK(worn->GetTextures().size() == own);
+        if (i >= 2)
+            continue;
+
+        // Recoloured in place, it is the model read in those colours.
+        std::vector<std::string> issues;
+        const auto first = [&](sno::SnoGroup group) {
+            for (const sno::TocEntry& e : game.toc().entriesForGroup(group))
+                if (e.name.find("Axe_Bad") == std::string::npos)
+                    return e.name;
+            return std::string("none");
+        };
+        const auto d = fio::D4PlayerDesc::Parse(
+            game, p.actor,
+            "skin:20,hair_color:" + first(sno::SnoGroup::HairColor) + ",eyes:" + first(sno::SnoGroup::EyeColor) +
+                ",marking:" + first(sno::SnoGroup::MarkingShape) + ",marking_color:" +
+                first(sno::SnoGroup::MarkingColor) + ",makeup:" + first(sno::SnoGroup::Makeup),
+            &issues);
+        CHECK(Joined(issues).empty());
+        worn->SetColours(d);
+        const auto fresh = fio::D4ModelAdapter::LoadActor(in->cache->SharedGame(), p.actor.snoId, *in->cache, d);
+        REQUIRE((fresh && fresh->Persona() && worn->Persona()));
+        CHECK(paths(*fresh) == paths(*worn));
+        CHECK(fresh->SkinTextures() == worn->SkinTextures());
+        CHECK(fresh->PersonaTextures() == worn->PersonaTextures());
+        CHECK(fresh->Persona()->lanes == worn->Persona()->lanes);
+        CHECK(std::memcmp(fresh->Persona()->rows.data(), worn->Persona()->rows.data(),
+                          sizeof(worn->Persona()->rows)) == 0);
+    }
+    CHECK(bases == std::set<i32>{0, 1, 2, 3});
+}
+
+TEST_CASE("A D4 outfit's words make it again", "[d4][player][words][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    const d4::Game& game = *in->game;
+    const auto same = [&](const d4::Actor& actor, fio::D4PlayerDesc d) {
+        std::vector<std::string> issues;
+        const std::string words = d.Words(game, actor);
+        INFO(words);
+        const auto again = fio::D4PlayerDesc::Parse(game, actor, words, &issues);
+        CHECK(Joined(issues).empty());
+        // The set in hand is said as it is drawn.
+        d.drawn = again.drawn;
+        CHECK(d.InHand(actor) == again.InHand(actor));
+        CHECK(again == d);
+        // Over another outfit they change only what they say.
+        fio::D4PlayerDesc over = d;
+        over.sheathed = !d.sheathed;
+        const auto put = fio::D4PlayerDesc::Parse(game, actor, over.sheathed ? "unsheathed" : "sheathed", &issues, &over);
+        CHECK(Joined(issues).empty());
+        CHECK(put.sheathed == !over.sheathed);
+        CHECK(put.slots == over.slots);
+    };
+    for (const Player& p : Players(game)) {
+        INFO(p.name);
+        same(p.actor, fio::D4PlayerDesc::Bare(game, p.actor));
+        for (usize t = 0; t < p.playerClass.tiers.size() && t < 4; ++t) {
+            auto d = Outfit(game, p.actor, p.playerClass.tiers[t]);
+            d.hideHelm = t & 1;
+            d.sheathed = t & 2;
+            d.skin = static_cast<i32>(t);
+            same(p.actor, d);
+        }
+    }
+}
+
+TEST_CASE("Each D4 equipment slot hangs its item where the game does", "[d4][player][arms][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    const d4::Game& game = *in->game;
+    // One item of each slot's own body slot; the set in hand and the stowed ones
+    // never share a hardpoint.
+    for (const Player& p : Players(game)) {
+        INFO(p.name);
+        fio::D4PlayerDesc d = fio::D4PlayerDesc::Bare(game, p.actor);
+        const auto arms = fio::D4ArmsOf(p.actor);
+        for (const fio::D4Arm arm : arms) {
+            for (const sno::TocEntry& e : game.toc().entriesForGroup(sno::SnoGroup::Item)) {
+                const auto item = game.item(e.snoId);
+                const auto type = item && item->actor >= 0 ? game.itemType(item->itemType) : std::nullopt;
+                if (!type || std::find(type->bodySlots.begin(), type->bodySlots.end(), fio::D4BodySlot(arm)) ==
+                                 type->bodySlots.end())
+                    continue;
+                d.arms[static_cast<usize>(arm)] = e.snoId;
+                break;
+            }
+            CHECK(d.Arm(arm) >= 0);
+        }
+        for (const bool sheathed : {false, true}) {
+            d.sheathed = sheathed;
+            const auto a = fio::AssembleD4Player(game, p.actor, d);
+            REQUIRE(a);
+            CHECK(a->attachments.size() == arms.size());
+            for (const auto& at : a->attachments) {
+                INFO(fio::D4ArmName(at.arm) << (sheathed ? " sheathed" : ""));
+                CHECK(a->parts[0].appearance.skeleton.findHardpoint(at.hardpoint) != nullptr);
+            }
+        }
+    }
 }

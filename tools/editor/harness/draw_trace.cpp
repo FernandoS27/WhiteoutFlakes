@@ -207,7 +207,8 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
 std::vector<model::Actor*> SpawnInstances(renderer::RenderService& renderer,
                                           renderer::SceneManager& scene,
                                           const std::filesystem::path& path, i32 instances,
-                                          i32 perturbSeed, wem::ProfileId wemProfile) {
+                                          i32 perturbSeed, wem::ProfileId wemProfile,
+                                          const io::D4PlayerDesc* d4Outfit) {
     std::vector<model::Actor*> spawned;
     const i32 copies = (instances < 1) ? 1 : instances;
     for (i32 n = 0; n < copies; ++n) {
@@ -220,7 +221,7 @@ std::vector<model::Actor*> SpawnInstances(renderer::RenderService& renderer,
         // SpawnUnit's own sniff opens it at the document's default.
         auto* a = io::LooksLikeWemPath(path)
                       ? renderer.Loader().SpawnWem(ContentRef::FromPath(io::PathToUtf8(path)), wemProfile)
-                      : renderer.Loader().SpawnUnit(io::PathToUtf8(path));
+                      : renderer.Loader().SpawnUnit(io::PathToUtf8(path), Matrix44f::identity(), d4Outfit);
         if (!a)
             break;
         spawned.push_back(a);
@@ -423,9 +424,9 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     scene.SetPE1BasePath(ctx.contentRoot.empty() ? ctx.model.parent_path()
                                                  : io::FsPathFromUtf8(ctx.contentRoot));
     draw_trace::DressD2rUnit(renderer, anim, ctx.model);
-    draw_trace::DressD4Player(renderer, anim, ctx.model);
+    const auto d4Outfit = draw_trace::D4OutfitFor(renderer, anim, ctx.model);
     const std::vector<model::Actor*> spawned =
-        SpawnInstances(renderer, scene, ctx.model, o.instances, o.perturbSeed, wemProfile);
+        SpawnInstances(renderer, scene, ctx.model, o.instances, o.perturbSeed, wemProfile, d4Outfit.get());
     if (spawned.empty()) {
         std::cerr << "[dtrace] SpawnUnit failed: " << io::PathToUtf8(ctx.model) << std::endl;
         return exit_code::kSpawn;

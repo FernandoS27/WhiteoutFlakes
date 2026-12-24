@@ -571,6 +571,8 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
     draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
+    if (s.persona)
+        s.persona->Fill(draw.actor);
     FillD4GameOther(draw.other, gameView_.view, frame_.time);
     // [inferred] CBOther 5.xy: the view's size, the reactive distortion's aspect.
     draw.other[5] = {gameView_.width, gameView_.height, 0.0f, 0.0f};

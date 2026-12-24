@@ -182,8 +182,8 @@ std::vector<u8> D4NoiseTexels() {
     return out;
 }
 
-D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Material& material,
-                               const sno::d4::ShaderPass& pass, i32 slot) {
+static D4GameTexture SharedTextureFor(const sno::d4::Game& game, const sno::d4::Material& material,
+                                      const sno::d4::ShaderPass& pass, i32 slot) {
     using Kind = D4GameTexture::Kind;
     if (slot == kSlotExposure)
         return {Kind::Exposure};
@@ -223,6 +223,13 @@ D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Materia
     // Material_BindFallbackTexture_q (0x140E55A40) binds nothing for the rest
     // (87, 98-100, 105, 149, 150, 240): they read zero.
     return {};
+}
+
+D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Material& material,
+                               const sno::d4::ShaderPass& pass, i32 slot) {
+    D4GameTexture out = SharedTextureFor(game, material, pass, slot);
+    out.persona = D4PersonaTextureOf(material, pass, slot);
+    return out;
 }
 
 D4EngineSampler D4EngineSamplerOf(i32 id) {

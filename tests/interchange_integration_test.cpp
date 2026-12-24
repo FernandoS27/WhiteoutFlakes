@@ -32,6 +32,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -377,6 +378,59 @@ TEST_CASE("a reforged derive gets the packed map its renderer reads", "[obj][int
     CHECK(texel[1] == 64);  // roughness 0.25
     CHECK(texel[2] == 128); // metalness 0.5
     CHECK(texel[3] == 0);   // no team colour
+
+    // Somebody else's packed map is opaque, as glTF leaves it. It says nothing
+    // of team colour, and a mask that does is left alone.
+    WriteBytes(folder / "packed.png", SolidPng(255, 64, 128));
+    const u32 packed = orm->texture;
+    scratch.textures[packed].path = "packed.png";
+    REQUIRE(RestateOrms(scratch, wem::ProfileId::Wc3Reforged, &provider, notes) == 1);
+    image = textures::png::Parser().parse(ReadBytes(FsPathFromUtf8(scratch.textures[packed].path)));
+    REQUIRE(image.has_value());
+    image->format(textures::PixelFormat::RGBA8);
+    CHECK(image->mipData(0)[1] == 64);
+    CHECK(image->mipData(0)[3] == 0);
+    CHECK(RestateOrms(scratch, wem::ProfileId::Wc3Reforged, &provider, notes) == 0);
+
+    // A file on disk is restated once, and again when it is written anew.
+    const auto restate = [&] {
+        scratch.textures[packed].path = PathToUtf8(folder / "packed.png");
+        REQUIRE(RestateOrms(scratch, wem::ProfileId::Wc3Reforged, &provider, notes) == 1);
+        return scratch.textures[packed].path;
+    };
+    const std::string once = restate();
+    CHECK(restate() == once);
+    WriteBytes(folder / "packed.png", SolidPng(200, 200, 10));
+    fs::last_write_time(folder / "packed.png", fs::last_write_time(folder / "packed.png") + std::chrono::seconds(2));
+    CHECK(restate() != once);
+}
+
+TEST_CASE("an interchange file's maps are read by the slot they fill", "[obj][interchange]") {
+    // Neither name says what the map holds, as few outside Warcraft III do.
+    const std::string text = "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl stone\nf 1 2 3\n";
+    const std::string mtl = "newmtl stone\nmap_Kd a.png\nnorm b.png\n";
+    const fs::path folder = Scratch("slots");
+    WriteBytes(folder / "a.png", SolidPng(200, 100, 50));
+    WriteBytes(folder / "b.png", SolidPng(128, 128, 255));
+    std::shared_ptr<WemDocument> parsed = ParseObjDocument(
+        std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()), "m.obj",
+        [&](const std::string& relative) -> std::optional<std::vector<u8>> {
+            return relative == "m.mtl" ? std::optional<std::vector<u8>>(std::vector<u8>(mtl.begin(), mtl.end()))
+                                       : std::nullopt;
+        });
+    REQUIRE(parsed != nullptr);
+    FolderProvider provider(folder);
+    const WemSourceResult built = BuildWemSource(*parsed, wem::ProfileId::Wc3Reforged, folder, &provider);
+    REQUIRE(built.ok());
+    int seen = 0;
+    for (const auto& texture : built.source->GetTextures()) {
+        const bool normal = texture.sharedKey.ends_with("b.png");
+        if (!normal && !texture.sharedKey.ends_with("a.png"))
+            continue;
+        ++seen;
+        CHECK(texture.linearData == normal);
+    }
+    CHECK(seen == 2);
 }
 
 TEST_CASE("the dcc predicates answer by magic and by name", "[interchange]") {

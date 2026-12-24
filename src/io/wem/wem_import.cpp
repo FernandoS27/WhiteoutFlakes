@@ -423,7 +423,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         RestateOverwatchMaps(stagedDocument, profile, provider, result.diagnostics);
         DropHeightNormals(stagedDocument, profile, provider, result.diagnostics);
         SynthesizeOrm(stagedDocument, profile, provider, result.diagnostics);
-        RestateD2rOrms(stagedDocument, profile, provider, result.diagnostics);
+        RestateOrms(stagedDocument, profile, provider, result.diagnostics);
     }
     const wem::Document* source = staged.document;
     // A viewed file plays what an export would (soft design §12): its soft
@@ -463,6 +463,8 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         ::whiteout::mdx::Model model = converted.take();
         NameIdTextures(*source, model);
         auto adapter = std::make_shared<MdxModelAdapter>(std::move(model), basePath, provider);
+        if (parsed.document.defaultProfile == wem::ProfileId::Generic)
+            adapter->ReadMapsBySlot();
         // A cloth's drawn faces are moved by the editor's host, which rewrites
         // their geosets (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2); so are a
         // soft body's (EDIT_MODE_SOFTBODY_DESIGN.md §10).

@@ -15,9 +15,10 @@
 //   4. drawn: visible in the look, and type 0 or shown
 //      (`ActorGfx_RebuildRenderList` 0x140F58120), and for a druid shown in
 //      its form (sub_141716540, which the draw calls at 0x140E72401);
-//   5. each hand's weapon on its hardpoint (`Item_GetAttachHardpoint`
-//      0x1416BDF40), moved by the worn items' offsets
-//      (`ApplyItemHardpointOffsets` 0x140B27D50).
+//   5. each equipment slot's item on its hardpoint (`Item_GetAttachHardpoint`
+//      0x1416BDF40), the set in hand drawn and the others stowed
+//      (`ActorGfx_EquipWeaponVisual` 0x140B28A80), moved by the worn items'
+//      offsets (`ApplyItemHardpointOffsets` 0x140B27D50).
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -26,6 +27,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,6 +52,21 @@ const char* D4SlotCode(D4Slot slot);
 i32 D4BodySlot(D4Slot slot);
 /// The slot an item type's body slot dresses; nullopt for any other.
 std::optional<D4Slot> D4SlotOfBodySlot(i32 bodySlot);
+/// @brief Its name in an outfit's words.
+const char* D4SlotName(D4Slot slot);
+
+/// What hangs off a hand or the body, by the game's equipment slots: its
+/// `eBodySlot`s 10, 9, 11, 12, 13, 14, 15, 22 and 31 (sub_1416BDC80).
+enum class D4Arm : u8 { MainHand, OffHand, Bludgeoning, Slashing, Ranged, DualMain, DualOff, Back, Trophy };
+inline constexpr usize kD4Arms = 9;
+/// "main", "off", "bludgeoning", "slashing", "ranged", "dual_main", "dual_off", "back", "trophy".
+const char* D4ArmName(D4Arm arm);
+i32 D4BodySlot(D4Arm arm);
+/// @brief Those @p actor has, in the game's order (sub_140B2A260): two
+///        two-handers and a pair for a barbarian, a bow and a pair for a
+///        rogue, two hands for any other class, each with the back; a mount's
+///        trophy.
+std::span<const D4Arm> D4ArmsOf(const sno::d4::Actor& actor);
 
 /// A druid's shapeshift form, by the game's numbers (the actor's form state,
 /// which `CBActor [62].x` carries).
@@ -78,8 +95,18 @@ struct D4PlayerDesc {
     std::array<Slot, kD4Slots> slots{};
     /// Face, HairStyle, FacialHair and Jewelry entries.
     i32 face = -1, hairStyle = -1, facialHair = -1, jewelry = -1;
-    Slot mainHand, offHand;
+    /// By D4Arm; they take no dye.
+    std::array<i32, kD4Arms> arms{-1, -1, -1, -1, -1, -1, -1, -1, -1};
+    /// The slot whose weapon is in hand, for a class that carries more than one
+    /// set (@ref InHand); a pair is its first.
+    D4Arm drawn = D4Arm::MainHand;
     bool sheathed = false;
+    /// The helm is worn and not shown.
+    bool hideHelm = false;
+    /// The body's colours; -1 leaves the game's fallback. The skin is a place
+    /// in the actor's `arSkinColors`, the others are HairColor, EyeColor,
+    /// MarkingShape, MarkingColor (-1: the shape's own) and Makeup entries.
+    i32 skin = -1, hairColor = -1, eyeColor = -1, marking = -1, markingColor = -1, makeup = -1;
     /// An NPC's generated look (`tGeneratedLooks`), from 0.
     i32 npcLook = 0;
     /// A druid's form; every other class stays human.
@@ -87,21 +114,43 @@ struct D4PlayerDesc {
 
     bool operator==(const D4PlayerDesc&) const = default;
 
+    i32 Arm(D4Arm arm) const {
+        return arms[static_cast<usize>(arm)];
+    }
+    /// @brief Whether @p o differs from this in colours alone: the slots' dyes
+    ///        and the body's. The same meshes draw either.
+    bool SameShape(const D4PlayerDesc& o) const;
+    /// @brief The slot whose weapon @p actor holds: @ref drawn when something
+    ///        is in it, else its first weapon slot that has one.
+    D4Arm InHand(const sno::d4::Actor& actor) const;
+    /// @brief Put on @p item where its type goes on @p actor: the body slot it
+    ///        dresses, else the first empty equipment slot its type lists (the
+    ///        last of them when none is), else a hand. The slot when it is one
+    ///        of @ref arms. False for an item nothing wears.
+    bool Wear(const sno::d4::Game& game, const sno::d4::Actor& actor, i32 item, std::optional<D4Arm>* arm = nullptr);
+
     /// @brief A plain actor as it opens: every slot empty, the first Face and
     ///        HairStyle its class may use, no beard and no jewellery.
     static D4PlayerDesc Bare(const sno::d4::Game& game, const sno::d4::Actor& actor);
     /// @brief @ref Bare in one of the class's `arItemTiers`, its dye on every
     ///        slot; a two-handed weapon when the tier has no one-handed one.
     static D4PlayerDesc Tier(const sno::d4::Game& game, const sno::d4::Actor& actor, const sno::d4::ItemTier& tier);
-    /// @brief An outfit from text, comma-separated words over @ref Bare:
-    ///        `tier:<n>` (the class's `arItemTiers`, from 0), `look:<n>` (an
-    ///        NPC's generated look), `dye:<Dye>` (every worn armour slot),
-    ///        `sheathed`, `form:<human|werebear|werewolf>` (a druid's), or an
-    ///        item's name, worn in the slot its type dresses
-    ///        (a weapon in the main hand, then the off hand). A word that names
-    ///        nothing is an issue.
+    /// @brief An outfit from text, comma-separated words over @p over, else
+    ///        over @ref Bare: `bare`, `tier:<n>` (the class's `arItemTiers`,
+    ///        from 0), `look:<n>` (an NPC's generated look), `dye:<Dye>` (every
+    ///        worn armour slot), `sheathed`, `unsheathed`, `hide_helm`,
+    ///        `show_helm`, `form:<human|werebear|werewolf>` (a druid's),
+    ///        `face:`, `hair:`, `beard:`, `jewelry:`, `hair_color:`, `eyes:`,
+    ///        `marking:`, `marking_color:` and `makeup:` with an entry's name or
+    ///        `none`, `skin:<n>` (from 0) or `skin:none`, `<slot>:<item>` and
+    ///        `<slot>_dye:<Dye>` (helm, chest, gloves, legs, boots, barding),
+    ///        `<D4ArmName>:<item>`, `draw:<D4ArmName>` (the set in hand), or an
+    ///        item's name, put on by @ref Wear. The first weapon named is the
+    ///        one in hand. A word that names nothing is an issue.
     static D4PlayerDesc Parse(const sno::d4::Game& game, const sno::d4::Actor& actor, std::string_view spec,
-                              std::vector<std::string>* issues = nullptr);
+                              std::vector<std::string>* issues = nullptr, const D4PlayerDesc* over = nullptr);
+    /// @brief The words @ref Parse makes this outfit of on @p actor.
+    std::string Words(const sno::d4::Game& game, const sno::d4::Actor& actor) const;
 };
 
 /// What a dressed actor draws.
@@ -138,11 +187,11 @@ struct D4Assembly {
     /// The slots whose style showed no piece, fallback included.
     std::vector<D4Slot> empty;
 
-    /// A weapon in hand or sheathed.
+    /// A weapon in hand or stowed, a back item or a trophy.
     struct Attachment {
         i32 actor = -1;     ///< The item's actor, or the class's visual for it
-        u32 hardpoint = 0;  ///< The player's hardpoint it rides
-        bool offHand = false;
+        u32 hardpoint = 0;  ///< The wearer's hardpoint it rides
+        D4Arm arm = D4Arm::MainHand;
         /// The worn items' offsets on that hardpoint, applied in order.
         std::vector<sno::d4::Prs> offsets;
     };

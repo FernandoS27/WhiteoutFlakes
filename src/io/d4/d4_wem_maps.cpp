@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <thread>
 
 namespace whiteout::flakes::io::d4_export {
 
@@ -17,12 +18,11 @@ namespace wem = ::whiteout::models::wem;
 namespace tx = ::whiteout::textures;
 namespace d4p = ::whiteout::flakes::renderer::profiles::diablo4;
 
-namespace {
-
-/// HLSL's saturate, NaN to 0.
 f32 Saturate(f32 v) {
     return v >= 0.0f ? (v <= 1.0f ? v : 1.0f) : 0.0f;
 }
+
+namespace {
 
 const std::array<f32, 256>& SrgbToLinearTable() {
     static const std::array<f32, 256> table = [] {
@@ -45,13 +45,16 @@ u8 LinearToSrgb8(f32 v) {
     return Unorm8(static_cast<f32>(c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055));
 }
 
-/// Bilinear, wrapping, in linear values: what the sampler hands the program.
-Vector4f Sample(const Map8& map, Vector2f uv) {
+} // namespace
+
+Vector4f Sample(const Map8& map, Vector2f uv, bool clamp) {
     const f32 x = uv.x * static_cast<f32>(map.width) - 0.5f;
     const f32 y = uv.y * static_cast<f32>(map.height) - 0.5f;
     const f32 fx = std::floor(x), fy = std::floor(y);
     const f32 tx = x - fx, ty = y - fy;
-    const auto wrap = [](f32 i, u32 size) {
+    const auto wrap = [clamp](f32 i, u32 size) {
+        if (clamp)
+            return static_cast<usize>(std::clamp(i, 0.0f, static_cast<f32>(size - 1)));
         const i64 n = static_cast<i64>(i) % static_cast<i64>(size);
         return static_cast<usize>(n < 0 ? n + size : n);
     };
@@ -70,6 +73,33 @@ Vector4f Sample(const Map8& map, Vector2f uv) {
     }
     return {out[0], out[1], out[2], out[3]};
 }
+
+tx::Texture MakeImage(u32 width, u32 height, bool srgb, const std::function<Vector4f(Vector2f)>& shade) {
+    tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+    const std::span<u8> px = image.mipData(0);
+    const u32 threads = std::clamp(std::thread::hardware_concurrency(), 1u, std::min(height, 8u));
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (u32 t = 0; t < threads; ++t)
+        pool.emplace_back([&, t] {
+            for (u32 y = t; y < height; y += threads)
+                for (u32 x = 0; x < width; ++x) {
+                    const Vector4f v = shade({(x + 0.5f) / width, (y + 0.5f) / height});
+                    u8* p = &px[(static_cast<usize>(y) * width + x) * 4];
+                    p[0] = srgb ? LinearToSrgb8(v.x) : Unorm8(v.x);
+                    p[1] = srgb ? LinearToSrgb8(v.y) : Unorm8(v.y);
+                    p[2] = srgb ? LinearToSrgb8(v.z) : Unorm8(v.z);
+                    p[3] = Unorm8(v.w);
+                }
+        });
+    for (std::thread& thread : pool)
+        thread.join();
+    if (srgb)
+        image.setSrgb(true);
+    return image;
+}
+
+namespace {
 
 wem::Matrix3x2f UvOf(const d4p::D4MaterialData& data, u32 map) {
     wem::Matrix3x2f m;
@@ -242,41 +272,22 @@ ComposedPair ComposeActor(const d4p::D4Surface& s, const d4p::D4ActorAppearance&
 
     ComposedPair out;
     // The albedo at its own size; the ORM at its largest input's.
-    if (wantAlbedo && albedoMap) {
-        tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, albedoMap->width, albedoMap->height, 1);
-        std::span<u8> px = image.mipData(0);
-        for (u32 y = 0; y < albedoMap->height; ++y)
-            for (u32 x = 0; x < albedoMap->width; ++x) {
-                const Texel t = shade({(x + 0.5f) / albedoMap->width, (y + 0.5f) / albedoMap->height});
-                u8* p = &px[(static_cast<usize>(y) * albedoMap->width + x) * 4];
-                p[0] = LinearToSrgb8(t.albedo.x);
-                p[1] = LinearToSrgb8(t.albedo.y);
-                p[2] = LinearToSrgb8(t.albedo.z);
-                p[3] = Unorm8(t.alpha);
-            }
-        image.setSrgb(true);
-        out.albedo = std::move(image);
-    }
+    if (wantAlbedo && albedoMap)
+        out.albedo = MakeImage(albedoMap->width, albedoMap->height, true, [&](Vector2f at) {
+            const Texel t = shade(at);
+            return Vector4f{t.albedo.x, t.albedo.y, t.albedo.z, t.alpha};
+        });
     u32 w = 0, h = 0;
     for (const Map8* map : {roughMap, metalMap, aoMap, dyed ? maskMap : nullptr, dyed ? rampMap : nullptr})
         if (map) {
             w = std::max(w, map->width);
             h = std::max(h, map->height);
         }
-    if (w != 0) {
-        tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h, 1);
-        std::span<u8> px = image.mipData(0);
-        for (u32 y = 0; y < h; ++y)
-            for (u32 x = 0; x < w; ++x) {
-                const Texel t = shade({(x + 0.5f) / w, (y + 0.5f) / h});
-                u8* p = &px[(static_cast<usize>(y) * w + x) * 4];
-                p[0] = Unorm8(t.ao);
-                p[1] = Unorm8(t.roughness);
-                p[2] = Unorm8(t.metal);
-                p[3] = 255;
-            }
-        out.orm = std::move(image);
-    }
+    if (w != 0)
+        out.orm = MakeImage(w, h, false, [&](Vector2f at) {
+            const Texel t = shade(at);
+            return Vector4f{t.ao, t.roughness, t.metal, 1.0f};
+        });
     return out;
 }
 
@@ -305,20 +316,13 @@ std::optional<tx::Texture> ComposeEnvironmentOrm(const d4p::D4Surface& s, const 
         return std::nullopt;
     const wem::Matrix3x2f toUv0 = Inverse(albedo.uv);
     const f32 l2 = s.data.v[0].y * 2.0f;
-    tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h, 1);
-    std::span<u8> px = image.mipData(0);
-    for (u32 y = 0; y < h; ++y)
-        for (u32 x = 0; x < w; ++x) {
-            const Vector2f uv0 = Apply(toUv0, {(x + 0.5f) / w, (y + 0.5f) / h});
-            const f32 rgh = Composer::Read(roughMap, rough, uv0).x;
-            const f32 rt = rgh * Saturate(l2);
-            u8* p = &px[(static_cast<usize>(y) * w + x) * 4];
-            p[0] = Unorm8(aoMap ? Composer::Read(aoMap, ao, uv0).x : 1.0f);
-            p[1] = Unorm8(Saturate(l2 - 1.0f) * (1.0f - rt) + rt);
-            p[2] = Unorm8(QuantisedMetal(Composer::Read(metalMap, metal, uv0).x));
-            p[3] = 255;
-        }
-    return image;
+    return MakeImage(w, h, false, [&](Vector2f at) {
+        const Vector2f uv0 = Apply(toUv0, at);
+        const f32 rgh = Composer::Read(roughMap, rough, uv0).x;
+        const f32 rt = rgh * Saturate(l2);
+        return Vector4f{aoMap ? Composer::Read(aoMap, ao, uv0).x : 1.0f, Saturate(l2 - 1.0f) * (1.0f - rt) + rt,
+                        QuantisedMetal(Composer::Read(metalMap, metal, uv0).x), 1.0f};
+    });
 }
 
 } // namespace whiteout::flakes::io::d4_export

@@ -77,6 +77,7 @@ class D4AssetCache;
 class OwAssetCache;
 class OwModelAdapter;
 class D4ModelAdapter;
+struct D4PlayerDesc;
 struct WemDocument;
 struct WemSourceResult;
 } // namespace whiteout::flakes::io
@@ -98,6 +99,7 @@ struct SkinningData;
 namespace whiteout::flakes::renderer::model {
 
 struct Actor;
+struct D4Restyle; // d4_restyle.h
 struct ModelTemplate;
 struct SharedGeometry;
 enum class ActorRole : u8;
@@ -123,13 +125,18 @@ public:
     // ModelTemplateManager keys its cache on a string and picks MDX vs MDL by
     // extension, so it cannot look one up. Generalising that cache is only
     // worth doing when a second path-addressed format needs it.
-    Actor* SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm = Matrix44f::identity());
+    //
+    // @p d4Outfit is what a Diablo IV player, mount or NPC wears (null: bare);
+    // no other model reads it.
+    Actor* SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm = Matrix44f::identity(),
+                     const io::D4PlayerDesc* d4Outfit = nullptr);
 
     // Path convenience. Every host reaches this one — a viewer, a plugin and
     // a thumbnail grid all name models by path and always will.
     Actor* SpawnUnit(const std::string& mdxPath,
-                     const Matrix44f& initialTm = Matrix44f::identity()) {
-        return SpawnUnit(ContentRef::FromPath(mdxPath), initialTm);
+                     const Matrix44f& initialTm = Matrix44f::identity(),
+                     const io::D4PlayerDesc* d4Outfit = nullptr) {
+        return SpawnUnit(ContentRef::FromPath(mdxPath), initialTm, d4Outfit);
     }
 
     // Spawn one top-level actor from a live model source (e.g. Max plugin's
@@ -153,7 +160,8 @@ public:
     // whiteout_lib whatever this build enables. It opens at the document's own
     // default profile, since nothing here can ask.
     Actor* TrySpawnForeign(const ContentRef& ref,
-                           const Matrix44f& initialTm = Matrix44f::identity());
+                           const Matrix44f& initialTm = Matrix44f::identity(),
+                           const io::D4PlayerDesc* d4Outfit = nullptr);
 
     // Points the scene at @p product's profile and storage, as recognising one
     // of its files does, before anything of it is parsed. @p what names the
@@ -495,9 +503,9 @@ public:
     void RestyleOwModel(u32 actorHandle);
 #endif
 #if WDX_ENABLE_D4
-    // Diablo IV's install: its CoreTOC, reader and parsed files, shared by
-    // every actor. A host opens it on a task once the storage is up
-    // (D4AssetCache::OpenGame) and hands it over here.
+    // Diablo IV's install as the active scene reads it: its CoreTOC, reader
+    // and parsed files, shared by every actor. A host opens it on a task once
+    // the storage is up (D4AssetCache::OpenGame) and hands it over here.
     io::D4AssetCache& D4Cache();
 
     /// @brief The Diablo IV adapter @p actorHandle draws through, or null.
@@ -513,6 +521,23 @@ public:
     ///        ("Purple"); empty takes the dye off. False when the actor is
     ///        not a Diablo IV model or no dye has the name.
     bool SetD4Dye(u32 actorHandle, const std::string& dyeName);
+
+    /// @brief Actor @p handle dressed in @p outfit, read but not shown: the
+    ///        model built and its textures asked for, the one on screen
+    ///        untouched; its colours alone when nothing else differs. A model
+    ///        in @p pending that differs from @p outfit in those alone is
+    ///        kept. @p actorSno: another Actor in its place, -1 for the one it
+    ///        is. Null when it is no dressed Diablo IV actor or the outfit
+    ///        does not read.
+    std::unique_ptr<D4Restyle> PrepareD4Restyle(u32 handle, const io::D4PlayerDesc& outfit,
+                                                std::unique_ptr<D4Restyle> pending = nullptr, i32 actorSno = -1);
+    /// @brief Whether every texture @p next waits for arrived, or cannot be read.
+    bool D4RestyleReady(const D4Restyle& next) const;
+    /// @brief @p next in place of actor @p handle, under its handle: where it
+    ///        stood, its clip and clock, its speed and ragdoll carried over.
+    ///        Every pointer to the old actor is stale after it. Null when the
+    ///        actor is gone or the spawn fails.
+    Actor* ApplyD4Restyle(u32 handle, D4Restyle& next);
 
     /// @brief One particle of a Diablo IV system whose particles are models:
     ///        the actor or appearance @p snoId names, a child of @p owner at
@@ -720,7 +745,8 @@ private:
         std::shared_ptr<const ModelData> data;
     };
     std::map<std::tuple<i32, u32, std::optional<u32>>, D4ParticleModel> d4ParticleModels_;
-    const sno::d4::Game* d4ParticleGame_ = nullptr;
+    /// The Game they were read with, held so that no other takes its address.
+    std::shared_ptr<const sno::d4::Game> d4ParticleGame_;
     std::vector<u32> d4PendingAttachments_;
     // The open install's entry for @p snoId in look @p lookHash (0 its
     // default) and @p state, read on first ask; null without an install.

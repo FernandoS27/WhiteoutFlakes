@@ -278,6 +278,21 @@ std::vector<MeshData> MdxModelAdapter::GetMeshes() {
     return result;
 }
 
+void MdxModelAdapter::ReadMapsBySlot() {
+    using Slot = Layer::SlotType;
+    std::vector<bool> colour(model_.textures.size(), false);
+    linear_.assign(model_.textures.size(), false);
+    for (const auto& material : model_.materials)
+        for (const auto& layer : material.layers)
+            for (const auto& sub : layer.subTextures) {
+                if (sub.textureId >= linear_.size())
+                    continue;
+                (sub.slot == Slot::NormalMap || sub.slot == Slot::ORMMap ? linear_ : colour)[sub.textureId] = true;
+            }
+    for (usize i = 0; i < linear_.size(); ++i)
+        linear_[i] = linear_[i] && !colour[i];
+}
+
 std::vector<TextureData> MdxModelAdapter::GetTextures() {
     std::vector<TextureData> result;
     result.reserve(model_.textures.size());
@@ -309,6 +324,7 @@ std::vector<TextureData> MdxModelAdapter::GetTextures() {
         }
 
         td.wrapFlags = static_cast<u32>(tex.flags) & 0x3;
+        td.linearData = static_cast<usize>(i) < linear_.size() && linear_[i];
         result.push_back(std::move(td));
     }
     return result;

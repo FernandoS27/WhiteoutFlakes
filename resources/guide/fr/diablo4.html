@@ -393,45 +393,62 @@
 <p><span class="ui">Effets</span>, dans le même groupe, joue ce que l'acteur montre quand le jeu lui envoie un message : quand il meurt, quand il est mis en surbrillance ou quand il est détruit. Sa fenêtre contextuelle liste chaque message par son numéro.</p>
 
 <h2 id="equip">Joueurs, PNJ et montures</h2>
-<p><span class="ui">Équipement</span>, dans le même groupe, ouvre une fenêtre contextuelle qui choisit ce que porte un joueur ou une monture.</p>
+<p><span class="ui">Garde-robe</span> (<kbd>I</kbd>), dans le même groupe, habille un joueur ou une monture. Un panneau s'ouvre de chaque côté de la vue pour un joueur, et un seul à droite pour une monture. Un choix se voit aussitôt, et la caméra et le clip restent tels quels.</p>
+<p><span class="ui">Corps</span>, à gauche, est le corps d'un joueur :</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Ligne</th><th>Ce qu'elle choisit</th></tr></thead>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Tenue de classe</span></td><td>L'une des tenues que le jeu donne à la classe, portée en entier.</td></tr>
-      <tr><td><span class="ui">Déshabiller</span></td><td>Retire tout.</td></tr>
-      <tr><td><span class="ui">Heaume</span>, <span class="ui">Torse</span>, <span class="ui">Gants</span>, <span class="ui">Jambes</span>, <span class="ui">Bottes</span></td><td>Une ligne par emplacement. Chaque ligne choisit un objet et sa teinture. <span class="ui">Non teint</span> ne porte aucune teinture.</td></tr>
-      <tr><td><span class="ui">Main principale</span>, <span class="ui">Main secondaire</span></td><td>L'arme que tient chaque main.</td></tr>
-      <tr><td><span class="ui">Rengainer les armes</span></td><td>Range les armes dans le dos ou à la hanche, là où le jeu les rengaine.</td></tr>
+      <tr><td>Classe et genre</td><td>Une autre classe ou un autre genre, dans le même onglet. Une nouvelle classe commence comme l'un de ses personnages tout faits.</td></tr>
+      <tr><td><span class="ui">Personnages tout faits</span></td><td>Les personnages du jeu lui-même, corps et tenue. <span class="ui">Au hasard</span> en compose un avec ce que la classe peut avoir.</td></tr>
       <tr><td><span class="ui">Visage</span>, <span class="ui">Cheveux</span>, <span class="ui">Barbe</span>, <span class="ui">Bijoux</span></td><td>Le visage, les cheveux, la barbe et les bijoux. Ils suivent les règles du jeu : un heaume qui couvre les cheveux les cache, et garde la barbe et le visage.</td></tr>
-      <tr><td><span class="ui">Charger une tenue</span></td><td>Une tenue enregistrée sous un nom, à porter de nouveau. Pour enregistrer ce qui est porté, tapez un nom dans le champ <span class="ui">Nom du préréglage</span> et appuyez sur <span class="ui">Enregistrer</span>.</td></tr>
-      <tr><td><span class="ui">Apparence</span></td><td>Pour un PNJ fait de parties : l'une des apparences que le jeu livre pour lui. Elles sont numérotées, car le jeu ne stocke aucun nom pour elles.</td></tr>
-      <tr><td><span class="ui">Caparaçon</span></td><td>L'armure d'une monture.</td></tr>
+      <tr><td><span class="ui">Peau</span>, <span class="ui">Couleur des cheveux</span>, <span class="ui">Yeux</span>, <span class="ui">Marques</span>, <span class="ui">Maquillage</span></td><td>Les couleurs, les marques corporelles et le maquillage que le jeu propose à la classe.</td></tr>
+      <tr><td><span class="ui">Forme</span></td><td>La forme que prend ce druide : le corps qu&#x27;il montre et les animations qu&#x27;il joue</td></tr>
     </tbody>
   </table>
 </div>
-<p>Quand les données du jeu n'ont pas de pièce pour un emplacement dans le style choisi, la fenêtre contextuelle liste l'emplacement sous <span class="ui">Les données du jeu n&#x27;ont pas de pièce pour</span>. La pièce de corps simple s'affiche à la place, comme dans le jeu.</p>
-<p>Chaque changement recharge le modèle.</p>
+<p><span class="ui">Garde-robe</span>, à droite, est ce que porte le personnage :</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Tenues simples</span></td><td>L'une des tenues que le jeu donne à la classe, portée en entier.</td></tr>
+      <tr><td><span class="ui">Déshabiller</span></td><td>Retire tout.</td></tr>
+      <tr><td><span class="ui">Tenues enregistrées</span></td><td>Des personnages enregistrés sous un nom, corps et tenue, à porter de nouveau. Un clic droit en renomme, en remplace ou en supprime un.</td></tr>
+      <tr><td><span class="ui">Heaume</span>, <span class="ui">Torse</span>, <span class="ui">Gants</span>, <span class="ui">Jambes</span>, <span class="ui">Bottes</span>, <span class="ui">Main principale</span>, <span class="ui">Main secondaire</span>, <span class="ui">Dos</span></td><td>Un emplacement chacun. Choisissez un emplacement, et toutes les apparences qu'il accepte s'affichent avec l'image de l'objet dans le jeu. Les touches fléchées les parcourent.</td></tr>
+      <tr><td><span class="ui">Origines</span></td><td>D'où viennent, dans le jeu, les apparences affichées. Le champ à côté les recherche par nom, ensemble ou fichier.</td></tr>
+      <tr><td><span class="ui">Porter tout l&#x27;ensemble</span></td><td>Met toutes les pièces de l'ensemble auquel appartient l'apparence choisie.</td></tr>
+      <tr><td><span class="ui">Pigment</span></td><td>Le pigment de la pièce choisie. <span class="ui">Appliquer à tout</span> le donne à toutes les pièces d'armure. Les armes ne prennent aucun pigment.</td></tr>
+      <tr><td><span class="ui">Prendre en main</span>, <span class="ui">Rengainer les armes</span></td><td>Les armes tenues en main. Les autres pendent dans le dos ou à la hanche, là où le jeu les porte.</td></tr>
+      <tr><td><span class="ui">Masquer le heaume</span></td><td>Montrer la tête. Le heaume reste choisi</td></tr>
+      <tr><td><span class="ui">Caparaçon</span>, <span class="ui">Trophée</span></td><td>L'armure d'une monture, et le trophée qui y pend.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> et <kbd>Ctrl</kbd>+<kbd>Y</kbd> reculent et avancent dans les choix. La vue zoome sur ce que l'on choisit ; un bouton dans chaque panneau le désactive.</p>
+<p>Un PNJ fait de parties a <span class="ui">Apparence</span> à la place : les apparences que le jeu livre pour lui. Elles sont numérotées, car le jeu ne stocke aucun nom pour elles.</p>
+<p>Quand les données du jeu n'ont pas de pièce pour un emplacement dans le style choisi, le panneau liste l'emplacement sous <span class="ui">Les données du jeu n&#x27;ont pas de pièce pour</span>. La pièce de corps simple s'affiche à la place, comme dans le jeu.</p>
 
 <h2 id="export">Exporter</h2>
 <p><span class="ui">Fichier</span> ▸ <span class="ui">Exporter</span> écrit un modèle Diablo IV en glTF, FBX, OBJ ou WEM (<code>.wem</code>). Il écrit ce qui est à l'écran :</p>
 <ul>
   <li>Les pièces affichées, dans leur pose de repos.</li>
+  <li>Ce qu'un joueur tient ou porte dans le dos, et le trophée d'une monture, chacun sur son propre nœud.</li>
   <li>Le squelette. Le jeu ne livre aucun nom d'os, donc chaque os porte pour nom son numéro, en hexadécimal.</li>
   <li>Chaque clip que joue l'acteur, échantillonné 30 fois par seconde, son clip de repos en premier.</li>
 </ul>
-<p>Les matériaux sont écrits en PBR : la texture de couleur, la texture de normales, et une texture qui regroupe occlusion, rugosité et métallicité. La teinture d'un emplacement est cuite dans la texture de couleur. Un <code>.wem</code> désigne à la place les textures propres au jeu, et laisse les teintures de côté.</p>
+<p>Les matériaux sont écrits en PBR : la texture de couleur, la texture de normales, et une texture qui regroupe occlusion, rugosité et métallicité. Les pigments et les couleurs de la peau, des cheveux et des yeux sont cuites dans la texture de couleur. Un <code>.wem</code> désigne à la place les textures propres au jeu, et garde celles qui sont recolorées en images dans un dossier à côté.</p>
 <p>Ne sont pas exportés :</p>
 <ul>
   <li>Les effets.</li>
-  <li>Les armes et les autres acteurs attachés.</li>
+  <li>Les acteurs que les effets attachent.</li>
+  <li>La lueur d'une marque corporelle.</li>
   <li>Les parties animées des matériaux d'effet, comme le défilement, le bruit et la dissolution.</li>
   <li>Les couches supérieures des matériaux à plusieurs couches.</li>
 </ul>
 <p>Le mode édition n'ouvre pas un modèle Diablo IV, et les modèles Diablo IV ne se convertissent pas encore aux formats de Warcraft III ou de StarCraft II.</p>
 
 <h2 id="limits">Ce qu'il ne fait pas encore</h2>
-<p>La couleur de la peau et des cheveux n'est pas encore appliquée, si bien que les cheveux sont dessinés en blanc. La classe et le genre d'un joueur ne peuvent pas être changés : ouvrez plutôt l'acteur de l'autre classe.</p>
 <p>Les banques de sons, le terrain, les scènes et les mondes ne s'ouvrent pas.</p>
 <p>Certains fichiers sont livrés chiffrés, et ne peuvent pas être lus tant que le jeu ne livre pas leur clé. Le programme le dit et les ignore.</p>
 

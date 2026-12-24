@@ -91,6 +91,7 @@ constexpr const char* kShippedDefaults =
     "isolate_hold=Q\n"
     "cycle_depth=X\n"
     "repose_compare=Space\n"
+    "wardrobe=I\n"
     "select_all=Ctrl+A\n"
     "select_none=Ctrl+D\n"
     "select_invert=Ctrl+I\n"

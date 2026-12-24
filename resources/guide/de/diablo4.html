@@ -393,45 +393,62 @@
 <p><span class="ui">Effekte</span>, in derselben Gruppe, spielt ab, was der Actor zeigt, wenn das Spiel ihm eine Nachricht schickt: wenn er stirbt, wenn er hervorgehoben wird oder wenn er zerstört wird. Sein Popup listet jede Nachricht mit ihrer Nummer auf.</p>
 
 <h2 id="equip">Spieler, NPCs und Reittiere</h2>
-<p><span class="ui">Ausrüstung</span>, in derselben Gruppe, öffnet ein Popup, das wählt, was ein Spieler oder ein Reittier trägt.</p>
+<p><span class="ui">Garderobe</span> (<kbd>I</kbd>), in derselben Gruppe, kleidet einen Spieler oder ein Reittier ein. Für einen Spieler öffnet sich auf jeder Seite der Ansicht ein Panel, für ein Reittier eines auf der rechten. Was du wählst, erscheint sofort; Kamera und Clip bleiben, wie sie sind.</p>
+<p><span class="ui">Körper</span>, auf der linken Seite, ist der Körper eines Spielers:</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Zeile</th><th>Was sie wählt</th></tr></thead>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Klassen-Outfit</span></td><td>Eines der Outfits, die das Spiel der Klasse gibt, ganz angelegt.</td></tr>
-      <tr><td><span class="ui">Ausziehen</span></td><td>Zieht alles aus.</td></tr>
-      <tr><td><span class="ui">Helm</span>, <span class="ui">Brust</span>, <span class="ui">Handschuhe</span>, <span class="ui">Beine</span>, <span class="ui">Stiefel</span></td><td>Eine Zeile pro Slot. Jede Zeile wählt einen Gegenstand und seine Färbung. <span class="ui">Ungefärbt</span> trägt keine Färbung.</td></tr>
-      <tr><td><span class="ui">Haupthand</span>, <span class="ui">Nebenhand</span></td><td>Die Waffe, die jede Hand hält.</td></tr>
-      <tr><td><span class="ui">Waffen wegstecken</span></td><td>Steckt die Waffen auf dem Rücken oder an der Hüfte weg, wo das Spiel sie verstaut.</td></tr>
+      <tr><td>Klasse und Geschlecht</td><td>Eine andere Klasse oder ein anderes Geschlecht, im selben Tab. Eine neue Klasse beginnt als eine ihrer fertigen Figuren.</td></tr>
+      <tr><td><span class="ui">Fertige Figuren</span></td><td>Die eigenen Figuren des Spiels, Körper und Outfit. <span class="ui">Zufällig</span> stellt eine aus dem zusammen, was die Klasse haben kann.</td></tr>
       <tr><td><span class="ui">Gesicht</span>, <span class="ui">Haare</span>, <span class="ui">Bart</span>, <span class="ui">Schmuck</span></td><td>Gesicht, Haare, Bart und Schmuck. Sie folgen den Regeln des Spiels: Ein Helm, der die Haare bedeckt, verbirgt sie und lässt Bart und Gesicht stehen.</td></tr>
-      <tr><td><span class="ui">Outfit laden</span></td><td>Ein unter einem Namen gespeichertes Outfit, um es wieder anzulegen. Um das Getragene zu speichern, tippe einen Namen in das Feld <span class="ui">Name der Vorlage</span> und drücke <span class="ui">Speichern</span>.</td></tr>
-      <tr><td><span class="ui">Aussehen</span></td><td>Bei einem NPC aus Teilen: eine der Erscheinungsformen, die das Spiel für ihn mitliefert. Sie sind nummeriert, weil das Spiel keine Namen für sie speichert.</td></tr>
-      <tr><td><span class="ui">Rossharnisch</span></td><td>Die Rüstung eines Reittiers.</td></tr>
+      <tr><td><span class="ui">Haut</span>, <span class="ui">Haarfarbe</span>, <span class="ui">Augen</span>, <span class="ui">Zeichnungen</span>, <span class="ui">Make-up</span></td><td>Die Farben, die Körperzeichnungen und die Schminke, die das Spiel der Klasse anbietet.</td></tr>
+      <tr><td><span class="ui">Gestalt</span></td><td>Welche Gestalt dieser Druide annimmt: der Körper, den er zeigt, und die Animationen, die er abspielt</td></tr>
     </tbody>
   </table>
 </div>
-<p>Wenn die Spieldaten für einen Slot im gewählten Stil kein Teil haben, listet das Popup den Slot unter <span class="ui">Die Spieldaten haben kein Teil für</span> auf. Stattdessen erscheint das schlichte Körperteil, wie im Spiel.</p>
-<p>Jede Änderung lädt das Modell neu.</p>
+<p><span class="ui">Garderobe</span>, auf der rechten Seite, ist, was die Figur trägt:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Schlichte Outfits</span></td><td>Eines der Outfits, die das Spiel der Klasse gibt, ganz angelegt.</td></tr>
+      <tr><td><span class="ui">Ausziehen</span></td><td>Zieht alles aus.</td></tr>
+      <tr><td><span class="ui">Gespeicherte Outfits</span></td><td>Figuren, mit Körper und Outfit unter einem Namen gespeichert, um sie wieder anzulegen. Ein Rechtsklick benennt eine um, ersetzt oder löscht sie.</td></tr>
+      <tr><td><span class="ui">Helm</span>, <span class="ui">Brust</span>, <span class="ui">Handschuhe</span>, <span class="ui">Beine</span>, <span class="ui">Stiefel</span>, <span class="ui">Haupthand</span>, <span class="ui">Nebenhand</span>, <span class="ui">Rücken</span></td><td>Je ein Slot. Wähle einen Slot, und jedes Aussehen, das er annehmen kann, erscheint mit dem Bild, das das Spiel für den Gegenstand hat. Die Pfeiltasten gehen sie durch.</td></tr>
+      <tr><td><span class="ui">Herkunft</span></td><td>Woher im Spiel die gezeigten Aussehen stammen. Das Feld daneben sucht sie nach Name, Set oder Datei.</td></tr>
+      <tr><td><span class="ui">Ganzes Set tragen</span></td><td>Legt alle Teile des Sets an, zu dem das gewählte Aussehen gehört.</td></tr>
+      <tr><td><span class="ui">Pigment</span></td><td>Das Pigment des gewählten Teils. <span class="ui">Auf alles anwenden</span> gibt es jedem Rüstungsteil. Waffen nehmen kein Pigment an.</td></tr>
+      <tr><td><span class="ui">In die Hand nehmen</span>, <span class="ui">Waffen wegstecken</span></td><td>Welche Waffen in der Hand liegen. Die anderen hängen am Rücken oder an der Hüfte, wo das Spiel sie trägt.</td></tr>
+      <tr><td><span class="ui">Helm ausblenden</span></td><td>Den Kopf zeigen. Der Helm bleibt gewählt</td></tr>
+      <tr><td><span class="ui">Rossharnisch</span>, <span class="ui">Trophäe</span></td><td>Die Rüstung eines Reittiers, und die Trophäe, die daran hängt.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Strg</kbd>+<kbd>Z</kbd> und <kbd>Strg</kbd>+<kbd>Y</kbd> gehen durch die Auswahl zurück und vor. Die Ansicht zoomt auf das, was gerade gewählt wird; eine Schaltfläche in jedem Panel schaltet das aus.</p>
+<p>Ein NPC aus Teilen hat stattdessen <span class="ui">Aussehen</span>: die Erscheinungsformen, die das Spiel für ihn mitliefert. Sie sind nummeriert, weil das Spiel keine Namen für sie speichert.</p>
+<p>Wenn die Spieldaten für einen Slot im gewählten Stil kein Teil haben, listet das Panel den Slot unter <span class="ui">Die Spieldaten haben kein Teil für</span> auf. Stattdessen erscheint das schlichte Körperteil, wie im Spiel.</p>
 
 <h2 id="export">Exportieren</h2>
 <p><span class="ui">Datei</span> ▸ <span class="ui">Exportieren</span> schreibt ein Modell aus Diablo IV als glTF, FBX, OBJ oder WEM (<code>.wem</code>). Es schreibt, was auf dem Bildschirm zu sehen ist:</p>
 <ul>
   <li>Die gezeigten Teile, in ihrer Ruhehaltung.</li>
+  <li>Was ein Spieler in der Hand oder auf dem Rücken trägt, und die Trophäe eines Reittiers, jedes an einem eigenen Knoten.</li>
   <li>Das Skelett. Das Spiel liefert keine Knochennamen mit, deshalb ist jeder Knochen nach seiner Nummer benannt, hexadezimal.</li>
   <li>Jeder Clip, den der Actor abspielt, 30-mal pro Sekunde abgetastet, sein Clip für die Ruhehaltung zuerst.</li>
 </ul>
-<p>Die Materialien werden als PBR geschrieben: die Farb-Map, die Normal-Map und eine Map, die Okklusion, Rauheit und Metallizität bündelt. Die Färbung eines Slots wird in die Farb-Map gebacken. Eine <code>.wem</code> nennt stattdessen die eigenen Maps des Spiels und lässt die Färbungen weg.</p>
+<p>Die Materialien werden als PBR geschrieben: die Farb-Map, die Normal-Map und eine Map, die Okklusion, Rauheit und Metallizität bündelt. Die Pigmente und die Farben von Haut, Haaren und Augen werden in die Farb-Map gebacken. Eine <code>.wem</code> nennt stattdessen die eigenen Maps des Spiels und legt die umgefärbten als Bilder in einen Ordner daneben.</p>
 <p>Nicht exportiert werden:</p>
 <ul>
   <li>Die Effekte.</li>
-  <li>Waffen und andere angehängte Actors.</li>
+  <li>Die Actors, die Effekte anhängen.</li>
+  <li>Das Leuchten einer Körperzeichnung.</li>
   <li>Die bewegten Teile von Effektmaterialien, etwa Verschieben, Rauschen und Auflösen.</li>
   <li>Die oberen Schichten mehrschichtiger Materialien.</li>
 </ul>
 <p>Der Bearbeitungsmodus öffnet kein Modell aus Diablo IV, und Modelle aus Diablo IV lassen sich noch nicht in Formate von Warcraft III oder StarCraft II umwandeln.</p>
 
 <h2 id="limits">Was es noch nicht kann</h2>
-<p>Haut- und Haarfarbe werden noch nicht angewandt, deshalb wird Haar weiß gezeichnet. Klasse und Geschlecht eines Spielers lassen sich nicht wechseln: Öffne stattdessen den Actor der anderen Klasse.</p>
 <p>Soundbanks, Gelände, Szenen und Welten lassen sich nicht öffnen.</p>
 <p>Manche Dateien liefert das Spiel verschlüsselt aus, und sie lassen sich erst lesen, wenn das Spiel ihren Schlüssel mitliefert. Das Programm sagt das und überspringt sie.</p>
 

@@ -349,7 +349,7 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
         // host thread inside the first spawn.
         auto& live = service_.Loader().D4Cache();
         live.SetContentProvider(&provider);
-        auto game = std::make_shared<std::unique_ptr<sno::d4::Game>>();
+        auto game = std::make_shared<std::shared_ptr<const sno::d4::Game>>();
         io::IContentProvider* reader = &provider;
         readWeight = kPreloadCoreTocWeight;
         read = [reader, game](io::ProgressMonitor& m) {
@@ -357,11 +357,11 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
             step.Begin("Reading the CoreTOC");
             *game = io::D4AssetCache::OpenGame(reader);
         };
-        adopt = [this, game] {
+        adopt = [this, game, reader] {
             d4GamePrewarmed_ = true;
             // A spawn that came first opened its own.
             if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
-                cache.Adopt(std::move(*game));
+                cache.Adopt(std::move(*game), reader);
         };
     }
 #endif
@@ -600,7 +600,7 @@ void StorageSession::PrewarmD4GameAsync() {
         return;
     }
     // Opened apart from the cache and adopted on this thread, as the catalog is.
-    auto game = std::make_shared<std::unique_ptr<sno::d4::Game>>();
+    auto game = std::make_shared<std::shared_ptr<const sno::d4::Game>>();
     io::IContentProvider* reader = &provider;
     tasks_.Run(
         "Reading the CoreTOC",
@@ -610,12 +610,12 @@ void StorageSession::PrewarmD4GameAsync() {
             // Always Ok: an install with no CoreTOC is logged and draws nothing.
             return io::TaskResult::Ok();
         },
-        [this, game](const io::TaskOutcome& out) {
+        [this, game, reader](const io::TaskOutcome& out) {
             if (out.cancelled)
                 return;
             d4GamePrewarmed_ = true;
             if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
-                cache.Adopt(std::move(*game));
+                cache.Adopt(std::move(*game), reader);
         },
         /*cancellable=*/true,
         /*modal=*/false);

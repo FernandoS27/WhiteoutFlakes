@@ -281,8 +281,13 @@ bool ModelLoader::RestyleD2rUnit(u32 actorHandle) {
 
 #if WDX_ENABLE_D4
 io::D4AssetCache& ModelLoader::D4Cache() {
+    // The active scene's provider each time: a tab reads through its own, and
+    // the one a closed tab leaves is gone.
+    auto* provider = rs_.Scene().ActiveContentProvider();
     if (!d4Cache_)
-        d4Cache_ = std::make_unique<io::D4AssetCache>(rs_.Scene().ActiveContentProvider());
+        d4Cache_ = std::make_unique<io::D4AssetCache>(provider);
+    else
+        d4Cache_->SetContentProvider(provider);
     // Route B's programs come with the next load, on any backend: the device
     // decides at draw time. The module finds its slots by them.
     d4Cache_->SetGamePrograms(rs_.Settings().D4RouteB() || rs_.Settings().D4Module());
@@ -342,7 +347,7 @@ const ModelLoader::D4ParticleModel* ModelLoader::ResolveD4ParticleModel(i32 snoI
                                                                         std::optional<u32> state) {
     // The models are the open install's: none is read without one, and
     // another install's are forgotten.
-    const sno::d4::Game* game = D4Cache().Game();
+    const std::shared_ptr<const sno::d4::Game> game = D4Cache().SharedGame();
     if (!game)
         return nullptr;
     if (game != d4ParticleGame_) {
@@ -2358,12 +2363,13 @@ void BuildD4Surfaces(Actor& actor) {
 } // namespace
 #endif
 
-Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm) {
+Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm,
+                              const io::D4PlayerDesc* d4Outfit) {
     // Format detection by content, not by name. A fileDataID has no extension
     // to branch on, and that is exactly the reference a chunked `.m2` names
     // its siblings with — so sniffing the magic is the only rule that works
     // for both halves of ContentRef.
-    if (auto* foreign = TrySpawnForeign(ref, initialTm))
+    if (auto* foreign = TrySpawnForeign(ref, initialTm, d4Outfit))
         return foreign;
 
     if (!ref.IsPath())
@@ -2404,7 +2410,8 @@ void ModelLoader::SettleForeignProduct(ProductId product, const std::string& wha
 // Each format is compiled out with its own CMake option — see there for why
 // they are opt-in rather than always present. With both off this reduces to
 // `return nullptr` and the single read below disappears with it.
-Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& initialTm) {
+Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& initialTm,
+                                    [[maybe_unused]] const io::D4PlayerDesc* d4Outfit) {
     auto* provider = rs_.Scene().ActiveContentProvider();
     if (!provider)
         return nullptr;
@@ -2709,9 +2716,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     if (isD4) {
         // The Game the host opened with the storage; a spawn that comes
         // first opens it here.
-        auto& cache = D4Cache();
-        cache.SetContentProvider(provider);
-        source = io::D4ModelAdapter::Load(ref, cache);
+        source = io::D4ModelAdapter::Load(ref, D4Cache(), d4Outfit);
     }
 #endif
     if (!source)

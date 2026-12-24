@@ -12,6 +12,7 @@
 
 #include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
+#include "renderer/profiles/diablo4/d4_persona.h"
 #include "whiteout/flakes/types.h"
 
 #include <array>
@@ -82,6 +83,8 @@ struct D4GameTexture {
     };
     Kind kind = Kind::None;
     i32 sno = -1;
+    /// A player's own, over @ref sno, where its persona has one.
+    D4PersonaTexture persona = D4PersonaTexture::None;
 };
 
 /// @brief The engine's texture for @p slot when neither the material nor the

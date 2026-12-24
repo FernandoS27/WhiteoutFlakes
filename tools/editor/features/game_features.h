@@ -37,6 +37,9 @@ public:
     GameFeatures(renderer::RenderService& service, io::LoadTaskRunner& tasks, DocumentManager& documents,
                  PlaybackController& playback, DocumentLoader& loader);
 
+    /// Once a frame, before the interface is built and the scene ticked.
+    void Update();
+
     WowAppearance* Wow() const {
         return wow_.get();
     }

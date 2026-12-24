@@ -21,6 +21,7 @@
 #include "ui/hotkeys.h"
 #include "ui/mouse_setup.h"
 #include "ui/workspace_layout.h"
+#include "ui/workspaces/preview/preview_workspace.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -362,7 +363,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
 }
 
 bool ViewerUI::DialogWorking() const {
-    return exportDialogs_.PrintWorking();
+    return exportDialogs_.PrintWorking() ||
+           static_cast<const PreviewWorkspace&>(*workspaces_[static_cast<usize>(Workspace::Preview)]).Loading();
 }
 
 bool ViewerUI::EditAfterSettleForShot(std::string_view panel) {

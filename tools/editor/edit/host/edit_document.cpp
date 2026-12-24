@@ -40,6 +40,7 @@
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
 #include "io/mdx_model_adapter.h"
+#include "io/wem/interchange_import.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -970,6 +971,12 @@ bool EditService::StageCopy(DocumentState& state, io::WemDocument& staged) {
         std::fprintf(stderr, "[viewer] Edit Mode: %s could not be derived as %s\n",
                      wem::Profile(session->Profile()).displayName, wem::Profile(drawn).displayName);
         return false;
+    }
+    // As an opened file's is: an interchange file's packed maps have no team
+    // colour, which Reforged reads in their alpha.
+    if (session->Profile() == wem::ProfileId::Generic) {
+        wem::Diagnostics unheard;
+        io::RestateOrms(staged.document, drawn, service_.Scene().ActiveContentProvider(), unheard);
     }
     // Written as ▸ Classic reaches the renderer here and nowhere else: the
     // actor is built from the classic file, so the viewport, every weight view

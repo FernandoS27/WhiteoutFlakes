@@ -104,7 +104,20 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
     table->SetActorStencil(hero ? 0x20 : adapter.ActorType() == kMonster ? 0x80 : 0);
     table->SetDruidForm(static_cast<u8>(adapter.Form()));
     table->SetGameLights(adapter.GameLights());
+    table->SetPersona(adapter.Persona(), adapter.PersonaTextures(), adapter.SkinTextures());
     return table;
+}
+
+void RefreshD4Colours(D4SurfaceTable& table, const io::D4ModelAdapter& adapter) {
+    std::vector<D4Surface>& surfaces = table.Surfaces();
+    for (usize g = 0; g < adapter.Geosets().size() && g < surfaces.size(); ++g) {
+        const sno::d4::Dye* dye = adapter.DyeOf(g);
+        D4Surface& own = surfaces[g];
+        own.dye = dye ? std::optional(D4ActorAppearance::FromDye(*dye)) : std::nullopt;
+        for (u32 l = own.laterBegin; l < own.laterBegin + own.laterCount && l < surfaces.size(); ++l)
+            surfaces[l].dye = own.dye;
+    }
+    table.SetPersona(adapter.Persona(), adapter.PersonaTextures(), adapter.SkinTextures());
 }
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

@@ -168,6 +168,7 @@ void ViewerUI::BuildPanels(UiFrame& frame) {
     // strips put down a drag left in flight where they are built.
     frame.Module(Workspace::Workshop).Panels(frame);
     PanelsOf(Workspace::Effects, frame);
+    PanelsOf(Workspace::Preview, frame);
     // Asked whether or not Animations is up: its panel drops a gesture and its
     // timeline puts back a key move left in flight where they are built.
     frame.Module(Workspace::Animations).Panels(frame);

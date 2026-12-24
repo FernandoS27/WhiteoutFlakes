@@ -1093,7 +1093,8 @@ constexpr std::array kOptions = {
             return Status{};
         }},
     Option{"--d4-outfit", "", "s", Group::Gates, "<words>",
-        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, dye:<Dye>, form:<human|werebear|werewolf>, sheathed or item names, comma-separated",
+        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, <slot>:<item>, dye:<Dye>, hair:, skin:<n> and the rest "
+        "of the body, form:<human|werebear|werewolf>, sheathed, hide_helm or item names, comma-separated",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.drawTraceOptions.anim.d4Outfit = v[0];
             return Status{};

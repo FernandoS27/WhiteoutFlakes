@@ -54,6 +54,13 @@ std::optional<u32> TextureBehindImage(const wem::Document& document, const gltf:
     return index;
 }
 
+/// Names @p image after the map it holds, as its suggested file is, once the
+/// join key has served: the name is what a reader of the file shows.
+void NameForReaders(gltf::Image& image) {
+    if (!image.uri.empty())
+        image.name = image.uri.substr(0, image.uri.rfind('.'));
+}
+
 /// How each image's pixels have to be restated, from the slots that bind it. An
 /// image a material also samples as colour or data keeps its pixels: rewriting
 /// them for the normal binding would break the other.
@@ -162,6 +169,7 @@ void ExportImages(const GltfExportRequest& request, const wem::Document& documen
             ++counters.failed;
             continue;
         }
+        NameForReaders(image);
         EncodedTexture png{{}, "no provider"};
         if (const auto found = baked.find(*index); found != baked.end()) {
             png = EncodePng(found->second.texture, NormalPacking::None);
@@ -228,6 +236,7 @@ std::string WriteMadeDocumentAsGlb(const wem::Document& document, wem::ProfileId
         const auto found = index ? pixels.find(*index) : pixels.end();
         if (found == pixels.end() || found->second == nullptr)
             continue;
+        NameForReaders(image);
         const EncodedTexture png = EncodePng(*found->second, NormalPacking::None);
         if (!png) {
             diagnostics.warn(wem::DiagCode::TextureUnresolved, "a picture of the GLB keeps its URI: " + png.problem);

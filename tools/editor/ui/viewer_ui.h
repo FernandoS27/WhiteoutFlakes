@@ -85,6 +85,7 @@ public:
     /// Free what the panels hold on the device, while it is alive.
     void Shutdown() {
         welcomeWindow_.Shutdown();
+        Module(Workspace::Preview).Shutdown();
         Module(Workspace::Materials).Shutdown();
         Module(Workspace::Workshop).Shutdown();
         nodeInspector_.Shutdown();

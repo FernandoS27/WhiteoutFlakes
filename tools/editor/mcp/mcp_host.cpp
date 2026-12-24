@@ -240,6 +240,7 @@ McpHost::McpHost(ViewerApp& app) : app_(app) {
         {"doc_new", RunDocNew},
         {"doc_open", RunDocOpen},
         {"doc_save", RunDocSave},
+        {"wardrobe", RunWardrobe},
         {"command_find", RunCommandFind},
         {"command_run", RunCommandRun},
         {"docs_search", RunDocsSearch},

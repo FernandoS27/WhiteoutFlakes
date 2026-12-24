@@ -1,5 +1,6 @@
 #include "documents/document.h"
 
+#include "documents/d4_wardrobe_state.h"
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
 #include "edit/drawn_file.h"
@@ -10,8 +11,8 @@
 namespace whiteout::flakes {
 
 DocumentState::DocumentState()
-    : drawn(std::make_unique<edit::DrawnFile>()), repose(std::make_unique<ReposeState>()),
-      workshop(std::make_unique<WorkshopState>()) {}
+    : d4Wardrobe(std::make_unique<D4WardrobeState>()), drawn(std::make_unique<edit::DrawnFile>()),
+      repose(std::make_unique<ReposeState>()), workshop(std::make_unique<WorkshopState>()) {}
 DocumentState::DocumentState(DocumentState&&) noexcept = default;
 DocumentState& DocumentState::operator=(DocumentState&&) noexcept = default;
 DocumentState::~DocumentState() = default;

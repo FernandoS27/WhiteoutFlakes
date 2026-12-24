@@ -11,12 +11,14 @@
 #include "core/surface_vocabulary.h"
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
+#include "renderer/profiles/diablo4/d4_persona.h"
 #include "whiteout/flakes/types.h"
 
 #include <array>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -142,6 +144,28 @@ public:
         effectValues_ = values;
         effectFade_ = fade;
     }
+    /// A player's body colours, over every surface's rows; null for none.
+    const D4Persona* Persona() const {
+        return persona_.get();
+    }
+    /// Its texture @p t as an index into the adapter's GetTextures(); -1 for none.
+    i32 PersonaTexture(D4PersonaTexture t) const {
+        return t == D4PersonaTexture::None ? -1 : personaTextures_[static_cast<usize>(t)];
+    }
+    /// The texture to draw where a program reads the adapter's @p index: the
+    /// skin's own colour in place of its material's.
+    i32 SkinTexture(i32 index) const {
+        for (const auto& [from, to] : skinTextures_)
+            if (from == index)
+                return to;
+        return index;
+    }
+    void SetPersona(std::shared_ptr<const D4Persona> persona, const std::array<i32, kD4PersonaTextures>& textures,
+                    std::vector<std::pair<i32, i32>> skin) {
+        persona_ = std::move(persona);
+        personaTextures_ = textures;
+        skinTextures_ = std::move(skin);
+    }
     /// Route B's light programs, the install's (P13); null when route B is off.
     const std::shared_ptr<const D4GameLightPrograms>& GameLights() const {
         return gameLights_;
@@ -159,9 +183,16 @@ private:
     Vector4f effectValues_{1.0f, 1.0f, 1.0f, 0.0f};
     Vector4f effectFade_{1.0f, 1.0f, 1.0f, 0.0f};
     std::shared_ptr<const D4GameLightPrograms> gameLights_;
+    std::shared_ptr<const D4Persona> persona_;
+    std::array<i32, kD4PersonaTextures> personaTextures_{-1, -1, -1, -1};
+    std::vector<std::pair<i32, i32>> skinTextures_;
 };
 
 /// @brief One surface per geoset of @p adapter, in geoset order, then their later passes'.
 std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& adapter);
+
+/// @brief @p adapter's colours again (D4ModelAdapter::SetColours): each slot's
+///        dye and the body's, on the table built from it.
+void RefreshD4Colours(D4SurfaceTable& table, const io::D4ModelAdapter& adapter);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

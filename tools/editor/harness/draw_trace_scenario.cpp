@@ -130,32 +130,34 @@ void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::An
 #endif
 }
 
-void DressD4Player(renderer::RenderService& renderer, const cli::AnimScenario& anim,
-                   const std::filesystem::path& model) {
+std::shared_ptr<const io::D4PlayerDesc> D4OutfitFor(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                                                    const std::filesystem::path& model) {
 #if WDX_ENABLE_D4
     if (anim.d4Outfit.empty())
-        return;
+        return nullptr;
     // A storage path (`base:meta\Actor\barbarianM.acr`): the actor is its stem.
     std::string name = io::PathToUtf8(model);
     name = name.substr(name.find_last_of("\\/:") + 1);
     name = name.substr(0, name.rfind('.'));
-    io::D4AssetCache& cache = renderer.Loader().D4Cache();
-    const sno::d4::Game* game = cache.Game();
+    const sno::d4::Game* game = renderer.Loader().D4Cache().Game();
     const sno::TocEntry* e = game ? game->find(sno::SnoGroup::Actor, name) : nullptr;
     const auto actor = e ? game->actor(e->snoId) : std::nullopt;
     if (!actor) {
         std::cerr << "[dtrace] --d4-outfit: no Diablo IV actor named '" << name << "'" << std::endl;
-        return;
+        return nullptr;
     }
     std::vector<std::string> issues;
-    cache.SetOutfit(actor->snoId, io::D4PlayerDesc::Parse(*game, *actor, anim.d4Outfit, &issues));
+    auto outfit =
+        std::make_shared<const io::D4PlayerDesc>(io::D4PlayerDesc::Parse(*game, *actor, anim.d4Outfit, &issues));
     for (const std::string& issue : issues)
         std::cerr << "[dtrace] --d4-outfit: " << issue << std::endl;
     std::cout << "[dtrace] scenario: outfit " << anim.d4Outfit << std::endl;
+    return outfit;
 #else
     (void)renderer;
     (void)anim;
     (void)model;
+    return nullptr;
 #endif
 }
 

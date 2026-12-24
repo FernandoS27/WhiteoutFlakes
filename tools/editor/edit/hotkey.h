@@ -36,6 +36,7 @@ enum class Hotkey : u16 {
     IsolateHold,
     CycleDepth,
     ReposeCompare,
+    Wardrobe,
     // Selection
     SelectAll,
     SelectNone,

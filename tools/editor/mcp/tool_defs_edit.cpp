@@ -836,8 +836,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "(data/hd/character/enemy/fallen1.json) opens the whole character, and so does a monster's name "
             "(fallen2) while that game's storage is open. A Diablo IV actor, appearance or particle system opens "
             "by its storage path (base:meta\\Actor\\barbarianM.acr, .app, .prt); outfit dresses a player as "
-            "it opens: comma-separated words, tier:<n> (one of the class's outfits, from 0), dye:<Dye> (every "
-            "worn armour piece), sheathed, look:<n> (an NPC's look), or an item's name. Converting to the "
+            "it opens, in the words the wardrobe tool reads and changes it by. Converting to the "
             "editor's document keeps every mesh and node as the file has them unless optimize is true. Only "
             "Warcraft III Classic, Reforged and Generic documents are editable; others open for rendering. "
             "Answers with the document's id and revision, which every later call can pass. document in place of "
@@ -849,6 +848,34 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "document":{"type":"string","minLength":1,"description":"An open document's id (editor_status lists them): made the active tab."},
             "outfit":{"type":"string","minLength":1},
             "optimize":{"type":"boolean","default":false}},
+            "additionalProperties":false})",
+                      errors))
+            out.push_back(std::move(t));
+    }
+    {
+        ToolDef t;
+        t.name = "wardrobe";
+        t.title = "Dress a Diablo IV character";
+        t.description =
+            "Reads and changes what the active document's Diablo IV player, mount or NPC wears, and lists what it "
+            "could. class and gender turn a player into another one in the same tab. outfit is comma-separated words "
+            "over what it wears now: bare (everything off), tier:<n> (one of the class's plain outfits, from 0), "
+            "helm:, chest:, gloves:, legs:, boots:, barding: and a weapon slot's name with an item or none, "
+            "<slot>_dye:<Dye>, dye:<Dye> (every worn armour piece), face:, skin:<n>, hair:, hair_color:, eyes:, beard:, "
+            "marking:, marking_color:, makeup:, jewelry:, form:<human|werebear|werewolf>, draw:<weapon slot>, "
+            "sheathed, unsheathed, hide_helm, show_helm, look:<n> (an NPC's). list names a slot, a part of the body "
+            "or dye, and returns the words to choose from with the game's names; search filters them by name, set or "
+            "file. The outfit shows in render and goes into every export.";
+        t.annotations = {false, false, true, true};
+        t.mutates = true;
+        if (SetSchema(t, R"({"type":"object","properties":{
+            "class":{"type":"string","minLength":1,"description":"Barbarian, Sorcerer...: the whole character changes."},
+            "gender":{"type":"string","enum":["male","female"]},
+            "outfit":{"type":"string","minLength":1},
+            "list":{"type":"string","minLength":1,"description":"chest, main, hair, dye..."},
+            "search":{"type":"string"},
+            "limit":{"type":"integer","minimum":1,"maximum":500,"default":30},
+            "offset":{"type":"integer","minimum":0,"default":0}},
             "additionalProperties":false})",
                       errors))
             out.push_back(std::move(t));

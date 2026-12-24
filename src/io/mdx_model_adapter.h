@@ -25,6 +25,10 @@ public:
     void SetDeformableGeosets(std::vector<i32> geosets) {
         deformable_ = std::move(geosets);
     }
+    /// @brief Reads a texture only normal or packed slots bind as linear,
+    ///        whatever its file is called: an interchange file's maps follow no
+    ///        naming of Warcraft III's.
+    void ReadMapsBySlot();
     std::vector<::whiteout::flakes::renderer::model::TextureData> GetTextures() override;
     std::vector<::whiteout::flakes::renderer::model::MaterialData> GetMaterials() override;
     ::whiteout::flakes::renderer::model::SkeletonData GetSkeleton() override;
@@ -97,6 +101,7 @@ private:
 
     std::vector<i32> boneGateGeoset_;
     std::vector<i32> deformable_;
+    std::vector<bool> linear_; ///< By texture; empty leaves it to the file names.
 
     i32 MapPE2FilterMode(whiteout::u32 mdxMode) const;
     i32 MapShadingFlags(whiteout::mdx::Layer::ShadingFlag sf) const;

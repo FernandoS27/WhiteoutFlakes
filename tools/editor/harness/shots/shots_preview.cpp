@@ -5,6 +5,8 @@
 #include "harness/shots/shot_table.h"
 
 #include "app/viewer_app.h"
+#include "documents/d4_wardrobe_state.h"
+#include "documents/document_manager.h"
 #include "features/d2r_parts.h"
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
@@ -50,10 +52,25 @@ bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
         const OwParts* ow = app.Features().Ow();
         return ow && !ow->List().carried.empty();
     }
-    if (panel == "d4-equip") {
-        workspace.shotPopup_ = "##d4equip";
+    if (panel.starts_with("d4-wardrobe")) {
         D4Wardrobe* d4 = app.Features().D4Outfit();
-        return d4 && (!d4->Slots().empty() || d4->NpcLookCount() >= 2);
+        if (!d4 || d4->Slots().empty() || !d4->ReadNow())
+            return false;
+        D4WardrobeState& state = *app.Documents().ActiveState().d4Wardrobe;
+        state.open = true;
+        if (panel == "d4-wardrobe-weapons")
+            for (const D4Wardrobe::Slot& slot : d4->Slots())
+                if (slot.weapon) {
+                    state.slot = slot.id;
+                    break;
+                }
+        d4->Stand();
+        return true;
+    }
+    if (panel == "d4-npc") {
+        workspace.shotPopup_ = "##d4npc";
+        const D4Wardrobe* d4 = app.Features().D4Outfit();
+        return d4 && d4->NpcLookCount() >= 2;
     }
     if (panel == "d4-clip") {
         workspace.shotPopup_ = "##d4clip";
@@ -108,10 +125,27 @@ constexpr ShotInstance kRows[] = {
      .args = "--ui-shot-width 1600 --ui-shot-scene",
      .model = "contentmanifestfiles/windows-rdev/02e0000000000291.stu"},
 
-    // A Diablo IV player's Equip: the Barbarian bare, from the install's storage.
-    {.name = "d4-equip",
-     .args = "--ui-shot-width 1600 --ui-shot-scene",
+    // A Diablo IV player's wardrobe: the Barbarian bare, from the install's
+    // storage, in both interfaces, narrow, right to left, and at his weapons;
+    // and a mount's, which has no body to choose.
+    {.name = "d4-wardrobe",
+     .args = "--ui-shot-width 1920 --ui-shot-height 1080 --ui-shot-scene",
      .model = "base:meta\\Actor\\barbarianM.acr"},
+    {.id = "d4-wardrobe-light",
+     .name = "d4-wardrobe",
+     .args = "--ui-shot-width 1920 --ui-shot-height 1080 --ui-shot-scene --ui-shot-interface light",
+     .model = "base:meta\\Actor\\barbarianM.acr"},
+    {.id = "d4-wardrobe-narrow",
+     .name = "d4-wardrobe",
+     .args = "--ui-shot-width 1280 --ui-shot-scene",
+     .model = "base:meta\\Actor\\sorcererF.acr"},
+    {.name = "d4-wardrobe-weapons",
+     .args = "--ui-shot-width 1920 --ui-shot-height 1080 --ui-shot-scene",
+     .model = "base:meta\\Actor\\barbarianM.acr"},
+    {.id = "d4-wardrobe-mount",
+     .name = "d4-wardrobe",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "base:meta\\Actor\\Mount_White_Horse.acr"},
 
     // A Diablo IV clip's Clip: the Fallen Shaman's knockback alone, opened as a
     // bare `.ani`, whose permutations are its variants; in both interfaces.

@@ -29,8 +29,8 @@ struct Influences {
     u32 count = 0;
 };
 
-/// A vertex's live lanes, one a node, summing to 1; the root without any.
-Influences InfluencesOf(const renderer::model::VertexInfluence* in, std::span<const i32> nodeOf) {
+/// A vertex's live lanes, one a node, summing to 1; @p root without any.
+Influences InfluencesOf(const renderer::model::VertexInfluence* in, std::span<const i32> nodeOf, u32 root) {
     Influences out;
     f32 total = 0.0f;
     for (int lane = 0; in && lane < 4; ++lane) {
@@ -53,7 +53,7 @@ Influences InfluencesOf(const renderer::model::VertexInfluence* in, std::span<co
     for (u32 k = 0; k < out.count; ++k)
         out.weight[k] /= total;
     if (out.count == 0) {
-        out.node[0] = 0;
+        out.node[0] = root;
         out.weight[0] = 1.0f;
         out.count = 1;
     }
@@ -271,7 +271,8 @@ bool BuildMesh(const Geoset& geoset, std::span<const i32> nodeOf, wem::Model& mo
     std::vector<geom::VertexId> vertexOf(count);
     std::unordered_map<std::string, geom::VertexId> welded;
     for (usize k = 0; k < count; ++k) {
-        const Influences influences = InfluencesOf(geoset.skin ? &geoset.skin->influences[k] : nullptr, nodeOf);
+        const Influences influences =
+            InfluencesOf(geoset.skin ? &geoset.skin->influences[k] : nullptr, nodeOf, geoset.root);
         const Vector3f& position = geoset.vertices[k].position;
         std::string key(reinterpret_cast<const char*>(&position), sizeof(position));
         key.append(reinterpret_cast<const char*>(influences.node.data()), sizeof(u32) * influences.count);

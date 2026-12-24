@@ -51,6 +51,7 @@ struct D4GameLightPrograms;
 struct D4GameMaterial;
 struct D4GameSkin;
 struct D4GameTexture;
+struct D4Persona;
 struct D4Surface;
 class D4DecalGround;
 class D4PoseHistory;
@@ -109,6 +110,7 @@ public:
         std::span<const gfx::TextureHandle> depthTextures;
         std::span<const gfx::TextureHandle> depthVsTextures;
         const D4ActorAppearance* look = nullptr;
+        const D4Persona* persona = nullptr; ///< D4SurfaceTable::Persona
         u8 actorStencil = 0;
         u8 druidForm = 0;
         /// The actor's effect values and fade (D4SurfaceTable::EffectValues,

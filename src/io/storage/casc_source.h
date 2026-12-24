@@ -99,10 +99,14 @@ public:
                                             ProgressMonitor* progress = nullptr);
 
     bool Read(const std::string& path, SourceRead& out) const override;
+    bool ReadLocale(const std::string& path, std::string_view locale, SourceRead& out) const override;
     bool ReadById(u32 fileId, SourceRead& out) const override;
     u32 FileIdForPath(const std::string& path) const override;
     std::string PathForFileId(u32 fileId) const override;
     void ForEach(const std::function<void(std::string_view)>& each) const override;
+    std::shared_ptr<const void> Identity() const override {
+        return shared_;
+    }
     const std::string& Root() const override {
         return shared_->Root();
     }

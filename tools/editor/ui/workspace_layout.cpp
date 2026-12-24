@@ -45,9 +45,9 @@ struct PanelState {
 /// Each workspace's panel at the workspace's index, the left-hand windows
 /// after them in `LeftPanel`'s order.
 constexpr u32 kLeftPanel = kWorkspaceCount;
-constexpr u32 kLeftPanels = 2;
-constexpr const char* kLeftPanelKeys[kLeftPanels] = {"uvwindow", "tvanimwindow"};
-constexpr const char* kLeftPanelIds[kLeftPanels] = {"###uvwindow", "###tvanimwindow"};
+constexpr u32 kLeftPanels = 3;
+constexpr const char* kLeftPanelKeys[kLeftPanels] = {"uvwindow", "tvanimwindow", "d4bodywindow"};
+constexpr const char* kLeftPanelIds[kLeftPanels] = {"###uvwindow", "###tvanimwindow", "###d4bodywindow"};
 
 constexpr u32 IndexOf(LeftPanel which) {
     return kLeftPanel + static_cast<u32>(which);
@@ -76,6 +76,9 @@ ImGuiID WindowIdOf(u32 panel) {
 }
 
 f32 DefaultWidth(Workspace workspace) {
+    // Preview's is the wardrobe's, whose grid takes what the window can spare.
+    if (workspace == Workspace::Preview)
+        return std::floor(ImGui::GetMainViewport()->WorkSize.x * kWardrobePanelShare);
     return workspace == Workspace::Workshop ? kWorkshopPanelWidth : kNodePanelWidth;
 }
 
@@ -103,11 +106,13 @@ f32 ClampLeftWidth(f32 width, f32 room) {
     return std::floor(std::clamp(width, least, std::max(least, room - least)));
 }
 
-/// Half the room by default.
+/// Half the room by default; the Body panel its share of the window.
 f32 LeftWidthOf(const ViewerApp& app, LeftPanel which) {
     const f32 room = LeftRoom(app);
     const PanelState& panel = s_panels[IndexOf(which)];
-    return ClampLeftWidth(panel.width > 0.0f ? panel.width : room * 0.5f, room);
+    const f32 fresh =
+        which == LeftPanel::D4Body ? ImGui::GetMainViewport()->WorkSize.x * kBodyPanelShare : room * 0.5f;
+    return ClampLeftWidth(panel.width > 0.0f ? panel.width : fresh, room);
 }
 
 void Save() {

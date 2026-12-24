@@ -72,6 +72,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 struct D4GameLightPrograms;
 struct D4GameMaterial;
 struct D4GameSkin;
+struct D4Persona;
 struct D4RigSource;
 } // namespace whiteout::flakes::renderer::profiles::diablo4
 
@@ -82,6 +83,7 @@ class IContentProvider;
 class D4Animation;
 struct D4Assembly;
 struct D4PlayerDesc;
+enum class D4Arm : u8;
 enum class D4Slot : u8;
 enum class D4Form : u8;
 
@@ -188,8 +190,12 @@ public:
     ///        name) through @p cache's Game; an animation opens on its
     ///        appearance, a particle system on no geometry.
     static std::shared_ptr<D4ModelAdapter> Load(const ContentRef& ref, D4AssetCache& cache);
-    /// @brief As @ref Load; a player in @p outfit (null: bare).
+    /// @brief As @ref Load; a player, a mount or an NPC in @p outfit (null: bare).
     static std::shared_ptr<D4ModelAdapter> Load(const ContentRef& ref, D4AssetCache& cache, const D4PlayerDesc* outfit);
+    /// @brief Actor @p snoId of @p game in @p outfit: a restyle, which stays
+    ///        with the Game its model was read with.
+    static std::shared_ptr<D4ModelAdapter> LoadActor(const std::shared_ptr<const sno::d4::Game>& game, i32 snoId,
+                                                     D4AssetCache& cache, const D4PlayerDesc& outfit);
     /// @brief The actor or appearance @p snoId names, as @ref Load opens it:
     ///        a mesh particle's model, or an effect's actor in look
     ///        @p lookHash (0 its default). Null for any other group.
@@ -234,6 +240,11 @@ public:
     }
     /// @brief The shown geosets' box at rest.
     ::whiteout::flakes::ModelBounds GetBounds() override;
+    /// @brief The box of what D4Slot number @p slot shows, -1 for what no slot
+    ///        does: a player's head, under @p pose (FrameState's
+    ///        `boneWorldMatrices`), at rest without. Not valid when nothing of
+    ///        it shows.
+    ::whiteout::flakes::ModelBounds BoundsAt(i32 slot, std::span<const Matrix44f> pose = {}) const;
     /// @brief The ragdoll controller's rig (d4_physics.h), then the shown
     ///        sub-objects' cloth (d4_cloth.h); none without physics.
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
@@ -304,13 +315,14 @@ public:
     const TrailEntry* FindTrail(i32 snoId) const;
     /// @brief Rope @p snoId as the plan read it; null when it was not.
     const RopeEntry* FindRope(i32 snoId) const;
-    /// @brief A dressed player's weapon: its actor, riding node @p node at
-    ///        @p offset inside the node's world (as @ref Hardpoint gives it,
-    ///        moved by the worn items' offsets).
+    /// @brief A dressed player's weapon or back item, or a mount's trophy: its
+    ///        actor, riding node @p node at @p offset inside the node's world
+    ///        (as @ref Hardpoint gives it, moved by the worn items' offsets).
     struct Attachment {
         i32 actor = -1;
         i32 node = 0;
         Matrix44f offset = Matrix44f::identity();
+        D4Arm arm{};
     };
     const std::vector<Attachment>& Attachments() const {
         return attachments_;
@@ -378,6 +390,8 @@ public:
     }
     /// @brief Part @p part's appearance (0 the actor's own).
     const sno::d4::Appearance& PartAppearance(u32 part) const;
+    /// Take the rest positions of @p geoset into @p bounds.
+    void GrowBy(::whiteout::flakes::ModelBounds& bounds, const Geoset& geoset) const;
     /// @brief The parts' appearance ids, 0 first; one entry for a plain model.
     const std::vector<i32>& PartIds() const {
         return partIds_;
@@ -421,6 +435,35 @@ public:
     i32 ActorId() const {
         return actorId_;
     }
+    /// @brief The Game it was read with; null for one built from parts at hand.
+    const std::shared_ptr<const sno::d4::Game>& SharedGame() const {
+        return game_;
+    }
+    /// @brief What a dressed player, mount or NPC wears; null for anything else.
+    const std::shared_ptr<const D4PlayerDesc>& Outfit() const {
+        return outfit_;
+    }
+    /// @brief Wear @p outfit's colours: each slot's dye and the body's. In
+    ///        everything else it is the outfit the model was read in
+    ///        (D4PlayerDesc::SameShape). @ref GetTextures and the surface table
+    ///        (RefreshD4Colours) follow.
+    void SetColours(const D4PlayerDesc& outfit);
+    /// @brief The body's colours; null when the outfit chooses none.
+    const std::shared_ptr<const renderer::profiles::diablo4::D4Persona>& Persona() const {
+        return persona_;
+    }
+    /// @brief Their textures as indices into @ref GetTextures, by
+    ///        D4PersonaTexture; -1 for none.
+    const std::array<i32, 4>& PersonaTextures() const {
+        return bodyTextures_.persona;
+    }
+    /// @brief The skin's own colour textures, as (index of the material's,
+    ///        index of the one to draw instead) into @ref GetTextures.
+    const std::vector<std::pair<i32, i32>>& SkinTextures() const {
+        return bodyTextures_.skin;
+    }
+    /// @brief The paths of the textures @p outfit's body adds to this model's.
+    std::vector<std::string> BodyTexturePaths(const D4PlayerDesc& outfit) const;
     /// @brief Bones + 1: node 0 is the model root.
     usize NodeCount() const {
         return restWorld_.size();
@@ -436,7 +479,8 @@ private:
     /// Reads GlobalData's states when @p state names one; before any material.
     void SetShaderMapState(const sno::d4::Game& game, u32 state);
     /// @ref Load past the name: @p entry of @p group, @p what naming it in the log.
-    static std::shared_ptr<D4ModelAdapter> LoadEntry(const sno::d4::Game& game, sno::SnoGroup group,
+    static std::shared_ptr<D4ModelAdapter> LoadEntry(const std::shared_ptr<const sno::d4::Game>& shared,
+                                                     sno::SnoGroup group,
                                                      const sno::TocEntry& entry, D4AssetCache& cache,
                                                      const std::string& what, u32 lookHash = 0,
                                                      const D4PlayerDesc* outfit = nullptr,
@@ -458,6 +502,15 @@ private:
     const sno::d4::Cloth* ClothDef(i32 snoId) const;
     renderer::profiles::diablo4::D4RigSource RigSource() const;
     i32 TextureFor(const sno::d4::Game& game, i32 snoId);
+    /// A persona's textures, listed after @ref textures_, and what draws them.
+    struct BodyTextures {
+        std::vector<std::string> paths;
+        std::array<i32, 4> persona{-1, -1, -1, -1};
+        std::vector<std::pair<i32, i32>> skin;
+    };
+    BodyTextures BodyTexturesOf(const renderer::profiles::diablo4::D4Persona* persona) const;
+    /// @p outfit's body on @p actor. Once every other texture is listed.
+    void SetPersona(const sno::d4::Actor& actor, const D4PlayerDesc& outfit);
     /// Materials() index of @p materialId, read and its block built on first use.
     i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider);
     /// Read @p entry's shader and build its block.
@@ -476,6 +529,8 @@ private:
                      const std::array<u8, 4>* indices, const std::array<u8, 4>* weights,
                      i32 (&nodes)[4], f32 (&w)[4]) const;
 
+    std::shared_ptr<const sno::d4::Game> game_;
+    std::shared_ptr<const D4PlayerDesc> outfit_;
     std::unique_ptr<const sno::d4::Appearance> appearance_;
     /// Parts 1..n of an assembled player.
     std::vector<std::unique_ptr<const sno::d4::Appearance>> parts_;
@@ -508,6 +563,8 @@ private:
     std::vector<ActorPayload> actorPayloads_;
     std::vector<Attachment> attachments_;
     std::vector<Texture> textures_;
+    std::shared_ptr<const renderer::profiles::diablo4::D4Persona> persona_;
+    BodyTextures bodyTextures_;
     std::vector<Matrix44f> inverseBind_;
     std::vector<Matrix44f> restWorld_;
     std::vector<i32> nodeParent_;

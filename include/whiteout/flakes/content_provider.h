@@ -12,6 +12,7 @@
 #include "types.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -173,6 +174,27 @@ public:
     virtual std::string GameStoredPath(ProductId game, const std::string& path) const {
         (void)game;
         (void)path;
+        return {};
+    }
+
+    /// @brief One game's opened install, read apart from the provider.
+    struct StorageView {
+        /// The same object for every provider that reads this install, so what
+        /// was parsed from it can be shared between them; null for no view.
+        std::shared_ptr<const void> id;
+        /// Read @p path from the storage alone, on any thread. It holds the
+        /// storage open and may outlive the provider.
+        std::function<std::optional<std::vector<u8>>(const std::string& path)> read;
+        /// The same in one of the install's languages ("deDE"); nothing when
+        /// it has none of the file in it. Empty where a storage has no such reads.
+        std::function<std::optional<std::vector<u8>>(const std::string& path, const std::string& locale)> readLocale;
+    };
+    /// @brief @p game's install as this provider has it configured, opened
+    ///        when it is not yet. Safe from any thread.
+    /// @return An empty view from a provider with no single storage for it,
+    ///         and for Warcraft III, whose reads go by the provider's own tier.
+    virtual StorageView ViewStorage(ProductId game) {
+        (void)game;
         return {};
     }
 

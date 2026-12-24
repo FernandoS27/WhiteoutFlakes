@@ -521,7 +521,8 @@ census tools/editor/harness/shots/shots_physics.cpp ForShot 5
 census tools/editor/harness/shots/shots_profiles.cpp Workspace:: 2
 # the second profile the scenario adds, by the helper the Mesh and Nodes ones share.
 census tools/editor/harness/shots/shots_profiles.cpp ForShot 1
-census tools/editor/harness/shots/shots_shell.cpp Workspace:: 16
+# D4_WARDROBE_MODE_DESIGN.md: a shot waits for the Preview module's item pictures.
+census tools/editor/harness/shots/shots_shell.cpp Workspace:: 17
 # two more windows opened: Face Lines and the print export's parts.
 census tools/editor/harness/shots/shots_shell.cpp ForShot 28
 # W2d: the module a scenario finds by its workspace
@@ -690,14 +691,16 @@ census tools/editor/ui/workspaces/uv/uv_workspace.cpp Workspace:: 1
 # W2d: the Workshop's panels, window and view asked of its module by name, until W2e folds the asks over the shown one
 # W2d: the view cube and the settings file read the Portrait Maker through the Workshop module's type, until W2e
 # the Workshop module asked whether it wants the mouse before a node is hovered.
-census tools/editor/ui/viewer_frame.cpp Workspace:: 25
+# D4_WARDROBE_MODE_DESIGN.md: the Wardrobe's two panels are Preview's, drawn where every workspace's are.
+census tools/editor/ui/viewer_frame.cpp Workspace:: 26
 # W2d (section 5.2): Effects' keys, its stage and its Delete asked of its module by name, until W2e (Delete, V1).
 # W2d (section 5.2): Materials' key asked of its module by name, until W2e.
 # W2d (section 5.2, step 5): Materials' and Profiles' Delete and Materials' go-to asked of their modules by name, until W2e (Delete, V1).
 # W2d: a module asked by its workspace, where the shell called its components, until W2e folds the asks over the shown one
 # W2d: Delete, Undo and Redo ask the Nodes, Animations, Mesh and Skin modules by name until W2e folds them over the shown one
 # W2d: SteeredCamera asks the Animations module for Auto Camera by its type, as Effects() asks for the stage, until W2e
-census tools/editor/ui/viewer_ui.cpp Workspace:: 31
+# D4_WARDROBE_MODE_DESIGN.md: Preview has keys of its own while the Wardrobe is up.
+census tools/editor/ui/viewer_ui.cpp Workspace:: 32
 # W2d (section 5.2, step 5): EditorWantsMouse and RenderOffscreen ask a module by its workspace,
 # until W2e folds them over the shown workspace.
 # W2d (section 5.2, step 5): the shell asks a module by its workspace, until W2e folds EditorWantsMouse over the shown one.
@@ -726,5 +729,8 @@ census tools/editor/ui/workspace_layout.cpp Workspace:: 1
 census tools/editor/ui/workspace_layout.cpp ForShot 3
 census tools/editor/ui/workspace_layout.h ForShot 3
 census tools/editor/ui/workspaces/preview/preview_workspace.cpp Workspace:: 1
+# D4_WARDROBE_MODE_DESIGN.md: whose side panel it is, and that the Wardrobe is up in Preview alone.
+census tools/editor/ui/workspaces/preview/d4_inventory_panel.cpp Workspace:: 1
+census tools/editor/ui/workspaces/preview/d4_wardrobe_kit.cpp Workspace:: 1
 census tools/editor/ui/workspaces/nodes/nodes_workspace.cpp Workspace:: 3
 census tools/editor/ui/workspaces/nodes/node_ribbon.cpp Workspace:: 1

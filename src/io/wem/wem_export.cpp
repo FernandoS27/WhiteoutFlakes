@@ -688,12 +688,12 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
 
 #if WDX_ENABLE_D4
     // From the adapter, as D2R's: the drawn pieces, the dyes and the poses
-    // (d4_wem_export.h). The ORMs and dyed albedos it composes are media.
+    // (d4_wem_export.h). The ORMs and recoloured maps it composes are media.
     if (auto* d4 = dynamic_cast<D4ModelAdapter*>(&source)) {
         result.formatId = "d4";
         wem::Document document;
         if (!ExportD4ToWem(*d4, provider, document, result.diagnostics,
-                           options.composedMedia ? &result.media : nullptr)) {
+                           options.composedMedia ? &result.media : nullptr, options.recolouredMediaOnly)) {
             result.error = "the Diablo IV model did not convert";
             return result;
         }

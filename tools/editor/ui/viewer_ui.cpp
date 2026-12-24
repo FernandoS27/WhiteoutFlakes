@@ -230,9 +230,14 @@ void ViewerUI::HandleShortcuts() {
     if (ShellFileKeys(io, asking))
         return;
     edit::EditSession* session = ctx_.app.Edit().Session();
-    if (!session)
-        return;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
+    if (!session) {
+        // Nothing to edit, but what Preview shows may have keys of its own.
+        if (!io.WantTextInput && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !io.KeyAlt &&
+            !ImGui::GetTopMostPopupModal())
+            Module(Workspace::Preview).Keys({nullptr, state, io, asking, false});
+        return;
+    }
     // Held, not pressed, and before every guard below: a text field taking the
     // keyboard or a drag starting mid-hold would swallow the RELEASE, and a
     // held mode that misses its release is a mode stuck on with nothing

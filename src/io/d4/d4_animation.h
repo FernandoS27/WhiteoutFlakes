@@ -103,6 +103,9 @@ public:
     i32 VariantCount(i32 sequence) const;
     i32 Variant(i32 sequence) const;
     void SetVariant(i32 sequence, i32 variant);
+    /// @brief The variants and the travel chosen on @p from, for each sequence
+    ///        of the same name here: the same actor in another outfit.
+    void TakeChoices(const D4Animation& from);
     /// @brief The permutation @p sequence plays, its variant's; null past the list.
     const sno::d4::Permutation* Played(i32 sequence) const;
     /// @brief The speed @p sequence plays at.

@@ -128,7 +128,8 @@ reach tools/editor/edit/edit_step.h        54
 # 222 (199): C, T.
 # 223: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
 # 224: features/ow_parts.cpp, Overwatch's Parts, which reads the focus actor off the active tab as d2r_parts.cpp does (OVERWATCH_PLAN.md section 11.3).
-reach tools/editor/documents/document.h   224
+# 229: the Wardrobe of Preview, ui/workspaces/preview/d4_body_panel, d4_inventory_panel, d4_wardrobe_kit.cpp and mcp/tools_wardrobe.cpp, and the shots of it (specs/D4_WARDROBE_MODE_DESIGN.md).
+reach tools/editor/documents/document.h   229
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -154,7 +155,8 @@ reach tools/editor/documents/document.h   224
 # 158: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 165 (158): C, T.
 # 166: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach tools/editor/edit/edit_document.h     166
+# 167: the Wardrobe asks which workspace is up, ui/workspaces/preview/d4_wardrobe_kit.cpp (specs/D4_WARDROBE_MODE_DESIGN.md).
+reach tools/editor/edit/edit_document.h     167
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -181,7 +183,8 @@ reach tools/editor/edit/edit_document.h     166
 # 166: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 191 (166): C, T.
 # 192: ui/backend_notice.cpp: what the viewer says when it opened on another graphics backend than the chosen one (INTEGRATION_FIX_PLAN.md, C7).
-reach tools/editor/app/viewer_app.h        192
+# 196: the Wardrobe of Preview, ui/workspaces/preview/d4_body_panel, d4_inventory_panel, d4_wardrobe_kit.cpp and mcp/tools_wardrobe.cpp (specs/D4_WARDROBE_MODE_DESIGN.md).
+reach tools/editor/app/viewer_app.h        196
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.

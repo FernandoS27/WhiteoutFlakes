@@ -57,6 +57,9 @@ inline constexpr Dp kNodePanelWidth{320.0f};
 /// The Workshop's panel, in the same place and wider: its equivalence tree is
 /// two node names a row. Its donor picker's list.
 inline constexpr Dp kWorkshopPanelWidth{440.0f};
+/// The Diablo IV wardrobe's two panels, as shares of the window.
+inline constexpr f32 kWardrobePanelShare = 0.26f;
+inline constexpr f32 kBodyPanelShare = 0.17f;
 /// How narrow and how wide (a share of the window) a docked panel's left edge
 /// drags it, and how near the right edge a floating one has to be let go to
 /// dock (ui/workspace_layout.h).

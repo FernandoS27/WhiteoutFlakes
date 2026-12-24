@@ -45,23 +45,38 @@ What an actor shows when it is created plays when it opens: particles, trails, r
 <a id="equip"></a>
 ## Players, NPCs and mounts
 
-*Equip*, in the same group, opens a popup that chooses what a player or a mount wears.
+*Wardrobe* (<kbd>I</kbd>), in the same group, dresses a player or a mount. It opens a panel on each side of the view for a player, and one on the right for a mount. A choice shows at once, and the camera and the clip stay as they are.
 
-| Row | Picks |
+*Body*, on the left, is a player's body:
+
+| Control | What it does |
 |---|---|
-| *Class outfit* | One of the outfits the game gives the class, worn whole. |
-| *Undress* | Takes everything off. |
-| *Helm*, *Chest*, *Gloves*, *Legs*, *Boots* | One row per slot. Each row picks an item and its dye. *Undyed* wears no dye. |
-| *Main hand*, *Off hand* | The weapon held in each hand. |
-| *Sheathe weapons* | Puts the weapons away on the back or the hip, where the game sheathes them. |
+| Class and gender | Another class or gender, in the same tab. A new class starts as one of its ready-made characters. |
+| *Ready-made characters* | The game's own characters, body and outfit. *Random* makes one up from what the class can have. |
 | *Face*, *Hair*, *Beard*, *Jewellery* | The face, the hair, the beard and the jewellery. They follow the game's rules: a helm that covers the hair hides it, and keeps the beard and the face. |
-| *Load outfit* | An outfit saved by name, to wear again. To save what is worn, type a name in the *Preset name* box and press *Save*. |
-| *Look* | For an NPC built of parts: one of the looks the game ships for it. The looks are numbered, because the game stores no names for them. |
-| *Barding* | A mount's armour. |
+| *Skin*, *Hair colour*, *Eyes*, *Markings*, *Makeup* | The colours, the body markings and the makeup the game offers the class. |
+| *Form* | Which shape this druid takes: the body it shows and the animations it plays |
 
-When the game's data has no piece for a slot in the chosen style, the popup lists the slot under *The game's data has no piece for*. The plain body piece shows instead, as in the game.
+*Wardrobe*, on the right, is what the character wears:
 
-Every change loads the model again.
+| Control | What it does |
+|---|---|
+| *Plain outfits* | One of the outfits the game gives the class, worn whole. |
+| *Undress* | Takes everything off. |
+| *Saved outfits* | Characters saved by name, body and outfit, to wear again. A right click renames, replaces or deletes one. |
+| *Helm*, *Chest*, *Gloves*, *Legs*, *Boots*, *Main hand*, *Off hand*, *Back* | One slot each. Pick a slot, and every look it can take shows with the game's own picture of the item. The arrow keys step through the looks. |
+| *Sources* | Where in the game the looks shown come from. The box beside it searches them by name, set or file. |
+| *Wear whole set* | Puts on every piece of the set the chosen look belongs to. |
+| *Pigment* | The pigment of the chosen piece. *Apply to all* gives it to every piece of armour. Weapons take no pigment. |
+| *Take in hand*, *Sheathe weapons* | Which weapons are held. The others hang on the back or at the hip, where the game carries them. |
+| *Hide helm* | Show the head. The helm stays chosen |
+| *Barding*, *Trophy* | A mount's armour, and the trophy that hangs from it. |
+
+<kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> step back and forward through the choices. The view zooms to what is being chosen; a button in each panel turns that off.
+
+An NPC built of parts has *Look* instead: the looks the game ships for it. They are numbered, because the game stores no names for them.
+
+When the game's data has no piece for a slot in the chosen style, the panel lists the slot under *The game's data has no piece for*. The plain body piece shows instead, as in the game.
 
 <a id="export"></a>
 ## Exporting
@@ -69,15 +84,17 @@ Every change loads the model again.
 *File* ▸ *Export* writes a Diablo IV model as glTF, FBX, OBJ or WEM (`.wem`). It writes what is on screen:
 
 - The pieces shown, at their rest pose.
+- What a player holds or wears on the back, and a mount's trophy, each on a node of its own.
 - The skeleton. The game ships no bone names, so each bone is named by its number, in hexadecimal.
 - Every clip the actor plays, sampled 30 times a second, its rest clip first.
 
-The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A slot's dye is baked into the colour map. A `.wem` names the game's own maps instead, and leaves the dyes out.
+The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. The pigments and the colours of the skin, the hair and the eyes are baked into the colour map. A `.wem` names the game's own maps instead, and keeps the recoloured ones as pictures in a folder beside it.
 
 These are not exported:
 
 - The effects.
-- Weapons and other attached actors.
+- The actors that effects attach.
+- The glow of a body marking.
 - The moving parts of effect materials, such as scrolling, noise and dissolve.
 - The upper layers of layered materials.
 
@@ -85,8 +102,6 @@ Edit Mode does not open a Diablo IV model, and Diablo IV models do not convert t
 
 <a id="limits"></a>
 ## What it does not do yet
-
-Skin and hair colour are not applied yet, so hair draws white. A player's class and gender cannot be switched: open the other class's actor instead.
 
 Sound banks, terrain, scenes and worlds do not open.
 

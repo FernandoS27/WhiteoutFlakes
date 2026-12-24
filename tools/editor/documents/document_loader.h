@@ -26,6 +26,7 @@
 namespace whiteout::flakes::io {
 class IContentProvider;
 class LoadTaskRunner;
+struct D4PlayerDesc;
 struct WemDocument;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer {
@@ -47,8 +48,9 @@ public:
 
     /// Synchronous open into a new tab: what the command line and the gates use,
     /// since their work follows immediately. `.pkb`/`.pkfx` go to LoadEffect, and
-    /// a `.wem` opens at its own default profile.
-    bool LoadModel(const std::filesystem::path& path);
+    /// a `.wem` opens at its own default profile. A Diablo IV player, mount or
+    /// NPC opens in @p d4Outfit (null: bare), which stays its tab's.
+    bool LoadModel(const std::filesystem::path& path, std::shared_ptr<const io::D4PlayerDesc> d4Outfit = nullptr);
     /// File > Open: LoadModel when nothing needs waiting for, otherwise the
     /// storage open and client tables first, behind the modal. False only for a
     /// path that cannot be opened at all.
@@ -163,6 +165,8 @@ private:
     /// set before the game follow runs, because the profile is what tells it
     /// which game's storage to point at.
     std::shared_ptr<io::WemDocument> pendingWemDocument_;
+    /// LoadModel's, for the document it opens.
+    std::shared_ptr<const io::D4PlayerDesc> pendingD4Outfit_;
     ::whiteout::models::wem::ProfileId pendingWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId preferredWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     std::optional<::whiteout::models::wem::LengthUnit> importUnits_;

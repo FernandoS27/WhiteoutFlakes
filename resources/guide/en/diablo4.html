@@ -393,45 +393,62 @@
 <p><span class="ui">Effects</span>, in the same group, plays what the actor shows when the game sends it a message: when it dies, when it is highlighted, or when it is destroyed. Its popup lists each message by number.</p>
 
 <h2 id="equip">Players, NPCs and mounts</h2>
-<p><span class="ui">Equip</span>, in the same group, opens a popup that chooses what a player or a mount wears.</p>
+<p><span class="ui">Wardrobe</span> (<kbd>I</kbd>), in the same group, dresses a player or a mount. It opens a panel on each side of the view for a player, and one on the right for a mount. A choice shows at once, and the camera and the clip stay as they are.</p>
+<p><span class="ui">Body</span>, on the left, is a player's body:</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Row</th><th>Picks</th></tr></thead>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Class outfit</span></td><td>One of the outfits the game gives the class, worn whole.</td></tr>
-      <tr><td><span class="ui">Undress</span></td><td>Takes everything off.</td></tr>
-      <tr><td><span class="ui">Helm</span>, <span class="ui">Chest</span>, <span class="ui">Gloves</span>, <span class="ui">Legs</span>, <span class="ui">Boots</span></td><td>One row per slot. Each row picks an item and its dye. <span class="ui">Undyed</span> wears no dye.</td></tr>
-      <tr><td><span class="ui">Main hand</span>, <span class="ui">Off hand</span></td><td>The weapon held in each hand.</td></tr>
-      <tr><td><span class="ui">Sheathe weapons</span></td><td>Puts the weapons away on the back or the hip, where the game sheathes them.</td></tr>
+      <tr><td>Class and gender</td><td>Another class or gender, in the same tab. A new class starts as one of its ready-made characters.</td></tr>
+      <tr><td><span class="ui">Ready-made characters</span></td><td>The game's own characters, body and outfit. <span class="ui">Random</span> makes one up from what the class can have.</td></tr>
       <tr><td><span class="ui">Face</span>, <span class="ui">Hair</span>, <span class="ui">Beard</span>, <span class="ui">Jewellery</span></td><td>The face, the hair, the beard and the jewellery. They follow the game's rules: a helm that covers the hair hides it, and keeps the beard and the face.</td></tr>
-      <tr><td><span class="ui">Load outfit</span></td><td>An outfit saved by name, to wear again. To save what is worn, type a name in the <span class="ui">Preset name</span> box and press <span class="ui">Save</span>.</td></tr>
-      <tr><td><span class="ui">Look</span></td><td>For an NPC built of parts: one of the looks the game ships for it. The looks are numbered, because the game stores no names for them.</td></tr>
-      <tr><td><span class="ui">Barding</span></td><td>A mount's armour.</td></tr>
+      <tr><td><span class="ui">Skin</span>, <span class="ui">Hair colour</span>, <span class="ui">Eyes</span>, <span class="ui">Markings</span>, <span class="ui">Makeup</span></td><td>The colours, the body markings and the makeup the game offers the class.</td></tr>
+      <tr><td><span class="ui">Form</span></td><td>Which shape this druid takes: the body it shows and the animations it plays</td></tr>
     </tbody>
   </table>
 </div>
-<p>When the game's data has no piece for a slot in the chosen style, the popup lists the slot under <span class="ui">The game&#x27;s data has no piece for</span>. The plain body piece shows instead, as in the game.</p>
-<p>Every change loads the model again.</p>
+<p><span class="ui">Wardrobe</span>, on the right, is what the character wears:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Plain outfits</span></td><td>One of the outfits the game gives the class, worn whole.</td></tr>
+      <tr><td><span class="ui">Undress</span></td><td>Takes everything off.</td></tr>
+      <tr><td><span class="ui">Saved outfits</span></td><td>Characters saved by name, body and outfit, to wear again. A right click renames, replaces or deletes one.</td></tr>
+      <tr><td><span class="ui">Helm</span>, <span class="ui">Chest</span>, <span class="ui">Gloves</span>, <span class="ui">Legs</span>, <span class="ui">Boots</span>, <span class="ui">Main hand</span>, <span class="ui">Off hand</span>, <span class="ui">Back</span></td><td>One slot each. Pick a slot, and every look it can take shows with the game's own picture of the item. The arrow keys step through the looks.</td></tr>
+      <tr><td><span class="ui">Sources</span></td><td>Where in the game the looks shown come from. The box beside it searches them by name, set or file.</td></tr>
+      <tr><td><span class="ui">Wear whole set</span></td><td>Puts on every piece of the set the chosen look belongs to.</td></tr>
+      <tr><td><span class="ui">Pigment</span></td><td>The pigment of the chosen piece. <span class="ui">Apply to all</span> gives it to every piece of armour. Weapons take no pigment.</td></tr>
+      <tr><td><span class="ui">Take in hand</span>, <span class="ui">Sheathe weapons</span></td><td>Which weapons are held. The others hang on the back or at the hip, where the game carries them.</td></tr>
+      <tr><td><span class="ui">Hide helm</span></td><td>Show the head. The helm stays chosen</td></tr>
+      <tr><td><span class="ui">Barding</span>, <span class="ui">Trophy</span></td><td>A mount's armour, and the trophy that hangs from it.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> step back and forward through the choices. The view zooms to what is being chosen; a button in each panel turns that off.</p>
+<p>An NPC built of parts has <span class="ui">Look</span> instead: the looks the game ships for it. They are numbered, because the game stores no names for them.</p>
+<p>When the game's data has no piece for a slot in the chosen style, the panel lists the slot under <span class="ui">The game&#x27;s data has no piece for</span>. The plain body piece shows instead, as in the game.</p>
 
 <h2 id="export">Exporting</h2>
 <p><span class="ui">File</span> ▸ <span class="ui">Export</span> writes a Diablo IV model as glTF, FBX, OBJ or WEM (<code>.wem</code>). It writes what is on screen:</p>
 <ul>
   <li>The pieces shown, at their rest pose.</li>
+  <li>What a player holds or wears on the back, and a mount's trophy, each on a node of its own.</li>
   <li>The skeleton. The game ships no bone names, so each bone is named by its number, in hexadecimal.</li>
   <li>Every clip the actor plays, sampled 30 times a second, its rest clip first.</li>
 </ul>
-<p>The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A slot's dye is baked into the colour map. A <code>.wem</code> names the game's own maps instead, and leaves the dyes out.</p>
+<p>The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. The pigments and the colours of the skin, the hair and the eyes are baked into the colour map. A <code>.wem</code> names the game's own maps instead, and keeps the recoloured ones as pictures in a folder beside it.</p>
 <p>These are not exported:</p>
 <ul>
   <li>The effects.</li>
-  <li>Weapons and other attached actors.</li>
+  <li>The actors that effects attach.</li>
+  <li>The glow of a body marking.</li>
   <li>The moving parts of effect materials, such as scrolling, noise and dissolve.</li>
   <li>The upper layers of layered materials.</li>
 </ul>
 <p>Edit Mode does not open a Diablo IV model, and Diablo IV models do not convert to Warcraft III or StarCraft II formats yet.</p>
 
 <h2 id="limits">What it does not do yet</h2>
-<p>Skin and hair colour are not applied yet, so hair draws white. A player's class and gender cannot be switched: open the other class's actor instead.</p>
 <p>Sound banks, terrain, scenes and worlds do not open.</p>
 <p>Some files ship encrypted, and cannot be read until the game ships their key. The program says so and skips them.</p>
 

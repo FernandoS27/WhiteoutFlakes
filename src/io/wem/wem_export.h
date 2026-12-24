@@ -54,6 +54,11 @@ struct WemExportOptions {
     /// slots stay blank, as a `.wem` that names files must leave them.
     bool composedMedia = false;
 
+    /// Of those, only the ones whose colour is chosen at run time: a dyed or
+    /// tinted surface's. What only packs the game's own maps for a reader that
+    /// cannot read them stays theirs. Diablo IV alone.
+    bool recolouredMediaOnly = false;
+
     /// Overwatch only, whose cloth no document holds: its simulation goes into
     /// the clips. Off, it follows the bones that hold it.
     bool bakePhysics = false;

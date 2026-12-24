@@ -331,4 +331,24 @@ void WriteInterchangeImages(const StagedInterchange& staged, io::IContentProvide
     }
 }
 
+bool WriteComposedBeside(wem::Document& document, const std::map<u32, tx::Texture>& media,
+                         const std::filesystem::path& file, std::string& error) {
+    const std::string folder = io::PathToUtf8(file.stem()) + "_textures/";
+    for (const auto& [texture, pixels] : media) {
+        if (texture >= document.textures.size())
+            continue;
+        wem::TextureRef& ref = document.textures[texture];
+        const std::string name = folder + ref.path;
+        const std::filesystem::path out = file.parent_path() / io::FsPathFromUtf8(name);
+        const EncodedTexture png = EncodePng(pixels, NormalPacking::None);
+        if (!png || !WriteFileCreatingDirs(out, png.bytes)) {
+            error = "could not write '" + io::PathToUtf8(out) + "'" + (png ? "" : ": " + png.problem);
+            return false;
+        }
+        ref.path = name;
+        ref.key = wem::TexturePath{name};
+    }
+    return true;
+}
+
 } // namespace whiteout::flakes

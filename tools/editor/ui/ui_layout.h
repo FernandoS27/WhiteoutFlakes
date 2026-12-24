@@ -37,13 +37,14 @@ struct Rect {
 f32 ChromeTop(const ViewerApp& app);
 
 /// What the right-edge panel takes off the view — the Nodes inspector, the
-/// Materials panel or the Animations panel, which share one frame — at the
+/// Materials panel, the Animations panel or Preview's Diablo IV wardrobe,
+/// which share one frame — at the
 /// width the user dragged it to, and zero while none is up, or while it floats
 /// or is minimized (ui/workspace_layout.h).
 f32 InspectorWidth(const ViewerApp& app);
 
-/// What the UV window takes off the left of the view while the UV workspace
-/// has it up and docked (ui/workspace_layout.h); zero otherwise.
+/// What a left-hand window (ui::LeftPanel) takes off the view while it is up
+/// and docked (ui/workspace_layout.h); zero otherwise.
 f32 LeftPanelWidth(const ViewerApp& app);
 
 /// The strip under the 3D view: the Animations workspace's timeline, the Skin

@@ -550,6 +550,49 @@ void PlaybackController::OnModelLoaded(DocumentState& state, model::Actor* hero,
     state.modelPath = path;
 }
 
+void PlaybackController::OnModelRestyled(model::Actor* hero, std::span<const i32> geosets) {
+    if (!hero)
+        return;
+    DocumentState& state = State();
+    state.focusActor = hero->handle;
+    const std::vector<std::string> before = std::move(state.sequenceNames);
+    state.sequences = hero->animation.Sequences();
+    state.sequenceNames.clear();
+    for (const SequenceInfo& s : state.sequences)
+        state.sequenceNames.push_back(s.name);
+    if (state.sequenceNames != before) {
+        // -1 for one the new list does not have.
+        const auto moved = [&](i32 was) {
+            if (was < 0 || was >= static_cast<i32>(before.size()))
+                return -1;
+            const auto it = std::find(state.sequenceNames.begin(), state.sequenceNames.end(),
+                                      before[static_cast<usize>(was)]);
+            return it == state.sequenceNames.end() ? -1 : static_cast<i32>(it - state.sequenceNames.begin());
+        };
+        for (AnimTrack& track : state.tracks) {
+            track.info.sequence = moved(track.info.sequence);
+            track.handle = 0;
+        }
+        std::erase_if(state.tracks, [](const AnimTrack& t) { return t.info.sequence < 0; });
+        for (i32& s : state.silencedGlobals)
+            s = moved(s);
+        std::erase(state.silencedGlobals, -1);
+        // A walk still walks from where its drift had come; any other clip
+        // takes the drift back, as a switch does.
+        state.walkDrift.prevSequence = moved(state.walkDrift.prevSequence);
+        ReassertTracks();
+        PublishGlobalLoops();
+    }
+    RefreshCameraPresets(hero);
+
+    for (std::vector<i32>* list : {&state.hiddenGeosets, &state.frozenGeosets, &state.seeThroughGeosets}) {
+        for (i32& g : *list)
+            g = g >= 0 && static_cast<usize>(g) < geosets.size() ? geosets[static_cast<usize>(g)] : -1;
+        std::erase(*list, -1);
+        std::sort(list->begin(), list->end());
+    }
+}
+
 void PlaybackController::PublishHiddenGeosets() {
     const DocumentState& state = State();
     service_.SetGeosetsSeeThrough(state.focusActor, state.seeThroughGeosets);

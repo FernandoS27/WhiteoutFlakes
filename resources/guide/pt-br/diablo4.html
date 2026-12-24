@@ -393,45 +393,62 @@
 <p><span class="ui">Efeitos</span>, no mesmo grupo, reproduz o que o ator mostra quando o jogo lhe envia uma mensagem: quando ele morre, quando é destacado ou quando é destruído. O pop-up lista cada mensagem pelo número.</p>
 
 <h2 id="equip">Jogadores, NPCs e montarias</h2>
-<p><span class="ui">Equipamento</span>, no mesmo grupo, abre um pop-up que escolhe o que um jogador ou uma montaria veste.</p>
+<p><span class="ui">Guarda-roupa</span> (<kbd>I</kbd>), no mesmo grupo, veste um jogador ou uma montaria. Abre um painel de cada lado da vista para um jogador, e um à direita para uma montaria. Uma escolha aparece na hora, e a câmera e o clipe ficam como estão.</p>
+<p><span class="ui">Corpo</span>, à esquerda, é o corpo de um jogador:</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Linha</th><th>O que escolhe</th></tr></thead>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Visual da classe</span></td><td>Um dos visuais que o jogo dá à classe, vestido inteiro.</td></tr>
-      <tr><td><span class="ui">Despir</span></td><td>Tira tudo.</td></tr>
-      <tr><td><span class="ui">Elmo</span>, <span class="ui">Peitoral</span>, <span class="ui">Luvas</span>, <span class="ui">Pernas</span>, <span class="ui">Botas</span></td><td>Uma linha por slot. Cada linha escolhe um item e a tintura dele. <span class="ui">Sem tintura</span> não usa tintura.</td></tr>
-      <tr><td><span class="ui">Mão principal</span>, <span class="ui">Mão secundária</span></td><td>A arma que cada mão segura.</td></tr>
-      <tr><td><span class="ui">Guardar armas</span></td><td>Guarda as armas nas costas ou no quadril, onde o jogo as embainha.</td></tr>
+      <tr><td>Classe e gênero</td><td>Outra classe ou outro gênero, na mesma aba. Uma classe nova começa como um dos seus personagens prontos.</td></tr>
+      <tr><td><span class="ui">Personagens prontos</span></td><td>Os personagens do próprio jogo, corpo e visual. <span class="ui">Aleatório</span> monta um com o que a classe pode ter.</td></tr>
       <tr><td><span class="ui">Rosto</span>, <span class="ui">Cabelo</span>, <span class="ui">Barba</span>, <span class="ui">Joias</span></td><td>O rosto, o cabelo, a barba e as joias. Seguem as regras do jogo: um elmo que cobre o cabelo o esconde, e mantém a barba e o rosto.</td></tr>
-      <tr><td><span class="ui">Carregar visual</span></td><td>Um visual salvo com um nome, para vestir de novo. Para salvar o que está vestido, digite um nome na caixa <span class="ui">Nome da predefinição</span> e clique em <span class="ui">Salvar</span>.</td></tr>
-      <tr><td><span class="ui">Aparência</span></td><td>Para um NPC feito de partes: uma das aparências que o jogo traz para ele. Elas são numeradas, porque o jogo não guarda nomes para elas.</td></tr>
-      <tr><td><span class="ui">Armadura de montaria</span></td><td>A armadura de uma montaria.</td></tr>
+      <tr><td><span class="ui">Pele</span>, <span class="ui">Cor do cabelo</span>, <span class="ui">Olhos</span>, <span class="ui">Marcas</span>, <span class="ui">Maquiagem</span></td><td>As cores, as marcas corporais e a maquiagem que o jogo oferece à classe.</td></tr>
+      <tr><td><span class="ui">Forma</span></td><td>A forma que este druida assume: o corpo que mostra e as animações que reproduz</td></tr>
     </tbody>
   </table>
 </div>
-<p>Quando os dados do jogo não têm peça para um slot no estilo escolhido, o pop-up lista o slot sob <span class="ui">Os dados do jogo não têm peça para</span>. A peça simples do corpo aparece no lugar, como no jogo.</p>
-<p>Cada mudança carrega o modelo de novo.</p>
+<p><span class="ui">Guarda-roupa</span>, à direita, é o que o personagem veste:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Visuais simples</span></td><td>Um dos visuais que o jogo dá à classe, vestido inteiro.</td></tr>
+      <tr><td><span class="ui">Despir</span></td><td>Tira tudo.</td></tr>
+      <tr><td><span class="ui">Visuais salvos</span></td><td>Personagens salvos com um nome, corpo e visual, para vestir de novo. Um clique direito renomeia, substitui ou exclui um deles.</td></tr>
+      <tr><td><span class="ui">Elmo</span>, <span class="ui">Peitoral</span>, <span class="ui">Luvas</span>, <span class="ui">Pernas</span>, <span class="ui">Botas</span>, <span class="ui">Mão principal</span>, <span class="ui">Mão secundária</span>, <span class="ui">Costas</span></td><td>Um slot cada. Escolha um slot, e todas as aparências que ele aceita são mostradas com a imagem do item no jogo. As setas do teclado passam por elas.</td></tr>
+      <tr><td><span class="ui">Origem</span></td><td>De onde, no jogo, vêm as aparências mostradas. A caixa ao lado as busca por nome, conjunto ou arquivo.</td></tr>
+      <tr><td><span class="ui">Vestir o conjunto todo</span></td><td>Veste todas as peças do conjunto a que pertence a aparência escolhida.</td></tr>
+      <tr><td><span class="ui">Pigmento</span></td><td>O pigmento da peça escolhida. <span class="ui">Aplicar a tudo</span> o dá a todas as peças de armadura. Armas não usam pigmento.</td></tr>
+      <tr><td><span class="ui">Empunhar</span>, <span class="ui">Guardar armas</span></td><td>Quais armas estão empunhadas. As outras ficam nas costas ou no quadril, onde o jogo as leva.</td></tr>
+      <tr><td><span class="ui">Ocultar elmo</span></td><td>Mostrar a cabeça. O elmo continua escolhido</td></tr>
+      <tr><td><span class="ui">Armadura de montaria</span>, <span class="ui">Troféu</span></td><td>A armadura de uma montaria, e o troféu pendurado nela.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> e <kbd>Ctrl</kbd>+<kbd>Y</kbd> voltam e avançam pelas escolhas. A vista se aproxima do que está sendo escolhido; um botão em cada painel desativa isso.</p>
+<p>Um NPC feito de partes tem <span class="ui">Aparência</span> no lugar: as aparências que o jogo traz para ele. Elas são numeradas, porque o jogo não guarda nomes para elas.</p>
+<p>Quando os dados do jogo não têm peça para um slot no estilo escolhido, o painel lista o slot sob <span class="ui">Os dados do jogo não têm peça para</span>. A peça simples do corpo aparece no lugar, como no jogo.</p>
 
 <h2 id="export">Exportar</h2>
 <p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Diablo IV como glTF, FBX, OBJ ou WEM (<code>.wem</code>). Ele grava o que está na tela:</p>
 <ul>
   <li>As peças mostradas, na pose de repouso delas.</li>
+  <li>O que um jogador empunha ou leva nas costas, e o troféu de uma montaria, cada um em um nó próprio.</li>
   <li>O esqueleto. O jogo não traz nomes de ossos, então cada osso recebe como nome o seu número, em hexadecimal.</li>
   <li>Todos os clipes que o ator reproduz, amostrados 30 vezes por segundo, com o clipe de repouso primeiro.</li>
 </ul>
-<p>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. A tintura de um slot é assada no mapa de cor. Um <code>.wem</code>, em vez disso, nomeia os mapas do próprio jogo e deixa as tinturas de fora.</p>
+<p>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. Os pigmentos e as cores da pele, do cabelo e dos olhos são assados no mapa de cor. Um <code>.wem</code>, em vez disso, nomeia os mapas do próprio jogo e guarda os recoloridos como imagens em uma pasta ao lado.</p>
 <p>Não são exportados:</p>
 <ul>
   <li>Os efeitos.</li>
-  <li>Armas e outros atores presos.</li>
+  <li>Os atores que os efeitos prendem.</li>
+  <li>O brilho de uma marca corporal.</li>
   <li>As partes móveis dos materiais de efeito, como rolagem, ruído e dissolução.</li>
   <li>As camadas superiores dos materiais em camadas.</li>
 </ul>
 <p>O modo de edição não abre um modelo do Diablo IV, e os modelos do Diablo IV ainda não são convertidos para formatos do Warcraft III ou do StarCraft II.</p>
 
 <h2 id="limits">O que ainda não faz</h2>
-<p>A cor da pele e do cabelo ainda não é aplicada, então o cabelo é desenhado branco. A classe e o gênero de um jogador não podem ser trocados: abra o ator da outra classe.</p>
 <p>Bancos de som, terreno, cenas e mundos não abrem.</p>
 <p>Alguns arquivos vêm criptografados no jogo e não podem ser lidos até que o jogo traga a chave deles. O programa avisa e os ignora.</p>
 

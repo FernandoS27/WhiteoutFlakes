@@ -9,6 +9,7 @@
 #include <whiteout/models/wem/materials/common.h>
 #include <whiteout/textures/texture.h>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -35,6 +36,19 @@ struct Map8 {
     bool srgb = false;
     std::vector<u8> texels;
 };
+
+/// Bilinear in linear values, wrapping or clamped to the edge: what the sampler
+/// hands the program.
+Vector4f Sample(const Map8& map, Vector2f uv, bool clamp = false);
+
+/// HLSL's saturate, NaN to 0.
+f32 Saturate(f32 v);
+
+/// A @p width by @p height RGBA8 image, @p shade giving each texel's linear
+/// value at its centre: the colour stored as sRGB when @p srgb, the alpha as it
+/// is. @p shade is called from several threads.
+::whiteout::textures::Texture MakeImage(u32 width, u32 height, bool srgb,
+                                        const std::function<Vector4f(Vector2f)>& shade);
 
 /// The maps one export reads, each once.
 class MapCache {

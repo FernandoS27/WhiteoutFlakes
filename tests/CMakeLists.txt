@@ -942,6 +942,11 @@ wdx_add_test(d3_outfit_presets_test d3_outfit_presets_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_outfit_presets.cpp")
 target_include_directories(d3_outfit_presets_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
+# Diablo IV outfit presets: the d4_outfits.ini round trip.
+wdx_add_test(d4_outfit_presets_test d4_outfit_presets_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_outfit_presets.cpp")
+target_include_directories(d4_outfit_presets_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # The viewer's model-format table: extensions, kinds, games and the Open
 # dialog filters this build's WDX_ENABLE_* configuration produces.
 wdx_add_test(model_formats_test model_formats_test.cpp
@@ -1486,6 +1491,12 @@ if(WDX_ENABLE_D4)
         WDX_D4_WIND_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/data/d4/wind_golden.json")
     # Players dressed from their parts, on the installed game.
     wdx_add_test(d4_player_test d4_player_test.cpp)
+    # What the wardrobe lists of the installed game, and its icons.
+    wdx_add_test(d4_wardrobe_catalog_test d4_wardrobe_catalog_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_wardrobe_catalog.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_icons.cpp")
+    target_include_directories(d4_wardrobe_catalog_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
     # Actors to WEM and, through it, glTF (D4_SUPPORT_PLAN.md P9.3).
     wdx_add_test(d4_wem_export_test d4_wem_export_test.cpp)
     target_link_libraries(d4_wem_export_test PRIVATE WhiteoutFlakesConvert)

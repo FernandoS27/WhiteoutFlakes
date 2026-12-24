@@ -80,6 +80,7 @@ constexpr Command kCommands[] = {
     {H::IsolateHold, "isolate_hold", G::View, kRig, {K(ImGuiKey_Q)}, 0, true},
     {H::CycleDepth, "cycle_depth", G::View, kRig, {K(ImGuiKey_X)}},
     {H::ReposeCompare, "repose_compare", G::View, kNodes, {K(ImGuiKey_Space)}, kMods, true},
+    {H::Wardrobe, "wardrobe", G::View, kPreview, {K(ImGuiKey_I)}},
 
     // Wherever there is a selection to take them (select_glyphs.h).
     {H::SelectAll, "select_all", G::Selection, kSelecting,

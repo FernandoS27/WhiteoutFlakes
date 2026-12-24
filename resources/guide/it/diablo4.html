@@ -393,45 +393,62 @@
 <p><span class="ui">Effetti</span>, nello stesso gruppo, riproduce ciò che l'attore mostra quando il gioco gli invia un messaggio: quando muore, quando viene evidenziato o quando viene distrutto. Il suo popup elenca ogni messaggio per numero.</p>
 
 <h2 id="equip">Giocatori, PNG e cavalcature</h2>
-<p><span class="ui">Equipaggiamento</span>, nello stesso gruppo, apre un popup che sceglie cosa indossa un giocatore o una cavalcatura.</p>
+<p><span class="ui">Guardaroba</span> (<kbd>I</kbd>), nello stesso gruppo, veste un giocatore o una cavalcatura. Per un giocatore apre un pannello su ogni lato della vista, per una cavalcatura uno a destra. Una scelta si vede subito, e la camera e la clip restano come sono.</p>
+<p><span class="ui">Corpo</span>, a sinistra, è il corpo di un giocatore:</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Voce</th><th>Cosa sceglie</th></tr></thead>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Completo di classe</span></td><td>Uno dei completi che il gioco dà alla classe, indossato per intero.</td></tr>
-      <tr><td><span class="ui">Svesti</span></td><td>Toglie tutto.</td></tr>
-      <tr><td><span class="ui">Elmo</span>, <span class="ui">Torso</span>, <span class="ui">Guanti</span>, <span class="ui">Gambe</span>, <span class="ui">Stivali</span></td><td>Una voce per slot. Ogni voce sceglie un oggetto e la sua tinta. <span class="ui">Non tinto</span> non indossa tinta.</td></tr>
-      <tr><td><span class="ui">Mano principale</span>, <span class="ui">Mano secondaria</span></td><td>L'arma tenuta in ogni mano.</td></tr>
-      <tr><td><span class="ui">Rinfodera le armi</span></td><td>Ripone le armi sulla schiena o al fianco, dove le rinfodera il gioco.</td></tr>
+      <tr><td>Classe e genere</td><td>Un'altra classe o un altro genere, nella stessa scheda. Una classe nuova comincia come uno dei suoi personaggi pronti.</td></tr>
+      <tr><td><span class="ui">Personaggi pronti</span></td><td>I personaggi del gioco stesso, corpo e completo. <span class="ui">Casuale</span> ne compone uno con ciò che la classe può avere.</td></tr>
       <tr><td><span class="ui">Volto</span>, <span class="ui">Capelli</span>, <span class="ui">Barba</span>, <span class="ui">Gioielli</span></td><td>Il volto, i capelli, la barba e i gioielli. Seguono le regole del gioco: un elmo che copre i capelli li nasconde, e lascia la barba e il volto.</td></tr>
-      <tr><td><span class="ui">Carica completo</span></td><td>Un completo salvato con un nome, da indossare di nuovo. Per salvare ciò che è indossato, scrivi un nome nella casella <span class="ui">Nome del preset</span> e premi <span class="ui">Salva</span>.</td></tr>
-      <tr><td><span class="ui">Aspetto</span></td><td>Per un PNG fatto di parti: uno degli aspetti che il gioco fornisce per lui. Sono numerati, perché il gioco non ne conserva i nomi.</td></tr>
-      <tr><td><span class="ui">Bardatura</span></td><td>L'armatura di una cavalcatura.</td></tr>
+      <tr><td><span class="ui">Pelle</span>, <span class="ui">Colore dei capelli</span>, <span class="ui">Occhi</span>, <span class="ui">Segni</span>, <span class="ui">Trucco</span></td><td>I colori, i segni sul corpo e il trucco che il gioco offre alla classe.</td></tr>
+      <tr><td><span class="ui">Forma</span></td><td>La forma che assume questo druido: il corpo che mostra e le animazioni che riproduce</td></tr>
     </tbody>
   </table>
 </div>
-<p>Quando i dati del gioco non hanno un pezzo per uno slot nello stile scelto, il popup elenca lo slot sotto <span class="ui">I dati del gioco non hanno un pezzo per</span>. Al suo posto si vede il pezzo semplice del corpo, come nel gioco.</p>
-<p>Ogni modifica ricarica il modello.</p>
+<p><span class="ui">Guardaroba</span>, a destra, è ciò che indossa il personaggio:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Controllo</th><th>Cosa fa</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Completi semplici</span></td><td>Uno dei completi che il gioco dà alla classe, indossato per intero.</td></tr>
+      <tr><td><span class="ui">Svesti</span></td><td>Toglie tutto.</td></tr>
+      <tr><td><span class="ui">Completi salvati</span></td><td>Personaggi salvati con un nome, corpo e completo, da indossare di nuovo. Un clic destro ne rinomina, sostituisce o elimina uno.</td></tr>
+      <tr><td><span class="ui">Elmo</span>, <span class="ui">Torso</span>, <span class="ui">Guanti</span>, <span class="ui">Gambe</span>, <span class="ui">Stivali</span>, <span class="ui">Mano principale</span>, <span class="ui">Mano secondaria</span>, <span class="ui">Schiena</span></td><td>Uno slot ciascuno. Scegli uno slot, e ogni aspetto che può prendere si vede con l'immagine dell'oggetto nel gioco. I tasti freccia li scorrono.</td></tr>
+      <tr><td><span class="ui">Origine</span></td><td>Da dove vengono, nel gioco, gli aspetti mostrati. La casella accanto li cerca per nome, set o file.</td></tr>
+      <tr><td><span class="ui">Indossa tutto il set</span></td><td>Mette tutti i pezzi del set a cui appartiene l'aspetto scelto.</td></tr>
+      <tr><td><span class="ui">Pigmento</span></td><td>Il pigmento del pezzo scelto. <span class="ui">Applica a tutto</span> lo dà a ogni pezzo d'armatura. Le armi non prendono pigmento.</td></tr>
+      <tr><td><span class="ui">Impugna</span>, <span class="ui">Rinfodera le armi</span></td><td>Quali armi sono impugnate. Le altre pendono sulla schiena o al fianco, dove le porta il gioco.</td></tr>
+      <tr><td><span class="ui">Nascondi elmo</span></td><td>Mostra la testa. L&#x27;elmo resta scelto</td></tr>
+      <tr><td><span class="ui">Bardatura</span>, <span class="ui">Trofeo</span></td><td>L'armatura di una cavalcatura, e il trofeo che vi è appeso.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> e <kbd>Ctrl</kbd>+<kbd>Y</kbd> vanno avanti e indietro tra le scelte. La vista si avvicina a ciò che si sta scegliendo; un pulsante in ogni pannello lo disattiva.</p>
+<p>Un PNG fatto di parti ha invece <span class="ui">Aspetto</span>: gli aspetti che il gioco fornisce per lui. Sono numerati, perché il gioco non ne conserva i nomi.</p>
+<p>Quando i dati del gioco non hanno un pezzo per uno slot nello stile scelto, il pannello elenca lo slot sotto <span class="ui">I dati del gioco non hanno un pezzo per</span>. Al suo posto si vede il pezzo semplice del corpo, come nel gioco.</p>
 
 <h2 id="export">Esportare</h2>
 <p><span class="ui">File</span> ▸ <span class="ui">Esporta</span> scrive un modello di Diablo IV come glTF, FBX, OBJ o WEM (<code>.wem</code>). Scrive ciò che è sullo schermo:</p>
 <ul>
   <li>I pezzi mostrati, nella loro posa di riposo.</li>
+  <li>Ciò che un giocatore impugna o porta sulla schiena, e il trofeo di una cavalcatura, ciascuno su un nodo proprio.</li>
   <li>Lo scheletro. Il gioco non fornisce i nomi delle ossa, quindi ogni osso prende il nome dal suo numero, in esadecimale.</li>
   <li>Ogni clip che l'attore riproduce, campionata 30 volte al secondo, con la clip di riposo per prima.</li>
 </ul>
-<p>I materiali sono scritti come PBR: la mappa del colore, la mappa delle normali e una mappa che raccoglie occlusione, rugosità e metallicità. La tinta di uno slot viene cotta nella mappa del colore. Un <code>.wem</code> indica invece le mappe del gioco stesso, e lascia fuori le tinte.</p>
+<p>I materiali sono scritti come PBR: la mappa del colore, la mappa delle normali e una mappa che raccoglie occlusione, rugosità e metallicità. I pigmenti e i colori della pelle, dei capelli e degli occhi vengono cotti nella mappa del colore. Un <code>.wem</code> indica invece le mappe del gioco stesso, e tiene quelle ricolorate come immagini in una cartella accanto.</p>
 <p>Non vengono esportati:</p>
 <ul>
   <li>Gli effetti.</li>
-  <li>Le armi e gli altri attori agganciati.</li>
+  <li>Gli attori che gli effetti agganciano.</li>
+  <li>Il bagliore di un segno sul corpo.</li>
   <li>Le parti in movimento dei materiali degli effetti, come lo scorrimento, il rumore e la dissolvenza.</li>
   <li>I livelli superiori dei materiali a più livelli.</li>
 </ul>
 <p>La modalità Modifica non apre un modello di Diablo IV, e i modelli di Diablo IV non si convertono ancora nei formati di Warcraft III o StarCraft II.</p>
 
 <h2 id="limits">Ciò che non fa ancora</h2>
-<p>Il colore della pelle e dei capelli non è ancora applicato, quindi i capelli sono disegnati bianchi. La classe e il genere di un giocatore non si possono cambiare: apri invece l'attore dell'altra classe.</p>
 <p>I banchi di suoni, il terreno, le scene e i mondi non si aprono.</p>
 <p>Alcuni file sono forniti cifrati, e non si possono leggere finché il gioco non ne fornisce la chiave. Il programma lo dice e li salta.</p>
 

@@ -14,6 +14,7 @@ class EditSession;
 }
 
 struct ShortcutFrame {
+    /// Null for Preview's, over a model that is not being edited.
     edit::EditSession* session;
     const DocumentState& state;
     const ImGuiIO& io;

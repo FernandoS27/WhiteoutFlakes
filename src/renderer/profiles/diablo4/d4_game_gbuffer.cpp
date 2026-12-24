@@ -894,9 +894,12 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
                              std::span<gfx::TextureHandle> out) {
         std::fill(out.begin(), out.end(), gfx::TextureHandle::Invalid);
         for (usize t = 0; t < kinds.size() && t < out.size(); ++t) {
+            if (const i32 own = table->PersonaTexture(kinds[t].persona); own >= 0 && view.textures)
+                if (out[t] = view.textures->Get(own); out[t] != gfx::TextureHandle::Invalid)
+                    continue;
             if (kinds[t].kind != D4GameTexture::Kind::Sno)
                 continue;
-            const i32 idx = t < indices.size() ? indices[t] : -1;
+            const i32 idx = t < indices.size() ? table->SkinTexture(indices[t]) : -1;
             if (idx < 0)
                 continue; // nothing shipped: it reads zero, as the oracle's
             out[t] = view.textures ? view.textures->Get(idx) : gfx::TextureHandle::Invalid;
@@ -929,6 +932,7 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
     if (m.tree)
         s.tree = surf->gameSkin;
     s.look = &table->AppearanceOf(*surf);
+    s.persona = table->Persona();
     s.actorStencil = table->ActorStencil();
     s.druidForm = table->DruidForm();
     s.effect = table->EffectValues();
@@ -1145,6 +1149,8 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     FillD4GameLook(appearance, frame_.time, s.lookTwoSided);
     D4CbActor actor = m.rows.actor;
     FillD4GameActor(actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
+    if (s.persona)
+        s.persona->Fill(actor);
     D4CbOther other{};
     FillD4GameOther(other, f.view.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
@@ -1222,6 +1228,8 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
     FillD4GameLook(draw.appearance, frame_.time, s.lookTwoSided);
     draw.actor = m.rows.actor;
     FillD4GameActor(draw.actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
+    if (s.persona)
+        s.persona->Fill(draw.actor);
     FillD4GameOther(draw.other, f.view.view, frame_.time);
     draw.matTex = m.rows.matTex;
     if (tree) {

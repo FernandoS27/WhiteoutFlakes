@@ -18,9 +18,11 @@
 #include <whiteout/models/wem/interchange.h>
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::textures {
@@ -105,5 +107,13 @@ void WriteInterchangeImages(const StagedInterchange& staged, io::IContentProvide
                             const std::filesystem::path& folder, TextureExportCounters& counters,
                             ::whiteout::models::wem::Diagnostics& diagnostics,
                             const io::ExportProgress* progress = nullptr);
+
+/// The pictures @p document's source composed (@p media, by document texture)
+/// as PNG in `<stem>_textures/` beside @p file, and its references to them by
+/// that path, which a `.wem` reads from where it lies. No folder without any.
+/// False, with @p error, when one is not written.
+bool WriteComposedBeside(::whiteout::models::wem::Document& document,
+                         const std::map<u32, ::whiteout::textures::Texture>& media, const std::filesystem::path& file,
+                         std::string& error);
 
 } // namespace whiteout::flakes

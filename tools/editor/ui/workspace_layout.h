@@ -37,12 +37,13 @@ f32 DockedPanelWidth(Workspace workspace);
 
 /// The windows that dock against the view's left, right of the rail: the UV
 /// workspace's (ui/workspaces/uv/uv_window.h) and the Animations workspace's TVAnim Editor
-/// (ui/workspaces/animations/tvanim_window.h). One is up at a time, and each keeps a placement of
+/// (ui/workspaces/animations/tvanim_window.h), and Preview's Diablo IV Body
+/// (ui/workspaces/preview/d4_body_panel.h). One is up at a time, and each keeps a placement of
 /// its own.
-enum class LeftPanel : u8 { Uv, TvAnim };
+enum class LeftPanel : u8 { Uv, TvAnim, D4Body };
 
 /// The same for a left-hand window, by default half the room the right-hand
-/// panel leaves.
+/// panel leaves; the Body panel a share of the window.
 bool BeginLeftPanel(const ViewerApp& app, const char* title, ImGuiWindowFlags flags = 0,
                     LeftPanel which = LeftPanel::Uv);
 f32 DockedLeftPanelWidth(const ViewerApp& app, LeftPanel which = LeftPanel::Uv);

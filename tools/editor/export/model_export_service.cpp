@@ -13,6 +13,7 @@
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
 #include "export/fbx_export.h"
+#include "export/interchange_export.h"
 #include "export/obj_export.h"
 #include "export/print/print_export.h"
 #include "io/file_content_provider.h"
@@ -414,20 +415,24 @@ bool IsD3Source(const model::Actor* actor) {
 #endif
 }
 
+bool IsD4Source(const model::Actor* actor) {
+#if WDX_ENABLE_D4
+    return actor && actor->animation.HasSource() &&
+           dynamic_cast<const io::D4ModelAdapter*>(actor->animation.Source().get()) != nullptr;
+#else
+    (void)actor;
+    return false;
+#endif
+}
+
 /// Diablo IV's and Overwatch's.
 bool GoesToInterchangeAlone(const model::Actor* actor) {
-    const model::IAnimationSource* source =
-        actor && actor->animation.HasSource() ? actor->animation.Source().get() : nullptr;
-#if WDX_ENABLE_D4
-    if (dynamic_cast<const io::D4ModelAdapter*>(source))
-        return true;
-#endif
 #if WDX_ENABLE_OVERWATCH
-    if (dynamic_cast<const io::OwModelAdapter*>(source))
+    if (actor && actor->animation.HasSource() &&
+        dynamic_cast<const io::OwModelAdapter*>(actor->animation.Source().get()))
         return true;
 #endif
-    (void)source;
-    return false;
+    return IsD4Source(actor);
 }
 
 } // namespace
@@ -925,6 +930,9 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     options.artTier = service_.EffectiveArtTier();
     // A `.wem` has nowhere else to say it.
     options.bakePhysics = true;
+    // A Diablo IV character's dyes, skin and hair are no map of the game's:
+    // they go beside the file as pictures.
+    options.composedMedia = options.recolouredMediaOnly = IsD4Source(actor);
     io::WemExportResult exported = io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
     if (!exported.ok()) {
         outcome.error = exported.error;
@@ -938,11 +946,15 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     Describe(outcome, exported.diagnostics);
 
     wem::Diagnostics writeReport;
-    if (!io::WriteWemDocument(*exported.document, outPath, &writeReport, &outcome.error))
+    if (!WriteComposedBeside(*exported.document, exported.media, outPath, outcome.error) ||
+        !io::WriteWemDocument(*exported.document, outPath, &writeReport, &outcome.error))
         return outcome;
     outcome.ok = true;
     outcome.summary.push_back(
         Format("Saved WEM (%s): %s", exported.formatId.c_str(), io::PathToUtf8(outPath).c_str()));
+    if (!exported.media.empty())
+        outcome.summary.push_back(Format("Its %zu recoloured picture(s) are in %s_textures beside it",
+                                         exported.media.size(), io::PathToUtf8(outPath.stem()).c_str()));
     if (const std::string said = exported.optimized ? io::DescribeOptimizeReport(*exported.optimized)
                                                      : std::string();
         !said.empty())

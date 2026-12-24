@@ -1,5 +1,6 @@
 #include "documents/document_loader.h"
 
+#include "documents/d4_wardrobe_state.h"
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
@@ -45,7 +46,7 @@ DocumentLoader::DocumentLoader(renderer::RenderService& service, DocumentManager
                                io::LoadTaskRunner& tasks)
     : service_(service), documents_(documents), playback_(playback), session_(session), tasks_(tasks) {}
 
-bool DocumentLoader::LoadModel(const fs::path& path) {
+bool DocumentLoader::LoadModel(const fs::path& path, std::shared_ptr<const io::D4PlayerDesc> d4Outfit) {
     // A standalone effect has no animation list; File > Open and the CLI both
     // accept one transparently.
     if (IsModelKind(path, ModelKind::Effect))
@@ -64,7 +65,10 @@ bool DocumentLoader::LoadModel(const fs::path& path) {
     if (onDisk && format && IsInterchangeKind(format->kind) && !pendingWemDocument_)
         return OpenWemAs(path, nullptr, ProfileId::Count);
 
-    if (OpenDocument(path, /*effect=*/false))
+    pendingD4Outfit_ = std::move(d4Outfit);
+    const bool opened = OpenDocument(path, /*effect=*/false);
+    pendingD4Outfit_.reset();
+    if (opened)
         return true;
     if (!onDisk)
         std::fprintf(stderr, "[viewer] file not found: %s\n", io::PathToUtf8(path).c_str());
@@ -500,7 +504,10 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
     }
 
     service_.Loader().RequestClearAll();
-    model::Actor* hero = service_.Loader().SpawnUnit(io::PathToUtf8(path));
+    if (pendingD4Outfit_)
+        doc.state.d4Wardrobe->outfit = pendingD4Outfit_;
+    model::Actor* hero = service_.Loader().SpawnUnit(io::PathToUtf8(path), Matrix44f::identity(),
+                                                     doc.state.d4Wardrobe->outfit.get());
     if (!hero) {
         std::fprintf(stderr, "[viewer] SpawnUnit FAILED for %s\n", io::PathToUtf8(path).c_str());
         // The likeliest cause for a format that can be compiled out, and one

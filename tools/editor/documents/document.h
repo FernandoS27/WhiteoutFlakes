@@ -43,6 +43,7 @@ namespace edit {
 class EditSession; // edit/edit_session.h
 class DrawnFile;   // edit/drawn_file.h
 }
+struct D4WardrobeState; // documents/d4_wardrobe_state.h
 struct ReposeState;   // documents/repose_state.h
 struct WorkshopState; // documents/workshop_state.h
 
@@ -158,6 +159,8 @@ struct DocumentState {
     /// option as `hiddenGeosets`, kept and followed beside it.
     std::vector<i32> frozenGeosets;
     std::vector<i32> seeThroughGeosets;
+    /// What a Diablo IV player, mount or NPC in this tab wears.
+    std::unique_ptr<D4WardrobeState> d4Wardrobe;
 
     // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
     ViewerMode mode = ViewerMode::Preview;

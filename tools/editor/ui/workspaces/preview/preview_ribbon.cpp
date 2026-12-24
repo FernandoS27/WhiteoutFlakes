@@ -1,13 +1,14 @@
 // The Preview workspace's Look group: the team colour and the lighting, and
 // each game's own look -- Warcraft III's pipeline, art and tileset, a World of
 // Warcraft model's skin, customization and doodad sets, a Diablo III
-// character's equipment.
+// character's equipment, a Diablo IV player's wardrobe.
 
 #include "ui/workspaces/preview/ow_parts_popup.h"
 #include "ui/workspaces/preview/preview_workspace.h"
 
 #include "app/viewer_app.h"
 #include "color_pack.h"
+#include "documents/d4_wardrobe_state.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
@@ -24,6 +25,7 @@
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
+#include "ui/hotkeys.h"
 #include "ui/ribbon_kit.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -318,26 +320,44 @@ void PreviewWorkspace::BuildOwParts() {
     }
 }
 
-// Diablo IV's wardrobe: a player is built of parts, an item's style picking
-// which; a mount wears barding; an NPC of components has generated looks.
-// Absent for anything else.
+// Diablo IV's wardrobe, whose two panels its button opens: a player is built
+// of parts, an item's style picking which, and a mount wears barding. An NPC
+// of components has generated looks to pick from instead. Absent for anything
+// else.
 void PreviewWorkspace::BuildD4Wardrobe() {
     D4Wardrobe* d4 = ctx_.app.Features().D4Outfit();
-    const auto slots = d4 ? d4->Slots() : std::vector<D4Wardrobe::SlotRow>{};
-    if (slots.empty() && (!d4 || d4->NpcLookCount() < 2))
+    const D4Wardrobe::Kind who = d4 ? d4->Who() : D4Wardrobe::Kind::None;
+    if (who == D4Wardrobe::Kind::Npc)
+        BuildD4NpcLooks(*d4);
+    if (who != D4Wardrobe::Kind::Player && who != D4Wardrobe::Kind::Mount)
         return;
-    const bool open = ui::RibbonButton("##d4equipbtn", ui::Icon::Person, i18n::tr("toolbar.equip"));
+    if (ui::RibbonButton("##d4equipbtn", ui::Icon::Person, i18n::tr("d4_wardrobe.title"), true,
+                         ctx_.app.Documents().ActiveState().d4Wardrobe->open))
+        ToggleD4Wardrobe(*d4);
+    Tip("d4_wardrobe.title.tip", hotkeys::Hotkey::Wardrobe);
+}
+
+void PreviewWorkspace::BuildD4NpcLooks(D4Wardrobe& wardrobe) {
+    const i32 count = static_cast<i32>(wardrobe.NpcLookCount());
+    if (count < 2)
+        return;
+    const bool open = ui::RibbonButton("##d4npcbtn", ui::Icon::Person, i18n::tr("d4_wardrobe.npc_look"));
     const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
     if (open)
-        ImGui::OpenPopup("##d4equip");
-    if (ShotHolds("##d4equip"))
-        ImGui::OpenPopup("##d4equip", ImGuiPopupFlags_NoReopen);
-    Tip("toolbar.d4_wardrobe.tip");
+        ImGui::OpenPopup("##d4npc");
+    if (ShotHolds("##d4npc"))
+        ImGui::OpenPopup("##d4npc", ImGuiPopupFlags_NoReopen);
+    Tip("d4_wardrobe.npc_look.tip");
     ui::SetNextPopupUnder(anchor);
-    if (ImGui::BeginPopup("##d4equip")) {
-        d4Wardrobe_.Build(*d4, slots);
-        ImGui::EndPopup();
-    }
+    if (!ImGui::BeginPopup("##d4npc"))
+        return;
+    // Numbered from 1: the game keeps their names as hashes.
+    const i32 now = wardrobe.NpcLook();
+    for (i32 l = 0; l < count; ++l)
+        if (ImGui::Selectable(std::to_string(l + 1).c_str(), l == now, ImGuiSelectableFlags_NoAutoClosePopups) &&
+            l != now)
+            wardrobe.SetNpcLook(l);
+    ImGui::EndPopup();
 }
 
 // Diablo IV's: which permutation of the playing clip plays, and whether the

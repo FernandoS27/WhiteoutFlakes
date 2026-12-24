@@ -393,45 +393,62 @@
 <p>같은 그룹의 <span class="ui">효과</span> 버튼은 게임이 액터에게 메시지를 보낼 때 액터가 보여 주는 것을 재생합니다. 죽을 때, 강조 표시될 때, 파괴될 때입니다. 팝업에는 메시지마다 번호가 붙어 나열됩니다.</p>
 
 <h2 id="equip">플레이어, NPC, 탈것</h2>
-<p>같은 그룹의 <span class="ui">장비</span> 버튼은 플레이어나 탈것이 착용할 것을 고르는 팝업을 엽니다.</p>
+<p>같은 그룹에 있는 <span class="ui">옷장</span>(<kbd>I</kbd>)은 플레이어나 탈것에게 옷을 입힙니다. 플레이어는 뷰 양쪽에 패널이 하나씩 열리고, 탈것은 오른쪽에 하나만 열립니다. 고른 것은 바로 보이며, 카메라와 클립은 그대로 유지됩니다.</p>
+<p>왼쪽의 <span class="ui">몸</span> 패널은 플레이어의 몸입니다.</p>
 <div class="tw">
   <table>
-    <thead><tr><th>줄</th><th>고르는 것</th></tr></thead>
+    <thead><tr><th>컨트롤</th><th>하는 일</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">직업 복장</span></td><td>게임이 그 직업에 주는 복장 가운데 하나를 통째로 입힙니다.</td></tr>
-      <tr><td><span class="ui">벗기기</span></td><td>모두 벗깁니다.</td></tr>
-      <tr><td><span class="ui">투구</span>, <span class="ui">가슴</span>, <span class="ui">장갑</span>, <span class="ui">다리</span>, <span class="ui">장화</span></td><td>슬롯마다 한 줄입니다. 줄마다 아이템과 그 염료를 고릅니다. <span class="ui">염색 안 함</span>은 염료를 쓰지 않습니다.</td></tr>
-      <tr><td><span class="ui">주 무기</span>, <span class="ui">보조 무기</span></td><td>각 손에 드는 무기.</td></tr>
-      <tr><td><span class="ui">무기 집어넣기</span></td><td>무기를 게임이 집어넣는 자리인 등이나 허리에 넣어 둡니다.</td></tr>
+      <tr><td>직업과 성별</td><td>같은 탭에서 다른 직업이나 성별로 바꿉니다. 새 직업은 준비된 캐릭터 중 하나로 시작합니다.</td></tr>
+      <tr><td><span class="ui">준비된 캐릭터</span></td><td>게임에 들어 있는 캐릭터로, 몸과 복장을 모두 갖춥니다. <span class="ui">무작위</span>는 그 직업이 가질 수 있는 것으로 하나를 만듭니다.</td></tr>
       <tr><td><span class="ui">얼굴</span>, <span class="ui">머리카락</span>, <span class="ui">수염</span>, <span class="ui">장신구</span></td><td>얼굴, 머리카락, 수염, 장신구. 게임의 규칙을 따릅니다. 머리카락을 덮는 투구는 머리카락을 숨기고, 수염과 얼굴은 남깁니다.</td></tr>
-      <tr><td><span class="ui">복장 불러오기</span></td><td>이름을 붙여 저장한 복장을 다시 입힙니다. 지금 입은 것을 저장하려면 <span class="ui">프리셋 이름</span> 상자에 이름을 입력하고 <span class="ui">저장</span>을 누릅니다.</td></tr>
-      <tr><td><span class="ui">외형</span></td><td>부위로 이루어진 NPC의 경우, 게임이 그 NPC용으로 넣어 둔 외형 가운데 하나. 게임이 외형의 이름을 저장하지 않으므로 외형에는 번호가 붙습니다.</td></tr>
-      <tr><td><span class="ui">마갑</span></td><td>탈것의 갑옷.</td></tr>
+      <tr><td><span class="ui">피부</span>, <span class="ui">머리 색</span>, <span class="ui">눈</span>, <span class="ui">문양</span>, <span class="ui">화장</span></td><td>게임이 그 직업에 제공하는 색, 몸 문양, 화장.</td></tr>
+      <tr><td><span class="ui">형상</span></td><td>이 드루이드가 취하는 형상: 보여 주는 몸과 재생하는 애니메이션</td></tr>
     </tbody>
   </table>
 </div>
-<p>고른 스타일에서 어떤 슬롯의 부품이 게임 데이터에 없으면, 팝업은 그 슬롯을 <span class="ui">게임 데이터에 부품이 없습니다</span> 아래에 나열합니다. 게임에서처럼 대신 기본 몸 부품이 보입니다.</p>
-<p>바꿀 때마다 모델을 다시 불러옵니다.</p>
+<p>오른쪽의 <span class="ui">옷장</span> 패널은 캐릭터가 착용한 것입니다.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>컨트롤</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">기본 복장</span></td><td>게임이 그 직업에 주는 복장 가운데 하나를 통째로 입힙니다.</td></tr>
+      <tr><td><span class="ui">벗기기</span></td><td>모두 벗깁니다.</td></tr>
+      <tr><td><span class="ui">저장한 복장</span></td><td>몸과 복장을 이름을 붙여 저장한 캐릭터로, 다시 입힐 수 있습니다. 마우스 오른쪽 버튼으로 클릭하면 이름을 바꾸거나, 교체하거나, 삭제합니다.</td></tr>
+      <tr><td><span class="ui">투구</span>, <span class="ui">가슴</span>, <span class="ui">장갑</span>, <span class="ui">다리</span>, <span class="ui">장화</span>, <span class="ui">주 무기</span>, <span class="ui">보조 무기</span>, <span class="ui">등</span></td><td>각각 슬롯 하나입니다. 슬롯을 고르면 쓸 수 있는 모든 외형이 게임의 아이템 그림으로 표시됩니다. 화살표 키로 차례로 바꿉니다.</td></tr>
+      <tr><td><span class="ui">출처</span></td><td>표시할 외형이 게임의 어디에서 오는지 고릅니다. 옆의 상자는 이름, 세트, 파일로 검색합니다.</td></tr>
+      <tr><td><span class="ui">세트 모두 입기</span></td><td>고른 외형이 속한 세트를 모두 입힙니다.</td></tr>
+      <tr><td><span class="ui">염료</span></td><td>고른 부위의 염료. <span class="ui">모두에 적용</span>을 누르면 모든 방어구에 씁니다. 무기에는 염료를 쓰지 않습니다.</td></tr>
+      <tr><td><span class="ui">손에 들기</span>, <span class="ui">무기 집어넣기</span></td><td>손에 든 무기. 나머지는 게임이 지니는 등이나 허리에 걸립니다.</td></tr>
+      <tr><td><span class="ui">투구 숨기기</span></td><td>머리를 보여 줍니다. 투구는 고른 채로 남습니다</td></tr>
+      <tr><td><span class="ui">마갑</span>, <span class="ui">전리품</span></td><td>탈것의 방어구와 거기에 걸리는 전리품.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd>와 <kbd>Ctrl</kbd>+<kbd>Y</kbd>로 고른 내용을 앞뒤로 오갑니다. 뷰는 고르고 있는 부분으로 확대되며, 각 패널의 버튼으로 끌 수 있습니다.</p>
+<p>부품으로 만든 NPC에는 대신 <span class="ui">외형</span>이 있습니다. 게임이 그 NPC용으로 제공하는 외형이며, 게임이 외형의 이름을 저장하지 않으므로 번호로 표시됩니다.</p>
+<p>고른 스타일에서 어떤 슬롯의 부품이 게임 데이터에 없으면, 패널은 그 슬롯을 <span class="ui">게임 데이터에 부품이 없습니다</span> 아래에 나열합니다. 게임에서처럼 대신 기본 몸 부품이 보입니다.</p>
 
 <h2 id="export">내보내기</h2>
 <p><span class="ui">파일</span> ▸ <span class="ui">내보내기</span>는 Diablo IV 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로 씁니다. 화면에 보이는 것을 씁니다.</p>
 <ul>
   <li>보이는 부품. 기본 포즈로 씁니다.</li>
+  <li>플레이어가 손에 들거나 등에 멘 것과 탈것의 전리품. 각각 자기 노드에 붙습니다.</li>
   <li>스켈레톤. 게임에 본 이름이 들어 있지 않으므로, 각 본의 이름은 16진수로 쓴 번호입니다.</li>
   <li>액터가 재생하는 모든 클립. 초당 30번 샘플링하며, 기본 포즈 클립이 맨 앞에 옵니다.</li>
 </ul>
-<p>머티리얼은 PBR로 씁니다. 색상 맵, 노멀 맵, 그리고 오클루전, 러프니스, 메탈니스를 하나로 묶은 맵입니다. 슬롯의 염료는 색상 맵에 구워 넣습니다. <code>.wem</code>은 대신 게임 자체의 맵을 가리키며, 염료는 넣지 않습니다.</p>
+<p>머티리얼은 PBR로 씁니다. 색상 맵, 노멀 맵, 그리고 오클루전, 러프니스, 메탈니스를 하나로 묶은 맵입니다. 염료와 피부, 머리카락, 눈의 색은 색상 맵에 구워 넣습니다. <code>.wem</code>은 대신 게임 자체의 맵을 가리키며, 색을 바꾼 맵은 옆 폴더에 그림으로 넣습니다.</p>
 <p>다음은 내보내지 않습니다.</p>
 <ul>
   <li>효과.</li>
-  <li>무기와 그 밖에 붙은 액터.</li>
+  <li>효과가 붙이는 액터.</li>
+  <li>몸 문양의 빛.</li>
   <li>효과 머티리얼의 움직이는 부분(스크롤, 노이즈, 디졸브 등).</li>
   <li>레이어 머티리얼의 위쪽 레이어.</li>
 </ul>
 <p>편집 모드는 Diablo IV 모델을 열지 않으며, Diablo IV 모델은 아직 Warcraft III나 StarCraft II 형식으로 변환되지 않습니다.</p>
 
 <h2 id="limits">아직 하지 않는 일</h2>
-<p>피부색과 머리카락 색은 아직 적용되지 않아, 머리카락이 흰색으로 그려집니다. 플레이어의 직업과 성별은 바꿀 수 없습니다. 대신 다른 직업의 액터를 여세요.</p>
 <p>사운드 뱅크, 지형, 장면, 월드는 열리지 않습니다.</p>
 <p>게임이 암호화해서 넣은 파일은 그 키가 게임에 들어올 때까지 읽을 수 없습니다. 프로그램은 그렇다고 알리고 그 파일을 건너뜁니다.</p>
 

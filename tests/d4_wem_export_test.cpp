@@ -5,8 +5,10 @@
 // geoset with its triangles, weights that sum to one, its maps by storage path,
 // a clip per listed sequence opening on the rest, the document valid, and the
 // pose a clip plays equal to the one the adapter evaluates, bone by bone and
-// vertex by vertex. For the interchange formats the ORM and the dyed albedo
-// are composed, and a dressed Barbarian writes a `.glb` that reads back.
+// vertex by vertex. What a character holds is there once, on the hand's node,
+// where the view hangs it. For the interchange formats the ORM and the dyed albedo
+// are composed, and a dressed Barbarian writes a `.glb` that reads back. The skin,
+// hair and eyes take the outfit's colours, and a `.wem` has them beside it.
 //
 // `[install]`: reads the install through CASC. Without one it skips, and
 // skipped is not passed.
@@ -16,13 +18,16 @@
 
 #include "export/export_common.h"
 #include "export/gltf_export.h"
+#include "export/interchange_export.h"
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_paths.h"
 #include "io/d4/d4_player.h"
 #include "io/d4/d4_wem_export.h"
+#include "io/d4/d4_wem_maps.h"
 #include "io/file_content_provider.h"
 #include "io/wem/wem_export.h"
+#include "io/wem/wem_import.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
@@ -36,6 +41,9 @@
 #include <whiteout/sno/core_toc.h>
 #include <whiteout/sno/d4/actor.h>
 #include <whiteout/sno/d4/game.h>
+#include <whiteout/sno/d4/material.h>
+#include <whiteout/sno/d4/player.h>
+#include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <cctype>
@@ -49,6 +57,7 @@
 #include <limits>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -66,6 +75,7 @@ namespace rm = ::whiteout::flakes::renderer::model;
 namespace d4p = ::whiteout::flakes::renderer::profiles::diablo4;
 namespace wem = ::whiteout::models::wem;
 namespace geom = ::whiteout::models::wem::geom;
+namespace tx = ::whiteout::textures;
 
 namespace {
 
@@ -232,8 +242,8 @@ PoseMiss ComparePose(D4ModelAdapter& adapter, const wem::Document& document, i32
     clip.skinningAt(static_cast<f32>(ms) / 1000.0f, skinning);
 
     const wem::Model& model = document.models.front();
-    REQUIRE(model.nodes.size() == adapter.NodeCount());
-    for (u32 n = 0; n < model.nodes.size(); ++n) {
+    REQUIRE(model.nodes.size() >= adapter.NodeCount());
+    for (u32 n = 0; n < adapter.NodeCount(); ++n) {
         const Matrix44f& a = pose.boneWorldMatrices[n];
         const f32 d = Distance(Scaled({a.data[3][0], a.data[3][1], a.data[3][2]}),
                                {frames[n].data[3][0], frames[n].data[3][1], frames[n].data[3][2]});
@@ -309,6 +319,109 @@ void CheckPoses(D4ModelAdapter& adapter, const wem::Document& document, i32 sequ
     }
 }
 
+/// An item the adapter hangs, read as the export reads it, and its first node
+/// and mesh in the document.
+struct Hung {
+    D4ModelAdapter::Attachment at;
+    std::shared_ptr<D4ModelAdapter> model;
+    u32 firstNode = 0;
+    usize firstMesh = 0;
+    usize meshes = 0;
+};
+
+std::vector<Hung> ItemsOf(const D4ModelAdapter& adapter, Install& install) {
+    std::vector<Hung> out;
+    const std::vector<u8> body = Drawn(adapter);
+    u32 node = static_cast<u32>(adapter.NodeCount());
+    usize mesh = static_cast<usize>(std::count(body.begin(), body.end(), u8{1}));
+    for (const D4ModelAdapter::Attachment& at : adapter.Attachments()) {
+        Hung item{at, D4ModelAdapter::LoadActor(adapter.SharedGame(), at.actor, *install.cache, {}), node, mesh};
+        REQUIRE(item.model);
+        const std::vector<u8> drawn = Drawn(*item.model);
+        item.meshes = static_cast<usize>(std::count(drawn.begin(), drawn.end(), u8{1}));
+        if (item.meshes == 0)
+            continue;
+        node += static_cast<u32>(item.model->NodeCount());
+        mesh += item.meshes;
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+/// Each item in the document against the view's own hanging of it: its rest
+/// under the offset, on the body's node, at @p ms of @p sequence.
+void CheckItems(D4ModelAdapter& adapter, Install& install, const wem::Document& document, i32 sequence, i32 ms,
+                const char* what) {
+    const rm::SequenceInfo info = adapter.GetSequences()[static_cast<usize>(sequence)];
+    flakes::ClipRef play;
+    play.sequence = sequence;
+    play.timeMs = info.startMs + ms;
+    play.elapsedMs = ms;
+    play.loop = !info.nonLooping;
+    const std::vector<Matrix44f> worlds = adapter.Evaluate(flakes::PoseRequest::OneClip(play)).boneWorldMatrices;
+    const wem::ClipPose clip(document, 0, ClipOf(adapter, sequence));
+    REQUIRE_FALSE(clip.empty());
+    std::vector<Matrix44f> skinning;
+    clip.skinningAt(static_cast<f32>(ms) / 1000.0f, skinning);
+
+    const wem::Model& model = document.models.front();
+    for (const wem::Clip& c : document.clips)
+        for (const wem::SubTrackContainer& container : c.containers)
+            for (const wem::SubTrack& track : container.subTracks)
+                for (const wem::AnimChannel& channel : model.animChannels.channels)
+                    if (channel.id == track.channel && channel.target.kind == wem::TrackTarget::Kind::Node)
+                        REQUIRE(channel.target.node < adapter.NodeCount());
+    for (const Hung& item : ItemsOf(adapter, install)) {
+        const std::string hand = std::string("item_") + fio::D4ArmName(item.at.arm);
+        INFO(what << " " << hand);
+        REQUIRE(item.firstNode + item.model->NodeCount() <= model.nodes.size());
+        const wem::Node& root = model.nodes.nodes[item.firstNode];
+        CHECK(root.name.starts_with(hand));
+        CHECK(root.parent == static_cast<u32>(item.at.node));
+        const Matrix44f hung = item.at.offset * worlds[static_cast<usize>(item.at.node)];
+        const std::vector<rm::MeshData> meshes = item.model->GetMeshes();
+        const std::vector<u8> drawn = Drawn(*item.model);
+        usize m = item.firstMesh, vertices = 0, triangles = 0, ours = 0;
+        f32 worst = 0.0f;
+        for (usize g = 0; g < meshes.size(); ++g) {
+            if (!drawn[g])
+                continue;
+            REQUIRE(m < model.meshes.size());
+            const wem::Mesh& mesh = model.meshes[m++];
+            const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+            std::vector<Vector3f> posed(positions.size());
+            for (u32 v = 0; v < positions.size(); ++v)
+                for (const geom::Influence& influence : mesh.skin.forVertex(v)) {
+                    REQUIRE(influence.bone >= item.firstNode);
+                    REQUIRE(influence.bone < item.firstNode + item.model->NodeCount());
+                    const Vector3f p = Point(skinning[influence.bone], positions[v]);
+                    posed[v] = {posed[v].x + p.x * influence.weight, posed[v].y + p.y * influence.weight,
+                                posed[v].z + p.z * influence.weight};
+                }
+            std::set<std::string> seen;
+            triangles += meshes[g].indices.size() / 3;
+            ours += mesh.faceCount();
+            for (const u32 index : meshes[g].indices) {
+                const Vector3f v = PositionOf(meshes[g], index);
+                if (!seen.insert(Key(v)).second)
+                    continue;
+                ++vertices;
+                const Vector3f want = Scaled(Point(hung, v));
+                f32 nearest = std::numeric_limits<f32>::max();
+                for (const Vector3f& p : posed)
+                    nearest = std::min(nearest, Distance(want, p));
+                worst = std::max(worst, nearest);
+            }
+        }
+        std::printf("[d4-wem] %s %s on node %d, '%s' %d ms: %zu meshes, %zu of %zu triangles, %zu places within %.5f\n",
+                    what, root.name.c_str(), item.at.node, info.name.c_str(), ms, item.meshes, ours, triangles, vertices,
+                    worst);
+        CHECK(vertices > 0);
+        CHECK(ours > triangles * 9 / 10);
+        CHECK(worst < Tolerance(ms));
+    }
+}
+
 struct Counts {
     usize orm = 0;          ///< Materials with an ORM bound.
     usize separate = 0;     ///< Materials with a roughness, metal or AO map left beside one.
@@ -317,7 +430,7 @@ struct Counts {
 
 /// What the document holds against what the adapter draws. With @p media, the
 /// textures not in storage are the composed ones it holds.
-Counts CheckDocument(D4ModelAdapter& adapter, const wem::Document& document, const char* what,
+Counts CheckDocument(D4ModelAdapter& adapter, Install& install, const wem::Document& document, const char* what,
                      const std::map<u32, ::whiteout::textures::Texture>* media = nullptr) {
     Counts counts;
     REQUIRE(document.models.size() == 1);
@@ -325,17 +438,23 @@ Counts CheckDocument(D4ModelAdapter& adapter, const wem::Document& document, con
     CHECK(document.defaultProfile == wem::ProfileId::Generic);
     CHECK(model.nodes.rig == wem::RigConvention::ExplicitBind);
 
-    // Nodes: the adapter's, the root first and each bone by its hash.
-    REQUIRE(model.nodes.size() == adapter.NodeCount());
+    // Nodes: the adapter's, the root first and each bone by its hash, then the items'.
+    const std::vector<Hung> items = ItemsOf(adapter, install);
+    usize itemNodes = 0, itemMeshes = 0;
+    for (const Hung& item : items) {
+        itemNodes += item.model->NodeCount();
+        itemMeshes += item.meshes;
+    }
+    REQUIRE(model.nodes.size() == adapter.NodeCount() + itemNodes);
     CHECK(model.nodes.nodes[0].name == "root");
     usize named = 0;
     const auto& bones = adapter.Appearance().skeleton.bones;
-    for (u32 n = 1; n < model.nodes.size(); ++n) {
+    for (u32 n = 1; n < adapter.NodeCount(); ++n) {
         char name[24];
         std::snprintf(name, sizeof(name), "bone_%08x", n - 1 < bones.size() ? bones[n - 1].hash : 0u);
         named += model.nodes.nodes[n].name.starts_with(name);
     }
-    CHECK(named + 1 == model.nodes.size());
+    CHECK(named + 1 == adapter.NodeCount());
 
     // Geometry: a mesh per drawn geoset with its triangles, less those with no
     // area; the render view holds the adapter's vertices those triangles use.
@@ -371,9 +490,9 @@ Counts CheckDocument(D4ModelAdapter& adapter, const wem::Document& document, con
         }
         used += distinct.size();
     }
-    REQUIRE(model.meshes.size() == shown);
+    REQUIRE(model.meshes.size() == shown + itemMeshes);
     usize badWeights = 0, upTexture = 0, downTexture = 0;
-    for (const wem::Mesh& mesh : model.meshes) {
+    for (const wem::Mesh& mesh : std::span(model.meshes).first(shown)) {
         ourTriangles += mesh.faceCount();
         for (u32 v = 0; v < mesh.vertexCount(); ++v) {
             f32 sum = 0.0f;
@@ -516,6 +635,39 @@ fio::WemExportResult Export(D4ModelAdapter& adapter, Install& install, bool medi
     return exported;
 }
 
+/// Actor @p name with an item of its own body slot in each equipment slot.
+std::shared_ptr<D4ModelAdapter> Armed(Install& install, const char* name, bool sheathed) {
+    const sno::d4::Game* game = install.cache->Game();
+    REQUIRE(game);
+    const sno::TocEntry* entry = game->find(sno::SnoGroup::Actor, name);
+    REQUIRE(entry);
+    const auto actor = game->actor(entry->snoId);
+    REQUIRE(actor);
+    fio::D4PlayerDesc outfit = fio::D4PlayerDesc::Bare(*game, *actor);
+    outfit.sheathed = sheathed;
+    for (const fio::D4Arm arm : fio::D4ArmsOf(*actor))
+        for (const sno::TocEntry& e : game->toc().entriesForGroup(sno::SnoGroup::Item)) {
+            const auto item = game->item(e.snoId);
+            const auto type = item && item->actor >= 0 ? game->itemType(item->itemType) : std::nullopt;
+            if (!type || std::find(type->bodySlots.begin(), type->bodySlots.end(), fio::D4BodySlot(arm)) ==
+                             type->bodySlots.end())
+                continue;
+            // One that shows something, and a trophy that names what it hangs by.
+            const auto worn = game->actor(item->actor);
+            if (arm == fio::D4Arm::Trophy && !(worn && worn->item && worn->item->attachHardpoint.hash))
+                continue;
+            const auto model = D4ModelAdapter::LoadActor(install.cache->SharedGame(), item->actor, *install.cache, {});
+            if (!model)
+                continue;
+            const std::vector<u8> drawn = Drawn(*model);
+            if (std::find(drawn.begin(), drawn.end(), u8{1}) == drawn.end())
+                continue;
+            outfit.arms[static_cast<usize>(arm)] = e.snoId;
+            break;
+        }
+    return D4ModelAdapter::LoadActor(install.cache->SharedGame(), entry->snoId, *install.cache, outfit);
+}
+
 std::shared_ptr<D4ModelAdapter> Barbarian(Install& install) {
     const sno::d4::Game* game = install.cache->Game();
     REQUIRE(game);
@@ -540,7 +692,7 @@ TEST_CASE("Diablo IV actors export to WEM as they are drawn", "[d4][install]") {
         auto shaman = D4ModelAdapter::Load(ContentRef::FromPath("base:meta\\Actor\\fallen_shaman.acr"), *install->cache);
         REQUIRE(shaman);
         const fio::WemExportResult exported = Export(*shaman, *install, false, "shaman");
-        CheckDocument(*shaman, *exported.document, "shaman");
+        CheckDocument(*shaman, *install, *exported.document, "shaman");
         CheckPoses(*shaman, *exported.document, SequenceWith(*shaman, "walk"), "shaman");
     }
 
@@ -548,7 +700,7 @@ TEST_CASE("Diablo IV actors export to WEM as they are drawn", "[d4][install]") {
         auto barbarian = Barbarian(*install);
         REQUIRE(barbarian);
         const fio::WemExportResult exported = Export(*barbarian, *install, true, "barbarian");
-        const Counts counts = CheckDocument(*barbarian, *exported.document, "barbarian", &exported.media);
+        const Counts counts = CheckDocument(*barbarian, *install, *exported.document, "barbarian", &exported.media);
         CHECK(counts.orm > 0);
         CHECK(counts.composedAlbedo > 0);
         CheckPoses(*barbarian, *exported.document, SequenceWith(*barbarian, "walk"), "barbarian");
@@ -559,7 +711,7 @@ TEST_CASE("Diablo IV actors export to WEM as they are drawn", "[d4][install]") {
                                            *install->cache);
         REQUIRE(barrel);
         const fio::WemExportResult exported = Export(*barrel, *install, true, "barrel");
-        const Counts counts = CheckDocument(*barrel, *exported.document, "barrel", &exported.media);
+        const Counts counts = CheckDocument(*barrel, *install, *exported.document, "barrel", &exported.media);
         CHECK(counts.orm > 0);
     }
 
@@ -569,6 +721,184 @@ TEST_CASE("Diablo IV actors export to WEM as they are drawn", "[d4][install]") {
         REQUIRE(torch);
         CHECK(torch->PlaysParticlesAlone());
         CHECK_FALSE(fio::CanExportModelToWem(*torch));
+    }
+}
+
+TEST_CASE("What a Diablo IV character holds exports where the view hangs it", "[d4][install]") {
+    Install* install = OpenInstall();
+    if (!install)
+        SKIP("no Diablo IV install found");
+    const auto check = [&](const char* name, bool sheathed, usize hung, const char* clip, const char* what) {
+        auto model = Armed(*install, name, sheathed);
+        REQUIRE(model);
+        CHECK(ItemsOf(*model, *install).size() == hung);
+        const fio::WemExportResult exported = Export(*model, *install, false, what);
+        CheckDocument(*model, *install, *exported.document, what);
+        const i32 rest = model->RestSequence();
+        CheckItems(*model, *install, *exported.document, rest >= 0 ? rest : 0, 0, what);
+        CheckItems(*model, *install, *exported.document, SequenceWith(*model, clip), 200, what);
+    };
+    // A two-hander of each kind, a pair and the back.
+    SECTION("A Barbarian's five slots, drawn") {
+        check("barbarianM", false, 5, "walk", "drawn");
+    }
+    SECTION("A Barbarian's five slots, sheathed") {
+        check("barbarianM", true, 5, "walk", "sheathed");
+    }
+    SECTION("A mount's trophy") {
+        check("Mount_White_Horse", false, 1, "walk", "mount");
+    }
+}
+
+namespace {
+
+/// @p name dressed by @p words, and the words it holds when they change.
+std::shared_ptr<D4ModelAdapter> Dressed(Install& install, const char* name, const char* words,
+                                        fio::D4PlayerDesc* outfit = nullptr) {
+    const sno::d4::Game* game = install.cache->Game();
+    REQUIRE(game);
+    const sno::TocEntry* entry = game->find(sno::SnoGroup::Actor, name);
+    REQUIRE(entry);
+    const auto actor = game->actor(entry->snoId);
+    REQUIRE(actor);
+    std::vector<std::string> issues;
+    const fio::D4PlayerDesc desc = fio::D4PlayerDesc::Parse(*game, *actor, words, &issues);
+    CHECK(issues.empty());
+    if (outfit)
+        *outfit = desc;
+    return D4ModelAdapter::LoadActor(install.cache->SharedGame(), entry->snoId, *install.cache, desc);
+}
+
+/// The base colour @p exported composed for @p model's first drawn material of
+/// @p shader; null without one.
+const tx::Texture* BaseColour(const D4ModelAdapter& model, const fio::WemExportResult& exported,
+                              const std::string& shader) {
+    const wem::ProfileMaterialSet& set = exported.document->models.front().profileSets.front();
+    const std::vector<u8> drawn = Drawn(model);
+    for (usize g = 0; g < drawn.size(); ++g) {
+        const D4ModelAdapter::MaterialEntry* entry = model.MaterialOf(g);
+        if (!drawn[g] || !entry || entry->shader != shader)
+            continue;
+        for (const wem::Material& material : set.materials)
+            if (material.name == entry->name)
+                if (const wem::TextureInput* base = material.Common().pbr()->find(wem::PbrSlot::BaseColor))
+                    if (const auto found = exported.media.find(base->texture); found != exported.media.end())
+                        return &found->second;
+    }
+    return nullptr;
+}
+
+/// Every covered texel of a hair's @p image lies between the colours of
+/// @p hairColor, which its dye runs through.
+void CheckHair(Install& install, const tx::Texture& image, i32 hairColor) {
+    const sno::d4::Game* game = install.cache->Game();
+    const auto color = sno::d4::readHairColor(*game, game->parse(hairColor), nullptr);
+    REQUIRE(color);
+    // The dye's bytes are linear; the picture's sRGB.
+    const auto encoded = [](u8 byte) {
+        const f64 c = byte / 255.0;
+        return static_cast<int>(std::lround(255.0 * (c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055)));
+    };
+    const std::span<const u8> px = image.mipData(0);
+    usize covered = 0, outside = 0;
+    for (usize k = 0; k + 4 <= px.size(); k += 4) {
+        if (px[k + 3] < 128)
+            continue;
+        ++covered;
+        for (usize c = 0; c < 3; ++c) {
+            const auto [low, high] = std::minmax({encoded(color->colors[0][c]), encoded(color->colors[1][c]),
+                                                  encoded(color->colors[2][c])});
+            outside += px[k + c] + 1 < low || px[k + c] > high + 1;
+        }
+    }
+    CHECK(covered > px.size() / 4 / 20);
+    CHECK(outside == 0);
+}
+
+} // namespace
+
+TEST_CASE("The colours of a Diablo IV body export as chosen", "[d4][install]") {
+    Install* install = OpenInstall();
+    if (!install)
+        SKIP("no Diablo IV install found");
+    const char* first = "face:Caucasian,hair:H01_Wedge,hair_color:026BlueStorm";
+    const char* second = "face:Caucasian,hair:H01_Wedge,hair_color:030RedFire,skin:20,eyes:Green Incandescent,"
+                         "marking:Sorcerer_bodyMarking_01,makeup:15_peacock";
+    fio::D4PlayerDesc outfit;
+    auto model = Dressed(*install, "sorcererF", first, &outfit);
+    REQUIRE(model);
+    const fio::WemExportResult plain = Export(*model, *install, true, "plain body");
+    const tx::Texture* hair = BaseColour(*model, plain, "hero_hair_high");
+    const tx::Texture* skin = BaseColour(*model, plain, "hero_opaque_skin");
+    REQUIRE(hair);
+    REQUIRE(skin);
+    REQUIRE(BaseColour(*model, plain, "Hero_Eye"));
+    CheckHair(*install, *hair, outfit.hairColor);
+
+    // With no skin, marking or makeup chosen, the skin is the game's map.
+    const auto& materials = model->Materials();
+    const auto own = std::find_if(materials.begin(), materials.end(),
+                                  [](const auto& m) { return m.shader == "hero_opaque_skin" && m.material; });
+    REQUIRE(own != materials.end());
+    const sno::TocEntry* albedo = install->cache->Game()->find(own->material->texture(1)->texture);
+    REQUIRE(albedo);
+    fio::d4_export::MapCache maps(&install->reader);
+    const fio::d4_export::Map8* map = maps.Get(*sno::d4::Game::path(sno::SnoGroup::Texture, albedo->name));
+    REQUIRE(map);
+    REQUIRE(skin->width() == map->width);
+    const std::span<const u8> px = skin->mipData(0);
+    int worst = 0;
+    for (usize k = 0; k < map->texels.size(); ++k)
+        worst = std::max(worst, std::abs(int(px[k]) - int(map->texels[k])));
+    CHECK(worst <= 1);
+
+    // Chosen on the open model, as the wardrobe does, the next export has them.
+    fio::D4PlayerDesc changed;
+    REQUIRE(Dressed(*install, "sorcererF", second, &changed));
+    model->SetColours(changed);
+    const fio::WemExportResult dyed = Export(*model, *install, true, "chosen body");
+    hair = BaseColour(*model, dyed, "hero_hair_high");
+    const tx::Texture* tanned = BaseColour(*model, dyed, "hero_opaque_skin");
+    REQUIRE(hair);
+    REQUIRE(tanned);
+    CheckHair(*install, *hair, changed.hairColor);
+    REQUIRE(tanned->width() == skin->width());
+    usize moved = 0;
+    for (usize k = 0; k < px.size(); k += 4)
+        moved += std::abs(int(px[k]) - int(tanned->mipData(0)[k])) > 4;
+    CHECK(moved > px.size() / 4 / 4);
+}
+
+TEST_CASE("A Diablo IV character's .wem has its recoloured pictures beside it", "[d4][install]") {
+    Install* install = OpenInstall();
+    if (!install)
+        SKIP("no Diablo IV install found");
+    auto model = Dressed(*install, "sorcererF", "face:Caucasian,hair:H01_Wedge,hair_color:026BlueStorm,skin:20");
+    REQUIRE(model);
+    fio::WemExportOptions options;
+    options.composedMedia = options.recolouredMediaOnly = true;
+    fio::WemExportResult exported = fio::ExportModelToWem(*model, &install->reader, options);
+    REQUIRE(exported.ok());
+    CHECK(exported.media.size() > 3);
+    // Her clothes are undyed: they keep the game's maps.
+    CHECK(exported.media.size() < exported.document->textures.size() / 2);
+
+    TempDir temp;
+    const fs::path file = temp.path / "sorceress.wem";
+    std::string error;
+    REQUIRE(flakes::WriteComposedBeside(*exported.document, exported.media, file, error));
+    wem::Diagnostics said;
+    REQUIRE(fio::WriteWemDocument(*exported.document, file, &said, &error));
+    usize files = 0;
+    for (const fs::directory_entry& entry : fs::directory_iterator(temp.path / "sorceress_textures"))
+        files += entry.path().extension() == ".png";
+    CHECK(files == exported.media.size());
+
+    const auto read = fio::ParseWemFile(file);
+    REQUIRE(read);
+    for (const auto& [texture, pixels] : exported.media) {
+        REQUIRE(texture < read->document.textures.size());
+        CHECK(fs::exists(temp.path / fs::path(read->document.textures[texture].path)));
     }
 }
 
@@ -607,4 +937,7 @@ TEST_CASE("A dressed Diablo IV player exports to glTF with its maps", "[d4][inst
     CHECK(asset.skins.size() == 1);
     CHECK(packed > 0);
     CHECK(asset.animations.size() == barbarian->GetSequences().size());
+    // Named for a reader of the file, not by the library's join key.
+    for (const auto& image : asset.images)
+        CHECK_FALSE(image.name.starts_with("wem:"));
 }

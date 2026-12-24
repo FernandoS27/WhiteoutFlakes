@@ -2032,8 +2032,10 @@ if(WDX_ENABLE_D4)
         src/io/d4/d4_particle_adapter.cpp
         src/io/d4/d4_player.cpp
         src/io/d4/d4_texture.cpp
+        src/io/d4/d4_wem_body.cpp
         src/io/d4/d4_wem_export.cpp
         src/io/d4/d4_wem_maps.cpp
+        src/renderer/model/d4_restyle.cpp
         src/renderer/effects/d4_actor_effects.cpp
         src/renderer/effects/d4_effect_light.cpp
         src/renderer/effects/d4_effect_player.cpp
@@ -2050,6 +2052,7 @@ if(WDX_ENABLE_D4)
         src/renderer/particle/d4/d4_tex_anim.cpp
         src/renderer/particle/d4/d4_trail.cpp
         src/renderer/profiles/diablo4/d4_actor_appearance.cpp
+        src/renderer/profiles/diablo4/d4_persona.cpp
         src/renderer/profiles/diablo4/d4_game_constants.cpp
         src/renderer/profiles/diablo4/d4_game_display.cpp
         src/renderer/profiles/diablo4/d4_game_forward.cpp
@@ -3347,7 +3350,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
     tools/editor/ui/workspaces/preview/d2r_parts_popup.cpp
     tools/editor/ui/workspaces/preview/ow_parts_popup.cpp
-    tools/editor/ui/workspaces/preview/d4_wardrobe_popup.cpp
+    tools/editor/ui/workspaces/preview/d4_wardrobe_kit.cpp
+    tools/editor/ui/workspaces/preview/d4_body_panel.cpp
+    tools/editor/ui/workspaces/preview/d4_inventory_panel.cpp
     tools/editor/ui/workspaces/preview/preview_workspace.cpp
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
@@ -3369,6 +3374,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/ui_layout.cpp
     # How the user arranged it: the panels' widths, which float, the rail's order.
     tools/editor/ui/workspace_layout.cpp
+    # A grid of pictures to pick from, and the pictures on the device.
+    tools/editor/ui/icon_grid.cpp
+    tools/editor/ui/icon_cache.cpp
     # The Nodes workspace: the markers and picking over the viewport, Create's
     # clicks in it, the right-edge inspector, and Select from List.
     tools/editor/ui/services/node_overlay.cpp
@@ -3699,6 +3707,9 @@ if(WDX_ENABLE_D4)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/editor/features/d4_actor.cpp
         tools/editor/features/d4_wardrobe.cpp
+        tools/editor/features/d4_wardrobe_catalog.cpp
+        tools/editor/features/d4_wardrobe_lists.cpp
+        tools/editor/features/d4_icons.cpp
         tools/editor/features/d4_outfit_presets.cpp)
 endif()
 if(WDX_HAVE_FACE)
@@ -3730,6 +3741,7 @@ if(WDX_ENABLE_MCP)
         tools/editor/mcp/tools_curves.cpp
         tools/editor/mcp/tools_edit.cpp
         tools/editor/mcp/tools_read.cpp
+        tools/editor/mcp/tools_wardrobe.cpp
         tools/editor/mcp/uv_layout.cpp
         tools/editor/ui/mcp_approval.cpp
         tools/editor/ui/mcp_log_window.cpp)

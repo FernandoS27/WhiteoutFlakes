@@ -12,6 +12,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +37,15 @@ public:
     // `path` is as the caller wrote it; each source normalises to its own
     // spelling. Returns false without touching `out` on a miss.
     virtual bool Read(const std::string& path, SourceRead& out) const = 0;
+
+    // The same in one language, by its locale ("deDE"). A miss is final: no
+    // other language and no extension is tried.
+    virtual bool ReadLocale(const std::string& path, std::string_view locale, SourceRead& out) const {
+        (void)path;
+        (void)locale;
+        (void)out;
+        return false;
+    }
 
     // Only a source whose manifest is id-keyed overrides this. There is no
     // path to fall back to and no extension to probe, so a miss is a miss.
@@ -64,6 +74,12 @@ public:
     // the call. Sources that cannot enumerate — a WoW root with no listfile —
     // hand over nothing.
     virtual void ForEach(const std::function<void(std::string_view)>& each) const = 0;
+
+    // The opened storage behind this source: one object for every source that
+    // shares the open. Null when the source is not shared.
+    virtual std::shared_ptr<const void> Identity() const {
+        return {};
+    }
 
     // Where this source was opened from, for status display and diagnostics.
     virtual const std::string& Root() const = 0;

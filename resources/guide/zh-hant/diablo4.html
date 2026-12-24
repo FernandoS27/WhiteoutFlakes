@@ -393,45 +393,62 @@
 <p>同一群組中的<span class="ui">特效</span>會播放遊戲傳送訊息給 Actor 時它所顯示的東西：在它死亡、被醒目提示或被摧毀時。快顯視窗會依編號列出每則訊息。</p>
 
 <h2 id="equip">玩家、NPC 與坐騎</h2>
-<p>同一群組中的<span class="ui">裝備</span>會開啟一個快顯視窗，用來選擇玩家或坐騎穿戴的東西。</p>
+<p>同一群組中的<span class="ui">衣櫃</span>（<kbd>I</kbd>）用來為玩家或坐騎換裝。對玩家會在檢視兩側各開啟一個面板，對坐騎則只在右側開啟一個。選擇會立即顯示，攝影機與片段保持不變。</p>
+<p>左側的<span class="ui">身體</span>是玩家的身體：</p>
 <div class="tw">
   <table>
-    <thead><tr><th>項目</th><th>選擇的內容</th></tr></thead>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">職業穿搭</span></td><td>遊戲給該職業的一套穿搭，整套穿上。</td></tr>
-      <tr><td><span class="ui">脫下</span></td><td>全部脫下。</td></tr>
-      <tr><td><span class="ui">頭盔</span>、<span class="ui">胸甲</span>、<span class="ui">手套</span>、<span class="ui">腿甲</span>、<span class="ui">靴子</span></td><td>每個插槽一個項目。每個項目選擇一件物品與它的染料。<span class="ui">未染色</span>表示不使用染料。</td></tr>
-      <tr><td><span class="ui">主手</span>、<span class="ui">副手</span></td><td>每隻手拿的武器。</td></tr>
-      <tr><td><span class="ui">收起武器</span></td><td>把武器收到背上或腰間，也就是遊戲收起它們的位置。</td></tr>
+      <tr><td>職業與性別</td><td>在同一個分頁中換成另一個職業或性別。新職業從它的一個現成角色開始。</td></tr>
+      <tr><td><span class="ui">現成角色</span></td><td>遊戲自己的角色，包括身體與穿搭。<span class="ui">隨機</span>會用該職業可以擁有的東西組合出一個。</td></tr>
       <tr><td><span class="ui">臉</span>、<span class="ui">頭髮</span>、<span class="ui">鬍鬚</span>、<span class="ui">首飾</span></td><td>臉、頭髮、鬍鬚與首飾。它們遵循遊戲的規則：蓋住頭髮的頭盔會把頭髮隱藏，並保留鬍鬚與臉。</td></tr>
-      <tr><td><span class="ui">載入穿搭</span></td><td>以名稱儲存的穿搭，可以再次穿上。要儲存目前穿戴的東西，請在<span class="ui">預設名稱</span>方塊中輸入名稱，然後按<span class="ui">儲存</span>。</td></tr>
-      <tr><td><span class="ui">外觀</span></td><td>由部件組成的 NPC：遊戲為它附帶的外觀之一。外觀以編號列出，因為遊戲沒有為它們儲存名稱。</td></tr>
-      <tr><td><span class="ui">馬鎧</span></td><td>坐騎的鎧甲。</td></tr>
+      <tr><td><span class="ui">皮膚</span>、<span class="ui">髮色</span>、<span class="ui">眼睛</span>、<span class="ui">印記</span>、<span class="ui">妝容</span></td><td>遊戲提供給該職業的顏色、身體紋飾與妝容。</td></tr>
+      <tr><td><span class="ui">形態</span></td><td>該德魯伊變成的形態：顯示的身體和播放的動畫</td></tr>
     </tbody>
   </table>
 </div>
-<p>當遊戲資料中沒有某個插槽在所選風格下的部件時，快顯視窗會在<span class="ui">遊戲資料中沒有該部件</span>下列出該插槽。取而代之顯示的是樸素的身體部件，和遊戲裡一樣。</p>
-<p>每次變更都會重新載入模型。</p>
+<p>右側的<span class="ui">衣櫃</span>是角色穿戴的東西：</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">普通穿搭</span></td><td>遊戲給該職業的一套穿搭，整套穿上。</td></tr>
+      <tr><td><span class="ui">脫下</span></td><td>全部脫下。</td></tr>
+      <tr><td><span class="ui">已儲存的穿搭</span></td><td>以名稱儲存的角色，包括身體與穿搭，可以再次穿上。按一下右鍵可以重新命名、取代或刪除。</td></tr>
+      <tr><td><span class="ui">頭盔</span>、<span class="ui">胸甲</span>、<span class="ui">手套</span>、<span class="ui">腿甲</span>、<span class="ui">靴子</span>、<span class="ui">主手</span>、<span class="ui">副手</span>、<span class="ui">背部</span></td><td>各是一個插槽。選擇一個插槽，它能使用的每種外觀都會以遊戲中的物品圖片顯示。用方向鍵可以逐一切換。</td></tr>
+      <tr><td><span class="ui">來源</span></td><td>所顯示的外觀來自遊戲的哪些地方。旁邊的方塊可以依名稱、套裝或檔案搜尋。</td></tr>
+      <tr><td><span class="ui">穿上整套</span></td><td>穿上所選外觀所屬套裝的每一件。</td></tr>
+      <tr><td><span class="ui">顏料</span></td><td>所選部件的顏料。<span class="ui">套用到全部</span>會把它用到每件護甲上。武器不使用顏料。</td></tr>
+      <tr><td><span class="ui">拿在手中</span>、<span class="ui">收起武器</span></td><td>手中拿著哪些武器。其餘的掛在背上或腰間，也就是遊戲攜帶它們的位置。</td></tr>
+      <tr><td><span class="ui">隱藏頭盔</span></td><td>顯示頭部。頭盔仍保持選中</td></tr>
+      <tr><td><span class="ui">馬鎧</span>、<span class="ui">戰利品</span></td><td>坐騎的鎧甲，以及掛在上面的戰利品。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> 與 <kbd>Ctrl</kbd>+<kbd>Y</kbd> 在各次選擇之間後退與前進。檢視會拉近到正在選擇的部位；每個面板中都有一個按鈕可以關閉這個行為。</p>
+<p>由部件組成的 NPC 則有<span class="ui">外觀</span>：遊戲為它附帶的各種外觀。外觀以編號列出，因為遊戲沒有為它們儲存名稱。</p>
+<p>當遊戲資料中沒有某個插槽在所選風格下的部件時，面板會在<span class="ui">遊戲資料中沒有該部件</span>下列出該插槽。取而代之顯示的是樸素的身體部件，和遊戲裡一樣。</p>
 
 <h2 id="export">匯出</h2>
 <p><span class="ui">檔案</span> ▸ <span class="ui">匯出</span>會把 Diablo IV 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）。它會寫出畫面上顯示的內容：</p>
 <ul>
   <li>顯示的部件，處於靜止姿勢。</li>
+  <li>玩家手持或背在背上的物品，以及坐騎的戰利品，各自位於自己的節點上。</li>
   <li>骨架。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。</li>
   <li>Actor 播放的每個片段，每秒取樣 30 次，靜止姿勢片段排在最前面。</li>
 </ul>
-<p>材質以 PBR 寫出：顏色貼圖、法線貼圖，以及一張打包了環境光遮蔽、粗糙度與金屬度的貼圖。插槽的染料會烘焙進顏色貼圖。<code>.wem</code> 則改為指向遊戲自己的貼圖，並且不包含染料。</p>
+<p>材質以 PBR 寫出：顏色貼圖、法線貼圖，以及一張打包了環境光遮蔽、粗糙度與金屬度的貼圖。顏料以及皮膚、頭髮與眼睛的顏色會烘焙進顏色貼圖。<code>.wem</code> 則改為指向遊戲自己的貼圖，並把重新著色的貼圖以圖片形式儲存在旁邊的資料夾中。</p>
 <p>以下內容不會匯出：</p>
 <ul>
   <li>特效。</li>
-  <li>武器與其他附加的 Actor。</li>
+  <li>特效附加的 Actor。</li>
+  <li>身體紋飾的發光。</li>
   <li>特效材質中會動的部分，例如捲動、雜訊與溶解。</li>
   <li>分層材質的上層圖層。</li>
 </ul>
 <p>編輯模式無法開啟 Diablo IV 模型，Diablo IV 模型目前也無法轉換為 Warcraft III 或 StarCraft II 的格式。</p>
 
 <h2 id="limits">目前還不能做的事</h2>
-<p>皮膚與頭髮的顏色目前還沒有套用，所以頭髮會顯示為白色。玩家的職業與性別無法切換：請改為開啟另一個職業的 Actor。</p>
 <p>音效庫、地形、場景與世界無法開啟。</p>
 <p>有些檔案在遊戲中是加密的，在遊戲附帶它們的金鑰之前無法讀取。程式會提示這一點並略過它們。</p>
 

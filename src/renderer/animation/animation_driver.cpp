@@ -1,5 +1,7 @@
 #include "renderer/animation/animation_driver.h"
 
+#include <algorithm>
+
 namespace whiteout::flakes::renderer::animation {
 
 using namespace ::whiteout::flakes::renderer::model;
@@ -24,6 +26,35 @@ void AnimationDriver::Bind(std::shared_ptr<model::IAnimationSource> source) {
     stages_.clear();
     if (source_)
         source_->CreatePoseStages(stages_);
+}
+
+void AnimationDriver::TakeOver(const AnimationDriver& from, i32 nowMs) {
+    birthTimeMs_ = from.birthTimeMs_;
+    const auto same = [](const SequenceInfo& a, const SequenceInfo& b) {
+        return a.name == b.name && a.startMs == b.startMs && a.endMs == b.endMs;
+    };
+    if (std::equal(sequences_.begin(), sequences_.end(), from.sequences_.begin(), from.sequences_.end(), same)) {
+        const TransitionPolicy policy = playlist_.Policy();
+        playlist_ = from.playlist_;
+        playlist_.SetTransitionPolicy(policy);
+        timeMs_ = from.timeMs_;
+        return;
+    }
+    if (sequences_.empty())
+        return;
+    const i32 count = static_cast<i32>(from.sequences_.size());
+    const i32 raw = from.ActiveSequenceIndex();
+    const SequenceInfo* was = count > 0 ? &from.sequences_[static_cast<usize>(((raw % count) + count) % count)] : nullptr;
+    const auto it = was ? std::find_if(sequences_.begin(), sequences_.end(),
+                                       [&](const SequenceInfo& s) { return s.name == was->name; })
+                        : sequences_.end();
+    const i32 rest = source_ ? source_->RestSequence() : -1;
+    playlist_.CutToSequence(it != sequences_.end() ? static_cast<i32>(it - sequences_.begin()) : (std::max)(rest, 0));
+    playlist_.Advance(nowMs, sequences_, false);
+    if (it != sequences_.end())
+        playlist_.SetPrimaryTimeMs(std::clamp(it->startMs + from.timeMs_ - was->startMs, it->startMs, it->endMs),
+                                   nowMs, sequences_);
+    timeMs_ = playlist_.PrimaryTimeMs();
 }
 
 void AnimationDriver::Play(std::string_view sequenceName) {

@@ -30,7 +30,8 @@ std::unique_ptr<OwParts> MakeOwParts(renderer::RenderService&, DocumentManager&)
 std::unique_ptr<D4Actor> MakeD4Actor(renderer::RenderService&, DocumentManager&, PlaybackController&) {
     return nullptr;
 }
-std::unique_ptr<D4Wardrobe> MakeD4Wardrobe(renderer::RenderService&, DocumentManager&, DocumentLoader&) {
+std::unique_ptr<D4Wardrobe> MakeD4Wardrobe(renderer::RenderService&, io::LoadTaskRunner&, DocumentManager&,
+                                           PlaybackController&, DocumentLoader&) {
     return nullptr;
 }
 #endif
@@ -55,7 +56,12 @@ GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner&
       d2r_(MakeD2rParts(service, documents, loader, playback)),
       ow_(MakeOwParts(service, documents)),
       d4_(MakeD4Actor(service, documents, playback)),
-      d4Outfit_(MakeD4Wardrobe(service, documents, loader)),
+      d4Outfit_(MakeD4Wardrobe(service, tasks, documents, playback, loader)),
       face_(MakeFacePreview(service, tasks, documents, playback, sc2_.get())) {}
+
+void GameFeatures::Update() {
+    if (d4Outfit_)
+        d4Outfit_->Update();
+}
 
 } // namespace whiteout::flakes

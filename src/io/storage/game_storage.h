@@ -59,6 +59,12 @@ public:
     // which a bare HasCasc() cannot express.
     std::vector<std::string> CascRoots() const;
 
+    // The one source, for a reader that outlives this set; null when there are
+    // several, or none.
+    std::shared_ptr<const IStorageSource> OnlySource() const {
+        return sources_.size() == 1 ? sources_.front() : nullptr;
+    }
+
     // True when a listfile was configured and read. A World of Warcraft root
     // is id-keyed and carries no names, so this is the difference between a
     // storage that can be browsed and one that can only be read by id.
@@ -72,7 +78,7 @@ private:
     explicit GameStorage(ProductId game);
 
     ProductId game_;
-    std::vector<std::unique_ptr<IStorageSource>> sources_;
+    std::vector<std::shared_ptr<IStorageSource>> sources_;
     // CASC sources lead, so this also splits `sources_` into its two halves.
     usize cascCount_ = 0;
 };

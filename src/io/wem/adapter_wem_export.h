@@ -56,6 +56,7 @@ struct Geoset {
     std::span<const Vertex> vertices;
     std::span<const u32> indices;
     const renderer::model::SkinWeightData* skin = nullptr; ///< Null: it follows the root.
+    u32 root = 0; ///< The document's node that a vertex without a weight follows.
 };
 
 /// @brief @p geoset as a mesh of one section, its vertices welded where they

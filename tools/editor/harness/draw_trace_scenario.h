@@ -11,6 +11,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -18,6 +19,9 @@
 
 namespace whiteout::flakes {
 struct SequenceInfo;
+}
+namespace whiteout::flakes::io {
+struct D4PlayerDesc;
 }
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -58,10 +62,10 @@ void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli:
 /// Hide an Overwatch model's `--ow-hide` parts, as its Parts popup does.
 void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim);
 
-/// Put a Diablo IV player, mount or NPC in its `--d4-outfit` (D4PlayerDesc::
-/// Parse's words) BEFORE the spawn: what it wears is what it is assembled from.
-void DressD4Player(renderer::RenderService& renderer, const cli::AnimScenario& anim,
-                   const std::filesystem::path& model);
+/// What a Diablo IV player, mount or NPC spawns in: its `--d4-outfit`
+/// (D4PlayerDesc::Parse's words). Null without one.
+std::shared_ptr<const io::D4PlayerDesc> D4OutfitFor(renderer::RenderService& renderer, const cli::AnimScenario& anim,
+                                                    const std::filesystem::path& model);
 
 /// Dye every spawned Diablo IV actor with `--d4-dye`, before the settle.
 void ApplyD4Dye(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim);

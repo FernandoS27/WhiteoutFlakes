@@ -232,6 +232,19 @@ void D4Animation::SetVariant(i32 sequence, i32 variant) {
     ++generation_;
 }
 
+void D4Animation::TakeChoices(const D4Animation& from) {
+    travels_ = from.travels_;
+    for (usize was = 0; was < from.sequences_.size(); ++was) {
+        const i32 variant = from.Variant(static_cast<i32>(was));
+        if (variant == 0)
+            continue;
+        const auto it = std::find_if(sequences_.begin(), sequences_.end(),
+                                     [&](const Sequence& s) { return s.name == from.sequences_[was].name; });
+        if (it != sequences_.end())
+            SetVariant(static_cast<i32>(it - sequences_.begin()), variant);
+    }
+}
+
 const std::string& D4Animation::ClipName(i32 sequence) const {
     static const std::string kNone;
     const Sequence* seq = SequenceAt(sequence);
