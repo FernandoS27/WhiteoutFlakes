@@ -24,12 +24,16 @@
 // drawn one by one where the mark and a receiver's bit meet (D4DecalBoxes):
 // over the G-buffer, or over the lit scene in a pass of their own.
 //
+// The rings on the water (V9) draw into a field of their own, seen from above
+// (D4GameRipples), before the G-buffer opens.
+//
 // The frame runs in the game's units, so the record, the material's distances
 // and the lights' rows are the game's own: the view's translation and the
 // projection's last row over the renderer units per game unit, which keeps
 // every point's NDC and so the scene's depth. The soft edges read that depth
-// (slot 39) as the device's. A material the module cannot draw is route A's:
-// the stream builder asks Carries before it writes a record.
+// (slot 39) as the device's. The stream builder asks Carries before it writes a
+// record: a material the module cannot draw is route A's where it has a program
+// for the family, and draws nothing where it does not.
 
 #include "gfx/gfx.h"
 #include "renderer/profiles/diablo4/d4_game_constants.h"
@@ -61,6 +65,7 @@ struct D4GameParticleVertex;
 struct D4GameTrailVertex;
 struct EmitterDrawList;
 enum class D4GameRecord : u8;
+enum class D4Stage : u8;
 } // namespace whiteout::flakes::renderer::particle
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
@@ -75,10 +80,10 @@ struct D4RetailSlot;
 
 class D4GameForward {
 public:
-    /// The passes it draws effects in: Decals over the lit scene, behind every
-    /// transparent; Forward's are the scene's and the vector layers'
-    /// (D4GameScreenVectors).
-    enum class Pass : u8 { GBuffer, Decals, Forward };
+    /// The passes it draws effects in: Ripples into the water's field; Decals
+    /// over the lit scene, behind every transparent; Forward's are the scene's
+    /// and the vector layers' (D4GameScreenVectors).
+    enum class Pass : u8 { Ripples, GBuffer, Decals, Forward };
 
     /// The records a pass draws from (particle::ParticleStreams).
     struct Streams {
@@ -172,6 +177,7 @@ private:
     /// lay a model's record out.
     gfx::PipelineHandle PipelineFor(const PsoKey& key, const D4GameMaterial& m, gfx::ShaderHandle vs,
                                     gfx::ShaderHandle ps, u8 vsFlags = 0);
+    static Pass PassOf(particle::D4Stage stage);
     Records& RecordsOf(Pass pass) {
         return records_[static_cast<usize>(pass)];
     }
@@ -192,7 +198,7 @@ private:
     Frame frame_;
     /// The frame in the game's units.
     D4GameView gameView_;
-    std::array<Records, 3> records_;
+    std::array<Records, 4> records_;
     D4DecalBoxes boxes_;
     /// b0 and b2 once a pass, b1 once a draw; b2 once a decal.
     gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;

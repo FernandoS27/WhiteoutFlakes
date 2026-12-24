@@ -9,6 +9,7 @@
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/profiles/diablo4/d4_game_ripples.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 #include "renderer/profiles/diablo4/d4_pose_history.h"
@@ -306,8 +307,9 @@ TEST_CASE("A Diablo IV vector layer is the distortion's or the motion blur's", "
 }
 
 // The forward particle and trail shaders only the module carries draw off the
-// effects' records on layers 1, 27, 4 and 23, as route A's own do on 1 and 27.
-TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1, 27, 4 and 23", "[d4-sort]") {
+// effects' records on layers 1, 27, 4 and 23, as route A's own do on 1 and 27,
+// and the water's ripples on 5.
+TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1, 27, 4, 23 and 5", "[d4-sort]") {
     namespace d4p = renderer::profiles::diablo4;
     const auto family = [](std::string_view name, i32 layer) {
         sno::d4::ShaderPass pass;
@@ -322,8 +324,32 @@ TEST_CASE("A Diablo IV module particle or trail is its shader's in layers 1, 27,
     CHECK(family("vfx_ropeOrTrail_postDistortion", 4) == d4p::D4Family::ModuleTrail);
     CHECK(family("vfx_ropeOrTrail_motionblur", 23) == d4p::D4Family::ModuleTrail);
     CHECK(family("vfx_ropeOrTrail_blend_uber_lit_pbr", 22) == d4p::D4Family::NotDrawn);
+    CHECK(family("particle_water_sim", d4p::kD4RippleLayer) == d4p::D4Family::ModuleParticle);
+    CHECK(family("vfx_particle_blend_uber_unlit_polar", d4p::kD4RippleLayer) == d4p::D4Family::NotDrawn);
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleParticle));
     CHECK(d4p::D4ReadsEffectRecord(d4p::D4Family::ModuleTrail));
+}
+
+// The field's camera puts a point where the water looks for it: the module's
+// `rippleField` reads CBStatic 33 so.
+TEST_CASE("A Diablo IV ripple is drawn where the water reads it", "[d4-ripples]") {
+    using renderer::profiles::diablo4::D4GameRipples;
+    const Vector3f focus{12.0f, -7.0f, 3.0f};
+    Matrix44f view, projection;
+    D4GameRipples::CameraOver(focus, view, projection);
+    const Vector4f place = D4GameRipples::PlaceOf(focus);
+    CHECK(place.x * D4GameRipples::kTexels == 1.0f);
+    for (const Vector3f& p : {focus, Vector3f{15.0f, -2.0f, 3.5f}, Vector3f{1.0f, -18.0f, -400.0f}}) {
+        const Matrix44f m = view * projection;
+        const auto axis = [&](int c) {
+            return p.x * m.data[0][c] + p.y * m.data[1][c] + p.z * m.data[2][c] + m.data[3][c];
+        };
+        const Vector4f clip{axis(0), axis(1), axis(2), axis(3)};
+        CHECK(clip.w == 1.0f);
+        CHECK((clip.z > 0.0f && clip.z < 1.0f));
+        CHECK(std::abs(0.5f + 0.5f * clip.x - (0.5f + (p.x - place.z) * place.y)) < 1e-5f);
+        CHECK(std::abs(0.5f - 0.5f * clip.y - (0.5f - (p.y - place.w) * place.y)) < 1e-5f);
+    }
 }
 
 // A texture of one colour in every mip reads as that colour, linear; one texel

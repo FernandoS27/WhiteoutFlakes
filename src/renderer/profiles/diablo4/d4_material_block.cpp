@@ -691,6 +691,8 @@ D4Family D4FamilyOf(std::string_view shaderName, const d4::ShaderPass& pass, con
         return D4Family::ModuleParticle;
     if (listed(kModuleTrailShaders) && (pass.layer == 1 || pass.layer == 27 || vectors))
         return D4Family::ModuleTrail;
+    if (name == "particle_water_sim" && pass.layer == kD4RippleLayer)
+        return D4Family::ModuleParticle;
     // The decals' layers: the effects' boxes, which test the box's mark and a
     // receiver's first bit, their trails, and the meshes laid on the ground. The
     // world's baked decals (0x9) come with no actor.

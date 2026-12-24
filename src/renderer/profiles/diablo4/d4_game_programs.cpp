@@ -16,6 +16,7 @@ namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 namespace {
 
+constexpr i32 kSlotRipples = 20;
 constexpr i32 kSlotSceneDepth = 39;
 constexpr i32 kSlotBlueNoise = 40;
 constexpr i32 kSlotNoise = 97;
@@ -190,6 +191,8 @@ D4GameTexture D4GameTextureFor(const sno::d4::Game& game, const sno::d4::Materia
         return {Kind::BlueNoise};
     if (slot == kSlotSceneDepth)
         return {Kind::SceneDepth};
+    if (slot == kSlotRipples)
+        return {Kind::Ripples};
     if (slot == kSlotFroxelFog)
         return {Kind::Volume};
     if (slot == kSlotPigment)

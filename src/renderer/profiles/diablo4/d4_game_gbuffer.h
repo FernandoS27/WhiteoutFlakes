@@ -92,6 +92,10 @@ public:
         f32 sunIntensity = 0.0f;
         /// Renderer units per game unit: the blend layers draw in the game's.
         f32 units = 1.0f;
+        /// This frame's ripple field and its place (D4GameRipples), which the
+        /// water of layer 18 reads. Invalid is flat water.
+        gfx::TextureHandle ripples = gfx::TextureHandle::Invalid;
+        Vector4f ripplePlace{0.0f, 0.0f, 0.0f, 0.0f};
     };
     /// One surface's draw, its textures resolved.
     struct Surface {

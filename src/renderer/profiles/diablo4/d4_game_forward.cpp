@@ -233,14 +233,29 @@ void D4GameForward::ReleaseGpu() {
     initTried_ = false;
 }
 
+D4GameForward::Pass D4GameForward::PassOf(particle::D4Stage stage) {
+    switch (stage) {
+    case particle::D4Stage::Ripples: return Pass::Ripples;
+    case particle::D4Stage::GBuffer: return Pass::GBuffer;
+    case particle::D4Stage::SceneDecals: return Pass::Decals;
+    case particle::D4Stage::Transparent: break;
+    }
+    return Pass::Forward;
+}
+
 bool D4GameForward::Carries(const D4ParticleMaterial& m) {
     if (!m.game || !D4ReadsEffectRecord(m.game->family) || !Init())
         return false;
     // A decal's box is placed by its instance; the others' record is a stream.
     const u8 reads = m.game->family == D4Family::Decal ? kD4RetailReadsInstance : kD4RetailGameStreams;
     D4RetailPrograms::Pair pair;
-    return module_.Find(m.game->vsProgram, m.game->psProgram, pair) == D4RetailMiss::None &&
-           (pair.vs->flags & reads) != 0;
+    const D4RetailMiss miss = module_.Find(m.game->vsProgram, m.game->psProgram, pair);
+    if (miss == D4RetailMiss::None && (pair.vs->flags & reads) != 0)
+        return true;
+    // Route A draws the two families it has programs for.
+    if (m.game->family == D4Family::VfxParticle || m.game->family == D4Family::VfxTrail)
+        return false;
+    return Refuse(m.game.get(), miss != D4RetailMiss::None ? D4RetailMissName(miss) : "it reads no record");
 }
 
 void D4GameForward::BeginFrame(Pass pass, const Streams& streams, const Frame& frame) {
@@ -321,6 +336,9 @@ gfx::PipelineHandle D4GameForward::PipelineFor(const PsoKey& key, const D4GameMa
             desc.extraRtvFormats[i] = key.targets.extra[i];
         desc.extraRtvCount = key.targets.extraCount;
         desc.extraColorWrite = false;
+        // The ripples' field has no depth.
+        if (key.targets.dsv == gfx::Format::Unknown)
+            desc.depthStencil.depthTest = desc.depthStencil.depthWrite = false;
     }
     std::vector<gfx::InputElement> model;
     switch (key.record) {
@@ -359,7 +377,7 @@ bool D4GameForward::Refuse(const void* key, const char* why, const char* shader)
     if (shader)
         std::fprintf(stderr, "[d4] forward module: leaves a '%s' surface (%s)\n", shader, why);
     else
-        std::fprintf(stderr, "[d4] forward module: a particle material falls to route A (%s)\n", why);
+        std::fprintf(stderr, "[d4] forward module: a particle material draws nothing (%s)\n", why);
     return false;
 }
 
@@ -411,10 +429,9 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
                          const D4ParticleTargets& targets, const model::Actor* owner, gfx::TextureHandle sceneDepth) {
     const D4ParticleMaterial* pm = dl.material.d4.get();
     auto* dev = device_();
-    const bool gbuffer = dl.material.d4Stage == particle::D4Stage::GBuffer;
-    const Records& records = RecordsOf(gbuffer                                                        ? Pass::GBuffer
-                                       : dl.material.d4Stage == particle::D4Stage::SceneDecals ? Pass::Decals
-                                                                                                      : Pass::Forward);
+    const Pass pass = PassOf(dl.material.d4Stage);
+    const bool gbuffer = pass == Pass::GBuffer;
+    const Records& records = RecordsOf(pass);
     if (!pm || !pm->game || !cmd || !dev || !records.ready || dl.vertexCount <= 0)
         return false;
     const D4GameMaterial& m = *pm->game;

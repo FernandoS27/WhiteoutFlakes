@@ -303,6 +303,21 @@ void Put(f32* banks, u32 bank, u32 row, f32 x, f32 y, f32 z, f32 w) {
     p[0] = x, p[1] = y, p[2] = z, p[3] = w;
 }
 
+/// The rows of CBStatic a pixel finds itself in the view by: the viewport is the whole target, and
+/// the depth texture's 0..1 spans a perspective view, whose near plane it returns.
+f32 ViewRoles(f32* banks, Rng& r) {
+    const auto in = [&](f32 lo, f32 hi) { return lo + (hi - lo) * r.Uniform(); };
+    const f32 n = in(0.05f, 0.5f), f = in(20.f, 200.f);
+    const f32 p22 = f / (n - f), p32 = n * f / (n - f);
+    Put(banks, 0, 46, 1.f, 0.f, 1.f, 0.f);
+    Put(banks, 0, 47, 1.f / f32(kSize), 1.f / f32(kSize), f32(kSize), f32(kSize));
+    const f32 tanX = in(0.4f, 1.2f), tanY = in(0.4f, 1.2f);
+    Put(banks, 0, 49, -p32, -p22, tanX, tanY);
+    const f32 shiftX = in(-0.1f, 0.1f), shiftY = in(-0.1f, 0.1f);
+    Put(banks, 0, 50, -1.f, 0.f, shiftX, shiftY);
+    return n;
+}
+
 void FrameRoles(const std::string& shader, f32* banks, u64 seed) {
     Rng r(Mix(seed, "roles"));
     const auto in = [&](f32 lo, f32 hi) { return lo + (hi - lo) * r.Uniform(); };
@@ -315,6 +330,16 @@ void FrameRoles(const std::string& shader, f32* banks, u64 seed) {
         for (u32 k = 0; k < 4; ++k)
             Put(banks, 4, 18 + k, (k == 0) + in(-0.2f, 0.2f), (k == 1) + in(-0.2f, 0.2f), (k == 2) + in(-0.2f, 0.2f),
                 (k == 3) + in(-0.2f, 0.2f));
+        return;
+    }
+    if (shader == "particle_water_sim") {
+        // A ripple ends at its field's sides (CBStatic 47: one over the target's size), and its
+        // height is a product of factors: random rows leave it 0 everywhere. Each map is read
+        // around the quad's centre on some seeds and not on others.
+        Put(banks, 0, 47, 1.f / f32(kSize), 1.f / f32(kSize), r.Value(), r.Value());
+        Put(banks, 1, 10, r.Value(), r.Value(), in(-1.f, 1.f), in(0.5f, 2.f));
+        Put(banks, 1, 12, f32(seed & 1), f32(seed >> 1 & 1), r.Value(), r.Value());
+        Put(banks, 1, 71, r.Value(), r.Value(), r.Value(), in(0.f, 0.05f));
         return;
     }
     // Every program but the frame's lights: the forward light list's counts,
@@ -330,6 +355,10 @@ void FrameRoles(const std::string& shader, f32* banks, u64 seed) {
                                                    {742, 0}};
         for (const auto& [row, c] : kCounts)
             count(row, c, 2);
+        // Under a random viewport no pixel meets the depth behind it: a soft particle's fade is all
+        // or nothing. Every second seed has the real one.
+        if (seed % 2 == 0)
+            ViewRoles(banks, r);
         return;
     }
     const auto half = [](f32 v) { return u32(whiteout::f16::from_float(v).raw); };
@@ -406,10 +435,7 @@ void DecalRoles(f32* banks, u64 seed) {
     const auto in = [&](f32 lo, f32 hi) { return lo + (hi - lo) * r.Uniform(); };
     const auto put = [&](u32 bank, u32 row, const std::array<f32, 4>& v) { Put(banks, bank, row, v[0], v[1], v[2], v[3]); };
     constexpr u32 kStatic = 0, kCommon = 1, kDecal = 11;
-    const f32 n = in(0.05f, 0.5f), f = in(20.f, 200.f);
-    const f32 p22 = f / (n - f), p32 = n * f / (n - f);
-    put(kStatic, 49, {-p32, -p22, in(0.4f, 1.2f), in(0.4f, 1.2f)});
-    put(kStatic, 50, {-1.f, 0.f, in(-0.1f, 0.1f), in(-0.1f, 0.1f)});
+    const f32 n = ViewRoles(banks, r);
     const auto turned = [&](u32 row, u32 column) { return (row == column ? 1.f : 0.f) + in(-0.1f, 0.1f); };
     for (u32 row = 0; row < 3; ++row)
         put(kStatic, 42 + row, {turned(row, 0), turned(row, 1), turned(row, 2), 0.f});
@@ -509,6 +535,10 @@ sd4::ShaderPass DecalKept(sd4::ShaderPass pass, u64 seed) {
             v = in(0.6f, 1.f);
         else if (n == "Alpha Brightness Global" || n == "Alpha Shape-Noise Multiplier")
             v = in(1.f, 3.f);
+        else if (n == "Detail Surface Over Shape") // the goop: its shine's share, and its size
+            v = in(0.f, 0.3f);
+        else if (n == "Shape Size Threshold")
+            v = in(0.6f, 1.2f);
         else if (n == "Noise Uber Blend Mode")
             v = f32(seed % 4);
         else if (n.starts_with("Enable ") || n.starts_with("Only ") || n.starts_with("Mask Emissive"))
@@ -1004,12 +1034,12 @@ std::optional<Run> RunPixel(Warp& w, const Inputs& in, std::span<const u8> ps, A
         for (u32 p = 0; p < count; ++p)
             fill(p, p, p, f32(p % kSize) + 0.5f, f32(p / kSize) + 0.5f);
     } else {
-        // Two triangles over each 2x2 block, its four corners random.
-        static constexpr u32 kCorner[6] = {0, 1, 2, 2, 1, 3};
+        // Two triangles over each 2x2 block, its four corners random; every second block is a back face.
+        static constexpr u32 kCorner[2][6] = {{0, 1, 2, 2, 1, 3}, {0, 2, 1, 2, 3, 1}};
         for (u32 q = 0; q < count / 6; ++q) {
             const f32 x0 = f32(q % (kSize / 2)) * 2.f, y0 = f32(q / (kSize / 2)) * 2.f;
             for (u32 k = 0; k < 6; ++k) {
-                const u32 c = kCorner[k];
+                const u32 c = kCorner[q & 1][k];
                 fill(q * 6 + k, q * 4 + c, q, x0 + 2.f * f32(c & 1), y0 + 2.f * f32(c >> 1));
             }
         }
@@ -1482,6 +1512,9 @@ struct Check {
     double variety = 0.0;
     /// Its float outputs that are NaN: a NaN equals a NaN here, so they check nothing.
     double nanShare = 0.0;
+    /// By output lane (SV_Target0.w), whether it takes more than one value: one that never does
+    /// checks nothing, unless the program writes it so.
+    std::map<std::string, bool> varies;
 };
 
 void Spread(const Run& r, Check& c) {
@@ -1504,6 +1537,7 @@ void Spread(const Run& r, Check& c) {
             std::sort(seen.begin(), seen.end());
             const size_t distinct = size_t(std::unique(seen.begin(), seen.end()) - seen.begin());
             c.variety = std::max(c.variety, double(distinct) / double(items));
+            c.varies[l.count > 1 ? name + "." + "xyzw"[lane] : name] |= distinct > 1;
         }
     }
     c.nanShare = floats ? double(nans) / double(floats) : 0.0;
@@ -1540,6 +1574,12 @@ Check Against(Warp& w, std::span<const u8> a, std::span<const u8> b, u32 stage, 
             if (arm == Arm::Points) {
                 c.keptShare = double(std::count(ra->kept.begin(), ra->kept.end(), 1)) / double(ra->kept.size());
                 Spread(*ra, c);
+            } else {
+                // A normal off the screen's derivatives is a number here alone.
+                Check q;
+                Spread(*ra, q);
+                for (const auto& [lane, v] : q.varies)
+                    c.varies[lane] |= v;
             }
         }
     }
@@ -1863,8 +1903,8 @@ TEST_CASE("Listed game programs on the retail check", "[.d4-retail-list]") {
 // against its game program: the same declarations, and the same outputs and
 // discards over four seeds, and two more at the pass's default material rows for a slot
 // the four barely reach (two more again with its "Override ..." scalars at 1, when the
-// defaults keep none), and three with its switches at 0, 1 and 2 (one at its defaults
-// when it has none); a difference there names the switch or default behind it.
+// defaults keep none), and five with its switches at 0 to 4 (one at its defaults when it
+// has none); a difference there names the switch or default behind it.
 // WDX_D4_SLOT_ONLY=<n>[,<n>...] narrows it to those slots, WDX_D4_SLOT_BUNDLE=<bundle>[,...]
 // to those bundles.
 TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
@@ -1923,8 +1963,14 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
         std::string text;
         bool same = decl.empty();
         double kept = 0.0, nan = 0.0;
+        std::map<std::string, bool> varies;
+        const auto reach = [&](const Check& c) {
+            for (const auto& [lane, v] : c.varies)
+                varies[lane] |= v;
+        };
         for (u64 seed = 1; seed <= 4; ++seed) {
             const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader);
+            reach(c);
             if (!c.ran) {
                 text += "seed " + std::to_string(seed) + " did not run: " + c.why + "\n";
                 same = false;
@@ -1944,6 +1990,7 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
             double restKept = 0.0, restNan = 0.0;
             for (u64 seed = 5; seed <= 6; ++seed) {
                 const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &g->pass);
+                reach(c);
                 if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
                     same = false;
                     text += "seed " + std::to_string(seed) + " (the pass's defaults): " +
@@ -1968,6 +2015,7 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                 double onKept = 0.0;
                 for (u64 seed = 7; seed <= 8; ++seed) {
                     const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &on);
+                    reach(c);
                     if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
                         same = false;
                         text += "seed " + std::to_string(seed) + " (its overrides on): " +
@@ -1980,26 +2028,28 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                 rest += buf;
             }
         }
-        // The switches: random rows never hold exactly 0, 1 or 2, so a branch on
-        // `mat(X) == 1.0` runs one side only. Every scalar whose default is 0..3
-        // takes each value in turn, the rest at their defaults. A pass with no
-        // switch runs once at its defaults.
+        // The switches: random rows never hold a whole number, so a branch on
+        // `mat(X) == 1.0` runs one side only. Every scalar whose default is 0 to
+        // kLastMode takes each value in turn, the rest at their defaults. A pass
+        // with no switch runs once at its defaults.
         if (same) {
+            constexpr u32 kLastMode = 4; // the highest a retail program compares one with
             double swKept = 0.0;
             int runs = 0;
             bool switches = false;
-            for (u32 v = 0; v <= 2; ++v) {
+            for (u32 v = 0; v <= kLastMode; ++v) {
                 sd4::ShaderPass sw = g->pass;
                 bool any = false;
                 for (auto& x : sw.scalars) {
                     const f32 d = x.defaultValue.x;
-                    if (d >= 0.f && d <= 3.f && d == std::floor(d)) {
+                    if (d >= 0.f && d <= f32(kLastMode) && d == std::floor(d)) {
                         x.defaultValue.x = f32(v);
                         any = true;
                     }
                 }
                 switches = any;
                 const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, 9 + v, s.shader, &sw);
+                reach(c);
                 if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
                     same = false;
                     text += (any ? "switches at " + std::to_string(v) : std::string("at its defaults")) + ": " +
@@ -2023,7 +2073,7 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
                     std::string alone;
                     for (size_t k = 0; baseSame && c.ran && k < sw.scalars.size(); ++k) {
                         const f32 d = g->pass.scalars[k].defaultValue.x;
-                        if (d < 0.f || d > 3.f || d != std::floor(d) || d == f32(v))
+                        if (d < 0.f || d > f32(kLastMode) || d != std::floor(d) || d == f32(v))
                             continue;
                         sd4::ShaderPass one = g->pass;
                         one.scalars[k].defaultValue.x = f32(v);
@@ -2052,6 +2102,7 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
             for (u64 seed = 20; seed < 20 + kRuns; ++seed) {
                 const sd4::ShaderPass pass = DecalKept(g->pass, seed);
                 const Check c = Against(w, g->bytes, ours, s.stage, g->samplers, seed, s.shader, &pass);
+                reach(c);
                 if (!c.ran || !c.points.Exact() || !c.quads.Exact()) {
                     same = false;
                     text += "seed " + std::to_string(seed) + " (a kept decal): " +
@@ -2063,6 +2114,12 @@ TEST_CASE("Each built slot behaves like its game program", "[.d4-slot]") {
             std::snprintf(buf, sizeof buf, "; as a kept decal %.0f%%", 100.0 * decalKept);
             rest += buf;
         }
+        // An output no run moved is checked against one value alone.
+        std::string constant;
+        for (const auto& [lane, v] : varies)
+            constant += v ? "" : " " + lane;
+        if (!constant.empty())
+            rest += "; constant:" + constant;
         exact += same;
         std::printf("%-10s slot %4d %-56s perm %2u: %s (%.0f%% kept, %.0f%% NaN%s)\n%s%s%s", s.bundle.c_str(), n,
                     s.shader.c_str(), s.perm, same ? "exact" : "DIFFERS", 100.0 * kept, 100.0 * nan, rest.c_str(),

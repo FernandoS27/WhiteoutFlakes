@@ -52,6 +52,7 @@
 #include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_game_ripples.h"
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_pose_history.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
@@ -5616,6 +5617,8 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     frame.sunTint = rig.sunTint;
     frame.sunIntensity = rig.sunIntensity;
     frame.units = ActiveProfile().WorldScale();
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
 
     // The G-buffer's particles, trails and ropes (D4_VFX_PLAN.md V4), which
     // the module alone draws: their records written before the pass opens,
@@ -5630,7 +5633,8 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
         const profiles::diablo4::D4GameForward::Frame moduleFrame =
             D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure, frame.time,
                           frame.anisotropy, {}, *d4->Game().History());
-        const auto build = [&](particle::D4Stage stage, Pass pass, std::vector<particle::EmitterDrawList>& draws) {
+        const auto build = [&](particle::D4Stage stage, Pass pass, std::vector<particle::EmitterDrawList>& draws,
+                               const profiles::diablo4::D4GameForward::Frame& passFrame) {
             std::vector<Vertex> unused;
             std::vector<particle::D4GameParticleVertex> billboards;
             std::vector<particle::D4GameTrailVertex> trails;
@@ -5652,12 +5656,44 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
             streams.targetHeight = height;
             rs_.Particles().BuildGeometry(frame.view, streams);
             if (!draws.empty())
-                module.BeginFrame(pass, {billboards, trails, decals}, moduleFrame);
+                module.BeginFrame(pass, {billboards, trails, decals}, passFrame);
         };
+        // The rings on the water, seen from above around the camera's target
+        // (the game's view has a focus point), into the field layer 18 reads.
+        {
+            profiles::diablo4::D4GameRipples& field = d4->Ripples();
+            const Vector3f target = camera.GetTarget();
+            const Vector3f focus{target.x / frame.units, target.y / frame.units, target.z / frame.units};
+            // Already in the game's units.
+            profiles::diablo4::D4GameForward::Frame above = moduleFrame;
+            profiles::diablo4::D4GameRipples::CameraOver(focus, above.view, above.projection);
+            above.prevView = above.view;
+            above.prevProjection = above.projection;
+            above.units = 1.0f;
+            above.width = above.height = profiles::diablo4::D4GameRipples::kTexels;
+            std::vector<particle::EmitterDrawList> ripples;
+            build(particle::D4Stage::Ripples, Pass::Ripples, ripples, above);
+            if (!ripples.empty() && field.Begin()) {
+                for (usize i = 0; i < ripples.size(); ++i) {
+                    const particle::EmitterDrawList& dl = ripples[i];
+                    if (!module.Draw(cmd, dl, field.Targets(), rs_.Scene().Actors().Find(dl.model),
+                                     gfx::TextureHandle::Invalid) ||
+                        !debug::DrawTraceEnabled())
+                        continue;
+                    traceCtx = {.pass = debug::TracePassSlot::Ripples,
+                                .producer = debug::TraceProducer::Particle,
+                                .sortOrder = static_cast<i32>(i)};
+                    TraceD4Particle(dl, debug::TraceRootOrdinal(rs_.Scene().Actors().All(), dl.model));
+                }
+                field.End();
+                frame.ripples = field.Field();
+                frame.ripplePlace = field.PlaceOf(focus);
+            }
+        }
         // The unlit decals too, which draw on the pass's ground after its
         // lights (RenderD4SceneDecals). The pass's own frame is written last.
-        build(particle::D4Stage::SceneDecals, Pass::Decals, sceneDecals);
-        build(particle::D4Stage::GBuffer, Pass::GBuffer, effectDraws);
+        build(particle::D4Stage::SceneDecals, Pass::Decals, sceneDecals, moduleFrame);
+        build(particle::D4Stage::GBuffer, Pass::GBuffer, effectDraws, moduleFrame);
         SortD4Decals(sceneDecals, camera.GetSource());
         SortD4Decals(effectDraws, camera.GetSource());
     }
@@ -5672,8 +5708,6 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     for (const render_detail::DrawItem& item : collected.lists.opaque)
         if (item.key.model == core::ShadingModelId::D4Standard)
             d4->Game().Draw(item);
-    auto* cmd = impl_->gfx_->GetImmediateContext();
-    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
     // Layer 14's particles here; layer 22's (the gSoft particle) with that
     // layer's surfaces, over its depth copy; layer 15's, the decals, last.
     const auto layerOf = [](const particle::EmitterDrawList& dl) {

@@ -2004,6 +2004,7 @@ if(WDX_ENABLE_D4)
         src/renderer/profiles/diablo4/d4_game_decals.cpp
         src/renderer/profiles/diablo4/d4_game_lights.cpp
         src/renderer/profiles/diablo4/d4_game_programs.cpp
+        src/renderer/profiles/diablo4/d4_game_ripples.cpp
         src/renderer/profiles/diablo4/d4_game_screen_vectors.cpp
         src/renderer/profiles/diablo4/d4_light_rig.cpp
         src/renderer/profiles/diablo4/d4_material_block.cpp

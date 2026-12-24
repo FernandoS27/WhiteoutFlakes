@@ -332,14 +332,11 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             }
             return;
         }
-        // Route A has no G-buffer particle program, and a family only the
-        // module carries draws its colour map below, or nothing.
-        using D4Fallback = ParticleMaterialDesc::D4Fallback;
-        if (h.material->d4Stage != D4Stage::Transparent || h.material->d4Fallback == D4Fallback::Nothing)
+        if (h.material->d4ModuleOnly)
             return;
         // A Diablo IV emitter with its particle program writes that program's
         // vertex into its own stream, as an SC2 surface does.
-        if (out.d4 && h.material->d4 && h.material->d4Fallback == D4Fallback::RouteA) {
+        if (out.d4 && h.material->d4) {
             BuildGeometryInput d4In = in;
             d4In.d3 = nullptr;
             d4In.d4 = out.d4;

@@ -78,6 +78,7 @@ struct D4GameTexture {
         /// [inferred: both bindings]. Elsewhere slot 9 is the probe's cube.
         Refraction,
         RefractionNormal, ///< slot 131 to those layers: that copy's view-space normal
+        Ripples, ///< slot 20: the water's ripple field (D4GameRipples), flat where nothing ripples
     };
     Kind kind = Kind::None;
     i32 sno = -1;

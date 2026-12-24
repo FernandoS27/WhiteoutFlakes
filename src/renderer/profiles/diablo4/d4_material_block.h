@@ -63,8 +63,8 @@ enum class D4Family : u8 {
     /// vertex as GBufferParticle is off the particle's.
     GBufferTrail,
     /// Pass 0 of a forward particle shader that only the module carries (the
-    /// `_polar` ones): drawn off the game's particle vertex by the module;
-    /// route A draws its colour map.
+    /// `_polar` ones, the water's ripple): drawn off the game's particle vertex
+    /// by the module, or not at all.
     ModuleParticle,
     /// Pass 0 of a forward rope or trail shader that only the module carries
     /// (the lit ones), as ModuleParticle is.
@@ -82,6 +82,9 @@ enum class D4Family : u8 {
     /// trail's vertex. The module's alone.
     DecalTrail,
 };
+
+/// The rings on the water, drawn into the field the water reads (D4GameRipples).
+inline constexpr i32 kD4RippleLayer = 5;
 
 /// The layers that move the finished scene instead of covering it, each drawn
 /// into a target of its own (D4GameScreenVectors).

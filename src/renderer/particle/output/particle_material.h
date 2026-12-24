@@ -50,12 +50,13 @@ enum class FilterMode : u8 {
     PremulBlend = 6,
 };
 
-/// Which material program shades a particle draw.
 /// The stages of a Diablo IV frame an emitter may draw in: with the
-/// transparents; into the G-buffer, before the lights; and the decals its
-/// layer 3 lays over the lit scene, before the transparents.
-enum class D4Stage : u8 { Transparent, GBuffer, SceneDecals };
+/// transparents; into the field the water's ripples are read from, before all
+/// else; into the G-buffer, before the lights; and the decals its layer 3 lays
+/// over the lit scene, before the transparents.
+enum class D4Stage : u8 { Transparent, Ripples, GBuffer, SceneDecals };
 
+/// Which material program shades a particle draw.
 enum class ParticleShading : u8 {
     Bls,          ///< The BLS SD program, off `textureId` and `filterMode`.
     MultiTexture, ///< The three-texture combiner; its offsets index its own stream.
@@ -107,21 +108,17 @@ struct ParticleMaterialDesc {
     /// @brief The Diablo IV particle program's material, or null (the BLS
     ///        fallback, off @ref textureId). Shared by every draw of the emitter.
     std::shared_ptr<const profiles::diablo4::D4ParticleMaterial> d4;
-    /// @brief A Diablo IV emitter whose material runs no program here (a
-    ///        decal, a distortion, a G-buffer particle the module lacks, one
-    ///        with no map): it simulates and draws nothing, rather than a
-    ///        tinted square.
+    /// @brief A Diablo IV emitter whose material no particle program draws: it
+    ///        simulates and draws nothing.
     bool d4Unresolved = false;
     /// @brief The stage of a Diablo IV frame the emitter draws in.
     D4Stage d4Stage = D4Stage::Transparent;
     /// @brief A Diablo IV system each of whose particles is a decal: a box
     ///        its material is projected through, not a billboard.
     bool d4Decal = false;
-    /// @brief What draws a Diablo IV emitter where the module does not: route
-    ///        A's program for its family, or for a family whose programs only
-    ///        the module carries, its colour map or nothing.
-    enum class D4Fallback : u8 { RouteA, ColorMap, Nothing };
-    D4Fallback d4Fallback = D4Fallback::RouteA;
+    /// @brief A Diablo IV emitter whose family only the module carries: where
+    ///        the module does not draw it, nothing does.
+    bool d4ModuleOnly = false;
     /// @brief A Diablo IV emitter's place in the transparent queue
     ///        (D4TransparentPlane of its material).
     i32 d4Plane = 0;

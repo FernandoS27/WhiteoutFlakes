@@ -55,6 +55,9 @@ enum class TracePassSlot : u8 {
     // Diablo III's phase 15, drawn into the projected layer from its top-down
     // camera before the layer goes onto the ground. Appended like the rest.
     ProjectedLayer = 8,
+    // Diablo IV's rings on the water, drawn from above into the field the water
+    // reads. Appended like the rest.
+    Ripples = 9,
 };
 
 // Which producer issued the draw. `SurfacePass` (P2) only ever sees Geoset;

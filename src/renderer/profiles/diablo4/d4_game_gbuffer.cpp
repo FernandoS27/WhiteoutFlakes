@@ -599,6 +599,7 @@ bool D4GameGBuffer::WriteStatic(gfx::BufferHandle cb, const D4GameView& view) {
     FillD4GameStatic(statics, view);
     // [inferred] CBStatic 1: the clock and its step since the last frame.
     statics[1] = {frame_.time, step_, 0.0f, 0.0f};
+    statics[33] = frame_.ripplePlace;
     return Write(*device_(), cb, statics);
 }
 
@@ -683,6 +684,7 @@ gfx::TextureHandle D4GameGBuffer::EngineTexture(const D4GameTexture* t, gfx::Tex
     case Kind::SceneDepth: return blending_ ? depthCopy_ : bound;
     case Kind::Refraction: return refractionMade_ ? refraction_ : bound;
     case Kind::RefractionNormal: return refractionMade_ ? refractionNormal_ : bound;
+    case Kind::Ripples: return frame_.ripples;
     default: return bound;
     }
 }

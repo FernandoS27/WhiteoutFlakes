@@ -187,3 +187,11 @@ base:meta\Actor\sorcerer_inferno_serpent02.acr frames=60 dist=500 z=80
 base:meta\Actor\Goatman_ranged_cold.acr frames=60 dist=300 z=90
 base:meta\Particle\barb_callOfTheAncients_leap_smallPhysRocks.prt frames=25 dist=400 z=30
 base:meta\Particle\duriel_devour_rocks.prt frames=30 dist=600 z=60
+
+# The water's rings, and the shaders V10 repaired (D4_VFX_PLAN.md V9 and V10):
+#   * a fish on the shore: its rings go to the ripple field, which the trace alone shows, as no actor
+#     brings both water and rings
+#   * burning books, whose fire cools at its edges, and a portal's closing flare
+base:meta\Actor\Kurast_Prop_Flopping_Fish_Pike_01_Dyn.acr frames=30 dist=250 z=20
+base:meta\Particle\quest_bookBurning_flames.prt frames=15 dist=300 z=40
+base:meta\Particle\townPortal_Outro_flare.prt frames=4 dist=500 z=100

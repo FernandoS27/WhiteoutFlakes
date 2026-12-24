@@ -15,6 +15,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <mutex>
+#include <set>
+#include <string>
 
 namespace whiteout::flakes::renderer::effects {
 
@@ -22,11 +26,19 @@ namespace d4p = profiles::diablo4;
 
 namespace {
 
-// A material of @p program's family draws through that program; one of its
-// G-buffer or decal family, through the module's alone; one of its module family,
-// through the module's or else as the next; another through its colour map
-// (binding 0) and the pass's blend; one with neither a layer drawn here nor a
-// map, not at all. @p system: a particle system's, whose flags are its draw's
+// Says once a material why its effects draw nothing.
+void SayNotDrawn(const io::D4ModelAdapter::MaterialEntry& m) {
+    static std::mutex mutex;
+    static std::set<std::string> said;
+    const std::scoped_lock lock(mutex);
+    if (said.insert(m.name).second)
+        std::fprintf(stderr, "[d4] '%s' draws nothing: no particle program for '%s' in layer %d\n", m.name.c_str(),
+                     m.shader.c_str(), m.block.layer);
+}
+
+// A material of @p program's family draws through that program or the module's;
+// one of its G-buffer, decal or module family, through the module's alone; any
+// other, not at all. @p system: a particle system's, whose flags are its draw's
 // constants.
 void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter& adapter, i32 material,
                    d4p::D4Family program, const particle::d4::EmitterDesc* system = nullptr) {
@@ -41,59 +53,52 @@ void SetD4Material(particle::ParticleMaterialDesc& out, const io::D4ModelAdapter
     out.d4Plane = d4p::D4TransparentPlane(m.block);
     const bool decal = m.block.family == (trail ? d4p::D4Family::DecalTrail : d4p::D4Family::Decal);
     const bool gbuffer = m.block.family == (trail ? d4p::D4Family::GBufferTrail : d4p::D4Family::GBufferParticle);
+    const bool ripple = m.block.layer == d4p::kD4RippleLayer;
     out.d4Decal = decal && !trail;
+    out.d4ModuleOnly = gbuffer || decal ||
+                       m.block.family == (trail ? d4p::D4Family::ModuleTrail : d4p::D4Family::ModuleParticle);
     out.d4Stage = gbuffer || (decal && m.block.layer == 15) ? particle::D4Stage::GBuffer
                   : decal                                   ? particle::D4Stage::SceneDecals
+                  : ripple                                  ? particle::D4Stage::Ripples
                                                             : particle::D4Stage::Transparent;
-    if ((gbuffer || decal) && !m.game) {
+    if (m.block.family != program && !(out.d4ModuleOnly && m.game)) {
         out.d4Unresolved = true;
+        SayNotDrawn(m);
         return;
     }
-    // A family only the module carries: in its place, route A draws its colour
-    // map on layer 1, and nothing off it.
-    const bool moduleFamily =
-        m.block.family == (trail ? d4p::D4Family::ModuleTrail : d4p::D4Family::ModuleParticle);
-    const bool moduleLayer = m.block.layer != 1 && (m.block.family == d4p::D4Family::Vfx || moduleFamily);
-    if (moduleFamily && m.game)
-        out.d4Fallback = moduleLayer || m.textures[0] < 0 ? particle::ParticleMaterialDesc::D4Fallback::Nothing
-                                                          : particle::ParticleMaterialDesc::D4Fallback::ColorMap;
-    if (m.block.family == program || gbuffer || decal || (moduleFamily && m.game)) {
-        d4p::D4ParticleMaterial pm{m.block, m.textures};
-        if (system)
-            pm.block.data.v[d4p::kD4ParticleDrawRow] = {(system->flags & 0x2000000u) ? 1.0f : 0.0f,
-                                                        (system->flagsEx & 0x8u) ? 1.0f : 0.0f, 0.0f, 0.0f};
-        // The module draws a system's billboards, and a trail's or rope's
-        // strip, from the game's own record.
-        const auto takeGame = [](d4p::D4ParticleMaterial& to, const io::D4ModelAdapter::PassEntry& pass) {
-            to.game = pass.game;
-            to.gameTextures = pass.gameTextures;
-            to.gameVsTextures = pass.gameVsTextures;
-            // [inferred] `sub_140FEC5E0`'s lit tag: the pass reads the lights'
-            // maps, which only the lit program's vertex stage does.
-            to.lit = !pass.game->vsTextures.empty();
-        };
-        if (m.game && ((system && program == d4p::D4Family::VfxParticle) || program == d4p::D4Family::VfxTrail)) {
-            takeGame(pm, m);
-            for (const io::D4ModelAdapter::PassEntry& pass : m.later)
-                if (trail && d4p::D4VectorLayerOf(pass.block.layer) != d4p::D4VectorLayer::None) {
-                    d4p::D4ParticleMaterial later{pass.block, pass.textures};
-                    takeGame(later, pass);
-                    pm.later.push_back(std::make_shared<const d4p::D4ParticleMaterial>(std::move(later)));
-                }
-            if (system) {
-                pm.drawRows = particle::d4::BillboardDrawRows(*system, pm.lit);
-                // `dwFlags` 0x10000000: onto the surfaces that mark 0x8, which
-                // some do that do not mark 0x4.
-                if (out.d4Decal && (system->flags & 0x10000000u))
-                    pm.decalStencil = static_cast<u8>((m.game->stencil.ref & ~d4p::kD4DecalReceivers) | 0x8);
-                pm.flipbookRows =
-                    particle::d4::MakeGameUvSets(system->texAnims, m.game->uvSlots, m.game->flipbookSlots).flipbookRows;
+    d4p::D4ParticleMaterial pm{m.block, m.textures};
+    if (system)
+        pm.block.data.v[d4p::kD4ParticleDrawRow] = {(system->flags & 0x2000000u) ? 1.0f : 0.0f,
+                                                    (system->flagsEx & 0x8u) ? 1.0f : 0.0f, 0.0f, 0.0f};
+    // The module draws a system's billboards, and a trail's or rope's strip,
+    // from the game's own record.
+    const auto takeGame = [](d4p::D4ParticleMaterial& to, const io::D4ModelAdapter::PassEntry& pass) {
+        to.game = pass.game;
+        to.gameTextures = pass.gameTextures;
+        to.gameVsTextures = pass.gameVsTextures;
+        // [inferred] `sub_140FEC5E0`'s lit tag: the pass reads the lights'
+        // maps, which only the lit program's vertex stage does.
+        to.lit = !pass.game->vsTextures.empty();
+    };
+    if (m.game && ((system && program == d4p::D4Family::VfxParticle) || program == d4p::D4Family::VfxTrail)) {
+        takeGame(pm, m);
+        for (const io::D4ModelAdapter::PassEntry& pass : m.later)
+            if (trail && d4p::D4VectorLayerOf(pass.block.layer) != d4p::D4VectorLayer::None) {
+                d4p::D4ParticleMaterial later{pass.block, pass.textures};
+                takeGame(later, pass);
+                pm.later.push_back(std::make_shared<const d4p::D4ParticleMaterial>(std::move(later)));
             }
+        if (system) {
+            pm.drawRows = particle::d4::BillboardDrawRows(*system, pm.lit);
+            // `dwFlags` 0x10000000: onto the surfaces that mark 0x8, which
+            // some do that do not mark 0x4.
+            if (out.d4Decal && (system->flags & 0x10000000u))
+                pm.decalStencil = static_cast<u8>((m.game->stencil.ref & ~d4p::kD4DecalReceivers) | 0x8);
+            pm.flipbookRows =
+                particle::d4::MakeGameUvSets(system->texAnims, m.game->uvSlots, m.game->flipbookSlots).flipbookRows;
         }
-        out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(std::move(pm));
-    } else
-        out.d4Unresolved = m.block.family == d4p::D4Family::NotDrawn || m.textures[0] < 0 || moduleLayer ||
-                           m.block.family == d4p::D4Family::GBufferBlend; // a mesh's, the module's alone
+    }
+    out.d4 = std::make_shared<const d4p::D4ParticleMaterial>(std::move(pm));
 }
 
 } // namespace

@@ -37,6 +37,7 @@ class D4GameDisplay;
 class D4GameForward;
 class D4GameGBuffer;
 class D4GameLights;
+class D4GameRipples;
 class D4GameScreenVectors;
 struct D4Surface;
 class D4SurfaceTable;
@@ -90,6 +91,10 @@ public:
     ///        particles' where it carries them.
     D4GameForward& GameForward() {
         return *gameForward_;
+    }
+    /// @brief The field the water's ripples are drawn into and read from.
+    D4GameRipples& Ripples() {
+        return *ripples_;
     }
     /// @brief The targets of the effects that move the scene, which the
     ///        Distortion pass draws them into.
@@ -220,6 +225,7 @@ private:
     std::unique_ptr<D4GameLights> gameLights_;
     std::unique_ptr<D4GameDisplay> gameDisplay_;
     std::unique_ptr<D4GameForward> gameForward_;
+    std::unique_ptr<D4GameRipples> ripples_;
     std::unique_ptr<D4GameScreenVectors> screenVectors_;
 };
 

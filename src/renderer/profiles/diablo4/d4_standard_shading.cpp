@@ -15,6 +15,7 @@
 #include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_game_ripples.h"
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
@@ -118,6 +119,7 @@ D4StandardShading::D4StandardShading(RenderService& rs)
       gameDisplay_(std::make_unique<D4GameDisplay>([&rs] { return rs.Pipeline().Gfx(); })),
       gameForward_(std::make_unique<D4GameForward>([&rs] { return rs.Pipeline().Gfx(); }, game_->Module(),
                                                    *gameLights_, *gameDisplay_)),
+      ripples_(std::make_unique<D4GameRipples>([&rs] { return rs.Pipeline().Gfx(); })),
       screenVectors_(std::make_unique<D4GameScreenVectors>([&rs] { return rs.Pipeline().Gfx(); }, game_->Module())) {}
 
 std::vector<effects::D4WorldLight> D4StandardShading::LocalLights() const {
@@ -215,6 +217,7 @@ gfx::TextureHandle D4StandardShading::ShadowMap() {
 
 void D4StandardShading::ReleaseGpu() {
     screenVectors_->ReleaseGpu();
+    ripples_->ReleaseGpu();
     gameForward_->ReleaseGpu();
     gameDisplay_->ReleaseGpu();
     gameLights_->ReleaseGpu();
