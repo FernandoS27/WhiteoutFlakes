@@ -38,9 +38,9 @@ bool WheelPopup::QuickRightClick() {
     // `MouseDragMaxDistanceSqr` is the furthest the pointer got over the WHOLE
     // press, so this is "pressed and released without moving" in one term
     // (node_create_tool.cpp's own rule).
-    constexpr f32 kSlop = ui::kMarqueeThreshold;
+    const f32 slop = ui::kMarqueeThreshold;
     return takenFrame != ImGui::GetFrameCount() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-           ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop &&
+           ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= slop * slop &&
            !hotkeys::Flew();
 }
 

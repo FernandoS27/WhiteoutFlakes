@@ -1,5 +1,6 @@
 #include "io/wow/wind_settings_table.h"
 
+#include "io/wow/unreadable_table.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/database/parser.h>
@@ -43,8 +44,9 @@ bool WindSettingsTable::Load(IContentProvider& provider) {
     if (!bytes || bytes->empty())
         bytes = provider.ReadFile(ContentRef::FromFileId(kWindSettingsFileId));
     if (!bytes || bytes->empty()) {
-        std::fprintf(stderr, "[wow] wind settings: '%s' unreadable by path or by id %u\n",
-                     kWindSettingsPath, kWindSettingsFileId);
+        if (FirstReportOf(kWindSettingsPath))
+            std::fprintf(stderr, "[wow] wind settings: '%s' unreadable by path or by id %u\n",
+                         kWindSettingsPath, kWindSettingsFileId);
         return false;
     }
     db::Parser parser;

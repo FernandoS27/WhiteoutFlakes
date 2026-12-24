@@ -23,6 +23,7 @@
 #include "edit/sc2_effect_fields.h"
 #include "export/texture_io.h"
 #include "features/face_files.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "ui/file_dialogs.h"
@@ -59,9 +60,8 @@ namespace {
 
 using form_kit::T;
 
-/// What a payload form's label gets. Wider than the transform's: a particle
-/// system's fields are named in phrases, not single words.
-constexpr f32 kFieldLabelWidth = 128.0f;
+/// Wider than the transform's labels: a particle system's fields are named in phrases.
+constexpr ui::Dp kFieldLabelWidth{128.0f};
 
 constexpr const char* kLightKeys[] = {
     "edit.light.omni",

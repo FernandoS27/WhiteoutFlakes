@@ -16,6 +16,7 @@
 #include "features/sc2_animation_files.h"
 #include "ini_file.h"
 #include "io/load_task.h"
+#include "io/wem/wem_import.h"
 #include "session/storage_session.h"
 #include "string_util.h"
 #include "cubeb_sound_emitter.h"
@@ -249,8 +250,22 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         return logged("Export OBJ", exports.ExportObj(c.objPath, c.obj));
     case RunMode::ExportFbx:
         return logged("Export FBX", exports.ExportFbx(c.fbxPath, c.fbx));
-    case RunMode::ExportPrint:
-        return logged("Export 3D print", exports.ExportPrint(c.printPath, c.print));
+    case RunMode::ExportPrint: {
+        // A model of many large parts takes a while to unite: say how far it is.
+        u32 parts = 0;
+        io::ExportProgress progress;
+        progress.stage = [&](io::ExportStage stage, u32 total) {
+            parts = stage == io::ExportStage::UnitingParts ? total : 0;
+        };
+        progress.step = [&](u32 done) {
+            if (parts != 0)
+                std::printf("[export] uniting the parts: %u of %u\n", done, parts);
+            std::fflush(stdout);
+        };
+        ExportHooks hooks;
+        hooks.progress = &progress;
+        return logged("Export 3D print", exports.PreparePrint(c.printPath, c.print)(hooks));
+    }
     case RunMode::SaveM3:
         // After the attaches on purpose: --save-m3-merge-anims folds them in.
         return logged("Save M3", exports.SaveM3(c.saveM3Path, c.saveM3));

@@ -52,6 +52,7 @@
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/profile.h>
 
 #include <algorithm>
@@ -2965,16 +2966,19 @@ void NodeOverlay::PickParent(ImDrawList* dl, wem::NodeTree& tree, edit::EditSess
     const ImVec2 mouse = io.MousePos;
     const u32 pick = edit::PickAt(picks_, bodyPicks_, mouse, ui::kNodePickRadius,
                                   ui::kNodeLinkPickRadius, ui::kNodeBodyPickRadius);
-    // A ride is on a bone or a helper that is not the rider itself nor
-    // anything hanging from it: a node cannot carry what carries it.
+    // A ride is on a bone or a helper that is not the rider itself, nor hangs
+    // from it, nor rides it: a node cannot carry what carries it.
     const auto canRide = [&] {
         const wem::NodeKind kind = tree.nodes[pick].kind;
         if (kind != wem::NodeKind::Bone && kind != wem::NodeKind::Helper)
             return false;
-        for (const u32 rider : session.Selection().Nodes())
+        for (const u32 rider : session.Selection().Nodes()) {
             for (u32 up = pick; up < tree.size(); up = tree.nodes[up].parent)
                 if (up == rider)
                     return false;
+            if (wem::RidesOn(tree, pick, rider))
+                return false;
+        }
         return true;
     };
     const bool fits = pick != kNoNode && (ask_        ? ask_->fits(tree, pick)

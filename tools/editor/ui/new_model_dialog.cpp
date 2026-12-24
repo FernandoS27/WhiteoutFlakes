@@ -7,6 +7,7 @@
 #include "localization.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -97,10 +98,7 @@ void NewModelDialog::Build() {
     if (!asking_)
         return;
 
-    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal(i18n::tr("dialog.new.title"), nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!ui::BeginModal(i18n::tr("dialog.new.title"), "")) {
         // Esc closes a modal and tells nobody, so the flag is read back off the
         // popup rather than trusted to the two buttons below.
         asking_ = ImGui::IsPopupOpen(i18n::tr("dialog.new.title"));

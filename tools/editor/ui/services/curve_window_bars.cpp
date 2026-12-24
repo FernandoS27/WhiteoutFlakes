@@ -229,7 +229,7 @@ void CurveWindow::BuildEventForm(edit::EditSession& session) {
     const wem::ProfileId profile = session.DrawnProfile();
     const bool starcraft = wem::IsStarCraft(profile);
     ImGui::TextDisabled("%.3f s", static_cast<double>(formEvent_.ms) / 1000.0);
-    ImGui::SetNextItemWidth(220.0f);
+    ImGui::SetNextItemWidth(ui::Dp(220.0f));
     ImGui::InputText(T("curves.event.name"), &formFields_.name);
     if (ImGui::IsItemDeactivatedAfterEdit())
         commit();
@@ -237,14 +237,14 @@ void CurveWindow::BuildEventForm(edit::EditSession& session) {
     if (ui::GameNamePicker(ctx_.app, "eventname", formFields_.name, profile, edit::GameNameList::Events))
         commit();
     if (starcraft) {
-        ImGui::SetNextItemWidth(220.0f);
+        ImGui::SetNextItemWidth(ui::Dp(220.0f));
         ImGui::InputText(T("curves.event.option"), &formFields_.option);
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
     }
     const auto number = [&](const char* key, u32& field) {
         int typed = static_cast<int>(field);
-        ImGui::SetNextItemWidth(220.0f);
+        ImGui::SetNextItemWidth(ui::Dp(220.0f));
         if (ui::InputInt(key, &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && typed >= 0) {
             field = static_cast<u32>(typed);
             commit();

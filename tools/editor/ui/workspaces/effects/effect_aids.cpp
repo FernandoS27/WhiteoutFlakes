@@ -13,6 +13,7 @@
 #include "edit/effect_inspect.h"
 #include "edit/effect_mesh_source.h"
 #include "edit/effect_stage_doc.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "localization.h"
 #include "number_fields.h"
@@ -56,7 +57,8 @@ using effect_ui::Id;
 
 constexpr int kPaneEdge = 1024;
 constexpr int kRowEdge = 64;
-constexpr f32 kPaneHeight = 200.0f;
+constexpr ui::Dp kPaneHeight{200.0f};
+constexpr ui::Dp kLabel{58.0f};
 constexpr f32 kHandlePixels = 7.0f;
 /// A handle in hand, as the gizmo draws one.
 ImU32 Hot() {
@@ -286,7 +288,7 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
     default: ui::DrawCheckers(dl, a, b, 10.0f); break;
     }
     // Without a picture the grid takes the pane's middle square.
-    const f32 side = std::min(width, kPaneHeight);
+    const f32 side = std::min(width, f32{kPaneHeight});
     ImVec2 lo((a.x + b.x - side) * 0.5f, (a.y + b.y - side) * 0.5f);
     ImVec2 hi(lo.x + side, lo.y + side);
     const tools::TextureThumbnail* image = nullptr;
@@ -414,7 +416,6 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
 
     // The ramp: colour × alpha over a particle's life, by the build's curves,
     // with the stops under it. The middle stop and the end drag.
-    constexpr f32 kLabel = 58.0f;
     constexpr f32 kRamp = 22.0f;
     constexpr f32 kMarks = 10.0f;
     const ImVec2 a = ImGui::GetCursorScreenPos();
@@ -778,7 +779,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     // The first layer's texture, with the grid as the runtime cuts a ribbon's:
     // rows across U, columns across V, the transpose of a PRE2's.
     const f32 width = std::max(ImGui::GetContentRegionAvail().x, 40.0f);
-    const f32 height = std::min(width, 160.0f);
+    const f32 height = std::min(width, f32{ui::Dp(160.0f)});
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const ImVec2 b(a.x + width, a.y + height);
     ImGui::InvisibleButton("##ribbongrid", ImVec2(width, height));
@@ -844,8 +845,7 @@ void EffectAids::BuildTrail(edit::EditSession& session, u32 node) {
     const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
 
     // Head on the left, tail on the right, over the trail life; Above on top.
-    constexpr f32 kLabel = 58.0f;
-    constexpr f32 kHeight = 56.0f;
+    constexpr ui::Dp kHeight{56.0f};
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const f32 width = std::max(ImGui::GetContentRegionAvail().x - kLabel, 40.0f);
     const ImVec2 b(a.x + width, a.y + kHeight);

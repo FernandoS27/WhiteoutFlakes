@@ -1,6 +1,7 @@
 #include "ui/mcp_log_window.h"
 
 #include "app/viewer_app.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
@@ -15,7 +16,7 @@ namespace whiteout::flakes::ui {
 void DrawMcpLog(ViewerApp& app, bool* open) {
     if (!open || !*open)
         return;
-    ImGui::SetNextWindowSize(ImVec2(820, 320), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(Dp(820.0f), Dp(320.0f)), ImGuiCond_FirstUseEver);
     if (!BeginToolWindow(i18n::tr("mcp.log.title"), open)) {
         ImGui::End();
         return;

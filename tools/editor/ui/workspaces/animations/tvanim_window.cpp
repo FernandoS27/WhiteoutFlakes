@@ -21,6 +21,7 @@
 #include "ui/services/curve_editor.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
+#include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
@@ -505,11 +506,10 @@ void TvAnimWindow::BuildHeader(edit::EditSession& session, edit::TvAnimState& st
 void TvAnimWindow::BuildRemoveConfirm(edit::EditSession& session) {
     if (!removeAsked_)
         return;
-    char title[128];
-    std::snprintf(title, sizeof(title), "%s###tvanim.remove", T("tvanim.remove"));
-    if (!ImGui::IsPopupOpen(title))
-        ImGui::OpenPopup(title);
-    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    constexpr const char* kPopup = "###tvanim.remove";
+    if (!ImGui::IsPopupOpen(kPopup))
+        ImGui::OpenPopup(kPopup);
+    if (ui::BeginModal(T("tvanim.remove"), kPopup, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         const edit::TvSubject& subject = frame_.subject;
         const wem::Model& source = session.Document().models[session.ModelIndex()];
         char layer[192];
@@ -535,7 +535,7 @@ void TvAnimWindow::BuildRemoveConfirm(edit::EditSession& session) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
-    } else if (!ImGui::IsPopupOpen(title)) {
+    } else if (!ImGui::IsPopupOpen(kPopup)) {
         removeAsked_ = false;
     }
 }

@@ -5,9 +5,11 @@
 #include "edit/edit_document.h"
 #include "export/model_export_service.h"
 #include "export/print/print_export.h"
+#include "io/wem/wem_import.h"
 #include "localization.h"
 #include "number_fields.h"
 #include "settings_ini.h"
+#include "ui/save_target.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -165,11 +167,11 @@ void PrintDialog::Prepare() {
 void PrintDialog::Export() {
     // The two files every printer's software opens; the rest are ticked inside.
     const nfdu8filteritem_t filters[] = {{"3MF (3D printing)", "3mf"}, {"STL (3D printing)", "stl"}};
-    NFD::UniquePathU8 picked;
-    if (NFD::SaveDialog(picked, filters, 2) != NFD_OKAY)
+    const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filters);
+    if (target.empty())
         return;
     Prepare();
-    modal_.Open(io::FsPathFromUtf8(picked.get()));
+    modal_.Open(target);
 }
 
 void PrintDialog::OpenForShot(const std::filesystem::path& target, int tab) {
@@ -354,7 +356,10 @@ std::shared_ptr<PrintDialog::Listing> PrintDialog::RunDry(const Choices& o, std:
     std::shared_ptr<HostCalls> host = ctx_.app.Exports().Host();
     Listing* out = listing.get();
     listing->thread = std::thread([out, run = std::move(run), host] {
+        io::ExportProgress progress;
+        progress.cancelled = [out] { return out->stop.load(); };
         ExportHooks hooks;
+        hooks.progress = &progress;
         hooks.onHost = [&](const std::function<void()>& work) {
             return host->Call(work, [&] { return out->stop.load(); });
         };

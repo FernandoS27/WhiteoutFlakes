@@ -1485,9 +1485,8 @@ void SoftEditor::BuildFold(edit::EditSession& session) {
     // Opened from inside a header: begun here, under the panel's own id stack.
     if (!ImGui::IsPopupOpen("###softfold"))
         ImGui::OpenPopup("###softfold");
-    const std::string title = std::string(T("soft.fold.title")) + "###softfold";
     bool open = true;
-    if (!ImGui::BeginPopupModal(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!ui::BeginModal(T("soft.fold.title"), "###softfold", ImGuiWindowFlags_AlwaysAutoResize, &open)) {
         soft.folding = false;
         return;
     }

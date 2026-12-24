@@ -28,6 +28,7 @@
 #include "ui/theme_ink.h"
 #include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 #include "ui/workspaces/animations/animations_workspace.h"
 #include "ui/workspaces/effects/effects_workspace.h"
@@ -508,7 +509,11 @@ void ViewerUI::BuildViewCube() {
     }
     renderer::Camera& camera = stage ? *stage : ctx_.app.Service().Scene().Camera();
     const renderer::Camera before = camera;
-    switch (tools::DrawViewCube(camera, view.min, view.max, own ? nullptr : faces)) {
+    const tools::ViewCubeWords words{{i18n::tr("refplane.view.front"), i18n::tr("refplane.view.back"),
+                                      i18n::tr("refplane.view.left"), i18n::tr("refplane.view.right"),
+                                      i18n::tr("refplane.view.top"), i18n::tr("refplane.view.bottom")},
+                                     i18n::tr("viewcube.home")};
+    switch (tools::DrawViewCube(camera, view.min, view.max, own ? nullptr : faces, words)) {
     case tools::ViewCubeClick::Face:
         ctx_.app.CameraInput().GlideFrom(camera, before);
         break;
@@ -533,7 +538,7 @@ void ViewerUI::AskUnsaved(Closing kind, i32 tab) {
     // Save writes the ACTIVE document, and the user should see which one the
     // question is about.
     ctx_.app.ActivateDocument(tab);
-    ImGui::OpenPopup("##unsaved");
+    ImGui::OpenPopup("###unsaved");
 }
 
 void ViewerUI::QueueTabClose(i32 tab) {
@@ -609,10 +614,10 @@ void ViewerUI::BuildUnsavedModal() {
     }
     // Nothing but an answer closes the prompt; if something else ever does,
     // the question is forgotten rather than every later close request with it.
-    if (closing_ != Closing::None && !quitNext_ && !ImGui::IsPopupOpen("##unsaved"))
+    if (closing_ != Closing::None && !quitNext_ && !ImGui::IsPopupOpen("###unsaved"))
         closing_ = Closing::None;
 
-    if (!ImGui::BeginPopupModal("##unsaved", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(i18n::tr("edit.unsaved.title"), "###unsaved"))
         return;
     char line[512];
     std::snprintf(line, sizeof(line), i18n::tr("edit.unsaved.prompt"),
@@ -625,7 +630,7 @@ void ViewerUI::BuildUnsavedModal() {
     const char* save = i18n::tr("app.save");
     const char* discard = i18n::tr("edit.unsaved.dont_save");
     const f32 pad = ImGui::GetStyle().FramePadding.x * 2.0f;
-    const f32 w = std::max({ui::kDialogButtonWidth, ImGui::CalcTextSize(save).x + pad,
+    const f32 w = std::max({f32{ui::kDialogButtonWidth}, ImGui::CalcTextSize(save).x + pad,
                             ImGui::CalcTextSize(discard).x + pad});
     if (ImGui::Button(save, ImVec2(w, 0.0f)))
         answer = Answer::Save;

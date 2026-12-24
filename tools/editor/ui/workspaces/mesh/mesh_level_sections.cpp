@@ -113,8 +113,9 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     ImGui::PopID();
     ImGui::Separator();
     BuildRetopology(tools, joining);
-    if (const char* refusal = elements_.Refusal(); refusal && session.Level() == edit::MeshLevel::Mesh)
-        ui::WrappedText(T(refusal));
+    if (const std::string refusal = elements_.Refusal();
+        !refusal.empty() && session.Level() == edit::MeshLevel::Mesh)
+        ui::WrappedText(refusal.c_str());
     ImGui::PopID();
     ImGui::EndDisabled();
 }

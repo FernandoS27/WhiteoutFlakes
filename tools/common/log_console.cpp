@@ -1,4 +1,5 @@
 #include "log_console.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "string_util.h"
@@ -160,7 +161,7 @@ void LogConsole::PushLine(std::string text) {
 void LogConsole::DrawUi(bool* open) {
     if (!open || !*open) return;
 
-    ImGui::SetNextWindowSize(ImVec2(760, 340), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(ui::Dp(760.0f), ui::Dp(340.0f)), ImGuiCond_FirstUseEver);
     if (!ui::BeginToolWindow("Log Console", open)) {
         ImGui::End();
         return;

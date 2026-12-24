@@ -5,7 +5,7 @@
 // ImGui's own window layout (a `[Flakes][Sizes]` section in it), so they come
 // back the next run and go with it when the layout is cleared. Beside them,
 // `[Flakes][Sections]`: the panel sections the user left open or closed against
-// the way they come.
+// the way they come; and `[Flakes][Display]`: the scale the layout was made at.
 //
 // Whatever was saved, what comes back fits the display: a layout from a larger
 // monitor, or edited by hand, never opens a window past the display's edge or
@@ -19,9 +19,10 @@
 
 namespace whiteout::flakes::ui {
 
-/// The section's reader and writer, on the current context. Before the layout
-/// is loaded, or what it holds of the section is dropped.
-void RegisterSavedSizes();
+/// The section's reader and writer, on the current context, whose display is at
+/// @p displayScale. Before the layout is loaded, or what it holds of the
+/// section is dropped.
+void RegisterSavedSizes(f32 displayScale = 1.0f);
 
 /// Before a window's Begin, as ImGui::SetNextWindowSize with @p cond: the size
 /// it was last left at under @p key, @p fallback until then, fitted to the
@@ -52,8 +53,9 @@ bool LayoutJustCleared();
 ImVec2 FitWindowSize(ImVec2 size);
 ImVec2 FitWindowPos(ImVec2 pos, ImVec2 size);
 
-/// After the first NewFrame of a loaded layout, before any window: every
-/// window it places fitted to the display. False while the display has no
+/// After the first NewFrame of a loaded layout, before any window: a layout
+/// made at another display scale brought to this one's, and every window it
+/// places fitted to the display. False while the display has no
 /// room yet (a minimized window), to be asked again the next frame.
 bool FitSavedWindows();
 

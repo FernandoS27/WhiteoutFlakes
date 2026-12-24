@@ -1,5 +1,6 @@
 #include "io/wow/light_tables.h"
 
+#include "io/wow/unreadable_table.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/database/parser.h>
@@ -43,8 +44,9 @@ std::optional<db::Table> Open(IContentProvider& provider, const TableFile& file)
     if (!bytes || bytes->empty())
         bytes = provider.ReadFile(ContentRef::FromFileId(file.fileId));
     if (!bytes || bytes->empty()) {
-        std::fprintf(stderr, "[wow] light: '%s' unreadable by path or by id %u\n", file.path,
-                     file.fileId);
+        if (FirstReportOf(file.path))
+            std::fprintf(stderr, "[wow] light: '%s' unreadable by path or by id %u\n", file.path,
+                         file.fileId);
         return std::nullopt;
     }
     db::Parser parser;

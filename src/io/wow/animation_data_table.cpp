@@ -1,5 +1,6 @@
 #include "io/wow/animation_data_table.h"
 
+#include "io/wow/unreadable_table.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/database/parser.h>
@@ -34,8 +35,9 @@ bool AnimationDataTable::Load(IContentProvider& provider) {
     if (!bytes || bytes->empty())
         bytes = provider.ReadFile(ContentRef::FromFileId(kAnimationDataFileId));
     if (!bytes || bytes->empty()) {
-        std::fprintf(stderr, "[wow] animation data: '%s' unreadable by path or by id %u\n",
-                     kAnimationDataPath, kAnimationDataFileId);
+        if (FirstReportOf(kAnimationDataPath))
+            std::fprintf(stderr, "[wow] animation data: '%s' unreadable by path or by id %u\n",
+                         kAnimationDataPath, kAnimationDataFileId);
         return false;
     }
     db::Parser parser;

@@ -95,8 +95,10 @@ int main(int argc, char* argv[]) {
     // World of Warcraft's slot specifically, and left there: it is that
     // product's config, and the run does not know yet which game the model
     // belongs to. Restoring the selection keeps this from being a back-door SetGame.
+    // The viewer sets its slots from the settings, so it is told as well.
     if (!options.listfilePath.empty() || !options.tactKeyPath.empty()) {
         auto& cp = renderer.Scene().GetContentProvider();
+        wf::SetSessionIoPaths({options.listfilePath, options.tactKeyPath});
         const auto was = cp.Game();
         cp.SetGame(wf::ProductId::Wow);
         if (!options.listfilePath.empty())

@@ -6,6 +6,8 @@
 
 #include "print_draft.h"
 
+#include "io/wem/wem_import.h"
+
 #include <whiteout/models/wem/geometry/print/place.h>
 #include <whiteout/models/wem/geometry/print/shells.h>
 
@@ -39,8 +41,25 @@ bool ShellsForPrint(PrintDraft& draft) {
         base.shape = options.base == PrintBase::Round ? gp::BaseShape::Round : gp::BaseShape::Square;
         draft.report.base = gp::AddBase(draft.surface, base);
     }
+    const io::ExportProgress& progress = io::ProgressOr(draft.request.subject.progress);
+    gp::UniteWatch watch;
+    bool counted = false;
+    watch.progress = [&](u32 done, u32 total) {
+        if (!counted)
+            progress.Begin(io::ExportStage::UnitingParts, total);
+        counted = true;
+        progress.Step(done);
+    };
+    watch.cancelled = [&] { return progress.Cancelled(); };
+    shells.watch = &watch;
+    if (shells.unite)
+        progress.Begin(io::ExportStage::UnitingParts);
     draft.report.shells = gp::MakeShells(draft.surface, shells);
     const gp::ShellsResult& result = draft.report.shells;
+    if (result.unite.cancelled) {
+        draft.report.error = "the export was cancelled";
+        return false;
+    }
     for (u32 part : result.open.openParts)
         if (part < draft.report.parts.size())
             draft.report.parts[part].open = true;
@@ -56,12 +75,15 @@ bool ShellsForPrint(PrintDraft& draft) {
                               : std::to_string(result.unite.openEdges) + " edge(s) came back open";
         if (result.unite.failedFaces != 0)
             why += ", " + std::to_string(result.unite.failedFaces) + " face(s) failed to cut";
+        // The edges the first try left open are no longer in the body it kept.
+        const bool faults = result.unite.refusal != nullptr || result.unite.failedFaces != 0;
         if (result.unite.merged > 1)
             draft.report.diagnostics.warn(wem::DiagCode::Unspecified,
                                           "the union took " + std::to_string(result.unite.merged) + " of " +
                                               std::to_string(result.unite.inputs) + " shells; " +
                                               std::to_string(result.unite.keptApart) +
-                                              " would have opened an edge and overlap as modelled (" + why + ")");
+                                              " would have opened an edge and overlap as modelled" +
+                                              (faults ? " (" + why + ")" : std::string()));
         else
             draft.report.diagnostics.warn(wem::DiagCode::Unspecified,
                                           "the union of " + std::to_string(result.unite.inputs) +

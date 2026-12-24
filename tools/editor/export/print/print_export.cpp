@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include "print_export.h"
+#include "io/wem/wem_import.h"
 #include "print_draft.h"
 
 #include <cstdio>
@@ -64,6 +65,10 @@ PrintExportReport ExportModelForPrint(const PrintExportRequest& request) {
     for (const StageRow& stage : kStages) {
         if (stage.writes && !request.write)
             continue;
+        if (io::ProgressOr(request.subject.progress).Cancelled()) {
+            report.error = "the export was cancelled";
+            return report;
+        }
         if (!stage.run(draft)) {
             if (report.error.empty())
                 report.error = std::string("the print export stopped at its ") + stage.name + " stage";

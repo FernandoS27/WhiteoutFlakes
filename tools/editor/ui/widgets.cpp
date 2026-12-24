@@ -34,6 +34,17 @@ std::string MeshLabel(const ::whiteout::models::wem::Model& model, u32 mesh) {
     return line;
 }
 
+bool BeginModal(const char* title, const char* id, ImGuiWindowFlags flags, bool* open) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    // ImGui sizes a window by its contents, and cuts a longer title short.
+    const f32 cross = open ? ImGui::GetFontSize() + style.ItemInnerSpacing.x : 0.0f;
+    const f32 width = ImGui::CalcTextSize(title, nullptr, true).x + style.FramePadding.x * 2.0f + cross;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(width, vp->WorkSize.x), 0.0f), vp->WorkSize);
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    return ImGui::BeginPopupModal((std::string(title) + id).c_str(), open, flags);
+}
+
 bool KeyCombo(const char* label, i32& index, std::span<const char* const> keys) {
     std::vector<const char*> items;
     items.reserve(keys.size());

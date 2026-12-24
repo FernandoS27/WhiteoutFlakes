@@ -283,9 +283,9 @@ void AnimationPanel::BuildPoses(edit::EditSession& session) {
 void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
     if (std::exchange(ctx_.holdRequested, false)) {
         holdReport_.reset();
-        ImGui::OpenPopup("##ikhold");
+        ImGui::OpenPopup("###ikhold");
     }
-    if (!ImGui::BeginPopupModal("##ikhold", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T("ik.hold.title"), "###ikhold"))
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -314,7 +314,6 @@ void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
         }
     }
     const bool ready = !ends.empty() && from < to && edit::IsModelClip(document, model, timeline.clip);
-    ImGui::TextUnformatted(T("ik.hold.title"));
     ImGui::TextDisabled("%s", ends.empty() ? T("ik.hold.no_ends") : names.c_str());
     if (from < to)
         ImGui::TextDisabled(

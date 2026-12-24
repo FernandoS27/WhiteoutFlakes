@@ -163,6 +163,17 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         .depthBiasSlopeFactor = desc.rasterizer.slopeScaledDepthBias,
         .lineWidth = 1.0f,
     };
+    // Direct3D's AntialiasedLineEnable: every pixel a line touches, over a
+    // width of 1.4. Vulkan's own lines are the thinnest there are.
+    vk::PipelineRasterizationLineStateCreateInfoEXT lines{
+        .lineRasterizationMode = vk::LineRasterizationModeEXT::eRectangularSmooth,
+    };
+    if (desc.topology == PrimitiveTopology::LineList || desc.rasterizer.fill == FillMode::Wireframe) {
+        if (state.wideLines)
+            rs.lineWidth = 1.4f;
+        if (state.smoothLines)
+            rs.pNext = &lines;
+    }
 
     vk::PipelineMultisampleStateCreateInfo ms{
         .rasterizationSamples = vk::SampleCountFlagBits::e1,

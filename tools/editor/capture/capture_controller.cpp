@@ -3,12 +3,17 @@
 #include "app/platform_window.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
+#include "localization.h"
+#include "renderer/render_pipeline.h"
+#include "renderer/render_service.h"
 #include "ui/ui_metrics.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <string>
 
 namespace whiteout::flakes {
 
@@ -70,9 +75,9 @@ ExportHost CaptureController::MakeHost() {
         ImGui::Render();
     };
     host.reassertAnimTracks = [this] { playback_.ReassertTracks(); };
+    if (window_.Visible())
+        host.buildProgressFrame = [this](i32 frame, i32 total, bool cover) { BuildProgress(frame, total, cover); };
     host.onProgress = [this](i32 frame, i32 total) {
-        // An in-viewport overlay would be composited into the frame being
-        // captured, so progress goes where it costs nothing.
         if (!window_.Handle())
             return;
         char title[128];
@@ -80,8 +85,37 @@ ExportHost CaptureController::MakeHost() {
                       total > 0 ? (frame * 100) / total : 0);
         window_.SetTitle(title);
     };
-    host.pollCancel = [this] { return window_.PollEscape(); };
+    host.pollCancel = [this] { return window_.PollEscape() || cancel_; };
     return host;
+}
+
+void CaptureController::BuildProgress(i32 frame, i32 total, bool cover) {
+    window_.BeginImGuiFrame();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+    if (cover)
+        ImGui::GetBackgroundDrawList()->AddRectFilled(vp->Pos, end, ImGui::GetColorU32(ImGuiCol_WindowBg));
+    // Its size and place are the same on every frame, so nothing moves but the bar.
+    const f32 width = std::min(f32{ui::Dp(420.0f)}, vp->WorkSize.x);
+    ImGui::SetNextWindowPos(ImVec2(vp->GetCenter().x, end.y - ui::Dp(32.0f)), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowSize(ImVec2(width, 0.0f));
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoScrollbar;
+    if (ImGui::Begin((std::string(i18n::tr("dialog.export.title")) + "###exporting").c_str(), nullptr, kFlags)) {
+        const f32 share = total > 0 ? static_cast<f32>(frame) / static_cast<f32>(total) : 0.0f;
+        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), i18n::Formatted("dialog.export.running", frame, total).c_str());
+        if (ImGui::Button(i18n::tr("app.cancel")))
+            cancel_ = true;
+    }
+    ImGui::End();
+    ImGui::Render();
+    // An export at a size of its own draws into a picture that size, shown
+    // stretched over the window; the clip boxes have to follow.
+    const renderer::RenderPipeline& pipeline = service_.Pipeline();
+    if (vp->Size.x > 0.0f && vp->Size.y > 0.0f)
+        ImGui::GetDrawData()->FramebufferScale = ImVec2(static_cast<f32>(pipeline.Width()) / vp->Size.x,
+                                                        static_cast<f32>(pipeline.Height()) / vp->Size.y);
 }
 
 void CaptureController::Run(const ExportRecipe& recipe) {
@@ -95,6 +129,7 @@ void CaptureController::Run(const ExportRecipe& recipe) {
     }
 
     running_ = true;
+    cancel_ = false;
     lastReport_ = RunExport(recipe, host);
     running_ = false;
     finished_ = true;

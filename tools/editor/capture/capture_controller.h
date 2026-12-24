@@ -65,6 +65,8 @@ public:
 
 private:
     ExportHost MakeHost();
+    /// How far the run is, and its Cancel, in the lower middle of the window.
+    void BuildProgress(i32 frame, i32 total, bool cover);
     void Run(const ExportRecipe& recipe);
 
     renderer::RenderService& service_;
@@ -80,6 +82,7 @@ private:
     ExportReport lastReport_;
     bool finished_ = false;
     bool running_ = false;
+    bool cancel_ = false; ///< The progress window's button was pressed.
 };
 
 } // namespace whiteout::flakes

@@ -11,6 +11,7 @@
 
 #include "localization.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -49,9 +50,7 @@ public:
         if (!Pending())
             return;
 
-        const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        if (!ImGui::BeginPopupModal(i18n::tr(titleKey), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        if (!BeginModal(i18n::tr(titleKey), ""))
             return;
 
         rows(options_);

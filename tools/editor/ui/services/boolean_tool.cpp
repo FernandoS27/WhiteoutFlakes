@@ -16,6 +16,7 @@
 #include "ui/services/mesh_wire.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/wheel_popup.h"
 
@@ -471,8 +472,10 @@ void BooleanTool::RunCaddy(edit::EditSession& session) {
                          static_cast<int>(r.patches));
     }
     edit::ElementTools& tools = session.ElementToolState();
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    caddy_.Within(view.min, view.max);
     const ToolCaddy::Outcome outcome =
-        caddy_.Build(edit::MeshLevel::Mesh, tools, {}, refusal, note[0] != 0 ? note : nullptr, rows);
+        caddy_.Build(edit::MeshLevel::Mesh, tools, {}, refusal ? hotkeys::Expand(T(refusal)) : std::string(), note[0] != 0 ? note : nullptr, rows);
     if (outcome.edit.Changed())
         Resync(session);
     if (act != Act::None) {

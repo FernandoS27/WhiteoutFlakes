@@ -46,6 +46,10 @@ struct VulkanDeviceState {
 
     // The device clamps depth for a pipeline with depthClip off.
     bool depthClamp = false;
+    // VK_EXT_line_rasterization's smooth lines, and widths past one pixel:
+    // together, the lines Direct3D draws.
+    bool smoothLines = false;
+    bool wideLines = false;
     // VK_EXT_robustness2 nullDescriptor: a binding with nothing live behind it
     // is written null and reads zero. Without it, nullTexture / nullBuffer
     // stand in. Samplers are never null: defaultSamplers, per binding.

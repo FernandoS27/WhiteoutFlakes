@@ -2867,7 +2867,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     rs_.EnsureDncService();
     impl_->activeTarget_ = &target;
     impl_->activeCamera_ = vp.camera ? vp.camera : &rs_.Scene().Camera();
-    impl_->frameDrawImGui_ = vp.drawImGui;
+    const bool uiAside = vp.drawImGui && impl_->captureUiAside_ && impl_->capture_.IsEnabled() &&
+                         target.swap != gfx::SwapChainHandle::Invalid;
+    impl_->frameDrawImGui_ = vp.drawImGui && !uiAside;
     impl_->frameEdgedFaces_ = vp.edgedFaces;
     impl_->frameVertexDots_ = vp.vertexDots;
     struct ActiveFrameGuard {
@@ -4660,6 +4662,16 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (!mirror)
             impl_->capture_.EndFrame(target);
     }
+#if WDX_ENABLE_IMGUI
+    if (auto* im = uiAside ? rs_.ImGui() : nullptr) {
+        im->SetRtvFormat(impl_->gfx_->GetSwapChainFormat(target.swap));
+        WDX_GPU_ZONE(cmd, "ImGui");
+        cmd->BeginRenderPassLoad(target.color, gfx::TextureHandle::Invalid, 1.0f, 0);
+        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+        im->Render(*cmd, target.width, target.height);
+        cmd->EndRenderPass();
+    }
+#endif
 
     // A mirror's view is part of the frame it is rendered for.
     if (!mirror)
@@ -4995,6 +5007,10 @@ void RenderPipeline::Present(RenderTargetId targetId) {
 
 void RenderPipeline::EnableFrameCapture(bool enable) {
     impl_->capture_.SetEnabled(enable);
+}
+
+void RenderPipeline::SetCaptureUiAside(bool aside) {
+    impl_->captureUiAside_ = aside;
 }
 
 bool RenderPipeline::IsFrameCaptureEnabled() const {

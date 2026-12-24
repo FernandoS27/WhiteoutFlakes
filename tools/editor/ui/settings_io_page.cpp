@@ -41,7 +41,7 @@ void SettingsWindow::SeedIoBuffers(io::FileContentProvider& provider, ProductId 
         ignoreMpq_ = provider.IgnoreMpq();
         mpqList_ = provider.MpqList();
     } else {
-        const IoPathOverrides o = LoadIoPathOverrides(game);
+        const IoPathOverrides o = IoPathsInEffect(game);
         installPath_ = o.installPath.empty() ? provider.GamePath(game) : o.installPath;
         hotsPath_ = o.hotsInstallPath.empty() ? provider.HotsPath() : o.hotsInstallPath;
         listfile_ = o.listfilePath;
@@ -71,6 +71,15 @@ void SettingsWindow::CommitIoProfile(io::FileContentProvider& provider, ProductI
     if (!GameProfileOf(game).cascOnly) {
         o.mpqListSet = true;
         o.mpqList = mpqList_;
+    }
+    if (game == ProductId::Wow) {
+        // A path typed here ends the command line's.
+        SessionIoPaths session = GetSessionIoPaths();
+        if (listfile_ != session.listfilePath)
+            session.listfilePath.clear();
+        if (tactKeys_ != session.tactKeyPath)
+            session.tactKeyPath.clear();
+        SetSessionIoPaths(std::move(session));
     }
     SaveIoPathOverrides(game, o);
 

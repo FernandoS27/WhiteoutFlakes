@@ -113,6 +113,8 @@ struct RenderPipeline::Impl {
     // scene-pass / tonemap ImGui blocks gate on it so off-screen viewports
     // (thumbnails) don't redraw the UI on top of their scene.
     bool frameDrawImGui_ = true;
+    /// RenderPipeline::SetCaptureUiAside.
+    bool captureUiAside_ = false;
     /// Viewport::edgedFaces and vertexDots of the viewport being rendered.
     bool frameEdgedFaces_ = false;
     bool frameVertexDots_ = false;

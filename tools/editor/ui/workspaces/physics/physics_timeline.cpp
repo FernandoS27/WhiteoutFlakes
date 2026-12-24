@@ -190,7 +190,7 @@ void PhysicsTimeline::Build() {
         ImGui::SetCursorScreenPos(top);
         const f32 lanes = std::max(height - rows.controls, 1.0f);
         RevealPrimary(*session, static_cast<i32>(std::floor((lanes - rulerHeight_) / std::max(rowHeight_, 1.0f))));
-        const f32 names = std::min(ui::kPhysicsStripNamesWidth, width * 0.4f);
+        const f32 names = std::min(f32{ui::kPhysicsStripNamesWidth}, width * 0.4f);
         BuildNames(*session, top, names, lanes);
         ImGui::SetCursorScreenPos(ImVec2(top.x + names, top.y));
         BuildLanes(*session, ImVec2(width - names, lanes));

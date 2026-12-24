@@ -83,4 +83,16 @@ struct FileFilter {
 /// Compiled formats only.
 std::vector<FileFilter> OpenDialogFilters();
 
+/// What a save dialog starts with.
+struct SaveSuggestion {
+    /// Where the model's file is; empty for one that is no file of its own, as
+    /// a storage's or a new one.
+    std::filesystem::path folder;
+    /// A name any file system takes, with its extension.
+    std::string name;
+};
+/// For the model opened from @p model and shown as @p title, written as
+/// @p extension ("mdx").
+SaveSuggestion SuggestSave(const std::filesystem::path& model, std::string_view title, std::string_view extension);
+
 } // namespace whiteout::flakes

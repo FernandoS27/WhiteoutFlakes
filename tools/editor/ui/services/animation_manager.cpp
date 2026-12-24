@@ -596,7 +596,7 @@ void AnimationManager::BuildCommands(edit::EditSession& session) {
     ImGui::EndDisabled();
     if (confirmDelete_) {
         confirmDelete_ = false;
-        ImGui::OpenPopup("##animationdelete");
+        ImGui::OpenPopup("###animationdelete");
     }
     BuildDeletePopup(session);
 
@@ -827,7 +827,7 @@ void AnimationManager::BuildOffsetPopup(edit::EditSession& session) {
 }
 
 void AnimationManager::BuildDeletePopup(edit::EditSession& session) {
-    if (!ImGui::BeginPopupModal("##animationdelete", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(i18n::tr("animations.delete"), "###animationdelete"))
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();

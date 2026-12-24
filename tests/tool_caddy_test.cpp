@@ -264,3 +264,29 @@ TEST_CASE("each number of an edge's strip is read, dragged and put back on its o
         CHECK(ui.tools.*row.field == 0.0f);
     }
 }
+
+TEST_CASE("The tool box stands whole inside the 3D view, wherever the selection is") {
+    Rows context;
+    ImGui::NewFrame();
+    const ImVec2 lo(200.0f, 150.0f);
+    const ImVec2 hi(1000.0f, 780.0f);
+    const ImVec2 size(260.0f, 300.0f);
+    for (const ImVec2 at : {ImVec2(200.0f, 150.0f), ImVec2(1000.0f, 150.0f), ImVec2(200.0f, 780.0f),
+                            ImVec2(1000.0f, 780.0f), ImVec2(600.0f, 460.0f), ImVec2(5000.0f, -5000.0f)}) {
+        const ImVec2 pos = PlaceBeside(at, 40.0f, size, lo, hi);
+        INFO("at " << at.x << ", " << at.y);
+        CHECK(pos.x >= lo.x);
+        CHECK(pos.y >= lo.y);
+        CHECK(pos.x + size.x <= hi.x);
+        CHECK(pos.y + size.y <= hi.y);
+    }
+    // Beside it, on the side with the room.
+    CHECK(PlaceBeside(ImVec2(400.0f, 460.0f), 40.0f, size, lo, hi).x == 440.0f);
+    CHECK(PlaceBeside(ImVec2(900.0f, 460.0f), 40.0f, size, lo, hi).x == 600.0f);
+    CHECK(PlaceBeside(ImVec2(675.0f, 460.0f), 60.0f, size, lo, hi).x == 355.0f);
+    // No room for it at all: its top left corner, where its first rows are.
+    const ImVec2 tight = PlaceBeside(ImVec2(300.0f, 300.0f), 40.0f, ImVec2(900.0f, 900.0f), lo, hi);
+    CHECK(tight.x < 220.0f);
+    CHECK(tight.y < 170.0f);
+    ImGui::EndFrame();
+}

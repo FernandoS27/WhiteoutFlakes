@@ -372,9 +372,9 @@ void SceneMergeWindow::BuildFooter(edit::EditSession& session, WorkshopState& ws
             ShowForShot(Tab::Summary, -1);
     }
     const f32 dpi = ImGuiDpiScale();
-    const f32 merge = ui::kDialogButtonWidth * dpi;
-    const f32 cancel = ui::kDialogCancelWidth * dpi;
-    const f32 defaults = ui::kDialogButtonWidth * dpi;
+    const f32 merge = ui::kDialogButtonWidth;
+    const f32 cancel = ui::kDialogCancelWidth;
+    const f32 defaults = ui::kDialogButtonWidth;
     const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - merge - cancel - defaults -
                          2.0f * spacing);
@@ -410,9 +410,9 @@ void SceneMergeWindow::BuildNextDonor(WorkshopState& ws) {
     WorkshopState::MergeOptions& options = ws.mergeOptions;
     if (!options.nextDonor.ok())
         return;
-    if (!ImGui::IsPopupOpen("##nextdonor"))
-        ImGui::OpenPopup("##nextdonor");
-    if (!ImGui::BeginPopupModal("##nextdonor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::IsPopupOpen("###nextdonor"))
+        ImGui::OpenPopup("###nextdonor");
+    if (!ui::BeginModal(T("merge.next.take"), "###nextdonor"))
         return;
     char line[512];
     i18n::Format(line, sizeof(line), "merge.next.prompt", options.nextDonor.name.c_str(), options.donor.name.c_str());
@@ -420,8 +420,8 @@ void SceneMergeWindow::BuildNextDonor(WorkshopState& ws) {
     ImGui::Separator();
     const char* take = T("merge.next.take");
     const char* keep = T("merge.next.keep");
-    const f32 width = std::max({ui::kDialogButtonWidth * ImGuiDpiScale(), ImGui::CalcTextSize(take).x + 24.0f,
-                                ImGui::CalcTextSize(keep).x + 24.0f});
+    const f32 width = std::max({f32{ui::kDialogButtonWidth}, ImGui::CalcTextSize(take).x + ui::Dp(24.0f),
+                                ImGui::CalcTextSize(keep).x + ui::Dp(24.0f)});
     std::optional<bool> answer;
     if (ImGui::Button(take, ImVec2(width, 0.0f)))
         answer = true;

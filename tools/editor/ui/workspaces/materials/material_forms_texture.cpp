@@ -13,6 +13,7 @@
 #include "edit/edit_session.h"
 #include "edit/texture_sets.h"
 #include "export/texture_io.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "number_fields.h"
 #include "texture_thumbnail_cache.h"
@@ -47,7 +48,7 @@ using ui::ImageKey;
 using ui::IsTeamReplaceable;
 
 /// The pane a texture's picture is fitted into, and a row thumbnail's square.
-constexpr f32 kPaneHeight = 180.0f;
+constexpr ui::Dp kPaneHeight{180.0f};
 constexpr f32 kRowThumb = 32.0f;
 constexpr int kPaneEdge = 1024;
 constexpr int kRowEdge = 64;
@@ -131,7 +132,9 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         for (const ReplaceableTexture& entry : KnownReplaceables())
             if (entry.id == current.replaceableId)
                 known = T(entry.key);
-        if (ImGui::BeginCombo(T("tex.field.replaceable"), known ? known : T("tex.replaceable.other"))) {
+        // The switch above has the same words.
+        const std::string list = std::string(T("tex.field.replaceable")) + "##list";
+        if (ImGui::BeginCombo(list.c_str(), known ? known : T("tex.replaceable.other"))) {
             for (const ReplaceableTexture& entry : KnownReplaceables()) {
                 if (ImGui::Selectable(T(entry.key), entry.id == current.replaceableId) &&
                     entry.id != current.replaceableId) {

@@ -138,6 +138,7 @@ enum class ExportStage : u8 {
     BakingPhysics,   ///< The clips' physics, clip by clip.
     ReducingKeys,    ///< Keys reduced, clip by clip.
     Preparing,       ///< The document staged for the format: derived, crossed, rescaled.
+    UnitingParts,    ///< A 3D print's parts made one solid.
     WritingTextures, ///< The texture files, one by one.
     Writing,         ///< The model's own file.
 };

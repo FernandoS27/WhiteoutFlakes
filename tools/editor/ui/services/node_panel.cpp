@@ -71,7 +71,7 @@ constexpr f32 kDegToRad = kPi / 180.0f;
 constexpr f32 kRadToDeg = 180.0f / kPi;
 
 /// What a label gets; the field takes the rest of the panel's width.
-constexpr f32 kLabelWidth = 96.0f;
+constexpr ui::Dp kLabelWidth{96.0f};
 
 constexpr const char* kKindKeys[] = {
     "edit.kind.helper",        "edit.kind.bone",          "edit.kind.attachment",
@@ -807,7 +807,7 @@ void NodeInspector::BuildReposeTab(edit::EditSession& session, wem::NodeTree& tr
                               static_cast<double>(turnDeg), moved[0] ? ", " : "", moved, T(TPoseSourceKey(source)));
                 ImGui::PushID(static_cast<int>(n));
                 if (ui::PickRow(row, session.Selection().Contains(n), 0,
-                                ImVec2(ImGui::GetContentRegionAvail().x - (tposes ? 120.0f : 60.0f), 0.0f)))
+                                ImVec2(ImGui::GetContentRegionAvail().x - ui::Dp(tposes ? 120.0f : 60.0f), 0.0f)))
                     session.Selection().Set(n);
                 // Lock keeps a turn through a re-solve, which a rig without
                 // the T-pose never runs.

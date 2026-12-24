@@ -33,9 +33,9 @@ namespace whiteout::flakes {
 namespace {
 
 /// The view cube's box (imgui_viewcube.h): the strip hangs under it.
-constexpr f32 kCubeBoxW = 106.0f;
-constexpr f32 kCubeBoxH = 128.0f;
-constexpr f32 kCubeInset = 8.0f;
+constexpr ui::Dp kCubeBoxW{106.0f};
+constexpr ui::Dp kCubeBoxH{128.0f};
+constexpr ui::Dp kCubeInset{8.0f};
 
 f32 SquareSize() {
     return std::round(ImGui::GetFrameHeight() * 1.15f);

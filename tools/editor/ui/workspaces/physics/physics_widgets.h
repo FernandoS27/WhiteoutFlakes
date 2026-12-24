@@ -3,6 +3,7 @@
 // The words and widgets the Physics panels share: the host panel, the
 // inspector, and the panels each mode draws.
 
+#include "imgui_dp.h"
 #include "ui/form_kit.h"
 #include "ui/mixed_fields.h"
 #include "whiteout/flakes/types.h"
@@ -28,7 +29,7 @@ enum class JointFrameOp : u8; // physics_tune.h
 
 namespace physics_ui {
 
-inline constexpr f32 kLabelWidth = 96.0f;
+inline constexpr ui::Dp kLabelWidth{96.0f};
 inline constexpr f32 kDegrees = 180.0f / 3.14159265f;
 
 inline constexpr const char* kRangeKeys[] = {"physics.range.stiff", "physics.range.normal", "physics.range.loose",

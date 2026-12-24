@@ -1,5 +1,7 @@
 #include "progress_dialog.h"
 
+#include "imgui_dp.h"
+
 #include "io/load_task.h"
 
 #include <imgui.h>
@@ -87,11 +89,11 @@ void DrawBody(io::LoadTaskRunner& runner, const io::ProgressSnapshot& s, float w
 
     if (!s.cancellable)
         return;
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 80.0f);
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ui::Dp(80.0f));
     // Disabled rather than hidden after a press: the body may be between two
     // cancellation checks, and a button that vanishes suggests it did nothing.
     ImGui::BeginDisabled(s.cancelRequested);
-    if (ImGui::Button(s.cancelRequested ? "Cancelling..." : "Cancel", ImVec2(80.0f, 0.0f)))
+    if (ImGui::Button(s.cancelRequested ? "Cancelling..." : "Cancel", ImVec2(ui::Dp(80.0f), 0.0f)))
         runner.RequestCancel();
     ImGui::EndDisabled();
 }
@@ -117,7 +119,7 @@ void DrawProgressModal(io::LoadTaskRunner& runner) {
     else if (!busy && !open)
         return;
 
-    ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(ui::Dp(460.0f), 0.0f), ImGuiCond_Always);
     const ImVec2 centre = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
@@ -128,7 +130,7 @@ void DrawProgressModal(io::LoadTaskRunner& runner) {
     if (ImGui::BeginPopupModal(label.c_str(), nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
-        DrawBody(runner, s, 420.0f);
+        DrawBody(runner, s, ui::Dp(420.0f));
         if (const usize queued = runner.Queued(); queued > 0)
             ImGui::TextDisabled("%zu more queued", queued);
         if (!busy)
@@ -146,7 +148,7 @@ void DrawProgressStatus(io::LoadTaskRunner& runner) {
     ImGui::SameLine();
     const float fraction =
         s.indeterminate ? -1.0f * static_cast<float>(ImGui::GetTime()) : s.fraction;
-    ImGui::ProgressBar(fraction, ImVec2(120.0f, ImGui::GetTextLineHeight()), "");
+    ImGui::ProgressBar(fraction, ImVec2(ui::Dp(120.0f), ImGui::GetTextLineHeight()), "");
     ImGui::SameLine();
     ImGui::TextDisabled("%s", s.stage.empty() ? s.title.c_str() : s.stage.c_str());
     if (ImGui::IsItemHovered() && !s.object.empty())

@@ -199,6 +199,29 @@ IoPathOverrides LoadIoPathOverrides(ProductId game) {
     return o;
 }
 
+namespace {
+SessionIoPaths g_sessionPaths;
+} // namespace
+
+void SetSessionIoPaths(SessionIoPaths paths) {
+    g_sessionPaths = std::move(paths);
+}
+
+const SessionIoPaths& GetSessionIoPaths() {
+    return g_sessionPaths;
+}
+
+IoPathOverrides IoPathsInEffect(ProductId game) {
+    IoPathOverrides o = LoadIoPathOverrides(game);
+    if (game == ProductId::Wow) {
+        if (!g_sessionPaths.listfilePath.empty())
+            o.listfilePath = g_sessionPaths.listfilePath;
+        if (!g_sessionPaths.tactKeyPath.empty())
+            o.tactKeyPath = g_sessionPaths.tactKeyPath;
+    }
+    return o;
+}
+
 void SaveIoPathOverrides(const IoPathOverrides& overrides) {
     SaveIoPathOverrides(ProductId::Wc3, overrides);
 }
@@ -222,8 +245,13 @@ void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides) {
     if (GameProfileOf(game).ptrProductCode)
         ini.Set(IoKeyOf(game, "PtrBuild"), overrides.ptrBuild ? "1" : "0");
     if (game == ProductId::Wow) {
-        ini.Set(IoKeyOf(game, "Listfile"), overrides.listfilePath);
-        ini.Set(IoKeyOf(game, "TactKeys"), overrides.tactKeyPath);
+        // The page saves what it shows, which may be this run's.
+        const auto save = [&](const char* key, const std::string& path, const std::string& session) {
+            if (session.empty() || path != session)
+                ini.Set(IoKeyOf(game, key), path);
+        };
+        save("Listfile", overrides.listfilePath, g_sessionPaths.listfilePath);
+        save("TactKeys", overrides.tactKeyPath, g_sessionPaths.tactKeyPath);
     }
     if (game == ProductId::Sc2)
         ini.Set(IoKeyOf(game, "HotsInstallPath"), overrides.hotsInstallPath);
@@ -701,6 +729,10 @@ UiLayoutSettings LoadUiLayout() {
     UiLayoutSettings layout;
     if (const std::string* s = ini.Get("Layout.Rail"))
         layout.rail = SplitBars(*s);
+    if (const std::string* s = ini.Get("Layout.Scale"))
+        ini::ParseFloat(*s, layout.scale);
+    if (!(layout.scale >= 0.25f && layout.scale <= 8.0f))
+        layout.scale = 0.0f;
     for (const auto& [key, value] : ini.values) {
         if (key.size() <= kPanelPrefix.size() || std::string_view(key).substr(0, kPanelPrefix.size()) != kPanelPrefix)
             continue;
@@ -734,6 +766,8 @@ void SaveUiLayout(const UiLayoutSettings& layout) {
     IniMap ini;
     ini.Load(file);
     ini.Set("Layout.Rail", JoinBars(layout.rail));
+    if (layout.scale > 0.0f)
+        ini.Set("Layout.Scale", ini::FloatToString(layout.scale, 2));
     ini.RemovePrefix(kPanelPrefix);
     for (const UiLayoutSettings::Panel& panel : layout.panels) {
         const auto f = [](f32 v) { return ini::FloatToString(v, 0); };
@@ -778,7 +812,7 @@ void SaveImGuiLayout(std::string_view text) {
 }
 
 void ApplyIoPathOverrides(io::FileContentProvider& provider, ProductId game) {
-    const IoPathOverrides o = LoadIoPathOverrides(game);
+    const IoPathOverrides o = IoPathsInEffect(game);
     // Game first: every setting below belongs to one product's slot, so
     // applying any of them before the switch would write them into whichever
     // game the provider happened to be on. Nothing here reopens anything by

@@ -109,7 +109,7 @@ void StorageExplorerHost::ApplyGameKeys(tools::StorageExplorer& panel) {
             keys.tactKeyPath = provider.TactKeyPath();
             keys.productCode = provider.CascProductCode();
         } else {
-            const IoPathOverrides o = LoadIoPathOverrides(game);
+            const IoPathOverrides o = IoPathsInEffect(game);
             keys.installPath = o.installPath;
             keys.listfilePath = o.listfilePath;
             keys.tactKeyPath = o.tactKeyPath;

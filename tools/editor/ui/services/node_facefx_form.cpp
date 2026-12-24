@@ -13,6 +13,7 @@
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
+#include "ui/widgets.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -200,7 +201,7 @@ void NodeInspector::Fields::SaveAsWfd(NodeInspector::FaceActor& actor, std::stri
         if (!refusal && !face::IsWfdPath(path))
             ImGui::OpenPopup(ask.c_str());
     }
-    if (ImGui::BeginPopupModal(ask.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ui::BeginModal(ask.c_str(), "")) {
         char prompt[768];
         i18n::Format(prompt, sizeof(prompt), "edit.facefx.ask.prompt", path.c_str(), stored.c_str());
         ui::WrappedText(prompt, ImGui::GetCursorPosX() + ImGui::GetFontSize() * 28.0f);

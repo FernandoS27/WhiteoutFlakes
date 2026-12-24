@@ -23,6 +23,7 @@
 #include "string_util.h"
 #include "ui/length_units.h"
 #include "ui/print_dialog.h"
+#include "ui/save_target.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -55,14 +56,6 @@ namespace {
 
 // A fixed name for `--ui-shot`: the dialogs show only the target's file name.
 constexpr const char* kShotTarget = "ui-shot/out";
-
-// The native save dialog; empty when cancelled.
-std::filesystem::path PickSaveTarget(std::span<const nfdu8filteritem_t> filters) {
-    NFD::UniquePathU8 outPath;
-    if (NFD::SaveDialog(outPath, filters.data(), static_cast<nfdfiltersize_t>(filters.size())) != NFD_OKAY)
-        return {};
-    return io::FsPathFromUtf8(outPath.get());
-}
 
 std::string LowerExtension(const std::filesystem::path& path) {
     return tools::ToLowerAscii(io::PathToUtf8(path.extension()));
@@ -204,6 +197,8 @@ const char* StageKey(io::ExportStage stage) {
         return "dialog.export.stage.reduce_keys";
     case io::ExportStage::Preparing:
         return "dialog.export.stage.preparing";
+    case io::ExportStage::UnitingParts:
+        return "dialog.export.stage.unite_parts";
     case io::ExportStage::WritingTextures:
         return "dialog.export.stage.textures";
     case io::ExportStage::Writing:
@@ -360,7 +355,7 @@ void ExportDialogs::SaveAs() {
     const ModelCapabilities caps = app.Exports().Capabilities();
     if (caps.saveWem) {
         const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
-        const std::filesystem::path target = PickSaveTarget(filter);
+        const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
         if (!target.empty())
             WriteWemAsking(target, true, true);
         return;
@@ -375,7 +370,7 @@ void ExportDialogs::SaveAs() {
         // Copied byte for byte, so the output keeps the source's extension.
         const std::string extension = LowerExtension(source).substr(1);
         const nfdu8filteritem_t filter[] = {{"PopcornFX effect", extension.c_str()}};
-        const std::filesystem::path target = PickSaveTarget(filter);
+        const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
         if (!target.empty())
             app.Exports().SaveEffect(io::PathToUtf8(target));
         return;
@@ -384,7 +379,7 @@ void ExportDialogs::SaveAs() {
     // Two filter entries rather than "mdx,mdl", so NFD appends the extension of
     // whichever the user picks — which is then how binary vs text is decided.
     const nfdu8filteritem_t filter[] = {{"MDX model (binary)", "mdx"}, {"MDL model (text)", "mdl"}};
-    const std::filesystem::path target = PickSaveTarget(filter);
+    const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     saveAs_.Values().mdl = LowerExtension(target) == ".mdl";
@@ -403,7 +398,7 @@ bool ExportDialogs::Save(bool ask) {
     std::filesystem::path target = session->SavePath();
     if (target.empty()) {
         const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
-        target = PickSaveTarget(filter);
+        target = ui::PickSaveTarget(ctx_.app, filter);
         if (target.empty())
             return false;
     }
@@ -473,7 +468,7 @@ bool ExportDialogs::WriteWem(const std::filesystem::path& target, std::string_vi
 // m3_save.h.
 void ExportDialogs::SaveM3() {
     const nfdu8filteritem_t filter[] = {{"StarCraft II model", "m3"}};
-    const std::filesystem::path target = PickSaveTarget(filter);
+    const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     m3Save_.Open(target);
@@ -484,7 +479,7 @@ void ExportDialogs::SaveM3() {
 
 void ExportDialogs::ExportWem() {
     const nfdu8filteritem_t filter[] = {{"WEM model", "wem"}};
-    const std::filesystem::path target = PickSaveTarget(filter);
+    const std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     WriteWemAsking(target, false, true);
@@ -498,7 +493,7 @@ void ExportDialogs::ExportWem() {
 void ExportDialogs::ExportMdx() {
     // Two rows, so NFD appends the extension that decides binary or text.
     const nfdu8filteritem_t filter[] = {{"MDX model (binary)", "mdx"}, {"MDL model (text)", "mdl"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
@@ -828,7 +823,7 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
 // The MDX export one game over. See m3_export.h.
 void ExportDialogs::ExportM3() {
     const nfdu8filteritem_t filter[] = {{"StarCraft II model", "m3"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
@@ -855,7 +850,7 @@ void ExportDialogs::PrepareM3Choices(M3Choices& o) {
 // skeleton and keyed under its ids. See m3a_export.h.
 void ExportDialogs::ExportM3a() {
     const nfdu8filteritem_t filter[] = {{"StarCraft II animations", "m3a"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
@@ -999,7 +994,7 @@ M3aExportOptions ExportDialogs::M3aOptionsOf(const M3aChoices& o) {
 // for Blender and everything else. See gltf_export.h and GLTF_DESIGN.md.
 void ExportDialogs::ExportGltf() {
     const nfdu8filteritem_t filter[] = {{"glTF binary", "glb"}, {"glTF text", "gltf"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
@@ -1012,7 +1007,7 @@ void ExportDialogs::ExportGltf() {
 // A static mesh for any 3D tool. See obj_export.h and FBX_OBJ_DESIGN.md.
 void ExportDialogs::ExportObj() {
     const nfdu8filteritem_t filter[] = {{"Wavefront OBJ", "obj"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
@@ -1028,7 +1023,7 @@ void ExportDialogs::ExportObj() {
 // the engines. See fbx_export.h and FBX_OBJ_DESIGN.md.
 void ExportDialogs::ExportFbx() {
     const nfdu8filteritem_t filter[] = {{"Autodesk FBX", "fbx"}};
-    std::filesystem::path target = PickSaveTarget(filter);
+    std::filesystem::path target = ui::PickSaveTarget(ctx_.app, filter);
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();

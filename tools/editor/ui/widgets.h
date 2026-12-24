@@ -61,6 +61,13 @@ bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& rese
 bool IconButton(const char* id, Icon icon, const char* label, f32 width = 0.0f, bool active = false,
                 bool* cut = nullptr);
 
+/// ImGui::BeginPopupModal for the popup opened as @p id, `"###name"`, titled
+/// @p title (translated): centred each time it opens, wide enough for its title
+/// and no larger than the display. An empty @p id is a popup opened by its title.
+/// Pair it with ImGui::EndPopup() when true.
+bool BeginModal(const char* title, const char* id, ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize,
+                bool* open = nullptr);
+
 /// The next control beside the last one where @p width is left for it, or on
 /// a line of its own where it would be cut.
 void SameLineIfRoom(f32 width);

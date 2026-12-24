@@ -150,7 +150,7 @@ void LayerStrip::Build() {
         rowHeight_ = rows.row;
         BuildControls(length);
         const ImVec2 top = ImGui::GetCursorScreenPos();
-        const f32 names = std::min(ui::kLayerStripNamesWidth, width * 0.4f);
+        const f32 names = std::min(f32{ui::kLayerStripNamesWidth}, width * 0.4f);
         BuildNames(*session, top, names);
         ImGui::SetCursorScreenPos(ImVec2(top.x + names, top.y));
         const f32 bottom = ImGui::GetWindowPos().y + height;

@@ -1,5 +1,6 @@
 #include "ui/mcp_approval.h"
 #include "ui/text_layout.h"
+#include "ui/widgets.h"
 
 #include "app/viewer_app.h"
 #include "imgui_palette.h"
@@ -19,7 +20,7 @@ namespace whiteout::flakes::ui {
 
 namespace {
 
-constexpr const char* kApprovalPopup = "##mcp.approval";
+constexpr const char* kApprovalPopup = "###mcp.approval";
 
 std::string Fill(const char* key, std::string_view token, const std::string& value) {
     std::string text = i18n::tr(key);
@@ -42,9 +43,7 @@ void DrawMcpApproval(ViewerApp& app) {
     const std::optional<std::string> client = host->PendingApproval();
     if (client && !ImGui::IsPopupOpen(kApprovalPopup))
         ImGui::OpenPopup(kApprovalPopup);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal(kApprovalPopup, nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+    if (!ui::BeginModal(i18n::tr("mcp.approval.title"), kApprovalPopup, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
     // The ask timed out, or another answer already settled it.
     if (!client) {
@@ -52,8 +51,6 @@ void DrawMcpApproval(ViewerApp& app) {
         ImGui::EndPopup();
         return;
     }
-    ImGui::TextUnformatted(i18n::tr("mcp.approval.title"));
-    ImGui::Separator();
     const f32 wrap = ImGui::GetFontSize() * 30.0f;
     ui::WrappedText(Fill("mcp.approval.body", "{client}", *client).c_str(), wrap);
     ui::WrappedTextDisabled(i18n::tr("mcp.approval.note"), wrap);

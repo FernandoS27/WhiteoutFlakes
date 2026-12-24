@@ -733,6 +733,8 @@ private:
 
         if (recipe_.output.captureUi && host_.buildUiFrame)
             host_.buildUiFrame();
+        else if (host_.buildProgressFrame)
+            host_.buildProgressFrame(done_, totalFrames_, recipe_.output.transparent);
         else if (host_.buildEmptyFrame)
             host_.buildEmptyFrame();
     }
@@ -762,6 +764,7 @@ private:
     void CaptureFrames() {
         auto& pipeline = host_.service->Pipeline();
         pipeline.EnableFrameCapture(true);
+        pipeline.SetCaptureUiAside(!recipe_.output.captureUi && host_.buildProgressFrame);
         if (auto* cp = host_.service->SceneAt(host_.scene).ActiveContentProvider())
             cp->Pump();
 
@@ -783,6 +786,7 @@ private:
                 break;
             }
             const ExportStep step = schedule_.At(i);
+            done_ = i;
             StepWorld(driver, step);
             if (!step.capture) {
                 // A frame the step skips is still simulated, or the world would
@@ -795,8 +799,8 @@ private:
                 CaptureOpaque(step);
             }
 
-            // Progress goes where it is free. An in-viewport overlay would land
-            // in the captured image and cost a second pass per frame.
+            // The title bar and the log say it too, for a recording of the
+            // interface and for a window that is behind another.
             const i32 pct = (i * 100) / std::max(1, totalFrames_);
             if (pct != lastReported && (pct % kProgressStepPercent) == 0) {
                 lastReported = pct;
@@ -806,6 +810,7 @@ private:
             }
         }
         Drain();
+        pipeline.SetCaptureUiAside(false);
         pipeline.EnableFrameCapture(false);
         std::fprintf(stderr, "\n");
     }
@@ -894,6 +899,7 @@ private:
     std::vector<SequenceInfo> seqs_;
     ExportSchedule schedule_;
     i32 totalFrames_ = 0;
+    i32 done_ = 0;
     i32 width_ = 0;
     i32 height_ = 0;
     OrbitBase orbitBase_;

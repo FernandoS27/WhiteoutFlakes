@@ -204,8 +204,8 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
     ui::WrappedText(T(session.Level() == edit::MeshLevel::Mesh
                           ? "edit.mesh.panel.create.where"
                           : "edit.mesh.panel.create.where.level"));
-    if (const char* refusal = elements_.Refusal())
-        ui::WrappedText(T(refusal));
+    if (const std::string refusal = elements_.Refusal(); !refusal.empty())
+        ui::WrappedText(refusal.c_str());
     // Which step the shape in hand is on, in the words the pointer uses. The
     // level form says this in its Tool section (§5.5); at the Mesh level there
     // is no such section, and this tab is where the button that took the shape
@@ -915,8 +915,8 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     // not the other.
     if (ui::Section("edit.mesh.section.tool", ui::Icon::Edit)) {
         edit::ElementTools& tools = session.ElementToolState();
-        if (const char* refusal = elements_.Refusal())
-            ui::WrappedText(hotkeys::Expand(T(refusal)).c_str());
+        if (const std::string refusal = elements_.Refusal(); !refusal.empty())
+            ui::WrappedText(refusal.c_str());
         const edit::MeshLevel level = session.Level();
         const edit::ToolId running = live ? edit::ToolOf(live->tool, live->level) : edit::ToolId::None;
         // Which step the tool in hand is on, said here as well as at the
@@ -1090,9 +1090,9 @@ void MeshPanel::BuildMergePopup(edit::EditSession& session) {
         mergeRequested_ = false;
         if (differences_.empty())
             differences_ = edit::MergeDifferences(session.Document(), session.ModelIndex(), session.MeshPicks());
-        ImGui::OpenPopup("##mergepopup");
+        ImGui::OpenPopup("###mergepopup");
     }
-    if (!ImGui::BeginPopupModal("##mergepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T("edit.mesh.merge"), "###mergepopup"))
         return;
     const edit::MeshSelection& picks = session.MeshPicks();
     const u32 keep = picks.Primary();
@@ -1166,9 +1166,9 @@ void MeshPanel::BuildDeletePopup(edit::EditSession& session) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (deleteRequested_) {
         deleteRequested_ = false;
-        ImGui::OpenPopup("##meshdeletepopup");
+        ImGui::OpenPopup("###meshdeletepopup");
     }
-    if (!ImGui::BeginPopupModal("##meshdeletepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T("edit.mesh.delete"), "###meshdeletepopup"))
         return;
     const std::vector<u32> going = session.MeshPicks().Items();
     char line[320];

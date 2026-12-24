@@ -733,8 +733,8 @@ void IkSection::BuildAddWindow(edit::EditSession& session) {
         return;
     AddWindow& add = *add_;
     if (std::exchange(add.open, false))
-        ImGui::OpenPopup("##ikadd");
-    if (!ImGui::BeginPopupModal("##ikadd", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        ImGui::OpenPopup("###ikadd");
+    if (!ui::BeginModal(T("ik.setup.title"), "###ikadd"))
         return;
     wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
@@ -759,7 +759,6 @@ void IkSection::BuildAddWindow(edit::EditSession& session) {
     std::optional<std::pair<u32, u32>> holds;
     bool editing = false;
 
-    ImGui::TextUnformatted(T("ik.setup.title"));
     ImGui::TextDisabled("%s", tree.nodes[end].name.c_str());
 
     // The kinds, the best match picked as the window opens.
@@ -946,9 +945,9 @@ void IkSection::BuildWindow(edit::EditSession& session) {
             picked_[c] = 1;
         report_.clear();
         remove_ = false;
-        ImGui::OpenPopup("##ikfit");
+        ImGui::OpenPopup("###ikfit");
     }
-    if (!ImGui::BeginPopupModal("##ikfit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T(bake_ ? "ik.bake.title" : "ik.fit.title"), "###ikfit"))
         return;
     const std::vector<wem::PoseStage>& stages = document.models[model].poseStages;
     if (stage_ >= stages.size() || !wem::IkTraitsOf(stages[stage_].kind)) {
@@ -957,7 +956,6 @@ void IkSection::BuildWindow(edit::EditSession& session) {
         return;
     }
     picked_.resize(document.clips.size(), 0);
-    ImGui::TextUnformatted(T(bake_ ? "ik.bake.title" : "ik.fit.title"));
     ImGui::TextDisabled("%s", stages[stage_].name.c_str());
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
     ImGui::InputTextWithHint("##ikfilter", T("ik.filter"), &filter_);

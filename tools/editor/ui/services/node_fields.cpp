@@ -15,6 +15,7 @@
 #include "edit/facefx_edit.h"
 #include "edit/force_values.h"
 #include "edit/sc2_effect_fields.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "number_fields.h"
@@ -810,7 +811,7 @@ void NodeInspector::Fields::TrackButton(const char* key, f32* scaled) {
         ImGui::OpenPopup("##keyed");
     }
     if (ImGui::BeginPopup("##keyed")) {
-        ImGui::SetNextItemWidth(90.0f);
+        ImGui::SetNextItemWidth(ui::Dp(90.0f));
         ui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
         ImGui::SameLine();
         const f32 k = panel_.trackFactor_;

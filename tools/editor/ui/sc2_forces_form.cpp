@@ -3,6 +3,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_edits.h"
 #include "edit/physics_forces.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -240,7 +241,7 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node, u32 mixed, const Sc2For
         // Its strength, edited as Physics edits it.
         ImGui::Indent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
         f32 strength = drag.editing && drag.node == n ? drag.strength : field.strength;
-        ImGui::SetNextItemWidth(120.0f);
+        ImGui::SetNextItemWidth(ui::Dp(120.0f));
         ui::DragFloat(T("physics.force.strength"), &strength, std::max(g * 0.01f, 0.01f), -1.0e9f, 1.0e9f, "%.2f");
         if (ImGui::IsItemActive()) {
             drag.node = n;

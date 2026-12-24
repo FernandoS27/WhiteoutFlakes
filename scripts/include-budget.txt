@@ -596,7 +596,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 321 (311): C, T.
 # 322: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 323: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         323
+# 324: edit/rig_edits.cpp asks the library's nodes/remove.h whether one rig already rides the other (INTEGRATION_FIX_PLAN.md, B5).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         324
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -669,4 +670,5 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               15
 # 34: M5's headers that the panels' new files include (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
 # 35: edit/anim_keys.h reaches 100 with edit/ik_end_turn.cpp, which keys the goal's turn (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15.1).
 # 45 (35): C, T: forty-five more sources, so more headers pass 100.
-wide 100 45
+# 46: common/imgui_dp.h, the size at 100 % that ui/ui_metrics.h is written in (INTEGRATION_FIX_PLAN.md phase 6).
+wide 100 46

@@ -9,6 +9,7 @@
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <imgui.h>
@@ -177,12 +178,12 @@ void LanguagePacks::Reload() {
 }
 
 void LanguagePacks::Build() {
-    constexpr const char* kId = "##language_pack";
+    constexpr const char* kId = "###language_pack";
     if (raise_) {
         ImGui::OpenPopup(kId);
         raise_ = false;
     }
-    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(i18n::tr("menu.language.install.title"), kId))
         return;
     const f32 wrap = ImGui::GetFontSize() * 32.0f;
     char line[1024];
@@ -197,7 +198,7 @@ void LanguagePacks::Build() {
         ImGui::Separator();
         const char* label = i18n::tr("menu.language.install.replace_button");
         const f32 pad = ImGui::GetStyle().FramePadding.x * 2.0f;
-        replace = ImGui::Button(label, ImVec2(std::max(ui::kDialogButtonWidth, ImGui::CalcTextSize(label).x + pad), 0));
+        replace = ImGui::Button(label, ImVec2(std::max(f32{ui::kDialogButtonWidth}, ImGui::CalcTextSize(label).x + pad), 0));
         ImGui::SameLine();
         close |= ImGui::Button(i18n::tr("app.cancel"), ImVec2(ui::kDialogCancelWidth, 0.0f));
     } else {

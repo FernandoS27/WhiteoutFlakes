@@ -359,6 +359,81 @@ TEST_CASE("validation refuses a ride on the wrong kind of node, on itself or rou
     CHECK(rideErrors(document) > 0u);
 }
 
+TEST_CASE("rides in a loop lose one link each, the user's own last", "[rig][record]") {
+    using wem::RigSource;
+    // Who rides whom, and who said so; what is left of it.
+    const auto settled = [](std::vector<std::pair<u32, RigSource>> rides) {
+        wem::NodeTree tree;
+        for (const auto& [host, source] : rides) {
+            wem::Node node;
+            node.kind = wem::NodeKind::Bone;
+            node.rig.ridesWith = host;
+            node.rig.ridesSource = host == wem::kInvalidNode ? RigSource::None : source;
+            tree.nodes.push_back(node);
+        }
+        wem::Diagnostics out;
+        const u32 broken = wem::BreakRideLoops(tree, out);
+        CHECK((out.size() == 1u) == (broken != 0));
+        wem::Diagnostics report;
+        wem::CheckEmitterLinks(tree, report);
+        CHECK_FALSE(report.hasErrors());
+        std::vector<u32> left;
+        for (const wem::Node& node : tree.nodes)
+            left.push_back(node.rig.ridesWith);
+        return std::pair(broken, left);
+    };
+    using Left = std::pair<u32, std::vector<u32>>;
+    constexpr u32 none = wem::kInvalidNode;
+    const RigSource name = RigSource::Name;
+    const RigSource you = RigSource::You;
+    CHECK(settled({{1, name}, {none, name}, {1, name}}) == Left{0, {1, none, 1}});
+    CHECK(settled({{0, name}}) == Left{1, {none}});
+    CHECK(settled({{1, name}, {0, name}}) == Left{1, {none, 0}});
+    CHECK(settled({{1, you}, {0, name}}) == Left{1, {1, none}});
+    CHECK(settled({{1, you}, {0, you}}) == Left{1, {none, 0}});
+    CHECK(settled({{1, you}, {2, you}, {0, name}}) == Left{1, {1, 2, none}});
+    // Two loops, and one that rides into the first of them.
+    CHECK(settled({{1, name}, {2, name}, {1, name}, {4, name}, {3, name}}) == Left{2, {1, none, 1, none, 3}});
+}
+
+TEST_CASE("a file saved with rides in a loop opens without one", "[rig][record]") {
+    wem::Document document = Import();
+    wem::NodeTree& tree = document.models[0].nodes;
+    const u32 weapon = NodeNamed(document, "weapon_bind_jnt");
+    const u32 hand = NodeNamed(document, "bone_hand_left");
+    tree.nodes[weapon].rig.ridesWith = hand;
+    tree.nodes[hand].rig.ridesWith = weapon;
+    CHECK(wem::RidesOn(tree, hand, weapon));
+
+    wem::Parser parser;
+    const std::optional<wem::Document> back = parser.parse(wem::Writer().write(document));
+    REQUIRE(back);
+    const wem::NodeTree& opened = back->models[0].nodes;
+    CHECK_FALSE((opened.nodes[weapon].rig.ridesWith == hand && opened.nodes[hand].rig.ridesWith == weapon));
+    CHECK((opened.nodes[weapon].rig.ridesWith == hand || opened.nodes[hand].rig.ridesWith == weapon));
+}
+
+TEST_CASE("bones merged into each other's figures leave no ride in a loop", "[rig][record]") {
+    // Two figures, each riding a bone of the other: with those bones merged
+    // into their roots, each rode the other.
+    wem::NodeTree tree;
+    for (const u32 parent : {wem::kInvalidNode, 0u, wem::kInvalidNode, 2u}) {
+        wem::Node node;
+        node.kind = wem::NodeKind::Bone;
+        node.parent = parent;
+        tree.nodes.push_back(node);
+    }
+    tree.nodes[0].rig.ridesWith = 3;
+    tree.nodes[2].rig.ridesWith = 1;
+    std::vector<wem::Node> kept{tree.nodes[0], tree.nodes[2]};
+    tree.nodes = std::move(kept);
+    tree.invalidateHierarchy();
+    wem::Diagnostics out;
+    wem::RemapNodeReferencers(tree, std::vector<u32>{0, 0, 1, 1}, {}, out);
+    CHECK(tree.nodes[0].rig.ridesWith == wem::kInvalidNode);
+    CHECK(tree.nodes[1].rig.ridesWith == 0u);
+}
+
 TEST_CASE("no exporter writes a byte of the rig record", "[rig][record]") {
     // The record is authoring state, like the skin setup: every exporter
     // ignores `Node::rig`. Diablo III's converter exports no bytes at all

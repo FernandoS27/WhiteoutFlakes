@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <system_error>
+#include <utility>
 
 namespace whiteout::flakes::cli {
 
@@ -273,7 +274,7 @@ constexpr std::array kOptions = {
 
     // ---- Content ----
     Option{"--listfile", "", "s", Group::Content, "<file.csv>",
-        "World of Warcraft `id;path` listfile for headless runs", ROW_STRING(listfilePath)},
+        "World of Warcraft `id;path` listfile for this run", ROW_STRING(listfilePath)},
     Option{"--tact-keys", "", "s", Group::Content, "<file.txt>",
         "TACT key list for headless runs", ROW_STRING(tactKeyPath)},
     Option{"--content-root", "", "s", Group::Content, "<dir>",
@@ -1127,6 +1128,34 @@ const Option* FindOption(std::string_view arg) {
     return nullptr;
 }
 
+/// How many letters turn @p a into @p b: put in, taken out or changed.
+usize Distance(std::string_view a, std::string_view b) {
+    std::vector<usize> row(b.size() + 1);
+    for (usize j = 0; j <= b.size(); ++j)
+        row[j] = j;
+    for (usize i = 1; i <= a.size(); ++i) {
+        usize corner = std::exchange(row[0], i);
+        for (usize j = 1; j <= b.size(); ++j) {
+            const usize changed = corner + (a[i - 1] != b[j - 1] ? 1 : 0);
+            corner = row[j];
+            row[j] = std::min({row[j] + 1, row[j - 1] + 1, changed});
+        }
+    }
+    return row[b.size()];
+}
+
+/// The options spelled nearest @p arg, at most three of them.
+std::string Closest(std::string_view arg) {
+    std::vector<std::pair<usize, std::string_view>> near;
+    for (const Option& o : kOptions)
+        near.emplace_back(Distance(arg, o.name), o.name);
+    std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::string names;
+    for (usize i = 0; i < std::min<usize>(near.size(), 3) && near[i].first == near[0].first; ++i)
+        names += (i > 0 ? ", " : "") + std::string(near[i].second);
+    return names;
+}
+
 constexpr std::string_view GroupTitle(Group g) {
     switch (g) {
     case Group::Viewer:
@@ -1187,6 +1216,9 @@ ParseResult Parse(std::span<const std::string> args) {
                 return stop(status);
             continue;
         }
+        // A mistyped option would open a window for a model of that name.
+        if (arg.rfind("--", 0) == 0)
+            return stop(Usage(arg, "no such option, the closest is " + Closest(arg) + "; --help lists them all"));
         // Anything that is not an option is a model path.
         if (o.model.empty())
             o.model = io::FsPathFromUtf8(arg);

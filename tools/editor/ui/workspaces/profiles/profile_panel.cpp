@@ -190,19 +190,15 @@ void ProfilePanel::RequestAdd(wem::ProfileId profile, wem::ProfileId from) {
 
 void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     if (crossRequested_) {
-        ImGui::OpenPopup("##profile.cross");
+        ImGui::OpenPopup("###profile.cross");
         crossRequested_ = false;
     }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("##profile.cross", nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-        return;
-    ViewerApp& app = ctx_.app;
     char title[256];
     i18n::Format(title, sizeof(title), "profiles.cross.title",
                  T(edit::ProfileNameKey(crossProfile_)), T(edit::ProfileNameKey(crossFrom_)));
-    ImGui::TextUnformatted(title);
-    ImGui::Separator();
+    if (!ui::BeginModal(title, "###profile.cross", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    ViewerApp& app = ctx_.app;
     const f32 wrap = ImGui::GetFontSize() * 26.0f;
     const bool toWc3 = wem::IsWc3(crossProfile_);
     Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2", wrap);

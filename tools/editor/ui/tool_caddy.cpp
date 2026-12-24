@@ -9,7 +9,10 @@
 #include "ui/form_kit.h"
 #include "ui/ui_metrics.h"
 
+#include <imgui_internal.h>
+
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -19,6 +22,8 @@ namespace whiteout::flakes {
 namespace {
 
 using form_kit::T;
+
+constexpr i32 kPlaceFrames = 2;
 
 /// A range the plans left open at one end is no scale to aim on: the field
 /// takes it then, as the panel's amount row already decided (§5.4).
@@ -920,6 +925,18 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
     return result;
 }
 
+ImVec2 PlaceBeside(ImVec2 at, f32 gap, ImVec2 size, ImVec2 viewMin, ImVec2 viewMax) {
+    const f32 margin = ImGui::GetFontSize() * 0.5f;
+    const ImVec2 lo(viewMin.x + margin, viewMin.y + margin);
+    const ImVec2 hi(std::max(lo.x, viewMax.x - margin - size.x), std::max(lo.y, viewMax.y - margin - size.y));
+    const f32 right = at.x + gap;
+    const f32 left = at.x - gap - size.x;
+    const bool wantsRight = at.x < viewMin.x + (viewMax.x - viewMin.x) * 0.6f;
+    const f32 x = wantsRight ? (right > hi.x && left >= lo.x ? left : right)
+                             : (left < lo.x && right <= hi.x ? right : left);
+    return ImVec2(std::floor(std::clamp(x, lo.x, hi.x)), std::floor(std::clamp(at.y - size.y * 0.5f, lo.y, hi.y)));
+}
+
 void ToolCaddy::Open(edit::ToolId tool, ImVec2 at, f32 clear) {
     // The same tool again -- a second press, a re-plan -- leaves the box where
     // the user dragged it. A different tool is a different thing being held, so
@@ -929,7 +946,7 @@ void ToolCaddy::Open(edit::ToolId tool, ImVec2 at, f32 clear) {
         // A whole mesh selected would push the box off the screen: past this
         // much, standing further clear buys nothing.
         clear_ = std::clamp(clear, 0.0f, 160.0f);
-        place_ = true;
+        place_ = kPlaceFrames;
     }
     tool_ = tool;
     fields_.clear();
@@ -946,7 +963,7 @@ void ToolCaddy::Open(std::span<const edit::ToolField> fields, const char* titleK
     if (!same) {
         at_ = at;
         clear_ = std::clamp(clear, 0.0f, 160.0f);
-        place_ = true;
+        place_ = kPlaceFrames;
     }
     tool_ = edit::ToolId::None;
     fields_.assign(fields.begin(), fields.end());
@@ -954,7 +971,7 @@ void ToolCaddy::Open(std::span<const edit::ToolField> fields, const char* titleK
 }
 
 ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& tools,
-                                    const AmountRange& amount, const char* refusalKey, const char* note,
+                                    const AmountRange& amount, const std::string& refusal, const char* note,
                                     const std::function<void()>& rows) {
     Outcome outcome;
     if (!IsOpen())
@@ -972,25 +989,24 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
         Close();
         return outcome;
     }
-    if (place_) {
-        // Beside the selection, not over it: the handle and the numbers for it
-        // have to be on screen together, which they are not if the box lands on
-        // the thing being dragged. It goes to the right while there is room for
-        // it there, and grows away from the point either way.
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const bool right = at_.x < viewport->Pos.x + viewport->Size.x * 0.6f;
-        const f32 gap = clear_ + ImGui::GetFontSize() * 1.5f;
-        const f32 y = std::clamp(at_.y, viewport->Pos.y + ImGui::GetFontSize() * 4.0f,
-                                 viewport->Pos.y + viewport->Size.y - ImGui::GetFontSize() * 4.0f);
-        ImGui::SetNextWindowPos(ImVec2(at_.x + (right ? gap : -gap), y), ImGuiCond_Always,
-                                ImVec2(right ? 0.0f : 1.0f, 0.5f));
-        place_ = false;
-    }
     // The title is the tool's own name, and the id behind `###` is fixed: the
     // window keeps the place the user dragged it to when the tool changes.
     char title[160];
     std::snprintf(title, sizeof(title), "%s###toolcaddy",
                   T(titleKey_ != nullptr ? titleKey_ : edit::ToolNameKey(tool_)));
+    if (place_ > 0) {
+        // Beside the selection, not over it: the handle and the numbers for it
+        // have to be on screen together, which they are not if the box lands on
+        // the thing being dragged.
+        ImGuiWindow* window = ImGui::FindWindowByName(title);
+        if (window && place_ == kPlaceFrames)
+            window->HiddenFramesCannotSkipItems = 2; // Begin takes one off before it reads it.
+        ImGui::SetNextWindowPos(PlaceBeside(at_, clear_ + ImGui::GetFontSize() * 1.5f,
+                                            window ? ImGui::CalcWindowNextAutoFitSize(window) : ImVec2(0.0f, 0.0f),
+                                            viewMin_, viewMax_),
+                                ImGuiCond_Always);
+        --place_;
+    }
     // No focus and no nav focus: the keys stay the viewport's, so Enter and Esc
     // keep meaning Apply and Cancel while the box is up (§5.2).
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
@@ -1006,8 +1022,8 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
             rows();
         // §5.6's sentence, and the counts line, where the tool is rather than
         // across the screen.
-        if (refusalKey)
-            ui::WrappedText(hotkeys::Expand(T(refusalKey)).c_str());
+        if (!refusal.empty())
+            ui::WrappedText(refusal.c_str());
         if (note)
             ImGui::TextDisabled("%s", note);
         ImGui::Separator();

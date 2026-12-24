@@ -658,9 +658,9 @@ void UvPanel::BuildQuestions(edit::EditSession& session) {
     const auto ask = [&](const char* id, const std::string& question, const char* yes, auto onYes, bool& pending) {
         if (pending && !ImGui::IsPopupOpen(id))
             ImGui::OpenPopup(id);
-        if (!ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        if (!ui::BeginModal(T(yes), id))
             return;
-        ui::WrappedText(question.c_str(), 360.0f);
+        ui::WrappedText(question.c_str(), ui::Dp(360.0f));
         if (ImGui::Button(T(yes))) {
             pending = false;
             ImGui::CloseCurrentPopup();
@@ -674,7 +674,7 @@ void UvPanel::BuildQuestions(edit::EditSession& session) {
         ImGui::EndPopup();
     };
     bool preset = askPreset_.has_value();
-    ask("##uvaskpreset", Say("uv.ask.preset", static_cast<int>(askCount_), model.name.c_str()), "uv.ask.preset.yes",
+    ask("###uvaskpreset", Say("uv.ask.preset", static_cast<int>(askCount_), model.name.c_str()), "uv.ask.preset.yes",
         [&] {
             const edit::UvPreset which = *askPreset_;
             overlay_.Run([which](const edit::ElementScope& s) { return edit::PresetCmd(s, which); });
@@ -682,9 +682,9 @@ void UvPanel::BuildQuestions(edit::EditSession& session) {
         preset);
     if (!preset)
         askPreset_.reset();
-    ask("##uvaskstartover", Say("uv.ask.start_over", model.name.c_str()), "uv.tool.start_over",
+    ask("###uvaskstartover", Say("uv.ask.start_over", model.name.c_str()), "uv.tool.start_over",
         [&] { overlay_.Run([](const edit::ElementScope& s) { return edit::ClearSetCmd(s); }); }, askStartOver_);
-    ask("##uvaskshipped", Say("uv.ask.shipped", static_cast<int>(askCount_)), "uv.ask.shipped.yes",
+    ask("###uvaskshipped", Say("uv.ask.shipped", static_cast<int>(askCount_)), "uv.ask.shipped.yes",
         [&] {
             overlay_.Run([](const edit::ElementScope& s) {
                 return edit::FixCmd(s, edit::UvCheckRow::Overlapping, true);

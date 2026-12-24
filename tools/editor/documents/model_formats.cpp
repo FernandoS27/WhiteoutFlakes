@@ -130,4 +130,25 @@ std::vector<FileFilter> OpenDialogFilters() {
     return filters;
 }
 
+SaveSuggestion SuggestSave(const std::filesystem::path& model, std::string_view title, std::string_view extension) {
+    SaveSuggestion out;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(model, ec)) {
+        const std::filesystem::path full = std::filesystem::absolute(model, ec);
+        out.folder = full.parent_path().make_preferred();
+    }
+    out.name = model.empty() ? std::string(title) : io::PathToUtf8(model.stem());
+    for (char& c : out.name)
+        if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos)
+            c = '_';
+    // Windows drops these from a name's end.
+    while (!out.name.empty() && (out.name.back() == ' ' || out.name.back() == '.'))
+        out.name.pop_back();
+    if (out.name.empty())
+        out.name = "model";
+    out.name += '.';
+    out.name += extension;
+    return out;
+}
+
 } // namespace whiteout::flakes

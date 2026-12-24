@@ -295,7 +295,7 @@ void ExportWindow::BuildPresetRow() {
         ImGui::EndCombo();
     }
 
-    ImGui::SameLine(0.0f, 24.0f);
+    ImGui::SameLine(0.0f, ui::Dp(24.0f));
     if (ImGui::Button(T("dialog.export.recipe_save"))) {
         NFD::UniquePathU8 out;
         nfdu8filteritem_t filter[] = {{"Export recipe", "ini"}};
@@ -416,7 +416,7 @@ void ExportWindow::BuildQueue() {
         // The rare fields, behind the row's own expander: 95% of rows never
         // need them, and putting them in the row makes every row unreadable.
         if (rowExpanded_[i] && resolved) {
-            ImGui::Indent(24.0f);
+            ImGui::Indent(ui::Dp(24.0f));
             const SequenceInfo& seq = ranges[static_cast<usize>(clip.sequence)];
             const i32 len = std::max(0, seq.endMs - seq.startMs);
             ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
@@ -437,7 +437,7 @@ void ExportWindow::BuildQueue() {
             if (ui::DragInt(T("dialog.export.trim_end"), &clip.trimEndMs, 1.0f, 0, len,
                             clip.trimEndMs > 0 ? "%d ms" : "(end)", ImGuiSliderFlags_AlwaysClamp))
                 MarkCustom();
-            ImGui::Unindent(24.0f);
+            ImGui::Unindent(ui::Dp(24.0f));
         }
         ImGui::PopID();
     }
@@ -536,7 +536,7 @@ void ExportWindow::BuildTimeline() {
         return;
 
     const f32 width = ImGui::GetContentRegionAvail().x;
-    const f32 height = 26.0f;
+    const f32 height = ui::Dp(26.0f);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -738,7 +738,7 @@ void ExportWindow::BuildCamera() {
         MarkCustom();
     }
     ImGui::BeginDisabled(c.mode != ExportCameraMode::Orbit);
-    ImGui::Indent(24.0f);
+    ImGui::Indent(ui::Dp(24.0f));
 
     const f32 totalSec = schedule_.DurationMs() / 1000.0f;
 
@@ -752,7 +752,7 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(c.timing != OrbitTiming::Velocity);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ui::DragFloat("##degpersec", &c.degPerSec, 0.5f, -720.0f, 720.0f, "%.1f deg/s"))
+    if (ui::DragFloat("##degpersec", &c.degPerSec, 0.5f, -720.0f, 720.0f, T("dialog.export.orbit_speed_value")))
         MarkCustom();
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -768,7 +768,7 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(c.timing != OrbitTiming::Revolutions);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ui::DragFloat("##revs", &c.revolutions, 0.05f, -20.0f, 20.0f, "%.2f turns"))
+    if (ui::DragFloat("##revs", &c.revolutions, 0.05f, -20.0f, 20.0f, T("dialog.export.orbit_turns_value")))
         MarkCustom();
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -834,7 +834,7 @@ void ExportWindow::BuildCamera() {
         MarkCustom();
     HelpMarker(T("dialog.export.angles_tip"));
 
-    ImGui::Unindent(24.0f);
+    ImGui::Unindent(ui::Dp(24.0f));
     ImGui::EndDisabled();
 }
 

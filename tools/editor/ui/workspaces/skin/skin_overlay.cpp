@@ -1141,21 +1141,8 @@ bool SkinOverlay::AskFirst(edit::SkinAskCommand command, const char* methodKey,
 
 void SkinOverlay::BuildAsk() {
     if (askRequested_) {
-        ImGui::OpenPopup("##skin.ask");
+        ImGui::OpenPopup("###skin.ask");
         askRequested_ = false;
-    }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("##skin.ask", nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-        return;
-    // The question is about one document: another tab, or none, and it goes.
-    const edit::EditSession* session = ctx_.app.Edit().Session();
-    const usize which = static_cast<usize>(askCommand_);
-    if (!session || session->Serial() != askSerial_ || !askRun_ || which >= askSilenced_.size()) {
-        askRun_ = {};
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
     }
     struct Words {
         const char* title;
@@ -1168,9 +1155,18 @@ void SkinOverlay::BuildAsk() {
         {"skin.ask.transfer.title", "skin.ask.transfer.body", "skin.ask.replace"},
         {"skin.ask.quantize.title", "skin.ask.quantize.body", "skin.ask.quantize"},
     };
-    const Words& words = kWords[which];
-    ImGui::TextUnformatted(i18n::tr(words.title));
-    ImGui::Separator();
+    const usize which = static_cast<usize>(askCommand_);
+    const Words& words = kWords[std::min(which, static_cast<usize>(edit::SkinAskCommand::Count) - 1)];
+    if (!ui::BeginModal(i18n::tr(words.title), "###skin.ask", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    // The question is about one document: another tab, or none, and it goes.
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    if (!session || session->Serial() != askSerial_ || !askRun_ || which >= askSilenced_.size()) {
+        askRun_ = {};
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
     // The scope in numbers: what the click will reach is the whole reason to
     // ask, and "the whole model" alone does not say how much that is.
     char body[512];

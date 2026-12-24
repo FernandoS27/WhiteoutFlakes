@@ -130,7 +130,7 @@ void OrbitCameraInput::OnCursorPos(f64 x, f64 y) {
         rmbDragY_ += dy;
         if (!rmbTurning_) {
             // The slop is the pointer's, whatever the orbit's speed.
-            constexpr f64 kSlop = ui::kMarqueeThreshold;
+            const f64 kSlop = f32{ui::kMarqueeThreshold};
             rmbTurning_ = rmbDragX_ * rmbDragX_ + rmbDragY_ * rmbDragY_ > kSlop * kSlop;
             if (rmbTurning_) {
                 StopGlide();

@@ -8,6 +8,7 @@
 #include "edit/edit_session.h"
 #include "edit/node_shapes.h"
 #include "edit/track_set_edits.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "localization.h"
 #include "number_fields.h"
@@ -478,7 +479,7 @@ void TrackSetEditor::BuildTracks(edit::EditSession& session, u32 set) {
     constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
     if (ImGui::BeginTable("##tracks", 2, kTable, ImVec2(0.0f, ImGui::GetContentRegionAvail().y))) {
         ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("##count", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize(T("trackset.keyed")).x + 24.0f);
+        ImGui::TableSetupColumn("##count", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize(T("trackset.keyed")).x + ui::Dp(24.0f));
         nodeRows_.Begin(session, &tree);
         for (u32 n = 0; n < tree.size(); ++n) {
             const u32 parent = tree.nodes[n].parent;

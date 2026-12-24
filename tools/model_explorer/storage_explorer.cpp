@@ -2,6 +2,7 @@
 #include "explorer_selection.h"
 #include "imgui_palette.h"
 #include "imgui_window_chrome.h"
+#include "imgui_dp.h"
 #include "number_fields.h"
 #include "string_util.h"
 
@@ -606,7 +607,7 @@ void StorageExplorer::BuildFilterBar() {
         ImGui::AlignTextToFramePadding();
         ImGui::Text("Game: %s", GameLabel(open, browser_.IsHeroes()));
     } else {
-        ImGui::SetNextItemWidth(180);
+        ImGui::SetNextItemWidth(ui::Dp(180.0f));
         if (ImGui::BeginCombo("Game", GameLabel(open, browser_.IsHeroes()))) {
             for (const BrowseTarget& target : kGames) {
                 // Asked through ResolveGame rather than GamePath, so a host override
@@ -690,7 +691,7 @@ void StorageExplorer::BuildSearchBar() {
         ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
         ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A))
         selectAllRequested_ = true;
-    ImGui::SetNextItemWidth(260);
+    ImGui::SetNextItemWidth(ui::Dp(260.0f));
     const bool edited =
         ImGui::InputTextWithHint("##search", "Filter (Ctrl+F)", searchText_, sizeof(searchText_));
     // ASCII only: the font atlas bakes the default Latin range, so an em dash
@@ -737,7 +738,7 @@ void StorageExplorer::BuildSearchBar() {
     // Zoom, right-aligned so it stays put as the search row grows. The grid's
     // own: the tree has one thumbnail and it fills whatever its pane is.
     if (view_ == ExplorerView::Grid) {
-        constexpr float kZoomWidth = 160.0f;
+        constexpr ui::Dp kZoomWidth{160.0f};
         ImGui::SameLine();
         const float rest = ImGui::GetContentRegionAvail().x;
         if (rest > kZoomWidth)
@@ -815,7 +816,7 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
     if (pOpen && !*pOpen)
         return;
 
-    ImGui::SetNextWindowSize(ImVec2(960, 640), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(ui::Dp(960.0f), ui::Dp(640.0f)), ImGuiCond_FirstUseEver);
     // A host that lets the panel close hosts it as one of its windows, with
     // their Minimize and Maximize.
     const bool shown = pOpen ? ui::BeginToolWindow(windowTitle_.c_str(), pOpen, ImGuiWindowFlags_MenuBar)
@@ -884,7 +885,7 @@ void StorageExplorer::BuildWindow(bool* pOpen) {
 // Right-aligned in the menu bar, which is the one strip that survives every
 // early return in BuildWindow.
 void StorageExplorer::BuildViewSwitch() {
-    constexpr float kWidth = 110.0f;
+    constexpr ui::Dp kWidth{110.0f};
     const ImGuiStyle& style = ImGui::GetStyle();
     const float x = ImGui::GetWindowWidth() - kWidth - style.WindowPadding.x - style.ItemSpacing.x;
     ImGui::SetCursorPosX((std::max)(ImGui::GetCursorPosX(), x));

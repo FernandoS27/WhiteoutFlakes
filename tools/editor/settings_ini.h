@@ -121,6 +121,18 @@ IoPathOverrides LoadIoPathOverrides(ProductId game);
 void SaveIoPathOverrides(const IoPathOverrides& overrides);
 void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides);
 
+// `--listfile` and `--tact-keys`: World of Warcraft's, for this run alone. They
+// stand over the saved paths until the settings page is given others, and
+// saving never writes them.
+struct SessionIoPaths {
+    std::string listfilePath;
+    std::string tactKeyPath;
+};
+void SetSessionIoPaths(SessionIoPaths paths);
+const SessionIoPaths& GetSessionIoPaths();
+// What @p game reads with now: its saved overrides under this run's paths.
+IoPathOverrides IoPathsInEffect(ProductId game);
+
 // Which game the Settings profile panel was left on, so the viewer comes back
 // reading the same storage it was closed on. Warcraft III when unset.
 ProductId LoadIoProduct();
@@ -282,7 +294,7 @@ struct UpdateSettings {
 UpdateSettings LoadUpdateSettings();
 void SaveUpdateSettings(const UpdateSettings& settings);
 
-// `[Layout] Rail= Panel.<workspace>=`: how the user arranged the editor -- the
+// `[Layout] Rail= Scale= Panel.<workspace>=`: how the user arranged the editor -- the
 // mode rail's order and each workspace panel's width against the right edge,
 // or the rectangle it floats in. By workspace name, `|`-separated for the rail,
 // so a workspace added later shifts nothing that was saved.
@@ -299,6 +311,9 @@ struct UiLayoutSettings {
     };
     std::vector<std::string> rail;
     std::vector<Panel> panels;
+    /// The display scale the panels were arranged at; 0 where an older build
+    /// saved them, which are then taken as they are.
+    f32 scale = 0.0f;
 };
 UiLayoutSettings LoadUiLayout();
 void SaveUiLayout(const UiLayoutSettings& layout);

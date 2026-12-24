@@ -330,6 +330,7 @@ void PhysicsRigPanel::BuildShelf(edit::EditSession& session) {
     ragdollShowing_ = false;
     const f32 top = ImGui::GetCursorPosY();
     ImGui::BeginGroup();
+    ImGui::PushID("tool"); // The inspector below has some of the same buttons.
     if (now == edit::PhysicsTool::Body)
         BuildBodyForm(session);
     else if (now == edit::PhysicsTool::Joint)
@@ -338,6 +339,7 @@ void PhysicsRigPanel::BuildShelf(edit::EditSession& session) {
         BuildForceForm(session);
     else
         Note("physics.tool.none");
+    ImGui::PopID();
     ImGui::EndGroup();
     if (now != edit::PhysicsTool::None) {
         const f32 drawn = ImGui::GetCursorPosY() - top;

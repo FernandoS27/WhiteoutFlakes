@@ -15,6 +15,7 @@
 #include "edit/effect_life.h"
 #include "edit/material_edits.h"
 #include "edit/sc2_effect_fields.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "localization.h"
 #include "number_fields.h"
@@ -146,7 +147,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
             ImGui::SetTooltip("%s", T("effects.life.wraps.tip"));
     }
 
-    constexpr f32 kLabel = 70.0f;
+    constexpr ui::Dp kLabel{70.0f};
     constexpr f32 kLane = 30.0f;
     const f32 width = std::max(ImGui::GetContentRegionAvail().x - kLabel, 60.0f);
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -167,7 +168,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
     const auto smoothing = [&](u32 mid) {
         wem::Sc2Smoothing& mode = edit::Sc2LaneSmoothing(p, mid);
         const int now = std::clamp(static_cast<int>(mode), 0, 4);
-        ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x, 60.0f, 130.0f));
+        ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x, f32{ui::Dp(60.0f)}, f32{ui::Dp(130.0f)}));
         if (ImGui::BeginCombo("##mode", T(kSmoothingKeys[now]))) {
             for (int m = 0; m < 5; ++m)
                 if (ImGui::Selectable(T(kSmoothingKeys[m]), m == now) && m != now) {
@@ -544,7 +545,7 @@ void EffectAids::BuildSc2Flipbook(edit::EditSession& session, u32 node) {
     for (int k = 0; k < 3; ++k) {
         if (k)
             ImGui::SameLine();
-        ImGui::SetNextItemWidth(56.0f);
+        ImGui::SetNextItemWidth(ui::Dp(56.0f));
         if (ui::DragInt(T(kFields[k]), &fields[k], 0.1f, 1, cells)) {
             Touch(session, node);
             edit::Sc2FlipbookWalk next = walk;

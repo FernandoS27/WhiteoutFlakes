@@ -71,6 +71,11 @@ struct ExportHost {
     /// @brief Build one empty ImGui frame — the composite still expects draw
     ///        data, it just has nothing in it.
     std::function<void()> buildEmptyFrame;
+    /// @brief Build a frame that says how far the run is, in place of the empty
+    ///        one: drawn over the picture on screen and never into the export.
+    ///        @p cover hides the picture, which a transparent export draws over
+    ///        black and white in turn. Empty where nobody looks.
+    std::function<void(i32 frame, i32 total, bool cover)> buildProgressFrame;
     /// @brief Re-apply the Animation window's layered plays after the run.
     std::function<void()> reassertAnimTracks;
     /// @brief Progress, for the window title and the log.

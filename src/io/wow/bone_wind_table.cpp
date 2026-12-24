@@ -1,5 +1,6 @@
 #include "io/wow/bone_wind_table.h"
 
+#include "io/wow/unreadable_table.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/database/parser.h>
@@ -26,7 +27,8 @@ std::optional<db::Table> ReadTable(IContentProvider& provider, const char* path,
     if (!bytes || bytes->empty())
         bytes = provider.ReadFile(ContentRef::FromFileId(fileId));
     if (!bytes || bytes->empty()) {
-        std::fprintf(stderr, "[wow] bone wind: '%s' unreadable by path or by id %u\n", path, fileId);
+        if (FirstReportOf(path))
+            std::fprintf(stderr, "[wow] bone wind: '%s' unreadable by path or by id %u\n", path, fileId);
         return std::nullopt;
     }
     db::Parser parser;

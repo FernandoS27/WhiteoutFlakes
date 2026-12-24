@@ -21,6 +21,7 @@
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "ini_file.h"
+#include "io/file_content_provider.h"
 #include "settings_ini.h"
 #include "storage_explorer_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -113,6 +114,38 @@ TEST_CASE("Each game's IO overrides round-trip independently", "[settings]") {
     // The no-argument overloads still mean Warcraft III: every pre-existing
     // caller (the Max plugin, the viewer's startup path) is written that way.
     CHECK(LoadIoPathOverrides().installPath == wc3.installPath);
+}
+
+TEST_CASE("A path from the command line stands over the saved one and is never saved", "[settings]") {
+    using namespace whiteout::flakes;
+    const ScopedIni ini("settings_ini_test_session.ini");
+    IoPathOverrides saved = Sample("wow");
+    for (const std::string& listfile : {std::string{}, std::string{"D:/lists/saved.csv"}}) {
+        INFO("saved listfile '" << listfile << "'");
+        saved.listfilePath = listfile;
+        saved.tactKeyPath = "D:/lists/saved.txt";
+        SaveIoPathOverrides(ProductId::Wow, saved);
+        SetSessionIoPaths({"D:/run/now.csv", ""});
+
+        IoPathOverrides now = IoPathsInEffect(ProductId::Wow);
+        CHECK(now.listfilePath == "D:/run/now.csv");
+        CHECK(now.tactKeyPath == saved.tactKeyPath);
+        CHECK(IoPathsInEffect(ProductId::Sc2).listfilePath.empty());
+        io::FileContentProvider provider;
+        ApplyIoPathOverrides(provider, ProductId::Wow);
+        CHECK(provider.ListfilePath() == "D:/run/now.csv");
+        CHECK(provider.TactKeyPath() == saved.tactKeyPath);
+
+        // The page saves the rows it shows: another one changed keeps the file's path.
+        now.ignoreCasc = !now.ignoreCasc;
+        SaveIoPathOverrides(ProductId::Wow, now);
+        CHECK(LoadIoPathOverrides(ProductId::Wow).listfilePath == listfile);
+        CHECK(LoadIoPathOverrides(ProductId::Wow).ignoreCasc == now.ignoreCasc);
+        now.listfilePath = "D:/lists/typed.csv";
+        SaveIoPathOverrides(ProductId::Wow, now);
+        CHECK(LoadIoPathOverrides(ProductId::Wow).listfilePath == "D:/lists/typed.csv");
+        SetSessionIoPaths({});
+    }
 }
 
 TEST_CASE("Warcraft III keeps the bare [IO] section", "[settings]") {
@@ -506,11 +539,13 @@ TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {
     layout.panels.push_back({"nodes", 480.0f, false, 0.0f, 0.0f, 0.0f, 0.0f});
     // A window dragged past the screen's left edge keeps its sign.
     layout.panels.push_back({"workshop", 440.0f, true, -120.0f, 64.0f, 420.0f, 600.0f});
+    layout.scale = 1.5f;
     whiteout::flakes::SaveUiLayout(layout);
     whiteout::flakes::SaveShowViewCube(false);
 
     const UiLayoutSettings loaded = whiteout::flakes::LoadUiLayout();
     CHECK(loaded.rail == layout.rail);
+    CHECK(loaded.scale == 1.5f);
     REQUIRE(loaded.panels.size() == 2);
     for (const UiLayoutSettings::Panel& panel : loaded.panels) {
         if (panel.workspace == "nodes") {
@@ -602,8 +637,43 @@ TEST_CASE("A dragged pane's length comes back with the layout, within its bounds
     // Preferences > Interface > Restore All clears the layout, and them with it.
     ui::ResetWindowPlacements();
     CHECK(ui::SavedLength("skin.bones", 100.0f, 50.0f, 300.0f) == 100.0f);
-    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes]") == std::string::npos);
+    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes][S") == std::string::npos);
     ImGui::DestroyContext(context);
+}
+
+TEST_CASE("A layout made at another display scale keeps its size to the eye", "[settings]") {
+    namespace ui = whiteout::flakes::ui;
+    const auto loaded = [](const char* text, float scale) {
+        ImGuiContext* context = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(2560.0f, 1600.0f);
+        unsigned char* pixels = nullptr;
+        int w = 0;
+        int h = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+        ui::RegisterSavedSizes(scale);
+        ImGui::LoadIniSettingsFromMemory(text);
+        ImGui::NewFrame();
+        CHECK(ui::FitSavedWindows());
+        const float length = ui::SavedLength("curves.tree", 1.0f, 1.0f, 5000.0f);
+        const std::string saved = ImGui::SaveIniSettingsToMemory();
+        ImGui::EndFrame();
+        ui::ResetWindowPlacements();
+        ImGui::DestroyContext(context);
+        return std::pair(length, saved);
+    };
+    const char* at100 = "[Window][Settings]\nPos=60,40\nSize=600,400\n\n[Flakes][Display]\nScale=100\n\n"
+                        "[Flakes][Sizes]\ncurves.tree=180\n";
+    const auto [same, sameText] = loaded(at100, 1.0f);
+    CHECK(same == 180.0f);
+    CHECK(sameText.find("Pos=60,40\nSize=600,400\n") != std::string::npos);
+    const auto [grown, grownText] = loaded(at100, 1.5f);
+    CHECK(grown == 270.0f);
+    CHECK(grownText.find("Pos=90,60\nSize=900,600\n") != std::string::npos);
+    CHECK(grownText.find("[Flakes][Display]\nScale=150\n") != std::string::npos);
+    // One an older build saved says no scale, and comes back as it is.
+    CHECK(loaded("[Flakes][Sizes]\ncurves.tree=180\n", 1.5f).first == 180.0f);
 }
 
 TEST_CASE("A panel's sections come back as they were left, and only those moved are saved", "[settings]") {
@@ -629,7 +699,7 @@ TEST_CASE("A panel's sections come back as they were left, and only those moved 
 
     ui::ResetWindowPlacements();
     CHECK(ui::SavedOpen("mesh.tool", true));
-    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes]") == std::string::npos);
+    CHECK(std::string(ImGui::SaveIniSettingsToMemory()).find("[Flakes][S") == std::string::npos);
     ImGui::DestroyContext(context);
 }
 

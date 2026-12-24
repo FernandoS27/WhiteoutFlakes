@@ -576,11 +576,9 @@ public:
     /// Esc at a level: a click mode ends, a drag or a preview is cancelled.
     /// False when there was nothing to end.
     bool Escape();
-    /// The last command's refusal sentence (a catalog key), or the line it left
-    /// when it ran (already in words), until the next one.
-    const char* Refusal() const {
-        return refusal_;
-    }
+    /// The last command's refusal, or the line it left when it ran, in the
+    /// interface's words until the next one; empty for neither.
+    std::string Refusal() const;
 
     // ---- The transform bar's type-in ----
     /// The gizmo stood idle over a selection last frame: nothing armed, no
@@ -1259,7 +1257,7 @@ private:
     /// Esc cancelled a gizmo drag whose button is still down (XFM-2).
     bool cancelHeld_ = false;
     /// A run's own line when it was not refused (Q2's count), already in
-    /// words; `refusal_` points at it then, and `T` hands back what is no key.
+    /// words; `refusal_`, a catalog key otherwise, points at it then.
     std::string said_;
     std::vector<u8> offeredBefore_;
     void FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 generation, bool ok, bool cancelled);

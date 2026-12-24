@@ -329,7 +329,7 @@ bool BuildNoneConfirm(edit::EditSession& session, NoneConfirm& confirm) {
     if (!ImGui::IsPopupOpen(title))
         ImGui::OpenPopup(title);
     bool changed = false;
-    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::BeginModal(title, "", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         char text[256];
         i18n::Format(text, sizeof(text), "ctrl.none.confirm", static_cast<int>(confirm.effect.keys),
                      confirm.name.c_str(), static_cast<int>(confirm.effect.clips));
@@ -514,7 +514,7 @@ bool BuildDefaultValue(edit::EditSession& session, DefaultValue& state) {
     if (!ImGui::IsPopupOpen(title))
         ImGui::OpenPopup(title);
     bool changed = false;
-    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::BeginModal(title, "", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         wem::Document& document = session.Document();
         const u32 model = session.ModelIndex();
         const edit::TrackRow& row = state.rows.front();
@@ -627,7 +627,7 @@ bool BuildClearKeys(edit::EditSession& session, ClearKeys& state) {
     if (!ImGui::IsPopupOpen(title))
         ImGui::OpenPopup(title);
     bool changed = false;
-    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::BeginModal(title, "", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         wem::Document& document = session.Document();
         const u32 model = session.ModelIndex();
         const edit::TrackRow& row = state.rows.front();

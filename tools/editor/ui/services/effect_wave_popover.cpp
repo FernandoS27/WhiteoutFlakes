@@ -1,6 +1,7 @@
 #include "ui/services/effect_wave_popover.h"
 
 #include "edit/effect_gizmo_math.h"
+#include "imgui_dp.h"
 #include "imgui_palette.h"
 #include "renderer/sc2/sc2_element.h"
 
@@ -19,7 +20,7 @@ f32 WavePeriod(const wem::Sc2Variation& wave) {
 }
 
 void DrawWavePlot(const wem::Sc2Variation& wave, f32 phase, f32 seconds, std::span<const f32> marks) {
-    const f32 width = std::max(ImGui::GetContentRegionAvail().x, 160.0f);
+    const f32 width = std::max(ImGui::GetContentRegionAvail().x, f32{ui::Dp(160.0f)});
     const f32 height = ImGui::GetTextLineHeight() * 4.0f;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(width, height));

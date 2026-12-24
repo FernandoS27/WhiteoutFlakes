@@ -2167,6 +2167,12 @@ edit::ElementScope ElementOverlay::PlacedScope(edit::EditSession& session, edit:
     return session.Level() == edit::MeshLevel::Mesh || Symmetric(tool) ? MeshLevelScope(session) : Scope(session);
 }
 
+std::string ElementOverlay::Refusal() const {
+    if (!refusal_)
+        return {};
+    return refusal_ == said_.c_str() ? said_ : hotkeys::Expand(i18n::tr(refusal_));
+}
+
 bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
     refusal_ = edit::RefusalKey(refusal);
     if (!refusal_ && refusal.kept > 0 && refusal.keptKey) {
@@ -2179,7 +2185,7 @@ bool ElementOverlay::Show(const edit::ToolRefusal& refusal) {
         refusal_ = "edit.mesh.unchanged";
     }
     if (refusal_)
-        std::printf("[viewer] Mesh: %s\n", hotkeys::Expand(i18n::tr(refusal_)).c_str());
+        std::printf("[viewer] Mesh: %s\n", i18n::Unshape(Refusal()).c_str());
     return refusal.Refused();
 }
 
@@ -4071,7 +4077,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     if (circleDrag_.on)
         return;
     if (SwiftArmed()) {
-        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(refusal_ ? refusal_ : "edit.mesh.swift"),
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), refusal_ ? Refusal().c_str() : i18n::tr("edit.mesh.swift"),
                             refusal_ ? ui::kPointerRefused : ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
     }
@@ -4125,7 +4131,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
         return;
     if (refusal_ && (clickMode_ == ClickMode::Turn || clickMode_ == ClickMode::TargetWeld || CutArmed() ||
                      PolygonArmed() || (stepping_ && draft_.tool == edit::ToolId::Conform))) {
-        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), hotkeys::Expand(i18n::tr(refusal_)).c_str(),
+        ui::DrawPointerHint(ImGui::GetForegroundDrawList(), Refusal().c_str(),
                             ui::kPointerRefused);
         return;
     }
@@ -6314,8 +6320,10 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
         onto = ConformOnto(session, session.ElementToolState().shape.conformTarget);
         line = onto.c_str();
     }
+    const ui::Rect view = ui::ViewportRect(ctx_.app);
+    caddy_.Within(view.min, view.max);
     const ToolCaddy::Outcome out =
-        caddy_.Build(session.Level(), session.ElementToolState(), amount, refusal_, line);
+        caddy_.Build(session.Level(), session.ElementToolState(), amount, Refusal(), line);
     FieldEdited(out.edit);
     // A hand on the angle is asking which edges go (UX §7.5). An armed To
     // Polygons lights them anyway; this is what lets To Quads, which is a

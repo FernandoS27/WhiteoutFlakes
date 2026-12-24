@@ -253,6 +253,9 @@ bool PlatformWindow::Open(i32 width, i32 height, const tools::BackendChoice& cho
     // is that model's folder. A hidden run reads and writes none.
     ImGui::GetIO().IniFilename = nullptr;
     layout_ = visible ? Layout::Unread : Layout::NotKept;
+    // A picture of the interface shows two controls with one id in any build.
+    if (!visible)
+        ImGui::GetIO().ConfigDebugHighlightIdConflicts = true;
     // After it: the tint is the style's menu bar.
     TintWindowChrome(window_);
 
@@ -304,7 +307,6 @@ bool PlatformWindow::OpenDevice(const tools::BackendTry& attempt, i32 width, i32
 void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ui::RegisterSavedSizes();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     ApplyImGuiTheme();
 
@@ -331,6 +333,7 @@ void PlatformWindow::InitImGui(std::optional<f32> dpiScale) {
     // framebuffer's density is the glyphs' to use, not the layout's.
     const f32 density = FramebufferDensity(window_);
     ApplyImGuiDpiScale(xs / density, io::PathToUtf8(AssetDir() / "fonts"), extras, density);
+    ui::RegisterSavedSizes(ImGuiDpiScale());
     i18n::Localizer::instance().setShaping({&shaping::ShapeValue, &shaping::UnshapeText, &shaping::FirstStrongRtl});
     // After the fonts, because the atlas it packs into is the one they were just
     // baked into, and before the renderer uploads that atlas.

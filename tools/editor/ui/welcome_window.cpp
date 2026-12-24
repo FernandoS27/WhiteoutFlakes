@@ -366,7 +366,7 @@ void WelcomeWindow::BuildFooter() {
     const bool last = page_ == Page::Start;
     const f32 pad = style.FramePadding.x * 2.0f;
     const auto buttonWidth = [pad](const char* text) {
-        return std::max(ui::kDialogCancelWidth, ImGui::CalcTextSize(text).x + pad);
+        return std::max(f32{ui::kDialogCancelWidth}, ImGui::CalcTextSize(text).x + pad);
     };
     const f32 lineEnd = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     // Skip leaves everything as it stands; the last page has Finish instead.

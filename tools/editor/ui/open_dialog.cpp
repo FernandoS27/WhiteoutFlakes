@@ -118,9 +118,7 @@ void OpenDialog::Build() {
     if (!document_)
         return;
 
-    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal(i18n::tr("dialog.wem.title"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(i18n::tr("dialog.wem.title"), ""))
         return;
 
     ImGui::TextUnformatted(io::PathToUtf8(path_.filename()).c_str());

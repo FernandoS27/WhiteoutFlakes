@@ -232,7 +232,7 @@ bool MaterialPanel::BuildSetConfirm(edit::EditSession& session) {
     if (setConfirm_.slot != wem::kInvalidIndex && !ImGui::IsPopupOpen(title))
         ImGui::OpenPopup(title);
     bool wrote = false;
-    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::BeginModal(title, "", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         char text[256];
         i18n::Format(text, sizeof(text), "texset.confirm", static_cast<int>(setConfirm_.keys),
                      static_cast<int>(setConfirm_.clips));

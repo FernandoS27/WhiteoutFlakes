@@ -33,8 +33,8 @@ namespace wem = ::whiteout::models::wem;
 
 using form_kit::T;
 
-constexpr const char* kAskPopup = "##node.paste.ask";
-constexpr const char* kRefusalPopup = "##node.paste.refused";
+constexpr const char* kAskPopup = "###node.paste.ask";
+constexpr const char* kRefusalPopup = "###node.paste.refused";
 
 /// How long a note stands, then how long it takes to go: one smooth fade,
 /// never a blink (photosensitivity).
@@ -310,10 +310,8 @@ void NodePasteDialog::Build() {
         openRefusal_ = false;
     }
 
-    if (ImGui::BeginPopupModal(kRefusalPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted(T(refusal_ && std::string(refusal_).rfind("mesh.", 0) == 0 ? "mesh.paste.title"
-                                                                                            : "node.paste.title"));
-        ImGui::Separator();
+    const bool meshes = refusal_ && std::string_view(refusal_).starts_with("mesh.");
+    if (ui::BeginModal(T(meshes ? "mesh.paste.title" : "node.paste.title"), kRefusalPopup)) {
         ui::WrappedText(refusal_ ? T(refusal_) : "", ImGui::GetFontSize() * 28.0f);
         if (ImGui::Button(T("app.close"), ImVec2(ui::kDialogCancelWidth, 0.0f)) ||
             hotkeys::Pressed(hotkeys::Hotkey::Cancel))
@@ -328,7 +326,7 @@ void NodePasteDialog::Build() {
         if (ImGui::IsPopupOpen(kAskPopup))
             ImGui::OpenPopup(kAskPopup); // reached below, and closed there
     }
-    if (!ImGui::BeginPopupModal(kAskPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T(meshes_ != 0 ? "mesh.paste.title" : "node.paste.title"), kAskPopup))
         return;
     if (!asking_) {
         ImGui::CloseCurrentPopup();
@@ -343,7 +341,7 @@ void NodePasteDialog::Build() {
         const bool complete = BuildMeshQuestion();
         ImGui::Separator();
         const char* paste = T("mesh.paste.paste");
-        const f32 w = std::max(ui::kDialogButtonWidth,
+        const f32 w = std::max(f32{ui::kDialogButtonWidth},
                                ImGui::CalcTextSize(paste).x + ImGui::GetStyle().FramePadding.x * 2.0f);
         if (ImGui::IsWindowAppearing())
             ImGui::SetKeyboardFocusHere();
@@ -371,7 +369,7 @@ void NodePasteDialog::Build() {
         const char* link = T("node.paste.link");
         const f32 pad = ImGui::GetStyle().FramePadding.x * 2.0f;
         const f32 w =
-            std::max({ui::kDialogButtonWidth, ImGui::CalcTextSize(copy).x + pad, ImGui::CalcTextSize(link).x + pad});
+            std::max({f32{ui::kDialogButtonWidth}, ImGui::CalcTextSize(copy).x + pad, ImGui::CalcTextSize(link).x + pad});
         if (ImGui::IsWindowAppearing())
             ImGui::SetKeyboardFocusHere();
         if (ImGui::Button(copy, ImVec2(w, 0.0f)))

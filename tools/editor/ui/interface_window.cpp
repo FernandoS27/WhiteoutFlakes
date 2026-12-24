@@ -7,6 +7,7 @@
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 #include "ui/workspace_layout.h"
 
 #include <imgui.h>
@@ -153,10 +154,10 @@ void InterfaceWindow::BuildPanels() {
 
 void InterfaceWindow::BuildResetQuestion() {
     if (askReset_) {
-        ImGui::OpenPopup("##interface.reset");
+        ImGui::OpenPopup("###interface.reset");
         askReset_ = false;
     }
-    if (!ImGui::BeginPopupModal("##interface.reset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T("interface.reset_all"), "###interface.reset"))
         return;
     ui::WrappedText(T("interface.reset_all.confirm"), ImGui::GetFontSize() * 24.0f);
     ImGui::Separator();

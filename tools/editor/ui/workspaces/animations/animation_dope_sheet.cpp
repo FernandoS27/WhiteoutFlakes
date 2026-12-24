@@ -140,7 +140,7 @@ void AnimationTimeline::BuildDope(edit::EditSession& session, ImVec2 at, ImVec2 
     }
     RefreshDope(session);
     const f32 ruler = barStyle.rulerHeight;
-    const f32 names = std::floor(std::min(ui::kDopeNamesWidth, size.x * 0.3f));
+    const f32 names = std::floor(std::min(f32{ui::kDopeNamesWidth}, size.x * 0.3f));
     const i32 count = static_cast<i32>(dopeRows_.size());
     const i32 shown = std::max(1, static_cast<i32>((size.y - ruler) / std::max(rowHeight, 1.0f)));
     dopeFirst_ = std::clamp(dopeFirst_, 0, std::max(0, count - shown));

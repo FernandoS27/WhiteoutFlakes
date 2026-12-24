@@ -1,5 +1,7 @@
 #include "imgui_window_chrome.h"
 
+#include "imgui_saved_sizes.h"
+
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -19,6 +21,8 @@ struct WindowState {
     /// Raised next Begin: it just came back from the tray.
     bool focus = false;
     bool closeRequested = false;
+    /// First begun last frame, at a size only its contents knew.
+    bool settling = false;
     ImVec2 restorePos{0, 0};
     ImVec2 restoreSize{0, 0};
     /// The frame it last asked the tray to list it, which order it went in,
@@ -103,6 +107,46 @@ void Minimize(WindowState& state) {
     state.order = ++s_order;
     // The keys go back to the view rather than to a window nobody sees.
     ImGui::FocusWindow(nullptr);
+}
+
+/// What the next Begin asks for, kept on the display: a size no larger, and a
+/// first place all of the window fits in.
+void FitFirstPlace(const char* name, ImGuiID id, WindowState& state, bool fitsContents) {
+    ImGuiContext& g = *GImGui;
+    ImGuiNextWindowData& next = g.NextWindowData;
+    ImGuiWindow* window = ImGui::FindWindowByID(id);
+    ImVec2 size(0.0f, 0.0f);
+    if ((next.HasFlags & ImGuiNextWindowDataFlags_HasSize) != 0) {
+        const ImVec2 fitted = FitWindowSize(next.SizeVal);
+        next.SizeVal = ImVec2(next.SizeVal.x > 0.0f ? fitted.x : 0.0f, next.SizeVal.y > 0.0f ? fitted.y : 0.0f);
+        size = next.SizeVal;
+    }
+    if (window && !state.settling)
+        return;
+    ImVec2 pos;
+    if (window) {
+        // Its contents are measured now, and nothing of it has been seen yet.
+        state.settling = false;
+        size = ImGui::CalcWindowNextAutoFitSize(window);
+        const bool asked = window->SetWindowPosVal.x != FLT_MAX;
+        pos = asked ? ImVec2(window->SetWindowPosVal.x - window->SetWindowPosPivot.x * size.x,
+                             window->SetWindowPosVal.y - window->SetWindowPosPivot.y * size.y)
+                    : window->Pos;
+    } else if (fitsContents) {
+        state.settling = true;
+        return;
+    } else if (size.x <= 0.0f || size.y <= 0.0f || ImGui::FindWindowSettingsByID(ImHashStr(name)) != nullptr) {
+        return;
+    } else if ((next.HasFlags & ImGuiNextWindowDataFlags_HasPos) != 0) {
+        pos = ImVec2(next.PosVal.x - next.PosPivotVal.x * size.x, next.PosVal.y - next.PosPivotVal.y * size.y);
+    } else {
+        // Where ImGui puts a window nobody places.
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        pos = ImVec2(vp->Pos.x + 60.0f, vp->Pos.y + 60.0f);
+    }
+    const ImVec2 fitted = FitWindowPos(pos, size);
+    if (fitted.x != pos.x || fitted.y != pos.y)
+        ImGui::SetNextWindowPos(fitted, ImGuiCond_Always);
 }
 
 } // namespace
@@ -258,6 +302,8 @@ bool BeginToolWindow(const char* name, bool* open, ImGuiWindowFlags flags, u32 c
         ImGui::SetNextWindowFocus();
         state.focus = false;
     }
+    if (!state.maximized)
+        FitFirstPlace(name, id, state, (flags & ImGuiWindowFlags_AlwaysAutoResize) != 0);
     if (!ImGui::Begin(name, nullptr, flags))
         return false;
 

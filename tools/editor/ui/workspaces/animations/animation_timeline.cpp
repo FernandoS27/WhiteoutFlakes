@@ -190,9 +190,9 @@ f32 SpeedChipWidth() {
 
 /// What the transport's pod takes of the row: its seven buttons, the rule, the
 /// Loop toggle, the speed chip, and the room a pill's round ends want.
-constexpr f32 kPodPad = 8.0f;
-constexpr f32 kPodGap = 2.0f;
-constexpr f32 kPodRule = 9.0f;
+constexpr ui::Dp kPodPad{8.0f};
+constexpr ui::Dp kPodGap{2.0f};
+constexpr ui::Dp kPodRule{9.0f};
 f32 TransportWidth() {
     return kPodPad * 2.0f + ImGui::GetFrameHeight() * 8.0f + 6.0f + kPodGap * 7.0f + kPodRule + SpeedChipWidth();
 }

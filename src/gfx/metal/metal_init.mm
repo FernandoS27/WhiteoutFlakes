@@ -9,6 +9,8 @@
 #include "metal_device_state.h"
 #include "metal_handles.h"
 
+#include "gfx/adapter_names.h"
+
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
@@ -40,9 +42,9 @@ NSArray<id<MTLDevice>>* CopyAllDevices() {
 id<MTLDevice> PickDevice(const std::string& preferred) {
     NSArray<id<MTLDevice>>* all = CopyAllDevices();
     if (!preferred.empty()) {
-        NSString* want = [NSString stringWithUTF8String:preferred.c_str()];
+        AdapterNames numbered;
         for (id<MTLDevice> dev in all) {
-            if ([[dev name] isEqualToString:want])
+            if (numbered.Next([[dev name] UTF8String]) == preferred)
                 return dev;
         }
     }
@@ -59,8 +61,9 @@ std::vector<std::string> EnumerateAdapterNames() {
     @autoreleasepool {
         NSArray<id<MTLDevice>>* all = CopyAllDevices();
         out.reserve([all count]);
+        AdapterNames numbered;
         for (id<MTLDevice> dev in all)
-            out.emplace_back([[dev name] UTF8String]);
+            out.push_back(numbered.Next([[dev name] UTF8String]));
     }
     return out;
 }

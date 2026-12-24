@@ -82,7 +82,7 @@ f32 DefaultWidth(Workspace workspace) {
 /// Never so narrow its forms fold over, never more than most of the window.
 f32 ClampWidth(f32 width) {
     const f32 most = ImGui::GetMainViewport()->WorkSize.x * kSidePanelMaxShare;
-    return std::clamp(width, kSidePanelMinWidth, std::max(kSidePanelMinWidth, most));
+    return std::clamp(width, f32{kSidePanelMinWidth}, std::max(f32{kSidePanelMinWidth}, most));
 }
 
 f32 WidthOf(Workspace workspace) {
@@ -99,7 +99,8 @@ f32 LeftRoom(const ViewerApp& app) {
 /// Never so wide the view beside it is narrower than a panel. Whole pixels,
 /// so the view starts where the window ends.
 f32 ClampLeftWidth(f32 width, f32 room) {
-    return std::floor(std::clamp(width, kSidePanelMinWidth, std::max(kSidePanelMinWidth, room - kSidePanelMinWidth)));
+    const f32 least = kSidePanelMinWidth;
+    return std::floor(std::clamp(width, least, std::max(least, room - least)));
 }
 
 /// Half the room by default.
@@ -113,6 +114,7 @@ void Save() {
     if (!s_persist)
         return;
     UiLayoutSettings layout;
+    layout.scale = ImGuiDpiScale();
     for (const Workspace w : s_rail)
         layout.rail.emplace_back(WorkspaceKey(w));
     for (u32 i = 0; i < s_panels.size(); ++i) {
@@ -137,6 +139,8 @@ void EnsureLoaded() {
         return;
     s_loaded = true;
     const UiLayoutSettings layout = LoadUiLayout();
+    // One saved on a display of another scale keeps its size to the eye.
+    const f32 grown = layout.scale > 0.0f ? ImGuiDpiScale() / layout.scale : 1.0f;
     for (const std::string& name : layout.rail)
         if (const std::optional<Workspace> w = WorkspaceFromKey(name))
             s_rail.push_back(*w);
@@ -152,10 +156,10 @@ void EnsureLoaded() {
             index = static_cast<u32>(*w);
         }
         PanelState& p = s_panels[index];
-        p.width = saved.width;
+        p.width = saved.width * grown;
         p.floating = saved.floating;
-        p.pos = ImVec2(saved.x, saved.y);
-        p.size = ImVec2(saved.w, saved.h);
+        p.pos = ImVec2(saved.x * grown, saved.y * grown);
+        p.size = ImVec2(saved.w * grown, saved.h * grown);
         p.placePos = p.placeSize = p.floating && saved.w > 0.0f && saved.h > 0.0f;
     }
 }
@@ -289,7 +293,7 @@ bool BeginFloating(PanelState& panel, const std::string& name, ImGuiWindowFlags 
     // Dragged to the edge: shown where it would dock, docked on release.
     const bool moving = g.MovingWindow && g.MovingWindow->RootWindow == window;
     if (moving) {
-        const f32 reach = kSidePanelDockReach * ImGuiDpiScale();
+        const f32 reach = kSidePanelDockReach;
         panel.nearEdge = edge == Edge::Right ? g.IO.MousePos.x >= dock.Max.x - reach : g.IO.MousePos.x <= dock.Min.x + reach;
         if (panel.nearEdge)
             ImGui::GetForegroundDrawList()->AddRectFilled(dock.Min, dock.Max,

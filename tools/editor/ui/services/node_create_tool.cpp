@@ -25,7 +25,7 @@ constexpr u32 kNoNode = wem::kInvalidNode;
 
 /// How far a press may wander and still be a click: a right drag is the orbit,
 /// and a left one that placed a shape is sizing it.
-constexpr f32 kSlop = ui::kMarqueeThreshold;
+const f32 slop = ui::kMarqueeThreshold;
 
 /// The yellow a step's marks wear, as Mesh Create's do.
 constexpr ImU32 kMark = IM_COL32(255, 210, 96, 240);
@@ -171,7 +171,7 @@ void NodeCreateTool::Frame(wem::NodeTree& tree, edit::EditSession& session,
 
     // A right CLICK: a right drag is the orbit, and must not cost the node.
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= kSlop * kSlop && !hotkeys::Flew()) {
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= slop * slop && !hotkeys::Flew()) {
         if (draft_.step > 0) {
             Restart(tree, session); // the node in hand
         } else if (chain_ != kNoNode) {
@@ -196,7 +196,7 @@ void NodeCreateTool::Frame(wem::NodeTree& tree, edit::EditSession& session,
         // drag let go. A release that did not drag leaves it open for a click.
         const f32 dx = io.MousePos.x - pressAt_.x;
         const f32 dy = io.MousePos.y - pressAt_.y;
-        if (!press && pressed_ && draft_.step > 0 && dx * dx + dy * dy > kSlop * kSlop)
+        if (!press && pressed_ && draft_.step > 0 && dx * dx + dy * dy > slop * slop)
             close = true;
         pressed_ = false;
     }
@@ -214,7 +214,7 @@ bool NodeCreateTool::Dragging() const {
     const ImVec2 at = ImGui::GetIO().MousePos;
     const f32 dx = at.x - pressAt_.x;
     const f32 dy = at.y - pressAt_.y;
-    return dx * dx + dy * dy > kSlop * kSlop;
+    return dx * dx + dy * dy > slop * slop;
 }
 
 void NodeCreateTool::Finish(wem::NodeTree& tree, edit::EditSession& session) {

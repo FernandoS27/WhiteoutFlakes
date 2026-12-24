@@ -180,3 +180,21 @@ TEST_CASE("The viewer wraps text only through ui/text_layout") {
          << found);
     CHECK(found.empty());
 }
+
+TEST_CASE("Every modal of the viewer has a title and stays on the display") {
+    // Through ui::BeginModal, which asks for the title. The wizard sizes and
+    // places itself by its own rules.
+    const fs::path editor = fs::path(WDX_TOOLS_DIR) / "editor";
+    std::string found;
+    for (const auto& entry : fs::recursive_directory_iterator(editor)) {
+        const std::string ext = entry.path().extension().string();
+        const std::string where = fs::relative(entry.path(), editor).generic_string();
+        if (!entry.is_regular_file() || (ext != ".cpp" && ext != ".h") || where == "ui/widgets.cpp" ||
+            where == "ui/welcome_window.cpp")
+            continue;
+        if (ReadText(entry.path()).find("ImGui::BeginPopupModal(") != std::string::npos)
+            found += where + "\n";
+    }
+    INFO("use ui::BeginModal (ui/widgets.h):\n" << found);
+    CHECK(found.empty());
+}

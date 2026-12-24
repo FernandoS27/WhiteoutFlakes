@@ -2,6 +2,7 @@
 
 #include "edit/anim_sample.h"
 
+#include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/rigging/detect.h>
 
 namespace whiteout::flakes::edit {
@@ -58,7 +59,7 @@ RigEdit SetRig(wem::Model& model, std::span<const u32> nodes, RigField field, u3
             rig.plant = static_cast<wem::RigPlant>(value);
             break;
         case RigField::RidesWith:
-            if (value == node)
+            if (value < tree.size() && wem::RidesOn(tree, value, node))
                 continue;
             rig.ridesWith = value < tree.size() ? value : wem::kInvalidNode;
             rig.ridesSource = wem::RigSource::You;

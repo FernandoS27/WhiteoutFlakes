@@ -5,6 +5,8 @@
 #include "vulkan_device_state.h"
 #include "vulkan_handles.h"
 
+#include "gfx/adapter_names.h"
+
 #if defined(TRACY_ENABLE)
 #include <tracy/TracyVulkan.hpp>
 #endif
@@ -25,8 +27,14 @@ const std::string& GetPreferredDevice();
 
 namespace whiteout::flakes::gfx::vulkan {
 
+// The devices the list and the pick both count: CreateDevice opens 1.3 and later.
+static bool HasVulkan13(const vk::PhysicalDeviceProperties& props) {
+    return props.apiVersion >= VK_API_VERSION_1_3;
+}
+
 std::vector<std::string> EnumerateAdapterNames() {
     std::vector<std::string> names;
+    AdapterNames numbered;
     vk::raii::Context ctx{vkGetInstanceProcAddr};
     vk::ApplicationInfo appInfo{
         .pApplicationName = "WhiteoutFlakes",
@@ -41,13 +49,9 @@ std::vector<std::string> EnumerateAdapterNames() {
     if (r != vk::Result::eSuccess)
         return names;
     for (const auto& pending : pds) {
-        // Match what CreateDevice can actually open (1.3+).
         const auto props = pending.getProperties();
-        if (VK_API_VERSION_MAJOR(props.apiVersion) < 1 ||
-            (VK_API_VERSION_MAJOR(props.apiVersion) == 1 &&
-             VK_API_VERSION_MINOR(props.apiVersion) < 3))
-            continue;
-        names.emplace_back(props.deviceName.data());
+        if (HasVulkan13(props))
+            names.push_back(numbered.Next(props.deviceName.data()));
     }
     return names;
 }
@@ -335,13 +339,15 @@ bool PickPhysicalDevice(VulkanDeviceState& state, std::string& deviceNameOut) {
     // Preferred-name match overrides scoring (discrete > integrated, ties by VRAM).
     const std::string& preferred = gfx::GetPreferredDevice();
     i32 bestScore = -1;
+    AdapterNames numbered;
     for (auto& pending : pds) {
+        const auto listed = pending.getProperties();
+        const bool named = HasVulkan13(listed) && numbered.Next(listed.deviceName.data()) == preferred;
         if (!DeviceSupportsExtensions(pending, requiredExts))
             continue;
         if (PickGraphicsQueueFamily(pending) < 0)
             continue;
-        if (!preferred.empty() &&
-            preferred == std::string(pending.getProperties().deviceName.data())) {
+        if (named) {
             state.physicalDevice = std::move(pending);
             break;
         }
@@ -405,6 +411,8 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
     // RasterizerDesc::depthClip off, where the device has it.
     coreFeatures.depthClamp = state.physicalDevice.getFeatures().depthClamp;
     state.depthClamp = coreFeatures.depthClamp == vk::True;
+    coreFeatures.wideLines = state.physicalDevice.getFeatures().wideLines;
+    state.wideLines = coreFeatures.wideLines == vk::True;
     // SamplerDesc::maxAnisotropy, where the device has it.
     coreFeatures.samplerAnisotropy = state.physicalDevice.getFeatures().samplerAnisotropy;
     state.maxSamplerAnisotropy = coreFeatures.samplerAnisotropy == vk::True
@@ -420,12 +428,15 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
     // by the physical device. MoltenVK reports it; native Vulkan drivers
     // don't, so the probe handles both.
     const char* robustness2Ext = nullptr;
+    bool lineRasterizationExt = false;
     {
         auto [extR, exts] = state.physicalDevice.enumerateDeviceExtensionProperties();
         if (extR == vk::Result::eSuccess) {
             for (const auto& e : exts) {
                 if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0)
                     deviceExts.push_back("VK_KHR_portability_subset");
+                if (std::strcmp(e.extensionName, VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME) == 0)
+                    lineRasterizationExt = true;
                 if (std::strcmp(e.extensionName, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME) == 0)
                     robustness2Ext = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
                 else if (!robustness2Ext && std::strcmp(e.extensionName, "VK_KHR_robustness2") == 0)
@@ -446,6 +457,19 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
             featureChain = &robustness2;
             deviceExts.push_back(robustness2Ext);
             state.nullDescriptor = true;
+        }
+    }
+
+    vk::PhysicalDeviceLineRasterizationFeaturesEXT lineRasterization{};
+    if (lineRasterizationExt) {
+        const auto supported = state.physicalDevice.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceLineRasterizationFeaturesEXT>();
+        if (supported.get<vk::PhysicalDeviceLineRasterizationFeaturesEXT>().smoothLines) {
+            lineRasterization.pNext = featureChain;
+            lineRasterization.smoothLines = vk::True;
+            featureChain = &lineRasterization;
+            deviceExts.push_back(VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME);
+            state.smoothLines = true;
         }
     }
 

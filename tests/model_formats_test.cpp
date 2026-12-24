@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -150,4 +152,27 @@ TEST_CASE("Every row names a build option exactly when it can be compiled out",
         CHECK(f.extension.size() > 1);
         CHECK(f.extension.front() == '.');
     }
+}
+
+TEST_CASE("A save dialog starts with the model's folder and name") {
+    using whiteout::flakes::SaveSuggestion;
+    using whiteout::flakes::SuggestSave;
+    const std::filesystem::path folder =
+        std::filesystem::absolute(std::filesystem::temp_directory_path() / "wdx_suggest_save");
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "foot man.v2.mdx") << "x";
+
+    const SaveSuggestion loose = SuggestSave(folder / "foot man.v2.mdx", "tab", "fbx");
+    CHECK(loose.folder == folder);
+    CHECK(loose.name == "foot man.v2.fbx");
+
+    // Out of a storage: its name, and no folder that is not there.
+    const SaveSuggestion stored = SuggestSave("war3.w3mod:units/human/footman/footman.mdx", "Footman", "glb");
+    CHECK(stored.folder.empty());
+    CHECK(stored.name == "footman.glb");
+
+    // A new model has the tab's name alone, and a file can be called so.
+    CHECK(SuggestSave({}, "New: what/ever? ...", "wem").name == "New_ what_ever_.wem");
+    CHECK(SuggestSave({}, " . ", "wem").name == "model.wem");
+    std::filesystem::remove_all(folder);
 }

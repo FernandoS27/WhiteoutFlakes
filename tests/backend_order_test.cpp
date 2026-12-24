@@ -5,10 +5,12 @@
 // ============================================================================
 
 #include "backend_names.h"
+#include "gfx/adapter_names.h"
 #include "gfx/gfx.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -61,6 +63,18 @@ TEST_CASE("the first attempt that opens is the one used", "[backend]") {
     REQUIRE(last);
     CHECK(*last == all.back());
     CHECK(tried == all);
+}
+
+TEST_CASE("cards of one name are told apart by a number", "[backend]") {
+    gfx::AdapterNames names;
+    CHECK(names.Next("Card") == "Card");
+    CHECK(names.Next("Other") == "Other");
+    CHECK(names.Next("Card") == "Card (2)");
+    CHECK(names.Next("Card") == "Card (3)");
+    for (const GfxApi api : {GfxApi::D3D11, GfxApi::D3D12, GfxApi::Vulkan}) {
+        const std::vector<std::string> listed = gfx::EnumerateDevices(api);
+        CHECK(std::set<std::string>(listed.begin(), listed.end()).size() == listed.size());
+    }
 }
 
 #if defined(_WIN32)

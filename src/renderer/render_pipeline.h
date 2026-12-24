@@ -163,6 +163,10 @@ public:
     // capture target + the readback ring sized to the primary surface;
     // disabling frees them. Keep it off except while actually exporting.
     void EnableFrameCapture(bool enable);
+    // While capturing into a window: the host's ImGui goes over the mirrored
+    // picture on the swap chain and stays out of the captured one, so an
+    // export can show how far it is. Off, the capture holds both.
+    void SetCaptureUiAside(bool aside);
     bool IsFrameCaptureEnabled() const;
     // Capture-ring depth — the exporter submits this many frames, calls
     // Gfx()->WaitIdle() once, then drains every slot.

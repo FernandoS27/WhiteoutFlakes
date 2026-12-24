@@ -2,6 +2,7 @@
 
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
+#include "imgui_dp.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "ui/widgets.h"
@@ -82,9 +83,9 @@ bool GameNamePicker(ViewerApp& app, const char* id, std::string& value, wem::Pro
             ImGui::TextDisabled("%s", i18n::tr("edit.names.older"));
         if (ImGui::IsWindowAppearing())
             ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(260.0f);
+        ImGui::SetNextItemWidth(ui::Dp(260.0f));
         ImGui::InputTextWithHint("##filter", i18n::tr("edit.names.filter"), &filter);
-        if (ImGui::BeginChild("##list", ImVec2(260.0f, 280.0f))) {
+        if (ImGui::BeginChild("##list", ImVec2(ui::Dp(260.0f), ui::Dp(280.0f)))) {
             for (const char* name : names) {
                 if (!Matches(name, filter))
                     continue;

@@ -369,9 +369,9 @@ void MaterialPanel::PickInView(edit::EditSession& session) {
     viewPress_ = false;
     // A press that wandered was the camera's pan. A click selects what the
     // hover shows; a miss keeps the row, since one is always selected (§4).
-    constexpr f32 kSlop = ui::kMarqueeThreshold;
+    const f32 slop = ui::kMarqueeThreshold;
     const wem::Model& model = session.Document().models[session.ModelIndex()];
-    if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] > kSlop * kSlop ||
+    if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] > slop * slop ||
         hoverSlot_ >= model.materialSlots.size())
         return;
     // By the editor's one rule. A material is always picked, so what would
@@ -971,15 +971,13 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
                 session.Commit(edit::RemoveTextures(document, deleteTargets_, wem::kInvalidIndex));
         } else {
             deleteReplacement_ = wem::kInvalidIndex;
-            ImGui::OpenPopup("##deletepopup");
+            ImGui::OpenPopup("###deletepopup");
         }
     }
 
-    if (!ImGui::BeginPopupModal("##deletepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T(deleteTab_ == Tab::Materials ? "mat.delete.title" : "tex.delete.title"), "###deletepopup"))
         return;
     const bool materials = deleteTab_ == Tab::Materials;
-    ImGui::TextUnformatted(T(materials ? "mat.delete.title" : "tex.delete.title"));
-    ImGui::Separator();
     char line[256];
     std::vector<u32> offered;
     if (deleteTargets_.empty() ||
@@ -1050,7 +1048,7 @@ void MaterialPanel::BuildDeletePopup(edit::EditSession& session) {
             return std::string(text);
         };
         ImGui::TextUnformatted(T(materials ? "mat.delete.replace_with" : "tex.delete.replace_with"));
-        ImGui::SetNextItemWidth(ui::kNodePanelWidth - 40.0f);
+        ImGui::SetNextItemWidth(ui::kNodePanelWidth - ui::Dp(40.0f));
         if (ui::SearchCombo combo("##replacement", label(deleteReplacement_).c_str(), offered.size()); combo)
             for (const u32 index : offered)
                 if (combo.Row(label(index).c_str(), index == deleteReplacement_))
@@ -1091,9 +1089,9 @@ void MaterialPanel::BuildPurgePopup(edit::EditSession& session) {
     if (purgeRequested_) {
         purgeRequested_ = false;
         if (!unused.empty())
-            ImGui::OpenPopup("##purgepopup");
+            ImGui::OpenPopup("###purgepopup");
     }
-    if (!ImGui::BeginPopupModal("##purgepopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ui::BeginModal(T(materials ? "mat.purge" : "tex.purge"), "###purgepopup"))
         return;
     char line[128];
     std::snprintf(line, sizeof(line), T(materials ? "mat.purge.confirm" : "tex.purge.confirm"),

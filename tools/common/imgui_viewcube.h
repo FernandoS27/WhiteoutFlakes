@@ -10,10 +10,12 @@
 // renderer knows nothing about it.
 // ============================================================================
 
+#include "imgui_dp.h"
 #include "renderer/camera.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // ImTextCharFromUtf8
 
 #include <algorithm>
 #include <array>
@@ -60,6 +62,13 @@ inline bool PointInQuad(const ImVec2& p, const ImVec2 q[4]) {
 /// host to put the view back.
 enum class ViewCubeClick { None, Face, Home };
 
+/// The words on the cube, for a host that translates its own.
+struct ViewCubeWords {
+    /// Front, Back, Left, Right, Top, Bottom.
+    std::array<const char*, 6> faces{"Front", "Back", "Left", "Right", "Top", "Bottom"};
+    const char* home = "Home";
+};
+
 // Draws the view-cube as a small borderless overlay in the top-right corner of
 // `areaMin..areaMax` — the 3D view's screen rectangle, which is the host's to
 // know: it is the window less whatever chrome overlays it, and a cube that
@@ -69,7 +78,7 @@ enum class ViewCubeClick { None, Face, Home };
 // and Bottom in place of the cube's own: a host that colours its axes can put
 // the same three on the faces that look along them.
 inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMin, const ImVec2& areaMax,
-                                  const ImU32* faceColors = nullptr) {
+                                  const ImU32* faceColors = nullptr, const ViewCubeWords& words = {}) {
     using renderer::CoordinateSystem;
     using renderer::CoordSpace;
 
@@ -96,12 +105,9 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
         return a;
     }();
 
-    // Per-face label text, and the in-plane "up" each word reads against
+    // The in-plane "up" each face's word reads against
     // (Max space): the four side faces use world up; Top / Bottom pick a
     // horizontal axis so the word isn't upside-down when that face is viewed.
-    static constexpr const char* kFaceLabel[6] = {
-        "Front", "Back", "Left", "Right", "Top", "Bottom",
-    };
     static constexpr Vector3f kLabelUpMax[6] = {
         {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, -1, 0}, {0, 1, 0},
     };
@@ -114,13 +120,13 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
     }();
 
     // ---- Layout ----
-    constexpr f32 kCube = 86.0f; // cube draw area (square)
-    constexpr f32 kHome = 22.0f; // home-button strip height
-    constexpr f32 kPad = 10.0f;
+    constexpr ui::Dp kCube{86.0f}; // cube draw area (square)
+    constexpr ui::Dp kHome{22.0f}; // home-button strip height
+    constexpr ui::Dp kPad{10.0f};
     const f32 boxW = kCube + 2.0f * kPad;
     const f32 boxH = kCube + kHome + 2.0f * kPad;
 
-    const ImVec2 boxPos(areaMax.x - boxW - 8.0f, areaMin.y + 8.0f);
+    const ImVec2 boxPos(areaMax.x - boxW - ui::Dp(8.0f), areaMin.y + ui::Dp(8.0f));
 
     ImGui::SetNextWindowPos(boxPos);
     ImGui::SetNextWindowSize(ImVec2(boxW, boxH));
@@ -154,7 +160,7 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
     dl->AddRectFilled(homeMin, homeMax,
                       homeHover ? IM_COL32(96, 132, 188, 235) : IM_COL32(48, 56, 68, 190), 4.0f);
     {
-        const char* txt = "Home";
+        const char* txt = words.home;
         const ImVec2 ts = ImGui::CalcTextSize(txt);
         dl->AddText(
             ImVec2((homeMin.x + homeMax.x - ts.x) * 0.5f, (homeMin.y + homeMax.y - ts.y) * 0.5f),
@@ -206,7 +212,7 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
     // from the font atlas and mapped through `project`, so the text skews and
     // rotates with the cube instead of floating flat on top of it.
     auto drawFaceLabel = [&](i32 face) {
-        const char* text = kFaceLabel[face];
+        const char* text = words.faces[static_cast<usize>(face)];
         ImFontBaked* baked = ImGui::GetFontBaked();
         if (!baked || !text)
             return;
@@ -215,11 +221,16 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
         const Vector3f rt = cross(n, up).normalized(); // in-plane, non-mirrored
         const ImTextureRef tex = ImGui::GetIO().Fonts->TexRef;
 
+        const auto nextGlyph = [baked](const char*& s) {
+            unsigned int c = 0;
+            s += ImTextCharFromUtf8(&c, s, nullptr);
+            return baked->FindGlyph(static_cast<ImWchar>(c));
+        };
+
         // Measure the run: total advance + vertical glyph extent.
         f32 w = 0.0f, minY = 1e9f, maxY = -1e9f;
-        for (const char* s = text; *s; ++s) {
-            const ImFontGlyph* g =
-                baked->FindGlyph(static_cast<ImWchar>(static_cast<unsigned char>(*s)));
+        for (const char* s = text; *s;) {
+            const ImFontGlyph* g = nextGlyph(s);
             if (!g)
                 continue;
             w += g->AdvanceX;
@@ -237,9 +248,8 @@ inline ViewCubeClick DrawViewCube(renderer::Camera& camera, const ImVec2& areaMi
         // Emit the glyph run once; called twice for a drop shadow + the label.
         auto emit = [&](f32 du, f32 dv, ImU32 col) {
             f32 penX = -w * 0.5f;
-            for (const char* s = text; *s; ++s) {
-                const ImFontGlyph* g =
-                    baked->FindGlyph(static_cast<ImWchar>(static_cast<unsigned char>(*s)));
+            for (const char* s = text; *s;) {
+                const ImFontGlyph* g = nextGlyph(s);
                 if (!g)
                     continue;
                 auto corner = [&](f32 px, f32 py) -> ImVec2 {

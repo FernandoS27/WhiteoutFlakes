@@ -244,12 +244,14 @@ bool EndsWith(std::string_view s, std::string_view suffix) {
 
 // The inputs the old parser accepted silently and strict parsing (P2.8) rejects:
 // a flag with no value or too few, a value that is the next flag, a non-number
-// where a number goes. Nothing else in the record may change.
+// where a number goes; and since B13 (INTEGRATION_FIX_PLAN.md) an option the
+// viewer does not have. Nothing else in the record may change.
 bool RejectedSinceStrictParsing(const Case& c) {
     for (std::string_view suffix : {"-missing", "-short", "-swallows", "-nan"})
         if (EndsWith(c.name, suffix))
             return true;
-    return c.name == "export-sheet-x" || c.name == "d3-dye-head=abc" || c.name == "d3-dye-torso=";
+    return c.name == "unknown-flag" || c.name == "export-sheet-x" || c.name == "d3-dye-head=abc" ||
+           c.name == "d3-dye-torso=";
 }
 
 } // namespace
@@ -324,6 +326,23 @@ TEST_CASE("Strict parsing keeps negative numbers and names the flag", "[viewer][
     CHECK(sheet.exitCode == kUsageExitCode);
     const ParseResult frames = Parse(std::vector<std::string>{"m.mdx", "--trace-frames", "1.5"});
     CHECK(frames.exitCode == kUsageExitCode);
+}
+
+TEST_CASE("An option the viewer does not have is an error that names the closest", "[viewer][cli]") {
+    const auto said = [](std::vector<std::string> argv) {
+        const ParseResult r = Parse(argv);
+        CHECK(r.exitCode == kUsageExitCode);
+        CHECK(r.messageIsError);
+        return r.message;
+    };
+    CHECK(said({"m.m3", "--export-prnt", "o.stl"}).rfind("[viewer] --export-prnt: no such option", 0) == 0);
+    CHECK(said({"m.m3", "--export-stk", "o.stl"}).find("--export-stl") != std::string::npos);
+    CHECK(said({"--list-file", "l.csv", "m.m2"}).find("--listfile;") != std::string::npos);
+    CHECK(said({"--"}).find("closest is --") != std::string::npos);
+    // A model by any other name still opens.
+    const ParseResult model = Parse(std::vector<std::string>{"-odd name.mdx", "folder/--two.mdx"});
+    CHECK_FALSE(model.exitCode);
+    CHECK(model.options.extraModels.size() == 1);
 }
 
 TEST_CASE("Run modes follow the old dispatch order", "[viewer][cli]") {

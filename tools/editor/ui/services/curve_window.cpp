@@ -152,12 +152,12 @@ bool CurveWindow::Build(edit::EditSession& session) {
         if (tool_) {
             // The tree, the divider and the graph (§3.2).
             const f32 widest = std::max(120.0f, avail.x - 200.0f);
-            const f32 treeWidth = ui::SavedLength("curves.tree", ui::kCurveTreeWidth, 120.0f, widest);
+            const f32 treeWidth = ui::SavedLength("curves.tree", ui::kCurveTreeWidth, ui::Dp(120.0f), widest);
             tree_->Build(session, editor_, *this, ImVec2(treeWidth, avail.y));
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::InvisibleButton("##curvesplit", ImVec2(6.0f, avail.y));
             if (ImGui::IsItemActive())
-                ui::SetSavedLength("curves.tree", std::clamp(treeWidth + ImGui::GetIO().MouseDelta.x, 120.0f, widest));
+                ui::SetSavedLength("curves.tree", std::clamp(treeWidth + ImGui::GetIO().MouseDelta.x, f32{ui::Dp(120.0f)}, widest));
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
             ImGui::SameLine(0.0f, 0.0f);

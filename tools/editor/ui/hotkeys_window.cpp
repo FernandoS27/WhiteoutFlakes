@@ -224,7 +224,7 @@ void HotkeysWindow::BuildRow(const Command& command) {
     const std::vector<Binding> bindings(hotkeys::Bindings(command.id).begin(), hotkeys::Bindings(command.id).end());
     // Two bindings and the + side by side, however narrow the column is.
     const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 w = std::min(ui::kHotkeyButtonWidth, (ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
+    const f32 w = std::min(f32{ui::kHotkeyButtonWidth}, (ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() -
                                                     style.ItemSpacing.x * 2.0f) * 0.5f);
     std::vector<Hotkey> clashes;
     for (usize i = 0; i <= bindings.size(); ++i) {

@@ -6,6 +6,8 @@
 #include "d3d11_command_list.h"
 #include "d3d11_device.h"
 
+#include "gfx/adapter_names.h"
+
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 
@@ -63,13 +65,14 @@ std::vector<std::string> EnumerateAdapterNames() {
         return names;
     }
     IDXGIAdapter1* adapter = nullptr;
+    AdapterNames numbered;
     for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
         DXGI_ADAPTER_DESC1 desc{};
         adapter->GetDesc1(&desc);
         adapter->Release();
         if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
             continue;
-        names.push_back(WideToUtf8(desc.Description));
+        names.push_back(numbered.Next(WideToUtf8(desc.Description)));
     }
     factory->Release();
     return names;
@@ -113,6 +116,7 @@ bool D3D11Device::Init(bool enableValidation, bool software) {
     SIZE_T bestVRAM = 0;
     if (!software) {
         IDXGIAdapter1* adapter = nullptr;
+        AdapterNames numbered;
         for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
             DXGI_ADAPTER_DESC1 desc{};
             adapter->GetDesc1(&desc);
@@ -120,7 +124,7 @@ bool D3D11Device::Init(bool enableValidation, bool software) {
                 adapter->Release();
                 continue;
             }
-            if (!preferred.empty() && WideToUtf8(desc.Description) == preferred) {
+            if (numbered.Next(WideToUtf8(desc.Description)) == preferred) {
                 if (bestAdapter)
                     bestAdapter->Release();
                 bestAdapter = adapter;

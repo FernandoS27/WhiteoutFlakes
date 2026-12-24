@@ -367,7 +367,8 @@ const std::filesystem::path& GetPipelineCachePath();
 // host. Used by Settings UIs to populate a "preferred device" picker.
 // Cheap: each backend spins up the smallest amount of state it needs
 // (DXGI factory for d3d11/d3d12, a throw-away VkInstance for vulkan).
-// Returns each device's marketing name in driver-reported order; on
+// Returns each device's marketing name in driver-reported order, the second of
+// one name as "Name (2)" (adapter_names.h); on
 // failure (no driver / no compatible adapter) returns an empty vector, which
 // is how a settings page knows that a backend does not work here.
 std::vector<std::string> EnumerateDevices(GfxApi api);

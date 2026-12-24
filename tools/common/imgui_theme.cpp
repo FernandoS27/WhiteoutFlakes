@@ -23,6 +23,10 @@
 namespace whiteout::flakes {
 
 void ApplyImGuiTheme() {
+#if defined(NDEBUG)
+    // ImGui's box about two controls with one id is for whoever writes them.
+    ImGui::GetIO().ConfigDebugHighlightIdConflicts = false;
+#endif
     ImGuiStyle& style = ImGui::GetStyle();
 
     style.Alpha = 1.0f;

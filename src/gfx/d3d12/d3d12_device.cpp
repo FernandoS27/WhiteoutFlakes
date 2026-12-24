@@ -1,6 +1,8 @@
 #include "d3d12_command_list.h"
 #include "d3d12_device.h"
 
+#include "gfx/adapter_names.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -114,6 +116,7 @@ std::vector<std::string> EnumerateAdapterNames() {
         return names;
     }
     IDXGIAdapter1* adapter = nullptr;
+    AdapterNames numbered;
     for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
         DXGI_ADAPTER_DESC1 desc{};
         adapter->GetDesc1(&desc);
@@ -122,7 +125,7 @@ std::vector<std::string> EnumerateAdapterNames() {
         adapter->Release();
         if (device) {
             device->Release();
-            names.push_back(WideToUtf8(desc.Description));
+            names.push_back(numbered.Next(WideToUtf8(desc.Description)));
         }
     }
     factory->Release();
@@ -236,6 +239,7 @@ bool D3D12Device::CreateDeviceAndQueue() {
     DXGI_ADAPTER_DESC1 bestDesc{};
     {
         IDXGIAdapter1* adapter = nullptr;
+        AdapterNames numbered;
         for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
             DXGI_ADAPTER_DESC1 desc{};
             adapter->GetDesc1(&desc);
@@ -243,7 +247,7 @@ bool D3D12Device::CreateDeviceAndQueue() {
             adapter->Release();
             if (!device)
                 continue;
-            const bool named = !preferred.empty() && WideToUtf8(desc.Description) == preferred;
+            const bool named = numbered.Next(WideToUtf8(desc.Description)) == preferred;
             // One that shares the computer's memory may report none of its own.
             if (named || !device_ || desc.DedicatedVideoMemory > bestDesc.DedicatedVideoMemory) {
                 SafeRelease(device_);

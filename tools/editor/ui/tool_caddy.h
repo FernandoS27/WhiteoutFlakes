@@ -23,6 +23,7 @@
 
 #include <functional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -65,8 +66,18 @@ struct AmountRange {
 ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::ElementTools& tools,
                               const AmountRange& amount);
 
+/// Where a box of @p size stands beside @p at, @p gap off it: to the right while
+/// @p at is left of the middle, the other side where it does not fit there, and
+/// always whole within @p viewMin..@p viewMax while they have the room.
+ImVec2 PlaceBeside(ImVec2 at, f32 gap, ImVec2 size, ImVec2 viewMin, ImVec2 viewMax);
+
 class ToolCaddy {
 public:
+    /// The 3D view the box opens over: not the ribbon, nor a panel beside it.
+    void Within(ImVec2 viewMin, ImVec2 viewMax) {
+        viewMin_ = viewMin;
+        viewMax_ = viewMax;
+    }
     /// Show @p tool's controls beside @p at (screen pixels), standing @p clear
     /// pixels off it so the box does not cover the handle it is the numbers
     /// for. Opening the tool that is already open leaves it where the user put
@@ -102,14 +113,14 @@ public:
         bool hovered = false;
     };
 
-    /// One frame. @p refusalKey is §5.6's sentence, or null; @p note is the
+    /// One frame. @p refusal is §5.6's sentence, or empty; @p note is the
     /// counts line ("812 of 1204 triangles join"), or null. Nothing is drawn
     /// while it is closed, and nothing returned.
     ///
     /// @p rows, when given, draws the caller's own rows after the fields: Boolean's
     /// mesh lists, which are the gesture's and not a setting.
     Outcome Build(edit::MeshLevel level, edit::ElementTools& tools, const AmountRange& amount,
-                  const char* refusalKey, const char* note, const std::function<void()>& rows = {});
+                  const std::string& refusal, const char* note, const std::function<void()>& rows = {});
 
 private:
     edit::ToolId tool_ = edit::ToolId::None;
@@ -120,8 +131,11 @@ private:
     const char* titleKey_ = nullptr;
     ImVec2 at_{0.0f, 0.0f};
     f32 clear_ = 0.0f;
-    /// The next frame places it: after that the user's own drag owns it.
-    bool place_ = false;
+    ImVec2 viewMin_{0.0f, 0.0f};
+    ImVec2 viewMax_{0.0f, 0.0f};
+    /// Frames still to place it in: one hidden, which measures its rows, and
+    /// one at that size. After that the user's own drag owns it.
+    i32 place_ = 0;
 };
 
 } // namespace whiteout::flakes

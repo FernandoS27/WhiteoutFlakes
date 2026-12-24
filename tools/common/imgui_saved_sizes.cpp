@@ -10,6 +10,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -21,6 +22,7 @@ namespace {
 constexpr const char* kTypeName = "Flakes";
 constexpr const char* kEntryName = "Sizes";
 constexpr const char* kSectionsName = "Sections";
+constexpr const char* kDisplayName = "Display";
 
 /// What the section holds under a key: a window's size, or a pane's length in
 /// `size.x`. An axis at 0 holds nothing.
@@ -43,6 +45,10 @@ std::unordered_map<std::string, Saved> s_saved;
 /// The sections open or closed against the way they come.
 std::map<std::string, bool> s_sections;
 std::unordered_map<ImGuiID, Seen> s_seen;
+/// This display's scale, and in percent the one the loaded layout was made at:
+/// 0 for one an older build saved, which is taken as it is.
+f32 s_scale = 1.0f;
+i32 s_loadedPercent = 0;
 /// When the layout was last cleared: the windows up then go back to their
 /// first sizes at once, as ImGui's own do.
 i32 s_clearedFrame = -100;
@@ -73,6 +79,8 @@ void ClearAll(ImGuiContext*, ImGuiSettingsHandler*) {
 void* ReadOpen(ImGuiContext*, ImGuiSettingsHandler*, const char* name) {
     if (std::strcmp(name, kSectionsName) == 0)
         return &s_sections;
+    if (std::strcmp(name, kDisplayName) == 0)
+        return &s_loadedPercent;
     return std::strcmp(name, kEntryName) == 0 ? &s_saved : nullptr;
 }
 
@@ -86,6 +94,13 @@ void ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* lin
         return;
     }
     const char* end = eq + std::strlen(eq);
+    if (entry == &s_loadedPercent) {
+        i32 percent = 0;
+        if (std::string_view(line, eq) == "Scale" && std::from_chars(eq + 1, end, percent).ec == std::errc{} &&
+            percent >= 25 && percent <= 800)
+            s_loadedPercent = percent;
+        return;
+    }
     int x = 0;
     int y = 0;
     const auto [next, ec] = std::from_chars(eq + 1, end, x);
@@ -105,6 +120,8 @@ void WriteAll(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* out
     for (const auto& row : s_saved)
         if (row.second.size.x > 0.0f || row.second.size.y > 0.0f)
             rows.push_back(&row);
+    out->appendf("[%s][%s]\nScale=%d\n\n", handler->TypeName, kDisplayName,
+                 static_cast<int>(std::lround(s_scale * 100.0f)));
     if (!s_sections.empty()) {
         out->appendf("[%s][%s]\n", handler->TypeName, kSectionsName);
         for (const auto& [key, open] : s_sections)
@@ -128,7 +145,8 @@ void WriteAll(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* out
 
 } // namespace
 
-void RegisterSavedSizes() {
+void RegisterSavedSizes(f32 displayScale) {
+    s_scale = displayScale;
     if (ImGui::FindSettingsHandler(kTypeName))
         return;
     ImGuiSettingsHandler handler;
@@ -234,14 +252,18 @@ bool FitSavedWindows() {
     const ImVec2 lo = MinWindowSize();
     if (vp->WorkSize.x < lo.x || vp->WorkSize.y < lo.y)
         return false;
+    const f32 grown = s_loadedPercent > 0 ? s_scale * 100.0f / static_cast<f32>(s_loadedPercent) : 1.0f;
+    s_loadedPercent = 0;
+    for (auto& [key, saved] : s_saved)
+        saved.size = ImVec2(saved.size.x * grown, saved.size.y * grown);
     for (ImGuiWindowSettings* s = g.SettingsWindows.begin(); s != nullptr; s = g.SettingsWindows.next_chunk(s)) {
         if (s->WantDelete || s->IsChild || (s->ViewportId != 0 && s->ViewportId != vp->ID))
             continue;
-        ImVec2 size(s->Size.x, s->Size.y);
+        ImVec2 size(s->Size.x * grown, s->Size.y * grown);
         if (size.x > 0.0f && size.y > 0.0f)
             size = FitWindowSize(size);
         // Kept relative to the viewport.
-        const ImVec2 pos = FitWindowPos(ImVec2(vp->Pos.x + s->Pos.x, vp->Pos.y + s->Pos.y), size);
+        const ImVec2 pos = FitWindowPos(ImVec2(vp->Pos.x + s->Pos.x * grown, vp->Pos.y + s->Pos.y * grown), size);
         s->Size = ImVec2ih(size);
         s->Pos = ImVec2ih(ImVec2(pos.x - vp->Pos.x, pos.y - vp->Pos.y));
     }
