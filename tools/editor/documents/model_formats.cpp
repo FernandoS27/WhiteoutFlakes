@@ -34,6 +34,11 @@ constexpr bool kD4 = true;
 #else
 constexpr bool kD4 = false;
 #endif
+#if WDX_ENABLE_OVERWATCH
+constexpr bool kOverwatch = true;
+#else
+constexpr bool kOverwatch = false;
+#endif
 
 constexpr std::string_view kWc3Group = "Warcraft III Model";
 constexpr std::string_view kEffectGroup = "PKB Effect";
@@ -43,6 +48,7 @@ constexpr std::string_view kD3Group = "Diablo III model";
 constexpr std::string_view kD2rGroup = "Diablo II Resurrected model";
 constexpr std::string_view kD2rEffectGroup = "Diablo II Resurrected effect";
 constexpr std::string_view kD4Group = "Diablo IV model";
+constexpr std::string_view kOverwatchGroup = "Overwatch model";
 
 // Order is the order the extensions appear in "All supported".
 constexpr std::array kFormats = {
@@ -74,12 +80,27 @@ constexpr std::array kFormats = {
     ModelFormat{".acr", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
     ModelFormat{".app", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
     ModelFormat{".ani", ModelKind::ForeignModel, ProductId::D4, kD4Group, "WDX_ENABLE_D4", kD4, false},
+    // Overwatch's models, under Diablo II Resurrected's extension, and its heroes
+    // and entities: its storage alone names them too.
+    ModelFormat{".model", ModelKind::ForeignModel, ProductId::Overwatch, kOverwatchGroup, "WDX_ENABLE_OVERWATCH",
+                kOverwatch, false},
+    ModelFormat{".stu", ModelKind::ForeignModel, ProductId::Overwatch, kOverwatchGroup, "WDX_ENABLE_OVERWATCH",
+                kOverwatch, false},
 };
 
-// Diablo IV's storage roots every name at `base:` and no other game's does.
-bool IsD4StoragePath(std::string_view path) {
-    constexpr std::string_view kRoot = "base:";
-    return path.size() >= kRoot.size() && tools::EqualsIgnoreCase(path.substr(0, kRoot.size()), kRoot);
+// The game whose storage roots its names as @p path starts, which no other
+// game's does; Neutral for any other path.
+ProductId StorageGameOf(std::string path) {
+    for (char& c : path)
+        c = c == '\\' ? '/' : c;
+    const auto startsWith = [&](std::string_view root) {
+        return path.size() >= root.size() && tools::EqualsIgnoreCase(std::string_view(path).substr(0, root.size()), root);
+    };
+    if (startsWith("base:"))
+        return ProductId::D4;
+    if (startsWith("contentmanifestfiles/windows-"))
+        return ProductId::Overwatch;
+    return ProductId::Neutral;
 }
 
 } // namespace
@@ -91,12 +112,13 @@ std::span<const ModelFormat> ModelFormats() {
 const ModelFormat* FindModelFormat(const std::filesystem::path& path) {
     const std::string ext = io::PathToUtf8(path.extension());
     // An extension two games share is the game whose storage names the path.
-    const bool d4 = IsD4StoragePath(io::PathToUtf8(path));
+    const ProductId storage = StorageGameOf(io::PathToUtf8(path));
     const ModelFormat* any = nullptr;
     for (const ModelFormat& f : kFormats) {
         if (!tools::EqualsIgnoreCase(ext, f.extension))
             continue;
-        if ((f.game == ProductId::D4) == d4)
+        const bool named = f.game == ProductId::D4 || f.game == ProductId::Overwatch;
+        if (storage == (named ? f.game : ProductId::Neutral))
             return &f;
         if (!any)
             any = &f;
@@ -137,7 +159,9 @@ SaveSuggestion SuggestSave(const std::filesystem::path& model, std::string_view 
         const std::filesystem::path full = std::filesystem::absolute(model, ec);
         out.folder = full.parent_path().make_preferred();
     }
-    out.name = model.empty() ? std::string(title) : io::PathToUtf8(model.stem());
+    // Overwatch's storage calls its files by GUID; the title has a hero's name.
+    const bool titled = model.empty() || StorageGameOf(io::PathToUtf8(model)) == ProductId::Overwatch;
+    out.name = titled ? std::string(title) : io::PathToUtf8(model.stem());
     for (char& c : out.name)
         if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos)
             c = '_';

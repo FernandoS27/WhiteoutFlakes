@@ -60,9 +60,10 @@ public:
         return {};
     }
 
-    // Emits every entry in listing form (see ToListingPath). Sources that
-    // cannot enumerate — a WoW root with no listfile — emit nothing.
-    virtual void List(const std::function<void(std::string)>& emit) const = 0;
+    // Hands over every entry as it is stored, in no order; the view lasts for
+    // the call. Sources that cannot enumerate — a WoW root with no listfile —
+    // hand over nothing.
+    virtual void ForEach(const std::function<void(std::string_view)>& each) const = 0;
 
     // Where this source was opened from, for status display and diagnostics.
     virtual const std::string& Root() const = 0;

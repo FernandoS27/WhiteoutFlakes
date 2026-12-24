@@ -1,0 +1,36 @@
+# Overwatch corpus for the render gate (render-diff.ps1 -Ow).
+#
+# Paths under the global region's folder of the install's CASC, as the Storage
+# Explorer gives them. The game names no file, so each line says what it is.
+# `seq=` is a clip's number, here the one the viewer opens each model in
+# (OwAnimation::PickRest): the harness would play the first. `frames=` is how
+# far in the golden is taken, `dist=` and `z=` frame the line.
+#
+# Chosen for spread (OVERWATCH_PLAN.md P6):
+#
+#   Tracer        nine geosets, hair cards, eyes with their wet layer
+#   Reinhardt     two geosets of large metal plates
+#   Kiriko        a hero since Overwatch 2: model 118 and look 119, long hair
+#   Genji         cloth, a basemask cut-out, emission on the second UV set
+#   Zenyatta      an omnic: metal and cloth, floating
+#   Bastion       a machine of eighteen geosets
+#   a rifle       a small rigged weapon with a glass part, held at hand height
+#   a car         no bones, two glass materials
+#   a potted plant leaves cut out and seen from both sides
+#   a hero skin   vertex data in a file of its own, and more bones than a draw
+#                 takes, 933 of them, 719 cloth
+
+02e0000000000003.stu seq=8 dist=170 z=52
+02e0000000000007.stu seq=3 dist=230 z=68
+02e0000000000231.stu seq=17 dist=170 z=52
+02e0000000000029.stu seq=15 dist=170 z=52
+02e0000000000020.stu seq=12 dist=190 z=60
+02e0000000000015.stu seq=3 dist=260 z=70
+0d00000000000963.model seq=0 dist=150 z=91
+0d0000000001771f.model dist=480 z=30
+0d000000000007d2.model dist=230 z=68
+0e8800000000019d.model dist=190 z=52
+
+# A clip at two times: the two goldens must differ.
+02e0000000000003.stu seq=1 frames=21 dist=170 z=52
+02e0000000000003.stu seq=1 frames=36 dist=170 z=52

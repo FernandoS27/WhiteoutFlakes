@@ -2,6 +2,9 @@
 
 #if WHITEOUT_HAS_CASC
 
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_paths.h"
+#endif
 #include "io/progress.h"
 #include "storage_paths.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -186,6 +189,19 @@ bool CascSource::Read(const std::string& path, SourceRead& out) const {
     const std::string stem = StripExtension(norm);
     const std::string ext = GetLowerExtension(norm);
 
+#if WDX_ENABLE_OVERWATCH
+    if (OwIsCascPath(norm)) {
+        std::string lookup(OwLookupPath(norm));
+        auto data = storage_().readFile(lookup);
+        if (!data || data->empty())
+            return false;
+        out.data = std::move(*data);
+        out.actualExt = ext;
+        out.storedPath = std::move(lookup);
+        return true;
+    }
+#endif
+
     // A path that already names its own mod chain is answered by that chain and
     // by no other, so it gets the one empty prefix. Prefixing it would spell
     // "war3.w3mod:war3.w3mod:_de.w3mod:..." and miss; until 3.0.0 the empty
@@ -346,9 +362,9 @@ std::string CascSource::PathForFileId(u32 fileId) const {
     return info->path;
 }
 
-void CascSource::List(const std::function<void(std::string)>& emit) const {
+void CascSource::ForEach(const std::function<void(std::string_view)>& each) const {
     storage_().enumerate([&](const casc::EnumerateEntry& e) {
-        emit(ToListingPath(e.path));
+        each(e.path);
         return true;
     });
 }

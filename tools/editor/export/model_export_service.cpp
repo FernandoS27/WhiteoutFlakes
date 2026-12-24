@@ -39,6 +39,9 @@
 #include "export/m3_save.h"
 #include "export/m3a_export.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_model_adapter.h"
+#endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_model_adapter.h"
 #endif
@@ -411,14 +414,20 @@ bool IsD3Source(const model::Actor* actor) {
 #endif
 }
 
-bool IsD4Source(const model::Actor* actor) {
+/// Diablo IV's and Overwatch's.
+bool GoesToInterchangeAlone(const model::Actor* actor) {
+    const model::IAnimationSource* source =
+        actor && actor->animation.HasSource() ? actor->animation.Source().get() : nullptr;
 #if WDX_ENABLE_D4
-    return actor && actor->animation.HasSource() &&
-           dynamic_cast<const io::D4ModelAdapter*>(actor->animation.Source().get()) != nullptr;
-#else
-    (void)actor;
-    return false;
+    if (dynamic_cast<const io::D4ModelAdapter*>(source))
+        return true;
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (dynamic_cast<const io::OwModelAdapter*>(source))
+        return true;
+#endif
+    (void)source;
+    return false;
 }
 
 } // namespace
@@ -532,6 +541,13 @@ u32 ModelExportService::PhysicsClips() const {
                        : nullptr) {
         return d3->HasPhysicsRig() || !d3->GetClothOverlays().empty() ? converted(*d3) : 0u;
     }
+#endif
+#if WDX_ENABLE_OVERWATCH
+    // Its cloth moves in every clip, and is in none of them.
+    if (const auto* ow = actor && actor->animation.HasSource()
+                             ? dynamic_cast<const io::OwModelAdapter*>(actor->animation.Source().get())
+                             : nullptr)
+        return ow->HasCloth() && ow->Animation() ? static_cast<u32>(ow->GetSequences().size()) : 0u;
 #endif
 #if WDX_ENABLE_M2
     // From a Preview there is no document yet: what the import will make of
@@ -822,9 +838,9 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportObj = caps.exportWem;
     caps.exportFbx = caps.exportWem;
     caps.exportPrint = caps.exportWem;
-    // Diablo IV goes to the interchange formats and WEM alone: its
-    // conversions to the other games' are after the milestone (design P9).
-    if (!held && IsD4Source(actor)) {
+    // Diablo IV and Overwatch go to the interchange formats and WEM alone: their
+    // conversions to the other games' are not made (design P9).
+    if (!held && GoesToInterchangeAlone(actor)) {
         caps.exportMdx = caps.exportMdxClassic = caps.exportMdxWow = caps.exportMdxD3 = false;
         caps.exportMdxSc2 = caps.exportMdxCards = false;
         caps.exportM3 = caps.exportM3a = false;
@@ -907,6 +923,8 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     // A model read from the Definitive tier is written as that profile, so
     // the `.wem` opens reading the art it was saved with.
     options.artTier = service_.EffectiveArtTier();
+    // A `.wem` has nowhere else to say it.
+    options.bakePhysics = true;
     io::WemExportResult exported = io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
     if (!exported.ok()) {
         outcome.error = exported.error;

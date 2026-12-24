@@ -37,6 +37,10 @@
 #include "renderer/profiles/diablo2r/d2r_light_rig.h"
 #include "renderer/profiles/diablo2r/d2r_standard_shading.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "renderer/profiles/overwatch/ow_standard_shading.h"
+#endif
+#include "renderer/shadow/key_shadow_frame.h"
 #if WDX_ENABLE_D4
 #include "renderer/profiles/diablo4/d4_particle_shading.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
@@ -187,6 +191,9 @@ struct RenderPipeline::Impl {
     // The frame's Antialias pass: the game's SMAA.
     std::unique_ptr<profiles::diablo2r::D2rAntialiasing> d2rAntialiasing_;
 #endif
+#if WDX_ENABLE_OVERWATCH
+    std::unique_ptr<profiles::overwatch::OwStandardShading> owShading_;
+#endif
 #if WDX_ENABLE_D4
     // Concrete for m3Shading_'s reason: CleanupGFX calls its ReleaseGpu.
     std::unique_ptr<profiles::diablo4::D4StandardShading> d4Shading_;
@@ -212,6 +219,9 @@ struct RenderPipeline::Impl {
 #endif
 #if WDX_ENABLE_D2R
     std::unique_ptr<core::IRenderProfile> d2rProfile_;
+#endif
+#if WDX_ENABLE_OVERWATCH
+    std::unique_ptr<core::IRenderProfile> owProfile_;
 #endif
 #if WDX_ENABLE_D4
     std::unique_ptr<core::IRenderProfile> d4Profile_;
@@ -341,8 +351,12 @@ struct RenderPipeline::Impl {
 #endif
 #if WDX_ENABLE_D2R
     // Diablo II Resurrected's key-light map, as this frame drew it.
-    profiles::diablo2r::D2rKeyShadow frameD2rShadow_;
+    KeyShadowFrame frameD2rShadow_;
     bool frameD2rShadowOn_ = false;
+#endif
+#if WDX_ENABLE_OVERWATCH
+    KeyShadowFrame frameOwShadow_;
+    bool frameOwShadowOn_ = false;
 #endif
 #if WDX_ENABLE_D4
     profiles::diablo4::D4KeyShadow frameD4Shadow_;

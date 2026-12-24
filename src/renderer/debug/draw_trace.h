@@ -96,6 +96,8 @@ enum class TraceShadingModel : u8 {
     D4Standard = 14,
     // Diablo IV's particle program (D4ParticleShading).
     D4Particle = 15,
+    // Overwatch's PBR (OwStandardShading).
+    OwStandard = 16,
     None = 255,
 };
 

@@ -93,6 +93,8 @@ std::string IoSectionOf(ProductId game) {
         return std::string(kIoSection) + ".D2r";
     case ProductId::D4:
         return std::string(kIoSection) + ".D4";
+    case ProductId::Overwatch:
+        return std::string(kIoSection) + ".Overwatch";
     default:
         return kIoSection;
     }
@@ -274,6 +276,8 @@ ProductId LoadIoProduct() {
             return ProductId::D2r;
         if (*s == "d4")
             return ProductId::D4;
+        if (*s == "ow")
+            return ProductId::Overwatch;
     }
     return ProductId::Wc3;
 }
@@ -293,6 +297,8 @@ void SaveIoProduct(ProductId game) {
         name = "d2r";
     else if (game == ProductId::D4)
         name = "d4";
+    else if (game == ProductId::Overwatch)
+        name = "ow";
     ini.Set(IoKeyOf("Product"), name);
     ini.Save(path);
 }

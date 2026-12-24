@@ -419,6 +419,8 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     // A derive always staged a copy of its own, so there is one to change.
     if (staged.derived && result.hd && parsed.document.defaultProfile == wem::ProfileId::Generic &&
         staged.document == &stagedDocument) {
+        // First: what the two after it look at are then maps they can read.
+        RestateOverwatchMaps(stagedDocument, profile, provider, result.diagnostics);
         DropHeightNormals(stagedDocument, profile, provider, result.diagnostics);
         SynthesizeOrm(stagedDocument, profile, provider, result.diagnostics);
         RestateD2rOrms(stagedDocument, profile, provider, result.diagnostics);

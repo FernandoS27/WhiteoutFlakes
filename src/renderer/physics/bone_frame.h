@@ -1,17 +1,17 @@
 #pragma once
 
 // A model-space bone matrix (rows: three scaled axes, then the origin) as the
-// rotation, origin and largest axis scale Diablo IV's physics hosts hand
-// Domino, and back. Shared by the cloth and rigid stages.
+// rotation, origin and largest axis scale the physics hosts hand Domino, and
+// back.
 
 #include "whiteout/flakes/types.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace whiteout::flakes::renderer::profiles::diablo4 {
+namespace whiteout::flakes::renderer::physics {
 
-struct D4BoneFrame {
+struct BoneFrame {
     Quaternion q{0.0f, 0.0f, 0.0f, 1.0f};
     Vector3f p{0.0f, 0.0f, 0.0f};
     f32 scale = 1.0f;
@@ -19,7 +19,7 @@ struct D4BoneFrame {
 
 /// `Mat_ToQuat` over three unit basis rows, Shepperd's branches as the game
 /// takes them, normalised once there and once more by its callers.
-inline Quaternion D4QuatOfRows(const f32 (&m)[3][3]) {
+inline Quaternion QuatOfRows(const f32 (&m)[3][3]) {
     const f32 tr = ((m[1][1] + m[0][0]) + m[2][2]) + 1.0f;
     f32 q[4];
     if (tr >= 1.0f) {
@@ -45,9 +45,9 @@ inline Quaternion D4QuatOfRows(const f32 (&m)[3][3]) {
     return Quaternion{q[0], q[1], q[2], q[3]};
 }
 
-inline D4BoneFrame D4DecomposeBone(const Matrix44f& m) {
+inline BoneFrame DecomposeBone(const Matrix44f& m) {
     f32 rows[3][3];
-    D4BoneFrame out;
+    BoneFrame out;
     out.scale = 0.0f;
     for (int i = 0; i < 3; ++i) {
         const f32 len = std::sqrt(m.data[i][0] * m.data[i][0] + m.data[i][1] * m.data[i][1] +
@@ -57,13 +57,13 @@ inline D4BoneFrame D4DecomposeBone(const Matrix44f& m) {
         for (int j = 0; j < 3; ++j)
             rows[i][j] = m.data[i][j] * inv;
     }
-    out.q = D4QuatOfRows(rows);
+    out.q = QuatOfRows(rows);
     out.p = Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
     return out;
 }
 
 /// Rotation @p q, uniform @p scale, origin @p p, in `D4PrsMatrix`'s layout.
-inline Matrix44f D4BoneMatrix(const Quaternion& q, const Vector3f& p, f32 scale = 1.0f) {
+inline Matrix44f BoneMatrix(const Quaternion& q, const Vector3f& p, f32 scale = 1.0f) {
     const f32 x = q.x, y = q.y, z = q.z, w = q.w;
     Matrix44f m = Matrix44f::identity();
     m.data[0][0] = scale * (1 - 2 * (y * y + z * z));
@@ -81,4 +81,4 @@ inline Matrix44f D4BoneMatrix(const Quaternion& q, const Vector3f& p, f32 scale 
     return m;
 }
 
-} // namespace whiteout::flakes::renderer::profiles::diablo4
+} // namespace whiteout::flakes::renderer::physics

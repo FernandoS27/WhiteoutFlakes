@@ -1327,7 +1327,7 @@ void D4ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
 
     // Cloth after the rig, so a cape reads the bones the ragdoll moved. The game's host
     // reads chunk 0's LOD 0 sub-object (CLOTH_HOST §1.2), so one piece per shown one.
-    std::vector<d4p::D4ClothPiece> pieces;
+    std::vector<renderer::physics::ClothPiece> pieces;
     for (const Geoset& g : geosets_) {
         if (g.cloth < 0 || g.chunk != 0)
             continue;
@@ -1347,7 +1347,7 @@ void D4ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
             nodes[b] = NodeOf(g.part, static_cast<i32>(b));
         pieces.push_back(d4p::D4BuildClothPiece(app, data, *def, appearance_->skeleton.clothCapsules, std::move(nodes)));
     }
-    if (auto stage = d4p::CreateD4ClothStage(std::move(pieces)))
+    if (auto stage = renderer::physics::CreateCookedClothStage(std::move(pieces)))
         out.push_back(std::move(stage));
 #else
     (void)out;

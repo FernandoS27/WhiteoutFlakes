@@ -22,6 +22,10 @@
 #include "io/d2r/d2r_model_adapter.h"
 #include "io/d2r/d2r_wem_export.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_model_adapter.h"
+#include "io/ow/ow_wem_export.h"
+#endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_wem_export.h"
@@ -462,6 +466,10 @@ bool CanExportModelToWem(const renderer::model::IModelSource& source) {
     if (dynamic_cast<const D2rModelAdapter*>(&source))
         return true;
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (dynamic_cast<const OwModelAdapter*>(&source))
+        return true;
+#endif
 #if WDX_ENABLE_D4
     // A `.prt` opened alone draws only its particles, which do not export.
     if (const auto* d4 = dynamic_cast<const D4ModelAdapter*>(&source))
@@ -687,6 +695,22 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         if (!ExportD4ToWem(*d4, provider, document, result.diagnostics,
                            options.composedMedia ? &result.media : nullptr)) {
             result.error = "the Diablo IV model did not convert";
+            return result;
+        }
+        result.document = std::move(document);
+        finish(result);
+        return result;
+    }
+#endif
+
+#if WDX_ENABLE_OVERWATCH
+    // From the adapter, as D4's: what shows of it and what it carries
+    // (ow_wem_export.h).
+    if (auto* ow = dynamic_cast<OwModelAdapter*>(&source)) {
+        result.formatId = "ow";
+        wem::Document document;
+        if (!ExportOwToWem(*ow, options.bakePhysics, document, result.diagnostics)) {
+            result.error = "the Overwatch model did not convert";
             return result;
         }
         result.document = std::move(document);

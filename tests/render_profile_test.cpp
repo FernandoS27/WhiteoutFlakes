@@ -22,7 +22,7 @@
 #endif
 #if WDX_ENABLE_D2R
 #include "profiles/diablo2r/d2r_antialiasing.h"
-#include "profiles/diablo2r/d2r_light_rig.h"
+#include "shadow/key_shadow_frame.h"
 #include "profiles/diablo2r/diablo2r_profile.h"
 #include "renderer/camera.h"
 #endif
@@ -527,7 +527,7 @@ TEST_CASE("Diablo II Resurrected lays its key light's shadow map before the scen
     const whiteout::Vector3f center{10.0f, -20.0f, 60.0f};
     const whiteout::Vector3f toLight{-0.6f, 0.0f, 0.8f};
     const float floorTexel = 0.05f * 14.4f;
-    const auto f = d2r_ns::D2rKeyShadowFrame(center, 50.0f, toLight, 2048, floorTexel);
+    const auto f = wfr::FitKeyShadow(center, 50.0f, toLight, 2048, floorTexel);
     CHECK(f.texel == floorTexel);
     CHECK(std::abs(f.halfExtent - 1024.0f * floorTexel) < 1e-3f);
     const whiteout::Matrix44f vp = f.view * f.proj;
@@ -542,7 +542,7 @@ TEST_CASE("Diablo II Resurrected lays its key light's shadow map before the scen
     CHECK(std::abs(sx - std::round(sx)) < 1e-3f);
     CHECK(std::abs(sy - std::round(sy)) < 1e-3f);
     // A scene wider than the floor's map gets texels to cover it.
-    const auto wide = d2r_ns::D2rKeyShadowFrame(center, 2000.0f, toLight, 2048, floorTexel);
+    const auto wide = wfr::FitKeyShadow(center, 2000.0f, toLight, 2048, floorTexel);
     CHECK(std::abs(wide.halfExtent - 2000.0f) < 1e-2f);
 }
 #endif

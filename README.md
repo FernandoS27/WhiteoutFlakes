@@ -7,7 +7,7 @@
 <p align="center">
   A real-time rendering library for the 3D models of Blizzard's games:<br>
   Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
-  Diablo III, Diablo II: Resurrected and Diablo IV.
+  Diablo III, Diablo II: Resurrected, Diablo IV and Overwatch.
 </p>
 
 <p align="center">
@@ -95,6 +95,7 @@ This repository also contains the programs built on the library:
 | Diablo III | `.acr` `.app` `.tex` | ✓ | ✓ | ✓ | ✓ |
 | Diablo II: Resurrected | unit `.json` `.model` `.texture` `.particles` | Partial | ✓ | Not yet | Partial |
 | Diablo IV | `.acr` `.app` `.ani` `.prt` `.tex` | ✓ | ✓ | Not yet | ✓ |
+| Overwatch | heroes and models of the installed game | Partial | ✓ | Partial | Not yet |
 
 - Warcraft III has no physics of its own. The editor can bake a simulation
   into animation keys, which the game plays.
@@ -103,7 +104,9 @@ This repository also contains the programs built on the library:
 - Diablo IV support is new. Its files open from the installed game, players
   and mounts can be dressed in its items, and skin and hair colours are not
   applied yet.
-- Overwatch is planned.
+- Overwatch support is new. Heroes and models open from the installed game with
+  their textures, animations, weapons and moving cloth. The materials are close
+  to the game's but do not use its own shaders.
 
 ### Using the library
 
@@ -164,8 +167,9 @@ what gets saved.
 Edit Mode works on Warcraft III, StarCraft II and Heroes of the Storm models,
 on glTF, FBX and OBJ files, and on new models (*File ▸ New Model*). World of
 Warcraft, Diablo III, Diablo II: Resurrected and Diablo IV models can be viewed
-and exported but not edited; the exported file can be. Diablo IV exports to
-glTF, FBX, OBJ and `.wem` only. *Save* writes the editor's own `.wem` document.
+and exported but not edited; the exported file can be. Overwatch models work the
+same way. Diablo IV and Overwatch export to glTF, FBX, OBJ and `.wem` only.
+*Save* writes the editor's own `.wem` document.
 *Export* writes the file the game reads.
 
 <table>
@@ -302,6 +306,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_D3` | `ON` | Diablo III actor support. |
 | `WDX_ENABLE_D2R` | `ON` | Diablo II: Resurrected support. |
 | `WDX_ENABLE_D4` | `ON` | Diablo IV support. |
+| `WDX_ENABLE_OVERWATCH` | `ON` | Overwatch support. |
 | `WDX_ENABLE_PHYSICS` | `ON` | Rigid-body and cloth simulation (needs M2 or M3). |
 | `WDX_ENABLE_FACE` | `ON` | Facial animation in the desktop and web viewers when FrostFaceLib supports the toolchain. |
 | `WDX_ENABLE_METAL` | `ON` on macOS | Native Metal backend (macOS only). |
@@ -328,7 +333,8 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 Options that fetch a third-party library record its licence in
 [THIRD-PARTY.md](THIRD-PARTY.md); nothing is vendored. For a Warcraft III-only
 build, configure with `-DWDX_ENABLE_M2=OFF -DWDX_ENABLE_M3=OFF
--DWDX_ENABLE_D3=OFF -DWDX_ENABLE_D2R=OFF -DWDX_ENABLE_D4=OFF`.
+-DWDX_ENABLE_D3=OFF -DWDX_ENABLE_D2R=OFF -DWDX_ENABLE_D4=OFF
+-DWDX_ENABLE_OVERWATCH=OFF`.
 
 </details>
 
@@ -372,6 +378,6 @@ libraries keep their own licences: see [THIRD-PARTY.md](THIRD-PARTY.md) and
 each submodule under [`externals/`](externals/).
 
 > *Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm,
-> Diablo III, Diablo II: Resurrected and Diablo IV are trademarks of Blizzard
-> Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated
+> Diablo III, Diablo II: Resurrected, Diablo IV and Overwatch are trademarks of
+> Blizzard Entertainment, Inc. WhiteoutFlakes is an independent project, not affiliated
 > with or endorsed by Blizzard. It reads only assets you already own.*

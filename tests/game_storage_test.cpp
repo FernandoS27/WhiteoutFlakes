@@ -113,6 +113,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     CHECK(DefaultArchives(ProductId::D3).empty());
     CHECK(DefaultArchives(ProductId::D2r).empty());
     CHECK(DefaultArchives(ProductId::D4).empty());
+    CHECK(DefaultArchives(ProductId::Overwatch).empty());
 
     const auto wow = DefaultArchives(ProductId::Wow);
     REQUIRE_FALSE(wow.empty());
@@ -126,6 +127,7 @@ TEST_CASE("Each game's archive rules are its own", "[storage]") {
     CHECK(ScanArchives(ProductId::D3, "D:/nowhere").empty());
     CHECK(ScanArchives(ProductId::D2r, "D:/nowhere").empty());
     CHECK(ScanArchives(ProductId::D4, "D:/nowhere").empty());
+    CHECK(ScanArchives(ProductId::Overwatch, "D:/nowhere").empty());
     // A WoW install that is not there yields nothing rather than the static
     // list — reporting archives that cannot be opened would be a lie.
     CHECK(ScanArchives(ProductId::Wow, "D:/nowhere").empty());

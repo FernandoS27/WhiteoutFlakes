@@ -2,6 +2,10 @@
 
 #include "io/d2r/d2r_paths.h"
 #include "io/d4/d4_paths.h"
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_heroes.h"
+#include "io/ow/ow_paths.h"
+#endif
 #include "io/product_detect.h"
 #include "io/progress.h"
 #include "io/storage/storage_paths.h"
@@ -144,6 +148,22 @@ D4Folders D4FoldersOf(std::string_view path) {
 } // namespace
 
 BrowseType BrowseTypeOfFile(std::string_view fileName) {
+#if WDX_ENABLE_OVERWATCH
+    // Ahead of the extensions: one of them, `.model`, is another game's too.
+    if (OwIsCascPath(fileName)) {
+        switch (ow::assetType(ow::guidOfPath(fileName))) {
+        case ow::AssetType::Hero:
+            return BrowseType::OwHero;
+        case ow::AssetType::Model:
+        case ow::AssetType::HeroModel:
+            return BrowseType::OwModel;
+        case ow::AssetType::Texture:
+            return BrowseType::Textures;
+        default:
+            return BrowseType::None;
+        }
+    }
+#endif
     const auto dot = fileName.find_last_of('.');
     if (dot == std::string_view::npos)
         return BrowseType::None;
@@ -218,12 +238,15 @@ BrowseType BrowseTypesFor(ProductId game) {
         return BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures;
     case ProductId::D4:
         return BrowseType::Actor | BrowseType::Textures;
+    case ProductId::Overwatch:
+        return BrowseType::OwHero | BrowseType::OwModel | BrowseType::Textures;
     default:
         // Nobody said, which is what a loose folder is: show everything rather
         // than guess which half of a mixed directory was meant.
         return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
                BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
-               BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect;
+               BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::OwHero |
+               BrowseType::OwModel;
     }
 }
 
@@ -322,6 +345,10 @@ const char* BrowseTypeLabel(BrowseType one) {
         return "Units (.json)";
     case BrowseType::D2rEffect:
         return "Effects (.particles)";
+    case BrowseType::OwHero:
+        return "Heroes";
+    case BrowseType::OwModel:
+        return "Models (.model)";
     default:
         return "";
     }
@@ -566,11 +593,15 @@ bool StorageBrowser::OpenAuto(const std::string& path, std::string* error) {
 
 void StorageBrowser::Insert(const std::string& original, const std::string& display,
                             bool authoritative) {
+    Insert(original, display, BrowseTypeOfFile(display), authoritative);
+}
+
+void StorageBrowser::Insert(const std::string& original, const std::string& display, BrowseType type,
+                            bool authoritative) {
     std::vector<std::string> segs;
     SplitSegments(display, segs);
     if (segs.empty())
         return;
-    const BrowseType type = BrowseTypeOfFile(display);
     Node* node = &tree_;
     for (size_t i = 0; i + 1 < segs.size(); ++i) {
         const std::string key = ToLower(segs[i]);
@@ -653,8 +684,23 @@ bool StorageBrowser::OpenCasc(const std::string& root, std::string* error,
     // far below one frame's worth of walk.
     u64 seen = 0;
     bool cancelled = false;
+#if WDX_ENABLE_OVERWATCH
+    std::vector<ow::Guid> heroes;
+    std::string locale;
+#endif
     storage_->Storage().enumerate([&](const storages::casc::EnumerateEntry& e) {
-        if (Any(BrowseTypeOfFile(e.path) & available_))
+        const BrowseType type = BrowseTypeOfFile(e.path) & available_;
+#if WDX_ENABLE_OVERWATCH
+        if (product_ == ProductId::Overwatch) {
+            if (type == BrowseType::OwHero)
+                heroes.push_back(ow::guidOfPath(e.path));
+            else if (Any(type))
+                Insert(std::string(e.path), OwDisplayPath(ow::guidOfPath(e.path)), type, true);
+            if (locale.empty())
+                locale = OwLocaleOfPath(e.path);
+        } else
+#endif
+            if (Any(type))
             // A chain-less Warcraft III entry is the mod chain already resolved
             // — it reaches the file but does not say which mod it came from —
             // so it yields to the chained spelling of the same path when the
@@ -678,6 +724,15 @@ bool StorageBrowser::OpenCasc(const std::string& root, std::string* error,
         tree_ = Node{};
         return false;
     }
+#if WDX_ENABLE_OVERWATCH
+    const auto read = [this](const std::string& path) {
+        auto bytes = storage_->Storage().readFile(std::string(OwLookupPath(path)));
+        return bytes ? std::move(*bytes) : std::vector<u8>{};
+    };
+    for (const OwHeroEntry& hero : OwListHeroes(heroes, locale, read))
+        Insert(OwAssetPath(hero.guid), (hero.playable ? "Heroes\\" : "Heroes\\Other\\") + hero.name,
+               BrowseType::OwHero, true);
+#endif
     return true;
 }
 

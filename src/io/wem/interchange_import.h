@@ -121,6 +121,13 @@ std::shared_ptr<WemDocument> ParseGltfDocument(std::span<const ::whiteout::u8> d
 ::whiteout::u32 RestateD2rOrms(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
                                wem::Diagnostics& diagnostics);
 
+/// @brief The maps of @p profile's set that Overwatch's storage holds, restated
+///        as Reforged reads them (ow_wem_maps.h) and kept in the embedded-image
+///        cache, where the next open finds them. Returns how many: none in a
+///        build without the game.
+::whiteout::u32 RestateOverwatchMaps(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
+                                     wem::Diagnostics& diagnostics);
+
 // ---- units -------------------------------------------------------------------
 
 /// OBJ declares no unit; its numbers are read as this unless asked otherwise.

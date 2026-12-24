@@ -95,6 +95,20 @@ Status Usage(std::string_view flag, std::string_view problem) {
     return Fail(kUsageExitCode, "[viewer] " + std::string(flag) + ": " + std::string(problem) + "\n");
 }
 
+Status ParseOwParts(std::string_view flag, std::string_view list, bool shown,
+                    std::vector<std::pair<u32, bool>>& out) {
+    for (std::string_view rest = list; !rest.empty();) {
+        u32 part = 0;
+        const char* const last = rest.data() + rest.size();
+        const auto [end, error] = std::from_chars(rest.data(), last, part);
+        if (error != std::errc{} || (end != last && *end != ','))
+            return Usage(flag, "expected <n>[,<n>...], got '" + std::string(list) + "'");
+        out.emplace_back(part, shown);
+        rest.remove_prefix(std::min<usize>(rest.size(), static_cast<usize>(end - rest.data()) + 1));
+    }
+    return Status{};
+}
+
 #define ROW_FLAG(field) [](CliOptions& o, Values, std::vector<std::string>&) { o.field = true; return Status{}; }
 #define ROW_CLEAR(field) [](CliOptions& o, Values, std::vector<std::string>&) { o.field = false; return Status{}; }
 #define ROW_STRING(field) [](CliOptions& o, Values v, std::vector<std::string>&) { o.field = v[0]; return Status{}; }
@@ -950,7 +964,7 @@ constexpr std::array kOptions = {
         ROW_INT(drawTraceOptions.wowWaterDetail)},
     Option{"--draw-trace-wow-area", "", "i", Group::Gates, "<row>", "AreaTable row: the units' ambient multiplier",
         ROW_INT(drawTraceOptions.wowArea)},
-    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3 | d2r | d4: resolve SNO/ids through that install",
+    Option{"--draw-trace-game", "", "s", Group::Gates, "<game>", "wc3 | wow | sc2 | heroes | d3 | d2r | d4 | ow: resolve SNO/ids through that install",
         ROW_STRING(drawTraceOptions.game)},
     Option{"--draw-trace-distance-tol", "", "f", Group::Gates, "<units>", "compare distances with a tolerance",
         ROW_FLOAT(drawTraceOptions.distanceTol)},
@@ -1083,6 +1097,15 @@ constexpr std::array kOptions = {
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             o.drawTraceOptions.anim.d4Outfit = v[0];
             return Status{};
+        }},
+    Option{"--ow-hide", "", "s", Group::Gates, "<n>[,<n>...]",
+        "hide parts of an Overwatch model, by their place in its list: the body and its parts, then what it carries",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            return ParseOwParts("--ow-hide", v[0], false, o.drawTraceOptions.anim.owParts);
+        }},
+    Option{"--ow-show", "", "s", Group::Gates, "<n>[,<n>...]", "show parts of an Overwatch model, as --ow-hide hides them",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            return ParseOwParts("--ow-show", v[0], true, o.drawTraceOptions.anim.owParts);
         }},
     Option{"--d2r-part", "", "s", Group::Gates, "<slot>=<variant>",
         "dress a Diablo II Resurrected unit: `*` is every slot, `none` empties an attachment slot (repeatable)",
@@ -1280,6 +1303,8 @@ std::optional<ProductId> TraceGameFromName(std::string_view name) {
         return ProductId::D2r;
     if (name == "d4")
         return ProductId::D4;
+    if (name == "ow")
+        return ProductId::Overwatch;
     return std::nullopt;
 }
 

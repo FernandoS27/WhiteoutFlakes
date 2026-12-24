@@ -131,6 +131,10 @@ enum class BrowseType : u32 {
     D2rUnit = 1u << 9,
     // Diablo II Resurrected's `.particles`: PopcornFX bakes, as `.pkb` is.
     D2rEffect = 1u << 10,
+    // An Overwatch hero, listed by name, and its models, by GUID: nothing else
+    // in that install has a name. Both are told by the GUID, not the extension.
+    OwHero = 1u << 11,
+    OwModel = 1u << 12,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {
@@ -443,6 +447,9 @@ private:
     //        first inserted wins, as it always has.
     void Insert(const std::string& original, const std::string& display,
                 bool authoritative = true);
+    // The same for an entry whose display does not say what it is.
+    void Insert(const std::string& original, const std::string& display, BrowseType type,
+                bool authoritative);
 
     // The state every open clears, and the state every successful one sets.
     // Split out so OpenArchives, which is not one of the switch's four kinds,

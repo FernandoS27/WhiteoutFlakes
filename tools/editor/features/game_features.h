@@ -13,6 +13,7 @@
 #include "features/d4_actor.h"
 #include "features/d4_wardrobe.h"
 #include "features/face_preview.h"
+#include "features/ow_parts.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
 
@@ -48,6 +49,9 @@ public:
     D2rParts* D2r() const {
         return d2r_.get();
     }
+    OwParts* Ow() const {
+        return ow_.get();
+    }
     D4Actor* D4() const {
         return d4_.get();
     }
@@ -64,6 +68,7 @@ private:
     std::unique_ptr<D3Wardrobe> d3_;
     std::unique_ptr<Sc2AnimationFiles> sc2_;
     std::unique_ptr<D2rParts> d2r_;
+    std::unique_ptr<OwParts> ow_;
     std::unique_ptr<D4Actor> d4_;
     std::unique_ptr<D4Wardrobe> d4Outfit_;
     // After sc2_, which it asks for a model's face rig.

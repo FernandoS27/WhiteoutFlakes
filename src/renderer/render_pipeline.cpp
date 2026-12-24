@@ -46,6 +46,11 @@
 #if WDX_ENABLE_D2R
 #include "renderer/profiles/diablo2r/diablo2r_profile.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_asset_cache.h"
+#include "renderer/model/model_loader.h"
+#include "renderer/profiles/overwatch/overwatch_profile.h"
+#endif
 #if WDX_ENABLE_D4
 #include "renderer/effects/d4_effect_light.h"
 #include "renderer/profiles/diablo4/d4_game_display.h"
@@ -270,6 +275,14 @@ RenderPipeline::KeyShadowCascade RenderPipeline::FrameKeyShadow() const {
         c.halfExtent = f.halfExtent;
     }
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (impl_->frameOwShadowOn_ && impl_->owShading_) {
+        const auto& f = impl_->frameOwShadow_;
+        c.map = impl_->owShading_->ShadowMap();
+        c.worldToShadow = f.view * f.proj;
+        c.halfExtent = f.halfExtent;
+    }
+#endif
 #if WDX_ENABLE_D4
     if (impl_->frameD4ShadowOn_ && impl_->d4Shading_) {
         const auto& f = impl_->frameD4Shadow_;
@@ -296,6 +309,15 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
         c.kind = core::DisplayCurve::Kind::D4;
         c.exposure = core::kD4WeatherExposure * exposure;
     }
+#if WDX_ENABLE_OVERWATCH
+    if (profile.Tonemap() == core::TonemapRule::Ow) {
+        const io::OwEnvironment& around = rs_.Loader().OwCache().Environment();
+        const auto& tone = around.tone;
+        c.kind = core::DisplayCurve::Kind::Ow;
+        c.exposure = around.exposure * exposure;
+        c.filmic = {tone.a, tone.b, tone.c, tone.d, tone.e, tone.f, tone.white};
+    }
+#endif
 #if WDX_ENABLE_M3
     if (profile.Tonemap() == core::TonemapRule::Sc2) {
         // The host's exposure scales the rig's, so its 1 is the game's look.
@@ -2520,6 +2542,10 @@ void RenderPipeline::CleanupGFX() {
         if (impl_->d2rAntialiasing_)
             impl_->d2rAntialiasing_->ReleaseGpu();
 #endif
+#if WDX_ENABLE_OVERWATCH
+        if (impl_->owShading_)
+            impl_->owShading_->ReleaseGpu();
+#endif
 #if WDX_ENABLE_D4
         if (impl_->d4Shading_)
             impl_->d4Shading_->ReleaseGpu();
@@ -3348,15 +3374,38 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "D2rShadowPass");
         const Camera& camera = FrameCamera();
         const auto rig = profiles::diablo2r::D2rViewerLightRig(camera.GetSource(), camera.GetTarget());
-        const auto frame = profiles::diablo2r::D2rKeyShadowFrame(
-            center, radius, rig.keyDir, profiles::diablo2r::D2rStandardShading::kShadowResolution,
-            0.05f * profile.WorldScale());
+        const KeyShadowFrame frame =
+            FitKeyShadow(center, radius, rig.keyDir, profiles::diablo2r::D2rStandardShading::kShadowResolution,
+                         0.05f * profile.WorldScale());
         if (!RenderKeyShadowCasters(core::ShadingModelId::D2rStandard, 11,
                                     profiles::diablo2r::D2rStandardShading::kShadowResolution, frame.view, frame.proj,
                                     map))
             return;
         impl_->frameD2rShadow_ = frame;
         impl_->frameD2rShadowOn_ = true;
+    };
+#endif
+#if WDX_ENABLE_OVERWATCH
+    // Overwatch's key-light map, over the actors, along the viewer rig's key.
+    auto runOwShadowPass = [&] {
+        using profiles::overwatch::OwStandardShading;
+        auto* ow = impl_->owShading_.get();
+        const gfx::TextureHandle map = ow ? ow->ShadowMap() : gfx::TextureHandle::Invalid;
+        Vector3f center;
+        f32 radius = 0.0f;
+        if (map == gfx::TextureHandle::Invalid || !actorsSphere(center, radius))
+            return;
+        WDX_CPU_ZONE("OwShadowPass");
+        WDX_GPU_ZONE(cmd, "OwShadowPass");
+        const Camera& camera = FrameCamera();
+        const auto rig = profiles::overwatch::OwViewerLightRig(camera.GetSource(), camera.GetTarget());
+        const KeyShadowFrame frame =
+            FitKeyShadow(center, radius, rig.keyDir, OwStandardShading::kShadowResolution, 0.0f);
+        if (!RenderKeyShadowCasters(core::ShadingModelId::OwStandard, 11, OwStandardShading::kShadowResolution,
+                                    frame.view, frame.proj, map))
+            return;
+        impl_->frameOwShadow_ = frame;
+        impl_->frameOwShadowOn_ = true;
     };
 #endif
 #if WDX_ENABLE_D4
@@ -4499,6 +4548,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #if WDX_ENABLE_D2R
     impl_->frameD2rShadowOn_ = false;
 #endif
+#if WDX_ENABLE_OVERWATCH
+    impl_->frameOwShadowOn_ = false;
+#endif
 #if WDX_ENABLE_D4
     impl_->frameD4ShadowOn_ = false;
     impl_->d4SceneDecals_.clear();
@@ -4557,6 +4609,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #if WDX_ENABLE_D2R
             else if (profile.Shadows() == core::ShadowRule::D2r)
                 runD2rShadowPass();
+#endif
+#if WDX_ENABLE_OVERWATCH
+            else if (profile.Shadows() == core::ShadowRule::Ow)
+                runOwShadowPass();
 #endif
 #if WDX_ENABLE_D4
             else if (profile.Shadows() == core::ShadowRule::D4)
@@ -4706,7 +4762,8 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
 #else
     const bool sc2 = false;
 #endif
-    if (!sc2 && rule != core::TonemapRule::D2r && rule != core::TonemapRule::D4)
+    if (!sc2 && rule != core::TonemapRule::D2r && rule != core::TonemapRule::D4 &&
+        rule != core::TonemapRule::Ow)
         return gfx::PipelineHandle::Invalid;
     // One profile's programs at a time: a tab switch to the other game rebuilds.
     if (impl_->profileTonemapRule_ != rule)
@@ -4738,6 +4795,9 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
         } else if (rule == core::TonemapRule::D4) {
             impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D4TonemapVS));
             impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D4TonemapPS));
+        } else if (rule == core::TonemapRule::Ow) {
+            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(OwTonemapVS));
+            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(OwTonemapPS));
         } else {
             impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
             impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
@@ -4746,7 +4806,7 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
         impl_->profileTonemapRule_ = rule;
         if (impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid)
             impl_->profileTonemapCb_ = impl_->gfx_->CreateBuffer({
-                .size = 32,
+                .size = 48,
                 .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
             });
     }
@@ -4921,15 +4981,21 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             // sc2_tonemap.slang's, d2r_tonemap.slang's and d4_tonemap.slang's
             // block: the D2R program reads the exposure and the sRGB flag
             // alone, the D4 one its white level and bloom-preserve colour too.
+            const f32 encodes = StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f;
+            const core::FilmicCurve& f = curve.filmic;
+            const f32 filmic[12] = {curve.exposure, f.white, encodes, 0.0f, f.a, f.b, f.c, f.d, f.e, f.f};
             const f32 cb[8] = {curve.exposure,
                                d4 ? core::kD4WhiteLevel : curve.sc2WhitePoint,
                                d4 ? core::kD4BloomPreserve : static_cast<f32>(curve.sc2Operator),
                                curve.sc2SceneLinear ? 1.0f : 0.0f,
-                               StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f,
+                               encodes,
                                0.0f,
                                0.0f,
                                0.0f};
-            std::memcpy(mapped, cb, sizeof(cb));
+            if (curve.kind == core::DisplayCurve::Kind::Ow)
+                std::memcpy(mapped, filmic, sizeof(filmic));
+            else
+                std::memcpy(mapped, cb, sizeof(cb));
             impl_->gfx_->UnmapBuffer(impl_->profileTonemapCb_);
         }
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->profileTonemapCb_);
@@ -5072,6 +5138,10 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         impl_->d2rShading_ = std::make_unique<profiles::diablo2r::D2rStandardShading>(rs_);
         impl_->shadingModels_.Register(impl_->d2rShading_.get());
         impl_->d2rAntialiasing_ = std::make_unique<profiles::diablo2r::D2rAntialiasing>(rs_);
+#endif
+#if WDX_ENABLE_OVERWATCH
+        impl_->owShading_ = std::make_unique<profiles::overwatch::OwStandardShading>(rs_);
+        impl_->shadingModels_.Register(impl_->owShading_.get());
 #endif
 #if WDX_ENABLE_D4
         impl_->d4Shading_ = std::make_unique<profiles::diablo4::D4StandardShading>(rs_);
@@ -5229,6 +5299,21 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
                          vd2r.error.c_str());
         impl_->d2rProfile_ = std::move(d2r);
 #endif
+#if WDX_ENABLE_OVERWATCH
+        auto ow = std::make_unique<profiles::overwatch::OverwatchProfile>(rs_.Settings());
+        ow->SetShadingModels({impl_->owShading_.get(), impl_->unlitShading_.get()});
+        // HD's gates: each pass runs when its service exists.
+        ow->SetPassPredicate(core::PassSlot::Gtao, [this] { return rs_.GetGtaoService() != nullptr; });
+        ow->SetPassPredicate(core::PassSlot::Bloom, [this] { return rs_.GetPostProcessService() != nullptr; });
+        ow->SetPassPredicate(core::PassSlot::ShadowMap, [this] {
+            auto* svc = rs_.GetShadowService();
+            return impl_->owShading_ != nullptr && svc && svc->IsEnabled();
+        });
+        const auto vow = core::ValidateProfile(*ow);
+        if (!vow.ok)
+            std::fprintf(stderr, "[profile] invalid Overwatch render profile: %s\n", vow.error.c_str());
+        impl_->owProfile_ = std::move(ow);
+#endif
 #if WDX_ENABLE_D4
         auto d4 = std::make_unique<profiles::diablo4::Diablo4Profile>(rs_.Settings());
         d4->SetShadingModels({impl_->d4Shading_.get(), impl_->unlitShading_.get()});
@@ -5264,6 +5349,10 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_D2R
     if (impl_->d2rProfile_ && rs_.Scene().Product() == ProductId::D2r)
         return *impl_->d2rProfile_;
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (impl_->owProfile_ && rs_.Scene().Product() == ProductId::Overwatch)
+        return *impl_->owProfile_;
 #endif
 #if WDX_ENABLE_D4
     if (impl_->d4Profile_ && rs_.Scene().Product() == ProductId::D4)

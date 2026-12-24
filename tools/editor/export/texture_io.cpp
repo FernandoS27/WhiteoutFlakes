@@ -13,6 +13,9 @@
 #include "io/d4/d4_paths.h"
 #include "io/d4/d4_texture.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_texture.h"
+#endif
 
 #include <cstdlib>
 #include <exception>
@@ -87,6 +90,14 @@ std::optional<TextureFile> ReadTextureFile(io::IContentProvider& provider, const
         file.bytes = std::move(*bundle);
     }
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (ref.IsPath() && io::OwIsTexturePath(ref.path)) {
+        std::optional<std::vector<u8>> bundle = io::OwReadTexture(provider, ref.path, file.bytes);
+        if (!bundle)
+            return std::nullopt;
+        file.bytes = std::move(*bundle);
+    }
+#endif
     if (file.extension.empty()) {
         file.extension = renderer::model::SniffTextureExtension(file.bytes);
     }
@@ -100,6 +111,14 @@ TextureDecode DecodeTexture(std::span<const u8> bytes, std::string_view extensio
         decode.texture = io::D4DecodeTexture(bytes);
         if (!decode.texture)
             decode.problem = "the Diablo IV texture did not decode";
+        return decode;
+    }
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (io::OwIsTextureBundle(bytes)) {
+        decode.texture = io::OwDecodeTexture(bytes);
+        if (!decode.texture)
+            decode.problem = "the Overwatch texture did not decode";
         return decode;
     }
 #endif

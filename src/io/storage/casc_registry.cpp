@@ -260,6 +260,9 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
     co.path = key.root;
     co.product = key.productCode;
     co.pool = pool.get();
+    // Overwatch's three regions are the same game three times; no other game's
+    // storage has any.
+    co.region = "rdev";
     co.errorOut = &error;
     if (!listfile.empty())
         co.listfile = std::span<const u8>(listfile);

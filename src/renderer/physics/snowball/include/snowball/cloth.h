@@ -76,6 +76,7 @@ struct ClothAsset {
     Vector<f32> weight;             // inverse mass; 0 = immovable
     Vector<f32> pullWeight;         // blends the rest pull's two frequencies
     Vector<f32> skinBlend;          // per-particle output blend (the step's flag path)
+    Vector<f32> windDensity;        // in place of `density` in the wind; empty = `density`
     Vector<Vec4> attachNormal;      // attachment half-space normal (anchor = rest)
     Vector<std::array<Vec4, 4>> refFrame;  // output frame = refFrame * {T, B, N}
     Vector<i16> level;              // collider batch level and attachment LUT index

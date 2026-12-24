@@ -109,13 +109,16 @@ set(_excluded_dirs
     #
     # One directory per format and host, which is how the real build groups
     # them: WoW reaches .m2, Heroes/SC2 reaches .m3, Diablo III its own
-    # actors, and src/io/<fmt>/ is the loader half of each.
+    # actors, Overwatch its install's models, and src/io/<fmt>/ is the loader
+    # half of each.
     "/src/renderer/profiles/wow/"
     "/src/renderer/profiles/sc2_heroes/"
     "/src/renderer/profiles/diablo3/"
+    "/src/renderer/profiles/overwatch/"
     "/src/io/m2/"
     "/src/io/m3/"
     "/src/io/d3/"
+    "/src/io/ow/"
     "/src/io/wow/"
     # Snowball is the rigid-body/cloth engine, an add_subdirectory library
     # with its own include root (`#include <snowball/...>`) that the real

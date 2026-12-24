@@ -25,6 +25,10 @@
 #include <whiteout/textures/d2r_texture/parser.h>
 #endif
 
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_wem_maps.h"
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -707,6 +711,46 @@ struct ScalarMap {
         }
     }
     return restated;
+#else
+    (void)document, (void)profile, (void)provider, (void)diagnostics;
+    return 0;
+#endif
+}
+
+::whiteout::u32 RestateOverwatchMaps(wem::Document& document, wem::ProfileId profile, IContentProvider* provider,
+                                     wem::Diagnostics& diagnostics) {
+#if WDX_ENABLE_OVERWATCH
+    // A folder per recipe, which a finished file in it answers for.
+    const OwPlaceMap place = [&](const OwMadeMap& map) -> ::whiteout::u32 {
+        const std::filesystem::path folder = EmbeddedFolder(
+            std::span(reinterpret_cast<const ::whiteout::u8*>(map.recipe.data()), map.recipe.size()));
+        if (folder.empty())
+            return wem::kInvalidIndex;
+        const std::filesystem::path path = folder / FsPathFromUtf8(map.stem + ".png");
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            const std::optional<::whiteout::textures::Texture> pixels = map.pixels();
+            const std::vector<::whiteout::u8> png =
+                pixels ? ::whiteout::textures::png::Writer().write(*pixels) : std::vector<::whiteout::u8>();
+            if (png.empty())
+                return wem::kInvalidIndex;
+            std::filesystem::create_directories(folder, ec);
+            const std::filesystem::path unfinished = folder / FsPathFromUtf8(map.stem + ".part");
+            std::ofstream file(unfinished, std::ios::binary);
+            file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+            file.close();
+            if (file)
+                std::filesystem::rename(unfinished, path, ec);
+            if (!file || ec)
+                return wem::kInvalidIndex;
+        }
+        wem::TextureRef ref;
+        ref.path = Slashed(PathToUtf8(path));
+        ref.key = wem::TexturePath{ref.path};
+        document.textures.push_back(std::move(ref));
+        return static_cast<::whiteout::u32>(document.textures.size() - 1);
+    };
+    return RestateOwMaps(document, profile, true, provider, place, diagnostics);
 #else
     (void)document, (void)profile, (void)provider, (void)diagnostics;
     return 0;

@@ -9,6 +9,7 @@
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/game_features.h"
+#include "features/ow_parts.h"
 #include "features/wow_appearance.h"
 #include "ui/workspaces/preview/preview_workspace.h"
 
@@ -25,7 +26,7 @@ struct PreviewShots {
 
 // The Look group's Warcraft III rows, which the viewport menu held before
 // (VIEWPORT_MENU_REDESIGN.md §9.1); Diablo III's Equip, Diablo II Resurrected's
-// Parts, Diablo IV's Clip, World of Warcraft's Customize and a world map
+// and Overwatch's Parts, Diablo IV's Clip, World of Warcraft's Customize and a world map
 // object's doodad sets, where the model has them.
 bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
     ViewerApp& app = host.app;
@@ -43,6 +44,11 @@ bool shots::PreviewShots::Open(const ShotHost& host, std::string_view panel) {
         workspace.shotPopup_ = "##d2rparts";
         const D2rParts* d2r = app.Features().D2r();
         return d2r && !d2r->Slots().empty();
+    }
+    if (panel == "ow-parts") {
+        workspace.shotPopup_ = "##owparts";
+        const OwParts* ow = app.Features().Ow();
+        return ow && !ow->List().carried.empty();
     }
     if (panel == "d4-equip") {
         workspace.shotPopup_ = "##d4equip";
@@ -96,6 +102,11 @@ constexpr ShotInstance kRows[] = {
      .name = "d2r-parts",
      .args = "--ui-shot-width 1600 --ui-shot-scene",
      .model = "data/hd/character/enemy/fallen1.json"},
+
+    // Lifeweaver's Parts: what he carries and the groups of his own mesh.
+    {.name = "ow-parts",
+     .args = "--ui-shot-width 1600 --ui-shot-scene",
+     .model = "contentmanifestfiles/windows-rdev/02e0000000000291.stu"},
 
     // A Diablo IV player's Equip: the Barbarian bare, from the install's storage.
     {.name = "d4-equip",

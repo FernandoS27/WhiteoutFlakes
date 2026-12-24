@@ -137,7 +137,9 @@ public:
 private:
     /// Logs that @p path could not be read and tells the host.
     void Refuse(const std::filesystem::path& path, const std::string& why);
-    /// @p title labels the tab; empty takes the file's stem, which is what
+    /// What a file's tab is called: its stem, or a hero's name.
+    std::string TitleOf(const std::filesystem::path& path) const;
+    /// @p title labels the tab; empty takes TitleOf the file, which is what
     /// every open but New has.
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,

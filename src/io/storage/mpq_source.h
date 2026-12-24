@@ -26,7 +26,7 @@ public:
     static std::unique_ptr<MpqSource> Open(std::string file, std::string& error);
 
     bool Read(const std::string& path, SourceRead& out) const override;
-    void List(const std::function<void(std::string)>& emit) const override;
+    void ForEach(const std::function<void(std::string_view)>& each) const override;
     const std::string& Root() const override {
         return file_;
     }

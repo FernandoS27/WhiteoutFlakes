@@ -571,6 +571,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
+        BakeOverwatchMaps(document, subject.provider, wowBakes, wem::IsWc3Hd(options.profile), report.diagnostics);
         if (options.childFacesCamera)
             BakeD3FacingRim(document, subject.provider, wowBakes, report.diagnostics);
         if (corn) {

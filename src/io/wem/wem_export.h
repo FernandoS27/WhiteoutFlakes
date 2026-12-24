@@ -54,6 +54,10 @@ struct WemExportOptions {
     /// slots stay blank, as a `.wem` that names files must leave them.
     bool composedMedia = false;
 
+    /// Overwatch only, whose cloth no document holds: its simulation goes into
+    /// the clips. Off, it follows the bones that hold it.
+    bool bakePhysics = false;
+
     /// World of Warcraft only: flag hidden the submeshes the actor does not
     /// draw (a character's other hairstyles and sleeves), so an export leaves
     /// them out as the viewer does. Off, a `.wem` keeps every one editable.
@@ -131,7 +135,7 @@ std::string DescribeOptimizeReport(const wem::OptimizeReport& report);
 struct WemExportResult {
     /// Absent on failure; @ref error then says why.
     std::optional<wem::Document> document;
-    /// The converter that ran — "mdx", "m2", "m3", "d3", "d2r", "d4".
+    /// The converter that ran — "mdx", "m2", "m3", "d3", "d2r", "d4", "ow".
     std::string formatId;
     /// Conversion diagnostics. Non-empty is normal: a lossy conversion that
     /// succeeded and one that failed are different states and both have

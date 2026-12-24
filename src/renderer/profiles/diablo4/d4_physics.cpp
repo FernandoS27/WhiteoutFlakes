@@ -2,7 +2,7 @@
 
 #include "renderer/physics/ground_plane.h"
 #include "renderer/physics/rig_settle.h"
-#include "renderer/profiles/diablo4/d4_bone_frame.h"
+#include "renderer/physics/bone_frame.h"
 
 #include "snowball/joint.h"
 #include "snowball/polytope.h"
@@ -218,13 +218,13 @@ struct Frame {
 };
 
 Frame FrameOf(const Matrix44f& m) {
-    const D4BoneFrame f = D4DecomposeBone(m);
+    const physics::BoneFrame f = physics::DecomposeBone(m);
     return Frame{sb::Transform{Q(f.q), V(f.p)}, f.scale};
 }
 
 Matrix44f MatrixOf(const sb::Transform& xf, f32 scale) {
     const sb::Vec4& q = xf.rotation;
-    return D4BoneMatrix(Quaternion{q.x, q.y, q.z, q.w}, Vector3f{xf.position.x, xf.position.y, xf.position.z}, scale);
+    return physics::BoneMatrix(Quaternion{q.x, q.y, q.z, q.w}, Vector3f{xf.position.x, xf.position.y, xf.position.z}, scale);
 }
 
 /// @p a toward @p b by @p t: positions lerped, rotations nlerped the short way.

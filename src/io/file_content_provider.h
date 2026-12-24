@@ -5,9 +5,12 @@
 #include "whiteout/flakes/types.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -67,6 +70,22 @@ public:
     void Cancel(RequestId id) override;
     void Pump() override;
     std::vector<std::string> ListFiles(const std::string& directory, bool recursive) override;
+    // What a question about a whole install asks in place of ListFiles, which
+    // makes a sorted list of all its names: every file of the active game's
+    // storage as it is spelled there, in no order, the view good for the call.
+    // Opens the storage; safe from any thread.
+    void ForEachStoredFile(const std::function<void(std::string_view)>& each) const;
+    // Reads @p paths as ReadFile does, several at once, and hands each to
+    // @p each on the calling thread, in order; empty bytes for a miss. Needs no
+    // Pump, so it is safe from any thread. False when @p progress was cancelled,
+    // which ends it early.
+    bool ReadFiles(std::span<const std::string> paths,
+                   const std::function<void(usize, std::vector<u8>&&)>& each,
+                   ProgressMonitor* progress = nullptr) const;
+    // What the active game's install is a build of, for a cache of what was read
+    // from it: another text after an update, a language added or a key list
+    // changed. Empty when the install does not say.
+    std::string InstallStamp() const;
     // Needs the same listfile ListFiles does — see IContentProvider.
     u32 FileIdForPath(const std::string& path) const override;
     std::string PathForFileId(u32 fileId) const override;

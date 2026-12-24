@@ -22,6 +22,9 @@
 #if WDX_ENABLE_D2R
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_model_adapter.h"
+#endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
@@ -102,6 +105,28 @@ void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli:
     (void)spawned;
     (void)anim;
     (void)model;
+#endif
+}
+
+void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim) {
+#if WDX_ENABLE_OVERWATCH
+    if (anim.owParts.empty())
+        return;
+    for (auto* a : spawned) {
+        const auto adapter = renderer.Loader().OwAdapterOf(a->handle);
+        if (!adapter) {
+            std::cerr << "[dtrace] --ow-hide/--ow-show: not an Overwatch model" << std::endl;
+            return;
+        }
+        for (const auto& [part, shown] : anim.owParts)
+            adapter->SetPartShown(part, shown);
+        renderer.Loader().RestyleOwModel(a->handle);
+    }
+    std::cout << "[dtrace] scenario: " << anim.owParts.size() << " parts set" << std::endl;
+#else
+    (void)renderer;
+    (void)spawned;
+    (void)anim;
 #endif
 }
 

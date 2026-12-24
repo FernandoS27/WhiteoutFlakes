@@ -156,6 +156,10 @@ TEST_CASE("build-product strings normalise to a ProductId") {
     CHECK(io::ProductIdFromBuildProduct("fenris") == ProductId::D4);
     CHECK(io::ProductIdFromBuildProduct("Fenris") == ProductId::D4);
     CHECK(io::ProductIdFromBuildProduct("fenrist") == ProductId::D4);
+    // Overwatch's build config says `build-product = Prometheus`, and its
+    // `build-uid` is `pro`.
+    CHECK(io::ProductIdFromBuildProduct("Prometheus") == ProductId::Overwatch);
+    CHECK(io::ProductIdFromBuildProduct("pro") == ProductId::Overwatch);
 }
 
 TEST_CASE("product detection is case-insensitive and fails closed") {
@@ -168,7 +172,7 @@ TEST_CASE("product detection is case-insensitive and fails closed") {
     // that scene.
     CHECK(io::ProductIdFromBuildProduct("") == ProductId::Neutral);
     CHECK(io::ProductIdFromBuildProduct("d4") == ProductId::Neutral);
-    CHECK(io::ProductIdFromBuildProduct("prometheus") == ProductId::Neutral);
+    CHECK(io::ProductIdFromBuildProduct("hsb") == ProductId::Neutral);
     // Not prefix-matched: "w3" must not swallow an unrelated future product
     // whose name happens to start with it.
     CHECK(io::ProductIdFromBuildProduct("w3something") == ProductId::Neutral);
@@ -184,6 +188,7 @@ TEST_CASE("ProductId holds the values the C ABI emits") {
     CHECK(static_cast<int>(ProductId::D3) == 4);
     CHECK(static_cast<int>(ProductId::D2r) == 5);
     CHECK(static_cast<int>(ProductId::D4) == 6);
+    CHECK(static_cast<int>(ProductId::Overwatch) == 7);
 }
 
 // ---------------------------------------------------------------------------

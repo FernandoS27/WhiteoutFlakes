@@ -34,6 +34,7 @@ private:
     void BuildWmoDoodadSets(WowAppearance& wow);
     void BuildD3Equip();
     void BuildD2rParts();
+    void BuildOwParts();
     void BuildD4Wardrobe();
     void BuildD4Clip();
     void BuildD4Effects();

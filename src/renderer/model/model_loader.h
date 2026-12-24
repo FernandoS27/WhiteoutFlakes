@@ -74,6 +74,8 @@ class D3ModelAdapter;
 class D2rAssetCache;
 class D2rModelAdapter;
 class D4AssetCache;
+class OwAssetCache;
+class OwModelAdapter;
 class D4ModelAdapter;
 struct WemDocument;
 struct WemSourceResult;
@@ -480,6 +482,18 @@ public:
     ///        unit's choices name: the host's cue to reload.
     bool RestyleD2rUnit(u32 actorHandle);
 #endif
+#if WDX_ENABLE_OVERWATCH
+    // Overwatch's looks, materials and catalog, shared by every actor. A host
+    // reads the catalog on a task once the storage is up (OwCatalog::Read) and
+    // hands it over here.
+    io::OwAssetCache& OwCache();
+
+    /// @brief The Overwatch adapter @p actorHandle draws through, or null.
+    std::shared_ptr<io::OwModelAdapter> OwAdapterOf(u32 actorHandle);
+
+    /// @brief Refit @p actorHandle to what its adapter's parts now show.
+    void RestyleOwModel(u32 actorHandle);
+#endif
 #if WDX_ENABLE_D4
     // Diablo IV's install: its CoreTOC, reader and parsed files, shared by
     // every actor. A host opens it on a task once the storage is up
@@ -693,6 +707,9 @@ private:
     // names them. Lazy, as D3's cache is.
     std::unique_ptr<io::D2rAssetCache> d2rCache_;
     std::unique_ptr<profiles::diablo2r::D2rUnitAppearance> d2rUnits_;
+#endif
+#if WDX_ENABLE_OVERWATCH
+    std::unique_ptr<io::OwAssetCache> owCache_;
 #endif
 #if WDX_ENABLE_D4
     std::unique_ptr<io::D4AssetCache> d4Cache_;

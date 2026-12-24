@@ -84,6 +84,7 @@ constexpr SettingsShot kSettings[] = {
     {"settings-d3", ProductId::D3, false},   {"settings-d3-io", ProductId::D3, true},
     {"settings-d2r", ProductId::D2r, false}, {"settings-d2r-io", ProductId::D2r, true},
     {"settings-d4", ProductId::D4, false},   {"settings-d4-io", ProductId::D4, true},
+    {"settings-ow", ProductId::Overwatch, false}, {"settings-ow-io", ProductId::Overwatch, true},
 };
 
 } // namespace
@@ -501,6 +502,8 @@ constexpr ShotInstance kRows[] = {
     {.name = "settings-d2r-io"},
     {.name = "settings-d4"},
     {.name = "settings-d4-io"},
+    {.name = "settings-ow"},
+    {.name = "settings-ow-io"},
     {.name = "hotkeys"},
     {.name = "hotkeys-conflict"},
     {.name = "themes"},

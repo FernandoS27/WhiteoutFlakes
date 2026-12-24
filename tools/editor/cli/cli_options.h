@@ -103,6 +103,8 @@ struct AnimScenario {
     std::vector<std::pair<i32, std::string>> d2rItems;
     /// The weapon class a unit's states play for (`1hs`); empty for its own.
     std::string d2rWeaponClass;
+    /// An Overwatch model's parts to hide or show, by their place in its list.
+    std::vector<std::pair<u32, bool>> owParts;
     /// A Diablo IV actor's dye, by the install's Dye name (`Purple`).
     std::string d4Dye;
     /// A Diablo IV player's, mount's or NPC's outfit: D4PlayerDesc::Parse's

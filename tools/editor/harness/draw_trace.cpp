@@ -433,6 +433,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     model::Actor& hero = *spawned.front();
     draw_trace::ApplyD3Outfit(renderer, scene, spawned, anim, ctx.model, ctx.contentRoot);
     draw_trace::ApplyD2rParts(renderer, spawned, anim, ctx.model);
+    draw_trace::SetOwParts(renderer, spawned, anim);
     draw_trace::ApplyD4Dye(renderer, spawned, anim);
     draw_trace::ApplyWmoDoodadSets(renderer, spawned, anim);
     if (const auto failed = draw_trace::AttachAnimations(scene, spawned, attachAnims))

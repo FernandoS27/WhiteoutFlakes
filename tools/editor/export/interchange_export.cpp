@@ -140,6 +140,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     wemOptions.retargetHeroesToStarCraft2 = bakeSurface;
     wemOptions.composedMedia = true;
     wemOptions.drawnSectionsOnly = options.drawnSectionsOnly;
+    wemOptions.bakePhysics = options.bakePhysics;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
     std::map<u32, tx::Texture> media;
     staged.document = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns, &media);
@@ -178,6 +179,8 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // A glow only a section's strength records (Diablo II Resurrected's).
     if (options.textures && subject.provider != nullptr)
         BakeOrmGlow(document, subject.provider, staged.baked.baked, report.diagnostics);
+    if (options.textures)
+        BakeOverwatchMaps(document, subject.provider, staged.baked.baked, false, report.diagnostics);
     // A derive that failed leaves its profile declared with no materials behind
     // it, and the authored slots are better than none.
     const auto hasMaterials = [&](wem::ProfileId id) {

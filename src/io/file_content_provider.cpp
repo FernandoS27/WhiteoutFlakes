@@ -27,6 +27,9 @@
 #if WDX_ENABLE_D4
 #include "io/d4/d4_paths.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_paths.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -39,8 +42,8 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <shared_mutex>
+#include <span>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -135,7 +138,7 @@ struct FileContentProvider::Impl {
 
     FileResolver resolver;
 
-    std::array<GameSlot, static_cast<usize>(ProductId::D4) + 1> games; // indexed by ProductId
+    std::array<GameSlot, static_cast<usize>(ProductId::Overwatch) + 1> games; // indexed by ProductId
 
     // ---- Request queue (guarded by reqMu) ----
     // `pending` is the worker's input. `alive` tracks every id that has been
@@ -280,6 +283,85 @@ struct FileContentProvider::Impl {
                       std::memory_order_release);
     }
 
+    RequestResult Answer(const ContentRef& ref) {
+        // A read that cannot be answered any other way is what "actually
+        // needed" means: this is where a deferred build is paid for, on a
+        // worker thread rather than on whichever thread last touched a
+        // setting. The shared lock lets any number of workers read
+        // concurrently; only reconfiguration takes the exclusive one.
+        RequestResult result;
+        if (ref.IsFileId()) {
+            // A fileDataID names a file in a CASC root manifest and
+            // nowhere else, so there is nothing to try first.
+            EnsureStorage();
+            std::shared_lock sg(storageMu);
+            ReadFileId(ref.fileId, result);
+        } else {
+            {
+                std::shared_lock sg(storageMu);
+                ReadDisk(ref.path, result);
+            }
+            // Only a disk miss is worth opening an install for. Every read
+            // this process makes before content is loaded is an
+            // engine-shipped asset sitting beside the executable — the BLS
+            // shader pack, the PSO trace — and they all land above.
+            if (!result.ok) {
+                EnsureStorage();
+                std::shared_lock sg(storageMu);
+                ReadStorage(ref.path, result);
+            }
+            const ProductId other = fallback.load(std::memory_order_acquire);
+            if (!result.ok && other != ProductId::Neutral && other != active.load(std::memory_order_acquire)) {
+                EnsureStorage(false, nullptr, other);
+                std::shared_lock sg(storageMu);
+                ReadStorage(ref.path, result, &games[static_cast<usize>(other)]);
+            }
+#if WDX_ENABLE_D2R
+            // Diablo II Resurrected's storage roots every name at `data:`
+            // and no other game's does, so such a path is read there
+            // whichever game is active: a `.wem` of a unit names its
+            // textures so.
+            if (!result.ok && other != ProductId::D2r &&
+                active.load(std::memory_order_acquire) != ProductId::D2r && D2rIsCascPath(ref.path)) {
+                {
+                    std::unique_lock sg(storageMu);
+                    Configure(ProductId::D2r);
+                }
+                EnsureStorage(false, nullptr, ProductId::D2r);
+                std::shared_lock sg(storageMu);
+                ReadStorage(ref.path, result, &games[static_cast<usize>(ProductId::D2r)]);
+            }
+#endif
+#if WDX_ENABLE_D4
+            // The same for Diablo IV, whose storage roots every name at `base:`.
+            if (!result.ok && other != ProductId::D4 &&
+                active.load(std::memory_order_acquire) != ProductId::D4 && D4IsCascPath(ref.path)) {
+                {
+                    std::unique_lock sg(storageMu);
+                    Configure(ProductId::D4);
+                }
+                EnsureStorage(false, nullptr, ProductId::D4);
+                std::shared_lock sg(storageMu);
+                ReadStorage(ref.path, result, &games[static_cast<usize>(ProductId::D4)]);
+            }
+#endif
+#if WDX_ENABLE_OVERWATCH
+            // And for Overwatch, whose files are all in its manifests' folders.
+            if (!result.ok && other != ProductId::Overwatch &&
+                active.load(std::memory_order_acquire) != ProductId::Overwatch && OwIsCascPath(ref.path)) {
+                {
+                    std::unique_lock sg(storageMu);
+                    Configure(ProductId::Overwatch);
+                }
+                EnsureStorage(false, nullptr, ProductId::Overwatch);
+                std::shared_lock sg(storageMu);
+                ReadStorage(ref.path, result, &games[static_cast<usize>(ProductId::Overwatch)]);
+            }
+#endif
+        }
+        return result;
+    }
+
     void WorkerLoop() {
         while (true) {
             std::shared_ptr<PendingRequest> req;
@@ -298,68 +380,7 @@ struct FileContentProvider::Impl {
                 }
             }
 
-            // A read that cannot be answered any other way is what "actually
-            // needed" means: this is where a deferred build is paid for, on a
-            // worker thread rather than on whichever thread last touched a
-            // setting. The shared lock lets any number of workers read
-            // concurrently; only reconfiguration takes the exclusive one.
-            RequestResult result;
-            if (req->ref.IsFileId()) {
-                // A fileDataID names a file in a CASC root manifest and
-                // nowhere else, so there is nothing to try first.
-                EnsureStorage();
-                std::shared_lock sg(storageMu);
-                ReadFileId(req->ref.fileId, result);
-            } else {
-                {
-                    std::shared_lock sg(storageMu);
-                    ReadDisk(req->ref.path, result);
-                }
-                // Only a disk miss is worth opening an install for. Every read
-                // this process makes before content is loaded is an
-                // engine-shipped asset sitting beside the executable — the BLS
-                // shader pack, the PSO trace — and they all land above.
-                if (!result.ok) {
-                    EnsureStorage();
-                    std::shared_lock sg(storageMu);
-                    ReadStorage(req->ref.path, result);
-                }
-                const ProductId other = fallback.load(std::memory_order_acquire);
-                if (!result.ok && other != ProductId::Neutral && other != active.load(std::memory_order_acquire)) {
-                    EnsureStorage(false, nullptr, other);
-                    std::shared_lock sg(storageMu);
-                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(other)]);
-                }
-#if WDX_ENABLE_D2R
-                // Diablo II Resurrected's storage roots every name at `data:`
-                // and no other game's does, so such a path is read there
-                // whichever game is active: a `.wem` of a unit names its
-                // textures so.
-                if (!result.ok && other != ProductId::D2r &&
-                    active.load(std::memory_order_acquire) != ProductId::D2r && D2rIsCascPath(req->ref.path)) {
-                    {
-                        std::unique_lock sg(storageMu);
-                        Configure(ProductId::D2r);
-                    }
-                    EnsureStorage(false, nullptr, ProductId::D2r);
-                    std::shared_lock sg(storageMu);
-                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(ProductId::D2r)]);
-                }
-#endif
-#if WDX_ENABLE_D4
-                // The same for Diablo IV, whose storage roots every name at `base:`.
-                if (!result.ok && other != ProductId::D4 &&
-                    active.load(std::memory_order_acquire) != ProductId::D4 && D4IsCascPath(req->ref.path)) {
-                    {
-                        std::unique_lock sg(storageMu);
-                        Configure(ProductId::D4);
-                    }
-                    EnsureStorage(false, nullptr, ProductId::D4);
-                    std::shared_lock sg(storageMu);
-                    ReadStorage(req->ref.path, result, &games[static_cast<usize>(ProductId::D4)]);
-                }
-#endif
-            }
+            RequestResult result = Answer(req->ref);
 
             // Re-check cancellation between IO and delivery so a Cancel that
             // races the read still suppresses the callback.
@@ -424,6 +445,12 @@ struct FileContentProvider::Impl {
     }
 
     void ReadDisk(const std::string& path, RequestResult& out) const {
+#if WDX_ENABLE_OVERWATCH
+        // A GUID is no loose file's name, and looking for one takes longer than
+        // the read: opening a model asks for 55,000 of them.
+        if (OwIsCascPath(path))
+            return;
+#endif
         const fs::path resolved = ResolveDisk(path);
         std::vector<u8> bytes;
         if (ReadDiskFile(resolved, bytes)) {
@@ -657,12 +684,10 @@ std::vector<std::string> FileContentProvider::ListFiles(const std::string& direc
     const bool absolute = FsPathFromUtf8(directory).is_absolute();
     const std::string dir = absolute ? directory : NormalizeListingDir(directory);
 
-    // Ordered + deduped: the same logical file usually exists under several
-    // CASC mod prefixes, and disk copies shadow archive ones.
-    std::set<std::string> out;
+    std::vector<std::string> out;
     auto consider = [&](std::string relPath) {
         if (MatchesListingDir(relPath, dir, recursive))
-            out.insert(std::move(relPath));
+            out.push_back(std::move(relPath));
     };
 
     std::shared_lock sg(impl_->storageMu);
@@ -677,7 +702,7 @@ std::vector<std::string> FileContentProvider::ListFiles(const std::string& direc
                 if (absolute) {
                     std::string abs = PathToUtf8(p);
                     std::replace(abs.begin(), abs.end(), '\\', '/');
-                    out.insert(std::move(abs));
+                    out.push_back(std::move(abs));
                     return;
                 }
                 std::error_code re;
@@ -715,7 +740,65 @@ std::vector<std::string> FileContentProvider::ListFiles(const std::string& direc
     if (const auto& storage = impl_->Slot().storage; storage && !absolute)
         storage->List(consider);
 
-    return {out.begin(), out.end()};
+    // Ordered + deduped: the same logical file usually exists under several
+    // CASC mod prefixes, and disk copies shadow archive ones. Sorted at the end:
+    // an Overwatch install lists a million files.
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+void FileContentProvider::ForEachStoredFile(const std::function<void(std::string_view)>& each) const {
+    impl_->EnsureStorage();
+    std::shared_lock sg(impl_->storageMu);
+    if (const auto& storage = impl_->Slot().storage)
+        storage->ForEach(each);
+}
+
+bool FileContentProvider::ReadFiles(std::span<const std::string> paths,
+                                    const std::function<void(usize, std::vector<u8>&&)>& each,
+                                    ProgressMonitor* progress) const {
+    // Bounds what is held at once; the threads are started again for each window.
+    constexpr usize kWindow = 4096;
+    const usize most = std::clamp<usize>(std::thread::hardware_concurrency(), 2, 10);
+    for (usize base = 0; base < paths.size(); base += kWindow) {
+        if (progress && progress->Cancelled())
+            return false;
+        std::vector<std::vector<u8>> window(std::min(kWindow, paths.size() - base));
+        std::atomic<usize> next{0};
+        const auto work = [&] {
+            for (usize i; (i = next.fetch_add(1)) < window.size();)
+                window[i] = impl_->Answer(ContentRef::FromPath(paths[base + i])).data;
+        };
+        std::vector<std::thread> helpers;
+        for (usize i = 1; i < std::min(most, window.size()); ++i)
+            helpers.emplace_back(work);
+        work();
+        for (std::thread& helper : helpers)
+            helper.join();
+        for (usize i = 0; i < window.size(); ++i)
+            each(base + i, std::move(window[i]));
+        if (progress)
+            progress->Worked(window.size());
+    }
+    return true;
+}
+
+std::string FileContentProvider::InstallStamp() const {
+    std::vector<u8> build, keys;
+    if (!ReadDiskFile(FsPathFromUtf8(InstallPath()) / ".build.info", build))
+        return {};
+    // A key more is a file more that can be read.
+    ReadDiskFile(FsPathFromUtf8(TactKeyPath()), keys);
+    u64 hash = 0xCBF29CE484222325ull; // FNV-1a
+    for (const auto* bytes : {&build, &keys}) {
+        for (const u8 byte : *bytes)
+            hash = (hash ^ byte) * 0x100000001B3ull;
+        hash = (hash ^ 0xFF) * 0x100000001B3ull;
+    }
+    char text[24];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
+    return text;
 }
 
 u32 FileContentProvider::FileIdForPath(const std::string& path) const {

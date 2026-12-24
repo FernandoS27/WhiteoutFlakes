@@ -115,7 +115,7 @@ int main(int argc, char* argv[]) {
     if (const auto& name = options.drawTraceOptions.game; !name.empty()) {
         const auto game = wf::cli::TraceGameFromName(name);
         if (!game) {
-            std::cerr << "[dtrace] --draw-trace-game: expected wc3|wow|sc2|heroes|d3|d2r|d4, got '"
+            std::cerr << "[dtrace] --draw-trace-game: expected wc3|wow|sc2|heroes|d3|d2r|d4|ow, got '"
                       << name << "'" << std::endl;
             return 2;
         }

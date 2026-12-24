@@ -74,6 +74,8 @@ inline ProductId ProductIdFromBuildProduct(std::string_view name) {
         // `.build.info` leaves Product empty); the test-realm codes are assumed.
         {"fenris", ProductId::D4},  {"fenrist", ProductId::D4},
         {"fenrisb", ProductId::D4},
+        // Overwatch: the build config says the first, `.build.info` the second
+        {"prometheus", ProductId::Overwatch}, {"pro", ProductId::Overwatch},
     };
     for (const Entry& e : kTable) {
         if (k == e.key)

@@ -2,30 +2,27 @@
 
 #include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_wem_maps.h"
+#include "io/wem/adapter_wem_export.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
-#include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/sno/d4/appearance.h>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <set>
-#include <span>
 #include <string>
-#include <type_traits>
-#include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -33,12 +30,12 @@ namespace whiteout::flakes::io {
 namespace {
 
 namespace wem = ::whiteout::models::wem;
-namespace geom = ::whiteout::models::wem::geom;
 namespace tx = ::whiteout::textures;
 namespace d4p = ::whiteout::flakes::renderer::profiles::diablo4;
 using renderer::model::MeshData;
 using renderer::model::SkinWeightData;
 using namespace d4_export;
+namespace shared = adapter_export;
 
 // GetMeshes' baked record (DescribeD4Vertex).
 struct BakedVertex {
@@ -50,60 +47,24 @@ struct BakedVertex {
     std::array<u8, 4> color;
 };
 static_assert(sizeof(BakedVertex) == 60, "DescribeD4Vertex is 60 bytes");
-static_assert(sizeof(Vector3f) == 12 && sizeof(Quaternion) == 16);
-
-std::string Unique(std::string name, std::set<std::string>& used) {
-    if (used.insert(name).second)
-        return name;
-    for (u32 k = 2;; ++k)
-        if (std::string candidate = name + "_" + std::to_string(k); used.insert(candidate).second)
-            return candidate;
-}
 
 // ---------------------------------------------------------------------------
 // Nodes
 // ---------------------------------------------------------------------------
 
-void BuildNodes(const D4ModelAdapter& adapter, const std::vector<i32>& parents, wem::Model& model) {
-    wem::NodeTree& tree = model.nodes;
-    tree.rig = wem::RigConvention::ExplicitBind;
-    wem::PoseSchema bind;
-    bind.name = "bind";
-    bind.space = wem::PoseSpace::Model;
-    bind.inverse = true;
-    bind.storage = wem::PoseStorage::Matrix;
-    tree.poseSchema.push_back(bind);
-    tree.authoritativePose = 0;
-
+/// The root and one a bone, named by hash.
+std::vector<shared::Node> NodesOf(D4ModelAdapter& adapter) {
+    const std::vector<i32> parents = adapter.GetSkeleton().nodeParents;
     const auto& bones = adapter.Appearance().skeleton.bones;
     std::set<std::string> used;
-    std::vector<Matrix44f> world;
+    std::vector<shared::Node> out;
     for (usize n = 0; n < adapter.NodeCount(); ++n) {
-        wem::Node node;
         char name[24] = "root";
         if (n > 0 && n - 1 < bones.size())
             std::snprintf(name, sizeof(name), "bone_%08x", bones[n - 1].hash);
-        node.name = Unique(name, used);
-        node.kind = wem::NodeKind::Bone;
-        node.resetPayloadForKind();
-        const i32 parent = n < parents.size() ? parents[n] : -1;
-        node.parent = parent >= 0 ? static_cast<u32>(parent) : wem::kInvalidNode;
-        const Matrix44f local = parent >= 0 ? adapter.RestWorld(n) * Matrix44f::inverse(adapter.RestWorld(static_cast<usize>(parent)))
-                                            : adapter.RestWorld(n);
-        node.local = wem::FromMatrix(local);
-        // The bind is the composition WEM itself makes of the locals, so a
-        // vertex at bind skins by the identity.
-        const Matrix44f own = wem::ToMatrix(node.local);
-        world.push_back(node.parent != wem::kInvalidNode ? own * world[node.parent] : own);
-        tree.add(std::move(node));
+        out.push_back({shared::UniqueName(name, used), n < parents.size() ? parents[n] : -1, n, adapter.RestWorld(n)});
     }
-    tree.conformPoses();
-    for (u32 n = 0; n < tree.size(); ++n) {
-        wem::Node& node = tree.nodes[n];
-        node.poseMatrices.assign(node.poses.size(), Matrix44f::identity());
-        node.poseMatrices[0] = Matrix44f::inverse(world[n]);
-        node.poses[0] = wem::FromMatrix(node.poseMatrices[0]);
-    }
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +113,7 @@ u32 TextureFor(i32 index, wem::ColorSpace space, const std::vector<renderer::mod
 u32 AddComposed(tx::Texture pixels, const std::string& name, wem::ColorSpace space, MaterialTable& table,
                 wem::Document& document, std::map<u32, tx::Texture>& media) {
     wem::TextureRef ref;
-    ref.path = Unique(name, table.composedNames) + ".png";
+    ref.path = shared::UniqueName(name, table.composedNames) + ".png";
     ref.declaredSpace = space;
     const u32 index = static_cast<u32>(document.textures.size());
     document.textures.push_back(std::move(ref));
@@ -194,7 +155,7 @@ u32 SlotFor(const D4ModelAdapter& adapter, usize g, const d4p::D4Surface& surfac
         name += "_dye" + std::to_string(adapter.Dyes()[static_cast<usize>(key.second)].snoId);
 
     wem::Material material;
-    material.name = Unique(name, table.names);
+    material.name = shared::UniqueName(name, table.names);
     wem::CommonMaterial& common = material.InitCommon();
     common.body = wem::PbrDeferredBody{};
     wem::PbrDeferredBody& body = *common.pbr();
@@ -334,264 +295,18 @@ u32 SlotFor(const D4ModelAdapter& adapter, usize g, const d4p::D4Surface& surfac
 // Geometry
 // ---------------------------------------------------------------------------
 
-struct Influences {
-    std::array<u32, 4> node{};
-    std::array<f32, 4> weight{};
-    u32 count = 0;
-};
-
-/// A vertex's live lanes, one a node, summing to 1; the root without any.
-Influences InfluencesOf(const renderer::model::VertexInfluence* in, usize nodes) {
-    Influences out;
-    f32 total = 0.0f;
-    for (int lane = 0; in && lane < 4; ++lane) {
-        const i32 node = in->boneIdx[lane];
-        if (!(in->weight[lane] > 0.0f) || node < 0 || static_cast<usize>(node) >= nodes)
-            continue;
-        const u32 mapped = static_cast<u32>(node);
-        u32 k = 0;
-        while (k < out.count && out.node[k] != mapped)
-            ++k;
-        if (k == out.count) {
-            out.node[k] = mapped;
-            out.weight[k] = 0.0f;
-            ++out.count;
-        }
-        out.weight[k] += in->weight[lane];
-        total += in->weight[lane];
-    }
-    for (u32 k = 0; k < out.count; ++k)
-        out.weight[k] /= total;
-    if (out.count == 0) {
-        out.node[0] = 0;
-        out.weight[0] = 1.0f;
-        out.count = 1;
+/// @p data's record, for the shared mesh; empty for any other.
+std::vector<shared::Vertex> VerticesOf(const MeshData& data) {
+    std::vector<shared::Vertex> out;
+    if (data.baked.stride != sizeof(BakedVertex))
+        return out;
+    out.resize(data.baked.data.size() / sizeof(BakedVertex));
+    for (usize k = 0; k < out.size(); ++k) {
+        BakedVertex v;
+        std::memcpy(&v, data.baked.data.data() + k * sizeof(v), sizeof(v));
+        out[k] = {v.position, v.normal, v.tangent, {v.uv}};
     }
     return out;
-}
-
-/// One drawn geoset as a mesh of one section, at bind in model space, as the
-/// rest draws the raw buffer.
-bool BuildMesh(usize g, const MeshData& data, const SkinWeightData* skin, usize nodes, u32 slot,
-               const std::string& name, wem::Model& model, wem::Diagnostics& diagnostics) {
-    const usize count = data.baked.stride == sizeof(BakedVertex) ? data.baked.data.size() / sizeof(BakedVertex) : 0;
-    if (count == 0 || (skin && skin->influences.size() != count))
-        return false;
-    std::vector<BakedVertex> vertices(count);
-    std::memcpy(vertices.data(), data.baked.data.data(), count * sizeof(BakedVertex));
-
-    geom::MeshBuilder builder;
-    wem::MeshSection section;
-    section.name = name;
-    section.materialSlot = slot;
-    const u32 sectionIndex = builder.addSection(std::move(section));
-
-    // Welded with every vertex at its place that deforms alike: a seam's
-    // corners keep their own normals and UVs.
-    std::vector<geom::VertexId> vertexOf(count);
-    std::unordered_map<std::string, geom::VertexId> welded;
-    for (usize k = 0; k < count; ++k) {
-        const Influences influences = InfluencesOf(skin ? &skin->influences[k] : nullptr, nodes);
-        const Vector3f& position = vertices[k].position;
-        std::string key(reinterpret_cast<const char*>(&position), sizeof(position));
-        key.append(reinterpret_cast<const char*>(influences.node.data()), sizeof(u32) * influences.count);
-        key.append(reinterpret_cast<const char*>(influences.weight.data()), sizeof(f32) * influences.count);
-        if (const auto found = welded.find(key); found != welded.end()) {
-            vertexOf[k] = found->second;
-            continue;
-        }
-        const geom::VertexId vertex = builder.addVertex(position);
-        for (u32 i = 0; i < influences.count; ++i)
-            builder.addInfluence(vertex, influences.node[i], influences.weight[i]);
-        welded.emplace(std::move(key), vertex);
-        vertexOf[k] = vertex;
-    }
-
-    for (usize i = 0; i + 2 < data.indices.size(); i += 3) {
-        const u32 corners[3] = {data.indices[i], data.indices[i + 1], data.indices[i + 2]};
-        if (corners[0] >= count || corners[1] >= count || corners[2] >= count)
-            continue;
-        const geom::FaceId face =
-            builder.addTriangle(vertexOf[corners[0]], vertexOf[corners[1]], vertexOf[corners[2]], sectionIndex);
-        for (u32 c = 0; c < 3; ++c) {
-            const BakedVertex& v = vertices[corners[c]];
-            builder.setCornerAttr(face, c, geom::names::kNormal, v.normal);
-            builder.setCornerAttr(face, c, geom::names::kTangent, v.tangent);
-            builder.setCornerAttr(face, c, geom::names::uv(0), v.uv);
-        }
-    }
-
-    geom::MeshBuilder::BuildOutcome outcome = builder.build();
-    if (outcome.mesh.faceCount() == 0)
-        return false;
-    if (outcome.repairStats.facesDropped != 0)
-        diagnostics.info(wem::DiagCode::Unspecified,
-                         "geoset " + std::to_string(g) + ": " + std::to_string(outcome.repairStats.facesDropped) +
-                             " triangle(s) with no area left out");
-    outcome.mesh.name = name;
-    outcome.mesh.recomputeBounds();
-    model.meshes.push_back(std::move(outcome.mesh));
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// Animation
-// ---------------------------------------------------------------------------
-
-/// One key per frame at @p fps over [0, endMs], the last on the end.
-std::vector<i32> KeyTimesMs(i32 endMs, u32 fps) {
-    std::vector<i32> out;
-    for (u32 k = 0;; ++k) {
-        const i32 ms = static_cast<i32>(std::lround(static_cast<f64>(k) * 1000.0 / fps));
-        if (ms >= endMs)
-            break;
-        out.push_back(ms);
-    }
-    out.push_back(std::max(endMs, 0));
-    if (out.size() > 1 && out[out.size() - 2] == out.back())
-        out.pop_back();
-    return out;
-}
-
-bool Near(const Vector3f& a, const Vector3f& b, f32 eps) {
-    return std::fabs(a.x - b.x) <= eps && std::fabs(a.y - b.y) <= eps && std::fabs(a.z - b.z) <= eps;
-}
-
-bool Near(const Quaternion& a, const Quaternion& b, f32 eps) {
-    const f32 dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    return std::fabs(dot) >= 1.0f - eps;
-}
-
-u32 ChannelFor(wem::Model& model, u32 node, wem::Channel property, geom::AttrType type) {
-    for (const wem::AnimChannel& channel : model.animChannels.channels)
-        if (channel.target.kind == wem::TrackTarget::Kind::Node && channel.target.node == node &&
-            channel.target.channel == property)
-            return channel.id;
-    wem::AnimChannel channel;
-    channel.id = model.animChannels.nextFreeId();
-    channel.target.kind = wem::TrackTarget::Kind::Node;
-    channel.target.node = node;
-    channel.target.channel = property;
-    channel.valueType = type;
-    return model.animChannels.add(channel);
-}
-
-/// @p keys as a track, one key when they hold still, none when they hold the bind.
-template <class T>
-void Track(wem::Model& model, u32 node, wem::Channel property, const std::vector<f32>& times,
-           const std::vector<T>& keys, const T& bind, f32 eps, wem::SubTrackContainer& container) {
-    const auto still = [&](const T& value) {
-        return std::all_of(keys.begin(), keys.end(), [&](const T& key) { return Near(key, value, eps); });
-    };
-    if (keys.empty() || still(bind))
-        return;
-    constexpr bool rotation = std::is_same_v<T, Quaternion>;
-    wem::SubTrack track;
-    track.channel = ChannelFor(model, node, property, rotation ? geom::AttrType::Quat : geom::AttrType::F32x3);
-    track.interp = rotation ? wem::Interpolation::Slerp : wem::Interpolation::Linear;
-    const usize used = still(keys.front()) ? 1 : keys.size();
-    track.times.assign(times.begin(), times.begin() + static_cast<std::ptrdiff_t>(used));
-    track.values.resize(used * sizeof(T));
-    std::memcpy(track.values.data(), keys.data(), used * sizeof(T));
-    container.subTracks.push_back(std::move(track));
-}
-
-/// Each sequence from the adapter's own pose: a node's local is its world
-/// under its parent's, so WEM's composition gives the world the viewer draws
-/// (the game's composition takes the parent's largest scale, which a key on
-/// the axes cannot always hold: said below).
-void BuildClips(const D4ModelAdapter& adapter, const std::vector<i32>& parents, wem::Document& document,
-                wem::Diagnostics& diagnostics) {
-    if (!adapter.Animation())
-        return;
-    struct {
-        u32 keys = 0;
-        f32 worst = 0.0f;
-        std::string where;
-    } shear;
-    wem::Model& model = document.models.front();
-    const usize nodes = adapter.NodeCount();
-    const std::vector<renderer::model::SequenceInfo> table = adapter.GetSequences();
-    std::vector<usize> order;
-    const i32 rest = adapter.RestSequence();
-    if (rest >= 0 && static_cast<usize>(rest) < table.size())
-        order.push_back(static_cast<usize>(rest));
-    for (usize s = 0; s < table.size(); ++s)
-        if (static_cast<i32>(s) != rest)
-            order.push_back(s);
-    for (const usize s : order) {
-        const i32 length = std::max(table[s].endMs - table[s].startMs, 0);
-        const std::vector<i32> ms = KeyTimesMs(length, kD4ExportFps);
-        std::vector<f32> times(ms.size());
-        for (usize k = 0; k < ms.size(); ++k)
-            times[k] = static_cast<f32>(ms[k]) / 1000.0f;
-        const bool loops = !table[s].nonLooping;
-
-        std::vector<std::vector<wem::Transform>> keys(nodes);
-        for (usize k = 0; k < ms.size(); ++k) {
-            ClipRef play;
-            play.sequence = static_cast<i32>(s);
-            play.timeMs = table[s].startMs + ms[k];
-            play.elapsedMs = ms[k];
-            play.loop = loops;
-            const std::vector<Matrix44f> worlds = adapter.Evaluate(PoseRequest::OneClip(play)).boneWorldMatrices;
-            for (usize n = 0; n < nodes; ++n) {
-                const Matrix44f& world = n < worlds.size() ? worlds[n] : adapter.RestWorld(n);
-                const i32 parent = parents[n];
-                const Matrix44f parentWorld = parent < 0                                     ? Matrix44f::identity()
-                                              : static_cast<usize>(parent) < worlds.size() ? worlds[static_cast<usize>(parent)]
-                                                                                           : adapter.RestWorld(static_cast<usize>(parent));
-                const Matrix44f local = world * Matrix44f::inverse(parentWorld);
-                keys[n].push_back(wem::FromMatrix(local));
-                const Matrix44f back = wem::ToMatrix(keys[n].back());
-                f32 residual = 0.0f;
-                for (int r = 0; r < 3; ++r)
-                    for (int c = 0; c < 3; ++c)
-                        residual = std::max(residual, std::fabs(back.data[r][c] - local.data[r][c]));
-                if (residual > 1e-4f) {
-                    ++shear.keys;
-                    if (residual > shear.worst) {
-                        shear.worst = residual;
-                        shear.where = table[s].name + ", " + model.nodes.nodes[n].name;
-                    }
-                }
-            }
-        }
-
-        wem::Clip clip;
-        clip.name = table[s].name;
-        clip.model = 0;
-        clip.duration = static_cast<f32>(length) / 1000.0f;
-        clip.looping = loops;
-        wem::SubTrackContainer container;
-        for (usize n = 0; n < nodes; ++n) {
-            const wem::Transform& bind = model.nodes.nodes[n].local;
-            std::vector<Vector3f> translation, scale;
-            std::vector<Quaternion> rotation;
-            for (const wem::Transform& key : keys[n]) {
-                translation.push_back(key.translation);
-                scale.push_back(key.scale);
-                Quaternion q = key.rotation;
-                // Each key on the side of the one before, so a slerp takes the short way.
-                if (!rotation.empty()) {
-                    const Quaternion& p = rotation.back();
-                    if (p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w < 0.0f)
-                        q = Quaternion{-q.x, -q.y, -q.z, -q.w};
-                }
-                rotation.push_back(q);
-            }
-            const u32 node = static_cast<u32>(n);
-            Track(model, node, wem::Channel::Translation, times, translation, bind.translation, 1e-6f, container);
-            Track(model, node, wem::Channel::Rotation, times, rotation, bind.rotation, 1e-7f, container);
-            Track(model, node, wem::Channel::Scale, times, scale, bind.scale, 1e-6f, container);
-        }
-        clip.containers.push_back(std::move(container));
-        document.clips.push_back(std::move(clip));
-    }
-    if (shear.keys != 0)
-        diagnostics.info(wem::DiagCode::LossyKindConversion,
-                         std::to_string(shear.keys) + " key(s) carry a shear a scale on the axes cannot hold; at "
-                                                      "worst " + std::to_string(shear.worst) + " (" + shear.where + ")");
 }
 
 } // namespace
@@ -615,8 +330,10 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
     document.declare(wem::ProfileId::Generic);
     document.defaultProfile = wem::ProfileId::Generic;
     wem::Model model;
-    const std::vector<i32> parents = adapter.GetSkeleton().nodeParents;
-    BuildNodes(adapter, parents, model);
+    const std::vector<shared::Node> nodes = NodesOf(adapter);
+    shared::BuildNodes(nodes, model);
+    std::vector<i32> nodeOf(nodes.size());
+    std::iota(nodeOf.begin(), nodeOf.end(), 0);
 
     const std::vector<MeshData> meshes = adapter.GetMeshes();
     const std::vector<SkinWeightData> skins = adapter.GetSkinWeights();
@@ -635,10 +352,16 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
         const u32 slot = SlotFor(adapter, g, surface, surfaces->AppearanceOf(surface), textures, composer, materials,
                                  model, document, media);
         const D4ModelAdapter::MaterialEntry* entry = adapter.MaterialOf(g);
-        const std::string name = Unique(entry && !entry->name.empty() ? entry->name : "geoset_" + std::to_string(g),
-                                        meshNames);
-        if (!BuildMesh(g, meshes[g], g < skins.size() ? &skins[g] : nullptr, adapter.NodeCount(), slot, name, model,
-                       diagnostics))
+        const std::vector<shared::Vertex> vertices = VerticesOf(meshes[g]);
+        shared::Geoset geoset;
+        geoset.index = g;
+        geoset.name = shared::UniqueName(entry && !entry->name.empty() ? entry->name : "geoset_" + std::to_string(g),
+                                         meshNames);
+        geoset.slot = slot;
+        geoset.vertices = vertices;
+        geoset.indices = meshes[g].indices;
+        geoset.skin = g < skins.size() ? &skins[g] : nullptr;
+        if (!shared::BuildMesh(geoset, nodeOf, model, diagnostics))
             diagnostics.warn(wem::DiagCode::Unspecified, "geoset " + std::to_string(g) + " has no triangles to export");
     }
     const auto said = [&](u32 count, wem::DiagCode code, const std::string& what) {
@@ -659,15 +382,12 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
                          std::to_string(materials.composed) + " map(s) composed from the game's: ORMs and dyed albedos");
     model.profileSets.push_back(std::move(materials.set));
 
-    wem::ResetExtent(model.bounds);
-    for (const wem::Mesh& mesh : model.meshes) {
-        wem::GrowExtent(model.bounds, mesh.bounds.minimum);
-        wem::GrowExtent(model.bounds, mesh.bounds.maximum);
-    }
-    wem::FinishExtent(model.bounds);
-    document.bounds = model.bounds;
+    shared::SetBounds(model, document);
     document.models.push_back(std::move(model));
-    BuildClips(adapter, parents, document, diagnostics);
+    // The game's composition takes the parent's largest scale, which a key on
+    // the axes cannot always hold: the sampling says where.
+    if (adapter.Animation())
+        shared::BuildClips(adapter, nodes, kD4ExportFps, /*physics=*/false, document, diagnostics);
 
     // Metres to the units the viewer draws the model at, a Generic document's.
     wem::RescaleResult rescaled = wem::RescaleDocument(document, d4p::Diablo4Profile::kD4UnitsToRendererUnits);

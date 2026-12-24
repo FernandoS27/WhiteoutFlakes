@@ -9,6 +9,9 @@
 #include "io/d4/d4_paths.h"
 #include "io/d4/d4_texture.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_texture.h"
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -180,6 +183,12 @@ void TextureThumbnailCache::Decode(Entry& entry) {
     if (io::D4IsCascPath(archivePath) && io::D4IsMetaTexture(*bytes)) {
         if (auto bundle = io::D4ReadTexture(*provider_, archivePath, *bytes))
             decoded = io::D4DecodeTexture(*bundle);
+    } else
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (io::OwIsTexturePath(archivePath)) {
+        if (auto bundle = io::OwReadTexture(*provider_, archivePath, *bytes))
+            decoded = io::OwDecodeTexture(*bundle);
     } else
 #endif
         decoded = renderer::model::DispatchTextureParser(ext, [&](auto& parser) { return parser.parse(*bytes); });

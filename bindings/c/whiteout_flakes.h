@@ -124,6 +124,7 @@ typedef enum {
     whiteout_flakes_ProductId_D3,
     whiteout_flakes_ProductId_D2r,
     whiteout_flakes_ProductId_D4,
+    whiteout_flakes_ProductId_Overwatch,
 } whiteout_flakes_ProductId;
 
 typedef enum {

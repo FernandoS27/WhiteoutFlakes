@@ -359,6 +359,8 @@ pub enum ProductId {
     D2r = 5,
     /// Diablo IV.
     D4 = 6,
+    /// Overwatch, either numbering.
+    Overwatch = 7,
 }
 
 impl TryFrom<i32> for ProductId {
@@ -372,6 +374,7 @@ impl TryFrom<i32> for ProductId {
             4 => Ok(ProductId::D3),
             5 => Ok(ProductId::D2r),
             6 => Ok(ProductId::D4),
+            7 => Ok(ProductId::Overwatch),
             other => Err(crate::Error::UnknownEnum {
                 name: "ProductId",
                 value: other,

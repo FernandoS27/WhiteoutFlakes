@@ -31,22 +31,4 @@ struct D2rLightRig {
 ///        back light behind the model and above it.
 D2rLightRig D2rViewerLightRig(const Vector3f& eye, const Vector3f& target);
 
-/// The key light's shadow map (`global_key_light`, the one shadow caster of
-/// the vis file): an orthographic view along the key, left-handed and
-/// row-vector, depth 0..1.
-struct D2rKeyShadow {
-    Matrix44f view = Matrix44f::identity();
-    Matrix44f proj = Matrix44f::identity();
-    f32 halfExtent = 0.0f; ///< World units.
-    f32 texel = 0.0f;      ///< World units per texel.
-};
-
-/// @brief The map over a sphere at @p center of @p radius, lit from @p keyDir
-///        (toward the light), @p resolution texels a side and none finer than
-///        @p minTexel: the game fits its map to the whole view, so a lone
-///        model is not drawn sharper than it would stand in the game. The
-///        view snaps to whole texels, so a still light does not crawl.
-D2rKeyShadow D2rKeyShadowFrame(const Vector3f& center, f32 radius, const Vector3f& keyDir, i32 resolution,
-                               f32 minTexel);
-
 } // namespace whiteout::flakes::renderer::profiles::diablo2r

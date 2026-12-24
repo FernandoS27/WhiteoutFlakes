@@ -12,6 +12,9 @@
 #include "export/texture_io.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_paths.h"
+#endif
 #include "io/storage_browser.h"
 #include "mcp/command_batch.h"
 #include "session/storage_session.h"
@@ -279,6 +282,8 @@ const char* GameName(ProductId game) {
         return "d2r";
     case ProductId::D4:
         return "d4";
+    case ProductId::Overwatch:
+        return "ow";
     default:
         return "none";
     }
@@ -287,6 +292,12 @@ const char* GameName(ProductId game) {
 bool KindMatches(const std::string& name, const std::string& kind) {
     if (kind.empty() || kind == "any")
         return true;
+#if WDX_ENABLE_OVERWATCH
+    // Its paths say what a file is by number, and end in `.model` as another game's do.
+    if (io::OwIsCascPath(name))
+        return io::Any(io::BrowseTypeOfFile(name) &
+                       (kind == "texture" ? io::BrowseType::Textures : io::BrowseType::OwHero | io::BrowseType::OwModel));
+#endif
     const usize dot = name.rfind('.');
     const std::string ext = dot == std::string::npos ? std::string() : Lower(name.substr(dot));
     if (kind == "texture")

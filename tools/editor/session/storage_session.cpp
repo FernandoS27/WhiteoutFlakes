@@ -1,5 +1,7 @@
 #include "session/storage_session.h"
 
+#include "localization.h"
+
 #include "app/viewer_tuning.h"
 #include "documents/model_formats.h"
 #include "session/game_profiles.h"
@@ -18,6 +20,9 @@
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
+#endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_asset_cache.h"
 #endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_asset_cache.h"
@@ -48,6 +53,7 @@ constexpr u64 kPreloadStorageWeight = 70;
 constexpr u64 kPreloadCharacterTablesWeight = 22;
 constexpr u64 kPreloadSkinTablesWeight = 8;
 constexpr u64 kPreloadCoreTocWeight = 30;
+constexpr u64 kPreloadOwCatalogWeight = 60;
 constexpr u64 kPrewarmCharacterTablesWeight = 3;
 constexpr u64 kPrewarmSkinTablesWeight = 1;
 
@@ -59,6 +65,12 @@ StorageSession::StorageSession(renderer::RenderService& service, io::LoadTaskRun
     // which product the provider serves is decided by applying the same value,
     // and by content loaded later.
     settingsProfile_ = LoadIoProduct();
+#if WDX_ENABLE_OVERWATCH
+    service_.Loader().OwCache().SetCatalogFile(SettingsIniPath().parent_path() / "ow_catalog.bin");
+    service_.Loader().OwCache().SetClipLabels([] {
+        return io::OwAssetCache::ClipLabels{i18n::tr("toolbar.ow_clips.partial"), i18n::tr("toolbar.ow_clips.additive")};
+    });
+#endif
 }
 
 io::FileContentProvider& StorageSession::Provider() {
@@ -107,6 +119,12 @@ void StorageSession::ApplyProfile(ProductId game, bool force) {
     if (game == ProductId::D4) {
         d4GamePrewarmed_ = false;
         service_.Loader().D4Cache().Clear();
+    }
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (game == ProductId::Overwatch) {
+        owCatalogPrewarmed_ = false;
+        service_.Loader().OwCache().Clear();
     }
 #endif
     if (onProfileApplying_)
@@ -257,6 +275,7 @@ void StorageSession::OpenStoragesAsync(std::function<void(bool ok)> onDone) {
             PrewarmWowTablesAsync();
             PrewarmSc2CatalogAsync();
             PrewarmD4GameAsync();
+            PrewarmOwCatalogAsync();
         }
         if (onDone)
             onDone(ok);
@@ -277,7 +296,13 @@ bool StorageSession::DocumentOpenWouldWait() {
 #else
     constexpr bool needGame = false;
 #endif
-    return needStorage || needTables || needGame;
+#if WDX_ENABLE_OVERWATCH
+    // And Overwatch's catalog, which says what a model is drawn with.
+    const bool needCatalog = provider.Game() == ProductId::Overwatch && !owCatalogPrewarmed_;
+#else
+    constexpr bool needCatalog = false;
+#endif
+    return needStorage || needTables || needGame || needCatalog;
 }
 
 void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
@@ -338,6 +363,19 @@ void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
             if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
                 cache.Adopt(std::move(*game));
         };
+    }
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (provider.Game() == ProductId::Overwatch && !owCatalogPrewarmed_) {
+        service_.Loader().OwCache().SetContentProvider(&provider);
+        auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
+        io::IContentProvider* reader = &provider;
+        readWeight = kPreloadOwCatalogWeight;
+        read = [reader, catalog, kept = service_.Loader().OwCache().CatalogFile()](io::ProgressMonitor& m) {
+            io::ProgressMonitor step = m.Split(kPreloadOwCatalogWeight);
+            *catalog = io::OwCatalog::Read(*reader, &step, kept);
+        };
+        adopt = [this, catalog] { AdoptOwCatalog(std::move(*catalog)); };
     }
 #endif
 
@@ -476,6 +514,77 @@ void StorageSession::PrewarmSc2CatalogAsync() {
         /*modal=*/false);
 #endif
 }
+
+void StorageSession::PrewarmOwCatalogAsync() {
+#if WDX_ENABLE_OVERWATCH
+    io::FileContentProvider& provider = Provider();
+    if (provider.Game() != ProductId::Overwatch || owCatalogPrewarmed_)
+        return;
+    if (provider.StoragesState() != io::StorageState::Open)
+        return;
+    auto& live = service_.Loader().OwCache();
+    live.SetContentProvider(&provider);
+    if (live.CatalogTried()) {
+        owCatalogPrewarmed_ = true;
+        return;
+    }
+    // Read apart from the cache and adopted on this thread, as Diablo IV's CoreTOC is.
+    auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
+    io::IContentProvider* reader = &provider;
+    tasks_.Run(
+        "Reading entities and looks",
+        [reader, catalog, kept = live.CatalogFile()](io::ProgressMonitor& m) {
+            *catalog = io::OwCatalog::Read(*reader, &m, kept);
+            return io::TaskResult::Ok();
+        },
+        [this, catalog](const io::TaskOutcome& out) {
+            if (!out.cancelled)
+                AdoptOwCatalog(std::move(*catalog));
+        },
+        /*cancellable=*/true,
+        /*modal=*/false);
+#endif
+}
+
+bool StorageSession::ReadOwCatalogFirst(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then) {
+#if WDX_ENABLE_OVERWATCH
+    const auto* files = dynamic_cast<const io::FileContentProvider*>(provider.get());
+    if (!files || files->Game() != ProductId::Overwatch)
+        return false;
+    auto& live = service_.Loader().OwCache();
+    live.SetContentProvider(provider.get());
+    if (live.CatalogTried())
+        return false;
+    auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
+    tasks_.Run(
+        "Reading entities and looks",
+        [provider, catalog, kept = live.CatalogFile()](io::ProgressMonitor& m) {
+            *catalog = io::OwCatalog::Read(*provider, &m, kept);
+            return io::TaskResult::Ok();
+        },
+        [this, provider, catalog, then = std::move(then)](const io::TaskOutcome& out) {
+            auto& cache = service_.Loader().OwCache();
+            cache.SetContentProvider(provider.get());
+            if (!out.cancelled && !cache.CatalogTried())
+                cache.AdoptCatalog(std::move(*catalog));
+            then();
+        });
+    return true;
+#else
+    (void)provider;
+    (void)then;
+    return false;
+#endif
+}
+
+#if WDX_ENABLE_OVERWATCH
+void StorageSession::AdoptOwCatalog(std::unique_ptr<io::OwCatalog> catalog) {
+    owCatalogPrewarmed_ = true;
+    // A spawn that came first read its own.
+    if (auto& cache = service_.Loader().OwCache(); !cache.CatalogTried())
+        cache.AdoptCatalog(std::move(catalog));
+}
+#endif
 
 void StorageSession::PrewarmD4GameAsync() {
 #if WDX_ENABLE_D4

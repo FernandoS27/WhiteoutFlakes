@@ -23,6 +23,7 @@ namespace whiteout::flakes::io {
 class FileContentProvider;
 class IContentProvider;
 class LoadTaskRunner;
+class OwCatalog;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -95,8 +96,18 @@ public:
     void PrewarmSc2CatalogAsync();
     /// Diablo IV: the CoreTOC and reader every spawn reads first, 0.5-0.9 s.
     void PrewarmD4GameAsync();
+    /// Overwatch: which entities, looks and clips go with a model, about 55,000
+    /// small files, 1-3 s.
+    void PrewarmOwCatalogAsync();
+    /// The same for what @p provider reads, behind a progress bar and then
+    /// @p then. False, with @p then not called, when there is nothing to wait
+    /// for: it is in hand, or that is another game.
+    bool ReadOwCatalogFirst(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then);
 
 private:
+#if WDX_ENABLE_OVERWATCH
+    void AdoptOwCatalog(std::unique_ptr<io::OwCatalog> catalog);
+#endif
     void AdoptNearbyWowKeys(const std::filesystem::path& modelPath);
 
     renderer::RenderService& service_;
@@ -117,6 +128,7 @@ private:
     bool wowTablesPrewarmed_ = false;
     bool sc2CatalogPrewarmed_ = false;
     bool d4GamePrewarmed_ = false;
+    bool owCatalogPrewarmed_ = false;
 };
 
 } // namespace whiteout::flakes

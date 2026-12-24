@@ -144,7 +144,7 @@ struct BrowseTarget {
 constexpr BrowseTarget kGames[] = {
     {ProductId::Wc3, false}, {ProductId::Wow, false}, {ProductId::Sc2, false},
     {ProductId::Sc2, true},  {ProductId::D3, false},  {ProductId::D2r, false},
-    {ProductId::D4, false},
+    {ProductId::D4, false},  {ProductId::Overwatch, false},
 };
 
 // Icon zoom range. The floor is the point where a thumbnail still reads as a
@@ -226,6 +226,8 @@ const char* GameLabel(ProductId game, bool heroes = false) {
         return "Diablo II Resurrected";
     case ProductId::D4:
         return "Diablo IV";
+    case ProductId::Overwatch:
+        return "Overwatch";
     default:
         return "(folder)";
     }

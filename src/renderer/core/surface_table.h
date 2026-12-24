@@ -33,6 +33,7 @@ enum class ProductId : u8 {
     D3 = 4,
     D2r = 5,
     D4 = 6,
+    Overwatch = 7,
 };
 
 class ISurfaceTable {

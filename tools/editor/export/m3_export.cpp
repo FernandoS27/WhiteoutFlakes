@@ -2054,6 +2054,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);
         BakeD3AlphaChains(document, subject.provider, baked, report);
         BakeD3Glow(document, subject.provider, baked, report.diagnostics);
+        BakeOverwatchMaps(document, subject.provider, baked, false, report.diagnostics);
     }
 
     const u32 teamGlowMask = options.effects && options.textures

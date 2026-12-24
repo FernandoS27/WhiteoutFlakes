@@ -52,6 +52,8 @@ const char* GameName(ProductId game, bool heroes) {
         return "d2r";
     case ProductId::D4:
         return "d4";
+    case ProductId::Overwatch:
+        return "ow";
     case ProductId::Wc3:
         return "wc3";
     default:
@@ -76,6 +78,8 @@ ProductId GameFromName(const std::string& name) {
         return ProductId::D2r;
     if (name == "d4")
         return ProductId::D4;
+    if (name == "ow")
+        return ProductId::Overwatch;
     if (name == "wc3")
         return ProductId::Wc3;
     return ProductId::Neutral;

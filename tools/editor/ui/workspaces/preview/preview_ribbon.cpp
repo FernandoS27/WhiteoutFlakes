@@ -3,6 +3,7 @@
 // Warcraft model's skin, customization and doodad sets, a Diablo III
 // character's equipment.
 
+#include "ui/workspaces/preview/ow_parts_popup.h"
 #include "ui/workspaces/preview/preview_workspace.h"
 
 #include "app/viewer_app.h"
@@ -15,6 +16,7 @@
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/game_features.h"
+#include "features/ow_parts.h"
 #include "features/wow_appearance.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
@@ -110,6 +112,7 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
             BuildWmoDoodadSets(*wow);
         BuildD3Equip();
         BuildD2rParts();
+        BuildOwParts();
         BuildD4Wardrobe();
         BuildD4Clip();
         BuildD4Effects();
@@ -290,6 +293,27 @@ void PreviewWorkspace::BuildD2rParts() {
     ui::SetNextPopupUnder(anchor);
     if (ImGui::BeginPopup("##d2rparts")) {
         d2rParts_.Build(*d2r, slots, animation);
+        ImGui::EndPopup();
+    }
+}
+
+// Overwatch's: what the model carries, and the part groups of its own mesh.
+// Absent for a model that is all one thing.
+void PreviewWorkspace::BuildOwParts() {
+    OwParts* ow = ctx_.app.Features().Ow();
+    const OwParts::Rows rows = ow ? ow->List() : OwParts::Rows{};
+    if (rows.carried.empty() && rows.groups.empty())
+        return;
+    const bool openParts = ui::RibbonButton("##owpartsbtn", ui::Icon::Person, i18n::tr("toolbar.d2r_parts"));
+    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
+    if (openParts)
+        ImGui::OpenPopup("##owparts");
+    if (ShotHolds("##owparts"))
+        ImGui::OpenPopup("##owparts", ImGuiPopupFlags_NoReopen);
+    Tip("toolbar.ow_parts.tip");
+    ui::SetNextPopupUnder(anchor);
+    if (ImGui::BeginPopup("##owparts")) {
+        BuildOwPartsPopup(*ow, rows);
         ImGui::EndPopup();
     }
 }

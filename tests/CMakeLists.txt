@@ -1432,6 +1432,17 @@ if(WDX_ENABLE_D2R)
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 endif()
+if(WDX_ENABLE_OVERWATCH)
+    # Storage names, the catalog, what a material asks for, the split by bones,
+    # and heroes of the installed game through the adapter and its clips.
+    wdx_add_test(ow_model_test ow_model_test.cpp)
+    # Heroes to WEM and, through it, glTF; the maps restated for both.
+    wdx_add_test(ow_wem_export_test ow_wem_export_test.cpp)
+    target_link_libraries(ow_wem_export_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(ow_wem_export_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+endif()
 if(WDX_ENABLE_D4)
     # A monster, a weapon and a prop through the adapter, on the installed
     # game: counts, bounds, UVs, tangent signs, the basis and the bind.

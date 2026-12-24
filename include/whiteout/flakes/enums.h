@@ -225,6 +225,7 @@ enum class ProductId : u8 {
     D3 = 4,  ///< Diablo III.
     D2r = 5, ///< Diablo II Resurrected.
     D4 = 6,  ///< Diablo IV.
+    Overwatch = 7, ///< Overwatch, either numbering.
 };
 
 /// @brief Per-material flag bits driving render-state setup.

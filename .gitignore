@@ -20,6 +20,7 @@ tools/d2r_oracle
 tools/d4_oracle
 tools/d3_particle_oracle
 tools/d4_oracle
+tools/ow_oracle
 tools/d3_shader_atlas
 tools/d4_shader_atlas
 tools/sc2_ribbon_oracle

@@ -63,9 +63,13 @@ std::string GameStorage::PathForFileId(u32 fileId) const {
     return {};
 }
 
-void GameStorage::List(const std::function<void(std::string)>& emit) const {
+void GameStorage::ForEach(const std::function<void(std::string_view)>& each) const {
     for (const auto& s : sources_)
-        s->List(emit);
+        s->ForEach(each);
+}
+
+void GameStorage::List(const std::function<void(std::string)>& emit) const {
+    ForEach([&](std::string_view stored) { emit(ToListingPath(stored)); });
 }
 
 bool GameStorage::HasListfile() const {

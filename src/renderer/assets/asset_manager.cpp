@@ -10,6 +10,9 @@
 #if WDX_ENABLE_D4
 #include "io/d4/d4_texture.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_texture.h"
+#endif
 
 #include <cornflakes/interface/asset/effect_asset_model.hpp>
 #include <cornflakes/interface/asset/pkb_reader.hpp>
@@ -526,6 +529,13 @@ bool DecodeTexture(std::span<const u8> bytes, const std::string& ext,
     // emissive and mask slots each hold both kinds.
     if (io::D4UnbundleTexture(bytes)) {
         result = io::D4DecodeTexture(bytes);
+        declared = true;
+    } else
+#endif
+#if WDX_ENABLE_OVERWATCH
+    // The same for an Overwatch texture, whose format says sRGB or not.
+    if (io::OwIsTextureBundle(bytes)) {
+        result = io::OwDecodeTexture(bytes);
         declared = true;
     } else
 #endif

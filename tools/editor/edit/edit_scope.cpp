@@ -11,6 +11,9 @@
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_model_adapter.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_model_adapter.h"
+#endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_model_adapter.h"
 #endif
@@ -119,6 +122,10 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
     // A model that exports through WEM but has no Edit Mode: said as such
     // rather than as "no model here", which would be the wrong reason.
     if (dynamic_cast<const io::D2rModelAdapter*>(source) != nullptr)
+        return answer(EditRefusal::ViewOnly, wem::ProfileId::Count);
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (dynamic_cast<const io::OwModelAdapter*>(source) != nullptr)
         return answer(EditRefusal::ViewOnly, wem::ProfileId::Count);
 #endif
 #if WDX_ENABLE_D4

@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overwatch - WhiteoutFlakes+ ガイド</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">ガイド</span>
+    </a>
+    <nav aria-label="章">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>ウィンドウ</a>
+<a class="sec" href="index.html#modes">2 つのモード</a>
+<a class="sec" href="index.html#file">タイルと「ファイル」メニュー</a>
+<a class="sec" href="index.html#menus">メニュー</a>
+<a class="sec" href="index.html#ribbon">リボン</a>
+<a class="sec" href="index.html#rail">レールとワークスペース</a>
+<a class="sec" href="index.html#tabs">ドキュメントタブ</a>
+<a class="sec" href="index.html#panels">パネル、ウィンドウ、トレイ</a>
+<a class="sec" href="index.html#open">モデルを開く</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>ビューを動かす</a>
+<a class="sec" href="navigation.html#mouse">マウス</a>
+<a class="sec" href="navigation.html#fly">飛行</a>
+<a class="sec" href="navigation.html#frame">フレーミング</a>
+<a class="sec" href="navigation.html#cube">ビューキューブ</a>
+<a class="sec" href="navigation.html#strip">ナビゲーションボタン</a>
+<a class="sec" href="navigation.html#menu">ビューバー</a>
+<a class="sec" href="navigation.html#cameras">モデルのカメラ</a>
+<a class="sec" href="navigation.html#trackpad">Mac のトラックパッドでは</a>
+<a class="sec" href="navigation.html#hand">マウスの設定</a>
+<a class="sec" href="navigation.html#switch">ツールとレベルの切り替え</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>編集モード</a>
+<button class="fold" type="button" aria-label="このセクションのページを表示または非表示にします" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">11 のワークスペース</a>
+<a class="sec" href="edit-mode.html#enter">入る、保存する、出る</a>
+<a class="sec" href="edit-mode.html#apply">適用、元に戻す、やり直し</a>
+<a class="sec" href="edit-mode.html#select">選択</a>
+<a class="sec" href="edit-mode.html#gizmo">移動、回転、スケール</a>
+<a class="sec" href="edit-mode.html#wheel">ホイール</a>
+<a class="sec" href="edit-mode.html#tools">先に見せて、あとで変更するツール</a>
+<a class="sec" href="edit-mode.html#keys">ワークスペースに共通のキー</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>ノード</a>
+<a class="sec" href="nodes.html#for">用途</a>
+<a class="sec" href="nodes.html#controls">特に重要なコントロール</a>
+<a class="sec" href="nodes.html#setup">設定</a>
+<a class="sec" href="nodes.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>メッシュ</a>
+<a class="sec" href="mesh.html#for">用途</a>
+<a class="sec" href="mesh.html#controls">特に重要なコントロール</a>
+<a class="sec" href="mesh.html#setup">設定</a>
+<a class="sec" href="mesh.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">用途</a>
+<a class="sec" href="uv.html#controls">特に重要なコントロール</a>
+<a class="sec" href="uv.html#setup">設定</a>
+<a class="sec" href="uv.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法線</a>
+<a class="sec" href="normals.html#for">用途</a>
+<a class="sec" href="normals.html#controls">特に重要なコントロール</a>
+<a class="sec" href="normals.html#setup">設定</a>
+<a class="sec" href="normals.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>スキン</a>
+<a class="sec" href="skin.html#for">用途</a>
+<a class="sec" href="skin.html#controls">特に重要なコントロール</a>
+<a class="sec" href="skin.html#setup">設定</a>
+<a class="sec" href="skin.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">用途</a>
+<a class="sec" href="physics.html#modes">4 つのモード</a>
+<a class="sec" href="physics.html#controls">特に重要なコントロール</a>
+<a class="sec" href="physics.html#setup">設定</a>
+<a class="sec" href="physics.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>マテリアル</a>
+<a class="sec" href="materials.html#for">用途</a>
+<a class="sec" href="materials.html#controls">特に重要なコントロール</a>
+<a class="sec" href="materials.html#setup">設定</a>
+<a class="sec" href="materials.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>エフェクト</a>
+<a class="sec" href="effects.html#for">用途</a>
+<a class="sec" href="effects.html#controls">特に重要なコントロール</a>
+<a class="sec" href="effects.html#setup">設定</a>
+<a class="sec" href="effects.html#work">作業の流れ</a>
+<a class="sec" href="effects.html#sc2">StarCraft II のシステムとリボン</a>
+<a class="sec" href="effects.html#popcornfx">M3 での Warcraft III の PopcornFX エフェクト</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>アニメーション</a>
+<a class="sec" href="animations.html#for">用途</a>
+<a class="sec" href="animations.html#controls">特に重要なコントロール</a>
+<a class="sec" href="animations.html#setup">設定</a>
+<a class="sec" href="animations.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>プロファイル</a>
+<a class="sec" href="profiles.html#for">用途</a>
+<a class="sec" href="profiles.html#controls">特に重要なコントロール</a>
+<a class="sec" href="profiles.html#setup">設定</a>
+<a class="sec" href="profiles.html#work">作業の流れ</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>ワークショップ</a>
+<a class="sec" href="workshop.html#for">用途</a>
+<a class="sec" href="workshop.html#tools">ツール</a>
+<a class="sec" href="workshop.html#anim-transfer">アニメーション転送</a>
+<a class="sec" href="workshop.html#track-sets">トラックセット</a>
+<a class="sec" href="workshop.html#pose-stages">ポーズステージ</a>
+<a class="sec" href="workshop.html#anim-layers">アニメーションレイヤー</a>
+<a class="sec" href="workshop.html#reduce-keys">キーを削減</a>
+<a class="sec" href="workshop.html#fit-curves">カーブをフィット</a>
+<a class="sec" href="workshop.html#soft-body">ソフトボディ</a>
+<a class="sec" href="workshop.html#scene-rescale">シーンのスケール変更</a>
+<a class="sec" href="workshop.html#scene-merge">シーンの結合</a>
+<a class="sec" href="workshop.html#fracture">破砕</a>
+<a class="sec" href="workshop.html#extents">範囲</a>
+<a class="sec" href="workshop.html#reduce-bones">ボーンを削減</a>
+<a class="sec" href="workshop.html#portrait">ポートレート作成</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>チュートリアル</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>ボックスから作る家</a>
+<a class="sec" href="tutorial-house.html#tools">この家で使うもの</a>
+<a class="sec" href="tutorial-house.html#new">1. 新しいモデル</a>
+<a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
+<a class="sec" href="tutorial-house.html#walls">3. 壁</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
+<a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
+<a class="sec" href="tutorial-house.html#next">10. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>家の UV マップ</a>
+<a class="sec" href="tutorial-uv.html#tools">使うもの</a>
+<a class="sec" href="tutorial-uv.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-uv.html#enter">2. UV ワークスペースへ</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. マップがどこで途切れているかを見る</a>
+<a class="sec" href="tutorial-uv.html#base">4. 最初のシーム：土台の周り</a>
+<a class="sec" href="tutorial-uv.html#loops">5. さらに 3 つのループ</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 切れ目を取り除く：妻壁</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋根と、短いエッジ</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 平らにしてパックする：クイック展開</a>
+<a class="sec" href="tutorial-uv.html#rings">9. リング</a>
+<a class="sec" href="tutorial-uv.html#save">10. 確認して、保存する</a>
+<a class="sec" href="tutorial-uv.html#paint">次にすること：ペイントする</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>家のマテリアルと法線</a>
+<a class="sec" href="tutorial-materials.html#tools">使うもの</a>
+<a class="sec" href="tutorial-materials.html#open">1. 家を開く</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Reforged 用のプロファイル</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 絵を取り込む</a>
+<a class="sec" href="tutorial-materials.html#material">4. マテリアル</a>
+<a class="sec" href="tutorial-materials.html#second">5. Classic 用の、2 つ目のマテリアル</a>
+<a class="sec" href="tutorial-materials.html#assign">6. メッシュにマテリアルを与える</a>
+<a class="sec" href="tutorial-materials.html#look">7. 別の 2 通りの表示で見る</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 少し曲げる</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法線とタンジェント</a>
+<a class="sec" href="tutorial-materials.html#save">10. 全体を見て、保存する</a>
+<a class="sec" href="tutorial-materials.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>マナエレメンタル</a>
+<a class="sec" href="tutorial-mana.html#tools">使うもの</a>
+<a class="sec" href="tutorial-mana.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 編集モードに入り、「マテリアル」へ</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 50 フレームを取り込む</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 体に最初のフレームを与える</a>
+<a class="sec" href="tutorial-mana.html#normal">5. ノーマルマップにも同じことを</a>
+<a class="sec" href="tutorial-mana.html#loop">6. フレームを再生させる</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. ノーマルマップのセット</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. TVAnim エディターを開く</a>
+<a class="sec" href="tutorial-mana.html#global">9. キーを打つためのグローバルループ</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 2 つのキー</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 動き出しと止まり際をなめらかにする</a>
+<a class="sec" href="tutorial-mana.html#play">12. 再生する</a>
+<a class="sec" href="tutorial-mana.html#next">13. 保存する</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>グラントの静止ポーズ</a>
+<a class="sec" href="tutorial-repose.html#tools">使うもの</a>
+<a class="sec" href="tutorial-repose.html#open">1. グラントを開く</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 編集モードに入り、「ノード」へ</a>
+<a class="sec" href="tutorial-repose.html#solve">3. ポーズ付けをオンにして、解く</a>
+<a class="sec" href="tutorial-repose.html#head">4. 頭を持ち上げる</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 頭を正面に向ける</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 手を外へ出す</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 静止ポーズにする</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 再生する</a>
+<a class="sec" href="tutorial-repose.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-repose.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>ウォーターエレメンタルのソフトボディ</a>
+<a class="sec" href="tutorial-soft.html#tools">使うもの</a>
+<a class="sec" href="tutorial-soft.html#open">1. ウォーターエレメンタルを開く</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 編集モードに入り、ツールへ</a>
+<a class="sec" href="tutorial-soft.html#points">3. 柔らかくする部分を選ぶ</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. ランプ</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. リップルを、すべてのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#squash">6. スクワッシュとストレッチを、7 つのアニメーションに</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. ジグルを、歩行と攻撃に</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 攻撃には、もっと強いスクワッシュとストレッチを</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 水たまりからの誕生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. スウェイを、Stand 2 に</a>
+<a class="sec" href="tutorial-soft.html#blob">11. ウォブルとブロブを、Stand 3 に</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴り落ちる死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 再生する</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-soft.html#bones">16. ボーンを見る</a>
+<a class="sec" href="tutorial-soft.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>騎士の手に持たせる剣</a>
+<a class="sec" href="tutorial-sword.html#tools">使うもの</a>
+<a class="sec" href="tutorial-sword.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-sword.html#link">3. 剣を両手にリンクする</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 剣が手についていくのを見る</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 柄をこぶしに収める</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 次のアニメーション：キーをコピー</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 残りのすべて：キーをマルチコピー</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. リンクにキーを打てるようにする</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 では両手で</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手が剣を放す</a>
+<a class="sec" href="tutorial-sword.html#physics">11. サンプルの物理にあるもの</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 死亡をシミュレートする</a>
+<a class="sec" href="tutorial-sword.html#bake">13. ベイクする</a>
+<a class="sec" href="tutorial-sword.html#keys">14. キーになった死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存する</a>
+<a class="sec" href="tutorial-sword.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>騎士の攻撃</a>
+<a class="sec" href="tutorial-attack.html#tools">使うもの</a>
+<a class="sec" href="tutorial-attack.html#open">1. 騎士を開く</a>
+<a class="sec" href="tutorial-attack.html#donor">2. ドナーを選ぶ</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 試す、選ぶ、転送する</a>
+<a class="sec" href="tutorial-attack.html#main">4. メインアニメーション</a>
+<a class="sec" href="tutorial-attack.html#layer">5. その上に構えを重ねる</a>
+<a class="sec" href="tutorial-attack.html#weight">6. ウェイト</a>
+<a class="sec" href="tutorial-attack.html#play">7. 再生して、あらゆる側から見る</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 名前を付けて、ベイクする</a>
+<a class="sec" href="tutorial-attack.html#second">9. 2 つ目の攻撃</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. キーを削減</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 剣のボーンを見つける</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 最初から最後まで、両手で</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 刃が先に進むように、刀身を回す</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 始まったところで終わらせる</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前の足：持ち上げる</a>
+<a class="sec" href="tutorial-attack.html#between">16. 間のフレーム</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 着地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 2 つ目の攻撃：回転だけ</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 刀身を斬撃に沿わせる</a>
+<a class="sec" href="tutorial-attack.html#again">20. もう一度削減する</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. シーケンス</a>
+<a class="sec" href="tutorial-attack.html#save">22. 保存する</a>
+<a class="sec" href="tutorial-attack.html#next">次にすること</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>マリーンのトラックセット</a>
+<a class="sec" href="tutorial-tracksets.html#tools">使うもの</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. マリーンを開く</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 編集モードに入る</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 「トラックセット」ツールと、セット 1 つ</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 脚のトラック</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. セットを再生するアニメーション</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. セットに名前を付ける</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 「アニメーションレイヤー」と、メインアニメーション</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. その上に歩行を重ねる</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. レイヤーにセットを与える</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 歩行を攻撃の終わりまで延ばす</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 名前を付けて、ベイクする</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 再生する</a>
+<a class="sec" href="tutorial-tracksets.html#save">そのあと、保存する</a>
+<a class="sec" href="tutorial-tracksets.html#next">次にすること</a>
+</div>
+</div>
+<div class="nav-ch" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">キャラクターを開く</a>
+<a class="sec" href="diablo2r.html#parts">パーツとアイテム</a>
+<a class="sec" href="diablo2r.html#animations">アニメーション</a>
+<a class="sec" href="diablo2r.html#limits">まだできないこと</a>
+</div>
+<div class="nav-ch" data-ch="diablo4">
+<a class="ch" href="diablo4.html"><span class="n">4</span>Diablo IV</a>
+<a class="sec" href="diablo4.html#open">ファイルを開く</a>
+<a class="sec" href="diablo4.html#animations">アニメーション</a>
+<a class="sec" href="diablo4.html#effects">エフェクト</a>
+<a class="sec" href="diablo4.html#equip">プレイヤー、NPC、マウント</a>
+<a class="sec" href="diablo4.html#export">書き出し</a>
+<a class="sec" href="diablo4.html#limits">まだできないこと</a>
+</div>
+<div class="nav-ch current" data-ch="overwatch">
+<a class="ch" href="overwatch.html"><span class="n">5</span>Overwatch</a>
+<a class="sec" href="overwatch.html#open">ファイルを開く</a>
+<a class="sec" href="overwatch.html#animations">アニメーション</a>
+<a class="sec" href="overwatch.html#parts">パーツ</a>
+<a class="sec" href="overwatch.html#export">書き出し</a>
+<a class="sec" href="overwatch.html#limits">まだできないこと</a>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="overwatch">
+<p class="eyebrow">ゲーム</p>
+<h1>Overwatch</h1>
+<p class="standfirst">Overwatch のヒーローやモデルは、インストールされているゲームから、テクスチャ、アニメーション、持ち物、そして動く布とともに開きます。これらのモデルは表示と書き出しができますが、編集はできません。</p>
+
+<h2 id="open">ファイルを開く</h2>
+<p>Overwatch のファイルは、ゲームのインストールから<span class="ui">ストレージエクスプローラー</span>で開きます。ダブルクリックで開きます。<span class="ui">モデルを開く</span>には表示されません。ゲームのインストール場所は<span class="ui">設定</span>で指定します。ゲームの一覧で Overwatch を選び、<span class="ui">IO</span>タブの Overwatch の行で指定します。</p>
+<p>インストールを初めて開くと、プログラムは、どのテクスチャとアニメーションがどのモデルのものかを読み込みます。これには数秒かかり、キャンセルできるタスクとして実行されます。読み込んだ内容は保存されるので、ゲームが更新されるまで、次からはずっと速く開きます。開けるファイルは次の 3 種類です。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>ファイル</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>ヒーロー</td><td>名前で並ぶヒーローです。既定の外見で、持っている武器とともに開きます。</td></tr>
+      <tr><td>モデル</td><td>単体のモデルです。武器、乗り物、小道具、マップの一部、別のスキンのヒーローなどがあります。</td></tr>
+      <tr><td>テクスチャ</td><td>テクスチャです。テクスチャビューアーに表示されます。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>名前があるのはヒーローだけです。インストールされているゲームには、ほかのファイルの名前が入っていないため、番号で並びます。</p>
+
+<h2 id="animations">アニメーション</h2>
+<p>アニメーションのあるモデルは、静止ポーズのクリップを再生しながら開きます。クリップにも名前はありません。<span class="ui">アニメーション</span>には、番号と長さで並びます。</p>
+<p><span class="ui">部分</span>のクリップは、体の一部だけを動かします。<span class="ui">加算</span>のクリップは、ポーズに加算される動きです。どちらも静止ポーズのクリップの上に重ねて再生されます。</p>
+<p>ヒーローの持ち物は、ヒーローのクリップに合わせて動きます。エモートの小道具のように一部のクリップだけが使うものは、そのクリップでだけ表示されます。コートやマントなどの布は、動きに合わせて揺れます。</p>
+
+<h2 id="parts">パーツ</h2>
+<p>リボンの<span class="ui">外観</span>グループにある<span class="ui">パーツ</span>は、モデルのパーツの表示と非表示を切り替えるポップアップを開きます。<span class="ui">持ち物</span>には持ち物が並びます。<span class="ui">モデルのパーツ</span>には、モデル自身のメッシュが複数のパーツに分かれている場合に、そのパーツが並びます。名前がないので、番号で並びます。帽子をかぶったときの髪とかぶらないときの髪のように、互いに入れ替わるパーツもあり、最初に使われないほうは非表示になっています。このボタンは、並べるものがあるモデルでだけ表示されます。</p>
+
+<h2 id="export">書き出し</h2>
+<p><span class="ui">ファイル</span> ▸ <span class="ui">書き出し</span>は、Overwatch のモデルを glTF、FBX、OBJ、WEM（<code>.wem</code>）として書き出します。書き出すのは、表示されているパーツ、スケルトン、そして毎秒 30 回サンプリングしたすべてのクリップです。ゲームにはボーン名が同梱されていないので、各ボーンには番号が 16 進数で名前として付きます。</p>
+<p>書き出したクリップでは、布は体に付いて動きます。そこでも揺れるようにするには、クリップに物理をベイクするオプションをオンにします。<code>.wem</code> には常に含まれます。</p>
+<p>マテリアルは PBR として書き出されます。カラーマップ、法線マップ、そしてオクルージョン、ラフネス、メタルネスをまとめた 1 枚のマップです。<code>.wem</code> は代わりにゲーム自身のマップを指定します。ガラスは単純な色合いになり、目の表面の濡れた層は含まれません。</p>
+<p>モデルは、プログラムが描画する大きさで書き出されます。ゲームの 1 メートルが 60 センチメートルになります。実際の大きさにするには、1.667 倍に拡大します。</p>
+
+<h2 id="limits">まだできないこと</h2>
+<p>モデルは、ゲームのテクスチャ（カラー、法線、ラフネス、メタルネス、オクルージョン、発光）を読み込む、プログラム独自のライティングモデルで描画されます。光は、インストールされているゲームから読み込んだ昼間のマップのものです。カメラのそばに留まる太陽と、周囲の景色からの光を使います。ゲーム自身のシェーダーとエフェクトは描画されません。</p>
+<p>Overwatch のモデルでは<span class="ui">モデルを編集</span>がグレー表示になり、ツールチップに理由が示されます。Overwatch のモデルは、まだ Warcraft III や StarCraft II の形式に変換できません。</p>
+
+</article>
+    <footer>
+      <p>画像はプログラムから撮影したもので、コントロールの名前はプログラム自身のカタログから読み込んでいます。そのため、各ページは一緒に配布されたビルドを説明しています。画像のインターフェイスは英語表示です。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III、Diablo II Resurrected、Diablo IV、Overwatch は Blizzard Entertainment, Inc. の商標です。WhiteoutFlakes+ は独立したプロジェクトであり、Blizzard との提携関係も同社による承認もなく、ユーザーがすでに所有しているアセットだけを読み込みます。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

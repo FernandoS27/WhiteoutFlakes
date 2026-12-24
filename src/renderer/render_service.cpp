@@ -47,6 +47,9 @@
 #include "io/d4/d4_paths.h"
 #include "io/d4/d4_texture.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_texture.h"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -837,6 +840,8 @@ bool RenderService::ComputeEffectWorldBounds(u32 actor, i32 emitterId, Vector3f&
 }
 DebugViewFamily RenderService::DebugFamilyOf(u32 actor) const {
     const model::Actor* a = Scene().Actors().Find(actor);
+    if (a && a->render.surfaceTable && a->render.surfaceTable->Product() == core::ProductId::Overwatch)
+        return DebugViewFamily::Pbr;
     // An actor naming its own model is M2, M3, D3 or unlit; the WC3 ones leave
     // it to the profile, and only the HD profile runs the PBR programs.
     // Diablo IV's route B and module show their G-buffer's roughness, metal and AO.
@@ -2325,6 +2330,13 @@ void RenderService::PumpAssetsViaProvider() {
             // two more files, read here, where the provider may be asked.
             if (read && io::D4IsCascPath(ref.path) && io::D4IsMetaTexture(bytes)) {
                 if (auto bundle = io::D4ReadTexture(*provider, ref.path, bytes))
+                    bytes = std::move(*bundle);
+            }
+#endif
+#if WDX_ENABLE_OVERWATCH
+            // Overwatch's large mips are in files of their own as well.
+            if (read && io::OwIsTexturePath(ref.path)) {
+                if (auto bundle = io::OwReadTexture(*provider, ref.path, bytes))
                     bytes = std::move(*bundle);
             }
 #endif

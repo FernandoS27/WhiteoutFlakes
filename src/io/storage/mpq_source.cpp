@@ -56,9 +56,9 @@ bool MpqSource::Read(const std::string& path, SourceRead& out) const {
     return false;
 }
 
-void MpqSource::List(const std::function<void(std::string)>& emit) const {
-    for (auto& name : storage_.listFiles())
-        emit(ToListingPath(name));
+void MpqSource::ForEach(const std::function<void(std::string_view)>& each) const {
+    for (const auto& name : storage_.listFiles())
+        each(name);
 }
 
 } // namespace whiteout::flakes::io

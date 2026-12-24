@@ -953,14 +953,15 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
         t.description =
             "Searches the names in the open game storage (the game of the model last opened; Warcraft III by "
             "default): every word of query must match, case-insensitive; * and ? glob; a leading - excludes. kind "
-            "narrows to textures or models. The first search lists the storage, which takes a few seconds. The "
+            "narrows to textures or models. Overwatch keeps no names: its files are found by number and kind, a hero "
+            "being a .stu. The first search lists the storage, which takes a few seconds. The "
             "paths go straight into material_set texture_add {path} or doc_open {path}.\n"
             "Example: {\"query\":\"footman\",\"kind\":\"texture\"}";
         t.annotations = {true, false, true, true};
         if (SetSchema(t, R"({"type":"object","properties":{
             "query":{"type":"string","minLength":1},
             "kind":{"type":"string","enum":["texture","model","any"],"default":"any"},
-            "game":{"type":"string","enum":["wc3","wow","sc2","d3","d2r","d4"]},
+            "game":{"type":"string","enum":["wc3","wow","sc2","d3","d2r","d4","ow"]},
             "limit":{"type":"integer","minimum":1,"maximum":500,"default":50}},
             "required":["query"],"additionalProperties":false})",
                       errors))

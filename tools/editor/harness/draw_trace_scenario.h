@@ -55,6 +55,9 @@ void DressD2rUnit(renderer::RenderService& renderer, const cli::AnimScenario& an
 void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim,
                    const std::filesystem::path& model);
 
+/// Hide an Overwatch model's `--ow-hide` parts, as its Parts popup does.
+void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim);
+
 /// Put a Diablo IV player, mount or NPC in its `--d4-outfit` (D4PlayerDesc::
 /// Parse's words) BEFORE the spawn: what it wears is what it is assembled from.
 void DressD4Player(renderer::RenderService& renderer, const cli::AnimScenario& anim,

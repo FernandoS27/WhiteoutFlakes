@@ -80,4 +80,11 @@ void BakeEnvAdds(::whiteout::models::wem::Document& document, io::IContentProvid
 void BakeOrmGlow(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
                  std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// Bake the maps an Overwatch model's sections are marked for (ow_wem_maps.h)
+/// into what the slots of their material say. @p forWc3 makes them a Reforged
+/// file's. A document of any other game has no such mark.
+void BakeOverwatchMaps(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
+                       std::map<u32, BakedTexture>& baked, bool forWc3,
+                       ::whiteout::models::wem::Diagnostics& diagnostics);
+
 } // namespace whiteout::flakes

@@ -67,18 +67,22 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
           (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures));
     // Diablo IV's actors and appearances are Diablo III's checkbox.
     CHECK(BrowseTypesFor(ProductId::D4) == (BrowseType::Actor | BrowseType::Textures));
+    CHECK(BrowseTypesFor(ProductId::Overwatch) ==
+          (BrowseType::OwHero | BrowseType::OwModel | BrowseType::Textures));
     // A loose folder has no product record, so it narrows nothing.
     CHECK(BrowseTypesFor(ProductId::Neutral) ==
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
            BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
-           BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect));
+           BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect |
+           BrowseType::OwHero | BrowseType::OwModel));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
     // for rather than what you browse through. A FaceFX actor is not listed
     // either: there is nothing of one to open.
     for (ProductId game : {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3,
-                           ProductId::D2r, ProductId::D4, ProductId::Neutral}) {
+                           ProductId::D2r, ProductId::D4, ProductId::Overwatch,
+                           ProductId::Neutral}) {
         const BrowseType all = BrowseTypesFor(game);
         INFO(static_cast<unsigned>(all));
         CHECK(Any(all & BrowseType::Textures));

@@ -156,6 +156,12 @@ param(
     # animates, milestone 2 shades as the game does).
     [switch]$D2r,
 
+    # The Overwatch arm (OVERWATCH_PLAN.md P6): its own corpus file and
+    # baselines (`ow`). Its lines are GUIDs with their type's extension
+    # (`02e0000000000003.stu`), read from the install's CASC. PROGRESSIVE, for
+    # -D3's reason.
+    [switch]$Ow,
+
     # The Diablo IV arm (D4_SUPPORT_PLAN.md P3.7): its own corpus file and
     # baselines (`d4`). Its lines are storage names (`base:meta\Actor\x.acr`),
     # read from the install's CASC. PROGRESSIVE, for -D3's reason: every D4
@@ -266,8 +272,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $D4, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -D4, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $D4, $Ow, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -D4, -Ow, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -383,6 +389,12 @@ if ($D4) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_d4.txt"
     }
 }
+if ($Ow) {
+    $mode = 'ow' + ($mode -replace '^(sd|hd)', '')
+    if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
+        $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_ow.txt"
+    }
+}
 if ($Gltf) {
     # The WC3 corpus defaults stand: the arm's inputs are the same models the
     # plain arms draw, just round-tripped through glTF first.
@@ -489,12 +501,13 @@ $entries = Get-Content $CorpusFile |
         # (the install's Dye by name: `Purple`), `outfit=` (a player's,
         # mount's or NPC's, as `--d4-outfit` takes it: `tier:3,sheathed`) and
         # `fly=` (`--draw-trace-fly`: a trail shows only behind what moves).
-        if (($D2r -or $D4) -and ($line -match '\s')) {
+        # -Ow uses `dist=`, `z=`, `frames=`, `tag=` and `seq=`, a clip's number.
+        if (($D2r -or $D4 -or $Ow) -and ($line -match '\s')) {
             $tok = $line -split '\s+'
             $e.Path = $tok[0]
             for ($t = 1; $t -lt $tok.Count; $t++) {
                 if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames|dye|outfit|fly)=(?<v>.+)$') {
-                    Write-Error "Unknown D2R scenario token '$($tok[$t])' in: $line"
+                    Write-Error "Unknown scenario token '$($tok[$t])' in: $line"
                     exit 2
                 }
                 $k = $Matches.k; $v = $Matches.v
@@ -557,8 +570,8 @@ foreach ($entry in $entries) {
     $rel = $entry.Path
     $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
-    $stored = $wow -or $storage -or $D3 -or $D2r -or $D4
-    $model = if ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
+    $stored = $wow -or $storage -or $D3 -or $D2r -or $D4 -or $Ow
+    $model = if ($Ow) { "contentmanifestfiles/windows-rdev/$rel" } elseif ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
     if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
         continue
@@ -579,6 +592,7 @@ foreach ($entry in $entries) {
     # so a baseline keeps its name across the move to CASC.
     $keyPath = if ($storage) { (@{ sc2 = 'Sc2M3'; heroes = 'HotSM3' })[$storage] + '/' + ($rel -split '/')[-1] }
                elseif ($D4) { $rel -replace '^base:', '' }   # no colon in a file name
+               elseif ($Ow) { $rel -replace '\.[^.]*$', '' }
                else { $rel }
     $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo|model|json)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
@@ -678,6 +692,10 @@ foreach ($entry in $entries) {
         foreach ($p in $entry.D2rParts) { $argv += @('--d2r-part', $p) }
         foreach ($i in $entry.D2rItems) { $argv += @('--d2r-item', $i) }
         if ($entry.D2rClass) { $argv += @('--d2r-weapon-class', $entry.D2rClass) }
+    }
+    if ($Ow) {
+        $argv += @('--draw-trace-game', 'ow', '--draw-trace-instances', 1)
+        if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
     }
     if ($D4) {
         $argv += @('--draw-trace-game', 'd4', '--draw-trace-instances', 1)

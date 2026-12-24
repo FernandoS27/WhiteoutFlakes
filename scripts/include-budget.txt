@@ -127,7 +127,8 @@ reach tools/editor/edit/edit_step.h        54
 # 199: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 222 (199): C, T.
 # 223: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach tools/editor/documents/document.h   223
+# 224: features/ow_parts.cpp, Overwatch's Parts, which reads the focus actor off the active tab as d2r_parts.cpp does (OVERWATCH_PLAN.md section 11.3).
+reach tools/editor/documents/document.h   224
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -611,7 +612,8 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         32
 # 175 (166): C, T.
 # 176: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 177: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           177
+# 178: features/ow_parts.cpp, through renderer/model/model_loader.h, as d2r_parts.cpp does (OVERWATCH_PLAN.md section 11.3).
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           178
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).

@@ -228,11 +228,38 @@ inline void D2rDisplayInverse(const f32 d[3], f32 out[3]) {
     }
 }
 
+// Hable's filmic curve scaled so that `white` maps onto 1, then a gamma of 2.2:
+// ow_tonemap.slang's, one channel at a time.
+struct FilmicCurve {
+    f32 a = 0.3f, b = 0.1f, c = 0.1f, d = 0.3f, e = 0.01f, f = 0.3f;
+    f32 white = 2.5f;
+
+    f32 Raw(f32 x) const {
+        return (x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f) - e / f;
+    }
+    /// @brief sRGB display colour of an exposed scene value.
+    f32 Display(f32 x) const {
+        const f32 mapped = std::clamp(Raw(std::max(x, 0.0f)) / Raw(white), 0.0f, 1.0f);
+        return std::pow(mapped, 1.0f / 2.2f);
+    }
+    /// @brief The scene value Display maps onto @p shown.
+    f32 Scene(f32 shown) const {
+        const f32 y = std::pow(std::clamp(shown, 0.0f, 1.0f), 2.2f) * Raw(white) + e / f;
+        // y = (a x² + c b x + d e) / (a x² + b x + d f), solved for x.
+        const f32 qa = a * (y - 1.0f), qb = b * (y - c), qc = d * (f * y - e);
+        if (std::abs(qa) < 1e-9f)
+            return std::abs(qb) < 1e-9f ? 0.0f : std::max(-qc / qb, 0.0f);
+        const f32 root = std::sqrt(std::max(qb * qb - 4.0f * qa * qc, 0.0f));
+        return std::max((-qb - root) / (2.0f * qa), 0.0f);
+    }
+};
+
 // The curve a frame's tonemap applies: the HD frame's ACES at an exposure,
 // StarCraft II's operator at its rig's constants, or Diablo II Resurrected's
-// or Diablo IV's display transform at an exposure (core/d4_display.h).
+// or Diablo IV's display transform at an exposure (core/d4_display.h), or
+// Overwatch's filmic curve at an exposure.
 struct DisplayCurve {
-    enum class Kind : u8 { Aces, Sc2, D2r, D4 };
+    enum class Kind : u8 { Aces, Sc2, D2r, D4, Ow };
     Kind kind = Kind::Aces;
     f32 exposure = 1.0f;
     u8 sc2Operator = 1;
@@ -240,6 +267,7 @@ struct DisplayCurve {
     /// The scene holds linear light, raised to 1/2.2 before the operator. The
     /// game's, and so the Sc2 profile's, is gamma-space light (false).
     bool sc2SceneLinear = false;
+    FilmicCurve filmic; ///< Overwatch's.
 
     static DisplayCurve Aces(f32 exposure) {
         DisplayCurve c;
@@ -249,6 +277,10 @@ struct DisplayCurve {
 };
 
 namespace detail {
+inline f32 SrgbEncode(f32 f) {
+    return f <= 0.0031308f ? 12.92f * f : 1.055f * std::pow(f, 1.0f / 2.4f) - 0.055f;
+}
+
 // The gamma-space colour Sc2's tonemap maps onto display colour @p d, as the
 // scene holds it.
 inline void Sc2SceneFor(const DisplayCurve& c, const f32 d[3], f32 out[3]) {
@@ -299,6 +331,11 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
         detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, false, rgb);
         return;
     }
+    if (c.kind == DisplayCurve::Kind::Ow) {
+        for (i32 k = 0; k < 3; ++k)
+            rgb[k] = c.filmic.Scene(rgb[k]) / std::max(c.exposure, 1e-6f);
+        return;
+    }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};
     detail::Sc2SceneFor(c, d, rgb);
 }
@@ -316,6 +353,19 @@ inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
     }
     if (c.kind == DisplayCurve::Kind::D4) {
         detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, true, rgb);
+        return;
+    }
+    if (c.kind == DisplayCurve::Kind::Ow) {
+        const f32 inv = 1.0f / std::max(c.exposure, 1e-6f);
+        f32 lin[3], brightest = 0.0f;
+        for (i32 k = 0; k < 3; ++k) {
+            lin[k] = SrgbToLinear(rgb[k]);
+            brightest = std::max(brightest, lin[k]);
+        }
+        const f32 peak = SrgbToLinear(c.filmic.Display(1.0f));
+        const f32 scale = brightest > peak ? peak / brightest : 1.0f;
+        for (i32 k = 0; k < 3; ++k)
+            rgb[k] = c.filmic.Scene(detail::SrgbEncode(lin[k] * scale)) * inv;
         return;
     }
     const f32 d[3] = {rgb[0], rgb[1], rgb[2]};

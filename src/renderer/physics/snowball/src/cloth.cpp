@@ -270,6 +270,9 @@ bool ValidClothAsset(const ClothAsset& a) {
             return false;
         }
     }
+    if (!a.windDensity.empty() && !holds(a.windDensity)) {
+        return false;
+    }
     if (a.bendWeights.size() < a.bendTriangles.size() || a.restLength.size() < a.pairs.size()) {
         return false;
     }
@@ -855,7 +858,10 @@ void Cloth::Wind(const Vec4& windLocal) {
         const Vec4 ns = 0.0f < dn ? nrm : -nrm;
         const Vec4 cv = S(S(dir) * ns - S(ns) * dir);
         const Vec4 e = S(cv * S(dir) - S(cv) * dir);
-        vel_[i] = (((e * Sp(params_.lift)) - dir) * (Sp(std::fabs(dn)) * (Sp(r2) * k))) + v;
+        const Vec4 ki = asset_.windDensity.empty() || !(asset_.windDensity[i] > 0.0f)
+                            ? k
+                            : Sp(0.6125f / asset_.windDensity[i]) * Sp(dt_);
+        vel_[i] = (((e * Sp(params_.lift)) - dir) * (Sp(std::fabs(dn)) * (Sp(r2) * ki))) + v;
     }
 }
 

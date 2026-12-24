@@ -22,6 +22,10 @@
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_asset_cache.h"
+#include "io/ow/ow_paths.h"
+#endif
 
 #include <whiteout/models/mdx/mdx.h>
 #include <whiteout/models/wem/retarget.h>
@@ -269,10 +273,21 @@ void EnterD2rProduct(renderer::RenderService& service) {
 
 } // namespace
 
+std::string DocumentLoader::TitleOf(const fs::path& path) const {
+#if WDX_ENABLE_OVERWATCH
+    // A hero's file is called by its GUID.
+    if (const auto guid = io::OwGuidOfPath(io::PathToUtf8(path)); guid != 0)
+        if (auto& cache = service_.Loader().OwCache(); cache.CatalogTried() && cache.Catalog())
+            if (const std::string* name = cache.Catalog()->HeroName(guid))
+                return *name;
+#endif
+    return io::PathToUtf8(path.stem());
+}
+
 bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string title) {
     session_.FollowModelGame(path, pendingWemProfile_);
     if (title.empty())
-        title = io::PathToUtf8(path.stem());
+        title = TitleOf(path);
     // All documents share one configured game provider, so the CASC/MPQ/install
     // set is identical across tabs.
     const bool opened =
@@ -291,18 +306,20 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
                                          std::shared_ptr<io::IContentProvider> provider,
                                          std::optional<bool> heroes) {
+    const auto open = [=, this] { return OpenStorageDocumentNow(archivePath, effect, provider, heroes); };
     // The Storage Explorer's provider opens its storage on first read, and for a
     // double-clicked model that read is this load: put a bar in front of it.
     if (auto* fp = dynamic_cast<io::FileContentProvider*>(provider.get())) {
         const io::StorageState state = fp->StoragesState();
         if (state != io::StorageState::Open && state != io::StorageState::Failed) {
-            session_.RunStorageOpenTask(*fp, [this, archivePath, effect, provider, heroes](bool) {
-                OpenStorageDocumentNow(archivePath, effect, provider, heroes);
+            session_.RunStorageOpenTask(*fp, [this, open, provider](bool) {
+                if (!session_.ReadOwCatalogFirst(provider, open))
+                    open();
             });
             return true;
         }
     }
-    return OpenStorageDocumentNow(archivePath, effect, std::move(provider), heroes);
+    return session_.ReadOwCatalogFirst(provider, open) || open();
 }
 
 bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool effect,
@@ -311,7 +328,7 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
     const fs::path apath = io::FsPathFromUtf8(archivePath);
     // The document reads through the EXPLORER's provider, so the model resolves
     // from the storage the user is browsing.
-    return documents_.Open(provider, io::PathToUtf8(apath.stem()), [&](Document& doc) {
+    return documents_.Open(provider, TitleOf(apath), [&](Document& doc) {
         service_.Scene().SetPE1BasePath(apath.parent_path());
 
         // Mode and tier, armed before the spawn so the parse, the SLK loads and

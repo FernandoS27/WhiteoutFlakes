@@ -74,6 +74,18 @@ TEST_CASE("Extensions resolve case-insensitively to their kind and game", "[view
         CHECK(f->game == ProductId::D4);
     }
 #endif
+#if WDX_ENABLE_OVERWATCH
+    // Overwatch's models have Diablo II Resurrected's extension, and its heroes
+    // one of their own; its storage's folder tells.
+    for (const char* path : {"contentmanifestfiles\\windows-rdev\\0d000000000002b1.model",
+                             "ContentManifestFiles/Windows-RDEV/02e0000000000003.stu"}) {
+        INFO(path);
+        const ModelFormat* f = FindModelFormat(path);
+        REQUIRE(f != nullptr);
+        CHECK(f->kind == ModelKind::ForeignModel);
+        CHECK(f->game == ProductId::Overwatch);
+    }
+#endif
     CHECK(FindModelFormat("readme.txt") == nullptr);
     CHECK(FindModelFormat("noextension") == nullptr);
     CHECK(FindModelFormat("anims.m3a") == nullptr);
@@ -170,6 +182,9 @@ TEST_CASE("A save dialog starts with the model's folder and name") {
     const SaveSuggestion stored = SuggestSave("war3.w3mod:units/human/footman/footman.mdx", "Footman", "glb");
     CHECK(stored.folder.empty());
     CHECK(stored.name == "footman.glb");
+    // Overwatch's storage has a number for a name, and the tab the hero's.
+    CHECK(SuggestSave("ContentManifestFiles/Windows-RDEV/02e0000000000003.stu", "Soldier: 76", "fbx").name ==
+          "Soldier_ 76.fbx");
 
     // A new model has the tab's name alone, and a file can be called so.
     CHECK(SuggestSave({}, "New: what/ever? ...", "wem").name == "New_ what_ever_.wem");

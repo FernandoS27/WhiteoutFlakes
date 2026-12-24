@@ -43,6 +43,9 @@ public:
     // First source that recognises the name wins, 0 when none does.
     u32 FileIdForPath(const std::string& path) const;
     std::string PathForFileId(u32 fileId) const;
+    // Every entry as it is stored: see IStorageSource.
+    void ForEach(const std::function<void(std::string_view)>& each) const;
+    // The same in listing form (see ToListingPath).
     void List(const std::function<void(std::string)>& emit) const;
 
     bool HasCasc() const {

@@ -26,6 +26,7 @@ if(EMSCRIPTEN)
     set(WDX_ENABLE_D3  OFF CACHE BOOL "Enable Diablo III actor loading" FORCE)
     set(WDX_ENABLE_D2R OFF CACHE BOOL "Enable Diablo II Resurrected loading" FORCE)
     set(WDX_ENABLE_D4  OFF CACHE BOOL "Enable Diablo IV loading" FORCE)
+    set(WDX_ENABLE_OVERWATCH OFF CACHE BOOL "Enable Overwatch loading" FORCE)
     set(WDX_ENABLE_PHYSICS ON CACHE BOOL "Enable rigid-body simulation (needs Snowball)" FORCE)
     # Exceptions: -fno-exceptions everywhere. The renderer doesn't throw
     # and WhiteoutLib has been adjusted to compile without `throw` under
@@ -147,6 +148,10 @@ option(WDX_ENABLE_D2R "Enable Diablo II Resurrected loading" ON)
 # Diablo IV, on the same terms: the SNO reader and the `.tex` parser are
 # WhiteoutLib's (sno/d4, textures/tex), so this gates our own sources alone.
 option(WDX_ENABLE_D4 "Enable Diablo IV loading" ON)
+
+# Overwatch, on the same terms: the model, animation and `.txtr` readers are
+# WhiteoutLib's (models/ow, textures/txtr), so this gates our own sources alone.
+option(WDX_ENABLE_OVERWATCH "Enable Overwatch loading" ON)
 
 # Rigid-body physics, driven by Snowball — the re-implementation of Blizzard's
 # Domino engine, vendored under src/renderer/physics/snowball. Both games that
@@ -539,6 +544,17 @@ set(SHADER_ENTRIES
     # And its vertices pushed by the material's VertexDisplacement.
     "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS|stages"
     "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS|stages"
+    # Overwatch's PBR over the game's maps, its G-buffer twin, its key-light
+    # shadow casters and its debug views.
+    "ow_standard.slang|vsOwStandard|vertex|kOwStandardVS"
+    "ow_standard.slang|vsOwStandardSkinned|vertex|kOwStandardSkinnedVS"
+    "ow_standard.slang|psOwStandard|fragment|kOwStandardPS"
+    "ow_standard.slang|psOwStandardMrt|fragment|kOwStandardMrtPS"
+    "ow_standard.slang|psOwShadowCaster|fragment|kOwShadowCasterPS"
+    "ow_standard.slang|psOwStandardDebug|fragment|kOwStandardDebugPS"
+    # Its tone curve.
+    "ow_tonemap.slang|vsOwTonemap|vertex|kOwTonemapVS"
+    "ow_tonemap.slang|psOwTonemap|fragment|kOwTonemapPS"
     # Diablo II Resurrected's effect material (Diablo_Uber), over cornflakes'
     # quads and a side stream of each particle's material inputs.
     "d2r_fx.slang|vsD2rFx|vertex|kD2rFxVS"
@@ -644,6 +660,8 @@ set(SHADER_ENTRIES
     "m3_overlay.slang|vsM3OverlaySkinned|vertex|kM3OverlaySkinnedVS|overlay"
     "d3_overlay.slang|vsD3Overlay|vertex|kD3OverlayVS|overlay"
     "d3_overlay.slang|vsD3OverlaySkinned|vertex|kD3OverlaySkinnedVS|overlay"
+    "ow_overlay.slang|vsOwOverlay|vertex|kOwOverlayVS|overlay"
+    "ow_overlay.slang|vsOwOverlaySkinned|vertex|kOwOverlaySkinnedVS|overlay"
     "unlit_overlay.slang|vsUnlitOverlay|vertex|kUnlitOverlayVS|overlay"
     "unlit_overlay.slang|vsUnlitOverlaySkinned|vertex|kUnlitOverlaySkinnedVS|overlay"
     "wmo_overlay.slang|vsWmoOverlay|vertex|kWmoOverlayVS|overlay"
@@ -706,7 +724,7 @@ foreach(entry IN LISTS SHADER_ENTRIES)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
                 "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
-                "${SHADER_SRC_DIR}/wmo_uber.slang")
+                "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_standard.slang")
         endif()
     endif()
 
@@ -1794,6 +1812,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/dnc/dnc_catalog.cpp
     src/renderer/dnc/dnc_service.cpp
     src/renderer/shadow/shadow_service.cpp
+    src/renderer/shadow/key_shadow_frame.cpp
     src/renderer/shadow/shadow_pass.cpp
     src/renderer/gtao/gtao_service.cpp
     src/renderer/dof/dof_service.cpp
@@ -1849,6 +1868,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/wem/wem_import.cpp
     src/io/wem/wem_export.cpp
     src/io/wem/interchange_import.cpp
+    src/io/wem/adapter_wem_export.cpp
     src/public_api/renderer_api.cpp
 )
 
@@ -1979,6 +1999,29 @@ if(WDX_ENABLE_D2R)
     message(STATUS "WhiteoutFlakes: Diablo II Resurrected loading ENABLED")
 endif()
 
+# Overwatch, opt-in on the same terms.
+if(WDX_ENABLE_OVERWATCH)
+    target_sources(WhiteoutFlakesLib PRIVATE
+        src/io/ow/ow_animation.cpp
+        src/io/ow/ow_assembly.cpp
+        src/io/ow/ow_asset_cache.cpp
+        src/io/ow/ow_catalog.cpp
+        src/io/ow/ow_environment.cpp
+        src/io/ow/ow_files.cpp
+        src/io/ow/ow_heroes.cpp
+        src/io/ow/ow_material.cpp
+        src/io/ow/ow_model_adapter.cpp
+        src/io/ow/ow_paths.cpp
+        src/io/ow/ow_texture.cpp
+        src/io/ow/ow_wem_export.cpp
+        src/io/ow/ow_wem_maps.cpp
+        src/renderer/profiles/overwatch/ow_standard_shading.cpp
+        src/renderer/profiles/overwatch/ow_surface_table.cpp
+    )
+    target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_OVERWATCH=1)
+    message(STATUS "WhiteoutFlakes: Overwatch loading ENABLED")
+endif()
+
 # Diablo IV, opt-in on the same terms.
 if(WDX_ENABLE_D4)
     target_sources(WhiteoutFlakesLib PRIVATE
@@ -2065,11 +2108,17 @@ if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3 OR WD
         )
     endif()
     if(WDX_ENABLE_D4)
-        # D4's cloth IS Snowball's: dmCloth, which snowball::Cloth reimplements.
         target_sources(WhiteoutFlakesLib PRIVATE
             src/renderer/profiles/diablo4/d4_physics.cpp
             src/renderer/profiles/diablo4/d4_cloth.cpp
         )
+    endif()
+    # Both games' cloth IS Snowball's: dmCloth, which snowball::Cloth reimplements.
+    if(WDX_ENABLE_D4 OR WDX_ENABLE_OVERWATCH)
+        target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/cooked_cloth.cpp)
+    endif()
+    if(WDX_ENABLE_OVERWATCH)
+        target_sources(WhiteoutFlakesLib PRIVATE src/renderer/profiles/overwatch/ow_cloth.cpp)
     endif()
     target_link_libraries(WhiteoutFlakesLib PRIVATE snowball)
     target_compile_definitions(WhiteoutFlakesLib PRIVATE WDX_HAS_PHYSICS=1)
@@ -3297,6 +3346,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/ribbon_kit.cpp
     tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
     tools/editor/ui/workspaces/preview/d2r_parts_popup.cpp
+    tools/editor/ui/workspaces/preview/ow_parts_popup.cpp
     tools/editor/ui/workspaces/preview/d4_wardrobe_popup.cpp
     tools/editor/ui/workspaces/preview/preview_workspace.cpp
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
@@ -3641,6 +3691,9 @@ if(WDX_ENABLE_D3)
 endif()
 if(WDX_ENABLE_D2R)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/d2r_parts.cpp)
+endif()
+if(WDX_ENABLE_OVERWATCH)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/ow_parts.cpp)
 endif()
 if(WDX_ENABLE_D4)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES

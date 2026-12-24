@@ -96,6 +96,14 @@ void ConfigureD2r(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
         b.Casc(c.installPath);
 }
 
+// And for Overwatch: CASC only. A name is the file's GUID in the folder of its
+// region's manifest; ow/ow_paths.h says which paths are the game's, and
+// AcquireSharedCasc which region is open.
+void ConfigureOverwatch(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+    if (!c.ignoreCasc)
+        b.Casc(c.installPath);
+}
+
 // The same for Diablo IV: CASC only, read by name under the `base:` root
 // (`base:meta\Actor\...`). CoreTOC names every file; d4/d4_paths.h says
 // which paths are the game's.
@@ -126,6 +134,9 @@ std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
     case ProductId::D4:
         ConfigureD4(b, config, artTier);
         break;
+    case ProductId::Overwatch:
+        ConfigureOverwatch(b, config, artTier);
+        break;
     default:
         // Neutral included: a scene with nothing loaded reads Warcraft III,
         // which is what every host that never names a product expects.
@@ -147,6 +158,7 @@ std::vector<std::string> DefaultArchives(ProductId game) {
     case ProductId::D3:
     case ProductId::D2r:
     case ProductId::D4:
+    case ProductId::Overwatch:
         // Same, for the same reason.
         return {};
     default:

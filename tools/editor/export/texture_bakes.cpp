@@ -3,6 +3,9 @@
 #include "export_text.h"
 #include "texture_io.h"
 
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_wem_maps.h"
+#endif
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -374,6 +377,43 @@ void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::m
             }
         }
     }
+}
+
+void BakeOverwatchMaps(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
+                       bool forWc3, wem::Diagnostics& diagnostics) {
+#if WDX_ENABLE_OVERWATCH
+    using Holds = io::OwMadeMap::Holds;
+    const io::OwPlaceMap place = [&](const io::OwMadeMap& map) -> u32 {
+        std::optional<tx::Texture> pixels = map.pixels();
+        if (!pixels)
+            return wem::kInvalidIndex;
+        if (map.holds == Holds::Orm) {
+            pixels->setKind(tx::TextureKind::Multikind);
+            pixels->setChannelKind(tx::Channel::R, tx::TextureKind::AmbientOcclusion);
+            pixels->setChannelKind(tx::Channel::G, tx::TextureKind::Roughness);
+            pixels->setChannelKind(tx::Channel::B, tx::TextureKind::Metalness);
+            // A mask of nothing: an unused channel comes out full.
+            pixels->setChannelKind(tx::Channel::A, tx::TextureKind::AlphaMask);
+            return AddBakedTexture(document, baked, map.stem,
+                                   BakedTexture::Declared(std::move(*pixels), tx::PixelFormat::BC3));
+        }
+        if (map.holds == Holds::Normal) {
+            // The whole texture's kind: its chain is not one a channel.
+            pixels->setKind(tx::TextureKind::Normal);
+            return AddBakedTexture(document, baked, map.stem,
+                                   BakedTexture::Declared(std::move(*pixels), tx::PixelFormat::BC5));
+        }
+        return AddBakedTexture(document, baked, map.stem, std::move(*pixels),
+                               map.holds == Holds::Color
+                                   ? BakedChannels{tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}
+                                   : BakedChannels{tx::TextureKind::Emissive, tx::TextureKind::Unused, true});
+    };
+    if (const u32 made = io::RestateOwMaps(document, wem::ProfileId::Generic, forWc3, provider, place, diagnostics);
+        made != 0)
+        diagnostics.info(wem::DiagCode::Unspecified, std::to_string(made) + " map(s) restated from Overwatch's");
+#else
+    (void)document, (void)provider, (void)baked, (void)forWc3, (void)diagnostics;
+#endif
 }
 
 void BakeEnvAdds(wem::Document& document, io::IContentProvider* provider,

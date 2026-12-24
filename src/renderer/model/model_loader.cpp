@@ -63,6 +63,14 @@
 #include "renderer/profiles/diablo2r/d2r_surface_table.h"
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_asset_cache.h"
+#include "io/ow/ow_model_adapter.h"
+#include "io/ow/ow_paths.h"
+#include "renderer/profiles/overwatch/ow_surface_table.h"
+
+#include <whiteout/models/ow/parser.h>
+#endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
@@ -151,6 +159,8 @@ const char* ProductName(::whiteout::flakes::ProductId p) {
         return "Diablo II Resurrected";
     case ::whiteout::flakes::ProductId::D4:
         return "Diablo IV";
+    case ::whiteout::flakes::ProductId::Overwatch:
+        return "Overwatch";
     default:
         return "no product";
     }
@@ -204,6 +214,27 @@ std::vector<Vertex> MakeUv1Vertices(const std::vector<Vertex>& base,
 
 ModelLoader::ModelLoader(RenderService& rs) : rs_(rs) {}
 ModelLoader::~ModelLoader() = default;
+
+#if WDX_ENABLE_OVERWATCH
+io::OwAssetCache& ModelLoader::OwCache() {
+    if (!owCache_)
+        owCache_ = std::make_unique<io::OwAssetCache>(rs_.Scene().ActiveContentProvider());
+    return *owCache_;
+}
+
+std::shared_ptr<io::OwModelAdapter> ModelLoader::OwAdapterOf(u32 actorHandle) {
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    return actor ? std::dynamic_pointer_cast<io::OwModelAdapter>(actor->animation.Source())
+                 : nullptr;
+}
+
+void ModelLoader::RestyleOwModel(u32 actorHandle) {
+    // Which geosets draw is frame state, read on the next Evaluate; the box the
+    // shadow fits follows what is shown.
+    if (const auto adapter = OwAdapterOf(actorHandle))
+        rs_.Scene().Actors().Find(actorHandle)->bounds = adapter->GetBounds();
+}
+#endif
 
 #if WDX_ENABLE_D2R
 io::D2rAssetCache& ModelLoader::D2rCache() {
@@ -2257,6 +2288,39 @@ void BuildD2rSurfaces(Actor& actor) {
 } // namespace
 #endif
 
+#if WDX_ENABLE_OVERWATCH
+namespace {
+// A geoset's surface and, for strands, the soft one over it (OwSurfaceTable).
+void BuildOwSurfaces(Actor& actor) {
+    const auto* table =
+        static_cast<const profiles::overwatch::OwSurfaceTable*>(actor.render.surfaceTable.get());
+    if (!table)
+        return;
+    auto& surfaces = actor.render.surfaces;
+    surfaces.clear();
+    surfaces.reserve(table->Count());
+    const auto push = [&](u32 s) {
+        core::SurfaceKey key;
+        key.model = core::ShadingModelId::OwStandard;
+        key.surface = s;
+        key.blend = table->Surface(s)->blend;
+        surfaces.push_back(key);
+    };
+    for (u32 g = 0; g < table->Count() && !table->Surface(g)->soft; ++g) {
+        const u32 softOver = table->Surface(g)->softOver;
+        auto it = actor.render.stagedGeosets.find(static_cast<i32>(g));
+        if (it != actor.render.stagedGeosets.end()) {
+            it->second.surfaceBegin = static_cast<u32>(surfaces.size());
+            it->second.surfaceCount = softOver != 0 ? 2 : 1;
+        }
+        push(g);
+        if (softOver != 0)
+            push(softOver);
+    }
+}
+} // namespace
+#endif
+
 #if WDX_ENABLE_D4
 namespace {
 // Each geoset's own surface, then those of its later passes (BuildD4SurfaceTable).
@@ -2423,7 +2487,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         return nullptr;
     }
 
-#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3 || WDX_ENABLE_D2R || WDX_ENABLE_D4
+#if WDX_ENABLE_M2 || WDX_ENABLE_M3 || WDX_ENABLE_D3 || WDX_ENABLE_D2R || WDX_ENABLE_D4 || WDX_ENABLE_OVERWATCH
 
     // Detection settles the scene's product. A model of a given format having
     // been recognised is direct evidence of one, and it outranks whatever the
@@ -2444,15 +2508,22 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // provider, so settling the product afterwards sent every one of those
     // reads to the previous game's storage — a guaranteed miss, and an install
     // opened to serve it.
+#if WDX_ENABLE_OVERWATCH
+    // By its place in the storage: an entity's or a hero's bytes are structured
+    // data like any other. A model outside it says what it is itself.
+    const bool isOw = (ref.IsPath() && io::OwIsCascPath(ref.path)) || ::whiteout::models::ow::Parser::isModel(data);
+#else
+    constexpr bool isOw = false;
+#endif
 #if WDX_ENABLE_M2
-    const bool isM2 = LooksLikeM2(data);
-    const bool isWmo = !isM2 && LooksLikeWmo(data);
+    const bool isM2 = !isOw && LooksLikeM2(data);
+    const bool isWmo = !isOw && !isM2 && LooksLikeWmo(data);
 #else
     constexpr bool isM2 = false;
     constexpr bool isWmo = false;
 #endif
 #if WDX_ENABLE_M3
-    const bool isM3 = !isM2 && !isWmo && LooksLikeM3(data);
+    const bool isM3 = !isOw && !isM2 && !isWmo && LooksLikeM3(data);
 #else
     constexpr bool isM3 = false;
 #endif
@@ -2460,7 +2531,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // Diablo IV's files open with D3's magic too, then 0 or a format hash
     // where D3 keeps its version: so ahead of D3, whose test is the magic
     // alone. A name under `base:` is D4's storage whatever the bytes say.
-    const bool isD4 = !isM2 && !isWmo && !isM3 &&
+    const bool isD4 = !isOw && !isM2 && !isWmo && !isM3 &&
                       (io::LooksLikeD4(data) || (ref.IsPath() && io::D4IsCascPath(ref.path)));
 #else
     constexpr bool isD4 = false;
@@ -2470,15 +2541,16 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     // and not the format; which group it is comes out of the version word (or
     // the ref's extension) once the product is settled. Last of the three
     // because it is the broadest test.
-    const bool isD3 = !isM2 && !isWmo && !isM3 && !isD4 && io::LooksLikeD3(data);
+    const bool isD3 = !isOw && !isM2 && !isWmo && !isM3 && !isD4 && io::LooksLikeD3(data);
 #else
     constexpr bool isD3 = false;
 #endif
 #if WDX_ENABLE_D2R
     // Granny's magic AND the game's own type tag: Granny alone is not a game.
     // A unit file is JSON that says what it is.
-    const bool isD2rUnit = !isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2rUnit(data);
-    const bool isD2r = isD2rUnit || (!isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2r(data));
+    const bool isD2rUnit = !isOw && !isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2rUnit(data);
+    const bool isD2r =
+        isD2rUnit || (!isOw && !isM2 && !isWmo && !isM3 && !isD4 && !isD3 && io::LooksLikeD2r(data));
 #else
     constexpr bool isD2r = false;
 #endif
@@ -2487,6 +2559,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
                               : isD4        ? ProductId::D4
                               : isD3        ? ProductId::D3
                               : isD2r       ? ProductId::D2r
+                              : isOw        ? ProductId::Overwatch
                                             : ProductId::Neutral;
     if (product == ProductId::Neutral)
         return nullptr;
@@ -2625,6 +2698,13 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         }
     }
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (isOw) {
+        auto& cache = OwCache();
+        cache.SetContentProvider(provider);
+        source = io::OwModelAdapter::Load(ref, data, cache);
+    }
+#endif
 #if WDX_ENABLE_D4
     if (isD4) {
         // The Game the host opened with the storage; a spawn that comes
@@ -2715,6 +2795,19 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         actor.render.surfaceTable = profiles::diablo2r::BuildD2rSurfaceTable(*d2r);
         BuildD2rSurfaces(actor);
         actor.shadingModel = core::ShadingModelId::D2rStandard;
+        return;
+    }
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (auto* ow = dynamic_cast<io::OwModelAdapter*>(source.get())) {
+        actor.render.surfaceTable = profiles::overwatch::BuildOwSurfaceTable(*ow);
+        BuildOwSurfaces(actor);
+        // What it reflects, with the model rather than on the first draw
+        // (SetupD3Actor's note).
+        if (const std::string& cube = OwCache().Environment().reflections; !cube.empty())
+            actor.assetSlots.push_back(rs_.Assets().Acquire(
+                AssetKind::Texture, assets::kTextureCubeSubKind, ContentRef::FromPath(cube)));
+        actor.shadingModel = core::ShadingModelId::OwStandard;
         return;
     }
 #endif
