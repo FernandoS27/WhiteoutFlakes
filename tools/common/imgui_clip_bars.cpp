@@ -50,7 +50,22 @@ f64 MajorStepMs(const View& view, f32 minLabelPx) {
     for (const f64 step : kSteps)
         if (step / perPx >= minLabelPx)
             return step;
-    return kSteps[std::size(kSteps) - 1];
+    f64 step = kSteps[std::size(kSteps) - 1];
+    while (step / perPx < minLabelPx)
+        step *= 2.0;
+    return step;
+}
+
+std::vector<f64> CycleEnds(const View& view, f64 startMs, f64 endMs, f64 cycleMs) {
+    constexpr f64 kMinPx = 3.0;
+    std::vector<f64> ends;
+    const f64 perPx = (view.t1 - view.t0) / std::max(view.x1 - view.x0, 1.0f);
+    if (!(perPx > 0.0) || !(cycleMs >= kMinPx * perPx))
+        return ends;
+    const f64 last = std::min(endMs - 0.5, view.t1);
+    for (f64 n = std::max(1.0, std::ceil((view.t0 - startMs) / cycleMs)); startMs + n * cycleMs < last; n += 1.0)
+        ends.push_back(startMs + n * cycleMs);
+    return ends;
 }
 
 Snap Magnet(const View& view, f64 ms, std::span<const f64> edges, f32 radiusPx) {
@@ -188,10 +203,15 @@ void Arrow(ImDrawList* dl, ImVec2 tip, f32 size, f32 dir, ImU32 color) {
                           ImVec2(tip.x - dir * size, tip.y + size * 0.7f), color);
 }
 
-/// A dashed rectangle: what a derived bar is outlined with.
-void DashedRect(ImDrawList* dl, ImVec2 lo, ImVec2 hi, ImU32 color) {
+/// @p x, or the first whole number of @p step on from it that is in sight of @p left.
+f32 InSight(f32 x, f32 step, f32 left) {
+    return x + std::floor(std::max(left - x, 0.0f) / step) * step;
+}
+
+/// A dashed rectangle: what a derived bar is outlined with, between @p left and @p right.
+void DashedRect(ImDrawList* dl, ImVec2 lo, ImVec2 hi, f32 left, f32 right, ImU32 color) {
     constexpr f32 kDash = 4.0f;
-    for (f32 x = lo.x; x < hi.x; x += kDash * 2.0f) {
+    for (f32 x = InSight(lo.x, kDash * 2.0f, left); x < std::min(hi.x, right); x += kDash * 2.0f) {
         dl->AddLine(ImVec2(x, lo.y), ImVec2(std::min(x + kDash, hi.x), lo.y), color);
         dl->AddLine(ImVec2(x, hi.y), ImVec2(std::min(x + kDash, hi.x), hi.y), color);
     }
@@ -225,6 +245,8 @@ void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 
     const ImU32 fill = WithAlpha(bar.color, (bar.derived ? 0.38f : 0.78f) * alpha);
     dl->AddRectFilled(lo, hi, fill, rounding);
     dl->PushClipRect(lo, hi, true);
+    const f32 left = g.at.x;
+    const f32 right = g.at.x + g.size.x;
 
     // Where it holds: hatched, past its first cycle.
     if (bar.hold && bar.cycleMs > 0.0) {
@@ -232,21 +254,18 @@ void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 
         if (from < hi.x) {
             dl->AddRectFilled(ImVec2(from, lo.y), hi, WithAlpha(IM_COL32(0, 0, 0, 255), 0.25f * alpha));
             const f32 h = hi.y - lo.y;
-            for (f32 x = from - h; x < hi.x; x += 7.0f)
+            for (f32 x = InSight(from - h, 7.0f, left - h); x < std::min(hi.x, right); x += 7.0f)
                 dl->AddLine(ImVec2(std::max(x, from), lo.y + std::max(0.0f, from - x)), ImVec2(x + h, hi.y),
                             WithAlpha(IM_COL32(255, 255, 255, 255), 0.18f * alpha));
         }
     }
     // Each cycle's end.
     if (!bar.hold && bar.cycleMs > 0.0) {
-        const f64 end = bar.endMs;
-        const f32 minPx = 3.0f;
-        if (MsToX(view, bar.startMs + bar.cycleMs) - lo.x >= minPx)
-            for (f64 t = bar.startMs + bar.cycleMs; t < end - 0.5; t += bar.cycleMs) {
-                const f32 x = MsToX(view, t);
-                dl->AddLine(ImVec2(x, lo.y + 2.0f), ImVec2(x, hi.y - 2.0f),
-                            WithAlpha(IM_COL32(255, 255, 255, 255), 0.45f * alpha), 1.5f);
-            }
+        for (const f64 t : clipbars::CycleEnds(view, bar.startMs, bar.endMs, bar.cycleMs)) {
+            const f32 x = MsToX(view, t);
+            dl->AddLine(ImVec2(x, lo.y + 2.0f), ImVec2(x, hi.y - 2.0f),
+                        WithAlpha(IM_COL32(255, 255, 255, 255), 0.45f * alpha), 1.5f);
+        }
     }
     // How strongly it lays: a line inside the bar, filled below.
     if (bar.strength.size() >= 2) {
@@ -286,7 +305,7 @@ void DrawBar(ImDrawList* dl, const Geometry& g, const clipbars::View& view, i32 
     // The outline: the selection white, else a darker edge; dashed for a
     // derived bar.
     if (bar.derived && !bar.selected)
-        DashedRect(dl, lo, hi, WithAlpha(Shade(bar.color, 1.3f), alpha));
+        DashedRect(dl, lo, hi, left, right, WithAlpha(Shade(bar.color, 1.3f), alpha));
     else
         dl->AddRect(lo, hi, bar.selected ? WithAlpha(IM_COL32(255, 255, 255, 255), alpha) : Shade(bar.color, 0.55f),
                     rounding, 0, bar.selected ? 2.0f : 1.0f);

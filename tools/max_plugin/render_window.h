@@ -16,6 +16,8 @@
 // lock.
 // ============================================================================
 
+#include "backend_names.h"
+
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -47,7 +49,8 @@ public:
     explicit RenderWindow(RenderService& service);
     ~RenderWindow();
 
-    bool Open(i32 width, i32 height, gfx::GfxApi api = gfx::GfxApi::D3D12);
+    /// On the backend chosen, or the next that works (tools::BackendOrder).
+    bool Open(i32 width, i32 height, const tools::BackendChoice& choice);
     void Close();
     bool IsOpen() const;
 
@@ -100,7 +103,9 @@ private:
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     LRESULT HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-    void ThreadFunc(i32 width, i32 height, gfx::GfxApi api);
+    void ThreadFunc(i32 width, i32 height, tools::BackendChoice choice);
+    /// The device and the swap chain on it; false leaves neither.
+    bool OpenDevice(const tools::BackendTry& attempt, i32 width, i32 height);
 
     void InitImGui();
     void ShutdownImGui();

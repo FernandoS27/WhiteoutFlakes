@@ -14,6 +14,7 @@
 #include "edit/physics_simulate.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
 #include "ui/widgets.h"
@@ -473,7 +474,7 @@ bool PhysicsPanel::BuildClipPlays(const ClipTabFrame& tab) {
             }
     }
     i32 preheat = clip_.preheat;
-    if (ImGui::SliderInt(Id("physics.clip.preheat").c_str(), &preheat, 0, 20)) {
+    if (ui::SliderInt(Id("physics.clip.preheat").c_str(), &preheat, 0, 20, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         clip_.preheat = static_cast<u8>(preheat);
     }
     if (tab.Settled())
@@ -538,7 +539,7 @@ void PhysicsPanel::BuildClipMatch(const ClipTabFrame& tab, bool loops) {
         f32 window = clip_.window * 100.0f;
         char format[48];
         std::snprintf(format, sizeof(format), "%%.0f %%%%  (%.2f s)", static_cast<double>(clip_.window * clip.duration));
-        if (ImGui::SliderFloat(Id("physics.clip.window").c_str(), &window, 5.0f, 50.0f, format))
+        if (ui::SliderFloat(Id("physics.clip.window").c_str(), &window, 5.0f, 50.0f, format))
             clip_.window = window / 100.0f;
         if (tab.Settled())
             tab.Commit();
@@ -618,7 +619,7 @@ void PhysicsPanel::BuildClipWorld(const ClipTabFrame& tab) {
         if (ImGui::SmallButton("x"))
             removed = w;
         const auto seconds = [&](const char* key, f32& value) {
-            ImGui::DragFloat(Id(key).c_str(), &value, 0.01f, 0.0f, clip.duration, "%.2f s");
+            ui::DragFloat(Id(key).c_str(), &value, 0.01f, 0.0f, clip.duration, "%.2f s");
             if (tab.Settled())
                 tab.Commit();
         };
@@ -628,28 +629,28 @@ void PhysicsPanel::BuildClipWorld(const ClipTabFrame& tab) {
             seconds("physics.clip.force.ramp_in", force.rampIn);
             seconds("physics.clip.force.ramp_out", force.rampOut);
         }
-        ImGui::DragFloat(Id(wind ? "physics.test.wind_strength" : "physics.test.blast_strength").c_str(),
-                         &force.strength, 0.01f, 0.0f, 100.0f, "%.2f g");
+        ui::DragFloat(Id(wind ? "physics.test.wind_strength" : "physics.test.blast_strength").c_str(),
+                      &force.strength, 0.01f, 0.0f, 100.0f, "%.2f g");
         if (tab.Settled())
             tab.Commit();
         if (wind) {
-            ImGui::DragFloat(Id("physics.test.wind_heading").c_str(), &force.heading, 1.0f, -360.0f, 360.0f, "%.0f\xC2\xB0");
+            ui::DragFloat(Id("physics.test.wind_heading").c_str(), &force.heading, 1.0f, -360.0f, 360.0f, "%.0f\xC2\xB0");
             if (tab.Settled())
                 tab.Commit();
-            ImGui::DragFloat(Id("physics.test.wind_rise").c_str(), &force.rise, 1.0f, -90.0f, 90.0f, "%.0f\xC2\xB0");
+            ui::DragFloat(Id("physics.test.wind_rise").c_str(), &force.rise, 1.0f, -90.0f, 90.0f, "%.0f\xC2\xB0");
             if (tab.Settled())
                 tab.Commit();
-            ImGui::DragFloat(Id("physics.test.gusts").c_str(), &force.gusts, 0.01f, 0.0f, 1.0f, "%.2f");
+            ui::DragFloat(Id("physics.test.gusts").c_str(), &force.gusts, 0.01f, 0.0f, 1.0f, "%.2f");
             if (tab.Settled())
                 tab.Commit();
-            ImGui::DragFloat(Id("physics.test.gust_speed").c_str(), &force.gustSpeed, 0.05f, 0.0f, 10.0f, "%.2f");
+            ui::DragFloat(Id("physics.test.gust_speed").c_str(), &force.gustSpeed, 0.05f, 0.0f, 10.0f, "%.2f");
             if (tab.Settled())
                 tab.Commit();
         } else {
-            ImGui::DragFloat(Id("physics.test.blast_radius").c_str(), &force.radius, 0.01f, 0.01f, 20.0f, "%.2f");
+            ui::DragFloat(Id("physics.test.blast_radius").c_str(), &force.radius, 0.01f, 0.01f, 20.0f, "%.2f");
             if (tab.Settled())
                 tab.Commit();
-            ImGui::DragFloat(Id("physics.test.blast_height").c_str(), &force.height, 0.01f, 0.0f, 2.0f, "%.2f");
+            ui::DragFloat(Id("physics.test.blast_height").c_str(), &force.height, 0.01f, 0.0f, 2.0f, "%.2f");
             if (tab.Settled())
                 tab.Commit();
         }

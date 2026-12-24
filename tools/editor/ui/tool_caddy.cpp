@@ -5,6 +5,7 @@
 #include "edit/shape_tools.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/ui_metrics.h"
 
@@ -262,10 +263,11 @@ i32 ReadInt(edit::ToolParam param, const edit::ElementTools& tools) {
     }
 }
 
+/// Held to what the commands take (mesh_commands.cpp); a slider's end is less.
 void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
     switch (param) {
     case edit::ToolParam::ConnectSegments:
-        tools.connectSegments = static_cast<u32>(std::max(1, value));
+        tools.connectSegments = static_cast<u32>(std::clamp(value, 1, 64));
         break;
     case edit::ToolParam::ExtrudeSegments:
         tools.extrudeSegments = static_cast<u32>(std::clamp(value, 1, 64));
@@ -283,13 +285,13 @@ void WriteInt(edit::ToolParam param, edit::ElementTools& tools, i32 value) {
         tools.insetRows = static_cast<u32>(std::clamp(value, 1, 64));
         break;
     case edit::ToolParam::DivideSegments:
-        tools.divideSegments = static_cast<u32>(std::max(2, value));
+        tools.divideSegments = static_cast<u32>(std::clamp(value, 2, 64));
         break;
     case edit::ToolParam::PrimitiveSides:
-        tools.primitiveSides = static_cast<u32>(std::max(3, value));
+        tools.primitiveSides = static_cast<u32>(std::clamp(value, 3, 256));
         break;
     case edit::ToolParam::PrimitiveSegments:
-        tools.primitiveSegments = static_cast<u32>(std::max(1, value));
+        tools.primitiveSegments = static_cast<u32>(std::clamp(value, 1, 256));
         break;
     case edit::ToolParam::ChamferSegments:
         tools.chamferSegments = static_cast<u32>(std::clamp(value, 1, 8));
@@ -774,9 +776,9 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
         case edit::FieldKind::Amount: {
             f32 value = amount.value;
             const char* format = field.format ? field.format : "%.3f";
-            moved = Bounded(amount) ? ImGui::SliderFloat(label, &value, amount.low, amount.high, format)
-                                    : ImGui::DragFloat(label, &value, amount.speed > 0.0f ? amount.speed : 0.01f,
-                                                       amount.low, amount.high, format);
+            moved = Bounded(amount) ? ui::SliderFloat(label, &value, amount.low, amount.high, format)
+                                    : ui::DragFloat(label, &value, amount.speed > 0.0f ? amount.speed : 0.01f,
+                                                    amount.low, amount.high, format);
             // Carried whether or not this frame moved it: the release below
             // names the field it deactivated, and a zero left here then read as
             // an amount of zero -- letting go of the slider snapped the gesture
@@ -790,8 +792,8 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
             f32 value = ReadFloat(field.param, tools);
             const char* format = field.format ? field.format : (field.step > 0.0f ? "%.3f" : "%.0f");
             moved = field.step > 0.0f
-                        ? ImGui::DragFloat(label, &value, field.step, field.low, field.high, format)
-                        : ImGui::SliderFloat(label, &value, field.low, field.high, format);
+                        ? ui::DragFloat(label, &value, field.step, field.low, field.high, format)
+                        : ui::SliderFloat(label, &value, field.low, field.high, format);
             if (moved) {
                 WriteFloat(field.param, tools, value);
                 result.param = field.param;
@@ -803,8 +805,8 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
             // size rather than as three unrelated numbers.
             Vector3f value = ReadFloat3(field.param, tools);
             const char* format = field.format ? field.format : "%.3f";
-            if (ImGui::DragFloat3(label, &value.x, std::max(field.step, 0.001f), field.low,
-                                  field.high, format)) {
+            if (ui::DragFloat3(label, &value.x, std::max(field.step, 0.001f), field.low,
+                               field.high, format)) {
                 WriteFloat3(field.param, tools, value, field.low);
                 result.param = field.param;
                 moved = true;
@@ -813,8 +815,8 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
         }
         case edit::FieldKind::Int: {
             i32 value = ReadInt(field.param, tools);
-            if (ImGui::SliderInt(label, &value, static_cast<i32>(field.low),
-                                 static_cast<i32>(field.high))) {
+            if (ui::SliderInt(label, &value, static_cast<i32>(field.low),
+                              static_cast<i32>(field.high))) {
                 WriteInt(field.param, tools, value);
                 result.param = field.param;
                 moved = true;
@@ -826,8 +828,8 @@ ToolFieldEdit BuildToolFields(std::span<const edit::ToolField> fields, edit::Ele
             u32* counts = Int3Of(field.param, tools);
             i32 value[3] = {counts ? static_cast<i32>(counts[0]) : 0, counts ? static_cast<i32>(counts[1]) : 0,
                             counts ? static_cast<i32>(counts[2]) : 0};
-            if (counts && ImGui::SliderInt3(label, value, static_cast<i32>(field.low),
-                                            static_cast<i32>(field.high))) {
+            if (counts && ui::SliderInt3(label, value, static_cast<i32>(field.low),
+                                         static_cast<i32>(field.high))) {
                 for (u32 a = 0; a < 3; ++a)
                     counts[a] = static_cast<u32>(std::clamp(value[a], static_cast<i32>(field.low),
                                                             static_cast<i32>(field.high)));

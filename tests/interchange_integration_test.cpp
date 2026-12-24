@@ -33,6 +33,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -189,6 +190,21 @@ TEST_CASE("a model crosses to fbx and back into the adapter that draws it", "[fb
     const auto meshes = built.source->GetMeshes();
     REQUIRE(meshes.size() == 1);
     CHECK(meshes[0].indices.size() == 6);
+}
+
+TEST_CASE("an fbx given up on part way opens nothing", "[fbx][interchange]") {
+    const wem::Document document = FixtureDocument();
+    wem::Result<std::vector<u8>> fbx = wem::FbxConverter{}.exportToBytes(document, wem::ProfileId::Wc3Classic);
+    REQUIRE(fbx.ok());
+    std::atomic<i32> asked = 0;
+    CHECK(ParseFbxDocument(*fbx, "kept.fbx", {}, [&] { return ++asked < 0; }) != nullptr);
+    const i32 whole = asked;
+    REQUIRE(whole > 0);
+    // Whenever the answer turns: at the first question, and at the last.
+    for (const i32 from : {1, whole}) {
+        asked = 0;
+        CHECK(ParseFbxDocument(*fbx, "dropped.fbx", {}, [&] { return ++asked >= from; }) == nullptr);
+    }
 }
 
 TEST_CASE("a model crosses to obj and back into the adapter that draws it", "[obj][interchange]") {

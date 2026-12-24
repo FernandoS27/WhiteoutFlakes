@@ -111,6 +111,18 @@ TEST_CASE("the dark interface's text reads on its grounds as well", "[interface]
     }
 }
 
+TEST_CASE("a dialog dims the window behind it and never lights it up", "[interface]") {
+    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+        for (const ImGuiCol dim : {ImGuiCol_ModalWindowDimBg, ImGuiCol_NavWindowingDimBg}) {
+            CAPTURE(ImGui::GetStyleColorName(dim));
+            for (const ImGuiCol ground : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_MenuBarBg, ImGuiCol_FrameBg}) {
+                const ImVec4 under = Over(InterfaceColor(theme, ground), InterfaceColor(theme, ImGuiCol_WindowBg));
+                CHECK(ui::Luminance(Over(InterfaceColor(theme, dim), under)) < ui::Luminance(under));
+            }
+        }
+    }
+}
+
 TEST_CASE("quiet text reads on a window, a panel and a striped row, and on a picked row", "[interface]") {
     const Context context;
     for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {

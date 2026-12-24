@@ -9,6 +9,7 @@
 #include "edit/effect_stage_doc.h"
 #include "edit/effect_view.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/pick_lists.h"
@@ -261,11 +262,11 @@ void EffectRibbon::BuildStage() {
                 ImGui::SeparatorText(T("effects.path"));
                 f32 radius = view.radius > 0.0f ? view.radius : stage_.PathRadius();
                 ImGui::SetNextItemWidth(120.0f);
-                if (ImGui::DragFloat(T("effects.path.radius"), &radius, 1.0f, 0.0f, 100000.0f, "%.0f"))
+                if (ui::DragFloat(T("effects.path.radius"), &radius, 1.0f, 0.0f, 100000.0f, "%.0f"))
                     view.radius = std::max(radius, 0.0f);
                 f32 period = view.period > 0.0f ? view.period : stage_.PathPeriod();
                 ImGui::SetNextItemWidth(120.0f);
-                if (ImGui::DragFloat(T("effects.path.period"), &period, 0.01f, 0.1f, 60.0f, "%.2f s"))
+                if (ui::DragFloat(T("effects.path.period"), &period, 0.01f, 0.1f, 60.0f, "%.2f s"))
                     view.period = std::max(period, 0.1f);
                 if (static_cast<edit::EffectMotion>(motion) == edit::EffectMotion::Swing)
                     ImGui::Checkbox(T("effects.path.full_turn"), &view.fullTurn);
@@ -344,22 +345,22 @@ void EffectRibbon::BuildStage() {
             if (ImGui::BeginPopup("##effects.world")) {
                 ImGui::SeparatorText(T("effects.world"));
                 ImGui::SetNextItemWidth(120.0f);
-                ImGui::DragFloat(T("effects.world.gravity"), &view.gravityScale, 0.01f, -4.0f, 4.0f, "x%.2f");
+                ui::DragFloat(T("effects.world.gravity"), &view.gravityScale, 0.01f, -4.0f, 4.0f, "x%.2f");
                 Tip("effects.world.gravity.tip");
                 ImGui::Checkbox(T("effects.world.wind"), &view.wind);
                 Tip("effects.world.wind.tip");
                 ImGui::BeginDisabled(!view.wind);
                 ImGui::SetNextItemWidth(120.0f);
-                ImGui::DragFloat(T("effects.world.heading"), &view.windHeading, 1.0f, -360.0f, 360.0f, "%.0f°");
+                ui::DragFloat(T("effects.world.heading"), &view.windHeading, 1.0f, -360.0f, 360.0f, "%.0f°");
                 ImGui::SetNextItemWidth(120.0f);
-                ImGui::DragFloat(T("effects.world.strength"), &view.windStrength, 0.05f, 0.0f, 100.0f, "%.2f");
+                ui::DragFloat(T("effects.world.strength"), &view.windStrength, 0.05f, 0.0f, 100.0f, "%.2f");
                 ImGui::EndDisabled();
                 ImGui::Checkbox(T("effects.world.blast"), &view.blast);
                 Tip("effects.world.blast.tip");
                 ImGui::BeginDisabled(!view.blast);
                 ImGui::SetNextItemWidth(120.0f);
                 const std::string blastLabel = std::string(T("effects.world.strength")) + "##blast";
-                ImGui::DragFloat(blastLabel.c_str(), &view.blastStrength, 0.1f, 0.0f, 1000.0f, "%.1f");
+                ui::DragFloat(blastLabel.c_str(), &view.blastStrength, 0.1f, 0.0f, 1000.0f, "%.1f");
                 ImGui::EndDisabled();
                 ImGui::SeparatorText(T("effects.quality"));
                 // The LOD tables' column: Low 0, Medium 1, High 2, Ultra 4, the

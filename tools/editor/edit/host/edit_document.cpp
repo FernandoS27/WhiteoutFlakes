@@ -17,6 +17,7 @@
 #include "edit/host/feed_host.h"
 #include "edit/host/fracture_host.h"
 #include "edit/host/host_shared.h"
+#include "edit/host/off_frame_host.h"
 #include "edit/host/physics_host.h"
 #include "edit/host/soft_host.h"
 #include "edit/host/timeline_host.h"
@@ -287,11 +288,6 @@ bool WriteKept(const DocumentState& state, renderer::RenderService& service, con
     return true;
 }
 
-/// Whether the actor plays the pose stages baked into its tracks.
-bool BakesStages(const DocumentState& state) {
-    return state.mode != ViewerMode::Edit || TraitsOf(state.workspace).bakesStages;
-}
-
 /// The view's hidden, frozen and see-through geosets, carried from the old
 /// actor's numbering to the new one's through the meshes they were: old geoset
 /// -> its mesh then -> @p meshRemap -> that mesh's geoset now. An absorbed mesh
@@ -384,7 +380,7 @@ bool NativeBodiesHeld(const model::Actor& actor) {
 }
 
 EditService::Impl::Impl()
-    : feed(std::make_unique<FeedHost>()), physics(std::make_unique<PhysicsHost>()), fracture(std::make_unique<FractureHost>()), timeline(std::make_unique<TimelineHost>()), soft(std::make_unique<SoftHost>()) {}
+    : feed(std::make_unique<FeedHost>()), physics(std::make_unique<PhysicsHost>()), fracture(std::make_unique<FractureHost>()), timeline(std::make_unique<TimelineHost>()), soft(std::make_unique<SoftHost>()), offFrame(std::make_unique<OffFrameHost>()) {}
 EditService::Impl::~Impl() = default;
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
@@ -856,6 +852,7 @@ void EditService::SyncIfStale() {
 void EditService::Tick(f32 dt) {
     SettleSwitchedAway();
     PollBake();
+    DropBakes();
     Document* doc = documents_.Active();
     ApplyTimelineSpeed(doc);
     if (!doc)
@@ -901,32 +898,30 @@ void EditService::Tick(f32 dt) {
     // soon as one differs from what it was built with.
     const WorkspaceHost& shown = impl_->HostOf(state.workspace);
     const BuildView view = shown.Builds(state);
+    const bool preview = view.preview != state.workshop->builtPreview;
+    // Written as ▸ Classic: the actor is rebuilt from the file it asks for --
+    // the toggle either way, and leaving the workspace with it on (§12.6). Clay:
+    // on or off, or left behind with the workspace. The same for the pose
+    // stages, on a model that has one.
+    const bool restaged = (state.mode == ViewerMode::Edit && view.skinAs != state.builtSkinAs) ||
+                          view.clay != state.builtClay ||
+                          (BakesStages(state) != state.builtStagesBaked && PlaysStages(state));
+    // The stages are baked off the frame first, the actor on screen playing on.
+    if ((preview || restaged) && AwaitBake(*doc))
+        return;
     // The Workshop's preview: built when it changes, dropped when the workspace
     // goes.
-    if (view.preview != state.workshop->builtPreview) {
+    if (preview) {
         // A spawn that fails is not retried every frame.
         if (!RebuildActor(*doc, /*forced=*/true))
             state.workshop->builtPreview = shown.Builds(state).preview;
         return;
     }
-    // Written as ▸ Classic: the actor is rebuilt from the file it asks for --
-    // the toggle either way, and leaving the workspace with it on (§12.6).
-    if (state.mode == ViewerMode::Edit && view.skinAs != state.builtSkinAs) {
-        RebuildActor(*doc);
-        return;
-    }
-    // Clay: on or off, or left behind with the workspace.
-    if (view.clay != state.builtClay) {
-        RebuildActor(*doc);
-        return;
-    }
-    // The same for the pose stages, on a model that has one.
-    const wem::Document& document = state.edit->Document();
-    const u32 model = state.edit->ModelIndex();
-    if (BakesStages(state) != state.builtStagesBaked && model < document.models.size() &&
-        std::any_of(document.models[model].poseStages.begin(), document.models[model].poseStages.end(),
-                    [](const wem::PoseStage& s) { return s.enabled; })) {
-        RebuildActor(*doc);
+    if (restaged) {
+        const std::optional<edit::PoseTime> playing = impl_->offFrame->waited ? PlayingAt(state) : std::nullopt;
+        if (RebuildActor(*doc) && playing)
+            PlayOn(state, *playing);
+        impl_->offFrame->waited = false;
         return;
     }
     // A geometry change's rebuild, at once (§6.4), and one a document left
@@ -938,6 +933,8 @@ void EditService::Tick(f32 dt) {
     if (LandOffFrame(*doc))
         return;
     if (state.edit->RebuildSerial() != state.builtRequest) {
+        if (AwaitBake(*doc))
+            return;
         if (!RedrawReshaped(*doc) && !StartOffFrame(*doc, /*forced=*/true))
             RebuildActor(*doc, /*forced=*/true);
         return;
@@ -955,12 +952,11 @@ void EditService::Tick(f32 dt) {
     if (!state.autoRebuild)
         return;
     state.sinceLastEdit += dt;
-    if (state.sinceLastEdit >= kRebuildDelaySeconds && !StartOffFrame(*doc, /*forced=*/false))
+    if (state.sinceLastEdit >= kRebuildDelaySeconds && !AwaitBake(*doc) && !StartOffFrame(*doc, /*forced=*/false))
         RebuildActor(*doc);
 }
 
-bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
-                             const wem::StageHooks& hooks) {
+bool EditService::StageCopy(DocumentState& state, io::WemDocument& staged) {
     edit::EditSession* session = state.edit.get();
     const wem::ProfileId drawn = session->DrawnProfile();
     staged.document = session->Document();
@@ -1013,8 +1009,19 @@ bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::
         if (prepared.ok() && prepared.document != &staged.document)
             staged.document = *prepared.document;
     }
+    return true;
+}
+
+bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
+                             const wem::StageHooks& hooks) {
+    edit::EditSession* session = state.edit.get();
+    const wem::ProfileId drawn = session->DrawnProfile();
+    if (!StageCopy(state, staged))
+        return false;
     mdx.skinAs = SkinAs(state);
     mdx.bakeStages = BakesStages(state);
+    if (mdx.bakeStages)
+        mdx.baked = KeptBake(state);
     mdx.stageHooks = &hooks;
     // The host skins a soft body's geosets itself, through its lumps.
     mdx.expandSoft = false;
@@ -1068,9 +1075,9 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
 
     const auto started = std::chrono::steady_clock::now();
     // One out off the frame is older than this, and the next may try again.
-    if (impl_->offFrame)
-        impl_->offFrame->voided = true;
-    impl_->offFrameDropped = 0;
+    if (impl_->offFrame->build)
+        impl_->offFrame->build->voided = true;
+    impl_->offFrame->dropped = 0;
     service_.Loader().RequestClearAll();
 
     // SpawnWemDocument takes the host's parsed document, which is what every
@@ -1198,95 +1205,6 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
                      static_cast<double>(state.lastRebuildMs),
                      static_cast<double>(kRebuildBudgetMs));
     }
-    return true;
-}
-
-bool EditService::StartOffFrame(Document& doc, bool forced) {
-    DocumentState& state = doc.state;
-    edit::EditSession* session = state.edit.get();
-    // One at a time: until it lands or is dropped, the actor on screen plays on.
-    if (impl_->offFrame)
-        return true;
-    // An actor to keep drawing, as the file it was drawn as; no gesture whose
-    // live writes are its; edits that have not outrun the last two builds.
-    const wem::ProfileId drawn = session ? session->DrawnProfile() : wem::ProfileId::Count;
-    if (!session || !playback_.FocusActor() || session->HasLive() || impl_->offFrameDropped >= 2 ||
-        edit::DrawnProfile(session->BuiltProfile()) != drawn)
-        return false;
-    if (!edit::ConvertsOffFrame(drawn))
-        return false;
-    const auto started = std::chrono::steady_clock::now();
-    service_.SetActiveScene(doc.scene);
-    auto staged = std::make_shared<io::WemDocument>();
-    io::WemMdxOptions mdx;
-    StagePhysics physics;
-    const wem::StageHooks hooks = physics.Hooks();
-    if (!StageBuild(state, *staged, mdx, hooks))
-        return false;
-    // What reads through the provider as it converts (a Generic document's
-    // derived maps), or steps physics (a pose stage baked), stays on the frame.
-    const bool baking = mdx.bakeStages && std::any_of(staged->document.models.begin(), staged->document.models.end(),
-                                                      [](const wem::Model& model) {
-                                                          return std::any_of(model.poseStages.begin(),
-                                                                             model.poseStages.end(),
-                                                                             [](const wem::PoseStage& stage) {
-                                                                                 return stage.enabled;
-                                                                             });
-                                                      });
-    if (baking || staged->document.defaultProfile == wem::ProfileId::Generic)
-        return false;
-    mdx.stageHooks = nullptr;
-    const wem::ProfileId chosen = service_.Loader().SettleWemProfile(*staged, drawn);
-    io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
-    Impl::OffFrameBuild job;
-    job.session = session->Serial();
-    job.generation = session->Generation();
-    job.request = session->RebuildSerial();
-    job.forced = forced;
-    job.staged = staged;
-    job.stagedMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
-                       std::chrono::steady_clock::now() - started)
-                       .count();
-    job.built = std::async(std::launch::async, [staged, chosen, provider, mdx] {
-        return io::BuildWemSource(*staged, chosen, {}, provider, nullptr, mdx, /*oneSet=*/false);
-    });
-    impl_->offFrame = std::move(job);
-    return true;
-}
-
-bool EditService::LandOffFrame(Document& doc) {
-    if (!impl_->offFrame)
-        return false;
-    if (impl_->offFrame->built.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-        return true;
-    Impl::OffFrameBuild job = std::move(*impl_->offFrame);
-    impl_->offFrame.reset();
-    const io::WemSourceResult built = job.built.get();
-    DocumentState& state = doc.state;
-    edit::EditSession* session = state.edit.get();
-    // Built from what the document no longer is, or under a rebuild made at
-    // once since: dropped, and the next frame asks again.
-    if (job.voided || !session || session->Serial() != job.session || session->Generation() != job.generation ||
-        !built.ok()) {
-        impl_->offFrameDropped += job.voided ? 0u : 1u;
-        return false;
-    }
-    impl_->offFrameDropped = 0;
-    service_.SetActiveScene(doc.scene);
-    // What survives a rebuild (§10), off the actor it replaces.
-    const model::Actor* previous = playback_.FocusActor();
-    const u32 team = previous ? previous->teamColor : 0x000000FFu;
-    const i32 sequence = previous ? previous->animation.ActiveSequenceIndex() : 0;
-    const bool catchingUp = session->Stale() && !job.forced;
-    const auto started = std::chrono::steady_clock::now();
-    service_.Loader().RequestClearAll();
-    model::Actor* hero = service_.Loader().SpawnWemSource(*job.staged, built, Matrix44f::identity());
-    const f32 spawnMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
-                            std::chrono::steady_clock::now() - started)
-                            .count();
-    if (LandActor(doc, hero, job.staged->document, team, sequence, catchingUp, job.request, job.stagedMs + spawnMs))
-        std::printf("[viewer] Edit Mode: rebuilt off the frame, %.1f ms of it on the frame\n",
-                    static_cast<double>(state.lastRebuildMs));
     return true;
 }
 

@@ -620,6 +620,11 @@ u32 TrimOrphan(wem::SubTrack& track, u32 endMs) {
     return erased;
 }
 
+/// @p seconds, held to the longest @p clip may be made.
+f32 Allowed(const wem::Clip& clip, f32 seconds) {
+    return std::min(seconds, std::max(Seconds(kLongestClipMs), clip.duration));
+}
+
 /// The duration change applied to @p clip alone. Returns what it erased and
 /// merged; a caller that only wants to know runs it on a copy.
 DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table, f32 seconds,
@@ -661,8 +666,10 @@ DurationEffect ApplyDuration(wem::Clip& clip, const wem::AnimChannelTable& table
 
 AnimEdit SetClipDuration(wem::Document& document, u32 model, u32 clip, f32 seconds, DurationMode mode,
                          bool trim) {
-    if (!IsModelClip(document, model, clip) || model >= document.models.size() ||
-        Milliseconds(seconds) == ClipMs(document.clips[clip]))
+    if (!IsModelClip(document, model, clip) || model >= document.models.size())
+        return {};
+    seconds = Allowed(document.clips[clip], seconds);
+    if (Milliseconds(seconds) == ClipMs(document.clips[clip]))
         return {};
     const AnimCapture capture = CaptureClips(document, model, {clip});
     Detach(document, model, clip);
@@ -688,7 +695,8 @@ DurationEffect PreviewDuration(const wem::Document& document, u32 model, u32 cli
     scratch.models[model].animChannels = document.models[model].animChannels;
     scratch.clips.push_back(document.clips[clip]);
     Detach(scratch, model, 0);
-    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, seconds, mode, trim);
+    return ApplyDuration(scratch.clips[0], scratch.models[model].animChannels, Allowed(scratch.clips[0], seconds), mode,
+                         trim);
 }
 
 namespace {

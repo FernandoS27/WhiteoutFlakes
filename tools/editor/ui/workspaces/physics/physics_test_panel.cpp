@@ -11,6 +11,7 @@
 #include "edit/physics_test.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -175,8 +176,8 @@ void PhysicsTestPanel::BuildPlays(edit::EditSession& session) {
     Tip("physics.test.plays.tip");
     if (test.start == Start::Clip && test.clip < session.Document().clips.size()) {
         const f32 length = session.Document().clips[test.clip].duration;
-        if (ImGui::SliderFloat(Id("physics.test.from").c_str(), &test.startTime, 0.0f, std::max(length, 0.0f),
-                               "%.2f s"))
+        if (ui::SliderFloat(Id("physics.test.from").c_str(), &test.startTime, 0.0f, std::max(length, 0.0f),
+                            "%.2f s"))
             ctx_.app.Edit().ResetPhysicsPreview();
         Tip("physics.test.from.tip");
     }
@@ -216,19 +217,19 @@ void PhysicsTestPanel::BuildStart(edit::EditSession& session) {
     // Drop and Strike in the document's units; the Test holds Warcraft III's.
     const f32 unit = edit::EditSize(document, 1.0f);
     f32 drop = test.drop * unit;
-    if (ImGui::DragFloat(Id("physics.test.drop").c_str(), &drop, unit, 0.0f, 1000.0f * unit, "%.2f")) {
+    if (ui::DragFloat(Id("physics.test.drop").c_str(), &drop, unit, 0.0f, 1000.0f * unit, "%.2f")) {
         test.drop = std::max(drop, 0.0f) / unit;
         editor.ResetPhysicsPreview();
     }
     Tip("physics.test.drop.tip");
-    if (ImGui::SliderFloat(Id("physics.test.tilt_x").c_str(), &test.tiltX, -90.0f, 90.0f, "%.0f\xC2\xB0"))
+    if (ui::SliderFloat(Id("physics.test.tilt_x").c_str(), &test.tiltX, -90.0f, 90.0f, "%.0f\xC2\xB0"))
         editor.ResetPhysicsPreview();
-    if (ImGui::SliderFloat(Id("physics.test.tilt_y").c_str(), &test.tiltY, -90.0f, 90.0f, "%.0f\xC2\xB0"))
+    if (ui::SliderFloat(Id("physics.test.tilt_y").c_str(), &test.tiltY, -90.0f, 90.0f, "%.0f\xC2\xB0"))
         editor.ResetPhysicsPreview();
     if (ImGui::Checkbox(Id("physics.test.random_tilt").c_str(), &test.randomTilt))
         editor.ResetPhysicsPreview();
     f32 strike = test.kick * unit;
-    if (ImGui::DragFloat(Id("physics.test.strike").c_str(), &strike, unit, 0.0f, 5000.0f * unit, "%.1f /s"))
+    if (ui::DragFloat(Id("physics.test.strike").c_str(), &strike, unit, 0.0f, 5000.0f * unit, "%.1f /s"))
         test.kick = std::max(strike, 0.0f) / unit;
     Tip("physics.test.strike.tip");
     ImGui::Checkbox(Id("physics.test.floor").c_str(), &test.floor);
@@ -284,7 +285,7 @@ void PhysicsTestPanel::BuildReport(edit::EditSession& session) {
     Tip("physics.test.measure.tip");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
-    ImGui::SliderFloat("##reportseconds", &reportSeconds_, 1.0f, 30.0f, "%.0f s");
+    ui::SliderFloat("##reportseconds", &reportSeconds_, 1.0f, 30.0f, "%.0f s");
     const edit::TestMeasure* measure = report.measure;
     if (measure == nullptr) {
         Note("physics.test.report.none");

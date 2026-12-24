@@ -320,7 +320,8 @@ bool LooksLikeFbxPath(const std::filesystem::path& path) {
 }
 
 std::shared_ptr<WemDocument> ParseFbxDocument(std::span<const ::whiteout::u8> data, std::string name,
-                                              const SiblingProbe& probe) {
+                                              const SiblingProbe& probe,
+                                              const ParseCancelled& cancelled) {
     fbx::ReadOutcome read = fbx::Read(data);
     if (!read.ok()) {
         std::fprintf(stderr, "[fbx] '%s' did not read: %s\n", name.c_str(), read.error.c_str());
@@ -332,7 +333,11 @@ std::shared_ptr<WemDocument> ParseFbxDocument(std::span<const ::whiteout::u8> da
         return nullptr;
     }
     const wem::FbxConverter converter;
-    wem::Result<wem::FbxImport> imported = converter.fromFbx(*scene.scene);
+    wem::FbxReadOptions options;
+    options.cancelled = cancelled;
+    wem::Result<wem::FbxImport> imported = converter.fromFbx(*scene.scene, options);
+    if (cancelled && cancelled())
+        return nullptr;
     for (const std::string& warning : read.warnings)
         imported.diagnostics.warn(wem::DiagCode::Unspecified, warning);
     for (const std::string& warning : scene.warnings)
@@ -396,11 +401,12 @@ std::shared_ptr<WemDocument> ParseFbxDocument(std::span<const ::whiteout::u8> da
     return Finish(std::move(out), std::move(name), "fbx", FileUnits{UnitSource::Declared, declared, declared});
 }
 
-std::shared_ptr<WemDocument> ParseFbxFile(const std::filesystem::path& path) {
+std::shared_ptr<WemDocument> ParseFbxFile(const std::filesystem::path& path,
+                                          const ParseCancelled& cancelled) {
     const std::optional<std::vector<::whiteout::u8>> bytes = ReadWholeFile(path);
     if (!bytes || bytes->empty())
         return nullptr;
-    return ParseFbxDocument(*bytes, PathToUtf8(path.filename()), FolderProbe(path.parent_path()));
+    return ParseFbxDocument(*bytes, PathToUtf8(path.filename()), FolderProbe(path.parent_path()), cancelled);
 }
 
 // ---- glTF --------------------------------------------------------------------
@@ -727,11 +733,12 @@ bool LooksLikeInterchangePath(const std::filesystem::path& path) {
     return LooksLikeObjPath(path) || LooksLikeFbxPath(path);
 }
 
-std::shared_ptr<WemDocument> ParseInterchangeFile(const std::filesystem::path& path) {
+std::shared_ptr<WemDocument> ParseInterchangeFile(const std::filesystem::path& path,
+                                                  const ParseCancelled& cancelled) {
     if (LooksLikeObjPath(path))
         return ParseObjFile(path);
     if (LooksLikeFbxPath(path))
-        return ParseFbxFile(path);
+        return ParseFbxFile(path, cancelled);
     return nullptr;
 }
 

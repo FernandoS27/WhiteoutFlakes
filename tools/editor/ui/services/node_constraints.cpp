@@ -7,6 +7,7 @@
 // export bakes them.
 
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/pick_lists.h"
 #include "ui/services/node_overlay.h"
 #include "ui/services/node_panel.h"
@@ -219,7 +220,7 @@ bool NodeInspector::BuildConstraint(edit::EditSession& session, wem::NodeTree& t
         } else {
             ImGui::TextUnformatted(SourceLabel(tree, source).c_str());
             f32 percent = source.weight * 100.0f;
-            if (ImGui::DragFloat(T("edit.constraints.weight"), &percent, 0.5f, 0.0f, 100.0f, "%.1f%%"))
+            if (ui::DragFloat(T("edit.constraints.weight"), &percent, 0.5f, 0.0f, 100.0f, "%.1f%%"))
                 source.weight = std::clamp(percent, 0.0f, 100.0f) / 100.0f;
             if (ImGui::IsItemActive()) {
                 editing = true;

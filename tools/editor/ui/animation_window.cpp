@@ -5,6 +5,7 @@
 #include "features/sc2_animation_files.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -221,7 +222,7 @@ bool AnimationWindow::BuildTrackRow(Sc2AnimationFiles& sc2, usize index,
 
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::DragFloat("##w", &t.weight, 0.01f, 0.0f, 1.0f, "%.2f"))
+    if (ui::DragFloat("##w", &t.weight, 0.01f, 0.0f, 1.0f, "%.2f"))
         changed = true;
 
     ImGui::TableNextColumn();

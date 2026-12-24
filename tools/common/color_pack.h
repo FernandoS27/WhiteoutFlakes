@@ -43,11 +43,11 @@ inline std::array<f32, 3> ToUnitRgb(Rgb8 c) noexcept {
             static_cast<f32>(c.b) / 255.0f};
 }
 
-/// Back from a picker, truncating: what the background and team colour
-/// swatches have always stored.
+/// Back from a picker, clamped and truncated: what the background and team
+/// colour swatches have always stored. A channel typed below 0 is 0.
 inline Rgb8 FromUnitRgbTruncated(const f32 rgb[3]) noexcept {
-    return {static_cast<u8>(rgb[0] * 255.0f), static_cast<u8>(rgb[1] * 255.0f),
-            static_cast<u8>(rgb[2] * 255.0f)};
+    const auto channel = [](f32 v) { return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f); };
+    return {channel(rgb[0]), channel(rgb[1]), channel(rgb[2])};
 }
 
 /// Back from a picker, clamped and rounded: what the fog colour stores.

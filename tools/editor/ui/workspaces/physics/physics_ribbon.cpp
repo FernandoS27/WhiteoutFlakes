@@ -17,6 +17,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -664,8 +665,7 @@ void TipOr(const char* refusal, const char* tip, Hotkey hotkey = Hotkey::Count) 
 
 std::string SectionName(u32 mesh, u32 section) {
     char text[96];
-    i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(mesh),
-                 static_cast<int>(section));
+    i18n::Format(text, sizeof text, "physics.section_name", static_cast<int>(mesh), static_cast<int>(section));
     return text;
 }
 
@@ -928,22 +928,22 @@ void PhysicsRibbon::BuildWorldFields(edit::EditSession& session) {
     // Both sections name a strength and a channel: each its own id scope.
     ImGui::PushID("wind");
     ImGui::SeparatorText(T("physics.test.wind"));
-    ImGui::SliderFloat(Id("physics.test.wind_heading").c_str(), &test.windHeading, -180.0f, 180.0f, "%.0f\xC2\xB0");
-    ImGui::SliderFloat(Id("physics.test.wind_rise").c_str(), &test.windRise, -60.0f, 60.0f, "%.0f\xC2\xB0");
-    ImGui::SliderFloat(Id("physics.test.wind_strength").c_str(), &test.windStrength, 0.0f, 1.0f, "%.2f g");
-    ImGui::SliderFloat(Id("physics.test.gusts").c_str(), &test.gusts, 0.0f, 1.0f, "%.2f");
+    ui::SliderFloat(Id("physics.test.wind_heading").c_str(), &test.windHeading, -180.0f, 180.0f, "%.0f\xC2\xB0");
+    ui::SliderFloat(Id("physics.test.wind_rise").c_str(), &test.windRise, -60.0f, 60.0f, "%.0f\xC2\xB0");
+    ui::SliderFloat(Id("physics.test.wind_strength").c_str(), &test.windStrength, 0.0f, 1.0f, "%.2f g");
+    ui::SliderFloat(Id("physics.test.gusts").c_str(), &test.gusts, 0.0f, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.test.gusts.tip"));
-    ImGui::SliderFloat(Id("physics.test.gust_speed").c_str(), &test.gustSpeed, 0.05f, 4.0f, "%.2f");
+    ui::SliderFloat(Id("physics.test.gust_speed").c_str(), &test.gustSpeed, 0.05f, 4.0f, "%.2f");
     channel(Id("physics.test.wind_channel").c_str(), test.windChannel);
     ImGui::PopID();
     ImGui::PushID("blast");
     ImGui::SeparatorText(T("physics.test.blast"));
-    ImGui::SliderFloat(Id("physics.test.blast_strength").c_str(), &test.blastStrength, 0.0f, 50.0f, "%.0f g");
-    ImGui::SliderFloat(Id("physics.test.blast_radius").c_str(), &test.blastRadius, 0.1f, 5.0f, "%.2f");
+    ui::SliderFloat(Id("physics.test.blast_strength").c_str(), &test.blastStrength, 0.0f, 50.0f, "%.0f g");
+    ui::SliderFloat(Id("physics.test.blast_radius").c_str(), &test.blastRadius, 0.1f, 5.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.test.in_heights.tip"));
-    ImGui::SliderFloat(Id("physics.test.blast_height").c_str(), &test.blastHeight, -0.5f, 2.0f, "%.2f");
+    ui::SliderFloat(Id("physics.test.blast_height").c_str(), &test.blastHeight, -0.5f, 2.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.test.in_heights.tip"));
     channel(Id("physics.test.blast_channel").c_str(), test.blastChannel);

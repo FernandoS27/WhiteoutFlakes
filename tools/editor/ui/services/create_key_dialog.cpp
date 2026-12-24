@@ -10,6 +10,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/pick_lists.h"
 #include "ui/services/node_overlay.h"
 #include "ui/ui_context.h"
@@ -86,13 +87,13 @@ i32 OnScale(i32 ms, i32 endMs, u32 fps) {
 /// it. @p steps gives it its two buttons.
 bool TimeInput(const char* label, i32& ms, i32 endMs, u32 fps, bool steps = true) {
     if (fps == 0) {
-        const bool changed = ImGui::InputInt(label, &ms, steps ? 1 : 0, steps ? 33 : 0);
+        const bool changed = ui::InputInt(label, &ms, steps ? 1 : 0, steps ? 33 : 0);
         ms = std::clamp(ms, 0, endMs);
         return changed;
     }
     const i32 lastFrame = static_cast<i32>(static_cast<i64>(endMs) * fps / 1000);
     i32 frame = std::clamp(static_cast<i32>(std::llround(static_cast<f64>(ms) * fps / 1000.0)), 0, lastFrame);
-    const bool changed = ImGui::InputInt(label, &frame, steps ? 1 : 0, steps ? 10 : 0);
+    const bool changed = ui::InputInt(label, &frame, steps ? 1 : 0, steps ? 10 : 0);
     frame = std::clamp(frame, 0, lastFrame);
     ms = static_cast<i32>(std::llround(static_cast<f64>(frame) * 1000.0 / fps));
     return changed;

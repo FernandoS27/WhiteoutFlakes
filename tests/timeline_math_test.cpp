@@ -570,6 +570,18 @@ TEST_CASE("a trail is the node's own keys and a fill no coarser than the extents
         CHECK(trail.empty());
 }
 
+TEST_CASE("a trail over a clip of any length keeps to its number of samples", "[anim][trail]") {
+    wem::Document document = Document();
+    const u32 walk = ClipNamed(document, "Walk");
+    document.clips[walk].duration = 4000000.0f;
+    const std::vector<u32> arm = {NodeNamed(document, "arm")};
+    const std::vector<std::vector<edit::TrailSample>> trails = edit::SampleTrails(document, 0, walk, arm);
+    REQUIRE(trails.size() == 1u);
+    // The fill, the end and the arm's four keys.
+    CHECK(trails[0].size() <= edit::kMaxTrailFill + 6u);
+    CHECK(trails[0].back().ms == 4000000000u);
+}
+
 TEST_CASE("a trail is rebuilt by an edit, a clip or a selection, and never by a scrub",
           "[anim][trail]") {
     // One `PoseNodes` per sample is a fraction of a millisecond once and sixty

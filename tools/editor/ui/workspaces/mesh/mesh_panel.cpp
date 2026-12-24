@@ -19,6 +19,7 @@
 #include "edit/profile_mask.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/element_overlay.h"
@@ -646,8 +647,8 @@ void MeshPanel::BuildMaterialSection(edit::EditSession& session) {
     if (slots.count(wem::kInvalidIndex) != 0) {
         const Vector3f& was = app.Edit().NoMaterialColor();
         f32 colour[3] = {was.x, was.y, was.z};
-        if (ImGui::ColorEdit3(T("edit.mesh.material.nonecolour"), colour,
-                              ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs))
+        if (ui::ColorEdit3(T("edit.mesh.material.nonecolour"), colour,
+                           ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs))
             app.Edit().SetNoMaterialColor({colour[0], colour[1], colour[2]}, false);
         if (ImGui::IsItemDeactivatedAfterEdit())
             app.Edit().SetNoMaterialColor(app.Edit().NoMaterialColor(), true);
@@ -691,8 +692,7 @@ void MeshPanel::BuildColourSection(edit::EditSession& session) {
     // The file's own value, shown unconverted (§6.2): what BuildAllGeosets
     // multiplies into the geoset's bytes.
     f32 colour[3] = {primary.tint.color.x, primary.tint.color.y, primary.tint.color.z};
-    if (ImGui::ColorEdit3(T("edit.mesh.colour"), colour,
-                          ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs)) {
+    if (ui::ColorEdit3(T("edit.mesh.colour"), colour, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs)) {
         const Vector3f value{colour[0], colour[1], colour[2]};
         WriteLive(session, true, [&](edit::MeshProps& p) { p.tint.color = value; });
     }
@@ -703,8 +703,8 @@ void MeshPanel::BuildColourSection(edit::EditSession& session) {
     if (mixedAlpha)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     // Typing 0 hides the mesh and keeps this value for when it is shown again.
-    if (ImGui::DragFloat(T("edit.mesh.alpha"), &alpha, 0.005f, 0.0f, 1.0f, mixedAlpha ? kMixed : "%.3f",
-                         ImGuiSliderFlags_AlwaysClamp)) {
+    if (ui::DragFloat(T("edit.mesh.alpha"), &alpha, 0.005f, 0.0f, 1.0f, mixedAlpha ? kMixed : "%.3f",
+                      ImGuiSliderFlags_AlwaysClamp)) {
         const f32 value = alpha;
         WriteLive(session, true, [&](edit::MeshProps& p) { p.tint.alpha = value; });
     }
@@ -779,7 +779,7 @@ void MeshPanel::BuildFlagsSection(edit::EditSession& session) {
           });
 
     i32 group = primary.selectionGroup;
-    if (ImGui::InputInt(T("edit.mesh.selection_group"), &group)) {
+    if (ui::InputInt(T("edit.mesh.selection_group"), &group)) {
         const u16 value = static_cast<u16>(std::clamp(group, 0, 0xFFFF));
         WriteLive(session, false, [&](edit::MeshProps& p) { p.selectionGroup = value; });
     }
@@ -790,15 +790,15 @@ void MeshPanel::BuildFlagsSection(edit::EditSession& session) {
     // The two raw words (EDIT_MODE §11.4): a bit nobody has named can still be
     // reached, and still round-trips.
     u32 selection = primary.flags.selection;
-    if (ImGui::InputScalar(T("edit.mesh.raw_flags"), ImGuiDataType_U32, &selection, nullptr, nullptr,
-                           "%08X", ImGuiInputTextFlags_CharsHexadecimal)) {
+    if (ui::InputScalar(T("edit.mesh.raw_flags"), ImGuiDataType_U32, &selection, nullptr, nullptr,
+                        "%08X", ImGuiInputTextFlags_CharsHexadecimal)) {
         const u32 value = selection;
         WriteLive(session, false, [&](edit::MeshProps& p) { p.flags.selection = value; });
     }
     Tip("edit.mesh.raw_flags.tip");
     u32 animation = primary.flags.animation;
-    if (ImGui::InputScalar(T("edit.mesh.raw_anim_flags"), ImGuiDataType_U32, &animation, nullptr,
-                           nullptr, "%08X", ImGuiInputTextFlags_CharsHexadecimal)) {
+    if (ui::InputScalar(T("edit.mesh.raw_anim_flags"), ImGuiDataType_U32, &animation, nullptr,
+                        nullptr, "%08X", ImGuiInputTextFlags_CharsHexadecimal)) {
         const u32 value = animation;
         WriteLive(session, false, [&](edit::MeshProps& p) { p.flags.animation = value; });
     }
@@ -949,10 +949,10 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
                 running == edit::ToolId::Connect) {
                 bool adjust = false;
                 if (tools.connectSegments > 1) {
-                    adjust |= ImGui::SliderFloat(T("edit.mesh.pinch"), &tools.loopPinch, -0.5f, 1.f);
-                    adjust |= ImGui::SliderFloat(T("edit.mesh.bias"), &tools.loopBias, -0.9f, 0.9f);
+                    adjust |= ui::SliderFloat(T("edit.mesh.pinch"), &tools.loopPinch, -0.5f, 1.f);
+                    adjust |= ui::SliderFloat(T("edit.mesh.bias"), &tools.loopBias, -0.9f, 0.9f);
                 }
-                adjust |= ImGui::SliderFloat(T("edit.mesh.curve"), &tools.loopCurve, 0.f, 1.f);
+                adjust |= ui::SliderFloat(T("edit.mesh.curve"), &tools.loopCurve, 0.f, 1.f);
                 if (ImGui::Button(T("viewport.sensitivity.reset"))) {
                     tools.loopPinch = tools.loopBias = tools.loopCurve = 0;
                     elements_.SetAmount(0);
@@ -964,7 +964,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
             if (running == edit::ToolId::Chamfer && level == edit::MeshLevel::Edge) {
                 bool adjust = ImGui::Checkbox(T("edit.mesh.strip_width"), &tools.chamferWidth);
                 if (tools.chamferSegments > 1)
-                    adjust |= ImGui::SliderFloat(T("edit.mesh.bevel_profile"), &tools.chamferProfile, 0.25f, 0.95f);
+                    adjust |= ui::SliderFloat(T("edit.mesh.bevel_profile"), &tools.chamferProfile, 0.25f, 0.95f);
                 if (adjust)
                     elements_.ReplanLive();
                 ImGui::Checkbox(T("edit.mesh.tool.hard"), &tools.chamferHard);
@@ -1024,7 +1024,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
         edit::ElementTools& tools = session.ElementToolState();
         ImGui::Checkbox(T("edit.mesh.transform.recompute_normals"), &tools.recomputeNormals);
         Tip("edit.mesh.transform.recompute_normals.tip");
-        ImGui::SliderFloat(T("edit.mesh.tool.crease_angle"), &tools.creaseAngle, 0.0f, 180.0f, "%.0f");
+        ui::SliderFloat(T("edit.mesh.tool.crease_angle"), &tools.creaseAngle, 0.0f, 180.0f, "%.0f");
         Tip("edit.mesh.tool.crease_angle.tip");
         // The walls Bevel and a Shift-drag stand up, given UVs of their own;
         // Extrude has its Wall UVs.

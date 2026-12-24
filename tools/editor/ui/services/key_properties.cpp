@@ -12,6 +12,7 @@
 #include "edit/edit_session.h"
 #include "imgui_timeline.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -44,7 +45,7 @@ bool DragValue(const char* label, std::vector<u8>& bytes, wem::geom::AttrType ty
         return false;
     f32 values[4] = {};
     std::memcpy(values, bytes.data(), bytes.size());
-    if (!ImGui::DragScalarN(label, ImGuiDataType_Float, values, components, speed, nullptr, nullptr, "%.3f"))
+    if (!ui::DragScalarN(label, ImGuiDataType_Float, values, components, speed, nullptr, nullptr, "%.3f"))
         return false;
     std::memcpy(bytes.data(), values, bytes.size());
     return true;
@@ -183,7 +184,7 @@ void KeyProperties::BuildBody(edit::EditSession& session, const edit::KeyView& v
     // The time: a move of this one key (§6.5), snapped as a typed time is.
     const edit::TimelineState& timeline = session.Timeline();
     f32 seconds = static_cast<f32>(key_.ms) / 1000.0f;
-    if (ImGui::InputFloat(T("key.time"), &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (ui::InputFloat(T("key.time"), &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
         const u32 duration = edit::ClipMs(document.clips[clip]);
         const u32 to = std::min(
             tools::timeline::SnapMs(seconds * 1000.0f, edit::SnapStepMs(timeline), edit::SnapOn(timeline)), duration);
@@ -251,7 +252,7 @@ void KeyProperties::BuildTangents(edit::EditSession& session, const edit::KeyVie
         f32 tcb[3] = {view.tcb.x, view.tcb.y, view.tcb.z};
         const char* keys[3] = {"key.tension", "key.continuity", "key.bias"};
         for (i32 i = 0; i < 3; ++i) {
-            const bool changed = ImGui::SliderFloat(T(keys[i]), &tcb[i], -1.0f, 1.0f, "%.2f");
+            const bool changed = ui::SliderFloat(T(keys[i]), &tcb[i], -1.0f, 1.0f, "%.2f");
             if (ImGui::IsItemActivated())
                 BeginGesture(session);
             if (changed && edit::WriteKeyTcb(document, model, clip, key_, Vector3f{tcb[0], tcb[1], tcb[2]}))

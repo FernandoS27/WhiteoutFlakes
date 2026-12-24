@@ -89,14 +89,23 @@ bool LooksLikeWem(std::span<const ::whiteout::u8> data) {
 }
 
 std::shared_ptr<WemDocument> ParseWemDocument(std::span<const ::whiteout::u8> data,
-                                              std::string name) {
-    if (!LooksLikeWem(data))
+                                              std::string name, std::string* why) {
+    if (!LooksLikeWem(data)) {
+        if (why)
+            *why = "not a WEM file of a version this build reads";
         return nullptr;
+    }
 
     wem::Parser parser;
     std::optional<wem::Document> parsed = parser.parse(data);
-    if (!parsed)
+    if (!parsed) {
+        if (why) {
+            const std::vector<wem::Diagnostic> errors =
+                parser.diagnostics().bySeverity(wem::Severity::Error);
+            *why = errors.empty() ? "the file could not be read" : errors.front().message;
+        }
         return nullptr;
+    }
 
     auto out = std::make_shared<WemDocument>();
     out->document = std::move(*parsed);
@@ -111,15 +120,18 @@ std::shared_ptr<WemDocument> ParseWemDocument(std::span<const ::whiteout::u8> da
     return out;
 }
 
-std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path) {
+std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path, std::string* why) {
     std::ifstream file(path, std::ios::binary);
     if (!file)
         return nullptr;
     std::vector<::whiteout::u8> bytes((std::istreambuf_iterator<char>(file)),
                                       std::istreambuf_iterator<char>());
-    if (bytes.empty())
+    if (bytes.empty()) {
+        if (why)
+            *why = "the file is empty";
         return nullptr;
-    return ParseWemDocument(bytes, PathToUtf8(path.filename()));
+    }
+    return ParseWemDocument(bytes, PathToUtf8(path.filename()), why);
 }
 
 // ---- glTF -------------------------------------------------------------------
@@ -378,7 +390,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     // The pose stages as their export plays them, on a copy only when there
     // is one to bake.
     wem::Document baked;
-    const bool bake = mdx.bakeStages &&
+    const bool bake = mdx.bakeStages && !mdx.baked &&
                       std::any_of(parsed.document.models.begin(), parsed.document.models.end(),
                                   [](const wem::Model& model) {
                                       return std::any_of(model.poseStages.begin(), model.poseStages.end(),
@@ -392,7 +404,10 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     WemStagingOptions staging;
     staging.oneSet = oneSet;
     const WemStagingResult staged =
-        StageWemDocument(bake ? baked : parsed.document, profile, stagedDocument, staging);
+        StageWemDocument(mdx.baked && mdx.bakeStages ? *mdx.baked
+                         : bake                      ? baked
+                                                     : parsed.document,
+                         profile, stagedDocument, staging);
     result.diagnostics.append(staged.diagnostics);
     if (!staged.ok()) {
         result.error = "'" + parsed.name + "' " + staged.error;

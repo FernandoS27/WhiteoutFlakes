@@ -13,6 +13,7 @@
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "storage_explorer.h"
 #include "ui/file_dialogs.h"
 #include "ui/form_kit.h"
@@ -313,7 +314,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
         position_[2] = pivot.z;
     }
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat3(T("merge.position"), position_, "%.2f");
+    ui::InputFloat3(T("merge.position"), position_, "%.2f");
     positionActive_ = ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         const Vector3f move{position_[0] - pivot.x, position_[1] - pivot.y, position_[2] - pivot.z};
@@ -324,7 +325,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     // Typed, these two place it as the position does, and are back at nothing:
     // a group has no angle or size of its own to show.
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat3(T("merge.turn"), turn_, "%.1f");
+    ui::InputFloat3(T("merge.turn"), turn_, "%.1f");
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         const Quaternion q =
             Quaternion::from_euler_angles(Vector3f{turn_[0] * kDegrees, turn_[1] * kDegrees, turn_[2] * kDegrees});
@@ -335,7 +336,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     Tip("merge.turn.tip");
 
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat(T("merge.scale_by"), &scaleBy_, 0.0f, 0.0f, "%.4g");
+    ui::InputFloat(T("merge.scale_by"), &scaleBy_, 0.0f, 0.0f, "%.4g");
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         if (scaleBy_ > 0.0f && scaleBy_ != 1.0f)
             app.Edit().PlaceSceneGroup(

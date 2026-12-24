@@ -332,7 +332,18 @@ public:
 // Off by default — turning it on costs frame time and requires the
 // platform's debug/validation runtimes to be installed (Graphics Tools
 // optional feature on Windows; Vulkan SDK for the Khronos layer).
-std::unique_ptr<IGFXDevice> CreateDevice(GfxApi api, bool enableValidation = false);
+//
+// `software` asks for the platform's software renderer in place of a GPU: WARP
+// under d3d11, and nothing anywhere else.
+std::unique_ptr<IGFXDevice> CreateDevice(GfxApi api, bool enableValidation = false,
+                                         bool software = false);
+
+// Whether CreateDevice(api) has anything to try: the backend is in this build
+// and its runtime library is on this computer, new enough. d3d12.dll and
+// vulkan-1.dll are loaded on demand (CMakeLists.txt), and a call into one that
+// is missing ends the program, so CreateDevice and EnumerateDevices both ask
+// here first. True says nothing about the GPU.
+bool BackendAvailable(GfxApi api);
 
 // Set the on-disk path the Vulkan backend uses for its
 // VkPipelineCache blob. Must be called before CreateDevice (or
@@ -357,7 +368,8 @@ const std::filesystem::path& GetPipelineCachePath();
 // Cheap: each backend spins up the smallest amount of state it needs
 // (DXGI factory for d3d11/d3d12, a throw-away VkInstance for vulkan).
 // Returns each device's marketing name in driver-reported order; on
-// failure (no driver / no compatible adapter) returns an empty vector.
+// failure (no driver / no compatible adapter) returns an empty vector, which
+// is how a settings page knows that a backend does not work here.
 std::vector<std::string> EnumerateDevices(GfxApi api);
 
 // Set the preferred adapter / physical device by *exact name match*

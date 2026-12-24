@@ -15,6 +15,7 @@ namespace {
 // varying title would give OpenPopup and BeginPopupModal different ids and the
 // modal would never appear. "###" hashes only the part from the marker on.
 constexpr const char* kModalId = "###load_progress";
+constexpr double kModalAfterMs = 250.0;
 
 // Trim the middle of a long path so both the folder that identifies it and the
 // filename that changes stay readable. A CASC object is routinely longer than
@@ -108,6 +109,9 @@ void DrawProgressModal(io::LoadTaskRunner& runner) {
     // OpenPopup, so a prewarm never takes the screen at all.
     const bool busy = runner.Busy() && s.modal;
     const bool open = ImGui::IsPopupOpen(kModalId);
+    // Work done at once must not flash a window over the screen.
+    if (busy && !open && s.elapsedMs < kModalAfterMs)
+        return;
     if (busy && !open)
         ImGui::OpenPopup(kModalId);
     else if (!busy && !open)

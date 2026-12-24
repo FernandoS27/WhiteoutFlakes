@@ -3,6 +3,7 @@
 #include "ui/settings_window.h"
 
 #include "app/orbit_camera_input.h"
+#include "app/platform_window.h"
 #include "app/viewer_app.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
@@ -15,6 +16,7 @@
 #include "backend_names.h"
 #include "color_pack.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/dnc/dnc_catalog.h"
 #include "renderer/dnc/dnc_service.h"
 #include "renderer/render_pipeline.h"
@@ -176,7 +178,7 @@ void SettingsWindow::BuildWowLightRows() {
     // A `Light` row is a shortcut to where it stands; the map and the position
     // decide the light, which blends every row that reaches there.
     i32 id = static_cast<i32>(render.WowLightId());
-    if (ImGui::InputInt(i18n::tr("settings.general.wow_light"), &id) && id >= 0) {
+    if (ui::InputInt(i18n::tr("settings.general.wow_light"), &id) && id >= 0) {
         render.SetWowLightId(static_cast<u32>(id));
         if (const io::wow::LightRow* row = tables.FindLight(static_cast<u32>(id)))
             render.SetWowZonePlace({row->continentId, row->gameCoords.x, row->gameCoords.y, row->gameCoords.z});
@@ -189,10 +191,10 @@ void SettingsWindow::BuildWowLightRows() {
         ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.missing"));
 
     RenderSettings::WowZonePlace place = render.GetWowZonePlace();
-    bool moved = ImGui::InputInt(i18n::tr("settings.general.wow_zone_map"), &place.mapId);
+    bool moved = ui::InputInt(i18n::tr("settings.general.wow_zone_map"), &place.mapId);
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_map.tip"));
     f32 position[3] = {place.x, place.y, place.z};
-    if (ImGui::InputFloat3(i18n::tr("settings.general.wow_zone_position"), position, "%.2f")) {
+    if (ui::InputFloat3(i18n::tr("settings.general.wow_zone_position"), position, "%.2f")) {
         place.x = position[0];
         place.y = position[1];
         place.z = position[2];
@@ -207,7 +209,7 @@ void SettingsWindow::BuildWowLightRows() {
     i32 minutes = static_cast<i32>(render.WowTimeOfDayMinutes());
     char clock[16];
     std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
-    if (ImGui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock)) {
+    if (ui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock, ImGuiSliderFlags_AlwaysClamp)) {
         render.SetWowTimeOfDayMinutes(static_cast<u32>(minutes));
         ctx_.MarkSettingsDirty();
     }
@@ -225,25 +227,25 @@ void SettingsWindow::BuildWowLightRows() {
     }
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm.tip"));
     ImGui::BeginDisabled(!storm);
-    changed |= ImGui::SliderFloat(i18n::tr("settings.general.wow_storm_intensity"), &state.weatherIntensity, 0.0f,
-                                  1.0f, "%.2f");
+    changed |= ui::SliderFloat(i18n::tr("settings.general.wow_storm_intensity"), &state.weatherIntensity, 0.0f,
+                               1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm_intensity.tip"));
     ImGui::EndDisabled();
     changed |= ImGui::Checkbox(i18n::tr("settings.general.wow_underwater"), &state.underwater);
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_underwater.tip"));
     ImGui::BeginDisabled(!state.underwater);
     i32 liquid = static_cast<i32>(state.liquidType);
-    if (ImGui::InputInt(i18n::tr("settings.general.wow_liquid_type"), &liquid) && liquid >= 0) {
+    if (ui::InputInt(i18n::tr("settings.general.wow_liquid_type"), &liquid) && liquid >= 0) {
         state.liquidType = static_cast<u32>(liquid);
         changed = true;
     }
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_type.tip"));
-    changed |= ImGui::InputFloat(i18n::tr("settings.general.wow_liquid_depth"), &state.liquidDepth, 1.0f, 10.0f,
-                                 "%.1f");
+    changed |= ui::InputFloat(i18n::tr("settings.general.wow_liquid_depth"), &state.liquidDepth, 1.0f, 10.0f,
+                              "%.1f");
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_depth.tip"));
     ImGui::EndDisabled();
     i32 area = static_cast<i32>(state.areaId);
-    if (ImGui::InputInt(i18n::tr("settings.general.wow_area"), &area) && area >= 0) {
+    if (ui::InputInt(i18n::tr("settings.general.wow_area"), &area) && area >= 0) {
         state.areaId = static_cast<u32>(area);
         changed = true;
     }
@@ -449,7 +451,8 @@ void SettingsWindow::BuildWc3Page() {
     if (auto* dnc = svc.GetDncService()) {
         const f32 hoursPerDay = dnc->GetHoursPerDay();
         f32 tod = dnc->GetTimeOfDay();
-        if (ImGui::SliderFloat(i18n::tr("settings.general.time_of_day"), &tod, 0.0f, hoursPerDay, "%.2f h")) {
+        if (ui::SliderFloat(i18n::tr("settings.general.time_of_day"), &tod, 0.0f, hoursPerDay, "%.2f h",
+                            ImGuiSliderFlags_AlwaysClamp)) {
             dnc->SetTimeOfDay(tod);
             ctx_.MarkSettingsDirty();
         }
@@ -500,31 +503,34 @@ void SettingsWindow::BuildWc3Page() {
             changed = true;
         }
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        changed |= ImGui::DragFloat(i18n::tr("settings.fog.start"), &fog.start, 5.0f, 0.0f, 20000.0f, "%.0f");
+        changed |= ui::DragFloat(i18n::tr("settings.fog.start"), &fog.start, 5.0f, 0.0f, 20000.0f, "%.0f",
+                                 ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        changed |= ImGui::DragFloat(i18n::tr("settings.fog.end"), &fog.end, 5.0f, 0.0f, 20000.0f, "%.0f");
+        changed |= ui::DragFloat(i18n::tr("settings.fog.end"), &fog.end, 5.0f, 0.0f, 20000.0f, "%.0f",
+                                 ImGuiSliderFlags_AlwaysClamp);
         // The exponential modes, plain and banded, read a density.
         if (fog.mode == 2 || fog.mode == 3 || fog.mode == 5 || fog.mode == 6) {
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::DragFloat(i18n::tr("settings.fog.density"), &fog.density, 0.0001f, 0.0f, 1.0f, "%.4f");
+            changed |= ui::DragFloat(i18n::tr("settings.fog.density"), &fog.density, 0.0001f, 0.0f, 1.0f, "%.4f",
+                                     ImGuiSliderFlags_AlwaysClamp);
         }
         // Volumetric reads a height band and a radial falloff.
         if (fog.mode == 4) {
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::DragFloat(i18n::tr("settings.fog.height_top"), &fog.heightTop, 1.0f, -5000.0f, 5000.0f,
-                                       "%.0f");
+            changed |= ui::DragFloat(i18n::tr("settings.fog.height_top"), &fog.heightTop, 1.0f, -5000.0f, 5000.0f,
+                                    "%.0f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::DragFloat(i18n::tr("settings.fog.height_bottom"), &fog.heightBottom, 1.0f, -5000.0f,
-                                       5000.0f, "%.0f");
+            changed |= ui::DragFloat(i18n::tr("settings.fog.height_bottom"), &fog.heightBottom, 1.0f, -5000.0f,
+                                    5000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::DragFloat(i18n::tr("settings.fog.radial_inner"), &fog.radialInner, 5.0f, 0.0f,
-                                       20000.0f, "%.0f");
+            changed |= ui::DragFloat(i18n::tr("settings.fog.radial_inner"), &fog.radialInner, 5.0f, 0.0f,
+                                    20000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::DragFloat(i18n::tr("settings.fog.radial_outer"), &fog.radialOuter, 5.0f, 0.0f,
-                                       20000.0f, "%.0f");
+            changed |= ui::DragFloat(i18n::tr("settings.fog.radial_outer"), &fog.radialOuter, 5.0f, 0.0f,
+                                    20000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            changed |= ImGui::SliderFloat(i18n::tr("settings.fog.radial_strength"), &fog.radialStrength, 0.0f, 1.0f,
-                                         "%.2f");
+            changed |= ui::SliderFloat(i18n::tr("settings.fog.radial_strength"), &fog.radialStrength, 0.0f, 1.0f,
+                                      "%.2f", ImGuiSliderFlags_AlwaysClamp);
             changed |= ImGui::Checkbox(i18n::tr("settings.fog.everywhere"), &fog.everywhere);
         }
         if (changed) {
@@ -661,7 +667,8 @@ void SettingsWindow::BuildGeneralPage() {
     // ---- Sound volume ----
     {
         f32 volume = svc.Sound().GetVolume();
-        if (ImGui::SliderFloat(i18n::tr("settings.general.snd_volume"), &volume, 0.0f, 1.0f, "%.2f")) {
+        if (ui::SliderFloat(i18n::tr("settings.general.snd_volume"), &volume, 0.0f, 1.0f, "%.2f",
+                            ImGuiSliderFlags_AlwaysClamp)) {
             svc.Sound().SetVolume(volume);
             ctx_.MarkSettingsDirty();
         }
@@ -764,21 +771,13 @@ void SettingsWindow::BuildOptimizeSection() {
         edit.SetSc2Entry(choices, /*save=*/true);
 }
 
-// What this platform builds, in the order it lists them (backend_names.h):
-// Windows D3D11, D3D12, Vulkan and WebGPU; macOS Vulkan and WebGPU; Linux
-// Vulkan alone, so the combo shows it and offers nothing else.
+// What this build has, in the order it lists them (backend_names.h): Windows
+// D3D11, D3D12, Vulkan and, with Dawn, WebGPU; macOS Metal, Vulkan and WebGPU;
+// Linux Vulkan alone, so the combo shows it and offers nothing else. One with
+// no device here stays in the list, marked: its driver may come later.
 void SettingsWindow::BuildBackendChoice() {
     RenderSettings& render = ctx_.app.Service().Settings();
     const std::span<const gfx::GfxApi> apis = tools::kSettingsBackends;
-    std::vector<const char*> labels;
-    for (const gfx::GfxApi api : apis)
-        labels.push_back(tools::BackendNameOf(api).label.data());
-    const gfx::GfxApi current = render.DefaultBackend();
-    i32 sel = -1;
-    for (i32 i = 0; i < static_cast<i32>(apis.size()); ++i) {
-        if (apis[i] == current)
-            sel = i;
-    }
     if (apis.empty()) {
         ImGui::BeginDisabled();
         i32 only = 0;
@@ -787,18 +786,33 @@ void SettingsWindow::BuildBackendChoice() {
         ImGui::EndDisabled();
         return;
     }
-    if (sel < 0) {
-        // A stored backend this platform does not list, e.g. Metal carried over
-        // from a Mac settings file.
-        for (i32 i = 0; i < static_cast<i32>(apis.size()); ++i) {
-            if (apis[i] == tools::kSettingsBackendFallback)
-                sel = i;
+    // The stored choice as it is, listed or not: it is kept until changed here.
+    const gfx::GfxApi current = render.DefaultBackend();
+    if (ImGui::BeginCombo(i18n::tr("settings.general.backend"), tools::BackendNameOf(current).label.data())) {
+        if (backendWorks_.empty())
+            for (const gfx::GfxApi api : apis)
+                backendWorks_.push_back(!gfx::EnumerateDevices(api).empty());
+        for (usize i = 0; i < apis.size(); ++i) {
+            const char* label = tools::BackendNameOf(apis[i]).label.data();
+            const std::string text =
+                (backendWorks_[i] ? std::string(label) : i18n::Formatted("settings.general.backend_missing", label)) +
+                "###" + label;
+            const bool isSel = apis[i] == current;
+            if (ImGui::Selectable(text.c_str(), isSel) && !isSel) {
+                render.SetDefaultBackend(apis[i]);
+                ctx_.MarkSettingsDirty();
+            }
+            if (isSel)
+                ImGui::SetItemDefaultFocus();
         }
+        ImGui::EndCombo();
     }
-    if (ImGui::Combo(i18n::tr("settings.general.backend"), &sel, labels.data(), static_cast<i32>(labels.size()))) {
-        render.SetDefaultBackend(apis[static_cast<usize>(sel)]);
-        ctx_.MarkSettingsDirty();
-    }
+    const tools::BackendTry& used = ctx_.app.Window().Backend();
+    const char* label = tools::BackendNameOf(used.api).label.data();
+    ImGui::TextDisabled("%s", i18n::Formatted(used.software ? "settings.general.backend_in_use_software"
+                                                            : "settings.general.backend_in_use",
+                                              label)
+                                  .c_str());
 }
 
 void SettingsWindow::BuildDeviceChoice() {

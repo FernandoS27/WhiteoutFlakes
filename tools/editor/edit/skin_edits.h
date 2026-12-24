@@ -542,6 +542,7 @@ wem::Envelope MeasuredEnvelope(const wem::Model& model,
 
 /// Save @p envelope on @p bone, or clear it. One `SkinSetupEdit` per release
 /// (§8.2): the envelope is the recipe, and Apply is what writes weights from it.
+/// An outer radius inside its inner one is saved as the inner one.
 SkinSetupEdit SaveEnvelope(wem::Model& model, u32 bone, const wem::Envelope& envelope);
 SkinSetupEdit ClearEnvelope(wem::Model& model, u32 bone);
 

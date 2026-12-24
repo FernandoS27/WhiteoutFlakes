@@ -43,6 +43,7 @@
 #include "ui/workspaces/workshop/workshop_workspace.h"
 
 #include <imgui.h>
+#include <imgui_internal.h> // GetTopMostPopupModal
 #include <nfd.hpp>
 
 #include <algorithm>
@@ -121,6 +122,10 @@ bool ViewerUI::WelcomeAtLaunch() {
 
 bool OpenWelcomeAtLaunch(ViewerUI& ui) {
     return ui.WelcomeAtLaunch();
+}
+
+void OpenBackendNoticeAtLaunch(ViewerUI& ui, gfx::GfxApi chosen) {
+    ui.BackendNoticeAtLaunch(chosen);
 }
 
 EffectStage& ViewerUI::Effects() {
@@ -245,6 +250,9 @@ void ViewerUI::HandleShortcuts() {
     // writing the very tree an undo would rewrite under it. Alt is the orbit
     // camera's.
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Left) || io.KeyAlt)
+        return;
+    // A dialog's keys are its own: nothing behind it is edited while it asks.
+    if (ImGui::GetTopMostPopupModal())
         return;
     const bool editing = state.mode == ViewerMode::Edit;
     // A curve window that had the keyboard takes Delete, Select All, Frame and
@@ -416,14 +424,15 @@ bool ViewerUI::CurveKeys(const ShortcutFrame& keys, CurveWindow* curves) {
 
 // The shell again, after every workspace.
 void ViewerUI::SaveUndoKeys(const ShortcutFrame& keys) {
-    const bool asking = keys.asking;
-    // Save, in every workspace; never while a modal is asking something.
-    if (!asking && Pressed(Hotkey::Save)) {
+    // In every workspace, but never under a menu or a list: a step would take
+    // away what its rows were made for.
+    if (keys.asking)
+        return;
+    if (Pressed(Hotkey::Save)) {
         exportDialogs_.Save();
         return;
     }
-    // Nothing live may be under a step: an envelope preview cancelled after an
-    // undo would restore over what the undo put back.
+    // An open field gesture is journalled first, and is what the step takes back.
     if (Pressed(Hotkey::Undo)) {
         Module(Workspace::Skin).SettleLive();
         ctx_.app.Edit().UndoStep();

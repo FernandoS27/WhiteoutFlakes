@@ -20,7 +20,8 @@ public:
     D3D11Device();
     ~D3D11Device() override;
 
-    bool Init(bool enableValidation);
+    /// @p software: Windows' own renderer (WARP) in place of a GPU.
+    bool Init(bool enableValidation, bool software = false);
 
     BufferHandle CreateBuffer(const BufferDesc&, const void* initial) override;
     TextureHandle CreateTexture(const TextureDesc&, const void* initialPixels) override;

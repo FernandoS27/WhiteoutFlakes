@@ -1515,7 +1515,7 @@ i32 RenderPipeline::ComputeSelectedLod() const {
     return std::clamp(selectedLOD, 0, 3);
 }
 
-bool RenderPipeline::InitDevice(gfx::GfxApi api) {
+bool RenderPipeline::InitDevice(gfx::GfxApi api, bool software) {
 
     // Preferred-device hint to the gfx layer: empty string falls back
     // to the backend's "best by VRAM / score" default. Setting it
@@ -1523,7 +1523,7 @@ bool RenderPipeline::InitDevice(gfx::GfxApi api) {
     // whatever the host loaded from .ini.
     gfx::SetPreferredDevice(rs_.Settings().PreferredDevice().c_str());
 
-    impl_->gfx_ = gfx::CreateDevice(api, rs_.Settings().GraphicsDebug());
+    impl_->gfx_ = gfx::CreateDevice(api, rs_.Settings().GraphicsDebug(), software);
     if (!impl_->gfx_)
         return false;
 

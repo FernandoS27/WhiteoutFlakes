@@ -8,18 +8,21 @@
 // ============================================================================
 
 #include "cli/cli_options.h"
-#include "whiteout/flakes/gfx_types.h"
 
 namespace whiteout::flakes::renderer {
 class RenderService;
 class SceneManager;
 } // namespace whiteout::flakes::renderer
 
+namespace whiteout::flakes::tools {
+struct BackendChoice; // tools/common/backend_names.h
+}
+
 namespace whiteout::flakes::cli {
 
 /// Runs the viewer for @p mode (anything IsGateHarness does not own) and
 /// returns the process exit code. Some modes end the process themselves.
 i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
-              const CliOptions& options, RunMode mode, gfx::GfxApi backend);
+              const CliOptions& options, RunMode mode, const tools::BackendChoice& backend);
 
 } // namespace whiteout::flakes::cli

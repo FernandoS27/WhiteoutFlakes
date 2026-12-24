@@ -92,7 +92,9 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 294: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 295: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
 # 341 (295): C, T.
-reach tools/editor/edit/edit_session.h    341
+# 342: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 343: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach tools/editor/edit/edit_session.h    343
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -124,7 +126,8 @@ reach tools/editor/edit/edit_step.h        54
 # 198: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 199: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 222 (199): C, T.
-reach tools/editor/documents/document.h   222
+# 223: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach tools/editor/documents/document.h   223
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -149,7 +152,8 @@ reach tools/editor/documents/document.h   222
 # 157: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 158: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 165 (158): C, T.
-reach tools/editor/edit/edit_document.h     165
+# 166: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach tools/editor/edit/edit_document.h     166
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -175,7 +179,8 @@ reach tools/editor/edit/edit_document.h     165
 # 165: mcp/tools_curves.cpp, clip_edit's fit_curves as a job, as skin_auto's solves are, out of mcp/tools_edit.cpp, which is over its line ceiling (SC2_CURVE_LIFT_DESIGN.md section 8.2).
 # 166: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 191 (166): C, T.
-reach tools/editor/app/viewer_app.h        191
+# 192: ui/backend_notice.cpp: what the viewer says when it opened on another graphics backend than the chosen one (INTEGRATION_FIX_PLAN.md, C7).
+reach tools/editor/app/viewer_app.h        192
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.
@@ -283,7 +288,8 @@ reach tools/editor/edit/mesh_edits.h          64
 # 152: ui/services/node_group_tab.cpp, a NodeInspector member, which includes ui/services/node_panel.h (EDIT_MODE_NODE_GROUPS_DESIGN.md).
 # 153: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
 # 154 (153): C, T.
-reach tools/editor/edit/node_edits.h          154
+# 155: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+reach tools/editor/edit/node_edits.h          155
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
@@ -412,7 +418,8 @@ reach tools/editor/edit/node_view.h           66
 # 42: ui/services/ik_section.cpp: the IK section, out of the Animations panel, which the Nodes Edit tab draws too.
 # 43: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, whose title gives the track bar back.
 # 46 (43): C, T.
-reach tools/editor/edit/timeline_state.h      46
+# 47: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach tools/editor/edit/timeline_state.h      47
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
 # 54 (51): R, A.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -449,7 +456,9 @@ reach tools/editor/documents/workshop_state.h  63
 # 145: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 146: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 150 (146): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           150
+# 151: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 152: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           152
 # 109: the Soft Body's sources, by scene_edits.h.
 # 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
@@ -585,7 +594,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 310: harness/shots/shots_fit_curves.cpp, the Fit Curves shot, a scenario source of its own as M1's are (SC2_CURVE_LIFT_DESIGN.md section 11).
 # 311: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
 # 321 (311): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         321
+# 322: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 323: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         323
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -597,7 +608,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         32
 # 165: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 166: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 175 (166): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           175
+# 176: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 177: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           177
 # 109: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 111: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: effect_stage_check's StarCraft cases, which export a created emitter and read it back (EDIT_MODE_SC2_PROFILE_PLAN.md S5).
@@ -611,7 +624,9 @@ reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           17
 # 154: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 155: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 158 (155): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           158
+# 159: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 160: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           160
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 114 (112): P, R.
 # 115: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -623,7 +638,9 @@ reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           15
 # 148: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 149: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 153 (149): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          153
+# 154: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 155: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          155
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112 (110): P, R.
@@ -636,7 +653,9 @@ reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          15
 # 146: W2a's ui/viewer_frame.cpp: ViewerUI::BuildFrame and its phases, which include ui/viewer_ui.h (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 147: W2d's ui/workspaces/normals/normals_workspace.cpp: the Normals module, which holds the overlay, panel, ribbon and wheel (MAINTAINABILITY_REDESIGN_PLAN.md section 5.2).
 # 151 (147): C, T.
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               151
+# 152: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
+# 153: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               153
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.

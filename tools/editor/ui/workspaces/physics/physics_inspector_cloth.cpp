@@ -8,6 +8,7 @@
 #include "edit/physics_death.h"
 #include "edit/physics_edits.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_list_window.h"
@@ -101,7 +102,7 @@ struct ClothFields {
     }
     void Amount(const char* key, f32 wem::Cloth::*field, f32 high) const {
         const bool mixed = Mixed([&](const wem::Cloth& c) { return std::optional<f32>(c.*field); });
-        ImGui::DragFloat(Id(key).c_str(), &(cloth.*field), 0.01f, 0.0f, high, mixed ? "\xE2\x80\x94" : "%.3f");
+        ui::DragFloat(Id(key).c_str(), &(cloth.*field), 0.01f, 0.0f, high, mixed ? "\xE2\x80\x94" : "%.3f");
         Tip(key);
         if (Settled())
             Commit();
@@ -109,8 +110,8 @@ struct ClothFields {
     void Amount(const char* key, f32 wem::Sc2ClothParams::*field, f32 high) const {
         const bool mixed =
             Mixed([&](const wem::Cloth& c) { return c.sc2 ? std::optional<f32>((*c.sc2).*field) : std::nullopt; });
-        ImGui::DragFloat(Id(key).c_str(), &((*cloth.sc2).*field), 0.01f, 0.0f, high,
-                         mixed ? "\xE2\x80\x94" : "%.3f");
+        ui::DragFloat(Id(key).c_str(), &((*cloth.sc2).*field), 0.01f, 0.0f, high,
+                      mixed ? "\xE2\x80\x94" : "%.3f");
         Tip(key);
         if (Settled())
             Commit();
@@ -124,7 +125,7 @@ struct ClothFields {
             Commit();
     }
     void Threshold() const {
-        ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &cloth.recipe->threshold, 0.01f, 1.0f, "%.2f");
+        ui::SliderFloat(Id("physics.cloth.threshold").c_str(), &cloth.recipe->threshold, 0.01f, 1.0f, "%.2f");
         Tip("physics.cloth.threshold");
         if (Settled())
             Commit();
@@ -140,7 +141,7 @@ struct ClothFields {
         const wem::ClothCageKind cage = cloth.recipe->cage;
         ImGui::BeginDisabled(cage == wem::ClothCageKind::AsModelled || cage == wem::ClothCageKind::FromFaces);
         int budget = static_cast<int>(cloth.recipe->particles);
-        if (ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &budget, 12, 256))
+        if (ui::SliderInt(Id("physics.cloth.particles").c_str(), &budget, 12, 256, "%d", ImGuiSliderFlags_AlwaysClamp))
             cloth.recipe->particles = static_cast<u32>(budget);
         if (Settled())
             Remake();
@@ -149,7 +150,7 @@ struct ClothFields {
     }
     void Reach() const {
         f32 reach = cloth.recipe->reach * 100.0f;
-        if (ImGui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
+        if (ui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
             cloth.recipe->reach = reach / 100.0f;
         Tip("physics.cloth.reach");
         if (Settled())
@@ -212,11 +213,11 @@ struct ClothFields {
         Amount("physics.cloth.friction", &wem::Cloth::friction, 10.0f);
         Amount("physics.cloth.stretch", &wem::Cloth::stretchStiffness, 1.0f);
         Amount("physics.cloth.bend", &wem::Cloth::bendStiffness, 1.0f);
-        ImGui::DragFloat(Id("physics.body.gravity_scale").c_str(), &cloth.gravityScale, 0.01f, -10.0f, 10.0f, "%.2f");
+        ui::DragFloat(Id("physics.body.gravity_scale").c_str(), &cloth.gravityScale, 0.01f, -10.0f, 10.0f, "%.2f");
         Tip("physics.cloth.gravity");
         if (Settled())
             Commit();
-        ImGui::DragFloat3(Id("physics.cloth.wind").c_str(), &cloth.wind.x, 0.1f);
+        ui::DragFloat3(Id("physics.cloth.wind").c_str(), &cloth.wind.x, 0.1f);
         Tip("physics.cloth.wind");
         if (Settled())
             Commit();
@@ -280,11 +281,11 @@ void PhysicsInspector::BuildCollider(edit::EditSession& session, bool& editing) 
                   &ColliderKey))
         commit();
     const f32 speed = std::max(collider.radius * 0.01f, 0.01f);
-    ImGui::DragFloat(Id("physics.shape.radius").c_str(), &collider.radius, speed, 0.0f, 1.0e6f, "%.3f");
+    ui::DragFloat(Id("physics.shape.radius").c_str(), &collider.radius, speed, 0.0f, 1.0e6f, "%.3f");
     if (settled())
         commit();
     if (collider.kind == wem::ClothColliderKind::Capsule) {
-        ImGui::DragFloat(Id("physics.shape.length").c_str(), &collider.length, speed, 0.0f, 1.0e6f, "%.3f");
+        ui::DragFloat(Id("physics.shape.length").c_str(), &collider.length, speed, 0.0f, 1.0e6f, "%.3f");
         if (settled())
             commit();
     }

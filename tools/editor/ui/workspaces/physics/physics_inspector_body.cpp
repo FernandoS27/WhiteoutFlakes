@@ -17,6 +17,7 @@
 #include "edit/physics_wheel_commands.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/hotkeys.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_list_window.h"
@@ -184,8 +185,8 @@ void PhysicsInspector::BuildBody(edit::EditSession& session, bool& editing) {
     };
     const auto number = [&](const char* key, f32& value, f32 speed, f32 low, f32 high, const char* format, auto get,
                             auto set) {
-        ImGui::DragFloat(Id(key).c_str(), &value, speed, low, high,
-                         ShownAs(format, differ(get)));
+        ui::DragFloat(Id(key).c_str(), &value, speed, low, high,
+                      ShownAs(format, differ(get)));
         KeyTip(key);
         if (settled()) {
             const f32 now = value;
@@ -536,7 +537,7 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
     const f32 speed = std::max(shape.radius * 0.01f, 0.01f);
     const auto amount = [&](const char* key, f32& value, f32 scale = 1.0f) {
         f32 shown = value * scale;
-        if (ImGui::DragFloat(Id(key).c_str(), &shown, speed, 0.0f, 1.0e6f, "%.3f"))
+        if (ui::DragFloat(Id(key).c_str(), &shown, speed, 0.0f, 1.0e6f, "%.3f"))
             value = shown / scale;
         if (settled())
             commit();
@@ -546,10 +547,10 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
     case wem::PhysicsShapeKind::Capsule:
         amount("physics.shape.radius", shape.radius);
         if (ends) {
-            ImGui::DragFloat3(Id("physics.shape.end_a").c_str(), &shape.points[0].x, speed);
+            ui::DragFloat3(Id("physics.shape.end_a").c_str(), &shape.points[0].x, speed);
             if (settled())
                 commit();
-            ImGui::DragFloat3(Id("physics.shape.end_b").c_str(), &shape.points[1].x, speed);
+            ui::DragFloat3(Id("physics.shape.end_b").c_str(), &shape.points[1].x, speed);
             if (settled())
                 commit();
         } else {
@@ -578,7 +579,8 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
         if (hull) {
             Note("physics.inspector.hull_handles");
             i32 points = static_cast<i32>(hullPoints_);
-            if (ImGui::SliderInt(Id("physics.create.hull_points").c_str(), &points, 4, 64))
+            if (ui::SliderInt(Id("physics.create.hull_points").c_str(), &points, 4, 64,
+                              "%d", ImGuiSliderFlags_AlwaysClamp))
                 hullPoints_ = static_cast<u32>(points);
         }
         const std::vector<Vector3f> picked = MeshPickPoints(session);
@@ -596,7 +598,7 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
     if (!ends) {
         const wem::Transform place = wem::FromMatrix(shape.transform);
         Vector3f at = place.translation;
-        ImGui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, speed);
+        ui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, speed);
         if (ImGui::IsItemEdited()) {
             shape.transform.data[3][0] = at.x;
             shape.transform.data[3][1] = at.y;
@@ -606,8 +608,8 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
             commit();
         if (!draftEditing_)
             rotation_ = edit::EulerOf(place.rotation) * (180.0f / 3.14159265f);
-        if (ImGui::DragFloat3(Id("physics.shape.rotation").c_str(), &rotation_.x, 0.5f, -360.0f, 360.0f,
-                              "%.1f\xC2\xB0")) {
+        if (ui::DragFloat3(Id("physics.shape.rotation").c_str(), &rotation_.x, 0.5f, -360.0f, 360.0f,
+                           "%.1f\xC2\xB0")) {
             wem::Transform turned = place;
             turned.rotation = edit::QuatOfEuler(rotation_ * (3.14159265f / 180.0f));
             shape.transform = wem::ToMatrix(turned);
@@ -619,7 +621,7 @@ void PhysicsInspector::BuildShape(edit::EditSession& session, bool& editing) {
         if (wem::GameOf(session.Profile()) == wem::Game::StarCraft && shape.kind != wem::PhysicsShapeKind::ConvexHull &&
             shape.kind != wem::PhysicsShapeKind::TriangleMesh) {
             Vector3f scale = place.scale;
-            if (ImGui::DragFloat3(Id("edit.panel.scale").c_str(), &scale.x, 0.01f, 0.0f, 0.0f, "%.3f")) {
+            if (ui::DragFloat3(Id("edit.panel.scale").c_str(), &scale.x, 0.01f, 0.0f, 0.0f, "%.3f")) {
                 // A row of no length would lose the shape's turn with it.
                 const auto kept = [](f32 typed, f32 was) { return std::abs(typed) > 1e-3f ? typed : was; };
                 wem::Transform sized = wem::FromMatrix(shape.transform);

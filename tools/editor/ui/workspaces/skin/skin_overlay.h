@@ -30,6 +30,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -44,6 +45,7 @@ struct UiContext;
 
 namespace edit {
 class EditSession;
+struct EnvelopePreview;
 }
 
 class SkinOverlay {
@@ -239,9 +241,9 @@ public:
         return weightGesture_ ? weightBone_ : ::whiteout::models::wem::kInvalidNode;
     }
 
-    /// End whatever this workspace holds uncommitted -- the envelope preview,
-    /// an open weight gesture -- before the journal steps: an undo taken with a
-    /// preview live would be restored over by the preview's cancel.
+    /// End the field gestures this workspace holds uncommitted before the
+    /// journal steps. The envelope preview is the session's own gesture, which
+    /// the step cancels.
     void SettleLive();
 
     /// The colour the weight views give @p node: the renderer's slot table is
@@ -410,9 +412,7 @@ public:
     /// Esc, or a change of primary bone: the preview weights go back and the
     /// saved envelope stays.
     void CancelEnvelopePreview();
-    bool EnvelopePreviewing() const {
-        return envelopePreview_;
-    }
+    bool EnvelopePreviewing() const;
     /// A radius field of the panel, as the weight slider is done: the gesture
     /// captures once, every frame of the drag writes the envelope and its
     /// preview, and letting go commits ONE `SkinSetupEdit`. Beginning one that
@@ -532,8 +532,15 @@ private:
     };
     EnvelopeHandles DrawEnvelope(const edit::EditSession& session, u32 bone,
                                  const wem::Envelope& envelope);
-    /// Write the envelope weights live, capturing once so Esc can put them back.
+    /// Write the envelope weights live (`edit::WriteEnvelopePreview`).
     void PreviewEnvelopes(edit::EditSession& session);
+    /// `edit::CommitEnvelope`, and the preview it wrote again shown.
+    void CommitEnvelope(edit::EditSession& session, edit::SkinSetupEdit setup);
+    /// The preview over, its weights an entry when @p keep and put back
+    /// otherwise, in the document it is in.
+    void EndEnvelopePreview(bool keep);
+    /// The preview's counts and weights, on the panel and on the model.
+    void ShowEnvelopePreview(const edit::EditSession& session);
     /// Flex, or the stress test, writing this frame's deltas (§11.3). Before
     /// the pose is rebuilt, since it is what the pose is of.
     void TickPoseMotion(edit::EditSession& session);
@@ -634,8 +641,8 @@ private:
     edit::EditSession* SessionOf(u64 serial) const;
     /// Settle the old document's live state and start this one's over.
     void SwitchSession(edit::EditSession* session);
-    /// The envelope preview ends before any other write: its capture is the
-    /// whole model, and a cancel after another write would restore over it.
+    /// The envelope preview is journalled before any other write, which is
+    /// made on what the screen shows.
     void SettleEnvelopePreview();
 
     // ---- The pose ----
@@ -720,13 +727,9 @@ private:
     u32 lastUnreached_ = 0;
 
     // ---- Envelopes (§8.2) ----
-    /// The preview: the weights the envelopes wrote without an entry, and what
-    /// they were before, so Esc puts them back (§8.2).
-    edit::SkinCapture envelopeCapture_;
-    bool envelopePreview_ = false;
-    /// The bone the preview is OF: changing the primary bone without applying
-    /// puts the preview weights back.
-    u32 envelopeBone_ = ::whiteout::models::wem::kInvalidNode;
+    /// The preview: the weights the envelopes wrote without an entry (§8.2).
+    /// The session holds it too, and may have ended it since the last frame.
+    std::shared_ptr<edit::EnvelopePreview> preview_;
     /// The handle a drag has hold of, 1 to 4, or 0 for none.
     u8 envelopeHandle_ = 0;
     /// What the envelope was when the drag began, for Esc (§2.4).
@@ -736,15 +739,14 @@ private:
     /// included.
     edit::SkinSetupCapture envelopeSetup_;
     std::optional<wem::Envelope> envelopeSaved_;
-    /// The preview's session, so a cancel restores into the document the
-    /// capture was taken from.
-    u64 previewSerial_ = 0;
     /// A panel field's gesture (BeginEnvelopeEdit): open, whose, and on which
     /// bone. It shares `envelopeSetup_` with a handle's drag, which the one
     /// pointer cannot be making at the same time.
     bool envelopeTyping_ = false;
     u64 typingSerial_ = 0;
     u32 typingBone_ = ::whiteout::models::wem::kInvalidNode;
+    /// The envelope as the field was entered (`edit::TypedEnvelope`).
+    wem::Envelope typingBase_;
     /// The measured default the panel and the tool both ask for each frame: a
     /// walk over every point of every mesh, keyed on what it reads.
     mutable wem::Envelope measured_;

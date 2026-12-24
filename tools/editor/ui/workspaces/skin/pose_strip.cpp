@@ -7,6 +7,7 @@
 #include "edit/edit_session.h"
 #include "edit/skin_pose.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/pick_lists.h"
@@ -162,7 +163,7 @@ void PoseStrip::Build() {
         i32 ms = static_cast<i32>(pose.ms);
         char label[32];
         std::snprintf(label, sizeof(label), "%.3f s", static_cast<double>(ms) / 1000.0);
-        if (ImGui::SliderInt("##skin.pose.ms", &ms, 0, static_cast<i32>(duration), label)) {
+        if (ui::SliderInt("##skin.pose.ms", &ms, 0, static_cast<i32>(duration), label, ImGuiSliderFlags_AlwaysClamp)) {
             pose.ms = static_cast<u32>(std::max(ms, 0));
             pose.playing = false;
         }
@@ -301,7 +302,7 @@ void PoseStrip::BuildFlex() {
         ImGui::BeginDisabled(flex.motion == wem::JointMotion::Spin);
         f32 range[2] = {flex.low, flex.high};
         ImGui::SetNextItemWidth(field);
-        if (ImGui::DragFloat2(T("skin.pose.limits.label"), range, 1.0f, -360.0f, 360.0f, "%.0f")) {
+        if (ui::DragFloat2(T("skin.pose.limits.label"), range, 1.0f, -360.0f, 360.0f, "%.0f")) {
             flex.low = std::min(range[0], range[1]);
             flex.high = std::max(range[0], range[1]);
         }
@@ -310,7 +311,7 @@ void PoseStrip::BuildFlex() {
         ImGui::EndDisabled();
         // The scrub, which is what holds a bone at one moment to look at.
         ImGui::SetNextItemWidth(field);
-        ImGui::SliderFloat(T("skin.pose.phase"), &flex.phase, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T("skin.pose.phase"), &flex.phase, 0.0f, 1.0f, "%.2f");
         // The joint: what this bone's motion IS, saved on it (§9.3).
         ImGui::Separator();
         const u32 bone = session->PrimaryBone();

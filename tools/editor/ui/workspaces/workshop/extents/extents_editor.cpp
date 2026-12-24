@@ -17,6 +17,7 @@
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/workshop/extents/extents_overlay.h"
@@ -143,8 +144,8 @@ bool ExtentsEditor::BuildOptions(const edit::EditSession& session, edit::ExtentO
     changed |= ImGui::Checkbox(T("extents.conservative"), &options.conservative);
     Tip("extents.conservative.tip");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-    changed |= ImGui::SliderFloat(T("extents.padding"), &options.padding, 0.0f, 50.0f, "%.0f%%",
-                                  ImGuiSliderFlags_AlwaysClamp);
+    changed |= ui::SliderFloat(T("extents.padding"), &options.padding, 0.0f, 50.0f, "%.0f%%",
+                               ImGuiSliderFlags_AlwaysClamp);
     Tip("extents.padding.tip");
 
     // The geosets left out, by the meshes they are written from.

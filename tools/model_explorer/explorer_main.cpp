@@ -157,6 +157,7 @@ int main(int argc, char* argv[]) {
 #endif
 #if defined(_WIN32)
     GfxApi backend = GfxApi::D3D12;
+    bool backendNamed = false;
     std::vector<std::string> utf8Args;
     std::vector<char*> utf8Argv;
     if (int wArgc = 0; LPWSTR* wArgv = ::CommandLineToArgvW(::GetCommandLineW(), &wArgc)) {
@@ -170,6 +171,7 @@ int main(int argc, char* argv[]) {
     }
 #else
     GfxApi backend = GfxApi::Vulkan;
+    bool backendNamed = false;
 #endif
 
     std::string cascRoot;
@@ -206,8 +208,10 @@ int main(int argc, char* argv[]) {
             rsRelPath = argv[++i];
         } else if ((std::strcmp(a, "--backend") == 0 || std::strcmp(a, "-b") == 0) && i + 1 < argc) {
             // The viewer's names; an unknown one keeps the default.
-            if (const auto api = whiteout::flakes::tools::BackendFromCliName(argv[++i]))
+            if (const auto api = whiteout::flakes::tools::BackendFromCliName(argv[++i])) {
                 backend = *api;
+                backendNamed = true;
+            }
         } else if (a[0] != '-' && cascRoot.empty()) {
             cascRoot = a;
         }
@@ -837,7 +841,7 @@ int main(int argc, char* argv[]) {
     }
 
     whiteout::flakes::tools::ExplorerApp app(renderer);
-    if (!app.Open(1280, 800, backend)) {
+    if (!app.Open(1280, 800, {backend, /*only=*/backendNamed})) {
         std::fprintf(stderr, "Failed to open the model explorer window.\n");
         return 1;
     }

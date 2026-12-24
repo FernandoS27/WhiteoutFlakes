@@ -41,6 +41,10 @@ namespace whiteout::flakes::edit {
 struct ViewportStates; // edit/viewport_profile.h
 }
 
+namespace whiteout::flakes::tools {
+struct BackendChoice; // tools/common/backend_names.h
+}
+
 namespace whiteout::flakes {
 
 // Each subsystem, and the header a caller of its accessor includes.
@@ -69,7 +73,7 @@ public:
     /// `visible == false` creates the window hidden: the full app runs (device,
     /// swap chain, tick loop) but nothing appears on screen — what scripted
     /// export and attach runs use so a corpus sweep never flashes windows.
-    bool Open(i32 width, i32 height, gfx::GfxApi api, bool visible = true);
+    bool Open(i32 width, i32 height, const tools::BackendChoice& backend, bool visible = true);
     /// The Storage Explorer (its thumbnail scenes and offscreen targets) goes
     /// first, while the device is still alive; then ImGui, the device, the window.
     void Close();

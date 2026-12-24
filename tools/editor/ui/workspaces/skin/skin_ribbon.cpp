@@ -10,6 +10,7 @@
 #include "edit/select_combine.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/hotkeys.h"
 #include "ui/ribbon_kit.h"
 #include "ui/select_glyphs.h"
@@ -263,7 +264,7 @@ void SkinWorkspace::BuildSkinSelectionGroup() {
         ui::SetNextPopupUnder(byBoneAnchor);
         if (ImGui::BeginPopup("##skin.bybonemenu")) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-            ImGui::SliderFloat(i18n::tr("skin.select.bybone.threshold"), &view.byBoneThreshold, 0.0f, 0.99f, "%.2f");
+            ui::SliderFloat(i18n::tr("skin.select.bybone.threshold"), &view.byBoneThreshold, 0.0f, 0.99f, "%.2f");
             if (ImGui::Button(i18n::tr("skin.select.bybone"))) {
                 overlay_.SelectByBone();
                 ImGui::CloseCurrentPopup();
@@ -629,8 +630,8 @@ void SkinWorkspace::BuildSkinTransferMenu() {
     if (ImGui::Button(i18n::tr("skin.transfer.reset")))
         transferFor_ = ~0u;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    ImGui::DragFloat(i18n::tr("skin.transfer.distance"), &session->SkinTools().transferDistance, 0.01f, 0.0f,
-                     0.0f, "%.3f");
+    ui::DragFloat(i18n::tr("skin.transfer.distance"), &session->SkinTools().transferDistance, 0.01f, 0.0f,
+                  0.0f, "%.3f");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("skin.transfer.distance.tip"));
     ImGui::BeginDisabled(sources.empty());

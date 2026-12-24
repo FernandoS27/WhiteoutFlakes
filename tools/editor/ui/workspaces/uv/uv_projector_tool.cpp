@@ -6,6 +6,7 @@
 #include "edit/edit_space.h"
 #include "imgui_theme.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -418,7 +419,7 @@ bool UvProjectorTool::BuildCaddy(edit::EditSession& session, edit::UvProjector& 
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
             f32 units = projector.world;
-            if (ImGui::DragFloat("##uvprojworld", &units, 1.0f, 1.0f, 100000.0f, "%.0f") && units > 0.0f) {
+            if (ui::DragFloat("##uvprojworld", &units, 1.0f, 1.0f, 100000.0f, "%.0f") && units > 0.0f) {
                 projector.world = units;
                 options.projectWorld = units;
             }

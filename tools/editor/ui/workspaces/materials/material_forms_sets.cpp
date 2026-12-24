@@ -18,6 +18,7 @@
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
 #include "edit/timeline_state.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/services/curve_editor.h"
 #include "ui/texture_view.h"
@@ -443,9 +444,9 @@ bool MaterialPanel::BuildNumberedFrames(edit::EditSession& session, u32 slot, co
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("%s", T(diskRefusal ? diskRefusal : "texset.loop.browse.tip"));
-    ImGui::InputInt(T("texset.loop.count"), &numberedCount_);
+    ui::InputInt(T("texset.loop.count"), &numberedCount_);
     numberedCount_ = std::clamp(numberedCount_, 1, kMostNumberedFrames);
-    ImGui::InputInt(T("texset.loop.frame_time"), &numberedMs_);
+    ui::InputInt(T("texset.loop.frame_time"), &numberedMs_);
     numberedMs_ = std::clamp(numberedMs_, 1, kLongestFrameMs);
     ImGui::PopItemWidth();
 

@@ -4,10 +4,12 @@
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
 #include "edit/edit_scope.h"
+#include "localization.h"
 #include "session/storage_session.h"
 #include "thumbnail_framing.h"
 
 #include "io/file_content_provider.h"
+#include "io/load_task.h"
 #include "io/storage/storage_paths.h"
 #include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
@@ -35,8 +37,9 @@ namespace model = renderer::model;
 using ::whiteout::models::wem::ProfileId;
 
 DocumentLoader::DocumentLoader(renderer::RenderService& service, DocumentManager& documents,
-                               PlaybackController& playback, StorageSession& session)
-    : service_(service), documents_(documents), playback_(playback), session_(session) {}
+                               PlaybackController& playback, StorageSession& session,
+                               io::LoadTaskRunner& tasks)
+    : service_(service), documents_(documents), playback_(playback), session_(session), tasks_(tasks) {}
 
 bool DocumentLoader::LoadModel(const fs::path& path) {
     // A standalone effect has no animation list; File > Open and the CLI both
@@ -73,8 +76,13 @@ bool DocumentLoader::OpenModelAsync(const fs::path& path) {
     // document's own answers, as in LoadModel. Opened without one, the scene
     // took no profile's render mode — SD — under the Reforged set it drew.
     const ModelFormat* format = FindModelFormat(path);
-    if (format && IsInterchangeKind(format->kind))
-        return OpenWemAs(path, nullptr, ProfileId::Count);
+    if (format && IsInterchangeKind(format->kind)) {
+        ReadWemDocumentAsync(path, [this, path](std::shared_ptr<io::WemDocument> document) {
+            if (document)
+                OpenWemAs(path, std::move(document), ProfileId::Count);
+        });
+        return true;
+    }
     const bool effect = IsModelKind(path, ModelKind::Effect);
 
     // The game FIRST: which storage this load needs is decided by the file, so
@@ -140,21 +148,23 @@ void RestateAsDrawn(wem::Document& document) {
 /// The document an interchange file opens as, by its format, its numbers read
 /// as @p units when there are any to read.
 std::shared_ptr<io::WemDocument> ParseInterchange(const fs::path& path, ModelKind kind,
-                                                  std::optional<wem::LengthUnit> units) {
+                                                  std::optional<wem::LengthUnit> units,
+                                                  std::string* why = nullptr,
+                                                  const io::ParseCancelled& cancelled = {}) {
     std::shared_ptr<io::WemDocument> document;
     switch (kind) {
     case ModelKind::Wem:
-        return io::ParseWemFile(path);
+        return io::ParseWemFile(path, why);
     case ModelKind::Gltf:
         document = io::ParseGltfFile(path);
         break;
     case ModelKind::Dcc:
-        document = io::ParseInterchangeFile(path);
+        document = io::ParseInterchangeFile(path, cancelled);
         break;
     default:
         return nullptr;
     }
-    if (!document)
+    if (!document || (cancelled && cancelled()))
         return nullptr;
     if (units)
         io::ReadUnitsAs(*document, wem::CentimetresPer(*units));
@@ -164,20 +174,51 @@ std::shared_ptr<io::WemDocument> ParseInterchange(const fs::path& path, ModelKin
 
 } // namespace
 
-std::shared_ptr<io::WemDocument> DocumentLoader::PeekWemDocument(const fs::path& path) {
+std::shared_ptr<io::WemDocument> DocumentLoader::PeekWemDocument(const fs::path& path, std::string* why) {
     const ModelFormat* format = FindModelFormat(path);
     if (!format || !IsInterchangeKind(format->kind))
         return nullptr;
-    return ParseInterchange(path, format->kind, importUnits_);
+    return ParseInterchange(path, format->kind, importUnits_, why);
+}
+
+void DocumentLoader::ReadWemDocumentAsync(const fs::path& path,
+                                          std::function<void(std::shared_ptr<io::WemDocument>)> then) {
+    struct Read {
+        std::shared_ptr<io::WemDocument> document;
+        std::string why;
+    };
+    const auto read = std::make_shared<Read>();
+    const ModelFormat* format = FindModelFormat(path);
+    tasks_.Run(
+        i18n::Formatted("dialog.open.reading", io::PathToUtf8(path.filename()).c_str()),
+        [path, read, kind = format ? format->kind : ModelKind::Effect, units = importUnits_,
+         stage = std::string(i18n::tr("dialog.open.reading.stage"))](io::ProgressMonitor& monitor) {
+            monitor.Begin(stage);
+            read->document =
+                ParseInterchange(path, kind, units, &read->why, [&monitor] { return monitor.Cancelled(); });
+            return read->document ? io::TaskResult::Ok() : io::TaskResult::Fail(read->why);
+        },
+        [this, path, read, then = std::move(then)](const io::TaskOutcome& outcome) {
+            if (!outcome.cancelled && !read->document)
+                Refuse(path, read->why);
+            then(outcome.cancelled ? nullptr : std::move(read->document));
+        });
+}
+
+void DocumentLoader::Refuse(const fs::path& path, const std::string& why) {
+    std::fprintf(stderr, "[viewer] '%s' cannot be opened%s%s\n", io::PathToUtf8(path).c_str(),
+                 why.empty() ? "" : ": ", why.c_str());
+    if (onOpenRefused_)
+        onOpenRefused_(path, why);
 }
 
 bool DocumentLoader::OpenWemAs(const fs::path& path, std::shared_ptr<io::WemDocument> document,
                                ProfileId profile) {
+    std::string why;
     if (!document)
-        document = PeekWemDocument(path);
+        document = PeekWemDocument(path, &why);
     if (!document) {
-        std::fprintf(stderr, "[viewer] '%s' is not a WEM file this build can read\n",
-                     io::PathToUtf8(path).c_str());
+        Refuse(path, why);
         return false;
     }
     if (profile == ProfileId::Count)

@@ -76,6 +76,7 @@ add_library(WhiteoutFlakesMaxPlugin SHARED
     "${TOOLS_COMMON_DIR}/cubeb_sound_emitter.cpp"
     "${TOOLS_COMMON_DIR}/audio_decode.cpp"
     "${TOOLS_COMMON_DIR}/imgui_theme.cpp"
+    "${TOOLS_COMMON_DIR}/number_fields.cpp"
 )
 
 set_target_properties(WhiteoutFlakesMaxPlugin PROPERTIES

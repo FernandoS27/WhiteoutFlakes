@@ -9,6 +9,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
@@ -151,8 +152,8 @@ void NormalsPanel::BuildCheck(edit::NormalsViewOptions& options, const std::vect
         first = false;
     }
     ImGui::SetNextItemWidth(FieldWidth());
-    ImGui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
-                       "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+    ui::SliderFloat(Id("edit.normals.check.faint_angle").c_str(), &options.faintAngle, 0.0f, 45.0f,
+                    "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
     ui::VerbTip("edit.normals.check.faint_angle.tip");
 }
 
@@ -171,7 +172,7 @@ void NormalsPanel::BuildSmooth(edit::NormalsViewOptions& options, const edit::No
     ui::VerbTip("edit.normals.auto_smooth.tip", Hotkey::NormalsAutoSmooth);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    ImGui::SliderFloat("##normals.angle", &options.angle, 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+    ui::SliderFloat("##normals.angle", &options.angle, 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
     // Held, the view draws the edges it would leave hard; let go, they are.
     if (ImGui::IsItemActive())
         overlay_.PreviewAngle();
@@ -242,8 +243,8 @@ void NormalsPanel::BuildNormals(edit::NormalsViewOptions& options, const edit::N
     ui::VerbTip("edit.normals.aim.parallel.tip");
     ImGui::SetNextItemWidth(FieldWidth());
     f32 blend = options.aimBlend * 100.0f;
-    if (ImGui::SliderFloat(Id("edit.normals.aim.blend").c_str(), &blend, 0.0f, 100.0f, "%.0f%%",
-                           ImGuiSliderFlags_AlwaysClamp))
+    if (ui::SliderFloat(Id("edit.normals.aim.blend").c_str(), &blend, 0.0f, 100.0f, "%.0f%%",
+                        ImGuiSliderFlags_AlwaysClamp))
         options.aimBlend = blend / 100.0f;
     ui::VerbTip("edit.normals.aim.blend.tip");
     ImGui::EndDisabled();

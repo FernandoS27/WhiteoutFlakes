@@ -17,6 +17,7 @@
 #include "edit/sc2_effect_fields.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/form_kit.h"
@@ -327,7 +328,7 @@ void EffectAids::BuildSc2Life(edit::EditSession& session, u32 node) {
             ImGui::PushID(k);
             Vector4f& c = stops[k]->initValue;
             f32 rgb[3] = {c.x, c.y, c.z};
-            if (ImGui::ColorEdit3(T(kStops[k]), rgb, ImGuiColorEditFlags_NoInputs)) {
+            if (ui::ColorEdit3(T(kStops[k]), rgb, ImGuiColorEditFlags_NoInputs)) {
                 Touch(session, node);
                 c.x = rgb[0];
                 c.y = rgb[1];
@@ -544,7 +545,7 @@ void EffectAids::BuildSc2Flipbook(edit::EditSession& session, u32 node) {
         if (k)
             ImGui::SameLine();
         ImGui::SetNextItemWidth(56.0f);
-        if (ImGui::DragInt(T(kFields[k]), &fields[k], 0.1f, 1, cells)) {
+        if (ui::DragInt(T(kFields[k]), &fields[k], 0.1f, 1, cells)) {
             Touch(session, node);
             edit::Sc2FlipbookWalk next = walk;
             (k == 0 ? next.start : k == 1 ? next.mid : next.end) =

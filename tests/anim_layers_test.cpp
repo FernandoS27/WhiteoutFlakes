@@ -536,6 +536,34 @@ TEST_CASE("the bake plays a rescaled reversed repeated bar", "[workshop][layers]
     }
 }
 
+TEST_CASE("a bar of any length draws and lays no more than ten minutes", "[workshop][layers]") {
+    Body b = MakeBody();
+    edit::AnimLayering layering = Layering(b, edit::LayerTracks{}, 1.0f);
+    layering.layers[0].bar.lengthMs = 1000000000;
+    layering.layers[0].bar.repeat = true;
+    CHECK(edit::LayeringMs(b.document, layering) == edit::kLongestClipMs);
+    layering.lengthMs = 4000000000u;
+    CHECK(edit::LayeringMs(b.document, layering) == edit::kLongestClipMs);
+    // A main longer than that keeps its length.
+    b.document.clips[b.walk].duration = 900.0f;
+    CHECK(edit::LayeringMs(b.document, layering) == 900000u);
+
+    // In sight: 400 pixels over two seconds, a repeat every 100 ms.
+    const tools::clipbars::View view{100.0f, 500.0f, 5000.0, 7000.0};
+    const std::vector<f64> ends = tools::clipbars::CycleEnds(view, 50.0, 1e9, 100.0);
+    REQUIRE(ends.size() == 20u);
+    CHECK(ends.front() == 5050.0);
+    CHECK(ends.back() == 6950.0);
+    // Inside the bar alone, its own end not among them.
+    CHECK(tools::clipbars::CycleEnds(view, 5000.0, 5300.0, 100.0) == std::vector<f64>{5100.0, 5200.0});
+    // Too close to tell apart, and no cycle at all.
+    CHECK(tools::clipbars::CycleEnds(view, 0.0, 1e9, 10.0).empty());
+    CHECK(tools::clipbars::CycleEnds(view, 0.0, 1e9, 0.0).empty());
+    // A ruler over any span keeps its labels apart.
+    const tools::clipbars::View wide{0.0f, 400.0f, 0.0, 1e9};
+    CHECK(tools::clipbars::MajorStepMs(wide, 60.0f) >= 1e9 * 60.0 / 400.0);
+}
+
 // ---- Constraints -------------------------------------------------------------------
 
 namespace {

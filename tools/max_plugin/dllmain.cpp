@@ -13,13 +13,16 @@
 //   ndxRefreshMaterials()  → Re-read material properties (hot reload)
 // ============================================================================
 
+// Before any Windows header, where `near` and `far` are macros: a model's camera
+// has fields of those names.
+#include "renderer/model/model_loader.h"
+
 #include "cubeb_sound_emitter.h"
 #include "max_scene_adapter.h"
 #include "render_window.h"
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/model/model_instance.h" // Actor
-#include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -238,7 +241,10 @@ Value* ndxStart_cf(Value** /*arg_list*/, i32 count) {
     g_scene = new whiteout::flakes::renderer::SceneManager();
     g_renderer = new whiteout::flakes::renderer::RenderService(*g_scene);
     g_renderWindow = new whiteout::flakes::RenderWindow(*g_renderer);
-    if (!g_renderWindow->Open(800, 600)) {
+    // The backend, the device and graphics debug the settings name, which the
+    // device reads as it comes up.
+    whiteout::flakes::LoadStartupSettingsFromIni(*g_renderer);
+    if (!g_renderWindow->Open(800, 600, {g_renderer->Settings().DefaultBackend()})) {
         mprintf(_M("WhiteoutDex: ERROR - Could not open renderer window\n"));
         delete g_renderWindow;
         g_renderWindow = nullptr;

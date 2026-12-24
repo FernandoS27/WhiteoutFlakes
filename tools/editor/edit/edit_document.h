@@ -703,16 +703,30 @@ private:
     /// §4.7): staged here, converted on a worker while the actor on screen
     /// plays on, spawned by `LandOffFrame`. False where it cannot be -- an
     /// actor that has to change at once, a conversion that reads through the
-    /// provider or steps physics, edits that outran two builds in a row --
+    /// provider or bakes pose stages, edits that outran two builds in a row --
     /// and the caller rebuilds at once.
     bool StartOffFrame(Document& doc, bool forced);
     /// The build `StartOffFrame` began, spawned when its worker is done and
     /// the document is still what it was staged from. True while one is out
     /// and on the frame it lands; a build the document outran is dropped.
     bool LandOffFrame(Document& doc);
-    /// The copy a build converts and the options it converts it with, the
-    /// view states it is built with stamped; false when the drawn set cannot
-    /// be derived.
+    /// The document's copy a build converts, the views staged into it; false
+    /// when the drawn set cannot be derived.
+    bool StageCopy(DocumentState& state, io::WemDocument& staged);
+    /// Whether the actor @p doc needs waits for its pose stages to be baked: on
+    /// the task thread, the actor on screen playing on, posed live. Begins the
+    /// bake; false once it is kept, and where nothing is to bake.
+    bool AwaitBake(Document& doc);
+    /// The kept bake where it is of @p state as it stands, else null.
+    std::shared_ptr<const ::whiteout::models::wem::Document> KeptBake(const DocumentState& state) const;
+    /// Drops the bakes of a closed document.
+    void DropBakes();
+    /// The clip and moment the actor on screen plays, and a new actor sent on
+    /// from there.
+    std::optional<edit::PoseTime> PlayingAt(const DocumentState& state) const;
+    void PlayOn(const DocumentState& state, const edit::PoseTime& at);
+    /// `StageCopy` and the options the build converts it with, the view states
+    /// it is built with stamped.
     bool StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
                     const ::whiteout::models::wem::StageHooks& hooks);
     /// The meshes reshaped since the build drawn again in the actor on screen,

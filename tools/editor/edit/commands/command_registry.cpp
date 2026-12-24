@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <limits>
 
 namespace whiteout::flakes::edit::commands {
 
@@ -32,6 +34,27 @@ std::vector<std::string> Words(std::string_view text) {
 
 CommandObserver g_observer = nullptr;
 
+/// Where in @p value a number is that a float does not hold (`1e999` is JSON),
+/// or empty: one such amount takes a whole mesh with it.
+std::string NotFinite(const json::Value& value, const std::string& where) {
+    if (value.isNumber())
+        return std::abs(value.asNumber()) <= static_cast<f64>(std::numeric_limits<f32>::max())
+                   ? std::string()
+                   : where;
+    if (!value.isArray() && !value.isObject())
+        return {};
+    for (usize i = 0; i < value.size(); ++i) {
+        const std::string found =
+            value.isArray() ? NotFinite(value.at(i), where + "[" + std::to_string(i) + "]")
+                            : NotFinite(value.memberAt(i).value,
+                                        where.empty() ? value.memberAt(i).key
+                                                      : where + "." + value.memberAt(i).key);
+        if (!found.empty())
+            return found;
+    }
+    return {};
+}
+
 } // namespace
 
 void SetCommandObserver(CommandObserver observer) {
@@ -51,7 +74,9 @@ const TextureLookupFn& TextureLookupHook() {
 }
 
 CommandResult CommandRunner::operator()(CommandContext& context, const json::Value& args) const {
-    CommandResult result = function(context, args);
+    const std::string bad = NotFinite(args, {});
+    CommandResult result = bad.empty() ? function(context, args)
+                                       : CommandResult::Fail(bad + " must be a finite number");
     if (g_observer)
         g_observer(name, args, result);
     return result;

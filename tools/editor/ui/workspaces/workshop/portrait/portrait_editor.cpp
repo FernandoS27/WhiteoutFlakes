@@ -14,6 +14,7 @@
 #include "edit/scene_edits.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -247,7 +248,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     ImGui::BeginDisabled(!placeable);
     f32 degrees = lens.fov / kDegrees;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    if (ImGui::SliderFloat(T("portrait.fov"), &degrees, 5.0f, 150.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+    if (ui::SliderFloat(T("portrait.fov"), &degrees, 5.0f, 150.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
         lens.fov = degrees * kDegrees;
     Live(app, camera, WithLens(node, lens));
     Tip(starcraft ? "portrait.fov.tip_sc2" : "portrait.fov.tip");
@@ -274,7 +275,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     }
     f32 nearClip = lens.nearClip;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat(T("portrait.near"), &nearClip, 0.0f, 0.0f, "%.6g");
+    ui::InputFloat(T("portrait.near"), &nearClip, 0.0f, 0.0f, "%.6g");
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         nearWhy_ = nearClip > 0.0f && nearClip < lens.farClip ? nullptr : "portrait.near.refused";
         if (nearWhy_ == nullptr) {
@@ -286,7 +287,7 @@ void PortraitEditor::BuildLens(edit::EditSession& session, u32 camera) {
     ui::RefusedUnder(nearWhy_);
     f32 farClip = lens.farClip;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat(T("portrait.far"), &farClip, 0.0f, 0.0f, "%.6g");
+    ui::InputFloat(T("portrait.far"), &farClip, 0.0f, 0.0f, "%.6g");
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         farWhy_ = farClip > lens.nearClip ? nullptr : "portrait.far.refused";
         if (farWhy_ == nullptr) {
@@ -320,7 +321,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
         eye_[2] = aim.eye.z;
     }
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat3(T("portrait.eye"), eye_, "%.2f");
+    ui::InputFloat3(T("portrait.eye"), eye_, "%.2f");
     eyeActive_ = ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         edit::CameraAim moved = aim;
@@ -334,7 +335,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
         target_[2] = aim.target.z;
     }
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
-    ImGui::InputFloat3(T("portrait.target"), target_, "%.2f");
+    ui::InputFloat3(T("portrait.target"), target_, "%.2f");
     targetActive_ = ImGui::IsItemActive();
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         edit::CameraAim moved = aim;

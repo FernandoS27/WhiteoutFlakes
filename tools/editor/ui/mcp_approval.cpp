@@ -6,6 +6,7 @@
 #include "localization.h"
 #include "mcp/mcp_host.h"
 #include "mcp/mcp_token.h"
+#include "number_fields.h"
 #include "settings_ini.h"
 
 #include <imgui.h>
@@ -153,8 +154,8 @@ void BuildMcpSection(ViewerApp& app) {
     }
     i32 port = settings.port;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-    if (ImGui::InputInt(i18n::tr("settings.general.mcp_port"), &port, 0, 0,
-                        ImGuiInputTextFlags_EnterReturnsTrue) &&
+    if (ui::InputInt(i18n::tr("settings.general.mcp_port"), &port, 0, 0,
+                     ImGuiInputTextFlags_EnterReturnsTrue) &&
         port > 0 && port < 65536 && port != settings.port) {
         save([&](McpSettings& m) { m.port = static_cast<u16>(port); });
         if (running) {

@@ -10,6 +10,7 @@
 #include "edit/track_set_edits.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/node_glyphs.h"
 #include "ui/track_controls.h"
@@ -298,7 +299,7 @@ void TrackSetEditor::BuildUses(edit::EditSession& session, u32 set) {
     const auto held = [this](const char* id, int stored) -> std::optional<int> {
         const ImGuiID field = ImGui::GetID(id);
         int value = held_.field == field ? held_.value : stored;
-        if (ImGui::InputInt(id, &value, 1, 1))
+        if (ui::InputInt(id, &value, 1, 1))
             held_ = {field, value};
         if (held_.field != field || ImGui::IsItemActive())
             return std::nullopt;

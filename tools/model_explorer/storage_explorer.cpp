@@ -2,6 +2,7 @@
 #include "explorer_selection.h"
 #include "imgui_palette.h"
 #include "imgui_window_chrome.h"
+#include "number_fields.h"
 #include "string_util.h"
 
 #include "io/load_task.h"
@@ -743,7 +744,7 @@ void StorageExplorer::BuildSearchBar() {
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + rest - kZoomWidth);
         ImGui::SetNextItemWidth(kZoomWidth);
         float size = iconSize_;
-        if (ImGui::SliderFloat("##zoom", &size, kMinIcon, kMaxIcon, "%.0f px"))
+        if (ui::SliderFloat("##zoom", &size, kMinIcon, kMaxIcon, "%.0f px", ImGuiSliderFlags_AlwaysClamp))
             SetIconSize(size);
         ImGui::SetItemTooltip("Icon size, or Ctrl+scroll over the grid");
     }

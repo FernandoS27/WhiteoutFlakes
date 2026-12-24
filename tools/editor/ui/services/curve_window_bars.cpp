@@ -10,6 +10,7 @@
 #include "edit/texture_set_view.h"
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/color_theme.h"
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
@@ -244,7 +245,7 @@ void CurveWindow::BuildEventForm(edit::EditSession& session) {
     const auto number = [&](const char* key, u32& field) {
         int typed = static_cast<int>(field);
         ImGui::SetNextItemWidth(220.0f);
-        if (ImGui::InputInt(key, &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && typed >= 0) {
+        if (ui::InputInt(key, &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) && typed >= 0) {
             field = static_cast<u32>(typed);
             commit();
         }
@@ -322,7 +323,7 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
     // The time: a move of this key, snapped as a typed time is.
     ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
     f32 seconds = static_cast<f32>(key.ms) / 1000.0f;
-    if (ImGui::InputFloat("##keytime", &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (ui::InputFloat("##keytime", &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
         const u32 duration = edit::ClipMs(document.clips[clip]);
         const u32 to = std::min(Snapped(session, seconds * 1000.0f, false), duration);
         if (to != key.ms) {
@@ -369,7 +370,7 @@ void CurveWindow::BuildKeyBar(edit::EditSession& session) {
             Flow(ImGui::GetFontSize() * 3.0f);
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.0f);
             ImGui::PushID(i);
-            const bool moved = ImGui::DragFloat("##tcb", &tcb[i], 0.01f, -1.0f, 1.0f, "%.2f");
+            const bool moved = ui::DragFloat("##tcb", &tcb[i], 0.01f, -1.0f, 1.0f, "%.2f");
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", T(names[i]));
             if (ImGui::IsItemActivated())
@@ -426,7 +427,7 @@ void CurveWindow::BuildVisibilityField(edit::EditSession& session, std::span<con
     // The number, for a fade: the write holds it to [0, 1], as the field does.
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-    field(ImGui::DragFloat("##keyvalue", &value, 0.01f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp));
+    field(ui::DragFloat("##keyvalue", &value, 0.01f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp));
 }
 
 void CurveWindow::BuildTextureField(edit::EditSession& session, std::span<const edit::KeyRef> keys) {
@@ -467,7 +468,7 @@ void CurveWindow::BuildEventBar(edit::EditSession& session) {
     // The time, as a key's: the one thing an event has to edit.
     ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
     f32 seconds = static_cast<f32>(event.ms) / 1000.0f;
-    if (ImGui::InputFloat("##eventtime", &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (ui::InputFloat("##eventtime", &seconds, 0.0f, 0.0f, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
         const u32 to = std::min(Snapped(session, seconds * 1000.0f, false), edit::ClipMs(document.clips[clip]));
         if (to != event.ms &&
             session.Commit(edit::MoveEvents(document, model, clip, std::span<const edit::EventRef>(&event, 1),

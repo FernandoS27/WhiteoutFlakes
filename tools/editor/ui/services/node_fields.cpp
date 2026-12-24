@@ -17,6 +17,7 @@
 #include "edit/sc2_effect_fields.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/force_channels.h"
 #include "ui/form_kit.h"
 #include "ui/mixed_fields.h"
@@ -191,8 +192,8 @@ bool NodeInspector::Fields::Colour(const char* key, f32* parts, i32 count) {
     // Under the same IDs mixed or not: the first change makes them agree.
     if (spread_.Several())
         return ui::MixedColor(T(key), parts, count, count == 4 ? ImGuiColorEditFlags_AlphaBar : 0, mixed_);
-    return count == 4 ? ImGui::ColorEdit4(T(key), parts, ImGuiColorEditFlags_AlphaBar)
-                      : ImGui::ColorEdit3(T(key), parts);
+    return count == 4 ? ui::ColorEdit4(T(key), parts, ImGuiColorEditFlags_AlphaBar)
+                      : ui::ColorEdit3(T(key), parts);
 }
 
 void NodeInspector::Fields::Color4(const char* key, Vector4f& rgba) {
@@ -221,7 +222,7 @@ void NodeInspector::Fields::Id(const char* key, u32& value) {
     Live(key, value, [&](u32& v) {
         i32 shown = static_cast<i32>(v);
         // Without its steppers over several: a mark has nothing to step from.
-        if (!(spread_.Several() ? ui::MixedInput(T(key), shown, "%d", 0, mixed_) : ImGui::InputInt(T(key), &shown)))
+        if (!(spread_.Several() ? ui::MixedInput(T(key), shown, "%d", 0, mixed_) : ui::InputInt(T(key), &shown)))
             return false;
         v = static_cast<u32>(shown);
         return true;
@@ -810,7 +811,7 @@ void NodeInspector::Fields::TrackButton(const char* key, f32* scaled) {
     }
     if (ImGui::BeginPopup("##keyed")) {
         ImGui::SetNextItemWidth(90.0f);
-        ImGui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
+        ui::InputFloat("##factor", &panel_.trackFactor_, 0.0f, 0.0f, "%.3f");
         ImGui::SameLine();
         const f32 k = panel_.trackFactor_;
         ImGui::BeginDisabled(!scaled || !std::isfinite(k) || k == 1.0f);

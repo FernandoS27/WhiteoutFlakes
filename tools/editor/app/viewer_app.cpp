@@ -67,7 +67,7 @@ struct ViewerApp::Impl {
           session(service, tasks),
           documents(service),
           playback(service, documents),
-          loader(service, documents, playback, session),
+          loader(service, documents, playback, session, tasks),
           edit(service, documents, playback, loader, tasks),
           features(service, tasks, documents, playback, loader),
           exports(service, documents, playback, edit),
@@ -127,6 +127,10 @@ ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::mak
     });
     // A `.wem` opens in Edit Mode when it can (EDIT_MODE_DESIGN.md §1.1).
     impl_->loader.SetOnInterchangeOpened([this] { impl_->edit.EnterOpened(); });
+    impl_->loader.SetOnOpenRefused([this](const std::filesystem::path& path, const std::string& why) {
+        if (impl_->ui)
+            impl_->ui->SayOpenRefused(path, why);
+    });
     impl_->ui = std::make_unique<ViewerUI>(*this);
     impl_->capture.SetUiFrameBuilder([this] { impl_->ui->BuildFrame(); });
 }
@@ -135,7 +139,7 @@ ViewerApp::~ViewerApp() {
     Close();
 }
 
-bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
+bool ViewerApp::Open(i32 width, i32 height, const tools::BackendChoice& backend, bool visible) {
     WindowEvents events;
     // dt 0 — the modal sizing loop owns wall-clock time; advancing animation per
     // repaint would fast-forward the scene while the user drags.
@@ -168,7 +172,7 @@ bool ViewerApp::Open(i32 width, i32 height, gfx::GfxApi api, bool visible) {
 #endif
     impl_->cameraInput.SetSpeeds(LoadCameraSpeeds());
     impl_->cameraInput.SetOrbitSelection(LoadOrbitSelection());
-    if (!impl_->window.Open(width, height, api, visible, dpiScaleOverride_, std::move(events)))
+    if (!impl_->window.Open(width, height, backend, visible, dpiScaleOverride_, std::move(events)))
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and
     // what the mouse's buttons do.

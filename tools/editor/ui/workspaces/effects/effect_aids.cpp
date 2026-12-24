@@ -3,7 +3,6 @@
 #include "ui/workspaces/effects/effect_aids.h"
 #include "ui/workspaces/effects/effect_aids_shared.h"
 
-#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "documents/playback_controller.h"
@@ -16,6 +15,7 @@
 #include "edit/effect_stage_doc.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/effect_inspect.h"
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/particle/particle_adapters.h"
@@ -540,8 +540,8 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
             wem::Wc3ParticleSegment& segment = *segments[k];
             ImGui::TextDisabled("%s", T(kStopKeys[k]));
             Vector3f colour = segment.color;
-            if (ImGui::ColorEdit3("##colour", colour.data.data(),
-                                  ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
+            if (ui::ColorEdit3("##colour", colour.data.data(),
+                               ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
                 Touch(session, node);
                 segment.color = colour;
                 session.MarkWritten();
@@ -549,15 +549,15 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
             u8 alpha = segment.alpha;
             const u8 lo = 0, hi = 255;
             ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::DragScalar("##alpha", ImGuiDataType_U8, &alpha, 0.5f, &lo, &hi, "a %u",
-                                  ImGuiSliderFlags_AlwaysClamp)) {
+            if (ui::DragScalar("##alpha", ImGuiDataType_U8, &alpha, 0.5f, &lo, &hi, "a %u",
+                               ImGuiSliderFlags_AlwaysClamp)) {
                 Touch(session, node);
                 segment.alpha = alpha;
                 session.MarkWritten();
             }
             f32 size = segment.scaling;
             ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::DragFloat("##size", &size, 0.5f, 0.0f, FLT_MAX, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+            if (ui::DragFloat("##size", &size, 0.5f, 0.0f, FLT_MAX, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
                 Touch(session, node);
                 segment.scaling = size;
                 session.MarkWritten();

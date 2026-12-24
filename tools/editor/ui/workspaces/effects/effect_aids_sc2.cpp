@@ -16,6 +16,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/render_service.h"
 #include "texture_thumbnail_cache.h"
@@ -321,10 +322,10 @@ void EffectAids::BuildSc2MeshSources(edit::EditSession& session, u32 node) {
                     view.brushMode = static_cast<u8>(i);
             ImGui::EndCombo();
         }
-        ImGui::SliderFloat(T("effects.mesh.strength"), &view.brushStrength, 0.0f, 1.0f, "%.2f");
-        ImGui::SliderFloat(T("effects.mesh.radius"), &view.brushRadius, 4.0f, 200.0f, "%.0f px");
+        ui::SliderFloat(T("effects.mesh.strength"), &view.brushStrength, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T("effects.mesh.radius"), &view.brushRadius, 4.0f, 200.0f, "%.0f px");
         if (view.brushMode == static_cast<u8>(edit::WeightPaint::Set))
-            ImGui::SliderFloat(T("effects.mesh.value"), &view.brushValue, 0.0f, 255.0f, "%.0f");
+            ui::SliderFloat(T("effects.mesh.value"), &view.brushValue, 0.0f, 255.0f, "%.0f");
     }
 
     // The sources, each with its own remove and Paint on a copy.

@@ -393,6 +393,18 @@ TEST_CASE("every clip command undoes and redoes to the byte", "[anim][a6]") {
         RoundTrip(session, [&](wem::Document& d) { return edit::ReverseClip(d, model, walk); });
         CHECK_FALSE(edit::OnImportedTimeline(document.clips[walk]));
     }
+    SECTION("a duration past the longest stops there, and a longer file keeps its own") {
+        const auto longest = edit::kLongestClipMs;
+        for (const auto mode : {edit::DurationMode::Extend, edit::DurationMode::Stretch, edit::DurationMode::Repeat}) {
+            wem::Document made = document;
+            edit::PreviewDuration(made, model, walk, 1e9f, mode);
+            edit::SetClipDuration(made, model, walk, 1e9f, mode);
+            CHECK(edit::ClipMs(made.clips[walk]) == longest);
+        }
+        document.clips[walk].duration = 1200.0f;
+        edit::SetClipDuration(document, model, walk, 1e9f, edit::DurationMode::Extend);
+        CHECK(edit::ClipMs(document.clips[walk]) == 1200000u);
+    }
     // Undoing a field puts every field back, the read rule and the bake's
     // settings among them (CLIP v4, v5).
     SECTION("a field edit keeps the read rule and the bake settings") {

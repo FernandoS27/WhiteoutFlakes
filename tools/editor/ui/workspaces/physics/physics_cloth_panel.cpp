@@ -13,6 +13,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
 #include "ui/services/physics_cloth_tool.h"
@@ -555,7 +556,7 @@ void PhysicsClothPanel::BuildFaces(edit::EditSession& session) {
     ImGui::BeginDisabled(form.cage == wem::ClothCageKind::AsModelled || form.cage == wem::ClothCageKind::FromFaces);
     int particles = particlesDraft_ >= 0 ? particlesDraft_ : static_cast<int>(form.particles);
     ImGui::SetNextItemWidth(full * 0.6f);
-    ImGui::SliderInt(Id("physics.cloth.particles").c_str(), &particles, 12, 256);
+    ui::SliderInt(Id("physics.cloth.particles").c_str(), &particles, 12, 256, "%d", ImGuiSliderFlags_AlwaysClamp);
     particlesDraft_ = ImGui::IsItemActive() ? particles : -1;
     if (ImGui::IsItemDeactivatedAfterEdit())
         form.particles = static_cast<u32>(particles);
@@ -568,11 +569,11 @@ void PhysicsClothPanel::BuildFaces(edit::EditSession& session) {
     // The rest of a new cloth's recipe, folded: Auto is right for most (§6.3).
     if (ui::Section("physics.cloth.options", ui::Icon::More, false)) {
         ImGui::SetNextItemWidth(full * 0.6f);
-        ImGui::SliderFloat(Id("physics.cloth.threshold").c_str(), &form.threshold, 0.01f, 1.0f, "%.2f");
+        ui::SliderFloat(Id("physics.cloth.threshold").c_str(), &form.threshold, 0.01f, 1.0f, "%.2f");
         Tip("physics.cloth.threshold.tip");
         f32 reach = form.reach * 100.0f;
         ImGui::SetNextItemWidth(full * 0.6f);
-        if (ImGui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
+        if (ui::SliderFloat(Id("physics.cloth.reach").c_str(), &reach, 0.5f, 50.0f, "%.1f%%"))
             form.reach = reach / 100.0f;
         Tip("physics.cloth.reach.tip");
         // The cloth bones: the proposal until ticked by hand.
@@ -618,7 +619,7 @@ void PhysicsClothPanel::BuildBrushes(edit::EditSession& session) {
         ui::Tooltip(hotkeys::WithKeys(T("physics.free_brush.tip"), hotkeys::Hotkey::PhysicsFreeBrush).c_str());
     // The brush's size, on screen.
     ImGui::SetNextItemWidth(-physics_ui::kLabelWidth);
-    ImGui::SliderFloat(Id("physics.cloth.brush_size").c_str(), &view.brushPixels, 4.0f, 200.0f, "%.0f px");
+    ui::SliderFloat(Id("physics.cloth.brush_size").c_str(), &view.brushPixels, 4.0f, 200.0f, "%.0f px");
     Tip("physics.cloth.brush_size.tip");
 }
 

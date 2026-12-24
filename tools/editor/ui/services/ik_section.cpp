@@ -13,6 +13,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
@@ -156,8 +157,8 @@ bool StiffnessRows(const wem::NodeTree& tree, const std::vector<u32>& chain, std
             continue;
         ImGui::PushID(static_cast<int>(j));
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        ImGui::SliderFloat(tree.nodes[chain[j]].name.c_str(), &stiffness[j], 0.0f, 1.0f, "%.2f",
-                           ImGuiSliderFlags_AlwaysClamp);
+        ui::SliderFloat(tree.nodes[chain[j]].name.c_str(), &stiffness[j], 0.0f, 1.0f, "%.2f",
+                        ImGuiSliderFlags_AlwaysClamp);
         editing |= ImGui::IsItemActive();
         write |= ImGui::IsItemDeactivatedAfterEdit();
         TipOf("stages.joint_stiffness.tip");
@@ -177,7 +178,7 @@ bool AimRows(const wem::NodeTree& tree, const std::vector<u32>& chain, f32& limi
     ImGui::PushID("aim");
     stiffness.resize(chain.empty() ? 0 : chain.size() - 1, 0.0f);
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::SliderFloat(T("ik.aim.limit"), &limit, 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+    ui::SliderFloat(T("ik.aim.limit"), &limit, 0.0f, 180.0f, "%.0f\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
     editing |= ImGui::IsItemActive();
     write |= ImGui::IsItemDeactivatedAfterEdit();
     TipOf("ik.aim.limit.tip");
@@ -189,8 +190,8 @@ bool AimRows(const wem::NodeTree& tree, const std::vector<u32>& chain, f32& limi
         ImGui::PushID(static_cast<int>(j));
         f32 percent = (1.0f - stiffness[j]) * 100.0f;
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        if (ImGui::SliderFloat(tree.nodes[chain[j]].name.c_str(), &percent, 0.0f, 100.0f, "%.0f %%",
-                               ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat(tree.nodes[chain[j]].name.c_str(), &percent, 0.0f, 100.0f, "%.0f %%",
+                            ImGuiSliderFlags_AlwaysClamp))
             stiffness[j] = 1.0f - percent / 100.0f;
         editing |= ImGui::IsItemActive();
         write |= ImGui::IsItemDeactivatedAfterEdit();
@@ -359,7 +360,7 @@ bool IkSection::Build(edit::EditSession& session, u32 node) {
                      ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(T("ik.ik")).x - mark - spacing * 2.0f));
         ImGui::BeginDisabled(!animation || playing);
         f32 percent = weightDraft_ * 100.0f;
-        if (ImGui::SliderFloat("##weight", &percent, 0.0f, 100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat("##weight", &percent, 0.0f, 100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
             weightDraft_ = percent / 100.0f;
         weightHeld_ = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit() && std::fabs(weightDraft_ - weight) > 1e-4f) {
@@ -679,7 +680,7 @@ bool GiveRows(wem::IkPhysics& give, bool& editing) {
     TipOf(kWayTips[way]);
     const auto slider = [&](const char* key, const char* tip, f32& value, f32 most, const char* format) {
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        const bool moved = ImGui::SliderFloat(T(key), &value, 0.0f, most, format, ImGuiSliderFlags_AlwaysClamp);
+        const bool moved = ui::SliderFloat(T(key), &value, 0.0f, most, format, ImGuiSliderFlags_AlwaysClamp);
         editing |= ImGui::IsItemActive();
         write |= ImGui::IsItemDeactivatedAfterEdit();
         TipOf(tip);

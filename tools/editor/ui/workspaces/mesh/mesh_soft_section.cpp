@@ -7,6 +7,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/color_theme.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
@@ -210,21 +211,21 @@ void MeshPanel::BuildSoftSection(edit::EditSession& session) {
     }
     Tip("edit.mesh.soft.falloff.tip", Hotkey::MeshSoftFalloff);
     if (soft.falloff == SoftFalloff::Custom) {
-        ImGui::SliderFloat(T("edit.mesh.soft.pinch"), &soft.pinch, -edit::kSoftShapeLimit, edit::kSoftShapeLimit,
-                           "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ui::SliderFloat(T("edit.mesh.soft.pinch"), &soft.pinch, -edit::kSoftShapeLimit, edit::kSoftShapeLimit,
+                        "%.2f", ImGuiSliderFlags_AlwaysClamp);
         Tip("edit.mesh.soft.pinch.tip");
-        ImGui::SliderFloat(T("edit.mesh.soft.bubble"), &soft.bubble, -edit::kSoftShapeLimit, edit::kSoftShapeLimit,
-                           "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ui::SliderFloat(T("edit.mesh.soft.bubble"), &soft.bubble, -edit::kSoftShapeLimit, edit::kSoftShapeLimit,
+                        "%.2f", ImGuiSliderFlags_AlwaysClamp);
         Tip("edit.mesh.soft.bubble.tip");
     }
     if (counted) {
-        ImGui::DragInt(T("edit.mesh.soft.edges"), &soft.edges, 0.05f, 1, edit::kSoftMostEdges, "%d",
-                       ImGuiSliderFlags_AlwaysClamp);
+        ui::DragInt(T("edit.mesh.soft.edges"), &soft.edges, 0.05f, 1, edit::kSoftMostEdges, "%d",
+                    ImGuiSliderFlags_AlwaysClamp);
         Tip("edit.mesh.soft.edges.tip");
     } else {
         // A pixel is a hundredth of it, at any model's size.
-        ImGui::DragFloat(T("edit.mesh.soft.radius"), &soft.radius, std::max(soft.radius * 0.01f, 0.0001f), 0.001f,
-                         100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+        ui::DragFloat(T("edit.mesh.soft.radius"), &soft.radius, std::max(soft.radius * 0.01f, 0.0001f), 0.001f,
+                      100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
         Tip("edit.mesh.soft.radius.tip");
     }
     if (ImGui::BeginCombo(T("edit.mesh.soft.distance"), T(edit::SoftDistanceKey(soft.distance)))) {

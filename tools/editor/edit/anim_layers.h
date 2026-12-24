@@ -162,7 +162,8 @@ f32 BarBlendAt(const LayerBar& bar, u32 clipMs, f64 ms);
 f32 LayerStrengthAt(const wem::Document& document, const AnimLayer& layer, f64 ms);
 
 /// The output's length in milliseconds: @ref AnimLayering::lengthMs, or where
-/// the last bar ends; 0 without a main.
+/// the last bar ends; 0 without a main. At most `kLongestClipMs`, or the main's
+/// own length when that is longer.
 u32 LayeringMs(const wem::Document& document, const AnimLayering& layering);
 
 /// Where the main is in its own clip at @p ms of the output; nothing outside

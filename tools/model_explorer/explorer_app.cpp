@@ -39,8 +39,7 @@ ExplorerApp::~ExplorerApp() {
     Close();
 }
 
-bool ExplorerApp::Open(int width, int height, gfx::GfxApi api) {
-    backend_ = api;
+bool ExplorerApp::Open(int width, int height, const BackendChoice& choice) {
 #if defined(_WIN32)
     {
         using SetCtxFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
@@ -90,9 +89,20 @@ bool ExplorerApp::Open(int width, int height, gfx::GfxApi api) {
 
     InitImGui(); // before InitDevice (EnsureImGui runs in InitBlsShaders)
 
-    if (!svc_.Pipeline().InitDevice(api)) {
-        std::fprintf(stderr, "InitDevice FAILED\n");
+    if (!OpenFirstBackend(choice, [&](const BackendTry& attempt) { return OpenDevice(attempt, width, height); })) {
         Close();
+        return false;
+    }
+
+    // The panel manages its own thumbnail render settings (per-cell mode, grid
+    // off, background) around its cell render — see StorageExplorer.
+    explorer_ = std::make_unique<StorageExplorer>(svc_);
+    return true;
+}
+
+bool ExplorerApp::OpenDevice(const BackendTry& attempt, int width, int height) {
+    if (!svc_.Pipeline().InitDevice(attempt.api, attempt.software)) {
+        std::fprintf(stderr, "InitDevice FAILED\n");
         return false;
     }
 
@@ -107,31 +117,27 @@ bool ExplorerApp::Open(int width, int height, gfx::GfxApi api) {
 #if defined(_WIN32)
     swapHandle = static_cast<void*>(glfwGetWin32Window(window_));
 #else
-    if (api == gfx::GfxApi::WebGPU) {
+    if (attempt.api == gfx::GfxApi::WebGPU) {
         swapHandle = static_cast<void*>(window_);
 #if defined(__APPLE__)
-    } else if (api == gfx::GfxApi::Metal) {
+    } else if (attempt.api == gfx::GfxApi::Metal) {
         swapHandle = (void*)glfwGetCocoaWindow(window_);
 #endif
     } else {
         std::fprintf(stderr, "This explorer build supports D3D/WebGPU/Metal swapchains.\n");
-        Close();
+        svc_.Pipeline().Shutdown();
         return false;
     }
 #endif
     targetId_ = svc_.Pipeline().CreateSwapChainTarget(swapHandle, fbW, fbH);
     if (targetId_ == 0) {
         std::fprintf(stderr, "CreateSwapChainTarget FAILED\n");
-        Close();
+        svc_.Pipeline().Shutdown();
         return false;
     }
     svc_.Pipeline().SetPrimaryTarget(targetId_);
     lastFbW_ = fbW;
     lastFbH_ = fbH;
-
-    // The panel manages its own thumbnail render settings (per-cell mode, grid
-    // off, background) around its cell render — see StorageExplorer.
-    explorer_ = std::make_unique<StorageExplorer>(svc_);
     return true;
 }
 

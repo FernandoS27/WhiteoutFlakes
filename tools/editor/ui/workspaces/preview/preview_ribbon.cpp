@@ -18,6 +18,7 @@
 #include "features/wow_appearance.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -98,7 +99,8 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
                     ImGui::SetNextItemWidth(ui::kCustomizeSliderWidth);
                     // Mostly unnamed — a skin swatch has a colour, not a name — so
                     // the choices are numbered rather than labelled.
-                    if (ImGui::SliderInt(label, &sel, 0, static_cast<i32>(opt.choiceCount) - 1))
+                    if (ui::SliderInt(label, &sel, 0, static_cast<i32>(opt.choiceCount) - 1,
+                                      "%d", ImGuiSliderFlags_AlwaysClamp))
                         wow->SetCharacterChoice(opt.optionId, static_cast<u32>(sel));
                 }
                 ImGui::EndPopup();

@@ -18,6 +18,7 @@
 #include "io/load_task.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "settings_ini.h"
 #include "string_util.h"
 #include "ui/length_units.h"
@@ -77,8 +78,8 @@ void ReduceKeysRow(bool& on, f32& percent) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!on);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-    ImGui::SliderFloat("##reduceKeys", &percent, 0.01f, 2.0f, "%.3f%%",
-                       ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    ui::SliderFloat("##reduceKeys", &percent, 0.01f, 2.0f, "%.3f%%",
+                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     ImGui::EndDisabled();
 }
 
@@ -1185,8 +1186,8 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
         f32 percent = o.lodRatios[level - 1] * 100.0f;
         ImGui::PushID(level);
         ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
-        if (ImGui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
-                               ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
+                            ImGuiSliderFlags_AlwaysClamp))
             o.lodRatios[level - 1] = percent / 100.0f;
         ImGui::PopID();
     }

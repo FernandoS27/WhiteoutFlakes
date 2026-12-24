@@ -13,6 +13,7 @@
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
@@ -66,7 +67,7 @@ void BoneReduceEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!settings.capped);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    if (ImGui::InputInt(T("bonereduce.cap.bones"), &settings.keep)) {
+    if (ui::InputInt(T("bonereduce.cap.bones"), &settings.keep)) {
         settings.keep = std::clamp(settings.keep, 1, 4096);
         ++state.serial;
     }

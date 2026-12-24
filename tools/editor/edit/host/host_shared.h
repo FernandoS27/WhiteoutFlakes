@@ -30,6 +30,10 @@ std::string EnteredLine(::whiteout::models::wem::ProfileId profile);
 bool SoftToolUp(const DocumentState& state);
 bool SoftToolRests(const DocumentState& state);
 edit::PoseTime SoftToolTime(const DocumentState& state);
+/// Whether the actor plays the pose stages baked into its tracks, and whether
+/// the model has one to play.
+bool BakesStages(const DocumentState& state);
+bool PlaysStages(const DocumentState& state);
 /// Whether @p actor's own rigid stage waits for the editor's bodies.
 bool NativeBodiesHeld(const renderer::model::Actor& actor);
 

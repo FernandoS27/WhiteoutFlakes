@@ -16,6 +16,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/track_controls.h"
@@ -428,8 +429,7 @@ void PhysicsTimeline::BuildLanes(edit::EditSession& session, ImVec2 size) {
     const auto paint = [](ImU32 base, bool record, bool span) {
         return span ? edit::SelectedHoveredRgba() : record ? edit::SelectedRgba() : base;
     };
-    const auto add = [&](i32 lane, tools::ClipBar bar, std::string label, BarInfo info,
-                         std::vector<ImVec2> line = {}) {
+    const auto add = [&](i32 lane, tools::ClipBar bar, std::string label, BarInfo info, std::vector<ImVec2> line = {}) {
         bar.row = lane;
         if (bar.derived || !editing)
             bar.movable = bar.startEdge = bar.endEdge = bar.blends = false;
@@ -1430,8 +1430,8 @@ void PhysicsTimeline::BuildControls(edit::EditSession& session, f32 height) {
     const u32 fps = edit::FramesPerSecond(timeline.scale);
     f32 typed = static_cast<f32>(view.ms) / 1000.0f * (fps != 0 ? static_cast<f32>(fps) : 1.0f);
     ImGui::SetNextItemWidth(ui::kTimelineTimeFieldWidth);
-    if (ImGui::InputFloat("##simtime", &typed, 0.0f, 0.0f, fps != 0 ? "%.1f" : "%.3f",
-                          ImGuiInputTextFlags_EnterReturnsTrue))
+    if (ui::InputFloat("##simtime", &typed, 0.0f, 0.0f, fps != 0 ? "%.1f" : "%.3f",
+                       ImGuiInputTextFlags_EnterReturnsTrue))
         editor.SeekSimulate(Snapped(timeline, typed * 1000.0f / (fps != 0 ? static_cast<f32>(fps) : 1.0f)));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("timeline.time"));

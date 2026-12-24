@@ -12,6 +12,7 @@
 #include "export/retopo_quantize.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/pick_lists.h"
@@ -130,7 +131,7 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
     Tip("edit.mesh.retopo.method.tip");
     const u32 triangles = elements_.RetopoTriangles();
     int target = static_cast<int>(edit::RetopoTarget(tools, triangles));
-    if (ImGui::DragInt(T("edit.mesh.retopo.target"), &target, 4.0f, 1, 1000000, "%d", ImGuiSliderFlags_AlwaysClamp))
+    if (ui::DragInt(T("edit.mesh.retopo.target"), &target, 4.0f, 1, 1000000, "%d", ImGuiSliderFlags_AlwaysClamp))
         tools.retopoQuads = static_cast<u32>(std::max(1, target));
     Tip("edit.mesh.retopo.target.tip");
     char line[192];
@@ -149,7 +150,7 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
     }
     // The adaptive size and the collapse are the layout's alone.
     ImGui::BeginDisabled(!tools.retopoLayout);
-    ImGui::SliderFloat(T("edit.mesh.retopo.adaptive"), &tools.retopoAdaptivity, 0.0f, 1.0f, "%.2f");
+    ui::SliderFloat(T("edit.mesh.retopo.adaptive"), &tools.retopoAdaptivity, 0.0f, 1.0f, "%.2f");
     Tip(tools.retopoLayout ? "edit.mesh.retopo.adaptive.tip" : "edit.mesh.retopo.layout_only");
     ImGui::EndDisabled();
     ImGui::Checkbox(T("edit.mesh.retopo.sharp"), &tools.retopoSharp);
@@ -249,8 +250,8 @@ void MeshPanel::BuildLodSection(edit::EditSession& session) {
         f32 percent = held.ratios[level - 1] * 100.0f;
         ImGui::PushID(static_cast<int>(level));
         // A drag writes live and is one entry when it ends (§6.5).
-        const bool moved = ImGui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
-                                              ImGuiSliderFlags_AlwaysClamp);
+        const bool moved = ui::SliderFloat(label, &percent, 1.0f, 100.0f, "%.0f%%",
+                                           ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::IsItemActivated())
             lodBefore_ = held;
         if (moved) {

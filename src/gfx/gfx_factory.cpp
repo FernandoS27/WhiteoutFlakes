@@ -1,6 +1,12 @@
 #include "gfx/gfx.h"
 
 #if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include "gfx/d3d11/d3d11_device.h"
 #include "gfx/d3d12/d3d12_device.h"
 #endif
@@ -69,12 +75,115 @@ const std::string& GetWebGPUBackend() {
     return g_webgpuBackend;
 }
 
-std::unique_ptr<IGFXDevice> CreateDevice(GfxApi api, bool enableValidation) {
+namespace {
+
+#if defined(_WIN32)
+// A system library, kept loaded: the delay-load helper then finds it by name.
+HMODULE SystemLibrary(const wchar_t* name) {
+    return ::LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+}
+
+bool D3D12Available() {
+    const HMODULE dll = SystemLibrary(L"d3d12.dll");
+    if (!dll) {
+        std::fprintf(stderr, "[gfx] D3D12: this Windows has no d3d12.dll\n");
+        return false;
+    }
+    // The three this library imports.
+    for (const char* name :
+         {"D3D12CreateDevice", "D3D12GetDebugInterface", "D3D12SerializeRootSignature"}) {
+        if (!::GetProcAddress(dll, name)) {
+            std::fprintf(stderr, "[gfx] D3D12: d3d12.dll has no %s\n", name);
+            return false;
+        }
+    }
+    return true;
+}
+
+#if WDX_HAS_VULKAN
+bool VulkanAvailable() {
+    const HMODULE dll = SystemLibrary(L"vulkan-1.dll");
+    if (!dll) {
+        std::fprintf(stderr, "[gfx] Vulkan: no vulkan-1.dll, so no Vulkan driver\n");
+        return false;
+    }
+    // A loader exports every core function up to its own version, so the version
+    // answers for the functions. 1.0's has no such call.
+    using EnumerateVersion = i32(WINAPI*)(u32*);
+    const auto versionOf =
+        reinterpret_cast<EnumerateVersion>(::GetProcAddress(dll, "vkEnumerateInstanceVersion"));
+    u32 version = 0;
+    if (!versionOf || versionOf(&version) != 0)
+        version = 0;
+    const u32 major = (version >> 22) & 0x7F;
+    const u32 minor = (version >> 12) & 0x3FF;
+    if (major < 1 || (major == 1 && minor < 3)) {
+        std::fprintf(stderr, "[gfx] Vulkan: vulkan-1.dll is %u.%u, 1.3 is needed\n",
+                     major ? major : 1, minor);
+        return false;
+    }
+    return true;
+}
+#endif
+#endif
+
+} // namespace
+
+bool BackendAvailable(GfxApi api) {
+    // Asked again for each device and each device list; the answer does not
+    // change while the program runs.
+    switch (api) {
+    case GfxApi::D3D11:
+#if defined(_WIN32)
+        return true;
+#else
+        return false;
+#endif
+    case GfxApi::D3D12: {
+#if defined(_WIN32)
+        static const bool available = D3D12Available();
+        return available;
+#else
+        return false;
+#endif
+    }
+    case GfxApi::Vulkan: {
+#if WDX_HAS_VULKAN && defined(_WIN32)
+        static const bool available = VulkanAvailable();
+        return available;
+#elif WDX_HAS_VULKAN
+        return true; // linked, so it is there or the program did not start
+#else
+        return false;
+#endif
+    }
+    case GfxApi::WebGPU:
+#if WDX_HAS_WEBGPU
+        return true;
+#else
+        return false;
+#endif
+    case GfxApi::Metal:
+#if WDX_HAS_METAL
+        return true;
+#else
+        return false;
+#endif
+    }
+    return false;
+}
+
+std::unique_ptr<IGFXDevice> CreateDevice(GfxApi api, bool enableValidation, bool software) {
+    if (software && api != GfxApi::D3D11)
+        return nullptr;
+    // A backend this build leaves out goes on to its case, which says so.
+    if ((api == GfxApi::D3D12 || api == GfxApi::Vulkan) && !BackendAvailable(api))
+        return nullptr;
     switch (api) {
     case GfxApi::D3D11: {
 #if defined(_WIN32)
         auto device = std::make_unique<d3d11::D3D11Device>();
-        if (!device->Init(enableValidation))
+        if (!device->Init(enableValidation, software))
             return nullptr;
         return device;
 #else
@@ -140,6 +249,8 @@ std::unique_ptr<IGFXDevice> CreateDevice(GfxApi api, bool enableValidation) {
 }
 
 std::vector<std::string> EnumerateDevices(GfxApi api) {
+    if (!BackendAvailable(api))
+        return {};
     switch (api) {
     case GfxApi::D3D11:
 #if defined(_WIN32)

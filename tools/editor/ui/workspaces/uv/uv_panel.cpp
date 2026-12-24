@@ -11,6 +11,7 @@
 #include "export/uv_charts.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
@@ -62,8 +63,8 @@ std::string Titled(const char* key, const std::string& says) {
 /// A slider whose value says what it is, as wide as the panel, with its tip.
 template <class T>
 bool Amount(const char* id, const char* formatKey, const char* tip, T* value, T low, T high, ImGuiDataType type) {
-    const bool changed = ImGui::SliderScalar(id, type, value, &low, &high, i18n::tr(formatKey),
-                                             ImGuiSliderFlags_AlwaysClamp);
+    const bool changed = ui::SliderScalar(id, type, value, &low, &high, i18n::tr(formatKey),
+                                          ImGuiSliderFlags_AlwaysClamp);
     ui::VerbTip(tip);
     return changed;
 }
@@ -443,8 +444,8 @@ void UvPanel::BuildPack(edit::EditSession& session) {
     if (ui::VerbWithAmount("uv.tool.set_density", ui::Icon::DensitySet, "uv.panel.set_density.tip",
                            hotkeys::Hotkey::UvSetDensity))
         overlay_.RunSetDensity(setDensity_, options.packResolution);
-    ImGui::DragFloat("##uv.setdensity", &setDensity_, 1.0f, 1.0f, 100000.0f, T("uv.panel.set_density"),
-                     ImGuiSliderFlags_AlwaysClamp);
+    ui::DragFloat("##uv.setdensity", &setDensity_, 1.0f, 1.0f, 100000.0f, T("uv.panel.set_density"),
+                  ImGuiSliderFlags_AlwaysClamp);
     ui::VerbTip("uv.panel.set_density.tip");
     ui::ButtonGrid verb;
     if (verb("uv.tool.density", ui::Icon::DensityMatch, "uv.tool.density.tip", hotkeys::Hotkey::UvMatchDensity)) {

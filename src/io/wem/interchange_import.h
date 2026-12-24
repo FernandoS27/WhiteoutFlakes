@@ -37,6 +37,10 @@ SiblingReader FolderReader(const std::filesystem::path& folder);
 /// A `SiblingReader` through @p provider, beside the model @p ref names.
 SiblingReader ProviderReader(IContentProvider& provider, const ContentRef& ref);
 
+/// Whether whoever asked for a parse has given up on it. Asked from several
+/// threads; a parse that hears yes returns null.
+using ParseCancelled = std::function<bool()>;
+
 // ---- OBJ ---------------------------------------------------------------------
 
 /// @brief `.obj`, case-insensitively. OBJ has no magic, so this is the test.
@@ -75,10 +79,12 @@ bool LooksLikeFbxPath(const std::filesystem::path& path);
 ///        directory, never beside the user's file, and referenced there.
 ///        Null when the bytes are not an FBX this reads (stderr says why).
 std::shared_ptr<WemDocument> ParseFbxDocument(std::span<const ::whiteout::u8> data, std::string name,
-                                              const SiblingProbe& probe);
+                                              const SiblingProbe& probe,
+                                              const ParseCancelled& cancelled = {});
 
 /// @brief The same, reading the file and probing beside it on disk.
-std::shared_ptr<WemDocument> ParseFbxFile(const std::filesystem::path& path);
+std::shared_ptr<WemDocument> ParseFbxFile(const std::filesystem::path& path,
+                                          const ParseCancelled& cancelled = {});
 
 // ---- glTF --------------------------------------------------------------------
 
@@ -132,6 +138,7 @@ bool ReadUnitsAs(WemDocument& document, f64 centimetres);
 bool LooksLikeInterchangePath(const std::filesystem::path& path);
 
 /// @brief `ParseObjFile` / `ParseFbxFile` by @p path's extension.
-std::shared_ptr<WemDocument> ParseInterchangeFile(const std::filesystem::path& path);
+std::shared_ptr<WemDocument> ParseInterchangeFile(const std::filesystem::path& path,
+                                                  const ParseCancelled& cancelled = {});
 
 } // namespace whiteout::flakes::io

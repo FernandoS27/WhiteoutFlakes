@@ -13,6 +13,7 @@
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/game_names_ui.h"
 #include "ui/pick_lists.h"
@@ -74,6 +75,8 @@ std::vector<u32> AnimationsOf(const wem::Document& document, const std::vector<u
 
 /// What a dragged row carries: nothing, the rows being the window's.
 constexpr const char* kRowsPayload = "WDX_CLIP_ROWS";
+
+constexpr f32 kLongestSeconds = edit::kLongestClipMs / 1000.0f;
 
 /// Inside the table while rows are dragged: the place between the rows of
 /// their kind, @p tops and @p bottoms, that the pointer is nearest (0 above
@@ -661,7 +664,7 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
             ui::AnimationRows(combo, document, clips.animations, basedSource_);
         if (basedOn_ == 2) {
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-            ImGui::InputInt(i18n::tr("animations.based_on.ms"), &basedMs_, 1, 33);
+            ui::InputInt(i18n::tr("animations.based_on.ms"), &basedMs_, 1, 33);
             basedMs_ = std::clamp(basedMs_, 0,
                                   static_cast<i32>(edit::ClipMs(document.clips[basedSource_])));
         }
@@ -674,8 +677,8 @@ void AnimationManager::BuildNewPopup(edit::EditSession& session) {
     const bool copying = sourced && basedOn_ == 1;
     ImGui::BeginDisabled(copying);
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::InputFloat(i18n::tr("animations.duration"), &newDuration_, 0.0f, 0.0f, "%.3f");
-    newDuration_ = std::max(newDuration_, 0.001f);
+    ui::InputFloat(i18n::tr("animations.duration"), &newDuration_, 0.0f, 0.0f, "%.3f");
+    newDuration_ = std::clamp(newDuration_, 0.001f, kLongestSeconds);
     if (newKind_ == 0)
         ImGui::Checkbox(i18n::tr("animations.looping"), &newLooping_);
     ImGui::EndDisabled();
@@ -762,7 +765,7 @@ void AnimationManager::BuildSeamlessPopup(edit::EditSession& session) {
     const u32 model = session.ModelIndex();
     const std::vector<u32> animations = AnimationsOf(document, Picked(session));
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::InputInt(i18n::tr("animations.seamless.blend"), &seamBlendMs_, 10, 100);
+    ui::InputInt(i18n::tr("animations.seamless.blend"), &seamBlendMs_, 10, 100);
     seamBlendMs_ = std::clamp(seamBlendMs_, 0, 10000);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", i18n::tr("animations.seamless.blend.tip"));
@@ -908,8 +911,8 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     if (following(durationEditing_))
         durationBuffer_ = document.clips[selected_].duration;
     ImGui::SetNextItemWidth(width);
-    const bool entered = ImGui::InputFloat(i18n::tr("animations.duration"), &durationBuffer_, 0.0f, 0.0f,
-                                           "%.3f", ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool entered = ui::InputFloat(i18n::tr("animations.duration"), &durationBuffer_, 0.0f, 0.0f,
+                                        "%.3f", ImGuiInputTextFlags_EnterReturnsTrue);
     durationEditing_ = ImGui::IsItemActive();
     i32 mode = static_cast<i32>(durationMode_);
     const auto modeButton = [&](const char* key, const char* tip, edit::DurationMode value) {
@@ -921,7 +924,8 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
     modeButton("animations.mode.stretch", "animations.mode.stretch.tip", edit::DurationMode::Stretch);
     modeButton("animations.mode.repeat", "animations.mode.repeat.tip", edit::DurationMode::Repeat);
     durationMode_ = static_cast<edit::DurationMode>(mode);
-    const f32 pending = std::max(durationBuffer_, 0.001f);
+    const f32 longest = std::max(kLongestSeconds, document.clips[selected_].duration);
+    const f32 pending = std::clamp(durationBuffer_, 0.001f, longest);
     edit::DurationEffect effect;
     for (const u32 c : picked) {
         if (edit::Milliseconds(pending) == edit::ClipMs(document.clips[c]))
@@ -985,7 +989,7 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
         if (following(speedEditing_))
             moveSpeed_ = wem::ClipMoveSpeed(document.clips[selected_]);
         ImGui::SetNextItemWidth(width);
-        ImGui::InputFloat(i18n::tr("animations.move_speed"), &moveSpeed_, 0.0f, 0.0f, "%.1f");
+        ui::InputFloat(i18n::tr("animations.move_speed"), &moveSpeed_, 0.0f, 0.0f, "%.1f");
         speedEditing_ = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             CommitEach(session, "animations.move_speed", animations, [&](u32 c) {
@@ -999,7 +1003,7 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
             if (following(rarityEditing_))
                 rarity_ = wem::ClipRarity(document.clips[selected_]);
             ImGui::SetNextItemWidth(width);
-            ImGui::InputFloat(i18n::tr("animations.rarity"), &rarity_, 0.0f, 0.0f, "%.2f");
+            ui::InputFloat(i18n::tr("animations.rarity"), &rarity_, 0.0f, 0.0f, "%.2f");
             rarityEditing_ = ImGui::IsItemActive();
             if (ImGui::IsItemDeactivatedAfterEdit())
                 CommitEach(session, "animations.rarity", animations, [&](u32 c) {
@@ -1013,8 +1017,8 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
             const u32 blend = wem::ModelBlendIn(document, model);
             int typed = static_cast<int>(blend);
             ImGui::SetNextItemWidth(width);
-            if (ImGui::InputInt(i18n::tr("animations.blend_time"), &typed, 10, 50,
-                                ImGuiInputTextFlags_EnterReturnsTrue) &&
+            if (ui::InputInt(i18n::tr("animations.blend_time"), &typed, 10, 50,
+                             ImGuiInputTextFlags_EnterReturnsTrue) &&
                 typed >= 0 && static_cast<u32>(typed) != blend)
                 CommitClipEdit(session, edit::SetModelBlend(document, model, static_cast<u32>(typed)));
             Tip("animations.blend_time.tip");
@@ -1043,7 +1047,7 @@ void AnimationManager::BuildFields(edit::EditSession& session) {
             const auto number = [&](const char* key, const char* tip, u32 value, auto&& change) {
                 int typed = static_cast<int>(value);
                 ImGui::SetNextItemWidth(width);
-                if (ImGui::InputInt(i18n::tr(key), &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) &&
+                if (ui::InputInt(i18n::tr(key), &typed, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) &&
                     typed >= 0 && static_cast<u32>(typed) != value)
                     commit(key, [&](edit::Sc2SequenceFields& f) { change(f, static_cast<u32>(typed)); });
                 Tip(tip);

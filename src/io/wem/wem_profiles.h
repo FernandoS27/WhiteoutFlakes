@@ -25,6 +25,7 @@
 #include <whiteout/models/wem/profile.h>
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -193,6 +194,9 @@ struct WemMdxOptions {
     /// where the host poses the model itself; @ref stageHooks runs its physics.
     bool bakeStages = true;
     const wem::StageHooks* stageHooks = nullptr;
+    /// The document with its stages baked already, off the frame, in place of
+    /// baking it here. Null bakes.
+    std::shared_ptr<const wem::Document> baked;
 
     /// A soft body's lumps made bones, as a written file holds them
     /// (EDIT_MODE_SOFTBODY_DESIGN.md §12): a viewed file then plays what an

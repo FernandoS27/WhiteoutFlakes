@@ -56,8 +56,7 @@ void ApplyChanges(wem::Mesh& mesh, const std::vector<SkinVertexChange>& changes,
     for (u32 v = 0; v < count; ++v) {
         rebuilt.offsets.push_back(static_cast<u32>(rebuilt.influences.size()));
         if (next < changes.size() && changes[next].vertex == v) {
-            const std::vector<geom::Influence>& values =
-                after ? changes[next].after : changes[next].before;
+            const std::vector<geom::Influence>& values = after ? changes[next].after : changes[next].before;
             rebuilt.influences.insert(rebuilt.influences.end(), values.begin(), values.end());
             ++next;
             continue;
@@ -78,8 +77,7 @@ void StepSkin(wem::Document& document, const SkinEdit& edit, u32 model, bool aft
         if (change.mesh >= mdl.meshes.size())
             continue;
         wem::Mesh& mesh = mdl.meshes[change.mesh];
-        const std::optional<geom::SkinBinding>& whole =
-            after ? change.afterWhole : change.beforeWhole;
+        const std::optional<geom::SkinBinding>& whole = after ? change.afterWhole : change.beforeWhole;
         if (whole.has_value()) {
             mesh.skin = *whole;
             continue;
@@ -1136,8 +1134,7 @@ MirrorRun MirrorSkin(wem::Model& model, const SkinSelection& picks,
                      const MirrorRequest& request) {
     MirrorRun out;
     out.unmappedVertices.resize(model.meshes.size());
-    const std::vector<skinning::BoneMirror> bones =
-        skinning::BuildBoneMirror(model.nodes, request.axis);
+    const std::vector<skinning::BoneMirror> bones = skinning::BuildBoneMirror(model.nodes, request.axis);
     const auto mirrorBone = [&bones](u32 bone) {
         if (bone < bones.size() && bones[bone].node != wem::kInvalidNode)
             return bones[bone].node;
@@ -1480,7 +1477,10 @@ SkinSetupEdit SaveEnvelope(wem::Model& model, u32 bone, const wem::Envelope& env
     SkinSetupCapture capture;
     const u32 nodes[1]{bone};
     CaptureSkinNodes(capture, model, nodes);
-    model.nodes.nodes[bone].skin.envelope = envelope;
+    wem::Envelope saved = envelope;
+    saved.outerStart = std::max(saved.outerStart, saved.innerStart);
+    saved.outerEnd = std::max(saved.outerEnd, saved.innerEnd);
+    model.nodes.nodes[bone].skin.envelope = saved;
     return MakeSkinSetupEdit(model, std::move(capture));
 }
 

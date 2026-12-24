@@ -3,6 +3,7 @@
 #include "app/platform_window.h"
 #include "app/reference_images.h"
 #include "app/viewer_tuning.h"
+#include "backend_names.h"
 #include "capture/capture_controller.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
@@ -31,6 +32,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
+#include "ui/backend_notice.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
 #include "ui/welcome_window.h"
@@ -94,6 +96,29 @@ const char* ModelFlagOf(RunMode mode) {
     }
 }
 
+// The `<code>.ini` catalogs in `lang/` next to the exe, and the user's packs.
+// A file that names no language: the system's, where there is a catalog
+// for it (WELCOME_WIZARD_DESIGN.md §4.1). A scripted run stays in English,
+// so a shot does not depend on the machine's locale.
+void LoadLanguage(const std::string& code, bool interactive) {
+    i18n::Localizer& localizer = i18n::Localizer::instance();
+    localizer.load(io::PathToUtf8(AssetDir() / "lang"), io::PathToUtf8(LanguagesDir()), code);
+    if (code.empty() && interactive)
+        localizer.setLanguage(i18n::languageFromLocale(platform::SystemLanguageCode(), localizer.languages()));
+}
+
+// No device came up, so there is no window to say it in.
+void SayNoBackend(const tools::BackendChoice& backend) {
+    ini::IniMap file;
+    file.Load(SettingsIniPath());
+    const std::string* code = file.Get("Display.Language");
+    LoadLanguage(code ? *code : std::string(), /*interactive=*/true);
+    platform::ShowFailure(ui::kWindowTitle,
+                          backend.only ? i18n::FormattedLogical("backend.failed.only",
+                                                                tools::BackendNameOf(backend.api).label.data())
+                                       : i18n::Unshape(i18n::tr("backend.failed")));
+}
+
 // Persistent settings, the UI language and the IO profile. After Open: they
 // validate against services the device brings up (ShadowService's cascades).
 void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliOptions& options, bool interactive) {
@@ -113,14 +138,7 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     app.Loader().SetForceHd(forceHdPolicy);
     hotkeys::Load(SettingsIniPath());
 
-    // The `<code>.ini` catalogs in `lang/` next to the exe, and the user's packs.
-    // A file that names no language: the system's, where there is a catalog
-    // for it (WELCOME_WIZARD_DESIGN.md §4.1). A scripted run stays in English,
-    // so a shot does not depend on the machine's locale.
-    i18n::Localizer& localizer = i18n::Localizer::instance();
-    localizer.load(io::PathToUtf8(AssetDir() / "lang"), io::PathToUtf8(LanguagesDir()), languageCode);
-    if (languageCode.empty() && interactive)
-        localizer.setLanguage(i18n::languageFromLocale(platform::SystemLanguageCode(), localizer.languages()));
+    LoadLanguage(languageCode, interactive);
 
     // Settings > IO, per game: the profile the panel was left on is loaded now.
     // Through the app so the product is recorded as configured — switching onto
@@ -497,7 +515,7 @@ void ServeMcpStdio(ViewerApp& app, renderer::SceneManager& scene) {
 } // namespace
 
 i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
-              const CliOptions& options, RunMode mode, gfx::GfxApi backend) {
+              const CliOptions& options, RunMode mode, const tools::BackendChoice& backend) {
     const bool interactive = mode == RunMode::Interactive;
     if (const char* flag = ModelFlagOf(mode); flag && options.model.empty()) {
         // A scripted run has nobody to answer a file picker.
@@ -523,6 +541,8 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     const i32 height = uiShot ? options.uiShot.height : ui::kDefaultWindowHeight;
     if (!app.Open(width, height, backend, /*visible=*/NeedsWindow(mode))) {
         std::cerr << "Failed to open viewer\n";
+        if (interactive)
+            SayNoBackend(backend);
         return 1;
     }
 
@@ -535,6 +555,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     // about the check first, and runs it as it closes.
     if (interactive) {
         const bool welcome = OpenWelcomeAtLaunch(app.Ui());
+        OpenBackendNoticeAtLaunch(app.Ui(), backend.api);
         const UpdateSettings updates = LoadUpdateSettings();
         update::Updater::Instance().Startup(updates.checkAtStartup && !welcome, updates.nightly);
     }

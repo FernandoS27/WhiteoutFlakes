@@ -29,6 +29,7 @@
 #include "imgui_saved_sizes.h"
 #include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"
+#include "number_fields.h"
 #include "renderer/model/model_instance.h"
 #include "ui/form_kit.h"
 #include "ui/services/curve_editor.h"
@@ -187,11 +188,11 @@ bool MaterialPanel::FieldColour(const char* label, f32* colour, i32 parts, bool 
     // makes them agree.
     if (spread_.Several())
         return ui::MixedColor(label, colour, parts, 0, mixed);
-    return parts == 4 ? ImGui::ColorEdit4(label, colour) : ImGui::ColorEdit3(label, colour);
+    return parts == 4 ? ui::ColorEdit4(label, colour) : ui::ColorEdit3(label, colour);
 }
 
 bool MaterialPanel::FieldInt(const char* label, i32& value, bool mixed) {
-    return spread_.Several() ? ui::MixedInput(label, value, "%d", 0, mixed) : ImGui::InputInt(label, &value);
+    return spread_.Several() ? ui::MixedInput(label, value, "%d", 0, mixed) : ui::InputInt(label, &value);
 }
 
 bool MaterialPanel::TexturePicker(const char* id, const wem::Document& document, u32& texture, bool mixed) {

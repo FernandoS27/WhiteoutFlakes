@@ -10,6 +10,7 @@
 #include "edit/material_edits.h"
 #include "edit/timeline_state.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/ui_metrics.h"
@@ -365,7 +366,7 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
             euler.valid = true;
         }
         Vector3f degrees = euler.degrees;
-        if (!ImGui::DragFloat3(label, degrees.data.data(), 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
+        if (!ui::DragFloat3(label, degrees.data.data(), 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
             return false;
         euler.degrees = degrees;
         const Quaternion out = edit::QuatOfEuler(degrees * kDegToRad);
@@ -376,7 +377,7 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
         u32 frame = 0;
         std::memcpy(&frame, value.data(), sizeof(frame));
         i32 whole = static_cast<i32>(frame);
-        if (!ImGui::DragInt(label, &whole, 0.1f, 0, 0x7FFFFFFF))
+        if (!ui::DragInt(label, &whole, 0.1f, 0, 0x7FFFFFFF))
             return false;
         frame = static_cast<u32>(std::max(whole, 0));
         std::memcpy(value.data(), &frame, sizeof(frame));
@@ -386,7 +387,7 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
         if (row.target.channel == wem::Channel::Color) {
             f32 rgb[3] = {};
             std::memcpy(rgb, value.data(), sizeof(rgb));
-            if (!ImGui::ColorEdit3(label, rgb, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR))
+            if (!ui::ColorEdit3(label, rgb, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR))
                 return false;
             std::memcpy(value.data(), rgb, sizeof(rgb));
             return true;
@@ -414,7 +415,7 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
             f32 radians = 0;
             std::memcpy(&radians, value.data(), sizeof(radians));
             f32 degrees = radians * kRadToDeg;
-            if (!ImGui::DragFloat(label, &degrees, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
+            if (!ui::DragFloat(label, &degrees, 0.5f, 0.0f, 0.0f, "%.2f\xC2\xB0"))
                 return false;
             radians = degrees * kDegToRad;
             std::memcpy(value.data(), &radians, sizeof(radians));
@@ -425,7 +426,7 @@ bool ValueField(const char* label, const edit::TrackRow& row, std::vector<u8>& v
             return false;
         f32 values[4] = {};
         std::memcpy(values, value.data(), size);
-        if (!ImGui::DragScalarN(label, ImGuiDataType_Float, values, components, 0.01f, nullptr, nullptr, "%.3f"))
+        if (!ui::DragScalarN(label, ImGuiDataType_Float, values, components, 0.01f, nullptr, nullptr, "%.3f"))
             return false;
         std::memcpy(value.data(), values, size);
         return true;

@@ -10,6 +10,7 @@
 #include "edit/ik_goals.h"
 #include "edit/ik_rebuild.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
@@ -143,9 +144,9 @@ void PoseStageEditor::BuildPreview(edit::EditSession& session) {
     ImGui::Checkbox(T("stages.test_ground"), &preview.ground);
     Tip("stages.test_ground.tip");
     ImGui::BeginDisabled(!preview.ground);
-    ImGui::DragFloat(T("stages.ground_height"), &preview.groundHeight, 0.01f, -10.0f, 10.0f, "%.2f");
+    ui::DragFloat(T("stages.ground_height"), &preview.groundHeight, 0.01f, -10.0f, 10.0f, "%.2f");
     Tip("stages.ground_height.tip");
-    ImGui::SliderFloat(T("stages.ground_tilt"), &preview.groundTilt, -45.0f, 45.0f, "%.0f°");
+    ui::SliderFloat(T("stages.ground_tilt"), &preview.groundTilt, -45.0f, 45.0f, "%.0f°");
     Tip("stages.ground_tilt.tip");
     ImGui::EndDisabled();
     ImGui::Checkbox(T("stages.aim_at"), &preview.aim);
@@ -464,17 +465,17 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
 
     switch (stage.kind) {
     case wem::StageKind::Spring:
-        ImGui::SliderFloat(T("stages.stiffness"), &stage.stiffness, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T("stages.stiffness"), &stage.stiffness, 0.0f, 1.0f, "%.2f");
         Tip("stages.stiffness.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
-        ImGui::SliderFloat(T("stages.damping"), &stage.damping, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T("stages.damping"), &stage.damping, 0.0f, 1.0f, "%.2f");
         Tip("stages.damping.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             commit();
-        ImGui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
+        ui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
         Tip("stages.gravity.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
@@ -482,7 +483,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         break;
     case wem::StageKind::Ragdoll:
     case wem::StageKind::Cloth:
-        ImGui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
+        ui::InputFloat(T("stages.gravity"), &stage.gravity, 0.0f, 0.0f, "%.1f");
         Tip("stages.gravity.tip");
         editing |= ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
@@ -513,19 +514,19 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
             commit();
     };
     const auto number = [&](const char* key, f32& value, const char* format) {
-        ImGui::InputFloat(T(key), &value, 0.0f, 0.0f, format);
+        ui::InputFloat(T(key), &value, 0.0f, 0.0f, format);
         settle();
     };
     // Shown in degrees, held in radians as the file does.
     const auto angle = [&](const char* key, f32& radians) {
         f32 degrees = radians * 57.29578f;
-        ImGui::InputFloat(T(key), &degrees, 0.0f, 0.0f, "%.1f\xC2\xB0");
+        ui::InputFloat(T(key), &degrees, 0.0f, 0.0f, "%.1f\xC2\xB0");
         if (ImGui::IsItemEdited())
             radians = degrees / 57.29578f;
         settle();
     };
     const auto weight = [&](const char* key, f32& value) {
-        ImGui::SliderFloat(T(key), &value, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T(key), &value, 0.0f, 1.0f, "%.2f");
         settle();
         Tip("stages.sc2.weight.tip");
     };
@@ -582,7 +583,7 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
         ImGui::EndDisabled();
         weight("stages.sc2.weight", turret.pitchWeight);
         ImGui::PopID();
-        ImGui::InputFloat3(T("stages.sc2.main_bone_offset"), &turret.mainBoneOffset.x, "%.3f");
+        ui::InputFloat3(T("stages.sc2.main_bone_offset"), &turret.mainBoneOffset.x, "%.3f");
         settle();
         // The frame the game aims in, and the two rotations its solver
         // composes, as the file holds them.

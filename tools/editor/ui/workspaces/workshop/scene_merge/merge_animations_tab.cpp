@@ -10,6 +10,7 @@
 #include "edit/node_filter.h"
 #include "imgui_palette.h"
 #include "imgui_theme.h"
+#include "number_fields.h"
 #include "ui/pick_lists.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -338,7 +339,7 @@ void SceneMergeWindow::BuildAnimations(edit::EditSession& session, WorkshopState
                 Tip("merge.anims.fit.tip");
                 if (use.fit == edit::ClipFit::AsIs) {
                     ImGui::SetNextItemWidth(-1.0f);
-                    if (f32 offset = use.offset; ImGui::DragFloat("##offset", &offset, 0.01f, 0.0f, 600.0f, "+%.2f s"))
+                    if (f32 offset = use.offset; ui::DragFloat("##offset", &offset, 0.01f, 0.0f, 600.0f, "+%.2f s"))
                         change(u, [&](edit::MergeClipUse& it, u32) {
                             if (it.becomes != edit::ClipBecomes::Into || it.fit != edit::ClipFit::AsIs)
                                 return false;

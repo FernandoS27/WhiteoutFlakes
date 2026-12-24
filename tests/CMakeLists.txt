@@ -689,6 +689,7 @@ wdx_add_edit_test(tool_fields_test tool_fields_test.cpp)
 # amount it carries has to be the one on screen (UX §3).
 wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/tool_caddy.cpp"
+                  "${WhiteoutFlakes_SOURCE_DIR}/tools/common/number_fields.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/text_layout.cpp"
                   "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/text_shaping.cpp"
@@ -697,6 +698,11 @@ wdx_add_edit_test(tool_caddy_test tool_caddy_test.cpp
                   ${WDX_RIBBON_SOURCES})
 target_link_libraries(tool_caddy_test PRIVATE wdx_harfbuzz wdx_sheenbidi)
 # The command keys: the table, its text in the ini, and where two collide.
+# The order a host tries the graphics backends in, and the software renderer
+# at its end.
+wdx_add_test(backend_order_test backend_order_test.cpp)
+target_include_directories(backend_order_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                                                      "${WhiteoutFlakes_SOURCE_DIR}/src")
 wdx_add_test(hotkeys_test hotkeys_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/hotkeys.cpp"
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
@@ -852,6 +858,13 @@ target_compile_definitions(text_layout_test PRIVATE
 if(MSVC)
     target_compile_options(text_layout_test PRIVATE /utf-8)
 endif()
+# What can be typed into a number field, and that every host's UI takes its
+# numbers through those fields.
+wdx_add_test(number_fields_test number_fields_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/common/number_fields.cpp")
+target_include_directories(number_fields_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
+                                                      "${WhiteoutFlakes_SOURCE_DIR}/src")
+target_compile_definitions(number_fields_test PRIVATE WDX_TOOLS_DIR="${WhiteoutFlakes_SOURCE_DIR}/tools")
 # No value with two or more arguments read through tr(): a right-to-left catalog
 # draws them in another order, which only i18n::Format follows (P6).
 wdx_add_test(i18n_source_check_test i18n_source_check_test.cpp
@@ -1783,6 +1796,12 @@ if(Python3_Interpreter_FOUND)
                  COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/shot-digest.py" table
                          "$<TARGET_FILE:WhiteoutFlakesStandalone>"
                  WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
+        # It starts on a computer without a Vulkan driver or Direct3D 12.
+        if(MSVC)
+            add_test(NAME required_dlls
+                     COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/required-dlls.py"
+                             "$<TARGET_FILE:WhiteoutFlakesStandalone>" --not vulkan-1.dll d3d12.dll)
+        endif()
     endif()
 endif()
 

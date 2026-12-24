@@ -9,6 +9,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
+#include "edit/envelope_preview.h"
 #include "edit/node_view.h"
 #include "imgui_gizmo.h"
 #include "imgui_palette.h"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -93,10 +95,9 @@ void SkinOverlay::SetEnvelope(const wem::Envelope& envelope) {
     if (!session || session->PrimaryBone() == wem::kInvalidNode)
         return;
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    edit::SkinSetupEdit setup = edit::SaveEnvelope(mdl, session->PrimaryBone(), envelope);
-    if (!setup.empty())
-        session->Commit(std::move(setup));
-    PreviewEnvelopes(*session);
+    CommitEnvelope(*session, edit::SaveEnvelope(mdl, session->PrimaryBone(), envelope));
+    if (!EnvelopePreviewing())
+        PreviewEnvelopes(*session);
 }
 
 void SkinOverlay::BeginEnvelopeEdit() {
@@ -112,6 +113,7 @@ void SkinOverlay::BeginEnvelopeEdit() {
     envelopeTyping_ = true;
     typingSerial_ = session->Serial();
     typingBone_ = bone;
+    typingBase_ = PrimaryEnvelope();
     envelopeSetup_ = {};
     const u32 nodes[1]{bone};
     edit::CaptureSkinNodes(envelopeSetup_, mdl, nodes);
@@ -125,7 +127,8 @@ void SkinOverlay::WriteEnvelope(const wem::Envelope& envelope) {
     BeginEnvelopeEdit();
     if (!envelopeTyping_ || typingSerial_ != session->Serial() || typingBone_ != session->PrimaryBone())
         return;
-    session->Document().models[session->ModelIndex()].nodes.nodes[typingBone_].skin.envelope = envelope;
+    session->Document().models[session->ModelIndex()].nodes.nodes[typingBone_].skin.envelope =
+        edit::TypedEnvelope(typingBase_, PrimaryEnvelope(), envelope);
     PreviewEnvelopes(*session);
 }
 
@@ -140,10 +143,8 @@ void SkinOverlay::EndEnvelopeEdit() {
         return;
     }
     wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    edit::SkinSetupEdit setup = edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_));
+    CommitEnvelope(*session, edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_)));
     envelopeSetup_ = {};
-    if (!setup.empty())
-        session->Commit(std::move(setup));
 }
 
 void SkinOverlay::ApplyEnvelopePreset(skinning::EnvelopePreset preset) {
@@ -166,84 +167,63 @@ void SkinOverlay::ClearEnvelope() {
         session->Commit(std::move(setup));
 }
 
-void SkinOverlay::PreviewEnvelopes(edit::EditSession& session) {
-    wem::Model& mdl = session.Document().models[session.ModelIndex()];
-    // The FIRST preview captures; the ones after it write over their own
-    // preview, so Esc still reaches what the document held before any of them.
-    if (envelopePreview_ && previewSerial_ != session.Serial())
-        CancelEnvelopePreview();
-    if (envelopePreview_) {
-        edit::RestoreSkin(mdl, envelopeCapture_);
-    } else {
-        previewSerial_ = session.Serial();
-        envelopeCapture_ = {};
-        const std::span<const skinning::PointTable> points = session.AllPoints();
-        for (u32 mesh = 0; mesh < mdl.meshes.size() && mesh < points.size(); ++mesh) {
-            edit::BrushDab whole;
-            whole.points.resize(points[mesh].pointCount);
-            for (u32 point = 0; point < points[mesh].pointCount; ++point)
-                whole.points[point] = point;
-            edit::CaptureDab(envelopeCapture_, mdl, mesh, points, whole);
-        }
-    }
-    envelopePreview_ = true;
-    envelopeBone_ = session.PrimaryBone();
-    edit::SkinRun run =
-        edit::ApplyEnvelopes(mdl, session.SkinPicks(), session.AllPoints(), {});
-    lastResult_ = run.result;
-    lastOp_ = edit::SkinOp::Rigid;
-    session.MarkWritten();
+bool SkinOverlay::EnvelopePreviewing() const {
+    return preview_ && preview_->open;
+}
 
-    std::vector<u32> meshes;
-    for (const edit::SkinCapture::MeshEntry& entry : envelopeCapture_.meshes)
-        meshes.push_back(entry.mesh);
-    SendLiveSkin(meshes);
+void SkinOverlay::PreviewEnvelopes(edit::EditSession& session) {
+    if (EnvelopePreviewing() && preview_->session != session.Serial())
+        SettleEnvelopePreview();
+    edit::WriteEnvelopePreview(session, preview_);
+    ShowEnvelopePreview(session);
+}
+
+void SkinOverlay::CommitEnvelope(edit::EditSession& session, edit::SkinSetupEdit setup) {
+    edit::CommitEnvelope(session, preview_, std::move(setup));
+    if (EnvelopePreviewing())
+        ShowEnvelopePreview(session);
+}
+
+void SkinOverlay::ShowEnvelopePreview(const edit::EditSession& session) {
+    lastResult_ = preview_->result;
+    lastOp_ = edit::SkinOp::Rigid;
+    if (&session == ctx_.app.Edit().Session())
+        SendLiveSkin(preview_->meshes);
 }
 
 void SkinOverlay::ApplyEnvelopeWeights() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return;
-    wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    if (envelopePreview_ && previewSerial_ != session->Serial())
-        CancelEnvelopePreview();
-    if (!envelopePreview_)
+    if (!EnvelopePreviewing() || preview_->session != session->Serial())
         PreviewEnvelopes(*session);
     // The preview IS the write; Apply is the entry that pairs it with what was
     // there before it (§8.2, §13.1).
-    edit::SkinEdit made = edit::MakeSkinEdit(mdl, std::move(envelopeCapture_));
-    envelopeCapture_ = {};
-    envelopePreview_ = false;
-    envelopeBone_ = wem::kInvalidNode;
-    if (made.empty())
-        return;
-    const std::vector<u32> meshes = MeshesOf(made);
-    session->Commit(std::move(made));
-    SendLiveSkin(meshes);
+    SettleEnvelopePreview();
+}
+
+void SkinOverlay::SettleEnvelopePreview() {
+    EndEnvelopePreview(/*keep=*/true);
 }
 
 void SkinOverlay::CancelEnvelopePreview() {
-    // The document the capture was TAKEN from, which after a tab switch is not
-    // the active one: restoring one model's weights into another's meshes would
-    // be a write no entry owns, in a document that never had a preview.
-    edit::EditSession* session = SessionOf(previewSerial_);
-    if (!session || !envelopePreview_) {
-        envelopePreview_ = false;
-        envelopeCapture_ = {};
-        envelopeBone_ = wem::kInvalidNode;
+    EndEnvelopePreview(/*keep=*/false);
+}
+
+void SkinOverlay::EndEnvelopePreview(bool keep) {
+    if (!preview_)
         return;
-    }
-    wem::Model& mdl = session->Document().models[session->ModelIndex()];
-    edit::RestoreSkin(mdl, envelopeCapture_);
-    std::vector<u32> meshes;
-    for (const edit::SkinCapture::MeshEntry& entry : envelopeCapture_.meshes)
-        meshes.push_back(entry.mesh);
-    envelopeCapture_ = {};
-    envelopePreview_ = false;
-    envelopeBone_ = wem::kInvalidNode;
-    session->MarkWritten();
+    const std::shared_ptr<edit::EnvelopePreview> preview = std::exchange(preview_, nullptr);
+    // The document it is IN, which after a tab switch is not the active one.
+    edit::EditSession* session = SessionOf(preview->session);
+    if (!session)
+        return;
+    if (keep)
+        edit::ApplyEnvelopePreview(*session, *preview);
+    else
+        edit::CancelEnvelopePreview(*session, *preview);
     if (session == ctx_.app.Edit().Session())
-        SendLiveSkin(meshes);
+        SendLiveSkin(preview->meshes);
 }
 
 SkinOverlay::EnvelopeHandles SkinOverlay::DrawEnvelope(const edit::EditSession& session, u32 bone,
@@ -352,7 +332,7 @@ SkinOverlay::EnvelopeHandles SkinOverlay::DrawEnvelope(const edit::EditSession& 
 bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
     const u32 bone = session.PrimaryBone();
     // Changing the primary bone without applying puts the preview back (§8.2).
-    if (envelopePreview_ && envelopeBone_ != bone)
+    if (EnvelopePreviewing() && preview_->bone != bone)
         CancelEnvelopePreview();
     if (bone == wem::kInvalidNode)
         return false;
@@ -381,7 +361,7 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
     // Esc meant for a text field is the field's (C26): the bone filter, a set's
     // name, a radius typed into the panel.
     const bool keysFree = !io.WantTextInput && !ImGui::IsAnyItemActive();
-    if (envelopePreview_ && envelopeHandle_ == 0 && keysFree &&
+    if (EnvelopePreviewing() && envelopeHandle_ == 0 && keysFree &&
         hotkeys::Pressed(hotkeys::Hotkey::Cancel)) {
         CancelEnvelopePreview();
         return true;
@@ -421,10 +401,8 @@ bool SkinOverlay::RunEnvelopeTool(edit::EditSession& session, bool blocked) {
         envelopeHandle_ = 0;
         wem::Model& mdl = session.Document().models[session.ModelIndex()];
         mdl.nodes.nodes[bone].skin.envelope = envelope;
-        edit::SkinSetupEdit setup = edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_));
+        CommitEnvelope(session, edit::MakeSkinSetupEdit(mdl, std::move(envelopeSetup_)));
         envelopeSetup_ = {};
-        if (!setup.empty())
-            session.Commit(std::move(setup));
         return true;
     }
 

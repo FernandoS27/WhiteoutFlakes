@@ -9,6 +9,7 @@
 #include "edit/physics_forces.h"
 #include "edit/physics_wheel_commands.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/force_channels.h"
 #include "ui/hotkeys.h"
 #include "ui/widgets.h"
@@ -141,8 +142,8 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
         });
     KeyTip("physics.force.volume");
     const bool strengthsDiffer = differ([](const wem::ForceFieldPayload& f) { return f.strength; });
-    ImGui::DragFloat(Id("physics.force.strength").c_str(), &field.strength, std::max(g * 0.01f, 0.01f), -1.0e9f,
-                     1.0e9f, ShownAs("%.4g", strengthsDiffer));
+    ui::DragFloat(Id("physics.force.strength").c_str(), &field.strength, std::max(g * 0.01f, 0.01f), -1.0e9f,
+                  1.0e9f, ShownAs("%.4g", strengthsDiffer));
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.force.strength.tip"));
     if (settled()) {
@@ -158,8 +159,8 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     // record keeps half of each.
     const auto size = [&](const char* key, f32 wem::ForceFieldPayload::* member, f32 shown = 1.0f) {
         f32 whole = field.*member * shown;
-        if (ImGui::DragFloat(Id(key).c_str(), &whole, std::max(whole * 0.01f, 0.01f), 0.0f, 1.0e9f,
-                             ShownAs("%.4g", differ([member](const wem::ForceFieldPayload& f) { return f.*member; }))))
+        if (ui::DragFloat(Id(key).c_str(), &whole, std::max(whole * 0.01f, 0.01f), 0.0f, 1.0e9f,
+                          ShownAs("%.4g", differ([member](const wem::ForceFieldPayload& f) { return f.*member; }))))
             field.*member = whole / shown;
         if (settled()) {
             const f32 now = field.*member;
@@ -181,9 +182,9 @@ void PhysicsInspector::BuildForce(edit::EditSession& session, u32 node) {
     case wem::ForceVolume::Cone: {
         size("physics.force.radius", &wem::ForceFieldPayload::width);
         f32 degrees = edit::ConeAngle(field) * kDegrees;
-        if (ImGui::DragFloat(Id("physics.force.angle").c_str(), &degrees, 0.5f, 1.0f, 179.0f,
-                             ShownAs("%.0f\xC2\xB0",
-                                     differ([](const wem::ForceFieldPayload& f) { return edit::ConeAngle(f); }))))
+        if (ui::DragFloat(Id("physics.force.angle").c_str(), &degrees, 0.5f, 1.0f, 179.0f,
+                          ShownAs("%.0f\xC2\xB0",
+                                  differ([](const wem::ForceFieldPayload& f) { return edit::ConeAngle(f); }))))
             edit::SetConeAngle(field, degrees / kDegrees);
         if (settled()) {
             const f32 now = degrees / kDegrees;

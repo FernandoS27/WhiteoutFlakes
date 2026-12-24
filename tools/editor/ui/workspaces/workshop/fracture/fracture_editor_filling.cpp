@@ -12,6 +12,7 @@
 #include "edit/physics_list.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/pick_lists.h"
 #include "ui/widgets.h"
@@ -127,7 +128,7 @@ void FractureEditor::BuildFilling(edit::EditSession& session) {
     ImGui::SameLine();
     if (layout == 0) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
-        if (ImGui::DragFloat(Id("fracture.uv_scale").c_str(), &editing_.uvScale, 0.01f, 0.05f, 20.0f, "%.2f"))
+        if (ui::DragFloat(Id("fracture.uv_scale").c_str(), &editing_.uvScale, 0.01f, 0.05f, 20.0f, "%.2f"))
             dirty_ = true;
         Tip("fracture.uv_scale.tip");
         return;

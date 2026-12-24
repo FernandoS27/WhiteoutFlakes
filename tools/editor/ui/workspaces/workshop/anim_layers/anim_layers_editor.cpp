@@ -15,6 +15,7 @@
 #include "edit/skin_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -159,7 +160,7 @@ void AnimLayersEditor::BuildMain(edit::EditSession& session) {
     Label("layers.length", "layers.length.tip");
     i32 length = static_cast<i32>(edit::LayeringMs(document, layering));
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth * 0.6f);
-    if (ImGui::DragInt("##outputlength", &length, 5.0f, 1, 600000, "%d ms"))
+    if (ui::DragInt("##outputlength", &length, 5.0f, 1, 600000, "%d ms", ImGuiSliderFlags_AlwaysClamp))
         layering.lengthMs = static_cast<u32>(std::max(length, 1));
     Tip("layers.length.tip");
     ImGui::SameLine();
@@ -291,12 +292,12 @@ void AnimLayersEditor::BuildSelected(edit::EditSession& session, edit::AnimLayer
     const f32 field = ui::kSettingsFieldWidth * 0.6f;
     Label("layers.bar.start", "layers.start.tip");
     ImGui::SetNextItemWidth(field);
-    ImGui::DragInt("##start", &bar.startMs, 5.0f, -600000, 600000, "%d ms");
+    ui::DragInt("##start", &bar.startMs, 5.0f, -600000, 600000, "%d ms", ImGuiSliderFlags_AlwaysClamp);
     Tip("layers.start.tip");
     Label("layers.bar.length", "layers.bar.length.tip");
     i32 length = static_cast<i32>(edit::BarMs(bar, clipMs));
     ImGui::SetNextItemWidth(field);
-    if (ImGui::DragInt("##length", &length, 5.0f, 1, 600000, "%d ms"))
+    if (ui::DragInt("##length", &length, 5.0f, 1, 600000, "%d ms", ImGuiSliderFlags_AlwaysClamp))
         bar.lengthMs = static_cast<u32>(std::max(length, 1));
     Tip("layers.bar.length.tip");
     ImGui::SameLine();
@@ -307,7 +308,7 @@ void AnimLayersEditor::BuildSelected(edit::EditSession& session, edit::AnimLayer
     Label("layers.bar.speed", "layers.bar.speed.tip");
     f32 speed = 100.0f / edit::ClampedScale(bar.scale);
     ImGui::SetNextItemWidth(field);
-    if (ImGui::DragFloat("##speed", &speed, 1.0f, 5.0f, 2000.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+    if (ui::DragFloat("##speed", &speed, 1.0f, 5.0f, 2000.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
         bar.scale = edit::ClampedScale(100.0f / std::max(speed, 1.0f));
     Tip("layers.bar.speed.tip");
     ImGui::Checkbox(T("layers.bar.repeat"), &bar.repeat);
@@ -323,12 +324,12 @@ void AnimLayersEditor::BuildSelected(edit::EditSession& session, edit::AnimLayer
         i32 out = static_cast<i32>(bar.blendOutMs);
         Label("layers.bar.blend_in", "layers.bar.blend.tip");
         ImGui::SetNextItemWidth(field);
-        if (ImGui::DragInt("##blendin", &in, 5.0f, 0, 600000, "%d ms"))
+        if (ui::DragInt("##blendin", &in, 5.0f, 0, 600000, "%d ms", ImGuiSliderFlags_AlwaysClamp))
             bar.blendInMs = static_cast<u32>(std::max(in, 0));
         Tip("layers.bar.blend.tip");
         Label("layers.bar.blend_out", "layers.bar.blend.tip");
         ImGui::SetNextItemWidth(field);
-        if (ImGui::DragInt("##blendout", &out, 5.0f, 0, 600000, "%d ms"))
+        if (ui::DragInt("##blendout", &out, 5.0f, 0, 600000, "%d ms", ImGuiSliderFlags_AlwaysClamp))
             bar.blendOutMs = static_cast<u32>(std::max(out, 0));
         Tip("layers.bar.blend.tip");
     }

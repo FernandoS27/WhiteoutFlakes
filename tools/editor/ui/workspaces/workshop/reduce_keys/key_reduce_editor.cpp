@@ -17,6 +17,7 @@
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/core/mesh_overlay.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -87,8 +88,8 @@ void KeyReduceEditor::BuildOptions(edit::EditSession& session) {
 
     ImGui::SeparatorText(T("keyreduce.tolerance"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    changed |= ImGui::SliderFloat("##tolerance", &settings.percent, 0.01f, 2.0f, "%.3f%%",
-                                  ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    changed |= ui::SliderFloat("##tolerance", &settings.percent, 0.01f, 2.0f, "%.3f%%",
+                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     Tip("keyreduce.tolerance.tip");
     ImGui::SameLine();
     char units[96];

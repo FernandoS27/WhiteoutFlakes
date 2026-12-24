@@ -10,6 +10,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
+#include "edit/envelope_preview.h"
 #include "edit/edit_space.h"
 #include "edit/mesh_pick.h"
 #include "edit/select_combine.h"
@@ -1072,8 +1073,7 @@ edit::EditSession* SkinOverlay::SessionOf(u64 serial) const {
 }
 
 void SkinOverlay::SwitchSession(edit::EditSession* session) {
-    // The old document's uncommitted state goes back into THAT document: the
-    // preview's capture is its weights, and an open gesture its entry.
+    // The old document's uncommitted state is journalled in THAT document.
     if (envelopeTyping_)
         EndEnvelopeEdit();
     SettleEnvelopePreview();
@@ -1215,15 +1215,9 @@ void SkinOverlay::GenerateEnvelopes() {
     ApplyEnvelopeWeights();
 }
 
-void SkinOverlay::SettleEnvelopePreview() {
-    if (envelopePreview_)
-        CancelEnvelopePreview();
-}
-
 void SkinOverlay::SettleLive() {
     if (envelopeTyping_)
         EndEnvelopeEdit();
-    SettleEnvelopePreview();
     if (weightGesture_)
         EndWeightGesture();
 }
@@ -1249,9 +1243,11 @@ void SkinOverlay::Build() {
     // no drag, whatever the row did.
     if (weightGesture_ && !ImGui::IsAnyItemActive())
         EndWeightGesture();
+    // Ended by the session since the last frame: a save, a command, an undo.
+    if (preview_ && !preview_->open)
+        SettleEnvelopePreview();
     // The envelope preview is the Envelopes tool's: its Apply and its Cancel
-    // are that tool's section, and another tool's first write would otherwise
-    // be restored over by a cancel it never sees (§8.2).
+    // are that tool's section, so another tool starts from it applied (§8.2).
     if (session) {
         // The Pose tool is Test Pose's: taking it up goes in, and out of Test
         // Pose -- by its switch, or an undo -- there is nothing for it to move.
@@ -1282,13 +1278,13 @@ void SkinOverlay::Build() {
         trail_.clear();
         cast_.Clear();
         frame_.Clear();
-        // A stroke and an envelope preview are in flight exactly as the hand
-        // pose is: neither is in the journal, so leaving without putting them
-        // back would leave a half-painted model no undo could reach (§7.2).
+        // A stroke is in flight exactly as the hand pose is: it is not in the
+        // journal, so leaving without putting it back would leave a
+        // half-painted model no undo could reach (§7.2). An envelope preview
+        // was being looked at, and stays as an entry.
         if (session && stroke_)
             CancelStroke();
-        if (session && envelopePreview_)
-            CancelEnvelopePreview();
+        SettleEnvelopePreview();
         if (session && radial_ != 0) {
             edit::BrushState& brush = session->SkinTools().brush;
             (radial_ == 1 ? brush.radiusPixels : brush.strength) = radialBefore_;
@@ -2479,8 +2475,8 @@ void SkinOverlay::Generate(edit::SkinGenerator method) {
                  [this, method] { Generate(method); }))
         return;
     // A live envelope preview is weights in the document that no entry owns
-    // yet. Put them back first, so the run's before-image is the document's.
-    CancelEnvelopePreview();
+    // yet: journalled first, so the run's before-image is the document's.
+    SettleEnvelopePreview();
     const wem::Model& model = session->Document().models[session->ModelIndex()];
     auto job = std::make_shared<edit::SkinGenerateJob>(edit::PrepareSkinGenerate(
         model, session->SkinPicks(), session->AllPoints(), method, session->Revision()));

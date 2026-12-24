@@ -7,6 +7,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_saved_sizes.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui_internal.h>
@@ -43,7 +44,7 @@ bool KeyCombo(const char* label, i32& index, std::span<const char* const> keys) 
 
 bool ColorEditRgb8(const char* label, tools::Rgb8& color, ImGuiColorEditFlags flags, bool round) {
     std::array<f32, 3> rgb = tools::ToUnitRgb(color);
-    if (!ImGui::ColorEdit3(label, rgb.data(), flags))
+    if (!ui::ColorEdit3(label, rgb.data(), flags))
         return false;
     color = round ? tools::FromUnitRgbRounded(rgb.data()) : tools::FromUnitRgbTruncated(rgb.data());
     return true;

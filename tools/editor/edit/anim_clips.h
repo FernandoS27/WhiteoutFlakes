@@ -19,6 +19,10 @@ namespace wem = ::whiteout::models::wem;
 
 // ---- Clips (§7) ---------------------------------------------------------------------
 
+/// The longest an animation is made, in milliseconds: ten minutes, as the
+/// commands take. A file that brings a longer one keeps it.
+inline constexpr u32 kLongestClipMs = 600000;
+
 struct NewClip {
     std::string name;
     f32 duration = 1.0f; ///< Seconds; written as a whole millisecond.

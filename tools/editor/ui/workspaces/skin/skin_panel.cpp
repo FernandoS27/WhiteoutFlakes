@@ -11,6 +11,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_saved_sizes.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/core/weight_colour.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
@@ -144,7 +145,7 @@ void SkinPanel::BuildViewStrip() {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::SliderFloat("##skin.opacity", &view.opacity, 0.0f, 1.0f, T("skin.panel.opacity"));
+    ui::SliderFloat("##skin.opacity", &view.opacity, 0.0f, 1.0f, T("skin.panel.opacity"));
 }
 
 // ---- The bone tree (UX §6.1, §6.2) ----------------------------------------------
@@ -561,7 +562,7 @@ void SkinPanel::BuildWeights() {
             const edit::SkinRefusal refusal = overlay_.CanRunOnBone(probe);
             const bool ok = refusal == edit::SkinRefusal::None && writable > 0;
             ImGui::BeginDisabled(!ok);
-            const bool moved = ImGui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
+            const bool moved = ui::SliderFloat("##weight", &value, 0.0f, 1.0f, label);
             if (ImGui::IsItemActivated())
                 overlay_.BeginWeightGesture();
             if (moved && ok)
@@ -724,12 +725,12 @@ void SkinPanel::BuildAmounts(edit::EditSession& session) {
     command(edit::SkinOp::Smooth, "skin.assign.smooth", ui::Icon::Smooth, "skin.tip.smooth", Hotkey::SkinSmooth);
     // Two amounts: how far a pass goes, and how many passes.
     ImGui::SetNextItemWidth(std::floor((ImGui::GetContentRegionAvail().x - gap) * 0.6f));
-    ImGui::SliderFloat("##amount.smooth", &amounts.smooth, 0.05f, 1.0f, "%.2f", kClamp);
+    ui::SliderFloat("##amount.smooth", &amounts.smooth, 0.05f, 1.0f, "%.2f", kClamp);
     form_kit::Tip("skin.amount.smooth.tip");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     i32 passes = static_cast<i32>(amounts.smoothPasses);
-    if (ImGui::SliderInt("##amount.passes", &passes, 1, static_cast<i32>(edit::kMaxSmoothPasses), "%d\xC3\x97", kClamp))
+    if (ui::SliderInt("##amount.passes", &passes, 1, static_cast<i32>(edit::kMaxSmoothPasses), "%d\xC3\x97", kClamp))
         amounts.smoothPasses = static_cast<u32>(passes);
     form_kit::Tip("skin.amount.passes.tip");
 
@@ -738,23 +739,22 @@ void SkinPanel::BuildAmounts(edit::EditSession& session) {
                overlay_.SoftenPartner() != wem::kInvalidNode ? nullptr : "skin.assign.soften.none", Hotkey::SkinSoften))
         overlay_.SoftenJoint();
     f32 percent = amounts.soften * 100.0f;
-    if (ImGui::SliderFloat("##amount.soften", &percent, 0.0f, 100.0f, "%.0f%%", kClamp))
+    if (ui::SliderFloat("##amount.soften", &percent, 0.0f, 100.0f, "%.0f%%", kClamp))
         amounts.soften = percent / 100.0f;
     form_kit::Tip("skin.amount.soften.tip");
 
     command(edit::SkinOp::Prune, "skin.assign.prune", ui::Icon::Prune, "skin.tip.prune", Hotkey::SkinPrune);
-    ImGui::SliderFloat("##amount.prune", &amounts.prune, 0.001f, 0.5f, "%.3f",
-                       kClamp | ImGuiSliderFlags_Logarithmic);
+    ui::SliderFloat("##amount.prune", &amounts.prune, 0.001f, 0.5f, "%.3f", kClamp | ImGuiSliderFlags_Logarithmic);
     form_kit::Tip("skin.amount.prune.tip");
 
     command(edit::SkinOp::Limit, "skin.assign.limit", ui::Icon::Limit, "skin.tip.limit", Hotkey::Count);
     i32 limit = static_cast<i32>(amounts.limit);
-    if (ImGui::SliderInt("##amount.limit", &limit, 1, static_cast<i32>(skinning::kToolInfluenceLimit), "%d", kClamp))
+    if (ui::SliderInt("##amount.limit", &limit, 1, static_cast<i32>(skinning::kToolInfluenceLimit), "%d", kClamp))
         amounts.limit = static_cast<u32>(limit);
     form_kit::Tip("skin.amount.limit.tip");
 
     command(edit::SkinOp::Scale, "skin.assign.scale", ui::Icon::Scale, "skin.tip.scale", Hotkey::Count);
-    ImGui::SliderFloat("##amount.scale", &amounts.scale, 0.0f, 2.0f, "\xC3\x97 %.2f", kClamp);
+    ui::SliderFloat("##amount.scale", &amounts.scale, 0.0f, 2.0f, "\xC3\x97 %.2f", kClamp);
     form_kit::Tip("skin.amount.scale.tip");
 }
 
@@ -838,15 +838,15 @@ void SkinPanel::BuildBrush() {
     // Shift+[ ] move them from the keyboard).
     const f32 half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     ImGui::SetNextItemWidth(half);
-    ImGui::DragFloat("##brush.radius", &brush.radiusPixels, 0.5f, 2.0f, 400.0f, T("skin.brush.radius.fmt"));
+    ui::DragFloat("##brush.radius", &brush.radiusPixels, 0.5f, 2.0f, 400.0f, T("skin.brush.radius.fmt"));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("skin.brush.radius.tip"));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(half);
-    ImGui::SliderFloat("##brush.strength", &brush.strength, 0.0f, 1.0f, T("skin.brush.strength.fmt"));
+    ui::SliderFloat("##brush.strength", &brush.strength, 0.0f, 1.0f, T("skin.brush.strength.fmt"));
     if (brush.mode == edit::BrushMode::Set) {
         ImGui::SetNextItemWidth(-1.0f);
-        ImGui::SliderFloat("##brush.target", &brush.target, 0.0f, 1.0f, T("skin.brush.target.fmt"));
+        ui::SliderFloat("##brush.target", &brush.target, 0.0f, 1.0f, T("skin.brush.target.fmt"));
     }
 
     // The falloff as three profiles, then the four switches, lit when on.
@@ -969,7 +969,7 @@ void SkinPanel::BuildEnvelope() {
         char label[96];
         std::snprintf(label, sizeof(label), "%s##%s", T(key), id);
         ImGui::SetNextItemWidth(field);
-        if (ImGui::DragFloat(label, &value, 0.01f, 0.0f, 0.0f, "%.3f"))
+        if (ui::DragFloat(label, &value, 0.01f, 0.0f, 0.0f, "%.3f"))
             moved = true;
         began = began || ImGui::IsItemActivated();
         ended = ended || ImGui::IsItemDeactivated();

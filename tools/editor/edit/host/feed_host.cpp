@@ -94,6 +94,16 @@ void EditService::FeedPose(DocumentState& state, model::Actor& actor) {
         return;
     impl_->soft->positions.clear();
     impl_->soft->normals.clear();
+    // Until its stages are baked the actor's tracks are the animation alone: the
+    // document's pose meanwhile, its constraints and IK on it.
+    if (!feed.pose && !feed.overridden && feed.posable && !actor.restPose && BakesStages(state) &&
+        !state.builtStagesBaked && PlaysStages(state)) {
+        if (const edit::PoseTime at = ActorTime(state, actor); edit::IsModelClip(document, model, at.clip)) {
+            feed.pose = edit::PoseNodes(document, model, at);
+            if (!document.models[model].physics.soft.empty())
+                feed.soft = SoftFeed{at.clip, static_cast<f32>(at.ms) / 1000.0f};
+        }
+    }
     if (!feed.pose) {
         if (!feed.overridden)
             actor.hostOverrides.clear();

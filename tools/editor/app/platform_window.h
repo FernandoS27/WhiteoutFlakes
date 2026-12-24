@@ -10,6 +10,7 @@
 // polls events from inside that dispatch.
 // ============================================================================
 
+#include "backend_names.h"
 #include "render_target.h"
 #include "whiteout/flakes/gfx_types.h"
 #include "whiteout/flakes/types.h"
@@ -58,11 +59,13 @@ public:
     PlatformWindow(const PlatformWindow&) = delete;
     PlatformWindow& operator=(const PlatformWindow&) = delete;
 
-    /// `visible == false` creates the window hidden: the full app runs but
+    /// `visible == false` keeps the window hidden: the full app runs but
     /// nothing appears on screen. @p dpiScale pins the scale instead of asking
-    /// the monitor. The device comes up here, after the ImGui context it needs.
-    bool Open(i32 width, i32 height, gfx::GfxApi api, bool visible, std::optional<f32> dpiScale,
-              WindowEvents events);
+    /// the monitor. The device comes up here, after the ImGui context it needs:
+    /// the backend chosen, or the next that works (tools::BackendOrder). The
+    /// window is shown once one does.
+    bool Open(i32 width, i32 height, const tools::BackendChoice& choice, bool visible,
+              std::optional<f32> dpiScale, WindowEvents events);
     /// ImGui, the device and the window, in that order.
     void Close();
 
@@ -102,12 +105,15 @@ public:
     renderer::RenderTargetId Target() const {
         return target_;
     }
-    gfx::GfxApi Backend() const {
+    /// What the device came up as, which need not be what Open was asked for.
+    const tools::BackendTry& Backend() const {
         return backend_;
     }
 
 private:
     void InitImGui(std::optional<f32> dpiScale);
+    /// The device and the swap chain on it; false leaves neither.
+    bool OpenDevice(const tools::BackendTry& attempt, i32 width, i32 height);
     /// Bake the atlas again when the language shown has letters it left out: a
     /// pack written since it was baked. Between frames, before NewFrame.
     void KeepFontsCurrent();
@@ -133,7 +139,7 @@ private:
     renderer::RenderService& service_;
     WindowEvents events_;
     GLFWwindow* window_ = nullptr;
-    gfx::GfxApi backend_ = gfx::GfxApi::D3D12;
+    tools::BackendTry backend_;
     renderer::RenderTargetId target_ = 0;
     bool imguiInitialised_ = false;
     void (*imguiMouseButton_)(GLFWwindow*, int, int, int) = nullptr;

@@ -654,6 +654,21 @@ void SaveMcpSettings(const McpSettings& settings) {
     ini.Save(file);
 }
 
+std::string LoadBackendNotice() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Viewer.BackendNotice");
+    return s ? *s : std::string();
+}
+
+void SaveBackendNotice(const std::string& pair) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.BackendNotice", pair);
+    ini.Save(file);
+}
+
 UpdateSettings LoadUpdateSettings() {
     IniMap ini;
     ini.Load(SettingsIniPath());

@@ -10,6 +10,7 @@
 #include "harness/shots/shot_host.h"
 #include "ui/about_window.h"
 #include "ui/animation_window.h"
+#include "ui/backend_notice.h"
 #include "ui/face_lines_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/hotkeys_window.h"
@@ -133,6 +134,14 @@ public:
     /// An interactive launch's: the welcome wizard, when the settings file
     /// has never had it closed. True when it opens (`OpenWelcomeAtLaunch`).
     bool WelcomeAtLaunch();
+    /// The same launch's: a word about a backend that stands in for @p chosen.
+    void BackendNoticeAtLaunch(gfx::GfxApi chosen) {
+        backendNotice_.OpenAtLaunch(chosen);
+    }
+    /// A word about a file the loader could not read (`OpenDialog::SayRefused`).
+    void SayOpenRefused(const std::filesystem::path& path, const std::string& why) {
+        openDialog_.SayRefused(path, why);
+    }
 
     /// The settings saved at the end of the next frame, as a changed setting
     /// has them saved (`--settings-round-trip`).
@@ -230,6 +239,8 @@ private:
     ThemesWindow themesWindow_{ctx_};
     /// Help ▸ About.
     AboutWindow aboutWindow_{ctx_};
+    /// The backend in use is not the one chosen.
+    BackendNotice backendNotice_{ctx_};
     /// Help ▸ Check for Updates, and the strip's indicator.
     UpdateWindow updateWindow_{ctx_};
     /// The first launch's wizard, and Help ▸ Welcome.

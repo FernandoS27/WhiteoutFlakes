@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <set>
 #include <string>
 #include <variant>
@@ -253,6 +254,33 @@ TEST_CASE("A refused command leaves nothing and says why", "[mcp][commands]") {
     CHECK(range.error.find("duration_ms") != std::string::npos);
     CHECK(Bytes(session) == before);
     CHECK(session.JournalSize() == 0);
+}
+
+TEST_CASE("A number no float holds is refused before the command runs", "[mcp][commands]") {
+    edit::EditSession session = NewSession();
+    const u64 before = session.Revision();
+    const commands::CommandSpec* spec = commands::Registry().Get("node_add");
+    REQUIRE(spec != nullptr);
+    json::Value infinite = json::Value::object();
+    infinite.set("kind", json::Value::string("bone"));
+    json::Value place = json::Value::array();
+    place.push(json::Value::number(0.0));
+    place.push(json::Value::number(std::numeric_limits<f64>::infinity()));
+    place.push(json::Value::number(0.0));
+    infinite.set("position", place);
+    for (const f64 bad : {std::nan(""), -std::numeric_limits<f64>::infinity(), 1e39}) {
+        json::Value args = json::Value::object();
+        args.set("amount", json::Value::number(bad));
+        commands::CommandContext context{session};
+        const commands::CommandResult r = spec->run(context, args);
+        CHECK_FALSE(r.ok);
+        CHECK(r.error == "amount must be a finite number");
+    }
+    commands::CommandContext context{session};
+    const commands::CommandResult r = spec->run(context, infinite);
+    CHECK_FALSE(r.ok);
+    CHECK(r.error == "position[1] must be a finite number");
+    CHECK(session.Revision() == before);
 }
 
 TEST_CASE("edit_batch: atomic, dry run and references", "[mcp][batch]") {

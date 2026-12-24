@@ -164,8 +164,9 @@ void MdxHierarchy::Build(const whiteout::mdx::Model& model) {
         hn.scaling = &node.scalingTracks;
         hn.source = src;
         hn.sourceIndex = srcIdx;
-        if (hn.objectId < (i32)model.pivotPoints.size())
-            hn.pivot = model.pivotPoints[hn.objectId];
+        // The file's id, which may be anything, -1 too.
+        if (node.objectId < model.pivotPoints.size())
+            hn.pivot = model.pivotPoints[node.objectId];
         nodes_.push_back(hn);
         parentIds.push_back(node.parentId);
     };
@@ -192,8 +193,9 @@ void MdxHierarchy::Build(const whiteout::mdx::Model& model) {
 
     addAll(model.eventObjects, HierarchyNode::Source::EventObject);
 
+    // The first node to take an id keeps it.
     for (i32 i = 0; i < (i32)nodes_.size(); i++)
-        objectIdToIdx_[nodes_[i].objectId] = i;
+        objectIdToIdx_.try_emplace(nodes_[i].objectId, i);
 
     for (usize i = 0; i < nodes_.size(); i++) {
         if (parentIds[i] == Node::NO_PARENT)
@@ -204,35 +206,49 @@ void MdxHierarchy::Build(const whiteout::mdx::Model& model) {
     }
 
     std::vector<i32> sorted;
+    std::vector<bool> placed(nodes_.size(), false);
     sorted.reserve(nodes_.size());
+    const auto place = [&](i32 i) {
+        sorted.push_back(i);
+        placed[i] = true;
+    };
     for (i32 i = 0; i < (i32)nodes_.size(); i++)
         if (nodes_[i].parentIdx < 0)
-            sorted.push_back(i);
+            place(i);
 
-    for (i32 head = 0; head < (i32)sorted.size(); head++) {
-        i32 cur = sorted[head];
-        for (i32 i = 0; i < (i32)nodes_.size(); i++)
-            if (nodes_[i].parentIdx == cur)
-                sorted.push_back(i);
-    }
-
-    if (sorted.size() == nodes_.size()) {
-        std::vector<i32> newIdx(nodes_.size());
-        for (i32 i = 0; i < (i32)sorted.size(); i++)
-            newIdx[sorted[i]] = i;
-
-        std::vector<HierarchyNode> sortedNodes(nodes_.size());
-        for (i32 i = 0; i < (i32)sorted.size(); i++) {
-            sortedNodes[i] = nodes_[sorted[i]];
-            if (sortedNodes[i].parentIdx >= 0)
-                sortedNodes[i].parentIdx = newIdx[sortedNodes[i].parentIdx];
+    usize head = 0;
+    const auto placeChildren = [&] {
+        for (; head < sorted.size(); head++) {
+            const i32 cur = sorted[head];
+            for (i32 i = 0; i < (i32)nodes_.size(); i++)
+                if (nodes_[i].parentIdx == cur)
+                    place(i);
         }
-        nodes_ = std::move(sortedNodes);
-
-        objectIdToIdx_.clear();
-        for (i32 i = 0; i < (i32)nodes_.size(); i++)
-            objectIdToIdx_[nodes_[i].objectId] = i;
+    };
+    placeChildren();
+    // What no root reaches hangs from a loop of parents. The loop is cut at its
+    // first node in the file, which stands as a root, so every walk up ends.
+    for (i32 i = 0; i < (i32)nodes_.size(); i++) {
+        if (placed[i])
+            continue;
+        nodes_[i].parentIdx = -1;
+        place(i);
+        placeChildren();
     }
+
+    std::vector<i32> newIdx(nodes_.size());
+    for (i32 i = 0; i < (i32)sorted.size(); i++)
+        newIdx[sorted[i]] = i;
+
+    std::vector<HierarchyNode> sortedNodes(nodes_.size());
+    for (i32 i = 0; i < (i32)sorted.size(); i++) {
+        sortedNodes[i] = nodes_[sorted[i]];
+        if (sortedNodes[i].parentIdx >= 0)
+            sortedNodes[i].parentIdx = newIdx[sortedNodes[i].parentIdx];
+    }
+    nodes_ = std::move(sortedNodes);
+    for (auto& [id, index] : objectIdToIdx_)
+        index = newIdx[index];
 
     boneIdxToNodeIdx_.assign(boneCount_, -1);
     for (i32 i = 0; i < (i32)nodes_.size(); i++) {

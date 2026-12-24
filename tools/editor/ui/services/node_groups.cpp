@@ -14,6 +14,7 @@
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/hotkeys.h"
 #include "ui/ribbon_kit.h"
 #include "ui/select_glyphs.h"
@@ -182,8 +183,8 @@ void BuildTransformGroup(UiContext& ctx, Workspace shown) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
         f32 step = stepValue;
-        if (ImGui::DragFloat("##editsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
-                             scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
+        if (ui::DragFloat("##editsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
+                          scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
             stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
         if (animating) {
             // Blend ± ms (§7): how far either side of the playhead a key drag
@@ -196,8 +197,8 @@ void BuildTransformGroup(UiContext& ctx, Workspace shown) {
             constexpr i32 kAll = static_cast<i32>(EditService::kBlendMsMax) + 10;
             const bool whole = ctx.app.Edit().BlendMs() == edit::kBlendWhole;
             i32 blend = whole ? kAll : static_cast<i32>(ctx.app.Edit().BlendMs());
-            if (ImGui::DragInt("##editblend", &blend, 10.0f, 0, kAll, whole ? i18n::tr("edit.blend.whole") : "%d ms",
-                               ImGuiSliderFlags_NoInput))
+            if (ui::DragInt("##editblend", &blend, 10.0f, 0, kAll, whole ? i18n::tr("edit.blend.whole") : "%d ms",
+                            ImGuiSliderFlags_NoInput))
                 ctx.app.Edit().SetBlendMs(blend >= kAll ? edit::kBlendWhole
                                                          : static_cast<u32>(std::clamp(blend, 0, 1000) / 10 * 10));
             if (ImGui::IsItemHovered())

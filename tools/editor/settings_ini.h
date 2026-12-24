@@ -73,6 +73,11 @@ void SaveSettingsIni(const renderer::RenderService& service, bool loopNonLooping
                      const std::string& languageCode, const HeldSettings& held = {},
                      ViewKeys view = ViewKeys::Renderer);
 
+// `[Viewer] BackendNotice=`: the last pair (`vulkan>d3d11`) the viewer told the
+// user about, so that it says so once and not at every launch.
+std::string LoadBackendNotice();
+void SaveBackendNotice(const std::string& pair);
+
 // Reads only the keys that must land on RenderSettings *before* the
 // render thread spins up — currently `GraphicsDebug` (the validation
 // layer is wired in at gfx::CreateDevice time) and `DefaultBackend`

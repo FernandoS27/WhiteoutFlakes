@@ -8,6 +8,7 @@
 
 #include "edit/commands/command_registry.h"
 #include "edit/commands/skin_jobs.h"
+#include "edit/envelope_preview.h"
 #include "edit/model_create.h"
 #include "mcp/command_batch.h"
 
@@ -170,4 +171,137 @@ TEST_CASE("The other modes and the ops run and undo whole", "[mcp][skin]") {
     // A refusal is the panel's own sentence.
     const commands::CommandResult refused = Call(session, "skin_op", R"({"op":"set","value":0.5})");
     REQUIRE_FALSE(refused.ok);
+}
+
+// ============================================================================
+// The Envelopes tool's preview as the session holds it (§8.2): it is in the
+// document, so whatever ends it says whether it stays.
+// ============================================================================
+
+TEST_CASE("An envelope preview is saved as it is shown, and an undo takes it back", "[skin][envelope]") {
+    edit::EditSession session = NewSession();
+    RiggedBody(session);
+    Ok(session, "skin_auto", R"({"mode":"rigid_islands"})");
+    const u32 hand = NodeNamed(session, "bone_hand_left");
+    session.SetPrimaryBone(hand);
+    wem::Model& model = session.Document().models[0];
+    const auto bytes = [&] { return wem::ReflectBytes(session.Document()); };
+    const std::vector<u8> before = bytes();
+    session.MarkSaved({});
+    REQUIRE_FALSE(session.Unsaved());
+
+    std::shared_ptr<edit::EnvelopePreview> preview;
+    edit::WriteEnvelopePreview(session, preview);
+    REQUIRE(preview);
+    CHECK(preview->open);
+    CHECK_FALSE(preview->meshes.empty());
+    const std::vector<u8> shown = bytes();
+    REQUIRE(shown != before);
+    // The tab's mark, and Undo's button.
+    CHECK(session.Unsaved());
+    CHECK(session.CanUndo());
+
+    wem::Envelope wide;
+    wide.innerStart = wide.innerEnd = 20.0f;
+    wide.outerStart = wide.outerEnd = 60.0f;
+
+    SECTION("what settles it journals it: a save, an export, a command") {
+        session.Settle();
+        CHECK_FALSE(preview->open);
+        CHECK(bytes() == shown);
+        CHECK(session.Undo());
+        CHECK(bytes() == before);
+        CHECK(session.Redo());
+        CHECK(bytes() == shown);
+    }
+    SECTION("Undo puts it back and steps nothing else") {
+        const u32 entries = session.PendingEdits();
+        CHECK(session.Undo());
+        CHECK_FALSE(preview->open);
+        CHECK(bytes() == before);
+        CHECK(session.PendingEdits() == entries);
+        CHECK_FALSE(session.Unsaved());
+    }
+    SECTION("Cancel leaves the document as it was saved") {
+        edit::CancelEnvelopePreview(session, *preview);
+        CHECK(bytes() == before);
+        CHECK_FALSE(session.Unsaved());
+        CHECK(session.HostToken() == nullptr);
+    }
+    SECTION("a change of the envelope is its own entry, and the preview follows it") {
+        edit::CommitEnvelope(session, preview, edit::SaveEnvelope(model, hand, wide));
+        REQUIRE(preview->open);
+        CHECK(preview->bone == hand);
+        const std::vector<u8> followed = bytes();
+        CHECK(followed != shown);
+        // Cancelled, the envelope stays and the weights are the first ones.
+        edit::CancelEnvelopePreview(session, *preview);
+        REQUIRE(model.nodes.nodes[hand].skin.envelope.has_value());
+        CHECK(session.Undo());
+        CHECK(bytes() == before);
+    }
+    SECTION("applied after a change, it is two steps") {
+        edit::CommitEnvelope(session, preview, edit::SaveEnvelope(model, hand, wide));
+        edit::ApplyEnvelopePreview(session, *preview);
+        CHECK_FALSE(preview->open);
+        CHECK(session.Undo());
+        CHECK(model.nodes.nodes[hand].skin.envelope.has_value());
+        CHECK(session.Undo());
+        CHECK(bytes() == before);
+    }
+    SECTION("written again, it is still one entry over the first weights") {
+        model.nodes.nodes[hand].skin.envelope = wide;
+        edit::WriteEnvelopePreview(session, preview);
+        model.nodes.nodes[hand].skin.envelope.reset();
+        edit::WriteEnvelopePreview(session, preview);
+        CHECK(bytes() == shown);
+        edit::ApplyEnvelopePreview(session, *preview);
+        CHECK(session.Undo());
+        CHECK(bytes() == before);
+    }
+}
+
+TEST_CASE("A radius typed into an envelope moves its pair, and no digit on the way stays", "[skin][envelope]") {
+    wem::Envelope base;
+    base.innerStart = 3.0f;
+    base.outerStart = 8.0f;
+    base.innerEnd = 1.0f;
+    base.outerEnd = 2.0f;
+
+    // Outer typed to 12, a digit at a time: the 1 takes the inner one along,
+    // and the 12 gives it back.
+    wem::Envelope next = base;
+    next.outerStart = 1.0f;
+    wem::Envelope shown = edit::TypedEnvelope(base, base, next);
+    CHECK(shown.outerStart == 1.0f);
+    CHECK(shown.innerStart == 1.0f);
+    next = shown;
+    next.outerStart = 12.0f;
+    shown = edit::TypedEnvelope(base, shown, next);
+    CHECK(shown.outerStart == 12.0f);
+    CHECK(shown.innerStart == 3.0f);
+
+    // Inner past the outer pushes it, and one below 0 is 0.
+    next = base;
+    next.innerEnd = 5.0f;
+    shown = edit::TypedEnvelope(base, base, next);
+    CHECK(shown.innerEnd == 5.0f);
+    CHECK(shown.outerEnd == 5.0f);
+    CHECK(shown.innerStart == 3.0f);
+    CHECK(shown.outerStart == 8.0f);
+    next = base;
+    next.outerEnd = -4.0f;
+    shown = edit::TypedEnvelope(base, base, next);
+    CHECK(shown.outerEnd == 0.0f);
+    CHECK(shown.innerEnd == 0.0f);
+
+    // Whoever saves one, it is a shape.
+    wem::Model model;
+    model.nodes.nodes.emplace_back();
+    wem::Envelope crossed;
+    crossed.innerStart = 4.0f;
+    crossed.outerStart = 1.0f;
+    edit::SaveEnvelope(model, 0, crossed);
+    REQUIRE(model.nodes.nodes[0].skin.envelope.has_value());
+    CHECK(model.nodes.nodes[0].skin.envelope->outerStart == 4.0f);
 }

@@ -6,6 +6,7 @@
 #include "export/model_export_service.h"
 #include "export/print/print_export.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "settings_ini.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
@@ -244,11 +245,11 @@ void PrintDialog::PrintRows(Choices& o) {
 
     ImGui::Separator();
     ImGui::SetNextItemWidth(em * 7.0f);
-    ImGui::InputFloat(i18n::tr("dialog.print.height"), &o.heightMm, 0.0f, 0.0f, "%.1f");
+    ui::InputFloat(i18n::tr("dialog.print.height"), &o.heightMm, 0.0f, 0.0f, "%.1f");
     o.heightMm = std::clamp(o.heightMm, 5.0f, 2000.0f);
     Tip("dialog.print.height.tip");
     ImGui::SetNextItemWidth(em * 7.0f);
-    ImGui::InputFloat(i18n::tr("dialog.print.wall"), &o.wallMm, 0.0f, 0.0f, "%.2f");
+    ui::InputFloat(i18n::tr("dialog.print.wall"), &o.wallMm, 0.0f, 0.0f, "%.2f");
     o.wallMm = std::clamp(o.wallMm, 0.1f, 10.0f);
     Tip("dialog.print.wall.tip");
     ImGui::Checkbox(i18n::tr("dialog.print.unite"), &o.unite);
@@ -309,13 +310,13 @@ void PrintDialog::ColourRows(Choices& o) {
     ImGui::EndDisabled();
     ImGui::BeginDisabled(o.colour != 2);
     ImGui::SetNextItemWidth(em * 7.0f);
-    ImGui::InputFloat(i18n::tr("dialog.print.detail"), &o.colourDetailMm, 0.0f, 0.0f, "%.2f");
+    ui::InputFloat(i18n::tr("dialog.print.detail"), &o.colourDetailMm, 0.0f, 0.0f, "%.2f");
     o.colourDetailMm = std::clamp(o.colourDetailMm, 0.1f, 5.0f);
     Tip("dialog.print.detail.tip");
     ImGui::EndDisabled();
     ImGui::BeginDisabled(o.colour != 3);
     ImGui::SetNextItemWidth(em * 7.0f);
-    ImGui::InputInt(i18n::tr("dialog.print.filaments.count"), &o.filaments);
+    ui::InputInt(i18n::tr("dialog.print.filaments.count"), &o.filaments);
     o.filaments = std::clamp(o.filaments, 2, 16);
     Tip("dialog.print.filaments.count.tip");
     ImGui::SetNextItemWidth(em * 16.0f);

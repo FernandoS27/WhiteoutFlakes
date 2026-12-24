@@ -11,6 +11,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
 #include "ui/track_controls.h"
@@ -461,7 +462,7 @@ bool MaterialPanel::SetTextureCombo(const char* id, const wem::Document& documen
 bool MaterialPanel::CommittedInt(const char* id, int& value, int lowest, int highest, f32 width) {
     ImGui::SetNextItemWidth(width);
     int typed = value;
-    const bool edited = ImGui::InputInt(id, &typed, 0, 0);
+    const bool edited = ui::InputInt(id, &typed, 0, 0);
     const ImGuiID item = ImGui::GetItemID();
     if (edited) {
         intField_ = item;

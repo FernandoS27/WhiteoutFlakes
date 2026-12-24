@@ -4,6 +4,7 @@
 #include "edit/transform_options.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/ribbon_kit.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -47,8 +48,8 @@ void BuildMeshSpaceRows(edit::TransformOptions& gizmo, bool live, const char* sp
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ui::kEditSnapStepWidth);
     f32 step = stepValue;
-    if (ImGui::DragFloat("##meshsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
-                         scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
+    if (ui::DragFloat("##meshsnapstep", &step, rotating || scaling ? 1.0f : 0.25f, 0.0f, 0.0f,
+                      scaling ? "%.0f %%" : rotating ? "%.0f deg" : "%.2f"))
         stepValue = std::max(step, rotating || scaling ? 1.0f : 0.01f);
     ui::EndRibbonRows();
     ImGui::EndDisabled();

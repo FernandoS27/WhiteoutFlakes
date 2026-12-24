@@ -16,6 +16,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -62,7 +63,7 @@ bool Percent(const char* key, f32& share, f32 most = 1.0f) {
     const f32 label = ImGui::CalcTextSize(T(key)).x + ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::SetNextItemWidth(std::max(std::min(ImGui::CalcItemWidth(), ImGui::GetContentRegionAvail().x - label), 1.0f));
     f32 shown = share * 100.0f;
-    const bool changed = ImGui::SliderFloat(Id(key).c_str(), &shown, 0.0f, most * 100.0f, "%.0f %%");
+    const bool changed = ui::SliderFloat(Id(key).c_str(), &shown, 0.0f, most * 100.0f, "%.0f %%");
     if (changed)
         share = std::clamp(shown / 100.0f, 0.0f, most);
     return changed;
@@ -213,8 +214,7 @@ void FractureEditor::BuildCommit(bool keepsWhole, ToolFoot& foot) {
     if (app.Edit().FractureBaking()) {
         foot.message = nullptr;
         foot.rows = [&app] {
-            const f32 button =
-                ImGui::CalcTextSize(T("app.cancel")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            const f32 button = ImGui::CalcTextSize(T("app.cancel")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
             ImGui::ProgressBar(app.Edit().FractureBakeProgress(),
                                ImVec2(-(button + ImGui::GetStyle().ItemSpacing.x), ImGui::GetFrameHeight()),
                                T("fracture.baking"));
@@ -398,8 +398,7 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
                     for (const u32 valence : model.meshes[row.mesh].faceSet().faceValence)
                         sides += valence;
                     const u32 edges = (sides + stats.openEdges) / 2;
-                    const f32 open =
-                        edges > 0 ? static_cast<f32>(stats.openEdges) / static_cast<f32>(edges) : 0.0f;
+                    const f32 open = edges > 0 ? static_cast<f32>(stats.openEdges) / static_cast<f32>(edges) : 0.0f;
                     found = counts_.emplace(row.mesh, std::make_pair(stats.triangles, open)).first;
                 }
                 const fr::Refusal refusal = fr::RefuseTarget(model, row.mesh);
@@ -430,8 +429,8 @@ void FractureEditor::BuildMeshes(edit::EditSession& session) {
                 if (!pinned)
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 ImGui::SetNextItemWidth(ImGui::CalcTextSize("0000").x + ImGui::GetStyle().FramePadding.x * 4.0f);
-                const bool changed = ImGui::DragInt("##pieces", &pieces, 0.25f, 1, 250,
-                                                    pieces == 1 ? T("fracture.whole") : pieces == 0 ? "-" : "%d");
+                const bool changed = ui::DragInt("##pieces", &pieces, 0.25f, 1, 250,
+                                                 pieces == 1 ? T("fracture.whole") : pieces == 0 ? "-" : "%d");
                 if (!pinned)
                     ImGui::PopStyleColor();
                 if (changed)
@@ -498,8 +497,8 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
         // The fracture's total, on a scale that gives the low counts room.
         int total = editing_.total;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
-        if (ImGui::SliderInt(Id("fracture.pieces").c_str(), &total, 2, 250, "%d",
-                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
+        if (ui::SliderInt(Id("fracture.pieces").c_str(), &total, 2, 250, "%d",
+                          ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
             editing_.total = static_cast<u16>(std::clamp(total, 2, 250));
             dirty_ = true;
         }
@@ -521,14 +520,14 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
         if (editing_.grain != 0) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
-            if (ImGui::DragFloat(Id("fracture.stretch").c_str(), &editing_.stretch, 0.05f, 1.0f, 8.0f, "%.1f"))
+            if (ui::DragFloat(Id("fracture.stretch").c_str(), &editing_.stretch, 0.05f, 1.0f, 8.0f, "%.1f"))
                 dirty_ = true;
             Tip("fracture.stretch.tip");
         }
     }
     int seed = static_cast<int>(editing_.seed);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    if (ImGui::InputInt(Id("fracture.seed").c_str(), &seed, 0)) {
+    if (ui::InputInt(Id("fracture.seed").c_str(), &seed, 0)) {
         editing_.seed = static_cast<u32>(std::max(seed, 0));
         dirty_ = true;
     }
@@ -561,8 +560,8 @@ void FractureEditor::BuildBreak(edit::EditSession& session) {
         const f32 size = edit::TargetBox(session.Document(), session.ModelIndex(), editing_, low, high)
                              ? std::max((high - low).length(), 1e-3f)
                              : 100.0f;
-        if (ImGui::DragFloat(Id("fracture.thickness").c_str(), &editing_.thickness, size * 5e-4f, 0.0f, 1e4f,
-                             editing_.thickness <= 0.0f ? T("fracture.thickness.auto") : LengthFormat(size)))
+        if (ui::DragFloat(Id("fracture.thickness").c_str(), &editing_.thickness, size * 5e-4f, 0.0f, 1e4f,
+                          editing_.thickness <= 0.0f ? T("fracture.thickness.auto") : LengthFormat(size)))
             dirty_ = true;
         Tip("fracture.thickness.tip");
     }
@@ -633,8 +632,8 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
                 ImGui::TableNextColumn();
                 f32 whole = half * 2.0f;
                 ImGui::SetNextItemWidth(-FLT_MIN);
-                if (ImGui::DragFloat(id, &whole, size * 0.005f, size * 1e-4f, size * 100.0f, LengthFormat(size),
-                                     ImGuiSliderFlags_AlwaysClamp)) {
+                if (ui::DragFloat(id, &whole, size * 0.005f, size * 1e-4f, size * 100.0f, LengthFormat(size),
+                                  ImGuiSliderFlags_AlwaysClamp)) {
                     half = std::max(whole * 0.5f, size * 5e-5f);
                     dirty_ = true;
                 }
@@ -690,18 +689,19 @@ void FractureEditor::BuildPlanes(edit::EditSession& session) {
         ImGui::Combo(Id("fracture.slices.along").c_str(), &spreadAxis_, axes, 3);
         Tip("fracture.slices.along.tip");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        ImGui::DragInt(Id("fracture.slices.count").c_str(), &spreadCount_, 0.1f, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+        ui::DragInt(Id("fracture.slices.count").c_str(), &spreadCount_, 0.1f, 1, 16, "%d",
+                    ImGuiSliderFlags_AlwaysClamp);
         Tip("fracture.slices.count.tip");
         f32 jitter = spreadJitter_ * 100.0f;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.slices.jitter").c_str(), &jitter, 0.5f, 0.0f, 100.0f, "%.0f %%",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ui::DragFloat(Id("fracture.slices.jitter").c_str(), &jitter, 0.5f, 0.0f, 100.0f, "%.0f %%",
+                          ImGuiSliderFlags_AlwaysClamp))
             spreadJitter_ = std::clamp(jitter / 100.0f, 0.0f, 1.0f);
         Tip("fracture.slices.jitter.tip");
         f32 tilt = spreadTilt_ * 57.29578f;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.slices.tilt").c_str(), &tilt, 0.2f, 0.0f, 30.0f, "%.0f\xC2\xB0",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ui::DragFloat(Id("fracture.slices.tilt").c_str(), &tilt, 0.2f, 0.0f, 30.0f, "%.0f\xC2\xB0",
+                          ImGuiSliderFlags_AlwaysClamp))
             spreadTilt_ = std::clamp(tilt, 0.0f, 30.0f) / 57.29578f;
         Tip("fracture.slices.tilt.tip");
         if (ImGui::Button(Id("fracture.slices.spread.add").c_str())) {
@@ -816,8 +816,8 @@ void FractureEditor::BuildStays() {
     if (f.heightArmed) {
         const f32 tall = std::max(f.draft->high.z - f.draft->low.z, 1e-3f);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        ImGui::DragFloat(Id("fracture.rule.height").c_str(), &f.height, tall / 200.0f, f.draft->low.z - tall,
-                         f.draft->high.z + tall, "%.2f");
+        ui::DragFloat(Id("fracture.rule.height").c_str(), &f.height, tall / 200.0f, f.draft->low.z - tall,
+                      f.draft->high.z + tall, "%.2f");
         if (ImGui::IsItemDeactivatedAfterEdit())
             app.Edit().SetFractureHeight(f.height);
         Tip("fracture.rule.height.tip");
@@ -858,8 +858,8 @@ void FractureEditor::BuildWhen(edit::EditSession& session) {
     ImGui::SameLine();
     const f32 label = ImGui::CalcTextSize(T("fracture.blast.at")).x + ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::SetNextItemWidth(std::max(ImGui::GetContentRegionAvail().x - label, ImGui::GetFontSize() * 5.0f));
-    if (ImGui::SliderFloat(Id("fracture.blast.at").c_str(), &editing_.at, 0.0f, end, "%.2f s",
-                           ImGuiSliderFlags_AlwaysClamp))
+    if (ui::SliderFloat(Id("fracture.blast.at").c_str(), &editing_.at, 0.0f, end, "%.2f s",
+                        ImGuiSliderFlags_AlwaysClamp))
         dirty_ = true;
     Tip("fracture.blast.at.tip");
     if (clip == wem::kInvalidIndex)
@@ -869,9 +869,9 @@ void FractureEditor::BuildWhen(edit::EditSession& session) {
     // physics plays them at its own pace.
     if (!wem::Profile(document.defaultProfile).physics.switches) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-        if (ImGui::SliderFloat(Id("fracture.time_scale").c_str(), &editing_.timeScale, edit::kFractureTimeScaleMin,
-                               edit::kFractureTimeScaleMax, "%.2fx",
-                               ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic))
+        if (ui::SliderFloat(Id("fracture.time_scale").c_str(), &editing_.timeScale, edit::kFractureTimeScaleMin,
+                            edit::kFractureTimeScaleMax, "%.2fx",
+                            ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic))
             dirty_ = true;
         Tip("fracture.time_scale.tip");
         if (editing_.timeScale != 1.0f) {
@@ -974,14 +974,14 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
     }
     if (editing_.push != FracturePush::None) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.blast.strength").c_str(), &editing_.strength, 0.1f, 0.0f, 1000.0f, "%.1f g",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ui::DragFloat(Id("fracture.blast.strength").c_str(), &editing_.strength, 0.1f, 0.0f, 1000.0f, "%.1f g",
+                          ImGuiSliderFlags_AlwaysClamp))
             dirty_ = true;
         Tip("fracture.blast.strength.tip");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.blast.length").c_str(), &editing_.length, 0.005f, 0.01f, 2.0f, "%.2f s",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ui::DragFloat(Id("fracture.blast.length").c_str(), &editing_.length, 0.005f, 0.01f, 2.0f, "%.2f s",
+                          ImGuiSliderFlags_AlwaysClamp))
             dirty_ = true;
         Tip("fracture.blast.length.tip");
     }
@@ -1008,8 +1008,8 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
     if (editing_.release != FractureRelease::AllAtOnce) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
-        if (ImGui::DragFloat(Id("fracture.release.over").c_str(), &editing_.over, 0.01f, 0.05f, 10.0f, "%.2f s",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ui::DragFloat(Id("fracture.release.over").c_str(), &editing_.over, 0.01f, 0.05f, 10.0f, "%.2f s",
+                          ImGuiSliderFlags_AlwaysClamp))
             dirty_ = true;
         Tip("fracture.release.over.tip");
     }
@@ -1024,8 +1024,8 @@ void FractureEditor::BuildStart(edit::EditSession& session) {
         const bool placed = edit::BlastOf(document, owner, editing_, f.draft.get(), centre, radius);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
         ImGui::BeginDisabled(!placed);
-        if (ImGui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 1e-4f), 0.001f,
-                             1e6f, LengthFormat(radius), ImGuiSliderFlags_AlwaysClamp)) {
+        if (ui::DragFloat(Id("fracture.blast.radius").c_str(), &radius, std::max(radius * 0.005f, 1e-4f), 0.001f,
+                          1e6f, LengthFormat(radius), ImGuiSliderFlags_AlwaysClamp)) {
             editing_.blastSet = true;
             editing_.blastCentre = centre;
             editing_.blastRadius = radius;
@@ -1069,7 +1069,7 @@ void FractureEditor::BuildBodies() {
     Tip("fracture.material.tip");
     int points = static_cast<int>(editing_.hullPoints);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
-    if (ImGui::DragInt(Id("fracture.hull_points").c_str(), &points, 0.25f, 4, 64, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+    if (ui::DragInt(Id("fracture.hull_points").c_str(), &points, 0.25f, 4, 64, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         editing_.hullPoints = static_cast<u32>(points);
         dirty_ = true;
     }
@@ -1109,7 +1109,7 @@ void FractureEditor::BuildSimulate() {
         KeyTip("fracture.sim.restart.tip", hotkeys::Hotkey::GoToStart);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::SliderFloat("##fracture.sim.ruler", &f.playhead, 0.0f, end, "%.2f s"))
+        if (ui::SliderFloat("##fracture.sim.ruler", &f.playhead, 0.0f, end, "%.2f s"))
             f.playing = false;
         Tip("fracture.sim.ruler.tip");
         // What the recording says (§10).

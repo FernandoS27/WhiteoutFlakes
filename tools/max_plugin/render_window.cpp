@@ -62,7 +62,7 @@ RenderWindow::~RenderWindow() {
     Destroy();
 }
 
-bool RenderWindow::Open(i32 w, i32 h, gfx::GfxApi api) {
+bool RenderWindow::Open(i32 w, i32 h, const tools::BackendChoice& choice) {
     if (running_)
         return true;
 
@@ -70,7 +70,7 @@ bool RenderWindow::Open(i32 w, i32 h, gfx::GfxApi api) {
         renderThread_.join();
     running_ = true;
     initialized_ = false;
-    renderThread_ = std::thread(&RenderWindow::ThreadFunc, this, w, h, api);
+    renderThread_ = std::thread(&RenderWindow::ThreadFunc, this, w, h, choice);
     for (i32 i = 0; i < 500 && !initialized_ && running_; ++i)
         Sleep(10);
     return initialized_;
@@ -89,7 +89,18 @@ bool RenderWindow::IsOpen() const {
     return running_ && initialized_;
 }
 
-void RenderWindow::ThreadFunc(i32 w, i32 h, gfx::GfxApi api) {
+bool RenderWindow::OpenDevice(const tools::BackendTry& attempt, i32 w, i32 h) {
+    if (!service_.Pipeline().InitDevice(attempt.api, attempt.software))
+        return false;
+    targetId_ = service_.Pipeline().CreateSwapChainTarget(static_cast<void*>(hwnd_), w, h);
+    if (targetId_ == 0) {
+        service_.Pipeline().Shutdown();
+        return false;
+    }
+    return true;
+}
+
+void RenderWindow::ThreadFunc(i32 w, i32 h, tools::BackendChoice choice) {
     if (!Create(w, h)) {
         running_ = false;
         return;
@@ -97,16 +108,7 @@ void RenderWindow::ThreadFunc(i32 w, i32 h, gfx::GfxApi api) {
 
     InitImGui();
 
-    if (!service_.Pipeline().InitDevice(api)) {
-        ShutdownImGui();
-        running_ = false;
-        Destroy();
-        return;
-    }
-
-    targetId_ = service_.Pipeline().CreateSwapChainTarget(static_cast<void*>(hwnd_), w, h);
-    if (targetId_ == 0) {
-        service_.Pipeline().Shutdown();
+    if (!tools::OpenFirstBackend(choice, [&](const tools::BackendTry& attempt) { return OpenDevice(attempt, w, h); })) {
         ShutdownImGui();
         running_ = false;
         Destroy();

@@ -12,6 +12,7 @@
 #include "edit/scene_edits.h"
 #include "edit/soft_edits.h"
 #include "edit/soft_state.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -80,8 +81,7 @@ bool Choose(const char* key, E& value, std::span<const Option> options) {
 bool Share(const char* key, f32& value, f32 low, f32 high) {
     f32 shown = value * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    if (!ImGui::SliderFloat(Id(key).c_str(), &shown, low * 100.0f, high * 100.0f, "%.0f %%",
-                            ImGuiSliderFlags_AlwaysClamp))
+    if (!ui::SliderFloat(Id(key).c_str(), &shown, low * 100.0f, high * 100.0f, "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
         return false;
     value = shown / 100.0f;
     return true;
@@ -89,7 +89,7 @@ bool Share(const char* key, f32& value, f32 low, f32 high) {
 
 bool Number(const char* key, f32& value, f32 low, f32 high, const char* format) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    return ImGui::SliderFloat(Id(key).c_str(), &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
+    return ui::SliderFloat(Id(key).c_str(), &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
 }
 
 constexpr Option kAlong[] = {{static_cast<int>(wem::SoftAlong::Surface), "soft.along.surface"},
@@ -226,7 +226,7 @@ void SoftEditor::BuildInflate(edit::EditSession& session, wem::SoftEffect& value
     if (inflate.along == wem::SoftAlong::Surface) {
         int smooth = inflate.smooth;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        if (held(ImGui::SliderInt(Id("soft.inflate.smooth").c_str(), &smooth, 0, 8, "%d", ImGuiSliderFlags_AlwaysClamp)))
+        if (held(ui::SliderInt(Id("soft.inflate.smooth").c_str(), &smooth, 0, 8, "%d", ImGuiSliderFlags_AlwaysClamp)))
             inflate.smooth = static_cast<u8>(std::clamp(smooth, 0, 8));
         Tip("soft.inflate.smooth.tip");
         held(Share("soft.inflate.round", inflate.round, 0.0f, 1.0f));
@@ -310,14 +310,14 @@ void SoftEditor::BuildMelt(edit::EditSession& session, wem::SoftEffect& value, H
     Tip("soft.melt.floor.grid.tip");
     if (!melt.onGrid) {
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        held(ImGui::InputFloat(Id("soft.melt.floor").c_str(), &melt.floor, 0.0f, 0.0f, "%.2f"));
+        held(ui::InputFloat(Id("soft.melt.floor").c_str(), &melt.floor, 0.0f, 0.0f, "%.2f"));
     }
     held(Share("soft.melt.uneven", melt.uneven, 0.0f, 1.0f));
     Tip("soft.melt.uneven.tip");
     if (melt.uneven > 0.0f) {
         int seed = static_cast<int>(value.seed);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.3f);
-        if (held(ImGui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
+        if (held(ui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
             value.seed = static_cast<u32>(std::max(seed, 1));
         ImGui::SameLine();
         if (held(ImGui::SmallButton(Id("soft.seed.roll").c_str())))
@@ -348,12 +348,12 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
     ImGui::BeginDisabled(drip.sitesByHand);
     int sites = drip.sites;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    if (held(ImGui::SliderInt(Id("soft.drip.sites").c_str(), &sites, 1, 24, "%d", ImGuiSliderFlags_AlwaysClamp)))
+    if (held(ui::SliderInt(Id("soft.drip.sites").c_str(), &sites, 1, 24, "%d", ImGuiSliderFlags_AlwaysClamp)))
         drip.sites = static_cast<u8>(std::clamp(sites, 1, 24));
     Tip("soft.drip.sites.tip");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    held(ImGui::SliderAngle(Id("soft.drip.overhang").c_str(), &drip.overhang, 0.0f, 90.0f, "%.0f deg",
-                            ImGuiSliderFlags_AlwaysClamp));
+    held(ui::SliderAngle(Id("soft.drip.overhang").c_str(), &drip.overhang, 0.0f, 90.0f, "%.0f deg",
+                         ImGuiSliderFlags_AlwaysClamp));
     Tip("soft.drip.sites.tip");
     held(Share("soft.drip.spacing", drip.spacing, 0.02f, 0.5f));
     Tip("soft.drip.sites.tip");
@@ -620,7 +620,7 @@ void SoftEditor::BuildWobble(edit::EditSession& session, wem::SoftEffect& value,
     // The seed turns which way a Sway leans.
     int seed = static_cast<int>(value.seed);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.3f);
-    if (held(ImGui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
+    if (held(ui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
         value.seed = static_cast<u32>(std::max(seed, 1));
     ImGui::SameLine();
     if (held(ImGui::SmallButton(Id("soft.seed.roll").c_str())))
@@ -800,8 +800,8 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         // Its strength is written when the slider is let go.
         f32 strength = kickHeld_ == kick.id ? kickStrength_ : kick.strength;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        if (ImGui::SliderFloat(Id("soft.kick.strength").c_str(), &strength, 0.5f, 50.0f, "%.1f g",
-                               ImGuiSliderFlags_AlwaysClamp)) {
+        if (ui::SliderFloat(Id("soft.kick.strength").c_str(), &strength, 0.5f, 50.0f, "%.1f g",
+                            ImGuiSliderFlags_AlwaysClamp)) {
             kickHeld_ = kick.id;
             kickStrength_ = strength;
         }

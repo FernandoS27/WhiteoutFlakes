@@ -10,6 +10,7 @@
 #include "imgui_window_chrome.h"
 #include "io/load_task.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
@@ -372,7 +373,7 @@ void ExportWindow::BuildQueue() {
             }
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ui::kCaptureRepeatsWidth);
-            if (ImGui::DragInt("##repeats", &clip.repeats, 0.1f, 1, 999, "x%d")) {
+            if (ui::DragInt("##repeats", &clip.repeats, 0.1f, 1, 999, "x%d")) {
                 clip.repeats = std::clamp(clip.repeats, 1, 999);
                 MarkCustom();
             }
@@ -380,7 +381,7 @@ void ExportWindow::BuildQueue() {
                 ImGui::SetTooltip("%s", T("dialog.export.repeats_tip"));
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ui::kCaptureSpeedWidth);
-            if (ImGui::DragFloat("##speed", &clip.speed, 0.01f, 0.05f, 10.0f, "%.2fx")) {
+            if (ui::DragFloat("##speed", &clip.speed, 0.01f, 0.05f, 10.0f, "%.2fx")) {
                 clip.speed = std::clamp(clip.speed, 0.05f, 10.0f);
                 MarkCustom();
             }
@@ -419,20 +420,22 @@ void ExportWindow::BuildQueue() {
             const SequenceInfo& seq = ranges[static_cast<usize>(clip.sequence)];
             const i32 len = std::max(0, seq.endMs - seq.startMs);
             ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-            if (ImGui::DragInt(T("dialog.export.hold"), &clip.holdMs, 5.0f, 0, 60000, "%d ms"))
+            if (ui::DragInt(T("dialog.export.hold"), &clip.holdMs, 5.0f, 0, 60000, "%d ms",
+                            ImGuiSliderFlags_AlwaysClamp))
                 MarkCustom();
             HelpMarker(T("dialog.export.hold_tip"));
             ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-            if (ImGui::DragInt(T("dialog.export.blend"), &clip.blendMs, 1.0f, 0, 5000, "%d ms"))
+            if (ui::DragInt(T("dialog.export.blend"), &clip.blendMs, 1.0f, 0, 5000, "%d ms",
+                            ImGuiSliderFlags_AlwaysClamp))
                 MarkCustom();
             HelpMarker(T("dialog.export.blend_tip"));
             ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-            if (ImGui::DragInt(T("dialog.export.trim_start"), &clip.trimStartMs, 1.0f, 0, len,
-                               "%d ms"))
+            if (ui::DragInt(T("dialog.export.trim_start"), &clip.trimStartMs, 1.0f, 0, len,
+                            "%d ms", ImGuiSliderFlags_AlwaysClamp))
                 MarkCustom();
             ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-            if (ImGui::DragInt(T("dialog.export.trim_end"), &clip.trimEndMs, 1.0f, 0, len,
-                               clip.trimEndMs > 0 ? "%d ms" : "(end)"))
+            if (ui::DragInt(T("dialog.export.trim_end"), &clip.trimEndMs, 1.0f, 0, len,
+                            clip.trimEndMs > 0 ? "%d ms" : "(end)", ImGuiSliderFlags_AlwaysClamp))
                 MarkCustom();
             ImGui::Unindent(24.0f);
         }
@@ -628,7 +631,7 @@ void ExportWindow::BuildLength() {
     ImGui::BeginDisabled(clipsMode);
     f32 seconds = recipe_.timing.durationMs / 1000.0f;
     ImGui::SetNextItemWidth(ui::kCaptureDurationWidth);
-    if (ImGui::DragFloat("##dur", &seconds, 0.05f, 0.05f, 3600.0f, "%.2f s")) {
+    if (ui::DragFloat("##dur", &seconds, 0.05f, 0.05f, 3600.0f, "%.2f s")) {
         recipe_.timing.durationMs = std::max(50, static_cast<i32>(std::lround(seconds * 1000.0f)));
         MarkCustom();
     }
@@ -749,7 +752,7 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(c.timing != OrbitTiming::Velocity);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragFloat("##degpersec", &c.degPerSec, 0.5f, -720.0f, 720.0f, "%.1f deg/s"))
+    if (ui::DragFloat("##degpersec", &c.degPerSec, 0.5f, -720.0f, 720.0f, "%.1f deg/s"))
         MarkCustom();
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -765,7 +768,7 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(c.timing != OrbitTiming::Revolutions);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragFloat("##revs", &c.revolutions, 0.05f, -20.0f, 20.0f, "%.2f turns"))
+    if (ui::DragFloat("##revs", &c.revolutions, 0.05f, -20.0f, 20.0f, "%.2f turns"))
         MarkCustom();
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -782,8 +785,8 @@ void ExportWindow::BuildCamera() {
     // generous bounds a lot of air. This is the dial for that, and it is the
     // difference between a usable sprite sheet and a subject in the middle
     // distance.
-    if (ImGui::DragFloat(T("dialog.export.orbit_margin"), &c.fitMargin, 0.01f, 0.2f, 4.0f,
-                         "%.2fx"))
+    if (ui::DragFloat(T("dialog.export.orbit_margin"), &c.fitMargin, 0.01f, 0.2f, 4.0f,
+                      "%.2fx"))
         MarkCustom();
     ImGui::EndDisabled();
 
@@ -795,8 +798,8 @@ void ExportWindow::BuildCamera() {
     HelpMarker(T("dialog.export.orbit_rotate_model_tip"));
 
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragFloat(T("dialog.export.orbit_start"), &c.startYawDeg, 1.0f, -360.0f, 360.0f,
-                         "%.0f deg"))
+    if (ui::DragFloat(T("dialog.export.orbit_start"), &c.startYawDeg, 1.0f, -360.0f, 360.0f,
+                      "%.0f deg"))
         MarkCustom();
     ImGui::SameLine();
     if (ImGui::Checkbox(T("dialog.export.orbit_relative"), &c.yawRelative))
@@ -807,8 +810,8 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(!c.overridePitch);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragFloat(T("dialog.export.orbit_pitch"), &c.pitchDeg, 0.5f, -89.0f, 89.0f,
-                         "%.1f deg"))
+    if (ui::DragFloat(T("dialog.export.orbit_pitch"), &c.pitchDeg, 0.5f, -89.0f, 89.0f,
+                      "%.1f deg"))
         MarkCustom();
     ImGui::EndDisabled();
 
@@ -817,8 +820,8 @@ void ExportWindow::BuildCamera() {
     ImGui::SameLine();
     ImGui::BeginDisabled(!c.overrideDistance);
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragFloat(T("dialog.export.orbit_distance"), &c.distance, 1.0f, 15.0f, 8000.0f,
-                         "%.0f"))
+    if (ui::DragFloat(T("dialog.export.orbit_distance"), &c.distance, 1.0f, 15.0f, 8000.0f,
+                      "%.0f"))
         MarkCustom();
     ImGui::EndDisabled();
     // The camera clamps both; echo the clamped value rather than hiding it,
@@ -827,7 +830,7 @@ void ExportWindow::BuildCamera() {
         Warn(kAmber, T("dialog.export.orbit_distance_clamped"));
 
     ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-    if (ImGui::DragInt(T("dialog.export.angles"), &c.angleCount, 0.1f, 1, 64))
+    if (ui::DragInt(T("dialog.export.angles"), &c.angleCount, 0.1f, 1, 64, "%d", ImGuiSliderFlags_AlwaysClamp))
         MarkCustom();
     HelpMarker(T("dialog.export.angles_tip"));
 
@@ -874,7 +877,7 @@ void ExportWindow::BuildOutput() {
     }
 
     ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-    if (ImGui::DragInt(T("dialog.export.fps"), &recipe_.timing.fps, 0.2f, 1, 240)) {
+    if (ui::DragInt(T("dialog.export.fps"), &recipe_.timing.fps, 0.2f, 1, 240)) {
         recipe_.timing.fps = std::clamp(recipe_.timing.fps, 1, 240);
         MarkCustom();
     }
@@ -894,11 +897,11 @@ void ExportWindow::BuildOutput() {
         }
         if (resMode_ == 1) {
             ImGui::SetNextItemWidth(ui::kCaptureResolutionFieldWidth);
-            if (ImGui::InputInt(T("dialog.export.w"), &o.width, 0))
+            if (ui::InputInt(T("dialog.export.w"), &o.width, 0))
                 MarkCustom();
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ui::kCaptureResolutionFieldWidth);
-            if (ImGui::InputInt(T("dialog.export.h"), &o.height, 0))
+            if (ui::InputInt(T("dialog.export.h"), &o.height, 0))
                 MarkCustom();
             o.width = std::clamp(o.width, 16, 8192);
             o.height = std::clamp(o.height, 16, 8192);
@@ -920,7 +923,7 @@ void ExportWindow::BuildOutput() {
         ImGui::SameLine();
         std::array<f32, 3> col = tools::ToUnitRgb({o.backgroundR, o.backgroundG, o.backgroundB});
         ImGui::SetNextItemWidth(ui::kCaptureColorWidth);
-        if (ImGui::ColorEdit3("##bg", col.data(), ImGuiColorEditFlags_NoInputs)) {
+        if (ui::ColorEdit3("##bg", col.data(), ImGuiColorEditFlags_NoInputs)) {
             const tools::Rgb8 picked = tools::FromUnitRgbTruncated(col.data());
             o.backgroundR = picked.r;
             o.backgroundG = picked.g;
@@ -932,8 +935,8 @@ void ExportWindow::BuildOutput() {
 
     if (o.format == ExportFormat::PngSheet) {
         ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-        if (ImGui::DragInt(T("dialog.export.sheet_columns"), &o.sheetColumns, 0.1f, 0, 64,
-                           o.sheetColumns > 0 ? "%d" : "(auto)"))
+        if (ui::DragInt(T("dialog.export.sheet_columns"), &o.sheetColumns, 0.1f, 0, 64,
+                        o.sheetColumns > 0 ? "%d" : "(auto)", ImGuiSliderFlags_AlwaysClamp))
             MarkCustom();
     }
 
@@ -981,12 +984,12 @@ void ExportWindow::BuildAdvanced() {
 
     ImGui::Indent(ui::kCaptureSectionIndent);
     ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-    if (ImGui::DragInt(T("dialog.export.preroll"), &t.preRollMs, 5.0f, 0, 10000, "%d ms"))
+    if (ui::DragInt(T("dialog.export.preroll"), &t.preRollMs, 5.0f, 0, 10000, "%d ms", ImGuiSliderFlags_AlwaysClamp))
         MarkCustom();
     HelpMarker(T("dialog.export.preroll_tip"));
 
     ImGui::SetNextItemWidth(ui::kCaptureFieldWidth);
-    if (ImGui::DragInt(T("dialog.export.frame_step"), &t.frameStep, 0.1f, 1, 16)) {
+    if (ui::DragInt(T("dialog.export.frame_step"), &t.frameStep, 0.1f, 1, 16)) {
         t.frameStep = std::clamp(t.frameStep, 1, 16);
         MarkCustom();
     }
@@ -998,7 +1001,8 @@ void ExportWindow::BuildAdvanced() {
     if (o.autoCrop) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ui::kCaptureOrbitFieldWidth);
-        if (ImGui::DragInt(T("dialog.export.crop_padding"), &o.cropPadding, 0.2f, 0, 64))
+        if (ui::DragInt(T("dialog.export.crop_padding"), &o.cropPadding, 0.2f, 0, 64,
+                        "%d", ImGuiSliderFlags_AlwaysClamp))
             MarkCustom();
         if (!o.transparent)
             Warn(kAmber, T("dialog.export.crop_needs_alpha"));

@@ -10,6 +10,7 @@
 #include "edit/physics_edits.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/workspaces/physics/physics_create_tool.h"
 #include "ui/workspaces/physics/physics_list_window.h"
 #include "ui/workspaces/physics/physics_overlay.h"
@@ -88,7 +89,7 @@ void PhysicsInspector::BuildJointFrame(edit::EditSession& session, bool& editing
         ImGui::TextDisabled("%s", title);
         const wem::Transform place = wem::FromMatrix(joint.frameA);
         Vector3f at = place.translation;
-        if (ImGui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, 0.05f, 0.0f, 0.0f, "%.3f")) {
+        if (ui::DragFloat3(Id("physics.shape.position").c_str(), &at.x, 0.05f, 0.0f, 0.0f, "%.3f")) {
             joint.frameA.data[3][0] = at.x;
             joint.frameA.data[3][1] = at.y;
             joint.frameA.data[3][2] = at.z;
@@ -97,8 +98,8 @@ void PhysicsInspector::BuildJointFrame(edit::EditSession& session, bool& editing
             session.Commit(edit::SetJointFrame(document, m, joint.id, joint.frameA));
         if (!draftEditing_)
             jointRotation_ = edit::EulerOf(place.rotation) * kDegrees;
-        if (ImGui::DragFloat3(Id("physics.shape.rotation").c_str(), &jointRotation_.x, 0.5f, -360.0f, 360.0f,
-                              "%.1f\xC2\xB0")) {
+        if (ui::DragFloat3(Id("physics.shape.rotation").c_str(), &jointRotation_.x, 0.5f, -360.0f, 360.0f,
+                           "%.1f\xC2\xB0")) {
             wem::Transform turned = place;
             turned.rotation = edit::QuatOfEuler(jointRotation_ * (1.0f / kDegrees));
             joint.frameA = wem::ToMatrix(turned);
@@ -167,7 +168,7 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
     // A number each joint has, @p of its member; @p tip where it is not @p key's.
     const auto number = [&](const char* key, auto of, f32 speed, f32 low, f32 high, const char* format, bool lock,
                             const char* tip = nullptr) {
-        ImGui::DragFloat(Id(key).c_str(), &of(joint), speed, low, high, ShownAs(format, differ(of)));
+        ui::DragFloat(Id(key).c_str(), &of(joint), speed, low, high, ShownAs(format, differ(of)));
         KeyTip(tip != nullptr ? tip : key);
         if (settled()) {
             const f32 now = of(joint);
@@ -176,7 +177,7 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
     };
     const auto degrees = [&](const char* key, auto of, f32 low, f32 high, const char* tip, auto also) {
         f32 value = of(joint) * kDegrees;
-        if (ImGui::DragFloat(Id(key).c_str(), &value, 0.5f, low, high, ShownAs("%.1f\xC2\xB0", differ(of))))
+        if (ui::DragFloat(Id(key).c_str(), &value, 0.5f, low, high, ShownAs("%.1f\xC2\xB0", differ(of))))
             of(joint) = value / kDegrees;
         KeyTip(tip);
         if (settled()) {
@@ -255,8 +256,8 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
                     clipChecks_[c] = on ? 1 : 0;
                 ImGui::PopID();
             }
-            ImGui::DragFloat(Id("physics.inspector.margin").c_str(), &marginDegrees_, 0.5f, 0.0f, 45.0f,
-                             "%.1f\xC2\xB0");
+            ui::DragFloat(Id("physics.inspector.margin").c_str(), &marginDegrees_, 0.5f, 0.0f, 45.0f,
+                          "%.1f\xC2\xB0");
             if (ImGui::Button(Id("physics.ragdoll.apply").c_str())) {
                 std::vector<u32> clips;
                 for (u32 c = 0; c < clipChecks_.size(); ++c)
@@ -421,8 +422,8 @@ void PhysicsInspector::BuildJoint(edit::EditSession& session, bool& editing) {
                     std::max(joint.maxMotorForce * 0.01f, 0.01f), 0.0f, 1.0e12f, "%.3g", false);
             if (joint.motor == wem::JointMotorMode::Velocity) {
                 f32 speed = joint.kind == wem::JointKind::Prismatic ? joint.motorSpeed : joint.motorSpeed * kDegrees;
-                if (ImGui::DragFloat(Id("physics.joint.speed").c_str(), &speed, 1.0f, 0.0f, 0.0f,
-                                     ShownAs("%.3f", differ([](auto& j) { return j.motorSpeed; }))))
+                if (ui::DragFloat(Id("physics.joint.speed").c_str(), &speed, 1.0f, 0.0f, 0.0f,
+                                  ShownAs("%.3f", differ([](auto& j) { return j.motorSpeed; }))))
                     joint.motorSpeed = joint.kind == wem::JointKind::Prismatic ? speed : speed / kDegrees;
                 KeyTip("physics.joint.speed");
                 if (settled()) {

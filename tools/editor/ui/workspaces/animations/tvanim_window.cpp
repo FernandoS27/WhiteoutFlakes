@@ -13,6 +13,7 @@
 #include "edit/uv_pick.h"
 #include "imgui_theme.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/live_layer_uv.h"
@@ -485,7 +486,7 @@ void TvAnimWindow::BuildHeader(edit::EditSession& session, edit::TvAnimState& st
     ImGui::SameLine();
     ImGui::SetNextItemWidth(cellsWidth);
     int cells = static_cast<int>(state.cells);
-    if (ImGui::DragInt("##tvcells", &cells, 0.1f, 1, 64))
+    if (ui::DragInt("##tvcells", &cells, 0.1f, 1, 64))
         state.cells = static_cast<u32>(std::clamp(cells, 1, 64));
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", T("tvanim.snap.cells"));
@@ -519,8 +520,7 @@ void TvAnimWindow::BuildRemoveConfirm(edit::EditSession& session) {
                      subject.layer + 1);
         char text[384];
         if (removeEffect_.keys != 0)
-            i18n::Format(text, sizeof(text), "tvanim.remove.confirm", layer, removeEffect_.keys,
-                         removeEffect_.clips);
+            i18n::Format(text, sizeof(text), "tvanim.remove.confirm", layer, removeEffect_.keys, removeEffect_.clips);
         else
             std::snprintf(text, sizeof(text), T("tvanim.remove.confirm.rate"), layer);
         ImGui::TextUnformatted(text);
@@ -1170,7 +1170,7 @@ void TvAnimWindow::BuildRow(edit::EditSession& session, TvTrack track) {
         // drag: the track's value cannot say more than a whole turn.
         f32 degrees = (ours ? fieldAngle_ : values.angle) * 180.0f / kPi;
         ImGui::SetNextItemWidth(field * 2.0f + style.ItemInnerSpacing.x);
-        if (ImGui::DragFloat("##angle", &degrees, 1.0f, 0.0f, 0.0f, "%.1f\xC2\xB0")) {
+        if (ui::DragFloat("##angle", &degrees, 1.0f, 0.0f, 0.0f, "%.1f\xC2\xB0")) {
             changed = true;
             const f32 start = ours ? gesture_->press.angle : values.angle;
             fieldAngle_ = degrees * kPi / 180.0f;
@@ -1192,11 +1192,11 @@ void TvAnimWindow::BuildRow(edit::EditSession& session, TvTrack track) {
         Vector2f& pair = track == TvTrack::Translation ? values.translation : values.scale;
         const f32 speed = track == TvTrack::Translation ? 0.005f : 0.01f;
         ImGui::SetNextItemWidth(field);
-        changed = ImGui::DragFloat("##u", &pair.x, speed, 0.0f, 0.0f, "%.3f") || changed;
+        changed = ui::DragFloat("##u", &pair.x, speed, 0.0f, 0.0f, "%.3f") || changed;
         after();
         ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
         ImGui::SetNextItemWidth(field);
-        changed = ImGui::DragFloat("##v", &pair.y, speed, 0.0f, 0.0f, "%.3f") || changed;
+        changed = ui::DragFloat("##v", &pair.y, speed, 0.0f, 0.0f, "%.3f") || changed;
         after();
     }
     if (!animated)

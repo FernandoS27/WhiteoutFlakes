@@ -1,6 +1,7 @@
 #include "app/orbit_camera_input.h"
 #include "documents/playback_controller.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "ui/text_layout.h"
@@ -85,7 +86,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     const auto valid = [](f32 v) { return std::isfinite(v) && v > 0.0f; };
     f32 factor = shown();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-    const bool typedFactor = ImGui::InputFloat(T("rescale.factor.value"), &factor, 0.0f, 0.0f, "%.4g");
+    const bool typedFactor = ui::InputFloat(T("rescale.factor.value"), &factor, 0.0f, 0.0f, "%.4g");
     if (ImGui::IsItemActivated())
         typedFactor_ = ws.rescaleFactor;
     if (typedFactor && valid(factor))
@@ -99,7 +100,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     if (size.z > 0.0f) {
         f32 height = size.z * shown();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        const bool typedHeight = ImGui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.4g");
+        const bool typedHeight = ui::InputFloat(T("rescale.height"), &height, 0.0f, 0.0f, "%.4g");
         if (ImGui::IsItemActivated())
             typedHeight_ = size.z * ws.rescaleFactor;
         if (typedHeight && valid(height))

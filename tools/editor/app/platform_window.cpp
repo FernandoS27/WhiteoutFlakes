@@ -191,9 +191,8 @@ PlatformWindow::~PlatformWindow() {
     Close();
 }
 
-bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
+bool PlatformWindow::Open(i32 width, i32 height, const tools::BackendChoice& choice, bool visible,
                           std::optional<f32> dpiScale, WindowEvents events) {
-    backend_ = api;
     events_ = std::move(events);
 #if defined(_WIN32)
     EnableDpiAwareness();
@@ -209,7 +208,9 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     // No OpenGL context: the swap chain goes through the engine's gfx layer.
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-    glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
+    // Shown at the end, so that a computer where nothing works sees no window
+    // come and go.
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     // The size is in logical (96-DPI) pixels: scaled for the primary monitor so
     // a 1280x720 viewer does not shrink to a quarter of a 4K 200 % display.
@@ -255,9 +256,26 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
     // After it: the tint is the style's menu bar.
     TintWindowChrome(window_);
 
-    if (!service_.Pipeline().InitDevice(api)) {
-        std::fprintf(stderr, "Pipeline().InitDevice FAILED\n");
+    const std::optional<tools::BackendTry> opened = tools::OpenFirstBackend(
+        choice, [&](const tools::BackendTry& attempt) { return OpenDevice(attempt, width, height); });
+    if (!opened) {
         Close();
+        return false;
+    }
+    backend_ = *opened;
+    if (visible) {
+        // Its size and refresh callbacks come in from inside the call; the app
+        // is not ready to draw a frame yet.
+        inCallbackRedraw_ = true;
+        glfwShowWindow(window_);
+        inCallbackRedraw_ = false;
+    }
+    return true;
+}
+
+bool PlatformWindow::OpenDevice(const tools::BackendTry& attempt, i32 width, i32 height) {
+    if (!service_.Pipeline().InitDevice(attempt.api, attempt.software)) {
+        std::fprintf(stderr, "Pipeline().InitDevice FAILED\n");
         return false;
     }
 
@@ -270,14 +288,11 @@ bool PlatformWindow::Open(i32 width, i32 height, gfx::GfxApi api, bool visible,
         fbH = height;
 
     void* swapHandle = nullptr;
-    if (!MakeSwapHandle(service_, window_, api, swapHandle)) {
-        Close();
-        return false;
-    }
-    target_ = service_.Pipeline().CreateSwapChainTarget(swapHandle, fbW, fbH);
+    if (MakeSwapHandle(service_, window_, attempt.api, swapHandle))
+        target_ = service_.Pipeline().CreateSwapChainTarget(swapHandle, fbW, fbH);
     if (target_ == 0) {
         std::fprintf(stderr, "CreateSwapChainTarget FAILED\n");
-        Close();
+        service_.Pipeline().Shutdown();
         return false;
     }
     service_.Pipeline().SetPrimaryTarget(target_);

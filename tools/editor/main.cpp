@@ -160,5 +160,5 @@ int main(int argc, char* argv[]) {
     if (mode == wf::cli::RunMode::DrawTrace)
         return wf::harness::RunDrawTrace(gate, trace, options.attachAnims, options.wemProfile, traceGame);
 
-    return wf::cli::RunViewer(renderer, scene, options, mode, backend);
+    return wf::cli::RunViewer(renderer, scene, options, mode, {backend, /*only=*/options.backend.has_value()});
 }

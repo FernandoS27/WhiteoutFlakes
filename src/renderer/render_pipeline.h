@@ -120,7 +120,9 @@ public:
     ~RenderPipeline();
 
     // ---- Device lifecycle ----
-    bool InitDevice(gfx::GfxApi api = gfx::GfxApi::D3D12);
+    /// False leaves nothing behind, so a host may try another backend.
+    /// @p software: the platform's software renderer (gfx::CreateDevice).
+    bool InitDevice(gfx::GfxApi api = gfx::GfxApi::D3D12, bool software = false);
     bool IsDeviceReady() const;
     void Shutdown(); // was RenderService::ShutdownDevice
     // Loads the shader programs whose bundles the content provider lacked,

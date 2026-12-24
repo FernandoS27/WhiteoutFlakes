@@ -91,13 +91,15 @@ struct WemDocument {
 };
 
 /// @brief Parse @p data. Null when it is not a WEM file or the parse failed;
-///        @p name is used only in diagnostics.
+///        @p name is used only in diagnostics. @p why, when given, is what was
+///        wrong, in one English line.
 std::shared_ptr<WemDocument> ParseWemDocument(std::span<const ::whiteout::u8> data,
-                                              std::string name);
+                                              std::string name, std::string* why = nullptr);
 
 /// @brief The same, reading the file itself. Convenience for hosts that have a
 ///        path rather than bytes.
-std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path);
+std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path,
+                                          std::string* why = nullptr);
 
 // ============================================================================
 // glTF (GLTF_DESIGN §2) — imports land on the same WemDocument the popup, the

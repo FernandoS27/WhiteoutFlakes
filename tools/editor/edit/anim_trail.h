@@ -36,10 +36,13 @@ struct TrailSample {
 
 /// The fill between keys, and the extents' own step (extent_edits.cpp).
 inline constexpr u32 kTrailStepMs = 33;
+/// The most fill a path has: ten minutes of it. A pose is posed for each.
+inline constexpr u32 kMaxTrailFill = 20000;
 
 /// One path per entry of @p nodes, in the order given: every key of that
 /// node's own transform channels inside @p clip, a fill every @p stepMs from
-/// 0, and the clip's end, ascending. Positions are the origin of
+/// 0, and the clip's end, ascending; a clip so long that this passes
+/// @ref kMaxTrailFill is filled further apart. Positions are the origin of
 /// `PoseNodes(...).frame[node]`, the frame the marker stands on.
 ///
 /// One `PoseNodes` per distinct time over ALL the nodes together, which is

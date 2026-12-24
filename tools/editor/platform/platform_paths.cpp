@@ -162,6 +162,15 @@ void RevealInFileBrowser(const fs::path& file) {
 #endif
 }
 
+void ShowFailure(const std::string& title, const std::string& text) {
+    std::cerr << text << "\n";
+#if defined(_WIN32)
+    ::MessageBoxW(nullptr, io::FsPathFromUtf8(text).c_str(), io::FsPathFromUtf8(title).c_str(), MB_OK | MB_ICONERROR);
+#else
+    (void)title;
+#endif
+}
+
 std::string SystemLanguageCode() {
 #if defined(_WIN32)
     // The display language the user picked, which is not the one their dates

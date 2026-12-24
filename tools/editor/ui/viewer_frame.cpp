@@ -127,7 +127,7 @@ void ViewerUI::BuildChrome(UiFrame& frame) {
             view.min, view.max, ImGui::ColorConvertFloat4ToU32(ImVec4(fade.x, fade.y, fade.z, std::min(fade.w, 1.0f))));
     // One a frame, and none under a question: a `.wem` asks which profile it
     // opens as, and the next file waits for the answer.
-    if (!openQueue_.empty() &&
+    if (!openQueue_.empty() && !openDialog_.Reading() &&
         !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
         openDialog_.Open(openQueue_.front());
         openQueue_.erase(openQueue_.begin());
@@ -205,6 +205,7 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     interfaceWindow_.Build();
     themesWindow_.Build();
     aboutWindow_.Build();
+    backendNotice_.Build();
     updateWindow_.Build();
     animationWindow_.Build();
     faceLinesWindow_.Build();

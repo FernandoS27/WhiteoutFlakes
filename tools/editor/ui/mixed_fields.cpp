@@ -1,6 +1,7 @@
 #include "ui/mixed_fields.h"
 
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/widgets.h"
 
 #include <imgui_internal.h> // MixedValue, PushMultiItemsWidths, TempInputIsActive
@@ -93,7 +94,7 @@ bool MixedDrag(const char* label, f32* v, i32 parts, f32 speed, f32 lo, f32 hi, 
         f32 value = v[i];
         if (differs && ImGui::TempInputIsActive(ImGui::GetID(id)))
             value = std::numeric_limits<f32>::quiet_NaN();
-        if (!ImGui::DragFloat(id, &value, speed, lo, hi, ShownAs(format, differs), flags) || std::isnan(value))
+        if (!ui::DragFloat(id, &value, speed, lo, hi, ShownAs(format, differs), flags) || std::isnan(value))
             return false;
         v[i] = value;
         if (written)
@@ -110,14 +111,14 @@ bool MixedDragInt(const char* label, I* v, i32 parts, f32 speed, I lo, I hi, u32
         if (differs && ImGui::TempInputIsActive(ImGui::GetID(id))) {
             // As in `MixedDrag`, over a number that can be none.
             f64 value = std::numeric_limits<f64>::quiet_NaN();
-            changed = ImGui::DragScalar(id, ImGuiDataType_Double, &value, speed, nullptr, nullptr, "%.0f") &&
+            changed = ui::DragScalar(id, ImGuiDataType_Double, &value, speed, nullptr, nullptr, "%.0f") &&
                       !std::isnan(value);
             if (changed)
                 v[i] = static_cast<I>(std::clamp(value, static_cast<f64>(lo), static_cast<f64>(hi)));
         } else {
-            changed = ImGui::DragScalar(id, TypeOf<I>(), &v[i], speed, &lo, &hi,
-                                        ShownAs(std::is_signed_v<I> ? "%d" : "%u", differs),
-                                        ImGuiSliderFlags_AlwaysClamp);
+            changed = ui::DragScalar(id, TypeOf<I>(), &v[i], speed, &lo, &hi,
+                                     ShownAs(std::is_signed_v<I> ? "%d" : "%u", differs),
+                                     ImGuiSliderFlags_AlwaysClamp);
         }
         if (changed && written)
             *written |= 1u << i;
@@ -133,7 +134,7 @@ bool MixedSlider(const char* label, f32* v, f32 lo, f32 hi, const char* format, 
     f32 value = *v;
     if (mixed && ImGui::TempInputIsActive(ImGui::GetID(label)))
         value = std::numeric_limits<f32>::quiet_NaN();
-    if (!ImGui::SliderFloat(label, &value, lo, hi, ShownAs(format, mixed)) || std::isnan(value))
+    if (!ui::SliderFloat(label, &value, lo, hi, ShownAs(format, mixed)) || std::isnan(value))
         return false;
     *v = value;
     return true;
@@ -141,10 +142,10 @@ bool MixedSlider(const char* label, f32* v, f32 lo, f32 hi, const char* format, 
 
 bool MixedSliderInt(const char* label, i32* v, i32 lo, i32 hi, bool mixed) {
     if (!mixed || !ImGui::TempInputIsActive(ImGui::GetID(label)))
-        return ImGui::SliderInt(label, v, lo, hi, ShownAs("%d", mixed));
+        return ui::SliderInt(label, v, lo, hi, ShownAs("%d", mixed), ImGuiSliderFlags_AlwaysClamp);
     f64 value = std::numeric_limits<f64>::quiet_NaN();
     const f64 least = lo, most = hi;
-    if (!ImGui::SliderScalar(label, ImGuiDataType_Double, &value, &least, &most, "%.0f") || std::isnan(value))
+    if (!ui::SliderScalar(label, ImGuiDataType_Double, &value, &least, &most, "%.0f") || std::isnan(value))
         return false;
     *v = static_cast<i32>(std::clamp(value, least, most));
     return true;
@@ -153,12 +154,11 @@ bool MixedSliderInt(const char* label, i32* v, i32 lo, i32 hi, bool mixed) {
 template <class I>
 bool MixedInput(const char* label, I& v, const char* format, ImGuiInputTextFlags flags, bool mixed) {
     if (!mixed)
-        return ImGui::InputScalar(label, TypeOf<I>(), &v, nullptr, nullptr, format, flags);
+        return ui::InputScalar(label, TypeOf<I>(), &v, nullptr, nullptr, format, flags);
     std::string typed;
     if (!ImGui::InputTextWithHint(label, kMixed, &typed, flags) || typed.empty())
         return false;
-    ImGui::DataTypeApplyFromText(typed.c_str(), TypeOf<I>(), &v, format, nullptr);
-    return true;
+    return ReadNumber(typed.c_str(), TypeOf<I>(), &v, format);
 }
 template bool MixedInput<u16>(const char*, u16&, const char*, ImGuiInputTextFlags, bool);
 template bool MixedInput<u32>(const char*, u32&, const char*, ImGuiInputTextFlags, bool);
@@ -193,7 +193,7 @@ bool MixedColor(const char* label, f32* colour, i32 parts, ImGuiColorEditFlags f
         ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_BLACK_TRANS);
     }
     const bool changed =
-        parts == 4 ? ImGui::ColorEdit4(kEdit, colour, flags) : ImGui::ColorEdit3(kEdit, colour, flags);
+        parts == 4 ? ui::ColorEdit4(kEdit, colour, flags) : ui::ColorEdit3(kEdit, colour, flags);
     if (marked)
         ImGui::PopStyleColor();
     storage->SetBool(heldId, ImGui::IsItemActive());

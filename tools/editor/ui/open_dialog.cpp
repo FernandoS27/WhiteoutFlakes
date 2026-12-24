@@ -3,12 +3,15 @@
 #include "app/viewer_app.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
+#include "documents/model_formats.h"
 #include "edit/edit_scope.h"
+#include "imgui_window_chrome.h"
 #include "io/wem/interchange_import.h"
 #include "io/wem/wem_import.h"
 #include "localization.h"
 #include "ui/file_dialogs.h"
 #include "ui/length_units.h"
+#include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -48,8 +51,14 @@ void OpenDialog::PickAndOpen() {
 }
 
 void OpenDialog::Open(const std::filesystem::path& path) {
-    if (auto document = ctx_.app.Loader().PeekWemDocument(path)) {
-        Ask(path, std::move(document));
+    const ModelFormat* format = FindModelFormat(path);
+    if (format && IsInterchangeKind(format->kind)) {
+        reading_ = true;
+        ctx_.app.Loader().ReadWemDocumentAsync(path, [this, path](std::shared_ptr<io::WemDocument> document) {
+            reading_ = false;
+            if (document)
+                Ask(path, std::move(document));
+        });
         return;
     }
     // Async: an `.m2` or `.m3` picked here may need a game install that is not
@@ -101,6 +110,7 @@ void OpenDialog::Clear() {
 // disabled — with the reason, because a file that says "Diablo III" and a
 // dialog with no Diablo III row reads as a bug.
 void OpenDialog::Build() {
+    BuildRefused();
     if (openRequested_) {
         ImGui::OpenPopup(i18n::tr("dialog.wem.title"));
         openRequested_ = false;
@@ -154,6 +164,33 @@ void OpenDialog::Build() {
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
+}
+
+void OpenDialog::SayRefused(const std::filesystem::path& path, const std::string& why) {
+    refused_.push_back({io::PathToUtf8(path.filename()), why});
+}
+
+void OpenDialog::BuildRefused() {
+    if (refused_.empty())
+        return;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing,
+                            ImVec2(0.5f, 0.5f));
+    const std::string title = std::string(i18n::tr("dialog.refused.title")) + "###open_refused";
+    bool open = true;
+    if (ui::BeginToolWindow(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const f32 wrap = ImGui::GetFontSize() * 26.0f;
+        for (const Refused& file : refused_) {
+            ui::WrappedText(i18n::Formatted("dialog.refused.text", file.name.c_str()), wrap);
+            if (!file.why.empty())
+                ui::WrappedTextDisabled(file.why, wrap);
+            ImGui::Spacing();
+        }
+        if (ImGui::Button(i18n::tr("app.close"), ImVec2(ui::kDialogButtonWidth, 0)))
+            open = false;
+    }
+    ImGui::End();
+    if (!open)
+        refused_.clear();
 }
 
 void OpenDialog::BuildUnits() {

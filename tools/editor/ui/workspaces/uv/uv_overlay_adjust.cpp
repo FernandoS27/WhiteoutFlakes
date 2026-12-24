@@ -9,6 +9,7 @@
 #include "edit/edit_document.h"
 #include "edit/uv_wheel_commands.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/core/mesh_overlay.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
@@ -141,7 +142,7 @@ void UvOverlay::DrawAdjust(edit::EditSession& session) {
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
                 f32 units = recipe.world;
-                if (ImGui::DragFloat("##uvadjustworld", &units, 1.0f, 1.0f, 100000.0f, "%.0f") && units > 0.0f) {
+                if (ui::DragFloat("##uvadjustworld", &units, 1.0f, 1.0f, 100000.0f, "%.0f") && units > 0.0f) {
                     recipe.world = units;
                     options.projectWorld = units;
                 }
@@ -162,7 +163,7 @@ void UvOverlay::DrawAdjust(edit::EditSession& session) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
             f32 texels = adjustTexels_;
-            if (ImGui::DragFloat("##uvadjusttexels", &texels, 1.0f, 1.0f, 100000.0f, "%.0f") && texels > 0.0f)
+            if (ui::DragFloat("##uvadjusttexels", &texels, 1.0f, 1.0f, 100000.0f, "%.0f") && texels > 0.0f)
                 adjustTexels_ = texels;
             again = again || ImGui::IsItemDeactivatedAfterEdit();
             ImGui::SameLine();
@@ -171,7 +172,7 @@ void UvOverlay::DrawAdjust(edit::EditSession& session) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
             int padding = static_cast<int>(options.padding);
-            if (ImGui::DragInt(i18n::tr("uv.adjust.margin"), &padding, 0.2f, 0, 64))
+            if (ui::DragInt(i18n::tr("uv.adjust.margin"), &padding, 0.2f, 0, 64))
                 options.padding = static_cast<u32>(std::clamp(padding, 0, 64));
             again = again || ImGui::IsItemDeactivatedAfterEdit();
             ImGui::SameLine();

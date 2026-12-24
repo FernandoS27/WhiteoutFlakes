@@ -29,9 +29,10 @@ std::vector<std::vector<TrailSample>> SampleTrails(const wem::Document& document
     const u32 duration = ClipMs(source);
 
     // The fill, which every path shares: the extents' rule, end included.
+    stepMs = std::max(stepMs, duration / kMaxTrailFill + 1);
     std::vector<u32> fill;
-    for (u32 ms = 0; ms < duration; ms += stepMs)
-        fill.push_back(ms);
+    for (u64 ms = 0; ms < duration; ms += stepMs)
+        fill.push_back(static_cast<u32>(ms));
     fill.push_back(duration);
 
     // Each node's own keys, inside the clip.

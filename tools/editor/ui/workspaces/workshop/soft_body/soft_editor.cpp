@@ -18,6 +18,7 @@
 #include "edit/soft_state.h"
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -504,8 +505,7 @@ bool SoftEditor::BuildMeshes(edit::EditSession& session) {
     session.EndGroup();
     if (done) {
         char line[256];
-        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
-                     report.surface.made);
+        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies, report.surface.made);
         soft.status.Done(line);
         SayUnbaked(unbaked);
         soft.lump = ~0u;
@@ -690,7 +690,7 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
     BuildCount(st.chosen);
     f32 blend = st.form.blend * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    if (ImGui::SliderFloat(Id("soft.blend").c_str(), &blend, 0.0f, 50.0f, "%.0f %%"))
+    if (ui::SliderFloat(Id("soft.blend").c_str(), &blend, 0.0f, 50.0f, "%.0f %%"))
         st.form.blend = std::clamp(blend / 100.0f, 0.0f, 0.5f);
     Tip("soft.blend.tip");
 
@@ -706,7 +706,7 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
         Tip(st.form.copyAll ? "soft.chains.copied.tip" : "soft.chains.tip");
         int detail = static_cast<int>(st.form.detail);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        if (ImGui::SliderInt(Id("soft.detail").c_str(), &detail, 0, 96)) {
+        if (ui::SliderInt(Id("soft.detail").c_str(), &detail, 0, 96)) {
             st.form.detail = static_cast<u32>(std::clamp(detail, 0, 96));
             st.detailByHand = true;
         }
@@ -771,8 +771,7 @@ void SoftEditor::RemakeAs(edit::EditSession& session, const wem::SoftBody& setti
     if (session.Commit(edit::RemakeSoft(session.Document(), session.ModelIndex(), session.Profile(), settings,
                                         &report, &unbaked))) {
         char line[256];
-        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies,
-                     report.surface.made);
+        i18n::Format(line, sizeof line, "soft.remade", report.asTheyAre, report.copies, report.surface.made);
         soft.status.Done(line);
         // The lumps are numbered again, so their baked tracks went (§11.4).
         SayUnbaked(unbaked);
@@ -839,7 +838,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             return;
         f32 blend = blend_ * 100.0f;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        if (ImGui::SliderFloat(Id("soft.blend").c_str(), &blend, 0.0f, 50.0f, "%.0f %%"))
+        if (ui::SliderFloat(Id("soft.blend").c_str(), &blend, 0.0f, 50.0f, "%.0f %%"))
             blend_ = std::clamp(blend / 100.0f, 0.0f, 0.5f);
         held_ = held_ || ImGui::IsItemActive();
         if (ImGui::IsItemDeactivated()) {
@@ -876,7 +875,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             return;
         }
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        ImGui::SliderInt(Id("soft.detail").c_str(), &detail_, 0, 96);
+        ui::SliderInt(Id("soft.detail").c_str(), &detail_, 0, 96, "%d", ImGuiSliderFlags_AlwaysClamp);
         held_ = held_ || ImGui::IsItemActive();
         if (ImGui::IsItemDeactivated()) {
             held_ = false;
@@ -1234,17 +1233,17 @@ void SoftEditor::BuildBrush(edit::EditSession& session) {
     Tip("soft.brush.tip");
     const f32 width = ImGui::GetContentRegionAvail().x * 0.5f;
     ImGui::SetNextItemWidth(width);
-    ImGui::SliderFloat(Id("soft.brush.radius").c_str(), &st.brushPixels, 4.0f, 200.0f, "%.0f px");
+    ui::SliderFloat(Id("soft.brush.radius").c_str(), &st.brushPixels, 4.0f, 200.0f, "%.0f px");
     StepTip("soft.brush.radius.tip", hotkeys::Hotkey::SoftRadiusDown, hotkeys::Hotkey::SoftRadiusUp);
     f32 strength = st.brushStrength * 100.0f;
     ImGui::SetNextItemWidth(width);
-    if (ImGui::SliderFloat(Id("soft.brush.strength").c_str(), &strength, 1.0f, 100.0f, "%.0f %%"))
+    if (ui::SliderFloat(Id("soft.brush.strength").c_str(), &strength, 1.0f, 100.0f, "%.0f %%"))
         st.brushStrength = std::clamp(strength / 100.0f, 0.01f, 1.0f);
     StepTip("soft.brush.strength.tip", hotkeys::Hotkey::SoftStrengthDown, hotkeys::Hotkey::SoftStrengthUp);
     if (st.brushMode == edit::SoftBrushMode::Set) {
         f32 value = st.brushValue * 100.0f;
         ImGui::SetNextItemWidth(width);
-        if (ImGui::SliderFloat(Id("soft.brush.value").c_str(), &value, 0.0f, 100.0f, "%.0f %%"))
+        if (ui::SliderFloat(Id("soft.brush.value").c_str(), &value, 0.0f, 100.0f, "%.0f %%"))
             st.brushValue = std::clamp(value / 100.0f, 0.0f, 1.0f);
         Tip("soft.brush.value.tip");
     }
@@ -1504,7 +1503,7 @@ void SoftEditor::BuildFold(edit::EditSession& session) {
     ui::WrappedText(T("soft.fold.intro"), ImGui::GetFontSize() * 26.0f);
     f32 under = st.foldUnder * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
-    if (ImGui::SliderFloat(Id("soft.fold.under").c_str(), &under, 1.0f, 40.0f, "%.0f %%"))
+    if (ui::SliderFloat(Id("soft.fold.under").c_str(), &under, 1.0f, 40.0f, "%.0f %%"))
         st.foldUnder = std::clamp(under / 100.0f, 0.01f, 0.4f);
     // The cost, before it is taken: counted when the threshold is let go.
     const u64 key = KeyOf(session, soft.body) ^ (static_cast<u64>(st.foldUnder * 1000.0f) << 1);

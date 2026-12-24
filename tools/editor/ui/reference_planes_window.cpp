@@ -8,6 +8,7 @@
 #include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/model/model_instance.h"
 #include "thumbnail_framing.h"
 #include "ui/file_dialogs.h"
@@ -96,7 +97,7 @@ void EndForm() {
 
 /// A length in model units, typed or dragged.
 bool Units(const char* id, f32& value, f32 lo, f32 hi) {
-    const bool changed = ImGui::DragFloat(id, &value, 0.1f, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    const bool changed = ui::DragFloat(id, &value, 0.1f, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     return changed;
 }
 
@@ -113,8 +114,8 @@ bool PixelNumbers(const char* id, const ReferenceRegion& shown, f32 w, f32 h, f3
         if (i)
             ImGui::SameLine(0.0f, gap);
         ImGui::SetNextItemWidth(each);
-        edited |= ImGui::DragFloat("##v", &values[i], 1.0f, i < 2 ? 0.0f : 1.0f, bounds[i], "%.0f",
-                                   ImGuiSliderFlags_AlwaysClamp);
+        edited |= ui::DragFloat("##v", &values[i], 1.0f, i < 2 ? 0.0f : 1.0f, bounds[i], "%.0f",
+                                ImGuiSliderFlags_AlwaysClamp);
         ImGui::PopID();
     }
     ImGui::PopID();
@@ -1109,7 +1110,7 @@ bool ReferencePlanesWindow::BuildLook(ReferencePlane& plane) {
     if (!BeginForm("##look"))
         return false;
     Row("refplane.opacity");
-    changed |= ImGui::SliderFloat("##opacity", &plane.opacity, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    changed |= ui::SliderFloat("##opacity", &plane.opacity, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     Row("refplane.draw", "refplane.draw.tip");
     {
         constexpr const char* kDraws[] = {"refplane.draw.behind", "refplane.draw.scene", "refplane.draw.over"};
@@ -1130,12 +1131,12 @@ bool ReferencePlanesWindow::BuildLook(ReferencePlane& plane) {
     changed |= Units("##step", plane.gridStep, 0.01f, 1.0e5f);
     Row("refplane.grid_major", "refplane.grid_major.tip");
     if (int major = static_cast<int>(plane.gridMajor);
-        ImGui::DragInt("##major", &major, 0.1f, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        ui::DragInt("##major", &major, 0.1f, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         plane.gridMajor = static_cast<u32>(major);
         changed = true;
     }
     Row("refplane.grid_color");
-    changed |= ImGui::ColorEdit4("##colour", plane.gridColor, ImGuiColorEditFlags_AlphaBar);
+    changed |= ui::ColorEdit4("##colour", plane.gridColor, ImGuiColorEditFlags_AlphaBar);
     ImGui::EndDisabled();
     EndForm();
     return changed;

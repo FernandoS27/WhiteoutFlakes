@@ -90,6 +90,9 @@ private:
     /// the default backend changes.
     std::vector<std::string> devices_;
     i32 devicesBackend_ = -1;
+    /// Whether each backend the combo lists has a device here, asked when it is
+    /// first opened.
+    std::vector<bool> backendWorks_;
 
     // IO edit buffers: the whole of one profile's settings. The page's state,
     // not a mirror of the provider — the provider holds only the ACTIVE profile,

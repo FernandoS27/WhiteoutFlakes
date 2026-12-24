@@ -51,6 +51,10 @@ void OpenInBrowser(const std::filesystem::path& page);
 /// `pt_BR.UTF-8`); empty when it says none. `i18n::languageFromLocale` reads it.
 std::string SystemLanguageCode();
 
+/// @p text in the system's own message box, for a failure that leaves no
+/// window to say it in. On stderr alone where there is no such box to call.
+void ShowFailure(const std::string& title, const std::string& text);
+
 /// Whether the system already trades the mouse's two buttons before the
 /// program sees them. Windows says; elsewhere false, as nothing asks.
 bool SystemSwapsMouseButtons();

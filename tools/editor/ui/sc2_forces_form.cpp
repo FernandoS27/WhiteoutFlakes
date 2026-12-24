@@ -6,6 +6,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/force_channels.h"
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
@@ -240,7 +241,7 @@ u32 BuildSc2Forces(edit::EditSession& session, u32 node, u32 mixed, const Sc2For
         ImGui::Indent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
         f32 strength = drag.editing && drag.node == n ? drag.strength : field.strength;
         ImGui::SetNextItemWidth(120.0f);
-        ImGui::DragFloat(T("physics.force.strength"), &strength, std::max(g * 0.01f, 0.01f), -1.0e9f, 1.0e9f, "%.2f");
+        ui::DragFloat(T("physics.force.strength"), &strength, std::max(g * 0.01f, 0.01f), -1.0e9f, 1.0e9f, "%.2f");
         if (ImGui::IsItemActive()) {
             drag.node = n;
             drag.editing = true;

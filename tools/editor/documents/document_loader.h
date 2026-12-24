@@ -25,6 +25,7 @@
 
 namespace whiteout::flakes::io {
 class IContentProvider;
+class LoadTaskRunner;
 struct WemDocument;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer {
@@ -41,7 +42,8 @@ struct Document;
 class DocumentLoader {
 public:
     DocumentLoader(renderer::RenderService& service, DocumentManager& documents,
-                   PlaybackController& playback, StorageSession& session);
+                   PlaybackController& playback, StorageSession& session,
+                   io::LoadTaskRunner& tasks);
 
     /// Synchronous open into a new tab: what the command line and the gates use,
     /// since their work follows immediately. `.pkb`/`.pkfx` go to LoadEffect, and
@@ -61,8 +63,15 @@ public:
 
     // ---- WEM interchange ----
     /// Parse @p path far enough to ask what profiles it offers. Null when it is
-    /// not a WEM or glTF file. Hand the result to OpenWemAs to read it once.
-    std::shared_ptr<io::WemDocument> PeekWemDocument(const std::filesystem::path& path);
+    /// not a WEM or glTF file, or a damaged one, which @p why then says. Hand
+    /// the result to OpenWemAs to read it once.
+    std::shared_ptr<io::WemDocument> PeekWemDocument(const std::filesystem::path& path,
+                                                     std::string* why = nullptr);
+    /// The same behind the progress modal, off the window's thread. @p then is
+    /// called back on it, with null when the file was not read: refused, which
+    /// is said here, or cancelled.
+    void ReadWemDocumentAsync(const std::filesystem::path& path,
+                              std::function<void(std::shared_ptr<io::WemDocument>)> then);
     /// `--wem-profile`: the profile a `.wem` opens as when nobody picks one.
     void SetPreferredWemProfile(::whiteout::models::wem::ProfileId profile) {
         preferredWemProfile_ = profile;
@@ -88,6 +97,11 @@ public:
     /// Mode from here (EDIT_MODE_DESIGN.md §1.1).
     void SetOnInterchangeOpened(std::function<void()> callback) {
         onInterchangeOpened_ = std::move(callback);
+    }
+    /// Called when such a file is not opened because it could not be read, with
+    /// what was wrong when the reader said (English, as the log has it).
+    void SetOnOpenRefused(std::function<void(const std::filesystem::path&, const std::string&)> callback) {
+        onOpenRefused_ = std::move(callback);
     }
 
     /// A path inside @p provider's storage (CASC `:` / `\` separators), as the
@@ -121,6 +135,8 @@ public:
     void RestyleOrReload(const std::function<bool(u32 focusActor)>& restyle);
 
 private:
+    /// Logs that @p path could not be read and tells the host.
+    void Refuse(const std::filesystem::path& path, const std::string& why);
     /// @p title labels the tab; empty takes the file's stem, which is what
     /// every open but New has.
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
@@ -137,6 +153,7 @@ private:
     DocumentManager& documents_;
     PlaybackController& playback_;
     StorageSession& session_;
+    io::LoadTaskRunner& tasks_;
 
     bool forceHd_ = false;
     std::vector<std::filesystem::path> pendingInitialOpens_;
@@ -148,6 +165,7 @@ private:
     ::whiteout::models::wem::ProfileId preferredWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     std::optional<::whiteout::models::wem::LengthUnit> importUnits_;
     std::function<void()> onInterchangeOpened_;
+    std::function<void(const std::filesystem::path&, const std::string&)> onOpenRefused_;
 };
 
 } // namespace whiteout::flakes

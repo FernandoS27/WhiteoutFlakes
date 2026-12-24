@@ -360,3 +360,64 @@ TEST_CASE("nothing changes while an animation plays", "[r0]") {
     CHECK(play.particleStates.front().emissionRate == Catch::Approx(40.0f));
     CHECK(play.attachmentStates.front().visibility == Catch::Approx(0.0f));
 }
+
+namespace {
+
+mdx::Bone BoneOf(u32 id, u32 parent) {
+    mdx::Bone bone;
+    bone.node.name = "bone";
+    bone.node.objectId = id;
+    bone.node.parentId = parent;
+    return bone;
+}
+
+} // namespace
+
+TEST_CASE("a node hierarchy stands whatever ids and parents its file holds", "[mdx][rest-pose]") {
+    constexpr u32 kNoParent = mdx::Node::NO_PARENT;
+    mdx::Model model;
+    model.pivotPoints = {{1, 0, 0}, {2, 0, 0}, {3, 0, 0}};
+    const auto build = [&](std::vector<mdx::Bone> bones) {
+        model.bones = std::move(bones);
+        io::MdxHierarchy hierarchy;
+        hierarchy.Build(model);
+        std::vector<Matrix44f> skin;
+        std::vector<Matrix44f> frames;
+        hierarchy.Evaluate(0, 0, 0, {}, skin, frames);
+        CHECK(skin.size() == model.bones.size());
+        // Every walk up ends.
+        for (const io::HierarchyNode& node : hierarchy.Nodes()) {
+            i32 up = node.parentIdx;
+            i32 steps = 0;
+            while (up >= 0 && steps <= hierarchy.NodeCount()) {
+                up = hierarchy.Nodes()[up].parentIdx;
+                ++steps;
+            }
+            CHECK(up < 0);
+        }
+        return hierarchy;
+    };
+
+    // An id before or past the pivots reads none of them.
+    for (const u32 id : {0xFFFFFFFFu, 0x80000000u, 3u}) {
+        const io::MdxHierarchy odd = build({BoneOf(0, kNoParent), BoneOf(id, 0)});
+        CHECK(odd.Nodes()[1].pivot.x == 0.0f);
+        CHECK(odd.Nodes()[1].parentIdx == 0);
+    }
+
+    // Two nodes with one id: it names the first.
+    const io::MdxHierarchy twice =
+        build({BoneOf(1, kNoParent), BoneOf(1, kNoParent), BoneOf(2, 1)});
+    CHECK(twice.ObjectIdToNodeIndex(1) == twice.BoneIndexToNodeIndex(0));
+    CHECK(twice.Nodes()[twice.BoneIndexToNodeIndex(2)].parentIdx == twice.BoneIndexToNodeIndex(0));
+
+    // A loop of two and a node on it, beside a whole tree: the tree is as it
+    // would be alone, and the loop is cut at its first node.
+    const io::MdxHierarchy loop = build({BoneOf(5, 6), BoneOf(6, 5), BoneOf(7, 6), BoneOf(1, 0),
+                                         BoneOf(0, kNoParent)});
+    CHECK(loop.Nodes()[loop.BoneIndexToNodeIndex(0)].parentIdx == -1);
+    CHECK(loop.Nodes()[loop.BoneIndexToNodeIndex(1)].parentIdx == loop.BoneIndexToNodeIndex(0));
+    CHECK(loop.Nodes()[loop.BoneIndexToNodeIndex(2)].parentIdx == loop.BoneIndexToNodeIndex(1));
+    CHECK(loop.Nodes()[loop.BoneIndexToNodeIndex(3)].parentIdx == loop.BoneIndexToNodeIndex(4));
+    CHECK(build({BoneOf(4, 4)}).Nodes()[0].parentIdx == -1);
+}

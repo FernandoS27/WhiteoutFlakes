@@ -1,6 +1,8 @@
 #include "max_plugin_ui.h"
 
+#include "backend_names.h"
 #include "imgui_viewcube.h"
+#include "number_fields.h"
 #include "render_window.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/camera.h"
@@ -33,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 
 namespace whiteout::flakes {
@@ -124,33 +127,6 @@ constexpr std::array<const char*, 4> kIblLabels = {"Portrait", "Day/Night", "Dun
 constexpr std::array<const char*, 3> kLightingLabels = {"InGame", "Glue", "Dynamic"};
 constexpr std::array<const char*, 4> kShadowLabels = {"Off", "1 cascade", "2 cascades",
                                                       "3 cascades"};
-constexpr std::array<const char*, 4> kBackendLabels = {"D3D11", "D3D12", "Vulkan", "WebGPU"};
-
-i32 BackendToIdx(gfx::GfxApi b) {
-    switch (b) {
-    case gfx::GfxApi::D3D11:
-        return 0;
-    case gfx::GfxApi::D3D12:
-        return 1;
-    case gfx::GfxApi::Vulkan:
-        return 2;
-    case gfx::GfxApi::WebGPU:
-        return 3;
-    }
-    return 1;
-}
-gfx::GfxApi IdxToBackend(i32 idx) {
-    switch (idx) {
-    case 0:
-        return gfx::GfxApi::D3D11;
-    case 2:
-        return gfx::GfxApi::Vulkan;
-    case 3:
-        return gfx::GfxApi::WebGPU;
-    default:
-        return gfx::GfxApi::D3D12;
-    }
-}
 
 } // namespace
 
@@ -341,7 +317,7 @@ void MaxPluginUI::BuildToolbar() {
         ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel;
         ImGui::TextUnformatted("Team:");
         ImGui::SameLine();
-        if (ImGui::ColorEdit3("##team", col, flags) && focus) {
+        if (ui::ColorEdit3("##team", col, flags) && focus) {
             focus->SetTeamColor(static_cast<u8>(col[0] * 255.0f), static_cast<u8>(col[1] * 255.0f),
                                 static_cast<u8>(col[2] * 255.0f));
         }
@@ -385,7 +361,7 @@ void MaxPluginUI::BuildSettingsWindow() {
                 static_cast<f32>((bg >> 8) & 0xFFu) / 255.0f,
                 static_cast<f32>((bg >> 16) & 0xFFu) / 255.0f,
             };
-            if (ImGui::ColorEdit3("Background", col)) {
+            if (ui::ColorEdit3("Background", col)) {
                 svc.Settings().SetBackgroundColor(static_cast<u8>(col[0] * 255.0f),
                                                   static_cast<u8>(col[1] * 255.0f),
                                                   static_cast<u8>(col[2] * 255.0f));
@@ -396,7 +372,7 @@ void MaxPluginUI::BuildSettingsWindow() {
         // ---- Exposure ----
         {
             f32 exposure = svc.Settings().GetTonemapExposure();
-            if (ImGui::SliderFloat("Exposure", &exposure, 0.0f, 3.0f, "%.2f")) {
+            if (ui::SliderFloat("Exposure", &exposure, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                 svc.Settings().SetTonemapExposure(exposure);
                 SaveIni(win_);
             }
@@ -405,7 +381,7 @@ void MaxPluginUI::BuildSettingsWindow() {
         // ---- Sound volume ----
         {
             f32 vol = svc.Sound().GetVolume();
-            if (ImGui::SliderFloat("SND Volume", &vol, 0.0f, 1.0f, "%.2f")) {
+            if (ui::SliderFloat("SND Volume", &vol, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                 svc.Sound().SetVolume(vol);
                 SaveIni(win_);
             }
@@ -417,7 +393,7 @@ void MaxPluginUI::BuildSettingsWindow() {
         if (auto* dnc = svc.GetDncService()) {
             const f32 hpd = dnc->GetHoursPerDay();
             f32 tod = dnc->GetTimeOfDay();
-            if (ImGui::SliderFloat("Time of Day", &tod, 0.0f, hpd, "%.2f h")) {
+            if (ui::SliderFloat("Time of Day", &tod, 0.0f, hpd, "%.2f h", ImGuiSliderFlags_AlwaysClamp)) {
                 dnc->SetTimeOfDay(tod);
                 SaveIni(win_);
             }
@@ -483,22 +459,25 @@ void MaxPluginUI::BuildSettingsWindow() {
 
         // ---- Default backend ----
         {
-            i32 sel = BackendToIdx(svc.Settings().DefaultBackend());
-            if (ImGui::Combo("Backend", &sel, kBackendLabels.data(),
-                             static_cast<i32>(kBackendLabels.size()))) {
-                svc.Settings().SetDefaultBackend(IdxToBackend(sel));
-                SaveIni(win_);
+            const gfx::GfxApi current = svc.Settings().DefaultBackend();
+            if (ImGui::BeginCombo("Backend", tools::BackendNameOf(current).label.data())) {
+                for (const gfx::GfxApi api : tools::kSettingsBackends) {
+                    if (ImGui::Selectable(tools::BackendNameOf(api).label.data(), api == current)) {
+                        svc.Settings().SetDefaultBackend(api);
+                        SaveIni(win_);
+                    }
+                }
+                ImGui::EndCombo();
             }
         }
 
         // ---- Preferred device ----
         {
             static std::vector<std::string> devices;
-            static i32 lastBackendIdx = -1;
-            const i32 curBackendIdx = BackendToIdx(svc.Settings().DefaultBackend());
-            if (curBackendIdx != lastBackendIdx) {
-                devices = gfx::EnumerateDevices(svc.Settings().DefaultBackend());
-                lastBackendIdx = curBackendIdx;
+            static std::optional<gfx::GfxApi> listed;
+            if (const gfx::GfxApi api = svc.Settings().DefaultBackend(); listed != api) {
+                devices = gfx::EnumerateDevices(api);
+                listed = api;
             }
             const std::string& cur = svc.Settings().PreferredDevice();
             const char* preview = cur.empty() ? "(Auto - highest VRAM)" : cur.c_str();

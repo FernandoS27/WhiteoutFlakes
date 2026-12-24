@@ -14,6 +14,7 @@
 #include "edit/texture_sets.h"
 #include "export/texture_io.h"
 #include "imgui_palette.h"
+#include "number_fields.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/file_dialogs.h"
 #include "ui/form_kit.h"
@@ -145,7 +146,7 @@ void MaterialPanel::BuildTextureForm(edit::EditSession& session, u32 texture) {
         }
         // Other...: an integer, for an id Warcraft III backs with nothing named.
         u32 id = current.replaceableId;
-        if (ImGui::InputScalar(T("tex.field.replaceable_id"), ImGuiDataType_U32, &id) && id != 0 &&
+        if (ui::InputScalar(T("tex.field.replaceable_id"), ImGuiDataType_U32, &id) && id != 0 &&
             id != current.replaceableId) {
             wem::TextureRef value = current;
             value.replaceableId = id;

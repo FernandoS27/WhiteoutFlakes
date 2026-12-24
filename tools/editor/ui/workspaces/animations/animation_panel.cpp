@@ -16,6 +16,7 @@
 #include "edit/timeline_state.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/services/curve_editor.h"
 #include "ui/services/key_properties.h"
@@ -223,7 +224,7 @@ void AnimationPanel::BuildPoses(edit::EditSession& session) {
         return;
     }
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::SliderFloat(T("poses.amount"), &poseAmount_, 0.0f, 1.5f, "%.2f");
+    ui::SliderFloat(T("poses.amount"), &poseAmount_, 0.0f, 1.5f, "%.2f");
     TipOf("poses.amount.tip");
     ImGui::Checkbox(T("poses.mirror"), &poseMirror_);
     TipOf("poses.mirror.tip");
@@ -325,7 +326,7 @@ void AnimationPanel::BuildHoldWindow(edit::EditSession& session) {
     else
         ImGui::TextDisabled("%s", T("ik.hold.no_range"));
     ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-    ImGui::InputInt(T("ik.hold.ease"), &holdEaseMs_, 10, 50);
+    ui::InputInt(T("ik.hold.ease"), &holdEaseMs_, 10, 50);
     holdEaseMs_ = std::clamp(holdEaseMs_, 0, static_cast<i32>(to > from ? (to - from) / 2 : 0));
     TipOf("ik.hold.ease.tip");
     edit::HoldOptions options;
@@ -410,9 +411,9 @@ void AnimationPanel::BuildMix(edit::EditSession& session) {
                 i18n::Formatted("app.label_value", T("mix.priorities"), priorities(clip)).c_str());
         }
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        ImGui::SliderFloat(T("mix.weight"), &play.weight, 0.0f, 1.0f, "%.2f");
+        ui::SliderFloat(T("mix.weight"), &play.weight, 0.0f, 1.0f, "%.2f");
         ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
-        ImGui::DragInt(T("mix.offset"), &play.offsetMs, 5.0f);
+        ui::DragInt(T("mix.offset"), &play.offsetMs, 5.0f);
         if (ImGui::Button(T("mix.sync")))
             play.offsetMs = 0;
         if (ImGui::IsItemHovered())

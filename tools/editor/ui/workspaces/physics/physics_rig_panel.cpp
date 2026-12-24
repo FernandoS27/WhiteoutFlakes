@@ -24,6 +24,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/force_channels.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -381,11 +382,11 @@ void PhysicsRigPanel::BuildBodyMore(edit::EditSession& session) {
     }
     // The least share of a vertex's weight *Bone's vertices* counts; the ghost
     // follows it (§5.3).
-    ImGui::SliderFloat(Id("physics.create.influence").c_str(), &view.influence, 0.05f, 1.0f, "%.2f");
+    ui::SliderFloat(Id("physics.create.influence").c_str(), &view.influence, 0.05f, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.create.influence.tip"));
     i32 hullPoints = static_cast<i32>(form.hullPoints);
-    if (ImGui::SliderInt(Id("physics.create.hull_points").c_str(), &hullPoints, 4, 64))
+    if (ui::SliderInt(Id("physics.create.hull_points").c_str(), &hullPoints, 4, 64, "%d", ImGuiSliderFlags_AlwaysClamp))
         form.hullPoints = static_cast<u32>(hullPoints);
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.create.hull_points.tip"));
@@ -789,15 +790,15 @@ void PhysicsRigPanel::BuildRagdollTab(edit::EditSession& session) {
     shapeCombo("physics.ragdoll.limbs", recipe_.limbs);
     shapeCombo("physics.ragdoll.props", recipe_.props);
     i32 hullPoints = recipe_.hullPoints;
-    if (ImGui::SliderInt(Id("physics.create.hull_points").c_str(), &hullPoints, 4, 64))
+    if (ui::SliderInt(Id("physics.create.hull_points").c_str(), &hullPoints, 4, 64, "%d", ImGuiSliderFlags_AlwaysClamp))
         recipe_.hullPoints = static_cast<u8>(hullPoints);
     f32 tightness = recipe_.tightness * 100.0f;
-    if (ImGui::SliderFloat(Id("physics.ragdoll.tightness").c_str(), &tightness, 10.0f, 100.0f, "%.0f %%"))
+    if (ui::SliderFloat(Id("physics.ragdoll.tightness").c_str(), &tightness, 10.0f, 100.0f, "%.0f %%"))
         recipe_.tightness = tightness / 100.0f;
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.ragdoll.tightness.tip"));
     f32 thickness = recipe_.thickness * 100.0f;
-    if (ImGui::SliderFloat(Id("physics.ragdoll.thickness").c_str(), &thickness, 10.0f, 300.0f, "%.0f %%"))
+    if (ui::SliderFloat(Id("physics.ragdoll.thickness").c_str(), &thickness, 10.0f, 300.0f, "%.0f %%"))
         recipe_.thickness = thickness / 100.0f;
     if (ImGui::IsItemHovered())
         ui::Tooltip(T("physics.ragdoll.thickness.tip"));
@@ -821,8 +822,8 @@ void PhysicsRigPanel::BuildRagdollTab(edit::EditSession& session) {
                 recipe_.material = preset.id;
         ImGui::EndCombo();
     }
-    ImGui::DragFloat(Id("physics.body.linear_damping").c_str(), &recipe_.linearDamping, 0.01f, 0.0f, 100.0f, "%.2f");
-    ImGui::DragFloat(Id("physics.body.angular_damping").c_str(), &recipe_.angularDamping, 0.01f, 0.0f, 100.0f, "%.2f");
+    ui::DragFloat(Id("physics.body.linear_damping").c_str(), &recipe_.linearDamping, 0.01f, 0.0f, 100.0f, "%.2f");
+    ui::DragFloat(Id("physics.body.angular_damping").c_str(), &recipe_.angularDamping, 0.01f, 0.0f, 100.0f, "%.2f");
 
     ImGui::SeparatorText(T("physics.ragdoll.select_figure"));
     ImGui::Checkbox(Id("physics.ragdoll.weld_props").c_str(), &recipe_.weldProps);

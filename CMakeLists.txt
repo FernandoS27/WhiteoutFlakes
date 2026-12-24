@@ -1463,6 +1463,16 @@ target_link_libraries(WhiteoutFlakesGfx PUBLIC whiteout_lib)
 if(WIN32)
     target_link_libraries(WhiteoutFlakesGfx PRIVATE d3d11.lib d3d12.lib dxgi.lib)
 endif()
+# vulkan-1.dll comes with a graphics driver, and an old Windows has no
+# d3d12.dll: loaded on first use, so that a program using this library starts
+# without them. gfx::BackendAvailable asks before that first use. Not in a
+# MinGW build, whose linker has no such option.
+if(MSVC)
+    target_link_libraries(WhiteoutFlakesGfx PRIVATE delayimp.lib)
+    # 4199: a test that links the library and calls neither.
+    target_link_options(WhiteoutFlakesGfx INTERFACE
+        /DELAYLOAD:vulkan-1.dll /DELAYLOAD:d3d12.dll /IGNORE:4199)
+endif()
 
 # Tracy lives on WhiteoutFlakesGfx PUBLIC so consumers of the gfx
 # library (the renderer, tools) pick up TRACY_ENABLE transitively and
@@ -2326,6 +2336,8 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     # Minimize, Maximize and Close for the hosts' floating windows, and the
     # tray: here for the same reason, the panel being one of those windows.
     tools/common/imgui_window_chrome.cpp
+    # The number fields every host's UI takes its values through.
+    tools/common/number_fields.cpp
     # The sizes those windows and their panes are dragged to, kept with the
     # window layout.
     tools/common/imgui_saved_sizes.cpp
@@ -3096,6 +3108,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # point table, what the panel and the Problems view show, and the journal
     # entries the commands make.
     tools/editor/edit/skin_edits.cpp
+    tools/editor/edit/envelope_preview.cpp
     tools/editor/edit/skin_test_poses.cpp
     tools/editor/edit/skin_setup_edit.cpp
     tools/editor/edit/uv_edit.cpp
@@ -3211,6 +3224,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/host/edit_document.cpp
     tools/editor/edit/host/choices_host.cpp
     tools/editor/edit/host/feed_host.cpp
+    tools/editor/edit/host/off_frame_host.cpp
     tools/editor/edit/host/physics_host.cpp
     tools/editor/edit/host/timeline_host.cpp
     tools/editor/edit/host/workshop_host.cpp
@@ -3271,6 +3285,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/welcome_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/editor/ui/about_window.cpp
+    tools/editor/ui/backend_notice.cpp
     tools/editor/ui/update_window.cpp
     # Help ▸ Guide: the staged guide's page for what the window shows.
     tools/editor/ui/help_guide.cpp

@@ -24,6 +24,7 @@
 #include <imgui.h>
 
 #include <span>
+#include <vector>
 
 namespace whiteout::flakes::tools {
 
@@ -57,6 +58,9 @@ struct Snap {
     f32 px = -1.0f;
 };
 Snap Magnet(const View& view, f64 ms, std::span<const f64> edges, f32 radiusPx);
+/// The cycle ends of a bar `[startMs, endMs]` that are in sight; none when they
+/// stand closer than 3 pixels. A long bar repeats a million times past the view.
+std::vector<f64> CycleEnds(const View& view, f64 startMs, f64 endMs, f64 cycleMs);
 
 } // namespace clipbars
 

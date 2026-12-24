@@ -1,6 +1,7 @@
 #include "ui/setting_rows.h"
 
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/ui_metrics.h"
 
 #include <imgui.h>
@@ -21,7 +22,8 @@ bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSett
     f32 value = (settings.*setting.get)();
     if (setting.fieldWidth)
         ImGui::SetNextItemWidth(kSettingsFieldWidth);
-    if (!ImGui::SliderFloat(i18n::tr(setting.labelKey), &value, setting.min, setting.max, setting.format))
+    if (!ui::SliderFloat(i18n::tr(setting.labelKey), &value, setting.min, setting.max, setting.format,
+                         ImGuiSliderFlags_AlwaysClamp))
         return false;
     (settings.*setting.set)(value);
     return true;

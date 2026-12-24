@@ -6,6 +6,7 @@
 #include "edit/edit_session.h"
 #include "icon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/services/element_overlay.h"
@@ -111,7 +112,7 @@ void MeshPanel::BuildPivotSection(edit::EditSession& session) {
     }
     Tip("edit.mesh.pivot.mode.tip", Hotkey::MeshPivotNext);
     if (pivot.mode == PivotMode::Placed) {
-        ImGui::DragFloat3(T("track.position"), &pivot.placed.x, 0.1f, 0.0f, 0.0f, "%.3f");
+        ui::DragFloat3(T("track.position"), &pivot.placed.x, 0.1f, 0.0f, 0.0f, "%.3f");
         Tip("edit.mesh.pivot.at.tip");
     }
     if (ui::IconButton("place", ui::Icon::Pointer, T("edit.mesh.pivot.place"), ImGui::GetContentRegionAvail().x,

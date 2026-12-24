@@ -1,6 +1,7 @@
 #include "edit/anim_layers.h"
 
 #include "edit/anim_clip_read.h"
+#include "edit/anim_clips.h"
 #include "edit/anim_curves.h"
 #include "edit/anim_key_ops.h"
 #include "edit/anim_layers_cache.h"
@@ -317,13 +318,15 @@ f32 LayerStrengthAt(const wem::Document& document, const AnimLayer& layer, f64 m
 u32 LayeringMs(const wem::Document& document, const AnimLayering& layering) {
     if (layering.main.clip >= document.clips.size())
         return 0;
+    const u32 mainMs = ClipMsOf(document, layering.main.clip);
+    const u32 longest = std::max(kLongestClipMs, mainMs);
     if (layering.lengthMs > 0)
-        return layering.lengthMs;
-    i64 end = BarEndMs(layering.main.bar, ClipMsOf(document, layering.main.clip));
+        return std::min(layering.lengthMs, longest);
+    i64 end = BarEndMs(layering.main.bar, mainMs);
     for (const AnimLayer& layer : layering.layers)
         if (layer.enabled && layer.clip < document.clips.size())
             end = std::max(end, BarEndMs(layer.bar, ClipMsOf(document, layer.clip)));
-    return static_cast<u32>(std::max<i64>(end, 1));
+    return static_cast<u32>(std::clamp<i64>(end, 1, longest));
 }
 
 std::optional<f64> MainClipMsAt(const wem::Document& document, const AnimLayering& layering, f64 ms) {

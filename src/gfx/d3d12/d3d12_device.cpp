@@ -85,6 +85,26 @@ D3D12_SHADER_RESOURCE_VIEW_DESC TextureSrvDesc(const TextureDesc& desc, UINT arr
     return sd;
 }
 
+// A device on @p adapter when it can draw what this backend draws, else null:
+// a real GPU of feature level 11.0 that runs shader model 6.0, which every
+// program in the shader packs is compiled for and a level 11 GPU need not have.
+ID3D12Device* OpenAdapter(IDXGIAdapter1* adapter, const DXGI_ADAPTER_DESC1& desc) {
+    if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+        return nullptr;
+    ID3D12Device* device = nullptr;
+    if (FAILED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device))))
+        return nullptr;
+    D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_0};
+    if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) ||
+        model.HighestShaderModel < D3D_SHADER_MODEL_6_0) {
+        std::fprintf(stderr, "[d3d12] %s has no shader model 6.0\n",
+                     WideToUtf8(desc.Description).c_str());
+        device->Release();
+        return nullptr;
+    }
+    return device;
+}
+
 } // namespace
 
 std::vector<std::string> EnumerateAdapterNames() {
@@ -97,15 +117,13 @@ std::vector<std::string> EnumerateAdapterNames() {
     for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
         DXGI_ADAPTER_DESC1 desc{};
         adapter->GetDesc1(&desc);
-        // Skip both software adapters and ones that aren't D3D12-capable —
-        // EnumerateDevices(D3D12) should mirror what CreateDevice can use.
-        const bool isSoftware = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-        const bool isD3D12Capable =
-            !isSoftware && SUCCEEDED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0,
-                                                       __uuidof(ID3D12Device), nullptr));
+        // EnumerateDevices(D3D12) mirrors what CreateDevice can use.
+        ID3D12Device* device = OpenAdapter(adapter, desc);
         adapter->Release();
-        if (isD3D12Capable)
+        if (device) {
+            device->Release();
             names.push_back(WideToUtf8(desc.Description));
+        }
     }
     factory->Release();
     return names;
@@ -215,53 +233,38 @@ bool D3D12Device::CreateDeviceAndQueue() {
     // gfx::GetPreferredDevice() wins outright; otherwise fall back to
     // highest-VRAM D3D12-capable adapter.
     const std::string& preferred = gfx::GetPreferredDevice();
-    IDXGIAdapter1* bestAdapter = nullptr;
-    SIZE_T bestVRAM = 0;
+    DXGI_ADAPTER_DESC1 bestDesc{};
     {
         IDXGIAdapter1* adapter = nullptr;
         for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
             DXGI_ADAPTER_DESC1 desc{};
             adapter->GetDesc1(&desc);
-            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
-                adapter->Release();
-                continue;
-            }
-
-            if (SUCCEEDED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device),
-                                            nullptr))) {
-                if (!preferred.empty() && WideToUtf8(desc.Description) == preferred) {
-                    if (bestAdapter)
-                        bestAdapter->Release();
-                    bestAdapter = adapter;
-                    break; // exact name match wins regardless of VRAM
-                }
-                if (desc.DedicatedVideoMemory > bestVRAM) {
-                    if (bestAdapter)
-                        bestAdapter->Release();
-                    bestAdapter = adapter;
-                    bestVRAM = desc.DedicatedVideoMemory;
-                    continue;
-                }
-            }
+            ID3D12Device* device = OpenAdapter(adapter, desc);
             adapter->Release();
+            if (!device)
+                continue;
+            const bool named = !preferred.empty() && WideToUtf8(desc.Description) == preferred;
+            // One that shares the computer's memory may report none of its own.
+            if (named || !device_ || desc.DedicatedVideoMemory > bestDesc.DedicatedVideoMemory) {
+                SafeRelease(device_);
+                device_ = device;
+                bestDesc = desc;
+            } else {
+                device->Release();
+            }
+            if (named)
+                break; // exact name match wins regardless of VRAM
         }
     }
-
-    hr = D3D12CreateDevice(bestAdapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device_));
-    if (FAILED(hr)) {
-        if (bestAdapter)
-            bestAdapter->Release();
+    if (!device_) {
+        std::fprintf(stderr, "[d3d12] no GPU here runs this backend\n");
         return false;
     }
-
-    if (bestAdapter) {
-        DXGI_ADAPTER_DESC1 desc{};
-        bestAdapter->GetDesc1(&desc);
+    {
         char name[256]{};
         usize converted = 0;
-        wcstombs_s(&converted, name, sizeof(name), desc.Description, _TRUNCATE);
+        wcstombs_s(&converted, name, sizeof(name), bestDesc.Description, _TRUNCATE);
         deviceName_ = name;
-        bestAdapter->Release();
     }
 
     if (enableValidation_) {

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -97,7 +98,7 @@ D3D11Device::~D3D11Device() {
     SafeRelease(device_);
 }
 
-bool D3D11Device::Init(bool enableValidation) {
+bool D3D11Device::Init(bool enableValidation, bool software) {
 
     HRESULT hr = CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory_));
     if (FAILED(hr))
@@ -110,7 +111,7 @@ bool D3D11Device::Init(bool enableValidation) {
     const std::string& preferred = gfx::GetPreferredDevice();
     IDXGIAdapter1* bestAdapter = nullptr;
     SIZE_T bestVRAM = 0;
-    {
+    if (!software) {
         IDXGIAdapter1* adapter = nullptr;
         for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
             DXGI_ADAPTER_DESC1 desc{};
@@ -125,7 +126,8 @@ bool D3D11Device::Init(bool enableValidation) {
                 bestAdapter = adapter;
                 break; // exact name match wins regardless of VRAM
             }
-            if (desc.DedicatedVideoMemory > bestVRAM) {
+            // One that shares the computer's memory may report none of its own.
+            if (!bestAdapter || desc.DedicatedVideoMemory > bestVRAM) {
                 if (bestAdapter)
                     bestAdapter->Release();
                 bestAdapter = adapter;
@@ -140,10 +142,21 @@ bool D3D11Device::Init(bool enableValidation) {
     if (enableValidation)
         flags |= D3D11_CREATE_DEVICE_DEBUG;
 
-    D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
-    hr = D3D11CreateDevice(
-        bestAdapter, bestAdapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
-        flags, &featureLevel, 1, D3D11_SDK_VERSION, &device_, nullptr, &context_);
+    const D3D_DRIVER_TYPE driver = software      ? D3D_DRIVER_TYPE_WARP
+                                   : bestAdapter ? D3D_DRIVER_TYPE_UNKNOWN
+                                                 : D3D_DRIVER_TYPE_HARDWARE;
+    const auto create = [&] {
+        const D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
+        return D3D11CreateDevice(bestAdapter, driver, nullptr, flags, &featureLevel, 1,
+                                 D3D11_SDK_VERSION, &device_, nullptr, &context_);
+    };
+    hr = create();
+    // The debug layer is an optional part of Windows ("Graphics Tools").
+    if (hr == DXGI_ERROR_SDK_COMPONENT_MISSING && (flags & D3D11_CREATE_DEVICE_DEBUG)) {
+        std::fprintf(stderr, "[d3d11] no debug layer on this computer; going on without it\n");
+        flags &= ~static_cast<UINT>(D3D11_CREATE_DEVICE_DEBUG);
+        hr = create();
+    }
 
     if (bestAdapter) {
         DXGI_ADAPTER_DESC1 desc{};
@@ -155,8 +168,13 @@ bool D3D11Device::Init(bool enableValidation) {
         bestAdapter->Release();
     }
 
-    if (FAILED(hr))
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[d3d11] no %s device of feature level 11.0 (0x%08lX)\n",
+                     software ? "software" : "GPU", static_cast<unsigned long>(hr));
         return false;
+    }
+    if (software)
+        deviceName_ = "Microsoft Basic Render Driver (WARP)";
 
     immediateCtx_ = std::make_unique<D3D11CommandList>(*this);
     return true;

@@ -17,6 +17,7 @@
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "io/sc2/sc2_event_data.h"
+#include "number_fields.h"
 #include "session/storage_session.h"
 #include "texture_thumbnail_cache.h"
 #include "ui/form_kit.h"
@@ -280,8 +281,8 @@ void NodeInspector::Fields::Sc2Option(wem::EventPayload& event, const std::strin
         Live("blend", event.sc2Option, [&](std::string& v) {
             edit::Sc2LightPick now = edit::ParseSc2Light(v);
             i32 ms = static_cast<i32>(std::min<u32>(now.blendMs, 600000));
-            if (!ImGui::DragInt(T("edit.sc2event.light.blend"), &ms, 10.0f, 0, 600000, "%d ms",
-                                ImGuiSliderFlags_AlwaysClamp))
+            if (!ui::DragInt(T("edit.sc2event.light.blend"), &ms, 10.0f, 0, 600000, "%d ms",
+                             ImGuiSliderFlags_AlwaysClamp))
                 return false;
             now.blendMs = static_cast<u32>(ms);
             v = edit::FormatSc2Light(now);
@@ -338,8 +339,8 @@ void NodeInspector::Fields::Sc2Rtt(wem::EventPayload& event, const std::string& 
         Live("channel", event.sc2Option, [&](std::string& v) {
             edit::Sc2RttPick now = edit::ParseSc2Rtt(v);
             i32 channel = static_cast<i32>(now.channel);
-            if (!ImGui::SliderInt(T("edit.sc2event.rtt.channel"), &channel, 1,
-                                  static_cast<i32>(edit::kSc2RttChannels), "%d", ImGuiSliderFlags_AlwaysClamp))
+            if (!ui::SliderInt(T("edit.sc2event.rtt.channel"), &channel, 1,
+                               static_cast<i32>(edit::kSc2RttChannels), "%d", ImGuiSliderFlags_AlwaysClamp))
                 return false;
             now.channel = static_cast<u32>(channel);
             v = edit::FormatSc2Rtt(now);
@@ -396,8 +397,8 @@ void NodeInspector::Fields::Sc2Fade(wem::EventPayload& event, const std::string&
     Live("ms", event.sc2Option, [&](std::string& v) {
         edit::Sc2Fade now = edit::ParseSc2Fade(v);
         i32 ms = static_cast<i32>(std::min<u32>(now.ms, 600000));
-        if (!ImGui::DragInt(T("edit.sc2event.fade.ms"), &ms, 10.0f, 0, 600000, "%d ms",
-                            ImGuiSliderFlags_AlwaysClamp))
+        if (!ui::DragInt(T("edit.sc2event.fade.ms"), &ms, 10.0f, 0, 600000, "%d ms",
+                         ImGuiSliderFlags_AlwaysClamp))
             return false;
         now.ms = static_cast<u32>(ms);
         v = edit::FormatSc2Fade(now);
@@ -410,7 +411,7 @@ void NodeInspector::Fields::Sc2Fade(wem::EventPayload& event, const std::string&
                            static_cast<f32>((now.argb >> 8) & 0xFF) / 255.0f,
                            static_cast<f32>(now.argb & 0xFF) / 255.0f,
                            static_cast<f32>(now.argb >> 24) / 255.0f};
-            if (!ImGui::ColorEdit4(T("edit.sc2event.color"), argb, ImGuiColorEditFlags_AlphaBar))
+            if (!ui::ColorEdit4(T("edit.sc2event.color"), argb, ImGuiColorEditFlags_AlphaBar))
                 return false;
             const auto byte = [](f32 c) { return static_cast<u32>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
             now.argb = byte(argb[3]) << 24 | byte(argb[0]) << 16 | byte(argb[1]) << 8 | byte(argb[2]);
@@ -448,8 +449,8 @@ void NodeInspector::Fields::Sc2Fog(wem::EventPayload& event, const std::string& 
     const auto percent = [&](const char* id, const char* key, f32 edit::Sc2Fog::*field) {
         Live(id, event.sc2Option, [&](std::string& v) {
             edit::Sc2Fog now = edit::ParseSc2Fog(v);
-            if (!ImGui::DragFloat(T(key), &(now.*field), 0.1f, 0.0f, 1000.0f, "%.2f%%",
-                                  ImGuiSliderFlags_AlwaysClamp))
+            if (!ui::DragFloat(T(key), &(now.*field), 0.1f, 0.0f, 1000.0f, "%.2f%%",
+                               ImGuiSliderFlags_AlwaysClamp))
                 return false;
             v = edit::FormatSc2Fog(now);
             return true;
@@ -460,7 +461,7 @@ void NodeInspector::Fields::Sc2Fog(wem::EventPayload& event, const std::string& 
         edit::Sc2Fog now = edit::ParseSc2Fog(v);
         f32 rgb[3] = {static_cast<f32>((now.rgb >> 16) & 0xFF) / 255.0f,
                       static_cast<f32>((now.rgb >> 8) & 0xFF) / 255.0f, static_cast<f32>(now.rgb & 0xFF) / 255.0f};
-        if (!ImGui::ColorEdit3(T("edit.sc2event.color"), rgb))
+        if (!ui::ColorEdit3(T("edit.sc2event.color"), rgb))
             return false;
         const auto byte = [](f32 c) { return static_cast<u32>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
         now.rgb = byte(rgb[0]) << 16 | byte(rgb[1]) << 8 | byte(rgb[2]);
@@ -470,7 +471,7 @@ void NodeInspector::Fields::Sc2Fog(wem::EventPayload& event, const std::string& 
     percent("falloff", "edit.sc2event.fog.falloff", &edit::Sc2Fog::falloff);
     Live("height", event.sc2Option, [&](std::string& v) {
         edit::Sc2Fog now = edit::ParseSc2Fog(v);
-        if (!ImGui::DragFloat(T("edit.sc2event.fog.height"), &now.height, 0.1f, 0.0f, 0.0f, "%.2f"))
+        if (!ui::DragFloat(T("edit.sc2event.fog.height"), &now.height, 0.1f, 0.0f, 0.0f, "%.2f"))
             return false;
         v = edit::FormatSc2Fog(now);
         return true;

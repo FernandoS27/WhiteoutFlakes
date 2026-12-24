@@ -13,6 +13,7 @@
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/workshop/reduce_keys/key_reduce_editor.h"
@@ -84,8 +85,8 @@ void CurveFitEditor::BuildOptions(edit::EditSession& session) {
 
     ImGui::SeparatorText(T("curvefit.tolerance"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-    changed |= ImGui::SliderFloat("##tolerance", &settings.percent, 0.05f, 5.0f, "%.2f%%",
-                                  ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    changed |= ui::SliderFloat("##tolerance", &settings.percent, 0.05f, 5.0f, "%.2f%%",
+                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     Tip("curvefit.tolerance.tip");
     ImGui::SameLine();
     char units[96];
@@ -105,8 +106,8 @@ void CurveFitEditor::BuildOptions(edit::EditSession& session) {
     if (ImGui::TreeNode(T("curvefit.more"))) {
         ImGui::BeginDisabled(!settings.onlyWherePays);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
-        changed |= ImGui::SliderFloat(T("curvefit.worth"), &settings.worthPercent, 10.0f, 150.0f, "%.0f%%",
-                                      ImGuiSliderFlags_AlwaysClamp);
+        changed |= ui::SliderFloat(T("curvefit.worth"), &settings.worthPercent, 10.0f, 150.0f, "%.0f%%",
+                                   ImGuiSliderFlags_AlwaysClamp);
         Tip("curvefit.worth.tip");
         ImGui::EndDisabled();
         changed |= ImGui::Checkbox(T("curvefit.refine"), &settings.refine);

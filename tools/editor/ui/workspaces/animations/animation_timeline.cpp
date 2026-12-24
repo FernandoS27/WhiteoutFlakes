@@ -19,6 +19,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_timeline.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/color_theme.h"
 #include "ui/services/animation_manager.h"
 #include "ui/services/key_properties.h"
@@ -796,8 +797,8 @@ void AnimationTimeline::BuildControls(edit::EditSession& session) {
     SectionGap(gap, false);
     f32 typed = fps != 0 ? static_cast<f32>(FrameOf(timeline.ms, fps)) : static_cast<f32>(timeline.ms) / 1000.0f;
     ImGui::SetNextItemWidth(timeWidth);
-    if (ImGui::InputFloat("##timelinetime", &typed, 0.0f, 0.0f, fps != 0 ? "%g" : "%.3f",
-                          ImGuiInputTextFlags_EnterReturnsTrue))
+    if (ui::InputFloat("##timelinetime", &typed, 0.0f, 0.0f, fps != 0 ? "%g" : "%.3f",
+                       ImGuiInputTextFlags_EnterReturnsTrue))
         editor.SeekTimeline(tools::timeline::SnapMs(typed * 1000.0f / (fps != 0 ? static_cast<f32>(fps) : 1.0f),
                                                     edit::SnapStepMs(timeline), edit::SnapOn(timeline)));
     if (ImGui::IsItemHovered())
@@ -1062,8 +1063,7 @@ std::vector<edit::TrackColumn> AnimationTimeline::ColumnsNow(
     if (!edit::IsModelClip(session.Document(), session.ModelIndex(), timeline.clip))
         return {};
     if (const std::vector<edit::TrackLane> lanes = LanesOf(session); !lanes.empty())
-        return edit::BuildLaneColumns(session.Document(), session.ModelIndex(), timeline.clip, lanes,
-                                       timeline.filter);
+        return edit::BuildLaneColumns(session.Document(), session.ModelIndex(), timeline.clip, lanes, timeline.filter);
     return edit::BuildTrackColumns(session.Document(), session.ModelIndex(), timeline.clip, BarNodes(session),
                                    timeline.filter);
 }

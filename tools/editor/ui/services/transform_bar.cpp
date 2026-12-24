@@ -12,6 +12,7 @@
 #include "edit/transform_options.h"
 #include "imgui_palette.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/pick_lists.h"
 #include "ui/services/element_overlay.h"
@@ -143,7 +144,7 @@ void TransformBar::Build() {
             ImGui::PopStyleColor();
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-            ImGui::InputFloat("##value", &shown_[axis], 0.0f, 0.0f, format);
+            ui::InputFloat("##value", &shown_[axis], 0.0f, 0.0f, format);
             typing = typing || ImGui::IsItemActive();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                 if (any && note)
@@ -209,7 +210,8 @@ void TransformBar::BuildPose(edit::EditSession& session) {
         i32 ms = static_cast<i32>(std::min(pose.ms, duration));
         char label[32];
         std::snprintf(label, sizeof(label), "%.3f s", static_cast<double>(ms) / 1000.0);
-        if (ImGui::SliderInt("##transformbar.pose.ms", &ms, 0, static_cast<i32>(duration), label))
+        if (ui::SliderInt("##transformbar.pose.ms", &ms, 0, static_cast<i32>(duration), label,
+                          ImGuiSliderFlags_AlwaysClamp))
             pose.ms = static_cast<u32>(std::max(ms, 0));
     }
     ImGui::EndDisabled();

@@ -6,6 +6,7 @@
 // browsing/rendering logic lives in the library's StorageExplorer; this class is
 // only the window/device/ImGui boilerplate + per-frame dispatch.
 
+#include "backend_names.h"
 #include "storage_explorer.h"
 
 #include "renderer/render_service.h"
@@ -24,7 +25,7 @@ public:
     explicit ExplorerApp(renderer::RenderService& svc) : svc_(svc) {}
     ~ExplorerApp();
 
-    bool Open(int width, int height, gfx::GfxApi api);
+    bool Open(int width, int height, const BackendChoice& choice);
     void Close();
     bool ShouldClose() const;
     void Tick(float dt);
@@ -37,6 +38,7 @@ public:
     }
 
 private:
+    bool OpenDevice(const BackendTry& attempt, int width, int height);
     void InitImGui();
     void ShutdownImGui();
 
@@ -44,7 +46,6 @@ private:
 
     renderer::RenderService& svc_;
     GLFWwindow* window_ = nullptr;
-    gfx::GfxApi backend_ = gfx::GfxApi::D3D12;
     renderer::RenderTargetId targetId_ = 0;
     bool imguiInitialised_ = false;
     int lastFbW_ = 0;

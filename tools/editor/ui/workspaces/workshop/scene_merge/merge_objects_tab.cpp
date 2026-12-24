@@ -12,6 +12,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
+#include "number_fields.h"
 #include "ui/node_filter_bar.h"
 #include "ui/pick_lists.h"
 #include "ui/ui_context.h"
@@ -561,12 +562,12 @@ void SceneMergeWindow::BuildObjectBulk(edit::EditSession& session, WorkshopState
         changed |= ImGui::Checkbox(T("workshop.scale_keys"), &transfer.scale);
         int fps = static_cast<int>(transfer.fps);
         ImGui::SetNextItemWidth(120.0f * dpi);
-        if (ImGui::InputInt(T("workshop.option.fps"), &fps)) {
+        if (ui::InputInt(T("workshop.option.fps"), &fps)) {
             transfer.fps = static_cast<u32>(std::clamp(fps, 5, 120));
             changed = true;
         }
         ImGui::SetNextItemWidth(120.0f * dpi);
-        changed |= ImGui::DragFloat(T("workshop.option.reduce"), &transfer.reduceDegrees, 0.01f, 0.0f, 5.0f, "%.2f");
+        changed |= ui::DragFloat(T("workshop.option.reduce"), &transfer.reduceDegrees, 0.01f, 0.0f, 5.0f, "%.2f");
         if (changed)
             Touched(ws);
         ImGui::EndPopup();

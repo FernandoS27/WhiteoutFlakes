@@ -12,6 +12,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_layout.h"
@@ -176,7 +177,7 @@ void SkinPanel::BuildClassic() {
     if (tolerance_ <= 0.0f)
         tolerance_ = edit::DefaultClassicTolerance(mdl);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-    ImGui::DragFloat(T("skin.panel.classic.tolerance"), &tolerance_, 0.001f, 0.0f, 0.0f, "%.4f");
+    ui::DragFloat(T("skin.panel.classic.tolerance"), &tolerance_, 0.001f, 0.0f, 0.0f, "%.4f");
     const bool posed = !session->PoseStrip().AtRest();
     ImGui::BeginDisabled(!posed);
     if (ImGui::Button(T("skin.panel.classic.measure")))

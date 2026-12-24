@@ -24,6 +24,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
+#include "number_fields.h"
 #include "renderer/core/debug_view.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
@@ -638,7 +639,7 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::WeightOpacity:
         if (session) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-            ImGui::SliderFloat(label, &session->SkinView().opacity, 0.0f, 1.0f, "%.2f");
+            ui::SliderFloat(label, &session->SkinView().opacity, 0.0f, 1.0f, "%.2f");
         }
         break;
     case ViewRow::WeightContours:
@@ -771,8 +772,8 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         // Never dim: Check's Stretched row goes by it with the heat off too.
         if (session) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-            ImGui::SliderFloat(label, &session->UvView().stretchThreshold, 1.05f, 4.0f, "%.2f",
-                               ImGuiSliderFlags_AlwaysClamp);
+            ui::SliderFloat(label, &session->UvView().stretchThreshold, 1.05f, 4.0f, "%.2f",
+                            ImGuiSliderFlags_AlwaysClamp);
             ItemTip("uv.window.stretch_over.tip");
         }
         break;
@@ -799,7 +800,7 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         ImGui::BeginDisabled(!options.lines && options.tangents != edit::TangentShow::Lines);
         f32 length = options.lineLength * 100.0f;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        if (ImGui::SliderFloat(label, &length, 0.5f, 20.0f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat(label, &length, 0.5f, 20.0f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp))
             options.lineLength = length / 100.0f;
         ImGui::EndDisabled();
         ItemTip("edit.normals.view.line_length.tip");
@@ -959,7 +960,7 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         f32& share = row == ViewRow::ExplodedView ? ws.fracture.exploded : ws.portraitMask;
         f32 percent = share * 100.0f;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        if (ImGui::SliderFloat(label, &percent, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat(label, &percent, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
             share = percent / 100.0f;
         ItemTip(row == ViewRow::ExplodedView ? "fracture.exploded.tip" : "portrait.mask.tip");
         break;
@@ -1043,9 +1044,9 @@ void ViewportMenu::BuildSensitivity() {
         f32 percent = speeds.*slider.speed * 100.0f;
         ImGui::PushID(i);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-        if (ImGui::SliderFloat(T(slider.key), &percent, tuning::kCameraSpeedMin * 100.0f,
-                               tuning::kCameraSpeedMax * 100.0f, "%.0f%%",
-                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+        if (ui::SliderFloat(T(slider.key), &percent, tuning::kCameraSpeedMin * 100.0f,
+                            tuning::kCameraSpeedMax * 100.0f, "%.0f%%",
+                            ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
             speeds.*slider.speed = percent / 100.0f;
         settled |= ImGui::IsItemDeactivatedAfterEdit();
         ItemTip(slider.tip);
