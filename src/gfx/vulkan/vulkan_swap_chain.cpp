@@ -75,7 +75,7 @@ void CollectSubmitWaits(VulkanDeviceState& state, std::vector<vk::SemaphoreSubmi
 }
 
 bool CreateSwapchainObjects(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i32 height,
-                            Format colorFormat) {
+                            vk::Format preferredSrgb) {
     auto capsR = state.physicalDevice.getSurfaceCapabilitiesKHR(*sc.surface);
     if (capsR.result != vk::Result::eSuccess)
         return false;
@@ -101,7 +101,6 @@ bool CreateSwapchainObjects(VulkanDeviceState& state, SwapChainEntry& sc, i32 wi
     // the swap chain backbuffer) would then display ~2.2x too dark — the
     // tonemap-using HD path is less visibly affected because its output
     // is already in display-encoded space.
-    const vk::Format preferredSrgb = ToVkFormat(colorFormat);
     vk::SurfaceFormatKHR chosen{};
     bool found = false;
     auto pick = [&](vk::Format want) {
@@ -229,10 +228,8 @@ bool RebuildSwapchain(VulkanDeviceState& state, SwapChainEntry& sc, i32 width, i
     sc.viewsLinear.clear();
     sc.images.clear();
     sc.swapchain = nullptr; // raii destroy
-    const bool ok = CreateSwapchainObjects(state, sc, width, height,
-                                           sc.formatSrgb == vk::Format::eR8G8B8A8Srgb
-                                               ? Format::R8G8B8A8_UNORM_SRGB
-                                               : Format::B8G8R8A8_UNORM);
+    // Keep the format: the proxies hold on to the one they were created with.
+    const bool ok = CreateSwapchainObjects(state, sc, width, height, sc.formatSrgb);
     // The proxy textures are what the renderer holds. Their old images are
     // gone; the next acquire points them at a new one, at the new size —
     // BeginRenderPass takes its render area from the attachment's own size.
@@ -296,7 +293,7 @@ SwapChainHandle VulkanDevice::CreateSwapChain(void* nativeWindowHandle, i32 widt
         return SwapChainHandle::Invalid;
     }
 
-    if (!CreateSwapchainObjects(state, sc, width, height, colorFormat)) {
+    if (!CreateSwapchainObjects(state, sc, width, height, ToVkFormat(colorFormat))) {
         return SwapChainHandle::Invalid;
     }
 
