@@ -54,6 +54,12 @@ void Grow(::whiteout::flakes::ModelBounds& b, const ::whiteout::flakes::ModelBou
     }
 }
 
+void Collapse(Matrix44f& world) {
+    for (int row = 0; row < 3; ++row)
+        for (f32& v : world.data[row])
+            v = 0.0f;
+}
+
 OwAssembly Alone(ow::Model model, std::vector<OwSurface> surfaces) {
     OwAssembly out;
     OwPiece& body = out.pieces.emplace_back();
@@ -532,9 +538,7 @@ void OwModelAdapter::PutAwayProps(std::span<const ClipRef> plays,
     for (usize n = 1; n < world.size(); ++n) {
         away[n] = away[n] || away[static_cast<usize>(parents_[n])];
         if (away[n])
-            for (int row = 0; row < 3; ++row)
-                for (f32& v : world[n].data[row])
-                    v = 0.0f;
+            Collapse(world[n]);
     }
 }
 
@@ -572,14 +576,23 @@ FrameState OwModelAdapter::Evaluate(const PoseRequest& req) const {
     std::vector<ow::BoneTransform> pose;
     std::vector<ClipRef> plays;
     bool played = false; // else it is at its bind, which has every prop
+    std::vector<usize> unplaced; // pieces beside the body that no clip puts there
     for (usize p = 0; p < pieces_.size(); ++p) {
         const OwAnimation* animation = pieces_[p].animation.get();
-        if (!animation)
+        if (!animation) {
+            if (pieces_[p].beside)
+                unplaced.push_back(p);
             continue;
+        }
         plays.assign(req.clips.begin(), req.clips.end());
         if (p > 0)
             for (ClipRef& play : plays)
                 play = Animation()->PlayOf(pieces_[p].identifier, *animation, play);
+        // Like a prop, it is there once both clips of a blend have it.
+        if (pieces_[p].beside && std::any_of(plays.begin(), plays.end(), [](const ClipRef& play) {
+                return play.sequence == OwAnimation::kAtRest;
+            }))
+            unplaced.push_back(p);
         if (!animation->Pose(plays, pose))
             continue;
         played = played || p == 0;
@@ -591,6 +604,15 @@ FrameState OwModelAdapter::Evaluate(const PoseRequest& req) const {
         world[n] = world[n] * world[static_cast<usize>(parents_[n])];
     if (played && !props_.empty())
         PutAwayProps(req.clips, world);
+    if (played)
+        for (const usize p : unplaced) {
+            // To one point, or what lies between two bones would still show.
+            const usize first = static_cast<usize>(nodes_[p].first);
+            Matrix44f point = world[first - 1];
+            Collapse(point);
+            std::fill_n(world.begin() + static_cast<std::ptrdiff_t>(first),
+                        pieces_[p].model.skeleton.bones.size(), point);
+        }
     for (usize p = 0; p < pieces_.size(); ++p) {
         const std::vector<ow::Bone>& bones = pieces_[p].model.skeleton.bones;
         const usize first = static_cast<usize>(nodes_[p].first);

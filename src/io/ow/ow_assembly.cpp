@@ -63,34 +63,64 @@ struct Menus {
     std::unordered_map<ow::Guid, usize> shown;
     /// The set most of them play. It is small, and has the hero's idle.
     ow::Guid blendTreeSet = 0;
+    std::vector<ow::Entity> idle; ///< Those that play it.
+
+    /// The set for a body with @p model; 0 when the idle is another body's: D.Va's is
+    /// her mech's, whose own model has her at the controls.
+    ow::Guid SetFor(ow::Guid model) const {
+        const auto drawn = std::ranges::count(idle, model, &ow::Entity::model);
+        return static_cast<usize>(drawn) * 2 > idle.size() ? blendTreeSet : 0;
+    }
 };
 
 Menus MenusOf(const ow::Hero& hero, OwAssetCache& cache) {
     Menus out;
-    std::map<ow::Guid, usize> sets;
-    usize most = 0;
+    std::map<ow::Guid, std::vector<ow::Entity>> sets;
     ow::Parser parser;
     for (const ow::Guid guid : hero.otherEntities) {
-        const auto entity = parser.parseEntity(cache.Read(guid));
+        auto entity = parser.parseEntity(cache.Read(guid));
         if (!entity)
             continue;
-        if (entity->blendTreeSet != 0)
-            if (const usize count = ++sets[entity->blendTreeSet]; count > most) {
-                most = count;
-                out.blendTreeSet = entity->blendTreeSet;
-            }
         std::unordered_set<ow::Guid> shown;
         for (const ow::ChildEntity& child : entity->children)
             if (!child.startsHidden && child.identifier != 0)
                 shown.insert(child.identifier);
         for (const ow::Guid identifier : shown)
             ++out.shown[identifier];
+        if (entity->blendTreeSet != 0)
+            sets[entity->blendTreeSet].push_back(std::move(*entity));
+    }
+    for (auto& [set, entities] : sets)
+        if (entities.size() > out.idle.size()) {
+            out.blendTreeSet = set;
+            out.idle = std::move(entities);
+        }
+    return out;
+}
+
+/// What @p entity carries, and what only the menus have it carry: D.Va has her mech
+/// behind her there, which in a match is an entity of its own.
+std::vector<ow::ChildEntity> ChildrenOf(const ow::Entity& entity, const Menus& menus) {
+    std::vector<ow::ChildEntity> out = entity.children;
+    for (const ow::Entity& other : menus.idle) {
+        if (other.model != entity.model)
+            continue;
+        const usize before = out.size(); // one entity may carry the same thing more than once
+        for (const ow::ChildEntity& child : other.children) {
+            const auto end = out.begin() + static_cast<std::ptrdiff_t>(before);
+            if (!child.startsHidden && child.entity != 0 &&
+                std::none_of(out.begin(), end, [&](const ow::ChildEntity& has) {
+                    return has.entity == child.entity || has.identifier == child.identifier;
+                }))
+                out.push_back(child);
+        }
     }
     return out;
 }
 
-/// What @p children draw. One on a hardpoint the body lacks has no place to be.
-void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children,
+/// What @p children draw, the first @p own of them the body's in a match. One on a
+/// hardpoint the body lacks has no place to be.
+void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usize own,
            const Menus& shownIn, const OwWorn& worn, OwAssetCache& cache) {
     ow::Parser parser;
     std::unordered_map<ow::Guid, OwPiece> read; // some are carried nine times
@@ -99,7 +129,8 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children,
         return it == shownIn.shown.end() ? usize{0} : it->second;
     };
     usize most = 1;
-    for (const ow::ChildEntity& child : children) {
+    for (usize c = 0; c < children.size(); ++c) {
+        const ow::ChildEntity& child = children[c];
         if (child.entity == 0)
             continue;
         const std::vector<ow::Hardpoint>& points = assembly.pieces[0].model.hardpoints;
@@ -133,6 +164,9 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children,
             piece.place.rotation = point->rotation;
             piece.place.translation = point->position;
         }
+        const std::vector<ow::Bone>& bones = assembly.pieces[0].model.skeleton.bones;
+        piece.beside = c >= own && (piece.bone <= 0 ||
+                                    bones[static_cast<usize>(piece.bone)].parent <= 0);
         assembly.pieces.push_back(std::move(piece));
     }
     // The menus show the usual loadout, but one of them may show another weapon
@@ -240,13 +274,13 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     if (catalog)
         body.animation =
             OwAnimation::Load(catalog->UsesOf(model), body.model.skeleton, cache, worn,
-                              menus.blendTreeSet);
+                              menus.SetFor(model));
     if (body.animation) {
         const OwAssetCache::ClipLabels labels = cache.GetClipLabels();
         body.animation->SetGroupLabels(labels.partial, labels.additive);
     }
     if (entity) {
-        Carry(out, entity->children, menus, worn, cache);
+        Carry(out, ChildrenOf(*entity, menus), entity->children.size(), menus, worn, cache);
         Animate(out, cache);
     }
     return out;

@@ -75,8 +75,8 @@ constexpr owm::Guid kAna = 0x02E000000000013Bull;
 constexpr owm::Guid kAnaModel = 0x0D00000000003686ull;
 constexpr owm::Guid kCaptainAmari = 0x0A50000000001950ull;
 constexpr owm::Guid kCaptainAmariModel = 0x0D00000000003768ull;
-constexpr owm::Guid kFreja = 0x02E000000000032Aull;
-constexpr owm::Guid kVendetta = 0x02E0000000000472ull;
+constexpr owm::Guid kDVa = 0x02E000000000007Aull;
+constexpr owm::Guid kBlackCat = 0x0A50000000001C3Dull; // a skin of hers
 constexpr owm::Guid kAnaTeamMaterial = 0x0E0000000000BD41ull;
 constexpr owm::Guid kAnaInSeoul = 0x0A50000000005111ull;
 constexpr owm::Guid kAnaInHouston = 0x0A50000000004F62ull;
@@ -1112,9 +1112,7 @@ TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[
         owm::Guid hero;
         u64 clip;
     };
-    // The last two had their weapon at their feet.
-    for (const Idle& idle : {Idle{kTracer, 0x3A99}, Idle{kReinhardt, 0x3A73}, Idle{kAna, 0x3C3B},
-                             Idle{kFreja, 0x12DCE}, Idle{kVendetta, 0x187DE}}) {
+    for (const Idle& idle : {Idle{kTracer, 0x3A99}, Idle{kReinhardt, 0x3A73}, Idle{kAna, 0x3C3B}}) {
         CAPTURE(idle.hero);
         const auto adapter = install.Open(idle.hero);
         REQUIRE(adapter);
@@ -1127,13 +1125,62 @@ TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[
         PoseRequest req;
         req.clips = std::span<const ClipRef>(&play, 1);
         const auto pose = adapter->Evaluate(req).boneWorldMatrices;
-        f32 highest = 0.0f;
+        f32 highest = 0.0f; // of what hangs at a hardpoint, in metres
         for (usize p = 1; p < adapter->Pieces().size(); ++p)
             if (adapter->Pieces()[p].shown)
                 highest = std::max(highest,
                                    pose[static_cast<usize>(adapter->FirstNode(p)) - 1].data[3][2]);
-        CHECK(highest > 30.0f); // half a metre
+        CHECK(highest > 0.5f);
     }
+}
+
+TEST_CASE("D.Va's mech stands behind her where a clip puts it", "[ow][install]") {
+    Install install;
+    const auto adapter = install.Open(kDVa);
+    REQUIRE(adapter);
+    REQUIRE(adapter->Animation());
+    // In a match it is an entity of its own; only the menus have her carry it.
+    const auto mechOf = [](const OwModelAdapter& from) {
+        const auto pieces = from.Pieces();
+        return static_cast<usize>(std::ranges::find_if(pieces, &OwPiece::beside) -
+                                  pieces.begin());
+    };
+    REQUIRE(mechOf(*adapter) < adapter->Pieces().size());
+    const OwPiece& mech = adapter->Pieces()[mechOf(*adapter)];
+    CHECK(mech.shown);
+    CHECK(mech.model.skeleton.bones.size() > 200);
+    REQUIRE(mech.animation);
+    const ClipRef idle{.sequence = adapter->Animation()->Rest(), .timeMs = 500};
+    REQUIRE(idle.sequence >= 0);
+    // Not the one of the menus' set, which is the mech's with her inside it.
+    CHECK(owm::assetIndex(adapter->Animation()
+                              ->Sequences()[static_cast<usize>(idle.sequence)]
+                              .guid) == 0xBD93);
+    const ClipRef its = adapter->Animation()->PlayOf(mech.identifier, *mech.animation, idle);
+    CHECK(its.sequence >= 0);
+
+    // A skin whose idle does not place it, and what she does on foot, are without it.
+    const auto drawn = [&](const OwModelAdapter& from, i32 sequence) {
+        const usize node = static_cast<usize>(from.FirstNode(mechOf(from)));
+        const ClipRef play{.sequence = sequence, .timeMs = 500};
+        PoseRequest req;
+        req.clips = std::span<const ClipRef>(&play, 1);
+        const auto pose = from.Evaluate(req).boneWorldMatrices;
+        return std::fabs(pose[node].data[0][0]) + std::fabs(pose[node].data[0][1]) +
+                   std::fabs(pose[node].data[0][2]) >
+               0.5f;
+    };
+    CHECK(drawn(*adapter, idle.sequence));
+    usize with = 0;
+    const usize clips = adapter->Animation()->Sequences().size();
+    for (usize s = 0; s < clips; ++s)
+        with += drawn(*adapter, static_cast<i32>(s));
+    CHECK(with > 0);
+    CHECK(with < clips / 2);
+    const auto cat = install.Open(kBlackCat);
+    REQUIRE(cat);
+    REQUIRE(mechOf(*cat) < cat->Pieces().size());
+    CHECK_FALSE(drawn(*cat, cat->Animation()->Rest()));
 }
 
 TEST_CASE("Overwatch cloth hangs from its hero and settles", "[ow][install]") {

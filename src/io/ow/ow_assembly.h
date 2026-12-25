@@ -8,7 +8,7 @@
 // ammunition. Each says whether it starts hidden. In a match every weapon does
 // and a script brings them out, so a hero opened by its file takes its answer
 // from the entities the menus show it with (Hero::otherEntities). Its idle is
-// theirs too (OwAnimation::PickRest).
+// theirs too (OwAnimation::PickRest), and so is what only they have it carry.
 //
 // A skin is its hero read with other files (ow_skins.h). So are the models that
 // only a skin has: opened by itself, a body of one is that skin's hero, as the
@@ -63,6 +63,9 @@ struct OwPiece {
     i32 bone = -1;
     models::ow::BoneTransform place;
     bool shown = true;
+    /// It is at the body's own place, and only a clip that has it play puts it beside
+    /// the body: D.Va's mech. Not drawn while the body plays any other.
+    bool beside = false;
 };
 
 struct OwAssembly {
