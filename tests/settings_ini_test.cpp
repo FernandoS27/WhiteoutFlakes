@@ -148,6 +148,24 @@ TEST_CASE("A path from the command line stands over the saved one and is never s
     }
 }
 
+TEST_CASE("Overwatch has a listfile of its own", "[settings]") {
+    using namespace whiteout::flakes;
+    const ScopedIni ini("settings_ini_test_ow_listfile.ini");
+    IoPathOverrides saved;
+    saved.listfilePath = "D:/lists/ow.csv";
+    SaveIoPathOverrides(ProductId::Overwatch, saved);
+    CHECK(LoadIoPathOverrides(ProductId::Overwatch).listfilePath == saved.listfilePath);
+    CHECK(LoadIoPathOverrides(ProductId::Wow).listfilePath.empty());
+
+    SetSessionIoPaths({"D:/run/wow.csv", "", "D:/run/ow.csv"});
+    const IoPathOverrides now = IoPathsInEffect(ProductId::Overwatch);
+    CHECK(now.listfilePath == "D:/run/ow.csv");
+    CHECK(IoPathsInEffect(ProductId::Wow).listfilePath == "D:/run/wow.csv");
+    SaveIoPathOverrides(ProductId::Overwatch, now);
+    CHECK(LoadIoPathOverrides(ProductId::Overwatch).listfilePath == saved.listfilePath);
+    SetSessionIoPaths({});
+}
+
 TEST_CASE("Warcraft III keeps the bare [IO] section", "[settings]") {
     ScopedIni ini("test_io_legacy.ini");
     // Not a style point: an ini written before the settings grew a game picker
@@ -197,7 +215,7 @@ TEST_CASE("The editor's no-material colour persists, and is never white when uns
 // ============================================================================
 // Where the Storage Explorer was left.
 //
-// One section, eight keys, and two things that would break quietly: writing it
+// One section, and two things that would break quietly: writing it
 // dropping the IO sections beside it (they share one file), and a key the
 // panel reads as "not recorded" being written as a value that means something
 // else. `BrowseTypes=0` is the second kind - restored literally it is a panel
@@ -269,6 +287,51 @@ TEST_CASE("The Storage Explorer comes back where it was left", "[settings]") {
     nudged.treeSplit += 0.4f;
     CHECK(whiteout::flakes::ExplorerStateKey(nudged) ==
           whiteout::flakes::ExplorerStateKey(saved));
+}
+
+TEST_CASE("The Storage Explorer's looks, favourites and recent files come back", "[settings]") {
+    using Mark = whiteout::flakes::tools::ExplorerMark;
+    ScopedIni ini("test_explorer_marks.ini");
+    const ExplorerState fresh = whiteout::flakes::LoadStorageExplorerState();
+    CHECK(fresh.raw.empty());
+    CHECK_FALSE(fresh.placeholders);
+    CHECK(fresh.favourites.empty());
+
+    ExplorerState st = SampleState();
+    st.raw = {{ProductId::Sc2, true}, {ProductId::D4, false}};
+    st.placeholders = true;
+    st.favourites = {{{ProductId::Sc2, false}, Mark::Kind::SmartFolder, "units\\zerg"},
+                     {{ProductId::Wow, false}, Mark::Kind::RawFolder, "world\\a|b=c"},
+                     {{ProductId::Sc2, true}, Mark::Kind::File, "mods\\x\\a.m3"}};
+    st.recent = {{{ProductId::D4, false}, Mark::Kind::File, "base\\meta\\Actor\\x.acr"},
+                 {{ProductId::Overwatch, false}, Mark::Kind::File, "heroes\\a:b", 0xFEDCBA9876543210u},
+                 {{ProductId::Wow, false}, Mark::Kind::File, "creature\\x.m2", 1}};
+    whiteout::flakes::SaveStorageExplorerState(st);
+    const ExplorerState back = whiteout::flakes::LoadStorageExplorerState();
+    CHECK(back.raw == st.raw);
+    CHECK(back.placeholders);
+    CHECK(back.favourites == st.favourites);
+    CHECK(back.recent == st.recent);
+    CHECK(whiteout::flakes::ExplorerStateKey(back) == whiteout::flakes::ExplorerStateKey(st));
+
+    // A shorter list leaves none of the longer one's lines.
+    ExplorerState fewer = st;
+    fewer.favourites.resize(1);
+    CHECK(whiteout::flakes::ExplorerStateKey(fewer) != whiteout::flakes::ExplorerStateKey(st));
+    whiteout::flakes::SaveStorageExplorerState(fewer);
+    CHECK(whiteout::flakes::LoadStorageExplorerState().favourites == fewer.favourites);
+}
+
+TEST_CASE("A favourite is its file, whatever the file is called", "[settings]") {
+    using Mark = whiteout::flakes::tools::ExplorerMark;
+    const whiteout::flakes::tools::BrowseTarget ow{ProductId::Overwatch, false};
+    const Mark unnamed{ow, Mark::Kind::File, "Unnamed\\0A1", 0xA1};
+    CHECK(unnamed.Same({ow, Mark::Kind::File, "heroes\\ana", 0xA1}));
+    CHECK_FALSE(unnamed.Same({ow, Mark::Kind::File, "Unnamed\\0A1", 0xA2}));
+    CHECK_FALSE(unnamed.Same({{ProductId::Wow, false}, Mark::Kind::File, "Unnamed\\0A1", 0xA1}));
+    // One kept without an id, and the files of the games that have none.
+    CHECK(unnamed.Same({ow, Mark::Kind::File, "Unnamed\\0A1"}));
+    CHECK_FALSE(unnamed.Same({ow, Mark::Kind::File, "heroes\\ana"}));
 }
 
 TEST_CASE("Heroes of the Storm survives the round trip as its own target", "[settings]") {

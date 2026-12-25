@@ -221,6 +221,8 @@ IoPathOverrides IoPathsInEffect(ProductId game) {
         if (!g_sessionPaths.tactKeyPath.empty())
             o.tactKeyPath = g_sessionPaths.tactKeyPath;
     }
+    if (game == ProductId::Overwatch && !g_sessionPaths.owListfilePath.empty())
+        o.listfilePath = g_sessionPaths.owListfilePath;
     return o;
 }
 
@@ -246,15 +248,17 @@ void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides) {
     // a section that never reads it.
     if (GameProfileOf(game).ptrProductCode)
         ini.Set(IoKeyOf(game, "PtrBuild"), overrides.ptrBuild ? "1" : "0");
+    // The page saves what it shows, which may be this run's.
+    const auto save = [&](const char* key, const std::string& path, const std::string& session) {
+        if (session.empty() || path != session)
+            ini.Set(IoKeyOf(game, key), path);
+    };
     if (game == ProductId::Wow) {
-        // The page saves what it shows, which may be this run's.
-        const auto save = [&](const char* key, const std::string& path, const std::string& session) {
-            if (session.empty() || path != session)
-                ini.Set(IoKeyOf(game, key), path);
-        };
         save("Listfile", overrides.listfilePath, g_sessionPaths.listfilePath);
         save("TactKeys", overrides.tactKeyPath, g_sessionPaths.tactKeyPath);
     }
+    if (game == ProductId::Overwatch)
+        save("Listfile", overrides.listfilePath, g_sessionPaths.owListfilePath);
     if (game == ProductId::Sc2)
         ini.Set(IoKeyOf(game, "HotsInstallPath"), overrides.hotsInstallPath);
     ini.Save(path);

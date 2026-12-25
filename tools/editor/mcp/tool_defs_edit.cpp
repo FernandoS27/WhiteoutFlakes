@@ -989,7 +989,7 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "Searches the names in the open game storage (the game of the model last opened; Warcraft III by "
             "default): every word of query must match, case-insensitive; * and ? glob; a leading - excludes. kind "
             "narrows to textures or models. Overwatch keeps no names: its files are found by number and kind, a hero "
-            "being a .stu. The first search lists the storage, which takes a few seconds. The "
+            "being a .stu, and by the names a listfile gives them, which come back in names. The first search lists the storage, which takes a few seconds. The "
             "paths go straight into material_set texture_add {path} or doc_open {path}.\n"
             "Example: {\"query\":\"footman\",\"kind\":\"texture\"}";
         t.annotations = {true, false, true, true};

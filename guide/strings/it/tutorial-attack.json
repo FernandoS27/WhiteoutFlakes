@@ -4,7 +4,6 @@
   "title": "Tutorial: un attacco per il cavaliere",
   "nav": "Un attacco per il cavaliere",
   "standfirst": "Il cavaliere del tutorial precedente impugna la sua spada e non ha nulla con cui sferrare un colpo: 23 animazioni, e tra di esse nessun attacco. Il Blademaster di Warcraft III ne ha due. Vengono portati qui con {{UI:workshop.tool.anim_transfer}}, mescolati alla postura propria del cavaliere con {{UI:workshop.tool.anim_layers}}, sfoltiti con {{UI:workshop.tool.reduce_keys}}, e poi sistemati a mano là dove gli strumenti si fermano: la presa di entrambe le mani, la rotazione della lama, e un piede che è sotto il suolo. Ventidue passi attraverso l'{{UI:ribbon.mode.workshop}} e {{UI:ribbon.mode.animations}}, ognuno con una clip che puoi riprodurre.",
-
   "alt.before": "Il cavaliere in Anteprima visto di fronte, in piedi con la spada di traverso sul petto. L'elenco Animazione è aperto sopra di lui, fatto scorrere fino alla fine: Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 e Stand 3.",
   "fig.before": "Prima: l'elenco {{UI:toolbar.animation}}, fatto scorrere fino all'ultima voce. Ventitré animazioni, e nessuna di esse è un attacco.",
   "alt.after": "Il cavaliere visto di fronte in Animazioni, con lo scheletro disegnato sopra, nel mezzo di un fendente: ginocchia piegate, entrambi i pugni sull'impugnatura, e la spada che sale di sbieco attraverso il corpo verso l'alto a sinistra.",
@@ -14,7 +13,6 @@
   "intro.game": "<strong>Questa pagina richiede il gioco.</strong> I due attacchi sono presi dal Blademaster della Definitive Edition di Warcraft III, che il programma legge dai file del gioco stesso nel passo 2. Senza il gioco, il passo 2 ha un'altra via per un file di modello tuo, e l'esempio finito mostra dove arriva la pagina.",
   "intro.clips": "<strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, e le pause sono state accorciate.",
   "intro.warn": "<strong>Un riquadro bordato d'ambra è un avvertimento.</strong> Qui sotto ce ne sono due, nei passi 13 e 17, e ognuno riguarda qualcosa che la registrazione fa e di cui il lavoro fa volentieri a meno.",
-
   "h.tools": "Che cosa usa",
   "tools.p1": "Otto cose, con le parole del programma stesso. I passi qui sotto dicono quando si preme ciascuna.",
   "th.tool": "Strumento",
@@ -34,13 +32,11 @@
   "plan.4": "<a href=\"#bone\">A mano</a>, passi da 11 a 19: entrambe le mani sulla spada, la lama girata per tagliare, e il piede anteriore sollevato fuori dal suolo.",
   "plan.5": "<a href=\"#again\">Riordina</a>, passi da 20 a 22: le chiavi sfoltite ancora una volta, le animazioni prese in prestito eliminate, un nome dato a quelle nuove, e il file salvato.",
   "tools.p4": "Qui niente è difficile da disfare. Ogni pressione è un solo passo per {{UI:edit.undo}} ({{KEY1:undo}}), e il file su disco non viene toccato fino al passo 22.",
-
   "part.1": "Parte 1 · Prendi in prestito",
   "part.2": "Parte 2 · Mescola",
   "part.3": "Parte 3 · Sfoltisci",
   "part.4": "Parte 4 · A mano",
   "part.5": "Parte 5 · Riordina",
-
   "h.open": "1. Apri il cavaliere",
   "open.1": "Premi {{UI:ribbon.open}} sulla barra multifunzione ({{KEY1:file_open}}) e scegli <code>two_handed_obsidian_knight_sword_set.wem</code> nella cartella <code>samples</code>.",
   "alt.box": "La finestra Apri come profilo: il nome del file, la domanda che chiede con quale profilo va aperto il modello, e tre scelte, Warcraft III (Classic), Warcraft III (Reforged) e Warcraft III (Definitive Edition), ognuna segnata «nel file», con la terza selezionata, sopra i pulsanti Apri e Annulla.",
@@ -50,20 +46,18 @@
   "open.4": "Apri l'elenco {{UI:toolbar.animation}} della barra multifunzione e gira la rotellina del mouse fino alla fine, come fa la clip in cima alla pagina. Contiene 23 animazioni: delle Stand, una camminata, una morte, una serie di pose cinematiche, una <code>Stand Ready 1</code> e una <code>Stand Victory 1</code>. Non c'è nessun attacco.",
   "alt.open": "Il cavaliere appena aperto in Anteprima, visto dall'alto, dal suo lato anteriore sinistro, con la spada di traverso sul petto, una sola scheda sopra la vista, e le parole Modifica come Warcraft III (Definitive Edition) in alto a destra nella finestra.",
   "fig.open": "{{UI:ribbon.open}}, il file, la domanda, e il cavaliere in {{UI:ribbon.mode.preview}}.",
-
   "h.donor": "2. Scegli il donatore",
   "donor.p1": "Le animazioni vengono da un altro modello, il donatore. Qui è il Blademaster, l'eroe degli orchi. Il suo scheletro è della stessa famiglia di quello del cavaliere: la maggior parte delle loro ossa porta gli stessi nomi.",
   "donor.1": "Sulla barra laterale, scegli {{UI:ribbon.mode.workshop}}. Il suo pannello si apre sul primo dei suoi strumenti, {{UI:workshop.tool.anim_transfer}}, e dice «{{UIT:workshop.donor.none}}» Se il pannello è su un altro strumento, uno usato in precedenza, fai clic sull'icona di {{UI:workshop.tool.anim_transfer}} in cima al pannello.",
   "donor.2": "Premi {{UI:workshop.donor.storage}}: «{{UIT:workshop.donor.storage.tip}}» Sopra la vista si apre {{UI:menu.tools.storage_explorer}}, e una riga nel pannello dice che cosa sta aspettando: «{{UIT:workshop.donor.storage.waiting}}»",
   "alt.explorer": "Esplora archivio: la casella «Game» su Warcraft III, spunte su «Models» ed «Effects», una casella «Filter» vuota, un albero di cartelle con heroblademaster aperta e heroblademaster.mdx evidenziato al suo interno, e a destra il percorso _de.w3mod\\units\\orc\\heroblademaster\\heroblademaster.mdx sopra una piccola immagine del Blademaster, un orco verde con uno stendardo sulla schiena e una lunga lama ricurva.",
   "fig.explorer": "La finestra {{UI:menu.tools.storage_explorer}} sul file del Blademaster.",
-  "donor.3": "Trova il file del Blademaster. Nella registrazione l'esploratore si apre dove è stato usato l'ultima volta, sul file stesso. Per arrivarci dall'inizio, scegli Warcraft III nella casella con l'etichetta «Game» e digita <code>heroblademaster</code> nella casella che dice «Filter». L'albero conserva solo le cartelle che contengono una corrispondenza. Apri <code>_de.w3mod</code>, poi <code>units</code>, <code>orc</code> e <code>heroblademaster</code>, e fai clic su <code>heroblademaster.mdx</code>: il lato destro dell'esploratore mostra il percorso e il modello.",
+  "donor.3": "Trova il file del Blademaster. Nella registrazione l'esploratore si apre dove è stato usato l'ultima volta, sul file stesso. Per arrivarci dall'inizio, scegli Warcraft III nella casella con l'etichetta «Game», metti l'elenco su {{UI:storage.look.raw}} e digita <code>heroblademaster</code> nella casella che dice «Filter». L'albero conserva solo le cartelle che contengono una corrispondenza. Apri <code>_de.w3mod</code>, poi <code>units</code>, <code>orc</code> e <code>heroblademaster</code>, e fai clic su <code>heroblademaster.mdx</code>: il lato destro dell'esploratore mostra il percorso e il modello.",
   "donor.4": "Fai doppio clic sul file. Dopo un secondo o due il pannello nomina il donatore, <code>heroblademaster</code>, e ne fa il conto: «167 nodi, 16 animazioni». Chiudi l'esploratore con la crocetta in alto a destra.",
   "donor.5": "Il cavaliere sta già facendo qualcosa di nuovo. {{UI:workshop.preview}} è spuntata nello strumento così come arriva, quindi la prima animazione nell'elenco del donatore, la sua <code>Stand 2</code>, viene riprodotta sullo scheletro del cavaliere. Nel modello non è ancora cambiato nulla.",
   "alt.donor": "L'Officina con un donatore scelto: il cavaliere nella vista in una posa che non è la sua, piedi divaricati, la spada tesa in orizzontale all'altezza della vita e la mano destra alzata accanto alla testa, e il pannello che nomina heroblademaster, 167 nodi e 16 animazioni, sopra un elenco di animazioni tutte spuntate.",
   "fig.donor": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.donor.storage}}, un doppio clic, e il donatore nel pannello.",
   "donor.note": "<strong>Le altre due vie.</strong> {{UI:workshop.donor.pick}} prende un file di modello dal disco: «{{UIT:workshop.donor.pick.tip}}» {{UI:merge.tab}} prende un modello aperto in un'altra scheda del programma. L'una o l'altra serve dove il gioco non è a portata di mano.",
-
   "h.transfer": "3. Prova, scegli, trasferisci",
   "xfer.1": "Sotto {{UI:workshop.clips}}, scegli {{UI:workshop.clips.selected}}: «{{UIT:workshop.clips.selected.tip}}» Tutte le spunte dell'elenco spariscono. La finestra resta ferma per due secondi circa dopo questa pressione, e dopo ciascuna delle due successive. Il programma sta lavorando, anche se nulla sullo schermo lo dice.",
   "xfer.2": "Fai clic sul nome <code>Attack 1</code> nell'elenco. Un clic su un nome riproduce quell'animazione sul cavaliere: «{{UIT:workshop.preview.tip}}» Il cavaliere si abbassa nella postura del Blademaster, porta di slancio la spada sopra la testa e cala il fendente, ancora e ancora.",
@@ -81,7 +75,6 @@
   "xfer.read.3": "<strong>«66 di 82 abbinati»</strong>, sopra la tabella {{UI:workshop.equivalence}}, dice quante delle ossa del cavaliere hanno trovato un osso del donatore da seguire. La tabella dice quali: un puntino verde e un nome dove è stata fatta una coppia, {{UI:workshop.match.none}} dove il donatore non ha nulla da offrire, come nelle righe dell'elmo e del suo pennacchio. La registrazione prende le coppie come le ha fatte lo strumento.",
   "xfer.read.4": "<strong>La spada.</strong> Il trasferimento non dà all'osso della spada alcuna chiave del donatore. Ciò che un trasferimento lascia senza chiavi in una nuova animazione, lo riempie a partire dalla <code>Stand 1</code> propria di questo modello: qui, il collegamento alla mano sinistra e la chiave della presa, come li ha lasciati il tutorial precedente. Quindi la spada segue la mano per entrambi gli attacchi senza una sola pressione.",
   "xfer.note": "<strong>{{UI:workshop.tool.track_sets}}, di passaggio.</strong> Andando verso lo strumento successivo la registrazione dà un'occhiata a {{UI:workshop.tool.track_sets}} e lì non preme nulla. Il file ha un solo set, <code>LowerBody</code>, e un livello della parte successiva potrebbe essere limitato alle sue tracce. Questa pagina applica tutte le tracce.",
-
   "h.main": "4. Un'animazione principale",
   "main.p1": "Warcraft III riproduce la <code>Stand Ready</code> di un'unità mentre aspetta tra un fendente e l'altro. Un attacco preso in prestito comincia e finisce dove sta il Blademaster: abbassato, con la spada in una mano sola. Riprodotto dopo la <code>Stand Ready 1</code> propria del cavaliere, farebbe un salto a entrambe le estremità.",
   "alt.starts": "Il cavaliere visto di fronte al primo fotogramma dell'attacco preso in prestito: ginocchia piegate, la spada nella sola mano sinistra, che sale di sbieco attraverso il corpo, e la mano destra staccata dall'impugnatura.",
@@ -95,7 +88,6 @@
   "alt.main": "Livelli di animazione con un'animazione principale: il cavaliere piegato in basso alla fine dell'attacco, il pannello che indica Attack 1, una durata di 1167 ms e Ancora nessun livello, e sotto la vista una striscia con una barra rossa chiamata Attack 1 a livelli sopra una viola chiamata Attack 1.",
   "fig.main": "{{UI:workshop.tool.anim_layers}}, e <code>Attack 1</code> come {{UI:layers.main}}.",
   "main.note": "<strong>La striscia si apre su un decimo di secondo.</strong> Il suo righello va da 0 a .1, quindi entrambe le barre ne escono sulla destra. Il passo 5 le fa entrare per intero.",
-
   "h.layer": "5. Sovrapponile la postura",
   "layer.1": "Apri {{UI:layers.add}} e scegli <code>Stand Ready 1</code>, verso la fine dell'elenco. L'attacco è sparito, e il cavaliere sta nella sua postura e respira. Un livello arriva con un peso di 1, su tutte le tracce, per tutta la sua durata: nasconde del tutto l'animazione principale.",
   "layer.2": "Premi il pulsante quadrato accanto al contatore della striscia, {{UI:layers.strip.frame}}: «{{UIT:layers.strip.frame.tip}}». Il righello ora arriva a 1.5 s e le tre barre si vedono per intero. La principale finisce a 1.167 s. Il livello e la nuova animazione finiscono a 1.5 s, che è quanto dura <code>Stand Ready 1</code>.",
@@ -106,7 +98,6 @@
   "layer.read.2": "<strong>{{UI:layers.bar.start}}, {{UI:layers.bar.length}} e {{UI:layers.bar.speed}}</strong>: la barra sulla striscia, sotto forma di numeri. {{UI:layers.bar.repeat}} è spuntato quando il livello viene creato: «{{UIT:layers.bar.repeat.tip}}».",
   "layer.read.3": "<strong>{{UI:layers.bar.blend_in}} e {{UI:layers.bar.blend_out}}</strong>: «{{UIT:layers.bar.blend.tip}}». Entrambe restano a 0. Fanno entrare un livello sfumando dove comincia e lo fanno uscire dove finisce, e questo livello serve al contrario: alle sue due estremità, e non tra di esse.",
   "layer.read.4": "<strong>{{UI:layers.weight}}</strong>: un grafico del peso del livello lungo la durata della nuova animazione. Nel livello così come arriva è una linea piatta a 1.0 con una sola chiave, all'inizio. Il passo 6 le dà forma.",
-
   "h.weight": "6. Il peso",
   "weight.p1": "Alla postura devono andare il primo e l'ultimo fotogramma, e il fendente che sta in mezzo va lasciato all'attacco. Vuol dire un peso di 1 a entrambe le estremità e di 0 nel mezzo, e servono quattro chiavi.",
   "weight.1": "Premi {{UI:layers.pause}} sulla striscia ({{KEY1:play_pause}}) mentre il contatore è da qualche parte nel mezzo del fendente. La registrazione si ferma a 0.760 s. La vista mostra allora che cosa fa il peso in quell'istante.",
@@ -122,13 +113,11 @@
   "fig.curve": "La linea finita.",
   "weight.keys": "Le quattro chiavi della registrazione: 1 all'inizio, 0 a circa 0.18 s, 0 a circa 1.01 s, e 1 alla fine, 1.167 s. Il grafico non riporta cifre, quindi le due di mezzo sono misurate sull'immagine. La postura ha il cavaliere per un sesto di secondo a ciascuna estremità, e l'attacco lo ha per il resto.",
   "weight.note": "<strong>Perché {{UI:layers.curve.ease}}.</strong> Una linea ammorbidita lascia una chiave in piano e arriva in piano. La postura lascia la presa con dolcezza e la riprende con dolcezza, e lungo il percorso la linea non oltrepassa mai 0 né 1.",
-
   "h.play": "7. Riproducilo, da ogni lato",
   "play.1": "Premi {{UI:layers.play}} sulla striscia. Il cavaliere sta nella sua postura, carica il colpo, taglia, ed è di nuovo nella sua postura quando l'animazione finisce: l'attacco del Blademaster, tra due momenti della posa propria del cavaliere.",
   "play.2": "Gira la vista durante la riproduzione, e guarda di lato e dall'alto.",
   "alt.play": "Lo strumento Livelli di animazione mentre riproduce l'attacco mescolato, visto dal lato anteriore sinistro del cavaliere: il cavaliere a metà fendente, e la striscia sotto la vista con le sue tre barre e la testina che le attraversa.",
   "fig.play": "La miscela, riprodotta e guardata da tre lati.",
-
   "h.bake": "8. Dagli un nome e cuoci",
   "bake.p1": "Ciò che viene riprodotto nella vista è calcolato mentre guardi. Una cottura lo scrive nel modello, come una nuova animazione accanto alle altre.",
   "bake.1": "Sotto {{UI:layers.bake}}, in fondo al pannello, un campo contiene il nome che avrà la nuova animazione: <code>Attack 1 a livelli</code>. Trascina sopra ciò che vi segue <code>Attack 1</code> e digita <code>New</code>, in modo che dica <code>Attack 1 New</code>.",
@@ -138,7 +127,6 @@
   "fig.bake": "Il nome, il pulsante, e la risposta.",
   "bake.note": "<strong>La riga in ambra.</strong> Nel momento in cui la cottura è fatta, sopra il pulsante compare una riga: «{{UIT:animations.name.duplicate}}». Il campo contiene ancora il nome appena usato, e ora esiste un'animazione con quel nome. È un'osservazione sul cuocere una seconda volta con lo stesso nome, e non impedisce nulla. Sparisce non appena il campo contiene un nome libero.",
   "bake.kept": "<strong>I livelli restano.</strong> Le barre e il peso sono dello strumento, non del modello. Restano come sono finché la scheda è aperta, per cambiarli e cuocere di nuovo, e un file salvato non li conserva. Il passo 9 ne approfitta.",
-
   "h.second": "9. Il secondo attacco",
   "second.1": "Apri {{UI:layers.main}} e scegli <code>Attack 2</code>. Ora è la penultima dell'elenco: l'animazione appena cotta viene dopo di essa.",
   "second.2": "Il livello è conservato com'era. Le righe sotto l'elenco ora sono quelle della barra principale, e la sua {{UI:layers.bar.length}} dice 1133 ms: questo attacco è più corto del primo di due fotogrammi. Fai clic sulla riga del livello nell'elenco sotto {{UI:layers.list}} per riavere le sue righe e il suo grafico del peso.",
@@ -157,7 +145,6 @@
   "alt.second.bake": "Il fondo del pannello dopo la seconda cottura: il nome Attack 2 New, la riga in ambra, il pulsante, e la riga 'Attack 2 New' cotta: 187 tracce, 6155 chiavi.",
   "fig.second.bake": "Il secondo nome, e la seconda cottura.",
   "second.note": "<strong>Quando un livello viene conservato per un'altra animazione principale,</strong> controlla due cose prima della cottura: che la sua barra finisca dove finisce la nuova barra principale, e che nessuna chiave del peso sia rimasta oltre la fine.",
-
   "h.reduce": "10. {{UI:workshop.tool.reduce_keys}}",
   "reduce.p1": "Una cottura scrive le sue chiavi fitte: 6444 e 6155, per poco più di un secondo di movimento in ciascun caso. Su così tante non si può lavorare a mano, e la maggior parte non dice nulla che non dicano già le vicine.",
   "reduce.1": "Fai clic sull'icona di {{UI:workshop.tool.reduce_keys}}, in cima al pannello. Non c'è nulla da premere perché parta. Il pannello dice «{{UIT:keyreduce.running}}», una barra si riempie accanto ai menu in cima alla finestra, e pochi secondi dopo il risultato c'è.",
@@ -170,7 +157,6 @@
   "fig.reduced": "Il primo risultato.",
   "reduce.tol": "<strong>La tolleranza.</strong> Nella registrazione {{UI:keyreduce.tolerance}} dice 0.411 %, con accanto «= 0.512 unità»: mezza unità, su un cavaliere alto circa 125 unità. Il programma aveva conservato quella cifra da un lavoro precedente. Dove lo strumento non è mai stato usato si apre a 0.1 %: «{{UIT:keyreduce.tolerance.tip}}» A 0.1 % se ne vanno meno chiavi, e ogni conteggio da qui alla fine della pagina risulta più alto. Impostala a 0.4 % per avere cifre vicine a quelle della registrazione.",
   "reduce.again": "<strong>Ogni {{UI:keyreduce.apply}} parte dalle chiavi così come sono.</strong> Lo strumento misura rispetto al modello che trova. Una seconda pressione è quindi una seconda riduzione della stessa ampiezza sopra la prima, e non una più fine. Una sola pressione dà ciò che dice la cifra. Ogni pressione in più cede ancora un po' di esattezza in cambio di qualche centinaio di chiavi.",
-
   "h.bone": "11. Trova l'osso della spada",
   "bone.1": "Sulla barra laterale, scegli {{UI:ribbon.mode.animations}}. Lo scheletro è disegnato sopra il cavaliere, e sotto la vista si apre una timeline.",
   "bone.2": "Apri la casella all'estremità sinistra della timeline. Le due animazioni cotte sono le ultime due del suo elenco. Scegli <code>Attack 1 New</code>. Il contatore sopra la timeline dice «0 / 70»: settanta fotogrammi, a sessanta al secondo.",
@@ -180,7 +166,6 @@
   "alt.bone.panel": "Il pannello Animazione sull'osso della spada: Wep01_L0_0_jnt, Osso; Attack 1 New, 0.000 s; Posizione -3.935, -15.618 e 1.773; Rotazione 0.37°, 4.54° e -4.70°; Scala 1.000 tre volte; e sotto Vincoli le righe Collegamento 1 · Peso a 1.000, e Collegamento 1 · arm_L0_en e Collegamento 1 · arm_R0_en a 0.500 ciascuna, ognuna con una matita alla sua estremità destra.",
   "fig.bone.panel": "Il pannello sull'osso della spada.",
   "bone.4": "Il pannello è sull'osso della spada. {{UI:timeline.channel.translation}} e {{UI:timeline.channel.rotation}} indicano la presa del tutorial precedente: -3.935, -15.618 e 1.773, e 0.37°, 4.54° e -4.70°. Sotto {{UI:edit.constraints.section}}, le due righe delle sorgenti del collegamento dicono 0.500 ciascuna. In questo fotogramma le due mani si dividono la spada, come fanno in <code>Stand Ready 1</code>.",
-
   "h.hands": "12. Entrambe le mani, dall'inizio alla fine",
   "hands.p1": "Questo è il fotogramma 0. Più avanti, la cottura ha lasciato qualcos'altro. Le quote di un collegamento non vengono mescolate. Dove il peso del livello è sopra la metà, la cottura prende le quote del livello, metà a ciascuna mano. Dove è sotto, prende quelle dell'attacco, e quelle sono le spunte del tutorial precedente: tutto alla mano sinistra. Così le due tracce delle sorgenti sono venute fuori a gradini, e per la parte centrale del fendente il pugno destro si chiude sull'impugnatura e non porta nulla.",
   "hands.1": "Nel pannello, premi la matita all'estremità destra della riga <code>Collegamento 1 · arm_L0_en</code>: «{{UIT:animpanel.open_curve.tip}}». Si apre una piccola finestra su quella sola traccia. La linea sta a 0.5, sale con un gradino a 1.0 a 0.091 s, e riscende con un gradino a 0.5 a 1.088 s.",
@@ -194,7 +179,6 @@
   "alt.right.after": "La stessa curva con una sola chiave rimasta: una linea in piano a 0.5 dall'inizio alla fine.",
   "fig.right.after": "La stessa, senza le sue due chiavi successive.",
   "hands.note": "<strong>La pressione del tasto non si vede.</strong> Nella clip ciascuna delle chiavi sparisce mentre il puntatore è fermo: è {{KEY1:delete}}. Una volta sparite, ogni mano ha metà della spada dal primo fotogramma all'ultimo, e la spada sta tra i due pugni mentre si muovono.",
-
   "h.roll": "13. Gira la lama perché il filo vada per primo",
   "roll.p1": "L'osso proprio della spada ha ancora l'unica chiave del tutorial precedente, la presa. Va bene per una spada ferma. Lungo il taglio fa avanzare la lama di piatto, e una spada taglia con il filo. Quindi la lama viene ruotata attorno alla propria lunghezza dove comincia il fendente, e questo rollio viene mantenuto per tutto il taglio.",
   "roll.1": "Trascina la testina lungo la timeline fino al fotogramma 15, il culmine del caricamento del colpo. Il contatore dice «15 / 70».",
@@ -212,7 +196,6 @@
   "fig.blade.after": "Dopo: la lama sta sul filo, e mostra il suo lato largo.",
   "roll.warn": "<strong>La registrazione preme {{UI:timeline.set_key}} anche al fotogramma 15, prima del primo trascinamento, e il passo non ne ha bisogno.</strong> Il trascinamento di un anello scrive una chiave per conto suo, sulla sola {{UI:timeline.channel.rotation}}. {{UI:timeline.set_key}} scrive ogni canale la cui lettera è accesa sulla timeline, e lo erano tutte e tre, {{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} e {{UI:timeline.filter.s}}. Così ai fotogrammi 15 e 25 l'osso della spada ha ricevuto anche una chiave di {{UI:timeline.channel.translation}} che ripete la presa, e una traccia {{UI:timeline.channel.scale}} che non aveva. Non cambiano nulla nel movimento, e sono chiavi che il file si porta dietro per niente. Il rimedio sta nelle lettere stesse: fai clic su {{UI:timeline.filter.t}} e {{UI:timeline.filter.s}} per spegnerle, e {{UI:timeline.set_key}} scrive solo la rotazione. La registrazione ci arriva nel passo 18. Prima di arrivarci, preme {{UI:timeline.set_key}} con tutte e tre accese altre tre volte, ogni volta con le ossa di una gamba selezionate: al fotogramma 34 nel passo 16, e ai fotogrammi 15 e 25 nel passo 17.",
   "roll.note": "<strong>A occhio, o con i numeri.</strong> Le cifre sono quelle della registrazione, trovate trascinando. Per avere la stessa rotazione, digita queste cifre nei campi {{UI:timeline.channel.rotation}} del pannello: -78.41°, 160.94° e -155.94° al fotogramma 15, e -79.20°, -168.19° e 173.76° al fotogramma 35. La casella accanto a {{UI:edit.snap}} dice «15 deg» mentre hai {{UI:edit.rotate}} in mano. È il passo con cui procederebbe uno scatto. La sua spunta è vuota, e qui ogni rotazione è libera.",
-
   "h.copy": "14. Fallo finire dove è cominciato",
   "copy.p1": "Trascina la testina fino all'ultimo fotogramma, 70. Il cavaliere è tornato nella sua postura, e la spada no: ha ancora un quarto di giro di rollio, perché l'ultima chiave che ha la sua rotazione è quella al fotogramma 35. Ogni volta che l'attacco finisse, la spada girerebbe di scatto nei pugni.",
   "copy.1": "Fai clic sulla timeline con il tasto destro e scegli {{UI:timeline.create_key}} ({{KEY1:copy_key}}).",
@@ -225,7 +208,6 @@
   "copy.4": "Premi {{UI:timeline.play}} ({{KEY1:play_pause}}) e gira la vista durante la riproduzione: dalla sinistra del cavaliere, attorno alla sua schiena, ed esattamente di lato dalla sua destra.",
   "alt.sword.play": "Attack 1 New in riproduzione, vista esattamente di lato dalla destra del cavaliere: il cavaliere in pieno affondo, la spada tesa in orizzontale all'altezza del ginocchio con la lama come una fascia larga, e la griglia una fascia sottile sotto i piedi.",
   "fig.sword.play": "Il fendente con il rollio della lama, da dietro e da destra.",
-
   "h.foot": "15. Il piede anteriore: sollevalo",
   "foot.p1": "Visto esattamente di lato, con la vista abbassata finché la griglia non è una linea sotto i piedi, l'attacco preso in prestito mostra ciò che resta da fare. Per tutto l'affondo lo stivale anteriore è sotto il suolo. L'ha lasciato lì il trasferimento, e lo si sistema a mano.",
   "alt.boot.under": "La gamba anteriore del cavaliere vista di lato al fotogramma 25: lo stivale scende sotto la linea bianca che fa il suolo, e il gizmo di Sposta sta sulla caviglia con una freccia che punta in alto lungo lo stinco.",
@@ -241,7 +223,6 @@
   "alt.foot.lift": "Le gambe viste di lato al fotogramma 34, sopra la timeline: la suola dello stivale anteriore sulla linea del suolo, il gizmo sulla sua caviglia, e la testina su 34 tra le chiavi dell'osso del piede.",
   "fig.foot.lift": "Tre sollevamenti: i fotogrammi 25, 26 e 34.",
   "foot.note": "<strong>Che cosa fa qui {{UI:edit.auto_ik}}.</strong> Senza di essa, {{UI:edit.move}} staccherebbe l'osso del piede dallo stinco. Con essa il piede è una cosa con cui raggiungere: la coscia e lo stinco ruotano in modo che la caviglia arrivi dove viene trascinata la freccia, e il piede mantiene la propria inclinazione. Ciò che riceve chiavi è la rotazione, sull'osso del piede e su due ossa della gamba sopra di esso. La {{UI:timeline.channel.translation}} dell'osso del piede resta 0, 0 e 0.",
-
   "h.between": "16. I fotogrammi in mezzo",
   "between.1": "Trascina la testina tra due dei fotogrammi in cui il piede è stato sollevato. A 29 lo stivale è di nuovo sotto la linea. Ogni osso della gamba ha una chiave propria ogni due fotogrammi circa, e una posa impostata a 26 e a 34 non tiene i fotogrammi che stanno tra i due.",
   "between.2": "Ferma il puntatore sul centro del gizmo e fai clic con il tasto destro senza trascinare. Si apre la ruota. Scegli {{UI:edit.wheel.expand_chain}}. La selezione cresce dall'osso del piede su per la gamba fino all'anca, il pannello dice «6 nodi selezionati. Selezionane uno per vederne le tracce.», e la timeline ora mostra le chiavi di tutti e sei.",
@@ -258,7 +239,6 @@
   "fig.gaps": "Le chiavi della gamba lungo l'affondo a lavoro finito: 26, 34, 42 e 50, senza nulla in mezzo.",
   "between.note": "<strong>{{UI:edit.wheel.expand_chain}} riguarda la selezione.</strong> Aggiunge le ossa sopra quello selezionato, risalendo l'arto. Questo decide quali chiavi mostra la timeline e quali rimuove {{KEY1:delete}}. Non cambia fin dove arriva l'{{UI:edit.auto_ik}} quando si trascina il piede.",
   "between.five": "<strong>Cinque, o sei.</strong> Ai fotogrammi 42 e 50 il clic della registrazione cade sull'osso subito sopra quello del piede, <code>leg_R0_4_jnt</code>, che finisce alla stessa caviglia. {{UI:edit.wheel.expand_chain}} seleziona allora cinque nodi dove ne aveva selezionati sei. Il sollevamento e la cancellazione funzionano allo stesso modo.",
-
   "h.landing": "17. L'atterraggio",
   "landing.1": "Premi {{UI:timeline.play}} e guarda di lato. Ora l'affondo tiene. L'atterraggio che lo precede no: dal fotogramma 13 circa al fotogramma 23 il piede scende troppo in basso, e a 24 salta su al primo dei fotogrammi sollevati.",
   "alt.landing.play": "Attack 1 New in riproduzione, vista esattamente di lato dalla destra del cavaliere con la griglia ridotta a una linea: il cavaliere nel suo affondo, e la gamba anteriore disegnata in rosa.",
@@ -274,7 +254,6 @@
   "alt.landing.lift": "Il piede anteriore al fotogramma 19, visto dall'alto, dal lato destro del cavaliere: gli anelli di Ruota attorno alla caviglia con un anello acceso, e sotto di esso la timeline con chiavi a 19, 20 e 21.",
   "fig.landing.lift": "Sollevamenti a 20, 21 e 19, e una rotazione del piede.",
   "landing.warn": "<strong>Le chiavi si possono cancellare senza rischi dove il piede sta fermo tra due pose, e non dove si sposta.</strong> Nell'affondo del passo 16 il piede è appoggiato al suolo, e due pose a pochi fotogrammi di distanza dicono tutto ciò che c'è da dire. Nell'atterraggio il piede sta scendendo e avanzando. Cancellare da 16 a 24 ha tolto le chiavi che lo portavano, e ci sono voluti tre sollevamenti a mano, un fotogramma alla volta, per ridargli un percorso. Su un tratto così, solleva prima il mezzo e cancella dopo, oppure cancella meno.",
-
   "h.filter": "18. Il secondo attacco: solo la rotazione",
   "filter.1": "Scegli <code>Attack 2 New</code> nella casella della timeline: «0 / 68». Seleziona di nuovo l'osso della spada con {{UI:edit.select_list}}, e togli le chiavi della cottura dalla curva di ciascuna mano come nel passo 12, in modo che entrambe dicano 0.5 dall'inizio alla fine. In questa animazione la seconda di quelle chiavi è a 1.071 s, dove il primo attacco l'aveva a 1.088 s.",
   "alt.two.hands": "Animazioni su Attack 2 New al fotogramma 0, con l'osso della spada selezionato e i suoi anelli di Ruota sulla guardia: il cavaliere nella sua postura, e le due righe delle sorgenti nel pannello che indicano 0.500 ciascuna.",
@@ -293,7 +272,6 @@
   "alt.plate.after": "Lo stesso fotogramma dopo la rotazione: la lama si inclina dall'altra parte dell'elmo, libera dallo spallaccio.",
   "fig.plate.after": "Dopo la rotazione: libera dallo spallaccio.",
   "filter.note": "<strong>Le lettere decidono due cose insieme.</strong> Che cosa mostra la timeline, e che cosa scrive {{UI:timeline.set_key}}. Con la sola {{UI:timeline.filter.r}} accesa, una chiave è una barra alta, e nient'altro che la {{UI:timeline.channel.rotation}} riceve chiavi. Le lettere restano come sono impostate quando si sceglie un altro nodo o un'altra animazione, quindi riaccendile a lavoro finito.",
-
   "h.cut": "19. Distendi la lama nel taglio",
   "cut.p1": "Al fotogramma 25 le braccia stanno già tagliando, e la lama si alza ancora dritta dai pugni.",
   "cut.1": "Al fotogramma 25, trascina l'anello verde nell'altro verso finché la lama non è distesa lungo il fendente, «Y -84.6°». Gira la vista sul davanti del cavaliere e aggiungi un po', «Y -9.6°». Poi trascina l'anello viola, «Z +24.1°», per inclinare la punta in giù verso il suolo: un taglio basso.",
@@ -309,7 +287,6 @@
   "alt.two.play": "Attack 2 New in riproduzione, vista dalla destra del cavaliere e un po' dall'alto: il cavaliere nel suo affondo, la spada spinta in orizzontale davanti a sé.",
   "fig.two.play": "Il secondo attacco: dall'alto, da sinistra, e da destra.",
   "cut.note": "<strong>L'ultima cosa che fa la registrazione.</strong> Con {{UI:timeline.filter.t}} e {{UI:timeline.filter.r}} accese e {{UI:timeline.filter.s}} spenta, preme ancora una volta {{UI:timeline.set_key}} sull'ultimo fotogramma. Questo aggiunge una chiave di posizione che ripete quella del primo fotogramma, e il passo 20 la toglie di nuovo. Le chiavi di rotazione della spada in <code>Attack 2 New</code> sono allora ai fotogrammi 0, 10, 15, 20, 25, 30, 35, 40 e 68.",
-
   "h.again": "20. Riduci di nuovo",
   "again.1": "Premi {{UI:ribbon.reduce_keys}} nel gruppo {{UI:ribbon.group.animation}} della barra multifunzione: «{{UIT:ribbon.reduce_keys.tip}}» Il programma va da solo nell'{{UI:ribbon.mode.workshop}}, e lo strumento misura.",
   "again.2": "Il risultato: «Chiavi: 24786 -&gt; 24579 (0.8% in meno)». Premi {{UI:keyreduce.apply}}. La registrazione lo preme ancora una volta, per passare da 24579 chiavi a 24515, e lascia stare la terza offerta.",
@@ -321,7 +298,6 @@
   "alt.keys.after": "La stessa timeline dopo: la chiave a 35 è sparita, e all'ultimo fotogramma resta una sola chiave.",
   "fig.keys.after": "E dopo.",
   "again.note": "<strong>Lo strumento tratta una chiave fatta a mano come tratta una chiave cotta.</strong> Ogni chiave che tiene una posa propria c'è ancora. Quella a 35 è sparita: diceva ciò che dicono 30 e 40. E così la chiave di posizione all'ultimo fotogramma, che diceva ciò che dice il primo.",
-
   "h.seq": "21. {{UI:ribbon.sequences}}",
   "seq.p1": "Il modello ha ora quattro attacchi: i due presi in prestito, e i due che ne sono stati ricavati. I due presi in prestito hanno fatto il loro lavoro.",
   "seq.1": "Premi {{UI:ribbon.sequences}} nel gruppo {{UI:ribbon.group.animation}} della barra multifunzione. La sua finestra elenca ogni animazione con la sua durata, se è ciclica, e quante chiavi ha. Trascina l'angolo della finestra per renderla più alta, e gira la rotellina del mouse fino alla fine della tabella.",
@@ -336,14 +312,12 @@
   "alt.sequences": "La finestra Sequenze alla fine: le ultime righe della sua tabella, Stand 3, poi Attack 1 con una durata di 1.167 e 1495 chiavi, selezionata, e Attack 2 con 1.133 e 1591 chiavi e un punto prima del nome; la colonna Ciclico è vuota per entrambe.",
   "fig.sequences": "La tabella a lavoro finito.",
   "seq.note": "<strong>Perché questi nomi.</strong> Il suggerimento del campo: «{{UIT:animations.name.tip}}» Quindi <code>Attack 1</code> e <code>Attack 2</code> sono due varianti di un'unica animazione, Attack, e il gioco riproduce l'una o l'altra quando il cavaliere colpisce. La colonna {{UI:animations.col.looping}} è vuota per entrambe. La cottura l'ha ripreso dagli attacchi presi in prestito, che non sono ciclici nemmeno loro.",
-
   "h.save": "22. Salvalo",
   "save.1": "Premi {{UI:ribbon.save}} nel gruppo {{UI:ribbon.group.document}} della barra multifunzione ({{KEY1:file_save_as}}) e dai al file una cartella e un nome tuoi. La registrazione va nella cartella <code>samples</code> del programma, vi sceglie <code>two_handed_obsidian_knight_attack_set.wem</code> e accetta di sostituirlo.",
   "save.2": "In alto a destra la finestra dice «Salvato: two_handed_obsidian_knight_attack_set.wem», e il punto è sparito dal nome della scheda. La scheda continua a mostrare il nome con cui il file è stato aperto.",
   "save.3": "Per un file che il gioco legge, premi {{UI:ribbon.export}} e scegli {{UI:menu.file.export_mdx}}. I due attacchi escono come chiavi, come ogni altra animazione, e l'esportazione scrive ciò che fa il collegamento come chiavi sull'osso della spada, come diceva il tutorial precedente.",
   "alt.save": "Animazioni dopo il salvataggio: il cavaliere nella sua postura, il nome della scheda senza il suo punto, e le parole Salvato: two_handed_obsidian_knight_attack_set.wem in alto a destra nella finestra.",
   "fig.save": "{{UI:ribbon.save}}, il file, e la conferma che è salvato.",
-
   "h.next": "E poi",
   "next.p1": "Questa pagina solleva un solo piede lungo un solo attacco. Il piede posteriore, ed entrambi i piedi di <code>Attack 2</code>, si sollevano allo stesso modo: la vista di lato, {{UI:edit.auto_ik}}, la freccia in alto lungo lo stinco, e le chiavi in mezzo cancellate dove il piede sta fermo.",
   "next.p2": "{{UI:workshop.tool.anim_layers}} ha altro da sovrapporre oltre a una postura. Un livello può essere limitato a un set di tracce, come il <code>LowerBody</code> dell'esempio, per prendere le gambe di un'animazione e le braccia di un'altra. Può essere riprodotto specchiato, all'indietro o a un'altra velocità, e il suo peso può ricevere chiavi in qualsiasi punto della sua durata. <a href=\"workshop.html\">Officina</a> ha una sezione per ciascuno dei tre strumenti di questa pagina.",

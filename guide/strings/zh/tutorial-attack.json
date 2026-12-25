@@ -4,7 +4,6 @@
   "title": "教程：骑士的攻击",
   "nav": "骑士的攻击",
   "standfirst": "上一个教程里的骑士握着剑，却没有可以用来挥它的动画：23 个动画，没有一个是攻击。Warcraft III 的剑圣有两个。用{{UI:workshop.tool.anim_transfer}}把它们迁移过来，用{{UI:workshop.tool.anim_layers}}把它们混合进骑士自己的架势，用{{UI:workshop.tool.reduce_keys}}删减关键帧，工具管不到的地方再手动改好：双手的握法，剑身的转向，还有一只陷在地面以下的脚。共二十二步，依次经过{{UI:ribbon.mode.workshop}}和{{UI:ribbon.mode.animations}}，每一步都有一段可以播放的片段。",
-
   "alt.before": "预览中从正面看的骑士，站着，剑横在胸前。“动画”列表在它上方展开着，滚到了末尾：Cinematic Sitting One、Cinematic Standard One、Cinematic Wave One、Stand 6、Stand Ready 1、Cinematic Walk One、Stand Victory 1 和 Stand 3。",
   "fig.before": "之前：{{UI:toolbar.animation}}列表，滚到了最后一项。二十三个动画，没有一个是攻击。",
   "alt.after": "动画工作区中从正面看的骑士，身上绘制着骨架，正挥剑挥到一半：双膝弯曲，两只拳头都握在剑柄上，剑斜着越过身体，指向左上方。",
@@ -14,7 +13,6 @@
   "intro.game": "<strong>这一页需要游戏。</strong>两个攻击取自 Warcraft III 的 Definitive Edition 里的剑圣，程序在第 2 步从游戏自己的文件里把它读出来。没有游戏的话，第 2 步另有一个入口，可以用你自己的模型文件，而做好的示例展示了这一页最后做成的样子。",
   "intro.clips": "<strong>带播放标记的图片是一段片段。</strong>它显示的是这一步结束时的样子。单击它可以观看这一步，再单击一次回到静止画面。片段不带声音，停顿已经剪短。",
   "intro.warn": "<strong>琥珀色边框的方框是警告。</strong>下面有两处，在第 13 步和第 17 步，说的都是录像里做了、而不做反倒更好的事。",
-
   "h.tools": "用到的东西",
   "tools.p1": "八样东西，都用程序自己的话来说明。下面的步骤会说明每一样在什么时候按。",
   "th.tool": "工具",
@@ -34,13 +32,11 @@
   "plan.4": "<a href=\"#bone\">手动</a>，第 11 步到第 19 步：让双手都握住剑，把剑身转到能砍的方向，再把前脚从地面里抬出来。",
   "plan.5": "<a href=\"#again\">整理</a>，第 20 步到第 22 步：再删减一次关键帧，删除借来的动画，给新动画起名，然后保存文件。",
   "tools.p4": "这里没有什么是难以收回的。每一按都是{{UI:edit.undo}}（{{KEY1:undo}}）的一步，而磁盘上的文件在第 22 步之前不会被动到。",
-
   "part.1": "第 1 部分 · 借用",
   "part.2": "第 2 部分 · 混合",
   "part.3": "第 3 部分 · 删减",
   "part.4": "第 4 部分 · 手动",
   "part.5": "第 5 部分 · 整理",
-
   "h.open": "1. 打开骑士",
   "open.1": "按功能区里的{{UI:ribbon.open}}（{{KEY1:file_open}}），选择 <code>samples</code> 文件夹里的 <code>two_handed_obsidian_knight_sword_set.wem</code>。",
   "alt.box": "“选择配置打开”对话框：文件的名称，要以哪个配置打开这个模型的问题，以及三个选项，Warcraft III (Classic)、Warcraft III (Reforged) 和 Warcraft III (Definitive Edition)，各自标着“文件中已有”，选中的是第三个，下面是“打开”和“取消”按钮。",
@@ -50,20 +46,18 @@
   "open.4": "打开功能区里的{{UI:toolbar.animation}}列表，像这一页顶部的片段那样，转动滚轮一直滚到末尾。里面有 23 个动画：几个站立，一个行走，一个死亡，一排过场姿势，一个 <code>Stand Ready 1</code> 和一个 <code>Stand Victory 1</code>。没有攻击。",
   "alt.open": "刚在预览中打开的骑士，从它左前上方看，剑横在胸前，视图上方有一个选项卡，窗口右上角有“以 Warcraft III (Definitive Edition) 编辑”字样。",
   "fig.open": "{{UI:ribbon.open}}，文件，那个问题，然后是{{UI:ribbon.mode.preview}}里的骑士。",
-
   "h.donor": "2. 选择源模型",
   "donor.p1": "动画来自另一个模型，也就是源模型。在这里它是剑圣，那个兽人英雄。它的骨架和骑士的属于同一个家族：两者的骨骼大多同名。",
   "donor.1": "在侧栏上选{{UI:ribbon.mode.workshop}}。它的面板打开时，显示的是第一个工具，{{UI:workshop.tool.anim_transfer}}，并写着“{{UIT:workshop.donor.none}}”如果面板停在另一个工具上，也就是以前用过的某一个，就点击面板顶部的{{UI:workshop.tool.anim_transfer}}图标。",
   "donor.2": "按{{UI:workshop.donor.storage}}：“{{UIT:workshop.donor.storage.tip}}”{{UI:menu.tools.storage_explorer}}在视图上方打开，面板里的一行说明它在等什么：“{{UIT:workshop.donor.storage.waiting}}”",
   "alt.explorer": "存储浏览器：“Game”下拉框选的是 Warcraft III，“Models”和“Effects”已勾选，“Filter”输入框是空的，一棵文件夹树，其中 heroblademaster 已展开，里面的 heroblademaster.mdx 被标出，右侧是路径 _de.w3mod\\units\\orc\\heroblademaster\\heroblademaster.mdx，路径下面是剑圣的一张小图：一个绿色的兽人，背上插着一面旗，手持一把长长的弯刀。",
   "fig.explorer": "{{UI:menu.tools.storage_explorer}}，停在剑圣的文件上。",
-  "donor.3": "找到剑圣的文件。录像里存储浏览器打开时就在上次用到的位置，正停在这个文件上。要从头找到那里，就在标着“Game”的下拉框里选 Warcraft III，在写着“Filter”的输入框里输入 <code>heroblademaster</code>。树里只留下含有匹配项的文件夹。依次展开 <code>_de.w3mod</code>、<code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，再单击 <code>heroblademaster.mdx</code>：存储浏览器的右侧显示出路径和模型。",
+  "donor.3": "找到剑圣的文件。录像里存储浏览器打开时就在上次用到的位置，正停在这个文件上。要从头找到那里，就在标着“Game”的下拉框里选 Warcraft III，把列表切换到{{UI:storage.look.raw}}，在写着“Filter”的输入框里输入 <code>heroblademaster</code>。树里只留下含有匹配项的文件夹。依次展开 <code>_de.w3mod</code>、<code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，再单击 <code>heroblademaster.mdx</code>：存储浏览器的右侧显示出路径和模型。",
   "donor.4": "双击这个文件。过一两秒，面板写出源模型的名称 <code>heroblademaster</code>，并数出它的内容：“167 个节点，16 个动画”。用右上角的叉号关闭存储浏览器。",
   "donor.5": "骑士已经在做一件新的事了。工具打开时{{UI:workshop.preview}}就是勾选的，所以源模型列表里的第一个动画，也就是它的 <code>Stand 2</code>，正在骑士的骨架上播放。模型里还什么都没有改变。",
   "alt.donor": "已选好源模型的工坊：视图里的骑士摆着一个不属于它自己的姿势，双脚分开，剑平举在腰间，右手抬到头旁；面板写着 heroblademaster、167 个节点和 16 个动画，下面是一份全部勾选的动画列表。",
   "fig.donor": "{{UI:ribbon.mode.workshop}}，{{UI:workshop.donor.storage}}，双击一下，然后是面板里的源模型。",
   "donor.note": "<strong>另外两个入口。</strong>{{UI:workshop.donor.pick}}从磁盘上取一个模型文件：“{{UIT:workshop.donor.pick.tip}}”{{UI:merge.tab}}取的是在程序另一个选项卡中打开的模型。手头没有游戏时，两者都能用。",
-
   "h.transfer": "3. 试看、选择、迁移",
   "xfer.1": "在{{UI:workshop.clips}}下面选{{UI:workshop.clips.selected}}：“{{UIT:workshop.clips.selected.tip}}”列表里的勾选全部消失。这一按之后，窗口会停住两秒左右，接下来的两按之后也各是这样。程序正在工作，只是屏幕上没有任何提示。",
   "xfer.2": "在列表里单击 <code>Attack 1</code> 这个名称。单击一个名称，就在骑士身上播放那个动画：“{{UIT:workshop.preview.tip}}”骑士蹲身摆出剑圣的架势，把剑举过头顶，再劈下来，一遍又一遍。",
@@ -81,7 +75,6 @@
   "xfer.read.3": "<strong>“已匹配 66 / 82”</strong>，在{{UI:workshop.equivalence}}表的上方，说的是骑士的骨骼里有多少根找到了可以跟随的源模型骨骼。表里写明是哪些：配上对的地方是一个绿点和一个名称，源模型拿不出东西的地方是{{UI:workshop.match.none}}，比如头盔和盔缨的那几行。录像里就照工具配好的对来用。",
   "xfer.read.4": "<strong>剑。</strong>迁移不给剑的骨骼任何来自源模型的关键帧。新动画里迁移没有设关键帧的东西，它会用本模型自己的 <code>Stand 1</code> 来补上：在这里就是与左手的链接和握法的那个关键帧，都是上一个教程留下的样子。所以不用按任何东西，剑在两个攻击里都跟着手走。",
   "xfer.note": "<strong>顺便说说{{UI:workshop.tool.track_sets}}。</strong>去下一个工具的路上，录像里进{{UI:workshop.tool.track_sets}}看了一眼，在那里什么都没按。文件里有一个轨道集，<code>LowerBody</code>，下一部分的层可以只限于它的轨道。这一页叠加的是全部轨道。",
-
   "h.main": "4. 主动画",
   "main.p1": "单位在两次挥剑之间等待时，Warcraft III 播放它的 <code>Stand Ready</code>。借来的攻击开始和结束时都是剑圣站立的样子：身子压得很低，单手持剑。接在骑士自己的 <code>Stand Ready 1</code> 后面播放，它的两端都会跳一下。",
   "alt.starts": "从正面看的骑士，处于借来的攻击的第一帧：双膝弯曲，剑只握在左手里，斜着向上越过身体，右手离开了剑柄。",
@@ -95,7 +88,6 @@
   "alt.main": "选好主动画的动画层：骑士在攻击的末尾低低地弯着身子，面板上写着 Attack 1、长度 1167 ms 和“还没有层”，视图下方的横条上，一个名为“Attack 1 分层”的红色的条在上，一个名为 Attack 1 的紫色的条在下。",
   "fig.main": "{{UI:workshop.tool.anim_layers}}，以 <code>Attack 1</code> 为{{UI:layers.main}}。",
   "main.note": "<strong>横条打开时只显示十分之一秒。</strong>它的标尺从 0 到 .1，所以两个条都从右边伸了出去。第 5 步会把它们放进来。",
-
   "h.layer": "5. 把架势叠加上去",
   "layer.1": "打开{{UI:layers.add}}，选 <code>Stand Ready 1</code>，它在列表快到末尾的地方。攻击不见了，骑士摆着它的架势站着，呼吸着。一个层添加进来时权重是 1，覆盖全部轨道，持续它的全长：它把主动画完全遮住了。",
   "layer.2": "按横条读数旁边的方形按钮，{{UI:layers.strip.frame}}：“{{UIT:layers.strip.frame.tip}}”。现在标尺一直到 1.5 s，三个条都完整地显示出来。主动画的条在 1.167 s 结束。层和新动画的条在 1.5 s 结束，这就是 <code>Stand Ready 1</code> 的长度。",
@@ -106,7 +98,6 @@
   "layer.read.2": "<strong>{{UI:layers.bar.start}}、{{UI:layers.bar.length}}和{{UI:layers.bar.speed}}</strong>：横条上的那个条，以数值表示。层刚建好时{{UI:layers.bar.repeat}}就是勾选的：“{{UIT:layers.bar.repeat.tip}}”。",
   "layer.read.3": "<strong>{{UI:layers.bar.blend_in}}和{{UI:layers.bar.blend_out}}</strong>：“{{UIT:layers.bar.blend.tip}}”。两者都保持 0。它们让层在开始处淡入、在结束处淡出，而这一层要的正好相反：在两端显现，中间不显现。",
   "layer.read.4": "<strong>{{UI:layers.weight}}</strong>：一张曲线图，画出这一层的权重在新动画全长上的变化。层刚添加时，它是一条停在 1.0 的平线，只有开头的一个关键帧。第 6 步会给它定形。",
-
   "h.weight": "6. 权重",
   "weight.p1": "第一帧和最后一帧应当归架势，两者之间的挥剑则留给攻击。也就是两端权重为 1，中间为 0，这需要四个关键帧。",
   "weight.1": "趁读数走到挥剑中段的某处时，按横条上的{{UI:layers.pause}}（{{KEY1:play_pause}}）。录像里停在 0.760 s。这样视图显示的就是权重在那一刻的作用。",
@@ -122,13 +113,11 @@
   "fig.curve": "完成的线。",
   "weight.keys": "录像里的四个关键帧：开头是 1，大约 0.18 s 处是 0，大约 1.01 s 处是 0，末尾 1.167 s 处是 1。曲线图上不标数字，所以中间这两个是从图片上量出来的。骑士在两端各有六分之一秒归架势，其余时间归攻击。",
   "weight.note": "<strong>为什么选{{UI:layers.curve.ease}}。</strong>缓动的线离开一个关键帧时是平的，到达下一个时也是平的。架势松手松得柔和，接手也接得柔和，而这条线一路上绝不会冲过 0 或 1。",
-
   "h.play": "7. 播放，从各个方向看",
   "play.1": "按横条上的{{UI:layers.play}}。骑士摆着它的架势站着，蓄势，砍下，动画结束时又回到它的架势：剑圣的攻击，夹在骑士自己姿势的两个瞬间之间。",
   "play.2": "播放时转动视图，从侧面和上方看一看。",
   "alt.play": "正在播放混合后的攻击的动画层，从骑士左前方看：骑士正挥剑挥到一半，视图下方的横条上有三个条，播放头正从它们上面扫过。",
   "fig.play": "混合的结果，播放出来，从三个方向看。",
-
   "h.bake": "8. 起名并烘焙",
   "bake.p1": "视图里播放的东西，是在你观看的同时算出来的。烘焙把它写进模型，成为其他动画旁边的一个新动画。",
   "bake.1": "在面板底部的{{UI:layers.bake}}下面，有一个字段，里面是新动画将要得到的名称：<code>Attack 1 分层</code>。拖过其中 <code>Attack 1</code> 后面的部分，输入 <code>New</code>，让它变成 <code>Attack 1 New</code>。",
@@ -138,7 +127,6 @@
   "fig.bake": "名称，按钮，然后是回应。",
   "bake.note": "<strong>琥珀色的那一行。</strong>烘焙一完成，按钮上方就出现一行字：“{{UIT:animations.name.duplicate}}”。字段里还是刚用过的那个名称，而现在已经有一个动画叫这个名称了。它提醒的是用同一个名称再烘焙一次的情况，并不阻止任何事。字段里一换成没人用的名称，它就消失。",
   "bake.kept": "<strong>层还在。</strong>条和权重属于工具，不属于模型。选项卡开着的时候，它们保持原样，可以修改后再烘焙一次，而保存的文件不会保留它们。第 9 步用的就是这一点。",
-
   "h.second": "9. 第二个攻击",
   "second.1": "打开{{UI:layers.main}}，选 <code>Attack 2</code>。现在它是列表里的倒数第二个：刚烘焙出来的动画排在它后面。",
   "second.2": "层保持原样。列表下面的那几行现在是主动画的条自己的，它的{{UI:layers.bar.length}}显示 1133 ms：这个攻击比第一个短两帧。在{{UI:layers.list}}下面的列表里单击层的那一行，它的各行和权重曲线图就回来了。",
@@ -157,7 +145,6 @@
   "alt.second.bake": "第二次烘焙之后面板的底部：名称 Attack 2 New，琥珀色的那一行，按钮，以及一行“已烘焙“Attack 2 New”：187 条轨道，6155 个关键帧”。",
   "fig.second.bake": "第二个名称，第二次烘焙。",
   "second.note": "<strong>把一个层留给另一个主动画用时，</strong>烘焙之前要检查两件事：它的条是否在新的主动画的条结束的地方结束，以及有没有权重关键帧留在末尾之外。",
-
   "h.reduce": "10. {{UI:workshop.tool.reduce_keys}}",
   "reduce.p1": "烘焙写出的关键帧很密：6444 个和 6155 个，各自只对应一秒多一点的动作。这么多关键帧没法手动处理，而其中大多数说的，旁边的关键帧都已经说过了。",
   "reduce.1": "点击面板顶部的{{UI:workshop.tool.reduce_keys}}图标。不用按任何东西，它自己就开始。面板写着“{{UIT:keyreduce.running}}”，窗口顶部菜单旁边的一个进度条逐渐填满，几秒钟后结果就出来了。",
@@ -170,7 +157,6 @@
   "fig.reduced": "第一次的结果。",
   "reduce.tol": "<strong>容差。</strong>录像里{{UI:keyreduce.tolerance}}显示 0.411%，旁边是“= 0.512 单位”：在一个大约 125 个单位高的骑士身上，就是半个单位。这个数字是程序从以前的工作里留下来的。工具以前没用过的话，它打开时是 0.1%：“{{UIT:keyreduce.tolerance.tip}}”设为 0.1% 时，删掉的关键帧更少，从这里到这一页末尾的每个计数都会更高。把它设为 0.4%，得到的数字就和录像里的接近。",
   "reduce.again": "<strong>每一次{{UI:keyreduce.apply}}都从关键帧当前的样子出发。</strong>工具是对照它眼前的模型来测量的。所以第二按是在第一次之上再做一次同样宽度的精简，而不是一次更精细的。按一次，得到的就是那个数字所说的。之后每多按一次，都是再让出一点精确度，换来少几百个关键帧。",
-
   "h.bone": "11. 找到剑的骨骼",
   "bone.1": "在侧栏上选{{UI:ribbon.mode.animations}}。骨架绘制在骑士身上，视图下方打开一条时间轴。",
   "bone.2": "打开时间轴左端的下拉框。烘焙出来的两个动画是列表里的最后两个。选 <code>Attack 1 New</code>。时间轴上方的读数是“0 / 70”：七十帧，每秒六十帧。",
@@ -180,7 +166,6 @@
   "alt.bone.panel": "显示剑的骨骼的动画面板：Wep01_L0_0_jnt，“骨骼”；Attack 1 New，0.000 s；“位置”-3.935、-15.618 和 1.773；“旋转”0.37°、4.54° 和 -4.70°；“缩放”三个都是 1.000；“约束”下面有三行，“链接 1 · 权重”为 1.000，“链接 1 · arm_L0_en”和“链接 1 · arm_R0_en”各为 0.500，每行右端都有一支铅笔。",
   "fig.bone.panel": "显示剑的骨骼的面板。",
   "bone.4": "面板显示的是剑的骨骼。{{UI:timeline.channel.translation}}和{{UI:timeline.channel.rotation}}显示的是上一个教程的握法：-3.935、-15.618 和 1.773，以及 0.37°、4.54° 和 -4.70°。在{{UI:edit.constraints.section}}下面，链接的两个源的那两行各显示 0.500。在这一帧，两只手分担着剑，和 <code>Stand Ready 1</code> 里一样。",
-
   "h.hands": "12. 双手，从头到尾",
   "hands.p1": "那是第 0 帧。再往后，烘焙留下的是另一番样子。链接的份额是不混合的。层的权重超过一半的地方，烘焙采用层的份额，每只手一半。低于一半的地方，它采用攻击的份额，也就是上一个教程的勾选所规定的：全归左手。所以两条源轨道烘焙出来成了台阶状，在挥剑的中段，右拳握在剑柄上，却什么也不承载。",
   "hands.1": "在面板里，按 <code>链接 1 · arm_L0_en</code> 那一行右端的铅笔：“{{UIT:animpanel.open_curve.tip}}”。一个小窗口打开，只显示这一条轨道。线停在 0.5，在 0.091 s 处一步升到 1.0，在 1.088 s 处又一步降回 0.5。",
@@ -194,7 +179,6 @@
   "alt.right.after": "同一条曲线，只剩一个关键帧：一条从头到尾都在 0.5 的平线。",
   "fig.right.after": "同一条曲线，后面的两个关键帧去掉了。",
   "hands.note": "<strong>按键在画面上看不出来。</strong>片段里，每个关键帧都是在指针不动的时候消失的：那就是 {{KEY1:delete}}。去掉它们之后，从第一帧到最后一帧，每只手各承载剑的一半，两只拳头移动时，剑就留在它们中间。",
-
   "h.roll": "13. 转动剑身，让剑刃在前",
   "roll.p1": "剑自己的骨骼上仍然只有上一个教程的那一个关键帧，也就是握法。它适合一把静止不动的剑。在整个劈砍过程中，它让剑身宽面朝前地走，而剑是用刃来砍的。所以要在挥剑开始的地方让剑身绕自身的长度方向滚转，并让这个滚转在整个劈砍中保持住。",
   "roll.1": "沿时间轴把播放头拖到第 15 帧，也就是蓄势的最高点。读数是“15 / 70”。",
@@ -212,7 +196,6 @@
   "fig.blade.after": "滚转之后：剑身立在刃上，露出了宽面。",
   "roll.warn": "<strong>录像里在第 15 帧、第一次拖动之前还按了{{UI:timeline.set_key}}，而这一步并不需要它。</strong>拖动圆环会写入它自己的关键帧，只写在{{UI:timeline.channel.rotation}}上。{{UI:timeline.set_key}}则写入时间轴上字母亮着的每个通道，而当时三个都亮着：{{UI:timeline.filter.t}}、{{UI:timeline.filter.r}} 和 {{UI:timeline.filter.s}}。所以在第 15 帧和第 25 帧，剑的骨骼还多了一个把握法重复一遍的{{UI:timeline.channel.translation}}关键帧，以及一条它原来没有的{{UI:timeline.channel.scale}}轨道。它们对动作毫无影响，是文件白白带着的关键帧。解决办法就在这些字母本身：单击 {{UI:timeline.filter.t}} 和 {{UI:timeline.filter.s}} 把它们关掉，{{UI:timeline.set_key}}就只写入旋转。录像里到第 18 步才这样做。在那之前，它又在三个字母都亮着的情况下按了三次{{UI:timeline.set_key}}，每次选中的都是一条腿的骨骼：第 16 步里在第 34 帧，第 17 步里在第 15 帧和第 25 帧。",
   "roll.note": "<strong>凭眼睛，或者凭数字。</strong>这些数字是录像里的，是拖出来的。想要一样的转动，就把它们输进面板的{{UI:timeline.channel.rotation}}字段：第 15 帧是 -78.41°、160.94° 和 -155.94°，第 35 帧是 -79.20°、-168.19° 和 173.76°。手持{{UI:edit.rotate}}工具时，{{UI:edit.snap}}旁边的数值框显示“15 deg”。那是吸附时会用的步长。它的勾选框是空的，这里的每次转动都是自由的。",
-
   "h.copy": "14. 从哪里开始，就在哪里结束",
   "copy.p1": "把播放头拖到最后一帧，第 70 帧。骑士回到了它的架势，剑却没有：它仍然带着四分之一圈的滚转，因为它的旋转的最后一个关键帧是第 35 帧上的那个。每次攻击结束时，剑都会在拳头里猛地转回去。",
   "copy.1": "在时间轴上右键单击，选{{UI:timeline.create_key}}（{{KEY1:copy_key}}）。",
@@ -225,7 +208,6 @@
   "copy.4": "按{{UI:timeline.play}}（{{KEY1:play_pause}}），在播放时转动视图：从骑士的左侧，绕过它的背后，再到它的正右侧。",
   "alt.sword.play": "正在播放的 Attack 1 New，从骑士的正右侧看：骑士深深地扎着弓步，剑平伸在膝盖的高度，剑身是一道宽带，地面网格是脚下的一道细带。",
   "fig.sword.play": "剑身滚转之后的挥剑，从背后和右侧看。",
-
   "h.foot": "15. 前脚：把它抬起来",
   "foot.p1": "从正侧面看，把视图压低到地面网格成为脚下的一条线，借来的攻击就露出了还没解决的问题。在整个弓步期间，前脚的靴子都在地面以下。这是迁移留下的，要手动改好。",
   "alt.boot.under": "第 25 帧，从侧面看骑士的前腿：靴子伸到了地面形成的那条白线以下，移动操控器位于脚踝上，一个箭头沿着小腿指向上方。",
@@ -241,7 +223,6 @@
   "alt.foot.lift": "第 34 帧，从侧面看的双腿，下面是时间轴：前脚的靴底踩在地面线上，操控器位于脚踝上，播放头停在 34，周围是脚的骨骼的关键帧。",
   "fig.foot.lift": "抬了三次：第 25、26 和 34 帧。",
   "foot.note": "<strong>{{UI:edit.auto_ik}}在这里做了什么。</strong>没有它，{{UI:edit.move}}会把脚的骨骼从小腿上拉开。有了它，脚就成了用来够目标的东西：大腿和小腿转动，让脚踝到达箭头被拖到的位置，而脚保持它自己的倾斜角度。设上关键帧的是旋转，在脚的骨骼上，也在它上方腿部的两根骨骼上。脚的骨骼的{{UI:timeline.channel.translation}}仍然是 0、0 和 0。",
-
   "h.between": "16. 中间的那些帧",
   "between.1": "把播放头拖到两个抬过的帧之间。到第 29 帧，靴子又到了线以下。腿上的每根骨骼大约每两帧就有一个自己的关键帧，在第 26 帧和第 34 帧设下的姿势，管不住两者之间的那些帧。",
   "between.2": "把指针停在操控器的中心，右键单击而不拖动。轮盘随之打开。选{{UI:edit.wheel.expand_chain}}。选择从脚的骨骼沿着腿向上扩展到髋部，面板写着“已选择 6 个节点。选择一个以查看其轨道。”，时间轴现在显示全部六个节点的关键帧。",
@@ -258,7 +239,6 @@
   "fig.gaps": "这一步做完之后，弓步期间腿的关键帧：26、34、42 和 50，中间什么都没有。",
   "between.note": "<strong>{{UI:edit.wheel.expand_chain}}管的是选择。</strong>它把选中骨骼上方的骨骼沿着肢体向上加进选择。这决定了时间轴显示哪些关键帧，{{KEY1:delete}} 删除哪些关键帧。它并不改变拖动脚时{{UI:edit.auto_ik}}够得多远。",
   "between.five": "<strong>五个，还是六个。</strong>在第 42 帧和第 50 帧，录像里的单击落在了脚的骨骼上面紧挨着的那根骨骼上，<code>leg_R0_4_jnt</code>，它的末端也在同一个脚踝上。这时{{UI:edit.wheel.expand_chain}}选中的是五个节点，而原来是六个。抬起和清除的效果都一样。",
-
   "h.landing": "17. 落地",
   "landing.1": "按{{UI:timeline.play}}，从侧面看。弓步现在稳住了。它前面的落地却没有：大约从第 13 帧到第 23 帧，脚落得太低，到第 24 帧又一下子跳到第一个抬过的帧的高度。",
   "alt.landing.play": "正在播放的 Attack 1 New，从骑士的正右侧看，地面网格成了一条线：骑士扎着弓步，前腿绘制成粉红色。",
@@ -274,7 +254,6 @@
   "alt.landing.lift": "第 19 帧的前脚，从骑士右上方看：旋转圆环围着脚踝，其中一个亮着，下面是时间轴，第 19、20 和 21 帧有关键帧。",
   "fig.landing.lift": "在第 20、21 和 19 帧抬起，再把脚转动一下。",
   "landing.warn": "<strong>脚在两个姿势之间站着不动的地方，清除关键帧是安全的；脚在移动的地方则不然。</strong>在第 16 步的弓步里，脚是着地不动的，相隔几帧的两个姿势就把该说的都说完了。在落地过程中，脚正在向下、向前移动。清除第 16 到 24 帧，把带着它走的关键帧也去掉了，结果得手动抬三次，一次一帧，才重新给它一条路径。遇到这样的一段，先把中间抬起来，然后再清除，或者少清除一些。",
-
   "h.filter": "18. 第二个攻击：只写旋转",
   "filter.1": "在时间轴的下拉框里选 <code>Attack 2 New</code>：“0 / 68”。用{{UI:edit.select_list}}重新选中剑的骨骼，像第 12 步那样，把烘焙留下的关键帧从每只手的曲线里去掉，让两条曲线从头到尾都是 0.5。在这个动画里，这些关键帧中的第二个在 1.071 s，而在第一个攻击里它在 1.088 s。",
   "alt.two.hands": "停在 Attack 2 New 第 0 帧的动画工作区，剑的骨骼已选中，旋转圆环位于护手上：骑士摆着架势，面板里两个源的那两行各显示 0.500。",
@@ -293,7 +272,6 @@
   "alt.plate.after": "转动之后的同一帧：剑身倒向头盔的另一侧，离开了肩甲。",
   "fig.plate.after": "转动之后：离开了肩甲。",
   "filter.note": "<strong>这些字母同时决定两件事。</strong>时间轴显示什么，以及{{UI:timeline.set_key}}写入什么。只有 {{UI:timeline.filter.r}} 亮着时，关键帧是一个高高的竖条，设上关键帧的也只有{{UI:timeline.channel.rotation}}。换选另一个节点或另一个动画时，字母保持设好的状态不变，所以活干完了要把它们重新打开。",
-
   "h.cut": "19. 让剑身顺着劈砍的方向",
   "cut.p1": "到第 25 帧，手臂已经在砍了，剑身却还从拳头里笔直地向上竖着。",
   "cut.1": "在第 25 帧，把绿色圆环朝另一个方向拖，直到剑身顺着挥剑的方向伸出去，“Y -84.6°”。把视图转到骑士的正面，再加一点，“Y -9.6°”。然后拖动紫色圆环，“Z +24.1°”，让剑尖朝地面斜下去：一记低位的劈砍。",
@@ -309,7 +287,6 @@
   "alt.two.play": "正在播放的 Attack 2 New，从骑士右侧稍高处看：骑士扎着弓步，剑向前平刺出去。",
   "fig.two.play": "第二个攻击：从上方、左侧和右侧看。",
   "cut.note": "<strong>录像里最后做的事。</strong>在 {{UI:timeline.filter.t}} 和 {{UI:timeline.filter.r}} 亮着、{{UI:timeline.filter.s}} 暗着的情况下，它在最后一帧又按了一次{{UI:timeline.set_key}}。这添了一个位置关键帧，重复的是第一帧的那个，第 20 步会把它再去掉。这样，<code>Attack 2 New</code> 里剑的旋转关键帧就在第 0、10、15、20、25、30、35、40 和 68 帧上。",
-
   "h.again": "20. 再精简一次",
   "again.1": "按功能区{{UI:ribbon.group.animation}}组里的{{UI:ribbon.reduce_keys}}：“{{UIT:ribbon.reduce_keys.tip}}”程序自己转到{{UI:ribbon.mode.workshop}}，工具开始测量。",
   "again.2": "结果是：“关键帧: 24786 -&gt; 24579 (减少 0.8%)”。按{{UI:keyreduce.apply}}。录像里又按了一次，从 24579 个关键帧到 24515 个，第三次提议就留着没动。",
@@ -321,7 +298,6 @@
   "alt.keys.after": "精简之后的同一条时间轴：第 35 帧上的关键帧不见了，最后一帧上只剩一个关键帧。",
   "fig.keys.after": "精简之后。",
   "again.note": "<strong>工具对手动设的关键帧和烘焙出来的关键帧一视同仁。</strong>凡是保持着一个独有姿势的关键帧，都还在。第 35 帧上的那个不见了：它说的，第 30 帧和第 40 帧已经说了。最后一帧上的位置关键帧也不见了，它说的，第一帧已经说了。",
-
   "h.seq": "21. {{UI:ribbon.sequences}}",
   "seq.p1": "模型现在有四个攻击：借来的两个，以及用它们做出来的两个。借来的两个已经完成了使命。",
   "seq.1": "按功能区{{UI:ribbon.group.animation}}组里的{{UI:ribbon.sequences}}。它的窗口列出每个动画，以及它的长度、是否循环、有多少个关键帧。拖动窗口的一角把它拉高，再转动滚轮滚到表格的末尾。",
@@ -336,14 +312,12 @@
   "alt.sequences": "最后的“序列”窗口：表格的最后几行，Stand 3，然后是选中的 Attack 1，时长 1.167，1495 个关键帧，以及 Attack 2，时长 1.133，1591 个关键帧，名称前有一个圆点；两者的“循环”一列都是空的。",
   "fig.sequences": "完成之后的表格。",
   "seq.note": "<strong>为什么起这些名称。</strong>这个字段的工具提示是：“{{UIT:animations.name.tip}}”所以 <code>Attack 1</code> 和 <code>Attack 2</code> 是同一个动画 Attack 的两个变体，骑士出击时，游戏就播放其中之一。两者的{{UI:animations.col.looping}}一列都是空的。这是烘焙从借来的攻击那里沿用的，它们也不循环。",
-
   "h.save": "22. 保存",
   "save.1": "按功能区{{UI:ribbon.group.document}}组里的{{UI:ribbon.save}}（{{KEY1:file_save_as}}），给文件选一个你自己的文件夹和名称。录像里去了程序的 <code>samples</code> 文件夹，在那里选中 <code>two_handed_obsidian_knight_attack_set.wem</code>，并同意替换它。",
   "save.2": "窗口右上角写着“已保存到 two_handed_obsidian_knight_attack_set.wem”，选项卡名称上的圆点也不见了。选项卡上显示的仍然是文件打开时的名称。",
   "save.3": "想要一个游戏能读的文件，就按{{UI:ribbon.export}}，选{{UI:menu.file.export_mdx}}。两个攻击和其他每个动画一样，以关键帧的形式导出，而导出时会把链接所做的事写成剑的骨骼上的关键帧，正如上一个教程所说。",
   "alt.save": "保存之后的动画工作区：骑士摆着架势，选项卡名称上没有了圆点，窗口右上角有“已保存到 two_handed_obsidian_knight_attack_set.wem”字样。",
   "fig.save": "{{UI:ribbon.save}}，文件，然后是已保存的提示。",
-
   "h.next": "接下来",
   "next.p1": "这一页在一个攻击里抬起了一只脚。后脚，以及 <code>Attack 2</code> 的两只脚，也用同样的办法来抬：从侧面看，{{UI:edit.auto_ik}}，沿着小腿向上的箭头，再在脚站着不动的地方清除中间的关键帧。",
   "next.p2": "{{UI:workshop.tool.anim_layers}}能叠加的不只是一个架势。一个层可以只限于一个轨道集，比如示例里的 <code>LowerBody</code>，这样就能取一个动画的腿、另一个动画的手臂。它可以镜像播放、倒放，或者以另一种速度播放，它的权重可以在它上面的任何位置设置关键帧。这一页用到的三个工具，在<a href=\"workshop.html\">工坊</a>里各有一节。",

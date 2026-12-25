@@ -26,9 +26,15 @@
 
 namespace whiteout::flakes::io {
 class LoadTaskRunner;
-}
+struct ProgressSnapshot;
+} // namespace whiteout::flakes::io
 
 namespace whiteout::flakes::tools {
+
+/// What the modal says, for a panel that has a place of its own for it: the
+/// step, its bar, what it is on, and Cancel where the work can be. True when
+/// that was pressed.
+bool DrawProgressBody(const io::ProgressSnapshot& progress, float width);
 
 /// Modal for the running task. Opens itself while the runner is busy and
 /// closes when it is not; safe to call every frame regardless.

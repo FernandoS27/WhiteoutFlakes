@@ -46,7 +46,7 @@ Two words run through all of it. The **pose** is what *Reposing* builds: a turn 
 The Definitive Edition's art is in the game's `_de.w3mod` folder. Reforged's is beside it, in `_hd.w3mod`.
 
 1. Press *Storage* in the ribbon's *Tools* group. The *Storage Explorer* opens over the view.
-2. With Warcraft III chosen as the game, go down through `_de.w3mod`, `units` and `orc` to `grunt`. The recording's explorer lists the files as a tree and is there already, from an earlier visit.
+2. With Warcraft III chosen as the game and the list on *Raw*, go down through `_de.w3mod`, `units` and `orc` to `grunt`. The recording's explorer lists the files as a tree and is there already, from an earlier visit.
 3. Double-click `grunt.mdx`. The model opens in a tab of its own and plays, and the line at the window's top right gives its full path.
 4. Close the explorer with the cross in its corner.
 5. The recording then chooses `Stand 1` in the ribbon's *Animation* list and turns the view to the front. The grunt stands and breathes as it does in the game. Nothing here looks wrong.

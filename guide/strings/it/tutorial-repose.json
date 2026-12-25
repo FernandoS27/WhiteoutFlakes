@@ -4,7 +4,6 @@
   "title": "Tutorial: una posa di riposo per il grunt",
   "nav": "Una posa di riposo per il grunt",
   "standfirst": "Un modello della Definitive Edition di Warcraft III viene riprodotto come deve e sta a riposo come non deve: senza alcuna animazione che lo muova, il grunt è accovacciato e contorto, con l'ascia sopra la testa. {{UI:edit.repose}} gli dà un riposo su cui valga la pena lavorare. Una sola pressione lo mette nella posa in cui sta a riposo il suo modello Reforged, la testa e le mani si sistemano a mano, e la posa diventa il riposo con ogni animazione riprodotta come prima. Otto passi, ognuno una clip che puoi riprodurre, tutti in {{UI:ribbon.mode.nodes}}.",
-
   "alt.before": "Il grunt nell'area di lavoro Nodi come lo tiene a riposo il suo file: accovacciato e contorto, con il braccio dell'ascia sopra la testa e lo scheletro disegnato sopra in bianco.",
   "fig.before": "Il riposo che il gioco fornisce.",
   "alt.done": "Lo stesso grunt in piedi di fronte alla vista con le braccia tese in fuori e verso il basso, lo scheletro in bianco.",
@@ -13,7 +12,6 @@
   "intro.p2": "I passi seguono una registrazione di come lo si fa, e ognuno nomina che cosa è stato premuto e perché funziona. Il modello esce dagli archivi del gioco stesso, quindi serve Warcraft III installato con la sua grafica Definitive Edition, dove il programma può trovarlo. Nulla viene riscritto nel gioco. Se le parti della finestra ti sono nuove, leggi prima <a href=\"index.html\">La finestra</a>, e <a href=\"nodes.html\">Nodi</a> per l'area di lavoro in cui tutto questo avviene.",
   "intro.clips": "<strong>Un'immagine con un segno di riproduzione è una clip.</strong> Mostra dove finisce il passo. Fai clic su di essa per guardare il passo, e fai di nuovo clic per tornare all'immagine fissa. Le clip non hanno audio, e le pause della registrazione sono state accorciate.",
   "intro.warn": "<strong>Un riquadro bordato d'ambra è un avvertimento.</strong> La registrazione è un primo tentativo e si vede: ruota l'articolazione sbagliata, annulla due trascinamenti, sposta ogni mano a occhio, spunta una casella di cui non aveva bisogno, e si ferma senza salvare. Ognuno è segnalato dove accade, con che cosa fare invece.",
-
   "h.tools": "Che cosa usa",
   "tools.p1": "Otto cose, con le parole del programma stesso. I passi qui sotto dicono quando si preme ciascuna.",
   "th.tool": "Strumento",
@@ -29,17 +27,15 @@
   "where.tab.end": "La fine della scheda {{UI:edit.panel.tab.repose}}",
   "says.gizmo": "I due gizmo. Mentre {{UI:edit.repose}} è attivo, ciò che muovono va nella posa, e la mesh segue.",
   "tools.p2": "Due parole attraversano tutto il lavoro. La <strong>posa</strong> è ciò che {{UI:edit.repose}} costruisce: una rotazione o uno spostamento per ogni articolazione, sovrapposti al riposo e buttati via con la stessa facilità con cui sono stati fatti. Il <strong>riposo</strong> è il modello stesso. Niente nei passi da 3 a 6 tocca il modello; il passo 7 lo fa, una volta sola.",
-
   "h.open": "1. Apri il grunt",
   "open.p1": "La grafica della Definitive Edition è nella cartella <code>_de.w3mod</code> del gioco. Quella di Reforged è lì accanto, in <code>_hd.w3mod</code>.",
   "open.1": "Premi {{UI:ribbon.explorer}} nel gruppo {{UI:ribbon.group.tools}} della barra multifunzione. Sopra la vista si apre {{UI:menu.tools.storage_explorer}}.",
-  "open.2": "Con Warcraft III scelto come gioco, scendi attraverso <code>_de.w3mod</code>, <code>units</code> e <code>orc</code> fino a <code>grunt</code>. L'esploratore della registrazione elenca i file come un albero ed è già lì, da una visita precedente.",
+  "open.2": "Con Warcraft III scelto come gioco e l'elenco su {{UI:storage.look.raw}}, scendi attraverso <code>_de.w3mod</code>, <code>units</code> e <code>orc</code> fino a <code>grunt</code>. L'esploratore della registrazione elenca i file come un albero ed è già lì, da una visita precedente.",
   "open.3": "Fai doppio clic su <code>grunt.mdx</code>. Il modello si apre in una scheda propria e viene riprodotto, e la riga in alto a destra nella finestra ne dà il percorso completo.",
   "open.4": "Chiudi l'esploratore con la crocetta nel suo angolo.",
   "open.5": "La registrazione sceglie poi <code>Stand 1</code> nell'elenco {{UI:toolbar.animation}} della barra multifunzione e gira la vista sul davanti. Il grunt sta in piedi e respira come fa nel gioco. Qui niente sembra sbagliato.",
   "alt.open": "Il grunt visto di fronte in Anteprima, in piedi con l'ascia tenuta bassa, con la barra multifunzione sopra che mostra l'animazione Stand 1.",
   "fig.open": "Il modello come lo riproduce il gioco. Il difetto è in una posa che nessuna animazione mostra.",
-
   "h.edit": "2. In modalità Modifica, e a Nodi",
   "edit.1": "Premi {{UI:ribbon.edit}}: «{{UIT:ribbon.edit.tip}}». Sotto di esso scende un elenco di ciò che la conversione può ripulire.",
   "edit.2": "Lascia spuntato {{UI:settings.general.optimize_keep_tpose}}, com'è. Il suo suggerimento: «{{UIT:settings.general.optimize_keep_tpose_tip}}» Poi premi {{UI:ribbon.edit.enter}}.",
@@ -49,7 +45,6 @@
   "alt.edit": "La finestra in modalità Modifica con Nodi acceso sulla barra laterale, e il grunt accovacciato a destra nella vista con lo scheletro disegnato sopra.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, poi {{UI:ribbon.mode.nodes}} sulla barra laterale. Strada facendo il puntatore si ferma per un momento su {{UI:ribbon.mode.uv}}; non viene premuto.",
   "edit.note": "<strong>Perché un riposo così viene riprodotto correttamente.</strong> Una chiave dice dove va un osso, misurato da dove sta a riposo. Metti male a riposo un osso e dai a ogni chiave la rotazione che lo corregge, e l'animazione appare uguale a una su un buon riposo. Molti file della Definitive Edition sono così, ed è per questo che nessuno che gioca se ne accorge.",
-
   "h.solve": "3. Attiva Posare, e risolvi",
   "solve.p1": "In {{UI:ribbon.mode.nodes}}, {{UI:edit.move}} e {{UI:edit.rotate}} spostano lo scheletro sotto la pelle e lasciano la mesh dov'è. {{UI:edit.repose}} cambia le cose: «{{UIT:edit.repose.tip}}»",
   "solve.1": "Premi {{UI:edit.repose}} nel gruppo {{UI:ribbon.group.transform}} della barra multifunzione. Il pannello passa alla sua scheda {{UI:edit.panel.tab.repose}}, e sotto {{UI:edit.space}} e {{UI:edit.snap}} compare, accesa, {{UI:edit.auto_ik}}.",
@@ -63,7 +58,6 @@
   "fig.solve": "{{UI:edit.repose}}, una spunta e {{UI:edit.tpose.solve}}. Per arrivare qui le braccia sono state ruotate di 89 e 67 gradi e le gambe di 67 e 99.",
   "solve.note": "<strong>Il modello non è ancora cambiato.</strong> La posa sta sopra il riposo, e la mesh, i pivot e le chiavi sono com'erano. Tieni premuto {{KEY1:repose_compare}} per vedere il riposo al posto della posa. {{UI:edit.repose.discard}}, alla fine della scheda, svuota la posa: «{{UIT:edit.repose.discard.tip}}»",
   "solve.since": "<strong>Il programma è cambiato da questa registrazione.</strong> La sezione {{UI:edit.tpose}} ora ha sei spunte: {{UI:edit.tpose.rules.fingers}} viene dopo {{UI:edit.tpose.rules.hands}}, e tutte e sei partono spuntate, {{UI:edit.tpose.rules.spine}} compresa. Risolto sul suo gemello, il grunt prende ora anche la forma della colonna del gemello e la curvatura delle sue dita, e la testa finisce rivolta in avanti, che è ciò che fa a mano la prima rotazione del passo 5. I passi 4 e 5 mostrano ancora come si imposta un'articolazione a mano; la testa potrebbe averne meno bisogno di quanto mostri la registrazione.",
-
   "h.head": "4. Solleva la testa",
   "head.p1": "La risoluzione lascia la testa del grunt china e girata da un lato, con la faccia sotto le corna. Il resoconto non obietta: la sua riga {{UI:edit.tpose.score.head}} confronta con quello del gemello l'osso che sale fino alla testa dall'ultima articolazione del collo. Non guarda dove punta la faccia, e secondo la sua misura questa testa è a posto. L'occhio dice altrimenti, e i prossimi due passi si fanno a occhio.",
   "head.1": "Premi {{UI:edit.select_list}} nel gruppo {{UI:ribbon.group.selection}} della barra multifunzione ({{KEY1:select_list}}). Digita <code>head</code> nella casella in cima: l'albero tiene le righe che corrispondono e quelle sopra di esse. Fai clic su <code>bone_head</code> e premi {{UI:edit.list.select}}.",
@@ -77,7 +71,6 @@
   "head.warn.neck": "<strong>Il primo tentativo della registrazione è sull'articolazione sbagliata.</strong> Prima di questa clip apre {{UI:edit.select_list}}, digita <code>head</code> e sceglie <code>neck_C0_1_jnt</code>, due righe sopra <code>bone_head</code>. Ruota quell'articolazione due volte con {{UI:edit.rotate}} e annulla la seconda rotazione con {{UI:edit.undo}}. La prima, dieci gradi, resta nella posa fino alla fine come una delle «tue». Quando hai ruotato un'articolazione che non volevi, premi {{UI:edit.undo}} ({{KEY1:undo}}) finché il conteggio in cima alla scheda non torna quello che era.",
   "head.note": "<strong>Il resoconto ora elenca la testa, fuori di 45 gradi quando questo passo è fatto.</strong> Sollevare la testa ha allontanato da quello del gemello l'osso che quella riga misura. Su questo modello la riga e l'occhio non sono d'accordo, e nulla legge la riga quando la posa diventa il riposo. Fidati dell'occhio.",
   "head.warn.far": "<strong>Un trascinamento che va troppo in là si annulla, non si trascina indietro.</strong> Dopo questa clip la registrazione trascina la testa ancora una volta di lato, il resoconto fa un salto, e preme {{UI:edit.undo}}. È la risposta giusta: {{UI:edit.undo}} rimette esattamente a posto ogni articolazione del collo, e un secondo trascinamento a occhio no.",
-
   "h.turn": "5. Gira la testa in avanti",
   "turn.1": "Con la testa ancora selezionata, scegli {{UI:edit.rotate}} ({{KEY1:rotate}}). La targhetta dice {{UI:edit.repose.plate.turn}}, e il gizmo è una serie di anelli, uno per ogni asse.",
   "turn.2": "Trascina l'anello che sta in piano attorno alla testa per rivolgerla in avanti. Il valore accanto al gizmo segue il trascinamento; la registrazione si ferma a 37 gradi.",
@@ -86,7 +79,6 @@
   "alt.head.turn": "Il grunt visto di tre quarti dal davanti, con la testa dritta e rivolta in avanti, lo scheletro disegnato sopra e nulla di selezionato.",
   "fig.head.turn": "Due anelli: uno per rivolgere la testa in avanti, uno per alzarla.",
   "turn.note": "<strong>La riga della testa nel resoconto non si muove mentre ruoti.</strong> Misura l'osso che sale fino alla testa, e una rotazione attorno all'articolazione propria della testa lascia quell'osso dov'è. La riga dice 45.1 prima di queste due rotazioni e dopo.",
-
   "h.hands": "6. Porta in fuori le mani",
   "hands.p1": "Questo passo è questione di gusto. La risoluzione ha messo le braccia dove le ha il grunt di Reforged. La registrazione vuole le mani più lontane dal corpo.",
   "hands.1": "Fai clic sull'articolazione di un polso. Fermare il puntatore su un'articolazione ne dà il nome prima che tu faccia clic: questa è <code>arm_L0_end_jnt</code>.",
@@ -97,7 +89,6 @@
   "alt.off": "L'elenco Ancora fuori del resoconto: quattro righe per le due braccia, fuori tra 9.4 e 12.5 gradi, e una per la testa a 45.1.",
   "fig.off": "Che cosa dice il resoconto dopo entrambi i trascinamenti.",
   "hands.warn": "<strong>Ogni mano viene trascinata a occhio, e le due braccia finiscono diverse.</strong> Il resoconto dà il braccio sinistro fuori dal suo obiettivo di 11.2 e 12.5 gradi e il destro di 9.4 e 11.0. Spunta {{UI:edit.repose.mirror_drag}}, in cima alla scheda, prima del primo trascinamento: «{{UIT:edit.repose.mirror_drag.tip}}» Un solo trascinamento muove allora entrambe le braccia allo stesso modo, e il secondo non serve.",
-
   "h.rest": "7. Rendila il riposo",
   "rest.1": "Fai clic su una parte vuota della vista in modo che non sia selezionato nulla, e orbita attorno alla figura. È l'ultimo sguardo prima che il modello cambi.",
   "rest.2": "Scorri la scheda fino alla fine. {{UI:edit.repose.animations}} è impostato su {{UI:edit.repose.animations.before}}: «{{UIT:edit.repose.animations.before.tip}}» Lascialo così.",
@@ -112,19 +103,16 @@
   "alt.rest": "Il grunt in piedi visto di fronte con lo scheletro in bianco, e la prima riga della scheda Posare che indica 0 in posa, 0 tue.",
   "fig.rest": "Uno sguardo tutt'attorno, la fine della scheda, e {{UI:edit.repose.make_rest}}.",
   "rest.warn": "<strong>La registrazione spunta prima {{UI:edit.repose.favour}}, e non ne aveva bisogno.</strong> Il suo suggerimento: «{{UIT:edit.repose.favour.tip}}» Nel resoconto della registrazione la spunta porta i vertici spostati da 8070 a 8662, aggiunge la riga «la mesh a riposo si sposta del 4.76% del modello», e lascia il vertice peggiore dov'era, perché quella riga misura qualcosa che la spunta non cambia. Per un riposo su cui intendi lavorare, lasciala non spuntata: il riposo che ottieni è allora esattamente la posa che hai fatto.",
-
   "h.preview": "8. Riproducilo",
   "preview.1": "Sulla barra laterale, scegli {{UI:ribbon.mode.preview}}. <code>Stand 1</code> viene riprodotta come nel passo 1.",
   "preview.2": "Scegli <code>Walk 1</code> nell'elenco {{UI:toolbar.animation}}, orbita, e torna a <code>Stand 1</code>. Le animazioni sono quelle che il gioco fornisce, su un riposo che il gioco non fornisce.",
   "alt.preview": "Il grunt in Anteprima visto di fronte, in piedi con l'ascia tenuta bassa, come nel passo 1.",
   "fig.preview": "Le stesse due animazioni di prima della modifica.",
-
   "h.save": "Poi salvalo",
   "save.warn": "<strong>La registrazione si ferma qui senza salvare.</strong> Il punto è ancora sul nome della scheda, e chiudere la scheda farebbe perdere il nuovo riposo.",
   "save.1": "Premi {{UI:app.save}} sulla barra multifunzione ({{KEY1:file_save}}). Il modello è uscito dal gioco e non ha ancora un file proprio, quindi il primo salvataggio chiede un nome. Il suo suggerimento: «{{UIT:edit.save.tip_new}}».",
   "save.2": "Per un file che il gioco legge, premi {{UI:ribbon.export}} e scegli {{UI:menu.file.export_mdx}}.",
   "save.p1": "In entrambi i casi i file propri del gioco restano com'erano. Il modello è stato letto dai suoi archivi, e ciò che salvi è un file tuo.",
-
   "h.next": "E poi",
   "next.p1": "La scheda contiene più di quanto usa la registrazione. {{UI:edit.tpose.strict_t}} risolve una T da manuale al posto della posa di Reforged: «{{UIT:edit.tpose.strict_t.tip}}» {{UI:edit.repose.clip}} parte da un istante di un'animazione: «{{UIT:edit.repose.clip.take.tip}}» E i quattro pulsanti sotto {{UI:edit.repose.selection}} agiscono sulle articolazioni che hai selezionato: {{UI:edit.wheel.repose.zero}}, {{UI:edit.wheel.repose.mirror}}, {{UI:edit.wheel.repose.straighten}} e {{UI:edit.wheel.repose.match}}.",
   "next.p2": "Il grunt ora sta in piedi quando niente lo muove, e le aree di lavoro che partono dal riposo hanno qualcosa da cui partire: <a href=\"mesh.html\">Mesh</a> per cambiarne la forma, <a href=\"skin.html\">Pelle</a> per i suoi pesi, <a href=\"animations.html\">Animazioni</a> per metterlo in posa e dargli chiavi. Qualsiasi altro modello della Definitive Edition si mette in piedi allo stesso modo, e quando la risoluzione non lascia nulla che tu voglia cambiare, i passi da 1 a 3 e il passo 7 sono tutto."

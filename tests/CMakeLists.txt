@@ -142,6 +142,9 @@ wdx_add_test(progress_test progress_test.cpp)
 # builder assembles. Opens no storage, so it needs no install at all.
 wdx_add_test(game_storage_test game_storage_test.cpp)
 wdx_add_test(storage_browser_test storage_browser_test.cpp)
+# The flat list under it, the lists kept between runs, the filter over whole paths,
+# and the folders Smart Explore makes from names. No install needed.
+wdx_add_test(storage_list_test storage_list_test.cpp)
 # Sound bytes to PCM: every stream in the synthetic cases is built in the test,
 # so they need no install; the [corpus] cases decode Warcraft III's own sounds
 # and skip without one. Compiles the host's audio_decode.cpp directly, as the
@@ -329,6 +332,15 @@ wdx_add_edit_test(tvanim_test tvanim_test.cpp)
 wdx_add_test(explorer_selection_test explorer_selection_test.cpp)
 target_include_directories(explorer_selection_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer")
+# The panel's texts against the English catalog, and the rows of its tree view.
+wdx_add_test(explorer_panel_test explorer_panel_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer/explorer_outline.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer/explorer_text.cpp")
+target_include_directories(explorer_panel_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/model_explorer"
+                           "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+target_compile_definitions(explorer_panel_test PRIVATE
+    WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
 # A layer's texture set (EDIT_MODE_MATERIALS_DESIGN.md 7.6): a file's flipbooks
 # read as a loop or a keyed set, and each verb written where toMdx reads it.
 wdx_add_edit_test(texture_sets_test texture_sets_test.cpp)

@@ -2009,6 +2009,7 @@ if(WDX_ENABLE_OVERWATCH)
         src/io/ow/ow_heroes.cpp
         src/io/ow/ow_material.cpp
         src/io/ow/ow_model_adapter.cpp
+        src/io/ow/ow_names.cpp
         src/io/ow/ow_paths.cpp
         src/io/ow/ow_texture.cpp
         src/io/ow/ow_wem_export.cpp
@@ -2129,7 +2130,24 @@ endif()
 # web build has (WHITEOUT_ENABLE_CASC is forced OFF above).
 if(NOT EMSCRIPTEN)
     target_sources(WhiteoutFlakesLib PRIVATE
+        src/io/browse_type.cpp
+        src/io/name_filter.cpp
+        src/io/smart/name_folders.cpp
+        src/io/smart/read_files.cpp
+        src/io/smart/smart_by_name.cpp
+        src/io/smart/smart_d3.cpp
+        src/io/smart/smart_d4.cpp
+        src/io/smart/smart_diablo.cpp
+        src/io/smart/smart_of_game.cpp
+        src/io/smart/smart_ow.cpp
+        src/io/smart/smart_view_builder.cpp
+        src/io/smart/smart_words.cpp
         src/io/storage_browser.cpp
+        src/io/storage_keep.cpp
+        src/io/storage_list.cpp
+        src/io/storage_loader.cpp
+        src/io/storage_open.cpp
+        src/io/storage_sieve.cpp
         src/public_api/storage_browser_api.cpp
     )
 endif()
@@ -2376,6 +2394,13 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     # cell needs. See texture_thumbnail_cache.h.
     tools/model_explorer/texture_thumbnail_cache.cpp
     tools/model_explorer/storage_explorer.cpp
+    tools/model_explorer/explorer_bars.cpp
+    tools/model_explorer/explorer_draw.cpp
+    tools/model_explorer/explorer_grid.cpp
+    tools/model_explorer/explorer_outline.cpp
+    tools/model_explorer/explorer_preview.cpp
+    tools/model_explorer/explorer_text.cpp
+    tools/model_explorer/explorer_tree.cpp
     # Camera framing for a loaded model / standalone effect — used by the
     # thumbnail pool AND the editor, so it lives in this shared lib (each
     # consumer links the lib instead of compiling its own copy).

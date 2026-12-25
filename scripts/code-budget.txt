@@ -162,7 +162,6 @@ file src/io/file_content_provider.cpp 982
 file src/io/m2/m2_model_adapter.cpp 2513
 file src/io/m3/m3_model_adapter.cpp 3388
 file src/io/mdx_model_adapter.cpp 1580
-file src/io/storage_browser.cpp 938
 file src/io/wem/wem_export.cpp 1534
 file src/public_api/renderer_api.cpp 1156
 file src/renderer/assets/asset_manager.cpp 980
@@ -281,7 +280,6 @@ file tools/editor/ui/workspaces/uv/uv_overlay.cpp 966
 file tools/editor/ui/workspaces/uv/uv_window.cpp 1270
 file tools/editor/ui/viewport_menu.cpp 1106
 file tools/max_plugin/max_scene_adapter.cpp 2030
-file tools/model_explorer/storage_explorer.cpp 1723
 
 # ---- functions over 250 lines -------------------------------------------------
 item src/gfx/metal/metal_pipeline.mm MetalDevice::CreateGraphicsPipeline 291
@@ -384,7 +382,6 @@ item tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp MeshWorkspace::BuildE
 item tools/editor/ui/viewport_menu.cpp ViewportMenu::BuildRow 366
 item tools/max_plugin/max_plugin_ui.cpp MaxPluginUI::BuildSettingsWindow 338
 item tools/model_explorer/explorer_main.cpp main 710
-item tools/model_explorer/storage_explorer.cpp StorageExplorer::BuildGrid 302
 
 # ---- census ------------------------------------------------------------------
 census src/io/m2/m2_model_adapter.h WDX_ENABLE_ 1

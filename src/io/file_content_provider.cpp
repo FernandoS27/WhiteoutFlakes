@@ -29,6 +29,7 @@
 #include "io/d4/d4_paths.h"
 #endif
 #if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_names.h"
 #include "io/ow/ow_paths.h"
 #endif
 
@@ -812,7 +813,9 @@ std::string FileContentProvider::InstallKey() const {
         for (const char ch : text)
             key += ch == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     };
-    for (const std::string* text : {&c.installPath, &second, &c.listfilePath, &c.tactKeyPath, &c.productCode})
+    // Overwatch's listfile changes no file and no path (SetListfilePath).
+    const std::string listfile = c.game == ProductId::Overwatch ? std::string{} : c.listfilePath;
+    for (const std::string* text : {&c.installPath, &second, &listfile, &c.tactKeyPath, &c.productCode})
         add(*text);
     add(c.ignoreCasc ? "no casc" : "");
     if (!c.ignoreArchives)
@@ -1036,7 +1039,8 @@ void FileContentProvider::SetListfilePath(const std::filesystem::path& csv) {
     if (s.config.listfilePath == next)
         return;
     s.config.listfilePath = std::move(next);
-    impl_->Invalidate(s.config.game);
+    if (s.config.game != ProductId::Overwatch)
+        impl_->Invalidate(s.config.game);
 }
 
 std::string FileContentProvider::ListfilePath() const {
@@ -1044,7 +1048,26 @@ std::string FileContentProvider::ListfilePath() const {
     return impl_->Slot().config.listfilePath;
 }
 
+std::shared_ptr<const OwNames> FileContentProvider::OverwatchNames() const {
+#if WDX_ENABLE_OVERWATCH
+    std::string root, listfile;
+    {
+        std::shared_lock sg(impl_->storageMu);
+        const StorageConfig& config = impl_->Slot().config;
+        if (config.game != ProductId::Overwatch)
+            return nullptr;
+        root = config.installPath;
+        listfile = config.listfilePath;
+    }
+    return AcquireOwNames(ResolveOwListfile(root, listfile));
+#else
+    return nullptr;
+#endif
+}
+
 bool FileContentProvider::HasListfile() const {
+    if (Game() == ProductId::Overwatch)
+        return OverwatchNames() != nullptr;
     std::shared_lock sg(impl_->storageMu);
     const auto& storage = impl_->Slot().storage;
     return storage && storage->HasListfile();

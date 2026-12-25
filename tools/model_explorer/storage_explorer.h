@@ -14,12 +14,11 @@
 //
 // See STORAGE_EXPLORER_DESIGN.md.
 
+#include "explorer_outline.h"
 #include "explorer_state.h" // ExplorerView, ExplorerState
+#include "io/smart/smart_words.h"
 #include "io/storage_browser.h"
-
-namespace whiteout::flakes::io {
-class LoadTaskRunner;
-}
+#include "io/storage_loader.h"
 #include "texture_thumbnail_cache.h"
 #include "thumbnail_pool.h"
 
@@ -31,10 +30,12 @@ class LoadTaskRunner;
 #include <functional>
 #include <memory>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <vector>
+
+struct ImVec2;
 
 namespace whiteout::flakes::io {
 class FileContentProvider;
@@ -61,6 +62,7 @@ struct ActivatedFile {
     bool isEffect = false;  // kind is Pkb/Pkfx/D2rEffect
     bool isTexture = false; // kind is Texture
     bool heroes = false;    // browsed out of the Heroes install, not StarCraft II's
+    std::string title;      // the list's name for a file whose own is an id (Overwatch)
     std::shared_ptr<io::IContentProvider> provider;
     bool hasBytes = false;
     std::vector<std::uint8_t> bytes;
@@ -140,10 +142,6 @@ public:
         return namedRoots_;
     }
 
-    // The panel/provider state an open implies, applied once the browser's
-    // tree is complete. Host thread only — it touches the thumbnail pool's
-    // GPU resources and the provider's configuration.
-    void FinishOpenCasc(const std::string& root);
     bool IsOpen() const {
         return browser_.IsOpen();
     }
@@ -163,22 +161,34 @@ public:
         return lastError_;
     }
 
-    // Where a storage open should run. Injected rather than owned, for the
-    // same reason the game keys are asked for rather than pushed: a host
-    // with its own runner draws ONE progress modal, and a panel that made
-    // its own would put a second one behind it.
-    //
-    // Unset (the default) keeps the old synchronous open, which is what the
-    // headless self-tests want — there is no frame loop there to poll a bar.
-    void SetTaskRunner(io::LoadTaskRunner* runner) {
-        tasks_ = runner;
+    // Open storages in the background (storage_loader.h): the panel shows the
+    // list kept from last time at once, if there is one, and a bar until then.
+    // Off, as at first, an open returns when it is done, which is what the
+    // headless self-tests want: they have no frames for a bar.
+    void SetBackgroundLoading(bool on) {
+        background_ = on;
     }
 
-    // An open is in flight on the task thread. The panel draws a placeholder
-    // instead of the listing while this is true: the browser's tree is being
-    // built from another thread and is not safe to walk.
+    // An open is under way and there is nothing to show of it yet.
     bool Opening() const {
         return opening_;
+    }
+    // More is to come of it: the storage behind a kept list, or the folders of
+    // Smart Explore.
+    bool Loading() const {
+        return loader_.Busy();
+    }
+
+    // Smart Explore's words, in the user's language, and the language to read
+    // the games' own names in. New ones while a storage is open sort it again.
+    void SetSmartWords(const io::SmartWords& words);
+
+    // Files sorted by what they are, or the folders the storage has. Smart is
+    // where a game starts, if there is a Smart look at it; which one the user
+    // took is remembered for each game.
+    void SetLook(io::StorageLook look);
+    io::StorageLook Look() const {
+        return browser_.Look();
     }
 
     // ---- Per-frame host contract (call in this order) ----
@@ -188,7 +198,7 @@ public:
 
     // Archive path (CASC-native separators) of the last single-clicked file.
     const std::string& Selected() const {
-        return selectedPath_;
+        return shownPath_;
     }
 
     // Test hook: the scene of the first live thumbnail cell (0 if none). The
@@ -254,6 +264,7 @@ public:
         typesLocked_ = on;
     }
     // The ImGui window name; a second panel needs its own or the two merge.
+    // Unset, it is the panel's own title.
     void SetWindowTitle(std::string title) {
         windowTitle_ = std::move(title);
     }
@@ -275,7 +286,7 @@ public:
     }
     // The activate button's label over several files, with one %d for how
     // many ("Use %d files"), and a line under it saying how they are selected.
-    // The host's words: this panel is not localised.
+    // The host's words.
     void SetMultiSelectLabels(std::string activateMany, std::string hint) {
         activateManyLabel_ = std::move(activateMany);
         multiSelectHint_ = std::move(hint);
@@ -409,82 +420,141 @@ public:
 
 private:
     // The one open path. `kind` unset means "work out what @p root is"
-    // (io::StorageBrowser::OpenAuto); set pins it, which is what OpenCasc and
-    // Sync's reopen want. `productCode` is a game's own setting, so it comes
-    // with the open that knows the game: a root picked by hand gets none.
+    // (io::ClassifyStorage); set pins it, which is what OpenCasc and Sync's
+    // reopen want. `productCode` is a game's own setting, so it comes with the
+    // open that knows the game: a root picked by hand gets none.
     bool OpenInternal(const std::string& root, std::optional<io::StorageKind> kind,
                       std::string productCode = {});
-    void BuildGrid();      // breadcrumb + folder/file grid (inside the open window)
-    void BuildTree();      // outline + preview panes (inside the open window)
-    void BuildTreePane(float width, float height); // the outline half
-    void BuildPreviewPane();                       // the one-thumbnail half
-    void BuildActorPreview();                      // ...of a FaceFX actor: its bones
-    void BuildViewSwitch(); // the Grid/Tree control in the menu bar
+    // Take what the loader has. The first contents of an open point the panel's
+    // provider at the storage; a later one takes the place of what is shown, and
+    // folders, selection and scroll place stay.
+    void Adopt(io::StorageContents contents);
+    void SettleOn(const io::StorageInfo& info);
+    void OpenFailed(const std::string& why);
+    // Load the open storage once more, with what shows staying until then.
+    void Reload();
+    // The staged part of RestoreState that the storage shown so far can take.
+    void ApplyStagedRestore();
+    void OpenCascDialog(); // native folder picker → OpenStorage
+    // What the host says @p target's storage is, with the detected install filled
+    // in where it named none. Resolves only — opens nothing.
+    GameStorageKeys ResolveGame(const BrowseTarget& target) const;
+    BrowseTarget Target() const {
+        return {browser_.Product(), browser_.IsHeroes()};
+    }
+    // Overwatch's listfile, looked at every other second: an edit shows without
+    // a reopen.
+    void FollowListfile(float dt);
+
+    // ---- The window's parts (explorer_bars.cpp, _grid.cpp, _tree.cpp, _preview.cpp) ----
+    void BuildMenuBar();
+    void BuildFavouritesMenu();
+    void BuildOpening();   // the bar while there is nothing to show
+    void BuildLoading();   // the same in the menu bar, once there is
     void BuildFilterBar(); // game combo + one checkbox per browsable type
     void BuildSearchBar(); // search box + match count + zoom
+    void BuildPlaceBar();  // back, forward, up and the path
     void BuildEmptyHint(); // why an opened storage enumerated nothing
-    // Hand a file to the host's activate callback ("open this"). Shared by a
-    // grid cell's double-click and a tree row's.
-    void Activate(const std::string& archivePath, StorageFileKind kind);
-    void ClearSelection();
-    // One selected file: what the provider reads, its display path (its
-    // identity in both views), and its kind.
-    struct Picked {
-        std::string archive;
-        std::string display;
-        StorageFileKind kind = StorageFileKind::Mdx;
+    void BuildNotice();    // what the last click came to, when that was nothing
+    void BuildGrid();      // one folder of cells
+    struct GridShape;
+    void BuildCell(std::size_t cell, const GridShape& shape);
+    void BuildVariantsPopup(u32 item);
+    void BuildTree();                              // outline + preview panes
+    void BuildTreePane(float width, float height); // the outline half
+    void BuildTreeRow(std::size_t index);
+    void TreeKeys();
+    // What a row is called whatever the list: a folder's path, or `*` and a file's.
+    std::string PathOfRow(const OutlineRow& row) const;
+    void BuildPreviewPane(); // the one-thumbnail half
+    void BuildPicture(const ImVec2& p0, const ImVec2& p1);
+    void BuildActorPreview(); // ...of a FaceFX actor: its bones
+    void BuildContextMenu();
+    void Keys(); // of the whole panel
+
+    // ---- Going places ----
+    //
+    // Staged, and done at the start of the next frame: a folder change drops
+    // thumbnails the frame being drawn still samples, and changes the very rows
+    // it is drawn from.
+    struct Place {
+        io::StorageLook look = io::StorageLook::Raw;
+        std::string path;
     };
-    // @p provider is what the file leaves the panel with (DetachedProvider).
-    ActivatedFile ActivatedOf(const std::string& archivePath, StorageFileKind kind,
-                              std::shared_ptr<io::IContentProvider> provider) const;
+    void Stage(std::function<void()> step) {
+        staged_.push_back(std::move(step));
+    }
+    Place Here() const {
+        return {browser_.Look(), browser_.CurrentPath()};
+    }
+    // Go to a folder of the shown look, as the user does: it can be gone back from.
+    void Go(const std::string& path);
+    void GoUp();
+    void GoBack(bool forward);
+    void Show(const Place& place);
+    void TakeLook(io::StorageLook look); // SetLook's staged part
+    // Open the folder of @p file in both views and scroll to it.
+    void Reveal(u32 file);
+    void RevealFolder(u32 folder);
+    void Listed(); // the listing changed: drop its thumbnails, fade the next in
+
+    // ---- Selection ----
+    //
+    // Files of the open list. A newer list gives them other numbers: Adopt finds
+    // them again by their path.
+    static constexpr u32 kNone = io::kNoIndex;
     // A click on a file. Plain, it is the selection. With several allowed,
     // Ctrl adds or removes it and Shift takes the run from the last one
     // clicked through it, over @p listed: every file the view lists, in order,
     // asked for only when a run is taken.
-    void ClickFile(const Picked& clicked, const std::function<std::vector<Picked>()>& listed);
-    // @p file alone, whatever keys are held: a restored selection.
-    void SelectOnly(const Picked& file);
-    void SelectAll(std::vector<Picked> listed);
-    bool IsSelected(const std::string& display) const {
-        return selectedDisplays_.count(display) != 0;
+    void ClickFile(u32 file, const std::function<std::vector<u32>()>& listed);
+    // @p file alone, whatever keys are held.
+    void SelectOnly(u32 file);
+    void SelectAll(std::vector<u32> listed);
+    void ClearSelection();
+    bool IsSelected(u32 file) const {
+        return selected_.count(file) != 0;
     }
-    // The preview follows @p file, or nothing when the selection is empty.
-    void ShowInPreview(const Picked* file);
-    // Hand the whole selection to the host; one file goes the ordinary way.
-    void ActivateSelection();
-    // The activate button over the selection, and how many it is. False when
-    // nothing is selected.
+    // The preview follows @p file, or nothing.
+    void ShowInPreview(u32 file);
+    std::vector<u32> GridFiles() const;
+    std::vector<u32> TreeFiles() const;
+    StorageFileKind KindOfFile(u32 file) const;
+
+    // Hand files to the host ("open this"); held until the storage is open and
+    // its list the real one.
+    void Activate(std::vector<u32> files);
+    void HandOver(const std::vector<u32>& files);
+    // What the list calls @p file, by the folder shown before any other it is in.
+    // Empty when that is the file's own name.
+    std::string TitleOf(u32 file) const;
+    ActivatedFile ActivatedOf(u32 file, std::shared_ptr<io::IContentProvider> provider) const;
+    // The activate button over the selection. False when nothing is selected.
     bool BuildActivateButton();
-    // The staged half of RestoreState, run by the open that completes.
-    void ApplyStagedRestore();
-    // Flatten the OPEN subtrees into treeRows_. Only what an expanded folder
-    // exposes is walked, so the cost tracks what is reachable on screen and
-    // not what the storage holds.
-    void RebuildTreeRows();
-    void AppendTreeRows(const std::string& displayPath, int depth, bool autoExpand);
-    // Open every ancestor of @p displayPath, and scroll the outline to it.
-    void RevealFolder(const std::string& displayPath);
-    // What treeRows_ was built for: storage, filter, type mask. Anything else
-    // that reshapes the outline (a folder toggled open) sets the dirty flag
-    // directly.
-    std::string TreeSignature() const;
-    void OpenCascDialog(); // native folder picker → OpenCasc
-    // What the host says @p game's storage is, with the detected install filled
-    // in where it named none. Resolves only — opens nothing.
-    GameStorageKeys ResolveGame(ProductId game, bool heroes = false) const;
+
+    // ---- Favourites and what was opened last ----
+    ExplorerMark MarkOf(u32 file) const;
+    ExplorerMark MarkOfFolder(u32 folder) const;
+    // The marked files take the names the list has for them now.
+    void RenameMarks();
+    bool IsFavourite(const ExplorerMark& mark) const;
+    void ToggleFavourite(const ExplorerMark& mark);
+    void GoToMark(const ExplorerMark& mark);
+    void ContextFor(u32 file, u32 folder); // open the right-click menu over one of them
 
     renderer::RenderService& svc_;
     io::StorageBrowser browser_;
+    io::StorageLoader loader_;
+    io::StorageLoadRequest request_; // of the last open
     // See SetArchiveOverride. Empty means "the host has no list", which is
     // every host that never asked.
     std::vector<std::string> archiveOverride_;
-    io::LoadTaskRunner* tasks_ = nullptr;
-    // Written on the host thread only (set before submitting, cleared in the
-    // completion), so the panel can test it without synchronisation.
+    bool background_ = false;
     bool opening_ = false;
-    // The task body's error slot. Not shared with lastError_: that one is
-    // read by the panel every frame, including while the task is running.
-    std::string openError_;
+    float openingFor_ = 0.0f; // seconds
+    // The storage is open and pictures can be read; and the list is its own, not
+    // last time's, so that every file in it is there.
+    bool ready_ = false, checked_ = false;
     std::shared_ptr<io::FileContentProvider> provider_;
     std::unique_ptr<ThumbnailPool> pool_;
     // Textures do not go through the pool: they are decoded once and sampled,
@@ -496,44 +566,53 @@ private:
     io::StorageKind openedKind_ = io::StorageKind::Casc;
 
     std::uint64_t frameCounter_ = 0;
-    std::string selectedPath_;
     std::string lastError_;
     ActivateCb onActivate_;
     ActivateManyCb onActivateMany_;
     std::function<void()> onOpened_;
     std::weak_ptr<const void> thumbnailsWaitFor_;
     // Every selected file, in the order selected; one unless SetMultiSelect.
-    // selectedPath_ and its two companions are the one the preview shows.
     bool multiSelect_ = false;
-    std::vector<Picked> selection_;
-    std::set<std::string> selectedDisplays_;
-    std::string selectionAnchor_; // display path of the last file clicked
+    std::vector<u32> selection_;
+    std::unordered_set<u32> selected_;
+    u32 anchor_ = kNone; // the last file clicked
+    // The one the preview shows, what the provider reads it by, and its kind.
+    u32 shown_ = kNone;
+    std::string shownPath_;
+    StorageFileKind shownKind_ = StorageFileKind::Mdx;
     // Ctrl+A, pressed with the panel focused: the view that lists the files
     // selects them all.
     bool selectAllRequested_ = false;
     std::string activateManyLabel_;
     std::string multiSelectHint_;
+    // Files to hand over once they can be.
+    std::vector<u32> waiting_;
+    std::string notice_, noticeTip_;
+
     // Kept so a game switch can re-apply them: they belong to the provider's
     // per-product slot, not to one open.
     std::string listfilePath_;
     std::string tactKeyPath_;
     // The build the last open asked for.
     std::string productCode_;
+    u64 listfileStamp_ = 0;
+    float listfileWait_ = 0.0f;
     GameKeysCb gameKeys_;
     std::vector<NamedRoot> namedRoots_;
-    // The root the last successful open was asked for — not browser_.Root(),
-    // which is what the storage resolved it to (a `Data/` suffix, a normalised
-    // form). Sync reopens with it, so it has to be the request, not the answer.
+    // The root the last open was asked for — not browser_.Root(), which is what
+    // the storage resolved it to (a `Data/` suffix, a normalised form). Sync
+    // reopens with it, so it has to be the request, not the answer.
     std::string openedRoot_;
     // The open succeeded and enumerated nothing browsable. A distinct state
     // from "no storage open": it is what an id-keyed World of Warcraft root
     // opened without a listfile looks like, and left unsaid it reads as an
     // empty folder rather than as a missing setting.
     bool openedEmpty_ = false;
+    bool hasPlaceholders_ = false;
     bool filterUiVisible_ = true;
     bool gameLocked_ = false;
     bool typesLocked_ = false;
-    std::string windowTitle_ = "Storage Explorer";
+    std::string windowTitle_; // empty for the panel's own
     std::string activateLabel_;
     bool deliverBytes_ = false;
 
@@ -542,71 +621,47 @@ private:
     // Ctrl+F and consumed by the next BuildSearchBar.
     char searchText_[128] = {};
     bool focusSearch_ = false;
-    // Typing debounce. A keystroke re-lists the whole folder, which on a CASC
-    // root is not free, so the box is handed to the browser only once the user
-    // has stopped typing: each keystroke re-arms this to kSearchDebounce and
-    // NewFrame counts it down. 0 = the box and the browser agree.
-    static constexpr float kSearchDebounce = 0.8f; // seconds
+    // Typing debounce: the box is handed to the browser once the user has
+    // stopped typing. Each keystroke re-arms this and NewFrame counts it down.
+    // 0 = the box and the browser agree.
+    static constexpr float kSearchDebounce = 0.3f; // seconds
     float searchDelay_ = 0.0f;
     float iconSize_ = 128.0f;
 
-    // Navigation staged by the UI, applied at the start of the next frame (see
-    // NewFrame) so it can't invalidate the listing mid-iteration or destroy
-    // thumbnails the current frame's draw data still references.
-    bool navPending_ = false;
-    bool navAscend_ = false;
-    std::string navTarget_;
+    std::vector<std::function<void()>> staged_;
+    std::vector<Place> back_, forward_;
+    std::vector<BrowseTarget> raw_; // the games shown in Raw
+    std::vector<ExplorerMark> favourites_, recent_;
+    // What the right-click menu is of; and the card whose variants are listed.
+    u32 contextFile_ = kNone, contextFolder_ = kNone, variantsOf_ = kNone;
+    bool contextRequested_ = false, variantsRequested_ = false;
 
     // Open-transition timer: reset to 0 when the listing changes (folder
-    // open/ascend, or OpenCasc) so the grid fades + slides in. Driven off
-    // ImGui's frame DeltaTime in BuildGrid; 1.0 = settled (no animation).
+    // open/ascend, or an open) so the grid fades + slides in. Driven off
+    // ImGui's frame DeltaTime in BuildGrid; past its length = settled.
     float navAnimT_ = 1.0f;
 
     // ---- Staged restore (see ExplorerState / RestoreState) ----
-    // Applied by the first open that completes, and dropped either way: a
+    // Applied by the contents of the first open, and dropped either way: a
     // folder from last session belongs to the storage it was recorded in, so a
-    // user who opens a different game first must not land in it.
-    bool restorePending_ = false;
-    ProductId restoreGame_ = ProductId::Neutral;
-    bool restoreHeroes_ = false;
-    io::BrowseType restoreTypes_ = io::BrowseType::None;
-    std::string restoreFolder_;
-    std::string restoreFilter_;
-    std::string restoreSelected_;
+    // user who opens a different game first must not land in it. A folder of
+    // Smart Explore may come with later contents than the first, and is waited
+    // for until all have come.
+    std::optional<ExplorerState> restore_;
 
     // ---- Tree view ----
     ExplorerView view_ = ExplorerView::Tree;
-
-    // One row of the outline, folder or file, already positioned by `depth`.
-    struct TreeRow {
-        std::string name;    // display name (the label)
-        std::string path;    // full display path, and the row's identity
-        std::string archive; // what the provider reads (files only)
-        int depth = 0;
-        bool isFolder = false;
-        bool open = false; // folders: expanded this rebuild
-    };
-    // Flattened rows, rebuilt only when the outline's shape moves (see
-    // TreeSignature) and drawn through an ImGuiListClipper. Never per frame: a
-    // World of Warcraft tree is tens of thousands of nodes, and emitting even
-    // the labels for one open folder of `creature/` overruns ImGui's 16-bit
-    // index buffer - the same wall the grid culls off-screen cells for.
-    std::vector<TreeRow> treeRows_;
-    bool treeRowsDirty_ = true;
-    bool treeTruncated_ = false; // rows hit kMaxTreeRows; say so rather than lie
-    // The filter is narrow enough that it, and not the user, decides what is
-    // expanded. See RebuildTreeRows.
-    bool treeAutoExpand_ = false;
-    std::string treeSig_;
-    // Folders the user opened, by lowercase display path.
-    std::set<std::string> treeOpen_;
-    // Display path of the selected row (selectedPath_ is its archive path) and
-    // the kind the preview needs to know to render it as an effect.
-    std::string treeSelectedDisplay_;
-    StorageFileKind selectedKind_ = StorageFileKind::Mdx;
-    // Set by RevealFolder, consumed by the next BuildTreePane: a reveal nobody
-    // scrolled to is a reveal that did not happen.
-    std::string treeScrollTo_;
+    ExplorerOutline outline_;
+    // Scroll to this row at the next draw: a reveal nobody scrolled to is a
+    // reveal that did not happen.
+    std::optional<OutlineRow> treeScrollTo_;
+    bool treeFocusRow_ = false;         // and give it the keyboard
+    std::size_t treeFocused_ = ~std::size_t{0}; // the row that has it
+    // How far it is scrolled, in rows; and the path of the row at the top, set
+    // when a newer list may have other rows above it, to come back to.
+    float treeScroll_ = 0.0f;
+    std::string treeTop_;
+    std::optional<OutlineRow> treeToggle_;
     // Outline pane width in logical pixels; the splitter between the panes
     // drags it.
     float treeSplit_ = 300.0f;

@@ -40,7 +40,7 @@ Two ideas run through all of it. A **texture set** is several textures taking tu
 The model is in the game, so it is opened out of the game.
 
 1. Press *Storage* in the ribbon's *Tools* group. The *Storage Explorer* opens over the view.
-2. With Warcraft III chosen as the game, go down through `_hd.w3mod`, `units` and `human` to `waterelemental`. The row of folder names above the tiles shows where you are. In the recording the explorer opens there already, from an earlier visit.
+2. With Warcraft III chosen as the game and the list on *Raw*, go down through `_hd.w3mod`, `units` and `human` to `waterelemental`. The row of folder names above the tiles shows where you are. In the recording the explorer opens there already, from an earlier visit.
 3. Double-click `waterelemental.mdx`. The model opens in a tab of its own and plays.
 4. Close the explorer with the cross in its corner.
 

@@ -358,6 +358,7 @@ struct CliOptions {
     /// searched before the archives. The GUI takes these from Settings > IO;
     /// headless runs happen before those apply.
     std::string listfilePath;
+    std::string owListfilePath;
     std::string tactKeyPath;
     std::string contentRoot;
 

@@ -1,0 +1,350 @@
+// The grid view: one folder of the storage as a wall of live pictures.
+
+#include "explorer_draw.h"
+#include "explorer_text.h"
+#include "imgui_dp.h"
+#include "imgui_palette.h"
+#include "storage_explorer.h"
+
+#include <imgui.h>
+#include <imgui_internal.h> // NavJustMovedToId
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <utility>
+
+namespace whiteout::flakes::tools {
+
+namespace {
+
+// Live thumbnail cells the pool may hold. Sized to a screenful at the current
+// icon size but never past this: every visible cell renders its own scene every
+// frame, so the bound is a frame-time bound, not a memory one.
+constexpr int kMinCells = 32;
+constexpr int kMaxCells = 128;
+
+constexpr float kMinIcon = 48.0f;
+
+// The last item was pressed with the keyboard rather than clicked.
+bool PressedByKey(bool pressed) {
+    return pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+}
+
+// The arrow keys have just come to the last item.
+bool ReachedByKey() {
+    return GImGui->NavJustMovedToId != 0 && GImGui->NavJustMovedToId == ImGui::GetItemID();
+}
+
+} // namespace
+
+struct StorageExplorer::GridShape {
+    const io::StorageRows& rows;
+    bool up;     // the first cell leads to the folder above
+    float cell;  // edge of the square
+    int lines;   // of text under it
+    float alpha; // of the open transition
+};
+
+std::vector<u32> StorageExplorer::GridFiles() const {
+    std::vector<u32> files;
+    for (const u32 item : browser_.CurrentRows().items)
+        files.push_back(browser_.View().FileOf(item));
+    return files;
+}
+
+void StorageExplorer::BuildGrid() {
+    BuildSearchBar();
+    BuildPlaceBar();
+    // The grid has no preview pane to carry the button a selection of several
+    // is used with.
+    if (multiSelect_) {
+        if (BuildActivateButton())
+            ImGui::SameLine();
+        ImGui::TextDisabled("%s", multiSelectHint_.c_str());
+    }
+    BuildNotice();
+    ImGui::Separator();
+
+    ImGui::BeginChild("grid", ImVec2(0, 0), false);
+
+    // Ctrl+wheel zooms. ImGui leaves the wheel unclaimed while Ctrl is down
+    // (UpdateMouseWheel returns early unless io.FontAllowUserScaling, which is
+    // off), so reading it here does not also scroll the grid.
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.KeyCtrl && io.MouseWheel != 0.0f && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        SetIconSize(iconSize_ * std::pow(1.1f, io.MouseWheel));
+
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const io::StorageRows& rows = browser_.CurrentRows();
+    const io::StorageView& view = browser_.View();
+    // The user picks the cell size; how many fit across follows from it. A cell
+    // never exceeds the width available, so a narrow panel still shows one
+    // column rather than clipping.
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float cell = (std::min)(iconSize_, (std::max)(kMinIcon, avail));
+    const int cols =
+        (std::max)(1, static_cast<int>((avail + style.ItemSpacing.x) / (cell + style.ItemSpacing.x)));
+
+    // Open transition: when the listing changes the grid fades + slides up. dt
+    // comes from ImGui so the panel needs no external clock.
+    constexpr float kOpenDur = 0.16f;
+    navAnimT_ = (std::min)(navAnimT_ + io.DeltaTime, kOpenDur);
+    const float ot = navAnimT_ / kOpenDur;
+    const float alpha = ot * ot * (3.0f - 2.0f * ot); // smoothstep ease-in
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (1.0f - alpha) * 12.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, style.Alpha * alpha);
+
+    const bool smart = browser_.Look() == io::StorageLook::Smart;
+    const GridShape shape{rows, !browser_.CurrentPath().empty(), cell, smart ? 2 : 1, alpha};
+    const std::size_t cells = (shape.up ? 1 : 0) + rows.folders.size() + rows.items.size();
+    const float pitch = cell + style.ItemInnerSpacing.y +
+                        ImGui::GetTextLineHeight() * static_cast<float>(shape.lines) + style.ItemSpacing.y * 2.0f;
+
+    // Keep the pool able to hold everything on screen at once: a cell that finds
+    // no free slot draws a placeholder forever, which at small icon sizes would
+    // be most of the grid.
+    const int screenful = cols * (static_cast<int>(ImGui::GetContentRegionAvail().y / pitch) + 2);
+    pool_->SetCap(std::clamp(screenful, kMinCells, kMaxCells));
+    // Several screenfuls of images, for the same reason but a different price:
+    // a texture cell is an idle texture, not a scene rendered every frame, so
+    // the cap can be generous — and generous is what makes scrolling back up
+    // instant instead of a wall of re-decodes.
+    textures_->SetCap((std::max)(512, screenful * 4));
+
+    if (std::exchange(selectAllRequested_, false))
+        SelectAll(GridFiles());
+
+    // Only the rows on screen are laid out at all: a folder of a game holds
+    // thousands of cells, and their text alone would overrun ImGui's 16-bit
+    // index buffer.
+    const ImVec2 origin = ImGui::GetCursorPos();
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>((cells + static_cast<std::size_t>(cols) - 1) / static_cast<std::size_t>(cols)),
+                  pitch);
+    while (clipper.Step()) {
+        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                const std::size_t index = static_cast<std::size_t>(row) * static_cast<std::size_t>(cols) +
+                                          static_cast<std::size_t>(col);
+                if (index >= cells)
+                    break;
+                ImGui::SetCursorPos(ImVec2(origin.x + static_cast<float>(col) * (cell + style.ItemSpacing.x),
+                                           origin.y + static_cast<float>(row) * pitch));
+                BuildCell(index, shape);
+            }
+            // The row is as high as the clipper was told, whatever was in it.
+            ImGui::SetCursorPos(ImVec2(origin.x, origin.y + static_cast<float>(row + 1) * pitch));
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0f, 0.0f)); // the cursor was moved by hand
+
+    // An empty grid should say which kind of empty it is — a folder with nothing
+    // in it reads exactly like a filter that matched nothing.
+    if (rows.folders.empty() && rows.items.empty())
+        ImGui::TextDisabled("%s", Tx(browser_.Narrowed() ? Say::NoMatchHere : Say::NothingHere));
+
+    ImGui::PopStyleVar();
+    if (variantsOf_ != kNone && variantsOf_ < view.ItemCount(*browser_.List()))
+        BuildVariantsPopup(variantsOf_);
+    ImGui::EndChild();
+}
+
+void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
+    const io::StorageList& list = *browser_.List();
+    const io::StorageView& view = browser_.View();
+    const io::StorageRows& rows = shape.rows;
+    const float cell = shape.cell;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 p1(p0.x + cell, p0.y + cell);
+    const float line = ImGui::GetTextLineHeight();
+    const float textY = p1.y + ImGui::GetStyle().ItemInnerSpacing.y;
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+
+    const bool up = shape.up && index == 0;
+    std::size_t at = index - (shape.up && !up ? 1 : 0);
+    if (up || at < rows.folders.size()) {
+        const u32 folder = up ? 0 : rows.folders[at];
+        ImGui::PushID(up ? -1 : static_cast<int>(folder));
+        const bool pressed = ImGui::InvisibleButton("##f", ImVec2(cell, cell), ImGuiButtonFlags_EnableNav);
+        const bool hovered = ImGui::IsItemHovered();
+        if (PressedByKey(pressed) || (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))) {
+            if (up)
+                Stage([this] { GoUp(); });
+            else
+                Stage([this, path = view.PathOf(folder)] { Go(path); });
+        }
+        if (!up && hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+            ContextFor(kNone, folder);
+        // It grows and lights up under the pointer. `##a` keys the per-folder
+        // value in ImGui's state storage so each cell eases independently.
+        float* ease = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##a"), 0.0f);
+        *ease += ((hovered ? 1.0f : 0.0f) - *ease) * (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
+        const bool made = !up && (view.folders[folder].flags & io::StorageFolder::kMade) != 0;
+        DrawFolder(dl, p0, cell, *ease, ImGui::IsItemActive(), shape.alpha, made);
+        const std::string_view name = up ? std::string_view("..") : view.FolderName(folder);
+        if (DrawLabel(dl, ImVec2(p0.x, textY), cell, ink, name, true))
+            ImGui::SetItemTooltip("%s", name.data());
+        if (!up && shape.lines > 1)
+            DrawLabel(dl, ImVec2(p0.x, textY + line), cell, dim, CountText(browser_.Below(folder)), true);
+        ImGui::PopID();
+        return;
+    }
+    at -= rows.folders.size();
+    const u32 item = rows.items[at], file = view.FileOf(item);
+    const StorageFileKind kind = KindOfFile(file);
+    const u32 variants = view.VariantCount(item);
+    ImGui::PushID(static_cast<int>(item));
+    ImGui::PushID("item");
+
+    const std::string count = variants > 1 ? CountText(variants) : std::string();
+    const bool pressed = ImGui::InvisibleButton("##m", ImVec2(cell, cell), ImGuiButtonFlags_EnableNav);
+    const bool hovered = ImGui::IsItemHovered();
+    // The number in the corner opens the list of variants; the rest of the card
+    // is the model.
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float badge = count.empty() ? 0.0f : ImGui::CalcTextSize(count.c_str()).x + ui::Dp(16.0f);
+    const bool onBadge = hovered && mouse.x > p1.x - badge && mouse.y < p0.y + line + ui::Dp(10.0f);
+    if (ImGui::IsItemClicked()) {
+        if (onBadge) {
+            variantsOf_ = item;
+            variantsRequested_ = true;
+        } else {
+            ClickFile(file, [this] { return GridFiles(); });
+        }
+    } else if (ReachedByKey()) {
+        SelectOnly(file);
+    }
+    if (PressedByKey(pressed) || (hovered && !onBadge && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)))
+        Activate({file});
+    if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+        ContextFor(file, kNone);
+
+    // The picture. An image cell is the decoded file itself, so it needs the
+    // source dimensions to letterbox with; a model cell renders square into its
+    // own target, at its on-screen size so it stays crisp, and has none.
+    const std::string path = list.ArchivePath(file);
+    const TextureThumbnail* image = nullptr;
+    gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
+    if (ready_ && !IsPlateKind(kind)) {
+        if (kind == StorageFileKind::Texture) {
+            image = &textures_->Acquire(path, frameCounter_);
+            tex = image->texture;
+        } else {
+            tex = pool_->Acquire(path, IsEffectKind(kind), frameCounter_, static_cast<int>(cell));
+        }
+    }
+    const std::string_view name = list.Name(file);
+    std::string tip;
+    if (tex != gfx::TextureHandle::Invalid) {
+        ImVec2 q0 = p0, q1 = p1;
+        if (image) {
+            FitRect(p0, p1, image->width, image->height, q0, q1);
+            if (image->hasAlpha)
+                DrawAlphaCheckers(dl, q0, q1, shape.alpha);
+        }
+        dl->AddImage(static_cast<ImTextureID>(static_cast<std::uint64_t>(tex)), q0, q1, ImVec2(0, 0), ImVec2(1, 1),
+                     ImGui::GetColorU32(ImVec4(1, 1, 1, shape.alpha)));
+    } else {
+        dl->AddRectFilled(p0, p1, ImGui::GetColorU32(ImVec4(0.25f, 0.28f, 0.34f, shape.alpha)), 4.0f);
+        // A texture that will not decode is a permanent state, not a pending
+        // one — say so rather than leaving a placeholder that reads as "still
+        // loading" forever.
+        const bool failed = image && !image->error.empty();
+        const char* word = failed ? "?" : kind == StorageFileKind::FaceFx ? "FaceFX" : "";
+        const ImVec2 size = ImGui::CalcTextSize(word);
+        dl->AddText(ImVec2(p0.x + (cell - size.x) * 0.5f, p0.y + (cell - size.y) * 0.5f),
+                    failed ? ImGui::GetColorU32(ImVec4(0.75f, 0.45f, 0.45f, shape.alpha))
+                           : ImGui::GetColorU32(ImVec4(0.70f, 0.73f, 0.78f, shape.alpha)),
+                    word);
+        if (failed)
+            tip = image->error;
+    }
+    const float gap = ui::Dp(4.0f);
+    if (!count.empty())
+        DrawBadge(dl, ImVec2(p1.x - gap, p0.y + gap), count.c_str(), shape.alpha, onBadge);
+    if (const io::StorageChange change = list.files[file].Change(); change != io::StorageChange::None) {
+        const float r = ui::Dp(4.0f);
+        dl->AddCircleFilled(ImVec2(p0.x + gap + r, p0.y + gap + r), r + 1.5f,
+                            ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.6f * shape.alpha)));
+        dl->AddCircleFilled(ImVec2(p0.x + gap + r, p0.y + gap + r), r, ChangeInk(change, shape.alpha));
+        tip += (tip.empty() ? "" : "\n") + std::string(Tx(change == io::StorageChange::New ? Say::MarkNew
+                                                                                           : Say::MarkChanged));
+    }
+    if (IsSelected(file) || (ImGui::IsItemFocused() && GImGui->NavCursorVisible))
+        dl->AddRect(p0, p1, ImGui::GetColorU32(ui::ChromeInk(ImVec4(0.4f, 0.7f, 1.0f, shape.alpha))), 4.0f, 0, 2.0f);
+
+    const std::string_view title = view.Title(item), note = view.Note(item);
+    bool cut = DrawLabel(dl, ImVec2(p0.x, textY), cell, ink, title.empty() ? name : title, true);
+    if (shape.lines > 1) {
+        // Under the game's own name the file's, else the mark that tells it from
+        // another of the same name.
+        std::string second(title.empty() ? note : name);
+        if (!title.empty() && !note.empty())
+            second += std::string("  ") + std::string(note);
+        cut |= DrawLabel(dl, ImVec2(p0.x, textY + line), cell, dim, second, true);
+    }
+    if (hovered && (cut || !tip.empty())) {
+        std::string whole(title.empty() ? name : title);
+        if (!title.empty())
+            whole += "\n" + std::string(name);
+        if (!note.empty())
+            whole += "\n" + std::string(note);
+        ImGui::SetItemTooltip("%s%s%s", whole.c_str(), tip.empty() ? "" : "\n", tip.c_str());
+    }
+    if (onBadge)
+        ImGui::SetItemTooltip("%s", Tx(Say::Variants, static_cast<int>(variants)).c_str());
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+void StorageExplorer::BuildVariantsPopup(u32 item) {
+    if (std::exchange(variantsRequested_, false))
+        ImGui::OpenPopup("##variants");
+    ImGui::SetNextWindowSizeConstraints(ImVec2(ui::Dp(180.0f), 0.0f), ImVec2(ui::Dp(420.0f), ui::Dp(360.0f)));
+    if (!ImGui::BeginPopup("##variants")) {
+        variantsOf_ = kNone;
+        return;
+    }
+    const io::StorageList& list = *browser_.List();
+    const io::StorageView& view = browser_.View();
+    const u32 first = view.variantStart[item];
+    // A file name every variant has says nothing about any of them.
+    const std::string_view shared = list.Name(view.FileOf(item));
+    bool names = false;
+    for (u32 v = first; v < view.variantStart[item + 1] && !names; ++v)
+        names = view.variants[v].title != 0 && list.Name(view.variants[v].file) != shared;
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(view.VariantCount(item)));
+    while (clipper.Step()) {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            const io::StorageView::Variant& variant = view.variants[first + static_cast<u32>(i)];
+            const std::string_view name = list.Name(variant.file);
+            const std::string_view title = variant.title != 0 ? view.Text(variant.title) : name;
+            ImGui::PushID(i);
+            const bool pressed = ImGui::Selectable("##v", IsSelected(variant.file),
+                                                   ImGuiSelectableFlags_AllowDoubleClick |
+                                                       ImGuiSelectableFlags_NoAutoClosePopups,
+                                                   ImVec2(ui::Dp(names ? 380.0f : 200.0f), 0.0f));
+            const ImVec2 p = ImGui::GetItemRectMin();
+            if (ImGui::IsItemClicked() || ReachedByKey())
+                SelectOnly(variant.file);
+            if (PressedByKey(pressed) ||
+                (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)))
+                Activate({variant.file});
+            const float width = ImGui::GetItemRectSize().x;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const bool both = names && variant.title != 0;
+            const float half = both ? width * 0.55f : width;
+            DrawLabel(dl, p, half, ImGui::GetColorU32(ImGuiCol_Text), title);
+            if (both)
+                DrawLabel(dl, ImVec2(p.x + half + ui::Dp(8.0f), p.y), width - half - ui::Dp(8.0f),
+                          ImGui::GetColorU32(ImGuiCol_TextDisabled), name);
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndPopup();
+}
+
+} // namespace whiteout::flakes::tools

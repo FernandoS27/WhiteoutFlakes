@@ -4,7 +4,6 @@
   "title": "Tutorial: eine Ruhehaltung für den Grunzer",
   "nav": "Eine Ruhehaltung für den Grunzer",
   "standfirst": "Ein Modell der Definitive Edition von Warcraft III spielt, wie es soll, und ruht, wie es nicht soll: Wenn keine Animation ihn bewegt, ist der Grunzer eine verdrehte Hocke mit der Axt über dem Kopf. {{UI:edit.repose}} gibt ihm eine Ruhehaltung, an der sich arbeiten lässt. Ein Druck stellt ihn in die Haltung, in der sein Reforged-Modell ruht, der Kopf und die Hände werden von Hand gesetzt, und die Haltung wird zur Ruhehaltung, während jede Animation spielt wie zuvor. Acht Schritte, jeder ein Clip, den du abspielen kannst, alle in {{UI:ribbon.mode.nodes}}.",
-
   "alt.before": "Der Grunzer im Arbeitsbereich Knoten, so wie seine Datei ihn ruhen lässt: gehockt und verdreht, der Axtarm über dem Kopf, sein Skelett in Weiß über ihn gezeichnet.",
   "fig.before": "Die Ruhehaltung, die das Spiel ausliefert.",
   "alt.done": "Derselbe Grunzer steht frontal zur Ansicht, die Arme seitlich nach unten gestreckt, sein Skelett in Weiß.",
@@ -13,7 +12,6 @@
   "intro.p2": "Die Schritte folgen einer Aufnahme, in der das gemacht wird, und jeder nennt, was gedrückt wurde und warum es funktioniert. Das Modell kommt aus den eigenen Archiven des Spiels; das hier braucht also Warcraft III mit den Grafiken der Definitive Edition, dort installiert, wo das Programm es finden kann. Nichts wird ins Spiel zurückgeschrieben. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href=\"index.html\">Das Fenster</a>, und <a href=\"nodes.html\">Knoten</a> für den Arbeitsbereich, in dem das geschieht.",
   "intro.clips": "<strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen in der Aufnahme wurden gekürzt.",
   "intro.warn": "<strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Die Aufnahme ist ein erster Versuch, und man sieht es ihr an: Sie dreht das falsche Gelenk, macht zweimal ein Ziehen rückgängig, bewegt jede Hand nach Augenmaß, hakt ein Kästchen an, das sie nicht brauchte, und hört auf, ohne zu speichern. Jede Stelle ist dort markiert, wo sie passiert, zusammen mit dem, was stattdessen zu tun ist.",
-
   "h.tools": "Was dabei verwendet wird",
   "tools.p1": "Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.",
   "th.tool": "Werkzeug",
@@ -29,17 +27,15 @@
   "where.tab.end": "Am Ende des Tabs {{UI:edit.panel.tab.repose}}",
   "says.gizmo": "Die zwei Gizmos. Solange {{UI:edit.repose}} an ist, geht das, was sie bewegen, in die Haltung, und das Mesh folgt.",
   "tools.p2": "Zwei Wörter ziehen sich durch alles. Die <strong>Haltung</strong> ist das, was {{UI:edit.repose}} aufbaut: eine Drehung oder eine Verschiebung für jedes Gelenk, über die Ruhehaltung gelegt und so leicht verworfen, wie sie gemacht wurde. Die <strong>Ruhehaltung</strong> ist das Modell selbst. Nichts in den Schritten 3 bis 6 rührt das Modell an; Schritt 7 tut es, einmal.",
-
   "h.open": "1. Den Grunzer öffnen",
   "open.p1": "Die Grafiken der Definitive Edition liegen im Ordner <code>_de.w3mod</code> des Spiels. Die von Reforged liegen daneben, in <code>_hd.w3mod</code>.",
   "open.1": "Drücke {{UI:ribbon.explorer}} in der Gruppe {{UI:ribbon.group.tools}} des Menübands. Der {{UI:menu.tools.storage_explorer}} öffnet sich über der Ansicht.",
-  "open.2": "Mit Warcraft III als gewähltem Spiel gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>orc</code> hinunter zu <code>grunt</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.",
+  "open.2": "Mit Warcraft III als gewähltem Spiel und der Liste auf {{UI:storage.look.raw}} gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>orc</code> hinunter zu <code>grunt</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.",
   "open.3": "Doppelklicke auf <code>grunt.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt, und die Zeile oben rechts im Fenster nennt seinen vollen Pfad.",
   "open.4": "Schließe den Explorer mit dem Kreuz in seiner Ecke.",
   "open.5": "Die Aufnahme wählt dann <code>Stand 1</code> in der Liste {{UI:toolbar.animation}} des Menübands und dreht die Ansicht nach vorn. Der Grunzer steht und atmet wie im Spiel. Nichts hier sieht falsch aus.",
   "alt.open": "Der Grunzer von vorn in der Vorschau, stehend, die Axt tief gehalten, und das Menüband darüber zeigt die Animation Stand 1.",
   "fig.open": "Das Modell, wie das Spiel es abspielt. Der Fehler steckt in einer Haltung, die keine Animation zeigt.",
-
   "h.edit": "2. In den Bearbeitungsmodus und zu Knoten",
   "edit.1": "Drücke {{UI:ribbon.edit}}: „{{UIT:ribbon.edit.tip}}“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf.",
   "edit.2": "Lass {{UI:settings.general.optimize_keep_tpose}} angehakt, wie es ist. Der Tooltip dazu: „{{UIT:settings.general.optimize_keep_tpose_tip}}“ Drücke dann {{UI:ribbon.edit.enter}}.",
@@ -49,7 +45,6 @@
   "alt.edit": "Das Fenster im Bearbeitungsmodus, Knoten leuchtet in der Seitenleiste, und der Grunzer hockt rechts in der Ansicht, sein Skelett über ihn gezeichnet.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, dann {{UI:ribbon.mode.nodes}} in der Seitenleiste. Unterwegs ruht der Zeiger einen Moment auf {{UI:ribbon.mode.uv}}; es wird nicht gedrückt.",
   "edit.note": "<strong>Warum eine solche Ruhehaltung richtig spielt.</strong> Ein Key sagt, wohin ein Knochen kommt, gemessen von dort, wo er ruht. Lass einen Knochen schlecht ruhen und gib jedem Key die Drehung, die das aufhebt, und die Animation sieht genauso aus wie eine auf einer guten Ruhehaltung. Viele Dateien der Definitive Edition sind so, und deshalb sieht es niemand, der das Spiel spielt.",
-
   "h.solve": "3. Posieren einschalten und berechnen",
   "solve.p1": "In {{UI:ribbon.mode.nodes}} verschieben {{UI:edit.move}} und {{UI:edit.rotate}} das Skelett unter der Haut und lassen das Mesh, wo es ist. {{UI:edit.repose}} ändert das: „{{UIT:edit.repose.tip}}“",
   "solve.1": "Drücke {{UI:edit.repose}} in der Gruppe {{UI:ribbon.group.transform}} des Menübands. Das Panel wechselt auf seinen Tab {{UI:edit.panel.tab.repose}}, und {{UI:edit.auto_ik}} erscheint, leuchtend, unter {{UI:edit.space}} und {{UI:edit.snap}}.",
@@ -63,7 +58,6 @@
   "fig.solve": "{{UI:edit.repose}}, ein Häkchen und {{UI:edit.tpose.solve}}. Die Arme wurden um 89 und 67 Grad gedreht und die Beine um 67 und 99, um hierher zu kommen.",
   "solve.note": "<strong>Das Modell hat sich noch nicht geändert.</strong> Die Haltung liegt über der Ruhehaltung, und das Mesh, die Pivots und die Keys sind, wie sie waren. Halte {{KEY1:repose_compare}} gedrückt, um die Ruhehaltung anstelle der Haltung zu sehen. {{UI:edit.repose.discard}}, am Ende des Tabs, leert die Haltung: „{{UIT:edit.repose.discard.tip}}“",
   "solve.since": "<strong>Das Programm hat sich seit dieser Aufnahme geändert.</strong> Der Abschnitt {{UI:edit.tpose}} hat jetzt sechs Häkchen: {{UI:edit.tpose.rules.fingers}} folgt auf {{UI:edit.tpose.rules.hands}}, und alle sechs sind von Anfang an angehakt, {{UI:edit.tpose.rules.spine}} eingeschlossen. Gegen seinen Zwilling berechnet, übernimmt der Grunzer jetzt auch die Form der Wirbelsäule des Zwillings und die Krümmung seiner Finger, und sein Kopf blickt danach nach vorn – das, was die erste Drehung in Schritt 5 von Hand tut. Die Schritte 4 und 5 zeigen weiterhin, wie man ein Gelenk von Hand setzt; der Kopf braucht davon vielleicht weniger, als die Aufnahme zeigt.",
-
   "h.head": "4. Den Kopf heben",
   "head.p1": "Die Berechnung lässt den Kopf des Grunzers gesenkt und zur Seite gedreht, das Gesicht unter den Hörnern. Der Bericht hat nichts einzuwenden: Seine Zeile {{UI:edit.tpose.score.head}} vergleicht den Knochen, der vom letzten Gelenk des Halses zum Kopf hinaufläuft, mit dem des Zwillings. Sie sieht nicht darauf, wohin das Gesicht zeigt, und nach ihrem Maß stimmt dieser Kopf. Das Auge sagt etwas anderes, und die nächsten zwei Schritte werden nach Augenmaß gemacht.",
   "head.1": "Drücke {{UI:edit.select_list}} in der Gruppe {{UI:ribbon.group.selection}} des Menübands ({{KEY1:select_list}}). Tippe <code>head</code> in das Feld oben: Der Baum behält die Zeilen, die passen, und die Zeilen über ihnen. Klicke auf <code>bone_head</code> und drücke {{UI:edit.list.select}}.",
@@ -77,7 +71,6 @@
   "head.warn.neck": "<strong>Der erste Versuch der Aufnahme gilt dem falschen Gelenk.</strong> Vor diesem Clip öffnet sie {{UI:edit.select_list}}, tippt <code>head</code> und wählt <code>neck_C0_1_jnt</code>, zwei Zeilen über <code>bone_head</code>. Sie dreht dieses Gelenk zweimal mit {{UI:edit.rotate}} und nimmt die zweite Drehung mit {{UI:edit.undo}} zurück. Die erste, zehn Grad, bleibt bis zum Ende in der Haltung, als eine der unter „deine“ gezählten. Wenn du ein Gelenk gedreht hast, das du nicht meintest, drücke {{UI:edit.undo}} ({{KEY1:undo}}), bis die Zahl oben im Tab wieder ist, was sie war.",
   "head.note": "<strong>Der Bericht führt nun den Kopf auf, 45 Grad daneben, wenn dieser Schritt erledigt ist.</strong> Den Kopf zu heben hat den Knochen, den diese Zeile misst, von dem des Zwillings wegbewegt. Bei diesem Modell stimmen die Zeile und das Auge nicht überein, und nichts liest die Zeile, wenn die Haltung zur Ruhehaltung wird. Richte dich nach dem Auge.",
   "head.warn.far": "<strong>Ein Ziehen, das zu weit geht, wird rückgängig gemacht, nicht zurückgezogen.</strong> Nach diesem Clip zieht die Aufnahme den Kopf noch einmal von der Seite, der Bericht springt, und sie drückt {{UI:edit.undo}}. Das ist die richtige Antwort: {{UI:edit.undo}} setzt jedes Gelenk des Halses genau zurück, und ein zweites Ziehen nach Augenmaß tut das nicht.",
-
   "h.turn": "5. Den Kopf nach vorn drehen",
   "turn.1": "Wähle, während der Kopf noch ausgewählt ist, {{UI:edit.rotate}} ({{KEY1:rotate}}). Auf der Plakette steht {{UI:edit.repose.plate.turn}}, und das Gizmo ist ein Satz von Ringen, einer für jede Achse.",
   "turn.2": "Ziehe den Ring, der flach um den Kopf liegt, um ihn nach vorn zu richten. Die Anzeige am Gizmo folgt dem Ziehen; die Aufnahme hört bei 37 Grad auf.",
@@ -86,7 +79,6 @@
   "alt.head.turn": "Der Grunzer von schräg vorn, der Kopf aufrecht und nach vorn gerichtet, sein Skelett über ihn gezeichnet und nichts ausgewählt.",
   "fig.head.turn": "Zwei Ringe: einer, um den Kopf nach vorn zu richten, einer, um ihn nach oben zu kippen.",
   "turn.note": "<strong>Die Kopfzeile des Berichts bewegt sich nicht, während du drehst.</strong> Sie misst den Knochen, der zum Kopf hinaufläuft, und eine Drehung um das eigene Gelenk des Kopfs lässt diesen Knochen, wo er ist. In der Zeile steht 45.1 vor diesen zwei Drehungen und nach ihnen.",
-
   "h.hands": "6. Die Hände nach außen holen",
   "hands.p1": "Dieser Schritt ist Geschmackssache. Die Berechnung hat die Arme dorthin gesetzt, wo der Reforged-Grunzer sie hat. Die Aufnahme will die Hände weiter vom Körper weg.",
   "hands.1": "Klicke auf das Gelenk an einem Handgelenk. Den Zeiger auf einem Gelenk ruhen zu lassen nennt es, bevor du klickst: Dieses ist <code>arm_L0_end_jnt</code>.",
@@ -97,7 +89,6 @@
   "alt.off": "Die Liste Noch daneben des Berichts: vier Zeilen für die zwei Arme, zwischen 9.4 und 12.5 Grad daneben, und eine für den Kopf mit 45.1.",
   "fig.off": "Was der Bericht nach beiden Zügen sagt.",
   "hands.warn": "<strong>Jede Hand wird nach Augenmaß gezogen, und die zwei Arme fallen am Ende verschieden aus.</strong> Der Bericht hat den linken Arm 11.2 und 12.5 Grad neben seinem Ziel und den rechten 9.4 und 11.0. Hake vor dem ersten Ziehen {{UI:edit.repose.mirror_drag}} oben im Tab an: „{{UIT:edit.repose.mirror_drag.tip}}“ Ein Ziehen bewegt dann beide Arme gleich, und das zweite ist nicht nötig.",
-
   "h.rest": "7. Zur Ruhehaltung machen",
   "rest.1": "Klicke auf einen leeren Teil der Ansicht, sodass nichts ausgewählt ist, und lass die Kamera um die Figur kreisen. Das ist der letzte Blick, bevor sich das Modell ändert.",
   "rest.2": "Scrolle den Tab bis an sein Ende. {{UI:edit.repose.animations}} steht auf {{UI:edit.repose.animations.before}}: „{{UIT:edit.repose.animations.before.tip}}“ Lass es so.",
@@ -112,19 +103,16 @@
   "alt.rest": "Der Grunzer steht, von vorn gesehen, sein Skelett in Weiß, und die oberste Zeile des Tabs Posieren lautet 0 posiert, 0 deine.",
   "fig.rest": "Ein Blick ringsum, das Ende des Tabs und {{UI:edit.repose.make_rest}}.",
   "rest.warn": "<strong>Die Aufnahme hakt zuerst {{UI:edit.repose.favour}} an und hätte es nicht gebraucht.</strong> Der Tooltip dazu: „{{UIT:edit.repose.favour.tip}}“ Im Bericht der Aufnahme hebt das Häkchen die bewegten Vertices von 8070 auf 8662, fügt die Zeile „Ruhenetz verschiebt sich um 4.76% des Modells“ hinzu und lässt den schlechtesten Vertex, wo er war, weil diese Zeile etwas misst, das das Häkchen nicht ändert. Für eine Ruhehaltung, an der du arbeiten willst, lass das Häkchen weg: Die Ruhehaltung, die du bekommst, ist dann genau die Haltung, die du gemacht hast.",
-
   "h.preview": "8. Abspielen",
   "preview.1": "Wähle in der Seitenleiste {{UI:ribbon.mode.preview}}. <code>Stand 1</code> spielt wie in Schritt 1.",
   "preview.2": "Wähle <code>Walk 1</code> in der Liste {{UI:toolbar.animation}}, lass die Kamera kreisen und gehe zurück zu <code>Stand 1</code>. Die Animationen sind die, die das Spiel ausliefert, auf einer Ruhehaltung, die es nicht ausliefert.",
   "alt.preview": "Der Grunzer in der Vorschau von vorn, stehend, die Axt tief gehalten, wie in Schritt 1.",
   "fig.preview": "Dieselben zwei Animationen wie vor der Änderung.",
-
   "h.save": "Dann speichern",
   "save.warn": "<strong>Die Aufnahme hört hier auf, ohne zu speichern.</strong> Der Punkt ist noch am Namen des Tabs, und den Tab zu schließen würde die neue Ruhehaltung verlieren.",
   "save.1": "Drücke {{UI:app.save}} im Menüband ({{KEY1:file_save}}). Das Modell kam aus dem Spiel und hat noch keine eigene Datei, also fragt das erste Speichern nach einem Namen. Der Tooltip dazu: „{{UIT:edit.save.tip_new}}“.",
   "save.2": "Für eine Datei, die das Spiel liest, drücke {{UI:ribbon.export}} und wähle {{UI:menu.file.export_mdx}}.",
   "save.p1": "So oder so bleiben die eigenen Dateien des Spiels, wie sie waren. Das Modell wurde aus seinen Archiven gelesen, und was du speicherst, ist eine Datei von dir.",
-
   "h.next": "Wie es weitergeht",
   "next.p1": "Der Tab enthält mehr, als die Aufnahme verwendet. {{UI:edit.tpose.strict_t}} berechnet ein T wie aus dem Lehrbuch anstelle der Pose von Reforged: „{{UIT:edit.tpose.strict_t.tip}}“ {{UI:edit.repose.clip}} geht von einem Moment einer Animation aus: „{{UIT:edit.repose.clip.take.tip}}“ Und die vier Schaltflächen unter {{UI:edit.repose.selection}} wirken auf die Gelenke, die du ausgewählt hast: {{UI:edit.wheel.repose.zero}}, {{UI:edit.wheel.repose.mirror}}, {{UI:edit.wheel.repose.straighten}} und {{UI:edit.wheel.repose.match}}.",
   "next.p2": "Der Grunzer steht nun, wenn nichts ihn bewegt, und die Arbeitsbereiche, die von der Ruhehaltung ausgehen, haben etwas, wovon sie ausgehen können: <a href=\"mesh.html\">Mesh</a>, um seine Form zu ändern, <a href=\"skin.html\">Skin</a> für seine Gewichte, <a href=\"animations.html\">Animationen</a>, um ihn zu posieren und zu keyen. Jedes andere Modell der Definitive Edition wird auf dieselbe Weise aufgerichtet, und wenn die Berechnung nichts hinterlässt, was du ändern willst, sind die Schritte 1 bis 3 und Schritt 7 alles."

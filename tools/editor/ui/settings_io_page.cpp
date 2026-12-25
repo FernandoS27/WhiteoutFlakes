@@ -18,6 +18,7 @@
 #include "session/storage_session.h"
 #include "settings_ini.h"
 #include "ui/ui_context.h"
+#include "ui/text_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
 
@@ -72,15 +73,15 @@ void SettingsWindow::CommitIoProfile(io::FileContentProvider& provider, ProductI
         o.mpqListSet = true;
         o.mpqList = mpqList_;
     }
-    if (game == ProductId::Wow) {
-        // A path typed here ends the command line's.
-        SessionIoPaths session = GetSessionIoPaths();
-        if (listfile_ != session.listfilePath)
-            session.listfilePath.clear();
-        if (tactKeys_ != session.tactKeyPath)
-            session.tactKeyPath.clear();
-        SetSessionIoPaths(std::move(session));
-    }
+    // A path typed here ends the command line's.
+    SessionIoPaths paths = GetSessionIoPaths();
+    if (game == ProductId::Wow && listfile_ != paths.listfilePath)
+        paths.listfilePath.clear();
+    if (game == ProductId::Wow && tactKeys_ != paths.tactKeyPath)
+        paths.tactKeyPath.clear();
+    if (game == ProductId::Overwatch && listfile_ != paths.owListfilePath)
+        paths.owListfilePath.clear();
+    SetSessionIoPaths(std::move(paths));
     SaveIoPathOverrides(game, o);
 
     if (game != provider.Game())
@@ -162,6 +163,12 @@ void SettingsWindow::BuildIoStorageStatus(io::FileContentProvider& provider, Pro
                             provider.HasMpq() ? i18n::tr("app.yes") : i18n::tr("app.no"));
 }
 
+bool SettingsWindow::BuildListfileRow() {
+    return ui::PathRow({"##listfile", "Listfile", "csv,txt", "settings.io.browse_listfile",
+                        "settings.io.clear_listfile", i18n::tr("settings.io.listfile"), ui::kPathRowReserve},
+                       listfile_, {});
+}
+
 void SettingsWindow::BuildIoArchivePage(io::FileContentProvider& provider, ProductId game) {
     const std::string autoDetected = provider.GamePath(game);
     if (autoDetected.empty())
@@ -180,9 +187,7 @@ void SettingsWindow::BuildIoArchivePage(io::FileContentProvider& provider, Produ
     // paths, so nothing can browse or path-read it without a community `id;path`
     // CSV. Reads by id work regardless.
     if (game == ProductId::Wow) {
-        commit |= ui::PathRow({"##listfile", "Listfile", "csv,txt", "settings.io.browse_listfile",
-                               "settings.io.clear_listfile", i18n::tr("settings.io.listfile"), ui::kPathRowReserve},
-                              listfile_, {});
+        commit |= BuildListfileRow();
         // "A path is set" and "it loaded" are different facts, and only the second
         // makes the root browsable. The listfile is read while the storage opens,
         // so before that it is pending like the rest.
@@ -299,6 +304,14 @@ void SettingsWindow::BuildIoCascPage(io::FileContentProvider& provider, ProductI
         rootRow("d4", installPath_, provider.GamePath(ProductId::D4), "Diablo IV");
     } else if (game == ProductId::Overwatch) {
         rootRow("ow", installPath_, provider.GamePath(ProductId::Overwatch), "Overwatch");
+        ImGui::Spacing();
+        commit |= BuildListfileRow();
+        // Read on demand rather than with the storage, so there is always an answer
+        // for the game being served: one found by its name counts too.
+        if (game == provider.Game())
+            ImGui::TextDisabled(i18n::tr("settings.io.listfile_status"),
+                                i18n::tr(provider.HasListfile() ? "settings.io.loaded" : "settings.io.not_loaded"));
+        ui::WrappedTextDisabled(i18n::tr("settings.io.ow_listfile_tip"));
     } else {
         rootRow("sc2", installPath_, provider.GamePath(ProductId::Sc2), "StarCraft II");
         ImGui::Spacing();

@@ -4,7 +4,6 @@
   "title": "Tutoriel : une attaque pour le chevalier",
   "nav": "Une attaque pour le chevalier",
   "standfirst": "Le chevalier du tutoriel précédent tient son épée et n'a pas de quoi s'en servir : 23 animations, et pas une attaque parmi elles. Le Maître-lame de Warcraft III en a deux. Elles sont reprises avec {{UI:workshop.tool.anim_transfer}}, fondues dans la posture du chevalier lui-même avec {{UI:workshop.tool.anim_layers}}, allégées avec {{UI:workshop.tool.reduce_keys}}, puis corrigées à la main là où les outils s'arrêtent : la prise des deux mains, la rotation de la lame, et un pied qui est sous le sol. Vingt-deux étapes à travers l'{{UI:ribbon.mode.workshop}} et {{UI:ribbon.mode.animations}}, chacune avec un clip que vous pouvez lire.",
-
   "alt.before": "Le chevalier dans Aperçu, vu de face, debout, l'épée en travers de la poitrine. La liste Animation est ouverte par-dessus lui, déroulée jusqu'à sa fin : Cinematic Sitting One, Cinematic Standard One, Cinematic Wave One, Stand 6, Stand Ready 1, Cinematic Walk One, Stand Victory 1 et Stand 3.",
   "fig.before": "Avant : la liste {{UI:toolbar.animation}}, déroulée jusqu'à sa dernière entrée. Vingt-trois animations, et aucune n'est une attaque.",
   "alt.after": "Le chevalier vu de face dans Animations, son squelette dessiné par-dessus lui, en plein coup d'épée : les genoux pliés, les deux poings sur la poignée, et l'épée qui monte en biais en travers de son corps, vers le haut à gauche.",
@@ -14,7 +13,6 @@
   "intro.game": "<strong>Cette page demande le jeu.</strong> Les deux attaques sont prises au Maître-lame de la Definitive Edition de Warcraft III, que le programme lit dans les fichiers du jeu lui-même à l'étape 2. Sans le jeu, l'étape 2 a une autre porte d'entrée, pour un fichier de modèle à vous, et l'exemple terminé montre où aboutit la page.",
   "intro.clips": "<strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.",
   "intro.warn": "<strong>Un encadré bordé d'ambre est un avertissement.</strong> Il y en a deux ci-dessous, aux étapes 13 et 17, chacun à propos d'une chose que fait l'enregistrement et sans laquelle le travail se porte mieux.",
-
   "h.tools": "Ce dont on se sert",
   "tools.p1": "Huit choses, dans les mots du programme lui-même. Les étapes ci-dessous disent quand chacune est pressée.",
   "th.tool": "Outil",
@@ -34,13 +32,11 @@
   "plan.4": "<a href=\"#bone\">À la main</a>, étapes 11 à 19 : les deux mains sur l'épée, la lame tournée pour couper, et le pied avant relevé hors du sol.",
   "plan.5": "<a href=\"#again\">Ranger</a>, étapes 20 à 22 : les clés allégées encore une fois, les animations empruntées supprimées, les nouvelles nommées, et le fichier enregistré.",
   "tools.p4": "Rien ici n'est difficile à défaire. Chaque appui est une étape pour {{UI:edit.undo}} ({{KEY1:undo}}), et le fichier sur le disque n'est pas touché avant l'étape 22.",
-
   "part.1": "Partie 1 · Emprunter",
   "part.2": "Partie 2 · Fondre",
   "part.3": "Partie 3 · Alléger",
   "part.4": "Partie 4 · À la main",
   "part.5": "Partie 5 · Ranger",
-
   "h.open": "1. Ouvrez le chevalier",
   "open.1": "Appuyez sur {{UI:ribbon.open}} dans le ruban ({{KEY1:file_open}}) et choisissez <code>two_handed_obsidian_knight_sword_set.wem</code> dans le dossier <code>samples</code>.",
   "alt.box": "La boîte Ouvrir comme profil : le nom du fichier, la question de savoir avec quel profil le modèle doit être ouvert, et trois choix, Warcraft III (Classic), Warcraft III (Reforged) et Warcraft III (Definitive Edition), chacun marqué dans le fichier, le troisième étant choisi, au-dessus des boutons Ouvrir et Annuler.",
@@ -50,20 +46,18 @@
   "open.4": "Ouvrez la liste {{UI:toolbar.animation}} du ruban et faites tourner la molette jusqu'à sa fin, comme le fait le clip en haut de la page. Elle contient 23 animations : des Stand, une marche, une mort, une série de poses cinématiques, une <code>Stand Ready 1</code> et une <code>Stand Victory 1</code>. Il n'y a aucune attaque.",
   "alt.open": "Le chevalier tout juste ouvert dans Aperçu, vu d'en haut depuis son avant gauche, l'épée en travers de la poitrine, un seul onglet au-dessus de la vue, et les mots Édition en tant que Warcraft III (Definitive Edition) en haut à droite de la fenêtre.",
   "fig.open": "{{UI:ribbon.open}}, le fichier, la question, et le chevalier dans {{UI:ribbon.mode.preview}}.",
-
   "h.donor": "2. Choisissez le donneur",
   "donor.p1": "Les animations viennent d'un autre modèle, le donneur. Ici, c'est le Maître-lame, le héros orc. Son squelette est de la même famille que celui du chevalier : la plupart de leurs os portent les mêmes noms.",
   "donor.1": "Sur le rail, choisissez {{UI:ribbon.mode.workshop}}. Son panneau s'ouvre sur le premier de ses outils, {{UI:workshop.tool.anim_transfer}}, et dit : « {{UIT:workshop.donor.none}} » Si le panneau est sur un autre outil, qui a servi plus tôt, cliquez sur l'icône de {{UI:workshop.tool.anim_transfer}} en haut du panneau.",
   "donor.2": "Appuyez sur {{UI:workshop.donor.storage}} : « {{UIT:workshop.donor.storage.tip}} » L'{{UI:menu.tools.storage_explorer}} s'ouvre par-dessus la vue, et une ligne du panneau dit ce qu'il attend : « {{UIT:workshop.donor.storage.waiting}} »",
   "alt.explorer": "L'Explorateur de stockage : la liste déroulante Game sur Warcraft III, des coches sur Models et Effects, un champ Filter vide, un arbre de dossiers avec heroblademaster déplié et heroblademaster.mdx marqué dedans, et à droite le chemin _de.w3mod\\units\\orc\\heroblademaster\\heroblademaster.mdx au-dessus d'une petite image du Maître-lame, un orc vert avec une bannière dans le dos et une longue lame courbe.",
   "fig.explorer": "L'{{UI:menu.tools.storage_explorer}} sur le fichier du Maître-lame.",
-  "donor.3": "Trouvez le fichier du Maître-lame. Dans l'enregistrement, l'explorateur s'ouvre là où il a servi la dernière fois, sur le fichier lui-même. Pour y arriver depuis le haut, choisissez Warcraft III dans la liste déroulante intitulée « Game » et tapez <code>heroblademaster</code> dans le champ qui affiche « Filter ». L'arbre ne garde que les dossiers qui contiennent une correspondance. Dépliez <code>_de.w3mod</code>, puis <code>units</code>, <code>orc</code> et <code>heroblademaster</code>, et cliquez sur <code>heroblademaster.mdx</code> : le côté droit de l'explorateur montre le chemin et le modèle.",
+  "donor.3": "Trouvez le fichier du Maître-lame. Dans l'enregistrement, l'explorateur s'ouvre là où il a servi la dernière fois, sur le fichier lui-même. Pour y arriver depuis le haut, choisissez Warcraft III dans la liste déroulante intitulée « Game », mettez la liste sur {{UI:storage.look.raw}} et tapez <code>heroblademaster</code> dans le champ qui affiche « Filter ». L'arbre ne garde que les dossiers qui contiennent une correspondance. Dépliez <code>_de.w3mod</code>, puis <code>units</code>, <code>orc</code> et <code>heroblademaster</code>, et cliquez sur <code>heroblademaster.mdx</code> : le côté droit de l'explorateur montre le chemin et le modèle.",
   "donor.4": "Double-cliquez sur le fichier. Au bout d'une seconde ou deux, le panneau nomme le donneur, <code>heroblademaster</code>, et en fait le compte : « 167 nœuds, 16 animations ». Fermez l'explorateur avec la croix en haut à droite.",
   "donor.5": "Le chevalier fait déjà quelque chose de nouveau. {{UI:workshop.preview}} est coché à l'ouverture de l'outil : la première animation de la liste du donneur, sa <code>Stand 2</code>, est donc jouée sur le squelette du chevalier. Rien n'a encore changé dans le modèle.",
   "alt.donor": "L'Atelier avec un donneur choisi : le chevalier dans la vue, dans une pose qui n'est pas la sienne, les pieds écartés, l'épée tendue à l'horizontale à hauteur de la taille et la main droite levée à côté de la tête, et le panneau qui nomme heroblademaster, 167 nœuds et 16 animations, au-dessus d'une liste d'animations toutes cochées.",
   "fig.donor": "{{UI:ribbon.mode.workshop}}, {{UI:workshop.donor.storage}}, un double-clic, et le donneur dans le panneau.",
   "donor.note": "<strong>Les deux autres portes.</strong> {{UI:workshop.donor.pick}} prend un fichier de modèle sur le disque : « {{UIT:workshop.donor.pick.tip}} » {{UI:merge.tab}} prend un modèle ouvert dans un autre onglet du programme. L'une comme l'autre sert là où le jeu n'est pas à portée de main.",
-
   "h.transfer": "3. Essayez, choisissez, transférez",
   "xfer.1": "Sous {{UI:workshop.clips}}, choisissez {{UI:workshop.clips.selected}} : « {{UIT:workshop.clips.selected.tip}} » Toutes les coches de la liste disparaissent. La fenêtre reste figée deux secondes environ après cet appui, et après chacun des deux suivants. Le programme travaille, bien que rien à l'écran ne le dise.",
   "xfer.2": "Cliquez sur le nom <code>Attack 1</code> dans la liste. Un clic sur un nom joue cette animation sur le chevalier : « {{UIT:workshop.preview.tip}} » Le chevalier se ramasse dans la posture du Maître-lame, lance l'épée au-dessus de sa tête et l'abat, encore et encore.",
@@ -81,7 +75,6 @@
   "xfer.read.3": "<strong>« 66 sur 82 associés »</strong>, au-dessus du tableau {{UI:workshop.equivalence}}, est le nombre d'os du chevalier qui ont trouvé un os du donneur à suivre. Le tableau dit lesquels : un point vert et un nom là où une paire a été faite, {{UI:workshop.match.none}} là où le donneur n'a rien à offrir, comme dans les lignes du casque et de son panache. L'enregistrement prend les paires telles que l'outil les a faites.",
   "xfer.read.4": "<strong>L'épée.</strong> Le transfert ne donne à l'os de l'épée aucune clé du donneur. Ce qu'un transfert laisse sans clé dans une nouvelle animation, il le remplit à partir de la <code>Stand 1</code> de ce modèle lui-même : ici, le lien à la main gauche et la clé de la prise, tels que le tutoriel précédent les a laissés. L'épée suit donc la main tout au long des deux attaques, sans un seul appui.",
   "xfer.note": "<strong>{{UI:workshop.tool.track_sets}}, en passant.</strong> En allant vers l'outil suivant, l'enregistrement jette un coup d'œil à {{UI:workshop.tool.track_sets}} et n'y presse rien. Le fichier a un seul jeu, <code>LowerBody</code>, et un calque de la partie suivante pourrait être limité à ses pistes. Cette page pose toutes les pistes.",
-
   "h.main": "4. Une animation principale",
   "main.p1": "Warcraft III joue la <code>Stand Ready</code> d'une unité pendant qu'elle attend entre deux coups. Une attaque empruntée commence et finit là où se tient le Maître-lame : bas, l'épée dans une seule main. Jouée après la <code>Stand Ready 1</code> du chevalier lui-même, elle ferait un saut aux deux extrémités.",
   "alt.starts": "Le chevalier vu de face à la première image de l'attaque empruntée : les genoux pliés, l'épée dans la seule main gauche, montant en biais en travers de son corps, et la main droite hors de la poignée.",
@@ -95,7 +88,6 @@
   "alt.main": "Calques d'animation avec une animation principale : le chevalier courbé bas à la fin de l'attaque, le panneau qui indique Attack 1, une durée de 1167 ms et Pas encore de calque, et sous la vue une bande avec une barre rouge nommée Attack 1 Calques au-dessus d'une violette nommée Attack 1.",
   "fig.main": "{{UI:workshop.tool.anim_layers}}, et <code>Attack 1</code> comme {{UI:layers.main}}.",
   "main.note": "<strong>La bande s'ouvre sur un dixième de seconde.</strong> Sa règle va de 0 à .1 : les deux barres en sortent donc par la droite. L'étape 5 les y fait tenir.",
-
   "h.layer": "5. Superposez la posture",
   "layer.1": "Ouvrez {{UI:layers.add}} et choisissez <code>Stand Ready 1</code>, vers la fin de la liste. L'attaque a disparu, et le chevalier se tient dans sa posture et respire. Un calque arrive avec un poids de 1, sur toutes les pistes, pour toute sa durée : il cache complètement l'animation principale.",
   "layer.2": "Appuyez sur le bouton carré à côté du compteur de la bande, {{UI:layers.strip.frame}} : « {{UIT:layers.strip.frame.tip}} ». La règle va maintenant jusqu'à 1.5 s et les trois barres se voient en entier. La principale finit à 1.167 s. Le calque et la nouvelle animation finissent à 1.5 s, ce qui est la durée de <code>Stand Ready 1</code>.",
@@ -106,7 +98,6 @@
   "layer.read.2": "<strong>{{UI:layers.bar.start}}, {{UI:layers.bar.length}} et {{UI:layers.bar.speed}}</strong> : la barre de la bande, en nombres. {{UI:layers.bar.repeat}} est coché à la création du calque : « {{UIT:layers.bar.repeat.tip}} ».",
   "layer.read.3": "<strong>{{UI:layers.bar.blend_in}} et {{UI:layers.bar.blend_out}}</strong> : « {{UIT:layers.bar.blend.tip}} ». Les deux restent à 0. Ils font apparaître un calque en fondu là où il commence et le font disparaître là où il finit, et ce calque-ci est voulu à l'inverse : à ses deux extrémités, et pas entre elles.",
   "layer.read.4": "<strong>{{UI:layers.weight}}</strong> : un graphique du poids du calque sur la durée de la nouvelle animation. Quand le calque arrive, c'est une ligne plate à 1.0 avec une seule clé, au début. L'étape 6 lui donne sa forme.",
-
   "h.weight": "6. Le poids",
   "weight.p1": "La posture doit avoir la première et la dernière image, et laisser à l'attaque le coup qui les sépare. C'est un poids de 1 aux deux extrémités et de 0 au milieu, et il y faut quatre clés.",
   "weight.1": "Sur la bande, appuyez sur {{UI:layers.pause}} ({{KEY1:play_pause}}) pendant que le compteur est quelque part au milieu du coup d'épée. L'enregistrement s'arrête à 0.760 s. La vue montre alors ce que fait le poids à cet instant.",
@@ -122,13 +113,11 @@
   "fig.curve": "La ligne terminée.",
   "weight.keys": "Les quatre clés de l'enregistrement : 1 au début, 0 vers 0.18 s, 0 vers 1.01 s, et 1 à la fin, 1.167 s. Le graphique n'affiche aucun chiffre : les deux du milieu sont donc mesurées sur l'illustration. La posture a le chevalier pendant un sixième de seconde à chaque extrémité, et l'attaque l'a pendant le reste.",
   "weight.note": "<strong>Pourquoi {{UI:layers.curve.ease}}.</strong> Une ligne adoucie quitte une clé à l'horizontale et arrive à l'horizontale. La posture lâche en douceur et reprend en douceur, et la ligne ne dépasse jamais 0 ni 1 en chemin.",
-
   "h.play": "7. Lisez-le, de tous les côtés",
   "play.1": "Appuyez sur {{UI:layers.play}}, sur la bande. Le chevalier se tient dans sa posture, prend son élan, coupe, et se retrouve dans sa posture quand l'animation se termine : l'attaque du Maître-lame, entre deux instants de la pose du chevalier lui-même.",
   "play.2": "Tournez la vue pendant la lecture, et regardez de côté et d'en haut.",
   "alt.play": "Calques d'animation en train de jouer l'attaque fondue avec la posture, vue depuis l'avant gauche du chevalier : le chevalier en plein coup d'épée, et la bande sous la vue avec ses trois barres et la tête de lecture qui les traverse.",
   "fig.play": "Le fondu, lu et regardé de trois côtés.",
-
   "h.bake": "8. Nommez-la et cuisez",
   "bake.p1": "Ce qui se joue dans la vue est calculé pendant que vous regardez. Une cuisson l'écrit dans le modèle, comme une nouvelle animation à côté des autres.",
   "bake.1": "Sous {{UI:layers.bake}}, au pied du panneau, un champ contient le nom que recevra la nouvelle animation : <code>Attack 1 Calques</code>. Faites glisser sur ce qui suit <code>Attack 1</code> dans ce champ et tapez <code>New</code>, pour qu'il indique <code>Attack 1 New</code>.",
@@ -138,7 +127,6 @@
   "fig.bake": "Le nom, le bouton, et la réponse.",
   "bake.note": "<strong>La ligne en ambre.</strong> Dès que la cuisson est faite, une ligne apparaît au-dessus du bouton : « {{UIT:animations.name.duplicate}} ». Le champ contient encore le nom qui vient de servir, et une animation de ce nom existe maintenant. C'est une remarque sur une seconde cuisson sous le même nom, et elle n'empêche rien. Elle s'en va dès que le champ contient un nom libre.",
   "bake.kept": "<strong>Les calques restent.</strong> Les barres et le poids sont à l'outil, pas au modèle. Ils restent tels quels tant que l'onglet est ouvert, pour être changés et cuits de nouveau, et un fichier enregistré ne les garde pas. L'étape 9 s'en sert.",
-
   "h.second": "9. La seconde attaque",
   "second.1": "Ouvrez {{UI:layers.main}} et choisissez <code>Attack 2</code>. C'est maintenant l'avant-dernière de la liste : l'animation qui vient d'être cuite la suit.",
   "second.2": "Le calque est gardé tel qu'il était. Les lignes sous la liste sont maintenant celles de la barre principale elle-même, et sa {{UI:layers.bar.length}} indique 1133 ms : cette attaque est plus courte que la première de deux images. Cliquez sur la ligne du calque dans la liste sous {{UI:layers.list}} pour retrouver ses lignes et son graphique de poids.",
@@ -157,7 +145,6 @@
   "alt.second.bake": "Le pied du panneau après la seconde cuisson : le nom Attack 2 New, la ligne en ambre, le bouton, et la ligne 'Attack 2 New' cuite : 187 pistes, 6155 clés.",
   "fig.second.bake": "Le second nom, et la seconde cuisson.",
   "second.note": "<strong>Quand un calque est gardé pour une autre animation principale,</strong> vérifiez deux choses avant la cuisson : que sa barre finit là où finit la nouvelle barre principale, et qu'aucune clé de poids n'est restée au-delà de la fin.",
-
   "h.reduce": "10. {{UI:workshop.tool.reduce_keys}}",
   "reduce.p1": "Une cuisson écrit ses clés en rangs serrés : 6444 et 6155, pour un peu plus d'une seconde de mouvement chacune. On ne peut pas en travailler autant à la main, et la plupart ne disent rien que leurs voisines ne disent déjà.",
   "reduce.1": "Cliquez sur l'icône de {{UI:workshop.tool.reduce_keys}}, en haut du panneau. Il n'y a rien à presser pour que l'outil démarre. Le panneau dit « {{UIT:keyreduce.running}} », une barre se remplit à côté des menus en haut de la fenêtre, et quelques secondes plus tard le résultat est là.",
@@ -170,7 +157,6 @@
   "fig.reduced": "Le premier résultat.",
   "reduce.tol": "<strong>La tolérance.</strong> {{UI:keyreduce.tolerance}} indique 0.411 % dans l'enregistrement, avec « = 0.512 unités » à côté : une demi-unité, sur un chevalier haut de quelque 125 unités. Le programme avait gardé ce chiffre d'un travail antérieur. Là où l'outil n'a encore jamais servi, il s'ouvre à 0.1 % : « {{UIT:keyreduce.tolerance.tip}} » À 0.1 %, moins de clés partent, et tous les comptes d'ici à la fin de la page ressortent plus élevés. Réglez-la sur 0.4 % pour avoir des chiffres proches de ceux de l'enregistrement.",
   "reduce.again": "<strong>Chaque {{UI:keyreduce.apply}} part des clés telles qu'elles sont.</strong> L'outil mesure par rapport au modèle qu'il trouve. Un second appui est donc une seconde réduction de la même largeur par-dessus la première, et non une réduction plus fine. Un seul appui donne ce que dit le chiffre. Chaque appui de plus cède encore un peu d'exactitude contre quelques centaines de clés.",
-
   "h.bone": "11. Trouvez l'os de l'épée",
   "bone.1": "Sur le rail, choisissez {{UI:ribbon.mode.animations}}. Le squelette est dessiné par-dessus le chevalier, et une timeline s'ouvre sous la vue.",
   "bone.2": "Ouvrez la liste déroulante à gauche de la timeline. Les deux animations cuites sont les deux dernières de sa liste. Choisissez <code>Attack 1 New</code>. Le compteur au-dessus de la timeline indique « 0 / 70 » : soixante-dix images, à soixante par seconde.",
@@ -180,7 +166,6 @@
   "alt.bone.panel": "Le panneau Animation sur l'os de l'épée : Wep01_L0_0_jnt, Os ; Attack 1 New, 0.000 s ; Position -3.935, -15.618 et 1.773 ; Rotation 0.37°, 4.54° et -4.70° ; Échelle 1.000 trois fois ; et sous Contraintes les lignes Lien 1 · Poids à 1.000, et Lien 1 · arm_L0_en et Lien 1 · arm_R0_en à 0.500 chacune, chacune avec un crayon à son extrémité droite.",
   "fig.bone.panel": "Le panneau sur l'os de l'épée.",
   "bone.4": "Le panneau est sur l'os de l'épée. {{UI:timeline.channel.translation}} et {{UI:timeline.channel.rotation}} indiquent la prise du tutoriel précédent : -3.935, -15.618 et 1.773, et 0.37°, 4.54° et -4.70°. Sous {{UI:edit.constraints.section}}, les deux lignes de source du lien indiquent chacune 0.500. À cette image, les deux mains se partagent l'épée, comme dans <code>Stand Ready 1</code>.",
-
   "h.hands": "12. Les deux mains, d'un bout à l'autre",
   "hands.p1": "Voilà pour l'image 0. Plus loin, la cuisson a laissé autre chose. Les parts d'un lien ne se fondent pas. Là où le poids du calque dépasse un demi, la cuisson prend les parts du calque, la moitié à chaque main. Là où il est en dessous, elle prend celles de l'attaque, et ce sont les coches du tutoriel précédent : tout à la main gauche. Les deux pistes de source sont donc sorties en paliers, et, pendant le milieu du coup d'épée, le poing droit se ferme sur la poignée et ne porte rien.",
   "hands.1": "Dans le panneau, appuyez sur le crayon à l'extrémité droite de la ligne <code>Lien 1 · arm_L0_en</code> : « {{UIT:animpanel.open_curve.tip}} ». Une petite fenêtre s'ouvre sur cette seule piste. La ligne est à 0.5, monte d'un coup à 1.0 à 0.091 s, et redescend d'un coup à 0.5 à 1.088 s.",
@@ -194,7 +179,6 @@
   "alt.right.after": "La même courbe avec une seule clé restante : une ligne horizontale à 0.5 du début à la fin.",
   "fig.right.after": "La même, sans ses deux clés suivantes.",
   "hands.note": "<strong>L'appui sur la touche ne se voit pas.</strong> Dans le clip, chacune des clés disparaît pendant que le pointeur est immobile : c'est {{KEY1:delete}}. Une fois ces clés parties, chaque main a la moitié de l'épée de la première image à la dernière, et l'épée reste entre les deux poings pendant qu'ils bougent.",
-
   "h.roll": "13. Tournez la lame pour que son tranchant passe en premier",
   "roll.p1": "L'os de l'épée lui-même a toujours la seule clé du tutoriel précédent, la prise. Elle convient à une épée au repos. Pendant la coupe, elle fait avancer la lame le plat en avant, et une épée coupe avec son tranchant. La lame est donc tournée autour de sa propre longueur là où le coup commence, et ce roulis est tenu pendant toute la coupe.",
   "roll.1": "Faites glisser la tête de lecture le long de la timeline jusqu'à l'image 15, le sommet de l'élan. Le compteur indique « 15 / 70 ».",
@@ -212,7 +196,6 @@
   "fig.blade.after": "Après : la lame est dressée sur son tranchant, et montre sa face large.",
   "roll.warn": "<strong>L'enregistrement appuie aussi sur {{UI:timeline.set_key}} à l'image 15, avant le premier glissement, et l'étape n'en a pas besoin.</strong> Le glissement d'un anneau écrit sa propre clé, sur la {{UI:timeline.channel.rotation}} seule. {{UI:timeline.set_key}} écrit chaque canal dont la lettre est allumée sur la timeline, et les trois l'étaient : {{UI:timeline.filter.t}}, {{UI:timeline.filter.r}} et {{UI:timeline.filter.s}}. Aux images 15 et 25, l'os de l'épée a donc reçu aussi une clé de {{UI:timeline.channel.translation}} qui répète la prise, et une piste d'{{UI:timeline.channel.scale}} qu'il n'avait pas. Elles ne changent rien au mouvement, et ce sont des clés que le fichier porte pour rien. Le remède est dans les lettres elles-mêmes : cliquez sur {{UI:timeline.filter.t}} et {{UI:timeline.filter.s}} pour les éteindre, et {{UI:timeline.set_key}} n'écrit plus que la rotation. L'enregistrement y vient à l'étape 18. Avant cela, il appuie encore trois fois sur {{UI:timeline.set_key}} avec les trois lettres allumées, chaque fois avec les os d'une jambe sélectionnés : à l'image 34 à l'étape 16, et aux images 15 et 25 à l'étape 17.",
   "roll.note": "<strong>À l'œil, ou par les nombres.</strong> Les chiffres sont ceux de l'enregistrement, trouvés en faisant glisser. Pour avoir la même rotation, tapez-les dans les champs {{UI:timeline.channel.rotation}} du panneau : -78.41°, 160.94° et -155.94° à l'image 15, et -79.20°, -168.19° et 173.76° à l'image 35. Le champ à côté de {{UI:edit.snap}} indique « 15 deg » tant que {{UI:edit.rotate}} est en main. C'est le pas qu'emploierait une aimantation. Sa coche est vide, et chaque rotation ici est libre.",
-
   "h.copy": "14. Finissez là où cela a commencé",
   "copy.p1": "Faites glisser la tête de lecture jusqu'à la dernière image, 70. Le chevalier a retrouvé sa posture, et l'épée non : elle garde encore un quart de tour de roulis, parce que la dernière clé de sa rotation est celle de l'image 35. À chaque fin de l'attaque, l'épée tournerait d'un coup dans les poings.",
   "copy.1": "Cliquez sur la timeline avec le bouton droit et choisissez {{UI:timeline.create_key}} ({{KEY1:copy_key}}).",
@@ -225,7 +208,6 @@
   "copy.4": "Appuyez sur {{UI:timeline.play}} ({{KEY1:play_pause}}) et tournez la vue pendant la lecture : depuis la gauche du chevalier, en passant par son dos, puis exactement de côté depuis sa droite.",
   "alt.sword.play": "Attack 1 New en lecture, vue exactement de côté depuis la droite du chevalier : le chevalier au plus profond de sa fente, l'épée tendue à l'horizontale à hauteur de genou, sa lame formant une large bande, et la grille une mince bande sous les pieds.",
   "fig.sword.play": "Le coup d'épée avec le roulis de la lame, vu de dos et de la droite.",
-
   "h.foot": "15. Le pied avant : relevez-le",
   "foot.p1": "Regardée exactement de côté, la vue abaissée jusqu'à ce que la grille ne soit plus qu'une ligne sous les pieds, l'attaque empruntée montre ce qui reste. Pendant toute la fente, la botte avant est sous le sol. C'est le transfert qui l'y a laissée, et cela se corrige à la main.",
   "alt.boot.under": "La jambe avant du chevalier vue de côté à l'image 25 : la botte descend sous la ligne blanche que forme le sol, et le gizmo Déplacer est sur la cheville, avec une flèche qui remonte le long du tibia.",
@@ -241,7 +223,6 @@
   "alt.foot.lift": "Les jambes vues de côté à l'image 34, au-dessus de la timeline : la semelle de la botte avant sur la ligne du sol, le gizmo sur sa cheville, et la tête de lecture sur 34 parmi les clés de l'os du pied.",
   "fig.foot.lift": "Le pied relevé trois fois : aux images 25, 26 et 34.",
   "foot.note": "<strong>Ce que fait {{UI:edit.auto_ik}} ici.</strong> Sans elle, {{UI:edit.move}} arracherait l'os du pied au tibia. Avec elle, le pied est ce avec quoi l'on atteint : la cuisse et le tibia tournent pour que la cheville vienne là où la flèche est glissée, et le pied garde sa propre inclinaison. Ce qui reçoit des clés, c'est la rotation, sur l'os du pied et sur deux os de la jambe au-dessus de lui. La {{UI:timeline.channel.translation}} de l'os du pied reste à 0, 0 et 0.",
-
   "h.between": "16. Les images intermédiaires",
   "between.1": "Faites glisser la tête de lecture entre deux des images où le pied a été relevé. À 29, la botte est de nouveau sous la ligne. Chaque os de la jambe a une clé à lui toutes les deux images environ, et une pose réglée à 26 et à 34 ne tient pas les images qui les séparent.",
   "between.2": "Laissez le pointeur sur le centre du gizmo et cliquez du bouton droit sans faire glisser. La roue s'ouvre. Choisissez {{UI:edit.wheel.expand_chain}}. La sélection s'étend de l'os du pied, en remontant la jambe, jusqu'à la hanche, le panneau dit « 6 nœuds sélectionnés. Sélectionnez-en un pour voir ses pistes. », et la timeline montre maintenant les clés des six.",
@@ -258,7 +239,6 @@
   "fig.gaps": "Les clés de la jambe pendant la fente une fois cela fait : 26, 34, 42 et 50, sans rien entre elles.",
   "between.note": "<strong>{{UI:edit.wheel.expand_chain}} concerne la sélection.</strong> La commande ajoute les os au-dessus de celui qui est sélectionné, en remontant le membre. Cela décide des clés que montre la timeline et de celles que retire {{KEY1:delete}}. Cela ne change pas jusqu'où porte l'{{UI:edit.auto_ik}} quand on fait glisser le pied.",
   "between.five": "<strong>Cinq, ou six.</strong> Aux images 42 et 50, le clic de l'enregistrement tombe sur l'os juste au-dessus de celui du pied, <code>leg_R0_4_jnt</code>, qui se termine à la même cheville. {{UI:edit.wheel.expand_chain}} sélectionne alors cinq nœuds là où la commande en avait sélectionné six. Relever le pied et effacer les clés fonctionnent de la même façon.",
-
   "h.landing": "17. La réception",
   "landing.1": "Appuyez sur {{UI:timeline.play}} et regardez de côté. La fente tient maintenant. La réception du pied, juste avant, ne tient pas : de l'image 13 à l'image 23 environ, le pied descend trop bas, et à 24 il saute vers le haut, jusqu'à la première des images où il a été relevé.",
   "alt.landing.play": "Attack 1 New en lecture, vue exactement de côté depuis la droite du chevalier, la grille réduite à une ligne : le chevalier dans sa fente, et la jambe avant dessinée en rose.",
@@ -274,7 +254,6 @@
   "alt.landing.lift": "Le pied avant à l'image 19, vu d'en haut depuis la droite du chevalier : les anneaux de rotation autour de la cheville, dont un allumé, et en dessous la timeline avec des clés à 19, 20 et 21.",
   "fig.landing.lift": "Le pied relevé à 20, 21 et 19, et une rotation du pied.",
   "landing.warn": "<strong>Les clés s'effacent sans risque là où le pied reste immobile entre deux poses, et pas là où il se déplace.</strong> Dans la fente de l'étape 16, le pied est posé, et deux poses à quelques images d'écart disent tout ce qu'il y a à dire. Dans la réception, le pied est en train de descendre et d'avancer. Effacer de 16 à 24 a retiré les clés qui le portaient, et il a fallu le relever trois fois à la main, une image à la fois, pour lui rendre un chemin. Sur un tel passage, relevez d'abord le milieu et effacez ensuite, ou effacez moins.",
-
   "h.filter": "18. La seconde attaque : la rotation seule",
   "filter.1": "Choisissez <code>Attack 2 New</code> dans la liste déroulante de la timeline : « 0 / 68 ». Sélectionnez de nouveau l'os de l'épée avec {{UI:edit.select_list}}, et retirez les clés de la cuisson de la courbe de chaque main comme à l'étape 12, pour que les deux indiquent 0.5 du début à la fin. Dans cette animation, la seconde de ces clés est à 1.071 s, là où la première attaque l'avait à 1.088 s.",
   "alt.two.hands": "Animations sur Attack 2 New à l'image 0, l'os de l'épée sélectionné et ses anneaux de rotation sur la garde : le chevalier dans sa posture, et les deux lignes de source du panneau qui indiquent chacune 0.500.",
@@ -293,7 +272,6 @@
   "alt.plate.after": "La même image après la rotation : la lame penche de l'autre côté du casque, dégagée de l'épaulière.",
   "fig.plate.after": "Après la rotation : dégagée.",
   "filter.note": "<strong>Les lettres décident de deux choses à la fois.</strong> Ce que montre la timeline, et ce qu'écrit {{UI:timeline.set_key}}. Avec {{UI:timeline.filter.r}} seule allumée, une clé est une haute barre, et seule la {{UI:timeline.channel.rotation}} reçoit des clés. Les lettres restent comme elles sont réglées quand on choisit un autre nœud ou une autre animation : rallumez-les donc quand le travail est fait.",
-
   "h.cut": "19. Couchez la lame dans la coupe",
   "cut.p1": "À l'image 25, les bras sont déjà en train de couper, et la lame est encore dressée toute droite au-dessus des poings.",
   "cut.1": "À l'image 25, faites glisser l'anneau vert dans l'autre sens jusqu'à ce que la lame soit couchée dans le sens du coup, « Y -84.6° ». Tournez la vue vers l'avant du chevalier et ajoutez-en un peu, « Y -9.6° ». Puis faites glisser l'anneau violet, « Z +24.1° », pour incliner la pointe vers le sol : une coupe basse.",
@@ -309,7 +287,6 @@
   "alt.two.play": "Attack 2 New en lecture, vue depuis la droite du chevalier et d'un peu au-dessus : le chevalier dans sa fente, l'épée poussée à l'horizontale devant lui.",
   "fig.two.play": "La seconde attaque : d'en haut, de la gauche, et de la droite.",
   "cut.note": "<strong>Ce que l'enregistrement fait en dernier.</strong> Avec {{UI:timeline.filter.t}} et {{UI:timeline.filter.r}} allumées et {{UI:timeline.filter.s}} éteinte, il appuie encore une fois sur {{UI:timeline.set_key}} à la dernière image. Cela ajoute une clé de position qui répète celle de la première image, et l'étape 20 la retire. Les clés de rotation de l'épée dans <code>Attack 2 New</code> sont alors aux images 0, 10, 15, 20, 25, 30, 35, 40 et 68.",
-
   "h.again": "20. Réduisez de nouveau",
   "again.1": "Appuyez sur {{UI:ribbon.reduce_keys}} dans le groupe {{UI:ribbon.group.animation}} du ruban : « {{UIT:ribbon.reduce_keys.tip}} » Le programme passe de lui-même à l'{{UI:ribbon.mode.workshop}}, et l'outil mesure.",
   "again.2": "Le résultat : « Clés : 24786 -&gt; 24579 (0.8 % de moins) ». Appuyez sur {{UI:keyreduce.apply}}. L'enregistrement appuie une fois de plus, pour passer de 24579 clés à 24515, et laisse la troisième proposition.",
@@ -321,7 +298,6 @@
   "alt.keys.after": "La même timeline après : la clé à 35 a disparu, et il reste une seule clé à la dernière image.",
   "fig.keys.after": "Et après.",
   "again.note": "<strong>L'outil traite une clé faite à la main comme une clé cuite.</strong> Chaque clé qui tient une pose à elle est toujours là. Celle à 35 a disparu : elle disait ce que disent 30 et 40. La clé de position à la dernière image aussi, qui disait ce que dit la première image.",
-
   "h.seq": "21. {{UI:ribbon.sequences}}",
   "seq.p1": "Le modèle a maintenant quatre attaques : les deux qui ont été empruntées, et les deux qui en ont été tirées. Les deux empruntées ont fait leur travail.",
   "seq.1": "Appuyez sur {{UI:ribbon.sequences}} dans le groupe {{UI:ribbon.group.animation}} du ruban. Sa fenêtre liste chaque animation avec sa durée, si elle boucle, et le nombre de ses clés. Faites glisser le coin de la fenêtre pour la rendre plus haute, et faites tourner la molette jusqu'à la fin du tableau.",
@@ -336,14 +312,12 @@
   "alt.sequences": "La fenêtre Séquences à la fin : les dernières lignes de son tableau, Stand 3, puis Attack 1 avec une durée de 1.167 et 1495 clés, sélectionnée, et Attack 2 avec 1.133 et 1591 clés et un point devant son nom ; la colonne En boucle est vide pour les deux.",
   "fig.sequences": "Le tableau quand c'est terminé.",
   "seq.note": "<strong>Pourquoi ces noms.</strong> L'infobulle du champ : « {{UIT:animations.name.tip}} » <code>Attack 1</code> et <code>Attack 2</code> sont donc deux variantes d'une même animation, Attack, et le jeu joue l'une ou l'autre quand le chevalier frappe. La colonne {{UI:animations.col.looping}} est vide pour les deux. La cuisson a pris cela aux attaques empruntées, qui ne bouclent pas non plus.",
-
   "h.save": "22. Enregistrez-le",
   "save.1": "Appuyez sur {{UI:ribbon.save}} dans le groupe {{UI:ribbon.group.document}} du ruban ({{KEY1:file_save_as}}) et donnez au fichier un dossier et un nom à vous. L'enregistrement va dans le dossier <code>samples</code> du programme, y choisit <code>two_handed_obsidian_knight_attack_set.wem</code> et accepte de le remplacer.",
   "save.2": "Le haut à droite de la fenêtre dit « Enregistré : two_handed_obsidian_knight_attack_set.wem », et le point a disparu du nom de l'onglet. L'onglet continue d'afficher le nom sous lequel le fichier a été ouvert.",
   "save.3": "Pour un fichier que le jeu lit, appuyez sur {{UI:ribbon.export}} et choisissez {{UI:menu.file.export_mdx}}. Les deux attaques sortent sous forme de clés, comme toutes les autres animations, et l'export écrit ce que fait le lien sous forme de clés sur l'os de l'épée, comme le disait le tutoriel précédent.",
   "alt.save": "Animations après l'enregistrement : le chevalier dans sa posture, le nom de l'onglet sans son point, et les mots Enregistré : two_handed_obsidian_knight_attack_set.wem en haut à droite de la fenêtre.",
   "fig.save": "{{UI:ribbon.save}}, le fichier, et le mot qui dit qu'il est enregistré.",
-
   "h.next": "Et ensuite",
   "next.p1": "Cette page relève un seul pied dans une seule attaque. Le pied arrière, et les deux pieds d'<code>Attack 2</code>, se relèvent de la même façon : la vue de côté, l'{{UI:edit.auto_ik}}, la flèche qui remonte le long du tibia, et les clés intermédiaires effacées là où le pied reste immobile.",
   "next.p2": "{{UI:workshop.tool.anim_layers}} a plus à superposer qu'une posture. Un calque peut être limité à un jeu de pistes, comme le <code>LowerBody</code> de l'exemple, pour prendre les jambes d'une animation et les bras d'une autre. Il peut être joué en miroir, à l'envers ou à une autre vitesse, et son poids peut recevoir des clés n'importe où sur sa durée. <a href=\"workshop.html\">Atelier</a> a une section pour chacun des trois outils de cette page.",

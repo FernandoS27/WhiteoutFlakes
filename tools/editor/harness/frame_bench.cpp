@@ -66,7 +66,8 @@ bool Settle(ViewerApp& app) {
     while (quiet < kQuietFrames && Clock::now() < deadline) {
         app.Tick(0.0f);
         const u64 activity = service.AssetActivityCounter();
-        quiet = (activity == lastActivity && !app.Tasks().Busy()) ? quiet + 1 : 0;
+        const bool busy = app.Tasks().Busy() || app.Explorer().Loading();
+        quiet = (activity == lastActivity && !busy) ? quiet + 1 : 0;
         lastActivity = activity;
     }
     return quiet >= kQuietFrames;
@@ -89,7 +90,7 @@ i32 RunFrameBench(ViewerApp& app, const FrameBenchOptions& options) {
     }
 
     if (!options.storagePath.empty()) {
-        // What StorageExplorer::FinishOpenCasc arms on the panel's provider.
+        // What StorageExplorer::SettleOn arms on the panel's provider.
         auto provider = std::make_shared<io::FileContentProvider>();
         provider->SetGame(ProductId::Wc3);
         provider->SetInstallPath(app.Session().Provider().GamePath(ProductId::Wc3));

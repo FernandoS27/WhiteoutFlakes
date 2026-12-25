@@ -67,6 +67,10 @@ std::string OwAssetPath(ow::Guid guid) {
     return ow::assetPath(guid, kOwRegion) + ExtensionOf(ow::assetType(guid));
 }
 
+const char* OwExtensionOf(ow::Guid guid) {
+    return ExtensionOf(ow::assetType(guid));
+}
+
 std::string OwTextPath(ow::Guid guid, std::string_view locale) {
     return ow::textPath(guid, locale, kOwRegion) + ExtensionOf(ow::assetType(guid));
 }

@@ -40,6 +40,9 @@ std::string_view OwLookupPath(std::string_view path);
 /// @brief The storage path of @p guid, with an extension for the kind of file.
 std::string OwAssetPath(ow::Guid guid);
 
+/// @brief The extension OwAssetPath gives @p guid's kind of file, with its dot.
+const char* OwExtensionOf(ow::Guid guid);
+
 /// @brief The storage path of text @p guid in @p locale (`enus`).
 std::string OwTextPath(ow::Guid guid, std::string_view locale);
 

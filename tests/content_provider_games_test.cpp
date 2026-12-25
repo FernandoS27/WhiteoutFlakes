@@ -17,6 +17,7 @@
 
 #include "io/file_content_provider.h"
 #include "io/install_ref.h"
+#include "io/ow/ow_names.h"
 #include "io/storage/casc_registry.h"
 #include "io/storage/storage_paths.h"
 #include "io/storage_browser.h"
@@ -203,6 +204,29 @@ TEST_CASE("Settings belong to the game they were made on", "[provider]") {
     p.SetGame(ProductId::Wow);
     CHECK(p.IgnoreMpq());
 }
+
+#if WDX_ENABLE_OVERWATCH
+TEST_CASE("Overwatch's listfile is read without its storage", "[provider][overwatch]") {
+    namespace fs = std::filesystem;
+    const fs::path csv = fs::temp_directory_path() / "wdx_provider_ow_listfile.csv";
+    std::ofstream(csv) << "0D000000000002B1;heroes/genji/default.model\n";
+    FileContentProvider p;
+    p.SetGame(ProductId::Overwatch);
+    p.SetListfilePath(csv);
+    CHECK(p.HasListfile());
+    REQUIRE(p.OverwatchNames());
+    CHECK(p.OverwatchNames()->PathOf(0x0D000000000002B1ull) == "heroes\\genji\\default.model");
+    CHECK(p.StoragesPending());
+
+    p.SetGame(ProductId::Wow);
+    CHECK_FALSE(p.OverwatchNames());
+    p.SetGame(ProductId::Overwatch);
+    p.SetListfilePath("nowhere/listfile.csv");
+    CHECK_FALSE(p.HasListfile());
+    std::error_code ec;
+    fs::remove(csv, ec);
+}
+#endif
 
 TEST_CASE("Re-applying a setting unchanged opens nothing", "[provider]") {
     FileContentProvider p;

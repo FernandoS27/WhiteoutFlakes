@@ -289,6 +289,8 @@ constexpr std::array kOptions = {
     // ---- Content ----
     Option{"--listfile", "", "s", Group::Content, "<file.csv>",
         "World of Warcraft `id;path` listfile for this run", ROW_STRING(listfilePath)},
+    Option{"--ow-listfile", "", "s", Group::Content, "<file.csv>",
+        "Overwatch `id;path` listfile for this run", ROW_STRING(owListfilePath)},
     Option{"--tact-keys", "", "s", Group::Content, "<file.txt>",
         "TACT key list for headless runs", ROW_STRING(tactKeyPath)},
     Option{"--content-root", "", "s", Group::Content, "<dir>",

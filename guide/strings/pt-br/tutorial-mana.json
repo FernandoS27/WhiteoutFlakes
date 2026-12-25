@@ -4,12 +4,10 @@
   "title": "Tutorial: um elemental de mana",
   "nav": "Um elemental de mana",
   "standfirst": "O Elemental da Água do Warcraft III vira um elemental de mana sem que um único vértice se mova. A água dele é repintada com os cinquenta quadros de uma das fontes do próprio jogo, os quadros são postos para rodar em loop, e o padrão é posto para deslizar pelo corpo dele. Treze passos, cada um com um clipe que você pode reproduzir, em dois espaços de trabalho: {{UI:ribbon.mode.materials}} e {{UI:ribbon.mode.animations}}.",
-
   "alt.done": "O Elemental da Água visto de frente, com o corpo agora violeta e um marmorizado claro, em pé sobre um respingo de água azul-clara.",
   "fig.done": "O corpo depois do passo 7: os quadros da fonte, em reprodução.",
   "intro.p1": "Os passos seguem uma gravação do trabalho sendo feito, e cada um diz o que foi pressionado e por que funciona. O modelo e todas as texturas saem dos arquivos de pacote do próprio jogo, então este tutorial precisa do Warcraft III: Reforged instalado onde o programa possa encontrá-lo. Se as partes da janela são novidade para você, leia primeiro <a href=\"index.html\">A janela</a>, e <a href=\"edit-mode.html\">Modo de edição</a> para o que os espaços de trabalho têm em comum.",
   "intro.clips": "<strong>Uma imagem com uma marca de reprodução é um clipe.</strong> Ela mostra onde o passo termina. Clique nela para assistir ao passo, e clique de novo para voltar à imagem parada. Os clipes não têm som, as pausas da gravação foram encurtadas, e um ou outro deslize do ponteiro foi cortado.",
-
   "h.tools": "O que o tutorial usa",
   "tools.p1": "Dez coisas, cada uma nas palavras do próprio programa. Os passos abaixo dizem onde cada uma está.",
   "th.tool": "Ferramenta",
@@ -24,16 +22,14 @@
   "where.row": "Na ponta direita da linha de uma trilha",
   "tool.curve": "O botão de curvas",
   "tools.p2": "Duas ideias atravessam tudo isso. Um <strong>conjunto de texturas</strong> são várias texturas que se revezam em um mesmo slot de uma camada. Um <strong>loop global</strong> é um relógio próprio, que continua correndo por baixo de qualquer animação que esteja em reprodução: o que recebe chaves em um deles nunca para e nunca espera uma animação começar.",
-
   "h.open": "1. Abra o Elemental da Água",
   "open.p1": "O modelo está no jogo, então é aberto de dentro do jogo.",
   "open.1": "Pressione {{UI:ribbon.explorer}} no grupo {{UI:ribbon.group.tools}} da faixa de opções. O {{UI:menu.tools.storage_explorer}} abre sobre a vista.",
-  "open.2": "Com Warcraft III escolhido como jogo, desça por <code>_hd.w3mod</code>, <code>units</code> e <code>human</code> até <code>waterelemental</code>. A linha de nomes de pasta acima dos blocos mostra onde você está. Na gravação, o explorador já abre ali, por causa de uma visita anterior.",
+  "open.2": "Com Warcraft III escolhido como jogo e a lista em {{UI:storage.look.raw}}, desça por <code>_hd.w3mod</code>, <code>units</code> e <code>human</code> até <code>waterelemental</code>. A linha de nomes de pasta acima dos blocos mostra onde você está. Na gravação, o explorador já abre ali, por causa de uma visita anterior.",
   "open.3": "Clique duas vezes em <code>waterelemental.mdx</code>. O modelo abre em uma aba própria e é reproduzido.",
   "open.4": "Feche o explorador com o xis que fica no canto dele.",
   "alt.open": "O Elemental da Água na vista, azul, recém-aberto, com a faixa de opções acima dele.",
   "fig.open": "O modelo como o jogo o traz. <code>_hd.w3mod</code> é onde o jogo guarda a arte Reforged dele.",
-
   "h.edit": "2. Para o modo de edição, e para Materiais",
   "edit.1": "Pressione {{UI:ribbon.edit}}: “{{UIT:ribbon.edit.tip}}”. Uma lista do que a conversão pode arrumar desce logo abaixo. A gravação a deixa como está e pressiona {{UI:ribbon.edit.enter}}. <a href=\"edit-mode.html#enter\">Modo de edição</a> diz o que cada marca faz.",
   "edit.2": "O modelo agora é um documento. A linha de status, no canto superior direito, diz para qual jogo ele está sendo editado e o que a conversão arrumou.",
@@ -42,7 +38,6 @@
   "alt.optimize": "A lista sob Editar modelo: cinco opções marcadas, uma desmarcada, e os botões Editar e Cancelar.",
   "alt.edit": "O lado esquerdo da janela no modo de edição: a barra lateral com Materiais aceso, e a faixa de opções de Materiais com o grupo Biblioteca.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, depois {{UI:ribbon.mode.materials}} na barra lateral. O grupo {{UI:ribbon.group.library}} da faixa de opções é o que os próximos passos usam.",
-
   "h.frames": "3. Traga os cinquenta quadros",
   "frames.p1": "Os quadros da fonte estão no jogo e ainda não estão no modelo. {{UI:tex.new}} os traz: “{{UIT:tex.new.tip}}”",
   "frames.1": "Pressione {{UI:tex.new}} no grupo {{UI:ribbon.group.library}} da faixa de opções e escolha {{UI:tex.new.storage}}. Abre-se um seletor: uma árvore dos arquivos do jogo com uma prévia ao lado.",
@@ -54,7 +49,6 @@
   "alt.frames": "O seletor sumiu, e a lista da aba Texturas termina em linhas novas com o nome war3_fountainpower, cada uma marcada como não usado.",
   "fig.frames": "{{UI:tex.new}}, {{UI:tex.new.storage}}, um clique, um clique com Shift e o botão.",
   "frames.note": "<strong>A pasta tem mais de uma fonte.</strong> Ao lado de <code>war3_fountainpower</code> há <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> e <code>war3_fountainwater</code>, com cinquenta quadros cada. A gravação dá uma olhada nelas no passo 5. Qualquer uma delas entra do mesmo jeito.",
-
   "h.swap": "4. Dê ao corpo o primeiro quadro",
   "swap.p1": "A água do corpo é uma única textura, <code>War3_WaterIntense_Diff_0000.tif</code>. A gravação não edita a camada que a usa. Ela exclui a textura, e excluir pergunta o que deve ficar no lugar: “{{UIT:tex.delete.tip}}”",
   "swap.1": "Clique em uma linha para ver a textura dela na prévia, no topo da aba. A gravação olha o primeiro quadro novo, depois rola para cima até a linha 9, a água. Parar o ponteiro sobre uma linha mostra o caminho completo dela.",
@@ -65,7 +59,6 @@
   "alt.swap": "O elemental com o corpo violeta na vista, e a aba Texturas ao lado.",
   "fig.swap": "Uma textura sai, outra fica no lugar dela. A lista tem uma linha a menos, então todos os números depois da linha 9 caíram em um.",
   "swap.p2": "A mesma troca pode ser feita na aba {{UI:mat.panel.tab.materials}}, escolhendo o quadro na caixa {{UI:mat.slot.diffuse}} da camada. Excluir faz isso de uma vez só e não deixa nenhuma textura sem uso para trás.",
-
   "h.normal": "5. O mesmo para o mapa de normais",
   "normal.p1": "Uma camada Reforged lê seis texturas. {{UI:mat.slot.diffuse}} é a cor. {{UI:mat.slot.normal}} é o relevo fino em que a luz bate, e o do corpo ainda é o da água antiga. A fonte tem cinquenta mapas de normais próprios, então os passos 3 e 4 são feitos mais uma vez.",
   "normal.1": "{{UI:tex.new}}, {{UI:tex.new.storage}}. O seletor abre onde foi deixado.",
@@ -76,7 +69,6 @@
   "normal.4": "Em {{UI:tex.delete.replace_with}}, escolha <code>war3_fountainwater_0000_normal.dds</code>, bem lá embaixo na caixa, e pressione {{UI:mat.delete.confirm}}.",
   "alt.swapn": "O elemental violeta e a aba Texturas, cuja linha 9 agora é War3_FountainWater.",
   "fig.swapn": "A segunda troca. O corpo agora tem a cor da fonte e o relevo da fonte, um quadro de cada.",
-
   "h.loop": "6. Ponha os quadros para rodar",
   "loop.p1": "Um quadro é uma imagem parada. Um conjunto em loop reproduz os cinquenta: “{{UIT:texset.kind.loop.tip}}”",
   "loop.1": "Abra a aba {{UI:mat.panel.tab.materials}} do painel e clique em <code>material_3</code> na lista. É o material que o corpo veste, e a amostra dele agora é violeta.",
@@ -89,7 +81,6 @@
   "fig.loopd": "Cinquenta quadros a 33 ms: um loop de 1,65 segundo. A vista o mostra na hora.",
   "loop.wide": "<strong>O painel é estreito para nomes de arquivo deste tamanho.</strong> No meio do caminho, a gravação arrasta a borda esquerda do painel para alargá-lo, e os nomes podem ser lidos inteiros.",
   "loop.note": "<strong>{{UI:texset.loop.numbered}} não precisa que os arquivos estejam no modelo.</strong> A dica dele: “{{UIT:texset.loop.numbered.tip}}” O passo 3 poderia ter trazido só o primeiro quadro. Trazer os cinquenta, como a gravação faz, os põe na lista para serem vistos antes.",
-
   "h.loopn": "7. O conjunto do mapa de normais",
   "loopn.p1": "O relevo tem de mudar junto com a cor, então o slot {{UI:mat.slot.normal}} recebe o mesmo conjunto.",
   "loopn.1": "Pressione o botão de conjunto na linha {{UI:mat.slot.normal}}. A caixa abaixo das linhas agora fala por esse slot, e diz {{UI:texset.kind.single}} de novo.",
@@ -101,7 +92,6 @@
   "loopn.p2": "Orbite em volta do modelo e olhe. A superfície do corpo agora muda trinta vezes por segundo, por baixo de qualquer animação que esteja em reprodução.",
   "alt.look": "O elemental visto de frente e um pouco de cima: um corpo violeta com brilhos em movimento.",
   "fig.look": "A gravação gira a vista para olhar o resultado de frente, de cima e de lado.",
-
   "h.tvanim": "8. Abra o Editor TVAnim",
   "tvanim.p1": "Os quadros mudam a imagem. O resto do tutorial move a imagem pelo corpo, o que é uma animação de textura, e ela tem um editor próprio: “{{UIT:ribbon.tvanim.tip}}”.",
   "tvanim.1": "Na barra lateral, escolha {{UI:ribbon.mode.animations}}.",
@@ -111,7 +101,6 @@
   "alt.tvanim": "O espaço de trabalho Animações com o Editor TVAnim encaixado à esquerda: uma textura violeta, as UVs do corpo dentro de uma caixa com alças, e três linhas de trilha embaixo.",
   "fig.tvanim": "A camada tem uma animação de textura e ainda nenhuma chave. A linha do tempo abaixo da vista agora traz o nome da camada.",
   "tvanim.p2": "A linha no pé da janela diz para onde uma chave iria: para a animação que está na linha do tempo, aqui Stand 1, e para nenhum outro lugar. Ela também nomeia a outra opção, um loop global, e o botão {{UI:tvanim.notice.clock.button}} dela abre a janela que o próximo passo usa.",
-
   "h.global": "9. Um loop global para receber as chaves",
   "global.p1": "Com as chaves em Stand 1, o deslizamento só seria reproduzido enquanto o elemental fica parado de pé. Em um loop global, ele corre por baixo de todas as animações. Os dois conjuntos em loop dos passos 6 e 7 já correm em loops globais, que o programa criou para eles.",
   "global.1": "Pressione {{UI:ribbon.sequences}}, ao lado de {{UI:ribbon.tvanim}} na faixa de opções: “{{UIT:ribbon.sequences.tip}}”.",
@@ -124,7 +113,6 @@
   "alt.global": "O espaço de trabalho Animações depois de fechada a janela Sequências: o Editor TVAnim e a linha do tempo mostram, os dois, o nome ManaTVGlobalLopp, e a régua da linha do tempo vai de 0 a 540.",
   "fig.global": "{{UI:ribbon.sequences}}, {{UI:animations.new}}, um nome, o tipo, nove segundos, {{UI:animations.create}}. A imagem ao lado dos passos é o formulário logo antes de {{UI:animations.create}} ser pressionado.",
   "global.p2": "O novo loop já está na linha do tempo. O nome dele está na caixa à esquerda da linha do tempo e no topo do {{UI:ribbon.tvanim}}, e a régua vai até 540: nove segundos, nos sessenta quadros por segundo da linha do tempo. Enquanto o loop fica parado na linha do tempo, a vista desenha o modelo sem o respingo e sem a névoa dele. Eles voltam quando o loop é reproduzido.",
-
   "h.keys": "10. Duas chaves",
   "keys.p1": "Duas chaves bastam: onde as UVs ficam quando o loop começa, e onde ficam quando ele termina. A textura se repete, então UVs movidas em exatamente um ladrilho ficam sobre a mesma imagem. Começar um ladrilho para um lado e terminar um ladrilho para o outro faz as duas pontas do loop ficarem iguais.",
   "keys.1": "Gire a roda do mouse sobre a área de desenho para afastar o zoom, até haver o espaço de um ladrilho de cada lado das UVs.",
@@ -135,7 +123,6 @@
   "alt.keys": "O Editor TVAnim com o cursor de reprodução em 540: a caixa das UVs um ladrilho acima e à esquerda do contorno de repouso, e a linha Translação mostrando 2 chaves, Linear, -1.000 e -1.000.",
   "fig.keys": "A chave 1 no início, um ladrilho para baixo e para a direita. A chave 2 no fim, um ladrilho para cima e para a esquerda.",
   "keys.p2": "Entre as duas chaves, as UVs atravessam dois ladrilhos inteiros na diagonal em nove segundos.",
-
   "h.ease": "11. Suavize a saída e a chegada",
   "ease.p1": "Uma trilha começa como {{UI:ctrl.linear}}: uma velocidade constante de chave a chave. A gravação dá ao deslizamento, em vez disso, um pulso: lento ao sair do início, mais rápido no meio, lento ao chegar ao fim. Isso pede curvas com alças.",
   "ease.1": "Na linha {{UI:track.uv_translation}}, abra a caixa que diz {{UI:ctrl.linear}} e escolha {{UI:ctrl.bezier}}. A dica dela lembra que a escolha é da trilha, não deste loop: “{{UIT:ctrl.applies_everywhere}}”.",
@@ -148,14 +135,12 @@
   "alt.ease": "O Editor TVAnim com a linha Translação em Bézier, e a vista atrás dele livre de novo depois que a janela de curvas foi fechada.",
   "fig.ease": "As duas curvas saem niveladas da primeira chave e chegam niveladas à última.",
   "ease.p2": "{{UI:curves.flat}}, na barra de ferramentas da janela de curvas ({{KEY:curve_flat}}), nivela uma alça sem o arrasto: “{{UIT:curves.flat.tip}}”.",
-
   "h.play": "12. Reproduza",
   "play.1": "Pressione {{UI:timeline.play}} na linha do tempo, ou {{KEY:play_pause}}.",
   "play.2": "Orbite a vista enquanto ele é reproduzido.",
   "alt.play": "O loop em reprodução: a caixa das UVs a meio caminho no Editor TVAnim, e o elemental na vista, visto de um lado.",
   "fig.play": "A caixa desliza pela área de desenho, os dois números da linha vão de 1 até -1, e no modelo o marmorizado desliza pelo corpo enquanto os quadros passam por ele.",
   "play.p1": "Em -1 a textura fica exatamente como fica em 1, a dois ladrilhos inteiros de distância, então o loop fecha sem emenda.",
-
   "h.next": "13. Guarde o resultado",
   "next.p1": "{{UI:menu.file.save}} ({{KEY:file_save}}) grava o modelo no arquivo <code>.wem</code> dele, e na primeira vez pergunta onde. {{UI:menu.file.export}}, em vez disso, o converte em um arquivo para o jogo.",
   "next.p2": "Só o material do corpo foi alterado. O respingo na base e a névoa sobre a cabeça dele são efeitos de partículas e continuam da cor da água: pertencem ao espaço de trabalho <a href=\"effects.html\">Efeitos</a>. Para o que mais um material e uma linha do tempo podem fazer, veja <a href=\"materials.html\">Materiais</a> e <a href=\"animations.html\">Animações</a>."

@@ -46,7 +46,7 @@ Until an animation is baked, the model plays it as it did. What the view shows i
 ## 1. Open the water elemental
 
 1. Press *Storage* in the ribbon's *Tools* group. The *Storage Explorer* opens over the view.
-2. With Warcraft III chosen as the game, go down through `_de.w3mod`, `units` and `human` to `waterelemental`. The recording's explorer lists the files as a tree and is there already, from an earlier visit.
+2. With Warcraft III chosen as the game and the list on *Raw*, go down through `_de.w3mod`, `units` and `human` to `waterelemental`. The recording's explorer lists the files as a tree and is there already, from an earlier visit.
 3. Double-click `waterelemental.mdx`. The model opens in a tab of its own and plays `Stand 1`. Close the explorer with the cross in its corner.
 
 [![The water elemental in Preview, seen from the front: a figure of blue water with a fin on its head, a red bracelet on each wrist and a splash at its foot.](../../resources/guide/img/soft-open.webp)](../../resources/guide/img/soft-open-play.webp)

@@ -2,6 +2,7 @@
 
 #include "renderer/render_pipeline.h"
 
+#include "io/worker_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include "gfx/gfx.h"
@@ -40,6 +41,7 @@ ExplorerApp::~ExplorerApp() {
 }
 
 bool ExplorerApp::Open(int width, int height, const BackendChoice& choice) {
+    io::SetWorkerThreads(io::MostWorkerThreads());
 #if defined(_WIN32)
     {
         using SetCtxFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
@@ -97,6 +99,7 @@ bool ExplorerApp::Open(int width, int height, const BackendChoice& choice) {
     // The panel manages its own thumbnail render settings (per-cell mode, grid
     // off, background) around its cell render — see StorageExplorer.
     explorer_ = std::make_unique<StorageExplorer>(svc_);
+    explorer_->SetBackgroundLoading(true);
     return true;
 }
 

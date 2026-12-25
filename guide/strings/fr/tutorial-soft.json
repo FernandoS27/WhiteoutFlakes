@@ -4,7 +4,6 @@
   "title": "Tutoriel : un corps mou pour l'élémentaire d'eau",
   "nav": "Un corps mou pour l'élémentaire d'eau",
   "standfirst": "L'Élémentaire d'eau de Warcraft III est fait d'eau et animé comme n'importe quelle autre créature : ses animations font tourner ses os, et sa peau va là où les os l'emmènent et nulle part ailleurs. Rien en lui n'ondule, ne traîne ni ne gonfle. L'outil {{UI:workshop.tool.soft_body}} pose ce second mouvement par-dessus le premier. Une ondulation court sur la peau, un bras s'étire dans son coup de poing, le corps s'élève hors d'une flaque à sa naissance et coule en filets à sa mort, et tout cela finit en clés sur des os, la seule chose qu'un jeu sache jouer. Seize étapes, toutes sauf une avec un clip que vous pouvez lire, et presque toutes dans un seul outil de l'{{UI:ribbon.mode.workshop}}.",
-
   "alt.birth": "L'élémentaire d'eau dans Aperçu, vu de son côté droit, à moitié sorti d'une flaque et courbé, sous les éclaboussures de sa naissance.",
   "fig.birth": "<code>Birth</code> une fois les étapes faites : le corps s'élève hors d'une flaque.",
   "alt.death": "L'élémentaire vu de son côté droit à la fin de sa mort : une silhouette amincie, avec des filets d'eau qui pendent de ses bras et de sa poitrine jusqu'au sol.",
@@ -13,7 +12,6 @@
   "intro.p2": "Les étapes suivent un enregistrement, et chacune nomme ce qui a été pressé et pourquoi cela fonctionne. L'enregistrement sort le modèle des archives du jeu lui-même : cette voie d'entrée demande donc Warcraft III installé avec ses graphismes Definitive Edition. Sans le jeu, partez de <code>WaterElementalDE.wem</code>, dans le dossier <code>samples</code> fourni avec le programme ; l'étape 1 dit comment. <code>WaterElementalSoftBodyFinal.wem</code>, à côté, est le modèle terminé, avec son corps mou entier : ses effets, ses barres et ses cuissons. Il a été travaillé un peu plus après la fin de l'enregistrement : certains de ses réglages ne sont donc pas ceux indiqués ci-dessous, et sa mort dure une seconde de plus et se termine en flaque. Si les parties de la fenêtre sont nouvelles pour vous, lisez d'abord <a href=\"index.html\">La fenêtre</a>, et <a href=\"workshop.html\">Atelier</a> pour l'espace de travail où cela se passe.",
   "intro.clips": "<strong>Une image avec une marque de lecture est un clip.</strong> Elle montre là où l'étape se termine. Cliquez dessus pour regarder l'étape, et cliquez de nouveau pour revenir à l'image fixe. Les clips n'ont pas de son, et les pauses ont été raccourcies.",
   "intro.warn": "<strong>Un encadré bordé d'ambre est un avertissement.</strong> Il y en a deux ci-dessous. L'enregistrement se déroule bien jusqu'au bout, à une chose près : il laisse l'attaque et la mort se terminer alors que le corps oscille encore, et l'étape 13 dit comment y remédier. L'autre, à l'étape 16, concerne un appui qui transforme tous les effets en clés.",
-
   "h.tools": "Ce dont on se sert",
   "tools.p1": "Huit choses, dans les mots du programme lui-même. Les étapes ci-dessous disent quand chacune est pressée.",
   "th.tool": "Outil",
@@ -28,17 +26,15 @@
   "where.foot": "Le pied du panneau",
   "tools.p2": "Quatre mots portent la page. Un <strong>bloc</strong> est une poignée que suit la partie molle de la peau : un pour chaque os sous elle, et d'autres répartis à sa surface. Un <strong>effet</strong> est une façon de bouger pour le corps : une ondulation, un tremblement, un gonflement. Une <strong>plage</strong> est la portion d'une animation dans laquelle un effet agit, dessinée comme une barre sur la bande sous la vue. Une <strong>cuisson</strong> transforme ce que font les effets dans une animation en clés sur les blocs.",
   "tools.p3": "Tant qu'une animation n'est pas cuite, le modèle la joue comme avant. Ce que montre la vue est un aperçu. Chaque effet de cette page peut donc être essayé, modifié et jeté, et rien ne se paie avant l'étape 13.",
-
   "h.open": "1. Ouvrez l'élémentaire d'eau",
   "open.1": "Appuyez sur {{UI:ribbon.explorer}} dans le groupe {{UI:ribbon.group.tools}} du ruban. L'{{UI:menu.tools.storage_explorer}} s'ouvre par-dessus la vue.",
-  "open.2": "Avec Warcraft III choisi comme jeu, descendez par <code>_de.w3mod</code>, <code>units</code> et <code>human</code> jusqu'à <code>waterelemental</code>. L'explorateur de l'enregistrement liste les fichiers en arbre et s'y trouve déjà, depuis une visite précédente.",
+  "open.2": "Avec Warcraft III choisi comme jeu et la liste sur {{UI:storage.look.raw}}, descendez par <code>_de.w3mod</code>, <code>units</code> et <code>human</code> jusqu'à <code>waterelemental</code>. L'explorateur de l'enregistrement liste les fichiers en arbre et s'y trouve déjà, depuis une visite précédente.",
   "open.3": "Double-cliquez sur <code>waterelemental.mdx</code>. Le modèle s'ouvre dans un onglet à lui et joue <code>Stand 1</code>. Fermez l'explorateur avec la croix dans son coin.",
   "open.4": "Ouvrez la liste {{UI:toolbar.animation}} du ruban. L'élémentaire a huit animations : <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> et <code>Cinematic Stand One</code>.",
   "open.5": "L'enregistrement passe directement à l'étape 2. Avant de le suivre, lisez quelques-unes des huit et tournez la vue. Regardez la peau plus que le mouvement. Un bras se balance, et la poitrine garde la forme qu'elle avait. Un poing s'arrête, et rien ne continue au-delà. Puis revenez à <code>Stand 1</code>.",
   "alt.open": "L'élémentaire d'eau dans Aperçu, vu de face : une silhouette d'eau bleue avec une nageoire sur la tête, un bracelet rouge à chaque poignet et une gerbe d'eau à son pied.",
   "fig.open": "{{UI:ribbon.explorer}}, un double-clic sur le fichier, et l'explorateur fermé.",
   "open.sample": "<strong>Sans le jeu.</strong> Appuyez sur {{UI:ribbon.open}} et choisissez <code>WaterElementalDE.wem</code> dans le dossier <code>samples</code>. Une boîte demande sous quel profil l'ouvrir. Le fichier en porte un, {{UI:profiles.name.wc3_definitive}} : appuyez sur {{UI:dialog.wem.open}}. C'est le même modèle, enregistré comme document : à l'étape 2, allez donc directement au rail. Trois choses diffèrent de l'enregistrement. Son corps porte une texture qui parcourt un jeu d'images d'eau, faite de la façon que montre <a href=\"tutorial-mana.html\">Un élémentaire de mana</a>. Ses textures sont celles du jeu : sans le jeu, il est donc dessiné sans elles. Et il contient trois maillages là où celui de l'enregistrement en contient deux, et 2772 points là où celui de l'enregistrement en contient 3049. Ses os et ses blocs sont ceux de l'enregistrement, et sa cuisson donne, à une centaine de clés près, celle de l'enregistrement.",
-
   "h.edit": "2. En mode Édition, puis jusqu'à l'outil",
   "edit.1": "Appuyez sur {{UI:ribbon.edit}} : « {{UIT:ribbon.edit.tip}} ». Une liste de ce que la conversion peut nettoyer se déroule en dessous.",
   "edit.2": "Laissez ses coches comme elles viennent et appuyez sur {{UI:ribbon.edit.enter}}. Les espaces de travail du rail s'ouvrent, et le haut à droite de la fenêtre dit ce qui a été nettoyé : « Optimisé : 0 maillage(s) fusionné(s), 0 abandonné(s), 11 nœud(s) supprimé(s), 0 matériau(x) fusionné(s) ou supprimé(s), 1046 clé(s) supprimée(s). »",
@@ -51,7 +47,6 @@
   "alt.edit": "L'Atelier avec l'outil Corps mou choisi : l'élémentaire dans la vue, le ruban affichant Corps mou, Choisir les points, Peindre la mollesse, Ajouter un effet, Lire et Cuire, et le panneau qui liste deux maillages.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, {{UI:ribbon.mode.workshop}} sur le rail, et {{UI:workshop.tool.soft_body}} dans la liste déroulante du panneau.",
   "edit.note": "<strong>Les nombres de cette page découlent de ces coches.</strong> {{UI:settings.general.optimize_nodes}} est celle qui a retiré les onze nœuds : « {{UIT:settings.general.optimize_nodes_tip}} » Un modèle converti avec cette case décochée les garde, et l'outil compte alors plus d'os que les étapes ci-dessous.",
-
   "h.points": "3. Choisissez ce qui devient mou",
   "points.1": "Appuyez sur {{UI:soft.choose}}, dans le ruban ou dans le panneau ({{KEY1:soft_choose}}) : « {{UIT:soft.choose.tip}} » Le modèle est dessiné avec son fil de fer par-dessus.",
   "points.2": "{{UI:soft.pick}} est réglé sur {{UI:soft.pick.meshes}}, comme au départ. Un clic dans la vue prend alors un maillage entier, et un glissement prend tous les maillages qu'il traverse, y compris ceux de derrière.",
@@ -60,7 +55,6 @@
   "alt.points": "L'élémentaire dessiné en rose dans la vue, et le panneau avec les deux maillages cochés au-dessus de la ligne 3049 points sur 3049, 6 surfaces, sur 26 os.",
   "fig.points": "{{UI:soft.choose}}, et un seul glissement.",
   "points.note": "<strong>Un glissement, pas un clic.</strong> L'élémentaire, ce sont deux maillages : son corps, et un second qui contient les bracelets et la nageoire de sa tête. Un clic prend celui qui est sous le pointeur et laisse l'autre rigide, et un bracelet rigide reste là où l'animation le met pendant que le bras qu'il entoure s'étire et gonfle. {{UI:soft.choose.model}} prend tous les maillages en un seul appui, et une coche sur une ligne sous {{UI:soft.meshes}} prend ce maillage.",
-
   "h.lumps": "4. Les blocs",
   "lumps.p1": "Une région étant choisie, la section {{UI:soft.lumps}} dit ce que l'outil construirait pour elle. Un bloc est ce que suivra la peau molle, et dans un fichier exporté chaque bloc est un os. C'est donc ici que vous décidez combien d'os coûte le corps mou.",
   "lumps.read.1": "<strong>Un par os : 9 tels quels, 17 copiés.</strong> « {{UIT:soft.lumps.bones.tip}} »",
@@ -77,7 +71,6 @@
   "fig.make": "{{UI:soft.make}}. La bande sous la vue est l'endroit où les effets seront placés.",
   "lumps.note": "<strong>Ce que sont les repères.</strong> Ils s'affichent et se masquent sur la troisième plaque de la <a href=\"navigation.html#menu-modes\">barre de vue</a>. {{UI:soft.show.lumps}} : « {{UIT:soft.show.lumps.tip}} » {{UI:soft.show.softness}} : « {{UIT:soft.show.softness.tip}} » Ce corps est mou partout : ses points sont donc tous turquoise.",
   "lumps.asis": "<strong>Neuf os sont utilisés tels quels.</strong> Ce sont des extrémités du squelette que rien d'autre ne suit : les huit os de la gerbe d'eau dans laquelle se tient l'élémentaire, et la tête. Une cuisson écrit ses clés sur ces os eux-mêmes, à la place de celles de l'animation, et {{UI:soft.clip.unbake}} rend les anciennes clés. Dès le premier effet, le panneau le dit en gris, dans sa liste de problèmes et sous les boutons de cuisson. C'est une information, et il n'y a rien à corriger. {{UI:soft.copy_all}} laisserait ces clés intactes, pour neuf os de plus.",
-
   "h.ripple": "5. Une ondulation, dans toutes les animations",
   "ripple.p1": "Le premier effet est le plus discret : une ondulation lente qui court sur la peau en permanence, quoi que fasse l'élémentaire.",
   "ripple.1": "Appuyez sur {{UI:soft.effect.add}}, dans le panneau ou dans le ruban : « {{UIT:soft.effect.add.tip}} » Il en liste neuf : {{UI:soft.kind.inflate}}, {{UI:soft.kind.bulge}}, {{UI:soft.kind.jiggle}}, {{UI:soft.kind.wobble}}, {{UI:soft.kind.blobify}}, {{UI:soft.kind.drip}}, {{UI:soft.kind.squash}}, {{UI:soft.kind.melt}} et {{UI:soft.kind.ripple}}. Choisissez {{UI:soft.kind.ripple}}.",
@@ -93,7 +86,6 @@
   "ripple.note": "<strong>C'est un aperçu.</strong> La bande le dit, {{UI:soft.strip.unbaked}} en orange à côté de la durée de l'animation, et la section {{UI:soft.clip}} du panneau aussi : « {{UIT:soft.clip.unbaked}} » Il en va de même de chaque effet ajouté à partir d'ici, jusqu'à l'étape 13.",
   "ripple.weak": "<strong>Le formulaire ne s'en cache pas.</strong> Une ligne grise sous le nom dit : « {{UIT:soft.ripple.weak}} » Un corps mou fait d'os peut gonfler et pencher, et ne peut pas dessiner un fin anneau qui s'étend sur un étang.",
   "ripple.follows": "<strong>La ligne grise au-dessus de la liste.</strong> Elle dit avec quelle précision les blocs peuvent suivre ce que les effets leur demandent dans l'animation affichée, et elle change avec chaque effet et chaque animation. Son infobulle : « {{UIT:soft.follows.tip}} » Le premier chiffre est celui qu'il faut lire. Le second est celui d'un seul point, et avec une ondulation il reste près de 150 % quel que soit le {{UI:soft.detail}} : une ondulation le long de la surface d'une partie mince, c'est plus que des blocs ne peuvent dessiner. Ce que dessine la cuisson est la lente ondulation de cette étape, et elle est propre.",
-
   "h.squash": "6. Écrasement et étirement, dans sept animations",
   "squash.1": "Appuyez de nouveau sur {{UI:soft.effect.add}} et choisissez {{UI:soft.kind.squash}}. La bande reçoit une deuxième ligne et une barre orange. Un effet est placé dans l'animation que montre la bande au moment où il est ajouté : celui-ci est donc dans <code>Stand 1</code>.",
   "squash.2": "Son {{UI:soft.squash.mode}} est {{UI:soft.squash.auto}} : « {{UIT:soft.squash.mode.tip}} » Il n'y a donc aucune clé à poser. Là où le corps se déplace vite, il s'étire le long de son trajet, et là où il s'arrête, il s'écrase. L'enregistrement laisse chacun de ses réglages comme il est venu.",
@@ -105,7 +97,6 @@
   "alt.box": "La liste déroulante de la bande ouverte par-dessus la vue : Au repos, puis Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 et Cinematic Stand One, chacune suivie des mots Non cuite ; en dessous, la bande sur Stand 1 avec les deux barres.",
   "fig.box": "La liste déroulante de la bande.",
   "squash.note": "<strong>Pourquoi six coches et pas un seul appui.</strong> {{UI:soft.strip.every}} mettrait l'effet dans les huit, et l'attaque doit en recevoir un plus fort, à elle, à l'étape 8. Trois des huit sont marquées {{UI:soft.strip.once}} sur la bande, et non {{UI:soft.strip.loops}} : <code>Death 1</code>, <code>Birth</code> et <code>Attack 1</code> s'arrêtent à leur fin, et le bouton de lecture de la bande les relance.",
-
   "h.jiggle": "7. Un tremblement, pour la marche et l'attaque",
   "jiggle.p1": "Jusqu'ici, les effets sont des formes posées par-dessus le mouvement. Un {{UI:soft.kind.jiggle}} est différent : il donne du poids au corps, de sorte qu'il traîne quand l'animation le projette et revient ensuite en oscillant.",
   "jiggle.1": "Choisissez <code>Walk 1</code> dans la liste déroulante de la bande, appuyez sur {{UI:soft.effect.add}} et choisissez {{UI:soft.kind.jiggle}}. Il arrive avec {{UI:soft.jiggle.preset}} sur {{UI:soft.jiggle.preset.jelly}} et {{UI:soft.effect.everywhere}} déjà coché : sa barre violette affiche donc « toutes les animations ».",
@@ -120,7 +111,6 @@
   "alt.walk": "L'élémentaire vu de son côté droit dans la vue de l'outil, dans sa marche, parsemé de ses repères.",
   "fig.walk": "<code>Walk 1</code> avec le tremblement.",
   "jiggle.note": "<strong>Pourquoi pas toutes les animations.</strong> Un tremblement répond à la vitesse à laquelle le mouvement du corps change. La marche berce le corps et l'attaque le projette. Une Stand tranquille le bouge à peine, et là où c'est le cas le formulaire le dit : « {{UIT:soft.jiggle.quiet}} » L'enregistrement le place plus tard dans deux autres animations, aux étapes 11 et 12. Une chose encore distingue cet effet : « {{UIT:soft.jiggle.one}} »",
-
   "h.attack": "8. Un écrasement plus fort pour l'attaque",
   "attack.1": "Restez dans <code>Attack 1</code>. L'Ondulation y est par sa coche et le Tremblement par sa barre. {{UI:soft.kind.squash}} n'y est pas : sa ligne montre {{UI:soft.strip.place}} et aucune barre.",
   "attack.2": "Appuyez sur {{UI:soft.effect.add}} et choisissez encore une fois {{UI:soft.kind.squash}}. Le nouvel effet s'appelle Écrasement et étirement 2 et reçoit une barre verte sur toute l'attaque.",
@@ -132,7 +122,6 @@
   "alt.attack.look": "L'élémentaire vu de son côté droit dans la vue de l'outil, en train de frapper : un bras étiré tout en longueur devant lui, ses repères à la traîne derrière.",
   "fig.attack.look": "<code>Attack 1</code>, lue depuis la bande.",
   "attack.note": "<strong>Un seul corps, autant d'effets que vous voulez.</strong> Chaque effet a un nom, une ligne sur la bande et une coche à côté de son nom dans la liste du panneau : « {{UIT:soft.effect.on.tip}} » Un clic sur le nom d'un effet, sur la bande ou dans la liste, ouvre son formulaire. L'enregistrement revient ainsi plusieurs fois sur des effets précédents, et n'y change rien.",
-
   "h.birth": "9. Une naissance hors d'une flaque",
   "birth.p1": "<code>Birth</code> est ce que joue le jeu quand l'élémentaire est invoqué, et elle est jouée une fois. Une {{UI:soft.kind.melt}} qui se déroule à l'envers y fait s'élever le corps hors d'une flaque.",
   "birth.1": "Choisissez <code>Birth</code> dans la liste déroulante de la bande, appuyez sur {{UI:soft.effect.add}} et choisissez {{UI:soft.kind.melt}}. Une barre magenta couvre l'animation.",
@@ -146,7 +135,6 @@
   "alt.birth.look": "L'élémentaire dans la vue de l'outil, vu de son côté droit, une masse bleue basse qui s'élève du sol sous les éclaboussures de sa naissance.",
   "fig.birth.look": "<code>Birth</code>, lue depuis la bande.",
   "birth.note": "<strong>Le reste du formulaire.</strong> {{UI:soft.melt.solidity}} : « {{UIT:soft.melt.solidity.tip}} » {{UI:soft.melt.uneven}} : « {{UIT:soft.melt.uneven.tip}} » Et {{UI:soft.melt.decay}} : « {{UIT:soft.melt.decay.tip}} » L'enregistrement laisse les trois comme ils viennent.",
-
   "h.sway": "10. Un balancement pour Stand 2",
   "sway.p1": "<code>Stand 1</code> garde seulement l'ondulation et l'écrasement. Les deux autres Stand reçoivent chacune un mouvement à elle, placé dans cette animation et nulle part ailleurs, et dans une partie de celle-ci seulement.",
   "sway.1": "Choisissez <code>Stand 2</code> dans la liste déroulante de la bande, appuyez sur {{UI:soft.effect.add}} et choisissez {{UI:soft.kind.wobble}}. Une barre bleue couvre l'animation.",
@@ -161,7 +149,6 @@
   "fig.stand2": "<code>Stand 2</code> avec le balancement.",
   "sway.note": "<strong>Une barre est là où l'effet agit.</strong> Raccourcie, elle laisse le reste de l'animation tel qu'il était : ici, le balancement prend la première moitié de la Stand, et la seconde moitié est celle du jeu. La bande dit comment se travaille une barre : « {{UIT:soft.strip.hint}} »",
   "sway.size": "<strong>Trente pour cent, c'est beaucoup.</strong> Une quantité est une part de la taille de la région, et la région est ici la silhouette entière, bras compris : 8 %, c'est déjà plus large qu'un poignet. À 30 %, l'élémentaire se penche jusqu'à ce que sa tête soit au niveau de ses poings. C'est ce que l'enregistrement a choisi. Pour un balancement où l'on reconnaît encore une Stand, restez près des 8 % avec lesquels il arrive.",
-
   "h.blob": "11. Une oscillation et une goutte pour Stand 3",
   "blob.1": "Choisissez <code>Stand 3</code> dans la liste déroulante de la bande et ajoutez une seconde {{UI:soft.kind.wobble}}. Elle s'appelle Oscillation 2, avec une barre turquoise. Laissez son {{UI:soft.wobble.pattern}} sur {{UI:soft.pattern.jelly}} et sa {{UI:soft.wobble.speed}} à 1.00 /s, et faites glisser sa {{UI:soft.effect.amount}} pour la monter de 8 % à 30 %.",
   "blob.2": "Raccourcissez sa barre par les deux extrémités, comme à l'étape 10, pour la ramener au milieu de l'animation : « 0.419 - 1.549 s » sur les 2.767 s de l'animation dans l'enregistrement.",
@@ -180,7 +167,6 @@
   "fig.stand3": "<code>Stand 3</code> avec le tout.",
   "blob.note": "<strong>Ce qui fusionne.</strong> Une ligne grise du formulaire, « Ici, les parties à moins de 16 % de sa taille fusionnent. », dit à quel point deux parties du corps doivent être proches pour que la goutte les réunisse : un bras et la poitrine, ou les deux poings. Elle se lit là où se trouve la tête de lecture, et son chiffre baisse avec la {{UI:soft.blobify.roundness}}.",
   "blob.limit": "<strong>La limite du Tremblement se montre ici aussi.</strong> Dans cette animation, son formulaire ajoute : « {{UIT:soft.jiggle.limited}} » Une oscillation de 30 % projette le corps plus loin qu'un tremblement limité à 8 % ne peut le suivre. C'est la {{UI:soft.jiggle.limit}} qui fait son travail, et l'enregistrement la laisse ainsi.",
-
   "h.death": "12. Une mort qui dégouline",
   "death.p1": "<code>Death 1</code> est jouée une fois elle aussi, et c'est l'animation que l'enregistrement change le plus. Quatre effets y agissent en plus de l'ondulation.",
   "death.1": "Choisissez <code>Death 1</code> dans la liste déroulante de la bande, et appuyez sur {{UI:soft.strip.place}} sur la ligne du Tremblement : sa quatrième animation.",
@@ -197,7 +183,6 @@
   "alt.death.look": "L'élémentaire dans la vue de l'outil au milieu de sa mort, projeté en arrière, des filets d'eau étirés hors de ses bras.",
   "fig.death.look": "<code>Death 1</code>, lue depuis la bande.",
   "death.note": "<strong>Un filet, c'est du maillage et des os à lui.</strong> Les seize forment un seul nouveau maillage, nommé Soft Drips, sur trois os par filet, et les deux sont ajoutés au modèle avec l'effet, avant toute cuisson : 48 os de plus. Un filet pend de la tête : la tête est donc maintenant copiée. Le panneau compte 8 os utilisés tels quels là où il en comptait 9, et le coût du corps lui-même passe de 33 os à 34. La liste déroulante {{UI:soft.jiggle.preset}} du formulaire contient des matières, et l'enregistrement la laisse sur {{UI:soft.jiggle.preset.slime}} : « {{UIT:soft.drip.preset.tip}} »",
-
   "h.bake": "13. Cuisez",
   "bake.p1": "Dix effets sont placés, et le modèle est toujours celui que livre le jeu : chaque animation de la bande affiche {{UI:soft.strip.unbaked}}. Une cuisson fait avancer le corps pas à pas dans une animation, calcule ce que fait chaque bloc, et l'écrit sous forme de clés.",
   "bake.1": "Faites défiler le panneau jusqu'à sa section {{UI:soft.clip}}. L'enregistrement est toujours sur <code>Death 1</code>, et n'importe quelle animation convient.",
@@ -214,19 +199,16 @@
   "baked.5": "<strong>{{UI:soft.clip.rebake}} et {{UI:soft.clip.unbake}}.</strong> Une cuisson n'est pas définitive. Changez un effet et ses animations deviennent obsolètes, puis sont recuites. {{UI:soft.clip.unbake}} : « {{UIT:soft.clip.unbake.tip}} »",
   "bake.note": "<strong>Problèmes (3).</strong> Deux des trois sont en gris, et sont des informations. Le premier, ce sont de nouveau les os de l'étape 4, huit maintenant, avec un bouton, {{UI:soft.copy_all}}, qui referait le corps avec des copies de ces os. Le second dit que trois animations cuites projettent le corps plus fort que la {{UI:soft.jiggle.limit}} du Tremblement ne le permet, et que la poussée y a été retenue : l'attaque, la mort et <code>Stand 3</code>. Il n'y a rien d'anormal dans l'un ni dans l'autre.",
   "bake.warn": "<strong>Le troisième est en orange, et l'enregistrement le laisse ainsi.</strong> « Soft, 2 animations jouées une fois se terminent alors que le corps oscille encore. Allongez l'amorti de sortie du Tremblement ou baissez le Rebond. » Ce sont <code>Attack 1</code> et <code>Death 1</code>. Le jeu passe à une autre animation après une animation jouée une fois : un corps qui n'est pas sur sa pose à la dernière image fait donc un saut. Le remède est sur la bande. Choisissez <code>Attack 1</code> et faites glisser le coin supérieur droit de la barre du Tremblement vers la gauche, d'environ un tiers de seconde : c'est son amorti de sortie, durant lequel l'oscillation s'estompe jusqu'à rien. Faites de même dans <code>Death 1</code>. Les deux animations deviennent obsolètes : appuyez donc de nouveau sur le long bouton, qui en compte maintenant 2. La ligne a disparu de la liste, et le corps est sur son animation à la dernière image des deux.",
-
   "h.preview": "14. Lisez-le",
   "preview.1": "Sur le rail, choisissez {{UI:ribbon.mode.preview}}. Les repères ont disparu, et le modèle joue avec son corps mou : une animation cuite le joue partout où le modèle est joué.",
   "preview.2": "Parcourez les huit dans la liste {{UI:toolbar.animation}}, comme le fait l'enregistrement, et tournez la vue. La naissance et la mort sont les deux clips du haut de la page. Celui-ci montre <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> et <code>Attack 1</code>.",
   "alt.preview": "L'élémentaire dans Aperçu, vu de son côté droit, en train de frapper, les deux bras étirés tout en longueur devant lui.",
   "fig.preview": "{{UI:ribbon.mode.preview}} : quatre des huit, cuites.",
-
   "h.save": "15. Enregistrez-le",
   "save.1": "Revenez à l'{{UI:ribbon.mode.workshop}} sur le rail, où l'outil est tel que vous l'avez laissé, et appuyez sur {{UI:ribbon.save}} dans le groupe {{UI:ribbon.group.document}} du ruban ({{KEY1:file_save_as}}). Le modèle est sorti du jeu et n'a pas encore de fichier à lui. Choisissez un dossier et un nom à vous. L'enregistrement va dans le dossier <code>samples</code> du programme, y choisit <code>WaterElementalSoftBodyFinal.wem</code> et accepte de le remplacer.",
   "save.2": "Le haut à droite de la fenêtre dit « Enregistré : WaterElementalSoftBodyFinal.wem », et le point a disparu du nom de l'onglet. Un <code>.wem</code> garde un corps mou entier, avec ses effets, ses barres et ses cuissons : le fichier s'ouvre donc dans l'outil tel qu'il a été laissé.",
   "save.3": "Pour un fichier que le jeu lit, appuyez sur {{UI:ribbon.export}} et choisissez {{UI:menu.file.export_mdx}}. L'export écrit chaque bloc comme un os et chaque cuisson comme les clés de cet os, que l'étape 16 soit faite ou non.",
   "save.p1": "Cuisez avant d'exporter. Une animation qui a des effets et pas de cuisson sort telle que le jeu l'a livrée, à moins de dire à la boîte d'export de la cuire au passage, et la liste des problèmes du panneau le signale tant qu'il en reste une. Dans les deux cas, les fichiers du jeu lui-même restent comme ils étaient : le modèle a été lu dans ses archives, et ce que vous enregistrez est un fichier à vous.",
-
   "h.bones": "16. Regardez les os",
   "bones.p1": "Cette étape est un coup d'œil à l'intérieur, et vous pouvez la sauter. Un fichier exporté reçoit ses os sans elle. Ce qu'elle montre, c'est ce que sont ces os. L'enregistrement la fait après avoir enregistré : son fichier garde donc le corps mou.",
   "bones.1": "Au pied du panneau, appuyez sur {{UI:soft.to_bones}} : « {{UIT:soft.to_bones.tip}} »",
@@ -239,7 +221,6 @@
   "alt.nodes": "L'élémentaire dans l'espace de travail Nœuds, son squelette dessiné par-dessus en lignes pâles, et une étiquette au pointeur indiquant Soft_03 au-dessus de spine_C0_5_jnt.",
   "fig.nodes": "{{UI:ribbon.mode.nodes}}, avec le pointeur sur l'un des os créés.",
   "bones.warn": "<strong>Après cela, les effets ont disparu.</strong> La vitesse de l'ondulation, la flaque de la fonte et chaque barre de la bande sont devenues des clés, et il ne reste que des clés à modifier. Un seul {{UI:edit.undo}} ({{KEY1:undo}}) ramène le corps avec tout ce qu'il avait, et le fichier de l'étape 15 le contient toujours. Enregistrez sous un autre nom si vous enregistrez de nouveau après cette étape.",
-
   "h.next": "Et ensuite",
   "next.p1": "L'outil contient un effet dont l'enregistrement ne se sert pas : {{UI:soft.kind.bulge}} soulève une bosse à un endroit du corps, et peut l'envoyer le long d'un membre. Une {{UI:soft.kind.melt}} qui se déroule à l'endroit convient à une mort, et la mort de l'exemple se termine par une fonte. {{UI:soft.paint}} rend rigide une partie d'un corps : « {{UIT:soft.paint.tip}} »",
   "next.p2": "{{UI:soft.riders}} sert pour une partie comme les bracelets : « {{UIT:soft.riders.tip}} » Et {{UI:soft.quick}}, à côté d'{{UI:soft.effect.add}}, prépare un corps entier en un seul appui : « {{UIT:soft.quick.tip}} » L'un de ses choix est {{UI:soft.quick.water_elemental}}.",

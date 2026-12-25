@@ -87,6 +87,18 @@ std::string CascSpeechLocale(const std::string& root, const std::string& product
     return found;
 }
 
+u32 CascLocaleMask(std::string_view locale) {
+    namespace L = casc::LocaleMasks;
+    static constexpr std::pair<std::string_view, u32> kMasks[] = {
+        {"enUS", L::enUS}, {"enGB", L::enGB}, {"deDE", L::deDE}, {"frFR", L::frFR}, {"esES", L::esES},
+        {"esMX", L::esMX}, {"ruRU", L::ruRU}, {"ptBR", L::ptBR}, {"ptPT", L::ptPT}, {"itIT", L::itIT},
+        {"plPL", L::plPL}, {"koKR", L::koKR}, {"zhCN", L::zhCN}, {"zhTW", L::zhTW}, {"jaJP", L::jaJP},
+        {"thTH", L::thTH}, {"trTR", L::trTR},
+    };
+    const auto mask = std::find_if(std::begin(kMasks), std::end(kMasks), [&](const auto& m) { return m.first == locale; });
+    return mask == std::end(kMasks) ? 0 : mask->second;
+}
+
 CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
                        std::string_view speechLocale)
     : shared_(std::move(shared)), modChain_(opts.modChain), fileIds_(opts.fileIds),
@@ -287,18 +299,11 @@ const std::vector<std::string>& CascSource::AssetPrefixes() const {
 }
 
 bool CascSource::ReadLocale(const std::string& path, std::string_view locale, SourceRead& out) const {
-    namespace L = casc::LocaleMasks;
-    static constexpr std::pair<std::string_view, u32> kMasks[] = {
-        {"enUS", L::enUS}, {"enGB", L::enGB}, {"deDE", L::deDE}, {"frFR", L::frFR}, {"esES", L::esES},
-        {"esMX", L::esMX}, {"ruRU", L::ruRU}, {"ptBR", L::ptBR}, {"ptPT", L::ptPT}, {"itIT", L::itIT},
-        {"plPL", L::plPL}, {"koKR", L::koKR}, {"zhCN", L::zhCN}, {"zhTW", L::zhTW}, {"jaJP", L::jaJP},
-        {"thTH", L::thTH}, {"trTR", L::trTR},
-    };
-    const auto mask = std::find_if(std::begin(kMasks), std::end(kMasks), [&](const auto& m) { return m.first == locale; });
-    if (mask == std::end(kMasks))
+    const u32 mask = CascLocaleMask(locale);
+    if (mask == 0)
         return false;
     std::string norm = NormalizeCascPath(path);
-    auto data = storage_().readFile(norm, mask->second);
+    auto data = storage_().readFile(norm, mask);
     if (!data || data->empty())
         return false;
     out.data = std::move(*data);

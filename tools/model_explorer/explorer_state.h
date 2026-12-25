@@ -11,8 +11,38 @@
 #include "whiteout/flakes/enums.h" // ProductId
 
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::tools {
+
+// One game to browse. A pair rather than a bare ProductId because one product
+// covers two games: StarCraft II and Heroes of the Storm share ProductId::Sc2 -
+// the enum picks a RENDER PROFILE, and Heroes renders through sc2_heroes - while
+// being separate installs that no single path names. Giving Heroes its own
+// ProductId would be a bound-enum change (see io/product_detect.h, where `hero`
+// maps to Sc2 on purpose).
+struct BrowseTarget {
+    ProductId game = ProductId::Neutral;
+    bool heroes = false;
+
+    bool operator==(const BrowseTarget&) const = default;
+};
+
+// A place or a file the user goes back to.
+struct ExplorerMark {
+    enum class Kind { File, RawFolder, SmartFolder };
+    BrowseTarget target;
+    Kind kind = Kind::File;
+    std::string path; // a file's is that of Raw, which names it in both looks
+    u64 id = 0;       // a file's io::StorageList::IdOf, which outlives its path
+
+    bool operator==(const ExplorerMark&) const = default;
+    // The same place or file, whatever each calls it.
+    bool Same(const ExplorerMark& other) const {
+        return target == other.target && kind == other.kind &&
+               (id != 0 && other.id != 0 ? id == other.id : path == other.path);
+    }
+};
 
 // Which of the panel's two browsers is on screen.
 //
@@ -53,6 +83,13 @@ struct ExplorerState {
     std::string selected; // selected file, display path ("" = none)
     float iconSize = 128.0f;
     float treeSplit = 300.0f;
+
+    // The games shown as the storage has them. Every other opens in Smart
+    // Explore, where it has that; `folder` is in the look `game` is shown in.
+    std::vector<BrowseTarget> raw;
+    bool placeholders = false; // Smart Explore lists placeholders too
+    std::vector<ExplorerMark> favourites;
+    std::vector<ExplorerMark> recent; // the newest first
 };
 
 } // namespace whiteout::flakes::tools

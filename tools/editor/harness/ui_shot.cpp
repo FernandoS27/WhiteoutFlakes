@@ -14,6 +14,7 @@
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "app/platform_window.h"
+#include "app/storage_explorer_host.h"
 #include "app/viewer_app.h"
 #include "imgui_theme.h"
 #include "ui/viewer_ui.h"
@@ -316,7 +317,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     const auto placePointer = [&] { ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y); };
     // A dialog's worker (the print's Check tab) is no load, but its answer is
     // what the shot is for.
-    const auto busy = [&] { return app.Tasks().Busy() || app.Ui().DialogWorking(); };
+    const auto busy = [&] { return app.Tasks().Busy() || app.Ui().DialogWorking() || app.Explorer().Loading(); };
 
     auto& service = app.Service();
     const auto deadline = std::chrono::steady_clock::now() + kSettleTimeout;

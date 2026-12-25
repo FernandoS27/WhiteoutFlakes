@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -64,7 +65,9 @@ std::string CountLabel(const io::ProgressSnapshot& s) {
     return {};
 }
 
-void DrawBody(io::LoadTaskRunner& runner, const io::ProgressSnapshot& s, float width) {
+} // namespace
+
+bool DrawProgressBody(const io::ProgressSnapshot& s, float width) {
     if (!s.stage.empty())
         ImGui::TextUnformatted(s.stage.c_str());
     else
@@ -88,17 +91,15 @@ void DrawBody(io::LoadTaskRunner& runner, const io::ProgressSnapshot& s, float w
     ImGui::TextDisabled("%.1f s", s.elapsedMs / 1000.0);
 
     if (!s.cancellable)
-        return;
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ui::Dp(80.0f));
+        return false;
+    ImGui::SameLine(std::max(0.0f, ImGui::GetCursorStartPos().x + width - ui::Dp(80.0f)));
     // Disabled rather than hidden after a press: the body may be between two
     // cancellation checks, and a button that vanishes suggests it did nothing.
     ImGui::BeginDisabled(s.cancelRequested);
-    if (ImGui::Button(s.cancelRequested ? "Cancelling..." : "Cancel", ImVec2(ui::Dp(80.0f), 0.0f)))
-        runner.RequestCancel();
+    const bool pressed = ImGui::Button(s.cancelRequested ? "Cancelling..." : "Cancel", ImVec2(ui::Dp(80.0f), 0.0f));
     ImGui::EndDisabled();
+    return pressed;
 }
-
-} // namespace
 
 void DrawProgressModal(io::LoadTaskRunner& runner) {
     // ImGui itself is the state, rather than a local static: a static would be
@@ -130,7 +131,8 @@ void DrawProgressModal(io::LoadTaskRunner& runner) {
     if (ImGui::BeginPopupModal(label.c_str(), nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
-        DrawBody(runner, s, ui::Dp(420.0f));
+        if (DrawProgressBody(s, ui::Dp(420.0f)))
+            runner.RequestCancel();
         if (const usize queued = runner.Queued(); queued > 0)
             ImGui::TextDisabled("%zu more queued", queued);
         if (!busy)

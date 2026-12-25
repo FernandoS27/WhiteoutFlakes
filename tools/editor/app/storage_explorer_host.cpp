@@ -1,7 +1,10 @@
 #include "app/storage_explorer_host.h"
 
 #include "app/viewer_tuning.h"
+#include "explorer_text.h"
+#include "features/wardrobe_text.h"
 #include "io/file_content_provider.h"
+#include "io/smart/smart_words.h"
 #include "io/storage/storage_paths.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
@@ -63,11 +66,22 @@ void ReadActorsWithFrostFace(tools::StorageExplorer& explorer) {
 #endif
 }
 
+/// Smart Explore's own words in the user's language, and the language the games'
+/// names are read in.
+io::SmartWords WordsNow() {
+    io::SmartWords words;
+    for (const io::SmartWordRow& row : io::SmartWordRows())
+        words.Set(row.word, i18n::tr(row.key));
+    if (const std::string_view locale = GameLocaleOf(i18n::Localizer::instance().current()); !locale.empty())
+        words.locale = locale;
+    return words;
+}
+
 } // namespace
 
-StorageExplorerHost::StorageExplorerHost(renderer::RenderService& service, io::LoadTaskRunner& tasks,
-                                         StorageSession& session, OnActivate onActivate)
-    : service_(service), tasks_(tasks), session_(session), onActivate_(std::move(onActivate)) {}
+StorageExplorerHost::StorageExplorerHost(renderer::RenderService& service, StorageSession& session,
+                                         OnActivate onActivate)
+    : service_(service), session_(session), onActivate_(std::move(onActivate)) {}
 
 StorageExplorerHost::~StorageExplorerHost() = default;
 
@@ -76,22 +90,44 @@ void StorageExplorerHost::SetOpen(bool on) {
     if (!on)
         return;
     if (!explorer_) {
-        explorer_ = std::make_unique<tools::StorageExplorer>(service_);
-        ReadActorsWithFrostFace(*explorer_);
-        // Its opens go on the viewer's task thread, behind the viewer's modal. A
-        // StarCraft II switch walks three quarters of a million manifest entries.
-        explorer_->SetTaskRunner(&tasks_);
+        explorer_ = MakePanel();
         // A double-clicked model opens as a new tab through the explorer's own
         // provider: the viewer wants the path, not the bytes.
         explorer_->SetOnActivate([this](const tools::ActivatedFile& file) { Route(file); });
-        ApplyGameKeys(*explorer_);
-        PrepareWhatItOpens(*explorer_);
         // Before Sync, which prefers the restored game over the settings
         // profile: where the panel points is the user's own setting.
         explorer_->RestoreState(LoadStorageExplorerState());
         stateKey_.clear();
     }
     explorer_->Sync(session_.SettingsProfile());
+}
+
+std::unique_ptr<tools::StorageExplorer> StorageExplorerHost::MakePanel() {
+    tools::SetExplorerTranslator(+[](const char* key) { return i18n::tr(key); });
+    auto panel = std::make_unique<tools::StorageExplorer>(service_);
+    ReadActorsWithFrostFace(*panel);
+    // On a thread of its own, behind the panel's own bar: the viewer stays in use
+    // while a game's storage opens.
+    panel->SetBackgroundLoading(true);
+    panel->SetSmartWords(WordsNow());
+    language_ = i18n::Localizer::instance().generation();
+    ApplyGameKeys(*panel);
+    PrepareWhatItOpens(*panel);
+    return panel;
+}
+
+void StorageExplorerHost::FollowLanguage() {
+    const u32 now = i18n::Localizer::instance().generation();
+    if (language_ == now)
+        return;
+    language_ = now;
+    for (tools::StorageExplorer* panel : {explorer_.get(), picker_.get()})
+        if (panel)
+            panel->SetSmartWords(WordsNow());
+}
+
+bool StorageExplorerHost::Loading() const {
+    return (open_ && explorer_ && explorer_->Loading()) || (pickerOpen_ && picker_ && picker_->Loading());
 }
 
 // A product's install path and (for World of Warcraft, the difference between
@@ -139,17 +175,12 @@ void StorageExplorerHost::Shutdown() {
 }
 
 void StorageExplorerHost::MakePicker() {
-    picker_ = std::make_unique<tools::StorageExplorer>(service_);
-    ReadActorsWithFrostFace(*picker_);
-    picker_->SetTaskRunner(&tasks_);
+    picker_ = MakePanel();
     picker_->SetOnActivate([this](const tools::ActivatedFile& file) { RoutePick(file); });
     picker_->SetOnActivateMany([this](const std::vector<tools::ActivatedFile>& files) { RoutePickMany(files); });
-    ApplyGameKeys(*picker_);
-    PrepareWhatItOpens(*picker_);
     picker_->SetGameLocked(true);
     picker_->SetTypesLocked(true);
-    // Walked once for every kind, so a texture pick after an effect pick
-    // re-filters rather than reopens.
+    // Every kind a field may ask for; what it asks for is the box that is ticked.
     picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects | io::BrowseType::Models |
                           io::BrowseType::FaceFx);
     // The tree: a pick is a search for one file, and its preview is big enough
@@ -195,7 +226,7 @@ bool StorageExplorerHost::PickerOnGame() const {
 }
 
 void StorageExplorerHost::FollowPickGame() {
-    // An open in flight comes back here from NewFrame once it lands.
+    // An open in flight comes back here from NewFrame once there is something of it.
     if (picker_->Opening() || !picker_->IsOpen() || PickerOnGame())
         return;
     if (picker_->OpenGame(pickGame_, pickHeroes_))
@@ -280,9 +311,10 @@ void StorageExplorerHost::RoutePickMany(const std::vector<tools::ActivatedFile>&
 }
 
 void StorageExplorerHost::NewFrame(f32 dt) {
+    FollowLanguage();
     if (pickerOpen_ && picker_) {
-        // Every frame, because the mask only takes once an open has walked the
-        // storage; a no-op after that.
+        // Every frame, because the mask only takes once there is a list; a no-op
+        // after that.
         FollowPickGame();
         if (picker_->IsOpen() && !picker_->Opening())
             picker_->SetBrowseTypes(ListedFor(pickKind_));

@@ -20,7 +20,6 @@
 
 namespace whiteout::flakes::io {
 class IContentProvider;
-class LoadTaskRunner;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -38,13 +37,15 @@ class StorageExplorerHost {
 public:
     using OnActivate = std::function<void(const tools::ActivatedFile&)>;
 
-    StorageExplorerHost(renderer::RenderService& service, io::LoadTaskRunner& tasks,
-                        StorageSession& session, OnActivate onActivate);
+    StorageExplorerHost(renderer::RenderService& service, StorageSession& session, OnActivate onActivate);
     ~StorageExplorerHost();
 
     bool IsOpen() const {
         return open_;
     }
+    /// A shown panel is still loading its storage: what a scripted run waits
+    /// for. The panel itself is in use meanwhile.
+    bool Loading() const;
     /// Showing re-syncs the panel with what the host knows every time, not only
     /// the first: a listfile adopted beside a model opened after the panel was
     /// built would otherwise never reach it. Sync reopens only when something
@@ -122,6 +123,10 @@ private:
     /// Where a product's storage lives, as both panels are told.
     void ApplyGameKeys(tools::StorageExplorer& panel);
     void PrepareWhatItOpens(tools::StorageExplorer& panel);
+    /// A new panel, with all that both of them are told.
+    std::unique_ptr<tools::StorageExplorer> MakePanel();
+    /// Hand the panels their words again when the language changed.
+    void FollowLanguage();
     void MakePicker();
     /// Whether the picker shows the game the armed pick is for.
     bool PickerOnGame() const;
@@ -129,7 +134,6 @@ private:
     void FollowPickGame();
 
     renderer::RenderService& service_;
-    io::LoadTaskRunner& tasks_;
     StorageSession& session_;
     OnActivate onActivate_;
     std::function<void(const std::string&)> pick_;
@@ -147,6 +151,8 @@ private:
     /// the write waits for it to settle.
     std::string stateKey_;
     f32 saveDelay_ = 0.0f;
+    /// Of the catalog the panels have their words from.
+    u32 language_ = 0;
 };
 
 } // namespace whiteout::flakes

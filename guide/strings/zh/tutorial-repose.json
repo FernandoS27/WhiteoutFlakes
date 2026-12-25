@@ -4,7 +4,6 @@
   "title": "教程：兽人步兵的静止姿势",
   "nav": "兽人步兵的静止姿势",
   "standfirst": "Warcraft III Definitive Edition 的模型播放起来没问题，静止起来却不对劲：没有动画带动它的时候，兽人步兵是一副扭曲的蹲姿，斧子举过头顶。{{UI:edit.repose}}给它一个值得在上面干活的静止姿势。按一下，它就站成它的 Reforged 模型静止时的姿势；头和手再手动摆好；然后这个姿势成为静止姿势，而每个动画都照旧播放。共八步，每一步都有一段可以播放的片段，全部在{{UI:ribbon.mode.nodes}}里完成。",
-
   "alt.before": "节点工作区里的兽人步兵，文件里它静止时就是这样：蹲着，身体扭曲，持斧的手臂举过头顶，身上用白色绘制着骨架。",
   "fig.before": "游戏自带的静止姿势。",
   "alt.done": "同一个兽人步兵，正对着视图站立，双臂向外下方伸开，骨架为白色。",
@@ -13,7 +12,6 @@
   "intro.p2": "这些步骤跟随一段操作录像，每一步都写明按了什么，以及它为什么管用。模型来自游戏自己的归档文件，所以这需要在程序找得到的地方安装带有 Definitive Edition 美术资源的 Warcraft III。不会有任何东西写回游戏。如果你对窗口的各个部分还不熟悉，先读<a href=\"index.html\">窗口</a>，再读<a href=\"nodes.html\">节点</a>，了解这一切发生在其中的那个工作区。",
   "intro.clips": "<strong>带播放标记的图片是一段片段。</strong>它显示的是这一步结束时的样子。单击它可以观看这一步，再单击一次回到静止画面。片段没有声音，录像中的停顿已经剪短。",
   "intro.warn": "<strong>琥珀色边框的方框是警告。</strong>这段录像是第一次尝试，看得出来：它转错了关节，撤销了两次拖动，两只手都是凭目测移动的，勾选了一个没必要勾的勾选框，最后没有保存就停了。每一处都在发生的地方标了出来，并写明应该怎么做。",
-
   "h.tools": "用到的东西",
   "tools.p1": "八样东西，都用程序自己的话来说明。下面的步骤会说明每一样在什么时候按。",
   "th.tool": "工具",
@@ -29,17 +27,15 @@
   "where.tab.end": "{{UI:edit.panel.tab.repose}}选项卡的末尾",
   "says.gizmo": "两个操控器。{{UI:edit.repose}}打开时，它们移动的东西进入姿势，网格随之而动。",
   "tools.p2": "有两个词贯穿始终。<strong>姿势</strong>是{{UI:edit.repose}}搭出来的东西：每个关节的一次转动或移动，叠加在静止姿势之上，丢掉它和做出它一样容易。<strong>静止姿势</strong>则是模型本身。第 3 步到第 6 步里没有任何操作碰到模型；第 7 步碰了，只碰一次。",
-
   "h.open": "1. 打开兽人步兵",
   "open.p1": "Definitive Edition 的美术资源在游戏的 <code>_de.w3mod</code> 文件夹里。Reforged 的在它旁边的 <code>_hd.w3mod</code> 里。",
   "open.1": "按功能区{{UI:ribbon.group.tools}}组里的{{UI:ribbon.explorer}}。{{UI:menu.tools.storage_explorer}}在视图上方打开。",
-  "open.2": "把游戏选为 Warcraft III，依次进入 <code>_de.w3mod</code>、<code>units</code> 和 <code>orc</code>，直到 <code>grunt</code>。录像里的存储浏览器把文件列成一棵树，而且已经在那里了，那是上一次浏览留下的位置。",
+  "open.2": "把游戏选为 Warcraft III，列表切换到{{UI:storage.look.raw}}，依次进入 <code>_de.w3mod</code>、<code>units</code> 和 <code>orc</code>，直到 <code>grunt</code>。录像里的存储浏览器把文件列成一棵树，而且已经在那里了，那是上一次浏览留下的位置。",
   "open.3": "双击 <code>grunt.mdx</code>。模型在一个独立的选项卡中打开并播放，窗口右上方的那一行给出它的完整路径。",
   "open.4": "用角上的叉号关闭存储浏览器。",
   "open.5": "录像里接着在功能区的{{UI:toolbar.animation}}列表里选了 <code>Stand 1</code>，并把视图转到正面。兽人步兵像在游戏里一样站着、呼吸着。这里看不出任何问题。",
   "alt.open": "预览中从正面看的兽人步兵，站着，斧子低垂，上方的功能区显示动画 Stand 1。",
   "fig.open": "游戏里播放出来的模型。毛病出在一个任何动画都不显示的姿势上。",
-
   "h.edit": "2. 进入编辑模式，转到节点",
   "edit.1": "按{{UI:ribbon.edit}}：“{{UIT:ribbon.edit.tip}}”。它下面落下一份列表，列出转换时可以整理的内容。",
   "edit.2": "让{{UI:settings.general.optimize_keep_tpose}}保持勾选，它本来就是勾着的。它的工具提示是：“{{UIT:settings.general.optimize_keep_tpose_tip}}”然后按{{UI:ribbon.edit.enter}}。",
@@ -49,7 +45,6 @@
   "alt.edit": "处于编辑模式的窗口，侧栏上节点亮着，兽人步兵蹲在视图右侧，身上绘制着骨架。",
   "fig.edit": "{{UI:ribbon.edit}}，{{UI:ribbon.edit.enter}}，然后是侧栏上的{{UI:ribbon.mode.nodes}}。途中指针在 {{UI:ribbon.mode.uv}} 上停了一下，但没有按下去。",
   "edit.note": "<strong>为什么这样的静止姿势播放起来是对的。</strong>关键帧写的是骨骼去哪里，是从它静止的位置量起的。把一根骨骼的静止位置摆歪，再给每个关键帧加上把它掰回来的那个转动，动画看上去就和建在好的静止姿势上的动画一样。Definitive Edition 的许多文件就是这样，所以玩游戏的人谁也看不出来。",
-
   "h.solve": "3. 打开摆姿势，然后求解",
   "solve.p1": "在{{UI:ribbon.mode.nodes}}里，{{UI:edit.move}}和{{UI:edit.rotate}}挪动的是蒙皮之下的骨架，网格留在原地不动。{{UI:edit.repose}}改变了这一点：“{{UIT:edit.repose.tip}}”",
   "solve.1": "按功能区{{UI:ribbon.group.transform}}组里的{{UI:edit.repose}}。面板转到它的{{UI:edit.panel.tab.repose}}选项卡，{{UI:edit.space}}和{{UI:edit.snap}}下面出现了亮着的{{UI:edit.auto_ik}}。",
@@ -63,7 +58,6 @@
   "fig.solve": "{{UI:edit.repose}}，勾选一项，然后{{UI:edit.tpose.solve}}。为了到达这个姿势，两条手臂分别转了 89 度和 67 度，两条腿分别转了 67 度和 99 度。",
   "solve.note": "<strong>模型还没有改变。</strong>姿势叠加在静止姿势之上，网格、轴心和关键帧都和原来一样。按住 {{KEY1:repose_compare}} 可以看到静止姿势而不是摆出的姿势。选项卡末尾的{{UI:edit.repose.discard}}会清空姿势：“{{UIT:edit.repose.discard.tip}}”",
   "solve.since": "<strong>自这段录像以来，程序已有变化。</strong>{{UI:edit.tpose}}一节现在有六个勾选项：{{UI:edit.tpose.rules.fingers}}排在{{UI:edit.tpose.rules.hands}}之后，六项一开始全部勾选，其中包括{{UI:edit.tpose.rules.spine}}。对照孪生求解时，兽人步兵现在还会得到孪生脊柱的形状和手指的弯曲，头部也会朝向前方，这正是第 5 步的第一次转动手动做的事。第 4、5 步仍然展示如何手动设置关节；头部需要的调整可能比录像里少。",
-
   "h.head": "4. 把头抬起来",
   "head.p1": "求解之后，兽人步兵的头还低着，并且歪向一侧，脸埋在角的下面。报告对此没有异议：它的{{UI:edit.tpose.score.head}}一行比较的是从颈部最后一个关节向上通到头部的那根骨骼与孪生的对应骨骼。它不看脸朝向哪里，按它的量法，这个头是对的。眼睛看到的却不是这样，接下来的两步都是凭眼睛做的。",
   "head.1": "按功能区{{UI:ribbon.group.selection}}组里的{{UI:edit.select_list}}（{{KEY1:select_list}}）。在它顶部的输入框里输入 <code>head</code>：树里只留下匹配的行和它们上级的行。单击 <code>bone_head</code>，按{{UI:edit.list.select}}。",
@@ -77,7 +71,6 @@
   "head.warn.neck": "<strong>录像的第一次尝试用错了关节。</strong>在这段片段之前，它打开{{UI:edit.select_list}}，输入 <code>head</code>，选的却是 <code>neck_C0_1_jnt</code>，在 <code>bone_head</code> 上面两行。它用{{UI:edit.rotate}}把那个关节转了两次，又用{{UI:edit.undo}}撤回了第二次。第一次转的十度则一直留在姿势里，直到最后，算作“你的”之一。如果你转动了一个本不想动的关节，就按{{UI:edit.undo}}（{{KEY1:undo}}），直到选项卡顶部的计数恢复原样。",
   "head.note": "<strong>报告现在把头列了出来，这一步做完时偏差是 45 度。</strong>抬头的操作让那一行所测量的骨骼偏离了孪生的对应骨骼。在这个模型上，那一行和眼睛看到的并不一致，而姿势成为静止姿势时，没有任何东西去读那一行。以眼睛为准。",
   "head.warn.far": "<strong>拖过头了要撤销，而不是往回拖。</strong>在这段片段之后，录像又从侧面把头拖了一次，报告上的数字猛地一跳，于是它按了{{UI:edit.undo}}。这是正确的做法：{{UI:edit.undo}}会把颈部的每个关节都精确地放回去，而凭目测再拖一次做不到这一点。",
-
   "h.turn": "5. 把头转向正面",
   "turn.1": "头仍然选中着，选{{UI:edit.rotate}}（{{KEY1:rotate}}）。标牌上写着{{UI:edit.repose.plate.turn}}，操控器是一组圆环，每根轴一个。",
   "turn.2": "拖动平绕在头周围的那个圆环，让头面向前方。操控器处的读数随着拖动变化；录像里停在 37 度。",
@@ -86,7 +79,6 @@
   "alt.head.turn": "从前侧方看的兽人步兵，头竖直并面向前方，身上绘制着骨架，什么都没有选中。",
   "fig.head.turn": "两个圆环：一个让头面向前方，一个把它往上抬。",
   "turn.note": "<strong>你转动的时候，报告里“头”的那一行不会变。</strong>它测量的是向上通到头部的那根骨骼，而绕头自己的关节转动，并不会改变那根骨骼的位置。这两次转动之前和之后，那一行都是 45.1。",
-
   "h.hands": "6. 把双手往外摆",
   "hands.p1": "这一步全凭喜好。求解把手臂摆在了 Reforged 兽人步兵的手臂所在的位置。录像里想让双手离身体更远一些。",
   "hands.1": "单击一只手腕处的关节。单击之前把指针停在关节上，会显示它的名称：这一个是 <code>arm_L0_end_jnt</code>。",
@@ -97,7 +89,6 @@
   "alt.off": "报告的“仍有偏差”列表：两条手臂共四行，偏差在 9.4 到 12.5 度之间，还有“头”的一行，45.1 度。",
   "fig.off": "两次拖动之后报告的内容。",
   "hands.warn": "<strong>两只手都是凭目测拖的，结果两条手臂不一样。</strong>报告显示左臂偏离目标 11.2 度和 12.5 度，右臂是 9.4 度和 11.0 度。在第一次拖动之前，先勾选选项卡顶部的{{UI:edit.repose.mirror_drag}}：“{{UIT:edit.repose.mirror_drag.tip}}”这样拖一次，两条手臂就一样地移动，不需要拖第二次。",
-
   "h.rest": "7. 把它设为静止姿势",
   "rest.1": "单击视图的空白处，让什么都不选中，然后绕着人物环视一圈。这是模型改变之前的最后一眼。",
   "rest.2": "把选项卡滚到末尾。{{UI:edit.repose.animations}}设的是{{UI:edit.repose.animations.before}}：“{{UIT:edit.repose.animations.before.tip}}”不要动它。",
@@ -112,19 +103,16 @@
   "alt.rest": "从正面看的站立的兽人步兵，骨架为白色，摆姿势选项卡的第一行写着“已摆姿 0 个，你的 0 个”。",
   "fig.rest": "环视一圈，选项卡的末尾，然后是{{UI:edit.repose.make_rest}}。",
   "rest.warn": "<strong>录像里先勾选了{{UI:edit.repose.favour}}，其实没有必要。</strong>它的工具提示是：“{{UIT:edit.repose.favour.tip}}”在录像的报告里，这一勾选让已移动的顶点从 8070 个变成 8662 个，多出了“静止网格移动模型的 4.76%”这一行，而最差顶点没有变化，因为那一行测量的东西不受这个勾选的影响。如果这个静止姿势是你打算在上面干活的，就不要勾选它：这样得到的静止姿势正好就是你摆出的那个姿势。",
-
   "h.preview": "8. 播放",
   "preview.1": "在侧栏上选{{UI:ribbon.mode.preview}}。<code>Stand 1</code> 像第 1 步里那样播放。",
   "preview.2": "在{{UI:toolbar.animation}}列表里选 <code>Walk 1</code>，环绕看看，再回到 <code>Stand 1</code>。动画还是游戏自带的那些，静止姿势却不是游戏自带的了。",
   "alt.preview": "预览中从正面看的兽人步兵，站着，斧子低垂，和第 1 步里一样。",
   "fig.preview": "和更改之前一样的两个动画。",
-
   "h.save": "然后保存",
   "save.warn": "<strong>录像到这里就停了，没有保存。</strong>选项卡名称上的圆点还在，关闭选项卡就会丢掉新的静止姿势。",
   "save.1": "按功能区里的{{UI:app.save}}（{{KEY1:file_save}}）。模型来自游戏，还没有自己的文件，所以第一次保存会要你起一个名字。它的工具提示是：“{{UIT:edit.save.tip_new}}”。",
   "save.2": "想要一个游戏能读的文件，就按{{UI:ribbon.export}}，选{{UI:menu.file.export_mdx}}。",
   "save.p1": "不管用哪种方式，游戏自己的文件都保持原样。模型是从它的归档文件里读出来的，你保存的是属于你自己的文件。",
-
   "h.next": "接下来",
   "next.p1": "选项卡里的东西比录像用到的多。{{UI:edit.tpose.strict_t}} 求解的是教科书式的 T 姿势，而不是 Reforged 的姿势：“{{UIT:edit.tpose.strict_t.tip}}”{{UI:edit.repose.clip}}从某个动画的某一刻起步：“{{UIT:edit.repose.clip.take.tip}}”{{UI:edit.repose.selection}}下面的四个按钮则作用于你选中的关节：{{UI:edit.wheel.repose.zero}}、{{UI:edit.wheel.repose.mirror}}、{{UI:edit.wheel.repose.straighten}}和{{UI:edit.wheel.repose.match}}。",
   "next.p2": "现在，没有东西带动它的时候，兽人步兵是站着的，那些从静止姿势出发的工作区也就有了出发点：<a href=\"mesh.html\">网格</a>用来改变它的形状，<a href=\"skin.html\">蒙皮</a>用来调整它的权重，<a href=\"animations.html\">动画</a>用来给它摆姿势和设关键帧。Definitive Edition 的其他任何模型都可以用同样的办法站起来；如果求解之后没有你想改的地方，第 1 步到第 3 步加上第 7 步就是全部。"

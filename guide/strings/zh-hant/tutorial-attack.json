@@ -4,7 +4,6 @@
   "title": "教學：騎士的攻擊",
   "nav": "騎士的攻擊",
   "standfirst": "上一篇教學的騎士握著劍，卻沒有可以揮它的動畫：23 個動畫，沒有一個是攻擊。Warcraft III 的劍聖則有兩個攻擊動畫。先用{{UI:workshop.tool.anim_transfer}}把它們帶過來，用{{UI:workshop.tool.anim_layers}}把它們混進騎士自己的架勢，再用{{UI:workshop.tool.reduce_keys}}刪減關鍵影格；工具做到這裡為止，剩下的就手動修正：雙手的握法、劍身的轉向，還有一隻陷在地面底下的腳。共二十二個步驟，橫跨{{UI:ribbon.mode.workshop}}和{{UI:ribbon.mode.animations}}，每一步都有一段可以播放的短片。",
-
   "alt.before": "處於「預覽」、從正面看到的騎士，站著，劍橫在胸前。「動畫」清單在它上方展開，捲到了結尾：Cinematic Sitting One、Cinematic Standard One、Cinematic Wave One、Stand 6、Stand Ready 1、Cinematic Walk One、Stand Victory 1 和 Stand 3。",
   "fig.before": "做之前：{{UI:toolbar.animation}}清單，捲到了最後一項。二十三個動畫，沒有一個是攻擊。",
   "alt.after": "「動畫」工作區中從正面看到的騎士，身上畫著骨架，揮擊到一半：雙膝彎曲，兩個拳頭都握著劍柄，劍斜向左上方橫過身體。",
@@ -14,7 +13,6 @@
   "intro.game": "<strong>這一頁需要遊戲。</strong>兩個攻擊動畫取自 Warcraft III Definitive Edition 的劍聖，程式會在步驟 2 從遊戲自己的檔案裡把它讀出來。沒有遊戲的話，步驟 2 另有一個入口可以用你自己的模型檔案，而完成的範例會讓你看到這一頁最後做成什麼樣子。",
   "intro.clips": "<strong>帶有播放標記的圖片是短片。</strong>它顯示的是該步驟結束時的樣子。按一下就能觀看這個步驟，再按一下則回到靜態畫面。短片不帶聲音，停頓也已經剪短。",
   "intro.warn": "<strong>琥珀色邊框的方框是提醒。</strong>下面有兩個，在步驟 13 和步驟 17，說的都是錄影做了、而這件工作其實不做更好的事。",
-
   "h.tools": "用到的東西",
   "tools.p1": "共八樣，都用程式自己的話來說明。下面的步驟會說每一樣在什麼時候按。",
   "th.tool": "工具",
@@ -34,13 +32,11 @@
   "plan.4": "<a href=\"#bone\">手動</a>，步驟 11 到 19：雙手握劍，劍身轉成劈砍的方向，前腳從地面裡抬出來。",
   "plan.5": "<a href=\"#again\">整理</a>，步驟 20 到 22：再刪減一次關鍵影格，刪除借來的動畫，為新動畫命名，然後儲存檔案。",
   "tools.p4": "這裡沒有什麼是難以收回的。每按一下，對{{UI:edit.undo}}（{{KEY1:undo}}）來說都是一步，而磁碟上的檔案要到步驟 22 才會動到。",
-
   "part.1": "第 1 部分 · 借用",
   "part.2": "第 2 部分 · 混合",
   "part.3": "第 3 部分 · 刪減",
   "part.4": "第 4 部分 · 手動",
   "part.5": "第 5 部分 · 整理",
-
   "h.open": "1. 開啟騎士",
   "open.1": "按功能區裡的{{UI:ribbon.open}}（{{KEY1:file_open}}），選擇 <code>samples</code> 資料夾中的 <code>two_handed_obsidian_knight_sword_set.wem</code>。",
   "alt.box": "「選擇設定檔開啟」對話方塊：檔案的名稱、要以哪個設定檔開啟模型的問題，以及三個選項，Warcraft III (Classic)、Warcraft III (Reforged) 和 Warcraft III (Definitive Edition)，各自標著「檔案內含」，選的是第三個，下方是「開啟」和「取消」按鈕。",
@@ -50,20 +46,18 @@
   "open.4": "開啟功能區裡的{{UI:toolbar.animation}}清單，像這一頁最上面的短片那樣，把滑鼠滾輪滾到清單的結尾。裡面有 23 個動畫：幾個站立、一個行走、一個死亡、一排過場姿勢、一個 <code>Stand Ready 1</code> 和一個 <code>Stand Victory 1</code>。沒有攻擊。",
   "alt.open": "剛開啟、處於「預覽」的騎士，從它的左前上方看過去，劍橫在胸前，檢視上方有一個分頁，視窗右上角有「以 Warcraft III (Definitive Edition) 編輯」字樣。",
   "fig.open": "{{UI:ribbon.open}}、那個檔案、那個問題，然後是處於{{UI:ribbon.mode.preview}}的騎士。",
-
   "h.donor": "2. 選擇來源模型",
   "donor.p1": "動畫來自另一個模型，也就是來源模型。這裡用的是劍聖，獸人的英雄。它的骨架和騎士的骨架屬於同一個家族：兩者的骨骼大多同名。",
   "donor.1": "在側邊欄上選擇{{UI:ribbon.mode.workshop}}。它的面板一開啟，顯示的是第一個工具，{{UI:workshop.tool.anim_transfer}}，並寫著：「{{UIT:workshop.donor.none}}」如果面板停在另一個工具上，也就是先前用過的那個，就點一下面板頂端的{{UI:workshop.tool.anim_transfer}}圖示。",
   "donor.2": "按{{UI:workshop.donor.storage}}：「{{UIT:workshop.donor.storage.tip}}」{{UI:menu.tools.storage_explorer}}會在檢視上方開啟，面板裡也有一行說明它在等什麼：「{{UIT:workshop.donor.storage.waiting}}」",
   "alt.explorer": "「儲存空間瀏覽器」：「Game」選擇框選的是 Warcraft III，「Models」和「Effects」已勾選，「Filter」輸入框是空的，資料夾樹狀結構中 heroblademaster 已展開，其中的 heroblademaster.mdx 已標示；右側是路徑 _de.w3mod\\units\\orc\\heroblademaster\\heroblademaster.mdx，下方是劍聖的一張小圖：一個綠色的獸人，背上插著旗幟，拿著一把長長的彎刀。",
   "fig.explorer": "停在劍聖檔案上的{{UI:menu.tools.storage_explorer}}。",
-  "donor.3": "找到劍聖的檔案。錄影中，瀏覽器開啟時就在上次使用的位置，也就是這個檔案上。要從頭走到那裡，就在標著「Game」的選擇框裡選擇 Warcraft III，並在寫著「Filter」的輸入框裡輸入 <code>heroblademaster</code>。樹狀結構只留下含有相符項目的資料夾。展開 <code>_de.w3mod</code>，再依序展開 <code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，然後按一下 <code>heroblademaster.mdx</code>：瀏覽器的右側會顯示路徑和模型。",
+  "donor.3": "找到劍聖的檔案。錄影中，瀏覽器開啟時就在上次使用的位置，也就是這個檔案上。要從頭走到那裡，就在標著「Game」的選擇框裡選擇 Warcraft III，把清單切換到{{UI:storage.look.raw}}，並在寫著「Filter」的輸入框裡輸入 <code>heroblademaster</code>。樹狀結構只留下含有相符項目的資料夾。展開 <code>_de.w3mod</code>，再依序展開 <code>units</code>、<code>orc</code> 和 <code>heroblademaster</code>，然後按一下 <code>heroblademaster.mdx</code>：瀏覽器的右側會顯示路徑和模型。",
   "donor.4": "在檔案上按兩下。過一兩秒，面板就會寫出來源模型的名稱 <code>heroblademaster</code>，並算出它的內容：「167 個節點，16 個動畫」。用瀏覽器右上角的叉號把它關閉。",
   "donor.5": "騎士已經在做新的動作了。工具一開啟，{{UI:workshop.preview}}就是勾選的，所以來源模型清單裡的第一個動畫，它的 <code>Stand 2</code>，正在騎士的骨架上播放。模型本身還沒有任何改變。",
   "alt.donor": "已選好來源模型的「工坊」：檢視中的騎士擺著不屬於它自己的姿勢，雙腳分開，劍平舉在腰際，右手舉在頭旁；面板寫著 heroblademaster、167 個節點和 16 個動畫，下方是一份全部勾選的動畫清單。",
   "fig.donor": "{{UI:ribbon.mode.workshop}}、{{UI:workshop.donor.storage}}、按兩下，然後是面板裡的來源模型。",
   "donor.note": "<strong>另外兩個入口。</strong>{{UI:workshop.donor.pick}}從磁碟取用模型檔案：「{{UIT:workshop.donor.pick.tip}}」{{UI:merge.tab}}則取用在程式另一個分頁中開啟的模型。手邊沒有遊戲時，兩者都派得上用場。",
-
   "h.transfer": "3. 試看、挑選、移轉",
   "xfer.1": "在{{UI:workshop.clips}}底下選擇{{UI:workshop.clips.selected}}：「{{UIT:workshop.clips.selected.tip}}」清單裡的勾選全部取消。按了這一下之後，視窗會停住兩秒左右，接下來按的兩下也都一樣。程式正在工作，只是畫面上沒有任何東西這麼說。",
   "xfer.2": "在清單中按一下 <code>Attack 1</code> 這個名稱。在名稱上按一下，就會在騎士身上播放那個動畫：「{{UIT:workshop.preview.tip}}」騎士蹲低擺出劍聖的架勢，把劍舉過頭頂再往下劈，一遍又一遍。",
@@ -81,7 +75,6 @@
   "xfer.read.3": "<strong>「已匹配 66 / 82」</strong>，在{{UI:workshop.equivalence}}表格的上方，說的是騎士有多少根骨骼找到了可以跟隨的來源模型骨骼。表格說明是哪些：配成對的地方是一個綠點和一個名稱，來源模型沒有東西可給的地方則是{{UI:workshop.match.none}}，例如頭盔和羽飾的那幾列。錄影就照工具配好的對來用。",
   "xfer.read.4": "<strong>劍。</strong>移轉不會給劍的骨骼任何來自來源模型的關鍵影格。新動畫裡移轉沒有給關鍵影格的東西，它會用這個模型自己的 <code>Stand 1</code> 來填補：在這裡，就是通往左手的連結和握法的關鍵影格，都是上一篇教學留下的樣子。所以不必按任何東西，劍在兩個攻擊動畫裡都跟著手走。",
   "xfer.note": "<strong>{{UI:workshop.tool.track_sets}}，順道一提。</strong>前往下一個工具的途中，錄影進{{UI:workshop.tool.track_sets}}看了一眼，什麼都沒按。這個檔案有一個軌道集，<code>LowerBody</code>，下一部分的圖層可以只限於它的軌道。這一頁則是每條軌道都疊。",
-
   "h.main": "4. 主動畫",
   "main.p1": "單位在兩次揮擊之間等待時，Warcraft III 播放的是它的 <code>Stand Ready</code>。借來的攻擊動畫，開頭和結尾都是劍聖站的樣子：身子壓低，單手持劍。接在騎士自己的 <code>Stand Ready 1</code> 後面播放，兩端都會跳一下。",
   "alt.starts": "從正面看到的騎士，處於借來的攻擊動畫的第一個影格：雙膝彎曲，只有左手握劍，劍斜向上橫過身體，右手離開了劍柄。",
@@ -95,7 +88,6 @@
   "alt.main": "選好主動畫的「動畫圖層」：騎士在攻擊動畫的結尾壓低著身子，面板寫著 Attack 1、長度 1167 ms 和「還沒有圖層」，檢視下方的橫條上，一道名為 Attack 1 分層的紅色長條位於名為 Attack 1 的紫色長條之上。",
   "fig.main": "{{UI:workshop.tool.anim_layers}}，以 <code>Attack 1</code> 作為{{UI:layers.main}}。",
   "main.note": "<strong>橫條開啟時只顯示十分之一秒。</strong>它的尺規從 0 到 .1，所以兩道長條都從右邊超了出去。步驟 5 會把它們都收進來。",
-
   "h.layer": "5. 把架勢疊上去",
   "layer.1": "開啟{{UI:layers.add}}，選擇靠近清單結尾的 <code>Stand Ready 1</code>。攻擊不見了，騎士擺著它的架勢站著呼吸。圖層剛新增時權重為 1，疊上每一條軌道，涵蓋它的整個長度：它把主動畫完全蓋住了。",
   "layer.2": "按橫條讀數旁邊的方形按鈕，{{UI:layers.strip.frame}}：「{{UIT:layers.strip.frame.tip}}」。現在尺規延伸到 1.5 s，三道長條都完整顯示。主動畫的那道在 1.167 s 結束。圖層和新動畫的在 1.5 s 結束，也就是 <code>Stand Ready 1</code> 的長度。",
@@ -106,7 +98,6 @@
   "layer.read.2": "<strong>{{UI:layers.bar.start}}、{{UI:layers.bar.length}}和{{UI:layers.bar.speed}}</strong>：橫條上的那道長條，以數字表示。圖層建立時，{{UI:layers.bar.repeat}}就是勾選的：「{{UIT:layers.bar.repeat.tip}}」。",
   "layer.read.3": "<strong>{{UI:layers.bar.blend_in}}和{{UI:layers.bar.blend_out}}</strong>：「{{UIT:layers.bar.blend.tip}}」。兩者都維持在 0。它們讓圖層在開始處淡入、在結束處淡出，而這個圖層要的正好相反：要它在兩端，而不是在兩端之間。",
   "layer.read.4": "<strong>{{UI:layers.weight}}</strong>：一張圖表，畫出圖層的權重在新動畫整個長度上的變化。圖層剛新增時，它是一條位於 1.0 的水平線，只有開頭的一個關鍵影格。步驟 6 會塑造它的形狀。",
-
   "h.weight": "6. 權重",
   "weight.p1": "架勢應該佔有第一個和最後一個影格，中間的揮擊則留給攻擊動畫。也就是兩端的權重為 1、中間為 0，這需要四個關鍵影格。",
   "weight.1": "趁讀數在揮擊中段的某處時，按橫條上的{{UI:layers.pause}}（{{KEY1:play_pause}}）。錄影停在 0.760 s。這樣檢視顯示的，就是權重在那一刻的作用。",
@@ -122,13 +113,11 @@
   "fig.curve": "完成的線。",
   "weight.keys": "錄影的四個關鍵影格：開頭為 1，大約 0.18 s 處為 0，大約 1.01 s 處為 0，結尾 1.167 s 處為 1。圖表不印出數字，所以中間那兩個是從圖片上量出來的。兩端各有六分之一秒，騎士歸架勢所有，其餘的時間則歸攻擊動畫。",
   "weight.note": "<strong>為什麼選{{UI:layers.curve.ease}}。</strong>緩動的線離開關鍵影格時是水平的，抵達時也是水平的。架勢輕輕放開，又輕輕接手，而這條線在途中絕不會衝過 0 或 1。",
-
   "h.play": "7. 播放，從每一面看",
   "play.1": "按橫條上的{{UI:layers.play}}。騎士擺著架勢站著，蓄勢，劈砍，動畫結束時又回到架勢：劍聖的攻擊，夾在騎士自己姿勢的兩個片刻之間。",
   "play.2": "在播放時轉動檢視，從側面和上方看一看。",
   "alt.play": "正在播放混合後攻擊動畫的「動畫圖層」，從騎士的左前方看：騎士揮擊到一半，檢視下方的橫條上有三道長條，播放頭正橫越它們。",
   "fig.play": "混合的結果，播放並從三面觀看。",
-
   "h.bake": "8. 命名並烘焙",
   "bake.p1": "檢視中播放的東西，是在你觀看的當下算出來的。烘焙則把它寫進模型，成為和其他動畫並列的一個新動畫。",
   "bake.1": "面板底部的{{UI:layers.bake}}底下，有一個欄位放著新動畫將得到的名稱：<code>Attack 1 分層</code>。拖曳選取其中 <code>Attack 1</code> 後面的部分，輸入 <code>New</code>，讓它寫成 <code>Attack 1 New</code>。",
@@ -138,7 +127,6 @@
   "fig.bake": "名稱、按鈕，還有回應。",
   "bake.note": "<strong>那一行琥珀色的字。</strong>烘焙一完成，按鈕上方就出現一行字：「{{UIT:animations.name.duplicate}}」。欄位裡還是剛才用過的名稱，而現在已經有一個叫這個名稱的動畫了。它說的是用同一個名稱再烘焙一次的情形，並不會阻止任何事。欄位裡一換成沒人用的名稱，它就消失。",
   "bake.kept": "<strong>圖層會留著。</strong>長條和權重屬於工具，不屬於模型。分頁開著的期間，它們維持原樣，可以修改之後再烘焙一次，而儲存的檔案不會保留它們。步驟 9 就用到了這一點。",
-
   "h.second": "9. 第二個攻擊動畫",
   "second.1": "開啟{{UI:layers.main}}，選擇 <code>Attack 2</code>。它現在是清單裡的倒數第二個：剛烘焙的動畫排在它後面。",
   "second.2": "圖層維持原來的樣子。清單下方的那幾列現在是主動畫長條自己的，它的{{UI:layers.bar.length}}寫著 1133 ms：這個攻擊動畫比第一個短兩個影格。在{{UI:layers.list}}底下的清單中按一下圖層的那一列，它的各列和權重圖表就回來了。",
@@ -157,7 +145,6 @@
   "alt.second.bake": "第二次烘焙之後面板的底部：名稱 Attack 2 New、那一行琥珀色的字、按鈕，以及「已烘焙「Attack 2 New」：187 條軌道，6155 個關鍵影格」那一行。",
   "fig.second.bake": "第二個名稱，第二次烘焙。",
   "second.note": "<strong>把圖層留給另一個主動畫用時，</strong>烘焙之前要檢查兩件事：它的長條結束在新的主動畫長條結束的地方，而且沒有權重關鍵影格留在結尾之後。",
-
   "h.reduce": "10. {{UI:workshop.tool.reduce_keys}}",
   "reduce.p1": "烘焙寫出的關鍵影格很密：分別是 6444 個和 6155 個，各自只是一秒多一點的動作。這麼多沒辦法手動處理，而且其中大多數說的，旁邊的關鍵影格都已經說過了。",
   "reduce.1": "點一下面板頂端的{{UI:workshop.tool.reduce_keys}}圖示。不必按任何東西，它就會開始。面板寫著「{{UIT:keyreduce.running}}」，視窗頂端的選單旁邊有一道進度條逐漸填滿，幾秒鐘之後結果就出來了。",
@@ -170,7 +157,6 @@
   "fig.reduced": "第一個結果。",
   "reduce.tol": "<strong>容差。</strong>在錄影中，{{UI:keyreduce.tolerance}}寫著 0.411%，旁邊是「= 0.512 單位」：對一個大約 125 個單位高的騎士來說，是半個單位。這個數字是程式從先前的工作保留下來的。工具從來沒用過的話，一開啟是 0.1%：「{{UIT:keyreduce.tolerance.tip}}」設為 0.1% 時，拿掉的關鍵影格比較少，從這裡到頁尾的每個數量也都會比較高。把它設為 0.4%，得到的數字就會接近錄影的。",
   "reduce.again": "<strong>每按一次{{UI:keyreduce.apply}}，都是從當下的關鍵影格出發。</strong>工具是對照它眼前的模型來測量的。所以按第二次，是在第一次之上再做一次同樣寬度的精簡，而不是做得更細。按一次，得到的就是那個數字所說的。之後每多按一次，都是再犧牲一點精確度，換來幾百個關鍵影格。",
-
   "h.bone": "11. 找到劍的骨骼",
   "bone.1": "在側邊欄上選擇{{UI:ribbon.mode.animations}}。骨架畫在騎士身上，檢視下方也開啟了一條時間軸。",
   "bone.2": "開啟時間軸左端的選擇框。兩個烘焙出來的動畫是清單裡的最後兩個。選擇 <code>Attack 1 New</code>。時間軸上方的讀數寫著「0 / 70」：七十個影格，每秒六十個。",
@@ -180,7 +166,6 @@
   "alt.bone.panel": "顯示劍的骨骼的「動畫」面板：Wep01_L0_0_jnt，「骨骼」；Attack 1 New，0.000 s；「位置」-3.935、-15.618 和 1.773；「旋轉」0.37°、4.54° 和 -4.70°；「縮放」三個都是 1.000；「約束」底下則是「連結 1 · 權重」那一列，為 1.000，以及「連結 1 · arm_L0_en」和「連結 1 · arm_R0_en」兩列，各為 0.500，每一列的右端都有一枝鉛筆。",
   "fig.bone.panel": "顯示劍的骨骼的面板。",
   "bone.4": "面板顯示的是劍的骨骼。{{UI:timeline.channel.translation}}和{{UI:timeline.channel.rotation}}寫的是上一篇教學的握法：-3.935、-15.618 和 1.773，以及 0.37°、4.54° 和 -4.70°。在{{UI:edit.constraints.section}}底下，連結的兩個來源列各寫著 0.500。在這個影格，雙手分擔這把劍，就像在 <code>Stand Ready 1</code> 中一樣。",
-
   "h.hands": "12. 雙手握劍，從頭到尾",
   "hands.p1": "那是影格 0。再往後，烘焙留下的是另一回事。連結的份額不會混合。圖層的權重超過一半的地方，烘焙採用圖層的份額，每隻手各一半。低於一半的地方，它採用攻擊動畫的份額，而那就是上一篇教學的勾選項：全部歸左手。所以兩條來源軌道烘焙出來是階梯狀的，在揮擊的中段，右拳雖然握著劍柄，卻什麼都沒承載。",
   "hands.1": "在面板中，按 <code>連結 1 · arm_L0_en</code> 那一列右端的鉛筆：「{{UIT:animpanel.open_curve.tip}}」。一個小視窗會開啟，只顯示這一條軌道。那條線位於 0.5，在 0.091 s 跳升到 1.0，又在 1.088 s 跳回 0.5。",
@@ -194,7 +179,6 @@
   "alt.right.after": "同一條曲線，只剩一個關鍵影格：一條從頭到尾位於 0.5 的水平線。",
   "fig.right.after": "同一條，後面的兩個關鍵影格已經拿掉。",
   "hands.note": "<strong>按鍵在畫面上看不出來。</strong>短片裡，每個關鍵影格都是在指標不動的時候消失的：那就是 {{KEY1:delete}}。拿掉它們之後，從第一個影格到最後一個影格，每隻手都承載這把劍的一半，兩個拳頭移動時，劍就位於兩者之間。",
-
   "h.roll": "13. 轉動劍身，讓劍刃在前",
   "roll.p1": "劍自己的骨骼仍然只有上一篇教學的那一個關鍵影格，也就是握法。它適合靜止的劍。在整個劈砍過程中，它卻讓劍身以寬面在前移動，而劍是用刃來砍的。所以要在揮擊開始的地方，讓劍身繞著自身的長度方向滾轉，並在整個劈砍過程中保持這個滾轉。",
   "roll.1": "沿著時間軸把播放頭拖到影格 15，也就是蓄勢的頂點。讀數寫著「15 / 70」。",
@@ -212,7 +196,6 @@
   "fig.blade.after": "滾轉之後：劍身以刃立起，露出寬面。",
   "roll.warn": "<strong>錄影在影格 15、第一次拖曳之前也按了{{UI:timeline.set_key}}，而這一步並不需要。</strong>拖曳圓環會寫入它自己的關鍵影格，而且只寫在{{UI:timeline.channel.rotation}}上。{{UI:timeline.set_key}}則會寫入時間軸上字母亮著的每個通道，而當時三個都亮著：{{UI:timeline.filter.t}}、{{UI:timeline.filter.r}} 和 {{UI:timeline.filter.s}}。所以在影格 15 和 25，劍的骨骼還多了一個重複握法的{{UI:timeline.channel.translation}}關鍵影格，以及一條它原本沒有的{{UI:timeline.channel.scale}}軌道。它們不會改變動作的任何地方，只是檔案白白帶著的關鍵影格。解法就在那些字母上：按一下 {{UI:timeline.filter.t}} 和 {{UI:timeline.filter.s}} 把它們關掉，{{UI:timeline.set_key}}就只寫入旋轉。錄影到步驟 18 才這麼做。在那之前，它又在三個都亮著的情況下按了三次{{UI:timeline.set_key}}，每次選取的都是一條腿的骨骼：步驟 16 的影格 34，以及步驟 17 的影格 15 和 25。",
   "roll.note": "<strong>憑目測，或靠數字。</strong>這些數字是錄影的，是拖曳出來的。想要同樣的轉動，就把它們輸入面板的{{UI:timeline.channel.rotation}}欄位：影格 15 是 -78.41°、160.94° 和 -155.94°，影格 35 是 -79.20°、-168.19° 和 173.76°。手上拿著{{UI:edit.rotate}}時，{{UI:edit.snap}}旁邊的框寫著「15 deg」。那是吸附時會用的步長。它的勾選項是空的，所以這裡的每次轉動都是自由的。",
-
   "h.copy": "14. 在開始的地方結束",
   "copy.p1": "把播放頭拖到最後一個影格，70。騎士回到了架勢，劍卻沒有：它仍然滾轉了四分之一圈，因為它的旋轉最後一個關鍵影格，就是影格 35 的那一個。每次攻擊結束時，劍都會在拳頭裡猛然轉回去。",
   "copy.1": "在時間軸上按右鍵，選擇{{UI:timeline.create_key}}（{{KEY1:copy_key}}）。",
@@ -225,7 +208,6 @@
   "copy.4": "按{{UI:timeline.play}}（{{KEY1:play_pause}}），並在播放時轉動檢視：從騎士的左側，繞過它的背後，再到它的正右方。",
   "alt.sword.play": "正在播放的 Attack 1 New，從騎士的正右方看：騎士深深地弓步，劍平舉在膝蓋的高度，劍身是一條寬寬的帶子，格線則是腳下細細的一條。",
   "fig.sword.play": "劍身滾轉之後的揮擊，從背後和右側看。",
-
   "h.foot": "15. 前腳：把它抬起來",
   "foot.p1": "從正側面看，並把檢視壓低到格線在腳下成為一條線，借來的攻擊動畫就露出了還沒解決的問題。整個弓步期間，前腳的靴子都在地面底下。這是移轉留下的，要手動修正。",
   "alt.boot.under": "影格 25 時從側面看到的騎士前腿：靴子伸到了地面形成的那條白線以下，移動操控器位於腳踝上，其中一個箭頭沿著小腿往上指。",
@@ -241,7 +223,6 @@
   "alt.foot.lift": "影格 34 時從側面看到的雙腿，下方是時間軸：前腳的靴底貼在地面線上，操控器在腳踝上，播放頭停在 34，位於腳部骨骼的關鍵影格之間。",
   "fig.foot.lift": "抬了三次：影格 25、26 和 34。",
   "foot.note": "<strong>{{UI:edit.auto_ik}} 在這裡做了什麼。</strong>沒有它的話，{{UI:edit.move}}會把腳的骨骼從小腿上扯開。有了它，腳就成了用來伸及目標的東西：大腿和小腿會轉動，讓腳踝來到箭頭拖到的位置，腳則保持自己的傾斜角度。設定關鍵影格的是旋轉，在腳的骨骼上，以及它上方腿部的兩根骨骼上。腳部骨骼的{{UI:timeline.channel.translation}}維持 0、0 和 0。",
-
   "h.between": "16. 中間的影格",
   "between.1": "把播放頭拖到兩個抬過的影格之間。到了 29，靴子又在線的下方了。腿上的每根骨骼大約每兩個影格就有一個自己的關鍵影格，在 26 和 34 設定的姿勢，管不住兩者之間的影格。",
   "between.2": "把指標停在操控器的中心，按一下右鍵而不拖曳。輪盤會開啟。選擇{{UI:edit.wheel.expand_chain}}。選取範圍從腳的骨骼沿著腿往上擴展到髖部，面板寫著「已選取 6 個節點。選取一個以查看其軌道。」，時間軸現在顯示的是全部六個的關鍵影格。",
@@ -258,7 +239,6 @@
   "fig.gaps": "做完之後，腿在整個弓步期間的關鍵影格：26、34、42 和 50，中間什麼都沒有。",
   "between.note": "<strong>{{UI:edit.wheel.expand_chain}}管的是選取。</strong>它把所選骨骼上方的骨骼沿著肢體往上加進來。這決定了時間軸顯示哪些關鍵影格，以及 {{KEY1:delete}} 移除哪些。它不會改變拖曳腳時{{UI:edit.auto_ik}} 伸及的範圍。",
   "between.five": "<strong>五個，還是六個。</strong>在影格 42 和 50，錄影的那一下按在了腳部骨骼正上方的那根骨骼上，<code>leg_R0_4_jnt</code>，它的末端也在同一個腳踝。這時{{UI:edit.wheel.expand_chain}}選取的是五個節點，而先前是六個。抬起和清除的效果都一樣。",
-
   "h.landing": "17. 落地",
   "landing.1": "按{{UI:timeline.play}}，從側面觀看。弓步現在穩住了。它之前的落地卻沒有：大約從影格 13 到影格 23，腳落得太低，到了 24 又一下子往上跳，接上第一個抬過的影格。",
   "alt.landing.play": "正在播放的 Attack 1 New，從騎士的正右方看，格線成了一條線：騎士成弓步，前腿畫成粉紅色。",
@@ -274,7 +254,6 @@
   "alt.landing.lift": "影格 19 時的前腳，從騎士的右上方看：旋轉圓環圍著腳踝，其中一個亮著，下方的時間軸在 19、20 和 21 上有關鍵影格。",
   "fig.landing.lift": "在 20、21 和 19 抬起，再轉一下腳。",
   "landing.warn": "<strong>腳在兩個姿勢之間站著不動的地方，可以放心清除關鍵影格；腳在移動的地方則不行。</strong>在步驟 16 的弓步裡，腳是著地的，相隔幾個影格的兩個姿勢就把該說的都說完了。在落地的過程中，腳正往下、往前移動。清除 16 到 24，就把帶著它走的關鍵影格拿掉了，結果得手動抬三次，一次一個影格，才重新給了它一條路徑。遇到這樣的一段，先抬中間再清除，或者少清除一些。",
-
   "h.filter": "18. 第二個攻擊動畫：只有旋轉",
   "filter.1": "在時間軸的選擇框中選擇 <code>Attack 2 New</code>：「0 / 68」。用{{UI:edit.select_list}}再次選取劍的骨骼，並像步驟 12 那樣，把烘焙的關鍵影格從每隻手的曲線裡拿掉，讓兩條曲線從頭到尾都是 0.5。在這個動畫裡，那兩個關鍵影格中的第二個在 1.071 s，而在第一個攻擊動畫裡它在 1.088 s。",
   "alt.two.hands": "停在 Attack 2 New 影格 0 的「動畫」工作區，劍的骨骼已選取，旋轉圓環在護手上：騎士擺著架勢，面板的兩個來源列各寫著 0.500。",
@@ -293,7 +272,6 @@
   "alt.plate.after": "轉動之後的同一個影格：劍身倒向頭盔的另一側，避開了肩甲。",
   "fig.plate.after": "轉動之後：避開了。",
   "filter.note": "<strong>字母同時決定兩件事。</strong>時間軸顯示什麼，以及{{UI:timeline.set_key}}寫入什麼。只有 {{UI:timeline.filter.r}} 亮著時，關鍵影格是一道高高的直條，而且只為{{UI:timeline.channel.rotation}}設定關鍵影格。選擇另一個節點或另一個動畫時，字母會維持設定好的樣子，所以工作做完之後要把它們再開起來。",
-
   "h.cut": "19. 讓劍身順著劈砍",
   "cut.p1": "到了影格 25，手臂已經在劈砍了，劍身卻還從拳頭筆直往上豎著。",
   "cut.1": "在影格 25，把綠色圓環往另一個方向拖，直到劍身順著揮擊的方向伸出去，「Y -84.6°」。把檢視轉到騎士的正面，再加一點，「Y -9.6°」。然後拖曳紫色圓環，「Z +24.1°」，讓劍尖朝地面傾下去：一記低位的劈砍。",
@@ -309,7 +287,6 @@
   "alt.two.play": "正在播放的 Attack 2 New，從騎士的右側稍微偏上方看：騎士成弓步，劍平平地向前刺出。",
   "fig.two.play": "第二個攻擊動畫：從上方、從左側、從右側看。",
   "cut.note": "<strong>錄影最後做的事。</strong>在 {{UI:timeline.filter.t}} 和 {{UI:timeline.filter.r}} 亮著、{{UI:timeline.filter.s}} 暗著的情況下，它在最後一個影格又按了一次{{UI:timeline.set_key}}。這多加了一個位置關鍵影格，重複的是第一個影格的，而步驟 20 會再把它拿掉。這樣一來，<code>Attack 2 New</code> 中劍的旋轉關鍵影格就在影格 0、10、15、20、25、30、35、40 和 68 上。",
-
   "h.again": "20. 再精簡一次",
   "again.1": "按功能區{{UI:ribbon.group.animation}}群組裡的{{UI:ribbon.reduce_keys}}：「{{UIT:ribbon.reduce_keys.tip}}」程式會自己前往{{UI:ribbon.mode.workshop}}，工具也開始測量。",
   "again.2": "結果是：「關鍵影格: 24786 -&gt; 24579 (減少 0.8%)」。按{{UI:keyreduce.apply}}。錄影又按了一次，從 24579 個關鍵影格減到 24515 個，第三個提議就擱著不動了。",
@@ -321,7 +298,6 @@
   "alt.keys.after": "精簡之後的同一條時間軸：35 上的關鍵影格不見了，最後一個影格上只剩一個關鍵影格。",
   "fig.keys.after": "精簡之後。",
   "again.note": "<strong>工具對待手動設定的關鍵影格，和對待烘焙出來的沒有兩樣。</strong>每個保有自己姿勢的關鍵影格都還在。35 上的那個不見了：它說的，30 和 40 已經說了。最後一個影格上的位置關鍵影格也不見了，它說的，第一個影格已經說了。",
-
   "h.seq": "21. {{UI:ribbon.sequences}}",
   "seq.p1": "模型現在有四個攻擊動畫：借來的兩個，以及用它們做出來的兩個。借來的那兩個已經完成了任務。",
   "seq.1": "按功能區{{UI:ribbon.group.animation}}群組裡的{{UI:ribbon.sequences}}。它的視窗列出每個動畫，以及它的長度、是否循環、有多少個關鍵影格。拖曳視窗的角把它拉高，再把滑鼠滾輪滾到表格的結尾。",
@@ -336,14 +312,12 @@
   "alt.sequences": "最後的「序列」視窗：表格的最後幾列，先是 Stand 3，然後是已選取的 Attack 1，長度 1.167，1495 個關鍵影格，以及 Attack 2，長度 1.133，1591 個關鍵影格，名稱前面有一個圓點；兩者的「循環」欄都是空的。",
   "fig.sequences": "完成之後的表格。",
   "seq.note": "<strong>為什麼取這些名稱。</strong>這個欄位的工具提示是：「{{UIT:animations.name.tip}}」所以 <code>Attack 1</code> 和 <code>Attack 2</code> 是同一個動畫 Attack 的兩個變體，騎士出擊時，遊戲會播放其中一個。兩者的{{UI:animations.col.looping}}欄都是空的。這是烘焙從借來的攻擊動畫沿用過來的，它們同樣不循環。",
-
   "h.save": "22. 儲存",
   "save.1": "按功能區{{UI:ribbon.group.document}}群組裡的{{UI:ribbon.save}}（{{KEY1:file_save_as}}），為檔案選一個你自己的資料夾和名稱。錄影則是到程式的 <code>samples</code> 資料夾，在那裡選了 <code>two_handed_obsidian_knight_attack_set.wem</code>，並同意取代它。",
   "save.2": "視窗右上角寫著「已儲存至 two_handed_obsidian_knight_attack_set.wem」，分頁名稱上的圓點也不見了。分頁仍然顯示檔案開啟時的名稱。",
   "save.3": "要得到遊戲能讀的檔案，按{{UI:ribbon.export}}，選擇{{UI:menu.file.export_mdx}}。兩個攻擊動畫和其他每個動畫一樣，以關鍵影格的形式匯出，而匯出會把連結所做的事寫成劍的骨骼上的關鍵影格，就像上一篇教學說的那樣。",
   "alt.save": "儲存之後的「動畫」工作區：騎士擺著架勢，分頁名稱上沒有了圓點，視窗右上角有「已儲存至 two_handed_obsidian_knight_attack_set.wem」字樣。",
   "fig.save": "{{UI:ribbon.save}}、那個檔案，還有已經儲存的訊息。",
-
   "h.next": "接下來",
   "next.p1": "這一頁只在一個攻擊動畫裡抬了一隻腳。後腳，以及 <code>Attack 2</code> 的兩隻腳，都用同樣的方式抬起來：從側面看的檢視、{{UI:edit.auto_ik}}、沿著小腿往上的箭頭，並在腳站著不動的地方清除中間的關鍵影格。",
   "next.p2": "{{UI:workshop.tool.anim_layers}}能疊的不只是架勢。圖層可以只限於某個軌道集，例如範例的 <code>LowerBody</code>，這樣就能取一個動畫的腿、另一個動畫的手臂。它可以鏡像播放、倒放或以另一種速度播放，它的權重也可以在任何位置設定關鍵影格。<a href=\"workshop.html\">工坊</a>為這一頁的三個工具各寫了一節。",

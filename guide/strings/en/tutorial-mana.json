@@ -4,12 +4,10 @@
   "title": "Tutorial: a mana elemental",
   "nav": "A mana elemental",
   "standfirst": "Warcraft III's Water Elemental becomes a mana elemental without one vertex moving. Its water is repainted with the fifty frames of one of the game's own fountains, the frames are set playing on a loop, and the pattern is sent drifting across its body. Thirteen steps, each a clip you can play, in two workspaces: {{UI:ribbon.mode.materials}} and {{UI:ribbon.mode.animations}}.",
-
   "alt.done": "The Water Elemental seen from the front, its body now violet with a pale marbling, standing in a splash of light blue water.",
   "fig.done": "The body after step 7: the fountain's frames, playing.",
   "intro.p1": "The steps follow a recording of it being made, and each names what was pressed and why it works. The model and every texture come out of the game's own archives, so this one needs Warcraft III: Reforged installed where the program can find it. If the window's parts are new to you, read <a href=\"index.html\">The window</a> first, and <a href=\"edit-mode.html\">Edit Mode</a> for what the workspaces share.",
   "intro.clips": "<strong>A picture with a play mark is a clip.</strong> It shows where the step ends. Click it to watch the step, and click again to go back to the still. The clips have no sound, pauses in the recording have been shortened, and a slip of the pointer here and there has been cut out.",
-
   "h.tools": "What it uses",
   "tools.p1": "Ten things, each in the program's own words. The steps below say where each one is.",
   "th.tool": "Tool",
@@ -24,16 +22,14 @@
   "where.row": "At the right end of a track's row",
   "tool.curve": "The curve button",
   "tools.p2": "Two ideas run through all of it. A <strong>texture set</strong> is several textures taking turns in one slot of a layer. A <strong>global loop</strong> is a clock of its own that keeps running under whatever animation is playing: what is keyed on one never stops and never waits for an animation to start.",
-
   "h.open": "1. Open the Water Elemental",
   "open.p1": "The model is in the game, so it is opened out of the game.",
   "open.1": "Press {{UI:ribbon.explorer}} in the ribbon's {{UI:ribbon.group.tools}} group. The {{UI:menu.tools.storage_explorer}} opens over the view.",
-  "open.2": "With Warcraft III chosen as the game, go down through <code>_hd.w3mod</code>, <code>units</code> and <code>human</code> to <code>waterelemental</code>. The row of folder names above the tiles shows where you are. In the recording the explorer opens there already, from an earlier visit.",
+  "open.2": "With Warcraft III chosen as the game and the list on {{UI:storage.look.raw}}, go down through <code>_hd.w3mod</code>, <code>units</code> and <code>human</code> to <code>waterelemental</code>. The row of folder names above the tiles shows where you are. In the recording the explorer opens there already, from an earlier visit.",
   "open.3": "Double-click <code>waterelemental.mdx</code>. The model opens in a tab of its own and plays.",
   "open.4": "Close the explorer with the cross in its corner.",
   "alt.open": "The Water Elemental in the view, blue, just opened, with the ribbon above it.",
   "fig.open": "The model as the game ships it. <code>_hd.w3mod</code> is where the game keeps its Reforged art.",
-
   "h.edit": "2. Into Edit Mode, and to Materials",
   "edit.1": "Press {{UI:ribbon.edit}}: \"{{UIT:ribbon.edit.tip}}\". A list of what the conversion may tidy drops under it. The recording leaves it as it is and presses {{UI:ribbon.edit.enter}}. <a href=\"edit-mode.html#enter\">Edit Mode</a> says what each tick does.",
   "edit.2": "The model is a document now. The status line at the top right says which game it is edited as and what the conversion tidied.",
@@ -42,7 +38,6 @@
   "alt.optimize": "The list under Edit Model: five ticked choices, one unticked, and the buttons Edit and Cancel.",
   "alt.edit": "The left of the window in Edit Mode: the rail with Materials lit, and the Materials ribbon with its Library group.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, then {{UI:ribbon.mode.materials}} on the rail. The ribbon's {{UI:ribbon.group.library}} group is the one the next steps use.",
-
   "h.frames": "3. Bring in the fifty frames",
   "frames.p1": "The fountain's frames are in the game and not yet in the model. {{UI:tex.new}} brings them in: \"{{UIT:tex.new.tip}}\"",
   "frames.1": "Press {{UI:tex.new}} in the ribbon's {{UI:ribbon.group.library}} group and choose {{UI:tex.new.storage}}. A picker opens, a tree of the game's files with a preview beside it.",
@@ -54,7 +49,6 @@
   "alt.frames": "The picker gone, and the Textures tab's list ending in new rows named war3_fountainpower, each marked unused.",
   "fig.frames": "{{UI:tex.new}}, {{UI:tex.new.storage}}, a click, a Shift-click, and the button.",
   "frames.note": "<strong>The folder holds more than one fountain.</strong> Beside <code>war3_fountainpower</code> there are <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> and <code>war3_fountainwater</code>, fifty frames each. The recording looks through them in step 5. Any of them goes in the same way.",
-
   "h.swap": "4. Give the body the first frame",
   "swap.p1": "The body's water is one texture, <code>War3_WaterIntense_Diff_0000.tif</code>. The recording does not edit the layer that uses it. It deletes the texture, and deleting asks what should stand in: \"{{UIT:tex.delete.tip}}\"",
   "swap.1": "Click a row to see its texture in the preview at the top of the tab. The recording looks at the first new frame, then scrolls up to row 9, the water. Resting the pointer on a row gives its full path.",
@@ -65,7 +59,6 @@
   "alt.swap": "The elemental with a violet body in the view, and the Textures tab beside it.",
   "fig.swap": "One texture out, another in its place. The list is a row shorter, so every number after row 9 has dropped by one.",
   "swap.p2": "The same swap can be made on the {{UI:mat.panel.tab.materials}} tab, by choosing the frame in the layer's {{UI:mat.slot.diffuse}} box. Deleting does it in one go and leaves no unused texture behind.",
-
   "h.normal": "5. The same for the normal map",
   "normal.p1": "A Reforged layer reads six textures. {{UI:mat.slot.diffuse}} is the colour. {{UI:mat.slot.normal}} is the fine relief the light catches on, and the body's is still the old water's. The fountain has fifty normal maps of its own, so steps 3 and 4 are done once more.",
   "normal.1": "{{UI:tex.new}}, {{UI:tex.new.storage}}. The picker opens where it was left.",
@@ -76,7 +69,6 @@
   "normal.4": "Under {{UI:tex.delete.replace_with}} choose <code>war3_fountainwater_0000_normal.dds</code>, far down the box, and press {{UI:mat.delete.confirm}}.",
   "alt.swapn": "The violet elemental and the Textures tab, whose row 9 is now War3_FountainWater.",
   "fig.swapn": "The second swap. The body now has the fountain's colour and the fountain's relief, one frame of each.",
-
   "h.loop": "6. Set the frames playing",
   "loop.p1": "One frame is a still picture. A looping set plays all fifty: \"{{UIT:texset.kind.loop.tip}}\"",
   "loop.1": "Open the panel's {{UI:mat.panel.tab.materials}} tab and click <code>material_3</code> in the list. It is the material the body wears, and its sample is violet now.",
@@ -89,7 +81,6 @@
   "fig.loopd": "Fifty frames at 33 ms: a loop of 1.65 seconds. The view shows it at once.",
   "loop.wide": "<strong>The panel is narrow for file names this long.</strong> Halfway through, the recording drags the panel's left edge to widen it, and the names can be read whole.",
   "loop.note": "<strong>{{UI:texset.loop.numbered}} does not need the files to be in the model.</strong> Its tooltip: \"{{UIT:texset.loop.numbered.tip}}\" Step 3 could have brought in the first frame alone. Bringing in all fifty, as the recording does, puts them in the list to be looked at first.",
-
   "h.loopn": "7. The normal map's set",
   "loopn.p1": "The relief has to change with the colour, so the {{UI:mat.slot.normal}} slot gets the same set.",
   "loopn.1": "Press the set button on the {{UI:mat.slot.normal}} row. The box under the rows now speaks for that slot, and says {{UI:texset.kind.single}} again.",
@@ -101,7 +92,6 @@
   "loopn.p2": "Orbit round the model and look. The body's surface now changes thirty times a second, under whatever animation plays.",
   "alt.look": "The elemental seen from the front and a little above: a violet body with moving highlights.",
   "fig.look": "The recording turns the view to look at the result from the front, from above and from the side.",
-
   "h.tvanim": "8. Open the TVAnim Editor",
   "tvanim.p1": "The frames change the picture. The rest of the tutorial moves the picture across the body, which is a texture animation, and it has an editor of its own: \"{{UIT:ribbon.tvanim.tip}}\"",
   "tvanim.1": "On the rail, choose {{UI:ribbon.mode.animations}}.",
@@ -111,7 +101,6 @@
   "alt.tvanim": "The Animations workspace with the TVAnim Editor docked at the left: a violet texture, the body's UVs inside a box with handles, and three track rows below.",
   "fig.tvanim": "The layer has a texture animation and no key yet. The timeline under the view now carries the layer's name.",
   "tvanim.p2": "The line at the foot of the window says where a key would go: into the animation on the timeline, here Stand 1, and nowhere else. It also names the other choice, a global loop, and its {{UI:tvanim.notice.clock.button}} button opens the window the next step uses.",
-
   "h.global": "9. A global loop to key it on",
   "global.p1": "Keyed in Stand 1, the drift would play only while the elemental stands. On a global loop it runs under every animation. The two looping sets of steps 6 and 7 already run on global loops, which the program made for them.",
   "global.1": "Press {{UI:ribbon.sequences}}, beside {{UI:ribbon.tvanim}} on the ribbon: \"{{UIT:ribbon.sequences.tip}}\"",
@@ -124,7 +113,6 @@
   "alt.global": "The Animations workspace after the Sequences window is closed: the TVAnim Editor and the timeline both name ManaTVGlobalLopp, and the timeline's ruler runs from 0 to 540.",
   "fig.global": "{{UI:ribbon.sequences}}, {{UI:animations.new}}, a name, the kind, nine seconds, {{UI:animations.create}}. The picture beside the steps is the form just before {{UI:animations.create}} is pressed.",
   "global.p2": "The new loop is on the timeline at once. Its name is in the box at the timeline's left and at the top of the {{UI:ribbon.tvanim}}, and the ruler runs to 540: nine seconds, at the timeline's sixty frames a second. While the loop stands still on the timeline, the view draws the model without its splash and its mist. They are back when it plays.",
-
   "h.keys": "10. Two keys",
   "keys.p1": "Two keys are enough: where the UVs lie when the loop starts, and where they lie when it ends. The texture repeats, so UVs moved by exactly one tile lie on the same picture. Starting one tile to one side and ending one tile to the other makes both ends of the loop look alike.",
   "keys.1": "Roll the wheel over the canvas to zoom out, until there is a tile's room on every side of the UVs.",
@@ -135,7 +123,6 @@
   "alt.keys": "The TVAnim Editor with the playhead at 540: the UVs' box one tile up and left of their resting outline, and the Translation row reading 2 keys, Linear, -1.000 and -1.000.",
   "fig.keys": "Key 1 at the start, one tile down and right. Key 2 at the end, one tile up and left.",
   "keys.p2": "Between the two keys the UVs cross two whole tiles on the diagonal in nine seconds.",
-
   "h.ease": "11. Ease it in and out",
   "ease.p1": "A track starts out {{UI:ctrl.linear}}: one steady speed from key to key. The recording gives the drift a pulse instead, slow away from the start, fastest in the middle, slow into the end. That takes curves with handles.",
   "ease.1": "In the {{UI:track.uv_translation}} row, open the box that says {{UI:ctrl.linear}} and choose {{UI:ctrl.bezier}}. Its tooltip is a reminder that the choice is the track's, not this loop's: \"{{UIT:ctrl.applies_everywhere}}\".",
@@ -148,14 +135,12 @@
   "alt.ease": "The TVAnim Editor with the Translation row set to Bezier, and the view behind it clear again after the curve window was closed.",
   "fig.ease": "Both curves leave the first key level and reach the last one level.",
   "ease.p2": "{{UI:curves.flat}} on the curve window's toolbar ({{KEY:curve_flat}}) levels a handle without the drag: \"{{UIT:curves.flat.tip}}\".",
-
   "h.play": "12. Play it",
   "play.1": "Press {{UI:timeline.play}} on the timeline, or {{KEY:play_pause}}.",
   "play.2": "Orbit the view while it plays.",
   "alt.play": "The loop playing: the UVs' box part of the way along its path in the TVAnim Editor, and the elemental in the view seen from one side.",
   "fig.play": "The box slides across the canvas, the row's two numbers run from 1 down to -1, and on the model the marbling drifts over the body while the frames play through it.",
   "play.p1": "At -1 the texture lies exactly as it does at 1, two whole tiles away, so the loop closes without a seam.",
-
   "h.next": "13. Keep it",
   "next.p1": "{{UI:menu.file.save}} ({{KEY:file_save}}) writes the model to its own <code>.wem</code> file, and asks where the first time. {{UI:menu.file.export}} converts it instead, to a file for the game.",
   "next.p2": "Only the body's material was changed. The splash at its base and the mist over its head are particle effects and still the colour of water: they belong to the <a href=\"effects.html\">Effects</a> workspace. For what else a material and a timeline can do, see <a href=\"materials.html\">Materials</a> and <a href=\"animations.html\">Animations</a>."

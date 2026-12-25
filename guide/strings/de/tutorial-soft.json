@@ -4,7 +4,6 @@
   "title": "Tutorial: ein Weichkörper für den Wasserelementar",
   "nav": "Ein Weichkörper für den Wasserelementar",
   "standfirst": "Der Wasserelementar aus Warcraft III besteht aus Wasser und ist animiert wie jede andere Kreatur: Seine Animationen drehen seine Knochen, und seine Haut geht dorthin, wohin die Knochen sie mitnehmen, und nirgendwohin sonst. Nichts an ihm schlägt Wellen, bleibt zurück oder schwillt an. Das Werkzeug {{UI:workshop.tool.soft_body}} legt diese zweite Bewegung über die erste. Eine Welle läuft über die Haut, ein Arm streckt sich in seinen Schlag hinein, der Körper steigt bei seiner Geburt aus einer Pfütze und rinnt bei seinem Tod in Strängen herab, und alles davon endet als Keys auf Knochen, dem Einzigen, was ein Spiel abspielen kann. Sechzehn Schritte, alle bis auf einen mit einem Clip, den du abspielen kannst, und fast alle in einem einzigen Werkzeug der {{UI:ribbon.mode.workshop}}.",
-
   "alt.birth": "Der Wasserelementar in der Vorschau, von seiner rechten Seite gesehen, halb aus einer Pfütze aufgestiegen und vornübergebeugt, unter der Gischt seiner Geburt.",
   "fig.birth": "<code>Birth</code>, wenn die Schritte getan sind: Der Körper steigt aus einer Pfütze.",
   "alt.death": "Der Elementar von seiner rechten Seite am Ende seiner Todesanimation: eine dünn gewordene Gestalt, von deren Armen und Brust Stränge aus Wasser bis zum Boden hängen.",
@@ -13,7 +12,6 @@
   "intro.p2": "Die Schritte folgen einer Aufnahme, und jeder nennt, was gedrückt wurde und warum es funktioniert. Die Aufnahme holt das Modell aus den eigenen Archiven des Spiels; dieser Weg braucht also ein installiertes Warcraft III mit den Grafiken der Definitive Edition. Ohne das Spiel beginne mit <code>WaterElementalDE.wem</code> im Ordner <code>samples</code>, der mit dem Programm kommt; Schritt 1 sagt, wie. <code>WaterElementalSoftBodyFinal.wem</code>, daneben, ist das fertige Modell mit seinem Weichkörper im Ganzen: mit seinen Effekten, seinen Balken und allem Gebackenen. Nach dem Ende der Aufnahme wurde noch ein wenig daran weitergearbeitet, also sind einige seiner Einstellungen nicht die, die unten stehen, und sein Tod ist eine Sekunde länger und endet in einer Pfütze. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href=\"index.html\">Das Fenster</a>, und <a href=\"workshop.html\">Werkstatt</a> für den Arbeitsbereich, in dem das geschieht.",
   "intro.clips": "<strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen wurden gekürzt.",
   "intro.warn": "<strong>Ein bernsteinfarben umrandeter Kasten ist eine Warnung.</strong> Unten stehen zwei. Die Aufnahme geht durchweg gut, bis auf eines: Sie lässt den Angriff und den Tod enden, während der Körper noch schwingt, und Schritt 13 sagt, was dagegen zu tun ist. Die andere, in Schritt 16, handelt von einem Druck, der jeden Effekt zu Keys macht.",
-
   "h.tools": "Was dabei verwendet wird",
   "tools.p1": "Acht Dinge, in den eigenen Worten des Programms. Die Schritte unten sagen, wann jedes gedrückt wird.",
   "th.tool": "Werkzeug",
@@ -28,17 +26,15 @@
   "where.foot": "Der Fuß des Panels",
   "tools.p2": "Vier Wörter tragen die Seite. Ein <strong>Klumpen</strong> ist ein Griff, an dem der weiche Teil der Haut hängt: einer je Knochen darunter und weitere, die über seine Oberfläche verteilt sind. Ein <strong>Effekt</strong> ist eine Art, auf die sich der Körper bewegt: eine Welle, ein Wackeln, ein Schwellen. Ein <strong>Abschnitt</strong> ist das Stück einer Animation, in dem ein Effekt wirkt, als Balken auf der Leiste unter der Ansicht gezeichnet. Ein <strong>Backen</strong> macht aus dem, was die Effekte in einer Animation tun, Keys auf den Klumpen.",
   "tools.p3": "Solange eine Animation nicht gebacken ist, spielt das Modell sie wie zuvor. Was die Ansicht zeigt, ist eine Vorschau. Jeder Effekt auf dieser Seite lässt sich also ausprobieren, ändern und wegwerfen, und bis Schritt 13 wird für nichts bezahlt.",
-
   "h.open": "1. Den Wasserelementar öffnen",
   "open.1": "Drücke {{UI:ribbon.explorer}} in der Gruppe {{UI:ribbon.group.tools}} des Menübands. Der {{UI:menu.tools.storage_explorer}} öffnet sich über der Ansicht.",
-  "open.2": "Mit Warcraft III als gewähltem Spiel gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.",
+  "open.2": "Mit Warcraft III als gewähltem Spiel und der Liste auf {{UI:storage.look.raw}} gehe durch <code>_de.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Der Explorer der Aufnahme listet die Dateien als Baum auf und ist schon dort, von einem früheren Besuch.",
   "open.3": "Doppelklicke auf <code>waterelemental.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt <code>Stand 1</code>. Schließe den Explorer mit dem Kreuz in seiner Ecke.",
   "open.4": "Öffne die Liste {{UI:toolbar.animation}} im Menüband. Der Elementar hat acht Animationen: <code>Stand 1</code>, <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code>, <code>Death 1</code>, <code>Birth</code>, <code>Attack 1</code> und <code>Cinematic Stand One</code>.",
   "open.5": "Die Aufnahme geht gleich zu Schritt 2 weiter. Bevor du ihr folgst, spiele einige der acht ab und drehe die Ansicht. Achte mehr auf die Haut als auf die Bewegung. Ein Arm schwingt, und die Brust behält die Form, die sie hatte. Eine Faust hält an, und nichts läuft über sie hinaus weiter. Gehe dann zurück zu <code>Stand 1</code>.",
   "alt.open": "Der Wasserelementar in der Vorschau, von vorn gesehen: eine Gestalt aus blauem Wasser mit einer Flosse auf dem Kopf, einem roten Armreif an jedem Handgelenk und einem Spritzer an ihrem Fuß.",
   "fig.open": "{{UI:ribbon.explorer}}, ein Doppelklick auf die Datei, und der Explorer geschlossen.",
   "open.sample": "<strong>Ohne das Spiel.</strong> Drücke {{UI:ribbon.open}} und wähle <code>WaterElementalDE.wem</code> im Ordner <code>samples</code>. Ein Dialog fragt, als welches Profil die Datei geöffnet werden soll. Sie trägt eines, {{UI:profiles.name.wc3_definitive}}: Drücke {{UI:dialog.wem.open}}. Das ist dasselbe Modell, als Dokument gespeichert, also gehe in Schritt 2 direkt zur Seitenleiste. Drei Dinge sind anders als in der Aufnahme. Sein Körper trägt eine Textur, die ein Set von Wasser-Frames durchspielt, so gemacht, wie <a href=\"tutorial-mana.html\">Ein Mana-Elementar</a> es zeigt. Seine Texturen sind die des Spiels, also wird es ohne das Spiel ohne sie gezeichnet. Und es enthält drei Meshes, wo das der Aufnahme zwei enthält, und 2772 Punkte, wo das der Aufnahme 3049 enthält. Seine Knochen und seine Klumpen sind die der Aufnahme, und sein Backen weicht um weniger als hundert Keys von dem der Aufnahme ab.",
-
   "h.edit": "2. In den Bearbeitungsmodus und zum Werkzeug",
   "edit.1": "Drücke {{UI:ribbon.edit}}: „{{UIT:ribbon.edit.tip}}“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf.",
   "edit.2": "Lass ihre Häkchen, wie sie kommen, und drücke {{UI:ribbon.edit.enter}}. Die Arbeitsbereiche der Seitenleiste öffnen sich, und oben rechts im Fenster steht, was aufgeräumt wurde: „Optimiert: 0 Mesh(es) zusammengeführt, 0 verworfen, 11 Knoten entfernt, 0 Material(ien) zusammengeführt oder entfernt, 1046 Key(s) entfernt.“",
@@ -51,7 +47,6 @@
   "alt.edit": "Die Werkstatt mit dem gewählten Werkzeug Weichkörper: der Elementar in der Ansicht, im Menüband stehen Weichkörper, Punkte wählen, Weichheit malen, Effekt hinzufügen, Abspielen und Backen, und das Panel listet zwei Meshes auf.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, {{UI:ribbon.mode.workshop}} in der Seitenleiste und {{UI:workshop.tool.soft_body}} aus dem Auswahlfeld des Panels.",
   "edit.note": "<strong>Die Zahlen auf dieser Seite folgen aus diesen Häkchen.</strong> {{UI:settings.general.optimize_nodes}} ist dasjenige, das die elf Knoten herausgenommen hat: „{{UIT:settings.general.optimize_nodes_tip}}“ Ein Modell, das ohne dieses Häkchen umgewandelt wird, behält sie, und das Werkzeug zählt dann mehr Knochen als die Schritte unten.",
-
   "h.points": "3. Wählen, was weich wird",
   "points.1": "Drücke {{UI:soft.choose}}, im Menüband oder im Panel ({{KEY1:soft_choose}}): „{{UIT:soft.choose.tip}}“ Das Modell wird mit seinem Drahtgitter darüber gezeichnet.",
   "points.2": "{{UI:soft.pick}} steht auf {{UI:soft.pick.meshes}}, wie von Anfang an. Ein Klick in der Ansicht nimmt dann ein ganzes Mesh, und ein Ziehen nimmt jedes Mesh, das es kreuzt, auch die dahinter.",
@@ -60,7 +55,6 @@
   "alt.points": "Der Elementar rosa gezeichnet in der Ansicht, und das Panel mit beiden angehakten Meshes über der Zeile 3049 von 3049 Punkten, 6 Oberflächen, an 26 Knochen.",
   "fig.points": "{{UI:soft.choose}}, und ein Ziehen.",
   "points.note": "<strong>Ein Ziehen, kein Klick.</strong> Der Elementar besteht aus zwei Meshes: seinem Körper und einem zweiten, das die Armreife und die Flosse auf seinem Kopf enthält. Ein Klick nimmt das unter dem Zeiger und lässt das andere steif, und ein steifer Armreif bleibt, wo die Animation ihn hinsetzt, während sich der Arm darin streckt und anschwillt. {{UI:soft.choose.model}} nimmt jedes Mesh mit einem Druck, und ein Häkchen an einer Zeile unter {{UI:soft.meshes}} nimmt dieses Mesh.",
-
   "h.lumps": "4. Die Klumpen",
   "lumps.p1": "Ist ein Bereich gewählt, sagt die Rubrik {{UI:soft.lumps}}, was das Werkzeug für ihn bauen würde. Ein Klumpen ist das, woran die weiche Haut hängen wird, und in einer exportierten Datei ist jeder Klumpen ein Knochen. Hier entscheidest du also, wie viele Knochen der Weichkörper kostet.",
   "lumps.read.1": "<strong>Einer je Knochen: 9 unverändert, 17 kopiert.</strong> „{{UIT:soft.lumps.bones.tip}}“",
@@ -77,7 +71,6 @@
   "fig.make": "{{UI:soft.make}}. Auf der Leiste unter der Ansicht werden die Effekte platziert.",
   "lumps.note": "<strong>Was die Markierungen sind.</strong> Sie werden auf der dritten Plakette der <a href=\"navigation.html#menu-modes\">Ansichtsleiste</a> ein- und ausgeschaltet. {{UI:soft.show.lumps}}: „{{UIT:soft.show.lumps.tip}}“ {{UI:soft.show.softness}}: „{{UIT:soft.show.softness.tip}}“ Dieser Körper ist überall weich, also sind seine Punkte alle türkis.",
   "lumps.asis": "<strong>Neun Knochen werden unverändert benutzt.</strong> Sie sind Enden des Skeletts, an denen sonst nichts hängt: die acht Knochen des Spritzers, in dem der Elementar steht, und der Kopf. Ein Backen schreibt seine Keys auf diese Knochen selbst, anstelle der eigenen Keys der Animation, und {{UI:soft.clip.unbake}} gibt die alten Keys zurück. Vom ersten Effekt an sagt das Panel das in Grau, in seiner Problemliste und unter den Schaltflächen zum Backen. Das ist eine Information, und es gibt nichts zu beheben. {{UI:soft.copy_all}} würde diese Keys unberührt lassen, für neun Knochen mehr.",
-
   "h.ripple": "5. Eine Welle, in jeder Animation",
   "ripple.p1": "Der erste Effekt ist der stillste: eine langsame Welle, die die ganze Zeit über die Haut läuft, was immer der Elementar gerade tut.",
   "ripple.1": "Drücke {{UI:soft.effect.add}}, im Panel oder im Menüband: „{{UIT:soft.effect.add.tip}}“ Aufgelistet werden neun: {{UI:soft.kind.inflate}}, {{UI:soft.kind.bulge}}, {{UI:soft.kind.jiggle}}, {{UI:soft.kind.wobble}}, {{UI:soft.kind.blobify}}, {{UI:soft.kind.drip}}, {{UI:soft.kind.squash}}, {{UI:soft.kind.melt}} und {{UI:soft.kind.ripple}}. Wähle {{UI:soft.kind.ripple}}.",
@@ -93,7 +86,6 @@
   "ripple.note": "<strong>Das ist eine Vorschau.</strong> Die Leiste sagt es, {{UI:soft.strip.unbaked}} in Orange neben der Länge der Animation, und die Rubrik {{UI:soft.clip}} des Panels sagt es auch: „{{UIT:soft.clip.unbaked}}“ Für jeden Effekt, der von hier an hinzukommt, gilt bis Schritt 13 dasselbe.",
   "ripple.weak": "<strong>Das Formular ist da ehrlich.</strong> Eine graue Zeile unter dem Namen sagt: „{{UIT:soft.ripple.weak}}“ Ein Weichkörper aus Knochen kann schwellen und sich neigen, aber keinen feinen Ring zeichnen, der sich auf einem Teich ausbreitet.",
   "ripple.follows": "<strong>Die graue Zeile über der Liste.</strong> Sie sagt, wie genau die Klumpen in der gezeigten Animation dem folgen können, was die Effekte von ihnen verlangen, und sie ändert sich mit jedem Effekt und jeder Animation. Der Tooltip dazu: „{{UIT:soft.follows.tip}}“ Zu lesen ist die erste Zahl. Die zweite ist ein einzelner Punkt, und unter einer Welle bleibt sie bei jedem {{UI:soft.detail}} nahe 150 %: Eine Welle entlang der Oberfläche eines dünnen Teils ist mehr, als Klumpen zeichnen können. Was das Backen zeichnet, ist die langsame Welle dieses Schritts, und sie ist sauber.",
-
   "h.squash": "6. Stauchen und Strecken, in sieben Animationen",
   "squash.1": "Drücke noch einmal {{UI:soft.effect.add}} und wähle {{UI:soft.kind.squash}}. Die Leiste bekommt eine zweite Zeile und einen orangefarbenen Balken. Ein Effekt wird in der Animation platziert, die die Leiste zeigt, wenn er hinzugefügt wird, also ist dieser in <code>Stand 1</code>.",
   "squash.2": "Sein {{UI:soft.squash.mode}} ist {{UI:soft.squash.auto}}: „{{UIT:soft.squash.mode.tip}}“ Es gibt also nichts zu keyen. Wo sich der Körper schnell bewegt, streckt er sich entlang seines Wegs, und wo er anhält, wird er gestaucht. Die Aufnahme lässt jede seiner Einstellungen, wie sie kam.",
@@ -105,7 +97,6 @@
   "alt.box": "Das Auswahlfeld der Leiste, über der Ansicht geöffnet: In Ruhe, dann Stand 1, Stand 2, Stand 3, Walk 1, Death 1, Birth, Attack 1 und Cinematic Stand One, jede gefolgt von den Worten Nicht gebacken; darunter die Leiste auf Stand 1 mit den zwei Balken.",
   "fig.box": "Das Auswahlfeld der Leiste.",
   "squash.note": "<strong>Warum sechs Häkchen und nicht ein einziger Druck.</strong> {{UI:soft.strip.every}} würde den Effekt in alle acht setzen, und der Angriff soll in Schritt 8 einen stärkeren eigenen bekommen. Drei der acht sind auf der Leiste mit {{UI:soft.strip.once}} markiert, nicht mit {{UI:soft.strip.loops}}: <code>Death 1</code>, <code>Birth</code> und <code>Attack 1</code> halten an ihrem Ende an, und die Abspielschaltfläche der Leiste startet sie neu.",
-
   "h.jiggle": "7. Ein Wackeln, für die Gehanimation und den Angriff",
   "jiggle.p1": "Die Effekte bisher sind Formen, die über die Bewegung gelegt werden. Ein {{UI:soft.kind.jiggle}} ist anders: Es gibt dem Körper Gewicht, sodass er zurückbleibt, wenn die Animation ihn wirft, und danach zurückschwingt.",
   "jiggle.1": "Wähle <code>Walk 1</code> im Auswahlfeld der Leiste, drücke {{UI:soft.effect.add}} und wähle {{UI:soft.kind.jiggle}}. Es kommt mit {{UI:soft.jiggle.preset}} auf {{UI:soft.jiggle.preset.jelly}} und mit {{UI:soft.effect.everywhere}} schon angehakt, also steht auf seinem violetten Balken „jede Animation“.",
@@ -120,7 +111,6 @@
   "alt.walk": "Der Elementar von seiner rechten Seite in der Ansicht des Werkzeugs, in seiner Gehanimation, übersät mit seinen Markierungen.",
   "fig.walk": "<code>Walk 1</code> mit dem Wackeln.",
   "jiggle.note": "<strong>Warum nicht jede Animation.</strong> Ein Wackeln antwortet darauf, wie schnell sich die Bewegung des Körpers ändert. Die Gehanimation wiegt den Körper, und der Angriff wirft ihn. Eine ruhige Stand-Animation bewegt ihn kaum, und wo das so ist, sagt es das Formular: „{{UIT:soft.jiggle.quiet}}“ Die Aufnahme platziert das Wackeln später in zwei weiteren Animationen, in den Schritten 11 und 12. Noch etwas unterscheidet diesen Effekt von den anderen: „{{UIT:soft.jiggle.one}}“",
-
   "h.attack": "8. Ein stärkeres Stauchen für den Angriff",
   "attack.1": "Bleibe in <code>Attack 1</code>. Die Welle ist durch ihr Häkchen hier und das Wackeln durch seinen Balken. {{UI:soft.kind.squash}} ist es nicht: Seine Zeile zeigt {{UI:soft.strip.place}} und keinen Balken.",
   "attack.2": "Drücke {{UI:soft.effect.add}} und wähle noch einmal {{UI:soft.kind.squash}}. Der neue Effekt heißt Stauchen &amp; Strecken 2 und bekommt einen grünen Balken über den ganzen Angriff.",
@@ -132,7 +122,6 @@
   "alt.attack.look": "Der Elementar von seiner rechten Seite in der Ansicht des Werkzeugs, beim Zuschlagen: ein Arm lang vor ihm ausgezogen, seine Markierungen ziehen hinterher.",
   "fig.attack.look": "<code>Attack 1</code>, von der Leiste aus abgespielt.",
   "attack.note": "<strong>Ein Körper, so viele Effekte, wie du willst.</strong> Jeder Effekt hat einen Namen, eine Zeile auf der Leiste und ein Häkchen neben seinem Namen in der Liste des Panels: „{{UIT:soft.effect.on.tip}}“ Ein Klick auf den Namen eines Effekts, auf der Leiste oder in der Liste, öffnet sein Formular. Die Aufnahme sieht auf diese Weise mehrmals auf frühere Effekte zurück und ändert nichts an ihnen.",
-
   "h.birth": "9. Eine Geburt aus einer Pfütze",
   "birth.p1": "<code>Birth</code> ist die Animation, die das Spiel abspielt, wenn der Elementar beschworen wird, und sie spielt einmal. Ein {{UI:soft.kind.melt}}, das rückwärts läuft, lässt den Körper darin aus einer Pfütze steigen.",
   "birth.1": "Wähle <code>Birth</code> im Auswahlfeld der Leiste, drücke {{UI:soft.effect.add}} und wähle {{UI:soft.kind.melt}}. Ein magentafarbener Balken bedeckt die Animation.",
@@ -146,7 +135,6 @@
   "alt.birth.look": "Der Elementar in der Ansicht des Werkzeugs von seiner rechten Seite, eine flache blaue Masse, die sich unter der Gischt seiner Geburt vom Boden erhebt.",
   "fig.birth.look": "<code>Birth</code>, von der Leiste aus abgespielt.",
   "birth.note": "<strong>Der Rest des Formulars.</strong> {{UI:soft.melt.solidity}}: „{{UIT:soft.melt.solidity.tip}}“ {{UI:soft.melt.uneven}}: „{{UIT:soft.melt.uneven.tip}}“ Und {{UI:soft.melt.decay}}: „{{UIT:soft.melt.decay.tip}}“ Die Aufnahme lässt alle drei, wie sie kommen.",
-
   "h.sway": "10. Ein Schwanken für Stand 2",
   "sway.p1": "<code>Stand 1</code> behält nur die Welle und das Stauchen. Die anderen zwei Stand-Animationen bekommen je eine eigene Bewegung, die in dieser Animation platziert wird und nirgendwo sonst, und auch dort nur in einem Teil von ihr.",
   "sway.1": "Wähle <code>Stand 2</code> im Auswahlfeld der Leiste, drücke {{UI:soft.effect.add}} und wähle {{UI:soft.kind.wobble}}. Ein blauer Balken bedeckt die Animation.",
@@ -161,7 +149,6 @@
   "fig.stand2": "<code>Stand 2</code> mit dem Schwanken.",
   "sway.note": "<strong>Ein Balken ist dort, wo der Effekt wirkt.</strong> Gekürzt lässt er den Rest der Animation, wie er war: Hier nimmt das Schwanken die erste Hälfte der Stand-Animation ein, und die zweite Hälfte ist die des Spiels. Die Leiste sagt, wie ein Balken bearbeitet wird: „{{UIT:soft.strip.hint}}“",
   "sway.size": "<strong>Dreißig Prozent sind sehr viel.</strong> Eine Stärke ist ein Anteil der Bereichsgröße, und der Bereich ist hier die ganze Gestalt, mitsamt den Armen: 8 % sind schon breiter als ein Handgelenk. Bei 30 % beugt sich der Elementar hinüber, bis sein Kopf auf Höhe seiner Fäuste ist. Das ist es, was die Aufnahme gewählt hat. Für ein Schwanken, das noch als Stand-Animation zu erkennen ist, bleibe nahe bei den 8 %, mit denen es kommt.",
-
   "h.blob": "11. Ein Schwabbeln und ein Verklumpen für Stand 3",
   "blob.1": "Wähle <code>Stand 3</code> im Auswahlfeld der Leiste und füge ein zweites {{UI:soft.kind.wobble}} hinzu. Es heißt Schwabbeln 2 und hat einen türkisfarbenen Balken. Lass sein {{UI:soft.wobble.pattern}} auf {{UI:soft.pattern.jelly}} und sein {{UI:soft.wobble.speed}} bei 1.00 /s, und ziehe seine {{UI:soft.effect.amount}} von 8 % auf 30 % hinauf.",
   "blob.2": "Kürze seinen Balken von beiden Enden her, wie in Schritt 10, auf die Mitte der Animation: „0.419 - 1.549 s“ von den 2.767 s der Animation in der Aufnahme.",
@@ -180,7 +167,6 @@
   "fig.stand3": "<code>Stand 3</code> mit alledem.",
   "blob.note": "<strong>Was verschmilzt.</strong> Eine graue Zeile im Formular, „Teile, die näher als 16 % seiner Größe beieinanderliegen, verschmelzen hier.“, sagt, wie nah zwei Teile des Körpers beieinanderliegen müssen, damit der Blob sie verbindet: ein Arm und die Brust, oder die zwei Fäuste. Sie wird dort gelesen, wo der Abspielkopf steht, und sie fällt mit der {{UI:soft.blobify.roundness}}.",
   "blob.limit": "<strong>Die Grenze des Wackelns zeigt sich auch hier.</strong> In dieser Animation fügt sein Formular hinzu: „{{UIT:soft.jiggle.limited}}“ Ein Schwabbeln von 30 % wirft den Körper weiter, als ein Schwingen von 8 % folgen kann. Das ist die {{UI:soft.jiggle.limit}} bei der Arbeit, und die Aufnahme lässt es so.",
-
   "h.death": "12. Ein Tod, der tropft",
   "death.p1": "<code>Death 1</code> spielt ebenfalls einmal, und es ist die Animation, die die Aufnahme am meisten verändert. Neben der Welle wirken vier Effekte in ihr.",
   "death.1": "Wähle <code>Death 1</code> im Auswahlfeld der Leiste und drücke {{UI:soft.strip.place}} in der Zeile des Wackelns: seine vierte Animation.",
@@ -197,7 +183,6 @@
   "alt.death.look": "Der Elementar in der Ansicht des Werkzeugs mitten in seiner Todesanimation, zurückgeworfen, Stränge aus Wasser aus seinen Armen gezogen.",
   "fig.death.look": "<code>Death 1</code>, von der Leiste aus abgespielt.",
   "death.note": "<strong>Ein Strang besteht aus eigenem Mesh und eigenen Knochen.</strong> Die sechzehn sind ein neues Mesh namens Soft Drips, an drei Knochen je Strang, und beides wird dem Modell mit dem Effekt hinzugefügt, vor jedem Backen: 48 Knochen mehr. Ein Strang hängt am Kopf, also wird der Kopf jetzt kopiert. Das Panel zählt 8 unverändert benutzte Knochen, wo es 9 zählte, und die eigenen Kosten des Körpers steigen von 33 Knochen auf 34. Das Auswahlfeld {{UI:soft.jiggle.preset}} des Formulars enthält Materialien, und die Aufnahme lässt es auf {{UI:soft.jiggle.preset.slime}}: „{{UIT:soft.drip.preset.tip}}“",
-
   "h.bake": "13. Backen",
   "bake.p1": "Zehn Effekte sind platziert, und das Modell ist immer noch das, das das Spiel ausgeliefert hat: Bei jeder Animation auf der Leiste steht {{UI:soft.strip.unbaked}}. Ein Backen führt den Körper Schritt für Schritt durch eine Animation, rechnet aus, was jeder Klumpen tut, und schreibt das als Keys.",
   "bake.1": "Scrolle das Panel hinunter zu seiner Rubrik {{UI:soft.clip}}. Die Aufnahme ist noch auf <code>Death 1</code>, und es geht mit jeder Animation.",
@@ -214,19 +199,16 @@
   "baked.5": "<strong>{{UI:soft.clip.rebake}} und {{UI:soft.clip.unbake}}.</strong> Ein Backen ist nicht endgültig. Ändere einen Effekt, und seine Animationen sind veraltet und werden erneut gebacken. {{UI:soft.clip.unbake}}: „{{UIT:soft.clip.unbake.tip}}“",
   "bake.note": "<strong>Probleme (3).</strong> Zwei der drei stehen in Grau und sind Informationen. Das erste sind wieder die Knochen aus Schritt 4, jetzt acht, mit einer Schaltfläche, {{UI:soft.copy_all}}, die den Körper mit Kopien von ihnen neu erstellen würde. Das zweite sagt, dass drei gebackene Animationen den Körper stärker werfen, als die {{UI:soft.jiggle.limit}} des Wackelns erlaubt, und dass der Stoß dort zurückgehalten wurde: der Angriff, der Tod und <code>Stand 3</code>. In keinem von beiden ist etwas falsch.",
   "bake.warn": "<strong>Das dritte steht in Orange, und die Aufnahme lässt es so.</strong> „Soft, 2 einmal abgespielte Animationen enden, während der Körper noch schwingt. Verlängere das Ausblenden des Wackelns oder senke das Nachschwingen.“ Es sind <code>Attack 1</code> und <code>Death 1</code>. Nach einer Animation, die einmal spielt, geht das Spiel zu einer anderen über, also springt ein Körper, der beim letzten Frame neben seiner Pose liegt. Die Abhilfe liegt auf der Leiste. Wähle <code>Attack 1</code> und ziehe am Balken des Wackelns die obere rechte Ecke nach links, etwa eine Drittelsekunde: Das ist sein Ausblenden, und über dessen Dauer klingt das Schwingen auf nichts ab. Tue dasselbe in <code>Death 1</code>. Beide Animationen sind dann veraltet, also drücke noch einmal die lange Schaltfläche, die nun 2 zählt. Die Zeile ist aus der Liste verschwunden, und der Körper ist beim letzten Frame von beiden auf seiner Animation.",
-
   "h.preview": "14. Abspielen",
   "preview.1": "Wähle in der Seitenleiste {{UI:ribbon.mode.preview}}. Die Markierungen sind weg, und das Modell spielt mit seinem Weichkörper: Eine gebackene Animation spielt ihn überall ab, wo das Modell spielt.",
   "preview.2": "Gehe die acht in der Liste {{UI:toolbar.animation}} durch, wie es die Aufnahme tut, und drehe die Ansicht. Die Geburt und der Tod sind die zwei Clips oben auf der Seite. Dieser hier zeigt <code>Stand 2</code>, <code>Stand 3</code>, <code>Walk 1</code> und <code>Attack 1</code>.",
   "alt.preview": "Der Elementar in der Vorschau von seiner rechten Seite, beim Zuschlagen, beide Arme lang vor ihm ausgezogen.",
   "fig.preview": "{{UI:ribbon.mode.preview}}: vier der acht, gebacken.",
-
   "h.save": "15. Speichern",
   "save.1": "Gehe in der Seitenleiste zurück zur {{UI:ribbon.mode.workshop}}, wo das Werkzeug ist, wie du es verlassen hast, und drücke {{UI:ribbon.save}} in der Gruppe {{UI:ribbon.group.document}} des Menübands ({{KEY1:file_save_as}}). Das Modell kam aus dem Spiel und hat noch keine eigene Datei. Wähle selbst einen Ordner und einen Namen. Die Aufnahme geht in den Ordner <code>samples</code> des Programms, wählt dort <code>WaterElementalSoftBodyFinal.wem</code> und stimmt dem Ersetzen zu.",
   "save.2": "Oben rechts im Fenster steht „WaterElementalSoftBodyFinal.wem gespeichert“, und der Punkt ist vom Namen des Tabs verschwunden. Eine <code>.wem</code> bewahrt einen Weichkörper im Ganzen, mit seinen Effekten, seinen Balken und allem Gebackenen, also öffnet sich die Datei im Werkzeug so, wie sie verlassen wurde.",
   "save.3": "Für eine Datei, die das Spiel liest, drücke {{UI:ribbon.export}} und wähle {{UI:menu.file.export_mdx}}. Der Export schreibt jeden Klumpen als Knochen und jedes Backen als die Keys dieses Knochens, ob Schritt 16 gemacht wird oder nicht.",
   "save.p1": "Backe, bevor du exportierst. Eine Animation mit Effekten und ohne Backen geht so hinaus, wie das Spiel sie ausgeliefert hat, es sei denn, dem Exportdialog wird gesagt, sie unterwegs zu backen, und die Problemliste des Panels sagt es, solange noch eine übrig ist. So oder so bleiben die eigenen Dateien des Spiels, wie sie waren: Das Modell wurde aus seinen Archiven gelesen, und was du speicherst, ist eine Datei von dir.",
-
   "h.bones": "16. Die Knochen ansehen",
   "bones.p1": "Dieser Schritt ist ein Blick ins Innere, und du kannst ihn auslassen. Eine exportierte Datei bekommt ihre Knochen auch ohne ihn. Er zeigt, was diese Knochen sind. Die Aufnahme macht ihn nach dem Speichern, also behält ihre Datei den Weichkörper.",
   "bones.1": "Drücke am Fuß des Panels {{UI:soft.to_bones}}: „{{UIT:soft.to_bones.tip}}“",
@@ -239,7 +221,6 @@
   "alt.nodes": "Der Elementar im Arbeitsbereich Knoten, sein Skelett in blassen Linien über ihn gezeichnet, und am Zeiger eine Beschriftung, auf der Soft_03 über spine_C0_5_jnt steht.",
   "fig.nodes": "{{UI:ribbon.mode.nodes}}, mit dem Zeiger auf einem der erstellten Knochen.",
   "bones.warn": "<strong>Danach sind die Effekte fort.</strong> Das Tempo der Welle, die Pfütze des Schmelzens und jeder Balken auf der Leiste sind zu Keys geworden, und Keys sind alles, was sich noch bearbeiten lässt. Ein {{UI:edit.undo}} ({{KEY1:undo}}) bringt den Körper mit allem zurück, was er hatte, und die Datei aus Schritt 15 enthält ihn noch. Speichere unter einem anderen Namen, wenn du nach diesem Schritt noch einmal speicherst.",
-
   "h.next": "Wie es weitergeht",
   "next.p1": "Das Werkzeug enthält einen Effekt, den die Aufnahme nicht verwendet: {{UI:soft.kind.bulge}} wölbt an einer Stelle des Körpers eine Erhebung auf und kann sie eine Gliedmaße entlangschicken. Ein {{UI:soft.kind.melt}}, das vorwärts läuft, passt zu einem Tod, und der Tod in der Beispieldatei endet in einem. {{UI:soft.paint}} macht einen Teil eines Körpers steif: „{{UIT:soft.paint.tip}}“",
   "next.p2": "{{UI:soft.riders}} ist für ein Teil wie die Armreife gedacht: „{{UIT:soft.riders.tip}}“ Und {{UI:soft.quick}}, neben {{UI:soft.effect.add}}, richtet einen ganzen Körper mit einem Druck ein: „{{UIT:soft.quick.tip}}“ Eine seiner Optionen ist {{UI:soft.quick.water_elemental}}.",

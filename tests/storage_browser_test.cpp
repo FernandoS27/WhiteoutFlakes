@@ -14,6 +14,9 @@
 
 #include "io/file_content_provider.h"
 #include "io/storage_browser.h"
+#include "io/storage_keep.h"
+#include "io/storage_loader.h"
+#include "io/worker_pool.h"
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_paths.h"
 #endif
@@ -31,10 +34,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -969,3 +974,63 @@ TEST_CASE("An install under a non-ASCII directory opens from Settings and from a
     fs::remove_all(parent, ec);
 }
 #endif
+
+#ifdef _WIN32
+TEST_CASE("A file name that is not valid UTF-16 costs a folder nothing but itself", "[browser]") {
+    const auto dir = std::filesystem::temp_directory_path() / "wdx_bad_name";
+    std::filesystem::create_directories(dir);
+    const auto bad = dir / std::wstring(L"b\xD800" L"x.mdx");
+    std::ofstream(dir / "good.mdx") << "x";
+    std::ofstream(bad) << "x";
+    REQUIRE(std::filesystem::exists(bad));
+
+    StorageBrowser br;
+    std::string error;
+    REQUIRE(br.Open(whiteout::flakes::io::PathToUtf8(dir), StorageKind::Folder, &error));
+    CHECK(br.Current().modelFiles == std::vector<std::string>{"good.mdx"});
+    std::filesystem::remove(bad);
+    std::filesystem::remove(dir / "good.mdx");
+    std::filesystem::remove(dir);
+}
+#endif
+
+// The goals this is read against are in specs/SMART_EXPLORE_DESIGN.md, 5.1.
+TEST_CASE("How long every installed game takes to show, a first and a second time", "[.open-times]") {
+    using namespace whiteout::flakes::io;
+    SetWorkerThreads(MostWorkerThreads()); // as the viewer does
+    FileContentProvider probe;
+    const auto keep = std::filesystem::temp_directory_path() / "wdx_open_times";
+    std::filesystem::remove_all(keep);
+    SetStorageKeepFolder(keep);
+    for (const ProductId game : {ProductId::Wc3, ProductId::Sc2, ProductId::Wow, ProductId::D2r, ProductId::D3,
+                                 ProductId::D4, ProductId::Overwatch}) {
+        StorageLoadRequest request;
+        request.storage.root = probe.GamePath(game);
+        request.smart = true;
+        if (request.storage.root.empty())
+            continue;
+        if (const char* listfile = std::getenv("WDX_TEST_LISTFILE"); listfile && game == ProductId::Wow)
+            request.storage.listfilePath = listfile;
+        for (const char* run : {"first", "second"}) {
+            const auto start = std::chrono::steady_clock::now();
+            std::string times, error;
+            StorageContents last;
+            const bool ok = LoadStorage(
+                request,
+                [&](StorageContents contents) {
+                    const std::chrono::duration<double, std::milli> ms = std::chrono::steady_clock::now() - start;
+                    times += "  " + std::to_string(static_cast<int>(ms.count())) + " ms" +
+                             (contents.complete ? " complete" : contents.opened ? " open" : " kept");
+                    last = std::move(contents);
+                },
+                error);
+            INFO(request.storage.root << ": " << error);
+            REQUIRE(ok);
+            std::printf("%s, %s time: %zu files%s\n", request.storage.root.c_str(), run, last.list->files.size(),
+                        times.c_str());
+        }
+    }
+    SetStorageKeepFolder({});
+    SetWorkerThreads(0);
+    std::filesystem::remove_all(keep);
+}

@@ -32,6 +32,8 @@ std::string NormalizeStorageRoot(const std::string& root);
 // The language a CASC install speaks (`enUS`), from its `.build.info` tags: the
 // build @p product names, or the first active one. Empty when it says none.
 std::string CascSpeechLocale(const std::string& root, const std::string& product);
+// What a CASC read takes to mean `deDE`; 0 for a language it does not know.
+u32 CascLocaleMask(std::string_view locale);
 
 // CASC form: lowercase, backslash-separated, no leading separator.
 std::string NormalizeCascPath(std::string_view relPath);

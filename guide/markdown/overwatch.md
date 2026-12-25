@@ -19,7 +19,7 @@ The first time the install opens, the program reads which textures and animation
 | Models | A single model: a weapon, a vehicle, a prop, a piece of a map, or a hero in another skin. |
 | Textures | A texture. It shows in the texture viewer. |
 
-Only the heroes have names. The installed game holds no names for its other files, so they are listed by number.
+The installed game holds names for its heroes only. *Smart* sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. [The Storage Explorer](storage-explorer.md#names) says how.
 
 <a id="animations"></a>
 ## Animations

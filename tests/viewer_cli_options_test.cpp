@@ -328,6 +328,13 @@ TEST_CASE("Strict parsing keeps negative numbers and names the flag", "[viewer][
     CHECK(frames.exitCode == kUsageExitCode);
 }
 
+TEST_CASE("Each game with a listfile has its own option", "[viewer][cli]") {
+    const ParseResult r = Parse(std::vector<std::string>{"--ow-listfile", "ow.csv", "--listfile", "wow.csv", "m.m2"});
+    CHECK_FALSE(r.exitCode);
+    CHECK(r.options.owListfilePath == "ow.csv");
+    CHECK(r.options.listfilePath == "wow.csv");
+}
+
 TEST_CASE("An option the viewer does not have is an error that names the closest", "[viewer][cli]") {
     const auto said = [](std::vector<std::string> argv) {
         const ParseResult r = Parse(argv);

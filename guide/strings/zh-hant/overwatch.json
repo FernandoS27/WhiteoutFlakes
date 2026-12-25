@@ -14,7 +14,7 @@
   "open.model": "單一模型：武器、載具、道具、地圖的一部分，或使用其他造型的英雄。",
   "open.texture.name": "貼圖",
   "open.texture": "一張貼圖。它會顯示在貼圖檢視器中。",
-  "open.p3": "只有英雄有名稱。已安裝的遊戲沒有保存其他檔案的名稱，因此它們依編號列出。",
+  "open.p3": "已安裝的遊戲只保存了英雄的名稱。{{UI:storage.look.smart}}依使用模型的英雄、造型或地圖來排列模型，listfile 則可以為任何檔案命名。做法請見<a href=\"storage-explorer.html#names\">儲存空間瀏覽器</a>。",
   "h.anim": "動畫",
   "anim.p1": "有動畫的模型開啟時會播放它的靜止姿勢片段。片段同樣沒有名稱：{{UI:toolbar.animation}}依編號與長度列出每個片段。",
   "anim.p2": "列在{{UI:toolbar.ow_clips.partial}}下的片段只移動身體的一部分。列在{{UI:toolbar.ow_clips.additive}}下的片段是疊加到姿勢上的動作。兩者都在靜止姿勢片段之上播放。",

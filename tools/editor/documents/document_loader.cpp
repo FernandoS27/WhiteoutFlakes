@@ -26,6 +26,7 @@
 #include "whiteout/flakes/util/path_utf8.h"
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_asset_cache.h"
+#include "io/ow/ow_names.h"
 #include "io/ow/ow_paths.h"
 #endif
 
@@ -298,13 +299,16 @@ void EnterD2rProduct(renderer::RenderService& service) {
 
 } // namespace
 
-std::string DocumentLoader::TitleOf(const fs::path& path) const {
+std::string DocumentLoader::TitleOf(const fs::path& path, const io::FileContentProvider& from) const {
 #if WDX_ENABLE_OVERWATCH
-    // A hero's file is called by its GUID.
-    if (const auto guid = io::OwGuidOfPath(io::PathToUtf8(path)); guid != 0)
+    if (const auto guid = io::OwGuidOfPath(io::PathToUtf8(path)); guid != 0) {
+        if (const auto names = from.OverwatchNames())
+            if (const std::string_view given = names->PathOf(guid); !given.empty())
+                return io::PathToUtf8(io::FsPathFromUtf8(std::string(given)).stem());
         if (auto& cache = service_.Loader().OwCache(); cache.CatalogTried() && cache.Catalog())
             if (const std::string* name = cache.Catalog()->HeroName(guid))
                 return *name;
+    }
 #endif
     return io::PathToUtf8(path.stem());
 }
@@ -312,7 +316,7 @@ std::string DocumentLoader::TitleOf(const fs::path& path) const {
 bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string title) {
     session_.FollowModelGame(path, pendingWemProfile_);
     if (title.empty())
-        title = TitleOf(path);
+        title = TitleOf(path, session_.Provider());
     // All documents share one configured game provider, so the CASC/MPQ/install
     // set is identical across tabs.
     return documents_.Open(session_.SharedProvider(), std::move(title), [&](Document& doc) {
@@ -327,20 +331,25 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string
 
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
                                          std::shared_ptr<io::IContentProvider> provider,
-                                         std::optional<bool> heroes) {
+                                         std::optional<bool> heroes, std::string title) {
     if (!session_.WouldWait(provider))
-        return OpenStorageDocumentNow(archivePath, effect, provider, heroes);
-    session_.PrepareAsync(provider, [=, this] { OpenStorageDocumentNow(archivePath, effect, provider, heroes); });
+        return OpenStorageDocumentNow(archivePath, effect, provider, heroes, title);
+    session_.PrepareAsync(provider,
+                          [=, this] { OpenStorageDocumentNow(archivePath, effect, provider, heroes, title); });
     return true;
 }
 
 bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool effect,
                                             std::shared_ptr<io::IContentProvider> provider,
-                                            std::optional<bool> heroes) {
+                                            std::optional<bool> heroes, std::string title) {
     const fs::path apath = io::FsPathFromUtf8(archivePath);
     // The document reads through the EXPLORER's provider, so the model resolves
-    // from the storage the user is browsing.
-    return documents_.Open(provider, TitleOf(apath), [&](Document& doc) {
+    // from the storage the user is browsing. It names the file too: the
+    // session's own may still be on another game.
+    const auto* from = dynamic_cast<const io::FileContentProvider*>(provider.get());
+    if (title.empty())
+        title = TitleOf(apath, from ? *from : session_.Provider());
+    return documents_.Open(provider, std::move(title), [&](Document& doc) {
         service_.Scene().SetPE1BasePath(apath.parent_path());
 
         // Mode and tier, armed before the spawn so the parse, the SLK loads and

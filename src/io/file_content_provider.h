@@ -15,6 +15,7 @@
 
 namespace whiteout::flakes::io {
 
+class OwNames;
 class ProgressMonitor;
 
 /// Where the active game's storages are in their life.
@@ -201,9 +202,14 @@ public:
     //
     // Belongs to the current game and is applied on its next storage open, so
     // set it after SetGame. Empty path clears it.
+    //
+    // Overwatch's (ow/ow_names.h) names files its storage serves without one, so
+    // it is read on demand, and another reopens nothing.
     void SetListfilePath(const std::filesystem::path& csv);
     std::string ListfilePath() const;
     bool HasListfile() const;
+    /// Overwatch's names for its files; null for another game, or without a listfile.
+    std::shared_ptr<const OwNames> OverwatchNames() const;
 
     // ---- TACT keys (WoW) ----
     //

@@ -13,6 +13,7 @@
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
 #if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_names.h"
 #include "io/ow/ow_paths.h"
 #endif
 #include "io/storage_browser.h"
@@ -309,7 +310,16 @@ bool KindMatches(const std::string& name, const std::string& kind) {
     return true;
 }
 
-ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args, ProductId game) {
+/// @p listfile: Overwatch's names, which its paths do not have in them.
+ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args, ProductId game,
+                  const io::OwNames* listfile) {
+    const auto givenTo = [&]([[maybe_unused]] const std::string& path) -> std::string_view {
+#if WDX_ENABLE_OVERWATCH
+        if (listfile)
+            return listfile->PathOf(io::OwGuidOfPath(path));
+#endif
+        return {};
+    };
     const std::string& query = args.stringOf("query");
     const std::string& kind = args.stringOf("kind");
     const usize limit = args.find("limit") ? std::clamp<usize>(args.u32Of("limit"), 1, 500) : 50;
@@ -322,8 +332,9 @@ ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args
         if (!KindMatches(name, kind))
             continue;
         bool all = true;
+        const std::string given(givenTo(name));
         for (const std::string& word : words)
-            all = all && io::MatchesFilter(name, word);
+            all = all && io::MatchesFilter(given.empty() ? name : name + "\\" + given, word);
         if (all)
             found.push_back(&name);
     }
@@ -338,9 +349,11 @@ ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args
         const bool ownB = ownName(*b);
         return ownA != ownB ? ownA : a->size() < b->size();
     });
-    json::Value list = json::Value::array();
+    json::Value list = json::Value::array(), called = json::Value::object();
     for (usize i = 0; i < found.size() && i < limit; ++i) {
         std::string path = *found[i];
+        if (const std::string_view given = givenTo(path); !given.empty())
+            called.set(path, Str(std::string(given)));
         // As Warcraft III names its files, which is what a model stores, and
         // Diablo IV's under the root its listing leaves out, which doc_open needs.
         if (game == ProductId::Wc3 || game == ProductId::D4)
@@ -354,6 +367,8 @@ ToolResult FindIn(const std::vector<std::string>& names, const json::Value& args
     out.set("total", json::Value::number(static_cast<f64>(found.size())));
     out.set("listed", json::Value::number(static_cast<f64>(names.size())));
     out.set("matches", std::move(list));
+    if (listfile)
+        out.set("names", std::move(called));
     std::string text = std::to_string(found.size()) + " of " + std::to_string(names.size()) + " " + GameName(game) +
                        " names match '" + query + "'";
     if (found.size() > limit)
@@ -377,7 +392,7 @@ ToolOutcome RunAssetFind(ToolContext& context) {
     AssetIndex& index = Index();
     const std::string key = std::string(GameName(game)) + "|" + provider.InstallPath();
     if (index.names && index.key == key)
-        return Done(FindIn(*index.names, context.args, game));
+        return Done(FindIn(*index.names, context.args, game, provider.OverwatchNames().get()));
     if (index.listing)
         return Done(ErrorResult("The storage's names are still being listed for an earlier asset_find; job_status "
                                 "shows it. Call again when it is done."));
@@ -408,7 +423,8 @@ ToolOutcome RunAssetFind(ToolContext& context) {
             McpHost* mcp = host->Mcp();
             if (!mcp)
                 return;
-            mcp->FinishJob(state, done.ok ? FindIn(*listed, *args, game)
+            const auto listfile = host->Session().Provider().OverwatchNames();
+            mcp->FinishJob(state, done.ok ? FindIn(*listed, *args, game, listfile.get())
                                           : ErrorResult("Listing the storage failed; nothing was searched."));
         },
         /*cancellable=*/true, /*modal=*/false);

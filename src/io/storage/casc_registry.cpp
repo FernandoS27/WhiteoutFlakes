@@ -64,11 +64,11 @@ std::vector<u8> LoadListfile(const std::string& path, ProgressMonitor& mon) {
     return bytes;
 }
 
-// True when the `.build.info` at @p info names a "wow"-family product
-// (wow, wowt, wow_classic, ...). The header row names its columns
+// True when the `.build.info` at @p info names a product of a family: "wow" for
+// wow, wowt, wow_classic and so on. The header row names its columns
 // `Name!TYPE:len` separated by '|'; data rows hold bare values in the same
 // order.
-bool BuildInfoNamesWow(const fs::path& info) {
+bool BuildInfoNames(const fs::path& info, std::string_view family) {
     std::ifstream f(info);
     if (!f)
         return false;
@@ -106,7 +106,7 @@ bool BuildInfoNamesWow(const fs::path& info) {
         return false;
 
     for (std::string line; std::getline(f, line);)
-        if (field(line, col).substr(0, 3) == "wow")
+        if (field(line, col).starts_with(family))
             return true;
     return false;
 }
@@ -135,7 +135,7 @@ std::map<RegistryKey, std::shared_ptr<Slot>>& Registry() {
 
 } // namespace
 
-std::string WowInstallRoot(const std::string& root) {
+std::string CascInstallRoot(const std::string& root, std::string_view productPrefix) {
     if (root.empty())
         return {};
     std::error_code ec;
@@ -145,13 +145,17 @@ std::string WowInstallRoot(const std::string& root) {
     // no walking further up into whatever contains the install.
     for (int up = 0; up < 2; ++up) {
         if (const fs::path info = dir / ".build.info"; fs::is_regular_file(info, ec))
-            return BuildInfoNamesWow(info) ? PathToUtf8(dir) : std::string{};
+            return BuildInfoNames(info, productPrefix) ? PathToUtf8(dir) : std::string{};
         const fs::path parent = dir.parent_path();
         if (parent == dir)
             break;
         dir = parent;
     }
     return {};
+}
+
+std::string WowInstallRoot(const std::string& root) {
+    return CascInstallRoot(root, "wow");
 }
 
 // Unset is the common state, not the configured one: most people download the
@@ -208,6 +212,10 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
             if (!listfilePath.empty())
                 std::printf("[casc] using discovered listfile: %s\n", listfilePath.c_str());
         }
+    } else if (!CascInstallRoot(key.root, "pro").empty()) {
+        // Overwatch's names are laid over its open storage (io/ow/ow_names.h),
+        // so another listfile is not another storage.
+        listfilePath.clear();
     }
 
     std::shared_ptr<Slot> slot;

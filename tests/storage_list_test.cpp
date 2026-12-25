@@ -1,0 +1,656 @@
+// ============================================================================
+// The Storage Explorer's flat list, and what is made of it: the same folders and
+// files a plain tree of maps gives, the filter over whole paths, the lists kept
+// between runs, and the folders Smart Explore makes from names alone.
+//
+// Every list here is made up in the test, so none of it needs an install.
+// ============================================================================
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "io/smart/name_folders.h"
+#include "io/smart/smart_diablo.h"
+#include "io/smart/smart_view.h"
+#include "io/smart/smart_view_builder.h"
+#include "io/storage_browser.h"
+#include "io/storage_keep.h"
+#include "io/storage_sieve.h"
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_names.h"
+#endif
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::flakes;
+using namespace whiteout::flakes::io;
+
+namespace {
+
+StorageInfo InfoOf(ProductId product, StorageKind kind = StorageKind::Casc) {
+    StorageInfo info;
+    info.product = product;
+    info.kind = kind;
+    info.root = "C:/made/up";
+    info.build = "1.0";
+    return info;
+}
+
+StorageListPtr ListOf(ProductId product, const std::vector<std::string>& paths,
+                      StorageKind kind = StorageKind::Casc) {
+    StorageListBuilder builder;
+    for (const std::string& path : paths)
+        builder.Add(path, path, BrowseTypeOfFile(path), true);
+    return builder.Finish(InfoOf(product, kind));
+}
+
+std::string Lower(std::string s) {
+    for (char& c : s)
+        c = LowerAscii(c);
+    return s;
+}
+
+/// Every row of a view, `folder\name`, and `folder\` for a folder.
+std::vector<std::string> RowsOf(const StorageList& list, const StorageView& view) {
+    std::vector<std::string> out;
+    for (u32 f = 0; f < view.folders.size(); ++f) {
+        const std::string path = view.PathOf(f);
+        const std::string in = path.empty() ? "" : path + "\\";
+        if (f != 0)
+            out.push_back(in);
+        const StorageFolder& folder = view.folders[f];
+        for (u32 i = folder.firstItem; i < folder.firstItem + folder.itemCount; ++i)
+            out.push_back(in + std::string(view.ShownName(list, i)));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool Has(const std::vector<std::string>& rows, std::string_view row) {
+    return std::find(rows.begin(), rows.end(), row) != rows.end();
+}
+
+/// The item shown as @p path; kNoIndex when there is none.
+u32 ItemAt(const StorageList& list, const StorageView& view, const std::string& path) {
+    const usize cut = path.rfind('\\');
+    const u32 folder = cut == std::string::npos ? 0 : view.FindFolder(path.substr(0, cut));
+    if (folder == kNoIndex)
+        return kNoIndex;
+    const std::string name = cut == std::string::npos ? path : path.substr(cut + 1);
+    const StorageFolder& f = view.folders[folder];
+    for (u32 i = f.firstItem; i < f.firstItem + f.itemCount; ++i)
+        if (view.ShownName(list, i) == name)
+            return i;
+    return kNoIndex;
+}
+
+std::vector<std::string> MadeUpPaths(usize count, u32 seed) {
+    static const char* const kWords[] = {"Units", "human", "Footman", "orc", "Grunt", "peon_x", "a", "Hero-1", "zz top"};
+    static const char* const kEndings[] = {".mdx", ".MDX", ".blp", ".pkb", ".dds"};
+    std::mt19937 random(seed);
+    std::vector<std::string> out;
+    for (usize i = 0; i < count; ++i) {
+        std::string path;
+        for (u32 d = random() % 5; d > 0; --d) {
+            path += kWords[random() % std::size(kWords)];
+            path += '\\';
+        }
+        path += kWords[random() % std::size(kWords)];
+        if (random() % 3 == 0)
+            path += std::to_string(random() % 40);
+        path += kEndings[random() % std::size(kEndings)];
+        out.push_back(std::move(path));
+    }
+    return out;
+}
+
+double MsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+struct ScratchFolder {
+    std::filesystem::path path;
+    explicit ScratchFolder(const char* name) : path(std::filesystem::temp_directory_path() / name) {
+        std::filesystem::remove_all(path);
+        std::filesystem::create_directories(path);
+    }
+    ~ScratchFolder() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+} // namespace
+
+TEST_CASE("A flat list holds the folders and files a tree would", "[storage-list]") {
+    const std::vector<std::string> paths = MadeUpPaths(5000, 7);
+    const StorageListPtr list = ListOf(ProductId::Wc3, paths);
+    // Case does not tell two files apart, and the first spelling stays.
+    std::map<std::string, std::string> files;
+    std::set<std::string> folders;
+    for (const std::string& path : paths) {
+        files.emplace(Lower(path), path);
+        for (usize cut = path.find('\\'); cut != std::string::npos; cut = path.find('\\', cut + 1))
+            folders.insert(Lower(path.substr(0, cut)));
+    }
+    REQUIRE(list->files.size() == files.size());
+    REQUIRE(list->raw.folders.size() == folders.size() + 1);
+    usize wrong = 0;
+    for (const auto& [key, path] : files) {
+        const u32 file = list->Find(key);
+        wrong += file == kNoIndex || list->ArchivePath(file) != path || Lower(list->PathOf(file)) != key ||
+                         list->files[file].Type() != BrowseTypeOfFile(path)
+                     ? 1
+                     : 0;
+    }
+    CHECK(wrong == 0);
+    for (u32 f = 1; f < list->raw.folders.size(); ++f) {
+        const StorageFolder& folder = list->raw.folders[f];
+        REQUIRE(folder.parent < f);
+        CHECK(folders.count(Lower(list->raw.PathOf(f))) == 1);
+        CHECK(list->raw.FindFolder(list->raw.PathOf(f)) == f);
+        for (u32 i = folder.firstItem; i < folder.firstItem + folder.itemCount; ++i)
+            REQUIRE(list->raw.FolderOfItem(i) == f);
+    }
+}
+
+TEST_CASE("The sieve finds what matching each path finds", "[storage-list]") {
+    const StorageListPtr list = ListOf(ProductId::Wc3, MadeUpPaths(4000, 11));
+    const BrowseType types = BrowseType::Models | BrowseType::Effects;
+    for (const char* pattern : {"foot", "*.mdx", "orc\\grunt", "human/foot", "*orc*grunt?.mdx", "grunt, peon -units",
+                                "-orc", "hero-1", "TOP", "x", "*units*", "nothing like it", "*.m?x", "*\\footman.mdx"}) {
+        INFO(pattern);
+        const NameFilter filter(pattern);
+        StorageSieve sieve;
+        sieve.Run(*list, list->raw, {types, &filter, false, false});
+        usize expected = 0, wrong = 0;
+        std::vector<u8> live(list->raw.folders.size(), 0);
+        // The storage's separator, whichever the box was given.
+        std::string native = pattern;
+        std::replace(native.begin(), native.end(), '/', '\\');
+        for (u32 i = 0; i < list->files.size(); ++i) {
+            const bool shows = Any(list->files[i].Type() & types) && MatchesFilter(list->PathOf(i), native);
+            expected += shows ? 1 : 0;
+            wrong += shows != sieve.ShowsItem(*list, list->raw, i) ? 1 : 0;
+            if (shows)
+                for (u32 f = list->raw.FolderOfItem(i); live[f] == 0; f = list->raw.folders[f].parent)
+                    live[f] = 1;
+        }
+        CHECK(wrong == 0);
+        CHECK(sieve.Matches() == expected);
+        for (u32 f = 1; f < list->raw.folders.size(); ++f)
+            REQUIRE(sieve.ShowsFolder(list->raw, f) == (live[f] != 0));
+    }
+}
+
+TEST_CASE("A kept list comes back as it was, or not at all", "[storage-list]") {
+    const ScratchFolder scratch("wf_storage_keep_test");
+    SetStorageKeepFolder(scratch.path);
+    const StorageKeepPaths keep = StorageKeepPathsOf("C:/Games/One", "w3");
+    REQUIRE_FALSE(keep.list.empty());
+    CHECK(StorageKeepPathsOf("c:\\games\\one\\", "w3").list == keep.list);
+    CHECK(StorageKeepPathsOf("C:/Games/One", "w3t").list != keep.list);
+
+    const StorageListPtr list = ListOf(ProductId::Wc3, MadeUpPaths(3000, 3));
+    REQUIRE(KeepStorageList(keep.list, *list));
+    const StorageListPtr back = LoadStorageList(keep.list);
+    REQUIRE(back);
+    CHECK(back->hash == list->hash);
+    CHECK(back->ComputeHash() == list->hash);
+    CHECK(back->info.root == list->info.root);
+    CHECK(RowsOf(*back, back->raw) == RowsOf(*list, list->raw));
+
+    const StorageViewPtr smart = SmartViewByName(*list, SmartWords());
+    REQUIRE(smart);
+    REQUIRE(KeepStorageView(keep.smart, *smart, list->hash, "one"));
+    REQUIRE(LoadStorageView(keep.smart, list->hash, "one"));
+    CHECK(RowsOf(*list, *LoadStorageView(keep.smart, list->hash, "one")) == RowsOf(*list, *smart));
+    CHECK_FALSE(LoadStorageView(keep.smart, list->hash + 1, "one"));
+    CHECK_FALSE(LoadStorageView(keep.smart, list->hash, "two"));
+    CHECK_FALSE(LoadStorageList(keep.smart)); // a view is no list
+
+    std::string bytes;
+    {
+        std::ifstream in(keep.list, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    const auto write = [&](const std::string& what) {
+        std::ofstream(keep.list, std::ios::binary | std::ios::trunc) << what;
+    };
+    for (const usize at : {usize{0}, usize{9}, bytes.size() / 2, bytes.size() - 1}) {
+        std::string damaged = bytes;
+        damaged[at] = static_cast<char>(damaged[at] ^ 0x10);
+        write(damaged);
+        INFO(at);
+        CHECK_FALSE(LoadStorageList(keep.list));
+    }
+    for (const usize size : {usize{0}, usize{20}, bytes.size() / 3, bytes.size() - 1}) {
+        write(bytes.substr(0, size));
+        INFO(size);
+        CHECK_FALSE(LoadStorageList(keep.list));
+    }
+    write(bytes + "x");
+    CHECK_FALSE(LoadStorageList(keep.list));
+    write(bytes);
+    CHECK(LoadStorageList(keep.list));
+    SetStorageKeepFolder({});
+    CHECK(StorageKeepPathsOf("C:/Games/One", "w3").list.empty());
+}
+
+TEST_CASE("A list tells what an update brought", "[storage-list]") {
+    const auto make = [](const char* build, const StorageList* before,
+                         std::vector<std::pair<std::string, u64>> files) {
+        StorageListBuilder builder;
+        for (const auto& [path, key] : files)
+            builder.Add(path, path, BrowseType::Models, true, key);
+        StorageInfo info = InfoOf(ProductId::Wc3);
+        info.build = build;
+        return builder.Finish(std::move(info), before);
+    };
+    const StorageListPtr one = make("1.0", nullptr, {{"a\\one.mdx", 1}, {"a\\two.mdx", 2}, {"b\\gone.mdx", 3}});
+    CHECK(one->info.since.empty());
+    const StorageListPtr two =
+        make("1.1", one.get(), {{"a\\one.mdx", 1}, {"a\\two.mdx", 9}, {"a\\zero.mdx", 4}, {"c\\far.mdx", 5}});
+    const auto change = [&](const StorageList& list, const char* path) { return list.files[list.Find(path)].Change(); };
+    CHECK(two->info.since == "1.0");
+    CHECK(change(*two, "a\\one.mdx") == StorageChange::None);
+    CHECK(change(*two, "a\\two.mdx") == StorageChange::Changed);
+    CHECK(change(*two, "a\\zero.mdx") == StorageChange::New);
+    CHECK(change(*two, "c\\far.mdx") == StorageChange::New);
+    // The next start finds the same build: what was new still is.
+    const StorageListPtr again =
+        make("1.1", two.get(), {{"a\\one.mdx", 1}, {"a\\two.mdx", 9}, {"a\\zero.mdx", 4}, {"c\\far.mdx", 5}});
+    CHECK(again->hash == two->hash);
+    CHECK(again->info.since == "1.0");
+}
+
+namespace {
+
+struct NamedFile {
+    u64 id;
+    std::string name;
+    u64 key;
+};
+
+/// A list whose names come from a listfile. @p present: every id the storage has,
+/// for a game whose files are listed only when they have a name.
+StorageListPtr ListOfIds(ProductId product, const char* build, const StorageList* before,
+                         const std::vector<NamedFile>& files, const std::vector<u64>& present = {}) {
+    StorageListBuilder builder;
+    for (const u64 id : present)
+        builder.AddPresent(id);
+    for (const NamedFile& file : files)
+        builder.Add("ids\\" + std::to_string(file.id), file.name, BrowseType::Models, true, file.key, file.id);
+    StorageInfo info = InfoOf(product);
+    info.build = build;
+    return builder.Finish(std::move(info), before);
+}
+
+/// `name+` for a new file, `name*` for a changed one.
+std::vector<std::string> MarksOf(const StorageList& list) {
+    std::vector<std::string> out;
+    for (u32 i = 0; i < list.files.size(); ++i) {
+        const StorageChange change = list.files[i].Change();
+        out.push_back(std::string(list.Name(i)) + (change == StorageChange::New       ? "+"
+                                                   : change == StorageChange::Changed ? "*"
+                                                                                      : ""));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("What an update brought stays marked when a listfile names it", "[storage-list]") {
+    using Marks = std::vector<std::string>;
+    constexpr ProductId kGame = ProductId::Overwatch;
+    const StorageListPtr one = ListOfIds(kGame, "1.0", nullptr, {{1, "001", 10}, {2, "002", 20}, {3, "003", 0}});
+    // Named between the last look and the update: no news.
+    const StorageListPtr two =
+        ListOfIds(kGame, "1.1", one.get(),
+                  {{1, "heroes\\ana", 10}, {2, "heroes\\mei", 21}, {3, "echo", 30}, {4, "004", 40}});
+    CHECK(MarksOf(*two) == Marks{"004+", "ana", "echo", "mei*"});
+    // Named after it, and two that swap their names: the marks go with the files.
+    const StorageListPtr three =
+        ListOfIds(kGame, "1.1", two.get(),
+                  {{1, "heroes\\mei", 10}, {2, "heroes\\ana", 21}, {3, "echo", 30}, {4, "lucio", 40}});
+    CHECK(MarksOf(*three) == Marks{"ana*", "echo", "lucio+", "mei"});
+    // An old name on a new file.
+    const StorageListPtr four =
+        ListOfIds(kGame, "1.2", three.get(), {{1, "001", 10}, {2, "heroes\\ana", 21}, {5, "heroes\\mei", 50}});
+    CHECK(MarksOf(*four) == Marks{"001", "ana", "mei+"});
+
+    CHECK(three->Name(three->FindSame(*two, two->Find("004"))) == "lucio");
+    CHECK(three->Name(three->FindSame(*two, two->Find("heroes\\ana"))) == "mei");
+    CHECK(three->Name(three->FindSame(*two, two->Find("echo"))) == "echo");
+    CHECK(four->FindSame(*three, three->Find("lucio")) == kNoIndex);
+
+    CHECK(three->Name(three->Find("004", 4)) == "lucio");
+    CHECK(three->Name(three->Find("heroes\\ana", 1)) == "mei");
+    CHECK(three->Name(three->Find("heroes\\ana", 0)) == "ana");
+    CHECK(three->Find("lucio", 9) == kNoIndex);
+}
+
+TEST_CASE("Files a listfile names long after they came are new only when they are", "[storage-list]") {
+    using Marks = std::vector<std::string>;
+    constexpr ProductId kGame = ProductId::Wow;
+    const ScratchFolder scratch("wf_storage_ids_test");
+    SetStorageKeepFolder(scratch.path);
+    const StorageKeepPaths keep = StorageKeepPathsOf("C:/Games/Ids", "wow");
+    const auto kept = [&](const StorageListPtr& list) {
+        REQUIRE(KeepStorageList(keep.list, *list));
+        const StorageListPtr back = LoadStorageList(keep.list);
+        REQUIRE(back);
+        CHECK(back->ComputeHash() == list->hash);
+        return back;
+    };
+    // 2 has no name; 200 and 300 come with the update, and have none either.
+    const StorageListPtr one = kept(ListOfIds(kGame, "1.0", nullptr, {{1, "bear", 10}}, {1, 2}));
+    CHECK(MarksOf(*one) == Marks{"bear"});
+    const StorageListPtr two = kept(ListOfIds(kGame, "1.1", one.get(), {{1, "bear", 11}}, {1, 2, 200, 300}));
+    CHECK(MarksOf(*two) == Marks{"bear*"});
+    // The new listfile. 400 was only downloaded since: nobody can say.
+    const std::vector<NamedFile> named = {
+        {1, "brownbear", 11}, {2, "wolf", 20}, {200, "drake", 30}, {400, "moth", 40}};
+    const std::vector<u64> present = {1, 2, 200, 300, 400};
+    const StorageListPtr three = kept(ListOfIds(kGame, "1.1", two.get(), named, present));
+    CHECK(MarksOf(*three) == Marks{"brownbear*", "drake+", "moth", "wolf"});
+    CHECK(ListOfIds(kGame, "1.1", three.get(), named, present)->hash == three->hash);
+    // The next update, with 300 named at last and 500 named at once.
+    const StorageListPtr four = ListOfIds(
+        kGame, "1.2", three.get(), {{1, "brownbear", 11}, {200, "drake", 31}, {300, "crab", 50}, {500, "owl", 60}},
+        {1, 2, 200, 300, 400, 500});
+    CHECK(MarksOf(*four) == Marks{"brownbear", "crab", "drake*", "owl+"});
+    SetStorageKeepFolder({});
+}
+
+TEST_CASE("A million files are listed, filtered and read back in time", "[storage-list]") {
+    // Twenty times what this takes here: it is there to catch another quadratic.
+    constexpr double kLimitMs = 8000.0;
+    StorageListBuilder builder;
+    std::string folder;
+    for (u32 i = 0; i < 1000000; ++i) {
+        if (i % 60 == 0)
+            folder = "world\\part" + std::to_string(i / 6000) + "\\place" + std::to_string(i / 60);
+        const u32 at = builder.Folder(folder);
+        const std::string name = "thing_" + std::to_string(i * 7919 % 1000003) + (i % 4 == 0 ? ".m2" : ".blp");
+        builder.Add(at, name, builder.ArchiveFolder(folder), name, BrowseTypeOfFile(name), true, i);
+    }
+    auto start = std::chrono::steady_clock::now();
+    const StorageListPtr list = builder.Finish(InfoOf(ProductId::Wow));
+    const double finish = MsSince(start);
+    REQUIRE(list->files.size() == 1000000);
+
+    start = std::chrono::steady_clock::now();
+    const NameFilter filter("thing_12, *99.m2");
+    StorageSieve sieve;
+    sieve.Run(*list, list->raw, {BrowseType::M2, &filter, false, false});
+    const double sift = MsSince(start);
+    CHECK(sieve.Matches() > 0);
+
+    start = std::chrono::steady_clock::now();
+    const StorageViewPtr smart = SmartViewByName(*list, SmartWords());
+    const double sort = MsSince(start);
+    REQUIRE(smart);
+
+    const ScratchFolder scratch("wf_storage_million_test");
+    REQUIRE(KeepStorageList(scratch.path / "a.list", *list));
+    start = std::chrono::steady_clock::now();
+    const StorageListPtr back = LoadStorageList(scratch.path / "a.list");
+    const double read = MsSince(start);
+    REQUIRE(back);
+    std::printf("[storage-list] a million files: made in %.0f ms, filtered in %.1f, sorted in %.0f, read back in %.0f\n",
+                finish, sift, sort, read);
+    CHECK(finish + sift + sort + read < kLimitMs);
+}
+
+TEST_CASE("A long folder is cut up by the words of its names", "[smart]") {
+    std::vector<std::string> names;
+    for (u32 i = 0; i < 900; ++i)
+        names.push_back("helm_leather_" + std::to_string(i));
+    for (u32 i = 0; i < 1500; ++i)
+        names.push_back((i % 2 == 0 ? "helm_plate_Gold" : "helm_plate_iron") + std::string("_") + std::to_string(i));
+    for (u32 i = 0; i < 5; ++i)
+        names.push_back("odd" + std::to_string(i));
+    const std::vector<std::string_view> views(names.begin(), names.end());
+    const NameGroup all = GroupByName(views);
+    // `helm` is on nearly all of them, so it is not what they are sorted by.
+    REQUIRE(all.groups.size() == 3);
+    CHECK(all.rows.empty());
+    std::set<std::string> words;
+    usize rows = 0;
+    const auto walk = [&](auto&& self, const NameGroup& group) -> void {
+        words.insert(group.name);
+        rows += group.rows.size();
+        CHECK(group.rows.size() <= kLongFolder);
+        for (const NameGroup& each : group.groups)
+            self(self, each);
+    };
+    walk(walk, all);
+    CHECK(rows == names.size());
+    CHECK(words.count("leather") == 1);
+    CHECK(words.count("plate") == 1);
+    CHECK(words.count("Gold") == 1);
+    CHECK(words.count("iron") == 1);
+
+    // Names with nothing to tell them apart by but their letters.
+    names.clear();
+    for (u32 i = 0; i < 3000; ++i)
+        names.push_back(std::string(1, static_cast<char>('a' + i % 26)) + std::to_string(i * 37 % 3001) + "q");
+    const NameGroup letters = GroupByName(std::vector<std::string_view>(names.begin(), names.end()));
+    CHECK(letters.groups.size() > 3);
+    rows = 0;
+    walk(walk, letters);
+    CHECK(rows == names.size());
+}
+
+TEST_CASE("StarCraft II's mods are one tree, with Warcraft III in a folder of its own", "[smart]") {
+    const StorageListPtr list = ListOf(
+        ProductId::Sc2,
+        {"mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\terran\\marine\\marine.m3",
+         "mods\\void.sc2mod\\base.sc2assets\\assets\\units\\protoss\\adept\\adept.m3",
+         "mods\\void.sc2mod\\base.sc2assets\\assets\\units\\protoss\\adept\\adeptportrait.m3",
+         "mods\\novastoryassets.sc2mod\\base.sc2assets\\assets\\units\\terran\\ghost\\ghost.m3",
+         "campaigns\\liberty.sc2campaign\\base.sc2assets\\assets\\units\\terran\\ghost\\ghost.m3",
+         "mods\\war3.sc2mod\\base.sc2assets\\assets\\units\\human\\footman\\footman.m3",
+         "mods\\war3.sc2mod\\base.sc2assets\\assets\\units\\human\\peasant\\peasant.m3",
+         "mods\\liberty.sc2mod\\base.sc2assets\\assets\\textures\\marine_diff.dds",
+         "mods\\core.sc2mod\\base.sc2assets\\assets\\effects\\boom\\ground.m3"});
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+    const std::vector<std::string> rows = RowsOf(*list, *view);
+    // One file in a folder of its own is one row.
+    CHECK(Has(rows, "units\\terran\\marine.m3"));
+    CHECK_FALSE(Has(rows, "units\\terran\\marine\\"));
+    CHECK(Has(rows, "units\\protoss\\adept\\adept.m3"));
+    CHECK(Has(rows, "war3.mod\\units\\human\\footman.m3"));
+    CHECK_FALSE(Has(rows, "mods\\"));
+    CHECK_FALSE(Has(rows, "units\\human\\"));
+    // A name that does not say what it is takes its folder's along.
+    CHECK(Has(rows, "effects\\boom / ground.m3"));
+
+    const u32 ghost = ItemAt(*list, *view, "units\\terran\\ghost.m3");
+    REQUIRE(ghost != kNoIndex);
+    CHECK(view->VariantCount(ghost) == 2);
+    CHECK(view->Note(ghost) == "Liberty, Nova");
+    CHECK(view->Note(ItemAt(*list, *view, "units\\terran\\marine.m3")) == "Liberty");
+}
+
+TEST_CASE("Warcraft III's art tiers are one tree with a mark for each", "[smart]") {
+    const StorageListPtr list = ListOf(ProductId::Wc3, {"units\\human\\footman\\footman.mdx",
+                                                        "units\\human\\footman\\footman_portrait.mdx",
+                                                        "_hd.w3mod\\units\\human\\footman\\footman.mdx",
+                                                        "_de.w3mod\\units\\human\\footman\\footman.mdx",
+                                                        "_hd.w3mod\\_teen.w3mod\\units\\human\\footman\\footman.mdx",
+                                                        "_tilesets\\a.w3mod\\doodads\\rock\\rock0.mdx",
+                                                        "_tilesets\\a.w3mod\\doodads\\rock\\rock1.mdx"});
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+    const u32 footman = ItemAt(*list, *view, "units\\human\\footman\\footman.mdx");
+    REQUIRE(footman != kNoIndex);
+    CHECK(view->VariantCount(footman) == 4);
+    CHECK(view->Note(footman) == "Classic, Reforged, Reforged Teen, Definitive");
+    // The row opens the first of them.
+    CHECK(list->PathOf(view->FileOf(footman)) == "units\\human\\footman\\footman.mdx");
+    CHECK(ItemAt(*list, *view, "doodads\\rock\\rock0.mdx") != kNoIndex);
+
+    // Nobody's folders are sorted but a game's.
+    CHECK_FALSE(SmartViewByName(*ListOf(ProductId::Neutral, {"a\\b.mdx"}, StorageKind::Folder), SmartWords()));
+    CHECK_FALSE(SmartViewByName(*ListOf(ProductId::Wc3, {"a\\b.mdx"}, StorageKind::Mpq), SmartWords()));
+}
+
+TEST_CASE("Smart keeps every file, in folders no longer than a screen or few", "[smart]") {
+    std::vector<std::string> paths;
+    for (u32 i = 0; i < 6000; ++i)
+        paths.push_back("creature\\" + std::string(i % 3 == 0 ? "bear" : i % 3 == 1 ? "wolf" : "spider") + "_" +
+                        std::to_string(i) + ".m2");
+    // A folder called what a made one is: that one holds it.
+    for (u32 i = 0; i < 20; ++i)
+        paths.push_back("creature\\bear\\cub" + std::to_string(i) + ".m2");
+    for (u32 i = 0; i < 3000; ++i)
+        paths.push_back("creature\\skin" + std::to_string(i) + ".blp");
+    const StorageListPtr list = ListOf(ProductId::Wow, paths);
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+    REQUIRE(view->ItemCount(*list) == list->files.size());
+    std::set<u32> files;
+    usize made = 0;
+    for (u32 f = 0; f < view->folders.size(); ++f) {
+        const StorageFolder& folder = view->folders[f];
+        CHECK(folder.itemCount + folder.folderCount <= kLongFolder);
+        made += (folder.flags & StorageFolder::kMade) != 0 ? 1 : 0;
+        for (u32 i = folder.firstItem; i < folder.firstItem + folder.itemCount; ++i)
+            files.insert(view->FileOf(i));
+    }
+    CHECK(files.size() == list->files.size());
+    CHECK(made > 3);
+    CHECK(view->FindFolder("creature\\bear\\bear") != kNoIndex);
+    CHECK(view->FindFolder("creature\\Textures") != kNoIndex);
+}
+
+TEST_CASE("A Diablo's actors are sorted by kind, one row for a model", "[smart][diablo]") {
+    const StorageListPtr list =
+        ListOf(ProductId::D4, {"meta\\Actor\\goat_a.acr", "meta\\Actor\\goat_b.acr", "meta\\Actor\\goat_jp.acr",
+                               "meta\\Actor\\door.acr", "meta\\Actor\\mark.acr", "meta\\Actor\\test_goat.acr",
+                               "meta\\Actor\\alone.acr", "meta\\Actor\\Alone2.acr"});
+    std::map<std::string, u32> at;
+    for (u32 i = 0; i < list->files.size(); ++i)
+        at[std::string(FileStem(list->Name(i)))] = i;
+    const SmartWords words;
+    DiabloView view(*list, words, /*diablo4=*/true);
+    const auto add = [&](const char* file, ActorType type, std::string_view model, std::string_view name = {},
+                         i32 object = -1) {
+        const DiabloView::Actor actor{at.at(file), type, object, model, name, {}};
+        view.Add(actor, view.FolderOf(actor));
+    };
+    add("goat_a", ActorType::Monster, "Goatman", "Goatman Brute");
+    add("goat_b", ActorType::Monster, "goatman", "Goatman Chief");
+    add("door", ActorType::Gizmo, "door_model", {}, 0);
+    add("mark", ActorType::Gizmo, "mrHardpoint_01", {}, 1);
+    add("test_goat", ActorType::Monster, "Goatman");
+    add("alone", ActorType::Environment, "rock");
+    add("Alone2", ActorType::Environment, "tree");
+    CHECK(view.Draws("GOATMAN"));
+    CHECK_FALSE(view.Draws("wolf"));
+    view.AddCopy(at.at("goat_jp"), "goatman", "JP");
+    const StorageViewPtr made = view.Finish();
+    REQUIRE(made);
+
+    const u32 goat = ItemAt(*list, *made, "Monsters\\Other monsters\\Goatman Brute");
+    REQUIRE(goat != kNoIndex);
+    CHECK(made->VariantCount(goat) == 3);
+    CHECK(ItemAt(*list, *made, "Objects\\Doors\\door.acr") != kNoIndex);
+    // The kinds come in one order, whatever the names are; what is hidden is last.
+    REQUIRE(made->folders[0].folderCount == 4);
+    CHECK(made->FolderName(made->folders[0].firstFolder) == "Monsters");
+    const u32 hidden = made->FindFolder("Placeholders");
+    REQUIRE(hidden != kNoIndex);
+    CHECK((made->folders[hidden].flags & StorageFolder::kPlaceholders) != 0);
+    CHECK(made->folders[hidden].itemCount == 2);
+}
+
+TEST_CASE("A Diablo's test files and marks are told by their names", "[smart][diablo]") {
+    CHECK(IsHiddenName("test_goat"));
+    CHECK(IsHiddenName("Blockout wall"));
+    CHECK(IsHiddenName("_encrypted_12"));
+    CHECK_FALSE(IsHiddenName("testament_of_blood"));
+    CHECK_FALSE(IsHiddenName("goat_test"));
+    CHECK(IsMarkerModel(""));
+    CHECK(IsMarkerModel("mrHardpoint_01"));
+    CHECK_FALSE(IsMarkerModel("symbolic_door"));
+    // The two games count their objects apart.
+    CHECK(ObjectFolderWord(false, 11) == SmartWord::Portals);
+    CHECK(ObjectFolderWord(true, 11) == SmartWord::Shrines);
+    CHECK(ObjectFolderWord(true, 999) == SmartWord::OtherObjects);
+}
+
+TEST_CASE("The browser keeps its place when a newer list comes", "[storage-list][browser]") {
+    StorageBrowser browser;
+    const StorageListPtr one = ListOf(ProductId::Sc2, {"mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\a\\a.m3",
+                                                       "mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\a\\b.m3"});
+    browser.SetLook(StorageLook::Smart);
+    browser.Show(one, SmartViewByName(*one, SmartWords()));
+    REQUIRE(browser.Look() == StorageLook::Smart);
+    browser.NavigateTo("units\\a");
+    CHECK(browser.Current().modelFiles == std::vector<std::string>{"a.m3", "b.m3"});
+    CHECK(browser.ChildPath("a.m3") == "mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\a\\a.m3");
+
+    const StorageListPtr two = ListOf(ProductId::Sc2, {"mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\a\\a.m3",
+                                                       "mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\a\\c.m3",
+                                                       "mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\b\\d.m3"});
+    browser.SetFilter("c");
+    const u64 before = browser.Revision();
+    browser.Show(two, SmartViewByName(*two, SmartWords()));
+    CHECK(browser.Revision() != before);
+    CHECK(browser.CurrentPath() == "units\\a");
+    CHECK(browser.Current().modelFiles == std::vector<std::string>{"c.m3"});
+    // The folder is gone: the one above it is shown.
+    const StorageListPtr three =
+        ListOf(ProductId::Sc2, {"mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\b\\d.m3",
+                                "mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\b\\e.m3"});
+    browser.Show(three, SmartViewByName(*three, SmartWords()));
+    CHECK(browser.CurrentPath() == "units");
+
+    // Each look has a place of its own.
+    browser.SetFilter({});
+    browser.SetLook(StorageLook::Raw);
+    CHECK(browser.CurrentPath().empty());
+    browser.NavigateTo("mods");
+    browser.SetLook(StorageLook::Smart);
+    CHECK(browser.CurrentPath() == "units");
+    CHECK(browser.ItemOfFile(three->Find("mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\b\\e.m3")) != kNoIndex);
+}
+
+#if WDX_ENABLE_OVERWATCH
+TEST_CASE("Overwatch's listfile takes both ways to write an id", "[storage-list][overwatch]") {
+    CHECK(OwGuidOfId("0D000000000002B1") == 0x0D000000000002B1ull);
+    CHECK(OwGuidOfId("0x0D000000000002B1") == 0x0D000000000002B1ull);
+    CHECK(OwGuidOfId("0000000002B1.00C") == 0x0D000000000002B1ull);
+    CHECK(OwGuidOfId("not an id") == 0);
+
+    const OwNames names = OwNames::Parse("\xEF\xBB\xBF# a comment\r\n"
+                                         "0D000000000002B1;heroes/genji/default\r\n"
+                                         "0000000002B2.00C,heroes\\genji\\Sword.model\n"
+                                         "rubbish\n"
+                                         "0D000000000002B2;heroes/genji/dragon\n");
+    CHECK(names.size() == 2);
+    CHECK(names.PathOf(0x0D000000000002B1ull) == "heroes\\genji\\default.model");
+    // The last line of an id counts.
+    CHECK(names.PathOf(0x0D000000000002B2ull) == "heroes\\genji\\dragon.model");
+    CHECK(names.GuidOf("Heroes/Genji/DEFAULT") == 0x0D000000000002B1ull);
+    CHECK(names.GuidOf("heroes\\genji\\default.model") == 0x0D000000000002B1ull);
+    CHECK(names.GuidOf("heroes\\genji\\sword") == 0);
+    CHECK(names.PathOf(0x0D000000000002B9ull).empty());
+    CHECK(OwNames::Parse(OwListfileLine(0x0D000000000002B1ull, "a\\b")).PathOf(0x0D000000000002B1ull) == "a\\b.model");
+}
+#endif

@@ -103,8 +103,9 @@ struct IoPathOverrides {
     bool ignoreMpq = false;
     bool mpqListSet = false;
     std::vector<std::string> mpqList;
-    // World of Warcraft only: community `id;path` CSV that turns its id-keyed
-    // CASC root into something browsable.
+    // World of Warcraft: community `id;path` CSV that turns its id-keyed CASC
+    // root into something browsable. Overwatch: names for the files it has none
+    // for (io/ow/ow_names.h).
     std::string listfilePath;
     // World of Warcraft only: community `keyName keyHex` list, without which
     // any file holding a TACT-encrypted frame reads back as missing.
@@ -121,12 +122,13 @@ IoPathOverrides LoadIoPathOverrides(ProductId game);
 void SaveIoPathOverrides(const IoPathOverrides& overrides);
 void SaveIoPathOverrides(ProductId game, const IoPathOverrides& overrides);
 
-// `--listfile` and `--tact-keys`: World of Warcraft's, for this run alone. They
-// stand over the saved paths until the settings page is given others, and
-// saving never writes them.
+// `--listfile` and `--tact-keys`, World of Warcraft's, and `--ow-listfile`,
+// Overwatch's, for this run alone. They stand over the saved paths until the
+// settings page is given others, and saving never writes them.
 struct SessionIoPaths {
     std::string listfilePath;
     std::string tactKeyPath;
+    std::string owListfilePath;
 };
 void SetSessionIoPaths(SessionIoPaths paths);
 const SessionIoPaths& GetSessionIoPaths();

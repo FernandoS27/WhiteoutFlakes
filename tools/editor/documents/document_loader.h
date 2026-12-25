@@ -24,6 +24,7 @@
 #include <vector>
 
 namespace whiteout::flakes::io {
+class FileContentProvider;
 class IContentProvider;
 class LoadTaskRunner;
 struct D4PlayerDesc;
@@ -115,9 +116,10 @@ public:
     /// Storage Explorer hands it over. Waits behind a bar when that storage is
     /// still to open. @p heroes is the explorer's word on which StarCraft
     /// install it browsed; without it the storage that answers the read says.
+    /// @p title is what it lists the file as; empty takes TitleOf the path.
     bool OpenStorageDocument(const std::string& archivePath, bool effect,
                              std::shared_ptr<io::IContentProvider> provider,
-                             std::optional<bool> heroes = std::nullopt);
+                             std::optional<bool> heroes = std::nullopt, std::string title = {});
 
     // ---- Render mode ----
     /// "Reforged Graphics": HD for every model, whatever it would be detected as.
@@ -144,13 +146,15 @@ public:
 private:
     /// Logs that @p path could not be read and tells the host.
     void Refuse(const std::filesystem::path& path, const std::string& why);
-    /// What a file's tab is called: its stem, or a hero's name.
-    std::string TitleOf(const std::filesystem::path& path) const;
+    /// What a file's tab is called: its stem, or for an Overwatch file, which is
+    /// called by an id, the name @p from's listfile gives it or its hero's.
+    std::string TitleOf(const std::filesystem::path& path, const io::FileContentProvider& from) const;
     /// @p title labels the tab; empty takes TitleOf the file, which is what
     /// every open but New has.
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,
-                                std::shared_ptr<io::IContentProvider> provider, std::optional<bool> heroes);
+                                std::shared_ptr<io::IContentProvider> provider, std::optional<bool> heroes,
+                                std::string title);
     /// @p opening asks `SetOnInterchangeOpened` first who draws the document.
     bool LoadModelInto(Document& doc, const std::filesystem::path& path, bool opening = false);
     /// The profile @p document opens as when @p profile names none.

@@ -30,6 +30,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::utils {
@@ -100,6 +101,11 @@ private:
     std::vector<u8> listfile_;
     whiteout::storages::casc::Storage storage_;
 };
+
+/// The install root above @p root — @p root itself or, for a `Data/` subdirectory,
+/// its parent — when the `.build.info` there names a product that starts with
+/// @p productPrefix. Empty for every other product and without a build info.
+std::string CascInstallRoot(const std::string& root, std::string_view productPrefix);
 
 /// The install root above @p root when it is a World of Warcraft install —
 /// @p root itself or, when a caller handed the `Data/` subdirectory, its

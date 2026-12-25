@@ -8,6 +8,7 @@
 #include "session/game_profiles.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
+#include "io/storage_keep.h"
 #include "io/wem/wem_profiles.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
@@ -52,6 +53,9 @@ StorageSession::StorageSession(renderer::RenderService& service, io::LoadTaskRun
     // which product the provider serves is decided by applying the same value,
     // and by content loaded later.
     settingsProfile_ = LoadIoProduct();
+    // The Storage Explorer's lists, shown while a game's storage opens.
+    io::SetStorageKeepFolder(SettingsIniPath().parent_path() / "storage");
+    io::DropOldStorageKeeps();
 #if WDX_ENABLE_OVERWATCH
     service_.Loader().OwCache().SetCatalogFile(SettingsIniPath().parent_path() / "ow_catalog.bin");
     service_.Loader().OwCache().SetClipLabels([] {

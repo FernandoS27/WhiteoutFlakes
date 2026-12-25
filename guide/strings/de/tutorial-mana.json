@@ -4,12 +4,10 @@
   "title": "Tutorial: ein Mana-Elementar",
   "nav": "Ein Mana-Elementar",
   "standfirst": "Der Wasserelementar aus Warcraft III wird zu einem Mana-Elementar, ohne dass sich ein einziger Vertex bewegt. Sein Wasser wird mit den fünfzig Frames eines der Brunnen des Spiels neu bemalt, die Frames werden in einer Schleife abgespielt, und das Muster wird über seinen Körper treiben gelassen. Dreizehn Schritte, jeder ein Clip, den du abspielen kannst, in zwei Arbeitsbereichen: {{UI:ribbon.mode.materials}} und {{UI:ribbon.mode.animations}}.",
-
   "alt.done": "Der Wasserelementar von vorn gesehen, sein Körper nun violett mit einer blassen Marmorierung, in einem Spritzer hellblauen Wassers stehend.",
   "fig.done": "Der Körper nach Schritt 7: die Frames des Brunnens, abgespielt.",
   "intro.p1": "Die Schritte folgen einer Aufnahme, in der er entsteht, und jeder nennt, was gedrückt wurde und warum es funktioniert. Das Modell und jede Textur kommen aus den eigenen Archiven des Spiels; dieses Tutorial braucht also Warcraft III: Reforged, dort installiert, wo das Programm es finden kann. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href=\"index.html\">Das Fenster</a>, und <a href=\"edit-mode.html\">Bearbeitungsmodus</a> für das, was die Arbeitsbereiche teilen.",
   "intro.clips": "<strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, Pausen in der Aufnahme wurden gekürzt, und hier und da wurde ein Ausrutscher des Zeigers herausgeschnitten.",
-
   "h.tools": "Was dabei verwendet wird",
   "tools.p1": "Zehn Dinge, jedes in den eigenen Worten des Programms. Die Schritte unten sagen, wo jedes zu finden ist.",
   "th.tool": "Werkzeug",
@@ -24,16 +22,14 @@
   "where.row": "Am rechten Ende der Zeile einer Spur",
   "tool.curve": "Die Kurven-Schaltfläche",
   "tools.p2": "Zwei Ideen ziehen sich durch alles. Ein <strong>Texturset</strong> sind mehrere Texturen, die sich in einem Slot einer Schicht abwechseln. Eine <strong>globale Schleife</strong> ist eine eigene Uhr, die unter jeder Animation weiterläuft, die gerade spielt: Was auf einer gekeyt ist, hält nie an und wartet nie darauf, dass eine Animation beginnt.",
-
   "h.open": "1. Den Wasserelementar öffnen",
   "open.p1": "Das Modell ist im Spiel, also wird es aus dem Spiel heraus geöffnet.",
   "open.1": "Drücke {{UI:ribbon.explorer}} in der Gruppe {{UI:ribbon.group.tools}} des Menübands. Der {{UI:menu.tools.storage_explorer}} öffnet sich über der Ansicht.",
-  "open.2": "Mit Warcraft III als gewähltem Spiel gehe durch <code>_hd.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Die Reihe von Ordnernamen über den Kacheln zeigt, wo du bist. In der Aufnahme öffnet sich der Explorer schon dort, von einem früheren Besuch.",
+  "open.2": "Mit Warcraft III als gewähltem Spiel und der Liste auf {{UI:storage.look.raw}} gehe durch <code>_hd.w3mod</code>, <code>units</code> und <code>human</code> hinunter zu <code>waterelemental</code>. Die Reihe von Ordnernamen über den Kacheln zeigt, wo du bist. In der Aufnahme öffnet sich der Explorer schon dort, von einem früheren Besuch.",
   "open.3": "Doppelklicke auf <code>waterelemental.mdx</code>. Das Modell öffnet sich in einem eigenen Tab und spielt.",
   "open.4": "Schließe den Explorer mit dem Kreuz in seiner Ecke.",
   "alt.open": "Der Wasserelementar in der Ansicht, blau, gerade geöffnet, mit dem Menüband darüber.",
   "fig.open": "Das Modell, wie das Spiel es ausliefert. In <code>_hd.w3mod</code> bewahrt das Spiel seine Reforged-Grafiken auf.",
-
   "h.edit": "2. In den Bearbeitungsmodus und zu Materialien",
   "edit.1": "Drücke {{UI:ribbon.edit}}: „{{UIT:ribbon.edit.tip}}“. Darunter klappt eine Liste dessen auf, was die Umwandlung aufräumen darf. Die Aufnahme lässt sie, wie sie ist, und drückt {{UI:ribbon.edit.enter}}. <a href=\"edit-mode.html#enter\">Bearbeitungsmodus</a> sagt, was jedes Häkchen tut.",
   "edit.2": "Das Modell ist nun ein Dokument. Die Statuszeile oben rechts sagt, als welches Spiel es bearbeitet wird und was die Umwandlung aufgeräumt hat.",
@@ -42,7 +38,6 @@
   "alt.optimize": "Die Liste unter Modell bearbeiten: fünf angehakte Optionen, eine nicht angehakte, und die Schaltflächen Bearbeiten und Abbrechen.",
   "alt.edit": "Die linke Seite des Fensters im Bearbeitungsmodus: die Seitenleiste, in der Materialien leuchtet, und das Menüband von Materialien mit seiner Gruppe Bibliothek.",
   "fig.edit": "{{UI:ribbon.edit}}, {{UI:ribbon.edit.enter}}, dann {{UI:ribbon.mode.materials}} in der Seitenleiste. Die Gruppe {{UI:ribbon.group.library}} des Menübands ist die, die die nächsten Schritte verwenden.",
-
   "h.frames": "3. Die fünfzig Frames hereinholen",
   "frames.p1": "Die Frames des Brunnens sind im Spiel und noch nicht im Modell. {{UI:tex.new}} holt sie herein: „{{UIT:tex.new.tip}}“",
   "frames.1": "Drücke {{UI:tex.new}} in der Gruppe {{UI:ribbon.group.library}} des Menübands und wähle {{UI:tex.new.storage}}. Ein Auswahlfenster öffnet sich, ein Baum der Dateien des Spiels mit einer Vorschau daneben.",
@@ -54,7 +49,6 @@
   "alt.frames": "Das Auswahlfenster ist verschwunden, und die Liste des Tabs Texturen endet mit neuen Zeilen namens war3_fountainpower, jede mit unbenutzt markiert.",
   "fig.frames": "{{UI:tex.new}}, {{UI:tex.new.storage}}, ein Klick, ein Klick mit Umschalt und die Schaltfläche.",
   "frames.note": "<strong>Der Ordner enthält mehr als einen Brunnen.</strong> Neben <code>war3_fountainpower</code> gibt es <code>war3_fountainmana</code>, <code>war3_fountainblood</code>, <code>war3_fountaindefiled</code>, <code>war3_fountainfel</code> und <code>war3_fountainwater</code>, mit je fünfzig Frames. Die Aufnahme sieht sie in Schritt 5 durch. Jeder von ihnen kommt auf dieselbe Weise herein.",
-
   "h.swap": "4. Dem Körper den ersten Frame geben",
   "swap.p1": "Das Wasser des Körpers ist eine einzige Textur, <code>War3_WaterIntense_Diff_0000.tif</code>. Die Aufnahme bearbeitet die Schicht nicht, die sie verwendet. Sie löscht die Textur, und das Löschen fragt, was an ihre Stelle treten soll: „{{UIT:tex.delete.tip}}“",
   "swap.1": "Klicke auf eine Zeile, um ihre Textur in der Vorschau oben im Tab zu sehen. Die Aufnahme sieht sich den ersten neuen Frame an und scrollt dann hinauf zu Zeile 9, dem Wasser. Den Zeiger auf einer Zeile ruhen zu lassen zeigt ihren vollen Pfad.",
@@ -65,7 +59,6 @@
   "alt.swap": "Der Elementar mit violettem Körper in der Ansicht, daneben der Tab Texturen.",
   "fig.swap": "Eine Textur hinaus, eine andere an ihre Stelle. Die Liste ist um eine Zeile kürzer, also ist jede Nummer nach Zeile 9 um eins gefallen.",
   "swap.p2": "Derselbe Tausch lässt sich im Tab {{UI:mat.panel.tab.materials}} machen, indem man den Frame im Auswahlfeld {{UI:mat.slot.diffuse}} der Schicht wählt. Das Löschen erledigt es in einem Zug und lässt keine unbenutzte Textur zurück.",
-
   "h.normal": "5. Dasselbe für die Normal-Map",
   "normal.p1": "Eine Reforged-Schicht liest sechs Texturen. {{UI:mat.slot.diffuse}} ist die Farbe. {{UI:mat.slot.normal}} ist das feine Relief, an dem sich das Licht fängt, und das des Körpers ist immer noch das des alten Wassers. Der Brunnen hat fünfzig eigene Normal-Maps, also werden die Schritte 3 und 4 noch einmal gemacht.",
   "normal.1": "{{UI:tex.new}}, {{UI:tex.new.storage}}. Das Auswahlfenster öffnet sich dort, wo es verlassen wurde.",
@@ -76,7 +69,6 @@
   "normal.4": "Wähle unter {{UI:tex.delete.replace_with}} <code>war3_fountainwater_0000_normal.dds</code>, weit unten im Auswahlfeld, und drücke {{UI:mat.delete.confirm}}.",
   "alt.swapn": "Der violette Elementar und der Tab Texturen, dessen Zeile 9 nun War3_FountainWater ist.",
   "fig.swapn": "Der zweite Tausch. Der Körper hat nun die Farbe des Brunnens und das Relief des Brunnens, von jedem einen Frame.",
-
   "h.loop": "6. Die Frames abspielen lassen",
   "loop.p1": "Ein Frame ist ein Standbild. Ein Schleifenset spielt alle fünfzig: „{{UIT:texset.kind.loop.tip}}“",
   "loop.1": "Öffne den Tab {{UI:mat.panel.tab.materials}} des Panels und klicke in der Liste auf <code>material_3</code>. Es ist das Material, das der Körper trägt, und sein Vorschauobjekt ist nun violett.",
@@ -89,7 +81,6 @@
   "fig.loopd": "Fünfzig Frames zu 33 ms: eine Schleife von 1,65 Sekunden. Die Ansicht zeigt sie sofort.",
   "loop.wide": "<strong>Das Panel ist schmal für so lange Dateinamen.</strong> Mittendrin zieht die Aufnahme am linken Rand des Panels, um es zu verbreitern, und die Namen lassen sich ganz lesen.",
   "loop.note": "<strong>{{UI:texset.loop.numbered}} braucht die Dateien nicht im Modell.</strong> Der Tooltip dazu: „{{UIT:texset.loop.numbered.tip}}“ Schritt 3 hätte auch nur den ersten Frame hereinholen können. Alle fünfzig hereinzuholen, wie es die Aufnahme tut, stellt sie in die Liste, damit man sie sich vorher ansehen kann.",
-
   "h.loopn": "7. Das Set der Normal-Map",
   "loopn.p1": "Das Relief muss sich mit der Farbe ändern, also bekommt der Slot {{UI:mat.slot.normal}} dasselbe Set.",
   "loopn.1": "Drücke die Set-Schaltfläche in der Zeile {{UI:mat.slot.normal}}. Das Auswahlfeld unter den Zeilen spricht nun für diesen Slot, und darin steht wieder {{UI:texset.kind.single}}.",
@@ -101,7 +92,6 @@
   "loopn.p2": "Lass die Kamera um das Modell kreisen und sieh hin. Die Oberfläche des Körpers ändert sich nun dreißigmal pro Sekunde, unter jeder Animation, die gerade spielt.",
   "alt.look": "Der Elementar von vorn und ein wenig von oben gesehen: ein violetter Körper mit wandernden Glanzlichtern.",
   "fig.look": "Die Aufnahme dreht die Ansicht, um das Ergebnis von vorn, von oben und von der Seite zu betrachten.",
-
   "h.tvanim": "8. Den TVAnim-Editor öffnen",
   "tvanim.p1": "Die Frames ändern das Bild. Der Rest des Tutorials bewegt das Bild über den Körper; das ist eine Texturanimation, und sie hat einen eigenen Editor: „{{UIT:ribbon.tvanim.tip}}“.",
   "tvanim.1": "Wähle in der Seitenleiste {{UI:ribbon.mode.animations}}.",
@@ -111,7 +101,6 @@
   "alt.tvanim": "Der Arbeitsbereich Animationen mit dem links angedockten TVAnim-Editor: eine violette Textur, die UVs des Körpers in einem Rahmen mit Griffen, und darunter drei Spurzeilen.",
   "fig.tvanim": "Die Schicht hat eine Texturanimation und noch keinen Key. Die Zeitleiste unter der Ansicht trägt nun den Namen der Schicht.",
   "tvanim.p2": "Die Zeile am Fuß des Fensters sagt, wohin ein Key käme: in die Animation auf der Zeitleiste, hier Stand 1, und nirgendwohin sonst. Sie nennt auch die andere Möglichkeit, eine globale Schleife, und ihre Schaltfläche {{UI:tvanim.notice.clock.button}} öffnet das Fenster, das der nächste Schritt verwendet.",
-
   "h.global": "9. Eine globale Schleife, auf der gekeyt wird",
   "global.p1": "In Stand 1 gekeyt, würde die Drift nur spielen, solange der Elementar steht. Auf einer globalen Schleife läuft sie unter jeder Animation. Die zwei Schleifensets aus den Schritten 6 und 7 laufen bereits auf globalen Schleifen, die das Programm für sie angelegt hat.",
   "global.1": "Drücke {{UI:ribbon.sequences}} neben {{UI:ribbon.tvanim}} im Menüband: „{{UIT:ribbon.sequences.tip}}“.",
@@ -124,7 +113,6 @@
   "alt.global": "Der Arbeitsbereich Animationen, nachdem das Fenster Sequenzen geschlossen wurde: Der TVAnim-Editor und die Zeitleiste nennen beide ManaTVGlobalLopp, und das Lineal der Zeitleiste läuft von 0 bis 540.",
   "fig.global": "{{UI:ribbon.sequences}}, {{UI:animations.new}}, ein Name, die Art, neun Sekunden, {{UI:animations.create}}. Das Bild neben den Schritten ist das Formular, kurz bevor {{UI:animations.create}} gedrückt wird.",
   "global.p2": "Die neue Schleife ist sofort auf der Zeitleiste. Ihr Name steht im Auswahlfeld links auf der Zeitleiste und oben im {{UI:ribbon.tvanim}}, und das Lineal läuft bis 540: neun Sekunden, bei den sechzig Frames pro Sekunde der Zeitleiste. Solange die Schleife auf der Zeitleiste stillsteht, zeichnet die Ansicht das Modell ohne seinen Spritzer und seinen Nebel. Sie sind wieder da, wenn sie spielt.",
-
   "h.keys": "10. Zwei Keys",
   "keys.p1": "Zwei Keys genügen: wo die UVs liegen, wenn die Schleife beginnt, und wo sie liegen, wenn sie endet. Die Textur wiederholt sich, also liegen UVs, die um genau eine Kachel verschoben sind, auf demselben Bild. Eine Kachel zur einen Seite zu beginnen und eine Kachel zur anderen zu enden lässt beide Enden der Schleife gleich aussehen.",
   "keys.1": "Drehe das Mausrad über der Zeichenfläche, um herauszuzoomen, bis auf jeder Seite der UVs Platz für eine Kachel ist.",
@@ -135,7 +123,6 @@
   "alt.keys": "Der TVAnim-Editor mit dem Abspielkopf bei 540: der Rahmen der UVs eine Kachel oberhalb und links ihres ruhenden Umrisses, und die Zeile Verschiebung zeigt 2 Keys, Linear, -1.000 und -1.000.",
   "fig.keys": "Key 1 am Anfang, eine Kachel nach unten und rechts. Key 2 am Ende, eine Kachel nach oben und links.",
   "keys.p2": "Zwischen den zwei Keys durchqueren die UVs in neun Sekunden zwei ganze Kacheln auf der Diagonale.",
-
   "h.ease": "11. Weich hinein und hinaus",
   "ease.p1": "Eine Spur beginnt als {{UI:ctrl.linear}}: eine gleichmäßige Geschwindigkeit von Key zu Key. Die Aufnahme gibt der Drift stattdessen einen Puls, langsam vom Anfang weg, am schnellsten in der Mitte, langsam ins Ende hinein. Dafür braucht es Kurven mit Griffen.",
   "ease.1": "Öffne in der Zeile {{UI:track.uv_translation}} das Auswahlfeld, in dem {{UI:ctrl.linear}} steht, und wähle {{UI:ctrl.bezier}}. Sein Tooltip erinnert daran, dass die Wahl der Spur gilt, nicht dieser Schleife: „{{UIT:ctrl.applies_everywhere}}“.",
@@ -148,14 +135,12 @@
   "alt.ease": "Der TVAnim-Editor mit der Zeile Verschiebung auf Bézier gestellt, und die Ansicht dahinter ist wieder frei, nachdem das Kurvenfenster geschlossen wurde.",
   "fig.ease": "Beide Kurven verlassen den ersten Key waagerecht und erreichen den letzten waagerecht.",
   "ease.p2": "{{UI:curves.flat}} in der Werkzeugleiste des Kurvenfensters ({{KEY:curve_flat}}) stellt einen Griff ohne das Ziehen waagerecht: „{{UIT:curves.flat.tip}}“.",
-
   "h.play": "12. Abspielen",
   "play.1": "Drücke {{UI:timeline.play}} auf der Zeitleiste, oder {{KEY:play_pause}}.",
   "play.2": "Lass die Kamera kreisen, während es spielt.",
   "alt.play": "Die Schleife spielt: der Rahmen der UVs ein Stück weit auf seinem Weg im TVAnim-Editor, und der Elementar in der Ansicht von einer Seite gesehen.",
   "fig.play": "Der Rahmen gleitet über die Zeichenfläche, die zwei Zahlen der Zeile laufen von 1 hinunter auf -1, und am Modell treibt die Marmorierung über den Körper, während die Frames durch sie hindurch spielen.",
   "play.p1": "Bei -1 liegt die Textur genau so wie bei 1, zwei ganze Kacheln entfernt, also schließt sich die Schleife ohne Naht.",
-
   "h.next": "13. Behalten",
   "next.p1": "{{UI:menu.file.save}} ({{KEY:file_save}}) schreibt das Modell in seine eigene <code>.wem</code>-Datei und fragt beim ersten Mal, wohin. {{UI:menu.file.export}} wandelt es stattdessen um, in eine Datei für das Spiel.",
   "next.p2": "Nur das Material des Körpers wurde geändert. Der Spritzer an seinem Fuß und der Nebel über seinem Kopf sind Partikeleffekte und haben immer noch die Farbe von Wasser: Sie gehören in den Arbeitsbereich <a href=\"effects.html\">Effekte</a>. Was ein Material und eine Zeitleiste sonst noch können, steht in <a href=\"materials.html\">Materialien</a> und <a href=\"animations.html\">Animationen</a>."

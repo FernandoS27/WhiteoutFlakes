@@ -3,8 +3,12 @@
 #include "ini_file.h"
 #include "settings_ini.h"
 
+#include <algorithm>
+#include <charconv>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -21,8 +25,11 @@ std::string Key(const char* k) {
 }
 
 // The keys, in the order the change key concatenates them.
-constexpr const char* kKeys[] = {"View",   "Game",     "Types",    "Folder",
-                                 "Filter", "Selected", "IconSize", "TreeSplit"};
+constexpr const char* kKeys[] = {"View",     "Game",     "Types",     "Folder", "Filter",
+                                 "Selected", "IconSize", "TreeSplit", "Raw",    "Placeholders"};
+// Lists: `Favourite1=`, `Favourite2=`, ...
+constexpr const char* kFavourite = "Favourite";
+constexpr const char* kRecent = "Recent";
 
 // What the mask used to be written under, back when a browse listed images by
 // default (io::DefaultEnabledTypes). Every such file records a mask WITH
@@ -37,7 +44,7 @@ constexpr const char* kLegacyTypesKey = "BrowseTypes";
 // which is a browse target rather than a product (Heroes of the Storm shares
 // ProductId::Sc2 with StarCraft II and is a separate install). One key rather
 // than a second boolean one: what the panel was browsing is one answer, and it
-// keeps the change key at the same eight fields.
+// keeps it one field.
 const char* GameName(ProductId game, bool heroes) {
     if (game == ProductId::Sc2 && heroes)
         return "hots";
@@ -85,6 +92,67 @@ ProductId GameFromName(const std::string& name) {
     return ProductId::Neutral;
 }
 
+using Mark = tools::ExplorerMark;
+
+const char* KindName(Mark::Kind kind) {
+    return kind == Mark::Kind::File ? "file" : kind == Mark::Kind::SmartFolder ? "smart" : "raw";
+}
+
+// `sc2|smart|units\zerg`, and `ow|file:c00000000001a2b|heroes\ana` for a file with
+// an id. The path comes last: it may hold anything.
+std::string MarkText(const Mark& mark) {
+    std::string out = std::string(GameName(mark.target.game, mark.target.heroes)) + '|' + KindName(mark.kind);
+    if (mark.id != 0) {
+        char hex[16];
+        out.append(":").append(hex, std::to_chars(hex, hex + sizeof(hex), mark.id, 16).ptr);
+    }
+    return out + '|' + mark.path;
+}
+
+std::optional<Mark> MarkFrom(const std::string& text) {
+    const auto a = text.find('|');
+    const auto b = a == std::string::npos ? a : text.find('|', a + 1);
+    if (b == std::string::npos || b + 1 == text.size())
+        return std::nullopt;
+    const std::string game = text.substr(0, a);
+    std::string kind = text.substr(a + 1, b - a - 1);
+    Mark mark{{GameFromName(game), HeroesFromName(game)}, Mark::Kind::File, text.substr(b + 1)};
+    if (mark.target.game == ProductId::Neutral)
+        return std::nullopt;
+    if (const auto colon = kind.find(':'); colon != std::string::npos) {
+        std::from_chars(kind.data() + colon + 1, kind.data() + kind.size(), mark.id, 16);
+        kind.resize(colon);
+    }
+    if (kind == KindName(Mark::Kind::SmartFolder))
+        mark.kind = Mark::Kind::SmartFolder;
+    else if (kind == KindName(Mark::Kind::RawFolder))
+        mark.kind = Mark::Kind::RawFolder;
+    else if (kind != KindName(Mark::Kind::File))
+        return std::nullopt;
+    return mark;
+}
+
+void WriteMarks(IniMap& ini, const char* name, const std::vector<Mark>& marks) {
+    usize n = 0;
+    for (const Mark& mark : marks)
+        if (mark.target.game != ProductId::Neutral)
+            ini.Set(Key(name) + std::to_string(++n), MarkText(mark));
+    // A shorter list leaves none of a longer one's.
+    while (ini.values.erase(Key(name) + std::to_string(++n)) != 0) {
+    }
+}
+
+std::vector<Mark> ReadMarks(const IniMap& ini, const char* name) {
+    std::vector<Mark> out;
+    for (usize n = 1;; ++n) {
+        const std::string* line = ini.Get(Key(name) + std::to_string(n));
+        if (!line)
+            return out;
+        if (std::optional<Mark> mark = MarkFrom(*line))
+            out.push_back(std::move(*mark));
+    }
+}
+
 void WriteState(IniMap& ini, const tools::ExplorerState& st) {
     ini.Set(Key("View"), st.view == tools::ExplorerView::Tree ? "tree" : "grid");
     ini.Set(Key("Game"), GameName(st.game, st.heroes));
@@ -97,6 +165,14 @@ void WriteState(IniMap& ini, const tools::ExplorerState& st) {
     // splitter position would rewrite the file for a mouse tremor.
     ini.Set(Key("IconSize"), ini::FloatToString(st.iconSize, 0));
     ini.Set(Key("TreeSplit"), ini::FloatToString(st.treeSplit, 0));
+    std::string raw;
+    for (const tools::BrowseTarget& target : st.raw)
+        if (const char* name = GameName(target.game, target.heroes); *name)
+            raw += (raw.empty() ? "" : ",") + std::string(name);
+    ini.Set(Key("Raw"), raw);
+    ini.Set(Key("Placeholders"), st.placeholders ? "1" : "0");
+    WriteMarks(ini, kFavourite, st.favourites);
+    WriteMarks(ini, kRecent, st.recent);
 }
 
 } // namespace
@@ -135,6 +211,19 @@ tools::ExplorerState LoadStorageExplorerState() {
         if (ParseFloat(*s, v))
             st.treeSplit = v;
     }
+    if (auto* s = ini.Get(Key("Raw"))) {
+        for (usize at = 0; at < s->size();) {
+            const usize end = std::min(s->find(',', at), s->size());
+            const std::string name = s->substr(at, end - at);
+            if (const ProductId game = GameFromName(name); game != ProductId::Neutral)
+                st.raw.push_back({game, HeroesFromName(name)});
+            at = end + 1;
+        }
+    }
+    if (auto* s = ini.Get(Key("Placeholders")))
+        st.placeholders = *s == "1";
+    st.favourites = ReadMarks(ini, kFavourite);
+    st.recent = ReadMarks(ini, kRecent);
     return st;
 }
 
@@ -158,6 +247,11 @@ std::string ExplorerStateKey(const tools::ExplorerState& state) {
         if (auto* v = ini.Get(Key(k)))
             key += *v;
         key += '\n'; // a folder may contain anything else a separator could be
+    }
+    for (const std::vector<Mark>* marks : {&state.favourites, &state.recent}) {
+        for (const Mark& mark : *marks)
+            key += MarkText(mark) + '\n';
+        key += '\n';
     }
     return key;
 }

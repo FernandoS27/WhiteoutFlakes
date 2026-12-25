@@ -2,12 +2,13 @@
 
 // The selection arithmetic of a list that takes Ctrl and Shift clicks, kept
 // apart from the panel so it can be tested without a frame. Items are named by
-// a key (the explorer's display path), and `listed` is every key the view
-// lists, in the order it lists them.
+// a key (the explorer's file index), and `listed` is every key the view lists,
+// in the order it lists them.
 
 #include <algorithm>
+#include <set>
 #include <span>
-#include <string>
+#include <type_traits>
 #include <vector>
 
 namespace whiteout::flakes::tools {
@@ -19,19 +20,19 @@ struct ClickModifiers {
 
 // What a click on @p clicked makes of @p selection (keys in the order they
 // were selected) and of @p anchor (the last key clicked, where a Shift+click's
-// run starts):
+// run starts; @p none for no key):
 //  - plain: the one clicked, alone;
 //  - Ctrl: it is added, or removed when it was selected;
 //  - Shift, the anchor still listed: the run from the anchor through it, in
 //    listing order, in place of the selection — or added to it with Ctrl held.
 //    The anchor stays, so the next Shift+click re-takes the run from that end.
-// A Shift+click with no anchor in the list is a plain click.
-inline void ClickSelect(std::vector<std::string>& selection, std::string& anchor, const std::string& clicked,
-                        std::span<const std::string> listed, ClickModifiers mods) {
-    const auto held = [&](const std::string& key) {
-        return std::find(selection.begin(), selection.end(), key) != selection.end();
-    };
-    if (mods.shift && !anchor.empty()) {
+// A Shift+click with no anchor in the list is a plain click. A key listed twice
+// is selected once.
+template <typename Key>
+void ClickSelect(std::vector<Key>& selection, Key& anchor, const std::type_identity_t<Key>& clicked,
+                 std::span<const std::type_identity_t<Key>> listed, ClickModifiers mods,
+                 const std::type_identity_t<Key>& none = Key{}) {
+    if (mods.shift && anchor != none) {
         auto from = std::find(listed.begin(), listed.end(), anchor);
         auto to = std::find(listed.begin(), listed.end(), clicked);
         if (from != listed.end() && to != listed.end()) {
@@ -39,16 +40,15 @@ inline void ClickSelect(std::vector<std::string>& selection, std::string& anchor
                 std::swap(from, to);
             if (!mods.ctrl)
                 selection.clear();
+            std::set<Key> held(selection.begin(), selection.end());
             for (auto key = from; key <= to; ++key)
-                if (!held(*key))
+                if (held.insert(*key).second)
                     selection.push_back(*key);
             return;
         }
     }
     if (mods.ctrl) {
-        if (held(clicked))
-            std::erase(selection, clicked);
-        else
+        if (std::erase(selection, clicked) == 0)
             selection.push_back(clicked);
         anchor = clicked;
         return;

@@ -68,7 +68,10 @@ private:
     /// Warcraft III and World of Warcraft: one install root, the per-storage
     /// ignore switches, an editable MPQ load order. WoW adds a listfile and TACT keys.
     void BuildIoArchivePage(io::FileContentProvider& provider, ProductId game);
-    /// StarCraft II / Heroes and Diablo III: CASC roots and no MPQs, ever.
+    /// The listfile of World of Warcraft's or Overwatch's page. True when it was set.
+    bool BuildListfileRow();
+    /// StarCraft II / Heroes, the Diablos and Overwatch: CASC roots and no MPQs,
+    /// ever. Overwatch adds a listfile.
     void BuildIoCascPage(io::FileContentProvider& provider, ProductId game);
     /// Live storage state, which only the profile being served has.
     void BuildIoStorageStatus(io::FileContentProvider& provider, ProductId game);
@@ -99,7 +102,7 @@ private:
     // and these have to be able to hold any.
     std::string installPath_;
     std::string hotsPath_;   // StarCraft II page: the Heroes root
-    std::string listfile_;   // World of Warcraft page: the `id;path` CSV
+    std::string listfile_;   // World of Warcraft and Overwatch pages: the `id;path` CSV
     std::string tactKeys_;   // World of Warcraft page: the TACT key list
     std::string newMpq_;
     bool ignoreCasc_ = false;
