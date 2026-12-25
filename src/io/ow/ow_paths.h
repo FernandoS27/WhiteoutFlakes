@@ -49,7 +49,7 @@ std::string OwTextPath(ow::Guid guid, std::string_view locale);
 /// @brief The locale of a localized text's path, empty for any other path.
 std::string OwLocaleOfPath(std::string_view path);
 
-/// @brief Where a browser shows a model or a texture: a folder by kind, then
+/// @brief Where a browser shows a model, a skin or a texture: a folder by kind, then
 ///        one by the GUID's index, so that none holds thousands. Empty for a
 ///        kind that is not browsed by GUID.
 std::string OwDisplayPath(ow::Guid guid);

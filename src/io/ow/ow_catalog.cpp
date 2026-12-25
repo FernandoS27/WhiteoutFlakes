@@ -2,7 +2,6 @@
 
 #include "io/file_content_provider.h"
 #include "io/ow/ow_files.h"
-#include "io/ow/ow_heroes.h"
 #include "io/ow/ow_paths.h"
 #include "io/progress.h"
 #include "whiteout/flakes/content_provider.h"
@@ -82,13 +81,21 @@ Listing List(IContentProvider& provider) {
 /// It never leaves the machine that wrote it.
 struct FileHead {
     char magic[4] = {'O', 'W', 'C', 'T'};
-    u32 version = 1; ///< Of the tables, and of what is read into them.
+    u32 version = 2; ///< Of the tables, and of what is read into them.
     u32 stamp = 0;   ///< Bytes of it.
-    u32 names = 0;
+    u32 heroes = 0;
     u64 uses = 0;
     u64 looks = 0;
     u64 keys = 0;
     u64 hash = 0; ///< Of everything after the head.
+};
+
+/// A hero in the kept file; the bytes of its name follow.
+struct HeroHead {
+    ow::Guid guid = 0;
+    ow::Guid entity = 0;
+    u32 playable = 0;
+    u32 name = 0;
 };
 
 u64 HashOf(std::span<const char> bytes) {
@@ -109,8 +116,10 @@ u64 HashOf(std::span<const char> bytes) {
 } // namespace
 
 OwCatalog::OwCatalog(std::vector<Use> uses, std::span<const LookKeys> looks,
-                     std::unordered_map<Guid, std::string> heroNames)
-    : uses_(std::move(uses)), heroNames_(std::move(heroNames)) {
+                     std::vector<OwHeroEntry> heroes)
+    : uses_(std::move(uses)), heroes_(std::move(heroes)) {
+    std::sort(heroes_.begin(), heroes_.end(),
+              [](const OwHeroEntry& a, const OwHeroEntry& b) { return a.guid < b.guid; });
     std::sort(uses_.begin(), uses_.end(), [](const Use& a, const Use& b) {
         return std::tie(a.model, a.entity) < std::tie(b.model, b.entity);
     });
@@ -142,15 +151,15 @@ bool OwCatalog::Save(const std::filesystem::path& file, std::string_view stamp) 
     append(uses_.data(), uses_.size() * sizeof(Use));
     append(looks_.data(), looks_.size() * sizeof(LookEntry));
     append(keys_.data(), keys_.size() * sizeof(KeyEntry));
-    for (const auto& [guid, name] : heroNames_) {
-        const u32 length = static_cast<u32>(name.size());
-        append(&guid, sizeof(guid));
-        append(&length, sizeof(length));
-        append(name.data(), length);
+    for (const OwHeroEntry& hero : heroes_) {
+        const HeroHead row{hero.guid, hero.entity, hero.playable ? 1u : 0u,
+                           static_cast<u32>(hero.name.size())};
+        append(&row, sizeof(row));
+        append(hero.name.data(), hero.name.size());
     }
     FileHead head;
     head.stamp = static_cast<u32>(stamp.size());
-    head.names = static_cast<u32>(heroNames_.size());
+    head.heroes = static_cast<u32>(heroes_.size());
     head.uses = uses_.size();
     head.looks = looks_.size();
     head.keys = keys_.size();
@@ -217,13 +226,12 @@ std::unique_ptr<OwCatalog> OwCatalog::Load(const std::filesystem::path& file,
     for (const KeyEntry& entry : out->keys_)
         if (entry.look >= out->looks_.size())
             return nullptr;
-    for (u32 i = 0; i < head.names; ++i) {
-        std::vector<Guid> guid;
-        std::vector<u32> length;
+    for (u32 i = 0; i < head.heroes; ++i) {
+        std::vector<HeroHead> row;
         std::string name;
-        if (!take(guid, 1) || !take(length, 1) || !take(name, length[0]))
+        if (!take(row, 1) || !take(name, row[0].name))
             return nullptr;
-        out->heroNames_.emplace(guid[0], std::move(name));
+        out->heroes_.push_back({row[0].guid, row[0].entity, std::move(name), row[0].playable != 0});
     }
     return out;
 }
@@ -242,7 +250,7 @@ std::unique_ptr<OwCatalog> OwCatalog::Read(IContentProvider& provider, ProgressM
     if (!stamp.empty())
         if (auto out = Load(kept, stamp)) {
             std::fprintf(stderr, "[ow] catalog: %zu drawn entities, %zu looks, %zu heroes in %lld ms, as kept\n",
-                         out->UseCount(), out->LookCount(), out->heroNames_.size(),
+                         out->UseCount(), out->LookCount(), out->heroes_.size(),
                          ms(begin, std::chrono::steady_clock::now()));
             return out;
         }
@@ -287,17 +295,14 @@ std::unique_ptr<OwCatalog> OwCatalog::Read(IContentProvider& provider, ProgressM
     const auto readOne = [&](const std::string& path) {
         return provider.ReadFile(path).value_or(std::vector<u8>{});
     };
-    std::unordered_map<Guid, std::string> names;
-    for (OwHeroEntry& hero : OwListHeroes(files.heroes, files.locale, readOne))
-        names.emplace(hero.guid, std::move(hero.name));
-
-    auto out = std::make_unique<OwCatalog>(std::move(uses), looks, std::move(names));
+    auto out = std::make_unique<OwCatalog>(std::move(uses), looks,
+                                           OwListHeroes(files.heroes, files.locale, readOne));
     const auto end = std::chrono::steady_clock::now();
     std::fprintf(
         stderr,
         "[ow] catalog: %zu drawn entities, %zu looks, %zu heroes in %lld ms"
         " (%lld listing, %lld reading)\n",
-        out->UseCount(), out->LookCount(), out->heroNames_.size(), ms(begin, end),
+        out->UseCount(), out->LookCount(), out->heroes_.size(), ms(begin, end),
         ms(begin, listed), ms(listed, read));
     if (!stamp.empty() && !out->Save(kept, stamp))
         std::fprintf(stderr, "[ow] the catalog cannot be kept: %s\n", PathToUtf8(kept).c_str());
@@ -343,8 +348,23 @@ models::ow::Guid OwCatalog::LookFor(Guid model, std::span<const u64> keys) const
 }
 
 const std::string* OwCatalog::HeroName(Guid guid) const {
-    const auto it = heroNames_.find(guid);
-    return it == heroNames_.end() ? nullptr : &it->second;
+    const auto it =
+        std::lower_bound(heroes_.begin(), heroes_.end(), guid,
+                         [](const OwHeroEntry& hero, Guid g) { return hero.guid < g; });
+    return it == heroes_.end() || it->guid != guid ? nullptr : &it->name;
+}
+
+models::ow::Guid OwCatalog::HeroOf(Guid model) const {
+    const std::span<const Use> uses = UsesOf(model);
+    if (uses.empty())
+        return 0;
+    const OwHeroEntry* best = nullptr;
+    for (const OwHeroEntry& hero : heroes_)
+        if ((!best || (hero.playable && !best->playable)) &&
+            std::any_of(uses.begin(), uses.end(),
+                        [&](const Use& use) { return use.entity == hero.entity; }))
+            best = &hero;
+    return best ? best->guid : 0;
 }
 
 } // namespace whiteout::flakes::io

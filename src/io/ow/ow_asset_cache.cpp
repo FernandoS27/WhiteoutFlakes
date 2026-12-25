@@ -28,6 +28,7 @@ void OwAssetCache::Clear() {
     catalog_.reset();
     catalogTried_ = false;
     environment_.reset();
+    skins_.reset();
     looks_.clear();
     materials_.clear();
     hairUvSets_.clear();
@@ -53,6 +54,13 @@ const OwEnvironment& OwAssetCache::Environment() {
     if (!environment_)
         environment_ = OwReadEnvironment(provider_);
     return *environment_;
+}
+
+const OwSkins& OwAssetCache::Skins() {
+    if (!skins_)
+        skins_ = provider_ ? OwSkins::Read(*provider_)
+                           : std::make_unique<OwSkins>(std::vector<OwSkins::Skin>{});
+    return *skins_;
 }
 
 std::vector<u8> OwAssetCache::Read(Guid guid) {
@@ -108,24 +116,29 @@ void OwAssetCache::ReadHairUvSets(std::span<OwMaterial> materials) {
 }
 
 std::vector<std::shared_ptr<const OwMaterial>> OwAssetCache::Materials(
-    std::span<const Guid> guids) {
+    std::span<const Guid> guids, const OwWorn& worn) {
     std::vector<Guid> wanted;
     for (const Guid guid : guids)
-        if (guid != 0 && materials_.try_emplace(guid).second)
+        if (guid != 0 && materials_.try_emplace({guid, worn.Materials()}).second)
             wanted.push_back(guid);
     if (provider_ && !wanted.empty()) {
         ow::Parser parser;
         std::vector<OwMaterial> read(wanted.size());
         std::vector<Guid> dataFiles(wanted.size(), 0);
-        OwReadFiles(*provider_, wanted, [&](usize i, std::vector<u8>&& bytes) {
+        std::vector<Guid> files;
+        for (const Guid guid : wanted)
+            files.push_back(worn(guid));
+        OwReadFiles(*provider_, files, [&](usize i, std::vector<u8>&& bytes) {
             if (auto material = parser.parseMaterial(bytes)) {
                 read[i].material = *material;
-                dataFiles[i] = material->data;
+                dataFiles[i] = worn(material->data);
             }
         });
         std::vector<bool> whole(wanted.size(), false);
         OwReadFiles(*provider_, dataFiles, [&](usize i, std::vector<u8>&& bytes) {
             if (auto data = parser.parseMaterialData(bytes)) {
+                for (ow::TextureSlot& slot : data->textures)
+                    slot.texture = worn(slot.texture);
                 read[i].data = std::move(*data);
                 whole[i] = true;
             } else {
@@ -136,12 +149,13 @@ std::vector<std::shared_ptr<const OwMaterial>> OwAssetCache::Materials(
         ReadHairUvSets(read);
         for (usize i = 0; i < wanted.size(); ++i)
             if (whole[i])
-                materials_[wanted[i]] = std::make_shared<const OwMaterial>(std::move(read[i]));
+                materials_[{wanted[i], worn.Materials()}] =
+                    std::make_shared<const OwMaterial>(std::move(read[i]));
     }
     std::vector<std::shared_ptr<const OwMaterial>> out;
     out.reserve(guids.size());
     for (const Guid guid : guids)
-        out.push_back(guid != 0 ? materials_[guid] : nullptr);
+        out.push_back(guid != 0 ? materials_[{guid, worn.Materials()}] : nullptr);
     return out;
 }
 

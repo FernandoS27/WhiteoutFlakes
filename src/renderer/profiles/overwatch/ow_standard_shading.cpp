@@ -41,9 +41,6 @@ constexpr gfx::BlendDesc kPremultiplied = {.enable = true,
                                            .srcAlpha = BF::One,
                                            .dstAlpha = BF::InvSrcAlpha};
 
-/// The back light, of the sun's own power.
-constexpr Vector3f kBackShare{0.2f, 0.24f, 0.32f};
-
 /// The maps a draw binds, from t0: the six every kind has and OwSurface::extra.
 constexpr u32 kMapSlots = 9;
 constexpr u32 kReflectionsSlot = 9;
@@ -67,10 +64,8 @@ gfx::TextureHandle MakeDepth(gfx::IGFXDevice& gfx, i32 size) {
 
 } // namespace
 
-OwLightRig OwViewerLightRig(const Vector3f& eye, const Vector3f& target, const Vector3f& sun) {
-    const diablo2r::D2rLightRig placed = diablo2r::D2rViewerLightRig(eye, target);
-    return {placed.keyDir, sun, placed.backDir,
-            {sun.x * kBackShare.x, sun.y * kBackShare.y, sun.z * kBackShare.z}};
+Vector3f OwViewerSunDirection(const Vector3f& eye, const Vector3f& target) {
+    return diablo2r::D2rViewerLightRig(eye, target).keyDir;
 }
 
 OwStandardShading::~OwStandardShading() {
@@ -284,8 +279,6 @@ bool OwStandardShading::BeginPass(const core::PassContext& ctx,
 
     const Vector3f eye = ctx.cameraPos;
     const io::OwEnvironment& around = rs_.Loader().OwCache().Environment();
-    const OwLightRig rig =
-        OwViewerLightRig(eye, rs_.Pipeline().FrameCamera().GetTarget(), around.sun);
     auto* gfxDev = rs_.Pipeline().Gfx();
     // The casters see from the light, and never sample the map they lay.
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
@@ -303,15 +296,11 @@ bool OwStandardShading::BeginPass(const core::PassContext& ctx,
         c->projection = ctx.projection.transpose();
         c->cameraPosWS = {eye.x, eye.y, eye.z, 1.0f};
         c->depthAxis = DepthCopyViewAxis(ctx.view, ctx.projection, eye);
-        c->keyDir = Xyz0(rig.keyDir);
-        c->keyColor = Xyz0(rig.keyColor);
-        c->backDir = Xyz0(rig.backDir);
-        c->backColor = Xyz0(rig.backColor);
-        const Vector3f& mean = around.irradiance[0];
-        c->surroundings = {reflects ? 1.0f : 0.0f, around.roughestMip,
-                           mean.x * 0.299f + mean.y * 0.587f + mean.z * 0.114f, 0.0f};
-        for (usize i = 0; i < around.irradiance.size(); ++i)
-            c->irradiance[i] = Xyz0(around.irradiance[i]);
+        c->keyDir = Xyz0(OwViewerSunDirection(eye, rs_.Pipeline().FrameCamera().GetTarget()));
+        c->keyColor = Xyz0(around.sun);
+        c->surroundings = {reflects ? 1.0f : 0.0f, around.roughestMip, around.ambient, 0.0f};
+        for (usize i = 0; i < around.irradiance.channels.size(); ++i)
+            c->irradiance[i] = around.irradiance.channels[i];
         c->shadowMatrix = key.worldToShadow.transpose();
         c->shadowParams = {shadowed ? 1.0f : 0.0f, 1.0f / static_cast<f32>(kShadowResolution),
                            kShadowNormalOffset * (ctx.profile ? ctx.profile->WorldScale() : 1.0f),

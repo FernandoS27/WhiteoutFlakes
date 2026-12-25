@@ -34,18 +34,9 @@ namespace whiteout::flakes::renderer::profiles::overwatch {
 struct OwSurface;
 class OwSurfaceTable;
 
-/// @brief The sun and a weak light from behind, which parts a model from a dark
-///        background. Directions are toward the light, colours linear.
-struct OwLightRig {
-    Vector3f keyDir{0.0f, 0.0f, 1.0f};
-    Vector3f keyColor{0.0f, 0.0f, 0.0f};
-    Vector3f backDir{0.0f, 0.0f, 1.0f};
-    Vector3f backColor{0.0f, 0.0f, 0.0f};
-};
-/// @brief The rig for a camera at @p eye looking at @p target, where Diablo II
-///        Resurrected's is.
-OwLightRig OwViewerLightRig(const Vector3f& eye, const Vector3f& target,
-                            const Vector3f& sun = {1.0f, 1.0f, 1.0f});
+/// @brief Toward the sun for a camera at @p eye looking at @p target, where the
+///        key light of Diablo II Resurrected's rig is.
+Vector3f OwViewerSunDirection(const Vector3f& eye, const Vector3f& target);
 
 class OwStandardShading final : public shading::IShadingModel {
 public:
@@ -95,10 +86,8 @@ private:
         Vector4f depthAxis;
         Vector4f keyDir;
         Vector4f keyColor;
-        Vector4f backDir;
-        Vector4f backColor;
-        Vector4f surroundings; // .x cube bound, .y its roughest mip, .z mean luminance
-        Vector4f irradiance[9];
+        Vector4f surroundings; // .x cube bound, .y its roughest mip, .z a hero's share
+        Vector4f irradiance[3];
         Matrix44f shadowMatrix;
         Vector4f shadowParams; // .x on, .y texel in UV, .z normal offset
     };

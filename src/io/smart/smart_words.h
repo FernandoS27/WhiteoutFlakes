@@ -80,6 +80,7 @@ enum class SmartWord : u32 {
     Heroes,
     OtherHeroes,
     InTheMatch,
+    SkinModels,
     Maps,
     Souvenirs,
     Charms,

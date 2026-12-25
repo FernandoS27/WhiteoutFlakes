@@ -2,7 +2,7 @@
 
 // Overwatch names no model, but it says what most of them are for: a hero's
 // entities draw them, a skin puts them in the place of others, a map stands them
-// somewhere. What none of these say is left to a listfile (io/ow/ow_names.h).
+// somewhere. Skins have names, and are the hero to open in them. What none of these say is left to a listfile (io/ow/ow_names.h).
 
 #include "io/smart/read_files.h"
 #include "io/smart/smart_games.h"
@@ -33,7 +33,7 @@ namespace casc = ::whiteout::storages::casc;
 using ow::AssetType;
 using ow::Guid;
 
-constexpr u16 kUnlock = 0x0A5, kMapHeader = 0x09F, kMapPiece = 0x0BC;
+constexpr u16 kSkin = static_cast<u16>(AssetType::Skin), kUnlock = 0x0A5, kMapHeader = 0x09F, kMapPiece = 0x0BC;
 /// A map piece's GUID has its kind above its map's id. These two hold what stands
 /// in the map: models, and entities that draw them.
 constexpr u32 kPieceModels = 0x1, kPieceEntities = 0xB;
@@ -99,7 +99,7 @@ private:
                 if (locale_.empty())
                     locale_ = OwLocaleOfPath(e.path);
             } else if (type == static_cast<u16>(AssetType::Entity) || type == static_cast<u16>(AssetType::Hero) ||
-                       type == kUnlock || type == kMapHeader ||
+                       type == kSkin || type == kUnlock || type == kMapHeader ||
                        (type == kMapPiece && (kind == kPieceModels || kind == kPieceEntities))) {
                 files_[type].push_back(guid);
             }
@@ -123,7 +123,8 @@ private:
             if (type == BrowseType::OwModel)
                 models_.emplace(guids_[file], file);
             else if (type == BrowseType::OwHero)
-                heroFiles_.emplace(guids_[file], file);
+                (ow::assetType(guids_[file]) == AssetType::Skin ? skinFiles_ : heroFiles_)
+                    .emplace(guids_[file], file);
         }
     }
 
@@ -178,8 +179,11 @@ private:
     }
 
     bool ReadUnlocks(ProgressMonitor& progress) {
-        progress.Begin("Reading skins", files_[kUnlock].size());
-        const bool read = ReadEach(kUnlock, progress, [&](Guid, const std::vector<u8>& bytes) {
+        progress.Begin("Reading skins", files_[kSkin].size() + files_[kUnlock].size());
+        const bool read = ReadEach(kSkin, progress, [&](Guid guid, const std::vector<u8>& bytes) {
+            if (const auto skin = parser_.parseSkin(bytes); skin && skin->hero != 0)
+                heroOfSkin_.emplace(guid, skin->hero);
+        }) && ReadEach(kUnlock, progress, [&](Guid, const std::vector<u8>& bytes) {
             const auto unlock = parser_.parseUnlock(bytes);
             if (!unlock || unlock->name == 0 || (unlock->theme == 0 && unlock->charm == 0 && unlock->souvenir == 0))
                 return;
@@ -351,19 +355,56 @@ private:
         return guids;
     }
 
-    // A skin is a list of files that take the place of others. It is the hero's
-    // whose models are among those.
+    /// The skins themselves, by name in their hero's folder, and one without a name
+    /// with the others that have none.
+    void PlaceSkinFiles(const std::unordered_map<Guid, Guid>& themeNames) {
+        std::map<std::pair<u32, std::string>, std::vector<Guid>> named; // In the same order each time.
+        std::map<Guid, u32> others;
+        for (const auto& [skin, file] : skinFiles_) {
+            const auto of = heroOfSkin_.find(skin);
+            const auto hero = of == heroOfSkin_.end() ? heroes_.end() : heroes_.find(of->second);
+            const u32 folder = hero != heroes_.end() ? hero->second.folder : OtherHeroes();
+            if (const auto name = themeNames.find(skin); name != themeNames.end())
+                named[{folder, std::string(TextOf(name->second))}].push_back(skin);
+            else
+                others.emplace(skin, folder);
+        }
+        for (auto& [where, skins] : named) {
+            std::sort(skins.begin(), skins.end());
+            for (usize i = 0; i < skins.size(); ++i)
+                AddSkin(where.first, skins[i],
+                        skins.size() == 1 ? where.second : where.second + ' ' + std::to_string(i + 1));
+        }
+        for (const auto& [skin, folder] : others)
+            AddSkin(out_.Folder(folder, SmartWord::Other, SmartViewBuilder::kLast), skin);
+    }
+    void AddSkin(u32 folder, Guid skin, std::string_view title = {}) {
+        const u32 file = skinFiles_.at(skin);
+        out_.Add(folder, file, GivenName(file).empty() ? title : std::string_view());
+    }
+    u32 OtherHeroes() {
+        return out_.Folder(out_.Folder(0, SmartWord::Heroes, 0), SmartWord::OtherHeroes, SmartViewBuilder::kLast);
+    }
+
+    // A skin is a list of files that take the place of others. Its own file says
+    // whose it is; where that is missing, it is the hero's whose models it replaces.
     void PlaceSkins() {
         std::unordered_map<Guid, Guid> themeNames;
         for (const ow::Unlock& unlock : unlocks_)
             if (unlock.theme != 0 && !TextOf(unlock.name).empty())
                 themeNames.emplace(unlock.theme, unlock.name);
+        PlaceSkinFiles(themeNames);
         std::map<std::pair<u32, std::string>, std::vector<Guid>> skins;
         for (const casc::OwSkin& skin : skins_) {
             const HeroRow* hero = nullptr;
+            if (const auto of = heroOfSkin_.find(skin.theme); of != heroOfSkin_.end())
+                if (const auto it = heroes_.find(of->second); it != heroes_.end())
+                    hero = &it->second;
+            const bool said = hero != nullptr;
             std::vector<Guid> models;
             for (const casc::OwSkinSwap& swap : skin.swaps) {
-                if (const auto it = heroOf_.find(swap.source); it != heroOf_.end() && (!hero || !hero->hero.playable))
+                if (const auto it = heroOf_.find(swap.source);
+                    !said && it != heroOf_.end() && (!hero || !hero->hero.playable))
                     hero = it->second;
                 if (models_.contains(swap.target) && !heroOf_.contains(swap.target))
                     models.push_back(swap.target);
@@ -371,9 +412,7 @@ private:
             const auto name = themeNames.find(skin.theme);
             if (models.empty() || (!hero && name == themeNames.end()))
                 continue;
-            const u32 parent = hero ? hero->folder
-                                    : out_.Folder(out_.Folder(0, SmartWord::Heroes, 0), SmartWord::OtherHeroes,
-                                                  SmartViewBuilder::kLast);
+            const u32 parent = hero ? hero->folder : OtherHeroes();
             std::vector<Guid>& all = skins[{parent, std::string(name == themeNames.end() ? std::string_view()
                                                                                          : TextOf(name->second))}];
             all.insert(all.end(), models.begin(), models.end());
@@ -391,10 +430,9 @@ private:
                 if (!named)
                     for (const Guid model : models)
                         Place(out_.Folder(where.first, SmartWord::Other, SmartViewBuilder::kLast), model);
-                else if (models.size() == 1)
-                    Place(where.first, models[0], where.second);
                 else
-                    PlaceNumbered(out_.Folder(where.first, where.second), models, where.second);
+                    PlaceNumbered(out_.Folder(out_.Folder(where.first, SmartWord::SkinModels, 1), where.second),
+                                  models, where.second);
             }
     }
 
@@ -537,12 +575,13 @@ private:
     std::vector<std::string> graphs_;
     std::string locale_;
     std::vector<Guid> guids_; ///< Of each file of the list.
-    std::unordered_map<Guid, u32> models_, heroFiles_;
+    std::unordered_map<Guid, u32> models_, heroFiles_, skinFiles_;
 
     std::unordered_map<Guid, EntityRow> entities_;
     std::map<Guid, HeroRow> heroes_;
     std::vector<ow::Unlock> unlocks_;
     std::vector<casc::OwSkin> skins_;
+    std::unordered_map<Guid, Guid> heroOfSkin_;
     std::unordered_map<Guid, std::set<Guid>> standsIn_; ///< A model or entity: the names of its maps.
     std::unordered_map<Guid, std::string> texts_;
 

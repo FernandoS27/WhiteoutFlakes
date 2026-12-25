@@ -18,17 +18,25 @@ namespace whiteout::flakes::io {
 class IContentProvider;
 
 struct OwEnvironment {
-    /// @brief The light a surface gathers from all around, for its normal n in
-    ///        the renderer's space:
-    ///        `c0 + c1 y + c2 z + c3 x + c4 xy + c5 yz + c6 (3zz - 1) + c7 xz + c8 (xx - yy)`.
-    ///        In the units of the light itself, so that even surroundings are
-    ///        gathered as they are.
-    using Irradiance = std::array<Vector3f, 9>;
+    /// @brief The light around a place, for red, green and blue: .w its mean and
+    ///        .xyz the mean of light times where it comes from, in the renderer's
+    ///        space. In the units of the light itself, so that even surroundings
+    ///        are gathered as they are.
+    struct Irradiance {
+        std::array<Vector4f, 3> channels;
+        /// @brief What a surface that faces @p n gathers, as the game has it from
+        ///        its light probes.
+        Vector3f Toward(const Vector3f& n) const;
+        /// @brief The mean's.
+        f32 Luminance() const;
+    };
 
     /// Stands for the map where there is none to read: about its light, plain.
-    Vector3f sun{4.0f, 3.9f, 3.7f};
+    Vector3f sun{4.0f, 3.96f, 3.69f};
     models::ow::ToneCurve tone;
-    f32 exposure = 1.0f;
+    f32 exposure = 0.8f; ///< What the game's settles on in this light.
+    f32 contrast = 0.5f; ///< models::ow::Environment's.
+    f32 ambient = 1.2f;  ///< Scales what a hero gathers.
     Irradiance irradiance = OverGround({0.5f, 0.55f, 0.8f}, {0.32f, 0.3f, 0.28f});
     /// The storage path of the cube that surfaces reflect; empty for none.
     std::string reflections;

@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 
 namespace whiteout::flakes::io {
 
@@ -42,11 +41,36 @@ Vector3f CubeDirection(u32 face, f32 u, f32 v) {
 
 } // namespace
 
+// The non-linear reconstruction of an L1 probe, which never goes below zero: with
+// r = |xyz| / w, light from one side only is r = 1.
+Vector3f OwEnvironment::Irradiance::Toward(const Vector3f& n) const {
+    f32 out[3];
+    for (usize i = 0; i < channels.size(); ++i) {
+        const Vector4f& c = channels[i];
+        const f32 length = std::sqrt(c.x * c.x + c.y * c.y + c.z * c.z);
+        if (c.w <= 0.0f || length <= 0.0f) {
+            out[i] = std::max(c.w, 0.0f);
+            continue;
+        }
+        const f32 r = std::min(length / c.w, 1.0f);
+        const f32 facing =
+            std::clamp((n.x * c.x + n.y * c.y + n.z * c.z) / length * 0.5f + 0.5f, 0.0f, 1.0f);
+        const f32 lobe = std::pow(facing, 2.0f * r + 1.0f) * (2.0f * r + 2.0f);
+        out[i] = c.w * ((1.0f - lobe) * (1.0f - r) / (1.0f + r) + lobe);
+    }
+    return {out[0], out[1], out[2]};
+}
+
+f32 OwEnvironment::Irradiance::Luminance() const {
+    return channels[0].w * 0.2126f + channels[1].w * 0.7152f + channels[2].w * 0.0722f;
+}
+
 OwEnvironment::Irradiance OwEnvironment::OverGround(const Vector3f& sky, const Vector3f& ground) {
-    Irradiance out{};
-    out[0] = {(sky.x + ground.x) * 0.5f, (sky.y + ground.y) * 0.5f, (sky.z + ground.z) * 0.5f};
-    out[2] = {(sky.x - ground.x) * 0.5f, (sky.y - ground.y) * 0.5f, (sky.z - ground.z) * 0.5f};
-    return out;
+    // Half of the light comes from a hemisphere, from half way up on the mean.
+    const auto channel = [](f32 above, f32 below) {
+        return Vector4f{0.0f, 0.0f, (above - below) * 0.25f, (above + below) * 0.5f};
+    };
+    return {{channel(sky.x, ground.x), channel(sky.y, ground.y), channel(sky.z, ground.z)}};
 }
 
 OwEnvironment::Irradiance OwEnvironment::Gather(const textures::Texture& cube) {
@@ -59,12 +83,6 @@ OwEnvironment::Irradiance OwEnvironment::Gather(const textures::Texture& cube) {
         ++mip;
         width /= 2;
     }
-    // The second order of spherical harmonics, already weighed by the cosine
-    // over pi (Ramamoorthi and Hanrahan's constants).
-    constexpr f32 kPi = std::numbers::pi_v<f32>;
-    constexpr f32 kWeights[9] = {1.0f / (4.0f * kPi),   1.0f / (2.0f * kPi),  1.0f / (2.0f * kPi),
-                                 1.0f / (2.0f * kPi),   15.0f / (16.0f * kPi), 15.0f / (16.0f * kPi),
-                                 5.0f / (64.0f * kPi), 15.0f / (16.0f * kPi), 15.0f / (64.0f * kPi)};
     f32 solid = 0.0f;
     for (u32 face = 0; face < 6; ++face) {
         const std::span<const u8> data = pixels.mipData(mip, face);
@@ -83,22 +101,17 @@ OwEnvironment::Irradiance OwEnvironment::Gather(const textures::Texture& cube) {
                 const Vector3f n =
                     OwToRenderer({at.x * inverse, at.y * inverse, -at.z * inverse});
                 const f32 texel = 4.0f / (size * size) * inverse * inverse * inverse;
-                const f32 basis[9] = {1.0f,      n.y,       n.z,
-                                      n.x,       n.x * n.y, n.y * n.z,
-                                      3.0f * n.z * n.z - 1.0f, n.x * n.z, n.x * n.x - n.y * n.y};
                 solid += texel;
-                for (int i = 0; i < 9; ++i) {
-                    const f32 w = basis[i] * kWeights[i] * texel;
-                    out[i].x += light[0] * w;
-                    out[i].y += light[1] * w;
-                    out[i].z += light[2] * w;
+                for (usize i = 0; i < out.channels.size(); ++i) {
+                    Vector4f& c = out.channels[i];
+                    const f32 share = light[i] * texel;
+                    c = {c.x + n.x * share, c.y + n.y * share, c.z + n.z * share, c.w + share};
                 }
             }
         }
     }
-    const f32 whole = 4.0f * kPi / solid;
-    for (Vector3f& c : out)
-        c = {c.x * whole, c.y * whole, c.z * whole};
+    for (Vector4f& c : out.channels)
+        c = {c.x / solid, c.y / solid, c.z / solid, c.w / solid};
     return out;
 }
 
@@ -114,11 +127,13 @@ OwEnvironment OwReadEnvironment(IContentProvider* provider) {
     const auto map = parser.parseMap(read(kMap));
     if (!map)
         return out;
-    if (const auto environment = parser.parseEnvironment(read(map->environment))) {
+    const auto environment = parser.parseEnvironment(read(map->environment));
+    if (environment) {
         if (environment->sun.x + environment->sun.y + environment->sun.z > 0.0f)
             out.sun = environment->sun;
         out.tone = environment->tone;
-        out.exposure = environment->exposure;
+        out.contrast = environment->contrast;
+        out.ambient = environment->ambient;
     }
     const std::string path = map->reflections != 0 ? OwAssetPath(map->reflections) : std::string();
     const auto bundle = path.empty() ? std::nullopt : OwReadTexture(*provider, path);
@@ -132,6 +147,11 @@ OwEnvironment OwReadEnvironment(IContentProvider* provider) {
              width /= 2)
             out.roughestMip += 1.0f;
     }
+    // The game takes the luminance off its picture and off the light probe at the
+    // camera. Here it is the map's, so that turning a model does not change it.
+    if (environment)
+        out.exposure =
+            environment->exposure * environment->adaptation.exposure(out.irradiance.Luminance());
     return out;
 }
 

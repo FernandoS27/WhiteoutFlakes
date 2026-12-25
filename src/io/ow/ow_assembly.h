@@ -7,7 +7,12 @@
 // An entity has other entities on its hardpoints: a hero's weapons, a turret's
 // ammunition. Each says whether it starts hidden. In a match every weapon does
 // and a script brings them out, so a hero opened by its file takes its answer
-// from the entities the menus show it with (Hero::otherEntities).
+// from the entities the menus show it with (Hero::otherEntities). Its idle is
+// theirs too (OwAnimation::PickRest).
+//
+// A skin is its hero read with other files (ow_skins.h). So are the models that
+// only a skin has: opened by itself, a body of one is that skin's hero, as the
+// body of the hero is the hero.
 //
 // Clips have effects, and one may have a child play a clip of its own while it
 // lasts: a reload opens the weapon too.
@@ -64,7 +69,7 @@ struct OwAssembly {
     std::vector<OwPiece> pieces; ///< The first is the body, and the only one always there.
 };
 
-/// @brief Read @p ref, whose bytes the caller has: a hero, an entity or a model.
+/// @brief Read @p ref, whose bytes the caller has: a hero, a skin, an entity or a model.
 ///        Nothing, with the reason on stderr, when that draws nothing.
 std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> bytes,
                                      OwAssetCache& cache);

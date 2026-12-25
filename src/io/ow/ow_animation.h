@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "io/ow/ow_catalog.h"
+#include "io/ow/ow_skins.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/ow/animation.h>
@@ -53,6 +54,7 @@ public:
         Guid guid = 0;
         std::vector<u8> bytes;
         u32 sets = 1; ///< How many of the model's sets have it.
+        bool menus = false; ///< The set a hero has in the menus has it.
         /// What its effect has the model's children play.
         std::vector<models::ow::ChildCommand> commands;
     };
@@ -62,6 +64,7 @@ public:
         models::ow::ClipInfo info;
         std::vector<u8> bytes;
         u32 sets = 1;
+        bool menus = false;
         std::vector<models::ow::ChildCommand> commands;
     };
     /// What the model does when nothing is asked of it.
@@ -70,10 +73,13 @@ public:
         Bind, ///< Nothing: it is at rest.
     };
 
-    /// @brief The clips of @p uses for a model with @p skeleton; null for none.
+    /// @brief The clips of @p uses for a model with @p skeleton, as they are in the
+    ///        skin that is @p worn; null for none.
+    /// @param menuSet The blend tree set of a hero in the menus; 0 for no hero.
     static std::shared_ptr<OwAnimation> Load(std::span<const OwCatalog::Use> uses,
                                              const models::ow::Skeleton& skeleton,
-                                             OwAssetCache& cache);
+                                             OwAssetCache& cache, const OwWorn& worn = {},
+                                             Guid menuSet = 0);
     /// @brief Those of @p files that can be read, by group and then GUID.
     OwAnimation(std::vector<File> files, const models::ow::Skeleton& skeleton,
                 Idle idle = Idle::Clip);
@@ -108,10 +114,11 @@ private:
         std::vector<i32> bones; ///< Per track; -1 for a bone the model lacks.
     };
 
-    /// The idle. No file says which clip that is. A hero's match set shares its
-    /// idle and little else with the sets of its menus, and an idle moves less
-    /// than any other clip that ends where it starts, though it does move: the
-    /// sets also have still poses.
+    /// The idle. No file says which clip that is. The menus have few clips of a hero:
+    /// how it hangs in the air, a still pose, and the idle, which is the longest. In
+    /// a match it stands by layers over a pose, and what it carries lies where that
+    /// layering is to bring it. Without menus, an idle is in most of the sets, and
+    /// moves less than any other clip that ends where it starts, though it does move.
     i32 PickRest() const;
     Playing Read(i32 sequence) const;
     const Playing& Clip(i32 sequence) const;

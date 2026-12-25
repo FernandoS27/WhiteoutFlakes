@@ -71,6 +71,15 @@ constexpr owm::Guid kReaper = 0x02E0000000000002ull;
 constexpr owm::Guid kMercy = 0x02E0000000000004ull;
 constexpr owm::Guid kReinhardt = 0x02E0000000000007ull;
 constexpr owm::Guid kTracerModel = 0x0D000000000002B1ull;
+constexpr owm::Guid kAna = 0x02E000000000013Bull;
+constexpr owm::Guid kAnaModel = 0x0D00000000003686ull;
+constexpr owm::Guid kCaptainAmari = 0x0A50000000001950ull;
+constexpr owm::Guid kCaptainAmariModel = 0x0D00000000003768ull;
+constexpr owm::Guid kFreja = 0x02E000000000032Aull;
+constexpr owm::Guid kVendetta = 0x02E0000000000472ull;
+constexpr owm::Guid kAnaTeamMaterial = 0x0E0000000000BD41ull;
+constexpr owm::Guid kAnaInSeoul = 0x0A50000000005111ull;
+constexpr owm::Guid kAnaInHouston = 0x0A50000000004F62ull;
 
 /// A file of the system's temporary folder, gone with it.
 struct TempFile {
@@ -187,6 +196,7 @@ TEST_CASE("An Overwatch file is told by its folder and its GUID", "[ow]") {
 
     CHECK(OwDisplayPath(kTracerModel) == "Models\\000\\0d000000000002b1.model");
     CHECK(OwDisplayPath(kTracer).empty()); // heroes are browsed by name
+    CHECK(OwDisplayPath(kCaptainAmari) == "Skins\\001\\0a50000000001950.stu");
 }
 
 TEST_CASE("An Overwatch texture bundle refuses what is not one", "[ow]") {
@@ -206,7 +216,7 @@ TEST_CASE("The catalog picks the look a model is drawn with", "[ow]") {
         {7, 30, 0, 5, 0}, {7, 20, 200, 6, 0}, {7, 25, 300, 0, 9}, {8, 40, 0, 0, 0}};
     const std::vector<OwCatalog::LookKeys> looks{
         {500, {1, 2, 3}}, {400, {1, 2}}, {300, {1, 2}}, {600, {4}}};
-    const OwCatalog catalog(uses, looks, {{kTracer, "Tracer"}});
+    const OwCatalog catalog(uses, looks, {{1, 40, "Bot", false}, {kTracer, 40, "Tracer", true}});
 
     REQUIRE(catalog.UsesOf(7).size() == 3);
     CHECK(catalog.UsesOf(7)[0].entity == 20);
@@ -221,13 +231,16 @@ TEST_CASE("The catalog picks the look a model is drawn with", "[ow]") {
     CHECK(catalog.LookFor(0, std::vector<u64>{99}) == 0);
     REQUIRE(catalog.HeroName(kTracer));
     CHECK(*catalog.HeroName(kTracer) == "Tracer");
-    CHECK(catalog.HeroName(1) == nullptr);
+    CHECK(catalog.HeroName(2) == nullptr);
+    CHECK(catalog.HeroOf(8) == kTracer);
+    CHECK(catalog.HeroOf(7) == 0);
 }
 
 TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     const TempFile file("ow_catalog_test.bin");
     const std::vector<OwCatalog::LookKeys> looks{{500, {1, 2, 3}}, {400, {1, 2}}};
-    const OwCatalog catalog({{7, 30, 0, 5, 0}, {7, 20, 200, 6, 9}}, looks, {{kTracer, "Tracer"}});
+    const OwCatalog catalog({{7, 30, 0, 5, 0}, {7, 20, 200, 6, 9}}, looks,
+                            {{kTracer, 30, "Tracer", true}});
     CHECK_FALSE(OwCatalog::Load(file.path, "build 1"));
     REQUIRE(catalog.Save(file.path, "build 1"));
 
@@ -239,6 +252,7 @@ TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     CHECK(kept->LookFor(0, std::vector<u64>{1, 2}) == 400);
     REQUIRE(kept->HeroName(kTracer));
     CHECK(*kept->HeroName(kTracer) == "Tracer");
+    CHECK(kept->HeroOf(7) == kTracer);
 
     CHECK_FALSE(OwCatalog::Load(file.path, "build 2"));
     // A file cut short or with a bit turned is read again from the install.
@@ -260,6 +274,36 @@ TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
         turned[at] ^= 0x40;
         CHECK(damaged(turned));
     }
+}
+
+TEST_CASE("A skin has references stand for other files", "[ow]") {
+    constexpr owm::Guid kClip = 0x0A00000000000001ull, kLook = 0x0980000000000001ull,
+                        kData = 0x04D0000000000001ull;
+    REQUIRE(owm::assetType(kClip) == owm::AssetType::Animation);
+    REQUIRE(owm::assetType(kLook) == owm::AssetType::Look);
+    REQUIRE(owm::assetType(kData) == owm::AssetType::MaterialData);
+    // One of a file for itself is no change.
+    const OwSkins skins({{20, {{kLook, kLook + 8}, {kClip, kClip + 8}}},
+                         {10, {{kLook, kLook + 8}, {kData, kData + 8}, {kClip + 8, kClip + 8}}}});
+    REQUIRE(skins.Find(20));
+    CHECK(skins.Find(15) == nullptr);
+
+    const OwWorn worn(skins.Find(20));
+    CHECK(worn(kClip) == kClip + 8);
+    CHECK(worn(kClip + 8) == kClip + 8); // once, not on and on
+    CHECK(worn(kData) == kData);
+    CHECK(OwWorn()(kClip) == kClip);
+    // Only the other one has materials of its own.
+    CHECK(worn.Materials() == 0);
+    CHECK(OwWorn(skins.Find(10)).Materials() == 10);
+
+    const auto look = skins.PlaceOf(kLook + 8);
+    REQUIRE(look);
+    CHECK(look->skin->guid == 10);
+    CHECK(look->source == kLook);
+    REQUIRE(skins.PlaceOf(kClip + 8));
+    CHECK(skins.PlaceOf(kClip + 8)->skin->guid == 20);
+    CHECK_FALSE(skins.PlaceOf(kLook));
 }
 
 TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
@@ -405,24 +449,8 @@ TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
     }
 }
 
-namespace {
-
-/// @p gathered, for a surface that faces @p n.
-Vector3f Gathered(const OwEnvironment::Irradiance& gathered, const Vector3f& n) {
-    const f32 basis[9] = {1.0f,      n.y,       n.z,
-                          n.x,       n.x * n.y, n.y * n.z,
-                          3.0f * n.z * n.z - 1.0f, n.x * n.z, n.x * n.x - n.y * n.y};
-    Vector3f out{0, 0, 0};
-    for (usize i = 0; i < 9; ++i)
-        out = {out.x + gathered[i].x * basis[i], out.y + gathered[i].y * basis[i],
-               out.z + gathered[i].z * basis[i]};
-    return out;
-}
-
-} // namespace
-
 TEST_CASE("Light is gathered from a cube as the surface faces it", "[ow]") {
-        // Red everywhere, green from above, blue from ahead: the game's Z, looked up
+    // Red everywhere, green from above, blue from ahead: the game's Z, looked up
     // negated, is the renderer's X.
     auto cube = ::whiteout::textures::Texture::createCube(
         ::whiteout::textures::PixelFormat::RGBA32F, 16, 1);
@@ -437,20 +465,27 @@ TEST_CASE("Light is gathered from a cube as the surface faces it", "[ow]") {
         }
     }
     const auto gathered = OwEnvironment::Gather(cube);
-    const Vector3f up = Gathered(gathered, {0, 0, 1}), down = Gathered(gathered, {0, 0, -1});
-    const Vector3f ahead = Gathered(gathered, {1, 0, 0}), left = Gathered(gathered, {0, 1, 0});
+    const Vector3f up = gathered.Toward({0, 0, 1}), down = gathered.Toward({0, 0, -1});
+    const Vector3f ahead = gathered.Toward({1, 0, 0}), left = gathered.Toward({0, 1, 0});
     CHECK(up.x == Catch::Approx(0.5f).margin(1e-3));
     CHECK(left.x == Catch::Approx(0.5f).margin(1e-3));
     // A cube's face is 0.55 of what a surface that looks at it sees.
-    CHECK(up.y == Catch::Approx(0.554f).margin(0.04f));
-    CHECK(std::abs(down.y) < 0.05f);
+    CHECK(up.y == Catch::Approx(0.554f).margin(0.06f));
+    CHECK(down.y >= 0.0f);
+    CHECK(down.y < 0.05f);
     CHECK(ahead.z == Catch::Approx(up.y).margin(1e-3));
     CHECK(ahead.y == Catch::Approx(left.y).margin(1e-3));
 
     const auto plain = OwEnvironment::OverGround({1, 1, 1}, {0.2f, 0.2f, 0.2f});
-    CHECK(Gathered(plain, {0, 0, 1}).x == Catch::Approx(1.0f));
-    CHECK(Gathered(plain, {0, 0, -1}).x == Catch::Approx(0.2f));
-    CHECK(Gathered(plain, {1, 0, 0}).x == Catch::Approx(0.6f));
+    CHECK(plain.Toward({0, 0, 1}).x == Catch::Approx(1.0f).margin(0.11f));
+    CHECK(plain.Toward({0, 0, -1}).x == Catch::Approx(0.2f).margin(0.11f));
+    CHECK(plain.Toward({1, 0, 0}).x == Catch::Approx(0.6f).margin(0.06f));
+    CHECK(plain.Luminance() == Catch::Approx(0.6f));
+
+    // All of it from one direction: four times the mean, and nothing behind.
+    const OwEnvironment::Irradiance sun{{Vector4f{0, 0, 2, 2}, {0, 0, 2, 2}, {0, 0, 2, 2}}};
+    CHECK(sun.Toward({0, 0, 1}).y == Catch::Approx(8.0f));
+    CHECK(sun.Toward({0, 0, -1}).y == Catch::Approx(0.0f).margin(1e-4));
 }
 
 TEST_CASE("Overwatch's tone curve is undone where a colour has to come out as it is", "[ow]") {
@@ -731,8 +766,8 @@ TEST_CASE("Overwatch models stand in the light of one of its maps", "[ow][instal
     CHECK(around.roughestMip == 6.0f);
     CHECK(around.sun.x > around.sun.z); // a warm one
     // Outdoors by day: brighter from above than from below, and bluer.
-    const Vector3f up = Gathered(around.irradiance, {0, 0, 1});
-    const Vector3f down = Gathered(around.irradiance, {0, 0, -1});
+    const Vector3f up = around.irradiance.Toward({0, 0, 1});
+    const Vector3f down = around.irradiance.Toward({0, 0, -1});
     std::printf("[ow] the sun %.2f %.2f %.2f, from above %.3f %.3f %.3f, from below %.3f %.3f %.3f\n",
                 around.sun.x, around.sun.y, around.sun.z, up.x, up.y, up.z, down.x, down.y, down.z);
     CHECK(up.y > down.y);
@@ -742,7 +777,7 @@ TEST_CASE("Overwatch models stand in the light of one of its maps", "[ow][instal
     const OwEnvironment plain = OwReadEnvironment(nullptr);
     CHECK(plain.reflections.empty());
     CHECK(plain.sun.x > 0.0f);
-    CHECK(Gathered(plain.irradiance, {1, 0, 0}).x > 0.0f);
+    CHECK(plain.irradiance.Toward({1, 0, 0}).x > 0.0f);
 }
 
 TEST_CASE("Overwatch heroes open in the renderer's space", "[ow][install]") {
@@ -1032,6 +1067,72 @@ TEST_CASE("Overwatch heroes hold their weapons, whose clips go with theirs", "[o
                     moving);
         CHECK(shown > 0);
         CHECK((moving > 0) == (hero == kReaper));
+    }
+}
+
+TEST_CASE("Overwatch skins play and carry what their hero does", "[ow][install]") {
+    Install install;
+    const auto held = [](const OwModelAdapter& adapter) {
+        return std::ranges::count_if(adapter.Pieces().subspan(1), &OwPiece::shown);
+    };
+    const auto ana = install.Open(kAna);
+    REQUIRE(ana);
+    REQUIRE(ana->Animation());
+    const usize clips = ana->Animation()->Sequences().size();
+    REQUIRE(held(*ana) > 0);
+
+    // Her body alone, the skin, and the body that skin alone has.
+    for (const owm::Guid guid : {kAnaModel, kCaptainAmari, kCaptainAmariModel}) {
+        CAPTURE(guid);
+        const auto adapter = install.Open(guid);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Animation());
+        CHECK(adapter->Animation()->Sequences().size() == clips);
+        CHECK(adapter->Animation()->Rest() >= 0);
+        CHECK(held(*adapter) == held(*ana));
+        CHECK(adapter->Pieces().size() == ana->Pieces().size());
+    }
+    // Two teams' skins share every model and look, and one material is another in each.
+    std::vector<std::array<f32, 12>> colors;
+    for (const owm::Guid guid : {kAnaInSeoul, kAnaInHouston}) {
+        const OwWorn worn(install.cache.Skins().Find(guid));
+        CHECK(worn.Materials() == guid);
+        const auto read = install.cache.Materials(std::array{kAnaTeamMaterial}, worn);
+        REQUIRE(read[0]);
+        const auto* color = read[0]->data.constant(0x82A209EE);
+        REQUIRE(color);
+        colors.push_back(color->value);
+    }
+    CHECK(colors[0] != colors[1]);
+}
+
+TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[ow][install]") {
+    Install install;
+    struct Idle {
+        owm::Guid hero;
+        u64 clip;
+    };
+    // The last two had their weapon at their feet.
+    for (const Idle& idle : {Idle{kTracer, 0x3A99}, Idle{kReinhardt, 0x3A73}, Idle{kAna, 0x3C3B},
+                             Idle{kFreja, 0x12DCE}, Idle{kVendetta, 0x187DE}}) {
+        CAPTURE(idle.hero);
+        const auto adapter = install.Open(idle.hero);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Animation());
+        const i32 rest = adapter->Animation()->Rest();
+        REQUIRE(rest >= 0);
+        CHECK(owm::assetIndex(
+                  adapter->Animation()->Sequences()[static_cast<usize>(rest)].guid) == idle.clip);
+        const ClipRef play{.sequence = rest, .timeMs = 500};
+        PoseRequest req;
+        req.clips = std::span<const ClipRef>(&play, 1);
+        const auto pose = adapter->Evaluate(req).boneWorldMatrices;
+        f32 highest = 0.0f;
+        for (usize p = 1; p < adapter->Pieces().size(); ++p)
+            if (adapter->Pieces()[p].shown)
+                highest = std::max(highest,
+                                   pose[static_cast<usize>(adapter->FirstNode(p)) - 1].data[3][2]);
+        CHECK(highest > 30.0f); // half a metre
     }
 }
 

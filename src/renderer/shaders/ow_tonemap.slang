@@ -2,15 +2,16 @@
 // WhiteoutFlakes Renderer — Overwatch's display transform.
 //
 // Hable's filmic curve at the constants of the map that lights the scene
-// (io/ow/ow_environment.h), then the game's gamma of 2.2. The table a map
-// grades its picture with is left out: the lit map's is within a hundredth of
-// none. core::FilmicCurve is the same function for the host's colours.
+// (io/ow/ow_environment.h), then the game's gamma of 2.2 with the map's contrast
+// over it. The table a map grades its picture with is left out: the lit map's is
+// within a hundredth of none. core::FilmicCurve is the same function for the
+// host's colours.
 // ============================================================================
 
 struct OwTonemapCB
 {
     // .x exposure, .y the scene value that becomes white, .z 1 when the target
-    // encodes sRGB on write
+    // encodes sRGB on write, .w the power of the display colour
     float4 output;
     float4 shoulder; // A, B, C, D
     float4 toe;      // E, F
@@ -63,7 +64,8 @@ float4 psOwTonemap(VsOut input) : SV_Target
     let x = max(g_scene.Sample(g_sampler, input.uv).rgb, 0.0) * g_cb.output.x;
     let white = g_cb.output.y;
     let mapped = saturate(OwFilmic(x) / OwFilmic(float3(white, white, white)));
-    var shown = pow(max(mapped, 1e-6), float3(0.454545, 0.454545, 0.454545));
+    let power = 0.454545 * g_cb.output.w;
+    var shown = pow(max(mapped, 1e-6), float3(power, power, power));
     if (g_cb.output.z > 0.5)
         shown = SrgbDecode(shown);
     return float4(shown, 1.0);

@@ -183,7 +183,7 @@ bool WalkCasc(const SharedCasc& casc, const StorageInfo& info, const StorageRequ
                 // A listfile's name first, as World of Warcraft's is all it has.
                 if (const std::string_view named = names ? names->PathOf(guid) : std::string_view(); !named.empty())
                     out.Add(path, named, type, true, KeyOf(e), guid);
-                else if (type == BrowseType::OwHero)
+                else if (ow::assetType(guid) == ow::AssetType::Hero)
                     heroes.push_back(guid);
                 else
                     out.Add(path, OwDisplayPath(guid), type, true, KeyOf(e), guid);

@@ -97,6 +97,9 @@ std::string OwDisplayPath(ow::Guid guid) {
     case ow::AssetType::HeroModel:
         kind = "Hero models";
         break;
+    case ow::AssetType::Skin:
+        kind = "Skins";
+        break;
     case ow::AssetType::Texture:
         kind = "Textures";
         break;

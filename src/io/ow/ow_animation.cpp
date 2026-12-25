@@ -56,7 +56,8 @@ Quaternion Mix(const Quaternion& a, const Quaternion& b, f32 w) {
 } // namespace
 
 std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> uses,
-                                               const ow::Skeleton& skeleton, OwAssetCache& cache) {
+                                               const ow::Skeleton& skeleton, OwAssetCache& cache,
+                                               const OwWorn& worn, Guid menuSet) {
     IContentProvider* provider = cache.Provider();
     if (!provider || uses.empty() || skeleton.bones.empty())
         return nullptr;
@@ -68,18 +69,25 @@ std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> u
     };
     std::vector<Guid> sets, clips;
     for (const OwCatalog::Use& use : uses) {
-        sets.push_back(use.blendTreeSet);
-        clips.push_back(use.animation);
+        sets.push_back(worn(use.blendTreeSet));
+        clips.push_back(worn(use.animation));
     }
     unique(sets);
     unique(clips);
-    std::unordered_map<Guid, u32> named; // clip -> how many sets have it
+    struct Named {
+        u32 sets = 0; // that have it
+        bool menus = false;
+    };
+    std::unordered_map<Guid, Named> named; // by clip
     ow::Parser parser;
-    OwReadFiles(*provider, sets, [&](usize, std::vector<u8>&& bytes) {
+    OwReadFiles(*provider, sets, [&](usize i, std::vector<u8>&& bytes) {
         if (const auto set = parser.parseBlendTreeSet(bytes))
-            for (const Guid clip : set->clips) {
+            for (const Guid reference : set->clips) {
+                const Guid clip = worn(reference);
                 clips.push_back(clip);
-                ++named[clip];
+                Named& by = named[clip];
+                ++by.sets;
+                by.menus |= menuSet != 0 && sets[i] == worn(menuSet);
             }
     });
     unique(clips);
@@ -88,10 +96,12 @@ std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> u
     std::unordered_map<Guid, std::vector<usize>> withEffect; // effect -> files
     OwReadFiles(*provider, clips, [&](usize i, std::vector<u8>&& bytes) {
         if (const auto info = parser.parseClipInfo(bytes); info && info->effect != 0) {
-            effects.push_back(info->effect);
-            withEffect[info->effect].push_back(i);
+            const Guid effect = worn(info->effect);
+            effects.push_back(effect);
+            withEffect[effect].push_back(i);
         }
-        files[i] = {clips[i], std::move(bytes), std::max(1u, named[clips[i]]), {}};
+        const Named& by = named[clips[i]];
+        files[i] = {clips[i], std::move(bytes), std::max(1u, by.sets), by.menus, {}};
     });
     unique(effects);
     OwReadFiles(*provider, effects, [&](usize i, std::vector<u8>&& bytes) {
@@ -101,6 +111,8 @@ std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> u
         std::erase_if(*commands, [](const ow::ChildCommand& c) {
             return c.action != ow::ChildCommand::kPlay || c.clip == 0 || c.child == 0;
         });
+        for (ow::ChildCommand& command : *commands)
+            command.clip = worn(command.clip);
         for (const usize file : withEffect[effects[i]])
             files[file].commands = *commands;
     });
@@ -129,7 +141,7 @@ OwAnimation::OwAnimation(std::vector<File> files, const ow::Skeleton& skeleton, 
                             : info->fullBody ? Group::FullBody
                                              : Group::Partial;
         sequences_.push_back({file.guid, group, *info, std::move(file.bytes), file.sets,
-                              std::move(file.commands)});
+                              file.menus, std::move(file.commands)});
     }
     std::sort(sequences_.begin(), sequences_.end(), [](const Sequence& a, const Sequence& b) {
         return a.group != b.group ? a.group < b.group : a.guid < b.guid;
@@ -201,10 +213,18 @@ i32 OwAnimation::PickRest() const {
     constexpr f32 kLoopsWithin = 0.0003f;  // a mean of 1 - |cos| of the half angle: 3 degrees
     constexpr f32 kStillWithin = 0.00001f; // and half a degree
     u32 mostSets = 0;
-    for (const Sequence& sequence : sequences_)
-        if (sequence.group == Group::FullBody)
-            mostSets = std::max(mostSets, sequence.sets);
     i32 best = -1;
+    for (usize s = 0; s < sequences_.size(); ++s) {
+        const Sequence& sequence = sequences_[s];
+        if (sequence.group != Group::FullBody)
+            continue;
+        mostSets = std::max(mostSets, sequence.sets);
+        if (sequence.menus && sequence.info.duration >= kShortestIdle &&
+            (best < 0 || sequence.info.duration > sequences_[static_cast<usize>(best)].info.duration))
+            best = static_cast<i32>(s);
+    }
+    if (best >= 0)
+        return best;
     // An idle, then a clip that at least is not over at once; by how much it
     // moves and by how far it is from ending where it starts.
     std::tuple<bool, bool, f32> bestRank;

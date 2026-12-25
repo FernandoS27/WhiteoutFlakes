@@ -11,6 +11,7 @@
 #include "io/install_ref.h"
 #include "io/ow/ow_catalog.h"
 #include "io/ow/ow_environment.h"
+#include "io/ow/ow_skins.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/ow/material.h>
@@ -18,6 +19,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -92,10 +94,14 @@ public:
     /// @brief What models are lit with, read on the first ask.
     const OwEnvironment& Environment();
 
+    /// @brief What the skins change, read on the first ask.
+    const OwSkins& Skins();
+
     std::shared_ptr<const models::ow::Look> Look(Guid guid);
     /// @brief @p guids' materials in order, those not read yet together; null
-    ///        where one is not to be had.
-    std::vector<std::shared_ptr<const OwMaterial>> Materials(std::span<const Guid> guids);
+    ///        where one is not to be had. With @p worn, as they are in that skin.
+    std::vector<std::shared_ptr<const OwMaterial>> Materials(std::span<const Guid> guids,
+                                                             const OwWorn& worn = {});
 
 private:
     /// Fills OwMaterial::hairOpacityUvSet. Only the shaders know it.
@@ -108,8 +114,10 @@ private:
     std::unique_ptr<OwCatalog> catalog_;
     bool catalogTried_ = false;
     std::optional<OwEnvironment> environment_;
+    std::unique_ptr<OwSkins> skins_;
     std::unordered_map<Guid, std::shared_ptr<const models::ow::Look>> looks_;
-    std::unordered_map<Guid, std::shared_ptr<const OwMaterial>> materials_;
+    /// By the skin as well: 0 for one that does not change them.
+    std::map<std::pair<Guid, Guid>, std::shared_ptr<const OwMaterial>> materials_;
     std::unordered_map<Guid, u8> hairUvSets_; ///< By shader group.
 };
 

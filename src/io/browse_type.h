@@ -44,8 +44,9 @@ enum class BrowseType : u32 {
     D2rUnit = 1u << 9,
     // Diablo II Resurrected's `.particles`: PopcornFX bakes, as `.pkb` is.
     D2rEffect = 1u << 10,
-    // An Overwatch hero, listed by name, and its models, by GUID: nothing else
-    // in that install has a name. Both are told by the GUID, not the extension.
+    // An Overwatch hero, listed by name, or one in a skin, and its models. These
+    // two go by GUID: nothing else in that install has a name. All are told by the
+    // GUID, not the extension.
     OwHero = 1u << 11,
     OwModel = 1u << 12,
 };

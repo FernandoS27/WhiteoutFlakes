@@ -21,7 +21,7 @@ std::vector<OwHeroEntry> OwListHeroes(
         if (!hero || hero->entity == 0)
             continue;
         const auto name = parser.parseText(read(OwTextPath(hero->name, locale)));
-        out.push_back({guid, name ? *name : std::string(), hero->playable});
+        out.push_back({guid, hero->entity, name ? *name : std::string(), hero->playable});
     }
     // By name, a player's hero before the others of that name.
     std::sort(out.begin(), out.end(), [](const OwHeroEntry& a, const OwHeroEntry& b) {

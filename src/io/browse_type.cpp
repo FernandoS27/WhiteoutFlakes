@@ -95,6 +95,7 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
     if (OwIsCascPath(fileName)) {
         switch (ow::assetType(ow::guidOfPath(fileName))) {
         case ow::AssetType::Hero:
+        case ow::AssetType::Skin:
             return BrowseType::OwHero;
         case ow::AssetType::Model:
         case ow::AssetType::HeroModel:

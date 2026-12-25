@@ -228,11 +228,12 @@ inline void D2rDisplayInverse(const f32 d[3], f32 out[3]) {
     }
 }
 
-// Hable's filmic curve scaled so that `white` maps onto 1, then a gamma of 2.2:
-// ow_tonemap.slang's, one channel at a time.
+// Hable's filmic curve scaled so that `white` maps onto 1, then a gamma of 2.2
+// and `power` over that: ow_tonemap.slang's, one channel at a time.
 struct FilmicCurve {
-    f32 a = 0.3f, b = 0.1f, c = 0.1f, d = 0.3f, e = 0.01f, f = 0.3f;
+    f32 a = 0.1f, b = 0.3f, c = 0.1f, d = 0.3f, e = 0.01f, f = 0.3f;
     f32 white = 2.5f;
+    f32 power = 1.0f;
 
     f32 Raw(f32 x) const {
         return (x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f) - e / f;
@@ -240,11 +241,11 @@ struct FilmicCurve {
     /// @brief sRGB display colour of an exposed scene value.
     f32 Display(f32 x) const {
         const f32 mapped = std::clamp(Raw(std::max(x, 0.0f)) / Raw(white), 0.0f, 1.0f);
-        return std::pow(mapped, 1.0f / 2.2f);
+        return std::pow(mapped, power / 2.2f);
     }
     /// @brief The scene value Display maps onto @p shown.
     f32 Scene(f32 shown) const {
-        const f32 y = std::pow(std::clamp(shown, 0.0f, 1.0f), 2.2f) * Raw(white) + e / f;
+        const f32 y = std::pow(std::clamp(shown, 0.0f, 1.0f), 2.2f / power) * Raw(white) + e / f;
         // y = (a x² + c b x + d e) / (a x² + b x + d f), solved for x.
         const f32 qa = a * (y - 1.0f), qb = b * (y - c), qc = d * (f * y - e);
         if (std::abs(qa) < 1e-9f)

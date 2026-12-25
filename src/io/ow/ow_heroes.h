@@ -17,6 +17,7 @@ namespace whiteout::flakes::io {
 
 struct OwHeroEntry {
     models::ow::Guid guid = 0;
+    models::ow::Guid entity = 0; ///< The one played in a match.
     std::string name; ///< In the install's language, UTF-8; never empty.
     /// One a player picks. The rest are bosses, and heroes of events and tests.
     bool playable = false;

@@ -46,12 +46,10 @@ struct OwPassData
     float4 depthAxis;
     float4 keyDir; // .xyz toward the light
     float4 keyColor;
-    float4 backDir;
-    float4 backColor;
-    // .x the cube is bound, .y its mip for a fully rough surface, .z the mean
-    // luminance around
+    // .x the cube is bound, .y its mip for a fully rough surface, .z scales the
+    // light a hero gathers
     float4 surroundings;
-    float4 irradiance[9]; // OwEnvironment::Irradiance
+    float4 irradiance[3]; // OwEnvironment::Irradiance's channels
     // World to the key light's clip space (row vectors, depth 0..1); .x on,
     // .y a texel in UV, .z the normal offset.
     float4x4 shadowMatrix;
@@ -430,26 +428,29 @@ float2 OwEnvironmentTerm(float roughness, float ndotv)
     return float2(-1.04, 1.04) * a004 + r.zw;
 }
 
+// OwEnvironment::Irradiance::Toward.
 float3 OwIrradiance(float3 n)
 {
-    let c = pass.irradiance;
-    return max(c[0].rgb + c[1].rgb * n.y + c[2].rgb * n.z + c[3].rgb * n.x + c[4].rgb * (n.x * n.y) +
-                   c[5].rgb * (n.y * n.z) + c[6].rgb * (3.0 * n.z * n.z - 1.0) + c[7].rgb * (n.x * n.z) +
-                   c[8].rgb * (n.x * n.x - n.y * n.y),
-               0.0);
-}
-
-float OwLuminance(float3 c)
-{
-    return dot(c, float3(0.299, 0.587, 0.114));
+    float3 gathered;
+    [unroll]
+    for (int i = 0; i < 3; ++i)
+    {
+        let c = pass.irradiance[i];
+        let len = max(length(c.xyz), 1e-6);
+        let r = min(len / max(c.w, 1e-6), 1.0);
+        let facing = saturate(dot(n, c.xyz) / len * 0.5 + 0.5);
+        let lobe = pow(max(facing, 1e-6), 2.0 * r + 1.0) * (2.0 * r + 2.0);
+        gathered[i] = c.w * ((1.0 - lobe) * (1.0 - r) / (1.0 + r) + lobe);
+    }
+    return gathered;
 }
 
 // What comes from a direction, blurred for the roughness and scaled by how much
-// light reaches the place, @p gathered. The renderer's space into the game's,
+// of the light around reaches the place. The renderer's space into the game's,
 // whose cubes are looked up with Z negated.
-float3 OwReflected(float3 dir, float roughness, float gathered)
+float3 OwReflected(float3 dir, float roughness, float occlusion)
 {
-    let share = clamp(gathered / max(pass.surroundings.z, 1e-4), 0.1, 1.0);
+    let share = clamp(occlusion, 0.1, 1.0);
     if (pass.surroundings.x == 0.0)
         return OwIrradiance(dir) * share;
     let mip = saturate((roughness - 0.015) * 1.01523) * pass.surroundings.y;
@@ -539,27 +540,25 @@ OwLit OwLight(OwMaterial m, float3 v, float3 worldPos)
     if (hair)
     {
         OwLightHair(m, pass.keyDir.xyz, v, pass.keyColor.rgb * keyShadow, o);
-        OwLightHair(m, pass.backDir.xyz, v, pass.backColor.rgb, o);
     }
     else
     {
         OwLightSurface(m, pass.keyDir.xyz, v, roughness, pass.keyColor.rgb, keyShadow, o);
-        OwLightSurface(m, pass.backDir.xyz, v, roughness, pass.backColor.rgb, 1.0, o);
     }
 
-    let gathered = OwIrradiance(m.normal) * m.occlusion;
+    let gathered = OwIrradiance(m.normal) * (m.occlusion * pass.surroundings.z);
     let dir = reflect(-v, m.normal);
     if (hair)
     {
         o.diffuse += m.base * gathered;
         let narrowed = pow(max(abs(dot(m.strand, v)), 1e-4), draw.kindValues[1].y) * 0.876 + 0.124;
-        o.specular += OwReflected(dir, 0.6, OwLuminance(gathered)) * m.highlight0 * (narrowed * draw.kindValues[1].x);
+        o.specular += OwReflected(dir, 0.6, m.occlusion) * m.highlight0 * (narrowed * draw.kindValues[1].x);
         return o;
     }
     let env = OwEnvironmentTerm(roughness, ndotv);
     let reflectance = m.f0 * env.x + env.y;
     o.diffuse += m.base * (1.0 - m.metal) * gathered * (1.0 - saturate(reflectance));
-    o.specular += OwReflected(dir, roughness, OwLuminance(gathered)) * reflectance;
+    o.specular += OwReflected(dir, roughness, m.occlusion) * reflectance;
     return o;
 }
 

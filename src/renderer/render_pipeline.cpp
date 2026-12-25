@@ -341,7 +341,8 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
         const auto& tone = around.tone;
         c.kind = core::DisplayCurve::Kind::Ow;
         c.exposure = around.exposure * exposure;
-        c.filmic = {tone.a, tone.b, tone.c, tone.d, tone.e, tone.f, tone.white};
+        c.filmic = {tone.a, tone.b, tone.c, tone.d, tone.e, tone.f, tone.white,
+                    std::pow(10.0f, 1.0f - 2.0f * around.contrast)};
     }
 #endif
 #if WDX_ENABLE_M3
@@ -3434,9 +3435,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_CPU_ZONE("OwShadowPass");
         WDX_GPU_ZONE(cmd, "OwShadowPass");
         const Camera& camera = FrameCamera();
-        const auto rig = profiles::overwatch::OwViewerLightRig(camera.GetSource(), camera.GetTarget());
+        const Vector3f sun =
+            profiles::overwatch::OwViewerSunDirection(camera.GetSource(), camera.GetTarget());
         const KeyShadowFrame frame =
-            FitKeyShadow(center, radius, rig.keyDir, OwStandardShading::kShadowResolution, 0.0f);
+            FitKeyShadow(center, radius, sun, OwStandardShading::kShadowResolution, 0.0f);
         if (!RenderKeyShadowCasters(core::ShadingModelId::OwStandard, 11, OwStandardShading::kShadowResolution,
                                     frame.view, frame.proj, map))
             return;
@@ -5039,7 +5041,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             // alone, the D4 one its white level and bloom-preserve colour too.
             const f32 encodes = StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f;
             const core::FilmicCurve& f = curve.filmic;
-            const f32 filmic[12] = {curve.exposure, f.white, encodes, 0.0f, f.a, f.b, f.c, f.d, f.e, f.f};
+            const f32 filmic[12] = {curve.exposure, f.white, encodes, f.power, f.a, f.b, f.c, f.d, f.e, f.f};
             const f32 cb[8] = {curve.exposure,
                                d4 ? curve.d4WhiteLevel : curve.sc2WhitePoint,
                                d4 ? core::kD4BloomPreserve : static_cast<f32>(curve.sc2Operator),

@@ -2019,6 +2019,7 @@ if(WDX_ENABLE_OVERWATCH)
         src/io/ow/ow_model_adapter.cpp
         src/io/ow/ow_names.cpp
         src/io/ow/ow_paths.cpp
+        src/io/ow/ow_skins.cpp
         src/io/ow/ow_texture.cpp
         src/io/ow/ow_wem_export.cpp
         src/io/ow/ow_wem_maps.cpp

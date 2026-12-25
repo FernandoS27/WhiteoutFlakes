@@ -8,6 +8,7 @@
 // whole install's entities and looks: some 55,000 small files, read once and
 // kept in a file until the install is another build.
 
+#include "io/ow/ow_heroes.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/ow/guid.h>
@@ -17,7 +18,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -44,7 +44,7 @@ public:
     };
 
     OwCatalog(std::vector<Use> uses, std::span<const LookKeys> looks,
-              std::unordered_map<Guid, std::string> heroNames = {});
+              std::vector<OwHeroEntry> heroes = {});
 
     /// @brief Read @p provider's install, on the terms of OwReadFiles; null when
     ///        it has no Overwatch storage or @p progress was cancelled.
@@ -72,6 +72,9 @@ public:
 
     /// @brief The name of hero @p guid in the install's language, or null.
     const std::string* HeroName(Guid guid) const;
+    /// @brief The hero whose body in a match is @p model, one a player picks before
+    ///        the others; 0 for none.
+    Guid HeroOf(Guid model) const;
 
     usize UseCount() const {
         return uses_.size();
@@ -95,7 +98,7 @@ private:
     std::vector<Use> uses_;        ///< By model, then entity.
     std::vector<LookEntry> looks_; ///< By GUID.
     std::vector<KeyEntry> keys_;   ///< By key, then look.
-    std::unordered_map<Guid, std::string> heroNames_;
+    std::vector<OwHeroEntry> heroes_; ///< By GUID.
 };
 
 } // namespace whiteout::flakes::io

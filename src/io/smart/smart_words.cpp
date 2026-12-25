@@ -67,6 +67,7 @@ constexpr SmartWordRow kRows[] = {
     {SmartWord::Heroes, "storage.smart.heroes", "Heroes"},
     {SmartWord::OtherHeroes, "storage.smart.other_heroes", "Other heroes"},
     {SmartWord::InTheMatch, "storage.smart.in_the_match", "As in the match"},
+    {SmartWord::SkinModels, "storage.smart.skin_models", "Models of the skins"},
     {SmartWord::Maps, "storage.smart.maps", "Maps"},
     {SmartWord::Souvenirs, "storage.smart.souvenirs", "Souvenirs"},
     {SmartWord::Charms, "storage.smart.charms", "Weapon charms"},
