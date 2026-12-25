@@ -63,6 +63,9 @@ bool DebugRenderer::CreateGridResources() {
         lines.push_back({{extent, v, 0.0f}, c});
     }
     gridVertCount_ = (i32)lines.size();
+    gridLines_.clear();
+    for (const LineVertex& v : lines)
+        gridLines_.push_back({v.position, v.color});
 
     gridVB_ = rs_.Pipeline().Gfx()->CreateBuffer(
         {
@@ -84,6 +87,30 @@ void DebugRenderer::RenderGrid() {
     }
     auto* cmd = rs_.Pipeline().Gfx()->GetImmediateContext();
     cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
+    const core::DisplayCurve curve = rs_.Pipeline().FrameDisplayCurve();
+    if (curve.kind == core::DisplayCurve::Kind::D4 && curve.exposure > 0.0f && rs_.Pipeline().SceneIsTonemapped()) {
+        // Every weather has its own exposure and grading. The ground is the
+        // viewer's, so it shows as weather_default would show it under them all.
+        const f32 exposure = core::kD4WeatherExposure * rs_.Settings().GetTonemapExposure();
+        std::vector<OverlayVertex> lines = gridLines_;
+        Vector4f from{-1.0f, -1.0f, -1.0f, -1.0f};
+        Vector4f to = from;
+        for (OverlayVertex& v : lines) {
+            if (v.color.x != from.x || v.color.y != from.y || v.color.z != from.z) {
+                from = v.color;
+                const f32 x[3] = {from.x * exposure, from.y * exposure, from.z * exposure};
+                f32 rgb[3];
+                core::D4Display(x, rgb);
+                for (f32& c : rgb)
+                    c = core::detail::SrgbEncode(c);
+                core::HdrClearColorFor(curve, rgb);
+                to = {rgb[0], rgb[1], rgb[2], from.w};
+            }
+            v.color = to;
+        }
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines);
+        return;
+    }
     cmd->BindVertexBuffer(0, gridVB_, sizeof(LineVertex));
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, rs_.Pipeline().CbPerFrame());
     cmd->Draw(gridVertCount_, 0);

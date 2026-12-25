@@ -5,6 +5,7 @@
 #include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 
 #include "compiled_shaders.h"
 
@@ -61,7 +62,7 @@ bool PutDraw(gfx::IGFXDevice& dev, gfx::BufferHandle b, const D4CbCommon& common
 
 // The SDR defaults (§10.3 program 1): brightness 1, knee 0.5, hue preserve
 // 0.66, exposure factor 1, the colour-blind block at mode 0's identity rows;
-// both grading tables the identity, so any lerp.
+// both grading tables the weather's of the hour, so any lerp.
 void FillClutRows(D4CbCommon& b1, D4CbOther& b4) {
     b1 = {};
     b1[0] = {0.0001f, 1000.0f, 250.0f, 1.0f};
@@ -74,17 +75,17 @@ void FillClutRows(D4CbCommon& b1, D4CbOther& b4) {
     b4[21] = {0.0f, 0.0f, 0.0f, 1.0f};
 }
 
-// Route A's white level and bloom-preserve colour; the chromatic aberration's
+// The weather's white level and route A's bloom-preserve colour; the chromatic aberration's
 // weights the defaults' at strength 0; the dither, the bloom and the vignette
 // off (§10.3 Q4).
-void FillMapRows(D4CbCommon& b1, D4CbOther& b4) {
+void FillMapRows(D4CbCommon& b1, D4CbOther& b4, f32 whiteLevel) {
     b1 = {};
     b1[1] = {0.0f, 0.0f, core::kD4BloomPreserve, 0.0f};
     b1[45] = {0.0f, 0.0f, 1.0f, 0.0f};
     b1[46] = {0.0f, 1.0f, 0.0f, 0.0f};
     b1[47] = {1.0f, 0.0f, 0.0f, 0.0f};
     b4 = {};
-    b4[1] = {1.0f, 1.0f, 1.0f, core::kD4WhiteLevel};
+    b4[1] = {1.0f, 1.0f, 1.0f, whiteLevel};
     b4[2] = {0.5f, 0.5f, 0.0f, 1.0f};
 }
 
@@ -126,7 +127,7 @@ void D4GameDisplay::ReleaseGpu() {
     auto* dev = device_();
     if (!dev || !initTried_)
         return;
-    for (gfx::TextureHandle* t : {&mapped_, &identity_, &clut_, &exposure_, &black_}) {
+    for (gfx::TextureHandle* t : {&mapped_, &grading_, &clut_, &exposure_, &black_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
@@ -149,6 +150,7 @@ void D4GameDisplay::ReleaseGpu() {
         dev->Destroy(s);
     samplers_.clear();
     builtFor_ = nullptr;
+    gradedBy_ = nullptr;
     builtModule_ = false;
     width_ = height_ = 0;
     exposureValue_ = -1.0f;
@@ -161,15 +163,35 @@ gfx::SamplerHandle D4GameDisplay::SamplerFor(i32 engineId) {
     return samplers_[engineId] = device_()->CreateSampler(D4SamplerDesc(engineId));
 }
 
-bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailPrograms* module) {
-    if (builtFor_ == &programs && builtModule_ == (module != nullptr))
+bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, const std::shared_ptr<const D4Grading>& grading,
+                             D4RetailPrograms* module) {
+    if (builtFor_ == &programs && builtModule_ == (module != nullptr) && gradedBy_ == grading)
         return clut_ != gfx::TextureHandle::Invalid && mapPso_ != gfx::PipelineHandle::Invalid;
     auto* dev = device_();
-    // Another install's programs, or the other route's: theirs go with them.
-    for (gfx::TextureHandle* t : {&identity_, &clut_}) {
+    for (gfx::TextureHandle* t : {&grading_, &clut_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
+    gfx::VolumeTextureDesc vd{.width = kClutSize, .height = kClutSize, .depth = kClutSize,
+                              .format = gfx::Format::R16G16B16A16_FLOAT};
+    const void* table = grading ? static_cast<const void*>(grading->table.data()) : programs.identityLut.data();
+    grading_ = dev->CreateVolumeTexture(vd, table);
+    // The game's compute program writes the table; the module's pixel build draws it.
+    vd.storage = !module;
+    vd.renderTarget = module != nullptr;
+    clut_ = dev->CreateVolumeTexture(vd, nullptr);
+    gradedBy_ = grading;
+    if (!MakePipelines(programs, module) || grading_ == gfx::TextureHandle::Invalid ||
+        clut_ == gfx::TextureHandle::Invalid)
+        return false;
+    return module ? BuildClutSlices(programs) : DispatchClut(programs);
+}
+
+bool D4GameDisplay::MakePipelines(const D4GameLightPrograms& programs, D4RetailPrograms* module) {
+    if (builtFor_ == &programs && builtModule_ == (module != nullptr))
+        return clutPso_ != gfx::PipelineHandle::Invalid && mapPso_ != gfx::PipelineHandle::Invalid;
+    auto* dev = device_();
+    // Another install's programs, or the other route's: theirs go with them.
     for (gfx::PipelineHandle* p : {&clutPso_, &mapPso_}) {
         dev->Destroy(*p);
         *p = gfx::PipelineHandle::Invalid;
@@ -181,13 +203,6 @@ bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailProgra
     builtFor_ = &programs;
     builtModule_ = module != nullptr;
 
-    gfx::VolumeTextureDesc vd{.width = kClutSize, .height = kClutSize, .depth = kClutSize,
-                              .format = gfx::Format::R16G16B16A16_FLOAT};
-    identity_ = dev->CreateVolumeTexture(vd, programs.identityLut.data());
-    // The game's compute program writes the table; the module's pixel build draws it.
-    vd.storage = !module;
-    vd.renderTarget = module != nullptr;
-    clut_ = dev->CreateVolumeTexture(vd, nullptr);
     gfx::GraphicsPipelineDesc desc{};
     // The pass state: cull none, no depth, blend off.
     desc.rasterizer.cull = gfx::CullMode::None;
@@ -208,7 +223,7 @@ bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailProgra
         }
         desc.vs = clut.vsShader;
         desc.ps = clut.psShader;
-        desc.rtvFormat = vd.format;
+        desc.rtvFormat = gfx::Format::R16G16B16A16_FLOAT;
         clutPso_ = dev->CreateGraphicsPipeline(desc);
         desc.vs = map.vsShader;
         desc.ps = map.psShader;
@@ -224,15 +239,16 @@ bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailProgra
         desc.ps = mapPs_;
         mapPso_ = native->CreateNativeGraphicsPipeline(desc);
     }
-    if (identity_ == gfx::TextureHandle::Invalid || clut_ == gfx::TextureHandle::Invalid ||
-        clutPso_ == gfx::PipelineHandle::Invalid || mapPso_ == gfx::PipelineHandle::Invalid) {
+    if (clutPso_ == gfx::PipelineHandle::Invalid || mapPso_ == gfx::PipelineHandle::Invalid) {
         std::fprintf(stderr, "[d4] %s: the display map's programs did not make pipelines\n",
                      module ? "module" : "route B");
         return false;
     }
-    if (module)
-        return BuildClutSlices(programs);
+    return true;
+}
 
+bool D4GameDisplay::DispatchClut(const D4GameLightPrograms& programs) {
+    auto* dev = device_();
     D4CbStatic b0{};
     D4CbCommon b1{};
     D4CbOther b4{};
@@ -248,7 +264,7 @@ bool D4GameDisplay::MakeClut(const D4GameLightPrograms& programs, D4RetailProgra
     bind->SetConstants(kRegOther, cbOther_);
     for (usize t = 0; t < programs.clut.slots.size() && t < gfx::NativeDxilLimits::kTextures; ++t) {
         const i32 slot = programs.clut.slots[t];
-        bind->SetTexture(static_cast<u32>(t), slot == kSlotGradingA || slot == kSlotGradingB ? identity_ : black_);
+        bind->SetTexture(static_cast<u32>(t), slot == kSlotGradingA || slot == kSlotGradingB ? grading_ : black_);
     }
     for (usize k = 0; k < programs.clut.samplers.size() && k < gfx::NativeDxilLimits::kSamplers; ++k)
         bind->SetSampler(static_cast<u32>(k), SamplerFor(programs.clut.samplers[k]));
@@ -275,7 +291,7 @@ bool D4GameDisplay::BuildClutSlices(const D4GameLightPrograms& programs) {
     for (usize t = 0; t < 2 && t < programs.clut.slots.size(); ++t) {
         const i32 slot = programs.clut.slots[t];
         if (slot == kSlotGradingA || slot == kSlotGradingB)
-            grading[t] = identity_;
+            grading[t] = grading_;
     }
     for (i32 z = 0; z < kClutSize; ++z) {
         b1[kClutSliceRow].x = static_cast<f32>(z);
@@ -299,9 +315,9 @@ bool D4GameDisplay::BuildClutSlices(const D4GameLightPrograms& programs) {
 }
 
 bool D4GameDisplay::Map(const D4GameLightPrograms& programs, gfx::TextureHandle scene, i32 width, i32 height,
-                        f32 exposure, D4RetailPrograms* module) {
+                        const Tone& tone, D4RetailPrograms* module) {
     if (width <= 0 || height <= 0 || scene == gfx::TextureHandle::Invalid || !Init(module != nullptr) ||
-        !MakeClut(programs, module))
+        !MakeClut(programs, tone.grading, module))
         return false;
     auto* dev = device_();
     if (width != width_ || height != height_ || mapped_ == gfx::TextureHandle::Invalid) {
@@ -310,6 +326,7 @@ bool D4GameDisplay::Map(const D4GameLightPrograms& programs, gfx::TextureHandle 
         width_ = width;
         height_ = height;
     }
+    const f32 exposure = tone.exposure;
     if (exposure != exposureValue_ || exposure_ == gfx::TextureHandle::Invalid) {
         // What `PostFX AutoExposure` writes with auto off: 2^EV / 8.
         dev->Destroy(exposure_);
@@ -326,7 +343,7 @@ bool D4GameDisplay::Map(const D4GameLightPrograms& programs, gfx::TextureHandle 
     D4CbStatic b0{};
     D4CbCommon b1{};
     D4CbOther b4{};
-    FillMapRows(b1, b4);
+    FillMapRows(b1, b4, tone.whiteLevel);
     if (!Put(*dev, cbStatic_, b0))
         return false;
     if (module ? !PutDraw(*dev, cbDraw_, b1, b4) : (!Put(*dev, cbCommon_, b1) || !Put(*dev, cbOther_, b4)))

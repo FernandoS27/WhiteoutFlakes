@@ -1,6 +1,7 @@
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 
 #include "core/d4_display.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 
 #include <whiteout/common_types.h>
 
@@ -122,28 +123,53 @@ Vector3f D4LightDirection(const Vector3f& back, f32 azimuthDeg, f32 altitudeDeg)
     return {h.x * std::cos(e), h.y * std::cos(e), std::sin(e)};
 }
 
-D4LightRig D4ViewerLightRig(const Vector3f& eye, const Vector3f& target) {
+D4LightRig D4ViewerLightRig(const Vector3f& eye, const Vector3f& target, const D4WeatherLight& weather) {
+    // The game's camera stands at azimuth 45° from what it shows, and a light
+    // comes from the opposite of the way it travels.
+    constexpr f32 kGameBack = 45.0f;
+    constexpr f32 kFromTravel = 180.0f - kGameBack;
     Vector3f back{eye.x - target.x, eye.y - target.y, 0.0f};
     const f32 l = std::sqrt(back.x * back.x + back.y * back.y);
     // Straight down the up axis has no horizontal: face the model's front.
     back = l > 1e-6f ? Vector3f{back.x / l, back.y / l, 0.0f} : Vector3f{1.0f, 0.0f, 0.0f};
+    const auto direct = [&](const D4WeatherLight::Direct& d) {
+        return D4LightRig::Direct{D4LightDirection(back, d.azimuth + kFromTravel, d.altitude), d.color};
+    };
 
     D4LightRig rig;
-    rig.sunDir = D4LightDirection(back, 355.0f, 50.0f);
-    // weather_default sets no pathSunColor: the code's white.
-    rig.sunTint = {1.0f, 1.0f, 1.0f};
-    rig.sunIntensity = 12.0f;
+    rig.sunDir = D4LightDirection(back, weather.sunAzimuth + kFromTravel, weather.sunAltitude);
+    rig.sunTint = weather.sunTint;
+    rig.sunIntensity = weather.sunIntensity;
+    rig.timeOfDay = weather.timeOfDay;
     rig.sunColor = {rig.sunTint.x * rig.sunIntensity, rig.sunTint.y * rig.sunIntensity,
                     rig.sunTint.z * rig.sunIntensity};
-    rig.heroDir = D4LightDirection(back, -59.0f, 47.0f);
-    rig.heroColor = {20.0f, 20.0f, 20.0f};
-    rig.hero2Dir = D4LightDirection(back, 0.0f, 0.0f);
-    rig.hero2Color = {5.0f, 5.0f, 5.0f};
-    // D2R's inspection ambient, as radiance after weather_default's exposure.
-    const f32 unexposed = 1.0f / core::kD4WeatherExposure;
-    rig.skyColor = {0.35f * unexposed, 0.37f * unexposed, 0.42f * unexposed};
-    rig.groundColor = {0.13f * unexposed, 0.11f * unexposed, 0.1f * unexposed};
+    for (usize i = 0; i < 2; ++i) {
+        rig.hero[i] = direct(weather.hero[i]);
+        rig.monster[i] = direct(weather.monster[i]);
+    }
+    rig.sky = weather.sky;
+    rig.skyScale = weather.skyScale;
+    rig.skyTurn = std::atan2(back.y, back.x) - kGameBack * kDegrees;
+    if (weather.sky)
+        rig.ambient = D4TurnedSh(weather.sky->sh, rig.skyTurn, weather.skyScale);
     return rig;
+}
+
+const D4WeatherLight& D4DefaultWeatherLight() {
+    static const D4WeatherLight light = [] {
+        D4WeatherLight w;
+        w.sunAltitude = 50.0f;
+        w.sunAzimuth = 355.0f;
+        w.sunIntensity = 12.0f;
+        w.hero[0] = {47.0f, -59.0f, {20.0f, 20.0f, 20.0f}};
+        w.hero[1] = {45.0f, 218.0f, {5.0f, 5.0f, 5.0f}};
+        w.exposure = core::kD4WeatherExposure;
+        w.whiteLevel = core::kD4WhiteLevel;
+        w.sky = D4ScatteredSky(D4LightDirection({1.0f, 0.0f, 0.0f}, w.sunAzimuth + 180.0f, w.sunAltitude));
+        w.skyScale = {w.sunIntensity, w.sunIntensity, w.sunIntensity};
+        return w;
+    }();
+    return light;
 }
 
 D4KeyShadow D4KeyShadowFrame(const Vector3f& center, f32 radius, const Vector3f& sunDir, i32 resolution) {

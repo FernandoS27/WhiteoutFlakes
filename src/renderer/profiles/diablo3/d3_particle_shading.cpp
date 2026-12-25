@@ -803,18 +803,17 @@ bool D3ParticleShading::DrawRetail(gfx::IGFXCommandList* cmd, const particle::Em
     const D3UnitMatrices game =
         D3ToGameUnits(Matrix44f::identity(), frame.view, frame.projection, kScale);
 
-    const LightingMode lighting = rs_.Settings().GetLightingMode();
-    // The hero light at the owner's HP_light, as the opaque passes place it.
-    Vector3f hero = kD3HeroLightFallback;
+    const D3Lighting lighting = rigs_.Picked(rs_.Settings(), rs_.Scene().ActiveContentProvider());
+    // The hero lights on the owner, as the opaque passes place them.
+    D3LightPlaces places{kD3HeroLightFallback, kD3HeroLightFallback};
     if (owner) {
         const auto* table = core::SurfaceTableCast<D3SurfaceTable>(owner->render.surfaceTable.get());
-        hero = whiteout::transform_point(
-            table ? table->HeroLight() : kD3HeroLightFallback,
-            D3ToGameUnits(owner->ScaledWorldTransform(), Matrix44f::identity(),
-                          Matrix44f::identity(), kScale)
-                .world);
+        const Matrix44f world = D3ToGameUnits(owner->ScaledWorldTransform(), Matrix44f::identity(),
+                                              Matrix44f::identity(), kScale)
+                                    .world;
+        places = D3SurfaceTable::LightPlaces(table, world);
     }
-    const auto rig = rigs_.Rig(lighting, hero, rs_.Scene().ActiveContentProvider());
+    const auto rig = rigs_.Rig(lighting, places, rs_.Scene().ActiveContentProvider());
     const D3LightCaps caps{m.lightCaps[0], m.lightCaps[1], m.lightCaps[2], m.lightCaps[3],
                            m.lightCaps[4]};
     D3CBLights lights;

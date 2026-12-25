@@ -61,6 +61,13 @@ public:
         return tried_ && !moved_;
     }
 
+    /// @brief Whether a Game was asked for since the last Clear, whichever
+    ///        provider it was: asking again then opens one only for an install
+    ///        nothing else has open.
+    bool Asked() const {
+        return tried_;
+    }
+
     /// @brief The Game of @p provider's install: the one already open, or
     ///        opened here, timed and logged. Null when its storage has no
     ///        Diablo IV CoreTOC. A host task may call it.

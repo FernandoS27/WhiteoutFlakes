@@ -103,8 +103,9 @@ public:
     }
     /// @brief The surface @p item draws; null when its actor has none.
     static const D4Surface* SurfaceOf(const render_detail::DrawItem& item);
-    /// @brief The effects' lights a pass shades with: the first kLocalLights
-    ///        by actor and start order, each with a radius and a colour.
+    /// @brief The placed lights a pass shades with: the weather's point light
+    ///        at the first player's place, then the effects', by actor and
+    ///        start order, each with a radius and a colour; kLocalLights at most.
     std::vector<effects::D4WorldLight> LocalLights() const;
 
     core::ShadingModelId Id() const override {
@@ -141,13 +142,9 @@ public:
         Vector4f depthAxis;
         Vector4f sunDir;
         Vector4f sunColor;
-        Vector4f heroDir;
-        Vector4f heroColor;
-        Vector4f skyColor;
-        Vector4f groundColor;
-        Vector4f exposure; // .x the tone map's exposure
-        Vector4f hero2Dir;
-        Vector4f hero2Color;
+        Vector4f actorLights[8]; // the heroes' two, then the monsters': toward it, its colour
+        Vector4f ambient[3];     // D4LightRig::ambient
+        Vector4f exposure;       // .x the tone map's exposure
         Matrix44f shadowMatrix; // world to the key light's map
         Vector4f shadowParams;  // .x on, .y one texel in UV, .z the normal offset
         u32 splitSum[kD4SplitSumSize * kD4SplitSumSize]; // D4SplitSumTable
@@ -156,7 +153,7 @@ public:
     };
     struct alignas(16) D4DrawCb {
         Matrix44f world;
-        Vector4f params0; // .x the hero lights reach it, .y alpha scale, .w blended
+        Vector4f params0; // .x 1 the heroes' lights reach it, 2 the monsters', .y alpha scale, .w blended
         // CBActor rows 26..57, the actor's dyes (P5.5); row 0's .w <= 0 turns
         // them off. With the draw: D3D12 has four CB slots a stage.
         Vector4f dye[30];

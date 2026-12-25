@@ -438,7 +438,8 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
              static_cast<f32>(frame.height),
              frame.sunDir,
              frame.sunTint,
-             frame.sunIntensity};
+             frame.sunIntensity,
+             frame.timeOfDay};
     gameView_ = view_;
     D4ToGameUnits(gameView_.view, gameView_.projection, frame.units);
     D4ToGameUnits(gameView_.prevView, gameView_.prevProjection, frame.units);

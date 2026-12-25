@@ -5,6 +5,7 @@
 // material's texture animations.
 
 #include "renderer/particle/d4/d4_emitter_desc.h"
+#include "renderer/particle/d4/d4_path.h"
 
 #include <functional>
 #include <memory>
@@ -18,6 +19,7 @@ class SnoReader;
 
 namespace whiteout::sno::d4 {
 struct Actor;
+struct InterpPath;
 struct Light;
 struct Material;
 struct ParticleSystem;
@@ -37,6 +39,9 @@ struct D4LightDesc;
 }
 
 namespace whiteout::flakes::io {
+
+/// A stored path as the runtime evaluates it.
+renderer::particle::d4::Path ToD4Path(const sno::d4::InterpPath& in);
 
 /// The desc, its capability mask computed, with @p physics its `.phy` when it
 /// has one; the material is left for the caller, which knows the textures.

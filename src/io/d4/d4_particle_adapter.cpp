@@ -25,7 +25,9 @@ pd4::Scalar ToScalar(const d4::InterpScalar& s) {
     return {s.function, s.flags, s.input.a, s.input.b, s.remap.a, s.remap.b, s.easing};
 }
 
-pd4::Path ToPath(const d4::InterpPath& in) {
+} // namespace
+
+pd4::Path ToD4Path(const d4::InterpPath& in) {
     pd4::Path out;
     out.loopStart = in.loopStart;
     out.loopEnd = in.loopEnd;
@@ -40,9 +42,11 @@ pd4::Path ToPath(const d4::InterpPath& in) {
     return out;
 }
 
+namespace {
+
 pd4::Path PathOf(const d4::ParticleSystem& ps, std::string_view field) {
     const d4::InterpPath* p = ps.paths.get(field);
-    return p ? ToPath(*p) : pd4::Path{};
+    return p ? ToD4Path(*p) : pd4::Path{};
 }
 
 pd4::ChainPhysics ToChainPhysics(const d4::Physics& p) {
@@ -157,8 +161,8 @@ void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material,
             t.pin = l.pinTranslation;
             t.order = l.orderOperation;
             t.pivot = {l.offset.x, l.offset.y};
-            t.pathU = ToPath(l.pathU);
-            t.pathV = ToPath(l.pathV);
+            t.pathU = ToD4Path(l.pathU);
+            t.pathV = ToD4Path(l.pathV);
             const d4::FrameAnim& f = l.frames;
             t.playbackMode = f.playbackMode;
             t.rateLo = f.frameRate.a;
@@ -170,7 +174,7 @@ void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material,
             t.delaySpan = f.delay.b;
             t.overLife = f.overLife;
             t.scaleUVsToFrame = l.scaleUVsToFrame;
-            t.framesOverTime = ToPath(l.framesOverTime);
+            t.framesOverTime = ToD4Path(l.framesOverTime);
             t.durationLo = l.duration.a;
             t.durationSpan = l.duration.b;
         }
@@ -295,27 +299,27 @@ std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& p
                 if constexpr (std::is_same_v<T, d4::BoxEmitter>) {
                     s.kind = pd4::ShapeKind::Box;
                     s.even = e.even;
-                    s.extents = ToPath(e.extents);
+                    s.extents = ToD4Path(e.extents);
                 } else if constexpr (std::is_same_v<T, d4::CylinderEmitter>) {
                     s.kind = pd4::ShapeKind::Cylinder;
                     s.facing = e.facing;
-                    s.wedge = ToPath(e.wedge);
-                    s.radius = ToPath(e.radius);
-                    s.edgeWidth = ToPath(e.edgeWidth);
-                    s.height = ToPath(e.height);
+                    s.wedge = ToD4Path(e.wedge);
+                    s.radius = ToD4Path(e.radius);
+                    s.edgeWidth = ToD4Path(e.edgeWidth);
+                    s.height = ToD4Path(e.height);
                     s.even = e.even;
                     s.edgeWidthEnabled = e.edgeWidthEnabled;
                     s.outerEdge = e.outerEdge;
                 } else if constexpr (std::is_same_v<T, d4::SphericalCapEmitter>) {
                     s.kind = pd4::ShapeKind::SphericalCap;
                     s.facing = e.facing;
-                    s.cone = ToPath(e.cone);
-                    s.radius = ToPath(e.radius);
+                    s.cone = ToD4Path(e.cone);
+                    s.radius = ToD4Path(e.radius);
                 } else if constexpr (std::is_same_v<T, d4::SubObjectEmitter>) {
                     s.kind = pd4::ShapeKind::SubObject;
                     s.subObject = e.subObjectName;
                     s.sequential = e.sequential;
-                    s.sequentialRange = ToPath(e.sequentialRange);
+                    s.sequentialRange = ToD4Path(e.sequentialRange);
                 } else {
                     s.kind = pd4::ShapeKind::Point;
                 }
@@ -351,7 +355,7 @@ std::shared_ptr<renderer::effects::D4LightDesc> BuildD4LightDesc(const d4::Light
     d->inverseSquared = light.inverseSquared;
     const auto path = [&](std::string_view field) {
         const d4::InterpPath* p = light.paths.get(field);
-        return p ? ToPath(*p) : pd4::Path{};
+        return p ? ToD4Path(*p) : pd4::Path{};
     };
     d->radius = path("pathRadius");
     d->sourceRadius = path("pathSourceRadius");
@@ -391,7 +395,7 @@ std::shared_ptr<pd4::TrailDesc> BuildD4TrailDesc(const d4::Trail& trail) {
     d->groundProbeOffset = trail.groundProbeOffset;
     const auto path = [&](std::string_view field) {
         const d4::InterpPath* p = trail.paths.get(field);
-        return p ? ToPath(*p) : pd4::Path{};
+        return p ? ToD4Path(*p) : pd4::Path{};
     };
     d->colorOverTime = path("pathColorOverTime");
     d->colorOverLength = path("pathColorOverLength");
@@ -451,7 +455,7 @@ std::shared_ptr<pd4::RopeDesc> BuildD4RopeDesc(const d4::Rope& rope, const d4::P
     }
     const auto path = [&](std::string_view field) {
         const d4::InterpPath* p = rope.paths.get(field);
-        return p ? ToPath(*p) : pd4::Path{};
+        return p ? ToD4Path(*p) : pd4::Path{};
     };
     d->colorOverTime = path("pathColorOverTime");
     d->colorOverLength = path("pathColorOverLength");

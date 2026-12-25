@@ -268,6 +268,10 @@ struct DisplayCurve {
     /// game's, and so the Sc2 profile's, is gamma-space light (false).
     bool sc2SceneLinear = false;
     FilmicCurve filmic; ///< Overwatch's.
+    /// Diablo IV's: its weather's white level, and its display table while it
+    /// grades; null is D4Clut.
+    f32 d4WhiteLevel = kD4WhiteLevel;
+    const std::vector<u16>* d4Clut = nullptr;
 
     static DisplayCurve Aces(f32 exposure) {
         DisplayCurve c;
@@ -295,8 +299,8 @@ inline void Sc2SceneFor(const DisplayCurve& c, const f32 d[3], f32 out[3]) {
 // Through a display transform on exposed colour and its inverse: the scene
 // colour for sRGB display colour @p rgb, dimmed first (same hue) under @p dim
 // until no channel needs an exposed value past 1.
-using DisplayFn = void (*)(const f32[3], f32[3]);
-inline void SceneThroughDisplay(DisplayFn display, DisplayFn inverse, f32 exposure, bool dim,
+template <class Display, class Inverse>
+inline void SceneThroughDisplay(const Display& display, const Inverse& inverse, f32 exposure, bool dim,
                                 f32 rgb[3]) {
     f32 lin[3] = {SrgbToLinear(rgb[0]), SrgbToLinear(rgb[1]), SrgbToLinear(rgb[2])};
     if (dim) {
@@ -313,6 +317,13 @@ inline void SceneThroughDisplay(DisplayFn display, DisplayFn inverse, f32 exposu
     for (i32 k = 0; k < 3; ++k)
         rgb[k] *= inv;
 }
+
+inline void D4SceneFor(const DisplayCurve& c, bool dim, f32 rgb[3]) {
+    const std::span<const u16> table = c.d4Clut ? *c.d4Clut : D4Clut();
+    SceneThroughDisplay([&](const f32 x[3], f32 out[3]) { D4Display(table, x, out, c.d4WhiteLevel); },
+                        [&](const f32 d[3], f32 out[3]) { D4DisplayInverse(table, d, out, c.d4WhiteLevel); },
+                        c.exposure, dim, rgb);
+}
 } // namespace detail
 
 // The scene colour that tonemaps exactly onto display colour @p rgb: the HDR
@@ -328,7 +339,7 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
         return;
     }
     if (c.kind == DisplayCurve::Kind::D4) {
-        detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, false, rgb);
+        detail::D4SceneFor(c, false, rgb);
         return;
     }
     if (c.kind == DisplayCurve::Kind::Ow) {
@@ -352,7 +363,7 @@ inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
         return;
     }
     if (c.kind == DisplayCurve::Kind::D4) {
-        detail::SceneThroughDisplay(D4Display, D4DisplayInverse, c.exposure, true, rgb);
+        detail::D4SceneFor(c, true, rgb);
         return;
     }
     if (c.kind == DisplayCurve::Kind::Ow) {

@@ -91,6 +91,7 @@ public:
         Vector3f sunDir{0.0f, 0.0f, 0.0f};
         Vector3f sunTint{0.0f, 0.0f, 0.0f};
         f32 sunIntensity = 0.0f;
+        f32 timeOfDay = 0.0f; ///< D4GameView's.
         /// Renderer units per game unit: the blend layers draw in the game's.
         f32 units = 1.0f;
         /// This frame's ripple field and its place (D4GameRipples), which the

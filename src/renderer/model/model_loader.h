@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "types.h" // Matrix44f
+#include "io/install_ref.h"
 #include "io/wem/wem_profiles.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/model_source.h"
@@ -72,6 +73,7 @@ class D2rAssetCache;
 class D2rModelAdapter;
 struct D2rOutfit;
 class D4AssetCache;
+class D4Weathers;
 class OwAssetCache;
 class OwModelAdapter;
 class D4ModelAdapter;
@@ -96,6 +98,9 @@ class Sc2ModelCatalog;
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes
 namespace whiteout::flakes::renderer::profiles::diablo2r {
 class D2rUnitAppearance;
+}
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+struct D4WeatherLight;
 }
 
 namespace whiteout::flakes::renderer::animation {
@@ -401,6 +406,9 @@ public:
     // named by 594 of them, so this is what stops one 4.5 MB `.app` being read
     // and parsed 594 times. See D3SnoCache for the four decisions behind it.
     io::D3SnoCache& D3Cache();
+    /// @brief The weathers of the active scene's Diablo III install by file
+    ///        name, sorted (RenderSettings::SetD3Weather takes one).
+    const std::vector<std::string>& D3WeatherNames();
 
     // Drawable templates, keyed on `(appearanceSno, lookIndex)` and NOT on the
     // `.acr`. An actor contributes nothing to a drawable beyond those two
@@ -563,6 +571,12 @@ public:
     // and parsed files, shared by every actor. A host opens it on a task once
     // the storage is up (D4AssetCache::OpenGame) and hands it over here.
     io::D4AssetCache& D4Cache();
+
+    /// @brief Its weathers.
+    io::D4Weathers& D4Weathers();
+    /// @brief The weather and time of day the settings pick, which lights
+    ///        every Diablo IV scene. Good until the next call.
+    const profiles::diablo4::D4WeatherLight& D4WeatherLightNow();
 
     /// @brief The Diablo IV adapter @p actorHandle draws through, or null.
     std::shared_ptr<io::D4ModelAdapter> D4AdapterOf(u32 actorHandle);
@@ -784,6 +798,8 @@ private:
     // outside the cache that budgets those.
     std::unordered_map<u64, std::weak_ptr<io::D3ModelAdapter>> d3Drawables_;
     std::unique_ptr<profiles::diablo3::D3CharacterAppearance> d3Characters_;
+    std::vector<std::string> d3Weathers_;
+    std::optional<io::InstallRef> d3WeathersOf_;
 #endif
 #if WDX_ENABLE_D2R
     // Diablo II Resurrected's parsed files, shared by every part and unit that
@@ -796,6 +812,7 @@ private:
 #endif
 #if WDX_ENABLE_D4
     std::unique_ptr<io::D4AssetCache> d4Cache_;
+    std::unique_ptr<io::D4Weathers> d4Weathers_;
     // A mesh particle's or an effect actor's model and its build, by SNO,
     // look and shader-map state; a null adapter is a remembered failure.
     struct D4ParticleModel {

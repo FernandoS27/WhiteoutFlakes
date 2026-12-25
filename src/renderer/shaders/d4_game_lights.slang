@@ -9,7 +9,7 @@
 // the light buffer into the scene, with route B's depth in the scene's
 // projection and, under the G-buffer profile, the linear depth and the view
 // normal route A's opaque draws write; and that of the decals on the viewer's
-// ground, by how much of it they cover.
+// ground, by how much of it they cover. And the sky's cube turned to the camera.
 // ============================================================================
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -182,4 +182,40 @@ D4GameCompositeMrtOut psD4GameCompositeMrt(D4GameScreenOut input)
         n = -n;
     o.normal = float4(n * 0.5 + 0.5, 0.0);
     return o;
+}
+
+struct D4SkyTurnCB
+{
+    float4 turn;  // cos and sin of the way back, the face, the mip
+    float4 scale; // .rgb
+}
+
+[[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<D4SkyTurnCB> gSkyTurn : register(b0);
+[[vk::binding(WF_PS_BIND_OFFSET + 0, 1)]] TextureCubeArray<float4> gSky : register(t0);
+
+// One face's mip of the weather's cube turned about +Z, at its strength. The
+// programs read a cube along world directions, where the rig turns with the
+// camera (D4LightRig).
+[shader("fragment")]
+float4 psD4GameSkyTurn(D4GameScreenOut input) : SV_Target
+{
+    let c = gSkyTurn.turn;
+    let size = float(max(128 >> int(c.w), 1)); // D4SkyCube::kSize
+    let uv = input.position.xy / size * 2.0 - 1.0;
+    let face = int(c.z);
+    float3 d;
+    if (face == 0)
+        d = float3(1.0, -uv.y, -uv.x);
+    else if (face == 1)
+        d = float3(-1.0, -uv.y, uv.x);
+    else if (face == 2)
+        d = float3(uv.x, 1.0, uv.y);
+    else if (face == 3)
+        d = float3(uv.x, -1.0, -uv.y);
+    else if (face == 4)
+        d = float3(uv.x, -uv.y, 1.0);
+    else
+        d = float3(-uv.x, -uv.y, -1.0);
+    let from = float3(d.x * c.x - d.y * c.y, d.x * c.y + d.y * c.x, d.z);
+    return float4(gSky.SampleLevel(gLinear, float4(from, 0.0), c.w).rgb * gSkyTurn.scale.rgb, 1.0);
 }

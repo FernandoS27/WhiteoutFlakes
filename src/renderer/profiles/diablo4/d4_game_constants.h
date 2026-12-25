@@ -61,16 +61,17 @@ struct D4GameView {
     Vector3f sunDir{0.0f, 0.0f, 0.0f};
     Vector3f sunTint{0.0f, 0.0f, 0.0f};
     f32 sunIntensity = 0.0f;
+    f32 timeOfDay = 0.0f; ///< 0 midnight, 0.5 noon.
 };
 
 /// @brief CBStatic: Vᵀ at 34..37, V_prevᵀ at 38..41, (V⁻¹)ᵀ at 42..45, Pᵀ at
 ///        72..75, P_prevᵀ at 80..83, the eye at 48, the target's size at 46
 ///        and 47, the depth's unprojection into the view's z at 49 and 50, the
-///        sun and the sky's atmosphere at 58..71, the gradient scale at 107, and
-///        a still scene's world state:
-///        no player (11, 12), the world view's start (13), no Helltide (55,
-///        56), no named globals (108, 109). The frame counter (10), jitter
-///        (52), weather (54) and wind (89, 90) stay 0.
+///        sun and the sky's atmosphere at 58..71, the time of day at 54, the
+///        gradient scale at 107, and a still scene's world state: no player
+///        (11, 12), the world view's start (13), no Helltide (55, 56), no named
+///        globals (108, 109). The frame counter (10), jitter
+///        (52), wetness (54.yz) and wind (89, 90) stay 0.
 void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v);
 
 /// @brief CBStatic as the lights and the forward pass read it: FillD4GameStatic,
@@ -87,7 +88,7 @@ void D4ToGameUnits(Matrix44f& view, Matrix44f& projection, f32 units);
 /// @brief @p world's columns 0..2 over @p units: a model's world in the game's units.
 Matrix44f D4WorldInGameUnits(Matrix44f world, f32 units);
 
-/// @brief CBCommon 45..47, the global SH: @p rig's sky/ground hemisphere.
+/// @brief CBCommon 45..47, the global SH: @p rig's ambient.
 void FillD4GameAmbientSh(D4CbCommon& cb, const D4LightRig& rig);
 
 /// @brief CBCommon's object rows: Wᵀ at 2..5, the rows of inverse(3×3 of

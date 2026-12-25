@@ -1398,6 +1398,8 @@ if(WDX_ENABLE_D3)
     # Looks, the material-name join, the EMaterialTextureType census the slot
     # mapping is corrected against, and the per-look sub-object visibility bit.
     wdx_add_test(d3_surface_table_test d3_surface_table_test.cpp)
+    # A weather's lights: their reach and places; the install's own.
+    wdx_add_test(d3_weather_test d3_weather_test.cpp)
     # Gate D3-G4: the signed quaternion decode, WITH the unsigned one failing
     # the same test — otherwise the gate is a formality.
     wdx_add_test(d3_animation_test d3_animation_test.cpp)
@@ -1527,6 +1529,8 @@ if(WDX_ENABLE_D4)
     wdx_add_test(d4_geometry_test d4_geometry_test.cpp)
     # The display transform's table reads and the actor's dye block; no game.
     wdx_add_test(d4_shading_test d4_shading_test.cpp)
+    # A weather's lights by the clock; the install's own.
+    wdx_add_test(d4_weather_test d4_weather_test.cpp)
     # The particle path runtime's rules; the install's systems run and a
     # `.prt` opened alone.
     wdx_add_test(d4_particle_test d4_particle_test.cpp)

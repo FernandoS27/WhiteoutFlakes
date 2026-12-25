@@ -21,7 +21,7 @@ namespace whiteout::flakes::renderer::core {
 
 /// weather_default's manual exposure: EV 1, which the game makes 2^EV / 8.
 inline constexpr f32 kD4WeatherExposure = 0.25f;
-/// weather_default's tone map white level.
+/// weather_default's tone map white level; each weather has its own of both.
 inline constexpr f32 kD4WhiteLevel = 20.0f;
 /// The bloom-preserve colour: weather_default sets none, and the code's
 /// value before its path is 0 [inferred].
@@ -36,16 +36,18 @@ const std::vector<u16>& D4Clut();
 /// exposure), as the display map writes it before the sRGB encode.
 void D4Display(const f32 x[3], f32 out[3]);
 
-/// The table as the game builds it from @p identity, `postfx_identity_lut`'s
-/// texels (64³ RGBA half floats, x fastest), which D4Clut's curve approximates
-/// within 0.5%; empty when @p identity is short.
-std::vector<u16> D4BuildClut(std::span<const u16> identity);
+/// The table as the game builds it from @p grading, a weather's grading table
+/// or `postfx_identity_lut` (64³ RGBA half floats, x fastest), which D4Clut's
+/// curve approximates within 0.5%; empty when @p grading is short.
+std::vector<u16> D4BuildClut(std::span<const u16> grading);
 
-/// D4Display through @p table.
-void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3]);
+/// D4Display through @p table at @p whiteLevel.
+void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3], f32 whiteLevel = kD4WhiteLevel);
 
 /// The exposed scene colour D4Display maps onto display colour @p d. Past
 /// the shoulder's ceiling nothing maps, and the colour is held under it.
 void D4DisplayInverse(const f32 d[3], f32 out[3]);
+/// The same through @p table at @p whiteLevel.
+void D4DisplayInverse(std::span<const u16> table, const f32 d[3], f32 out[3], f32 whiteLevel);
 
 } // namespace whiteout::flakes::renderer::core

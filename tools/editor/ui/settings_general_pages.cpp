@@ -173,6 +173,8 @@ void SettingsWindow::BuildD3Page() {
         ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kD3Bloom))
         ctx_.MarkSettingsDirty();
+    if (ui::D3WeatherRow(ctx_.app.Service()))
+        ctx_.MarkSettingsDirty();
 }
 
 // The game's own Anti Aliasing setting, its FXAA aside.
@@ -229,6 +231,8 @@ void SettingsWindow::BuildD4Page() {
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("%s", i18n::tr(native ? settings::kD4RouteB.tipKey : "settings.general.d4_shading.d3d12"));
+    if (ui::D4WeatherRows(ctx_.app.Service()))
+        ctx_.MarkSettingsDirty();
 }
 
 void SettingsWindow::BuildSc2Page() {

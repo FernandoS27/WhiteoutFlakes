@@ -285,7 +285,8 @@ void D4GameForward::BeginFrame(Pass pass, const Streams& streams, const Frame& f
     D4ToGameUnits(view, projection, frame.units);
     D4ToGameUnits(prevView, prevProjection, frame.units);
     gameView_ = {view, projection, prevView, prevProjection, static_cast<f32>(frame.width),
-                 static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunTint, frame.rig.sunIntensity};
+                 static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunTint, frame.rig.sunIntensity,
+                 frame.rig.timeOfDay};
     D4CbStatic statics{};
     FillD4GameLightStatic(statics, gameView_, 1.0f, false);
     // [inferred] CBStatic 1: the clock.

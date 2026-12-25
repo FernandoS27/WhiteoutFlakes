@@ -61,6 +61,10 @@ struct BlsProgram;
 struct BlsShader;
 } // namespace whiteout::flakes::renderer::bls
 
+namespace whiteout::flakes::renderer::profiles::diablo4 {
+struct D4Grading;
+}
+
 namespace whiteout::flakes::renderer {
 
 class Camera;
@@ -494,6 +498,8 @@ struct RenderPipeline::Impl {
     std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> profileTonemapPSOs_;
     // Diablo IV's display table (core/d4_display.h), one layer per blue step.
     gfx::TextureHandle d4Clut_ = gfx::TextureHandle::Invalid;
+    /// The weather's grading it was made for; null for the identity.
+    std::shared_ptr<const profiles::diablo4::D4Grading> d4ClutOf_;
     gfx::SamplerHandle tonemapSampler_ = gfx::SamplerHandle::Invalid;
 
     // ---- Optional frame capture (PNG / GIF export) ----

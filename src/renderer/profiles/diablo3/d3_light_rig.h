@@ -8,9 +8,11 @@
 // MaterialColors (io::D3AmbientScale and its neighbours). The retail programs
 // and the fallback shading both read the block this builds.
 //
-// A model viewer has no level, so the lights are one of the engine's own
-// default rigs (D3LightRigs): the in-world hero light, or the friend panel's
-// preview light. The host picks which through LightingMode.
+// A level's lights are its Weather's: a sun, the light its player carries and
+// one over the player's head. A model viewer has no level, so the host picks a
+// Weather (RenderSettings::D3Weather), or, through LightingMode, one of the
+// engine's own default rigs: the in-world hero light, or the friend panel's
+// preview light (D3LightRigs).
 
 #include "io/d3/d3_types.h"
 #include "whiteout/flakes/enums.h"
@@ -18,13 +20,19 @@
 
 #include <whiteout/vector_types.h>
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace whiteout::flakes::io {
 class IContentProvider;
+}
+
+namespace whiteout::flakes::renderer {
+class RenderSettings;
 }
 
 namespace whiteout::flakes::renderer::profiles::diablo3 {
@@ -145,6 +153,39 @@ inline constexpr Vector3f kD3HeroLightFallback = {0.0f, 0.0f, 10.0f};
 /// outside the flagged cameras).
 inline constexpr f32 kD3ViewerLightTurn = 3.14159265f;
 
+/// @brief The turn a picked weather's lights get instead: the game looks at its
+///        actors from azimuth 45, a viewer at a model facing +X from its front.
+inline constexpr f32 kD3WeatherLightTurn = -0.78539816f;
+
+/// @brief Where a model's own lights hang, in world space and game units.
+struct D3LightPlaces {
+    Vector3f hero; ///< `HP_light`: the player light.
+    Vector3f head; ///< `HP_head`: the head light.
+};
+
+/// @brief A Weather's lights, unplaced: its first state, the engine's when no
+///        blend to the second runs.
+struct D3WeatherLights {
+    enum class Place : u8 { Sun, Hero, Head };
+    struct Slot {
+        D3RigLight light;
+        Place place = Place::Sun;
+        /// `Light::dwUnknown10`: what the light reaches, 0 everything, bit 4
+        /// the actors, bits 0 and 2 the scene [inferred].
+        u32 reach = 0;
+    };
+    std::vector<Slot> lights; ///< In the engine's order, the sun first.
+    f32 zenith = 45.0f;       ///< Degrees off straight down, 0..75.
+    f32 azimuth = 50.0f;      ///< Degrees about +Z the sun travels toward.
+};
+
+/// @brief What the settings light a scene with. A weather applies under every
+///        mode but Glue, which shows the friend panel's own.
+struct D3Lighting {
+    LightingMode mode = LightingMode::InGame;
+    std::shared_ptr<const D3WeatherLights> weather; ///< Null for the mode's own rig.
+};
+
 /// @brief The engine's default rigs, built from their Light SNOs.
 ///
 ///   InGame  a level's two lights: its sun, and `D3PlayerLight_Actor`, the
@@ -157,25 +198,29 @@ inline constexpr f32 kD3ViewerLightTurn = 3.14159265f;
 /// Dynamic takes InGame's.
 class D3LightRigs {
 public:
-    /// @brief The rig for @p mode lighting a model whose `HP_light` is at
-    ///        @p hero (world, game units). Empty until the storage answers.
+    /// @brief What @p settings pick, the weather read through @p provider and
+    ///        kept until either changes. One it has not leaves the mode's rig.
+    D3Lighting Picked(const RenderSettings& settings, io::IContentProvider* provider);
+
+    /// @brief The rig of @p lighting on a model with its lights at @p places.
+    ///        Empty until the storage answers.
     ///
     /// @p scene picks the SCENE lights over the actor ones for a level's own
     /// programs (D3PassState::sceneLights). In a level both sets are its
-    /// weather's sun and player light; a viewer has no level, so the sun is the
+    /// weather's sun and player light; with none picked, the sun is the
     /// engine's manual sun template at the default weather's angle.
-    std::vector<D3RigLight> Rig(LightingMode mode, const Vector3f& hero,
+    std::vector<D3RigLight> Rig(const D3Lighting& lighting, const D3LightPlaces& places,
                                 io::IContentProvider* provider, bool scene = false);
 
-    /// @brief Which core cube the mode's irradiance falls back to.
-    static io::D3CoreTexture IrradianceFor(LightingMode mode);
+    /// @brief Which core cube the irradiance falls back to.
+    static io::D3CoreTexture IrradianceFor(const D3Lighting& lighting);
 
-    /// @brief How far @p mode turns its light (@ref kD3ViewerLightTurn), and
-    ///        the matching rotation `matWorldIrrad` applies after the world
-    ///        (row vectors): a normal facing the turned light reads the face
-    ///        it came from.
-    static f32 LightTurn(LightingMode mode);
-    static Matrix44f IrradianceTurn(LightingMode mode);
+    /// @brief How far @p lighting turns its light (@ref kD3ViewerLightTurn,
+    ///        @ref kD3WeatherLightTurn), and the matching rotation
+    ///        `matWorldIrrad` applies after the world (row vectors): a normal
+    ///        facing the turned light reads the face it came from.
+    static f32 LightTurn(const D3Lighting& lighting);
+    static Matrix44f IrradianceTurn(const D3Lighting& lighting);
 
 private:
     const d3n::Light* Load(const char* name, io::IContentProvider* provider);
@@ -185,6 +230,14 @@ private:
         std::shared_ptr<d3n::Light> light; ///< Null: looked for, not found.
     };
     std::vector<Entry> lights_;
+
+    std::string weatherName_;
+    io::IContentProvider* weatherFrom_ = nullptr;
+    std::shared_ptr<const D3WeatherLights> weather_; ///< Null: none named, or not found.
 };
+
+/// @brief @p weather's lights, each `.lit` read by @p light from its SNO id.
+D3WeatherLights D3WeatherLightsOf(const d3n::Weather& weather,
+                                  const std::function<std::optional<d3n::Light>(i32)>& light);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

@@ -12,6 +12,7 @@
 
 #include "compiled_shaders.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <tuple>
@@ -114,7 +115,7 @@ void D4ParticleShading::BeginFrame(std::span<const particle::D4ParticleVertex> v
         *gfxDev, static_cast<i32>(vertices.size()), 4096,
         [&](particle::D4ParticleVertex* dst) { std::memcpy(dst, vertices.data(), vertices.size_bytes()); });
     // The program reads the camera and the exposure; the lit one the sun and
-    // the hemisphere too.
+    // the ambient too.
     if (auto* c = static_cast<PassCb*>(gfxDev->MapBuffer(passCb_))) {
         std::memset(c, 0, sizeof(PassCb));
         c->view = frame.view.transpose();
@@ -125,8 +126,7 @@ void D4ParticleShading::BeginFrame(std::span<const particle::D4ParticleVertex> v
         const auto xyz0 = [](const Vector3f& v) { return Vector4f{v.x, v.y, v.z, 0.0f}; };
         c->sunDir = xyz0(frame.rig.sunDir);
         c->sunColor = xyz0(frame.rig.sunColor);
-        c->skyColor = xyz0(frame.rig.skyColor);
-        c->groundColor = xyz0(frame.rig.groundColor);
+        std::copy(frame.rig.ambient.begin(), frame.rig.ambient.end(), c->ambient);
         gfxDev->UnmapBuffer(passCb_);
     }
     // No actor's dye reaches a particle yet: its rows stay zero.

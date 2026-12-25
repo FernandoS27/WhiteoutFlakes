@@ -596,6 +596,7 @@ set(SHADER_ENTRIES
     "d4_game_lights.slang|psD4GameCompositeMrt|fragment|kD4GameCompositeMrtPS"
     "d4_game_lights.slang|psD4GameRefractionCopy|fragment|kD4GameRefractionCopyPS"
     "d4_game_lights.slang|psD4GameCompositeGround|fragment|kD4GameCompositeGroundPS"
+    "d4_game_lights.slang|psD4GameSkyTurn|fragment|kD4GameSkyTurnPS"
     "d4_game_decals.slang|vsD4DecalBox|vertex|kD4DecalBoxVS"
     "d4_game_decals.slang|psD4DecalGround|fragment|kD4DecalGroundPS"
     "d4_game_decals.slang|psD4DecalAlbedo|fragment|kD4DecalAlbedoPS"
@@ -2034,6 +2035,7 @@ if(WDX_ENABLE_D4)
         src/io/d4/d4_texture.cpp
         src/io/d4/d4_wem_body.cpp
         src/io/d4/d4_wem_export.cpp
+        src/io/d4/d4_weather.cpp
         src/io/d4/d4_wem_maps.cpp
         src/renderer/model/d4_restyle.cpp
         src/renderer/effects/d4_actor_effects.cpp
@@ -2067,6 +2069,7 @@ if(WDX_ENABLE_D4)
         src/renderer/profiles/diablo4/d4_particle_shading.cpp
         src/renderer/profiles/diablo4/d4_pose_history.cpp
         src/renderer/profiles/diablo4/d4_retail_programs.cpp
+        src/renderer/profiles/diablo4/d4_sky_cube.cpp
         src/renderer/profiles/diablo4/d4_standard_shading.cpp
         src/renderer/profiles/diablo4/d4_surface_table.cpp
         src/renderer/profiles/diablo4/d4_tree_wind.cpp

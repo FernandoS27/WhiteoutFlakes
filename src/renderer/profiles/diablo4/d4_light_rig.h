@@ -1,46 +1,54 @@
 #pragma once
 
-// D4LightRig — the lights route A shades a Diablo IV model with (P3.5).
+// D4LightRig — a weather's lights placed for the viewer's camera (design §3.8).
 //
-// `weather_default`'s sun and hero direct lights (design §3.8): the sun at
-// azimuth 355°, altitude 50°, intensity 12; the hero lights at -59°, 47°,
-// intensity 20 and at 0°, 0°, intensity 5 (the file sets no angles for the
-// second; the descriptors' zeros [inferred]); unexposed, as the game's scene
-// is (the tone map applies the exposure). The hero lights reach only the
-// actors D4SurfaceTable::HeroLights names. Their colours are code defaults
-// the files do not carry, so white. The placement is the viewer's: azimuth
-// turns from the direction back toward the camera, about Z, as D2R's rig sits
-// relative to the camera, because the side facing the viewer is the side that
-// has to read. The ambient is a sky/ground hemisphere: its irradiance is
-// linear in the normal's Z, so the game's L1 projection of it is the same.
+// The game looks at every place from one side, back toward azimuth 45°, and
+// its weathers are lit for that. The viewer's camera turns, so the whole rig
+// turns with it: each light, and the sky, keeps the angle to the picture that
+// it has in the game, whichever side of a model is seen. Its colours are
+// unexposed, as the game's scene is (the tone map applies the exposure).
 
 #include "whiteout/flakes/types.h"
 
+#include <array>
+#include <memory>
 #include <vector>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+struct D4SkyCube;
+struct D4WeatherLight;
+
 struct D4LightRig {
+    struct Direct {
+        Vector3f dir{0.0f, 0.0f, 1.0f}; ///< Toward the light, world space, unit length.
+        Vector3f color{0.0f, 0.0f, 0.0f};
+    };
     Vector3f sunDir{0.0f, 0.0f, 1.0f}; ///< Toward the light, world space, unit length.
     Vector3f sunColor{0.0f, 0.0f, 0.0f}; ///< Linear radiance, unexposed: sunTint × sunIntensity.
     /// The weather's split of it, which CBStatic 67 and 62 carry:
     /// `pathSunColor` (linear) and `pathSunIntensity`.
     Vector3f sunTint{0.0f, 0.0f, 0.0f};
     f32 sunIntensity = 0.0f;
-    Vector3f heroDir{0.0f, 0.0f, 1.0f};
-    Vector3f heroColor{0.0f, 0.0f, 0.0f};
-    Vector3f hero2Dir{0.0f, 0.0f, 1.0f};
-    Vector3f hero2Color{0.0f, 0.0f, 0.0f};
-    Vector3f skyColor{0.0f, 0.0f, 0.0f};    ///< Ambient from +Z.
-    Vector3f groundColor{0.0f, 0.0f, 0.0f}; ///< Ambient from -Z.
+    f32 timeOfDay = 0.0f; ///< D4WeatherLight's.
+    /// The direct lights that reach only the heroes, and only the monsters
+    /// (D4SurfaceTable::ActorStencil).
+    std::array<Direct, 2> hero, monster;
+    /// The sky's light on a normal, turned and scaled (D4SkyCube::sh).
+    std::array<Vector4f, 3> ambient{};
+    /// The sky's cube, which the ambient's specular reads: the world's
+    /// direction turned by -skyTurn about +Z, times skyScale.
+    std::shared_ptr<const D4SkyCube> sky;
+    f32 skyTurn = 0.0f;
+    Vector3f skyScale{0.0f, 0.0f, 0.0f};
 };
 
 /// @brief The toward-light direction at @p azimuthDeg and @p altitudeDeg,
 ///        the azimuth turned about +Z from @p back (horizontal, unit length).
 Vector3f D4LightDirection(const Vector3f& back, f32 azimuthDeg, f32 altitudeDeg);
 
-/// @brief The rig for a camera at @p eye looking at @p target, Z up.
-D4LightRig D4ViewerLightRig(const Vector3f& eye, const Vector3f& target);
+/// @brief @p weather's rig for a camera at @p eye looking at @p target, Z up.
+D4LightRig D4ViewerLightRig(const Vector3f& eye, const Vector3f& target, const D4WeatherLight& weather);
 
 /// The sun's shadow map (`gbuffer_light_dir_shadow_cascade` reads one cascade
 /// at a time): an orthographic view along the sun, left-handed and

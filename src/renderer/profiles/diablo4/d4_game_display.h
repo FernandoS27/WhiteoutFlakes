@@ -3,9 +3,9 @@
 // D4GameDisplay — route B's tone map (D4_ROUTE_B_PLAN.md P14).
 //
 // The game's display map in place of d4_tonemap.slang: `PostFX Build CLUT
-// BT709` builds the 64³ table once from `postfx_identity_lut` (both grading
-// tables) at the SDR defaults, and `PostFX ToneMap DisplayMap` maps the HDR
-// scene through it at route A's exposure and white level, bloom, vignette,
+// BT709` builds the 64³ table from the weather's grading table (as both of the
+// program's) at the SDR defaults, and `PostFX ToneMap DisplayMap` maps the HDR
+// scene through it at the weather's exposure and white level, bloom, vignette,
 // chromatic aberration and dither off (§10.3 Q4), into an RGBA16F target of
 // its own. Present then lays that into the output (d4_game_display.slang).
 //
@@ -13,15 +13,18 @@
 // own exact programs run both on any backend: the CLUT's compute program as a
 // pixel program drawn into the table a slice at a time.
 
+#include "core/d4_display.h"
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
 
 #include <functional>
 #include <map>
+#include <memory>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 struct D4GameLightPrograms;
+struct D4Grading;
 class D4RetailPrograms;
 
 class D4GameDisplay {
@@ -37,10 +40,16 @@ public:
     /// @brief Destroy every GPU object while the device is alive.
     void ReleaseGpu();
 
-    /// @brief Map @p scene (unexposed, @p width x @p height) at @p exposure
-    ///        (2^EV / 8) into Mapped(), through the game's programs or, given
-    ///        @p module, its slots; false when the programs cannot run.
-    bool Map(const D4GameLightPrograms& programs, gfx::TextureHandle scene, i32 width, i32 height, f32 exposure,
+    /// What a weather maps by.
+    struct Tone {
+        f32 exposure = 1.0f; ///< 2^EV / 8.
+        f32 whiteLevel = core::kD4WhiteLevel;
+        std::shared_ptr<const D4Grading> grading; ///< Null for the game's identity table.
+    };
+    /// @brief Map @p scene (unexposed, @p width x @p height) by @p tone into
+    ///        Mapped(), through the game's programs or, given @p module, its
+    ///        slots; false when the programs cannot run.
+    bool Map(const D4GameLightPrograms& programs, gfx::TextureHandle scene, i32 width, i32 height, const Tone& tone,
              D4RetailPrograms* module = nullptr);
 
     /// Linear display colour, the last Map's.
@@ -59,7 +68,10 @@ public:
 
 private:
     bool Init(bool module);
-    bool MakeClut(const D4GameLightPrograms& programs, D4RetailPrograms* module);
+    bool MakeClut(const D4GameLightPrograms& programs, const std::shared_ptr<const D4Grading>& grading,
+                  D4RetailPrograms* module);
+    bool MakePipelines(const D4GameLightPrograms& programs, D4RetailPrograms* module);
+    bool DispatchClut(const D4GameLightPrograms& programs);
     bool BuildClutSlices(const D4GameLightPrograms& programs);
     gfx::SamplerHandle SamplerFor(i32 engineId);
 
@@ -67,10 +79,11 @@ private:
     bool initTried_ = false;
     const D4GameLightPrograms* builtFor_ = nullptr;
     bool builtModule_ = false;
+    std::shared_ptr<const D4Grading> gradedBy_;
     i32 width_ = 0;
     i32 height_ = 0;
     gfx::TextureHandle mapped_ = gfx::TextureHandle::Invalid;
-    gfx::TextureHandle identity_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle grading_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle clut_ = gfx::TextureHandle::Invalid;
     /// 1 x 1: the exposure the program reads, and black for the bloom and the
     /// blue noise.

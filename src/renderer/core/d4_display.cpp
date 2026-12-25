@@ -115,9 +115,9 @@ const std::vector<u16>& D4Clut() {
     return table;
 }
 
-std::vector<u16> D4BuildClut(std::span<const u16> identity) {
+std::vector<u16> D4BuildClut(std::span<const u16> grading) {
     std::vector<u16> table(static_cast<usize>(kN) * kN * kN * 4);
-    if (identity.size() < table.size())
+    if (grading.size() < table.size())
         return {};
     usize at = 0;
     const u16 one = f16::from_float(1.0f).raw;
@@ -127,7 +127,7 @@ std::vector<u16> D4BuildClut(std::span<const u16> identity) {
             for (i32 x = 0; x < kN; ++x) {
                 const f32 u[3] = {static_cast<f32>(x) * kStep, static_cast<f32>(y) * kStep, static_cast<f32>(z) * kStep};
                 f32 g[3], c[3];
-                ReadClut(identity, u, g);
+                ReadClut(grading, u, g);
                 ClutTexel(g, c);
                 table[at++] = f16::from_float(c[0]).raw;
                 table[at++] = f16::from_float(c[1]).raw;
@@ -141,9 +141,9 @@ void D4Display(const f32 x[3], f32 out[3]) {
     D4Display(D4Clut(), x, out);
 }
 
-void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3]) {
+void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3], f32 whiteLevel) {
     // The white level, with no bloom: the brightest channel held at the level.
-    const f32 k = Saturate(1.0f - kD4WhiteLevel / (std::max({x[0], x[1], x[2]}) + 0.001f));
+    const f32 k = Saturate(1.0f - whiteLevel / (std::max({x[0], x[1], x[2]}) + 0.001f));
     f32 c[3];
     for (i32 i = 0; i < 3; ++i)
         c[i] = std::max(x[i] - k * x[i] + k * kD4BloomPreserve * x[i], 0.0f);
@@ -160,6 +160,10 @@ void D4Display(std::span<const u16> table, const f32 x[3], f32 out[3]) {
 }
 
 void D4DisplayInverse(const f32 d[3], f32 out[3]) {
+    D4DisplayInverse(D4Clut(), d, out, kD4WhiteLevel);
+}
+
+void D4DisplayInverse(std::span<const u16> table, const f32 d[3], f32 out[3], f32 whiteLevel) {
     f32 target[3];
     for (i32 k = 0; k < 3; ++k) {
         target[k] = std::clamp(d[k], 0.0f, 0.995f);
@@ -171,7 +175,7 @@ void D4DisplayInverse(const f32 d[3], f32 out[3]) {
     constexpr f32 kCeiling = 6.0f;
     const auto offBy = [&](const f32 x[3], f32 err[3]) {
         f32 got[3];
-        D4Display(x, got);
+        D4Display(table, x, got, whiteLevel);
         f32 most = 0.0f;
         for (i32 k = 0; k < 3; ++k) {
             err[k] = target[k] - got[k];

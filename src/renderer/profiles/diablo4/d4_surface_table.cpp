@@ -3,6 +3,8 @@
 #include "io/d4/d4_model_adapter.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 
+#include <whiteout/sno/d4/common.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -94,14 +96,18 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
     }
     OrderFromActor(surfaces);
     // The game lights only the pixels `stencil_actor` marked (0x20) with its
-    // hero lights, and monsters (0x80) with weather's monster lights, which
-    // weather_default leaves at zero. A player, an item as worn and a part
-    // opened alone (a player's) take the hero's [inferred: who is marked].
+    // hero lights, and monsters (0x80) with its monster lights. A player, an
+    // item as worn and a part opened alone (a player's) take the hero's
+    // [inferred: who is marked].
     constexpr i32 kMonster = 1, kItem = 8;
     const bool hero = adapter.PlayerClass() >= 0 || adapter.ActorType() == kItem || adapter.ActorType() < 0;
     table->SetHeroLights(hero);
     // Route B marks the same pixels [inferred: eType 1 is what stencil_actor calls a monster].
     table->SetActorStencil(hero ? 0x20 : adapter.ActorType() == kMonster ? 0x80 : 0);
+    // The point light a player carries, where the skeleton hangs it; a part
+    // opened alone has no such place and takes a player's [my call].
+    if (adapter.PlayerClass() >= 0 || adapter.ActorType() < 0)
+        table->SetPlayerLight(adapter.HardpointRest(sno::d4::hashLowerColon("HP_light")).value_or(kD4PlayerLightPlace));
     table->SetDruidForm(static_cast<u8>(adapter.Form()));
     table->SetGameLights(adapter.GameLights());
     table->SetPersona(adapter.Persona(), adapter.PersonaTextures(), adapter.SkinTextures());

@@ -191,7 +191,6 @@ i32 PickLine(const char* label, std::span<const char* const> choices, i32 curren
 bool HasLighting(ProductId game) {
     switch (game) {
     case ProductId::D2r:
-    case ProductId::D4:
     case ProductId::Overwatch:
         return false;
     default:
@@ -1235,8 +1234,8 @@ void ViewportMenu::BuildLighting() {
     const ProductId game = scene.Product();
     bool changed = false;
 
-    const bool wow = game == ProductId::Wow;
-    if (!wow) {
+    // Both are lit by a place alone, whatever the mode.
+    if (game != ProductId::Wow && game != ProductId::D4) {
         // The Look group's combo, as ticks: the submenu is already its list.
         // The menu stays, so one can be held against another.
         const auto mode = static_cast<usize>(settings.GetLightingMode());
@@ -1274,6 +1273,13 @@ void ViewportMenu::BuildLighting() {
             return false;
 #endif
         });
+        break;
+    case ProductId::D3:
+        ImGui::Separator();
+        rows(settings.GetLightingMode() != LightingMode::Glue, inGameOnly, [&] { return ui::D3WeatherRow(service); });
+        break;
+    case ProductId::D4:
+        changed |= ui::D4WeatherRows(service);
         break;
     case ProductId::Wow:
         changed |= ui::WowLightRows(service);

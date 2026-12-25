@@ -47,6 +47,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -751,17 +752,26 @@ public:
 
     /// @brief Where the hero light hangs, actor-local in game units: the
     ///        appearance's `HP_light`, else @ref kD3HeroLightFallback.
-    const Vector3f& HeroLight() const {
-        return heroLight_;
-    }
     void SetHeroLight(const Vector3f& p) {
         heroLight_ = p;
+    }
+    /// @brief Where a weather's head light hangs: `HP_head`, else the hero light's place.
+    void SetHeadLight(const Vector3f& p) {
+        headLight_ = p;
+    }
+    /// @brief Both of @p table (null for a model without one) under @p world,
+    ///        the model's world matrix in game units.
+    static D3LightPlaces LightPlaces(const D3SurfaceTable* table, const Matrix44f& world) {
+        const Vector3f hero = table ? table->heroLight_ : kD3HeroLightFallback;
+        const Vector3f head = table ? table->headLight_.value_or(hero) : hero;
+        return {whiteout::transform_point(hero, world), whiteout::transform_point(head, world)};
     }
 
 private:
     std::vector<D3Surface> surfaces_;
     std::vector<D3Surface> draws_;
     Vector3f heroLight_ = kD3HeroLightFallback;
+    std::optional<Vector3f> headLight_;
 };
 
 /// @brief How many entries of each `EMaterialTextureType` a build saw.

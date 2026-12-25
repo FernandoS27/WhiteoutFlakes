@@ -792,6 +792,8 @@ BuildD3SurfaceTable(const d3n::Appearances& app, u32 lookIndex,
     // sits at bind; every hero's `HP_light` is a root one anyway.
     if (const i32 hp = io::d3::FindD3Hardpoint(app, "HP_light"); hp >= 0)
         table->SetHeroLight(app.arHardpoints[static_cast<usize>(hp)].tTransform.vTranslation);
+    if (const i32 hp = io::d3::FindD3Hardpoint(app, "HP_head"); hp >= 0)
+        table->SetHeadLight(app.arHardpoints[static_cast<usize>(hp)].tTransform.vTranslation);
 
     std::map<i32, usize> typeCounts;
     usize unmatched = 0;

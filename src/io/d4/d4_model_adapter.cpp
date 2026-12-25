@@ -861,6 +861,14 @@ bool D4ModelAdapter::Hardpoint(u32 hash, i32& node, Matrix44f& offset) const {
     return true;
 }
 
+std::optional<Vector3f> D4ModelAdapter::HardpointRest(u32 hash) const {
+    const d4::Hardpoint* hp = appearance_->skeleton.findHardpoint(hash);
+    if (!hp)
+        return std::nullopt;
+    const Matrix44f m = D4PrsMatrix(hp->transform);
+    return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]};
+}
+
 void D4ModelAdapter::BuildBlock(const d4::Game& game, MaterialEntry& entry, IContentProvider* provider) {
     namespace d4p = renderer::profiles::diablo4;
     entry.textures.fill(-1);

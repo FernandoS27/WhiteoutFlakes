@@ -40,6 +40,12 @@ bool Wc3LightRigRows(renderer::RenderService& service);
 /// Each game's tileset light, or the one game's: @p only is true for Heroes.
 bool Sc2TilesetRows(renderer::RenderService& service, std::optional<bool> only = {});
 
+// ---- Diablo III and Diablo IV ----
+/// The weather a scene is lit by, from the install's own.
+bool D3WeatherRow(renderer::RenderService& service);
+/// The same, and the time of day its lights are read at.
+bool D4WeatherRows(renderer::RenderService& service);
+
 // ---- World of Warcraft ----
 bool WowShadowRow(renderer::RenderSettings& render);
 bool WowSsaoRow(renderer::RenderSettings& render);

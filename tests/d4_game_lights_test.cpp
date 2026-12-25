@@ -36,6 +36,7 @@
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 #include "whiteout/flakes/content_ref.h"
 
 #include <whiteout/textures/texture.h>
@@ -473,9 +474,9 @@ TEST_CASE("Route B's lights light the game's G-buffer", "[d4][install][d3d12]") 
 
     const View front = ViewOn(shaman.bounds, {1, 0, 0});
     draw(shaman, front);
-    const d4p::D4LightRig rig = d4p::D4ViewerLightRig(front.eye, front.centre);
+    const d4p::D4LightRig rig = d4p::D4ViewerLightRig(front.eye, front.centre, d4p::D4DefaultWeatherLight());
     Lights::Frame none;
-    none.heroLights = false;
+    none.actorLights = false;
     light(none);
     const std::vector<Vector3f> dark = channels.Rgb(lights.LightBuffer());
     const Decoded g = Decode(channels, gb, lights);
@@ -569,11 +570,13 @@ TEST_CASE("Route B's lights light the game's G-buffer", "[d4][install][d3d12]") 
             device->Destroy(t);
     }
 
-    // The ambient: the sky/ground hemisphere through the probe and the SH.
+    // The ambient: the weather's sky through the probe and the SH.
     {
         Lights::Frame ambient = none;
-        ambient.rig.skyColor = rig.skyColor;
-        ambient.rig.groundColor = rig.groundColor;
+        ambient.rig.ambient = rig.ambient;
+        ambient.rig.sky = rig.sky;
+        ambient.rig.skyTurn = rig.skyTurn;
+        ambient.rig.skyScale = rig.skyScale;
         light(ambient);
         const Lit lit = LightOver(channels, lights, dark);
         std::printf("[d4] route B ambient: sum %.3f, peak %.4f\n", lit.sum, lit.peak);
@@ -582,16 +585,23 @@ TEST_CASE("Route B's lights light the game's G-buffer", "[d4][install][d3d12]") 
 
     // The hero lights reach a hero's pixels, never a monster's.
     Lights::Frame heroes = none;
-    heroes.heroLights = true;
-    heroes.rig.heroDir = rig.heroDir;
-    heroes.rig.heroColor = rig.heroColor;
-    heroes.rig.hero2Dir = rig.hero2Dir;
-    heroes.rig.hero2Color = rig.hero2Color;
+    heroes.actorLights = true;
+    heroes.rig.hero = rig.hero;
     {
         light(heroes);
         const Lit lit = LightOver(channels, lights, dark);
         std::printf("[d4] route B hero lights on the monster: peak %.4f\n", lit.peak);
         CHECK(lit.peak == 0.0f);
+    }
+    // The monsters' are the other way round.
+    Lights::Frame monsters = none;
+    monsters.actorLights = true;
+    monsters.rig.monster = rig.hero;
+    {
+        light(monsters);
+        const Lit lit = LightOver(channels, lights, dark);
+        std::printf("[d4] route B monster lights on the monster: sum %.3f, peak %.4f\n", lit.sum, lit.peak);
+        CHECK(lit.sum > 0.0);
     }
 
     // Each effect light, between the camera and the model.
@@ -635,6 +645,8 @@ TEST_CASE("Route B's lights light the game's G-buffer", "[d4][install][d3d12]") 
         const Lit lit = LightOver(channels, lights, swordDark);
         std::printf("[d4] route B hero lights on the hero: sum %.3f, peak %.4f\n", lit.sum, lit.peak);
         CHECK(lit.sum > 0.0);
+        light(monsters);
+        CHECK(LightOver(channels, lights, swordDark).peak == 0.0f);
     }
 
     lights.ReleaseGpu();
@@ -682,21 +694,20 @@ TEST_CASE("Our own frame programs light what the game's light", "[d4][install][d
 
     const View front = ViewOn(shaman.bounds, {1, 0, 0});
     const View side = ViewOn(sword.bounds, {0, 0.7071f, 0.7071f});
-    const d4p::D4LightRig rig = d4p::D4ViewerLightRig(front.eye, front.centre);
+    const d4p::D4LightRig rig = d4p::D4ViewerLightRig(front.eye, front.centre, d4p::D4DefaultWeatherLight());
     Lights::Frame none;
-    none.heroLights = false;
+    none.actorLights = false;
     Lights::Frame sun = none;
     sun.rig.sunDir = rig.sunDir;
     sun.rig.sunColor = {1.0f, 1.0f, 1.0f};
     Lights::Frame ambient = none;
-    ambient.rig.skyColor = rig.skyColor;
-    ambient.rig.groundColor = rig.groundColor;
+    ambient.rig.ambient = rig.ambient;
+    ambient.rig.sky = rig.sky;
+    ambient.rig.skyTurn = rig.skyTurn;
+    ambient.rig.skyScale = rig.skyScale;
     Lights::Frame heroes = none;
-    heroes.heroLights = true;
-    heroes.rig.heroDir = rig.heroDir;
-    heroes.rig.heroColor = rig.heroColor;
-    heroes.rig.hero2Dir = rig.hero2Dir;
-    heroes.rig.hero2Color = rig.hero2Color;
+    heroes.actorLights = true;
+    heroes.rig.hero = rig.hero;
     // A point, a spot and a capsule between the camera and the model.
     std::array<fx::D4WorldLight, 3> locals;
     const Vector3f toEye = Unit({front.eye.x - front.centre.x, front.eye.y - front.centre.y,
@@ -823,7 +834,7 @@ TEST_CASE("Route B's tone map agrees with route A's on a ramp", "[d4][install][d
 
     d4p::D4GameDisplay display([&] { return device.get(); });
     constexpr f32 kExposure = renderer::core::kD4WeatherExposure;
-    REQUIRE(display.Map(*programs, scene, kSize, kSize, kExposure));
+    REQUIRE(display.Map(*programs, scene, kSize, kSize, {.exposure = kExposure}));
     ChannelReader channels(*device);
     const auto got = channels.Rgb(display.Mapped());
 
@@ -885,7 +896,7 @@ TEST_CASE("Route B's tone map agrees with route A's on a ramp", "[d4][install][d
         REQUIRE(ported.Available());
         REQUIRE(ported.FrameAvailable());
         d4p::D4GameDisplay mine([&] { return device.get(); });
-        REQUIRE(mine.Map(*programs, scene, kSize, kSize, kExposure, &ported));
+        REQUIRE(mine.Map(*programs, scene, kSize, kSize, {.exposure = kExposure}, &ported));
         const auto ours = channels.Rgb(mine.Mapped());
         Error apart;
         for (usize p = 0; p < kPixels; ++p) {

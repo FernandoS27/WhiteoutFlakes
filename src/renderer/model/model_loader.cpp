@@ -77,6 +77,7 @@
 #include "io/d4/d4_model_adapter.h"
 #include "io/d4/d4_particle_adapter.h"
 #include "io/d4/d4_paths.h"
+#include "io/d4/d4_weather.h"
 #include "renderer/effects/d4_actor_effects.h"
 #include "renderer/particle/d4/d4_emitter.h"
 #include "renderer/profiles/diablo4/d4_particle_shading.h"
@@ -305,6 +306,16 @@ io::D4AssetCache& ModelLoader::D4Cache() {
     return *d4Cache_;
 }
 
+io::D4Weathers& ModelLoader::D4Weathers() {
+    if (!d4Weathers_)
+        d4Weathers_ = std::make_unique<io::D4Weathers>();
+    return *d4Weathers_;
+}
+
+const profiles::diablo4::D4WeatherLight& ModelLoader::D4WeatherLightNow() {
+    return D4Weathers().Light(D4Cache(), rs_.Settings().D4Weather(), rs_.Settings().D4TimeOfDayMinutes());
+}
+
 std::shared_ptr<io::D4ModelAdapter> ModelLoader::D4AdapterOf(u32 actorHandle) {
     Actor* actor = rs_.Scene().Actors().Find(actorHandle);
     if (!actor)
@@ -492,6 +503,25 @@ io::D3SnoCache& ModelLoader::D3Cache() {
     if (!d3Cache_)
         d3Cache_ = std::make_unique<io::D3SnoCache>(rs_.Scene().ActiveContentProvider());
     return *d3Cache_;
+}
+
+const std::vector<std::string>& ModelLoader::D3WeatherNames() {
+    auto* provider = rs_.Scene().ActiveContentProvider();
+    const io::InstallRef from(provider);
+    if (d3WeathersOf_ && from.Same(*d3WeathersOf_))
+        return d3Weathers_;
+    d3WeathersOf_ = from;
+    d3Weathers_.clear();
+    if (!provider)
+        return d3Weathers_;
+    for (const std::string& path : provider->ListFiles("base/weather", false)) {
+        const usize slash = path.find_last_of("/\\");
+        const std::string file = path.substr(slash == std::string::npos ? 0 : slash + 1);
+        if (file.size() > 4 && file.ends_with(".wth"))
+            d3Weathers_.push_back(file.substr(0, file.size() - 4));
+    }
+    std::sort(d3Weathers_.begin(), d3Weathers_.end());
+    return d3Weathers_;
 }
 
 std::shared_ptr<io::D3ModelAdapter> ModelLoader::D3Drawable(

@@ -9,12 +9,16 @@
 #include "renderer/render_settings.h"
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_weather.h"
+#endif
 #if WDX_ENABLE_M2
 #include "renderer/profiles/wow/wow_shadow.h"
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #endif
+#include "ui/pick_lists.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
 
@@ -24,6 +28,8 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace whiteout::flakes::ui {
 
@@ -38,6 +44,46 @@ constexpr std::array<const char*, 4> kIblKeys = {"ibl.portrait", "ibl.daynight",
 /// Off, then one to three cascades.
 constexpr std::array<const char*, 4> kShadowKeys = {"shadow.off", "shadow.1", "shadow.2", "shadow.3"};
 constexpr i32 kMaxShadowCascades = 3;
+
+/// One of @p names, or @p byDefault for none, into @p current. True when
+/// another was taken.
+[[maybe_unused]] bool WeatherRow(const std::vector<std::string>& names, const char* byDefault, const char* tipKey,
+                                 std::string& current) {
+    if (names.empty()) {
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.weather.unloaded"));
+        return false;
+    }
+    bool changed = false;
+    ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+    if (ui::SearchCombo combo(i18n::tr("settings.general.weather"), current.empty() ? byDefault : current.c_str(),
+                              names.size() + 1);
+        combo) {
+        if (combo.Row(byDefault, current.empty())) {
+            current.clear();
+            changed = true;
+        }
+        for (const std::string& name : names)
+            if (combo.Row(name.c_str(), name == current)) {
+                current = name;
+                changed = true;
+            }
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr(tipKey));
+    return changed;
+}
+
+/// A time of day in minutes, as a clock.
+[[maybe_unused]] bool ClockRow(const char* tipKey, u32& current) {
+    i32 minutes = static_cast<i32>(current);
+    char clock[16];
+    std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
+    const bool changed = ui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock,
+                                       ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("%s", i18n::tr(tipKey));
+    if (changed)
+        current = static_cast<u32>(minutes);
+    return changed;
+}
 
 } // namespace
 
@@ -202,6 +248,44 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
     return changed;
 }
 
+bool D3WeatherRow([[maybe_unused]] renderer::RenderService& service) {
+    bool changed = false;
+#if WDX_ENABLE_D3
+    static const std::vector<std::string> none;
+    const bool here = service.Scene().Product() == ProductId::D3;
+    std::string name = service.Settings().D3Weather();
+    changed = WeatherRow(here ? service.Loader().D3WeatherNames() : none,
+                         i18n::tr("settings.general.sc2_light_default"), "settings.general.d3_weather.tip", name);
+    if (changed)
+        service.Settings().SetD3Weather(std::move(name));
+#endif
+    return changed;
+}
+
+bool D4WeatherRows([[maybe_unused]] renderer::RenderService& service) {
+    bool changed = false;
+#if WDX_ENABLE_D4
+    static const std::vector<std::string> none;
+    RenderSettings& render = service.Settings();
+    auto& loader = service.Loader();
+    const bool here = service.Scene().Product() == ProductId::D4;
+    const std::string byDefault = std::string(i18n::tr("settings.general.sc2_light_default")) + " (" +
+                                  std::string(io::D4Weathers::kDefault) + ")";
+    std::string name = render.D4Weather();
+    if (WeatherRow(here ? loader.D4Weathers().Names(loader.D4Cache()) : none, byDefault.c_str(),
+                   "settings.general.d4_weather.tip", name)) {
+        render.SetD4Weather(std::move(name));
+        changed = true;
+    }
+    u32 minutes = render.D4TimeOfDayMinutes();
+    if (ClockRow("settings.general.d4_time.tip", minutes)) {
+        render.SetD4TimeOfDayMinutes(minutes);
+        changed = true;
+    }
+#endif
+    return changed;
+}
+
 // 12.1's Shadow Quality: each preset sets the shadow mode, the map's size, soft
 // shadows and the cascades together. Shadow mapping itself is not part of one.
 bool WowShadowRow([[maybe_unused]] RenderSettings& render) {
@@ -300,14 +384,11 @@ bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
         changed = true;
     }
 
-    i32 minutes = static_cast<i32>(render.WowTimeOfDayMinutes());
-    char clock[16];
-    std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
-    if (ui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock, ImGuiSliderFlags_AlwaysClamp)) {
-        render.SetWowTimeOfDayMinutes(static_cast<u32>(minutes));
+    u32 minutes = render.WowTimeOfDayMinutes();
+    if (ClockRow("settings.general.wow_time.tip", minutes)) {
+        render.SetWowTimeOfDayMinutes(minutes);
         changed = true;
     }
-    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_time.tip"));
 
     // The player's state 12.1 also lights by. The storm is the only weather
     // light 12.1's `Weather` rows name.

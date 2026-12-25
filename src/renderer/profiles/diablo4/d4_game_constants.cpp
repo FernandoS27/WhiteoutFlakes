@@ -1,6 +1,7 @@
 #include "renderer/profiles/diablo4/d4_game_constants.h"
 
 #include "renderer/profiles/diablo4/d4_light_rig.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/player.h>
@@ -107,6 +108,7 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
     // and the target's size from DrawCtx_SetTargetSize_q.
     const Matrix44f inv = Matrix44f::inverse(v.view);
     cb[48] = {inv.data[3][0], inv.data[3][1], inv.data[3][2], 1.0f};
+    cb[54] = {D4Daytime(v.timeOfDay) ? 1.0f : 0.0f, 0.0f, 0.0f, v.timeOfDay};
     if (v.width > 0.0f && v.height > 0.0f)
         cb[47] = {1.0f / v.width, 1.0f / v.height, v.width, v.height};
     // [inferred] The viewport within the target (its writer unfound): all of it.
@@ -158,16 +160,8 @@ Matrix44f D4WorldInGameUnits(Matrix44f world, f32 units) {
     return world;
 }
 
-// `ibl_env_sh` evaluates dot((0.886228, -1.02333 n.y, 1.02333 n.z, -1.02333
-// n.x), row c) and divides by pi, so the hemisphere's radiance times pi,
-// linear in n.z, row c = (L0, L1y, L1z, L1x).
 void FillD4GameAmbientSh(D4CbCommon& cb, const D4LightRig& rig) {
-    constexpr f32 kPi = 3.14159265f;
-    const f32 sky[3] = {rig.skyColor.x, rig.skyColor.y, rig.skyColor.z};
-    const f32 ground[3] = {rig.groundColor.x, rig.groundColor.y, rig.groundColor.z};
-    for (u32 c = 0; c < 3; ++c)
-        cb[45 + c] = {kPi * 0.5f * (sky[c] + ground[c]) / 0.886228f, 0.0f,
-                      kPi * 0.5f * (sky[c] - ground[c]) / 1.02333f, 0.0f};
+    std::copy(rig.ambient.begin(), rig.ambient.end(), cb.begin() + 45);
 }
 
 void FillD4GameObject(D4CbCommon& cb, const Matrix44f& world, const Matrix44f& prevWorld, const D4GameView& v) {

@@ -117,6 +117,18 @@ public:
     void SetHeroLights(bool on) {
         heroLights_ = on;
     }
+    /// Whether its monster direct lights do.
+    bool MonsterLights() const {
+        return (actorStencil_ & 0x80) != 0;
+    }
+    /// Where the point light a player carries hangs, in the model's metres;
+    /// nullopt for an actor that carries none.
+    const std::optional<Vector3f>& PlayerLight() const {
+        return playerLight_;
+    }
+    void SetPlayerLight(const Vector3f& place) {
+        playerLight_ = place;
+    }
     /// The bits route B's draws add to their stencil reference: 0x20 a hero,
     /// 0x80 a monster, 0 anything else (D4_ROUTE_B_PLAN.md §10.1).
     u8 ActorStencil() const {
@@ -178,6 +190,7 @@ private:
     std::vector<D4Surface> surfaces_;
     D4ActorAppearance appearance_ = D4ActorAppearance::Off();
     bool heroLights_ = false;
+    std::optional<Vector3f> playerLight_;
     u8 actorStencil_ = 0;
     u8 druidForm_ = 0;
     Vector4f effectValues_{1.0f, 1.0f, 1.0f, 0.0f};
@@ -189,6 +202,9 @@ private:
 };
 
 /// @brief One surface per geoset of @p adapter, in geoset order, then their later passes'.
+/// Where a player's light hangs on a model with no `HP_light`, in metres.
+inline constexpr Vector3f kD4PlayerLightPlace{0.0f, 0.0f, 2.5f};
+
 std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& adapter);
 
 /// @brief @p adapter's colours again (D4ModelAdapter::SetColours): each slot's

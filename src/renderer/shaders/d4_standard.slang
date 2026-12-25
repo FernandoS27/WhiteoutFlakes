@@ -28,13 +28,13 @@ struct D4PassData
     float4 depthAxis;
     float4 sunDir;      // .xyz toward the light
     float4 sunColor;
-    float4 heroDir;
-    float4 heroColor;
-    float4 skyColor;    // ambient from +Z
-    float4 groundColor; // ambient from -Z
+    // The heroes' two direct lights, then the monsters', each the way toward
+    // it and its colour.
+    float4 actorLights[8];
+    // The sky's light, a row a channel: (L0, L1y, L1z, L1x) in `ibl_env_sh`'s
+    // signs (D4SkyCube).
+    float4 ambient[3];
     float4 exposure;    // .x the tone map's exposure (the game's 1x1 exposure texture)
-    float4 hero2Dir;
-    float4 hero2Color;
     // The key light's shadow map: world to its clip space (row vectors, depth
     // 0..1), and .x on, .y one texel in UV, .z the normal offset.
     float4x4 shadowMatrix;
@@ -53,7 +53,8 @@ struct D4PassData
 struct D4DrawData
 {
     float4x4 world;
-    // .x the hero lights reach it, .y alpha scale, .w blended
+    // .x the direct lights that reach it (1 the heroes', 2 the monsters'),
+    // .y alpha scale, .w blended
     float4 params0;
     float4 dye[30];
     float4 roughness[2];
@@ -735,9 +736,19 @@ float2 D4SplitSum(float roughness, float ndotv)
                 lerp(D4SplitSumAt(i.x, j.y), D4SplitSumAt(j.x, j.y), f.x), f.y);
 }
 
-float3 D4Hemisphere(float3 dir)
+// The sky's irradiance on @p n over pi, as `ibl_env_sh` reads it.
+float3 D4SkyDiffuse(float3 n)
 {
-    return lerp(pass.groundColor.rgb, pass.skyColor.rgb, saturate(dir.z * 0.5 + 0.5));
+    let b = float4(0.886228, -1.02333 * n.y, 1.02333 * n.z, -1.02333 * n.x);
+    return max(float3(dot(b, pass.ambient[0]), dot(b, pass.ambient[1]), dot(b, pass.ambient[2])), 0.0) * 0.31831;
+}
+
+// The sky's radiance from @p dir by the same two bands: route A has no slot
+// for the cube.
+float3 D4SkyRadiance(float3 dir)
+{
+    let b = float4(0.282095, -0.488603 * dir.y, 0.488603 * dir.z, -0.488603 * dir.x);
+    return max(float3(dot(b, pass.ambient[0]), dot(b, pass.ambient[1]), dot(b, pass.ambient[2])), 0.0);
 }
 
 // The key light's shadow as `gbuffer_light_dir_shadow_cascade` reads its
@@ -793,11 +804,12 @@ D4Shade ShadeD4(PSInput input, D4GBuffer gb)
     let v = normalize(pass.cameraPosWS.xyz - input.worldPos);
     float3 color = D4DirectLight(m, v, pass.sunDir.xyz, pass.sunColor.rgb) *
                    D4KeyShadow(input.worldPos, normalize(input.normalWS));
-    // The game draws its hero lights only where `stencil_actor` marked.
+    // The game draws each kind's lights only where `stencil_actor` marked it.
     if (draw.params0.x != 0.0)
     {
-        color += D4DirectLight(m, v, pass.heroDir.xyz, pass.heroColor.rgb);
-        color += D4DirectLight(m, v, pass.hero2Dir.xyz, pass.hero2Color.rgb);
+        let first = (int(draw.params0.x) - 1) * 4;
+        color += D4DirectLight(m, v, pass.actorLights[first].xyz, pass.actorLights[first + 1].rgb);
+        color += D4DirectLight(m, v, pass.actorLights[first + 2].xyz, pass.actorLights[first + 3].rgb);
     }
     // The effects' lights reach everything, as the game's deferred ones do.
     let locals = int(pass.localInfo.x);
@@ -806,14 +818,13 @@ D4Shade ShadeD4(PSInput input, D4GBuffer gb)
         color += D4LocalLight(m, v, input.worldPos, i);
 
     // The ambient as `gbuffer_light_ibl_env_sh` reads it, AO/pi *
-    // albedo(1-metal) * (1 - lerp(f0, albedo, metal)) * E, with the
-    // hemisphere's radiance standing for E/pi; the specular as
+    // albedo(1-metal) * (1 - lerp(f0, albedo, metal)) * E; the specular as
     // `gbuffer_light_ibl_env` does, AO * (F0 A + B) * the environment toward
-    // the reflection, the hemisphere standing for its prefiltered cube.
+    // the reflection, its two bands standing for the prefiltered cube.
     let f0 = lerp(float3(0.0426, 0.0426, 0.0426), m.albedo, m.metal);
     let env = D4SplitSum(m.roughness, saturate(dot(m.n, v)));
-    color += m.albedo * (1.0 - m.metal) * (1.0 - f0) * D4Hemisphere(m.n) * m.ao;
-    color += (f0 * env.x + env.y) * D4Hemisphere(reflect(-v, m.n)) * m.ao;
+    color += m.albedo * (1.0 - m.metal) * (1.0 - f0) * D4SkyDiffuse(m.n) * m.ao;
+    color += (f0 * env.x + env.y) * D4SkyRadiance(reflect(-v, m.n)) * m.ao;
 
     // Emission: the albedo times the stored intensity [inferred], read back
     // through RT1.z's eight bits, where the code 0 is none. It was stored

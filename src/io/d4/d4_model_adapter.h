@@ -356,6 +356,8 @@ public:
     ///        node's world (`BoneWorld·transformInv[bone]·hp.transform`). False
     ///        when the appearance has no such hardpoint.
     bool Hardpoint(u32 hash, i32& node, Matrix44f& offset) const;
+    /// @brief Hardpoint @p hash's place at rest, in the model's metres.
+    std::optional<Vector3f> HardpointRest(u32 hash) const;
 
     // ---- the drawable ----
 

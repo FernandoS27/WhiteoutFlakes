@@ -135,6 +135,15 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         service.Settings().SetSc2TilesetLight(false, *s);
     if (auto* s = ini.Get(KeyOf("HeroesTilesetLight")))
         service.Settings().SetSc2TilesetLight(true, *s);
+    if (auto* s = ini.Get(KeyOf("D3Weather")))
+        service.Settings().SetD3Weather(*s);
+    if (auto* s = ini.Get(KeyOf("D4Weather")))
+        service.Settings().SetD4Weather(*s);
+    if (auto* s = ini.Get(KeyOf("D4TimeOfDay"))) {
+        i32 v = 0;
+        if (ParseInt(*s, v) && v >= 0)
+            service.Settings().SetD4TimeOfDayMinutes(static_cast<u32>(v));
+    }
     // The key predates DebugView and keeps its name: the values are the same
     // integers, and one that is not a view turns the debug view off.
     if (auto* s = ini.Get(KeyOf("HdDebugMode")); s && view == ViewKeys::Renderer) {
@@ -333,6 +342,9 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
             ToString(static_cast<u32>(held.lighting.value_or(service.Settings().GetLightingMode()))));
     ini.Set(KeyOf("Sc2TilesetLight"), service.Settings().Sc2TilesetLight(false));
     ini.Set(KeyOf("HeroesTilesetLight"), service.Settings().Sc2TilesetLight(true));
+    ini.Set(KeyOf("D3Weather"), service.Settings().D3Weather());
+    ini.Set(KeyOf("D4Weather"), service.Settings().D4Weather());
+    ini.Set(KeyOf("D4TimeOfDay"), ToString(static_cast<i32>(service.Settings().D4TimeOfDayMinutes())));
     ini.Set(KeyOf("Tileset"), ToString(static_cast<u32>(io::GetCurrentTileset())));
     ini.Set(KeyOf("IblMode"), ToString(static_cast<u32>(held.ibl.value_or(service.Settings().GetIblMode()))));
     if (const auto* shadow = service.GetShadowService()) {

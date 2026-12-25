@@ -5,11 +5,13 @@
 #include "core/tonemap_math.h"
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
+#include "core/render_profile.h"
 #include "renderer/camera.h"
 #include "renderer/debug/draw_trace_hooks.h"
 #include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/effects/d4_actor_effects.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/model/model_loader.h"
 #include "renderer/model/render_model.h"
 #include "renderer/profiles/diablo4/d4_game_display.h"
 #include "renderer/profiles/diablo4/d4_game_forward.h"
@@ -19,6 +21,7 @@
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
@@ -124,11 +127,30 @@ D4StandardShading::D4StandardShading(RenderService& rs)
 
 std::vector<effects::D4WorldLight> D4StandardShading::LocalLights() const {
     std::vector<const model::Actor*> order;
-    for (const auto& [handle, actor] : rs_.Scene().Actors().All())
-        if (actor && actor->d4Effects && !actor->d4Effects->Lights().empty())
+    const model::Actor* player = nullptr;
+    for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
+        if (!actor)
+            continue;
+        if (actor->d4Effects && !actor->d4Effects->Lights().empty())
             order.push_back(actor.get());
+        const auto* table = core::SurfaceTableCast<D4SurfaceTable>(actor->render.surfaceTable.get());
+        if (table && table->PlayerLight() && (!player || actor->handle < player->handle))
+            player = actor.get();
+    }
     std::sort(order.begin(), order.end(), [](const model::Actor* a, const model::Actor* b) { return a->handle < b->handle; });
     std::vector<effects::D4WorldLight> out;
+    const D4WeatherLight& weather = rs_.Loader().D4WeatherLightNow();
+    const Vector3f& glow = weather.pointColor;
+    if (player && weather.pointRadius > 0.0f && (glow.x > 0.0f || glow.y > 0.0f || glow.z > 0.0f)) {
+        const auto* table = core::SurfaceTableCast<D4SurfaceTable>(player->render.surfaceTable.get());
+        effects::D4WorldLight l;
+        l.params.color = glow;
+        l.params.radius = weather.pointRadius;
+        l.params.falloffBias = weather.pointFalloffBias;
+        l.position = whiteout::transform_point(*table->PlayerLight(), player->ScaledWorldTransform());
+        l.unitsPerMetre = rs_.Pipeline().ActiveProfile().WorldScale();
+        out.push_back(l);
+    }
     for (const model::Actor* actor : order) {
         for (const effects::D4WorldLight& l : actor->d4Effects->Lights()) {
             const effects::D4LightParams& p = l.params;
@@ -376,7 +398,7 @@ bool D4StandardShading::BeginPass(const core::PassContext& ctx,
     const Vector3f eye = ctx.cameraPos;
     // The rig follows the viewer's camera, also while the casters see from the light.
     const Camera& camera = rs_.Pipeline().FrameCamera();
-    const D4LightRig rig = D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+    const D4LightRig rig = D4ViewerLightRig(camera.GetSource(), camera.GetTarget(), rs_.Loader().D4WeatherLightNow());
     auto* gfxDev = rs_.Pipeline().Gfx();
     // The casters never sample the map they lay.
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
@@ -392,14 +414,15 @@ bool D4StandardShading::BeginPass(const core::PassContext& ctx,
         c->depthAxis = DepthCopyViewAxis(ctx.view, ctx.projection, eye);
         c->sunDir = Xyz0(rig.sunDir);
         c->sunColor = Xyz0(rig.sunColor);
-        c->heroDir = Xyz0(rig.heroDir);
-        c->heroColor = Xyz0(rig.heroColor);
-        c->hero2Dir = Xyz0(rig.hero2Dir);
-        c->hero2Color = Xyz0(rig.hero2Color);
+        Vector4f* light = c->actorLights;
+        for (const auto* pair : {&rig.hero, &rig.monster})
+            for (const D4LightRig::Direct& d : *pair) {
+                *light++ = Xyz0(d.dir);
+                *light++ = Xyz0(d.color);
+            }
+        std::copy(rig.ambient.begin(), rig.ambient.end(), c->ambient);
         const std::vector<u32>& splitSum = D4SplitSumTable();
         std::copy(splitSum.begin(), splitSum.end(), c->splitSum);
-        c->skyColor = Xyz0(rig.skyColor);
-        c->groundColor = Xyz0(rig.groundColor);
         // The tone map's: the G-buffer's emission and the VFX colour are
         // stored divided by it, as the game's are.
         c->exposure = {rs_.Pipeline().FrameDisplayCurve().exposure, 0.0f, 0.0f, 0.0f};
@@ -558,7 +581,7 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         std::copy(look.dye.begin(), look.dye.end(), c->dye);
         std::copy(look.roughness.begin(), look.roughness.end(), c->roughness);
         c->world = item.view->worldTransform.transpose();
-        c->params0 = {table->HeroLights() ? 1.0f : 0.0f, geo.geosetAlpha * item.view->parentVisibility, 0.0f,
+        c->params0 = {table->HeroLights() ? 1.0f : table->MonsterLights() ? 2.0f : 0.0f, geo.geosetAlpha * item.view->parentVisibility, 0.0f,
                       key.blended ? 1.0f : 0.0f};
         gfxDev->UnmapBuffer(drawCb_);
     }

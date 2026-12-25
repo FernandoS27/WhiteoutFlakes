@@ -62,14 +62,14 @@ struct ParticlePSInput
 // The lit vertex program's light (v2152, v2515): each light's Lambert over
 // pi in front, and behind its wrap, saturate(-n.l + 0.3) * 0.984496 over pi;
 // in front too the ambient's L1 irradiance over pi. The viewer's rig stands
-// for the game's lights: its sun for the sun, its hemisphere for the probe
+// for the game's lights: its sun for the sun, its ambient for the probe
 // (as in d4_standard.slang); the hero lights reach actors alone. The sun's
 // cascades and the cloud map read as open sky [inferred: nothing casts on a
 // lone particle], and its other lights as none.
 void ParticleLight(float3 n, out float3 front, out float3 back)
 {
     let l = pass.sunDir.xyz;
-    front = D4Hemisphere(n) + (saturate(dot(n, l)) * 0.31831) * pass.sunColor.rgb;
+    front = D4SkyDiffuse(n) + (saturate(dot(n, l)) * 0.31831) * pass.sunColor.rgb;
     back = (0.31831 * (saturate(dot(-n, l) + 0.3) * 0.984496)) * pass.sunColor.rgb;
 }
 

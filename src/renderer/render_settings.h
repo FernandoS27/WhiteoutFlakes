@@ -811,6 +811,28 @@ public:
         sc2TilesetLight_[heroes ? 1 : 0] = std::move(id);
     }
 
+    // What lights a Diablo IV scene: a `Weather` by name (empty is
+    // weather_default) and the time of day in minutes; and a Diablo III one
+    // (empty is the viewer's own rig).
+    const std::string& D4Weather() const {
+        return d4Weather_;
+    }
+    void SetD4Weather(std::string name) {
+        d4Weather_ = std::move(name);
+    }
+    u32 D4TimeOfDayMinutes() const {
+        return d4TimeOfDay_;
+    }
+    void SetD4TimeOfDayMinutes(u32 minutes) {
+        d4TimeOfDay_ = minutes % 1440u;
+    }
+    const std::string& D3Weather() const {
+        return d3Weather_;
+    }
+    void SetD3Weather(std::string name) {
+        d3Weather_ = std::move(name);
+    }
+
     u32 BackgroundColorRaw() const {
         return backgroundColor_.load();
     }
@@ -1065,6 +1087,8 @@ private:
     // Lighting + clear color.
     std::atomic<u8> lightingMode_{static_cast<u8>(LightingMode::InGame)};
     std::string sc2TilesetLight_[2];
+    std::string d4Weather_, d3Weather_;
+    u32 d4TimeOfDay_ = 720;
     std::atomic<u32> backgroundColor_{0x00453A35u};
     std::atomic<u32> meshSelectedColor_{kOverlayColorUnset};
     std::atomic<u32> meshHoveredColor_{kOverlayColorUnset};

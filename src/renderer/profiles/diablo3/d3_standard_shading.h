@@ -271,7 +271,7 @@ private:
     Matrix44f passProjGame_ = Matrix44f::identity();
     Vector3f passCameraGame_ = {0.0f, 0.0f, 0.0f};
     f32 passTimeSeconds_ = 0.0f;
-    LightingMode passLighting_ = LightingMode::InGame;
+    D3Lighting passLighting_;
     Vector3f passCameraPos_ = {0.0f, 0.0f, 0.0f};
     core::DebugFrame passDebug_;
     core::DebugTargetInfo passDebugTarget_;

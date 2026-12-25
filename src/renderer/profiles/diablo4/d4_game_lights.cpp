@@ -6,6 +6,7 @@
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
+#include "renderer/profiles/diablo4/d4_sky_cube.h"
 
 #include "compiled_shaders.h"
 
@@ -36,13 +37,13 @@ constexpr u32 kCbRingSlots = 256;
 constexpr i32 kSlotRt0 = 1, kSlotRt1 = 6, kSlotRt2 = 4, kSlotRt3 = 5, kSlotDepth = 39, kSlotProbe = 9,
               kSlotSplitSum = 19, kSlotCascade = 22;
 
-// The stencil bits (§10.2 §4): a light's, the probes', a hero's.
-constexpr u8 kBitLight = 0x01, kBitProbe = 0x02, kBitHero = 0x20;
+// The stencil bits (§10.2 §4): a light's, the probes', a hero's, a monster's.
+constexpr u8 kBitLight = 0x01, kBitProbe = 0x02, kBitHero = 0x20, kBitMonster = 0x80;
 
 constexpr i32 kSplitSumSize = 256;
 constexpr u32 kHammersley = 1024;
-// The hemisphere's cube, one mip: route A reads it unfiltered at any roughness.
-constexpr i32 kEnvironmentSize = 32;
+constexpr gfx::Format kSkyFormat = gfx::Format::R16G16B16A16_FLOAT;
+constexpr i32 kSkySampler = 4; // the engine's trilinear clamp
 
 // The game's sampler compares the receiver to the map LESS_EQUAL [inferred];
 // route A's casters keep a slope bias, and its receivers a normal offset this
@@ -145,6 +146,7 @@ bool D4GameLights::Init(bool module) {
     cbDraw_ = ring(sizeof(D4ModuleDrawCb));
     compositeCb_ =
         dev->CreateBuffer({.size = 3 * sizeof(Vector4f), .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable});
+    skyCb_ = ring(2 * sizeof(Vector4f));
     using namespace whiteout::flakes::Shaders;
     vsScreen_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Vertex, WDX_D4_FLAKES_BLOBS(D4GameScreenVS));
     psMark_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameMarkPS));
@@ -155,6 +157,7 @@ bool D4GameLights::Init(bool module) {
         D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameCompositeMrtPS));
     psCompositeGround_ =
         D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameCompositeGroundPS));
+    psSkyTurn_ = D4CreateFlakesShader(*dev, gfx::ShaderStage::Pixel, WDX_D4_FLAKES_BLOBS(D4GameSkyTurnPS));
 
     gfx::TextureDesc td{};
     td.width = td.height = 1;
@@ -217,20 +220,21 @@ void D4GameLights::ReleaseGpu() {
     for (auto& [id, s] : samplers_)
         dev->Destroy(s);
     samplers_.clear();
-    for (gfx::TextureHandle* t : {&splitSum_, &hammersley_, &environment_, &white_}) {
+    for (gfx::TextureHandle* t : {&splitSum_, &hammersley_, &sky_, &environment_, &white_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
-    for (gfx::BufferHandle* b : {&cbStatic_, &cbCommon_, &cbOther_, &cbLights_, &cbDraw_, &compositeCb_}) {
+    for (gfx::BufferHandle* b : {&cbStatic_, &cbCommon_, &cbOther_, &cbLights_, &cbDraw_, &compositeCb_, &skyCb_}) {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
     for (gfx::ShaderHandle* s : {&vsScreen_, &psMark_, &psDepthCopy_, &psAmbient_, &psComposite_, &psCompositeMrt_,
-                                 &psCompositeGround_}) {
+                                 &psCompositeGround_, &psSkyTurn_}) {
         dev->Destroy(*s);
         *s = gfx::ShaderHandle::Invalid;
     }
-    environmentSky_ = environmentGround_ = {-1.0f, -1.0f, -1.0f};
+    skyOf_ = nullptr;
+    environmentScale_ = {-1.0f, -1.0f, -1.0f};
     builtFor_ = nullptr;
     module_ = nullptr;
     builtModule_ = false;
@@ -293,7 +297,9 @@ gfx::PipelineHandle D4GameLights::PipelineFor(Program which, const D4GameScreenP
                       .dstAlpha = gfx::BlendFactor::InvSrcAlpha};
         break;
     default:
-        desc.depthStencil.stencilReadMask = which == Program::Character ? kBitLight | kBitHero : kBitLight;
+        desc.depthStencil.stencilReadMask = which == Program::Character   ? kBitLight | kBitHero
+                                             : which == Program::Monster ? kBitLight | kBitMonster
+                                                                         : kBitLight;
         desc.blend = {.enable = true, .srcColor = gfx::BlendFactor::One, .dstColor = gfx::BlendFactor::One,
                       .srcAlpha = gfx::BlendFactor::One, .dstAlpha = gfx::BlendFactor::One, .alphaWrite = false};
         break;
@@ -306,7 +312,7 @@ gfx::PipelineHandle D4GameLights::PipelineFor(Program which, const D4GameScreenP
     return pipelines_[which] = pso;
 }
 
-// variant: 0 the depth copy, 1 the stencil mark, 2 the ambient's add, 3 the
+// variant: 0 the depth copy and the sky's turn, 1 the stencil mark, 2 the ambient's add, 3 the
 // composite, 4 the composite with route A's MRT, 5 and 6 the ground's under
 // each (CompositePipeline).
 gfx::PipelineHandle D4GameLights::FlakesPipeline(gfx::ShaderHandle ps, gfx::Format color, u32 variant) {
@@ -379,36 +385,52 @@ bool D4GameLights::MakeSplitSum(const D4GameScreenProgram& p) {
 }
 
 void D4GameLights::MakeEnvironment(const D4LightRig& rig) {
-    const auto same = [](const Vector3f& a, const Vector3f& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (environment_ != gfx::TextureHandle::Invalid && same(rig.skyColor, environmentSky_) &&
-        same(rig.groundColor, environmentGround_))
-        return;
     auto* dev = device_();
-    dev->Destroy(environment_);
-    // D3D's faces +X, -X, +Y, -Y, +Z, -Z; the direction's z alone matters.
-    constexpr i32 n = kEnvironmentSize;
-    std::vector<f32> texels(6 * n * n * 4);
-    f32* out = texels.data();
-    for (i32 face = 0; face < 6; ++face)
-        for (i32 y = 0; y < n; ++y)
-            for (i32 x = 0; x < n; ++x) {
-                const f32 u = 2.0f * (static_cast<f32>(x) + 0.5f) / n - 1.0f;
-                const f32 v = 2.0f * (static_cast<f32>(y) + 0.5f) / n - 1.0f;
-                const f32 z[6] = {-u, u, v, -v, 1.0f, -1.0f};
-                const f32 t = 0.5f * z[face] / std::sqrt(1.0f + u * u + v * v) + 0.5f;
-                *out++ = rig.groundColor.x + (rig.skyColor.x - rig.groundColor.x) * t;
-                *out++ = rig.groundColor.y + (rig.skyColor.y - rig.groundColor.y) * t;
-                *out++ = rig.groundColor.z + (rig.skyColor.z - rig.groundColor.z) * t;
-                *out++ = 1.0f;
-            }
+    // A rig with no sky takes the last one's light out of the cube.
+    if (!rig.sky && environment_ == gfx::TextureHandle::Invalid)
+        return;
     gfx::TextureDesc td{};
-    td.width = td.height = n;
+    td.width = td.height = D4SkyCube::kSize;
+    td.mipLevels = D4SkyCube::kMips;
     td.arraySize = 6;
     td.isCube = true;
-    td.format = gfx::Format::R32G32B32A32_FLOAT;
-    environment_ = dev->CreateTexture(td, texels.data());
-    environmentSky_ = rig.skyColor;
-    environmentGround_ = rig.groundColor;
+    td.format = kSkyFormat;
+    if (rig.sky && skyOf_ != rig.sky) {
+        dev->Destroy(sky_);
+        sky_ = dev->CreateTexture(td, rig.sky->texels.data());
+        skyOf_ = rig.sky;
+        environmentScale_ = {-1.0f, -1.0f, -1.0f};
+    }
+    if (environment_ == gfx::TextureHandle::Invalid) {
+        td.usage = gfx::TextureUsage::RenderTarget | gfx::TextureUsage::ShaderResource;
+        environment_ = dev->CreateTexture(td, nullptr);
+    }
+    const Vector3f k = rig.sky ? rig.skyScale : Vector3f{0.0f, 0.0f, 0.0f};
+    if (rig.skyTurn == environmentTurn_ && k.x == environmentScale_.x && k.y == environmentScale_.y &&
+        k.z == environmentScale_.z)
+        return;
+    environmentTurn_ = rig.skyTurn;
+    environmentScale_ = k;
+    auto* cmd = dev->GetImmediateContext();
+    const gfx::PipelineHandle pso = FlakesPipeline(psSkyTurn_, kSkyFormat, 0);
+    for (i32 mip = 0; mip < D4SkyCube::kMips; ++mip)
+        for (i32 face = 0; face < 6; ++face) {
+            auto* c = static_cast<Vector4f*>(dev->MapBuffer(skyCb_));
+            if (!c)
+                return;
+            c[0] = {std::cos(-rig.skyTurn), std::sin(-rig.skyTurn), static_cast<f32>(face), static_cast<f32>(mip)};
+            c[1] = {k.x, k.y, k.z, 0.0f};
+            dev->UnmapBuffer(skyCb_);
+            if (!cmd->BeginColorSubresourcePass(&environment_, 1, static_cast<u32>(mip), static_cast<u32>(face), nullptr))
+                return;
+            cmd->BindPipeline(pso);
+            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, skyCb_);
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, sky_);
+            cmd->BindSampler(gfx::ShaderStage::Pixel, 0, SamplerFor(kSkySampler));
+            cmd->Draw(3);
+            cmd->EndRenderPass();
+        }
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, gfx::TextureHandle::Invalid);
 }
 
 bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms& programs, const Frame& frame,
@@ -614,21 +636,24 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
         draw(Program::Sun, programs.sun, statics, b1, b4, b7, kBitLight);
     }
 
-    // The hero lights: directional, their cylinder unbounded (§10.2 §5.5).
-    if (frame.heroLights) {
-        const std::pair<Vector3f, Vector3f> heroes[2] = {{frame.rig.heroDir, frame.rig.heroColor},
-                                                         {frame.rig.hero2Dir, frame.rig.hero2Color}};
-        for (const auto& [toLight, color] : heroes) {
-            if (color.x < 1e-6f && color.y < 1e-6f && color.z < 1e-6f)
-                continue;
-            D4CbLights b7{};
-            const Vector3f dir = Normalized(TimesRotation(toLight, view.view));
-            b7[743] = {0.0f, 0.0f, 0.0f, 0.0f};
-            b7[744] = Xyzw({-dir.x, -dir.y, -dir.z}, 0.0f);
-            b7[745] = Xyzw(color, 1.0f);
-            b7[746] = {1e9f, 2e9f, 1e9f, 2e9f};
-            draw(Program::Character, programs.character, statics, common, other, b7, kBitLight | kBitHero);
-        }
+    // The heroes' lights and the monsters': directional, their cylinder
+    // unbounded (§10.2 §5.5), each on the pixels its kind marked.
+    if (frame.actorLights) {
+        const auto direct = [&](const std::array<D4LightRig::Direct, 2>& pair, Program which, u8 bit) {
+            for (const D4LightRig::Direct& l : pair) {
+                if (l.color.x < 1e-6f && l.color.y < 1e-6f && l.color.z < 1e-6f)
+                    continue;
+                D4CbLights b7{};
+                const Vector3f dir = Normalized(TimesRotation(l.dir, view.view));
+                b7[743] = {0.0f, 0.0f, 0.0f, 0.0f};
+                b7[744] = Xyzw({-dir.x, -dir.y, -dir.z}, 0.0f);
+                b7[745] = Xyzw(l.color, 1.0f);
+                b7[746] = {1e9f, 2e9f, 1e9f, 2e9f};
+                draw(which, programs.character, statics, common, other, b7, kBitLight | bit);
+            }
+        };
+        direct(frame.rig.hero, Program::Character, kBitHero);
+        direct(frame.rig.monster, Program::Monster, kBitMonster);
     }
 
     // The effects' lights, as their packers write them (§10.2 §5.2-5.4), in

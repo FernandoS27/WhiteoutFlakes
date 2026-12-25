@@ -427,7 +427,7 @@ bool D3StandardShading::BeginPass(const core::PassContext& ctx,
     passCameraGame_ = {passCameraPos_.x / kScale, passCameraPos_.y / kScale,
                        passCameraPos_.z / kScale};
     passTimeSeconds_ = static_cast<f32>(rs_.Scene().GetAnimationTime()) * 0.001f;
-    passLighting_ = rs_.Settings().GetLightingMode();
+    passLighting_ = rigs_.Picked(rs_.Settings(), rs_.Scene().ActiveContentProvider());
 
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (auto* c = static_cast<D3PassCb*>(gfxDev->MapBuffer(passCb_))) {
@@ -523,9 +523,8 @@ void D3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
                       kScale)
             .world;
 
-    // The hero light rides the model, at its HP_light.
-    const Vector3f hero = whiteout::transform_point(table->HeroLight(), worldGame);
-    const auto rig = rigs_.Rig(passLighting_, hero, rs_.Scene().ActiveContentProvider(),
+    // The hero lights ride the model, at its HP_light and HP_head.
+    const auto rig = rigs_.Rig(passLighting_, D3SurfaceTable::LightPlaces(table, worldGame), rs_.Scene().ActiveContentProvider(),
                                surf->pass.sceneLights);
 
     if (auto* c = static_cast<D3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
@@ -788,9 +787,7 @@ bool D3StandardShading::DrawRetail(const render_detail::DrawItem& item,
     const D3UnitMatrices game =
         D3ToGameUnits(item.view->worldTransform, passView_, passProj_, kScale);
     const D3SurfaceTable* table = TableOf(*item.view);
-    const Vector3f hero =
-        whiteout::transform_point(table ? table->HeroLight() : kD3HeroLightFallback, game.world);
-    const auto rig = rigs_.Rig(passLighting_, hero, rs_.Scene().ActiveContentProvider(),
+    const auto rig = rigs_.Rig(passLighting_, D3SurfaceTable::LightPlaces(table, game.world), rs_.Scene().ActiveContentProvider(),
                                surf.pass.sceneLights);
 
     D3CBLights lights;

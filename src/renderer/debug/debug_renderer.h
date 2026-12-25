@@ -3,6 +3,7 @@
 #include "gfx/gfx.h"
 #include "renderer/debug/overlay_image_pass.h"
 #include "render_target.h"
+#include "renderer/scene_overlay.h"
 #include "types.h"
 #include "whiteout/flakes/types.h"
 
@@ -80,6 +81,7 @@ private:
 
     gfx::BufferHandle gridVB_ = gfx::BufferHandle::Invalid;
     i32 gridVertCount_ = 0;
+    std::vector<OverlayVertex> gridLines_; ///< The same lines, for a curve that maps their colours.
     /// The axis colours the grid was built with (`RenderSettings`), so a
     /// change of them builds it again.
     u32 gridAxisX_ = 0;

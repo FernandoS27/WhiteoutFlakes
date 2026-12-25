@@ -62,6 +62,7 @@
 #include "renderer/profiles/diablo4/d4_pose_history.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
+#include "renderer/profiles/diablo4/d4_weather_light.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
 #endif
 #include "renderer/profiles/wc3/wc3_shading.h"
@@ -198,7 +199,8 @@ void SortD4Decals(std::vector<particle::EmitterDrawList>& draws, const Vector3f&
 profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 width, i32 height, f32 units,
                                                        f32 exposure, f32 time, u32 anisotropy,
                                                        std::span<const effects::D4WorldLight> locals,
-                                                       const profiles::diablo4::D4PoseHistory& history) {
+                                                       const profiles::diablo4::D4PoseHistory& history,
+                                                       const profiles::diablo4::D4LightRig& rig) {
     profiles::diablo4::D4GameForward::Frame f;
     f.view = camera.GetViewMatrix();
     f.projection = camera.ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
@@ -210,9 +212,14 @@ profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 
     f.exposure = exposure;
     f.time = time;
     f.anisotropy = anisotropy;
-    f.rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+    f.rig = rig;
     f.locals = locals;
     return f;
+}
+
+// The weather's map from the scene to the display, at the frame's exposure.
+profiles::diablo4::D4GameDisplay::Tone D4Tone(f32 exposure, const profiles::diablo4::D4WeatherLight& weather) {
+    return {exposure, weather.whiteLevel, weather.grading};
 }
 #endif
 } // namespace
@@ -298,6 +305,14 @@ bls::BlsShaderCache* RenderPipeline::ShaderCache() {
     return impl_->blsShaderCache_.get();
 }
 
+#if WDX_ENABLE_D4
+profiles::diablo4::D4LightRig RenderPipeline::D4Rig() {
+    const Camera& camera = FrameCamera();
+    return profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget(),
+                                               rs_.Loader().D4WeatherLightNow());
+}
+#endif
+
 core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     const f32 exposure = rs_.Settings().GetTonemapExposure();
     core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
@@ -305,9 +320,14 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     if (profile.Tonemap() == core::TonemapRule::D2r)
         c.kind = core::DisplayCurve::Kind::D2r;
     if (profile.Tonemap() == core::TonemapRule::D4) {
-        // The host's exposure scales weather_default's, so its 1 is EV 1.
+        // The host's exposure scales the weather's, so its 1 is the game's look.
         c.kind = core::DisplayCurve::Kind::D4;
-        c.exposure = core::kD4WeatherExposure * exposure;
+#if WDX_ENABLE_D4
+        const auto& weather = rs_.Loader().D4WeatherLightNow();
+        c.exposure = weather.exposure * exposure;
+        c.d4WhiteLevel = weather.whiteLevel;
+        c.d4Clut = weather.grading ? &weather.grading->clut : nullptr;
+#endif
     }
 #if WDX_ENABLE_OVERWATCH
     if (profile.Tonemap() == core::TonemapRule::Ow) {
@@ -3400,8 +3420,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return;
         WDX_CPU_ZONE("D4ShadowPass");
         WDX_GPU_ZONE(cmd, "D4ShadowPass");
-        const Camera& camera = FrameCamera();
-        const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+        const auto rig = D4Rig();
         const auto frame = profiles::diablo4::D4KeyShadowFrame(center, radius, rig.sunDir,
                                                                D4StandardShading::kShadowResolution);
         if (!RenderKeyShadowCasters(core::ShadingModelId::D4Standard, D4StandardShading::kShadowSlot,
@@ -3428,11 +3447,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (!d4GameDrawn || !d4->Game().CanLight() || !d4->Game().LightPrograms())
             return;
         WDX_GPU_ZONE(cmd, "D4GameLights");
-        const Camera& camera = FrameCamera();
         const KeyShadowCascade shadow = FrameKeyShadow();
         const std::vector<effects::D4WorldLight> locals = d4->LocalLights();
         profiles::diablo4::D4GameLights::Frame frame;
-        frame.rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+        frame.rig = D4Rig();
         frame.shadowMap = shadow.map;
         frame.worldToShadow = shadow.worldToShadow;
         frame.shadowHalfExtent = shadow.halfExtent;
@@ -4790,6 +4808,12 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
                 .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
             });
     }
+#if WDX_ENABLE_D4
+    if (rule == core::TonemapRule::D4 && impl_->d4ClutOf_ != rs_.Loader().D4WeatherLightNow().grading) {
+        impl_->gfx_->Destroy(impl_->d4Clut_);
+        impl_->d4Clut_ = gfx::TextureHandle::Invalid;
+        impl_->d4ClutOf_ = rs_.Loader().D4WeatherLightNow().grading;
+    }
     if (rule == core::TonemapRule::D4 && impl_->d4Clut_ == gfx::TextureHandle::Invalid) {
         gfx::TextureDesc desc;
         desc.width = core::kD4ClutSize;
@@ -4797,8 +4821,10 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
         desc.arraySize = core::kD4ClutSize;
         desc.format = gfx::Format::R16G16B16A16_FLOAT;
         desc.usage = gfx::TextureUsage::ShaderResource;
-        impl_->d4Clut_ = impl_->gfx_->CreateTexture(desc, core::D4Clut().data());
+        const std::vector<u16>& table = impl_->d4ClutOf_ ? impl_->d4ClutOf_->clut : core::D4Clut();
+        impl_->d4Clut_ = impl_->gfx_->CreateTexture(desc, table.data());
     }
+#endif
     if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid ||
         impl_->profileTonemapPs_ == gfx::ShaderHandle::Invalid ||
         impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid ||
@@ -4850,7 +4876,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                           (rs_.Settings().D4RouteB() || rs_.Settings().D4Module()) && d4->Game().CanLight() &&
                           ActiveProfile().Tonemap() == core::TonemapRule::D4 &&
                           d4->GameDisplay().Map(*d4Programs, target.hdrColor, target.width, target.height,
-                                                FrameDisplayCurve().exposure,
+                                                D4Tone(FrameDisplayCurve().exposure, rs_.Loader().D4WeatherLightNow()),
                                                 d4->Game().ModuleFrame() ? &d4->Game().Module() : nullptr);
 #else
     constexpr bool d4RouteB = false;
@@ -4969,7 +4995,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             const core::FilmicCurve& f = curve.filmic;
             const f32 filmic[12] = {curve.exposure, f.white, encodes, 0.0f, f.a, f.b, f.c, f.d, f.e, f.f};
             const f32 cb[8] = {curve.exposure,
-                               d4 ? core::kD4WhiteLevel : curve.sc2WhitePoint,
+                               d4 ? curve.d4WhiteLevel : curve.sc2WhitePoint,
                                d4 ? core::kD4BloomPreserve : static_cast<f32>(curve.sc2Operator),
                                curve.sc2SceneLinear ? 1.0f : 0.0f,
                                encodes,
@@ -5701,10 +5727,11 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
                                                   .exposure = FrameDisplayCurve().exposure,
                                                   .anisotropy = rs_.Settings().TextureAnisotropy(),
                                                   .time = rs_.Scene().GetAnimationTime() * 0.001f};
-    const auto rig = profiles::diablo4::D4ViewerLightRig(camera.GetSource(), camera.GetTarget());
+    const auto rig = D4Rig();
     frame.sunDir = rig.sunDir;
     frame.sunTint = rig.sunTint;
     frame.sunIntensity = rig.sunIntensity;
+    frame.timeOfDay = rig.timeOfDay;
     frame.units = ActiveProfile().WorldScale();
     auto* cmd = impl_->gfx_->GetImmediateContext();
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
@@ -5721,7 +5748,7 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
         using Pass = profiles::diablo4::D4GameForward::Pass;
         const profiles::diablo4::D4GameForward::Frame moduleFrame =
             D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure, frame.time,
-                          frame.anisotropy, {}, *d4->Game().History());
+                          frame.anisotropy, {}, *d4->Game().History(), rig);
         const auto build = [&](particle::D4Stage stage, Pass pass, std::vector<particle::EmitterDrawList>& draws,
                                const profiles::diablo4::D4GameForward::Frame& passFrame) {
             std::vector<Vertex> unused;
@@ -6343,7 +6370,7 @@ void RenderPipeline::RenderTransparentScene() {
             d4f.view = viewMat;
             d4f.projection = d4Projection;
             d4f.eye = camPos;
-            d4f.rig = profiles::diablo4::D4ViewerLightRig(FrameCamera().GetSource(), FrameCamera().GetTarget());
+            d4f.rig = D4Rig();
             impl_->d4Particles_->Init();
             impl_->d4Particles_->BeginFrame(d4Verts, d4f);
         }
@@ -6448,7 +6475,7 @@ void RenderPipeline::RenderTransparentScene() {
                                             ActiveProfile().WorldScale(), FrameDisplayCurve().exposure,
                                             rs_.Scene().GetAnimationTime() * 0.001f,
                                             rs_.Settings().TextureAnisotropy(), locals,
-                                            *impl_->d4Shading_->Game().History()));
+                                            *impl_->d4Shading_->Game().History(), D4Rig()));
     }
 #endif
 

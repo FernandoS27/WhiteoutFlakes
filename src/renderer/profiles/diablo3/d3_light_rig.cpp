@@ -1,5 +1,6 @@
 #include "renderer/profiles/diablo3/d3_light_rig.h"
 
+#include "renderer/render_settings.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/sno/d3/native/d3_native.h>
@@ -51,6 +52,14 @@ Vector4f ColorTimes(const d3n::ColorPath& c, const d3n::FloatPath& intensity) {
     const f32 k = PathStart(intensity) / 255.0f;
     return {static_cast<f32>(v & 0xFFu) * k, static_cast<f32>((v >> 8) & 0xFFu) * k,
             static_cast<f32>((v >> 16) & 0xFFu) * k, static_cast<f32>(v >> 24) * k};
+}
+
+// The way a light travels, `Light_CreateFromWeatherSlot`'s (cos az sin el,
+// sin az sin el, -cos el), @p turn added to the azimuth.
+Vector3f SunTravel(f32 zenith, f32 azimuth, f32 turn) {
+    constexpr f32 kDeg = 0.017453292519943295f;
+    const f32 el = zenith * kDeg, az = azimuth * kDeg + turn;
+    return {std::cos(az) * std::sin(el), std::sin(az) * std::sin(el), -std::cos(el)};
 }
 
 } // namespace
@@ -205,18 +214,20 @@ D3UnitMatrices D3ToGameUnits(const Matrix44f& scaledWorld, const Matrix44f& view
     return {scaledWorld * down, up * view * down, up * projection};
 }
 
-io::D3CoreTexture D3LightRigs::IrradianceFor(LightingMode mode) {
-    return mode == LightingMode::Glue ? io::D3CoreTexture::CharacterSelectIrradiance
-                                      : io::D3CoreTexture::Irradiance;
+io::D3CoreTexture D3LightRigs::IrradianceFor(const D3Lighting& lighting) {
+    return lighting.mode == LightingMode::Glue ? io::D3CoreTexture::CharacterSelectIrradiance
+                                               : io::D3CoreTexture::Irradiance;
 }
 
-f32 D3LightRigs::LightTurn(LightingMode mode) {
-    return mode == LightingMode::Glue ? 0.0f : kD3ViewerLightTurn;
+f32 D3LightRigs::LightTurn(const D3Lighting& lighting) {
+    if (lighting.mode == LightingMode::Glue)
+        return 0.0f;
+    return lighting.weather ? kD3WeatherLightTurn : kD3ViewerLightTurn;
 }
 
-Matrix44f D3LightRigs::IrradianceTurn(LightingMode mode) {
+Matrix44f D3LightRigs::IrradianceTurn(const D3Lighting& lighting) {
     // A rotation by minus the turn: n * m = (x c + y s, -x s + y c, z).
-    const f32 t = LightTurn(mode);
+    const f32 t = LightTurn(lighting);
     const f32 c = std::cos(t), s = std::sin(t);
     Matrix44f m = Matrix44f::identity();
     m.data[0][0] = c;
@@ -245,10 +256,73 @@ const d3n::Light* D3LightRigs::Load(const char* name, io::IContentProvider* prov
     return lights_.back().light.get();
 }
 
-std::vector<D3RigLight> D3LightRigs::Rig(LightingMode mode, const Vector3f& hero,
+D3WeatherLights D3WeatherLightsOf(const d3n::Weather& weather,
+                                  const std::function<std::optional<d3n::Light>(i32)>& light) {
+    const d3n::WeatherStateParams& s = weather.tState0;
+    D3WeatherLights out;
+    out.zenith = std::clamp(s.flSunZenith, 0.0f, 75.0f);
+    out.azimuth = s.flSunAzimuth;
+    using Place = D3WeatherLights::Place;
+    const auto add = [&](i32 sno, Place place) {
+        if (sno <= 0)
+            return;
+        if (const std::optional<d3n::Light> read = light(sno))
+            out.lights.push_back({D3RigLightOf(*read), place, static_cast<u32>(read->dwUnknown10)});
+    };
+    add(s.snoSunLightScene.id, Place::Sun);
+    add(s.snoSunLightActor.id, Place::Sun);
+    add(s.snoPlayerLightScene.id, Place::Hero);
+    add(s.snoPlayerLightActor.id, Place::Hero);
+    add(s.snoHeadLight.id, Place::Head);
+    return out;
+}
+
+D3Lighting D3LightRigs::Picked(const RenderSettings& settings, io::IContentProvider* provider) {
+    D3Lighting out{settings.GetLightingMode(), nullptr};
+    const std::string& name = settings.D3Weather();
+    if (out.mode == LightingMode::Glue || name.empty() || !provider)
+        return out;
+    if (name != weatherName_ || provider != weatherFrom_) {
+        weatherName_ = name;
+        weatherFrom_ = provider;
+        weather_.reset();
+        const auto bytes = provider->ReadFile("Base/Weather/" + name + ".wth");
+        if (auto weather = bytes ? d3n::parseWeather(*bytes) : std::nullopt) {
+            // `WeatherStateParams_SetDefaults`' hero light is in no file, so
+            // its state's -1 is read by name.
+            const bool noHero = weather->tState0.snoPlayerLightActor.id <= 0;
+            D3WeatherLights read = D3WeatherLightsOf(*weather, [&](i32 sno) -> std::optional<d3n::Light> {
+                const auto file = provider->ReadFile(provider->PathForFileId(static_cast<u32>(sno)));
+                return file ? d3n::parseLight(*file) : std::nullopt;
+            });
+            if (noHero)
+                if (const d3n::Light* hero = Load("D3PlayerLight_Actor", provider))
+                    read.lights.push_back({D3RigLightOf(*hero), D3WeatherLights::Place::Hero,
+                                           static_cast<u32>(hero->dwUnknown10)});
+            weather_ = std::make_shared<const D3WeatherLights>(std::move(read));
+        }
+    }
+    out.weather = weather_;
+    return out;
+}
+
+std::vector<D3RigLight> D3LightRigs::Rig(const D3Lighting& lighting, const D3LightPlaces& places,
                                          io::IContentProvider* provider, bool scene) {
     std::vector<D3RigLight> rig;
-    if (mode == LightingMode::Glue) {
+    if (lighting.weather) {
+        const D3WeatherLights& w = *lighting.weather;
+        const u32 drawn = scene ? 0x5u : 0x10u;
+        for (const D3WeatherLights::Slot& slot : w.lights) {
+            if (slot.reach != 0 && (slot.reach & drawn) == 0)
+                continue;
+            D3RigLight L = slot.light;
+            L.position = slot.place == D3WeatherLights::Place::Head ? places.head : places.hero;
+            L.direction = SunTravel(w.zenith, w.azimuth, LightTurn(lighting));
+            rig.push_back(L);
+        }
+        return rig;
+    }
+    if (lighting.mode == LightingMode::Glue) {
         // The friend panel places its light at the origin, oriented by its own
         // rotation (S:off_71010E5580).
         if (const auto* light = Load("Battlenet_FriendInfoPanel_Light", provider)) {
@@ -261,21 +335,18 @@ std::vector<D3RigLight> D3LightRigs::Rig(LightingMode mode, const Vector3f& hero
     }
     // `ManualSunLightScene` / `ManualSunLightActor` (CoreAssets 167 / 166) are
     // what a level's sun is copied onto; their templates stand in for one. The
-    // axis is `Light_CreateFromWeatherSlot`'s (cos az sin el, sin az sin el,
-    // -cos el) at `WeatherStateParams_SetDefaults`' zenith 45 and azimuth 50
+    // axis is at `WeatherStateParams_SetDefaults`' zenith 45 and azimuth 50
     // (S:0x71001C47E0), turned for a viewer. First, so it is the primary light.
     if (const auto* light = Load(scene ? "ManualSunLightScene" : "ManualSunLightActor", provider)) {
-        constexpr f32 kDeg = 0.017453292519943295f;
-        const f32 el = 45.0f * kDeg, az = 50.0f * kDeg + LightTurn(mode);
         D3RigLight L = D3RigLightOf(*light);
-        L.direction = {std::cos(az) * std::sin(el), std::sin(az) * std::sin(el), -std::cos(el)};
+        L.direction = SunTravel(45.0f, 50.0f, LightTurn(lighting));
         rig.push_back(L);
     }
     // The hero light rides the hero. Its falloff reads the distance from its
     // vertical axis, but its diffuse the full vector to it, so its height counts.
     if (const auto* light = Load(scene ? "D3PlayerLight_Scene" : "D3PlayerLight_Actor", provider)) {
         D3RigLight L = D3RigLightOf(*light);
-        L.position = hero;
+        L.position = places.hero;
         rig.push_back(L);
     }
     return rig;

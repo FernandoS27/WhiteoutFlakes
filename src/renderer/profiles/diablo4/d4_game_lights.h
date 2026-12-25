@@ -67,8 +67,9 @@ public:
     /// What a frame lights with, world space.
     struct Frame {
         D4LightRig rig;
-        /// The hero lights reach the pixels a hero's draws marked (0x20).
-        bool heroLights = true;
+        /// The direct lights reach the pixels a hero's draws marked (0x20),
+        /// and a monster's (0x80).
+        bool actorLights = true;
         /// The key light's map, world to its NDC (depth 0 to 1); none leaves
         /// the sun unshadowed.
         gfx::TextureHandle shadowMap = gfx::TextureHandle::Invalid;
@@ -104,7 +105,8 @@ public:
     gfx::TextureHandle DepthCopy() const {
         return depthCopy_;
     }
-    /// The split-sum table (slot 19) and the sky's cube (the probe, slot 9);
+    /// The split-sum table (slot 19) and the sky's cube (the probe, slot 9),
+    /// turned to the rig and at its strength;
     /// Invalid before a draw has built them.
     gfx::TextureHandle SplitSum() const {
         return splitSum_;
@@ -130,7 +132,8 @@ public:
     bool Composite(const D4GameGBuffer& gbuffer, const SceneTarget& target, const Matrix44f& sceneProjection);
 
 private:
-    enum class Program : u8 { SplitSum, IblEnv, IblEnvSh, Sun, Character, Point, Spot, Capsule };
+    /// Monster is the Character program on a monster's marks.
+    enum class Program : u8 { SplitSum, IblEnv, IblEnvSh, Sun, Character, Monster, Point, Spot, Capsule };
 
     bool Init(bool module);
     void MakeTargets(i32 width, i32 height);
@@ -156,9 +159,12 @@ private:
     gfx::TextureHandle depthCopy_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle splitSum_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle hammersley_ = gfx::TextureHandle::Invalid;
+    /// The weather's cube, and environment_ as it is turned from it.
+    gfx::TextureHandle sky_ = gfx::TextureHandle::Invalid;
+    std::shared_ptr<const D4SkyCube> skyOf_;
     gfx::TextureHandle environment_ = gfx::TextureHandle::Invalid;
-    Vector3f environmentSky_{-1.0f, -1.0f, -1.0f};
-    Vector3f environmentGround_{-1.0f, -1.0f, -1.0f};
+    f32 environmentTurn_ = 0.0f;
+    Vector3f environmentScale_{-1.0f, -1.0f, -1.0f};
     /// 1 x 1 white: the cloud layers, and the cascade when there is no map.
     gfx::TextureHandle white_ = gfx::TextureHandle::Invalid;
     /// b0, b1, b4 and b7, written once a light draw.
@@ -169,6 +175,7 @@ private:
     /// The module's b1: b1 and b4 in D4ModuleDrawCb.
     gfx::BufferHandle cbDraw_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle compositeCb_ = gfx::BufferHandle::Invalid;
+    gfx::BufferHandle skyCb_ = gfx::BufferHandle::Invalid;
     std::map<Program, gfx::PipelineHandle> pipelines_;
     /// The game's programs' shaders; the module's are its bundles'.
     std::map<Program, std::pair<gfx::ShaderHandle, gfx::ShaderHandle>> programShaders_;
@@ -181,6 +188,7 @@ private:
     gfx::ShaderHandle psComposite_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psCompositeMrt_ = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle psCompositeGround_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle psSkyTurn_ = gfx::ShaderHandle::Invalid;
     bool drawn_ = false;
 };
 

@@ -43,6 +43,7 @@ class BlsShaderCache;
 }
 namespace profiles::diablo4 {
 class D4PoseHistory;
+struct D4LightRig;
 }
 namespace profiles::wc3 {
 class Wc3DebugPrograms;
@@ -473,6 +474,8 @@ private:
     // could be drawn.
     bool RenderKeyShadowCasters(core::ShadingModelId model, u32 shadowSlot, i32 resolution,
                                 const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map);
+    // Diablo IV's weather placed for the frame's camera.
+    profiles::diablo4::D4LightRig D4Rig();
     // @p target's last Diablo IV frame, this one's camera and poses kept for the next.
     const profiles::diablo4::D4PoseHistory& KeepD4Poses(RenderTarget& target);
     // Diablo IV's route B: the view's opaque D4 surfaces through the game's own
