@@ -4,9 +4,9 @@
 
 Tutorial
 
-One box becomes a small house: a floor, walls, an overhanging roof with a ridge, a recessed gable and bevelled corners. Then one end is mirrored onto the other, the walls are cut for more points, and the whole of it is bent out of square. Ten steps, each a clip you can play, and all of it in the *Mesh* workspace.
+One box becomes a small house: a floor, walls, an overhanging roof with a ridge cap, a recessed gable at each end and bevelled corners. Then symmetry repeats what you do on one quarter of it, one cut gives the walls more places to bend, and the whole house is bent out of square. Ten steps, with clips you can play, and all of it in the *Mesh* workspace.
 
-![The finished house in the view: a bevelled floor slab, four walls and a pitched roof with a ridge cap.](../../resources/guide/img/house-done.webp)
+![The finished house from a corner: a slab with bevelled corners, four walls, a gable set back in its frame and a pitched roof whose ridge sags a little.](../../resources/guide/img/house-done.webp)
 
 Where the tutorial ends.
 
@@ -17,22 +17,20 @@ The steps follow a recording of the house being made, and each names what was pr
 <a id="tools"></a>
 ## What the house uses
 
-Ten things, each in the program's own words. The steps below say where each one is.
+Eight things, each in the program's own words. The steps below say where each one is.
 
 | Tool | What its tooltip says | Key |
 |---|---|---|
 | *Box* | Pick a shape, then click in the view to place it, size its base and raise it. It becomes a new mesh. |  |
 | *Polygon* | Polygons: triangles, quads and larger | <kbd>4</kbd> |
 | *Edge* | Edges; diagonals are not edges | <kbd>2</kbd> |
-| *Mesh* | Whole meshes: material, colour, flags, merge | <kbd>5</kbd> |
-| *Inset* | A ring of polygons inside the selection; the texture stays where it was | <kbd>I</kbd> |
 | *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd> |
 | *Chamfer* | Replace each selected edge with a strip | <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd> |
-| *Symmetrize* | Replace one side of the mesh with a mirror of the other | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
+| *Symmetry* | Keep the mesh mirrored while you edit one side of it. Press again to turn it off | <kbd>Shift</kbd>+<kbd>X</kbd> |
 | *Slice* | Cut the selected polygons along a plane | <kbd>Shift</kbd>+<kbd>K</kbd> |
-| *Control Gizmo* | Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| *Control Gizmo* | Put a lattice of control points round the selected polygons: moving its points bends them | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 
-Two more are not buttons. The **wheel** is the menu a right-click opens in the view; the steps use it to change level. And **Shift held as a gizmo drag begins** turns that drag into a tool, which is how the walls and the roof are raised.
+One more is not a button. **Shift held as a gizmo drag begins** turns that drag into a tool, which is how the walls, the roof and the frames round the gables are made.
 
 <a id="new"></a>
 ## 1. A new model
@@ -40,16 +38,16 @@ Two more are not buttons. The **wheel** is the menu a right-click opens in the v
 ![The ribbon's New button with its tooltip, New Model and its shortcut.](../../resources/guide/img/house-new.webp)
 
 1. Press *New* on the ribbon, or <kbd>Ctrl</kbd>+<kbd>N</kbd>.
-2. Give the model a name and choose the profile it is authored in. The recording calls it SimpleHouse and takes the classic Warcraft III profile.
+2. Choose the profile the model is authored in, and give the model a name. The recording takes Warcraft III (Definitive Edition) and leaves the name as it is.
 3. Press *Create*. The model opens in Edit Mode, empty. Choose *Mesh* on the rail if another workspace is showing.
 
-![The New Model dialog: a name field, three profiles to choose from, and Create and Cancel.](../../resources/guide/img/house-dialog.webp)
+![The New Model dialog: a name field, six profiles to choose from, and Create and Cancel.](../../resources/guide/img/house-dialog.webp)
 
 The dialog asks one question: Which profile is it authored in? That decides its materials, the file it is written as, and where its textures come from. The choice is not final: Another can be added later in the Profiles workspace.
 
 ![The whole window in Edit Mode with the Mesh workspace open: an empty grid in the view and the Mesh panel on the right.](../../resources/guide/img/house-empty.webp)
 
-An empty model in the Mesh workspace. The panel on the right has two tabs: *Overview*, which lists the model's meshes, and *Create*, which makes new ones.
+An empty model in the Mesh workspace. The panel on the right has two tabs: *Overview*, with the model's meshes and the tools for them, and *Create*, which makes new ones.
 
 <a id="floor"></a>
 ## 2. The floor: a box
@@ -57,13 +55,14 @@ An empty model in the Mesh workspace. The panel on the right has two tabs: *Over
 The floor is a flat box, and it is the only shape the house is made from. Everything after it is pulled out of this one mesh.
 
 1. Open the panel's *Create* tab and press *Box*.
-2. Click in the view where one corner of the floor goes. The panel counts the steps: the first is "Click the first corner, or drag out the base".
-3. Move the pointer. The base follows it across the grid. Click to set it.
+2. Click in the view where one corner of the floor goes. A line beside the pointer says what each step wants, and the first is "Click the first corner, or drag out the base".
+3. Move the pointer. The base follows it across the grid, with its width and length written beside the pointer. Click to set it.
 4. Move up. The box rises. Click when it is as thick as a floor slab should be. Until that last click, a right-click goes back a step.
+5. The slab in the recording comes out too wide. Switch the gizmo to scale (<kbd>R</kbd>) and drag the handle on its X axis inward: the slab gets narrower on that axis alone.
 
-[![A wide, flat box lying on the grid, just made, with the Create tab open beside it.](../../resources/guide/img/house-floor.webp)](../../resources/guide/img/house-floor-play.webp)
+[![A flat box lying on the grid, selected, with the scale gizmo on it and the Create tab open beside it.](../../resources/guide/img/house-floor.webp)](../../resources/guide/img/house-floor-play.webp)
 
-Three clicks: a corner, the base, the height.
+Three clicks make the slab: a corner, the base, the height. One drag then makes it narrower.
 
 The numbers beside *Size* follow the box while it grows. They are half-extents: half its width, half its depth and half its height.
 
@@ -72,18 +71,19 @@ The numbers beside *Size* follow the box while it grows. They are half-extents: 
 
 The walls come out of the floor's top face. That needs the face on its own, so the workspace has to pick polygons rather than whole meshes: that is its level.
 
-1. Right-click in the view. On the wheel choose *Level*, then *Polygon*. The key is <kbd>4</kbd>.
+1. Press *Polygon* in the ribbon's *Level* group, or <kbd>4</kbd>. The levels are also on the wheel, the menu a right-click opens in the view.
 2. Click the top of the slab. It takes the selection's colour and the gizmo appears on it.
-3. Switch the gizmo to scale (<kbd>R</kbd>). Hold <kbd>Shift</kbd>, then drag the gizmo inward. A ring of new polygons appears round the face and the face shrinks inside it. This margin is the step the walls stand back from.
+3. Switch the gizmo to scale (<kbd>R</kbd>). Hold <kbd>Shift</kbd>, then drag the square between the X and Y handles inward. A ring of new polygons appears round the face and the face shrinks inside it. This margin is the step the walls stand back from.
 4. Switch back to move (<kbd>W</kbd>). Hold <kbd>Shift</kbd> and drag the arrow that points up. The face rises and walls are built under it.
+5. Are the walls too low? Drag the same arrow again without <kbd>Shift</kbd>. That lifts the face and adds no new polygons.
 
 [![The slab with a smaller box standing on it: the walls, raised from the top face.](../../resources/guide/img/house-walls.webp)](../../resources/guide/img/house-walls-play.webp)
 
-Polygon level, then two Shift-drags: one with scale for the margin, one with move for the walls.
+Polygon level, then two Shift-drags: one with scale for the margin, one with move for the walls. The last drag, without Shift, makes the walls taller.
 
 > **Shift held as a gizmo drag begins makes new geometry.** A move extrudes the selection, a scale insets it and a rotation hinges it out of the surface, the way the ring turns. Without Shift the same drag only moves what is selected. Shift is read once, as the drag starts, and the whole drag is one step for *Undo* (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 
-While you drag, the label beside the gizmo gives the amount: a distance for a move, a factor for a scale. The Mesh panel repeats the gestures for the level you are in. At the Polygon level it reads: "Click select · Shift add · Ctrl toggle · Ctrl+Shift remove · Double-click loop · Shift-drag the gizmo extrudes · Right-click menu · Alt pan".
+While you drag, the label beside the gizmo gives the amount: a distance for a move, a factor for a scale. The Mesh panel repeats the gestures for the level you are in. At the Polygon level it reads: "Click select · Shift shortest path to it · Ctrl toggle · Ctrl+Shift remove · Double-click loop · Shift-drag the gizmo extrudes · Right-click menu · Alt pan".
 
 <a id="roof"></a>
 ## 4. The roof
@@ -92,13 +92,18 @@ The roof is the same two gestures, alternated: Shift-drag up for a new band, the
 
 1. Move tool, Shift-drag up a little. This short band is the underside of the eaves.
 2. Scale tool, no Shift: drag outward. The top face grows and the band flares past the walls. That is the overhang.
+
+[![The walls with a flared band on top that reaches out past them. The face on top is selected.](../../resources/guide/img/house-eaves.webp)](../../resources/guide/img/house-eaves-play.webp)
+
+The eaves: a short band raised from the walls, then widened past them.
+
 3. Move tool, Shift-drag up again, further. This is the lower part of the roof.
 4. Scale tool, no Shift, and this time drag only the handle that runs across the house. The face narrows on that axis alone, so the two long sides lean in and the ends stay upright.
 5. Once more: Shift-drag up, then narrow across until the top is a thin strip. That strip is the ridge.
 
-[![The house with a pitched roof in two slopes that overhangs the walls, seen from a corner.](../../resources/guide/img/house-roof.webp)](../../resources/guide/img/house-roof-play.webp)
+[![The house from one end: a roof in two slopes that overhangs the walls, narrowed to a thin strip at the top.](../../resources/guide/img/house-roof.webp)](../../resources/guide/img/house-roof-play.webp)
 
-Extrude, flare, extrude, narrow, extrude, narrow. The face on top stays selected throughout.
+Extrude, narrow, extrude, narrow. The face on top stays selected throughout.
 
 A handle on one of the gizmo's axes scales along that axis only, and the square between two axes scales both. The pitch is a matter of taste here: drag, look, drag again. Each release is one step to undo.
 
@@ -107,79 +112,116 @@ A handle on one of the gizmo's axes scales along that axis only, and the square 
 
 The strip left on top becomes a cap. Shift-drag it up with the move tool, then scale it along the length of the house, without Shift, so that it runs a little past both ends.
 
-[![The roof seen from above one end, with a raised cap along its ridge.](../../resources/guide/img/house-ridge.webp)](../../resources/guide/img/house-ridge-play.webp)
+[![The roof from the side, with a raised cap along its ridge that runs a little past both ends.](../../resources/guide/img/house-ridge.webp)](../../resources/guide/img/house-ridge-play.webp)
 
 One more extrusion, lengthened along the ridge.
 
 <a id="gable"></a>
-## 5. A recessed gable
+## 5. Two recessed gables
 
-The end wall under the roof is a gable. Here it is set back behind a frame, with the two tools the Shift-drags stand in for. Used as tools they show their amount as a number, and they wait for *Apply*.
+The end wall under the roof is a gable, and the house has two. Each is set back behind a frame, and both are made at once: a tool works on everything that is selected, wherever it is on the house.
 
-1. Click the upper polygon of the gable, then Ctrl-click the lower one. The panel counts two polygons.
-2. Press *Inset* in the panel's *Tool* section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · let go or click for the depth · Enter, Keypad Enter finishes".
-3. Press *Extrude*, or <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.
-4. Finish each tool with *Apply* or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.
+1. Click an empty part of the view to let go of the ridge. Then click the upper polygon of one gable and Ctrl-click the lower one.
+2. Turn the view to the other end and Ctrl-click its two polygons as well. The panel counts four.
+3. Switch to scale (<kbd>R</kbd>), hold <kbd>Shift</kbd> and drag the ball in the middle of the gizmo inward. The ball scales on all three axes, and each gable shrinks inside a frame of its own.
 
-[![One end of the house: the gable sits back inside a frame that follows the roof's outline.](../../resources/guide/img/house-gable.webp)](../../resources/guide/img/house-gable-play.webp)
+[![One end of the house: the two polygons of the gable are selected, inside a frame that follows the roof's outline.](../../resources/guide/img/house-gable.webp)](../../resources/guide/img/house-gable-play.webp)
 
-Inset for the frame, then a negative extrusion for the depth. Both are left on *Group*, so the two polygons move as one piece.
+Four polygons at two ends, and one Shift-drag for both frames.
+
+4. Press *Extrude* in the panel's *Build* group, or <kbd>A</kbd>. A small window with the tool's fields opens in the view.
+5. Drag the *Height* field to the left, below zero. The polygons go into the house instead of out of it.
+6. Look at both ends, then finish with *Apply* or <kbd>Enter</kbd>.
+
+[![The house from behind: the gable sits back inside its frame.](../../resources/guide/img/house-recess.webp)](../../resources/guide/img/house-recess-play.webp)
+
+A height below zero for both gables at once. The recording ends at about 12 units.
 
 A tool that is open has a small window beside the selection with its fields, and the same fields in the panel. Nothing is final until it is applied: <kbd>Esc</kbd> or a right-click drops it.
+
+On the way the recording changes *Type* from *Group* to *Local Normal*. The first moves polygons that touch as one piece, in one direction. The second moves each point straight out from the surface around it. A gable is flat, so both give the same recess here; on a rounded surface they differ.
 
 <a id="corners"></a>
 ## 6. Bevelled corners
 
 The floor slab has four sharp upright corners. Chamfer replaces each with a flat strip. It works on edges, so the level changes again.
 
-1. Right-click, *Level*, *Edge*; or <kbd>2</kbd>.
+1. Press *Edge* in the ribbon's *Level* group, or <kbd>2</kbd>.
 2. Click one upright corner edge of the slab. Orbit, and Ctrl-click the other three. The panel counts four edges.
-3. Press *Chamfer* in the panel, or <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".
+3. Press *Chamfer* in the panel, or <kbd>B</kbd>. Drag the arrow in the view, or the *Amount* field as the recording does, until the strips are wide enough. Then apply.
 
-[![The house from a low corner: each corner of the floor slab is cut off by a flat strip.](../../resources/guide/img/house-corners.webp)](../../resources/guide/img/house-corners-play.webp)
+[![The house from a corner: each corner of the floor slab is cut off by a flat strip.](../../resources/guide/img/house-corners.webp)](../../resources/guide/img/house-corners-play.webp)
 
 Four edges, one chamfer. With *Segments* at 1 each corner becomes a single flat face.
 
-<a id="mirror"></a>
-## 7. The other end, by mirror
+<a id="symmetry"></a>
+## 7. One quarter for all four
 
-Only one end has the recessed gable. Rather than build the other by hand, copy one half of the house over the other half. *Symmetrize* does that: "Replace one side of the mesh with a mirror of the other".
+The house is the same on both sides and at both ends, so it is enough to work on one quarter of it. *Symmetry* makes the other three follow: "Keep the mesh mirrored while you edit one side of it. Press again to turn it off".
 
-1. Go back to whole meshes: right-click, *Level*, *Mesh*; or <kbd>5</kbd>. Click the house.
-2. Look at it from the side and drag it along its length until the model's origin, where the grid's two axis lines cross, is under the middle of the house.
-3. Right-click, *Symmetrize*, *Mirror Y*. The plane comes up through the model's origin with a gizmo on it, and the view already shows the house as it will be. The line with a dot points at the half that is kept. Apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to mirror".
+1. Go back to the *Polygon* level and drag a box round the whole house to select it. This step can be left out: with nothing selected, the tool takes every mesh its plane crosses.
+2. Press *Symmetry* in the panel's *Shape and symmetry* group, or <kbd>Shift</kbd>+<kbd>X</kbd>. A plane stands across the house, and the view already shows one side mirrored onto the other.
+3. Set *Plane* to *X and Y planes*. Now two planes cross in the middle and part the house into quarters.
+4. The boxes *From the +X side* and *From the +Y side* say which quarter is kept. Ticked, a box keeps the half on the positive side of its axis; clear, the other half. The recording ticks the first and leaves the second clear.
+5. Press *Apply*. The panel now says that symmetry is on and which side you edit, and only that quarter shows its edges.
 
-[![The house seen from the front, selected as a whole mesh, the same at both ends.](../../resources/guide/img/house-mirror.webp)](../../resources/guide/img/house-mirror-play.webp)
+[![The house between the outlines of two crossing planes. Only the quarter at the front shows its edges, and the panel says that symmetry is on.](../../resources/guide/img/house-symmetry.webp)](../../resources/guide/img/house-symmetry-play.webp)
 
-The mesh is slid onto the origin, then mirrored along its length.
+One quarter is yours to edit. The other three are drawn without edges and follow it.
 
-> **Symmetrize's plane starts through the model's origin**, not through the middle of the mesh. That is why the house is moved first. *Mirror from the + side*, under the wheel, says which half is kept: switched on, the half on the positive side of the axis replaces the other. Whatever was on the other half is gone.
+> **The planes start through the model's origin**, where the grid's two axis lines cross: *Pivot* is set to *Model origin*. So a house drawn a little off centre comes out centred. The other three quarters are replaced by copies of the one that is kept.
+
+<a id="follow"></a>
+### See it follow
+
+Click the long side of the slab in the quarter that shows its edges, switch to move (<kbd>W</kbd>) and drag the polygon outward. The slab grows along its whole length, and on the other side of the house too. In the recording this is only a trial, and *Undo* (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) takes it back.
+
+[![The house from above the front: one polygon of the slab is selected, and the slab reaches further out along its whole length.](../../resources/guide/img/house-follow.webp)](../../resources/guide/img/house-follow-play.webp)
+
+One polygon is dragged, and its three mirror images move with it.
 
 <a id="slice"></a>
 ## 8. More points to bend
 
-The last step bends the house, and a surface can only bend where it has points. Each wall is still one flat piece from end to end, so it gets two cuts first.
+The last step bends the house, and a surface can only bend where it has points. The symmetry planes have already divided the walls in the middle. One more cut in your quarter gives each long wall two more places to bend.
 
-1. Go to the *Polygon* level and select the polygons the cut should pass through. The recording takes one half of the house at a time.
-2. Press *Slice* in the panel, or <kbd>Shift</kbd>+<kbd>K</kbd>. Set *Plane* to *Across Y*, which stands the cutting plane across the length of the house.
-3. Place the plane with its gizmo and apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to cut". Then do the same on the other half.
+1. Drag a box round the whole house. With symmetry on, only the quarter you edit is selected.
+2. Press *Slice* in the panel's *Cut and divide* group, or <kbd>Shift</kbd>+<kbd>K</kbd>. Set *Plane* to *Across Y*, which stands the cutting plane across the length of the house.
+3. Drag the plane along the house until it is halfway between the middle and the end, and apply: "Move or turn the plane with the gizmo · Apply or Enter, Keypad Enter to cut".
 
-[![The house from the front with new edges running up its wall and over its roof.](../../resources/guide/img/house-slice.webp)](../../resources/guide/img/house-slice-play.webp)
+[![The house with a new edge up the wall and over the roof of the front quarter. The other quarters are still drawn without edges.](../../resources/guide/img/house-slice.webp)](../../resources/guide/img/house-slice-play.webp)
 
-Two slices, one in each half. The cut runs through every selected polygon the plane meets.
+One slice, made in all four quarters. Only yours shows the new edges.
+
+<a id="off"></a>
+### Symmetry off
+
+The bend should not be symmetrical, so symmetry goes off first. Press *Turn Off* in the panel, under the line that says symmetry is on. The house stays whole: all four quarters are one ordinary mesh, and every edge shows again.
+
+[![The whole house with all its edges: each long side is four panels wide.](../../resources/guide/img/house-off.webp)](../../resources/guide/img/house-off-play.webp)
+
+Symmetry is off. The copies stay, and the cut shows in each of them.
+
+> ***Symmetrize*, beside *Symmetry* in the panel, is the version that works once.** Its tooltip says: "Replace one side of the mesh with a mirror of the other". After that the two sides are separate again.
 
 <a id="bend"></a>
 ## 9. Bend it
 
-A house drawn with a ruler looks like one. *Control Gizmo* puts a cage round the mesh and lets the cage be pulled about: "Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it".
+A house drawn with a ruler looks like one. *Control Gizmo* puts a cage round the mesh and lets the cage be pulled about: "Put a lattice of control points round the selected polygons: moving its points bends them".
 
-1. At the *Mesh* level, with the house selected, press <kbd>Ctrl</kbd>+<kbd>G</kbd>. Its button is in the ribbon's *Transform* group.
+1. Drag a box round the house. With symmetry off this selects all of it. Press *Control Gizmo* in the ribbon's *Transform* group, or <kbd>Ctrl</kbd>+<kbd>G</kbd>.
 2. Click a control point, or drag a box round several. Move them with the gizmo. The mesh inside follows: "Click or drag round control points · move them with the gizmo · Apply or Enter, Keypad Enter to finish".
-3. Turn the view and pull from another side. When the house leans the way you want, apply.
 
-[![The house inside a cage of control points, with some corners pulled outward and the walls leaning after them.](../../resources/guide/img/house-lattice.webp)](../../resources/guide/img/house-lattice-play.webp)
+[![The house inside a cage of control points. Two points at its foot are picked and pulled outward.](../../resources/guide/img/house-lattice.webp)](../../resources/guide/img/house-lattice-play.webp)
 
 A lattice of four by four by four points, some of them pulled out of line.
+
+3. The recording first pulls points at the foot of the walls in and out, so that the base is no longer straight. Then it lowers the points over the middle of the ridge and raises the ones at its ends: the roof sags.
+4. Turn the view and pull from another side. When the house leans the way you want, apply.
+
+[![The finished house from a corner: the base bulges and the ridge sags between its ends.](../../resources/guide/img/house-bend.webp)](../../resources/guide/img/house-bend-play.webp)
+
+The middle of the ridge goes down, the sides are pulled out, and the bend is applied.
 
 *Subdivisions* sets how fine the cage is: "Cells along each of the lattice's axes: X, Y and Z. A new count fits a new lattice, every point at rest." And *Reset* starts over: "Put every control point back where the lattice was fitted".
 
@@ -188,4 +230,6 @@ A lattice of four by four by four points, some of them pulled out of line.
 
 *Save* (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the model to its own `.wem` file, and asks where the first time. *Export* converts it instead: to a game's format, or to one another program reads.
 
-The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace: [A UV map for the house](tutorial-uv.md) carries on from here.
+The recording's house comes with the program, to compare yours with: `SimpleHouseNewMesh.wem` in the `samples` folder.
+
+The house has a shape and nothing else: the panel lists it with no material. What it is painted with belongs to the Materials workspace, and where a texture lands on it to the UV workspace. [A UV map for the house](tutorial-uv.md) shows the UV part, on an earlier house of the same kind from the `samples` folder.

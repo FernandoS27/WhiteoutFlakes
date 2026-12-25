@@ -19,15 +19,16 @@ Genji.
 
 Overwatch files open from the game's install, in *Storage Explorer*: a double click opens one. *Open Model* does not offer them. *Settings* says where the game is installed: pick Overwatch in its list of games, then the Overwatch row on the *IO* tab.
 
-The first time the install opens, the program reads which textures and animations belong to which model. That takes a few seconds and runs as a task, which can be cancelled. The program keeps what it read, so opening is much faster from then on, until the game updates. Three kinds of file open:
+The first time the install opens, the program reads which textures and animations belong to which model. That takes a few seconds and runs as a task, which can be cancelled. The program keeps what it read, so opening is much faster from then on, until the game updates. Four kinds of file open:
 
 | Files | What they are |
 |---|---|
 | Heroes | A hero, listed by name, in the default look, with the weapons it carries. |
-| Models | A single model: a weapon, a vehicle, a prop, a piece of a map, or a hero in another skin. |
+| Skins | A hero in one of its skins, with that skin's own weapons and every animation. *Smart* lists them by name in the hero's folder. |
+| Models | A single model: a weapon, a vehicle, a prop or a piece of a map. The body of a hero or of a skin opens with the weapons that go with it. |
 | Textures | A texture. It shows in the texture viewer. |
 
-The installed game holds names for its heroes only. *Smart* sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. [The Storage Explorer](storage-explorer.md#names) says how.
+The installed game holds names for its heroes and their skins only. *Smart* sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. [The Storage Explorer](storage-explorer.md#names) says how.
 
 <a id="parts"></a>
 ## Parts

@@ -6,7 +6,7 @@
 
   "house.alt": "Una piccola casa con una lastra del pavimento smussata, quattro pareti e un tetto a falde con un copricolmo.",
   "house.title": "Una casa da un cubo",
-  "house.text": "Un cubo diventa una piccola casa: pareti, un tetto sporgente, un timpano rientrato e angoli smussati. Poi viene specchiata, tagliata e piegata fuori squadra.",
+  "house.text": "Un cubo diventa una piccola casa: pareti, un tetto sporgente, due timpani rientrati e angoli smussati. Poi la simmetria ripete negli altri tre quarti il lavoro fatto su uno, e la casa viene piegata fuori squadra.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · dieci passi · non richiede né un gioco, né una texture, né un file",
 
   "uv.alt": "L'Editor UV con una tessera piena di pezzi dai bordi dritti, accanto alla casa con cuciture rosse lungo i suoi spigoli.",

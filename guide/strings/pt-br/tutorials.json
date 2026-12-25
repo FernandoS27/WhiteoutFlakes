@@ -6,7 +6,7 @@
 
   "house.alt": "Uma casinha com uma laje de piso chanfrada, quatro paredes e um telhado inclinado com uma capa de cumeeira.",
   "house.title": "Uma casa a partir de uma caixa",
-  "house.text": "Uma caixa vira uma casinha: paredes, um telhado com beiral, uma empena recuada e cantos chanfrados. Depois ela é espelhada, cortada e entortada para fora do esquadro.",
+  "house.text": "Uma caixa vira uma casinha: paredes, um telhado com beiral, duas empenas recuadas e cantos chanfrados. Depois a simetria repete nos outros três quadrantes o trabalho feito em um, e a casa é entortada para fora do esquadro.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · dez passos · não precisa de jogo, textura nem arquivo",
 
   "uv.alt": "O Editor UV com um ladrilho cheio de peças de bordas retas, ao lado da casa com costuras vermelhas ao longo das arestas.",

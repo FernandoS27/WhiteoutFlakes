@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. Le sol : une boîte</a>
 <a class="sec" href="tutorial-house.html#walls">3. Les murs</a>
 <a class="sec" href="tutorial-house.html#roof">4. Le toit</a>
-<a class="sec" href="tutorial-house.html#gable">5. Un pignon en retrait</a>
+<a class="sec" href="tutorial-house.html#gable">5. Deux pignons en retrait</a>
 <a class="sec" href="tutorial-house.html#corners">6. Des angles chanfreinés</a>
-<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;autre extrémité, par miroir</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Un quart pour les quatre</a>
 <a class="sec" href="tutorial-house.html#slice">8. Plus de points à plier</a>
 <a class="sec" href="tutorial-house.html#bend">9. Pliez-la</a>
 <a class="sec" href="tutorial-house.html#next">10. Gardez-la</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">Ouvrir un fichier</h2>
 <p>Les fichiers d'Overwatch s'ouvrent depuis l'installation du jeu, dans l'<span class="ui">Explorateur de stockage</span> : un double-clic en ouvre un. <span class="ui">Ouvrir un modèle</span> ne les propose pas. <span class="ui">Paramètres</span> indique où le jeu est installé : choisissez Overwatch dans sa liste de jeux, puis la ligne Overwatch de l'onglet <span class="ui">E/S</span>.</p>
-<p>La première fois que l'installation s'ouvre, le programme lit quelles textures et quelles animations vont avec quel modèle. Cela prend quelques secondes et s'exécute comme une tâche, qui peut être annulée. Le programme garde ce qu'il a lu : l'ouverture est ensuite bien plus rapide, jusqu'à la prochaine mise à jour du jeu. Trois sortes de fichiers s'ouvrent :</p>
+<p>La première fois que l'installation s'ouvre, le programme lit quelles textures et quelles animations vont avec quel modèle. Cela prend quelques secondes et s'exécute comme une tâche, qui peut être annulée. Le programme garde ce qu'il a lu : l'ouverture est ensuite bien plus rapide, jusqu'à la prochaine mise à jour du jeu. Quatre sortes de fichiers s'ouvrent :</p>
 <div class="tw">
   <table>
     <thead><tr><th>Fichiers</th><th>Ce qu'ils sont</th></tr></thead>
     <tbody>
       <tr><td>Héros</td><td>Un héros, listé par son nom, dans l'apparence par défaut, avec les armes qu'il porte.</td></tr>
-      <tr><td>Modèles</td><td>Un seul modèle : une arme, un véhicule, un accessoire, un morceau de carte ou un héros dans une autre apparence.</td></tr>
+      <tr><td>Apparences</td><td>Un héros dans l'une de ses apparences, avec les armes propres à celle-ci et toutes les animations. <span class="ui">Trié</span> les liste par leur nom dans le dossier du héros.</td></tr>
+      <tr><td>Modèles</td><td>Un seul modèle : une arme, un véhicule, un accessoire ou un morceau de carte. Le corps d'un héros ou d'une apparence s'ouvre avec les armes qui vont avec.</td></tr>
       <tr><td>Textures</td><td>Une texture. Elle s'affiche dans la visionneuse de textures.</td></tr>
     </tbody>
   </table>
 </div>
-<p>Le jeu installé ne contient de noms que pour ses héros. <span class="ui">Trié</span> classe ses modèles selon le héros, le modèle de héros ou la carte qui les utilise, et un listfile peut donner un nom à n'importe quel fichier. <a href="storage-explorer.html#names">L'Explorateur de stockage</a> explique comment.</p>
+<p>Le jeu installé ne contient de noms que pour ses héros et leurs apparences. <span class="ui">Trié</span> classe ses modèles selon le héros, le modèle de héros ou la carte qui les utilise, et un listfile peut donner un nom à n'importe quel fichier. <a href="storage-explorer.html#names">L'Explorateur de stockage</a> explique comment.</p>
 
 <h2 id="parts">Parties</h2>
 <p><span class="ui">Parties</span>, dans le groupe <span class="ui">Apparence</span> du ruban, ouvre une fenêtre contextuelle qui affiche et masque des parties du modèle. <span class="ui">Porté</span> liste ce qu'il porte. <span class="ui">Parties du modèle</span> liste les parties de son propre maillage, quand il en a plusieurs. Elles n'ont pas de nom, elles sont donc numérotées. Certaines se remplacent l'une l'autre, comme les cheveux sous un chapeau et les cheveux sans chapeau, et celles que le modèle n'a pas au départ sont masquées. Le bouton n'est là que pour un modèle qui a quelque chose à lister.</p>

@@ -6,7 +6,7 @@
 
   "house.alt": "Ein kleines Haus mit einer abgefasten Bodenplatte, vier Wänden und einem Satteldach mit Firstkappe.",
   "house.title": "Ein Haus aus einem Quader",
-  "house.text": "Aus einem Quader wird ein kleines Haus: Wände, ein überstehendes Dach, ein zurückgesetzter Giebel und abgefaste Ecken. Dann wird es gespiegelt, geschnitten und aus dem rechten Winkel gebogen.",
+  "house.text": "Aus einem Quader wird ein kleines Haus: Wände, ein überstehendes Dach, zwei zurückgesetzte Giebel und abgefaste Ecken. Dann wiederholt die Symmetrie die Arbeit an einem Viertel in den anderen drei, und das Haus wird aus dem rechten Winkel gebogen.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · zehn Schritte · braucht kein Spiel, keine Textur und keine Datei",
 
   "uv.alt": "Der UV-Editor mit einer Kachel voller geradkantiger Teile, daneben das Haus mit roten Nähten entlang seiner Kanten.",

@@ -10,7 +10,7 @@ Each tutorial follows one piece of work from its first click to a finished resul
 
 ![A small house with a bevelled floor slab, four walls and a pitched roof with a ridge cap.](../../resources/guide/img/house-done.webp)
 
-One box becomes a small house: walls, an overhanging roof, a recessed gable and bevelled corners. Then it is mirrored, cut and bent out of square.
+One box becomes a small house: walls, an overhanging roof, two recessed gables and bevelled corners. Then symmetry repeats the work on one quarter in the other three, and the house is bent out of square.
 
 Mesh · ten steps · needs no game, texture or file
 

@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. Il pavimento: un cubo</a>
 <a class="sec" href="tutorial-house.html#walls">3. Le pareti</a>
 <a class="sec" href="tutorial-house.html#roof">4. Il tetto</a>
-<a class="sec" href="tutorial-house.html#gable">5. Un timpano rientrato</a>
+<a class="sec" href="tutorial-house.html#gable">5. Due timpani rientrati</a>
 <a class="sec" href="tutorial-house.html#corners">6. Angoli smussati</a>
-<a class="sec" href="tutorial-house.html#mirror">7. L&#x27;altra estremità, per specchiatura</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Un quarto per tutti e quattro</a>
 <a class="sec" href="tutorial-house.html#slice">8. Più punti da piegare</a>
 <a class="sec" href="tutorial-house.html#bend">9. Piegala</a>
 <a class="sec" href="tutorial-house.html#next">10. Conservala</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">Aprire un file</h2>
 <p>I file di Overwatch si aprono dall'installazione del gioco, in <span class="ui">Esplora archivio</span>: un doppio clic ne apre uno. <span class="ui">Apri modello</span> non li offre. <span class="ui">Impostazioni</span> indica dove è installato il gioco: scegli Overwatch nel suo elenco di giochi, poi la voce Overwatch nella scheda <span class="ui">IO</span>.</p>
-<p>La prima volta che l'installazione si apre, il programma legge quali texture e quali animazioni appartengono a ciascun modello. Richiede qualche secondo e viene eseguito come un'attività che si può annullare. Il programma conserva ciò che ha letto, quindi da quel momento l'apertura è molto più rapida, finché il gioco non si aggiorna. Si aprono tre tipi di file:</p>
+<p>La prima volta che l'installazione si apre, il programma legge quali texture e quali animazioni appartengono a ciascun modello. Richiede qualche secondo e viene eseguito come un'attività che si può annullare. Il programma conserva ciò che ha letto, quindi da quel momento l'apertura è molto più rapida, finché il gioco non si aggiorna. Si aprono quattro tipi di file:</p>
 <div class="tw">
   <table>
     <thead><tr><th>File</th><th>Cosa sono</th></tr></thead>
     <tbody>
       <tr><td>Eroi</td><td>Un eroe, elencato per nome, nell'aspetto predefinito, con le armi che porta.</td></tr>
-      <tr><td>Modelli</td><td>Un singolo modello: un'arma, un veicolo, un oggetto di scena, un pezzo di mappa o un eroe con un altro aspetto.</td></tr>
+      <tr><td>Aspetti</td><td>Un eroe con uno dei suoi aspetti, con le armi proprie di quell'aspetto e tutte le animazioni. <span class="ui">Ordinato</span> li elenca per nome nella cartella dell'eroe.</td></tr>
+      <tr><td>Modelli</td><td>Un singolo modello: un'arma, un veicolo, un oggetto di scena o un pezzo di mappa. Il corpo di un eroe o di un aspetto si apre con le armi che gli appartengono.</td></tr>
       <tr><td>Texture</td><td>Una texture. Si vede nel visualizzatore di texture.</td></tr>
     </tbody>
   </table>
 </div>
-<p>Il gioco installato contiene nomi solo per i suoi eroi. <span class="ui">Ordinato</span> ordina i modelli secondo l'eroe, il modello o la mappa che li usa, e un listfile può dare un nome a qualsiasi file. <a href="storage-explorer.html#names">Esplora archivio</a> spiega come.</p>
+<p>Il gioco installato contiene nomi solo per i suoi eroi e i loro aspetti. <span class="ui">Ordinato</span> ordina i modelli secondo l'eroe, il modello o la mappa che li usa, e un listfile può dare un nome a qualsiasi file. <a href="storage-explorer.html#names">Esplora archivio</a> spiega come.</p>
 
 <h2 id="parts">Parti</h2>
 <p><span class="ui">Parti</span>, nel gruppo <span class="ui">Aspetto</span> della barra multifunzione, apre un popup che mostra e nasconde parti del modello. <span class="ui">Portati</span> elenca ciò che porta. <span class="ui">Parti del modello</span> elenca le parti della sua stessa mesh, quando ne ha più di una. Non hanno un nome, quindi sono numerate. Alcune si sostituiscono a vicenda, come i capelli sotto un cappello e quelli senza, e quelle che il modello non ha all'inizio sono nascoste. Il pulsante c'è solo per un modello che ha qualcosa da elencare.</p>

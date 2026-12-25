@@ -6,7 +6,7 @@
 
   "house.alt": "Une petite maison avec une dalle de sol chanfreinée, quatre murs et un toit à deux pentes avec une faîtière.",
   "house.title": "Une maison à partir d'une boîte",
-  "house.text": "Une boîte devient une petite maison : des murs, un toit en débord, un pignon en retrait et des angles chanfreinés. Puis elle est reflétée, coupée et pliée hors d'équerre.",
+  "house.text": "Une boîte devient une petite maison : des murs, un toit en débord, deux pignons en retrait et des angles chanfreinés. Puis la symétrie répète dans les trois autres quarts le travail fait sur un seul, et la maison est pliée hors d'équerre.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · dix étapes · ne demande ni jeu, ni texture, ni fichier",
 
   "uv.alt": "L'Éditeur UV avec une tuile pleine de pièces aux bords droits, à côté de la maison avec des coutures rouges le long de ses arêtes.",

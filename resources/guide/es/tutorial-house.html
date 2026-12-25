@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. El suelo: una caja</a>
 <a class="sec" href="tutorial-house.html#walls">3. Las paredes</a>
 <a class="sec" href="tutorial-house.html#roof">4. El tejado</a>
-<a class="sec" href="tutorial-house.html#gable">5. Un hastial rehundido</a>
+<a class="sec" href="tutorial-house.html#gable">5. Dos hastiales rehundidos</a>
 <a class="sec" href="tutorial-house.html#corners">6. Esquinas achaflanadas</a>
-<a class="sec" href="tutorial-house.html#mirror">7. El otro extremo, por reflejo</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Un cuadrante para los cuatro</a>
 <a class="sec" href="tutorial-house.html#slice">8. Más puntos para doblar</a>
 <a class="sec" href="tutorial-house.html#bend">9. Dóblala</a>
 <a class="sec" href="tutorial-house.html#next">10. Guárdala</a>
@@ -414,17 +414,17 @@
 <article class="chapter" id="tutorial-house">
 <p class="eyebrow">Tutorial</p>
 <h1>Tutorial: una casa a partir de una caja</h1>
-<p class="standfirst">Una caja se convierte en una casa pequeña: un suelo, paredes, un tejado en voladizo con cumbrera, un hastial rehundido y esquinas achaflanadas. Después un extremo se refleja sobre el otro, las paredes se cortan para tener más puntos, y todo ello se dobla hasta sacarlo de escuadra. Diez pasos, cada uno un clip que puedes reproducir, y todo en el espacio de trabajo <span class="ui">Malla</span>.</p>
+<p class="standfirst">Una caja se convierte en una casa pequeña: un suelo, paredes, un tejado en voladizo con caballete, un hastial rehundido en cada extremo y esquinas achaflanadas. Después la simetría repite lo que haces en un cuadrante de la casa, un corte da a las paredes más sitios por donde doblarse, y la casa entera se dobla hasta sacarla de escuadra. Diez pasos, con clips que puedes reproducir, y todo en el espacio de trabajo <span class="ui">Malla</span>.</p>
 
 <figure class="cut">
-  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="La casa terminada en la vista: una losa de suelo achaflanada, cuatro paredes y un tejado inclinado con caballete.">
+  <img src="../img/house-done.webp" width="496" height="370" loading="lazy" alt="La casa terminada desde una esquina: una losa con las esquinas achaflanadas, cuatro paredes, un hastial retirado dentro de su marco y un tejado inclinado cuya cumbrera se hunde un poco.">
   <figcaption>Donde termina el tutorial.</figcaption>
 </figure>
 <p>Los pasos siguen una grabación de la construcción de la casa, y cada uno nombra lo que se pulsó y por qué funciona. Nada de esto necesita un juego instalado, ni una textura, ni un archivo del que partir. Si las partes de la ventana son nuevas para ti, lee primero <a href="index.html">La ventana</a>; la cámara está en <a href="navigation.html">Moverse por la vista</a>.</p>
 <div class="note"><p><strong>Una imagen con una marca de reproducción es un clip.</strong> Muestra dónde termina el paso. Haz clic en ella para ver el paso, y vuelve a hacer clic para regresar a la imagen fija. Los clips no tienen sonido, y las pausas de la grabación se han acortado.</p></div>
 
 <h2 id="tools">Lo que usa la casa</h2>
-<p>Diez cosas, cada una con las palabras del propio programa. Los pasos de abajo dicen dónde está cada una.</p>
+<p>Ocho cosas, cada una con las palabras del propio programa. Los pasos de abajo dicen dónde está cada una.</p>
 <div class="tw">
   <table>
     <thead><tr><th>Herramienta</th><th>Qué dice su descripción emergente</th><th>Tecla</th></tr></thead>
@@ -432,158 +432,198 @@
       <tr><td><span class="ui">Caja</span></td><td>Elige una forma y haz clic en la vista para colocarla, dimensionar su base y levantarla. Se convierte en una malla nueva.</td><td></td></tr>
       <tr><td><span class="ui">Polígono</span></td><td>Polígonos: triángulos, cuadriláteros y mayores</td><td class="keys"><kbd>4</kbd></td></tr>
       <tr><td><span class="ui">Arista</span></td><td>Aristas; las diagonales no son aristas</td><td class="keys"><kbd>2</kbd></td></tr>
-      <tr><td><span class="ui">Malla</span></td><td>Mallas enteras: material, color, marcas, unir</td><td class="keys"><kbd>5</kbd></td></tr>
-      <tr><td><span class="ui">Insertar</span></td><td>Un anillo de polígonos dentro de la selección; la textura se queda donde estaba</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">Extruir</span></td><td>Levantar los polígonos seleccionados con paredes alrededor. UV de las paredes elige cómo se mapean las paredes</td><td class="keys"><kbd>A</kbd>, <kbd>Mayús</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Chaflán</span></td><td>Sustituir cada arista seleccionada por una tira</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Simetrizar</span></td><td>Sustituir un lado de la malla por un reflejo del otro</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Simetría</span></td><td>Mantener la malla reflejada mientras editas un lado. Pulsa de nuevo para desactivarla</td><td class="keys"><kbd>Mayús</kbd>+<kbd>X</kbd></td></tr>
       <tr><td><span class="ui">Seccionar</span></td><td>Cortar los polígonos seleccionados por un plano</td><td class="keys"><kbd>Mayús</kbd>+<kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">Gizmo de control</span></td><td>Rodea las mallas seleccionadas con una red de puntos de control: mover sus puntos dobla las mallas de dentro</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Gizmo de control</span></td><td>Rodea los polígonos seleccionados con una red de puntos de control: mover sus puntos los dobla</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
     </tbody>
   </table>
 </div>
-<p>Otras dos no son botones. La <strong>rueda</strong> es el menú que abre un clic derecho en la vista; los pasos la usan para cambiar de nivel. Y <strong>Mayús pulsada al empezar un arrastre del gizmo</strong> convierte ese arrastre en una herramienta, y así es como se levantan las paredes y el tejado.</p>
+<p>Hay una más que no es un botón: <strong>Mayús pulsada al empezar un arrastre del gizmo</strong> convierte ese arrastre en una herramienta, y así es como se hacen las paredes, el tejado y los marcos de los hastiales.</p>
 
 <h2 id="new">1. Un modelo nuevo</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="El botón Nuevo de la cinta de opciones con su descripción emergente, Nuevo modelo y su atajo.">
+    <img src="../img/house-new.webp" width="270" height="100" loading="lazy" alt="El botón Nuevo de la cinta de opciones con su descripción emergente, Nuevo modelo y su atajo.">
   </figure>
   <div>
     <ol>
       <li>Pulsa <span class="ui">Nuevo</span> en la cinta de opciones, o <kbd>Ctrl</kbd>+<kbd>N</kbd>.</li>
-      <li>Dale un nombre al modelo y elige el perfil en el que se crea. La grabación lo llama SimpleHouse y toma el perfil clásico de Warcraft III.</li>
+      <li>Elige el perfil en el que se crea el modelo y dale un nombre. La grabación toma Warcraft III (Definitive Edition) y deja el nombre como está.</li>
       <li>Pulsa <span class="ui">Crear</span>. El modelo se abre en el modo de edición, vacío. Elige <span class="ui">Malla</span> en la barra lateral si se está mostrando otro espacio de trabajo.</li>
     </ol>
   </div>
 </div>
 <figure class="cut">
-  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="El diálogo Nuevo modelo: un campo de nombre, tres perfiles entre los que elegir, y Crear y Cancelar.">
+  <img src="../img/house-dialog.webp" width="516" height="218" loading="lazy" alt="El diálogo Nuevo modelo: un campo de nombre, seis perfiles entre los que elegir, y Crear y Cancelar.">
   <figcaption>El diálogo hace una sola pregunta: ¿En qué perfil se crea? Eso decide sus materiales, el archivo en que se escribe y de dónde vienen sus texturas. La elección no es definitiva: Se puede añadir otro después en el espacio Perfiles.</figcaption>
 </figure>
 <figure class="shot">
-  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="Toda la ventana en el modo de edición con el espacio de trabajo Malla abierto: una cuadrícula vacía en la vista y el panel Malla a la derecha.">
-  <figcaption>Un modelo vacío en el espacio de trabajo Malla. El panel de la derecha tiene dos pestañas: <span class="ui">Resumen</span>, que lista las mallas del modelo, y <span class="ui">Crear</span>, que crea otras nuevas.</figcaption>
+  <img src="../img/house-empty.webp" width="1212" height="720" loading="lazy" alt="Toda la ventana en el modo de edición con el espacio de trabajo Malla abierto: una cuadrícula vacía en la vista y el panel Malla a la derecha.">
+  <figcaption>Un modelo vacío en el espacio de trabajo Malla. El panel de la derecha tiene dos pestañas: <span class="ui">Resumen</span>, con las mallas del modelo y las herramientas para ellas, y <span class="ui">Crear</span>, que crea otras nuevas.</figcaption>
 </figure>
 
 <h2 id="floor">2. El suelo: una caja</h2>
 <p>El suelo es una caja plana, y es la única forma con la que se hace la casa. Todo lo que viene después se saca de esta única malla.</p>
 <ol>
   <li>Abre la pestaña <span class="ui">Crear</span> del panel y pulsa <span class="ui">Caja</span>.</li>
-  <li>Haz clic en la vista donde va una esquina del suelo. El panel cuenta los pasos: el primero es «Haz clic en la primera esquina o arrastra la base».</li>
-  <li>Mueve el puntero. La base lo sigue por la cuadrícula. Haz clic para fijarla.</li>
+  <li>Haz clic en la vista donde va una esquina del suelo. Una línea junto al puntero dice qué pide cada paso, y la primera es «Haz clic en la primera esquina o arrastra la base».</li>
+  <li>Mueve el puntero. La base lo sigue por la cuadrícula, con su ancho y su largo escritos junto al puntero. Haz clic para fijarla.</li>
   <li>Mueve hacia arriba. La caja se eleva. Haz clic cuando tenga el grosor que debe tener una losa de suelo. Hasta ese último clic, un clic derecho retrocede un paso.</li>
+  <li>La losa de la grabación sale demasiado ancha. Cambia el gizmo a escalar (<kbd>R</kbd>) y arrastra hacia dentro el tirador de su eje X: la losa se estrecha solo en ese eje.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Una caja ancha y plana tendida sobre la cuadrícula, recién creada, con la pestaña Crear abierta al lado."></a>
-  <figcaption>Tres clics: una esquina, la base, la altura.</figcaption>
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="1142" height="684" loading="lazy" alt="Una caja plana tendida sobre la cuadrícula, seleccionada, con el gizmo de escalar encima y la pestaña Crear abierta al lado."></a>
+  <figcaption>Tres clics hacen la losa: una esquina, la base, la altura. Después un arrastre la estrecha.</figcaption>
 </figure>
 <p>Los números que hay junto a <span class="ui">Tamaño</span> siguen a la caja mientras crece. Son semiextensiones: la mitad de su ancho, la mitad de su profundidad y la mitad de su altura.</p>
 
 <h2 id="walls">3. Las paredes</h2>
 <p>Las paredes salen de la cara superior del suelo. Para eso hace falta esa cara por sí sola, así que el espacio de trabajo tiene que elegir polígonos en lugar de mallas enteras: ese es su nivel.</p>
 <ol>
-  <li>Haz clic derecho en la vista. En la rueda elige <span class="ui">Nivel</span> y luego <span class="ui">Polígono</span>. La tecla es <kbd>4</kbd>.</li>
+  <li>Pulsa <span class="ui">Polígono</span> en el grupo <span class="ui">Nivel</span> de la cinta de opciones, o <kbd>4</kbd>. Los niveles también están en la rueda, el menú que abre un clic derecho en la vista.</li>
   <li>Haz clic en la parte de arriba de la losa. Toma el color de la selección y el gizmo aparece sobre ella.</li>
-  <li>Cambia el gizmo a escalar (<kbd>R</kbd>). Mantén pulsada <kbd>Mayús</kbd> y arrastra el gizmo hacia dentro. Alrededor de la cara aparece un anillo de polígonos nuevos y la cara se encoge dentro de él. Este margen es el escalón tras el que se retiran las paredes.</li>
+  <li>Cambia el gizmo a escalar (<kbd>R</kbd>). Mantén pulsada <kbd>Mayús</kbd> y arrastra hacia dentro el cuadrado que hay entre los tiradores X e Y. Alrededor de la cara aparece un anillo de polígonos nuevos y la cara se encoge dentro de él. Este margen es el escalón tras el que se retiran las paredes.</li>
   <li>Vuelve a mover (<kbd>W</kbd>). Mantén pulsada <kbd>Mayús</kbd> y arrastra la flecha que apunta hacia arriba. La cara sube y debajo de ella se construyen paredes.</li>
+  <li>¿Las paredes quedan bajas? Arrastra otra vez la misma flecha, sin <kbd>Mayús</kbd>. Eso levanta la cara y no añade polígonos nuevos.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="La losa con una caja más pequeña encima: las paredes, levantadas a partir de la cara superior."></a>
-  <figcaption>Nivel Polígono, y luego dos arrastres con Mayús: uno con escalar para el margen, otro con mover para las paredes.</figcaption>
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="1142" height="684" loading="lazy" alt="La losa con una caja más pequeña encima: las paredes, levantadas a partir de la cara superior."></a>
+  <figcaption>Nivel Polígono, y luego dos arrastres con Mayús: uno con escalar para el margen, otro con mover para las paredes. El último arrastre, sin Mayús, hace más altas las paredes.</figcaption>
 </figure>
 <div class="note"><p><strong>Mayús pulsada al empezar un arrastre del gizmo crea geometría nueva.</strong> Un movimiento extruye la selección, un escalado inserta en ella y una rotación la abre en bisagra fuera de la superficie, hacia donde gira el anillo. Sin Mayús, el mismo arrastre solo mueve lo seleccionado. Mayús se lee una vez, al empezar el arrastre, y todo el arrastre es un solo paso para <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p></div>
-<p>Mientras arrastras, la etiqueta que hay junto al gizmo da la cantidad: una distancia para un movimiento, un factor para un escalado. El panel Malla repite los gestos del nivel en el que estás. En el nivel Polígono dice: «Clic selecciona · Mayús añade · Ctrl alterna · Ctrl+Mayús quita · Doble clic bucle · Arrastrar el gizmo con Mayús extruye · Clic derecho menú · Alt desplaza».</p>
+<p>Mientras arrastras, la etiqueta que hay junto al gizmo da la cantidad: una distancia para un movimiento, un factor para un escalado. El panel Malla repite los gestos del nivel en el que estás. En el nivel Polígono dice: «Clic selecciona · Mayús añade la ruta más corta hasta él · Ctrl alterna · Ctrl+Mayús quita · Doble clic bucle · Arrastrar el gizmo con Mayús extruye · Clic derecho menú · Alt desplaza».</p>
 
 <h2 id="roof">4. El tejado</h2>
 <p>El tejado son los mismos dos gestos, alternados: arrastrar hacia arriba con Mayús para una banda nueva, y luego escalar la parte de arriba sin Mayús para dar a la banda su pendiente. La cara superior de las paredes sigue seleccionada, así que empieza enseguida.</p>
 <ol>
   <li>Herramienta de mover, arrastre con Mayús un poco hacia arriba. Esta banda corta es la parte inferior del alero.</li>
   <li>Herramienta de escalar, sin Mayús: arrastra hacia fuera. La cara superior crece y la banda se abre más allá de las paredes. Eso es el voladizo.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-eaves-play.webp"><img src="../img/house-eaves.webp" width="1142" height="684" loading="lazy" alt="Las paredes con una banda abierta encima que sobresale de ellas. La cara de arriba está seleccionada."></a>
+  <figcaption>El voladizo: una banda corta levantada desde las paredes y luego ensanchada más allá de ellas.</figcaption>
+</figure>
+<ol start="3">
   <li>Herramienta de mover, arrastre con Mayús hacia arriba otra vez, más lejos. Esta es la parte baja del tejado.</li>
   <li>Herramienta de escalar, sin Mayús, y esta vez arrastra solo el tirador que va a lo ancho de la casa. La cara se estrecha solo en ese eje, así que los dos lados largos se inclinan hacia dentro y los extremos se quedan verticales.</li>
   <li>Una vez más: arrastra hacia arriba con Mayús, y luego estrecha a lo ancho hasta que la parte de arriba sea una tira fina. Esa tira es la cumbrera.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="La casa con un tejado inclinado en dos pendientes que sobresale de las paredes, vista desde una esquina."></a>
-  <figcaption>Extruir, abrir, extruir, estrechar, extruir, estrechar. La cara de arriba sigue seleccionada todo el tiempo.</figcaption>
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="1142" height="684" loading="lazy" alt="La casa desde un extremo: un tejado en dos pendientes que sobresale de las paredes y se estrecha arriba hasta una tira fina."></a>
+  <figcaption>Extruir, estrechar, extruir, estrechar. La cara de arriba sigue seleccionada todo el tiempo.</figcaption>
 </figure>
 <p>Un tirador en uno de los ejes del gizmo escala solo a lo largo de ese eje, y el cuadrado que hay entre dos ejes escala los dos. Aquí la pendiente es cuestión de gusto: arrastra, mira, vuelve a arrastrar. Cada vez que sueltas es un paso que deshacer.</p>
 
 <h3 id="ridge">El caballete</h3>
 <p>La tira que queda arriba se convierte en un caballete. Arrástrala hacia arriba con Mayús, con la herramienta de mover, y luego escálala a lo largo de la casa, sin Mayús, para que sobresalga un poco por los dos extremos.</p>
 <figure class="clip">
-  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="El tejado visto desde encima de un extremo, con un caballete elevado a lo largo de su cumbrera."></a>
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="1142" height="684" loading="lazy" alt="El tejado de lado, con un caballete elevado a lo largo de su cumbrera que sobresale un poco por los dos extremos."></a>
   <figcaption>Una extrusión más, alargada a lo largo de la cumbrera.</figcaption>
 </figure>
 
-<h2 id="gable">5. Un hastial rehundido</h2>
-<p>La pared del extremo que queda bajo el tejado es un hastial. Aquí se retira detrás de un marco, con las dos herramientas a las que sustituyen los arrastres con Mayús. Usadas como herramientas muestran su cantidad en un número, y esperan a <span class="ui">Aplicar</span>.</p>
+<h2 id="gable">5. Dos hastiales rehundidos</h2>
+<p>La pared del extremo que queda bajo el tejado es un hastial, y la casa tiene dos. Cada uno se retira detrás de un marco, y los dos se hacen a la vez: una herramienta actúa sobre todo lo que está seleccionado, esté donde esté en la casa.</p>
 <ol>
-  <li>Haz clic en el polígono superior del hastial, y luego clic con Ctrl en el inferior. El panel cuenta dos polígonos.</li>
-  <li>Pulsa <span class="ui">Insertar</span> en la sección <span class="ui">Herramienta</span> del panel, o <kbd>I</kbd>. Se dibuja un anillo alrededor de la selección. Arrástralo hacia dentro: «Arrastra el anillo hacia dentro para el recuadro · suelta o haz clic para la profundidad · Intro, Intro (teclado num.) termina».</li>
-  <li>Pulsa <span class="ui">Extruir</span>, o <kbd>A</kbd>, <kbd>Mayús</kbd>+<kbd>E</kbd>, y arrastra su flecha hacia el interior de la casa. Una altura por debajo de cero empuja los polígonos hacia dentro en lugar de levantarlos.</li>
-  <li>Termina cada herramienta con <span class="ui">Aplicar</span> o con <kbd>Intro</kbd>, <kbd>Intro (teclado num.)</kbd>.</li>
+  <li>Haz clic en una parte vacía de la vista para soltar la cumbrera. Después haz clic en el polígono superior de un hastial y clic con Ctrl en el inferior.</li>
+  <li>Gira la vista hacia el otro extremo y haz clic con Ctrl también en sus dos polígonos. El panel cuenta cuatro.</li>
+  <li>Cambia a escalar (<kbd>R</kbd>), mantén pulsada <kbd>Mayús</kbd> y arrastra hacia dentro la bola del centro del gizmo. La bola escala en los tres ejes, y cada hastial se encoge dentro de un marco propio.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Un extremo de la casa: el hastial queda retirado dentro de un marco que sigue el contorno del tejado."></a>
-  <figcaption>Insertar para el marco, y luego una extrusión negativa para la profundidad. Las dos se dejan en <span class="ui">Grupo</span>, así que los dos polígonos se mueven como una sola pieza.</figcaption>
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="1142" height="684" loading="lazy" alt="Un extremo de la casa: los dos polígonos del hastial están seleccionados, dentro de un marco que sigue el contorno del tejado."></a>
+  <figcaption>Cuatro polígonos en dos extremos, y un solo arrastre con Mayús para los dos marcos.</figcaption>
+</figure>
+<ol start="4">
+  <li>Pulsa <span class="ui">Extruir</span> en el grupo <span class="ui">Construir</span> del panel, o <kbd>A</kbd>. En la vista se abre una ventanita con los campos de la herramienta.</li>
+  <li>Arrastra el campo <span class="ui">Altura</span> hacia la izquierda, por debajo de cero. Los polígonos entran en la casa en lugar de salir de ella.</li>
+  <li>Mira los dos extremos y termina con <span class="ui">Aplicar</span> o con <kbd>Intro</kbd>.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-recess-play.webp"><img src="../img/house-recess.webp" width="1142" height="684" loading="lazy" alt="La casa desde atrás: el hastial queda retirado dentro de su marco."></a>
+  <figcaption>Una altura por debajo de cero para los dos hastiales a la vez. La grabación acaba en unas 12 unidades.</figcaption>
 </figure>
 <p>Una herramienta que está abierta tiene una pequeña ventana junto a la selección con sus campos, y los mismos campos en el panel. Nada es definitivo hasta que se aplica: <kbd>Esc</kbd> o un clic derecho la descartan.</p>
+<p>Por el camino, la grabación cambia <span class="ui">Tipo</span> de <span class="ui">Grupo</span> a <span class="ui">Normal local</span>. El primero mueve los polígonos que se tocan como una sola pieza, en una dirección. El segundo mueve cada punto en perpendicular a la superficie que lo rodea. Un hastial es plano, así que aquí los dos dan el mismo rehundido; en una superficie redondeada son distintos.</p>
 
 <h2 id="corners">6. Esquinas achaflanadas</h2>
 <p>La losa del suelo tiene cuatro esquinas verticales vivas. Chaflán sustituye cada una por una tira plana. Trabaja sobre aristas, así que el nivel cambia otra vez.</p>
 <ol>
-  <li>Clic derecho, <span class="ui">Nivel</span>, <span class="ui">Arista</span>; o <kbd>2</kbd>.</li>
+  <li>Pulsa <span class="ui">Arista</span> en el grupo <span class="ui">Nivel</span> de la cinta de opciones, o <kbd>2</kbd>.</li>
   <li>Haz clic en una arista vertical de esquina de la losa. Orbita, y haz clic con Ctrl en las otras tres. El panel cuenta cuatro aristas.</li>
-  <li>Pulsa <span class="ui">Chaflán</span> en el panel, o <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd>. Arrastra la flecha para el ancho: «Arrastra la flecha para el ancho · Aplicar o Intro, Intro (teclado num.) termina».</li>
+  <li>Pulsa <span class="ui">Chaflán</span> en el panel, o <kbd>B</kbd>. Arrastra la flecha en la vista, o el campo <span class="ui">Cantidad</span> como hace la grabación, hasta que las tiras sean lo bastante anchas. Después aplica.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="La casa desde una esquina baja: cada esquina de la losa del suelo está cortada por una tira plana."></a>
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="1142" height="684" loading="lazy" alt="La casa desde una esquina: cada esquina de la losa del suelo está cortada por una tira plana."></a>
   <figcaption>Cuatro aristas, un chaflán. Con <span class="ui">Segmentos</span> en 1, cada esquina se convierte en una sola cara plana.</figcaption>
 </figure>
 
-<h2 id="mirror">7. El otro extremo, por reflejo</h2>
-<p>Solo un extremo tiene el hastial rehundido. En lugar de construir el otro a mano, copia una mitad de la casa sobre la otra mitad. <span class="ui">Simetrizar</span> hace eso: «Sustituir un lado de la malla por un reflejo del otro».</p>
+<h2 id="symmetry">7. Un cuadrante para los cuatro</h2>
+<p>La casa es igual por los dos lados y por los dos extremos, así que basta con trabajar en un cuadrante de ella. <span class="ui">Simetría</span> hace que los otros tres lo sigan: «Mantener la malla reflejada mientras editas un lado. Pulsa de nuevo para desactivarla».</p>
 <ol>
-  <li>Vuelve a las mallas enteras: clic derecho, <span class="ui">Nivel</span>, <span class="ui">Malla</span>; o <kbd>5</kbd>. Haz clic en la casa.</li>
-  <li>Mírala de lado y arrástrala a lo largo hasta que el origen del modelo, donde se cruzan las dos líneas de eje de la cuadrícula, quede bajo el centro de la casa.</li>
-  <li>Clic derecho, <span class="ui">Simetrizar</span>, <span class="ui">Reflejar en Y</span>. El plano aparece por el origen del modelo con un gizmo encima, y la vista ya muestra la casa como quedará. La línea con un punto señala la mitad que se conserva. Aplica: «Mueve o gira el plano con el gizmo · Aplicar o Intro, Intro (teclado num.) refleja».</li>
+  <li>Vuelve al nivel <span class="ui">Polígono</span> y arrastra una caja alrededor de toda la casa para seleccionarla. Este paso se puede omitir: sin nada seleccionado, la herramienta toma todas las mallas que cruza su plano.</li>
+  <li>Pulsa <span class="ui">Simetría</span> en el grupo <span class="ui">Forma y simetría</span> del panel, o <kbd>Mayús</kbd>+<kbd>X</kbd>. Un plano atraviesa la casa, y la vista ya muestra un lado reflejado sobre el otro.</li>
+  <li>Pon <span class="ui">Plano</span> en <span class="ui">Planos X e Y</span>. Ahora dos planos se cruzan en el centro y parten la casa en cuadrantes.</li>
+  <li>Las casillas <span class="ui">Desde el lado +X</span> y <span class="ui">Desde el lado +Y</span> dicen qué cuadrante se conserva. Marcada, una casilla conserva la mitad del lado positivo de su eje; sin marcar, la otra mitad. La grabación marca la primera y deja la segunda sin marcar.</li>
+  <li>Pulsa <span class="ui">Aplicar</span>. El panel dice ahora que la simetría está activada y qué lado editas, y solo ese cuadrante muestra sus aristas.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="La casa vista de frente, seleccionada como malla entera, igual en los dos extremos."></a>
-  <figcaption>La malla se desliza hasta el origen, y luego se refleja a lo largo.</figcaption>
+  <a href="../img/house-symmetry-play.webp"><img src="../img/house-symmetry.webp" width="1142" height="684" loading="lazy" alt="La casa entre los contornos de dos planos que se cruzan. Solo el cuadrante de delante muestra sus aristas, y el panel dice que la simetría está activada."></a>
+  <figcaption>Un cuadrante es el que editas. Los otros tres se dibujan sin aristas y lo siguen.</figcaption>
 </figure>
-<div class="note"><p><strong>El plano de Simetrizar empieza en el origen del modelo</strong>, no en el centro de la malla. Por eso la casa se mueve primero. <span class="ui">Reflejar desde el lado +</span>, bajo la rueda, dice qué mitad se conserva: activado, la mitad del lado positivo del eje sustituye a la otra. Lo que hubiera en la otra mitad desaparece.</p></div>
+<div class="note"><p><strong>Los planos empiezan pasando por el origen del modelo</strong>, donde se cruzan las dos líneas de eje de la cuadrícula: <span class="ui">Pivote</span> está en <span class="ui">Origen del modelo</span>. Por eso una casa dibujada un poco descentrada acaba centrada. Los otros tres cuadrantes se sustituyen por copias del que se conserva.</p></div>
+
+<h3 id="follow">Mira cómo lo siguen</h3>
+<p>Haz clic en el lado largo de la losa, en el cuadrante que muestra sus aristas, cambia a mover (<kbd>W</kbd>) y arrastra el polígono hacia fuera. La losa crece en todo su largo, y también al otro lado de la casa. En la grabación es solo una prueba, y <span class="ui">Deshacer</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) la deshace.</p>
+<figure class="clip">
+  <a href="../img/house-follow-play.webp"><img src="../img/house-follow.webp" width="1142" height="684" loading="lazy" alt="La casa de frente y desde arriba: un polígono de la losa está seleccionado, y la losa sobresale más en todo su largo."></a>
+  <figcaption>Se arrastra un polígono, y sus tres reflejos se mueven con él.</figcaption>
+</figure>
 
 <h2 id="slice">8. Más puntos para doblar</h2>
-<p>El último paso dobla la casa, y una superficie solo puede doblarse donde tiene puntos. Cada pared sigue siendo una sola pieza plana de extremo a extremo, así que antes recibe dos cortes.</p>
+<p>El último paso dobla la casa, y una superficie solo puede doblarse donde tiene puntos. Los planos de simetría ya han dividido las paredes por el centro. Un corte más en tu cuadrante da a cada pared larga otros dos sitios por donde doblarse.</p>
 <ol>
-  <li>Ve al nivel <span class="ui">Polígono</span> y selecciona los polígonos por los que debe pasar el corte. La grabación toma una mitad de la casa cada vez.</li>
-  <li>Pulsa <span class="ui">Seccionar</span> en el panel, o <kbd>Mayús</kbd>+<kbd>K</kbd>. Pon <span class="ui">Plano</span> en <span class="ui">A través de Y</span>, lo que planta el plano de corte de través respecto al largo de la casa.</li>
-  <li>Coloca el plano con su gizmo y aplica: «Mueve o gira el plano con el gizmo · Aplicar o Intro, Intro (teclado num.) corta». Luego haz lo mismo en la otra mitad.</li>
+  <li>Arrastra una caja alrededor de toda la casa. Con la simetría activada, solo se selecciona el cuadrante que editas.</li>
+  <li>Pulsa <span class="ui">Seccionar</span> en el grupo <span class="ui">Cortar y dividir</span> del panel, o <kbd>Mayús</kbd>+<kbd>K</kbd>. Pon <span class="ui">Plano</span> en <span class="ui">A través de Y</span>, lo que planta el plano de corte de través respecto al largo de la casa.</li>
+  <li>Arrastra el plano a lo largo de la casa hasta que quede a medio camino entre el centro y el extremo, y aplica: «Mueve o gira el plano con el gizmo · Aplicar o Intro, Intro (teclado num.) corta».</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="La casa de frente con aristas nuevas que suben por su pared y pasan sobre su tejado."></a>
-  <figcaption>Dos secciones, una en cada mitad. El corte atraviesa todos los polígonos seleccionados que encuentra el plano.</figcaption>
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="1142" height="684" loading="lazy" alt="La casa con una arista nueva que sube por la pared y pasa sobre el tejado en el cuadrante de delante. Los otros cuadrantes siguen dibujados sin aristas."></a>
+  <figcaption>Una sección, hecha en los cuatro cuadrantes. Solo el tuyo muestra las aristas nuevas.</figcaption>
 </figure>
 
+<h3 id="off">Fuera la simetría</h3>
+<p>La casa no debe doblarse de forma simétrica, así que antes se quita la simetría. Pulsa <span class="ui">Desactivar</span> en el panel, debajo de la línea que dice que la simetría está activada. La casa sigue entera: los cuatro cuadrantes son una sola malla normal, y vuelven a verse todas las aristas.</p>
+<figure class="clip">
+  <a href="../img/house-off-play.webp"><img src="../img/house-off.webp" width="1142" height="684" loading="lazy" alt="La casa entera con todas sus aristas: cada lado largo tiene cuatro paños de ancho."></a>
+  <figcaption>La simetría está desactivada. Las copias se quedan, y el corte se ve en todas ellas.</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">Simetrizar</span>, junto a <span class="ui">Simetría</span> en el panel, es la versión que actúa una sola vez.</strong> Su descripción emergente dice: «Sustituir un lado de la malla por un reflejo del otro». Después los dos lados vuelven a ser independientes.</p></div>
+
 <h2 id="bend">9. Dóblala</h2>
-<p>Una casa dibujada con regla parece dibujada con regla. <span class="ui">Gizmo de control</span> pone una jaula alrededor de la malla y deja que se tire de la jaula de un lado a otro: «Rodea las mallas seleccionadas con una red de puntos de control: mover sus puntos dobla las mallas de dentro».</p>
+<p>Una casa dibujada con regla parece dibujada con regla. <span class="ui">Gizmo de control</span> pone una jaula alrededor de la malla y deja que se tire de la jaula de un lado a otro: «Rodea los polígonos seleccionados con una red de puntos de control: mover sus puntos los dobla».</p>
 <ol>
-  <li>En el nivel <span class="ui">Malla</span>, con la casa seleccionada, pulsa <kbd>Ctrl</kbd>+<kbd>G</kbd>. Su botón está en el grupo <span class="ui">Transformar</span> de la cinta de opciones.</li>
+  <li>Arrastra una caja alrededor de la casa. Sin simetría, eso la selecciona entera. Pulsa <span class="ui">Gizmo de control</span> en el grupo <span class="ui">Transformar</span> de la cinta de opciones, o <kbd>Ctrl</kbd>+<kbd>G</kbd>.</li>
   <li>Haz clic en un punto de control, o arrastra una caja alrededor de varios. Muévelos con el gizmo. La malla de dentro los sigue: «Clic o marco sobre puntos de control · muévelos con el gizmo · Aplicar o Intro, Intro (teclado num.) termina».</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="1142" height="684" loading="lazy" alt="La casa dentro de una jaula de puntos de control. Dos puntos de su pie están elegidos y estirados hacia fuera."></a>
+  <figcaption>Una red de cuatro por cuatro por cuatro puntos, algunos de ellos sacados de su línea.</figcaption>
+</figure>
+<ol start="3">
+  <li>La grabación tira primero de puntos al pie de las paredes hacia dentro y hacia fuera, de modo que la base deja de ser recta. Después baja los puntos sobre el centro de la cumbrera y sube los de sus extremos: el tejado se hunde en el medio.</li>
   <li>Gira la vista y tira desde otro lado. Cuando la casa se incline como quieres, aplica.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="La casa dentro de una jaula de puntos de control, con algunas esquinas estiradas hacia fuera y las paredes inclinándose tras ellas."></a>
-  <figcaption>Una red de cuatro por cuatro por cuatro puntos, algunos de ellos sacados de su línea.</figcaption>
+  <a href="../img/house-bend-play.webp"><img src="../img/house-bend.webp" width="1142" height="684" loading="lazy" alt="La casa terminada desde una esquina: la base se abomba y la cumbrera se hunde entre sus extremos."></a>
+  <figcaption>El centro de la cumbrera baja, los lados se estiran hacia fuera, y la deformación se aplica.</figcaption>
 </figure>
 <p><span class="ui">Subdivisiones</span> fija lo fina que es la jaula: «Celdas a lo largo de cada eje de la red: X, Y y Z. Un número nuevo ajusta una red nueva, con cada punto en reposo.» Y <span class="ui">Restablecer</span> empieza de nuevo: «Devuelve cada punto de control a donde se ajustó la red».</p>
 
 <h2 id="next">10. Guárdala</h2>
 <p><span class="ui">Guardar</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) escribe el modelo en su propio archivo <code>.wem</code>, y la primera vez pregunta dónde. <span class="ui">Exportar</span>, en cambio, lo convierte: al formato de un juego, o a uno que lea otro programa.</p>
-<p>La casa tiene una forma y nada más: el panel la lista sin material. Con qué se pinta es asunto del espacio de trabajo Materiales, y dónde cae una textura sobre ella, del espacio de trabajo UV: <a href="tutorial-uv.html">Un mapa UV para la casa</a> continúa desde aquí.</p>
+<p>La casa de la grabación viene con el programa, para compararla con la tuya: <code>SimpleHouseNewMesh.wem</code>, en la carpeta <code>samples</code>.</p>
+<p>La casa tiene una forma y nada más: el panel la lista sin material. Con qué se pinta es asunto del espacio de trabajo Materiales, y dónde cae una textura sobre ella, del espacio de trabajo UV. <a href="tutorial-uv.html">Un mapa UV para la casa</a> enseña la parte de UV, con una casa anterior del mismo tipo que está en la carpeta <code>samples</code>.</p>
 
 </article>
     <footer>

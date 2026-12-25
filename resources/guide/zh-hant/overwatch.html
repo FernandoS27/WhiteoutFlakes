@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. 地板：一個長方體</a>
 <a class="sec" href="tutorial-house.html#walls">3. 牆</a>
 <a class="sec" href="tutorial-house.html#roof">4. 屋頂</a>
-<a class="sec" href="tutorial-house.html#gable">5. 內凹的山牆</a>
+<a class="sec" href="tutorial-house.html#gable">5. 兩面內凹的山牆</a>
 <a class="sec" href="tutorial-house.html#corners">6. 倒角的轉角</a>
-<a class="sec" href="tutorial-house.html#mirror">7. 用鏡像做出另一端</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. 做四分之一，得到全部</a>
 <a class="sec" href="tutorial-house.html#slice">8. 增加可彎折的點</a>
 <a class="sec" href="tutorial-house.html#bend">9. 把它彎一彎</a>
 <a class="sec" href="tutorial-house.html#next">10. 把它留下來</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">開啟檔案</h2>
 <p>Overwatch 的檔案從遊戲的安裝中開啟：在<span class="ui">儲存空間瀏覽器</span>中按兩下即可開啟一個。<span class="ui">開啟模型</span>不會提供這些檔案。<span class="ui">設定</span>可設定遊戲的安裝位置：在它的遊戲清單中選擇 Overwatch，再找到<span class="ui">輸入輸出</span>索引標籤中的 Overwatch 一列。</p>
-<p>第一次開啟安裝時，程式會讀取哪些貼圖與動畫屬於哪個模型。這需要幾秒鐘，並以一個可以取消的工作執行。程式會保存讀到的內容，所以之後開啟會快得多，直到遊戲更新。可以開啟三種檔案：</p>
+<p>第一次開啟安裝時，程式會讀取哪些貼圖與動畫屬於哪個模型。這需要幾秒鐘，並以一個可以取消的工作執行。程式會保存讀到的內容，所以之後開啟會快得多，直到遊戲更新。可以開啟四種檔案：</p>
 <div class="tw">
   <table>
     <thead><tr><th>檔案</th><th>是什麼</th></tr></thead>
     <tbody>
       <tr><td>英雄</td><td>一位英雄，依名稱列出，使用預設外觀，並帶著攜帶的武器。</td></tr>
-      <tr><td>模型</td><td>單一模型：武器、載具、道具、地圖的一部分，或使用其他造型的英雄。</td></tr>
+      <tr><td>造型</td><td>使用某個造型的英雄，帶著該造型自己的武器與全部動畫。<span class="ui">智慧</span>在英雄的資料夾裡依名稱列出它們。</td></tr>
+      <tr><td>模型</td><td>單一模型：武器、載具、道具或地圖的一部分。英雄或造型的身體會連同與之相配的武器一起開啟。</td></tr>
       <tr><td>貼圖</td><td>紋理。它會顯示在紋理檢視器中。</td></tr>
     </tbody>
   </table>
 </div>
-<p>已安裝的遊戲只保存了英雄的名稱。<span class="ui">智慧</span>依使用模型的英雄、造型或地圖來排列模型，listfile 則可以為任何檔案命名。做法請見<a href="storage-explorer.html#names">儲存空間瀏覽器</a>。</p>
+<p>已安裝的遊戲只保存了英雄及其造型的名稱。<span class="ui">智慧</span>依使用模型的英雄、造型或地圖來排列模型，listfile 則可以為任何檔案命名。做法請見<a href="storage-explorer.html#names">儲存空間瀏覽器</a>。</p>
 
 <h2 id="parts">部件</h2>
 <p>功能區<span class="ui">外觀</span>群組中的<span class="ui">部件</span>會開啟一個快顯視窗，用來顯示或隱藏模型的部件。<span class="ui">攜帶物品</span>列出它攜帶的物品。<span class="ui">模型部件</span>列出它自身網格的部件（有多個部件時）。它們沒有名稱，因此依編號列出。有些部件會互相取代，例如戴帽子時的頭髮和不戴帽子時的頭髮，模型一開始不用的那些會隱藏。只有當模型有內容可列時，才會出現這個按鈕。</p>

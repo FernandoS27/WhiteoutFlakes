@@ -6,7 +6,7 @@
 
   "house.alt": "A small house with a bevelled floor slab, four walls and a pitched roof with a ridge cap.",
   "house.title": "A house from a box",
-  "house.text": "One box becomes a small house: walls, an overhanging roof, a recessed gable and bevelled corners. Then it is mirrored, cut and bent out of square.",
+  "house.text": "One box becomes a small house: walls, an overhanging roof, two recessed gables and bevelled corners. Then symmetry repeats the work on one quarter in the other three, and the house is bent out of square.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · ten steps · needs no game, texture or file",
 
   "uv.alt": "The UV Editor with a tile full of straight-edged pieces, beside the house with red seams along its edges.",

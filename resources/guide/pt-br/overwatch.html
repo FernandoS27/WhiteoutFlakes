@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. O piso: uma caixa</a>
 <a class="sec" href="tutorial-house.html#walls">3. As paredes</a>
 <a class="sec" href="tutorial-house.html#roof">4. O telhado</a>
-<a class="sec" href="tutorial-house.html#gable">5. Uma empena recuada</a>
+<a class="sec" href="tutorial-house.html#gable">5. Duas empenas recuadas</a>
 <a class="sec" href="tutorial-house.html#corners">6. Cantos chanfrados</a>
-<a class="sec" href="tutorial-house.html#mirror">7. A outra ponta, por espelho</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Um quadrante pelos quatro</a>
 <a class="sec" href="tutorial-house.html#slice">8. Mais pontos para entortar</a>
 <a class="sec" href="tutorial-house.html#bend">9. Entorte a casa</a>
 <a class="sec" href="tutorial-house.html#next">10. Guarde a casa</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">Abrir um arquivo</h2>
 <p>Os arquivos do Overwatch abrem a partir da instalação do jogo, no <span class="ui">Explorador de Armazenamento</span>: um clique duplo abre um deles. <span class="ui">Abrir Modelo</span> não os oferece. <span class="ui">Configurações</span> diz onde o jogo está instalado: escolha Overwatch na lista de jogos e depois a linha Overwatch da aba <span class="ui">IO</span>.</p>
-<p>Na primeira vez que a instalação abre, o programa lê quais texturas e animações pertencem a cada modelo. Isso leva alguns segundos e roda como uma tarefa, que pode ser cancelada. O programa guarda o que leu, então dali em diante a abertura é muito mais rápida, até o jogo ser atualizado. Três tipos de arquivo podem ser abertos:</p>
+<p>Na primeira vez que a instalação abre, o programa lê quais texturas e animações pertencem a cada modelo. Isso leva alguns segundos e roda como uma tarefa, que pode ser cancelada. O programa guarda o que leu, então dali em diante a abertura é muito mais rápida, até o jogo ser atualizado. Quatro tipos de arquivo podem ser abertos:</p>
 <div class="tw">
   <table>
     <thead><tr><th>Arquivos</th><th>O que são</th></tr></thead>
     <tbody>
       <tr><td>Heróis</td><td>Um herói, listado pelo nome, no visual padrão, com as armas que ele carrega.</td></tr>
-      <tr><td>Modelos</td><td>Um único modelo: uma arma, um veículo, um objeto de cena, um pedaço de um mapa ou um herói com outro visual.</td></tr>
+      <tr><td>Visuais</td><td>Um herói com um de seus visuais, com as armas próprias desse visual e todas as animações. <span class="ui">Organizado</span> os lista pelo nome na pasta do herói.</td></tr>
+      <tr><td>Modelos</td><td>Um único modelo: uma arma, um veículo, um objeto de cena ou um pedaço de um mapa. O corpo de um herói ou de um visual abre com as armas que o acompanham.</td></tr>
       <tr><td>Texturas</td><td>Uma textura. Ela aparece no visualizador de texturas.</td></tr>
     </tbody>
   </table>
 </div>
-<p>O jogo instalado só guarda nomes para os heróis. <span class="ui">Organizado</span> organiza os modelos pelo herói, visual ou mapa que os usa, e um listfile pode dar nome a qualquer arquivo. <a href="storage-explorer.html#names">O Explorador de Armazenamento</a> explica como.</p>
+<p>O jogo instalado só guarda nomes para os heróis e seus visuais. <span class="ui">Organizado</span> organiza os modelos pelo herói, visual ou mapa que os usa, e um listfile pode dar nome a qualquer arquivo. <a href="storage-explorer.html#names">O Explorador de Armazenamento</a> explica como.</p>
 
 <h2 id="parts">Partes</h2>
 <p><span class="ui">Partes</span>, no grupo <span class="ui">Aparência</span> da faixa de opções, abre um pop-up que mostra e oculta partes do modelo. <span class="ui">Carregados</span> lista o que ele carrega. <span class="ui">Partes do modelo</span> lista as partes da própria malha dele, quando há mais de uma. Elas não têm nome, então são numeradas. Algumas substituem umas às outras, como o cabelo sob um chapéu e o cabelo sem ele, e as que o modelo não usa no início ficam ocultas. O botão só aparece para um modelo que tem algo a listar.</p>

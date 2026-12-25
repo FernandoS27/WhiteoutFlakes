@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. 地板：一个长方体</a>
 <a class="sec" href="tutorial-house.html#walls">3. 墙</a>
 <a class="sec" href="tutorial-house.html#roof">4. 屋顶</a>
-<a class="sec" href="tutorial-house.html#gable">5. 内凹的山墙</a>
+<a class="sec" href="tutorial-house.html#gable">5. 两面内凹的山墙</a>
 <a class="sec" href="tutorial-house.html#corners">6. 倒角的转角</a>
-<a class="sec" href="tutorial-house.html#mirror">7. 用镜像做出另一端</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. 做四分之一，得到全部</a>
 <a class="sec" href="tutorial-house.html#slice">8. 增加用来弯曲的点</a>
 <a class="sec" href="tutorial-house.html#bend">9. 把它掰弯</a>
 <a class="sec" href="tutorial-house.html#next">10. 把它保存下来</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">打开文件</h2>
 <p>Overwatch 的文件从游戏的安装中打开：在<span class="ui">存储浏览器</span>中双击即可打开一个。<span class="ui">打开模型</span>不提供这些文件。<span class="ui">设置</span>设置游戏的安装位置：在它的游戏列表中选择 Overwatch，然后找到<span class="ui">输入输出</span>选项卡中的 Overwatch 一行。</p>
-<p>第一次打开安装时，程序会读取哪些贴图和动画属于哪个模型。这需要几秒钟，并作为一个可以取消的任务运行。程序会保存读到的内容，所以之后打开会快得多，直到游戏更新。可以打开三种文件：</p>
+<p>第一次打开安装时，程序会读取哪些贴图和动画属于哪个模型。这需要几秒钟，并作为一个可以取消的任务运行。程序会保存读到的内容，所以之后打开会快得多，直到游戏更新。可以打开四种文件：</p>
 <div class="tw">
   <table>
     <thead><tr><th>文件</th><th>是什么</th></tr></thead>
     <tbody>
       <tr><td>英雄</td><td>一位英雄，按名称列出，使用默认外观，并带有所携带的武器。</td></tr>
-      <tr><td>模型</td><td>单个模型：武器、载具、道具、地图的一部分，或使用其他皮肤的英雄。</td></tr>
+      <tr><td>皮肤</td><td>使用某个皮肤的英雄，带有该皮肤自己的武器和全部动画。<span class="ui">智能</span>在英雄的文件夹里按名称列出它们。</td></tr>
+      <tr><td>模型</td><td>单个模型：武器、载具、道具或地图的一部分。英雄或皮肤的身体会连同与之相配的武器一起打开。</td></tr>
       <tr><td>贴图</td><td>纹理。它显示在纹理查看器中。</td></tr>
     </tbody>
   </table>
 </div>
-<p>已安装的游戏只保存了英雄的名称。<span class="ui">智能</span>按使用模型的英雄、皮肤或地图来排列模型，listfile 则可以给任何文件取名。具体做法见<a href="storage-explorer.html#names">存储浏览器</a>。</p>
+<p>已安装的游戏只保存了英雄及其皮肤的名称。<span class="ui">智能</span>按使用模型的英雄、皮肤或地图来排列模型，listfile 则可以给任何文件取名。具体做法见<a href="storage-explorer.html#names">存储浏览器</a>。</p>
 
 <h2 id="parts">部件</h2>
 <p>功能区<span class="ui">外观</span>组中的<span class="ui">部件</span>会打开一个弹出窗口，用来显示或隐藏模型的部件。<span class="ui">携带物品</span>列出它携带的物品。<span class="ui">模型部件</span>列出它自身网格的部件（有多个部件时）。它们没有名称，因此按编号列出。有些部件会互相替换，例如戴帽子时的头发和不戴帽子时的头发，模型一开始不用的那些会隐藏。只有当模型有内容可列时，才会出现这个按钮。</p>

@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
 <a class="sec" href="tutorial-house.html#walls">3. 壁</a>
 <a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
-<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった 2 つの妻壁</a>
 <a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
-<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. 4 分の 1 で、全体を</a>
 <a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
 <a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
 <a class="sec" href="tutorial-house.html#next">10. 保存する</a>
@@ -414,17 +414,17 @@
 <article class="chapter" id="tutorial-house">
 <p class="eyebrow">チュートリアル</p>
 <h1>チュートリアル：ボックスから作る家</h1>
-<p class="standfirst">1 つのボックスが、小さな家になります。床、壁、棟のある張り出した屋根、奥まった妻壁、面取りした角を作ります。そのあと、片方の端をもう片方にミラーし、点を増やすために壁を切り、全体を曲げて直角を崩します。10 のステップがあり、それぞれが再生できるクリップになっています。すべて、<span class="ui">メッシュ</span>ワークスペースで行います。</p>
+<p class="standfirst">1 つのボックスが、小さな家になります。床、壁、棟のキャップが付いた張り出した屋根、両端の奥まった妻壁、面取りした角を作ります。そのあと、家の 4 分の 1 にしたことを対称が残りにも繰り返し、1 回の切断で壁に曲げられる場所を増やし、全体を曲げて直角を崩します。10 のステップがあり、再生できるクリップが付いています。すべて、<span class="ui">メッシュ</span>ワークスペースで行います。</p>
 
 <figure class="cut">
-  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="ビューに表示された完成した家。面取りした床スラブ、4 つの壁、棟のキャップが付いた勾配屋根がある。">
+  <img src="../img/house-done.webp" width="496" height="370" loading="lazy" alt="角から見た完成した家。角を面取りしたスラブ、4 つの壁、枠の奥へ下がった妻壁、棟が少したわんだ勾配屋根がある。">
   <figcaption>チュートリアルの終着点。</figcaption>
 </figure>
 <p>各ステップは、この家を作ったときの録画に沿っていて、何を押したのか、なぜそれでうまくいくのかを説明します。ここでは、ゲームのインストールも、テクスチャも、出発点となるファイルも必要ありません。ウィンドウの各部になじみがなければ、先に<a href="index.html">ウィンドウ</a>を読んでください。カメラについては、<a href="navigation.html">ビューを動かす</a>にあります。</p>
 <div class="note"><p><strong>再生マークの付いた画像は、クリップです。</strong>画像は、そのステップが終わったところを示しています。クリックするとステップが再生され、もう一度クリックすると静止画に戻ります。クリップに音声はなく、録画の中の間は短くしてあります。</p></div>
 
 <h2 id="tools">この家で使うもの</h2>
-<p>10 個あり、それぞれをプログラム自身の言葉で示します。それぞれがどこにあるかは、下のステップで説明します。</p>
+<p>8 個あり、それぞれをプログラム自身の言葉で示します。それぞれがどこにあるかは、下のステップで説明します。</p>
 <div class="tw">
   <table>
     <thead><tr><th>ツール</th><th>ツールチップの内容</th><th>キー</th></tr></thead>
@@ -432,158 +432,198 @@
       <tr><td><span class="ui">ボックス</span></td><td>形状を選び、ビューでクリックして配置し、底面の大きさを決めて立ち上げます。新しいメッシュになります。</td><td></td></tr>
       <tr><td><span class="ui">ポリゴン</span></td><td>ポリゴン: 三角形、四角形、それ以上</td><td class="keys"><kbd>4</kbd></td></tr>
       <tr><td><span class="ui">エッジ</span></td><td>エッジ。対角線はエッジではありません</td><td class="keys"><kbd>2</kbd></td></tr>
-      <tr><td><span class="ui">メッシュ</span></td><td>メッシュ全体: マテリアル、カラー、フラグ、結合</td><td class="keys"><kbd>5</kbd></td></tr>
-      <tr><td><span class="ui">インセット</span></td><td>選択の内側にポリゴンのリングを作ります。テクスチャはそのままです</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">押し出し</span></td><td>選択したポリゴンを周りの壁ごと持ち上げます。壁の UV の付け方は「側面の UV」で選びます</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">面取り</span></td><td>選択した各エッジを帯に置き換えます</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">対称化</span></td><td>メッシュの片側をもう片側の鏡像に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">対称</span></td><td>メッシュの片側を編集する間、もう片側を鏡像に保ちます。もう一度押すとオフになります</td><td class="keys"><kbd>Shift</kbd>+<kbd>X</kbd></td></tr>
       <tr><td><span class="ui">スライス</span></td><td>選択したポリゴンを平面で切ります</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">コントロールギズモ</span></td><td>選択したポリゴンをコントロールポイントの格子で囲みます。点を動かすとポリゴンが曲がります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
     </tbody>
   </table>
 </div>
-<p>ボタンではないものが、あと 2 つあります。<strong>ホイール</strong>は、ビューで右クリックすると開くメニューで、ステップではレベルの切り替えに使います。そして、<strong>ギズモのドラッグを始めるときに Shift を押していると</strong>、そのドラッグがツールに変わります。壁と屋根は、この方法で立ち上げます。</p>
+<p>ボタンではないものが、あと 1 つあります。<strong>ギズモのドラッグを始めるときに Shift を押していると</strong>、そのドラッグがツールに変わります。壁、屋根、妻壁の周りの枠は、この方法で作ります。</p>
 
 <h2 id="new">1. 新しいモデル</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="リボンの「新規」ボタンとそのツールチップ。「新規モデル」とそのショートカットが表示されている。">
+    <img src="../img/house-new.webp" width="270" height="100" loading="lazy" alt="リボンの「新規」ボタンとそのツールチップ。「新規モデル」とそのショートカットが表示されている。">
   </figure>
   <div>
     <ol>
       <li>リボンの<span class="ui">新規</span>を押すか、<kbd>Ctrl</kbd>+<kbd>N</kbd> を押します。</li>
-      <li>モデルに名前を付け、作成するプロファイルを選びます。録画では、名前を SimpleHouse とし、クラシックの Warcraft III プロファイルを選んでいます。</li>
+      <li>モデルを作成するプロファイルを選び、モデルに名前を付けます。録画では Warcraft III (Definitive Edition) を選び、名前はそのままにしています。</li>
       <li><span class="ui">作成</span>を押します。モデルは、空の状態で、編集モードで開きます。別のワークスペースが表示されている場合は、レールで<span class="ui">メッシュ</span>を選びます。</li>
     </ol>
   </div>
 </div>
 <figure class="cut">
-  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="「新規モデル」ダイアログ。名前のフィールド、選択できる 3 つのプロファイル、「作成」と「キャンセル」がある。">
+  <img src="../img/house-dialog.webp" width="516" height="218" loading="lazy" alt="「新規モデル」ダイアログ。名前のフィールド、選択できる 6 つのプロファイル、「作成」と「キャンセル」がある。">
   <figcaption>ダイアログが尋ねるのは、1 つの質問です：どのプロファイルで作成しますか。マテリアル、書き出されるファイル、テクスチャの取得元が決まります。この選択は、最終的なものではありません：他のプロファイルは後からプロファイル ワークスペースで追加できます。</figcaption>
 </figure>
 <figure class="shot">
-  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="「メッシュ」ワークスペースを開いた、編集モードのウィンドウ全体。ビューには何もないグリッドがあり、右側に「メッシュ」パネルがある。">
-  <figcaption>「メッシュ」ワークスペースの空のモデル。右側のパネルには、2 つのタブがあります。モデルのメッシュを一覧表示する<span class="ui">概要</span>と、新しいメッシュを作る<span class="ui">作成</span>です。</figcaption>
+  <img src="../img/house-empty.webp" width="1212" height="720" loading="lazy" alt="「メッシュ」ワークスペースを開いた、編集モードのウィンドウ全体。ビューには何もないグリッドがあり、右側に「メッシュ」パネルがある。">
+  <figcaption>「メッシュ」ワークスペースの空のモデル。右側のパネルには、2 つのタブがあります。モデルのメッシュとそのためのツールが並ぶ<span class="ui">概要</span>と、新しいメッシュを作る<span class="ui">作成</span>です。</figcaption>
 </figure>
 
 <h2 id="floor">2. 床：ボックス</h2>
 <p>床は平たいボックスで、この家を作る元になる形状は、これ 1 つだけです。このあとのものはすべて、この 1 つのメッシュから引き出します。</p>
 <ol>
   <li>パネルの<span class="ui">作成</span>タブを開き、<span class="ui">ボックス</span>を押します。</li>
-  <li>ビューで、床の角の 1 つを置く場所をクリックします。パネルが手順を数えます。最初は「最初の角をクリック、またはドラッグで底面を決定」です。</li>
-  <li>ポインターを動かします。底面が、グリッドの上でポインターについてきます。クリックして、底面を決めます。</li>
+  <li>ビューで、床の角の 1 つを置く場所をクリックします。ポインターの横の行が、各ステップですることを示します。最初は「最初の角をクリック、またはドラッグで底面を決定」です。</li>
+  <li>ポインターを動かします。底面が、グリッドの上でポインターについてきます。幅と長さは、ポインターの横に表示されます。クリックして、底面を決めます。</li>
   <li>上へ動かします。ボックスが立ち上がります。床スラブにふさわしい厚さになったら、クリックします。この最後のクリックまでは、右クリックで 1 手順戻れます。</li>
+  <li>録画のスラブは、幅が広くなりすぎました。ギズモをスケールに切り替え（<kbd>R</kbd>）、X 軸のハンドルを内側へドラッグします。スラブは、その軸でだけ狭くなります。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="グリッドの上に置かれた、作ったばかりの幅広で平たいボックス。その横に「作成」タブが開いている。"></a>
-  <figcaption>3 回のクリック：角、底面、高さ。</figcaption>
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="1142" height="684" loading="lazy" alt="グリッドの上に置かれた平たいボックス。選択されていて、スケールのギズモが付いている。その横に「作成」タブが開いている。"></a>
+  <figcaption>3 回のクリックでスラブができます：角、底面、高さ。そのあと、1 回のドラッグで幅を狭めます。</figcaption>
 </figure>
 <p><span class="ui">サイズ</span>の横の数値は、ボックスが大きくなるのに合わせて変わります。これは半分の寸法で、幅の半分、奥行きの半分、高さの半分です。</p>
 
 <h2 id="walls">3. 壁</h2>
 <p>壁は、床の上面から引き出します。それには上面だけが必要なので、ワークスペースが、メッシュ全体ではなくポリゴンを選ぶようにしなければなりません。それが、ワークスペースのレベルです。</p>
 <ol>
-  <li>ビューで右クリックします。ホイールで<span class="ui">レベル</span>を選び、次に<span class="ui">ポリゴン</span>を選びます。キーは <kbd>4</kbd> です。</li>
+  <li>リボンの<span class="ui">レベル</span>グループの<span class="ui">ポリゴン</span>を押すか、<kbd>4</kbd> を押します。レベルはホイールにもあります。ホイールは、ビューで右クリックすると開くメニューです。</li>
   <li>スラブの上面をクリックします。上面が選択の色になり、その上にギズモが現れます。</li>
-  <li>ギズモをスケールに切り替えます（<kbd>R</kbd>）。<kbd>Shift</kbd> を押したまま、ギズモを内側へドラッグします。面の周りに新しいポリゴンのリングが現れ、面はその内側で縮みます。この余白が、壁が一歩下がって立つための段になります。</li>
+  <li>ギズモをスケールに切り替えます（<kbd>R</kbd>）。<kbd>Shift</kbd> を押したまま、X と Y のハンドルの間にある四角を内側へドラッグします。面の周りに新しいポリゴンのリングが現れ、面はその内側で縮みます。この余白が、壁が一歩下がって立つための段になります。</li>
   <li>移動に戻します（<kbd>W</kbd>）。<kbd>Shift</kbd> を押したまま、上を向いた矢印をドラッグします。面が持ち上がり、その下に壁ができます。</li>
+  <li>壁が低すぎるときは、<kbd>Shift</kbd> を押さずに、同じ矢印をもう一度ドラッグします。面が持ち上がるだけで、新しいポリゴンは増えません。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="スラブの上に、ひと回り小さなボックスが立っている。上面から立ち上げた壁である。"></a>
-  <figcaption>「ポリゴン」レベルにしてから、Shift ドラッグを 2 回。1 回はスケールで余白を、もう 1 回は移動で壁を作ります。</figcaption>
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="1142" height="684" loading="lazy" alt="スラブの上に、ひと回り小さなボックスが立っている。上面から立ち上げた壁である。"></a>
+  <figcaption>「ポリゴン」レベルにしてから、Shift ドラッグを 2 回。1 回はスケールで余白を、もう 1 回は移動で壁を作ります。Shift なしの最後のドラッグで、壁を高くします。</figcaption>
 </figure>
 <div class="note"><p><strong>ギズモのドラッグを始めるときに Shift を押していると、新しいジオメトリができます。</strong>移動は選択を押し出し、スケールは選択をインセットし、回転は、リングを回す向きに、選択をヒンジのように面から起こします。Shift なしでは、同じドラッグは、選択されているものを動かすだけです。Shift は、ドラッグの開始時に一度だけ読み取られます。ドラッグ全体が、<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）の 1 ステップになります。</p></div>
-<p>ドラッグ中は、ギズモの横のラベルに量が表示されます。移動では距離、スケールでは倍率です。「メッシュ」パネルには、今いるレベルでの操作が繰り返し書かれています。「ポリゴン」レベルでは、こう書かれています：「クリックで選択 · Shift で追加 · Ctrl で切り替え · Ctrl+Shift で除外 · ダブルクリックでループ · ギズモを Shift ドラッグで押し出し · 右クリックでメニュー · Alt でパン」。</p>
+<p>ドラッグ中は、ギズモの横のラベルに量が表示されます。移動では距離、スケールでは倍率です。「メッシュ」パネルには、今いるレベルでの操作が繰り返し書かれています。「ポリゴン」レベルでは、こう書かれています：「クリックで選択 · Shift でそこまでの最短経路を追加 · Ctrl で切り替え · Ctrl+Shift で除外 · ダブルクリックでループ · ギズモを Shift ドラッグで押し出し · 右クリックでメニュー · Alt でパン」。</p>
 
 <h2 id="roof">4. 屋根</h2>
 <p>屋根は、同じ 2 つの操作を交互に繰り返して作ります。Shift ドラッグで上へ動かして新しい帯を作り、次に Shift なしで上面をスケールして、帯に傾斜を付けます。壁の上面はまだ選択されているので、すぐに始めます。</p>
 <ol>
   <li>移動ツールで、Shift ドラッグで少しだけ上へ。この短い帯が、軒の裏側になります。</li>
   <li>スケールツールで、Shift なしで外側へドラッグします。上面が大きくなり、帯が壁の外まで広がります。これが、張り出しです。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-eaves-play.webp"><img src="../img/house-eaves.webp" width="1142" height="684" loading="lazy" alt="壁の上に、壁の外まで張り出して広がる帯がある。上の面が選択されている。"></a>
+  <figcaption>軒：壁から短い帯を立ち上げ、壁の外まで広げます。</figcaption>
+</figure>
+<ol start="3">
   <li>移動ツールで、もう一度 Shift ドラッグで、今度はもっと上へ。これが、屋根の下の部分です。</li>
   <li>スケールツールで、Shift なしで、今度は家を横切る方向のハンドルだけをドラッグします。面がその軸だけで狭くなるので、2 つの長い側面が内側に傾き、両端はまっすぐ立ったままになります。</li>
   <li>もう一度、Shift ドラッグで上へ動かし、上面が細い帯になるまで、横方向に狭めます。この帯が、棟です。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="壁から張り出した、2 段の勾配を持つ屋根の家を、角から見たところ。"></a>
-  <figcaption>押し出す、広げる、押し出す、狭める、押し出す、狭める。上の面は、ずっと選択されたままです。</figcaption>
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="1142" height="684" loading="lazy" alt="片方の端から見た家。2 段の勾配の屋根が壁から張り出し、上は細い帯になるまで狭まっている。"></a>
+  <figcaption>押し出す、狭める、押し出す、狭める。上の面は、ずっと選択されたままです。</figcaption>
 </figure>
 <p>ギズモの軸の上にあるハンドルは、その軸に沿ってだけスケールし、2 つの軸の間にある四角は、両方の軸でスケールします。ここでは、屋根の勾配は好みの問題です。ドラッグして、見て、またドラッグします。ボタンを離すたびに、元に戻せる 1 ステップになります。</p>
 
 <h3 id="ridge">棟のキャップ</h3>
 <p>上に残った帯は、キャップになります。移動ツールで Shift ドラッグして上へ動かし、次に Shift なしで、家の長さの方向にスケールして、両端から少しはみ出すようにします。</p>
 <figure class="clip">
-  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="片方の端の上から見た屋根。棟に沿って、一段高いキャップがある。"></a>
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="1142" height="684" loading="lazy" alt="横から見た屋根。棟に沿って一段高いキャップがあり、両端から少しはみ出している。"></a>
   <figcaption>もう 1 回の押し出しを、棟に沿って伸ばしたもの。</figcaption>
 </figure>
 
-<h2 id="gable">5. 奥まった妻壁</h2>
-<p>屋根の下の端の壁が、妻壁です。ここでは、Shift ドラッグが代わりを務めていた 2 つのツールを使って、妻壁を枠の奥へ下げます。ツールとして使うと、量が数値で表示され、<span class="ui">適用</span>を待ちます。</p>
+<h2 id="gable">5. 奥まった 2 つの妻壁</h2>
+<p>屋根の下の端の壁が妻壁で、この家には 2 つあります。どちらも枠の奥へ下げますが、作業は一度で済みます。ツールは、家のどこにあっても、選択されているものすべてに働くからです。</p>
 <ol>
-  <li>妻壁の上のポリゴンをクリックし、次に下のポリゴンを Ctrl クリックします。パネルには、ポリゴンが 2 つと表示されます。</li>
-  <li>パネルの<span class="ui">ツール</span>セクションで<span class="ui">インセット</span>を押すか、<kbd>I</kbd> を押します。選択の周りにリングが描かれます。それを内側へドラッグします：「リングを内側へドラッグしてインセット · 離すかクリックで深さへ · Enter, テンキー Enter で確定」。</li>
-  <li><span class="ui">押し出し</span>を押すか、<kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd> を押し、その矢印を家の内側へドラッグします。高さが 0 より小さいと、ポリゴンは持ち上がる代わりに、押し込まれます。</li>
-  <li>各ツールは、<span class="ui">適用</span>または <kbd>Enter</kbd>, <kbd>テンキー Enter</kbd> で確定します。</li>
+  <li>ビューの何もない場所をクリックして、棟の選択を外します。次に、片方の妻壁の上のポリゴンをクリックし、下のポリゴンを Ctrl クリックします。</li>
+  <li>ビューを反対側の端へ回し、そこの 2 つのポリゴンも Ctrl クリックします。パネルには、4 つと表示されます。</li>
+  <li>スケールに切り替え（<kbd>R</kbd>）、<kbd>Shift</kbd> を押したまま、ギズモの中央の球を内側へドラッグします。球は 3 つの軸すべてでスケールし、それぞれの妻壁が、自分の枠の内側で縮みます。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="家の片方の端。妻壁が、屋根の輪郭に沿った枠の内側に下がっている。"></a>
-  <figcaption>インセットで枠を作り、次に負の押し出しで奥行きを付けます。どちらも<span class="ui">グループ</span>のままにしてあるので、2 つのポリゴンはひとかたまりで動きます。</figcaption>
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="1142" height="684" loading="lazy" alt="家の片方の端。妻壁の 2 つのポリゴンが選択されていて、屋根の輪郭に沿った枠の内側にある。"></a>
+  <figcaption>2 つの端にある 4 つのポリゴン。1 回の Shift ドラッグで、両方の枠ができます。</figcaption>
+</figure>
+<ol start="4">
+  <li>パネルの<span class="ui">作成</span>グループの<span class="ui">押し出し</span>を押すか、<kbd>A</kbd> を押します。ツールのフィールドが並ぶ小さなウィンドウが、ビューに開きます。</li>
+  <li><span class="ui">高さ</span>フィールドを左へドラッグして、0 より小さくします。ポリゴンは、家から出る代わりに、中へ入ります。</li>
+  <li>両方の端を確かめてから、<span class="ui">適用</span>または <kbd>Enter</kbd> で確定します。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-recess-play.webp"><img src="../img/house-recess.webp" width="1142" height="684" loading="lazy" alt="後ろから見た家。妻壁が、枠の内側に下がっている。"></a>
+  <figcaption>0 より小さい高さで、両方の妻壁を一度に下げます。録画では、約 12 ユニットで終えています。</figcaption>
 </figure>
 <p>開いているツールには、選択の横に、そのフィールドが入った小さなウィンドウがあり、パネルにも同じフィールドがあります。適用するまでは、何も確定しません。<kbd>Esc</kbd> または右クリックで、ツールは破棄されます。</p>
+<p>途中で、録画では<span class="ui">種類</span>を<span class="ui">グループ</span>から<span class="ui">ローカル法線</span>に変えています。前者は、つながったポリゴンをひとかたまりとして、1 つの向きに動かします。後者は、それぞれの点を、周りの表面に垂直な向きに動かします。妻壁は平らなので、ここではどちらでも同じくぼみになります。丸みのある表面では、結果が変わります。</p>
 
 <h2 id="corners">6. 面取りした角</h2>
 <p>床スラブには、鋭く立った角が 4 つあります。「面取り」は、そのそれぞれを平らな帯に置き換えます。面取りはエッジに対して働くので、もう一度レベルを変えます。</p>
 <ol>
-  <li>右クリック、<span class="ui">レベル</span>、<span class="ui">エッジ</span>の順に選ぶか、<kbd>2</kbd> を押します。</li>
+  <li>リボンの<span class="ui">レベル</span>グループの<span class="ui">エッジ</span>を押すか、<kbd>2</kbd> を押します。</li>
   <li>スラブの、立っている角のエッジを 1 つクリックします。オービットして、残りの 3 つを Ctrl クリックします。パネルには、エッジが 4 つと表示されます。</li>
-  <li>パネルの<span class="ui">面取り</span>を押すか、<kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd> を押します。矢印をドラッグして、幅を決めます：「矢印をドラッグして幅を決定 · 適用 か Enter, テンキー Enter で確定」。</li>
+  <li>パネルの<span class="ui">面取り</span>を押すか、<kbd>B</kbd> を押します。ビューの矢印か、録画のように<span class="ui">量</span>フィールドを、帯が十分な幅になるまでドラッグします。そして、適用します。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="低い位置の角から見た家。床スラブのそれぞれの角が、平らな帯で切り落とされている。"></a>
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="1142" height="684" loading="lazy" alt="角から見た家。床スラブのそれぞれの角が、平らな帯で切り落とされている。"></a>
   <figcaption>4 つのエッジに、面取りを 1 回。<span class="ui">セグメント</span>が 1 のとき、それぞれの角は 1 枚の平らな面になります。</figcaption>
 </figure>
 
-<h2 id="mirror">7. もう一方の端を、ミラーで</h2>
-<p>奥まった妻壁があるのは、片方の端だけです。もう一方を手作業で作る代わりに、家の半分を、もう半分の上にコピーします。それを行うのが<span class="ui">対称化</span>です：「メッシュの片側をもう片側の鏡像に置き換えます」。</p>
+<h2 id="symmetry">7. 4 分の 1 で、全体を</h2>
+<p>この家は、両側も両端も同じ形なので、その 4 分の 1 だけを作業すれば十分です。<span class="ui">対称</span>が、残りの 3 つを追従させます：「メッシュの片側を編集する間、もう片側を鏡像に保ちます。もう一度押すとオフになります」。</p>
 <ol>
-  <li>メッシュ全体のレベルに戻ります。右クリック、<span class="ui">レベル</span>、<span class="ui">メッシュ</span>の順に選ぶか、<kbd>5</kbd> を押します。家をクリックします。</li>
-  <li>家を横から見て、モデルの原点、つまりグリッドの 2 本の軸の線が交わる点が家の中央の下に来るまで、家を長さの方向にドラッグします。</li>
-  <li>右クリック、<span class="ui">対称化</span>、<span class="ui">Y 軸でミラー</span>の順に選びます。モデルの原点を通る平面がギズモ付きで現れ、ビューにはすでに仕上がりの家が表示されます。点の付いた線は、残る側の半分を指します。適用します：「ギズモで面を移動・回転 · 適用 か Enter, テンキー Enter でミラー」。</li>
+  <li><span class="ui">ポリゴン</span>レベルに戻り、家全体を囲むように矩形をドラッグして、選択します。このステップは省いても構いません。何も選択されていないときは、ツールの平面が横切るメッシュがすべて対象になります。</li>
+  <li>パネルの<span class="ui">形状と対称</span>グループの<span class="ui">対称</span>を押すか、<kbd>Shift</kbd>+<kbd>X</kbd> を押します。家を横切って平面が立ち、ビューにはすでに、片側をもう片側へミラーした形が表示されます。</li>
+  <li><span class="ui">平面</span>を <span class="ui">X と Y 平面</span>に設定します。2 つの平面が中央で交わり、家を 4 つに分けます。</li>
+  <li><span class="ui">+X 側から</span>と <span class="ui">+Y 側から</span>のチェックボックスが、どの 4 分の 1 を残すかを決めます。チェックを入れると、その軸の正の側にある半分が残り、外すと、もう半分が残ります。録画では、1 つ目にチェックを入れ、2 つ目は外したままにしています。</li>
+  <li><span class="ui">適用</span>を押します。対称がオンであることと、編集している側がパネルに表示され、その 4 分の 1 にだけエッジが表示されます。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="正面から見た家。メッシュ全体として選択されていて、両端が同じ形になっている。"></a>
-  <figcaption>メッシュを原点の上までずらし、それから長さの方向にミラーします。</figcaption>
+  <a href="../img/house-symmetry-play.webp"><img src="../img/house-symmetry.webp" width="1142" height="684" loading="lazy" alt="交差する 2 つの平面の輪郭の中にある家。手前の 4 分の 1 にだけエッジが表示され、パネルには、対称がオンだと表示されている。"></a>
+  <figcaption>編集するのは 4 分の 1 です。残りの 3 つは、エッジなしで描かれ、それに追従します。</figcaption>
 </figure>
-<div class="note"><p><strong>「対称化」の平面は、モデルの原点から始まります</strong>。メッシュの中央からではありません。先に家を動かしたのは、そのためです。ホイールの下にある <span class="ui">+ 側からミラー</span>が、どちらの半分を残すかを決めます。オンのときは、軸の正の側にある半分が、もう一方を置き換えます。もう一方の半分にあったものは、すべてなくなります。</p></div>
+<div class="note"><p><strong>平面は、最初はモデルの原点を通ります</strong>。グリッドの 2 本の軸の線が交わる点です。<span class="ui">ピボット</span>が<span class="ui">モデルの原点</span>に設定されているためです。そのため、中心から少しずれて作った家も、中心にそろいます。残りの 3 つは、残した 4 分の 1 のコピーに置き換わります。</p></div>
+
+<h3 id="follow">追従するところを見る</h3>
+<p>エッジが表示されている 4 分の 1 で、スラブの長い側面をクリックし、移動に切り替えて（<kbd>W</kbd>）、ポリゴンを外側へドラッグします。スラブは長さ全体にわたって広がり、家の反対側でも同じように広がります。録画では、これは試しただけで、<span class="ui">元に戻す</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）で戻しています。</p>
+<figure class="clip">
+  <a href="../img/house-follow-play.webp"><img src="../img/house-follow.webp" width="1142" height="684" loading="lazy" alt="正面の上から見た家。スラブのポリゴンが 1 つ選択され、スラブが長さ全体にわたって外へ張り出している。"></a>
+  <figcaption>1 つのポリゴンをドラッグすると、3 つの鏡像も一緒に動きます。</figcaption>
+</figure>
 
 <h2 id="slice">8. 曲げるための点を増やす</h2>
-<p>最後のステップでは家を曲げますが、表面は、点のある場所でしか曲がりません。それぞれの壁は、まだ端から端まで 1 枚の平らな面なので、先に 2 本の切れ目を入れます。</p>
+<p>最後のステップでは家を曲げますが、表面は、点のある場所でしか曲がりません。対称の平面が、すでに壁を中央で分けています。編集している 4 分の 1 にもう 1 本切れ目を入れると、長い壁のそれぞれに、曲げられる場所がさらに 2 つ増えます。</p>
 <ol>
-  <li><span class="ui">ポリゴン</span>レベルに移り、切れ目を通したいポリゴンを選択します。録画では、家を半分ずつ処理しています。</li>
-  <li>パネルの<span class="ui">スライス</span>を押すか、<kbd>Shift</kbd>+<kbd>K</kbd> を押します。<span class="ui">平面</span>を <span class="ui">Y 方向</span>に設定します。これで、切断面が、家の長さの方向を横切るように立ちます。</li>
-  <li>ギズモで平面を配置し、適用します：「ギズモで面を移動・回転 · 適用 か Enter, テンキー Enter で切断」。次に、もう半分でも同じことをします。</li>
+  <li>家全体を囲むように矩形をドラッグします。対称がオンのときは、編集している 4 分の 1 だけが選択されます。</li>
+  <li>パネルの<span class="ui">カットと分割</span>グループの<span class="ui">スライス</span>を押すか、<kbd>Shift</kbd>+<kbd>K</kbd> を押します。<span class="ui">平面</span>を <span class="ui">Y 方向</span>に設定します。これで、切断面が、家の長さの方向を横切るように立ちます。</li>
+  <li>平面を家に沿ってドラッグし、中央と端のちょうど中間に置いて、適用します：「ギズモで面を移動・回転 · 適用 か Enter, テンキー Enter で切断」。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="正面から見た家。壁を上り、屋根を越えて走る新しいエッジがある。"></a>
-  <figcaption>スライスを 2 回、半分ごとに 1 回ずつ。切れ目は、平面が交わる選択中のポリゴンすべてを通ります。</figcaption>
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="1142" height="684" loading="lazy" alt="手前の 4 分の 1 で、新しいエッジが壁を上り、屋根を越えて走る家。残りの 3 つは、まだエッジなしで描かれている。"></a>
+  <figcaption>スライスは 1 回だけですが、4 つすべてに入ります。新しいエッジが表示されるのは、編集している 4 分の 1 だけです。</figcaption>
 </figure>
 
+<h3 id="off">対称をオフに</h3>
+<p>曲げ方は対称にしたくないので、先に対称をオフにします。パネルの、対称がオンだと示す行の下にある<span class="ui">オフにする</span>を押します。家は欠けません。4 つの部分は 1 つの普通のメッシュになっていて、すべてのエッジが再び表示されます。</p>
+<figure class="clip">
+  <a href="../img/house-off-play.webp"><img src="../img/house-off.webp" width="1142" height="684" loading="lazy" alt="すべてのエッジが表示された家全体。長い側面は、それぞれ 4 枚分の幅がある。"></a>
+  <figcaption>対称はオフです。コピーは残り、切れ目はそのすべてに表示されます。</figcaption>
+</figure>
+<div class="note"><p><strong>パネルで<span class="ui">対称</span>の隣にある<span class="ui">対称化</span>は、一度だけ働く版です。</strong>ツールチップには、こうあります：「メッシュの片側をもう片側の鏡像に置き換えます」。そのあとは、2 つの側は再び別々になります。</p></div>
+
 <h2 id="bend">9. 曲げる</h2>
-<p>定規で引いた家は、いかにも定規で引いたように見えます。<span class="ui">コントロールギズモ</span>は、メッシュの周りにケージを置き、そのケージを引っ張り回せるようにします：「選択したメッシュをコントロールポイントの格子で囲みます。点を動かすと中のメッシュが曲がります」。</p>
+<p>定規で引いた家は、いかにも定規で引いたように見えます。<span class="ui">コントロールギズモ</span>は、メッシュの周りにケージを置き、そのケージを引っ張り回せるようにします：「選択したポリゴンをコントロールポイントの格子で囲みます。点を動かすとポリゴンが曲がります」。</p>
 <ol>
-  <li><span class="ui">メッシュ</span>レベルで、家を選択した状態で、<kbd>Ctrl</kbd>+<kbd>G</kbd> を押します。そのボタンは、リボンの<span class="ui">変換</span>グループにあります。</li>
+  <li>家を囲むように矩形をドラッグします。対称がオフなので、全体が選択されます。リボンの<span class="ui">変換</span>グループの<span class="ui">コントロールギズモ</span>を押すか、<kbd>Ctrl</kbd>+<kbd>G</kbd> を押します。</li>
   <li>コントロールポイントをクリックするか、いくつかを矩形のドラッグで囲みます。ギズモで動かします。中のメッシュがついてきます：「コントロールポイントをクリックか矩形で選択 · ギズモで移動 · 適用 か Enter, テンキー Enter で確定」。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="1142" height="684" loading="lazy" alt="コントロールポイントのケージの中にある家。足元の 2 つの点が選ばれ、外側へ引っ張られている。"></a>
+  <figcaption>4 × 4 × 4 個の点からなる格子。その一部を、列から引き出してあります。</figcaption>
+</figure>
+<ol start="3">
+  <li>録画では、まず壁の足元の点を内側や外側へ引っ張り、土台をまっすぐでなくします。次に、棟の中央の上にある点を下げ、両端の点を上げます。屋根がたわみます。</li>
   <li>ビューを回して、別の側からも引っ張ります。家が思いどおりに傾いたら、適用します。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="コントロールポイントのケージの中にある家。いくつかの角が外側へ引っ張られ、壁がそれについて傾いている。"></a>
-  <figcaption>4 × 4 × 4 個の点からなる格子。その一部を、列から引き出してあります。</figcaption>
+  <a href="../img/house-bend-play.webp"><img src="../img/house-bend.webp" width="1142" height="684" loading="lazy" alt="角から見た完成した家。土台がふくらみ、棟が両端の間でたわんでいる。"></a>
+  <figcaption>棟の中央が下がり、側面が外へ引っ張られ、曲げが適用されます。</figcaption>
 </figure>
 <p><span class="ui">分割数</span>で、ケージの細かさを設定します：「格子の各軸(X・Y・Z)に沿ったセル数。数を変えると格子を新たにフィットし、すべての点が初期位置に戻ります。」<span class="ui">リセット</span>で、最初からやり直せます：「すべてのコントロールポイントを格子をフィットした位置に戻します」。</p>
 
 <h2 id="next">10. 保存する</h2>
 <p><span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）は、モデルを専用の <code>.wem</code> ファイルに書き込み、最初のときは保存先を尋ねます。これに対して<span class="ui">書き出し</span>は、モデルを変換します。ゲームの形式か、別のプログラムが読める形式への変換です。</p>
-<p>この家にあるのは形だけで、ほかには何もありません。パネルには、マテリアルなしで表示されています。何で塗るかは「マテリアル」ワークスペースの、テクスチャが家のどこに乗るかは「UV」ワークスペースの担当です。<a href="tutorial-uv.html">家の UV マップ</a>が、ここからの続きです。</p>
+<p>録画の家は、見比べられるように、プログラムに付属しています。<code>samples</code> フォルダーの <code>SimpleHouseNewMesh.wem</code> です。</p>
+<p>この家にあるのは形だけで、ほかには何もありません。パネルには、マテリアルなしで表示されています。何で塗るかは「マテリアル」ワークスペースの、テクスチャが家のどこに乗るかは「UV」ワークスペースの担当です。<a href="tutorial-uv.html">家の UV マップ</a>では、<code>samples</code> フォルダーにある、以前に作った同じ種類の家で、UV の部分を説明します。</p>
 
 </article>
     <footer>

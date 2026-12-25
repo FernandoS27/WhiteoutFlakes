@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. 床：ボックス</a>
 <a class="sec" href="tutorial-house.html#walls">3. 壁</a>
 <a class="sec" href="tutorial-house.html#roof">4. 屋根</a>
-<a class="sec" href="tutorial-house.html#gable">5. 奥まった妻壁</a>
+<a class="sec" href="tutorial-house.html#gable">5. 奥まった 2 つの妻壁</a>
 <a class="sec" href="tutorial-house.html#corners">6. 面取りした角</a>
-<a class="sec" href="tutorial-house.html#mirror">7. もう一方の端を、ミラーで</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. 4 分の 1 で、全体を</a>
 <a class="sec" href="tutorial-house.html#slice">8. 曲げるための点を増やす</a>
 <a class="sec" href="tutorial-house.html#bend">9. 曲げる</a>
 <a class="sec" href="tutorial-house.html#next">10. 保存する</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">ファイルを開く</h2>
 <p>Overwatch のファイルは、ゲームのインストールから<span class="ui">ストレージエクスプローラー</span>で開きます。ダブルクリックで開きます。<span class="ui">モデルを開く</span>には表示されません。ゲームのインストール場所は<span class="ui">設定</span>で指定します。ゲームの一覧で Overwatch を選び、<span class="ui">IO</span>タブの Overwatch の行で指定します。</p>
-<p>インストールを初めて開くと、プログラムは、どのテクスチャとアニメーションがどのモデルのものかを読み込みます。これには数秒かかり、キャンセルできるタスクとして実行されます。読み込んだ内容は保存されるので、ゲームが更新されるまで、次からはずっと速く開きます。開けるファイルは次の 3 種類です。</p>
+<p>インストールを初めて開くと、プログラムは、どのテクスチャとアニメーションがどのモデルのものかを読み込みます。これには数秒かかり、キャンセルできるタスクとして実行されます。読み込んだ内容は保存されるので、ゲームが更新されるまで、次からはずっと速く開きます。開けるファイルは次の 4 種類です。</p>
 <div class="tw">
   <table>
     <thead><tr><th>ファイル</th><th>内容</th></tr></thead>
     <tbody>
       <tr><td>ヒーロー</td><td>名前で並ぶヒーローです。既定の外見で、持っている武器とともに開きます。</td></tr>
-      <tr><td>モデル</td><td>単体のモデルです。武器、乗り物、小道具、マップの一部、別のスキンのヒーローなどがあります。</td></tr>
+      <tr><td>スキン</td><td>いずれかのスキンを着けたヒーローです。そのスキンの武器と、すべてのアニメーションとともに開きます。<span class="ui">スマート</span>では、ヒーローのフォルダーに名前で並びます。</td></tr>
+      <tr><td>モデル</td><td>単体のモデルです。武器、乗り物、小道具、マップの一部などがあります。ヒーローやスキンの体は、対応する武器とともに開きます。</td></tr>
       <tr><td>テクスチャ</td><td>テクスチャ。テクスチャビューアーに表示されます。</td></tr>
     </tbody>
   </table>
 </div>
-<p>インストールされているゲームには、ヒーローの名前だけが入っています。<span class="ui">スマート</span>では、モデルが、それを使うヒーロー、スキン、マップごとに並びます。また、リストファイルを使えばどのファイルにも名前を付けられます。方法は<a href="storage-explorer.html#names">ストレージエクスプローラー</a>にあります。</p>
+<p>インストールされているゲームには、ヒーローとそのスキンの名前だけが入っています。<span class="ui">スマート</span>では、モデルが、それを使うヒーロー、スキン、マップごとに並びます。また、リストファイルを使えばどのファイルにも名前を付けられます。方法は<a href="storage-explorer.html#names">ストレージエクスプローラー</a>にあります。</p>
 
 <h2 id="parts">パーツ</h2>
 <p>リボンの<span class="ui">外観</span>グループにある<span class="ui">パーツ</span>は、モデルのパーツの表示と非表示を切り替えるポップアップを開きます。<span class="ui">持ち物</span>には持ち物が並びます。<span class="ui">モデルのパーツ</span>には、モデル自身のメッシュが複数のパーツに分かれている場合に、そのパーツが並びます。名前がないので、番号で並びます。帽子をかぶったときの髪とかぶらないときの髪のように、互いに入れ替わるパーツもあり、最初に使われないほうは非表示になっています。このボタンは、並べるものがあるモデルでだけ表示されます。</p>

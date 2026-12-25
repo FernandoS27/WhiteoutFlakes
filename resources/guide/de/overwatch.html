@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
 <a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
 <a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
-<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#gable">5. Zwei zurückgesetzte Giebel</a>
 <a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
-<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Ein Viertel für alle vier</a>
 <a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
 <a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
 <a class="sec" href="tutorial-house.html#next">10. Behalten</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">Eine Datei öffnen</h2>
 <p>Dateien aus Overwatch öffnen sich aus der Installation des Spiels, im <span class="ui">Speicher-Explorer</span>: Ein Doppelklick öffnet eine. <span class="ui">Modell öffnen</span> bietet sie nicht an. In <span class="ui">Einstellungen</span> legst du fest, wo das Spiel installiert ist: Wähle Overwatch in der Liste der Spiele, dann die Zeile Overwatch im Tab <span class="ui">IO</span>.</p>
-<p>Wenn sich die Installation zum ersten Mal öffnet, liest das Programm, welche Texturen und Animationen zu welchem Modell gehören. Das dauert ein paar Sekunden und läuft als Aufgabe, die sich abbrechen lässt. Das Programm behält, was es gelesen hat, deshalb geht das Öffnen danach viel schneller, bis das Spiel aktualisiert wird. Drei Arten von Dateien lassen sich öffnen:</p>
+<p>Wenn sich die Installation zum ersten Mal öffnet, liest das Programm, welche Texturen und Animationen zu welchem Modell gehören. Das dauert ein paar Sekunden und läuft als Aufgabe, die sich abbrechen lässt. Das Programm behält, was es gelesen hat, deshalb geht das Öffnen danach viel schneller, bis das Spiel aktualisiert wird. Vier Arten von Dateien lassen sich öffnen:</p>
 <div class="tw">
   <table>
     <thead><tr><th>Dateien</th><th>Was sie sind</th></tr></thead>
     <tbody>
       <tr><td>Helden</td><td>Ein Held, mit Namen aufgeführt, im Standardaussehen, mit den Waffen, die er trägt.</td></tr>
-      <tr><td>Modelle</td><td>Ein einzelnes Modell: eine Waffe, ein Fahrzeug, ein Requisit, ein Teil einer Karte oder ein Held in einem anderen Skin.</td></tr>
+      <tr><td>Skins</td><td>Ein Held in einem seiner Skins, mit den Waffen dieses Skins und allen Animationen. <span class="ui">Sortiert</span> führt sie mit Namen im Ordner des Helden auf.</td></tr>
+      <tr><td>Modelle</td><td>Ein einzelnes Modell: eine Waffe, ein Fahrzeug, ein Requisit oder ein Teil einer Karte. Der Körper eines Helden oder eines Skins öffnet sich mit den Waffen, die dazugehören.</td></tr>
       <tr><td>Texturen</td><td>Eine Textur. Sie erscheint im Texturbetrachter.</td></tr>
     </tbody>
   </table>
 </div>
-<p>Das installierte Spiel enthält nur für seine Helden Namen. <span class="ui">Sortiert</span> ordnet die Modelle nach dem Helden, dem Skin oder der Karte, die sie verwendet, und eine Listfile kann jeder Datei einen Namen geben. <a href="storage-explorer.html#names">Der Speicher-Explorer</a> erklärt, wie das geht.</p>
+<p>Das installierte Spiel enthält nur für seine Helden und deren Skins Namen. <span class="ui">Sortiert</span> ordnet die Modelle nach dem Helden, dem Skin oder der Karte, die sie verwendet, und eine Listfile kann jeder Datei einen Namen geben. <a href="storage-explorer.html#names">Der Speicher-Explorer</a> erklärt, wie das geht.</p>
 
 <h2 id="parts">Teile</h2>
 <p><span class="ui">Teile</span>, in der Gruppe <span class="ui">Aussehen</span> des Menübands, öffnet ein Popup, das Teile des Modells ein- und ausblendet. <span class="ui">Getragen</span> führt auf, was es trägt. <span class="ui">Teile des Modells</span> führt die Teile seines eigenen Meshs auf, wenn es mehr als eines hat. Sie haben keine Namen, deshalb sind sie nummeriert. Manche ersetzen einander, etwa das Haar unter einem Hut und das Haar ohne Hut. Die, mit denen das Modell nicht beginnt, sind ausgeblendet. Die Schaltfläche gibt es nur bei einem Modell, bei dem es etwas aufzuführen gibt.</p>

@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. 地板：一个长方体</a>
 <a class="sec" href="tutorial-house.html#walls">3. 墙</a>
 <a class="sec" href="tutorial-house.html#roof">4. 屋顶</a>
-<a class="sec" href="tutorial-house.html#gable">5. 内凹的山墙</a>
+<a class="sec" href="tutorial-house.html#gable">5. 两面内凹的山墙</a>
 <a class="sec" href="tutorial-house.html#corners">6. 倒角的转角</a>
-<a class="sec" href="tutorial-house.html#mirror">7. 用镜像做出另一端</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. 做四分之一，得到全部</a>
 <a class="sec" href="tutorial-house.html#slice">8. 增加用来弯曲的点</a>
 <a class="sec" href="tutorial-house.html#bend">9. 把它掰弯</a>
 <a class="sec" href="tutorial-house.html#next">10. 把它保存下来</a>
@@ -414,17 +414,17 @@
 <article class="chapter" id="tutorial-house">
 <p class="eyebrow">教程</p>
 <h1>教程：从长方体到房子</h1>
-<p class="standfirst">一个长方体变成一座小房子：地板、墙、带屋脊的挑檐屋顶、内凹的山墙和倒角的转角。然后把一端镜像到另一端，把墙切开以增加点，再把整座房子掰得不那么方正。共十步，每一步都有一段可以播放的片段，全部在<span class="ui">网格</span>工作区里完成。</p>
+<p class="standfirst">一个长方体变成一座小房子：地板、墙、带脊盖的挑檐屋顶、两端各一面内凹的山墙，以及倒角的转角。然后用对称把你在房子四分之一上做的事重复到其余部分，用一刀给墙多加几处可以弯的地方，再把整座房子掰得不那么方正。共十步，配有可以播放的片段，全部在<span class="ui">网格</span>工作区里完成。</p>
 
 <figure class="cut">
-  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="视图中完成的房子：一块倒了角的地板、四面墙，以及一个带脊盖的坡屋顶。">
+  <img src="../img/house-done.webp" width="496" height="370" loading="lazy" alt="从一个转角看完成的房子：一块转角倒了角的地板、四面墙、一面退在边框里的山墙，以及屋脊略微下垂的坡屋顶。">
   <figcaption>教程结束时的样子。</figcaption>
 </figure>
 <p>这些步骤跟随一段制作这座房子的录像，每一步都写明按了什么，以及它为什么管用。这里不需要安装任何游戏，不需要纹理，也不需要一个现成的文件来起步。如果你对窗口的各个部分还不熟悉，先读<a href="index.html">窗口</a>；摄像机的操作在<a href="navigation.html">在视图中移动</a>里。</p>
 <div class="note"><p><strong>带播放标记的图片是一段片段。</strong>它显示的是这一步结束时的样子。单击它可以观看这一步，再单击一次回到静止画面。片段没有声音，录像中的停顿已经剪短。</p></div>
 
 <h2 id="tools">这座房子用到的东西</h2>
-<p>十样东西，每样都用程序自己的话来说明。下面的步骤会说明每一样在哪里。</p>
+<p>八样东西，每样都用程序自己的话来说明。下面的步骤会说明每一样在哪里。</p>
 <div class="tw">
   <table>
     <thead><tr><th>工具</th><th>它的工具提示怎么说</th><th>按键</th></tr></thead>
@@ -432,158 +432,198 @@
       <tr><td><span class="ui">长方体</span></td><td>选择一种形状，然后在视图中点击以放置、拉出底面并升起。它会成为一个新网格。</td><td></td></tr>
       <tr><td><span class="ui">多边形</span></td><td>多边形：三角形、四边形及更大的</td><td class="keys"><kbd>4</kbd></td></tr>
       <tr><td><span class="ui">边</span></td><td>边；对角线不是边</td><td class="keys"><kbd>2</kbd></td></tr>
-      <tr><td><span class="ui">网格</span></td><td>整个网格: 材质、颜色、标志、合并</td><td class="keys"><kbd>5</kbd></td></tr>
-      <tr><td><span class="ui">内插</span></td><td>在所选内容内部生成一圈多边形；纹理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">挤出</span></td><td>抬起选中的多边形并在四周生成侧壁。侧壁 UV 决定侧壁如何铺设 UV</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">倒角</span></td><td>将每条选中的边替换为一条带</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">对称化</span></td><td>用另一侧的镜像替换网格的一侧</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">对称</span></td><td>编辑网格的一侧时保持两侧镜像。再按一次关闭</td><td class="keys"><kbd>Shift</kbd>+<kbd>X</kbd></td></tr>
       <tr><td><span class="ui">切片</span></td><td>沿平面切开选中的多边形</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">控制操控器</span></td><td>用控制点晶格包围所选网格:移动其控制点即可弯曲其中的网格</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">控制操控器</span></td><td>用控制点晶格包围所选多边形:移动其控制点即可弯曲它们</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
     </tbody>
   </table>
 </div>
-<p>还有两样不是按钮。<strong>轮盘</strong>是在视图中右键单击打开的菜单；这些步骤用它来切换层级。另外，<strong>开始拖动操控器时按住 Shift</strong>，会把这次拖动变成一个工具，墙和屋顶就是这样升起来的。</p>
+<p>还有一样不是按钮：<strong>开始拖动操控器时按住 Shift</strong>，会把这次拖动变成一个工具。墙、屋顶和山墙周围的边框就是这样做出来的。</p>
 
 <h2 id="new">1. 新建模型</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="功能区的新建按钮及其工具提示：新建模型和它的快捷键。">
+    <img src="../img/house-new.webp" width="270" height="100" loading="lazy" alt="功能区的新建按钮及其工具提示：新建模型和它的快捷键。">
   </figure>
   <div>
     <ol>
       <li>按功能区上的<span class="ui">新建</span>，或按 <kbd>Ctrl</kbd>+<kbd>N</kbd>。</li>
-      <li>给模型起一个名字，并选择制作它所用的配置。录像里把它叫做 SimpleHouse，选的是 Warcraft III (Classic) 配置。</li>
+      <li>选择制作这个模型所用的配置，再给模型起一个名字。录像里选的是 Warcraft III (Definitive Edition)，名字保持原样。</li>
       <li>按<span class="ui">创建</span>。模型以编辑模式打开，是空的。如果显示的是别的工作区，就在侧栏上选<span class="ui">网格</span>。</li>
     </ol>
   </div>
 </div>
 <figure class="cut">
-  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="新建模型对话框：一个名称字段、三个可供选择的配置，以及创建和取消。">
+  <img src="../img/house-dialog.webp" width="516" height="218" loading="lazy" alt="新建模型对话框：一个名称字段、六个可供选择的配置，以及创建和取消。">
   <figcaption>对话框只问一个问题：它在哪个配置下创建？这决定它的材质、写出的文件格式，以及贴图来自哪个游戏。这个选择不是最终的：之后可以在“配置”工作区中添加其他配置。</figcaption>
 </figure>
 <figure class="shot">
-  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="处于编辑模式的整个窗口，打开的是网格工作区：视图中是空的地面网格，右侧是网格面板。">
-  <figcaption>网格工作区里的一个空模型。右侧的面板有两个选项卡：<span class="ui">概览</span>列出模型的网格，<span class="ui">创建</span>创建新的网格。</figcaption>
+  <img src="../img/house-empty.webp" width="1212" height="720" loading="lazy" alt="处于编辑模式的整个窗口，打开的是网格工作区：视图中是空的地面网格，右侧是网格面板。">
+  <figcaption>网格工作区里的一个空模型。右侧的面板有两个选项卡：<span class="ui">概览</span>里是模型的网格和处理它们的工具，<span class="ui">创建</span>创建新的网格。</figcaption>
 </figure>
 
 <h2 id="floor">2. 地板：一个长方体</h2>
 <p>地板是一个扁平的长方体，它也是造这座房子所用的唯一形状。之后的一切都是从这一个网格里拉出来的。</p>
 <ol>
   <li>打开面板的<span class="ui">创建</span>选项卡，按<span class="ui">长方体</span>。</li>
-  <li>在视图中地板的一个角该在的位置单击。面板会数着步骤：第一步是“点击第一个角，或拖出底面”。</li>
-  <li>移动指针。底面跟着它在地面网格上铺开。单击把它定下来。</li>
+  <li>在视图中地板的一个角该在的位置单击。指针旁边有一行字，说明每一步要做什么，第一行是“点击第一个角，或拖出底面”。</li>
+  <li>移动指针。底面跟着它在地面网格上铺开，宽度和长度写在指针旁边。单击把它定下来。</li>
   <li>向上移动。长方体升起来。到了一块地板该有的厚度时单击。在这最后一次单击之前，右键单击会退回一步。</li>
+  <li>录像里的地板做得太宽了。把操控器切换到缩放（<kbd>R</kbd>），把它 X 轴上的手柄向内拖：地板只在这条轴上变窄。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="一个刚做好的又宽又扁的长方体，平放在地面网格上，旁边打开着创建选项卡。"></a>
-  <figcaption>三次单击：一个角、底面、高度。</figcaption>
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="1142" height="684" loading="lazy" alt="一个扁平的长方体放在地面网格上，已被选中，上面是缩放操控器，旁边打开着创建选项卡。"></a>
+  <figcaption>三次单击做出地板：一个角、底面、高度。然后拖一次让它变窄。</figcaption>
 </figure>
 <p><span class="ui">大小</span>旁边的数值在长方体变大时跟着变化。它们是半长：宽度的一半、深度的一半和高度的一半。</p>
 
 <h2 id="walls">3. 墙</h2>
 <p>墙是从地板的顶面长出来的。这需要单独选中这个面，所以工作区必须选取多边形，而不是整个网格：这就是它的层级。</p>
 <ol>
-  <li>在视图中右键单击。在轮盘上选<span class="ui">层级</span>，再选<span class="ui">多边形</span>。按键是 <kbd>4</kbd>。</li>
+  <li>按功能区<span class="ui">层级</span>组里的<span class="ui">多边形</span>，或按 <kbd>4</kbd>。轮盘上也有这些层级，轮盘就是在视图中右键单击打开的菜单。</li>
   <li>单击地板的顶面。它变成选择的颜色，操控器出现在它上面。</li>
-  <li>把操控器切换到缩放（<kbd>R</kbd>）。按住 <kbd>Shift</kbd>，然后把操控器向内拖。这个面的周围出现一圈新的多边形，面本身在圈内缩小。这一圈留边，就是墙往里退让出来的那级台阶。</li>
+  <li>把操控器切换到缩放（<kbd>R</kbd>）。按住 <kbd>Shift</kbd>，然后把 X 和 Y 手柄之间的方块向内拖。这个面的周围出现一圈新的多边形，面本身在圈内缩小。这一圈留边，就是墙往里退让出来的那级台阶。</li>
   <li>切换回移动（<kbd>W</kbd>）。按住 <kbd>Shift</kbd>，拖动指向上方的箭头。这个面升起来，墙在它下面生成。</li>
+  <li>墙太矮了？不按 <kbd>Shift</kbd>，再拖一次同一个箭头。这样只会抬高这个面，不会增加新的多边形。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="地板上立着一个小一些的长方体：这就是从顶面升起来的墙。"></a>
-  <figcaption>多边形层级，然后是两次按住 Shift 的拖动：一次用缩放做出留边，一次用移动做出墙。</figcaption>
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="1142" height="684" loading="lazy" alt="地板上立着一个小一些的长方体：这就是从顶面升起来的墙。"></a>
+  <figcaption>多边形层级，然后是两次按住 Shift 的拖动：一次用缩放做出留边，一次用移动做出墙。最后一次拖动不按 Shift，让墙变高。</figcaption>
 </figure>
 <div class="note"><p><strong>开始拖动操控器时按住 Shift，会生成新的几何体。</strong>移动把所选内容挤出，缩放把它内插，旋转则让它像铰链一样，朝圆环转动的方向翻出表面。不按 Shift，同样的拖动只是移动选中的东西。Shift 只在拖动开始时读取一次，整次拖动对<span class="ui">撤销</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）来说算一步。</p></div>
-<p>拖动时，操控器旁边的标签给出数量：移动时是距离，缩放时是倍数。网格面板会针对你所在的层级把这些手势再列一遍。在多边形层级，它写的是：“单击选择 · Shift 添加 · Ctrl 切换 · Ctrl+Shift 移除 · 双击选择环 · Shift 拖动操控器即挤出 · 右键菜单 · Alt 平移”。</p>
+<p>拖动时，操控器旁边的标签给出数量：移动时是距离，缩放时是倍数。网格面板会针对你所在的层级把这些手势再列一遍。在多边形层级，它写的是：“单击选择 · Shift 添加到该处的最短路径 · Ctrl 切换 · Ctrl+Shift 移除 · 双击选择环 · Shift 拖动操控器即挤出 · 右键菜单 · Alt 平移”。</p>
 
 <h2 id="roof">4. 屋顶</h2>
 <p>屋顶还是这两个手势，交替使用：按住 Shift 向上拖，拉出新的一圈；然后不按 Shift 缩放顶面，给这一圈一个坡度。墙的顶面仍然选中着，所以可以马上开始。</p>
 <ol>
   <li>移动工具，按住 Shift 向上拖一点。这短短的一圈是屋檐的底面。</li>
   <li>缩放工具，不按 Shift：向外拖。顶面变大，这一圈向外张开，伸出墙外。这就是挑檐。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-eaves-play.webp"><img src="../img/house-eaves.webp" width="1142" height="684" loading="lazy" alt="墙的顶上有一圈向外张开、伸出墙外的带子。顶上的面处于选中状态。"></a>
+  <figcaption>挑檐：先从墙上升起短短的一圈，再把它放宽到墙外。</figcaption>
+</figure>
+<ol start="3">
   <li>移动工具，再次按住 Shift 向上拖，这次拖得远一些。这是屋顶的下半部分。</li>
   <li>缩放工具，不按 Shift，这次只拖横跨房子的那个手柄。这个面只在这一根轴上变窄，所以两个长边向内倾斜，两端保持竖直。</li>
   <li>再来一次：按住 Shift 向上拖，然后在横向上收窄，直到顶面成为一道窄条。这道窄条就是屋脊。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="从一个角上看的房子：坡屋顶有两段坡度，并伸出墙外。"></a>
-  <figcaption>挤出、张开、挤出、收窄、挤出、收窄。顶上的面自始至终保持选中。</figcaption>
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="1142" height="684" loading="lazy" alt="从一端看的房子：屋顶有两段坡度，伸出墙外，到顶上收成一道窄条。"></a>
+  <figcaption>挤出、收窄、挤出、收窄。顶上的面自始至终保持选中。</figcaption>
 </figure>
 <p>操控器某一根轴上的手柄只沿那根轴缩放，两根轴之间的小方块则同时缩放这两根轴。这里的坡度全凭喜好：拖一下，看一看，再拖一下。每次松开都是可以撤销的一步。</p>
 
 <h3 id="ridge">脊盖</h3>
 <p>留在顶上的那道窄条变成一个脊盖。用移动工具按住 Shift 把它向上拖，然后不按 Shift，沿房子的长度方向缩放它，让它在两端都伸出去一点。</p>
 <figure class="clip">
-  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="从一端的上方看屋顶，屋脊上有一道凸起的脊盖。"></a>
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="1142" height="684" loading="lazy" alt="从侧面看屋顶，屋脊上有一道凸起的脊盖，两头都略微伸出。"></a>
   <figcaption>又一次挤出，并沿屋脊拉长。</figcaption>
 </figure>
 
-<h2 id="gable">5. 内凹的山墙</h2>
-<p>屋顶下面的端墙就是山墙。这里要让它退到一个边框的后面，用的是前面按住 Shift 拖动所代替的那两个工具。作为工具使用时，它们把数量显示成数值，并且等你按<span class="ui">应用</span>。</p>
+<h2 id="gable">5. 两面内凹的山墙</h2>
+<p>屋顶下面的端墙就是山墙，这座房子有两面。每一面都退到一个边框的后面，而且两面一次做成：工具会作用于所有选中的东西，不管它在房子的什么位置。</p>
 <ol>
-  <li>单击山墙上面的那个多边形，再按住 Ctrl 单击下面的那个。面板显示选中了两个多边形。</li>
-  <li>按面板<span class="ui">工具</span>一节里的<span class="ui">内插</span>，或按 <kbd>I</kbd>。所选内容周围画出一个圆环。把它向内拖：“向内拖动圆环确定内插 · 松开或点击进入深度 · Enter, 小键盘 Enter 完成”。</li>
-  <li>按<span class="ui">挤出</span>，或按 <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd>，把它的箭头往房子里面拖。高度小于零时，多边形是被推进去，而不是被抬起来。</li>
-  <li>每个工具都用<span class="ui">应用</span>或 <kbd>Enter</kbd>, <kbd>小键盘 Enter</kbd> 来完成。</li>
+  <li>单击视图的空白处，放开屋脊。然后单击一面山墙上面的那个多边形，再按住 Ctrl 单击下面的那个。</li>
+  <li>把视图转到另一端，按住 Ctrl 把那里的两个多边形也单击选中。面板显示选中了四个。</li>
+  <li>切换到缩放（<kbd>R</kbd>），按住 <kbd>Shift</kbd>，把操控器中间的圆球向内拖。圆球会在三条轴上一起缩放，每面山墙都在自己的边框里缩小。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="房子的一端：山墙退在一个沿屋顶轮廓走的边框里面。"></a>
-  <figcaption>用内插做出边框，再用负的挤出做出深度。两个工具都保持在<span class="ui">整组</span>上，所以两个多边形作为一个整体移动。</figcaption>
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="1142" height="684" loading="lazy" alt="房子的一端：山墙的两个多边形被选中，外面是一个沿屋顶轮廓走的边框。"></a>
+  <figcaption>两端共四个多边形，按住 Shift 拖一次就做出两个边框。</figcaption>
+</figure>
+<ol start="4">
+  <li>按面板<span class="ui">构建</span>组里的<span class="ui">挤出</span>，或按 <kbd>A</kbd>。视图里会打开一个带有该工具各字段的小窗口。</li>
+  <li>把<span class="ui">高度</span>字段向左拖到零以下。多边形会往房子里面去，而不是往外伸。</li>
+  <li>看看两端，然后用<span class="ui">应用</span>或 <kbd>Enter</kbd> 来完成。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-recess-play.webp"><img src="../img/house-recess.webp" width="1142" height="684" loading="lazy" alt="从后面看的房子：山墙退在它的边框里面。"></a>
+  <figcaption>高度小于零，两面山墙一起凹进去。录像里最后大约是 12 个单位。</figcaption>
 </figure>
 <p>打开着的工具在所选内容旁边有一个小窗口，里面是它的字段，面板里也有同样的字段。应用之前什么都不算数：<kbd>Esc</kbd> 或右键单击会放弃它。</p>
+<p>中途，录像把<span class="ui">类型</span>从<span class="ui">整组</span>换成了<span class="ui">局部法线</span>。前者把相连的多边形作为一个整体，朝一个方向移动；后者让每个点垂直于它周围的表面移动。山墙是平的，所以在这里两者凹得一样；在弧形的表面上，它们就不同了。</p>
 
 <h2 id="corners">6. 倒角的转角</h2>
 <p>地板有四个尖锐的竖直转角。倒角把每个转角换成一道平的窄条。它作用于边，所以又要换一次层级。</p>
 <ol>
-  <li>右键单击，<span class="ui">层级</span>，<span class="ui">边</span>；或按 <kbd>2</kbd>。</li>
+  <li>按功能区<span class="ui">层级</span>组里的<span class="ui">边</span>，或按 <kbd>2</kbd>。</li>
   <li>单击地板的一条竖直转角边。环绕视图，按住 Ctrl 单击另外三条。面板显示选中了四条边。</li>
-  <li>按面板里的<span class="ui">倒角</span>，或按 <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd>。拖动箭头来定宽度：“拖动箭头确定宽度 · 应用或 Enter, 小键盘 Enter 完成”。</li>
+  <li>按面板里的<span class="ui">倒角</span>，或按 <kbd>B</kbd>。拖动视图里的箭头，或者像录像那样拖动<span class="ui">数量</span>字段，直到窄条够宽为止。然后应用。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="从一个低角度的转角处看房子：地板的每个转角都被一道平的窄条削掉了。"></a>
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="1142" height="684" loading="lazy" alt="从一个转角看房子：地板的每个转角都被一道平的窄条削掉了。"></a>
   <figcaption>四条边，一次倒角。<span class="ui">分段</span>为 1 时，每个转角变成单独一个平面。</figcaption>
 </figure>
 
-<h2 id="mirror">7. 用镜像做出另一端</h2>
-<p>只有一端有内凹的山墙。与其动手再做另一端，不如把房子的一半复制到另一半上。<span class="ui">对称化</span>做的就是这件事：“用另一侧的镜像替换网格的一侧”。</p>
+<h2 id="symmetry">7. 做四分之一，得到全部</h2>
+<p>房子的两侧一样，两端也一样，所以只做其中的四分之一就够了。<span class="ui">对称</span>会让其余三份跟着变：“编辑网格的一侧时保持两侧镜像。再按一次关闭”。</p>
 <ol>
-  <li>回到整个网格的层级：右键单击，<span class="ui">层级</span>，<span class="ui">网格</span>；或按 <kbd>5</kbd>。单击房子。</li>
-  <li>从侧面看它，沿它的长度方向拖动，直到模型的原点（地面网格的两条轴线相交的地方）位于房子正中的下方。</li>
-  <li>右键单击，<span class="ui">对称化</span>，<span class="ui">Y 轴镜像</span>。平面会出现在模型原点处，上面带着操控器，视图中已显示房子完成后的样子。带圆点的线指向保留的那一半。然后应用：“用操控器移动或旋转平面 · 应用或 Enter, 小键盘 Enter 镜像”。</li>
+  <li>回到<span class="ui">多边形</span>层级，拖出一个框把整座房子框住，将它选中。这一步可以省略：什么都没选中时，工具会处理它的平面穿过的每一个网格。</li>
+  <li>按面板<span class="ui">形状与对称</span>组里的<span class="ui">对称</span>，或按 <kbd>Shift</kbd>+<kbd>X</kbd>。一个平面横穿房子，视图里已经显示出一侧镜像到另一侧的样子。</li>
+  <li>把<span class="ui">平面</span>设为<span class="ui">X 和 Y 平面</span>。现在两个平面在正中相交，把房子分成四份。</li>
+  <li><span class="ui">从 +X 侧</span>和<span class="ui">从 +Y 侧</span>这两个复选框决定保留哪一份。勾选时，保留它那条轴正方向一侧的一半；不勾选时，保留另一半。录像里勾选了第一个，第二个不勾选。</li>
+  <li>按<span class="ui">应用</span>。现在面板会说明对称已开启、你在编辑哪一侧，而且只有这四分之一显示出边。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="从正面看的房子，作为整个网格被选中，两端一模一样。"></a>
-  <figcaption>先把网格滑到原点上，再沿它的长度方向镜像。</figcaption>
+  <a href="../img/house-symmetry-play.webp"><img src="../img/house-symmetry.webp" width="1142" height="684" loading="lazy" alt="房子位于两个相交平面的轮廓之间。只有前面的四分之一显示出边，面板说明对称已开启。"></a>
+  <figcaption>四分之一由你来编辑。其余三份画出来时没有边，并跟着它变。</figcaption>
 </figure>
-<div class="note"><p><strong>对称化的平面从模型原点开始</strong>，而不是从网格正中开始。所以要先移动房子。轮盘下方的<span class="ui">从 + 侧镜像</span>决定保留哪一半：打开时，位于轴正方向一侧的那一半取代另一半。另一半上原有的东西全都没了。</p></div>
+<div class="note"><p><strong>平面一开始穿过模型的原点</strong>，也就是地面网格的两条轴线相交的地方：<span class="ui">轴心</span>设在<span class="ui">模型原点</span>。所以画得稍微偏离中心的房子，做完之后就居中了。其余三份会被保留的那一份的副本取代。</p></div>
+
+<h3 id="follow">看它们跟着变</h3>
+<p>在显示出边的那四分之一里，单击地板的长侧面，切换到移动（<kbd>W</kbd>），把这个多边形向外拖。地板沿整个长度变宽，房子的另一侧也一样。在录像里这只是试一试，随后用<span class="ui">撤销</span>（<kbd>Ctrl</kbd>+<kbd>Z</kbd>）撤回。</p>
+<figure class="clip">
+  <a href="../img/house-follow-play.webp"><img src="../img/house-follow.webp" width="1142" height="684" loading="lazy" alt="从正面上方看的房子：地板的一个多边形被选中，地板沿整个长度向外伸得更远。"></a>
+  <figcaption>拖动一个多边形，它的三个镜像跟着一起移动。</figcaption>
+</figure>
 
 <h2 id="slice">8. 增加用来弯曲的点</h2>
-<p>最后一步要把房子掰弯，而表面只能在有点的地方弯曲。每面墙从这头到那头仍是一整块平板，所以先给它切两刀。</p>
+<p>最后一步要把房子掰弯，而表面只能在有点的地方弯曲。对称平面已经把墙从中间分开了。在你的四分之一里再切一刀，每面长墙就又多出两处可以弯的地方。</p>
 <ol>
-  <li>转到<span class="ui">多边形</span>层级，选中这一刀应当穿过的多边形。录像里一次处理房子的一半。</li>
-  <li>按面板里的<span class="ui">切片</span>，或按 <kbd>Shift</kbd>+<kbd>K</kbd>。把<span class="ui">平面</span>设为<span class="ui">沿 Y</span>，这会让切割平面横着立在房子的长度方向上。</li>
-  <li>用它的操控器放好平面，然后应用：“用控件移动或旋转平面 · 应用或 Enter, 小键盘 Enter 切割”。再在另一半上做同样的事。</li>
+  <li>拖出一个框把整座房子框住。对称开启时，只会选中你在编辑的那四分之一。</li>
+  <li>按面板<span class="ui">切割与等分</span>组里的<span class="ui">切片</span>，或按 <kbd>Shift</kbd>+<kbd>K</kbd>。把<span class="ui">平面</span>设为<span class="ui">沿 Y</span>，这会让切割平面横着立在房子的长度方向上。</li>
+  <li>沿着房子拖动平面，直到它位于正中和端头之间的一半处，然后应用：“用控件移动或旋转平面 · 应用或 Enter, 小键盘 Enter 切割”。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="从正面看的房子，新的边沿着墙向上，翻过屋顶。"></a>
-  <figcaption>两次切片，每一半一次。平面碰到的每个选中的多边形都会被切开。</figcaption>
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="1142" height="684" loading="lazy" alt="房子前面的四分之一里多了一条边，沿着墙向上，翻过屋顶。其余三份仍然没有画出边。"></a>
+  <figcaption>只切了一次片，四份里都切开了。只有你的那一份显示出新的边。</figcaption>
 </figure>
 
+<h3 id="off">关闭对称</h3>
+<p>这次弯曲不应该是对称的，所以先关掉对称。按面板里的<span class="ui">关闭</span>，它在说明对称已开启的那一行下面。房子保持完整：四份就是一个普通的网格，所有的边又都显示出来了。</p>
+<figure class="clip">
+  <a href="../img/house-off-play.webp"><img src="../img/house-off.webp" width="1142" height="684" loading="lazy" alt="整座房子和它所有的边：每个长侧面宽四格。"></a>
+  <figcaption>对称已关闭。副本都留着，每一份里都能看到那道切口。</figcaption>
+</figure>
+<div class="note"><p><strong>面板里<span class="ui">对称</span>旁边的<span class="ui">对称化</span>，是只做一次的版本。</strong>它的工具提示说：“用另一侧的镜像替换网格的一侧”。做完之后，两侧又互不相干了。</p></div>
+
 <h2 id="bend">9. 把它掰弯</h2>
-<p>用尺子画出来的房子，看上去就是用尺子画的。<span class="ui">控制操控器</span>在网格周围放一个笼子，让你可以把笼子拉来拉去：“用控制点晶格包围所选网格:移动其控制点即可弯曲其中的网格”。</p>
+<p>用尺子画出来的房子，看上去就是用尺子画的。<span class="ui">控制操控器</span>在网格周围放一个笼子，让你可以把笼子拉来拉去：“用控制点晶格包围所选多边形:移动其控制点即可弯曲它们”。</p>
 <ol>
-  <li>在<span class="ui">网格</span>层级，选中房子，按 <kbd>Ctrl</kbd>+<kbd>G</kbd>。它的按钮在功能区的<span class="ui">变换</span>组里。</li>
+  <li>拖出一个框把房子框住。对称关闭后，这会选中整座房子。按功能区<span class="ui">变换</span>组里的<span class="ui">控制操控器</span>，或按 <kbd>Ctrl</kbd>+<kbd>G</kbd>。</li>
   <li>单击一个控制点，或拖出一个框圈住几个。用操控器移动它们。里面的网格跟着动：“单击或框选控制点 · 用操控器移动 · 应用或 Enter, 小键盘 Enter 完成”。</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="1142" height="684" loading="lazy" alt="房子在一个由控制点组成的笼子里。它脚下的两个点被选中，并向外拉。"></a>
+  <figcaption>一个四乘四乘四个点的晶格，其中一些点被拉离了原来的行列。</figcaption>
+</figure>
+<ol start="3">
+  <li>录像里先把墙脚处的点向里、向外拉，让底座不再笔直。然后把屋脊正中上方的点压低，把两端的点抬高：屋顶就垂下来了。</li>
   <li>转动视图，从另一侧再拉。房子歪成你想要的样子时，就应用。</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="房子在一个由控制点组成的笼子里，有几个角被向外拉，墙也跟着倾斜。"></a>
-  <figcaption>一个四乘四乘四个点的晶格，其中一些点被拉离了原来的行列。</figcaption>
+  <a href="../img/house-bend-play.webp"><img src="../img/house-bend.webp" width="1142" height="684" loading="lazy" alt="从一个转角看完成的房子：底座向外鼓，屋脊在两端之间下垂。"></a>
+  <figcaption>屋脊的中间往下降，两侧往外拉，然后应用这次弯曲。</figcaption>
 </figure>
 <p><span class="ui">细分</span>设定笼子有多细：“晶格每个轴(X、Y、Z)上的单元数。更改数量会重新拟合晶格,所有控制点回到原位。”<span class="ui">重置</span>则是从头再来：“把所有控制点放回晶格拟合时的位置”。</p>
 
 <h2 id="next">10. 把它保存下来</h2>
 <p><span class="ui">保存</span>（<kbd>Ctrl</kbd>+<kbd>S</kbd>）把模型写入它自己的 <code>.wem</code> 文件，第一次会询问放在哪里。<span class="ui">导出</span>则是转换它：转成某个游戏的格式，或另一个程序能读的格式。</p>
-<p>这座房子只有形状，别的什么都没有：面板把它列为没有材质。用什么来给它上色，归材质工作区管；纹理落在它的什么位置，归 UV 工作区管：<a href="tutorial-uv.html">房子的 UV 展开图</a>从这里接着往下做。</p>
+<p>录像里的房子随程序附带，可以拿来和你的比较：<code>samples</code> 文件夹里的 <code>SimpleHouseNewMesh.wem</code>。</p>
+<p>这座房子只有形状，别的什么都没有：面板把它列为没有材质。用什么来给它上色，归材质工作区管；纹理落在它的什么位置，归 UV 工作区管。<a href="tutorial-uv.html">房子的 UV 展开图</a>讲的是 UV 这一部分，用的是 <code>samples</code> 文件夹里一座更早的同类房子。</p>
 
 </article>
     <footer>

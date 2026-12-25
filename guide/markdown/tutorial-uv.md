@@ -10,7 +10,7 @@ The house from the first tutorial has a shape, and a map nobody laid out: a text
 
 The map late in step 9: every part of the house has a piece of the tile to itself.
 
-The steps follow a recording of the map being made, and each names what was pressed and why it works. Both ends of it are in the `samples` folder that comes with the program: `SimpleHouse.wem` is the house to start from, and `SimpleHouseUnwrapped.wem` is the map the recording saves, to compare yours with. The house is the one that [A house from a box](tutorial-house.md) builds, so one you made yourself does as well; its counts of islands and seams will differ from the ones quoted here. Nothing needs a game installed.
+The steps follow a recording of the map being made, and each names what was pressed and why it works. Both ends of it are in the `samples` folder that comes with the program: `SimpleHouse.wem` is the house to start from, and `SimpleHouseUnwrapped.wem` is the map the recording saves, to compare yours with. The house is an earlier one of the kind that [A house from a box](tutorial-house.md) builds, so one you made yourself does as well; its counts of islands and seams will differ from the ones quoted here. Nothing needs a game installed.
 
 If the workspace is new to you, its own page, [UV](uv.md), says what each part of it is. The camera is in [Moving around the view](navigation.md).
 

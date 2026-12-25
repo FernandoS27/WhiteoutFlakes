@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. The floor: a box</a>
 <a class="sec" href="tutorial-house.html#walls">3. The walls</a>
 <a class="sec" href="tutorial-house.html#roof">4. The roof</a>
-<a class="sec" href="tutorial-house.html#gable">5. A recessed gable</a>
+<a class="sec" href="tutorial-house.html#gable">5. Two recessed gables</a>
 <a class="sec" href="tutorial-house.html#corners">6. Bevelled corners</a>
-<a class="sec" href="tutorial-house.html#mirror">7. The other end, by mirror</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. One quarter for all four</a>
 <a class="sec" href="tutorial-house.html#slice">8. More points to bend</a>
 <a class="sec" href="tutorial-house.html#bend">9. Bend it</a>
 <a class="sec" href="tutorial-house.html#next">10. Keep it</a>
@@ -428,18 +428,19 @@
 
 <h2 id="open">Opening a file</h2>
 <p>Overwatch files open from the game's install, in <span class="ui">Storage Explorer</span>: a double click opens one. <span class="ui">Open Model</span> does not offer them. <span class="ui">Settings</span> says where the game is installed: pick Overwatch in its list of games, then the Overwatch row on the <span class="ui">IO</span> tab.</p>
-<p>The first time the install opens, the program reads which textures and animations belong to which model. That takes a few seconds and runs as a task, which can be cancelled. The program keeps what it read, so opening is much faster from then on, until the game updates. Three kinds of file open:</p>
+<p>The first time the install opens, the program reads which textures and animations belong to which model. That takes a few seconds and runs as a task, which can be cancelled. The program keeps what it read, so opening is much faster from then on, until the game updates. Four kinds of file open:</p>
 <div class="tw">
   <table>
     <thead><tr><th>Files</th><th>What they are</th></tr></thead>
     <tbody>
       <tr><td>Heroes</td><td>A hero, listed by name, in the default look, with the weapons it carries.</td></tr>
-      <tr><td>Models</td><td>A single model: a weapon, a vehicle, a prop, a piece of a map, or a hero in another skin.</td></tr>
+      <tr><td>Skins</td><td>A hero in one of its skins, with that skin's own weapons and every animation. <span class="ui">Smart</span> lists them by name in the hero's folder.</td></tr>
+      <tr><td>Models</td><td>A single model: a weapon, a vehicle, a prop or a piece of a map. The body of a hero or of a skin opens with the weapons that go with it.</td></tr>
       <tr><td>Textures</td><td>A texture. It shows in the texture viewer.</td></tr>
     </tbody>
   </table>
 </div>
-<p>The installed game holds names for its heroes only. <span class="ui">Smart</span> sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. <a href="storage-explorer.html#names">The Storage Explorer</a> says how.</p>
+<p>The installed game holds names for its heroes and their skins only. <span class="ui">Smart</span> sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. <a href="storage-explorer.html#names">The Storage Explorer</a> says how.</p>
 
 <h2 id="parts">Parts</h2>
 <p><span class="ui">Parts</span>, in the ribbon's <span class="ui">Look</span> group, opens a popup that shows and hides parts of the model. <span class="ui">Carried</span> lists what it carries. <span class="ui">Parts of the model</span> lists the parts of its own mesh, when it has more than one. They have no names, so they are numbered. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.</p>

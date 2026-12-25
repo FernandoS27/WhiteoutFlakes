@@ -18,13 +18,11 @@
       <tr><td>{{UI:edit.mesh.tool.primitive.box}}</td><td>{{UIT:edit.mesh.panel.create.where}}</td><td></td></tr>
       <tr><td>{{UI:edit.mesh.level.polygon}}</td><td>{{UIT:edit.mesh.level.polygon.tip}}</td><td class="keys">{{KEY:level_4}}</td></tr>
       <tr><td>{{UI:edit.mesh.level.edge}}</td><td>{{UIT:edit.mesh.level.edge.tip}}</td><td class="keys">{{KEY:level_2}}</td></tr>
-      <tr><td>{{UI:edit.mesh.level.mesh}}</td><td>{{UIT:edit.mesh.level.mesh.tip}}</td><td class="keys">{{KEY:level_none}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.inset}}</td><td>{{UIT:edit.mesh.tool.inset.tip}}</td><td class="keys">{{KEY:mesh_inset}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.extrude}}</td><td>{{UIT:edit.mesh.tool.extrude.tip}}</td><td class="keys">{{KEY:mesh_extrude}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.chamfer}}</td><td>{{UIT:edit.mesh.tool.chamfer.tip}}</td><td class="keys">{{KEY:mesh_chamfer}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.symmetrize}}</td><td>{{UIT:edit.mesh.tool.symmetrize.tip}}</td><td class="keys">{{KEY:mesh_symmetrize}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.symmetry}}</td><td>{{UIT:edit.mesh.tool.symmetry.tip}}</td><td class="keys">{{KEY:mesh_symmetry}}</td></tr>
       <tr><td>{{UI:edit.mesh.tool.slice}}</td><td>{{UIT:edit.mesh.tool.slice.tip}}</td><td class="keys">{{KEY:mesh_slice}}</td></tr>
-      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{UIT:edit.mesh.tool.lattice.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
+      <tr><td>{{UI:edit.mesh.tool.lattice}}</td><td>{{UIT:edit.mesh.tool.lattice.polygon.tip}}</td><td class="keys">{{KEY:mesh_control_gizmo}}</td></tr>
     </tbody>
   </table>
 </div>
@@ -59,6 +57,7 @@
   <li>{{T:floor.2}}</li>
   <li>{{T:floor.3}}</li>
   <li>{{T:floor.4}}</li>
+  <li>{{T:floor.5}}</li>
 </ol>
 <figure class="clip">
   <a href="{{IMG:house-floor-play}}"><img src="{{IMG:house-floor}}" alt="{{T:alt.floor}}"></a>
@@ -73,6 +72,7 @@
   <li>{{T:walls.2}}</li>
   <li>{{T:walls.3}}</li>
   <li>{{T:walls.4}}</li>
+  <li>{{T:walls.5}}</li>
 </ol>
 <figure class="clip">
   <a href="{{IMG:house-walls-play}}"><img src="{{IMG:house-walls}}" alt="{{T:alt.walls}}"></a>
@@ -86,6 +86,12 @@
 <ol>
   <li>{{T:roof.1}}</li>
   <li>{{T:roof.2}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:house-eaves-play}}"><img src="{{IMG:house-eaves}}" alt="{{T:alt.eaves}}"></a>
+  <figcaption>{{T:fig.eaves}}</figcaption>
+</figure>
+<ol start="3">
   <li>{{T:roof.3}}</li>
   <li>{{T:roof.4}}</li>
   <li>{{T:roof.5}}</li>
@@ -109,13 +115,22 @@
   <li>{{T:gable.1}}</li>
   <li>{{T:gable.2}}</li>
   <li>{{T:gable.3}}</li>
-  <li>{{T:gable.4}}</li>
 </ol>
 <figure class="clip">
   <a href="{{IMG:house-gable-play}}"><img src="{{IMG:house-gable}}" alt="{{T:alt.gable}}"></a>
   <figcaption>{{T:fig.gable}}</figcaption>
 </figure>
+<ol start="4">
+  <li>{{T:gable.4}}</li>
+  <li>{{T:gable.5}}</li>
+  <li>{{T:gable.6}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:house-recess-play}}"><img src="{{IMG:house-recess}}" alt="{{T:alt.recess}}"></a>
+  <figcaption>{{T:fig.recess}}</figcaption>
+</figure>
 <p>{{T:gable.p2}}</p>
+<p>{{T:gable.p3}}</p>
 
 <h2 id="corners">{{T:h.corners}}</h2>
 <p>{{T:corners.p1}}</p>
@@ -129,18 +144,27 @@
   <figcaption>{{T:fig.corners}}</figcaption>
 </figure>
 
-<h2 id="mirror">{{T:h.mirror}}</h2>
-<p>{{T:mirror.p1}}</p>
+<h2 id="symmetry">{{T:h.symmetry}}</h2>
+<p>{{T:symmetry.p1}}</p>
 <ol>
-  <li>{{T:mirror.1}}</li>
-  <li>{{T:mirror.2}}</li>
-  <li>{{T:mirror.3}}</li>
+  <li>{{T:symmetry.1}}</li>
+  <li>{{T:symmetry.2}}</li>
+  <li>{{T:symmetry.3}}</li>
+  <li>{{T:symmetry.4}}</li>
+  <li>{{T:symmetry.5}}</li>
 </ol>
 <figure class="clip">
-  <a href="{{IMG:house-mirror-play}}"><img src="{{IMG:house-mirror}}" alt="{{T:alt.mirror}}"></a>
-  <figcaption>{{T:fig.mirror}}</figcaption>
+  <a href="{{IMG:house-symmetry-play}}"><img src="{{IMG:house-symmetry}}" alt="{{T:alt.symmetry}}"></a>
+  <figcaption>{{T:fig.symmetry}}</figcaption>
 </figure>
-<div class="note"><p>{{T:mirror.note}}</p></div>
+<div class="note"><p>{{T:symmetry.note}}</p></div>
+
+<h3 id="follow">{{T:h.follow}}</h3>
+<p>{{T:follow.p1}}</p>
+<figure class="clip">
+  <a href="{{IMG:house-follow-play}}"><img src="{{IMG:house-follow}}" alt="{{T:alt.follow}}"></a>
+  <figcaption>{{T:fig.follow}}</figcaption>
+</figure>
 
 <h2 id="slice">{{T:h.slice}}</h2>
 <p>{{T:slice.p1}}</p>
@@ -154,19 +178,35 @@
   <figcaption>{{T:fig.slice}}</figcaption>
 </figure>
 
+<h3 id="off">{{T:h.off}}</h3>
+<p>{{T:off.p1}}</p>
+<figure class="clip">
+  <a href="{{IMG:house-off-play}}"><img src="{{IMG:house-off}}" alt="{{T:alt.off}}"></a>
+  <figcaption>{{T:fig.off}}</figcaption>
+</figure>
+<div class="note"><p>{{T:off.note}}</p></div>
+
 <h2 id="bend">{{T:h.bend}}</h2>
 <p>{{T:bend.p1}}</p>
 <ol>
   <li>{{T:bend.1}}</li>
   <li>{{T:bend.2}}</li>
-  <li>{{T:bend.3}}</li>
 </ol>
 <figure class="clip">
   <a href="{{IMG:house-lattice-play}}"><img src="{{IMG:house-lattice}}" alt="{{T:alt.lattice}}"></a>
   <figcaption>{{T:fig.lattice}}</figcaption>
+</figure>
+<ol start="3">
+  <li>{{T:bend.3}}</li>
+  <li>{{T:bend.4}}</li>
+</ol>
+<figure class="clip">
+  <a href="{{IMG:house-bend-play}}"><img src="{{IMG:house-bend}}" alt="{{T:alt.bend}}"></a>
+  <figcaption>{{T:fig.bend}}</figcaption>
 </figure>
 <p>{{T:bend.p2}}</p>
 
 <h2 id="next">{{T:h.next}}</h2>
 <p>{{T:next.p1}}</p>
 <p>{{T:next.p2}}</p>
+<p>{{T:next.p3}}</p>

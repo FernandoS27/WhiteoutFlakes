@@ -171,9 +171,9 @@
 <a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
 <a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
 <a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
-<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#gable">5. Zwei zurückgesetzte Giebel</a>
 <a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
-<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#symmetry">7. Ein Viertel für alle vier</a>
 <a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
 <a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
 <a class="sec" href="tutorial-house.html#next">10. Behalten</a>
@@ -414,17 +414,17 @@
 <article class="chapter" id="tutorial-house">
 <p class="eyebrow">Tutorial</p>
 <h1>Tutorial: ein Haus aus einem Quader</h1>
-<p class="standfirst">Aus einem Quader wird ein kleines Haus: ein Boden, Wände, ein überstehendes Dach mit First, ein zurückgesetzter Giebel und abgefaste Ecken. Dann wird ein Ende auf das andere gespiegelt, die Wände werden für mehr Punkte geschnitten, und das Ganze wird aus dem rechten Winkel gebogen. Zehn Schritte, jeder ein Clip, den du abspielen kannst, und alles im Arbeitsbereich <span class="ui">Mesh</span>.</p>
+<p class="standfirst">Aus einem Quader wird ein kleines Haus: ein Boden, Wände, ein überstehendes Dach mit Firstkappe, an jedem Ende ein zurückgesetzter Giebel und abgefaste Ecken. Dann wiederholt die Symmetrie, was du an einem Viertel des Hauses tust, ein Schnitt gibt den Wänden mehr Stellen zum Biegen, und das ganze Haus wird aus dem rechten Winkel gebogen. Zehn Schritte, mit Clips, die du abspielen kannst, und alles im Arbeitsbereich <span class="ui">Mesh</span>.</p>
 
 <figure class="cut">
-  <img src="../img/house-done.webp" width="960" height="604" loading="lazy" alt="Das fertige Haus in der Ansicht: eine abgefaste Bodenplatte, vier Wände und ein Satteldach mit Firstkappe.">
+  <img src="../img/house-done.webp" width="496" height="370" loading="lazy" alt="Das fertige Haus von einer Ecke aus: eine Platte mit abgefasten Ecken, vier Wände, ein Giebel, der in seinem Rahmen zurückgesetzt ist, und ein Satteldach, dessen First etwas durchhängt.">
   <figcaption>Wo das Tutorial endet.</figcaption>
 </figure>
 <p>Die Schritte folgen einer Aufnahme vom Bau des Hauses, und jeder nennt, was gedrückt wurde und warum es funktioniert. Nichts hier braucht ein installiertes Spiel, eine Textur oder eine Datei als Ausgangspunkt. Wenn dir die Teile des Fensters neu sind, lies zuerst <a href="index.html">Das Fenster</a>; die Kamera steht in <a href="navigation.html">In der Ansicht navigieren</a>.</p>
 <div class="note"><p><strong>Ein Bild mit einem Abspielzeichen ist ein Clip.</strong> Es zeigt, wo der Schritt endet. Klicke darauf, um den Schritt anzusehen, und klicke noch einmal, um zum Standbild zurückzukehren. Die Clips haben keinen Ton, und Pausen in der Aufnahme wurden gekürzt.</p></div>
 
 <h2 id="tools">Was das Haus verwendet</h2>
-<p>Zehn Dinge, jedes in den eigenen Worten des Programms. Die Schritte unten sagen, wo jedes zu finden ist.</p>
+<p>Acht Dinge, jedes in den eigenen Worten des Programms. Die Schritte unten sagen, wo jedes zu finden ist.</p>
 <div class="tw">
   <table>
     <thead><tr><th>Werkzeug</th><th>Was sein Tooltip sagt</th><th>Taste</th></tr></thead>
@@ -432,158 +432,198 @@
       <tr><td><span class="ui">Quader</span></td><td>Form wählen, dann in der Ansicht klicken, um sie zu platzieren, die Grundfläche aufzuziehen und sie aufzurichten. Daraus wird ein neues Mesh.</td><td></td></tr>
       <tr><td><span class="ui">Polygon</span></td><td>Polygone: Dreiecke, Vierecke und größere</td><td class="keys"><kbd>4</kbd></td></tr>
       <tr><td><span class="ui">Kante</span></td><td>Kanten; Diagonalen sind keine Kanten</td><td class="keys"><kbd>2</kbd></td></tr>
-      <tr><td><span class="ui">Mesh</span></td><td>Ganze Meshes: Material, Farbe, Flags, Zusammenführen</td><td class="keys"><kbd>5</kbd></td></tr>
-      <tr><td><span class="ui">Einfügen</span></td><td>Ein Ring aus Polygonen innerhalb der Auswahl; die Textur bleibt, wo sie war</td><td class="keys"><kbd>I</kbd></td></tr>
       <tr><td><span class="ui">Extrudieren</span></td><td>Die ausgewählten Polygone mit Wänden ringsum anheben. Wand-UVs legt fest, wie die Wände abgebildet werden</td><td class="keys"><kbd>A</kbd>, <kbd>Umschalt</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Fase</span></td><td>Jede ausgewählte Kante durch einen Streifen ersetzen</td><td class="keys"><kbd>B</kbd>, <kbd>Strg</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Symmetrisieren</span></td><td>Eine Seite des Meshs durch ein Spiegelbild der anderen ersetzen</td><td class="keys"><kbd>Strg</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Symmetrie</span></td><td>Das Mesh gespiegelt halten, während du eine Seite bearbeitest. Erneut drücken schaltet es aus</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>X</kbd></td></tr>
       <tr><td><span class="ui">Schnitt</span></td><td>Die ausgewählten Polygone entlang einer Ebene schneiden</td><td class="keys"><kbd>Umschalt</kbd>+<kbd>K</kbd></td></tr>
-      <tr><td><span class="ui">Kontroll-Gizmo</span></td><td>Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin</td><td class="keys"><kbd>Strg</kbd>+<kbd>G</kbd></td></tr>
+      <tr><td><span class="ui">Kontroll-Gizmo</span></td><td>Ein Gitter aus Kontrollpunkten um die gewählten Polygone legen: seine Punkte zu bewegen verbiegt sie</td><td class="keys"><kbd>Strg</kbd>+<kbd>G</kbd></td></tr>
     </tbody>
   </table>
 </div>
-<p>Zwei weitere sind keine Schaltflächen. Das <strong>Rad</strong> ist das Menü, das ein Rechtsklick in der Ansicht öffnet; die Schritte nutzen es, um die Ebene zu wechseln. Und <strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten</strong>, macht aus diesem Ziehen ein Werkzeug; so werden die Wände und das Dach hochgezogen.</p>
+<p>Eines kommt dazu, das keine Schaltfläche ist: <strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten</strong>, macht aus diesem Ziehen ein Werkzeug. So entstehen die Wände, das Dach und die Rahmen um die Giebel.</p>
 
 <h2 id="new">1. Ein neues Modell</h2>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/house-new.webp" width="320" height="137" loading="lazy" alt="Die Schaltfläche Neu des Menübands mit ihrem Tooltip, Neues Modell und dem Tastenkürzel dazu.">
+    <img src="../img/house-new.webp" width="270" height="100" loading="lazy" alt="Die Schaltfläche Neu des Menübands mit ihrem Tooltip, Neues Modell und dem Tastenkürzel dazu.">
   </figure>
   <div>
     <ol>
       <li>Drücke <span class="ui">Neu</span> im Menüband oder <kbd>Strg</kbd>+<kbd>N</kbd>.</li>
-      <li>Gib dem Modell einen Namen und wähle das Profil, in dem es erstellt wird. Die Aufnahme nennt es SimpleHouse und nimmt das klassische Warcraft-III-Profil.</li>
+      <li>Wähle das Profil, in dem das Modell erstellt wird, und gib dem Modell einen Namen. Die Aufnahme nimmt Warcraft III (Definitive Edition) und lässt den Namen, wie er ist.</li>
       <li>Drücke <span class="ui">Erstellen</span>. Das Modell öffnet sich im Bearbeitungsmodus, leer. Wähle <span class="ui">Mesh</span> in der Seitenleiste, falls ein anderer Arbeitsbereich zu sehen ist.</li>
     </ol>
   </div>
 </div>
 <figure class="cut">
-  <img src="../img/house-dialog.webp" width="737" height="258" loading="lazy" alt="Der Dialog Neues Modell: ein Namensfeld, drei Profile zur Auswahl sowie Erstellen und Abbrechen.">
+  <img src="../img/house-dialog.webp" width="516" height="218" loading="lazy" alt="Der Dialog Neues Modell: ein Namensfeld, sechs Profile zur Auswahl sowie Erstellen und Abbrechen.">
   <figcaption>Der Dialog stellt eine Frage: In welchem Profil wird es erstellt? Das bestimmt seine Materialien, die Datei, als die es geschrieben wird, und woher seine Texturen kommen. Die Wahl ist nicht endgültig: Ein weiteres lässt sich später im Bereich Profile hinzufügen.</figcaption>
 </figure>
 <figure class="shot">
-  <img src="../img/house-empty.webp" width="1280" height="760" loading="lazy" alt="Das ganze Fenster im Bearbeitungsmodus mit geöffnetem Arbeitsbereich Mesh: ein leeres Gitter in der Ansicht und rechts das Mesh-Panel.">
-  <figcaption>Ein leeres Modell im Arbeitsbereich Mesh. Das Panel rechts hat zwei Tabs: <span class="ui">Übersicht</span> listet die Meshes des Modells auf, und <span class="ui">Erstellen</span> erstellt neue.</figcaption>
+  <img src="../img/house-empty.webp" width="1212" height="720" loading="lazy" alt="Das ganze Fenster im Bearbeitungsmodus mit geöffnetem Arbeitsbereich Mesh: ein leeres Gitter in der Ansicht und rechts das Mesh-Panel.">
+  <figcaption>Ein leeres Modell im Arbeitsbereich Mesh. Das Panel rechts hat zwei Tabs: <span class="ui">Übersicht</span> mit den Meshes des Modells und den Werkzeugen dafür, und <span class="ui">Erstellen</span>, der neue erstellt.</figcaption>
 </figure>
 
 <h2 id="floor">2. Der Boden: ein Quader</h2>
 <p>Der Boden ist ein flacher Quader, und er ist die einzige Form, aus der das Haus gemacht wird. Alles danach wird aus diesem einen Mesh herausgezogen.</p>
 <ol>
   <li>Öffne den Tab <span class="ui">Erstellen</span> des Panels und drücke <span class="ui">Quader</span>.</li>
-  <li>Klicke in der Ansicht dorthin, wo eine Ecke des Bodens hinkommt. Das Panel zählt die Schritte mit: Der erste ist „Klicke auf die erste Ecke oder ziehe die Grundfläche auf“.</li>
-  <li>Bewege den Zeiger. Die Grundfläche folgt ihm über das Gitter. Klicke, um sie festzulegen.</li>
+  <li>Klicke in der Ansicht dorthin, wo eine Ecke des Bodens hinkommt. Eine Zeile neben dem Zeiger sagt, was jeder Schritt verlangt, und die erste lautet „Klicke auf die erste Ecke oder ziehe die Grundfläche auf“.</li>
+  <li>Bewege den Zeiger. Die Grundfläche folgt ihm über das Gitter; ihre Breite und Länge stehen neben dem Zeiger. Klicke, um sie festzulegen.</li>
   <li>Bewege den Zeiger nach oben. Der Quader wächst in die Höhe. Klicke, wenn er so dick ist, wie eine Bodenplatte sein soll. Bis zu diesem letzten Klick geht ein Rechtsklick einen Schritt zurück.</li>
+  <li>Die Platte in der Aufnahme gerät zu breit. Schalte das Gizmo auf Skalieren (<kbd>R</kbd>) und ziehe den Griff auf seiner X-Achse nach innen: Die Platte wird nur entlang dieser Achse schmaler.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="960" height="493" loading="lazy" alt="Ein breiter, flacher Quader, gerade erstellt, liegt auf dem Gitter, daneben der geöffnete Tab Erstellen."></a>
-  <figcaption>Drei Klicks: eine Ecke, die Grundfläche, die Höhe.</figcaption>
+  <a href="../img/house-floor-play.webp"><img src="../img/house-floor.webp" width="1142" height="684" loading="lazy" alt="Ein flacher Quader liegt ausgewählt auf dem Gitter, darauf das Gizmo zum Skalieren, daneben der geöffnete Tab Erstellen."></a>
+  <figcaption>Drei Klicks machen die Platte: eine Ecke, die Grundfläche, die Höhe. Einmal Ziehen macht sie dann schmaler.</figcaption>
 </figure>
 <p>Die Zahlen neben <span class="ui">Größe</span> folgen dem Quader, während er wächst. Es sind halbe Ausdehnungen: seine halbe Breite, seine halbe Tiefe und seine halbe Höhe.</p>
 
 <h2 id="walls">3. Die Wände</h2>
 <p>Die Wände kommen aus der Oberseite des Bodens. Dafür wird diese Fläche für sich allein gebraucht, der Arbeitsbereich muss also Polygone statt ganzer Meshes auswählen: Das ist seine Ebene.</p>
 <ol>
-  <li>Rechtsklicke in die Ansicht. Wähle auf dem Rad <span class="ui">Ebene</span>, dann <span class="ui">Polygon</span>. Die Taste ist <kbd>4</kbd>.</li>
+  <li>Drücke <span class="ui">Polygon</span> in der Gruppe <span class="ui">Ebene</span> des Menübands, oder <kbd>4</kbd>. Die Ebenen gibt es auch auf dem Rad, dem Menü, das ein Rechtsklick in der Ansicht öffnet.</li>
   <li>Klicke auf die Oberseite der Platte. Sie nimmt die Farbe der Auswahl an, und das Gizmo erscheint auf ihr.</li>
-  <li>Schalte das Gizmo auf Skalieren (<kbd>R</kbd>). Halte <kbd>Umschalt</kbd> und ziehe das Gizmo dann nach innen. Um die Fläche erscheint ein Ring neuer Polygone, und die Fläche schrumpft darin. Dieser Rand ist der Absatz, hinter dem die Wände zurückstehen.</li>
+  <li>Schalte das Gizmo auf Skalieren (<kbd>R</kbd>). Halte <kbd>Umschalt</kbd> und ziehe dann das Quadrat zwischen den Griffen X und Y nach innen. Um die Fläche erscheint ein Ring neuer Polygone, und die Fläche schrumpft darin. Dieser Rand ist der Absatz, hinter dem die Wände zurückstehen.</li>
   <li>Schalte zurück auf Verschieben (<kbd>W</kbd>). Halte <kbd>Umschalt</kbd> und ziehe den Pfeil, der nach oben zeigt. Die Fläche steigt, und unter ihr werden Wände gebaut.</li>
+  <li>Sind die Wände zu niedrig? Ziehe denselben Pfeil noch einmal, ohne <kbd>Umschalt</kbd>. Das hebt die Fläche an und fügt keine neuen Polygone hinzu.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="960" height="493" loading="lazy" alt="Die Platte, auf der ein kleinerer Quader steht: die Wände, aus der Oberseite hochgezogen."></a>
-  <figcaption>Die Ebene Polygon, dann zweimal mit Umschalt ziehen: einmal mit Skalieren für den Rand, einmal mit Verschieben für die Wände.</figcaption>
+  <a href="../img/house-walls-play.webp"><img src="../img/house-walls.webp" width="1142" height="684" loading="lazy" alt="Die Platte, auf der ein kleinerer Quader steht: die Wände, aus der Oberseite hochgezogen."></a>
+  <figcaption>Die Ebene Polygon, dann zweimal mit Umschalt ziehen: einmal mit Skalieren für den Rand, einmal mit Verschieben für die Wände. Das letzte Ziehen, ohne Umschalt, macht die Wände höher.</figcaption>
 </figure>
 <div class="note"><p><strong>Umschalt, zu Beginn eines Ziehens am Gizmo gehalten, erzeugt neue Geometrie.</strong> Ein Verschieben extrudiert die Auswahl, ein Skalieren fügt einen Ring in sie ein, und ein Drehen klappt sie aus der Fläche heraus, in die Richtung, in die der Ring dreht. Ohne Umschalt bewegt dasselbe Ziehen nur, was ausgewählt ist. Umschalt wird einmal gelesen, wenn das Ziehen beginnt, und das ganze Ziehen ist ein Schritt für <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>).</p></div>
-<p>Während du ziehst, nennt die Beschriftung neben dem Gizmo den Betrag: einen Abstand beim Verschieben, einen Faktor beim Skalieren. Das Mesh-Panel wiederholt die Gesten für die Ebene, auf der du bist. Auf der Ebene Polygon steht dort: „Klicken wählt · Umschalt fügt hinzu · Strg schaltet um · Strg+Umschalt entfernt · Doppelklick Schleife · Gizmo mit Umschalt ziehen extrudiert · Rechtsklick Menü · Alt schwenkt“.</p>
+<p>Während du ziehst, nennt die Beschriftung neben dem Gizmo den Betrag: einen Abstand beim Verschieben, einen Faktor beim Skalieren. Das Mesh-Panel wiederholt die Gesten für die Ebene, auf der du bist. Auf der Ebene Polygon steht dort: „Klicken wählt · Umschalt nimmt den kürzesten Pfad dorthin · Strg schaltet um · Strg+Umschalt entfernt · Doppelklick Schleife · Gizmo mit Umschalt ziehen extrudiert · Rechtsklick Menü · Alt schwenkt“.</p>
 
 <h2 id="roof">4. Das Dach</h2>
 <p>Das Dach besteht aus denselben zwei Gesten, im Wechsel: mit Umschalt nach oben ziehen für ein neues Band, dann die Oberseite ohne Umschalt skalieren, um dem Band seine Neigung zu geben. Die Oberseite der Wände ist noch ausgewählt, fang also gleich an.</p>
 <ol>
   <li>Werkzeug Verschieben, mit Umschalt ein wenig nach oben ziehen. Dieses kurze Band ist die Unterseite der Traufe.</li>
   <li>Werkzeug Skalieren, ohne Umschalt: nach außen ziehen. Die Oberseite wächst, und das Band weitet sich über die Wände hinaus. Das ist der Dachüberstand.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-eaves-play.webp"><img src="../img/house-eaves.webp" width="1142" height="684" loading="lazy" alt="Die Wände mit einem ausgestellten Band obenauf, das über sie hinausragt. Die Fläche obenauf ist ausgewählt."></a>
+  <figcaption>Der Dachüberstand: ein kurzes Band, aus den Wänden hochgezogen und dann über sie hinaus geweitet.</figcaption>
+</figure>
+<ol start="3">
   <li>Werkzeug Verschieben, wieder mit Umschalt nach oben ziehen, diesmal weiter. Das ist der untere Teil des Dachs.</li>
   <li>Werkzeug Skalieren, ohne Umschalt, und diesmal nur den Griff ziehen, der quer zum Haus verläuft. Die Fläche wird allein auf dieser Achse schmaler, sodass sich die zwei langen Seiten nach innen neigen und die Enden aufrecht bleiben.</li>
   <li>Noch einmal: mit Umschalt nach oben ziehen, dann quer verschmälern, bis die Oberseite ein dünner Streifen ist. Dieser Streifen ist der First.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="960" height="493" loading="lazy" alt="Das Haus mit einem Satteldach in zwei Neigungen, das über die Wände hinausragt, von einer Ecke aus gesehen."></a>
-  <figcaption>Extrudieren, weiten, extrudieren, verschmälern, extrudieren, verschmälern. Die Fläche obenauf bleibt die ganze Zeit ausgewählt.</figcaption>
+  <a href="../img/house-roof-play.webp"><img src="../img/house-roof.webp" width="1142" height="684" loading="lazy" alt="Das Haus von einem Ende aus: ein Dach in zwei Neigungen, das über die Wände hinausragt und oben zu einem schmalen Streifen zuläuft."></a>
+  <figcaption>Extrudieren, verschmälern, extrudieren, verschmälern. Die Fläche obenauf bleibt die ganze Zeit ausgewählt.</figcaption>
 </figure>
 <p>Ein Griff auf einer der Achsen des Gizmos skaliert nur entlang dieser Achse, und das Quadrat zwischen zwei Achsen skaliert beide. Die Dachneigung ist hier Geschmackssache: ziehen, ansehen, wieder ziehen. Jedes Loslassen ist ein Schritt, der sich rückgängig machen lässt.</p>
 
 <h3 id="ridge">Die Firstkappe</h3>
 <p>Der Streifen, der oben übrig ist, wird zur Kappe. Ziehe ihn mit dem Werkzeug Verschieben und Umschalt nach oben, und skaliere ihn dann ohne Umschalt entlang der Länge des Hauses, sodass er an beiden Enden ein wenig übersteht.</p>
 <figure class="clip">
-  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="960" height="493" loading="lazy" alt="Das Dach von oberhalb eines Endes gesehen, mit einer erhöhten Kappe entlang seines Firsts."></a>
+  <a href="../img/house-ridge-play.webp"><img src="../img/house-ridge.webp" width="1142" height="684" loading="lazy" alt="Das Dach von der Seite, mit einer erhöhten Kappe entlang seines Firsts, die an beiden Enden ein wenig übersteht."></a>
   <figcaption>Noch eine Extrusion, entlang des Firsts verlängert.</figcaption>
 </figure>
 
-<h2 id="gable">5. Ein zurückgesetzter Giebel</h2>
-<p>Die Stirnwand unter dem Dach ist ein Giebel. Hier wird er hinter einen Rahmen zurückgesetzt, mit den zwei Werkzeugen, für die das Ziehen mit Umschalt steht. Als Werkzeuge verwendet, zeigen sie ihren Betrag als Zahl und warten auf <span class="ui">Anwenden</span>.</p>
+<h2 id="gable">5. Zwei zurückgesetzte Giebel</h2>
+<p>Die Stirnwand unter dem Dach ist ein Giebel, und das Haus hat zwei davon. Jeder wird hinter einen Rahmen zurückgesetzt, und beide entstehen auf einmal: Ein Werkzeug wirkt auf alles, was ausgewählt ist, wo am Haus es auch liegt.</p>
 <ol>
-  <li>Klicke auf das obere Polygon des Giebels, dann mit Strg auf das untere. Das Panel zählt zwei Polygone.</li>
-  <li>Drücke <span class="ui">Einfügen</span> im Abschnitt <span class="ui">Werkzeug</span> des Panels, oder <kbd>I</kbd>. Um die Auswahl wird ein Ring gezeichnet. Ziehe ihn nach innen: „Ring nach innen ziehen für die Einfassung · loslassen oder klicken für die Tiefe · Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
-  <li>Drücke <span class="ui">Extrudieren</span> oder <kbd>A</kbd>, <kbd>Umschalt</kbd>+<kbd>E</kbd> und ziehe den Pfeil des Werkzeugs ins Haus hinein. Eine Höhe unter null drückt die Polygone hinein, statt sie anzuheben.</li>
-  <li>Schließe jedes Werkzeug mit <span class="ui">Anwenden</span> oder <kbd>Eingabe</kbd>, <kbd>Eingabe (Ziffernblock)</kbd> ab.</li>
+  <li>Klicke auf eine leere Stelle der Ansicht, um den First loszulassen. Klicke dann auf das obere Polygon eines Giebels und mit Strg auf das untere.</li>
+  <li>Drehe die Ansicht zum anderen Ende und klicke mit Strg auch auf dessen zwei Polygone. Das Panel zählt vier.</li>
+  <li>Schalte auf Skalieren (<kbd>R</kbd>), halte <kbd>Umschalt</kbd> und ziehe die Kugel in der Mitte des Gizmos nach innen. Die Kugel skaliert auf allen drei Achsen, und jeder Giebel schrumpft in einem eigenen Rahmen.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="960" height="493" loading="lazy" alt="Ein Ende des Hauses: Der Giebel sitzt zurückgesetzt in einem Rahmen, der dem Umriss des Dachs folgt."></a>
-  <figcaption>Einfügen für den Rahmen, dann eine negative Extrusion für die Tiefe. Beide bleiben auf <span class="ui">Gruppe</span>, sodass sich die zwei Polygone als ein Stück bewegen.</figcaption>
+  <a href="../img/house-gable-play.webp"><img src="../img/house-gable.webp" width="1142" height="684" loading="lazy" alt="Ein Ende des Hauses: Die zwei Polygone des Giebels sind ausgewählt, in einem Rahmen, der dem Umriss des Dachs folgt."></a>
+  <figcaption>Vier Polygone an zwei Enden, und einmal Ziehen mit Umschalt für beide Rahmen.</figcaption>
+</figure>
+<ol start="4">
+  <li>Drücke <span class="ui">Extrudieren</span> in der Gruppe <span class="ui">Aufbauen</span> des Panels, oder <kbd>A</kbd>. In der Ansicht öffnet sich ein kleines Fenster mit den Feldern des Werkzeugs.</li>
+  <li>Ziehe das Feld <span class="ui">Höhe</span> nach links, unter null. Die Polygone gehen ins Haus hinein statt aus ihm heraus.</li>
+  <li>Sieh dir beide Enden an und schließe dann mit <span class="ui">Anwenden</span> oder <kbd>Eingabe</kbd> ab.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-recess-play.webp"><img src="../img/house-recess.webp" width="1142" height="684" loading="lazy" alt="Das Haus von hinten: Der Giebel sitzt zurückgesetzt in seinem Rahmen."></a>
+  <figcaption>Eine Höhe unter null, für beide Giebel auf einmal. Die Aufnahme endet bei etwa 12 Einheiten.</figcaption>
 </figure>
 <p>Ein geöffnetes Werkzeug hat ein kleines Fenster neben der Auswahl mit seinen Feldern, und dieselben Felder im Panel. Nichts ist endgültig, bis es angewendet wird: <kbd>Esc</kbd> oder ein Rechtsklick verwirft es.</p>
+<p>Unterwegs stellt die Aufnahme <span class="ui">Typ</span> von <span class="ui">Gruppe</span> auf <span class="ui">Lokale Normale</span> um. Das erste bewegt Polygone, die sich berühren, als ein Stück in eine Richtung. Das zweite bewegt jeden Punkt senkrecht zur Oberfläche um ihn herum. Ein Giebel ist flach, also ergeben beide hier dieselbe Vertiefung; auf einer gerundeten Oberfläche unterscheiden sie sich.</p>
 
 <h2 id="corners">6. Abgefaste Ecken</h2>
 <p>Die Bodenplatte hat vier scharfe senkrechte Ecken. Fase ersetzt jede durch einen flachen Streifen. Das Werkzeug arbeitet an Kanten, also wechselt die Ebene noch einmal.</p>
 <ol>
-  <li>Rechtsklick, <span class="ui">Ebene</span>, <span class="ui">Kante</span>; oder <kbd>2</kbd>.</li>
+  <li>Drücke <span class="ui">Kante</span> in der Gruppe <span class="ui">Ebene</span> des Menübands, oder <kbd>2</kbd>.</li>
   <li>Klicke auf eine senkrechte Eckkante der Platte. Lass die Kamera kreisen und klicke mit Strg auf die anderen drei. Das Panel zählt vier Kanten.</li>
-  <li>Drücke <span class="ui">Fase</span> im Panel, oder <kbd>B</kbd>, <kbd>Strg</kbd>+<kbd>B</kbd>. Ziehe den Pfeil für die Breite: „Pfeil für die Breite ziehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
+  <li>Drücke <span class="ui">Fase</span> im Panel, oder <kbd>B</kbd>. Ziehe den Pfeil in der Ansicht oder, wie die Aufnahme, das Feld <span class="ui">Betrag</span>, bis die Streifen breit genug sind. Dann wende an.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="Das Haus von einer niedrigen Ecke aus: Jede Ecke der Bodenplatte ist durch einen flachen Streifen abgeschnitten."></a>
+  <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="1142" height="684" loading="lazy" alt="Das Haus von einer Ecke aus: Jede Ecke der Bodenplatte ist durch einen flachen Streifen abgeschnitten."></a>
   <figcaption>Vier Kanten, eine Fase. Mit <span class="ui">Segmente</span> auf 1 wird jede Ecke zu einer einzigen flachen Fläche.</figcaption>
 </figure>
 
-<h2 id="mirror">7. Das andere Ende, per Spiegelung</h2>
-<p>Nur ein Ende hat den zurückgesetzten Giebel. Statt das andere von Hand zu bauen, kopiere eine Hälfte des Hauses über die andere. <span class="ui">Symmetrisieren</span> tut das: „Eine Seite des Meshs durch ein Spiegelbild der anderen ersetzen“.</p>
+<h2 id="symmetry">7. Ein Viertel für alle vier</h2>
+<p>Das Haus ist auf beiden Seiten und an beiden Enden gleich, also genügt es, an einem Viertel davon zu arbeiten. <span class="ui">Symmetrie</span> lässt die anderen drei folgen: „Das Mesh gespiegelt halten, während du eine Seite bearbeitest. Erneut drücken schaltet es aus“.</p>
 <ol>
-  <li>Gehe zurück zu ganzen Meshes: Rechtsklick, <span class="ui">Ebene</span>, <span class="ui">Mesh</span>; oder <kbd>5</kbd>. Klicke auf das Haus.</li>
-  <li>Sieh es von der Seite an und ziehe es entlang seiner Länge, bis der Ursprung des Modells, wo sich die zwei Achsenlinien des Gitters kreuzen, unter der Mitte des Hauses liegt.</li>
-  <li>Rechtsklick, <span class="ui">Symmetrisieren</span>, <span class="ui">An Y spiegeln</span>. Die Ebene erscheint durch den Ursprung des Modells mit einem Gizmo darauf, und die Ansicht zeigt das Haus schon so, wie es sein wird. Die Linie mit dem Punkt zeigt auf die Hälfte, die bleibt. Wende an: „Ebene mit dem Gizmo verschieben oder drehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) spiegelt“.</li>
+  <li>Gehe zurück auf die Ebene <span class="ui">Polygon</span> und ziehe einen Rahmen um das ganze Haus, um es auszuwählen. Dieser Schritt darf entfallen: Ist nichts ausgewählt, nimmt das Werkzeug jedes Mesh, das seine Spiegelebene kreuzt.</li>
+  <li>Drücke <span class="ui">Symmetrie</span> in der Gruppe <span class="ui">Form und Symmetrie</span> des Panels, oder <kbd>Umschalt</kbd>+<kbd>X</kbd>. Eine Spiegelebene steht quer durch das Haus, und die Ansicht zeigt schon eine Seite auf die andere gespiegelt.</li>
+  <li>Stelle <span class="ui">Ebene</span> auf <span class="ui">X- und Y-Ebene</span>. Jetzt kreuzen sich zwei Spiegelebenen in der Mitte und teilen das Haus in Viertel.</li>
+  <li>Die Kästchen <span class="ui">Von der +X-Seite</span> und <span class="ui">Von der +Y-Seite</span> sagen, welches Viertel bleibt. Mit Häkchen behält ein Kästchen die Hälfte auf der positiven Seite seiner Achse, ohne Häkchen die andere. Die Aufnahme hakt das erste an und lässt das zweite leer.</li>
+  <li>Drücke <span class="ui">Anwenden</span>. Das Panel sagt jetzt, dass die Symmetrie an ist und welche Seite du bearbeitest, und nur dieses Viertel zeigt seine Kanten.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-mirror-play.webp"><img src="../img/house-mirror.webp" width="960" height="493" loading="lazy" alt="Das Haus von vorn gesehen, als ganzes Mesh ausgewählt, an beiden Enden gleich."></a>
-  <figcaption>Das Mesh wird auf den Ursprung geschoben und dann entlang seiner Länge gespiegelt.</figcaption>
+  <a href="../img/house-symmetry-play.webp"><img src="../img/house-symmetry.webp" width="1142" height="684" loading="lazy" alt="Das Haus zwischen den Umrissen zweier Ebenen, die sich kreuzen. Nur das vordere Viertel zeigt seine Kanten, und das Panel sagt, dass die Symmetrie an ist."></a>
+  <figcaption>Ein Viertel bearbeitest du. Die anderen drei sind ohne Kanten gezeichnet und folgen ihm.</figcaption>
 </figure>
-<div class="note"><p><strong>Die Ebene von Symmetrisieren beginnt im Ursprung des Modells</strong>, nicht in der Mitte des Meshes. Deshalb wird das Haus zuerst verschoben. <span class="ui">Von der +-Seite spiegeln</span>, unter dem Rad, sagt, welche Hälfte behalten wird: Ist es eingeschaltet, ersetzt die Hälfte auf der positiven Seite der Achse die andere. Was auf der anderen Hälfte war, ist weg.</p></div>
+<div class="note"><p><strong>Die Spiegelebenen gehen zu Beginn durch den Ursprung des Modells</strong>, wo sich die zwei Achsenlinien des Gitters kreuzen: <span class="ui">Drehpunkt</span> steht auf <span class="ui">Ursprung des Modells</span>. Ein Haus, das etwas neben der Mitte gezeichnet wurde, ist danach also mittig. Die anderen drei Viertel werden durch Kopien des Viertels ersetzt, das bleibt.</p></div>
+
+<h3 id="follow">Sieh zu, wie es folgt</h3>
+<p>Klicke auf die Längsseite der Platte in dem Viertel, das seine Kanten zeigt, schalte auf Verschieben (<kbd>W</kbd>) und ziehe das Polygon nach außen. Die Platte wächst auf ihrer ganzen Länge und auch auf der anderen Seite des Hauses. In der Aufnahme ist das nur ein Versuch, und <span class="ui">Rückgängig</span> (<kbd>Strg</kbd>+<kbd>Z</kbd>) nimmt ihn zurück.</p>
+<figure class="clip">
+  <a href="../img/house-follow-play.webp"><img src="../img/house-follow.webp" width="1142" height="684" loading="lazy" alt="Das Haus von schräg oben: Ein Polygon der Platte ist ausgewählt, und die Platte ragt auf ihrer ganzen Länge weiter hinaus."></a>
+  <figcaption>Ein Polygon wird gezogen, und seine drei Spiegelbilder bewegen sich mit.</figcaption>
+</figure>
 
 <h2 id="slice">8. Mehr Punkte zum Biegen</h2>
-<p>Der letzte Schritt biegt das Haus, und eine Oberfläche kann sich nur dort biegen, wo sie Punkte hat. Jede Wand ist noch von einem Ende zum anderen ein einziges flaches Stück, also bekommt sie zuerst zwei Schnitte.</p>
+<p>Der letzte Schritt biegt das Haus, und eine Oberfläche kann sich nur dort biegen, wo sie Punkte hat. Die Spiegelebenen haben die Wände schon in der Mitte geteilt. Ein weiterer Schnitt in deinem Viertel gibt jeder langen Wand zwei weitere Stellen, an denen sie sich biegen kann.</p>
 <ol>
-  <li>Gehe auf die Ebene <span class="ui">Polygon</span> und wähle die Polygone aus, durch die der Schnitt laufen soll. Die Aufnahme nimmt jeweils eine Hälfte des Hauses.</li>
-  <li>Drücke <span class="ui">Schnitt</span> im Panel, oder <kbd>Umschalt</kbd>+<kbd>K</kbd>. Stelle <span class="ui">Ebene</span> auf <span class="ui">Quer zu Y</span>; das stellt die Schnittebene quer zur Länge des Hauses.</li>
-  <li>Platziere die Ebene mit ihrem Gizmo und wende an: „Ebene mit dem Gizmo verschieben oder drehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schneidet“. Dann mache dasselbe an der anderen Hälfte.</li>
+  <li>Ziehe einen Rahmen um das ganze Haus. Bei eingeschalteter Symmetrie wird nur das Viertel ausgewählt, das du bearbeitest.</li>
+  <li>Drücke <span class="ui">Schnitt</span> in der Gruppe <span class="ui">Schneiden und teilen</span> des Panels, oder <kbd>Umschalt</kbd>+<kbd>K</kbd>. Stelle <span class="ui">Ebene</span> auf <span class="ui">Quer zu Y</span>; das stellt die Schnittebene quer zur Länge des Hauses.</li>
+  <li>Ziehe die Schnittebene am Haus entlang, bis sie auf halbem Weg zwischen der Mitte und dem Ende steht, und wende an: „Ebene mit dem Gizmo verschieben oder drehen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schneidet“.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="960" height="493" loading="lazy" alt="Das Haus von vorn, mit neuen Kanten, die seine Wand hinauf und über sein Dach laufen."></a>
-  <figcaption>Zwei Schnitte, einer in jeder Hälfte. Der Schnitt läuft durch jedes ausgewählte Polygon, das die Ebene trifft.</figcaption>
+  <a href="../img/house-slice-play.webp"><img src="../img/house-slice.webp" width="1142" height="684" loading="lazy" alt="Das Haus mit einer neuen Kante, die im vorderen Viertel die Wand hinauf und über das Dach läuft. Die anderen Viertel sind weiter ohne Kanten gezeichnet."></a>
+  <figcaption>Ein Schnitt, ausgeführt in allen vier Vierteln. Nur deines zeigt die neuen Kanten.</figcaption>
 </figure>
 
+<h3 id="off">Symmetrie aus</h3>
+<p>Die Biegung soll nicht symmetrisch werden, also wird die Symmetrie vorher ausgeschaltet. Drücke <span class="ui">Ausschalten</span> im Panel, unter der Zeile, die sagt, dass die Symmetrie an ist. Das Haus bleibt ganz: Alle vier Viertel sind ein gewöhnliches Mesh, und jede Kante ist wieder zu sehen.</p>
+<figure class="clip">
+  <a href="../img/house-off-play.webp"><img src="../img/house-off.webp" width="1142" height="684" loading="lazy" alt="Das ganze Haus mit allen Kanten: Jede Längsseite ist vier Felder breit."></a>
+  <figcaption>Die Symmetrie ist aus. Die Kopien bleiben, und der Schnitt ist in jeder zu sehen.</figcaption>
+</figure>
+<div class="note"><p><strong><span class="ui">Symmetrisieren</span>, neben <span class="ui">Symmetrie</span> im Panel, ist die Fassung, die nur einmal wirkt.</strong> Der Tooltip sagt: „Eine Seite des Meshs durch ein Spiegelbild der anderen ersetzen“. Danach sind die zwei Seiten wieder unabhängig.</p></div>
+
 <h2 id="bend">9. Verbiegen</h2>
-<p>Ein Haus, das mit dem Lineal gezeichnet ist, sieht auch so aus. Das <span class="ui">Kontroll-Gizmo</span> legt einen Käfig um das Mesh und lässt an dem Käfig ziehen: „Ein Gitter aus Kontrollpunkten um die gewählten Meshes legen: seine Punkte zu bewegen verbiegt die Meshes darin“.</p>
+<p>Ein Haus, das mit dem Lineal gezeichnet ist, sieht auch so aus. Das <span class="ui">Kontroll-Gizmo</span> legt einen Käfig um das Mesh und lässt an dem Käfig ziehen: „Ein Gitter aus Kontrollpunkten um die gewählten Polygone legen: seine Punkte zu bewegen verbiegt sie“.</p>
 <ol>
-  <li>Drücke auf der Ebene <span class="ui">Mesh</span>, mit ausgewähltem Haus, <kbd>Strg</kbd>+<kbd>G</kbd>. Die Schaltfläche dazu liegt in der Gruppe <span class="ui">Transformieren</span> des Menübands.</li>
+  <li>Ziehe einen Rahmen um das Haus. Ohne Symmetrie wählt das alles aus. Drücke <span class="ui">Kontroll-Gizmo</span> in der Gruppe <span class="ui">Transformieren</span> des Menübands, oder <kbd>Strg</kbd>+<kbd>G</kbd>.</li>
   <li>Klicke auf einen Kontrollpunkt oder ziehe einen Rahmen um mehrere. Bewege sie mit dem Gizmo. Das Mesh darin folgt: „Kontrollpunkte anklicken oder umrahmen · mit dem Gizmo bewegen · Anwenden oder Eingabe, Eingabe (Ziffernblock) schließt ab“.</li>
+</ol>
+<figure class="clip">
+  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="1142" height="684" loading="lazy" alt="Das Haus in einem Käfig aus Kontrollpunkten. Zwei Punkte an seinem Fuß sind gewählt und nach außen gezogen."></a>
+  <figcaption>Ein Gitter aus vier mal vier mal vier Punkten, von denen einige aus der Reihe gezogen sind.</figcaption>
+</figure>
+<ol start="3">
+  <li>Die Aufnahme zieht zuerst Punkte am Fuß der Wände nach innen und nach außen, sodass der Sockel nicht mehr gerade ist. Dann senkt sie die Punkte über der Mitte des Firsts und hebt die an seinen Enden: Das Dach hängt durch.</li>
   <li>Drehe die Ansicht und ziehe von einer anderen Seite. Wenn sich das Haus so neigt, wie du es willst, wende an.</li>
 </ol>
 <figure class="clip">
-  <a href="../img/house-lattice-play.webp"><img src="../img/house-lattice.webp" width="960" height="493" loading="lazy" alt="Das Haus in einem Käfig aus Kontrollpunkten; einige Ecken sind nach außen gezogen, und die Wände neigen sich ihnen nach."></a>
-  <figcaption>Ein Gitter aus vier mal vier mal vier Punkten, von denen einige aus der Reihe gezogen sind.</figcaption>
+  <a href="../img/house-bend-play.webp"><img src="../img/house-bend.webp" width="1142" height="684" loading="lazy" alt="Das fertige Haus von einer Ecke aus: Der Sockel wölbt sich, und der First hängt zwischen seinen Enden durch."></a>
+  <figcaption>Die Mitte des Firsts geht nach unten, die Seiten werden herausgezogen, und die Biegung wird angewendet.</figcaption>
 </figure>
 <p><span class="ui">Unterteilungen</span> legt fest, wie fein der Käfig ist: „Zellen entlang jeder Achse des Gitters: X, Y und Z. Eine neue Anzahl legt ein neues Gitter an, jeder Punkt in Ruhe.“ Und <span class="ui">Zurücksetzen</span> beginnt von vorn: „Jeden Kontrollpunkt dorthin zurücksetzen, wo das Gitter angelegt wurde“.</p>
 
 <h2 id="next">10. Behalten</h2>
 <p><span class="ui">Speichern</span> (<kbd>Strg</kbd>+<kbd>S</kbd>) schreibt das Modell in seine eigene <code>.wem</code>-Datei und fragt beim ersten Mal, wohin. <span class="ui">Exportieren</span> wandelt es stattdessen um: in das Format eines Spiels oder in eines, das ein anderes Programm liest.</p>
-<p>Das Haus hat eine Form und sonst nichts: Das Panel listet es ohne Material auf. Womit es bemalt ist, gehört in den Arbeitsbereich Materialien, und wo eine Textur auf ihm landet, in den Arbeitsbereich UV: <a href="tutorial-uv.html">Eine UV-Karte für das Haus</a> macht von hier aus weiter.</p>
+<p>Das Haus der Aufnahme kommt mit dem Programm, zum Vergleich mit deinem: <code>SimpleHouseNewMesh.wem</code> im Ordner <code>samples</code>.</p>
+<p>Das Haus hat eine Form und sonst nichts: Das Panel listet es ohne Material auf. Womit es bemalt ist, gehört in den Arbeitsbereich Materialien, und wo eine Textur auf ihm landet, in den Arbeitsbereich UV. <a href="tutorial-uv.html">Eine UV-Karte für das Haus</a> zeigt den UV-Teil, an einem früheren Haus derselben Art aus dem Ordner <code>samples</code>.</p>
 
 </article>
     <footer>

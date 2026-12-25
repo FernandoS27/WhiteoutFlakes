@@ -6,7 +6,7 @@
 
   "house.alt": "Una casa pequeña con una losa de suelo achaflanada, cuatro paredes y un tejado inclinado con caballete.",
   "house.title": "Una casa a partir de una caja",
-  "house.text": "Una caja se convierte en una casa pequeña: paredes, un tejado en voladizo, un hastial rehundido y esquinas achaflanadas. Después se refleja, se corta y se dobla hasta sacarla de escuadra.",
+  "house.text": "Una caja se convierte en una casa pequeña: paredes, un tejado en voladizo, dos hastiales rehundidos y esquinas achaflanadas. Después la simetría repite en los otros tres cuadrantes lo que se hace en uno, y la casa se dobla hasta sacarla de escuadra.",
   "house.meta": "{{UIT:ribbon.mode.mesh}} · diez pasos · no necesita ningún juego, textura ni archivo",
 
   "uv.alt": "El Editor UV con un mosaico lleno de piezas de bordes rectos, junto a la casa con costuras rojas a lo largo de sus aristas.",
